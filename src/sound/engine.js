@@ -122,6 +122,10 @@ export function createEngine(makeContext) {
       if (!trusted || state === 'none') return;
       const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!makeContext && !Audio) { state = 'none'; return; }
+      // Safari and every iOS browser put page audio under the ring switch unless it says it plays on its own, as a game does.
+      if (!makeContext && globalThis.navigator?.audioSession) {
+        try { navigator.audioSession.type = 'playback'; } catch { /* An older session API: the switch decides. */ }
+      }
       try {
         context = makeContext ? makeContext() : new Audio({ latencyHint: 'interactive' });
         offline = typeof context.startRendering === 'function';

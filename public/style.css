@@ -65,8 +65,10 @@ h1, h2 { font: 700 1em/1 Almendra, serif; letter-spacing: -.01em; text-wrap: bal
 .sign { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linejoin: round; stroke-linecap: round; }
 #owned span { width: 34px; height: 34px; padding: 5px; color: var(--stone); background: #2b2638b8; border-radius: 50%; display: grid; }
 #owned .sign { width: 24px; height: 24px; stroke-width: 4.6; }
-#pause { position: absolute; top: calc(var(--top) - 7px); right: calc(var(--right) - 8px); width: 46px; height: 46px; display: grid; place-items: center; color: #fff4dc; filter: drop-shadow(0 1px 3px #1d162a99); }
+#pause { position: absolute; top: calc(var(--top) - 7px); right: calc(var(--right) - 8px); width: 46px; height: 46px; display: none; place-items: center; color: #fff4dc; filter: drop-shadow(0 1px 3px #1d162a99); }
 #pause svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
+/* Keys and pads pause with Esc and Start; only a finger needs the button, and only while the game runs. */
+[data-device="touch"]:is([data-state="playing"], [data-state="prologue"]) #pause { display: grid; }
 #boss { position: absolute; left: 50%; bottom: calc(var(--bottom) + 6px); transform: translateX(-50%); width: min(520px, 64vw); text-align: center; color: #fff4dc; text-shadow: 0 1px 6px #1d162ad0; }
 #boss span { font: 700 25px/1.1 Almendra, serif; }
 .track { position: relative; height: 8px; margin-top: 6px; background: #2b2638c9; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%); }
