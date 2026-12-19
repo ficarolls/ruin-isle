@@ -2,13 +2,16 @@ import { db } from './synth.js';
 import { PARTS } from './score.js';
 
 // Every sound stays decoded, as 32-bit samples. Recorded files decode at the device rate (48 kHz), twice a recipe's.
-export const PCM_LIMIT = 12 * 1024 * 1024;
+// Recorded rain, wind and sea loops take most of it: about 3.5 MiB each.
+export const PCM_LIMIT = 24 * 1024 * 1024;
 export const NOISE_RATE = 24000;
 export const NOISE_SECONDS = 3;
 export const AMBIENCE_NOISE = 'ambienceNoise';
 const VOICES = 24;
 const buses = ['world', 'menu', 'music', 'ambience'];
-const layers = ['wind', 'rain', 'sea'];
+export const layers = ['wind', 'rain', 'sea'];
+// A recorded layer skips the filters that shape the noise. These gains put it where the noise was in every scene.
+export const RECORDED = { wind: 1.23, rain: 1.11, sea: .62 };
 const empty = Object.freeze({});
 const clampVolume = value => Math.min(1, Math.max(0, value)) ** 2;
 
@@ -86,13 +89,17 @@ export function createEngine(makeContext) {
         ambience[name] = level.gain;
         const swell = gain(level, name === 'wind' ? .08 : .84);
         swells[name] = swell.gain;
+        const noisy = gain(swell, 1), recorded = gain(swell, 0);
+        voice.noisy = noisy.gain;
+        voice.recorded = recorded.gain;
+        pan.connect(recorded);
         if (name === 'wind') {
-          pan.connect(filter('lowpass', 420, swell));
-          pan.connect(filter('bandpass', 2300, gain(swell, .10), .5));
+          pan.connect(filter('lowpass', 420, noisy));
+          pan.connect(filter('bandpass', 2300, gain(noisy, .10), .5));
         } else if (name === 'rain') {
-          pan.connect(filter('highpass', 3000, gain(swell, .12)));
-          pan.connect(filter('bandpass', 7000, gain(swell, .09), .7));
-        } else pan.connect(filter('lowpass', 300, gain(swell, .45)));
+          pan.connect(filter('highpass', 3000, gain(noisy, .12)));
+          pan.connect(filter('bandpass', 7000, gain(noisy, .09), .7));
+        } else pan.connect(filter('lowpass', 300, gain(noisy, .45)));
       } else {
         // Pre-wire every bus so a shot adds just its buffer source.
         for (const kind of buses) {
@@ -384,9 +391,18 @@ export function createEngine(makeContext) {
     }
     buffers.set(name, buffer);
     bytes += size;
+    const at = now();
     if (name === AMBIENCE_NOISE) {
-      const at = now();
-      for (let i = 0; i < layers.length; i++) start(voices[i], buffer, layers[i], 'ambience', 1, 0, 1, at, 1, true, 0);
+      for (let i = 0; i < layers.length; i++) {
+        if (!buffers.has(layers[i])) start(voices[i], buffer, layers[i], 'ambience', 1, 0, 1, at, 1, true, 0);
+      }
+    } else if (layers.includes(name)) {
+      // A recording of the layer replaces its noise from now on.
+      const voice = voices[layers.indexOf(name)];
+      stop(voice.source, at);
+      start(voice, buffer, name, 'ambience', 1, 0, 1, at, 1, true, 0);
+      set(voice.noisy, 0, at);
+      set(voice.recorded, RECORDED[name], at);
     }
   }
 

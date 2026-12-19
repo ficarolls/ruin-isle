@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { RECIPES, SOUNDS } from '../src/sound/effects.js';
-import { NOISE_RATE, NOISE_SECONDS, PCM_LIMIT } from '../src/sound/engine.js';
+import { NOISE_RATE, NOISE_SECONDS, PCM_LIMIT, layers } from '../src/sound/engine.js';
 import { FORMATS, STEP } from '../src/sound/files.js';
 import { BAR, PARTS, SCENES } from '../src/sound/score.js';
 
@@ -83,6 +83,7 @@ test('every recorded sound file is named after a sound the game plays', async ()
     const format = FORMATS.find(ending => file.endsWith(ending));
     assert.ok(format, `${file} is not one of ${FORMATS.join(', ')}`);
     const name = file.slice(0, -format.length);
-    assert.ok(Object.hasOwn(RECIPES, name) || Object.hasOwn(PARTS, name) || STEP.test(name), `${file} replaces no sound`);
+    assert.ok(Object.hasOwn(RECIPES, name) || Object.hasOwn(PARTS, name) || STEP.test(name) || layers.includes(name),
+      `${file} replaces no sound`);
   }
 });

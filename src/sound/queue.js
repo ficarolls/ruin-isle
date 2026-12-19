@@ -1,5 +1,5 @@
 import { RECIPES } from './effects.js';
-import { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS } from './engine.js';
+import { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS, layers } from './engine.js';
 import { FILES } from './files.js';
 import { PARTS, SCENES } from './score.js';
 import { randomFrom, render, runSteps, releaseNoise } from './synth.js';
@@ -65,6 +65,7 @@ export function createQueue(engine, onReady) {
     if (name === AMBIENCE_NOISE) return -1;
     if (core.has(name)) return core.get(name);
     if (name.startsWith(`step${surface}`)) return early.length;
+    if (layers.includes(name)) return early.length + .5;   // a recorded layer, heard as soon as it is ready
     if (name === 'dash') return early.length + 1;
     if (SCENES[wanted]?.parts[name]) return 100;
     if (area === 'temple' ? temple.test(name) : meadow.has(name) || /^(tell|strike)/.test(name)) return 200;

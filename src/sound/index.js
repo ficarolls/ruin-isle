@@ -20,6 +20,8 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   const options = { bus: 'world', gain: 1, pan: 0, rate: 1, at: 0, priority: 1 };
   const placed = {}, flash = { variant: 0 }, flashes = new Set();
   const random = randomFrom(0x4d9c3117);
+  // A sound marked `hold` that is still ringing is not started again: the stairs crumble 4 times a second.
+  const holdUntil = {};
   let total = 0, lastStep = -1, stepUntil = -Infinity, lastHit = -Infinity, far = 1, surface, level;
   // The longest single call, and the longest once every buffer is ready (what play costs).
   let slowestCall = 0, slowestPlay = 0;
@@ -82,6 +84,12 @@ export function createSound({ music = .8, effects = .8 } = {}) {
       options.gain = 1 / (1 + Math.max(0, d - 6) / 60);
       names = sound.choose(flash);
     } else names = sound.choose(e);
+    if (sound.hold) {
+      if (time < (holdUntil[e.type] ?? -Infinity)) return;
+      const voice = engine.play(names, options);
+      if (voice) holdUntil[e.type] = voice.end - sound.hold;
+      return;
+    }
     if (typeof names === 'string') engine.play(names, options);
     else if (names) for (let i = 0; i < names.length; i++) engine.play(names[i], options);
   }
@@ -121,6 +129,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     engine.under(20000);
     total = 0;
     stepUntil = lastHit = -Infinity;
+    for (const type in holdUntil) delete holdUntil[type];
     flashes.clear();
   }
   function hidden(on) {
