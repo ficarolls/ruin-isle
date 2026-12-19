@@ -58,6 +58,13 @@ test('the stairs crumble behind a runner, wait for one who stands, and never tra
     assert.ok(!ground.hole(hero.x, hero.z, run));
   }
 
+  // Lightning is why they break: one bolt at the foot of the stairs, just before the first step goes.
+  const struck = newRun('climb');
+  const seen = until(struck, () => struck.story.crumble < STAIRS.south - 3, () => ({ z: -1 }));
+  const bolts = seen.filter(e => e.type === 'bolt'), first = seen.findIndex(e => e.type === 'crumble');
+  assert.equal(bolts.length, 1);
+  assert.ok(seen.indexOf(bolts[0]) < first && bolts[0].z > STAIRS.south - 1 && bolts[0].z < STAIRS.south);
+  assert.equal(typeof struck.story.bolt, 'number');
   // Jump and dash carry farther down the stairs than up: whoever lands south of the gap gets back by falling.
   const south = newRun('climb');
   until(south, () => south.hero.z < -69, () => ({ z: -1 }));

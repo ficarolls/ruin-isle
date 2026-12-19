@@ -35,8 +35,8 @@ void main() { float a = vA * (1. - abs(vX)) * (.42 + uStorm * .9); gl_FragColor 
   return mesh;
 }
 
-function makeBolt() {
-  // A jagged ribbon from the clouds down to the sea, with one fork.
+function makeBolt(grounded = false) {
+  // A jagged ribbon from the clouds down to the sea, with one fork. A grounded one ends straight under its top.
   const at = [], index = [];
   const strand = (points, width) => {
     const first = at.length / 3;
@@ -46,6 +46,7 @@ function makeBolt() {
   const main = [];
   let x = 0;
   for (let y = 0; y >= -1; y -= .06) { main.push([x, y]); x += (Math.random() - .5) * .16; }
+  if (grounded) { const end = main.at(-1)[0]; main.forEach((p, i) => { p[0] -= end * i / (main.length - 1); }); }
   strand(main, .012);
   const fork = [main[6]];
   for (let i = 1; i < 7; i++) fork.push([fork[i - 1][0] + .03 + Math.random() * .06, fork[i - 1][1] - .05]);
@@ -55,6 +56,7 @@ function makeBolt() {
   geometry.setIndex(index);
   const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.4, 3), side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const mesh = new THREE.Mesh(geometry, material);
+  mesh.userData.bottom = main.at(-1)[1];                  // a little above -1: where the ribbon ends
   mesh.visible = false;
   mesh.frustumCulled = false;
   return mesh;
@@ -62,9 +64,9 @@ function makeBolt() {
 
 /** cue(e): the stage's report of a flash, for thunder. */
 export function makeStorm(cue) {
-  const rain = makeRain(), bolt = makeBolt(), group = new THREE.Group();
-  group.add(rain, bolt);
-  let next = 3.5, flash = -1, strength = 1;
+  const rain = makeRain(), bolt = makeBolt(), near = makeBolt(true), group = new THREE.Group();
+  group.add(rain, bolt, near);
+  let next = 3.5, flash = -1, strength = 1, struck = -1;
   return {
     group,
     update(frame, calm, camera) {
@@ -90,9 +92,28 @@ export function makeStorm(cue) {
         storm *= strength;
         if (t > .34) flash = -1;
       }
+      if (struck >= 0) {
+        // The strike on the stairs: a full flash that flickers twice and burns on a little.
+        struck += frame.real;
+        const t = struck;
+        const strike = calm ? .3 * Math.max(0, 1 - t / .4) : t < .05 ? 1 : t < .09 ? .25 : t < .16 ? .95 : Math.max(0, 1 - (t - .16) / .5) * .7;
+        storm = Math.max(storm, strike);
+        near.visible = !calm && strike > .2;
+        if (near.visible) near.lookAt(camera.position.x, near.position.y, camera.position.z);
+        if (t > .7) { struck = -1; near.visible = false; }
+      }
       shared.uStorm.value = storm;
-      bolt.visible = storm > .15 && !calm;
+      bolt.visible = storm > .15 && !calm && struck < 0;
     },
-    dispose() { rain.geometry.dispose(); rain.material.dispose(); bolt.geometry.dispose(); bolt.material.dispose(); }
+    /** A bolt that hits the ground at x, y, z, near enough to light everything. */
+    strike(x, y, z) {
+      const tall = 90;
+      const reach = tall / -near.userData.bottom;
+      near.position.set(x, y + tall, z);
+      near.scale.set(36, reach, 1);
+      struck = 0;
+      next = Math.max(next, 3);                         // no far flash on top of it
+    },
+    dispose() { rain.geometry.dispose(); rain.material.dispose(); bolt.geometry.dispose(); bolt.material.dispose(); near.geometry.dispose(); near.material.dispose(); }
   };
 }
