@@ -545,7 +545,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return next;
     },
     /** Lab only: the ways the card test draws this place. */
-    ways: ['empty', 'full', 'part', 'small', 'no-msaa', 'no-glow', 'no-shadow', 'tier0', 'full-again'],
+    ways: ['empty', 'full', 'world-only', 'post-only', 'twice', 'small', 'no-shadow', 'tier0', 'full-again'],
     /** Lab only: switches to one way of drawing the still place; draw() puts one picture on the screen, cost() is
      *  what one picture costs the card in ms, done() puts everything back. */
     way(name) {
@@ -557,10 +557,24 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       if (canvas.width !== tier.w || canvas.height !== tier.h) renderer.setSize(tier.w, tier.h, false);   // a real smaller picture
       renderer.shadowMap.autoUpdate = change.shadow !== false;
       const k = Math.sqrt(change.scale ?? 1), pw = Math.floor(tier.w * k), ph = Math.floor(tier.h * k);
+      const nothing = new THREE.Scene();
+      // world-only: the place straight to the screen, no glow, grade or MSAA; post-only: the chain over an empty world;
+      // twice: the place drawn once more first, so its draws count double.
+      const paint = {
+        empty: () => { renderer.setRenderTarget(null); renderer.clear(); },
+        'world-only': () => { renderer.setRenderTarget(null); renderer.render(scene, camera); },
+        'post-only': () => post.render(nothing, camera, pw, ph),
+        twice: () => {
+          renderer.setRenderTarget(post.scene);
+          renderer.render(scene, camera);
+          post.render(scene, camera, pw, ph);
+        }
+      }[name] ?? (() => post.render(scene, camera, pw, ph));
+      let calls = 0;
       const draw = () => {
-        if (name !== 'empty') return post.render(scene, camera, pw, ph);
-        renderer.setRenderTarget(null);
-        renderer.clear();
+        renderer.info.reset();
+        paint();
+        calls = renderer.info.render.calls;
       };
       return {
         draw,
@@ -580,7 +594,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
           if (canvas.width !== base.w || canvas.height !== base.h) renderer.setSize(base.w, base.h, false);
           renderer.shadowMap.autoUpdate = auto;
         },
-        size: { w: base.w, h: base.h, tier: base.index }
+        size: { w: base.w, h: base.h, tier: base.index },
+        get calls() { return calls; }
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
