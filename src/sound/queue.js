@@ -1,5 +1,6 @@
 import { RECIPES } from './effects.js';
 import { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS } from './engine.js';
+import { FILES } from './files.js';
 import { PARTS, SCENES } from './score.js';
 import { randomFrom, render, runSteps, releaseNoise } from './synth.js';
 
@@ -38,15 +39,27 @@ async function noise(pace, measure) {
   return buffer;
 }
 
-async function renderJob(engine, recipe, pace, measure) {
-  if (typeof recipe !== 'string') return render(recipe, recipe.draw, pace, measure);
-  const response = await fetch(`./sound/${recipe}`);
-  if (!response.ok) throw new Error('Sound file is unavailable');
+async function load(engine, file) {
+  const response = await fetch(`./sound/${file}`);
+  if (!response.ok) throw new Error(`Sound file ${file} is unavailable`);
   return engine.decode(await response.arrayBuffer());
+}
+
+async function renderJob(engine, name, recipe, pace, measure) {
+  if (FILES[name]) {
+    try { return await load(engine, FILES[name]); }
+    catch (error) {
+      if (!recipe) throw error;
+      console.warn(`${error.message}; the ${name} recipe plays instead`);
+    }
+  }
+  if (typeof recipe !== 'string') return render(recipe, recipe.draw, pace, measure);
+  return load(engine, recipe);
 }
 
 export function createQueue(engine, onReady) {
   const jobs = new Map([[AMBIENCE_NOISE, null], ...Object.entries(RECIPES), ...Object.entries(PARTS)]);
+  for (const name of Object.keys(FILES)) if (!jobs.has(name)) jobs.set(name, null);
   let running = false, wanted, surface = 'Grass', area = 'meadow', longest = 0, waiters = [];
   function rank(name) {
     if (name === AMBIENCE_NOISE) return -1;
@@ -68,7 +81,7 @@ export function createQueue(engine, onReady) {
     let slice = 0, buffer;
     const measure = elapsed => { slice = Math.max(slice, elapsed); };
     try {
-      buffer = await (name === AMBIENCE_NOISE ? noise(pace, measure) : renderJob(engine, recipe, pace, measure));
+      buffer = await (name === AMBIENCE_NOISE ? noise(pace, measure) : renderJob(engine, name, recipe, pace, measure));
     } finally {
       longest = Math.max(longest, slice);
     }

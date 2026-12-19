@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { RECIPES, SOUNDS } from '../src/sound/effects.js';
 import { NOISE_RATE, NOISE_SECONDS, PCM_LIMIT } from '../src/sound/engine.js';
+import { FORMATS, STEP } from '../src/sound/files.js';
 import { BAR, PARTS, SCENES } from '../src/sound/score.js';
 
 const src = new URL('../src/', import.meta.url);
@@ -64,4 +65,15 @@ test("the score's parts share one bar and no scene is empty but silence", () => 
     if (typeof recipe !== 'string') bytes += Math.ceil(recipe.seconds * recipe.rate) * 4;
   }
   assert.ok(bytes <= PCM_LIMIT, `${bytes} bytes of PCM exceed 8 MiB`);
+});
+
+test('every recorded sound file is named after a sound the game plays', async () => {
+  const folder = new URL('../public/sound/', import.meta.url);
+  const files = await readdir(folder).catch(() => []);
+  for (const file of files) {
+    const format = FORMATS.find(ending => file.endsWith(ending));
+    assert.ok(format, `${file} is not one of ${FORMATS.join(', ')}`);
+    const name = file.slice(0, -format.length);
+    assert.ok(Object.hasOwn(RECIPES, name) || Object.hasOwn(PARTS, name) || STEP.test(name), `${file} replaces no sound`);
+  }
 });

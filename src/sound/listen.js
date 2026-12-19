@@ -1,5 +1,6 @@
 import { AMBIENCE_NOISE, createEngine } from './engine.js';
 import { RECIPES, SOUNDS } from './effects.js';
+import { FILES } from './files.js';
 import { createQueue } from './queue.js';
 import { PARTS, SCENES, createScore } from './score.js';
 import { db } from './synth.js';
@@ -119,7 +120,7 @@ export async function renderAll() {
     await capture(name, 'scene', 16, (engine, load) => scene(engine, load, name, 4));
   }
   await capture('hush-2', 'scene', 16, (engine, load) => scene(engine, load, 'hush', 2));
-  for (const name of Object.keys(RECIPES)) {
+  for (const name of new Set([...Object.keys(RECIPES), ...Object.keys(FILES)])) {
     await capture(name, 'effect', bank.engine.buffer(name).duration + .3, (engine, load) => {
       load(name);
       engine.play(name, { at: LEAD });
