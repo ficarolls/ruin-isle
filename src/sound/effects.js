@@ -310,7 +310,9 @@ const fixed = (name, priority, bus) => sound(() => name, priority, bus);
 export const SOUNDS = {
   back: fixed('back'), broken: fixed('broken', 3), burn: fixed('burn'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
-  chest: fixed('chest'), crash: fixed('crash'), crumble: fixed('crumble'), dark: fixed('dark'),
+  chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
+  // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.
+  crumble: { ...fixed('crumble'), hold: .3 },
   dash: fixed('dash', 2), dashHit: fixed('gust', 2), door: fixed('door'), down: fixed('down', 3),
   fed: sound(e => e.name === 'eye' ? 'fedEye' : 'fed'), fell: fixed('fell', 2),
   flinch: null, // The sword hit already sounds.

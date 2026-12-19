@@ -1,5 +1,6 @@
-import { AMBIENCE_NOISE, createEngine } from './engine.js';
+import { AMBIENCE_NOISE, createEngine, layers } from './engine.js';
 import { RECIPES, SOUNDS } from './effects.js';
+import { FILES } from './files.js';
 import { createQueue } from './queue.js';
 import { PARTS, SCENES, createScore } from './score.js';
 import { db } from './synth.js';
@@ -107,7 +108,10 @@ export async function renderAll() {
     output.push({ name, kind, wav: wav(left, right), ...metrics(left, right, leadIn) });
   }
   function scene(engine, load, name, fires) {
-    if (Object.keys(SCENES[name].ambience).length) load(AMBIENCE_NOISE);
+    if (Object.keys(SCENES[name].ambience).length) {
+      load(AMBIENCE_NOISE);
+      for (const layer of layers) if (bank.engine.ready(layer)) load(layer);
+    }
     for (const part of Object.keys(SCENES[name].parts)) {
       if (PARTS[part]) load(part);
     }
@@ -119,7 +123,17 @@ export async function renderAll() {
     await capture(name, 'scene', 16, (engine, load) => scene(engine, load, name, 4));
   }
   await capture('hush-2', 'scene', 16, (engine, load) => scene(engine, load, 'hush', 2));
-  for (const name of Object.keys(RECIPES)) {
+  // Each ambience layer alone, at the swell the storm gives it: 16 s, so a recorded loop is heard across its seam.
+  const swell = { wind: .16, rain: .84, sea: .73 };
+  for (const name of layers) {
+    await capture(`air-${name}`, 'air', 16, (engine, load) => {
+      load(AMBIENCE_NOISE);
+      if (bank.engine.ready(name)) load(name);
+      engine.air(name, 1, .005);
+      engine.swell(name, swell[name], .005);
+    });
+  }
+  for (const name of new Set([...Object.keys(RECIPES), ...Object.keys(FILES).filter(file => !layers.includes(file))])) {
     await capture(name, 'effect', bank.engine.buffer(name).duration + .3, (engine, load) => {
       load(name);
       engine.play(name, { at: LEAD });

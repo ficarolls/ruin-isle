@@ -35,6 +35,10 @@ def render_all():
         page = browser.new_page()
         page.route(f'{ORIGIN}/**', serve)
         page.goto(ORIGIN)
+        # The same list build.mjs gives the game: every recorded sound in public/sound/.
+        formats = ('.wav', '.m4a', '.mp3')
+        files = sorted(f.name for f in (ROOT / 'public' / 'sound').glob('*') if f.suffix in formats)
+        page.evaluate('files => { globalThis.SOUND_FILES = files; }', files)
         rows = page.evaluate("async () => (await import('/src/sound/listen.js')).renderAll()")
         browser.close()
         return rows
