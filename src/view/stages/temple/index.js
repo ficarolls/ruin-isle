@@ -10,6 +10,7 @@ import { makeStorm } from './storm.js';
 import { makeShots } from './shots.js';
 import { GATES, ISLAND, islandHeight, layout } from './layout.js';
 import { byPiece, instances, kitGeometry } from './place.js';
+import { bake } from '../../batch.js';
 import { camera } from './camera.js';
 import { mood } from './mood.js';
 
@@ -72,20 +73,35 @@ export async function build(kit, { temple: file }, breathe) {
   const lost = new Array(METRES).fill(1e9), uniforms = { uLost: { value: lost }, uTick: { value: 0 }, ...lamps };
   const falling = stone({ tint: NIGHT, moss: 0, key: 'temple-crumble', ...LIT, vertexHead: CRUMBLE_HEAD, vertex: CRUMBLE, uniforms });
 
+  // Still stone is baked into one mesh for each material and shadow: a draw on a phone costs more than its triangles.
+  const still = { cast: [], flat: [], cliff: [] }, matrix = new THREE.Matrix4(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
   for (const name of PIECES) {
     const mesh = parts[name], land = name === 'island';
     mesh.material = land ? far : rock;
     mesh.castShadow = !land;
     mesh.receiveShadow = true;
-    group.add(mesh);
+    // The near lip goes with the last metre of the stair, the island has its own stone: they stay apart.
+    if (land || name === 'lip_south') group.add(mesh);
+    else {
+      mesh.updateMatrix();
+      still.cast.push({ geometry: mesh.geometry, matrices: [mesh.matrix.clone()] });
+    }
   }
   const placed = layout();
   // On the island each beacon burns in a great stone bowl.
   placed.braziers.push(...ISLAND.map(([x, z, y]) => ({ piece: 'k_brazier', x, y: SEA + y - .3, z, sx: 3.2, sy: 1.4, sz: 3.2, yaw: 0, tilt: 0 })));
   for (const list of [placed.steps, placed.flags, placed.walls, placed.copes, placed.rocks, placed.braziers, placed.posts]) {
-    for (const [piece, stones] of Object.entries(byPiece(list))) // Floors and the mountain's rocks take shadows but cast none: the shadow pass stays small on a phone.
-    group.add(instances(shape(piece), list === placed.rocks ? cliff : rock, stones, list !== placed.rocks && list !== placed.flags));
-    await breathe();
+    // Floors and the mountain's rocks take shadows but cast none: the shadow pass stays small on a phone.
+    const into = list === placed.rocks ? still.cliff : list === placed.flags ? still.flat : still.cast;
+    for (const [piece, stones] of Object.entries(byPiece(list))) into.push({ geometry: shape(piece), matrices: stones.map(s =>
+      matrix.compose(at.set(s.x, s.y, s.z), turn.setFromEuler(euler.set(s.tilt, s.yaw, s.roll ?? 0)), size.set(s.sx, s.sy, s.sz)).clone()) });
+  }
+  for (const [name, material, cast] of [['cast', rock, true], ['flat', rock, false], ['cliff', cliff, false]]) {
+    const mesh = await bake(still[name], material, breathe);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = true;
+    group.add(mesh);
   }
   for (const [piece, stones] of Object.entries(byPiece(placed.crumbling))) {
     const geometry = shape(piece).clone();

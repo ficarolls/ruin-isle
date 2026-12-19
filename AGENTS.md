@@ -48,7 +48,7 @@ uv run tools/play.py stop
 
 ## Measure speed
 
-`npm run bench` measures this computer in the sizes of `tools/devices.json`. Open `/?lab=bench` on any device for the same test by hand. `/?lab=bench&card` draws two still places in several ways and says what the card spends its time on; `empty` shows whether the browser itself drops frames.
+`npm run bench` measures this computer in the sizes of `tools/devices.json`. Open `/?lab=bench` on any device for the same test by hand. `/?lab=bench&card` draws two still places in several ways and says what the card spends its time on; `empty` shows whether the browser itself drops frames. On a phone a draw call costs far more than its pixels: in a `?lab` page, `__lab.draws()` lists every draw of one picture with its pass, object and triangles.
 
 ## What you may not claim
 

@@ -544,6 +544,25 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       pending = next.catch(() => {});
       return next;
     },
+    /** Lab only: every draw of one picture of the place, with what it drew and where. */
+    draws() {
+      const list = [], direct = renderer.renderBufferDirect;
+      renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
+        const target = renderer.getRenderTarget();
+        const index = geometry.index ? geometry.index.count : geometry.attributes.position?.count ?? 0;
+        const count = Math.min(index, geometry.drawRange.count) * (object.isInstancedMesh ? object.count : geometry.isInstancedBufferGeometry ? geometry.instanceCount : 1);
+        list.push({ name: object.name || object.parent?.name || '', kind: object.type, material: material.type + (material.name ? ` ${material.name}` : ''),
+          pass: target === post.scene ? 'world' : target === null ? 'screen' : target === sun.shadow.map ? 'shadow' : 'post',
+          triangles: Math.round(count / 3), parent: object.parent?.name || object.parent?.type || '', path: (() => { const names = []; for (let o = object; o && names.length < 6; o = o.parent) names.push(o.name || o.type); return names.join('<'); })(), materialId: material.id, static: !object.isSkinnedMesh && object.matrixAutoUpdate === false });
+        return direct.apply(this, arguments);
+      };
+      try {
+        present(lastRun, lastMix ?? 1, 0, 0, true);
+      } finally {
+        renderer.renderBufferDirect = direct;
+      }
+      return list;
+    },
     /** Lab only: the ways the card test draws this place. */
     ways: ['empty', 'full', 'world-only', 'post-only', 'twice', 'small', 'no-shadow', 'tier0', 'full-again'],
     /** Lab only: switches to one way of drawing the still place; draw() puts one picture on the screen, cost() is

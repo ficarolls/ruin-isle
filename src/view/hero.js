@@ -1,5 +1,6 @@
 // The hero: a KayKit rig with our own proportions, a cape and a scarf that hang on real cloth, and a blade that leaves light.
 import * as THREE from 'three';
+import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
 import { bladePoses, heroCues } from './effects.js';
 import { levelOf } from '../levels/index.js';
@@ -205,6 +206,7 @@ diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055),
   }
   for (const g of geometry) await soften(g, breathe);
   for (const m of originals) m.dispose();
+  joinSkins(model);
   inner.add(model);
   inner.scale.setScalar(HERO_SCALE);
   group.add(inner);

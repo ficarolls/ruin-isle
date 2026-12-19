@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../../../geometry.js';
 import { FLOOR, PLACES, COLLIDERS, height } from './land.js';
 import { stone, toon } from '../../light.js';
+import { bakeStones } from '../../batch.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const GATES = ['front', 'court', 'far'], MIRRORS = ['A', 'B'];
@@ -35,6 +36,7 @@ export function mergeStoneMeshes(meshes, parent) {
   merged.receiveShadow = meshes[0].receiveShadow;
   for (const mesh of meshes) mesh.removeFromParent();
   parent.add(merged);
+  return merged;
 }
 
 export function makeRuins(parts) {
@@ -59,7 +61,8 @@ export function makeRuins(parts) {
   };
   const floor = take('floor', stone({ carve: glow.court, moss: .22 }));
   floor.castShadow = false;
-  group.add(take('ruin', stone({ carve: glow.sign })), floor, take('rubble'));
+  const ruin = take('ruin', stone({ carve: glow.sign })), rubble = take('rubble');
+  group.add(ruin, floor, rubble);
   const pillars = [0, 1, 2, 3].map(i => {
     const material = stone({ carve: glow.court, fade: true });
     const holder = held(`pillar${i}`, material);
@@ -81,17 +84,18 @@ export function makeRuins(parts) {
     after: 'float core = pow(max(dot(n, v), 0.), 1.5); outgoingLight = mix(vec3(.16, .13, .13) + outgoingLight * .10, diffuseColor.rgb * (1.1 + core * 2.4) + vec3(.5, .4, .25) * core, uStrength);'
   });
   const sourceY = height(PLACES.source.x, PLACES.source.z);
-  put('source', PLACES.source, Math.min(sourceY, BEAM_Y - 1.0), stone({ carve: glow.source }));
+  const source = put('source', PLACES.source, Math.min(sourceY, BEAM_Y - 1.0), stone({ carve: glow.source })), bases = [];
   const crystal = put('crystal', PLACES.source, BEAM_Y, light(glow.source, 0xffc25e));
   const mirrors = {};
   for (const [name, place] of [['A', PLACES.mirrorA], ['B', PLACES.mirrorB]]) {
-    put('mirror_base', place, Math.min(height(place.x, place.z), BEAM_Y - .95), stone({ carve: glow[name] }));
+    bases.push(put('mirror_base', place, Math.min(height(place.x, place.z), BEAM_Y - .95), stone({ carve: glow[name] })));
     const head = put('mirror_head', place, BEAM_Y, stone({ carve: glow[name], moss: .35 }));
     const face = take('mirror_face', toon({
       key: 'mirror', color: 0xcfe6e4, uniforms: { uFed: glow[name] }, head: 'uniform float uFed;\n',
       after: /* glsl */`vec3 bounce = reflect(-v, n); float stripe = smoothstep(.42, .5, fract((bounce.x + bounce.y * .7) * 1.6)) * smoothstep(.62, .54, fract((bounce.x + bounce.y * .7) * 1.6));
 outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10, .16, .17) + stripe * .55 + vec3(1.7, 1.05, .4) * uFed * .55;`
     }));
+    face.castShadow = false;                       // the face sits in the head's own shadow
     head.add(face);
     mirrors[name] = { head, angle: null, spin: 0 };
   }
@@ -117,10 +121,13 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
     holder.scale.setScalar(c.r / (c.name === 'menhir' ? .85 : 1.35));
     (c.name === 'menhir' ? menhirs : boulders).push(holder);
   }
+  const stones = [];
   for (const holders of [menhirs, boulders]) {
-    mergeStoneMeshes(holders.map(h => h.children[0]), group);
+    stones.push(mergeStoneMeshes(holders.map(h => h.children[0]), group));
     for (const holder of holders) holder.removeFromParent();
   }
+  // Every still stone that casts a shadow is one draw: a phone pays more for a draw than for its triangles.
+  bakeStones([ruin, rubble, source.children[0], ...bases.map(b => b.children[0]), ...stones], group);
 
   // The temple far away. Its own material: it must read as a shape in the air, its lights burn through.
   const temple = take('temple', stone({ moss: .5, tint: 0xfff0dc }));

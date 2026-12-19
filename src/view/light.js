@@ -165,6 +165,19 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .52, .26) * .7, vStone.b * .4
 float lit = vStone.b * uCarve;
 glow = mix(vec3(1.25, .50, .10), vec3(1.9, 1.02, .34), lit) * lit * (1.05 + .15 * sin(uTime * 2.1 + vAt.x + vAt.y));
 `;
+/** Many still stones of plain stone() in one draw: each vertex carries its stone's tint and moss, and which of `carves`
+ *  lights its carvings. bakeStones() makes it, fills those and keeps uCarves in step with the carves. */
+export function stoneSet(carves) {
+  const material = toon({
+    vertexColors: true, key: 'stone-set', albedo: STONE,
+    head: 'varying vec4 vLook; varying float vCarve;\n#define uTint vLook.rgb\n#define uMoss vLook.a\n#define uCarve vCarve\n',
+    vertexHead: `attribute vec4 aLook; attribute float aSlot; uniform float uCarves[${carves.length}];\n`,
+    vertex: 'vLook = aLook; vCarve = uCarves[int(aSlot + .5)];',
+    uniforms: { uCarves: { value: carves.map(c => c.value) } }
+  });
+  material.userData.carves = carves;
+  return material;
+}
 export function stone({ tint = 0xffffff, moss = 1, carve = { value: 0 }, ...rest } = {}) {
   return toon({
     vertexColors: true, key: 'stone', ...rest, albedo: STONE + (rest.albedo || ''),
