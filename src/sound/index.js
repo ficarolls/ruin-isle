@@ -1,15 +1,17 @@
 import { createEngine } from './engine.js';
-import { SOUNDS, place } from './effects.js';
+import { RECIPES, SOUNDS, place } from './effects.js';
+import { FILES, STEP } from './files.js';
 import { createQueue } from './queue.js';
 import { createScore } from './score.js';
 import { randomFrom } from './synth.js';
 
-const surfaces = {
-  grass: ['stepGrass0', 'stepGrass1'],
-  stone: ['stepStone0', 'stepStone1'],
-  sand: ['stepSand0', 'stepSand1']
-};
 const surfaceName = { grass: 'Grass', stone: 'Stone', sand: 'Sand' };
+// Every take of each surface: the two recipes and any recorded files beside them.
+const takes = [...new Set([...Object.keys(RECIPES), ...Object.keys(FILES)])].filter(name => STEP.test(name)).sort();
+const surfaces = Object.fromEntries(Object.entries(surfaceName).map(([key, name]) =>
+  [key, takes.filter(take => take.startsWith(`step${name}`))]));
+// A recorded step rings on; the next one may start over its tail.
+const STEP_GAP = .18;
 const immediate = { now: true };
 
 export function createSound({ music = .8, effects = .8 } = {}) {
@@ -18,7 +20,9 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   const options = { bus: 'world', gain: 1, pan: 0, rate: 1, at: 0, priority: 1 };
   const placed = {}, flash = { variant: 0 }, flashes = new Set();
   const random = randomFrom(0x4d9c3117);
-  let total = 0, foot = 0, stepUntil = -Infinity, lastHit = -Infinity, far = 1, surface, level;
+  // A sound marked `hold` that is still ringing is not started again: the stairs crumble 4 times a second.
+  const holdUntil = {};
+  let total = 0, lastStep = -1, stepUntil = -Infinity, lastHit = -Infinity, far = 1, surface, level;
   // The longest single call, and the longest once every buffer is ready (what play costs).
   let slowestCall = 0, slowestPlay = 0;
   function took(ms) {
@@ -80,6 +84,12 @@ export function createSound({ music = .8, effects = .8 } = {}) {
       options.gain = 1 / (1 + Math.max(0, d - 6) / 60);
       names = sound.choose(flash);
     } else names = sound.choose(e);
+    if (sound.hold) {
+      if (time < (holdUntil[e.type] ?? -Infinity)) return;
+      const voice = engine.play(names, options);
+      if (voice) holdUntil[e.type] = voice.end - sound.hold;
+      return;
+    }
     if (typeof names === 'string') engine.play(names, options);
     else if (names) for (let i = 0; i < names.length; i++) engine.play(names[i], options);
   }
@@ -106,15 +116,20 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     options.pan = 0;
     options.rate = .96 + random() * .08;
     options.priority = 1;
-    const voice = engine.play((surfaces[surface] ?? surfaces.stone)[foot], options);
-    foot ^= 1;
-    if (voice) stepUntil = voice.end;
+    // A random take, never the one just heard: two in a row sound like a loop.
+    const names = surfaces[surface] ?? surfaces.stone;
+    let take = Math.floor(random() * names.length);
+    if (names.length > 1 && take === lastStep) take = (take + 1) % names.length;
+    lastStep = take;
+    const voice = engine.play(names[take], options);
+    if (voice) stepUntil = Math.min(voice.end, options.at + STEP_GAP);
   }
   function reset() {
     engine.drop();
     engine.under(20000);
     total = 0;
     stepUntil = lastHit = -Infinity;
+    for (const type in holdUntil) delete holdUntil[type];
     flashes.clear();
   }
   function hidden(on) {
