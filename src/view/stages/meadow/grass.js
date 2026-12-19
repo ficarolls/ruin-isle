@@ -159,7 +159,7 @@ function bladeBatch(rows, capacity, block, material) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  return { geometry, mesh, instances, count: 0 };
+  return { geometry, mesh, instances, count: 0, sent: new Float32Array(capacity * 8) };
 }
 
 function bladeCount(list, first, end, limit) {
@@ -367,7 +367,8 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
         const { x, z } = sphere.center;
         const near = squareDistance(eye, x, z, 4);
         const shape = near < mid ? 0 : near < far ? 1 : 2, batch = batches[shape];
-        const bend = shape === 0 ? smoothstep(mid - 3, mid, near) : smoothstep(far - 5, far, near);
+        // In steps of 1/32: a list that does not change is not sent to the card again.
+        const bend = Math.round((shape === 0 ? smoothstep(mid - 3, mid, near) : smoothstep(far - 5, far, near)) * 32) / 32;
         const array = batch.instances.array, corners = shapes[shape].length * 2 + 1;
         for (const patch of patches) {
           if (patch.bounds && !frustum.intersectsBox(patch.bounds)) continue;
@@ -381,12 +382,18 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
           }
         }
       }
-      for (const { geometry, instances, mesh, count } of batches) {
+      // Only the part of each list that changed goes to the card: on a phone every upload is a copy through the browser.
+      for (const batch of batches) {
+        const { geometry, instances, mesh, count, sent } = batch, array = instances.array, end = count * 8;
         mesh.visible = count > 0;
         geometry.instanceCount = count;
         instances.clearUpdateRanges();
-        if (!count) continue;
-        instances.addUpdateRange(0, count * 8);
+        let first = 0, last = end - 1;
+        while (first < end && array[first] === sent[first]) first++;
+        while (last >= first && array[last] === sent[last]) last--;
+        if (first > last) continue;
+        sent.set(array.subarray(first, last + 1), first);
+        instances.addUpdateRange(first, last - first + 1);
         instances.needsUpdate = true;
       }
     }
