@@ -323,7 +323,7 @@ export function createLab(game) {
             check();
             const cost = await way.cost(() => frames(1));
             check();
-            rows.push({ place: part.name, way: name, ...rhythm, card: round(cost), size: way.size });
+            rows.push({ place: part.name, way: name, ...rhythm, card: round(cost), calls: way.calls, size: way.size });
           } finally {
             way.done();
           }
@@ -360,7 +360,7 @@ export function createLab(game) {
       if (!mine.length) continue;
       const { w, h, tier } = mine[0].size;
       lines.push(`${part.name} · ${w} × ${h} · tier ${tier}`,
-        ...mine.map(row => `${row.way} · ${row.fps} fps · ${pct(row.missedShare)} missed · gap p95 ${ms(row.p95)} · longest ${ms(row.longest)} · js ${ms(row.cpuP50)} · card ${ms(row.card)}`));
+        ...mine.map(row => `${row.way} · ${row.fps} fps · ${pct(row.missedShare)} missed · gap p95 ${ms(row.p95)} · longest ${ms(row.longest)} · js ${ms(row.cpuP50)} · card ${ms(row.card)} · ${row.calls} draws`));
     }
     summary.textContent = error ? `${error} Use Again to retry.` : 'Copy this and send it on.';
     timingLine.hidden = false;
