@@ -143,6 +143,7 @@ export function createLab(game) {
     },
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
+    draws: () => game.view.draws(),
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.
       if (game.state === 'playing' || game.state === 'prologue') return;

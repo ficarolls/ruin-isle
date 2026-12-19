@@ -1,6 +1,7 @@
 // How enemies look and move. The sim says what they do and when; here that becomes a pose you can read.
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { joinSkins, skinParts } from './batch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stone, toon, shared } from './light.js';
 import { bonesOf, shape, soften } from './hero.js';
@@ -63,6 +64,7 @@ outgoingLight += (uSunlight * vec3(1.5 / 1.42, 1.2 / 1.06, 1.1 / .68)) * smooths
     return eye;
   });
   group.add(body);
+  for (const [material, key] of [[white, 'blob-white'], [ink, 'blob-ink']]) skinParts(group, material, key);   // both eyes, one draw
   let hop = 0, sit = 0, wide = 0;
   return {
     group, materials: [skin],
@@ -182,7 +184,7 @@ function makeRaider(source, parts, shade = false) {
   model.traverse(o => {
     if (!o.isMesh) return;
     o.material = o.name.includes('Eyes') ? eye : skin;
-    o.castShadow = !shade;
+    o.castShadow = !shade && !o.name.includes('Eyes');      // the eyes sit inside the head's shadow
     o.receiveShadow = true;
     o.frustumCulled = false;
   });
@@ -197,7 +199,7 @@ function makeRaider(source, parts, shade = false) {
   const add = (name, bone, place) => {
     const holder = new THREE.Group(), mesh = parts[name].clone();
     mesh.material = blade;
-    mesh.castShadow = !shade;
+    mesh.castShadow = !shade && name !== 'r_mask';     // the mask lies on the head and its shadow
     mesh.position.sub(new THREE.Vector3(...mesh.userData.origin));
     holder.add(mesh);
     place(holder);
@@ -535,6 +537,7 @@ export function makeWarden(parts) {
     ['lr', 'w_leg_r', 'hips', [-.38, -.16, 0]], ['ll', 'w_leg_l', 'hips', [.38, -.16, 0]]
   ], skin);
   r.core.children[0].material = heart;
+  r.core.children[0].castShadow = false;              // the heart burns inside the chest
   const group = new THREE.Group();
   group.add(r.root);
   r.root.scale.setScalar(.92);
@@ -595,6 +598,9 @@ export function makeWarden(parts) {
   };
 }
 
+// A fighter of rigid parts is drawn as one skinned mesh: a draw for each part costs a phone more than the parts' triangles.
+const joined = (foe, key) => (skinParts(foe.group, foe.materials[0], key), foe);
+
 export async function makeFoes({ kinds, parts, files, clips, ground }, breathe) {
   const group = new THREE.Group(), live = new Map(), spare = {};
   let source;
@@ -605,11 +611,12 @@ export async function makeFoes({ kinds, parts, files, clips, ground }, breathe) 
       if (o.isMesh) { map ??= o.material.map; geometries.add(o.geometry); }
     });
     for (const geometry of geometries) await soften(geometry, breathe);
+    joinSkins(raider.scene);
     source = { scene: raider.scene, map, clips: [...raider.animations, ...clips.filter(c => ['1H_Melee_Attack_Chop', 'Hit_A', 'Death_A'].includes(c.name))] };
   }
   const meshes = { ...parts };
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
-  const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => makeTusker(meshes), warden: () => makeWarden(meshes),
+  const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
     shade: () => makeRaider(source, meshes, true), shadow: makeShadow };
   function makeBody(type) {
     const f = make[type]();
