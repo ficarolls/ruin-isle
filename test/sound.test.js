@@ -50,7 +50,7 @@ test('every event the sim can send has a sound or is silent on purpose', async (
   }
 });
 
-test("the score's parts share one bar and no scene is empty but silence", () => {
+test("the score's parts share one bar and no scene is empty but silence", async () => {
   for (const [name, part] of Object.entries(PARTS)) {
     const bars = part.seconds / BAR;
     assert.ok(bars > 0 && Math.abs(bars - Math.round(bars)) < 1e-9, `${name} is off the bar grid`);
@@ -64,7 +64,16 @@ test("the score's parts share one bar and no scene is empty but silence", () => 
   for (const recipe of [...Object.values(RECIPES), ...Object.values(PARTS)]) {
     if (typeof recipe !== 'string') bytes += Math.ceil(recipe.seconds * recipe.rate) * 4;
   }
-  assert.ok(bytes <= PCM_LIMIT, `${bytes} bytes of PCM exceed 8 MiB`);
+  // A recorded file replaces its recipe and decodes at 48 kHz.
+  const folder = new URL('../public/sound/', import.meta.url);
+  for (const file of (await readdir(folder).catch(() => [])).filter(name => name.endsWith('.wav'))) {
+    const data = await readFile(new URL(file, folder)), view = new DataView(data.buffer, data.byteOffset);
+    const rate = view.getUint32(24, true), frameBytes = view.getUint16(32, true), dataBytes = data.length - 44;
+    const name = file.slice(0, -4), recipe = RECIPES[name] ?? PARTS[name];
+    if (recipe) bytes -= Math.ceil(recipe.seconds * recipe.rate) * 4;
+    bytes += Math.ceil(dataBytes / frameBytes / rate * 48000) * 4;
+  }
+  assert.ok(bytes <= PCM_LIMIT, `${bytes} bytes of PCM exceed ${PCM_LIMIT / 1048576} MiB`);
 });
 
 test('every recorded sound file is named after a sound the game plays', async () => {

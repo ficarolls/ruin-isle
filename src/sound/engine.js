@@ -1,7 +1,8 @@
 import { db } from './synth.js';
 import { PARTS } from './score.js';
 
-export const PCM_LIMIT = 8 * 1024 * 1024;
+// Every sound stays decoded, as 32-bit samples. Recorded files decode at the device rate (48 kHz), twice a recipe's.
+export const PCM_LIMIT = 12 * 1024 * 1024;
 export const NOISE_RATE = 24000;
 export const NOISE_SECONDS = 3;
 export const AMBIENCE_NOISE = 'ambienceNoise';
