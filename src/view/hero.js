@@ -223,14 +223,16 @@ function turnIn(bone, frame, axis, angle) {
   bone.updateMatrixWorld(true);
 }
 
-/** Each cape bone turns so that the joint below it lies where the cloth's point is. */
+/** Each cape bone turns so that the joint below it lies where the cloth's point is. The hero's matrices are fresh;
+ * each bone's own is redone from its parent's after it turns, so its child sees the turn. */
 function hang(chains, cloth) {
   const at = cloth.at;
   for (let c = 0; c < chains.length; c++) {
     const chain = chains[c];
     for (let j = 0; j < chain.length - 1; j++) {
-      const bone = chain[j];
-      bone.updateWorldMatrix(true, false);
+      const bone = chain[j], parent = bone.parent;
+      bone.updateMatrix();
+      bone.matrixWorld.multiplyMatrices(parent.matrixWorld, bone.matrix);
       w1.setFromMatrixPosition(bone.matrixWorld);
       w2.copy(chain[j + 1].position).applyMatrix4(bone.matrixWorld).sub(w1).normalize();
       const k = ((j + 1) * chains.length + c) * 3;
@@ -239,9 +241,12 @@ function hang(chains, cloth) {
       q1.setFromUnitVectors(w2, w3.normalize());
       const angle = 2 * Math.acos(Math.min(1, Math.abs(q1.w)));
       if (angle > CAPE_BEND) q1.slerp(q0, 1 - CAPE_BEND / angle);   // a cape bone bends at most this far from its pose
-      bone.getWorldQuaternion(q2).premultiply(q1);
-      bone.parent.getWorldQuaternion(q3).invert();
-      bone.quaternion.copy(q3.multiply(q2));
+      bone.matrixWorld.decompose(w4, q2, w3);
+      q2.premultiply(q1);
+      parent.matrixWorld.decompose(w4, q3, w3);
+      bone.quaternion.copy(q3.invert().multiply(q2));
+      bone.updateMatrix();
+      bone.matrixWorld.multiplyMatrices(parent.matrixWorld, bone.matrix);
     }
   }
 }
@@ -307,6 +312,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
 
   // The cape hangs on three chains of bones; a small cloth of 3 × 5 points swings them.
   const chains = CAPE.map(side => [0, 1, 2, 3, 4].map(i => bones[`Cape${side}${i}`]));
+  const capeRest = chains.flat().map(b => [b, b.quaternion.clone()]);   // the clips leave these bones to the game
   const rest = chains.map(chain => chain.map(b => b.getWorldPosition(new THREE.Vector3())));
   const across = (rest[0][0].distanceTo(rest[1][0]) + rest[1][0].distanceTo(rest[2][0])) / 2;
   const down = rest.reduce((sum, chain) => sum + chain[0].distanceTo(chain[4]) / 4, 0) / 3;
@@ -315,6 +321,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
 
   const mixer = new THREE.AnimationMixer(model), actions = {};
   for (const clip of gltf.animations) actions[clip.name] = mixer.clipAction(clip);
+  // Bind every clip now, while the place loads: the first strike or roll would otherwise build its bindings mid-fight.
+  for (const action of Object.values(actions)) action.play();
+  mixer.update(0);
+  mixer.stopAllAction();
   let current = null;
   function play(name, fade = .12, speed = 1, once = false, again = false) {
     const next = actions[name];
@@ -431,6 +441,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       state = h.state;
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
       mixer.update(dt);
+      // Back to the shape the model was made with: the cloth springs toward it, then turns the bones again.
+      for (const [bone, rest] of capeRest) bone.quaternion.copy(rest);
       posed = fallen || held;
       if (posed) {
         // Arms flung up and back, legs apart: turned in the hero's own frame, whatever the bones' axes are.
@@ -483,21 +495,22 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       rolled = h.state === 'dash' ? 1 : Math.max(0, rolled - dt / .25);
       time = shared.uTime.value;
       fx = Math.sin(yaw); fz = Math.cos(yaw);
-      bones[BONE.chest].getWorldPosition(v1);
-      bones[BONE.hips].getWorldPosition(v2);
+      // The whole hero was brought up to date above: read the matrices, do not walk the chain again for each bone.
+      v1.setFromMatrixPosition(bones[BONE.chest].matrixWorld);
+      v2.setFromMatrixPosition(bones[BONE.hips].matrixWorld);
       body[0][0] = v1.x; body[0][1] = v1.y - .05; body[0][2] = v1.z;
       body[1][0] = v2.x; body[1][1] = v2.y - .04; body[1][2] = v2.z;
       for (let n = 0; n < 2; n++) {
-        legBones[n][0].getWorldPosition(v1);
-        legBones[n][1].getWorldPosition(v3);
+        v1.setFromMatrixPosition(legBones[n][0].matrixWorld);
+        v3.setFromMatrixPosition(legBones[n][1].matrixWorld);
         const thigh = body[2 + n], shin = body[4 + n];
         thigh[0] = (v1.x + v3.x) / 2; thigh[1] = (v1.y + v3.y) / 2; thigh[2] = (v1.z + v3.z) / 2;
         shin[0] = v3.x; shin[1] = v3.y - .12; shin[2] = v3.z;
       }
       for (let i = 0; i < 3; i++) {
-        chains[i][0].getWorldPosition(cape.pins[i]);
+        cape.pins[i].setFromMatrixPosition(chains[i][0].matrixWorld);
         for (let j = 0; j < 5; j++) {
-          chains[i][j].getWorldPosition(v1);
+          v1.setFromMatrixPosition(chains[i][j].matrixWorld);
           const k = (j * 3 + i) * 3;
           shaped[k] = v1.x; shaped[k + 1] = v1.y; shaped[k + 2] = v1.z;
         }

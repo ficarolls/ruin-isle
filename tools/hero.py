@@ -15,7 +15,9 @@ Each game role gets one clip, named by the role. A clip is moved bone by bone: e
 turn it makes away from a shared pose. That pose is the hero's own rest pose, which the source skeleton is
 first bent into by aiming each of its bones where the hero's bone points.
 """
+import json
 import math
+import struct
 import subprocess
 import sys
 
@@ -327,7 +329,9 @@ for role, (key, clip, span) in ROLES.items():
                 q.make_compatible(last[name])
             last[name] = q
             pb.rotation_quaternion = q
-            pb.keyframe_insert('rotation_quaternion', frame=f - start)
+            # The game swings the cape bones itself: a clip would only hold them at rest.
+            if not name.startswith('Cape'):
+                pb.keyframe_insert('rotation_quaternion', frame=f - start)
             if name == M + 'Hips':
                 pb.location = basis.translation
                 pb.keyframe_insert('location', frame=f - start)
@@ -354,7 +358,36 @@ for image in bpy.data.images:
 
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animation_mode='ACTIONS', export_force_sampling=True,
                           export_image_format='JPEG', export_jpeg_quality=88, export_apply=False, export_yup=True)
-# Fewer keys where a bone moves in a straight line, positions and turns in fewer bits.
+
+
+def keep_moving_channels(path):
+    """Sampling writes a turn, a place and a size for every bone of every clip. Only the turns and the hips' place
+    move: the rest equal the rest pose, and the cape bones are the game's. The game would read each one."""
+    data = open(path, 'rb').read()
+    size = struct.unpack('<I', data[12:16])[0]
+    gltf = json.loads(data[20:20 + size])
+    nodes = gltf['nodes']
+    for animation in gltf['animations']:
+        keep = []
+        for channel in animation['channels']:
+            name, kind = nodes[channel['target']['node']]['name'], channel['target']['path']
+            if name.startswith('Cape') or kind == 'scale' or kind == 'translation' and name != M + 'Hips':
+                continue
+            keep.append(channel)
+        used = sorted({c['sampler'] for c in keep})
+        animation['samplers'] = [animation['samplers'][i] for i in used]
+        for c in keep:
+            c['sampler'] = used.index(c['sampler'])
+        animation['channels'] = keep
+    text = json.dumps(gltf, separators=(',', ':')).encode()
+    text += b' ' * (-len(text) % 4)
+    rest = data[20 + size:]
+    out = struct.pack('<III', 0x46546C67, 2, 20 + len(text) + len(rest)) + struct.pack('<II', len(text), 0x4E4F534A) + text + rest
+    open(path, 'wb').write(out)
+
+
+keep_moving_channels(OUT)
+# Fewer keys where a bone moves in a straight line, positions and turns in fewer bits; prune drops what no channel uses.
 for step in (['resample', '--tolerance', '0.0005'], ['quantize'], ['prune']):
     subprocess.run(f'npx --yes @gltf-transform/cli@4 {step[0]} "{OUT}" "{OUT}" ' + ' '.join(step[1:]), shell=True, check=True)
 print('WROTE', OUT)
