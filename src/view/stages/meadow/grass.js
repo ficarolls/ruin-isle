@@ -425,7 +425,9 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
 
 // ---------------------------------------------------------------- flowers: a few kinds in drifts
 export async function makeFlowers(grassAt, uCut, random, breathe) {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), sample = [];
+  // Every 25th flower placed, for the butterflies (life.js); it draws no number, so the drifts stay as they were.
+  group.userData.sample = sample;
   const kinds = [
     { color: 0xf6ead2, heart: 0xe9a53a, n: 1500, scale: .72, bias: 0 },
     { color: 0xe8b23c, heart: 0xb86a20, n: 900, scale: .62, bias: 30 },
@@ -478,6 +480,7 @@ transformed += push_; transformed.y -= length(push_) * .35;`,
         if (grassAt(x, z) < .6 || land(x, z) > -1) continue;
         const s = kind.scale * (.95 + random() * .5);
         matrix.compose(new THREE.Vector3(x, height(x, z), z), q.setFromAxisAngle(up, random() * 6.283), new THREE.Vector3(s, .95 + random() * .4, s));
+        if (placed % 25 === 0) sample.push({ x, z });
         mesh.setMatrixAt(placed++, matrix);
       }
     }

@@ -10,6 +10,8 @@ const core = new Map(early.map((name, i) => [name, i]));
 const temple = /^(tell|strike|shade|thunder|slam|sweep|last|fire)|^(burn|crumble|door|rise|broken|dark|sea)$/;
 const meadow = new Set(['swingCut', 'kill', 'hurt', 'down', 'heal', 'stone', 'crash', 'mirror', 'fedEye', 'fed',
   'solved', 'gate', 'grind', 'chest', 'card', 'gust', 'waveClear', 'wake', 'tired', 'light', 'start']);
+// The meadow's birds and fish: ready before the first one is met, after everything a fight needs.
+const wild = new Set(['birds', 'splash']);
 
 function idle(callback, minimum = 4, timeout = 1000) {
   if (globalThis.requestIdleCallback) {
@@ -69,6 +71,7 @@ export function createQueue(engine, onReady) {
     if (name === 'dash') return early.length + 1;
     if (SCENES[wanted]?.parts[name]) return 100;
     if (area === 'temple' ? temple.test(name) : meadow.has(name) || /^(tell|strike)/.test(name)) return 200;
+    if (area !== 'temple' && wild.has(name)) return 250;
     return 300;
   }
   async function work(pace) {

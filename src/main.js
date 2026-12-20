@@ -1,6 +1,7 @@
 import { createInput } from './input.js';
 import { createCamera } from './camera.js';
 import { createSound } from './sound/index.js';
+import { SOUNDS } from './sound/effects.js';
 import { sceneOf, firesOf } from './sound/score.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
@@ -373,7 +374,7 @@ async function loadStage(stage) {
   try {
     if (!view) {
       viewReady ??= createView(ui.world, rig, { quality, pace }).then(value => {
-        value.cue(e => { if (e.type === 'flash') sound.event(e, ear); });
+        value.cue(e => { if (Object.hasOwn(SOUNDS, e.type)) sound.event(e, ear); });
         value.onLost(contextLost);
         return value;
       }).catch(error => { viewReady = null; throw error; });

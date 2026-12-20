@@ -96,6 +96,7 @@
 | Главное меню | `check.py menu second pause keys`; `flow.test.js`: «second launch opens the menu and continue restores the checkpoint» |
 | Настройки | `check.py second pause menu`; `flow.test.js`: «pause and settings return to the place they came from»; `save.test.js`: «the save round-trips and broken values count as none» |
 | Звук после первого нажатия | `smoke: sound`; `play.py sound` (сцена музыки, все звуки, которые прозвучали, и какие петли играют) |
+| Живность луга: птицы, бабочки, рыба | `meadow-life.test.js`: места посадки у тропы, посадка не ближе 10 м от героя, рыба только у западного и южного берега; `sound.test.js`: звуки `birds` и `splash`; `play.py look` и `play.py sound` у стайки и у берега; `__lab.draws()` во время всплеска: на всю живность не больше 4 вызовов |
 | Музыка: петля на сцену, куски встык, переходы, отказ петли | `music.test.js` |
 | Скорость всего первого запуска | `npm run bench`, `/?lab=bench`: осыпь и прыжок на лестнице, двор, четыре огня, Тень, падение, берег и луг; время за тёмной водой считается отдельно |
 | Потеря картинки (lost context) | `check.py lost` (после перезагрузки игра идёт с сохранённого шага `puzzle`); `flow.test.js`: «a lost graphics context reloads into the checkpoint» |

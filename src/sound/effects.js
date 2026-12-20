@@ -289,7 +289,31 @@ export const RECIPES = {
   }),
   stepGrass0: stepGrass(2860), stepGrass1: stepGrass(3530),
   stepStone0: stepStone(120), stepStone1: stepStone(104),
-  stepSand0: stepSand(1240), stepSand1: stepSand(1530)
+  stepSand0: stepSand(1240), stepSand1: stepSand(1530),
+  // A flock bursting up: a dozen quick wingbeats that thin out, and two alarm chirps.
+  birds: effect(1.3, function* (_, s) {
+    for (let i = 0, at = 0; i < 13; i++, at += .045 + i * .007) {
+      const hz = 1300 + s.random() * 1500;
+      s.hush(hz, hz * .62, 1.3, at, .30 * (1 - i / 16), .05, .004);
+      if (i % 4 === 3) yield;
+    }
+    s.tone('sine', 3900, 4700, .05, .045, .07, .004);
+    yield;
+    s.tone('sine', 4300, 3600, .21, .038, .06, .004);
+  }),
+  // A fish back into the water: a slap, the hollow plop, and a few drops falling after it.
+  splash: effect(.95, function* (_, s) {
+    s.hush(5200, 2600, .7, 0, .30, .09, .002, 'highpass');
+    yield;
+    s.tone('sine', 520, 180, .012, .20, .13, .004);
+    s.hush(1500, 380, .9, .01, .26, .32, .006, 'lowpass');
+    yield;
+    for (let i = 0; i < 5; i++) {
+      const hz = 1100 + s.random() * 1400, at = .2 + i * .1 + s.random() * .06;
+      s.tone('sine', hz, hz * 1.6, at, .05, .05, .002);
+      if (i % 2) yield;
+    }
+  })
 };
 
 const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCut'], [name, 'fireSwing'], [name, 'swingCut', 'fireSwing']]);
@@ -339,7 +363,9 @@ export const SOUNDS = {
   won: null, // The stage handles the ending cue.
   hover: fixed('move', 3, 'menu'), confirm: fixed('confirm', 3, 'menu'),
   light: fixed('light'), start: fixed('start'), grind: fixed('grind'),
-  flash: sound(e => thunderNames[e.variant ?? 0])
+  flash: sound(e => thunderNames[e.variant ?? 0]),
+  // The meadow's life (view cues): quiet, and the first to give way.
+  birds: fixed('birds', 0), splash: fixed('splash', 0)
 };
 
 export function place(e, ear, out = {}) {

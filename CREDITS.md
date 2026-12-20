@@ -22,3 +22,12 @@ Both character files were trimmed and recoloured by `tools/characters.py`; the g
 Everything else was made for this prototype: the ruin, Warden, tusker, mirrors, chests and temple (`tools/ruins.py`, Blender), the land, grass, flowers, trees, sky and sea (code), the card signs and the other sounds (code).
 
 `tools/music.py` cut each Suno song into a loop and levelled it. `tools/sounds.py` cut and levelled every recorded sound; the sand steps are the pack's snow steps, darker and softer, and rain, wind and sea are 16 s loops from the recordings.
+
+## Луг: живность
+
+| What | File | Source | Licence |
+|---|---|---|---|
+| A flock of birds taking off | `public/sound/birds.wav` | [121003 Pigeon flock fly away, wing flaps, Toronto](https://freesound.org/people/TRP/sounds/616623/), TRP | CC0 1.0 |
+| A fish falling back into the water | `public/sound/splash.wav` | [Fish Jumping Splash 1](https://freesound.org/people/paulprit/sounds/507092/), paulprit | CC0 1.0 |
+
+Both come from Freesound's high-quality previews, cut and levelled with the functions of `tools/sounds.py`: the flock from its first wingbeats, 2.4 s, to −34 LUFS; the splash, its loudest splash and 0.9 s after it, to −33 LUFS. The birds, butterflies and fish themselves are made in code (`src/view/stages/meadow/life.js`).
