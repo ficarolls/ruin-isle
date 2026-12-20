@@ -34,12 +34,12 @@ export function landingSites(grassAt, random, most = 28) {
   return sites;
 }
 
-/** Water by the meadow's west and south shores, where a fish may jump: land within 10 m, the meadow's own stretch
- *  of coast, never the east coast between z 36 and 56. */
-export function shoreWater(x, z) {
-  if (z < 6 || z > 112 || x < -42 || x > 42 || x > -4 && z < 93 || x > 0 && z > 36 && z < 56 || height(x, z) > -.7) return false;
-  for (let a = 0; a < 12; a++) {
-    const r = 5 + (a % 3) * 2.5, b = a / 12 * 6.283;
+/** Water by the meadow's west and south shores, where a fish may jump: land within `reach` m, the meadow's own
+ *  stretch of coast, never the east coast between z 36 and 56. */
+export function shoreWater(x, z, reach = 10) {
+  if (z < 6 || z > 118 || x < -60 || x > 42 || x > -4 && z < 93 || x > 0 && z > 36 && z < 56 || height(x, z) > -.7) return false;
+  for (let r = 5; r <= reach; r += 2.5) for (let a = 0; a < 12; a++) {
+    const b = (a + r) / 12 * 6.283;
     if (height(x + Math.cos(b) * r, z + Math.sin(b) * r) > 1) return true;
   }
   return false;
@@ -323,17 +323,25 @@ export function makeLife(kit, grassAt, flowers) {
 
   // A jump the camera can see when the hero is near water, else one near the hero, else anywhere; its whole arc
   // over water, and when seen, no cliff between the eye and it.
-  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Vector3(), ahead = new THREE.Vector3();
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Vector3();
   const wet = (x, z) => height(x, z) < -.5;
-  function clear(eye, x, z) {
-    for (let i = 1; i < 8; i++) {
-      const t = i / 8, px = eye.x + (x - eye.x) * t, pz = eye.z + (z - eye.z) * t;
-      if (height(px, pz) > eye.y + (SEA + .4 - eye.y) * t) return false;
+  // Nothing between the eye and a point (x, y, z): the line is probed every half metre, so a cliff lip counts;
+  // over land it must pass a metre up, above the grass, and stones and trees (3 m high) stand in its way too.
+  const standing = COLLIDERS.filter(c => !c.box);
+  function clear(eye, x, y, z) {
+    const dx = x - eye.x, dz = z - eye.z, n = Math.ceil(Math.hypot(dx, dz) / .5);
+    for (let i = 1; i < n; i++) {
+      const t = i / n, h = height(eye.x + dx * t, eye.z + dz * t);
+      if (h + (h > SEA ? 1 : 0) > eye.y + (y - eye.y) * t) return false;
+    }
+    for (const c of standing) {
+      const t = clamp(((c.x - eye.x) * dx + (c.z - eye.z) * dz) / (dx * dx + dz * dz), 0, 1);
+      if (Math.hypot(eye.x + dx * t - c.x, eye.z + dz * t - c.z) < c.r * 1.6 + .3 && eye.y + (y - eye.y) * t < height(c.x, c.z) + 3) return false;
     }
     return true;
   }
-  // The top of the jump in the picture, with no cliff between the eye and it.
-  const seen = (eye, x, z, high) => frustum.containsPoint(probe.set(x, SEA + high, z)) && clear(eye, x, z);
+  // The middle of the jump, half way up, in the picture and in plain sight.
+  const seen = (eye, x, z, high) => frustum.containsPoint(probe.set(x, SEA + high * .5, z)) && clear(eye, x, SEA + high * .5, z);
   function arc(f, x, z, near, eye) {
     const a = random() * 6.283, far = 1.4 + random(), dx = Math.cos(a), dz = Math.sin(a), high = .55 + random() * .45;
     if (!wet(x, z) || !wet(x + dx * far * .5, z + dz * far * .5) || !wet(x + dx * far, z + dz * far)) return false;
@@ -345,12 +353,14 @@ export function makeLife(kit, grassAt, flowers) {
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
     const eye = camera.position, within = (x, z) => { const d = Math.hypot(x - hero.x, z - hero.z); return d > 7 && d < 35; };
-    // Water in front of the camera, 8-35 m from the hero: tried first, so a tall phone picture finds some too.
-    camera.getWorldDirection(ahead);
+    // First the water the picture shows: a point of the screen's middle, followed down to the sea; here the coast
+    // may be 20 m away, as water seen from above a beach lies further out. (From the high west edge even that is
+    // hidden behind the cliff's lip: there a jump is heard, not seen.)
     for (let i = 0; i < 24; i++) {
-      const d = 8 + random() * 27, side = (random() - .5) * d * .9, l = Math.hypot(ahead.x, ahead.z) || 1;
-      const x = hero.x + ahead.x / l * d - ahead.z / l * side, z = hero.z + ahead.z / l * d + ahead.x / l * side;
-      if (within(x, z) && shoreWater(x, z) && arc(f, x, z, true, eye)) return;
+      probe.set((random() - .5) * 1.3, -.35 + random() * .7, .5).unproject(camera).sub(eye);
+      if (probe.y > -.02) continue;
+      const t = (SEA - eye.y) / probe.y, x = eye.x + probe.x * t, z = eye.z + probe.z * t;
+      if (within(x, z) && shoreWater(x, z, 20) && arc(f, x, z, true, eye)) return;
     }
     // Then the shore spots near the hero, those in view first; then any.
     const near = spots.filter(p => within(p.x, p.z));
