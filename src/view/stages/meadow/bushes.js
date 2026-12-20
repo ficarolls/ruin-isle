@@ -99,11 +99,13 @@ function stumpGeometry() {
   return geometry;
 }
 
+const none = [];
+
 function batch(name, geometry, material, count) {
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.name = name;
   mesh.count = 0;
-  mesh.frustumCulled = false;                  // the active instances can be anywhere on the island
+  mesh.frustumCulled = false;                  // until its instances are placed; hearts can be anywhere
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return mesh;
 }
@@ -193,11 +195,12 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     return { id: bush.id, crown, tint, stump: pose.matrix.clone() };
   });
 
-  let lastCut, liveRun, lastTick, nextChime;
+  let lastCut, lastCount, liveRun, lastTick, nextChime;
   function plantsAt(run) {
-    const cut = run.story.cut ?? [], key = cut.join(',');
-    if (key === lastCut) return;
-    lastCut = key;
+    const cut = run.story.cut ?? none;
+    if (cut === lastCut && cut.length === lastCount) return;
+    lastCut = cut;
+    lastCount = cut.length;
     leaves.count = stumps.count = 0;
     for (const plant of plants) {
       if (cut.includes(plant.id)) stumps.setMatrixAt(stumps.count++, plant.stump);
@@ -210,6 +213,12 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
     leaves.visible = leaves.count > 0;
     stumps.visible = stumps.count > 0;
+    // Bushes and stumps stand still: their bounds let the camera skip them where none is in view (court, Warden).
+    for (const mesh of [leaves, stumps]) if (mesh.count) {
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere.radius += .5;          // the sway
+      mesh.frustumCulled = true;
+    }
   }
 
   function heartsAt(run, frame) {

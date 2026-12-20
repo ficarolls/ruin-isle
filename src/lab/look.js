@@ -28,7 +28,7 @@ function freeWay(run, yaw, h, far = 8) {
   if (limit < far) limit = Math.max(0, limit - r);
   for (const solid of solids) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, solid, solid.r + r);
-    if (d < limit) { limit = d; reason = solid.name ?? 'obstacle'; }
+    if (d < limit) { limit = d; reason = solid.name ?? (Object.hasOwn(solid, 'id') ? 'bush (the sword cuts it)' : 'obstacle'); }
   }
   for (let d = Math.min(.1, limit); d > 0 && d <= limit; d = Math.min(d + .1, limit)) {
     const p = point(hero, dx, dz, d);

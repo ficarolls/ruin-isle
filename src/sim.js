@@ -381,7 +381,7 @@ function hurt(run, e, mark, events) {
   hero.immune = tuning.hero.immune;
   if (ward) {
     hero.ward = run.tick + tuning.cards.wardGap;
-    events.push({ type: 'ward', ...position(hero) });
+    events.push({ type: 'ward', ...position(hero), ...push, by: e.type, cast: mark.cast });
   } else {
     if (rules.hearts) hero.hearts--;
     run.stats.hitsTaken++;

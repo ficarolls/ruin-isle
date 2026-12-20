@@ -6,16 +6,16 @@ import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fig
 import { LEVELS } from '../src/levels/index.js';
 
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
-const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--json FILE] [--quick]';
+const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick]';
 
 function options(args) {
-  const opts = { seedCount: 20, fights: Object.keys(FIGHTS), bots: BOT_NAMES };
+  const opts = { seedCount: 20, fights: Object.keys(FIGHTS), bots: BOT_NAMES, loadouts: Object.keys(LOADOUTS) };
   let selected, allLevels = false, levelBots;
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (key === '--quick') opts.quick = true;
     else if (key === '--levels') allLevels = true;
-    else if (['--seeds', '--fight', '--bot', '--json'].includes(key)) {
+    else if (['--seeds', '--fight', '--bot', '--json', '--loadout'].includes(key)) {
       const value = args[++i];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${key}`);
       if (key === '--seeds') {
@@ -23,6 +23,10 @@ function options(args) {
         if (!Number.isSafeInteger(opts.seedCount) || opts.seedCount < 1) throw new Error('Seed count must be a positive integer');
         opts.explicitSeeds = true;
       } else if (key === '--json') opts.file = value;
+      else if (key === '--loadout') {
+        if (!Object.hasOwn(LOADOUTS, value)) throw new Error(`Unknown loadout ${value}: use ${Object.keys(LOADOUTS).join(', ')}`);
+        opts.loadouts = [value];
+      }
       else {
         const table = key === '--fight' ? { ...FIGHTS, ...LEVELS } : BOTS;
         const names = [...new Set(value.split(','))];
@@ -49,6 +53,9 @@ const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
 const fmt = n => n.toFixed(1);
 const span = ({ median, min, max }) => `${fmt(median)} [${fmt(min)}–${fmt(max)}]`;
 const seeds = n => Array.from({ length: n }, (_, i) => i + 1);
+
+const LOADOUT_FIGHTS = ['court-wave-1', 'court-wave-2', 'story-warden'];
+const loadoutFights = opts => opts.fights.filter(name => LOADOUT_FIGHTS.includes(name));
 
 function runFights(opts, numbers) {
   const fights = [], levels = [], loadouts = [], faults = [], limits = [], seen = {}, missing = [];
@@ -81,11 +88,12 @@ function runFights(opts, numbers) {
     }
   }
   // Fixed loadouts isolate the effect of gifts at the three main meadow battles.
-  for (const name of opts.fights.filter(name => ['court-wave-1', 'court-wave-2', 'story-warden'].includes(name))) {
-    for (const bot of opts.bots) for (const [count, loadout] of Object.entries(LOADOUTS)) {
+  for (const name of loadoutFights(opts)) {
+    for (const bot of opts.bots) for (const count of opts.loadouts) {
+      const loadout = LOADOUTS[count];
       const runs = numbers.map(seed => {
         const r = playFight(name, bot, seed, { loadout });
-        store(r, name + ' (' + count + ' gifts)', bot, seed);
+        store(r, `${name} --loadout ${count}`, bot, seed);
         return { seed, ...r };
       });
       loadouts.push({ name, bot, count: Number(count), runs });
@@ -131,7 +139,8 @@ function runWorker(opts, numbers) {
 }
 
 async function runMatrix(opts) {
-  const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.fights.length * opts.bots.length + opts.levels.length * opts.levelBots.length);
+  const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.fights.length * opts.bots.length + opts.levels.length * opts.levelBots.length +
+    loadoutFights(opts).length * opts.bots.length * opts.loadouts.length);
   const lanes = work < 1000 ? 1 : Math.min(4, numbers.length, availableParallelism());
   if (lanes < 2) return summarize(runFights(opts, numbers));
   // Run distinct seeds on each thread and restore seed order before counting coverage.
@@ -158,7 +167,7 @@ function print(report) {
   }
   if (report.loadouts.length) {
     console.log('\nFixed gift loadouts (wins and mean damage in hearts)');
-    for (const count of Object.keys(LOADOUTS).map(Number)) {
+    for (const count of [...new Set(report.loadouts.map(row => row.count))]) {
       const runs = report.loadouts.filter(row => row.count === count).flatMap(row => row.runs);
       console.log(`  ${count} gifts: ${runs.filter(r => r.won).length}/${runs.length} wins, ${fmt(mean(runs.map(r => r.taken)))} damage`);
     }

@@ -247,9 +247,11 @@ export function createInspector(run) {
     if (owners.size > 1 && [...owners.values()].includes('tusker')) fault('turns', null, 'Tusker reserved a blow with another enemy');
 
     for (const event of events) {
-      if (!['strike', 'stone', 'hurt', 'crash'].includes(event.type)) continue;
+      if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
+      // A blow the Ward Stone takes is still a blow: it must land where and when its cast said.
+      const blow = event.type === 'hurt' || event.type === 'ward';
       const cast = casts.get(event.cast);
-      if (event.type === 'hurt' && hurtCasts.has(event.cast)) {
+      if (blow && hurtCasts.has(event.cast)) {
         fault('hit', hurtCasts.get(event.cast), 'Second hurt from one cast');
       }
       if (!cast || (event.id !== undefined && event.id !== cast.enemy) || (event.by && event.by !== cast.type) ||
@@ -268,7 +270,7 @@ export function createInspector(run) {
         } else cast.crashed = true;
         continue;
       }
-      if (event.type === 'hurt') {
+      if (blow) {
         const charge = cast.marks[0]?.kind === 'line', mark = charge ? cast.marks[0] : due;
         const end = charge ? mark.due + Math.max(1, Math.ceil(mark.travel / (run.tuning.tusker.charge / 60))) - 1 : now;
         if (!mark || now < mark.due || now > end || !cast.struck.has(mark.id)) {

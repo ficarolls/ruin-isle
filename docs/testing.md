@@ -88,8 +88,8 @@
 | Ward Stone | `sim-meadow-life.test.js`: удар, защита, повторный удар, падение и пролог |
 | Fleet Foot | `sim-meadow-life.test.js`: два рывка через 30 шагов (обычно 54) |
 | Green Luck | `sim-meadow-life.test.js`: шанс сердца из куста и врага; здоровье героя |
-| Seeker's Chime | `sim-meadow-life.test.js`: выбор и сохранение подарка; свет и звон — проверка задачи 6.4 |
-| Бой с подарками | `npm run fights`: 0, 2 и 5 подарков в боях двух волн двора и со Стражем |
+| Seeker's Chime | `sim-meadow-life.test.js`: выбор и сохранение подарка; `meadow-gifts-view.test.js`: цель огонька и тишина без сундуков секретов; свет и звон — `play.py look`, `play.py sound` |
+| Бой с подарками | `npm run fights`: 0, 2 и 5 подарков в боях двух волн двора и со Стражем; удар, который принял Ward Stone, инспектор проверяет как обычный. Ошибку повторяет `node tools/fights.mjs --fight court-wave-1 --bot masher --seeds 7 --loadout 2` |
 | Осыпь лестницы и молния, с которой она начинается | `sim-temple.test.js`: «the stairs crumble…» |
 | Четыре огня | `sim-temple.test.js`: «a careful player and a clumsy one…» |
 | Пролог от лестницы до моря | `sim-temple.test.js`; `fights`: уровень `temple`; `check.py temple ftue` |
