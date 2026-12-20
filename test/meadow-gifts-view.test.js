@@ -8,6 +8,16 @@ import { makeBushes, seekerTarget } from '../src/view/stages/meadow/bushes.js';
 const hero = { x: 0, y: 2, z: 0 };
 const chests = [{ name: 'tower', x: 0, z: 15 }, { name: 'stones', x: 9, z: 0 }, { name: 'thicket', x: 20, z: 0 }];
 
+// The batch tests run without a browser. The leaf spray is painted in a canvas at runtime.
+test.before(() => {
+  const context = {
+    save() {}, translate() {}, rotate() {}, scale() {}, beginPath() {},
+    moveTo() {}, bezierCurveTo() {}, fill() {}, restore() {}
+  };
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+});
+test.after(() => { delete globalThis.document; });
+
 test('Seeker chooses the nearest unopened chest inside its range', () => {
   assert.equal(seekerTarget(hero, chests, [], 20), chests[1]);
   assert.equal(seekerTarget(hero, chests, ['stones'], 20), chests[0]);
@@ -23,12 +33,12 @@ test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   const run = { hero, tick: 0, story: { cut: [] }, pickups: [] };
   const frame = { dt: 0, time: 0, camera: new THREE.PerspectiveCamera() };
   view.reset(run);
-  const clumps = plants.count / PLACES.bushes.length;
-  assert.ok(clumps > 1);
+  assert.equal(plants.count, PLACES.bushes.length);
+  assert.ok(plants.geometry.index.count * plants.count / 3 < 4000);
   run.story.cut.push(PLACES.bushes[0].id);
   run.pickups.push({ id: 'bush:1', x: -15.8, z: 88, until: 600 });
   view.update(run, frame);
-  assert.equal(plants.count, (PLACES.bushes.length - 1) * clumps);
+  assert.equal(plants.count, PLACES.bushes.length - 1);
   assert.equal(stumps.count, 1);
   assert.equal(hearts.count, 1);
   run.tick = 520;
@@ -44,7 +54,7 @@ test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   run.pickups = [];
   view.reset(run);
   view.update(run, frame);
-  assert.equal(plants.count, PLACES.bushes.length * clumps);
+  assert.equal(plants.count, PLACES.bushes.length);
   assert.equal(stumps.count, 0);
   assert.equal(hearts.visible, false);
 });

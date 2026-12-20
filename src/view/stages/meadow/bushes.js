@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { levelOf } from '../../../levels/index.js';
 import { glowing } from '../../effects.js';
-import { PLACES, ground } from './land.js';
+import { GUST, PLACES, ground } from './land.js';
 import { makeRandom } from './grass.js';
 
 export function seekerTarget(hero, chests, found, range) {
@@ -15,34 +14,88 @@ export function seekerTarget(hero, chests, found, range) {
   return nearest;
 }
 
-const CLUMPS = 7, HEARTS = 64, CHIME_TICKS = 4 * 60;
-const greens = [0x546a2b, 0x627b30, 0x748333, 0x8d923a];
+const HEARTS = 64, CHIME_TICKS = 4 * 60;
 
-function leafyClump() {
-  const core = new THREE.IcosahedronGeometry(.71, 0), at = [];
-  core.deleteAttribute('uv');
-  const random = makeRandom(16341);
-  // Folded leaves around a solid heart of foliage, like a small version of the meadow's tree crowns.
-  for (let i = 0; i < 32; i++) {
-    const y = 1 - (i + .5) * 2 / 32, a = i * 2.39996, r = Math.sqrt(1 - y * y);
-    const normal = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
-    const center = normal.clone().multiplyScalar(.83 + random() * .08);
-    const long = new THREE.Vector3(0, 1, 0).cross(normal).normalize().applyAxisAngle(normal, random() * Math.PI * 2);
-    const side = long.clone().cross(normal);
-    const size = .8 + random() * .4;
-    const corners = [[0, -.36], [-.22, -.08], [-.17, .20], [0, .40], [.17, .20], [.22, -.08]]
-      .map(([x, y]) => center.clone().addScaledVector(side, x * size).addScaledVector(long, y * size));
-    const fold = center.clone().addScaledVector(normal, .13);
-    for (let j = 0; j < corners.length; j++) {
-      at.push(...fold, ...corners[j], ...corners[(j + 1) % corners.length]);
-    }
+// The same painted sprays and rounded crown normals as the meadow's trees.
+function leafTexture(random) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const g = canvas.getContext('2d');
+  for (let i = 0; i < 46; i++) {
+    const a = random() * 6.283, r = Math.sqrt(random()) * 74;
+    g.save();
+    g.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
+    g.rotate(a + (random() - .5) * 1.5);
+    const s = .55 + random() * .42, v = 120 + i * 2.6 | 0;
+    g.scale(s, s);
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.bezierCurveTo(16, -20, 42, -16, 60, 0);
+    g.bezierCurveTo(42, 16, 16, 18, 0, 0);
+    g.fill();
+    g.restore();
   }
-  const foliage = new THREE.BufferGeometry();
-  foliage.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  foliage.computeVertexNormals();
-  const geometry = mergeGeometries([core, foliage]);
-  core.dispose();
-  foliage.dispose();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function bushCrown() {
+  const at = [], normals = [], uv = [], tones = [], index = [];
+  const random = makeRandom(16341);
+  for (let i = 0; i < 84; i++) {
+    const u = 1 - (i + .5) * 2 / 84, a = i * 2.39996 + random() * .35;
+    const s = Math.sqrt(1 - u * u), r = .68 + .32 * Math.sqrt(random());
+    const n = new THREE.Vector3(Math.cos(a) * s, u, Math.sin(a) * s);
+    const width = .76 * (1 + .11 * Math.cos(a * 3));
+    const p = new THREE.Vector3(n.x * width * r, .45 + n.y * .43 * r, n.z * width * r);
+    const size = .29 + random() * .12, k = at.length / 3;
+    const t = new THREE.Vector3(random() - .5, random() - .5, random() - .5).cross(n).normalize();
+    const b = n.clone().add(new THREE.Vector3(random() - .5, random() - .5, random() - .5)).cross(t).normalize();
+    const tone = random() * .999 + (u < -.3 ? 2 : u < .25 ? 1 : 0);
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      at.push(...p.clone().addScaledVector(t, x * size).addScaledVector(b, y * size));
+      normals.push(...n);
+      uv.push(x * .5 + .5, y * .5 + .5);
+      tones.push(tone);
+    }
+    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('tone', new THREE.Float32BufferAttribute(tones, 1));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+function stumpGeometry() {
+  const random = makeRandom(824), sides = 9, at = [], index = [];
+  const radii = Array.from({ length: sides }, () => .84 + random() * .32);
+  const heights = Array.from({ length: sides }, () => .22 + random() * .025);
+  const ring = (radius, height) => {
+    for (let i = 0; i < sides; i++) {
+      const a = i / sides * Math.PI * 2;
+      at.push(Math.cos(a) * radius * radii[i], height ?? heights[i], Math.sin(a) * radius * radii[i]);
+    }
+  };
+  ring(.36, -.06);
+  ring(.27, .09);
+  ring(.24);
+  for (let row = 0; row < 2; row++) for (let i = 0; i < sides; i++) {
+    const a = row * sides + i, b = row * sides + (i + 1) % sides;
+    index.push(a, a + sides, b, b, a + sides, b + sides);
+  }
+  ring(.24);                               // separate rim for a sharp edge between bark and cut wood
+  const center = at.length / 3;
+  at.push(0, .232, 0);
+  for (let i = 0; i < sides; i++) index.push(center, 3 * sides + (i + 1) % sides, 3 * sides + i);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -85,14 +138,41 @@ void main() {
 }
 
 export function makeBushes({ toon, effects, cue }) {
-  const group = new THREE.Group(), pose = new THREE.Object3D(), color = new THREE.Color();
-  const leaves = batch('Bushes', leafyClump(), toon({
-    key: 'bush-leaf', side: THREE.DoubleSide,
-    albedo: 'diffuseColor.rgb *= .80 + .35 * vnoise(vec2(vAt.x + vAt.z, vAt.y) * 9.);'
-  }), PLACES.bushes.length * CLUMPS);
-  const stumps = batch('Bush stumps', new THREE.CylinderGeometry(.22, .32, .50, 7), toon({
-    key: 'bush-stump', color: 0x65503b,
-    albedo: 'diffuseColor.rgb *= mix(.75, 1.8, smoothstep(.55, .95, n.y));'
+  const group = new THREE.Group(), pose = new THREE.Object3D();
+  const leaves = batch('Bushes', bushCrown(), toon({
+    key: 'bush-leaf', map: leafTexture(makeRandom(12731)), side: THREE.DoubleSide,
+    head: 'varying float vTone, vRise; varying vec3 vBushTint;\n',
+    vertexHead: `attribute float tone;\n${GUST}`,
+    vertex: /* glsl */`
+vTone = tone;
+vRise = max(transformed.y, 0.);
+vBushTint = instanceColor;
+vec2 base = instanceMatrix[3].xz;
+float blow = gust(base, uTime);
+float bend = smoothstep(0., .8, vRise);
+transformed += vec3(.86, 0., .51) * bend * (blow * .055 + sin(uTime * 2.3 + base.x + transformed.y) * .014);
+transformed.y += sin(uTime * 3.1 + base.y + tone * 9.) * .012 * bend;`,
+    albedo: /* glsl */`
+if (texture2D(map, vMapUv).a < .5) discard;
+n = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
+float low = floor(vTone), own = fract(vTone);
+diffuseColor.rgb = mix(vec3(.16, .27, .055), vec3(.42, .42, .07), own) * mix(1.12, .62, low * .5) * vBushTint;
+diffuseColor.rgb *= .82 + .36 * texture2D(map, vMapUv).g;
+ao = mix(1., .55, low * .5) * mix(.65, 1., smoothstep(.02, .4, vRise));`,
+    after: 'outgoingLight += diffuseColor.rgb * (uSunlight * vec3(1.9 / 1.42, 1.35 / 1.06, .45 / .68)) * pow(max(dot(-v, uSun), 0.), 2.2) * .95 * getShadowMask();'
+  }), PLACES.bushes.length);
+  leaves.receiveShadow = true;
+  const stumps = batch('Bush stumps', stumpGeometry(), toon({
+    key: 'bush-stump',
+    head: 'varying vec3 vWood;\n',
+    vertex: 'vWood = position;',
+    albedo: /* glsl */`
+float grain = vnoise(vec2((vAt.x + vAt.z) * 6., vAt.y * 1.6)) * .8 + vnoise(vAt.xz * 9.) * .2;
+vec3 bark = mix(vec3(.17, .115, .10), vec3(.46, .33, .24), grain);
+float r = length(vWood.xz) + (grain - .5) * .025;
+float ring = smoothstep(.12, .145, r) * (1. - smoothstep(.16, .18, r));
+vec3 wood = mix(vec3(.71, .49, .26), vec3(.43, .27, .125), max(ring * .62, smoothstep(.20, .23, r)));
+diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smoothstep(-.04, .19, vWood.y));`
   }), PLACES.bushes.length);
   const hearts = batch('Ground hearts', new THREE.PlaneGeometry(1, 1), heartMaterial(), HEARTS);
   hearts.renderOrder = 8;
@@ -101,21 +181,16 @@ export function makeBushes({ toon, effects, cue }) {
   // The shape of each bush is fixed by its own id. Repacking the batch after a cut changes no other bush.
   const plants = PLACES.bushes.map(bush => {
     const random = makeRandom(bush.id * 1741), y = ground(bush.x, bush.z), turn = random() * Math.PI * 2;
-    const clumps = [];
-    for (let i = 0; i < CLUMPS; i++) {
-      const a = turn + i * Math.PI / 3, out = i ? bush.r * (.59 + random() * .13) : 0;
-      const r = bush.r * (i ? .67 + random() * .15 : .88);
-      pose.position.set(bush.x + Math.cos(a) * out, y + bush.r * (i ? .65 + random() * .35 : 1.43), bush.z + Math.sin(a) * out);
-      pose.rotation.set(random() * .3, a, random() * .3);
-      pose.scale.set(r, r * (.85 + random() * .3), r * (.82 + random() * .3));
-      pose.updateMatrix();
-      clumps.push({ matrix: pose.matrix.clone(), color: greens[Math.floor(random() * greens.length)] });
-    }
-    pose.position.set(bush.x, y + .23, bush.z);
-    pose.rotation.set(0, turn, .07);
+    const scale = bush.r / .6;
+    pose.position.set(bush.x, y, bush.z);
+    pose.rotation.set(0, turn, 0);
+    pose.scale.set(scale, scale * (.88 + random() * .24), scale * (.92 + random() * .16));
+    pose.updateMatrix();
+    const crown = pose.matrix.clone();
+    const tint = new THREE.Color().setRGB(.75 + random() * .12, .84 + random() * .12, .83 + random() * .14);
     pose.scale.setScalar(bush.r / .6);
     pose.updateMatrix();
-    return { id: bush.id, clumps, stump: pose.matrix.clone() };
+    return { id: bush.id, crown, tint, stump: pose.matrix.clone() };
   });
 
   let lastCut, liveRun, lastTick, nextChime;
@@ -126,9 +201,9 @@ export function makeBushes({ toon, effects, cue }) {
     leaves.count = stumps.count = 0;
     for (const plant of plants) {
       if (cut.includes(plant.id)) stumps.setMatrixAt(stumps.count++, plant.stump);
-      else for (const clump of plant.clumps) {
-        leaves.setColorAt(leaves.count, color.set(clump.color));
-        leaves.setMatrixAt(leaves.count++, clump.matrix);
+      else {
+        leaves.setColorAt(leaves.count, plant.tint);
+        leaves.setMatrixAt(leaves.count++, plant.crown);
       }
     }
     leaves.instanceMatrix.needsUpdate = stumps.instanceMatrix.needsUpdate = true;
@@ -145,8 +220,8 @@ export function makeBushes({ toon, effects, cue }) {
       if (remaining <= 0 || remaining < 120 && Math.floor(remaining / 8) % 2) continue;
       const y = ground(heart.x, heart.z);
       if (y === null) continue;
-      pose.position.set(heart.x, y + 1.05 + Math.sin(frame.time * 3 + heart.x) * .13, heart.z);
-      pose.scale.setScalar(.96);
+      pose.position.set(heart.x, y + .96 + Math.sin(frame.time * 3 + heart.x) * .055, heart.z);
+      pose.scale.setScalar(.75);
       pose.updateMatrix();
       hearts.setMatrixAt(hearts.count++, pose.matrix);
       if (hearts.count === HEARTS) break;
