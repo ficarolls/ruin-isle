@@ -30,10 +30,11 @@ export function dropHeart(run, id, { x, z }, events) {
   events.push({ type: 'heartDrop', id, x, z });
 }
 
-export function offer(run, events, chest = 'small') {
+/** Opens the choice of three gifts from `chest`; a place may narrow the `pool` to the gifts that can still do something. */
+export function offer(run, events, chest = 'small', pool = run.gifts) {
   run.status = 'choosing';
   run.offerFrom = chest;
-  run.offer = deal(run.seed, run.cards, chest, run.gifts);
+  run.offer = deal(run.seed, run.cards, chest, pool);
   dropPresses(run);
   events.push({ type: 'offer' });
 }

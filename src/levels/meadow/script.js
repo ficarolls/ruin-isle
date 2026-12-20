@@ -108,7 +108,13 @@ function openChest(run, which, point, events) {
   run.story.chests[which] = 'open';
   run.story.chestTick[which] = 0;
   events.push({ type: 'chest', which, ...position(point) });
-  offer(run, events, which);
+  offer(run, events, which, giftsFor(run, which));
+}
+
+/** Seeker's Chime only points to secret chests: once none is left closed besides this one, no chest offers it. */
+function giftsFor(run, chest) {
+  const closed = SECRET_CHESTS.some(c => c.name !== chest && !run.story.found.includes(c.name));
+  return closed ? run.gifts : run.gifts.filter(id => id !== 'seeker');
 }
 
 /** A secret chest opens to a hero who stands by it on its own floor: not from below, not in a jump, not in a fall. */
@@ -145,7 +151,7 @@ function update(run, events) {
   const secret = SECRET_CHESTS.find(chest => reachesSecret(run, chest));
   if (secret) {
     events.push({ type: 'chest', which: secret.name, x: secret.x, z: secret.z, y: secret.y });
-    offer(run, events, secret.name);
+    offer(run, events, secret.name, giftsFor(run, secret.name));
     return;
   }
   if (run.stepName === 'grass' && hero.z < PLACES.puzzleLine) changeStep(run, 'puzzle', events);

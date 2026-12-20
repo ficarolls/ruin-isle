@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { distance } from '../src/enemies.js';
 import { EXPLORER_ROUTE, newMemory, travel } from '../src/lab/bots.js';
+import { createInspector } from '../src/lab/inspect.js';
+import { OLD_GIFTS, deal } from '../src/cards.js';
 import { LEVELS } from '../src/levels/index.js';
 import { PATH, PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, pathDistance, walk } from '../src/levels/meadow/land.js';
 import { checkpoint, choose, createRun, step } from '../src/sim.js';
@@ -70,6 +72,19 @@ test('the nook has one way in, through its neck, and the bushes close it on foot
     place(run, -23.4, z, -1, 0);
     advance(run, 120, { x: -1, z: 0 });
     assert.equal(run.status, 'play');
+  }
+});
+
+test('at the nook mouth no walk, jump or dash from any side wedges the hero in a solid or lets it into the nook uncut', () => {
+  for (let sx = -22.5; sx <= -19; sx += .5) for (let sz = 55.5; sz <= 62; sz += .5) for (let a = 0; a < 16; a += 2) {
+    if (walk(sx, sz) > -TUNING.hero.radius) continue;
+    const run = quiet(), inspector = createInspector(run), angle = a / 16 * Math.PI * 2;
+    place(run, sx, sz);
+    for (let i = 0; i < 90; i++) {
+      inspector.look(step(run, { x: Math.cos(angle), z: Math.sin(angle), jump: i % 30 === 5, dash: i === 40 }));
+      assert.ok(run.hero.x > -26, `into the nook from ${sx} ${sz} at ${a}`);
+    }
+    assert.deepEqual(inspector.faults.filter(f => f.rule === 'place'), [], `from ${sx} ${sz} at ${a}`);
   }
 });
 
@@ -219,6 +234,30 @@ test('a secret chest opens only to a hero standing on its floor: not in a jump, 
   assert.ok(meadow.hole(low.hero.x, low.hero.z) && distance(low.hero, sea) <= TUNING.stage.chestReach);
   const fall = advance(low, 60);
   assert.ok(fall.some(e => e.type === 'fell') && !fall.some(e => e.type === 'offer'));
+});
+
+test("no chest offers Seeker's Chime once every other secret chest is found, and the old pool is untouched", () => {
+  // Opened the way the game opens them: the hero walks up to the sea chest, or to the ruin's small chest.
+  const opened = (seed, found, chest, gifts) => {
+    const run = quiet({ seed, ...(chest === 'small' && { step: 'puzzle' }), ...(gifts && { gifts }) });
+    run.story.found.push(...found);
+    if (chest === 'small') {
+      run.gates.front = 'open';
+      place(run, PLACES.chest.x, PLACES.chest.z + 1.5, 0, -1);
+    } else place(run, sea.x - 1.1, sea.z);
+    advance(run, 2);
+    assert.equal(run.offerFrom, chest);
+    return run.offer;
+  };
+  let seen = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    assert.ok(!opened(seed, ['thicket', 'tower'], 'stones').includes('seeker'), `seed ${seed}: the last secret`);
+    assert.ok(!opened(seed, ['thicket', 'tower', 'stones'], 'small').includes('seeker'), `seed ${seed}: the ruin after all`);
+    seen += opened(seed, ['thicket'], 'stones').includes('seeker');
+    // The six old gifts have no Seeker's Chime: the old pool deals exactly as before.
+    assert.deepEqual(opened(seed, ['thicket', 'tower', 'stones'], 'small', OLD_GIFTS), deal(seed, [], 'small', OLD_GIFTS));
+  }
+  assert.ok(seen > 10, `seeker is still offered while another secret is left (${seen} of 200)`);
 });
 
 test('a save after each secret keeps it, also before the mirrors are solved', () => {
