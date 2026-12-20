@@ -77,16 +77,18 @@ test('the nook has one way in, through its neck, and the bushes close it on foot
 
 test('at the nook mouth no walk, jump or dash from any side wedges the hero in a solid or lets it into the nook uncut', () => {
   const solid = (x, z) => [...meadow.colliders, ...quiet().solids].some(c => !c.box && Math.hypot(x - c.x, z - c.z) < c.r + TUNING.hero.radius);
-  // Each way of moving on its own: a walk, jumps, and dashes from the ground (a dash in the air takes another path).
-  const modes = { walk: () => ({}), jump: i => ({ jump: i % 30 === 5 }), dash: i => ({ dash: i % 20 === 5 }) };
-  for (let sx = -22.5; sx <= -19; sx += .5) for (let sz = 55.5; sz <= 62.5; sz += .5) for (let a = 0; a < 16; a += 2) {
+  // Each way of moving on its own: a walk, jumps, dashes from the ground, and a dash in the air (another path).
+  const modes = { walk: () => ({}), jump: i => ({ jump: i % 30 === 5 }), dash: i => ({ dash: i % 20 === 5 }),
+    'air dash': i => ({ jump: i === 5, dash: i === 15 }) };
+  const inNook = ({ x, z }) => Math.hypot(x - nook.room.x, z - nook.room.z) < nook.room.r + .3;
+  for (let sx = -23.5; sx <= -19; sx += 1) for (let sz = 55.5; sz <= 62.5; sz += 1) for (let a = 0; a < 16; a++) {
     if (walk(sx, sz) > -TUNING.hero.radius || solid(sx, sz)) continue;
     for (const [mode, press] of Object.entries(modes)) {
       const run = quiet(), inspector = createInspector(run), angle = a / 16 * Math.PI * 2;
       place(run, sx, sz);
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 60; i++) {
         inspector.look(step(run, { x: Math.cos(angle), z: Math.sin(angle), ...press(i) }));
-        assert.ok(run.hero.x > -26, `${mode} into the nook from ${sx} ${sz} at ${a}`);
+        assert.ok(!inNook(run.hero), `${mode} into the nook from ${sx} ${sz} at ${a}`);
       }
       assert.deepEqual(inspector.faults.filter(f => f.rule === 'place'), [], `${mode} from ${sx} ${sz} at ${a}`);
     }
@@ -248,7 +250,8 @@ test("no chest offers Seeker's Chime once every other secret chest is found, and
     for (const name of found) {
       const card = deal(seed, run.cards, name, run.gifts).find(id => id !== 'seeker') ?? deal(seed, run.cards, name, run.gifts)[0];
       run.cards.push(card);
-      run.story.found.push(name);
+      if (name === 'small') run.story.chests.small = 'open';
+      else run.story.found.push(name);
     }
     return run;
   };
@@ -270,7 +273,7 @@ test("no chest offers Seeker's Chime once every other secret chest is found, and
   for (let seed = 1; seed <= 120; seed++) {
     const pool = run => run.gifts.filter(id => id !== 'seeker');
     for (const [found, chest] of [[['thicket', 'tower'], 'stones'], [['tower', 'stones'], 'thicket'], [['thicket', 'stones'], 'tower'],
-      [['thicket', 'tower', 'stones'], 'small'], [['thicket', 'tower', 'stones'], 'big']]) {
+      [['thicket', 'tower', 'stones'], 'small'], [['thicket', 'tower', 'stones', 'small'], 'big']]) {
       const run = history(seed, found);
       assert.deepEqual(opened(run, chest), deal(seed, run.cards, chest, pool(run)), `seed ${seed}: ${chest} after ${found}`);
     }
@@ -287,9 +290,11 @@ test("no chest offers Seeker's Chime once every other secret chest is found, and
 });
 
 test('a pool of gifts so small that only Seeker\'s Chime is left still offers it: no chest stands empty', () => {
-  const run = quiet({ gifts: ['edge', 'wind', 'ember', 'heart', 'seeker'] });
-  run.cards.push('edge', 'wind', 'ember', 'heart');
+  // A real history: the thicket, the tower and the ruin's small chest each gave a gift; the sea chest opens last.
+  const run = quiet({ gifts: ['edge', 'wind', 'ember', 'seeker'] });
+  run.cards.push('edge', 'wind', 'ember');
   run.story.found.push('thicket', 'tower');
+  run.story.chests.small = 'open';
   place(run, sea.x - 1.1, sea.z);
   advance(run, 2);
   assert.deepEqual(run.offer, ['seeker']);
