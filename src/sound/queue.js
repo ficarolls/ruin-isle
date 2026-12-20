@@ -10,8 +10,22 @@ const core = new Map(early.map((name, i) => [name, i]));
 const temple = /^(tell|strike|shade|thunder|slam|sweep|last|fire)|^(burn|crumble|door|rise|broken|dark|sea)$/;
 const meadow = new Set(['swingCut', 'kill', 'hurt', 'down', 'heal', 'stone', 'crash', 'mirror', 'fedEye', 'fed',
   'solved', 'gate', 'grind', 'chest', 'card', 'gust', 'waveClear', 'wake', 'tired', 'light', 'start']);
-// The meadow's birds and fish: ready before the first one is met, after everything a fight needs.
+// The meadow's birds and fish: two small recordings, fetched right after the hero's own sounds, so the first
+// flock, a few seconds up the path, is heard taking off.
 const wild = new Set(['birds', 'splash']);
+
+/** Which sound to render next: the lowest rank first. */
+export function rank(name, { surface = 'Grass', area = 'meadow', wanted } = {}) {
+  if (name === AMBIENCE_NOISE) return -1;
+  if (core.has(name)) return core.get(name);
+  if (name.startsWith(`step${surface}`)) return early.length;
+  if (layers.includes(name)) return early.length + .5;   // a recorded layer, heard as soon as it is ready
+  if (name === 'dash') return early.length + 1;
+  if (area !== 'temple' && wild.has(name)) return early.length + 1.5;
+  if (SCENES[wanted]?.parts[name]) return 100;
+  if (area === 'temple' ? temple.test(name) : meadow.has(name) || /^(tell|strike)/.test(name)) return 200;
+  return 300;
+}
 
 function idle(callback, minimum = 4, timeout = 1000) {
   if (globalThis.requestIdleCallback) {
@@ -63,21 +77,11 @@ export function createQueue(engine, onReady) {
   const jobs = new Map([[AMBIENCE_NOISE, null], ...Object.entries(RECIPES), ...Object.entries(PARTS)]);
   for (const name of Object.keys(FILES)) if (!jobs.has(name)) jobs.set(name, null);
   let running = false, wanted, surface = 'Grass', area = 'meadow', longest = 0, waiters = [];
-  function rank(name) {
-    if (name === AMBIENCE_NOISE) return -1;
-    if (core.has(name)) return core.get(name);
-    if (name.startsWith(`step${surface}`)) return early.length;
-    if (layers.includes(name)) return early.length + .5;   // a recorded layer, heard as soon as it is ready
-    if (name === 'dash') return early.length + 1;
-    if (SCENES[wanted]?.parts[name]) return 100;
-    if (area === 'temple' ? temple.test(name) : meadow.has(name) || /^(tell|strike)/.test(name)) return 200;
-    if (area !== 'temple' && wild.has(name)) return 250;
-    return 300;
-  }
   async function work(pace) {
     let name, best = Infinity;
+    const where = { surface, area, wanted };
     for (const next of jobs.keys()) {
-      const score = rank(next);
+      const score = rank(next, where);
       if (score < best) { name = next; best = score; }
     }
     const recipe = jobs.get(name);

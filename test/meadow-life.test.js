@@ -117,3 +117,18 @@ test('fish jump in water off the west and south shores, never by the east sea st
     assert.ok(!(p.x > 0 && p.z > 36 && p.z < 56), `sea stones at ${p.x}, ${p.z}`);
   }
 });
+
+test('on the meadow the birds and splash sounds load right after the hero\'s own', async () => {
+  const { rank } = await import('../src/sound/queue.js');
+  const { RECIPES } = await import('../src/sound/effects.js');
+  const { PARTS } = await import('../src/sound/score.js');
+  const where = { surface: 'Grass', area: 'meadow', wanted: 'meadow' };
+  const after = Math.max(rank('dash', where), rank('stepGrass0', where), rank('jump', where));
+  for (const name of ['birds', 'splash']) {
+    assert.ok(rank(name, where) > after, `${name} before the hero's own sounds`);
+    for (const other of [...Object.keys(RECIPES), ...Object.keys(PARTS)]) {
+      if (other === 'birds' || other === 'splash' || other === 'dash' || other.startsWith('stepGrass') || rank(other, where) <= after) continue;
+      assert.ok(rank(name, where) < rank(other, where), `${other} loads before ${name}`);
+    }
+  }
+});
