@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { LEVELS } from '../src/levels/index.js';
 import { STONES, TOWER, walk } from '../src/levels/meadow/land.js';
 import { surfaceAt } from '../src/view/stages/meadow/land.js';
-import { placeSecrets } from '../src/view/stages/meadow/secrets.js';
+import { makeSecrets, placeSecrets } from '../src/view/stages/meadow/secrets.js';
 
 const meadow = LEVELS.meadow;
 
@@ -37,9 +37,9 @@ function glbParts() {
   return parts;
 }
 
-test('wherever the rules let the hero stand on the tower and the sea stones, drawn stone is under his feet', () => {
+test('drawn stone is under every place the rules let the hero stand on the tower and the stones, and a fall there splashes only in live play', () => {
   const parts = glbParts(), group = new THREE.Group();
-  const { still } = placeSecrets((name, material) => Object.assign(parts[name].clone(), { material }), group);
+  const built = placeSecrets((name, material) => Object.assign(parts[name].clone(), { material }), group), { still } = built;
   group.updateMatrixWorld(true);
   const stones = still.slice(0, -3), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), misses = [];
   const probe = (x, z) => {
@@ -59,4 +59,15 @@ test('wherever the rules let the hero stand on the tower and the sea stones, dra
   // And what the feet hear and kick up there is stone, not the grass or sand of the land below.
   for (const s of STONES) assert.equal(surfaceAt(s.x, s.z), 'stone');
   for (const [x, z] of [[TOWER.x, TOWER.z], [TOWER.x + TOWER.ring, TOWER.z], [-12, 80]]) assert.equal(surfaceAt(x, z), x === -12 ? 'grass' : 'stone');
+  // A fall into the sea splashes once the hero is low, on a live frame only: quality pictures and their reset keep it pending.
+  const splashes = [], secrets = makeSecrets({ effects: { event: e => splashes.push(e) } }, built);
+  const run = { story: { found: [] }, offerFrom: null, hero: { y: 4, state: 'fallen' } };
+  secrets.reset(run, true);
+  secrets.event({ type: 'fell', x: STONES[0].x + STONES[0].r + .4, z: STONES[0].z }, run);
+  run.hero.y = 1;
+  secrets.update({ ...run, hero: { y: 9, state: 'move' } }, { dt: 0, live: false });       // a quality picture of another run
+  secrets.reset(run, false);
+  assert.equal(splashes.length, 0);
+  secrets.update(run, { dt: 1 / 60, live: true });
+  assert.deepEqual(splashes.map(e => e.type), ['sea']);
 });

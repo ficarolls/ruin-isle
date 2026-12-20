@@ -115,18 +115,20 @@ export function makeSecrets({ effects }, { lids, hinges }) {
   const goal = (run, name) => run.story.found.includes(name) || run.offerFrom === name ? 1 : 0;
   return {
     group,
-    reset(run) {
-      sinking = null;
+    reset(run, fresh) {
+      if (fresh) sinking = null;                    // a quality picture in between keeps a fall under way
       for (const { name } of SECRET_CHESTS) open[name] = goal(run, name);
     },
     event(e, run) {
       if (e.type === 'fell' && hole(e.x, e.z)) sinking = { x: e.x, z: e.z };
     },
-    update(run, { dt }) {
+    update(run, { dt, live }) {
       for (const { name } of SECRET_CHESTS) {
         open[name] = ease(open[name], goal(run, name), 6, dt);
         hinges[name].rotation.x = -open[name] * 1.95;
       }
+      // Still shots, warm-ups and lab draws leave a fall under way and its splash alone.
+      if (!live) return;
       // The water is the sea's own: it splashes as the falling hero fades into it (the hero's fade runs on ticks, not height).
       if (sinking && dt > 0 && run.hero.y < 1.5) {
         effects.event({ type: 'sea', x: sinking.x, z: sinking.z }, run);
