@@ -7,16 +7,19 @@ import { makeRandom } from './grass.js';
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 
 /**
- * How much of a bush stays when the eye is near it: a bush right by the camera, or between the eye and the hero,
- * thins to dust like the ruin pillars do, so it never fills the screen.
+ * How much of a bush stays when the eye is near it: a bush right by the camera, or one that hides the hero from the eye,
+ * thins to dust like the ruin pillars do, so it never fills the screen. `top` is the height of its crown; the sight line
+ * aims at the hero's chest, so a low bush the camera looks over stays whole.
  */
 export function bushVeil(eye, hero, bush) {
+  const ey = eye.y ?? 0, top = bush.top ?? Infinity;
   const near = Math.hypot(bush.x - eye.x, bush.z - eye.z) - bush.r;
-  if (near < 2.2) return .12 + .18 * Math.max(0, near) / 2.2;
+  if (near < 2.2 && ey - top < 2.2) return .2 + .1 * Math.max(0, near) / 2.2;
   const dx = hero.x - eye.x, dz = hero.z - eye.z, l2 = dx * dx + dz * dz || 1;
   const t = Math.min(1, Math.max(0, ((bush.x - eye.x) * dx + (bush.z - eye.z) * dz) / l2));
   const gap = Math.hypot(eye.x + dx * t - bush.x, eye.z + dz * t - bush.z);
-  return gap < bush.r + .45 && t > .02 && t < .97 ? .3 : 1;
+  const sight = ey + ((hero.y ?? 0) + .9 - ey) * t;
+  return gap < bush.r + .45 && t > .02 && t < .97 && sight < top ? .3 : 1;
 }
 
 export function seekerTarget(hero, chests, found, range) {
@@ -205,13 +208,14 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     const scale = bush.r / .6;
     pose.position.set(bush.x, y, bush.z);
     pose.rotation.set(0, turn, 0);
-    pose.scale.set(scale, scale * (.88 + random() * .24), scale * (.92 + random() * .16));
+    const tall = scale * (.88 + random() * .24);
+    pose.scale.set(scale, tall, scale * (.92 + random() * .16));
     pose.updateMatrix();
     const crown = pose.matrix.clone();
     const tint = new THREE.Color().setRGB(.75 + random() * .12, .84 + random() * .12, .83 + random() * .14);
     pose.scale.setScalar(bush.r / .6);
     pose.updateMatrix();
-    return { id: bush.id, x: bush.x, z: bush.z, r: bush.r, crown, tint, stump: pose.matrix.clone(), slot: -1, fade: 1 };
+    return { id: bush.id, x: bush.x, z: bush.z, r: bush.r, top: y + 1.25 * tall, crown, tint, stump: pose.matrix.clone(), slot: -1, fade: 1 };
   });
 
   let lastCut, lastCount, liveRun, lastTick, nextChime;
@@ -223,7 +227,10 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     leaves.count = stumps.count = 0;
     for (const plant of plants) {
       plant.slot = -1;
-      if (cut.includes(plant.id)) stumps.setMatrixAt(stumps.count++, plant.stump);
+      if (cut.includes(plant.id)) {
+        plant.fade = 1;                          // it grows back whole
+        stumps.setMatrixAt(stumps.count++, plant.stump);
+      }
       else {
         plant.slot = leaves.count;
         veil.setX(leaves.count, plant.fade);
@@ -248,8 +255,8 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     let moved = false;
     for (const plant of plants) {
       if (plant.slot < 0) continue;
-      const goal = frame.dt > 0 ? bushVeil(eye, frame.hero, plant) : 1;
-      const fade = frame.dt > 0 ? ease(plant.fade, goal, 10, frame.dt) : 1;
+      // Real time runs on through hit-stop and pause; only still pictures and warm-ups have none.
+      const fade = frame.real > 0 ? ease(plant.fade, bushVeil(eye, frame.hero, plant), 10, frame.real) : 1;
       const shown = fade > .985 ? 1 : fade;
       if (shown === plant.fade) continue;
       plant.fade = shown;
@@ -280,6 +287,8 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
   return {
     group,
     reset(run) {
+      for (const plant of plants) plant.fade = 1;
+      lastCut = null;
       plantsAt(run);
       hearts.visible = false;
       liveRun = run;

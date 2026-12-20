@@ -54,11 +54,18 @@ test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   assert.ok(bushVeil({ x: bush.x + 1, z: bush.z }, { x: bush.x + 9, z: bush.z }, bush) < .35);
   assert.ok(bushVeil({ x: bush.x - 4, z: bush.z }, { x: bush.x + 4, z: bush.z }, bush) < .35);
   assert.equal(bushVeil({ x: bush.x + 8, z: bush.z }, { x: bush.x + 12, z: bush.z }, bush), 1);
-  const live = { dt: .1, time: 0, camera: frame.camera, hero: { x: bush.x + 6, y: 0, z: bush.z } };
+  assert.equal(bushVeil({ x: bush.x - 4, y: 6, z: bush.z }, { x: bush.x + 4, y: 0, z: bush.z }, { ...bush, top: 1 }), 1);
+  const live = { dt: 0, real: .1, time: 0, camera: frame.camera, hero: { x: bush.x + 6, y: 0, z: bush.z } };
   live.camera.position.set(bush.x + 1, 3, bush.z);
   for (let i = 0; i < 10; i++) view.update(run, live);
   assert.ok(veil.getX(1) < .4);
   assert.equal(veil.getX(0), 1);
+  // Cut while thinned, then a retry: the bush grows back whole.
+  run.story.cut.push(bush.id);
+  view.update(run, live);
+  run.story.cut = [];
+  view.reset(run);
+  assert.equal(veil.getX(1), 1);
   view.update(run, frame);
   assert.equal(veil.getX(1), 1);
 });
