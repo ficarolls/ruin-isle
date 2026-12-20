@@ -100,7 +100,7 @@ main.js
 
 - `test/sim.test.js`: правила луга.
 - `test/sim-replay.test.js`: три записанных забега. Луг должен пройти их шаг в шаг с прежними шестью подарками.
-- `test/sim-meadow-life.test.js`: кусты, сердца, имена сундуков и четыре новых подарка.
+- `test/sim-meadow-gifts.test.js`: кусты, сердца, имена сундуков и четыре новых подарка.
 - `test/meadow-gifts-view.test.js`: куда показывает Seeker's Chime и когда он молчит.
 - `test/sim-jump.test.js`: прыжок, рывок в воздухе, провал.
 - `test/sim-levels.test.js`: сохранения.

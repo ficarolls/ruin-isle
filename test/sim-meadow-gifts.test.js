@@ -258,6 +258,12 @@ test('the fifth chest offers three distinct unowned gifts across 200 seeds', () 
       choose(run, 0);
     }
   }
+  // The six old gifts run low by the fifth chest: it offers the two that are left, never an empty slot.
+  const old = createRun({ seed: 3, gifts: OLD_GIFTS });
+  for (const chest of ['thicket', 'stones', 'tower', 'small']) { offer(old, [], chest); choose(old, 0); }
+  offer(old, [], 'big');
+  assert.equal(old.offer.length, 2);
+  assert.ok(old.offer.every(id => OLD_GIFTS.includes(id) && !old.cards.includes(id)));
 });
 
 test('Ward Stone takes a blow, preserves immunity and is ready after 12 seconds', () => {

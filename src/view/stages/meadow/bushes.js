@@ -234,7 +234,7 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
       }
       else {
         plant.slot = leaves.count;
-        veil.setX(leaves.count, plant.fade);
+        veil.setX(leaves.count, whole ? 1 : plant.fade);
         leaves.setColorAt(leaves.count, plant.tint);
         leaves.setMatrixAt(leaves.count++, plant.crown);
       }
@@ -251,19 +251,28 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     }
   }
 
+  // Pictures that are not play (quality pictures, lab draws) show every bush whole and leave the play fades alone.
+  let whole = false;
   function thin(frame) {
+    if (!frame.live) {
+      if (!whole) for (const plant of plants) if (plant.slot >= 0) veil.setX(plant.slot, 1);
+      veil.needsUpdate = !whole || veil.needsUpdate;
+      whole = true;
+      return;
+    }
     const eye = frame.camera.position;
-    let moved = false;
+    let moved = whole;
     for (const plant of plants) {
       if (plant.slot < 0) continue;
-      // Real time runs on through hit-stop and pause; only still pictures and warm-ups have none.
-      const fade = frame.real > 0 ? ease(plant.fade, bushVeil(eye, frame.hero, plant), 10, frame.real) : 1;
+      // When no time passes (a resume, hit-stop with a still clock) the fade holds, as the ruin pillars do.
+      const fade = frame.real > 0 ? ease(plant.fade, bushVeil(eye, frame.hero, plant), 10, frame.real) : plant.fade;
       const shown = fade > .985 ? 1 : fade;
-      if (shown === plant.fade) continue;
+      if (shown === plant.fade && !whole) continue;
       plant.fade = shown;
       veil.setX(plant.slot, shown);
       moved = true;
     }
+    whole = false;
     if (moved) veil.needsUpdate = true;
   }
 
@@ -288,13 +297,16 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
   return {
     group,
     reset(run) {
-      for (const plant of plants) plant.fade = 1;
+      // A new run starts the fades and the chime clock afresh; a retry or a picture reset keeps them.
+      if (run !== liveRun) {
+        for (const plant of plants) plant.fade = 1;
+        liveRun = run;
+        lastTick = run.tick;
+        nextChime = run.tick;
+      }
       lastCut = null;
       plantsAt(run);
       hearts.visible = false;
-      liveRun = run;
-      lastTick = run.tick;
-      nextChime = run.tick;
     },
     event(e, run) {
       if (e.type !== 'bushCut') return;
@@ -310,7 +322,7 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
       thin(frame);
       heartsAt(run, frame);
       // Only a new tick of the current run can ring. Still pictures and quality warm-ups cannot.
-      if (run !== liveRun || run.tick <= lastTick) return;
+      if (!frame.live || run !== liveRun || run.tick <= lastTick) return;
       lastTick = run.tick;
       if (frame.dt <= 0 || run.status !== 'play' || !run.cards.includes('seeker') || run.tick < nextChime) return;
       const target = seekerTarget(run.hero, levelOf(run).secretChests, run.story.found, run.tuning.cards.seekerRange);

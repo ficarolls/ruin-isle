@@ -29,5 +29,6 @@ export function seeded(seed, salt) {
 export function deal(seed, owned, chest, pool = CARDS.map(card => card.id)) {
   const random = seeded(seed, salts[chest]);
   const available = pool.filter(id => !owned.includes(id));
-  return Array.from({ length: 3 }, () => available.splice(Math.floor(random() * available.length), 1)[0]);
+  // A small pool (the six old gifts of the recorded runs) may hold fewer than three: offer what is left.
+  return Array.from({ length: Math.min(3, available.length) }, () => available.splice(Math.floor(random() * available.length), 1)[0]);
 }

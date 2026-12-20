@@ -44,6 +44,7 @@
 
 - `uv run tools/play.py save-recording NAME` сохраняет последние 60–90 секунд игры в `.local/play/recordings/NAME.json` (или с начала, если игра короче). Будет виден путь, число вызовов игры и время записи. Перезапись только с `--force`.
 - `node tools/replay.mjs .local/play/recordings/NAME.json` проигрывает запись в Node. Пишет `same` при совпадении. Иначе пишет, между какими вызовами запись разошлась: контрольная точка есть через каждые 60 вызовов. Пишет ошибки инспектора. При несовпадении или ошибке возвращает код 1.
+- Запись знает свою версию. Сейчас это версия 3: в ней есть кусты, сердца на земле, Ward Stone и пул подарков. Записи версии 2 и более ранних игра не проигрывает и прямо об этом пишет; такую запись нужно сделать заново.
   Точное совпадение гарантируется для Chromium/Chrome и Node. В WebKit результаты `Math` могут чуть отличаться.
 
 ## Скорость на Mac
@@ -82,13 +83,13 @@
 | Зеркала | `sim.test.js`: «the mirror trace…»; `check.py` |
 | Ворота | `sim.test.js`; `sim-temple.test.js` (двор и дым) |
 | Сундуки и каждый подарок | `sim.test.js`: «cards freeze offers…»; `check.py`; `smoke` |
-| Кусты | `sim-meadow-life.test.js`: место, срез, стена, твёрдость, повтор и смена шага; три старые записи |
-| Сердце из куста | `sim-meadow-life.test.js`: зерно, шанс, касание, срок, прыжок, повтор и смертельный удар |
-| Сундуки по имени | `sim-meadow-life.test.js`: старый пул, пятый сундук, ворота и испорченное сохранение |
-| Ward Stone | `sim-meadow-life.test.js`: удар, защита, повторный удар, падение и пролог |
-| Fleet Foot | `sim-meadow-life.test.js`: два рывка через 30 шагов (обычно 54) |
-| Green Luck | `sim-meadow-life.test.js`: шанс сердца из куста и врага; здоровье героя |
-| Seeker's Chime | `sim-meadow-life.test.js`: выбор и сохранение подарка; `meadow-gifts-view.test.js`: цель огонька и тишина без сундуков секретов; свет и звон — `play.py look`, `play.py sound` |
+| Кусты | `sim-meadow-gifts.test.js`: место, срез, стена, твёрдость, повтор и смена шага; три старые записи |
+| Сердце из куста | `sim-meadow-gifts.test.js`: зерно, шанс, касание, срок, прыжок, повтор и смертельный удар |
+| Сундуки по имени | `sim-meadow-gifts.test.js`: старый пул, пятый сундук, ворота и испорченное сохранение |
+| Ward Stone | `sim-meadow-gifts.test.js`: удар, защита, повторный удар, падение и пролог |
+| Fleet Foot | `sim-meadow-gifts.test.js`: два рывка через 30 шагов (обычно 54) |
+| Green Luck | `sim-meadow-gifts.test.js`: шанс сердца из куста и врага; здоровье героя |
+| Seeker's Chime | `sim-meadow-gifts.test.js`: выбор и сохранение подарка; `meadow-gifts-view.test.js`: цель огонька и тишина без сундуков секретов; свет и звон — `play.py look`, `play.py sound` |
 | Бой с подарками | `npm run fights`: 0, 2 и 5 подарков в боях двух волн двора и со Стражем; удар, который принял Ward Stone, инспектор проверяет как обычный. Ошибку повторяет `node tools/fights.mjs --fight court-wave-1 --bot masher --seeds 7 --loadout 2` |
 | Осыпь лестницы и молния, с которой она начинается | `sim-temple.test.js`: «the stairs crumble…» |
 | Четыре огня | `sim-temple.test.js`: «a careful player and a clumsy one…» |

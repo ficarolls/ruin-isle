@@ -56,11 +56,19 @@ test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   assert.ok(bushVeil({ x: bush.x - 4, z: bush.z }, { x: bush.x + 4, z: bush.z }, bush) < .35);
   assert.equal(bushVeil({ x: bush.x + 8, z: bush.z }, { x: bush.x + 12, z: bush.z }, bush), 1);
   assert.equal(bushVeil({ x: bush.x - 4, y: 6, z: bush.z }, { x: bush.x + 4, y: 0, z: bush.z }, { ...bush, top: 1 }), 1);
-  const live = { dt: 0, real: .1, time: 0, camera: frame.camera, hero: { x: bush.x + 6, y: 0, z: bush.z } };
+  const live = { live: true, dt: 0, real: .1, time: 0, camera: frame.camera, hero: { x: bush.x + 6, y: 0, z: bush.z } };
   live.camera.position.set(bush.x + 1, 3, bush.z);
   for (let i = 0; i < 10; i++) view.update(run, live);
   assert.ok(veil.getX(1) < .4);
   assert.equal(veil.getX(0), 1);
+  // A resume (live, no time passed) holds the fade; a picture that is not play shows the bush whole and keeps it.
+  const thinned = veil.getX(1);
+  view.update(run, { ...live, real: 0 });
+  assert.equal(veil.getX(1), thinned);
+  view.update(run, frame);
+  assert.equal(veil.getX(1), 1);
+  view.update(run, { ...live, real: 0 });
+  assert.equal(veil.getX(1), thinned);
   // Cut while thinned, then a retry: the bush grows back whole.
   run.story.cut.push(bush.id);
   view.update(run, live);
@@ -87,7 +95,7 @@ test('Seeker aims at the nearest unopened chest, rings only on live ticks and wa
     cue: e => cues.push(e)
   });
   const run = { level: 'meadow', hero, status: 'play', cards: ['seeker'], tick: 0, story: { cut: [], found: [] }, tuning: { cards: { seekerRange: 20 } } };
-  const frame = { dt: 1 / 60, time: 0, hero, camera: new THREE.PerspectiveCamera() };
+  const frame = { live: true, dt: 1 / 60, time: 0, hero, camera: new THREE.PerspectiveCamera() };
   view.reset(run);
   view.update(run, frame);          // quality warm-up advances dt but not the run
   view.update({ ...run, tick: 900 }, frame); // a different run is a synthetic picture
@@ -99,6 +107,10 @@ test('Seeker aims at the nearest unopened chest, rings only on live ticks and wa
   view.update(run, frame);
   assert.deepEqual(cues, [{ type: 'seeker', x: 0, z: 0 }]);
   assert.deepEqual(lights, ['stones']);
+  view.reset(run);                  // a picture reset keeps the chime clock
+  run.tick++;
+  view.update(run, frame);
+  assert.equal(cues.length, 1);
   run.tick = 241;
   view.update(run, frame);
   assert.equal(cues.length, 1);
