@@ -31,6 +31,8 @@ export function createCamera() {
       foot = hero.y;
       pivot.set(hero.x, hero.y + 1.35, hero.z);
       spread = foe = squeeze = vista = 0;
+      // A new run starts at the usual distance, not at the last one's view from a height.
+      length = free = portrait ? place.portrait.length : place.length;
       shot.on = 0;
       shot.free = false;
     },

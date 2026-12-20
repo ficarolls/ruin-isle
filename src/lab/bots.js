@@ -172,14 +172,14 @@ function follow(run, memory, style) {
 // The explorer's way to the three secrets of the meadow, then on along the path like the walker.
 // walk: to the point; cut: strike at the bush until it is down; jump: run at the stone and leap at the water's edge; open: walk to the chest.
 const point = (x, z) => ({ do: 'walk', x, z });
-const thicket = PLACES.bushes.filter(bush => bush.id >= 101 && bush.id <= 103);
+const thicket = [101, 102, 103];                    // the bushes of the nook's neck, from its mouth in
 const [nook, sea, top] = SECRET_CHESTS;
 const shore = point(21.3, 45.3), stones = STONES.map(({ x, z }) => ({ do: 'jump', x, z }));
 const tower = TOWER_WAY.map(([x, z]) => point(x, z));
 export const EXPLORER_ROUTE = [
   point(-12, 78), point(-19.5, 57.6), point(-22.6, 58.3),
-  { do: 'cut', id: thicket[0].id, from: point(-22.6, 58.4) }, { do: 'cut', id: thicket[1].id, from: point(-23.6, 58.5) },
-  { do: 'cut', id: thicket[2].id, from: point(-24.7, 58.5) },
+  { do: 'cut', id: thicket[0], from: point(-22.6, 58.4) }, { do: 'cut', id: thicket[1], from: point(-23.6, 58.5) },
+  { do: 'cut', id: thicket[2], from: point(-24.7, 58.5) },
   { do: 'open', chest: nook.name, x: nook.x + 1.3, z: nook.z },
   point(-22.6, 58.3), point(-19.5, 57.6), ...tower,
   { do: 'open', chest: top.name, x: top.x, z: top.z + 1.1 },
@@ -193,7 +193,8 @@ function explore(run, memory) {
   memory.leg ??= 0;
   for (;;) {
     const leg = EXPLORER_ROUTE[memory.leg];
-    if (!leg || run.stepName !== 'grass') return null;
+    // From the cove the walker's own way leads up the ledge first.
+    if (!leg || run.stepName !== 'grass' || hero.z > 94) return null;
     if (leg.do === 'cut') {
       if (run.story.cut.includes(leg.id)) { memory.leg++; continue; }
       if (distance(hero, leg.from) > .3) return toward(hero, leg.from);

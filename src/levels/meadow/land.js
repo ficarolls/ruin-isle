@@ -107,8 +107,9 @@ function plain(x, z) {
 const NOOK = { x: -28.4, z: 58.5, r: 2.1, y: 6.25 };
 const NECK = [-27.4, -21.5, 57.7, 59.3];
 // The sea stones: flat tops in a strip of water off the eastern shore. Between them the water is a hole.
-const STRIP = [22, 41.4, 42.8, 47.8];
-export const STONES = [{ x: 27.2, z: 44.6, r: 1.5, y: 4.3 }, { x: 32.6, z: 46, r: 1.5, y: 4 }, { x: 38.6, z: 45.2, r: 2.3, y: 4.4 }];
+// Each stone is wide enough that a running landing ends more than keepSafe's .8 m from its edge: a fall then returns there.
+const STRIP = [22, 42.8, 42.6, 48.2];
+export const STONES = [{ x: 27.4, z: 44.6, r: 1.9, y: 4.3 }, { x: 33.45, z: 46, r: 1.9, y: 4 }, { x: 40, z: 45.2, r: 2.3, y: 4.4 }];
 const WATER = 4;                                  // the rules' height of the water: a fall begins under it
 // The tower on the eastern cliff: one way that climbs once around its trunk, its last stretch to the north, to the top.
 export const TOWER = { x: 29.5, z: 57.5, r: 2, ring: 3.8, half: .8, y: 12, trunk: 3 };
@@ -118,27 +119,29 @@ export const TOWER_WAY = [[23.6, 58.2, 6.13], ...Array.from({ length: 13 }, (_, 
 }), [TOWER.x, TOWER.z + TOWER.r - .2, TOWER.y]];
 export const SECRET_CHESTS = [
   { name: 'thicket', x: -29.3, z: 58.5, y: NOOK.y, room: { x: NOOK.x, z: NOOK.z, r: NOOK.r } },
-  { name: 'stones', x: 39.4, z: 45.2, y: STONES[2].y, room: STONES[2] },
+  { name: 'stones', x: 40.8, z: 45.2, y: STONES[2].y, room: STONES[2] },
   { name: 'tower', x: TOWER.x, z: TOWER.z - .6, y: TOWER.y, room: { x: TOWER.x, z: TOWER.z, r: TOWER.r } }
 ];
 COLLIDERS.push(...SECRET_CHESTS.map(({ x, z }) => ({ x, z, r: .7, name: 'chest' })));
 
 const nookNear = (x, z) => x > -34 && x < -19 && z > 53 && z < 64;
-const stripNear = (x, z) => x > 18.5 && z > 39.5 && z < 51;
+const stripNear = (x, z) => x > 18.5 && z > 39 && z < 51.5;
 const towerNear = (x, z) => x > 20 && z > 49.5 && z < 66;
 const onStone = (x, z) => STONES.find(s => (x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r);
+/** The strip of the sea stones beyond the shore: water, unless a stone stands there. */
+const water = (x, z) => stripNear(x, z) && box(x, z, ...STRIP) < 0 && plain(x, z) > 0;
 
 /** Below zero where you may stand. Distance to the edge, close to metric near it. */
 export function walk(x, z) {
   let d = plain(x, z);
   if (nookNear(x, z)) d = Math.min(d, circle(x, z, NOOK.x, NOOK.z, NOOK.r), box(x, z, ...NECK));
   if (stripNear(x, z)) d = Math.min(d, box(x, z, ...STRIP));
-  if (towerNear(x, z)) d = Math.min(d, along(TOWER_WAY, x, z).gap - TOWER.half, circle(x, z, TOWER.x, TOWER.z, TOWER.r));
+  if (towerNear(x, z)) d = Math.min(d, gapTo(TOWER_WAY, x, z) - TOWER.half, circle(x, z, TOWER.x, TOWER.z, TOWER.r));
   return d;
 }
 
 /** The water between the sea stones: the only hole of the meadow. */
-export const hole = (x, z) => stripNear(x, z) && box(x, z, ...STRIP) < 0 && !onStone(x, z) && plain(x, z) > 0;
+export const hole = (x, z) => water(x, z) && !onStone(x, z);
 
 function raised(x, z) {
   const wobble = (fbm(x * .11 + 3, z * .11) - .5) * 5;
@@ -176,7 +179,8 @@ function shaped(x, z) {
     return mix(NOOK.y, y, smoothstep(0, 1.6, d));
   }
   // Only ever deeper: the sea floor out there is lower already.
-  if (stripNear(x, z)) return mix(y, Math.min(y, -3), (1 - smoothstep(-1.2, 1.6, box(x, z, ...STRIP) - 1.2)) * smoothstep(0, 1.1, plain(x, z)));
+  // The lip drops where the hole begins, so nobody sinks through ground that looks firm.
+  if (stripNear(x, z)) return mix(y, Math.min(y, -3), (1 - smoothstep(-1.2, 1.6, box(x, z, ...STRIP) - 1.2)) * smoothstep(0, .35, plain(x, z)));
   return y;
 }
 
@@ -190,21 +194,24 @@ export function height(x, z) {
   return mix(y, sand, smoothstep(1.6, 2.9, gap));
 }
 
-export function pathDistance(x, z) {
+/** How far a way of points is. */
+function gapTo(way, x, z) {
   let best = Infinity;
-  for (let i = 1; i < PATH.length; i++) {
-    const [ax, az] = PATH[i - 1], [bx, bz] = PATH[i], dx = bx - ax, dz = bz - az;
+  for (let i = 1; i < way.length; i++) {
+    const [ax, az] = way[i - 1], [bx, bz] = way[i], dx = bx - ax, dz = bz - az;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
   }
   return best;
 }
 
+export const pathDistance = (x, z) => gapTo(PATH, x, z);
+
 export const { settle, slide, raycast } = makeGround({ walk, colliders: COLLIDERS });
 
 /** Where the hero stands: on the sea stones, the tower's way and its top the rules keep their own heights. */
 export function standing(x, z) {
-  if (stripNear(x, z) && box(x, z, ...STRIP) < 0 && plain(x, z) > 0) return onStone(x, z)?.y ?? WATER;
+  if (water(x, z)) return onStone(x, z)?.y ?? WATER;
   if (towerNear(x, z)) {
     if (circle(x, z, TOWER.x, TOWER.z, TOWER.r + .6) < 0) return TOWER.y;
     const { gap, y } = along(TOWER_WAY, x, z);

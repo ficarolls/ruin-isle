@@ -11,7 +11,7 @@ import { camera } from './camera.js';
 import { mood } from './mood.js';
 import { makeShore } from './shore.js';
 import { makeBushes } from './bushes.js';
-import { makeSecrets } from './secrets.js';
+import { makeSecrets, onTop } from './secrets.js';
 
 export const files = ['ruins', 'raider'];
 // The pause between waves outlasts the corpses, and the court clears the field.
@@ -70,7 +70,7 @@ export async function build(kit, { ruins: file }, breathe) {
     picture('grass', 5, [4, 9.5, 66], [3, 4, 30]),
     picture('court', 260, [0, 8, -12.5], [0, 1.6, -27], 52),
     picture('warden', 300, [-6, 6, -15], [1, 2.5, -30], 50),
-    picture('grass', 5, [30.2, 19.2, 71.5], [27.1, 3.1, 13.8], 58)          // the view from the tower: the widest picture
+    onTop(picture('grass', 5, [30.2, 19.2, 71.5], [27.1, 3.1, 13.8], 58))  // the view from the tower: the widest picture
   ];
   return {
     name: 'meadow', group, mood, camera, views, ground, sea: SEA, floor: height, lampAt: ruins.lampAt, fade: ruins.fade, shore,

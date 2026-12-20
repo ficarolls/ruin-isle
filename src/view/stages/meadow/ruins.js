@@ -130,6 +130,7 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
   }
   // Every still stone that casts a shadow is one draw: a phone pays more for a draw than for its triangles.
   bakeStones([ruin, rubble, source.children[0], ...bases.map(b => b.children[0]), ...stones, ...secrets.still], group);
+  for (const holder of secrets.holders) holder.removeFromParent();
 
   // The temple far away. Its own material: it must read as a shape in the air, its lights burn through.
   const temple = take('temple', stone({ moss: .5, tint: 0xfff0dc }));
