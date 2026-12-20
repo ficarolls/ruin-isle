@@ -10,8 +10,8 @@ const core = new Map(early.map((name, i) => [name, i]));
 const temple = /^(tell|strike|shade|thunder|slam|sweep|last|fire)|^(burn|crumble|door|rise|broken|dark|sea)$/;
 const meadow = new Set(['swingCut', 'kill', 'hurt', 'down', 'heal', 'stone', 'crash', 'mirror', 'fedEye', 'fed',
   'solved', 'gate', 'grind', 'chest', 'card', 'gust', 'waveClear', 'wake', 'tired', 'light', 'start']);
-// The meadow's birds and fish: two small recordings, fetched right after the hero's own sounds, so the first
-// flock, a few seconds up the path, is heard taking off.
+// The meadow's birds and fish: two small recordings, fetched right after the enemies' warnings (a fight
+// resumed at the court needs those first), before the other meadow sounds, so the first flock is heard.
 const wild = new Set(['birds', 'splash']);
 
 /** Which sound to render next: the lowest rank first. */
@@ -21,9 +21,11 @@ export function rank(name, { surface = 'Grass', area = 'meadow', wanted } = {}) 
   if (name.startsWith(`step${surface}`)) return early.length;
   if (layers.includes(name)) return early.length + .5;   // a recorded layer, heard as soon as it is ready
   if (name === 'dash') return early.length + 1;
-  if (area !== 'temple' && wild.has(name)) return early.length + 1.5;
   if (SCENES[wanted]?.parts[name]) return 100;
-  if (area === 'temple' ? temple.test(name) : meadow.has(name) || /^(tell|strike)/.test(name)) return 200;
+  if (area === 'temple') return temple.test(name) ? 200 : 300;
+  if (/^(tell|strike)/.test(name)) return 199;
+  if (wild.has(name)) return 199.5;
+  if (meadow.has(name)) return 200;
   return 300;
 }
 

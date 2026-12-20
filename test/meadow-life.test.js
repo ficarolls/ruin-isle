@@ -118,16 +118,17 @@ test('fish jump in water off the west and south shores, never by the east sea st
   }
 });
 
-test('on the meadow the birds and splash sounds load right after the hero\'s own', async () => {
+test('on the meadow the birds and splash sounds load right after the hero\'s own and the warnings', async () => {
   const { rank } = await import('../src/sound/queue.js');
   const { RECIPES } = await import('../src/sound/effects.js');
   const { PARTS } = await import('../src/sound/score.js');
   const where = { surface: 'Grass', area: 'meadow', wanted: 'meadow' };
-  const after = Math.max(rank('dash', where), rank('stepGrass0', where), rank('jump', where));
+  const names = [...Object.keys(RECIPES), ...Object.keys(PARTS)], warnings = names.filter(n => /^(tell|strike)/.test(n));
+  const after = Math.max(rank('dash', where), rank('stepGrass0', where), rank('jump', where), ...warnings.map(n => rank(n, where)));
   for (const name of ['birds', 'splash']) {
-    assert.ok(rank(name, where) > after, `${name} before the hero's own sounds`);
-    for (const other of [...Object.keys(RECIPES), ...Object.keys(PARTS)]) {
-      if (other === 'birds' || other === 'splash' || other === 'dash' || other.startsWith('stepGrass') || rank(other, where) <= after) continue;
+    assert.ok(rank(name, where) > after, `${name} before the hero's own sounds or a warning`);
+    for (const other of names) {
+      if (other === 'birds' || other === 'splash' || rank(other, where) <= after) continue;
       assert.ok(rank(name, where) < rank(other, where), `${other} loads before ${name}`);
     }
   }
