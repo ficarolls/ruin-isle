@@ -96,16 +96,20 @@ function paced(draw, ms, slot) {
   });
 }
 
+// Why a picture came late, with ?lab=bench&why: the game's own frame ran long, other work on the page ran before it,
+// the card was still two pictures behind, or none of these (the browser or the system held the picture).
+const WHY = ['game', 'page', 'card', 'browser'];
+
 function timing() {
-  return { gaps: [], cpu: [], drawn: 0, missed: 0, elapsed: 0, longest: 0 };
+  return { gaps: [], cpu: [], drawn: 0, missed: 0, elapsed: 0, longest: 0, why: [0, 0, 0, 0] };
 }
 
-function summarize({ gaps, cpu, drawn, missed, elapsed, longest }) {
+function summarize({ gaps, cpu, drawn, missed, elapsed, longest, why }) {
   sorted(gaps);
   sorted(cpu);
   return { drawn, missed, missedShare: missed / (drawn + missed || 1), fps: elapsed ? round(drawn * 1000 / elapsed) : 0,
     longest: round(longest), p50: percentile(gaps, .5), p95: percentile(gaps, .95), p99: percentile(gaps, .99),
-    cpuP50: percentile(cpu, .5), cpuP95: percentile(cpu, .95) };
+    cpuP50: percentile(cpu, .5), cpuP95: percentile(cpu, .95), why: Object.fromEntries(WHY.map((name, k) => [name, why[k]])) };
 }
 
 const rating = part => LIMITS.findIndex(limit => part.fps >= limit.fps && part.missedShare <= limit.missed &&
@@ -113,6 +117,7 @@ const rating = part => LIMITS.findIndex(limit => part.fps >= limit.fps && part.m
 
 function collect(total, part) {
   for (const key of ['drawn', 'missed', 'elapsed']) total[key] += part[key];
+  part.why.forEach((n, k) => { total.why[k] += n; });
   total.longest = Math.max(total.longest, part.longest);
   total.gaps.push(...part.gaps);
   total.cpu.push(...part.cpu);
@@ -121,7 +126,7 @@ function collect(total, part) {
 function samples(part) {
   // Fixed storage keeps the observer out of the allocator while rendering.
   const size = Math.min(part.seconds, 60) * 1024;          // a minute at 240 Hz fits; a slow device draws far fewer
-  return { part, stamps: new Float64Array(size), cpu: new Float32Array(size),
+  return { part, stamps: new Float64Array(size), cpu: new Float32Array(size), wait: new Float32Array(size), behind: new Uint8Array(size),
     slots: new Float32Array(size), count: 0, shown: false, firstPictureMs: null, picture: null, screenHz: 0, slow: false,
     scale: 1, detail: 1 };
 }
@@ -131,17 +136,19 @@ function readPart(record) {
   const boundary = record.start + 1000;
   change.elapsed = Math.min(record.end, boundary) - record.start;
   steady.elapsed = Math.max(0, record.end - boundary);
-  function gapAt(start, end, missed) {
+  function gapAt(start, end, missed, why = WHY.length - 1) {
     const gap = end - start;
     if (gap <= 0) return;
     const after = Math.max(0, end - Math.max(start, boundary));
     const steadyMisses = Math.round(missed * after / gap);
     steady.missed += steadyMisses;
     change.missed += missed - steadyMisses;
+    steady.why[why] += steadyMisses;
+    change.why[why] += missed - steadyMisses;
     steady.longest = Math.max(steady.longest, after);
     change.longest = Math.max(change.longest, gap - after);
   }
-  let last = NaN, debt = 0, lastSlot = 0;
+  let last = NaN, debt = 0, lastSlot = 0, lastCpu = 0, lastBehind = 0;
   for (let i = 0; i < record.count; i++) {
     const stamp = record.stamps[i], slot = record.slots[i];
     const bucket = stamp < boundary ? change : steady;
@@ -156,12 +163,15 @@ function readPart(record) {
       const missed = Math.max(0, Math.round(debt));
       debt = Math.max(-.5, debt - missed);
       (last < boundary ? change : steady).gaps.push(gap);
-      gapAt(last, stamp, missed);
+      const why = lastCpu > lastSlot * .75 ? 0 : record.wait[i] > slot * .25 ? 1 : Math.max(lastBehind, record.behind[i]) >= 2 ? 2 : 3;
+      gapAt(last, stamp, missed, why);
     } else {
       gapAt(record.start, stamp, Math.max(0, Math.round((stamp - record.start) / slot) - 1));
     }
     last = stamp;
     lastSlot = slot;
+    lastCpu = record.cpu[i];
+    lastBehind = record.behind[i];
   }
   // Time before the first picture and after the last also costs drawing slots.
   const start = Number.isFinite(last) ? last : record.start;
@@ -231,6 +241,9 @@ export function createLab(game) {
   const cardMode = params.has('card');
   let holding = false, stopped = null;
   let cold = null, card = 'hidden', text, drawnAt = -1, cost = 0, slot = 0, soundMs = 0, attempt = 0, soundAtStart;
+  // With ?lab=bench&why each picture leaves a fence, and the next ones count how many the card has not finished.
+  const why = params.has('why'), fences = [];
+  let wait = 0, behind = 0;
 
   function ready() {
     if (api.state !== 'loading') return;           // a later place loading during a run is not a new start
@@ -421,6 +434,8 @@ export function createLab(game) {
     const sampled = drawnAt === now;
     current.stamps[i] = now;
     current.cpu[i] = sampled ? cost : -1;
+    current.wait[i] = sampled ? wait : 0;
+    current.behind[i] = sampled ? behind : 0;
     current.slots[i] = sampled ? slot : 0;
     if (sampled && slot && current.firstPictureMs === null) current.firstPictureMs = round(Math.max(0, now - current.start));
     current.slow ||= game.pace.slow;
@@ -449,10 +464,28 @@ export function createLab(game) {
     raf = requestAnimationFrame(frame);
   }
 
-  function picture(now, drawn, cpu) {
+  function picture(now, drawn, cpu, before = 0) {
     drawnAt = now;
     cost = cpu;
+    wait = before;
+    if (why && drawn) behind = fence(game.view.renderer.getContext());
     slot = drawn ? game.pace.every * 1000 / game.pace.rate : 0;
+  }
+
+  /** How many earlier pictures the card has not finished; then a fence for this one. */
+  function fence(gl) {
+    for (let k = fences.length - 1; k >= 0; k--) {
+      const status = gl.clientWaitSync(fences[k], 0, 0);
+      if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED || status === gl.WAIT_FAILED) {
+        gl.deleteSync(fences[k]);
+        fences.splice(k, 1);
+      }
+    }
+    const pending = fences.length;
+    if (fences.length === 8) gl.deleteSync(fences.shift());
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (sync) fences.push(sync);
+    return pending;
   }
 
   function numbers() {
@@ -522,6 +555,8 @@ export function createLab(game) {
       result.skipped.length && `Skipped (stage unavailable) · ${result.skipped.join(', ')}`].filter(Boolean).join(' · ');
     // Per place, for whoever reads a pasted result: what the main thread cost and how far the pace had to go.
     const places = error ? [] : result.parts.map(part => `${part.name} · ${part.fps} fps · ${pct(part.missedShare)} missed · gap p95 ${ms(part.p95)} · cpu p50 ${ms(part.cpuP50)}, p95 ${ms(part.cpuP95)} · pixels ${pct(part.scale)} · detail ${pct(part.detail)}${part.picture ? ` · tier ${part.picture.tier}` : ''}${part.slow ? ' · slow mode' : ''}`);
+    const reasons = part => WHY.map(name => `${name} ${part.why[name]}`).join(', ');
+    if (why && !error) places.push(`Missed, why · ${reasons(result)}`, ...result.parts.map(part => `${part.name} · ${reasons(part)}`));
     text = [heading.textContent, ...values.map(([value, label]) => `${label}: ${value}`), summary.textContent, timingLine.textContent, details.textContent, ...places].join('\n');
     copy.hidden = !!error;
     share.hidden = !!error || typeof navigator.share !== 'function';

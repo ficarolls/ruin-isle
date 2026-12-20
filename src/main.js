@@ -695,7 +695,7 @@ function frame(now) {
   const cpu = lab?.measuring ? performance.now() : 0;
   const t = pace.tick(now, !loading && !pictureChange && flow?.state !== 'loading' && wantsPicture());
   advance(t.real * 1000, t.draw);
-  if (lab?.measuring) lab.picture(now, t.draw, performance.now() - cpu);
+  if (lab?.measuring) lab.picture(now, t.draw, performance.now() - cpu, cpu - now);
 }
 
 let done = -1;
