@@ -601,7 +601,7 @@ export function makeWarden(parts) {
 // A fighter of rigid parts is drawn as one skinned mesh: a draw for each part costs a phone more than the parts' triangles.
 const joined = (foe, key) => (skinParts(foe.group, foe.materials[0], key), foe);
 
-export async function makeFoes({ kinds, parts, files, clips, ground }, breathe) {
+export async function makeFoes({ kinds, parts, files, ground }, breathe) {
   const group = new THREE.Group(), live = new Map(), spare = {};
   let source;
   if (kinds.raider || kinds.shade) {
@@ -612,7 +612,7 @@ export async function makeFoes({ kinds, parts, files, clips, ground }, breathe) 
     });
     for (const geometry of geometries) await soften(geometry, breathe);
     joinSkins(raider.scene);
-    source = { scene: raider.scene, map, clips: [...raider.animations, ...clips.filter(c => ['1H_Melee_Attack_Chop', 'Hit_A', 'Death_A'].includes(c.name))] };
+    source = { scene: raider.scene, map, clips: raider.animations };
   }
   const meshes = { ...parts };
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
