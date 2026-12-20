@@ -96,12 +96,13 @@ function paced(draw, ms, slot) {
   });
 }
 
-// Why a picture came late, with ?lab=bench&why: the game's own frame ran long, other work on the page ran before it,
-// the card was still two pictures behind, or none of these (the browser or the system held the picture).
-const WHY = ['game', 'page', 'card', 'browser'];
+// Why a picture came late, with ?lab=bench&why: the browser called but the pace chose to draw nothing, the game's own
+// frame ran long, other work on the page ran before it, the card was still two pictures behind, or none of these (the
+// browser or the system held the callback itself).
+const WHY = ['pace', 'game', 'page', 'card', 'browser'];
 
 function timing() {
-  return { gaps: [], cpu: [], drawn: 0, missed: 0, elapsed: 0, longest: 0, why: [0, 0, 0, 0] };
+  return { gaps: [], cpu: [], drawn: 0, missed: 0, elapsed: 0, longest: 0, why: WHY.map(() => 0) };
 }
 
 function summarize({ gaps, cpu, drawn, missed, elapsed, longest, why }) {
@@ -123,7 +124,7 @@ function collect(total, part) {
   total.cpu.push(...part.cpu);
 }
 
-function samples(part) {
+export function samples(part) {
   // Fixed storage keeps the observer out of the allocator while rendering.
   const size = Math.min(part.seconds, 60) * 1024;          // a minute at 240 Hz fits; a slow device draws far fewer
   return { part, stamps: new Float64Array(size), cpu: new Float32Array(size), wait: new Float32Array(size), behind: new Uint8Array(size),
@@ -131,7 +132,7 @@ function samples(part) {
     scale: 1, detail: 1 };
 }
 
-function readPart(record) {
+export function readPart(record) {
   const change = timing(), steady = timing();
   const boundary = record.start + 1000;
   change.elapsed = Math.min(record.end, boundary) - record.start;
@@ -148,12 +149,12 @@ function readPart(record) {
     steady.longest = Math.max(steady.longest, after);
     change.longest = Math.max(change.longest, gap - after);
   }
-  let last = NaN, debt = 0, lastSlot = 0, lastCpu = 0, lastBehind = 0;
+  let last = NaN, debt = 0, lastSlot = 0, lastCpu = 0, lastBehind = 0, passed = 0;
   for (let i = 0; i < record.count; i++) {
     const stamp = record.stamps[i], slot = record.slots[i];
     const bucket = stamp < boundary ? change : steady;
     if (record.cpu[i] >= 0) bucket.cpu.push(record.cpu[i]);
-    if (!slot) continue;
+    if (!slot) { if (record.cpu[i] >= 0) passed++; continue; }       // a callback the pace drew nothing in
     bucket.drawn++;
     const gap = stamp - last;
     if (Number.isFinite(gap)) {
@@ -163,7 +164,8 @@ function readPart(record) {
       const missed = Math.max(0, Math.round(debt));
       debt = Math.max(-.5, debt - missed);
       (last < boundary ? change : steady).gaps.push(gap);
-      const why = lastCpu > lastSlot * .75 ? 0 : record.wait[i] > slot * .25 ? 1 : Math.max(lastBehind, record.behind[i]) >= 2 ? 2 : 3;
+      // In the half rhythm every other callback draws nothing by design: only more than that is the pace's doing.
+      const why = passed > Math.round(slot * (record.screenHz || 60) / 1000) - 1 ? 0 : lastCpu > lastSlot * .75 ? 1 : record.wait[i] > slot * .25 ? 2 : Math.max(lastBehind, record.behind[i]) >= 2 ? 3 : 4;
       gapAt(last, stamp, missed, why);
     } else {
       gapAt(record.start, stamp, Math.max(0, Math.round((stamp - record.start) / slot) - 1));
@@ -172,6 +174,7 @@ function readPart(record) {
     lastSlot = slot;
     lastCpu = record.cpu[i];
     lastBehind = record.behind[i];
+    passed = 0;
   }
   // Time before the first picture and after the last also costs drawing slots.
   const start = Number.isFinite(last) ? last : record.start;
