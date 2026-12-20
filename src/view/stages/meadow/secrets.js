@@ -136,10 +136,3 @@ export function makeSecrets({ effects }, { lids, hinges }) {
     }
   };
 }
-
-/** A picture for the quality choice with the hero on top of the tower, so its shadows and the hero are measured too. */
-export function onTop(view) {
-  const { hero } = view.run;
-  Object.assign(hero, { x: TOWER.x, z: TOWER.z + .8, px: TOWER.x, pz: TOWER.z + .8, y: TOWER.y, py: TOWER.y, fx: 0, fz: -1 });
-  return view;
-}
