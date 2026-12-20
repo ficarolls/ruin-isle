@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { LEVELS } from '../src/levels/index.js';
-import { STONES, TOWER, walk } from '../src/levels/meadow/land.js';
+import { STONES, TOWER, onSecretStone, walk } from '../src/levels/meadow/land.js';
 import { surfaceAt } from '../src/view/stages/meadow/land.js';
 import { makeSecrets, placeSecrets } from '../src/view/stages/meadow/secrets.js';
 
@@ -51,8 +51,8 @@ test('drawn stone is under every place the rules let the hero stand on the tower
     // Steps are flat and the way is a ramp: a foot may stand up to .4 m into or above a step.
     if (!hit || Math.abs(hit.point.y - y) > .4) misses.push([x.toFixed(1), z.toFixed(1), y.toFixed(2), hit?.point.y.toFixed(2)]);
   };
-  for (let x = TOWER.x - 5; x <= TOWER.x + 5; x += .2) for (let z = TOWER.z - 5; z <= TOWER.z + 5; z += .2) {
-    if (Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.ring + 1 && meadow.height(x, z) > 6.5) probe(x, z);
+  for (let x = TOWER.x - 6.5; x <= TOWER.x + 5; x += .2) for (let z = TOWER.z - 5; z <= TOWER.z + 5; z += .2) {
+    if (onSecretStone(x, z)) probe(x, z);       // the whole way, its first step on the meadow's edge too
   }
   // On the stones, all but the capitals' chamfered rim, which the hero's own width hides.
   for (const s of STONES) for (let x = s.x - s.r + .25; x <= s.x + s.r - .25; x += .2) for (let z = s.z - s.r + .25; z <= s.z + s.r - .25; z += .2) probe(x, z);

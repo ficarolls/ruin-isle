@@ -132,9 +132,9 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
   bakeStones([ruin, rubble, source.children[0], ...bases.map(b => b.children[0]), ...stones], group);
   // Each secret is a bake of its own, so the frustum leaves it out when it is off the screen.
   for (const [name, pieces] of Object.entries(secrets.still)) {
-    // The sun's shadow box is long: a caster is drawn there from almost anywhere. Only the tower's shadow shows enough to pay
-    // for it; the sea stones' falls on water that takes none, the nook's small stones' on their own cliff.
-    if (name !== 'tower') for (const piece of pieces) piece.castShadow = false;
+    // The sun's shadow box is long: a caster is drawn there from almost anywhere. The sea stones' shadow falls on water that
+    // takes none, so they leave the shadow pass; the tower's and the nook's shadows show.
+    if (name === 'stones') for (const piece of pieces) piece.castShadow = false;
     bakeStones(pieces, group).name = `Secret ${name}`;
   }
   for (const holder of secrets.holders) holder.removeFromParent();
