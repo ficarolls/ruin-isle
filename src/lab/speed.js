@@ -203,7 +203,9 @@ export function createLab(game) {
   const canvas = document.getElementById('world');
   const title = document.getElementById('menu');       // the main menu, hidden under the panel
   const style = document.createElement('style');
-  style.textContent = CSS;
+  // ?lab=bench&bare measures without the layer over the picture: hearts, buttons, hints, labels.
+  const bare = params.has('bare');
+  style.textContent = CSS + (bare ? '#hud, #label, #stick, .hint { display: none !important; }' : '');
   document.head.append(style);
   const panel = document.createElement('section');
   panel.id = 'speed';
@@ -554,7 +556,7 @@ export function createLab(game) {
       `${innerWidth} × ${innerHeight} viewport`, result.screenHz && `${result.screenHz} Hz`,
       result.emulated && 'Emulated size, not a phone', result.automated && 'Automated', webkit && 'Playwright WebKit is not Safari',
       result.gameVersion && `Game ${result.gameVersion}`, `Route v${ROUTE.v}`,
-      `sound ${result.sound}`,
+      `sound ${result.sound}`, bare && 'no HUD',
       result.skipped.length && `Skipped (stage unavailable) · ${result.skipped.join(', ')}`].filter(Boolean).join(' · ');
     // Per place, for whoever reads a pasted result: what the main thread cost and how far the pace had to go.
     const places = error ? [] : result.parts.map(part => `${part.name} · ${part.fps} fps · ${pct(part.missedShare)} missed · gap p95 ${ms(part.p95)} · cpu p50 ${ms(part.cpuP50)}, p95 ${ms(part.cpuP95)} · pixels ${pct(part.scale)} · detail ${pct(part.detail)}${part.picture ? ` · tier ${part.picture.tier}` : ''}${part.slow ? ' · slow mode' : ''}`);

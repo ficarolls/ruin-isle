@@ -17,6 +17,8 @@ import { createScreens } from './app/screens.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
 const params = new URLSearchParams(location.search), motion = matchMedia('(prefers-reduced-motion: reduce)');
+// ?lab=bench&quiet measures without sound: no press opens it.
+const quiet = params.get('lab') === 'bench' && params.has('quiet');
 const quality = /^[0-3]$/.test(params.get('quality') ?? '') ? Number(params.get('quality')) : null;
 const pace = createPace({ sharp: quality !== null });
 const fixedSeed = /^\d+$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) >>> 0 : null;
@@ -526,7 +528,7 @@ for (const name of ['keydown', 'pointerup', 'touchend', 'pointerdown']) window.a
   if (finishSkip) skipOnLift = false;
   if (starts) still = false;
   if (name === 'keydown' && (e.key === 'Escape' || e.ctrlKey || e.metaKey || e.altKey)) return;
-  if (starts && (!navigator.userActivation || navigator.userActivation.isActive)) sound.unlock(true);
+  if (starts && !quiet && (!navigator.userActivation || navigator.userActivation.isActive)) sound.unlock(true);
   if (finishSkip) send({ type: 'skip' });
   if (name === 'pointerup' && flow?.state === 'shore') send({ type: 'shore-done' });
 }, { capture: true, passive: true });
@@ -748,7 +750,7 @@ async function openLab() {
   lab = createLab({
     rig, pace, input, advance, pick, canPick, motion, now: clock.now,
     start: part => send({ type: 'lab-start', part }), stop: () => { if (playable(flow) || flow.state === 'choosing') send({ type: 'pause' }); },
-    unlock: () => sound.unlock(), settled: () => sound.settled(), get sound() { return settings.music === 0 && settings.effects === 0 ? 'off' : sound.state; },
+    unlock: () => quiet || sound.unlock(), settled: () => sound.settled(), get sound() { return settings.music === 0 && settings.effects === 0 ? 'off' : sound.state; },
     get run() { return run; }, get state() { return flow.state; }, get view() { return view; }, get scene() { return scene; }, get focus() { return screens.focusIndex; },
     get opened() { return opened; }
   });
