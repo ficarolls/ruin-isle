@@ -90,16 +90,24 @@ test('after the bushes are cut the hero walks in and the thicket chest offers th
 
 test('running jumps cross the sea stones to the rock and back, each gap shorter than a running jump', () => {
   // The shore's edge toward the first stone, where the water begins.
-  const edge = { x: STONES[0].x - STONES[0].r, z: STONES[0].z, r: 0 };
+  const edge = { x: STONES[0].x - STONES[0].r, z: STONES[0].z, r: 0 };   // tops are squares: along x a side is r away
   while (meadow.hole(edge.x - .02, edge.z)) edge.x -= .02;
   const surfaces = [edge, ...STONES];
   for (let i = 1; i < surfaces.length; i++) {
     const gap = distance(surfaces[i - 1], surfaces[i]) - surfaces[i - 1].r - surfaces[i].r;
-    assert.ok(gap > 2 && gap < 2.8, `gap ${i}: ${gap}`);
+    assert.ok(gap > 1.6 && gap < 2.6, `gap ${i}: ${gap}`);
   }
   const run = quiet();
   place(run, SHORE.x - 1, SHORE.z);
   for (const stone of STONES) {
+    // Right after a real running landing the place is safe already: a fall now returns to this stone.
+    const landing = [];
+    for (let i = 0; i < 200 && !landing.length; i++) {
+      const gap = distance(run.hero, stone), x = (stone.x - run.hero.x) / gap, z = (stone.z - run.hero.z) / gap;
+      const leap = !run.hero.air && meadow.hole(run.hero.x + x * .25, run.hero.z + z * .25);
+      if (step(run, { x, z, jump: leap }).some(e => e.type === 'land')) landing.push(step(run, { x, z }));
+    }
+    assert.ok(landing.length && Math.abs(run.hero.safe.x - stone.x) < stone.r && Math.abs(run.hero.safe.z - stone.z) < stone.r, `safe on ${stone.x}`);
     go(run, stone, { jump: true });
     assert.equal(run.hero.state, 'move');
     assert.ok(distance(run.hero, stone) < stone.r && Math.abs(run.hero.y - stone.y) < 1e-9, `on ${stone.x}`);

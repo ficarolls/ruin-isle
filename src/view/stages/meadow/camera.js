@@ -3,7 +3,7 @@ import { COURT, PLACES, TOWER, height, raycast } from './land.js';
 const LOW = ['pillar', 'tree', 'menhir', 'mirrorA', 'mirrorB', 'source', 'chest', 'boulder'];       // the eye may pass these
 const liveWarden = e => e.type === 'warden' && e.state !== 'dead';
 
-const TRUNK = TOWER.trunk + .25;                // how near the eye may come to the tower's trunk
+const TRUNK = TOWER.trunk + .15;                // how near the eye may come to the tower's trunk: inside the way's inner edge
 const seen = { front: 'shut', court: 'open', far: 'shut' }; // The low court gate fades instead.
 function room(x, z, dx, dz, far, run) {
   seen.front = run.gates.front;
@@ -14,7 +14,6 @@ function room(x, z, dx, dz, far, run) {
 /** Along a ray from the tower's way, how far the trunk is: the eye climbs over it instead of into the hero's hood. */
 function trunk(x, z, dx, dz, far) {
   const ox = x - TOWER.x, oz = z - TOWER.z, b = ox * dx + oz * dz, q = ox * ox + oz * oz - TRUNK * TRUNK, disc = b * b - q;
-  if (q < 0) return 0;
   if (disc < 0) return far;
   const t = -b - Math.sqrt(disc);
   return t > 0 ? Math.min(far, t) : far;
@@ -53,8 +52,8 @@ export const camera = {
       const px = pivot.x + dx * s, pz = pivot.z + dz * s, py = pivot.y + dy * s;
       if (py < height(px, pz) + .42) { limit = Math.max(2.4, s - .45); break; }
       // The tower's trunk stands higher than the walls the room ray knows of.
-      // Nearer than elsewhere: a hand may turn the eye between the hero and the trunk.
-      if (py < TOWER.y + .3 && Math.hypot(px - TOWER.x, pz - TOWER.z) < TRUNK) { limit = Math.max(1, s - .35); break; }
+      // The trunk wins over the usual nearest distance: a hand may turn the eye between the hero and the trunk.
+      if (py < TOWER.y + .3 && Math.hypot(px - TOWER.x, pz - TOWER.z) < TRUNK) { limit = Math.max(.4, s - .35); break; }
       // The front wall is thick: from inside, only the mouth of its arch lets the eye through.
       if (pivot.z < .3 && pz > .2 && pz < 3.4 && py < 8 && (Math.abs(px) > 1.5 || py > 5.4)) { limit = Math.max(2.4, s - .3); break; }
       if (pivot.z < -9.5 && !(Math.abs(px) < 3.3 && pz > -14) && Math.hypot(px - COURT.x, pz - COURT.z) > 12.7 && Math.hypot(pivot.x, pivot.z + 23) < 13.2 && py < 6.4) { limit = Math.max(2.4, s - .3); break; }

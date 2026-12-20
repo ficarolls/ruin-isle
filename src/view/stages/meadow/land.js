@@ -7,7 +7,8 @@ import { NOISE, world } from '../../light.js';
 export { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, height, hole, COLLIDERS, PLACES, walk, land, raycast };
 // Where things stand: the rules' floor where you can stand (the sea stones and the tower keep their own), the land elsewhere,
 // none over the water between the stones.
-export const ground = (x, z) => hole(x, z) ? null : walk(x, z) > 0 ? height(x, z) : rules.height(x, z);
+export const ground = (x, z) => hole(x, z) ? null : walk(x, z) <= 0 ? rules.height(x, z)
+  : Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.trunk ? TOWER.y : height(x, z);
 // Where the ground's shader paints sand (grass.js), without its noise: low and near the sea. Footsteps follow it.
 export const sandAt = (x, z) => smoothstep(1.25, .85, height(x, z)) * smoothstep(-1.5, .3, land(x, z)) > .5;
 

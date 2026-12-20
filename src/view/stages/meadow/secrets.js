@@ -44,7 +44,7 @@ export function placeSecrets(take, group) {
   // The sea stones: broken columns of an old way, their wide capitals flat on top, and the rock with its chest.
   STONES.forEach((s, i) => {
     const last = i === STONES.length - 1, low = -3.4, half = (s.y - low) / 2;
-    add('pillar2', worn, [s.x, low + half, s.z], [s.r * 1.03, half, s.r * 1.03], [0, i * 1.9, 0]);
+    add('pillar2', worn, [s.x, low + half, s.z], [s.r, half, s.r]);           // the capital's square is the rules' top
     if (last) for (let k = 0; k < 3; k++) {
       const a = 2.2 + k * 1.5;
       add('boulder1', rock, [s.x + Math.cos(a) * s.r * 1.05, .3, s.z + Math.sin(a) * s.r * 1.05], [1.3, 1.1, 1.1], [0, a, 0]);
@@ -99,7 +99,7 @@ export function placeSecrets(take, group) {
 
 /** The secrets' own moving part: the lids follow `found` and the offer in hand, and a fall into the sea splashes. */
 export function makeSecrets({ effects }, { lids, hinges }) {
-  const group = new THREE.Group(), open = {};
+  const group = new THREE.Group(), open = Object.fromEntries(SECRET_CHESTS.map(({ name }) => [name, 0]));
   group.add(lids);
   let sinking = null;
   const goal = (run, name) => run.story.found.includes(name) || run.offerFrom === name ? 1 : 0;
