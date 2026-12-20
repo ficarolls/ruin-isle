@@ -196,9 +196,11 @@ const DOWN_END = TOWER_DOWN + TOWER_WAY.length, SEA_OPEN = EXPLORER_ROUTE.findIn
 const secretOf = i => i <= NOOK_OPEN ? 'thicket' : i < TOWER_DOWN ? 'tower' : 'stones';
 const onTower = ({ x, z }) => Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.ring + 1.3;     // the way's start included
 const offshore = ({ x, z }) => x > 23.5 && z > 42 && z < 48.5;
+// The ways out go by where the hero is alone, whatever has been found: out of the nook, down the tower, back from the sea.
 function needed(i, { story: { found }, hero }) {
-  if (i >= TOWER_DOWN && i < DOWN_END && onTower(hero)) return true;
-  if (i > SEA_OPEN && offshore(hero)) return true;
+  if (i > NOOK_OPEN && i <= NOOK_OPEN + 2) return hero.x < -21;
+  if (i >= TOWER_DOWN && i < DOWN_END) return onTower(hero);
+  if (i > SEA_OPEN) return offshore(hero);
   return !found.includes(secretOf(i));
 }
 function resume(run) {

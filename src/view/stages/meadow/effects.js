@@ -101,8 +101,8 @@ export function makeMeadowEffects({ effects, shared, rig }, ruins) {
       chestGlow = Math.max(0, chestGlow - real * (run.status === 'choosing' ? 0 : .9));
       chest.uniforms.uPower.value = chestGlow * 1.5;
       chest.mesh.visible = chestGlow > 0;
-      // Feet in the grass and dust of the path.
-      if (moving && dt > 0) {
+      // Feet in the grass and dust of the path: only while the feet touch something.
+      if (moving && dt > 0 && !h.air) {
         step += dt * moving;
         if (step > 1.6) {
           step = 0;

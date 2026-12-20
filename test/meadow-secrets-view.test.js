@@ -58,7 +58,9 @@ test('drawn stone is under every place the rules let the hero stand on the tower
   assert.deepEqual(misses, []);
   // And what the feet hear and kick up there is stone, not the grass or sand of the land below.
   for (const s of STONES) assert.equal(surfaceAt(s.x, s.z), 'stone');
-  for (const [x, z] of [[TOWER.x, TOWER.z], [TOWER.x + TOWER.ring, TOWER.z], [-12, 80]]) assert.equal(surfaceAt(x, z), x === -12 ? 'grass' : 'stone');
+  for (const [x, z, what] of [[TOWER.x, TOWER.z, 'stone'], [TOWER.x + TOWER.ring, TOWER.z, 'stone'], [26.02, 56.81, 'stone'], [-12, 80, 'grass']]) {
+    assert.equal(surfaceAt(x, z), what, `${x} ${z}`);      // the lowest step of the way too
+  }
   // A fall into the sea splashes once the hero is low, on a live frame only: quality pictures and their reset keep it pending.
   const splashes = [], secrets = makeSecrets({ effects: { event: e => splashes.push(e) } }, built);
   const run = { story: { found: [] }, offerFrom: null, hero: { y: 4, state: 'fallen' } };

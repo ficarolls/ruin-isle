@@ -1,7 +1,7 @@
 // The island as a texture: height, grass, path and shore.
 import * as THREE from 'three';
 import { clamp, fbm, noise, smoothstep } from '../../../geometry.js';
-import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, height, hole, land, pathDistance, COLLIDERS, PLACES, walk, raycast, ground as rules } from '../../../levels/meadow/land.js';
+import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, height, hole, land, onSecretStone, pathDistance, COLLIDERS, PLACES, walk, raycast, ground as rules } from '../../../levels/meadow/land.js';
 import { NOISE, world } from '../../light.js';
 
 export { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, height, hole, COLLIDERS, PLACES, walk, land, raycast };
@@ -12,8 +12,8 @@ export const ground = (x, z) => hole(x, z) ? null : walk(x, z) <= 0 ? rules.heig
 // Where the ground's shader paints sand (grass.js), without its noise: low and near the sea. Footsteps follow it.
 export const sandAt = (x, z) => smoothstep(1.25, .85, height(x, z)) * smoothstep(-1.5, .3, land(x, z)) > .5;
 /** What the hero stands on there: the ruin's floor, a stone of the secrets (the sea stones and the tower stand above the land
- *  under them), sand, or grass. Footsteps, their sound and the swish of a swing ask this. */
-export const surfaceAt = (x, z) => z <= 3 || rules.height(x, z) > height(x, z) + .3 ? 'stone' : sandAt(x, z) ? 'sand' : 'grass';
+ *  by their footprint), sand, or grass. Footsteps, their sound and the swish of a swing ask this. */
+export const surfaceAt = (x, z) => z <= 3 || onSecretStone(x, z) ? 'stone' : sandAt(x, z) ? 'sand' : 'grass';
 
 export const AREA = { x0: -44, z0: -64, w: 88, d: 176 };
 export const STEP = .5;
