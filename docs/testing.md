@@ -8,7 +8,7 @@
 |---|---|---|
 | После любой правки | `npm test` | Правила, прыжок, враги, храм, сохранения, темп кадров, лаборатория. Меньше 10 секунд |
 | Правка врагов, боя или уровня | `npm run fights` | Все боты против всех врагов на 20 зёрнах. Печатает победы, урон, длину каждого шага |
-| Правка звука | `npm run listen` | Каждая сцена и каждый звук в WAV в `.local/listen/`: пик, громкость, клиппинг, тишина. Слушать некому: агент читает цифры |
+| Правка звука | `npm run listen` | Каждая сцена и каждый звук в WAV в `.local/listen/`: пик, громкость, клиппинг, тишина. `music-*`: каждая петля через свой стык, как игра склеивает куски; пауза на стыке роняет проверку. Слушать некому: агент читает цифры |
 | Перед PR | `npm run build`, потом `npm run smoke` | Игра грузится в Chromium и WebKit, ходит, прыгает, бьёт, ставится на паузу |
 | Перед PR, вся игра | `uv run --no-project --with playwright python check.py` | Весь луг клавиатурой, геймпадом и пальцем |
 | Сыграть руками или агентом | `npm run play -- start`, потом `look`, `do`, `stop` | Настоящая игра в браузере. Игра ждёт между командами |
@@ -82,7 +82,7 @@
 | Зеркала | `sim.test.js`: «the mirror trace…»; `check.py` |
 | Ворота | `sim.test.js`; `sim-temple.test.js` (двор и дым) |
 | Сундуки и каждый подарок | `sim.test.js`: «cards freeze offers…»; `check.py`; `smoke` |
-| Осыпь лестницы | `sim-temple.test.js`: «the stairs crumble…» |
+| Осыпь лестницы и молния, с которой она начинается | `sim-temple.test.js`: «the stairs crumble…» |
 | Четыре огня | `sim-temple.test.js`: «a careful player and a clumsy one…» |
 | Пролог от лестницы до моря | `sim-temple.test.js`; `fights`: уровень `temple`; `check.py temple ftue` |
 | Подъём по лестнице пальцем | `check.py temple_touch` |
@@ -95,7 +95,8 @@
 | Берег | `check.py ftue skip`; `flow.test.js`: «first launch goes from the prologue through the water and the shore to the meadow» |
 | Главное меню | `check.py menu second pause keys`; `flow.test.js`: «second launch opens the menu and continue restores the checkpoint» |
 | Настройки | `check.py second pause menu`; `flow.test.js`: «pause and settings return to the place they came from»; `save.test.js`: «the save round-trips and broken values count as none» |
-| Звук после первого нажатия | `smoke: sound`; `play.py sound` (сцена музыки и все звуки, которые прозвучали) |
+| Звук после первого нажатия | `smoke: sound`; `play.py sound` (сцена музыки, все звуки, которые прозвучали, и какие петли играют) |
+| Музыка: петля на сцену, куски встык, переходы, отказ петли | `music.test.js` |
 | Скорость всего первого запуска | `npm run bench`, `/?lab=bench`: осыпь и прыжок на лестнице, двор, четыре огня, Тень, падение, берег и луг; время за тёмной водой считается отдельно |
 | Потеря картинки (lost context) | `check.py lost` (после перезагрузки игра идёт с сохранённого шага `puzzle`); `flow.test.js`: «a lost graphics context reloads into the checkpoint» |
 | Перезагрузка страницы | `check.py reloads`: в прологе, на берегу и на лугу после checkpoint игра возвращается туда же |

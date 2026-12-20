@@ -308,7 +308,7 @@ const noSound = [];
 const sound = (choose, priority = 1, bus = 'world') => ({ choose, priority, bus });
 const fixed = (name, priority, bus) => sound(() => name, priority, bus);
 export const SOUNDS = {
-  back: fixed('back'), broken: fixed('broken', 3), burn: fixed('burn'), card: fixed('card', 3, 'menu'),
+  back: fixed('back'), bolt: fixed('thunder0', 3), broken: fixed('broken', 3), burn: fixed('burn'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.

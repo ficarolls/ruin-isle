@@ -604,7 +604,7 @@ class Session:
         elif command == 'sound':
             # What an agent without ears can know: the audio state, the music's scene and every cue played so far.
             reply['sound'] = self.page.evaluate(
-                "() => { const s = window.__sound; return s && { state: s.state, scene: s.scene, fires: s.fires, heard: s.heard }; }")
+                "() => { const s = window.__sound; return s && { state: s.state, scene: s.scene, fires: s.fires, heard: s.heard, music: s.music }; }")
         elif command == 'errors':
             reply['errors'] = self.errors[:]
             self.errors.clear()
@@ -974,6 +974,8 @@ def show(reply, as_json):
         else:
             heard = ', '.join(f'{name} x{n}' for name, n in sorted(s['heard'].items())) or 'nothing yet'
             print(f"Sound {s['state']}, music scene {s['scene'] or 'none'}, fires lit {s['fires']}.\nHeard: {heard}")
+            loops = ', '.join(f"{name} {'playing' if t['playing'] else 'stopped'} at {t['gain']}, piece {t.get('piece')}" for name, t in (s.get('music') or {}).items())
+            print(f"Music loops: {loops or 'none open'}")
     if 'errors' in reply:
         print('\n'.join(reply['errors']) or 'No browser errors.')
     if reply.get('new_errors'):

@@ -665,6 +665,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'strike': if (e.enemyType === 'warden') rig.shake(e.move === 'stones' ? .4 : .75 * near); break;
         case 'stone': rig.shake(.4 * near); break;
         case 'crash': rig.shake(.5 * near); break;
+        case 'bolt': rig.shake(.9); break;
+        // While the stairs break behind the hero, the ground trembles.
+        case 'crumble': rig.shake(.12 * near); break;
       }
     },
     /** The eye follows on every step of the clock, drawn or not: where you walk depends on where you look. */
