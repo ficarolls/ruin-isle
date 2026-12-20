@@ -13,7 +13,7 @@ test('flocks sit on the short grass by the path, on gentle ground, clear of what
   const sites = landingSites(grassAt, makeRandom(0x5eed1a7e));
   assert.ok(sites.length >= 12, `only ${sites.length} landing sites`);
   for (const s of sites) {
-    assert.ok(grassAt(s.x, s.z) >= .15 && grassAt(s.x, s.z) <= .8, `no verge at ${s.x}, ${s.z}`);
+    assert.ok(grassAt(s.x, s.z) >= .15 && grassAt(s.x, s.z) <= .6, `no verge at ${s.x}, ${s.z}`);
     assert.ok(Math.abs(height(s.x + 1.5, s.z) - height(s.x, s.z)) <= .45, `steep at ${s.x}, ${s.z}`);
     for (const c of [...COLLIDERS.filter(c => !c.box), ...(PLACES.bushes ?? [])])
       assert.ok(Math.hypot(s.x - c.x, s.z - c.z) >= c.r + 2.2, `${c.name ?? 'bush'} at ${s.x}, ${s.z}`);
@@ -30,8 +30,13 @@ test('a flock that flies off lands at least 10 m from the hero, and still frames
   const hero = new THREE.Vector3(), run = { hero, stepName: 'grass' };
   const frame = { dt: 1 / 60, time: 0, tier: { index: 3 }, hero, camera };
   life.reset(run, true);
-  // Quality pictures and the restore after them keep the view clock still: nothing moves, nothing sounds.
+  // One live frame far from every flock, then a quality picture and the 40-frame restore after it, which keep the
+  // view clock where it was: nothing moves, nothing sounds, though the hero now stands among the birds.
+  hero.set(-12, 0, 86);
+  frame.time = .5;
+  life.update(run, frame);
   hero.set(life.flocks[0].site.x, 0, life.flocks[0].site.z);
+  life.update(run, { ...frame, dt: 0 });
   for (let i = 0; i < 40; i++) life.update(run, frame);
   assert.equal(cues.length, 0);
   assert.equal(life.flocks[0].state, 'sit');
