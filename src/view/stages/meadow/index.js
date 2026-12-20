@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createRun, step } from '../../../sim.js';
 import { makeWarden } from '../../foes.js';
 import { makeSky } from '../../sky.js';
-import { AREA, FLOOR, PLACES, SEA, ground, height, makeWorldTexture, paintGrass } from './land.js';
+import { AREA, FLOOR, PLACES, SEA, ground, height, makeWorldTexture, paintGrass, surfaceAt } from './land.js';
 import { makeFlowers, makeGrass, makeGround, makeRandom, makeTrees } from './grass.js';
 import { makeRuins, mergeStoneMeshes } from './ruins.js';
 import { makeFarIslands, makeSea } from './sky.js';
@@ -83,7 +83,7 @@ export async function build(kit, { ruins: file }, breathe) {
       bushes.event(e, run);
       secrets.event(e, run);
       if (e.type !== 'swing') return;
-      e.cut = e.z > 3 && grassAt(e.x + e.fx, e.z + e.fz) > .4;          // the sound of it
+      e.cut = surfaceAt(e.x, e.z) === 'grass' && grassAt(e.x + e.fx, e.z + e.fz) > .4;          // the sound of it
       effects.leaves(grass.cut(e.x, e.z, e.fx, e.fz, e.reach + .1, e.half, grassAt), e.fx, e.fz);
       swipe = 1;
       sweep.set(e.x, e.z, 1.6, e.index === 1 ? -1 : 1);

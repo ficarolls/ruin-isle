@@ -1,7 +1,7 @@
 import { seeded } from '../cards.js';
 import { clearRay, distance, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
-import { PLACES, SECRET_CHESTS, STONES, TOWER_WAY, ground } from '../levels/meadow/land.js';
+import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
 import { directions, REACTION } from './dodge.js';
 
@@ -188,18 +188,25 @@ export const EXPLORER_ROUTE = [
   ...stones.slice(0, -1).reverse(), { ...shore, do: 'jump' }
 ];
 
-// A bot started anew (the lab's run command) picks up where it stands: at the nearest leg, in height too, of a secret
-// still to find, and offshore also on the way back from the sea stones.
+// A bot started anew (the lab's run command) picks up where it stands: at the nearest leg, in height too, that it still
+// needs. A leg is needed while its secret is still to find, and the ways back are needed by where the hero is: the way down
+// while on the tower, the jumps back while offshore.
 const NOOK_OPEN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'thicket'), TOWER_DOWN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'tower') + 1;
-const SEA_OPEN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'stones');
+const DOWN_END = TOWER_DOWN + TOWER_WAY.length, SEA_OPEN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'stones');
 const secretOf = i => i <= NOOK_OPEN ? 'thicket' : i < TOWER_DOWN ? 'tower' : 'stones';
-function resume({ story: { found }, hero }) {
-  const offshore = hero.x > 23.5 && hero.z > 42 && hero.z < 48.5, inNook = hero.x < -26;
+const onTower = ({ x, z }) => Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.ring + 1.3;     // the way's start included
+const offshore = ({ x, z }) => x > 23.5 && z > 42 && z < 48.5;
+function needed(i, { story: { found }, hero }) {
+  if (i >= TOWER_DOWN && i < DOWN_END && onTower(hero)) return true;
+  if (i > SEA_OPEN && offshore(hero)) return true;
+  return !found.includes(secretOf(i));
+}
+function resume(run) {
+  const { hero } = run, inNook = hero.x < -26;
   let best = EXPLORER_ROUTE.length, score = Infinity;
   EXPLORER_ROUTE.forEach((leg, i) => {
-    const name = secretOf(i), back = name === 'stones' && i > SEA_OPEN;
-    if (found.includes(name) && !(back && offshore)) return;
-    if (name === 'thicket' && (inNook ? i < NOOK_OPEN : i === NOOK_OPEN)) return;     // the nook's wall stands between
+    if (!needed(i, run)) return;
+    if (secretOf(i) === 'thicket' && (inNook ? i < NOOK_OPEN : i === NOOK_OPEN)) return;     // the nook's wall stands between
     const at = leg.from ?? leg, y = leg.do === 'open' ? SECRET_CHESTS.find(c => c.name === leg.chest).y : ground.height(at.x, at.z);
     const gap = Math.hypot(hero.x - at.x, hero.z - at.z) + 3 * Math.abs(hero.y - y);
     if (gap < score) { score = gap; best = i; }
@@ -220,6 +227,7 @@ function explore(run, memory) {
       if (again < memory.leg) leg = EXPLORER_ROUTE[memory.leg = again];
     }
     if (!leg) return null;
+    if (!needed(memory.leg, run)) { memory.leg++; continue; }
     if (leg.do === 'cut') {
       if (run.story.cut.includes(leg.id)) { memory.leg++; continue; }
       if (distance(hero, leg.from) > .3) return toward(hero, leg.from);

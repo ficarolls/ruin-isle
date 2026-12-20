@@ -314,9 +314,10 @@ test('the eye stays clear of the tower on its way, stands back on top facing the
   assert.ok(rig.camera.position.y - run.hero.y < 4.5, `eye ${(rig.camera.position.y - run.hero.y).toFixed(1)} m above the hero at the foot`);
 });
 
-test('the explorer started anywhere on the way picks up there and still finds every secret', () => {
+test('the explorer started anywhere on the way, the tower top too, picks up there, still finds every secret and gets home', () => {
   for (const [x, z, found] of [[-12, 86, ['thicket', 'tower']], [-28.4, 58.5, []], [29.5, 55.8, ['thicket']],
-    [33, 56.05, ['thicket', 'tower']], [33.5, 46, ['thicket', 'tower', 'stones']], [27.6, 44.6, ['thicket']]]) {
+    [33, 56.05, ['thicket', 'tower']], [33.5, 46, ['thicket', 'tower', 'stones']], [27.6, 44.6, ['thicket']],
+    [29.5, 58.6, ['thicket', 'tower', 'stones']], [29.5, 58.6, ['tower', 'stones']]]) {
     const run = quiet({ seed: 5 }), bot = travel('explorer'), memory = newMemory(5);
     run.story.found.push(...found);
     run.cards.push(...['wind', 'quick', 'edge'].slice(0, found.length));

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { NOISE } from '../../light.js';
 import { burst, glowing, rand, GOLD, PALE } from '../../effects.js';
-import { FLOOR, PLACES } from './land.js';
+import { FLOOR, PLACES, surfaceAt } from './land.js';
 import { BEAM_Y } from './ruins.js';
 
 // ---------------------------------------------------------------- the beam
@@ -106,7 +106,7 @@ export function makeMeadowEffects({ effects, shared, rig }, ruins) {
         step += dt * moving;
         if (step > 1.6) {
           step = 0;
-          if (z > 3) { trail[0][0] = x + rand(-.2, .2); trail[0][1] = z + rand(-.2, .2); leaves(trail, 0, 0); }
+          if (surfaceAt(x, z) !== 'stone') { trail[0][0] = x + rand(-.2, .2); trail[0][1] = z + rand(-.2, .2); leaves(trail, 0, 0); }
           else dust(x, y, z, 1, .4, .18);
         }
       }

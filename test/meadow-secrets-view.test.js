@@ -4,6 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { LEVELS } from '../src/levels/index.js';
 import { STONES, TOWER, walk } from '../src/levels/meadow/land.js';
+import { surfaceAt } from '../src/view/stages/meadow/land.js';
 import { placeSecrets } from '../src/view/stages/meadow/secrets.js';
 
 const meadow = LEVELS.meadow;
@@ -55,4 +56,7 @@ test('wherever the rules let the hero stand on the tower and the sea stones, dra
   // On the stones, all but the capitals' chamfered rim, which the hero's own width hides.
   for (const s of STONES) for (let x = s.x - s.r + .25; x <= s.x + s.r - .25; x += .2) for (let z = s.z - s.r + .25; z <= s.z + s.r - .25; z += .2) probe(x, z);
   assert.deepEqual(misses, []);
+  // And what the feet hear and kick up there is stone, not the grass or sand of the land below.
+  for (const s of STONES) assert.equal(surfaceAt(s.x, s.z), 'stone');
+  for (const [x, z] of [[TOWER.x, TOWER.z], [TOWER.x + TOWER.ring, TOWER.z], [-12, 80]]) assert.equal(surfaceAt(x, z), x === -12 ? 'grass' : 'stone');
 });
