@@ -93,6 +93,9 @@ test('fish jump in water off the west and south shores, never by the east sea st
   life.fish[1].on = false; life.fish[1].search = 3;
   frame.time += frame.dt; life.update(run, { ...frame, tier: { index: 0 } });
   assert.equal(life.fish[1].search, 0);
+  // So does every fish's after a retry or a quality change while paused (a reset that is not fresh).
+  life.fish[0].search = 4; life.reset(run, false);
+  assert.equal(life.fish[0].search, 0);
   // At the cove, looking out to sea from high or low, a jump lands in the picture within a minute.
   for (const [aspect, pitch] of [[16 / 9, .05], [16 / 9, .4], [390 / 844, .05], [390 / 844, .4]]) {
     const camera = frame.camera = new THREE.PerspectiveCamera(48, aspect, .1, 400), frustum = new THREE.Frustum();
