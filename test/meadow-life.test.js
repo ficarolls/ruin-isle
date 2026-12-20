@@ -35,11 +35,22 @@ test('a flock that flies off lands at least 10 m from the hero, and still frames
   hero.set(-12, 0, 86);
   frame.time = .5;
   life.update(run, frame);
+  const matrices = () => Array.from(life.group.children[0].instanceMatrix.array);
+  const before = matrices(), other = life.flocks[1].site;
   hero.set(life.flocks[0].site.x, 0, life.flocks[0].site.z);
+  life.event({ type: 'dash', x: other.x, z: other.z });          // a dash just before the quality change
   life.update(run, { ...frame, dt: 0 });
+  life.reset(run, false);
   for (let i = 0; i < 40; i++) life.update(run, frame);
   assert.equal(cues.length, 0);
+  assert.deepEqual(matrices(), before, 'life moved on a still frame');
   assert.equal(life.flocks[0].state, 'sit');
+  // The next live frame: both the flock beside the hero and the startled one take off.
+  frame.time += frame.dt;
+  life.update(run, frame);
+  assert.equal(life.flocks[0].state, 'fly');
+  assert.equal(life.flocks[1].state, 'fly');
+  cues.length = 0;
   // The hero chases one flock after another, and walks to where each one is about to land.
   const random = makeRandom(11), was = life.flocks.map(f => f.state);
   let landings = 0;
@@ -63,7 +74,29 @@ test('a flock that flies off lands at least 10 m from the hero, and still frames
   assert.ok(cues.some(e => e.type === 'birds'));
 });
 
-test('fish jump in water off the west and south shores, never by the east sea stones', () => {
+test('fish jump in water off the west and south shores, never by the east sea stones', async () => {
+  // Wherever the hero stands and looks, every splash is in the meadow's shore water.
+  const { grassAt } = await world;
+  const { toon } = await import('../src/view/light.js');
+  const splashes = [], kit = { toon, effects: { bits: { add() {} } }, cue: e => e.type === 'splash' && splashes.push(e) };
+  const life = makeLife(kit, grassAt, { userData: { sample: [] } });
+  const hero = new THREE.Vector3(), run = { hero, stepName: 'grass' }, frame = { dt: 1 / 15, time: 0, tier: { index: 3 }, hero };
+  life.reset(run, true);
+  for (const aspect of [16 / 9, 390 / 844]) for (const [x, z] of [[-11.5, 106.5], [-22, 76], [-12, 86], [0, -25], [-18, 30], [8, 60]]) for (let yaw = 0; yaw < 6.28; yaw += 1.57) {
+    frame.camera = new THREE.PerspectiveCamera(48, aspect, .1, 400);
+    hero.set(x, height(x, z), z);
+    frame.camera.position.set(x - Math.sin(yaw) * 6, hero.y + 3.5, z - Math.cos(yaw) * 6);
+    frame.camera.lookAt(x + Math.sin(yaw) * 10, hero.y, z + Math.cos(yaw) * 10);
+    frame.camera.updateMatrixWorld();
+    for (let i = 0; i < 15 * 40; i++) { frame.time += frame.dt; life.update(run, frame); }
+  }
+  assert.ok(splashes.length > 20, `only ${splashes.length} splashes`);
+  for (const p of splashes) {
+    assert.ok(height(p.x, p.z) < -.5, `a splash on land at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+    assert.ok(p.z > 4 && p.z < 114 && p.x > -44 && (p.x < -2 || p.z > 91), `a splash off the meadow's shores at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+    assert.ok(!(p.x > 0 && p.z > 34 && p.z < 58), `a splash by the sea stones at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+  }
+
   const spots = fishSpots();
   assert.ok(spots.length >= 20, `only ${spots.length} fish spots`);
   for (const p of spots) {

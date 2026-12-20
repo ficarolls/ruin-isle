@@ -34,27 +34,26 @@ export function landingSites(grassAt, random, most = 28) {
   return sites;
 }
 
-/** Water near the west and south shores, where a fish may jump; never the east coast between z 36 and 56. */
+/** Water by the meadow's west and south shores, where a fish may jump: land within 10 m, the meadow's own stretch
+ *  of coast, never the east coast between z 36 and 56. */
+export function shoreWater(x, z) {
+  if (z < 6 || z > 112 || x < -42 || x > 42 || x > -4 && z < 93 || x > 0 && z > 36 && z < 56 || height(x, z) > -.7) return false;
+  for (let a = 0; a < 12; a++) {
+    const r = 5 + (a % 3) * 2.5, b = a / 12 * 6.283;
+    if (height(x + Math.cos(b) * r, z + Math.sin(b) * r) > 1) return true;
+  }
+  return false;
+}
 export function fishSpots() {
   const spots = [];
-  for (let z = 6; z <= 112; z += 2) for (let x = -42; x <= 42; x += 2) {
-    if (x > -4 && z < 93) continue;                        // west, or south of the start
-    if (x > 0 && z > 36 && z < 56) continue;
-    if (height(x, z) > -.7) continue;
-    let shore = false;
-    for (let a = 0; a < 12 && !shore; a++) {
-      const r = 5 + (a % 3) * 2.5, b = a / 12 * 6.283;
-      shore = height(x + Math.cos(b) * r, z + Math.sin(b) * r) > 1;
-    }
-    if (shore) spots.push({ x, z });
-  }
+  for (let z = 6; z <= 112; z += 2) for (let x = -42; x <= 42; x += 2) if (shoreWater(x, z)) spots.push({ x, z });
   return spots;
 }
 
 /** A new place for a flock: at least `away` m from the hero, not where it sat, nearer ones first; one that does not
  *  take the flock back over the hero's head when there is such a one. */
-function pickSite(sites, hero, from, random, away = LAND_AWAY + 6) {
-  const fx = from.x - hero.x, fz = from.z - hero.z;
+function pickSite(sites, hero, from, random, now = from, away = LAND_AWAY + 6) {
+  const fx = now.x - hero.x, fz = now.z - hero.z;      // the side of the hero the flock is on now
   const free = sites.filter(s => Math.hypot(s.x - hero.x, s.z - hero.z) >= away && Math.hypot(s.x - from.x, s.z - from.z) > 8);
   const ahead = free.filter(s => (s.x - hero.x) * fx + (s.z - hero.z) * fz > 0);
   const fine = ahead.length ? ahead : free;
@@ -167,7 +166,7 @@ export function makeLife(kit, grassAt, flowers) {
   const start = PLACES.start;
   const home = sites.filter(s => Math.hypot(s.x - start.x, s.z - start.z) > 14).sort((a, b) => b.z - a.z);
   // Four flocks spread along the path, from the start towards the ruin.
-  const first = Array.from({ length: FLOCKS }, (_, i) => home[Math.floor((i + .5) / FLOCKS * home.length)]);
+  const first = Array.from({ length: FLOCKS }, (_, i) => home[Math.floor((i + .5) / FLOCKS * home.length)] ?? sites[i % sites.length]);
   // Dark backs over a pale belly: they read against the pale path and the green alike.
   const tints = [[.22, .20, .21], [.34, .22, .15], [.26, .24, .25], [.30, .20, .14]];
   const flocks = first.map((site, f) => ({
@@ -202,14 +201,14 @@ export function makeLife(kit, grassAt, flowers) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Euler(0, 0, 0, 'YXZ'), s = new THREE.Vector3(), at = new THREE.Vector3();
   const cues = [];
 
-  // A bird's own spot near its flock's site, on grass short enough to show it; else the site itself, which is.
+  // A bird's own spot near its flock's site, on grass no taller than the site's (or short), else the site itself.
   function perch(b, site) {
+    const most = Math.max(.4, grassAt(site.x, site.z) + .05);
     for (let i = 0; i < 8; i++) {
-      const a = random() * 6.283, r = .3 + Math.sqrt(random()) * 1.2, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      const cover = grassAt(site.x + x, site.z + z);
-      if (cover <= .4) { b.ox = x; b.oz = z; return; }
+      const a = random() * 6.283, r = (i < 6 ? .3 + Math.sqrt(random()) * 1.2 : .35 + random() * .3), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (grassAt(site.x + x, site.z + z) <= most) { b.ox = x; b.oz = z; return; }
     }
-    b.ox = (random() - .5) * .3; b.oz = (random() - .5) * .3;
+    b.ox = b.oz = 0;                                         // the site itself, which was checked
   }
   function sit(flock, site) {
     flock.site = site; flock.state = 'sit'; flock.startled = false; flock.landing = false;
@@ -251,7 +250,7 @@ export function makeLife(kit, grassAt, flowers) {
     // Late in the flight and until the last bird is down, the place below must stay free of the hero (each bird
     // sits up to 1.5 m off the site); else the flock goes on to another.
     if (k > .6 && Math.hypot(flock.target.x - hero.x, flock.target.z - hero.z) < LAND_AWAY + 1.6) {
-      course(flock, at.copy(flock.birds[0].p), pickSite(sites, hero, flock.target, random), hero);
+      course(flock, at.copy(flock.birds[0].p), pickSite(sites, hero, flock.target, random, flock.birds[0].p), hero);
       return;
     }
     if (k === 1 && !flock.landing) {
@@ -326,7 +325,6 @@ export function makeLife(kit, grassAt, flowers) {
   // over water, and when seen, no cliff between the eye and it.
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Vector3(), ahead = new THREE.Vector3();
   const wet = (x, z) => height(x, z) < -.5;
-  const fair = (x, z) => (x < -4 || z > 93) && !(x > 0 && z > 36 && z < 56);
   function clear(eye, x, z) {
     for (let i = 1; i < 8; i++) {
       const t = i / 8, px = eye.x + (x - eye.x) * t, pz = eye.z + (z - eye.z) * t;
@@ -334,29 +332,34 @@ export function makeLife(kit, grassAt, flowers) {
     }
     return true;
   }
-  function arc(f, x, z, near) {
-    const a = random() * 6.283, far = 1.4 + random(), dx = Math.cos(a), dz = Math.sin(a);
+  // The top of the jump in the picture, with no cliff between the eye and it.
+  const seen = (eye, x, z, high) => frustum.containsPoint(probe.set(x, SEA + high, z)) && clear(eye, x, z);
+  function arc(f, x, z, near, eye) {
+    const a = random() * 6.283, far = 1.4 + random(), dx = Math.cos(a), dz = Math.sin(a), high = .55 + random() * .45;
     if (!wet(x, z) || !wet(x + dx * far * .5, z + dz * far * .5) || !wet(x + dx * far, z + dz * far)) return false;
-    Object.assign(f, { on: true, t: 0, T: .75 + random() * .3, x, z, dx, dz, far, high: .55 + random() * .45, sprayed: false, splashed: false, heard: near });
+    if (eye && !seen(eye, x + dx * far * .5, z + dz * far * .5, high)) return false;
+    Object.assign(f, { on: true, t: 0, T: .75 + random() * .3, x, z, dx, dz, far, high, sprayed: false, splashed: false, heard: near });
     return true;
   }
   function leap(f, hero, camera) {
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
-    const eye = camera.position;
+    const eye = camera.position, within = (x, z) => { const d = Math.hypot(x - hero.x, z - hero.z); return d > 7 && d < 35; };
     // Water in front of the camera, 8-35 m from the hero: tried first, so a tall phone picture finds some too.
     camera.getWorldDirection(ahead);
     for (let i = 0; i < 24; i++) {
       const d = 8 + random() * 27, side = (random() - .5) * d * .9, l = Math.hypot(ahead.x, ahead.z) || 1;
       const x = hero.x + ahead.x / l * d - ahead.z / l * side, z = hero.z + ahead.z / l * d + ahead.x / l * side;
-      if (!fair(x, z) || !frustum.containsPoint(probe.set(x, SEA + .5, z)) || !clear(eye, x, z)) continue;
-      if (arc(f, x, z, true)) return;
+      if (within(x, z) && shoreWater(x, z) && arc(f, x, z, true, eye)) return;
     }
-    const near = spots.filter(p => { const d = Math.hypot(p.x - hero.x, p.z - hero.z); return d > 7 && d < 35; });
-    const pool = near.length ? near : spots;
-    for (let i = 0; i < 12; i++) {
-      const p = pool[Math.floor(random() * pool.length)];
-      if (arc(f, p.x + (random() - .5) * 1.5, p.z + (random() - .5) * 1.5, near.length > 0)) return;
+    // Then the shore spots near the hero, those in view first; then any.
+    const near = spots.filter(p => within(p.x, p.z));
+    for (const [pool, eyeOn] of [[near, eye], [near.length ? near : spots, null]]) {
+      if (!pool.length) continue;
+      for (let i = 0; i < 12; i++) {
+        const p = pool[Math.floor(random() * pool.length)];
+        if (arc(f, p.x + (random() - .5) * 1.5, p.z + (random() - .5) * 1.5, near.length > 0, eyeOn)) return;
+      }
     }
     f.wait = 1;                                              // no fair arc this time: ask again in a second
   }
@@ -382,7 +385,7 @@ export function makeLife(kit, grassAt, flowers) {
       b.v.addScaledVector(b.off, -.9 * dt).multiplyScalar(Math.exp(-1.6 * dt));
       b.off.addScaledVector(b.v, dt);
       const h = Math.hypot(b.off.x, b.off.z);
-      if (h > 3.5) b.off.multiplyScalar(3.5 / h);
+      if (h > 3.5) { b.off.x *= 3.5 / h; b.off.z *= 3.5 / h; b.v.x *= .5; b.v.z *= .5; }
       b.off.y = clamp(b.off.y, -.2, 1.4);
       flutter(b);
     }
@@ -393,12 +396,13 @@ export function makeLife(kit, grassAt, flowers) {
         if (f.wait <= 0 && i < shownFish) leap(f, hero, camera);
         continue;
       }
+      if (i >= shownFish) { f.on = false; f.wait = 15 + random() * 25; continue; }   // the tier hid it mid-jump: no splash from an empty sea
       f.t += dt;
       const k = f.t / f.T;
-      if (!f.sprayed && k > .08) { f.sprayed = true; spray(f.x, f.z, 8, false); }
-      if (!f.splashed && k > .9) {
+      if (!f.sprayed && k > .15) { f.sprayed = true; spray(f.x, f.z, 8, false); }
+      if (!f.splashed && k > .85) {
         f.splashed = true;
-        const x = f.x + f.dx * f.far * .9, z = f.z + f.dz * f.far * .9;
+        const x = f.x + f.dx * f.far * .85, z = f.z + f.dz * f.far * .85;
         spray(x, z, 18, true);
         if (f.heard) cues.push({ type: 'splash', x, z });
       }
@@ -426,7 +430,7 @@ export function makeLife(kit, grassAt, flowers) {
       const f = fish[i];
       if (i >= shownFish || !f.on) { mesh.setMatrixAt(fishAt + i, hide); continue; }
       // From well under the surface and back: nose and tail never show above the water at either end.
-      const k = Math.min(1, f.t / f.T), lift = f.high + .45, y = SEA - .45 + 4 * lift * k * (1 - k), slope = 4 * lift * (1 - 2 * k) / f.far;
+      const k = Math.min(1, f.t / f.T), lift = f.high + .75, y = SEA - .75 + 4 * lift * k * (1 - k), slope = 4 * lift * (1 - 2 * k) / f.far;
       at.set(f.x + f.dx * f.far * k, y, f.z + f.dz * f.far * k);
       turn.set(-Math.atan(slope), Math.atan2(f.dx, f.dz), 0);
       mesh.setMatrixAt(fishAt + i, m.compose(at, q.setFromEuler(turn), s.setScalar(2)));
@@ -469,8 +473,8 @@ export function makeLife(kit, grassAt, flowers) {
         live(Math.min(dt, .1), hero, frame.camera);
         for (const cue of cues) kit.cue(cue);
         cues.length = 0;
-        draw();
       }
+      draw();                                                // also on still frames: a new tier shows at once
     }
   };
 }
