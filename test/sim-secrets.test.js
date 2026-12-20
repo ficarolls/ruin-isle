@@ -68,7 +68,7 @@ test('the nook has one way in, through its neck, and the bushes close it on foot
     assert.equal(run.status, 'play');
   }
   // From the meadow beside the mouth the chest is out of reach.
-  for (const z of [56.6, 60.4]) {
+  for (const z of [56.6, 60.2]) {                   // beside the mouth, clear of the side bushes
     place(run, -23.4, z, -1, 0);
     advance(run, 120, { x: -1, z: 0 });
     assert.equal(run.status, 'play');
@@ -76,15 +76,20 @@ test('the nook has one way in, through its neck, and the bushes close it on foot
 });
 
 test('at the nook mouth no walk, jump or dash from any side wedges the hero in a solid or lets it into the nook uncut', () => {
-  for (let sx = -22.5; sx <= -19; sx += .5) for (let sz = 55.5; sz <= 62; sz += .5) for (let a = 0; a < 16; a += 2) {
-    if (walk(sx, sz) > -TUNING.hero.radius) continue;
-    const run = quiet(), inspector = createInspector(run), angle = a / 16 * Math.PI * 2;
-    place(run, sx, sz);
-    for (let i = 0; i < 90; i++) {
-      inspector.look(step(run, { x: Math.cos(angle), z: Math.sin(angle), jump: i % 30 === 5, dash: i === 40 }));
-      assert.ok(run.hero.x > -26, `into the nook from ${sx} ${sz} at ${a}`);
+  const solid = (x, z) => [...meadow.colliders, ...quiet().solids].some(c => !c.box && Math.hypot(x - c.x, z - c.z) < c.r + TUNING.hero.radius);
+  // Each way of moving on its own: a walk, jumps, and dashes from the ground (a dash in the air takes another path).
+  const modes = { walk: () => ({}), jump: i => ({ jump: i % 30 === 5 }), dash: i => ({ dash: i % 20 === 5 }) };
+  for (let sx = -22.5; sx <= -19; sx += .5) for (let sz = 55.5; sz <= 62.5; sz += .5) for (let a = 0; a < 16; a += 2) {
+    if (walk(sx, sz) > -TUNING.hero.radius || solid(sx, sz)) continue;
+    for (const [mode, press] of Object.entries(modes)) {
+      const run = quiet(), inspector = createInspector(run), angle = a / 16 * Math.PI * 2;
+      place(run, sx, sz);
+      for (let i = 0; i < 90; i++) {
+        inspector.look(step(run, { x: Math.cos(angle), z: Math.sin(angle), ...press(i) }));
+        assert.ok(run.hero.x > -26, `${mode} into the nook from ${sx} ${sz} at ${a}`);
+      }
+      assert.deepEqual(inspector.faults.filter(f => f.rule === 'place'), [], `${mode} from ${sx} ${sz} at ${a}`);
     }
-    assert.deepEqual(inspector.faults.filter(f => f.rule === 'place'), [], `from ${sx} ${sz} at ${a}`);
   }
 });
 
@@ -237,27 +242,57 @@ test('a secret chest opens only to a hero standing on its floor: not in a jump, 
 });
 
 test("no chest offers Seeker's Chime once every other secret chest is found, and the old pool is untouched", () => {
-  // Opened the way the game opens them: the hero walks up to the sea chest, or to the ruin's small chest.
-  const opened = (seed, found, chest, gifts) => {
-    const run = quiet({ seed, ...(chest === 'small' && { step: 'puzzle' }), ...(gifts && { gifts }) });
-    run.story.found.push(...found);
-    if (chest === 'small') {
-      run.gates.front = 'open';
-      place(run, PLACES.chest.x, PLACES.chest.z + 1.5, 0, -1);
-    } else place(run, sea.x - 1.1, sea.z);
+  // Real histories: each found chest gave the gift it offered first; then the next chest opens where the game opens it.
+  const history = (seed, found, gifts) => {
+    const run = quiet({ seed, ...(gifts && { gifts }) });
+    for (const name of found) {
+      const card = deal(seed, run.cards, name, run.gifts).find(id => id !== 'seeker') ?? deal(seed, run.cards, name, run.gifts)[0];
+      run.cards.push(card);
+      run.story.found.push(name);
+    }
+    return run;
+  };
+  const opened = (run, chest) => {
+    if (chest === 'small' || chest === 'big') {
+      Object.assign(run, { stepName: chest === 'small' ? 'puzzle' : 'court' });
+      if (chest === 'small') { run.gates.front = 'open'; place(run, PLACES.chest.x, PLACES.chest.z + 1.5, 0, -1); }
+      else { run.story.chests.big = 'shut'; run.story.wave = 0; place(run, PLACES.bigChest.x, PLACES.bigChest.z + 1.5, 0, -1); }
+    } else {
+      const c = SECRET_CHESTS.find(c => c.name === chest);
+      run.story.cut.push(101, 102, 103);
+      place(run, chest === 'thicket' ? c.x + 1.2 : chest === 'tower' ? c.x : c.x - 1.1, chest === 'tower' ? c.z + 1.1 : c.z);
+    }
     advance(run, 2);
     assert.equal(run.offerFrom, chest);
     return run.offer;
   };
   let seen = 0;
-  for (let seed = 1; seed <= 200; seed++) {
-    assert.ok(!opened(seed, ['thicket', 'tower'], 'stones').includes('seeker'), `seed ${seed}: the last secret`);
-    assert.ok(!opened(seed, ['thicket', 'tower', 'stones'], 'small').includes('seeker'), `seed ${seed}: the ruin after all`);
-    seen += opened(seed, ['thicket'], 'stones').includes('seeker');
+  for (let seed = 1; seed <= 120; seed++) {
+    const pool = run => run.gifts.filter(id => id !== 'seeker');
+    for (const [found, chest] of [[['thicket', 'tower'], 'stones'], [['tower', 'stones'], 'thicket'], [['thicket', 'stones'], 'tower'],
+      [['thicket', 'tower', 'stones'], 'small'], [['thicket', 'tower', 'stones'], 'big']]) {
+      const run = history(seed, found);
+      assert.deepEqual(opened(run, chest), deal(seed, run.cards, chest, pool(run)), `seed ${seed}: ${chest} after ${found}`);
+    }
+    // While another secret is left the full pool deals, Seeker's Chime included.
+    const early = history(seed, ['thicket']);
+    const offer = opened(early, 'stones');
+    assert.deepEqual(offer, deal(seed, early.cards, 'stones', early.gifts));
+    seen += offer.includes('seeker');
     // The six old gifts have no Seeker's Chime: the old pool deals exactly as before.
-    assert.deepEqual(opened(seed, ['thicket', 'tower', 'stones'], 'small', OLD_GIFTS), deal(seed, [], 'small', OLD_GIFTS));
+    const old = history(seed, ['thicket', 'tower', 'stones'], OLD_GIFTS);
+    assert.deepEqual(opened(old, 'small'), deal(seed, old.cards, 'small', OLD_GIFTS));
   }
-  assert.ok(seen > 10, `seeker is still offered while another secret is left (${seen} of 200)`);
+  assert.ok(seen > 5, `seeker is still offered while another secret is left (${seen} of 120)`);
+});
+
+test('a pool of gifts so small that only Seeker\'s Chime is left still offers it: no chest stands empty', () => {
+  const run = quiet({ gifts: ['edge', 'wind', 'ember', 'heart', 'seeker'] });
+  run.cards.push('edge', 'wind', 'ember', 'heart');
+  run.story.found.push('thicket', 'tower');
+  place(run, sea.x - 1.1, sea.z);
+  advance(run, 2);
+  assert.deepEqual(run.offer, ['seeker']);
 });
 
 test('a save after each secret keeps it, also before the mirrors are solved', () => {

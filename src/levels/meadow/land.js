@@ -36,7 +36,7 @@ export const PLACES = {
     // The thicket: three in the neck of the cliff nook, one at each side of its mouth (ids 100-199 are the secrets'). Each
     // side bush meets the meadow's edge and leaves the tree by the mouth a wide gap: no narrow slot where a hero could wedge.
     { id: 101, x: -24.3, z: 58.5, r: .62 }, { id: 102, x: -25.4, z: 58.4, r: .66 }, { id: 103, x: -26.5, z: 58.6, r: .6 },
-    { id: 104, x: -22.4, z: 57, r: .58 }, { id: 105, x: -23.04, z: 60.8, r: .6 }
+    { id: 104, x: -22.4, z: 57, r: .58 }, { id: 105, x: -23, z: 61.3, r: .6 }
   ],
   blobs: [{ x: 2.5, z: 60 }, { x: 5.5, z: 40 }],
   spawns: [

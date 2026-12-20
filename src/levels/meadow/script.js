@@ -111,10 +111,12 @@ function openChest(run, which, point, events) {
   offer(run, events, which, giftsFor(run, which));
 }
 
-/** Seeker's Chime only points to secret chests: once none is left closed besides this one, no chest offers it. */
+/** Seeker's Chime only points to secret chests: once none is left closed besides this one, no chest offers it, unless
+ *  it is the last gift left to give (an empty chest would stop the run). */
 function giftsFor(run, chest) {
   const closed = SECRET_CHESTS.some(c => c.name !== chest && !run.story.found.includes(c.name));
-  return closed ? run.gifts : run.gifts.filter(id => id !== 'seeker');
+  const pool = closed ? run.gifts : run.gifts.filter(id => id !== 'seeker');
+  return pool.some(id => !run.cards.includes(id)) ? pool : run.gifts;
 }
 
 /** A secret chest opens to a hero who stands by it on its own floor: not from below, not in a jump, not in a fall. */
