@@ -41,7 +41,8 @@ test('drawn stone is under every place the rules let the hero stand on the tower
   const parts = glbParts(), group = new THREE.Group();
   const built = placeSecrets((name, material) => Object.assign(parts[name].clone(), { material }), group), { still } = built;
   group.updateMatrixWorld(true);
-  const stones = still.slice(0, -3), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), misses = [];
+  // The chest base is the last piece of each set: a chest stands on the floor, it is not the floor.
+  const stones = Object.values(still).flatMap(set => set.slice(0, -1)), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), misses = [];
   const probe = (x, z) => {
     if (walk(x, z) > -.35 || meadow.hole(x, z)) return;
     const y = meadow.height(x, z);

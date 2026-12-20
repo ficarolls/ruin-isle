@@ -129,7 +129,14 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
     for (const holder of holders) holder.removeFromParent();
   }
   // Every still stone that casts a shadow is one draw: a phone pays more for a draw than for its triangles.
-  bakeStones([ruin, rubble, source.children[0], ...bases.map(b => b.children[0]), ...stones, ...secrets.still], group);
+  bakeStones([ruin, rubble, source.children[0], ...bases.map(b => b.children[0]), ...stones], group);
+  // Each secret is a bake of its own, so the frustum leaves it out when it is off the screen.
+  for (const [name, pieces] of Object.entries(secrets.still)) {
+    // The sun's shadow box is long: a caster is drawn there from almost anywhere. Only the tower's shadow shows enough to pay
+    // for it; the sea stones' falls on water that takes none, the nook's small stones' on their own cliff.
+    if (name !== 'tower') for (const piece of pieces) piece.castShadow = false;
+    bakeStones(pieces, group).name = `Secret ${name}`;
+  }
   for (const holder of secrets.holders) holder.removeFromParent();
 
   // The temple far away. Its own material: it must read as a shape in the air, its lights burn through.
