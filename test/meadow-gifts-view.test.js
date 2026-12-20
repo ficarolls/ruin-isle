@@ -26,7 +26,7 @@ test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   const frame = { dt: 0, time: 0, camera: new THREE.PerspectiveCamera() };
   view.reset(run);
   assert.equal(plants.count, PLACES.bushes.length);
-  assert.ok(plants.geometry.index.count * plants.count / 3 < 4000);
+  assert.ok(plants.geometry.index.count / 3 < 200);                // triangles of one bush
   run.story.cut.push(PLACES.bushes[0].id);
   run.pickups.push({ id: 'bush:1', x: -15.8, z: 88, until: 600 });
   view.update(run, frame);

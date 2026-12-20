@@ -1,0 +1,256 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { distance } from '../src/enemies.js';
+import { EXPLORER_ROUTE, newMemory, travel } from '../src/lab/bots.js';
+import { LEVELS } from '../src/levels/index.js';
+import { PATH, PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, pathDistance, walk } from '../src/levels/meadow/land.js';
+import { checkpoint, choose, createRun, step } from '../src/sim.js';
+import { TUNING } from '../src/tuning.js';
+
+const meadow = LEVELS.meadow;
+const [nook, sea, top] = SECRET_CHESTS;
+const SHORE = { x: 22.4, z: 45.2 };
+const advance = (run, ticks, input = {}) => Array.from({ length: ticks }, () => step(run, input)).flat();
+
+function place(run, x, z, fx = 1, fz = 0) {
+  const y = meadow.height(x, z);
+  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx, fz, safe: { x, z }, dashSafe: { x, z } });
+}
+function quiet(options) {
+  const run = createRun(options);
+  run.enemies = [];
+  return run;
+}
+/** Walks (or runs and leaps, with `jump`) to a point, at most `ticks` steps. */
+function go(run, target, { jump = false, ticks = 600 } = {}) {
+  const events = [];
+  for (let i = 0; i < ticks && run.status === 'play'; i++) {
+    const { hero } = run, gap = distance(hero, target);
+    if (gap < .3 && !hero.air) break;
+    const x = (target.x - hero.x) / gap, z = (target.z - hero.z) / gap;
+    const leap = jump && !hero.air && meadow.hole(hero.x + x * .25, hero.z + z * .25);
+    events.push(...step(run, { x, z, jump: leap }));
+  }
+  return events;
+}
+function cutThicket(run) {
+  for (const id of [101, 102, 103]) {
+    const bush = PLACES.bushes.find(b => b.id === id);
+    place(run, bush.x + 1.3, bush.z, -1, 0);
+    step(run, { strike: true });
+    advance(run, 30);
+    assert.ok(run.story.cut.includes(id), `bush ${id} is cut`);
+  }
+}
+const take = run => choose(run, 0);
+
+test('each secret lies at least 8 m from the path, and its chest stands in its own room', () => {
+  for (const chest of SECRET_CHESTS) {
+    assert.ok(pathDistance(chest.x, chest.z) >= 8, chest.name);
+    assert.ok(distance(chest, chest.room) < chest.room.r);
+    assert.ok(Math.abs(meadow.height(chest.room.x, chest.room.z) - chest.y) < .05, chest.name);
+  }
+  assert.deepEqual(meadow.secretChests.map(c => c.name), ['thicket', 'stones', 'tower']);
+});
+
+test('the nook has one way in, through its neck, and the bushes close it on foot, by dash and by jump', () => {
+  const run = quiet();
+  // Every walkable point around the nook that is not its neck lies outside the hero's reach.
+  for (let z = 54; z <= 63; z += .25) for (let x = -31; x <= -26.8; x += .25) {
+    if (walk(x, z) < -TUNING.hero.radius) assert.ok(Math.hypot(x - nook.room.x, z - nook.room.z) < nook.room.r || Math.abs(z - 58.5) < .8, `${x} ${z}`);
+  }
+  for (const input of [{}, { dash: true }, { jump: true }]) {
+    place(run, -22.8, 58.5, -1, 0);
+    for (let i = 0; i < 180; i++) step(run, { x: -1, z: 0, ...(i % 20 === 0 ? input : {}) });
+    assert.ok(run.hero.x > -24.3 + .6, `stopped by the first bush (${JSON.stringify(input)})`);
+    assert.equal(run.status, 'play');
+  }
+  // From the meadow beside the mouth the chest is out of reach.
+  for (const z of [56.6, 60.4]) {
+    place(run, -23.4, z, -1, 0);
+    advance(run, 120, { x: -1, z: 0 });
+    assert.equal(run.status, 'play');
+  }
+});
+
+test('after the bushes are cut the hero walks in and the thicket chest offers three gifts', () => {
+  const run = quiet();
+  cutThicket(run);
+  place(run, -22.6, 58.5, -1, 0);
+  const events = go(run, { x: nook.x + 1.2, z: nook.z });
+  assert.equal(run.status, 'choosing');
+  assert.equal(run.offerFrom, 'thicket');
+  assert.equal(run.offer.length, 3);
+  assert.ok(events.some(e => e.type === 'chest' && e.which === 'thicket' && e.y === nook.y));
+  take(run);
+  assert.deepEqual(run.story.found, ['thicket']);
+  assert.equal(run.story.chests.small, 'shut');
+  assert.equal(run.gates.court, 'shut');
+});
+
+test('running jumps cross the sea stones to the rock and back, each gap shorter than a running jump', () => {
+  const surfaces = [{ ...SHORE, r: 0 }, ...STONES];
+  for (let i = 1; i < surfaces.length; i++) {
+    const gap = distance(surfaces[i - 1], surfaces[i]) - surfaces[i - 1].r - surfaces[i].r;
+    if (i > 1) assert.ok(gap > 1.6 && gap < 2.7, `gap ${i}: ${gap}`);
+  }
+  const run = quiet();
+  place(run, SHORE.x - 1, SHORE.z);
+  for (const stone of STONES) {
+    go(run, stone, { jump: true });
+    assert.equal(run.hero.state, 'move');
+    assert.ok(distance(run.hero, stone) < stone.r && Math.abs(run.hero.y - stone.y) < 1e-9, `on ${stone.x}`);
+  }
+  go(run, { x: sea.x - 1.1, z: sea.z });
+  assert.equal(run.offerFrom, 'stones');
+  take(run);
+  for (const stone of [...STONES.slice(0, -1).reverse(), SHORE]) {
+    go(run, stone, { jump: true });
+    assert.ok(distance(run.hero, stone) < .5 && !meadow.hole(run.hero.x, run.hero.z), `back on ${stone.x}`);
+  }
+  assert.equal(run.hero.hearts, run.hero.maxHearts);
+  assert.equal(run.stats.deaths, 0);
+});
+
+test('a fall from every stone costs one heart and puts the hero back on that stone', () => {
+  const surfaces = [SHORE, ...STONES];
+  surfaces.forEach((stone, i) => {
+    const run = quiet(), next = surfaces[i === surfaces.length - 1 ? i - 1 : i + 1], gap = distance(stone, next);
+    run.story.found.push('stones');                // the rock's chest is open already
+    place(run, stone.x, stone.z);
+    advance(run, 2);
+    const events = [], away = { x: (next.x - stone.x) / gap, z: (next.z - stone.z) / gap };
+    for (let i = 0; i < 140 && !events.some(e => e.type === 'fell'); i++) events.push(...step(run, away));
+    events.push(...advance(run, 60));
+    assert.ok(events.some(e => e.type === 'fell'), `fell from ${stone.x}`);
+    const back = events.find(e => e.type === 'back');
+    assert.ok(back && distance(back, stone) < (stone.r ?? 1) + .01, `back from ${stone.x}`);
+    assert.equal(run.hero.hearts, run.hero.maxHearts - 1);
+    assert.ok(!meadow.hole(run.hero.x, run.hero.z));
+  });
+});
+
+test('a fall into the water with the last heart is a defeat, and the retry keeps found secrets', () => {
+  const run = quiet();
+  run.story.found.push('thicket');
+  run.cards.push('wind');
+  place(run, STONES[0].x, STONES[0].z);
+  run.hero.hearts = 1;
+  const events = advance(run, 120, { x: 0, z: 1 });
+  assert.ok(events.some(e => e.type === 'down'));
+  advance(run, TUNING.stage.retry + 400);
+  assert.equal(run.status, 'play');
+  assert.deepEqual(run.story.found, ['thicket']);
+});
+
+test('the water between the stones is the only hole of the meadow', () => {
+  for (let z = -50; z <= 120; z += .5) for (let x = -44; x <= 44; x += .5) {
+    if (meadow.hole(x, z)) assert.ok(x > 22 && x < 41.4 && z > 42.8 && z < 47.8, `${x} ${z}`);
+  }
+  for (const stone of STONES) assert.equal(meadow.hole(stone.x, stone.z), false);
+  // No blob can follow the hero there.
+  for (const blob of PLACES.blobs) assert.ok(blob.x + TUNING.enemy.leash + 3 < 22);
+});
+
+test('the tower way climbs on foot without a jump to the top, and leads back down', () => {
+  const run = quiet();
+  place(run, 21, 58.3);
+  let jumps = 0;
+  for (const [x, z] of TOWER_WAY) jumps += go(run, { x, z }).filter(e => e.type === 'jump').length;
+  assert.equal(jumps, 0);
+  assert.ok(Math.abs(run.hero.y - TOWER.y) < 1e-9);
+  go(run, { x: top.x, z: top.z + 1.1 });
+  assert.equal(run.offerFrom, 'tower');
+  take(run);
+  for (const [x, z] of [...TOWER_WAY].reverse()) go(run, { x, z });
+  assert.ok(walk(run.hero.x, run.hero.z) < 0 && run.hero.y < 6.5);
+  assert.equal(run.hero.hearts, run.hero.maxHearts);
+});
+
+test('the tower way cannot be cut short from the ground or left from the top', () => {
+  const run = quiet();
+  // Walking or jumping at the way from the meadow beside it ends on the meadow.
+  for (const [x, z, fx, fz] of [[24, 55.5, 1, -.3], [23.6, 61, 1, .2], [24.3, 52.5, 1, 0]]) {
+    place(run, x, z, fx, fz);
+    for (let i = 0; i < 120; i++) step(run, { x: fx, z: fz, jump: i % 25 === 0 });
+    assert.ok(run.hero.y < 7.4, `from ${x} ${z}`);
+  }
+  // Off the top in any direction but the way: the hero stays on top.
+  for (let a = 0; a < 8; a++) {
+    const angle = a * Math.PI / 4, fx = Math.cos(angle), fz = Math.sin(angle);
+    if (fz > .9) continue;
+    place(run, TOWER.x, TOWER.z, fx, fz);
+    for (let i = 0; i < 90; i++) step(run, { x: fx, z: fz, jump: i % 30 === 0, dash: i === 40 });
+    assert.ok(distance(run.hero, TOWER) < TOWER.r && run.hero.y > TOWER.y - 1.3, `angle ${a}`);
+  }
+});
+
+test('a secret chest opens only to a hero standing on its floor, never in a jump or a fall', () => {
+  const run = quiet();
+  // A jump at the tower chest from the top's far side: no offer in the air, the offer comes on landing.
+  place(run, TOWER.x, TOWER.z + 1.4, 0, -1);
+  const events = [];
+  for (let i = 0; i < 90 && run.status === 'play'; i++) events.push(...step(run, { x: 0, z: -1, jump: i === 0 }));
+  const offered = events.findIndex(e => e.type === 'offer'), landed = events.findIndex(e => e.type === 'land');
+  assert.ok(landed >= 0 && offered > landed, `offer ${offered} after landing ${landed}`);
+  // In the water beside the rock, within reach of the stones chest, a falling hero opens nothing.
+  const low = quiet();
+  place(low, sea.x + 1.6, sea.z, 1, 0);
+  assert.ok(meadow.hole(low.hero.x, low.hero.z) && distance(low.hero, sea) <= TUNING.stage.chestReach);
+  const fall = advance(low, 60);
+  assert.ok(fall.some(e => e.type === 'fell') && !fall.some(e => e.type === 'offer'));
+});
+
+test('a save after each secret keeps it, also before the mirrors are solved', () => {
+  let run = quiet();
+  cutThicket(run);
+  place(run, -22.6, 58.5, -1, 0);
+  go(run, { x: nook.x + 1.2, z: nook.z });
+  const events = take(run);
+  assert.ok(events.some(e => e.type === 'checkpoint'));
+  for (const [chest, target] of [['stones', sea], ['tower', top]]) {
+    const saved = JSON.parse(JSON.stringify(checkpoint(run)));
+    run = createRun({ checkpoint: saved });
+    assert.equal(run.story.solved, false);
+    assert.equal(run.stepName, 'grass');
+    run.enemies = [];
+    place(run, target.room.x + (chest === 'stones' ? -1 : 0), target.room.z + (chest === 'tower' ? 1.1 : 0));
+    go(run, { x: target.x + (chest === 'stones' ? -1.1 : 0), z: target.z + (chest === 'tower' ? 1.1 : 0) });
+    assert.equal(run.offerFrom, chest);
+    take(run);
+  }
+  const final = createRun({ checkpoint: JSON.parse(JSON.stringify(checkpoint(run))) });
+  assert.deepEqual(final.story.found, ['thicket', 'stones', 'tower']);
+  assert.equal(final.cards.length, 3);
+  // A found chest does not open again, and the walker's way still opens the ruin.
+  final.enemies = [];
+  place(final, sea.x - 1.1, sea.z);
+  advance(final, 30);
+  assert.equal(final.status, 'play');
+});
+
+test('from every metre of the path something of interest is at most 25 m away', () => {
+  // Bushes, secrets and their signs only: the birds of the view are not rules.
+  const marks = [...PLACES.bushes, ...SECRET_CHESTS, ...STONES, TOWER];
+  for (let i = 1; i < PATH.length; i++) {
+    const [ax, az] = PATH[i - 1], [bx, bz] = PATH[i], length = Math.hypot(bx - ax, bz - az);
+    for (let t = 0; t <= length; t++) {
+      const x = ax + (bx - ax) * t / length, z = az + (bz - az) * t / length;
+      if (z < 3) continue;                         // the ruin itself is the goal there
+      const nearest = Math.min(...marks.map(m => Math.hypot(m.x - x, m.z - z)));
+      assert.ok(nearest <= 25, `${x.toFixed(1)} ${z.toFixed(1)}: ${nearest.toFixed(1)}`);
+    }
+  }
+});
+
+test('the explorer route opens all three chests and finishes the meadow', () => {
+  assert.ok(EXPLORER_ROUTE.filter(leg => leg.do === 'open').length === 3);
+  const run = createRun({ seed: 5 }), bot = travel('explorer'), memory = newMemory(5);
+  for (let i = 0; i < 4 * 3600 && run.status !== 'won'; i++) {
+    const input = bot(run, memory);
+    if (run.status === 'choosing') choose(run, input.choose);
+    else step(run, input);
+  }
+  assert.equal(run.status, 'won');
+  assert.deepEqual([...run.story.found].sort(), ['stones', 'thicket', 'tower']);
+});

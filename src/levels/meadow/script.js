@@ -1,7 +1,7 @@
 import { CHESTS, deal, seeded } from '../../cards.js';
 import { addEnemy, body, clearRay, distance, position, touches } from '../../enemies.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../script.js';
-import { ground, PLACES } from './land.js';
+import { ground, PLACES, SECRET_CHESTS } from './land.js';
 import { initialMirrors, trace } from './puzzle.js';
 
 const steps = ['grass', 'puzzle', 'court', 'warden', 'end'];
@@ -111,6 +111,13 @@ function openChest(run, which, point, events) {
   offer(run, events, which);
 }
 
+/** A secret chest opens to a hero who stands by it on its own floor: not from below, not in a jump, not in a fall. */
+function reachesSecret(run, chest) {
+  const { hero } = run;
+  return !run.story.found.includes(chest.name) && !hero.air && (hero.state === 'move' || hero.state === 'strike')
+    && Math.abs(hero.y - chest.y) < .5 && distance(hero, chest.room) < chest.room.r && distance(hero, chest) <= run.tuning.stage.chestReach;
+}
+
 function onChoose(run, id, events, chest) {
   if (id === 'heart') {
     run.hero.maxHearts += run.tuning.cards.heart;
@@ -135,6 +142,12 @@ function update(run, events) {
   for (const key of Object.keys(chestTick)) chestTick[key]++;
   if (run.status !== 'play') return;
   const { hero, tuning } = run, stage = tuning.stage;
+  const secret = SECRET_CHESTS.find(chest => reachesSecret(run, chest));
+  if (secret) {
+    events.push({ type: 'chest', which: secret.name, x: secret.x, z: secret.z, y: secret.y });
+    offer(run, events, secret.name);
+    return;
+  }
   if (run.stepName === 'grass' && hero.z < PLACES.puzzleLine) changeStep(run, 'puzzle', events);
   if (run.gates.front === 'opening' && run.gateTick.front >= stage.gate) gate(run, 'front', 'open', events);
   if (run.stepName === 'puzzle') {
@@ -234,5 +247,5 @@ function contact(run, shape, events) {
 
 export const meadow = {
   name: 'meadow', steps, rules: { jump: true, hearts: true, fire: false, push: .45 }, ...ground,
-  secretChests: [], start, setup, update, onChoose, aim, contact, story, solids, keep, kept
+  secretChests: SECRET_CHESTS, start, setup, update, onChoose, aim, contact, story, solids, keep, kept
 };

@@ -1,6 +1,7 @@
 import { seeded } from '../cards.js';
 import { clearRay, distance, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
+import { PLACES, SECRET_CHESTS, STONES, TOWER_WAY } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
 import { directions, REACTION } from './dodge.js';
 
@@ -168,7 +169,52 @@ function follow(run, memory, style) {
   return toward(hero, target, style === 'clumsy' ? .86 : 1);
 }
 
-function player(style, walks) {
+// The explorer's way to the three secrets of the meadow, then on along the path like the walker.
+// walk: to the point; cut: strike at the bush until it is down; jump: run at the stone and leap at the water's edge; open: walk to the chest.
+const point = (x, z) => ({ do: 'walk', x, z });
+const thicket = PLACES.bushes.filter(bush => bush.id >= 101 && bush.id <= 103);
+const [nook, sea, top] = SECRET_CHESTS;
+const shore = point(21.3, 45.3), stones = STONES.map(({ x, z }) => ({ do: 'jump', x, z }));
+const tower = TOWER_WAY.map(([x, z]) => point(x, z));
+export const EXPLORER_ROUTE = [
+  point(-12, 78), point(-19.5, 57.6), point(-22.6, 58.3),
+  { do: 'cut', id: thicket[0].id, from: point(-22.6, 58.4) }, { do: 'cut', id: thicket[1].id, from: point(-23.6, 58.5) },
+  { do: 'cut', id: thicket[2].id, from: point(-24.7, 58.5) },
+  { do: 'open', chest: nook.name, x: nook.x + 1.3, z: nook.z },
+  point(-22.6, 58.3), point(-19.5, 57.6), ...tower,
+  { do: 'open', chest: top.name, x: top.x, z: top.z + 1.1 },
+  ...[...tower].reverse(), point(21.3, 50), shore, ...stones,
+  { do: 'open', chest: sea.name, x: sea.x - 1.1, z: sea.z },
+  ...stones.slice(0, -1).reverse(), { ...shore, do: 'jump' }
+];
+
+function explore(run, memory) {
+  const { hero } = run;
+  memory.leg ??= 0;
+  for (;;) {
+    const leg = EXPLORER_ROUTE[memory.leg];
+    if (!leg || run.stepName !== 'grass') return null;
+    if (leg.do === 'cut') {
+      if (run.story.cut.includes(leg.id)) { memory.leg++; continue; }
+      if (distance(hero, leg.from) > .3) return toward(hero, leg.from);
+      const bush = PLACES.bushes.find(b => b.id === leg.id), aim = toward(hero, bush, .02);
+      return { ...aim, strike: hero.state === 'move' && !run.buttons.strike };
+    }
+    if (leg.do === 'open') {
+      if (run.story.found.includes(leg.chest)) { memory.leg++; continue; }
+      return toward(hero, leg);
+    }
+    const near = leg.do === 'jump' ? .5 : .35;
+    if (distance(hero, leg) < near && !hero.air && hero.state !== 'fallen') { memory.leg++; continue; }
+    const order = toward(hero, leg);
+    if (leg.do !== 'jump' || hero.air) return order;
+    // Leap where the next steps would be over water.
+    const ground = groundOf(run), ahead = .25;
+    return { ...order, jump: ground.hole(hero.x + (order.x ?? 0) * ahead, hero.z + (order.z ?? 0) * ahead, run) };
+  }
+}
+
+function player(style, walks, explorer = false) {
   return (run, memory) => {
     if (run.status === 'choosing') {
       const preferred = ['edge', 'quick', 'ember', 'wind', 'heart', 'storm', 'ward', 'luck', 'fleet', 'seeker'].find(id => run.offer.includes(id));
@@ -180,7 +226,7 @@ function player(style, walks) {
     if (run.status === 'play' && style !== 'idle') {
       const enemy = nearest(run, style === 'careful');
       if (enemy) order = fight(run, enemy, memory, style);
-      else if (walks) order = follow(run, memory, style);
+      else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);
     }
     const { x = 0, z = 0, strike = false, dash = false, jump = false } = order;
     return { x, z, strike, dash, jump };
@@ -190,8 +236,10 @@ function player(style, walks) {
 export const BOT_NAMES = ['idle', 'masher', 'chaser', 'circler', 'dasher', 'clumsy', 'careful'];
 export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name, false)]));
 BOTS.walker = player('careful', true);
+// Knows the way to the meadow's secrets: a meadow bot, it walks the level like the walker once they are found.
+BOTS.explorer = player('careful', true, true);
 
 export function travel(name) {
   if (!Object.hasOwn(BOTS, name)) throw new Error(`Unknown bot ${name}`);
-  return name === 'walker' ? BOTS.walker : player(name, true);
+  return name === 'walker' || name === 'explorer' ? BOTS[name] : player(name, true);
 }

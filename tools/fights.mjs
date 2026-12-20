@@ -6,6 +6,8 @@ import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fig
 import { LEVELS } from '../src/levels/index.js';
 
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
+// The explorer knows the meadow's secrets: it plays the meadow only, unless --bot names it.
+const botsFor = (opts, level) => opts.namedBots || !LEVELS[level].secretChests?.length ? opts.levelBots : [...opts.levelBots, 'explorer'];
 const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick]';
 
 function options(args) {
@@ -40,6 +42,7 @@ function options(args) {
   opts.levels = selected?.filter(name => Object.hasOwn(LEVELS, name)) ?? [];
   if ((!selected && !levelBots) || allLevels) opts.levels = Object.keys(LEVELS);
   opts.levelBots = levelBots ?? travelling;
+  opts.namedBots = Boolean(levelBots);
   if (opts.quick && !opts.explicitSeeds) opts.seedCount = 3;
   if (opts.loadouts.length === 1 && !loadoutFights(opts).length) {
     throw new Error(`--loadout needs one of the loadout fights: ${LOADOUT_FIGHTS.join(', ')}`);
@@ -80,7 +83,7 @@ function runFights(opts, numbers) {
   }
 
   for (const level of opts.levels) {
-    for (const bot of opts.levelBots) {
+    for (const bot of botsFor(opts, level)) {
       const runs = numbers.map(seed => {
         const r = playLevel(level, bot, seed);
         store(r, level, bot, seed);
@@ -122,6 +125,8 @@ function summarize(report) {
     row.wins = row.runs.filter(r => r.won).length;
     row.total = measure(row.runs.map(r => r.seconds));
     row.beats = Object.fromEntries(LEVELS[row.level].steps.map(step => [step, measure(row.runs.map(r => r.beats[step]))]));
+    const secrets = LEVELS[row.level].secretChests ?? [];
+    if (row.bot === 'explorer') row.secrets = row.runs.filter(r => secrets.every(c => r.found.includes(c.name))).length;
   }
   for (const row of report.loadouts) {
     row.wins = row.runs.filter(r => r.won).length;
@@ -142,7 +147,7 @@ function runWorker(opts, numbers) {
 }
 
 async function runMatrix(opts) {
-  const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.fights.length * opts.bots.length + opts.levels.length * opts.levelBots.length +
+  const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.fights.length * opts.bots.length + opts.levels.reduce((sum, level) => sum + botsFor(opts, level).length, 0) +
     loadoutFights(opts).length * opts.bots.length * opts.loadouts.length);
   const lanes = work < 1000 ? 1 : Math.min(4, numbers.length, availableParallelism());
   if (lanes < 2) return summarize(runFights(opts, numbers));
@@ -166,7 +171,8 @@ function print(report) {
   if (levels.length) console.log('\nBeats in seconds, median [min–max]');
   for (const row of levels) {
     const cells = Object.entries(row.beats).map(([name, time]) => `${name} ${span(time)}`);
-    console.log(`${row.level.padEnd(7)} ${row.bot.padEnd(8)} ${row.wins}/${seedCount}  ${cells.join('  ')}  total ${span(row.total)}`);
+    const secrets = row.secrets === undefined ? '' : `  all secrets ${row.secrets}/${seedCount}`;
+    console.log(`${row.level.padEnd(7)} ${row.bot.padEnd(8)} ${row.wins}/${seedCount}  ${cells.join('  ')}  total ${span(row.total)}${secrets}`);
   }
   if (report.loadouts.length) {
     console.log('\nFixed gift loadouts (wins and mean damage in hearts)');
