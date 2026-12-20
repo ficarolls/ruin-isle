@@ -103,18 +103,16 @@ function paced(draw, ms, slot) {
 const WHY = ['pace', 'game', 'page', 'render', 'card', 'browser'];
 
 function timing() {
-  return { gaps: [], cpu: [], render: [], card: [], drawn: 0, missed: 0, elapsed: 0, longest: 0, why: WHY.map(() => 0) };
+  return { gaps: [], cpu: [], render: [], card: [], shadow: [], world: [], post: [], drawn: 0, missed: 0, elapsed: 0, longest: 0, why: WHY.map(() => 0) };
 }
 
-function summarize({ gaps, cpu, render, card, drawn, missed, elapsed, longest, why }) {
-  sorted(gaps);
-  sorted(cpu);
-  sorted(render);
-  sorted(card);
+function summarize({ gaps, cpu, render, card, shadow, world, post, drawn, missed, elapsed, longest, why }) {
+  for (const list of [gaps, cpu, render, card, shadow, world, post]) sorted(list);
   return { drawn, missed, missedShare: missed / (drawn + missed || 1), fps: elapsed ? round(drawn * 1000 / elapsed) : 0,
     longest: round(longest), p50: percentile(gaps, .5), p95: percentile(gaps, .95), p99: percentile(gaps, .99),
     cpuP50: percentile(cpu, .5), cpuP95: percentile(cpu, .95), renderP50: percentile(render, .5), renderP95: percentile(render, .95),
-    cardP50: percentile(card, .5), cardP95: percentile(card, .95), why: Object.fromEntries(WHY.map((name, k) => [name, why[k]])) };
+    cardP50: percentile(card, .5), cardP95: percentile(card, .95), shadowP50: percentile(shadow, .5), worldP50: percentile(world, .5),
+    worldP95: percentile(world, .95), postP50: percentile(post, .5), why: Object.fromEntries(WHY.map((name, k) => [name, why[k]])) };
 }
 
 const rating = part => LIMITS.findIndex(limit => part.fps >= limit.fps && part.missedShare <= limit.missed &&
@@ -126,8 +124,7 @@ function collect(total, part) {
   total.longest = Math.max(total.longest, part.longest);
   total.gaps.push(...part.gaps);
   total.cpu.push(...part.cpu);
-  total.render.push(...part.render);
-  total.card.push(...part.card);
+  for (const key of ['render', 'card', 'shadow', 'world', 'post']) total[key].push(...part[key]);
 }
 
 export function samples(part) {
@@ -135,6 +132,7 @@ export function samples(part) {
   const size = Math.min(part.seconds, 60) * 1024;          // a minute at 240 Hz fits; a slow device draws far fewer
   return { part, stamps: new Float64Array(size), cpu: new Float32Array(size), wait: new Float32Array(size),
     render: new Float32Array(size).fill(-1), card: new Float32Array(size).fill(-1),
+    shadow: new Float32Array(size).fill(-1), world: new Float32Array(size).fill(-1), post: new Float32Array(size).fill(-1),
     slots: new Float32Array(size), count: 0, shown: false, firstPictureMs: null, picture: null, screenHz: 0, slow: false,
     scale: 1, detail: 1 };
 }
@@ -162,7 +160,7 @@ export function readPart(record) {
     const bucket = stamp < boundary ? change : steady;
     if (record.cpu[i] >= 0) bucket.cpu.push(record.cpu[i]);
     if (record.render[i] >= 0) bucket.render.push(record.render[i]);
-    if (record.card[i] >= 0) bucket.card.push(record.card[i]);
+    for (const key of ['card', 'shadow', 'world', 'post']) if (record[key][i] >= 0) bucket[key].push(record[key][i]);
     if (!slot) { if (record.cpu[i] >= 0) passed++; continue; }       // a callback the pace drew nothing in
     bucket.drawn++;
     const gap = stamp - last;
@@ -260,7 +258,7 @@ export function createLab(game) {
   // With ?lab=bench&why each picture also measures what follows it: a message after the frame tells when the browser's
   // own work on it ended, and a fence tells when the card finished it.
   const why = params.has('why'), after = [], channel = why ? new MessageChannel() : null;
-  let wait = 0, sync = null, submitted = 0;
+  let wait = 0, sync = null, submitted = 0, marks = null, passes = null;
   if (channel) channel.port1.onmessage = () => {
     const job = after.shift();
     if (!job) return;
@@ -484,6 +482,7 @@ export function createLab(game) {
       progressAt = now;
     }
     raf = requestAnimationFrame(frame);
+    if (why) mark();
     if (why && sampled && sync) {
       after.push({ record: current, i, ended: performance.now(), sync, submitted });
       sync = null;
@@ -497,19 +496,58 @@ export function createLab(game) {
     wait = before;
     if (why && drawn) {
       const gl = game.view.renderer.getContext();
-      if (sync) gl.deleteSync(sync);
-      sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (sync) for (const mark of sync) gl.deleteSync(mark);
+      sync = [...(passes ?? []), gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)];
+      passes = null;
       submitted = performance.now();
     }
     slot = drawn ? game.pace.every * 1000 / game.pace.rate : 0;
   }
 
-  /** When the card finished a picture: asked each millisecond, for a tenth of a second at most. */
+  /** Fences in the world's picture: before it, after its shadows, after the world itself; the chain of glow and
+   * grade follows. The card runs them in order, so the time between two is what lies between them. */
+  function mark() {
+    if (marks) return;
+    const renderer = game.view.renderer, gl = renderer.getContext(), render = renderer.render, shadows = renderer.shadowMap.render;
+    let inside = false;
+    // Each fence is sent at once: a browser keeps a whole picture in one batch, and its fences would all come back together.
+    const fence = () => { passes?.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush(); };
+    renderer.render = function (scene, camera) {
+      if (scene !== game.view.scene || inside || api.state !== 'running') return render.call(this, scene, camera);
+      if (passes) for (const pass of passes) gl.deleteSync(pass);
+      passes = [];
+      fence();
+      inside = true;
+      try {
+        return render.call(this, scene, camera);
+      } finally {
+        inside = false;
+        if (passes.length === 1) fence();                  // no shadows were drawn: the world started at once
+        fence();
+      }
+    };
+    renderer.shadowMap.render = function (...args) {
+      const result = shadows.apply(this, args);
+      if (inside) fence();
+      return result;
+    };
+    marks = true;
+  }
+
+  /** When the card finished each part of a picture: asked each millisecond, for a tenth of a second at most. */
   function settle(job) {
-    const gl = game.view.renderer.getContext(), status = gl.clientWaitSync(job.sync, 0, 0), took = performance.now() - job.submitted;
-    if (status === gl.TIMEOUT_EXPIRED && took < 100) return setTimeout(settle, 1, job);
-    job.record.card[job.i] = took;
-    gl.deleteSync(job.sync);
+    const gl = game.view.renderer.getContext(), now = performance.now();
+    job.times ??= [];
+    while (job.times.length < job.sync.length && gl.clientWaitSync(job.sync[job.times.length], 0, 0) !== gl.TIMEOUT_EXPIRED) job.times.push(now);
+    if (job.times.length < job.sync.length && now - job.submitted < 100) return setTimeout(settle, 1, job);
+    const { record, i, times } = job;
+    record.card[i] = now - job.submitted;
+    if (job.sync.length === 4 && times.length === 4) {
+      record.shadow[i] = times[1] - times[0];
+      record.world[i] = times[2] - times[1];
+      record.post[i] = times[3] - times[2];
+    }
+    for (const fence of job.sync) gl.deleteSync(fence);
   }
 
   function numbers() {
@@ -579,7 +617,7 @@ export function createLab(game) {
       result.skipped.length && `Skipped (stage unavailable) · ${result.skipped.join(', ')}`].filter(Boolean).join(' · ');
     // Per place, for whoever reads a pasted result: what the main thread cost and how far the pace had to go.
     const places = error ? [] : result.parts.map(part => `${part.name} · ${part.fps} fps · ${pct(part.missedShare)} missed · gap p95 ${ms(part.p95)} · cpu p50 ${ms(part.cpuP50)}, p95 ${ms(part.cpuP95)} · pixels ${pct(part.scale)} · detail ${pct(part.detail)}${part.picture ? ` · tier ${part.picture.tier}` : ''}${part.slow ? ' · slow mode' : ''}`);
-    const reasons = part => `${WHY.map(name => `${name} ${part.why[name]}`).join(', ')} · after the frame p50 ${ms(part.renderP50)}, p95 ${ms(part.renderP95)} · card p50 ${ms(part.cardP50)}, p95 ${ms(part.cardP95)}`;
+    const reasons = part => `${WHY.map(name => `${name} ${part.why[name]}`).join(', ')} · after the frame p50 ${ms(part.renderP50)}, p95 ${ms(part.renderP95)} · card p50 ${ms(part.cardP50)}, p95 ${ms(part.cardP95)} · shadows p50 ${ms(part.shadowP50)} · world p50 ${ms(part.worldP50)}, p95 ${ms(part.worldP95)} · glow and grade p50 ${ms(part.postP50)}`;
     if (why && !error) places.push(`Missed, why · ${reasons(result)}`, ...result.parts.map(part => `${part.name} · ${reasons(part)}`));
     text = [heading.textContent, ...values.map(([value, label]) => `${label}: ${value}`), summary.textContent, timingLine.textContent, details.textContent, ...places].join('\n');
     copy.hidden = !!error;
