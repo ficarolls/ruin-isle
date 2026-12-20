@@ -1,11 +1,12 @@
 // The island as a texture: height, grass, path and shore.
 import * as THREE from 'three';
 import { clamp, fbm, noise, smoothstep } from '../../../geometry.js';
-import { COURT, FLOOR, height, land, pathDistance, COLLIDERS, PLACES, walk, raycast } from '../../../levels/meadow/land.js';
+import { COURT, FLOOR, SEA, height, hole, land, pathDistance, COLLIDERS, PLACES, walk, raycast, ground as rules } from '../../../levels/meadow/land.js';
 import { NOISE, world } from '../../light.js';
 
-export { COURT, FLOOR, height, COLLIDERS, PLACES, walk, land, raycast };
-export const ground = (x, z) => z < 1.4 ? FLOOR : height(x, z);
+export { COURT, FLOOR, SEA, height, COLLIDERS, PLACES, walk, land, raycast };
+// Where things stand: the rules' floor (the sea stones and the tower keep their own), none over the water between the stones.
+export const ground = (x, z) => hole(x, z) ? null : rules.height(x, z);
 // Where the ground's shader paints sand (grass.js), without its noise: low and near the sea. Footsteps follow it.
 export const sandAt = (x, z) => smoothstep(1.25, .85, height(x, z)) * smoothstep(-1.5, .3, land(x, z)) > .5;
 
@@ -28,6 +29,8 @@ export async function makeWorldTexture(breathe) {
       if (z < 1.2) grass *= smoothstep(14.2, 15.4, court) * (Math.abs(x) < 5.8 && z > -12 ? 0 : 1) * (Math.abs(x) < 4.4 && z < -35 ? .12 : 1);
       else if (z < 4.4) grass *= smoothstep(3.1, 4.2, z) * (Math.abs(x) < 3.6 ? 0 : 1);
       for (const c of COLLIDERS) if (!c.box && z > 3) grass *= smoothstep(c.r * .72, c.r + .35, Math.hypot(x - c.x, z - c.z));
+      // Bare rock at the lip where the sea stones start: from there you see the first stone and where to leap.
+      grass *= smoothstep(1.2, 3.2, Math.hypot(x - 22.9, z - 45.1));
       data[k] = half(height(x, z));
       data[k + 1] = half(grass);
       data[k + 2] = half(smoothstep(1.7, .35, path) * (z > 2 ? 1 : 0));

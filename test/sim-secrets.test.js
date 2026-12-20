@@ -254,3 +254,35 @@ test('the explorer route opens all three chests and finishes the meadow', () => 
   assert.equal(run.status, 'won');
   assert.deepEqual([...run.story.found].sort(), ['stones', 'thicket', 'tower']);
 });
+
+test('the eye stays clear of the tower on its way, stands back on top facing the temple, and comes back after the descent', async () => {
+  const { createCamera } = await import('../src/camera.js');
+  const { camera: limits } = await import('../src/view/stages/meadow/camera.js');
+  const { ground } = await import('../src/view/stages/meadow/land.js');
+  const rig = createCamera(), run = quiet();
+  rig.place(limits, ground);
+  rig.resize(16, 9);
+  place(run, 21, 58.3);
+  rig.reset(run.hero);
+  const gap = () => rig.camera.position.distanceTo({ x: run.hero.x, y: run.hero.y + 1.35, z: run.hero.z });
+  const walkTo = target => {
+    for (let i = 0; i < 600 && distance(run.hero, target) > .3; i++) {
+      const d = distance(run.hero, target);
+      step(run, { x: (target.x - run.hero.x) / d, z: (target.z - run.hero.z) / d });
+      rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
+      if (run.hero.y > 6.6) assert.ok(gap() > 4, `eye ${gap().toFixed(2)} m from the hero at ${run.hero.x.toFixed(1)} ${run.hero.z.toFixed(1)}`);
+    }
+  };
+  for (let i = 0; i < 240; i++) rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
+  const normal = gap();
+  for (const [x, z] of TOWER_WAY) walkTo({ x, z });
+  run.story.found.push('tower');                     // the chest is not the point here
+  walkTo(TOWER);
+  for (let i = 0; i < 240; i++) rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
+  assert.ok(gap() > normal + 5, `on top ${gap().toFixed(1)} m`);
+  assert.ok(rig.camera.position.z > run.hero.z + 5 && rig.camera.fov > 50, 'behind, looking north, wide');
+  for (const [x, z] of [...TOWER_WAY].reverse()) walkTo({ x, z });
+  walkTo({ x: 19, z: 58 });
+  for (let i = 0; i < 300; i++) rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
+  assert.ok(Math.abs(gap() - normal) < .6 && Math.abs(rig.camera.fov - 48) < .5, `back to ${gap().toFixed(2)} m`);
+});

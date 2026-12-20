@@ -175,7 +175,8 @@ function shaped(x, z) {
     const d = Math.min(circle(x, z, NOOK.x, NOOK.z, NOOK.r + .3), box(x, z, NECK[0], NECK[1] - .6, NECK[2] - .2, NECK[3] + .2));
     return mix(NOOK.y, y, smoothstep(0, 1.6, d));
   }
-  if (stripNear(x, z)) return mix(y, -1.6, (1 - smoothstep(-.2, 1.4, box(x, z, ...STRIP))) * smoothstep(0, 1.1, plain(x, z)));
+  // Only ever deeper: the sea floor out there is lower already.
+  if (stripNear(x, z)) return mix(y, Math.min(y, -3), (1 - smoothstep(-1.2, 1.6, box(x, z, ...STRIP) - 1.2)) * smoothstep(0, 1.1, plain(x, z)));
   return y;
 }
 

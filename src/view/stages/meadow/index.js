@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createRun, step } from '../../../sim.js';
 import { makeWarden } from '../../foes.js';
 import { makeSky } from '../../sky.js';
-import { AREA, FLOOR, PLACES, ground, makeWorldTexture, paintGrass } from './land.js';
+import { AREA, FLOOR, PLACES, SEA, ground, height, makeWorldTexture, paintGrass } from './land.js';
 import { makeFlowers, makeGrass, makeGround, makeRandom, makeTrees } from './grass.js';
 import { makeRuins, mergeStoneMeshes } from './ruins.js';
 import { makeFarIslands, makeSea } from './sky.js';
@@ -11,6 +11,7 @@ import { camera } from './camera.js';
 import { mood } from './mood.js';
 import { makeShore } from './shore.js';
 import { makeBushes } from './bushes.js';
+import { makeSecrets } from './secrets.js';
 
 export const files = ['ruins', 'raider'];
 // The pause between waves outlasts the corpses, and the court clears the field.
@@ -53,8 +54,9 @@ export async function build(kit, { ruins: file }, breathe) {
   const islands = await makeFarIslands(toon, breathe, kit.phone), sea = makeSea(), sky = makeSky(renderer, mood, kit.phone);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
   const bushes = makeBushes(kit);
+  const secrets = makeSecrets(kit, ruins.secrets);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
-  group.add(floor.group, grass.group, flowers, trees, ruins.group, statue.group, sky.dome, sea, islands, light.group, shore.group, bushes.group);
+  group.add(floor.group, grass.group, flowers, trees, ruins.group, statue.group, sky.dome, sea, islands, light.group, shore.group, bushes.group, secrets.group);
   group.updateMatrixWorld(true);
   for (const root of [floor.group, grass.group, flowers, trees, sky.dome, sea, islands]) {
     root.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
@@ -67,17 +69,19 @@ export async function build(kit, { ruins: file }, breathe) {
     picture('grass', 5, [-15.4, 11, 94.2], [5, 12.2, -60], 44),
     picture('grass', 5, [4, 9.5, 66], [3, 4, 30]),
     picture('court', 260, [0, 8, -12.5], [0, 1.6, -27], 52),
-    picture('warden', 300, [-6, 6, -15], [1, 2.5, -30], 50)
+    picture('warden', 300, [-6, 6, -15], [1, 2.5, -30], 50),
+    picture('grass', 5, [30.2, 19.2, 71.5], [27.1, 3.1, 13.8], 58)          // the view from the tower: the widest picture
   ];
   return {
-    name: 'meadow', group, mood, camera, views, ground, lampAt: ruins.lampAt, fade: ruins.fade, shore,
+    name: 'meadow', group, mood, camera, views, ground, sea: SEA, floor: height, lampAt: ruins.lampAt, fade: ruins.fade, shore,
     lift: (x, z) => z < 3 ? .07 : .12,
     markDepth: (x, z) => z < 3,
-    reset(run, fresh) { if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); },
+    reset(run, fresh) { if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); },
     dispose() { texture.dispose(); tone.dispose(); sky.dispose(); },
     event(e, run, calm) {
       light.event(e, run, calm);
       bushes.event(e, run);
+      secrets.event(e, run);
       if (e.type !== 'swing') return;
       e.cut = e.z > 3 && grassAt(e.x + e.fx, e.z + e.fz) > .4;          // the sound of it
       effects.leaves(grass.cut(e.x, e.z, e.fx, e.fz, e.reach + .1, e.half, grassAt), e.fx, e.fz);
@@ -91,6 +95,7 @@ export async function build(kit, { ruins: file }, breathe) {
       if (statue.group.visible) statue.update(dt);
       light.update(run, frame);
       bushes.update(run, frame);
+      secrets.update(run, frame);
 
       // The hero and the nearest few bend the grass.
       push[0].set(hero.x, hero.z, run.hero.state === 'dash' ? 1.5 : 1.05, 1);

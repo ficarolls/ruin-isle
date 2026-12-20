@@ -5,6 +5,7 @@ import { clamp, smoothstep } from '../../../geometry.js';
 import { FLOOR, PLACES, COLLIDERS, height } from './land.js';
 import { stone, toon } from '../../light.js';
 import { bakeStones } from '../../batch.js';
+import { placeSecrets } from './secrets.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const GATES = ['front', 'court', 'far'], MIRRORS = ['A', 'B'];
@@ -109,6 +110,7 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
     return { base, hinge, open: 0, rise: 1 };
   };
   const chests = { small: chest('chest', PLACES.chest, 1), big: chest('bigchest', PLACES.bigChest, 1.35) };
+  const secrets = placeSecrets(take, group);
 
   // Stones of the meadow.
   let b = 0, m = 0;
@@ -127,7 +129,7 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
     for (const holder of holders) holder.removeFromParent();
   }
   // Every still stone that casts a shadow is one draw: a phone pays more for a draw than for its triangles.
-  bakeStones([ruin, rubble, source.children[0], ...bases.map(b => b.children[0]), ...stones], group);
+  bakeStones([ruin, rubble, source.children[0], ...bases.map(b => b.children[0]), ...stones, ...secrets.still], group);
 
   // The temple far away. Its own material: it must read as a shape in the air, its lights burn through.
   const temple = take('temple', stone({ moss: .5, tint: 0xfff0dc }));
@@ -176,7 +178,7 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
   group.traverse(o => { if (!moving.has(o)) o.matrixAutoUpdate = false; });
   let veil = 1;
   return {
-    group,
+    group, secrets,
     lampAt(i, out) { return lamps[i].lamp.getWorldPosition(out); },
     update(run, time, dt, still) {
       const fed = run.story.beam.fed;
