@@ -1,3 +1,4 @@
+import { FIRE_GAIN, createMusic } from './music.js';
 import { note } from './synth.js';
 
 export const TEMPO = 72;
@@ -118,18 +119,20 @@ export function firesOf(story) {
   return count;
 }
 
-const fireGain = [0, .16, .36, .62, 1];
 const parts = Object.keys(PARTS);
 const airNames = ['wind', 'rain', 'sea'];
 const noOptions = Object.freeze({});
 
-export function createScore(engine) {
+/** `music`: the options of createMusic (music.js), or false for the parts alone. */
+export function createScore(engine, music = {}) {
+  const tracks = music && createMusic(engine, { ...music, onFail: () => apply() });
   let wanted = null, fires = 4, origin, transition = 0, hushAt = 0, immediate = true, lastSwell = -Infinity;
   const swells = {};
   const nextBar = time => origin === undefined ? time : origin + (Math.floor((time - origin) / BAR) + 1) * BAR;
   function gainOf(part) {
-    const value = SCENES[wanted]?.parts[part] ?? 0;
-    return part === 'hush' ? value * (fireGain[fires] ?? 0) : value;
+    // A scene with a recorded loop leaves its parts silent.
+    const value = tracks?.has(wanted) ? 0 : SCENES[wanted]?.parts[part] ?? 0;
+    return part === 'hush' ? value * (FIRE_GAIN[fires] ?? 0) : value;
   }
   function setPart(part, at, length) {
     const gain = gainOf(part);
@@ -145,6 +148,7 @@ export function createScore(engine) {
     const scene = SCENES[wanted] ?? SCENES.silence;
     for (const name of airNames) engine.air(name, scene.ambience[name] ?? 0, wanted === 'silence' ? .025 : .8);
     for (const part of parts) setPart(part, transition, immediate ? .15 : gainOf(part) ? .4 : 1.2);
+    tracks?.scene(wanted, fires, immediate);
   }
   function scene(name, { fires: count = 4, now = false } = noOptions) {
     const same = name === wanted;
@@ -152,7 +156,10 @@ export function createScore(engine) {
     wanted = name;
     fires = count;
     if (same && !now) {
-      if (wanted === 'hush' && engine.open) setPart('hush', Math.max(hushAt, engine.now()), .6);
+      if (wanted === 'hush' && engine.open) {
+        setPart('hush', Math.max(hushAt, engine.now()), .6);
+        tracks?.scene(wanted, fires);
+      }
       return;
     }
     if (name && name !== 'silence') engine.under(20000);
@@ -179,5 +186,5 @@ export function createScore(engine) {
     swells[name] = gain;
     engine.swell(name, gain, ease);
   }
-  return { scene, apply, ready, air, get wanted() { return wanted; } };
+  return { scene, apply, ready, air, music: tracks || null, get wanted() { return wanted; } };
 }

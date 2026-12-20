@@ -14,10 +14,11 @@
 | Shade winding up | `public/sound/shadeTell.wav` | [Monster Growls Grunts 10](https://freesound.org/people/SignatureSoundsOrg/sounds/869056/), SignatureSoundsOrg | CC0 1.0 |
 | Shade striking | `public/sound/shadeStrike.wav` | [Spectral Ghost Whisper Breeze Whoosh](https://freesound.org/people/brktkrgll/sounds/856169/), brktkrgll | CC0 1.0 |
 | Shade dying | `public/sound/shadeKill.wav` | [dyingBeast](https://freesound.org/people/QuantumFellow/sounds/734841/), QuantumFellow | CC0 1.0 |
+| Music: main theme, meadow, storm climb, terrace of fires, the Shadow | `public/music/` | Made by the author with [Suno](https://suno.com) on a paid (Pro) plan, which gives the author the songs | The author's |
 | three.js | bundled | [threejs.org](https://threejs.org) | MIT |
 
 Both character files were trimmed and recoloured by `tools/characters.py`; the game changes their proportions and adds its own cape, scarf, blade and mask.
 
 Everything else was made for this prototype: the ruin, Warden, tusker, mirrors, chests and temple (`tools/ruins.py`, Blender), the land, grass, flowers, trees, sky and sea (code), the card signs and the other sounds (code).
 
-`tools/sounds.py` cut and levelled every recorded sound; the sand steps are the pack's snow steps, darker and softer, and rain, wind and sea are 16 s loops from the recordings.
+`tools/music.py` cut each Suno song into a loop and levelled it. `tools/sounds.py` cut and levelled every recorded sound; the sand steps are the pack's snow steps, darker and softer, and rain, wind and sea are 16 s loops from the recordings.
