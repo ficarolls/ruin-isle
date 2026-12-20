@@ -12,3 +12,11 @@ test('the memory cap keeps a tier out of the choice, a forced quality wins, and 
   assert.equal(startTier(rows, () => false), 0);
   assert.equal((await chooseTier(rows, 'auto', 1000 / 60, cheap, 0)).index, 0);
 });
+
+test('a phone draws tier 0 however fast a burst says its card is, unless a quality is forced', async () => {
+  const rows = pictureTiers(430, 932, 3, true), cheap = async () => 1;
+  assert.equal(startTier(rows, () => true), 0);
+  assert.equal((await chooseTier(rows, 'auto', 1000 / 60, cheap)).index, 0);
+  assert.equal((await chooseTier(rows, 'sharp', 1000 / 60, cheap)).index, 0);
+  assert.equal(startTier(rows, () => true, 1), 1);
+});
