@@ -155,7 +155,7 @@ function makeBody(kit, kinds) {
 // ---------------------------------------------------------------- the module
 /** The island's height from the grid the ground was built from, bilinear: far cheaper than height() each frame.
  *  Where a cell is steep (its corners .2 m apart or more), and outside the grid, height() itself, so nothing sinks
- *  or floats on a slope. Life stays north of the ruin's floor (z > 6), so no FLOOR case. */
+ *  or floats on a slope. No FLOOR case: the drawn ground is built from height() too. */
 export function gridHeight(heights) {
   const w = AREA.w / STEP, h = AREA.d / STEP, row = w + 1;
   return (x, z) => {
@@ -341,19 +341,20 @@ export function makeLife(kit, { grassAt, heights }, flowers) {
   // A jump the camera can see when the hero is near water, else one near the hero, else anywhere; its whole arc
   // over water, and when seen, no cliff between the eye and it.
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Vector3();
-  const wet = (x, z) => ground(x, z) < -.5;
+  // The rare search for a jump keeps the exact height(): a ridge inside a flat-cornered cell must not hide a fish.
+  const wet = (x, z) => height(x, z) < -.5;
   // Nothing between the eye and a point (x, y, z): the line is probed every half metre, so a cliff lip counts;
   // over the grass it must pass a metre up, and stones and trees (3 m high) stand in its way too.
   const standing = COLLIDERS.filter(c => !c.box);
   function clear(eye, x, y, z) {
     const dx = x - eye.x, dz = z - eye.z, n = Math.ceil(Math.hypot(dx, dz) / .5);
     for (let i = 1; i < n; i++) {
-      const t = i / n, h = ground(eye.x + dx * t, eye.z + dz * t);
+      const t = i / n, h = height(eye.x + dx * t, eye.z + dz * t);
       if (h + (h > 1.3 ? 1 : 0) > eye.y + (y - eye.y) * t) return false;      // sand and rock below 1.3 m grow no grass
     }
     for (const c of standing) {
       const t = clamp(((c.x - eye.x) * dx + (c.z - eye.z) * dz) / (dx * dx + dz * dz), 0, 1);
-      if (Math.hypot(eye.x + dx * t - c.x, eye.z + dz * t - c.z) < c.r * 1.6 + .3 && eye.y + (y - eye.y) * t < ground(c.x, c.z) + 3) return false;
+      if (Math.hypot(eye.x + dx * t - c.x, eye.z + dz * t - c.z) < c.r * 1.6 + .3 && eye.y + (y - eye.y) * t < height(c.x, c.z) + 3) return false;
     }
     return true;
   }
@@ -425,7 +426,8 @@ export function makeLife(kit, { grassAt, heights }, flowers) {
       const f = fish[i];
       if (!f.on) {
         f.wait -= dt;
-        if (f.wait <= 0 && i < shownFish) leap(f, hero, camera);
+        if (i >= shownFish) f.search = 0;                     // hidden by the tier: its search starts over when shown
+        else if (f.wait <= 0) leap(f, hero, camera);
         continue;
       }
       if (i >= shownFish) { f.on = false; f.wait = 15 + random() * 25; continue; }   // the tier hid it mid-jump: no splash from an empty sea
@@ -485,7 +487,7 @@ export function makeLife(kit, { grassAt, heights }, flowers) {
   begin();                                                   // so the quality pictures before the first show have them in place
 
   return {
-    group, flocks,
+    group, flocks, fish,
     reset(run, fresh) {
       if (fresh) begin();
     },

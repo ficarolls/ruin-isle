@@ -21,7 +21,6 @@ test('flocks sit on the short grass by the path, on gentle ground, clear of what
 });
 
 test('a flock that flies off lands at least 10 m from the hero, and still frames make no sound', async () => {
-  const { grassAt } = await world;
   const { toon } = await import('../src/view/light.js');
   const cues = [], kit = { toon, effects: { bits: { add() {} } }, cue: e => cues.push(e) };
   const flowers = { userData: { sample: [] } };
@@ -76,7 +75,6 @@ test('a flock that flies off lands at least 10 m from the hero, and still frames
 
 test('fish jump in water off the west and south shores, never by the east sea stones', async () => {
   // Wherever the hero stands and looks, every splash is in the meadow's shore water.
-  const { grassAt } = await world;
   const { toon } = await import('../src/view/light.js');
   const splashes = [], kit = { toon, effects: { bits: { add() {} } }, cue: e => e.type === 'splash' && splashes.push(e) };
   const life = makeLife(kit, await world, { userData: { sample: [] } });
@@ -91,6 +89,10 @@ test('fish jump in water off the west and south shores, never by the east sea st
     for (let i = 0; i < 15 * 40; i++) { frame.time += frame.dt; life.update(run, frame); }
   }
   assert.ok(splashes.length > 20, `only ${splashes.length} splashes`);
+  // A fish the lowest tier hides drops its half-done search, so it starts with the picture again when shown.
+  life.fish[1].on = false; life.fish[1].search = 3;
+  frame.time += frame.dt; life.update(run, { ...frame, tier: { index: 0 } });
+  assert.equal(life.fish[1].search, 0);
   // At the cove, looking out to sea from high or low, a jump lands in the picture within a minute.
   for (const [aspect, pitch] of [[16 / 9, .05], [16 / 9, .4], [390 / 844, .05], [390 / 844, .4]]) {
     const camera = frame.camera = new THREE.PerspectiveCamera(48, aspect, .1, 400), frustum = new THREE.Frustum();
