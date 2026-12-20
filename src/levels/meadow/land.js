@@ -62,12 +62,13 @@ export const COLLIDERS = [
   { x: 0, z: -4.6, r: .75, name: 'chest' },
   { x: -7, z: -16.6, r: .8, name: 'pillar' }, { x: 7, z: -16.6, r: .8, name: 'pillar' },
   { x: -7, z: -29.4, r: .8, name: 'pillar' }, { x: 7, z: -29.4, r: .8, name: 'pillar' },
-  // Meadow: standing stones, boulders and tree trunks.
+  // Meadow: standing stones, boulders and tree trunks. The tree by the sea stones stands back: a phone's eye behind the
+  // hero on the stones would look through its crown.
   { x: -18, z: 72, r: 1.5, name: 'boulder' }, { x: 13.5, z: 63, r: 1.2, name: 'boulder' },
   { x: -7.5, z: 50, r: 1, name: 'menhir' }, { x: -12, z: 46.5, r: 1.1, name: 'menhir' }, { x: 15, z: 33, r: 1.5, name: 'boulder' },
   { x: -10.5, z: 17, r: 1, name: 'menhir' },
   { x: -21, z: 59, r: .55, name: 'tree' }, { x: 17, z: 51, r: .6, name: 'tree' }, { x: -13.5, z: 31, r: .6, name: 'tree' },
-  { x: 2.5, z: 79, r: .5, name: 'tree' }, { x: 21, z: 44, r: .5, name: 'tree' }, { x: -15, z: 24, r: .5, name: 'tree' }
+  { x: 2.5, z: 79, r: .5, name: 'tree' }, { x: 18.5, z: 38.5, r: .5, name: 'tree' }, { x: -15, z: 24, r: .5, name: 'tree' }
 ];
 
 const meadow = (x, z) => smin(smin(circle(x, z, -9, 78, 18), circle(x, z, 1, 54, 24), 12), circle(x, z, 0, 21, 19.5), 12);
