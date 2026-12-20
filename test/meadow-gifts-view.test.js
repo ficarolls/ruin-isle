@@ -52,6 +52,7 @@ test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   // A bush by the camera, or between the eye and the hero, thins to dust while the game moves; a still picture keeps it whole.
   const bush = PLACES.bushes[1], veil = plants.geometry.getAttribute('aFade');
   assert.ok(bushVeil({ x: bush.x + 1, z: bush.z }, { x: bush.x + 9, z: bush.z }, bush) < .35);
+  assert.equal(bushVeil({ x: bush.x, z: bush.z }, { x: bush.x + 9, z: bush.z }, bush), 0);
   assert.ok(bushVeil({ x: bush.x - 4, z: bush.z }, { x: bush.x + 4, z: bush.z }, bush) < .35);
   assert.equal(bushVeil({ x: bush.x + 8, z: bush.z }, { x: bush.x + 12, z: bush.z }, bush), 1);
   assert.equal(bushVeil({ x: bush.x - 4, y: 6, z: bush.z }, { x: bush.x + 4, y: 0, z: bush.z }, { ...bush, top: 1 }), 1);

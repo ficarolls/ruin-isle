@@ -14,7 +14,8 @@ const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-
 export function bushVeil(eye, hero, bush) {
   const ey = eye.y ?? 0, top = bush.top ?? Infinity;
   const near = Math.hypot(bush.x - eye.x, bush.z - eye.z) - bush.r;
-  if (near < 2.2 && ey - top < 2.2) return .2 + .1 * Math.max(0, near) / 2.2;
+  // With the eye inside the crown even dust would veil the whole screen, so the bush goes.
+  if (near < 2.2 && ey - top < 2.2) return near < .4 ? 0 : .2 + .1 * near / 2.2;
   const dx = hero.x - eye.x, dz = hero.z - eye.z, l2 = dx * dx + dz * dz || 1;
   const t = Math.min(1, Math.max(0, ((bush.x - eye.x) * dx + (bush.z - eye.z) * dz) / l2));
   const gap = Math.hypot(eye.x + dx * t - bush.x, eye.z + dz * t - bush.z);
