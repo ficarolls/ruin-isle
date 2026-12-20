@@ -144,9 +144,9 @@ export function walk(x, z) {
 
 /** The water between the sea stones: the only hole of the meadow. */
 export const hole = (x, z) => water(x, z) && !onStone(x, z);
-/** On the drawn stone of a secret: a sea stone's top, the tower's way (its first step on the meadow too) or its top. */
+/** On the drawn stone of a secret: a sea stone's top, the tower's way beyond the meadow's own ground, or the tower's top. */
 export const onSecretStone = (x, z) => Boolean(stripNear(x, z) && onStone(x, z))
-  || towerNear(x, z) && (gapTo(TOWER_WAY, x, z) < TOWER.half + .2 || circle(x, z, TOWER.x, TOWER.z, TOWER.r + .6) < 0);
+  || towerNear(x, z) && (gapTo(TOWER_WAY, x, z) < TOWER.half + .2 && plain(x, z) > 0 || circle(x, z, TOWER.x, TOWER.z, TOWER.r + .6) < 0);
 
 function raised(x, z) {
   const wobble = (fbm(x * .11 + 3, z * .11) - .5) * 5;

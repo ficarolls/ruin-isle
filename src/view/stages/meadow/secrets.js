@@ -12,8 +12,8 @@ const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-
 const TOP = .92, CORNER = 1.3;
 const box = new THREE.Box3(), size = new THREE.Vector3(), middle = new THREE.Vector3();
 
-/** One part of ruins.glb with its box at `at`, half as large as `half`, turned by `turn` (radians about x, y, z, in `order`). */
-function piece(take, name, material, group, holders, [x, y, z], [hx, hy, hz], [rx = 0, ry = 0, rz = 0, order = 'XYZ'] = []) {
+/** One part of ruins.glb with its box at `at`, half as large as `half`, turned by `turn` (radians about x, y, z). */
+function piece(take, name, material, group, holders, [x, y, z], [hx, hy, hz], [rx = 0, ry = 0, rz = 0] = []) {
   const mesh = take(name, material), holder = new THREE.Group();
   box.setFromBufferAttribute(mesh.geometry.attributes.position);
   box.getSize(size).multiply(mesh.scale).multiplyScalar(.5);
@@ -23,7 +23,7 @@ function piece(take, name, material, group, holders, [x, y, z], [hx, hy, hz], [r
   mesh.rotation.set(0, 0, 0);
   mesh.position.copy(middle.multiply(k)).negate();
   holder.position.set(x, y, z);
-  holder.rotation.set(rx, ry, rz, order);
+  holder.rotation.set(rx, ry, rz);
   holder.add(mesh);
   group.add(holder);
   holders.push(holder);
@@ -89,8 +89,8 @@ export function placeSecrets(take, group) {
     add('pillar2', worn, [TOWER.x + Math.cos(a) * r, (ay + by) / 2 - .32, TOWER.z + Math.sin(a) * r], [last ? 1.3 : TOWER.half + .4, .32, last ? .9 : length * .5 + .2], [0, -a, 0]);
   }
   const [fx, fz, fy] = TOWER_WAY[0], [sx, sz, sy] = TOWER_WAY[1];
-  // The first step starts where the way does, on the meadow's edge: the feet hear stone from there.
-  add('pillar2', worn, [(fx + sx) / 2, (fy + sy) / 2 - .5, (fz + sz) / 2], [Math.hypot(sx - fx, sz - fz) * .5 + 1.2, .5, TOWER.half + .45], [0, Math.atan2(-(sz - fz), sx - fx), 0]);
+  // The first step reaches back onto the meadow's edge, where the land is as high as its top.
+  add('pillar2', worn, [(fx + sx) / 2 + .3, (fy + sy) / 2 - .5, (fz + sz) / 2], [Math.hypot(sx - fx, sz - fz) * .5 + .4, .5, TOWER.half + .1], [0, Math.atan2(-(sz - fz), sx - fx), 0]);
 
   // The chests, as the small chest of the ruin: bases are still, lids hang on hinges.
   const carve = { value: .55 }, chestStone = stone({ carve, moss: .25, tint: 0xd9b28a });
@@ -113,8 +113,7 @@ export function placeSecrets(take, group) {
     hinges[chest.name] = hinge;
   }
   skinParts(lids, chestStone, 'secret-lids');
-  // Lids cast no shadow, as the rock's chest base does not: one shadow draw fewer.
-  Object.assign(lids.children.find(o => o.isSkinnedMesh), { name: 'Secret chest lids', castShadow: false });
+  lids.children.find(o => o.isSkinnedMesh).name = 'Secret chest lids';
   return { still, holders, lids, hinges };
 }
 

@@ -51,15 +51,15 @@ test('drawn stone is under every place the rules let the hero stand on the tower
     // Steps are flat and the way is a ramp: a foot may stand up to .4 m into or above a step.
     if (!hit || Math.abs(hit.point.y - y) > .4) misses.push([x.toFixed(1), z.toFixed(1), y.toFixed(2), hit?.point.y.toFixed(2)]);
   };
-  for (let x = TOWER.x - 6.5; x <= TOWER.x + 5; x += .2) for (let z = TOWER.z - 5; z <= TOWER.z + 5; z += .2) {
-    if (onSecretStone(x, z)) probe(x, z);       // the whole way, its first step on the meadow's edge too
+  for (let x = TOWER.x - 9; x <= TOWER.x + 5; x += .2) for (let z = TOWER.z - 5; z <= TOWER.z + 5; z += .2) {
+    if (onSecretStone(x, z)) probe(x, z);       // the whole way beyond the meadow's own ground, and the top
   }
   // On the stones, all but the capitals' chamfered rim, which the hero's own width hides.
   for (const s of STONES) for (let x = s.x - s.r + .25; x <= s.x + s.r - .25; x += .2) for (let z = s.z - s.r + .25; z <= s.z + s.r - .25; z += .2) probe(x, z);
   assert.deepEqual(misses, []);
   // And what the feet hear and kick up there is stone, not the grass or sand of the land below.
   for (const s of STONES) assert.equal(surfaceAt(s.x, s.z), 'stone');
-  for (const [x, z, what] of [[TOWER.x, TOWER.z, 'stone'], [TOWER.x + TOWER.ring, TOWER.z, 'stone'], [26.02, 56.81, 'stone'], [-12, 80, 'grass']]) {
+  for (const [x, z, what] of [[TOWER.x, TOWER.z, 'stone'], [TOWER.x + TOWER.ring, TOWER.z, 'stone'], [26.02, 56.81, 'stone'], [23.25, 59.5, 'grass'], [-12, 80, 'grass']]) {
     assert.equal(surfaceAt(x, z), what, `${x} ${z}`);      // the lowest step of the way too
   }
   // A fall into the sea splashes once the hero is low, on a live frame only: quality pictures and their reset keep it pending.
