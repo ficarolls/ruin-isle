@@ -194,7 +194,13 @@ const NOOK_OUT = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'thicket') + 1;
 const TOWER_DOWN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'tower') + 1, STONES_FROM = EXPLORER_ROUTE.findIndex(leg => leg.stones);
 function resume({ story: { found }, hero }) {
   if (!found.includes('thicket')) return 0;
-  if (!found.includes('tower')) return hero.x < -23 ? NOOK_OUT : TOWER_UP;
+  if (!found.includes('tower')) {
+    if (hero.x < -23) return NOOK_OUT;
+    if (hero.y < 6.6) return TOWER_UP;
+    // Already on the way: on from the nearest of its points.
+    const gaps = TOWER_WAY.map(([x, z]) => Math.hypot(hero.x - x, hero.z - z));
+    return TOWER_UP + gaps.indexOf(Math.min(...gaps));
+  }
   if (!found.includes('stones')) return Math.hypot(hero.x - TOWER_WAY[0][0], hero.z - TOWER_WAY[0][1]) > 3 && hero.y > 6.6 ? TOWER_DOWN : STONES_FROM;
   return EXPLORER_ROUTE.length;
 }
