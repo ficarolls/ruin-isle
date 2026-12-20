@@ -35,7 +35,7 @@ function beginFall(run) {
 function setup(run, step, events) {
   const climbed = step !== 'climb', darkFires = step === 'shadow' || step === 'fall';
   run.story = {
-    crumble: climbed ? STAIRS.lip : STAIRS.south, slip: 0, crumbling: climbed,
+    crumble: climbed ? STAIRS.lip : STAIRS.south, slip: 0, crumbling: climbed, bolt: null,
     lost: climbed ? Array.from({ length: STAIRS.south - STAIRS.lip }, (_, i) => -6000 + i) : [],
     fires: SPOTS.fires.map(() => darkFires ? 0 : 1), fireTick: null, fireDue: 0,
     lights: [1, 1, 1, 1], sword: 'burning', wave: 0, waveAt: null, tries: 0, from: null
@@ -49,7 +49,12 @@ function setup(run, step, events) {
 
 function crumbleStairs(run, events) {
   const { story, hero, tuning } = run, spec = tuning.temple.crumble;
-  if (hero.z < spec.trigger) story.crumbling = true;
+  if (hero.z < spec.trigger && !story.crumbling) {
+    // Lightning strikes the foot of the stairs behind the hero: that is why they break.
+    story.crumbling = true;
+    story.bolt = run.tick;
+    events.push({ type: 'bolt', x: 0, z: STAIRS.south - .5 });
+  }
   if (!story.crumbling || story.crumble <= STAIRS.lip || hero.z > story.crumble - spec.lead ||
     ground.hole(hero.x, hero.z, run)) return;                // it waits for a jump to end: both sides must still be there
   story.slip += spec.speed / 60;

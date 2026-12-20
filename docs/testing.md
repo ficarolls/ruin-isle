@@ -82,7 +82,7 @@
 | Зеркала | `sim.test.js`: «the mirror trace…»; `check.py` |
 | Ворота | `sim.test.js`; `sim-temple.test.js` (двор и дым) |
 | Сундуки и каждый подарок | `sim.test.js`: «cards freeze offers…»; `check.py`; `smoke` |
-| Осыпь лестницы | `sim-temple.test.js`: «the stairs crumble…» |
+| Осыпь лестницы и молния, с которой она начинается | `sim-temple.test.js`: «the stairs crumble…» |
 | Четыре огня | `sim-temple.test.js`: «a careful player and a clumsy one…» |
 | Пролог от лестницы до моря | `sim-temple.test.js`; `fights`: уровень `temple`; `check.py temple ftue` |
 | Подъём по лестнице пальцем | `check.py temple_touch` |

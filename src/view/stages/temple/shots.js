@@ -2,11 +2,12 @@
 // They lean the camera; until the last blow the player's own hand still steers the hero.
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../../geometry.js';
-import { SPOTS } from '../../../levels/temple/land.js';
+import { ground, SPOTS } from '../../../levels/temple/land.js';
 import { ISLAND } from './layout.js';
 
 const TEMPLE = new THREE.Vector3(30, 44, -140);          // between the near towers and the dome, seen from the stairs
 const OPENING_RISE = Math.tan(5 * Math.PI / 180);
+const BOLT = 120;                                         // ticks the eye looks back after the lightning hits the stairs
 const THROW = { x: 0, z: 1 };                             // the way of the throw, from the edge to the sea
 const swell = (t, a, b, c, d) => smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -25,7 +26,18 @@ export function makeShots() {
     const rig = eye.shot;
     const { stepName: step, stepTick: t, story } = run;
     let want = 0, lens = 48;
-    if (step === 'climb' && run.tick < 200) {
+    const struck = story.bolt == null ? Infinity : run.tick - story.bolt;
+    if ((step === 'climb' || step === 'fight') && struck < BOLT) {
+      // Lightning breaks the stairs: for two seconds the eye stands ahead of the hero and looks back down past him,
+      // so the player sees the bolt and the steps that fall behind him. Cut in, cut out: a swing round would cross him.
+      want = 1;
+      // The stairs climb ahead of him, so the eye stands on them, well above his head.
+      // A tall screen is narrow: the eye stands nearly straight above the stairs, so he stays in the middle.
+      at.set(hero.x + (typeof innerWidth === 'number' && innerWidth < innerHeight ? .6 : 2.2), 0, hero.z - 7.5);
+      at.y = ground.height(at.x, at.z) + 3.6;
+      to.set(0, hero.y - .6, hero.z + 5.5);
+      lens = 52;
+    } else if (step === 'climb' && run.tick < 200) {
       // The first breath: low behind the hero, the stairs going up and the lit temple over them.
       // A tall screen keeps the hero in the picture: the eye looks more up the stairs and less towards the temple.
       const tall = typeof innerWidth === 'number' && innerWidth < innerHeight;
@@ -103,11 +115,12 @@ export function makeShots() {
         lens = 76;
       }
     }
-    if (step !== 'fall') want *= agrees(eye, at, to);
+    const cut = struck < BOLT + 2;                         // the two ticks after it cut back too
+    if (step !== 'fall' && !cut) want *= agrees(eye, at, to);
     // A run shown afresh (load, retry, restore) starts where its beat is, not where the last one left the eye.
     if (run !== last) { last = run; on = want; }
     // Giving way is quick, so a turn of the hand shows at once; leaning in is slow.
-    on = calm ? (step === 'fall' ? 1 : want > .3 ? Math.min(want, .85) : 0) : ease(on, want, want < on ? 12 : 3.2, real);
+    on = cut ? want : calm ? (step === 'fall' ? 1 : want > .3 ? Math.min(want, .85) : 0) : ease(on, want, want < on ? 12 : 3.2, real);
     rig.on = on;
     if (on < .001) return;
     rig.at.copy(at);

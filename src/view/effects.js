@@ -377,6 +377,13 @@ export function makeEffects() {
         case 'stone': this.stones(e.x, y, e.z, 16); dust(e.x, y, e.z, 12, 2.8, .7); slash.pillar(e.x, y, e.z); break;
         case 'crash': dust(e.x, y, e.z, 16, 3.4, .8); this.stones(e.x, y, e.z, 10); break;
         case 'spawn': if (e.enemyType !== 'shade') dust(e.x, y, e.z, 9, 1.8, .5); break;
+        case 'bolt': {
+          const height = ground(e.x, e.z) ?? stage.floor(e.x, e.z);
+          sparks(e.x, height + .3, e.z, 28, [.78, .88, 1.25], 9);   // cold, the colour of the bolt
+          dust(e.x, height, e.z, 18, 4.2, .9, SLATE);
+          this.stones(e.x, height, e.z, 14);
+          break;
+        }
         case 'crumble': {
           const north = e.z - .65, height = ground(e.x, north) ?? stage.floor(e.x, north);   // the stairs there may be gone already
           dust(e.x, height, e.z, 10, 3.6, .55, SLATE);

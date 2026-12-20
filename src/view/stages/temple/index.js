@@ -220,7 +220,7 @@ export async function build(kit, { temple: file }, breathe) {
       coldShown = -1;
     },
     dispose() { sky.dispose(); },                     // view.js frees every geometry and material under group
-    event() {},
+    event(e) { if (e.type === 'bolt') storm.strike(e.x, land.height(e.x, e.z), e.z); },
     update(run, frame) {
       readLost(run);
       sunk = sinking(run, frame.mix);
