@@ -91,9 +91,21 @@ test('fish jump in water off the west and south shores, never by the east sea st
     for (let i = 0; i < 15 * 40; i++) { frame.time += frame.dt; life.update(run, frame); }
   }
   assert.ok(splashes.length > 20, `only ${splashes.length} splashes`);
+  // At the cove, looking out to sea from high or low, a jump lands in the picture within a minute.
+  for (const [aspect, pitch] of [[16 / 9, .05], [16 / 9, .4], [390 / 844, .05], [390 / 844, .4]]) {
+    const camera = frame.camera = new THREE.PerspectiveCamera(48, aspect, .1, 400), frustum = new THREE.Frustum();
+    hero.set(-11.5, height(-11.5, 106.5), 106.5);
+    camera.position.set(-11.5, Math.max(height(-11.5, 102.5) + 1, hero.y + 1.5 + Math.tan(pitch) * 4), 102.5);
+    camera.lookAt(-11.5, hero.y + 1.5, 106.5);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const from = splashes.length;
+    for (let i = 0; i < 15 * 60; i++) { frame.time += frame.dt; life.update(run, frame); }
+    assert.ok(splashes.slice(from).some(p => frustum.containsPoint(new THREE.Vector3(p.x, .2, p.z))), `no jump in view at the cove (aspect ${aspect.toFixed(2)}, pitch ${pitch})`);
+  }
   for (const p of splashes) {
     assert.ok(height(p.x, p.z) < -.5, `a splash on land at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
-    assert.ok(p.z > 4 && p.z < 114 && p.x > -44 && (p.x < -2 || p.z > 91), `a splash off the meadow's shores at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+    assert.ok(p.z > 4 && p.z < 120 && p.x > -62 && (p.x < -2 || p.z > 91), `a splash off the meadow's shores at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
     assert.ok(!(p.x > 0 && p.z > 34 && p.z < 58), `a splash by the sea stones at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
   }
 

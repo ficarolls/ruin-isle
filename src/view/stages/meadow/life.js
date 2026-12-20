@@ -38,8 +38,8 @@ export function landingSites(grassAt, random, most = 28) {
  *  stretch of coast, never the east coast between z 36 and 56. */
 export function shoreWater(x, z, reach = 10) {
   if (z < 6 || z > 118 || x < -60 || x > 42 || x > -4 && z < 93 || x > 0 && z > 36 && z < 56 || height(x, z) > -.7) return false;
-  for (let r = 5; r <= reach; r += 2.5) for (let a = 0; a < 12; a++) {
-    const b = (a + r) / 12 * 6.283;
+  for (let r = 5; r <= reach; r += 5) for (let a = 0; a < 10; a++) {
+    const b = (a + r / 5 * .5) / 10 * 6.283;
     if (height(x + Math.cos(b) * r, z + Math.sin(b) * r) > 1) return true;
   }
   return false;
@@ -326,13 +326,13 @@ export function makeLife(kit, grassAt, flowers) {
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Vector3();
   const wet = (x, z) => height(x, z) < -.5;
   // Nothing between the eye and a point (x, y, z): the line is probed every half metre, so a cliff lip counts;
-  // over land it must pass a metre up, above the grass, and stones and trees (3 m high) stand in its way too.
+  // over the grass it must pass a metre up, and stones and trees (3 m high) stand in its way too.
   const standing = COLLIDERS.filter(c => !c.box);
   function clear(eye, x, y, z) {
     const dx = x - eye.x, dz = z - eye.z, n = Math.ceil(Math.hypot(dx, dz) / .5);
     for (let i = 1; i < n; i++) {
       const t = i / n, h = height(eye.x + dx * t, eye.z + dz * t);
-      if (h + (h > SEA ? 1 : 0) > eye.y + (y - eye.y) * t) return false;
+      if (h + (h > 1.3 ? 1 : 0) > eye.y + (y - eye.y) * t) return false;      // sand and rock below 1.3 m grow no grass
     }
     for (const c of standing) {
       const t = clamp(((c.x - eye.x) * dx + (c.z - eye.z) * dz) / (dx * dx + dz * dz), 0, 1);
@@ -353,11 +353,11 @@ export function makeLife(kit, grassAt, flowers) {
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
     const eye = camera.position, within = (x, z) => { const d = Math.hypot(x - hero.x, z - hero.z); return d > 7 && d < 35; };
-    // First the water the picture shows: a point of the screen's middle, followed down to the sea; here the coast
+    // First the water the picture shows: a point of the screen, followed down to the sea; here the coast
     // may be 20 m away, as water seen from above a beach lies further out. (From the high west edge even that is
     // hidden behind the cliff's lip: there a jump is heard, not seen.)
-    for (let i = 0; i < 24; i++) {
-      probe.set((random() - .5) * 1.3, -.35 + random() * .7, .5).unproject(camera).sub(eye);
+    for (let i = 0; i < 40; i++) {
+      probe.set((random() - .5) * 1.8, -.9 + random() * 1.5, .5).unproject(camera).sub(eye);
       if (probe.y > -.02) continue;
       const t = (SEA - eye.y) / probe.y, x = eye.x + probe.x * t, z = eye.z + probe.z * t;
       if (within(x, z) && shoreWater(x, z, 20) && arc(f, x, z, true, eye)) return;
