@@ -194,15 +194,23 @@ export function makeLife(kit, grassAt, flowers) {
   for (let i = 0; i < FISH; i++) mesh.setColorAt(fishAt + i, color.setHex(0x8fa3ad));
   const fish = Array.from({ length: FISH }, (_, i) => ({ wait: 0, t: 0, T: 1, on: false, x: 0, z: 0, dx: 0, dz: 1, high: 1, far: 2, sprayed: false, splashed: false, id: i }));
 
-  let clock = 0, lastTime = NaN, count = { birds: FLOCKS, flies: BUTTERFLIES, fish: FISH };
+  let clock = 0, lastTime = 0, count = { birds: FLOCKS, flies: BUTTERFLIES, fish: FISH };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), s = new THREE.Vector3(), at = new THREE.Vector3();
   const cues = [];
 
+  // A bird's own spot near its flock's site, on the same short verge grass as the site (a few tries, then close in).
+  function perch(b, site) {
+    for (let i = 0; i < 8; i++) {
+      const a = random() * 6.283, r = (.3 + Math.sqrt(random()) * 1.2) * (i < 6 ? 1 : .4), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const cover = grassAt(site.x + x, site.z + z);
+      if (cover >= .15 && cover <= .8 || i === 7) { b.ox = x; b.oz = z; return; }
+    }
+  }
   function sit(flock, site) {
     flock.site = site; flock.state = 'sit'; flock.startled = false;
     for (const b of flock.birds) {
-      const a = random() * 6.283, r = .3 + Math.sqrt(random()) * 1.2;
-      b.ox = b.hx = Math.cos(a) * r; b.oz = b.hz = Math.sin(a) * r; b.hopT = 1; b.amp = 0; b.pitch = 0;
+      perch(b, site);
+      b.hx = b.ox; b.hz = b.oz; b.hopT = 1; b.amp = 0; b.pitch = 0;
     }
   }
   function settle(flock) {
@@ -238,9 +246,11 @@ export function makeLife(kit, grassAt, flowers) {
   function fly(flock, dt, hero) {
     flock.t += dt;
     const k = Math.min(1, flock.t / flock.T);
-    // Late in the flight, the place below must still be free of the hero; else the flock goes on to another.
-    if (k > .6 && k < 1 && Math.hypot(flock.target.x - hero.x, flock.target.z - hero.z) < LAND_AWAY) {
+    // Late in the flight and until the last bird is down, the place below must stay free of the hero (each bird
+    // sits up to 1.5 m off the site); else the flock goes on to another.
+    if (k > .6 && Math.hypot(flock.target.x - hero.x, flock.target.z - hero.z) < LAND_AWAY + 1.6) {
       const lead = flock.birds[0].p;
+      flock.landing = false;
       course(flock, at.copy(lead), pickSite(sites, hero, flock.target, random), hero);
       return;
     }
@@ -266,7 +276,7 @@ export function makeLife(kit, grassAt, flowers) {
       // Choose each bird's spot on arrival; then all sit.
       if (!flock.landing) {
         flock.landing = true;
-        for (const b of flock.birds) { const a = random() * 6.283, r = .3 + Math.sqrt(random()) * 1.2; b.ox = Math.cos(a) * r; b.oz = Math.sin(a) * r; }
+        for (const b of flock.birds) perch(b, flock.target);
       } else if (down === flock.birds.length || flock.t > flock.T + 3) {
         flock.landing = false;
         const offsets = flock.birds.map(b => [b.ox, b.oz]);
@@ -289,8 +299,7 @@ export function makeLife(kit, grassAt, flowers) {
         b.hop = .6 + random() * 2.2;
         if (random() < .55) {
           b.hx = b.ox; b.hz = b.oz;
-          const a = random() * 6.283, r = .3 + Math.sqrt(random()) * 1.2;
-          b.ox = Math.cos(a) * r; b.oz = Math.sin(a) * r;
+          perch(b, flock.site);
           b.yaw = Math.atan2(b.ox - b.hx, b.oz - b.hz);
           b.hopT = 0;
         } else b.yaw += (random() - .5) * 2.2;
@@ -307,16 +316,26 @@ export function makeLife(kit, grassAt, flowers) {
         size: .06 + random() * .1, grow: .25, life: .45 + random() * .35, color: DROP, fall: 11 });
     }
   }
-  function leap(f, hero) {
-    const near = spots.filter(p => { const d = Math.hypot(p.x - hero.x, p.z - hero.z); return d > 7 && d < 30; });
-    const pool = near.length ? near : spots;
-    const p = pool[Math.floor(random() * pool.length)];
-    const a = random() * 6.283;
-    Object.assign(f, { on: true, t: 0, T: .75 + random() * .3, x: p.x + (random() - .5) * 1.5, z: p.z + (random() - .5) * 1.5, dx: Math.cos(a), dz: Math.sin(a),
-      high: .55 + random() * .45, far: 1.4 + random() * 1, sprayed: false, splashed: false, heard: near.length > 0 });
+  // A jump in the camera's view when the hero is near water, else one near the hero, else anywhere; its whole arc over water.
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Vector3();
+  const wet = (x, z) => height(x, z) < -.5;
+  function leap(f, hero, camera) {
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(view);
+    const near = spots.filter(p => { const d = Math.hypot(p.x - hero.x, p.z - hero.z); return d > 7 && d < 35; });
+    const seen = near.filter(p => frustum.containsPoint(probe.set(p.x, SEA + .5, p.z)));
+    const pool = seen.length ? seen : near.length ? near : spots;
+    for (let i = 0; i < 12; i++) {
+      const p = pool[Math.floor(random() * pool.length)], a = random() * 6.283, far = 1.4 + random();
+      const x = p.x + (random() - .5) * 1.5, z = p.z + (random() - .5) * 1.5, dx = Math.cos(a), dz = Math.sin(a);
+      if (!wet(x, z) || !wet(x + dx * far * .5, z + dz * far * .5) || !wet(x + dx * far, z + dz * far)) continue;
+      Object.assign(f, { on: true, t: 0, T: .75 + random() * .3, x, z, dx, dz, far, high: .55 + random() * .45, sprayed: false, splashed: false, heard: near.length > 0 });
+      return;
+    }
+    f.wait = 1;                                              // no fair arc this time: ask again in a second
   }
 
-  function live(run, dt, hero) {
+  function live(run, dt, hero, camera) {
     clock += dt;
     for (let f = 0; f < count.birds; f++) {
       const flock = flocks[f];
@@ -342,7 +361,7 @@ export function makeLife(kit, grassAt, flowers) {
       const f = fish[i];
       if (!f.on) {
         f.wait -= dt;
-        if (f.wait <= 0) leap(f, hero);
+        if (f.wait <= 0) leap(f, hero, camera);
         continue;
       }
       f.t += dt;
@@ -418,9 +437,10 @@ export function makeLife(kit, grassAt, flowers) {
       count = { birds: low ? FLOCKS / 2 : FLOCKS, flies: low ? BUTTERFLIES / 2 : BUTTERFLIES, fish: low ? FISH / 2 : FISH };
       // Only a frame of the game moves life: the pictures that choose quality, the restore after them and the
       // lab's draw count all keep the view clock still, and no sound may come from them.
-      if (dt > 0 && time !== lastTime && run.stepName !== 'end') {
-        lastTime = time;
-        live(run, Math.min(dt, .1), hero);
+      const moved = dt > 0 && time !== lastTime;
+      lastTime = time;
+      if (moved && run.stepName !== 'end') {
+        live(run, Math.min(dt, .1), hero, frame.camera);
         for (const cue of cues) kit.cue(cue);
       }
       cues.length = 0;

@@ -3,7 +3,8 @@ import test from 'node:test';
 import { COLLIDERS, PLACES, height } from '../src/levels/meadow/land.js';
 import { makeWorldTexture } from '../src/view/stages/meadow/land.js';
 import { makeRandom } from '../src/view/stages/meadow/grass.js';
-import { fishSpots, landingSites, pickSite } from '../src/view/stages/meadow/life.js';
+import * as THREE from 'three';
+import { fishSpots, landingSites, makeLife } from '../src/view/stages/meadow/life.js';
 
 const world = makeWorldTexture(async () => {});
 
@@ -19,15 +20,42 @@ test('flocks sit on the short grass by the path, on gentle ground, clear of what
   }
 });
 
-test('a flock that flies off lands at least 10 m from the hero', async () => {
+test('a flock that flies off lands at least 10 m from the hero, and still frames make no sound', async () => {
   const { grassAt } = await world;
-  const random = makeRandom(3), sites = landingSites(grassAt, makeRandom(0x5eed1a7e));
-  for (let i = 0; i < 200; i++) {
-    const from = sites[Math.floor(random() * sites.length)], hero = { x: from.x + (random() - .5) * 8, z: from.z + (random() - .5) * 8 };
-    const to = pickSite(sites, hero, from, random);
-    assert.ok(Math.hypot(to.x - hero.x, to.z - hero.z) >= 10, 'landed near the hero');
-    assert.notEqual(to, from);
+  const { toon } = await import('../src/view/light.js');
+  const cues = [], kit = { toon, effects: { bits: { add() {} } }, cue: e => cues.push(e) };
+  const flowers = { userData: { sample: [] } };
+  const life = makeLife(kit, grassAt, flowers);
+  const camera = new THREE.PerspectiveCamera(48, 16 / 9, .1, 400);
+  const hero = new THREE.Vector3(), run = { hero, stepName: 'grass' };
+  const frame = { dt: 1 / 60, time: 0, tier: { index: 3 }, hero, camera };
+  life.reset(run, true);
+  // Quality pictures and the restore after them keep the view clock still: nothing moves, nothing sounds.
+  hero.set(life.flocks[0].site.x, 0, life.flocks[0].site.z);
+  for (let i = 0; i < 40; i++) life.update(run, frame);
+  assert.equal(cues.length, 0);
+  assert.equal(life.flocks[0].state, 'sit');
+  // The hero chases one flock after another, and walks to where each one is about to land.
+  const random = makeRandom(11), was = life.flocks.map(f => f.state);
+  let landings = 0;
+  for (let tick = 0; tick < 60 * 240; tick++) {
+    frame.time += frame.dt;
+    const flock = life.flocks[Math.floor(tick / 900) % life.flocks.length];
+    const goal = flock.state === 'fly' ? flock.target : flock.site;
+    const dx = goal.x - hero.x, dz = goal.z - hero.z, d = Math.hypot(dx, dz) || 1, step = Math.min(d, 5.5 * frame.dt);
+    hero.x += dx / d * step + (random() - .5) * .01; hero.z += dz / d * step;
+    camera.position.set(hero.x, 4, hero.z + 6); camera.lookAt(hero.x, 1, hero.z); camera.updateMatrixWorld();
+    life.update(run, frame);
+    life.flocks.forEach((f, i) => {
+      if (was[i] === 'fly' && f.state === 'sit') {
+        landings++;
+        for (const b of f.birds) assert.ok(Math.hypot(b.p.x - hero.x, b.p.z - hero.z) >= 10, `a bird landed ${Math.hypot(b.p.x - hero.x, b.p.z - hero.z).toFixed(1)} m from the hero`);
+      }
+      was[i] = f.state;
+    });
   }
+  assert.ok(landings >= 4, `only ${landings} landings`);
+  assert.ok(cues.some(e => e.type === 'birds'));
 });
 
 test('fish jump in water off the west and south shores, never by the east sea stones', () => {
