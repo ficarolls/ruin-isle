@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../../geometry.js';
 import { PATH, SEA, pathDistance } from '../../../levels/meadow/land.js';
-import { COLLIDERS, PLACES, ground, height, land } from './land.js';
+import { AREA, COLLIDERS, PLACES, STEP, height, land } from './land.js';
 import { makeRandom } from './grass.js';
 
 const FLOCKS = 4, BIRDS = 6, BUTTERFLIES = 20, FISH = 2;
@@ -36,11 +36,11 @@ export function landingSites(grassAt, random, most = 28) {
 
 /** Water by the meadow's west and south shores, where a fish may jump: land within `reach` m, the meadow's own
  *  stretch of coast, never the east coast between z 36 and 56. */
-export function shoreWater(x, z, reach = 10) {
-  if (z < 6 || z > 118 || x < -60 || x > 42 || x > -4 && z < 93 || x > 0 && z > 36 && z < 56 || height(x, z) > -.7) return false;
+export function shoreWater(x, z, reach = 10, at = height) {
+  if (z < 6 || z > 118 || x < -60 || x > 42 || x > -4 && z < 93 || x > 0 && z > 36 && z < 56 || at(x, z) > -.7) return false;
   for (let r = 5; r <= reach; r += 5) for (let a = 0; a < 10; a++) {
     const b = (a + r / 5 * .5) / 10 * 6.283;
-    if (height(x + Math.cos(b) * r, z + Math.sin(b) * r) > 1) return true;
+    if (at(x + Math.cos(b) * r, z + Math.sin(b) * r) > 1) return true;
   }
   return false;
 }
@@ -153,7 +153,21 @@ function makeBody(kit, kinds) {
 }
 
 // ---------------------------------------------------------------- the module
-export function makeLife(kit, grassAt, flowers) {
+/** The island's height from the grid the ground was built from, bilinear: far cheaper than height() each frame.
+ *  Outside the grid, height() itself. Life stays north of the ruin's floor (z > 6), so no FLOOR case. */
+export function gridHeight(heights) {
+  const w = AREA.w / STEP, h = AREA.d / STEP, row = w + 1;
+  return (x, z) => {
+    const u = (x - AREA.x0) / STEP, v = (z - AREA.z0) / STEP;
+    if (!(u >= 0 && v >= 0 && u < w && v < h)) return height(x, z);
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, k = j * row + i;
+    const a = heights[k] + (heights[k + 1] - heights[k]) * fu, b = heights[k + row] + (heights[k + row + 1] - heights[k + row]) * fu;
+    return a + (b - a) * fv;
+  };
+}
+
+export function makeLife(kit, { grassAt, heights }, flowers) {
+  const ground = gridHeight(heights);
   const random = makeRandom(0x5eed1a7e);
   const group = new THREE.Group();
   const body = makeBody(kit, [{ form: BIRD, most: FLOCKS * BIRDS }, { form: BUTTERFLY, most: BUTTERFLIES }, { form: FISH_SHAPE, most: FISH }]);
@@ -195,7 +209,7 @@ export function makeLife(kit, grassAt, flowers) {
   });
   butterflies.forEach((b, i) => mesh.setColorAt(fliesAt + i, color.setRGB(...wings[i % wings.length])));
   for (let i = 0; i < FISH; i++) mesh.setColorAt(fishAt + i, color.setHex(0x8fa3ad));
-  const fish = Array.from({ length: FISH }, (_, i) => ({ wait: 0, t: 0, T: 1, on: false, x: 0, z: 0, dx: 0, dz: 1, high: 1, far: 2, sprayed: false, splashed: false, heard: false, id: i }));
+  const fish = Array.from({ length: FISH }, (_, i) => ({ wait: 0, t: 0, T: 1, on: false, x: 0, z: 0, dx: 0, dz: 1, high: 1, far: 2, sprayed: false, splashed: false, heard: false, search: 0, id: i }));
 
   let clock = 0, lastTime = 0, shownFlocks = FLOCKS, shownFlies = BUTTERFLIES, shownFish = FISH;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Euler(0, 0, 0, 'YXZ'), s = new THREE.Vector3(), at = new THREE.Vector3();
@@ -324,19 +338,19 @@ export function makeLife(kit, grassAt, flowers) {
   // A jump the camera can see when the hero is near water, else one near the hero, else anywhere; its whole arc
   // over water, and when seen, no cliff between the eye and it.
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Vector3();
-  const wet = (x, z) => height(x, z) < -.5;
+  const wet = (x, z) => ground(x, z) < -.5;
   // Nothing between the eye and a point (x, y, z): the line is probed every half metre, so a cliff lip counts;
   // over the grass it must pass a metre up, and stones and trees (3 m high) stand in its way too.
   const standing = COLLIDERS.filter(c => !c.box);
   function clear(eye, x, y, z) {
     const dx = x - eye.x, dz = z - eye.z, n = Math.ceil(Math.hypot(dx, dz) / .5);
     for (let i = 1; i < n; i++) {
-      const t = i / n, h = height(eye.x + dx * t, eye.z + dz * t);
+      const t = i / n, h = ground(eye.x + dx * t, eye.z + dz * t);
       if (h + (h > 1.3 ? 1 : 0) > eye.y + (y - eye.y) * t) return false;      // sand and rock below 1.3 m grow no grass
     }
     for (const c of standing) {
       const t = clamp(((c.x - eye.x) * dx + (c.z - eye.z) * dz) / (dx * dx + dz * dz), 0, 1);
-      if (Math.hypot(eye.x + dx * t - c.x, eye.z + dz * t - c.z) < c.r * 1.6 + .3 && eye.y + (y - eye.y) * t < height(c.x, c.z) + 3) return false;
+      if (Math.hypot(eye.x + dx * t - c.x, eye.z + dz * t - c.z) < c.r * 1.6 + .3 && eye.y + (y - eye.y) * t < ground(c.x, c.z) + 3) return false;
     }
     return true;
   }
@@ -349,30 +363,35 @@ export function makeLife(kit, grassAt, flowers) {
     Object.assign(f, { on: true, t: 0, T: .75 + random() * .3, x, z, dx, dz, far, high, sprayed: false, splashed: false, heard: near });
     return true;
   }
+  // The search for a jump is spread over a few frames, a handful of probes in each, so no frame pays for all of it.
   function leap(f, hero, camera) {
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
     const eye = camera.position, within = (x, z) => { const d = Math.hypot(x - hero.x, z - hero.z); return d > 7 && d < 35; };
-    // First the water the picture shows: a point of the screen, followed down to the sea; here the coast
-    // may be 20 m away, as water seen from above a beach lies further out. (From the high west edge even that is
-    // hidden behind the cliff's lip: there a jump is heard, not seen.)
-    for (let i = 0; i < 40; i++) {
-      probe.set((random() - .5) * 1.8, -.9 + random() * 1.5, .5).unproject(camera).sub(eye);
-      if (probe.y > -.02) continue;
-      const t = (SEA - eye.y) / probe.y, x = eye.x + probe.x * t, z = eye.z + probe.z * t;
-      if (within(x, z) && shoreWater(x, z, 20) && arc(f, x, z, true, eye)) return;
+    const stage = f.search++;
+    if (stage < 5) {
+      // First the water the picture shows: a point of the screen, followed down to the sea; here the coast
+      // may be 20 m away, as water seen from above a beach lies further out. (From the high west edge even that
+      // is hidden behind the cliff's lip: there a jump is heard, not seen.)
+      for (let i = 0; i < 8; i++) {
+        probe.set((random() - .5) * 1.8, -.9 + random() * 1.5, .5).unproject(camera).sub(eye);
+        if (probe.y > -.02) continue;
+        const t = (SEA - eye.y) / probe.y, x = eye.x + probe.x * t, z = eye.z + probe.z * t;
+        if (within(x, z) && shoreWater(x, z, 20, ground) && arc(f, x, z, true, eye)) { f.search = 0; return; }
+      }
+      return;
     }
     // Then the shore spots near the hero, those in view first; then any.
-    const near = spots.filter(p => within(p.x, p.z));
-    for (const [pool, eyeOn] of [[near, eye], [near.length ? near : spots, null]]) {
-      if (!pool.length) continue;
-      for (let i = 0; i < 12; i++) {
-        const p = pool[Math.floor(random() * pool.length)];
-        if (arc(f, p.x + (random() - .5) * 1.5, p.z + (random() - .5) * 1.5, near.length > 0, eyeOn)) return;
-      }
+    const near = spots.filter(p => within(p.x, p.z)), pool = stage === 5 ? near : near.length ? near : spots;
+    for (let i = 0; i < 12 && pool.length; i++) {
+      const p = pool[Math.floor(random() * pool.length)];
+      if (arc(f, p.x + (random() - .5) * 1.5, p.z + (random() - .5) * 1.5, near.length > 0, stage === 5 ? eye : null)) { f.search = 0; return; }
     }
+    if (stage === 5) return;
+    f.search = 0;
     f.wait = 1;                                              // no fair arc this time: ask again in a second
   }
+
 
   function live(dt, hero, camera) {
     clock += dt;
@@ -457,7 +476,7 @@ export function makeLife(kit, grassAt, flowers) {
       settle(flock);
     }
     for (const b of butterflies) { b.off.set(0, 0, 0); b.v.set(0, 0, 0); flutter(b); }
-    for (const f of fish) { f.on = false; f.wait = 5 + random() * 15; }
+    for (const f of fish) { f.on = false; f.search = 0; f.wait = 5 + random() * 15; }
     draw();
   }
   begin();                                                   // so the quality pictures before the first show have them in place

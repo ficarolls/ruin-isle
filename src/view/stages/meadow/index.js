@@ -52,7 +52,7 @@ export async function build(kit, { ruins: file }, breathe) {
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
   const islands = await makeFarIslands(toon, breathe, kit.phone), sea = makeSea(), sky = makeSky(renderer, mood, kit.phone);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
-  const life = makeLife(kit, grassAt, flowers);
+  const life = makeLife(kit, landscape, flowers);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
   group.add(floor.group, grass.group, flowers, trees, ruins.group, statue.group, sky.dome, sea, islands, light.group, shore.group, life.group);
   group.updateMatrixWorld(true);

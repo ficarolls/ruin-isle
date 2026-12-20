@@ -25,7 +25,7 @@ test('a flock that flies off lands at least 10 m from the hero, and still frames
   const { toon } = await import('../src/view/light.js');
   const cues = [], kit = { toon, effects: { bits: { add() {} } }, cue: e => cues.push(e) };
   const flowers = { userData: { sample: [] } };
-  const life = makeLife(kit, grassAt, flowers);
+  const life = makeLife(kit, await world, flowers);
   const camera = new THREE.PerspectiveCamera(48, 16 / 9, .1, 400);
   const hero = new THREE.Vector3(), run = { hero, stepName: 'grass' };
   const frame = { dt: 1 / 60, time: 0, tier: { index: 3 }, hero, camera };
@@ -79,7 +79,7 @@ test('fish jump in water off the west and south shores, never by the east sea st
   const { grassAt } = await world;
   const { toon } = await import('../src/view/light.js');
   const splashes = [], kit = { toon, effects: { bits: { add() {} } }, cue: e => e.type === 'splash' && splashes.push(e) };
-  const life = makeLife(kit, grassAt, { userData: { sample: [] } });
+  const life = makeLife(kit, await world, { userData: { sample: [] } });
   const hero = new THREE.Vector3(), run = { hero, stepName: 'grass' }, frame = { dt: 1 / 15, time: 0, tier: { index: 3 }, hero };
   life.reset(run, true);
   for (const aspect of [16 / 9, 390 / 844]) for (const [x, z] of [[-11.5, 106.5], [-22, 76], [-12, 86], [0, -25], [-18, 30], [8, 60]]) for (let yaw = 0; yaw < 6.28; yaw += 1.57) {
