@@ -18,14 +18,6 @@ test.before(() => {
 });
 test.after(() => { delete globalThis.document; });
 
-test('Seeker chooses the nearest unopened chest inside its range', () => {
-  assert.equal(seekerTarget(hero, chests, [], 20), chests[1]);
-  assert.equal(seekerTarget(hero, chests, ['stones'], 20), chests[0]);
-  assert.equal(seekerTarget(hero, chests, ['stones', 'tower'], 20), undefined);
-  assert.equal(seekerTarget(hero, chests, chests.map(chest => chest.name), 20), undefined);
-  assert.equal(seekerTarget(hero, [], [], 20), undefined);
-});
-
 test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   const view = makeBushes({ toon: () => new THREE.MeshBasicMaterial(), effects: {}, cue() {} });
   const plants = view.group.getObjectByName('Bushes'), stumps = view.group.getObjectByName('Bush stumps');
@@ -59,7 +51,12 @@ test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   assert.equal(hearts.visible, false);
 });
 
-test('Seeker rings only on live ticks and waits four seconds before ringing again', t => {
+test('Seeker aims at the nearest unopened chest, rings only on live ticks and waits four seconds', t => {
+  assert.equal(seekerTarget(hero, chests, [], 20), chests[1]);
+  assert.equal(seekerTarget(hero, chests, ['stones'], 20), chests[0]);
+  assert.equal(seekerTarget(hero, chests, ['stones', 'tower'], 20), undefined);
+  assert.equal(seekerTarget(hero, chests, chests.map(chest => chest.name), 20), undefined);
+  assert.equal(seekerTarget(hero, [], [], 20), undefined);
   const cues = [], lights = [];
   const old = meadow.secretChests;
   t.after(() => { meadow.secretChests = old; });

@@ -41,6 +41,9 @@ function options(args) {
   if ((!selected && !levelBots) || allLevels) opts.levels = Object.keys(LEVELS);
   opts.levelBots = levelBots ?? travelling;
   if (opts.quick && !opts.explicitSeeds) opts.seedCount = 3;
+  if (opts.loadouts.length === 1 && !loadoutFights(opts).length) {
+    throw new Error(`--loadout needs one of the loadout fights: ${LOADOUT_FIGHTS.join(', ')}`);
+  }
   return opts;
 }
 
