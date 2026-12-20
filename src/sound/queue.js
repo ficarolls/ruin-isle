@@ -39,10 +39,25 @@ async function noise(pace, measure) {
   return buffer;
 }
 
+// Every file is asked for at once, when the queue is made: one after another, a phone waited on each in turn and
+// heard its sounds many seconds late. The queue still decodes them in its order.
+const fetched = new Map();
+function fetchFile(file) {
+  if (!fetched.has(file)) {
+    const bytes = fetch(`./sound/${file}`).then(response => {
+      if (!response.ok) throw new Error(`Sound file ${file} is unavailable`);
+      return response.arrayBuffer();
+    });
+    bytes.catch(() => {});
+    fetched.set(file, bytes);
+  }
+  return fetched.get(file);
+}
+
 async function load(engine, file) {
-  const response = await fetch(`./sound/${file}`);
-  if (!response.ok) throw new Error(`Sound file ${file} is unavailable`);
-  return engine.decode(await response.arrayBuffer());
+  const bytes = fetchFile(file);
+  fetched.delete(file);                                    // decoding takes the bytes: a second load fetches again
+  return engine.decode(await bytes);
 }
 
 async function renderJob(engine, name, recipe, pace, measure) {
@@ -58,6 +73,7 @@ async function renderJob(engine, name, recipe, pace, measure) {
 }
 
 export function createQueue(engine, onReady) {
+  for (const file of Object.values(FILES)) fetchFile(file);
   const jobs = new Map([[AMBIENCE_NOISE, null], ...Object.entries(RECIPES), ...Object.entries(PARTS)]);
   for (const name of Object.keys(FILES)) if (!jobs.has(name)) jobs.set(name, null);
   let running = false, wanted, surface = 'Grass', area = 'meadow', longest = 0, waiters = [];

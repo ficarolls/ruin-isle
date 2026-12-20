@@ -6,9 +6,11 @@
 steps: the unpacked pack from https://kenney.nl/assets/impact-sounds.
 freesound: a folder with the Freesound downloads named in FREESOUND, as Freesound names them.
 
-Every file is mono 48 kHz WAV, starts on its sound and is levelled to the loudness of the sound
+Every file is mono 48 kHz, starts on its sound and is levelled to the loudness of the sound
 it replaces (tools/listen.py shows both). Loops for rain, wind and sea are cut from the calmest
 stretch of the recording and crossfaded into themselves, so they repeat without a seam.
+The Freesound ones are Ogg Vorbis, a tenth of the WAV (a phone fetches them before it hears them): Vorbis keeps
+every sample, so a loop still lasts exactly its 16 s. The short steps stay WAV.
 """
 import subprocess
 import sys
@@ -51,8 +53,9 @@ def decode(path, extra=''):
 
 def write(samples, target):
     pcm = (np.clip(samples, -1, 1) * 32767).astype('<i2').tobytes()
+    codec = ['-c:a', 'libvorbis', '-q:a', '5'] if target.suffix == '.ogg' else ['-c:a', 'pcm_s16le']
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-',
-                    '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-c:a', 'pcm_s16le', str(target)],
+                    '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', *codec, str(target)],
                    input=pcm, check=True)
 
 
@@ -159,7 +162,7 @@ def freesound(folder):
         x = level(x, loudness)
         if np.abs(x).max() > .89:
             x *= .89 / np.abs(x).max()   # under -1 dBFS, whatever the loudness asked
-        write(x, OUT / f'{name}.wav')
+        write(x, OUT / f'{name}.ogg')
         print(f'{name}: {len(x) / RATE:.2f} s, {lufs(x):.1f} LUFS, from Freesound {number}')
 
 
