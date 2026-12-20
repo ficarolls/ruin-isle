@@ -154,14 +154,17 @@ function makeBody(kit, kinds) {
 
 // ---------------------------------------------------------------- the module
 /** The island's height from the grid the ground was built from, bilinear: far cheaper than height() each frame.
- *  Outside the grid, height() itself. Life stays north of the ruin's floor (z > 6), so no FLOOR case. */
+ *  Where a cell is steep (its corners .2 m apart or more), and outside the grid, height() itself, so nothing sinks
+ *  or floats on a slope. Life stays north of the ruin's floor (z > 6), so no FLOOR case. */
 export function gridHeight(heights) {
   const w = AREA.w / STEP, h = AREA.d / STEP, row = w + 1;
   return (x, z) => {
     const u = (x - AREA.x0) / STEP, v = (z - AREA.z0) / STEP;
     if (!(u >= 0 && v >= 0 && u < w && v < h)) return height(x, z);
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, k = j * row + i;
-    const a = heights[k] + (heights[k + 1] - heights[k]) * fu, b = heights[k + row] + (heights[k + row + 1] - heights[k + row]) * fu;
+    const h00 = heights[k], h10 = heights[k + 1], h01 = heights[k + row], h11 = heights[k + row + 1];
+    if (Math.max(h00, h10, h01, h11) - Math.min(h00, h10, h01, h11) >= .2) return height(x, z);
+    const a = h00 + (h10 - h00) * fu, b = h01 + (h11 - h01) * fu;
     return a + (b - a) * fv;
   };
 }
