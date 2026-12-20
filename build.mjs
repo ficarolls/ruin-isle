@@ -1,6 +1,6 @@
 import * as esbuild from 'esbuild';
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
-import { FORMATS } from './src/sound/files.js';
+import { FORMATS, MUSIC_PIECE } from './src/sound/files.js';
 
 // `--lab` adds the controls of tools/play.py and builds next to the game, never into it: dist/ stays what a player gets.
 const lab = process.argv.includes('--lab'), dist = lab ? 'dist-lab' : 'dist';
@@ -19,12 +19,18 @@ for (const [pack, file] of [['three', 'three.txt'], ['@fontsource/almendra', 'al
 await cp(path('CREDITS.md'), path(`${dist}/licenses/credits.txt`));
 const options = {
   absWorkingDir: new URL('.', root).pathname.replace(/^\/(\w:)/, '$1'), bundle: true, minify: true, format: 'esm', target: 'es2022',
-  outdir: dist, define: { LAB: String(lab), 'globalThis.SOUND_FILES': JSON.stringify(await soundFiles()) }
+  outdir: dist, define: { LAB: String(lab), 'globalThis.SOUND_FILES': JSON.stringify(await soundFiles()),
+    'globalThis.MUSIC_FILES': JSON.stringify(await musicFiles()) }
 };
 // Recorded sounds the game may load, so that dropping a file into public/sound/ is enough.
 async function soundFiles() {
   const files = await readdir(path('public/sound/')).catch(() => []);
   return files.filter(file => FORMATS.some(format => file.endsWith(format))).sort();
+}
+// The pieces of the music loops in public/music/, the same way.
+async function musicFiles() {
+  const files = await readdir(path('public/music/'), { recursive: true }).catch(() => []);
+  return files.map(file => file.replaceAll('\\', '/')).filter(file => MUSIC_PIECE.test(file)).sort();
 }
 await esbuild.build({ ...options, entryPoints: ['src/main.js'] });
 // Files of their own that main.js asks for by name, so a normal visit neither waits for them nor loads them.

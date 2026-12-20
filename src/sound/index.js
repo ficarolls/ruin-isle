@@ -35,6 +35,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     const built = engine.open;
     engine.unlock(trusted);
     if (!built && engine.open) score.apply(true);
+    if (trusted) score.music?.prime();
     queue.start();
   }
   function scene(name, opts) {
@@ -138,6 +139,6 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   }
   return { unlock, scene, event, air, hidden, reset,
     get state() { return engine.state; },
-    slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,
+    music: () => score.music?.state() ?? {}, slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,
     volume: engine.volume, paused: engine.paused, meter: engine.meter, memory: engine.memory, slowest: queue.slowest, settled: queue.settled };
 }

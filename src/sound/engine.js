@@ -109,7 +109,7 @@ export function createEngine(makeContext) {
         }
       }
     }
-    return { master, under, limiter, effectsVolume, musicVolume, worldFade, musicFade };
+    return { master, under, limiter, effectsVolume, musicVolume, worldFade, musicFade, bus };
   }
 
   function updateState() {
@@ -135,7 +135,12 @@ export function createEngine(makeContext) {
         try { navigator.audioSession.type = 'playback'; } catch { /* An older session API: the switch decides. */ }
       }
       try {
-        context = makeContext ? makeContext() : new Audio({ latencyHint: 'interactive' });
+        // At 48 kHz, the rate of the music, its pieces join to the sample; the browser fits the output to the device.
+        if (makeContext) context = makeContext();
+        else {
+          try { context = new Audio({ latencyHint: 'interactive', sampleRate: 48000 }); }
+          catch { context = new Audio({ latencyHint: 'interactive' }); }
+        }
         offline = typeof context.startRendering === 'function';
         graph = build();
         context.onstatechange = updateState;
@@ -406,7 +411,26 @@ export function createEngine(makeContext) {
     }
   }
 
-  return { unlock, play, musicPart, drop, paused, hidden, volume, air, swell, under, meter, keep, now,
+  // A recorded music track: its own level into the music bus, silent at first, and its decoded pieces played end to
+  // end at exact times (music.js). They stay out of the PCM budget: music.js keeps two pieces of each track.
+  function track() {
+    if (!graph) return null;
+    const level = context.createGain();
+    level.gain.value = 0;
+    level.connect(graph.bus.music);
+    return {
+      gain: level.gain,
+      play(buffer, at) {
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(level);
+        source.start(at);
+        return source;
+      }
+    };
+  }
+
+  return { unlock, play, musicPart, track, drop, paused, hidden, volume, air, swell, under, meter, keep, now,
     get state() { return state; }, get open() { return !!graph; }, get quiet() { return isPaused || isHidden; },
     decode: data => context.decodeAudioData(data), memory: () => bytes, ready: name => buffers.has(name),
     buffer: name => buffers.get(name), heard: () => ({ ...heard }) };

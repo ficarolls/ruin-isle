@@ -21,9 +21,10 @@ def render_all():
         file = (ROOT / path.lstrip('/')).resolve()
         if file.is_relative_to(ROOT / 'src') and file.is_file():
             route.fulfill(path=file, content_type='text/javascript')
-        elif path.startswith('/sound/'):
+        elif path.startswith('/sound/') or path.startswith('/music/'):
             asset = (ROOT / 'public' / path.lstrip('/')).resolve()
-            if asset.is_relative_to(ROOT / 'public' / 'sound') and asset.is_file():
+            folder = ROOT / 'public' / path.split('/')[1]
+            if asset.is_relative_to(folder) and asset.is_file():
                 route.fulfill(path=asset)
             else:
                 route.fulfill(status=404)
@@ -39,6 +40,8 @@ def render_all():
         formats = ('.wav', '.m4a', '.mp3')
         files = sorted(f.name for f in (ROOT / 'public' / 'sound').glob('*') if f.suffix in formats)
         page.evaluate('files => { globalThis.SOUND_FILES = files; }', files)
+        music = sorted(f'{f.parent.name}/{f.name}' for f in (ROOT / 'public' / 'music').glob('*/*.ogg'))
+        page.evaluate('files => { globalThis.MUSIC_FILES = files; }', music)
         rows = page.evaluate("async () => (await import('/src/sound/listen.js')).renderAll()")
         browser.close()
         return rows
@@ -63,6 +66,8 @@ def main():
                 errors.append('silence: peak must be below -60 dBFS')
         elif not peak > -40:
             errors.append(f'{name}: peak must be above -40 dBFS')
+        if row['kind'] == 'music' and silence >= .05:
+            errors.append(f'{name}: a gap in the loop')
         if row['kind'] == 'effect':
             if peak <= -30:
                 errors.append(f'{name}: peak at or below -30 dBFS')

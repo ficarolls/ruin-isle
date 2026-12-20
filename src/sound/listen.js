@@ -1,6 +1,6 @@
 import { AMBIENCE_NOISE, createEngine, layers } from './engine.js';
 import { RECIPES, SOUNDS } from './effects.js';
-import { FILES } from './files.js';
+import { FILES, MUSIC } from './files.js';
 import { createQueue } from './queue.js';
 import { PARTS, SCENES, createScore } from './score.js';
 import { db } from './synth.js';
@@ -97,6 +97,16 @@ export async function renderAll() {
   const bank = makeEngine(.05);
   await createQueue(bank.engine).drain();
   await bank.context.startRendering();
+  // Every piece of every music loop, decoded here; the game decodes each when it is due.
+  const music = {};
+  for (const [name, files] of Object.entries(MUSIC)) {
+    music[name] = [];
+    for (const file of files) {
+      const response = await fetch(`./music/${file}`);
+      if (!response.ok) throw new Error(`Music ${file} is unavailable`);
+      music[name].push(await bank.context.decodeAudioData(await response.arrayBuffer()));
+    }
+  }
   const output = [];
 
   async function capture(name, kind, seconds, render, leadIn = 0) {
@@ -115,7 +125,7 @@ export async function renderAll() {
     for (const part of Object.keys(SCENES[name].parts)) {
       if (PARTS[part]) load(part);
     }
-    const score = createScore(engine);
+    const score = createScore(engine, { piece: (track, index) => music[track][index] });
     score.scene(name, { fires, now: true });
     score.air(0);
   }
@@ -123,6 +133,16 @@ export async function renderAll() {
     await capture(name, 'scene', 16, (engine, load) => scene(engine, load, name, 4));
   }
   await capture('hush-2', 'scene', 16, (engine, load) => scene(engine, load, 'hush', 2));
+  // Each music loop alone across its seam, as the game joins its pieces: the last piece, then the first two.
+  for (const [name, pieces] of Object.entries(music)) {
+    const order = [pieces.at(-1), pieces[0], pieces[1]];
+    await capture(`music-${name}`, 'music', order.reduce((sum, b) => sum + b.duration, 0), engine => {
+      const track = engine.track();
+      track.gain.setValueAtTime(1, 0);
+      let at = 0;
+      for (const buffer of order) { track.play(buffer, at); at += buffer.duration; }
+    });
+  }
   // Each ambience layer alone, at the swell the storm gives it: 16 s, so a recorded loop is heard across its seam.
   const swell = { wind: .16, rain: .84, sea: .73 };
   for (const name of layers) {
