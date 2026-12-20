@@ -82,6 +82,14 @@
 | Зеркала | `sim.test.js`: «the mirror trace…»; `check.py` |
 | Ворота | `sim.test.js`; `sim-temple.test.js` (двор и дым) |
 | Сундуки и каждый подарок | `sim.test.js`: «cards freeze offers…»; `check.py`; `smoke` |
+| Кусты | `sim-meadow-life.test.js`: место, срез, стена, твёрдость, повтор и смена шага; три старые записи |
+| Сердце из куста | `sim-meadow-life.test.js`: зерно, шанс, касание, срок, прыжок, повтор и смертельный удар |
+| Сундуки по имени | `sim-meadow-life.test.js`: старый пул, пятый сундук, ворота и испорченное сохранение |
+| Ward Stone | `sim-meadow-life.test.js`: удар, защита, повторный удар, падение и пролог |
+| Fleet Foot | `sim-meadow-life.test.js`: два рывка через 30 шагов (обычно 54) |
+| Green Luck | `sim-meadow-life.test.js`: шанс сердца из куста и врага; здоровье героя |
+| Seeker's Chime | `sim-meadow-life.test.js`: выбор и сохранение подарка; свет и звон — проверка задачи 6.4 |
+| Бой с подарками | `npm run fights`: 0, 2 и 5 подарков в боях двух волн двора и со Стражем |
 | Осыпь лестницы и молния, с которой она начинается | `sim-temple.test.js`: «the stairs crumble…» |
 | Четыре огня | `sim-temple.test.js`: «a careful player and a clumsy one…» |
 | Пролог от лестницы до моря | `sim-temple.test.js`; `fights`: уровень `temple`; `check.py temple ftue` |

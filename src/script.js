@@ -25,9 +25,15 @@ export function dropPresses(run) {
   run.buffer = { strike: false, dash: false, jump: 0 };
 }
 
-export function offer(run, events) {
+export function dropHeart(run, id, { x, z }, events) {
+  run.pickups.push({ id, x, z, until: run.tick + run.tuning.pickup.life });
+  events.push({ type: 'heartDrop', id, x, z });
+}
+
+export function offer(run, events, chest = 'small') {
   run.status = 'choosing';
-  run.offer = deal(run.seed, run.cards);
+  run.offerFrom = chest;
+  run.offer = deal(run.seed, run.cards, chest, run.gifts);
   dropPresses(run);
   events.push({ type: 'offer' });
 }

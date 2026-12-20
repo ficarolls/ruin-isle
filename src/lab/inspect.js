@@ -13,7 +13,7 @@ const SEPARATION = .12;
 // for a whole tell. A few centimetres of overlap cannot be seen; more than this can.
 const CROWD = .1;
 const shape = ['kind', 'x', 'z', 'fx', 'fz', 'r', 'half', 'length', 'width', 'travel', 'low', 'forced', 'index', 'total', 'due', 'cast', 'enemyId'];
-const changing = ['tick', 'stepTick', 'nextId', 'downTick', 'freeze', 'pace', 'hero', 'enemies', 'marks', 'projectiles', 'solids', 'story', 'stats', 'lastImpact', 'gateTick'];
+const changing = ['tick', 'stepTick', 'nextId', 'downTick', 'freeze', 'pace', 'hero', 'enemies', 'marks', 'projectiles', 'pickups', 'solids', 'story', 'stats', 'lastImpact', 'gateTick'];
 
 const light = {
   spawn: ['move', 'tell', 'flinch', 'dead'], move: ['tell', 'flinch', 'dead'], tell: ['strike', 'flinch', 'dead'],

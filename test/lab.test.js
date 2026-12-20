@@ -92,7 +92,7 @@ test('a recording replays tick for tick', t => {
   for (const level of ['meadow', 'temple']) {
     const run = createRun({ level, seed: 3 });
     // The temple has no chest, so start its recording with a real offer already open.
-    if (level === 'temple') offer(run, []);
+    if (level === 'temple') offer(run, [], 'small');
     const full = createRecorder(run), rolling = createRecorder(run, { rolling: true });
     const game = { run }, lab = createLab(game);
     const events = [], memory = newMemory(run.seed);

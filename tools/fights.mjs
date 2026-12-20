@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { BOTS, BOT_NAMES } from '../src/lab/bots.js';
-import { FIGHTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
+import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
 import { LEVELS } from '../src/levels/index.js';
 
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
@@ -51,7 +51,7 @@ const span = ({ median, min, max }) => `${fmt(median)} [${fmt(min)}–${fmt(max)
 const seeds = n => Array.from({ length: n }, (_, i) => i + 1);
 
 function runFights(opts, numbers) {
-  const fights = [], levels = [], faults = [], limits = [], seen = {}, missing = [];
+  const fights = [], levels = [], loadouts = [], faults = [], limits = [], seen = {}, missing = [];
   function store(result, scenario, bot, seed) {
     for (const fault of result.faults) faults.push({ scenario, bot, seed, ...fault });
     for (const [key, hits] of Object.entries(result.seen ?? {})) seen[key] = (seen[key] ?? 0) + hits;
@@ -80,7 +80,18 @@ function runFights(opts, numbers) {
       levels.push({ level, bot, runs });
     }
   }
-  return { seedCount: opts.seedCount, fights, levels, seen, missing, faults, limits };
+  // Fixed loadouts isolate the effect of gifts at the three main meadow battles.
+  for (const name of opts.fights.filter(name => ['court-wave-1', 'court-wave-2', 'story-warden'].includes(name))) {
+    for (const bot of opts.bots) for (const [count, loadout] of Object.entries(LOADOUTS)) {
+      const runs = numbers.map(seed => {
+        const r = playFight(name, bot, seed, { loadout });
+        store(r, name + ' (' + count + ' gifts)', bot, seed);
+        return { seed, ...r };
+      });
+      loadouts.push({ name, bot, count: Number(count), runs });
+    }
+  }
+  return { seedCount: opts.seedCount, fights, levels, loadouts, seen, missing, faults, limits };
 }
 
 function summarize(report) {
@@ -100,6 +111,10 @@ function summarize(report) {
     row.wins = row.runs.filter(r => r.won).length;
     row.total = measure(row.runs.map(r => r.seconds));
     row.beats = Object.fromEntries(LEVELS[row.level].steps.map(step => [step, measure(row.runs.map(r => r.beats[step]))]));
+  }
+  for (const row of report.loadouts) {
+    row.wins = row.runs.filter(r => r.won).length;
+    row.taken = mean(row.runs.map(r => r.taken));
   }
   return report;
 }
@@ -124,7 +139,7 @@ async function runMatrix(opts) {
     Math.floor(i * numbers.length / lanes), Math.floor((i + 1) * numbers.length / lanes)));
   const [report, ...rest] = await Promise.all(groups.map(group => runWorker(opts, group)));
   for (const other of rest) {
-    for (const key of ['fights', 'levels']) report[key].forEach((row, i) => row.runs.push(...other[key][i].runs));
+    for (const key of ['fights', 'levels', 'loadouts']) report[key].forEach((row, i) => row.runs.push(...other[key][i].runs));
     report.faults.push(...other.faults);
     report.limits.push(...other.limits);
     for (const [key, count] of Object.entries(other.seen)) report.seen[key] = (report.seen[key] ?? 0) + count;
@@ -140,6 +155,13 @@ function print(report) {
   for (const row of levels) {
     const cells = Object.entries(row.beats).map(([name, time]) => `${name} ${span(time)}`);
     console.log(`${row.level.padEnd(7)} ${row.bot.padEnd(8)} ${row.wins}/${seedCount}  ${cells.join('  ')}  total ${span(row.total)}`);
+  }
+  if (report.loadouts.length) {
+    console.log('\nFixed gift loadouts (wins and mean damage in hearts)');
+    for (const count of Object.keys(LOADOUTS).map(Number)) {
+      const runs = report.loadouts.filter(row => row.count === count).flatMap(row => row.runs);
+      console.log(`  ${count} gifts: ${runs.filter(r => r.won).length}/${runs.length} wins, ${fmt(mean(runs.map(r => r.taken)))} damage`);
+    }
   }
   console.log('\nMoves seen');
   for (const [key, count] of Object.entries(seen).sort()) if (!key.includes('>')) console.log(`  ${key} ${count}`);

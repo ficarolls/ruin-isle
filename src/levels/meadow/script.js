@@ -1,6 +1,6 @@
-import { deal } from '../../cards.js';
+import { CHESTS, deal, seeded } from '../../cards.js';
 import { addEnemy, body, clearRay, distance, position, touches } from '../../enemies.js';
-import { changeStep, gate as setGate, heal, offer } from '../../script.js';
+import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../script.js';
 import { ground, PLACES } from './land.js';
 import { initialMirrors, trace } from './puzzle.js';
 
@@ -14,12 +14,20 @@ function start(step, from) {
   return PLACES[step] ?? (step === 'grass' ? PLACES.start : PLACES.warden);
 }
 
+const solidCache = new WeakMap();
+const BUSH_SALT = 0x2d781ac3;
+
 function solids(run) {
+  const statue = !reached(run.stepName, 'warden') || run.enemies.some(e => e.state === 'wake');
+  const big = ['rising', 'shut'].includes(run.story.chests.big);
+  const { cut } = run.story;
+  const old = solidCache.get(run);
+  if (old && old.statue === statue && old.big === big && old.cut === cut && old.count === cut.length) return old.solids;
   const solids = [];
-  if (!reached(run.stepName, 'warden') || run.enemies.some(e => e.state === 'wake')) {
-    solids.push({ ...PLACES.statue, r: 1, name: 'statue' });
-  }
-  if (['rising', 'shut'].includes(run.story.chests.big)) solids.push({ ...PLACES.bigChest, r: .9 });
+  if (statue) solids.push({ ...PLACES.statue, r: 1, name: 'statue' });
+  if (big) solids.push({ ...PLACES.bigChest, r: .9 });
+  solids.push(...PLACES.bushes.filter(bush => !cut.includes(bush.id)));
+  solidCache.set(run, { statue, big, cut, count: cut.length, solids });
   return solids;
 }
 
@@ -32,6 +40,7 @@ function spawnWave(run, index, events) {
 }
 
 function setup(run, step, events) {
+  run.story.cut = [];
   run.story.stageAt = null;
   run.story.wave = 0;
   if (step === 'grass') {
@@ -49,40 +58,44 @@ function story(run, { firstVisit, checkpoint }) {
   const { seed, stepName: step } = run;
   const solved = checkpoint?.solved ?? reached(step, 'court');
   if (!checkpoint && solved) {
-    run.cards.push(deal(seed, run.cards)[0]);
-    if (reached(step, 'warden')) run.cards.push(deal(seed, run.cards)[0]);
+    run.cards.push(deal(seed, run.cards, 'small', run.gifts)[0]);
+    if (reached(step, 'warden')) run.cards.push(deal(seed, run.cards, 'big', run.gifts)[0]);
   }
   // The gentle first puzzle stays gentle when a checkpoint brings it back.
   const gentle = !solved && (checkpoint ? checkpoint.gentle : firstVisit);
   const mirrors = solved ? { A: 7, B: 3 } : initialMirrors(seed, gentle);
+  const chests = checkpoint?.chests ?? { small: solved ? 'open' : 'shut', big: reached(step, 'warden') ? 'gone' : 'hidden' };
   run.gates = {
     front: solved ? 'open' : 'shut',
-    court: step === 'puzzle' && run.cards.length ? 'open' : 'shut',
+    court: step === 'puzzle' && chests.small === 'open' ? 'open' : 'shut',
     far: step === 'end' ? 'open' : 'shut'
   };
   run.gateTick = clock(['front', 'court', 'far']);
   return {
     mirrors, mirrorTick: clock(['A', 'B']), beam: trace(mirrors, run.gates), solved,
-    chests: checkpoint?.chests ?? { small: solved ? 'open' : 'shut', big: reached(step, 'warden') ? 'gone' : 'hidden' },
+    chests, found: checkpoint?.found ?? [],
     chestTick: clock(['small', 'big']), wave: 0, stageAt: null, mirrorSwing: 0, gentle
   };
 }
 
 // A chest counts as opened once its card is taken.
-const chestsOf = ({ length }) => ({ small: length ? 'open' : 'shut', big: length === 2 ? 'gone' : 'hidden' });
-
 function keep(run) {
-  return { solved: run.story.solved, gentle: run.story.gentle && !run.story.solved, chests: chestsOf(run.cards) };
+  const { solved, gentle, chests, found } = run.story;
+  const small = chests.small === 'open' && run.offerFrom !== 'small' ? 'open' : 'shut';
+  const big = chests.big === 'gone' ? 'gone' : 'hidden';
+  return { solved, gentle: gentle && !solved, chests: { small, big }, found: [...found] };
 }
 
-function kept({ step, cards, solved, gentle = false, chests }) {
-  const { length } = cards;
+function kept({ step, cards, solved, gentle = false, chests, found = [] }) {
   if (typeof solved !== 'boolean' || typeof gentle !== 'boolean' || gentle && solved || !chests || typeof chests !== 'object' || Array.isArray(chests)) return null;
+  if (!Array.isArray(found) || new Set(found).size !== found.length || found.some(name => !CHESTS.slice(2).includes(name))) return null;
+  const { small, big } = chests;
+  if (!['open', 'shut'].includes(small) || !['gone', 'hidden'].includes(big) || big === 'gone' && small !== 'open') return null;
+  const length = Number(small === 'open') + Number(big === 'gone');
   const min = reached(step, 'warden') ? 2 : reached(step, 'court') ? 1 : 0;
   const max = reached(step, 'court') ? 2 : step === 'puzzle' ? 1 : 0;
-  if (length < min || length > max || !solved && length || step === 'grass' && solved) return null;
-  const { small, big } = chestsOf(cards);
-  return chests.small === small && chests.big === big ? { solved, gentle, chests: { small, big } } : null;
+  if (length < min || length > max || !solved && length || step === 'grass' && solved || cards.length !== length + found.length) return null;
+  return { solved, gentle, chests: { small, big }, found: [...found] };
 }
 
 function gate(run, name, value, events) {
@@ -95,19 +108,23 @@ function openChest(run, which, point, events) {
   run.story.chests[which] = 'open';
   run.story.chestTick[which] = 0;
   events.push({ type: 'chest', which, ...position(point) });
-  offer(run, events);
+  offer(run, events, which);
 }
 
-function onChoose(run, id, events) {
+function onChoose(run, id, events, chest) {
   if (id === 'heart') {
     run.hero.maxHearts += run.tuning.cards.heart;
     heal(run, run.tuning.cards.heart, events);
   }
-  if (run.cards.length === 1) gate(run, 'court', 'open', events);
-  else {
+  if (chest === 'small') {
+    run.story.chests.small = 'open';
+    gate(run, 'court', 'open', events);
+  } else if (chest === 'big') {
     run.story.chests.big = 'gone';
     run.story.chestTick.big = 0;
     run.story.stageAt = run.tick + run.tuning.stage.wakePause;
+  } else if (CHESTS.slice(2).includes(chest) && !run.story.found.includes(chest)) {
+    run.story.found.push(chest);
   }
 }
 
@@ -123,7 +140,7 @@ function update(run, events) {
   if (run.stepName === 'puzzle') {
     if (run.gates.front === 'open' && run.story.chests.small === 'shut' && distance(hero, PLACES.chest) <= stage.chestReach) {
       openChest(run, 'small', PLACES.chest, events);
-    } else if (run.cards.length && hero.z < PLACES.courtLine) {
+    } else if (run.story.chests.small === 'open' && hero.z < PLACES.courtLine) {
       changeStep(run, 'court', events);
       gate(run, 'court', 'shut', events);
       run.enemies = [];
@@ -187,6 +204,17 @@ function aim(run, shape) {
 }
 
 function contact(run, shape, events) {
+  const cut = run.story.cut;
+  for (const bush of PLACES.bushes) {
+    if (cut.includes(bush.id) || !touches(shape, bush, bush.r) || !clearRay(run, shape, bush, [bush.id])) continue;
+    cut.push(bush.id);
+    events.push({ type: 'bushCut', id: bush.id, ...position(bush) });
+    const chance = run.cards.includes('luck') ? run.tuning.cards.luckBush : run.tuning.meadow.heartChance;
+    if (run.hero.hearts < run.hero.maxHearts && seeded(run.seed, BUSH_SALT + bush.id)() < chance) {
+      dropHeart(run, 'bush:' + bush.id, bush, events);
+    }
+    run.solids = solids(run);
+  }
   if (run.story.solved || run.story.mirrorSwing === run.stats.strikes) return;
   const mirror = nearestMirror(run, shape);
   if (!mirror) return;
@@ -206,5 +234,5 @@ function contact(run, shape, events) {
 
 export const meadow = {
   name: 'meadow', steps, rules: { jump: true, hearts: true, fire: false, push: .45 }, ...ground,
-  start, setup, update, onChoose, aim, contact, story, solids, keep, kept
+  secretChests: [], start, setup, update, onChoose, aim, contact, story, solids, keep, kept
 };
