@@ -7,6 +7,9 @@ import { clamp, smoothstep } from '../../../geometry.js';
 
 const CHUNK = 8, MOST = 13000;                              // blades in one square right under your feet
 const BLOCK = 32, TABLE_W = 1024;
+// The lists go round three buffers: a phone card may still draw from the last two, and writing into one of those
+// makes the browser copy or wait. ROOM is where a buffer starts, in blocks; it doubles when a view needs more.
+const RING = 3, ROOM = 1024;
 const CUT = 4;                                            // cut marks per metre
 const NEAR = 10, FAR = 26, MIN_DETAIL = .65;
 const keepAt = d => (1 - .94 * smoothstep(5, 46, d)) * (1 - .5 * smoothstep(46, 90, d));
@@ -135,8 +138,7 @@ function table(data, format, stride) {
   return texture;
 }
 
-function bladeBatch(rows, capacity, block, material) {
-  const geometry = new THREE.InstancedBufferGeometry();
+function bladeBatch(rows, block, material) {
   const positions = [], indices = [], side = [];
   for (const t of rows) side.push(-1, t, 1, t);
   side.push(0, 100);
@@ -148,18 +150,31 @@ function bladeBatch(rows, capacity, block, material) {
       indices.push(v + k % 2, v + 1 - k % 2, v + 2);
     }
   }
+  const shape = { positions: new Int8Array(positions), indices }, slots = Array.from({ length: RING }, () => bladeSlot(shape, ROOM));
+  const mesh = new THREE.Mesh(slots[0].geometry, material);
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return { mesh, shape, slots, list: new Float32Array(ROOM * 8), count: 0 };
+}
+
+/** One buffer of a ring: its array is what the card holds, so a list is compared with it and only the change is sent. */
+function bladeSlot({ positions, indices }, size) {
+  const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Int8BufferAttribute(positions, 2));
   geometry.setIndex(indices);
-  const instances = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * 8), 8).setUsage(THREE.DynamicDrawUsage);
+  const instances = new THREE.InstancedInterleavedBuffer(new Float32Array(size * 8), 8).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aPatch', new THREE.InterleavedBufferAttribute(instances, 4, 0));
   geometry.setAttribute('aSpan', new THREE.InterleavedBufferAttribute(instances, 4, 4));
   geometry.instanceCount = 0;
   // Sorting needs world bounds because the vertex buffer only holds blade corners.
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 4, AREA.z0 + AREA.d / 2), Math.hypot(AREA.w / 2, AREA.d / 2) + 4);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  return { geometry, mesh, instances, count: 0, sent: new Float32Array(capacity * 8) };
+  return { geometry, instances };
+}
+
+function grown(list) {
+  const more = new Float32Array(list.length * 2);
+  more.set(list);
+  return more;
 }
 
 function bladeCount(list, first, end, limit) {
@@ -328,11 +343,10 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
   const list = new Uint16Array(ids);
   uniforms.uSeeds = { value: table(seeds, THREE.RGBAIntegerFormat, 4) };
   uniforms.uBlades = { value: table(list, THREE.RedIntegerFormat, 1) };
-  const capacity = chunks.flatMap(chunk => chunk.patches).reduce((sum, { first, end }) => sum + Math.ceil((end - first) / block), 0);
   const shapes = [[0, 36, 70], [0, 55], [0]];
-  const batches = shapes.map(rows => bladeBatch(rows, capacity, block, base));
+  const batches = shapes.map(rows => bladeBatch(rows, block, base));
   for (const batch of batches) group.add(batch.mesh);
-  let changed = false;
+  let changed = false, turn = 0;
   return {
     group, uniforms, uCut,
     /** Cuts a sector; returns the spots that lost tall grass, for flying leaves. */
@@ -369,30 +383,39 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
         const shape = near < mid ? 0 : near < far ? 1 : 2, batch = batches[shape];
         // In steps of 1/32: a list that does not change is not sent to the card again.
         const bend = Math.round((shape === 0 ? smoothstep(mid - 3, mid, near) : smoothstep(far - 5, far, near)) * 32) / 32;
-        const array = batch.instances.array, corners = shapes[shape].length * 2 + 1;
+        const corners = shapes[shape].length * 2 + 1;
         for (const patch of patches) {
           if (patch.bounds && !frustum.intersectsBox(patch.bounds)) continue;
           const distance = squareDistance(eye, patch.x, patch.z, half);
           const count = bladeCount(list, patch.first, patch.end, Math.ceil(MOST * density * keepAt(distance)));
           for (let i = 0; i < count; i += block) {
             const k = batch.count++ * 8;
+            if (k === batch.list.length) batch.list = grown(batch.list);
+            const array = batch.list;
             array[k] = x; array[k + 1] = z; array[k + 2] = c; array[k + 3] = s;
             array[k + 4] = patch.first + i; array[k + 5] = Math.min(block, count - i);
             array[k + 6] = bend; array[k + 7] = corners;
           }
         }
       }
-      // Only the part of each list that changed goes to the card: on a phone every upload is a copy through the browser.
+      // Each list goes to the buffer of this turn, and only the part that differs from what that buffer holds.
+      const slot = turn++ % RING;
       for (const batch of batches) {
-        const { geometry, instances, mesh, count, sent } = batch, array = instances.array, end = count * 8;
+        const { mesh, count, list } = batch, end = count * 8;
+        if (end > batch.slots[slot].instances.array.length) {
+          batch.slots[slot].geometry.dispose();
+          batch.slots[slot] = bladeSlot(batch.shape, batch.list.length / 8);
+        }
+        const { geometry, instances } = batch.slots[slot], array = instances.array;
+        mesh.geometry = geometry;
         mesh.visible = count > 0;
         geometry.instanceCount = count;
         instances.clearUpdateRanges();
         let first = 0, last = end - 1;
-        while (first < end && array[first] === sent[first]) first++;
-        while (last >= first && array[last] === sent[last]) last--;
+        while (first < end && list[first] === array[first]) first++;
+        while (last >= first && list[last] === array[last]) last--;
         if (first > last) continue;
-        sent.set(array.subarray(first, last + 1), first);
+        array.set(list.subarray(first, last + 1), first);
         instances.addUpdateRange(first, last - first + 1);
         instances.needsUpdate = true;
       }
