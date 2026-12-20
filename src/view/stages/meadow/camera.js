@@ -8,7 +8,8 @@ const seen = { front: 'shut', court: 'open', far: 'shut' }; // The low court gat
 function room(x, z, dx, dz, far, run) {
   seen.front = run.gates.front;
   seen.far = run.gates.far;
-  return Math.min(raycast(x, z, dx, dz, far, seen, LOW), run.hero.y < TOWER.y - .6 ? trunk(x, z, dx, dz, far) : far);
+  // Only on the way: at the foot the trunk behind you would lift the eye over the whole tower; clip pulls it in instead.
+  return Math.min(raycast(x, z, dx, dz, far, seen, LOW), alongTower(run.hero) !== null ? trunk(x, z, dx, dz, far) : far);
 }
 
 /** Along a ray from the tower's way, how far the trunk is: the eye climbs over it instead of into the hero's hood. */

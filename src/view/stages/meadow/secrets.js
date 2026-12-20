@@ -7,6 +7,9 @@ import { SECRET_CHESTS, STONES, TOWER, TOWER_WAY, height, hole } from './land.js
 import { makeRandom } from './grass.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
+// pillar2's flat top is a square .92 as wide as its box, its capital's corners reach 1.3 times the box's half: drawn tops
+// match the rules' squares when the box is this much larger, and a capital must stand this far inside what it may not cut.
+const TOP = .92, CORNER = 1.3;
 const box = new THREE.Box3(), size = new THREE.Vector3(), middle = new THREE.Vector3();
 
 /** One part of ruins.glb with its box at `at`, half as large as `half`, turned by `turn` (radians about x, y, z). */
@@ -44,7 +47,7 @@ export function placeSecrets(take, group) {
   // The sea stones: broken columns of an old way, their wide capitals flat on top, and the rock with its chest.
   STONES.forEach((s, i) => {
     const last = i === STONES.length - 1, low = -3.4, half = (s.y - low) / 2;
-    add('pillar2', worn, [s.x, low + half, s.z], [s.r, half, s.r]);           // the capital's square is the rules' top
+    add('pillar2', worn, [s.x, low + half, s.z], [s.r / TOP, half, s.r / TOP]);   // the capital's square is the rules' top
     if (last) for (let k = 0; k < 3; k++) {
       const a = 2.2 + k * 1.5;
       add('boulder1', rock, [s.x + Math.cos(a) * s.r * 1.05, .3, s.z + Math.sin(a) * s.r * 1.05], [1.3, 1.1, 1.1], [0, a, 0]);
@@ -59,10 +62,12 @@ export function placeSecrets(take, group) {
     add(tier ? 'pillar1' : 'pillar2', worn, [TOWER.x + Math.cos(a) * 2.05, bottom + high / 2, TOWER.z + Math.sin(a) * 2.05],
       [.98, high / 2, .98], [0, a * 3, 0]);
   }
-  add('pillar2', worn, [TOWER.x, TOWER.y - .4, TOWER.z], [3.1, .4, 3.1], [0, .4, 0]);
+  // The top: its flat square covers where you can stand, its corners stay inside the way's inner edge.
+  const plate = (TOWER.ring - TOWER.half) / CORNER;
+  add('pillar2', worn, [TOWER.x, TOWER.y - .4, TOWER.z], [plate, .4, plate], [0, .4, 0]);
   for (let i = 0; i < 6; i++) {
     const a = (130 + i * 52) * Math.PI / 180, high = rand(.35, .9);
-    add('menhir1', worn, [TOWER.x + Math.cos(a) * 2.62, TOWER.y + high - .4, TOWER.z + Math.sin(a) * 2.62], [.42, high, .34], [rand(-.12, .12), -a, rand(-.08, .08)]);
+    add('menhir1', worn, [TOWER.x + Math.cos(a) * 2.3, TOWER.y + high - .4, TOWER.z + Math.sin(a) * 2.3], [.26, high, .36], [rand(-.12, .12), -a, rand(-.08, .08)]);
   }
   // Each step of the ledge sticks out of the trunk's wall, with its top on the way, up to the last one under the top's edge.
   for (let i = 2; i < TOWER_WAY.length; i++) {

@@ -307,4 +307,9 @@ test('the eye stays clear of the tower on its way, stands back on top facing the
   walkTo({ x: 19, z: 58 });
   for (let i = 0; i < 300; i++) rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
   assert.ok(Math.abs(gap() - normal) < .6 && Math.abs(rig.camera.fov - 48) < .5, `back to ${gap().toFixed(2)} m`);
+  // At the foot, with the tower behind the hero, the eye does not climb over the trunk.
+  walkTo({ x: 23, z: 58.9 });
+  walkTo({ x: 21.4, z: 58.9 });
+  for (let i = 0; i < 300; i++) rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
+  assert.ok(rig.camera.position.y - run.hero.y < 4.5, `eye ${(rig.camera.position.y - run.hero.y).toFixed(1)} m above the hero at the foot`);
 });
