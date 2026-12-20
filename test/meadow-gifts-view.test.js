@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { meadow } from '../src/levels/meadow/script.js';
+import { PLACES } from '../src/levels/meadow/land.js';
+import { makeBushes, seekerTarget } from '../src/view/stages/meadow/bushes.js';
+
+const hero = { x: 0, y: 2, z: 0 };
+const chests = [{ name: 'tower', x: 0, z: 15 }, { name: 'stones', x: 9, z: 0 }, { name: 'thicket', x: 20, z: 0 }];
+
+test('Seeker chooses the nearest unopened chest inside its range', () => {
+  assert.equal(seekerTarget(hero, chests, [], 20), chests[1]);
+  assert.equal(seekerTarget(hero, chests, ['stones'], 20), chests[0]);
+  assert.equal(seekerTarget(hero, chests, ['stones', 'tower'], 20), undefined);
+  assert.equal(seekerTarget(hero, chests, chests.map(chest => chest.name), 20), undefined);
+  assert.equal(seekerTarget(hero, [], [], 20), undefined);
+});
+
+test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
+  const view = makeBushes({ toon: () => new THREE.MeshBasicMaterial(), effects: {}, cue() {} });
+  const plants = view.group.getObjectByName('Bushes'), stumps = view.group.getObjectByName('Bush stumps');
+  const hearts = view.group.getObjectByName('Ground hearts');
+  const run = { hero, tick: 0, story: { cut: [] }, pickups: [] };
+  const frame = { dt: 0, time: 0, camera: new THREE.PerspectiveCamera() };
+  view.reset(run);
+  const clumps = plants.count / PLACES.bushes.length;
+  assert.ok(clumps > 1);
+  run.story.cut.push(PLACES.bushes[0].id);
+  run.pickups.push({ id: 'bush:1', x: -15.8, z: 88, until: 600 });
+  view.update(run, frame);
+  assert.equal(plants.count, (PLACES.bushes.length - 1) * clumps);
+  assert.equal(stumps.count, 1);
+  assert.equal(hearts.count, 1);
+  run.tick = 520;
+  view.update(run, frame);
+  assert.equal(hearts.count, 1);
+  run.tick = 528;
+  view.update(run, frame);
+  assert.equal(hearts.count, 0);
+  run.tick = 600;
+  view.update(run, frame);
+  assert.equal(hearts.count, 0);
+  run.story.cut = [];
+  run.pickups = [];
+  view.reset(run);
+  view.update(run, frame);
+  assert.equal(plants.count, PLACES.bushes.length * clumps);
+  assert.equal(stumps.count, 0);
+  assert.equal(hearts.visible, false);
+});
+
+test('Seeker rings only on live ticks and waits four seconds before ringing again', t => {
+  const cues = [], lights = [];
+  const old = meadow.secretChests;
+  t.after(() => { meadow.secretChests = old; });
+  meadow.secretChests = chests;
+  const view = makeBushes({
+    toon: () => new THREE.MeshBasicMaterial(),
+    effects: { seeker: (_, target) => lights.push(target.name) },
+    cue: e => cues.push(e)
+  });
+  const run = { level: 'meadow', hero, status: 'play', cards: ['seeker'], tick: 0, story: { cut: [], found: [] }, tuning: { cards: { seekerRange: 20 } } };
+  const frame = { dt: 1 / 60, time: 0, hero, camera: new THREE.PerspectiveCamera() };
+  view.reset(run);
+  view.update(run, frame);          // quality warm-up advances dt but not the run
+  view.update({ ...run, tick: 900 }, frame); // a different run is a synthetic picture
+  run.tick++;
+  view.update(run, { ...frame, dt: 0 });
+  view.update(run, frame);
+  assert.deepEqual(cues, []);
+  run.tick++;
+  view.update(run, frame);
+  assert.deepEqual(cues, [{ type: 'seeker', x: 0, z: 0 }]);
+  assert.deepEqual(lights, ['stones']);
+  run.tick = 241;
+  view.update(run, frame);
+  assert.equal(cues.length, 1);
+  run.tick = 242;
+  run.story.found.push('stones');
+  view.update(run, frame);
+  assert.deepEqual(lights, ['stones', 'tower']);
+  run.tick = 482;
+  run.story.found.push('tower', 'thicket');
+  view.update(run, frame);
+  assert.equal(cues.length, 2);
+});

@@ -45,6 +45,7 @@ void main() {
 }`
     }));
     this.mesh.frustumCulled = false;
+    this.mesh.name = 'Effects particles';
     this.mesh.renderOrder = 9;
     this.all = [];
     this.free = Array.from({ length: MOST }, () => ({}));
@@ -294,13 +295,41 @@ function makeBladePiece() {
   return mesh;
 }
 
+function makeWard() {
+  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.ShaderMaterial({
+    ...glowing, uniforms: { uPower: { value: 0 } },
+    vertexShader: /* glsl */`
+varying vec3 vN, vEye;
+void main() {
+  vec4 p = modelViewMatrix * vec4(position, 1.);
+  vN = normalize(normalMatrix * normal);
+  vEye = -p.xyz;
+  gl_Position = projectionMatrix * p;
+}`,
+    fragmentShader: /* glsl */`
+uniform float uPower;
+varying vec3 vN, vEye;
+void main() {
+  float rim = pow(1. - max(0., dot(normalize(vN), normalize(vEye))), 1.6);
+  vec3 facet = normalize(cross(dFdx(vEye), dFdy(vEye)));
+  float crystal = abs(dot(facet, normalize(vec3(.4, .7, 1.))));
+  float a = (.12 + rim * .80 + crystal * .15) * uPower;
+  gl_FragColor = vec4(mix(vec3(.49, .64, .78), vec3(1.24, 1.4, 1.55), rim) * a, a);
+}`
+  }));
+  mesh.name = 'Ward flash';
+  mesh.renderOrder = 9;
+  mesh.visible = false;
+  return mesh;
+}
+
 export function makeEffects() {
   const group = new THREE.Group(), bits = new Bits(), motes = makeMotes();
   const marks = Array.from({ length: 7 }, makeMark), winds = [makeCrescent(), makeCrescent(), makeCrescent()], arc = makeArc();
   const slash = makeSlash();
-  const sea = makeSeaSplash(), blade = makeBladePiece(), bladeVelocity = new THREE.Vector3();
-  group.add(arc.mesh, bits.mesh, motes, slash.mesh, sea.group, blade, ...marks.map(m => m.mesh), ...winds);
-  let stage, ember = 0, bladeAge = 0;
+  const sea = makeSeaSplash(), blade = makeBladePiece(), bladeVelocity = new THREE.Vector3(), ward = makeWard();
+  group.add(arc.mesh, bits.mesh, motes, slash.mesh, sea.group, blade, ward, ...marks.map(m => m.mesh), ...winds);
+  let stage, ember = 0, bladeAge = 0, wardAge = 0;
   const emberBit = { color: GOLD, drag: 2.8 }, windBit = { size: .12, life: .25, color: PALE };
   const ground = (x, z) => stage.ground(x, z);
   const sparks = (x, y, z, n, color, fast, fx = 0, fz = 0) => burst(n, a => {
@@ -318,19 +347,32 @@ export function makeEffects() {
       bits.reset();
       ember = 0;
       sea.group.visible = blade.visible = false;
+      ward.visible = false;
       arc.mesh.visible = false;
       for (const m of marks) { m.mesh.visible = false; m.id = null; }
       for (const w of winds) w.visible = false;
       slash.reset();
     },
-    leaves(spots, fx, fz) {
+    leaves(spots, fx, fz, lift = 0) {
       for (const [x, z] of spots.slice(0, 46)) {
         const y = ground(x, z);
         if (y === null) continue;
         const g = rand(.75, 1.25), dry = Math.random() < .25;
-        bits.add('leaf', x, y + rand(.15, .6), z, {
+        bits.add('leaf', x, y + lift + rand(.15, .6), z, {
           vx: fx * rand(1, 3.4) + rand(-1.4, 1.4), vy: rand(1.4, 4.2), vz: fz * rand(1, 3.4) + rand(-1.4, 1.4), size: rand(.16, .34), long: .26, life: rand(.7, 1.5),
           color: dry ? [.60 * g, .48 * g, .16 * g] : [GREEN[0] * g, GREEN[1] * g, GREEN[2] * g], fall: 5.4, drag: 2.0, spin: rand(-11, 11), flip: rand(5, 14), floor: y + .04
+        });
+      }
+    },
+    seeker(hero, target) {
+      const dx = target.x - hero.x, dz = target.z - hero.z, gap = Math.hypot(dx, dz);
+      const speed = Math.min(5.8, gap / .85), fx = dx / (gap || 1), fz = dz / (gap || 1);
+      const light = { vx: fx * speed, vy: .35, vz: fz * speed, drag: .2, color: [1, .83, .42] };
+      bits.add('star', hero.x, hero.y + 1.35, hero.z, { ...light, size: .64, life: 1 });
+      for (let i = 1; i <= 5; i++) {
+        const s = 1 - i * .085;
+        bits.add('spark', hero.x, hero.y + 1.35, hero.z, {
+          ...light, vx: light.vx * s, vz: light.vz * s, size: .40 - i * .045, life: 1 - i * .08
         });
       }
     },
@@ -370,6 +412,10 @@ export function makeEffects() {
         case 'dashHit': sparks(e.x, y + .8, e.z, 14, [.8, .95, 1], 7); break;
         case 'windHit': sparks(e.x, y + .8, e.z, 10, PALE, 6); break;
         case 'hurt': sparks(e.x, y + .9, e.z, 10, CORAL, 5, e.fx, e.fz); break;
+        case 'ward':
+          wardAge = 0;
+          ward.visible = true;
+          break;
         case 'strike':
           if (e.enemyType === 'warden' && e.move !== 'stones') { dust(e.x, y, e.z, 22, e.move === 'slam' ? 6.5 : 5, .9); this.stones(e.x, y, e.z, 12); }
           else if (e.enemyType === 'blob') dust(e.x, y, e.z, 7, 2.4, .35);
@@ -463,6 +509,13 @@ export function makeEffects() {
         arc.mesh.position.copy(hero);
         arc.uniforms.uT.value += dt / arc.long;
         arc.mesh.visible = arc.uniforms.uT.value < 1;
+      }
+      if (ward.visible) {
+        wardAge += dt;
+        ward.visible = wardAge < .30;
+        ward.position.set(hero.x, hero.y + .95, hero.z);
+        ward.scale.set(.83 + wardAge, 1.06 + wardAge, .83 + wardAge);
+        ward.material.uniforms.uPower.value = Math.max(0, 1 - wardAge / .30);
       }
       motes.material.uniforms.uScale.value = tall;
       if (blade.visible) {

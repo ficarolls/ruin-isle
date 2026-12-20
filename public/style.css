@@ -181,7 +181,7 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 #facts dd { font: 700 34px/1.05 Almendra, serif; }
 #result-cards { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 #result-cards span { display: flex; gap: 8px; align-items: center; }
-#result-cards .sign { width: 26px; height: 26px; color: var(--amber); }
+#result-cards .sign { width: 26px; height: 26px; flex: none; color: var(--amber); }
 
 @media (max-width: 640px) {
   :root { --left: max(16px, env(safe-area-inset-left)); --right: max(16px, env(safe-area-inset-right)); }
@@ -196,7 +196,7 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
   .controls { grid-template-columns: 7em 1fr; }
   #hearts svg { width: 26px; height: 26px; }
   #choices { grid-template-columns: minmax(0, 380px); gap: 12px; }
-  .card { min-height: 104px; grid-template: "sign name" auto "sign line" 1fr / 78px 1fr; gap: 2px 14px; padding: 14px 18px 12px 14px; align-items: start; }
+  .card { min-height: 104px; grid-template: "sign name" auto "sign line" 1fr / 78px minmax(0, 1fr); gap: 2px 14px; padding: 14px 18px 12px 14px; align-items: start; }
   .card .sign { grid-area: sign; width: 70px; height: 70px; }
   .card strong { grid-area: name; font-size: 26px; }
   .card span { grid-area: line; font-size: 17px; }
