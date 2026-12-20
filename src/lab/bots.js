@@ -183,14 +183,25 @@ export const EXPLORER_ROUTE = [
   { do: 'open', chest: nook.name, x: nook.x + 1.3, z: nook.z },
   point(-22.6, 58.3), point(-19.5, 57.6), ...tower,
   { do: 'open', chest: top.name, x: top.x, z: top.z + 1.1 },
-  ...[...tower].reverse(), point(21.3, 50), shore, ...stones,
+  ...[...tower].reverse(), { ...point(21.3, 50), stones: true }, shore, ...stones,
   { do: 'open', chest: sea.name, x: sea.x - 1.1, z: sea.z },
   ...stones.slice(0, -1).reverse(), { ...shore, do: 'jump' }
 ];
 
+// A bot started anew (the lab's run command) picks up at the first secret still to find.
+const TOWER_UP = EXPLORER_ROUTE.findIndex(leg => leg.do === 'walk' && leg.x === TOWER_WAY[0][0] && leg.z === TOWER_WAY[0][1]);
+const NOOK_OUT = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'thicket') + 1;
+const TOWER_DOWN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'tower') + 1, STONES_FROM = EXPLORER_ROUTE.findIndex(leg => leg.stones);
+function resume({ story: { found }, hero }) {
+  if (!found.includes('thicket')) return 0;
+  if (!found.includes('tower')) return hero.x < -23 ? NOOK_OUT : TOWER_UP;
+  if (!found.includes('stones')) return Math.hypot(hero.x - TOWER_WAY[0][0], hero.z - TOWER_WAY[0][1]) > 3 && hero.y > 6.6 ? TOWER_DOWN : STONES_FROM;
+  return EXPLORER_ROUTE.length;
+}
+
 function explore(run, memory) {
   const { hero } = run;
-  memory.leg ??= 0;
+  memory.leg ??= resume(run);
   for (;;) {
     const leg = EXPLORER_ROUTE[memory.leg];
     // From the cove the walker's own way leads up the ledge first.

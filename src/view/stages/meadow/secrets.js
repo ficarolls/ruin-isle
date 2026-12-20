@@ -94,6 +94,7 @@ export function placeSecrets(take, group) {
     hinges[chest.name] = hinge;
   }
   skinParts(lids, chestStone, 'secret-lids');
+  lids.children.find(o => o.isSkinnedMesh).name = 'Secret chest lids';
   return { still, holders, lids, hinges };
 }
 
