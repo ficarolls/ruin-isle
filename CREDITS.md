@@ -7,13 +7,13 @@
 | Title typeface Almendra | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/almendra), Ana Sanfelippo | SIL Open Font License 1.1 |
 | Text typeface Alegreya Sans | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/alegreya-sans), Juan Pablo del Peral, Huerta Tipográfica | SIL Open Font License 1.1 |
 | Footsteps on grass, stone and sand | `public/sound/step*.wav` | [Impact Sounds](https://kenney.nl/assets/impact-sounds), Kenney | CC0 1.0 |
-| Stairs crumbling | `public/sound/crumble.wav` | [Bricks/Stones/Rocks/Gravel Falling](https://freesound.org/people/iwanPlays/sounds/567249/), iwanPlays | CC0 1.0 |
-| Storm rain | `public/sound/rain.wav` | [Forest Rainstorm 02](https://freesound.org/people/rifualk/sounds/648475/), rifualk | CC0 1.0 |
-| Wind | `public/sound/wind.wav` | [Storm Boelo Heavy Wind Gusts 3](https://freesound.org/people/SignatureSoundsOrg/sounds/876000/), SignatureSoundsOrg | CC0 1.0 |
-| Sea | `public/sound/sea.wav` | [Ocean coast 04](https://freesound.org/people/YevgVerh/sounds/827530/), YevgVerh | CC0 1.0 |
-| Shade winding up | `public/sound/shadeTell.wav` | [Monster Growls Grunts 10](https://freesound.org/people/SignatureSoundsOrg/sounds/869056/), SignatureSoundsOrg | CC0 1.0 |
-| Shade striking | `public/sound/shadeStrike.wav` | [Spectral Ghost Whisper Breeze Whoosh](https://freesound.org/people/brktkrgll/sounds/856169/), brktkrgll | CC0 1.0 |
-| Shade dying | `public/sound/shadeKill.wav` | [dyingBeast](https://freesound.org/people/QuantumFellow/sounds/734841/), QuantumFellow | CC0 1.0 |
+| Stairs crumbling | `public/sound/crumble.ogg` | [Bricks/Stones/Rocks/Gravel Falling](https://freesound.org/people/iwanPlays/sounds/567249/), iwanPlays | CC0 1.0 |
+| Storm rain | `public/sound/rain.ogg` | [Forest Rainstorm 02](https://freesound.org/people/rifualk/sounds/648475/), rifualk | CC0 1.0 |
+| Wind | `public/sound/wind.ogg` | [Storm Boelo Heavy Wind Gusts 3](https://freesound.org/people/SignatureSoundsOrg/sounds/876000/), SignatureSoundsOrg | CC0 1.0 |
+| Sea | `public/sound/sea.ogg` | [Ocean coast 04](https://freesound.org/people/YevgVerh/sounds/827530/), YevgVerh | CC0 1.0 |
+| Shade winding up | `public/sound/shadeTell.ogg` | [Monster Growls Grunts 10](https://freesound.org/people/SignatureSoundsOrg/sounds/869056/), SignatureSoundsOrg | CC0 1.0 |
+| Shade striking | `public/sound/shadeStrike.ogg` | [Spectral Ghost Whisper Breeze Whoosh](https://freesound.org/people/brktkrgll/sounds/856169/), brktkrgll | CC0 1.0 |
+| Shade dying | `public/sound/shadeKill.ogg` | [dyingBeast](https://freesound.org/people/QuantumFellow/sounds/734841/), QuantumFellow | CC0 1.0 |
 | Music: main theme, meadow, storm climb, terrace of fires, the Shadow | `public/music/` | Made by the author with [Suno](https://suno.com) on a paid (Pro) plan, which gives the author the songs | The author's |
 | three.js | bundled | [threejs.org](https://threejs.org) | MIT |
 
