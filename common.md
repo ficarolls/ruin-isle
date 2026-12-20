@@ -1,0 +1,16 @@
+- base: game/living-meadow at 56bda63c0945b650c0b82a62e9f91bfb7861a0a5 (PR #18: the OpenSpec plan plus fresh main)
+- standing rules:
+  - The plan is openspec/changes/living-meadow/ in your worktree (proposal, design, specs, tasks); docs are Russian, game text English. The author chose gifts-of-three over heart shards (20 Dec 2026). Follow the specs exactly; a spec you cannot meet goes to the driver, not into a silent change.
+  - Tick in tasks.md only your own task numbers (see contract). Do not run `openspec archive`.
+  - Never push to main. Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; the PR body ends with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. PR title short, plain, English. Open the PR as a draft with `gh pr create --draft --repo ficarolls/ruin-isle --base <target>`, then call link_pull_request.
+  - Sounds: code recipes only in your lane unless you are `life`; no Suno, no generated sounds. CC0 files only, each in CREDITS.md (life only).
+  - Do not touch the author's phone or Mac. Bench on the Mac needs the author's word: not yours to run. `npm run bench` on this PC is the driver's (Performance gate); do not run it.
+  - No new models from Blender/Meshy; bushes in code like trees; the tower from ruins.glb stones.
+  - Combat fixes are out of scope (docs/known-issues.md item 1 stays).
+  - Machine: at most 2 lanes build or run browsers at once; play.py and serve pick their own ports per worktree. Give play.py sessions and smoke a free port.
+  - What you may not claim (AGENTS.md): an emulated phone size is not a phone; WebKit is not Safari; a screenshot is not a playtest; say what you did not check.
+- counterpart: skill `codex` (C:/projects/my/AgentHub/private/claude-router/profile/skills/codex), `--model newest-sol`, `--effort high`; write handoffs `--sandbox workspace-write`, read-only for analysis; no `--network` needed (tests are local), add it only if `npm ci` must run inside the handoff.
+- review engines: codex alone — `--model newest-sol --effort high --review`, read-only.
+- runtime: T3 Code. Your worktree was cut at the start ref with your branch already: check `git rev-parse HEAD` equals the start ref; switch no branch.
+- driver: T3 thread 09151a2b-a974-44b0-b111-a43cbab14cf2 (send state lines there with t3_thread_send, mode "auto"); driver PROJECT_ROOT C:/Users/ficac/.t3/worktrees/ruin-isle/t3-5985ed2f-eeacf9ce5cab0528; the shared contract is copied below — keep it.
+- rules: read `C:/projects/my/AgentHub/private/claude-router/profile/skills/orchestrate/SKILL.md`, section "Running a lane", before anything else; then .agents/project-workflow.md, AGENTS.md, docs/architecture.md and docs/testing.md from your own worktree.
