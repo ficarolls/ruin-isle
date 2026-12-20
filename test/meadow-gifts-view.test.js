@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { meadow } from '../src/levels/meadow/script.js';
 import { PLACES } from '../src/levels/meadow/land.js';
-import { makeBushes, seekerTarget } from '../src/view/stages/meadow/bushes.js';
+import { bushVeil, makeBushes, seekerTarget } from '../src/view/stages/meadow/bushes.js';
 
 const hero = { x: 0, y: 2, z: 0 };
 const chests = [{ name: 'tower', x: 0, z: 15 }, { name: 'stones', x: 9, z: 0 }, { name: 'thicket', x: 20, z: 0 }];
@@ -49,6 +49,18 @@ test('meadow batches follow cuts, retries, ground hearts and expiry', () => {
   assert.equal(plants.count, PLACES.bushes.length);
   assert.equal(stumps.count, 0);
   assert.equal(hearts.visible, false);
+  // A bush by the camera, or between the eye and the hero, thins to dust while the game moves; a still picture keeps it whole.
+  const bush = PLACES.bushes[1], veil = plants.geometry.getAttribute('aFade');
+  assert.ok(bushVeil({ x: bush.x + 1, z: bush.z }, { x: bush.x + 9, z: bush.z }, bush) < .35);
+  assert.ok(bushVeil({ x: bush.x - 4, z: bush.z }, { x: bush.x + 4, z: bush.z }, bush) < .35);
+  assert.equal(bushVeil({ x: bush.x + 8, z: bush.z }, { x: bush.x + 12, z: bush.z }, bush), 1);
+  const live = { dt: .1, time: 0, camera: frame.camera, hero: { x: bush.x + 6, y: 0, z: bush.z } };
+  live.camera.position.set(bush.x + 1, 3, bush.z);
+  for (let i = 0; i < 10; i++) view.update(run, live);
+  assert.ok(veil.getX(1) < .4);
+  assert.equal(veil.getX(0), 1);
+  view.update(run, frame);
+  assert.equal(veil.getX(1), 1);
 });
 
 test('Seeker aims at the nearest unopened chest, rings only on live ticks and waits four seconds', t => {

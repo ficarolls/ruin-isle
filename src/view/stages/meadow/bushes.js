@@ -4,6 +4,21 @@ import { glowing } from '../../effects.js';
 import { GUST, PLACES, ground } from './land.js';
 import { makeRandom } from './grass.js';
 
+const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
+
+/**
+ * How much of a bush stays when the eye is near it: a bush right by the camera, or between the eye and the hero,
+ * thins to dust like the ruin pillars do, so it never fills the screen.
+ */
+export function bushVeil(eye, hero, bush) {
+  const near = Math.hypot(bush.x - eye.x, bush.z - eye.z) - bush.r;
+  if (near < 2.2) return .12 + .18 * Math.max(0, near) / 2.2;
+  const dx = hero.x - eye.x, dz = hero.z - eye.z, l2 = dx * dx + dz * dz || 1;
+  const t = Math.min(1, Math.max(0, ((bush.x - eye.x) * dx + (bush.z - eye.z) * dz) / l2));
+  const gap = Math.hypot(eye.x + dx * t - bush.x, eye.z + dz * t - bush.z);
+  return gap < bush.r + .45 && t > .02 && t < .97 ? .3 : 1;
+}
+
 export function seekerTarget(hero, chests, found, range) {
   let nearest, distance = range;
   for (const chest of chests) {
@@ -143,10 +158,11 @@ export function makeBushes({ toon, effects, cue }) {
   const group = new THREE.Group(), pose = new THREE.Object3D();
   const leaves = batch('Bushes', bushCrown(), toon({
     key: 'bush-leaf', map: leafTexture(makeRandom(12731)), side: THREE.DoubleSide,
-    head: 'varying float vTone, vRise; varying vec3 vBushTint;\n',
-    vertexHead: `attribute float tone;\n${GUST}`,
+    head: 'varying float vTone, vRise, vFade; varying vec3 vBushTint;\n',
+    vertexHead: `attribute float tone, aFade;\n${GUST}`,
     vertex: /* glsl */`
 vTone = tone;
+vFade = aFade;
 vRise = max(transformed.y, 0.);
 vBushTint = instanceColor;
 vec2 base = instanceMatrix[3].xz;
@@ -155,7 +171,7 @@ float bend = smoothstep(0., .8, vRise);
 transformed += vec3(.86, 0., .51) * bend * (blow * .055 + sin(uTime * 2.3 + base.x + transformed.y) * .014);
 transformed.y += sin(uTime * 3.1 + base.y + tone * 9.) * .012 * bend;`,
     albedo: /* glsl */`
-if (texture2D(map, vMapUv).a < .5) discard;
+if (texture2D(map, vMapUv).a < .5 || vFade < .985 && hash1(floor(gl_FragCoord.xy)) > vFade) discard;
 n = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
 float low = floor(vTone), own = fract(vTone);
 diffuseColor.rgb = mix(vec3(.16, .27, .055), vec3(.42, .42, .07), own) * mix(1.12, .62, low * .5) * vBushTint;
@@ -164,6 +180,9 @@ ao = mix(1., .55, low * .5) * mix(.65, 1., smoothstep(.02, .4, vRise));`,
     after: 'outgoingLight += diffuseColor.rgb * (uSunlight * vec3(1.9 / 1.42, 1.35 / 1.06, .45 / .68)) * pow(max(dot(-v, uSun), 0.), 2.2) * .95 * getShadowMask();'
   }), PLACES.bushes.length);
   leaves.receiveShadow = true;
+  const veil = new THREE.InstancedBufferAttribute(new Float32Array(PLACES.bushes.length).fill(1), 1);
+  veil.setUsage(THREE.DynamicDrawUsage);
+  leaves.geometry.setAttribute('aFade', veil);
   const stumps = batch('Bush stumps', stumpGeometry(), toon({
     key: 'bush-stump',
     head: 'varying vec3 vWood;\n',
@@ -192,7 +211,7 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     const tint = new THREE.Color().setRGB(.75 + random() * .12, .84 + random() * .12, .83 + random() * .14);
     pose.scale.setScalar(bush.r / .6);
     pose.updateMatrix();
-    return { id: bush.id, crown, tint, stump: pose.matrix.clone() };
+    return { id: bush.id, x: bush.x, z: bush.z, r: bush.r, crown, tint, stump: pose.matrix.clone(), slot: -1, fade: 1 };
   });
 
   let lastCut, lastCount, liveRun, lastTick, nextChime;
@@ -203,13 +222,16 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     lastCount = cut.length;
     leaves.count = stumps.count = 0;
     for (const plant of plants) {
+      plant.slot = -1;
       if (cut.includes(plant.id)) stumps.setMatrixAt(stumps.count++, plant.stump);
       else {
+        plant.slot = leaves.count;
+        veil.setX(leaves.count, plant.fade);
         leaves.setColorAt(leaves.count, plant.tint);
         leaves.setMatrixAt(leaves.count++, plant.crown);
       }
     }
-    leaves.instanceMatrix.needsUpdate = stumps.instanceMatrix.needsUpdate = true;
+    leaves.instanceMatrix.needsUpdate = stumps.instanceMatrix.needsUpdate = veil.needsUpdate = true;
     if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
     leaves.visible = leaves.count > 0;
     stumps.visible = stumps.count > 0;
@@ -219,6 +241,22 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
       mesh.boundingSphere.radius += .5;          // the sway
       mesh.frustumCulled = true;
     }
+  }
+
+  function thin(frame) {
+    const eye = frame.camera.position;
+    let moved = false;
+    for (const plant of plants) {
+      if (plant.slot < 0) continue;
+      const goal = frame.dt > 0 ? bushVeil(eye, frame.hero, plant) : 1;
+      const fade = frame.dt > 0 ? ease(plant.fade, goal, 10, frame.dt) : 1;
+      const shown = fade > .985 ? 1 : fade;
+      if (shown === plant.fade) continue;
+      plant.fade = shown;
+      veil.setX(plant.slot, shown);
+      moved = true;
+    }
+    if (moved) veil.needsUpdate = true;
   }
 
   function heartsAt(run, frame) {
@@ -259,6 +297,7 @@ diffuseColor.rgb = mix(bark, wood, smoothstep(.65, .95, n.y)) * mix(.72, 1., smo
     },
     update(run, frame) {
       plantsAt(run);
+      thin(frame);
       heartsAt(run, frame);
       // Only a new tick of the current run can ring. Still pictures and quality warm-ups cannot.
       if (run !== liveRun || run.tick <= lastTick) return;
