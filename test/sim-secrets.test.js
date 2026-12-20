@@ -313,3 +313,23 @@ test('the eye stays clear of the tower on its way, stands back on top facing the
   for (let i = 0; i < 300; i++) rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
   assert.ok(rig.camera.position.y - run.hero.y < 4.5, `eye ${(rig.camera.position.y - run.hero.y).toFixed(1)} m above the hero at the foot`);
 });
+
+test('the explorer started anywhere on the way picks up there and still finds every secret', () => {
+  for (const [x, z, found] of [[-12, 86, ['thicket', 'tower']], [-28.4, 58.5, []], [29.5, 55.8, ['thicket']],
+    [33, 56.05, ['thicket', 'tower']], [33.5, 46, ['thicket', 'tower', 'stones']], [27.6, 44.6, ['thicket']]]) {
+    const run = quiet({ seed: 5 }), bot = travel('explorer'), memory = newMemory(5);
+    run.story.found.push(...found);
+    run.cards.push(...['wind', 'quick', 'edge'].slice(0, found.length));
+    run.story.cut.push(101, 102, 103);
+    place(run, x, z);
+    let falls = 0;
+    for (let i = 0; i < 4 * 3600 && run.status !== 'won'; i++) {
+      const input = bot(run, memory);
+      if (run.status === 'choosing') choose(run, input.choose);
+      else falls += step(run, input).filter(e => e.type === 'fell').length;
+    }
+    assert.equal(run.status, 'won', `from ${x} ${z}`);
+    assert.deepEqual([...run.story.found].sort(), ['stones', 'thicket', 'tower']);
+    assert.equal(falls, 0, `falls from ${x} ${z}`);
+  }
+});

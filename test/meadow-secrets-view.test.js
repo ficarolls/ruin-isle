@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import * as THREE from 'three';
+import { LEVELS } from '../src/levels/index.js';
+import { STONES, TOWER, walk } from '../src/levels/meadow/land.js';
+import { placeSecrets } from '../src/view/stages/meadow/secrets.js';
+
+const meadow = LEVELS.meadow;
+
+/** The parts of ruins.glb as plain meshes: positions and indices are all a ray needs. */
+function glbParts() {
+  const file = readFileSync(new URL('../public/ruins.glb', import.meta.url)), size = file.readUInt32LE(12);
+  const json = JSON.parse(file.subarray(20, 20 + size).toString()), bin = file.subarray(20 + size + 8);
+  const read = (index, comps) => {
+    const acc = json.accessors[index], view = json.bufferViews[acc.bufferView], out = new Float32Array(acc.count * comps);
+    const bytes = { 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }[acc.componentType], start = (view.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+    for (let i = 0; i < acc.count; i++) for (let c = 0; c < comps; c++) {
+      const at = start + i * (view.byteStride ?? comps * bytes) + c * bytes;
+      const value = { 5121: () => bin.readUInt8(at), 5122: () => bin.readInt16LE(at), 5123: () => bin.readUInt16LE(at), 5125: () => bin.readUInt32LE(at), 5126: () => bin.readFloatLE(at) }[acc.componentType]();
+      out[i * comps + c] = acc.normalized && acc.componentType === 5122 ? Math.max(value / 32767, -1) : value;
+    }
+    return out;
+  };
+  const parts = {};
+  for (const node of json.nodes) {
+    if (node.mesh === undefined) continue;
+    const primitive = json.meshes[node.mesh].primitives[0], geometry = new THREE.BufferGeometry(), position = read(primitive.attributes.POSITION, 3);
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    for (const name of ['normal', 'color']) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(position.length), 3));
+    geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(read(primitive.indices, 1)), 1));
+    const mesh = new THREE.Mesh(geometry);
+    if (node.scale) mesh.scale.fromArray(node.scale);
+    parts[node.name] = mesh;
+  }
+  return parts;
+}
+
+test('wherever the rules let the hero stand on the tower and the sea stones, drawn stone is under his feet', () => {
+  const parts = glbParts(), group = new THREE.Group();
+  const { still } = placeSecrets((name, material) => Object.assign(parts[name].clone(), { material }), group);
+  group.updateMatrixWorld(true);
+  const stones = still.slice(0, -3), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), misses = [];
+  const probe = (x, z) => {
+    if (walk(x, z) > -.35 || meadow.hole(x, z)) return;
+    const y = meadow.height(x, z);
+    ray.set(new THREE.Vector3(x, y + .6, z), down);
+    const hit = ray.intersectObjects(stones, false)[0];
+    // Steps are flat and the way is a ramp: a foot may stand up to .4 m into or above a step.
+    if (!hit || Math.abs(hit.point.y - y) > .4) misses.push([x.toFixed(1), z.toFixed(1), y.toFixed(2), hit?.point.y.toFixed(2)]);
+  };
+  for (let x = TOWER.x - 5; x <= TOWER.x + 5; x += .2) for (let z = TOWER.z - 5; z <= TOWER.z + 5; z += .2) {
+    if (Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.ring + 1 && meadow.height(x, z) > 6.5) probe(x, z);
+  }
+  // On the stones, all but the capitals' chamfered rim, which the hero's own width hides.
+  for (const s of STONES) for (let x = s.x - s.r + .25; x <= s.x + s.r - .25; x += .2) for (let z = s.z - s.r + .25; z <= s.z + s.r - .25; z += .2) probe(x, z);
+  assert.deepEqual(misses, []);
+});
