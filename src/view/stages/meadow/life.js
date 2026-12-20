@@ -1,6 +1,6 @@
 // Birds, butterflies and fish: the meadow's life. Picture and sound only: nothing here reads or writes the rules,
-// so a run with life and one without go step for step the same. Three instanced meshes, no shadows; the
-// water drops go through the shared particles.
+// so a run with life and one without go step for step the same. One instanced mesh for all of it, without
+// shadows (a draw costs a phone far more than its pixels); the water drops go through the shared particles.
 import * as THREE from 'three';
 import { PATH, pathDistance } from '../../../levels/meadow/land.js';
 import { COLLIDERS, PLACES, ground, height, land } from './land.js';
@@ -100,9 +100,11 @@ const FISH_SHAPE = shape([
 ]);
 
 const FLAP = /* glsl */`
-attribute float wing; attribute float tone; attribute vec4 aFly; varying float vTone;`;
-const FLAP_VERTEX = /* glsl */`
-vTone = tone;
+attribute float wing; attribute float tone; attribute float part; attribute vec4 aFly; attribute float aKind; varying float vTone; varying float vPart;`;
+// A vertex of another kind's shape folds to nothing; birds and butterflies flap, birds fold, fish wag their tails.
+const BODY_VERTEX = /* glsl */`
+vTone = tone; vPart = part;
+transformed *= step(abs(part - aKind), .1);
 float flap = aFly.y * sin(uTime * aFly.x + aFly.z) + aFly.y * .35;
 float reach = abs(transformed.x) * wing;
 transformed.x = mix(transformed.x, sign(transformed.x) * reach * cos(flap), wing);
@@ -110,35 +112,53 @@ transformed.y += reach * sin(flap);
 // Folded (aFly.w = 1): each wing lies back along the body.
 transformed.x = mix(transformed.x, sign(transformed.x) * (.045 + reach * .08), aFly.w * wing);
 transformed.z -= reach * .75 * aFly.w * wing;
-transformed.y += reach * .06 * aFly.w * wing;`;
+transformed.y += reach * .06 * aFly.w * wing;
+transformed.x += sin(uTime * 26. + aFly.z) * .05 * max(0., -transformed.z) * step(1.5, part);`;
+const BODY_ALBEDO = /* glsl */`
+if (vPart < .5) {
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .78, .64), step(.9, vTone));
+  diffuseColor.rgb *= 1. - .45 * step(.25, vTone) * step(vTone, .35);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .72, .25), step(.55, vTone) * step(vTone, .65));
+} else if (vPart < 1.5) {
+  diffuseColor.rgb *= mix(.35, 1., vTone); n = normalize(n * .5 + vec3(0., 1., 0.));
+} else diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .90, .82), vTone * .7);
+`;
 
-function makeKind(kit, geometry, most, { key, color, albedo, vertex = FLAP_VERTEX }) {
-  const g = geometry.clone(), fly = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('aFly', fly);
-  const material = kit.toon({ key, color, side: THREE.DoubleSide, vertexHead: FLAP, vertex, albedo });
+/** One mesh, one material, one draw for every kind: each kind has its own run of instances. */
+function makeBody(kit, kinds) {
+  const geometry = new THREE.BufferGeometry(), names = ['position', 'normal', 'wing', 'tone'], data = { part: [] };
+  for (const name of names) data[name] = [];
+  kinds.forEach(({ shape }, part) => {
+    for (const name of names) data[name].push(...shape.attributes[name].array);
+    data.part.push(...new Array(shape.attributes.position.count).fill(part));
+  });
+  for (const [name, list] of Object.entries(data)) geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, name === 'position' || name === 'normal' ? 3 : 1));
+  const most = kinds.reduce((sum, kind) => sum + kind.most, 0), kind = new Float32Array(most);
+  let at = 0;
+  const runs = kinds.map(({ most: n }, part) => { kind.fill(part, at, at + n); const run = { at, most: n }; at += n; return run; });
+  const fly = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('aFly', fly);
+  geometry.setAttribute('aKind', new THREE.InstancedBufferAttribute(kind, 1));
+  const material = kit.toon({ key: 'life', side: THREE.DoubleSide, vertexHead: FLAP, vertex: BODY_VERTEX, albedo: BODY_ALBEDO });
   const compile = material.onBeforeCompile;
-  material.onBeforeCompile = shader => { compile(shader); shader.fragmentShader = 'varying float vTone;\n' + shader.fragmentShader; };
-  const mesh = new THREE.InstancedMesh(g, material, most);
+  material.onBeforeCompile = shader => { compile(shader); shader.fragmentShader = 'varying float vTone; varying float vPart;\n' + shader.fragmentShader; };
+  const mesh = new THREE.InstancedMesh(geometry, material, most);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;                        // they move every frame; three's sphere would be stale
   mesh.castShadow = false;
   mesh.receiveShadow = true;
-  mesh.name = key;
-  return { mesh, fly };
+  mesh.name = 'life';
+  return { mesh, fly, runs };
 }
 
 // ---------------------------------------------------------------- the module
 export function makeLife(kit, grassAt, flowers) {
   const random = makeRandom(0x5eed1a7e);
   const group = new THREE.Group();
-  const birds = makeKind(kit, BIRD, FLOCKS * BIRDS, { key: 'bird', color: 0xffffff,
-    albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .78, .64), step(.9, vTone)); diffuseColor.rgb *= 1. - .45 * step(.25, vTone) * step(vTone, .35); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .72, .25), step(.55, vTone) * step(vTone, .65));' });
-  const flies = makeKind(kit, BUTTERFLY, BUTTERFLIES, { key: 'butterfly', color: 0xffffff,
-    albedo: 'diffuseColor.rgb *= mix(.35, 1., vTone); n = normalize(n * .5 + vec3(0., 1., 0.));' });
-  const fishes = makeKind(kit, FISH_SHAPE, FISH, { key: 'fish', color: 0x8fa3ad,
-    albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .90, .82), vTone * .7);',
-    vertex: FLAP_VERTEX + '\ntransformed.x += sin(uTime * 26. + aFly.z) * .05 * max(0., -transformed.z);' });
-  group.add(birds.mesh, flies.mesh, fishes.mesh);
+  const body = makeBody(kit, [{ shape: BIRD, most: FLOCKS * BIRDS }, { shape: BUTTERFLY, most: BUTTERFLIES }, { shape: FISH_SHAPE, most: FISH }]);
+  const [birdsAt, fliesAt, fishAt] = body.runs.map(run => run.at), { mesh, fly: beat } = body;
+  group.add(mesh);
+  const hide = new THREE.Matrix4().makeScale(0, 0, 0);
 
   const sites = landingSites(grassAt, random);
   const spots = fishSpots();
@@ -155,7 +175,7 @@ export function makeLife(kit, grassAt, flowers) {
     }))
   }));
   const color = new THREE.Color();
-  flocks.forEach((flock, f) => flock.birds.forEach((b, i) => birds.mesh.setColorAt(f * BIRDS + i, color.setRGB(...b.color))));
+  flocks.forEach((flock, f) => flock.birds.forEach((b, i) => mesh.setColorAt(birdsAt + f * BIRDS + i, color.setRGB(...b.color))));
 
   // Butterflies: a few homes over the flowers that can be seen from the path, two or three to each.
   const sample = (flowers.userData.sample ?? []).filter(p => pathDistance(p.x, p.z) < 14 && p.z > 6);
@@ -170,7 +190,8 @@ export function makeLife(kit, grassAt, flowers) {
     return { hx: h.x + (random() - .5) * 2, hz: h.z + (random() - .5) * 2, f: [.35 + random() * .4, .8 + random() * .7, .5 + random() * .5], q: [random() * 6.3, random() * 6.3, random() * 6.3],
       off: new THREE.Vector3(), v: new THREE.Vector3(), p: new THREE.Vector3(), yaw: 0, rate: 15 + random() * 5, phase: random() * 6.283 };
   });
-  butterflies.forEach((b, i) => flies.mesh.setColorAt(i, color.setRGB(...wings[i % wings.length])));
+  butterflies.forEach((b, i) => mesh.setColorAt(fliesAt + i, color.setRGB(...wings[i % wings.length])));
+  for (let i = 0; i < FISH; i++) mesh.setColorAt(fishAt + i, color.setHex(0x8fa3ad));
   const fish = Array.from({ length: FISH }, (_, i) => ({ wait: 0, t: 0, T: 1, on: false, x: 0, z: 0, dx: 0, dz: 1, high: 1, far: 2, sprayed: false, splashed: false, id: i }));
 
   let clock = 0, lastTime = NaN, count = { birds: FLOCKS, flies: BUTTERFLIES, fish: FISH };
@@ -337,16 +358,17 @@ export function makeLife(kit, grassAt, flowers) {
     }
   }
 
-  function draw(hero) {
-    let n = 0;
-    for (let f = 0; f < count.birds; f++) for (const b of flocks[f].birds) {
+  function draw() {
+    // What the quality tier leaves out, and fish under water, fold to nothing in the same draw.
+    for (let f = 0; f < FLOCKS; f++) flocks[f].birds.forEach((b, i) => {
+      const n = birdsAt + f * BIRDS + i;
+      if (f >= count.birds) { mesh.setMatrixAt(n, hide); return; }
       e.set(b.pitch, b.yaw, 0);
-      m.compose(b.p, q.setFromEuler(e), s.setScalar(1.7));
-      birds.mesh.setMatrixAt(n, m);
-      birds.fly.setXYZW(n++, b.rate, b.amp * .9, b.wob * 7, Math.max(0, 1 - b.amp * 3));
-    }
-    birds.mesh.count = n;
-    for (let i = 0; i < count.flies; i++) {
+      mesh.setMatrixAt(n, m.compose(b.p, q.setFromEuler(e), s.setScalar(1.7)));
+      beat.setXYZW(n, b.rate, b.amp * .9, b.wob * 7, Math.max(0, 1 - b.amp * 3));
+    });
+    for (let i = 0; i < BUTTERFLIES; i++) {
+      if (i >= count.flies) { mesh.setMatrixAt(fliesAt + i, hide); continue; }
       const b = butterflies[i], { f, q: ph } = b, t = clock;
       const x = b.hx + Math.sin(t * f[0] + ph[0]) * 1.3 + Math.sin(t * f[1] * 1.7 + ph[1]) * .45 + b.off.x;
       const z = b.hz + Math.cos(t * f[0] * .9 + ph[0]) * 1.3 + Math.cos(t * f[1] * 1.3 + ph[2]) * .45 + b.off.z;
@@ -355,25 +377,19 @@ export function makeLife(kit, grassAt, flowers) {
       if (dx * dx + dz * dz > 1e-6) b.yaw = Math.atan2(dx, dz);
       b.p.set(x, y, z);
       e.set(Math.sin(t * 6.5 + ph[2]) * .25, b.yaw, 0);
-      m.compose(b.p, q.setFromEuler(e), s.setScalar(1.9));
-      flies.mesh.setMatrixAt(i, m);
-      flies.fly.setXYZW(i, b.rate, 1.05, b.phase, 0);
+      mesh.setMatrixAt(fliesAt + i, m.compose(b.p, q.setFromEuler(e), s.setScalar(1.9)));
+      beat.setXYZW(fliesAt + i, b.rate, 1.05, b.phase, 0);
     }
-    flies.mesh.count = count.flies;
-    n = 0;
-    for (let i = 0; i < count.fish; i++) {
+    for (let i = 0; i < FISH; i++) {
       const f = fish[i];
-      if (!f.on) continue;
+      if (i >= count.fish || !f.on) { mesh.setMatrixAt(fishAt + i, hide); continue; }
       const k = Math.min(1, f.t / f.T), y = SEA - .12 + 4 * f.high * k * (1 - k), slope = 4 * f.high * (1 - 2 * k) / f.far;
       at.set(f.x + f.dx * f.far * k, y, f.z + f.dz * f.far * k);
       e.set(-Math.atan(slope), Math.atan2(f.dx, f.dz), 0);
-      m.compose(at, q.setFromEuler(e), s.setScalar(1.6));
-      fishes.mesh.setMatrixAt(n, m);
-      fishes.fly.setXYZW(n++, 0, 0, f.id * 2.1, 0);
+      mesh.setMatrixAt(fishAt + i, m.compose(at, q.setFromEuler(e), s.setScalar(1.6)));
+      beat.setXYZW(fishAt + i, 0, 0, f.id * 2.1, 0);
     }
-    fishes.mesh.count = n;
-    fishes.mesh.visible = n > 0;
-    for (const kind of [birds, flies, fishes]) { kind.mesh.instanceMatrix.needsUpdate = true; kind.fly.needsUpdate = true; }
+    mesh.instanceMatrix.needsUpdate = beat.needsUpdate = true;
   }
 
   return {
@@ -386,7 +402,7 @@ export function makeLife(kit, grassAt, flowers) {
       for (const flock of flocks) { flock.landing = false; sit(flock, flock.first); settle(flock); }
       for (const b of butterflies) { b.off.set(0, 0, 0); b.v.set(0, 0, 0); }
       for (const f of fish) { f.on = false; f.wait = 5 + random() * 15; }
-      draw(run.hero);
+      draw();
     },
     event(e, run) {
       const reach = STARTLE[e.type];
@@ -408,7 +424,7 @@ export function makeLife(kit, grassAt, flowers) {
         for (const cue of cues) kit.cue(cue);
       }
       cues.length = 0;
-      draw(hero);
+      draw();
     }
   };
 }
