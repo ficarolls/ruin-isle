@@ -18,7 +18,7 @@ function heroAt(run, from) {
   const maxHearts = run.tuning.hero.hearts + (run.cards.includes('heart') ? run.tuning.cards.heart : 0);
   return {
     ...place, px: place.x, pz: place.z, vx: 0, vz: 0, hearts: maxHearts, maxHearts, immune: 0, ward: 0,
-    y, py: y, vy: 0, air: 0, leap: false, airDash: false, safe: position(place),
+    y, py: y, vy: 0, air: 0, leap: false, airDash: false, sprint: false, safe: position(place),
     state: 'move', stateTick: 0, strikeIndex: 0, strikePhase: 'windup', dashCooldown: 0, ramp: 0,
     touched: [], windSent: false, dashSafe: position(place)
   };
@@ -194,7 +194,8 @@ function moveHero(run, input, events) {
     if (run.enemies.some(e => body(e) && distance(hero, e) < tuning.hero.radius + e.radius - 1e-8)) {
       Object.assign(hero, hero.dashSafe);
     }
-    Object.assign(hero, { state: 'move', stateTick: 0 });
+    // Still held when the roll ends on the ground: the hero runs on fast. A dash in the air gives no run.
+    Object.assign(hero, { state: 'move', stateTick: 0, sprint: !hero.airDash && run.buttons.dash });
   }
   if (hero.state === 'strike') {
     const times = run.cards.includes('quick') ? tuning.sword.quick : tuning.sword.times;
@@ -207,6 +208,8 @@ function moveHero(run, input, events) {
     }
   }
   if (hero.state === 'move' && size) Object.assign(hero, { fx: x / Math.min(1, size), fz: z / Math.min(1, size) });
+  // The fast run lasts while the button is held and the hero goes; a jump keeps it to the ground.
+  if (hero.state !== 'move' || !hero.air && (!run.buttons.dash || !size)) hero.sprint = false;
   const recovering = hero.state === 'strike' && hero.strikePhase === 'recovery';
   const ready = hero.state === 'move' || recovering;
   const grace = !hero.leap && hero.air <= tuning.jump.grace;
@@ -222,10 +225,11 @@ function moveHero(run, input, events) {
     buffer.dash = false;
     events.push({ type: 'dash', ...position(hero), ...facing(hero) });
   } else if (hero.state === 'move' && !hero.air && buffer.strike) startStrike(run, next, events);
+  if (hero.state !== 'move') hero.sprint = false;
   if (hero.state === 'dash' && !hero.dashBlocked) {
     dashStride(run);
   } else if (hero.state === 'move' || recovering && hero.state === 'strike') {
-    const speed = tuning.hero.speed * DT * Math.min((hero.ramp + .5) / tuning.hero.ramp, 1);
+    const speed = (hero.sprint ? tuning.hero.sprint : tuning.hero.speed) * DT * Math.min((hero.ramp + .5) / tuning.hero.ramp, 1);
     hero.ramp = size ? Math.min(hero.ramp + 1, tuning.hero.ramp) : 0;
     groundOf(run).slide(hero, x * speed, z * speed, tuning.hero.radius, run.gates, run.solids);
   }
@@ -379,6 +383,7 @@ function hurt(run, e, mark, events) {
   const { rules } = levelOf(run);
   const ward = rules.hearts && run.cards.includes('ward') && hero.ward <= run.tick;
   hero.immune = tuning.hero.immune;
+  hero.sprint = false;
   if (ward) {
     hero.ward = run.tick + tuning.cards.wardGap;
     events.push({ type: 'ward', ...position(hero), ...push, by: e.type, cast: mark.cast });

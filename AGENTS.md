@@ -37,8 +37,8 @@ uv run tools/play.py state hero | events 30 | sound | errors   # sound: music sc
 uv run tools/play.py stop
 ```
 
-- Orders for `do`: `forward back left right` (two may join: `forward+left`), taps `strike dash jump` (join them to a direction: `left+dash`), `wait`, `turn left|right DEGREES`; each with seconds, default .3 s (.1 s for a tap alone).
-- Numbers: the hero walks 5.5 m/s, a dash goes 3.6 m and is ready again after .9 s, a jump goes about 3.7 m at a run. The sword reaches 2.2 m in front (the first two strikes 120°, the third 200°); the hero cannot walk while a strike winds up.
+- Orders for `do`: `forward back left right` (two may join: `forward+left`), taps `strike dash jump` (join them to a direction: `left+dash`), `run` (holds the dash button: a roll, then the fast run; join it: `forward+run 2`), `wait`, `turn left|right DEGREES`; each with seconds, default .3 s (.1 s for a tap alone).
+- Numbers: the hero walks 5.5 m/s, a dash (a roll) goes 3.6 m and is ready again after .9 s; the dash button still held after the roll runs 8 m/s until let go, stopped or a strike. A jump goes about 3.7 m at a run, 5.3 m at the fast run. The sword reaches 2.2 m in front (the first two strikes 120°, the third 200°); the hero cannot walk while a strike winds up.
 - Bots for `run`: `walker` (plays the level), `explorer` (the meadow only: opens the three secret chests, then plays on like `walker`), `careful`, `clumsy`, `masher`, `chaser`, `circler`, `dasher`, `idle`. `--until` takes a state path, an operator and a value: `step=court`, `state=choosing`, `status=down`, `hero.hearts<3`, `story.wave=2`.
 - `look` uses clock hours on the screen: 12 o'clock is where `forward` walks, also after a turn. "body faces" is where the hero looks, and where a strike goes.
 - A warning says when it lands, whether you are in it, and the way out.

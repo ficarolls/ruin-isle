@@ -18,6 +18,9 @@ const CAPE = ['R', 'B', 'L'];
 const RUN_SPEED = 3.54 * HERO_SCALE;
 // How long the blade is in the world, the same as before.
 const SWORD_SIZE = .75;
+// The roll keeps its own clock: the dive and the tumble (the first 55 % of the clip) in .38 s. The game's dash is .2 s
+// of that; the tumble ends while the hero already runs on. The clip's slow getting up never plays.
+const ROLL_TIME = .38, ROLL_PART = .55;
 
 function makeFlame() {
   const at = [], uv = [], indices = [];
@@ -351,7 +354,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // Chest, hips, thighs and shins keep the cape outside the body.
   const body = [[0, 0, 0, .30], [0, 0, 0, .30], [0, 0, 0, .15], [0, 0, 0, .15], [0, 0, 0, .13], [0, 0, 0, .13]];
   const legBones = [[BONE.legL, BONE.kneeL], [BONE.legR, BONE.kneeR]].map(pair => pair.map(n => bones[n]));
-  let yaw = null, strike = -1, lean = 0, run_ = 0, state = '', hot = 0, hit = 0, cheer = 0, bank = 0;
+  let yaw = null, strike = -1, lean = 0, run_ = 0, state = '', hot = 0, hit = 0, cheer = 0, bank = 0, rolling = -1, sprint = 0;
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
@@ -362,7 +365,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const capeWind = (a, row, k) => {
     const g = Math.sin(time * 2.1 + k * .13) * .5 + Math.sin(time * 5.3 + k * .31) * .3;
     const spring = (shaped[k + a] - cape.at[k + a]) * CAPE_SPRING * (1 + rolled * 7);
-    return spring + (a === 0 ? (.86 * (1.9 + g * 2.6) - fx * run_ * 1.6) * row : a === 1 ? (held ? 31 : -12.5) + g * 1.2 * row : (.51 * (1.9 + g * 2.6) - fz * run_ * 1.6) * row);
+    const wind = run_ * (1.6 + sprint * 1.4);
+    return spring + (a === 0 ? (.86 * (1.9 + g * 2.6) - fx * wind) * row : a === 1 ? (held ? 31 : -12.5) + g * 1.2 * row : (.51 * (1.9 + g * 2.6) - fz * wind) * row);
   };
 
   return {
@@ -372,7 +376,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     stopCheer() { cheer = 0; },
     reset() {
       cape.fresh = true;
-      yaw = null; state = ''; cheer = hit = landing = squash = returning = 0;
+      yaw = null; state = ''; cheer = hit = landing = squash = returning = sprint = 0; rolling = -1;
       shared.uFire.value.w = 0;
     },
     /** where the sword tip is, for sparks */
@@ -409,7 +413,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       group.rotation.y = yaw;
       const pace = Math.hypot(h.vx, h.vz), air = h.air > 0;
       run_ = ease(run_, h.state === 'move' ? Math.min(1, pace / 5.5) : 0, 14, dt);
-      lean = ease(lean, h.state === 'dash' ? .42 : run_ * .13, 12, dt);
+      sprint = ease(sprint, h.sprint ? 1 : 0, 8, dt);
+      lean = ease(lean, h.state === 'dash' ? .42 : run_ * (.13 + sprint * .17), 12, dt);
+      // The roll runs on past the dash, unless something else takes the body.
+      if (h.state === 'dash' && state !== 'dash') rolling = 0;
+      else if (rolling >= 0) rolling += dt;
+      if (rolling >= ROLL_TIME || h.state !== 'dash' && h.state !== 'move' || h.leap && h.state !== 'dash' && !h.airDash) rolling = -1;
       hit = Math.max(0, hit - dt);
       cheer = Math.max(0, cheer - dt);
       if (h.state === 'strike') {
@@ -426,7 +435,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       } else {
         strike = -1;
         if (h.state === 'down') play('Down', .08, 1.25, true);
-        else if (h.state === 'dash') play('Dash', .04, 1.5, true, state !== 'dash');
+        else if (rolling >= 0 && landing <= 0 && hit <= .05) {
+          play('Dash', .04, 0, true, h.state === 'dash' && state !== 'dash');
+          actions.Dash.time = Math.min(1, rolling / ROLL_TIME) * ROLL_PART * actions.Dash.getClip().duration;
+        }
         else if (fallen || held) play('Idle');
         else if (air) {
           if (h.vy > 0 && h.air < 13) play('JumpStart', .05, 1, true);

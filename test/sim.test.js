@@ -15,7 +15,7 @@ function deepFreeze(value) {
 }
 
 const RULES = deepFreeze({
-  hero: { speed: 5.5, ramp: 5, radius: .35, hearts: 5, immune: 54 },
+  hero: { speed: 5.5, sprint: 8, ramp: 5, radius: .35, hearts: 5, immune: 54 },
   sword: {
     times: [[5, 6, 9], [5, 6, 9], [7, 6, 17]], quick: [[4, 5, 7], [4, 5, 7], [6, 5, 13]],
     damage: [10, 10, 20], arcs: [120, 120, 200], freeze: [3, 3, 6],
@@ -210,6 +210,43 @@ test('dash distance, invulnerability, cooldown and first legal recovery cancel',
   const noDamage = called(escape, 58, i => ({ z: -1, dash: i === 49 }));
   assert.equal(noDamage.find(e => e.type === 'dash').tick, start + 50);
   assert.equal(escape.hero.hearts, 5);
+});
+
+test('a tap rolls, a held button runs on fast until released, stopped or struck', () => {
+  const pace = (run, input, ticks = 1) => {
+    const { x, z } = run.hero;
+    called(run, ticks, () => input);
+    return Math.hypot(run.hero.x - x, run.hero.z - z) / ticks * 60;
+  };
+  // Pressed and held: the roll starts on the same tick as a tap and runs the same 3.6 m.
+  const tap = clearArena(), held = clearArena();
+  const tapped = called(tap, 12, i => ({ x: 1, dash: i === 0 })), holding = called(held, 12, () => ({ x: 1, dash: true }));
+  assert.deepEqual(tapped.filter(e => e.type === 'dash').map(e => e.tick), holding.filter(e => e.type === 'dash').map(e => e.tick));
+  near(held.hero.x, tap.hero.x);
+  // After the roll: a tap walks on, a held button runs fast.
+  called(tap, RULES.hero.ramp + 1, () => ({ x: 1 }));
+  called(held, RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
+  assert.equal(held.hero.sprint, true);
+  near(pace(tap, { x: 1 }, 10), RULES.hero.speed);
+  near(pace(held, { x: 1, dash: true }, 10), RULES.hero.sprint);
+  // Released: the next tick is a walk, and holding again does not bring the run back.
+  near(pace(held, { x: 1 }), RULES.hero.speed);
+  near(pace(held, { x: 1, dash: true }, 5), RULES.hero.speed);
+
+  const stop = clearArena();
+  called(stop, 12 + RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
+  called(stop, 1, () => ({ dash: true }));
+  assert.equal(stop.hero.sprint, false);
+  called(stop, RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
+  near(pace(stop, { x: 1, dash: true }, 5), RULES.hero.speed);
+
+  const struck = clearArena();
+  called(struck, 12 + RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
+  until(struck, () => struck.hero.state === 'move' && struck.hero.stateTick > 0 && !struck.hero.sprint,
+    i => ({ x: 1, dash: true, strike: i === 0 }));
+  assert.ok(struck.tick > 12 + RULES.hero.ramp + 2);
+  called(struck, RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
+  near(pace(struck, { x: 1, dash: true }, 5), RULES.hero.speed);
 });
 
 test('a hit costs one heart, immunity holds, and retries preserve progress', () => {

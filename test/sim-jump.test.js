@@ -62,6 +62,30 @@ test('a jump rises 1.25 m, lasts 40 ticks, carries 3.67 m at a run, and early an
   assert.deepEqual(advance(both, 4).map(e => e.type), ['land', 'jump']);
 });
 
+test('a jump from the fast run keeps 8 m/s to the ground (5.33 m on flat land), and a dash in the air gives no fast run', () => {
+  // Open, nearly flat ground to the west of the puzzle.
+  const run = createRun({ step: 'puzzle', tuning: TUNING }), { hero } = run, x0 = 4, z = 26, y0 = LEVELS.meadow.height(x0, z);
+  Object.assign(hero, { x: x0, z, y: y0, px: x0, pz: z, py: y0, fx: -1, fz: 0, safe: { x: x0, z } });
+  advance(run, dash.time + runner.ramp + 1, { x: -1, dash: true });
+  assert.equal(hero.sprint, true);
+  const { x } = hero;
+  // Let go in the air: the speed stays to the ground.
+  let ticks = 0;
+  while (ticks < jump.air && (!ticks || hero.air)) step(run, { x: -1, dash: ++ticks < 10, jump: true });
+  assert.equal(hero.air, 0);
+  near(x - hero.x, ticks * runner.sprint / 60);
+  step(run, { x: -1 });
+  assert.equal(hero.sprint, false);
+
+  const air = flat();
+  advance(air, runner.ramp, { x: 1 });
+  step(air, { x: 1, jump: true });
+  advance(air, 5, { x: 1 });
+  advance(air, dash.time + 1, { x: 1, dash: true });
+  assert.equal(air.hero.state, 'move');
+  assert.equal(air.hero.sprint, false);
+});
+
 test('one dash in the air keeps the height and a second one waits for the ground', () => {
   const run = flat(), { hero } = run;
   step(run, { jump: true });

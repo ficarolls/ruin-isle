@@ -1,5 +1,5 @@
 export const TUNING = {
-  hero: { speed: 5.5, ramp: 5, radius: .35, hearts: 5, immune: 54 },
+  hero: { speed: 5.5, sprint: 8, ramp: 5, radius: .35, hearts: 5, immune: 54 },
   sword: {
     times: [[5, 6, 9], [5, 6, 9], [7, 6, 17]],
     quick: [[4, 5, 7], [4, 5, 7], [6, 5, 13]],

@@ -3,10 +3,10 @@ const keys = (...names) => names.map(name => `<kbd>${name}</kbd>`).join('');
 // Shared by the controls list and the lessons.
 const HELP = {
   keys: { move: `${keys('W', 'A', 'S', 'D')} move`, look: `${keys('Mouse')} look`, jump: `${keys('Space')} jump`,
-    dash: `${keys('Shift')} dash`, strike: `${keys('J')} or ${keys('Click')} strike`, pause: `${keys('Esc')} pause`, skip: `Hold ${keys('Enter')} skip intro` },
+    dash: `${keys('Shift')} roll, hold to run`, strike: `${keys('J')} or ${keys('Click')} strike`, pause: `${keys('Esc')} pause`, skip: `Hold ${keys('Enter')} skip intro` },
   pad: { move: `${keys('L')} move`, look: `${keys('R')} look`, jump: `${keys('A')} jump`,
-    dash: `${keys('B')} dash`, strike: `${keys('X')} strike`, pause: `${keys('Start')} pause`, skip: `Hold ${keys('Y')} skip intro` },
-  touch: { move: 'Left thumb moves', look: 'Drag to look', jump: 'Jump', dash: 'Dash out of danger', strike: 'Strike with the sword' }
+    dash: `${keys('B')} roll, hold to run`, strike: `${keys('X')} strike`, pause: `${keys('Start')} pause`, skip: `Hold ${keys('Y')} skip intro` },
+  touch: { move: 'Left thumb moves', look: 'Drag to look', jump: 'Jump', dash: 'Roll out of danger, hold to run', strike: 'Strike with the sword' }
 };
 
 const hidden = (el, value) => { if (el.hidden !== value) el.hidden = value; };

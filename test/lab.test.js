@@ -241,6 +241,9 @@ test('the order language of play.py parses and times right', async () => {
     { ticks: Math.round(Math.PI / 4 / 2.3 * 60), hold: [], tap: [], turn: Math.PI / 4 },
     { ticks: 18, hold: ['forward', 'right'], tap: [], turn: 0 }
   ]);
+  // run holds the dash button: a roll, then the fast run; it is not a direction.
+  assert.deepEqual(plan('forward+left+run 1'), [{ ticks: 60, hold: ['forward', 'left', 'run'], tap: [], turn: 0 }]);
+  assert.deepEqual(plan('run'), [{ ticks: 18, hold: ['run'], tap: [], turn: 0 }]);
   for (const bad of ['fly 1', 'forward -1', 'forward 1 2', 'turn up 30', 'wait+jump', 'forward+back+left', 'wait 61', Array(101).fill('jump').join(',')]) {
     assert.throws(() => plan(bad), Error, bad.slice(0, 20));
   }
