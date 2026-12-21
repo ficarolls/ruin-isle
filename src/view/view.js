@@ -653,6 +653,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     onLost(callback) {
       canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); callback(e); });
     },
+    /** The largest picture of the tier in use, in pixels. */
+    get size() { return { w: tier?.w, h: tier?.h, tier: tier?.index }; },
     get frame() {
       const { shadows, textures, buffers } = memory;
       return { level: tier?.index, scale: pace.scale, detail: pace.detail, every: pace.every, slow: pace.slow,

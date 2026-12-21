@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2b2638">
+  <title>What Ruin Isle sends</title>
+  <style>
+    @font-face { font-family: Almendra; src: url("./almendra-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+    @font-face { font-family: Alegreya; src: url("./alegreya-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: #2b2638; color: #efe3cb; font: 500 19px/1.5 Alegreya, system-ui, sans-serif; }
+    main { max-width: 38rem; margin: auto; padding: max(48px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) 72px max(22px, env(safe-area-inset-left)); }
+    h1, h2 { font-family: Almendra, serif; line-height: 1.05; text-wrap: balance; }
+    h1 { font-size: clamp(44px, 9vw, 68px); color: #fff4dc; margin-bottom: 22px; }
+    h2 { font-size: 28px; color: #f2b35b; margin: 36px 0 10px; }
+    ul { padding-left: 1.1em; display: grid; gap: 6px; }
+    li::marker { color: #f2b35b; }
+    p + p { margin-top: 10px; }
+    a { color: #f2b35b; text-underline-offset: 3px; }
+    a:focus-visible { outline: 3px solid #f2b35b; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>What Ruin Isle sends</h1>
+    <p>The game sends a few numbers about how well it runs. They show where it is slow, and on what kind of device, so that it can be made better.</p>
+
+    <h2>What is sent</h2>
+    <ul>
+      <li>For each place you play: how long you were there, how often you fell, how smooth the picture was, and what slowed it down.</li>
+      <li>How long the game took to load, and whether something broke.</li>
+      <li>Your kind of device: phone, tablet or computer, its system and browser, the family of its graphics chip, its processor cores and memory if the browser tells, the size of the screen, and keys, pad or touch.</li>
+      <li>The page that brought you here, your browser's language and your time zone.</li>
+    </ul>
+
+    <h2>What is not sent</h2>
+    <ul>
+      <li>Your name, your email or anything you type. The game never asks for them.</li>
+      <li>A recording of your screen.</li>
+    </ul>
+
+    <h2>How it is kept</h2>
+    <p><a href="https://posthog.com/privacy">PostHog</a> keeps the numbers for me, in the EU. The statistics use no cookies. To tell visits apart, PostHog makes a code from your IP address and browser. The code changes every day.</p>
+    <p><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a> hosts the game. Like every web server, it sees your IP address to send you the page.</p>
+    <p>I use the numbers only to make the game better (legitimate interest).</p>
+
+    <h2>How to turn it off</h2>
+    <p>In the game, open Settings and set Statistics to Off. The game remembers that on this device. If your browser sends “Do Not Track” or “Global Privacy Control”, nothing is sent at all.</p>
+
+    <h2>Who I am</h2>
+    <p>Filip Crnobrnja makes this game. To ask about your data, or to see or delete it, write to <a href="mailto:hello@buildthisgame.com">hello@buildthisgame.com</a>. You can also complain to the data protection authority in your country.</p>
+  </main>
+</body>
+</html>

@@ -15,7 +15,7 @@ const text = (el, value) => { if (el.textContent !== value) el.textContent = val
 const html = (el, value) => { if (el.innerHTML !== value) el.innerHTML = value; };
 const attr = (el, key, value) => { if (el.getAttribute(key) !== value) el.setAttribute(key, value); };
 const toggle = (el, name, on) => { if (el.classList.contains(name) !== on) el.classList.toggle(name, on); };
-const items = 'button:not([disabled]), input:not([disabled])';
+const items = 'button:not([disabled]), input:not([disabled]), a[href]';
 
 export function createScreens(ui, { send, pick, guard, onHover, changeSettings, now }) {
   const panels = ['menu', 'confirm', 'credits', 'settings', 'choosing', 'paused', 'result'];
@@ -138,8 +138,10 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       if (input.value !== raw) input.value = raw;
       text(output, name === 'camera' ? `${value[name].toFixed(1)}×` : `${Math.round(value[name] * 100)}%`);
     }
-    const picture = form.elements.namedItem('picture');
-    if (picture.value !== value.picture) picture.value = value.picture;
+    for (const name of ['picture', 'stats']) {
+      const choice = form.elements.namedItem(name);
+      if (choice.value !== value[name]) choice.value = value[name];
+    }
   }
   function updateSettings() {
     const value = Object.fromEntries(new FormData(form));

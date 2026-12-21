@@ -49,7 +49,7 @@ test('the save round-trips and broken values count as none', () => {
   assert.deepEqual(clean(null), DEFAULTS);
   storage.setItem('ruin-isle.sound', 'off');
   assert.deepEqual(readSettings(storage), { ...DEFAULTS, music: 0, effects: 0 });
-  const settings = { music: .4, effects: .6, camera: 1.5, shake: .2, picture: 'smooth' };
+  const settings = { music: .4, effects: .6, camera: 1.5, shake: .2, picture: 'smooth', stats: 'off' };
   assert.equal(writeSettings(storage, settings), true);
   assert.deepEqual(readSettings(storage), settings);
   assert.deepEqual(JSON.parse(storage.getItem(SETTINGS_KEY)), settings);

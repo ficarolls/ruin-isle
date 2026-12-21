@@ -1,4 +1,5 @@
 import * as esbuild from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { FORMATS, MUSIC_PIECE } from './src/sound/files.js';
 
@@ -15,13 +16,17 @@ for (const [pack, font] of [
 ]) await cp(path(`node_modules/${pack}/files/${font}`), path(`${dist}/${font}`));
 // Fonts and three.js may be shared only together with their licence texts.
 await mkdir(path(`${dist}/licenses/`));
-for (const [pack, file] of [['three', 'three.txt'], ['@fontsource/almendra', 'almendra.txt'], ['@fontsource/alegreya-sans', 'alegreya-sans.txt']]) await cp(path(`node_modules/${pack}/LICENSE`), path(`${dist}/licenses/${file}`));
+for (const [pack, file] of [['three', 'three.txt'], ['posthog-js', 'posthog.txt'], ['@fontsource/almendra', 'almendra.txt'], ['@fontsource/alegreya-sans', 'alegreya-sans.txt']]) await cp(path(`node_modules/${pack}/LICENSE`), path(`${dist}/licenses/${file}`));
 await cp(path('CREDITS.md'), path(`${dist}/licenses/credits.txt`));
 const options = {
   absWorkingDir: new URL('.', root).pathname.replace(/^\/(\w:)/, '$1'), bundle: true, minify: true, format: 'esm', target: 'es2022',
-  outdir: dist, define: { LAB: String(lab), 'globalThis.SOUND_FILES': JSON.stringify(await soundFiles()),
+  outdir: dist, define: { LAB: String(lab), VERSION: JSON.stringify(version()), 'globalThis.SOUND_FILES': JSON.stringify(await soundFiles()),
     'globalThis.MUSIC_FILES': JSON.stringify(await musicFiles()) }
 };
+// Which game a player had: the commit it was built from.
+function version() {
+  try { return execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(); } catch { return 'unknown'; }
+}
 // Recorded sounds the game may load, so that dropping a file into public/sound/ is enough.
 async function soundFiles() {
   const files = await readdir(path('public/sound/')).catch(() => []);
@@ -33,6 +38,8 @@ async function musicFiles() {
   return files.map(file => file.replaceAll('\\', '/')).filter(file => MUSIC_PIECE.test(file)).sort();
 }
 await esbuild.build({ ...options, entryPoints: ['src/main.js'] });
+// PostHog, for the players' numbers (src/metrics/): it comes after the first place, so nothing waits for it.
+await esbuild.build({ ...options, entryPoints: { stats: 'src/metrics/posthog.js' } });
 // Files of their own that main.js asks for by name, so a normal visit neither waits for them nor loads them.
 const entries = ['speed.js'];
 if (lab) entries.push('control.js', 'bots.js');

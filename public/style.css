@@ -156,6 +156,9 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 .choice span { display: block; padding: 11px 16px 12px; border-radius: 6px; color: #f1e6d0; background: #f4e6cb1a; }
 .choice input:checked + span { color: var(--ink); background: var(--stone); }
 .choice input:focus-visible + span { outline: 3px solid var(--amber); outline-offset: 2px; }
+.choice a { color: #f1e6d0; padding: 11px 4px 12px; border-radius: 6px; text-underline-offset: 3px; }
+.choice a:hover { color: #fff8e8; }
+.choice a:focus-visible { outline: 3px solid var(--amber); }
 .controls { align-items: start; grid-template-columns: 9.5em 1fr; }
 #controls { list-style: none; padding: 0; display: grid; gap: 6px; font-size: 17px; }
 #controls li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
