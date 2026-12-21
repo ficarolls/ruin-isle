@@ -708,3 +708,15 @@ test('winning during a ground roll returns the hero to move', () => {
   assert.equal(hero.state, 'move');
   assert.equal(hero.haste, 0);
 });
+
+test('winning while sprinting clears haste', () => {
+  const run = runAt('end'), { hero } = run;
+  run.stepTick = RULES.stage.win - 2;
+  step(run, { x: 1, run: true });
+  assert.equal(hero.state, 'move');
+  assert.ok(hero.haste > 0);
+  assert.ok(step(run, { x: 1, run: true }).some(e => e.type === 'won'));
+  assert.equal(run.status, 'won');
+  assert.equal(hero.state, 'move');
+  assert.equal(hero.haste, 0);
+});

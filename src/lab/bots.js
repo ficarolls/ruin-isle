@@ -58,7 +58,7 @@ function dodge(run, marks, memory) {
     delete memory.dodge;
     return null;
   }
-  const rolling = hero.state === 'dash' && (hero.stateTick + 1 < dashLength(hero, tuning.dash) || hero.dashCooldown > 1);
+  const rolling = hero.state === 'dash' && (hero.stateTick < dashLength(hero, tuning.dash) || hero.dashCooldown > 1);
   if (rolling || hero.state === 'strike' && hero.strikePhase !== 'recovery') return memory.dodge?.order ?? {};
   if (danger.every(mark => mark.low)) {
     const left = Math.min(...danger.map(mark => mark.total - mark.t));
@@ -113,8 +113,10 @@ function rush(run, enemy, memory, style) {
   if (style === 'masher') return { ...move, strike: pulse };
   // Far off it holds run; close by it rolls and strikes.
   if (style === 'dasher') {
-    const free = hero.state === 'move' && !hero.dashCooldown && !run.buffer.strike;
-    return gap > reach + 3 ? { ...move, run: true } : { ...move, strike: pulse, dash: pulse && free };
+    const free = hero.state === 'move' && !hero.air && !hero.dashCooldown &&
+      !run.buffer.strike && !run.buffer.jump && !run.buttons.dash;
+    const finishing = hero.state === 'strike' && hero.strikeIndex === 2;
+    return gap > reach + 3 ? { ...move, run: true } : { ...move, strike: pulse && !finishing, dash: free };
   }
   if (style === 'circler') {
     const { x = 0, z = 0 } = move;
