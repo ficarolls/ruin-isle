@@ -11,6 +11,7 @@ const count = number(), ms = number(6e5), share = number(1);
 export const EVENTS = {
   place_played: {
     level: oneOf(...LEVELS), step: word, end: oneOf('next', 'over', 'hidden'), falls: count, seconds: count,
+    hits: count, rolls: count, run_s: count, hints: count,
     fps: number(500), drawn: count, missed: count, missed_share: share, frame_p50: ms, frame_p95: ms, longest_ms: ms,
     ...Object.fromEntries(BANDS.map((_, i) => [bandName(i), count])),
     cpu_avg: ms, cpu_p95: ms, card_p50: ms, card_p95: ms, browser_p50: ms, browser_p95: ms,

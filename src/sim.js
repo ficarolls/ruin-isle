@@ -57,17 +57,18 @@ export function readCheckpoint(value) {
   return own && { v, level, seed, step, cards: [...cards], ...own };
 }
 
-export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit = false, tuning = TUNING, checkpoint, gifts = CARDS.map(card => card.id), loadout } = {}) {
+export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit = false, teach = false, tuning = TUNING, checkpoint, gifts = CARDS.map(card => card.id), loadout } = {}) {
   const saved = readCheckpoint(checkpoint);
   if (saved) {
     ({ seed, level, step } = saved);
     from = undefined;
     firstVisit = false;
+    teach = false;
   }
   const levelSpec = LEVELS[level];
   const run = {
     level, seed, tuning, tick: 0, status: 'play', stepName: step ?? levelSpec.steps[0], stepTick: 0,
-    nextId: 1, reducedMotion: false, pace: 1, gates: {}, gateTick: {}, cards: saved?.cards ?? [], gifts: [...gifts], lastHit: null,
+    nextId: 1, reducedMotion: false, pace: 1, teach, gates: {}, gateTick: {}, cards: saved?.cards ?? [], gifts: [...gifts], lastHit: null,
     stats: { ticks: 0, hitsTaken: 0, deaths: 0, strikes: 0 }, downTick: 0
   };
   run.story = levelSpec.story?.(run, { from, firstVisit, checkpoint: saved }) ?? {};

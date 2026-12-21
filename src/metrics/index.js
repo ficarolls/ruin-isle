@@ -22,6 +22,7 @@ export function createMetrics(game) {
   const sender = real ? createSender(config, () => { const file = './stats.js'; return import(file); }) : null;
   const frames = createFrames(), probe = real ? createCardProbe(frames.sample) : null, told = new Set();
   let on = false, level = null, step = null, falls = 0, order = 0, about = null, loadedOnce = false;
+  let base = null;                                          // the play counts when this place began
 
   function tell(name, data, leaving) {
     const { pace, input, view, settings } = game;
@@ -35,7 +36,9 @@ export function createMetrics(game) {
   /** The end of a place: its summary goes out, and the next count starts at nothing. */
   function finish(end) {
     if (!on || level === null) return;
-    if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
+    // How the place was played: blows taken, rolls, seconds at full run, lessons left undone.
+    const now = game.tally?.() ?? {}, play = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - (base?.[k] ?? v)]));
+    if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
     level = step = null;
     falls = 0;
     frames.clear();
@@ -61,6 +64,7 @@ export function createMetrics(game) {
         finish('next');
         level = run.level;
         step = run.stepName;
+        base = game.tally?.() ?? null;
       }
       const { pace } = game, cpu = ended - started;
       frames.frame(now, draws, cpu, started - now, pace);

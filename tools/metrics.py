@@ -140,6 +140,8 @@ def check_player(browser, url):
         assert 5 <= stairs['seconds'] <= 9 and stairs['longest_ms'] < 1000, stairs       # the pause is not in it
         assert (grass['level'], grass['step'], grass['end']) == ('meadow', 'grass', 'hidden'), grass
         assert stairs['card_group'] and stairs['fps'] > 5 and stairs['cpu_avg'] > 0 and 'card_p50' in stairs, stairs
+        # How the place was played: whole counts, none negative.
+        assert all(isinstance(p[k], int) and p[k] >= 0 for p in (stairs, grass) for k in ('hits', 'rolls', 'run_s', 'hints')), (stairs, grass)
         loads = named(events, 'place_loaded')
         assert [(l['level'], l['first']) for l in loads] == [('temple', True), ('meadow', False)], loads
         assert len(named(events, '$pageview')) == 1

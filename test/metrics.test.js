@@ -73,7 +73,7 @@ test('a summary fits the fields that may be sent, whole', () => {
   const frames = createFrames();
   play(frames, 600, { gap: 1000 / 30 });
   for (let i = 0; i < 20; i++) frames.sample(16.7, 4, 2, 100);
-  const sent = { level: 'temple', step: 'climb', end: 'next', falls: 0, tier: 0, ...frames.summary() };
+  const sent = { level: 'temple', step: 'climb', end: 'next', falls: 0, hits: 2, rolls: 3, run_s: 4, hints: 0, tier: 0, ...frames.summary() };
   assert.deepEqual(Object.keys(cleaned(EVENTS.place_played, sent)).sort(), Object.keys(EVENTS.place_played).sort());
   assert.deepEqual(cleaned(EVENTS.place_played, sent), sent);
 });
