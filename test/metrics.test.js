@@ -137,7 +137,7 @@ test('the hardware a browser tells when asked, and one that refuses', async () =
 
 test('an iPhone is narrowed down to the models it may be', () => {
   const is = (screen, model, chip, memory_by_model) => assert.deepEqual(iphoneOf(screen), { model, ...(chip && { chip, memory_by_model }) }, JSON.stringify(screen));
-  // The author's own phone: the screen it told was rounded to 414, its window was not.
+  // A real phone told a screen rounded to 414, and a window of 430. The 14 Pro Max and the 15 Pro Max differ only in the formats.
   is({ width: 430, screenWidth: 414, ratio: 3, ios: 27, bc: false }, 'iPhone 14 Pro Max / 15 Plus', 'A16', '6');
   is({ width: 430, screenWidth: 430, ratio: 3, ios: 27, bc: true }, 'iPhone 15 Pro Max / 16 Plus', 'A17 Pro / A18', '8');
   is({ width: 932, screenWidth: 430, ratio: 3, ios: 27 }, 'iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus', 'A16 / A17 Pro / A18', '6 / 8');
