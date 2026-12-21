@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BANDS, bandName, createFrames } from '../src/metrics/frames.js';
-import { cardGroup, deviceOf } from '../src/metrics/device.js';
+import { cardGroup, cardModel, deviceOf, hardwareOf, padOf } from '../src/metrics/device.js';
 import { EVENTS, cleanUrl, cleaned, counts, createSender, onlyKnown } from '../src/metrics/send.js';
 import { errorPlace } from '../src/metrics/index.js';
 
@@ -104,6 +104,41 @@ test('cards become groups', () => {
     ['ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)', 'adreno-7xx'], ['Mali-G78', 'mali'], ['ANGLE (Samsung Xclipse 940)', 'xclipse'],
     ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'software'], ['Something new', 'other'], [null, 'hidden']
   ]) assert.equal(cardGroup(name), group, name);
+});
+
+test('the card is named without its wrapping', () => {
+  for (const [name, model] of [
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'GeForce RTX 4070'],
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11-31.0.15.3623)', 'GeForce RTX 3060 Laptop GPU'],
+    ['ANGLE (NVIDIA, Vulkan 1.3.205 (NVIDIA NVIDIA GeForce RTX 3060 (0x00002504)), NVIDIA-510.47.3.0)', 'GeForce RTX 3060'],
+    ['ANGLE (NVIDIA Corporation, NVIDIA GeForce GTX 1060/PCIe/SSE2, OpenGL 4.5.0)', 'GeForce GTX 1060'], ['NVIDIA GeForce GTX 1060/PCIe/SSE2', 'GeForce GTX 1060'],
+    ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Radeon Graphics'],
+    ['AMD Radeon RX 6700 XT (radeonsi, navi22, LLVM 15.0.7, DRM 3.49)', 'Radeon RX 6700 XT'],
+    ['ANGLE (AMD, AMD Radeon RX 6700 XT (radeonsi, navi22, LLVM 15.0.7), OpenGL 4.6)', 'Radeon RX 6700 XT'],
+    ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Iris Xe Graphics'],
+    ['Mesa Intel(R) UHD Graphics 620 (KBL GT2)', 'Intel UHD Graphics 620'],
+    ['ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 'Apple M1 Pro'], ['Apple GPU', 'Apple GPU'],
+    ['ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2 V@0676.0)', 'Adreno 740'], ['Adreno (TM) 740', 'Adreno 740'],
+    ['ANGLE (ARM, Mali-G715-Immortalis MC11, OpenGL ES 3.2)', 'Mali-G715-Immortalis MC11'], ['ANGLE (Samsung Xclipse 940) on Vulkan 1.3.279', 'Xclipse 940'],
+    ['NVIDIA RTX A2000 Laptop GPU', 'NVIDIA RTX A2000 Laptop GPU'], ['Intel(R) Arc(TM) A770 Graphics', 'Intel Arc A770 Graphics'], ['Intel(R) HD Graphics 4000', 'Intel HD Graphics 4000'],
+    ['ANGLE (AMD, AMD Radeon 780M Graphics (0x000015BF) Direct3D11, D3D11)', 'Radeon 780M Graphics'], ['PowerVR Rogue GE8320', 'PowerVR Rogue GE8320'],
+    ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', null], ['Bob\'s own card', null], ['', null], [null, null]
+  ]) assert.equal(cardModel(name), model, name);
+});
+
+test('the hardware a browser tells when asked, and one that refuses', async () => {
+  const says = values => ({ userAgentData: { getHighEntropyValues: async () => values } });
+  assert.deepEqual(await hardwareOf(says({ model: 'Pixel 9', architecture: '', platform: 'Android' })), { model: 'Pixel 9' });
+  assert.deepEqual(await hardwareOf(says({ model: '', architecture: 'x86' })), { cpu_type: 'x86' });
+  assert.deepEqual(await hardwareOf({}), {});
+  assert.deepEqual(await hardwareOf({ userAgentData: { getHighEntropyValues: async () => { throw new Error('no'); } } }), {});
+});
+
+test('gamepads become kinds', () => {
+  const pad = id => [null, { connected: true, id }];
+  for (const [pads, kind] of [[undefined, 'none'], [[null, null], 'none'], [[{ connected: false, id: 'Xbox' }], 'none'], [pad('Xbox 360 Controller (XInput STANDARD GAMEPAD)'), 'xbox'],
+    [pad('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'playstation'], [pad('Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'), 'nintendo'],
+    [pad('8BitDo'), 'other']]) assert.equal(padOf(pads), kind);
 });
 
 test('devices: an iPad that says it is a Mac is a tablet', () => {

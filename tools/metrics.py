@@ -139,6 +139,9 @@ def check_player(browser, url):
         assert (stairs['level'], stairs['step'], stairs['end']) == ('temple', 'climb', 'over'), stairs
         assert 5 <= stairs['seconds'] <= 9 and stairs['longest_ms'] < 1000, stairs       # the pause is not in it
         assert (grass['level'], grass['step'], grass['end']) == ('meadow', 'grass', 'hidden'), grass
+        assert stairs['control'] == 'keys' and stairs['pad'] == 'none' and stairs['touch_screen'] is False, stairs
+        assert stairs['card'] and stairs['cpu_type'] and stairs['cores'], stairs
+        assert 'Direct3D' not in stairs['card'] and '0x' not in stairs['card'], stairs
         assert stairs['card_group'] and stairs['fps'] > 5 and stairs['cpu_avg'] > 0 and 'card_p50' in stairs, stairs
         loads = named(events, 'place_loaded')
         assert [(l['level'], l['first']) for l in loads] == [('temple', True), ('meadow', False)], loads
