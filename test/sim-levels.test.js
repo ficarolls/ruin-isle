@@ -49,7 +49,7 @@ test('a checkpoint survives JSON and restores its step; broken values are null',
     for (let i = 0; i < Number(count); i++) {
       const [x, z, press = ''] = order.split(',');
       const events = order[0] === '#' ? choose(run, Number(order.slice(1)))
-        : step(run, { x: Number(x), z: Number(z), strike: press.includes('s'), dash: press.includes('d') });
+        : step(run, { x: Number(x), z: Number(z), strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r') });
       const entered = events.findIndex(e => e.type === 'step');
       const chest = events.find(e => e.type === 'chest');
       if (entered !== -1) {

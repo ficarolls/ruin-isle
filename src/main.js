@@ -126,14 +126,14 @@ function send(event) {
     }
     if (flow.state === 'paused') {
       pile = 0;
-      input.clear();
+      input.clear(true);
       if (run) dropPresses(run);
       announce('Paused.');
     }
     if (before === 'paused' && (playing || flow.state === 'choosing')) {
       pace.restart();
       pile = 0;
-      input.clear();
+      input.clear(true);
       announce('Resumed.');
     }
     if (before === 'shore') finishShore();
@@ -304,7 +304,7 @@ function skipScene() {
 }
 function endScene() {
   const done = scene?.done;
-  input.presses();                                         // the press that ends a scene is spent
+  input.spend();                                           // the press that ends a scene is spent
   if (!done) rig.shot.on = 0;
   scene = null;
   document.body.classList.remove('scene');
@@ -508,12 +508,12 @@ function pause() {
     if (scene.t > .4) skipScene();
   } else if (playable(flow) || ['shore', 'choosing'].includes(flow.state) || guard()) send({ type: 'pause' });
 }
-function hidden() {
+function hidden(keepRun = false) {
   // The ending is a scene, not play: losing the window lets it finish rather than pause the win away.
   if (scene?.kind === 'ending') return;
   pace.restart();
   pile = 0;
-  input.clear();
+  input.clear(keepRun);
   send({ type: 'hidden' });
 }
 ui.pause.addEventListener('click', pause);
@@ -583,7 +583,7 @@ document.addEventListener('visibilitychange', () => {
     hidden();
   }
 });
-document.addEventListener('pointerlockchange', () => { if (!input.locked && playable(flow)) hidden(); });
+document.addEventListener('pointerlockchange', () => { if (!input.locked && playable(flow)) hidden(document.hasFocus() && !document.hidden); });
 
 // ---------------------------------------------------------------- the loop
 Object.defineProperty(window, '__game', {
@@ -595,7 +595,7 @@ Object.defineProperty(window, '__game', {
     return structuredClone({
       state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
-      camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
+      taught, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });
@@ -666,9 +666,9 @@ export function advance(ms, draw = true) {
     while (pile >= DT && (playable(flow) || walking && flow.state === 'shore')) {
       pile -= DT;
       const held = scene?.bars;
-      const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses();
+      const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash);
       const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
-        strike: press.strike && !held, dash: press.dash && !held, jump: press.jump && !held };
+        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held };
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
       happen(tick(order));
       taught.move += Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz);

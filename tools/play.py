@@ -56,12 +56,12 @@ MAX_LINE = 16384
 TIMEOUT = 180
 DEVICES = ('pc', 'phone', 'phone-wide', 'webkit', 'pad')
 MOVE = dict(forward='KeyW', back='KeyS', left='KeyA', right='KeyD')
-TAP = dict(strike='KeyJ', dash='ShiftLeft', jump='Space')
+TAP = dict(strike='KeyJ', dash='KeyK', jump='Space')
 MENU = dict(up='ArrowUp', down='ArrowDown', left='ArrowLeft', right='ArrowRight',
             confirm='Enter', pause='Escape')
-PAD_BUTTONS = dict(strike=2, dash=1, jump=0, confirm=0, pause=9, up=12, down=13, left=14, right=15)
+PAD_BUTTONS = dict(strike=2, dash=1, run=10, jump=0, confirm=0, pause=9, up=12, down=13, left=14, right=15)
 ALIASES = {'enter': 'confirm', 'escape': 'pause', 'space': 'jump', 'keyj': 'strike',
-           'shift': 'dash', 'shiftleft': 'dash', 'shiftright': 'dash',
+           'keyk': 'dash',
            **{f'arrow{name}': name for name in ('up', 'down', 'left', 'right')}}
 GPU = """() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -284,7 +284,7 @@ class Hands:
         self.pad = device == 'pad'
         self.keys = set()
         self.fingers = {}
-        self.held = ()
+        self.pad_running = False
         self.mode = ''
         if self.touch:
             self.cdp = page.context.new_cdp_session(page)
@@ -348,7 +348,7 @@ class Hands:
             finally:
                 self.fingers.clear()
         if self.pad:
-            self.held = ()
+            self.pad_running = False
             self.pad_input()
             self.page.evaluate('() => __lab.advance(0)')
 
@@ -375,7 +375,7 @@ class Hands:
             if x or z:
                 if 0 not in self.fingers:
                     self.finger(0, self.base)
-                size = 46 / math.hypot(x, z)
+                size = (70 if 'run' in hold else 46) / math.hypot(x, z)
                 self.finger(0, (self.base[0] + x * size, self.base[1] + z * size))
             else:
                 self.finger(0, None)
@@ -385,22 +385,20 @@ class Hands:
             for name in tap:
                 self.finger(1, self.button(name.capitalize()))
                 self.finger(1, None)
-            # run: a third finger stays on Dash.
-            if 'run' in hold:
-                if 2 not in self.fingers:
-                    self.finger(2, self.button('Dash'))
-            else:
-                self.finger(2, None)
         elif self.pad:
             # The right stick squares its gain. Match the Q/E rate over the segment.
             speed = min(1, abs(turn) * 60 / (3.3 * order['ticks']))
             axis = math.copysign(.18 + .78 * math.sqrt(speed), turn) if turn else 0
-            self.held = ('dash',) if 'run' in hold else ()
-            self.pad_input(x, z, axis, (*tap, *self.held))
+            running = 'run' in hold and bool(x or z)
+            if self.pad_running and not running:
+                self.pad_input()
+                self.page.evaluate('() => __lab.advance(0)')
+            self.pad_running = running
+            self.pad_input(x, z, axis, (*tap, 'run') if running else tap)
         else:
             want = {MOVE[name] for name in hold if name in MOVE}
             if 'run' in hold:
-                want.add(TAP['dash'])
+                want.add('ShiftLeft')
             if turn:
                 want.add('KeyE' if turn > 0 else 'KeyQ')
             self.keyboard(want)
@@ -409,10 +407,10 @@ class Hands:
 
     def release_taps(self):
         if self.pad:
-            self.page.evaluate("""held => {
-              __pad.buttons = __pad.buttons.map((_, i) => ({ pressed: held.includes(i), value: +held.includes(i) }));
+            self.page.evaluate("""() => {
+              __pad.buttons = __pad.buttons.map(() => ({ pressed: false, value: 0 }));
               __lab.advance(0);
-            }""", [PAD_BUTTONS[t] for t in self.held])
+            }""")
 
     def tap_at(self, x, y):
         if self.touch:
@@ -465,7 +463,7 @@ class Hands:
         else:
             if self.touch or self.pad:
                 self.mode = 'simulated keyboard'
-            self.keyboard({MENU.get(name, TAP.get(name, MOVE.get(name, key)))})
+            self.keyboard({MENU.get(name, TAP.get(action, MOVE.get(name, 'ShiftLeft' if name == 'shift' else key)))})
         try:
             self.page.evaluate('n => __lab.advance(n)', ticks)
         finally:

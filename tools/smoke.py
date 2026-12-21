@@ -16,7 +16,7 @@ from play import PlayError, alive, ask, session_info
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from check import Player, SECOND_LAUNCH
+from check import Player, SECOND_LAUNCH, sprint_keys, touch_ring, right_rolls
 
 FLAGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 NO_GL = 'no WebGL2 here: nothing was proven'
@@ -79,6 +79,8 @@ def keys(page, url, _extra_context):
         wait(page, '([x, z]) => Math.hypot(__game.hero.x - x, __game.hero.z - z) > 1', [x, z])
     finally:
         page.keyboard.up('KeyW')
+    sprint_keys(page)
+    right_rolls(page)
     player.press('jump')
     wait(page, '() => __game.hero.air > 0')
     wait(page, '() => __game.hero.air === 0')
@@ -173,6 +175,13 @@ def walk(player, x, z, radius=.65):
         player.halt()
 
 
+def touch_run(page, url, extra_context):
+    tab = extra_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True).new_page()
+    load(tab, url, step='grass')
+    start(tab)
+    touch_ring(tab, Player(tab, 'touch'))
+
+
 def chest(page, url, _extra_context):
     load(page, url, step='puzzle')
     start(page)
@@ -203,8 +212,13 @@ def chest(page, url, _extra_context):
     game = player.game()
     assert game['chests']['small'] == 'open'
     wait(page, '() => __game.canPick')
+    page.keyboard.down('ShiftLeft')
     page.locator('#choices button').first.click()
     state(page, 'playing')
+    page.keyboard.down('KeyW')
+    wait(page, '() => __game.hero.haste === 1')
+    page.keyboard.up('KeyW')
+    page.keyboard.up('ShiftLeft')
     assert player.game()['cards'] == [game['offer'][0]]
 
 
@@ -371,7 +385,7 @@ def main():
                     continue
                 cases = [boot, ftue, keys, sound, pause, speed]
                 if kind == 'chromium':
-                    cases.append(chest)
+                    cases.extend([chest, touch_run])
                 for case in cases:
                     code = max(code, run_case(browser, url, kind, case, args.out))
             finally:

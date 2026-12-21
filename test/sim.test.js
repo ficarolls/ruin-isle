@@ -15,13 +15,13 @@ function deepFreeze(value) {
 }
 
 const RULES = deepFreeze({
-  hero: { speed: 5.5, sprint: 8, ramp: 5, radius: .35, hearts: 5, immune: 54 },
+  hero: { speed: 5.5, sprint: 8, haste: 12, ramp: 5, radius: .35, hearts: 5, immune: 54 },
   sword: {
     times: [[5, 6, 9], [5, 6, 9], [7, 6, 17]], quick: [[4, 5, 7], [4, 5, 7], [6, 5, 13]],
     damage: [10, 10, 20], arcs: [120, 120, 200], freeze: [3, 3, 6],
     reach: 2.2, advance: .3, aimRange: 2.8, aimAngle: 50
   },
-  dash: { distance: 3.6, time: 12, cooldown: 54 },
+  dash: { distance: 3.6, time: 30, airTime: 12, guard: 21, cooldown: 54 },
   jump: { apex: 1.25, air: 40, grace: 6, keep: 8, low: .35, hard: 9 },
   fall: { depth: .35, ticks: 36, margin: .8, immune: 30 },
   blob: { hp: 20, radius: .35, speed: 2.7, range: 2.1, tell: 52, reach: .9, recover: 38 },
@@ -188,12 +188,16 @@ test('strike assists the nearest eligible enemy and respects walls and sector ed
   near(mirror.hero.fx, 0);
 });
 
-test('dash distance, invulnerability, cooldown and first legal recovery cancel', () => {
+test('ground roll covers 3.6 m over 30 ticks, first half faster, with cooldown and recovery cancel', () => {
   const run = clearArena();
-  const path = called(run, 12, i => ({ x: 1, dash: i === 0 }));
-  near(run.hero.x, 3.6);
+  const path = [];
+  for (let t = 1; t <= 30; t++) {
+    path.push(...timed(run, { x: t <= 10 ? 1 : 0, z: t > 20 ? -1 : 0, dash: t === 1 }));
+    near(run.hero.x, 3.6 * (1 - (1 - t / 30) ** 2));
+    near(run.hero.z, 20);
+  }
   assert.equal(path.filter(e => e.type === 'dash').length, 1);
-  const again = called(run, 43, i => ({ dash: i === 0 }));
+  const again = called(run, 25, i => ({ dash: i === 0 }));
   assert.equal(again.find(e => e.type === 'dash').tick, 55);
   const buffer = clearArena();
   const events = called(buffer, 35, i => ({ strike: i === 0 || i === 7, dash: i === 2 }));
@@ -202,7 +206,7 @@ test('dash distance, invulnerability, cooldown and first legal recovery cancel',
 
   const wall = clearArena();
   place(wall.hero, 0, 4.2);
-  called(wall, 12, i => ({ dash: i === 0 }));
+  called(wall, 30, i => ({ dash: i === 0 }));
   near(wall.hero.z, 2.65);
   assertLegal(wall);
   const escape = threat('blob');
@@ -212,41 +216,59 @@ test('dash distance, invulnerability, cooldown and first legal recovery cancel',
   assert.equal(escape.hero.hearts, 5);
 });
 
-test('a tap rolls, a held button runs on fast until released, stopped or struck', () => {
-  const pace = (run, input, ticks = 1) => {
-    const { x, z } = run.hero;
-    called(run, ticks, () => input);
-    return Math.hypot(run.hero.x - x, run.hero.z - z) / ticks * 60;
-  };
-  // Pressed and held: the roll starts on the same tick as a tap and runs the same 3.6 m.
-  const tap = clearArena(), held = clearArena();
-  const tapped = called(tap, 12, i => ({ x: 1, dash: i === 0 })), holding = called(held, 12, () => ({ x: 1, dash: true }));
-  assert.deepEqual(tapped.filter(e => e.type === 'dash').map(e => e.tick), holding.filter(e => e.type === 'dash').map(e => e.tick));
-  near(held.hero.x, tap.hero.x);
-  // After the roll: a tap walks on, a held button runs fast.
-  called(tap, RULES.hero.ramp + 1, () => ({ x: 1 }));
-  called(held, RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
-  assert.equal(held.hero.sprint, true);
-  near(pace(tap, { x: 1 }, 10), RULES.hero.speed);
-  near(pace(held, { x: 1, dash: true }, 10), RULES.hero.sprint);
-  // Released: the next tick is a walk, and holding again does not bring the run back.
-  near(pace(held, { x: 1 }), RULES.hero.speed);
-  near(pace(held, { x: 1, dash: true }, 5), RULES.hero.speed);
+test('roll starts on the press tick and holding roll never starts the run', () => {
+  for (const held of [false, true]) {
+    const run = clearArena();
+    const events = called(run, 40, i => ({ x: 1, dash: held || i === 0 }));
+    assert.deepEqual(events.filter(e => e.type === 'dash').map(e => e.tick), [1]);
+    assert.equal(run.hero.haste, 0);
+    near(run.hero.vx, RULES.hero.speed);
+  }
+});
 
-  const stop = clearArena();
-  called(stop, 12 + RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
-  called(stop, 1, () => ({ dash: true }));
-  assert.equal(stop.hero.sprint, false);
-  called(stop, RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
-  near(pace(stop, { x: 1, dash: true }, 5), RULES.hero.speed);
+test('run reaches 8 m/s in 12 ticks, releases in 12, and stopping clears haste at once', () => {
+  const run = clearArena(), { hero } = run;
+  called(run, 12, () => ({ x: 1, run: true }));
+  assert.equal(hero.haste, 1);
+  near(hero.vx, 8);
+  called(run, 6, () => ({ x: 1 }));
+  near(hero.haste, .5);
+  near(hero.vx, 6.75);
+  called(run, 6, () => ({ x: 1 }));
+  near(hero.vx, 5.5);
+  called(run, 12, () => ({ x: 1, run: true }));
+  step(run, { run: true });
+  assert.equal(hero.haste, 0);
+  called(run, 12, () => ({ x: -1, run: true }));
+  near(hero.vx, -8);
+});
 
-  const struck = clearArena();
-  called(struck, 12 + RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
-  until(struck, () => struck.hero.state === 'move' && struck.hero.stateTick > 0 && !struck.hero.sprint,
-    i => ({ x: 1, dash: true, strike: i === 0 }));
-  assert.ok(struck.tick > 12 + RULES.hero.ramp + 2);
-  called(struck, RULES.hero.ramp + 1, () => ({ x: 1, dash: true }));
-  near(pace(struck, { x: 1, dash: true }, 5), RULES.hero.speed);
+test('roll and strike clear haste and a held run accelerates again', () => {
+  const run = clearArena(), { hero } = run;
+  const running = { x: 1, run: true };
+  called(run, 12, () => running);
+  step(run, { ...running, dash: true });
+  assert.equal(hero.haste, 0);
+  called(run, 29, () => running);
+  assert.equal(hero.haste, 0);
+  called(run, 12, () => running);
+  near(hero.vx, 8);
+  step(run, { x: -1, run: true, strike: true });
+  assert.equal(hero.haste, 0);
+  called(run, 19, () => ({ x: -1, run: true }));
+  assert.equal(hero.haste, 0);
+  near(hero.vx, -5.5);
+  called(run, 12, () => ({ x: -1, run: true }));
+  near(hero.vx, -8);
+});
+
+test('two roll presses with a release step buffer the second through cooldown', () => {
+  const run = clearArena();
+  step(run, { dash: true });
+  step(run);
+  step(run, { dash: true });
+  assert.equal(run.buffer.dash, true);
+  assert.deepEqual(called(run, 52).filter(e => e.type === 'dash').map(e => e.tick), [55]);
 });
 
 test('a hit costs one heart, immunity holds, and retries preserve progress', () => {
@@ -613,4 +635,88 @@ test('start to win through public inputs and choices, then a clean new run', () 
   assert.equal(clean.story.solved, false);
   assert.deepEqual(clean.story.mirrors, { A: 6, B: 1 });
   assert.deepEqual(clean.gates, { front: 'shut', court: 'shut', far: 'shut' });
+});
+
+test('hit on roll tick 21 misses and hit on tick 22 ends the roll with knockback', () => {
+  for (const age of [21, 22]) {
+    const run = clearArena(), { hero } = run;
+    const enemy = idleEnemy(run, 'blob', -1.5, 20);
+    const cast = run.nextId++;
+    Object.assign(enemy, { impact: age, cast, castHit: false });
+    run.marks.push({ id: cast, cast, enemyId: enemy.id, kind: 'circle', x: 0, z: 20, r: 6, due: age, total: age, t: 0 });
+    called(run, age - 1, i => ({ x: 1, dash: i === 0 }));
+    const events = step(run);
+    assert.equal(hero.hearts, age === 21 ? 5 : 4);
+    assert.equal(hero.state, age === 21 ? 'dash' : 'move');
+    if (age === 22) {
+      assert.equal(hero.haste, 0);
+      assert.equal(hero.ramp, 0);
+      assert.ok(hero.x > events.find(e => e.type === 'hurt').x);
+    }
+  }
+});
+
+test('roll tail inside an enemy returns legally even when dashSafe is occupied', () => {
+  const run = clearArena(), { hero } = run;
+  called(run, 21, i => ({ x: 1, dash: i === 0 }));
+  const first = idleEnemy(run, 'blob', hero.x, hero.z);
+  idleEnemy(run, 'blob', hero.x + .1, hero.z);
+  idleEnemy(run, 'blob', 0, 20);
+  hero.dashSafe = { x: 0, z: 20 };
+  const cast = run.nextId++;
+  Object.assign(first, { impact: 22, cast, castHit: false });
+  run.marks.push({ id: cast, cast, enemyId: first.id, kind: 'circle', x: 1, z: 20, r: 6, due: 22, total: 22, t: 21 });
+  const control = clone(run);
+  control.hero.immune = 2;
+  step(control); // Normal body separation still moves the overlapping enemies.
+  assert.ok(step(run).some(e => e.type === 'hurt'));
+  assert.equal(hero.state, 'move');
+  assertLegal(run);
+  for (const enemy of run.enemies) assert.ok(distance(hero, enemy) >= enemy.radius + RULES.hero.radius - 1e-5);
+  assert.deepEqual(run.enemies.map(e => [e.x, e.z]), control.enemies.map(e => [e.x, e.z]));
+});
+
+test('hit or Ward Stone interrupts the roll and discards buffered attacks', () => {
+  for (const ward of [false, true]) {
+    const run = clearArena(), { hero } = run;
+    if (ward) run.cards = ['ward'];
+    const enemy = idleEnemy(run, 'blob', -1.5, 20), cast = run.nextId++;
+    Object.assign(enemy, { impact: 22, cast, castHit: false });
+    run.marks.push({ id: cast, cast, enemyId: enemy.id, kind: 'circle', x: 0, z: 20, r: 6, due: 22, total: 22, t: 0 });
+    called(run, 21, i => ({ x: 1, dash: i === 0 }));
+    const events = step(run, { strike: true, dash: true, jump: true });
+    assert.ok(events.some(e => e.type === (ward ? 'ward' : 'hurt')));
+    assert.equal(hero.hearts, ward ? 5 : 4);
+    assert.equal(hero.state, 'move');
+    assert.equal(run.buffer.strike, false);
+    assert.equal(run.buffer.dash, false);
+    assert.equal(run.buffer.jump, 0);
+    assert.ok(!step(run).some(e => e.type === 'windup' || e.type === 'jump'));
+    assert.equal(hero.state, 'move');
+    assert.equal(hero.air, 0);
+  }
+});
+
+test('winning during a ground roll returns the hero to move', () => {
+  const run = runAt('end'), { hero } = run;
+  run.stepTick = RULES.stage.win - 2;
+  step(run, { dash: true });
+  assert.equal(hero.state, 'dash');
+  assert.ok(hero.roll);
+  assert.ok(step(run).some(e => e.type === 'won'));
+  assert.equal(run.status, 'won');
+  assert.equal(hero.state, 'move');
+  assert.equal(hero.haste, 0);
+});
+
+test('winning while sprinting clears haste', () => {
+  const run = runAt('end'), { hero } = run;
+  run.stepTick = RULES.stage.win - 2;
+  step(run, { x: 1, run: true });
+  assert.equal(hero.state, 'move');
+  assert.ok(hero.haste > 0);
+  assert.ok(step(run, { x: 1, run: true }).some(e => e.type === 'won'));
+  assert.equal(run.status, 'won');
+  assert.equal(hero.state, 'move');
+  assert.equal(hero.haste, 0);
 });

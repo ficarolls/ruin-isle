@@ -1,4 +1,5 @@
 import { body, clearRay, distance, facingToward, position, rayDisc, touches } from '../enemies.js';
+import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
 import { directions, REACTION } from './dodge.js';
@@ -57,7 +58,7 @@ function escape(run, marks, cast) {
   if (firstLow < Infinity) approaches.push({ dash: 0, jump: Math.max(REACTION, firstLow - Math.floor(tuning.jump.air / 2)) });
   for (const { dash, jump } of approaches) for (const dir of jump ? [...directions, { x: 0, z: 0 }] : directions) {
     const point = position(hero);
-    const stride = tuning.dash.distance / tuning.dash.time, substeps = Math.ceil(stride / STRIDE);
+    const roll = { roll: true }, length = dashLength(roll, tuning.dash);
     let ramp = 0, blocked = false, legal = true;
     let y = hero.y, vy = 0, air = false;
     for (let t = REACTION; t <= last; t++) {
@@ -66,8 +67,11 @@ function escape(run, marks, cast) {
         vy = jumpHeight(tuning.jump, 1);
         air = true;
       }
-      const dashing = dash && t >= dash && t < dash + tuning.dash.time;
+      const dashing = dash && t >= dash && t < dash + length;
+      const age = t - dash;
       if (dashing) {
+        const stride = dashPath(roll, tuning.dash, age + 1) - dashPath(roll, tuning.dash, age);
+        const substeps = Math.ceil(stride / STRIDE);
         ramp = 0;
         if (!blocked) {
           const intended = { x: point.x + dir.x * stride, z: point.z + dir.z * stride };
@@ -99,7 +103,7 @@ function escape(run, marks, cast) {
       } else y = height;
       const due = marks.filter(mark => mark.due === tick + t);
       if (hole && (!air || y < height - tuning.fall.depth || due.length) || due.some(mark =>
-        (!dashing || mark.forced) && touches(mark, point, radius) && !(mark.low && y - height > tuning.jump.low))) {
+        (!dashing || !dashProtected(roll, tuning.dash, age) || mark.forced) && touches(mark, point, radius) && !(mark.low && y - height > tuning.jump.low))) {
         legal = false;
         break;
       }
@@ -333,7 +337,7 @@ export function createInspector(run) {
         persistent(`${id}:leash`, distance(point, point.home) - leash, STRIDE, id, 'Enemy beyond leash', PLACE_GRACE);
       }
     }
-    if (hero.state !== 'held') check(hero, tuning.hero.radius, 'hero', hero.state === 'dash' ? tuning.dash.time + PLACE_GRACE : PLACE_GRACE);
+    if (hero.state !== 'held') check(hero, tuning.hero.radius, 'hero', hero.state === 'dash' ? dashLength(hero, tuning.dash) + PLACE_GRACE : PLACE_GRACE);
     for (let i = 0; i < bodies.length; i++) {
       const e = bodies[i];
       check(e, e.radius, e.id, PLACE_GRACE);

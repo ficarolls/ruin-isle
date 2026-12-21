@@ -1,9 +1,49 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FIGHTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
+import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { courtDone } from '../src/lab/speed.js';
 import { choose, createRun, step } from '../src/sim.js';
+
+test('dasher wins temple waves with five cards', () => {
+  for (const seed of [1, 2, 3]) {
+    const result = playFight('temple-waves', 'dasher', seed, { loadout: LOADOUTS[5] });
+    assert.ok(result.won, `seed ${seed}, ${result.taken} hits`);
+    assert.deepEqual(result.faults, []);
+  }
+});
+
+for (const [name, loadout] of [
+  ['raider', LOADOUTS[0]], ['warden', LOADOUTS[0]], ['story-warden', LOADOUTS[0]],
+  ['warden-slam', LOADOUTS[0]], ['temple-waves', LOADOUTS[5]]
+]) {
+  test(`dasher wins ${name} with repeated rolls and uninterrupted sword combos`, () => {
+    const fight = FIGHTS[name], seed = 1;
+    const run = fight.setup({ seed, loadout }), memory = newMemory(seed);
+    let rolls = 0;
+    for (let i = 0; i < (fight.limit ?? 2520) && run.status !== 'down' && !fight.win(run); i++) {
+      const before = run.hero.state, order = BOTS.dasher(run, memory);
+      const events = run.status === 'choosing' ? choose(run, order.choose) : step(run, order);
+      const dashed = events.some(e => e.type === 'dash');
+      assert.ok(before !== 'strike' || !dashed && run.hero.state !== 'dash', `roll during combo at tick ${run.tick}`);
+      if (dashed && run.hero.roll) rolls++;
+    }
+    assert.ok(fight.win(run), `did not win ${name}`);
+    // The raider falls to one combo, so one roll is all that fight needs.
+    const least = name === 'raider' ? 1 : 2;
+    assert.ok(rolls >= least, `started ${rolls} rolls in ${name}`);
+  });
+}
+
+test('careful chains a Fleet Foot roll to avoid the slam on tick 61', () => {
+  const run = FIGHTS['warden-slam'].setup({ seed: 1, loadout: ['fleet'] }), memory = newMemory(1);
+  for (let i = 0; i < 60; i++) step(run, { dash: i === 30 });
+  assert.deepEqual([run.tick, run.hero.state, run.hero.stateTick, run.hero.dashCooldown], [60, 'dash', 30, 1]);
+  const events = step(run, BOTS.careful(run, memory));
+  assert.ok(events.some(e => e.type === 'dash'));
+  assert.ok(events.some(e => e.type === 'strike' && e.move === 'slam'));
+  assert.equal(run.stats.hitsTaken, 0);
+});
 
 test('the small fight set sees every move and holds the limits', () => {
   const faults = [], limits = [], missing = [];

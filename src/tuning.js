@@ -1,12 +1,12 @@
 export const TUNING = {
-  hero: { speed: 5.5, sprint: 8, ramp: 5, radius: .35, hearts: 5, immune: 54 },
+  hero: { speed: 5.5, sprint: 8, haste: 12, ramp: 5, radius: .35, hearts: 5, immune: 54 },
   sword: {
     times: [[5, 6, 9], [5, 6, 9], [7, 6, 17]],
     quick: [[4, 5, 7], [4, 5, 7], [6, 5, 13]],
     damage: [10, 10, 20], arcs: [120, 120, 200], freeze: [3, 3, 6],
     reach: 2.2, advance: .3, aimRange: 2.8, aimAngle: 50
   },
-  dash: { distance: 3.6, time: 12, cooldown: 54 },
+  dash: { distance: 3.6, time: 30, airTime: 12, guard: 21, cooldown: 54 },
   jump: { apex: 1.25, air: 40, grace: 6, keep: 8, low: .35, hard: 9 },
   fall: { depth: .35, ticks: 36, margin: .8, immune: 30 },
   blob: { hp: 20, radius: .35, speed: 2.7, range: 2.1, tell: 52, reach: .9, recover: 38 },

@@ -241,11 +241,138 @@ test('the order language of play.py parses and times right', async () => {
     { ticks: Math.round(Math.PI / 4 / 2.3 * 60), hold: [], tap: [], turn: Math.PI / 4 },
     { ticks: 18, hold: ['forward', 'right'], tap: [], turn: 0 }
   ]);
-  // run holds the dash button: a roll, then the fast run; it is not a direction.
+  // run holds the fast run; it is not a direction.
+  assert.deepEqual(plan('forward+run 1'), [{ ticks: 60, hold: ['forward', 'run'], tap: [], turn: 0 }]);
   assert.deepEqual(plan('forward+left+run 1'), [{ ticks: 60, hold: ['forward', 'left', 'run'], tap: [], turn: 0 }]);
   assert.deepEqual(plan('run'), [{ ticks: 18, hold: ['run'], tap: [], turn: 0 }]);
   for (const bad of ['fly 1', 'forward -1', 'forward 1 2', 'turn up 30', 'wait+jump', 'forward+back+left', 'wait 61', Array(101).fill('jump').join(',')]) {
     assert.throws(() => plan(bad), Error, bad.slice(0, 20));
   }
   assert.throws(() => plan('fly'), /Known orders: forward/);
+});
+
+test('a version 4 recording round-trips running, release, roll and air dash; v3 is rejected', () => {
+  const run = createRun({ step: 'puzzle' }), recorder = createRecorder(run);
+  for (let i = 0; i < 115; i++) {
+    const order = { x: -1, run: i < 12, dash: i === 17 || i === 95, jump: i === 89 };
+    recorder.order(run, order, step(run, order));
+  }
+  const saved = recorder.take(), played = replay(saved);
+  assert.equal(saved.v, 4);
+  assert.ok(played.same);
+  assert.deepEqual(played.run, run);
+  assert.equal(played.events.filter(e => e.type === 'dash').length, 2);
+  assert.throws(() => replay({ ...saved, v: 3 }), /Unsupported recording version/);
+});
+
+test('inspector sees protection at tick 21 and a vulnerable roll tail at tick 22', () => {
+  for (const age of [21, 22]) {
+    const run = json(FIGHTS.warden.setup({ seed: 1 }));
+    const inspector = createInspector(run), enemy = run.enemies[0];
+    Object.assign(enemy, { state: 'tell', move: 'stones' });
+    run.tick++;
+    const times = [REACTION, REACTION + age - 1, REACTION + age - 1];
+    run.tuning.warden.stones.times = times;
+    for (const total of times) run.marks.push({ id: run.nextId++, cast: enemy.id, enemyId: enemy.id, kind: 'circle',
+      x: run.hero.x, z: run.hero.z, r: 20, total, due: run.tick + total });
+    inspector.look([{ type: 'tell', id: enemy.id, enemyType: 'warden', move: 'stones', cast: enemy.id }]);
+    assert.equal(inspector.faults.some(fault => fault.rule === 'escape'), age === 22);
+  }
+});
+
+test('input separates one-shot roll presses, pad latch and touch ring hysteresis', async t => {
+  const original = Object.getOwnPropertyDescriptors(globalThis);
+  const target = () => {
+    const el = new EventTarget();
+    Object.assign(el, { style: {}, dataset: {}, setPointerCapture() {} });
+    return el;
+  };
+  const surface = target(), stick = target(), win = target();
+  stick.firstElementChild = target();
+  const pad = { index: 0, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+  let pads = [pad];
+  for (const [key, value] of Object.entries({ window: win, document: { hidden: false, hasFocus: () => true },
+    navigator: { getGamepads: () => pads }, innerWidth: 400, matchMedia: () => ({ matches: false }) })) {
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => original[key] ? Object.defineProperty(globalThis, key, original[key]) : delete globalThis[key]);
+  }
+  const { createInput } = await import('../src/input.js');
+  const input = createInput({ surface, stick, strikeButton: target(), dashButton: target(), jumpButton: target() });
+  const fire = (el, type, details) => el.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), details));
+  const key = (code, type = 'keydown') => fire(win, type, { code });
+  input.arm(true);
+  key('ShiftLeft'); assert.equal(input.run(), true); assert.equal(input.presses().dash, false);
+  input.arm(false); input.clear(true); assert.equal(input.run(), false);
+  input.arm(true); assert.equal(input.run(), true);
+  key('KeyK'); assert.equal(input.presses().dash, true);
+  key('KeyK', 'keyup'); key('KeyK');
+  assert.equal(input.presses().dash, false); assert.equal(input.presses().dash, true);
+  const run = createRun({ step: 'puzzle' });
+  key('KeyK', 'keyup'); step(run, input.presses());
+  key('KeyK'); assert.ok(step(run, input.presses()).some(e => e.type === 'dash'));
+  input.arm(false); input.clear(); input.arm(true);
+  key('KeyK'); step(run, input.presses());
+  assert.equal(run.buttons.dash, false);
+  assert.equal(input.pending, true);
+  step(run, input.presses());
+  assert.equal(run.buttons.dash, true);
+  assert.equal(run.buffer.dash, true);
+  key('KeyK', 'keyup'); key('KeyK'); key('KeyJ'); key('Space');
+  input.spend(); assert.equal(input.pending, false);
+  key('KeyK', 'keyup'); key('KeyK');
+  assert.deepEqual(input.presses(), { strike: false, dash: false, jump: false });
+  assert.equal(input.presses().dash, true);
+  input.presses(); // The input layer last sent a release, but a bot then held dash.
+  const botRun = createRun({ step: 'puzzle' });
+  step(botRun, { dash: true });
+  key('KeyK', 'keyup'); key('KeyK');
+  step(botRun, input.presses(botRun.buttons.dash));
+  assert.equal(botRun.buttons.dash, false);
+  assert.equal(input.pending, true);
+  step(botRun, input.presses(botRun.buttons.dash));
+  assert.equal(botRun.buttons.dash, true);
+  assert.equal(botRun.buffer.dash, true);
+  assert.equal(input.pending, false);
+  const reset = createRun({ step: 'puzzle' });
+  key('KeyK', 'keyup'); key('KeyK');
+  assert.ok(step(reset, input.presses(reset.buttons.dash)).some(e => e.type === 'dash'));
+  const mouse = (type, button, buttons, x = 0) => fire(surface, type, { button, buttons, clientX: x, clientY: 0, pointerType: 'mouse' });
+  mouse('mousedown', 2, 2); mouse('mousedown', 0, 3); mouse('pointermove', -1, 2); mouse('mouseup', 0, 2);
+  assert.deepEqual(input.presses(), { strike: true, dash: false, jump: false });
+  assert.equal(input.presses().dash, true);
+  mouse('mousedown', 0, 1); mouse('pointermove', -1, 1, 10); mouse('mouseup', 0, 0, 10);
+  assert.equal(input.presses().strike, false); assert.ok(input.turn().x > 0);
+  mouse('mousedown', 0, 1);
+  fire(win, 'mouseup', { button: 0 });
+  mouse('pointermove', -1, 1, 10);
+  mouse('mouseup', 0, 0, 10);
+  assert.equal(input.presses().strike, false); assert.equal(input.turn().x, 0);
+  mouse('mousedown', 0, 1); mouse('mouseup', 0, 0);
+  assert.equal(input.presses().strike, true);
+  fire(win, 'mouseup', { button: 0 });
+  assert.equal(input.presses().strike, false);
+  key('ShiftLeft', 'keyup');
+  const l3 = on => { pad.buttons[10].pressed = on; input.poll(0); };
+  l3(true); assert.equal(input.run(), true);
+  l3(false); assert.equal(input.run(), true);
+  pad.axes[0] = 1; input.poll(0); assert.equal(input.run(), true);
+  pad.axes[0] = 0; input.poll(0); assert.equal(input.run(), false);
+  l3(true); l3(false); input.arm(false); input.arm(true); assert.equal(input.run(), false);
+  l3(true); l3(false); input.clear(); assert.equal(input.run(), false);
+  l3(true); l3(false); key('KeyW'); assert.equal(input.run(), false);
+  l3(true); l3(false); pads = [{ ...pad, index: 1 }]; input.poll(0); assert.equal(input.run(), false);
+  pads = []; input.poll(0); assert.equal(input.run(), false);
+  fire(win, 'pointerdown', { pointerType: 'touch' });
+  const finger = (type, x) => fire(surface, type, { pointerType: 'touch', pointerId: 1, clientX: x, clientY: 100 });
+  finger('pointerdown', 70);
+  finger('pointermove', 140); assert.equal(input.run(), true); assert.ok(Object.hasOwn(stick.dataset, 'run'));
+  finger('pointermove', 150); assert.equal(input.run(), true);
+  finger('pointermove', 130); assert.equal(input.run(), true);
+  finger('pointermove', 120); assert.equal(input.run(), false); assert.ok(!Object.hasOwn(stick.dataset, 'run'));
+  finger('pointermove', 140); assert.equal(input.run(), true);
+  key('KeyW', 'keyup'); key('KeyW');
+  assert.ok(stick.hidden && !Object.hasOwn(stick.dataset, 'run'));
+  fire(win, 'pointerdown', { pointerType: 'touch' });
+  finger('pointermove', 150); assert.equal(input.run(), false);
+  finger('pointerup', 120); assert.equal(input.run(), false);
 });
