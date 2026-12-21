@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BANDS, bandName, createFrames } from '../src/metrics/frames.js';
-import { cardGroup, deviceOf } from '../src/metrics/device.js';
-import { EVENTS, cleanUrl, cleaned, counts, createSender, onlyKnown } from '../src/metrics/send.js';
+import { cardGroup, cardModel, chipOf, deviceOf, hardwareOf, padOf, systemOf } from '../src/metrics/device.js';
+import { iphoneOf } from '../src/metrics/iphone.js';
+import { ABOUT, EVENTS, cleanUrl, cleaned, counts, createSender, onlyKnown } from '../src/metrics/send.js';
 import { errorPlace } from '../src/metrics/index.js';
 
 const pace = (rate = 60, every = 1) => ({ rate, every, scale: 1, detail: 1, slow: false });
@@ -104,6 +105,84 @@ test('cards become groups', () => {
     ['ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)', 'adreno-7xx'], ['Mali-G78', 'mali'], ['ANGLE (Samsung Xclipse 940)', 'xclipse'],
     ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'software'], ['Something new', 'other'], [null, 'hidden']
   ]) assert.equal(cardGroup(name), group, name);
+});
+
+test('the card is named without its wrapping', () => {
+  for (const [name, model] of [
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'GeForce RTX 4070'],
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11-31.0.15.3623)', 'GeForce RTX 3060 Laptop GPU'],
+    ['ANGLE (NVIDIA, Vulkan 1.3.205 (NVIDIA NVIDIA GeForce RTX 3060 (0x00002504)), NVIDIA-510.47.3.0)', 'GeForce RTX 3060'],
+    ['ANGLE (NVIDIA Corporation, NVIDIA GeForce GTX 1060/PCIe/SSE2, OpenGL 4.5.0)', 'GeForce GTX 1060'], ['NVIDIA GeForce GTX 1060/PCIe/SSE2', 'GeForce GTX 1060'],
+    ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Radeon Graphics'],
+    ['AMD Radeon RX 6700 XT (radeonsi, navi22, LLVM 15.0.7, DRM 3.49)', 'Radeon RX 6700 XT'],
+    ['ANGLE (AMD, AMD Radeon RX 6700 XT (radeonsi, navi22, LLVM 15.0.7), OpenGL 4.6)', 'Radeon RX 6700 XT'],
+    ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Iris Xe Graphics'],
+    ['Mesa Intel(R) UHD Graphics 620 (KBL GT2)', 'Intel UHD Graphics 620'],
+    ['ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 'Apple M1 Pro'], ['Apple GPU', 'Apple GPU'],
+    ['ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2 V@0676.0)', 'Adreno 740'], ['Adreno (TM) 740', 'Adreno 740'],
+    ['ANGLE (ARM, Mali-G715-Immortalis MC11, OpenGL ES 3.2)', 'Mali-G715-Immortalis MC11'], ['ANGLE (Samsung Xclipse 940) on Vulkan 1.3.279', 'Xclipse 940'],
+    ['NVIDIA RTX A2000 Laptop GPU', 'NVIDIA RTX A2000 Laptop GPU'], ['Intel(R) Arc(TM) A770 Graphics', 'Intel Arc A770 Graphics'], ['Intel(R) HD Graphics 4000', 'Intel HD Graphics 4000'],
+    ['ANGLE (AMD, AMD Radeon 780M Graphics (0x000015BF) Direct3D11, D3D11)', 'Radeon 780M Graphics'], ['PowerVR Rogue GE8320', 'PowerVR Rogue GE8320'],
+    ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', null], ['Bob\'s own card', null], ['', null], [null, null]
+  ]) assert.equal(cardModel(name), model, name);
+});
+
+test('the hardware a browser tells when asked, and one that refuses', async () => {
+  const says = values => ({ userAgentData: { getHighEntropyValues: async () => values } });
+  assert.deepEqual(await hardwareOf(says({ model: 'Pixel 9', architecture: '', platform: 'Android' })), { model: 'Pixel 9' });
+  assert.deepEqual(await hardwareOf(says({ model: '', architecture: 'x86' })), { cpu_type: 'x86' });
+  assert.deepEqual(await hardwareOf({}), {});
+  assert.deepEqual(await hardwareOf({ userAgentData: { getHighEntropyValues: async () => { throw new Error('no'); } } }), {});
+});
+
+test('an iPhone is narrowed down to the models it may be', () => {
+  const is = (screen, model, chip, memory_by_model) => assert.deepEqual(iphoneOf(screen), { model, ...(chip && { chip, memory_by_model }) }, JSON.stringify(screen));
+  // A real phone told a screen rounded to 414, and a window of 430. The 14 Pro Max and the 15 Pro Max differ only in the formats.
+  is({ width: 430, screenWidth: 414, ratio: 3, ios: 27, bc: false }, 'iPhone 14 Pro Max / 15 Plus', 'A16', '6');
+  is({ width: 430, screenWidth: 430, ratio: 3, ios: 27, bc: true }, 'iPhone 15 Pro Max / 16 Plus', 'A17 Pro / A18', '8');
+  is({ width: 932, screenWidth: 430, ratio: 3, ios: 27 }, 'iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus', 'A16 / A17 Pro / A18', '6 / 8');
+  is({ width: 402, screenWidth: 414, ratio: 3, ios: 26, bc: true }, 'iPhone 16 Pro / 17 / 17 Pro / 18 Pro', 'A18 Pro / A19 / A19 Pro / A20 Pro', '8 / 12');
+  is({ width: 390, screenWidth: 390, ratio: 3, ios: 26, bc: true }, 'iPhone 16e / 17e', 'A18 / A19', '8');
+  is({ width: 414, screenWidth: 414, ratio: 2, ios: 18, bc: false }, 'iPhone XR / 11', 'A12 / A13', '3 / 4');
+  is({ width: 414, screenWidth: 414, ratio: 2, ios: 26, bc: false }, 'iPhone 11', 'A13', '4');
+  is({ width: 382, screenWidth: 390, ratio: 3, ios: 27, bc: true }, 'iPhone Duo', 'A20 Pro', '12');
+  is({ width: 506, screenWidth: 430, ratio: 3, ios: 27, bc: false }, 'iPhone 14 Pro Max / 15 Plus', 'A16', '6');     // the page made smaller
+  is({ width: 506, screenWidth: 414, ratio: 3, ios: 27, bc: false }, 'iPhone');                                         // and the screen rounded
+  is({ width: 375, screenWidth: 375, ratio: 3, ios: 27, bc: false }, 'iPhone', 'A13 / A14 / A15 / A16', '4 / 6');       // a small one, or a big one zoomed
+  is({ width: 999, screenWidth: 999, ratio: 3, ios: 30, bc: true }, 'iPhone');                                          // newer than the table
+});
+
+test('every answer about an iPhone may be sent', () => {
+  for (const width of [320, 375, 382, 390, 393, 402, 414, 420, 428, 430, 440]) for (const ratio of [2, 3]) for (const ios of [15, 16, 18, 27]) for (const bc of [true, false, undefined]) {
+    const found = iphoneOf({ width, screenWidth: width, ratio, ios, bc });
+    assert.deepEqual(cleaned(ABOUT, found), found);
+  }
+});
+
+test('the system\'s version is the real one, not the frozen one', () => {
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ';
+  for (const [userAgent, told, version, maxTouchPoints] of [
+    [iphone + 'Version/27.3 Mobile/15E148 Safari/604.1', '', '27.3'], [iphone + 'Version/26.0 Mobile/15E148 Safari/604.1', '', '26'],
+    [iphone.replace('18_7', '17_2_1') + 'CriOS/159.0 Mobile/15E148 Safari/604.1', '', '17.2'],
+    [mac + 'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.1 Safari/605.1.15', '', '27.1', 5],
+    [mac + 'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.1 Safari/605.1.15', '', undefined], [mac + 'Chrome/159.0.0.0', '26.2.0', '26.2'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0', '19.0.0', '11'], ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0', '10.0.0', '10'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Firefox/150.0', '', undefined],
+    ['Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36', '16.0.0', '16'], ['Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36', '', undefined],
+    ['Mozilla/5.0 (Android 15; Mobile; rv:150.0) Gecko/150.0 Firefox/150.0', '', '15'], ['Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0.0.0', '6.5.0', undefined]
+  ]) assert.equal(systemOf({ userAgent, maxTouchPoints }, told), version, `${userAgent} ${told}`);
+});
+
+test('a Mac\'s processor is named by its card', () => {
+  assert.equal(chipOf('Apple M1 Pro'), 'M1 Pro');
+  for (const card of ['Apple GPU', 'GeForce RTX 4070', undefined]) assert.equal(chipOf(card), undefined);
+});
+
+test('gamepads become kinds', () => {
+  const pad = id => [null, { connected: true, id }];
+  for (const [pads, kind] of [[undefined, 'none'], [[null, null], 'none'], [[{ connected: false, id: 'Xbox' }], 'none'], [pad('Xbox 360 Controller (XInput STANDARD GAMEPAD)'), 'xbox'],
+    [pad('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'playstation'], [pad('Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'), 'nintendo'],
+    [pad('8BitDo'), 'other']]) assert.equal(padOf(pads), kind);
 });
 
 test('devices: an iPad that says it is a Mac is a tablet', () => {
