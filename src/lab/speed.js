@@ -1,4 +1,7 @@
 import { BOTS, newMemory } from './bots.js';
+import { whenPassed } from '../metrics/card.js';
+import { cardName } from '../metrics/device.js';
+import { WHY, reason } from '../metrics/frames.js';
 
 // Limits apply after the first second of each place, where the new picture settles.
 const LIMITS = [
@@ -96,12 +99,6 @@ function paced(draw, ms, slot) {
   });
 }
 
-// Why a picture came late, with ?lab=bench&why: the browser called but the pace chose to draw nothing, the game's own
-// frame ran long, other work on the page ran before it, the browser's own work after the frame (style, layout, handing
-// the picture on) made the frame longer than a slot, the card took longer than a slot to finish the picture, or none of
-// these (the browser or the system held the callback itself).
-const WHY = ['pace', 'game', 'page', 'render', 'card', 'browser'];
-
 function timing() {
   return { gaps: [], cpu: [], render: [], card: [], shadow: [], world: [], post: [], drawn: 0, missed: 0, elapsed: 0, longest: 0, why: WHY.map(() => 0) };
 }
@@ -171,9 +168,7 @@ export function readPart(record) {
       const missed = Math.max(0, Math.round(debt));
       debt = Math.max(-.5, debt - missed);
       (last < boundary ? change : steady).gaps.push(gap);
-      // In the half rhythm every other callback draws nothing by design: only more than that is the pace's doing.
-      const why = passed > Math.round(slot * (record.screenHz || 60) / 1000) - 1 ? 0 : lastCpu > lastSlot * .75 ? 1 : record.wait[i] > slot * .25 ? 2
-        : lastCpu + lastRender > lastSlot * .9 ? 3 : lastCard > lastSlot ? 4 : 5;
+      const why = reason(lastSlot, record.screenHz || 60, passed, lastCpu, record.wait[i], lastRender, lastCard, slot);
       gapAt(last, stamp, missed, why);
     } else {
       gapAt(record.start, stamp, Math.max(0, Math.round((stamp - record.start) / slot) - 1));
@@ -190,11 +185,6 @@ export function readPart(record) {
   const tail = (record.end - start) / (lastSlot || record.startSlot);
   gapAt(start, record.end, Math.max(0, Math.floor(tail + debt)));
   return { change, steady };
-}
-
-function cardName(canvas) {
-  const gl = canvas.getContext('webgl2'), ext = gl?.getExtension('WEBGL_debug_renderer_info');
-  return ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || 'hidden';
 }
 
 function browserName(ua, automated) {
@@ -269,7 +259,7 @@ export function createLab(game) {
   function ready() {
     if (api.state !== 'loading') return;           // a later place loading during a run is not a new start
     cold = performance.now();
-    card = cardName(canvas);
+    card = cardName(canvas.getContext('webgl2')) ?? 'hidden';
     route = ROUTE.parts;
     skipped = [];
     // ?lab=bench&short is the smoke route: eight seconds on the temple stairs.
@@ -534,20 +524,15 @@ export function createLab(game) {
     marks = true;
   }
 
-  /** When the card finished each part of a picture: asked each millisecond, for a tenth of a second at most. */
-  function settle(job) {
-    const gl = game.view.renderer.getContext(), now = performance.now();
-    job.times ??= [];
-    while (job.times.length < job.sync.length && gl.clientWaitSync(job.sync[job.times.length], 0, 0) !== gl.TIMEOUT_EXPIRED) job.times.push(now);
-    if (job.times.length < job.sync.length && now - job.submitted < 100) return setTimeout(settle, 1, job);
-    const { record, i, times } = job;
-    record.card[i] = now - job.submitted;
-    if (job.sync.length === 4 && times.length === 4) {
+  /** When the card finished each part of a picture. */
+  function settle({ record, i, sync, submitted }) {
+    whenPassed(game.view.renderer.getContext(), sync, submitted, (times, now) => {
+      record.card[i] = now - submitted;
+      if (times.length !== 4) return;
       record.shadow[i] = times[1] - times[0];
       record.world[i] = times[2] - times[1];
       record.post[i] = times[3] - times[2];
-    }
-    for (const fence of job.sync) gl.deleteSync(fence);
+    });
   }
 
   function numbers() {

@@ -15,6 +15,7 @@ import { createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens } from './app/screens.js';
+import { createMetrics, errorPlace } from './metrics/index.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
 const params = new URLSearchParams(location.search), motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -58,6 +59,9 @@ let pictureDt = 0, pictureReal = 0, changed = true, resized = false, lost = fals
 let hearts = '', bossFill, bossChip, labelPosition;
 let lab = null;                                            // src/lab/ drives and watches the game for tests; null for a player
 
+// How the game runs for its players (src/metrics/): off on debug links, in tests and for a player who said no.
+const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; } });
+
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };
 const guard = () => clock.now() - opened >= 350;
 const screens = createScreens(ui, { send, pick, guard, onHover: () => sound.event(hover),
@@ -77,6 +81,7 @@ function armInput() {
 }
 function apply(value) {
   settings = value;
+  metrics.allow(value.stats === 'on');
   sound.volume({ music: value.music, effects: value.effects });
   if (view && picture !== value.picture) {
     picture = value.picture;
@@ -109,6 +114,7 @@ function send(event) {
   if (event.type === 'confirm-yes') meadowWon = false;                // a new game forgets the old win too
   if (before === 'menu' && flow.state === 'playing' && !lab) lockWanted = input.device === 'keys';
   if (flow.state !== before) {
+    if (['loading', 'water', 'menu', 'result'].includes(flow.state)) metrics.finish('over');
     opened = clock.now();
     changed = true;
     const playing = playable(flow);
@@ -353,7 +359,10 @@ function loadStart(stage) {
 }
 async function loadStage(stage) {
   if (stalled) { location.reload(); return; }      // the stuck load still holds the queue: start the page afresh
-  const id = ++loadId;
+  const id = ++loadId, since = view ? performance.now() : 0;           // the first place counts from the opening of the page
+  let watched = !document.hidden;
+  const looked = () => { watched &&= !document.hidden; };
+  document.addEventListener('visibilitychange', looked);
   loading = true;
   done = -1;
   const active = () => !lost && id === loadId;
@@ -370,6 +379,7 @@ async function loadStage(stage) {
     if (!active()) return;
     stalled = true;
     loading = false;
+    metrics.trouble('load', { level: stage, late: true });
     send({ type: 'load-failed' });
     lab?.failed?.('The next place did not load in time.');
   } };
@@ -397,6 +407,7 @@ async function loadStage(stage) {
     if (!active()) return;
     if (flow.stage !== stage) { loading = false; return; }
     loadedStage = stage;
+    if (watched) metrics.loaded(stage, performance.now() - since);        // a tab in the background loads slowly: that says nothing
     loadedRun = createRun(optionsFor(loadStart(stage)));
     run = loadedRun;
     view.show(stage, run);
@@ -406,8 +417,10 @@ async function loadStage(stage) {
   } catch (error) {
     if (!active()) return;
     console.error(error);
+    metrics.trouble(view ? 'load' : 'start', { level: stage, late: false, error: error?.name });
     fail();
   } finally {
+    document.removeEventListener('visibilitychange', looked);
     if (active()) { loadDeadline = null; stalled = false; }
   }
 }
@@ -465,7 +478,7 @@ function happen(events) {
       case 'wave': announce(e.index === 1 ? 'The court closes.' : 'More come.'); break;
       case 'wake': play('warden'); announce('The Warden wakes.'); break;
       case 'tired': announce(run.level === 'meadow' ? 'The Warden is tired.' : 'The Shadow opens.'); break;
-      case 'retry': view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
+      case 'retry': metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
       case 'won': if (run.level === 'temple') send({ type: 'won', level: 'temple' }); else play('ending'); break;
     }
@@ -565,7 +578,10 @@ document.addEventListener('visibilitychange', () => {
   pile = 0;
   input.clear();
   changed = true;
-  if (document.hidden) hidden();
+  if (document.hidden) {
+    metrics.finish('hidden');
+    hidden();
+  }
 });
 document.addEventListener('pointerlockchange', () => { if (!input.locked && playable(flow)) hidden(); });
 
@@ -695,10 +711,11 @@ function frame(now) {
   if (lost) return;
   requestAnimationFrame(frame);
   if (document.hidden || lab?.held) return;
-  const cpu = lab?.measuring ? performance.now() : 0;
+  const cpu = lab?.measuring || metrics.on ? performance.now() : 0;
   const t = pace.tick(now, !loading && !pictureChange && flow?.state !== 'loading' && wantsPicture());
   advance(t.real * 1000, t.draw);
   if (lab?.measuring) lab.picture(now, t.draw, performance.now() - cpu, cpu - now);
+  if (metrics.on) metrics.frame(now, t.draw, cpu, performance.now(), playable(flow) && !still && !loading && !pictureChange ? run : null);
 }
 
 let done = -1;
@@ -716,6 +733,7 @@ function loadingError() {
 function contextLost() {
   if (lost) return;
   if (lab?.speed) { lost = true; lab.failed('The graphics context was lost.'); return; }
+  metrics.trouble('lost');
   send({ type: 'lost' });
 }
 function reload() {
@@ -740,6 +758,10 @@ function reload() {
 }
 
 window.addEventListener('resize', () => { resized = true; });
+for (const name of ['error', 'unhandledrejection']) window.addEventListener(name, e => {
+  const error = e.error ?? e.reason, where = errorPlace(error, e);
+  if (where) metrics.trouble('script', { where, error: error?.name });
+});
 motion.addEventListener('change', () => { changed = true; });
 
 /** `?lab=bench` is the speed page, for everybody. Plain `?lab` gives the controls of tools/play.py, only in a build made for it. */

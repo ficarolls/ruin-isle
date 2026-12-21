@@ -1,5 +1,5 @@
 export const SETTINGS_KEY = 'ruin-isle.settings';
-export const DEFAULTS = { music: .8, effects: .9, camera: 1, shake: 1, picture: 'auto' };
+export const DEFAULTS = { music: .8, effects: .9, camera: 1, shake: 1, picture: 'auto', stats: 'on' };
 
 function number(value, key, min = 0, max = 1) {
   const n = value?.[key];
@@ -9,7 +9,8 @@ function number(value, key, min = 0, max = 1) {
 export function clean(value) {
   return {
     music: number(value, 'music'), effects: number(value, 'effects'), camera: number(value, 'camera', .5, 2),
-    shake: number(value, 'shake'), picture: ['auto', 'sharp', 'smooth'].includes(value?.picture) ? value.picture : DEFAULTS.picture
+    shake: number(value, 'shake'), picture: ['auto', 'sharp', 'smooth'].includes(value?.picture) ? value.picture : DEFAULTS.picture,
+    stats: value?.stats === 'off' ? 'off' : 'on'
   };
 }
 
