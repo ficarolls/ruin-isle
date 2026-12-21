@@ -90,6 +90,8 @@ export const RECIPES = {
     }
   }),
   heal: chime([2, 4, 6], .07),
+  heartDrop: effect(.25, function* (_, s) { yield* s.ring(760, 0, .085, .23); }, 16000),
+  heartTake: effect(.20, function* (_, s) { s.tone('sine', 530, 990, 0, .11, .18, .012); }, 16000),
   tellWarden: low(.72, function* (_, s) {
     s.tone('sine', 62, 88, 0, .30, .7, .2);
     yield* s.grind(0, .5, .10);
@@ -129,11 +131,17 @@ export const RECIPES = {
   }, 16000),
   fedEye: chime([2, 4], .08),
   fed: chime([3], .08),
+  seeker: effect(.56, function* (_, s) { yield* s.ring(1480, 0, .065, .52); }, 16000),
   solved: chime([0, 2, 3, 5, 6], .13, .78),
   gate: low(.62, function* (_, s) { s.thud(0, 70, .60, .6); }),
   grind: low(1.62, function* (_, s) {
     yield* s.grind(0, 1.6, .27);
     s.hush(630, 200, 1.4, 0, .32, .18, .005);
+  }),
+  bushCut: effect(.22, function* (_, s) {
+    s.hush(3800, 1250, .9, 0, .22, .20, .008);
+    yield;
+    s.hush(1800, 600, 1.8, .018, .15, .12, .004);
   }),
   chest: effect(.99, function* (_, s) {
     yield* s.chime([1, 3, 4, 6], 0, .09, .09, .70);
@@ -141,6 +149,10 @@ export const RECIPES = {
   }, 16000),
   card: chime([2, 5], .06),
   gust,
+  ward: effect(.40, function* (_, s) {
+    yield* s.ring(880, 0, .13, .38);
+    s.hush(1450, 430, .9, 0, .14, .13, .004);
+  }),
   waveClear: chime([0, 3], .12),
   wake: low(1.52, function* (_, s) {
     yield* s.grind(0, 1.5, .34);
@@ -308,7 +320,7 @@ const noSound = [];
 const sound = (choose, priority = 1, bus = 'world') => ({ choose, priority, bus });
 const fixed = (name, priority, bus) => sound(() => name, priority, bus);
 export const SOUNDS = {
-  back: fixed('back'), bolt: fixed('thunder0', 3), broken: fixed('broken', 3), burn: fixed('burn'), card: fixed('card', 3, 'menu'),
+  back: fixed('back'), bolt: fixed('thunder0', 3), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.
@@ -316,7 +328,7 @@ export const SOUNDS = {
   dash: fixed('dash', 2), dashHit: fixed('gust', 2), door: fixed('door'), down: fixed('down', 3),
   fed: sound(e => e.name === 'eye' ? 'fedEye' : 'fed'), fell: fixed('fell', 2),
   flinch: null, // The sword hit already sounds.
-  gate: fixed('gate'), heal: fixed('heal'),
+  gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
   hit: sound(e => hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
   hurt: fixed('hurt', 3), jump: fixed('jump', 2),
   kill: sound(e => e.enemyType === 'shade' ? (e.fire ? shadeKillFire : 'shadeKill') : (e.fire ? killFire : 'kill'), 2),
@@ -324,7 +336,7 @@ export const SOUNDS = {
   offer: null, // The chest chime covers the offer.
   out: fixed('fireOut'),
   retry: null, // A retry clears old sounds.
-  rise: fixed('rise', 3), sea: fixed('sea'), solved: fixed('solved'),
+  rise: fixed('rise', 3), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
   step: null, // This marks a level change. Feet are driven by movement.
   stone: fixed('stone', 3),
@@ -332,7 +344,7 @@ export const SOUNDS = {
   strike: sound(e => e.enemyType === 'shadow' ? shadowStrike[e.move] : e.enemyType === 'warden' && e.move === 'stones' ? noSound : strikeBy[e.enemyType], 3),
   swing: sound(e => (swings[e.index] ?? swings[0])[Number(!!e.cut) + (e.fire ? 2 : 0)], 2),
   tell: sound(e => e.enemyType === 'shadow' ? shadowTell[e.move] : tellBy[e.enemyType], 3),
-  tired: fixed('tired'), wake: fixed('wake'),
+  tired: fixed('tired'), wake: fixed('wake'), ward: fixed('ward', 3),
   wave: null, // Each wave opens with enemy warnings.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   windup: null, // The audible blade starts with the swing.

@@ -171,7 +171,7 @@ function follow(run, memory, style) {
 function player(style, walks) {
   return (run, memory) => {
     if (run.status === 'choosing') {
-      const preferred = ['edge', 'quick', 'ember', 'wind', 'heart', 'storm'].find(id => run.offer.includes(id));
+      const preferred = ['edge', 'quick', 'ember', 'wind', 'heart', 'storm', 'ward', 'luck', 'fleet', 'seeker'].find(id => run.offer.includes(id));
       const choice = style === 'clumsy' ? Math.floor(draw(memory) * run.offer.length) : run.offer.indexOf(preferred);
       return { choose: Math.max(0, choice) };
     }

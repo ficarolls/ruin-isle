@@ -1,11 +1,12 @@
 import { createInput } from './input.js';
 import { createCamera } from './camera.js';
 import { createSound } from './sound/index.js';
+import { SOUNDS } from './sound/effects.js';
 import { sceneOf, firesOf } from './sound/score.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
-import { DT, choose, createRun, checkpoint, dropPresses, step } from './sim.js';
+import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
 import { LEVELS } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
@@ -217,7 +218,7 @@ function hud(real) {
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
   }
   if (device === 'touch') {
-    const wait = String(h.dashCooldown / run.tuning.dash.cooldown);
+    const wait = String(Math.min(1, h.dashCooldown / dashCooldown(run)));
     if (ui.dash.style.getPropertyValue('--wait') !== wait) ui.dash.style.setProperty('--wait', wait);
   }
 }
@@ -373,7 +374,7 @@ async function loadStage(stage) {
   try {
     if (!view) {
       viewReady ??= createView(ui.world, rig, { quality, pace }).then(value => {
-        value.cue(e => { if (e.type === 'flash') sound.event(e, ear); });
+        value.cue(e => { if (Object.hasOwn(SOUNDS, e.type)) sound.event(e, ear); });
         value.onLost(contextLost);
         return value;
       }).catch(error => { viewReady = null; throw error; });

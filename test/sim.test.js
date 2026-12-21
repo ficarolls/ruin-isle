@@ -33,9 +33,12 @@ const RULES = deepFreeze({
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },
+  meadow: { heartChance: .33 },
+  pickup: { life: 600, reach: .8 },
   cards: {
     edgeReach: .35, edgeArc: 20, windRange: 6, windSpeed: 18, windDamage: 15,
-    emberTime: 180, emberGap: 15, stormDamage: 15, stormGap: 150, heart: 2
+    emberTime: 180, emberGap: 15, stormDamage: 15, stormGap: 150, heart: 2,
+    wardGap: 720, fleetCooldown: 30, luckBush: .67, luckFoe: .33, seekerRange: 20
   },
   stage: { gate: 100, wavePause: 90, chestRise: 40, chestReach: 1.75, wakePause: 60, win: 60, retry: 90 }
 });
@@ -447,17 +450,14 @@ test('Warden orders slam, sweep and stones, then tires, with readable escape tim
 });
 
 function select(run, id) {
-  run.offer = deal(run.seed, run.cards);
+  run.offer = [id];
+  run.offerFrom = run.cards.length ? 'big' : 'small';
   run.status = 'choosing';
   return choose(run, run.offer.indexOf(id));
 }
 
 function cardArena(...cards) {
-  const seed = Array.from({ length: 500 }, (_, i) => i).find(seed =>
-    cards.every((id, i) => deal(seed, cards.slice(0, i)).includes(id)));
-  assert.notEqual(seed, undefined);
   const run = clearArena();
-  run.seed = seed;
   for (const id of cards) assert.ok(select(run, id).some(e => e.type === 'card' && e.id === id));
   return run;
 }
@@ -468,16 +468,17 @@ const combo = run => until(run, () => run.stats.strikes === 3,
 test('cards freeze offers, apply each effect and compose in both orders for every pair', () => {
   const pause = clearArena();
   pause.status = 'choosing';
-  pause.offer = deal(pause.seed, []);
+  pause.offer = deal(pause.seed, [], 'small');
+  pause.offerFrom = 'small';
   const copy = clone(pause);
   assert.deepEqual(step(pause, { x: 1, strike: true, dash: true }), []);
   assert.deepEqual(pause, copy);
   assert.deepEqual(choose(pause, -1), []);
   for (let seed = 0; seed < 52; seed++) {
-    const first = deal(seed, []);
+    const first = deal(seed, [], 'small');
     assert.equal(new Set(first).size, 3);
     for (const card of first) {
-      const second = deal(seed, [card]);
+      const second = deal(seed, [card], 'big');
       assert.equal(new Set(second).size, 3);
       assert.ok(!second.includes(card));
     }
@@ -546,7 +547,7 @@ test('start to win through public inputs and choices, then a clean new run', () 
   events.push(...turn(run, 'A', 1), ...turn(run, 'B', 2));
   walkTo(run, 0, 8);
   events.push(...until(run, () => run.status === 'choosing', () => towards(run.hero, { x: 0, z: -4.6 })));
-  assert.deepEqual(run.offer, deal(19, []));
+  assert.deepEqual(run.offer, deal(19, [], 'small'));
   events.push(...choose(run, 0));
   for (const [x, z] of [[1.3, -3.3], [1.3, -7.8]]) walkTo(run, x, z);
   events.push(...until(run, () => run.stepName === 'court', () => towards(run.hero, PLACES.court)));

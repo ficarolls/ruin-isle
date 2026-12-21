@@ -81,11 +81,13 @@ function threatOf(run) {
   return run.marks.some(mark => !mark.done && touches(mark, run.hero, run.tuning.hero.radius));
 }
 
-export function playFight(name, bot, seed, { tuning } = {}) {
+export const LOADOUTS = { 0: [], 2: ['heart', 'ward'], 5: ['heart', 'ward', 'fleet', 'luck', 'quick'] };
+
+export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   const fight = Object.hasOwn(FIGHTS, name) && FIGHTS[name];
   if (!fight) throw new Error(`Unknown fight ${name}`);
   if (!Object.hasOwn(BOTS, bot)) throw new Error(`Unknown bot ${bot}`);
-  const run = fight.setup({ seed, tuning }), memory = newMemory(seed), inspector = createInspector(run);
+  const run = fight.setup({ seed, tuning, loadout }), memory = newMemory(seed), inspector = createInspector(run);
   const player = fight.travel ? travel(bot) : BOTS[bot];
   let seconds = 0, given = 0, threat = 0, won = false;
   let shadowBlows = 0, shadowMisses = 0;
