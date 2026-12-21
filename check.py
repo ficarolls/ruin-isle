@@ -387,7 +387,8 @@ def right_rolls(page):
     if page.evaluate('() => __game.locked'):
         page.evaluate('() => document.exitPointerLock()')
         wait_state(page, 'paused')
-        page.wait_for_timeout(500)
+        # The pause ignores presses for its first moment, by the game's clock: give a slow runner time.
+        page.wait_for_timeout(2500)
         page.evaluate("() => { HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('denied')); }")
         page.locator('#resume').click()
         wait_state(page, 'playing')

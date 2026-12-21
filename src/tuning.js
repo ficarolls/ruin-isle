@@ -25,7 +25,7 @@ export const TUNING = {
   },
   temple: {
     crumble: { trigger: -62, speed: 4.4, lead: 5, safe: 3 },
-    fight: { enter: 8.5, spawnGap: 4, second: 80, gate: 60, sink: 100 },
+    fight: { enter: 8.5, spawnGap: 4, second: 80, gate: 60, sink: 100, teach: 1 / 3 },
     fires: 300, door: 10, fall: { ticks: 600, push: 70, dark: [150, 220, 290, 360], sea: 430, lift: 1.85, sink: 3 }
   },
   fire: { damage: 2 },

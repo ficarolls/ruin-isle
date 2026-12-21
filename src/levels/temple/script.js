@@ -38,7 +38,7 @@ function setup(run, step, events) {
     crumble: climbed ? STAIRS.lip : STAIRS.south, slip: 0, crumbling: climbed, bolt: null,
     lost: climbed ? Array.from({ length: STAIRS.south - STAIRS.lip }, (_, i) => -6000 + i) : [],
     fires: SPOTS.fires.map(() => darkFires ? 0 : 1), fireTick: null, fireDue: 0,
-    lights: [1, 1, 1, 1], sword: 'burning', wave: 0, waveAt: null, tries: 0, from: null
+    lights: [1, 1, 1, 1], sword: 'burning', wave: 0, waveAt: null, tries: 0, from: null, slow: false
   };
   gate(run, 'court', steps.indexOf(step) >= steps.indexOf('terrace') ? 'open' : 'shut', events);
   gate(run, 'smoke', step === 'fall' ? 'shut' : 'open', events);
@@ -75,6 +75,7 @@ function keepNorth(run) {
 
 function shades(run, events) {
   const { story, tuning } = run, spec = tuning.temple.fight;
+  teachDodge(run, events);
   if (story.waveAt === null && run.enemies.every(e => !e.hp)) {
     story.waveAt = run.tick + (story.wave === 1 ? spec.second : spec.gate);
   }
@@ -86,6 +87,24 @@ function shades(run, events) {
   if (run.gates.court === 'opening' && run.gateTick.court >= spec.sink) {
     gate(run, 'court', 'open', events);
     changeStep(run, 'terrace', events);
+  }
+}
+
+/** A new game's first warning slows time, so the lesson to roll out of the red can be read and tried once. */
+function teachDodge(run, events) {
+  const { story, tuning } = run;
+  if (run.teach && story.taughtCast === undefined) {
+    const tell = events.find(e => e.type === 'tell');
+    if (tell) {
+      Object.assign(story, { taughtCast: tell.cast, slow: true });
+      run.pace = tuning.temple.fight.teach;
+    }
+  }
+  // A roll, the blow itself, or no warning left (its shade died) gives time back.
+  if (story.slow && (events.some(e => e.type === 'dash' || e.type === 'strike' && e.cast === story.taughtCast) ||
+    !run.enemies.some(e => e.state === 'tell'))) {
+    story.slow = false;
+    run.pace = 1;
   }
 }
 

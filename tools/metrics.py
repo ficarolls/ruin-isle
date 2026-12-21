@@ -146,6 +146,8 @@ def check_player(browser, url):
             assert stairs['os_version'] in ('10', '11'), stairs
         assert [stairs[f'{k}_setting'] for k in ('picture', 'music', 'effects', 'shake', 'camera')] == ['auto', .8, .9, 1, 1], stairs
         assert stairs['card_group'] and stairs['fps'] > 5 and stairs['cpu_avg'] > 0 and 'card_p50' in stairs, stairs
+        # How the place was played: whole counts, none negative.
+        assert all(isinstance(p[k], int) and p[k] >= 0 for p in (stairs, grass) for k in ('hits', 'rolls', 'run_s', 'hints')), (stairs, grass)
         loads = named(events, 'place_loaded')
         assert [(l['level'], l['first']) for l in loads] == [('temple', True), ('meadow', False)], loads
         assert len(named(events, '$pageview')) == 1
