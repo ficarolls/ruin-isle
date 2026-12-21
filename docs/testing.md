@@ -104,6 +104,7 @@
 | Seeker's Chime | `sim-meadow-gifts.test.js`: выбор и сохранение подарка; `meadow-gifts-view.test.js`: цель огонька и тишина без сундуков секретов; свет и звон — `play.py look`, `play.py sound` |
 | Бой с подарками | `npm run fights`: 0, 2 и 5 подарков в боях двух волн двора и со Стражем; удар, который принял Ward Stone, инспектор проверяет как обычный. Ошибку повторяет `node tools/fights.mjs --fight court-wave-1 --bot masher --seeds 7 --loadout 2` |
 | Осыпь лестницы и молния, с которой она начинается | `sim-temple.test.js`: «the stairs crumble…» |
+| Уроки: по одному, бег на лестнице, уворот и меч в первом бою, повтор, луг не повторяет пролог, цифры | `lessons.test.js`; замедление на первом предупреждении: `sim-temple.test.js` «a new game's first warning slows time…», «the taught blow itself gives time back…»; в браузере руками: `tools/play.py start --fresh` |
 | Четыре огня | `sim-temple.test.js`: «a careful player and a clumsy one…» |
 | Пролог от лестницы до моря | `sim-temple.test.js`; `fights`: уровень `temple`; `check.py temple ftue` |
 | Подъём по лестнице пальцем | `check.py temple_touch` |

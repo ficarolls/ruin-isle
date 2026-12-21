@@ -6,6 +6,7 @@ import { sceneOf, firesOf } from './sound/score.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
+import { createLessons } from './app/lessons.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
 import { LEVELS } from './levels/index.js';
@@ -60,7 +61,8 @@ let hearts = '', bossFill, bossChip, labelPosition;
 let lab = null;                                            // src/lab/ drives and watches the game for tests; null for a player
 
 // How the game runs for its players (src/metrics/): off on debug links, in tests and for a player who said no.
-const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; } });
+const teacher = createLessons();
+const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally() });
 
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };
 const guard = () => clock.now() - opened >= 350;
@@ -188,16 +190,7 @@ const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'agai
 function help() {
   device = input.device;
   screens.showDevice(device);
-  let want = '';
-  if (flow.state === 'prologue') {
-    if (run?.stepName === 'climb' && run.hero.z >= -97 && run.hero.z <= -91 && !taught.jump) want = 'jump';
-    else if (taught.move < 6) want = 'move';
-  } else if (flow.state === 'playing' && !scene && run.stepName === 'grass' && lessons) {
-    if (taught.move < 6) want = 'move';
-    else if (!taught.strike) want = 'strike';
-    else if (taught.move > 24) want = !taught.dash ? 'dash' : !taught.jump ? 'jump' : '';
-  }
-  screens.hint(want);
+  screens.hint(teacher.want({ state: flow.state, run, scene, lessons }));
   if (device === 'pad') padInput = true;
   // A pad press does not unlock audio everywhere: say what does.
   screens.soundHint(padInput && sound.state === 'waiting');
@@ -349,7 +342,9 @@ function optionsFor(effect) {
   return effect.checkpoint ? { checkpoint: save.checkpoint }
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,
-      firstVisit: effect.from === 'shore' && !flow.checkpoint && !meadowWon };
+      firstVisit: effect.from === 'shore' && !flow.checkpoint && !meadowWon,
+      // A new game from the start of the prologue teaches the dodge in its first fight.
+      teach: effect.level === 'temple' && !effect.step };
 }
 function loadStart(stage) {
   if (flow.at) return { ...flow.at };
@@ -445,6 +440,7 @@ function startRun(effect) {
   bossSeen = 1;
   bossFill = bossChip = undefined;
   taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
+  if (run.teach) teacher.newGame();
   lessons = !effect.checkpoint && (!effect.step || effect.step === 'grass');
   owned();
   scene = null;
@@ -466,6 +462,7 @@ function resultScreen() {
 
 function happen(events) {
   for (const e of events) {
+    teacher.event(e, run);
     view.event(e, run, motion.matches);
     sound.event(e, ear);
     switch (e.type) {
@@ -595,7 +592,7 @@ Object.defineProperty(window, '__game', {
     return structuredClone({
       state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
-      taught, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
+      taught, learned: teacher.done, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });
@@ -671,6 +668,7 @@ export function advance(ms, draw = true) {
         strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held };
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
       happen(tick(order));
+      teacher.tick(run);
       taught.move += Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz);
     }
     if (run.freeze) dt = 0;

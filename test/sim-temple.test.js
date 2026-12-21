@@ -280,3 +280,29 @@ test('each temple step survives JSON and a checkpoint', () => {
     play(saved);
   }
 });
+
+test("a new game's first warning slows time until the hero rolls, once; other games are not slowed", () => {
+  const taught = createRun({ level: 'temple', step: 'fight', teach: true }), plain = createRun({ level: 'temple', step: 'fight' });
+  const tell = until(taught, events => has(events, 'tell'), () => ({}));
+  assert.equal(taught.pace, TUNING.temple.fight.teach);
+  assert.equal(taught.story.slow, true);
+  assert.equal(taught.story.taughtCast, tell.find(e => e.type === 'tell').cast);
+  until(taught, events => has(events, 'dash'), () => ({ x: 1, dash: true }));
+  assert.equal(taught.pace, 1);
+  assert.equal(taught.story.slow, false);
+  // The next warning does not slow time again.
+  until(taught, events => has(events, 'tell'), () => ({}));
+  assert.equal(taught.pace, 1);
+  until(plain, events => has(events, 'tell'), () => ({}));
+  assert.equal(plain.pace, 1);
+  assert.equal(plain.story.taughtCast, undefined);
+});
+
+test('the taught blow itself gives time back when the hero does not roll', () => {
+  const run = createRun({ level: 'temple', step: 'fight', teach: true });
+  until(run, events => has(events, 'tell'), () => ({}));
+  const cast = run.story.taughtCast;
+  until(run, events => events.some(e => e.type === 'strike' && e.cast === cast), () => ({}));
+  assert.equal(run.pace, 1);
+  assert.equal(run.story.slow, false);
+});

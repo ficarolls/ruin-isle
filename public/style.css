@@ -164,6 +164,8 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 .controls { align-items: start; grid-template-columns: 9.5em 1fr; }
 #controls { list-style: none; padding: 0; display: grid; gap: 6px; font-size: 17px; }
 #controls li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#controls .tip { font-style: italic; opacity: .85; }
+#controls .tip:first-of-type { margin-top: 6px; }
 #choices { display: grid; grid-template-columns: repeat(3, minmax(0, 264px)); gap: 22px; justify-content: center; width: 100%; }
 .card {
   display: grid; grid-template-rows: 1fr auto minmax(3.9em, auto); gap: 8px; justify-items: start; text-align: left; min-height: 336px; padding: 22px 22px 20px;

@@ -9,6 +9,15 @@ const HELP = {
   touch: { move: 'Left thumb moves', look: 'Drag to look', jump: 'Jump', run: 'Push the stick past the ring to run', dash: 'Roll out of danger', strike: 'Strike with the sword' }
 };
 
+// Lessons that teach one move at the moment it is needed; the others use the line of HELP.
+const LESSON = {
+  keys: { run: `Hold ${keys('Shift')} to run`, roll: `${keys('K')} or ${keys('Right click')} roll out of the red` },
+  pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red` },
+  touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red' }
+};
+// Under the controls: what the lessons taught, to read again.
+const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
+
 const hidden = (el, value) => { if (el.hidden !== value) el.hidden = value; };
 const inert = (el, value) => { if (el.inert !== value) el.inert = value; };
 const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -118,12 +127,11 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     if (device === value) return;
     device = value;
     document.body.dataset.device = value;
-    html(ui.controls, Object.values(HELP[value]).map(t => `<li>${t}</li>`).join(''));
+    html(ui.controls, [...Object.values(HELP[value]).map(t => `<li>${t}</li>`), ...TIPS.map(t => `<li class="tip">${t}</li>`)].join(''));
     lesson = null;
   }
   function hint(want) {
-    const message = device === 'touch' && want === 'dash'
-      ? HELP.touch.dash + '. ' + HELP.touch.run : HELP[device]?.[want] ?? '';
+    const message = LESSON[device]?.[want] ?? HELP[device]?.[want] ?? '';
     if (message === lesson) return;
     lesson = message;
     hidden(ui.hint, !message);
