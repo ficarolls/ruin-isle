@@ -1,4 +1,4 @@
-// The hero: a KayKit rig with our own proportions, a cape and a scarf that hang on real cloth, and a blade that leaves light.
+// The hero: our temple apprentice (Tripo model, Quaternius motions), a cape that swings on cloth, and a blade that leaves light.
 import * as THREE from 'three';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
@@ -6,8 +6,18 @@ import { bladePoses, heroCues } from './effects.js';
 import { levelOf } from '../levels/index.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
-export const HERO_SCALE = .74;
-const SIDES = ['l', 'r'], PROPORTIONS = { leg: .98, legs: 1.34, arm: .96, arms: 1.12, body: .86, tall: 1.06, head: .70 };
+export const HERO_SCALE = 1.65;
+const SIDES = ['l', 'r'];
+// The hero's skeleton is Mixamo's; the glTF loader drops the colon from its names.
+const BONE = { hand: 'mixamorigRightHand', chest: 'mixamorigSpine2', hips: 'mixamorigHips', head: 'mixamorigHead',
+  armL: 'mixamorigLeftArm', armR: 'mixamorigRightArm', legL: 'mixamorigLeftUpLeg', legR: 'mixamorigRightUpLeg',
+  kneeL: 'mixamorigLeftLeg', kneeR: 'mixamorigRightLeg' };
+// Chains down the cape, as tools/hero.py names them: right side, back, left side; five joints each, the last at the hem.
+const CAPE = ['R', 'B', 'L'];
+// The sprint's planted foot slides back at 3.54 model metres a second: at that pace the feet do not skate.
+const RUN_SPEED = 3.54 * HERO_SCALE;
+// How long the blade is in the world, the same as before.
+const SWORD_SIZE = .75;
 
 function makeFlame() {
   const at = [], uv = [], indices = [];
@@ -186,6 +196,61 @@ class Cloth {
   }
 }
 
+const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
+const CAPE_BEND = 1.1;
+const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), w4 = new THREE.Vector3();
+
+/** The fist closes round the hilt: the blade leaves on the thumb side, its edge leads with the knuckles. */
+function gripIn(bones, hand) {
+  const at = name => bones[`${BONE.hand}${name}1`].position;
+  const up = w1.subVectors(at('Index'), at('Pinky')).normalize();
+  const knuckles = w4.addVectors(at('Index'), at('Pinky')).multiplyScalar(.5);
+  const fingers = w2.copy(knuckles).normalize();
+  const side = w3.crossVectors(fingers, up).normalize();
+  if (side.dot(at('Thumb')) < 0) side.negate();             // toward the palm, where the thumb folds
+  fingers.crossVectors(up, side).normalize();
+  hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fingers, up, side));
+  const reach = knuckles.length();
+  hand.position.copy(knuckles).multiplyScalar(.85).addScaledVector(side, reach * .3);
+}
+
+/** Turn a bone about an axis given in the hero's own frame (+Z ahead, +X to his left). */
+function turnIn(bone, frame, axis, angle) {
+  axis.applyQuaternion(frame.getWorldQuaternion(q1)).normalize();
+  bone.getWorldQuaternion(q2).premultiply(q3.setFromAxisAngle(axis, angle));
+  bone.parent.getWorldQuaternion(q1).invert();
+  bone.quaternion.copy(q1.multiply(q2));
+  bone.updateMatrixWorld(true);
+}
+
+/** Each cape bone turns so that the joint below it lies where the cloth's point is. The hero's matrices are fresh;
+ * each bone's own is redone from its parent's after it turns, so its child sees the turn. */
+function hang(chains, cloth) {
+  const at = cloth.at;
+  for (let c = 0; c < chains.length; c++) {
+    const chain = chains[c];
+    for (let j = 0; j < chain.length - 1; j++) {
+      const bone = chain[j], parent = bone.parent;
+      bone.updateMatrix();
+      bone.matrixWorld.multiplyMatrices(parent.matrixWorld, bone.matrix);
+      w1.setFromMatrixPosition(bone.matrixWorld);
+      w2.copy(chain[j + 1].position).applyMatrix4(bone.matrixWorld).sub(w1).normalize();
+      const k = ((j + 1) * chains.length + c) * 3;
+      w3.set(at[k], at[k + 1], at[k + 2]).sub(w1);
+      if (w3.lengthSq() < 1e-10) continue;
+      q1.setFromUnitVectors(w2, w3.normalize());
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(q1.w)));
+      if (angle > CAPE_BEND) q1.slerp(q0, 1 - CAPE_BEND / angle);   // a cape bone bends at most this far from its pose
+      bone.matrixWorld.decompose(w4, q2, w3);
+      q2.premultiply(q1);
+      parent.matrixWorld.decompose(w4, q3, w3);
+      bone.quaternion.copy(q3.invert().multiply(q2));
+      bone.updateMatrix();
+      bone.matrixWorld.multiplyMatrices(parent.matrixWorld, bone.matrix);
+    }
+  }
+}
+
 export async function makeHero(gltf, blade, ground, breathe) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
@@ -194,23 +259,24 @@ export async function makeHero(gltf, blade, ground, breathe) {
     albedo: `vec3 dye = diffuseColor.rgb;
 float rust = smoothstep(.055, .27, dye.r - dye.g) * (1. - smoothstep(.45, .75, dye.g));
 diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055), rust * uHeroNight);` });
-  const meshes = [], geometry = new Set(), originals = new Set();
+  const meshes = [], originals = new Set();
   model.traverse(o => { if (o.isMesh) meshes.push(o); });
   for (const o of meshes) {
     material.map ??= o.material.map;
     originals.add(o.material);
-    geometry.add(o.geometry);
     o.material = material;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   }
-  for (const g of geometry) await soften(g, breathe);
   for (const m of originals) m.dispose();
   joinSkins(model);
+  model.rotation.y = -Math.PI / 2;                     // the model looks down +X; the game's hero looks down +Z
   inner.add(model);
   inner.scale.setScalar(HERO_SCALE);
   group.add(inner);
-  const bones = bonesOf(model), flash = material.userData.uniforms.uFlash;
+  // By full name: the loader drops the colon of mixamorig:, and the digits matter (Spine2, CapeB3).
+  const bones = {}, flash = material.userData.uniforms.uFlash;
+  model.traverse(o => { if (o.isBone) bones[o.name] = o; });
 
   const sword = blade.clone(), steel = stone({ moss: 0, carve: { value: 0 }, fade: true,
     head: 'uniform float uHot, uBroken, uBladeCut; varying vec2 vSword;\n', vertex: 'vSword = position.xy;',
@@ -238,38 +304,27 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   hand.add(fracture);
   const flame = makeFlame();
   hand.add(flame);
-  hand.scale.setScalar(1.18);
-  hand.rotation.set(0, 0, 0);
-  bones.handslotr.add(hand);
+  gripIn(bones, hand);
+  const palm = bones[BONE.hand];
+  palm.add(hand);
+  group.updateMatrixWorld(true);
+  hand.scale.multiplyScalar(SWORD_SIZE / palm.getWorldScale(new THREE.Vector3()).x);
 
-  const wool = /* glsl */`
-float weave = vnoise(vUv2 * vec2(40., 60.)) * .12, hem = smoothstep(.885, .895, vUv2.y) * step(vUv2.y, .95) + smoothstep(.012, .006, abs(vUv2.y - .80 - .018 * abs(fract(vUv2.x * 9.) * 2. - 1.)));
-diffuseColor.rgb *= .88 + weave + .10 * vUv2.y; diffuseColor.rgb = mix(diffuseColor.rgb, uHem, hem);
-float rust = smoothstep(.01, .14, diffuseColor.r - diffuseColor.g);
-diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.44, .81, 1.1) + vec3(.025, .031, .072), uHeroNight * rust);
-ao = mix(.62, 1., smoothstep(0., .4, vUv2.y));`;
-  const fabric = (color, hem) => {
-    const m = toon({ key: 'cloth', color, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight;',
-      vertexHead: 'varying vec2 vUv2;\n', vertex: 'vUv2 = uv;', albedo: wool,
-      uniforms: { uHem: { value: new THREE.Color(hem) }, uFlash: flash, uFade: fade, uHeroNight: night } });
-    const compile = m.onBeforeCompile;
-    m.onBeforeCompile = shader => { compile(shader); shader.fragmentShader = 'varying vec2 vUv2; uniform vec3 uHem;\n' + shader.fragmentShader; };
-    return m;
-  };
-  const cape = new Cloth(9, 9, .082, .100, fabric(0x9e3524, 0xd99a48));
-  const scarfs = [new Cloth(3, 10, .052, .082, fabric(0x1f8f8c, 0xf0dcae)), new Cloth(3, 8, .048, .078, fabric(0x24a09a, 0xf0dcae))];
-  // A rolled scarf round the neck.
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(.205, .075, 8, 22).rotateX(Math.PI / 2), toon({ key: 'collar', color: 0x1f8f8c, fade: true, uniforms: { uFlash: flash, uFade: fade } }));
-  collar.scale.set(1, 1.05, .94);
-  collar.castShadow = true;
-  // A short mantle over the shoulders: the cape hangs out from under it.
-  const mantle = new THREE.Mesh(new THREE.LatheGeometry([[.15, .03], [.23, .015], [.315, -.05], [.365, -.13], [.395, -.22], [.40, -.235]].map(p => new THREE.Vector2(...p)), 22), fabric(0xb04329, 0xd99a48));
-  mantle.castShadow = mantle.receiveShadow = true;
+  // The cape hangs on three chains of bones; a small cloth of 3 × 5 points swings them.
+  const chains = CAPE.map(side => [0, 1, 2, 3, 4].map(i => bones[`Cape${side}${i}`]));
+  const capeRest = chains.flat().map(b => [b, b.quaternion.clone()]);   // the clips leave these bones to the game
+  const rest = chains.map(chain => chain.map(b => b.getWorldPosition(new THREE.Vector3())));
+  const across = (rest[0][0].distanceTo(rest[1][0]) + rest[1][0].distanceTo(rest[2][0])) / 2;
+  const down = rest.reduce((sum, chain) => sum + chain[0].distanceTo(chain[4]) / 4, 0) / 3;
+  const cape = new Cloth(3, 5, across, down, null);
   const world = new THREE.Group();
-  world.add(cape.mesh, ...scarfs.map(s => s.mesh), collar, mantle);
 
   const mixer = new THREE.AnimationMixer(model), actions = {};
   for (const clip of gltf.animations) actions[clip.name] = mixer.clipAction(clip);
+  // Bind every clip now, while the place loads: the first strike or roll would otherwise build its bindings mid-fight.
+  for (const action of Object.values(actions)) action.play();
+  mixer.update(0);
+  mixer.stopAllAction();
   let current = null;
   function play(name, fade = .12, speed = 1, once = false, again = false) {
     const next = actions[name];
@@ -284,28 +339,31 @@ ao = mix(.62, 1., smoothstep(0., .4, vUv2.y));`;
     current = next;
   }
   play('Idle');
+  // hit: where in the clip the blade crosses the front (measured from the hand's sweep); end: where the recovery stops.
   const strikes = [
-    { clip: '1H_Melee_Attack_Slice_Diagonal', hit: .40, end: .78 },
-    { clip: '1H_Melee_Attack_Slice_Horizontal', hit: .42, end: .80 },
-    { clip: '2H_Melee_Attack_Spin', hit: .42, end: .95 }
+    { clip: 'Strike1', hit: .55, end: .85 },
+    { clip: 'Strike2', hit: .45, end: .75 },
+    { clip: 'Strike3', hit: .22, end: .55 }
   ];
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
-  const fallingArms = [bones.upperarml, bones.upperarmr], ankles = [bones.upperlegl, bones.upperlegr];
-  const posedBones = [...fallingArms, ...ankles], saved = posedBones.map(() => new THREE.Quaternion());
-  const axis = new THREE.Vector3(1, 0, 0);
-  const body = [[0, 0, 0, .285], [0, 0, 0, .29]], neckBall = [0, 0, 0, .24], scarfBody = [neckBall, ...body];
+  const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
+  // Chest, hips, thighs and shins keep the cape outside the body.
+  const body = [[0, 0, 0, .30], [0, 0, 0, .30], [0, 0, 0, .15], [0, 0, 0, .15], [0, 0, 0, .13], [0, 0, 0, .13]];
+  const legBones = [[BONE.legL, BONE.kneeL], [BONE.legR, BONE.kneeR]].map(pair => pair.map(n => bones[n]));
   let yaw = null, strike = -1, lean = 0, run_ = 0, state = '', hot = 0, hit = 0, cheer = 0, bank = 0;
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
+  // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
+  // so the cape swings and flutters but follows a roll or a jump instead of flying over the head.
+  // In a roll the cape goes round with the body; the spring is far stronger then and for a moment after.
+  const shaped = new Float32Array(15 * 3), CAPE_SPRING = 70;
+  let rolled = 0;
   const capeWind = (a, row, k) => {
     const g = Math.sin(time * 2.1 + k * .13) * .5 + Math.sin(time * 5.3 + k * .31) * .3;
-    return a === 0 ? (.86 * (1.9 + g * 2.6) - fx * run_ * 1.6) * row : a === 1 ? (held ? 31 : -12.5) + g * 1.2 * row : (.51 * (1.9 + g * 2.6) - fz * run_ * 1.6) * row;
+    const spring = (shaped[k + a] - cape.at[k + a]) * CAPE_SPRING * (1 + rolled * 7);
+    return spring + (a === 0 ? (.86 * (1.9 + g * 2.6) - fx * run_ * 1.6) * row : a === 1 ? (held ? 31 : -12.5) + g * 1.2 * row : (.51 * (1.9 + g * 2.6) - fz * run_ * 1.6) * row);
   };
-  const scarfWind = scarfs.map((_, n) => (a, row) => {
-    const g = Math.sin(time * 3.3 + row * 4 + n * 2) * .8 + Math.sin(time * 7.1 + row * 7) * .4;
-    return a === 0 ? (.86 * (5.2 + g * 4) - fx * run_ * 5) * (.3 + row) : a === 1 ? -5.6 + run_ * 3 * row + g * 2.4 * row : (.51 * (5.2 + g * 4) - fz * run_ * 5) * (.3 + row);
-  });
 
   return {
     group, world, bones,
@@ -313,7 +371,7 @@ ao = mix(.62, 1., smoothstep(0., .4, vUv2.y));`;
     cheer() { cheer = 2.2; },
     stopCheer() { cheer = 0; },
     reset() {
-      cape.fresh = true; for (const s of scarfs) s.fresh = true;
+      cape.fresh = true;
       yaw = null; state = ''; cheer = hit = landing = squash = returning = 0;
       shared.uFire.value.w = 0;
     },
@@ -332,10 +390,10 @@ ao = mix(.62, 1., smoothstep(0., .4, vUv2.y));`;
         heroCues.delete(h);
         if (cue.type === 'land') {
           squash = cue.hard ? .23 : .11; landing = .20;
-          if (actions.Jump_Land && h.state !== 'strike') play('Jump_Land', .05, 1.65, true, true);
+          if (h.state !== 'strike') play('JumpLand', .05, 1.65, true, true);
         } else if (cue.type === 'back') {
           returning = .19;
-          cape.fresh = true; for (const s of scarfs) s.fresh = true;
+          cape.fresh = true;
         }
       }
       fade.value = Math.max(0, (1 - returning / .19) * (fallen ? Math.min(1, (18 - age) / 8) : 1));
@@ -367,37 +425,40 @@ ao = mix(.62, 1., smoothstep(0., .4, vUv2.y));`;
         action.time = k * length;
       } else {
         strike = -1;
-        if (h.state === 'down') play('Death_A', .08, 1.25, true);
-        else if (h.state === 'dash') play('Dodge_Forward', .04, 1.5, true, state !== 'dash');
+        if (h.state === 'down') play('Down', .08, 1.25, true);
+        else if (h.state === 'dash') play('Dash', .04, 1.5, true, state !== 'dash');
         else if (fallen || held) play('Idle');
-        else if (air && actions.Jump_Start && actions.Jump_Idle) {
-          if (h.vy > 0 && h.air < 13) play('Jump_Start', .05, 1, true);
-          else play('Jump_Idle', .10);
+        else if (air) {
+          if (h.vy > 0 && h.air < 13) play('JumpStart', .05, 1, true);
+          else play('JumpIdle', .10);
         }
-        else if (landing > 0 && actions.Jump_Land) play('Jump_Land', .05, 1.65, true);
-        else if (hit > .05) play('Hit_A', .04, 1.5, true);
+        else if (landing > 0) play('JumpLand', .05, 1.65, true);
+        else if (hit > .05) play('Hit', .04, 1.5, true);
         else if (cheer > 0) play('Cheer', .18);
-        else if (run_ > .12) play('Running_A', .14, .65 + run_ * .62);
+        else if (run_ > .12) play('Run', .14, Math.max(.55, pace / RUN_SPEED));
         else play('Idle', .22);
       }
       state = h.state;
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
       mixer.update(dt);
-      shape(bones, PROPORTIONS);
-      posed = fallen || held || air && !actions.Jump_Idle && h.state === 'move';
+      // Back to the shape the model was made with: the cloth springs toward it, then turns the bones again.
+      for (const [bone, rest] of capeRest) bone.quaternion.copy(rest);
+      posed = fallen || held;
       if (posed) {
+        // Arms flung up and back, legs apart: turned in the hero's own frame, whatever the bones' axes are.
+        model.updateMatrixWorld(true);
         for (let i = 0; i < posedBones.length; i++) {
           const bone = posedBones[i];
           saved[i].copy(bone.quaternion);
-          if (i < 2 && (fallen || held)) {
-            bone.rotateZ(i ? -2.15 : 2.15);
-            bone.rotateX(held ? -.4 : -.72);
-          } else bone.rotateX(i % 2 ? -.60 : .32);
+          if (i < 2) {
+            turnIn(bone, inner, v1.set(0, 0, 1), i ? -2.15 : 2.15);
+            turnIn(bone, inner, v1.set(1, 0, 0), held ? -.4 : -.72);
+          } else turnIn(bone, inner, v1.set(1, 0, 0), i % 2 ? .60 : -.32);
         }
       }
       const drop = held ? Math.max(0, age - run.tuning.temple.fall.push) : 0;
       const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean;
-      inner.position.y = .165 - squash * .25;                // the longer legs need room
+      inner.position.y = .012 - squash * .25;                // the soles a hair below the hips' zero
       inner.scale.set(HERO_SCALE * (1 + squash * .36), HERO_SCALE * (1 - squash), HERO_SCALE * (1 + squash * .36));
       squash = ease(squash, 0, 19, dt);
       inner.rotation.x = tumble;
@@ -427,40 +488,36 @@ ao = mix(.62, 1., smoothstep(0., .4, vUv2.y));`;
 
       // Cloth: pinned at the shoulders, dragged by how you move, stirred by the wind.
       speed.set(x, y, z).sub(last);
-      if (speed.length() > 1.2) { speed.set(0, 0, 0); cape.fresh = true; for (const s of scarfs) s.fresh = true; }
+      if (speed.length() > 1.2) { speed.set(0, 0, 0); cape.fresh = true; }
       last.set(x, y, z);
-      // Placed on every picture, also a still one (first frame, poster, paused): only the cloth's motion needs time.
       // A still picture (first frame, poster, pause, hit-stop) pins and places the cloth; only time makes it swing.
       const still = !(dt > 0);
-      {
-        const chest = bones.chest;
-        time = shared.uTime.value;
-        chest.getWorldPosition(v1);
-        bones.hips.getWorldPosition(v2);
-        bones.head.getWorldPosition(v3);
-        fx = Math.sin(yaw); fz = Math.cos(yaw);
-        const sx = fz, sz = -fx;
-        const neck = v3.y + .02, floor = held || fallen ? null : ground(x, z), hem = floor === null ? null : floor + .05;
-        for (let i = 0; i < cape.pins.length; i++) {
-          const s = (i / 8 - .5) * 2, back = -.10 - .115 * (1 - s * s);
-          cape.pins[i].set(v3.x + sx * s * .285 + fx * back, neck - .075 - .05 * s * s, v3.z + sz * s * .285 + fz * back);
-        }
-        body[0][0] = v1.x + fx * .02; body[0][1] = (v1.y + v2.y) / 2 + .08; body[0][2] = v1.z + fz * .02;
-        body[1][0] = v2.x + fx * .04; body[1][1] = v2.y - .06; body[1][2] = v2.z + fz * .04;
-        neckBall[0] = v3.x; neckBall[1] = v3.y - .1; neckBall[2] = v3.z;
-        // A new cloth takes one step of no time: it hangs from its pins and is pushed out of the body, with no swing.
-        if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, body, hem, speed);
-        for (let n = 0; n < scarfs.length; n++) {
-          const scarf = scarfs[n], s = n ? -.13 : -.05, mx = v3.x + sx * s - fx * .25, mz = v3.z + sz * s - fz * .25;
-          for (let i = -1; i <= 1; i++) scarf.pins[i + 1].set(mx + sx * i * .045, neck + .02 + i * .014, mz + sz * i * .045);
-          if (still && !scarf.fresh) scarf.pin(); else scarf.step(still ? 0 : dt, scarfWind[n], scarfBody, hem, speed);
-        }
-        collar.position.set(v3.x, neck - .03, v3.z);
-        collar.rotation.set(tumble * .8, yaw, 0, 'YXZ');
-        mantle.position.set(v3.x, neck - .07, v3.z);
-        mantle.rotation.set(tumble * .9, yaw, bank, 'YXZ');
-        mantle.scale.set(1, 1, .86);
+      rolled = h.state === 'dash' ? 1 : Math.max(0, rolled - dt / .25);
+      time = shared.uTime.value;
+      fx = Math.sin(yaw); fz = Math.cos(yaw);
+      // The whole hero was brought up to date above: read the matrices, do not walk the chain again for each bone.
+      v1.setFromMatrixPosition(bones[BONE.chest].matrixWorld);
+      v2.setFromMatrixPosition(bones[BONE.hips].matrixWorld);
+      body[0][0] = v1.x; body[0][1] = v1.y - .05; body[0][2] = v1.z;
+      body[1][0] = v2.x; body[1][1] = v2.y - .04; body[1][2] = v2.z;
+      for (let n = 0; n < 2; n++) {
+        v1.setFromMatrixPosition(legBones[n][0].matrixWorld);
+        v3.setFromMatrixPosition(legBones[n][1].matrixWorld);
+        const thigh = body[2 + n], shin = body[4 + n];
+        thigh[0] = (v1.x + v3.x) / 2; thigh[1] = (v1.y + v3.y) / 2; thigh[2] = (v1.z + v3.z) / 2;
+        shin[0] = v3.x; shin[1] = v3.y - .12; shin[2] = v3.z;
       }
+      for (let i = 0; i < 3; i++) {
+        cape.pins[i].setFromMatrixPosition(chains[i][0].matrixWorld);
+        for (let j = 0; j < 5; j++) {
+          v1.setFromMatrixPosition(chains[i][j].matrixWorld);
+          const k = (j * 3 + i) * 3;
+          shaped[k] = v1.x; shaped[k + 1] = v1.y; shaped[k + 2] = v1.z;
+        }
+      }
+      const floor = held || fallen ? null : ground(x, z), hem = floor === null ? null : floor + .05;
+      if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, body, hem, speed);
+      hang(chains, cape);
     }
   };
 }

@@ -1,7 +1,6 @@
-"""Cuts the two KayKit characters down to what the game uses and gives them our colours.
+"""Cuts the KayKit raider down to what the game uses and gives it our colours. The hero is built by tools/hero.py.
 
-uv run --no-project --with pillow --with numpy python -I tools/characters.py <Rogue_Hooded.glb> <Skeleton_Warrior.glb> <public dir>
-Pass --hero-only as the fourth argument to leave the existing raider asset alone.
+uv run --no-project --with pillow --with numpy python -I tools/characters.py <Skeleton_Warrior.glb> <public dir>
 """
 import io
 import json
@@ -12,20 +11,10 @@ import sys
 import numpy as np
 from PIL import Image
 
-HERO_CLIPS = ['Idle', 'Running_A', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal',
-              '2H_Melee_Attack_Spin', '1H_Melee_Attack_Chop', 'Dodge_Forward', 'Hit_A', 'Death_A', 'Cheer', 'Interact',
-              'Walking_A', '2H_Melee_Idle', 'Jump_Start', 'Jump_Idle', 'Jump_Land']
-RAIDER_CLIPS = ['Skeletons_Awaken_Floor', 'Idle_Combat', 'Walking_D_Skeletons']
-HERO_PARTS = ['Rogue_ArmLeft', 'Rogue_ArmRight', 'Rogue_Body', 'Rogue_Head_Hooded', 'Rogue_LegLeft', 'Rogue_LegRight']
+RAIDER_CLIPS = ['Skeletons_Awaken_Floor', 'Idle_Combat', 'Walking_D_Skeletons', '1H_Melee_Attack_Chop', 'Hit_A', 'Death_A']
 RAIDER_PARTS = ['Skeleton_Warrior_ArmLeft', 'Skeleton_Warrior_ArmRight', 'Skeleton_Warrior_Body', 'Skeleton_Warrior_Cloak',
                 'Skeleton_Warrior_Eyes', 'Skeleton_Warrior_Head', 'Skeleton_Warrior_Jaw', 'Skeleton_Warrior_LegLeft', 'Skeleton_Warrior_LegRight']
 # (row, column) of the 4 x 8 palette: top and bottom colour.
-HERO_PAINT = {
-    (1, 0): ('#ead0a0', '#a87a52'), (1, 1): ('#d2583a', '#7c2622'), (2, 1): ('#d2583a', '#7c2622'),
-    (0, 5): ('#8d5a41', '#57332b'), (0, 6): ('#7a4738', '#472a28'), (1, 5): ('#8d5a41', '#57332b'), (1, 6): ('#7a4738', '#472a28'),
-    (1, 7): ('#7a4738', '#472a28'), (2, 3): ('#8d5a41', '#57332b'), (2, 4): ('#7a4738', '#472a28'), (2, 5): ('#7a4738', '#472a28'),
-    (0, 0): ('#f2c096', '#d98f68'), (3, 6): ('#f2c096', '#d98f68'), (3, 7): ('#f2c096', '#d98f68'),
-}
 RAIDER_PAINT = {
     (1, 2): ('#efe7c6', '#9aa07a'), (2, 0): ('#efe7c6', '#9aa07a'), (1, 1): ('#efe7c6', '#8c8f6b'), (3, 5): ('#e4dcb8', '#8c8f6b'),
     (0, 0): ('#efe7c6', '#9aa07a'), (3, 6): ('#efe7c6', '#9aa07a'),
@@ -174,7 +163,4 @@ def trim(source, target, parts, clips, paint):
 
 
 if __name__ == '__main__':
-    out = pathlib.Path(sys.argv[3])
-    trim(sys.argv[1], out / 'hero.glb', HERO_PARTS, HERO_CLIPS, HERO_PAINT)
-    if sys.argv[4:] != ['--hero-only']:
-        trim(sys.argv[2], out / 'raider.glb', RAIDER_PARTS, RAIDER_CLIPS, RAIDER_PAINT)
+    trim(sys.argv[1], pathlib.Path(sys.argv[2]) / 'raider.glb', RAIDER_PARTS, RAIDER_CLIPS, RAIDER_PAINT)
