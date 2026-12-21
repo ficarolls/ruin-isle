@@ -10,7 +10,7 @@ import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } fr
 import { CARDS } from './cards.js';
 import { LEVELS } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
-import { sandAt } from './view/stages/meadow/land.js';
+import { surfaceAt } from './view/stages/meadow/land.js';
 import { createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
@@ -612,8 +612,8 @@ function listenToSteps(moving) {
   air.ground = hero.air === 0 && run.status !== 'down' && hero.state !== 'fallen' && hero.state !== 'held';
   air.moving = air.ground ? moving : 0;
   // Sand where the ground's own shader paints sand (low and near the sea, grass.js), grass elsewhere on the meadow,
-  // stone in the ruin and the temple.
-  air.surface = run.level === 'meadow' && hero.z > 3 ? (sandAt(hero.x, hero.z) ? 'sand' : 'grass') : 'stone';
+  // stone in the ruin, on the secrets' stones and in the temple.
+  air.surface = run.level === 'meadow' ? surfaceAt(hero.x, hero.z) : 'stone';
   sound.air(air);
 }
 

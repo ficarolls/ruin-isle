@@ -134,7 +134,8 @@ export function playLevel(level, bot, seed) {
     seconds += elapsed;
     inspector.look(step(run, input));
   }
-  return { won: win(run), seconds, beats, taken: run.stats.hitsTaken, deaths: run.stats.deaths, faults: inspector.faults, tick: run.tick };
+  return { won: win(run), seconds, beats, taken: run.stats.hitsTaken, deaths: run.stats.deaths, faults: inspector.faults, tick: run.tick,
+    found: [...run.story.found ?? []] };
 }
 
 export function limitsOf(scenario, bot, seed, result) {
@@ -148,8 +149,10 @@ export function limitsOf(scenario, bot, seed, result) {
     if (fight.shadow && bot === 'idle' && (!result.shadowBlows || result.shadowMisses)) {
       add(`${result.shadowMisses} of ${result.shadowBlows} Shadow blows missed a stationary hero`);
     }
-  } else if (bot === 'walker' || bot === 'careful') {
+  } else if (bot === 'walker' || bot === 'careful' || bot === 'explorer') {
     if (!result.won) add(`${bot} did not finish`);
+    const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
+    if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
     if (scenario === 'temple' && result.taken > 2) add(`${bot} took ${result.taken} hits in total`);
   }
   return limits;

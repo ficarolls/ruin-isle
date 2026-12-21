@@ -51,7 +51,8 @@ test('bushes stay off the path and outside blob roam circles', () => {
   assert.ok(PLACES.bushes.length >= 15 && PLACES.bushes.length <= 25);
   assert.equal(new Set(PLACES.bushes.map(b => b.id)).size, PLACES.bushes.length);
   for (const b of PLACES.bushes) {
-    assert.ok(b.id >= 1 && b.id <= 99);
+    // Ids 1-99 stand by the road, 100-199 belong to the secrets.
+    assert.ok(b.id >= 1 && b.id <= 199);
     assert.ok(pathDistance(b.x, b.z) >= 2);
     assert.ok(walk(b.x, b.z) < -b.r);
     for (const blob of PLACES.blobs) assert.ok(distance(b, blob) > run.tuning.enemy.leash + b.r + run.tuning.blob.radius);
