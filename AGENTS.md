@@ -17,6 +17,7 @@ npm test                 # rules, levels, pace, lab: under 10 s
 npm run fights           # every bot against every fight and level; exit 1 on a fault
 npm run listen           # every sound and scene to WAV in .local/listen/, with peak, loudness and silence; exit 1 on a fault
 npm run build && npm run smoke
+npm run metrics          # after a change in src/metrics/: what a player's device sends, and that nothing leaves when it must not
 ```
 
 A change to enemies, levels or fights must keep `npm run fights` clean. A fault prints rule, seed and tick: repeat it with `node tools/fights.mjs --fight NAME --bot NAME --seeds N`. NAME can also be a level (`meadow` or `temple`).

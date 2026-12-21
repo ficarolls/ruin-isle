@@ -10,9 +10,11 @@
     "smoke": "uv run --no-project --with playwright==1.66.0 python tools/smoke.py",
     "listen": "uv run --no-project --with playwright==1.66.0 python tools/listen.py",
     "bench": "uv run --no-project --with playwright==1.66.0 python tools/bench.py",
+    "metrics": "uv run --no-project --with playwright==1.66.0 python tools/metrics.py",
     "play": "uv run tools/play.py"
   },
   "dependencies": {
+    "posthog-js": "1.467.3",
     "three": "^0.187.0"
   },
   "devDependencies": {

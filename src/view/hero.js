@@ -12,9 +12,14 @@ const SIDES = ['l', 'r'];
 // The hero's skeleton is Mixamo's; the glTF loader drops the colon from its names.
 const BONE = { hand: 'mixamorigRightHand', chest: 'mixamorigSpine2', hips: 'mixamorigHips', head: 'mixamorigHead',
   armL: 'mixamorigLeftArm', armR: 'mixamorigRightArm', legL: 'mixamorigLeftUpLeg', legR: 'mixamorigRightUpLeg',
-  kneeL: 'mixamorigLeftLeg', kneeR: 'mixamorigRightLeg' };
-// Chains down the cape, as tools/hero.py names them: right side, back, left side; five joints each, the last at the hem.
-const CAPE = ['R', 'B', 'L'];
+  kneeL: 'mixamorigLeftLeg', kneeR: 'mixamorigRightLeg', footL: 'mixamorigLeftFoot', footR: 'mixamorigRightFoot',
+  elbowL: 'mixamorigLeftForeArm', elbowR: 'mixamorigRightForeArm', palmL: 'mixamorigLeftHandMiddle1', palmR: 'mixamorigRightHandMiddle1' };
+// Chains down the cape, as tools/hero.py names them, from the right front edge round the back to the left one: front edge,
+// corner behind the arm, back, corner, front edge. Five joints each, the last at the hem.
+const CAPE = ['FR', 'R', 'B', 'L', 'FL'], CAPE_ROWS = 5;
+// What the cape lies on: a rod between two bones and how thick the body and the cloth are round it, in metres.
+const RODS = [['hips', 'chest', .165], ['legL', 'kneeL', .125], ['legR', 'kneeR', .125], ['kneeL', 'footL', .115], ['kneeR', 'footR', .115]];
+const ARMS = [['armL', 'elbowL', .12], ['elbowL', 'palmL', .11], ['armR', 'elbowR', .12], ['elbowR', 'palmR', .11]];
 // The sprint's planted foot slides back at 3.54 model metres a second: at that pace the feet do not skate.
 const RUN_SPEED = 3.54 * HERO_SCALE;
 // How long the blade is in the world, the same as before.
@@ -128,57 +133,101 @@ export async function soften(geometry, breathe, sharp = .25) {
   geometry.setAttribute('normal', new THREE.BufferAttribute(out, 3));
 }
 
-/** A sheet or a ribbon of points held at one edge. Verlet, a few passes, a round body to lie on. */
+const c1 = new THREE.Vector3(), c2 = new THREE.Vector3(), c3 = new THREE.Vector3(), c4 = new THREE.Vector3();
+
+/** Moves p out of a rod: to the nearest side, or, with `way`, always out on that side, also from the far side of the
+ * rod. So an arm that swings back in one frame takes the cape along and never ends up on the wrong side of it. */
+function clear(p, rod, way) {
+  const mx = p.x - (rod.a.x + rod.b.x) / 2, my = p.y - (rod.a.y + rod.b.y) / 2, mz = p.z - (rod.a.z + rod.b.z) / 2;
+  if (mx * mx + my * my + mz * mz > rod.far * rod.far) return false;
+  c1.subVectors(rod.b, rod.a);
+  const t = Math.max(0, Math.min(1, c2.subVectors(p, rod.a).dot(c1) / (c1.lengthSq() || 1)));
+  c2.copy(rod.a).addScaledVector(c1, t);
+  c1.subVectors(p, c2);
+  if (!way) {
+    const d = c1.length();
+    if (d >= rod.r || d < 1e-5) return false;
+    p.addScaledVector(c1, (rod.r - d) / d);
+    return true;
+  }
+  const along = c1.dot(way), aside = c1.lengthSq() - along * along, r2 = rod.r * rod.r;
+  if (aside >= r2) return false;
+  const need = Math.sqrt(r2 - aside) - along;
+  if (need <= 0) return false;
+  p.addScaledVector(way, need);
+  return true;
+}
+
+/** The cape's cloth: columns of points held at the top. Verlet, a few passes; the body's rods lie under it. */
 class Cloth {
-  constructor(columns, rows, gapX, gapY, material) {
-    Object.assign(this, { columns, rows, gapX, gapY, flare: columns > 4 ? .85 : .3 });
-    const n = columns * rows;
+  /** rest: a row of points per column, top to hem, as the model was made; the threads keep those lengths. */
+  constructor(rest) {
+    const columns = this.columns = rest.length, rows = this.rows = rest[0].length, n = columns * rows;
     this.at = new Float32Array(n * 3);
     this.was = new Float32Array(n * 3);
-    this.pins = Array.from({ length: columns }, () => new THREE.Vector3());
-    const geometry = new THREE.BufferGeometry(), index = [], uv = [];
-    geometry.setAttribute('position', new THREE.BufferAttribute(this.at, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
-      uv.push(i / (columns - 1), j / (rows - 1));
-      if (i && j) { const a = j * columns + i, b = a - columns; index.push(b - 1, a - 1, b, b, a - 1, a); }
+    this.pins = rest.map(column => column[0].clone());
+    this.ties = [];
+    for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
+      this.ties.push([(j - 1) * columns + i, j * columns + i, rest[i][j - 1].distanceTo(rest[i][j])]);
+      if (i) this.ties.push([j * columns + i - 1, j * columns + i, rest[i - 1][j].distanceTo(rest[i][j])]);
     }
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geometry.setIndex(index);
-    this.mesh = new THREE.Mesh(geometry, material);
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    // Two rows or two columns apart: such a pair may stretch but not fold flat together.
+    this.stays = [];
+    for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
+      if (j > 1) this.stays.push([(j - 2) * columns + i, j * columns + i, rest[i][j - 2].distanceTo(rest[i][j]) * .8]);
+      if (i > 1) this.stays.push([j * columns + i - 2, j * columns + i, rest[i - 2][j].distanceTo(rest[i][j]) * .7]);
+    }
     this.fresh = true;
   }
-  tie(a, b, length) {
-    const { at, columns } = this;
+  /** What a body moves, it moves with its past: the cloth is set aside, not thrown. */
+  shift(k, x, y, z) {
+    const { at, was } = this;
+    at[k] += x; at[k + 1] += y; at[k + 2] += z;
+    was[k] += x * .85; was[k + 1] += y * .85; was[k + 2] += z * .85;
+  }
+  tie(a, b, length, stay = false) {
+    const { at, columns } = this, fixedA = a < columns, fixedB = b < columns;
+    a *= 3; b *= 3;
     const dx = at[b] - at[a], dy = at[b + 1] - at[a + 1], dz = at[b + 2] - at[a + 2], d = Math.hypot(dx, dy, dz) || 1e-5;
-    const push = (d - length) / d, fa = a < columns * 3 ? 0 : b < columns * 3 ? 1 : .5, fb = b < columns * 3 ? 0 : a < columns * 3 ? 1 : .5;
+    if (stay && d > length) return;
+    const push = (d - length) / d, fa = fixedA ? 0 : fixedB ? 1 : .5, fb = fixedB ? 0 : fixedA ? 1 : .5;
     at[a] += dx * push * fa; at[a + 1] += dy * push * fa; at[a + 2] += dz * push * fa;
     at[b] -= dx * push * fb; at[b + 1] -= dy * push * fb; at[b + 2] -= dz * push * fb;
   }
   /** A still picture: no time passes, so nothing swings; the cloth is carried whole to where its pins are now. */
   pin() {
-    const { at, was, columns, rows, pins } = this;
+    const { at, was, pins } = this;
     const dx = pins[0].x - at[0], dy = pins[0].y - at[1], dz = pins[0].z - at[2];
-    for (let k = 0; k < columns * rows * 3; k += 3) {
+    for (let k = 0; k < at.length; k += 3) {
       at[k] += dx; at[k + 1] += dy; at[k + 2] += dz;
       was[k] += dx; was[k + 1] += dy; was[k + 2] += dz;
     }
-    this.mesh.geometry.attributes.position.needsUpdate = true;
   }
-  place() {
-    const { at, was, columns, rows, pins } = this;
-    for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
-      const k = (j * columns + i) * 3, p = pins[i];
-      at[k] = was[k] = p.x; at[k + 1] = was[k + 1] = p.y - j * this.gapY; at[k + 2] = was[k + 2] = p.z;
+  /** The points between the threads: a rod that would pass through the cloth between two columns moves their corners. */
+  between(i, j, u, v, rods, way) {
+    const { at, columns } = this, a = (j * columns + i) * 3, b = a + 3, c = a + columns * 3, d = c + 3;
+    const wa = j ? (1 - u) * (1 - v) : 0, wb = j ? u * (1 - v) : 0, wc = (1 - u) * v, wd = u * v;
+    for (let e = 0; e < 3; e++) c3.setComponent(e, (at[a + e] * (1 - u) + at[b + e] * u) * (1 - v) + (at[c + e] * (1 - u) + at[d + e] * u) * v);
+    c4.copy(c3);
+    let moved = false;
+    for (const rod of rods) moved = clear(c3, rod, way) || moved;
+    if (!moved) return;
+    c3.sub(c4).multiplyScalar(1 / (wa * wa + wb * wb + wc * wc + wd * wd));
+    const { x, y, z } = c3;
+    this.shift(a, x * wa, y * wa, z * wa); this.shift(b, x * wb, y * wb, z * wb);
+    this.shift(c, x * wc, y * wc, z * wc); this.shift(d, x * wd, y * wd, z * wd);
+  }
+  /** rods: the trunk first, then the legs; rear: which way is out for the back of the cape. */
+  step(dt, force, rods, arms, rear, floor, carry, turn, shaped) {
+    const { at, was, columns, rows, pins, ties, stays } = this, n = columns * rows;
+    if (this.fresh) { at.set(shaped); was.set(shaped); this.fresh = false; }
+    const h = Math.min(dt, .033), drag = Math.pow(.03, h);
+    // The same for a turn, about the hero: a quick about-face would else pull the trunk through the cloth.
+    const cos = Math.cos(turn * .8), sin = Math.sin(turn * .8), { x: cx, z: cz } = rods[0].a;
+    for (const points of turn ? [at, was] : []) for (let k = columns * 3; k < n * 3; k += 3) {
+      const x = points[k] - cx, z = points[k + 2] - cz;
+      points[k] = cx + x * cos + z * sin; points[k + 2] = cz - x * sin + z * cos;
     }
-    this.fresh = false;
-  }
-  step(dt, force, body, floor, carry) {
-    const { at, was, columns, rows, pins } = this, n = columns * rows;
-    if (this.fresh) this.place();
-    const h = Math.min(dt, .033), drag = Math.pow(.42, h);
     for (let k = columns * 3; k < n * 3; k += 3) {
       // Most of your own movement is simply taken along, the rest is drag.
       for (let a = 0; a < 3; a++) { const c = carry.getComponent(a) * .62; at[k + a] += c; was[k + a] += c; }
@@ -189,26 +238,29 @@ class Cloth {
         at[k + a] = now + v + force(a, row, k) * h * h;
       }
     }
-    for (let i = 0; i < columns; i++) { at[i * 3] = pins[i].x; at[i * 3 + 1] = pins[i].y; at[i * 3 + 2] = pins[i].z; }
+    for (let i = 0; i < columns; i++) pins[i].toArray(at, i * 3);
     for (let pass = 0; pass < 5; pass++) {
+      for (const [a, b, length] of stays) this.tie(a, b, length, true);
+      for (const [a, b, length] of ties) this.tie(a, b, length);
       for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
-        const k = (j * columns + i) * 3, wide = this.gapX * (1 + j / rows * this.flare);
-        this.tie(k - columns * 3, k, this.gapY);
-        if (i) this.tie(k - 3, k, wide);
-        for (const ball of body) {
-          const dx = at[k] - ball[0], dy = (at[k + 1] - ball[1]) * .55, dz = at[k + 2] - ball[2], d = Math.hypot(dx, dy, dz), r = ball[3];
-          if (d < r && d > 1e-4) { at[k] += dx / d * (r - d); at[k + 1] += dy / d * (r - d); at[k + 2] += dz / d * (r - d); }
-        }
-        if (floor !== null && at[k + 1] < floor) at[k + 1] = floor;
+        const k = (j * columns + i) * 3, edge = !i || i === columns - 1;
+        c3.fromArray(at, k);
+        for (const rod of rods) clear(c3, rod, edge ? null : rear);
+        // A front edge hangs inside the arm, between it and the trunk; the rest of the cape hangs behind it.
+        for (const rod of arms) clear(c3, rod, edge ? c4.subVectors(rods[0].a, rod.b).setY(0).normalize() : rear);
+        if (floor !== null && c3.y < floor) c3.y = floor;
+        this.shift(k, c3.x - at[k], c3.y - at[k + 1], c3.z - at[k + 2]);
+      }
+      for (let j = 0; j < rows - 1; j++) for (let i = 1; i < columns - 2; i++) for (const u of [.25, .5, .75]) {
+        this.between(i, j, u, .5, arms, rear);
+        this.between(i, j, u, 1, arms, rear);
       }
     }
-    this.mesh.geometry.attributes.position.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
   }
 }
 
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
-const CAPE_BEND = 1.1;
+const m1 = new THREE.Matrix4(), CAPE_BEND = 1.1;
 const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), w4 = new THREE.Vector3();
 
 /** The fist closes round the hilt: the blade leaves on the thumb side, its edge leads with the knuckles. */
@@ -239,7 +291,8 @@ function turnIn(bone, frame, axis, angle) {
 function hang(chains, cloth) {
   const at = cloth.at;
   for (let c = 0; c < chains.length; c++) {
-    const chain = chains[c];
+    const chain = chains[c], root = chain[0];
+    root.position.copy(cloth.pins[c]).applyMatrix4(m1.copy(root.parent.matrixWorld).invert());
     for (let j = 0; j < chain.length - 1; j++) {
       const bone = chain[j], parent = bone.parent;
       bone.updateMatrix();
@@ -265,7 +318,7 @@ function hang(chains, cloth) {
 export async function makeHero(gltf, blade, ground, breathe) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
-  const material = toon({ key: 'hero', map: null, fade: true, head: 'uniform float uHeroNight;',
+  const material = toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight;',
     uniforms: { uFade: fade, uHeroNight: night },
     albedo: `vec3 dye = diffuseColor.rgb;
 float rust = smoothstep(.055, .27, dye.r - dye.g) * (1. - smoothstep(.45, .75, dye.g));
@@ -279,6 +332,8 @@ diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055),
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   }
+  // The cloth has an inside; its shadow stays the one of the far side, or the hero would shade himself in stripes.
+  material.shadowSide = THREE.BackSide;
   for (const m of originals) m.dispose();
   joinSkins(model);
   model.rotation.y = -Math.PI / 2;                     // the model looks down +X; the game's hero looks down +Z
@@ -321,13 +376,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   group.updateMatrixWorld(true);
   hand.scale.multiplyScalar(SWORD_SIZE / palm.getWorldScale(new THREE.Vector3()).x);
 
-  // The cape hangs on three chains of bones; a small cloth of 3 × 5 points swings them.
-  const chains = CAPE.map(side => [0, 1, 2, 3, 4].map(i => bones[`Cape${side}${i}`]));
-  const capeRest = chains.flat().map(b => [b, b.quaternion.clone()]);   // the clips leave these bones to the game
-  const rest = chains.map(chain => chain.map(b => b.getWorldPosition(new THREE.Vector3())));
-  const across = (rest[0][0].distanceTo(rest[1][0]) + rest[1][0].distanceTo(rest[2][0])) / 2;
-  const down = rest.reduce((sum, chain) => sum + chain[0].distanceTo(chain[4]) / 4, 0) / 3;
-  const cape = new Cloth(3, 5, across, down, null);
+  // The cape hangs on five chains of bones; a small cloth of 5 × 5 points swings them.
+  const chains = CAPE.map(side => Array.from({ length: CAPE_ROWS }, (_, i) => bones[`Cape${side}${i}`]));
+  const capeRest = chains.flat().map(b => [b, b.quaternion.clone(), b.position.clone()]);   // the clips leave these bones to the game
+  const cape = new Cloth(chains.map(chain => chain.map(b => b.getWorldPosition(new THREE.Vector3()))));
+  const rodsOf = table => table.map(([from, to, r]) => ({ from: bones[BONE[from]], to: bones[BONE[to]], a: new THREE.Vector3(), b: new THREE.Vector3(), r, far: 0 }));
+  const rods = rodsOf(RODS), arms = rodsOf(ARMS), rear = new THREE.Vector3();
+  // Behind is behind the chest: in a strike the trunk turns far from where the hero looks.
+  const chestRear = new THREE.Vector3(0, 0, -1).applyQuaternion(bones[BONE.chest].getWorldQuaternion(new THREE.Quaternion()).invert());
   const world = new THREE.Group();
 
   const mixer = new THREE.AnimationMixer(model), actions = {};
@@ -356,19 +412,16 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     { clip: 'Strike2', hit: .45, end: .75 },
     { clip: 'Strike3', hit: .22, end: .55 }
   ];
-  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
+  const v1 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
-  // Chest, hips, thighs and shins keep the cape outside the body.
-  const body = [[0, 0, 0, .30], [0, 0, 0, .30], [0, 0, 0, .15], [0, 0, 0, .15], [0, 0, 0, .13], [0, 0, 0, .13]];
-  const legBones = [[BONE.legL, BONE.kneeL], [BONE.legR, BONE.kneeR]].map(pair => pair.map(n => bones[n]));
   let yaw = null, strike = -1, lean = 0, run_ = 0, state = '', hot = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
   // so the cape swings and flutters but follows a roll or a jump instead of flying over the head.
   // In a roll the cape goes round with the body; the spring is far stronger then and for a moment after.
-  const shaped = new Float32Array(15 * 3), CAPE_SPRING = 70;
+  const shaped = new Float32Array(CAPE.length * CAPE_ROWS * 3), CAPE_SPRING = 70;
   let rolled = 0;
   const capeWind = (a, row, k) => {
     const g = Math.sin(time * 2.1 + k * .13) * .5 + Math.sin(time * 5.3 + k * .31) * .3;
@@ -462,7 +515,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
       mixer.update(dt);
       // Back to the shape the model was made with: the cloth springs toward it, then turns the bones again.
-      for (const [bone, rest] of capeRest) bone.quaternion.copy(rest);
+      for (const [bone, turn, place] of capeRest) { bone.quaternion.copy(turn); bone.position.copy(place); }
       posed = fallen || held;
       if (posed) {
         // Arms flung up and back, legs apart: turned in the hero's own frame, whatever the bones' axes are.
@@ -516,27 +569,24 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       time = shared.uTime.value;
       fx = Math.sin(yaw); fz = Math.cos(yaw);
       // The whole hero was brought up to date above: read the matrices, do not walk the chain again for each bone.
-      v1.setFromMatrixPosition(bones[BONE.chest].matrixWorld);
-      v2.setFromMatrixPosition(bones[BONE.hips].matrixWorld);
-      body[0][0] = v1.x; body[0][1] = v1.y - .05; body[0][2] = v1.z;
-      body[1][0] = v2.x; body[1][1] = v2.y - .04; body[1][2] = v2.z;
-      for (let n = 0; n < 2; n++) {
-        v1.setFromMatrixPosition(legBones[n][0].matrixWorld);
-        v3.setFromMatrixPosition(legBones[n][1].matrixWorld);
-        const thigh = body[2 + n], shin = body[4 + n];
-        thigh[0] = (v1.x + v3.x) / 2; thigh[1] = (v1.y + v3.y) / 2; thigh[2] = (v1.z + v3.z) / 2;
-        shin[0] = v3.x; shin[1] = v3.y - .12; shin[2] = v3.z;
+      for (const table of [rods, arms]) for (const rod of table) {
+        rod.a.setFromMatrixPosition(rod.from.matrixWorld);
+        rod.b.setFromMatrixPosition(rod.to.matrixWorld);
+        // Past this the cloth is not on the wrong side of the rod, it is elsewhere.
+        rod.far = rod.a.distanceTo(rod.b) / 2 + rod.r + .3;
       }
-      for (let i = 0; i < 3; i++) {
-        cape.pins[i].setFromMatrixPosition(chains[i][0].matrixWorld);
-        for (let j = 0; j < 5; j++) {
-          v1.setFromMatrixPosition(chains[i][j].matrixWorld);
-          const k = (j * 3 + i) * 3;
-          shaped[k] = v1.x; shaped[k + 1] = v1.y; shaped[k + 2] = v1.z;
-        }
+      rear.copy(chestRear).transformDirection(bones[BONE.chest].matrixWorld);
+      // Bent forward on the run, his back looks up; the arm must take the cape back, not throw it over the shoulder.
+      rear.y *= 1 - .8 * Math.hypot(rear.x, rear.z);
+      rear.normalize();
+      for (let i = 0; i < CAPE.length; i++) {
+        const pin = cape.pins[i].setFromMatrixPosition(chains[i][0].matrixWorld);
+        for (let j = 0; j < CAPE_ROWS; j++) v1.setFromMatrixPosition(chains[i][j].matrixWorld).toArray(shaped, (j * CAPE.length + i) * 3);
+        // The cloth lies over the upper arms: an elbow that goes back carries the corner of the cape with it.
+        if (i && i < CAPE.length - 1) for (const rod of arms) clear(pin, rod, rear);
       }
       const floor = held || fallen ? null : ground(x, z), hem = floor === null ? null : floor + .05;
-      if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, body, hem, speed);
+      if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, rods, arms, rear, hem, speed, turned, shaped);
       hang(chains, cape);
     }
   };
