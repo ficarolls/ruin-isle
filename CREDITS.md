@@ -2,7 +2,8 @@
 
 | What | File | Source | Licence |
 |---|---|---|---|
-| Hero: rig, body, animations | `public/hero.glb` | [KayKit Character Pack: Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), Kay Lousberg | CC0 1.0 |
+| Hero: body, rig | `public/hero.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the author's own concept pictures | The author's |
+| Hero: animations | `public/hero.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |
 | Raider: rig, body, animations | `public/raider.glb` | [KayKit Character Pack: Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0), Kay Lousberg | CC0 1.0 |
 | Title typeface Almendra | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/almendra), Ana Sanfelippo | SIL Open Font License 1.1 |
 | Text typeface Alegreya Sans | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/alegreya-sans), Juan Pablo del Peral, Huerta Tipográfica | SIL Open Font License 1.1 |
@@ -17,7 +18,7 @@
 | Music: main theme, meadow, storm climb, terrace of fires, the Shadow | `public/music/` | Made by the author with [Suno](https://suno.com) on a paid (Pro) plan, which gives the author the songs | The author's |
 | three.js | bundled | [threejs.org](https://threejs.org) | MIT |
 
-Both character files were trimmed and recoloured by `tools/characters.py`; the game changes their proportions and adds its own cape, scarf, blade and mask.
+`tools/hero.py` moves the Quaternius motions onto the hero's skeleton and gives the cape its own bones; `tools/characters.py` trims and recolours the raider. The game swings the cape, changes the raider's proportions and adds the blade and the mask.
 
 Everything else was made for this prototype: the ruin, Warden, tusker, mirrors, chests and temple (`tools/ruins.py`, Blender), the land, grass, flowers, trees, sky and sea (code), the card signs and the other sounds (code).
 
