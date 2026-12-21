@@ -1,15 +1,16 @@
 import { createInput } from './input.js';
 import { createCamera } from './camera.js';
 import { createSound } from './sound/index.js';
+import { SOUNDS } from './sound/effects.js';
 import { sceneOf, firesOf } from './sound/score.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
-import { DT, choose, createRun, checkpoint, dropPresses, step } from './sim.js';
+import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
 import { LEVELS } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
-import { sandAt } from './view/stages/meadow/land.js';
+import { surfaceAt } from './view/stages/meadow/land.js';
 import { createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
@@ -219,7 +220,7 @@ function hud(real) {
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
   }
   if (device === 'touch') {
-    const wait = String(h.dashCooldown / run.tuning.dash.cooldown);
+    const wait = String(Math.min(1, h.dashCooldown / dashCooldown(run)));
     if (ui.dash.style.getPropertyValue('--wait') !== wait) ui.dash.style.setProperty('--wait', wait);
   }
 }
@@ -375,7 +376,7 @@ async function loadStage(stage) {
   try {
     if (!view) {
       viewReady ??= createView(ui.world, rig, { quality, pace }).then(value => {
-        value.cue(e => { if (e.type === 'flash') sound.event(e, ear); });
+        value.cue(e => { if (Object.hasOwn(SOUNDS, e.type)) sound.event(e, ear); });
         value.onLost(contextLost);
         return value;
       }).catch(error => { viewReady = null; throw error; });
@@ -613,8 +614,8 @@ function listenToSteps(moving) {
   air.ground = hero.air === 0 && run.status !== 'down' && hero.state !== 'fallen' && hero.state !== 'held';
   air.moving = air.ground ? moving : 0;
   // Sand where the ground's own shader paints sand (low and near the sea, grass.js), grass elsewhere on the meadow,
-  // stone in the ruin and the temple.
-  air.surface = run.level === 'meadow' && hero.z > 3 ? (sandAt(hero.x, hero.z) ? 'sand' : 'grass') : 'stone';
+  // stone in the ruin, on the secrets' stones and in the temple.
+  air.surface = run.level === 'meadow' ? surfaceAt(hero.x, hero.z) : 'stone';
   sound.air(air);
 }
 

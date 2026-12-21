@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { choose, createRun, step } from '../src/sim.js';
+import { OLD_GIFTS } from '../src/cards.js';
 import { TUNING } from '../src/tuning.js';
 
 // Three runs of the meadow, recorded before the rules were split into levels: one clean win, two with careless starts.
@@ -10,12 +11,13 @@ const recorded = JSON.parse(readFileSync(new URL('./meadow-replay.json', import.
 const HERO = ['x', 'z', 'fx', 'fz', 'px', 'pz', 'vx', 'vz', 'hearts', 'maxHearts', 'immune', 'state', 'stateTick', 'strikeIndex', 'strikePhase', 'dashCooldown', 'ramp', 'touched', 'windSent', 'dashSafe'];
 const STORY = ['mirrors', 'mirrorTick', 'beam', 'solved', 'chests', 'chestTick', 'wave', 'stageAt'];
 const RUN = ['tick', 'status', 'stepName', 'stepTick', 'nextId', 'gates', 'gateTick', 'cards', 'offer', 'lastHit', 'stats', 'downTick', 'freeze', 'lastImpact', 'projectiles', 'solids', 'enemies', 'marks'];
-const NEW = new Set(['jump', 'land', 'checkpoint']);
+const NEW = new Set(['jump', 'land', 'checkpoint', 'bushCut', 'heartDrop', 'heartTake', 'ward']);
 const pick = (from, keys) => Object.fromEntries(keys.map(key => [key, from[key]]));
 
 /** State and events in the shape they had then. */
 function normal(run, events) {
   const state = pick(run, RUN);
+  state.solids = run.solids.filter(solid => !Object.hasOwn(solid, 'id'));
   state.enemies = run.enemies.map(({ leashed, cast, ...enemy }) => enemy);
   state.marks = run.marks.map(({ cast, ...mark }) => mark);
   return [state, pick(run.hero, HERO), pick(run.story ?? run, STORY), events.filter(e => !NEW.has(e.type)).map(({ cast, ...e }) => {
@@ -26,7 +28,7 @@ function normal(run, events) {
 
 test('the meadow plays the recorded runs tick by tick as before the split', () => {
   for (const { seed, step: stepName, firstVisit, steps, end, inputs, marks } of recorded) {
-    const run = createRun({ seed, step: stepName, firstVisit, tuning: TUNING }), want = marks.split(' ');
+    const run = createRun({ seed, step: stepName, firstVisit, tuning: TUNING, gifts: OLD_GIFTS }), want = marks.split(' ');
     let hash = '', n = 0;
     for (const part of inputs.split(' ')) {
       const [, count = 1, order] = part.match(/^(?:(\d+)\*)?(.*)$/);

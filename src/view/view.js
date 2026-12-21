@@ -286,14 +286,15 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     sun.target.updateMatrixWorld();
   }
 
-  function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1) {
+  /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
+  function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
     hero.update(run, at.x, at.y, at.z, dt, real, mix);
     foes.update(run, mix, dt, real);
     const side = Math.sqrt(scale);
     frame.width = Math.max(1, Math.floor(tier.w * side));
     frame.tall = Math.max(1, Math.floor(tier.h * side));
     frame.camera = camera; frame.time = time; frame.dt = dt; frame.real = real;
-    frame.mix = mix; frame.calm = calm; frame.tier = tier; frame.detail = detail;
+    frame.mix = mix; frame.calm = calm; frame.tier = tier; frame.detail = detail; frame.live = live;
     effects.update(run, frame);
     stage.update(run, frame);
     stage.fade?.(camera.position, at, real);
@@ -484,9 +485,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
   }
 
-  function present(run, mix, dt, real, calm) {
+  function present(run, mix, dt, real, calm, live = false) {
     const camera = rig.camera, scale = pace.scale;
-    updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail);
+    updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
@@ -694,7 +695,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const { uHurt, uFadeOut } = post.grade, down = run.status === 'down';
       uHurt.value += ((run.hero.immune > 40 ? 1 : down ? .8 : 0) - uHurt.value) * Math.min(1, real * 9);
       uFadeOut.value += ((down && run.downTick > 55 ? 1 : 0) - uFadeOut.value) * Math.min(1, real * 7);
-      present(run, mix, dt, real, calm);
+      present(run, mix, dt, real, calm, true);
       lastRun = run; lastMix = mix; lastCalm = calm;
     },
     screen(x, y, z, out) {
