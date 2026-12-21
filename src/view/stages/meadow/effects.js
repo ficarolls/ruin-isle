@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { NOISE } from '../../light.js';
 import { burst, glowing, rand, GOLD, PALE } from '../../effects.js';
-import { FLOOR, PLACES } from './land.js';
+import { FLOOR, PLACES, surfaceAt } from './land.js';
 import { BEAM_Y } from './ruins.js';
 
 // ---------------------------------------------------------------- the beam
@@ -76,7 +76,7 @@ export function makeMeadowEffects({ effects, shared, rig }, ruins) {
       switch (e.type) {
         case 'mirror': sparks(e.x, BEAM_Y, e.z, 9, PALE, 4); dust(e.x, BEAM_Y - 1, e.z, 4, .9, .25); break;
         case 'fed': { const p = e.name === 'eye' ? PLACES.eye : PLACES[`mirror${e.name}`]; if (p) { sparks(p.x, BEAM_Y, p.z, 16, GOLD, 4.5); bits.add('star', p.x, BEAM_Y, p.z, { size: 2.4, life: .3, color: GOLD }); } break; }
-        case 'chest': chestGlow = 1; chest.mesh.position.set(e.x, FLOOR + .5, e.z); burst(22, a => bits.add('spark', e.x + Math.cos(a) * .4, FLOOR + .7, e.z + Math.sin(a) * .25, { vx: Math.cos(a) * .8, vy: rand(1.2, 4), vz: Math.sin(a) * .8, size: rand(.08, .2), life: rand(.6, 1.5), color: GOLD, drag: 1.4 })); break;
+        case 'chest': chestGlow = 1; chest.mesh.position.set(e.x, (e.y ?? FLOOR) + .5, e.z); burst(22, a => bits.add('spark', e.x + Math.cos(a) * .4, (e.y ?? FLOOR) + .7, e.z + Math.sin(a) * .25, { vx: Math.cos(a) * .8, vy: rand(1.2, 4), vz: Math.sin(a) * .8, size: rand(.08, .2), life: rand(.6, 1.5), color: GOLD, drag: 1.4 })); break;
         case 'wake': rig.shake(.5); dust(PLACES.statue.x, FLOOR, PLACES.statue.z, 20, 3.4, .8); stones(PLACES.statue.x, FLOOR + 1.6, PLACES.statue.z, 14); break;
         case 'gate': if (!e.open) rig.shake(.45); break;
         case 'solved': rig.shake(.25); break;
@@ -101,12 +101,12 @@ export function makeMeadowEffects({ effects, shared, rig }, ruins) {
       chestGlow = Math.max(0, chestGlow - real * (run.status === 'choosing' ? 0 : .9));
       chest.uniforms.uPower.value = chestGlow * 1.5;
       chest.mesh.visible = chestGlow > 0;
-      // Feet in the grass and dust of the path.
-      if (moving && dt > 0) {
+      // Feet in the grass and dust of the path: only while the feet touch something.
+      if (moving && dt > 0 && !h.air) {
         step += dt * moving;
         if (step > 1.6) {
           step = 0;
-          if (z > 3) { trail[0][0] = x + rand(-.2, .2); trail[0][1] = z + rand(-.2, .2); leaves(trail, 0, 0); }
+          if (surfaceAt(x, z) !== 'stone') { trail[0][0] = x + rand(-.2, .2); trail[0][1] = z + rand(-.2, .2); leaves(trail, 0, 0); }
           else dust(x, y, z, 1, .4, .18);
         }
       }

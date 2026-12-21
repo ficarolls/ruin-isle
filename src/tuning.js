@@ -30,9 +30,12 @@ export const TUNING = {
   },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },
+  meadow: { heartChance: .33 },
+  pickup: { life: 600, reach: .8 },
   cards: {
     edgeReach: .35, edgeArc: 20, windRange: 6, windSpeed: 18, windDamage: 15,
-    emberTime: 180, emberGap: 15, stormDamage: 15, stormGap: 150, heart: 2
+    emberTime: 180, emberGap: 15, stormDamage: 15, stormGap: 150, heart: 2,
+    wardGap: 720, fleetCooldown: 30, luckBush: .67, luckFoe: .33, seekerRange: 20
   },
   stage: { gate: 100, wavePause: 90, chestRise: 40, chestReach: 1.75, wakePause: 60, win: 60, retry: 90 }
 };

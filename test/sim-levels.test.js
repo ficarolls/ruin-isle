@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { OLD_GIFTS } from '../src/cards.js';
 import { checkpoint, choose, createRun, readCheckpoint, step } from '../src/sim.js';
 
 test('a checkpoint survives JSON and restores its step; broken values are null', () => {
   function restore(run, chests = run.story.chests, gates = run.gates) {
     const wanted = {
       v: 1, level: run.level, seed: run.seed, step: run.stepName, cards: run.cards,
-      solved: run.story.solved, gentle: run.story.gentle && !run.story.solved, chests
+      solved: run.story.solved, gentle: run.story.gentle && !run.story.solved, chests, found: run.story.found
     };
     const saved = checkpoint(run);
     assert.deepEqual(saved, wanted);
@@ -16,7 +17,7 @@ test('a checkpoint survives JSON and restores its step; broken values are null',
     assert.deepEqual(cleaned, wanted);
     assert.notEqual(cleaned.cards, value.cards);
     assert.notEqual(cleaned.chests, value.chests);
-    const restored = createRun({ checkpoint: value, level: 'other', step: 'other', seed: 0, from: 'shore', firstVisit: true });
+    const restored = createRun({ checkpoint: value, gifts: run.gifts, level: 'other', step: 'other', seed: 0, from: 'shore', firstVisit: true });
     assert.deepEqual(checkpoint(restored), wanted);
     assert.deepEqual(restored.story.chests, chests);
     assert.deepEqual(restored.gates, gates);
@@ -40,7 +41,7 @@ test('a checkpoint survives JSON and restores its step; broken values are null',
   }
 
   const [{ seed, firstVisit, inputs }] = JSON.parse(readFileSync(new URL('./meadow-replay.json', import.meta.url), 'utf8'));
-  const run = createRun({ seed, firstVisit });
+  const run = createRun({ seed, firstVisit, gifts: OLD_GIFTS });
   const checked = ['grass'];
   const grass = checkpoint(restore(run));
   for (const part of inputs.split(' ')) {
@@ -93,7 +94,7 @@ test('a checkpoint survives JSON and restores its step; broken values are null',
     assert.equal(createRun({ checkpoint: { ...checkpoint(first), gentle: undefined } }).story.gentle, false);
   }
 
-  const heart = createRun({ seed: 2, step: 'warden' });
+  const heart = createRun({ checkpoint: { v: 1, level: 'meadow', seed: 2, step: 'warden', cards: ['heart', 'edge'], solved: true, chests: { small: 'open', big: 'gone' } } });
   assert.ok(heart.cards.includes('heart'));
   heart.hero.hearts = 1;
   const warden = checkpoint(restore(heart));

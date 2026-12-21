@@ -1,6 +1,7 @@
 import { seeded } from '../cards.js';
 import { clearRay, distance, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
+import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
 import { directions, REACTION } from './dodge.js';
 
@@ -169,10 +170,93 @@ function follow(run, memory, style) {
   return toward(hero, target, style === 'clumsy' ? .86 : 1);
 }
 
-function player(style, walks) {
+// The explorer's way to the three secrets of the meadow, then on along the path like the walker.
+// walk: to the point; cut: strike at the bush until it is down; jump: run at the stone and leap at the water's edge; open: walk to the chest.
+const point = (x, z) => ({ do: 'walk', x, z });
+const thicket = [101, 102, 103];                    // the bushes of the nook's neck, from its mouth in
+const [nook, sea, top] = SECRET_CHESTS;
+const shore = point(21.3, 45.3), stones = STONES.map(({ x, z }) => ({ do: 'jump', x, z }));
+const tower = TOWER_WAY.map(([x, z]) => point(x, z));
+export const EXPLORER_ROUTE = [
+  point(-12, 78), point(-19.5, 57.6), point(-22.6, 58.3),
+  { do: 'cut', id: thicket[0], from: point(-22.6, 58.4) }, { do: 'cut', id: thicket[1], from: point(-23.6, 58.5) },
+  { do: 'cut', id: thicket[2], from: point(-24.7, 58.5) },
+  { do: 'open', chest: nook.name, x: nook.x + 1.3, z: nook.z },
+  point(-22.6, 58.3), point(-19.5, 57.6), ...tower,
+  { do: 'open', chest: top.name, x: top.x, z: top.z + 1.1 },
+  ...[...tower].reverse(), point(21.3, 50), shore, ...stones,
+  { do: 'open', chest: sea.name, x: sea.x - 1.1, z: sea.z },
+  ...stones.slice(0, -1).reverse(), { ...shore, do: 'jump' }
+];
+
+// A bot started anew (the lab's run command) picks up where it stands: at the nearest leg, in height too, that it still
+// needs. A leg is needed while its secret is still to find, and the ways back are needed by where the hero is: the way down
+// while on the tower, the jumps back while offshore.
+const NOOK_OPEN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'thicket'), TOWER_DOWN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'tower') + 1;
+const DOWN_END = TOWER_DOWN + TOWER_WAY.length, SEA_OPEN = EXPLORER_ROUTE.findIndex(leg => leg.chest === 'stones');
+const secretOf = i => i <= NOOK_OPEN ? 'thicket' : i < TOWER_DOWN ? 'tower' : 'stones';
+const onTower = ({ x, z }) => Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.ring + 1.3;     // the way's start included
+const offshore = ({ x, z }) => x > 23.5 && z > 42 && z < 48.5;
+// The ways out go by where the hero is alone, whatever has been found: out of the nook, down the tower, back from the sea.
+function needed(i, { story: { found }, hero }) {
+  if (i > NOOK_OPEN && i <= NOOK_OPEN + 2) return hero.x < -21;
+  if (i >= TOWER_DOWN && i < DOWN_END) return onTower(hero);
+  if (i > SEA_OPEN) return offshore(hero);
+  return !found.includes(secretOf(i));
+}
+function resume(run) {
+  const { hero } = run, inNook = hero.x < -26;
+  let best = EXPLORER_ROUTE.length, score = Infinity;
+  EXPLORER_ROUTE.forEach((leg, i) => {
+    if (!needed(i, run)) return;
+    if (secretOf(i) === 'thicket' && (inNook ? i < NOOK_OPEN : i === NOOK_OPEN)) return;     // the nook's wall stands between
+    const at = leg.from ?? leg, y = leg.do === 'open' ? SECRET_CHESTS.find(c => c.name === leg.chest).y : ground.height(at.x, at.z);
+    const gap = Math.hypot(hero.x - at.x, hero.z - at.z) + 3 * Math.abs(hero.y - y);
+    if (gap < score) { score = gap; best = i; }
+  });
+  return best;
+}
+
+function explore(run, memory) {
+  const { hero } = run;
+  // The meadow's grass only; from the cove the walker's own way leads up the ledge first.
+  if (run.level !== 'meadow' || run.stepName !== 'grass' || hero.z > 94) return null;
+  memory.leg ??= resume(run);
+  for (;;) {
+    let leg = EXPLORER_ROUTE[memory.leg];
+    // At the end with a secret still to find (a bot that started midway), it goes back for it.
+    if (!leg && SECRET_CHESTS.some(c => !run.story.found.includes(c.name))) {
+      const again = resume(run);
+      if (again < memory.leg) leg = EXPLORER_ROUTE[memory.leg = again];
+    }
+    if (!leg) return null;
+    if (!needed(memory.leg, run)) { memory.leg++; continue; }
+    if (leg.do === 'cut') {
+      if (run.story.cut.includes(leg.id)) { memory.leg++; continue; }
+      if (distance(hero, leg.from) > .3) return toward(hero, leg.from);
+      const bush = PLACES.bushes.find(b => b.id === leg.id), aim = toward(hero, bush, .02);
+      return { ...aim, strike: hero.state === 'move' && !run.buttons.strike };
+    }
+    if (leg.do === 'open') {
+      if (run.story.found.includes(leg.chest)) { memory.leg++; continue; }
+      return toward(hero, leg);
+    }
+    const near = leg.do === 'jump' ? .5 : .35;
+    if (distance(hero, leg) < near && !hero.air && hero.state !== 'fallen') { memory.leg++; continue; }
+    let order = toward(hero, leg);
+    // Head-on against something round (a chest, a trunk) it steps aside instead of pushing forever.
+    if (hero.hit && order.x !== undefined) order = { x: order.x - order.z * .6, z: order.z + order.x * .6 };
+    if (leg.do !== 'jump' || hero.air) return order;
+    // Leap where the next steps would be over water.
+    const ground = groundOf(run), ahead = .25;
+    return { ...order, jump: ground.hole(hero.x + (order.x ?? 0) * ahead, hero.z + (order.z ?? 0) * ahead, run) };
+  }
+}
+
+function player(style, walks, explorer = false) {
   return (run, memory) => {
     if (run.status === 'choosing') {
-      const preferred = ['edge', 'quick', 'ember', 'wind', 'heart', 'storm'].find(id => run.offer.includes(id));
+      const preferred = ['edge', 'quick', 'ember', 'wind', 'heart', 'storm', 'ward', 'luck', 'fleet', 'seeker'].find(id => run.offer.includes(id));
       const choice = style === 'clumsy' ? Math.floor(draw(memory) * run.offer.length) : run.offer.indexOf(preferred);
       return { choose: Math.max(0, choice) };
     }
@@ -181,7 +265,7 @@ function player(style, walks) {
     if (run.status === 'play' && style !== 'idle') {
       const enemy = nearest(run, style === 'careful');
       if (enemy) order = fight(run, enemy, memory, style);
-      else if (walks) order = follow(run, memory, style);
+      else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);
     }
     const { x = 0, z = 0, strike = false, dash = false, jump = false } = order;
     return { x, z, strike, dash, jump };
@@ -191,8 +275,10 @@ function player(style, walks) {
 export const BOT_NAMES = ['idle', 'masher', 'chaser', 'circler', 'dasher', 'clumsy', 'careful'];
 export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name, false)]));
 BOTS.walker = player('careful', true);
+// Knows the way to the meadow's secrets: a meadow bot, it walks the level like the walker once they are found.
+BOTS.explorer = player('careful', true, true);
 
 export function travel(name) {
   if (!Object.hasOwn(BOTS, name)) throw new Error(`Unknown bot ${name}`);
-  return name === 'walker' ? BOTS.walker : player(name, true);
+  return name === 'walker' || name === 'explorer' ? BOTS[name] : player(name, true);
 }

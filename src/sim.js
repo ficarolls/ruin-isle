@@ -2,7 +2,7 @@ import { STRIDE } from './geometry.js';
 import { groundOf } from './levels/ground.js';
 import { LEVELS, levelOf } from './levels/index.js';
 import { CARDS } from './cards.js';
-import { dropPresses } from './script.js';
+import { dropPresses, heal } from './script.js';
 import { TUNING } from './tuning.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
@@ -17,7 +17,7 @@ function heroAt(run, from) {
   const y = level.height(place.x, place.z);
   const maxHearts = run.tuning.hero.hearts + (run.cards.includes('heart') ? run.tuning.cards.heart : 0);
   return {
-    ...place, px: place.x, pz: place.z, vx: 0, vz: 0, hearts: maxHearts, maxHearts, immune: 0,
+    ...place, px: place.x, pz: place.z, vx: 0, vz: 0, hearts: maxHearts, maxHearts, immune: 0, ward: 0,
     y, py: y, vy: 0, air: 0, leap: false, airDash: false, sprint: false, safe: position(place),
     state: 'move', stateTick: 0, strikeIndex: 0, strikePhase: 'windup', dashCooldown: 0, ramp: 0,
     touched: [], windSent: false, dashSafe: position(place)
@@ -29,11 +29,13 @@ function resetEncounter(run, events, from) {
   run.enemies = [];
   run.marks = [];
   run.projectiles = [];
+  run.pickups = [];
   run.buttons = { strike: false, dash: false, jump: false };
   dropPresses(run);
   run.lastImpact = -run.tuning.enemy.gap;
   run.freeze = 0;
   run.offer = null;
+  run.offerFrom = null;
   levelOf(run).setup(run, run.stepName, events);
   run.solids = levelOf(run).solids?.(run) ?? [];
 }
@@ -55,7 +57,7 @@ export function readCheckpoint(value) {
   return own && { v, level, seed, step, cards: [...cards], ...own };
 }
 
-export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit = false, tuning = TUNING, checkpoint } = {}) {
+export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit = false, tuning = TUNING, checkpoint, gifts = CARDS.map(card => card.id), loadout } = {}) {
   const saved = readCheckpoint(checkpoint);
   if (saved) {
     ({ seed, level, step } = saved);
@@ -65,10 +67,11 @@ export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit =
   const levelSpec = LEVELS[level];
   const run = {
     level, seed, tuning, tick: 0, status: 'play', stepName: step ?? levelSpec.steps[0], stepTick: 0,
-    nextId: 1, reducedMotion: false, pace: 1, gates: {}, gateTick: {}, cards: saved?.cards ?? [], lastHit: null,
+    nextId: 1, reducedMotion: false, pace: 1, gates: {}, gateTick: {}, cards: saved?.cards ?? [], gifts: [...gifts], lastHit: null,
     stats: { ticks: 0, hitsTaken: 0, deaths: 0, strikes: 0 }, downTick: 0
   };
   run.story = levelSpec.story?.(run, { from, firstVisit, checkpoint: saved }) ?? {};
+  if (loadout && !saved) run.cards = [...loadout];
   resetEncounter(run, [], from);
   return run;
 }
@@ -80,7 +83,8 @@ export function choose(run, index) {
   run.offer = null;
   run.status = 'play';
   const level = levelOf(run);
-  level.onChoose?.(run, id, events);
+  level.onChoose?.(run, id, events, run.offerFrom);
+  run.offerFrom = null;
   run.solids = level.solids?.(run) ?? [];
   events.push({ type: 'checkpoint' });
   return events;
@@ -178,6 +182,8 @@ function dashStride(run) {
   hero.dashBlocked ||= hit && distance(hero, intended) > 1e-7;
 }
 
+export const dashCooldown = run => run.cards.includes('fleet') ? run.tuning.cards.fleetCooldown : run.tuning.dash.cooldown;
+
 function moveHero(run, input, events) {
   const { hero, tuning, buffer } = run;
   if (hero.state === 'held' || hero.state === 'fallen') return false;
@@ -212,7 +218,7 @@ function moveHero(run, input, events) {
     startJump(run, events);
   } else if (ready && buffer.dash && !hero.dashCooldown && (!hero.air || hero.leap && !hero.airDash)) {
     if (size) Object.assign(hero, { fx: x / Math.min(1, size), fz: z / Math.min(1, size) });
-    Object.assign(hero, { state: 'dash', stateTick: 0, dashCooldown: tuning.dash.cooldown, ramp: 0,
+    Object.assign(hero, { state: 'dash', stateTick: 0, dashCooldown: dashCooldown(run), ramp: 0,
       dashSafe: position(hero), dashBlocked: false });
     if (hero.air) Object.assign(hero, { airDash: true, vy: 0 });
     else buffer.strike = false;
@@ -375,12 +381,18 @@ function hurt(run, e, mark, events) {
   if (!mark.forced && (hero.immune || ['dash', 'held', 'fallen'].includes(hero.state) || run.status !== 'play')) return false;
   const push = facingToward({ ...mark, ...facing(e) }, hero);
   const { rules } = levelOf(run);
-  if (rules.hearts) hero.hearts--;
+  const ward = rules.hearts && run.cards.includes('ward') && hero.ward <= run.tick;
   hero.immune = tuning.hero.immune;
   hero.sprint = false;
-  run.stats.hitsTaken++;
-  run.lastHit = { type: e.type, move: e.move ?? e.type };
-  events.push({ type: 'hurt', ...position(hero), ...push, by: e.type, cast: mark.cast });
+  if (ward) {
+    hero.ward = run.tick + tuning.cards.wardGap;
+    events.push({ type: 'ward', ...position(hero), ...push, by: e.type, cast: mark.cast });
+  } else {
+    if (rules.hearts) hero.hearts--;
+    run.stats.hitsTaken++;
+    run.lastHit = { type: e.type, move: e.move ?? e.type };
+    events.push({ type: 'hurt', ...position(hero), ...push, by: e.type, cast: mark.cast });
+  }
   // The scripted throw moves the hero from the point of impact.
   if (!mark.forced) groundOf(run).slide(hero, push.fx * rules.push, push.fz * rules.push, tuning.hero.radius, run.gates, run.solids);
   if (!hero.hearts) down(run, events);
@@ -394,6 +406,19 @@ function down(run, events) {
   run.freeze = 0;
   run.stats.deaths++;
   events.push({ type: 'down' });
+}
+
+function takeHearts(run, events) {
+  if (!run.pickups.length) return;
+  const { hero, tuning } = run;
+  const eligible = run.status === 'play' && !hero.air && !['down', 'fallen', 'held'].includes(hero.state);
+  run.pickups = run.pickups.filter(pickup => {
+    if (pickup.until <= run.tick) return false;
+    if (!eligible || hero.hearts >= hero.maxHearts || distance(hero, pickup) > tuning.pickup.reach) return true;
+    events.push({ type: 'heartTake', ...position(pickup) });
+    heal(run, 1, events);
+    return false;
+  });
 }
 
 export function step(run, input = {}) {
@@ -416,7 +441,7 @@ export function step(run, input = {}) {
       run.stepTick = 0;
       events.push({ type: 'retry', step: run.stepName });
       resetEncounter(run, events);
-    }
+    } else takeHearts(run, events);
     return events;
   }
   run.stepTick++;
@@ -444,6 +469,7 @@ export function step(run, input = {}) {
   if (run.status === 'play') hero.stateTick++;
   keepSafe(run);
   if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) backFromFall(run, events);
+  takeHearts(run, events);
   level.update(run, events);
   run.solids = level.solids?.(run) ?? [];
   return events;

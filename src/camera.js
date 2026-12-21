@@ -9,7 +9,7 @@ const RAD = Math.PI / 180;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
-  let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0;
+  let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   let portrait = false, place, ground, foot = 0;
   return {
@@ -30,7 +30,9 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + 1.35, hero.z);
-      spread = foe = squeeze = 0;
+      spread = foe = squeeze = vista = 0;
+      // A new run starts at the usual distance, not at the last one's view from a height.
+      length = free = portrait ? place.portrait.length : place.length;
       shot.on = 0;
       shot.free = false;
     },
@@ -43,15 +45,17 @@ export function createCamera() {
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
-      const h = run.hero, { wide, foe: boss } = place.frame(run);
+      const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null } = place.frame(run);
       clock += dt;
       hand = Math.max(0, hand - dt);
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
+      // A high place with a view: the eye stands back, a little higher, with a wider lens.
+      vista = ease(vista, far ? 1 : 0, 1.1, dt);
       foe = ease(foe, boss ? 1 : 0, 1.4, dt);
       pivot.x = ease(pivot.x, x + h.vx * .10, 11, dt);
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
-      // The land leads the eye: of a jump it takes a small part, down a hole it goes with him.
-      foot = h.state === 'fallen' || h.state === 'held' ? y : Math.min(y, ground(x, z) ?? foot);
+      // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.
+      foot = h.state === 'fallen' || h.state === 'held' ? Math.max(y, place.surface ?? -Infinity) : Math.min(y, ground(x, z) ?? foot);
       pivot.y = ease(pivot.y, foot + (y - foot) * .2 + 1.35 + spread * .1, 7, dt);
       if (!hand) {
         // Swings behind your run, most when you run across the picture, not at all when you run at it.
@@ -60,14 +64,16 @@ export function createCamera() {
           const side = wrap(Math.atan2(h.vx, h.vz) - yaw);
           yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95) * Math.min(1, pace / 5.5));
         }
+        // A stage can name the way to look where its own shapes would close the picture in.
+        if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-2.5 * dt)));
         if (boss && boss.state !== 'wake') {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - .30);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
         }
-        pitch = ease(pitch, place.pitch + (spread * 13 - foe * 9) * RAD, .9, dt);
+        pitch = ease(pitch, place.pitch + (spread * 13 - foe * 9 + vista * 6) * RAD, .9, dt);
       }
-      const want = (portrait ? place.portrait.length : place.length) + spread * 2.1 + foe * 1.5;
+      const want = (portrait ? place.portrait.length : place.length) + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
@@ -93,8 +99,8 @@ export function createCamera() {
       camera.position.copy(pivot).add(offset);
       // The hero stands a little below the middle so that the land ahead has the picture.
       look.copy(pivot);
-      look.y += .25 + .45 * (1 - spread) + foe * .75;
-      let lens = portrait ? place.portrait.lens : place.lens;
+      look.y += .25 + .45 * (1 - spread) + foe * .75 + vista * 1.6;
+      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10;
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);
