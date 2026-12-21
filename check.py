@@ -115,7 +115,7 @@ class Player:
 
     def press(self, name):
         if self.how == 'keys':
-            self.page.keyboard.press({'strike': 'KeyJ', 'dash': 'ShiftLeft', 'jump': 'Space', 'confirm': 'Enter', 'right': 'KeyD', 'left': 'KeyA'}[name])
+            self.page.keyboard.press({'strike': 'KeyJ', 'dash': 'KeyK', 'jump': 'Space', 'confirm': 'Enter', 'right': 'KeyD', 'left': 'KeyA'}[name])
         elif self.how == 'pad':
             i = {'strike': 2, 'dash': 1, 'jump': 0, 'confirm': 0, 'down': 13, 'right': 15, 'left': 14}[name]
             self.page.evaluate('i => { __pad.buttons[i] = { pressed: true, value: 1 }; }', i)
@@ -315,6 +315,84 @@ def done(page, name, **facts):
     print(f'PASS {name} {json.dumps(facts)}', flush=True)
 
 
+
+def sprint_keys(page):
+    wait = page.wait_for_function
+    for shift in ('ShiftLeft', 'ShiftRight'):
+        page.keyboard.down(shift)
+        page.keyboard.down('KeyW')
+        wait("() => __game.hero.haste === 1")
+        assert page.evaluate("() => __game.hero.state === 'move' && !__game.hero.dashCooldown")
+        page.keyboard.up(shift)
+        wait("() => __game.hero.haste === 0")
+        page.keyboard.up('KeyW')
+    page.keyboard.down('ShiftLeft')
+    page.keyboard.press('Escape')
+    wait_state(page, 'paused')
+    page.wait_for_timeout(500)
+    page.keyboard.press('Escape')
+    wait_state(page, 'playing')
+    page.keyboard.down('KeyS')
+    wait("() => __game.hero.haste === 1")
+    page.keyboard.press('KeyK')
+    wait("() => __game.hero.state === 'dash' && __game.hero.roll && __game.hero.haste === 0")
+    wait("() => __game.hero.haste === 1")
+    page.keyboard.up('KeyS')
+    page.keyboard.up('ShiftLeft')
+    wait("() => __game.hero.dashCooldown === 0")
+    for modifier in ('ctrlKey', 'altKey', 'metaKey'):
+        assert page.evaluate("""modifier => {
+            return ['KeyK', 'KeyJ', 'KeyW', 'Space'].every(code => {
+                const e = new KeyboardEvent('keydown', { code, [modifier]: true, cancelable: true, bubbles: true });
+                document.body.dispatchEvent(e);
+                return !e.defaultPrevented;
+            });
+        }""", modifier)
+    assert page.evaluate("() => !__game.hero.dashCooldown")
+
+
+def touch_ring(page, player):
+    player.touch('touchStart', [(90, 640)])
+    player.touch('touchMove', [(90, 570)])
+    page.wait_for_function("() => __game.hero.haste === 1 && document.querySelector('#stick').hasAttribute('data-run')")
+    player.touch('touchMove', [(90, 594)])
+    page.wait_for_function("() => __game.hero.haste === 0 && !document.querySelector('#stick').hasAttribute('data-run')")
+    player.touch('touchEnd', [])
+
+
+def right_rolls(page):
+    if page.evaluate('() => __game.locked'):
+        page.evaluate('() => document.exitPointerLock()')
+        wait_state(page, 'paused')
+        page.wait_for_timeout(500)
+        page.evaluate("() => { HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('denied')); }")
+        page.locator('#resume').click()
+        wait_state(page, 'playing')
+    page.evaluate("() => { HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('denied')); }")
+    box = page.locator('#world').bounding_box()
+    x, y = box['x'] + box['width'] * .5, box['y'] + box['height'] * .5
+    for left in (False, True):
+        page.mouse.move(x, y)
+        if left:
+            page.mouse.down()
+        page.mouse.down(button='right')
+        page.wait_for_function("() => __game.hero.state === 'dash' && __game.hero.roll")
+        if left:
+            page.mouse.up()
+        yaw = page.evaluate("() => __game.camera.yaw")
+        page.mouse.move(x + box['width'] * .15, y)
+        page.mouse.up(button='right')
+        page.wait_for_function("() => __game.hero.dashCooldown === 0")
+        assert abs(page.evaluate("() => __game.camera.yaw") - yaw) < .01
+
+
+def check_sprint(browser, url, out):
+    page = open_page(browser, url + '?step=grass&seed=7')
+    sprint_keys(page)
+    right_rolls(page)
+    done(page, 'sprint and right click')
+
+
 def check_keys(browser, url, out):
     """Whole slice by keyboard alone, with one fall; Play again."""
     page = open_page(browser, url + '?step=grass&seed=7')
@@ -347,6 +425,7 @@ def check_pad(browser, url, out):
 def check_touch(browser, url, out):
     page = open_page(browser, url + '?step=grass&seed=5', size=(390, 844), touch=True)
     player = Player(page, 'touch', out)
+    touch_ring(page, player)
     facts = player.play()
     done(page, 'touch', **facts)
 
@@ -364,6 +443,8 @@ def check_camera(browser, url, out):
     page.wait_for_timeout(200)
     if locked:
         assert abs(game()['camera']['yaw'] - before) > .1, 'the locked mouse does not turn'
+        page.mouse.click(900, 400, button='right')
+        page.wait_for_function("() => __game.hero.state === 'dash' && __game.hero.roll")
         page.evaluate('() => document.exitPointerLock()')
         page.wait_for_function("window.__game.state === 'paused'", timeout=3000)
         page.evaluate("() => { HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('denied')); }")
@@ -464,6 +545,7 @@ def check_focus(browser, url, out):
         if not g['solved']:
             player.puzzle(g)
         else:
+            page.keyboard.down('ShiftRight')
             page.keyboard.down('Space')
             page.keyboard.down('KeyJ')
             player.walk(g, [(0, 4.2), (0, -3)])
@@ -479,6 +561,10 @@ def check_focus(browser, url, out):
     g = player.game()
     assert g['state'] == 'playing' and len(g['cards']) == 1, 'a fresh press must pick'
     assert g['hero']['air'] == 0, 'the press that picked a card also jumped'
+    page.keyboard.down('KeyW')
+    page.wait_for_function('() => __game.hero.haste === 1')
+    page.keyboard.up('KeyW')
+    page.keyboard.up('ShiftRight')
     done(page, 'held keys and cards')
 
 
@@ -961,7 +1047,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'pad', 'touch', 'camera', 'focus', 'temple', 'temple_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'temple', 'temple_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)

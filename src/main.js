@@ -120,14 +120,14 @@ function send(event) {
     }
     if (flow.state === 'paused') {
       pile = 0;
-      input.clear();
+      input.clear(true);
       if (run) dropPresses(run);
       announce('Paused.');
     }
     if (before === 'paused' && (playing || flow.state === 'choosing')) {
       pace.restart();
       pile = 0;
-      input.clear();
+      input.clear(true);
       announce('Resumed.');
     }
     if (before === 'shore') finishShore();
@@ -495,12 +495,12 @@ function pause() {
     if (scene.t > .4) skipScene();
   } else if (playable(flow) || ['shore', 'choosing'].includes(flow.state) || guard()) send({ type: 'pause' });
 }
-function hidden() {
+function hidden(keepRun = false) {
   // The ending is a scene, not play: losing the window lets it finish rather than pause the win away.
   if (scene?.kind === 'ending') return;
   pace.restart();
   pile = 0;
-  input.clear();
+  input.clear(keepRun);
   send({ type: 'hidden' });
 }
 ui.pause.addEventListener('click', pause);
@@ -567,7 +567,7 @@ document.addEventListener('visibilitychange', () => {
   changed = true;
   if (document.hidden) hidden();
 });
-document.addEventListener('pointerlockchange', () => { if (!input.locked && playable(flow)) hidden(); });
+document.addEventListener('pointerlockchange', () => { if (!input.locked && playable(flow)) hidden(document.hasFocus() && !document.hidden); });
 
 // ---------------------------------------------------------------- the loop
 Object.defineProperty(window, '__game', {
@@ -652,7 +652,7 @@ export function advance(ms, draw = true) {
       const held = scene?.bars;
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses();
       const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
-        strike: press.strike && !held, dash: press.dash && !held, jump: press.jump && !held };
+        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held };
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
       happen(tick(order));
       taught.move += Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz);

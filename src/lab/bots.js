@@ -1,3 +1,4 @@
+import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { seeded } from '../cards.js';
 import { clearRay, distance, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
@@ -62,29 +63,36 @@ function dodge(run, marks, memory) {
     return { jump: !hero.air && left <= Math.floor(tuning.jump.air * .4) };
   }
   const left = Math.min(...danger.map(mark => Math.max(1, mark.total - mark.t)));
+  const last = Math.max(...marks.map(mark => Math.max(1, mark.due - run.tick)));
   const key = danger.map(mark => mark.id).join(',');
   if (memory.dodge?.key === key && memory.dodge.until >= run.tick) return memory.dodge.order;
   const dashReady = hero.dashCooldown <= 1 && !hero.air && !run.buttons.dash;
-  const speed = tuning.hero.speed / 60;
+  const speed = tuning.hero.speed / 60, roll = { roll: true }, length = dashLength(roll, tuning.dash);
   let best = null, steps = Infinity;
   for (const dash of dashReady ? [false, true] : [false]) {
     for (const direction of directions) {
       const point = { x: hero.x, z: hero.z };
-      for (let t = 1; t <= Math.min(left, steps); t++) {
-        const walk = speed * Math.min((hero.ramp + t - .5) / tuning.hero.ramp, 1);
-        const stride = dash && t <= tuning.dash.time ? tuning.dash.distance / tuning.dash.time : walk;
-        ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, solids);
-        if (ground.hole(point.x, point.z, run)) break;
-        if (dash && t < tuning.dash.time) continue;
-        if (marks.some(mark => !mark.low && touches(mark, point, radius))) continue;
-        // Save the dash if a walk gets clear with time to spare.
-        if (t < steps) {
-          steps = t;
-          best = { ...direction, dash };
-        }
-        break;
+      let clearAt = Infinity, safe = true, ramp = hero.ramp;
+      for (let t = 1; t <= last; t++) {
+        const rolling = dash && t <= length;
+        const stride = rolling ? dashPath(roll, tuning.dash, t) - dashPath(roll, tuning.dash, t - 1)
+          : speed * Math.min((ramp + .5) / tuning.hero.ramp, 1);
+        ramp = rolling ? 0 : ramp + 1;
+        // Once walking has cleared the marks, the bot can stand there; a roll must finish its path.
+        if (rolling || clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, solids);
+        if (ground.hole(point.x, point.z, run)) { safe = false; break; }
+        const protectedTick = rolling && dashProtected(roll, tuning.dash, t - 1);
+        const threatening = marks.filter(mark => !mark.low && touches(mark, point, radius));
+        if (!protectedTick && threatening.some(mark => Math.max(1, mark.due - run.tick) === t)) { safe = false; break; }
+        if (!threatening.length) clearAt = Math.min(clearAt, t);
+      }
+      const cost = Math.min(clearAt, last);
+      if (safe && cost < steps) {
+        steps = cost;
+        best = { ...direction, dash };
       }
     }
+    // Save the roll if a walk gets clear with time to spare.
     if (best && steps <= left - 3) break;
   }
   if (!best) return {};
@@ -99,8 +107,13 @@ function rush(run, enemy, memory, style) {
   const pulse = run.tick % 6 === 0 && memory.pulseAt !== run.tick;
   if (pulse) memory.pulseAt = run.tick;
   if (style === 'masher') return { ...move, strike: pulse };
-  // Far off it holds the button and runs in fast; close by it taps.
-  if (style === 'dasher') return gap > reach + 3 ? { ...move, dash: true } : { ...move, strike: pulse, dash: pulse };
+  // Far off it holds run; close by it rolls and strikes.
+  if (style === 'dasher') {
+    // A cooldown that ends with the roll (Fleet Foot) would otherwise queue rolls forever,
+    // clearing the buffered strike. Give that strike its turn before asking for another roll.
+    const chaining = hero.state === 'dash' && hero.dashCooldown <= dashLength(hero, tuning.dash) - hero.stateTick + 1;
+    return gap > reach + 3 ? { ...move, run: true } : { ...move, strike: pulse, dash: pulse && !chaining };
+  }
   if (style === 'circler') {
     const { x = 0, z = 0 } = move;
     if (gap < reach - .1 && pulse) return { ...move, strike: true };
@@ -267,8 +280,8 @@ function player(style, walks, explorer = false) {
       if (enemy) order = fight(run, enemy, memory, style);
       else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);
     }
-    const { x = 0, z = 0, strike = false, dash = false, jump = false } = order;
-    return { x, z, strike, dash, jump };
+    const { x = 0, z = 0, strike = false, dash = false, jump = false, run: running = false } = order;
+    return { x, z, strike, dash, jump, run: running };
   };
 }
 

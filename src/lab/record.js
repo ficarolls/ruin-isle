@@ -15,9 +15,9 @@ function hash(text, from = INITIAL) {
 const fingerprint = (run, trail) => hash(JSON.stringify(run), trail).toString(16).padStart(8, '0');
 const number = n => Object.is(n, -0) ? '-0' : String(n);
 
-function pack({ x = 0, z = 0, strike, dash, jump }) {
+function pack({ x = 0, z = 0, strike, dash, jump, run }) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('Recording needs finite movement numbers');
-  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}`;
+  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}`;
 }
 
 const piece = (run, calls, time, trail) => ({ start: copy(run), runs: [], calls, time, trail });
@@ -63,7 +63,7 @@ export function createRecorder(start, { rolling = false, engine = 'node' } = {})
     const first = pieces[0], { start } = first;
     const runs = pieces.flatMap(p => p.runs);
     const orders = runs.map(({ token, count }) => count === 1 ? token : `${count}*${token}`).join(' ');
-    return { v: 3, engine, level: start.level, seed: start.seed, start: copy(start), calls: calls - first.calls, seconds: (time - first.time) / 60, orders,
+    return { v: 4, engine, level: start.level, seed: start.seed, start: copy(start), calls: calls - first.calls, seconds: (time - first.time) / 60, orders,
       end: fingerprint(run, trail), checks: checks.map(([at, end]) => [at - first.calls, end]),
       ...(first.calls ? { trace: first.trail } : {}) };
   }
@@ -84,7 +84,7 @@ export function createRecorder(start, { rolling = false, engine = 'node' } = {})
 }
 
 const decimal = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
-const orderPattern = new RegExp(`^(?:([1-9]\\d*)\\*)?(${decimal}),(${decimal}),(s?d?j?)$`);
+const orderPattern = new RegExp(`^(?:([1-9]\\d*)\\*)?(${decimal}),(${decimal}),(s?d?j?r?)$`);
 const choicePattern = /^#([0-2])$/;
 const validHash = value => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value);
 
@@ -102,7 +102,7 @@ function unpack(orders, calls) {
     }
     left -= count;
     return { count, token: token.replace(/^[1-9]\d*\*/, ''), order: { x: +x, z: +z,
-      strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j') } };
+      strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r') } };
   });
   if (left) throw new Error('Recording call count does not match its orders');
   return actions;
@@ -145,7 +145,7 @@ function collect(run, orders, calls, expected, trail, inspect) {
 }
 
 export function replay(recording, { inspect = false } = {}) {
-  if (recording?.v !== 3) throw new Error('Unsupported recording version');
+  if (recording?.v !== 4) throw new Error('Unsupported recording version');
   const { start, level, seed, orders, calls, end, checks = [], trace = INITIAL } = recording;
   if (typeof orders !== 'string' || !Number.isSafeInteger(calls) || calls < 0 || !validHash(end) ||
     typeof level !== 'string' || !Object.hasOwn(LEVELS, level) || start?.level !== level || start.seed !== seed ||

@@ -373,3 +373,14 @@ test('lab recordings round-trip new rules state and reject version 2', () => {
     assert.equal(fight.hero.maxHearts, fight.tuning.hero.hearts + (cards.includes('heart') ? fight.tuning.cards.heart : 0));
   }
 });
+
+test('Ward Stone on roll tick 22 keeps hearts and ends the roll', () => {
+  const run = arena({ loadout: ['ward'] });
+  step(run, { dash: true });
+  advance(run, 20);
+  blow(run);
+  const events = step(run);
+  assert.equal(run.hero.hearts, run.hero.maxHearts);
+  assert.equal(run.hero.state, 'move');
+  assert.equal(events.find(e => e.type === 'ward').ended, true);
+});

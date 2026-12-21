@@ -671,6 +671,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       switch (e.type) {
         case 'hit': rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); break;
         case 'hurt': hero.hurt(); rig.shake(.6); break;
+        case 'ward': if (e.ended) hero.hurt(); break;
         case 'strike': if (e.enemyType === 'warden') rig.shake(e.move === 'stones' ? .4 : .75 * near); break;
         case 'stone': rig.shake(.4 * near); break;
         case 'crash': rig.shake(.5 * near); break;

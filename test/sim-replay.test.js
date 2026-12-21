@@ -6,9 +6,9 @@ import { choose, createRun, step } from '../src/sim.js';
 import { OLD_GIFTS } from '../src/cards.js';
 import { TUNING } from '../src/tuning.js';
 
-// Three runs of the meadow, recorded before the rules were split into levels: one clean win, two with careless starts.
+// Three runs of the meadow, recorded with the separate run and roll controls: one clean win, two with careless starts.
 const recorded = JSON.parse(readFileSync(new URL('./meadow-replay.json', import.meta.url), 'utf8'));
-const HERO = ['x', 'z', 'fx', 'fz', 'px', 'pz', 'vx', 'vz', 'hearts', 'maxHearts', 'immune', 'state', 'stateTick', 'strikeIndex', 'strikePhase', 'dashCooldown', 'ramp', 'touched', 'windSent', 'dashSafe'];
+const HERO = ['x', 'z', 'fx', 'fz', 'px', 'pz', 'vx', 'vz', 'hearts', 'maxHearts', 'immune', 'state', 'stateTick', 'strikeIndex', 'strikePhase', 'dashCooldown', 'ramp', 'haste', 'roll', 'touched', 'windSent', 'dashSafe'];
 const STORY = ['mirrors', 'mirrorTick', 'beam', 'solved', 'chests', 'chestTick', 'wave', 'stageAt'];
 const RUN = ['tick', 'status', 'stepName', 'stepTick', 'nextId', 'gates', 'gateTick', 'cards', 'offer', 'lastHit', 'stats', 'downTick', 'freeze', 'lastImpact', 'projectiles', 'solids', 'enemies', 'marks'];
 const NEW = new Set(['jump', 'land', 'checkpoint', 'bushCut', 'heartDrop', 'heartTake', 'ward']);
@@ -26,7 +26,7 @@ function normal(run, events) {
   })];
 }
 
-test('the meadow plays the recorded runs tick by tick as before the split', () => {
+test('the meadow plays the recorded runs tick by tick under the separate run and roll rules', () => {
   for (const { seed, step: stepName, firstVisit, steps, end, inputs, marks } of recorded) {
     const run = createRun({ seed, step: stepName, firstVisit, tuning: TUNING, gifts: OLD_GIFTS }), want = marks.split(' ');
     let hash = '', n = 0;
@@ -35,7 +35,7 @@ test('the meadow plays the recorded runs tick by tick as before the split', () =
       for (let i = 0; i < Number(count); i++) {
         const [x, z, press = ''] = order.split(',');
         const events = order[0] === '#' ? choose(run, Number(order.slice(1)))
-          : step(run, { x: Number(x), z: Number(z), strike: press.includes('s'), dash: press.includes('d') });
+          : step(run, { x: Number(x), z: Number(z), strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r') });
         hash = createHash('sha1').update(hash + JSON.stringify(normal(run, events))).digest('hex').slice(0, 10);
         if (++n % 50 === 0) assert.equal(hash, want[n / 50 - 1], `seed ${seed}: the run differs between steps ${n - 50} and ${n}`);
       }

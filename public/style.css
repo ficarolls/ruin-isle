@@ -93,6 +93,8 @@ kbd:last-of-type { margin-right: 3px; }
 #stick { position: absolute; z-index: 3; left: 0; top: 0; pointer-events: none; }
 #stick::before, #stick span { content: ""; position: absolute; border-radius: 50%; }
 #stick::before { width: 116px; height: 116px; left: -58px; top: -58px; border: 2px solid #fff4dc80; background: #2b26383d; }
+#stick::after { content: ""; position: absolute; width: 124px; height: 124px; left: -62px; top: -62px; border: 2px solid #fff4dc80; border-radius: 50%; }
+#stick[data-run]::after { border-color: #ffce79; box-shadow: 0 0 10px #ffce79; }
 #stick span { width: 50px; height: 50px; left: -25px; top: -25px; background: #fff4dcd9; }
 
 /* ---- first paint: the night temple, a thin bar */

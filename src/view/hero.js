@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
 import { bladePoses, heroCues } from './effects.js';
+import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -18,9 +19,16 @@ const CAPE = ['R', 'B', 'L'];
 const RUN_SPEED = 3.54 * HERO_SCALE;
 // How long the blade is in the world, the same as before.
 const SWORD_SIZE = .75;
-// The roll keeps its own clock: the dive and the tumble (the first 55 % of the clip) in .38 s. The game's dash is .2 s
-// of that; the tumble ends while the hero already runs on. The clip's slow getting up never plays.
-const ROLL_TIME = .38, ROLL_PART = .55;
+// Game phase and clip phase at the dive, ground contact, tumble, feet down and standing.
+const ROLL_DIVE = [0, 0], ROLL_CONTACT = [.16, .2], ROLL_TUMBLE = [.38, .45],
+  ROLL_FEET = [.70, .70], ROLL_UP = [1, 1];
+const ROLL_ANCHORS = [ROLL_DIVE, ROLL_CONTACT, ROLL_TUMBLE, ROLL_FEET, ROLL_UP];
+function rollClipPhase(phase) {
+  const i = ROLL_ANCHORS.findIndex(([at]) => at >= phase);
+  if (i <= 0) return phase;
+  const [a, from] = ROLL_ANCHORS[i - 1], [b, to] = ROLL_ANCHORS[i];
+  return from + (to - from) * (phase - a) / (b - a);
+}
 
 function makeFlame() {
   const at = [], uv = [], indices = [];
@@ -354,7 +362,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // Chest, hips, thighs and shins keep the cape outside the body.
   const body = [[0, 0, 0, .30], [0, 0, 0, .30], [0, 0, 0, .15], [0, 0, 0, .15], [0, 0, 0, .13], [0, 0, 0, .13]];
   const legBones = [[BONE.legL, BONE.kneeL], [BONE.legR, BONE.kneeR]].map(pair => pair.map(n => bones[n]));
-  let yaw = null, strike = -1, lean = 0, run_ = 0, state = '', hot = 0, hit = 0, cheer = 0, bank = 0, rolling = -1, sprint = 0;
+  let yaw = null, strike = -1, lean = 0, run_ = 0, state = '', hot = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
@@ -365,7 +373,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const capeWind = (a, row, k) => {
     const g = Math.sin(time * 2.1 + k * .13) * .5 + Math.sin(time * 5.3 + k * .31) * .3;
     const spring = (shaped[k + a] - cape.at[k + a]) * CAPE_SPRING * (1 + rolled * 7);
-    const wind = run_ * (1.6 + sprint * 1.4);
+    const wind = run_ * (1.6 + haste * 1.4);
     return spring + (a === 0 ? (.86 * (1.9 + g * 2.6) - fx * wind) * row : a === 1 ? (held ? 31 : -12.5) + g * 1.2 * row : (.51 * (1.9 + g * 2.6) - fz * wind) * row);
   };
 
@@ -376,18 +384,18 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     stopCheer() { cheer = 0; },
     reset() {
       cape.fresh = true;
-      yaw = null; state = ''; cheer = hit = landing = squash = returning = sprint = 0; rolling = -1;
+      yaw = null; state = ''; cheer = hit = landing = squash = returning = haste = rollTick = 0;
       shared.uFire.value.w = 0;
     },
     /** where the sword tip is, for sparks */
     tip(out) { return hand.localToWorld(out.set(0, 1.2, 0)); },
-    update(run, x, y, z, dt, real, fast) {
+    update(run, x, y, z, dt, real, mix) {
       const h = run.hero;
       const fire = levelOf(run).rules.fire, fallen = h.state === 'fallen';
       night.value = fire ? 1 : 0;
       held = h.state === 'held';
       const goal = Math.atan2(h.fx, h.fz) + (held ? Math.PI : 0);
-      const age = h.stateTick + fast;
+      const age = h.stateTick + mix;
       group.visible = world.visible = !fallen || age < 18;
       const cue = heroCues.get(h);
       if (cue) {
@@ -413,12 +421,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       group.rotation.y = yaw;
       const pace = Math.hypot(h.vx, h.vz), air = h.air > 0;
       run_ = ease(run_, h.state === 'move' ? Math.min(1, pace / 5.5) : 0, 14, dt);
-      sprint = ease(sprint, h.sprint ? 1 : 0, 8, dt);
-      lean = ease(lean, h.state === 'dash' ? .42 : run_ * (.13 + sprint * .17), 12, dt);
-      // The roll runs on past the dash, unless something else takes the body.
-      if (h.state === 'dash' && state !== 'dash') rolling = 0;
-      else if (rolling >= 0) rolling += dt;
-      if (rolling >= ROLL_TIME || h.state !== 'dash' && h.state !== 'move' || h.leap && h.state !== 'dash' && !h.airDash) rolling = -1;
+      haste = h.haste;
+      const roll = h.state === 'dash' && h.roll, flight = h.state === 'dash' && !h.roll;
+      lean = roll ? 0 : ease(lean, flight ? .42 : run_ * (.13 + haste * .17), 12, dt);
       hit = Math.max(0, hit - dt);
       cheer = Math.max(0, cheer - dt);
       if (h.state === 'strike') {
@@ -429,23 +434,26 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         if (strike !== h.strikeIndex || state !== 'strike' || t < (action.userData ?? 0)) play(s.clip, .05, 0, true, true);
         action.userData = t;
         strike = h.strikeIndex;
-        const a = s.hit - .20, b = s.hit + .16, f = t + fast;
+        const a = s.hit - .20, b = s.hit + .16, f = t + mix;
         const k = f < windup ? a * (.35 + .65 * (f / windup) ** .7) : f < windup + active ? a + (b - a) * ((f - windup) / active) : b + (s.end - b) * Math.min(1, (f - windup - active) / rest) ** .6;
         action.time = k * length;
       } else {
         strike = -1;
         if (h.state === 'down') play('Down', .08, 1.25, true);
-        else if (rolling >= 0 && landing <= 0 && hit <= .05) {
-          play('Dash', .04, 0, true, h.state === 'dash' && state !== 'dash');
-          actions.Dash.time = Math.min(1, rolling / ROLL_TIME) * ROLL_PART * actions.Dash.getClip().duration;
-        }
+        else if (roll) {
+          landing = hit = squash = 0;
+          play('Dash', .04, 0, true, state !== 'dash' || h.stateTick < rollTick);
+          rollTick = h.stateTick;
+          const phase = Math.max(0, Math.min(1, (h.stateTick - 1 + mix) / dashLength(h, run.tuning.dash)));
+          actions.Dash.time = rollClipPhase(phase) * actions.Dash.getClip().duration;
+        } else if (flight) play('JumpIdle', .05);
         else if (fallen || held) play('Idle');
         else if (air) {
           if (h.vy > 0 && h.air < 13) play('JumpStart', .05, 1, true);
           else play('JumpIdle', .10);
         }
-        else if (landing > 0) play('JumpLand', .05, 1.65, true);
         else if (hit > .05) play('Hit', .04, 1.5, true);
+        else if (landing > 0) play('JumpLand', .05, 1.65, true);
         else if (cheer > 0) play('Cheer', .18);
         else if (run_ > .12) play('Run', .14, Math.max(.55, pace / RUN_SPEED));
         else play('Idle', .22);
@@ -504,7 +512,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       last.set(x, y, z);
       // A still picture (first frame, poster, pause, hit-stop) pins and places the cloth; only time makes it swing.
       const still = !(dt > 0);
-      rolled = h.state === 'dash' ? 1 : Math.max(0, rolled - dt / .25);
+      rolled = roll ? 1 : Math.max(0, rolled - dt / .25);
       time = shared.uTime.value;
       fx = Math.sin(yaw); fz = Math.cos(yaw);
       // The whole hero was brought up to date above: read the matrices, do not walk the chain again for each bone.

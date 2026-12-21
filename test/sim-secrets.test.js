@@ -79,7 +79,8 @@ test('at the nook mouth no walk, jump or dash from any side wedges the hero in a
   const solid = (x, z) => [...meadow.colliders, ...quiet().solids].some(c => !c.box && Math.hypot(x - c.x, z - c.z) < c.r + TUNING.hero.radius);
   // Each way of moving on its own: a walk, jumps, dashes from the ground, and a dash in the air (another path).
   const modes = { walk: () => ({}), jump: i => ({ jump: i % 30 === 5 }), dash: i => ({ dash: i % 20 === 5 }),
-    'air dash': i => ({ jump: i === 5, dash: i === 15 }) };
+    'air dash': i => ({ jump: i === 5, dash: i === 15 }),
+    'full haste air dash': i => ({ run: true, jump: i === 12, dash: i === 22 }) };
   const inNook = ({ x, z }) => Math.hypot(x - nook.room.x, z - nook.room.z) < nook.room.r + .3;
   for (let sx = -23.5; sx <= -19; sx += 1) for (let sz = 55.5; sz <= 62.5; sz += 1) for (let a = 0; a < 16; a++) {
     if (walk(sx, sz) > -TUNING.hero.radius || solid(sx, sz)) continue;
@@ -212,17 +213,19 @@ test('the tower way climbs on foot without a jump to the top, and leads back dow
 test('the tower way cannot be cut short from the ground or left from the top', () => {
   const run = quiet();
   // Walking or jumping at the way from the meadow beside it ends on the meadow.
-  for (const [x, z, fx, fz] of [[24, 55.5, 1, -.3], [23.6, 61, 1, .2], [24.3, 52.5, 1, 0]]) {
+  for (const runFast of [false, true]) for (const [x, z, fx, fz] of [[24, 55.5, 1, -.3], [23.6, 61, 1, .2], [24.3, 52.5, 1, 0]]) {
     place(run, x, z, fx, fz);
-    for (let i = 0; i < 120; i++) step(run, { x: fx, z: fz, jump: i % 25 === 0 });
+    Object.assign(run.hero, { haste: Number(runFast), ramp: TUNING.hero.ramp, dashCooldown: 0 });
+    for (let i = 0; i < 120; i++) step(run, { x: fx, z: fz, run: runFast, jump: i % 25 === 0, dash: runFast && i === 10 });
     assert.ok(run.hero.y < 7.4, `from ${x} ${z}`);
   }
   // Off the top in any direction but the way: the hero stays on top.
-  for (let a = 0; a < 8; a++) {
+  for (const runFast of [false, true]) for (let a = 0; a < 8; a++) {
     const angle = a * Math.PI / 4, fx = Math.cos(angle), fz = Math.sin(angle);
     if (fz > .9) continue;
     place(run, TOWER.x, TOWER.z, fx, fz);
-    for (let i = 0; i < 90; i++) step(run, { x: fx, z: fz, jump: i % 30 === 0, dash: i === 40 });
+    Object.assign(run.hero, { haste: Number(runFast), ramp: TUNING.hero.ramp, dashCooldown: 0 });
+    for (let i = 0; i < 90; i++) step(run, { x: fx, z: fz, run: runFast, jump: i % 30 === 0, dash: i === 40 });
     assert.ok(distance(run.hero, TOWER) < TOWER.r && run.hero.y > TOWER.y - 1.3, `angle ${a}`);
   }
 });

@@ -1,6 +1,6 @@
 const moves = ['forward', 'back', 'left', 'right'];
 const taps = ['strike', 'dash', 'jump'];
-const holds = ['run'];                                    // run: the dash button held, a roll then the fast run
+const holds = ['run'];                                    // run: the fast run held for the segment
 const known = [...moves, ...taps, ...holds, 'wait', 'turn left DEGREES', 'turn right DEGREES'].join(', ');
 const number = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 const bad = (word, why = 'Unknown order') => new Error(`${why} "${word}". Known orders: ${known}.`);
