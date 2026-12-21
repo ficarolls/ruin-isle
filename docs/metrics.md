@@ -1,6 +1,6 @@
 # Как игра идёт у игроков
 
-Цифры лежат в PostHog, проект `Ruin Isle`: https://eu.posthog.com. Код в `src/metrics/`.
+Цифры лежат в PostHog, проект `Ruin Isle`. Страница с графиками: https://eu.posthog.com/project/410938/dashboard/1234205. Код в `src/metrics/`.
 
 ## Что приходит
 
