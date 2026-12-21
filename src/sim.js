@@ -417,7 +417,7 @@ function hurt(run, e, mark, events) {
   }
   if (ended) {
     hero.ramp = 0;
-    run.buffer.strike = run.buffer.dash = false;
+    dropPresses(run);
     endDash(run, true);
   }
   // The scripted throw moves the hero from the point of impact.
@@ -498,6 +498,10 @@ export function step(run, input = {}) {
   if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) backFromFall(run, events);
   takeHearts(run, events);
   level.update(run, events);
+  if (run.status === 'won') {
+    if (hero.state === 'dash') endDash(run, true);
+    hero.haste = 0;
+  }
   run.solids = level.solids?.(run) ?? [];
   return events;
 }

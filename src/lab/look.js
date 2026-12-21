@@ -51,10 +51,15 @@ function lockOf({ hero, tuning, cards }) {
 
 function escape(run, mark, yaw, ways, marks) {
   if (mark.forced) return 'scripted; no dodge';
-  if (mark.low) return 'jump over it';
+  const locked = lockOf(run), left = mark.due - run.tick;
+  if (mark.low) return locked && locked >= left / 60 ? 'lands during the lock' : 'jump over it';
   const { hero: h, tuning: { dash } } = run;
   if (h.state === 'dash') {
-    const age = h.stateTick + Math.max(0, mark.due - run.tick - 1);
+    if (mark.kind === 'line') {
+      const guard = Math.max(0, (h.roll ? dash.guard : dashLength(h, dash)) - h.stateTick);
+      return `dash protection ${guard} ticks left; a charge can still hit after them`;
+    }
+    const age = h.stateTick + Math.max(0, left - 1);
     if (age < dashLength(h, dash) && dashProtected(h, dash, age)) return 'dash protection at impact';
   }
   const { hero, tuning } = run, radius = tuning.hero.radius;
@@ -70,9 +75,11 @@ function escape(run, mark, yaw, ways, marks) {
   }
   if (!hour) return 'no clear walk within 8 m';
   // The walk starts after the lock, in seconds, since `do` counts seconds.
-  const locked = lockOf(run), walk = best / tuning.hero.speed + .1;
-  const late = locked + walk > (mark.due - run.tick) / 60;
-  return `${locked ? `locked ${locked.toFixed(2)} s, then ` : ''}walk ${gap(best)} (about ${walk.toFixed(1)} s) toward ${clock(hour)}${late ? ` (too late to walk: ${hero.dashCooldown ? 'take it' : 'dash or take it'})` : ''}`;
+  const walk = best / tuning.hero.speed + .1;
+  const late = locked + walk > left / 60;
+  const rollLeft = hero.state === 'dash' && hero.roll ? dashLength(hero, dash) - hero.stateTick : 0;
+  const dashLate = Math.max(hero.dashCooldown, rollLeft) > left;
+  return `${locked ? `locked ${locked.toFixed(2)} s, then ` : ''}walk ${gap(best)} (about ${walk.toFixed(1)} s) toward ${clock(hour)}${late ? ` (too late to walk: ${dashLate ? 'take it' : 'dash or take it'})` : ''}`;
 }
 
 function storyText(run, yaw) {

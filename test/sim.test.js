@@ -192,7 +192,7 @@ test('ground roll covers 3.6 m over 30 ticks, first half faster, with cooldown a
   const run = clearArena();
   const path = [];
   for (let t = 1; t <= 30; t++) {
-    path.push(...timed(run, { x: 1, dash: t === 1 }));
+    path.push(...timed(run, { x: t <= 10 ? 1 : 0, z: t > 20 ? -1 : 0, dash: t === 1 }));
     near(run.hero.x, 3.6 * (1 - (1 - t / 30) ** 2));
     near(run.hero.z, 20);
   }
@@ -660,15 +660,20 @@ test('roll tail inside an enemy returns legally even when dashSafe is occupied',
   const run = clearArena(), { hero } = run;
   called(run, 21, i => ({ x: 1, dash: i === 0 }));
   const first = idleEnemy(run, 'blob', hero.x, hero.z);
+  idleEnemy(run, 'blob', hero.x + .1, hero.z);
   idleEnemy(run, 'blob', 0, 20);
   hero.dashSafe = { x: 0, z: 20 };
   const cast = run.nextId++;
   Object.assign(first, { impact: 22, cast, castHit: false });
   run.marks.push({ id: cast, cast, enemyId: first.id, kind: 'circle', x: 1, z: 20, r: 6, due: 22, total: 22, t: 21 });
+  const control = clone(run);
+  control.hero.immune = 2;
+  step(control); // Normal body separation still moves the overlapping enemies.
   assert.ok(step(run).some(e => e.type === 'hurt'));
   assert.equal(hero.state, 'move');
   assertLegal(run);
   for (const enemy of run.enemies) assert.ok(distance(hero, enemy) >= enemy.radius + RULES.hero.radius - 1e-5);
+  assert.deepEqual(run.enemies.map(e => [e.x, e.z]), control.enemies.map(e => [e.x, e.z]));
 });
 
 test('hit or Ward Stone interrupts the roll and discards buffered attacks', () => {
@@ -679,13 +684,27 @@ test('hit or Ward Stone interrupts the roll and discards buffered attacks', () =
     Object.assign(enemy, { impact: 22, cast, castHit: false });
     run.marks.push({ id: cast, cast, enemyId: enemy.id, kind: 'circle', x: 0, z: 20, r: 6, due: 22, total: 22, t: 0 });
     called(run, 21, i => ({ x: 1, dash: i === 0 }));
-    const events = step(run, { strike: true, dash: true });
+    const events = step(run, { strike: true, dash: true, jump: true });
     assert.ok(events.some(e => e.type === (ward ? 'ward' : 'hurt')));
     assert.equal(hero.hearts, ward ? 5 : 4);
     assert.equal(hero.state, 'move');
     assert.equal(run.buffer.strike, false);
     assert.equal(run.buffer.dash, false);
-    assert.ok(!step(run).some(e => e.type === 'windup'));
+    assert.equal(run.buffer.jump, 0);
+    assert.ok(!step(run).some(e => e.type === 'windup' || e.type === 'jump'));
     assert.equal(hero.state, 'move');
+    assert.equal(hero.air, 0);
   }
+});
+
+test('winning during a ground roll returns the hero to move', () => {
+  const run = runAt('end'), { hero } = run;
+  run.stepTick = RULES.stage.win - 2;
+  step(run, { dash: true });
+  assert.equal(hero.state, 'dash');
+  assert.ok(hero.roll);
+  assert.ok(step(run).some(e => e.type === 'won'));
+  assert.equal(run.status, 'won');
+  assert.equal(hero.state, 'move');
+  assert.equal(hero.haste, 0);
 });

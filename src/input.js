@@ -113,6 +113,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (!press.far) fresh('strike');
     press = null;
   });
+  window.addEventListener('mouseup', e => { if (e.button === 0) press = null; });
   surface.addEventListener('pointercancel', () => { press = null; });
   surface.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -281,9 +282,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       return armed && (device === 'keys' ? [...runKeys].some(code => held.has(code))
         : device === 'pad' ? padRun : moveId !== null && touchRun);
     },
-    presses() {
+    presses(simDash = previousDash) {
       // Give the sim a release step between successive roll presses.
-      const p = { strike, dash: dash && !previousDash, jump };
+      const p = { strike, dash: dash && !simDash, jump };
       strike = jump = false;
       if (p.dash) dash = false;
       previousDash = p.dash;

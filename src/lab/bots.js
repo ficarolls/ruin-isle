@@ -58,7 +58,8 @@ function dodge(run, marks, memory) {
     delete memory.dodge;
     return null;
   }
-  if (hero.state === 'dash' || hero.state === 'strike' && hero.strikePhase !== 'recovery') return memory.dodge?.order ?? {};
+  const rolling = hero.state === 'dash' && (hero.stateTick + 1 < dashLength(hero, tuning.dash) || hero.dashCooldown > 1);
+  if (rolling || hero.state === 'strike' && hero.strikePhase !== 'recovery') return memory.dodge?.order ?? {};
   if (danger.every(mark => mark.low)) {
     const left = Math.min(...danger.map(mark => mark.total - mark.t));
     return { jump: !hero.air && left <= Math.floor(tuning.jump.air * .4) };
@@ -112,9 +113,7 @@ function rush(run, enemy, memory, style) {
   if (style === 'masher') return { ...move, strike: pulse };
   // Far off it holds run; close by it rolls and strikes.
   if (style === 'dasher') {
-    // Fleet Foot can queue a second roll before the first buffered strike arrives.
-    const chaining = hero.state === 'dash' && hero.dashCooldown <= dashLength(hero, tuning.dash) - hero.stateTick + 1;
-    const free = hero.state !== 'strike' && !run.buffer.strike && !chaining;
+    const free = hero.state === 'move' && !hero.dashCooldown && !run.buffer.strike;
     return gap > reach + 3 ? { ...move, run: true } : { ...move, strike: pulse, dash: pulse && free };
   }
   if (style === 'circler') {

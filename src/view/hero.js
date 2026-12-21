@@ -20,8 +20,8 @@ const RUN_SPEED = 3.54 * HERO_SCALE;
 // How long the blade is in the world, the same as before.
 const SWORD_SIZE = .75;
 // Game phase and clip phase at the dive, ground contact, tumble, feet down and standing.
-const ROLL_DIVE = [0, 0], ROLL_CONTACT = [.16, .2], ROLL_TUMBLE = [.38, .45],
-  ROLL_FEET = [.70, .70], ROLL_UP = [1, 1];
+const ROLL_DIVE = [0, 0], ROLL_CONTACT = [.12, .2], ROLL_TUMBLE = [.36, .45],
+  ROLL_FEET = [.66, .70], ROLL_UP = [1, 1];
 const ROLL_ANCHORS = [ROLL_DIVE, ROLL_CONTACT, ROLL_TUMBLE, ROLL_FEET, ROLL_UP];
 function rollClipPhase(phase) {
   const i = ROLL_ANCHORS.findIndex(([at]) => at >= phase);

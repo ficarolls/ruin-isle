@@ -13,6 +13,27 @@ test('dasher wins temple waves with five cards', () => {
   }
 });
 
+test('dasher does not interrupt sword combos with rolls', () => {
+  const fight = FIGHTS.raider, run = fight.setup({ seed: 1, loadout: [] }), memory = newMemory(1);
+  for (let i = 0; i < 2500 && !fight.win(run); i++) {
+    const before = run.hero.state;
+    step(run, BOTS.dasher(run, memory));
+    assert.ok(before !== 'strike' || run.hero.state !== 'dash', `roll during combo at tick ${run.tick}`);
+  }
+  assert.ok(fight.win(run));
+  assert.ok(run.stats.strikes >= 2);
+});
+
+test('careful chains a Fleet Foot roll to avoid the slam on tick 61', () => {
+  const run = FIGHTS['warden-slam'].setup({ seed: 1, loadout: ['fleet'] }), memory = newMemory(1);
+  for (let i = 0; i < 60; i++) step(run, { dash: i === 30 });
+  assert.deepEqual([run.tick, run.hero.state, run.hero.stateTick, run.hero.dashCooldown], [60, 'dash', 30, 1]);
+  const events = step(run, BOTS.careful(run, memory));
+  assert.ok(events.some(e => e.type === 'dash'));
+  assert.ok(events.some(e => e.type === 'strike' && e.move === 'slam'));
+  assert.equal(run.stats.hitsTaken, 0);
+});
+
 test('the small fight set sees every move and holds the limits', () => {
   const faults = [], limits = [], missing = [];
   for (const [name, fight] of Object.entries(FIGHTS)) {

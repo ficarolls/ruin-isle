@@ -342,21 +342,33 @@ def sprint_keys(page):
     wait("() => __game.hero.dashCooldown === 0")
     for modifier in ('ctrlKey', 'altKey', 'metaKey'):
         for code in ('KeyK', 'KeyJ', 'KeyW', 'Space', 'ShiftLeft', 'ShiftRight'):
+            moving = code.startswith('Shift')
+            if moving:
+                page.keyboard.down('KeyW')
+                wait("() => __game.hero.ramp === 5")
             before = page.evaluate('() => __game')
             assert page.evaluate("""([modifier, code]) => {
-                const e = new KeyboardEvent('keydown', { code, [modifier]: true, cancelable: true, bubbles: true });
+                const e = new KeyboardEvent('keydown', { code, [modifier]: true, shiftKey: code.startsWith('Shift'), cancelable: true, bubbles: true });
                 document.body.dispatchEvent(e);
                 return !e.defaultPrevented;
             }""", [modifier, code])
             wait('tick => __game.tick >= tick + 10', arg=before['tick'])
             after = page.evaluate('() => __game')
             page.evaluate("code => document.body.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }))", code)
+            if moving:
+                page.keyboard.up('KeyW')
             hero = after['hero']
             # These counters are incremented by actual simulation events in happen().
-            for action in ('dash', 'strike', 'jump'):
+            for action in ('dash', 'strike', 'jump', 'mirror'):
                 assert after['taught'][action] == before['taught'][action], (modifier, code, action)
+            for stat in ('strikes', 'hitsTaken', 'deaths'):
+                assert after['stats'][stat] == before['stats'][stat], (modifier, code, stat)
             assert hero['state'] == 'move' and not hero['dashCooldown'] and not hero['air'], (modifier, code, 'action')
-            assert math.hypot(hero['x'] - before['hero']['x'], hero['z'] - before['hero']['z']) < 1e-6, (modifier, code, 'movement')
+            if moving:
+                assert math.isclose(math.hypot(hero['vx'], hero['vz']), 5.5, abs_tol=1e-6), (modifier, code, 'walk speed')
+                assert after['taught']['move'] > before['taught']['move'], (modifier, code, 'movement')
+            else:
+                assert math.hypot(hero['x'] - before['hero']['x'], hero['z'] - before['hero']['z']) < 1e-6, (modifier, code, 'movement')
             assert hero['haste'] == 0, (modifier, code, 'haste')
 
 
