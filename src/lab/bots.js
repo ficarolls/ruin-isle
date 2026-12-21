@@ -98,7 +98,8 @@ function rush(run, enemy, memory, style) {
   const pulse = run.tick % 6 === 0 && memory.pulseAt !== run.tick;
   if (pulse) memory.pulseAt = run.tick;
   if (style === 'masher') return { ...move, strike: pulse };
-  if (style === 'dasher') return { ...move, strike: pulse, dash: pulse };
+  // Far off it holds the button and runs in fast; close by it taps.
+  if (style === 'dasher') return gap > reach + 3 ? { ...move, dash: true } : { ...move, strike: pulse, dash: pulse };
   if (style === 'circler') {
     const { x = 0, z = 0 } = move;
     if (gap < reach - .1 && pulse) return { ...move, strike: true };

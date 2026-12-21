@@ -284,6 +284,7 @@ class Hands:
         self.pad = device == 'pad'
         self.keys = set()
         self.fingers = {}
+        self.held = ()
         self.mode = ''
         if self.touch:
             self.cdp = page.context.new_cdp_session(page)
@@ -347,6 +348,7 @@ class Hands:
             finally:
                 self.fingers.clear()
         if self.pad:
+            self.held = ()
             self.pad_input()
             self.page.evaluate('() => __lab.advance(0)')
 
@@ -383,13 +385,22 @@ class Hands:
             for name in tap:
                 self.finger(1, self.button(name.capitalize()))
                 self.finger(1, None)
+            # run: a third finger stays on Dash.
+            if 'run' in hold:
+                if 2 not in self.fingers:
+                    self.finger(2, self.button('Dash'))
+            else:
+                self.finger(2, None)
         elif self.pad:
             # The right stick squares its gain. Match the Q/E rate over the segment.
             speed = min(1, abs(turn) * 60 / (3.3 * order['ticks']))
             axis = math.copysign(.18 + .78 * math.sqrt(speed), turn) if turn else 0
-            self.pad_input(x, z, axis, tap)
+            self.held = ('dash',) if 'run' in hold else ()
+            self.pad_input(x, z, axis, (*tap, *self.held))
         else:
-            want = {MOVE[name] for name in hold}
+            want = {MOVE[name] for name in hold if name in MOVE}
+            if 'run' in hold:
+                want.add(TAP['dash'])
             if turn:
                 want.add('KeyE' if turn > 0 else 'KeyQ')
             self.keyboard(want)
@@ -398,10 +409,10 @@ class Hands:
 
     def release_taps(self):
         if self.pad:
-            self.page.evaluate("""() => {
-              __pad.buttons = __pad.buttons.map(() => ({ pressed: false, value: 0 }));
+            self.page.evaluate("""held => {
+              __pad.buttons = __pad.buttons.map((_, i) => ({ pressed: held.includes(i), value: +held.includes(i) }));
               __lab.advance(0);
-            }""")
+            }""", [PAD_BUTTONS[t] for t in self.held])
 
     def tap_at(self, x, y):
         if self.touch:

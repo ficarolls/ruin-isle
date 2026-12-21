@@ -14,6 +14,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   let menu = () => {}, lost = () => {};
   let holdEnabled = false, holdSource = null, holdStarted = 0, holdDone = false, enterHold = false, onHold = () => {};
   let strike = false, dash = false, jump = false, turnX = 0, turnY = 0, armed = false;       // armed: presses count for the game
+  let dashHeld = null;                                    // where the dash press that is still held came from: the fast run
+  let dashSaid = false, dashGap = false;                  // the game was told it is held; it must see the release
   let moveId = null, baseX = 0, baseY = 0, tx = 0, tz = 0;
   let lookId = null, lookX = 0, lookY = 0, dragged = 0, press = null;
   let pad = { x: 0, z: 0, cx: 0, cy: 0 }, padIndex = null, padWas = null, padAxes = [], padDirection = '', padRepeat = 0;
@@ -24,6 +26,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     else if (name === 'dash') dash = true;
     else jump = true;
   };
+  const freshDash = source => { if (armed) dashHeld = source; fresh('dash'); };
+  const letGo = source => { if (dashHeld === source) { dashHeld = null; dashGap ||= dashSaid; } };
 
   function startHold(source) {
     if (!holdEnabled || holdSource !== null) return false;
@@ -66,12 +70,13 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       if (enterHold) return;
     }
     if (strikeKeys.has(e.code)) fresh('strike');
-    if (dashKeys.has(e.code)) fresh('dash');
+    if (dashKeys.has(e.code)) freshDash('keys');
     if (e.code === 'Space') fresh('jump');
     if (menuKeys[e.code]) menu(menuKeys[e.code], e);
   });
   window.addEventListener('keyup', e => {
     held.delete(e.code);
+    if (dashKeys.has(e.code) && ![...dashKeys].some(code => held.has(code))) letGo('keys');
     if (e.code === 'Enter' && enterHold) {
       e.preventDefault();
       enterHold = false;
@@ -140,8 +145,16 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (e.pointerId === lookId) lookId = null;
   });
   for (const [button, name] of [[strikeButton, 'strike'], [dashButton, 'dash'], [jumpButton, 'jump']]) {
-    button.addEventListener('pointerdown', e => { e.preventDefault(); if (e.button === 0) { fresh(name); button.dataset.down = ''; } });
-    for (const end of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(end, () => delete button.dataset.down);
+    button.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (e.button !== 0) return;
+      if (name === 'dash') freshDash('touch'); else fresh(name);
+      button.dataset.down = '';
+    });
+    for (const end of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(end, () => {
+      delete button.dataset.down;
+      if (name === 'dash') letGo('touch');
+    });
     button.addEventListener('click', e => { if (e.detail === 0) fresh(name); });     // keyboard and switch control
   }
 
@@ -158,6 +171,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   function clear() {
     held.clear();
     strike = dash = jump = false;
+    dashHeld = null; dashSaid = dashGap = false;
     turnX = turnY = 0;
     press = null;
     lookId = null;
@@ -177,7 +191,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     const pads = [...navigator.getGamepads?.() ?? []].filter(p => p?.connected);
     const busy = p => p.buttons.some(b => b.pressed) || p.axes.slice(0, 4).some(a => Math.abs(a) > .3);
     const now = pads.find(busy) ?? pads.find(p => p.index === padIndex) ?? pads[0];
-    if (!now) { endHold('pad'); checkHold(); return; }
+    if (!now) { endHold('pad'); letGo('pad'); checkHold(); return; }
     // A pad that appears counts the press that revealed it; a switch between pads only takes the new one's state.
     let settle = false;
     if (now.index !== padIndex) { endHold('pad'); padWas = padIndex === null ? {} : null; settle = padIndex !== null; padIndex = now.index; padAxes = []; padDirection = ''; padRepeat = 0; }
@@ -193,6 +207,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     const axes = now.axes.slice(0, 4);
     if (now.buttons.some(b => b.pressed) || busy(now) && axes.some((a, i) => Math.abs(a - (padAxes[i] ?? a)) > .02)) device = 'pad';
     padAxes = axes;
+    if (!b.b) letGo('pad');
     if (b.y && !padWas?.y) startHold('pad');
     if (!b.y) endHold('pad');
     if (device !== 'pad') { padWas = b; checkHold(); return; }
@@ -201,7 +216,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     turnY += pad.cy * Math.abs(pad.cy) * dt * 2.1;
     if (hit('x')) fresh('strike');
     if (hit('a')) fresh('jump');
-    if (hit('b')) fresh('dash');
+    if (hit('b')) freshDash('pad');
     if (hit('start')) menu('pause');
     else if (hit('a')) menu('confirm');
     const nx = b.right - b.left || pad.x, nz = b.down - b.up || pad.z;
@@ -229,7 +244,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     },
     onHold(callback) { onHold = callback; },
     /** Off in menus. Turning it on forgets old presses, and a key that is still down must be let go first. */
-    arm(on) { armed = on; press = null; strike = dash = jump = false; turnX = turnY = 0; if (!on) dropMove(); },
+    arm(on) { armed = on; press = null; strike = dash = jump = false; dashHeld = null; dashSaid = dashGap = false; turnX = turnY = 0; if (!on) dropMove(); },
     lock() {
       if (device !== 'keys' || locked() || !surface.requestPointerLock) return;
       try { surface.requestPointerLock()?.catch?.(() => {}); } catch { /* drag and Q, E still turn */ }
@@ -242,7 +257,16 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       const on = (...codes) => codes.some(c => held.has(c)) ? 1 : 0;
       return { x: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), z: on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') };
     },
-    presses() { const p = { strike, dash, jump }; strike = dash = jump = false; return p; },
+    /** dash stays true while its press is held: the game rolls on the press and runs fast while held. */
+    presses() {
+      // Let go and pressed again between two steps: one step without the button first, so the new press counts.
+      const gap = dashGap, p = { strike, dash: !gap && (dash || dashHeld !== null), jump };
+      strike = jump = false;
+      if (!gap) dash = false;
+      dashGap = false;
+      dashSaid = p.dash;
+      return p;
+    },
     /** A press waits for the next step: a pad's X or B counts as the first input too. */
     get pending() { return strike || dash || jump; },
     turn() { const t = { x: turnX, y: turnY }; turnX = turnY = 0; return t; }

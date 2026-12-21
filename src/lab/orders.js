@@ -1,6 +1,7 @@
 const moves = ['forward', 'back', 'left', 'right'];
 const taps = ['strike', 'dash', 'jump'];
-const known = [...moves, ...taps, 'wait', 'turn left DEGREES', 'turn right DEGREES'].join(', ');
+const holds = ['run'];                                    // run: the dash button held, a roll then the fast run
+const known = [...moves, ...taps, ...holds, 'wait', 'turn left DEGREES', 'turn right DEGREES'].join(', ');
 const number = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 const bad = (word, why = 'Unknown order') => new Error(`${why} "${word}". Known orders: ${known}.`);
 
@@ -23,11 +24,11 @@ export function plan(text) {
     } else {
       const actions = name.split('+');
       for (const action of actions) {
-        if (moves.includes(action) && !hold.includes(action)) hold.push(action);
+        if ((moves.includes(action) || holds.includes(action)) && !hold.includes(action)) hold.push(action);
         else if (taps.includes(action) && !tap.includes(action)) tap.push(action);
         else if (action !== 'wait' || actions.length !== 1) throw bad(action);
       }
-      if (hold.length > 2) throw bad(name, 'Use at most two directions in');
+      if (hold.filter(h => moves.includes(h)).length > 2) throw bad(name, 'Use at most two directions in');
       if (words.length && (!number.test(words[0]) || +words[0] <= 0 || words.length > 1)) {
         throw bad(words[1] ?? words[0], 'Expected positive seconds at');
       }

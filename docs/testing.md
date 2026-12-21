@@ -26,7 +26,7 @@
 
 - `careful` — внимательный игрок. Видит знак удара через 0,22 секунды.
 - `clumsy` — новичок. Смотрит по сторонам, отвечает поздно и иногда забывает увернуться.
-- `masher`, `chaser`, `circler`, `dasher` — бьют, бегут, кружат, всё время делают рывок.
+- `masher`, `chaser`, `circler`, `dasher` — бьют, бегут, кружат, всё время делают рывок. `dasher` издалека держит кнопку рывка и подбегает быстрым бегом.
 - `idle` — стоит на месте.
 - `walker` — проходит уровень целиком.
 
@@ -71,6 +71,7 @@
 | Прыжок | `sim-jump.test.js`: высота, длина, ранние и поздние нажатия; `smoke` |
 | Падение в провал | `sim-jump.test.js`: «the hole takes a walker…»; `sim-temple.test.js` |
 | Рывок | `sim.test.js`: «dash distance…»; `sim-jump.test.js`: рывок в воздухе |
+| Быстрый бег | `sim.test.js`: «a tap rolls, a held button runs on fast…»; `sim-jump.test.js`: «a jump from the fast run…» |
 | Три удара мечом | `sim.test.js`: «strike chain…», «strike assists…» |
 | Знаки и попадания | инспектор в `npm run fights`; `lab.test.js` ловит шесть подложенных ошибок |
 | Слизень: прыжок | `fights`: `blob-hop` |

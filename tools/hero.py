@@ -42,6 +42,9 @@ ROLES = {
     'Down': ('ual1', 'Death01', None),
     'Cheer': ('ual1', 'Dance_Loop', None),
 }
+# On the run the sword arm comes from the sword stance: held low, the blade forward and down, never up past the face.
+# bone: share of the stance (the rest keeps the sprint's swing).
+CARRY = {'Run': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .8, 'RightArm': .8, 'RightForeArm': .8, 'RightHand': .8})}
 
 M = 'mixamorig:'
 BONES = {
@@ -289,15 +292,51 @@ for pb in hero.pose.bones:
     pb.rotation_mode = 'QUATERNION'
 hero.animation_data_create()
 scene = bpy.context.scene
-made = []
-for role, (key, clip, span) in ROLES.items():
+
+
+def use(key, clip):
     src, actions = libraries[key]
     source = next(a for a in actions if a.name == clip)
     src.animation_data_create()
     src.animation_data.action = source
     if hasattr(src.animation_data, 'action_slot') and source.slots:
         src.animation_data.action_slot = source.slots[0]
+    return src, source
+
+
+def bases(key, src, f):
+    """Each hero bone's turn against its parent, and the hips' shift, at frame f of the source clip."""
     plan, pelvis_rest, scale = plans[key]
+    scene.frame_set(f)
+    world, out = {}, {}
+    for name in order:
+        parent = world.get(hero.data.bones[name].parent.name) if hero.data.bones[name].parent else Matrix.Identity(4)
+        place = parent @ rest_rel[name]
+        if name in plan:
+            s_name, s_rest_inv, bend_inv, t_rest = plan[name]
+            s_now = (TURN @ src.matrix_world @ src.pose.bones[s_name].matrix).to_quaternion()
+            turn = s_now @ s_rest_inv @ bend_inv @ t_rest
+            head = place.translation
+            if name == M + 'Hips':
+                p = (TURN @ src.matrix_world @ src.pose.bones['pelvis'].head.to_4d()).xyz
+                head = hero.data.bones[name].head_local + (p - pelvis_rest) * scale
+            want = Matrix.LocRotScale(head, turn, Vector((1, 1, 1)))
+        else:
+            want = place
+        world[name] = want
+        out[name] = place.inverted() @ want
+    return out
+
+
+made = []
+for role, (key, clip, span) in ROLES.items():
+    carry = None
+    if role in CARRY:
+        c_key, c_clip, c_frame, shares = CARRY[role]
+        c_src, _ = use(c_key, c_clip)
+        held = bases(c_key, c_src, c_frame)
+        carry = {M + k: (held[M + k].to_quaternion(), w) for k, w in shares.items()}
+    src, source = use(key, clip)
     start, end = (int(round(v)) for v in source.frame_range)
     if span:
         start, end = span[0], span[1] - 1
@@ -305,26 +344,15 @@ for role, (key, clip, span) in ROLES.items():
     hero.animation_data.action = action
     last = {}
     for f in range(start, end + 1):
-        scene.frame_set(f)
-        world = {}
+        now = bases(key, src, f)
         for name in order:
             pb = hero.pose.bones[name]
-            parent = world.get(hero.data.bones[name].parent.name) if hero.data.bones[name].parent else Matrix.Identity(4)
-            place = parent @ rest_rel[name]
-            if name in plan:
-                s_name, s_rest_inv, bend_inv, t_rest = plan[name]
-                s_now = (TURN @ src.matrix_world @ src.pose.bones[s_name].matrix).to_quaternion()
-                turn = s_now @ s_rest_inv @ bend_inv @ t_rest
-                head = place.translation
-                if name == M + 'Hips':
-                    p = (TURN @ src.matrix_world @ src.pose.bones['pelvis'].head.to_4d()).xyz
-                    head = hero.data.bones[name].head_local + (p - pelvis_rest) * scale
-                want = Matrix.LocRotScale(head, turn, Vector((1, 1, 1)))
-            else:
-                want = place
-            world[name] = want
-            basis = place.inverted() @ want
+            basis = now[name]
             q = basis.to_quaternion()
+            if carry and name in carry:
+                stance, share = carry[name]
+                q.make_compatible(stance)
+                q = q.slerp(stance, share)
             if name in last:
                 q.make_compatible(last[name])
             last[name] = q
