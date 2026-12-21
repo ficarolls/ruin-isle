@@ -3,6 +3,7 @@ import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
 import { directions, REACTION } from './dodge.js';
+import { warningTimes } from '../shadow.js';
 
 const BUSY = 6 * 60;
 // Settle aims within 1e-6 of contact. Leave room for its four passes at a seam.
@@ -29,8 +30,9 @@ const states = {
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },
   warden: { wake: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'dead'],
     strike: ['recover', 'tired', 'dead'], recover: ['move', 'tell', 'dead'], tired: ['move', 'tell', 'dead'], dead: [] },
-  shadow: { wake: ['move', 'tell'], move: ['tell'], tell: ['tired', 'recover'],
-    strike: ['recover', 'tired'], recover: ['move', 'tell'], tired: ['move', 'tell'] }
+  shadow: { wake: ['move', 'tell'], move: ['tell', 'roar', 'kneel'], tell: ['strike', 'recover', 'roar', 'kneel'],
+    strike: ['recover', 'tired', 'roar', 'kneel'], recover: ['move', 'tell', 'roar', 'kneel'], tired: ['move', 'tell', 'roar', 'kneel'],
+    roar: ['move', 'tell'], kneel: ['move', 'tell', 'dying'], dying: [] }
 };
 
 function forced(mark, cast) {
@@ -176,7 +178,7 @@ function wallDepth(ground, run, point, radius) {
 
 function canReach(run, enemy) {
   const ground = groundOf(run), { hero, tuning } = run, spec = tuning[enemy.type];
-  const range = spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
+  const range = enemy.type === 'shadow' ? spec.leap.far : spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
   const gap = distance(enemy, hero);
   const leash = spec.leash ?? tuning.enemy.leash;
   if (enemy.leashed && distance(enemy.home, hero) > leash + range) return false;
@@ -227,7 +229,8 @@ export function createInspector(run) {
       if (!marks.length && (cleared || cancelled.has(event.id))) continue;
       const cast = capture(event.cast, event.id, event.enemyType, event.move, now, marks);
       const spec = run.tuning[event.enemyType], move = spec?.[event.move] ?? spec;
-      const totals = move?.times ?? [move?.tell];
+      const totals = event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, run.enemies.find(e => e.id === event.id)?.phase)
+        : move?.times ?? [move?.tell];
       if (!Number.isSafeInteger(event.cast) || marks.length !== totals.length || marks.some((mark, i) =>
         mark.due !== now + mark.total || mark.total < 1 || mark.total !== totals[i] || mark.enemyId !== event.id)) {
         fault('warning', event.id, 'Tell lacks a full warning for each mark');
@@ -275,7 +278,7 @@ export function createInspector(run) {
         continue;
       }
       if (blow) {
-        const charge = cast.marks[0]?.kind === 'line', mark = charge ? cast.marks[0] : due;
+        const charge = cast.marks[0]?.travel !== undefined, mark = charge ? cast.marks[0] : due;
         const end = charge ? mark.due + Math.max(1, Math.ceil(mark.travel / (run.tuning.tusker.charge / 60))) - 1 : now;
         if (!mark || now < mark.due || now > end || !cast.struck.has(mark.id)) {
           fault('warning', cast.enemy, 'Hurt outside the warned impact');
@@ -370,7 +373,7 @@ export function createInspector(run) {
       events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch'].includes(e.type)).map(e => e.id));
+      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel'].includes(e.type)).map(e => e.id));
       warnings(events, cleared, cancelled);
     }
     if (cleared) lastFirst = -Infinity;
@@ -386,7 +389,7 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }

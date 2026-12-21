@@ -215,11 +215,7 @@ export const RECIPES = {
     yield;
     yield* voice(s, 0, .55, 2.98);
   }, 24000),
-  slamTell: low(1.05, function* (_, s) {
-    s.tone('triangle', 110, 153, 0, .14, .22);
-    yield;
-    yield* voice(s, 0, .38, 1.02);
-  }),
+
   sweepTell: low(.88, function* (_, s) {
     s.hush(1500, 480, .9, 0, .36, .86, .035);
     yield;
@@ -328,6 +324,27 @@ export const RECIPES = {
   })
 };
 
+// The Shadow's voice in code: what plays until its recordings (public/sound/shadow*.ogg) are ready, or without them.
+const growl = (hz, seconds, gain = .34) => low(seconds + .02, function* (_, s) {
+  s.tone('sawtooth', hz, hz * .72, 0, gain * .55, seconds, seconds * .2);
+  yield;
+  s.hush(hz * 6, hz * 3.4, 1.4, 0, gain, seconds, seconds * .25);
+  yield;
+  s.breath(0, gain * .4, seconds);
+});
+const stomp = hz => low(.4, function* (_, s) {
+  s.thud(0, hz, .5, .36);
+  yield;
+  s.hush(700, 180, .7, 0, .12, .2, .004);
+});
+Object.assign(RECIPES, {
+  shadowRise: growl(44, 3, .3), shadowRoar: growl(74, 1.7, .5), shadowDie: growl(62, 2.6, .5),
+  shadowTell0: growl(96, .6), shadowTell1: growl(70, .8), shadowTell2: growl(130, .6, .26), shadowTell3: growl(110, .9, .3), shadowTell4: growl(58, 1.2),
+  shadowFire: low(1.2, function* (_, s) { s.hush(420, 1300, .7, 0, .6, 1.15, .08); yield; s.hush(180, 90, .8, 0, .4, 1.1, .05, 'lowpass'); }),
+  shadowPillar: low(.8, function* (_, s) { s.thud(0, 66, .5, .7); yield; s.hush(300, 1500, .7, 0, .42, .7, .03); }),
+  shadowStep0: stomp(72), shadowStep1: stomp(64), shadowHurt0: growl(150, .4, .3), shadowHurt1: growl(132, .5, .3), shadowTired: growl(52, 1.1, .2)
+});
+
 const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCut'], [name, 'fireSwing'], [name, 'swingCut', 'fireSwing']]);
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
@@ -335,8 +352,11 @@ const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden'
 const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone' };
 const tellBy = { warden: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell' };
 const strikeBy = { warden: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike' };
-const shadowTell = { slam: 'slamTell', sweep: 'sweepTell', last: 'lastTell' };
-const shadowStrike = { slam: 'slam', sweep: 'sweep', last: 'lastBlow' };
+const shadowTell = { rake: 'shadowTell0', back: 'shadowTell0', crush: 'shadowTell1', leap: 'shadowTell1', rush: 'shadowTell2',
+  sweep: ['shadowTell2', 'sweepTell'], breath: 'shadowTell3', pillars: 'shadowTell4', last: ['shadowTell4', 'lastTell'] };
+const shadowStrike = { rake: 'sweep', back: 'sweep', crush: 'slam', leap: ['slam', 'crash'], rush: ['sweep', 'fireSwing'], sweep: 'sweep',
+  breath: 'shadowFire', pillars: 'shadowPillar', last: 'lastBlow' };
+const shadowHits = [['hitStone', 'hitSmall', 'fireHit'], ['hitStone', 'hitSmall', 'fireHit', 'shadowHurt0'], ['hitStone', 'hitBig', 'fireHit', 'shadowHurt1']];
 const killFire = ['kill', 'fireHit'], shadeKillFire = ['shadeKill', 'fireHit'];
 const thunderNames = ['thunder0', 'thunder1', 'thunder2'];
 
@@ -353,14 +373,16 @@ export const SOUNDS = {
   fed: sound(e => e.name === 'eye' ? 'fedEye' : 'fed'), fell: fixed('fell', 2),
   flinch: null, // The sword hit already sounds.
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
-  hit: sound(e => hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
+  hit: sound(e => e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
   hurt: fixed('hurt', 3), jump: fixed('jump', 2),
   kill: sound(e => e.enemyType === 'shade' ? (e.fire ? shadeKillFire : 'shadeKill') : (e.fire ? killFire : 'kill'), 2),
   land: sound(e => e.hard ? 'landHard' : 'land', 2), mirror: fixed('mirror'),
   offer: null, // The chest chime covers the offer.
   out: fixed('fireOut'),
   retry: null, // A retry clears old sounds.
-  rise: fixed('rise', 3), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
+  rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
+  dim: fixed('fireOut', 2), kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
+  stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
   step: null, // This marks a level change. Feet are driven by movement.
   stone: fixed('stone', 3),
@@ -368,7 +390,7 @@ export const SOUNDS = {
   strike: sound(e => e.enemyType === 'shadow' ? shadowStrike[e.move] : e.enemyType === 'warden' && e.move === 'stones' ? noSound : strikeBy[e.enemyType], 3),
   swing: sound(e => (swings[e.index] ?? swings[0])[Number(!!e.cut) + (e.fire ? 2 : 0)], 2),
   tell: sound(e => e.enemyType === 'shadow' ? shadowTell[e.move] : tellBy[e.enemyType], 3),
-  tired: fixed('tired'), wake: fixed('wake'), ward: fixed('ward', 3),
+  tired: sound(e => e.enemyType === 'shadow' ? 'shadowTired' : 'tired'), wake: fixed('wake'), ward: fixed('ward', 3),
   wave: null, // Each wave opens with enemy warnings.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   windup: null, // The audible blade starts with the swing.

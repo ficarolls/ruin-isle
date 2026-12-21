@@ -2,7 +2,11 @@
 import * as THREE from 'three';
 import { NOISE, WORLD, defaultWorld, shared, stone, world } from './light.js';
 
+/** Of a low wave's warning, the share before the wave leaves the body: the Shadow's whirl. */
+export const WHIRL = .4;
 export const heroCues = new WeakMap(), fireCuts = new WeakMap(), bladePoses = new WeakMap();
+/** Where the Shadow burns and how strongly: it lights the stone round it. */
+export const shadowGlow = { x: 0, y: 0, z: 0, power: 0, smoky: false };
 
 export const rand = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 export const glowing = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
@@ -340,6 +344,11 @@ export function makeEffects() {
     const s = rand(.5, 1) * spread;
     bits.add('dust', x + Math.cos(a) * spread * .12, y + rand(.05, .25), z + Math.sin(a) * spread * .12, { vx: Math.cos(a) * s, vy: rand(.3, 1.1), vz: Math.sin(a) * s, size: size * rand(.5, 1), grow: size * 1.1, life: rand(.45, .95), color, alpha: .55, drag: 3.2 });
   });
+  // Sparks that rise and hang: what is left of the fires it swallowed.
+  const embers = (x, y, z, n, fast) => burst(n, a => {
+    const s = rand(.2, 1) * fast;
+    bits.add('spark', x + Math.cos(a) * .5, y, z + Math.sin(a) * .5, { vx: Math.cos(a) * s, vy: rand(1.5, 1 + fast * .8), vz: Math.sin(a) * s, size: rand(.07, .22), life: rand(.5, 1.5), color: GOLD, fall: 3.4, drag: 1.6 });
+  });
   const effects = {
     group, bits, sparks, dust, motes, slash, makeShaft,
     place(place) { stage = place; },
@@ -393,7 +402,7 @@ export function makeEffects() {
           break;
         }
         case 'hit': {
-          const big = e.index === 2, high = y + (e.enemyType === 'warden' ? 1.6 : e.enemyType === 'blob' ? .45 : .9);
+          const big = e.index === 2, high = y + (e.enemyType === 'warden' ? 1.6 : e.enemyType === 'blob' ? .45 : e.enemyType === 'shadow' ? 1.3 : .9);
           if (e.fire && (e.enemyType === 'shade' || e.enemyType === 'shadow')) {
             for (const foe of run.enemies) if (foe.id === e.id) { fireCuts.set(foe, e); break; }
             sparks(e.x, high, e.z, big ? 14 : 8, GOLD, 5.4, e.fx, e.fz);
@@ -419,7 +428,21 @@ export function makeEffects() {
         case 'strike':
           if (e.enemyType === 'warden' && e.move !== 'stones') { dust(e.x, y, e.z, 22, e.move === 'slam' ? 6.5 : 5, .9); this.stones(e.x, y, e.z, 12); }
           else if (e.enemyType === 'blob') dust(e.x, y, e.z, 7, 2.4, .35);
+          else if (e.enemyType === 'shadow') this.blow(e, y);
           break;
+        case 'dim': {
+          // A part of the sword's fire goes out: it leaves the blade as sparks and a breath of smoke.
+          const pose = bladePoses.get(run.hero);
+          if (pose) { embers(pose.light.x, pose.light.y, pose.light.z, 14, 3); dust(pose.light.x, pose.light.y, pose.light.z, 5, .8, .4, SMOKE); }
+          break;
+        }
+        case 'roar': case 'slain':
+          dust(e.x, y, e.z, 26, 11, 1.4, SMOKE);
+          this.stones(e.x, y, e.z, 18);
+          embers(e.x, y + 2.6, e.z, e.type === 'slain' ? 90 : 54, 9);
+          break;
+        case 'kneel': dust(e.x, y, e.z, 16, 4, 1, SLATE); embers(e.x, y + 1.6, e.z, 20, 4); break;
+        case 'rise': dust(e.x, y, e.z, 20, 3.4, 1.4, SMOKE); break;
         case 'stone': this.stones(e.x, y, e.z, 16); dust(e.x, y, e.z, 12, 2.8, .7); slash.pillar(e.x, y, e.z); break;
         case 'crash': dust(e.x, y, e.z, 16, 3.4, .8); this.stones(e.x, y, e.z, 10); break;
         case 'spawn': if (e.enemyType !== 'shade') dust(e.x, y, e.z, 9, 1.8, .5); break;
@@ -468,6 +491,18 @@ export function makeEffects() {
         case 'heal': { const h = run.hero, hy = h.y; burst(12, a => bits.add('spark', h.x + Math.cos(a) * .5, hy + rand(.2, 1), h.z + Math.sin(a) * .5, { vy: rand(.8, 2), size: .16, life: rand(.4, .9), color: [1, .50, .36] })); break; }
       }
     },
+    /** A blow of the Shadow, where it lands. */
+    blow(e, y) {
+      if (e.move === 'crush' || e.move === 'leap' || e.move === 'last') {
+        const big = e.move !== 'crush';
+        dust(e.x, y, e.z, big ? 26 : 14, big ? 9 : 5.5, big ? 1.2 : .8, SLATE);
+        this.stones(e.x, y, e.z, big ? 22 : 12);
+        embers(e.x, y + .3, e.z, big ? 34 : 18, big ? 8 : 5.5);
+      } else if (e.move === 'pillars') {
+        this.stones(e.x, y, e.z, 7);
+        embers(e.x, y + .4, e.z, 14, 6);
+      } else if (e.move === 'rush') { dust(e.x, y + .6, e.z, 14, 3, 1.1, SMOKE); }
+    },
     stones(x, y, z, n) {
       burst(n, a => { const s = rand(1.4, 4.6); bits.add('leaf', x + Math.cos(a) * .6, y + .1, z + Math.sin(a) * .6, { vx: Math.cos(a) * s, vy: rand(2.4, 6.4), vz: Math.sin(a) * s, size: rand(.12, .32), long: .85, life: rand(.7, 1.2), color: [.50, .42, .36], fall: 15, drag: .6, spin: rand(-9, 9), floor: y + .05 }); });
     },
@@ -480,8 +515,9 @@ export function makeEffects() {
         u.uKind.value = mark.low ? 3 : mark.forced ? 4 : mark.kind === 'circle' ? 0 : mark.kind === 'sector' ? 1 : 2;
         u.uSize.value.set(mark.kind === 'line' ? mark.length : mark.r, mark.width ?? 0);
         u.uHalf.value = mark.half ?? 0;
-        // The low wave meets the hero 8 ticks before it lands: a jump started then is above its reach (.35 m) in time.
-        u.uFill.value = Math.min(1, mark.low ? t / (1 - 8 / mark.total) : t);
+        // The low wave leaves the body after the whirl and meets the hero 8 ticks before it lands: a jump started then
+        // is above its reach (.35 m) in time.
+        u.uFill.value = Math.max(0, Math.min(1, mark.low ? (t - WHIRL) / (1 - WHIRL - 8 / mark.total) : t));
         u.uAlpha.value = Math.min(1, mark.t / 6) * (t > 1 ? .55 : 1);
         const x = mark.forced ? hero.x : mark.x, z = mark.forced ? hero.z : mark.z;
         // The crest is where the hero's body is now, so where it stands says the time left: it reaches him as he must jump.
@@ -530,6 +566,11 @@ export function makeEffects() {
         sea.group.visible = t < 1;
         sea.column.uniforms.uPower.value = Math.min(1, t * 18) * Math.max(0, 1 - t * 3.2) * 2.5;
         sea.column.uniforms.uSize.value.y = 1.5 + 3.2 * Math.min(1, t * 6);
+      }
+      if (shadowGlow.smoky && dt > 0) {
+        // As smoke it leaves a trail of itself.
+        dust(shadowGlow.x, shadowGlow.y - .6, shadowGlow.z, 3, 1.5, 1.5, [.05, .04, .09]);
+        embers(shadowGlow.x, shadowGlow.y, shadowGlow.z, 2, 2);
       }
       const fire = shared.uFire.value, h = run.hero;
       if (fire.w > 0 && dt > 0 && (h.state === 'strike' || Math.hypot(h.vx, h.vz) > .5)) {

@@ -4,6 +4,7 @@ import { distance, facingToward, touches } from '../src/enemies.js';
 import { SPOTS, STAIRS, SEA, ground } from '../src/levels/temple/land.js';
 import { checkpoint, createRun, step } from '../src/sim.js';
 import { TUNING } from '../src/tuning.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
 
 const { lip, north } = STAIRS;
 const newRun = step => createRun({ level: 'temple', step });
@@ -100,46 +101,89 @@ test('the stairs crumble behind a runner, wait for one who stands, and never tra
   assert.ok(story.lost.every((tick, index) => index === 0 || tick > story.lost[index - 1]));
 });
 
+const king = run => run.enemies.find(e => e.type === 'shadow');
+const memories = new WeakMap();
+/** The lab's players fight the duel: `careful` sees every warning, `idle` stands still. */
 function shadowInput(run, careful) {
-  const mark = liveMark(run), move = run.enemies.find(e => e.type === 'shadow').move;
-  if (!mark) return walk(run, { x: 51, z: -140 });
-  if (!careful) return {};
-  const left = mark.due - run.tick;
-  if (move === 'slam' && left <= 19) return { x: mark.x > SPOTS.doorCourt.x ? -1 : 1, dash: true };
-  if (move === 'sweep' && left === 15) return { jump: true };
-  return {};
+  if (!memories.has(run)) memories.set(run, newMemory(run.seed));
+  return BOTS[careful ? 'careful' : 'idle'](run, memories.get(run));
 }
 
-test('a dash avoids the slam, a jump the sweep, standing still neither, and nothing avoids the last blow', () => {
+test('each blow the Shadow lands puts out a fifth of the sword\'s fire; the fifth brings the last blow, which nothing avoids', () => {
   for (const defense of ['still', 'dash', 'jump']) {
     const run = newRun('shadow'), { hero } = run;
     // Smoke shuts the way back to the terrace: the fight is fought here.
     assert.equal(run.gates.smoke, 'shut');
-    until(run, () => run.tick === 120, r => walk(r, { x: 30, z: SPOTS.terraceStart.z }));
-    assert.ok(hero.x > 40 && hero.x < 41);
     const events = until(run, () => run.stepName === 'fall', () => {
-      const mark = liveMark(run), enemy = run.enemies[0];
-      if (enemy.move === 'last' && mark) {
-        assert.equal(run.pace, TUNING.shadow.last.pace);
-        assert.deepEqual([mark.x, mark.z], [hero.x, hero.z]);
-        const left = mark.due - run.tick;
-        if (left === 1) hero.immune = TUNING.hero.immune;
-        if (defense === 'dash' && left <= 5) return { x: 1, dash: true };
-        if (defense === 'jump' && left === 15) return { jump: true };
-      }
-      return shadowInput(run, defense !== 'still');
+      const mark = liveMark(run), enemy = king(run);
+      if (enemy.move !== 'last' || !mark) return {};
+      assert.equal(run.pace, TUNING.shadow.last.pace);
+      assert.deepEqual([mark.x, mark.z], [hero.x, hero.z]);
+      const left = mark.due - run.tick;
+      if (left === 1) hero.immune = TUNING.hero.immune;
+      if (defense === 'dash' && left <= 5) return { x: 1, dash: true };
+      if (defense === 'jump' && left === 15) return { jump: true };
+      return {};
     });
-    const blows = events.filter(e => e.type === 'strike');
-    const times = defense === 'still' ? 3 : 1;
-    assert.deepEqual(blows.map(e => e.move), [...Array(times).fill('slam'), ...Array(times).fill('sweep'), 'last']);
-    const hit = cast => events.some(e => e.type === 'hurt' && e.cast === cast);
-    for (const strike of blows) assert.equal(hit(strike.cast), strike.move === 'last' || defense === 'still');
-    assert.ok(defense !== 'dash' || events.filter(e => e.type === 'dash').length === 2);
-    assert.ok(defense !== 'jump' || hero.air > 0);
-    assert.deepEqual(run.story.from, { x: blows.at(-1).x, y: hero.y, z: blows.at(-1).z });
+    const blows = events.filter(e => e.type === 'strike'), last = blows.at(-1);
+    assert.deepEqual(events.filter(e => e.type === 'dim').map(e => e.left), [4, 3, 2, 1, 0]);
+    assert.equal(blows.length, 6);
+    assert.deepEqual(blows.map(e => e.move === 'last'), [false, false, false, false, false, true]);
+    for (const strike of blows) assert.ok(events.some(e => e.type === 'hurt' && e.cast === strike.cast));
+    assert.equal(run.story.end, 'lost');
+    assert.deepEqual(run.story.from, { x: last.x, y: hero.y, z: last.z });
     assert.equal(hero.state, 'held');
+    assert.equal(hero.hearts, TUNING.hero.hearts);
     assert.equal(run.story.sword, 'broken');
     assert.equal(run.pace, 1);
+  }
+});
+
+test('the Shadow can be beaten: it rages at half, kneels at the end, and the ending blow breaks the sword too', () => {
+  const run = newRun('shadow'), shadow = king(run), half = shadow.maxHp / 2;
+  const first = until(run, e => has(e, 'roar'), r => shadowInput(r, true));
+  assert.equal(shadow.hp, half);
+  assert.equal(shadow.phase, 2);
+  assert.ok(!first.some(e => e.move === 'pillars'));
+  // While it roars nothing hurts it.
+  Object.assign(run.hero, { x: shadow.x + 1.6, z: shadow.z });
+  const roaring = until(run, () => shadow.stateTick >= TUNING.shadow.roar - 1, r => ({ x: -1, strike: r.tick % 2 === 0 }));
+  assert.ok(!has(roaring, 'hit') && shadow.hp === half);
+  until(run, e => has(e, 'kneel'), r => shadowInput(r, true));
+  assert.ok(run.story.flame > 0 && !run.marks.some(m => !m.done));
+  const { flame } = run.story;
+  // It stays down for a while and strikes nobody.
+  until(run, () => shadow.stateTick > 120, () => ({}));
+  assert.equal(run.pace, 1);
+  assert.equal(run.story.flame, flame);
+  const end = until(run, () => run.stepName === 'fall', r => shadowInput(r, true));
+  assert.deepEqual(end.filter(e => ['slain', 'broken'].includes(e.type)).map(e => e.type), ['slain', 'broken']);
+  assert.equal(run.story.end, 'won');
+  assert.equal(run.story.sword, 'broken');
+  const story = until(run, () => run.status === 'won', () => ({}));
+  assert.deepEqual(story.map(e => e.type).filter(type => ['dark', 'sea', 'won'].includes(type)), ['dark', 'dark', 'dark', 'dark', 'sea', 'won']);
+});
+
+test('a hero who spares the kneeling Shadow loses to it', () => {
+  const run = newRun('shadow');
+  until(run, e => has(e, 'kneel'), r => shadowInput(r, true));
+  const events = until(run, () => run.stepName === 'fall', () => ({}));
+  assert.deepEqual(events.filter(e => e.type === 'strike').map(e => e.move), ['last']);
+  assert.equal(run.story.end, 'lost');
+});
+
+test('the Shadow reaches a hero who keeps away, picks by distance and never the same twice', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const run = createRun({ level: 'temple', step: 'shadow', seed });
+    const events = until(run, () => run.stepName === 'fall', r => {
+      const shadow = king(r), away = facingToward(shadow, r.hero);
+      return distance(shadow, r.hero) < 7 ? { x: away.fx, z: away.fz } : {};
+    });
+    const casts = [], seen = new Set();
+    for (const e of events) if (e.type === 'tell' && !seen.has(e.cast)) { seen.add(e.cast); casts.push(e.move); }
+    const picks = casts.filter(move => !['back', 'crush', 'last'].includes(move));
+    assert.ok(picks.some(move => ['leap', 'rush', 'breath'].includes(move)), `seed ${seed}: ${casts}`);
+    assert.ok(picks.every((move, i) => move !== picks[i - 1]), `seed ${seed}: ${casts}`);
   }
 });
 
@@ -197,7 +241,7 @@ function templeInput({ careful = true, seed = 11 } = {}) {
 function play(run, options) {
   const input = templeInput(options), events = [], elapsed = {};
   let last = [];
-  for (let i = 0; run.status !== 'won' && i < 12000; i++) {
+  for (let i = 0; run.status !== 'won' && i < 20000; i++) {
     const name = run.stepName;
     elapsed[name] = (elapsed[name] ?? 0) + 1 / (60 * run.pace);
     last = step(run, input(run, last, i));
@@ -230,7 +274,7 @@ test('a careful player and a clumsy one both reach the sea, beat by beat', () =>
     assert.ok(cleared.hero.x < 9.2 - TUNING.hero.radius + 1e-6 && cleared.stepName === 'fight');
   }
   assert.ok(has(step(cleared, { x: 1 }), 'gate') && cleared.stepName === 'terrace');
-  const windows = { climb: [25, 50], fight: [12, 50], terrace: [12, 25], shadow: [12, 35], fall: [10, 10] };
+  const windows = { climb: [25, 50], fight: [12, 50], terrace: [12, 25], shadow: [25, 140], fall: [10, 10] };
   const storyEvents = ['door', 'rise', 'broken', 'dark', 'dark', 'dark', 'dark', 'sea', 'won'];
   for (const careful of [true, false]) for (let seed = 1; seed <= (careful ? 20 : 1); seed++) {
     const run = createRun({ level: 'temple', seed });
@@ -245,7 +289,7 @@ test('a careful player and a clumsy one both reach the sea, beat by beat', () =>
     assert.equal(run.hero.hearts, TUNING.hero.hearts);
     if (careful) {
       const total = Object.values(elapsed).reduce((a, b) => a + b);
-      assert.ok(total >= 80 && total <= 150, `seed ${seed}: ${total}s ${JSON.stringify(elapsed)}`);
+      assert.ok(total >= 90 && total <= 260, `seed ${seed}: ${total}s ${JSON.stringify(elapsed)}`);
       for (const [name, [min, max]] of Object.entries(windows)) {
         assert.ok(elapsed[name] >= min - 1e-8 && elapsed[name] <= max + 1e-8, `${name}: ${elapsed[name]}s`);
       }
@@ -254,9 +298,8 @@ test('a careful player and a clumsy one both reach the sea, beat by beat', () =>
       assert.equal(falls.filter(e => e.z < lip).length, 3);
       assert.equal(falls.filter(e => e.z > lip).length, 1);
       assert.ok(events.filter(e => e.type === 'hurt' && e.by === 'shade').length >= 4);
-      const blows = events.filter(e => e.type === 'strike' && e.enemyType === 'shadow');
-      assert.deepEqual(blows.map(e => e.move), ['slam', 'slam', 'slam', 'sweep', 'sweep', 'sweep', 'last']);
-      assert.ok(blows.every(blow => events.some(e => e.type === 'hurt' && e.cast === blow.cast)));
+      assert.equal(run.story.end, 'lost');
+      assert.equal(events.filter(e => e.type === 'dim').length, TUNING.shadow.flame);
     }
   }
 });

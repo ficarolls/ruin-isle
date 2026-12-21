@@ -16,9 +16,11 @@ const bearing = (x, z, yaw) => {
 const where = (a, b, yaw) => distance(a, b) < .05 ? 'under you' : `${clock(bearing(b.x - a.x, b.z - a.z, yaw))}, ${gap(distance(a, b))}`;
 const behavior = {
   sleep: 'asleep', wake: 'waking', spawn: 'appearing', move: 'moving into range', tell: 'winding up',
-  strike: 'attacking now', recover: 'recovering', flinch: 'staggered', tired: 'tired, open to attack', dizzy: 'dizzy after a crash'
+  strike: 'attacking now', recover: 'recovering', flinch: 'staggered', tired: 'tired, open to attack', dizzy: 'dizzy after a crash',
+  roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten'
 };
-const moves = { blob: 'hop', raider: 'slash', shade: 'slash', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow' };
+const moves = { blob: 'hop', raider: 'slash', shade: 'slash', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow',
+  rake: 'right claw', back: 'left claw', crush: 'both fists', leap: 'leap', rush: 'rush as smoke', breath: 'fire breath', pillars: 'four pillars of fire' };
 
 function freeWay(run, yaw, h, far = 8) {
   const { hero, tuning, gates, solids } = run, ground = levelOf(run);

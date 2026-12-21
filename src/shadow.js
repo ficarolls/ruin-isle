@@ -1,0 +1,156 @@
+// How the Shadow fights: which blow it picks, where the blow lands and what follows it. Rules only: enemies.js keeps the
+// warnings and the hits, the temple's script keeps the story, src/view/shadow.js draws it.
+import { seeded } from './cards.js';
+import { clamp, smoothstep } from './geometry.js';
+import { groundOf } from './levels/ground.js';
+
+const PICK_SALT = 0x51d3a94b;
+/** The blows it chooses from; the others come only after one of these, or by the story. */
+export const PICKS = ['rake', 'sweep', 'leap', 'rush', 'breath', 'pillars'];
+/** One claw brings the other, and the two fists end the row. */
+const FOLLOWS = { rake: 'back', back: 'crush' };
+/** When in its warning the body travels, as shares of it. In smoke or in the air nothing can touch it. */
+const TRAVEL = { rake: [.68, .98], back: [.45, .96], crush: [.5, .92], leap: [.42, 1], rush: [.80, 1], last: [0, .8] };
+export const AIRY = ['leap', 'rush'];
+
+const gapTo = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
+const random = (run, e) => seeded(run.seed, PICK_SALT + e.picks++)();
+const set = (e, state, ticks) => Object.assign(e, { state, stateTick: 0, stateTicks: ticks });
+
+export const newShadow = () => ({ move: 'rake', next: null, last: null, phase: 1, picks: 0, think: 0, chained: false, refusals: 0, airy: false, from: null, to: null });
+
+/** How long each mark of a blow warns: shorter once it rages. */
+export function warningTimes(spec, move, phase) {
+  const { tell, times = [tell] } = spec[move];
+  return phase > 1 && move !== 'last' ? times.map(t => Math.round(t * spec.rage.tell)) : times;
+}
+
+/** How far it can go ahead, up to `far`: not over the edge, not past its leash. */
+function room(run, e, far) {
+  const { walk } = groundOf(run), { leash } = run.tuning.shadow;
+  let free = 0;
+  for (let d = .1; d <= far + 1e-9; d += .1) {
+    const p = { x: e.x + e.fx * d, z: e.z + e.fz * d };
+    if (walk(p.x, p.z) + e.radius > 0 || e.leashed && gapTo(e.home, p) > leash) break;
+    free = d;
+  }
+  return free;
+}
+
+/** Where the blow lands, and where the body stands when it does. */
+export function aim(run, e) {
+  const { hero } = run, spec = run.tuning.shadow, move = spec[e.move], gap = gapTo(e, hero);
+  const [total, ...later] = warningTimes(spec, e.move, e.phase);
+  const face = { fx: e.fx, fz: e.fz }, along = d => ({ x: e.x + e.fx * d, z: e.z + e.fz * d });
+  const here = { x: e.x, z: e.z };
+  if (e.move === 'rake' || e.move === 'back') {
+    const to = along(room(run, e, clamp(gap - 1.9, 0, move.step)));
+    return { to, marks: [{ kind: 'sector', ...to, ...face, r: move.reach, half: move.arc * Math.PI / 360, total }] };
+  }
+  if (e.move === 'crush' || e.move === 'leap') {
+    const go = room(run, e, clamp(gap - move.short, 0, move.step)), spot = along(go + move.short);
+    return { to: along(go), marks: [{ kind: 'circle', ...spot, ...face, r: move.reach, total }] };
+  }
+  if (e.move === 'rush') {
+    const go = room(run, e, clamp(gap - move.short, 0, move.step));
+    return { to: along(go), marks: [{ kind: 'line', ...here, ...face, width: move.width, length: go + move.claw, total }] };
+  }
+  if (e.move === 'sweep') return { to: here, marks: [{ kind: 'circle', ...here, ...face, r: move.reach, low: true, total }] };
+  if (e.move === 'breath') return { to: here, marks: [{ kind: 'sector', ...here, ...face, r: move.reach, half: move.arc * Math.PI / 360, total }] };
+  if (e.move === 'pillars') {
+    // The first under the hero, the rest round him with a way out between them.
+    const turn = Math.atan2(e.fx, e.fz) + (e.picks % 2 ? 0 : Math.PI / 3), { walk } = groundOf(run);
+    const marks = [{ x: hero.x, z: hero.z }, ...later.map((_, i) => {
+      const a = turn + i * 2 * Math.PI / later.length;
+      let d = move.spread;
+      while (d > 0 && walk(hero.x + Math.sin(a) * d, hero.z + Math.cos(a) * d) > -.5) d -= .25;
+      return { x: hero.x + Math.sin(a) * d, z: hero.z + Math.cos(a) * d };
+    })];
+    return { to: here, marks: marks.map((spot, i) => ({ kind: 'circle', ...spot, ...face, r: move.reach, total: i ? later[i - 1] : total })) };
+  }
+  return { to: here, marks: [{ kind: 'circle', x: hero.x, z: hero.z, ...face, r: move.reach, forced: true, total }] };
+}
+
+/** Moves the body through its warning: a step into the claw, a leap, a rush as smoke. */
+export function travel(run, e) {
+  const [from, until] = TRAVEL[e.move] ?? [0, 0];
+  if (!until || !e.from) return;
+  const k = e.stateTick / e.stateTicks, part = clamp((k - from) / (until - from), 0, 1);
+  if (e.move === 'last') {
+    // The last blow is the story's: it comes up to the hero wherever he goes.
+    const { hero } = run, gap = gapTo(e, hero), { short } = run.tuning.shadow.last;
+    if (gap > 1e-6) Object.assign(e, { fx: (hero.x - e.x) / gap, fz: (hero.z - e.z) / gap });
+    const go = room(run, e, Math.min(Math.max(0, gap - short), .16));
+    e.x += e.fx * go;
+    e.z += e.fz * go;
+    return;
+  }
+  const s = AIRY.includes(e.move) ? part : smoothstep(0, 1, part);
+  e.x = e.from.x + (e.to.x - e.from.x) * s;
+  e.z = e.from.z + (e.to.z - e.from.z) * s;
+  e.airy = AIRY.includes(e.move) && part > 0 && part < 1;
+}
+
+/** Whether a blow can be used from here: the hero at the right distance, and nothing in the way of the body. */
+function able(run, e, name, gap) {
+  const { near = 0, far, short, claw, reach, step } = run.tuning.shadow[name];
+  if (gap < near || gap > far) return false;
+  return !AIRY.includes(name) || room(run, e, Math.min(gap - short, step)) + (claw ?? short + reach) > gap;
+}
+
+function choose(run, e, gap) {
+  const spec = run.tuning.shadow;
+  const from = PICKS.filter(name => name !== e.last && e.phase >= (spec[name].phase ?? 1) && able(run, e, name, gap));
+  let left = random(run, e) * from.reduce((sum, name) => sum + spec[name].weight, 0);
+  return from.find(name => (left -= spec[name].weight) < 0) ?? null;
+}
+
+/** Between blows: it stalks, closes in at a run, and asks for its next blow. Returns how it wants to move this tick. */
+export function stalk(run, e, gap) {
+  const spec = run.tuning.shadow, rage = e.phase > 1 ? spec.rage.speed : 1;
+  if (e.think > 0) e.think--;
+  if (e.next && PICKS.includes(e.next) && !able(run, e, e.next, gap)) e.next = null;
+  if (!e.next && !e.think) e.next = choose(run, e, gap);
+  const ready = e.next !== null && run.tick >= e.avoidUntil;
+  if (ready) e.move = e.next;
+  if (gap < 2.3) return { ready, speed: 0, side: 0 };
+  // While it thinks it goes round the hero; from afar it runs him down.
+  const side = e.think > 0 && gap < 6 ? (e.picks % 2 ? 1 : -1) : 0;
+  return { ready, speed: (gap > 6 ? spec.stride : spec.speed) * rage, side };
+}
+
+/** The hero has no way out of this blow now: it thinks of another one. The next claw of a row waits for him a little. */
+export function refused(e) {
+  if (e.next === 'last' || !PICKS.includes(e.next) && ++e.refusals < 3) return;
+  if (PICKS.includes(e.next)) e.last = e.next;
+  e.next = null;
+  e.refusals = 0;
+}
+
+/** What follows a blow that has landed: the other claw, an opening, or the next blow at once, oftener in its rage. */
+export function afterBlow(run, e, events) {
+  const spec = run.tuning.shadow, { move, castHit } = e, elapsed = e.stateTick, gap = gapTo(e, run.hero);
+  const follow = FOLLOWS[move], open = spec[move].open;
+  if (PICKS.includes(move)) e.last = move;
+  e.from = e.to = null;
+  e.airy = false;
+  if (e.next === 'last') set(e, 'recover', spec.recover);
+  else if (follow && !castHit && gap <= spec[follow].far) {
+    e.next = follow;
+    set(e, 'recover', spec.chain);
+  } else if (open && !castHit) {
+    // It may give up its rest and strike again at once, but never twice running.
+    if (!e.chained && random(run, e) < (e.phase > 1 ? spec.rage : spec).link) {
+      e.chained = true;
+      set(e, 'recover', spec.chain);
+    } else {
+      e.chained = false;
+      set(e, 'tired', open);
+      events.push({ type: 'tired', id: e.id, enemyType: e.type, x: e.x, z: e.z });
+    }
+  } else {
+    e.think = Math.round((10 + random(run, e) * 16) / (e.phase > 1 ? 2 : 1));
+    set(e, 'recover', spec.recover);
+  }
+  e.stateTick = Math.min(elapsed, e.stateTicks - 1);
+}

@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { joinSkins, skinParts } from './batch.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stone, toon, shared } from './light.js';
 import { bonesOf, shape, soften } from './hero.js';
 import { smoothstep } from '../geometry.js';
 import { fireCuts } from './effects.js';
+import { makeShadow } from './shadow.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -269,209 +269,6 @@ function makeRaider(source, parts, shade = false) {
   };
 }
 
-const SHADOW_HEAD = /* glsl */`
-uniform vec3 uElbowL, uElbowR, uTipL, uTipR;
-uniform vec4 uHoles[4];
-uniform float uRise, uOpen, uBend, uHood;
-varying vec3 vProfile, vBody;
-varying float vPart;
-`;
-
-function shadowGeometry() {
-  const profile = (points, count) => new THREE.LatheGeometry(points.map(p => new THREE.Vector2(...p)), count);
-  const body = profile([[0, -.04], [1.99, .02], [1.92, .13], [1.79, .27], [1.64, .41], [1.44, .56],
-    [1.24, .75], [1.12, .96], [1.05, 1.25], [1.06, 1.60], [1.12, 2.0], [1.29, 2.51], [1.43, 3.02],
-    [1.57, 3.64], [1.35, 4.02], [.91, 4.29], [.45, 4.45], [0, 4.47]], 48);
-  body.scale(1, 1, .70);
-  const hood = profile([[0, 3.87], [.67, 4.01], [.97, 4.36], [1.02, 4.73], [.99, 4.99], [.84, 5.33],
-    [.61, 5.65], [.37, 5.85], [.15, 6.01], [0, 6.06]], 40);
-  const p = hood.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), z = p.getZ(i);
-    p.setZ(i, Math.min(.81, z) - smoothstep(5.1, 6.06, y) * .28);
-  }
-  hood.computeVertexNormals();
-  const sleeve = () => profile([[.61, 0], [.59, .10], [.54, .20], [.46, .30], [.38, .40], [.32, .50],
-    [.26, .60], [.20, .70], [.15, .80], [.09, .90], [.04, .96], [0, 1]], 20).scale(1, 1, .42);
-  const core = new THREE.SphereGeometry(1, 14, 10).scale(.33, .58, .22).translate(0, 2.25, .82);
-  const pieces = [body, hood, sleeve(), sleeve(), core];
-  for (let i = 0; i < pieces.length; i++) {
-    const part = new Float32Array(pieces[i].attributes.position.count).fill(i);
-    pieces[i].setAttribute('aPart', new THREE.BufferAttribute(part, 1));
-  }
-  const geometry = mergeGeometries(pieces);
-  for (const piece of pieces) piece.dispose();
-  return geometry;
-}
-
-function makeShadow() {
-  const group = new THREE.Group();
-  const uniforms = { ...life(), uElbowL: { value: new THREE.Vector3() }, uElbowR: { value: new THREE.Vector3() },
-    uTipL: { value: new THREE.Vector3() }, uTipR: { value: new THREE.Vector3() },
-    uHoles: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
-    uRise: { value: 0 }, uBend: { value: 0 }, uHood: { value: 0 }, uOpen: { value: 0 } };
-  const skin = toon({ key: 'shadow', side: THREE.DoubleSide, head: SHADOW_HEAD, vertexHead: 'attribute float aPart;', uniforms,
-    vertex: /* glsl */`
-vProfile = position;
-vPart = aPart;
-if (aPart > 1.5 && aPart < 3.5) {
-  bool left = aPart < 2.5;
-  float s = left ? -1. : 1., t = position.y;
-  vec3 shoulder = vec3(s * 1.21, 3.65, .02);
-  vec3 elbow = left ? uElbowL : uElbowR, tip = left ? uTipL : uTipR;
-  vec3 mid = mix(shoulder, elbow, t), end = mix(elbow, tip, t);
-  vec3 d = normalize(end - mid);
-  vec3 across = normalize(cross(d, vec3(.12, .17, 1.)));
-  transformed = mix(mid, end, t) + across * (position.x + s * .16 * sin(t * 3.14159))
-    + cross(d, across) * position.z * mix(1., .45, t);
-}
-if (aPart > .5 && aPart < 1.5) {
-  float peak = smoothstep(4.7, 6.06, transformed.y);
-  transformed.x *= mix(1., .79 - peak * .20, uHood);
-  transformed.y = mix(transformed.y, 4.26 + (transformed.y - 4.26) * .88 + peak * peak * .38, uHood);
-  transformed.z += peak * uHood * .18;
-}
-float gather = smoothstep(.33, .85, uRise);
-float billow = aPart < .5 ? .12 + .54 * (1. - smoothstep(.15, 1.9, transformed.y)) + .32 * (1. - gather)
-  : aPart < 1.5 ? .07 + .20 * smoothstep(5.3, 6.06, transformed.y)
-  : aPart < 3.5 ? .09 + .21 * smoothstep(.45, 1., position.y) : 0.;
-vec2 flow = transformed.xy * 1.4 + vec2(transformed.z * .9, -uTime * .48);
-vec2 sheet = vec2(vnoise(flow), vnoise(flow + vec2(13.4, 7.1))) - .5;
-transformed.xz += sheet * billow;
-transformed.y += (vnoise(flow * .8 + 19.2) - .5) * billow * .45 * smoothstep(.05, .45, transformed.y);
-transformed.z += uBend * pow(max(0., transformed.y / 6.), 2.) * 2.7;
-// The same cloak starts as a low mound and unfurls from the ground.
-transformed.xz *= mix(1.12, 1., gather);
-transformed.y *= 1.24 * mix(.18, 1., gather) * mix(1., .72, uOpen);
-vBody = transformed;`,
-    albedo: /* glsl */`
-float gather = smoothstep(.33, .85, uRise);
-float form = smoothstep(.33, .76, uRise);
-float smoke = fbm(vAt.xy * 1.85 + vec2(vAt.z * 1.17, -uTime * .82));
-float seam = vnoise(vProfile.xz * 7. + vProfile.y * 2. - uTime * .39);
-if ((vPart > 1.5 && vPart < 3.5) || gather < .95) {
-  n = normalize(cross(dFdx(vAt), dFdy(vAt)));
-}
-if (vBody.y < .015) discard;
-float edge = clamp(1. - abs(dot(n, v)), 0., 1.);
-float fray = vPart < .5 ? 1. - smoothstep(.03, 1.2, vBody.y / mix(.18, 1., gather))
-  : vPart < 1.5 ? smoothstep(5.45, 6.06, vProfile.y)
-  : vPart < 3.5 ? smoothstep(.65, 1., vProfile.y) : 0.;
-float shred = max(fray * .76, smoothstep(.72, 1., edge) * .36);
-if (vPart < .5) shred = max(shred, (1. - form) * .64 * smoothstep(2.3, 4.45, vProfile.y));
-else shred = mix(1.1, shred, form);
-float coverage = smoothstep(shred - .19, shred + .19, smoke);
-if (hash1(floor(gl_FragCoord.xy)) >= coverage) discard;
-vec3 cold = mix(vec3(.015, .010, .023), vec3(.024, .018, .040), smoke);
-diffuseColor.rgb = cold;
-float front = smoothstep(.24, .61, vProfile.z);
-float eyesOpen = smoothstep(.80, 1., uRise);
-if (vPart > .5 && vPart < 1.5) {
-  float cavity = length(vec2(vProfile.x / .78, (vProfile.y - 4.87) / .76));
-  float mask = front * (1. - smoothstep(.75, 1.04, cavity));
-  diffuseColor.rgb *= 1. - mask * .94;
-  float x = abs(vProfile.x) - .36;
-  float y = vProfile.y - 4.88 - x * .30;
-  float eyes = (1. - smoothstep(.67, 1., abs(x) / .24 + abs(y) / mix(.015, .052, eyesOpen))) * front;
-  float inner = (1. - smoothstep(.03, .16, abs(cavity - .87))) * front * (1. - smoothstep(.10, .42, abs(y)));
-  glow += (vec3(2.6, .58, .11) * eyes + vec3(.12, .029, .008) * inner) * eyesOpen * mix(1., .24, uOpen);
-}
-if (vPart < .5 && front > .15) {
-  float coal = smoothstep(.38, .68, smoke) * (1. - smoothstep(.45, 1.25, abs(vProfile.y - 2.1)));
-  glow += vec3(.16, .035, .006) * coal * front * (1. - smoothstep(.33, .68, uRise));
-  float aperture = length(vec2(vProfile.x / .55, (vProfile.y - 2.25) / .83)) + .15 * seam;
-  if (aperture < uOpen * .92) discard;
-  glow += vec3(1.18, .23, .05) * (1. - smoothstep(.0, .22, abs(aperture - uOpen * .91))) * uOpen;
-}
-if (vPart > 3.5) {
-  if (uOpen < .23) discard;
-  glow += vec3(2.1, .69, .13) * uOpen * (.63 + .37 * smoke);
-}
-if (vPart < .5) for (int i = 0; i < 4; ++i) {
-  vec4 hole = uHoles[i];
-  vec2 radial = normalize(vProfile.xz + vec2(.0001));
-  float gap = length(vec2((1. - dot(radial, hole.xz)) * 3.6, (vProfile.y - hole.y) * .72));
-  gap += (seam - .5) * .11;
-  if (hole.w > .001 && gap < hole.w * .25) discard;
-  glow += vec3(2.05, .48, .07) * hole.w * (1. - smoothstep(.012, .10, abs(gap - hole.w * .25)));
-}`,
-    // Smoke takes little light: a dark shape against the stone, a cold violet edge, the embers as the brightest thing on it.
-    after: 'outgoingLight = (outgoingLight - glow) * .095 + glow + vec3(.045, .025, .10) * pow(edge, 4.5) * (.35 + smoke * .65);'
-  });
-  const mesh = new THREE.Mesh(shadowGeometry(), skin);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  group.add(mesh);
-  const elbowL = uniforms.uElbowL.value, elbowR = uniforms.uElbowR.value;
-  const tipL = uniforms.uTipL.value, tipR = uniforms.uTipR.value, holes = uniforms.uHoles.value;
-  let focusX = 0, focusZ = 0, cast = null, lastCut = null, cutSlot = 0;
-  return {
-    group, materials: [skin], uniforms,
-    reset() { cast = lastCut = null; cutSlot = 0; for (const hole of holes) hole.w = 0; },
-    update(e, dt, tick, run) {
-      const k = Math.min(1, tick / (e.stateTicks || 1));
-      uniforms.uRise.value = e.state === 'wake' ? Math.min(1, tick / run.tuning.shadow.wake) : 1;
-      const tell = e.state === 'tell', strike = e.state === 'strike', recover = e.state === 'recover';
-      const attack = tell || strike || recover;
-      let bend = 0, hood = 0, open = 0;
-      const breathe = Math.sin(shared.uTime.value * 2.4) * .12;
-      elbowL.set(-2.1, 2.42, .18); elbowR.set(2.1, 2.42, .18);
-      tipL.set(-2.25, .91 + breathe, .8); tipR.set(2.25, .91 - breathe, .8);
-      if (tell && cast !== e.cast) {
-        cast = e.cast;
-        focusX = run.hero.x; focusZ = run.hero.z;
-        for (const mark of run.marks) if (mark.cast === cast) { focusX = mark.x; focusZ = mark.z; break; }
-      }
-      if (attack && e.move === 'slam') {
-        const raised = tell ? smoothstep(0, .45, k) * (1 - smoothstep(.90, 1, k)) : 0;
-        const down = tell ? smoothstep(.90, 1, k) : strike ? 1 : 1 - smoothstep(8, 41, tick);
-        const dx = focusX - e.x, dz = focusZ - e.z;
-        const z = Math.min(7, Math.max(1.4, dx * e.fx + dz * e.fz));
-        const x = Math.max(-2.2, Math.min(2.2, dx * e.fz - dz * e.fx));
-        bend = down * .58 - raised * .15;
-        elbowL.set(lerp(-2.1, x - 1.55, down), 2.42 + raised * 2.8 - down * .91, down * z * .58);
-        elbowR.set(lerp(2.1, x + 1.55, down), 2.42 + raised * 2.8 - down * .91, down * z * .58);
-        tipL.set(lerp(-2.25, x - .93, down), .91 + raised * 5.39 - down * .8, .8 + down * (z - .8));
-        tipR.set(lerp(2.25, x + .93, down), .91 + raised * 5.39 - down * .8, .8 + down * (z - .8));
-      } else if (attack && e.move === 'sweep') {
-        const extend = tell ? smoothstep(0, .31, k) : strike ? 1 : 1 - smoothstep(12, 46, tick);
-        const swing = tell ? smoothstep(.74, 1, k) * .72 : strike ? .74 : lerp(.74, 1, smoothstep(0, 14, tick));
-        const a = -2.18 + swing * 4.31, length = lerp(2.4, run.tuning.shadow.sweep.reach, extend);
-        elbowL.set(Math.sin(a - .37) * length * .60, lerp(2.42, .54, extend), Math.cos(a - .37) * length * .60);
-        tipL.set(Math.sin(a) * length, lerp(.91, .28, extend), Math.cos(a) * length);
-        tipR.set(lerp(2.25, 2.85, extend), .91 + extend * 2.75, .8 - extend * 1.73);
-        bend = extend * .34;
-      } else if (attack && e.move === 'last') {
-        const finish = 1 - smoothstep(9, 78, tick);
-        const reach = tell ? smoothstep(0, .62, k) : strike ? 1 : finish;
-        const close = tell ? smoothstep(.48, 1, k) : strike ? 1 : finish;
-        const h = run.hero, dx = h.x - e.x, dz = h.z - e.z;
-        const x = Math.max(-5, Math.min(5, dx * e.fz - dz * e.fx)), z = Math.max(1.4, dx * e.fx + dz * e.fz);
-        bend = reach * 1.18; hood = close;
-        const width = lerp(3.25, .31, close), forward = Math.min(z, 7.6);
-        elbowL.set(-2.1 - reach, 2.42 + reach * 1.18, forward * reach * .53);
-        elbowR.set(2.1 + reach, 2.42 + reach * 1.18, forward * reach * .53);
-        tipL.set(lerp(-2.25, x - width, reach), lerp(.91, 2.70 - close * 1.19, reach), lerp(.8, forward + .71, reach));
-        tipR.set(lerp(2.25, x + width, reach), lerp(.91, 2.70 - close * 1.19, reach), lerp(.8, forward + .71, reach));
-      } else if (e.state === 'tired') {
-        open = smoothstep(0, 14, tick) * (1 - smoothstep(e.stateTicks - 13, e.stateTicks, tick));
-        bend = open * .61;
-        tipL.set(-2.6, .22 + breathe, 1.05); tipR.set(2.6, .22 - breathe, 1.05);
-      }
-      uniforms.uOpen.value = open;
-      uniforms.uBend.value = bend;
-      uniforms.uHood.value = hood;
-      for (const hole of holes) hole.w = Math.max(0, hole.w - dt / 2.4);
-      const hit = fireCuts.get(e);
-      if (hit && hit !== lastCut) {
-        lastCut = hit;
-        const c = Math.cos(group.rotation.y), s = Math.sin(group.rotation.y);
-        holes[cutSlot++ % holes.length].set(hit.fz * s - hit.fx * c, 1.48 + .27 * hit.index, -hit.fx * s - hit.fz * c, 1);
-      }
-    }
-  };
-}
-
 function rig(parts, names, material) {
   const made = {};
   for (const [key, name, parent, at] of names) {
@@ -601,7 +398,14 @@ export function makeWarden(parts) {
 // A fighter of rigid parts is drawn as one skinned mesh: a draw for each part costs a phone more than the parts' triangles.
 const joined = (foe, key) => (skinParts(foe.group, foe.materials[0], key), foe);
 
-export async function makeFoes({ kinds, parts, files, ground }, breathe) {
+// The larger the body, the weaker its flash: a white giant would light the whole screen.
+const FLASH = { warden: .42, shadow: .012 };
+function flashOf(f, e, real) {
+  const flash = e.flash < 4 ? FLASH[e.type] ?? .9 : 0;
+  for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
+}
+
+export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
   const group = new THREE.Group(), live = new Map(), spare = {};
   let source;
   if (kinds.raider || kinds.shade) {
@@ -617,11 +421,12 @@ export async function makeFoes({ kinds, parts, files, ground }, breathe) {
   const meshes = { ...parts };
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
-    shade: () => makeRaider(source, meshes, true), shadow: makeShadow };
+    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue) };
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
     group.add(f.group);
+    if (f.world) group.add(f.world);
     return f;
   }
   for (const [type, count] of Object.entries(kinds)) {
@@ -630,6 +435,7 @@ export async function makeFoes({ kinds, parts, files, ground }, breathe) {
       await breathe();
       const f = makeBody(type);
       f.group.visible = false;
+      if (f.world) f.world.visible = false;
       spare[type].push(f);
     }
   }
@@ -637,13 +443,15 @@ export async function makeFoes({ kinds, parts, files, ground }, breathe) {
   function park(id, f) {
     f.group.visible = false;
     f.reset?.();
+    if (f.world) f.world.visible = false;
     spare[f.type].push(f);
     live.delete(id);
   }
   return {
     group, live,
     reset() { for (const [id, f] of live) park(id, f); },
-    update(run, mix, dt, real) {
+    event(e, run) { for (const f of live.values()) f.event?.(e, run); },
+    update(run, mix, dt, real, camera) {
       seen.clear();
       for (const e of run.enemies) seen.add(e.id);
       for (const [id, f] of live) if (!seen.has(id)) park(id, f);
@@ -653,20 +461,21 @@ export async function makeFoes({ kinds, parts, files, ground }, breathe) {
           f = spare[e.type].pop();
           if (!f) throw new Error(`Foe pool ran out of ${e.type}`);
           f.group.visible = true;
+          if (f.world) f.world.visible = true;
           live.set(e.id, f);
           f.yaw = Math.atan2(e.fx, e.fz);
         }
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix);
         const goal = Math.atan2(e.fx, e.fz), d = Math.atan2(Math.sin(goal - f.yaw), Math.cos(goal - f.yaw));
-        f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : 13) * dt));
+        f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
         f.group.position.set(x, ground(x, z) ?? f.group.position.y, z);
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
-        f.update(e, dt, e.stateTick + mix, run);
+        f.update(e, dt, e.stateTick + mix, run, camera);
+        if (e.type === 'shadow') { flashOf(f, e, real); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);
         f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
-        const flash = e.flash < 4 ? (e.type === 'warden' ? .42 : .9) : 0;
-        for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
+        flashOf(f, e, real);
       }
     }
   };

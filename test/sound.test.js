@@ -29,7 +29,7 @@ test('every event the sim can send has a sound or is silent on purpose', async (
 
   const movesByEnemy = {
     blob: ['blob'], raider: ['raider'], tusker: ['tusker'], warden: ['slam', 'sweep', 'stones'],
-    shade: ['shade'], shadow: ['slam', 'sweep', 'last']
+    shade: ['shade'], shadow: ['rake', 'back', 'crush', 'sweep', 'leap', 'rush', 'breath', 'pillars', 'last']
   };
   const flags = [false, true];
   for (const [type, sound] of Object.entries(SOUNDS)) {
@@ -72,6 +72,13 @@ test("the score's parts share one bar and no scene is empty but silence", async 
     const name = file.slice(0, -4), recipe = RECIPES[name] ?? PARTS[name];
     if (recipe) bytes -= Math.ceil(recipe.seconds * recipe.rate) * 4;
     bytes += Math.ceil(dataBytes / frameBytes / rate * 48000) * 4;
+  }
+  // An Ogg says at its end how many samples it holds, at its own rate.
+  for (const file of (await readdir(folder).catch(() => [])).filter(name => name.endsWith('.ogg'))) {
+    const data = await readFile(new URL(file, folder)), last = data.lastIndexOf('OggS'), head = data.indexOf('vorbis');
+    const samples = Number(data.readBigInt64LE(last + 6)), rate = data.readUInt32LE(head + 11), name = file.slice(0, -4), recipe = RECIPES[name] ?? PARTS[name];
+    if (recipe) bytes -= Math.ceil(recipe.seconds * recipe.rate) * 4;
+    bytes += Math.ceil(samples / rate * 48000) * 4;
   }
   assert.ok(bytes <= PCM_LIMIT, `${bytes} bytes of PCM exceed ${PCM_LIMIT / 1048576} MiB`);
 });

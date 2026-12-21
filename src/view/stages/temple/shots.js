@@ -8,6 +8,7 @@ import { ISLAND } from './layout.js';
 const TEMPLE = new THREE.Vector3(30, 44, -140);          // between the near towers and the dome, seen from the stairs
 const OPENING_RISE = Math.tan(5 * Math.PI / 180);
 const BOLT = 120;                                         // ticks the eye looks back after the lightning hits the stairs
+const BLAST = 46;                                         // ticks the eye stays on the Shadow when it is beaten
 const THROW = { x: 0, z: 1 };                             // the way of the throw, from the edge to the sea
 const swell = (t, a, b, c, d) => smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -68,11 +69,25 @@ export function makeShots() {
     } else if (step === 'shadow') {
       const shadow = run.enemies.find(e => e.type === 'shadow');
       if (shadow?.state === 'wake') {
-        // It rises: low and back, the hood filling the top of the picture.
+        // It rises: low and back, the crown filling the top of the picture.
         const k = clamp(shadow.stateTick / shadow.stateTicks, 0, 1);
         want = .9 * swell(k, 0, .12, .85, 1);
         at.set(hero.x + (hero.x - shadow.x) * .35, hero.y + 1.0, hero.z + (hero.z - shadow.z) * .35 + 1.5);
-        to.set(shadow.x, hero.y + 2 + 4.5 * smoothstep(.1, .8, k), shadow.z);
+        to.set(shadow.x, hero.y + 1.1 + 2.6 * smoothstep(.36, .8, k), shadow.z);
+        lens = 42;
+      } else if (shadow?.state === 'roar') {
+        // It rages: the eye drops low before it and looks up at the burning crown.
+        const k = clamp(shadow.stateTick / shadow.stateTicks, 0, 1);
+        want = .8 * swell(k, 0, .14, .82, 1);
+        const sx = shadow.x - hero.x, sz = shadow.z - hero.z, d = Math.hypot(sx, sz) || 1, back = Math.max(0, 7.5 - d);
+        at.set(hero.x - sx / d * back + sz / d * 1.6, hero.y + .9, hero.z - sz / d * back - sx / d * 1.6);
+        to.set(shadow.x, hero.y + 3.3, shadow.z);
+        lens = 46;
+      } else if (shadow?.state === 'kneel' && shadow.stateTick < 70) {
+        want = .6 * swell(shadow.stateTick, 0, 14, 44, 70);
+        const sx = shadow.x - hero.x, sz = shadow.z - hero.z, d = Math.hypot(sx, sz) || 1, back = Math.max(0, 6 - d);
+        at.set(hero.x - sx / d * back + sz / d * 2.2, hero.y + 1.3, hero.z - sz / d * back - sx / d * 2.2);
+        to.set(shadow.x, hero.y + 1.7, shadow.z);
         lens = 42;
       } else if (shadow && shadow.move === 'last' && (shadow.state === 'tell' || shadow.state === 'strike')) {
         // The last blow, slowly: low behind the hero's shoulder, both of them in the picture.
@@ -87,16 +102,26 @@ export function makeShots() {
       // the water the eye sees him fall, and the temple's lights die above him.
       // A cut, not a move, between the two: a camera sliding past under him would lose him.
       const wide = t > 170 ? 1 : 0, near = smoothstep(300, 430, t);
+      const beaten = story.end === 'won' && t < BLAST ? run.enemies.find(e => e.type === 'shadow') : null;
       want = 1;
       const from = story.from ?? hero, dx = SPOTS.sea.x - from.x, dz = SPOTS.sea.z - from.z, d = Math.hypot(dx, dz) || 1;
       THROW.x = dx / d;
       THROW.z = dz / d;
-      if (!wide) {
+      if (beaten) {
+        // The hero has won: from the side, the sword in its chest, the fires breaking out, and he is thrown.
+        const bx = from.x - beaten.x, bz = from.z - beaten.z, b = Math.hypot(bx, bz) || 1, side = bx * dz - bz * dx > 0 ? 1 : -1;
+        at.set(beaten.x + bx / b * 2.4 + bz / b * side * 8.4, from.y + 1.5, beaten.z + bz / b * 2.4 - bx / b * side * 8.4);
+        to.set(beaten.x + bx / b * 1.2, from.y + 2.1, beaten.z + bz / b * 1.2);
+        lens = 46;
+      } else if (!wide) {
         // Close beside him as he goes over: the eye rides along at his side, looking down past him to the sea, so he
         // fills the picture and the Shadow stays behind the eye.
         // A tall screen is narrow: the eye stands further off and opens up. (Reduced motion: the still picture below.)
         const tall = typeof innerWidth === 'number' && innerWidth < innerHeight, back = tall ? 4.4 : 2.4, side = tall ? 3.6 : 2.3;
         at.set(hero.x - THROW.x * back + THROW.z * side, hero.y + 1.5, hero.z - THROW.z * back - THROW.x * side);
+        // The Shadow stands close to where it struck: the eye keeps out of its body.
+        const foe = run.enemies.find(e => e.type === 'shadow'), fx = foe ? at.x - foe.x : 9, fz = foe ? at.z - foe.z : 0, gap = Math.hypot(fx, fz) || 1;
+        if (gap < 4) { at.x += fx / gap * (4 - gap); at.z += fz / gap * (4 - gap); }
         // At first he rises with the blow: the eye looks level with him, then down past him as he drops.
         to.set(hero.x + THROW.x * 1.5, hero.y - .9 * smoothstep(20, 90, t), hero.z + THROW.z * 1.5);
         lens = tall ? 64 : 50;

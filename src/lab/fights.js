@@ -35,10 +35,13 @@ const exercise = (type, move, details, seen = [`${type}:${move}`]) => ({ ...sing
 function shadow(move, standalone = false) {
   return { setup(options) {
     const run = createRun({ ...options, level: 'temple', step: 'shadow' });
-    if (move || standalone) placeHero(run, 51, -140);
-    if (move) run.enemies[0].move = move;
+    // The second and third claw of a row are struck at a hero who is close.
+    if (move || standalone) placeHero(run, 51, ['back', 'crush'].includes(move) ? -143 : -140);
+    const [enemy] = run.enemies;
+    if (move === 'last') run.story.flame = 0;
+    if (move) Object.assign(enemy, { next: move, phase: move === 'pillars' ? 2 : 1 });
     return run;
-  }, win, ...(move ? { seen: [`shadow:${move}`] } : {}), shadow: true };
+  }, win, limit: 200 * 60, ...(move ? { seen: [`shadow:${move}`] } : {}), shadow: true };
 }
 
 export const FIGHTS = {
@@ -68,9 +71,7 @@ export const FIGHTS = {
   'warden-sweep': exercise('warden', 'sweep', { move: 'sweep' }),
   'warden-stones': exercise('warden', 'stones', { move: 'stones' }, ['warden:stones', 'warden:tired']),
   'shade-cut': { ...exercise('shade', 'shade', { gap: 1.45 }), limit: 15 * 60 },
-  'shadow-slam': shadow('slam'),
-  'shadow-sweep': shadow('sweep'),
-  'shadow-last': shadow('last')
+  ...Object.fromEntries(['rake', 'back', 'crush', 'sweep', 'leap', 'rush', 'breath', 'pillars', 'last'].map(move => [`shadow-${move}`, shadow(move)]))
 };
 
 function timeOf(run) {
@@ -90,7 +91,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   const run = fight.setup({ seed, tuning, loadout }), memory = newMemory(seed), inspector = createInspector(run);
   const player = fight.travel ? travel(bot) : BOTS[bot];
   let seconds = 0, given = 0, threat = 0, won = false;
-  let shadowBlows = 0, shadowMisses = 0;
+  const blows = new Map();                                 // each blow of the Shadow: did it land
   for (let i = 0; i < (fight.limit ?? FIGHT_LIMIT) && run.status !== 'down'; i++) {
     const input = player(run, memory);
     let events;
@@ -105,8 +106,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     for (const event of events) {
       if (event.type === 'hit' || event.type === 'dashHit' || event.type === 'windHit') given++;
       if (event.type === 'strike' && event.enemyType === 'shadow') {
-        shadowBlows++;
-        if (!events.some(e => e.type === 'hurt' && e.cast === event.cast)) shadowMisses++;
+        blows.set(event.cast, blows.get(event.cast) || events.some(e => e.type === 'hurt' && e.cast === event.cast));
       }
     }
     if (fight.win(run, events)) {
@@ -115,7 +115,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     }
   }
   return { won, seconds, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
-    faults: inspector.faults, seen: inspector.seen, shadowBlows, shadowMisses, tick: run.tick };
+    faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', tick: run.tick };
 }
 
 export function playLevel(level, bot, seed) {
@@ -143,9 +143,12 @@ export function limitsOf(scenario, bot, seed, result) {
   const add = text => limits.push({ scenario, bot, seed, tick: result.tick, text });
   if (fight) {
     if (bot === 'careful' && !result.won) add('Careful did not win');
-    if (bot === 'careful' && (fight.temple || fight.shadow || scenario.startsWith('shade')) && result.taken > 2) {
+    if (bot === 'careful' && (fight.temple || scenario.startsWith('shade')) && result.taken > 2) {
       add(`Careful took ${result.taken} hits`);
     }
+    // Every blow of the Shadow can be dodged, so the bot that sees them all beats it; the ones that do not look never do.
+    if (fight.shadow && scenario !== 'shadow-last' && bot === 'careful' && !result.beaten) add('Careful did not beat the Shadow');
+    if (fight.shadow && ['idle', 'masher', 'chaser', 'circler', 'clumsy'].includes(bot) && result.beaten) add(`${bot} beat the Shadow`);
     if (fight.shadow && bot === 'idle' && (!result.shadowBlows || result.shadowMisses)) {
       add(`${result.shadowMisses} of ${result.shadowBlows} Shadow blows missed a stationary hero`);
     }
@@ -153,7 +156,7 @@ export function limitsOf(scenario, bot, seed, result) {
     if (!result.won) add(`${bot} did not finish`);
     const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
     if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
-    if (scenario === 'temple' && result.taken > 2) add(`${bot} took ${result.taken} hits in total`);
+    if (scenario === 'temple' && result.taken > 3) add(`${bot} took ${result.taken} hits in total`);
   }
   return limits;
 }

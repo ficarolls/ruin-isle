@@ -6,7 +6,9 @@ import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../leve
 import { goalOf } from './places.js';
 import { directions, REACTION } from './dodge.js';
 
-const open = ['recover', 'dizzy', 'tired', 'flinch'];
+// How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
+const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
+const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel'];
 
 export function newMemory(seed = 1) {
   return { random: seed >>> 0, calls: 0, noticed: {}, misses: 0, inGap: false, look: 0 };
@@ -42,9 +44,8 @@ function marksSeen(run, memory, style) {
   const noticed = {};
   for (const mark of run.marks) {
     if (mark.done) continue;
-    noticed[mark.cast] = memory.noticed[mark.cast] ?? (style === 'clumsy'
-      ? draw(memory) < .25 ? -1 : 19 + Math.floor(draw(memory) * 12)
-      : REACTION);
+    noticed[mark.cast] = memory.noticed[mark.cast] ?? (style === 'careful' ? REACTION
+      : draw(memory) < EYES[style].miss ? -1 : EYES[style].from + Math.floor(draw(memory) * EYES[style].spread));
   }
   memory.noticed = noticed;
   return run.marks.filter(mark => !mark.done && !mark.forced && noticed[mark.cast] >= 0 && mark.t >= noticed[mark.cast]);
@@ -128,14 +129,10 @@ function rush(run, enemy, memory, style) {
 
 function fight(run, enemy, memory, style) {
   const { hero, tuning } = run;
-  const careful = style === 'careful';
+  const careful = style === 'careful' || style === 'skilled';
   const marks = careful || style === 'clumsy' ? marksSeen(run, memory, style) : [];
   const evade = marks.length && dodge(run, marks, memory);
   if (evade) return evade;
-  if (enemy.type === 'shadow' && (careful || style === 'clumsy')) {
-    // Give the large marks space on all sides and let the scripted duel finish.
-    return marks.length ? {} : toward(hero, { x: 51, z: -140 }, .9);
-  }
   if (!careful) {
     if (style === 'clumsy' && memory.calls % 31 === 0 && draw(memory) < .35) memory.look = 6 + Math.floor(draw(memory) * 12);
     if (style === 'clumsy' && memory.look > 0) {
@@ -280,7 +277,7 @@ function player(style, walks, explorer = false) {
     memory.calls++;
     let order = {};
     if (run.status === 'play' && style !== 'idle') {
-      const enemy = nearest(run, style === 'careful');
+      const enemy = nearest(run, style === 'careful' || style === 'skilled');
       if (enemy) order = fight(run, enemy, memory, style);
       else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);
     }
@@ -291,6 +288,8 @@ function player(style, walks, explorer = false) {
 
 export const BOT_NAMES = ['idle', 'masher', 'chaser', 'circler', 'dasher', 'clumsy', 'careful'];
 export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name, false)]));
+// A practised person: sees nearly every warning, but not at once. The measure of how hard the Shadow is.
+BOTS.skilled = player('skilled', false);
 BOTS.walker = player('careful', true);
 // Knows the way to the meadow's secrets: a meadow bot, it walks the level like the walker once they are found.
 BOTS.explorer = player('careful', true, true);

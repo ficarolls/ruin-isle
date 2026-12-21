@@ -53,6 +53,7 @@ function dispose(roots, uploaded) {
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const SHADOW_SHAKE = { rake: .3, back: .3, crush: .8, leap: 1.1, rush: .5, sweep: .45, breath: .6, pillars: .45, last: 1.2 };
 // A message, not a timer: timers of a page in the background run once a second.
 const channel = new MessageChannel(), waiting = [];
 channel.port1.onmessage = () => waiting.shift()();
@@ -229,7 +230,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
       nextHero = await makeHero(files.hero, parts.h_blade, nextStage.ground, breathe);
-      nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground }, breathe);
+      nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue }, breathe);
     } catch (error) {
       const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
@@ -289,7 +290,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
     hero.update(run, at.x, at.y, at.z, dt, real, mix);
-    foes.update(run, mix, dt, real);
+    foes.update(run, mix, dt, real, camera);
     const side = Math.sqrt(scale);
     frame.width = Math.max(1, Math.floor(tier.w * side));
     frame.tall = Math.max(1, Math.floor(tier.h * side));
@@ -668,13 +669,20 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     },
     event(e, run, calmly) {
       effects.event(e, run);
+      foes.event(e, run);
       stage.event(e, run, calmly);
       const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - run.hero.x, e.z - run.hero.z) / 16);
       switch (e.type) {
         case 'hit': rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); break;
         case 'hurt': hero.hurt(); rig.shake(.6); break;
         case 'ward': if (e.ended) hero.hurt(); break;
-        case 'strike': if (e.enemyType === 'warden') rig.shake(e.move === 'stones' ? .4 : .75 * near); break;
+        case 'strike':
+          if (e.enemyType === 'warden') rig.shake(e.move === 'stones' ? .4 : .75 * near);
+          else if (e.enemyType === 'shadow') rig.shake(SHADOW_SHAKE[e.move] * near);
+          break;
+        case 'roar': rig.shake(1.1); break;
+        case 'kneel': rig.shake(.7); break;
+        case 'slain': rig.shake(1.4); break;
         case 'stone': rig.shake(.4 * near); break;
         case 'crash': rig.shake(.5 * near); break;
         case 'bolt': rig.shake(.9); break;

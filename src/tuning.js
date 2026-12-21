@@ -19,9 +19,19 @@ export const TUNING = {
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   shadow: {
-    hp: 400, radius: 1.1, speed: 2.4, range: 7, leash: 9, wake: 360, recover: 48, tired: 210, vulnerable: 1.5,
-    slam: { tell: 66, reach: 2.5, reaction: 30 }, sweep: { tell: 66, reach: 9 },
-    last: { tell: 60, reach: 3, pace: .35 }, tries: 3
+    hp: 2000, radius: 1.1, speed: 2.6, stride: 4.6, leash: 10.5, wake: 360, recover: 20, chain: 4, link: .35, vulnerable: 1.5, reaction: 26,
+    // Each blow it lands puts out a part of the sword's fire; with the fire out it breaks the sword.
+    flame: 5, roar: 100, kneel: 600, rage: { speed: 1.25, tell: .75, link: .85 },
+    // near, far: how far the hero may be; short: how far ahead of the body the blow lands; open: how long it stands open after it.
+    rake: { tell: 42, reach: 3.5, arc: 140, step: 1.4, far: 4.2, weight: 4 },
+    back: { tell: 28, reach: 3.5, arc: 140, step: 1.2, far: 5 },
+    crush: { tell: 36, reach: 2.6, short: 2, step: 1.2, far: 5.5, open: 72 },
+    sweep: { tell: 50, reach: 9, far: 7, weight: 1.6 },
+    leap: { tell: 50, reach: 2.8, short: 1.4, step: 12, far: 14, weight: 2, open: 51 },
+    rush: { tell: 48, width: .95, claw: 2.6, short: 1.6, step: 9, near: 3.6, far: 11, weight: 3, open: 56 },
+    breath: { tell: 50, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 },
+    pillars: { times: [74, 90, 106, 122], reach: 1.5, spread: 3.2, far: 14, weight: 3, phase: 2, open: 54 },
+    last: { tell: 60, reach: 3, short: 1.9, pace: .35 }
   },
   temple: {
     crumble: { trigger: -62, speed: 4.4, lead: 5, safe: 3 },

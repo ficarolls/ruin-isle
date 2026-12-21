@@ -369,6 +369,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   fracture.visible = false;
   hand.add(fracture);
   const flame = makeFlame();
+  let blaze = 1;
   hand.add(flame);
   gripIn(bones, hand);
   const palm = bones[BONE.hand];
@@ -539,7 +540,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       broken.value = fire && run.story.sword === 'broken' ? 1 : 0;
       fracture.visible = !!broken.value;
       sword.castShadow = !broken.value;
-      flame.visible = fire && run.story.sword === 'burning' && group.visible && !fallen;
+      // In the duel with the Shadow each blow it lands puts out a part of the fire: it burns lower on the blade.
+      const left = run.story.flame === undefined ? 1 : run.story.flame / run.tuning.shadow.flame;
+      blaze = Math.abs(left - blaze) > .9 ? left : ease(blaze, left, 5, dt);
+      flame.scale.set(.55 + .45 * blaze, .16 + .84 * blaze, .55 + .45 * blaze);
+      flame.position.y = .17 * (1 - flame.scale.y);
+      flame.visible = fire && run.story.sword === 'burning' && group.visible && !fallen && blaze > .03;
       hot = ease(hot, h.state === 'strike' && h.strikePhase !== 'recovery' ? 1 : 0, 14, dt);
       steel.userData.uniforms.uHot.value = hot;
       const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
@@ -552,7 +558,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         hand.getWorldQuaternion(pose.rotation);
         if (bladePoses.get(h) !== pose) bladePoses.set(h, pose);
         const t = shared.uTime.value;
-        uFire.set(pose.light.x, pose.light.y, pose.light.z, 1.24 + Math.sin(t * 17) * .105 + Math.sin(t * 29.8) * .055);
+        uFire.set(pose.light.x, pose.light.y, pose.light.z, (1.24 + Math.sin(t * 17) * .105 + Math.sin(t * 29.8) * .055) * (.35 + .65 * blaze));
       } else if (run.stepName === 'fall' && run.story.sword === 'broken' && group.visible) {
         // The broken blade still glows in his hand as he falls, and goes out before the sea: the last warm thing.
         hand.localToWorld(pose.light.set(0, .35, 0));
