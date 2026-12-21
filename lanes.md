@@ -63,3 +63,7 @@
 - 2026-12-20T23:52:03Z Ticked 1.1, 4.6, 9.1-9.3 in #27 (97affc8), CI pass. Whole floor on bbdde5e green. #18 body rewritten. Perf-gate comments on #21/#23/#27. All four PRs ready. Merge waits for the person.
 - 2026-12-20T23:53:05Z main moved 16 commits (sound fetch at once/Ogg, phone tier 0, bench splits). Test merge of origin/main into integration (88d09d6): no conflicts, npm test 116/116; listen/fights/build/smoke/check running.
 - 2026-12-21T00:11:39Z main-merge floor on 88d09d6: listen/fights/build/smoke/check all exit 0.
+- 2026-12-21T09:49:15Z Person said merge. Merged #23 -> living-meadow, retargeted+merged #27, merged living-meadow into #21 (tree == tested bbdde5e + ticks), merged #21. living-meadow: main merged x3 (16 commits; #32 new hero; #33 docs, decisions.md conflict kept both), OpenSpec archived (4 main specs), full floor green on f50854d, docs-only after. #18 merged to main as 911bb9d. Remote branches deleted. Lane threads archived. Publish Game run on 911bb9d in progress.
+## Closure
+- Known limits: no iPhone/Safari measured (author runs /?lab=bench); no human playtest; pc-slow meadow slightly more missed frames (accepted); camera on sea stones looks along the jump; west cliff fish heard not seen; masher/chaser meadow 17/20 after 10-gift pool; dash hint stays long and hero pokes open chest (pre-existing).
+- Friction: local Chromium smoke flaky under load; benches noisy at 0.2 ms, triangle/draw counts were the reliable evidence; main moved 3 times during closure.

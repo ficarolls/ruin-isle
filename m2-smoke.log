@@ -1,0 +1,46 @@
+
+> smoke
+> uv run --no-project --with playwright==1.66.0 python tools/smoke.py
+
+chromium-probe: OK
+chromium-boot: OK
+chromium-ftue: OK
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 49936)
+Traceback (most recent call last):
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 672, in __init__
+    super().__init__(*args, **kwargs)
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 436, in handle
+    self.handle_one_request()
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 424, in handle_one_request
+    method()
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 679, in do_GET
+    self.copyfile(f, self.wfile)
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 878, in copyfile
+    shutil.copyfileobj(source, outputfile)
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\shutil.py", line 204, in copyfileobj
+    fdst_write(buf)
+  File "C:\Users\ficac\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+ConnectionAbortedError: [WinError 10053] An established connection was aborted by the software in your host machine
+----------------------------------------
+chromium-keys: OK
+chromium-sound: OK
+chromium-pause: OK
+chromium-speed: OK
+chromium-chest: OK
+chromium-lab: OK
+webkit-probe: OK
+webkit-boot: OK
+webkit-ftue: OK
+webkit-keys: OK
+webkit-sound: no Web Audio in this browser, only silence was proven
+webkit-sound: OK
+webkit-pause: OK
+webkit-speed: OK

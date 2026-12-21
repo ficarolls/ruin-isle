@@ -1,0 +1,38 @@
+  keys: grass at 0.0 s, hearts 5
+  keys: puzzle at 25.0 s, hearts 5
+  keys: court at 38.4 s, hearts 5
+  keys: warden at 81.9 s, hearts 5
+  keys: end at 150.1 s, hearts 5
+PASS keys {"line": [["grass", 0.0], ["puzzle", 25.0], ["court", 38.4], ["warden", 81.9], ["end", 150.1]], "seconds": 157, "stats": {"ticks": 8907, "hitsTaken": 5, "deaths": 1, "strikes": 71}, "cards": ["storm", "fleet"], "frames": {"grass": {"p95": 16.899999618530273, "p99": 99.9000015258789, "calls": 90, "triangles": 1333834, "level": 2}, "puzzle": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 83, "triangles": 1109542, "level": 2}, "court": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 88, "triangles": 559988, "level": 2}, "warden": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 67, "triangles": 527972, "level": 2}, "end": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 58, "triangles": 391500, "level": 2}}, "solved": true}
+  pad: grass at 0.0 s, hearts 5
+  pad: puzzle at 20.1 s, hearts 5
+  pad: court at 33.4 s, hearts 5
+  pad: warden at 78.5 s, hearts 5
+  pad: end at 112.0 s, hearts 5
+PASS pad {"line": [["grass", 0.0], ["puzzle", 20.1], ["court", 33.4], ["warden", 78.5], ["end", 112.0]], "seconds": 119, "stats": {"ticks": 6627, "hitsTaken": 0, "deaths": 0, "strikes": 71}, "cards": ["storm", "ember"], "frames": {"grass": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 91, "triangles": 1669372, "level": 3}, "puzzle": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 84, "triangles": 1323358, "level": 3}, "court": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 88, "triangles": 638318, "level": 3}, "warden": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 60, "triangles": 512930, "level": 3}, "end": {"p95": 17.100000381469727, "p99": 18.200000762939453, "calls": 56, "triangles": 435056, "level": 3}}, "solved": true}
+  touch: grass at 0.0 s, hearts 5
+  touch: puzzle at 33.0 s, hearts 4
+  touch: court at 49.4 s, hearts 5
+  touch: warden at 87.1 s, hearts 5
+  touch: end at 114.8 s, hearts 5
+PASS touch {"line": [["grass", 0.0], ["puzzle", 33.0], ["court", 49.4], ["warden", 87.1], ["end", 114.8]], "seconds": 122, "stats": {"ticks": 6735, "hitsTaken": 1, "deaths": 0, "strikes": 70}, "cards": ["fleet", "wind"], "frames": {"grass": {"p95": 33.400001525878906, "p99": 150, "calls": 71, "triangles": 474329, "level": 0}, "puzzle": {"p95": 45.099998474121094, "p99": 166.5, "calls": 68, "triangles": 408097, "level": 0}, "court": {"p95": 33.20000076293945, "p99": 50, "calls": 71, "triangles": 324299, "level": 0}, "warden": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 44, "triangles": 272511, "level": 0}, "end": {"p95": 16.799999237060547, "p99": 16.899999618530273, "calls": 39, "triangles": 250817, "level": 0}}, "solved": true}
+PASS camera mouse {"pointerLockGranted": true}
+PASS camera pad and lost controller {}
+PASS camera touch {}
+PASS focus and hidden tab {}
+PASS held keys and cards {}
+PASS temple {"seconds": 94.8, "stats": {"ticks": 5310, "hitsTaken": 8, "deaths": 0, "strikes": 32}}
+PASS temple_touch {"seconds": 26.8, "stats": {"ticks": 1510, "hitsTaken": 0, "deaths": 0, "strikes": 1}}
+PASS ftue {"states": ["loading", "prologue", "water", "shore", "menu"]}
+PASS skip {}
+PASS second {"states": ["loading", "menu"], "music": 0.6}
+PASS menu keys and pad {}
+PASS menu touch 390x844 {}
+PASS menu touch 844x390 {}
+  keys: grass at 0.0 s, hearts 5
+  keys: puzzle at 19.9 s, hearts 5
+  keys: puzzle at 0.0 s, hearts 5
+  keys: court at 13.3 s, hearts 5
+PASS pause {"checkpoint": "court"}
+PASS lost {"state": "playing", "step": "puzzle", "reloads": 1}
+PASS reloads {}
