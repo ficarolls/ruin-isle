@@ -25,9 +25,16 @@ export function dropPresses(run) {
   run.buffer = { strike: false, dash: false, jump: 0 };
 }
 
-export function offer(run, events) {
+export function dropHeart(run, id, { x, z }, events) {
+  run.pickups.push({ id, x, z, until: run.tick + run.tuning.pickup.life });
+  events.push({ type: 'heartDrop', id, x, z });
+}
+
+/** Opens the choice of three gifts from `chest`; a place may narrow the `pool` to the gifts that can still do something. */
+export function offer(run, events, chest = 'small', pool = run.gifts) {
   run.status = 'choosing';
-  run.offer = deal(run.seed, run.cards);
+  run.offerFrom = chest;
+  run.offer = deal(run.seed, run.cards, chest, pool);
   dropPresses(run);
   events.push({ type: 'offer' });
 }

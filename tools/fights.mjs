@@ -2,20 +2,22 @@ import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { BOTS, BOT_NAMES } from '../src/lab/bots.js';
-import { FIGHTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
+import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
 import { LEVELS } from '../src/levels/index.js';
 
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
-const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--json FILE] [--quick]';
+// The explorer knows the meadow's secrets: it plays the meadow only, unless --bot names it.
+const botsFor = (opts, level) => opts.namedBots || !LEVELS[level].secretChests?.length ? opts.levelBots : [...opts.levelBots, 'explorer'];
+const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick]';
 
 function options(args) {
-  const opts = { seedCount: 20, fights: Object.keys(FIGHTS), bots: BOT_NAMES };
+  const opts = { seedCount: 20, fights: Object.keys(FIGHTS), bots: BOT_NAMES, loadouts: Object.keys(LOADOUTS) };
   let selected, allLevels = false, levelBots;
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (key === '--quick') opts.quick = true;
     else if (key === '--levels') allLevels = true;
-    else if (['--seeds', '--fight', '--bot', '--json'].includes(key)) {
+    else if (['--seeds', '--fight', '--bot', '--json', '--loadout'].includes(key)) {
       const value = args[++i];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${key}`);
       if (key === '--seeds') {
@@ -23,6 +25,10 @@ function options(args) {
         if (!Number.isSafeInteger(opts.seedCount) || opts.seedCount < 1) throw new Error('Seed count must be a positive integer');
         opts.explicitSeeds = true;
       } else if (key === '--json') opts.file = value;
+      else if (key === '--loadout') {
+        if (!Object.hasOwn(LOADOUTS, value)) throw new Error(`Unknown loadout ${value}: use ${Object.keys(LOADOUTS).join(', ')}`);
+        opts.loadouts = [value];
+      }
       else {
         const table = key === '--fight' ? { ...FIGHTS, ...LEVELS } : BOTS;
         const names = [...new Set(value.split(','))];
@@ -36,7 +42,11 @@ function options(args) {
   opts.levels = selected?.filter(name => Object.hasOwn(LEVELS, name)) ?? [];
   if ((!selected && !levelBots) || allLevels) opts.levels = Object.keys(LEVELS);
   opts.levelBots = levelBots ?? travelling;
+  opts.namedBots = Boolean(levelBots);
   if (opts.quick && !opts.explicitSeeds) opts.seedCount = 3;
+  if (opts.loadouts.length === 1 && !loadoutFights(opts).length) {
+    throw new Error(`--loadout needs one of the loadout fights: ${LOADOUT_FIGHTS.join(', ')}`);
+  }
   return opts;
 }
 
@@ -50,8 +60,11 @@ const fmt = n => n.toFixed(1);
 const span = ({ median, min, max }) => `${fmt(median)} [${fmt(min)}–${fmt(max)}]`;
 const seeds = n => Array.from({ length: n }, (_, i) => i + 1);
 
+const LOADOUT_FIGHTS = ['court-wave-1', 'court-wave-2', 'story-warden'];
+const loadoutFights = opts => opts.fights.filter(name => LOADOUT_FIGHTS.includes(name));
+
 function runFights(opts, numbers) {
-  const fights = [], levels = [], faults = [], limits = [], seen = {}, missing = [];
+  const fights = [], levels = [], loadouts = [], faults = [], limits = [], seen = {}, missing = [];
   function store(result, scenario, bot, seed) {
     for (const fault of result.faults) faults.push({ scenario, bot, seed, ...fault });
     for (const [key, hits] of Object.entries(result.seen ?? {})) seen[key] = (seen[key] ?? 0) + hits;
@@ -70,7 +83,7 @@ function runFights(opts, numbers) {
   }
 
   for (const level of opts.levels) {
-    for (const bot of opts.levelBots) {
+    for (const bot of botsFor(opts, level)) {
       const runs = numbers.map(seed => {
         const r = playLevel(level, bot, seed);
         store(r, level, bot, seed);
@@ -80,7 +93,19 @@ function runFights(opts, numbers) {
       levels.push({ level, bot, runs });
     }
   }
-  return { seedCount: opts.seedCount, fights, levels, seen, missing, faults, limits };
+  // Fixed loadouts isolate the effect of gifts at the three main meadow battles.
+  for (const name of loadoutFights(opts)) {
+    for (const bot of opts.bots) for (const count of opts.loadouts) {
+      const loadout = LOADOUTS[count];
+      const runs = numbers.map(seed => {
+        const r = playFight(name, bot, seed, { loadout });
+        store(r, `${name} --loadout ${count}`, bot, seed);
+        return { seed, ...r };
+      });
+      loadouts.push({ name, bot, count: Number(count), runs });
+    }
+  }
+  return { seedCount: opts.seedCount, fights, levels, loadouts, seen, missing, faults, limits };
 }
 
 function summarize(report) {
@@ -100,6 +125,12 @@ function summarize(report) {
     row.wins = row.runs.filter(r => r.won).length;
     row.total = measure(row.runs.map(r => r.seconds));
     row.beats = Object.fromEntries(LEVELS[row.level].steps.map(step => [step, measure(row.runs.map(r => r.beats[step]))]));
+    const secrets = LEVELS[row.level].secretChests ?? [];
+    if (row.bot === 'explorer') row.secrets = row.runs.filter(r => secrets.every(c => r.found.includes(c.name))).length;
+  }
+  for (const row of report.loadouts) {
+    row.wins = row.runs.filter(r => r.won).length;
+    row.taken = mean(row.runs.map(r => r.taken));
   }
   return report;
 }
@@ -116,7 +147,8 @@ function runWorker(opts, numbers) {
 }
 
 async function runMatrix(opts) {
-  const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.fights.length * opts.bots.length + opts.levels.length * opts.levelBots.length);
+  const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.fights.length * opts.bots.length + opts.levels.reduce((sum, level) => sum + botsFor(opts, level).length, 0) +
+    loadoutFights(opts).length * opts.bots.length * opts.loadouts.length);
   const lanes = work < 1000 ? 1 : Math.min(4, numbers.length, availableParallelism());
   if (lanes < 2) return summarize(runFights(opts, numbers));
   // Run distinct seeds on each thread and restore seed order before counting coverage.
@@ -124,7 +156,7 @@ async function runMatrix(opts) {
     Math.floor(i * numbers.length / lanes), Math.floor((i + 1) * numbers.length / lanes)));
   const [report, ...rest] = await Promise.all(groups.map(group => runWorker(opts, group)));
   for (const other of rest) {
-    for (const key of ['fights', 'levels']) report[key].forEach((row, i) => row.runs.push(...other[key][i].runs));
+    for (const key of ['fights', 'levels', 'loadouts']) report[key].forEach((row, i) => row.runs.push(...other[key][i].runs));
     report.faults.push(...other.faults);
     report.limits.push(...other.limits);
     for (const [key, count] of Object.entries(other.seen)) report.seen[key] = (report.seen[key] ?? 0) + count;
@@ -139,7 +171,15 @@ function print(report) {
   if (levels.length) console.log('\nBeats in seconds, median [min–max]');
   for (const row of levels) {
     const cells = Object.entries(row.beats).map(([name, time]) => `${name} ${span(time)}`);
-    console.log(`${row.level.padEnd(7)} ${row.bot.padEnd(8)} ${row.wins}/${seedCount}  ${cells.join('  ')}  total ${span(row.total)}`);
+    const secrets = row.secrets === undefined ? '' : `  all secrets ${row.secrets}/${seedCount}`;
+    console.log(`${row.level.padEnd(7)} ${row.bot.padEnd(8)} ${row.wins}/${seedCount}  ${cells.join('  ')}  total ${span(row.total)}${secrets}`);
+  }
+  if (report.loadouts.length) {
+    console.log('\nFixed gift loadouts (wins and mean damage in hearts)');
+    for (const count of [...new Set(report.loadouts.map(row => row.count))]) {
+      const runs = report.loadouts.filter(row => row.count === count).flatMap(row => row.runs);
+      console.log(`  ${count} gifts: ${runs.filter(r => r.won).length}/${runs.length} wins, ${fmt(mean(runs.map(r => r.taken)))} damage`);
+    }
   }
   console.log('\nMoves seen');
   for (const [key, count] of Object.entries(seen).sort()) if (!key.includes('>')) console.log(`  ${key} ${count}`);

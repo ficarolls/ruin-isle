@@ -1,3 +1,5 @@
+import { seeded } from './cards.js';
+import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
 import { groundOf } from './levels/ground.js';
 
@@ -24,7 +26,7 @@ export function clearRay(run, a, b, skip, padding = 0) {
   if (length <= 1e-8) return true;
   const { fx, fz } = facingToward(a, b);
   return groundOf(run).raycast(a.x, a.z, fx, fz, length, run.gates, skip) === length &&
-    run.solids.every(c => rayDisc(a.x, a.z, fx, fz, length, c, c.r) >= length);
+    run.solids.every(c => skip?.includes(c.id) || skip?.includes(c.name) || rayDisc(a.x, a.z, fx, fz, length, c, c.r) >= length);
 }
 
 export function touches(mark, target, radius) {
@@ -70,6 +72,8 @@ function release(run, e) {
   run.marks = run.marks.filter(mark => mark.enemyId !== e.id);
 }
 
+const FOE_SALT = 0x78f5bd19;
+
 export function damage(run, e, amount, events, fire) {
   const damage = amount * (e.state === 'tired' ? run.tuning[e.type].vulnerable : 1);
   e.hp = Math.max(e.type === 'shadow' ? 1 : 0, e.hp - damage);
@@ -79,6 +83,10 @@ export function damage(run, e, amount, events, fire) {
     e.burn = 0;
     state(e, 'dead', run.tuning.enemy.corpse);
     events.push({ type: 'kill', ...eventEnemy(e), ...position(e), ...fire });
+    if (run.cards.includes('luck') && run.hero.hearts < run.hero.maxHearts &&
+      seeded(run.seed, FOE_SALT + e.id)() < run.tuning.cards.luckFoe) {
+      dropHeart(run, 'foe:' + e.id, e, events);
+    }
   }
   return damage;
 }

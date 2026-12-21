@@ -81,11 +81,13 @@ function threatOf(run) {
   return run.marks.some(mark => !mark.done && touches(mark, run.hero, run.tuning.hero.radius));
 }
 
-export function playFight(name, bot, seed, { tuning } = {}) {
+export const LOADOUTS = { 0: [], 2: ['heart', 'ward'], 5: ['heart', 'ward', 'fleet', 'luck', 'quick'] };
+
+export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   const fight = Object.hasOwn(FIGHTS, name) && FIGHTS[name];
   if (!fight) throw new Error(`Unknown fight ${name}`);
   if (!Object.hasOwn(BOTS, bot)) throw new Error(`Unknown bot ${bot}`);
-  const run = fight.setup({ seed, tuning }), memory = newMemory(seed), inspector = createInspector(run);
+  const run = fight.setup({ seed, tuning, loadout }), memory = newMemory(seed), inspector = createInspector(run);
   const player = fight.travel ? travel(bot) : BOTS[bot];
   let seconds = 0, given = 0, threat = 0, won = false;
   let shadowBlows = 0, shadowMisses = 0;
@@ -132,7 +134,8 @@ export function playLevel(level, bot, seed) {
     seconds += elapsed;
     inspector.look(step(run, input));
   }
-  return { won: win(run), seconds, beats, taken: run.stats.hitsTaken, deaths: run.stats.deaths, faults: inspector.faults, tick: run.tick };
+  return { won: win(run), seconds, beats, taken: run.stats.hitsTaken, deaths: run.stats.deaths, faults: inspector.faults, tick: run.tick,
+    found: [...run.story.found ?? []] };
 }
 
 export function limitsOf(scenario, bot, seed, result) {
@@ -146,8 +149,10 @@ export function limitsOf(scenario, bot, seed, result) {
     if (fight.shadow && bot === 'idle' && (!result.shadowBlows || result.shadowMisses)) {
       add(`${result.shadowMisses} of ${result.shadowBlows} Shadow blows missed a stationary hero`);
     }
-  } else if (bot === 'walker' || bot === 'careful') {
+  } else if (bot === 'walker' || bot === 'careful' || bot === 'explorer') {
     if (!result.won) add(`${bot} did not finish`);
+    const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
+    if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
     if (scenario === 'temple' && result.taken > 2) add(`${bot} took ${result.taken} hits in total`);
   }
   return limits;

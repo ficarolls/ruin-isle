@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createRun, step } from '../../../sim.js';
 import { makeWarden } from '../../foes.js';
 import { makeSky } from '../../sky.js';
-import { AREA, FLOOR, PLACES, ground, makeWorldTexture, paintGrass } from './land.js';
+import { AREA, FLOOR, PLACES, SEA, ground, height, makeWorldTexture, paintGrass, surfaceAt } from './land.js';
 import { makeFlowers, makeGrass, makeGround, makeRandom, makeTrees } from './grass.js';
 import { makeRuins, mergeStoneMeshes } from './ruins.js';
 import { makeFarIslands, makeSea } from './sky.js';
@@ -10,6 +10,8 @@ import { makeMeadowEffects } from './effects.js';
 import { camera } from './camera.js';
 import { mood } from './mood.js';
 import { makeShore } from './shore.js';
+import { makeBushes } from './bushes.js';
+import { makeSecrets } from './secrets.js';
 import { makeLife } from './life.js';
 
 export const files = ['ruins', 'raider'];
@@ -52,9 +54,11 @@ export async function build(kit, { ruins: file }, breathe) {
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
   const islands = await makeFarIslands(toon, breathe, kit.phone), sea = makeSea(), sky = makeSky(renderer, mood, kit.phone);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
+  const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
+  const secrets = makeSecrets(kit, ruins.secrets);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
-  group.add(floor.group, grass.group, flowers, trees, ruins.group, statue.group, sky.dome, sea, islands, light.group, shore.group, life.group);
+  group.add(floor.group, grass.group, flowers, trees, ruins.group, statue.group, sky.dome, sea, islands, light.group, shore.group, bushes.group, secrets.group, life.group);
   group.updateMatrixWorld(true);
   for (const root of [floor.group, grass.group, flowers, trees, sky.dome, sea, islands]) {
     root.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
@@ -70,16 +74,18 @@ export async function build(kit, { ruins: file }, breathe) {
     picture('warden', 300, [-6, 6, -15], [1, 2.5, -30], 50)
   ];
   return {
-    name: 'meadow', group, mood, camera, views, ground, lampAt: ruins.lampAt, fade: ruins.fade, shore,
+    name: 'meadow', group, mood, camera, views, ground, sea: SEA, floor: height, lampAt: ruins.lampAt, fade: ruins.fade, shore,
     lift: (x, z) => z < 3 ? .07 : .12,
     markDepth: (x, z) => z < 3,
-    reset(run, fresh) { if (fresh) grass.regrow(); light.reset(); shore.reset(); life.reset(run, fresh); },
+    reset(run, fresh) { if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); life.reset(run, fresh); },
     dispose() { texture.dispose(); tone.dispose(); sky.dispose(); },
     event(e, run, calm) {
       light.event(e, run, calm);
+      bushes.event(e, run);
+      secrets.event(e, run);
       life.event(e, run);
       if (e.type !== 'swing') return;
-      e.cut = e.z > 3 && grassAt(e.x + e.fx, e.z + e.fz) > .4;          // the sound of it
+      e.cut = surfaceAt(e.x, e.z) === 'grass' && grassAt(e.x + e.fx, e.z + e.fz) > .4;          // the sound of it
       effects.leaves(grass.cut(e.x, e.z, e.fx, e.fz, e.reach + .1, e.half, grassAt), e.fx, e.fz);
       swipe = 1;
       sweep.set(e.x, e.z, 1.6, e.index === 1 ? -1 : 1);
@@ -90,6 +96,8 @@ export async function build(kit, { ruins: file }, breathe) {
       statue.group.visible = run.stepName !== 'end' && run.stepName !== 'warden' && !run.enemies.some(warden);
       if (statue.group.visible) statue.update(dt);
       light.update(run, frame);
+      bushes.update(run, frame);
+      secrets.update(run, frame);
       life.update(run, frame);
 
       // The hero and the nearest few bend the grass.

@@ -23,6 +23,18 @@ Everything else was made for this prototype: the ruin, Warden, tusker, mirrors, 
 
 `tools/music.py` cut each Suno song into a loop and levelled it. `tools/sounds.py` cut and levelled every recorded sound; the sand steps are the pack's snow steps, darker and softer, and rain, wind and sea are 16 s loops from the recordings.
 
+## Луг: кусты, сердца, подарки
+
+| What | File | Source | Licence |
+|---|---|---|---|
+| Sword cutting a bush | `public/sound/bushCut.wav` | [bushhit.wav](https://freesound.org/people/j1987/sounds/106113/), j1987 | CC0 1.0 |
+| Heart appearing on the ground | `public/sound/heartDrop.wav` | [Wind Chimes Blip](https://freesound.org/people/mogalini/sounds/424248/), mogalini | CC0 1.0 |
+| Heart taken | `public/sound/heartTake.wav` | [harp glissando](https://freesound.org/people/PhonosUPF/sounds/490831/), PhonosUPF | CC0 1.0 |
+| Ward taking a blow | `public/sound/ward.wav` | [Stone.wav](https://freesound.org/people/danielpodlovics/sounds/530354/), danielpodlovics, with [Glockenspiel_33_c4_02](https://freesound.org/people/cabled_mess/sounds/348908/), cabled_mess | CC0 1.0 |
+| Seeker chime near a hidden chest | `public/sound/seeker.wav` | [Music box note](https://freesound.org/people/thomasjaunism/sounds/218459/), thomasjaunism | CC0 1.0 |
+
+These come from Freesound's high-quality previews, cut and levelled with the functions of `tools/sounds.py`: the bush cut is 0.45 s at -31 LUFS, the heart on the ground 0.56 s at -32 LUFS, the heart taken 0.6 s at -30 LUFS, the ward 0.5 s at -28 LUFS (the stone knock with the glockenspiel note laid under it, 8 dB below the knock's peak) and the seeker 1.3 s at -31 LUFS, the music-box note left to ring out.
+
 ## Луг: живность
 
 | What | File | Source | Licence |

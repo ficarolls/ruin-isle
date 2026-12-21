@@ -12,7 +12,7 @@ import { choose, createRun, dropPresses, step } from '../src/sim.js';
 
 const json = value => JSON.parse(JSON.stringify(value));
 
-test('the inspector catches six planted faults', () => {
+test('the inspector catches seven planted faults', () => {
   const cases = {
     warning(run, events) {
       events.push({ type: 'strike', id: run.enemies[0].id, cast: 12345 });
@@ -40,8 +40,14 @@ test('the inspector catches six planted faults', () => {
     states(run) {
       run.enemies[0].state = 'dizzy';
       return true;
+    },
+    // A blow the Ward Stone took is checked like a hurt: one with no warning behind it is a fault.
+    ward(run, events) {
+      events.push({ type: 'ward', x: run.hero.x, z: run.hero.z, by: 'blob', cast: 12345 });
+      return true;
     }
   };
+  const expected = { ward: 'warning' };
   for (const [rule, plant] of Object.entries(cases)) {
     const fixture = rule === 'busy' ? 'shade-cut' : 'blob-hop';
     const clean = FIGHTS[fixture].setup({ seed: 1 });
@@ -64,7 +70,7 @@ test('the inspector catches six planted faults', () => {
     }
     assert.ok(planted, `never planted ${rule}`);
     assert.deepEqual(good.faults, [], `clean ${rule} fixture`);
-    assert.deepEqual(bad.faults.map(fault => fault.rule), [rule], JSON.stringify(bad.faults));
+    assert.deepEqual(bad.faults.map(fault => fault.rule), [expected[rule] ?? rule], JSON.stringify(bad.faults));
   }
 });
 
@@ -92,7 +98,7 @@ test('a recording replays tick for tick', t => {
   for (const level of ['meadow', 'temple']) {
     const run = createRun({ level, seed: 3 });
     // The temple has no chest, so start its recording with a real offer already open.
-    if (level === 'temple') offer(run, []);
+    if (level === 'temple') offer(run, [], 'small');
     const full = createRecorder(run), rolling = createRecorder(run, { rolling: true });
     const game = { run }, lab = createLab(game);
     const events = [], memory = newMemory(run.seed);

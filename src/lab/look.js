@@ -28,7 +28,7 @@ function freeWay(run, yaw, h, far = 8) {
   if (limit < far) limit = Math.max(0, limit - r);
   for (const solid of solids) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, solid, solid.r + r);
-    if (d < limit) { limit = d; reason = solid.name ?? 'obstacle'; }
+    if (d < limit) { limit = d; reason = solid.name ?? (Object.hasOwn(solid, 'id') ? 'bush (the sword cuts it)' : 'obstacle'); }
   }
   for (let d = Math.min(.1, limit); d > 0 && d <= limit; d = Math.min(d + .1, limit)) {
     const p = point(hero, dx, dz, d);
@@ -109,6 +109,8 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   const action = hero.state === 'move' ? 'free to move' : hero.state === 'strike' ? `striking (${hero.strikePhase})` : hero.state;
   const heroLine = `Hero: ${hearts}${hero.air ? 'in the air' : 'on the ground'}, ${action}, body faces ${clock(bearing(hero.fx, hero.fz, yaw))} (forward walks to 12). Dash ${hero.dashCooldown ? 'in ' + time(hero.dashCooldown) : 'ready'}.${hero.immune ? ' Immune for ' + time(hero.immune) + '.' : ''}`;
   const goal = goalOf(run), lines = [title, heroLine, goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : 'Next: no active goal.'];
+  if (run.cards.includes('ward')) lines.push(`Ward Stone: ${hero.ward > tick ? 'ready in ' + time(hero.ward - tick) : 'ready'}.`);
+  for (const heart of run.pickups) lines.push(`Heart: ${where(hero, heart, yaw)}, fades in ${time(Math.max(0, heart.until - tick))}.`);
   if (pace !== 1) lines.push(`Slow time: ${Math.round(pace * 100)}% speed. Warning times below use game ticks.`);
   if (run.freeze) lines.push(`Hit stop: ${run.freeze} frames before game ticks resume.`);
   const ways = new Map(hours.map(h => [h, freeWay(run, yaw, h)]));
