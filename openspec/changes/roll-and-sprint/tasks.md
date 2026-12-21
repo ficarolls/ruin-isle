@@ -16,5 +16,5 @@
 
 - [x] 3.1 `npm test`, `npm run fights`, `npm run build && npm run smoke`, `check.py`
 - [x] 3.2 Глазами в `tools/play.py`: пролог с горящим мечом сзади, кувырок по кадрам, бег и быстрый бег, прыжок с быстрого бега
-- [ ] 3.3 `npm run bench` pc-slow: кадр не хуже
+- [x] 3.3 `npm run bench` pc-slow: кадр не хуже (60,04 кадра в секунду, 0 % пропусков)
 - [x] 3.4 Запись в `docs/decisions.md`
