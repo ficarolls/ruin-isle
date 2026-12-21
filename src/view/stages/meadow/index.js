@@ -12,6 +12,7 @@ import { mood } from './mood.js';
 import { makeShore } from './shore.js';
 import { makeBushes } from './bushes.js';
 import { makeSecrets } from './secrets.js';
+import { makeLife } from './life.js';
 
 export const files = ['ruins', 'raider'];
 // The pause between waves outlasts the corpses, and the court clears the field.
@@ -54,9 +55,10 @@ export async function build(kit, { ruins: file }, breathe) {
   const islands = await makeFarIslands(toon, breathe, kit.phone), sea = makeSea(), sky = makeSky(renderer, mood, kit.phone);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
   const bushes = makeBushes(kit);
+  const life = makeLife(kit, landscape, flowers);
   const secrets = makeSecrets(kit, ruins.secrets);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
-  group.add(floor.group, grass.group, flowers, trees, ruins.group, statue.group, sky.dome, sea, islands, light.group, shore.group, bushes.group, secrets.group);
+  group.add(floor.group, grass.group, flowers, trees, ruins.group, statue.group, sky.dome, sea, islands, light.group, shore.group, bushes.group, secrets.group, life.group);
   group.updateMatrixWorld(true);
   for (const root of [floor.group, grass.group, flowers, trees, sky.dome, sea, islands]) {
     root.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
@@ -75,12 +77,13 @@ export async function build(kit, { ruins: file }, breathe) {
     name: 'meadow', group, mood, camera, views, ground, sea: SEA, floor: height, lampAt: ruins.lampAt, fade: ruins.fade, shore,
     lift: (x, z) => z < 3 ? .07 : .12,
     markDepth: (x, z) => z < 3,
-    reset(run, fresh) { if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); },
+    reset(run, fresh) { if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); life.reset(run, fresh); },
     dispose() { texture.dispose(); tone.dispose(); sky.dispose(); },
     event(e, run, calm) {
       light.event(e, run, calm);
       bushes.event(e, run);
       secrets.event(e, run);
+      life.event(e, run);
       if (e.type !== 'swing') return;
       e.cut = surfaceAt(e.x, e.z) === 'grass' && grassAt(e.x + e.fx, e.z + e.fz) > .4;          // the sound of it
       effects.leaves(grass.cut(e.x, e.z, e.fx, e.fz, e.reach + .1, e.half, grassAt), e.fx, e.fz);
@@ -95,6 +98,7 @@ export async function build(kit, { ruins: file }, breathe) {
       light.update(run, frame);
       bushes.update(run, frame);
       secrets.update(run, frame);
+      life.update(run, frame);
 
       // The hero and the nearest few bend the grass.
       push[0].set(hero.x, hero.z, run.hero.state === 'dash' ? 1.5 : 1.05, 1);

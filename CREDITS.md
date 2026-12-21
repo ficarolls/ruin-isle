@@ -34,3 +34,12 @@ Everything else was made for this prototype: the ruin, Warden, tusker, mirrors, 
 | Seeker chime near a hidden chest | `public/sound/seeker.wav` | [Music box note](https://freesound.org/people/thomasjaunism/sounds/218459/), thomasjaunism | CC0 1.0 |
 
 These come from Freesound's high-quality previews, cut and levelled with the functions of `tools/sounds.py`: the bush cut is 0.45 s at -31 LUFS, the heart on the ground 0.56 s at -32 LUFS, the heart taken 0.6 s at -30 LUFS, the ward 0.5 s at -28 LUFS (the stone knock with the glockenspiel note laid under it, 8 dB below the knock's peak) and the seeker 1.3 s at -31 LUFS, the music-box note left to ring out.
+
+## Луг: живность
+
+| What | File | Source | Licence |
+|---|---|---|---|
+| A flock of birds taking off | `public/sound/birds.wav` | [121003 Pigeon flock fly away, wing flaps, Toronto](https://freesound.org/people/TRP/sounds/616623/), TRP | CC0 1.0 |
+| A fish falling back into the water | `public/sound/splash.wav` | [Fish Jumping Splash 1](https://freesound.org/people/paulprit/sounds/507092/), paulprit | CC0 1.0 |
+
+Both come from Freesound's high-quality previews, cut and levelled with the functions of `tools/sounds.py`: the flock from its first wingbeats, 2.4 s, to −34 LUFS; the splash, its loudest splash and 0.9 s after it, to −33 LUFS. The birds, butterflies and fish themselves are made in code (`src/view/stages/meadow/life.js`).
