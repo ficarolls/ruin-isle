@@ -3,7 +3,7 @@
 import { config } from './config.js';
 import { createFrames } from './frames.js';
 import { createCardProbe } from './card.js';
-import { cardGroup, cardName, deviceOf } from './device.js';
+import { cardGroup, cardModel, cardName, deviceOf, hardwareOf, padOf } from './device.js';
 import { ABOUT, EVENTS, cleaned, counts, createSender } from './send.js';
 
 const SHORTEST = 3;                                        // seconds: a shorter stay says nothing
@@ -21,16 +21,22 @@ export function createMetrics(game) {
   const real = counts(config);
   const sender = real ? createSender(config, () => { const file = './stats.js'; return import(file); }) : null;
   const frames = createFrames(), probe = real ? createCardProbe(frames.sample) : null, told = new Set();
+  let hardware = {};
+  if (real) hardwareOf().then(found => { hardware = found; });
   let on = false, level = null, step = null, falls = 0, order = 0, about = null, loadedOnce = false;
 
   function tell(name, data, leaving) {
     const { pace, input, view, settings } = game;
     about ??= { visit: crypto.randomUUID?.().slice(0, 13), version: VERSION, ...deviceOf(navigator), cores: navigator.hardwareConcurrency, memory_gb: navigator.deviceMemory };
-    if (view) about.card_group ??= cardGroup(cardName(view.renderer.getContext()));
+    if (view && !about.card_group) {
+      const card = cardName(view.renderer.getContext());
+      about.card_group = cardGroup(card);
+      about.card = cardModel(card) ?? undefined;
+    }
     const size = view?.size;
-    sender.send(name, { ...cleaned(EVENTS[name], data), ...cleaned(ABOUT, { ...about, card_group: about.card_group ?? 'hidden', order: order++,
+    sender.send(name, { ...cleaned(EVENTS[name], data), ...cleaned(ABOUT, { ...about, ...hardware, card_group: about.card_group ?? 'hidden', order: order++,
       screen_hz: pace.rate, picture_w: size?.w, picture_h: size?.h, pixel_ratio: Math.round(devicePixelRatio * 100) / 100,
-      control: input.device, picture_setting: settings.picture }) }, leaving);
+      control: input.device, pad: padOf(navigator.getGamepads?.()), touch_screen: navigator.maxTouchPoints > 0, picture_setting: settings.picture }) }, leaving);
   }
   /** The end of a place: its summary goes out, and the next count starts at nothing. */
   function finish(end) {

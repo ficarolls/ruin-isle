@@ -4,6 +4,7 @@ import { BANDS, bandName } from './frames.js';
 const LEVELS = ['temple', 'meadow'];
 const oneOf = (...values) => value => values.includes(value);
 const word = value => typeof value === 'string' && /^[\w.-]{1,24}$/.test(value);
+const name = value => typeof value === 'string' && /^[\w .+()-]{1,40}$/.test(value);          // a model's name
 const flag = value => typeof value === 'boolean';
 const number = (max = 1e7) => value => Number.isFinite(value) && value >= 0 && value <= max;
 const count = number(), ms = number(6e5), share = number(1);
@@ -23,9 +24,9 @@ export const EVENTS = {
 };
 // What every event carries.
 export const ABOUT = {
-  visit: word, order: count, version: word, device: oneOf('phone', 'tablet', 'computer'), os: word, card_group: word,
+  visit: word, order: count, version: word, device: oneOf('phone', 'tablet', 'computer'), os: word, model: name, cpu_type: word, card_group: word, card: name,
   cores: number(1024), memory_gb: number(4096), screen_hz: number(1000), picture_w: number(1e5), picture_h: number(1e5), pixel_ratio: number(16),
-  control: oneOf('keys', 'pad', 'touch'), picture_setting: oneOf('auto', 'sharp', 'smooth')
+  control: oneOf('keys', 'pad', 'touch'), pad: oneOf('none', 'xbox', 'playstation', 'nintendo', 'other'), touch_screen: flag, picture_setting: oneOf('auto', 'sharp', 'smooth')
 };
 
 /** The known fields with sound values; a field that is not known or not sound is left out. */
