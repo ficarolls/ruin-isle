@@ -3,7 +3,8 @@
 import { config } from './config.js';
 import { createFrames } from './frames.js';
 import { createCardProbe } from './card.js';
-import { cardGroup, cardModel, cardName, deviceOf, hardwareOf, padOf } from './device.js';
+import { cardGroup, cardModel, cardName, chipOf, deviceOf, hardwareOf, padOf, systemOf } from './device.js';
+import { iphoneOf } from './iphone.js';
 import { ABOUT, EVENTS, cleaned, counts, createSender } from './send.js';
 
 const SHORTEST = 3;                                        // seconds: a shorter stay says nothing
@@ -23,20 +24,28 @@ export function createMetrics(game) {
   const frames = createFrames(), probe = real ? createCardProbe(frames.sample) : null, told = new Set();
   let hardware = {};
   if (real) hardwareOf().then(found => { hardware = found; });
-  let on = false, level = null, step = null, falls = 0, order = 0, about = null, loadedOnce = false;
+  let on = false, level = null, step = null, falls = 0, order = 0, about = null, seen = false, loadedOnce = false;
 
+  /** What does not change while the page is open. Without a view, when 3D did not start, the card stays unknown. */
+  function describe(view) {
+    const gl = view?.renderer.getContext(), fullName = cardName(gl), card = cardModel(fullName) ?? undefined;
+    const kind = deviceOf(navigator), system = systemOf(navigator);
+    return {
+      visit: about?.visit ?? crypto.randomUUID?.().slice(0, 13), version: VERSION, ...kind, os_version: system,
+      cores: navigator.hardwareConcurrency, memory_gb: navigator.deviceMemory, card_group: cardGroup(fullName), card, chip: chipOf(card),
+      ...(kind.os === 'ios' && kind.device === 'phone' && iphoneOf({ width: innerWidth, screenWidth: screen.width, ratio: devicePixelRatio, ios: parseInt(system),
+        bc: gl?.getSupportedExtensions()?.includes('WEBGL_compressed_texture_s3tc') }))
+    };
+  }
   function tell(name, data, leaving) {
     const { pace, input, view, settings } = game;
-    about ??= { visit: crypto.randomUUID?.().slice(0, 13), version: VERSION, ...deviceOf(navigator), cores: navigator.hardwareConcurrency, memory_gb: navigator.deviceMemory };
-    if (view && !about.card_group) {
-      const card = cardName(view.renderer.getContext());
-      about.card_group = cardGroup(card);
-      about.card = cardModel(card) ?? undefined;
-    }
+    if (!about || view && !seen) about = describe(view);
+    seen ||= !!view;
     const size = view?.size;
-    sender.send(name, { ...cleaned(EVENTS[name], data), ...cleaned(ABOUT, { ...about, ...hardware, card_group: about.card_group ?? 'hidden', order: order++,
+    sender.send(name, { ...cleaned(EVENTS[name], data), ...cleaned(ABOUT, { ...about, ...hardware, order: order++,
       screen_hz: pace.rate, picture_w: size?.w, picture_h: size?.h, pixel_ratio: Math.round(devicePixelRatio * 100) / 100,
-      control: input.device, pad: padOf(navigator.getGamepads?.()), touch_screen: navigator.maxTouchPoints > 0, picture_setting: settings.picture }) }, leaving);
+      control: input.device, pad: padOf(navigator.getGamepads?.()), touch_screen: navigator.maxTouchPoints > 0,
+      picture_setting: settings.picture, music_setting: settings.music, effects_setting: settings.effects, shake_setting: settings.shake, camera_setting: settings.camera }) }, leaving);
   }
   /** The end of a place: its summary goes out, and the next count starts at nothing. */
   function finish(end) {

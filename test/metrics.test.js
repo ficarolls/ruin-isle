@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BANDS, bandName, createFrames } from '../src/metrics/frames.js';
-import { cardGroup, cardModel, deviceOf, hardwareOf, padOf } from '../src/metrics/device.js';
-import { EVENTS, cleanUrl, cleaned, counts, createSender, onlyKnown } from '../src/metrics/send.js';
+import { cardGroup, cardModel, chipOf, deviceOf, hardwareOf, padOf, systemOf } from '../src/metrics/device.js';
+import { iphoneOf } from '../src/metrics/iphone.js';
+import { ABOUT, EVENTS, cleanUrl, cleaned, counts, createSender, onlyKnown } from '../src/metrics/send.js';
 import { errorPlace } from '../src/metrics/index.js';
 
 const pace = (rate = 60, every = 1) => ({ rate, every, scale: 1, detail: 1, slow: false });
@@ -132,6 +133,49 @@ test('the hardware a browser tells when asked, and one that refuses', async () =
   assert.deepEqual(await hardwareOf(says({ model: '', architecture: 'x86' })), { cpu_type: 'x86' });
   assert.deepEqual(await hardwareOf({}), {});
   assert.deepEqual(await hardwareOf({ userAgentData: { getHighEntropyValues: async () => { throw new Error('no'); } } }), {});
+});
+
+test('an iPhone is narrowed down to the models it may be', () => {
+  const is = (screen, model, chip, memory_by_model) => assert.deepEqual(iphoneOf(screen), { model, ...(chip && { chip, memory_by_model }) }, JSON.stringify(screen));
+  // The author's own phone: the screen it told was rounded to 414, its window was not.
+  is({ width: 430, screenWidth: 414, ratio: 3, ios: 27, bc: false }, 'iPhone 14 Pro Max / 15 Plus', 'A16', '6');
+  is({ width: 430, screenWidth: 430, ratio: 3, ios: 27, bc: true }, 'iPhone 15 Pro Max / 16 Plus', 'A17 Pro / A18', '8');
+  is({ width: 932, screenWidth: 430, ratio: 3, ios: 27 }, 'iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus', 'A16 / A17 Pro / A18', '6 / 8');
+  is({ width: 402, screenWidth: 414, ratio: 3, ios: 26, bc: true }, 'iPhone 16 Pro / 17 / 17 Pro / 18 Pro', 'A18 Pro / A19 / A19 Pro / A20 Pro', '8 / 12');
+  is({ width: 390, screenWidth: 390, ratio: 3, ios: 26, bc: true }, 'iPhone 16e / 17e', 'A18 / A19', '8');
+  is({ width: 414, screenWidth: 414, ratio: 2, ios: 18, bc: false }, 'iPhone XR / 11', 'A12 / A13', '3 / 4');
+  is({ width: 414, screenWidth: 414, ratio: 2, ios: 26, bc: false }, 'iPhone 11', 'A13', '4');
+  is({ width: 382, screenWidth: 390, ratio: 3, ios: 27, bc: true }, 'iPhone Duo', 'A20 Pro', '12');
+  is({ width: 506, screenWidth: 430, ratio: 3, ios: 27, bc: false }, 'iPhone 14 Pro Max / 15 Plus', 'A16', '6');     // the page made smaller
+  is({ width: 506, screenWidth: 414, ratio: 3, ios: 27, bc: false }, 'iPhone');                                         // and the screen rounded
+  is({ width: 375, screenWidth: 375, ratio: 3, ios: 27, bc: false }, 'iPhone', 'A13 / A14 / A15 / A16', '4 / 6');       // a small one, or a big one zoomed
+  is({ width: 999, screenWidth: 999, ratio: 3, ios: 30, bc: true }, 'iPhone');                                          // newer than the table
+});
+
+test('every answer about an iPhone may be sent', () => {
+  for (const width of [320, 375, 382, 390, 393, 402, 414, 420, 428, 430, 440]) for (const ratio of [2, 3]) for (const ios of [15, 16, 18, 27]) for (const bc of [true, false, undefined]) {
+    const found = iphoneOf({ width, screenWidth: width, ratio, ios, bc });
+    assert.deepEqual(cleaned(ABOUT, found), found);
+  }
+});
+
+test('the system\'s version is the real one, not the frozen one', () => {
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ';
+  for (const [userAgent, told, version, maxTouchPoints] of [
+    [iphone + 'Version/27.3 Mobile/15E148 Safari/604.1', '', '27.3'], [iphone + 'Version/26.0 Mobile/15E148 Safari/604.1', '', '26'],
+    [iphone.replace('18_7', '17_2_1') + 'CriOS/159.0 Mobile/15E148 Safari/604.1', '', '17.2'],
+    [mac + 'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.1 Safari/605.1.15', '', '27.1', 5],
+    [mac + 'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.1 Safari/605.1.15', '', undefined], [mac + 'Chrome/159.0.0.0', '26.2.0', '26.2'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0', '19.0.0', '11'], ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0', '10.0.0', '10'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Firefox/150.0', '', undefined],
+    ['Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36', '16.0.0', '16'], ['Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36', '', undefined],
+    ['Mozilla/5.0 (Android 15; Mobile; rv:150.0) Gecko/150.0 Firefox/150.0', '', '15'], ['Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0.0.0', '6.5.0', undefined]
+  ]) assert.equal(systemOf({ userAgent, maxTouchPoints }, told), version, `${userAgent} ${told}`);
+});
+
+test('a Mac\'s processor is named by its card', () => {
+  assert.equal(chipOf('Apple M1 Pro'), 'M1 Pro');
+  for (const card of ['Apple GPU', 'GeForce RTX 4070', undefined]) assert.equal(chipOf(card), undefined);
 });
 
 test('gamepads become kinds', () => {
