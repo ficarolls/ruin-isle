@@ -1,5 +1,5 @@
 import { clamp, mix, smoothstep } from '../../geometry.js';
-import { addEnemy, distance, facingToward, position } from '../../enemies.js';
+import { addEnemy, distance, facingToward, position, release } from '../../enemies.js';
 import { changeStep, gate } from '../../script.js';
 import { ground, SEA, SPOTS, STAIRS, start } from './land.js';
 
@@ -18,7 +18,6 @@ function spawnShades(run, wave, events) {
 
 function wakeShadow(run, events) {
   const shadow = addEnemy(run, 'shadow', SPOTS.shadow, 'wake', events, { leashed: true, home: doorCourt });
-  shadow.move = 'slam';
   gate(run, 'smoke', 'shut', events);
   events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', ...position(shadow) });
 }
@@ -38,7 +37,9 @@ function setup(run, step, events) {
     crumble: climbed ? STAIRS.lip : STAIRS.south, slip: 0, crumbling: climbed, bolt: null,
     lost: climbed ? Array.from({ length: STAIRS.south - STAIRS.lip }, (_, i) => -6000 + i) : [],
     fires: SPOTS.fires.map(() => darkFires ? 0 : 1), fireTick: null, fireDue: 0,
-    lights: [1, 1, 1, 1], sword: 'burning', wave: 0, waveAt: null, tries: 0, from: null, slow: false
+    lights: [1, 1, 1, 1], sword: 'burning', wave: 0, waveAt: null, from: null, slow: false,
+    // The fire left on the sword, and how the duel ended: 'won', 'lost' or not yet.
+    flame: step === 'fall' ? 0 : run.tuning.shadow.flame, end: step === 'fall' ? 'lost' : null
   };
   gate(run, 'court', steps.indexOf(step) >= steps.indexOf('terrace') ? 'open' : 'shut', events);
   gate(run, 'smoke', step === 'fall' ? 'shut' : 'open', events);
@@ -123,24 +124,55 @@ function fires(run, events) {
   wakeShadow(run, events);
 }
 
+const pose = (enemy, state, ticks) => Object.assign(enemy, { state, stateTick: 0, stateTicks: ticks });
+
+/** Both ends of the duel break the sword and throw the hero into the sea. */
+function endDuel(run, enemy, end, at, events) {
+  run.story.end = end;
+  run.story.flame = 0;
+  beginFall(run);
+  pose(enemy, end === 'won' ? 'dying' : 'recover', run.tuning.temple.fall.ticks + 1);
+  if (end === 'won') events.push({ type: 'slain', id: enemy.id, ...position(enemy) });
+  events.push({ type: 'broken', ...position(at) });
+  changeStep(run, 'fall', events);
+}
+
 function shadowFight(run, events) {
   const { story, tuning } = run, spec = tuning.shadow;
   const enemy = run.enemies.find(e => e.type === 'shadow');
+  const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
+  if (last) return endDuel(run, enemy, 'lost', last, events);
   if (events.some(e => e.type === 'tell' && e.move === 'last')) run.pace = spec.last.pace;
-  const strike = events.find(e => e.type === 'strike' && e.id === enemy.id);
-  if (!strike) return;
-  if (strike.move === 'last') {
-    beginFall(run);
-    Object.assign(enemy, { state: 'recover', stateTick: 0, stateTicks: tuning.temple.fall.ticks + 1 });
-    events.push({ type: 'broken', x: strike.x, z: strike.z });
-    changeStep(run, 'fall', events);
-  } else if (events.some(e => e.type === 'hurt' && e.cast === strike.cast) && ++story.tries < spec.tries) {
-    Object.assign(enemy, { state: 'recover', stateTick: 0, stateTicks: spec.recover });
+  if (enemy.state === 'kneel') {
+    // Time runs slowly while it falls to its knees, then waits for the ending blow.
+    if (run.tick >= story.slowUntil) run.pace = 1;
+    if (events.some(e => e.type === 'hit' && e.id === enemy.id)) return endDuel(run, enemy, 'won', enemy, events);
+    if (enemy.stateTick < spec.kneel) return;
+    // Nobody struck: it gets up and ends the duel itself.
+    story.flame = 0;
+    enemy.next = 'last';
+    pose(enemy, 'move', 0);
+    return;
+  }
+  if (story.flame && events.some(e => e.type === 'hurt' && e.by === 'shadow')) {
+    story.flame--;
+    events.push({ type: 'dim', left: story.flame });
+    if (!story.flame) enemy.next = 'last';
+  }
+  const half = enemy.phase === 1 && enemy.hp <= enemy.maxHp / 2, down = enemy.phase > 1 && enemy.hp <= 1;
+  if (!half && !down || enemy.move === 'last' && enemy.state === 'tell') return;
+  release(run, enemy);
+  Object.assign(enemy, { request: null, from: null, to: null, airy: false, chained: false, think: 0 });
+  if (enemy.next !== 'last' || down) enemy.next = null;
+  if (half) {
+    enemy.phase = 2;
+    pose(enemy, 'roar', spec.roar);
+    events.push({ type: 'roar', id: enemy.id, ...position(enemy) });
   } else {
-    story.tries = 0;
-    enemy.move = strike.move === 'slam' ? 'sweep' : 'last';
-    Object.assign(enemy, { state: 'tired', stateTick: 0, stateTicks: spec.tired });
-    events.push({ type: 'tired', id: enemy.id });
+    pose(enemy, 'kneel', spec.kneel);
+    story.slowUntil = run.tick + 24;
+    run.pace = spec.last.pace;
+    events.push({ type: 'kneel', id: enemy.id, ...position(enemy) });
   }
 }
 

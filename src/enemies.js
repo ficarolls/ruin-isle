@@ -2,6 +2,7 @@ import { seeded } from './cards.js';
 import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
 import { groundOf } from './levels/ground.js';
+import { afterBlow, aim, newShadow, refused, stalk, travel } from './shadow.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
@@ -43,8 +44,12 @@ export function touches(mark, target, radius) {
   return Math.hypot(along - edge * Math.cos(mark.half), across - edge * Math.sin(mark.half)) <= radius + 1e-9;
 }
 
-export const body = enemy => enemy.state !== 'dead' && enemy.state !== 'wake';
-export const hittable = enemy => body(enemy) && enemy.state !== 'spawn';
+// The Shadow in the air or as smoke (`airy`) cannot be touched and pushes nobody.
+export const body = enemy => enemy.state !== 'dead' && enemy.state !== 'wake' && enemy.state !== 'dying' && !enemy.airy;
+// On its knees the Shadow takes the ending blow only after a moment: the combo that felled it does not end it too.
+const KNEELS = 45;
+export const hittable = enemy => body(enemy) && enemy.state !== 'spawn' && enemy.state !== 'roar' &&
+  (enemy.state !== 'kneel' || enemy.stateTick >= KNEELS);
 const eventEnemy = e => ({ id: e.id, enemyType: e.type });
 
 function state(e, name, ticks = 0) {
@@ -61,12 +66,14 @@ export function addEnemy(run, type, point, initial, events, { leashed = false, h
   if (leashed) e.leashed = true;
   state(e, initial, initial === 'wake' ? wake : initial === 'spawn' ? run.tuning.enemy.spawn : 0);
   if (type === 'warden') Object.assign(e, { move: 'slam', moveIndex: 0 });
+  if (type === 'shadow') Object.assign(e, newShadow());
   run.enemies.push(e);
   if (initial === 'spawn') events.push({ type: 'spawn', ...eventEnemy(e), ...position(e) });
   return e;
 }
 
-function release(run, e) {
+/** Takes back a blow that has not landed. */
+export function release(run, e) {
   e.impact = null;
   delete e.cast;
   run.marks = run.marks.filter(mark => mark.enemyId !== e.id);
@@ -76,7 +83,9 @@ const FOE_SALT = 0x78f5bd19;
 
 export function damage(run, e, amount, events, fire) {
   const damage = amount * (e.state === 'tired' ? run.tuning[e.type].vulnerable : 1);
-  e.hp = Math.max(e.type === 'shadow' ? 1 : 0, e.hp - damage);
+  // The Shadow falls by the story: it stops at half to rage, and at the end to kneel.
+  const least = e.type !== 'shadow' ? 0 : e.phase > 1 ? 1 : e.maxHp / 2;
+  e.hp = Math.max(least, e.hp - damage);
   e.flash = 0;
   if (!e.hp) {
     release(run, e);
@@ -149,15 +158,14 @@ function warning(run, e) {
     if (e.move === 'slam') return [{ kind: 'circle', ...start, r: move.reach, total: move.tell }];
     return [{ kind: 'sector', ...start, r: move.reach, half: radians(move.arc / 2), total: move.tell }];
   }
-  if (e.type === 'shadow') {
-    const move = spec[e.move], low = e.move === 'sweep', forced = e.move === 'last';
-    return [{ kind: 'circle', ...position(low ? e : hero), r: move.reach, total: move.tell, low, forced }];
-  }
+  if (e.type === 'shadow') return aim(run, e).marks;
   return [{ kind: 'sector', ...start, r: spec.reach, half: radians(spec.arc / 2), total: spec.tell }];
 }
 
-function hasEscape(run, marks, reaction = 34) {
+function hasEscape(run, marks, reaction = 34, roll = false) {
   const { hero, tuning } = run, radius = tuning.hero.radius;
+  // A roll that is ready in time goes through a single blow.
+  if (roll && marks.length === 1 && hero.dashCooldown <= marks[0].total - 16) return true;
   if (!marks.some(mark => touches(mark, hero, radius))) return true;
   const ticks = marks[0].total - reaction;
   for (let i = 0; i < 16; i++) {
@@ -180,11 +188,13 @@ function reserve(run, requests, events) {
     if (e.type === 'tusker' && reserved.length) break;
     const marks = warning(run, e), impact = run.tick + marks[0].total;
     if (impact - run.lastImpact < gap || reserved.some(other => Math.abs(other.impact - impact) < gap)) continue;
-    const reaction = run.tuning[e.type][e.move]?.reaction;
-    if (!marks[0].low && !marks[0].forced && !hasEscape(run, marks, reaction)) {
+    const shadow = e.type === 'shadow';
+    if (!marks[0].low && !marks[0].forced && !hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow)) {
       e.avoidUntil = run.tick + 18;
+      if (shadow) refused(e);
       continue;
     }
+    if (shadow) Object.assign(e, { from: position(e), to: aim(run, e).to, next: null, refusals: 0 });
     state(e, 'tell', marks[0].total);
     const cast = run.nextId;
     Object.assign(e, { impact, cast, request: null, castHit: false, chargeTravel: 0 });
@@ -206,19 +216,33 @@ export function moveEnemies(run, events) {
     e.flash++;
     const spec = run.tuning[e.type];
     if (e.state === 'sleep' && distance(e, run.hero) < run.tuning.enemy.notice) state(e, 'move');
-    if (['spawn', 'wake', 'recover', 'flinch', 'dizzy', 'tired'].includes(e.state) && e.stateTick >= e.stateTicks) {
+    if (['spawn', 'wake', 'recover', 'flinch', 'dizzy', 'tired', 'roar'].includes(e.state) && e.stateTick >= e.stateTicks) {
       if (e.state === 'wake') run.solids = run.solids.filter(solid => solid.name !== 'statue');
       state(e, 'move');
     }
     if (e.state === 'strike' && e.impact === null) {
-      const elapsed = e.stateTick;
-      state(e, 'recover', spec.recover);
-      e.stateTick = elapsed;
+      if (e.type === 'shadow') afterBlow(run, e, events);
+      else {
+        const elapsed = e.stateTick;
+        state(e, 'recover', spec.recover);
+        e.stateTick = elapsed;
+      }
     }
+    if (e.type === 'shadow' && e.state === 'tell') travel(run, e);
     if (e.state !== 'move') continue;
     if (e.type === 'warden') e.move = ['slam', 'sweep', 'stones'][e.moveIndex];
     const gap = distance(e, run.hero);
     Object.assign(e, facingToward(e, run.hero));
+    if (e.type === 'shadow') {
+      const { ready, speed, side } = stalk(run, e, gap), pace = speed / 60;
+      if (ready) {
+        e.request ??= run.tick;
+        requests.push(e);
+      } else e.request = null;
+      if (speed) moveEnemy(run, e, (side ? e.fz * side * .8 + e.fx * .3 : e.fx) * pace, (side ? -e.fx * side * .8 + e.fz * .3 : e.fz) * pace);
+      Object.assign(e, facingToward(e, run.hero));
+      continue;
+    }
     const range = e.type === 'warden' ? (e.move === 'stones' ? 5.8 : spec[e.move].reach) : spec.range;
     if (gap <= range && run.tick >= e.avoidUntil && clearRay(run, e, run.hero)) {
       e.request ??= run.tick;
@@ -226,7 +250,7 @@ export function moveEnemies(run, events) {
       if (gap <= e.radius + run.tuning.hero.radius + .2) continue;
     } else e.request = null;
     const speed = spec.speed / 60;
-    const sidestep = e.type !== 'shadow' && gap <= range && (e.request !== null || run.tick < e.avoidUntil);
+    const sidestep = gap <= range && (e.request !== null || run.tick < e.avoidUntil);
     const dx = sidestep ? e.fz : e.fx, dz = sidestep ? -e.fx : e.fz;
     moveEnemy(run, e, dx * speed, dz * speed);
     if (e.hit) moveEnemy(run, e, -dz * speed, dx * speed);
@@ -334,13 +358,13 @@ export function enemyImpacts(run, hurt, events) {
       mark.t = run.tick - mark.due + mark.total;
       if (run.tick === mark.due) {
         if (e.state === 'tell') {
-          const ticks = mark.kind === 'line' ? Math.ceil(mark.travel / (tuning.tusker.charge / 60)) : marks.at(-1).due - mark.due + 1;
+          const ticks = mark.travel !== undefined ? Math.ceil(mark.travel / (tuning.tusker.charge / 60)) : marks.at(-1).due - mark.due + 1;
           state(e, 'strike', ticks);
         }
         events.push({ type: 'strike', ...eventEnemy(e), move: e.move ?? e.type, ...position(mark), r: mark.r, cast: mark.cast });
         if (mark.index !== undefined) events.push({ type: 'stone', ...position(mark), index: mark.index, cast: mark.cast });
       }
-      if (mark.kind === 'line' && e.state === 'strike') {
+      if (mark.travel !== undefined && e.state === 'strike') {
         const spec = tuning.tusker, length = Math.min(spec.charge / 60, mark.travel - e.chargeTravel);
         const path = { ...mark, ...position(e) };
         moveEnemy(run, e, e.fx * length, e.fz * length);

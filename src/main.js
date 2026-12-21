@@ -62,7 +62,12 @@ let lab = null;                                            // src/lab/ drives an
 
 // How the game runs for its players (src/metrics/): off on debug links, in tests and for a player who said no.
 const teacher = createLessons();
-const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally() });
+const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
+  // How the duel with the Shadow stands: the share of its health left, and whether the hero has beaten it.
+  duel() {
+    const foe = run?.enemies.find(e => e.type === 'shadow'), beaten = run?.story.end === 'won';
+    return foe ? { foe_left: beaten ? 0 : Math.round(foe.hp / foe.maxHp * 100), foe_beaten: beaten } : null;
+  } });
 
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };
 const guard = () => clock.now() - opened >= 350;
@@ -196,6 +201,7 @@ function help() {
   screens.soundHint(padInput && sound.state === 'waiting');
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
+const BOSSES = { warden: 'The Warden', shadow: 'The Shadow' };
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
   if (ui.hearts.hidden !== hideHearts) ui.hearts.hidden = hideHearts;
@@ -208,12 +214,15 @@ function hud(real) {
     if (h.hearts < was) ui.hearts.children[h.hearts]?.classList.add('lost');
     ui.hearts.classList.toggle('low', h.hearts === 1);
   }
-  const boss = run.enemies.find(e => e.type === 'warden'), on = !!boss && boss.state !== 'wake' && !scene;
+  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'shadow' && run.stepName === 'shadow'), on = !!boss && boss.state !== 'wake' && !scene;
   if (ui.boss.hidden === on) ui.boss.hidden = !on;
   if (on) {
-    const part = Math.max(0, boss.hp / boss.maxHp);
+    const name = BOSSES[boss.type];
+    if (ui['boss-name'].textContent !== name) ui['boss-name'].textContent = name;
+    // The Shadow falls to its knees with nothing left to lose: its bar is empty then.
+    const part = boss.state === 'kneel' ? 0 : Math.max(0, boss.hp / boss.maxHp);
     bossSeen = part > bossSeen ? part : bossSeen + (part - bossSeen) * (1 - .95 ** (real * 60));
-    const fill = `scaleX(${part})`, chip = `scaleX(${bossSeen.toFixed(3)})`, open = boss.state === 'tired';
+    const fill = `scaleX(${part})`, chip = `scaleX(${bossSeen.toFixed(3)})`, open = boss.state === 'tired' || boss.state === 'kneel';
     if (bossFill !== fill) ui['boss-fill'].style.transform = bossFill = fill;
     if (bossChip !== chip) ui['boss-chip'].style.transform = bossChip = chip;
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
@@ -475,6 +484,9 @@ function happen(events) {
       case 'wave': announce(e.index === 1 ? 'The court closes.' : 'More come.'); break;
       case 'wake': play('warden'); announce('The Warden wakes.'); break;
       case 'tired': announce(run.level === 'meadow' ? 'The Warden is tired.' : 'The Shadow opens.'); break;
+      case 'roar': announce('The Shadow rages.'); break;
+      case 'kneel': announce('The Shadow is on its knees. Strike.'); break;
+      case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
       case 'retry': metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
       case 'won': if (run.level === 'temple') send({ type: 'won', level: 'temple' }); else play('ending'); break;

@@ -103,7 +103,7 @@ test('a recording replays tick for tick', t => {
     const game = { run }, lab = createLab(game);
     const events = [], memory = newMemory(run.seed);
     let calls = 0, seconds = 0, froze = false;
-    while (calls < 7800) {
+    while (calls < 12000) {
       const order = BOTS.walker(run, memory);
       lab.stepping(run);
       if (run.status === 'choosing') {
@@ -131,7 +131,7 @@ test('a recording replays tick for tick', t => {
     assert.equal(saved.engine, 'node');
     assert.ok(Math.abs(saved.seconds - seconds) < 1e-8);
     assert.equal(saved.calls, calls);
-    // The rolling one keeps 60 to 90 s: all of a short run, the last part of a long one (the temple takes about 100 s).
+    // The rolling one keeps 60 to 90 s: all of a short run, the last part of a long one (the temple takes about 170 s).
     const trimmed = tail.calls < calls && tail.seconds >= 60 && tail.seconds <= 90 + 1e-8;
     if (seconds < 60) assert.equal(tail.calls, calls);
     else if (seconds > 90) assert.ok(trimmed, `${tail.seconds}`);

@@ -100,3 +100,19 @@ test('the numbers count blows, ground rolls, seconds at full run and lessons lef
   lessons.newGame();
   assert.deepEqual(lessons.tally(), { hits: 1, rolls: 1, run_s: 2, hints: 1 });
 });
+
+test('in the duel two blows in a row bring the roll back, and a kneeling Shadow asks for the sword', () => {
+  const lessons = createLessons(), foe = { state: 'move', stateTick: 0 }, run = temple('shadow', { enemies: [foe] });
+  const want = () => lessons.want({ state: 'prologue', run });
+  walk(lessons, run, 6);
+  assert.equal(want(), '');
+  lessons.event({ type: 'hurt', cast: 1 }, run);
+  lessons.event({ type: 'hurt', cast: 2 }, run);
+  assert.equal(want(), 'roll');
+  lessons.event({ type: 'dash' }, run);
+  assert.equal(want(), '');
+  Object.assign(foe, { state: 'kneel', stateTick: 60 });
+  assert.equal(want(), '');
+  foe.stateTick = 121;
+  assert.equal(want(), 'strike');
+});

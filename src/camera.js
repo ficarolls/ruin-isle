@@ -66,7 +66,7 @@ export function createCamera() {
         }
         // A stage can name the way to look where its own shapes would close the picture in.
         if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-2.5 * dt)));
-        if (boss && boss.state !== 'wake') {
+        if (boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - .30);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);

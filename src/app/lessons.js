@@ -2,6 +2,7 @@
 // No page here: main.js feeds it the game's events and ticks and shows the name it returns.
 
 const WALKED = 6, ROAMED = 24, RAN = 60, AGAIN = 240;       // metres, metres, ticks at full haste, ticks
+const KNEELS = 120;                                       // ticks
 const DONE = { move: 'move', strike: 'strike', jump: 'jump', run: 'run', roll: 'roll' };
 
 export function createLessons() {
@@ -61,6 +62,9 @@ export function createLessons() {
         else if (!done.has(DONE.move)) name = 'move';
         else if (step === 'climb' && stairs && !done.has(DONE.run)) name = 'run';
         else if (step === 'fight' && (story.slow || againUntil > run.tick)) name = 'roll';
+        else if (step === 'shadow' && againUntil > run.tick) name = 'roll';
+        // On its knees it waits for the ending blow: say so to one who does not strike.
+        else if (step === 'shadow' && run.enemies.some(e => e.state === 'kneel' && e.stateTick > KNEELS)) name = 'strike';
         else if (step === 'fight' && story.taughtCast !== undefined && !done.has(DONE.strike)) name = 'strike';
       } else if (run && state === 'playing' && !scene && run.stepName === 'grass' && lessons) {
         if (!done.has(DONE.move)) name = 'move';

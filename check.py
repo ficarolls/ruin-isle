@@ -977,15 +977,16 @@ class TemplePlayer(Player):
         return self.until('shadow rises in the door court',
                           'g.step === "shadow" && g.enemies.some(e => e.type === "shadow")', 16000)
 
-    def warning(self, move):
-        g = self.until(f'{move} warning', '''
-            g.enemies.some(e => e.type === "shadow" && e.state === "tell" && e.move === a
-                && g.marks.some(m => m.enemyId === e.id && m.due > g.tick))
-        ''', 18000, move)
+    def warning(self, after=-1):
+        """The Shadow's next warning, whichever blow it picks."""
+        g = self.until('a warning of the Shadow', '''
+            g.enemies.some(e => e.type === "shadow" && e.state === "tell"
+                && g.marks.some(m => m.enemyId === e.id && m.cast !== a && m.due > g.tick))
+        ''', 20000, after)
         enemy = next(e for e in g['enemies'] if e['type'] == 'shadow')
-        mark = next(m for m in g['marks'] if m['enemyId'] == enemy['id'])
-        assert bool(mark['low']) == (move == 'sweep') and bool(mark['forced']) == (move == 'last'), mark
-        return g, mark
+        mark = next(m for m in g['marks'] if m['enemyId'] == enemy['id'] and m['cast'] != after)
+        assert bool(mark.get('low')) == (enemy['move'] == 'sweep') and bool(mark.get('forced')) == (enemy['move'] == 'last'), mark
+        return g, enemy['move'], mark
 
     def impact(self, move, mark, before, hits):
         g = self.until(f'{move} cast {mark["cast"]} impact',
@@ -999,33 +1000,27 @@ class TemplePlayer(Player):
         return g
 
     def shadow(self):
-        # Let the first slam hit. Its repeat gives the dash a warning of the same kind.
-        before, mark = self.warning('slam')
-        self.shot('shadow-slam')
-        self.impact('slam', mark, before, 1)
-        before, mark = self.warning('slam')
-        assert not before['hero']['dashCooldown'], f'dash cooldown at slam: {before["hero"]["dashCooldown"]}'
-        g = self.until('slam reaction window', 'g.tick >= a - 32', 3000, mark['due'])
-        h = g['hero']
-        self.go(g, 52 - h['x'] or 1, -139 - h['z'])
-        self.press('dash')
-        self.until(f'dash during slam cast {mark["cast"]} before tick {mark["due"]}',
-                   'g.hero.dashCooldown > 0 && g.tick < a', 1000, mark['due'])
-        self.halt()
-        self.impact('slam', mark, before, 0)
-
-        before, mark = self.warning('sweep')
-        h = before['hero']
-        gap = math.hypot(h['x'] - mark['x'], h['z'] - mark['z'])
-        assert gap < mark['r'], f'sweep cast {mark["cast"]}: hero distance {gap:.3f}, radius {mark["r"]}'
-        self.shot('shadow-sweep')
-        self.until('sweep reaction window', 'g.tick >= a - 22', 3000, mark['due'])
-        self.press('jump')
-        self.until('jump clears the sweep before impact', 'g.hero.y > a.y + .35 && g.tick < a.due',
-                   1000, {'y': h['y'], 'due': mark['due']})
-        self.impact('sweep', mark, before, 0)
-
-        before, mark = self.warning('last')
+        # A hero who stands still is hit by everything; one blow is dodged: a roll through it, a jump over the low wave.
+        cast, hits, dodged = -1, 0, False
+        while True:
+            before, move, mark = self.warning(cast)
+            cast = mark['cast']
+            if move == 'last':
+                break
+            assert hits < 5, f'{move} after the fire was out'
+            bar = self.page.locator('#boss')
+            assert bar.is_visible() and 'The Shadow' in bar.inner_text(), 'the Shadow has no health bar'
+            if hits < 2:
+                self.shot(f'shadow-{move}')
+            dodge = hits >= 1 and not dodged and not before['hero']['dashCooldown'] and mark['due'] - before['tick'] > 20
+            if dodge:
+                jump = move == 'sweep'
+                self.until(f'{move} reaction window', 'g.tick >= a', 3000, mark['due'] - (22 if jump else 14))
+                self.press('jump' if jump else 'dash')
+                dodged = True
+            g = self.impact(move, mark, before, 0 if dodge else 1)
+            hits += not dodge
+        assert dodged and hits == 5, f'dodged {dodged}, {hits} hits before the last blow'
         self.shot('last')
         self.impact('last', mark, before, 1)
         fall = self.until('scripted throw', 'g.step === "fall" && g.hero.state === "held"')

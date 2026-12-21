@@ -71,7 +71,8 @@ function runFights(opts, numbers) {
   }
 
   for (const name of opts.fights) {
-    for (const bot of opts.bots) {
+    // The duel is also played by a practised person: how often that one wins says how hard the Shadow is.
+    for (const bot of name === 'story-shadow' && !opts.namedBots ? [...opts.bots, 'skilled'] : opts.bots) {
       const runs = numbers.map(seed => {
         const r = playFight(name, bot, seed);
         store(r, name, bot, seed);
@@ -180,6 +181,11 @@ function print(report) {
       const runs = report.loadouts.filter(row => row.count === count).flatMap(row => row.runs);
       console.log(`  ${count} gifts: ${runs.filter(r => r.won).length}/${runs.length} wins, ${fmt(mean(runs.map(r => r.taken)))} damage`);
     }
+  }
+  for (const row of fights) if (FIGHTS[row.name].shadow && row.name === 'story-shadow') {
+    const beaten = row.runs.filter(r => r.beaten).length;
+    console.log(`${row === fights.find(r => r.name === 'story-shadow') ? '\nThe Shadow beaten\n' : ''}  ${row.bot.padEnd(9)}${beaten}/${seedCount}`);
+    if (row.bot === 'skilled' && seedCount >= 100 && (beaten > seedCount * .3 || !beaten)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `A practised player won ${beaten} of ${seedCount}` });
   }
   console.log('\nMoves seen');
   for (const [key, count] of Object.entries(seen).sort()) if (!key.includes('>')) console.log(`  ${key} ${count}`);

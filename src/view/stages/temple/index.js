@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createRun, step } from '../../../sim.js';
 import { ground as land, SEA, STAIRS } from '../../../levels/temple/land.js';
 import { makeSky } from '../../sky.js';
-import { makeShaft } from '../../effects.js';
+import { makeShaft, shadowGlow } from '../../effects.js';
 import { air } from '../../mood.js';
 import { makeFires } from './fire.js';
 import { makeStorm } from './storm.js';
@@ -14,7 +14,7 @@ import { bake } from '../../batch.js';
 import { camera } from './camera.js';
 import { mood } from './mood.js';
 
-export const files = ['temple', 'raider'];
+export const files = ['temple', 'raider', 'shadow'];
 export const foes = { shade: 2, shadow: 1 };
 // The temple's four lights, in the order they die: the left tower, the right tower, the dome, the door.
 const LIGHTS = [[38, 63.6, -158, 7, 120], [66, 63.6, -158, 7, 120], [52, 61.6, -168, 10, 160], [52, 33.6, -152.4, 6, 12]];
@@ -130,7 +130,7 @@ export async function build(kit, { temple: file }, breathe) {
   ];
   // Smoke that rises off the Shadow's hem and gathers before it stands up; it follows the body.
   const hemAt = flames.length;
-  for (let i = 0; i < 4; i++) flames.push({ x: 0, y: -100, z: 0, size: 5 + i * .8, kind: 2, life: 0, pale: 2.2 });
+  for (let i = 0; i < 4; i++) flames.push({ x: 0, y: -100, z: 0, size: 2.6 + i * .5, kind: 2, life: 0, pale: .2 });
   // The wall of smoke that shuts the door court once the Shadow is up.
   const smokeAt = flames.length;
   for (let i = 0; i < 4; i++) flames.push({ x: GATES.smoke.x + (i % 2) * .3, y: land.height(GATES.smoke.x, GATES.smoke.z) - .6, z: GATES.smoke.z - 2.7 + i * 1.8, size: 3.2, kind: 2, life: 0 });
@@ -197,14 +197,14 @@ export async function build(kit, { temple: file }, breathe) {
 
   const shot = makeShots();
   const hemMatrix = new THREE.Matrix4(), isShadow = e => e.type === 'shadow';
-  const sources = [...placed.braziers.slice(0, -ISLAND.length).map(b => ({ x: b.x, y: b.y + 1.5, z: b.z, power: 1 })), { x: 52, y: 36, z: -151, power: 1.6, door: true }];
+  const sources = [...placed.braziers.slice(0, -ISLAND.length).map(b => ({ x: b.x, y: b.y + 1.5, z: b.z, power: 1 })), { x: 52, y: 36, z: -151, power: 1.6, door: true }, { x: 52, y: -99, z: -146, power: 0, king: true }];
   const order = new Int8Array(sources.length);
   let hx = 0, hz = 0;
   const away = i => (sources[i].x - hx) ** 2 + (sources[i].z - hz) ** 2;
   const views = [
     picture('climb', 5, [0, 4, 12], [0, 20, -60], 48),
     picture('terrace', 5, [4, 36, -132], [30, 33, -138], 48),
-    picture('shadow', 120, [44, 37, -130], [52, 38, -146], 50)
+    picture('shadow', 400, [44, 37, -130], [52, 38, -146], 50)
   ];
   return {
     name: 'temple', group, mood, camera, views, reach: 40, shot, sea: SEA, floor: land.height,
@@ -220,7 +220,11 @@ export async function build(kit, { temple: file }, breathe) {
       coldShown = -1;
     },
     dispose() { sky.dispose(); },                     // view.js frees every geometry and material under group
-    event(e) { if (e.type === 'bolt') storm.strike(e.x, land.height(e.x, e.z), e.z); },
+    event(e) {
+      if (e.type === 'bolt') storm.strike(e.x, land.height(e.x, e.z), e.z);
+      // The storm answers the Shadow: a bolt into its crown when it rages, and when it falls.
+      else if (e.type === 'roar' || e.type === 'slain') storm.strike(e.x, land.height(e.x, e.z) + (e.type === 'roar' ? 4.6 : 2), e.z);
+    },
     update(run, frame) {
       readLost(run);
       sunk = sinking(run, frame.mix);
@@ -232,7 +236,7 @@ export async function build(kit, { temple: file }, breathe) {
       portal.material.uniforms.uPower.value = lights[3];
       let moved = false;
       const body = run.enemies.find(isShadow);
-      const rising = body ? (body.state === 'wake' ? 1.4 - .9 * Math.min(1, body.stateTick / body.stateTicks) : .5) : 0;
+      const rising = body ? (body.state === 'wake' ? 1.1 * Math.max(0, 1 - body.stateTick / body.stateTicks * 1.6) + .3 : body.state === 'dying' ? 0 : .3) : 0;
       for (let i = 0; i < 4; i++) {
         const a = i * 1.7 + frame.time * .3, was = fires.values[hemAt + i];
         fires.values[hemAt + i] = rising;
@@ -271,6 +275,10 @@ export async function build(kit, { temple: file }, breathe) {
       // The nearest fires to the hero light the stone; the door always glows on its court.
       hx = run.hero.x;
       hz = run.hero.z;
+      // The Shadow's own fire is one of them, and it moves.
+      const king = sources[sources.length - 1];
+      king.power = body ? shadowGlow.power : 0;
+      king.x = body ? shadowGlow.x : 1e4; king.y = shadowGlow.y; king.z = shadowGlow.z;
       // Insertion sort by hand: a comparator sort makes garbage every frame.
       for (let i = 0; i < sources.length; i++) {
         let j = i;

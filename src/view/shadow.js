@@ -1,0 +1,534 @@
+// The Shadow: our hollow king (tools/shadow.py), burning from inside, and what its powers look like.
+// The game says what it does and when; the picture plays each motion by the game's own ticks, so a claw lands with its blow.
+import * as THREE from 'three';
+import { NOISE, shared, toon } from './light.js';
+import { clamp, mix, smoothstep } from '../geometry.js';
+import { fireCuts, shadowGlow, WHIRL } from './effects.js';
+
+const TALL = 5.7, STRIKE = .6, TAU = Math.PI * 2;
+const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
+const swell = (a, b, c, d, t) => smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
+const CLIPS = { rake: 'Rake', back: 'Back', crush: 'Crush', leap: 'Leap', rush: 'Rush', sweep: 'Sweep', breath: 'Breath', pillars: 'Pillars', last: 'Last' };
+// A gait's planted foot goes back this many of the figure's heights in a second (tools/shadow.py).
+const WALK = .29 * 2 / 1.16 * TALL, RUN = .42 * 2 / .70 * TALL;
+
+const HEAD = /* glsl */`
+uniform float uHeat, uGone, uRage, uTall; uniform vec3 uFoot, uCore; uniform vec4 uCuts[3];
+varying float vLoose;
+`;
+// Before the skin moves: x ahead, y up, the figure is 2 tall. The rags flutter, more the looser they hang.
+const VERTEX = /* glsl */`
+vLoose = aLoose;
+vec3 wind = vec3(vnoise(vec2(position.y * 3. - uTime * 2.1, position.z * 4.)), vnoise(vec2(position.z * 4. + uTime * 1.7, position.x * 3.)), vnoise(vec2(position.x * 4. - uTime * 1.9, position.y * 3.))) - .5;
+transformed += wind * vec3(.16, .07, .13) * aLoose;
+transformed.xyz += uDrag * aLoose;
+transformed += normal * uGone * .10 * vnoise(position.xy * 5. + uTime * 2.);`;
+const ALBEDO = /* glsl */`
+vec3 q = vAt - uFoot, ink = diffuseColor.rgb;
+float smoke = vnoise(q.xz * 1.5 + vec2(q.y * 1.7, -uTime * 1.5)) * .62 + vnoise(q.xy * 4.2 + vec2(q.z * 3.1, -uTime * 2.6)) * .38;
+float edge = 1. - abs(dot(n, v));
+// It comes out of smoke and goes into it: from the feet up, eaten at the edges, the rags always a little.
+float eaten = uGone * 1.12 + vLoose * vLoose * .34 + smoothstep(.75, 1., edge) * uGone * .3;
+if (smoke < eaten - .04) discard;
+// The pale mask holds all three colours high; ember has no blue in it.
+float bone = smoothstep(.20, .34, ink.b) * smoothstep(.30, .45, ink.g), hot = smoothstep(.30, .62, ink.r - ink.b) * (1. - bone);
+diffuseColor.rgb = mix(ink * vec3(.22, .22, .38), ink * vec3(1.15, 1.2, 1.4) + vec3(.03, .04, .07), bone);
+float beat = .82 + .18 * sin(uTime * 3.1 + q.y * 1.3) * vnoise(q.xy * 2. - uTime);
+glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHeat * beat)) * hot * uHeat * beat;
+// In its rage the skin splits: ember seams that crawl over the body.
+float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .10)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .07) - .5) * .5;
+glow += vec3(2.1, .42, .05) * smoothstep(.10, .015, seam) * uRage * (1. - bone) * (.55 + .45 * beat);
+glow += vec3(2.4, .66, .10) * smoothstep(.10, .0, smoke - eaten + .04) * step(.02, uGone) * min(1., uGone * 3.);
+for (int i = 0; i < 3; ++i) {
+  vec4 cut = uCuts[i];
+  float across = dot(q.xz, cut.yz), line = abs(q.y - cut.x - across * .55 + (smoke - .5) * .12);
+  glow += vec3(2.8, .95, .16) * (1. - smoothstep(.01, .075, line)) * smoothstep(1.1, .5, abs(across)) * cut.w;
+}`;
+const AFTER = /* glsl */`
+outgoingLight = (outgoingLight - glow) * .62 + glow;
+// A cold edge from the storm keeps the black shape apart from the night; the fire in its chest lights it from below.
+outgoingLight += vec3(.10, .13, .27) * pow(edge, 2.6) * (1. - uGone);
+vec3 toCore = uCore - vAt;
+float near = max(0., 1. - length(toCore) / 2.6);
+outgoingLight += bone * diffuseColor.rgb * vec3(.20, .23, .32) * (1. - uGone);   // the mask is what the eye finds first
+outgoingLight += (diffuseColor.rgb + .012) * vec3(3.4, 1.0, .20) * uHeat * near * near * clamp(dot(n, normalize(toCore)) + .25, 0., 1.);`;
+
+// ---------------------------------------------------------------- flames on the body, all in one draw
+const BURNING = /* glsl */`
+float tongue(vec2 uv, float seed, float t) {
+  float y = uv.y, sway = (vnoise(vec2(seed * 31., y * 1.6 - t * .6)) - .5) * .34 * y;
+  float tear = fbm(vec2(uv.x * 3.2 + seed * 13., y * 2.4 - t * 1.4)) + (vnoise(vec2(uv.x * 9. - seed * 5., y * 6. - t * 2.6)) - .5) * .5;
+  return 1. - abs(uv.x - .5 - sway) / mix(.42, .10, pow(y, .7)) + (tear - .5) * (1.1 + y * 2.6) - smoothstep(.3, 1., y) * .8 - smoothstep(.16, 0., y) * 1.4;
+}
+vec4 fire(float shape, float y, float power) {
+  vec3 c = mix(vec3(.95, .12, .02), vec3(1.9, .66, .10), smoothstep(.05, .45, shape));
+  c = mix(c, vec3(2.6, 1.9, .85), smoothstep(.45, .85, shape) * (1. - y * .6));
+  float a = smoothstep(.02, .2, shape) * min(power * 1.5, 1.);
+  return vec4(c * a, a * .9);
+}`;
+const blend = { transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+const effect = (geometry, uniforms, vertexShader, fragmentShader, order = 6) => {
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ ...blend, uniforms: { uTime: shared.uTime, ...uniforms }, vertexShader,
+    fragmentShader: `uniform float uTime;\n${NOISE}${BURNING}${fragmentShader}` }));
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.renderOrder = order;
+  return mesh;
+};
+
+// [bone, ahead, left, up in the figure's heights, size in metres, what lights it]
+const FLAMES = [
+  ['Spine2', .105, .050, .030, .52, 'heart'], ['Spine2', .105, -.050, .030, .52, 'heart'], ['Spine2', .100, .040, -.050, .46, 'heart'], ['Spine2', .100, -.040, -.050, .46, 'heart'],
+  ['HeadTop_End', -.07, 0, .07, 1.2, 'rage'], ['Head', -.08, .045, .12, .8, 'rage'], ['Head', -.08, -.045, .12, .8, 'rage'],
+  ['LeftArm', -.05, .03, .02, 1.35, 'rage'], ['RightArm', -.05, -.03, .02, 1.35, 'rage'], ['Spine2', -.14, .06, .05, 1.6, 'rage'], ['Spine2', -.14, -.06, .03, 1.6, 'rage'],
+  ['LeftHandMiddle1', 0, 0, 0, 1.0, 'left'], ['LeftHandMiddle3', 0, 0, 0, .6, 'left'], ['RightHandMiddle1', 0, 0, 0, 1.0, 'right'], ['RightHandMiddle3', 0, 0, 0, .6, 'right'],
+  ['Head', .085, 0, -.05, .9, 'mouth']
+];
+function makeFlames() {
+  const geometry = new THREE.InstancedBufferGeometry(), card = new THREE.PlaneGeometry(1, 1).translate(.5, .5, 0);
+  geometry.index = card.index;
+  geometry.setAttribute('uv', card.attributes.uv);
+  geometry.setAttribute('position', card.attributes.position);
+  const at = new THREE.InstancedBufferAttribute(new Float32Array(FLAMES.length * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const seed = new THREE.InstancedBufferAttribute(new Float32Array(FLAMES.map((_, i) => (i * .37 + .1) % 1)), 1);
+  geometry.setAttribute('aAt', at);
+  geometry.setAttribute('aSeed', seed);
+  geometry.instanceCount = FLAMES.length;
+  const lean = { value: new THREE.Vector3() };
+  const mesh = effect(geometry, { uLean: lean }, /* glsl */`
+attribute vec4 aAt; attribute float aSeed; uniform vec3 uLean; varying vec2 vUv; varying float vSeed;
+void main() {
+  vUv = uv; vSeed = aSeed;
+  vec3 e = cameraPosition - aAt.xyz, side = normalize(vec3(e.z, 0., -e.x));
+  vec3 p = aAt.xyz + side * (uv.x - .5) * aAt.w + vec3(0., (uv.y * 1.9 - .22) * aAt.w, 0.) + uLean * uv.y * uv.y * aAt.w + normalize(e) * .16;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}`, /* glsl */`
+varying vec2 vUv; varying float vSeed;
+void main() {
+  float shape = tongue(vUv, vSeed, uTime * (2.2 + vSeed));
+  if (shape < .02) discard;
+  gl_FragColor = fire(shape, vUv.y, 1.);
+}`, 5);
+  return { mesh, at, lean: lean.value };
+}
+
+// ---------------------------------------------------------------- three burning lines behind each hand
+/** Which hand strikes: L, R or both. */
+const HANDS = { rake: 'R', back: 'L', crush: 'LR', leap: 'LR', rush: 'R', sweep: 'LR', breath: '', pillars: '', last: 'LR' };
+const TIPS = ['LeftHandIndex3', 'LeftHandMiddle3', 'LeftHandPinky3', 'RightHandIndex3', 'RightHandMiddle3', 'RightHandPinky3'], FRAMES = 8, FINE = 5, LINKS = (FRAMES - 1) * FINE + 1;
+function makeClaws() {
+  const n = TIPS.length * LINKS * 2, at = new Float32Array(n * 3), along = new Float32Array(n * 2), index = [];
+  for (let i = 0; i < n; i++) along.set([Math.floor(i / 2) % LINKS / (LINKS - 1), i % 2], i * 2);
+  for (let r = 0; r < TIPS.length; r++) for (let k = 0; k < LINKS - 1; k++) {
+    const a = (r * LINKS + k) * 2;
+    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const geometry = new THREE.BufferGeometry(), position = new THREE.BufferAttribute(at, 3).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', position);
+  geometry.setAttribute('aAlong', new THREE.BufferAttribute(along, 2));
+  geometry.setIndex(index);
+  const power = { value: 0 };
+  const mesh = effect(geometry, { uPower: power }, `attribute vec2 aAlong; varying vec2 vAlong;
+void main() { vAlong = aAlong; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`, /* glsl */`
+uniform float uPower; varying vec2 vAlong;
+void main() {
+  float old = vAlong.x, side = abs(vAlong.y - .5) * 2.;
+  float thin = (1. - old) * (.75 + .5 * vnoise(vec2(old * 9. - uTime * 6., vAlong.y * 3.)));
+  float a = smoothstep(thin, thin * .35, side) * (1. - old) * uPower;
+  if (a < .01) discard;
+  gl_FragColor = vec4(mix(vec3(1.7, .24, .03), vec3(2.8, 1.8, .7), smoothstep(.55, .0, side) * (1. - old)) * a, a * .6);
+}`, 7);
+  const points = TIPS.map(() => Array.from({ length: FRAMES }, () => new THREE.Vector3())), curve = Array.from({ length: LINKS }, () => new THREE.Vector3());
+  let fresh = true;
+  return {
+    mesh, forget() { fresh = true; mesh.visible = false; power.value = 0; },
+    /** hands: which of them burn, by their first letters. */
+    update(bones, on, dt, camera, hands) {
+      power.value = on ? 1 : Math.max(0, power.value - dt * 4.5);
+      mesh.visible = power.value > 0;
+      if (!mesh.visible) { fresh = true; return; }
+      let o = 0;
+      for (let r = 0; r < TIPS.length; r++) {
+        const wide = on && !hands.includes(TIPS[r][0]) ? 0 : hands.includes(TIPS[r][0]) ? .15 : 0;
+        const line = points[r], head = line.pop();
+        line.unshift(head);
+        head.setFromMatrixPosition(bones[TIPS[r]].matrixWorld);
+        if (fresh) for (const p of line) p.copy(head);
+        // A claw crosses metres in one frame: a curve through the frames, not a chain of straight pieces.
+        for (let k = 0; k < LINKS; k++) {
+          const i = Math.min(FRAMES - 2, Math.floor(k / FINE)), t = k / FINE - i, t2 = t * t, t3 = t2 * t;
+          const p0 = line[Math.max(0, i - 1)], p1 = line[i], p2 = line[i + 1], p3 = line[Math.min(FRAMES - 1, i + 2)];
+          curve[k].set(0, 0, 0).addScaledVector(p0, (-t3 + 2 * t2 - t) / 2).addScaledVector(p1, (3 * t3 - 5 * t2 + 2) / 2)
+            .addScaledVector(p2, (-3 * t3 + 4 * t2 + t) / 2).addScaledVector(p3, (t3 - t2) / 2);
+        }
+        for (let k = 0; k < LINKS; k++) {
+          const p = curve[k], a = curve[Math.max(0, k - 1)], b = curve[Math.min(LINKS - 1, k + 1)];
+          way.subVectors(b, a);
+          across.subVectors(camera, p).cross(way);
+          const l = across.length();
+          across.multiplyScalar(l > 1e-6 ? wide * (1 - k / LINKS) / l : 0);
+          at[o++] = p.x - across.x; at[o++] = p.y - across.y; at[o++] = p.z - across.z;
+          at[o++] = p.x + across.x; at[o++] = p.y + across.y; at[o++] = p.z + across.z;
+        }
+      }
+      fresh = false;
+      position.needsUpdate = true;
+    }
+  };
+}
+const way = new THREE.Vector3(), across = new THREE.Vector3(), eye = new THREE.Vector3(), spot = new THREE.Vector3();
+
+// ---------------------------------------------------------------- the ground: a burning ring that runs out and leaves glowing cracks
+function makeScorch() {
+  const uniforms = { uAge: { value: 0 }, uSize: { value: 1 }, uSeed: { value: 0 } };
+  const mesh = effect(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), uniforms, `varying vec2 vP; uniform float uSize;
+void main() { vP = position.xz * uSize; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP.x, .07, vP.y, 1.); }`, /* glsl */`
+varying vec2 vP; uniform float uAge, uSize, uSeed;
+void main() {
+  float r = length(vP), front = uSize * (1. - pow(1. - min(1., uAge * 2.6), 3.)), torn = (fbm(vP * 1.3 + uSeed) - .5) * uSize * .16;
+  if (r > uSize) discard;
+  float ring = smoothstep(.34 + uSize * .05, 0., abs(r + torn - front)) * (1. - smoothstep(.25, .42, uAge));
+  float a = atan(vP.y, vP.x) / 6.2832, spokes = abs(fract(a * 9. + fbm(vP * .7 + uSeed) * 1.3) - .5) * r;
+  float crack = smoothstep(.10 + fwidth(r) * 1.5, .0, min(spokes, abs(vnoise(vP * 1.4 + uSeed) - .5) * 1.1)) * step(r, front) * smoothstep(uSize * .8, uSize * .15, r) * (1. - smoothstep(.35, 1., uAge));
+  vec3 c = vec3(2.3, .80, .13) * ring + vec3(2.1, .40, .05) * crack;
+  float char_ = smoothstep(uSize * .7, 0., r + torn) * step(r, front) * (1. - smoothstep(.5, 1., uAge)) * .55;
+  gl_FragColor = vec4(c, max(char_, ring * .6));
+}`, 3);
+  mesh.material.polygonOffset = true;
+  mesh.material.polygonOffsetFactor = -5;
+  mesh.material.polygonOffsetUnits = -5;
+  let long = 1;
+  return {
+    mesh,
+    burn(x, y, z, size, seconds) {
+      mesh.position.set(x, y, z);
+      uniforms.uSize.value = size; uniforms.uAge.value = 0; uniforms.uSeed.value = x + z;
+      long = seconds;
+      mesh.visible = true;
+    },
+    update(dt) { if (mesh.visible && (uniforms.uAge.value += dt / long) >= 1) mesh.visible = false; }
+  };
+}
+
+// The low wave as a wall of cold flame: it stands where the blue crest on the ground is, knee high, so a jump clears it.
+function makeWave() {
+  const uniforms = { uRadius: { value: 1 }, uPower: { value: 0 } };
+  const mesh = effect(new THREE.CylinderGeometry(1, 1, 1, 72, 5, true).translate(0, .5, 0), uniforms, `varying vec2 vUv; uniform float uRadius, uPower;
+void main() { vUv = uv; float out_ = uRadius + (1. - uv.y) * .10 - uv.y * .45; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x * out_, position.y * 1.15 * (.55 + .45 * uPower), position.z * out_, 1.); }`, /* glsl */`
+varying vec2 vUv; uniform float uRadius, uPower;
+void main() {
+  float x = vUv.x * 6.2832 * uRadius, t = uTime * 2.4;
+  float tear = fbm(vec2(x * 1.3, vUv.y * 1.5 - t)) + (vnoise(vec2(x * 4., vUv.y * 3.4 - t * 1.9)) - .5) * .45;
+  float shape = 1.02 - vUv.y * 1.5 + (tear - .5) * 1.3;
+  float a = smoothstep(.12, .42, shape) * uPower;
+  if (a < .01) discard;
+  vec3 c = mix(vec3(.10, .16, .75), vec3(.40, .85, 1.9), smoothstep(.3, .8, shape));
+  gl_FragColor = vec4(mix(c, vec3(1.5, 1.9, 2.4), smoothstep(.85, 1.25, shape)) * a, a * .6);
+}`);
+  return { mesh, uniforms };
+}
+
+// Fire breathed from the open ribs: a fan of flame that runs along the ground, as wide as the mark.
+function makeBreath() {
+  const uniforms = { uAge: { value: 0 }, uReach: { value: 1 }, uHalf: { value: 1 } };
+  const geometry = new THREE.PlaneGeometry(1, 1, 26, 14).translate(0, .5, 0), layers = [];
+  const layer = [], positions = [], uvs = [], index = [];
+  for (let k = 0; k < 5; k++) {
+    const base = positions.length / 3;
+    for (let i = 0; i < geometry.attributes.position.count; i++) {
+      positions.push(geometry.attributes.position.getX(i), geometry.attributes.position.getY(i), 0);
+      uvs.push(geometry.attributes.uv.getX(i), geometry.attributes.uv.getY(i));
+      layer.push(k);
+    }
+    for (let i = 0; i < geometry.index.count; i++) index.push(base + geometry.index.getX(i));
+    layers.push(k);
+  }
+  const all = new THREE.BufferGeometry();
+  all.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  all.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  all.setAttribute('aLayer', new THREE.Float32BufferAttribute(layer, 1));
+  all.setIndex(index);
+  const mesh = effect(all, uniforms, /* glsl */`
+attribute float aLayer; varying vec2 vUv; varying float vLayer; uniform float uReach, uHalf, uAge;
+void main() {
+  vUv = uv; vLayer = aLayer;
+  float a = (uv.x - .5) * 2. * uHalf, r = .8 + uv.y * (uReach - .8);
+  // From the chest down to the ground, then along it, the layers one over the other like a rolling front.
+  float h = mix(2.75, .25, smoothstep(0., .42, uv.y)) + (aLayer - 1.) * mix(.10, .52, uv.y) * (1. - uv.y * .25);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(sin(a) * r, max(.1, h), cos(a) * r, 1.);
+}`, /* glsl */`
+varying vec2 vUv; varying float vLayer; uniform float uAge;
+void main() {
+  float y = vUv.y, x = abs(vUv.x - .5) * 2., front = min(1., uAge * 3.4), tail = smoothstep(.42, 1., uAge) * 1.25;
+  float n = fbm(vec2(vUv.x * 7. + vLayer * 3.7, y * 5. - uTime * 5.2)) + (vnoise(vec2(vUv.x * 17., y * 13. - uTime * 9. + vLayer)) - .5) * .45;
+  float shape = .72 - smoothstep(.62, 1., x) * .9 - smoothstep(front - .16, front + .02, y) - (1. - smoothstep(tail - .3, tail, y)) * step(.001, tail) + (n - .5) * 1.5 - vLayer * .05;
+  if (shape < .03) discard;
+  gl_FragColor = fire(shape * .95, y * .8, 1.) * (.62 - vLayer * .05);
+}`);
+  return { mesh, uniforms };
+}
+
+// Fire that breaks out of the ground, one column for each mark, each on its own tick.
+const COLUMNS = 4;
+function makeColumns() {
+  const geometry = new THREE.InstancedBufferGeometry(), side = new THREE.CylinderGeometry(1, 1, 1, 20, 8, true).translate(0, .5, 0);
+  for (const name of ['position', 'uv']) geometry.setAttribute(name, side.attributes[name]);
+  geometry.index = side.index;
+  const at = new THREE.InstancedBufferAttribute(new Float32Array(COLUMNS * 4).fill(9), 4).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('aAt', at);
+  geometry.instanceCount = COLUMNS;
+  const uniforms = { uWide: { value: 1.35 } };
+  const mesh = effect(geometry, uniforms, /* glsl */`uniform float uTime;
+${NOISE}
+attribute vec4 aAt; varying vec2 vUv; varying float vAge, vSide; uniform float uWide;
+void main() {
+  vUv = uv; vAge = aAt.w;
+  float up = 1. - pow(1. - clamp(vAge * 5., 0., 1.), 3.), wide = uWide * (1. - smoothstep(.45, 1., vAge) * .75) * (.62 + .55 * pow(1. - uv.y, 5.) + .16 * uv.y) * (1. + .16 * (vnoise(vec2(uv.x * 8., uv.y * 5. - uTime * 7.)) - .5));
+  vec3 p = aAt.xyz + vec3(position.x * wide, position.y * 7.2 * up, position.z * wide), e = normalize(vec3(cameraPosition.x - p.x, 0., cameraPosition.z - p.z));
+  vSide = abs(dot(normalize(vec3(position.x, 0., position.z)), e));
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}`, /* glsl */`
+varying vec2 vUv; varying float vAge, vSide;
+void main() {
+  if (vAge >= 1.) discard;
+  float y = vUv.y, n = fbm(vec2(vUv.x * 9., y * 3.6 - uTime * 3.6)) + (vnoise(vec2(vUv.x * 26., y * 9. - uTime * 7.)) - .5) * .4;
+  // Torn at the top and thin at its sides, so it reads as fire and not as a pipe.
+  float shape = 1.02 - y * .5 - pow(y, 3.) * 1.2 + (n - .5) * 1.7 - smoothstep(.35, 1., vAge) * 1.3 - (1. - smoothstep(.0, .75, vSide)) * .9;
+  if (shape < .05) discard;
+  gl_FragColor = fire(shape * .8, y * .7, 1.) * .66;
+}`);
+  return { mesh, at };
+}
+
+/** `source` is the loaded shadow.glb. `world` holds what stays on the ground while the body moves on. */
+export function makeShadow(source, ground, cue = () => {}) {
+  const group = new THREE.Group(), spin = new THREE.Group(), model = source.scene, world = new THREE.Group();
+  const cuts = Array.from({ length: 3 }, () => new THREE.Vector4());
+  const uniforms = { uBurn: { value: 0 }, uGone: { value: 1 }, uHeat: { value: 0 }, uRage: { value: 0 }, uTall: { value: TALL },
+    uFoot: { value: group.position }, uCuts: { value: cuts }, uDrag: { value: new THREE.Vector3() }, uCore: { value: new THREE.Vector3() } };
+  let body;
+  model.traverse(o => { if (o.isSkinnedMesh) body = o; });
+  if (body.geometry.attributes.color) {
+    // Only the first number of the colour says anything: how loose the point hangs.
+    const color = body.geometry.attributes.color, loose = new Float32Array(color.count);
+    for (let i = 0; i < loose.length; i++) loose[i] = color.getX(i);
+    body.geometry.setAttribute('aLoose', new THREE.BufferAttribute(loose, 1));
+    body.geometry.deleteAttribute('color');
+  }
+  const skin = toon({ key: 'shadow-king', map: body.material.map, head: HEAD, vertexHead: 'attribute float aLoose; uniform vec3 uDrag;\n', uniforms,
+    vertex: VERTEX, albedo: ALBEDO, after: AFTER });
+  body.material = skin;
+  body.castShadow = body.receiveShadow = true;
+  body.frustumCulled = false;
+  model.rotation.y = -Math.PI / 2;                       // the model looks down +X, the game down +Z
+  spin.add(model);
+  spin.scale.setScalar(TALL);
+  group.add(spin);
+  const bones = {};
+  model.traverse(o => { if (o.isBone) bones[o.name.replace('mixamorig', '')] = o; });
+  // Each flame keeps its place against its bone, however the body turns: taken once, in the pose the model was made in.
+  group.updateMatrixWorld(true);
+  const seats = FLAMES.map(([bone, ahead, side, up]) => {
+    const at = new THREE.Vector3().setFromMatrixPosition(bones[bone].matrixWorld).add(spot.set(side * TALL, up * TALL, ahead * TALL));
+    return bones[bone].worldToLocal(at);
+  });
+  const flames = makeFlames(), claws = makeClaws(), scorches = [makeScorch(), makeScorch()], wave = makeWave(), breath = makeBreath(), columns = makeColumns();
+  world.add(flames.mesh, claws.mesh, wave.mesh, breath.mesh, columns.mesh, ...scorches.map(s => s.mesh));
+
+  const mixer = new THREE.AnimationMixer(model), actions = {};
+  for (const clip of source.animations) {
+    const action = actions[clip.name] = mixer.clipAction(clip);
+    action.clampWhenFinished = true;
+    action.timeScale = 0;                                  // every motion is put where the game's tick says
+  }
+  let current = null, stride = 0, beat = 0;
+  const play = (name, share, fade = .16) => {
+    const next = actions[name];
+    if (next !== current) {
+      next.reset().play();
+      next.timeScale = 0;
+      if (current) next.crossFadeFrom(current, fade, false);
+      current = next;
+    }
+    next.time = clamp(share, 0, .9999) * next.getClip().duration;
+  };
+  const lit = { heart: .6, rage: 0, left: 0, right: 0, mouth: 0 };
+  let heat = 0, kick = 0, lastCut = null, cutSlot = 0, struck = null, scorch = 0, moved = 0, blowEnd = 0, step = 0, told = false;
+  const burn = (x, z, size, seconds) => scorches[scorch++ % scorches.length].burn(x, ground(x, z) ?? group.position.y, z, size, seconds);
+
+  return {
+    group, world, materials: [skin], uniforms, bones,
+    reset() {
+      for (const cut of cuts) cut.w = 0;
+      for (const mesh of world.children) mesh.visible = false;
+      claws.forget();
+      mixer.stopAllAction();
+      current = struck = lastCut = null;
+      told = false;
+      heat = kick = moved = 0;
+      for (const key in lit) lit[key] = 0;
+      uniforms.uGone.value = 1;
+      columns.at.array.fill(9);
+      shadowGlow.power = 0;
+    },
+    update(e, dt, t, run, camera) {
+      const { state, move } = e, spec = run.tuning.shadow, k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
+      const pace = Math.hypot(e.x - e.px, e.z - e.pz) * 60, blow = state === 'tell' || state === 'strike' || state === 'recover' || state === 'tired';
+      const clip = actions[CLIPS[move]], long = clip.getClip().duration;
+      const whirl = move === 'sweep' && blow;
+      moved = ease(moved, pace, 9, dt);
+      let gone = 0, lift = 0, turn = 0, hot = .62, left = 0, right = 0, mouth = 0, heart = .62, trail = false, smoky = false, drag = moved * .012;
+      const after = state === 'tell' ? 0 : (state === 'strike' ? t : t) / 60;    // seconds since the blow landed
+      if (state === 'wake') {
+        play('Rise', k);
+        if (k > .80 && !told && dt > 0) { told = true; cue({ type: 'bellow', x: e.x, z: e.z }); }
+        gone = .96 * (1 - smoothstep(.02, .42, k));
+        hot = smoothstep(.16, .34, k) * .35 + swell(.76, .82, .92, 1, k) * 1.2 + smoothstep(.5, .8, k) * .3;
+        heart = hot;
+      } else if (blow && (state !== 'tired' || after < long * (1 - STRIKE) * .72)) {
+        // Before the blow the clip follows the warning; after it, its own time.
+        let at = state === 'tell' ? k * STRIKE : STRIKE + after / long;
+        if (whirl) {
+          const total = e.from ? e.stateTicks : 1;
+          at = state === 'tell' ? (k < WHIRL ? k / WHIRL * STRIKE : STRIKE + (k - WHIRL) * total / 60 / long) : clamp(STRIKE + .2 + after / long, 0, 1);
+          turn = TAU * smoothstep(WHIRL * .55, WHIRL * 1.35, state === 'tell' ? k : 1);
+        }
+        if (move === 'pillars' && state !== 'tell') at = STRIKE + after / long * .8;
+        play(CLIPS[move], Math.min(1, at), state === 'tell' ? .1 : .14);
+        const near = state === 'tell' ? k : 1, fade = state === 'tell' ? 1 : Math.max(0, 1 - after * 1.8);
+        const wind = smoothstep(.08, .75, near) * fade;
+        hot = .62 + wind * .6;
+        if (move === 'rake') right = wind;
+        if (move === 'back') left = wind;
+        if (move === 'crush' || move === 'leap' || move === 'last') left = right = wind;
+        if (move === 'rush') right = wind;
+        if (whirl) { left = right = fade * smoothstep(.05, .3, near); }
+        if (move === 'pillars') right = smoothstep(0, .3, near) * (state === 'tired' || state === 'recover' ? fade : 1);
+        if (move === 'breath') { mouth = wind; hot = .62 + wind * 1.5; heart = 1.2 + wind * 1.6; }
+        trail = (move === 'rake' || move === 'back' || move === 'crush' || move === 'rush' || move === 'leap' || move === 'last')
+          && (state === 'tell' ? k > .84 : after < .16) || whirl && state === 'tell' && k > WHIRL * .4 && k < WHIRL * 1.6;
+        if (move === 'leap' && state === 'tell') { const p = clamp((k - .42) / .58, 0, 1); lift = 4 * 3.1 * p * (1 - p); }
+        // As smoke it is a streak with two eyes: thin, and drawn out along its way.
+        if (move === 'rush' && state === 'tell') { gone = .66 * swell(.68, .80, .95, 1.0, k); drag += gone * .5; smoky = gone > .2; }
+        blowEnd = t;
+      } else if (state === 'tired') {
+        play('Tired', (t / 60 / 1.1) % 1, .32);
+        hot = .95 + .25 * Math.sin(t * .1); heart = 1.7;
+      } else if (state === 'roar') {
+        play('Roar', k, .1);
+        hot = .3 + swell(.2, .3, .86, 1, k) * 2.2; heart = hot * 1.2; mouth = swell(.22, .3, .8, .95, k);
+        left = right = swell(.24, .34, .8, 1, k);
+      } else if (state === 'kneel') {
+        play('Kneel', (t / 60 / 2) % 1, .28);
+        hot = 1.1 + .7 * Math.sin(t * .16); heart = 2.2;
+      } else if (state === 'dying') {
+        play('Die', t / 60 / 2.2, .06);
+        hot = 2.6 * (1 - smoothstep(60, 130, t)); heart = 3 * (1 - smoothstep(70, 120, t)); mouth = left = right = swell(6, 20, 60, 100, t);
+        gone = smoothstep(62, 140, t);
+      } else {
+        const run_ = pace > 3.6;
+        if (pace > .4) {
+          stride = (stride + dt * pace / (run_ ? RUN * .70 : WALK * 1.16)) % 1;
+          play(run_ ? 'Run' : 'Walk', stride, .2);
+          const foot = Math.floor(stride * 2);
+          if (foot !== step) { step = foot; if (dt > 0) cue({ type: 'stomp', x: e.x, z: e.z, foot, fast: run_ }); }
+        } else { beat = (beat + dt / 2.6) % 1; play('Idle', beat, .24); }
+      }
+      mixer.update(dt);
+
+      // Hits: the burning cut on the body, and the body gives way to it a little.
+      for (const cut of cuts) cut.w = Math.max(0, cut.w - dt / .7);
+      const hit = fireCuts.get(e);
+      if (hit && hit !== lastCut) {
+        lastCut = hit;
+        cuts[cutSlot++ % cuts.length].set(1.15 + .35 * hit.index, hit.fz, -hit.fx, 1.2);
+        kick = hit.index === 2 ? 1 : .55;
+      }
+      kick = ease(kick, 0, 9, dt);
+      const s = smoothstep(0, 1, uniforms.uGone.value);
+      spin.position.y = lift;
+      spin.rotation.set(-.07 * kick, turn, .03 * kick * (cutSlot % 2 ? 1 : -1));
+      spin.scale.set(TALL * (1 - s * .12), TALL * (1 - s * .1), TALL * (1 + s * (state === 'tell' ? .55 : 0)));
+      uniforms.uDrag.value.set(-drag * 1.4, drag * .35 - lift * .02, 0);
+
+      const rage = e.phase > 1 && state !== 'dying' ? state === 'roar' ? smoothstep(.2, .45, k) : state === 'kneel' ? .35 : 1 : 0;
+      heat = ease(heat, hot, 12, dt);
+      uniforms.uHeat.value = heat * (e.phase > 1 ? 1.25 : 1);
+      uniforms.uGone.value = ease(uniforms.uGone.value, gone, blow ? 34 : 12, dt);
+      uniforms.uRage.value = ease(uniforms.uRage.value, rage, 4, dt);
+      const goal = { heart, rage, left, right, mouth };
+      for (const key in lit) lit[key] = ease(lit[key], goal[key], 12, dt);
+
+      // What burns on it follows its bones.
+      group.updateMatrixWorld(true);
+      const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
+      const solid = 1 - uniforms.uGone.value * .55;
+      flames.mesh.visible = true;
+      for (let i = 0; i < FLAMES.length; i++) {
+        const [bone, , , , size, by] = FLAMES[i];
+        spot.copy(seats[i]).applyMatrix4(bones[bone].matrixWorld);
+        const power = by === 'heart' ? Math.min(1.7, lit.heart) : lit[by];
+        array[i * 4] = spot.x;
+        array[i * 4 + 1] = spot.y;
+        array[i * 4 + 2] = spot.z;
+        array[i * 4 + 3] = power < .04 ? 0 : size * Math.sqrt(power) * solid;
+      }
+      flames.at.needsUpdate = true;
+      flames.lean.set(-(e.x - e.px) * 5, 0, -(e.z - e.pz) * 5);
+      claws.update(bones, trail && dt > 0, dt, camera ? eye.copy(camera.position) : eye, HANDS[move]);
+
+      // The powers, each by the marks of its own cast.
+      wave.mesh.visible = false;
+      if (whirl && (state === 'tell' && k > WHIRL || state !== 'tell' && after < .28)) {
+        const mark = run.marks.find(m => m.enemyId === e.id && m.low), h = run.hero;
+        const reach = spec.sweep.reach, x = mark?.x ?? e.x, z = mark?.z ?? e.z;
+        const meet = clamp((Math.hypot(h.x - x, h.z - z) - .35) / reach, .02, 1), out = clamp((k - WHIRL) / (1 - WHIRL - 8 / e.stateTicks), 0, 1);
+        if (state === 'tell') blowEnd = reach * mix(.08, meet, out);
+        const radius = state === 'tell' ? blowEnd : Math.min(reach + 2, Math.max(blowEnd, reach * .4) + after * 26);
+        wave.mesh.visible = true;
+        wave.mesh.position.set(x, (ground(x, z) ?? group.position.y) - .04, z);
+        wave.uniforms.uRadius.value = radius;
+        wave.uniforms.uPower.value = state === 'tell' ? smoothstep(0, .15, out) : 1 - after / .28;
+      }
+      const ticks = state === 'tell' ? t - e.stateTicks : t;
+      breath.mesh.visible = move === 'breath' && blow && ticks > -4 && ticks < 40;
+      if (breath.mesh.visible) {
+        breath.mesh.position.copy(group.position);
+        breath.mesh.rotation.y = Math.atan2(e.fx, e.fz);
+        breath.uniforms.uAge.value = (ticks + 4) / 44;
+        breath.uniforms.uReach.value = spec.breath.reach;
+        breath.uniforms.uHalf.value = spec.breath.arc * Math.PI / 360;
+      }
+      columns.mesh.visible = false;
+      for (let i = 0; i < COLUMNS; i++) {
+        const age = columns.at.array[i * 4 + 3];
+        if (age >= 1) continue;
+        columns.at.array[i * 4 + 3] = age + dt / .85;
+        columns.mesh.visible = true;
+        columns.at.needsUpdate = true;
+      }
+      for (const one of scorches) one.update(dt);
+
+      uniforms.uCore.value.copy(seats[0]).applyMatrix4(bones.Spine2.matrixWorld);
+      spot.copy(uniforms.uCore.value);
+      shadowGlow.x = spot.x + sin * .8; shadowGlow.y = Math.max(group.position.y + 1.2, spot.y - .6); shadowGlow.z = spot.z + cos * .8;
+      shadowGlow.smoky = smoky;
+      shadowGlow.power = Math.min(3, heat * .75 + lit.rage * .5 + (breath.mesh.visible ? 1.6 : 0)) * solid;
+    },
+    /** What the game says happened. */
+    event(e, run) {
+      if (e.type === 'strike' && e.enemyType === 'shadow') {
+        if (e.move === 'crush') burn(e.x, e.z, 3.3, 1.6);
+        else if (e.move === 'leap') burn(e.x, e.z, 5.6, 2.1);
+        else if (e.move === 'last') burn(e.x, e.z, 7, 2.4);
+        else if (e.move === 'pillars') {
+          const { array } = columns.at, slot = struck = ((struck ?? -1) + 1) % COLUMNS;
+          array.set([e.x, (ground(e.x, e.z) ?? run.hero.y) - .1, e.z, 0], slot * 4);
+          burn(e.x, e.z, 2.3, 1.1);
+        }
+      } else if (e.type === 'roar') burn(e.x, e.z, 11, 2.6);
+      else if (e.type === 'slain') burn(e.x, e.z, 13, 3);
+      else if (e.type === 'rise') burn(e.x, e.z, 5, 3.4);
+    }
+  };
+}

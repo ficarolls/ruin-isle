@@ -270,7 +270,8 @@ def event_words(event):
         'broken': 'Sword broke', 'tired': 'Enemy is open to attack', 'wake': 'Warden woke',
         'hit': f"Struck enemy #{event.get('id', '?')}", 'burn': f"Burned enemy #{event.get('id', '?')}",
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
-        'crash': 'Charge crashed', 'door': 'Door opened', 'rise': 'Shadow rose', 'sea': 'Reached the sea',
+        'crash': 'Charge crashed', 'door': 'Door opened', 'rise': 'Shadow rose', 'roar': 'Shadow raged', 'kneel': 'Shadow fell to its knees: strike it', 'slain': 'Shadow was beaten',
+        'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
     }
     return what.get(kind)
 

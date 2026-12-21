@@ -2,8 +2,10 @@
 
     uv run --no-project --with numpy --with scipy python tools/sounds.py steps PATH/kenney_impact-sounds
     uv run --no-project --with numpy --with scipy python tools/sounds.py freesound DIR
+    uv run --no-project --with numpy --with scipy python tools/sounds.py shadow DIR
 
 steps: the unpacked pack from https://kenney.nl/assets/impact-sounds.
+shadow: the voice of the Shadow, laid together from the recordings named in SHADOW, `<id>.mp3` in the folder.
 freesound: a folder with the Freesound downloads named in FREESOUND, as Freesound names them.
 
 Every file is mono 48 kHz, starts on its sound and is levelled to the loudness of the sound
@@ -40,6 +42,27 @@ FREESOUND = {
     'rain': (648475, 'loop', -16),
     'wind': (876000, 'loop', -16),
     'sea': (827530, 'loop', -16),
+}
+# The Shadow's voice. Sound: (loudness in LUFS, seconds of fade at the end, layers); a layer is
+# (Freesound id, from second, seconds, speed: slower is deeper, dB, starts at second).
+SHADOW = {
+    # A beast stirs under the stone, before it stands.
+    'shadowRise': (-24, 1.2, [(609786, 8.25, 2.4, .70, 0, 0), (547826, 18.3, 1.5, .55, -7, .3)]),
+    'shadowRoar': (-17, .9, [(670510, 19.05, 2.05, .78, 0, 0), (609786, 8.30, 2.6, .82, -2, .04), (145729, .72, 1.4, .72, -9, .06)]),
+    # One warning for each kind of blow, so the ear knows it before the eye.
+    'shadowTell0': (-23, .22, [(609786, .30, .75, .92, 0, 0)]),                                        # claws: a snarl
+    'shadowTell1': (-22, .25, [(675497, 1.55, .95, .95, 0, 0), (609786, 3.6, .8, .75, -5, 0)]),        # leap, fists: a heave
+    'shadowTell2': (-23, .18, [(547826, 13.9, .7, .82, 0, 0), (391552, 17.8, .6, .62, -9, .1)]),       # smoke: a hiss drawn in
+    'shadowTell3': (-22, .15, [(547826, 18.3, .9, .80, 0, 0), (770004, 1.3, 1.0, 1.0, -8, 0)]),        # fire: a long breath in
+    'shadowTell4': (-21, .5, [(670510, 10.70, 1.1, .85, 0, 0), (675497, 33.0, .9, .7, -4, .05)]),     # pillars: a low bellow
+    'shadowFire': (-20, .5, [(323496, .18, 1.15, .78, 0, 0), (770004, 3.9, 1.3, .9, -2, 0)]),
+    'shadowPillar': (-23, .4, [(770004, 5.0, .9, .72, 0, 0), (721601, .66, .5, .62, -3, 0)]),
+    'shadowStep0': (-29, .2, [(721601, .70, .42, .74, 0, 0)]),
+    'shadowStep1': (-29, .2, [(721601, .70, .42, .66, 0, 0)]),
+    'shadowHurt0': (-23, .2, [(391552, 42.95, .6, .80, 0, 0), (609786, 4.6, .5, .85, -6, 0)]),
+    'shadowHurt1': (-23, .25, [(391552, 37.7, .75, .74, 0, 0), (675497, 23.0, .6, .85, -6, 0)]),
+    'shadowTired': (-26, .3, [(547826, 16.0, .85, .66, 0, 0)]),
+    'shadowDie': (-18, 1.4, [(391552, 55.45, 2.4, .72, 0, 0), (670510, 15.1, 1.9, .62, -2, .25), (609786, 8.3, 1.7, .6, -5, .7)]),
 }
 LOOP, FADE = 16.0, 2.0
 
@@ -166,6 +189,33 @@ def freesound(folder):
         print(f'{name}: {len(x) / RATE:.2f} s, {lufs(x):.1f} LUFS, from Freesound {number}')
 
 
+def shadow(folder):
+    recorded = {}
+    for name, (loudness, last, layers) in SHADOW.items():
+        parts = []
+        for number, at, seconds, speed, gain, begin in layers:
+            if number not in recorded:
+                recorded[number] = decode(Path(folder) / f'{number}.mp3')
+            x = recorded[number][int(at * RATE):int((at + seconds) * RATE)]
+            x = np.interp(np.arange(0, len(x) - 1, speed), np.arange(len(x)), x)
+            x[:int(.004 * RATE)] *= np.linspace(0, 1, int(.004 * RATE))
+            x = fade(x / (np.sqrt(np.mean(x ** 2)) + 1e-9), min(.25, seconds * .3)) * 10 ** (gain / 20)
+            parts.append((int(begin * RATE), x))
+        mix = np.zeros(max(at + len(x) for at, x in parts))
+        for at, x in parts:
+            mix[at:at + len(x)] += x
+        # Slowed recordings carry a rumble no speaker plays: it would only eat the loudness.
+        b = np.exp(-2 * np.pi * 38 / RATE)
+        for _ in range(2):
+            mix = lfilter([(1 + b) / 2, -(1 + b) / 2], [1, -b], mix)
+        x = level(fade(start(mix, .14), last), loudness)
+        top = np.abs(x).max()
+        if top > .7:
+            x = np.tanh(x / top * 1.35) / np.tanh(1.35) * min(.85, top)    # the loudest peaks round off, as a throat does
+        write(x, OUT / f'{name}.ogg')
+        print(f'{name}: {len(x) / RATE:.2f} s, {lufs(x):.1f} LUFS, peak {np.abs(x).max():.2f}')
+
+
 def steps(pack):
     audio = Path(pack) / 'Audio'
     for surface, (stem, keep, peak_db, extra) in SURFACES.items():
@@ -180,7 +230,7 @@ def steps(pack):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3 or sys.argv[1] not in ('steps', 'freesound'):
+    if len(sys.argv) != 3 or sys.argv[1] not in ('steps', 'freesound', 'shadow'):
         raise SystemExit(__doc__)
     OUT.mkdir(parents=True, exist_ok=True)
-    {'steps': steps, 'freesound': freesound}[sys.argv[1]](sys.argv[2])
+    {'steps': steps, 'freesound': freesound, 'shadow': shadow}[sys.argv[1]](sys.argv[2])

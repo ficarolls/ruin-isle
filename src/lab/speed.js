@@ -13,11 +13,11 @@ const LIMITS = [
 // A part with `until` ends at a game state or story step. `after: 'water'` goes on from the
 // part before and measures from the end of the dark water: behind the veil the next place is built, and no picture is
 // shown, so that time is reported apart (the veil's bubbles move on the compositor).
-const ROUTE = { v: 3, parts: [
+const ROUTE = { v: 4, parts: [
   { level: 'temple', step: 'climb', seed: 7, seconds: 150, until: { step: 'fight' }, bot: 'walker', name: 'Temple stairs' },
   { level: 'temple', step: 'fight', seed: 7, seconds: 30, untilClear: true, bot: 'walker', name: 'Temple court' },
   { level: 'temple', step: 'terrace', seed: 7, seconds: 100, until: { step: 'shadow' }, bot: 'walker', name: 'Temple terrace' },
-  { level: 'temple', step: 'shadow', seed: 7, seconds: 110, until: { step: 'fall' }, bot: 'careful', name: 'The Shadow' },
+  { level: 'temple', step: 'shadow', seed: 23, seconds: 180, until: { step: 'fall' }, bot: 'careful', name: 'The Shadow' },
   { level: 'temple', step: 'fall', seed: 7, seconds: 60, until: 'water', carry: true, bot: 'idle', name: 'The fall' },
   { level: 'meadow', after: 'water', seconds: 60, until: 'menu', bot: 'idle', name: 'The shore' },
   { level: 'meadow', from: 'shore', seed: 7, seconds: 8, bot: 'walker', name: 'Meadow from the cove' },

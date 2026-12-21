@@ -26,6 +26,7 @@
 Боты — это простые игроки в `src/lab/bots.js`. Они видят только то, что видит человек:
 
 - `careful` — внимательный игрок. Видит знак удара через 0,22 секунды.
+- `skilled` — опытный игрок, только для боя с Тенью. Замечает 92 % знаков, отвечает через 0,27–0,43 секунды.
 - `clumsy` — новичок. Смотрит по сторонам, отвечает поздно и иногда забывает увернуться.
 - `masher`, `chaser`, `circler`, `dasher` — бьют, бегут, кружат, всё время делают рывок. `dasher` издалека держит кнопку бега, а вблизи кувыркается.
 - `idle` — стоит на месте.
@@ -89,7 +90,8 @@
 | Кабан: разбег и удар о стену | `fights`: `tusker-charge`, `tusker-crash` |
 | Страж: удар, взмах, камни, усталость | `fights`: `warden-slam`, `warden-sweep`, `warden-stones`; `sim.test.js` |
 | Тень-разбойник храма | `fights`: `shade-cut`, `temple-waves` |
-| Тень: удар, низкий взмах, последний удар | `fights`: `shadow-slam`, `shadow-sweep`, `shadow-last`; `sim-temple.test.js` |
+| Тень: девять ударов, выход из каждого, оба конца боя | `fights`: `shadow-rake` … `shadow-last`; `sim-temple.test.js`: огонь меча, рёв на половине, колени и последний удар героя, пощада, «не бьёт одним и тем же дважды»; в браузере `check.py temple` |
+| Насколько трудно победить Тень | `node tools/fights.mjs --seeds 200 --fight story-shadow`: внизу «The Shadow beaten». `skilled` (опытный игрок) — не больше 30 %, но больше нуля; те, кто бьёт не глядя, — ноль |
 | Очередь нападения | `sim.test.js`: «two attack tokens…»; инспектор |
 | Сердца и повтор | `sim.test.js`: «a hit costs one heart…»; `check.py keys` (одно падение) |
 | Зеркала | `sim.test.js`: «the mirror trace…»; `check.py` |
