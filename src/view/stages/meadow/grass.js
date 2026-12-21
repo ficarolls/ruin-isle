@@ -365,7 +365,8 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
       return spots;
     },
     regrow() { cut.fill(0); changed = true; },
-    update(camera, tier, tall, frustum, share = 1) {
+    /** `send` (lab only) sends every list whole, changed or not. */
+    update(camera, tier, tall, frustum, share = 1, send = false) {
       if (changed) { cutTexture.needsUpdate = true; changed = false; }
       const density = tier.grass * share, slope = 2 * Math.tan(camera.fov * Math.PI / 360);
       uniforms.uDensity.value = density;
@@ -412,8 +413,8 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
         geometry.instanceCount = count;
         instances.clearUpdateRanges();
         let first = 0, last = end - 1;
-        while (first < end && list[first] === array[first]) first++;
-        while (last >= first && list[last] === array[last]) last--;
+        while (!send && first < end && list[first] === array[first]) first++;
+        while (!send && last >= first && list[last] === array[last]) last--;
         if (first > last) continue;
         array.set(list.subarray(first, last + 1), first);
         instances.addUpdateRange(first, last - first + 1);

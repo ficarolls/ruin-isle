@@ -37,7 +37,7 @@ def render_all():
         page.route(f'{ORIGIN}/**', serve)
         page.goto(ORIGIN)
         # The same list build.mjs gives the game: every recorded sound in public/sound/.
-        formats = ('.wav', '.m4a', '.mp3')
+        formats = ('.wav', '.ogg', '.m4a', '.mp3')
         files = sorted(f.name for f in (ROOT / 'public' / 'sound').glob('*') if f.suffix in formats)
         page.evaluate('files => { globalThis.SOUND_FILES = files; }', files)
         music = sorted(f'{f.parent.name}/{f.name}' for f in (ROOT / 'public' / 'music').glob('*/*.ogg'))

@@ -565,7 +565,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return list;
     },
     /** Lab only: the ways the card test draws this place. */
-    ways: ['empty', 'full', 'live-still', 'live', 'world-only', 'post-only', 'twice', 'tier0', 'full-again'],
+    ways: ['empty', 'full', 'drift', 'live-still', 'live-send', 'live-held', 'live', 'post-only', 'twice', 'tier0', 'full-again'],
     /** Lab only: switches to one way of drawing the still place; draw() puts one picture on the screen, cost() is
      *  what one picture costs the card in ms, done() puts everything back. */
     way(name) {
@@ -578,30 +578,38 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       renderer.shadowMap.autoUpdate = change.shadow !== false;
       const k = Math.sqrt(change.scale ?? 1), pw = Math.floor(tier.w * k), ph = Math.floor(tier.h * k);
       const nothing = new THREE.Scene();
-      // world-only: the place straight to the screen, no glow, grade or MSAA; post-only: the chain over an empty world;
-      // twice: the place drawn once more first, so its draws count double.
-      // live-still: every picture also updates the place as play does (bodies, grass, effects); live: and the eye drifts,
-      // so what play sends the card each frame (grass lists, particles, cloth) is sent here too.
+      // post-only: the chain over an empty world; twice: the place drawn once more first, so its draws count double.
+      // drift: the eye drifts and nothing else changes. live-still: every picture also updates the place as play does
+      // (bodies, grass, effects); live-send: and the grass lists go to the card whole; live-held: the eye drifts and
+      // all but the grass lists update; live: the eye drifts and everything updates, as in play.
       const from = { at: camera.position.clone(), turn: camera.quaternion.clone() };
       let tick = 0;
-      const live = moving => {
-        if (moving) {
-          tick++;
-          camera.position.copy(from.at);
-          camera.position.x += Math.sin(tick / 30) * .5;
-          camera.quaternion.copy(from.turn);
-          camera.rotateY(Math.sin(tick / 45) * .08);
-          camera.updateMatrixWorld();
+      const drift = () => {
+        tick++;
+        camera.position.copy(from.at);
+        camera.position.x += Math.sin(tick / 30) * .5;
+        camera.quaternion.copy(from.turn);
+        camera.rotateY(Math.sin(tick / 45) * .08);
+        camera.updateMatrixWorld();
+      };
+      const live = (moving, grass) => {
+        if (moving) drift();
+        frame.grass = grass;
+        try {
+          updatePicture(lastRun, camera, lastMix ?? 1, 1 / 60, 1 / 60, true, 1, 1);
+        } finally {
+          frame.grass = undefined;
         }
-        updatePicture(lastRun, camera, lastMix ?? 1, 1 / 60, 1 / 60, true, 1, 1);
         shadow(rig.yaw);
         post.render(scene, camera, pw, ph);
       };
       const paint = {
         empty: () => { renderer.setRenderTarget(null); renderer.clear(); },
+        drift: () => { drift(); post.render(scene, camera, pw, ph); },
         'live-still': () => live(false),
+        'live-send': () => live(false, 'send'),
+        'live-held': () => live(true, 'hold'),
         live: () => live(true),
-        'world-only': () => { renderer.setRenderTarget(null); renderer.render(scene, camera); },
         'post-only': () => post.render(nothing, camera, pw, ph),
         twice: () => {
           renderer.setRenderTarget(post.scene);
