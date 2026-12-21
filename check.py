@@ -341,14 +341,23 @@ def sprint_keys(page):
     page.keyboard.up('ShiftLeft')
     wait("() => __game.hero.dashCooldown === 0")
     for modifier in ('ctrlKey', 'altKey', 'metaKey'):
-        assert page.evaluate("""modifier => {
-            return ['KeyK', 'KeyJ', 'KeyW', 'Space'].every(code => {
+        for code in ('KeyK', 'KeyJ', 'KeyW', 'Space', 'ShiftLeft', 'ShiftRight'):
+            before = page.evaluate('() => __game')
+            assert page.evaluate("""([modifier, code]) => {
                 const e = new KeyboardEvent('keydown', { code, [modifier]: true, cancelable: true, bubbles: true });
                 document.body.dispatchEvent(e);
                 return !e.defaultPrevented;
-            });
-        }""", modifier)
-    assert page.evaluate("() => !__game.hero.dashCooldown")
+            }""", [modifier, code])
+            wait('tick => __game.tick >= tick + 10', arg=before['tick'])
+            after = page.evaluate('() => __game')
+            page.evaluate("code => document.body.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }))", code)
+            hero = after['hero']
+            # These counters are incremented by actual simulation events in happen().
+            for action in ('dash', 'strike', 'jump'):
+                assert after['taught'][action] == before['taught'][action], (modifier, code, action)
+            assert hero['state'] == 'move' and not hero['dashCooldown'] and not hero['air'], (modifier, code, 'action')
+            assert math.hypot(hero['x'] - before['hero']['x'], hero['z'] - before['hero']['z']) < 1e-6, (modifier, code, 'movement')
+            assert hero['haste'] == 0, (modifier, code, 'haste')
 
 
 def touch_ring(page, player):

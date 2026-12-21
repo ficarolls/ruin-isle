@@ -1,4 +1,4 @@
-import { dashLength, dashPath, dashProtected } from '../sim.js';
+import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
 import { seeded } from '../cards.js';
 import { clearRay, distance, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
@@ -58,6 +58,7 @@ function dodge(run, marks, memory) {
     delete memory.dodge;
     return null;
   }
+  if (hero.state === 'dash' || hero.state === 'strike' && hero.strikePhase !== 'recovery') return memory.dodge?.order ?? {};
   if (danger.every(mark => mark.low)) {
     const left = Math.min(...danger.map(mark => mark.total - mark.t));
     return { jump: !hero.air && left <= Math.floor(tuning.jump.air * .4) };
@@ -72,14 +73,16 @@ function dodge(run, marks, memory) {
   for (const dash of dashReady ? [false, true] : [false]) {
     for (const direction of directions) {
       const point = { x: hero.x, z: hero.z };
-      let clearAt = Infinity, safe = true, ramp = hero.ramp;
+      let clearAt = Infinity, safe = true, ramp = hero.ramp, blocked = false;
       for (let t = 1; t <= last; t++) {
         const rolling = dash && t <= length;
         const stride = rolling ? dashPath(roll, tuning.dash, t) - dashPath(roll, tuning.dash, t - 1)
           : speed * Math.min((ramp + .5) / tuning.hero.ramp, 1);
         ramp = rolling ? 0 : ramp + 1;
         // Once walking has cleared the marks, the bot can stand there; a roll must finish its path.
-        if (rolling || clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, solids);
+        if (rolling) {
+          if (!blocked) blocked = groundDashStride(run, point, direction.x * stride, direction.z * stride, stride);
+        } else if (clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, solids);
         if (ground.hole(point.x, point.z, run)) { safe = false; break; }
         const protectedTick = rolling && dashProtected(roll, tuning.dash, t - 1);
         const threatening = marks.filter(mark => !mark.low && touches(mark, point, radius));
@@ -109,10 +112,10 @@ function rush(run, enemy, memory, style) {
   if (style === 'masher') return { ...move, strike: pulse };
   // Far off it holds run; close by it rolls and strikes.
   if (style === 'dasher') {
-    // A cooldown that ends with the roll (Fleet Foot) would otherwise queue rolls forever,
-    // clearing the buffered strike. Give that strike its turn before asking for another roll.
+    // Fleet Foot can queue a second roll before the first buffered strike arrives.
     const chaining = hero.state === 'dash' && hero.dashCooldown <= dashLength(hero, tuning.dash) - hero.stateTick + 1;
-    return gap > reach + 3 ? { ...move, run: true } : { ...move, strike: pulse, dash: pulse && !chaining };
+    const free = hero.state !== 'strike' && !run.buffer.strike && !chaining;
+    return gap > reach + 3 ? { ...move, run: true } : { ...move, strike: pulse, dash: pulse && free };
   }
   if (style === 'circler') {
     const { x = 0, z = 0 } = move;

@@ -28,6 +28,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   const clearPadRun = () => { padRun = padMoved = false; };
   const useDevice = next => {
     if (next !== 'pad') clearPadRun();
+    if (device === 'touch' && next !== 'touch') dropMove();
     device = next;
   };
 
@@ -88,19 +89,19 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
 
   // ---- mouse: locked it turns freely and a press strikes at once; unlocked a drag turns and only a still click strikes
   surface.addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    if (locked()) { fresh('strike'); return; }
-    press = { id: e.pointerId, x: e.clientX, y: e.clientY, far: false };
-    surface.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse' && e.button === 0 && !locked()) surface.setPointerCapture(e.pointerId);
   });
   surface.addEventListener('mousedown', e => {
-    if (e.button === 2) { useDevice('keys'); fresh('dash'); }
+    if (e.button === 0) {
+      useDevice('keys');
+      if (locked()) fresh('strike');
+      else press = { x: e.clientX, y: e.clientY, far: false };
+    } else if (e.button === 2) { useDevice('keys'); fresh('dash'); }
   });
   surface.addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return;
     if (locked()) { turnX += e.movementX * MOUSE; turnY += e.movementY * MOUSE; return; }
-    if (!press || press.id !== e.pointerId) return;
-    if (!(e.buttons & 1)) { press = null; return; }
+    if (!press || !(e.buttons & 1)) return;
     const dx = e.clientX - press.x, dy = e.clientY - press.y;
     if (!press.far && Math.hypot(dx, dy) < 6) return;
     press.far = true;
@@ -135,7 +136,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
   }
   surface.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' || !armed) return;
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();                      // A finger must not also send compatibility mouse presses.
+    if (!armed) return;
     if (moveId === null && e.clientX < innerWidth * .45) {
       moveId = e.pointerId;
       baseX = e.clientX; baseY = e.clientY;
@@ -181,8 +184,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
 
   function clear(keepRun = false) {
     for (const key of held) if (keepRun !== true || !runKeys.has(key)) held.delete(key);
-    strike = dash = jump = false;
-    previousDash = false; clearPadRun();
+    spend();
+    clearPadRun();
     turnX = turnY = 0;
     press = null;
     lookId = null;
@@ -193,6 +196,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   const padLost = e => { if (e.gamepad.index === padIndex) { padIndex = padWas = null; clear(); lost(); } };
   window.addEventListener('gamepaddisconnected', padLost);
   window.addEventListener('blur', () => clear());
+
+  function spend() { strike = dash = jump = false; }
 
   function poll(dt) {
     if (held.has('KeyQ')) turnX -= dt * 2.3;
@@ -249,7 +254,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   return {
     get device() { return device; },
     get locked() { return locked(); },
-    poll, clear,
+    poll, clear, spend,
     onMenu(callback) { menu = callback; },
     onLost(callback) { lost = callback; },
     holdable(on) { holdEnabled = on; if (!on) endHold(); },
@@ -259,7 +264,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     },
     onHold(callback) { onHold = callback; },
     /** Off in menus. Turning it on forgets old presses, but held movement and run keys still count. */
-    arm(on) { armed = on; press = null; strike = dash = jump = false; previousDash = false; if (!on) clearPadRun(); turnX = turnY = 0; if (!on) dropMove(); },
+    arm(on) { armed = on; press = null; spend(); if (!on) clearPadRun(); turnX = turnY = 0; if (!on) dropMove(); },
     lock() {
       if (device !== 'keys' || locked() || !surface.requestPointerLock) return;
       try { surface.requestPointerLock()?.catch?.(() => {}); } catch { /* drag and Q, E still turn */ }

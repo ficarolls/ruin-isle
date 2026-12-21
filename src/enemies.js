@@ -237,8 +237,6 @@ export function moveEnemies(run, events) {
 }
 
 export function separateBodies(run) {
-  const { settle } = groundOf(run);
-  const { hero, tuning } = run;
   const bodies = run.enemies.filter(body);
   const fixed = e => ['tell', 'strike', 'sleep', 'spawn'].includes(e.state);
   for (let i = 0; i < bodies.length; i++) {
@@ -251,8 +249,14 @@ export function separateBodies(run) {
       if (!fixed(b)) moveEnemy(run, b, fx * push, fz * push);
     }
   }
+  separateHero(run);
+}
+
+export function separateHero(run) {
+  const { settle } = groundOf(run);
+  const { hero, tuning } = run;
   if (!['dash', 'held', 'fallen'].includes(hero.state)) {
-    const discs = bodies.map(e => ({ ...position(e), r: e.radius }));
+    const discs = run.enemies.filter(body).map(e => ({ ...position(e), r: e.radius }));
     const radius = tuning.hero.radius;
     const extra = [...run.solids, ...discs];
     const start = position(hero);

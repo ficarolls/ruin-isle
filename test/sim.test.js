@@ -190,10 +190,12 @@ test('strike assists the nearest eligible enemy and respects walls and sector ed
 
 test('ground roll covers 3.6 m over 30 ticks, first half faster, with cooldown and recovery cancel', () => {
   const run = clearArena();
-  const path = called(run, 15, i => ({ x: 1, dash: i === 0 }));
-  near(run.hero.x, 2.7);
-  called(run, 15);
-  near(run.hero.x, 3.6);
+  const path = [];
+  for (let t = 1; t <= 30; t++) {
+    path.push(...timed(run, { x: 1, dash: t === 1 }));
+    near(run.hero.x, 3.6 * (1 - (1 - t / 30) ** 2));
+    near(run.hero.z, 20);
+  }
   assert.equal(path.filter(e => e.type === 'dash').length, 1);
   const again = called(run, 25, i => ({ dash: i === 0 }));
   assert.equal(again.find(e => e.type === 'dash').tick, 55);
@@ -667,4 +669,23 @@ test('roll tail inside an enemy returns legally even when dashSafe is occupied',
   assert.equal(hero.state, 'move');
   assertLegal(run);
   for (const enemy of run.enemies) assert.ok(distance(hero, enemy) >= enemy.radius + RULES.hero.radius - 1e-5);
+});
+
+test('hit or Ward Stone interrupts the roll and discards buffered attacks', () => {
+  for (const ward of [false, true]) {
+    const run = clearArena(), { hero } = run;
+    if (ward) run.cards = ['ward'];
+    const enemy = idleEnemy(run, 'blob', -1.5, 20), cast = run.nextId++;
+    Object.assign(enemy, { impact: 22, cast, castHit: false });
+    run.marks.push({ id: cast, cast, enemyId: enemy.id, kind: 'circle', x: 0, z: 20, r: 6, due: 22, total: 22, t: 0 });
+    called(run, 21, i => ({ x: 1, dash: i === 0 }));
+    const events = step(run, { strike: true, dash: true });
+    assert.ok(events.some(e => e.type === (ward ? 'ward' : 'hurt')));
+    assert.equal(hero.hearts, ward ? 5 : 4);
+    assert.equal(hero.state, 'move');
+    assert.equal(run.buffer.strike, false);
+    assert.equal(run.buffer.dash, false);
+    assert.ok(!step(run).some(e => e.type === 'windup'));
+    assert.equal(hero.state, 'move');
+  }
 });

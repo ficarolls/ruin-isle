@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FIGHTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
+import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { courtDone } from '../src/lab/speed.js';
 import { choose, createRun, step } from '../src/sim.js';
+
+test('dasher wins temple waves with five cards', () => {
+  for (const seed of [1, 2, 3]) {
+    const result = playFight('temple-waves', 'dasher', seed, { loadout: LOADOUTS[5] });
+    assert.ok(result.won, `seed ${seed}, ${result.taken} hits`);
+    assert.deepEqual(result.faults, []);
+  }
+});
 
 test('the small fight set sees every move and holds the limits', () => {
   const faults = [], limits = [], missing = [];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addEnemy } from '../src/enemies.js';
+import { addEnemy, clearRay, touches } from '../src/enemies.js';
 import { LEVELS } from '../src/levels/index.js';
 import { STAIRS } from '../src/levels/temple/land.js';
 import { createRun, step } from '../src/sim.js';
@@ -266,4 +266,30 @@ test('air dash lands on rising ground and keeps its 12-tick length through a hol
   assert.ok(hero.z >= STAIRS.lip);
   step(run);
   assert.equal(hero.state, 'move');
+});
+
+test('air dash protects its first and last tick, even if it lands early', () => {
+  for (const lands of [false, true]) for (const age of [1, dash.airTime]) {
+    const run = lands ? createRun({ level: 'temple' }) : flat(), { hero } = run;
+    if (lands) {
+      const z = -89;
+      Object.assign(hero, { x: 0, z, y: LEVELS.temple.height(0, z) + .01, air: 2, leap: true, vy: 0 });
+    } else step(run, { jump: true });
+    const enemy = addEnemy(run, 'raider', { x: hero.x + 1, z: hero.z }, 'recover', []);
+    enemy.stateTicks = 10000;
+    const due = run.tick + age, cast = run.nextId++;
+    const mark = { kind: 'circle', x: hero.x, z: hero.z, r: 6, total: age, due, t: 0, id: cast, cast, enemyId: enemy.id };
+    Object.assign(enemy, { impact: due, cast, castHit: false });
+    run.marks.push(mark);
+    const hearts = hero.hearts;
+    const events = step(run, { z: -1, dash: true }).concat(advance(run, age - 1));
+    assert.equal(hero.air === 0, lands);
+    assert.equal(hero.state, 'dash');
+    assert.equal(hero.roll, false);
+    assert.equal(hero.stateTick, age);
+    assert.ok(touches(mark, hero, run.tuning.hero.radius) && clearRay(run, mark, hero));
+    assert.ok(events.some(e => e.type === 'strike' && e.cast === cast));
+    assert.ok(!events.some(e => e.type === 'hurt'));
+    assert.equal(hero.hearts, hearts);
+  }
 });

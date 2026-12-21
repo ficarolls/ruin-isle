@@ -298,7 +298,7 @@ function skipScene() {
 }
 function endScene() {
   const done = scene?.done;
-  input.presses();                                         // the press that ends a scene is spent
+  input.spend();                                           // the press that ends a scene is spent
   if (!done) rig.shot.on = 0;
   scene = null;
   document.body.classList.remove('scene');
@@ -579,7 +579,7 @@ Object.defineProperty(window, '__game', {
     return structuredClone({
       state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
-      camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
+      taught, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });

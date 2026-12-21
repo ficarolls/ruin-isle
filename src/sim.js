@@ -6,7 +6,7 @@ import { dropPresses, heal } from './script.js';
 import { TUNING } from './tuning.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
-  flinch, hittable, moveEnemies, position, radians, rayDisc, separateBodies, touches
+  flinch, hittable, moveEnemies, position, radians, rayDisc, separateBodies, separateHero, touches
 } from './enemies.js';
 
 export { dropPresses };
@@ -167,27 +167,34 @@ function dashStride(run) {
   const { hero, tuning, gates, solids } = run, { slide } = groundOf(run);
   const stride = hero.roll ? dashPath(hero, tuning.dash, hero.stateTick + 1) - dashPath(hero, tuning.dash, hero.stateTick)
     : tuning.dash.distance / dashLength(hero, tuning.dash);
-  const dx = hero.fx * stride, dz = hero.fz * stride, hole = levelOf(run).hole;
+  const dx = hero.fx * stride, dz = hero.fz * stride;
   const intended = { x: hero.x + dx, z: hero.z + dz };
   if (hero.airDash) {
     slide(hero, dx, dz, tuning.hero.radius, gates, solids);
     hero.dashBlocked = hero.hit && distance(hero, intended) > 1e-7;
     return;
   }
+  hero.dashBlocked = groundDashStride(run, hero, dx, dz, stride);
+}
+
+// Move one grounded dash stride and report whether the rest of the dash is blocked.
+export function groundDashStride(run, point, dx, dz, stride) {
+  const { tuning, gates, solids } = run, { slide } = groundOf(run), { hole } = levelOf(run);
+  const intended = { x: point.x + dx, z: point.z + dz };
   // Check the same small steps as slide, including any turn along a wall.
   const count = Math.ceil(stride / STRIDE);
-  let hit = false;
+  let hit = false, blocked = false;
   for (let i = 0; i < count; i++) {
-    const point = slide(position(hero), dx / count, dz / count, tuning.hero.radius, gates, solids);
-    if (hole(point.x, point.z, run)) {
-      hero.dashBlocked = true;
+    const next = slide(position(point), dx / count, dz / count, tuning.hero.radius, gates, solids);
+    if (hole(next.x, next.z, run)) {
+      blocked = true;
       break;
     }
-    Object.assign(hero, position(point));
-    hit ||= point.hit;
+    Object.assign(point, position(next));
+    hit ||= next.hit;
   }
-  hero.hit = hit;
-  hero.dashBlocked ||= hit && distance(hero, intended) > 1e-7;
+  point.hit = hit;
+  return blocked || hit && distance(point, intended) > 1e-7;
 }
 
 export const dashCooldown = run => run.cards.includes('fleet') ? run.tuning.cards.fleetCooldown : run.tuning.dash.cooldown;
@@ -198,7 +205,7 @@ function endDash(run, interrupted = false) {
   Object.assign(hero, { state: 'move', stateTick: 0 });
   if (occupied()) {
     Object.assign(hero, hero.dashSafe);
-    if (interrupted && occupied()) separateBodies(run);
+    if (interrupted && occupied()) separateHero(run);
   }
 }
 
@@ -410,6 +417,7 @@ function hurt(run, e, mark, events) {
   }
   if (ended) {
     hero.ramp = 0;
+    run.buffer.strike = run.buffer.dash = false;
     endDash(run, true);
   }
   // The scripted throw moves the hero from the point of impact.
