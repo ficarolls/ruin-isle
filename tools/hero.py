@@ -45,7 +45,14 @@ ROLES = {
 }
 # On the run the sword arm comes from the sword stance: held low, the blade forward and down, never up past the face.
 # bone: share of the stance (the rest keeps the sprint's swing).
-CARRY = {'Run': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .8, 'RightArm': .8, 'RightForeArm': .8, 'RightHand': .8})}
+CARRY = {
+    'Run': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .8, 'RightArm': .8, 'RightForeArm': .8, 'RightHand': .8}),
+    # In the roll the fists come to the face; the sword arm stays at the side.
+    'Dash': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .7, 'RightArm': .7, 'RightForeArm': .7, 'RightHand': .7}),
+}
+# Which way the blade points, in the hero's frame: ahead, left, up. In the roll it is held out to the right and a little
+# back, near the axis the body turns about, so it meets neither the head nor the ground.
+AIM = {'Dash': (-.5, -1, .1)}
 
 M = 'mixamorig:'
 BONES = {
@@ -490,6 +497,32 @@ def bases(key, src, f):
     return out
 
 
+def aim_blade(now, way):
+    """Turns the sword arm's wrist so that the blade points along way. The blade leaves the fist from the little finger
+    to the first, as the game's grip holds it. The forearm takes most of the twist, as a real one does."""
+    hand, fore = M + 'RightHand', M + 'RightForeArm'
+    blade = (rest_rel[hand + 'Index1'].translation - rest_rel[hand + 'Pinky1'].translation).normalized()
+    chain = []
+    b = hero.data.bones[hand]
+    while b:
+        chain.insert(0, b.name)
+        b = b.parent
+    def world(last):
+        m = Matrix.Identity(4)
+        for name in chain[:chain.index(last) + 1]:
+            m = m @ rest_rel[name] @ now[name]
+        return m.to_quaternion()
+    def turn(name, q):
+        w = world(name)
+        now[name] = now[name] @ (w.inverted() @ q @ w).to_matrix().to_4x4()
+    need = (world(hand) @ blade).rotation_difference(Vector(way).normalized())
+    along = world(fore) @ rest_rel[hand].translation.normalized()
+    twist = 2 * math.atan2(Vector((need.x, need.y, need.z)).dot(along), need.w)
+    twist = (twist + math.pi) % (2 * math.pi) - math.pi
+    turn(fore, Quaternion(along, twist * .7))
+    turn(hand, (world(hand) @ blade).rotation_difference(Vector(way).normalized()))
+
+
 made = []
 for role, (key, clip, span) in ROLES.items():
     carry = None
@@ -507,14 +540,16 @@ for role, (key, clip, span) in ROLES.items():
     last = {}
     for f in range(start, end + 1):
         now = bases(key, src, f)
+        for name, (stance, share) in (carry or {}).items():
+            q = now[name].to_quaternion()
+            q.make_compatible(stance)
+            now[name] = q.slerp(stance, share).to_matrix().to_4x4()
+        if role in AIM:
+            aim_blade(now, AIM[role])
         for name in order:
             pb = hero.pose.bones[name]
             basis = now[name]
             q = basis.to_quaternion()
-            if carry and name in carry:
-                stance, share = carry[name]
-                q.make_compatible(stance)
-                q = q.slerp(stance, share)
             if name in last:
                 q.make_compatible(last[name])
             last[name] = q
