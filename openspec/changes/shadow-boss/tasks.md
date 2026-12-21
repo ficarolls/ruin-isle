@@ -34,7 +34,7 @@
 
 ## 6. Проверка
 
-- [ ] 6.1 `npm test`, `npm run fights`, `npm run build && npm run smoke`, `check.py`, `npm run metrics`
+- [x] 6.1 `npm test`, `npm run fights`, `npm run build && npm run smoke`, `check.py`, `npm run metrics`
 - [x] 6.2 Руками в `tools/play.py`: проигрыш и победа на компьютере и размере телефона
-- [ ] 6.3 `npm run bench` до и после
+- [x] 6.3 `npm run bench` до и после
 - [x] 6.4 `docs/ftue.md`, `docs/decisions.md`, `docs/history.md`, `docs/testing.md`, `docs/metrics.md`
