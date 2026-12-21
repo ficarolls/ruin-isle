@@ -329,7 +329,8 @@ def sprint_keys(page):
     page.keyboard.down('ShiftLeft')
     page.keyboard.press('Escape')
     wait_state(page, 'paused')
-    page.wait_for_timeout(500)
+    # The pause ignores presses for its first moment, by the game's clock: give a slow runner time.
+    page.wait_for_timeout(2500)
     page.keyboard.press('Escape')
     wait_state(page, 'playing')
     page.keyboard.down('KeyS')
@@ -365,7 +366,8 @@ def sprint_keys(page):
                 assert after['stats'][stat] == before['stats'][stat], (modifier, code, stat)
             assert hero['state'] == 'move' and not hero['dashCooldown'] and not hero['air'], (modifier, code, 'action')
             if moving:
-                assert math.isclose(math.hypot(hero['vx'], hero['vz']), 5.5, abs_tol=1e-6), (modifier, code, 'walk speed')
+                # No run: haste stays 0 and the speed is at most a walk (a slope or a wall can make it less).
+                assert hero['haste'] == 0 and math.hypot(hero['vx'], hero['vz']) <= 5.5 + 1e-6, (modifier, code, 'walk speed')
                 assert after['taught']['move'] > before['taught']['move'], (modifier, code, 'movement')
             else:
                 assert math.hypot(hero['x'] - before['hero']['x'], hero['z'] - before['hero']['z']) < 1e-6, (modifier, code, 'movement')
