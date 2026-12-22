@@ -1,8 +1,8 @@
 import { seeded } from './cards.js';
 import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
-import { groundOf } from './levels/ground.js';
-import { overlap } from './space.js';
+import { floor, groundOf } from './levels/ground.js';
+import { overlap, TALL } from './space.js';
 import { afterBlow, aim, newShadow, refused, stalk, travel } from './shadow.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
@@ -27,8 +27,28 @@ export function clearRay(run, a, b, skip, padding = 0) {
   const length = distance(a, b) - padding;
   if (length <= 1e-8) return true;
   const { fx, fz } = facingToward(a, b);
-  return groundOf(run).raycast(a.x, a.z, fx, fz, length, run.gates, skip) === length &&
-    run.solids.every(c => skip?.includes(c.id) || skip?.includes(c.name) || rayDisc(a.x, a.z, fx, fz, length, c, c.r) >= length);
+  // A solid that changes (a lift, a column) may be a box; one out of the ray's heights does not stop it.
+  const ys = [a.y, b.y].filter(y => y !== undefined);
+  const heights = ys.length ? { low: Math.min(...ys), high: Math.max(...ys) + TALL / 2 } : {};
+  // The ground's walls out of those heights (the side of a deck one stands on) do not stop it either.
+  const ground = groundOf(run);
+  const above = ys.length && ground.colliders ? ground.colliders.filter(c => c.name && !overlap(c, heights)).map(c => c.name) : [];
+  const passing = above.length ? [...skip ?? [], ...above] : skip;
+  return ground.raycast(a.x, a.z, fx, fz, length, run.gates, passing) === length &&
+    run.solids.every(c => skip?.includes(c.id) || skip?.includes(c.name) || !overlap(c, heights) ||
+      (c.box ? rayBox(a.x, a.z, fx, fz, c) : rayDisc(a.x, a.z, fx, fz, length, c, c.r)) >= length);
+}
+
+/** How far along a ray (from x, z along dx, dz) a box solid begins; Infinity if the ray never enters it. */
+export function rayBox(x, z, dx, dz, c) {
+  let t0 = -Infinity, t1 = Infinity;
+  for (const [o, d, h] of [[x - c.x, dx, c.hx], [z - c.z, dz, c.hz]]) {
+    if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return Infinity; continue; }
+    const p = (-h - o) / d, q = (h - o) / d;
+    t0 = Math.max(t0, Math.min(p, q));
+    t1 = Math.min(t1, Math.max(p, q));
+  }
+  return t0 <= t1 && t1 > 0 ? Math.max(0, t0) : Infinity;
 }
 
 export function touches(mark, target, radius) {
@@ -68,7 +88,7 @@ function state(e, name, ticks = 0) {
 export function addEnemy(run, type, point, initial, events, { leashed = false, home = point } = {}) {
   const { hp, radius, wake } = run.tuning[type];
   const e = {
-    id: run.nextId++, type, ...position(point), px: point.x, pz: point.z, fx: 0, fz: 1,
+    id: run.nextId++, type, ...position(point), px: point.x, pz: point.z, fx: 0, fz: 1, ...point.y !== undefined ? { y: point.y } : {},
     radius, hp, maxHp: hp, home: position(home), burn: 0, burnAt: 0, stormAt: 0,
     flash: 1000, flinchAt: 0, protectedTell: false, request: null, impact: null, avoidUntil: 0
   };
@@ -619,7 +639,8 @@ export function enemyImpacts(run, hurt, events) {
     const marks = run.marks.filter(mark => mark.enemyId === e.id);
     for (const mark of marks) {
       if (mark.forced) Object.assign(mark, position(hero));
-      const clearsLow = lowBlow(mark) && hero.y - groundOf(run).height(hero.x, hero.z) > tuning.jump.low;
+      // Above what he stands on, a deck as much as the land.
+      const clearsLow = lowBlow(mark) && hero.y - (floor(run, hero.x, hero.z, hero.y)?.y ?? groundOf(run).height(hero.x, hero.z)) > tuning.jump.low;
       mark.t = run.tick - mark.due + mark.total;
       // A crowd blow glints and sounds a moment before each of its swings lands: the warning the body gives.
       // On the isle every blow glints by its own colour, from blows.js.
