@@ -478,7 +478,8 @@ Object.assign(RECIPES, {
     yield* s.grind(0, .7, .2);
     s.crack(.42, .12);
   }),
-  toyWhoosh: effect(.6, function* (_, s) { s.hush(280, 1100, .8, 0, .3, .56, .3); }),
+  // A fall's rush: a soft knock as it lets go, then air rising in pitch.
+  toyWhoosh: effect(.6, function* (_, s) { s.thud(0, 140, .12, .1); yield; s.hush(280, 1100, .8, 0, .3, .56, .3); }),
   toyThud: low(1.3, function* (_, s) {
     s.crack(0, .3);
     yield;
@@ -505,7 +506,7 @@ Object.assign(RECIPES, {
     for (let i = 0; i < 6; i++) s.hush(2200 + i * 350, 600, 2.5, .2 + i * .11, .08, .09, .003);
   }),
   toyCannon: low(1.5, function* (_, s) { s.crack(0, .5); yield; s.thud(0, 40, .95, 1.3); yield; s.hush(700, 55, .5, 0, .7, 1.4, .004, 'lowpass'); }),
-  toyCreak: effect(.5, function* (_, s) { s.tone('sawtooth', 180, 110, 0, .08, .46, .05); yield* s.grind(0, .45, .14); }),
+  toyCreak: effect(.5, function* (_, s) { s.crack(0, .12); yield; s.tone('sawtooth', 180, 110, 0, .08, .46, .008); yield* s.grind(0, .45, .14); }),
   toyClack: effect(.3, function* (_, s) { s.thud(0, 170, .4, .2); yield; s.tone('triangle', 320, 190, 0, .14, .12, .002); }),
   toyLaunch: effect(.5, function* (_, s) { s.hush(420, 2600, .7, 0, .32, .45, .02); yield; s.thud(0, 120, .3, .2); }),
   toyRoll: low(.9, function* (_, s) { yield* s.grind(0, .85, .3); s.thud(0, 95, .2, .3); }),
@@ -513,7 +514,7 @@ Object.assign(RECIPES, {
   toyGrass0: effect(.2, function* (_, s) { s.hush(4600, 2200, .7, 0, .2, .17, .006); }),
   toyGrass1: effect(.2, function* (_, s) { s.hush(5200, 2500, .7, 0, .2, .16, .006); }),
   toySteam: effect(.8, function* (_, s) { s.hush(5400, 3600, .6, 0, .24, .75, .03, 'highpass'); }),
-  toyRecede: low(.8, function* (_, s) { s.hush(520, 180, .7, 0, .3, .75, .25, 'lowpass'); })
+  toyRecede: low(.8, function* (_, s) { s.hush(900, 400, .9, 0, .12, .1, .004); yield; s.hush(520, 180, .7, 0, .3, .75, .25, 'lowpass'); })
 });
 
 const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCut'], [name, 'fireSwing'], [name, 'swingCut', 'fireSwing']]);
