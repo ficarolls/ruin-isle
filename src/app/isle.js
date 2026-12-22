@@ -9,6 +9,11 @@ import { ISLE_LESSONS, clearIsleSave, emptyIsle, readIsleSave, writeIsleSave } f
 
 /** How long the card of a fall stays: it lands a quarter second after the fall and is gone before 3 s. */
 export const CARD = { in: .25, out: 2.6 };
+/**
+ * Flick's faces (public/flick/<mood>.webp) come from isle-cast; until it sets this true with the files, a warm disc of
+ * flame stands in and nothing is asked for that is not there.
+ */
+export const FLICK_FACES = false;
 const IDLE = 20, HIGH = 30, SEE_EVERY = 20, WRITE_GAP = 1;
 /** Minutes of play since the game began: the tale counts its ticks, also across reloads. */
 const minutesOf = run => Math.floor((run.tale?.clock ?? 0) / 3600);
@@ -188,9 +193,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           if (face) {
             // Until isle-cast's faces are there, a warm disc of flame stands in.
             const img = ui['say-mood'];
-            img.onerror = () => { img.style.visibility = 'hidden'; };
-            img.onload = () => { img.style.visibility = ''; };
-            img.src = `./flick/${line.mood}.webp`;
+            if (FLICK_FACES) img.src = `./flick/${line.mood}.webp`;
             say.dataset.mood = line.mood;
           }
           cue({ type: 'voice', who: line.voice, words: line.text.split(/\s+/).length });

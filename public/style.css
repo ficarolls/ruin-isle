@@ -326,7 +326,7 @@ body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; 
 #book .spread { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 7.5%;
   width: min(1240px, 96vw, calc((100dvh - 120px) * 1.778)); aspect-ratio: 16 / 9; padding: 4.2% 8.2% 7.5% 7.4%;
   background: url("./journal/book.webp") center / 100% 100% no-repeat; filter: drop-shadow(0 22px 40px #000b); color: var(--ink-brown); }
-#book .page { position: relative; min-height: 0; display: grid; }
+#book .page { position: relative; min-height: 0; min-width: 0; display: grid; }
 #book .page.left { grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; align-content: center; text-align: center; padding: 2% 3% 9%; }
 #book .page.left .art { width: 100%; min-height: 0; aspect-ratio: 4 / 3; }
 #book .page.left img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply;
@@ -356,6 +356,8 @@ body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; 
   #book[data-view="page"] .spread { background-position: left center; }
   #book[data-view="grid"] .spread { background-position: right center; padding: 9% 14% 15% 9%; }
   #book[data-view="page"] .page.right, #book[data-view="grid"] .page.left { display: none; }
+  #book .page.left { grid-template-rows: auto auto auto; align-content: center; }
+  #book .page.left .art { max-width: 100%; }
   #book .grid { grid-template-columns: repeat(3, 1fr); gap: 6px 8px; }
   #book .leaf .name { font-size: 16px; line-height: 1; }
   #book .turn { display: flex; justify-content: center; gap: 10px; }
