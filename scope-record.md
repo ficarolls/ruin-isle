@@ -10,3 +10,4 @@ Scope record
 - design gate 2026-12-22: ran: codex gpt-6.2-sol high, four parts, all REFINE, no WRONG; refinements folded into openspec/changes/last-keeper
 - waits for the author: Keeper A/B/C, world A/B, Tripo credits, merge of PR #46; no lane started
 - amendment 2026-12-22 (author): "Согласен с твоим предложениями" = Keeper B, world A, Tripo credits, merge #46; "Разрешаю тратить кредиты". #46 merged. Lanes may start.
+- amendment 2026-12-22 (author, during the build): no strike zones drawn on the ground, the wind-up delay is fine; each foe has its own attacks, animations and harm. Applied to the new prologue (design decision 17, tasks 1.6 and 4.5). The meadow's foes: a separate change after the prologue.
