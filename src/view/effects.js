@@ -889,16 +889,16 @@ export function makeEffects() {
         m.mesh.visible = !!mark;
         if (!mark) { m.id = null; continue; }
         const u = m.uniforms, t = (mark.t + mix) / mark.total;
-        u.uKind.value = mark.low ? 3 : mark.forced ? 4 : mark.kind === 'circle' ? 0 : mark.kind === 'sector' ? 1 : 2;
+        u.uKind.value = mark.low === true || mark.jump ? 3 : mark.forced ? 4 : mark.kind === 'circle' ? 0 : mark.kind === 'sector' ? 1 : 2;
         u.uSize.value.set(mark.kind === 'line' ? mark.length : mark.r, mark.width ?? 0);
         u.uHalf.value = mark.half ?? 0;
         // The low wave leaves the body after the whirl and meets the hero 8 ticks before it lands: a jump started then
         // is above its reach (.35 m) in time.
-        u.uFill.value = Math.max(0, Math.min(1, mark.low ? (t - WHIRL) / (1 - WHIRL - 8 / mark.total) : t));
+        u.uFill.value = Math.max(0, Math.min(1, mark.low === true || mark.jump ? (t - WHIRL) / (1 - WHIRL - 8 / mark.total) : t));
         u.uAlpha.value = Math.min(1, mark.t / 6) * (t > 1 ? .55 : 1);
         const x = mark.forced ? hero.x : mark.x, z = mark.forced ? hero.z : mark.z;
         // The crest is where the hero's body is now, so where it stands says the time left: it reaches him as he must jump.
-        u.uMeet.value = mark.low ? Math.min(1, Math.max(.02, (Math.hypot(hero.x - x, hero.z - z) - .35) / mark.r)) : 1;
+        u.uMeet.value = mark.low === true || mark.jump ? Math.min(1, Math.max(.02, (Math.hypot(hero.x - x, hero.z - z) - .35) / mark.r)) : 1;
         const yaw = Math.atan2(mark.fx ?? 0, mark.fz ?? 1);
         if (m.id !== mark.id || m.mesh.position.x !== x || m.mesh.position.z !== z || m.mesh.rotation.y !== yaw) {
           m.id = mark.id;

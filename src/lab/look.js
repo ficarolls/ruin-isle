@@ -3,7 +3,7 @@ import { levelOf } from '../levels/index.js';
 import { POWERS, arsenalOn, dawnReady } from '../arsenal.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { SPOTS } from '../levels/temple/land.js';
-import { body, distance, rayDisc, touches } from '../enemies.js';
+import { body, distance, lowBlow, rayDisc, touches } from '../enemies.js';
 import { goalOf } from './places.js';
 
 const hours = [12, 1.5, 3, 4.5, 6, 7.5, 9, 10.5];
@@ -67,7 +67,7 @@ function lockOf({ hero, tuning, cards }) {
 function escape(run, mark, yaw, ways, marks) {
   if (mark.forced) return 'scripted; no dodge';
   const locked = lockOf(run), left = mark.due - run.tick;
-  if (mark.low) return locked && locked >= left / 60 ? 'lands during the lock' : 'jump over it';
+  if (lowBlow(mark)) return locked && locked >= left / 60 ? 'lands during the lock' : 'jump over it';
   const { hero: h, tuning: { dash } } = run;
   if (h.state === 'dash') {
     if (mark.kind === 'line') {
@@ -82,7 +82,7 @@ function escape(run, mark, yaw, ways, marks) {
   for (const h of hours) {
     const { dx, dz, length } = ways.get(h);
     for (let d = .1; d < Math.min(length, best); d += .1) {
-      if (marks.some(m => !m.low && touches(m, point(hero, dx, dz, d), radius))) continue;
+      if (marks.some(m => !lowBlow(m) && touches(m, point(hero, dx, dz, d), radius))) continue;
       best = d;
       hour = h;
       break;

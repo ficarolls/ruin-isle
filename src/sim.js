@@ -6,6 +6,10 @@ import { CARDS } from './cards.js';
 import { dropPresses, heal } from './script.js';
 import { TUNING } from './tuning.js';
 import * as arsenal from './arsenal.js';
+import * as blows from './blows.js';
+import { fallFoes, keepFoesOn } from './footing.js';
+import { moveGuardians } from './guardian.js';
+import { settleHarm } from './harm.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
   flinch, hittable, moveEnemies, position, radians, rayDisc, release, separateBodies, separateHero, touches
@@ -129,12 +133,20 @@ function swordShape(run) {
   };
 }
 
-/** The Keeper's blow for this press, or null where the old strikes hold. */
+/**
+ * The Keeper's blow for this press, or null where the old strikes hold. On the isle the finish goes first, and
+ * Twin Gale gives a second lunge right after the first.
+ */
 function pickMove(run, index, air = false) {
   if (!arsenal.arsenalOn(run)) return null;
   const { hero } = run;
+  if (arsenal.taviOn(run) && !air && blows.finishTarget(run)) return arsenal.record(run, 'finish');
   const rolled = hero.rolled !== undefined && run.tick - hero.rolled <= run.tuning.keeper.lunge.after;
-  return arsenal.choose(run, { index, air, running: hero.haste >= 1, rolled });
+  const twin = arsenal.taviOn(run) && run.cards.includes('twin') && !hero.twinned && hero.lungeEnd !== undefined &&
+    run.tick >= hero.lungeEnd && run.tick - hero.lungeEnd <= run.tuning.cards.twinGap;
+  const move = arsenal.choose(run, { index, air, running: hero.haste >= 1 || twin, rolled });
+  if (move?.motion === 'lunge') hero.twinned = twin;
+  return move;
 }
 
 function startStrike(run, index, events, move = pickMove(run, index)) {
@@ -173,6 +185,7 @@ function startMove(run, move, index, events) {
   const { hero, tuning } = run;
   Object.assign(hero, { move, from: position(hero), lungeSafe: position(hero), lungeBlocked: false, charged: false });
   if (move.motion === 'plunge') hero.vy = Math.max(0, hero.vy);
+  if (arsenal.taviOn(run)) startTaviMove(run, move);
   if (move.motion === 'step') {
     // A step blow turns to the nearest foe in front, as the sword does, then steps in.
     let best = tuning.sword.aimRange + 1e-9, target;
@@ -195,6 +208,19 @@ function startMove(run, move, index, events) {
     run.buffer.power = false;
   } else run.buffer.strike = false;
   events.push({ type: 'windup', index, move: move.name, weapon: move.weapon });
+}
+
+/** What Tavi's blows set up as they begin: the lunge's way, the finish's foe. */
+function startTaviMove(run, move) {
+  const { hero, tuning } = run;
+  Object.assign(hero, { lunge: null, flying: false, skewered: [] });
+  if (move.motion === 'lunge') hero.lungeEnd = run.tick + move.times.reduce((a, b) => a + b, 0);
+  if (move.motion !== 'finish') return;
+  const e = blows.finishTarget(run);
+  hero.finishId = e.id;
+  Object.assign(hero, facingToward(hero, e));
+  const gap = distance(hero, e) - e.radius - tuning.hero.radius - .2;
+  if (gap > 0) groundOf(run).slide(hero, hero.fx * gap, hero.fz * gap, tuning.hero.radius, run.gates, run.solids);
 }
 
 /** A blow whose power was taken ends at once, and its press is forgotten. */
@@ -223,6 +249,7 @@ function leaveBodies(run) {
 }
 
 function lungeStride(run) {
+  if (arsenal.taviOn(run)) return blows.taviLungeStride(run);
   const { hero, tuning } = run, move = hero.move, { spec } = move, [windup, active] = move.times;
   if (hero.stateTick < windup || hero.stateTick >= windup + active || hero.lungeBlocked) return;
   const stride = spec.length / active;
@@ -382,6 +409,8 @@ function moveVertical(run, events) {
   const lost = run.status === 'play' && hero.y < ground - tuning.fall.depth;
   // A dash in the air keeps its height, until stairs rise to meet it or the edge is lost.
   if (hero.state === 'dash' && hero.airDash && !lost && (hole || hero.y > ground)) return false;
+  // Tavi's spear carries him over a gap at the height he left from (blows.js).
+  if (hero.flying && moveOf(hero)?.motion === 'lunge') return false;
   if (!hero.air && !hole && !hero.vy) {
     hero.y = ground;
     return false;
@@ -678,6 +707,8 @@ function isleVertical(run, at) {
   }
   // A dash in the air keeps its height.
   if (hero.state === 'dash' && hero.airDash) { hero.air++; return false; }
+  // Tavi's spear carries him over a gap at the height he left from (blows.js).
+  if (hero.flying && moveOf(hero)?.motion === 'lunge') return false;
   const speed = hero.vy;
   hero.top = Math.max(hero.top ?? hero.y, hero.y);
   const y = hero.y + speed * DT;
@@ -749,6 +780,7 @@ export const ISLE_PHASES = {
     levelOf(run).bind?.(run);
     run.buttons.jumpHeld = Boolean(at.input.jumpHeld);
     if (run.status === 'play') readButtons(run, at.input);
+    if (arsenal.taviOn(run)) blows.stampPress(run, run.status === 'play' ? at.input : {});
     if (run.status === 'play') dropMove(run, at.events);
     if (run.freeze > 0) { run.freeze--; return false; }
     run.tick++;
@@ -801,23 +833,36 @@ export const ISLE_PHASES = {
     if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) isleBack(run, at.events);
   },
   foes(run, at) {
+    if (arsenal.taviOn(run)) fallFoes(run, at.events);
     moveEnemies(run, at.events);
-    foesFall(run, at);
+    // Foes stand, keep off edges by their own will and fall when thrown: footing.js (the powers lane's height side).
+    if (arsenal.taviOn(run)) {
+      moveGuardians(run, at.events);
+      keepFoesOn(run);
+    }
     run.solids = levelOf(run).solids?.(run) ?? [];
     passBodies(run);
   },
   heroBlows(run, at) {
     if (levelOf(run).phases?.heroBlows) return levelOf(run).phases.heroBlows(run, at);
+    if (arsenal.taviOn(run)) return blows.heroBlows(run, at);
     swordContact(run, at.firstActive, at.events);
     cardContacts(run, at.events);
   },
   toys: fromLevel('toys'),
   foeBlows(run, at) {
     if (levelOf(run).phases?.foeBlows) return levelOf(run).phases.foeBlows(run, at);
+    if (arsenal.taviOn(run)) {
+      blows.foeBlows(run, at);
+      return passBodies(run);
+    }
     enemyImpacts(run, (e, mark) => hurt(run, e, mark, at.events), at.events);
     passBodies(run);
   },
-  harm: fromLevel('harm'),
+  harm(run, at) {
+    if (arsenal.taviOn(run)) settleHarm(run, at.events);
+    return levelOf(run).phases?.harm?.(run, at);
+  },
   parts(run, at) {
     takeHearts(run, at.events);
     levelOf(run).update(run, at.events);

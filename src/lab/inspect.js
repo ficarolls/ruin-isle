@@ -1,4 +1,4 @@
-import { body, clearRay, distance, facingToward, position, rayDisc, touches } from '../enemies.js';
+import { body, clearRay, distance, facingToward, lowBlow, position, rayDisc, touches } from '../enemies.js';
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
@@ -53,7 +53,7 @@ function escape(run, marks, cast) {
   marks = marks.filter(mark => mark.due - tick >= REACTION);
   if (!marks.length) return true;
   const last = Math.max(...marks.map(mark => mark.due - tick));
-  const firstLow = Math.min(...marks.filter(mark => mark.low).map(mark => mark.due - tick));
+  const firstLow = Math.min(...marks.filter(lowBlow).map(mark => mark.due - tick));
   const approaches = [{ dash: 0, jump: 0 }];
   if (tuning.dash.distance > 0) {
     // A dash is a short immunity: try it at several moments, not only the first one it is ready.

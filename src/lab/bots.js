@@ -1,7 +1,7 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
 import { chain, dawnReady } from '../arsenal.js';
 import { seeded } from '../cards.js';
-import { clearRay, distance, touches } from '../enemies.js';
+import { clearRay, distance, lowBlow, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
@@ -62,7 +62,7 @@ function dodge(run, marks, memory) {
   }
   const rolling = hero.state === 'dash' && (hero.stateTick < dashLength(hero, tuning.dash) || hero.dashCooldown > 1);
   if (rolling || hero.state === 'strike' && hero.strikePhase !== 'recovery') return memory.dodge?.order ?? {};
-  if (danger.every(mark => mark.low)) {
+  if (danger.every(lowBlow)) {
     const left = Math.min(...danger.map(mark => mark.total - mark.t));
     return { jump: !hero.air && left <= Math.floor(tuning.jump.air * .4) };
   }
@@ -88,7 +88,7 @@ function dodge(run, marks, memory) {
         } else if (clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, solids);
         if (ground.hole(point.x, point.z, run)) { safe = false; break; }
         const protectedTick = rolling && dashProtected(roll, tuning.dash, t - 1);
-        const threatening = marks.filter(mark => !mark.low && touches(mark, point, radius));
+        const threatening = marks.filter(mark => !lowBlow(mark) && touches(mark, point, radius));
         if (!protectedTick && threatening.some(mark => Math.max(1, mark.due - run.tick) === t)) { safe = false; break; }
         if (!threatening.length) clearAt = Math.min(clearAt, t);
       }
@@ -144,7 +144,7 @@ function fight(run, enemy, memory, style) {
   }
   const gap = distance(hero, enemy), reach = tuning.sword.reach + enemy.radius + (run.cards.includes('edge') ? tuning.cards.edgeReach : 0);
   const attack = open.includes(enemy.state) && gap < reach + .15 && clearRay(run, hero, enemy);
-  const approach = marks.some(mark => !mark.low && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
+  const approach = marks.some(mark => !lowBlow(mark) && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
   if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
   return gap < reach - .48 ? {} : approach;

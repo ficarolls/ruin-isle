@@ -1,0 +1,207 @@
+// The engine all guardians share: the four of the isle, the King and Halden. A guardian is a table, read here:
+//   guardian = { name, hp, parts: [{ below, moves, enter }], moves: { id: { tell, hits: [{ at, shape }], near, far, glint, open } } }
+// It picks a move that fits the distance, never the same twice running when another fits; every `tire` moves it stands
+// open. Hurt stops at the border of each part; the next part begins with its `enter` (the place's scene). At zero
+// it does not die: it wakes. A falling thing is one heavy hit that brings it to its knee. Rules only, plain data in
+// `run`: the table lives here by name, the run keeps only the name.
+import * as arsenal from './arsenal.js';
+import { seeded } from './cards.js';
+import { distance, facing, facingToward, position, radians, touches } from './enemies.js';
+import { groundOf } from './levels/ground.js';
+import { blowSpan } from './space.js';
+
+const GUARDIANS = {};
+const PICK_SALT = 0x6a09e667;
+
+/**
+ * Makes a guardian known by its name. Defaults: `speed` 2.4 m/s, `radius` 1, `tire` 3 moves before it stands open
+ * for `rest` 90 ticks, `shift` 120 ticks between parts, `recover` 24 after a move, `heavy` a fallen thing's share of
+ * its health, `stun` how long that holds it on its knee, `vulnerable` how much more it takes while open.
+ */
+export function defineGuardian(spec) {
+  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, ...spec };
+  return GUARDIANS[spec.name];
+}
+
+export const guardianSpec = e => GUARDIANS[e.guard];
+
+/** The health of a guardian grows with Tavi's sword, so a fight is as long whatever order the places come in. */
+const healthOf = (run, spec) => spec.hp * (arsenal.taviOn(run) ? run.tuning.tavi.scale[arsenal.stage(run)] : 1);
+
+/** Puts guardian `name` at `point`, asleep or awake. It takes the run's next id like any foe. */
+export function addGuardian(run, name, point, events, { awake = true } = {}) {
+  const spec = GUARDIANS[name], hp = healthOf(run, spec);
+  const e = {
+    id: run.nextId++, type: 'guardian', guardian: true, guard: name, ...position(point), px: point.x, pz: point.z,
+    y: point.y ?? 0, tall: spec.tall ?? 3, fx: 0, fz: 1, radius: spec.radius, hp, maxHp: hp, part: 0,
+    move: null, last: null, moves: 0, picks: 0, moveTick: 0, cast: null, flash: 1000, burn: 0, burnAt: 0, stormAt: 0,
+    state: awake ? 'move' : 'sleep', stateTick: 0, stateTicks: 0, impact: null, request: null, countered: false
+  };
+  run.enemies.push(e);
+  // The Dawn is full at the start of a guardian.
+  arsenal.fill(run, events);
+  events.push({ type: 'guardian', name, id: e.id, ...position(e) });
+  return e;
+}
+
+/** The health under which the current part ends: hurt stops there until the next part has begun. */
+export function borderOf(run, e) {
+  const next = guardianSpec(e).parts[e.part + 1];
+  return next ? next.below * e.maxHp : 0;
+}
+
+const set = (e, state, ticks = 0) => Object.assign(e, { state, stateTick: 0, stateTicks: ticks });
+const random = (run, e) => seeded(run.seed, PICK_SALT + e.id * 977 + e.picks++)();
+
+/** The moves of the current part that fit the hero's distance; the last one only if nothing else fits. */
+export function movesFor(run, e, gap = distance(e, run.hero)) {
+  const spec = guardianSpec(e), part = spec.parts[e.part];
+  const names = [...part.moves, ...arsenal.stage(run) >= 3 && part.extra ? [part.extra] : []];
+  const fit = names.filter(name => gap >= (spec.moves[name].near ?? 0) && gap <= spec.moves[name].far);
+  return fit.length > 1 ? fit.filter(name => name !== e.last) : fit;
+}
+
+/** Starts move `name`: its marks are fixed now, each landing on its own `at`. */
+function begin(run, e, name, events) {
+  const spec = guardianSpec(e), move = spec.moves[name], { hero } = run;
+  Object.assign(e, facingToward(e, hero));
+  const cast = run.nextId++;
+  Object.assign(e, { move: name, last: name, moveTick: run.tick, cast, countered: false, from: position(e) });
+  const total = Math.max(...move.hits.map(hit => hit.at));
+  set(e, 'tell', total + (move.recover ?? spec.recover));
+  move.hits.forEach((hit, i) => run.marks.push({ ...markOf(run, e, hit.shape, move), enemyId: e.id, id: run.nextId++, cast,
+    t: 0, total: hit.at, due: run.tick + hit.at, swing: i, glintColor: hit.glint ?? move.glint ?? 'white', ...hit.harm ? { harm: hit.harm } : move.harm ? { harm: move.harm } : {} }));
+  events.push({ type: 'tell', id: e.id, enemyType: 'guardian', guard: e.guard, move: name, ...position(e), cast });
+}
+
+/** Where a hit of a move lands: round the body, in front of it, on the hero, or along a line ahead. */
+function markOf(run, e, shape, move) {
+  const { hero } = run, face = facing(e), ahead = shape.ahead ?? 0;
+  const at = shape.on === 'hero' ? position(hero) : { x: e.x + face.fx * ahead, z: e.z + face.fz * ahead };
+  const heights = shape.low ? { low: e.y - 1, high: e.y + .6, jump: true } : blowSpan(e.y);
+  const base = { ...at, ...face, r: 0, half: 0, length: 0, width: 0, ...heights };
+  if (shape.kind === 'sector') return { ...base, kind: 'sector', r: shape.r, half: radians(shape.arc / 2) };
+  if (shape.kind === 'line') return { ...base, kind: 'line', length: shape.length, width: shape.width };
+  return { ...base, kind: 'circle', r: shape.r };
+}
+
+/** The guardians' step of the foes phase: they think, walk, begin their moves and come out of their pauses. */
+export function moveGuardians(run, events) {
+  for (const e of run.enemies) {
+    if (!e.guardian) continue;
+    Object.assign(e, { px: e.x, pz: e.z });
+    e.stateTick++;
+    e.flash++;
+    const spec = guardianSpec(e), { hero } = run, gap = distance(e, hero);
+    if (e.state === 'sleep' || e.state === 'awake') continue;
+    if (e.state === 'shift' && e.stateTick >= e.stateTicks) {
+      e.part++;
+      events.push({ type: 'guardianPart', name: e.guard, id: e.id, part: e.part, begun: true });
+      set(e, 'move');
+    }
+    if (['open', 'stun', 'recover'].includes(e.state) && e.stateTick >= e.stateTicks) set(e, 'move');
+    if (e.state === 'tell') {
+      step(run, e, spec);
+      if (e.stateTick >= e.stateTicks) after(run, e, spec, events);
+      continue;
+    }
+    if (e.state !== 'move') continue;
+    Object.assign(e, facingToward(e, hero));
+    const fit = movesFor(run, e, gap);
+    if (fit.length) {
+      const weights = fit.map(name => spec.moves[name].weight ?? 1);
+      let left = random(run, e) * weights.reduce((a, b) => a + b, 0);
+      begin(run, e, fit.find((_, i) => (left -= weights[i]) < 0) ?? fit.at(-1), events);
+      continue;
+    }
+    // Nothing fits: it closes in, or backs off from a hero too near for every move.
+    const near = Math.min(...spec.parts[e.part].moves.map(name => spec.moves[name].near ?? 0));
+    const way = gap < near ? -1 : 1, pace = spec.speed / 60;
+    groundOf(run).slide(e, e.fx * way * pace, e.fz * way * pace, e.radius, run.gates, run.solids);
+  }
+}
+
+/** A move with a `step` carries the body forward over its first hit's warning. */
+function step(run, e, spec) {
+  const move = spec.moves[e.move];
+  if (!move.step) return;
+  const first = Math.min(...move.hits.map(hit => hit.at)), per = move.step / first;
+  if (e.stateTick > first) return;
+  groundOf(run).slide(e, e.fx * per, e.fz * per, e.radius, run.gates, run.solids);
+}
+
+/** What follows a move: an opening it leaves, a rest after `tire` moves, the next move at once (from the second fire), or a pause. */
+function after(run, e, spec, events) {
+  const move = spec.moves[e.move];
+  e.moves++;
+  e.cast = null;
+  if (e.moves % spec.tire === 0) {
+    set(e, 'open', spec.rest);
+    events.push({ type: 'tired', id: e.id, enemyType: 'guardian' });
+  } else if (move.open) set(e, 'open', move.open);
+  else if (arsenal.stage(run) >= 2 && random(run, e) < spec.link) set(e, 'move');
+  else set(e, 'recover', spec.recover);
+}
+
+/** The landings of guardians' marks: each reaches the hero through `meet` (the counter's door). */
+export function guardianImpacts(run, meet, events) {
+  const { hero, tuning } = run;
+  for (const e of run.enemies) {
+    if (!e.guardian || e.state !== 'tell') continue;
+    for (const mark of run.marks) {
+      if (mark.enemyId !== e.id || mark.done) continue;
+      mark.t = run.tick - mark.due + mark.total;
+      if (run.tick !== mark.due) continue;
+      mark.done = true;
+      events.push({ type: 'strike', id: e.id, enemyType: 'guardian', guard: e.guard, move: e.move, ...position(mark), r: mark.r, cast: mark.cast });
+      // A low sweep fills only the heights near the ground: a jump goes over it.
+      if (touches(mark, hero, tuning.hero.radius)) meet(e, mark);
+      // A counter ends the whole move: its other hits never land.
+      if (e.countered) break;
+    }
+  }
+  run.marks = run.marks.filter(mark => !mark.done);
+}
+
+/**
+ * Hurt to a guardian, from `harm`. A thing that falls on it is one heavy hit, the same whatever it was, and brings it
+ * to its knee; Stonebreaker doubles it. Open, it takes more. Hurt stops at the border of the part.
+ */
+export function hurtGuardian(run, e, hit, events) {
+  if (['shift', 'awake', 'sleep'].includes(e.state)) return false;
+  const spec = guardianSpec(e);
+  let amount = hit.amount;
+  if (hit.way === 'fall') {
+    amount = spec.heavy * e.maxHp * (hit.by === 'hero' && run.cards.includes('stonebreaker') ? run.tuning.cards.stonebreaker : 1);
+  }
+  if (['open', 'stun'].includes(e.state)) amount *= spec.vulnerable;
+  const border = borderOf(run, e);
+  e.hp = Math.max(border, e.hp - amount);
+  e.flash = 0;
+  if (hit.way === 'fall' && e.hp > border) {
+    drop(run, e);
+    set(e, 'stun', spec.stun);
+    events.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
+  }
+  if (e.hp <= border) {
+    drop(run, e);
+    if (e.part + 1 < spec.parts.length) {
+      set(e, 'shift', spec.shift);
+      events.push({ type: 'guardianPart', name: e.guard, id: e.id, part: e.part + 1, enter: spec.parts[e.part + 1].enter ?? null });
+    } else {
+      set(e, 'awake');
+      e.hp = 0;
+      events.push({ type: 'awake', name: e.guard, id: e.id, ...position(e) });
+    }
+  }
+  return amount > 0;
+}
+
+/** Takes back every hit of its move still to land. */
+function drop(run, e) {
+  run.marks = run.marks.filter(mark => mark.enemyId !== e.id);
+  e.cast = null;
+}
+
+/** Whether the fight with this guardian is over: it has woken. */
+export const woken = e => e.guardian && e.state === 'awake';
