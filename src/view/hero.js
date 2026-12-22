@@ -836,7 +836,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       } else {
         strike = -1;
         blowClip = null;
-        if (h.state === 'down') play('Down', .08, 1.25, true);
+        const told = run.story.pose;
+        if (told && actions[told.clip]) {
+          // A scene tells the pose (the shore: Tavi lying in the foam, then up): the clip held at its share `at`.
+          play(told.clip, .3, 0, true);
+          actions[told.clip].time = Math.min(1, Math.max(0, told.at)) * actions[told.clip].getClip().duration;
+        } else if (h.state === 'down') play('Down', .08, 1.25, true);
         else if (roll) {
           landing = hit = squash = 0;
           play('Dash', .04, 0, true, state !== 'dash' || h.stateTick < rollTick);
@@ -912,7 +917,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         steelBlade.value = g.steel ? 1 : 0;
         burns = burning(run) && shown === 'sword';
       } else {
-        broken.value = fire && run.story.sword === 'broken' ? 1 : 0;
+        broken.value = run.story.sword === 'broken' ? 1 : 0;      // the temple's fall, and the shore's fragment
         fracture.visible = !!broken.value;
         sword.castShadow = !broken.value;
         burns = fire && run.story.sword === 'burning';

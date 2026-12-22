@@ -330,12 +330,13 @@ function titleShot() {
 // The shore scene lives in the meadow stage (stages/meadow/shore.js): it writes the shot and walks the hero.
 function startShore() {
   const shore = view.stage.shore;
-  scene = { kind: 'shore', t: 0, long: shore.long, order: null, frame: t => {
+  scene = { kind: 'shore', t: 0, long: shore.long, order: null, said: false, frame: t => {
     const calm = motion.matches;
     scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm);
-    // The water clears first; reduced motion keeps the beats and drops the movement.
-    const cut = calm ? Math.max(0, (4.9 - t) / .6, (t - 5.1) / .2) : 1;
-    screens.shoreFade(Math.min(1, Math.max(0, (t - .3) / 1.1), cut));
+    // The water clears slowly; reduced motion keeps the beats and drops the movement.
+    screens.shoreFade(shore.shows(t, calm));
+    // As the dark temple shows above the cliff.
+    if (!scene.said && t >= shore.beats.line) { scene.said = true; captions.say('back'); }
   },
     done: () => send({ type: 'shore-done' }) };
   scene.frame(0);
@@ -445,6 +446,7 @@ function startRun(effect) {
     handCamera();
     // The player takes Tavi now: what the shore walked him through is not the player's.
     if (lessons) teacher.newGame();
+    view.stage.shore?.release(run);
     sound.event({ type: 'start' });
     syncSoundScene(true);
     return;

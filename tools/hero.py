@@ -42,6 +42,8 @@ ROLES = {
     'Hit': ('ual1', 'Hit_Chest', None),
     'Down': ('ual1', 'Death01', None),
     'Cheer': ('ual1', 'Dance_Loop', None),
+    # The shore: Tavi wakes lying in the foam and gets up (the scene holds the clip's first frame, then plays it).
+    'GetUp': ('ual2', 'LayToIdle', None),
 }
 # On the run the sword arm comes from the sword stance: held low, the blade forward and down, never up past the face.
 # bone: share of the stance (the rest keeps the sprint's swing).
@@ -52,7 +54,7 @@ CARRY = {
 }
 # Which way the blade points, in the hero's frame: ahead, left, up. In the roll it is held out to the right and a little
 # back, near the axis the body turns about, so it meets neither the head nor the ground.
-AIM = {'Dash': (-.5, -1, .1)}
+AIM = {'Dash': (-.5, -1, .1), 'GetUp': (.3, -1, .2)}
 
 M = 'mixamorig:'
 BONES = {
