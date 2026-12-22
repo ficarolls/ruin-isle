@@ -40,8 +40,8 @@ from mathutils import Matrix, Quaternion, Vector
 builtins.WATCHER = globals()     # a look script run after this one (WATCHER_LOOK=1) poses from here
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 FPS, M = 30, 'mixamorig:'
-TALL = 4.2                       # metres in the game: two and a half times the hero
-TRIANGLES = 14600                # the limit is 15 000; the column takes the rest
+TALL = 5.4                       # metres in the game: about three times the hero
+TRIANGLES = 14300                # the limit is 15 000; the column takes the rest
 MIGHTY = 1.4                     # the right forearm and fist against the left
 SIDES = ('Left', 'Right')
 FINGERS = ('Index', 'Middle', 'Ring', 'Pinky')
@@ -165,7 +165,7 @@ def glow_attributes():
                                    'Spine1', 'LeftLeg', 'RightLeg', 'LeftUpLeg', 'RightUpLeg')]
     lit_eyes = lit_seams = 0
     for i, p in enumerate(points):
-        e = float(p.x > .08 and any((p - c).length < .03 and p.z < c.z + .014 for c in eyes))   # not the brows above
+        e = float(p.x > .08 and any((p - c).length < .03 for c in eyes))   # the whole round window; the brows are not dark
         s = float(bool(dark[i]) and not e and min((p - j).length for j in joints) < .1)
         eye.data[i].value, seam.data[i].value = e, s
         lit_eyes += e
@@ -174,6 +174,28 @@ def glow_attributes():
 
 
 glow_attributes()
+
+
+def ruin_stone():
+    """His stone is the pale cool stone of the ruins he was built from, not the warm pink Tripo gave it: every stone
+    pixel keeps its light and shade and loses its colour. Moss, the banner, its gold, the nest and the eggs keep theirs."""
+    image = next(n for n in body.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE').image
+    w, h = image.size
+    pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    rgb = pixels[..., :3]
+    top, low = rgb.max(-1), rgb.min(-1)
+    sat = (top - low) / np.maximum(top, 1e-4)
+    luma = rgb @ np.array([.3, .59, .11], dtype=np.float32)
+    warm = (rgb[..., 0] >= rgb[..., 1] - .02) & (rgb[..., 1] >= rgb[..., 2] - .04)
+    k = warm * np.clip((.5 - sat) / .12, 0, 1) * np.clip((luma - .22) / .1, 0, 1)
+    stone = (luma * 1.04)[..., None] * np.array([1.0, .975, .965], dtype=np.float32)
+    rgb[:] = rgb * (1 - k[..., None]) + np.clip(stone, 0, 1) * k[..., None]
+    image.pixels[:] = pixels.ravel()
+    image.update()
+    print('STONE', round(float(k.mean()), 3), 'of the texture')
+
+
+ruin_stone()
 
 
 # ---------------------------------------------------------------- the column he tears out
@@ -188,7 +210,7 @@ def stone_patches():
         for x in range(0, w - size, step):
             patch = pixels[y:y + size, x:x + size]
             mean, spread = patch.mean((0, 1)), patch.std((0, 1)).sum()
-            kind = 'stone' if mean[0] > .75 and mean[0] - mean[2] > .12 and mean[1] > .6 else 'moss' if mean[1] > mean[2] + .3 and mean[1] > mean[0] - .02 else None
+            kind = 'stone' if mean.min() > .62 and mean.max() - mean.min() < .06 else 'moss' if mean[1] > mean[2] + .3 and mean[1] > mean[0] - .02 else None
             if kind and spread < best.get(kind, (9,))[0]:
                 best[kind] = (spread, ((x + size / 2) / w, (y + size / 2) / h), size / w)
     print('PATCHES', {k: (round(v[0], 3), tuple(round(c, 3) for c in v[1])) for k, v in best.items()})
@@ -196,31 +218,46 @@ def stone_patches():
 
 
 def make_column():
-    """A broken fluted column: the grip at the origin, the shaft along +Y, a round capital at the far end, a jagged
-    break at the near end. Made in the hand's own frame and put in the fist."""
+    """A broken fluted column of the ruins: the grip at the origin, the shaft along +Y, at the far end a scroll capital
+    (a round cushion, a square slab, a scroll on each side), at the near end a jagged break. Made in the hand's own
+    frame and put in the fist. Its UVs point at a quiet patch of plain stone and of moss in the body's texture."""
     (stone, half), (moss, _) = stone_patches()
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('UVMap')
-    n, r, low, high = 14, .095, -.16, .58
-    rows = []
-    for k, (y, scale) in enumerate(((low, 1), (low + .02, 1), (high - .06, 1), (high - .05, 1.28), (high - .02, 1.36), (high, 1.2), (high + .01, .0))):
-        row = []
-        for i in range(n):
-            a = 2 * math.pi * i / n
-            flute = 1 - .07 * (i % 2) if 0 < k < 3 else 1
-            jag = (.035 * math.sin(i * 2.7) + .02 * math.cos(i * 5.1)) if k == 0 else 0
-            row.append(bm.verts.new((math.cos(a) * r * scale * flute, y + jag, math.sin(a) * r * scale * flute)))
-        rows.append(row)
-    for a, b in zip(rows, rows[1:]):
-        for i in range(n):
-            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
-    bm.faces.new(list(reversed(rows[0])))
+    n, r, low, top = 20, .085, -.17, .52
+    flutes = lambda k: 1 - .09 * (k % 2)
+
+    def ring(y, radius, fluted=False, jag=0.0):
+        return [bm.verts.new((math.cos(2 * math.pi * i / n) * radius * (flutes(i) if fluted else 1),
+                              y + jag * (math.sin(i * 2.7) * .7 + math.cos(i * 5.1) * .45),
+                              math.sin(2 * math.pi * i / n) * radius * (flutes(i) if fluted else 1))) for i in range(n)]
+
+    def skin(rows, cap_low=True, cap_high=True):
+        for a_, b_ in zip(rows, rows[1:]):
+            for i in range(n):
+                bm.faces.new((a_[i], a_[(i + 1) % n], b_[(i + 1) % n], b_[i]))
+        if cap_low:
+            bm.faces.new(list(reversed(rows[0])))
+        if cap_high:
+            bm.faces.new(rows[-1])
+
+    # The shaft: fluted, broken below; a plain neck, then the round cushion of the capital.
+    skin([ring(low, r, True, .04), ring(low + .03, r, True), ring(top - .08, r * .97, True), ring(top - .07, r * .97),
+          ring(top - .05, r * 1.02), ring(top - .03, r * 1.22), ring(top - .015, r * 1.3)], cap_high=False)
+    # The square slab on top, and a scroll at each side under it, rolled along Z.
+    slab = bmesh.ops.create_cube(bm, size=1)['verts']
+    bmesh.ops.scale(bm, vec=(r * 3.1, .034, r * 2.5), verts=slab)
+    bmesh.ops.translate(bm, vec=(0, top + .002, 0), verts=slab)
+    for side in (1, -1):
+        for radius, depth in ((.046, r * 2.3), (.03, r * 2.45), (.014, r * 2.6)):
+            scroll = bmesh.ops.create_cone(bm, cap_ends=True, segments=14, radius1=radius, radius2=radius, depth=depth)['verts']
+            bmesh.ops.translate(bm, vec=(side * r * 1.45, top - .035 + (.046 - radius) * .4, 0), verts=scroll)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     for f in bm.faces:
-        y = f.calc_center_median().y
-        flat = y > high - .015 or abs(f.normal.y) > .7     # the ends: one quiet spot, not the texture's neighbours
-        mossy = high - .07 < y < high - .015 and f.normal.y > -.2 and math.sin(f.calc_center_median().x * 60) > .1 \
-            or y < low + .05 and f.calc_center_median().x > .02
+        c = f.calc_center_median()
+        flat = abs(f.normal.y) > .7 or abs(f.normal.z) > .9      # ends and the scrolls' faces: one quiet spot
+        mossy = c.y > top - .01 and f.normal.y > .5 and math.sin(c.x * 50) + math.cos(c.z * 40) > .6 \
+            or c.y < low + .06 and c.x > .03
         centre = moss if mossy else stone
         for loop in f.loops:
             co = loop.vert.co
@@ -229,7 +266,7 @@ def make_column():
     bm.to_mesh(mesh)
     bm.free()
     for poly in mesh.polygons:
-        poly.use_smooth = True
+        poly.use_smooth = abs(poly.normal.y) < .7
     mesh.materials.append(body.data.materials[0])
     column = bpy.data.objects.new('WatcherColumn', mesh)
     scene.collection.objects.link(column)
@@ -376,7 +413,13 @@ def clip(name, seconds, keys, loop=False, hit=None, done=None, end=None, hand='R
         rows.append({b.name: pose[b.name].matrix.copy() for b in bones})
     made.append((name, rows))
     if hit is not None:
-        TABLE[name] = {'hit': hit, 'done': done, 'end': end, 'hand': hand, **({'hits': hits} if hits else {})}
+        def reach(share):
+            # How far from his middle the landing part is at this moment, in metres on the ground.
+            m = rig.matrix_world @ rows[round(share * frames)][M + hand]
+            at = m @ Vector((0, bones[M + hand].length, 0))
+            return round(math.hypot(at.x, at.y) * TALL, 2)
+        TABLE[name] = {'hit': hit, 'done': done, 'end': end, 'hand': hand, 'reach': reach(hit),
+                       **({'hits': hits, 'reaches': [reach(x) for x in hits]} if hits else {})}
     print('CLIP', name, frames + 1, 'frames')
 
 

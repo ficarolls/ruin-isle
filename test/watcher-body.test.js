@@ -93,7 +93,7 @@ test('the parts the game addresses are there: body, column in the right hand, gl
     for (let i = 0; i < values.count; i++) if (values.getX(i) > .5) lit++;
     assert.ok(lit >= 10 && lit < values.count / 20, `${mark}: ${lit} of ${values.count}`);
   }
-  assert.equal(table.tall, 4.2);
+  assert.equal(table.tall, 5.4);
 });
 
 test('every motion the rules name is in the file, and every blow says where it lands', () => {

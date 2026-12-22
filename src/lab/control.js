@@ -1,7 +1,6 @@
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
-import { showCast } from './cast.js';
 import { arm, arsenalOn, has } from '../arsenal.js';
 
 const FRAME = 1000 / 60;
@@ -148,7 +147,8 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
-    cast: spec => showCast(game, spec),
+    // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
+    cast: async spec => (await import('./cast.js')).showCast(game, spec),
     fillDawn() {
       // A lab shortcut to a full Dawn, as the third wave of the vigil gives it. The recording starts again from here,
       // so a replay never meets a charge its orders did not earn.

@@ -9,6 +9,7 @@ size, not a phone), cropped round the model, each tile named by clip and share.
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -106,6 +107,30 @@ def smoke():
     return 1 if faults else 0
 
 
+def gpu_lock():
+    """One heavy capture at a time on this machine: other runs share its graphics card (.local/gpu.lock in the main
+    checkout, or this checkout's .local/ when there is none)."""
+    import time
+    from contextlib import contextmanager
+    lock = Path(os.environ.get('GPU_LOCK', ROOT / '.local' / 'gpu.lock'))
+
+    @contextmanager
+    def held():
+        for _ in range(1800):
+            try:
+                lock.mkdir(parents=True)
+                break
+            except FileExistsError:
+                time.sleep(1)
+        else:
+            raise SystemExit(f'{lock} stayed taken for 30 minutes')
+        try:
+            yield
+        finally:
+            lock.rmdir()
+    return held()
+
+
 def sheet(model):
     out = ROOT / '.local' / 'cast' / model
     with site(ROOT / 'dist-lab') as url, sync_playwright() as p:
@@ -114,19 +139,19 @@ def sheet(model):
             start(page, url)
             folder = out / f'{size[0]}x{size[1]}'
             folder.mkdir(parents=True, exist_ok=True)
-            info = shoot(page, {'model': model, 'ahead': 8}, folder / 'rest.png')
+            info = shoot(page, {'model': model, 'ahead': 10}, folder / 'rest.png')
             blows = info['extras'].get(model, {}).get('blows', {})
             turns = []
             for turn in range(0, 360, 45):
                 turns.append(folder / f'turn-{turn:03d}.png')
-                shoot(page, {'model': model, 'turn': turn, 'ahead': 8}, turns[-1])
+                shoot(page, {'model': model, 'turn': turn, 'ahead': 10}, turns[-1])
             tiles(turns, out / f'turntable-{size[0]}x{size[1]}.jpg', size, cols=8 if size[0] > size[1] else 4)
             for clip in info['clips']:
                 frames = []
                 for share in moments(clip, blows):
                     sick = 0 if clip in ('Sit', 'Sitting') or clip == 'Healed' and share >= .48 else 1
                     frames.append(folder / f'{clip}-{share}.png')
-                    shoot(page, {'model': model, 'clip': clip, 'share': share, 'turn': 40, 'ahead': 8, 'sick': sick,
+                    shoot(page, {'model': model, 'clip': clip, 'share': share, 'turn': 40, 'ahead': 10, 'sick': sick,
                                  'column': held(model, clip, share, blows)}, frames[-1])
                 tiles(frames, out / f'{clip}-{size[0]}x{size[1]}.jpg', size, cols=7)
             print(f'{size}: {len(info["clips"])} clips, errors {errors[:3]}', flush=True)
@@ -144,7 +169,8 @@ def main():
         subprocess.run(['node', 'build.mjs', '--lab'], cwd=ROOT, check=True, capture_output=True)
     if args.what == 'smoke':
         sys.exit(smoke())
-    sheet(args.model)
+    with gpu_lock():
+        sheet(args.model)
 
 
 if __name__ == '__main__':

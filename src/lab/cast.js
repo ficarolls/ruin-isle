@@ -6,7 +6,7 @@ import { shared, toon } from '../view/light.js';
 
 /** The models of the cast, their height in metres in the game, and the clip each one rests in. */
 export const CAST = {
-  watcher: { tall: 4.2, rest: 'Idle' }
+  watcher: { tall: 5.4, rest: 'Idle' }
 };
 
 // The Watcher's eyes and the gaps between his stones are dark in the texture; the file marks where they are.
@@ -16,7 +16,7 @@ const GLOW = {
   vertexHead: 'attribute float _eyes; attribute float _seams;\n',
   vertex: 'vEyes = _eyes; vSeams = _seams;\n',
   albedo: `
-float dark = 1. - smoothstep(.22, .46, dot(diffuseColor.rgb, vec3(.3, .59, .11)));
+float dark = 1. - smoothstep(.1, .2, dot(diffuseColor.rgb, vec3(.3, .59, .11)));
 vec3 violet = vec3(.75, .32, 1.6), gold = vec3(2.2, 1.45, .45);
 glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * .9);
 `
