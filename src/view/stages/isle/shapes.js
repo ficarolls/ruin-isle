@@ -28,7 +28,7 @@ function yardGround() {
   return out;
 }
 
-const roleOf = p => p.id === 9012 ? 'tower' : p.id >= 9001 && p.id <= 9007 ? 'stair' : p.id === 9013 || p.id === 9014 ? 'post' : 'deck';
+const roleOf = p => p.id === 9012 ? 'tower' : p.id >= 9001 && p.id <= 9007 ? 'stair' : [9013, 9014, 9015, 9016].includes(p.id) ? 'post' : 'deck';
 
 /** Every shape of each part. Moving platforms are drawn by the stage, where they are each picture. */
 export const SHAPES = {

@@ -40,8 +40,16 @@ export function harm(run, target, hit, events = []) {
   // Stonebreaker: what the hero felled weighs twice as much.
   if (hit.by === 'hero' && hit.way === 'fall' && run.cards.includes('stonebreaker')) amount *= run.tuning.cards.stonebreaker;
   blame(run, target, hit.way, hit.source);
+  // A thing that dies in a step still lands the blow it began and that lands in this very step.
+  const landing = run.marks.filter(m => m.enemyId === target.id && !m.done && m.due === run.tick), impact = target.impact;
   const dealt = damage(run, target, amount, events, hit.fire ? { fire: true } : undefined);
-  if (!target.hp) target.diedBy = target.cause;
+  if (!target.hp) {
+    target.diedBy = target.cause;
+    if (landing.length) {
+      run.marks.push(...landing.filter(m => !run.marks.includes(m)));
+      target.impact = impact;
+    }
+  }
   return dealt > 0 || amount === 0;
 }
 
@@ -63,7 +71,7 @@ function harmHero(run, hit, events) {
     if (rules.hearts) hero.hearts = Math.max(0, hero.hearts - (hit.amount ?? 1));
     run.stats.hitsTaken++;
     run.lastHit = { type: hit.source, move: hit.move ?? hit.source, way: cause.way };
-    events.push({ type: 'hurt', ...position(hero), ...push, by: hit.source, way: hit.way, cast, ...(hit.weight ? { harm: hit.weight } : {}) });
+    events.push({ type: 'hurt', ...position(hero), ...push, by: hit.source, way: hit.way, cast, amount: rules.hearts ? hit.amount ?? 1 : 0, ...(hit.weight ? { harm: hit.weight } : {}) });
   }
   if (ended) {
     hero.ramp = 0;
@@ -94,12 +102,7 @@ function harmHero(run, hit, events) {
  */
 export function settleHarm(run, events) {
   const { hero, tuning } = run;
-  for (const body of [hero, ...run.enemies]) {
-    if (!body.cause) continue;
-    const firm = !body.air && !body.falling && body.state !== 'fallen';
-    body.firm = firm ? (body.firm ?? 0) + 1 : 0;
-    if (body.firm >= tuning.tavi.forget) body.cause = null;
-  }
+  // Death first: a cause that runs out on this very tick still names it.
   if (run.status === 'play' && levelOf(run).rules.hearts && hero.hearts <= 0 && hero.state !== 'down') {
     const way = hero.cause?.way ?? 'blow', by = hero.cause?.source ?? null;
     Object.assign(hero, { state: 'down', stateTick: 0, haste: 0 });
@@ -108,5 +111,11 @@ export function settleHarm(run, events) {
     run.freeze = 0;
     run.stats.deaths++;
     events.push({ type: 'down', way, by });
+  }
+  for (const body of [hero, ...run.enemies]) {
+    if (!body.cause) continue;
+    const firm = !body.air && !body.falling && body.state !== 'fallen';
+    body.firm = firm ? (body.firm ?? 0) + 1 : 0;
+    if (body.firm >= tuning.tavi.forget) body.cause = null;
   }
 }

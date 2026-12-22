@@ -1,4 +1,4 @@
-import { deal } from './cards.js';
+import { deal, giftsFor } from './cards.js';
 
 export function gate(run, name, value, events) {
   if (run.gates[name] === value) return;
@@ -32,7 +32,8 @@ export function dropHeart(run, id, { x, z }, events) {
 
 /** Opens the choice of three gifts from `chest`; a place may narrow the `pool` to the gifts that can still do something. */
 export function offer(run, events, chest = 'small', pool = run.gifts) {
-  const gifts = deal(run.seed, run.cards, chest, pool);
+  // On the isle no chest offers a gift whose power the hero has not won back.
+  const gifts = deal(run.seed, run.cards, chest, run.powers ? giftsFor(run.powers, pool) : pool);
   // A chest with nothing left to give heals the hero whole instead, and the game goes on.
   if (!gifts.length) {
     heal(run, run.hero.maxHearts, events);

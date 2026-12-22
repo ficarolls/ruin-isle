@@ -88,7 +88,7 @@ export const POWER_SETS = [[], ['flame'], ['hammer'], ['dawn'], ['flame', 'hamme
   .map(rest => ['spear', ...rest]);
 
 /** Where the trial is fought in the isle's yard: open ground between the decks, the tower and the ravine. */
-export const TRIAL_SPOT = { hero: { x: -4, z: 0 }, guardian: { x: -4, z: -7 } };
+export const TRIAL_SPOT = { hero: { x: -10, z: 0 }, guardian: { x: -10, z: -7 } };
 
 /**
  * The plain test guardian in the yard with one set of powers: one fire a power, the arts of as many memories.

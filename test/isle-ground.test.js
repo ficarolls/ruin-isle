@@ -239,3 +239,62 @@ test('a run of the isle goes on the same after JSON and back, and is not met by 
   assert.equal(LEVELS.isle.unfinished, true);
   assert.equal(isPrologue('isle'), false);
 });
+
+test('a strike in the glide folds the cloak once; a new hold opens it again', () => {
+  const run = isle();
+  put(run, 0, 20, GROUND + 30);
+  play(run, glideOrder(), 20);
+  assert.ok(run.hero.cloak > 0);
+  play(run, { ...glideOrder(), strike: true }, 1);
+  play(run, glideOrder(), 5);
+  assert.equal(run.hero.cloak, 0, 'folded while still held');
+  play(run, { x: 0, z: -1 }, 2);
+  play(run, glideOrder(), 10);
+  assert.ok(run.hero.cloak >= 9, `open again: ${run.hero.cloak}`);
+});
+
+test('a hero who is down in the air is not hurt again by the landing', () => {
+  const run = isle();
+  put(run, 0, 20, GROUND + 10.5);
+  run.hero.hearts = 0;
+  run.status = 'down';
+  run.downTick = 0;
+  run.hero.state = 'down';
+  const events = play(run, { x: 0, z: 0 }, 80);
+  assert.ok(events.some(e => e.type === 'land'), 'landed before the retry');
+  assert.ok(!events.some(e => e.type === 'hurt' || e.type === 'down'));
+});
+
+test('a rider at the trailing edge of the ferry goes along with it', () => {
+  const run = isle();
+  // The ferry rests at the west rim; it leaves to the east at the end of its rest.
+  put(run, RAVINE.x0 + .1, 1.5, GROUND);
+  assert.equal(run.hero.on, 9022);
+  play(run, { x: 0, z: 0 }, LIFTS.ferry.rest + 200);
+  assert.equal(run.hero.y, GROUND);
+  assert.ok(run.hero.x > RAVINE.x0 + 1, `carried: ${run.hero.x}`);
+});
+
+test('a run copied through JSON after leaving a part goes on the same when its story changes', () => {
+  const run = isle();
+  put(run, 0, -95, 30, [0, -1]);
+  play(run, glideOrder(), 120);
+  assert.equal(run.part, 'hearth');
+  const copy = JSON.parse(JSON.stringify(run));
+  for (const r of [run, copy]) { r.story.lit = true; r.gates.door = 'open'; play(r, glideOrder(), 30); }
+  assert.equal(JSON.stringify(copy), JSON.stringify(run));
+});
+
+test('the rule checker finds no fault in a walk off the 18 m post and a deck walk', async () => {
+  const { createInspector } = await import('../src/lab/inspect.js');
+  const run = isle();
+  put(run, 33.5, -8.5, GROUND + 18, [0, 1]);
+  const inspector = createInspector(run);
+  for (let i = 0; i < 200; i++) inspector.look(step(run, { x: 0, z: 1 }));
+  assert.equal(run.hero.hearts, run.hero.maxHearts - 2);
+  const deck = isle();
+  put(deck, -29, 14, 5.15, [1, 0]);
+  const second = createInspector(deck);
+  for (let i = 0; i < 90; i++) second.look(step(deck, { x: 1, z: 0 }));
+  assert.deepEqual([...inspector.faults, ...second.faults], []);
+});

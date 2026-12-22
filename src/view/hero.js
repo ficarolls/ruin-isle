@@ -10,6 +10,7 @@ import { burning, taviOn } from '../arsenal.js';
 import { makeKit } from './kit.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
+import { makeTrails } from './trails.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 export const HERO_SCALE = 1.65;
@@ -260,8 +261,9 @@ class Cloth {
     this.was = new Float32Array(n * 3);
     this.pins = rest.map(column => column[0].clone());
     this.ties = [];
-    // spread: how far the threads across the cape give, 1 as made; a glide opens the cloth wide as a wing.
-    this.spread = 1;
+    // spread: how far the threads across the cape give, grow: how far the threads down it give; 1 as made.
+    // A glide opens the cloth into a wing, wider and longer, as cloth that catches the wind.
+    this.spread = this.grow = 1;
     for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
       this.ties.push([(j - 1) * columns + i, j * columns + i, rest[i][j - 1].distanceTo(rest[i][j]), false]);
       if (i) this.ties.push([j * columns + i - 1, j * columns + i, rest[i - 1][j].distanceTo(rest[i][j]), true]);
@@ -269,7 +271,7 @@ class Cloth {
     // Two rows or two columns apart: such a pair may stretch but not fold flat together.
     this.stays = [];
     for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
-      if (j > 1) this.stays.push([(j - 2) * columns + i, j * columns + i, rest[i][j - 2].distanceTo(rest[i][j]) * .8]);
+      if (j > 1) this.stays.push([(j - 2) * columns + i, j * columns + i, rest[i][j - 2].distanceTo(rest[i][j]) * .8, false]);
       if (i > 1) this.stays.push([j * columns + i - 2, j * columns + i, rest[i - 2][j].distanceTo(rest[i][j]) * .7, true]);
     }
     this.fresh = true;
@@ -335,8 +337,8 @@ class Cloth {
     }
     for (let i = 0; i < columns; i++) pins[i].toArray(at, i * 3);
     for (let pass = 0; pass < 5; pass++) {
-      for (const [a, b, length, across] of stays) this.tie(a, b, across ? length * this.spread : length, true);
-      for (const [a, b, length, across] of ties) this.tie(a, b, across ? length * this.spread : length);
+      for (const [a, b, length, across] of stays) this.tie(a, b, length * (across ? this.spread : this.grow), true);
+      for (const [a, b, length, across] of ties) this.tie(a, b, length * (across ? this.spread : this.grow));
       for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
         const k = (j * columns + i) * 3, edge = !this.hang.wings && (!i || i === columns - 1);
         c3.fromArray(at, k);
@@ -356,7 +358,8 @@ class Cloth {
 
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
 const m1 = new THREE.Matrix4(), CAPE_BEND = 1.1;
-const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), w4 = new THREE.Vector3();
+const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), w4 = new THREE.Vector3(), w5 = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** The fist closes round the hilt: the blade leaves on the thumb side, its edge leads with the knuckles. */
 function gripIn(bones, hand) {
@@ -390,6 +393,8 @@ function hang(chains, cloth) {
     root.position.copy(cloth.pins[c]).applyMatrix4(m1.copy(root.parent.matrixWorld).invert());
     for (let j = 0; j < chain.length - 1; j++) {
       const bone = chain[j], parent = bone.parent;
+      // A grown cloth spaces its joints farther: the cape's skin stretches with it (the positions are reset each picture).
+      if (cloth.grow !== 1) chain[j + 1].position.multiplyScalar(cloth.grow);
       bone.updateMatrix();
       bone.matrixWorld.multiplyMatrices(parent.matrixWorld, bone.matrix);
       w1.setFromMatrixPosition(bone.matrixWorld);
@@ -628,9 +633,18 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // Tavi on the isle: what he wins back hangs on him (kit.js), his sword grows with the fires, a gold spiral round it.
   const kit = keeper ? null : makeKit({ group, bones, hand, fade, height });
   const swordScale = sword.scale.clone();
+  // The blade's own length in metres at its kit size, from the grip: Tavi's swords are scaled to theirs from it.
+  sword.geometry.computeBoundingBox();
+  group.updateMatrixWorld(true);
+  const bladeMetres = (sword.geometry.boundingBox.max.y * sword.scale.y + sword.position.y) * hand.getWorldScale(new THREE.Vector3()).x;
+  // How he carries the sword when he does not strike: blade out to his right, a little back and down, the tip clear of
+  // the cloak (the hero's frame: +Z ahead, +X to his left), so its growth reads from the camera behind him.
+  const gripTurn = hand.quaternion.clone(), carryWay = new THREE.Vector3(-.78, -.3, -.55).normalize();
+  const carryTurn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  let carry = 0;
   const spiral = keeper ? null : makeKeeperFlame(1.2, .09);
   if (spiral) hand.add(spiral.mesh);
-  let kitCall = 0, kitHeld = null, flameLength = 1;
+  let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0;
 
   // The cape hangs on five chains of bones; a small cloth of 5 × 5 points swings them.
   const chains = CAPE.map(side => Array.from({ length: CAPE_ROWS }, (_, i) => bones[`Cape${side}${i}`]));
@@ -638,6 +652,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   group.updateMatrixWorld(true);
   const capeHang = keeper ? CAPE_HANG.keeper : CAPE_HANG.hero;
   const cape = new Cloth(chains.map(chain => chain.map(b => b.getWorldPosition(new THREE.Vector3()))), capeHang);
+  // How long each column of the cape is as made, shoulder to hem: the wing stretches each by the cloth's growth.
+  const capeLength = chains.map(chain => chain.slice(1).reduce((sum, b, j) =>
+    sum + b.getWorldPosition(new THREE.Vector3()).distanceTo(chain[j].getWorldPosition(new THREE.Vector3())), 0));
   // The body under the cloth is as broad as the man.
   const rodsOf = table => table.map(([from, to, r]) => ({ from: bones[BONE[from]], to: bones[BONE[to]], a: new THREE.Vector3(), b: new THREE.Vector3(), r: r * size, far: 0 }));
   const rods = rodsOf(RODS), arms_ = rodsOf(ARMS), rear = new THREE.Vector3();
@@ -718,10 +735,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
-  let harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
+  let hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   // wing: the cloak open in a glide, 0 to 1 (the isle). The arms go out, the cloth spans between hands and back.
-  let wing = 0;
-  const palmR = bones[BONE.palmR], palmL = bones[BONE.palmL], hips = bones[BONE.hips];
+  // caught: what is left of the dip and kick when the cloak catches the air; look: the head into the turn.
+  let wing = 0, caught = 0, lookTurn = 0;
+  const palmR = bones[BONE.palmR], palmL = bones[BONE.palmL], hips = bones[BONE.hips], neck = bones[BONE.head];
+  const neckSaved = new THREE.Quaternion();
+  const trails = makeTrails();
+  const wingTip = [new THREE.Vector3(), new THREE.Vector3()];
   const wingHand = new THREE.Vector3(), wingBack = new THREE.Vector3(), wingAt = new THREE.Vector3();
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
@@ -779,7 +800,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     /** How brightly hair and arms burn now, 0 to 1 each. */
     get glow() { return { hair: hairGlow.value, arms: lavaGlow.value, steel: steelBlade.value > .5 }; },
     /** harm: the weight of the crowd's blow (design decision 17): light staggers, medium throws back, heavy knocks down. */
-    hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; },
+    hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; hitFrom = hit; },
     cheer() { cheer = 2.2; },
     stopCheer() { cheer = 0; },
     reset() {
@@ -822,8 +843,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (d < -Math.PI) d += Math.PI * 2;
       const turned = d * (1 - Math.exp(-(h.state === 'strike' ? 34 : 17) * dt));
       yaw += turned;
-      wing = ease(wing, h.cloak > 0 ? 1 : 0, h.cloak > 0 ? 9 : 14, dt);
-      cape.spread = 1 + 1.8 * wing;
+      // The cloak opens in about ten ticks and folds back as fast on landing; its catching dips the body once.
+      if (h.cloak > 0 && wing < .05 && dt > 0) caught = .45;
+      wing = ease(wing, h.cloak > 0 ? 1 : 0, 14, dt);
+      caught = Math.max(0, caught - dt);
+      cape.spread = 1 + 2.4 * wing;
+      cape.grow = 1 + .9 * wing;
       // In a glide he banks into his turns like a bird, much more than on foot.
       const bankMost = .30 + wing * .32;
       bank = ease(bank, dt > 0 ? Math.max(-bankMost, Math.min(bankMost, -turned / dt * (.035 + wing * .06))) : bank, 9 - wing * 4, dt);
@@ -891,6 +916,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       }
       state = h.state;
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
+      if (posed && wing > .01) neck.quaternion.copy(neckSaved);
       mixer.update(dt);
       // Back to the shape the model was made with: the cloth springs toward it, then turns the bones again.
       for (const [bone, turn, place] of capeRest) { bone.quaternion.copy(turn); bone.position.copy(place); }
@@ -904,8 +930,16 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           if (i < 2) {
             turnIn(bone, inner, v1.set(0, 0, 1), (i ? -1.3 : 1.3) * wing);
             turnIn(bone, inner, v1.set(1, 0, 0), -.45 * wing);
-          } else turnIn(bone, inner, v1.set(1, 0, 0), (i % 2 ? .30 : .18) * wing);
+          } else {
+            // Legs trail and swing slowly, out of step; when the cloak catches they kick once.
+            const kick = Math.sin(Math.PI * Math.min(1, (.45 - caught) / .45)) * (caught > 0 ? .55 : 0);
+            turnIn(bone, inner, v1.set(1, 0, 0), ((i % 2 ? .30 : .18) + Math.sin(time * 2.3 + i * Math.PI) * .13 - kick * (i % 2 ? 1 : .6)) * wing);
+          }
         }
+        // He looks where he turns.
+        neckSaved.copy(neck.quaternion);
+        lookTurn = ease(lookTurn, Math.max(-.6, Math.min(.6, turned / Math.max(dt, 1e-3) * .35)), 6, dt);
+        turnIn(neck, inner, v1.set(0, 1, 0), lookTurn * wing);
       } else if (posed) {
         // Arms flung up and back, legs apart: turned in the hero's own frame, whatever the bones' axes are.
         model.updateMatrixWorld(true);
@@ -920,7 +954,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       }
       const drop = held ? Math.max(0, age - run.tuning.temple.fall.push) : 0;
       const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean;
-      inner.position.y = .012 - squash * .25;                // the soles a hair below the hips' zero
+      inner.position.y = .012 - squash * .25 - Math.sin(Math.PI * Math.min(1, (.45 - caught) / .45)) * (caught > 0 ? .14 : 0);
       inner.scale.set(height * (1 + squash * .36), height * (1 - squash), height * (1 + squash * .36));
       squash = ease(squash, 0, 19, dt);
       inner.rotation.x = tumble;
@@ -955,18 +989,23 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           if (want && effects) { group.updateMatrixWorld(true); hand.localToWorld(v1.set(0, .6, 0)); effects.kindle(v1.x, v1.y, v1.z, 10); }
         }
         kitCall = Math.max(0, kitCall - real * 9);
-        kit.update(look, kitCall);
+        // Halden's halo shows while he stands still or lets the Dawn go.
+        const still = h.state === 'move' && Math.hypot(h.vx, h.vz) < .3 && !air || h.state === 'strike' && h.move?.name === 'dawn';
+        kitHalo = ease(kitHalo, still ? 1 : 0, still ? 2.5 : 8, real);
+        kit.update(look, kitCall, kitHalo);
         armCracks.value = look.cracks;
         broken.value = b.broken ? 1 : 0;
-        fracture.visible = !!broken.value && !kitHeld;
-        sword.visible = !kitHeld;
-        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : b.length / .9), swordScale.z * b.width);
+        fracture.visible = !!broken.value && !kitHeld && wing <= .3;
+        // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
+        const sheathed = wing > .3;
+        sword.visible = !kitHeld && !sheathed;
+        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : b.metres / bladeMetres), swordScale.z * b.width);
         sword.castShadow = !broken.value;
-        burns = look.burning && !kitHeld;
-        flameLength = b.broken ? .45 : b.length / .9;
+        burns = look.burning && !kitHeld && !sheathed;
+        flameLength = b.broken ? .45 : b.metres / bladeMetres;
         // The gold spiral of the growing sword: faint at the second fire, bright on Halden's; a burning blade has its fire.
-        spiral.mesh.visible = b.glow > .3 && !burns && !kitHeld && group.visible && !fallen;
-        spiral.uniforms.uLength.value = 1.15 * b.length / .9;
+        spiral.mesh.visible = b.glow > .3 && !burns && !kitHeld && !sheathed && group.visible && !fallen;
+        spiral.uniforms.uLength.value = 1.2 * b.metres / bladeMetres;
         spiral.uniforms.uBlaze.value = .35 + .5 * b.glow;
         spiral.uniforms.uHeat.value = heat;
       } else {
@@ -990,9 +1029,21 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       hot.value = heat;
       if (keeperFlame) keeperFlame.uniforms.uHeat.value = heat;
       const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
-      flash.value = ease(flash.value, hit > .22 ? .85 : blink ? .22 : 0, 26, real);
+      flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
       group.updateMatrixWorld(true);
       if (keeper && arms.hammer) sink(h, mix);
+      if (!keeper) {
+        // Tavi carries his sword out to the side between blows; in a blow, a roll or the air the clip's grip holds.
+        const carrying = taviOn(run) && (h.state === 'move' || h.state === 'down') && !air && wing < .05 && !kitHeld;
+        carry = ease(carry, carrying ? 1 : 0, carrying ? 10 : 22, real);
+        if (carry > .001) {
+          palm.getWorldQuaternion(q1).invert();
+          carryTurn.setFromUnitVectors(up, v1.copy(carryWay).applyQuaternion(group.quaternion));
+          q2.copy(q1).multiply(carryTurn);
+          hand.quaternion.copy(gripTurn).slerp(q2, carry);
+        } else hand.quaternion.copy(gripTurn);
+        hand.updateMatrixWorld(true);
+      }
       const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
       const length = keeper ? arms.sword.length / 1.2 : 1;
       pose.lit = keeper && flame.visible;
@@ -1048,17 +1099,21 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         if (capeHang.wings || i && i < CAPE.length - 1) for (const rod of arms_) clear(pin, rod, rear);
       }
       if (wing > .01) {
-        // The cloak as a wing: each column of the cape reaches from its shoulder pin to the hand on its side, the back
-        // ones to a point behind the hips; the spring then holds the cloth there against the wind of the flight.
-        wingBack.setFromMatrixPosition(hips.matrixWorld).addScaledVector(rear, .45);
-        wingBack.y -= .05;
+        // The cloak as a wing: taut from the shoulders to both hands, its front corners held, the rest streaming back
+        // past them, a bow along the back edge that the wind lifts, ripples running through from front to back.
+        wingBack.setFromMatrixPosition(hips.matrixWorld).addScaledVector(rear, .2);
         for (let i = 0; i < CAPE.length; i++) {
-          const side = i < 2 ? palmR : i > 2 ? palmL : null, reach = i === 0 || i === 4 ? 1 : i === 2 ? 0 : .62;
+          const side = i < 2 ? palmR : i > 2 ? palmL : null, reach = i === 0 || i === 4 ? 1.12 : i === 2 ? 0 : .7;
           if (side) wingHand.setFromMatrixPosition(side.matrixWorld); else wingHand.copy(wingBack);
           wingAt.copy(wingBack).lerp(wingHand, reach);
+          const length = capeLength[i] * cape.grow, edge = i === 0 || i === 4 ? 1 : 0;
+          w5.subVectors(wingAt, cape.pins[i]).normalize();
           for (let j = 1; j < CAPE_ROWS; j++) {
             const k = (j * CAPE.length + i) * 3, u = j / (CAPE_ROWS - 1);
-            v1.copy(cape.pins[i]).lerp(wingAt, u);
+            // Along its way out, then the bow: lifted in the middle, the hem drawn back by the wind.
+            v1.copy(cape.pins[i]).addScaledVector(w5, length * u)
+              .addScaledVector(rear, (.28 - edge * .18) * u * u)
+              .addScaledVector(UP, .16 * Math.sin(Math.PI * u) * (1 - edge * .5) + .045 * Math.sin(time * 8.5 - u * 5.5 + i * .9) * u);
             for (let a = 0; a < 3; a++) shaped[k + a] += (v1.getComponent(a) - shaped[k + a]) * wing;
           }
         }
@@ -1066,7 +1121,13 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const floor = held || fallen ? null : ground(x, z), hem = floor === null ? null : floor + .05;
       if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, rods, arms_, rear, hem, speed, turned, shaped);
       hang(chains, cape);
+      // Ribbons of air from the wing's two outer corners.
+      const corner = (CAPE_ROWS - 1) * CAPE.length * 3;
+      wingTip[0].fromArray(cape.at, corner);
+      wingTip[1].fromArray(cape.at, corner + (CAPE.length - 1) * 3);
+      trails.update(wingTip, wing * Math.min(1, Math.hypot(h.vx, h.vz) / 6) * (h.cloak > 0 ? 1 : 0), dt);
     }
   };
+  world.add(trails.mesh);
   return hero;
 }

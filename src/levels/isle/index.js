@@ -32,9 +32,17 @@ const ANCHORS = { yard: SPOTS.yard, hearth: SPOTS.hearth };
 export const partAt = (x, z) => yardPartAt(x, z);
 
 /** Every platform at tick t: the fixed ones and the moving ones in their place. */
-export const platforms = t => [...FIXED, ...moving(t)];
+let platformsAt = null, platformsList = null;
+export const platforms = t => {
+  if (platformsAt !== t) { platformsAt = t; platformsList = [...FIXED, ...moving(t)]; }
+  return platformsList;
+};
 
-/** How far each moving platform went from tick t - 1 to t. */
+/** How far each moving platform went from tick t - 1 to t, and where its top is now: what its riders follow. */
+export function carryOf(id, t) {
+  const now = moving(t).find(p => p.id === id);
+  return now ? { top: now.top, move: moved(id, t) } : null;
+}
 function moved(id, t) {
   const now = moving(t).find(p => p.id === id), before = moving(t - 1).find(p => p.id === id);
   if (!now || !before) return null;
@@ -119,9 +127,13 @@ function slide(p, dx, dz, radius, gates, extra, willful = willOf(p)) {
   return p;
 }
 
+// A ray without a height runs at the height of the hero of the bound run: a blow or a look on a deck is not stopped
+// by the deck's own sides.
+const raycast = (x, z, dx, dz, far, gates, skip, y = current?.hero.y) => base.raycast(x, z, dx, dz, far, gates, skip, y);
+
 const ground = {
-  height, walk, hole, colliders, floor, partAt, platforms, slide,
-  settle, raycast: base.raycast,
+  height, walk, hole, colliders, floor, partAt, platforms, slide, carryOf,
+  settle, raycast,
   bind(run) { current = run; }
 };
 
@@ -131,13 +143,18 @@ const TOP = { x: 0, z: TOWER.z - TOWER.half + .8, y: TOWER.top, fx: 0, fz: -1 };
 function start(_step, from, run) {
   if (from === 'tower') return { ...TOP };
   const part = run?.part ?? 'yard', anchor = run?.parts?.[part]?.anchor ?? ANCHORS[part];
-  return { x: anchor.x, z: anchor.z, y: anchor.y, fx: anchor.fx ?? 0, fz: anchor.fz ?? -1 };
+  // A kept anchor is a safe place, which faces nowhere: the part's own anchor gives the way.
+  const way = ANCHORS[part];
+  return { x: anchor.x, z: anchor.z, y: anchor.y, fx: way.fx ?? 0, fz: way.fz ?? -1 };
 }
 
+// The current part's story and gates live in `run.story` and `run.gates` alone; its record holds null for them, so a
+// run copied through JSON shares nothing that the live run shares.
 function story(run) {
   run.part = 'yard';
   run.parts = Object.fromEntries(BUILT.map(part => [part, newPart()]));
-  return run.parts.yard.story;
+  Object.assign(run.parts.yard, { story: null, gates: null });
+  return {};
 }
 
 function setup() {}
@@ -149,21 +166,28 @@ function solids(run) {
 
 /** Leaving a part: what is won stays in its record; foes never follow into another part. */
 function update(run, events) {
-  const { hero } = run, part = partAt(hero.x, hero.z);
-  if (part === run.part) return;
-  const left = run.parts[run.part];
-  Object.assign(left, { step: run.stepName, stepTick: run.stepTick, story: run.story, gates: run.gates });
+  const { hero } = run, part = partAt(hero.x, hero.z), from = run.part;
+  // The part's anchor follows the hero's safe place in it.
+  const safe = hero.safe;
+  if (safe && partAt(safe.x, safe.z) === from) run.parts[from].anchor = { ...safe };
+  if (part === from) return;
+  Object.assign(run.parts[from], { step: run.stepName, stepTick: run.stepTick, story: run.story, gates: run.gates });
+  // A fight not finished is forgotten: its foes and their warnings stay behind and are gone.
   run.enemies = run.enemies.filter(e => partAt(e.x, e.z) === part);
+  run.marks = run.marks.filter(mark => mark.enemyId === undefined || run.enemies.some(e => e.id === mark.enemyId));
   const next = run.parts[part] ??= newPart();
   run.part = part;
-  run.story = next.story;
-  run.gates = next.gates;
-  events.push({ type: 'part', from: Object.keys(run.parts).find(name => run.parts[name] === left), to: part });
+  run.stepName = next.step ?? 'play';
+  run.stepTick = next.stepTick;
+  run.story = next.story ?? {};
+  run.gates = next.gates ?? {};
+  Object.assign(next, { story: null, gates: null });
+  events.push({ type: 'part', from, to: part });
 }
 
 export const isle = {
   name: 'isle', steps: ['play'], isle: true, unfinished: true,
-  rules: { jump: true, hearts: true, fire: false, push: .45, glide: true }, ...ground,
+  rules: { jump: true, hearts: true, fire: false, push: .45, glide: true, tells: 'body' }, ...ground,
   start, story, setup, update, solids, fixedSupport, sea: SEA,
   warm: () => WARM,
   closedGap,

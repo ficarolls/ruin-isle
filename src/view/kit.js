@@ -26,7 +26,7 @@ const BROWN = [.36, .2, .1], DARK = [.13, .1, .09], GOLD = [1, .72, .3], STONE =
 /** One piece of the kit: boxes and cylinders, each with its tint and part. */
 function piece(parts) {
   const geometries = parts.map(({ g, tint, part = 0, at = [0, 0, 0], turn = [0, 0, 0] }) => {
-    const geometry = g.toNonIndexed();
+    const geometry = g.index ? g.toNonIndexed() : g.clone();
     geometry.rotateX(turn[0]).rotateY(turn[1]).rotateZ(turn[2]).translate(...at);
     const n = geometry.attributes.position.count;
     geometry.setAttribute('aTint', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => tint).flat(), 3));
@@ -128,8 +128,9 @@ export function makeKit({ group, bones, hand, fade, height }) {
   const y0 = chestAt.y * 1.65 / height, h0 = hipsAt.y * 1.65 / height;
   // Spear and hammer cross on his back, the spear's head up over his right shoulder, the hammer's over his left.
   const back = {
-    spear: anchor(bones.mixamorigSpine2, 'SpearOnBack', .04, y0 - .62, -.17, [0, 0, -.42]),
-    hammer: anchor(bones.mixamorigSpine2, 'HammerOnBack', -.05, y0 - .28, -.2, [0, 0, .5])
+    // Laid over the cloak: leaning in at the top so the shaft follows the back, the butt out over the cloth.
+    spear: anchor(bones.mixamorigSpine2, 'SpearOnBack', .05, y0 - .55, -.25, [.17, 0, -.48]),
+    hammer: anchor(bones.mixamorigSpine2, 'HammerOnBack', -.04, y0 - .3, -.27, [.17, 0, .55])
   };
   const items = { spear: mesh(spearGeometry(), 'Tavi spear'), hammer: mesh(hammer(), 'Tavi hammer') };
   back.spear.add(items.spear);
@@ -140,13 +141,40 @@ export function makeKit({ group, bones, hand, fade, height }) {
   const belt = anchor(bones.mixamorigHips, 'LanternAnchor', -.16, h0 - .04, .05);
   const lanternMesh = mesh(lantern(), 'Tavi lantern');
   belt.add(lanternMesh);
-  // Halden's sword brings his halo: a thin ring of gold behind the head, seen from the fight camera behind him too.
-  const haloMesh = mesh(piece([{ g: new THREE.TorusGeometry(.3, .012, 5, 40), tint: GOLD, part: 5 }]), 'Tavi halo');
-  haloMesh.castShadow = false;
-  anchor(bones.mixamorigSpine2, 'HaloBehindHead', 0, y0 + .5, -.16).add(haloMesh);
+  // Halden's sword brings his halo: soft sunlight behind head and shoulders, a broad faint disc with a warm rim, seen
+  // from the fight camera behind him too. Only while he stands or lets the Dawn go.
+  const haloAt = { value: 0 };
+  const haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), new THREE.ShaderMaterial({
+    uniforms: { uHalo: haloAt, uFade: fade }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    // Faces the eye and stands behind the head as the eye sees it, from the camera behind him and in front alike.
+    vertexShader: `varying vec2 vP;
+void main() {
+  vP = position.xy / .625;
+  vec3 centre = (modelMatrix * vec4(0., 0., 0., 1.)).xyz;
+  centre += normalize(centre - cameraPosition) * .32;
+  vec4 at = viewMatrix * vec4(centre, 1.);
+  at.xy += position.xy;
+  gl_Position = projectionMatrix * at;
+}`,
+    fragmentShader: `uniform float uHalo, uFade; varying vec2 vP;
+void main() {
+  float r = length(vP);
+  if (r > 1.) discard;
+  float disc = (1. - smoothstep(.0, 1., r)) * .22, rim = (1. - smoothstep(.0, .16, abs(r - .8))) * .35;
+  float a = (disc + rim) * uHalo * uFade;
+  gl_FragColor = vec4(vec3(1.5, 1.05, .45) * a, a * .25);
+}`
+  }));
+  haloMesh.name = 'Tavi halo';
+  haloMesh.frustumCulled = false;
+  haloMesh.renderOrder = 7;
+  anchor(bones.mixamorigSpine2, 'HaloBehindHead', 0, y0 + .38, -.02).add(haloMesh);
   const heartMesh = mesh(heart(), 'Halden heart');
   heartMesh.position.set(0, .24, 0);
   hand.add(heartMesh);
+  // Nothing shows until the isle asks for it: the apprentice of the old places carries none of this.
+  for (const m of [items.spear, items.hammer, sunMesh, lanternMesh, heartMesh, haloMesh]) m.visible = false;
   // In the hand the grip is a third up the spear, near the end of the hammer's handle.
   const grips = { spear: -.55, hammer: -.04 };
   let held = null;
@@ -167,8 +195,8 @@ export function makeKit({ group, bones, hand, fade, height }) {
       }
     },
     get held() { return held; },
-    /** look: arms.js taviLook(run); call: 1 as a weapon comes into the hand, falling to 0. */
-    update(look, call) {
+    /** look: arms.js taviLook(run); call: 1 as a weapon comes into the hand, falling to 0; halo: 0 to 1, eased by the hero. */
+    update(look, call, halo = 0) {
       items.spear.visible = look.back.spear || held === 'spear';
       items.hammer.visible = look.back.hammer || held === 'hammer';
       uniforms.uCracks.value = look.cracks;
@@ -176,7 +204,8 @@ export function makeKit({ group, bones, hand, fade, height }) {
       uniforms.uDawnSun.value = look.sun;
       uniforms.uLantern.value = look.lantern;
       heartMesh.visible = look.blade.heart && held === null;
-      haloMesh.visible = look.blade.heart;
+      haloAt.value = look.blade.heart ? halo : 0;
+      haloMesh.visible = haloAt.value > .01;
       uniforms.uHeart.value = look.blade.glow;
       uniforms.uCall.value = call;
     }

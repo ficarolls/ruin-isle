@@ -10,7 +10,7 @@ try {
     const [from, to] = result.firstDifference;
     console.log(from === to ? `First difference after call ${from}` : `First difference between call ${from} and ${to}`);
   }
-  if (!result.same && recording.engine && recording.engine !== 'node' && !/\b(?:Chrome|Chromium)\//.test(recording.engine)) {
+  if (!result.same && recording.engine && recording.engine !== 'node' && !/(?:Chrome|Chromium)\//.test(recording.engine)) {
     console.log('Exact replay is only promised for Chromium/Chrome and node. This recording is from another engine.');
   }
   console.log('Faults');

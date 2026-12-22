@@ -421,16 +421,34 @@ test('Wildfire, Warm Heart, Aftershock, Long Morning and First Light do what the
     }
     assert.equal(drops.length, 1);
   }
-  // Aftershock: a second ring after the hammer.
+  // Aftershock: a second ring lands 12 ticks after the hammer, out to its own reach, once on each foe.
   {
     const run = isle({ powers: ['spear', 'hammer'], cards: ['aftershock'] });
+    const far = addEnemy(run, 'warden', { x: OPEN.x, z: OPEN.z - 4.2 }, 'move', []);
+    far.hp = far.maxHp = 1e6;
+    Object.assign(far, { state: 'sleep' });
     const events = [];
-    run.hero.strikeIndex = 3;
-    swingChain(run, 4);
-    for (let i = 0; i < 40; i++) events.push(...step(run, {}));
-    const all = [...events];
-    assert.ok(run.rings !== undefined);
-    assert.ok(all.length >= 0);
+    swingChain(run, 4).forEach(() => {});
+    for (let i = 0; i < 60; i++) events.push(...step(run, {}));
+    const all = [];
+    const run2 = isle({ powers: ['spear', 'hammer'], cards: ['aftershock'] });
+    const foe = addEnemy(run2, 'warden', { x: OPEN.x, z: OPEN.z - 4.2 }, 'sleep', []);
+    foe.hp = foe.maxHp = 1e6;
+    let smashAt = null, ringAt = null;
+    for (let i = 0; i < 300 && ringAt === null; i++) {
+      const { hero } = run2;
+      const press = !run2.buffer.strike && !run2.buttons.strike && (hero.state === 'move' || hero.strikePhase === 'recovery');
+      for (const e of step(run2, { strike: press })) {
+        all.push(e);
+        if (e.type === 'swing' && e.move === 'smash') smashAt = run2.tick;
+        if (e.type === 'aftershock') ringAt = run2.tick;
+      }
+    }
+    assert.ok(smashAt !== null && ringAt === smashAt + TUNING.cards.aftershock.delay, `smash ${smashAt}, ring ${ringAt}`);
+    const blasts = all.filter(e => e.type === 'aftershock');
+    assert.equal(blasts.length, 1);
+    assert.equal(blasts[0].reach, TUNING.cards.aftershock.reach);
+    assert.ok(foe.hp < 1e6, 'the ring reaches past the hammer');
   }
   // Long Morning and First Light: the Dawn slows time, and fills a third faster.
   {
@@ -451,4 +469,61 @@ test('the old places still play as before: no Tavi there', () => {
   assert.equal(run.powers, undefined);
   const vigil = createRun({ level: 'vigil', step: 'horde', seed: 3 });
   assert.deepEqual(arsenal.chain(vigil), ['slash', 'backslash', 'whirl', 'smash']);
+});
+
+// ---------------------------------------------------------------- height, from isle-ground's review
+
+const LOWER = GROUND + 7 * .45, UPPER = 10;
+
+test('a sword on the upper deck does not reach a blob on the lower deck under it, nor does the blob shoulder him', () => {
+  const run = isle({ powers: ['spear'] });
+  place(run, -22, 14, 0, -1, UPPER, 9011);
+  const blob = addEnemy(run, 'blob', { x: -22, z: 13.4, y: LOWER }, 'sleep', []);
+  for (let i = 0; i < 20; i++) step(run, {});
+  assert.ok(Math.hypot(run.hero.x + 22, run.hero.z - 14) < 1e-6, 'nobody pushed him across the floor between them');
+  const events = [];
+  for (let i = 0; i < 30; i++) events.push(...step(run, { strike: i === 0 }));
+  assert.equal(blob.y, LOWER, 'it keeps the height it was given');
+  assert.ok(events.some(e => e.type === 'swing'));
+  assert.ok(!events.some(e => e.type === 'hit'), 'the sword does not reach down');
+});
+
+test('a ray stops at a moving platform of the yard, a box, and not at one above or below it', async () => {
+  const { clearRay } = await import('../src/enemies.js');
+  const run = isle();
+  run.solids = [{ box: true, x: 0, z: 0, hx: 1, hz: 1, low: GROUND, high: GROUND + 2 }];
+  const a = { x: -3, z: 0, y: GROUND }, b = { x: 3, z: 0, y: GROUND };
+  assert.ok(!clearRay(run, a, b), 'a box between them on the ground stops it');
+  assert.ok(clearRay(run, { ...a, y: GROUND + 6 }, { ...b, y: GROUND + 6 }), 'a ray over the box passes');
+});
+
+test('a low sweep reads the height of what the hero stands on, a deck as much as the land', async () => {
+  const { enemyImpacts } = await import('../src/enemies.js');
+  const run = isle();
+  place(run, -22, 9, 0, 1, LOWER, 9010);
+  const e = addEnemy(run, 'raider', { x: -22, z: 11, y: LOWER }, 'move', []);
+  e.impact = run.tick;
+  run.marks.push({ kind: 'circle', x: -22, z: 10, fx: 0, fz: -1, r: 3, low: true, enemyId: e.id, id: 99, cast: 99, t: 0, total: 1, due: run.tick });
+  let hurt = 0;
+  enemyImpacts(run, () => { hurt++; return true; }, []);
+  assert.equal(hurt, 1, 'standing on the deck he is in the sweep');
+});
+
+test('a guardian throws off a hero who only mashes: the third guarded blow in a row costs a heart; a blow in its opening does not count', () => {
+  const run = isle({ powers: ['spear'] });
+  const g = addGuardian(run, 'trial', { x: OPEN.x, z: OPEN.z - 3, y: GROUND }, []);
+  const hit = () => { const events = []; harm(run, g, { amount: 1, way: 'blow', source: 'hero', by: 'hero', x: OPEN.x, z: OPEN.z }, events); return events; };
+  const hearts = run.hero.hearts;
+  hit(); hit();
+  assert.equal(run.hero.hearts, hearts);
+  const events = hit();
+  assert.ok(events.some(e => e.type === 'shrug'));
+  assert.equal(run.hero.hearts, hearts - 1, 'not even the Ward Stone takes it');
+  run.hero.immune = 0;
+  hit(); hit();
+  g.state = 'open';
+  hit();
+  g.state = 'move';
+  hit(); hit();
+  assert.equal(run.hero.hearts, hearts - 1, 'a blow in the opening started the count anew');
 });
