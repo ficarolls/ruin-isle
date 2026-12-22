@@ -69,8 +69,10 @@ let lab = null;                                            // src/lab/ drives an
 const teacher = createLessons();
 let isle = null;                                           // the isle's talk, falls, map and save (app/isle.js)
 const isleOf = () => isle ??= createIsle({ ui, storage: () => isleTrial ? local() : null, settings: () => settings,
-  cue: e => sound.event(e) });
+  cue: e => sound.event(e), report: data => metrics.won(data) });
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
+  // Where the isle stands: part, fire by count, the most common fall, minutes (app/isle.js).
+  isle: () => run?.level === 'isle' ? isleOf().summary(run) : null,
   // How the duel with the Shadow stands: the share of its health left, and whether the hero has beaten it.
   duel() {
     const foe = run?.enemies.find(e => e.type === 'shadow'), beaten = run?.story.end === 'won';

@@ -53,7 +53,8 @@ export function createMetrics(game) {
     if (!on || level === null) return;
     // How the place was played: blows taken, rolls, seconds at full run, lessons left undone.
     const now = game.tally?.() ?? {}, play = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - (base?.[k] ?? v)]));
-    if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...(step === 'shadow' ? game.duel?.() : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
+    if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...(step === 'shadow' ? game.duel?.() : null),
+      ...(level === 'isle' ? game.isle?.() : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
     level = step = null;
     falls = 0;
     frames.clear();
@@ -75,10 +76,12 @@ export function createMetrics(game) {
     /** After each callback; `run` is null while nothing is played. */
     frame(now, draws, started, ended, run) {
       if (!run) { frames.rest(); return; }
-      if (run.level !== level || run.stepName !== step) {
+      // On the isle a step is a part's: where visits end shows by part and step.
+      const here = run.level === 'isle' ? `${run.part}.${run.stepName}` : run.stepName;
+      if (run.level !== level || here !== step) {
         finish('next');
         level = run.level;
-        step = run.stepName;
+        step = here;
         base = game.tally?.() ?? null;
       }
       const { pace } = game, cpu = ended - started;
@@ -87,6 +90,8 @@ export function createMetrics(game) {
     },
     finish,
     fell() { falls++; },
+    /** A guardian of the isle woke: tries and help, by count of fires. */
+    won(data) { if (on) tell('fight_won', data); },
     loaded(place, ms) {
       if (!on) return;
       tell('place_loaded', { level: place, ms: Math.round(ms), first: !loadedOnce });

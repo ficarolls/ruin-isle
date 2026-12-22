@@ -10,12 +10,14 @@ import { ISLE_LESSONS, clearIsleSave, emptyIsle, readIsleSave, writeIsleSave } f
 /** How long the card of a fall stays: it lands a quarter second after the fall and is gone before 3 s. */
 export const CARD = { in: .25, out: 2.6 };
 const IDLE = 20, HIGH = 30, SEE_EVERY = 20, WRITE_GAP = 1;
+/** Minutes of play since the game began: the tale counts its ticks, also across reloads. */
+const minutesOf = run => Math.floor((run.tale?.clock ?? 0) / 3600);
 
 /**
  * `storage()`: where the save goes, or null to keep it in memory only (debug links); `settings()`: the player's
  * settings; `ui`: the page's elements by id; `cue(event)`: a sound.
  */
-export function createIsle({ ui, storage, settings, cue = () => {}, now = () => performance.now() / 1000 }) {
+export function createIsle({ ui, storage, settings, cue = () => {}, report = () => {}, now = () => performance.now() / 1000 }) {
   let save = storage() ? readIsleSave(storage()) : emptyIsle();
   let talk = createTalk({ rate: () => settings().flick, said: save.flick });
   let watch = createFallWatch(), dirty = false, wroteAt = -Infinity, card = null, still = 0, highIn = new Set();
@@ -115,6 +117,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, now = () => 
           case 'rest': notice('hearth', run); break;
           case 'secret': notice('secret', run); break;
           case 'offerHelp': notice('help', run); break;
+          case 'fightWon': report({ guard: e.guard, part: run.part, fire: run.lit.length, tries: e.tries, help: e.help, minutes: minutesOf(run) }); break;
           case 'cloak': cloakAt = e.open ? now() : null; glided = false; break;
           case 'art': lesson = { name: e.name, since: now() }; break;
           case 'power': if (e.won) lesson = { name: e.name, since: now() }; break;
@@ -166,6 +169,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, now = () => 
       if (lesson.name && ISLE_LESSONS.includes(lesson.name) && !taught.has(lesson.name)) return lesson.name;
       if (run && run.lit?.length && !taught.has('glide') && !run.hero.air) return 'glide';
       return '';
+    },
+    /** What the players' numbers say of the isle: never a place in metres. */
+    summary(run) {
+      const found = Object.entries(save.book.found).sort((a, b) => b[1] - a[1])[0];
+      return { part: run.part, fire: run.lit?.length ?? 0, minutes: minutesOf(run), ...(found ? { main_cause: found[0] } : {}) };
     },
     /** The page hides: what waits is written now. */
     flush() { if (dirty) write(); },
