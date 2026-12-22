@@ -8,7 +8,9 @@ Runs inside Blender 5.1, without a window:
   own four views of the accepted picture of the folk, Mixamo skeleton with its sides named the other way round),
   exported as GLB and decoded from Meshopt first: npx @gltf-transform/cli copy nib.meshopt.glb nib-rigged.glb
 
-Tripo made him a thin little man; the picture is a round shy thing with a big head. So here his head grows 1.3 times,
+Tripo made him a thin little man of thin overlapping shells; the picture is a round shy thing with a big head. So
+here his shells melt into one closed skin (voxel remesh, the texture carried over by the nearest face), his head
+grows 1.3 times,
 his legs get shorter and his arms longer and softer (his hands must reach his head), his pale mask turns a quiet grey that keeps its cracks in warm light, and
 he gets two big dark lilac eyes of his own (marked `_eyes`, which the game glows softly). The file holds one skinned
 body `NibBody` (one material, at most 8 000 triangles) and his motions: Idle, Hide (crouched, both hands on top of his
@@ -76,6 +78,7 @@ def reshape(fig):
         return q
 
     fig.warp(move)
+    one_skin(fig)
     reskin(fig)
     eyes = [neck + (legs(e) - neck) * HEAD for e in spots]
     paint_mask(fig)
@@ -92,6 +95,34 @@ def reshape(fig):
     print('RESHAPED, then scaled by', round(1 / top, 3))
 
 
+def one_skin(fig):
+    """Tripo built him of thin shells laid over each other (the petal cape over the chest and arms): they flicker
+    and tear once he moves. Melt them into one closed skin, thin it, and carry the texture over by the nearest face."""
+    body = fig.body
+    source = body.copy()
+    source.data = body.data.copy()
+    fig.scene.collection.objects.link(source)
+    uv_name = body.data.uv_layers.active.name
+    for mod in list(body.modifiers):
+        body.modifiers.remove(mod)
+    bpy.context.view_layer.objects.active = body
+    melt = body.modifiers.new('Melt', 'REMESH')
+    melt.mode, melt.voxel_size, melt.use_smooth_shade = 'VOXEL', .007, True
+    bpy.ops.object.modifier_apply(modifier='Melt')
+    thin = body.modifiers.new('Thin', 'DECIMATE')
+    thin.ratio = 6000 / max(1, sum(len(p.vertices) - 2 for p in body.data.polygons))
+    thin.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier='Thin')
+    body.data.uv_layers.new(name=uv_name)
+    move = body.modifiers.new('Paint', 'DATA_TRANSFER')
+    move.object, move.use_loop_data, move.data_types_loops, move.loop_mapping = source, True, {'UV'}, 'POLYINTERP_NEAREST'
+    bpy.ops.object.modifier_apply(modifier='Paint')
+    if not body.data.materials:
+        body.data.materials.append(source.data.materials[0])
+    bpy.data.objects.remove(source)
+    print('ONE SKIN', sum(len(p.vertices) - 2 for p in body.data.polygons), 'triangles')
+
+
 def reskin(fig):
     """Tripo's skin hangs his arms on the shoulders: weigh the reshaped body anew by Blender's bone heat."""
     fig.body.vertex_groups.clear()
@@ -103,7 +134,31 @@ def reskin(fig):
     fig.rig.select_set(True)
     bpy.context.view_layer.objects.active = fig.rig
     bpy.ops.object.parent_set(type='ARMATURE_AUTO')
-    print('RESKINNED', len(fig.body.vertex_groups), 'groups')
+    # Bone heat leaves points of the thin overlapping shells (the petal cape) unweighted: they stay behind and tear.
+    # Each such point takes the weights of the nearest weighted point; then all weights are smoothed and normalised.
+    from mathutils.kdtree import KDTree
+    verts = fig.body.data.vertices
+    weighted = [v for v in verts if any(e.weight > .01 for e in v.groups)]
+    tree = KDTree(len(weighted))
+    for i, v in enumerate(weighted):
+        tree.insert(v.co, i)
+    tree.balance()
+    lonely = 0
+    for v in verts:
+        if not any(e.weight > .01 for e in v.groups):
+            _, i, _ = tree.find(v.co)
+            for e in weighted[i].groups:
+                fig.body.vertex_groups[e.group].add([v.index], e.weight, 'REPLACE')
+            lonely += 1
+    bpy.ops.object.select_all(action='DESELECT')
+    fig.body.select_set(True)
+    bpy.context.view_layer.objects.active = fig.body
+    bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
+    bpy.ops.object.vertex_group_smooth(group_select_mode='ALL', factor=.6, repeat=4)
+    bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
+    bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    print('RESKINNED', len(fig.body.vertex_groups), 'groups,', lonely, 'points took a neighbour')
 
 
 def paint_mask(fig):
