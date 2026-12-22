@@ -6,7 +6,7 @@ import { readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
-import { BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground } from '../src/levels/vigil/land.js';
+import { BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PAIRS, PILLARS, SQUARE, STAIR, STATUES, awake, ground } from '../src/levels/vigil/land.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { files as vigilFiles } from '../src/view/stages/vigil/index.js';
 import { LANTERN, bridgeLayout, makeBridge } from '../src/view/stages/vigil/bridge.js';
@@ -37,7 +37,8 @@ test('the picture and the land agree: floors, edges, stair, court, threshold, gu
   assert.equal(constant('COURT_NORTH'), COURT.north);
   assert.equal(constant('DOOR_W'), DOOR.width);
   assert.equal(constant('DOOR_H'), DOOR.tall);
-  assert.deepEqual(constant('BRIDGE_PAIRS'), [...new Set(STATUES.filter(s => Math.abs(s.x) < 12).map(s => s.z))]);
+  assert.deepEqual(constant('BRIDGE_PAIRS'), PAIRS.z);
+  assert.equal(constant('PAIR_X'), PAIRS.x);
   assert.deepEqual(constant('PILLARS'), PILLARS.map(p => [p.x, p.z]));
   assert.equal(constant('PILLAR_Y'), PILLARS[0].y);
   assert.equal(constant('CLOUDS'), CLOUDS);

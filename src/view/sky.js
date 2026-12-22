@@ -107,26 +107,36 @@ const SPIRAL = /* glsl */`
 varying vec2 vUv;
 ${NOISE}
 uniform vec3 uLit, uMid, uDark, uRim; uniform vec2 uShape;
-// How thick the cloud is at p: bands whose angle runs on with the log of the distance, so they wind in to the eye.
+// Rounded heads of cloud, as in a cumulus: the cells of a Worley pattern whose columns wrap after n, so a band of
+// them closes round the eye without a seam.
+float heads(vec2 p, float n) {
+  vec2 i = floor(p), f = fract(p); float d = 1.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(x, y), o = hash2(vec2(mod(i.x + g.x, n), i.y + g.y)) * .8 + .1;
+    d = min(d, length(g + o - f));
+  }
+  return 1. - d;
+}
+// How thick the cloud is at p. In log-polar space (angle, log distance) shapes keep their proportions at every
+// distance from the eye; a shear winds them into a spiral.
 float dens(vec2 p) {
-  float r = length(p), a = atan(p.y, p.x), l = log(max(r, .02));
-  float s = a + l * 2.6;
-  vec2 q = vec2(cos(s), sin(s)) * (1.2 + r * 1.4);
-  // Noise is read on the circle (cos s, sin s), never on the angle itself, which jumps by a full turn on one line.
-  float arms = fbm(q * 1.8 + vec2(l * 1.5, 0.)) * .7 + fbm(vec2(cos(s), sin(s)) * 3.1 + vec2(l * 9., l * 4.)) * .45;
-  float hole = smoothstep(uShape.x, uShape.x + .22, r + (arms - .5) * .18);
-  return (arms - .38 + smoothstep(.9, .4, r) * .18) * hole;
+  float r = length(p), l = log(max(r, .02)), a = atan(p.y, p.x) / 6.28318 + .5;
+  vec2 q = vec2(a * 12. + l * 2., l * 12. / 6.28318);
+  float lumps = heads(q, 12.) * .6 + heads(q * 2. + vec2(0., 3.7), 24.) * .28 + heads(q * 4. + vec2(0., 1.3), 48.) * .12;
+  float hole = smoothstep(uShape.x, uShape.x + .14, r + (lumps - .5) * .1);
+  return (lumps - .42 + smoothstep(.95, .45, r) * .16) * hole;
 }
 void main() {
   vec2 p = vUv * 2. - 1.; float r = length(p);
   float d = dens(p);
-  // Light comes from the eye: a band is lit on the side that faces in, where its thickness rises towards the middle.
-  float inner = dens(p * .955);
-  float edge = clamp((d - inner) * 9., 0., 1.) + clamp((d - dens(p * .9)) * 3., 0., 1.) * .5;
-  float a1 = smoothstep(.02, .3, d) * smoothstep(1., .62, r);
-  vec3 c = mix(uDark, uMid, smoothstep(.05, .45, d));
-  c = mix(c, uLit, edge * (1. - smoothstep(uShape.x, 1., r) * .55));
-  c += uRim * smoothstep(.1, .3, d) * smoothstep(.55, .0, d) * .25 * (1. - r);
+  // Lit from the eye: a mass is bright where its thickness rises towards the middle, most of all near the rim.
+  float inner = dens(p * .97);
+  float rim = 1. - smoothstep(uShape.x, uShape.x + .28, r);
+  float edge = clamp((d - inner) * 5., 0., 1.) * (.12 + .88 * rim) + smoothstep(.05, .35, d) * rim * .3;
+  float a1 = smoothstep(.0, .22, d) * smoothstep(1., .62, r);
+  vec3 c = mix(uDark, uMid, smoothstep(.05, .5, d) * (.25 + .75 * rim));
+  c = mix(c, uLit, clamp(edge, 0., 1.));
+  c += uRim * smoothstep(.0, .25, d) * smoothstep(.6, .1, d) * rim * .4;
   gl_FragColor = vec4(sqrt(max(c, 0.) * .5), a1);
 }`;
 

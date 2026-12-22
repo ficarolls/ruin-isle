@@ -19,7 +19,7 @@ void main() {
   // Two layers of noise, the second warped by the first: enough for billows at this distance, cheap on a phone.
   float big = vnoise(p * .5 + 3.1), b = fbm(p + big * 1.3);
   float top = smoothstep(.38, .78, b);
-  vec3 deep = vec3(.030, .028, .070), lit = vec3(.25, .25, .42);
+  vec3 deep = vec3(.012, .014, .036), lit = vec3(.11, .12, .22);
   vec3 c = mix(deep, lit, top);
   // The moon's sheen on the tops, brighter towards it.
   vec3 way = vAt - cameraPosition; float far = length(way.xz);
@@ -41,13 +41,15 @@ void main() {
 // Banks of cloud that hug the piers and the square's foot, under the stone: soft cards in one draw, turned to the eye.
 function makePuffs() {
   const list = [], random = seeded(11);
-  for (let z = BRIDGE.foot + 4; z < BRIDGE.south + 10; z += 5.5) for (const side of [-1, 1]) {
-    list.push([side * (8 + random() * 14), -5 - random() * 7, z + random() * 4, 14 + random() * 12]);
+  // Banks round the piers and between the guardians, a little under the deck, and a ring round the square's foot.
+  for (let z = BRIDGE.foot + 2; z < BRIDGE.south + 14; z += 4) for (const side of [-1, 1]) {
+    list.push([side * (7 + random() * 18), -3 - random() * 8, z + random() * 3, 16 + random() * 14]);
   }
-  for (let i = 0; i < 18; i++) {
-    const a = i / 18 * Math.PI * 2, r = SQUARE.r + 6 + random() * 12;
-    list.push([Math.sin(a) * r, -6 - random() * 8, -Math.cos(a) * r, 16 + random() * 14]);
+  for (let i = 0; i < 22; i++) {
+    const a = i / 22 * Math.PI * 2, r = SQUARE.r + 5 + random() * 14;
+    list.push([Math.sin(a) * r, -4 - random() * 9, -Math.cos(a) * r, 18 + random() * 16]);
   }
+  for (let i = 0; i < 16; i++) list.push([(random() - .5) * 90, -6 - random() * 10, -30 - random() * 60, 26 + random() * 20]);
   const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(([, , , size], i) => [size, (i * .37) % 1])), 2));
   const material = new THREE.ShaderMaterial({
@@ -72,7 +74,7 @@ void main() {
   float a = smoothstep(.5, .1, length(q) + (n - .5) * .45) * .62;
   if (a < .01) discard;
   float top = smoothstep(.2, .9, vUv.y + (n - .5) * .5);
-  vec3 c = mix(vec3(.05, .05, .11), vec3(.30, .31, .50), top) + uStormColor * uStorm * .3;
+  vec3 c = mix(vec3(.025, .028, .06), vec3(.16, .17, .30), top) + uStormColor * uStorm * .3;
   c = air(c, vAt);
   gl_FragColor = vec4(c * a, a);
 }`,

@@ -7,8 +7,8 @@ const RAD = Math.PI / 180;
 // The temple stands beyond the court's north edge: its face, wings and towers. The eye never goes inside it.
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null, aim: null };
-const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 10, lens: 62 } };
-const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70 } };
+const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 8.6, lens: 64, pitch: -4 * RAD } };
+const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70, pitch: 24 * RAD } };
 // How far along the bridge the hero is: 1 on the bridge, 0 once on the square.
 const onBridge = run => run.stepName === 'bridge' ? smoothstep(BRIDGE.foot - 2, BRIDGE.foot + 10, run.hero.z) : 0;
 
@@ -22,6 +22,7 @@ export const camera = {
     this.lens = SQUARE_VIEW.lens + (BRIDGE_VIEW.lens - SQUARE_VIEW.lens) * k;
     this.portrait.length = SQUARE_VIEW.portrait.length + (BRIDGE_VIEW.portrait.length - SQUARE_VIEW.portrait.length) * k;
     this.portrait.lens = SQUARE_VIEW.portrait.lens + (BRIDGE_VIEW.portrait.lens - SQUARE_VIEW.portrait.lens) * k;
+    this.portrait.pitch = SQUARE_VIEW.portrait.pitch + (BRIDGE_VIEW.portrait.pitch - SQUARE_VIEW.portrait.pitch) * k;
     // Over the crowd the eye stands back and looks down a little, so the whole ring round the hero shows.
     frame.wide = run.stepName === 'horde' ? 1 : 0;
     // By the temple's face the eye swings round to look at the door, so it never has to stand in the stone.

@@ -6,15 +6,15 @@ export const mood = {
   sunlight: [.40, .45, .72], skylight: [.12, .125, .23], bounce: [.06, .045, .06], side: [.46, .38, .78],
   sunBands: [-.05, .18, .40, .75], fillBand: [.85, .42, -.3, .8], sunMix: [.72, .28, .55],
   rim: [2.2, -.35, .5, .7], rimShade: [.55, .15, 1.4, .3],
-  horizonAway: [.05, .055, .12], horizonSun: [.08, .085, .17], horizonCurve: [.25, 1, 2],
-  middleAway: [.022, .03, .075], middleSun: [.035, .045, .11], skyTop: [.008, .012, .04], skyHeights: [0, .22, .14, .85],
+  horizonAway: [.022, .028, .062], horizonSun: [.03, .036, .078], horizonCurve: [.25, 1, 2],
+  middleAway: [.008, .012, .034], middleSun: [.012, .017, .046], skyTop: [.003, .005, .016], skyHeights: [0, .22, .14, .85],
   haloColor: [.5, .55, .9], halo: [6, .015, 50, .03],
   aureoleColor: [.6, .65, 1], aureole: [320, 0, 0, 0], discColor: [0, 0, 0], disc: [.99999, 1],
-  airDensity: [.0022, 1.3, .7, 1], airHeight: [.6, -20, 60, 0], airRay: [.02, .55, .015, 0],
+  airDensity: [.0016, 1.3, .6, 1], airHeight: [.6, -20, 60, 0], airRay: [.02, .55, .015, 0],
   // Heavy banks round the horizon, their edges lit cold.
   clouds: {
-    hot: [.05, .06, .11], hotSun: [.17, .19, .32], mid: [.025, .03, .06], midSun: [.06, .07, .12],
-    dark: [.018, .018, .035], darkSun: [.03, .03, .055], cover: [.85, .75, .6], tint: [.9, .85, 1.05], blend: [.1, .3, .16, .035]
+    hot: [.03, .036, .07], hotSun: [.12, .14, .24], mid: [.012, .015, .034], midSun: [.03, .036, .07],
+    dark: [.006, .008, .018], darkSun: [.012, .014, .03], cover: [.85, .75, .6], tint: [.9, .85, 1.05], blend: [.1, .3, .16, .035]
   },
   // Lightning in this storm is violet: the colour of the King's shades.
   moteColor: [1.5, .8, .4], stormColor: [.55, .38, 1.25]
@@ -22,7 +22,9 @@ export const mood = {
 
 // The storm's eye stands over the temple and the moon in it, bitten by a dark body: one picture with world-A.
 export const heavens = {
-  eye: { dir: [-.02, .33, -.94], angle: .68, turn: .012, hole: .2,
-    lit: [.22, .26, .46], mid: [.035, .045, .11], dark: [.01, .013, .036], rim: [.65, .3, 1.4] },
-  moon: { dir: [-.04, .35, -.936], size: .05, halo: 1, color: [1.35, 1.38, 1.5], bite: [.55, .28, .82] }
+  // Soft heavy masses that wind in round the eye, lit from inside where they curl over it; violet comes only with lightning.
+  eye: { dir: [-.02, .34, -.94], angle: .72, turn: .01, hole: .17,
+    lit: [.50, .55, .78], mid: [.022, .028, .06], dark: [.004, .006, .016], rim: [.16, .2, .36] },
+  // Nearly full, one bite out of its upper right: just over the temple.
+  moon: { dir: [-.02, .34, -.94], size: .072, halo: 1.2, color: [1.45, 1.47, 1.55], bite: [.78, .42, .62] }
 };

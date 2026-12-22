@@ -62,10 +62,43 @@ for (int i = 0; i < 4; i++) {
   float line = 1. - smoothstep(.0, .06 + .05 * (1. - r), d2 - d1);
   outgoingLight += vec3(.75, .38, 1.7) * line * (1. - r * r) * c.w * 1.6;
 }`;
+// Wet stone: every lamp and lantern, and the moon, lies on the floor as a long warm streak that runs to the eye. No
+// mirror: the streak is where the view ray meets the light's image under the floor, narrow across and long along.
+const MOON = new THREE.Vector3(...heavens.moon.dir).normalize();
+const WET = /* glsl */`
+float wetness = smoothstep(.86, .97, n.y) * (.45 + .55 * vnoise(vAt.xz * .45 + 3.)) * (1. - .5 * smoothstep(.6, .9, vnoise(vAt.xz * 2.3)));
+if (wetness > .01) {
+  vec3 toP = normalize(vAt - cameraPosition), across = normalize(vec3(-toP.z, 0., toP.x));
+  vec3 shine = vec3(0.);
+  for (int i = 0; i < ${LAMPS}; i++) {
+    if (uLamps[i].y < -900.) continue;
+    vec3 toM = normalize(vec3(uLamps[i].x, 2. * vAt.y - uLamps[i].y, uLamps[i].z) - cameraPosition), dd = toP - toM;
+    float lat = dot(dd, across), ver = dd.y;
+    shine += vec3(1.9, .9, .36) * exp(-lat * lat * 7000. - ver * ver * 200.);
+  }
+  if (abs(vAt.x) < ${(BRIDGE.half + .2).toFixed(1)} && vAt.z > ${BRIDGE.foot.toFixed(2)}) {
+    float k0 = floor((vAt.z - ${LANTERN.first.toFixed(3)}) / ${LANTERN.every.toFixed(1)});
+    for (int j = -1; j <= 3; j++) for (int s = -1; s <= 1; s += 2) {
+      float lz = ${LANTERN.first.toFixed(3)} + (k0 - float(j)) * ${LANTERN.every.toFixed(1)};
+      if (lz < ${LANTERN.first.toFixed(3)} - .1 || lz > ${BRIDGE.south.toFixed(1)} || (lz >= uBridge.x && lz < uBridge.y - .01)) continue;
+      vec3 toM = normalize(vec3(float(s) * ${LANTERN.x.toFixed(2)}, 2. * vAt.y - .95, lz) - cameraPosition), dd = toP - toM;
+      float lat = dot(dd, across), ver = dd.y;
+      shine += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - ver * ver * 260.);
+    }
+  }
+  vec3 moonDown = vec3(${MOON.x.toFixed(4)}, ${(-MOON.y).toFixed(4)}, ${MOON.z.toFixed(4)}), md = toP - moonDown;
+  shine += vec3(.32, .36, .55) * exp(-pow(dot(md, across), 2.) * 900. - md.y * md.y * 40.);
+  outgoingLight += shine * wetness * (.4 + .6 * pow(1. - max(dot(n, -toP), 0.), 2.));
+}`;
 const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge;\n`, after: LAMP };
-const FLOOR = { head: LIT.head + 'uniform vec4 uCracks[4];\n', after: LAMP + CRACKS };
+const FLOOR = { head: LIT.head + 'uniform vec4 uCracks[4];\n', after: LAMP + WET + CRACKS };
+const BRIDGE_LOOK = { head: LIT.head, after: LAMP + WET };
+// The temple is the pale thing on the dark: moonlight washes its face from above, the court's fire warms it from below.
+const TEMPLE = `
+outgoingLight += diffuseColor.rgb * vec3(.17, .18, .27) * (.6 + .4 * n.y) * ao;
+outgoingLight += diffuseColor.rgb * vec3(.55, .30, .12) * smoothstep(${(COURT.y + 16).toFixed(1)}, ${COURT.y.toFixed(1)}, vAt.y) * smoothstep(${(DOOR.z - 30).toFixed(1)}, ${DOOR.z.toFixed(1)}, vAt.z) * ao;`;
 // The stone's own colour under this night: pale and a little lilac, darker on the floors so bodies stand out.
-const NIGHT = 0xb4b6cc, FLOOR_TINT = 0x8e90a6;
+const NIGHT = 0xb4b6cc, FLOOR_TINT = 0x8e90a6, TEMPLE_TINT = 0xd8d4d8;
 // The guardians: the moon finds their heads and shoulders, their bowls light them from below.
 const STATUE = 'diffuseColor.rgb *= 1.12; glow += diffuseColor.rgb * vec3(.10, .10, .17) * smoothstep(.0, .8, n.y);';
 
@@ -86,13 +119,14 @@ export async function build(kit, { vigil: file, guardian: statueFile }, breathe)
   const carve = { value: 1 };
   const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, uniforms: { ...lamps, uCracks: { value: cracks } } });
   const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: lamps });
+  const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
   const cliff = stone({ tint: 0x6c7196, moss: 0, key: 'vigil-rock', ...LIT, uniforms: lamps,
     albedo: `diffuseColor.rgb *= mix(.55, 1.2, smoothstep(.4, .9, n.y)) * (.8 + .35 * vnoise(vec2(vAt.y * 1.6, vAt.x * .06 + vAt.z * .06)));
 diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUDS + 18).toFixed(1)}, vAt.y));` });
 
   // Still stone: one draw for each material.
-  for (const [name, material, cast] of [['square', floor, false], ['court', floor, true], ['temple', rock, true], ['piers', rock, false], ['mountain', cliff, false]]) {
+  for (const [name, material, cast] of [['square', floor, false], ['court', floor, true], ['temple', temple, true], ['piers', rock, false], ['mountain', cliff, false]]) {
     const mesh = parts[name];
     mesh.material = material;
     mesh.castShadow = cast;
@@ -103,7 +137,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
 
   // The bridge: one baked mesh whose metres fall in its shader once the guardian is up.
   const shapes = name => kitGeometry(parts[name]);
-  const bridge = makeBridge(shapes, stone, { tint: FLOOR_TINT, carve, ...LIT, uniforms: lamps });
+  const bridge = makeBridge(shapes, stone, { tint: FLOOR_TINT, carve, ...BRIDGE_LOOK, uniforms: lamps });
   group.add(bridge.mesh);
   await breathe();
 
@@ -139,7 +173,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const flames = [
     ...bowlAt.map((b, i) => ({ x: b.x, y: b.y + .5 * sizes[i], z: b.z, size: 1.35 * sizes[i] })),
     ...BRAZIERS.map(b => ({ x: b.x, y: COURT.y + 2.45, z: b.z, size: 1.5 })),
-    ...PILLARS.map(p => ({ x: p.x, y: p.y + 2.1, z: p.z, size: 4.5 })),
+    ...PILLARS.map(p => ({ x: p.x, y: p.y + 2.8, z: p.z, size: 5 })),
     ...bowlAt.map((b, i) => ({ x: b.x, y: statues[i].y + .05, z: b.z, size: 9, kind: 3 }))
   ];
   const beaconAt = bowlAt.length + BRAZIERS.length, glowAt = beaconAt + PILLARS.length;
@@ -154,7 +188,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // The four pillars of light, one over each beacon, in the order the King takes the powers.
   const pillars = PILLARS.map(p => {
     const beam = makeShaft(0xffc070, 5.5, 460, .7);
-    beam.mesh.position.set(p.x, p.y + 1.5, p.z);
+    beam.mesh.position.set(p.x, p.y + 2.6, p.z);
     group.add(beam.mesh);
     return beam;
   });
@@ -162,10 +196,14 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.width + .2, DOOR.tall).translate(0, DOOR.tall / 2, 0), new THREE.ShaderMaterial({
     uniforms: { uTime: kit.shared.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 vUv; uniform float uTime; void main() { float k = (1. - vUv.y * .5) * smoothstep(0., .2, vUv.x) * smoothstep(1., .8, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(1.6, .72, .22) * k, 1.); }'
+    fragmentShader: 'varying vec2 vUv; uniform float uTime; void main() { float k = (1. - vUv.y * .35) * smoothstep(0., .15, vUv.x) * smoothstep(1., .85, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(2.6, 1.35, .45) * k, 1.); }'
   }));
   portal.position.set(DOOR.x, DOOR.y, DOOR.z - 3.95);  // just before the dark backing of the doorway (tools/vigil.py: face - 2.4)
-  group.add(portal);
+  // Its blaze spills out over the frames: a soft halo turned to the eye.
+  const halo = makeShaft(0xffb050, DOOR.width * 3.2, DOOR.tall * 1.5, .0);
+  halo.mesh.position.set(DOOR.x, DOOR.y - 1, DOOR.z - 1.5);
+  halo.uniforms.uPower.value = 1.1;
+  group.add(portal, halo.mesh);
 
   const clouds = makeClouds();
   group.add(clouds.mesh, clouds.puffs);

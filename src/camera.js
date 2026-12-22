@@ -13,7 +13,9 @@ export function createCamera() {
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
-  let portrait = false, place, ground, foot = 0, tall = 1;
+  let portrait = false, place, ground, foot = 0;
+  // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
+  const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
   return {
     camera, shot,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
@@ -30,7 +32,7 @@ export function createCamera() {
     },
     reset(hero) {
       yaw = Math.atan2(hero.fx, hero.fz);
-      pitch = place.pitch;
+      pitch = base();
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
@@ -75,7 +77,7 @@ export function createCamera() {
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - .30);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
         }
-        pitch = ease(pitch, place.pitch + (spread * 13 - foe * 9 + vista * 6) * RAD, .9, dt);
+        pitch = ease(pitch, base() + (spread * 13 - foe * 9 + vista * 6) * RAD, .9, dt);
       }
       const want = (portrait ? place.portrait.length : place.length) + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7);
       length = ease(length, want, 2, dt);

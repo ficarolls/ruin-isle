@@ -23,14 +23,16 @@ ARGS = sys.argv[sys.argv.index('--') + 1:]
 SQUARE_R = 15
 BRIDGE_HALF, BRIDGE_SOUTH = 4, 74
 BRIDGE_FOOT = math.sqrt(SQUARE_R ** 2 - BRIDGE_HALF ** 2)
-STAIR_HALF, STAIR_FROM, STAIR_TO, RISE = 5, -15, -33, 9
-COURT_HALF, COURT_SOUTH, COURT_NORTH = 13, -33, -45
+STAIR_HALF, STAIR_FROM, STAIR_TO, RISE = 5, -15, -51, 18
+COURT_HALF, COURT_SOUTH, COURT_NORTH = 13, -51, -63
 DOOR_W, DOOR_H = 5, 8.4
-BRIDGE_PAIRS = [62, 49, 36, 23]
+BRIDGE_PAIRS = [56, 42, 28]
+PAIR_X = 11
 SQUARE_STATUES = [-.62, .62, 2.36, -2.36]
 GUARDIAN = math.pi / 2
-PILLARS = [(-44, -30), (44, -30), (-40, 32), (40, 32)]
-PILLAR_Y = 6
+PILLARS = [(110, -160), (118, -157), (126, -154), (134, -151)]
+PILLAR_Y = -10
+ISLAND = (122, -158)
 CLOUDS = -26
 
 
@@ -171,7 +173,7 @@ def build_place(out):
 
     # ------------------------------------------------------------ the stair up to the court, and the court
     s = Stone('court')
-    steps = 20
+    steps = 40
     tread = (STAIR_FROM - STAIR_TO) / steps
     for i in range(steps):
         top = (i + .5) * RISE / steps
@@ -183,7 +185,7 @@ def build_place(out):
         for i in range(steps):
             top = (i + .5) * RISE / steps
             s.block(side * (STAIR_HALF + .35), -2, STAIR_FROM - (i + .5) * tread, .7, top + 2.9, tread + .02, bevel=.06, rough=.03, tint=.45)
-        for i in range(0, steps, 5):         # lanterns climb with the stair
+        for i in range(0, steps, 4):         # lanterns climb with the stair
             top = (i + .5) * RISE / steps
             z = STAIR_FROM - (i + .5) * tread
             s.block(side * (STAIR_HALF + .35), top + .9, z, .8, .62, .8, bevel=.06, rough=.03, tint=.5)
@@ -331,9 +333,9 @@ def build_place(out):
         s.block(0, -2.6, z, 2 * (BRIDGE_HALF + .8), .6, 2.6, bevel=.06, rough=.02, tint=.5)
         if z in BRIDGE_PAIRS:
             for side in (-1, 1):
-                s.block(side * 7.4, -2.6, z, 5.4, 1, 2.6, bevel=.08, rough=.02, tint=.4)
-                s.block(side * 9.6, -1.5, z, 6, 1.5, 6.4, bevel=.12, rough=.02, tint=.35)
-                s.drum(side * 9.6, CLOUDS - 4, z, 2.4, -CLOUDS + 2.5, sides=12, top=1.8, bevel=.1, rough=.03, tint=.3)
+                s.block(side * (PAIR_X + BRIDGE_HALF + .8) / 2, -2.6, z, PAIR_X - BRIDGE_HALF - .2, 1, 2.6, bevel=.08, rough=.02, tint=.4)
+                s.block(side * PAIR_X, -1.5, z, 6.4, 1.5, 7, bevel=.12, rough=.02, tint=.35)
+                s.drum(side * PAIR_X, CLOUDS - 4, z, 2.6, -CLOUDS + 2.5, sides=12, top=2, bevel=.1, rough=.03, tint=.3)
         for side in (-1, 1):
             s.rock(side * R.uniform(.5, 2), CLOUDS + R.uniform(-1, 3), z + R.uniform(-1.5, 1.5), R.uniform(4, 6), R.uniform(4, 7), R.uniform(4, 6), detail=3, rough=.2)
     # The plinths round the square, on brackets out of its cone.
@@ -345,51 +347,53 @@ def build_place(out):
         s.drum(x, CLOUDS - 6, z, 2.6, -CLOUDS + 4.5, sides=12, top=2, bevel=.1, rough=.03, tint=.3)
     gx, gz = ring_at(GUARDIAN, SQUARE_R + 3)
     s.drum(gx, CLOUDS - 6, gz, 2.6, -CLOUDS + 4.6, sides=12, top=2.2, bevel=.1, rough=.03, tint=.3)
-    # The beacons: a spur of rock out of the clouds for each, a plinth and a great bowl on top.
+    # Far to the east, a small island over the clouds: a town whose windows burn, and the four beacons in a row.
+    ix, iz = ISLAND
+    for k in range(9):
+        a = k / 9 * math.tau
+        s.rock(ix + math.cos(a) * R.uniform(8, 16), PILLAR_Y - 10 - R.uniform(0, 6), iz + math.sin(a) * R.uniform(6, 12), R.uniform(9, 14), 9, R.uniform(8, 12), detail=2, rough=.2)
+    s.drum(ix, PILLAR_Y - 3, iz, 24, 3, sides=20, top=21, bevel=.3, rough=.4, tint=.25)
+    for k in range(22):
+        x, z = ix + R.uniform(-16, 16), iz + R.uniform(-10, 10)
+        h = R.uniform(1.5, 5)
+        s.block(x, PILLAR_Y, z, R.uniform(1.5, 3), h, R.uniform(1.5, 3), yaw=R.uniform(0, 3), bevel=.1, rough=0, tint=.5)
+        s.block(x, PILLAR_Y + h * .45, z, R.uniform(1.6, 3.1), h * .25, .4, yaw=R.uniform(0, 3), bevel=0, rough=0, tint=0, glow=1)
     for px, pz in PILLARS:
-        for k in range(5):
-            s.rock(px + R.uniform(-2, 2), CLOUDS - 6 + k * 6.5, pz + R.uniform(-2, 2), 6.5 - k * .8, 5.5, 6.5 - k * .8, detail=3, rough=.18)
-        s.drum(px, PILLAR_Y - 2.4, pz, 3.2, 2.4, sides=14, top=2.8, bevel=.1, tint=.4)
-        s.drum(px, PILLAR_Y, pz, 1.2, 1.2, sides=12, top=.8, bevel=.06, tint=.5)
-        s.drum(px, PILLAR_Y + 1.2, pz, 2.6, .7, sides=16, top=3, bevel=.06, tint=.7)
-        s.ball(px, PILLAR_Y + 1.9, pz, 2.4, detail=2, tint=.1, glow=0)   # its fire is drawn apart and dies with the pillar
-    for v in s.bm.verts:
-        for px, pz in PILLARS:
-            if abs(v.co.x - px) < 3 and abs(-v.co.y - pz) < 3 and v.co.z > PILLAR_Y + 1.9:
-                v.co.z = PILLAR_Y + 1.9 + (v.co.z - PILLAR_Y - 1.9) * .2
+        s.drum(px, PILLAR_Y, pz, 1.8, 2.2, sides=12, top=1.4, bevel=.06, tint=.5)
+        s.drum(px, PILLAR_Y + 2.2, pz, 2.2, .6, sides=14, top=2.6, bevel=.06, tint=.7)
     s.done(weighted=False)
 
-    # The mountain that carries the court and the temple: broad rock under it, crags behind it.
+    # The mountain that carries the court and the temple: cliffs out of the clouds under it, a summit behind it.
     s = Stone('mountain')
-    for k in range(26):                    # beside the stair and under the court, rising to them
-        x = R.choice((-1, 1)) * R.uniform(STAIR_HALF + 4, COURT_HALF + 10)
-        z = R.uniform(COURT_NORTH - 6, STAIR_FROM - 2)
+    CN = COURT_NORTH
+    for k in range(30):                    # beside the stair and under the court, rising to them
+        x = R.choice((-1, 1)) * R.uniform(STAIR_HALF + 4, COURT_HALF + 12)
+        z = R.uniform(CN - 8, STAIR_FROM - 2)
         top = RISE * min(1, max(0, (STAIR_FROM - z) / (STAIR_FROM - STAIR_TO))) - 1.5
         rock_clear(s, x, top - R.uniform(4, 10), z, R.uniform(5, 9), R.uniform(8, 13), R.uniform(5, 9))
-    for k in range(10):
-        rock_clear(s, R.uniform(-12, 12), R.uniform(-22, -12), R.uniform(COURT_NORTH, STAIR_FROM), R.uniform(8, 12), R.uniform(9, 13), R.uniform(8, 12))
+    for k in range(16):                    # the cliff face under the court, down into the clouds
+        x, z = R.uniform(-28, 28), R.uniform(STAIR_TO - 2, STAIR_FROM - 6)
+        rock_clear(s, x, R.uniform(-30, -12), z, R.uniform(8, 13), R.uniform(14, 20), R.uniform(8, 12))
     for side in (-1, 1):                   # shoulders round the wings
-        for k in range(6):
-            rock_clear(s, side * R.uniform(22, 38), R.uniform(-14, 2), R.uniform(-58, -26), R.uniform(7, 11), R.uniform(10, 18), R.uniform(7, 11))
-    for k in range(16):                    # the crags behind: they rise higher the farther they stand
-        x = R.uniform(-48, 48)
-        z = R.uniform(-62, -95)
-        tall = 26 + (1 - abs(x) / 48) * 26 + R.uniform(-6, 6)
-        s.rock(x, tall * .15 - 18, z, R.uniform(7, 12), tall, R.uniform(7, 12), detail=2, rough=.18)
-    # Crags close round the temple, stacked rocks that narrow to a point, so it stands on a mountain and not a shelf.
-    for side in (-1, 1):
+        for k in range(7):
+            rock_clear(s, side * R.uniform(24, 40), RISE + R.uniform(-18, -4), R.uniform(CN - 16, CN + 14), R.uniform(7, 11), R.uniform(12, 20), R.uniform(7, 11))
+    for side in (-1, 1):                   # crags close round the temple, stacked rocks that narrow to a point
         for k in range(5):
-            x, z = side * R.uniform(15, 34), R.uniform(-62, COURT_NORTH - 2)
-            base, tall = RISE - 6, R.uniform(16, 34) * (1.25 - abs(x) / 50)
+            x, z = side * R.uniform(26, 40), R.uniform(CN - 22, CN - 2)
+            base, tall = RISE - 6, R.uniform(20, 36) * (1.25 - abs(x) / 60)
             for j in range(4):
                 w = (1 - j / 4.6) * R.uniform(5, 8)
                 rock_clear(s, x + R.uniform(-1.5, 1.5), base + tall * j / 4, z + R.uniform(-1.5, 1.5), w, tall / 3.2, w)
-    for k in range(6):                     # the summit behind the dome
-        x, z = R.uniform(-26, 26), R.uniform(-70, -88)
-        tall = 44 - abs(x) * .6
+    for k in range(9):                     # the summit behind the dome: the temple stands at the mountain's foot
+        x, z = R.uniform(-34, 34), R.uniform(CN - 24, CN - 48)
+        tall = 62 - abs(x) * .8
         for j in range(5):
-            w = (1 - j / 5.5) * R.uniform(8, 12)
-            s.rock(x + R.uniform(-2, 2), -6 + tall * j / 5, z, w, tall / 3.6, w, detail=2, rough=.2)
+            w = (1 - j / 5.5) * R.uniform(9, 14)
+            s.rock(x + R.uniform(-2, 2), RISE - 14 + tall * j / 5, z, w, tall / 3.4, w, detail=2, rough=.2)
+    for k in range(14):                    # far crags, lower, round the summit
+        x, z = R.uniform(-70, 70), R.uniform(CN - 40, CN - 80)
+        tall = 30 + (1 - abs(x) / 70) * 24
+        s.rock(x, tall * .15 - 18, z, R.uniform(8, 13), tall, R.uniform(8, 13), detail=2, rough=.18)
     s.done(weighted=False)
 
     # ------------------------------------------------------------ occlusion into the vertex colour, then out

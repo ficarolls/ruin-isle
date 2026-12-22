@@ -9,10 +9,10 @@ export const BRIDGE = { half: 4, south: 74, north: SQUARE.z };
 BRIDGE.foot = SQUARE.z + Math.sqrt(SQUARE.r ** 2 - BRIDGE.half ** 2);
 // Behind the hero the bridge falls once the guardian is up: metre by metre from the square outwards; a stub stays.
 BRIDGE.stub = 4;
-// The stair from the square up to the court: its box also reaches into the square; it climbs from `from` to `to`.
-export const STAIR = { half: 5, from: SQUARE.z - SQUARE.r, to: -33, rise: 9 };
+// The stair from the square up to the court, 40 steps: its box also reaches into the square; it climbs from `from` to `to`.
+export const STAIR = { half: 5, from: SQUARE.z - SQUARE.r, to: -51, rise: 18 };
 // The court before the temple, a step above the square; the door is in the middle of its north side.
-export const COURT = { half: 13, south: STAIR.to, north: -45, y: STAIR.rise };
+export const COURT = { half: 13, south: STAIR.to, north: -63, y: STAIR.rise };
 export const DOOR = { x: 0, z: COURT.north, y: COURT.y, width: 5, tall: 8.4 };
 // Where the clouds lie, far under the stone.
 export const CLOUDS = -26;
@@ -24,7 +24,9 @@ export const SPOTS = {
 // The kneeling guardians, each with a bowl of fire. They kneel outside the balustrade on stone of their own and look in.
 // `size` 1 is a statue that kneels 7.6 m high. Along the bridge in pairs; round the square four more.
 export const STATUES = [];
-for (const z of [62, 49, 36, 23]) for (const side of [-1, 1]) STATUES.push({ x: side * 9.6, z, yaw: -side * Math.PI / 2, size: 1, y: 0 });
+// Three pairs, set out from the walls so that from the bridge's start their heads, faces and bowls are all in view.
+export const PAIRS = { z: [56, 42, 28], x: 11 };
+for (const z of PAIRS.z) for (const side of [-1, 1]) STATUES.push({ x: side * PAIRS.x, z, yaw: -side * Math.PI / 2, size: 1, y: 0 });
 for (const angle of [-.62, .62, 2.36, -2.36]) {
   const r = SQUARE.r + 6.2, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
   STATUES.push({ x, z, yaw: Math.atan2(SQUARE.x - x, SQUARE.z - z), size: 1.1, y: 0 });
@@ -39,9 +41,9 @@ export const GUARDIAN = (() => {
   return { name: 'guardian', x, z, yaw, size, y: 0,
     knee: { x: x + (FOOT.x * c + FOOT.z * s) * size, z: z + (-FOOT.x * s + FOOT.z * c) * size, r: FOOT.r * size } };
 })();
-// The four beacons whose pillars of light stand over the island: one for each of the Keeper's powers, in the order
-// the King takes them (run.story.pillars). Each burns on a spur of rock that rises out of the clouds.
-export const PILLARS = [[-44, -30], [44, -30], [-40, 32], [40, 32]].map(([x, z]) => ({ x, z, y: 6 }));
+// The four beacons whose pillars of light stand over the land: one for each of the Keeper's powers, in the order the
+// King takes them (run.story.pillars). They burn in a row on a small island far to the east, over the clouds.
+export const PILLARS = [[110, -160], [118, -157], [126, -154], [134, -151]].map(([x, z]) => ({ x, z, y: -10 }));
 
 const AWAKE = new Set(['colossus', 'king', 'fall']);
 export const awake = run => AWAKE.has(run?.stepName);
