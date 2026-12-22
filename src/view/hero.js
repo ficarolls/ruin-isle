@@ -699,7 +699,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   let hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   // wing: the cloak open in a glide, 0 to 1 (the isle). The arms go out, the cloth spans between hands and back.
   // caught: what is left of the dip and kick when the cloak catches the air; look: the head into the turn.
-  let wing = 0, caught = 0, lookTurn = 0;
+  let wing = 0, caught = 0, lookTurn = 0, neckTurned = false, cloakWas = 0;
   const palmR = bones[BONE.palmR], palmL = bones[BONE.palmL], hips = bones[BONE.hips], neck = bones[BONE.head];
   const neckSaved = new THREE.Quaternion();
   const trails = makeTrails();
@@ -766,6 +766,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     stopCheer() { cheer = 0; },
     reset() {
       cape.fresh = true;
+      trails.reset();
       harmed = null; yaw = null; state = ''; cheer = hit = landing = squash = returning = haste = rollTick = 0;
       blowClip = null; linger = 0;
       if (keeper && shown !== 'sword') { for (const a of Object.values(arms)) a.node.visible = false; arms.sword.node.visible = true; shown = 'sword'; }
@@ -794,6 +795,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         } else if (cue.type === 'back') {
           returning = .19;
           cape.fresh = true;
+          trails.reset();
         }
       }
       fade.value = Math.max(0, (1 - returning / .19) * (fallen ? Math.min(1, (18 - age) / 8) : 1));
@@ -805,7 +807,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const turned = d * (1 - Math.exp(-(h.state === 'strike' ? 34 : 17) * dt));
       yaw += turned;
       // The cloak opens in about ten ticks and folds back as fast on landing; its catching dips the body once.
-      if (h.cloak > 0 && wing < .05 && dt > 0) caught = .45;
+      if (h.cloak > 0 && !cloakWas && dt > 0) caught = .45;
+      cloakWas = h.cloak ?? 0;
       wing = ease(wing, h.cloak > 0 ? 1 : 0, 14, dt);
       caught = Math.max(0, caught - dt);
       cape.spread = 1 + 2.4 * wing;
@@ -874,7 +877,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       }
       state = h.state;
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
-      if (posed && wing > .01) neck.quaternion.copy(neckSaved);
+      if (neckTurned) neck.quaternion.copy(neckSaved);
+      neckTurned = false;
       mixer.update(dt);
       // Back to the shape the model was made with: the cloth springs toward it, then turns the bones again.
       for (const [bone, turn, place] of capeRest) { bone.quaternion.copy(turn); bone.position.copy(place); }
@@ -891,11 +895,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           } else {
             // Legs trail and swing slowly, out of step; when the cloak catches they kick once.
             const kick = Math.sin(Math.PI * Math.min(1, (.45 - caught) / .45)) * (caught > 0 ? .55 : 0);
-            turnIn(bone, inner, v1.set(1, 0, 0), ((i % 2 ? .30 : .18) + Math.sin(time * 2.3 + i * Math.PI) * .13 - kick * (i % 2 ? 1 : .6)) * wing);
+            turnIn(bone, inner, v1.set(1, 0, 0), ((i % 2 ? .30 : .18) + Math.sin(shared.uTime.value * 2.3 + i * Math.PI) * .13 - kick * (i % 2 ? 1 : .6)) * wing);
           }
         }
         // He looks where he turns.
         neckSaved.copy(neck.quaternion);
+        neckTurned = true;
         lookTurn = ease(lookTurn, Math.max(-.6, Math.min(.6, turned / Math.max(dt, 1e-3) * .35)), 6, dt);
         turnIn(neck, inner, v1.set(0, 1, 0), lookTurn * wing);
       } else if (posed) {
@@ -1034,9 +1039,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, rods, arms_, rear, hem, speed, turned, shaped);
       hang(chains, cape);
       // Ribbons of air from the wing's two outer corners.
-      const corner = (CAPE_ROWS - 1) * CAPE.length * 3;
-      wingTip[0].fromArray(cape.at, corner);
-      wingTip[1].fromArray(cape.at, corner + (CAPE.length - 1) * 3);
+      // From the hem bones of the two front edges, where the cape is drawn, not where the cloth wanted it.
+      wingTip[0].setFromMatrixPosition(chains[0][CAPE_ROWS - 1].matrixWorld);
+      wingTip[1].setFromMatrixPosition(chains[CAPE.length - 1][CAPE_ROWS - 1].matrixWorld);
       trails.update(wingTip, wing * Math.min(1, Math.hypot(h.vx, h.vz) / 6) * (h.cloak > 0 ? 1 : 0), dt);
     }
   };

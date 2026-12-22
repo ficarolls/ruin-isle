@@ -35,7 +35,11 @@ export function makeTrails() {
   return {
     mesh,
     /** tips: the two corners now; strength: 0 to 1 (an open cloak at speed); dt: seconds of this picture. */
+    /** Forgets the way, as the hero is put somewhere else. */
+    reset() { ways[0].length = ways[1].length = 0; shown = 0; mesh.visible = false; },
     update(tips, strength, dt) {
+      // A corner that jumped (a retry, a return from the sea) starts a new way instead of drawing across the map.
+      if (ways[0].length && ways[0][0].distanceToSquared(tips[0]) > 4) this.reset();
       shown += (strength - shown) * (1 - Math.exp(-(dt || 0) * 5));
       if (shown < .01 && strength === 0) {
         mesh.visible = false;
@@ -43,15 +47,16 @@ export function makeTrails() {
         return;
       }
       if (!(dt > 0)) return;
-      // A new point about every 30 ms, so the ribbon is about as long in time on any screen.
+      // A new point about every 45 ms, so the ribbon is about as long in time on any screen.
       spacing += dt;
       const add = spacing >= .045 || !ways[0].length;
-      if (add) spacing = 0;
+      if (add) spacing = Math.max(0, spacing - .045);
       const k = ways[0].length ? 1 - Math.exp(-dt * 10) : 1;
       for (let r = 0; r < 2; r++) {
         const way = ways[r];
         smooth[r].lerp(tips[r], k);
-        if (add) way.unshift(smooth[r].clone());
+        // A point that falls off the end is used again: no new vectors while he flies.
+        if (add) way.unshift(way.length >= POINTS ? way.pop().copy(smooth[r]) : smooth[r].clone());
         else way[0].copy(smooth[r]);
         if (way.length > POINTS) way.length = POINTS;
       }

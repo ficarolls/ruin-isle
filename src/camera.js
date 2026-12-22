@@ -14,7 +14,7 @@ export function createCamera() {
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
-  let glide = 0, aloft = 0, rise = 0, roll = 0, turnAt = null;
+  let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   let portrait = false, place, ground, foot = 0, tall = 1;
   return {
@@ -38,6 +38,7 @@ export function createCamera() {
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
       spread = foe = squeeze = vista = glide = aloft = rise = roll = 0;
+      risen = false;
       turnAt = null;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
@@ -72,7 +73,7 @@ export function createCamera() {
       // The eye leans into a glider's turn, a little; never with reduced motion.
       const heading = Math.atan2(h.fx, h.fz), turning = turnAt === null || !(dt > 0) ? 0 : wrap(heading - turnAt) / dt;
       turnAt = heading;
-      roll = ease(roll, calm ? 0 : clamp(-turning * .05, -.09, .09) * glide, 4, dt);
+      roll = calm ? 0 : ease(roll, clamp(-turning * .05, -.09, .09) * glide, 4, dt);
       if (!hand) {
         // Swings behind your run, most when you run across the picture, not at all when you run at it.
         const pace = Math.hypot(h.vx, h.vz);
@@ -104,8 +105,10 @@ export function createCamera() {
       }
       squeeze = ease(squeeze, Math.max(0, climb - pitch), 5, dt);
       // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.
-      rise = ease(rise, glide > .3 && free < length * .6 ? 1 : 0, 4, dt);
-      const high = Math.max(pitch + squeeze, aloft * 10 * RAD) + rise * 30 * RAD;
+      // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
+      risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
+      rise = ease(rise, risen ? 1 : 0, 4, dt);
+      const high = Math.min(75 * RAD, (aloft > 0 ? Math.max(pitch + squeeze, aloft * 10 * RAD) : pitch + squeeze) + rise * 30 * RAD);
       const cp = Math.cos(high), dx = -Math.sin(yaw) * cp, dy = Math.sin(high), dz = -Math.cos(yaw) * cp;
       offset.set(dx, dy, dz);
       const limit = place.clip(pivot, offset, length, run);
@@ -119,7 +122,8 @@ export function createCamera() {
       camera.position.copy(pivot).add(offset);
       // The hero stands a little below the middle so that the land ahead has the picture.
       look.copy(pivot);
-      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6;
+      // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
+      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2;
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);

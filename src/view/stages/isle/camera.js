@@ -35,7 +35,8 @@ export const camera = {
   clip(pivot, direction, length, run) {
     for (let s = .4; s < length; s += .3) {
       const x = pivot.x + direction.x * s, y = pivot.y + direction.y * s, z = pivot.z + direction.z * s;
-      if (inside(x, y, z, run.tick)) return Math.max(1.6, s - .4);
+      // Close in front of a post or a deck rather than behind it: a hidden hero is worse than a near one.
+      if (inside(x, y, z, run.tick)) return Math.max(.8, s - .4);
     }
     return length;
   }
