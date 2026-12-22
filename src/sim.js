@@ -701,6 +701,8 @@ function isleVertical(run, at) {
     return true;
   }
   hero.y = y;
+  // Down over the sea he goes under and stays there until the retry, out of sight.
+  if (run.status !== 'play' && !under && hero.y < level.sea - 2) Object.assign(hero, { y: level.sea - 2, vy: 0 });
   if (run.status === 'play' && !under && hero.y < level.sea - tuning.fall.depth) {
     Object.assign(hero, { state: 'fallen', stateTick: 0, haste: 0, cloak: 0 });
     at.events.push({ type: 'fell', ...position(hero), water: true });
@@ -726,7 +728,11 @@ function isleBack(run, events) {
   let { x, z, y, support } = hero.safe;
   const s = floor(run, x, z, y);
   // Its support gone or moved: the part's own anchor, which always stands.
-  if (!s || s.id !== support || Math.abs(s.y - y) > 1e-6) ({ x, z, y } = level.anchor(run.part));
+  if (!s || s.id !== support || Math.abs(s.y - y) > 1e-6) {
+    ({ x, z, y } = level.anchor(run.part));
+    // The anchor is the new safe place too: the old one stood on what is gone.
+    hero.safe = { x, z, y, support: floor(run, x, z, y)?.id ?? 0 };
+  }
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false, top: y, cloak: 0,
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
   dropPresses(run);
@@ -840,7 +846,11 @@ export const ISLE_PHASES = {
   parts(run, at) {
     // Pushed by a body or a blow on the ground: the feet find their support again, as the old step does.
     const { hero } = run;
-    if (!hero.air && (hero.x !== at.x || hero.z !== at.z)) isleVertical(run, at);
+    if (!hero.air && (hero.x !== at.x || hero.z !== at.z)) {
+      // Only the step up or down: a drop waits for the next tick, which starts the fall as a walk off an edge does.
+      const under = floor(run, hero.x, hero.z, hero.y);
+      if (under && Math.abs(hero.y - under.y) <= STEP_UP + 1e-9) Object.assign(hero, { y: under.y, on: under.id });
+    }
     takeHearts(run, at.events);
     levelOf(run).update(run, at.events);
   },

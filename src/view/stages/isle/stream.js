@@ -11,9 +11,9 @@
 // the moment it arrives. The old full picture goes when the new one is ready, so the peak is one full and one loading.
 
 export function createStream({ load, drop, show, settle = 600, retry = 4000, keep = 1500 }) {
-  let wanted = null, since = 0, loading = null, full = null, picture = null, failedAt = -Infinity, failed = null, leftAt = null;
-  // A failure is timed from the first update after it, not from when its load began.
-  let freshFailure = false;
+  let wanted = null, since = 0, loading = null, full = null, picture = null, leftAt = null;
+  // Each part's last failure, timed from the first update after it, not from when its load began.
+  const failedAt = new Map(), fresh = new Set();
   let ticket = 0;
   const stream = {
     get full() { return full; },
@@ -25,7 +25,8 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
       since = now;
     },
     update(now) {
-      if (freshFailure) { failedAt = now; freshFailure = false; }
+      for (const part of fresh) failedAt.set(part, now);
+      fresh.clear();
       // The full picture of a part the hero left stays a moment, so a step back over the border keeps it.
       if (full && wanted !== full) {
         leftAt ??= now;
@@ -34,7 +35,7 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
       // One load at a time: one wanted after it waits for it, and the late one is dropped as it comes.
       if (!wanted || wanted === full || loading) return;
       if (now - since < settle) return;
-      if (failed === wanted && now - failedAt < retry) return;
+      if (now - (failedAt.get(wanted) ?? -Infinity) < retry) return;
       start(wanted);
     },
     /** Lets everything go, as the stage is disposed. */
@@ -65,14 +66,13 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
       if (picture) drop(picture);
       picture = next;
       full = part;
-      failed = null;
+      failedAt.delete(part);
       leftAt = null;
       show(part, next);
     }, () => {
       if (mine !== ticket) return;
       loading = null;
-      failed = part;
-      freshFailure = true;
+      fresh.add(part);
     });
   }
 

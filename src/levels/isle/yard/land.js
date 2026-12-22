@@ -81,6 +81,8 @@ export function moving(t) {
   }
   return list;
 }
+/** The same at any time, fractions of a tick too, never kept: what the picture draws between two ticks. */
+export const movingAt = t => place(t);
 function place(t) {
   const deckTop = lift(t, LIFTS.deck), towerTop = lift(t, LIFTS.tower), ferry = lift(t, LIFTS.ferry);
   return [

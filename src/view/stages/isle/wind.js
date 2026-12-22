@@ -23,7 +23,7 @@ export function makeWind({ shared }) {
     uAmount: { value: 0 }, uSpeed: { value: 0 }
   };
   const material = new THREE.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
 attribute vec4 aSeed; uniform vec3 uHero, uDir; uniform float uTime, uSpeed;
 varying float vAlpha, vAcross;

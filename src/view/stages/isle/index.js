@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createRun, step } from '../../../sim.js';
 import { LEVELS } from '../../../levels/index.js';
 import { floor as support } from '../../../levels/ground.js';
-import { GROUND, HEARTH, POOL, SEA, WARM, moving } from '../../../levels/isle/yard/land.js';
+import { GROUND, HEARTH, POOL, SEA, WARM, moving, movingAt } from '../../../levels/isle/yard/land.js';
 import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
@@ -216,7 +216,7 @@ void main() {
       lastHeroY = run.hero.y;
       // Platforms where they are in this very picture, between two ticks.
       const t = run.tick - 1 + (mix ?? 1);
-      moving(t).forEach((p, i) => place(lifts[i], p));
+      movingAt(t).forEach((p, i) => place(lifts[i], p));
       const part = isle.partAt(run.hero.x, run.hero.z);
       stream.want(part, time * 1000);
       stream.update(time * 1000);

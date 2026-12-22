@@ -42,13 +42,15 @@ export function glide(run, level, input, events) {
     hero.folded = true;
     if (hero.state === 'move') run.buffer.strike = run.buffer.dash = false;
   }
-  const open = level.rules.glide && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && !!run.buttons.jumpHeld && !hero.folded;
+  const open = level.rules.glide && run.status === 'play' && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && !!run.buttons.jumpHeld && !hero.folded;
   if (!open) {
     if (hero.cloak) events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
     hero.cloak = 0;
     return false;
   }
   if (!hero.cloak) {
+    // A press older than the cloak is forgotten: only one made in the glide folds it.
+    run.buffer.strike = false;
     hero.glideSpeed = Math.hypot(hero.vx ?? 0, hero.vz ?? 0);
     events.push({ type: 'cloak', open: true, x: hero.x, z: hero.z, y: hero.y });
   }

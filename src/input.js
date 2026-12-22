@@ -174,7 +174,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       button.dataset.down = '';
       thumbs[name]?.add(e.pointerId);
     });
-    for (const end of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(end, e => {
+    for (const end of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) button.addEventListener(end, e => {
       thumbs[name]?.delete(e.pointerId);
       if (!thumbs[name]?.size) delete button.dataset.down;
     });

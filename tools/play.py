@@ -411,7 +411,7 @@ class Hands:
             axis = math.copysign(.18 + .78 * math.sqrt(speed), turn) if turn else 0
             running = 'run' in hold and bool(x or z)
             if self.pad_running and not running:
-                self.pad_input()
+                self.pad_input(taps=('jump',) if 'glide' in hold else ())
                 self.page.evaluate('() => __lab.advance(0)')
             self.pad_running = running
             held = (*tap, 'run') if running else tuple(tap)
