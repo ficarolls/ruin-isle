@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
-import { BRIDGE, COURT, GUARDIAN, PILLARS, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, COURT, GUARDIAN, PILLARS, ground as land } from '../../../levels/vigil/land.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -16,6 +16,8 @@ const RAD = Math.PI / 180;
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null, aim: null };
 const caughtPose = {}, finishShotPose = {};
+// A conservative sphere around the kneeling and bowing stone rig, including the mantle.
+const finishBounds = new THREE.Sphere(new THREE.Vector3(GUARDIAN.x, GUARDIAN.y + 4.5, GUARDIAN.z), 8.2);
 const fightFoe = run => run.enemies.find(e => e.type === (run.stepName === 'colossus' ? 'colossus' : 'shadow')) ?? null;
 const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 8.6, lens: 64, pitch: -4 * RAD } };
 const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70, pitch: 24 * RAD } };
@@ -163,6 +165,19 @@ function allowCut(run, key, want) {
   return want;
 }
 
+// Angular clearance of the hammer from the court fires, including the bowls' width.
+function fireClearance(x, z, hx, hz) {
+  const dx = hx - x, dz = hz - z, distance = Math.hypot(dx, dz);
+  let clearance = Infinity;
+  for (const b of BRAZIERS) {
+    const bx = b.x - x, bz = b.z - z, depth = bx * dx + bz * dz;
+    if (depth <= 0) continue;
+    const gap = Math.abs(bx * dz - bz * dx) / distance;
+    clearance = Math.min(clearance, (gap - b.r) / Math.hypot(bx, bz));
+  }
+  return clearance;
+}
+
 export function vigilShot(run, rig, hero, real, calm) {
   const shot = rig.shot, portrait = rig.camera.aspect < 1;
   const foe = run.stepName === 'colossus' || run.stepName === 'king' ? fightFoe(run) : null;
@@ -173,11 +188,17 @@ export function vigilShot(run, rig, hero, real, calm) {
     if (foe.state === 'finish') {
       const t = foe.stateTick, pose = finishPose(run, hero, 0, finishShotPose);
       const fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw);
-      const side = portrait ? 7.8 : 5.6;
-      shot.at.set(pose.x - fx * 2.7 - fz * side, pose.y + 1.6, pose.z - fz * 2.7 + fx * side);
-      shot.to.set(pose.x + fx * 1.7, pose.y + 1.45, pose.z + fz * 1.7);
-      shot.lens = portrait ? 80 : 63;
-      want = smoothstep(12, 32, t) * (1 - smoothstep(62, 82, t));
+      const side = ((run.story.guardian.from ?? hero).z < GUARDIAN.z ? 1 : -1) * (portrait ? 10.5 : 8.5);
+      shot.at.set(pose.x - fx * 3.5 - fz * side, pose.y + 1.45, pose.z - fz * 3.5 + fx * side);
+      // If the leap comes in from an unusual angle, keep the eye on the square side of the stone.
+      if (finishBounds.containsPoint(shot.at)) {
+        const { center, radius } = finishBounds;
+        shot.at.x = center.x - Math.sqrt(radius ** 2 - (shot.at.y - center.y) ** 2 - (shot.at.z - center.z) ** 2) - .2;
+      }
+      const brow = pose.brow;
+      shot.to.set((pose.x + brow.x) * .5, (pose.y + 1.25 + brow.y) * .5, (pose.z + brow.z) * .5);
+      shot.lens = (portrait ? 55 : 42) + (portrait ? 22 : 12) * (1 - smoothstep(30, 48, t));
+      want = smoothstep(12, 32, t) * (1 - smoothstep(62, 92, t));
       key = 'finish';
     }
   } else if (foe?.type === 'shadow') {
@@ -194,10 +215,26 @@ export function vigilShot(run, rig, hero, real, calm) {
       const catching = foe.state === 'catch';
       if (catching && gap > 14) { shot.on = 0; return; }
       const focusGap = gap;
-      const side = fx > 0 ? 1 : -1, back = Math.max(portrait ? 12 : 8, Math.min(22, focusGap * (portrait ? 1.5 : .85)));
+      let side = fx > 0 ? 1 : -1, along = 3;
+      const back = Math.max(portrait ? 12 : 8, Math.min(22, focusGap * (portrait ? 1.5 : .85)));
       const mx = foe.x + fx * focusGap * .5, mz = foe.z + fz * focusGap * .5;
       const bottom = Math.min(y, hero.y), top = Math.max(y + 5.7, hero.y + 2.1);
-      shot.at.set(mx + fx * 3.0 - fz * side * back, (bottom + top) * .5 - .9, Math.max(COURT.north + .8, mz + fz * 3.0 + fx * side * back));
+      if (catching) {
+        // The raised hammer is behind the Keeper at close range, or in the King's right hand from afar.
+        const near = closeCatch(run, foe), reach = near ? gap + 1.1 : 2.1, hand = near ? 0 : .9;
+        const hx = foe.x + fx * reach - fz * hand, hz = foe.z + fz * reach + fx * hand;
+        const clearance = (s, a) => fireClearance(mx + fx * a - fz * s * back,
+          Math.max(COURT.north + .8, mz + fz * a + fx * s * back), hx, hz);
+        let best = clearance(side, along);
+        if (best < .12) {
+          const preferred = side;
+          for (const a of [3, 5, 1]) for (const s of [preferred, -preferred]) {
+            const gap = clearance(s, a);
+            if (gap > best) { best = gap; along = a; side = s; }
+          }
+        }
+      }
+      shot.at.set(mx + fx * along - fz * side * back, (bottom + top) * .5 - .9, Math.max(COURT.north + .8, mz + fz * along + fx * side * back));
       shot.to.set(mx, (bottom + top) * .5, mz);
       shot.lens = portrait ? 78 : 57;
       want = smoothstep(0, catching ? 12 : 16, t) * (1 - smoothstep(catching ? 57 : foe.stateTicks - 12, foe.stateTicks, t));

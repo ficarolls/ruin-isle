@@ -38,6 +38,7 @@ export function finishPose(run, hero, mix = 0, out = scratchPose) {
   out.y = ay + (by - ay) * k + (k < 1 ? Math.sin(Math.PI * k) * 2.6 : 0);
   out.z = az + (bz - az) * k;
   out.yaw = yaw;
+  out.brow = brow;
   out.clip = t < 120 ? 'Smash' : 'Idle';
   out.moment = t < 59 ? .06 + .26 * smoothstep(4, 59, t) : t < 120 ? .32 + .68 * smoothstep(59, 120, t) : 0;
   out.weapon = t < 120 ? 'hammer' : 'sword';

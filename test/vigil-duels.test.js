@@ -21,7 +21,7 @@ import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { makeColossus } from '../src/view/colossus.js';
 import { makeFoes } from '../src/view/foes.js';
-import { awake, COURT, GUARDIAN, STATUES, SQUARE, PILLARS, ground } from '../src/levels/vigil/land.js';
+import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, PILLARS, ground } from '../src/levels/vigil/land.js';
 import { easePillars, layStatues, makeFightCracks, makeRuin } from '../src/view/stages/vigil/state.js';
 import { createCamera } from '../src/camera.js';
 import { camera as vigilCamera, finishPose, heroPose, vigilShot } from '../src/view/stages/vigil/camera.js';
@@ -775,6 +775,50 @@ test('the forged hammer meets the brow in the real leap pose from different star
   }
 });
 
+test('the finish eye stays clear of the guardian and frames the Keeper, hammer and brow at impact', async () => {
+  const keeper = await makeHero(await loadRig('keeper'), null, () => 0, async () => {});
+  const view = makeColossus(await loadGuardian());
+  for (const [w, h] of [[1280, 720], [390, 844]]) {
+    for (const [x, z, yaw] of [[0, 0, GUARDIAN.yaw], [10, -4, GUARDIAN.yaw], [11, 4, GUARDIAN.yaw], [14.48, 1.18, -1.87]]) {
+      const run = make('colossus'), enemy = foe(run), hero = run.hero;
+      Object.assign(hero, { x, z, y: 0, vx: 0, vz: 0, fx: Math.sin(yaw + Math.PI), fz: Math.cos(yaw + Math.PI) });
+      run.story.guardian.from = { x, y: 0, z };
+      Object.assign(enemy, { state: 'kneel', stateTicks: 240, fx: Math.sin(yaw), fz: Math.cos(yaw) });
+      view.reset(); keeper.reset();
+      view.group.position.set(enemy.x, GUARDIAN.y, enemy.z);
+      view.group.rotation.y = yaw;
+      view.update(enemy, 0, 46, run);
+      const rig = createCamera();
+      rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.reset(hero);
+      for (let i = 0; i < 60; i++) rig.update(run, x, 0, z, 1 / 60, true);
+      Object.assign(enemy, { state: 'finish', stateTicks: 150 });
+      for (let t = 0; t <= 92; t++) {
+        enemy.stateTick = t;
+        advance(run, 1);
+        const eye = rig.camera;
+        vigilShot(run, rig, hero, 1 / 60, true);
+        rig.update(run, x, 0, z, 1 / 60, true);
+        view.update(enemy, 1 / 60, t, run);
+        keeper.update(run, x, 0, z, 1 / 60, 1 / 60, 0, heroPose(run, hero, 0, keeper));
+        if (t % 10 !== 0 || rig.shot.on === 0) continue;
+        const label = `${w}x${h}, from ${x},${z}, tick ${t}`;
+        const bounds = new THREE.Box3().setFromObject(view.group, true).getBoundingSphere(new THREE.Sphere());
+        assert.ok(!bounds.containsPoint(eye.position), `${label}: eye inside guardian bounds`);
+        if (t !== 60) continue;
+        assert.equal(rig.shot.on, 1);
+        const { uBrow } = view.uniforms;
+        const brow = new THREE.Vector3(uBrow.value.x, uBrow.value.y, uBrow.value.z);
+        const head = keeper.bones.mixamorigHead.getWorldPosition(new THREE.Vector3());
+        for (const p of [keeper.group.position, head, keeper.hammer.node.localToWorld(keeper.hammer.head.clone()), brow]) {
+          assert.ok(p.clone().applyMatrix4(eye.matrixWorldInverse).z < 0, `${label}: ${p.toArray()} behind the eye`);
+          const q = p.clone().project(eye);
+          assert.ok(q.toArray().every(v => Math.abs(v) < 1), `${label}: ${q.toArray()} outside the frame`);
+        }
+      }
+    }
+  }
+});
+
 test('the King closes on the real hammer head both in reach and when it flies into his hand', async () => {
   const keeper = await makeHero(await loadRig('keeper'), null, () => 0, async () => {});
   const king = makeShadow(await loadRig('shadow'), () => 0, () => {}, keeper.hammer);
@@ -810,6 +854,39 @@ test('the King closes on the real hammer head both in reach and when it flies in
       b.fromBufferAttribute(positions, indices.getX(i + 1));
       c.fromBufferAttribute(positions, indices.getX(i + 2));
       assert.ok(b.sub(a).cross(c.sub(a)).dot(a.sub(center)) > 0, 'the visible face points out of the ribbon');
+    }
+  }
+});
+
+test('the court catch keeps the real hammer clear of the brazier flames', async () => {
+  const keeper = await makeHero(await loadRig('keeper'), null, () => COURT.y, async () => {});
+  const king = makeShadow(await loadRig('shadow'), () => COURT.y, () => {}, keeper.hammer);
+  for (const [gap, yaw] of [[1.8, -.8], [1.8, .8], [4, -.4]]) {
+    const run = quietKing(), enemy = foe(run), hero = run.hero;
+    Object.assign(enemy, { state: 'catch', stateTicks: 70, x: 0, z: -60 });
+    Object.assign(hero, { x: Math.sin(yaw) * gap, z: enemy.z + Math.cos(yaw) * gap, y: COURT.y });
+    keeper.reset(); king.reset();
+    king.group.position.set(enemy.x, COURT.y, enemy.z);
+    const eye = new THREE.PerspectiveCamera(57, 1280 / 720, .1, 1400);
+    const shot = { at: new THREE.Vector3(), to: new THREE.Vector3() }, rig = { camera: eye, shot };
+    for (let t = 0; t <= 38; t++) {
+      enemy.stateTick = t;
+      keeper.update(run, hero.x, hero.y, hero.z, 1 / 60, 1 / 60, 0, heroPose(run, hero));
+      king.update(enemy, 1 / 60, t, run);
+      if (t !== 24 && t !== 38) continue;
+      vigilShot(run, rig, hero, 1 / 60, true);
+      const caught = king.world.getObjectByName('Caught hammer');
+      const head = (caught.visible ? caught : keeper.hammer.node).localToWorld(keeper.hammer.head.clone());
+      const ray = head.clone().sub(shot.at);
+      for (const b of BRAZIERS) {
+        // The flame card faces the eye, from the rim up 2.85 m, and is 1.5 m wide (vigil/fire.js).
+        const base = new THREE.Vector3(b.x, COURT.y + 2.45, b.z).sub(shot.at);
+        const normal = base.clone().setY(0).normalize(), depth = base.dot(normal) / ray.dot(normal);
+        if (depth <= 0) continue;
+        const p = ray.clone().multiplyScalar(depth).sub(base);
+        const across = p.dot(new THREE.Vector3(normal.z, 0, -normal.x));
+        assert.ok(Math.abs(across) > 1 || p.y < -.25 || p.y > 3.1, `${gap}, ${yaw}, tick ${t}: fire over hammer`);
+      }
     }
   }
 });
