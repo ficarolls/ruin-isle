@@ -62,6 +62,18 @@ export const TUNING = {
     waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
     wave: 2400, pause: 120, spawnGap: 4, bridge: 2400, enter: 3, passage: 180
   },
+  // The Keeper of the prologue: times are wind-up, contact and recovery in ticks; freeze is the hit-stop of a blow that lands.
+  keeper: {
+    slash: { times: [5, 6, 9], damage: 10, reach: 2.6, arc: 140, freeze: 3 },
+    whirl: { times: [8, 8, 14], damage: 14, reach: 3.4, freeze: 4 },
+    smash: { times: [13, 4, 24], damage: 22, reach: 3, ahead: 1.2, freeze: 7 },
+    // after: how many ticks after a roll a strike still lunges; tip: how far the spear reaches past the body.
+    lunge: { times: [5, 18, 14], damage: 14, length: 7, width: .8, tip: 1.2, freeze: 3, after: 12 },
+    // hang: ticks the hammer is raised in the air; drop: the speed of the fall in m/s.
+    plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
+    // hits: landed blows and kills that fill it; burns: the foes it ends; stagger: how long the others reel.
+    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 10, hits: 14, burns: ['husk'], stagger: 50 }
+  },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },
   meadow: { heartChance: .33 },

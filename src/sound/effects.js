@@ -403,6 +403,10 @@ export const SOUNDS = {
   horde: null, // So does each wave of the vigil's crowd.
   glint: sound(e => glints[e.move] ?? glints.claw, 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
+  // The Keeper's arsenal. Its blows speak in `swing` and `hit`; these wait for their own sounds.
+  power: null, dawnReady: null, lost: null,
+  dropped: null, // A blow cut short by a lost power: the King's grab speaks for it.
+  reel: null, // The Dawn's light speaks for the foes it staggers.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   windup: null, // The audible blade starts with the swing.
   won: null, // The stage handles the ending cue.
