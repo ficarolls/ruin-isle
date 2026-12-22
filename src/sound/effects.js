@@ -349,7 +349,7 @@ Object.assign(RECIPES, {
   glintPounce: low(.3, function* (_, s) { s.tone('sine', 170, 320, 0, .22, .26, .02); yield; s.hush(500, 1800, 1, .05, .22, .24, .03); }),
   glintCleave: effect(.26, function* (_, s) { s.tone('triangle', 1320, 1180, 0, .16, .24, .002); s.tone('sine', 660, 590, 0, .1, .22, .002); }),
   glintThrust: effect(.2, function* (_, s) { s.hush(1400, 6200, 3, 0, .3, .18, .01); }),
-  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .05); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); })
+  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .008); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); })
 });
 const glints = { claw: 'glintClaw', flurry: 'glintFlurry', pounce: 'glintPounce', cleave: 'glintCleave', thrust: 'glintThrust', spin: 'glintSpin' };
 
