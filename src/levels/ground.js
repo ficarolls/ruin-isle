@@ -1,13 +1,13 @@
 import { ground as meadow } from './meadow/land.js';
 import { ground as temple } from './temple/land.js';
 import { ground as vigil } from './vigil/land.js';
+import { isle } from './isle/index.js';
 
-export const grounds = { meadow, temple, vigil };
+export const grounds = { meadow, temple, vigil, isle };
 
 export const groundOf = run => grounds[run.level];
 
-/** A step up to this height is walked, and a drop down to it too; more is a jump or a fall. */
-export const STEP_UP = .5;
+export { STEP_UP } from '../space.js';
 
 /**
  * The support under (x, z) for feet at height y: `{ y, id, move }`, or null when there is none.

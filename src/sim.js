@@ -1,5 +1,6 @@
 import { STRIDE } from './geometry.js';
-import { groundOf } from './levels/ground.js';
+import { STEP_UP, floor, groundOf } from './levels/ground.js';
+import { glide, glideFall } from './glide.js';
 import { LEVELS, levelOf } from './levels/index.js';
 import { CARDS } from './cards.js';
 import { dropPresses, heal } from './script.js';
@@ -14,14 +15,16 @@ export { dropPresses };
 export const DT = 1 / 60;
 
 function heroAt(run, from) {
-  const level = levelOf(run), place = level.start(run.stepName, from);
-  const y = level.height(place.x, place.z);
+  const level = levelOf(run), place = level.start(run.stepName, from, run);
+  const y = place.y ?? level.height(place.x, place.z);
   const maxHearts = run.tuning.hero.hearts + (run.cards.includes('heart') ? run.tuning.cards.heart : 0);
   return {
     ...place, px: place.x, pz: place.z, vx: 0, vz: 0, hearts: maxHearts, maxHearts, immune: 0, ward: 0,
     y, py: y, vy: 0, air: 0, leap: false, airDash: false, haste: 0, roll: false, safe: position(place),
     state: 'move', stateTick: 0, strikeIndex: 0, strikePhase: 'windup', dashCooldown: 0, ramp: 0,
-    touched: [], windSent: false, dashSafe: position(place)
+    touched: [], windSent: false, dashSafe: position(place),
+    // On the isle: the support under the feet, the highest point since the last one, the ticks of open cloak.
+    ...(level.isle ? { on: 0, top: y, cloak: 0, glideSpeed: 0, folded: false, safe: { x: place.x, z: place.z, y, support: 0 } } : {})
   };
 }
 
@@ -269,8 +272,9 @@ export function groundDashStride(run, point, dx, dz, stride) {
   const count = Math.ceil(stride / STRIDE);
   let hit = false, blocked = false;
   for (let i = 0; i < count; i++) {
-    const next = slide(position(point), dx / count, dz / count, tuning.hero.radius, gates, solids);
-    if (hole(next.x, next.z, run)) {
+    const from = levelOf(run).isle ? { ...position(point), y: point.y ?? run.hero.y } : position(point);
+    const next = slide(from, dx / count, dz / count, tuning.hero.radius, gates, solids);
+    if (hole(next.x, next.z, run) || levelOf(run).isle && edge(run, point, next)) {
       blocked = true;
       break;
     }
@@ -279,6 +283,12 @@ export function groundDashStride(run, point, dx, dz, stride) {
   }
   point.hit = hit;
   return blocked || hit && distance(point, intended) > 1e-7;
+}
+
+/** On the isle a roll or a lunge stops at an edge: where the next support is gone or more than half a step down. */
+function edge(run, from, to) {
+  const y = from.y ?? run.hero.y, under = floor(run, to.x, to.z, y);
+  return !under || y - under.y > STEP_UP + 1e-9;
 }
 
 export const dashCooldown = run => run.cards.includes('fleet') ? run.tuning.cards.fleetCooldown : run.tuning.dash.cooldown;
@@ -636,34 +646,163 @@ function takeHearts(run, events) {
  */
 export const ISLE_STEP = ['input', 'carry', 'hero', 'foes', 'heroBlows', 'toys', 'foeBlows', 'harm', 'parts', 'marks'];
 const fromLevel = name => (run, at) => levelOf(run).phases?.[name]?.(run, at);
+
+/** Heights of a fall on the isle: up to 9 m is nothing, up to 18 m two hearts, more is the end. 9 and 18 are the milder side. */
+export const FALL = { safe: 9, hurt: 18, hearts: 2, fastest: 40 };
+
+/** A fall ends: its height runs from the highest point since the last support. */
+function fallHarm(run, height, events) {
+  if (height <= FALL.safe + 1e-9 || !levelOf(run).rules.hearts) return;
+  const { hero } = run;
+  hero.way = 'fall';
+  if (height <= FALL.hurt + 1e-9) {
+    hero.hearts = Math.max(0, hero.hearts - FALL.hearts);
+    events.push({ type: 'hurt', way: 'fall', amount: FALL.hearts, ...position(hero) });
+    if (hero.hearts) return;
+  } else hero.hearts = 0;
+  down(run, events);
+}
+
+/** The hero's height on the isle: supports of every height, swept landings, the cloak, the sea. Returns a landing. */
+function isleVertical(run, at) {
+  const { hero, tuning } = run, level = levelOf(run), g = gravity(tuning.jump) / DT / DT;
+  if (hero.state === 'held') return false;
+  const under = floor(run, hero.x, hero.z, hero.y);
+  if (!hero.air && !hero.vy) {
+    if (under && hero.y - under.y <= STEP_UP + 1e-9) {
+      Object.assign(hero, { y: under.y, on: under.id, top: under.y });
+      return false;
+    }
+    // Walked over an edge: the fall begins here.
+    Object.assign(hero, { air: 1, vy: 0, on: null, top: hero.y });
+  }
+  // A dash in the air keeps its height.
+  if (hero.state === 'dash' && hero.airDash) { hero.air++; return false; }
+  const speed = hero.vy;
+  hero.top = Math.max(hero.top ?? hero.y, hero.y);
+  const y = hero.y + speed * DT;
+  hero.vy = hero.cloak ? glideFall(run, level, g) : Math.max(-FALL.fastest, speed - g * DT);
+  hero.air++;
+  if (hero.state === 'fallen') { hero.y = y; return false; }
+  // Swept: the support found from the height before this tick catches a body that would pass through it.
+  if (speed <= 0 && under && y <= under.y + 1e-9) {
+    const height = hero.top - under.y;
+    Object.assign(hero, { y: under.y, vy: 0, air: 0, leap: false, airDash: false, on: under.id, top: under.y, cloak: 0 });
+    at.events.push({ type: 'land', ...position(hero), y: under.y, hard: speed < -tuning.jump.hard, height });
+    fallHarm(run, height, at.events);
+    return true;
+  }
+  hero.y = y;
+  if (!under && hero.y < SEA_FACE(level) - tuning.fall.depth) {
+    Object.assign(hero, { state: 'fallen', stateTick: 0, haste: 0, cloak: 0 });
+    at.events.push({ type: 'fell', ...position(hero), water: true });
+  }
+  return false;
+}
+const SEA_FACE = level => level.sea ?? 0;
+
+/** The safe place on the isle: on the land or a support fixed for good, with support all round. */
+function isleSafe(run) {
+  const { hero } = run, { margin } = run.tuning.fall, level = levelOf(run);
+  if (hero.air || hero.state !== 'move' && hero.state !== 'strike' || !level.fixedSupport(hero.on)) return;
+  const all = [[0, 0], [margin, 0], [-margin, 0], [0, margin], [0, -margin]].every(([dx, dz]) => {
+    const s = floor(run, hero.x + dx, hero.z + dz, hero.y);
+    return s && Math.abs(s.y - hero.y) <= STEP_UP;
+  });
+  if (all) hero.safe = { x: hero.x, z: hero.z, y: hero.y, support: hero.on };
+}
+
+/** Back from the sea: to the safe place if its support still holds, else to the part's anchor. */
+function isleBack(run, events) {
+  const { hero } = run, level = levelOf(run);
+  let { x, z, y, support } = hero.safe;
+  const s = floor(run, x, z, y);
+  if (!s || s.id !== support || Math.abs(s.y - y) > 1e-6) ({ x, z, y } = run.parts[run.part]?.anchor ?? level.anchor(run.part));
+  Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false, top: y, cloak: 0,
+    immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
+  dropPresses(run);
+  events.push({ type: 'back', x, z });
+  if (level.rules.hearts && !--hero.hearts) down(run, events);
+}
+
+/** Foes stand on supports too; one thrown over an edge falls, and into the sea it is gone. */
+function foesFall(run, at) {
+  const level = levelOf(run), g = gravity(run.tuning.jump) / DT / DT;
+  for (const e of run.enemies) {
+    if (e.state === 'dead') continue;
+    e.y ??= floor(run, e.x, e.z, Infinity)?.y ?? 0;
+    const under = floor(run, e.x, e.z, e.y);
+    if (!e.vy && under && e.y - under.y <= STEP_UP + 1e-9) { e.y = under.y; continue; }
+    const speed = e.vy ?? 0, y = e.y + speed * DT;
+    e.vy = Math.max(-FALL.fastest, speed - g * DT);
+    if (under && y <= under.y) { Object.assign(e, { y: under.y, vy: 0 }); continue; }
+    e.y = y;
+    if (!under && e.y < SEA_FACE(level) - 1) {
+      at.events.push({ type: 'fell', id: e.id, x: e.x, z: e.z, water: true });
+      damage(run, e, e.hp, at.events, { fall: true });
+    }
+  }
+}
+
 export const ISLE_PHASES = {
   input(run, at) {
+    levelOf(run).bind?.(run);
+    run.buttons.jumpHeld = Boolean(at.input.jumpHeld);
     if (run.status === 'play') readButtons(run, at.input);
     if (run.status === 'play') dropMove(run, at.events);
     if (run.freeze > 0) { run.freeze--; return false; }
     run.tick++;
     run.stats.ticks++;
+    if (run.status === 'down') {
+      const { hero } = run;
+      hero.stateTick++;
+      hero.py = hero.y;
+      if (hero.air) isleVertical(run, at);
+      if (++run.downTick >= run.tuning.stage.retry) {
+        run.status = 'play';
+        run.stepTick = 0;
+        at.events.push({ type: 'retry', step: run.stepName });
+        resetEncounter(run, at.events);
+      }
+      return false;
+    }
     run.stepTick++;
     for (const name of Object.keys(run.gateTick)) run.gateTick[name]++;
   },
-  carry: fromLevel('carry'),
-  hero(run, at) {
+  /** A moving support carries its riders first; one pushed against a wall is moved out of it. */
+  carry(run, at) {
     const { hero } = run;
+    if (hero.air || !hero.on) return;
+    const under = floor(run, hero.x, hero.z, hero.y);
+    if (!under || under.id !== hero.on || !under.move) return;
+    hero.x += under.move.x;
+    hero.z += under.move.z;
+    hero.y = under.y;
+    const solids = levelOf(run).solids?.(run) ?? [];
+    groundOf(run).settle(hero, run.tuning.hero.radius, run.gates, solids);
+    if (hero.hit) at.events.push({ type: 'pushed', ...position(hero) });
+  },
+  hero(run, at) {
+    const { hero } = run, level = levelOf(run);
     if (hero.immune) hero.immune--;
     if (hero.dashCooldown) hero.dashCooldown--;
     Object.assign(hero, { px: hero.x, pz: hero.z, py: hero.y });
     if (hero.state === 'held') dropPresses(run);
-    at.firstActive = moveHero(run, at.input, at.events);
-    at.landed = moveVertical(run, at.events);
+    // An open cloak takes the stick to steer; the feet take nothing.
+    const gliding = hero.cloak > 0;
+    at.firstActive = moveHero(run, gliding ? { ...at.input, x: 0, z: 0 } : at.input, at.events);
+    if (hero.state !== 'fallen' && hero.state !== 'held') glide(run, level, at.input, at.events);
+    at.landed = isleVertical(run, at);
     if (run.buffer.jump && !at.landed) run.buffer.jump--;
     hero.vx = (hero.x - hero.px) / DT;
     hero.vz = (hero.z - hero.pz) / DT;
     if (run.status === 'play') hero.stateTick++;
-    keepSafe(run);
-    if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) backFromFall(run, at.events);
+    isleSafe(run);
+    if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) isleBack(run, at.events);
   },
   foes(run, at) {
     moveEnemies(run, at.events);
+    foesFall(run, at);
     run.solids = levelOf(run).solids?.(run) ?? [];
     passBodies(run);
   },

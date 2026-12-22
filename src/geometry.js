@@ -1,5 +1,6 @@
 // Shapes, noise and collision on a plane: nothing here knows a place.
 // Plane x/z, y up, 1 unit is about 1 m.
+import { TALL } from './space.js';
 
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -27,6 +28,9 @@ export const fbm = (x, z) => noise(x, z) * .55 + noise(x * 2.1 + 7, z * 2.1 - 3)
 export const STRIDE = .12;
 
 const solid = (c, gates) => !c.gate || !gates || gates[c.gate] !== 'open';
+// A solid with `low` and `high` stops only a body whose height it shares; one without them stops at every height.
+const above = (c, p) => (c.low !== undefined || c.high !== undefined) && p.y !== undefined &&
+  (p.y > (c.high ?? Infinity) || p.y + (p.tall ?? TALL) < (c.low ?? -Infinity));
 
 /** Collision for one place. `walk` is below zero where you may stand, `colliders` are the solid things on it. */
 export function makeGround({ walk, colliders }) {
@@ -36,7 +40,7 @@ export function makeGround({ walk, colliders }) {
     for (let pass = 0; pass < 4; pass++) {
       let moved = false;
       for (const list of extra ? [colliders, extra] : [colliders]) for (const c of list) {
-        if (!solid(c, gates)) continue;
+        if (!solid(c, gates) || above(c, p)) continue;
         if (c.box) {
           const dx = p.x - c.x, dz = p.z - c.z;
           const qx = clamp(dx, -c.hx, c.hx), qz = clamp(dz, -c.hz, c.hz);

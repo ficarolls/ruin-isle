@@ -536,7 +536,8 @@ export function separateHero(run) {
     const extra = [...run.solids, ...discs];
     const start = position(hero);
     settle(hero, radius, run.gates, extra);
-    const staticPoint = settle(position(hero), radius, run.gates, run.solids);
+    // The point keeps the hero's height: on the isle a solid stops only what shares its height.
+    const staticPoint = settle({ ...position(hero), y: hero.y }, radius, run.gates, run.solids);
     const overlap = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
     if (!overlap) Object.assign(hero, position(staticPoint));
     else {
@@ -546,7 +547,7 @@ export function separateHero(run) {
       for (let i = 0; i < 16; i++) {
         const angle = i * Math.PI / 8, gap = overlap.r + radius;
         const point = { x: overlap.x + Math.cos(angle) * gap, z: overlap.z + Math.sin(angle) * gap };
-        const legal = settle(position(point), radius, run.gates, run.solids);
+        const legal = settle({ ...position(point), y: hero.y }, radius, run.gates, run.solids);
         const travel = distance(start, point);
         if (travel >= best || distance(point, legal) > 1e-6 ||
           discs.some(disc => distance(point, disc) < disc.r + radius - 1e-6)) continue;

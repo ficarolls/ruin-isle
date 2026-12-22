@@ -5,6 +5,8 @@
 export const BLOW = { below: .5, above: 2.2 };
 /** A fire burns up to this far above its own floor. */
 export const FIRE = 1.5;
+/** A step up to this height is walked, and a drop down to it too; more is a jump or a fall. */
+export const STEP_UP = .5;
 /** How tall a body is when it does not say. */
 export const TALL = 1.8;
 
