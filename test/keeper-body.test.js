@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const FILE = new URL('../public/keeper.glb', import.meta.url);
-const WEAPONS = { KeeperSword: [-.085, .465], KeeperSpear: [-.24, .83], KeeperHammer: [-.24, .32] };   // grip to the ends, along +Y
+const WEAPONS = { KeeperSword: [-.085, .465], KeeperSpear: [-.24, .83], KeeperHammer: [-.24, .405] };   // grip to the ends, along +Y
 const CHAINS = ['FR', 'R', 'B', 'L', 'FL'];
 
 /** The Keeper's file without its picture: Node has nothing to decode one with. */

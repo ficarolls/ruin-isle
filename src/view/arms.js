@@ -13,8 +13,8 @@ export const weaponOf = hero => hero.state === 'strike' && hero.move ? hero.move
 
 /**
  * Where in its clip a blow stands, `f` ticks (with the fraction between ticks) after it began. The clip is bent so that
- * its contact (the table's hit..done) falls exactly on the record's active ticks: the wind-up reaches the contact
- * pose early and holds it (anticipation), the contact snaps through, the recovery settles out to `end`.
+ * its contact (the table's hit..done) falls exactly on the record's active ticks. The clips are made one frame a tick,
+ * their anticipation, snap and follow-through drawn in them, so each part plays straight through at the game's pace.
  * `f` counts from the start of the blow's first tick, so contact spans f = windup .. windup + active: in the picture
  * that is the hero's stateTick - 1 + mix. `rising`: a plunge still in the air (its strikePhase is 'windup').
  * Returns { clip, at } with `at` a share of the clip's length.
@@ -30,14 +30,14 @@ export function blowPhase(blows, move, f, rising = f < move.times[0]) {
   if (move.motion === 'plunge') f = Math.max(f, windup);
   if (f < windup) {
     const x = Math.max(0, f) / windup;
-    return { clip, at: b.hit * (1 - (1 - x) ** 2) };
+    return { clip, at: b.hit * x };
   }
   if (f < windup + active) {
     const x = (f - windup) / active;
-    return { clip, at: b.hit + (b.done - b.hit) * (1 - (1 - x) ** 1.6) };
+    return { clip, at: b.hit + (b.done - b.hit) * x };
   }
   const x = Math.min(1, (f - windup - active) / recovery);
-  return { clip, at: b.done + (b.end - b.done) * x ** .6 };
+  return { clip, at: b.done + (b.end - b.done) * x };
 }
 
 /**

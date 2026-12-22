@@ -545,21 +545,56 @@ def make_spear():
     return shaft
 
 
+HAMMER_HEAD = (.255, .405)          # the stone head along the shaft, from the grip: its middle is what strikes the ground
+
+
 def make_hammer():
+    """A great maul: a stone block three times the old one, bound in gold, cracked with fire on every side."""
+    lo, hi = HAMMER_HEAD
     def build(bm):
-        tube(bm, [(-.22, .013), (.22, .013)], n=6, mat=0)
-        tube(bm, [(-.24, .0), (-.23, .02), (-.20, .02)], n=6, mat=1)
-        for y in (-.17, -.06):
-            tube(bm, [(y - .01, .016), (y + .01, .016)], n=6, mat=1)
+        tube(bm, [(-.22, .017), (lo + .01, .017)], n=6, mat=0)
+        tube(bm, [(-.245, .0), (-.24, .026), (-.215, .026), (-.205, .018)], n=6, mat=1)       # pommel
+        for y in (-.15, -.02, .12):
+            tube(bm, [(y - .01, .021), (y + .01, .021)], n=6, mat=1)
+        tube(bm, [(lo - .035, .024), (lo - .005, .03), (lo + .005, .03)], n=6, mat=1)       # the collar under the head
     shaft = part('KeeperHammer', [WOOD, GOLD], build)
+    hx, hz = .125, .07                     # half the head across (X, the striking axis) and its thickness (Z)
     def head(bm):
-        box(bm, (-.085, .215, -.048), (.085, .315, .048), mat=0)            # the long axis along X: it strikes with a face
-        for x in (-.09, .07):
-            box(bm, (x, .21, -.052), (x + .02, .32, .052), mat=1)
-        box(bm, (-.05, .225, .048), (.03, .232, .051), mat=2)               # cracks on both broad sides
-        box(bm, (-.02, .29, -.051), (.05, .297, -.048), mat=2)
+        r = bmesh.ops.create_cube(bm, size=1)
+        for v in r['verts']:
+            v.co = Vector((v.co.x * 2 * hx, lo + (hi - lo) * (v.co.y + .5), v.co.z * 2 * hz))
+        bmesh.ops.bevel(bm, geom=[e for e in bm.edges], offset=.016, segments=1, affect='EDGES')   # chipped stone edges
+        for f in bm.faces:
+            f.material_index = 0
+        for x in (-.085, .055):                                                    # two gold bands round the block
+            box(bm, (x, lo - .006, -hz - .006), (x + .03, hi + .006, hz + .006), mat=1)
+        box(bm, (-.024, (lo + hi) / 2 - .024, hz + .004), (.024, (lo + hi) / 2 + .024, hz + .014), mat=1)     # bosses
+        box(bm, (-.024, (lo + hi) / 2 - .024, -hz - .014), (.024, (lo + hi) / 2 + .024, -hz - .004), mat=1)
+        # Cracks of fire: zigzags across both broad faces, over the top and the two striking faces.
+        def stroke(p0, p1, out, w=.011):
+            p0, p1, out = Vector(p0) + out * .0015, Vector(p1) + out * .0015, Vector(out)
+            n = (p1 - p0).cross(out).normalized() * w
+            f = bm.faces.new([bm.verts.new(q) for q in (p0 + n, p1 + n, p1 - n, p0 - n)])
+            f.material_index = 2
+            f.normal_update()
+            if f.normal.dot(out) < 0:
+                f.normal_flip()
+        def crack(points, at, out):
+            for a, b in zip(points, points[1:]):
+                stroke(at(*a), at(*b), out)
+        m = (lo + hi) / 2
+        for s in (1, -1):
+            broad = lambda x, y: (x, y, s * hz)
+            crack([(-.118, m + .045 * s), (-.07, m + .01 * s), (-.03, m + .035 * s), (.01, m - .02 * s), (.05, m + .005 * s), (.09, m - .03 * s), (.118, m - .01 * s)], broad, Vector((0, 0, s)))
+            crack([(-.03, m + .035 * s), (-.012, hi - .004)], broad, Vector((0, 0, s)))
+            crack([(.05, m + .005 * s), (.07, lo + .004)], broad, Vector((0, 0, s)))
+            end = lambda y, z: (s * hx, m + y, z)
+            crack([(-.05, -.03), (.0, .02), (.05, -.01)], end, Vector((s, 0, 0)))
+            top = lambda x, z: (x, hi, z)
+            crack([(-.1 * s, -.03 * s), (-.02 * s, .02 * s), (.06 * s, -.01 * s)], top, Vector((0, 1, 0)))
     stone = part('KeeperHammerHead', [STONE, GOLD, CRACK], head)
     stone.parent = shaft
+    print('HAMMER head', 2 * hx, hi - lo, 2 * hz, 'volume', round(2 * hx * (hi - lo) * 2 * hz, 5), 'was', round(.17 * .10 * .096, 5))
     return shaft
 
 
@@ -865,7 +900,7 @@ def mix(a, b, t):
         return b if a is None else a if t < 1 else b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return a + (b - a) * t
-    if isinstance(a, tuple) and isinstance(b, tuple) and len(a) == len(b) == 3:
+    if isinstance(a, tuple) and isinstance(b, tuple) and len(a) == len(b):
         return tuple(x + (y - x) * t for x, y in zip(a, b))
     return b if t > .5 else a
 
@@ -879,43 +914,63 @@ def arc(a, b, t):
     return tuple((Quaternion().slerp(q, t) @ a.normalized()) * (a.length + (b.length - a.length) * t))
 
 
-def blow(role, seconds, keys, base, weapon, parts):
-    """keys: [(time in seconds, pose, ease into it)]. A pose says, all in the Keeper's own frame at rest (x ahead,
-    y to his left, z up, he is 1 tall):
+TOOL_POINT = {'KeeperSword': .40, 'KeeperSpear': .78, 'KeeperHammer': sum(HAMMER_HEAD) / 2}   # the striking point along +Y
+
+
+def blow(role, times, keys, base, weapon, parts=None):
+    """times: the rule's (wind-up, contact, recovery) ticks. The clip is made one frame a tick, so its own pace is the
+    game's and a strip of it shows what a player sees; the table's shares fall on those ticks. keys: [(tick, pose,
+    ease into it)]. A pose says, all in the Keeper's own frame at rest (x ahead, y to his left, z up, he is 1 tall):
       frame: the source frame of base (lib, clip) the legs and the rest come from,
       yaw: the whole body turns about the hips (degrees, to his left), lean: the chest bends ahead, twist: the chest
-      turns to his left against the hips, drop: the hips sink, the feet stay where they stand,
+      turns to his left against the hips, drop: the hips sink, shift: the hips move over a foot (x ahead, y left),
+      lstep, rstep: a foot set down off its place (x, y, lift, turn in degrees),
       hand: where the right wrist is, from the right shoulder; elbow: which way the elbow bends,
+      head: instead of the hand, where the weapon's striking point lands, from the ground under him (body frame),
       way: where the weapon points, face: where its striking face (the knuckles) looks,
       left: a number puts the left hand on the shaft that far from the right; a mark puts its wrist there, from the
       left shoulder; None leaves the left arm to the source.
-    parts: (hit, done, end) in seconds: the contact and the end of the recovery."""
+    parts: (hit, done, end) in ticks where the rule's are not the clip's (the plunge)."""
     lib, clip = base
     src, _ = use(lib, clip)
     full = []
     for k in keys:
         t, p, e = k if len(k) == 3 else (*k, 'both')
         q = dict(full[-1][1]) if full else {}
+        q.pop('head', None)
         q.update(p)
+        if q.get('head') is not None:
+            out = {}
+            pose(lib, src, dict(q, tool=TOOL_POINT[weapon]), out)
+            print('HEAD', role, t, 'mark', q['head'], 'hand', tuple(round(x, 3) for x in out['hand']), 'miss', round(out['miss'], 4))
+            q['hand'] = out['hand']
+            del q['head']
         full.append((t, q, e))
-    frames, n = [], round(seconds * FPS)
+    n = full[-1][0]
+    frames = []
     for f in range(n + 1):
-        t = f / FPS
-        i = max(0, min(len(full) - 2, next((k - 1 for k, (tk, _, _) in enumerate(full) if tk > t), len(full) - 2)))
+        i = max(0, min(len(full) - 2, next((k - 1 for k, (tk, _, _) in enumerate(full) if tk > f), len(full) - 2)))
         (t0, a, _), (t1, b, e) = full[i], full[i + 1]
-        u = ease(e, max(0.0, min(1.0, (t - t0) / (t1 - t0))))
+        u = ease(e, max(0.0, min(1.0, (f - t0) / (t1 - t0))))
         p = {k: (arc(a[k], b[k], u) if k in ('hand', 'lhand') and a.get(k) is not None and b.get(k) is not None else mix(a.get(k), b.get(k), u)) for k in b}
-        frames.append(pose(lib, src, p))
+        now = pose(lib, src, p)
+        frames.append(now)
+        if weapon:
+            g = grip_now(now)
+            tip = g @ Vector((0, TOOL_POINT[weapon], 0))
+            print('TIP', role, f, tuple(round(x, 3) for x in tip), 'r', round(Vector((tip.x, tip.y)).length * HEIGHT, 2), 'm',
+                  'angle', round(math.degrees(math.atan2(tip.y, tip.x))))
     write(role, frames)
-    hit, done, end = parts
-    TABLE[role] = {'weapon': weapon, 'hit': round(hit / seconds, 3), 'done': round(done / seconds, 3), 'end': round(end / seconds, 3)}
+    w, a, r = times
+    hit, done, end = parts or (w, w + a, w + a + r)
+    TABLE[role] = {'weapon': weapon, 'hit': round(hit / n, 4), 'done': round(done / n, 4), 'end': round(end / n, 4)}
 
 
 R_SHOULDER, L_SHOULDER = bone_at('RightArm'), bone_at('LeftArm')
 CHEST = M + 'Spine2'
 
 
-def pose(lib, src, p):
+def pose(lib, src, p, out=None):
     now = bases(lib, src, p.get('frame', 0))
     fingers_from(now, GRIP_HELD, 'Right')
     hips = M + 'Hips'
@@ -924,7 +979,8 @@ def pose(lib, src, p):
     yaw = Quaternion((0, 0, 1), math.radians(p.get('yaw', 0)))
     turn_world(now, hips, yaw, pivot)
     w = world(now, hips)
-    m = Matrix.Translation((0, 0, -p.get('drop', 0))) @ w
+    shift = yaw @ Vector((*p.get('shift', (0, 0)), 0))          # the weight carried over one foot: the hips move, the feet stay
+    m = Matrix.Translation(shift + Vector((0, 0, -p.get('drop', 0)))) @ w
     base = rest_rel[hips]
     now[hips] = base.inverted() @ m
     ahead, left = yaw @ Vector((1, 0, 0)), yaw @ Vector((0, 1, 0))
@@ -941,18 +997,35 @@ def pose(lib, src, p):
         if spin:
             at = pivot + yaw @ (at - pivot)
             q = yaw @ q
+        step = p.get(s[0].lower() + 'step')               # lstep, rstep: a foot set down elsewhere (x, y, lift, turn)
+        if step:
+            at = at + yaw @ Vector(step[:3])
+            q = Quaternion((0, 0, 1), math.radians(step[3] if len(step) > 3 else 0)) @ q
         reach(now, M + s + 'UpLeg', M + s + 'Leg', M + s + 'Foot', at)
         hold_turn(now, M + s + 'Foot', q)
     # The arms reach marks given from each shoulder where it is now, in the frame the body is turned and bent to here
     # (not the source stance's own turn of the chest): x ahead, y to his left, z up.
     frame3 = (Quaternion(Vector((0, 0, 1)), math.radians(p.get('twist', 0))) @ yaw @ Quaternion(Vector((0, 1, 0)), math.radians(p.get('lean', 0)))).to_matrix()
     shoulder = lambda side: world(now, M + side + 'Arm').translation
-    if p.get('hand') is not None:
+    body3 = yaw.to_matrix()
+    pole = frame3 @ Vector(p['elbow']) if p.get('elbow') else None
+    if p.get('head') is not None:
+        # The weapon's striking point is put on a mark given in the body's frame from the ground under him: the wrist
+        # is moved until it lands there (a hammer's head in the ground, a spear's tip on the circle of the rules).
+        goal, target = body3 @ Vector(p['head']), shoulder('Right') + frame3 @ Vector(p['hand'])
+        for _ in range(6):
+            reach(now, M + 'RightArm', M + 'RightForeArm', M + 'RightHand', target, pole)
+            aim_tool(now, body3 @ Vector(p['way']), body3 @ Vector(p['face']) if p.get('face') else None)
+            got = grip_now(now) @ Vector((0, p['tool'], 0))
+            target = target + (goal - got)
+        solved = frame3.inverted() @ (world(now, M + 'RightHand').translation - shoulder('Right'))
+        if out is not None:
+            out['hand'] = tuple(solved)
+            out['miss'] = (goal - got).length
+    elif p.get('hand') is not None:
         target = shoulder('Right') + frame3 @ Vector(p['hand'])
-        pole = frame3 @ Vector(p['elbow']) if p.get('elbow') else None
         reach(now, M + 'RightArm', M + 'RightForeArm', M + 'RightHand', target, pole)
     # The weapon's aim is given in the body's frame (turned with it, not bent with the chest): a slam ends in the ground ahead.
-    body3 = yaw.to_matrix()
     if p.get('way') is not None:
         aim_tool(now, body3 @ Vector(p['way']), body3 @ Vector(p['face']) if p.get('face') else None)
     left_hand = p.get('left')
@@ -966,90 +1039,124 @@ def pose(lib, src, p):
 
 
 STANCE = ('ual1', 'Sword_Idle')
-READY = dict(frame=0, yaw=0, lean=6, twist=0, drop=.0, hand=(.10, .02, -.20), elbow=(-.3, -1, -.4), way=(1, 0, .25), face=None, left=None)
-
-# Slash: the sword swept flat from his right to his left, the chest turning through. 5 wind-up, 6 contact, 9 recovery.
+READY = dict(frame=0, yaw=0, lean=6, twist=0, drop=.0, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0), hand=(.10, .02, -.20),
+             elbow=(-.3, -1, -.4), way=(1, 0, .25), face=None, left=None, look=0)
+# The chain is one flow: each blow ends where the next begins, so the weapon that comes out of the fire of the last
+# takes the same hand in the same place. Slash ends wound to the left (the backslash's start), the backslash ends with
+# the blade trailing low to the right (the whirl's coil), the whirl ends with the spear up at the right shoulder (where
+# the hammer is hauled from), the smash hauls out back to the ready stance (the slash's start).
 SWORD_READY = dict(READY, way=(1, -.1, .45), face=(0, 1, 0))
-blow('Slash', .62, [
+LOADED_LEFT = dict(yaw=0, twist=34, hand=(.10, .26, .10), elbow=(0, -.6, -1), way=(-.2, 1, .35), face=(1, -.2, 0), lean=4, drop=.02, shift=(0, .02))
+TRAIL_RIGHT = dict(yaw=-15, twist=-30, hand=(-.04, -.27, -.06), elbow=(0, -.2, -1), way=(-.35, -.95, -.05), face=(0, 0, 1), lean=8,
+                   drop=.04, shift=(0, -.02), left=(.12, .22, -.08), lelbow=(0, .3, -1))
+# Spear up at the right shoulder; the hammer is hauled from here.
+SHOULDER = dict(yaw=0, twist=-8, hand=(.06, -.08, .02), elbow=(0, -1, -.3), way=(-.25, -.15, 1), face=(1, 0, 0), lean=4, drop=.02,
+                shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0), left=None)
+
+# Slash: the hips open first, the chest follows, the blade comes last, flat from his right to his left; the weight goes
+# from the back foot to the front. 5 wind-up, 6 contact, 9 recovery: one clip frame a tick.
+blow('Slash', (5, 6, 9), [
     (0, SWORD_READY),
-    (.12, dict(hand=(-.04, -.20, .06), elbow=(-.2, -.4, -1), way=(-.35, -1, .30), face=(1, .2, 0), twist=-38, lean=2, drop=.02), 'out'),
-    (.17, dict(hand=(.27, -.02, -.02), way=(1, .15, -.04), face=(0, 1, 0), twist=0, lean=14, drop=.05), 'in'),
-    (.22, dict(hand=(.14, .27, -.06), elbow=(0, -.6, -1), way=(-.25, 1, -.12), face=(-1, .2, 0), twist=36, lean=16, drop=.05), 'out'),
-    (.45, dict(hand=(.13, .26, -.08), twist=32, lean=14, drop=.045), 'out'),
-    (.62, SWORD_READY, 'both'),
-], STANCE, 'KeeperSword', (.12, .22, .45))
-# Backslash: the back of the hand leads, from his left to his right. The same ticks.
-blow('Backslash', .62, [
-    (0, SWORD_READY),
-    (.12, dict(hand=(.10, .26, .10), elbow=(0, -.6, -1), way=(-.2, 1, .35), face=(1, -.2, 0), twist=36, lean=2, drop=.02), 'out'),
-    (.17, dict(hand=(.28, -.02, .0), way=(1, -.15, -.02), face=(0, -1, 0), twist=0, lean=13, drop=.05), 'in'),
-    (.22, dict(hand=(.04, -.26, -.04), elbow=(-.2, -.4, -1), way=(-.3, -1, -.08), face=(-1, -.2, 0), twist=-36, lean=15, drop=.05), 'out'),
-    (.45, dict(hand=(.03, -.25, -.06), twist=-32, lean=13, drop=.045), 'out'),
-    (.53, dict(hand=(.12, -.20, -.14), way=(.8, -.5, -.1), face=(0, 1, 0), twist=-15, lean=10, drop=.03), 'both'),      # round low, clear of the head
-    (.62, SWORD_READY, 'both'),
-], STANCE, 'KeeperSword', (.12, .22, .45))
+    (5, dict(yaw=-20, twist=-36, hand=(-.04, -.22, .08), elbow=(-.2, -.4, -1), way=(-.35, -1, .35), face=(1, .2, 0), lean=2, drop=.03, shift=(-.03, -.02)), 'out'),
+    (7, dict(yaw=2, twist=-12, hand=(.24, -.12, .0), way=(.85, -.5, .0), face=(.3, 1, 0), lean=12, drop=.06, shift=(.03, 0)), 'in'),
+    (9, dict(yaw=16, twist=18, hand=(.25, .14, -.04), way=(.6, .8, -.08), face=(-.6, .6, 0), lean=16, drop=.07, shift=(.05, .01)), 'line'),
+    (11, dict(yaw=20, twist=34, hand=(.14, .27, -.06), elbow=(0, -.6, -1), way=(-.25, 1, -.12), face=(-1, .2, 0), lean=16, drop=.07, shift=(.05, .02)), 'out'),
+    (15, dict(yaw=14, twist=42, hand=(.08, .28, .04), way=(-.45, .9, .15), face=(-.2, -.2, 1), lean=10, drop=.05, shift=(.03, .02)), 'out'),
+    (20, LOADED_LEFT, 'both'),
+], STANCE, 'KeeperSword')
+# Backslash: from the left, the back of the hand leads to his right; the hips turn back first, the blade trails out low.
+blow('Backslash', (5, 6, 9), [
+    (0, dict(SWORD_READY, **LOADED_LEFT)),
+    (5, dict(yaw=16, twist=42, hand=(.08, .27, .14), way=(-.35, 1, .42), lean=2, drop=.03, shift=(-.02, .03)), 'out'),
+    (7, dict(yaw=-2, twist=14, hand=(.25, .12, .02), way=(.7, .7, .0), face=(.6, -.7, 0), lean=12, drop=.06, shift=(.03, 0)), 'in'),
+    (9, dict(yaw=-16, twist=-16, hand=(.26, -.12, -.02), elbow=(-.2, -.5, -1), way=(.8, -.6, -.06), face=(-.3, -1, 0), lean=14, drop=.07, shift=(.05, -.01)), 'line'),
+    (11, dict(yaw=-22, twist=-34, hand=(.04, -.26, -.04), elbow=(-.2, -.4, -1), way=(-.3, -1, -.08), face=(-1, -.2, 0), lean=15, drop=.07, shift=(.05, -.03)), 'out'),
+    (15, dict(yaw=-20, twist=-38, hand=(-.03, -.28, -.07), way=(-.4, -.92, -.08), face=(-.5, 0, 1), lean=11, drop=.05, shift=(.02, -.03)), 'out'),
+    (20, dict(TRAIL_RIGHT, left=None), 'both'),
+], STANCE, 'KeeperSword')
 
-# Whirl: the spear held out to the right, the whole body spins once round on the spot. 8 wind-up, 8 contact, 14 recovery.
-SPEAR_READY = dict(READY, hand=(.08, -.06, -.22), way=(.45, .2, 1), face=(1, 0, 0))   # upright at his side, the butt clear of the cape
-OUT_R = dict(hand=(.06, -.30, -.02), elbow=(0, -.2, -1), way=(.25, -1, .05), face=(1, 0, 0))
-blow('Whirl', 1.05, [
-    (0, SPEAR_READY, 'both'),
-    (.13, dict(OUT_R, yaw=32, lean=10, twist=30, drop=.03, left=(.05, .26, -.05), lelbow=(0, .2, -1)), 'out'),     # coil to the left
-    (.17, dict(yaw=-40, twist=-10, drop=.04, lean=8), 'in'),                                                         # unwind: the contact
-    (.22, dict(yaw=-200, twist=-20), 'line'),                                                                         # round behind
-    (.27, dict(yaw=-345, twist=-14, drop=.05), 'line'),                                                               # past the front again
-    (.36, dict(yaw=-368, twist=-6, drop=.05), 'out'),                                                                 # the swing runs out
-    (.80, dict(yaw=-360, twist=0, drop=.03, lean=10), 'both'),                                                        # held
-    (.93, dict(yaw=-360, hand=(.08, -.26, -.06), way=(.4, -.2, 1), drop=.01, lean=8), 'both'),            # upright first, then in
-    (1.05, dict(SPEAR_READY, yaw=-360), 'both'),
-], STANCE, 'KeeperSpear', (.133, .27, .80))
+# Whirl: a full turn of the whole body to his left with the spear at arm's length trailing to his right, as a discus is
+# thrown: the coil, then the hips lead, the chest follows, the spear head draws the ring. It runs past and a step of the
+# right foot catches him. 8 wind-up, 8 contact (one full turn: 45 degrees a tick), 14 recovery. The clip ends facing
+# where it began (360 degrees round): the game owns the yaw.
+SPEAR_OUT = dict(hand=(-.03, -.31, -.01), elbow=(0, -.1, -1), way=(-.3, -1, .03), face=(0, 0, 1))
+blow('Whirl', (8, 8, 14), [
+    (0, dict(READY, **TRAIL_RIGHT)),
+    (6, dict(SPEAR_OUT, yaw=-48, twist=-34, lean=12, drop=.09, shift=(-.02, -.04), look=6), 'out'),               # the coil, low
+    (8, dict(yaw=-40, twist=-40, lean=12, drop=.09, shift=(0, -.02)), 'in'),                                          # the hips start
+    (10, dict(yaw=10, twist=-36, drop=.08, lean=10, shift=(0, 0)), 'in'),
+    (13, dict(yaw=150, twist=-22, drop=.07, lean=9), 'line'),
+    (16, dict(yaw=320, twist=-8, drop=.07, lean=9), 'line'),
+    (19, dict(yaw=372, twist=16, drop=.08, lean=12, hand=(.0, -.30, .0), way=(-.1, -1, .1), rstep=(.05, -.05, .05, 25), shift=(.02, -.02)), 'out'),   # runs past
+    (22, dict(yaw=368, twist=12, drop=.07, lean=10, rstep=(.06, -.05, 0, 25), shift=(.03, -.03)), 'out'),                                         # the step lands
+    (26, dict(yaw=362, twist=0, drop=.04, hand=(.04, -.18, -.02), way=(-.2, -.5, .85), face=(1, 0, 0), rstep=(.03, -.03, 0, 12), shift=(.01, -.01)), 'both'),
+    (30, dict(SHOULDER, yaw=360), 'both'),
+], STANCE, 'KeeperSpear')
 
-# Smash: the hammer in both hands, raised high behind the head, slammed into the ground ahead. 13, 4, 24.
-blow('Smash', 1.45, [
-    (0, dict(READY, way=(.6, 0, .8), hand=(.16, .05, -.18), left=-.13), 'both'),
-    (.30, dict(hand=(-.02, .10, .26), elbow=(0, -1, .4), way=(-.45, 0, .85), face=(0, 0, 1), lean=-14, drop=.02, look=-8, left=-.13, lelbow=(0, 1, .3)), 'out'),
-    (.40, dict(hand=(-.04, .12, .30), way=(-.6, 0, .8), lean=-18), 'both'),                                          # the held top
-    (.47, dict(hand=(.38, .14, -.20), elbow=(-.2, -1, -.2), way=(.88, 0, -.48), face=(0, 0, -1), lean=30, drop=.08, look=14, left=-.13, lelbow=(-.2, 1, -.2)), 'in'),
-    (.60, dict(hand=(.39, .14, -.22), lean=32, drop=.09), 'out'),                                                      # into the stone
-    (1.05, dict(hand=(.36, .12, -.19), lean=27, drop=.07), 'both'),
-    (1.45, dict(READY, way=(.6, 0, .8), hand=(.16, .05, -.18), left=-.13), 'both'),
-], STANCE, 'KeeperHammer', (.45, .53, 1.20))
+# Smash: the hammer comes up at the right shoulder, is hauled far back over it in both hands as the body leans back
+# and coils, then the whole body is thrown after it: the head lands in the ground 1.2 m ahead on the first tick of
+# contact. Then the weight settles over it, and the haul out lifts it back. 13 wind-up, 4 contact, 24 recovery.
+SMASH_READY = dict(READY, hand=(.10, .02, -.14), way=(.45, -.1, .9), face=(1, 0, 0), left=-.2, lelbow=(0, 1, -.4))
+blow('Smash', (13, 4, 24), [
+    (0, dict(READY, **dict(SHOULDER, left=-.2, lelbow=(0, 1, -.2)))),
+    (4, dict(hand=(.0, .02, .18), elbow=(0, -1, .2), way=(-.55, .05, .85), face=(0, 0, 1), lean=-10, twist=-14, shift=(-.03, 0), look=-6, lelbow=(0, 1, .2)), 'out'),
+    (8, dict(hand=(-.06, .08, .28), elbow=(0, -1, .4), way=(-.8, .05, .58), lean=-22, twist=-22, drop=.0, shift=(-.05, -.01), look=-10, lelbow=(0, 1, .3)), 'out'),   # the top
+    (10, dict(hand=(-.05, .09, .29), way=(-.75, .04, .64), lean=-20, twist=-18, shift=(-.04, -.01)), 'both'),                                                      # hangs there
+    (12, dict(hand=(.20, .10, .24), elbow=(-.2, -1, .2), way=(.55, 0, .83), face=(0, 0, -1), lean=12, twist=-4, drop=.06, shift=(.02, 0), look=4, lelbow=(-.2, 1, 0)), 'in'),
+    (13, dict(head=(.54, .02, .09), way=(.86, 0, -.5), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=36, twist=4, drop=.14, shift=(.08, 0), lstep=(.05, 0, 0), look=14, lelbow=(-.2, 1, -.2)), 'in'),
+    (16, dict(head=(.55, .02, .07), lean=40, drop=.17, shift=(.10, 0), look=12), 'out'),                     # into the stone, the weight follows
+    (20, dict(head=(.54, .02, .14), lean=33, drop=.12, shift=(.08, 0), look=8), 'both'),                     # the rebound
+    (25, dict(head=(.47, .02, .12), lean=24, drop=.09, shift=(.04, 0), lstep=(.03, 0, 0), look=2, twist=-6), 'both'),   # he rises over it
+    (31, dict(head=(.40, .0, .30), way=(.55, -.1, -.1), lean=16, drop=.06, shift=(.02, 0), lstep=(.01, 0, 0), twist=-10), 'both'),   # the haul out
+    (36, dict(hand=(.14, .0, -.08), way=(.5, -.1, .7), face=(1, 0, 0), lean=10, drop=.03, twist=-6, lstep=(0, 0, 0), shift=(0, 0)), 'both'),
+    (41, dict(SMASH_READY), 'both'),
+], STANCE, 'KeeperHammer')
 
-# Lunge: the spear thrust ahead in both hands while the body dashes. 5, 18, 14.
-blow('Lunge', 1.0, [
-    (0, dict(SPEAR_READY, left=.22)),
-    (.09, dict(hand=(-.03, -.10, -.20), elbow=(-.4, -1, -.3), way=(1, .35, .12), face=(0, 0, -1), lean=0, drop=.03, twist=-25, left=.22, lelbow=(0, 1, -.5)), 'out'),
-    (.17, dict(hand=(.36, .06, -.10), lean=26, drop=.08, twist=20, way=(1, 0, .02)), 'in'),
-    (.47, dict(hand=(.37, .06, -.11), lean=28, drop=.09), 'line'),
-    (.70, dict(hand=(.30, .04, -.14), lean=22, drop=.07), 'out'),
-    (1.0, dict(SPEAR_READY, left=.22)),
-], STANCE, 'KeeperSpear', (.167, .467, .70))
+# Lunge: the spear drawn back, then thrust ahead in both hands as the body dashes: a long stride, the back leg
+# trailing and lifting while he flies, then it comes through. 5, 18, 14.
+LUNGE_READY = dict(READY, hand=(.08, -.06, -.22), way=(.45, .2, 1), face=(1, 0, 0), left=.22)
+blow('Lunge', (5, 18, 14), [
+    (0, LUNGE_READY),
+    (5, dict(hand=(-.06, -.10, -.18), elbow=(-.4, -1, -.3), way=(1, .35, .12), face=(0, 0, -1), lean=2, drop=.05, twist=-32, shift=(-.04, 0), left=.22, lelbow=(0, 1, -.5)), 'out'),
+    (8, dict(hand=(.36, .06, -.10), lean=26, drop=.09, twist=18, way=(1, 0, .02), shift=(.06, 0), lstep=(.12, 0, 0), rstep=(-.08, 0, 0)), 'in'),
+    (16, dict(hand=(.38, .06, -.10), lean=30, drop=.10, twist=22, rstep=(-.11, 0, .04)), 'line'),
+    (23, dict(hand=(.39, .06, -.11), lean=32, drop=.10, twist=24, rstep=(-.13, 0, .08)), 'line'),
+    (28, dict(hand=(.30, .04, -.14), lean=20, drop=.06, twist=10, shift=(.03, 0), lstep=(.08, 0, 0), rstep=(.0, 0, .03)), 'out'),
+    (37, LUNGE_READY, 'both'),
+], STANCE, 'KeeperSpear')
 
 # Plunge: in the air the hammer goes up high in both hands (the rise, held while he hangs and falls)...
-UP_HIGH = dict(hand=(.02, .10, .30), elbow=(0, -1, .4), way=(-.2, 0, 1), face=(1, 0, 0), lean=-10, left=-.13, lelbow=(0, 1, .3), look=6)
-blow('PlungeRise', .5, [
-    (0, dict(READY, frame=0, way=(.6, 0, .8), hand=(.16, .05, -.18), left=-.13)),
-    (.17, dict(UP_HIGH, frame=0), 'out'),
-    (.5, dict(UP_HIGH, frame=0, lean=-12), 'both'),
-], ('ual1', 'Jump_Loop'), 'KeeperHammer', (.5, .5, .5))
-# ...and on landing slams it down ahead: the contact is the first frames.
-blow('PlungeLand', 1.0, [
-    (0, dict(UP_HIGH, frame=0, drop=0)),
-    (.06, dict(hand=(.30, .14, -.30), elbow=(-.2, -1, -.2), way=(.75, 0, -.66), face=(0, 0, -1), lean=24, drop=.03, look=14, left=-.13, lelbow=(-.2, 1, -.2), frame=2), 'in'),
-    (.16, dict(lean=26, drop=.04, frame=3), 'out'),
-    (.70, dict(lean=20, drop=.03, frame=6), 'both'),
-    (1.0, dict(READY, way=(.6, 0, .8), hand=(.16, .05, -.18), left=-.13, frame=10), 'both'),
-], ('ual1', 'Jump_Land'), 'KeeperHammer', (.033, .10, .70))
+UP_HIGH = dict(hand=(.0, .10, .30), elbow=(0, -1, .4), way=(-.45, 0, .9), face=(0, 0, 1), lean=-14, left=-.2, lelbow=(0, 1, .3), look=6)
+blow('PlungeRise', (7, 0, 0), [
+    (0, dict(SMASH_READY, frame=0)),
+    (2, dict(hand=(.08, -.12, .10), elbow=(0, -1, -.2), way=(-.1, -.3, 1), face=(1, 0, 0), lean=-4, look=4, frame=0), 'out'),
+    (4, dict(UP_HIGH, frame=0), 'both'),
+    (7, dict(UP_HIGH, frame=0, lean=-17, way=(-.55, 0, .83)), 'both'),
+], ('ual1', 'Jump_Loop'), 'KeeperHammer', (7, 7, 7))
+# ...and on landing slams it down ahead: the swing is the contact, the head in the ground by its last tick; the weight
+# sinks over it, then he hauls it out. 3 contact, 22 recovery (its wind-up is the fall).
+blow('PlungeLand', (0, 3, 22), [
+    (0, dict(READY, **dict(UP_HIGH, way=(-.55, 0, .83), lean=-17, frame=0))),
+    (2, dict(head=(.52, .02, .09), way=(.82, 0, -.57), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=30, drop=.06, shift=(.06, 0), look=14, lelbow=(0, 1, -.6), frame=2), 'in'),
+    (4, dict(head=(.53, .02, .07), lean=33, drop=.08, shift=(.07, 0), frame=3), 'out'),
+    (8, dict(head=(.52, .02, .14), lean=28, drop=.06, shift=(.06, 0), frame=5, lelbow=(.3, 1, .3)), 'both'),                    # the rebound
+    (13, dict(head=(.50, .02, .10), lean=22, drop=.05, shift=(.04, 0), frame=7, look=4, lelbow=(.5, 1, .6)), 'both'),
+    (18, dict(head=(.40, .0, .30), way=(.55, -.1, -.1), lean=14, drop=.03, shift=(.02, 0), frame=9), 'both'),   # the haul out
+    (25, dict(SMASH_READY, frame=10), 'both'),
+], ('ual1', 'Jump_Land'), 'KeeperHammer')
 
-# Dawn: both arms gather up over the head, then are thrown open wide: the light. 24, 3, 30.
-blow('Dawn', 1.5, [
+# Dawn: he sinks and gathers both hands to the chest, rises with them to the brow, then throws them open wide and
+# up: the light. The arms keep opening, then he sinks back. 24, 3, 30.
+blow('Dawn', (24, 3, 30), [
     (0, dict(READY)),
-    (.30, dict(hand=(.16, .12, -.04), elbow=(0, -1, -.6), way=(.3, 0, 1), left=(.16, -.12, -.04), lelbow=(0, 1, -.6), lean=16, drop=.05, look=12), 'both'),   # gathered at the chest, bowed
-    (.40, dict(hand=(.14, .10, .10), elbow=(0, -1, -.4), left=(.14, -.10, .10), lelbow=(0, 1, -.4), lean=8, drop=.04, look=4), 'out'),
-    (.45, dict(hand=(.10, -.28, .08), elbow=(0, 0, -1), way=(0, -.6, 1), left=(.10, .28, .08), lelbow=(0, 0, -1), lean=-6, drop=.04, look=-12), 'in'),   # thrown open
-    (.95, dict(hand=(.09, -.29, .07), left=(.09, .29, .07), lean=-5, drop=.045, look=-10), 'line'),
-    (1.5, dict(READY), 'both'),
-], ('ual1', 'Idle_Loop'), None, (.40, .45, .95))
+    (8, dict(hand=(.16, .12, -.04), elbow=(0, -1, -.6), way=(.3, 0, 1), left=(.16, -.12, -.04), lelbow=(0, 1, -.6), lean=18, drop=.08, look=14), 'out'),   # gathered, bowed
+    (18, dict(hand=(.15, .10, .05), elbow=(0, -1, -.5), left=(.15, -.10, .05), lelbow=(0, 1, -.5), lean=10, drop=.06, look=6), 'both'),
+    (24, dict(hand=(.12, .08, .14), elbow=(0, -1, -.4), left=(.12, -.08, .14), lelbow=(0, 1, -.4), lean=4, drop=.07, look=0), 'in'),        # pressed to the brow
+    (27, dict(hand=(.10, -.28, .10), elbow=(0, 0, -1), way=(0, -.6, 1), left=(.10, .28, .10), lelbow=(0, 0, -1), lean=-9, drop=.01, look=-14), 'in'),   # thrown open
+    (33, dict(hand=(.06, -.29, .15), left=(.06, .29, .15), lean=-12, drop=.0, look=-16), 'out'),
+    (45, dict(hand=(.08, -.29, .07), left=(.08, .29, .07), lean=-6, drop=.04, look=-8), 'both'),
+    (57, dict(READY), 'both'),
+], ('ual1', 'Idle_Loop'), None)
 
 
 # ---------------------------------------------------------------- write
