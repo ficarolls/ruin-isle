@@ -4,7 +4,7 @@
 | isle-ground | mcp:launch:59c12efb3a7397aeb9e70ff2cca5e97974cd5575d3983a0225260629a2c24bd0 | game/isle-ground | game/four-fires | PR #53, gates next | nothing |
 | isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | PR #55, Watcher done, nine to go | nothing |
 | isle-powers | mcp:launch:bb3b5050049a8d5516d39c020a5a14ee768dd2f11b9bff44c7c9a566e06d6ce6 | game/isle-powers | game/isle-ground | PR #54, views next | nothing |
-| isle-toys | mcp:launch:93feb6ea2e63249e40582aa7bacc5e8d8322a2090ca6adb1f7c4538c128ae0d2 | game/isle-toys | game/isle-powers | parked | go: isle-powers implementation head |
+| isle-toys | mcp:launch:93feb6ea2e63249e40582aa7bacc5e8d8322a2090ca6adb1f7c4538c128ae0d2 | game/isle-toys | game/isle-powers | implementing on ed1d5f4 | nothing |
 | isle-talk | mcp:launch:6bb580ffdb1b5f1547e2dd8ed85093f4a08bb7f74b8254a9996620160d6b4506 | game/isle-talk | game/isle-toys | parked | go: isle-toys head and the prologue's story |
 | isle-meadow | mcp:launch:269d224e21e1688e7cc673590c1619adf1f2d584e580eb0fb04c9ed616c8fb62 | game/isle-meadow | game/isle-talk | parked | go: slices 1-5 and the whole prologue |
 
@@ -25,3 +25,7 @@ Notes
 - 2026-12-22T14:01Z isle-ground 052a16f: Code Review ran: 3 native + codex; border bench Steady, longest 17.7 ms, 20 draws, 64.6k tris, 39 MB. Live Test next. Four height findings passed to isle-powers.
 - 2026-12-22T14:04Z isle-powers 52a66d2 in gates. Driver's critique of the look sent: counter flash hides the moment, sword hidden from behind, hard halo, spear through the cloak.
 - 2026-12-22T14:12Z isle-cast 245a9b6, PR #55: Stone Watcher end to end (18 clips, 14 780 tris, 1.26 MB, 60 credits). Shown to the author. Asked: stone colour, round sad eyes, 5.4 m, fluted column. Goes on with the other nine. Task 2.0 added at 8543a15.
+- 2026-12-22T14:16Z isle-toys: go on ed1d5f4 (powers rules+views). isle-ground 435e7b2 merged 6b8f64f, waits for browser slots for bench and live test. isle-powers ed1d5f4 in gates; open: difficulty of the trial, look round.
+- 2026-12-22T14:39Z isle-cast 65b3d54: Watcher v2 accepted by the driver (5.4 m, pale stone, round eyes). For isle-meadow: reach Fist 3.5, Sweep 3.65, clubs a line 4-7.5 m; tuning.warden slam 2.4 and sweep 3 are too short. foes-meadow.png shown to the author.
+- 2026-12-22T14:42Z isle-ground 90161d1: Live Test pass (pc, phone touch, pad), border bench Steady cold and with failed downloads. Rules final; one round on the look of the glide asked (wing 1.8x, eye closer, wind ribbons, two camera faults). isle-powers told to merge 90161d1.
+- 2026-12-22T14:54Z isle-powers f5e0fd2: Codex review 19 findings fixed; trial skilled 54/100, careful 100/100, masher 0/100; wind-up is the lever, later guardians ~x0.75. Open: masher with ten gifts 8-14/40 (asked for a rule), tells body, look. isle-ground: asked to end the run.story alias. Later place lanes: tune wind-up by lit count.
