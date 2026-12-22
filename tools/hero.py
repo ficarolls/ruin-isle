@@ -417,6 +417,30 @@ def cape_bones():
 
 
 cape_bones()
+
+
+def split_cape():
+    """The cape becomes its own mesh `Cape` on the same skeleton, so the game can hide it: every face that hangs
+    mostly on the cape's bones. The hood and the piece over the shoulders stay on the body."""
+    mesh = next(o for o in hero.children if o.type == 'MESH')
+    chains = {g.index for g in mesh.vertex_groups if g.name.startswith('Cape')}
+    swing = [sum(g.weight for g in v.groups if g.group in chains) for v in mesh.data.vertices]
+    picked = [p.index for p in mesh.data.polygons if sum(swing[i] for i in p.vertices) / len(p.vertices) > .3]
+    bpy.context.view_layer.objects.active = mesh
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for i in picked:
+        mesh.data.polygons[i].select = True
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.separate(type='SELECTED')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    piece = next(o for o in hero.children if o.type == 'MESH' and o != mesh)
+    piece.name = piece.data.name = 'Cape'
+    print('CAPE mesh', len(piece.data.polygons), 'faces; body', len(mesh.data.polygons))
+
+
+split_cape()
 libraries = {}
 for key, path in (('ual1', UAL1), ('ual2', UAL2)):
     libraries[key] = load(path)
