@@ -711,7 +711,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
   // The Keeper's blow clip and where it stood, the weapon in his hand and how long an empty chain keeps it there.
-  let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true;
+  const glint = { size: .1, life: .06, color: [1.6, 1.1, .45] };
+  let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true, dressed = null;
   const glow = { hair: 1, arms: 1 };
   if (keeper) arms.sword.node.visible = true;
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
@@ -756,6 +757,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     hammer: arms.hammer, hammerImpactOffset,
     /** The weapon in the Keeper's hand now (null for the apprentice). */
     get weapon() { return shown; },
+    /** A scene's look of the hero, outside the rules (the shore: { pose, cape, mantle, sword }), or null. */
+    dress(look) { dressed = look; },
     /** Wears the cape or not. update() asks the run each picture (run.story.cape), so this is for still pictures and tests. */
     cape(on) {
       if (!capeMesh || on === wearing) return;
@@ -846,7 +849,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       } else {
         strike = -1;
         blowClip = null;
-        const told = run.story.pose;
+        const told = dressed?.pose ?? run.story.pose;
         if (told && actions[told.clip]) {
           // A scene tells the pose (the shore: Tavi lying in the foam, then up): the clip held at its share `at`.
           play(told.clip, .3, 0, true);
@@ -907,8 +910,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       inner.rotation.x = scenePlaying ? 0 : tumble;
       inner.rotation.z = scenePlaying ? 0 : bank + (held ? .20 * Math.sin(age / 29) : 0);
       sceneClip = scenePlaying;
-      hero.cape(capeOn(run.story));
-      plain.value = run.story.mantle === 'plain' ? 1 : 0;           // a scene's Tavi before the cloak is his
+      hero.cape(capeOn(dressed?.cape === false ? dressed : run.story));
+      plain.value = dressed?.mantle === 'plain' ? 1 : 0;            // a scene's Tavi before the cloak is his
+      const swordTold = dressed?.sword || run.story.sword;           // the sword's story: 'burning', 'broken'…
       let burns;
       if (keeper) {
         // The weapon of the blow comes at its wind-up and goes after its recovery; between two blows of a chain the
@@ -928,7 +932,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         steelBlade.value = g.steel ? 1 : 0;
         burns = burning(run) && shown === 'sword';
       } else {
-        broken.value = run.story.sword === 'broken' ? 1 : 0;      // the temple's fall, and the shore's fragment
+        broken.value = swordTold === 'broken' ? 1 : 0;                // the temple's fall, and the shore's fragment
         fracture.visible = !!broken.value;
         sword.castShadow = !broken.value;
         burns = fire && run.story.sword === 'burning';
@@ -975,14 +979,15 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         // The broken blade still glows in his hand as he falls, and goes out before the sea: the last warm thing.
         hand.localToWorld(pose.light.set(0, .35, 0));
         uFire.set(pose.light.x, pose.light.y, pose.light.z, .95 * (1 - Math.min(1, run.stepTick / 330)));
-      } else if (!keeper && run.story.sword === 'broken' && group.visible) {
+      } else if (!keeper && swordTold === 'broken' && group.visible) {
         // After the night, on the shore: a tiny gold glimmer is left at the break, alive but weak.
         hand.localToWorld(pose.light.set(0, .35, 0));
         const t = shared.uTime.value;
         const breath = .5 + .3 * Math.sin(t * 2.3) + .2 * Math.sin(t * 7.1);
         uFire.set(pose.light.x, pose.light.y, pose.light.z, .05 * breath);
         // The glimmer itself: a gold point that breathes at the break (one short-lived star a picture).
-        if (effects && dt > 0) effects.bits.add('star', pose.light.x, pose.light.y, pose.light.z, { size: .09 + .05 * breath, life: .06, color: [1.6, 1.1, .45] });
+        glint.size = .09 + .05 * breath;
+        if (effects && dt > 0) effects.bits.add('star', pose.light.x, pose.light.y, pose.light.z, glint);
       } else uFire.w = 0;
       if (keeper && h.state === 'strike' && h.move?.name === 'dawn' && h.strikePhase !== 'recovery') {
         // The Dawn gathers between his raised hands: its light warms everything round him.

@@ -2,9 +2,9 @@
 // wet beside him. He gets up, takes it, puts it on (far too long for him) and stands at the water's edge with the dead
 // temple in one line with him: "I'll bring you back." The eye draws back to the menu's picture. Hope and loss, no hurry.
 // A shot is a function of the scene's own time, so a skip or a slow device never changes what is seen.
-// The scene tells the hero's view what to show through run.story: `pose` (a clip held at a share), `cape` (his own
-// short cape hidden), `mantle` ('plain': his mantle undyed) and `sword` ('broken': the fragment in his hand);
-// it gives them back while the eye is far away, so nothing pops when the player takes him.
+// The scene tells the view what to show through its `look`, never through the run (recordings stay true): `pose` (a
+// clip held at a share), `cape` (his own short cape hidden), `mantle` ('plain': undyed), `sword` ('broken': the
+// fragment), `dead` (the temple dark, no beam). Tavi's own look comes back while the eye is far away.
 import * as THREE from 'three';
 import { clamp } from '../../../geometry.js';
 import { height } from './land.js';
@@ -25,8 +25,14 @@ const part = (t, a, b) => ease(clamp((t - a) / (b - a), 0, 1));
 // The Keeper's cloak on a boy: narrower than on the Keeper, as long as his, so its hem lies on the sand behind Tavi.
 const WIDE = .86, DEEP = .85, SHOULDER = 1.21;
 
+/** How the scene shows Tavi and the temple: never in the run, so recordings and saves do not see it. */
+export function makeLook() {
+  return { pose: null, cape: true, mantle: '', sword: '', dead: false };
+}
+function plainLook(look) { look.pose = null; look.cape = true; look.mantle = look.sword = ''; }
+
 /** `file`: public/cloak.glb, the Keeper's own cloak (tools/cloak.py) in its collar frame: +Y up, its back toward +Z. */
-export function makeShore({ toon }, file) {
+export function makeShore({ toon }, file, look = makeLook()) {
   const group = new THREE.Group();
   const source = [];
   file.scene.updateMatrixWorld(true);
@@ -56,9 +62,10 @@ export function makeShore({ toon }, file) {
   cloak.visible = false;
   group.add(cloak);
   const sand = Math.max(.05, height(CLOAK.x, CLOAK.z)), ground = Math.max(.05, height(WAKE.x, WAKE.z));
-  const hand = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3(), far = new THREE.Vector3();
+  const hand = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3(), far = new THREE.Vector3();
   const at = geometry.attributes.position.array;
-  const lc = Math.cos(CLOAK.turn), ls = Math.sin(CLOAK.turn);
+  const lc = Math.cos(CLOAK.turn), ls = Math.sin(CLOAK.turn), restTo = new THREE.Vector3();
+  let posedAt = -1, posedTime = -1;
 
   // Three shapes of the same cloth, blended by the scene: lying wet in the foam, hanging from his fist, worn.
   function pose(t, time, h) {
@@ -110,13 +117,13 @@ export function makeShore({ toon }, file) {
   const temple = PLACES.temple;
 
   return {
-    group, long: SHORE_LONG, beats: B, mood: dawn,
-    reset() { cloak.visible = false; },
-    /** The player takes Tavi: his own cape, mantle and sword; the scene's cloak goes. */
-    release(run) {
+    group, long: SHORE_LONG, beats: B, mood: dawn, look,
+    reset() { cloak.visible = false; posedAt = -1; },
+    /** The player takes Tavi: his own cape, mantle and sword, a living temple; the scene's cloak goes. */
+    release() {
       cloak.visible = false;
-      if (!run?.story) return;
-      for (const key of ['pose', 'cape', 'sword', 'mantle']) delete run.story[key];
+      plainLook(look);
+      look.dead = false;
     },
     /** How much of the picture shows: the dawn comes slowly out of the dark water; reduced motion dips at each cut. */
     shows(t, calm) {
@@ -126,28 +133,30 @@ export function makeShore({ toon }, file) {
       return Math.min(dawn, dip(B.up), dip(B.wear), dip(B.face), dip(B.back));
     },
     /**
-     * One step of the scene at time t (seconds). Writes the shot into rig.shot and the look into run.story, and gives
+     * One step of the scene at time t (seconds). Writes the shot into rig.shot and the look, and gives
      * the order the hero walks by, or null. `time` is the picture's clock for the foam and the cloth.
      * Reduced motion (calm) keeps the beats and drops the movement: each beat is held still.
      */
     frame(t, time, run, rig, calm) {
-      const h = run.hero, s = rig.shot, story = run.story, tall = rig.camera.aspect < 1;
+      const h = run.hero, s = rig.shot, tall = rig.camera.aspect < 1;
       const k = calm ? (t < B.up ? 0 : t < B.wear ? B.stood : t < B.face ? B.worn : t < B.back ? B.line : B.long) : t;
       const y = h.y ?? ground;
-      // His own look comes back while the eye is far out over the sea.
+      // His own look comes back while the eye is far out over the sea; the temple stays dead until the player takes him.
+      look.dead = true;
       if (k < B.own) {
-        story.sword = 'broken';
-        story.cape = false;
-        story.mantle = 'plain';
+        look.sword = 'broken';
+        look.cape = false;
+        look.mantle = 'plain';
         cloak.visible = true;
         hand.set(h.x + h.fx * .3 - h.fz * .2, y + .9, h.z + h.fz * .3 + h.fx * .2);
-        pose(k, calm ? 0 : time, h);
+        // The cloth moves only when the scene or the foam's clock does: a still callback costs nothing.
+        if (k !== posedAt || !calm && time !== posedTime) { pose(k, calm ? 0 : time, h); posedAt = k; posedTime = time; }
       } else {
-        for (const key of ['sword', 'cape', 'mantle']) delete story[key];
+        plainLook(look);
         cloak.visible = false;
       }
-      if (k < B.stood) story.pose = { clip: 'GetUp', at: part(k, B.up, B.stood) };
-      else delete story.pose;
+      look.pose = k < B.stood ? (look.pose ?? { clip: 'GetUp', at: 0 }) : null;
+      if (look.pose) look.pose.at = part(k, B.up, B.stood);
       s.free = true;
       s.on = 1;
       // Where he is led: down to the foam in the dark, lying toward the sea; to the cloak; then to face the temple.
@@ -160,14 +169,14 @@ export function makeShore({ toon }, file) {
         // at the break, the cloak beyond him. A slow push in; as he gets up the eye rises and steps back with him.
         const push = part(k, 0, B.up), rise = part(k, B.up, B.stood), away = (tall ? 1.55 : 1) + rise * 1.5;
         eye.set(WAKE.x + (1.3 - push * .15) * away, ground + .16 + rise * .7, WAKE.z - .3 - rise * .2);
-        look.set(WAKE.x, ground + .12 + rise * .7, WAKE.z - (tall ? .3 : .15));
+        aim.set(WAKE.x, ground + .12 + rise * .7, WAKE.z - (tall ? .3 : .15));
         s.lens = tall ? 56 : 38;
       } else if (k < B.face) {
         // From the land side, looking out: behind him the sea, the low sun and the wide sky. He takes the cloak and
         // swings it on, then turns back toward the eye: the clasp at his throat, the hem on the sand. Head and hem in frame.
         const g = part(k, B.stood, B.face), away = tall ? 1.35 : 1;
         eye.set(h.x + .4, y + .8 + g * .15, h.z - (2.9 + g * .3) * away);
-        look.set(h.x, y + .72 + g * .05, h.z + .4);
+        aim.set(h.x, y + .72 + g * .05, h.z + .4);
         s.lens = tall ? 58 : 40;
       } else {
         // Far out over the sea behind him, a long lens: the boy in the too-long cloak at the water's edge, the cliff, and
@@ -176,16 +185,16 @@ export function makeShore({ toon }, file) {
         const out = 1, home = part(k, B.back, B.long), drift = part(k, B.face, B.back);
         far.set(h.x + (tall ? 3 : 13), 9, 190 - drift * 6);
         eye.copy(far);
-        look.set(h.x + (temple.x - h.x) * (tall ? .05 : .12), tall ? 6.6 : 7.4, h.z - 60);
-        const restTo = REST.to.clone();
+        aim.set(h.x + (temple.x - h.x) * (tall ? .05 : .12), tall ? 6.6 : 7.4, h.z - 60);
+        restTo.copy(REST.to);
         if (tall) restTo.y -= 8;
         eye.lerp(REST.at, home);
-        look.lerp(restTo, home);
+        aim.lerp(restTo, home);
         const near = tall ? 54 : 40, long = tall ? 28 : 15, rest = tall ? 60 : REST.lens;
         s.lens = (near + (long - near) * out) * (1 - home) + rest * home;
       }
       s.at.copy(eye);
-      s.to.copy(look);
+      s.to.copy(aim);
       return order;
     }
   };

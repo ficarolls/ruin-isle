@@ -26,6 +26,8 @@ export function createMetrics(game) {
   if (real) hardwareOf().then(found => { hardware = found; });
   let on = false, level = null, step = null, falls = 0, order = 0, about = null, seen = false, loadedOnce = false;
   let base = null;                                          // the play counts when this place began
+  let fight = null;                                         // how its boss fight stood at the step's last frame
+  const fightBox = {};
 
   /** What does not change while the page is open. Without a view, when 3D did not start, the card stays unknown. */
   function describe(view) {
@@ -53,8 +55,8 @@ export function createMetrics(game) {
     if (!on || level === null) return;
     // How the place was played: blows taken, rolls, seconds at full run, lessons left undone.
     const now = game.tally?.() ?? {}, play = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - (base?.[k] ?? v)]));
-    if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...game.duel?.(), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
-    level = step = null;
+    if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...fight, ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
+    level = step = fight = null;
     falls = 0;
     frames.clear();
     probe.forget();
@@ -80,7 +82,10 @@ export function createMetrics(game) {
         level = run.level;
         step = run.stepName;
         base = game.tally?.() ?? null;
+        fight = null;
       }
+      // Read while the step is still this one: at its end the run already stands in the next.
+      fight = game.duel?.(fightBox) ?? fight;
       const { pace } = game, cpu = ended - started;
       frames.frame(now, draws, cpu, started - now, pace);
       if (draws) probe.drawn(game.view.renderer.getContext(), pace.every * 1000 / pace.rate, cpu);

@@ -109,9 +109,9 @@ export const SCENES = {
 const templeScenes = { climb: 'storm', fight: 'fight', terrace: 'hush', shadow: 'shadow', fall: 'silence' };
 // The vigil plays the temple's loops until its own music comes.
 const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'silence' };
-export function sceneOf({ state, level, step, story }) {
+export function sceneOf({ state, level, step, story, waking }) {
   if (state === 'loading') return null;
-  if (state === 'shore' && story?.pose) return 'dawn';
+  if (state === 'shore' && waking) return 'dawn';
   if (state === 'ready' || state === 'menu' || state === 'shore') return 'shore';
   if (state === 'water' || level === 'temple' && step === 'shadow' && story?.sword === 'broken') return 'silence';
   if (level === 'meadow') return 'meadow';

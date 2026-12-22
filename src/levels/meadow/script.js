@@ -220,13 +220,13 @@ function teachDodge(run, events) {
   if (run.teach && story.taughtCast === undefined) {
     const tell = events.find(e => e.type === 'tell');
     if (tell) {
-      Object.assign(story, { taughtCast: tell.cast, slow: true });
+      Object.assign(story, { taughtCast: tell.cast, taughtBy: tell.id, slow: true });
       run.pace = run.tuning.meadow.teach;
     }
   }
-  // A roll, the blow itself, or no warning left (its foe died or the blow was called off) gives time back.
-  if (story.slow && (events.some(e => e.type === 'dash' || e.type === 'strike' && e.cast === story.taughtCast) ||
-    !run.enemies.some(e => e.state === 'tell'))) {
+  // A ground roll, the blow itself, or its warning gone (its foe died or called the blow off) gives time back.
+  if (story.slow && (events.some(e => e.type === 'dash' && run.hero.roll || e.type === 'strike' && e.cast === story.taughtCast) ||
+    !run.enemies.some(e => e.id === story.taughtBy && e.state === 'tell'))) {
     story.slow = false;
     run.pace = 1;
   }

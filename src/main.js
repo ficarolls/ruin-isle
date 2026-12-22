@@ -65,15 +65,21 @@ let lab = null;                                            // src/lab/ drives an
 const teacher = createLessons();
 const captions = createCaptions();
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
-  // How a fight with a boss stands as the place ends: the share of its health left, whether the hero beat it and
-  // how it ended (won, lost, or ran out of its time); in the vigil also how many of the four powers the King took.
-  duel() {
+  // How a fight with a boss stands now, written into `out` (metrics keep the last one of each step): the share of its
+  // health left, whether the hero beat it and how it ended (won, lost, or ran out of its time); in the vigil also how
+  // many of the four powers the King took. null when the step has neither.
+  duel(out) {
     if (!run) return null;
     const { story } = run, foe = run.enemies.find(e => BOSSES[e.type] !== undefined || e.boss);
-    const powers = story.powers ? { powers_taken: Object.values(story.powers).filter(on => !on).length } : null;
-    const ending = ['won', 'lost', 'late'].includes(story.end) ? story.end : undefined, beaten = ending === 'won';
-    if (!foe && !powers) return null;
-    return { ...powers, ...(foe && { foe_left: beaten ? 0 : Math.round(Math.max(0, foe.hp) / foe.maxHp * 100), foe_beaten: beaten, fight_end: ending }) };
+    if (!foe && !story.powers) return null;
+    for (const key of Object.keys(out)) delete out[key];
+    if (story.powers) out.powers_taken = Object.values(story.powers).filter(on => !on).length;
+    if (foe) {
+      const ending = ['won', 'lost', 'late'].includes(story.end) ? story.end : undefined, beaten = ending === 'won' || foe.hp <= 0;
+      Object.assign(out, { foe_left: beaten ? 0 : Math.round(Math.max(0, foe.hp) / foe.maxHp * 100), foe_beaten: beaten });
+      if (ending) out.fight_end = ending;
+    }
+    return out;
   } });
 
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };
@@ -126,7 +132,7 @@ function send(event) {
   if (flow.state !== before && chosen.has(event.type)) sound.event(confirm);
   if (event.type === 'won' && event.level === 'meadow') meadowWon = true;
   // A skip ends what is being said: the next place starts in silence.
-  if (flow.state !== before && (event.type === 'skip' || event.type === 'shore-done')) captions.reset();
+  if (flow.state !== before && (event.type === 'skip' || event.type === 'shore-done' || before === 'shore')) captions.reset();
   if (event.type === 'confirm-yes') meadowWon = false;                // a new game forgets the old win too
   if (before === 'menu' && flow.state === 'playing' && !lab) lockWanted = input.device === 'keys';
   if (flow.state !== before) {
@@ -455,7 +461,8 @@ function startRun(effect) {
     handCamera();
     // The player takes Tavi now: what the shore walked him through is not the player's.
     if (lessons) teacher.newGame();
-    view.stage.shore?.release(run);
+    view.stage.shore?.release();
+    captions.reset();
     if (view.stage.mood) view.setMood(view.stage.mood, 3);      // the sun climbs as the player sets out
     sound.event({ type: 'start' });
     syncSoundScene(true);
@@ -476,6 +483,11 @@ function startRun(effect) {
   owned();
   scene = null;
   document.body.classList.remove('scene');
+  // A run that is not the shore's own, taken from the menu after the shore: the day is back, the temple alive.
+  if (loadedStage === effect.level && effect.level === 'meadow' && flow.state !== 'shore') {
+    view.stage.shore?.release();
+    view.setMood(view.stage.mood);
+  }
   if (loadedStage === effect.level) {
     view.reset(run, true);
     hud(0);
@@ -644,6 +656,7 @@ function syncSoundScene(now = false) {
   soundWhere.level = run?.level;
   soundWhere.step = run?.stepName;
   soundWhere.story = run?.story;
+  soundWhere.waking = !!view?.stage?.shore?.look?.pose;
   const name = sceneOf(soundWhere), fires = firesOf(run?.story);
   if (now || name !== soundScene || fires !== soundFires || soundLevel !== soundWhere.level) {
     soundScene = name;

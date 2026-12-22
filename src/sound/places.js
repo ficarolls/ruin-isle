@@ -11,7 +11,7 @@ export const PLACES = {
     'lastTell', 'lastBlow'],
   meadow: ['bushCut', 'swingCut', 'heartDrop', 'heartTake', 'seeker', 'birds', 'splash', 'mirror', 'fed', 'fedEye', 'solved',
     'chest', 'waveClear', 'wake', 'tired', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'tellWarden', 'strikeBlob',
-    'strikeRaider', 'strikeTusker', 'strikeWarden', 'hitBlob', 'hitRaider', 'hitWarden'],
+    'strikeRaider', 'strikeTusker', 'strikeWarden', 'hitBlob', 'hitRaider', 'hitWarden', 'cloak'],
   // The Keeper's arsenal (src/arsenal.js).
   // Its crowd speaks with the temple's shade sounds; its waves end as the meadow's do.
   // The guardian speaks with the meadow Warden's stone voice; the King keeps the temple Shadow's.

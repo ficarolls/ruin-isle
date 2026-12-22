@@ -217,9 +217,33 @@ test('the slow time ends at once when its foe dies or its blow is called off', a
   assert.equal(run.pace, 1);
 });
 
-test('a dropped press forgets the Dawn too', async () => {
+test('a dropped press forgets the Dawn too, and a run without the Dawn keeps its old buffer', async () => {
   const { dropPresses } = await import('../src/script.js');
   const run = { buffer: { strike: true, dash: true, jump: 9, power: true } };
   dropPresses(run);
   assert.deepEqual(run.buffer, { strike: false, dash: false, jump: 0, power: false });
+  const meadow = { buffer: { strike: true, dash: false, jump: 0 } };
+  dropPresses(meadow);
+  assert.deepEqual(meadow.buffer, { strike: false, dash: false, jump: 0 });
+});
+
+test('an air dash does not end the slow time, a ground roll does; another foe\'s warning does not keep it', async () => {
+  const { createRun, step } = await import('../src/sim.js');
+  const run = createRun({ level: 'meadow', step: 'court', teach: true, seed: 3 });
+  let tick = 0;
+  while (!run.story.slow && tick++ < 3000) step(run, { x: 0, z: -1 });
+  const taught = run.enemies.find(e => e.id === run.story.taughtBy);
+  assert.ok(taught && taught.state === 'tell');
+  // An air dash: the hero leaves the ground first.
+  run.hero.roll = false;
+  const { meadow } = await import('../src/levels/meadow/script.js');
+  meadow.update(run, [{ type: 'dash' }]);
+  assert.equal(run.story.slow, true, 'an air dash is no roll');
+  // Another foe warns while the taught one calls its blow off.
+  const other = run.enemies.find(e => e !== taught) ?? { id: -1 };
+  other.state = 'tell';
+  taught.state = 'move';
+  meadow.update(run, []);
+  assert.equal(run.story.slow, false);
+  assert.equal(run.pace, 1);
 });

@@ -40,7 +40,7 @@ export function mergeStoneMeshes(meshes, parent) {
   return merged;
 }
 
-export function makeRuins(parts) {
+export function makeRuins(parts, look = null) {
   const group = new THREE.Group();
   const glow = { court: { value: 0 }, front: { value: 0 }, far: { value: 0 }, gate: { value: 0 }, source: { value: 1 }, A: { value: 0 }, B: { value: 0 }, chest: { value: .5 }, big: { value: .5 }, sign: { value: 0 } };
   const plain = stone();
@@ -235,7 +235,7 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
       glow.chest.value = .45 + small.open * .8;
       glow.big.value = .6 + big.open * .6;
       // On the shore the temple is dead: colder and darker in the dawn, until the player takes Tavi.
-      deadTint.lerp(run.story.mantle === 'plain' ? DEAD : LIVE, Math.min(1, dt * 1.5));
+      deadTint.lerp(look?.dead ? DEAD : LIVE, Math.min(1, dt * 1.5));
       temple.material.userData.uniforms.uTint.value.copy(deadTint);
       for (let i = 0; i < lamps.length; i++) {
         const { strength } = lamps[i];

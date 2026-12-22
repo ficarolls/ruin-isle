@@ -20,9 +20,10 @@ export function heal(run, amount, events) {
   if (restored) events.push({ type: 'heal', amount: restored });
 }
 
-/** Presses that wait for their moment are forgotten when the game stops or the hero is moved; a Dawn press too. */
+/** Presses that wait for their moment are forgotten when the game stops or the hero is moved; a Dawn press too.
+ * The buffer keeps its shape: a run without the Dawn (the meadow's old recordings) gets no `power` field. */
 export function dropPresses(run) {
-  run.buffer = { strike: false, dash: false, jump: 0, power: false };
+  run.buffer = 'power' in (run.buffer ?? {}) ? { strike: false, dash: false, jump: 0, power: false } : { strike: false, dash: false, jump: 0 };
 }
 
 export function dropHeart(run, id, { x, z }, events) {
