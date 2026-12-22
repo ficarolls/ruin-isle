@@ -385,9 +385,9 @@ const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCu
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
 ]));
-const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', husk: 'shadeHit', soldier: 'shadeHit' };
-const tellBy = { warden: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell' };
-const strikeBy = { warden: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike' };
+const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', colossus: 'hitWarden', husk: 'shadeHit', soldier: 'shadeHit' };
+const tellBy = { warden: 'tellWarden', colossus: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell' };
+const strikeBy = { warden: 'strikeWarden', colossus: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike' };
 const shadowTell = { rake: 'shadowTell0', back: 'shadowTell0', crush: 'shadowTell1', leap: 'shadowTell1', rush: 'shadowTell2',
   sweep: ['shadowTell2', 'sweepTell'], breath: 'shadowTell3', pillars: 'shadowTell4', last: ['shadowTell4', 'lastTell'] };
 const shadowStrike = { rake: 'sweep', back: 'sweep', crush: 'slam', leap: ['slam', 'crash'], rush: ['sweep', 'fireSwing'], sweep: 'sweep',
@@ -432,6 +432,8 @@ export const SOUNDS = {
   out: fixed('fireOut'),
   retry: null, // A retry clears old sounds.
   rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
+  // The vigil's duels: the King catches the hammer; the guardian is finished on its knee and falls as stone.
+  catch: sound(() => ['slam', 'shadowRoar'], 3), finish: sound(() => ['hammerBoom', 'thunder0'], 3), felled: sound(() => ['slam', 'stone'], 3),
   dim: fixed('fireOut', 2), kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.

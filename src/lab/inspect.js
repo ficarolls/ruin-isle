@@ -3,7 +3,7 @@ import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
 import { directions, REACTION } from './dodge.js';
-import { warningTimes } from '../shadow.js';
+import { specOf, warningTimes } from '../shadow.js';
 
 const BUSY = 6 * 60;
 // Settle aims within 1e-6 of contact. Leave room for its four passes at a seam.
@@ -22,6 +22,9 @@ const light = {
   strike: ['recover', 'flinch', 'dead'], recover: ['move', 'tell', 'flinch', 'dead'],
   flinch: ['move', 'tell', 'dead'], dead: []
 };
+const guardian = { wake: ['move', 'tell', 'kneel'], move: ['tell', 'flinch', 'kneel'], tell: ['strike', 'flinch', 'kneel'],
+  strike: ['tired', 'flinch', 'kneel'], tired: ['move', 'tell', 'flinch', 'kneel'], flinch: ['move', 'tell', 'kneel', 'finish'],
+  kneel: ['finish'], finish: ['dead'], dead: [] };
 const states = {
   blob: { ...light, sleep: ['move', 'tell', 'flinch', 'dead'] },
   raider: light,
@@ -32,6 +35,7 @@ const states = {
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },
   warden: { wake: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'dead'],
     strike: ['recover', 'tired', 'dead'], recover: ['move', 'tell', 'dead'], tired: ['move', 'tell', 'dead'], dead: [] },
+  colossus: guardian,
   shadow: { wake: ['move', 'tell'], move: ['tell', 'roar', 'kneel'], tell: ['strike', 'recover', 'roar', 'kneel'],
     strike: ['recover', 'tired', 'roar', 'kneel'], recover: ['move', 'tell', 'roar', 'kneel'], tired: ['move', 'tell', 'roar', 'kneel'],
     roar: ['move', 'tell'], kneel: ['move', 'tell', 'dying'], dying: [] }
@@ -182,7 +186,7 @@ function canReach(run, enemy) {
   const ground = groundOf(run), { hero, tuning } = run, spec = tuning[enemy.type];
   const range = enemy.type === 'shadow' ? spec.leap.far : spec.attacks ? Math.max(...Object.values(spec.attacks).map(a => a.far)) : spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
   const gap = distance(enemy, hero);
-  const leash = spec.leash ?? tuning.enemy.leash;
+  const leash = (enemy.type === 'shadow' ? specOf(run) : spec).leash ?? tuning.enemy.leash;
   if (enemy.leashed && distance(enemy.home, hero) > leash + range) return false;
   if (hero.state === 'held' || hero.state === 'fallen' || ground.hole(hero.x, hero.z, run)) return false;
   if (!clearRay(run, enemy, hero, [], tuning.hero.radius)) return false;
@@ -230,7 +234,7 @@ export function createInspector(run) {
       const marks = run.marks.filter(mark => mark.cast === event.cast);
       if (!marks.length && (cleared || cancelled.has(event.id))) continue;
       const cast = capture(event.cast, event.id, event.enemyType, event.move, now, marks);
-      const spec = run.tuning[event.enemyType], move = spec?.attacks?.[event.move] ?? spec?.[event.move] ?? spec;
+      const spec = event.enemyType === 'shadow' ? specOf(run) : run.tuning[event.enemyType], move = spec?.attacks?.[event.move] ?? spec?.[event.move] ?? spec;
       const totals = event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, run.enemies.find(e => e.id === event.id)?.phase)
         : move?.times ?? [move?.tell];
       if (!Number.isSafeInteger(event.cast) || marks.length !== totals.length || marks.some((mark, i) =>
@@ -326,8 +330,8 @@ export function createInspector(run) {
       if (!ended && pending.some(mark => now >= mark.due || !run.marks.some(live => live.id === mark.id))) {
         fault('warning', cast.enemy, `Missing impact for ${cast.move}`);
       }
-      // Down keeps even the spent marks until retry.
-      if (!run.marks.some(mark => mark.cast === id && (ended || !mark.done)) && (ended || !pending.length)) casts.delete(id);
+      // Hit-stop and down can keep spent marks until the next game tick or retry.
+      if (!run.marks.some(mark => mark.cast === id) && (ended || !pending.length)) casts.delete(id);
     }
   }
 
@@ -345,7 +349,7 @@ export function createInspector(run) {
       persistent(`${id}:wall`, wallDepth(ground, run, point, radius), STRIDE, id, 'Body in a wall', grace);
       persistent(`${id}:edge`, ground.walk(point.x, point.z) + radius, STRIDE, id, 'Body outside walk', grace);
       if (point.leashed) {
-        const leash = tuning[point.type].leash ?? tuning.enemy.leash;
+        const leash = (point.type === 'shadow' ? specOf(run) : tuning[point.type]).leash ?? tuning.enemy.leash;
         persistent(`${id}:leash`, distance(point, point.home) - leash, STRIDE, id, 'Enemy beyond leash', PLACE_GRACE);
       }
     }
@@ -384,7 +388,8 @@ export function createInspector(run) {
       events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel'].includes(e.type)).map(e => e.id));
+      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'finish'].includes(e.type)).map(e => e.id));
+      if (run.level === 'vigil') for (const e of run.enemies) if (e.type === 'shadow' && e.next === 'last') cancelled.add(e.id);
       warnings(events, cleared, cancelled);
     }
     if (cleared) lastFirst = -Infinity;
@@ -395,12 +400,16 @@ export function createInspector(run) {
     const after = new Map();
     for (const e of run.enemies) {
       const past = statesBefore.get(e.id), allowed = states[e.type];
+      const king = e.type === 'shadow' && run.level === 'vigil';
+      const scripted = king && (['catch', 'flinch'].includes(e.state) && (past === e.state || events.some(event => event.id === e.id && event.type === e.state)) ||
+        e.state === 'move' && e.next === 'last' ||
+        ['catch', 'flinch'].includes(past) && ['move', 'tell', 'roar', 'kneel', 'catch'].includes(e.state));
       after.set(e.id, e.state);
-      if (!allowed || !Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state)) {
+      if (!allowed || !scripted && (!Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state))) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'finish', 'catch'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }

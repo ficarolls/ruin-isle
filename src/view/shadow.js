@@ -418,6 +418,9 @@ export function makeShadow(source, ground, cue = () => {}) {
         play('Roar', k, .1);
         hot = .3 + swell(.2, .3, .86, 1, k) * 2.2; heart = hot * 1.2; mouth = swell(.22, .3, .8, .95, k);
         left = right = swell(.24, .34, .8, 1, k);
+      } else if (state === 'catch') {
+        play('Back', Math.min(.6, k * .9), .12);
+        right = hot = swell(0, .25, .72, 1, k) * 1.5;
       } else if (state === 'kneel') {
         play('Kneel', (t / 60 / 2) % 1, .28);
         hot = 1.1 + .7 * Math.sin(t * .16); heart = 2.2;
@@ -464,10 +467,11 @@ export function makeShadow(source, ground, cue = () => {}) {
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;
       flames.mesh.visible = true;
+      const taken = run.level === 'vigil' ? Object.values(run.story.powers).filter(present => !present).length : 4;
       for (let i = 0; i < FLAMES.length; i++) {
         const [bone, , , , size, by] = FLAMES[i];
         spot.copy(seats[i]).applyMatrix4(bones[bone].matrixWorld);
-        const power = by === 'heart' ? Math.min(1.7, lit.heart) : lit[by];
+        const power = by === 'heart' ? i < taken ? Math.min(1.7, lit.heart) : 0 : lit[by];
         array[i * 4] = spot.x;
         array[i * 4 + 1] = spot.y;
         array[i * 4 + 2] = spot.z;

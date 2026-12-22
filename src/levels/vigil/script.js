@@ -1,11 +1,14 @@
-import { addEnemy, damage, distance } from '../../enemies.js';
-import { changeStep } from '../../script.js';
-import { ground, solids, SQUARE, start } from './land.js';
+import { addEnemy, damage, distance, position, release } from '../../enemies.js';
+import { take, POWERS } from '../../arsenal.js';
+import { specOf } from '../../shadow.js';
+import { changeStep, dropPresses } from '../../script.js';
+import { ground, solids, SQUARE, SPOTS, start } from './land.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
-// colossus, king and fall are short passages until their own work fills them.
 const steps = ['bridge', 'horde', 'colossus', 'king', 'fall'];
-export const POWERS = ['hammer', 'spear', 'dawn', 'fire'];
+export { POWERS };
+const GUARDIAN = { x: 0, z: -9 };
+const pose = (enemy, state, ticks) => Object.assign(enemy, { state, stateTick: 0, stateTicks: ticks });
 
 /** Every field of the story, full for any step a run may begin at: the parts of the prologue share it. */
 function fresh(step) {
@@ -16,7 +19,8 @@ function fresh(step) {
     powers: Object.fromEntries(POWERS.map(name => [name, !spent])),
     charge: 0, pillars: POWERS.map(() => spent ? 0 : 1),
     // The Keeper's sword burns until the King breaks it.
-    sword: spent ? 'broken' : 'burning'
+    sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
+    guardian: { awake: ['colossus', 'king', 'fall'].includes(step) }, lossAt: null, catchUntil: null
   };
 }
 
@@ -25,7 +29,8 @@ function spots(run, count) {
   const { hero, tuning } = run, out = [];
   for (const [ring, r] of [[0, SQUARE.r - 2], [1, SQUARE.r - 4.2], [2, SQUARE.r - 6.6]]) for (let i = 0; i < 12; i++) {
     const angle = (i + ring * .5) / 12 * Math.PI * 2 + run.story.wave * .37;
-    const point = { x: SQUARE.x + Math.sin(angle) * r, z: SQUARE.z + Math.cos(angle) * r };
+    const point = { x: Math.round((SQUARE.x + Math.sin(angle) * r) * 1000) / 1000,
+      z: Math.round((SQUARE.z + Math.cos(angle) * r) * 1000) / 1000 };
     if (out.length < count && distance(point, hero) >= tuning.vigil.spawnGap) out.push(point);
   }
   return out;
@@ -64,12 +69,151 @@ function horde(run, events) {
   }
   if (run.tick < story.waveAt) return;
   if (story.wave < spec.waves.length) startWave(run, story.wave + 1, events);
-  else changeStep(run, 'colossus', events);
+  else {
+    changeStep(run, 'colossus', events);
+    wakeGuardian(run, events);
+  }
+}
+
+function wakeGuardian(run, events) {
+  const enemy = addEnemy(run, 'colossus', GUARDIAN, 'wake', events);
+  run.story.guardian.awake = true;
+  events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+}
+
+function wakeKing(run, events) {
+  const spec = specOf(run), home = { x: SPOTS.door.x, z: SPOTS.door.z + 3 };
+  // Its feet must clear the edge when the waking body becomes solid.
+  const at = { x: SPOTS.door.x, z: SPOTS.door.z + spec.radius + .15 };
+  const enemy = addEnemy(run, 'shadow', at, 'wake', events, { leashed: true, home });
+  events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+}
+
+function cancel(run, enemy) {
+  release(run, enemy);
+  Object.assign(enemy, { request: null, from: null, to: null, airy: false, chained: false, think: 0, next: null });
+}
+
+function finishGuardian(run, enemy, events, auto) {
+  cancel(run, enemy);
+  pose(enemy, 'finish', run.tuning.colossus.finish);
+  Object.assign(run.hero, { state: 'held', stateTick: 0, haste: 0, vx: 0, vz: 0 });
+  dropPresses(run);
+  run.buffer.power = false;
+  run.freeze = 0;
+  events.push({ type: 'finish', id: enemy.id, enemyType: enemy.type, ...position(enemy), ...(auto ? { auto: true } : {}) });
+}
+
+function guardianFight(run, events) {
+  const enemy = run.enemies.find(e => e.type === 'colossus'), spec = run.tuning.colossus, guardian = run.story.guardian;
+  if (enemy.state === 'finish') {
+    if (enemy.stateTick < spec.finish) return;
+    enemy.hp = 0;
+    pose(enemy, 'dead', run.tuning.enemy.corpse);
+    events.push({ type: 'felled', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+    Object.assign(run.hero, { state: 'move', stateTick: 0, ramp: 0, haste: 0 });
+    changeStep(run, 'king', events);
+    wakeKing(run, events);
+    return;
+  }
+  const hit = events.some(e => e.type === 'hit' && e.id === enemy.id);
+  if (guardian.kneelAt !== undefined) {
+    if (hit || run.tick - guardian.kneelAt >= spec.kneel) finishGuardian(run, enemy, events, !hit);
+    return;
+  }
+  if (enemy.hp <= 1 || run.stepTick >= spec.deadline) {
+    cancel(run, enemy);
+    enemy.hp = 1;
+    guardian.kneelAt = run.tick;
+    pose(enemy, 'kneel', spec.kneel);
+    events.push({ type: 'kneel', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+  }
+}
+
+function endKing(run, enemy, end, at, events) {
+  cancel(run, enemy);
+  const { story, hero } = run;
+  story.end = end;
+  story.sword = 'broken';
+  POWERS.forEach((name, index) => take(run, name, index, events));
+  story.pillars.fill(0);
+  run.pace = 1;
+  run.freeze = 0;
+  Object.assign(hero, { state: 'held', stateTick: 0, haste: 0 });
+  dropPresses(run);
+  run.buffer.power = false;
+  pose(enemy, end === 'won' ? 'dying' : 'recover', run.tuning.vigil.passage + 1);
+  if (end === 'won') events.push({ type: 'slain', id: enemy.id, ...position(enemy) });
+  events.push({ type: 'broken', ...position(at) });
+  changeStep(run, 'fall', events);
+}
+
+function losePower(run, enemy, index, events) {
+  const { story } = run, spec = specOf(run);
+  take(run, POWERS[index], index, events);
+  story.lossAt = run.tick;
+  if (index !== 0) return;
+  cancel(run, enemy);
+  pose(enemy, 'catch', spec.catch);
+  story.catchUntil = run.tick + spec.catch;
+  events.push({ type: 'catch', id: enemy.id, ...position(enemy) });
+}
+
+function finalBlow(run, enemy) {
+  if (enemy.next === 'last' || enemy.move === 'last' && enemy.state === 'tell') return;
+  cancel(run, enemy);
+  enemy.next = 'last';
+  pose(enemy, 'move', 0);
+}
+
+function kingFight(run, events) {
+  const { story } = run, spec = specOf(run), enemy = run.enemies.find(e => e.type === 'shadow');
+  const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
+  if (last) return endKing(run, enemy, 'lost', last, events);
+  if (events.some(e => e.type === 'tell' && e.id === enemy.id && e.move === 'last')) run.pace = spec.last.pace;
+
+  for (const [i, name] of POWERS.entries()) if (!story.powers[name]) story.pillars[i] = Math.max(0, story.pillars[i] - 1 / spec.fade);
+  const index = POWERS.findIndex(name => story.powers[name]);
+  const hurt = events.some(e => e.type === 'hurt' && e.by === 'shadow');
+  const hit = events.some(e => e.type === 'hit' && e.id === enemy.id);
+  if (enemy.state === 'kneel' && hit) return endKing(run, enemy, 'won', enemy, events);
+  if (index !== -1 && (story.lossAt === null || run.tick - story.lossAt >= spec.gap)) {
+    const reached = enemy.hp <= enemy.maxHp * spec.thresholds[index];
+    const due = (story.lossAt === null ? run.stepTick : run.tick - story.lossAt) >= spec.loss;
+    // Damage has already run, then the King's impacts. A passed threshold remains due after the gap.
+    if (reached || hurt || due) losePower(run, enemy, index, events);
+  }
+  if (run.stepTick >= spec.deadline || index === -1 && hurt || enemy.state === 'kneel' && enemy.stateTick >= spec.kneel) {
+    finalBlow(run, enemy);
+    return;
+  }
+  if (enemy.state === 'kneel' || enemy.move === 'last' && enemy.state === 'tell') return;
+  if (story.catchUntil !== null && run.tick < story.catchUntil) {
+    // The Dawn may stagger foes that normal weapons cannot touch.
+    if (enemy.state !== 'catch') {
+      pose(enemy, 'catch', spec.catch);
+      enemy.stateTick = run.tick - (story.catchUntil - spec.catch);
+    }
+    return;
+  }
+  const half = enemy.phase === 1 && enemy.hp <= enemy.maxHp / 2, down = enemy.phase > 1 && enemy.hp <= 1;
+  if (!half && !down) return;
+  cancel(run, enemy);
+  if (half) {
+    enemy.phase = 2;
+    pose(enemy, 'roar', spec.roar);
+    events.push({ type: 'roar', id: enemy.id, ...position(enemy) });
+  } else {
+    pose(enemy, 'kneel', spec.kneel);
+    events.push({ type: 'kneel', id: enemy.id, ...position(enemy) });
+  }
 }
 
 function setup(run, step, events) {
   run.story = fresh(step);
   if (step === 'horde') startWave(run, 1, events);
+  if (step === 'colossus') wakeGuardian(run, events);
+  if (step === 'king') wakeKing(run, events);
 }
 
 function update(run, events) {
@@ -81,17 +225,11 @@ function update(run, events) {
       startWave(run, 1, events);
     }
   } else if (stepName === 'horde') horde(run, events);
-  else if (stepTick >= spec.passage) {
-    if (stepName === 'colossus') changeStep(run, 'king', events);
-    else if (stepName === 'king') {
-      for (const name of POWERS) run.story.powers[name] = false;
-      run.story.pillars = run.story.pillars.map(() => 0);
-      run.story.sword = 'broken';
-      changeStep(run, 'fall', events);
-    } else if (stepName === 'fall' && run.status === 'play') {
-      run.status = 'won';
-      events.push({ type: 'won' });
-    }
+  else if (stepName === 'colossus') guardianFight(run, events);
+  else if (stepName === 'king') kingFight(run, events);
+  else if (stepName === 'fall' && stepTick >= spec.passage && run.status === 'play') {
+    run.status = 'won';
+    events.push({ type: 'won' });
   }
 }
 

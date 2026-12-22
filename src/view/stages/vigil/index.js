@@ -14,10 +14,10 @@ import { camera } from './camera.js';
 import { easePillars, layStatues } from './state.js';
 import { heavens, mood } from './mood.js';
 
-export const files = ['husk', 'vigil', 'guardian'];
+export const files = ['husk', 'vigil', 'guardian', 'shadow'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
 // The crowd is drawn by view/horde.js: these are the most of each that ever stand on the square at once.
-export const foes = { husk: 24, soldier: 2 };
+export const foes = { husk: 24, soldier: 2, colossus: 1, shadow: 1 };
 
 // Warm pools: the nearest fires light the stone round them, so the way is warm pools and cold stretches.
 const LAMPS = 8;

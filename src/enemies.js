@@ -2,7 +2,8 @@ import { seeded } from './cards.js';
 import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
 import { groundOf } from './levels/ground.js';
-import { afterBlow, aim, newShadow, refused, stalk, travel } from './shadow.js';
+import { afterBlow, aim, floor, newShadow, refused, specOf, stalk, travel } from './shadow.js';
+import * as colossus from './colossus.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
@@ -48,8 +49,8 @@ export function touches(mark, target, radius) {
 export const body = enemy => enemy.state !== 'dead' && enemy.state !== 'wake' && enemy.state !== 'dying' && !enemy.airy;
 // On its knees the Shadow takes the ending blow only after a moment: the combo that felled it does not end it too.
 const KNEELS = 45;
-export const hittable = enemy => body(enemy) && enemy.state !== 'spawn' && enemy.state !== 'roar' &&
-  (enemy.state !== 'kneel' || enemy.stateTick >= KNEELS);
+export const hittable = enemy => body(enemy) && enemy.state !== 'spawn' && enemy.state !== 'roar' && enemy.state !== 'catch' && enemy.state !== 'finish' &&
+  (enemy.state !== 'kneel' || enemy.type === 'colossus' || enemy.stateTick >= KNEELS);
 const eventEnemy = e => ({ id: e.id, enemyType: e.type });
 
 function state(e, name, ticks = 0) {
@@ -57,7 +58,7 @@ function state(e, name, ticks = 0) {
 }
 
 export function addEnemy(run, type, point, initial, events, { leashed = false, home = point } = {}) {
-  const { hp, radius, wake } = run.tuning[type];
+  const { hp, radius, wake } = type === 'shadow' ? specOf(run) : run.tuning[type];
   const e = {
     id: run.nextId++, type, ...position(point), px: point.x, pz: point.z, fx: 0, fz: 1,
     radius, hp, maxHp: hp, home: position(home), burn: 0, burnAt: 0, stormAt: 0,
@@ -67,6 +68,7 @@ export function addEnemy(run, type, point, initial, events, { leashed = false, h
   state(e, initial, initial === 'wake' ? wake : initial === 'spawn' ? run.tuning.enemy.spawn : 0);
   if (type === 'warden') Object.assign(e, { move: 'slam', moveIndex: 0 });
   if (type === 'shadow') Object.assign(e, newShadow());
+  if (type === 'colossus') Object.assign(e, colossus.newColossus());
   if (run.tuning[type].crowd) Object.assign(e, crowdOf(run, e));
   run.enemies.push(e);
   if (initial === 'spawn') events.push({ type: 'spawn', ...eventEnemy(e), ...position(e) });
@@ -89,9 +91,10 @@ export function release(run, e) {
 const FOE_SALT = 0x78f5bd19;
 
 export function damage(run, e, amount, events, fire) {
+  if (e.state === 'catch' || e.state === 'finish') return 0;
   const damage = amount * (e.state === 'tired' ? run.tuning[e.type].vulnerable : 1);
   // The Shadow falls by the story: it stops at half to rage, and at the end to kneel.
-  const least = e.type !== 'shadow' ? 0 : e.phase > 1 ? 1 : e.maxHp / 2;
+  const least = e.type === 'shadow' ? floor(run, e) : e.type === 'colossus' ? 1 : 0;
   e.hp = Math.max(least, e.hp - damage);
   e.flash = 0;
   if (!e.hp) {
@@ -122,7 +125,7 @@ export function flinch(run, e, fx, fz, events) {
 
 function moveEnemy(run, e, dx, dz) {
   if (e.leashed) {
-    const leash = run.tuning[e.type].leash ?? run.tuning.enemy.leash;
+    const leash = (e.type === 'shadow' ? specOf(run) : run.tuning[e.type]).leash ?? run.tuning.enemy.leash;
     const x = e.x + dx - e.home.x, z = e.z + dz - e.home.z, gap = Math.hypot(x, z);
     if (gap > leash) {
       dx += x * (leash / gap - 1);
@@ -166,6 +169,7 @@ function warning(run, e) {
     return [{ kind: 'sector', ...start, r: move.reach, half: radians(move.arc / 2), total: move.tell }];
   }
   if (e.type === 'shadow') return aim(run, e).marks;
+  if (e.type === 'colossus') return colossus.warning(run, e);
   return [{ kind: 'sector', ...start, r: spec.reach, half: radians(spec.arc / 2), total: spec.tell }];
 }
 
@@ -406,15 +410,17 @@ function reserve(run, requests, events) {
     // Every swing of the crowd keeps its distance from the swings of the others, not only the first.
     if (blow && marks.some(mark => run.marks.some(other => !other.done && other.enemyId !== e.id &&
       Math.abs(other.due - run.tick - mark.total) < gap))) continue;
-    const shadow = e.type === 'shadow';
+    const shadow = e.type === 'shadow', guardian = e.type === 'colossus';
     const free = marks[0].low || marks[0].forced ||
-      (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow));
+      (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow || guardian ? run.tuning[e.type].reaction : undefined, shadow || guardian));
     if (!free) {
       e.avoidUntil = run.tick + 18;
       if (shadow) refused(e);
+      if (guardian) colossus.refused(e);
       continue;
     }
     if (shadow) Object.assign(e, { from: position(e), to: aim(run, e).to, next: null, refusals: 0 });
+    if (guardian) e.next = null;
     if (blow && run.tuning[e.type].attacks[blow.name].rest) (run.story.struck ??= {})[blow.name] = run.tick;
     if (blow) e.struck = run.tick;
     if (blow) Object.assign(e, { move: blow.name, last: blow.name, casts: e.casts + 1, from: blow.from ?? null, to: blow.to ?? null, rested: run.tick + marks.at(-1).total });
@@ -439,12 +445,13 @@ export function moveEnemies(run, events) {
     e.flash++;
     const spec = run.tuning[e.type];
     if (e.state === 'sleep' && distance(e, run.hero) < run.tuning.enemy.notice) state(e, 'move');
-    if (['spawn', 'wake', 'recover', 'flinch', 'dizzy', 'tired', 'roar'].includes(e.state) && e.stateTick >= e.stateTicks) {
-      if (e.state === 'wake') run.solids = run.solids.filter(solid => solid.name !== 'statue');
+    if (['spawn', 'wake', 'recover', 'flinch', 'dizzy', 'tired', 'roar', 'catch'].includes(e.state) && e.stateTick >= e.stateTicks) {
+      if (e.state === 'wake' && e.type !== 'colossus') run.solids = run.solids.filter(solid => solid.name !== 'statue');
       state(e, 'move');
     }
     if (e.state === 'strike' && e.impact === null) {
       if (e.type === 'shadow') afterBlow(run, e, events);
+      else if (e.type === 'colossus') colossus.afterBlow(run, e, events);
       else {
         const elapsed = e.stateTick;
         state(e, 'recover', spec.recover);
@@ -460,8 +467,8 @@ export function moveEnemies(run, events) {
     if (e.type === 'warden') e.move = ['slam', 'sweep', 'stones'][e.moveIndex];
     const gap = distance(e, run.hero);
     Object.assign(e, facingToward(e, run.hero));
-    if (e.type === 'shadow') {
-      const { ready, speed, side } = stalk(run, e, gap), pace = speed / 60;
+    if (e.type === 'shadow' || e.type === 'colossus') {
+      const { ready, speed, side } = (e.type === 'shadow' ? stalk : colossus.stalk)(run, e, gap), pace = speed / 60;
       if (ready) {
         e.request ??= run.tick;
         requests.push(e);

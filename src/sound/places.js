@@ -14,7 +14,9 @@ export const PLACES = {
     'strikeRaider', 'strikeTusker', 'strikeWarden', 'hitBlob', 'hitRaider', 'hitWarden'],
   // The Keeper's arsenal (src/arsenal.js).
   // Its crowd speaks with the temple's shade sounds; its waves end as the meadow's do.
-  vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear']
+  // The guardian speaks with the meadow Warden's stone voice; the King keeps the temple Shadow's.
+  vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear', 'shadow*', 'thunder*', 'door', 'rise',
+    'broken', 'slam', 'sweep', 'sweepTell', 'lastTell', 'lastBlow', 'stone', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden']
 };
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')

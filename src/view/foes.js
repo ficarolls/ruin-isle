@@ -7,6 +7,7 @@ import { bonesOf, shape, soften } from './hero.js';
 import { smoothstep } from '../geometry.js';
 import { fireCuts } from './effects.js';
 import { makeShadow } from './shadow.js';
+import { makeColossus } from './colossus.js';
 import { CROWD, makeHorde } from './horde.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -422,7 +423,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
   const meshes = { ...parts };
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
-    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue) };
+    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue), colossus: makeColossus };
   function makeBody(type) {
     const f = make[type]();
     f.type = type;

@@ -68,6 +68,17 @@ function crowdBlow(type, name) {
   limit: 20 * 60, seen: [`${type}:${name}`], crowd: true };
 }
 
+function guardian(move) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'vigil', step: 'colossus' }), [enemy] = run.enemies;
+    if (move) {
+      placeHero(run, enemy.x, enemy.z + 3);
+      enemy.next = move;
+    }
+    return run;
+  }, win: run => run.stepName === 'king', limit: 85 * 60, ...(move ? { seen: [`colossus:${move}`] } : {}) };
+}
+
 function shadow(move, standalone = false) {
   return { setup(options) {
     const run = createRun({ ...options, level: 'temple', step: 'shadow' });
@@ -99,6 +110,9 @@ export const FIGHTS = {
   'story-warden': story('meadow', 'warden', win),
   'temple-waves': { ...story('temple', 'fight', run => run.stepName === 'terrace'), temple: true, limit: 25 * 60 },
   'story-shadow': shadow(),
+  colossus: guardian(),
+  ...Object.fromEntries(['fist', 'sweep', 'stomp'].map(move => [`colossus-${move}`, guardian(move)])),
+  'vigil-king': { ...story('vigil', 'king', run => run.story.end === 'won'), shadow: true, limit: 120 * 60 },
   'horde-wave-1': horde(1), 'horde-wave-2': horde(2), 'horde-wave-3': horde(3), 'horde-edge': horde(3, true),
   ...Object.fromEntries([['husk', 'claw'], ['husk', 'flurry'], ['husk', 'pounce'], ['soldier', 'cleave'], ['soldier', 'thrust'], ['soldier', 'spin']]
     .map(([type, name]) => [`${type}-${name}`, crowdBlow(type, name)])),
@@ -152,9 +166,10 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       won = true;
       break;
     }
+    if (name === 'vigil-king' && run.story.end) break;
   }
   return { won, seconds, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
-    faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', tick: run.tick };
+    faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
 
 export function playLevel(level, bot, seed) {
@@ -181,6 +196,8 @@ export function limitsOf(scenario, bot, seed, result) {
   const fight = FIGHTS[scenario], limits = [];
   const add = text => limits.push({ scenario, bot, seed, tick: result.tick, text });
   if (fight) {
+    if (scenario === 'vigil-king' && (result.seconds > 120 || !result.finished)) add('The King did not finish within 120 player seconds');
+    if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 20 || result.seconds > 45)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
     if (bot === 'careful' && !result.won) add('Careful did not win');
     if (bot === 'careful' && (fight.temple || fight.crowd || scenario.startsWith('shade')) && result.taken > 2) {
       add(`Careful took ${result.taken} hits`);

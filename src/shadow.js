@@ -17,6 +17,16 @@ const gapTo = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 const random = (run, e) => seeded(run.seed, PICK_SALT + e.picks++)();
 const set = (e, state, ticks) => Object.assign(e, { state, stateTick: 0, stateTicks: ticks });
 
+export const specOf = run => run.level === 'vigil' ? { ...run.tuning.shadow, ...run.tuning.king } : run.tuning.shadow;
+
+// The temple's old floor is also the floor at the King's roar and knees.
+export function floor(run, e) {
+  const phase = e.phase > 1 ? 1 : e.maxHp / 2;
+  if (run.level !== 'vigil') return phase;
+  const threshold = specOf(run).thresholds[Object.values(run.story.powers).findIndex(Boolean)] ?? 0;
+  return Math.max(phase, e.maxHp * threshold);
+}
+
 export const newShadow = () => ({ move: 'rake', next: null, last: null, phase: 1, picks: 0, think: 0, chained: false, refusals: 0, airy: false, from: null, to: null });
 
 /** How long each mark of a blow warns: shorter once it rages. */
@@ -27,7 +37,7 @@ export function warningTimes(spec, move, phase) {
 
 /** How far it can go ahead, up to `far`: not over the edge, not past its leash. */
 function room(run, e, far) {
-  const { walk } = groundOf(run), { leash } = run.tuning.shadow;
+  const { walk } = groundOf(run), { leash } = specOf(run);
   let free = 0;
   for (let d = .1; d <= far + 1e-9; d += .1) {
     const p = { x: e.x + e.fx * d, z: e.z + e.fz * d };
@@ -38,8 +48,8 @@ function room(run, e, far) {
 }
 
 /** Where the blow lands, and where the body stands when it does. */
-export function aim(run, e) {
-  const { hero } = run, spec = run.tuning.shadow, move = spec[e.move], gap = gapTo(e, hero);
+function aimShape(run, e) {
+  const { hero } = run, spec = specOf(run), move = spec[e.move], gap = gapTo(e, hero);
   const [total, ...later] = warningTimes(spec, e.move, e.phase);
   const face = { fx: e.fx, fz: e.fz }, along = d => ({ x: e.x + e.fx * d, z: e.z + e.fz * d });
   const here = { x: e.x, z: e.z };
@@ -71,6 +81,12 @@ export function aim(run, e) {
   return { to: here, marks: [{ kind: 'circle', x: hero.x, z: hero.z, ...face, r: move.reach, forced: true, total }] };
 }
 
+export function aim(run, e) {
+  const blow = aimShape(run, e);
+  if (run.level === 'vigil') for (const mark of blow.marks) mark.harm = specOf(run)[e.move].harm;
+  return blow;
+}
+
 /** Moves the body through its warning: a step into the claw, a leap, a rush as smoke. */
 export function travel(run, e) {
   const [from, until] = TRAVEL[e.move] ?? [0, 0];
@@ -99,7 +115,7 @@ function able(run, e, name, gap) {
 }
 
 function choose(run, e, gap) {
-  const spec = run.tuning.shadow;
+  const spec = specOf(run);
   const from = PICKS.filter(name => name !== e.last && e.phase >= (spec[name].phase ?? 1) && able(run, e, name, gap));
   let left = random(run, e) * from.reduce((sum, name) => sum + spec[name].weight, 0);
   return from.find(name => (left -= spec[name].weight) < 0) ?? null;
@@ -107,7 +123,7 @@ function choose(run, e, gap) {
 
 /** Between blows: it stalks, closes in at a run, and asks for its next blow. Returns how it wants to move this tick. */
 export function stalk(run, e, gap) {
-  const spec = run.tuning.shadow, rage = e.phase > 1 ? spec.rage.speed : 1;
+  const spec = specOf(run), rage = e.phase > 1 ? spec.rage.speed : 1;
   if (e.think > 0) e.think--;
   if (e.next && PICKS.includes(e.next) && !able(run, e, e.next, gap)) e.next = null;
   if (!e.next && !e.think) e.next = choose(run, e, gap);
@@ -129,7 +145,7 @@ export function refused(e) {
 
 /** What follows a blow that has landed: the other claw, an opening, or the next blow at once, oftener in its rage. */
 export function afterBlow(run, e, events) {
-  const spec = run.tuning.shadow, { move, castHit } = e, elapsed = e.stateTick, gap = gapTo(e, run.hero);
+  const spec = specOf(run), { move, castHit } = e, elapsed = e.stateTick, gap = gapTo(e, run.hero);
   const follow = FOLLOWS[move], open = spec[move].open;
   if (PICKS.includes(move)) e.last = move;
   e.from = e.to = null;
