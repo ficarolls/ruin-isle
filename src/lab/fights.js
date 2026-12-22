@@ -7,13 +7,16 @@ import { choose, createRun, step } from '../sim.js';
 import { TUNING } from '../tuning.js';
 import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
+import { ARTS } from '../arsenal.js';
+import { addGuardian, woken } from '../guardian.js';
+import './trial.js';
 
 const FIGHT_LIMIT = 42 * 60;
 const LEVEL_LIMIT = 6 * 60 * 60;
 
 function placeHero(run, x, z) {
   const y = LEVELS[run.level].height(x, z);
-  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx: -1, fz: 0, safe: { x, z }, dashSafe: { x, z } });
+  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx: -1, fz: 0, safe: { x, z, y, support: 0 }, dashSafe: { x, z } });
 }
 
 function solo(type, options, { x = 0, z = 55, gap = 1.8, move, wall = false } = {}) {
@@ -80,7 +83,35 @@ function shadow(move, standalone = false) {
   }, win, limit: 200 * 60, ...(move ? { seen: [`shadow:${move}`] } : {}), shadow: true };
 }
 
+/** Tavi's sets of powers after the meadow: the spear and any of the other three. */
+export const POWER_SETS = [[], ['flame'], ['hammer'], ['dawn'], ['flame', 'hammer'], ['flame', 'dawn'], ['hammer', 'dawn'], ['flame', 'hammer', 'dawn']]
+  .map(rest => ['spear', ...rest]);
+
+/** Where the trial is fought in the isle's yard: open ground between the decks, the tower and the ravine. */
+export const TRIAL_SPOT = { hero: { x: -10, z: 0 }, guardian: { x: -10, z: -7 } };
+
+/**
+ * The plain test guardian in the yard with one set of powers: one fire a power, the arts of as many memories.
+ * Fought to its real end: it wakes, or the hero goes down. No 42 s cut.
+ */
+function trial(powers, wide = false) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'isle' });
+    placeHero(run, TRIAL_SPOT.hero.x, TRIAL_SPOT.hero.z);
+    Object.assign(run.hero, { fx: 0, fz: -1 });
+    for (const name of powers) run.powers[name] = true;
+    run.lit = ['meadow', 'forest', 'cave', 'shore'].slice(0, powers.length);
+    ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+    run.hero.maxHearts = run.hero.hearts = 5 + run.lit.length;
+    run.story.trial = addGuardian(run, 'trial', { ...TRIAL_SPOT.guardian, y: run.hero.y }, []).id;
+    return run;
+  }, win: run => run.enemies.some(e => e.id === run.story.trial && woken(e)), limit: 6 * 60 * 60, guardian: true,
+  // The other sets are the wide run's (`npm run fights`); the small set of the tests plays the trial with the spear alone.
+  ...wide ? { wide: true, seen: [] } : { seen: ['guardian:fist', 'guardian:sweep', 'guardian:hop', 'guardian:stones', 'guardian:rush', 'guardian:quake'] } };
+}
+
 export const FIGHTS = {
+  ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),
   shade: { ...single('shade'), limit: 15 * 60 }, shadow: shadow(null, true),
   'meadow-blobs': { win: cleared, travel: true, setup(options) {
@@ -153,7 +184,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       break;
     }
   }
-  return { won, seconds, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
+  return { won, seconds, taken: run.stats.hitsTaken, given, counters: run.stats.counters ?? 0, threat: seconds ? threat / seconds : 0,
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', tick: run.tick };
 }
 
@@ -188,6 +219,9 @@ export function limitsOf(scenario, bot, seed, result) {
     // Every blow of the Shadow can be dodged, so the bot that sees them all beats it; the ones that do not look never do.
     if (fight.shadow && scenario !== 'shadow-last' && bot === 'careful' && !result.beaten) add('Careful did not beat the Shadow');
     if (fight.shadow && ['idle', 'masher', 'chaser', 'circler', 'clumsy'].includes(bot) && result.beaten) add(`${bot} beat the Shadow`);
+    // A guardian is beaten by those who look; one who mashes never wins and never counters.
+    if (fight.guardian && bot === 'masher' && result.won) add('Masher woke the guardian');
+    if (fight.guardian && bot === 'masher' && result.counters) add(`Masher countered ${result.counters} times`);
     if (fight.shadow && bot === 'idle' && (!result.shadowBlows || result.shadowMisses)) {
       add(`${result.shadowMisses} of ${result.shadowBlows} Shadow blows missed a stationary hero`);
     }

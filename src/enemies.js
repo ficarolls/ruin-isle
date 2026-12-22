@@ -1,7 +1,8 @@
 import { seeded } from './cards.js';
 import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
-import { groundOf } from './levels/ground.js';
+import { floor, groundOf } from './levels/ground.js';
+import { overlap, TALL } from './space.js';
 import { afterBlow, aim, newShadow, refused, stalk, travel } from './shadow.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
@@ -26,11 +27,34 @@ export function clearRay(run, a, b, skip, padding = 0) {
   const length = distance(a, b) - padding;
   if (length <= 1e-8) return true;
   const { fx, fz } = facingToward(a, b);
-  return groundOf(run).raycast(a.x, a.z, fx, fz, length, run.gates, skip) === length &&
-    run.solids.every(c => skip?.includes(c.id) || skip?.includes(c.name) || rayDisc(a.x, a.z, fx, fz, length, c, c.r) >= length);
+  // A solid that changes (a lift, a column) may be a box; one out of the ray's heights does not stop it.
+  const ys = [a.y, b.y].filter(y => y !== undefined);
+  const heights = ys.length ? { low: Math.min(...ys), high: Math.max(...ys) + TALL / 2 } : {};
+  // The ground's walls out of those heights (the side of a deck one stands on) do not stop it either.
+  const ground = groundOf(run);
+  const above = ys.length && ground.colliders ? ground.colliders.filter(c => c.name && !overlap(c, heights)).map(c => c.name) : [];
+  const passing = above.length ? [...skip ?? [], ...above] : skip;
+  // The ground's own walls at the ray's height, not at the hero's (the isle's raycast reads the hero's by default).
+  return ground.raycast(a.x, a.z, fx, fz, length, run.gates, passing, ys.length ? Math.min(...ys) : undefined) === length &&
+    run.solids.every(c => skip?.includes(c.id) || skip?.includes(c.name) || !overlap(c, heights) ||
+      (c.box ? rayBox(a.x, a.z, fx, fz, c) : rayDisc(a.x, a.z, fx, fz, length, c, c.r)) >= length);
+}
+
+/** How far along a ray (from x, z along dx, dz) a box solid begins; Infinity if the ray never enters it. */
+export function rayBox(x, z, dx, dz, c) {
+  let t0 = -Infinity, t1 = Infinity;
+  for (const [o, d, h] of [[x - c.x, dx, c.hx], [z - c.z, dz, c.hz]]) {
+    if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return Infinity; continue; }
+    const p = (-h - o) / d, q = (h - o) / d;
+    t0 = Math.max(t0, Math.min(p, q));
+    t1 = Math.min(t1, Math.max(p, q));
+  }
+  return t0 <= t1 && t1 > 0 ? Math.max(0, t0) : Infinity;
 }
 
 export function touches(mark, target, radius) {
+  // Height is real: a mark and a body touch only where their heights overlap too (both fill every height in old places).
+  if (!overlap(mark, target)) return false;
   const dx = target.x - mark.x, dz = target.z - mark.z;
   const gap = Math.hypot(dx, dz);
   if (mark.kind === 'circle') return gap <= mark.r + radius + 1e-9;
@@ -43,6 +67,22 @@ export function touches(mark, target, radius) {
   const edge = clamp(along * Math.cos(mark.half) + across * Math.sin(mark.half), 0, mark.r);
   return Math.hypot(along - edge * Math.cos(mark.half), across - edge * Math.sin(mark.half)) <= radius + 1e-9;
 }
+
+/**
+ * Whether a body is above a low sweep: on the isle the sweep fills only heights up to its own `high`; elsewhere a
+ * body clears it `jump.low` over the ground. The rules and the inspector both ask this.
+ */
+export function clearsSweep(run, mark, body) {
+  if (!lowBlow(mark)) return false;
+  if (typeof mark.high === 'number') return body.y > mark.high;
+  return body.y - groundOf(run).height(body.x, body.z) > run.tuning.jump.low;
+}
+
+/**
+ * A low sweep that a jump clears: the Shadow's (`low: true`) or a guardian's (`jump`). On the isle `low` and `high`
+ * are also the heights a mark fills (space.js), so a number there says nothing about jumping.
+ */
+export const lowBlow = mark => mark.low === true || mark.jump === true;
 
 // The Shadow in the air or as smoke (`airy`) cannot be touched and pushes nobody.
 export const body = enemy => enemy.state !== 'dead' && enemy.state !== 'wake' && enemy.state !== 'dying' && !enemy.airy;
@@ -59,7 +99,7 @@ function state(e, name, ticks = 0) {
 export function addEnemy(run, type, point, initial, events, { leashed = false, home = point } = {}) {
   const { hp, radius, wake } = run.tuning[type];
   const e = {
-    id: run.nextId++, type, ...position(point), px: point.x, pz: point.z, fx: 0, fz: 1,
+    id: run.nextId++, type, ...position(point), px: point.x, pz: point.z, fx: 0, fz: 1, ...point.y !== undefined ? { y: point.y } : {},
     radius, hp, maxHp: hp, home: position(home), burn: 0, burnAt: 0, stormAt: 0,
     flash: 1000, flinchAt: 0, protectedTell: false, request: null, impact: null, avoidUntil: 0
   };
@@ -407,7 +447,7 @@ function reserve(run, requests, events) {
     if (blow && marks.some(mark => run.marks.some(other => !other.done && other.enemyId !== e.id &&
       Math.abs(other.due - run.tick - mark.total) < gap))) continue;
     const shadow = e.type === 'shadow';
-    const free = marks[0].low || marks[0].forced ||
+    const free = lowBlow(marks[0]) || marks[0].forced ||
       (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow));
     if (!free) {
       e.avoidUntil = run.tick + 18;
@@ -434,6 +474,8 @@ export function moveEnemies(run, events) {
   run.marks = run.marks.filter(mark => !mark.done);
   const requests = [], striking = run.enemies.some(e => e.ring !== undefined) ? strikers(run) : null;
   for (const e of run.enemies) {
+    // A guardian thinks in its own engine (guardian.js).
+    if (e.guardian) continue;
     Object.assign(e, { px: e.x, pz: e.z });
     e.stateTick++;
     e.flash++;
@@ -517,9 +559,10 @@ export function separateBodies(run) {
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i];
     for (const b of bodies.slice(i + 1)) {
-      const overlap = a.radius + b.radius - distance(a, b), { fx, fz } = facingToward(a, b);
-      if (overlap <= 0) continue;
-      const push = Math.min(.06, overlap / 2);
+      if (!overlap(a, b)) continue;
+      const apart = a.radius + b.radius - distance(a, b), { fx, fz } = facingToward(a, b);
+      if (apart <= 0) continue;
+      const push = Math.min(.06, apart / 2);
       if (!fixed(a)) moveEnemy(run, a, -fx * push, -fz * push);
       if (!fixed(b)) moveEnemy(run, b, fx * push, fz * push);
     }
@@ -531,22 +574,23 @@ export function separateHero(run) {
   const { settle } = groundOf(run);
   const { hero, tuning } = run;
   if (!['dash', 'held', 'fallen'].includes(hero.state)) {
-    const discs = run.enemies.filter(body).map(e => ({ ...position(e), r: e.radius }));
+    // Height is real: a foe on the deck above does not shoulder the hero below it.
+    const discs = run.enemies.filter(e => body(e) && overlap(e, hero)).map(e => ({ ...position(e), r: e.radius }));
     const radius = tuning.hero.radius;
     const extra = [...run.solids, ...discs];
     const start = position(hero);
     settle(hero, radius, run.gates, extra);
     // The point keeps the hero's height: on the isle a solid stops only what shares its height.
     const staticPoint = settle({ ...position(hero), y: hero.y }, radius, run.gates, run.solids);
-    const overlap = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
-    if (!overlap) Object.assign(hero, position(staticPoint));
+    const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
+    if (!pressed) Object.assign(hero, position(staticPoint));
     else {
       // A charge can wedge the hero between its body and a pillar. Find the nearest clear shoulder.
       let best = Infinity;
       Object.assign(hero, position(staticPoint));
       for (let i = 0; i < 16; i++) {
-        const angle = i * Math.PI / 8, gap = overlap.r + radius;
-        const point = { x: overlap.x + Math.cos(angle) * gap, z: overlap.z + Math.sin(angle) * gap };
+        const angle = i * Math.PI / 8, gap = pressed.r + radius;
+        const point = { x: pressed.x + Math.cos(angle) * gap, z: pressed.z + Math.sin(angle) * gap };
         const legal = settle({ ...position(point), y: hero.y }, radius, run.gates, run.solids);
         const travel = distance(start, point);
         if (travel >= best || distance(point, legal) > 1e-6 ||
@@ -606,10 +650,11 @@ export function enemyImpacts(run, hurt, events) {
     const marks = run.marks.filter(mark => mark.enemyId === e.id);
     for (const mark of marks) {
       if (mark.forced) Object.assign(mark, position(hero));
-      const clearsLow = mark.low && hero.y - groundOf(run).height(hero.x, hero.z) > tuning.jump.low;
+      const clearsLow = clearsSweep(run, mark, hero);
       mark.t = run.tick - mark.due + mark.total;
       // A crowd blow glints and sounds a moment before each of its swings lands: the warning the body gives.
-      if (e.ring !== undefined && run.tick === mark.due - GLINT) {
+      // On the isle every blow glints by its own colour, from blows.js.
+      if (e.ring !== undefined && !mark.glint && run.tick === mark.due - GLINT) {
         events.push({ type: 'glint', ...eventEnemy(e), move: e.move, swing: mark.swing ?? 0, ...position(e), cast: mark.cast });
       }
       if (run.tick === mark.due) {

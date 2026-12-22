@@ -182,7 +182,7 @@ function update(run, events) {
 
 export const isle = {
   name: 'isle', steps: ['play'], isle: true, unfinished: true,
-  rules: { jump: true, hearts: true, fire: false, push: .45, glide: true }, ...ground,
+  rules: { jump: true, hearts: true, fire: false, push: .45, glide: true, tells: 'body' }, ...ground,
   start, story, setup, update, solids, fixedSupport, sea: SEA,
   warm: () => WARM,
   closedGap,

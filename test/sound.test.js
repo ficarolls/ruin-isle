@@ -19,7 +19,7 @@ async function levelFiles(at) {
 }
 
 test('every event the sim can send has a sound or is silent on purpose', async () => {
-  const paths = ['sim.js', 'enemies.js', 'cards.js', 'script.js'].map(path => new URL(path, src));
+  const paths = ['sim.js', 'enemies.js', 'cards.js', 'script.js', 'arsenal.js', 'blows.js', 'harm.js', 'guardian.js', 'footing.js'].map(path => new URL(path, src));
   paths.push(...await levelFiles(new URL('levels/', src)));
   const events = new Set(['hover', 'confirm', 'light', 'start', 'grind', 'flash', 'bushCut', 'heartDrop', 'heartTake', 'ward', 'seeker', 'birds', 'splash']);
   for (const path of paths) {

@@ -20,7 +20,7 @@ export const TUNING = {
     flurry: { near: 0, far: 1.9, times: [58, 74], kind: 'sector', reach: 1.7, arc: 90, turns: [-40, 40], harm: 'light' },
     pounce: { near: 2.6, far: 4.6, times: [54], kind: 'circle', reach: .9, leap: 22, harm: 'medium', rest: 150 }
   } },
-  soldier: { hp: 70, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
+  soldier: { hp: 70, big: true, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
     cleave: { near: 0, far: 2.3, times: [58], kind: 'sector', reach: 2.3, arc: 120, harm: 'heavy' },
     thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium', rest: 240 },
     spin: { near: 0, far: 2.3, times: [62], kind: 'circle', reach: 2.3, around: true, harm: 'heavy' }
@@ -31,9 +31,9 @@ export const TUNING = {
     light: { push: .25, still: 10, charge: 1 }, medium: { push: 1.1, still: 16, charge: 2 },
     heavy: { push: 2, still: 22, charge: 4 }, crush: { push: .6, down: 40, charge: 7 }
   },
-  tusker: { hp: 50, radius: .6, speed: 3, range: 3.7, tell: 54, reach: 8, width: .65, charge: 11, crash: 72, recover: 48 },
+  tusker: { hp: 50, big: true, radius: .6, speed: 3, range: 3.7, tell: 54, reach: 8, width: .65, charge: 11, crash: 72, recover: 48 },
   warden: {
-    hp: 420, radius: .85, speed: 2.2, wake: 110, recover: 36, tired: 132, vulnerable: 1.5,
+    hp: 420, big: true, radius: .85, speed: 2.2, wake: 110, recover: 36, tired: 132, vulnerable: 1.5,
     slam: { tell: 60, reach: 2.4 }, sweep: { tell: 63, reach: 3, arc: 180 },
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
@@ -74,6 +74,29 @@ export const TUNING = {
     // hits: landed blows and kills that fill it; burns: the foes it ends; stagger: how long the others reel.
     dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 10, hits: 14, burns: ['husk'], stagger: 50 }
   },
+  // big: a foe Tavi can finish once it is stunned (blows.js); guardians always can.
+  // Tavi on the isle. reach and scale: his sword's reach and the weight of every blow by the fires lit (0 to 4).
+  // The cuts are the meadow's three; whirl, smash, lunge, plunge and dawn are the Keeper's weapons, as Halden left them.
+  // dive: the sword's fall from the air before the hammer. lit: how long any open flame keeps the blade burning.
+  tavi: {
+    reach: [1.9, 2.05, 2.2, 2.35, 2.5], scale: [1, 1.25, 1.5, 1.75, 2], lit: 600,
+    cut: { times: [[5, 6, 9], [5, 6, 9], [7, 6, 17]], quick: [[4, 5, 7], [4, 5, 7], [6, 5, 13]], damage: [10, 10, 20], arcs: [120, 120, 200], freeze: [3, 3, 6] },
+    whirl: { times: [8, 8, 14], quick: [7, 7, 11], damage: 14, reach: 3.4, freeze: 4 },
+    smash: { times: [13, 4, 24], quick: [11, 4, 19], damage: 22, reach: 3, ahead: 1.2, freeze: 7, cracks: true },
+    // rise: how much higher than his feet the far side of a gap may be for a lunge to fly to it.
+    lunge: { times: [5, 18, 14], damage: 14, length: 7, width: .8, tip: 1.2, freeze: 3, after: 12, rise: 1 },
+    dive: { times: [8, 3, 20], damage: 16, reach: 2, freeze: 6, drop: 22 },
+    plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
+    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 10, hits: 14, burns: ['husk', 'shade'], stagger: 50, slow: 180 },
+    // The counter: a fresh press `window` ticks or fewer before a white blow lands, facing within `angle`, after
+    // `rest` ticks without a press. glint: how long before the landing the blow shines. help: the forgiving window.
+    // open: how long the foe stands open; double: how long his next hit on it counts twice. freeze: the white stop.
+    counter: { window: 8, glint: 12, help: 14, helpGlint: 18, rest: 24, angle: 60, open: 60, double: 60, freeze: 6, times: [1, 4, 16], reach: 2.6, damage: 0 },
+    // The finish: one press on a stunned big foe within `reach`; the hero cannot be hurt for all of it.
+    finish: { times: [6, 60, 18], damage: 60, reach: 2.8, freeze: 10 },
+    // A cause of harm is forgotten after this long on firm ground.
+    forget: 180
+  },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },
   meadow: { heartChance: .33 },
@@ -81,7 +104,11 @@ export const TUNING = {
   cards: {
     edgeReach: .35, edgeArc: 20, windRange: 6, windSpeed: 18, windDamage: 15,
     emberTime: 180, emberGap: 15, stormDamage: 15, stormGap: 150, heart: 2,
-    wardGap: 720, fleetCooldown: 30, luckBush: .67, luckFoe: .33, seekerRange: 20
+    wardGap: 720, fleetCooldown: 30, luckBush: .67, luckFoe: .33, seekerRange: 20,
+    // The eight gifts of the powers. twinGap: how soon a second lunge may follow; skewer: how far it drags, and up to
+    // what hp a foe is light; wildfire: how near a burning foe sets the next alight; warm: burnt foes to a heart;
+    // aftershock: the second ring, its delay and reach; stonebreaker: what a felled thing weighs more; morning: the slow.
+    twinGap: 30, skewerHp: 40, wildfire: 1.6, warm: 8, aftershock: { delay: 12, reach: 4.6, share: .6 }, stonebreaker: 2, morning: .5
   },
   stage: { gate: 100, wavePause: 90, chestRise: 40, chestReach: 1.75, wakePause: 60, win: 60, retry: 90 }
 };

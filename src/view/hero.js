@@ -5,8 +5,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
 import { bladePoses, heroCues } from './effects.js';
-import { blowPhase, capeOn, glowOf, weaponOf, WEAPON_NODES } from './arms.js';
-import { burning } from '../arsenal.js';
+import { blowPhase, capeOn, glowOf, taviLook, weaponOf, WEAPON_NODES } from './arms.js';
+import { burning, taviOn } from '../arsenal.js';
+import { makeKit } from './kit.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { makeTrails } from './trails.js';
@@ -171,6 +172,9 @@ void main() {
   mesh.name = 'Keeper flame';
   return { mesh, uniforms };
 }
+
+/** Which of the apprentice's three clips each of Tavi's blows plays: cuts by their place, the rest by their swing. */
+const TAVI_CLIPS = { whirl: 2, smash: 2, lunge: 1, dive: 2, plunge: 2, counter: 0, finish: 2, dawn: 0 };
 
 /** Longer legs, smaller head, narrower body: the toy becomes a traveller. Call after the mixer. */
 export function shape(bones, s) {
@@ -503,17 +507,28 @@ function forge(weapon, material) {
 export async function makeHero(gltf, blade, ground, breathe, effects) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
-  const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
+  const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 }, armCracks = { value: 0 };
   const hairGlow = { value: 1 }, lavaGlow = { value: 1 };
   const material = keeper
     ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
       uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow }, albedo: KEEPER_GLOW })
-    : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight;',
-      uniforms: { uFade: fade, uHeroNight: night },
+    : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide,
+      // Tavi's forearms crack with gold once he holds the hammer (the isle): read from which bones move a vertex.
+      head: 'uniform float uHeroNight, uArmCracks, uForeL, uForeR; varying float vFore; varying vec3 vBind;',
+      vertex: `vBind = position; vFore = 0.;
+#ifdef USE_SKINNING
+vFore = dot(skinWeight, vec4(equal(skinIndex, vec4(uForeL)))) + dot(skinWeight, vec4(equal(skinIndex, vec4(uForeR))));
+#endif`,
+      uniforms: { uFade: fade, uHeroNight: night, uArmCracks: armCracks, uForeL: { value: -1 }, uForeR: { value: -1 } },
       albedo: `vec3 dye = diffuseColor.rgb;
 float rust = smoothstep(.055, .27, dye.r - dye.g) * (1. - smoothstep(.45, .75, dye.g));
-diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055), rust * uHeroNight);` });
+diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055), rust * uHeroNight);
+if (uArmCracks > 0.) {
+  float crack = smoothstep(.6, .95, vFore) * (1. - smoothstep(.025, .075, abs(vnoise(vBind.xy * 44. + vBind.z * 27.) - .5)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .12, .08), crack * uArmCracks * .6);
+  glow += vec3(1.9, 1.05, .3) * crack * uArmCracks;
+}` });
   // The Keeper's weapons, one material for the three: only one is in his hand at a time.
   const hot = { value: 0 }, steelBlade = { value: 0 }, call = { value: 0 };
   const armsMaterial = keeper && toon({ key: 'keeper-arms', fade: true, head: 'varying vec3 vTint; varying float vGlow; uniform float uHot, uSteel, uCall;\n',
@@ -541,6 +556,14 @@ diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055),
     o.geometry.setAttribute('_fold', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count), 1));
   }
   joinSkins(model);
+  if (!keeper) {
+    // The forearms' bones by their place in the joined skin, for the gold cracks.
+    let skin = null;
+    model.traverse(o => { if (o.isSkinnedMesh && o.material === material) skin ??= o; });
+    const index = name => skin?.skeleton.bones.findIndex(b => b.name === name) ?? -1;
+    material.userData.uniforms.uForeL.value = index('mixamorigLeftForeArm');
+    material.userData.uniforms.uForeR.value = index('mixamorigRightForeArm');
+  }
   if (capeMesh) {
     capeParent.add(capeMesh);
     // The glow masks are the body's: the cape has none, and the shader reads it as none.
@@ -606,6 +629,24 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     group.updateMatrixWorld(true);
     hand.scale.multiplyScalar(SWORD_SIZE / palm.getWorldScale(new THREE.Vector3()).x);
   }
+
+  // Tavi on the isle: what he wins back hangs on him (kit.js), his sword grows with the fires, a gold spiral round it.
+  const kit = keeper ? null : makeKit({ group, bones, hand, fade, height });
+  const swordScale = sword.scale.clone();
+  // The blade's own length in metres at its kit size, from the grip: Tavi's swords are scaled to theirs from it.
+  sword.geometry.computeBoundingBox();
+  group.updateMatrixWorld(true);
+  // From the grip: the blade's tip lies at its offset plus its scaled top; the offset does not scale with the blade.
+  const handUnit = hand.getWorldScale(new THREE.Vector3()).x, gripOffset = sword.position.y * handUnit;
+  const bladeTop = sword.geometry.boundingBox.max.y * sword.scale.y * handUnit, bladeMetres = gripOffset + bladeTop;
+  // How he carries the sword when he does not strike: blade out to his right, a little back and down, the tip clear of
+  // the cloak (the hero's frame: +Z ahead, +X to his left), so its growth reads from the camera behind him.
+  const gripTurn = hand.quaternion.clone(), carryWay = new THREE.Vector3(-.78, -.3, -.55).normalize();
+  const carryTurn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  let carry = 0;
+  const spiral = keeper ? null : makeKeeperFlame(1.2, .09);
+  if (spiral) hand.add(spiral.mesh);
+  let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0;
 
   // The cape hangs on five chains of bones; a small cloth of 5 × 5 points swings them.
   const chains = CAPE.map(side => Array.from({ length: CAPE_ROWS }, (_, i) => bones[`Cape${side}${i}`]));
@@ -833,12 +874,15 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         actions[clip].time = at * actions[clip].getClip().duration;
       } else if (h.state === 'strike' && !keeper) {
         // The sim owns the timing; the clip is bent so that its cut falls on the active ticks.
-        const s = strikes[h.strikeIndex], action = actions[s.clip], length = action.getClip().duration;
-        const sword = run.tuning.sword, timing = (run.cards.includes('quick') ? sword.quick : sword.times)[h.strikeIndex], t = h.stateTick;
+        // Tavi's blows on the isle are records: each takes the apprentice's clip nearest its swing.
+        const which = h.move ? TAVI_CLIPS[h.move.name] ?? (h.move.spec.cut ?? 0) : h.strikeIndex;
+        const s = strikes[which], action = actions[s.clip], length = action.getClip().duration;
+        const sword = run.tuning.sword, timing = h.move ? h.move.times : (run.cards.includes('quick') ? sword.quick : sword.times)[h.strikeIndex], t = h.stateTick;
         const windup = timing[0], active = timing[1], rest = timing[2];
-        if (strike !== h.strikeIndex || state !== 'strike' || t < (action.userData ?? 0)) play(s.clip, .05, 0, true, true);
+        const key = h.move ? `${h.move.name}${h.strikeIndex}` : h.strikeIndex;
+        if (strike !== key || state !== 'strike' || t < (action.userData ?? 0)) play(s.clip, .05, 0, true, true);
         action.userData = t;
-        strike = h.strikeIndex;
+        strike = key;
         const a = s.hit - .20, b = s.hit + .16, f = t + mix;
         const k = f < windup ? a * (.35 + .65 * (f / windup) ** .7) : f < windup + active ? a + (b - a) * ((f - windup) / active) : b + (s.end - b) * Math.min(1, (f - windup - active) / rest) ** .6;
         action.time = k * length;
@@ -941,6 +985,36 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         hairGlow.value = glow.hair; lavaGlow.value = glow.arms;
         steelBlade.value = g.steel ? 1 : 0;
         burns = burning(run) && shown === 'sword';
+      } else if (taviOn(run)) {
+        // Tavi: the shard at first, a longer blade with each fire, Halden's sword with its gold heart at the end.
+        const look = taviLook(run), b = look.blade;
+        const want = h.state === 'strike' && (h.move?.weapon === 'spear' || h.move?.weapon === 'hammer') ? h.move.weapon : null;
+        if (want !== kitHeld) {
+          kitCall = want ? 1 : kitCall;
+          kitHeld = want;
+          kit.hold(want);
+          if (want && effects) { group.updateMatrixWorld(true); hand.localToWorld(v1.set(0, .6, 0)); effects.kindle(v1.x, v1.y, v1.z, 10); }
+        }
+        kitCall = Math.max(0, kitCall - real * 9);
+        // Halden's halo shows while he stands still or lets the Dawn go.
+        const still = h.state === 'move' && Math.hypot(h.vx, h.vz) < .3 && !air || h.state === 'strike' && h.move?.name === 'dawn';
+        kitHalo = ease(kitHalo, still ? 1 : 0, still ? 2.5 : 8, real);
+        kit.update(look, kitCall, kitHalo, wing > .3);
+        armCracks.value = look.cracks;
+        broken.value = b.broken ? 1 : 0;
+        fracture.visible = !!broken.value && !kitHeld && wing <= .3;
+        // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
+        const sheathed = wing > .3;
+        sword.visible = !kitHeld && !sheathed;
+        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : (b.metres - gripOffset) / bladeTop), swordScale.z * b.width);
+        sword.castShadow = !broken.value;
+        burns = look.burning && !kitHeld && !sheathed;
+        flameLength = b.broken ? .45 : b.metres / bladeMetres;
+        // The gold spiral of the growing sword: faint at the second fire, bright on Halden's; a burning blade has its fire.
+        spiral.mesh.visible = b.glow > .3 && !burns && !kitHeld && !sheathed && group.visible && !fallen;
+        spiral.uniforms.uLength.value = 1.2 * b.metres / bladeMetres;
+        spiral.uniforms.uBlaze.value = .35 + .5 * b.glow;
+        spiral.uniforms.uHeat.value = heat;
       } else {
         broken.value = fire && run.story.sword === 'broken' ? 1 : 0;
         fracture.visible = !!broken.value;
@@ -952,7 +1026,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       blaze = Math.abs(left - blaze) > .9 ? left : ease(blaze, left, 5, dt);
       if (keeperFlame) keeperFlame.uniforms.uBlaze.value = blaze;
       else {
-        flame.scale.set(.55 + .45 * blaze, .16 + .84 * blaze, .55 + .45 * blaze);
+        // Tavi's fire is as long as his blade: a flicker on the shard, a torch on Halden's sword.
+        const long = taviOn(run) ? flameLength : 1;
+        flame.scale.set((.55 + .45 * blaze) * Math.min(1, .7 + .3 * long), (.16 + .84 * blaze) * long, (.55 + .45 * blaze) * Math.min(1, .7 + .3 * long));
         flame.position.y = .17 * (1 - flame.scale.y);
       }
       flame.visible = burns && group.visible && !fallen && blaze > .03;
@@ -963,6 +1039,18 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
       group.updateMatrixWorld(true);
       if (keeper && arms.hammer) sink(h, mix);
+      if (!keeper) {
+        // Tavi carries his sword out to the side between blows; in a blow, a roll or the air the clip's grip holds.
+        const carrying = taviOn(run) && (h.state === 'move' || h.state === 'down') && !air && wing < .05 && !kitHeld;
+        carry = ease(carry, carrying ? 1 : 0, carrying ? 10 : 22, real);
+        if (carry > .001) {
+          palm.getWorldQuaternion(q1).invert();
+          carryTurn.setFromUnitVectors(up, v1.copy(carryWay).applyQuaternion(group.quaternion));
+          q2.copy(q1).multiply(carryTurn);
+          hand.quaternion.copy(gripTurn).slerp(q2, carry);
+        } else hand.quaternion.copy(gripTurn);
+        hand.updateMatrixWorld(true);
+      }
       const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
       const length = keeper ? arms.sword.length / 1.2 : 1;
       pose.lit = keeper && flame.visible;
@@ -974,7 +1062,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         blade_.getWorldQuaternion(pose.rotation);
         if (bladePoses.get(h) !== pose) bladePoses.set(h, pose);
         const t = shared.uTime.value;
-        uFire.set(pose.light.x, pose.light.y, pose.light.z, (1.24 + Math.sin(t * 17) * .105 + Math.sin(t * 29.8) * .055) * (.35 + .65 * blaze));
+        // Tavi's small blade lights him, not the whole yard: his light is the lantern's.
+        const reach = taviOn(run) ? .5 : 1;
+        uFire.set(pose.light.x, pose.light.y, pose.light.z, (1.24 + Math.sin(t * 17) * .105 + Math.sin(t * 29.8) * .055) * (.35 + .65 * blaze) * reach);
       } else if (!keeper && run.stepName === 'fall' && run.story.sword === 'broken' && group.visible) {
         // The broken blade still glows in his hand as he falls, and goes out before the sea: the last warm thing.
         hand.localToWorld(pose.light.set(0, .35, 0));
