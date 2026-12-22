@@ -341,9 +341,25 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
     key: 'caught-hammer', head: 'uniform float uCooling; varying vec3 vTint; varying float vGlow;',
     vertexHead: 'attribute vec3 aTint; attribute float aGlow;', vertex: 'vTint = aTint; vGlow = aGlow;',
     uniforms: { uCooling: cooling },
-    albedo: 'diffuseColor.rgb = mix(vTint, vec3(.035,.023,.021), uCooling); glow += step(.5, vGlow) * mix(vTint * 3., vec3(1.5,.20,.025), uCooling) * (1. - uCooling * .85);'
+    albedo: 'diffuseColor.rgb = mix(vTint, vec3(.075,.035,.024), uCooling); glow += step(.5, vGlow) * mix(vTint * 3., vec3(1.5,.20,.025), uCooling) * (1. - uCooling * .85);'
   }));
-  if (caught) { caught.frustumCulled = false; caught.visible = false; world.add(caught); }
+  caught?.geometry.computeBoundingBox();
+  const caughtScale = caught ? 3.2 / caught.geometry.boundingBox.getSize(new THREE.Vector3()).length() : 1;
+  if (caught) { caught.frustumCulled = false; caught.visible = false; caught.name = 'Caught hammer'; world.add(caught); }
+  // A continuous tube of light follows the power from the Keeper to the hand and ribs.
+  const RIBBON = 32, SIDES = 6;
+  const ribbonAt = new Float32Array((RIBBON + 1) * SIDES * 3), ribbonColor = new Float32Array(ribbonAt.length), ribbonIndices = [];
+  for (let i = 0; i < RIBBON; i++) for (let j = 0; j < SIDES; j++) {
+    const a = i * SIDES + j, b = i * SIDES + (j + 1) % SIDES;
+    ribbonIndices.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+  }
+  const ribbonGeometry = new THREE.BufferGeometry();
+  ribbonGeometry.setAttribute('position', new THREE.BufferAttribute(ribbonAt, 3));
+  ribbonGeometry.setAttribute('color', new THREE.BufferAttribute(ribbonColor, 3));
+  ribbonGeometry.setIndex(ribbonIndices);
+  const ribbon = new THREE.Mesh(ribbonGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  ribbon.name = 'Taken power'; ribbon.visible = false; ribbon.frustumCulled = false; world.add(ribbon);
+  const ribbonSide = new THREE.Vector3(), ribbonUp = new THREE.Vector3(), ribbonPoint = new THREE.Vector3();
   const palm = new THREE.Vector3(), core = new THREE.Vector3(), start = new THREE.Vector3(), flow = new THREE.Vector3();
   const target = new THREE.Vector3(), parentQ = new THREE.Quaternion(), deltaQ = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -361,7 +377,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
     bone.quaternion.premultiply(deltaQ);
     bone.updateMatrixWorld(true);
   }
-  let lastLoss = null, crushed = false, lossClock = 0;
+  let crushed = false;
 
   const mixer = new THREE.AnimationMixer(model), actions = {};
   for (const clip of source.animations) {
@@ -399,7 +415,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
       columns.at.array.fill(9);
       shadowGlow.power = 0;
       uniforms.uLast.value = 0;
-      lastLoss = null; crushed = false; lossClock = 0;
+      crushed = false;
     },
     update(e, dt, t, run, camera) {
       const { state, move } = e, spec = run.tuning.shadow, k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
@@ -410,10 +426,12 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
       let gone = 0, lift = 0, turn = 0, hot = .62, left = 0, right = 0, mouth = 0, heart = .62, trail = false, smoky = false, drag = moved * .012;
       const after = state === 'tell' ? 0 : (state === 'strike' ? t : t) / 60;    // seconds since the blow landed
       if (state === 'wake') {
-        play('Rise', k);
+        const rising = run.level === 'vigil' ? clamp((t - (run.story.guardian.kneelAt !== null ? 90 : 0)) / 120, 0, 1) : k;
+        if (run.level === 'vigil' && rising === 1) play('Idle', (t / 60 / 2.6) % 1, .3);
+        else play('Rise', rising);
         if (k > .80 && !told && dt > 0) { told = true; cue({ type: 'bellow', x: e.x, z: e.z }); }
-        gone = .96 * (1 - smoothstep(.02, .42, k));
-        hot = smoothstep(.16, .34, k) * .35 + swell(.76, .82, .92, 1, k) * 1.2 + smoothstep(.5, .8, k) * .3;
+        gone = .96 * (1 - smoothstep(.02, .42, rising));
+        hot = smoothstep(.12, .34, rising) * .35 + swell(.76, .82, .92, 1, rising) * 1.2 + smoothstep(.5, .8, rising) * .3;
         heart = hot;
       } else if (blow && (state !== 'tired' || after < long * (1 - STRIKE) * .72)) {
         // Before the blow the clip follows the warning; after it, its own time.
@@ -510,7 +528,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
       if (state === 'catch') {
         const raise = smoothstep(0, .33, k);
         const fx = Math.sin(group.rotation.y), fz = Math.cos(group.rotation.y);
-        palm.set(group.position.x + fx * 1.45 - fz * .65, group.position.y + 3.25, group.position.z + fz * 1.45 + fx * .65);
+        palm.set(group.position.x + fx * 2.1 - fz * .9, group.position.y + 3.45, group.position.z + fz * 2.1 + fx * .9);
         // The hand reaches then closes, the hammer head held inside the claws.
         if (raise > 0) {
           const elbow = bones.RightForeArm.getWorldPosition(start).lerp(palm, raise * .58);
@@ -525,19 +543,20 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
         }
       }
       if (caught) {
-        caught.visible = state === 'catch' && k < .86;
+        caught.visible = state === 'catch' && k < .92;
         if (caught.visible) {
           const fly = smoothstep(0, .32, k), palm = bones.RightHandMiddle1.getWorldPosition(spot);
           start.set(run.hero.x, run.hero.y + 2.3, run.hero.z);
           caught.position.lerpVectors(start, palm, fly);
-          caught.position.y += Math.sin(fly * Math.PI) * 1.6;
-          const scale = 1 - .75 * smoothstep(.65, .86, k);
+          caught.position.y += Math.sin(fly * Math.PI) * 1.6 + fly * .24;
+          const scale = caughtScale * (1 - .82 * smoothstep(.70, .92, k));
           caught.scale.setScalar(scale);
           target.set(run.hero.x, run.hero.y + .8, run.hero.z).sub(palm).normalize();
+          target.y = Math.min(-.35, target.y); target.normalize();
           if (target.lengthSq() < .1) target.set(0, -1, 0);
           caught.quaternion.setFromUnitVectors(hammer.axis, target.negate());
           caught.position.sub(flow.copy(hammer.head).multiplyScalar(scale).applyQuaternion(caught.quaternion));
-          cooling.value = smoothstep(.36, .74, k);
+          cooling.value = smoothstep(.33, .72, k);
           if (k < .65) crushed = false;
           else if (!crushed && dt > 0) {
             crushed = true;
@@ -546,27 +565,34 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
           }
         }
       }
-      if (run.level === 'vigil' && run.story.lossAt != null) {
-        if (lastLoss !== run.story.lossAt) {
-          lastLoss = run.story.lossAt;
-          lossClock = -1;
-        }
-        const age = run.tick - lastLoss;
-        if (age >= 0 && age < 62 && dt > 0 && effects && age !== lossClock) {
-          lossClock = age;
-          const hand = bones.RightHand.getWorldPosition(palm);
-          bones.Spine2.getWorldPosition(core);
-          start.set(run.hero.x, run.hero.y + 1.35, run.hero.z);
-          for (let i = 0; i < 3; i++) {
-            const p = Math.max(0, Math.min(1, (age - i * 4) / 48)), bend = .62;
-            if (p < bend) {
-              const f = p / bend;
-              flow.lerpVectors(start, hand, f); flow.y += Math.sin(f * Math.PI) * 1.5;
-            } else flow.lerpVectors(hand, core, (p - bend) / (1 - bend));
-            effects.bits.add('spark', flow.x, flow.y, flow.z, { size: .2 + i * .055, life: .18,
-              color: p < bend ? [2.5, 1.5, .44] : [2.5, .55, .09] });
+      const age = run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
+      ribbon.visible = run.level === 'vigil' && age >= 0 && age < 68;
+      if (ribbon.visible) {
+        bones.RightHand.getWorldPosition(palm);
+        bones.Spine2.getWorldPosition(core);
+        start.set(run.hero.x, run.hero.y + 1.35, run.hero.z);
+        const head = smoothstep(0, 40, age), tail = smoothstep(24, 68, age);
+        ribbonSide.copy(palm).sub(start).cross(up).normalize();
+        if (ribbonSide.lengthSq() < .1) ribbonSide.set(1, 0, 0);
+        ribbonUp.copy(ribbonSide).cross(target.copy(palm).sub(start).normalize()).normalize();
+        if (ribbonUp.lengthSq() < .1) ribbonUp.set(0, 1, 0);
+        for (let i = 0; i <= RIBBON; i++) {
+          const f = tail + (head - tail) * i / RIBBON;
+          if (f < .70) {
+            const q = f / .70;
+            ribbonPoint.lerpVectors(start, palm, q);
+            ribbonPoint.y += Math.sin(q * Math.PI) * 1.65;
+          } else ribbonPoint.lerpVectors(palm, core, (f - .70) / .30);
+          const width = .065 + .13 * Math.sin(Math.PI * i / RIBBON);
+          for (let j = 0; j < SIDES; j++) {
+            const a = j / SIDES * TAU, n = (i * SIDES + j) * 3;
+            flow.copy(ribbonPoint).addScaledVector(ribbonSide, Math.cos(a) * width).addScaledVector(ribbonUp, Math.sin(a) * width);
+            flow.toArray(ribbonAt, n);
+            ribbonColor.set([3.3, mix(1.9, .37, smoothstep(.65, 1, f)), mix(.65, .045, smoothstep(.65, 1, f))], n);
           }
         }
+        ribbonGeometry.attributes.position.needsUpdate = ribbonGeometry.attributes.color.needsUpdate = true;
+        ribbon.material.opacity = swell(0, 8, 52, 68, age);
       }
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;

@@ -40,7 +40,7 @@ export function makeStorm(cue, eye) {
   let next = 2.5, flash = -1, strength = 1;
   return {
     group,
-    update(frame, calm, camera) {
+    update(frame, calm, camera, duel = false) {
       next -= frame.real;
       if (next <= 0) {
         // Never faster than one in three seconds; with reduced motion softer and without the bolt.
@@ -63,7 +63,8 @@ export function makeStorm(cue, eye) {
         storm *= strength;
         if (t > .4) flash = -1;
       }
-      shared.uStorm.value = storm;
+      // The guardian's violet should read against the night. Leave lightning in the sky during its duel.
+      shared.uStorm.value = duel ? storm * .055 : storm;
       bolt.visible = storm > .12 && !calm;
     },
     dispose() { bolt.geometry.dispose(); bolt.material.dispose(); }

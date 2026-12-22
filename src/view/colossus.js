@@ -4,7 +4,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { smoothstep } from '../geometry.js';
 import { GLINT } from '../enemies.js';
 import { GUARDIAN } from '../levels/vigil/land.js';
-import { stone } from './light.js';
+import { stone, toon } from './light.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const GOLD = [2.6, 1.5, .45];
@@ -19,15 +19,18 @@ export const guardianLight = {
   albedo: /* glsl */`
 vec3 gp = vGuardian * 12.;
 float veins = abs(vnoise(gp.xy * .65 + gp.z) - .5) + .42 * abs(vnoise(gp.yz * .9 + gp.x * .4) - .5);
-float split = 1. - smoothstep(.015, .047, veins);
+float fissure = abs(vnoise(gp.xy * .47 + gp.z * .23) - .5);
+float split = max(1. - smoothstep(.015, .047, veins), 1. - smoothstep(.008, .027, fissure));
 float brow = 1. - smoothstep(.22, .9, length(vAt - uBrow.xyz));
 float limb = 1. - smoothstep(.4, 2.0, length(vAt - uLimb.xyz));
 float waking = smoothstep(0., 1., uGuardian.y);
 float fade = smoothstep(uGuardian.z - .8, uGuardian.z + .8, vAt.y);
 float power = uGuardian.x * (1. - fade);
 glow += vec3(.72, .27, 2.3) * (split * power * (1. + waking) + (brow * .12 + vEyes * 2.4) * uBrow.w + limb * uLimb.w * (.18 + split));
-glow += vec3(.85, .35, 2.7) * vTear * power * waking * (.15 + split * 1.6);
-diffuseColor.rgb *= 1. - split * min(.45, uGuardian.w);
+glow += vec3(.85, .35, 2.7) * vTear * power * waking * smoothstep(0., 1., uGuardian.w) * (.15 + split * 1.6);
+float broken = smoothstep(1., 2., uGuardian.w);
+diffuseColor.rgb *= (1. - split * (.24 + broken * .74)) * mix(1., .42, broken);
+glow *= 1. - broken;
 `
 };
 
@@ -92,10 +95,10 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
   };
   const made = fn => { pose(stand); fn(); return save(); };
   const brace = made(() => {
-    bend(-2.5, .58, -.18);
+    bend(-2.8, .92, -.18);
     foot('Left', 1, .7, .45);
     foot('Right', -1, .7, -.6);
-    hand('Right', -.8, 1.45, 2.1);
+    hand('Right', -2.3, 1.0, 2.2);
     arm('Left', [.4, -.9, .25], [-.15, -.8, .45]);
   });
   const fist = made(() => {
@@ -141,13 +144,15 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
     arm('Right', [-.6, -.75, .25], [0, -1, .15]);
   });
   pose(kneel);
-  aim('Head', 0, .96, .22);
+  aim('Head', 0, .78, .62);
   const bowed = save();
   pose(kneel);
-  bones.Hips.position.y -= .65;
-  aim('Head', 0, .65, .75);
-  aim('LeftArm', .3, -.95, .2);
-  aim('RightArm', -.3, -.95, .2);
+  bones.Hips.position.y -= .85;
+  bones.Hips.position.z += .60;
+  bend(0, .85, -.22, -.24);
+  aim('Head', -.12, .38, .92);
+  arm('Right', [-.65, -.7, .15], [-.25, -.95, .1]);
+  arm('Left', [.4, -.65, .4], [.15, -.8, .5]);
   const ruin = save();
 
   const uniforms = {
@@ -184,13 +189,21 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
   pose(kneel);
   group.scale.setScalar(guardian.size);
   const brow = vec(), limb = vec(), from = vec(), at = vec();
-  let wakeBits = 0, finishBits = false;
+  let wakeBits = 0, finishBits = 0;
   const world = new THREE.Group();
   // The Keeper's actual hammer, made of light for the finishing stroke.
   const lightHammer = new THREE.Mesh(weapon?.mesh.geometry ?? new THREE.BoxGeometry(.95, .68, .68),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 1.8, .45) }));
-  world.add(lightHammer);
-  lightHammer.visible = false;
+    weapon ? toon({ key: 'finish-hammer', head: 'varying vec3 vTint; varying float vGlow;',
+      vertexHead: 'attribute vec3 aTint; attribute float aGlow;', vertex: 'vTint = aTint; vGlow = aGlow;',
+      albedo: 'diffuseColor.rgb = mix(vTint, vec3(1., .48, .08), .52); glow += vec3(1.3,.53,.08) * (.18 + step(.5, vGlow) * 2.5);'
+    }) : new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 1.8, .45), toneMapped: false }));
+  const hammerSize = lightHammer.geometry.boundingBox ?? new THREE.Box3().setFromBufferAttribute(lightHammer.geometry.attributes.position);
+  const hammerScale = 3.5 / hammerSize.getSize(vec()).length();
+  const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4, 2.6), transparent: true, depthWrite: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.80, 1, 64), new THREE.MeshBasicMaterial({ color: 0xe8c8a5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  world.add(lightHammer, flash, ring);
+  for (const mesh of world.children) mesh.visible = false;
 
   function chips(p, count) {
     if (!effects) return;
@@ -201,8 +214,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
     }
   }
   function reset() {
-    wakeBits = 0; finishBits = false;
-    lightHammer.visible = false;
+    wakeBits = finishBits = 0;
+    for (const mesh of world.children) mesh.visible = false;
     pose(kneel);
     legs.visible = false;
   }
@@ -213,23 +226,28 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
       const { state, move } = e, k = Math.min(1, t / Math.max(1, e.stateTicks));
       let power = .37, wake = 1, glow = .55, hit = 0, extinguish = 20, cracks = 1;
       let active = 'RightHand';
+      model.position.y = state === 'wake' ? .72 * Math.sin(Math.PI * smoothstep(180, 253, t)) : 0;
+      model.position.z = state === 'wake' ? .85 * smoothstep(156, 253, t) : state === 'kneel' ? .85 * (1 - smoothstep(0, 46, t)) : state === 'finish' || state === 'dead' ? 0 : .85;
       if (state === 'wake') {
-        if (k < .61) pose(kneel, brace, smoothstep(.28, .56, k));
-        else pose(brace, stand, smoothstep(.61, .94, k));
-        legs.visible = k > .29;
-        wake = smoothstep(.16, .65, k);
-        power = smoothstep(.03, .34, k) * (.45 + .38 * Math.sin(k * Math.PI));
-        glow = smoothstep(.12, .32, k) * 1.3;
-        cracks = wake;
-        group.rotation.y = guardian.yaw + Math.atan2(Math.sin(group.rotation.y - guardian.yaw), Math.cos(group.rotation.y - guardian.yaw)) * smoothstep(.48, 1, k);
+        // First reach the rail, then drive the body up on the braced hand.
+        if (t < 180) pose(kneel, brace, smoothstep(106, 168, t));
+        else pose(brace, stand, smoothstep(180, 253, t));
+        legs.visible = t >= 156;
+        wake = smoothstep(48, 108, t);
+        power = wake * (.48 + .25 * Math.sin(k * Math.PI));
+        extinguish = guardian.y + 12 * wake;
+        glow = smoothstep(65, 108, t) * 1.35;
+        cracks = smoothstep(155, 225, t);
+        group.rotation.y = guardian.yaw + Math.atan2(Math.sin(group.rotation.y - guardian.yaw), Math.cos(group.rotation.y - guardian.yaw)) * smoothstep(.67, 1, k);
         group.updateMatrixWorld(true);
-        if (dt > 0 && k > .30 && wakeBits === 0) {
-          for (const key of ['LeftShoulder', 'RightShoulder', 'LeftLeg']) chips(bones[key].getWorldPosition(at), 8);
+        if (dt > 0 && t >= 168 && wakeBits === 0) {
+          bones.RightHand.getWorldPosition(at);
+          chips(at, 11);
+          effects?.dust(at.x, guardian.y + .75, at.z, 24, 3, .7);
           wakeBits = 1;
         }
-        if (dt > 0 && k > .56 && wakeBits === 1) {
-          chips(bones.RightHand.getWorldPosition(at), 9);
-          effects?.dust(at.x, guardian.y + .4, at.z, 22, 4, .7);
+        if (dt > 0 && t >= 180 && wakeBits === 1) {
+          for (const key of ['LeftShoulder', 'RightShoulder', 'LeftLeg']) chips(bones[key].getWorldPosition(at), 12);
           wakeBits = 2;
         }
       } else if (state === 'tell' || state === 'strike' || state === 'tired' || state === 'recover') {
@@ -266,11 +284,13 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
           power = .23 + Math.sin(t * .13) * .1;
           glow = .30;
         } else {
-          const ending = state === 'dead' ? 1 : smoothstep(.42, .95, k);
-          pose(bowed, ruin, ending);
-          power = .48 * (1 - ending);
-          glow = .48 * (1 - smoothstep(.43, .51, k));
-          extinguish = 20 * (1 - ending);
+          const ending = state === 'dead' ? 1 : smoothstep(.48, .94, k);
+          const bow = smoothstep(0, .30, k);
+          pose(bowed, ruin, state === 'dead' ? 1 : .45 * bow + .55 * ending);
+          power = state === 'dead' ? 0 : .55 * (1 - smoothstep(.83, .99, k));
+          glow = state === 'dead' ? 0 : .95 * (1 - smoothstep(.37, .47, k));
+          extinguish = guardian.y + 12 * (1 - smoothstep(.38, .84, k));
+          cracks = 1 + (state === 'dead' ? 1 : smoothstep(.42, .88, k));
         }
       } else {
         pose(stand);
@@ -287,24 +307,46 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
       uniforms.uLimb.value.set(limb.x, limb.y, limb.z, hit);
       uniforms.uGuardian.value.set(power, wake, extinguish, cracks);
 
-      lightHammer.visible = state === 'finish' && k > .12 && k < .56;
+      const finishing = state === 'finish';
+      lightHammer.visible = finishing && k >= .06 && k < .49;
+      flash.visible = finishing && k >= .40 && k < .49;
+      ring.visible = finishing && k >= .40 && k < .82;
       if (lightHammer.visible) {
-        const fly = smoothstep(.12, .46, k);
-        from.set(run.hero.x, run.hero.y + 3, run.hero.z);
+        // The head of the enormous gold weapon climbs over the brow and drops into it.
+        const fly = smoothstep(.06, .42, k);
+        from.set(run.hero.x, run.hero.y + 2.5, run.hero.z);
         lightHammer.position.lerpVectors(from, brow, fly);
-        lightHammer.position.y += Math.sin(fly * Math.PI) * 3 + .35;
-        lightHammer.scale.setScalar(1 - smoothstep(.48, .56, k));
+        lightHammer.position.y += Math.sin(fly * Math.PI) * 4.2;
+        lightHammer.scale.setScalar(hammerScale * (1 - .8 * smoothstep(.42, .49, k)));
         if (weapon) {
-          at.copy(brow).sub(from).normalize();
+          at.copy(brow).sub(from).normalize().multiplyScalar(1 - fly).addScaledVector(Y, -fly).normalize();
           lightHammer.quaternion.setFromUnitVectors(weapon.axis, at);
           lightHammer.position.sub(at.copy(weapon.head).multiplyScalar(lightHammer.scale.x).applyQuaternion(lightHammer.quaternion));
         }
-        if (dt > 0 && !finishBits && k >= .44) {
-          finishBits = true;
-          effects?.sparks(brow.x, brow.y, brow.z, 30, GOLD, 8);
-          effects?.bits.add('star', brow.x, brow.y, brow.z, { size: 3.9, life: .23, color: GOLD });
-          chips(brow, 11);
-        }
+      }
+      if (flash.visible) {
+        const fade = 1 - smoothstep(.40, .49, k);
+        flash.position.copy(brow);
+        flash.scale.setScalar(.25 + .95 * fade);
+        flash.material.opacity = fade;
+      }
+      if (ring.visible) {
+        const spread = smoothstep(.40, .82, k);
+        ring.position.set(brow.x, guardian.y + .12, brow.z);
+        ring.scale.setScalar(1 + 8 * spread);
+        ring.material.opacity = .60 * (1 - spread);
+      }
+      if (finishing && dt > 0 && k >= .40 && finishBits === 0) {
+        finishBits = 1;
+        effects?.sparks(brow.x, brow.y, brow.z, 45, GOLD, 11);
+        effects?.bits.add('star', brow.x, brow.y, brow.z, { size: 5.5, life: .28, color: [4, 3.5, 2.5] });
+        chips(brow, 14);
+        effects?.dust(brow.x, guardian.y + .4, brow.z, 35, 7, 1.3);
+      }
+      if (finishing && dt > 0 && k >= .65 && finishBits === 1) {
+        finishBits = 2;
+        for (const key of ['LeftShoulder', 'RightShoulder', 'Spine', 'LeftLeg']) chips(bones[key].getWorldPosition(at), 10);
+        effects?.dust(group.position.x - 1.8, guardian.y + .2, group.position.z, 20, 2.8, .9);
       }
     }
   };

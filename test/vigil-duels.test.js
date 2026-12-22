@@ -17,9 +17,9 @@ import { SOUNDS } from '../src/sound/effects.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { makeColossus } from '../src/view/colossus.js';
 import { makeFoes } from '../src/view/foes.js';
-import { awake, GUARDIAN, STATUES } from '../src/levels/vigil/land.js';
+import { awake, COURT, GUARDIAN, STATUES } from '../src/levels/vigil/land.js';
 import { layStatues, makeFightCracks } from '../src/view/stages/vigil/state.js';
-import { camera as vigilCamera, pillarFrame, vigilShot } from '../src/view/stages/vigil/camera.js';
+import { camera as vigilCamera, pillarFrame, pillarPicture, vigilShot } from '../src/view/stages/vigil/camera.js';
 
 const make = name => createRun({ level: 'vigil', step: name, seed: 7 });
 const update = (run, events = []) => { LEVELS.vigil.update(run, events); return events; };
@@ -372,7 +372,7 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['circler', 2], ['dasher', 46]]) {
+  for (const [bot, seed] of [['circler', 45], ['dasher', 46]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -509,25 +509,80 @@ test('stomp cracks rise before both impacts, fade afterwards and disappear after
   assert.ok(cracks.every(c => c.w === 0));
 });
 
-test('vigil cameras hold the two bosses and a King blow due within 60 ticks takes precedence over the pillars', () => {
+test('a pillar shot waits for safety, holds while its light sinks, then returns before a blow', () => {
   const guardian = make('colossus');
   assert.equal(vigilCamera.frame(guardian).foe, foe(guardian));
   const run = quietKing(), king = foe(run);
-  const rig = { camera: { aspect: 1.8 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
+  const rig = { camera: { aspect: 390 / 844 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
   assert.equal(vigilCamera.frame(run).foe, king);
   run.story.powers.hammer = false;
   run.story.lossAt = run.tick;
-  advance(run, 20);
-  assert.ok(pillarFrame(run, king));
-  vigilShot(run, rig, hero, 1 / 60, false);
-  assert.ok(rig.shot.on > 0);
   run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
   assert.equal(pillarFrame(run, king), null);
+  advance(run, 20);
+  assert.equal(pillarFrame(run, king), null);
+  assert.equal(pillarPicture(run, 0), 1);
+  run.marks = [];
+  assert.equal(pillarFrame(run, king).age, 0);
+  advance(run, 24);
+  vigilShot(run, rig, hero, 1 / 60, false);
+  assert.equal(rig.shot.on, 1);
+  assert.equal(pillarPicture(run, 0), 1);
+  advance(run, 30);
+  assert.ok(pillarPicture(run, 0) > 0 && pillarPicture(run, 0) < 1);
+  run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
+  assert.equal(pillarFrame(run, king).weight, 1);
+  advance(run, 24);
   vigilShot(run, rig, hero, 1 / 60, false);
   assert.equal(rig.shot.on, 0);
-  run.marks[0].due++;
-  assert.ok(pillarFrame(run, king));
-  king.next = 'last';
+  advance(run, 6);
+  assert.equal(pillarPicture(run, 0), 0);
+  run.marks = [];
   assert.equal(pillarFrame(run, king), null);
+});
+
+test('the guardian finishes in 150 ticks and the same dark slumped pose survives as the ruin', async () => {
+  const source = await loadGuardian(), view = makeColossus(source), run = make('colossus'), enemy = foe(run);
+  assert.ok(run.tuning.colossus.finish <= 150);
+  Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish });
+  view.update(enemy, 0, 0, run);
+  const head = () => view.bones.Head.getWorldPosition(new THREE.Vector3());
+  const kneel = head();
+  view.update(enemy, 0, 42, run);
+  assert.ok(view.world.children.some(mesh => mesh.visible));
+  view.update(enemy, 0, 150, run);
+  const finish = head();
+  assert.ok(finish.y < kneel.y - 1, `${kneel.y} -> ${finish.y}`);
+  Object.assign(enemy, { state: 'dead', stateTicks: 20 });
+  view.update(enemy, 0, 0, run);
+  assert.ok(head().distanceTo(finish) < 1e-5);
+  assert.equal(view.uniforms.uGuardian.value.x, 0);
+  assert.equal(view.uniforms.uGuardian.value.w, 2);
+  assert.equal(view.group.getObjectByName('guardian_legs').visible, false);
+  assert.ok(view.world.children.every(mesh => !mesh.visible));
+});
+
+
+test('the portrait catch and last-blow shots keep the Keeper and King inside the frame', () => {
+  const run = quietKing(), king = foe(run);
+  Object.assign(king, { x: 0, z: COURT.north + 4 });
+  Object.assign(run.hero, { x: king.x, y: COURT.y, z: king.z + 2.8 });
+  const eye = new THREE.PerspectiveCamera(75, 390 / 844, .1, 1400);
+  const shot = { at: new THREE.Vector3(), to: new THREE.Vector3() }, rig = { camera: eye, shot };
+  const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
+  for (const [state, move, stateTick] of [['catch', 'rake', 30], ['tell', 'last', 35]]) {
+    Object.assign(king, { state, move, stateTick });
+    vigilShot(run, rig, hero, 1 / 60, false);
+    assert.equal(shot.on, 1);
+    eye.position.copy(shot.at); eye.lookAt(shot.to); eye.fov = shot.lens;
+    eye.updateProjectionMatrix(); eye.updateMatrixWorld(true);
+    for (const p of [hero, hero.clone().add(new THREE.Vector3(0, 2.1, 0)),
+      new THREE.Vector3(king.x, COURT.y + 5.7, king.z), new THREE.Vector3(king.x, COURT.y, king.z),
+      new THREE.Vector3(king.x, COURT.y + 3.3, king.z + 2.1)]) {
+      p.clone().project(eye).toArray().forEach((value, index) => {
+        if (index < 2) assert.ok(Math.abs(value) < .9, `${state}: ${p.toArray()} at ${value}`);
+      });
+    }
+  }
 });

@@ -10,7 +10,7 @@ import { makeFires } from './fire.js';
 import { LANTERN, kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
 import { makeStorm } from './storm.js';
-import { camera, vigilShot } from './camera.js';
+import { camera, pillarFrame, pillarPicture, vigilShot } from './camera.js';
 import { easePillars, layStatues, makeFightCracks } from './state.js';
 import { guardianLight } from '../../colossus.js';
 import { smoothstep } from '../../../geometry.js';
@@ -208,10 +208,16 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // Their bowls: the kit's bowl, one draw.
   const bowlShape = shapes('k_bowl');
   const bowls = new THREE.InstancedMesh(bowlShape, rock, statues.length);
+  const coals = { value: 0 };
+  const fallenBowl = new THREE.Mesh(bowlShape, stone({ tint: NIGHT, moss: 0, carve: coals, key: 'vigil-fallen-bowl', ...LIT, uniforms: lamps }));
+  fallenBowl.name = 'Falling bowl';
+  fallenBowl.visible = false;
+  fallenBowl.frustumCulled = false;
+  fallenBowl.castShadow = fallenBowl.receiveShadow = true;
   bowls.castShadow = bowls.receiveShadow = true;
   const bowlMatrix = (i, show) => new THREE.Matrix4().compose(bowlAt[i].clone().add(new THREE.Vector3(0, -.15 * sizes[i], 0)), new THREE.Quaternion(), new THREE.Vector3().setScalar(show ? 2.6 * sizes[i] : 0));
   statues.forEach((_, i) => bowls.setMatrixAt(i, bowlMatrix(i, true)));
-  group.add(bowls);
+  group.add(bowls, fallenBowl);
   await breathe();
 
   // Fires: in every bowl, on the court's braziers and on the four beacons; glows on the stone under them.
@@ -279,6 +285,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     far.computeBoundingSphere();
     bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up));
     bowls.instanceMatrix.needsUpdate = true;
+    fallenBowl.visible = up;
     fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up ? 0 : 1;
     fires.changed();
   }
@@ -330,36 +337,48 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       lamps.uBridge.value.set(from, to);
       // The pillars follow the run; a dying one sinks in a second.
       const dt = frame.real;
-      easePillars(shown.pillars, run, dt);
+      const king = run.enemies.find(e => e.type === 'shadow');
+      pillarFrame(run, king);
+      if (run.stepName === 'king' && run.story.lossAt !== null) {
+        for (let i = 0; i < 4; i++) shown.pillars[i] = pillarPicture(run, i);
+      } else easePillars(shown.pillars, run, dt);
       let moved = false;
       const life = fires.values, set = (i, value) => { if (life[i] !== value) { life[i] = value; moved = true; } };
       const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');
       if (woke) {
-        const k = waking ? (waking.stateTick + frame.mix) / waking.stateTicks : 1, drop = smoothstep(.15, .38, k);
-        const gut = 1 - smoothstep(.02, .19, k);
+        const t = waking ? waking.stateTick + frame.mix : 270;
+        const drop = smoothstep(90, 150, t), tip = smoothstep(90, 120, t);
+        const gut = (1 - smoothstep(0, 48, t)) * (.72 + .28 * Math.cos(t * .75));
         bowlPos.copy(bowlAt[guardianIndex]);
-        bowlPos.y = Math.max(GUARDIAN.y + .5, bowlPos.y - .15 * GUARDIAN.size - drop * drop * 6);
-        bowlPos.x += Math.sin(GUARDIAN.yaw) * drop * 2.6;
-        bowlPos.z += Math.cos(GUARDIAN.yaw) * drop * 2.6;
-        bowlRotation.setFromAxisAngle(new THREE.Vector3(0, 0, 1), drop * 1.2);
-        bowls.setMatrixAt(guardianIndex, falling.compose(bowlPos, bowlRotation, bowlScale));
-        bowls.instanceMatrix.needsUpdate = true;
+        bowlPos.y = Math.max(GUARDIAN.y + 1.45, bowlPos.y - .15 * GUARDIAN.size - drop * drop * 7);
+        bowlPos.x += Math.sin(GUARDIAN.yaw) * drop * 3.5;
+        bowlPos.z += Math.cos(GUARDIAN.yaw) * drop * 3.5 + Math.sin(GUARDIAN.yaw) * drop * 4.0;
+        bowlRotation.setFromEuler(new THREE.Euler(drop * .42, 0, tip * 1.18));
+        fallenBowl.matrix.copy(falling.compose(bowlPos, bowlRotation, bowlScale));
+        fallenBowl.matrixWorld.multiplyMatrices(group.matrixWorld, fallenBowl.matrix);
         set(guardianIndex, gut);
         set(glowAt + guardianIndex, gut);
-        if (waking && k >= .18 && !spilled && frame.dt > 0) {
+        coals.value = Math.max(gut, .38 * smoothstep(90, 108, t) * (1 - smoothstep(143, 195, t)));
+        if (waking && t >= 100 && t < 150 && frame.dt > 0) {
+          kit.effects?.sparks(bowlPos.x, bowlPos.y + .4, bowlPos.z, 3, [2.6, 1.2, .23], 4);
+        }
+        if (waking && t >= 100 && !spilled && frame.dt > 0) {
           spilled = true;
           kit.effects?.sparks(bowlPos.x, bowlPos.y + .5, bowlPos.z, 38, [2.6, 1.2, .23], 7);
           kit.effects?.dust(bowlPos.x, bowlPos.y, bowlPos.z, 16, 3, .7);
         }
       }
       for (let i = 0; i < 4; i++) {
-        pillars[i].uniforms.uPower.value = 2.4 * shown.pillars[i] * shown.pillars[i];
+        pillars[i].uniforms.uPower.value = 2.4 * shown.pillars[i] ** 2;
+        // The shaft shader sizes its own billboard: the model scale does not change its height.
+        pillars[i].uniforms.uSize.value.y = 460 * Math.max(.002, shown.pillars[i] ** 4);
+        pillars[i].mesh.visible = shown.pillars[i] > .005;
         set(beaconAt + i, shown.pillars[i]);
       }
       flare = Math.max(0, flare - dt / 1.6);
       for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, 1 + flare * 2);
       if (moved) fires.changed();
-      storm.update(frame, frame.calm, frame.camera);
+      storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus');
       // The nearest fires light the stone round the hero: distances once, then an insertion sort by hand (no garbage).
       const hx = run.hero.x, hz = run.hero.z;
       for (let i = 0; i < sources.length; i++) away[i] = (sources[i].x - hx) ** 2 + (sources[i].z - hz) ** 2;

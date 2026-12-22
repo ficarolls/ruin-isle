@@ -45,7 +45,7 @@ export const TUNING = {
     stomp: { times: [60, 84], reach: [3.5, 3], ahead: [0, 6.5], far: 8, harm: 'crush' }
   },
   king: {
-    hp: 1150, leash: 38, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60,
+    hp: 1120, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60,
     thresholds: [.8, .6, .4, .2], lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 }
   },
   shadow: {
