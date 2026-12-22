@@ -703,6 +703,8 @@ function fallHarm(run, height, events) {
   // A hero already down only lands: the end came before the ground.
   if (run.status !== 'play' || height <= FALL.safe + 1e-9 || !levelOf(run).rules.hearts) return;
   const { hero } = run;
+  // A fall on a foe from the sky (the sword's dive, the hammer's plunge) is a blow, not a fall: the weapon takes the ground.
+  if (hero.state === 'strike' && hero.move?.motion === 'plunge') return;
   // Through the one door for hurt: a fall keeps the cause of the shove that began it; the harm phase puts him down.
   const amount = height <= FALL.hurt + 1e-9 ? FALL.hearts : hero.hearts;
   harm(run, hero, { amount, way: 'fall', source: null, forced: true, ...position(hero) }, events);

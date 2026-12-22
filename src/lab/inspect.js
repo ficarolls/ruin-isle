@@ -1,5 +1,5 @@
 import { stops } from '../geometry.js';
-import { body, clearRay, distance, facingToward, lowBlow, position, rayDisc, touches } from '../enemies.js';
+import { body, clearRay, clearsSweep, distance, facingToward, lowBlow, position, rayDisc, touches } from '../enemies.js';
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
@@ -310,8 +310,7 @@ export function createInspector(run) {
           continue;
         }
         hurtCasts.set(event.cast, cast.enemy);
-        const height = groundOf(run).height(event.x, event.z);
-        if (lowBlow(mark) && run.hero.air && run.hero.y - height > run.tuning.jump.low + EPS) {
+        if (lowBlow(mark) && run.hero.air && clearsSweep(run, mark, { ...run.hero, y: run.hero.y - EPS })) {
           fault('hit', cast.enemy, 'Low mark hit above jump clearance');
         }
         const enemy = run.enemies.find(e => e.id === cast.enemy);

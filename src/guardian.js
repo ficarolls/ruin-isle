@@ -217,13 +217,22 @@ export function hurtGuardian(run, e, hit, events) {
   else if (hit.way !== 'fall' && !hit.finish) amount *= spec.armor;
   // A guardian answers mashing itself: the third blow in a row on its guard, while it is not open, it shrugs off
   // with a shove that throws the hero back and costs a heart. A blow in an opening, or a counter, starts the count anew.
-  if (hit.by === 'hero' && hit.way === 'blow') {
-    e.guarded = open ? 0 : (e.guarded ?? 0) + 1;
-    if (e.guarded >= spec.shrug) {
+  // Only blows of the chain count: not the Dawn, not a finish; a count older than two seconds is forgotten; a blow
+  // that ends the part or wakes it is never shrugged off.
+  if (hit.by === 'hero' && hit.way === 'blow' && !hit.finish && hit.move !== 'dawn') {
+    const fresh = run.tick - (e.guardedAt ?? -1e9) <= 120;
+    e.guarded = open ? 0 : (fresh ? e.guarded ?? 0 : 0) + 1;
+    e.guardedAt = run.tick;
+    if (e.guarded >= spec.shrug && e.hp - amount > borderOf(run, e)) {
       e.guarded = 0;
       e.shrugAt = run.tick;
       events.push({ type: 'shrug', id: e.id, x: e.x, z: e.z });
-      harm(run, run.hero, { amount: 1, way: 'shove', source: 'guardian', id: e.id, x: e.x, z: e.z, weight: 'heavy', forced: true }, events);
+      // A shove, not a blow: no Ward Stone takes it, it throws him back, and it leaves his guard as it was.
+      const { hero } = run, immune = hero.immune, way = facingToward(e, hero), push = run.tuning.harm.heavy.push;
+      harm(run, hero, { amount: 1, way: 'shove', source: 'guardian', id: e.id, x: e.x, z: e.z, forced: true }, events);
+      hero.immune = immune;
+      groundOf(run).slide(hero, way.fx * push, way.fz * push, run.tuning.hero.radius, run.gates, run.solids);
+      hero.shoved = run.tick;
     }
   }
   const border = borderOf(run, e);
@@ -236,6 +245,7 @@ export function hurtGuardian(run, e, hit, events) {
   }
   if (e.hp <= border) {
     drop(run, e);
+    e.guarded = 0;
     if (e.part + 1 < spec.parts.length) {
       set(e, 'shift', spec.shift);
       events.push({ type: 'guardianPart', name: e.guard, id: e.id, part: e.part + 1, enter: spec.parts[e.part + 1].enter ?? null });
