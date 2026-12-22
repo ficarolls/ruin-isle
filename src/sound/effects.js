@@ -574,7 +574,7 @@ const VOICES = {
   voiceDorn: speaker(130, 'triangle', .8, .28), voiceMirel: speaker(260, 'sine', .5, .26),
   // The card of a fall lands: a slap of paper on the table; a page found for the first time: paper and a small bell.
   slap: effect(.16, function* (_, s) { s.hush(1400, 380, .7, 0, .34, .12, .002, 'lowpass'); yield; s.tone('sine', 140, 70, 0, .14, .09); }),
-  page: effect(.5, function* (_, s) { s.hush(3200, 1800, 1.2, 0, .12, .3, .05); yield; yield* s.chime([7, 11], 0, .09, .05, .4); }, 16000)
+  page: effect(.5, function* (_, s) { s.hush(3200, 1800, 1.2, 0, .12, .3, .05); yield; yield* s.chime([4, 6], 0, .09, .05, .4); }, 16000)
 };
 Object.assign(RECIPES, VOICES);
 const VOICE_OF = { flick: 'voiceFlick', tavi: 'voiceTavi', orrin: 'voiceOrrin', halden: 'voiceHalden', king: 'voiceKing',

@@ -1161,6 +1161,38 @@ def check_temple_touch(browser, url, out):
     done(page, 'temple_touch', seconds=round(time.monotonic() - start, 1), stats=g['stats'])
 
 
+def check_isle(browser, url, out):
+    """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
+    3 s with full hearts, the Book of Falls has its page, and the isle's save never touches the player's."""
+    page = open_page(browser, url + '?level=isle&seed=7', size=(1280, 720))
+    page.keyboard.down('s')
+    page.wait_for_function("window.__game?.status === 'down'", timeout=60000)
+    fell = time.monotonic()
+    page.keyboard.up('s')
+    page.wait_for_function("!!document.querySelector('#fall-card.in')", timeout=3000)
+    name = page.eval_on_selector('#fall-name', 'el => el.textContent')
+    page.wait_for_function("window.__game?.status === 'play'", timeout=5000)
+    back = round(time.monotonic() - fell, 2)
+    assert back < 3, f'back after {back} s'
+    g = page.evaluate('window.__game')
+    assert g['hearts'] == g['hero']['maxHearts'], g['hearts']
+    page.wait_for_function("document.querySelector('#fall-card').hidden", timeout=4000)
+    page.wait_for_timeout(1300)
+    stored = page.evaluate("[localStorage.getItem('ruin-isle.isle-trial'), localStorage.getItem('ruin-isle.save')]")
+    assert stored[0] and json.loads(stored[0])['book']['found'].get('shallow') == 1, stored[0]
+    assert stored[1] is None, 'the isle wrote the player\'s save'
+    # A reload continues the isle and keeps its book.
+    page.reload()
+    wait_state(page, 'playing')
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(500)
+    page.click('#to-book')
+    page.wait_for_selector('#book:not([hidden])')
+    count = page.eval_on_selector('#book-count', 'el => el.textContent')
+    assert count.startswith('1 of'), count
+    done(page, 'isle', card=name, back_s=back, book=count)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=pathlib.Path)
@@ -1176,7 +1208,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'temple', 'temple_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'temple', 'temple_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'isle']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)
