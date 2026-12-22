@@ -36,6 +36,9 @@ export function bake(file) {
   root.scale.setScalar(1);
   for (const clip of file.animations) {
     const { row, frames } = clips[clip.name], action = mixer.clipAction(clip);
+    // Played once and held, so the last frame is the clip's end and not its start again.
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
     action.play();
     for (let f = 0; f < frames; f++) {
       mixer.setTime(Math.min(f / FPS, clip.duration));

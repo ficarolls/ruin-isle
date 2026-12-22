@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import test from 'node:test';
+import * as THREE from 'three';
+import { bake, makeHorde, SKIN } from '../src/view/horde.js';
+import { makeEffects } from '../src/view/effects.js';
+import { createRun, step } from '../src/sim.js';
+
+const HUSK = new URL('../public/husk.glb', import.meta.url);
+
+function gltfOf(url) {
+  const data = readFileSync(url), size = data.readUInt32LE(12);
+  return JSON.parse(data.subarray(20, 20 + size).toString('utf8'));
+}
+
+test('the husk keeps to its budget: small file, few triangles and bones, every motion the crowd plays', () => {
+  assert.ok(statSync(HUSK).size <= 300 * 1024, `${statSync(HUSK).size} bytes`);
+  const gltf = gltfOf(HUSK);
+  const triangles = gltf.meshes.flatMap(m => m.primitives).reduce((sum, p) => sum + gltf.accessors[p.indices].count / 3, 0);
+  assert.ok(triangles <= 1500, `${triangles} triangles`);
+  assert.equal(gltf.meshes.length, 1);
+  assert.equal(gltf.materials.length, 1, 'one material: mask and body in one');
+  assert.ok(gltf.skins[0].joints.length <= 24, `${gltf.skins[0].joints.length} bones`);
+  for (const clip of ['Idle', 'Walk', 'Strike', 'Hit', 'Die', 'Rise']) assert.ok(gltf.animations.some(a => a.name === clip), clip);
+});
+
+/** A two-bone stand-in for the husk: a bar whose top bone turns a quarter in its one clip. */
+function fakeHusk() {
+  const root = new THREE.Bone(), top = new THREE.Bone();
+  root.name = 'root';
+  top.name = 'top';
+  top.position.y = 1;
+  root.add(top);
+  const geometry = new THREE.BoxGeometry(.2, 2, .2).translate(0, 1, 0), count = geometry.attributes.position.count;
+  const index = new Float32Array(count * 4), weight = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const high = geometry.attributes.position.getY(i) > 1.5;
+    index[i * 4] = high ? 1 : 0;
+    weight[i * 4] = 1;
+  }
+  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial());
+  const scene = new THREE.Group();
+  scene.add(root, mesh);
+  scene.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton([root, top]));
+  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+  const clips = ['Idle', 'Walk', 'Strike', 'Hit', 'Die', 'Rise'].map(name => new THREE.AnimationClip(name, 1, [
+    new THREE.QuaternionKeyframeTrack('top.quaternion', [0, 1], [0, 0, 0, 1, ...turn.toArray()])
+  ]));
+  return { scene, animations: clips };
+}
+
+test('the baked texture holds each bone as three.js would skin it, turned to look down +Z', () => {
+  const { texture, clips, bones } = bake(fakeHusk());
+  assert.equal(bones, 2);
+  const row = (clip, frame, bone) => {
+    const at = ((clips[clip].row + frame) * bones * 3 + bone * 3) * 4, d = texture.image.data;
+    return new THREE.Matrix4().set(...d.slice(at, at + 4), ...d.slice(at + 4, at + 8), ...d.slice(at + 8, at + 12), 0, 0, 0, 1);
+  };
+  // At rest the top bone does nothing but the turn to +Z; at the clip's end it has turned the tip a quarter round.
+  const face = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
+  const rest = row('Idle', 0, 1), end = row('Idle', clips.Idle.frames - 1, 1);
+  for (let i = 0; i < 16; i++) assert.ok(Math.abs(rest.elements[i] - face.elements[i]) < 1e-5);
+  const tip = new THREE.Vector3(0, 2, 0).applyMatrix4(end);
+  // Turned about z at the joint the tip lands at (-1, 1, 0); the turn to +Z takes that to (0, 1, -1).
+  assert.ok(tip.distanceTo(new THREE.Vector3(0, 1, -1)) < 1e-4, `tip at ${tip.toArray()}`);
+});
+
+function compiled(material, lib) {
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader };
+  material.onBeforeCompile(shader);
+  return shader;
+}
+
+test('the crowd is one mesh in one draw, and its shadow takes the same pose from the same bones', () => {
+  const horde = makeHorde(fakeHusk(), 26, () => 0), { mesh } = horde;
+  assert.ok(mesh.isInstancedMesh);
+  assert.equal(mesh.count, 0);
+  assert.ok(!Array.isArray(mesh.material), 'one material, one draw in the world');
+  assert.ok(mesh.castShadow && mesh.customDepthMaterial, 'one more draw in the sun\'s shadow, posed');
+  const picture = compiled(mesh.material, 'lambert'), shadow = compiled(mesh.customDepthMaterial, 'depth');
+  for (const shader of [picture, shadow]) {
+    assert.ok(shader.vertexShader.includes(SKIN), 'the same skinning');
+    assert.ok(shader.vertexShader.includes('transformed = (crowd * vec4(transformed, 1.)).xyz;'), 'places the vertex');
+    assert.equal(shader.uniforms.uBones.value, horde.texture, 'reads the same bones');
+  }
+  assert.ok(picture.vertexShader.indexOf('objectNormal = mat3(crowd)') < picture.vertexShader.indexOf('#include <defaultnormal_vertex>'), 'normals turn with it');
+  // The baked bones are found where memory is counted and freed: in the material's own uniforms.
+  assert.equal(mesh.material.userData.uniforms.uBones.value, horde.texture);
+  assert.equal(mesh.customDepthMaterial.userData.uniforms.uBones.value, horde.texture);
+});
+
+test('a full third wave fills the instances, and the dead leave them', () => {
+  const horde = makeHorde(fakeHusk(), 26, () => 0), run = createRun({ level: 'vigil', step: 'horde', seed: 4 });
+  run.enemies = [];
+  Object.assign(run.story, { wave: 2, waveAt: run.tick + 1 });
+  for (let i = 0; i < 90; i++) step(run, { x: 0, z: 0 });
+  horde.update(run, 1, 1 / 60);
+  assert.equal(horde.mesh.count, 24);
+  run.enemies = run.enemies.slice(0, 5);
+  horde.update(run, 1, 1 / 60);
+  assert.equal(horde.mesh.count, 5);
+});
+
+test('a whole wave burned at once fits the shared particle pool', () => {
+  const effects = makeEffects();
+  effects.place({ ground: () => 0 });
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 4 });
+  for (let i = 0; i < 24; i++) {
+    effects.event({ type: 'kill', id: i, enemyType: i < 2 ? 'soldier' : 'husk', x: Math.sin(i) * 6, z: Math.cos(i) * 6, fire: true, flare: true }, run);
+  }
+  const used = effects.bits.all.length;
+  assert.ok(used > 0 && used <= 420 * .7, `${used} of 420 particles`);
+});

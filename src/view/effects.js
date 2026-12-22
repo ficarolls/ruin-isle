@@ -265,6 +265,8 @@ export const GOLD = [1.0, .72, .30], CORAL = [1, .36, .22], PALE = [1, .88, .62]
 
 export const burst = (n, make) => { for (let i = 0; i < n; i++) make(rand(6.283), i); };
 
+// The crowd of the vigil burns to violet ash: a whole wave of it at once must fit the shared pool.
+const ASH = [.36, .2, .55], CROWD = ['husk', 'soldier'];
 const SLATE = [.33, .39, .46], FOAM = [.68, .91, 1.17], SMOKE = [.30, .26, .43], SWING_TILT = [.55, -.12, 0];
 
 function makeSeaSplash() {
@@ -402,6 +404,7 @@ export function makeEffects() {
           break;
         }
         case 'hit': {
+          if (CROWD.includes(e.enemyType)) { sparks(e.x, y + .8, e.z, e.index === 2 ? 9 : 6, e.fire ? GOLD : PALE, 5, e.fx, e.fz); break; }
           const big = e.index === 2, high = y + (e.enemyType === 'warden' ? 1.6 : e.enemyType === 'blob' ? .45 : e.enemyType === 'shadow' ? 1.3 : .9);
           if (e.fire && (e.enemyType === 'shade' || e.enemyType === 'shadow')) {
             for (const foe of run.enemies) if (foe.id === e.id) { fireCuts.set(foe, e); break; }
@@ -415,6 +418,11 @@ export function makeEffects() {
           break;
         }
         case 'kill':
+          if (CROWD.includes(e.enemyType)) {
+            dust(e.x, y + .6, e.z, 6, 1.5, .45, ASH);
+            burst(4, a => bits.add('spark', e.x, y + .9, e.z, { vx: Math.cos(a) * .8, vy: rand(1.2, 2.6), vz: Math.sin(a) * .8, size: rand(.07, .16), life: rand(.5, 1), color: [.75, .4, 1.3], fall: 1.5, drag: 1.4 }));
+            break;
+          }
           if (e.enemyType === 'shade') { dust(e.x, y + 1, e.z, 8, 1.3, .55, SMOKE); break; }
           dust(e.x, y + .3, e.z, 9, 2.4, .6, e.enemyType === 'blob' ? [.42, .20, .46] : DUST); sparks(e.x, y + .6, e.z, 12, GOLD, 4); break;
         case 'dash': dust(e.x, y, e.z, 5, 1.2, .32); break;

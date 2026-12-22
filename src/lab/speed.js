@@ -26,6 +26,22 @@ const ROUTE = { v: 4, parts: [
   { level: 'meadow', step: 'warden', seed: 7, seconds: 16, bot: 'careful', name: 'The Warden' }
 ] };
 
+// ?lab=bench&route=horde: the vigil's crowd beside the old temple court, the busiest fight before it. The crowd's
+// third wave is measured whole, 24 shades standing: it fails if the waves before it do not lead there in time.
+const HORDE = { v: 'horde-1', parts: [
+  { level: 'temple', step: 'fight', seed: 7, seconds: 30, untilClear: true, bot: 'walker', name: 'Temple court' },
+  { level: 'vigil', step: 'horde', seed: 7, seconds: 90, until: { wave: 3 }, bot: 'walker', name: 'Vigil waves 1 and 2' },
+  { level: 'vigil', carry: true, seconds: 20, bot: 'idle', name: 'Vigil third wave' }
+] };
+export const ROUTES = { first: ROUTE, horde: HORDE };
+
+/** A part's `until`: a game state, a story step, or a wave of the vigil's crowd. */
+export function reachedEnd(until, state, run) {
+  if (typeof until === 'string') return until === state;
+  if (until?.wave) return run?.level === 'vigil' && run.stepName === 'horde' && run.story.wave >= until.wave;
+  return !!until && until.step === run?.stepName;
+}
+
 // A court part runs until its fight is over (bounded by its seconds), so every enemy of it is measured.
 export function courtDone(part, run) {
   if (!part.untilClear) return false;
@@ -240,7 +256,7 @@ export function createLab(game) {
   const timingLine = get('.timing'), details = get('.device'), preparing = get('.preparing');
   const copy = get('[data-action="copy"]'), share = get('[data-action="share"]'), save = get('[data-action="save"]');
   const status = get('.away'), selection = get('textarea');
-  let route, skipped, totalSeconds, records, position, current, memory, bot, startAt, progressAt, raf;
+  let chosen = ROUTE, route, skipped, totalSeconds, records, position, current, memory, bot, startAt, progressAt, raf;
   const water = { longest: 0, seconds: 0, last: 0 };
   const cardMode = params.has('card');
   let holding = false, stopped = null;
@@ -260,7 +276,8 @@ export function createLab(game) {
     if (api.state !== 'loading') return;           // a later place loading during a run is not a new start
     cold = performance.now();
     card = cardName(canvas.getContext('webgl2')) ?? 'hidden';
-    route = ROUTE.parts;
+    chosen = ROUTES[params.get('route')] ?? ROUTE;
+    route = chosen.parts;
     skipped = [];
     // ?lab=bench&short is the smoke route: eight seconds on the temple stairs.
     if (params.has('short')) route = [{ ...route[0], seconds: 8, until: undefined }];
@@ -452,7 +469,7 @@ export function createLab(game) {
     current.scale = Math.min(current.scale, game.pace.scale);       // the lowest the pace went in this part
     current.detail = Math.min(current.detail, game.pace.detail);
     const until = current.part.until;
-    const reached = typeof until === 'string' ? until === game.state : !!until && until.step === game.run?.stepName;
+    const reached = reachedEnd(until, game.state, game.run);
     const late = now >= current.start + current.part.seconds * 1000;
     if (late && until && !reached) return finish(`${current.part.name} did not reach its end in time.`);
     if (late || reached || courtDone(current.part, game.run)) {
@@ -568,7 +585,7 @@ export function createLab(game) {
     const result = { valid: !error, error: error ?? null, ...(!error && numbers()), coldMs: cold === null ? null : round(cold), soundMs: soundAtStart === 'running' ? round(soundMs) : 0, sound: soundAtStart === 'running' ? 'on' : 'off',
       card, browser, screen: { width: screen.width, height: screen.height }, viewport: { width: innerWidth, height: innerHeight },
       ratio: devicePixelRatio, automated: !!navigator.webdriver || !!device, emulated: !!device?.emulated,
-      gameVersion: document.querySelector('meta[name="game-version"]')?.content ?? null, routeVersion: ROUTE.v,
+      gameVersion: document.querySelector('meta[name="game-version"]')?.content ?? null, routeVersion: chosen.v,
       water: { seconds: round(water.seconds), longest: round(water.longest) },
       skipped: (skipped ?? []).map(part => part.name) };
     api.result = result;
@@ -597,7 +614,7 @@ export function createLab(game) {
     details.textContent = [card, browser, `${screen.width} × ${screen.height} screen @${devicePixelRatio}`,
       `${innerWidth} × ${innerHeight} viewport`, result.screenHz && `${result.screenHz} Hz`,
       result.emulated && 'Emulated size, not a phone', result.automated && 'Automated', webkit && 'Playwright WebKit is not Safari',
-      result.gameVersion && `Game ${result.gameVersion}`, `Route v${ROUTE.v}`,
+      result.gameVersion && `Game ${result.gameVersion}`, `Route v${chosen.v}`,
       `sound ${result.sound}`, bare && 'no HUD',
       result.skipped.length && `Skipped (stage unavailable) · ${result.skipped.join(', ')}`].filter(Boolean).join(' · ');
     // Per place, for whoever reads a pasted result: what the main thread cost and how far the pace had to go.
