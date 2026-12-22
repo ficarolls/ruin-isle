@@ -710,8 +710,9 @@ export function makeEffects() {
         case 'counter': {
           // The best moment of the fight: a white flash where the blades meet, a ring of gold, sparks thrown at the foe.
           const to = e.at ?? e, mx = (e.x + to.x) / 2, mz = (e.z + to.z) / 2, my = run.hero.y + 1.2 * tall;
-          bits.add('star', mx, my, mz, { size: 7, life: .12, color: [2.2, 2.1, 1.95] });
-          bits.add('star', mx, my, mz, { size: 2.6, life: .3, color: GOLD, turn: .4, spin: 1.5 });
+          // The flash is small and hard, where the blades meet; the ring of gold carries the moment outward.
+          bits.add('star', mx, my, mz, { size: 2.2, life: .09, color: [2.2, 2.1, 1.95] });
+          bits.add('star', mx, my, mz, { size: 1.3, life: .22, color: GOLD, turn: .4, spin: 1.5 });
           halo.age = 0;
           halo.mesh.position.set(mx, my, mz);
           halo.mesh.rotation.set(0, Math.atan2(e.fx, e.fz), 0);

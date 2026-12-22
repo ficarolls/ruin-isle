@@ -2,6 +2,8 @@ import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
 import { ARTS, arm, arsenalOn, has, heartsOf, taviOn } from '../arsenal.js';
+import { addGuardian } from '../guardian.js';
+import './trial.js';
 
 const FRAME = 1000 / 60;
 const LIMIT = 3600;
@@ -177,6 +179,16 @@ export function createLab(game) {
       recordingFor(run);
       game.advance(0);
       return { lit: run.lit.length, powers: run.powers, arts: run.arts };
+    },
+    trial() {
+      // The plain test guardian of three parts, 7 m in front of Tavi: for pictures and hands-on tries of the fight.
+      const run = game.run;
+      if (!run || !taviOn(run)) throw new Error('The trial stands on the isle only (?level=isle).');
+      const { hero } = run, e = addGuardian(run, 'trial', { x: hero.x + hero.fx * 7, z: hero.z + hero.fz * 7, y: hero.y }, []);
+      recorder = null;
+      recordingFor(run);
+      game.advance(0);
+      return e.id;
     },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.
