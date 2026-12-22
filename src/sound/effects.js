@@ -467,7 +467,7 @@ Object.assign(RECIPES, {
   toyKnock1: effect(.22, function* (_, s) { s.thud(0, 215, .32, .16); yield; s.hush(1700, 640, 1.4, 0, .18, .1, .002); }),
   toyClang: effect(.5, function* (_, s) { yield* s.ring(1460, 0, .15, .45, [1, 2.06, 2.92, 4.3]); s.hush(6200, 3000, 1, 0, .2, .08, .001); }),
   toyChime: chime([4, 6], .07, .9),
-  toyGlow: chime([2, 4, 6, 9], .11, 1.3),
+  toyGlow: chime([1, 3, 5, 6], .11, 1.3),
   toyGroan: low(.72, function* (_, s) {
     // Wood or stone about to go: a long low creak that rises in pitch, cracks in it.
     s.tone('sawtooth', 62, 96, 0, .12, .7, .2);

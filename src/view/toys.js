@@ -74,7 +74,8 @@ function shapeOf(thing) {
     case 'barrel': {
       const body = lathe([[.36, -.5], [.44, -.25], [.46, 0], [.44, .25], [.36, .5]], 14);
       const lying = g => g.rotateZ(Math.PI / 2).translate(0, .46, 0);
-      return [shaped(lying(body), WOOD, CHAR), ...[-.33, .33].map(x => shaped(lying(new THREE.TorusGeometry(.43, .035, 5, 16).rotateY(Math.PI / 2).translate(0, x, 0).rotateZ(0)), IRON))];
+      // Hoops round the body: made upright with it, then both laid down together.
+      return [shaped(lying(body), WOOD, CHAR), ...[-.33, 0, .33].map(y => shaped(lying(new THREE.TorusGeometry(y ? .445 : .47, .03, 5, 18).rotateX(Math.PI / 2).translate(0, y, 0)), IRON))];
     }
     case 'pot': return [shaped(lathe([[.0, 0], [.18, .02], [.3, .22], [.27, .48], [.15, .62], [.17, .7], [.13, .7]], 12), CLAY), shaped(cyl(.17, .17, .03, 12, .66), CLAY_DARK)];
     case 'bush': return [0, 1, 2, 3].map(i => shaped(wobble(blob(.45 + (i % 2) * .15, Math.cos(i * 2.1 + s) * .35, .45 + (i % 3) * .18, Math.sin(i * 2.1 + s) * .35), s + i, .18), i % 2 ? LEAF : LEAF_DARK, CHAR));

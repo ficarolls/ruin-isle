@@ -42,7 +42,7 @@ export const THINGS = [
   at(9127, 'gourd', 37, 18),
   at(9128, 'post', 38.4, 18, { h: 9, arm: [37, 18] }),
   // The barrel hill: three barrels at the top of the slope; a cracked stone at its foot, the posts beyond.
-  ...[27, 30, 33].map((x, i) => ({ id: 9130 + i, kind: 'barrel', x, z: -33, y: slope(x, -33) })),
+  ...[26, 30, 34].map((x, i) => ({ id: 9130 + i, kind: 'barrel', x, z: -33, y: slope(x, -33) })),
   at(9133, 'stone', 30, -13),
   // The row of five gourds south of the decks, and two crates the blasts splinter.
   ...GOURDS,
