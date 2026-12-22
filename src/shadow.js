@@ -77,8 +77,11 @@ function aimShape(run, e) {
   if (e.move === 'breath') return { to: here, marks: [{ kind: 'sector', ...here, ...face, r: move.reach, half: move.arc * Math.PI / 360, total }] };
   if (e.move === 'pillars') {
     // The first under the hero, the rest round him with a way out between them.
-    const turn = Math.atan2(e.fx, e.fz) + (e.picks % 2 ? 0 : Math.PI / 3), { walk } = groundOf(run);
-    const marks = [{ x: hero.x, z: hero.z }, ...later.map((_, i) => {
+    const vigil = run.level === 'vigil';
+    const turn = Math.atan2(e.fx, e.fz) + (vigil || !(e.picks % 2) ? Math.PI / 3 : 0), { walk } = groundOf(run);
+    // In the vigil the nearest edge of the first pillar points away from the King's body.
+    const offset = vigil ? move.reach * .55 : 0;
+    const marks = [{ x: hero.x - e.fx * offset, z: hero.z - e.fz * offset }, ...later.map((_, i) => {
       const a = turn + i * 2 * Math.PI / later.length;
       let d = move.spread;
       while (d > 0 && walk(hero.x + Math.sin(a) * d, hero.z + Math.cos(a) * d) > -.5) d -= .25;

@@ -47,7 +47,7 @@ for (int t = 0; t < 3; t++) {
   vec3 to = (t == 0 ? vec3(${BRAZIERS[0].x.toFixed(2)}, ${(COURT.y + 3).toFixed(1)}, ${BRAZIERS[0].z.toFixed(2)}) : t == 1 ? vec3(${DOOR.x.toFixed(1)}, ${(COURT.y + 3).toFixed(1)}, ${(DOOR.z + .6).toFixed(2)})
     : vec3(${BRAZIERS[1].x.toFixed(2)}, ${(COURT.y + 3).toFixed(1)}, ${BRAZIERS[1].z.toFixed(2)})) - vAt;
   float far = length(to), reach = max(1. - far / 15., 0.);
-  lamp += vec3(1.5, .7, .26) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
+  lamp += vec3(1.5, .7, .26) * (t == 1 ? uDoorLight : 1.) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
 }
 outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`;
 // Where a blow from the ground is coming the stone cracks and the cracks glow (four at a time, set by the fights).
@@ -98,14 +98,14 @@ if (wetness > .01) {
       : vec3(${BRAZIERS[1].x.toFixed(2)}, ${(COURT.y + 2.6).toFixed(1)}, ${BRAZIERS[1].z.toFixed(2)});
     vec3 toM = normalize(vec3(L.x, 2. * vAt.y - L.y, L.z) - cameraPosition), dd = toP - toM;
     float lat = dot(dd, across), ver = dd.y;
-    shine += vec3(2., .95, .38) * exp(-lat * lat * 5000. - ver * ver * 160.);
+    shine += vec3(2., .95, .38) * (t == 1 ? uDoorLight : 1.) * exp(-lat * lat * 5000. - ver * ver * 160.);
   }
   vec3 moonDown = vec3(${MOON.x.toFixed(4)}, ${(-MOON.y).toFixed(4)}, ${MOON.z.toFixed(4)}), md = toP - moonDown;
   float ml = dot(md, across);
   shine += vec3(.32, .36, .55) * exp(-ml * ml * 900. - md.y * md.y * 40.);
   outgoingLight += shine * wetness * (.4 + .6 * pow(1. - max(dot(n, -toP), 0.), 2.));
 }`;
-const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge;\n`, after: LAMP };
+const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight;\n`, after: LAMP };
 // The square's lanterns stand every sixth stone of its parapet (64 round): each lays a warm pool on the wet stone round
 // it, the rim bright and the middle, where the fight is, quiet.
 const POOLS = /* glsl */`
@@ -152,7 +152,7 @@ export async function build(kit, { vigil: file, guardian: statueFile }, breathe)
   const { renderer, stone } = kit;
   const group = new THREE.Group(), parts = {};
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
-  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) } };
+  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
   const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 };
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
@@ -224,7 +224,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const guardianIndex = statues.length - 1;
   const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, albedo: STATUE, uniforms: lamps });
   const guardianSkin = uniforms => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue', side: THREE.DoubleSide,
-    head: LIT.head + guardianLight.head, vertexHead: guardianLight.vertexHead, vertex: guardianLight.vertex, after: LAMP,
+    head: LIT.head + guardianLight.head, vertexHead: guardianLight.vertexHead, vertex: guardianLight.vertex, after: LAMP + guardianLight.after,
     albedo: STATUE + guardianLight.albedo, uniforms: { ...lamps, ...uniforms } });
   const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
   // Only the near ones cast shadows: the far ones stand beyond the shadow's reach anyway.
@@ -279,9 +279,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   });
   // The door: a deep warm glow behind its frames, the one light the whole way looks up to.
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.width + .2, DOOR.tall).translate(0, DOOR.tall / 2, 0), new THREE.ShaderMaterial({
-    uniforms: { uTime: kit.shared.uTime, uDoor: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: kit.shared.uTime, uDoor: lamps.uDoorLight },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 vUv; uniform float uTime, uDoor; void main() { float k = (1. - vUv.y * .35) * smoothstep(0., .15, vUv.x) * smoothstep(1., .85, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(2.6, 1.35, .45) * k * uDoor, 1.); }'
+    fragmentShader: 'varying vec2 vUv; uniform float uTime, uDoor; void main() { float k = (1. - vUv.y * .35) * smoothstep(0., .15, vUv.x) * smoothstep(1., .85, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(.025, .019, .028) + vec3(2.6, 1.35, .45) * k * uDoor, 1.); }'
   }));
   portal.position.set(DOOR.x, DOOR.y, DOOR.z - 3.95);  // just before the dark backing of the doorway (tools/vigil.py: face - 2.4)
   // Its blaze spills out over the frames: a soft halo turned to the eye.
@@ -294,8 +294,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   group.add(clouds.mesh, clouds.puffs);
   // Use the same low cloud banks as the piers, lifted into the shattered bay.
   const bayShape = new THREE.PlaneGeometry(1, 1);
-  const bank = [[SQUARE.r - .7, 1.0, -2.3, 7.1], [SQUARE.r - 1, 1.6, .2, 8.0], [SQUARE.r - .3, 1.25, 2.8, 7.8],
-    [GUARDIAN.x - 1, 2.0, -1.7, 9.3], [GUARDIAN.x - 1.2, 1.4, 2.1, 8.7]];
+  const bank = [[SQUARE.r - .35, 1.0, -2.3, 8.2], [SQUARE.r - .4, 2.0, .2, 10.0], [SQUARE.r - .3, 1.5, 2.8, 8.8],
+    [GUARDIAN.x - 1, 2.8, -1.7, 11.3], [GUARDIAN.x - 1.2, 2.6, 2.1, 10.7]];
   bayShape.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap((b, i) => [b[3], i * .19])), 2));
   const bayCloud = new THREE.InstancedMesh(bayShape, clouds.puffs.material, bank.length);
   bank.forEach(([x, y, z], i) => bayCloud.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, z)));
@@ -389,9 +389,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       const king = run.enemies.find(e => e.type === 'shadow');
       easePillars(shown.pillars, run, dt, 1);
       const arrival = king?.state === 'wake' && run.story.wakeAt !== null ? (king.stateTick + frame.mix) / run.tuning.king.wake : Infinity;
-      const dark = smoothstep(0, .22, arrival) * (1 - smoothstep(.55, .96, arrival));
-      portal.material.uniforms.uDoor.value = 1 - .86 * dark;
-      halo.uniforms.uPower.value = 1.1 * (1 - .9 * dark);
+      const dark = smoothstep(0, .12, arrival) * (1 - smoothstep(.62, .97, arrival));
+      lamps.uDoorLight.value = 1 - .995 * dark;
+      halo.uniforms.uPower.value = 1.1 * (1 - .995 * dark);
       let moved = false;
       const life = fires.values, set = (i, value) => { if (life[i] !== value) { life[i] = value; moved = true; } };
       const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');

@@ -181,19 +181,23 @@ function warning(run, e) {
   return [{ kind: 'sector', ...start, r: spec.reach, half: radians(spec.arc / 2), total: spec.tell }];
 }
 
-function hasEscape(run, marks, reaction = 34, roll = false) {
+function hasEscape(run, marks, reaction = 34, roll = false, bodies = []) {
   const { hero, tuning } = run, radius = tuning.hero.radius;
   // A roll that is ready in time goes through a single blow.
   if (roll && marks.length === 1 && hero.dashCooldown <= marks[0].total - 16) return true;
   if (!marks.some(mark => touches(mark, hero, radius))) return true;
   const ticks = marks[0].total - reaction;
+  const ground = groundOf(run), solids = [...run.solids, ...bodies];
+  const inside = point => bodies.some(b => distance(point, b) < b.r + radius - .02);
   for (let i = 0; i < 16; i++) {
     const point = position(hero), angle = i * Math.PI / 8;
+    let clear = true;
     for (let tick = 0; tick < ticks; tick++) {
       const speed = tuning.hero.speed / 60 * Math.min((tick + .5) / tuning.hero.ramp, 1);
-      groundOf(run).slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, run.solids);
+      ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
+      if (bodies.length && (inside(point) || ground.hole(point.x, point.z, run))) { clear = false; break; }
     }
-    if (marks.every(mark => !touches(mark, point, radius))) return true;
+    if (clear && marks.every(mark => !touches(mark, point, radius))) return true;
   }
   return false;
 }
@@ -419,8 +423,11 @@ function reserve(run, requests, events) {
     if (blow && marks.some(mark => run.marks.some(other => !other.done && other.enemyId !== e.id &&
       Math.abs(other.due - run.tick - mark.total) < gap))) continue;
     const shadow = e.type === 'shadow', guardian = e.type === 'colossus';
+    // Fixed duel bodies can close the walk out of a multi-hit pattern, just like the walls.
+    const bodies = run.level === 'vigil' && (shadow || guardian) && marks.length > 1
+      ? run.enemies.filter(body).map(other => ({ ...position(other), r: other.radius })) : [];
     const free = marks[0].low || marks[0].forced ||
-      (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? specOf(run).reaction : guardian ? run.tuning.colossus.reaction : undefined, shadow || guardian));
+      (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? specOf(run).reaction : guardian ? run.tuning.colossus.reaction : undefined, shadow || guardian, bodies));
     if (!free) {
       e.avoidUntil = run.tick + 18;
       if (shadow) refused(e);

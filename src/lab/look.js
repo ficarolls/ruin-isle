@@ -21,7 +21,7 @@ const behavior = {
   roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten', catch: 'catching the hammer, cannot be hurt', finish: 'being finished'
 };
 const moves = { blob: 'hop', raider: 'slash', shade: 'slash', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow',
-  fist: 'fist', stomp: 'two stomps', rake: 'right claw', back: 'left claw', crush: 'both fists', leap: 'leap', rush: 'rush as smoke', breath: 'fire breath', pillars: 'four pillars of fire' };
+  fist: 'fist', stomp: 'both hands, twice', rake: 'right claw', back: 'left claw', crush: 'both fists', leap: 'leap', rush: 'rush as smoke', breath: 'fire breath', pillars: 'four pillars of fire' };
 
 function freeWay(run, yaw, h, far = 8) {
   const { hero, tuning, gates, solids } = run, ground = levelOf(run);

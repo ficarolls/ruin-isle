@@ -356,8 +356,22 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
   const ribbonGeometry = new THREE.BufferGeometry();
   ribbonGeometry.setAttribute('position', new THREE.BufferAttribute(ribbonAt, 3));
   ribbonGeometry.setAttribute('color', new THREE.BufferAttribute(ribbonColor, 3));
+  ribbonGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: RIBBON + 1 }, (_, i) =>
+    Array.from({ length: SIDES }, (_, j) => [j / SIDES, i / RIBBON]).flat()).flat(), 2));
   ribbonGeometry.setIndex(ribbonIndices);
-  const ribbon = new THREE.Mesh(ribbonGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  const ribbon = new THREE.Mesh(ribbonGeometry, new THREE.ShaderMaterial({ vertexColors: true, toneMapped: false,
+    transparent: true, depthWrite: false, side: THREE.FrontSide, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: shared.uTime, uFade: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vTint; void main() { vUv = uv; vTint = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`${NOISE}
+varying vec2 vUv; varying vec3 vTint; uniform float uTime, uFade;
+void main() {
+  float n = fbm(vec2(vUv.x * 4., vUv.y * 14. - uTime * 5.));
+  float surge = smoothstep(.22, .70, n);
+  float a = surge * smoothstep(0., .13, vUv.y) * (1. - smoothstep(.86, 1., vUv.y)) * uFade;
+  gl_FragColor = vec4(mix(vec3(1.1, .19, .025), vTint, surge), a);
+}`
+  }));
   ribbon.name = 'Taken power'; ribbon.visible = false; ribbon.frustumCulled = false; world.add(ribbon);
   const ribbonSide = new THREE.Vector3(), ribbonUp = new THREE.Vector3(), ribbonPoint = new THREE.Vector3();
   const palm = new THREE.Vector3(), core = new THREE.Vector3(), start = new THREE.Vector3(), flow = new THREE.Vector3();
@@ -600,8 +614,10 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
             ribbonPoint.lerpVectors(start, palm, q);
             ribbonPoint.y += Math.sin(q * Math.PI) * 1.65;
           } else ribbonPoint.lerpVectors(palm, core, (f - .70) / .30);
-          const width = .065 + .13 * Math.sin(Math.PI * i / RIBBON);
-          const red = 3.3, green = mix(1.9, .37, smoothstep(.65, 1, f)), blue = mix(.65, .045, smoothstep(.65, 1, f));
+          const pulse = .75 + .25 * Math.sin(f * 43 - age * .45);
+          const width = (.045 + .15 * Math.sin(Math.PI * i / RIBBON)) * pulse;
+          ribbonPoint.addScaledVector(ribbonSide, .10 * Math.sin(f * 21 - age * .32)).addScaledVector(ribbonUp, .07 * Math.cos(f * 30 - age * .40));
+          const red = 2.1, green = mix(1.35, .32, smoothstep(.65, 1, f)), blue = mix(.20, .025, smoothstep(.65, 1, f));
           for (let j = 0; j < SIDES; j++) {
             const a = j / SIDES * TAU, n = (i * SIDES + j) * 3;
             flow.copy(ribbonPoint).addScaledVector(ribbonSide, Math.cos(a) * width).addScaledVector(ribbonUp, Math.sin(a) * width);
@@ -610,7 +626,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
           }
         }
         ribbonGeometry.attributes.position.needsUpdate = ribbonGeometry.attributes.color.needsUpdate = true;
-        ribbon.material.opacity = swell(0, 8, 52, 68, age);
+        ribbon.material.uniforms.uFade.value = swell(0, 8, 52, 68, age);
       }
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, record } from '../src/arsenal.js';
-import { damage, distance, enemyImpacts, GLINT, hittable, position } from '../src/enemies.js';
+import { damage, distance, enemyImpacts, GLINT, hittable, moveEnemies, position } from '../src/enemies.js';
 import { warning } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, step } from '../src/sim.js';
@@ -13,6 +13,7 @@ import { FIGHTS } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
 import { specOf } from '../src/shadow.js';
+import { TUNING } from '../src/tuning.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { makeColossus } from '../src/view/colossus.js';
@@ -40,6 +41,21 @@ function quietKing() {
   Object.assign(enemy, { state: 'tired', stateTicks: 20000, stateTick: 0, x: 0, z: -6, px: 0, pz: -6 });
   return run;
 }
+
+test('the King refuses pillars when his body closes the only walk out', () => {
+  const tuning = { ...TUNING, king: { ...TUNING.king, pillars: { ...TUNING.shadow.pillars, spread: 6 } } };
+  // A narrow recess at the north wall leaves a single way south, through the King.
+  for (const airy of [true, false]) {
+    const run = createRun({ level: 'vigil', step: 'king', seed: 7, tuning }), enemy = foe(run);
+    Object.assign(run.hero, { x: 0, z: -62.65 });
+    Object.assign(enemy, { x: 0, z: -60.55, fx: 0, fz: -1, state: 'move', phase: 2, next: 'pillars', airy });
+    run.solids = [-1.1, 1.1].map(x => ({ box: true, x, z: -61, hx: .55, hz: 2.2 }));
+    const events = [];
+    moveEnemies(run, events);
+    assert.equal(events.some(e => e.type === 'tell' && e.move === 'pillars'), airy);
+    assert.equal(run.marks.length, airy ? 4 : 0);
+  }
+});
 
 test('the four powers go in order and their pillars fade', () => {
   const run = quietKing();
@@ -398,7 +414,7 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['circler', 45], ['dasher', 60]]) {
+  for (const [bot, seed] of [['circler', 35], ['dasher', 25]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -489,6 +505,7 @@ test('the guardian begins in its rig’s actual Kneel pose and each warning has 
   for (const move of ['fist', 'sweep', 'stomp']) {
     Object.assign(enemy, { move, state: 'tell', stateTicks: 64, stateTick: 32 });
     view.update(enemy, 1 / 60, 32, run);
+    assert.equal(view.group.getObjectByName('guardian_legs').visible, false, move);
     poses.push(['Hips', 'RightHand', 'LeftHand', 'LeftLeg'].map(key => view.bones[key].getWorldPosition(new THREE.Vector3())));
   }
   for (let i = 0; i < poses.length; i++) for (let j = i + 1; j < poses.length; j++) {

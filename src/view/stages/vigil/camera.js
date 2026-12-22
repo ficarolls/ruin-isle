@@ -42,12 +42,15 @@ export const camera = {
       const age = run.tick - (run.story.lossAt ?? -1000);
       const dying = run.story.powers ? ['hammer', 'spear', 'dawn', 'fire'].findLastIndex(name => !run.story.powers[name]) : -1;
       if (dying >= 0 && age < 120) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
+      this.lens += frame.lossView * 16;
       this.portrait.lens += frame.lossView * 28;
       if (dying >= 0 && age < 120 && !run.marks.some(m => !m.done && m.due - run.tick <= 60)) {
         const beacon = PILLARS[dying], a = Math.atan2(beacon.x - hero.x, beacon.z - hero.z);
         const diff = Math.atan2(Math.sin(a - frame.aim), Math.cos(a - frame.aim));
         frame.pan = frame.lossView;
         frame.aim += diff * .75 * frame.pan;
+        // A pending swing may keep the eye on the King until the last pillar is already low.
+        frame.aimRate += 12 * frame.pan;
       }
     }
     return frame;
@@ -60,18 +63,20 @@ export const camera = {
       at.lerp(scratch, blend.king);
       scratch.set(hero.x + fx * 5, hero.y + 2.4 + frame.lossView * (portrait ? 5 : 2), hero.z + fz * 5);
       to.lerp(scratch, blend.king);
-      lens += ((portrait ? 104 + frame.lossView * 28 : 72 + frame.pan * 5) - lens) * blend.king;
+      lens += ((portrait ? 104 + frame.lossView * 28 : 72 + frame.lossView * 16) - lens) * blend.king;
     }
     if (blend.guardian > .001) {
       const gap = Math.hypot(GUARDIAN.x - hero.x, GUARDIAN.z - hero.z);
-      const near = 1 - smoothstep(4, 18, gap), back = 5.7 + near * .6;
-      const height = .74 + near * .25, tilt = .25 + near * .28;
-      const side = -(portrait ? 1.05 : 2.8) * (1 - near * .65);
+      const near = 1 - smoothstep(4, 18, gap);
+      const ending = frame.foe?.state === 'finish' || frame.foe?.state === 'kneel';
+      const back = ending ? 5.7 + near * .6 : 5.7 + near * (portrait ? 2.5 : 1.5);
+      const height = .74 + near * .25, tilt = ending ? .25 + near * .28 : .18 + near * (portrait ? .15 : .20);
+      const side = -(portrait ? 1.05 : 2.1) * (1 - near * .65);
       scratch.set(hero.x - fx * back + fz * side, hero.y + height, hero.z - fz * back - fx * side);
       at.lerp(scratch, blend.guardian);
       scratch.set(hero.x + fx * 5 + fz * side * .29, hero.y + height + Math.tan(tilt) * (back + 5), hero.z + fz * 5 - fx * side * .29);
       to.lerp(scratch, blend.guardian);
-      lens += ((portrait ? 61 : 46) + near * (portrait ? 34 : 30) - lens) * blend.guardian;
+      lens += ((portrait ? 60 : 44) + near * (ending ? (portrait ? 35 : 32) : (portrait ? 21 : 16)) - lens) * blend.guardian;
     }
     return lens;
   },
