@@ -408,7 +408,8 @@ function rings(run, events) {
     const mark = { kind: 'circle', x: ring.x, z: ring.z, r: ring.r, ...blowSpan(ring.y) };
     events.push({ type: 'aftershock', ...position(ring), reach: ring.r });
     for (const e of run.enemies) {
-      if (!targetable(e) || !touches(mark, e, e.radius)) continue;
+      // A guardian on guard shrugs the second ring off: Aftershock rewards a blow in its opening, not mashing.
+      if (!targetable(e) || !touches(mark, e, e.radius) || e.guardian && !['open', 'stun'].includes(e.state)) continue;
       harm(run, e, { amount: ring.damage, way: 'blast', source: 'hero', by: 'hero', ...position(ring) }, events);
       if (e.hp && !e.guardian) flinch(run, e, ...Object.values(facingToward(ring, e)), events);
     }

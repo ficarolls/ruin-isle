@@ -12,6 +12,7 @@ import { distance, facing, facingToward, position, radians, touches } from './en
 import { floor, groundOf } from './levels/ground.js';
 import { levelOf } from './levels/index.js';
 import { blowSpan } from './space.js';
+import { harm } from './harm.js';
 
 const GUARDIANS = {};
 const PICK_SALT = 0x6a09e667;
@@ -20,10 +21,11 @@ const PICK_SALT = 0x6a09e667;
  * Makes a guardian known by its name. Defaults: `speed` 2.4 m/s, `radius` 1, `tire` 3 moves before it stands open
  * for `rest` 90 ticks, `shift` 120 ticks between parts, `recover` 24 after a move, `heavy` a fallen thing's share of
  * its health, `stun` how long that holds it on its knee, `vulnerable` how much more it takes while open, `armor` the share
- * of a blow it takes between openings, `leash` how far from where it woke it ever goes.
+ * of a blow it takes between openings, `leash` how far from where it woke it ever goes, `shrug` how many blows in a
+ * row on its guard it takes before it throws the hero back.
  */
 export function defineGuardian(spec) {
-  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, armor: .2, leash: 12, ...spec };
+  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, armor: .2, leash: 12, shrug: 3, ...spec };
   return GUARDIANS[spec.name];
 }
 
@@ -210,8 +212,20 @@ export function hurtGuardian(run, e, hit, events) {
   }
   // Stone between its openings: a blow that is not the answer to a move takes only `armor` of its weight, so mashing
   // never wears it down. Open, stunned or under a felled thing it takes all and more.
-  if (['open', 'stun'].includes(e.state)) amount *= spec.vulnerable;
+  const open = ['open', 'stun'].includes(e.state);
+  if (open) amount *= spec.vulnerable;
   else if (hit.way !== 'fall' && !hit.finish) amount *= spec.armor;
+  // A guardian answers mashing itself: the third blow in a row on its guard, while it is not open, it shrugs off
+  // with a shove that throws the hero back and costs a heart. A blow in an opening, or a counter, starts the count anew.
+  if (hit.by === 'hero' && hit.way === 'blow') {
+    e.guarded = open ? 0 : (e.guarded ?? 0) + 1;
+    if (e.guarded >= spec.shrug) {
+      e.guarded = 0;
+      e.shrugAt = run.tick;
+      events.push({ type: 'shrug', id: e.id, x: e.x, z: e.z });
+      harm(run, run.hero, { amount: 1, way: 'shove', source: 'guardian', id: e.id, x: e.x, z: e.z, weight: 'heavy', forced: true }, events);
+    }
+  }
   const border = borderOf(run, e);
   e.hp = Math.max(border, e.hp - amount);
   e.flash = 0;

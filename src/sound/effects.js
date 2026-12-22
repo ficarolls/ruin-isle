@@ -501,6 +501,7 @@ export const SOUNDS = {
   foeFall: null, // The throw that sent it speaks; its landing below does too.
   foeLand: sound(e => e.height > 3 ? 'landHard' : 'land', 1),
   guardian: null, // A guardian comes with its place's own scene and music.
+  shrug: fixed('aftershock', 3), // A guardian throws off a hero who only mashes: a heavy thump.
   guardianPart: sound(e => e.begun ? noSound : 'guardianShift', 3), awake: fixed('guardianWake', 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
   // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.

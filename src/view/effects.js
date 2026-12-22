@@ -737,6 +737,7 @@ export function makeEffects() {
         case 'guardianPart':
           if (!e.begun) { const g = run.enemies.find(f => f.id === e.id); if (g) { dust(g.x, g.y ?? y, g.z, 30, 5, 1.1, SLATE); this.stones(g.x, g.y ?? y, g.z, 10); } }
           break;
+        case 'shrug': ring(shock, 0, e.x, y, e.z, 3.2); shock.life = .35; dust(e.x, y, e.z, 18, 3.4, .7, SLATE); break;
         case 'awake': embers(e.x, y + 1, e.z, 90, 6); bits.add('star', e.x, y + 2.4, e.z, { size: 6, life: .4, color: GOLD }); break;
         case 'foeLand': dust(e.x, y, e.z, e.height > 3 ? 14 : 6, 2.4, .6); break;
         case 'strike':

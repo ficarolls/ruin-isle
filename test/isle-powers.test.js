@@ -508,3 +508,22 @@ test('a low sweep reads the height of what the hero stands on, a deck as much as
   enemyImpacts(run, () => { hurt++; return true; }, []);
   assert.equal(hurt, 1, 'standing on the deck he is in the sweep');
 });
+
+test('a guardian throws off a hero who only mashes: the third guarded blow in a row costs a heart; a blow in its opening does not count', () => {
+  const run = isle({ powers: ['spear'] });
+  const g = addGuardian(run, 'trial', { x: OPEN.x, z: OPEN.z - 3, y: GROUND }, []);
+  const hit = () => { const events = []; harm(run, g, { amount: 1, way: 'blow', source: 'hero', by: 'hero', x: OPEN.x, z: OPEN.z }, events); return events; };
+  const hearts = run.hero.hearts;
+  hit(); hit();
+  assert.equal(run.hero.hearts, hearts);
+  const events = hit();
+  assert.ok(events.some(e => e.type === 'shrug'));
+  assert.equal(run.hero.hearts, hearts - 1, 'not even the Ward Stone takes it');
+  run.hero.immune = 0;
+  hit(); hit();
+  g.state = 'open';
+  hit();
+  g.state = 'move';
+  hit(); hit();
+  assert.equal(run.hero.hearts, hearts - 1, 'a blow in the opening started the count anew');
+});
