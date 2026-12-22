@@ -11,6 +11,7 @@ import { kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
 import { makeStorm } from './storm.js';
 import { camera } from './camera.js';
+import { easePillars, layStatues } from './state.js';
 import { heavens, mood } from './mood.js';
 
 export const files = ['husk', 'vigil', 'guardian'];
@@ -82,7 +83,7 @@ export async function build(kit, { vigil: file, guardian: statueFile }, breathe)
   const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, uniforms: { ...lamps, uCracks: { value: cracks } } });
   const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: { ...lamps, uCracks: { value: cracks } } });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
-  const cliff = stone({ tint: 0x5c6080, moss: 0, key: 'vigil-rock', ...LIT, uniforms: { ...lamps, uCracks: { value: cracks } },
+  const cliff = stone({ tint: 0x6c7196, moss: 0, key: 'vigil-rock', ...LIT, uniforms: { ...lamps, uCracks: { value: cracks } },
     albedo: `diffuseColor.rgb *= mix(.55, 1.2, smoothstep(.4, .9, n.y)) * (.8 + .35 * vnoise(vec2(vAt.y * 1.6, vAt.x * .06 + vAt.z * .06)));
 diffuseColor.rgb *= mix(.35, 1., smoothstep(${CLOUDS - 2}., ${CLOUDS + 18}., vAt.y));` });
 
@@ -111,8 +112,10 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${CLOUDS - 2}., ${CLOUDS + 18}., vAt
   const guardianIndex = statues.length - 1;
   const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, albedo: STATUE, uniforms: { ...lamps, uCracks: { value: cracks } } });
   const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
+  // Only the near ones cast shadows: the far ones stand beyond the shadow's reach anyway.
+  near.castShadow = true;
   for (const mesh of [near, far]) {
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.count = 0;
     group.add(mesh);
@@ -132,7 +135,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${CLOUDS - 2}., ${CLOUDS + 18}., vAt
   // Fires: in every bowl, on the court's braziers and on the four beacons; glows on the stone under them.
   const BRAZIERS = [-5.2, 5.2].map(x => ({ x, y: COURT.y + 2.45, z: COURT.north + 1.6 }));
   const flames = [
-    ...bowlAt.map((b, i) => ({ x: b.x, y: b.y + .55 * sizes[i], z: b.z, size: 1.9 * sizes[i] })),
+    ...bowlAt.map((b, i) => ({ x: b.x, y: b.y + .5 * sizes[i], z: b.z, size: 1.35 * sizes[i] })),
     ...BRAZIERS.map(b => ({ ...b, size: 1.5 })),
     ...PILLARS.map(p => ({ x: p.x, y: p.y + 2.1, z: p.z, size: 4.5 })),
     ...bowlAt.map((b, i) => ({ x: b.x, y: b.y - .2 * sizes[i], z: b.z, size: 9, kind: 3 }))
@@ -164,7 +167,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${CLOUDS - 2}., ${CLOUDS + 18}., vAt
   group.add(portal);
 
   const clouds = makeClouds();
-  group.add(clouds.mesh);
+  group.add(clouds.mesh, clouds.puffs);
   const sky = makeSky(renderer, mood, kit.phone, heavens);
   group.add(sky.dome);
   group.updateMatrixWorld(true);
@@ -173,20 +176,17 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${CLOUDS - 2}., ${CLOUDS + 18}., vAt
   group.add(storm.group);
 
   // Which guardians are near enough for the full shape, and whether the one that wakes still kneels.
-  let nearMask = -1, woke = null;
+  let laid = '', woke = null;
   const eye = new THREE.Vector3();
   function placeStatues(at, up) {
-    let mask = 0;
-    statues.forEach((s, i) => { if (Math.hypot(s.x - at.x, s.z - at.z) < 46) mask |= 1 << i; });
-    if (mask === nearMask && up === woke) return;
-    nearMask = mask;
+    const { near: close, far: away } = layStatues(statues, at, up, guardianIndex), key = close.join() + (up ? '+' : '-');
+    if (key === laid) return;
+    laid = key;
     woke = up;
-    near.count = far.count = 0;
-    statues.forEach((_, i) => {
-      if (up && i === guardianIndex) return;
-      const mesh = mask & 1 << i ? near : far;
-      mesh.setMatrixAt(mesh.count++, placed[i]);
-    });
+    close.forEach((i, k) => near.setMatrixAt(k, placed[i]));
+    away.forEach((i, k) => far.setMatrixAt(k, placed[i]));
+    near.count = close.length;
+    far.count = away.length;
     near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
     bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up));
     bowls.instanceMatrix.needsUpdate = true;
@@ -205,12 +205,14 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${CLOUDS - 2}., ${CLOUDS + 18}., vAt
     name: 'vigil', group, mood, camera, views, reach: 26, sea: CLOUDS, floor: land.height,
     // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
     cracks,
+    // The four pillars as shown (0-1), for the lab and the tests.
+    pillars: shown.pillars,
     // Where the one that wakes kneels and where its bowl is, for the duel's own picture.
     guardian: { ...GUARDIAN, bowl: bowlAt[guardianIndex].clone(), matrix: placed[guardianIndex].clone() },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
       lastRun = run;
-      nearMask = -1;
+      laid = '';
       woke = null;
       flare = 0;
       for (let i = 0; i < 4; i++) shown.pillars[i] = run.story?.pillars?.[i] ?? 1;
@@ -229,9 +231,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${CLOUDS - 2}., ${CLOUDS + 18}., vAt
       lamps.uBridge.value = bridge.standing(run) ? 1 : 0;
       // The pillars follow the run; a dying one sinks in a second.
       const dt = frame.real ?? 0;
+      easePillars(shown.pillars, run, dt);
       for (let i = 0; i < 4; i++) {
-        const want = run.story?.pillars?.[i] ?? 1;
-        shown.pillars[i] += Math.sign(want - shown.pillars[i]) * Math.min(Math.abs(want - shown.pillars[i]), dt / 1.1);
         const life = shown.pillars[i];
         pillars[i].uniforms.uPower.value = 2.4 * life * life;
         fires.values[beaconAt + i] = life;

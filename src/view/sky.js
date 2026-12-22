@@ -122,7 +122,7 @@ void main() {
   // Light comes from the eye: a band is lit on the side that faces in, where its thickness rises towards the middle.
   float inner = dens(p * .955);
   float edge = clamp((d - inner) * 9., 0., 1.) + clamp((d - dens(p * .9)) * 3., 0., 1.) * .5;
-  float a1 = smoothstep(.0, .2, d) * smoothstep(1., .72, r);
+  float a1 = smoothstep(.02, .3, d) * smoothstep(1., .62, r);
   vec3 c = mix(uDark, uMid, smoothstep(.05, .45, d));
   c = mix(c, uLit, edge * (1. - smoothstep(uShape.x, 1., r) * .55));
   c += uRim * smoothstep(.1, .3, d) * smoothstep(.55, .0, d) * .25 * (1. - r);

@@ -39,6 +39,15 @@ def ring_at(angle, r):
     return math.sin(angle) * r, -math.cos(angle) * r
 
 
+def dim(s, first, glow):
+    """Carvings made since face `first` glow only this much: a floor stays calm under a fight."""
+    s.bm.faces.ensure_lookup_table()
+    for face in s.bm.faces[first:]:
+        for loop in face.loops:
+            r, g, b, a = loop[s.color]
+            loop[s.color] = (r, g, b * glow, a)
+
+
 def build_place(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     from stone import R, Stone, made  # noqa: E402
@@ -85,7 +94,7 @@ def build_place(out):
 
     # ------------------------------------------------------------ the square: rings of slabs round a carved sun
     s = Stone('square')
-    s.drum(0, -1.2, 0, SQUARE_R + 1.25, 1.2, sides=72, bevel=.12, rough=0, tint=.3)
+    s.drum(0, -1.3, 0, SQUARE_R + 1.25, 1.2, sides=72, bevel=.12, rough=0, tint=.3)   # its top under the slabs
     rings = [(0, 3.2, 1), (3.2, 5.6, 14), (5.6, 8.1, 22), (8.1, 10.6, 30), (10.6, 13.0, 38), (13.0, SQUARE_R + 1.2, 48)]
     for r0, r1, n in rings:
         if n == 1:
@@ -95,7 +104,9 @@ def build_place(out):
             a0, a1 = math.tau * k / n, math.tau * (k + 1) / n
             a, r = (a0 + a1) / 2 + (.5 / n if n % 4 else 0), (r0 + r1) / 2
             s.block(math.sin(a) * r, -.12, -math.cos(a) * r, r * (a1 - a0) - .07, .12, r1 - r0 - .07, yaw=-a, bevel=.04, rough=.018, tint=.25 + R.random() * .5)
+    first = len(s.bm.faces)
     s.sun((0, .01, 0), (0, 1, 0), 2.9, depth=.05, up=(0, 0, -1))
+    dim(s, first, 0)
     s.ring((0, .01, 0), (0, 1, 0), 6.8, 7.15, .035, glow=0, tint=.8, n=80)
     # The parapet round it, open to the bridge, the stair, and the bay where the guardian kneels; lanterns in it.
     n = 64
@@ -141,7 +152,7 @@ def build_place(out):
     # The stair's body: masonry under the steps, down into the rock.
     s.block(0, -10, (STAIR_FROM + STAIR_TO) / 2, 2 * STAIR_HALF + 1.4, RISE / 2 + 9.5, STAIR_FROM - STAIR_TO - 2, bevel=.12, rough=.02, tint=.3)
     # The court's floor: a block of masonry, flagstones in rows, a ring carved before the door.
-    s.block(0, RISE - 8, (COURT_SOUTH + COURT_NORTH) / 2, COURT_HALF * 2 + 1.4, 8, COURT_SOUTH - COURT_NORTH + 1, bevel=.1, rough=0, tint=.3)
+    s.block(0, RISE - 8.1, (COURT_SOUTH + COURT_NORTH) / 2, COURT_HALF * 2 + 1.4, 8, COURT_SOUTH - COURT_NORTH + 1, bevel=.1, rough=0, tint=.3)
     z = COURT_SOUTH
     row = 0
     while z > COURT_NORTH:
@@ -156,7 +167,9 @@ def build_place(out):
         z -= d
         row += 1
     s.ring((0, RISE + .01, COURT_NORTH + 5.5), (0, 1, 0), 4.2, 4.55, .035, glow=0, tint=.8, n=60)
+    first = len(s.bm.faces)
     s.sun((0, RISE + .01, COURT_NORTH + 5.5), (0, 1, 0), 3.6, depth=.04, up=(0, 0, -1))
+    dim(s, first, 0)
     for side in (-1, 1):                 # the court's parapet, with lanterns at its corners
         for k in range(int(COURT_SOUTH - COURT_NORTH)):
             zz = COURT_SOUTH - k - .5
@@ -319,7 +332,21 @@ def build_place(out):
         x = R.uniform(-48, 48)
         z = R.uniform(-62, -95)
         tall = 26 + (1 - abs(x) / 48) * 26 + R.uniform(-6, 6)
-        s.rock(x, tall * .15 - 18, z, R.uniform(7, 12), tall, R.uniform(7, 12), detail=3, rough=.18)
+        s.rock(x, tall * .15 - 18, z, R.uniform(7, 12), tall, R.uniform(7, 12), detail=2, rough=.18)
+    # Crags close round the temple, stacked rocks that narrow to a point, so it stands on a mountain and not a shelf.
+    for side in (-1, 1):
+        for k in range(5):
+            x, z = side * R.uniform(15, 34), R.uniform(-62, COURT_NORTH - 2)
+            base, tall = RISE - 6, R.uniform(16, 34) * (1.25 - abs(x) / 50)
+            for j in range(4):
+                w = (1 - j / 4.6) * R.uniform(5, 8)
+                s.rock(x + R.uniform(-1.5, 1.5), base + tall * j / 4, z + R.uniform(-1.5, 1.5), w, tall / 3.2, w, detail=3, rough=.2)
+    for k in range(6):                     # the summit behind the dome
+        x, z = R.uniform(-26, 26), R.uniform(-70, -88)
+        tall = 44 - abs(x) * .6
+        for j in range(5):
+            w = (1 - j / 5.5) * R.uniform(8, 12)
+            s.rock(x + R.uniform(-2, 2), -6 + tall * j / 5, z, w, tall / 3.6, w, detail=2, rough=.2)
     s.done(weighted=False)
 
     # ------------------------------------------------------------ occlusion into the vertex colour, then out
@@ -340,6 +367,8 @@ def build_place(out):
                 other.hide_render = other is not thing
         colors = thing.data.color_attributes['Color'].data
         old = [tuple(c.color) for c in colors]
+        # Floors take only near occlusion: their big slabs have few corners, a far reach would paint triangles on them.
+        scene.world.light_settings.distance = .3 if thing.name in ('square', 'court') else 2.4
         bpy.ops.object.select_all(action='DESELECT')
         thing.select_set(True)
         bpy.context.view_layer.objects.active = thing
@@ -358,16 +387,16 @@ def build_place(out):
 
 # ---------------------------------------------------------------- the guardian statue
 STATUE_TALL = 10.4                      # standing; kneeling it is about 7.6 m
-NEAR, FAR, RIGGED = 9000, 2400, 14000   # triangles of the near and far still copies and of the rigged one
+NEAR, FAR, RIGGED = 6000, 1500, 14000   # triangles of the near and far still copies and of the rigged one
 # The kneel, as directions in the model's own space (Tripo: up +Z, forward -X, its left -Y): the right knee on the
 # stone, the left foot forward, the back straight, the head bowed, both hands holding the bowl out before the chest.
 KNEEL = [
     ('mixamorig:RightUpLeg', (.06, .02, -1)), ('mixamorig:RightLeg', (1, 0, -.08)), ('mixamorig:RightFoot', (.55, 0, -.85)),
     ('mixamorig:LeftUpLeg', (-1, -.08, .1)), ('mixamorig:LeftLeg', (.05, 0, -1)), ('mixamorig:LeftFoot', (-1, 0, -.15)),
     ('mixamorig:Spine', (-.12, 0, 1)), ('mixamorig:Spine1', (-.1, 0, 1)), ('mixamorig:Spine2', (-.08, 0, 1)),
-    ('mixamorig:Neck', (-.3, 0, 1)), ('mixamorig:Head', (-.62, 0, 1)),
-    ('mixamorig:LeftArm', (-.38, -.22, -.9)), ('mixamorig:LeftForeArm', (-.9, .42, .22)), ('mixamorig:LeftHand', (-.75, .45, -.1)),
-    ('mixamorig:RightArm', (-.38, .22, -.9)), ('mixamorig:RightForeArm', (-.9, -.42, .22)), ('mixamorig:RightHand', (-.75, -.45, -.1)),
+    ('mixamorig:Neck', (-.45, 0, 1)), ('mixamorig:Head', (-1.05, 0, 1)),
+    ('mixamorig:LeftArm', (-.3, -.24, -.92)), ('mixamorig:LeftForeArm', (-.94, .34, -.02)), ('mixamorig:LeftHand', (-.8, .4, -.3)),
+    ('mixamorig:RightArm', (-.3, .24, -.92)), ('mixamorig:RightForeArm', (-.94, -.34, -.02)), ('mixamorig:RightHand', (-.8, -.4, -.3)),
 ]
 
 

@@ -13,7 +13,7 @@ export const mood = {
   airDensity: [.0022, 1.3, .7, 1], airHeight: [.6, -20, 60, 0], airRay: [.02, .55, .015, 0],
   // Heavy banks round the horizon, their edges lit cold.
   clouds: {
-    hot: [.06, .06, .11], hotSun: [.20, .20, .32], mid: [.03, .03, .055], midSun: [.07, .07, .12],
+    hot: [.05, .06, .11], hotSun: [.17, .19, .32], mid: [.025, .03, .06], midSun: [.06, .07, .12],
     dark: [.018, .018, .035], darkSun: [.03, .03, .055], cover: [.85, .75, .6], tint: [.9, .85, 1.05], blend: [.1, .3, .16, .035]
   },
   // Lightning in this storm is violet: the colour of the King's shades.
@@ -22,7 +22,7 @@ export const mood = {
 
 // The storm's eye stands over the temple and the moon in it, bitten by a dark body: one picture with world-A.
 export const heavens = {
-  eye: { dir: [-.02, .33, -.94], angle: .85, turn: .012, hole: .2,
-    lit: [.42, .40, .66], mid: [.075, .065, .17], dark: [.018, .016, .05], rim: [.8, .35, 1.6] },
+  eye: { dir: [-.02, .33, -.94], angle: .68, turn: .012, hole: .2,
+    lit: [.30, .35, .58], mid: [.035, .045, .11], dark: [.01, .013, .036], rim: [.65, .3, 1.4] },
   moon: { dir: [-.04, .35, -.936], size: .05, halo: 1, color: [1.35, 1.38, 1.5], bite: [.55, .28, .82] }
 };

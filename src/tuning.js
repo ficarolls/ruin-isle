@@ -62,7 +62,7 @@ export const TUNING = {
     waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
     wave: 2400, pause: 120, spawnGap: 4, bridge: 2400, enter: 3, passage: 180,
     // The bridge behind the hero falls when the guardian is up: `after` ticks into the step, then a metre every `metre`.
-    collapse: { after: 90, metre: 4 }
+    collapse: { after: 60, metre: 2 }
   },
   // The Keeper of the prologue: times are wind-up, contact and recovery in ticks; freeze is the hit-stop of a blow that lands.
   keeper: {
