@@ -28,7 +28,8 @@ function freeWay(run, yaw, h, far = 8) {
   // The same forward and right vectors are used by advance().
   const angle = yaw - h * Math.PI / 6, dx = Math.sin(angle), dz = Math.cos(angle);
   const r = tuning.hero.radius;
-  let limit = ground.raycast(hero.x, hero.z, dx, dz, far, gates), reason = 'wall or gate';
+  // On the isle the ray runs at the hero's own height: the deck he stands on is not a wall.
+  let limit = ground.raycast(hero.x, hero.z, dx, dz, far, gates, [], ground.isle ? hero.y : undefined), reason = 'wall or gate';
   if (limit < far) limit = Math.max(0, limit - r);
   for (const solid of solids) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, solid, solid.r + r);
@@ -153,10 +154,11 @@ function isleText(run) {
   const ground = levelOf(run);
   if (!ground.isle) return [];
   const { hero } = run, under = ground.floor(hero.x, hero.z, hero.y, run);
-  const support = !under ? 'over the sea' : under.id === 0 ? 'the land' : `platform ${under.id}${under.move ? ' (moving)' : ''}`;
+  const support = !under ? '' : under.id === 0 ? 'the land' : `platform ${under.id}${under.move ? ' (moving)' : ''}`;
   const fall = hero.air ? ` Falling ${Math.max(0, (hero.top ?? hero.y) - (under?.y ?? hero.y)).toFixed(1)} m so far to its support.` : '';
   const cloak = hero.cloak ? ` Cloak open ${hero.cloak} ticks, flying ${(hero.glideSpeed ?? 0).toFixed(1)} m/s, falling ${(-hero.vy).toFixed(1)} m/s.` : '';
-  return [`Height: feet at ${hero.y.toFixed(1)} m, ${hero.air ? 'above' : 'on'} ${support}${under ? ` at ${under.y.toFixed(1)} m` : ''}; part ${run.part}.${fall}${cloak} 9 m or less is safe, up to 18 m costs two hearts, more is the end.`];
+  const where = !under ? 'over the sea' : `${hero.air ? 'above' : 'on'} ${support}`;
+  return [`Height: feet at ${hero.y.toFixed(1)} m, ${where}${under ? ` at ${under.y.toFixed(1)} m` : ''}; part ${run.part}.${fall}${cloak} 9 m or less is safe, up to 18 m costs two hearts, more is the end.`];
 }
 
 export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) {

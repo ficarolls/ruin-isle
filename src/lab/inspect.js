@@ -1,3 +1,4 @@
+import { stops } from '../geometry.js';
 import { body, clearRay, distance, facingToward, lowBlow, position, rayDisc, touches } from '../enemies.js';
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
@@ -5,7 +6,6 @@ import { groundOf } from '../levels/ground.js';
 import { directions, REACTION } from './dodge.js';
 import { warningTimes } from '../shadow.js';
 import { guardianSpec } from '../guardian.js';
-import { overlap, TALL } from '../space.js';
 
 const BUSY = 6 * 60;
 // Settle aims within 1e-6 of contact. Leave room for its four passes at a seam.
@@ -172,8 +172,8 @@ function wallDepth(ground, run, point, radius) {
   let depth = 0;
   for (const list of [ground.colliders, run.solids]) for (const c of list) {
     if (c.gate && run.gates[c.gate] === 'open') continue;
-    // Height is real: a body walks under a deck whose side is above its head.
-    if (point.y !== undefined && !overlap(c, { y: point.y, tall: point.tall ?? TALL })) continue;
+    // A solid with heights stops only what shares them (the isle's platforms): the rules' own test.
+    if (!stops(c, point)) continue;
     const x = Math.abs(point.x - c.x), z = Math.abs(point.z - c.z);
     if (c.box) {
       const dx = x - c.hx, dz = z - c.hz;
@@ -365,7 +365,8 @@ export function createInspector(run) {
     for (let i = 0; i < bodies.length; i++) {
       const e = bodies[i];
       check(e, e.radius, e.id, PLACE_GRACE);
-      if (ground.hole(e.x, e.z, run)) fault('place', e.id, 'Enemy in a hole');
+      // On the isle a foe thrown over an edge falls by the rules; elsewhere a hole is a fault.
+      if (ground.hole(e.x, e.z, run) && !(ground.isle && e.vy)) fault('place', e.id, 'Enemy in a hole');
       for (let j = i + 1; j < bodies.length; j++) {
         const other = bodies[j], overlap = e.radius + other.radius - distance(e, other);
         const grace = Math.ceil((e.radius + other.radius) / SEPARATION) + PLACE_GRACE;
@@ -385,8 +386,7 @@ export function createInspector(run) {
     }
     hitsTaken = run.stats.hitsTaken;
     // A heart may go only by a hurt, or by a fall where the level says so (event `back`).
-    // A hurt may take more than one heart (a violet blow of a guardian, a fall): it says how many.
-    const lost = hearts - run.hero.hearts, paid = events.filter(e => e.type === 'hurt' || e.type === 'back').reduce((sum, e) => sum + (e.type === 'hurt' && e.amount !== undefined ? e.amount : 1), 0);
+    const lost = hearts - run.hero.hearts, paid = events.filter(e => e.type === 'hurt' || e.type === 'back').reduce((sum, e) => sum + (e.amount ?? 1), 0);
     if (lost > 0 && lost > paid && run.status !== 'down' && !events.some(e => e.type === 'retry')) {
       fault('hit', null, 'a heart lost without a hurt or a fall');
     }
@@ -394,7 +394,7 @@ export function createInspector(run) {
     if (run.tick === tick && !events.length) return;
     tick = run.tick;
     const cleared = status === 'down' || run.status === 'down' ||
-      events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
+      events.some(e => e.type === 'retry' || e.type === 'part' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
       // A counter ends the whole attack; a guardian's change of part or waking takes back what was still to land.

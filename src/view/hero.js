@@ -727,7 +727,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
-  let harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
+  let hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   // wing: the cloak open in a glide, 0 to 1 (the isle). The arms go out, the cloth spans between hands and back.
   let wing = 0;
   const palmR = bones[BONE.palmR], palmL = bones[BONE.palmL], hips = bones[BONE.hips];
@@ -788,7 +788,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     /** How brightly hair and arms burn now, 0 to 1 each. */
     get glow() { return { hair: hairGlow.value, arms: lavaGlow.value, steel: steelBlade.value > .5 }; },
     /** harm: the weight of the crowd's blow (design decision 17): light staggers, medium throws back, heavy knocks down. */
-    hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; },
+    hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; hitFrom = hit; },
     cheer() { cheer = 2.2; },
     stopCheer() { cheer = 0; },
     reset() {
@@ -970,14 +970,16 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         kit.update(look, kitCall, kitHalo);
         armCracks.value = look.cracks;
         broken.value = b.broken ? 1 : 0;
-        fracture.visible = !!broken.value && !kitHeld;
-        sword.visible = !kitHeld;
+        fracture.visible = !!broken.value && !kitHeld && wing <= .3;
+        // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
+        const sheathed = wing > .3;
+        sword.visible = !kitHeld && !sheathed;
         sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : b.metres / bladeMetres), swordScale.z * b.width);
         sword.castShadow = !broken.value;
-        burns = look.burning && !kitHeld;
+        burns = look.burning && !kitHeld && !sheathed;
         flameLength = b.broken ? .45 : b.metres / bladeMetres;
         // The gold spiral of the growing sword: faint at the second fire, bright on Halden's; a burning blade has its fire.
-        spiral.mesh.visible = b.glow > .3 && !burns && !kitHeld && group.visible && !fallen;
+        spiral.mesh.visible = b.glow > .3 && !burns && !kitHeld && !sheathed && group.visible && !fallen;
         spiral.uniforms.uLength.value = 1.2 * b.metres / bladeMetres;
         spiral.uniforms.uBlaze.value = .35 + .5 * b.glow;
         spiral.uniforms.uHeat.value = heat;
@@ -1002,7 +1004,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       hot.value = heat;
       if (keeperFlame) keeperFlame.uniforms.uHeat.value = heat;
       const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
-      flash.value = ease(flash.value, hit > .22 ? .85 : blink ? .22 : 0, 26, real);
+      flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
       group.updateMatrixWorld(true);
       if (keeper && arms.hammer) sink(h, mix);
       if (!keeper) {

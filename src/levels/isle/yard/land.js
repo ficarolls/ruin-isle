@@ -9,7 +9,7 @@ export const SEA = 0;                     // the water's face; under it, past th
 export const GROUND = 2;                  // the yard's and the Hearth's ground over the sea
 export const YARD = { x0: -40, x1: 40, z0: -40, z1: 40 };
 export const RAVINE = { x0: 8, x1: 14, z0: -20, z1: 40, y: -6 };     // 8 m down: a fall without harm
-export const POOL = { x0: 16, x1: 24, z0: 16, z1: 24, y: 1.4, water: 1.9 };
+export const POOL = { x0: 16, x1: 24, z0: 16, z1: 24, y: 1.55, water: 1.9 };
 export const SLOPE = { x0: 24, x1: 36, z0: -36, z1: -16, low: GROUND, high: 8 };
 export const TOWER = { x: 0, z: -30, half: 3, top: GROUND + 46 };
 export const HEARTH = { x: 0, z: -180, r: 24, fire: { x: 0, z: -180, r: 6 } };
@@ -71,8 +71,19 @@ export const FIXED = [
   deck(9014, 32, 35, -10, -7, GROUND + 18)
 ];
 
-/** The moving platforms at tick t, each with its place now. */
+/** The moving platforms at tick t, each with its place now. The rules ask many times a tick: the last two are kept. */
+const kept = new Map();
 export function moving(t) {
+  let list = kept.get(t);
+  if (!list) {
+    if (kept.size > 1) kept.delete(kept.keys().next().value);
+    kept.set(t, list = place(t));
+  }
+  return list;
+}
+/** The same at any time, fractions of a tick too, never kept: what the picture draws between two ticks. */
+export const movingAt = t => place(t);
+function place(t) {
   const deckTop = lift(t, LIFTS.deck), towerTop = lift(t, LIFTS.tower), ferry = lift(t, LIFTS.ferry);
   return [
     { id: 9020, x0: -18, x1: -15, z0: 12, z1: 15, top: deckTop, low: LOWER },

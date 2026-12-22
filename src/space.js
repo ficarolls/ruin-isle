@@ -7,6 +7,8 @@ export const BLOW = { below: .5, above: 2.2 };
 export const FIRE = 1.5;
 /** A step up to this height is walked, and a drop down to it too; more is a jump or a fall. */
 export const STEP_UP = .5;
+/** One tick of the rules, in seconds. */
+export const DT = 1 / 60;
 /** How tall a body is when it does not say. */
 export const TALL = 1.8;
 
@@ -15,7 +17,9 @@ export const TALL = 1.8;
  * A mark or a solid gives `low` and `high`; a body gives its feet `y` and `tall`; one with neither fills every height.
  */
 export function span(thing) {
-  if (thing.low !== undefined || thing.high !== undefined) return [thing.low ?? -Infinity, thing.high ?? Infinity];
+  // Only numbers are heights: a mark's `low: true` (the Shadow's low sweep) is a kind of blow, not a height.
+  const low = typeof thing.low === 'number' ? thing.low : undefined, high = typeof thing.high === 'number' ? thing.high : undefined;
+  if (low !== undefined || high !== undefined) return [low ?? -Infinity, high ?? Infinity];
   if (thing.tall !== undefined && thing.y !== undefined) return [thing.y, thing.y + thing.tall];
   return [-Infinity, Infinity];
 }

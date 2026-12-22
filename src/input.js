@@ -16,6 +16,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   let holdEnabled = false, holdSource = null, holdStarted = 0, holdDone = false, enterHold = false, onHold = () => {};
   let strike = false, dash = false, jump = false, power = false, turnX = 0, turnY = 0, armed = false;       // armed: presses count for the game
   let previousDash = false, padRun = false, padMoved = false, touchRun = false, padJump = false, padPower = false;
+  // The fingers on the jump and power thumbs: one lifted finger does not let go of a thumb another still holds.
+  const thumbs = { jump: new Set(), power: new Set() };
   let moveId = null, baseX = 0, baseY = 0, tx = 0, tz = 0;
   let lookId = null, lookX = 0, lookY = 0, dragged = 0, press = null;
   let pad = { x: 0, z: 0, cx: 0, cy: 0 }, padIndex = null, padWas = null, padAxes = [], padDirection = '', padRepeat = 0;
@@ -170,9 +172,11 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       if (e.button !== 0) return;
       fresh(name);
       button.dataset.down = '';
+      thumbs[name]?.add(e.pointerId);
     });
-    for (const end of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(end, () => {
-      delete button.dataset.down;
+    for (const end of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) button.addEventListener(end, e => {
+      thumbs[name]?.delete(e.pointerId);
+      if (!thumbs[name]?.size) delete button.dataset.down;
     });
     button.addEventListener('click', e => { if (e.detail === 0) fresh(name); });     // keyboard and switch control
   }
@@ -197,6 +201,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     dropMove();
     pad = { x: 0, z: 0, cx: 0, cy: 0 };
     padJump = padPower = false;
+    thumbs.jump.clear();
+    thumbs.power.clear();
+    for (const button of [jumpButton, powerButton]) if (button) delete button.dataset.down;
     endHold();
   }
   const padLost = e => { if (e.gamepad.index === padIndex) { padIndex = padWas = null; clear(); lost(); } };
@@ -293,7 +300,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     holds() {
       if (!armed) return { jumpHeld: false, powerHeld: false };
       if (device === 'pad') return { jumpHeld: padJump, powerHeld: padPower };
-      if (device === 'touch') return { jumpHeld: 'down' in (jumpButton?.dataset ?? {}), powerHeld: 'down' in (powerButton?.dataset ?? {}) };
+      if (device === 'touch') return { jumpHeld: thumbs.jump.size > 0, powerHeld: thumbs.power.size > 0 };
       return { jumpHeld: held.has('Space'), powerHeld: [...powerKeys].some(code => held.has(code)) };
     },
     presses(simDash = previousDash) {
