@@ -470,3 +470,41 @@ test('the old places still play as before: no Tavi there', () => {
   const vigil = createRun({ level: 'vigil', step: 'horde', seed: 3 });
   assert.deepEqual(arsenal.chain(vigil), ['slash', 'backslash', 'whirl', 'smash']);
 });
+
+// ---------------------------------------------------------------- height, from isle-ground's review
+
+const LOWER = GROUND + 7 * .45, UPPER = 10;
+
+test('a sword on the upper deck does not reach a blob on the lower deck under it, nor does the blob shoulder him', () => {
+  const run = isle({ powers: ['spear'] });
+  place(run, -22, 14, 0, -1, UPPER, 9011);
+  const blob = addEnemy(run, 'blob', { x: -22, z: 13.4, y: LOWER }, 'sleep', []);
+  for (let i = 0; i < 20; i++) step(run, {});
+  assert.ok(Math.hypot(run.hero.x + 22, run.hero.z - 14) < 1e-6, 'nobody pushed him across the floor between them');
+  const events = [];
+  for (let i = 0; i < 30; i++) events.push(...step(run, { strike: i === 0 }));
+  assert.equal(blob.y, LOWER, 'it keeps the height it was given');
+  assert.ok(events.some(e => e.type === 'swing'));
+  assert.ok(!events.some(e => e.type === 'hit'), 'the sword does not reach down');
+});
+
+test('a ray stops at a moving platform of the yard, a box, and not at one above or below it', async () => {
+  const { clearRay } = await import('../src/enemies.js');
+  const run = isle();
+  run.solids = [{ box: true, x: 0, z: 0, hx: 1, hz: 1, low: GROUND, high: GROUND + 2 }];
+  const a = { x: -3, z: 0, y: GROUND }, b = { x: 3, z: 0, y: GROUND };
+  assert.ok(!clearRay(run, a, b), 'a box between them on the ground stops it');
+  assert.ok(clearRay(run, { ...a, y: GROUND + 6 }, { ...b, y: GROUND + 6 }), 'a ray over the box passes');
+});
+
+test('a low sweep reads the height of what the hero stands on, a deck as much as the land', async () => {
+  const { enemyImpacts } = await import('../src/enemies.js');
+  const run = isle();
+  place(run, -22, 9, 0, 1, LOWER, 9010);
+  const e = addEnemy(run, 'raider', { x: -22, z: 11, y: LOWER }, 'move', []);
+  e.impact = run.tick;
+  run.marks.push({ kind: 'circle', x: -22, z: 10, fx: 0, fz: -1, r: 3, low: true, enemyId: e.id, id: 99, cast: 99, t: 0, total: 1, due: run.tick });
+  let hurt = 0;
+  enemyImpacts(run, () => { hurt++; return true; }, []);
+  assert.equal(hurt, 1, 'standing on the deck he is in the sweep');
+});
