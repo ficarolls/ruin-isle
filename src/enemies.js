@@ -274,12 +274,6 @@ export function crowdBlow(run, e, name) {
   return { marks: [{ ...mark(spec.times[0]), length: spec.reach, width: spec.width }], from: at, to };
 }
 
-/** How near a shade must come for the blows that start at its own body. */
-function closeReach(run, e) {
-  const attacks = Object.values(run.tuning[e.type].attacks);
-  return Math.max(...attacks.filter(a => !a.near).map(a => a.far));
-}
-
 /** The blow a shade strikes now: chosen by the run's seed among those that fit, not the last one if another fits. */
 export function crowdPick(run, e) {
   let names = crowdChoices(run, e);
@@ -299,17 +293,18 @@ function crowdTravel(run, e) {
   const span = spec.leap ?? spec.lunge;
   if (left > span) return;
   // Shouldered aside during the warning, it sets off from where it stands now.
-  if (left === span) e.from = position(e);
-  const k = smoothTo(1 - left / span);
-  if (spec.leap) {
-    e.airy = left > 0;
-    Object.assign(e, { x: e.from.x + (e.to.x - e.from.x) * k, z: e.from.z + (e.to.z - e.from.z) * k });
-  } else {
-    // A lunge stops at a body that came into its way.
-    const x = e.from.x + (e.to.x - e.from.x) * k, z = e.from.z + (e.to.z - e.from.z) * k;
-    const others = run.enemies.filter(other => other !== e && body(other)).map(other => ({ ...position(other), r: other.radius }));
-    groundOf(run).slide(e, x - e.x, z - e.z, e.radius, run.gates, [...run.solids, ...others]);
+  if (left === span) {
+    e.from = position(e);
+    // The way keeps its length: a lunge never goes farther than its step.
+    const way = distance(e.from, e.to), most = spec.step ?? Infinity;
+    if (way > most) e.to = { x: e.from.x + (e.to.x - e.from.x) * most / way, z: e.from.z + (e.to.z - e.from.z) * most / way };
   }
+  const k = smoothTo(1 - left / span);
+  // In the air it passes over bodies, never through a wall or a post: shoved off its way, it slides along them.
+  e.airy = !!spec.leap && left > 0;
+  const x = e.from.x + (e.to.x - e.from.x) * k, z = e.from.z + (e.to.z - e.from.z) * k;
+  const others = e.airy ? [] : run.enemies.filter(other => other !== e && body(other)).map(other => ({ ...position(other), r: other.radius }));
+  groundOf(run).slide(e, x - e.x, z - e.z, e.radius, run.gates, [...run.solids, ...others]);
   if (!left) e.to = null;
 }
 const smoothTo = t => t * t * (3 - 2 * t);
@@ -346,7 +341,9 @@ function walkAround(run, e, dx, dz, speed) {
     }
   }
   const length = Math.hypot(dx, dz) || 1;
-  moveEnemy(run, e, dx / length * speed, dz / length * speed);
+  // A landing spot already taken is solid to the others until the leap comes down.
+  const landings = run.enemies.filter(other => other !== e && other.to).map(other => ({ ...other.to, r: other.radius }));
+  groundOf(run).slide(e, dx / length * speed, dz / length * speed, e.radius, run.gates, landings.length ? [...run.solids, ...landings] : run.solids);
 }
 
 function circle(run, e, gap) {
@@ -456,11 +453,7 @@ export function moveEnemies(run, events) {
       e.jam = 0;
       e.anchor = null;
       // A striker asks for a blow when one fits its distance; otherwise it closes in.
-      // Half of its blows it walks in for, even when a leap or a lunge would already reach: so the near blows come too.
-      const choices = crowdChoices(run, e, gap), near = closeReach(run, e);
-      // Only from the ring's near side: from afar a leaper always leaps.
-      const walkIn = near > 0 && gap > near && gap < 3.3 && seeded(run.seed, CROWD_SALT ^ (e.id * 104729 + e.casts * 31 + 17))() < .5;
-      if (choices.length && !walkIn && run.tick >= e.avoidUntil && clearRay(run, e, run.hero)) {
+      if (crowdChoices(run, e, gap).length && run.tick >= e.avoidUntil && clearRay(run, e, run.hero)) {
         e.request ??= run.tick;
         requests.push(e);
       } else {

@@ -436,6 +436,7 @@ function hurt(run, e, mark, events) {
       dropPresses(run);
       // Knocked down, he loses the blow he was swinging.
       if (hero.state === 'strike') Object.assign(hero, { state: 'move', stateTick: 0 });
+      else if (hero.state === 'dash') endDash(run);
     }
     if (typeof run.story.charge === 'number') run.story.charge = Math.max(0, run.story.charge - harm.charge / 14);
   }

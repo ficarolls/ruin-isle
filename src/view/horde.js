@@ -19,7 +19,7 @@ export const BLOWS = {
   claw: { clip: 'Claw', at: [.315], limbs: [1] },
   flurry: { clip: 'Flurry', at: [.088, .579], limbs: [-1, 1] },
   // The pounce leaves the ground at `lift` of its clip, when the sim starts its flight.
-  pounce: { clip: 'Pounce', at: [.471], limbs: [2], lift: .12, flight: 22 },
+  pounce: { clip: 'Pounce', at: [.471], limbs: [2], lift: .05 },
   cleave: { clip: 'Cleave', at: [.261], limbs: [1] },
   thrust: { clip: 'Thrust', at: [.213], limbs: [1] },
   spin: { clip: 'Spin', at: [.333], limbs: [1] }
@@ -130,7 +130,7 @@ outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), vLife.y);`;
  * One shade's clip and how far into it (0 to 1) from its state in the run, written into `out`; false for the looping
  * walk and idle. A blow is one sweep of its clip: the warning up to its first swing, the swings, then the recovery.
  */
-function moment(e, t, out) {
+function moment(e, t, out, tuning) {
   const k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0, blow = BLOWS[e.move];
   switch (e.state) {
     case 'spawn': out.clip = 'Rise'; out.at = k; return true;
@@ -141,8 +141,9 @@ function moment(e, t, out) {
   const first = blow.at[0], last = blow.at.at(-1);
   out.clip = blow.clip;
   const since = e.since ?? 0, rest = e.stateTicks > since ? Math.min(1, (t - since) / (e.stateTicks - since)) : 1;
-  const ground = blow.flight ? Math.max(0, e.stateTicks - blow.flight) : 0;
-  out.at = e.state === 'tell' ? (blow.lift ? (t < ground ? blow.lift * t / ground : blow.lift + (first - blow.lift) * Math.min(1, (t - ground) / blow.flight)) : first * k)
+  // The flight is the rules' own (`leap` ticks before the blow lands).
+  const flight = tuning[e.type].attacks[e.move]?.leap ?? 0, ground = Math.max(0, e.stateTicks - flight);
+  out.at = e.state === 'tell' ? (blow.lift && flight ? (t < ground ? blow.lift * t / ground : blow.lift + (first - blow.lift) * Math.min(1, (t - ground) / flight)) : first * k)
     : e.state === 'strike' ? first + (last - first) * Math.min(1, t / Math.max(1, e.stateTicks - 1)) : last + (1 - last) * rest;
   return true;
 }
@@ -218,7 +219,7 @@ export function makeHorde(file, count, ground) {
         s.yaw += Math.atan2(Math.sin(goal - s.yaw), Math.cos(goal - s.yaw)) * (1 - Math.exp(-13 * dt));
         s.flash = ease(s.flash, e.flash < 4 ? .9 : 0, e.flash < 4 ? 60 : 20, dt);
         const pace = Math.hypot(e.x - e.px, e.z - e.pz) * 60, walking = e.state === 'move' && pace > .3;
-        const played = moment(e, e.stateTick + mix, once), clip = played ? once.clip : walking ? 'Walk' : 'Idle';
+        const played = moment(e, e.stateTick + mix, once, run.tuning), clip = played ? once.clip : walking ? 'Walk' : 'Idle';
         s.loop += dt * (walking ? pace / STRIDE : 1);
         if (clip !== s.clip) {
           // A new clip fades in over a moment from where the old one stood.

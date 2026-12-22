@@ -54,7 +54,8 @@ function crowdBlow(type, name) {
     const only = { ...tuning, [type]: { ...spec, attacks: { [name]: spec.attacks[name] } } };
     const run = createRun({ ...options, tuning: only, level: 'vigil', step: 'horde' });
     run.enemies = [];
-    run.story.waveEnd = 1e9;                              // the bowls never flare on a lone shade
+    // The bowls never flare on a lone shade, and no wave comes after it.
+    Object.assign(run.story, { waveEnd: 1e9, wave: run.tuning.vigil.waves.length });
     placeHero(run, 0, 2);
     const { near, far } = spec.attacks[name];
     run.story.lone = addEnemy(run, type, { x: 0, z: 2 - Math.max(near + .3, Math.min(far - .2, near ? (near + far) / 2 : 1.4)) }, 'move', []).id;
