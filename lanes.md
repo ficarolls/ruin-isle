@@ -1,9 +1,9 @@
 # Lanes (base 98d4016, all started 2026-12-22T12:36Z)
 | lane | thread | branch | PR target | state | waits for |
 |---|---|---|---|---|---|
-| isle-ground | mcp:launch:59c12efb3a7397aeb9e70ff2cca5e97974cd5575d3983a0225260629a2c24bd0 | game/isle-ground | game/four-fires | started | nothing |
+| isle-ground | mcp:launch:59c12efb3a7397aeb9e70ff2cca5e97974cd5575d3983a0225260629a2c24bd0 | game/isle-ground | game/four-fires | PR #53, gates next | nothing |
 | isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | started: Stone Watcher first | nothing |
-| isle-powers | mcp:launch:bb3b5050049a8d5516d39c020a5a14ee768dd2f11b9bff44c7c9a566e06d6ce6 | game/isle-powers | game/isle-ground | parked | go: contract commit of isle-ground |
+| isle-powers | mcp:launch:bb3b5050049a8d5516d39c020a5a14ee768dd2f11b9bff44c7c9a566e06d6ce6 | game/isle-powers | game/isle-ground | implementing on 90bce54 | nothing |
 | isle-toys | mcp:launch:93feb6ea2e63249e40582aa7bacc5e8d8322a2090ca6adb1f7c4538c128ae0d2 | game/isle-toys | game/isle-powers | parked | go: isle-powers implementation head |
 | isle-talk | mcp:launch:6bb580ffdb1b5f1547e2dd8ed85093f4a08bb7f74b8254a9996620160d6b4506 | game/isle-talk | game/isle-toys | parked | go: isle-toys head and the prologue's story |
 | isle-meadow | mcp:launch:269d224e21e1688e7cc673590c1619adf1f2d584e580eb0fb04c9ed616c8fb62 | game/isle-meadow | game/isle-talk | parked | go: slices 1-5 and the whole prologue |
@@ -14,3 +14,9 @@ Notes
 - 2026-12-22T12:36Z design gate: ran: codex newest-sol high, five parts, all REFINE; folded into openspec/changes/four-fires/build.md.
 - When the Stone Watcher's sheet comes: show it to the author.
 - Tripo of this run so far: 0 credits; cap 2070, isle-cast 870.
+- 2026-12-22T12:39Z last-keeper driver agreed: sends final heads of keeper, duels, story and warns before changes of arsenal records, lines.js, save or a rewrite of game/keeper. keeper is NOT final at 934f01e: restack game/four-fires when its final head comes.
+- 2026-12-22T12:43Z keeper final f928518 merged into game/four-fires at 6b8f64f. Lanes take it at their next restack (98d4016 is its ancestor, a plain rebase). vigil-duels now edits shadow.js, enemies.js: isle-powers leaves shadow.js alone until duels closes and keeps enemies.js edits small and separate. isle-meadow, -powers, -toys, -talk: ready, parked.
+- 2026-12-22T12:43Z isle-ground contract 90bce54 accepted; isle-powers: go on 90bce54. isle-ground told to merge 6b8f64f and to report the yard's sha early.
+- 2026-12-22T12:48Z isle-cast: Watcher views and Tripo model done, rig running; Tripo 60/870 (60 of 2070 for the run).
+- 2026-12-22T13:01Z isle-powers 8bb581f: rules core in (blows, harm, guardian, footing, trial guardian: careful 20/20, masher 0/20, skilled 9/20). For duels: enemies.js edits alone in 7eb2cef; boolean mark.low is now read by lowBlow().
+- 2026-12-22T13:29Z isle-ground d4cd362, PR #53, 263 tests, fights clean; told to merge 6b8f64f, then gates; bench border still open. isle-powers told to restack onto d4cd362 and to name a head for toys.
