@@ -6,9 +6,13 @@ const COUNT = 12;
 
 export function makeWind({ shared }) {
   const quad = new THREE.InstancedBufferGeometry();
-  // Each streak is a quad: x across it (-1 to 1), y along it (0 at its head, 1 at its tail).
-  quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
-  quad.setIndex([0, 1, 2, 0, 2, 3]);
+  // Each streak is a strip of eight pieces: x across it (-1 to 1), y along it (0 at its head, 1 at its tail), so it can
+  // bend and fade in at both ends.
+  const along = [], cut = [];
+  for (let i = 0; i <= 8; i++) along.push(-1, i / 8, 0, 1, i / 8, 0);
+  for (let i = 0; i < 8; i++) cut.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
+  quad.setAttribute('position', new THREE.Float32BufferAttribute(along, 3));
+  quad.setIndex(cut);
   const seeds = new Float32Array(COUNT * 4);
   let s = 7;
   const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -51,7 +55,8 @@ void main() { gl_FragColor = vec4(vec3(.92, .96, 1.) * vAlpha * (1. - abs(vAcros
   const mesh = new THREE.Mesh(quad, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
-  mesh.visible = false;
+  // Kept 'visible' with nothing to draw while still, so the loading warm-up compiles it (see view/trails.js).
+  quad.instanceCount = 0;
   const group = new THREE.Group();
   group.add(mesh);
   let amount = 0;
@@ -63,8 +68,8 @@ void main() { gl_FragColor = vec4(vec3(.92, .96, 1.) * vAlpha * (1. - abs(vAcros
       // Strongest in the glide; a long fall shows it too, a jump does not.
       const want = h.state === 'fallen' || h.vy > 0 ? 0 : h.cloak ? Math.min(1, (speed - 4) / 3) : Math.min(1, Math.max(0, (-h.vy - 12) / 14));
       amount += (Math.max(0, want) - amount) * (1 - Math.exp(-(dt || 0) * 4));
-      mesh.visible = amount > .01;
-      if (!mesh.visible) return;
+      quad.instanceCount = amount > .01 ? COUNT : 0;
+      if (!quad.instanceCount) return;
       uniforms.uAmount.value = amount * .32;
       uniforms.uSpeed.value = speed;
       uniforms.uHero.value.copy(hero);

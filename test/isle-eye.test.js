@@ -6,7 +6,7 @@ import { camera as isleEye } from '../src/view/stages/isle/camera.js';
 import { createRun, step } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
-import { TOWER, land, over, CLIFF } from '../src/levels/isle/yard/land.js';
+import { GROUND, TOWER, land, over, CLIFF } from '../src/levels/isle/yard/land.js';
 
 /** Flies a run tick by tick with the eye following, as the game does, and checks every picture. */
 function fly(run, orders, size, check) {
@@ -34,13 +34,34 @@ function hidden(camera, h, run) {
   return false;
 }
 
+/** Whether the hero is in the picture: his chest, and in a glide his feet and his head too, the whole flier. */
 function inView(camera, h) {
   camera.updateMatrixWorld();
-  const p = new THREE.Vector3(h.x, h.y + .9, h.z).project(camera);
-  return Math.abs(p.x) < .95 && Math.abs(p.y) < .95 && p.z < 1;
+  // Leaning into the glide his boots trail about a metre behind and his head is ahead of his feet.
+  const points = h.cloak > 30 ? [[-.8, .45], [0, .9], [.5, 1.4]] : [[0, .9]];
+  return points.every(([ahead, dy]) => {
+    const p = new THREE.Vector3(h.x + h.fx * ahead, h.y + dy, h.z + h.fz * ahead).project(camera);
+    return Math.abs(p.x) < .95 && Math.abs(p.y) < .95 && p.z < 1;
+  });
 }
 
 for (const size of [[1280, 720], [390, 844]]) {
+  test(`the eye keeps the whole hero through a fall of 40 m, folded out of a glide, ${size.join('x')}`, () => {
+    const run = createRun({ level: 'isle' });
+    Object.assign(run.hero, { x: 0, z: 20, y: GROUND + 40, py: GROUND + 40, air: 1, on: null, top: GROUND + 40, fx: 0, fz: -1 });
+    let falling = 0;
+    fly(run, [[{ x: 0, z: -1, jumpHeld: true }, 40], [{ x: 0, z: -1 }, 300]], size, (camera, h) => {
+      if (!h.air || h.cloak) return;
+      falling++;
+      camera.updateMatrixWorld();
+      for (const dy of [.05, .9, 1.6]) {
+        const p = new THREE.Vector3(h.x, h.y + dy, h.z).project(camera);
+        assert.ok(Math.abs(p.x) < .95 && Math.abs(p.y) < .95 && p.z < 1, `${dy} m of him out of the picture at ${h.y.toFixed(1)} m, falling ${(-h.vy).toFixed(1)} m/s`);
+      }
+    });
+    assert.ok(falling > 60, 'the fall was measured');
+  });
+
   test(`the eye of a glide from the tower stays above the hero and sees him, ${size.join('x')}`, () => {
     const run = createRun({ level: 'isle', from: 'tower' });
     let first = 0;

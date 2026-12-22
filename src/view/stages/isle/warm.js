@@ -31,7 +31,7 @@ void main() {
   vec3 at = vec3(aColumn.x + sin(a) * aSeed.y, aColumn.z + rise * tall, aColumn.y + cos(a) * aSeed.y);
   vec4 view = viewMatrix * vec4(at, 1.);
   gl_Position = projectionMatrix * view;
-  gl_PointSize = uScale * 90. / max(1., -view.z);
+  gl_PointSize = min(uScale * 90. / max(1., -view.z), uScale * 24.);
   vAlpha = smoothstep(0., .1, rise) * (1. - smoothstep(.7, 1., rise));
 }`,
     fragmentShader: /* glsl */`

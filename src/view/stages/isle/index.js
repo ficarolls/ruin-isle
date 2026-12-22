@@ -8,7 +8,7 @@ import { GROUND, HEARTH, POOL, SEA, WARM, moving, movingAt } from '../../../leve
 import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
-import { BOUNDS, WALL, partGeometry, shapeGeometry } from './shapes.js';
+import { BOUNDS, WALL, partGeometry, seaGeometry, shapeGeometry } from './shapes.js';
 import { mood } from './mood.js';
 import { camera } from './camera.js';
 import { makeWind } from './wind.js';
@@ -69,6 +69,10 @@ export async function build(kit, _files, breathe) {
   const { renderer, toon, shared } = kit;
   const group = new THREE.Group();
   const sky = makeSky(renderer, mood, kit.phone), sea = makeSea();
+  // The meadow's sea is a ring whose triangles all meet at one point: seen straight along the line through that point,
+  // a software rasteriser (SwiftShader) draws the meeting as a 1 px seam over everything. The isle's sea is a plain grid.
+  sea.geometry.dispose();
+  sea.geometry = seaGeometry();
   sea.position.set(0, SEA, -90);
   group.add(sky.dome, sea);
   await breathe();
@@ -148,6 +152,9 @@ void main() {
     vertex: TINT_VERTEX, albedo: FULL, uniforms: { uGrid: grid, uFoot: { value: GROUND } } });
   const primer = new THREE.Mesh(shapeGeometry({ role: 'ground', x0: 0, x1: .01, y0: -60, y1: -59.99, z0: 0, z1: .01 }, PLAIN_TINTS), fullMaterial);
   primer.frustumCulled = false;
+  // The same shadow flags as the part meshes it stands in for: they are part of the shader's variant, and a primer
+  // without them warmed a different program, so the first grid that came late still compiled one in mid-flight.
+  primer.castShadow = primer.receiveShadow = true;
   group.add(primer);
   let lastHeroY = GROUND, lastRun = null;
   // The things that break, burn and fall (view/toys.js), standing on what the hero stands on.
