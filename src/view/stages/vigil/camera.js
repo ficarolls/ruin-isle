@@ -1,9 +1,11 @@
 // The eye of the vigil. On the bridge it stands low behind the Keeper and looks along the way to the temple, the storm
 // and the moon over it: the first picture. On the square it rises and looks down over the crowd.
 import { smoothstep } from '../../../geometry.js';
-import { BRIDGE, ground as land } from '../../../levels/vigil/land.js';
+import { BRIDGE, COURT, ground as land } from '../../../levels/vigil/land.js';
 
 const RAD = Math.PI / 180;
+// The temple stands beyond the court's north edge: its face, wings and towers. The eye never goes inside it.
+const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null };
 const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 10, lens: 62 } };
 const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70 } };
@@ -32,6 +34,7 @@ export const camera = {
   clip(pivot, direction, length) {
     for (let s = .15; s < length + .15; s += .15) {
       const at = Math.min(s, length), px = pivot.x + direction.x * at, pz = pivot.z + direction.z * at, py = pivot.y + direction.y * at;
+      if (inTemple(px, py, pz)) return Math.max(.05, at - .45);
       if (py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
     }
     return length;

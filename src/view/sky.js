@@ -155,13 +155,18 @@ vec3 heavens(vec3 d, vec3 c) {
   float m = acos(clamp(dot(d, uMoon), -1., 1.));
   vec3 mu = normalize(cross(uMoon, vec3(0., 1., 0.))), mv = cross(mu, uMoon);
   vec2 mq = vec2(dot(d, mu), dot(d, mv)) / uMoonShape.x;
-  float disc = smoothstep(1., .985, length(mq));
-  float seas = fbm(mq * 2.3 + 4.) * .55 + fbm(mq * 6. + 1.) * .25;
-  vec3 face = uMoonColor * (1.05 - smoothstep(.45, .8, seas) * .35) * (1. - .25 * dot(mq, mq));
-  float bitten = smoothstep(.985, 1., length(mq - uBite.xy) / uBite.z);
-  c += uMoonColor * .045 * exp(-m / uMoonShape.x * .55) * uMoonShape.y + uMoonColor * .25 * exp(-m / uMoonShape.x * 2.2) * bitten;
-  c = mix(c, face, disc * bitten);
-  c = mix(c, c * .35 + vec3(.004, .006, .016), disc * (1. - bitten));
+  float facing = step(0., dot(d, uMoon)), rq = length(mq);
+  c += uMoonColor * .045 * exp(-m / uMoonShape.x * .55) * uMoonShape.y;
+  // Only near the disc is its face worth the noise.
+  if (rq < 1.2 && facing > 0.) {
+    float disc = smoothstep(1., .985, rq);
+    float seas = fbm(mq * 2.3 + 4.) * .55 + fbm(mq * 6. + 1.) * .25;
+    vec3 face = uMoonColor * (1.05 - smoothstep(.45, .8, seas) * .35) * (1. - .25 * dot(mq, mq));
+    float bitten = smoothstep(.985, 1., length(mq - uBite.xy) / uBite.z);
+    c += uMoonColor * .25 * exp(-m / uMoonShape.x * 2.2) * bitten;
+    c = mix(c, face, disc * bitten);
+    c = mix(c, c * .35 + vec3(.004, .006, .016), disc * (1. - bitten));
+  }
   // The eye: the painted arms laid round its axis and turned by time.
   float e = acos(clamp(dot(d, uEye), -1., 1.));
   if (e < uEyeShape.x) {

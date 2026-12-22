@@ -64,11 +64,7 @@ function horde(run, events) {
   }
   if (run.tick < story.waveAt) return;
   if (story.wave < spec.waves.length) startWave(run, story.wave + 1, events);
-  else {
-    changeStep(run, 'colossus', events);
-    // The guardian rises: its knee is no longer stone in the way (land.js says when it is).
-    run.solids = solids(run);
-  }
+  else changeStep(run, 'colossus', events);
 }
 
 function setup(run, step, events) {

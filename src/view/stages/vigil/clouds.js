@@ -16,7 +16,8 @@ ${NOISE}
 ${AIR}
 void main() {
   vec2 p = vAt.xz * .016 + vec2(uTime * .006, uTime * .0025);
-  float big = fbm(p * .5 + 3.1), b = fbm(p + big * 1.3) * .62 + fbm(p * 2.6 - big + 7.) * .38;
+  // Two layers of noise, the second warped by the first: enough for billows at this distance, cheap on a phone.
+  float big = vnoise(p * .5 + 3.1), b = fbm(p + big * 1.3);
   float top = smoothstep(.38, .78, b);
   vec3 deep = vec3(.030, .028, .070), lit = vec3(.25, .25, .42);
   vec3 c = mix(deep, lit, top);
@@ -34,7 +35,7 @@ void main() {
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   const puffs = makePuffs();
-  return { mesh, puffs, update() {} };
+  return { mesh, puffs };
 }
 
 // Banks of cloud that hug the piers and the square's foot, under the stone: soft cards in one draw, turned to the eye.

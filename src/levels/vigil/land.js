@@ -29,12 +29,15 @@ for (const angle of [-.62, .62, 2.36, -2.36]) {
   const r = SQUARE.r + 6.2, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
   STATUES.push({ x, z, yaw: Math.atan2(SQUARE.x - x, SQUARE.z - z), size: 1.1, y: 0 });
 }
-// The one that wakes: it kneels in a bay of the balustrade, east of the square, one knee and its bowl over the stone.
-// While it kneels that knee is solid; once it is up (the step `colossus` or later) the rules take the stone away.
+// The one that wakes: it kneels in a bay of the balustrade, east of the square. Its forward foot and knee stand over
+// the square's edge (`FOOT`: where a kneeling guardian's front foot is, in its own space, size 1, facing +z).
+// While it kneels that foot is solid; once it is up (the step `colossus` or later) the rules take the stone away.
+export const FOOT = { x: 1, z: 2.75, r: 1.3 };
 export const GUARDIAN = (() => {
-  const angle = Math.PI * .5, r = SQUARE.r + 1.4, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
-  return { name: 'guardian', x, z, yaw: Math.atan2(SQUARE.x - x, SQUARE.z - z), size: 1.15, y: 0,
-    knee: { x: SQUARE.x + Math.sin(angle) * (SQUARE.r - .3), z: SQUARE.z - Math.cos(angle) * (SQUARE.r - .3), r: 1 } };
+  const angle = Math.PI * .5, r = SQUARE.r + 3, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
+  const yaw = Math.atan2(SQUARE.x - x, SQUARE.z - z), size = 1.15, c = Math.cos(yaw), s = Math.sin(yaw);
+  return { name: 'guardian', x, z, yaw, size, y: 0,
+    knee: { x: x + (FOOT.x * c + FOOT.z * s) * size, z: z + (-FOOT.x * s + FOOT.z * c) * size, r: FOOT.r * size } };
 })();
 // The four beacons whose pillars of light stand over the island: one for each of the Keeper's powers, in the order
 // the King takes them (run.story.pillars). Each burns on a spur of rock that rises out of the clouds.
@@ -72,10 +75,12 @@ function hole(x, z, run) {
   return run.tick >= fallsAt(z, run);
 }
 
-const colliders = [];
-// The guardian's knee is solid while it kneels; `solids` is asked again whenever the step changes.
-const knee = { ...GUARDIAN.knee, name: 'statue', id: 'guardian' };
-const solids = run => awake(run) ? [] : [knee];
+// The temple's two braziers stand on the court.
+export const BRAZIERS = [-5.2, 5.2].map(x => ({ x, z: COURT.north + 1.6, r: 1 }));
+const colliders = BRAZIERS.map(b => ({ x: b.x, z: b.z, r: b.r, name: 'brazier' }));
+// The guardian's foot is solid while it kneels; the sim asks `solids` again every tick.
+const kneeling = [{ ...GUARDIAN.knee, name: 'knee', id: 'guardian' }], none = [];
+const solids = run => awake(run) ? none : kneeling;
 
 export const ground = { height, walk, hole, colliders, ...makeGround({ walk, colliders }) };
 export { solids };

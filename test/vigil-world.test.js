@@ -6,7 +6,7 @@ import { readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
-import { BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground } from '../src/levels/vigil/land.js';
+import { BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground } from '../src/levels/vigil/land.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { files as vigilFiles } from '../src/view/stages/vigil/index.js';
 import { bridgeLayout, makeBridge } from '../src/view/stages/vigil/bridge.js';
@@ -20,7 +20,8 @@ const constant = name => {
   assert.ok(line, `tools/vigil.py has ${name}`);
   const [names, values] = line.split('#')[0].split('=');
   const list = names.split(',').map(s => s.trim()), value = values.split(',').map(s => s.trim())[list.indexOf(name)];
-  return value.startsWith('[') || value.startsWith('(') ? JSON.parse(values.trim().replace(/\(/g, '[').replace(/\)/g, ']')) : Number(value);
+  const read = text => Function(`return ${text.trim().replace(/math\.pi/g, 'Math.PI').replace(/\(/g, '[').replace(/\)/g, ']')}`)();
+  return value.startsWith('[') || value.startsWith('(') ? read(values) : read(value);
 };
 
 test('the picture and the land agree: floors, edges, stair, court, threshold, guardians and beacons', () => {
@@ -38,6 +39,12 @@ test('the picture and the land agree: floors, edges, stair, court, threshold, gu
   assert.equal(constant('DOOR_H'), DOOR.tall);
   assert.deepEqual(constant('BRIDGE_PAIRS'), [...new Set(STATUES.filter(s => Math.abs(s.x) < 12).map(s => s.z))]);
   assert.deepEqual(constant('PILLARS'), PILLARS.map(p => [p.x, p.z]));
+  assert.equal(constant('PILLAR_Y'), PILLARS[0].y);
+  assert.equal(constant('CLOUDS'), CLOUDS);
+  // The guardians round the square and the one that wakes stand where the stone was built for them.
+  const ring = constant('SQUARE_STATUES').map(a => [Math.sin(a) * (SQUARE.r + 6.2), -Math.cos(a) * (SQUARE.r + 6.2)]);
+  for (const [x, z] of ring) assert.ok(STATUES.some(s => Math.hypot(s.x - x, s.z - z) < 1e-6), `a guardian at ${x}, ${z}`);
+  assert.ok(Math.abs(Math.hypot(GUARDIAN.x, GUARDIAN.z) - (SQUARE.r + 3)) < 1e-9 && Math.abs(Math.atan2(GUARDIAN.x, -GUARDIAN.z) - constant('GUARDIAN')) < 1e-9);
   // The floors are where the land says, and the court is the stair's top; the door is in the court's north side.
   assert.equal(ground.height(0, 0), 0);
   assert.equal(ground.height(0, 40), 0);

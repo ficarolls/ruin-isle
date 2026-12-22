@@ -28,7 +28,8 @@ export function kitGeometry(mesh) {
 const HEAD = 'attribute float aMetre; attribute float aSeed; attribute vec3 aMiddle; uniform float uFall; uniform float uMetre; uniform float uTick;\n';
 const FALL = /* glsl */`
 if (aMetre >= 0.) {
-  float fallen = max(0., uTick - (uFall + aMetre * uMetre) - aSeed * 12.) / 60.;
+  // A stone may start a little before its metre's tick, never after: the picture never shows stone where the rules see none.
+  float fallen = max(0., uTick - (uFall + aMetre * uMetre) + aSeed * 8.) / 60.;
   if (fallen > 0.) {
     vec3 p = transformed - aMiddle;
     float spin = fallen * (1.2 + aSeed * 2.4) * (aSeed > .5 ? 1. : -1.);
@@ -40,6 +41,10 @@ if (aMetre >= 0.) {
 }`;
 
 /** Where each stone of the bridge lies: [piece, x, y, z, scale x, metre]. The metre counts from the stub's end. */
+// The lanterns in the walls: every `every` metres from the foot, the first at `first` (z), `x` from the middle.
+export const LANTERN = { every: 6, phase: 3, x: BRIDGE.half + .4 };
+LANTERN.first = BRIDGE.foot + LANTERN.phase + .5;
+
 export function bridgeLayout() {
   const out = [], length = Math.ceil(BRIDGE.south - BRIDGE.foot);
   for (let m = 0; m < length; m++) {
@@ -51,8 +56,8 @@ export function bridgeLayout() {
       out.push([`k_slab${(m * 7 + Math.round(x * 3)) % 3 < 0 ? 0 : (m * 7 + Math.round(x * 3)) % 3}`, (a + b) / 2, 0, z, (b - a) / 1.6, metre]);
     }
     out.push(['k_beam', 0, 0, z, 1, metre]);
-    const lantern = m % 6 === 3;
-    for (const side of [-1, 1]) out.push([lantern ? 'k_lantern' : 'k_wall', side * (BRIDGE.half + .4), 0, z, 1, metre]);
+    const lantern = m % LANTERN.every === LANTERN.phase;
+    for (const side of [-1, 1]) out.push([lantern ? 'k_lantern' : 'k_wall', side * LANTERN.x, 0, z, 1, metre]);
   }
   return out;
 }
@@ -80,13 +85,20 @@ export function makeBridge(shape, stone, look) {
   mesh.frustumCulled = false;                           // its stones leave their bounds as they fall
   return {
     mesh,
-    /** True while no metre has fallen yet, for the lanterns' light. */
-    standing: run => !awake(run) || run.stepName === 'colossus' && run.tick < fallsAt(BRIDGE.foot + BRIDGE.stub, run),
+    /** The first z of the bridge that has fallen (a lantern beyond it gives no light); far away while it all stands. */
+    gone(run) {
+      if (!awake(run)) return 1e4;
+      const first = BRIDGE.foot + BRIDGE.stub;
+      if (run.stepName !== 'colossus') return first;
+      const spec = run.tuning.vigil.collapse, start = fallsAt(first, run);
+      return run.tick < start ? 1e4 : first + Math.floor((run.tick - start) / spec.metre) + 1;
+    },
     update(run, mix) {
       // The same ticks as the rules: in the step `colossus` from its start, after it all gone.
       uniforms.uMetre.value = run.tuning.vigil.collapse.metre;
       uniforms.uFall.value = !awake(run) ? 1e9 : run.stepName === 'colossus' ? fallsAt(BRIDGE.foot + BRIDGE.stub, run) : -1e6;
-      uniforms.uTick.value = run.tick + mix;
+      // The picture shows the run between its last two ticks, as the hero is drawn.
+      uniforms.uTick.value = run.tick - 1 + mix;
     }
   };
 }

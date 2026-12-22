@@ -1,11 +1,11 @@
 """Builds the vigil of the Last Keeper: the stone of the square, the stair and the court, the temple on its mountain,
 the piers and the rock under everything, and a kit of stones the stage lays along the bridge (they fall when it falls).
 
-blender -b --factory-startup -P tools/vigil.py -- <out.glb>
+blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- <out.glb>
 uv run --no-project --with numpy python -I tools/pack.py <out.glb> public/vigil.glb
 
 The guardian statue, from the Tripo model to a rigged statue that kneels:
-blender -b --factory-startup -P tools/vigil.py -- guardian <tripo.glb> public/guardian.glb
+blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- guardian <tripo.glb> public/guardian.glb
 
 Every size comes from src/levels/vigil/land.js (copied below); test/vigil-world.test.js checks that they agree.
 Kit pieces stand on their own origin: floor stones hang from their top face, the rest stand on their foot.
@@ -37,6 +37,46 @@ CLOUDS = -26
 def ring_at(angle, r):
     """A point round the square: angle 0 is north, a quarter turn east."""
     return math.sin(angle) * r, -math.cos(angle) * r
+
+
+def at_(x, y, z):
+    return (x, -z, y)
+
+
+def walkable(x, z, margin=.6):
+    """land.js walk(), with the hero's reach: where nothing but floor may stand."""
+    if math.hypot(x, z) < SQUARE_R + margin:
+        return True
+    if abs(x) < BRIDGE_HALF + margin and -margin < z < BRIDGE_SOUTH + margin:
+        return True
+    if abs(x) < STAIR_HALF + margin and STAIR_TO - margin < z < margin:
+        return True
+    return abs(x) < COURT_HALF + margin and COURT_NORTH - margin < z < COURT_SOUTH + margin
+
+
+def floor(x, z):
+    """land.js height()."""
+    if z > STAIR_FROM + 1 or math.hypot(x, z) < SQUARE_R:
+        return 0
+    return min(1, max(0, (STAIR_FROM - z) / (STAIR_FROM - STAIR_TO))) * RISE
+
+
+def rock_clear(s, x, y, z, sx, sy, sz):
+    """A rock that never rises out of the walkable floor: it sinks until its top is under the stone there."""
+    for _ in range(40):
+        worst = -1
+        for i in range(-6, 7):
+            for k in range(-6, 7):
+                u, v = i / 6, k / 6
+                if u * u + v * v >= 1:
+                    continue
+                px, pz = x + u * sx * 1.1, z + v * sz * 1.1
+                if walkable(px, pz):
+                    worst = max(worst, y + sy * math.sqrt(max(0, 1 - u * u - v * v)) * 1.1 - floor(px, pz) + .3)
+        if worst <= 0:
+            break
+        y -= worst + .2
+    s.rock(x, y, z, sx, sy, sz, detail=3, rough=.2)
 
 
 def dim(s, first, glow):
@@ -125,7 +165,7 @@ def build_place(out):
             s.block(x, 0, z, w, .78, .58, yaw=-a, bevel=.07, rough=.03, tint=.45)
             s.block(x, .78, z, w + .04, .16, .74, yaw=-a, bevel=.05, rough=.02, tint=.8)
     # The guardian's bay: a ledge out over the drop where it kneels.
-    gx, gz = ring_at(GUARDIAN, SQUARE_R + 2.8)
+    gx, gz = ring_at(GUARDIAN, SQUARE_R + 3)
     s.block(gx, -1.4, gz, 6.4, 1.4, 6.4, yaw=-GUARDIAN, bevel=.12, rough=.02, tint=.35)
     s.done()
 
@@ -134,17 +174,17 @@ def build_place(out):
     steps = 20
     tread = (STAIR_FROM - STAIR_TO) / steps
     for i in range(steps):
-        top = (i + .5) * RISE / steps + .2
+        top = (i + .5) * RISE / steps
         z = STAIR_FROM - (i + .5) * tread
         for k, w in enumerate((3.4, 3.2, 3.4)):
             x = -STAIR_HALF + sum((3.4, 3.2, 3.4)[:k]) + w / 2
             s.block(x, -2, z, w - .05, top + 2, tread + .03, bevel=.05, rough=.02, tint=.3 + .15 * k)
     for side in (-1, 1):                 # the stair's side walls, stepped with it, with a lantern at the top
         for i in range(steps):
-            top = (i + .5) * RISE / steps + .2
+            top = (i + .5) * RISE / steps
             s.block(side * (STAIR_HALF + .35), -2, STAIR_FROM - (i + .5) * tread, .7, top + 2.9, tread + .02, bevel=.06, rough=.03, tint=.45)
         for i in range(0, steps, 5):         # lanterns climb with the stair
-            top = (i + .5) * RISE / steps + .2
+            top = (i + .5) * RISE / steps
             z = STAIR_FROM - (i + .5) * tread
             s.block(side * (STAIR_HALF + .35), top + .9, z, .8, .62, .8, bevel=.06, rough=.03, tint=.5)
             s.block(side * (STAIR_HALF + .35), top + 1.52, z, .52, .5, .52, bevel=0, rough=0, tint=0, glow=1)
@@ -300,7 +340,7 @@ def build_place(out):
         mx, mz = ring_at(a, SQUARE_R + 2.6)
         s.block(mx, -2.4, mz, 2.8, 1.6, 5.6, yaw=-a, bevel=.08, rough=.02, tint=.4)
         s.drum(x, CLOUDS - 6, z, 2.6, -CLOUDS + 4.5, sides=12, top=2, bevel=.1, rough=.03, tint=.3)
-    gx, gz = ring_at(GUARDIAN, SQUARE_R + 2.8)
+    gx, gz = ring_at(GUARDIAN, SQUARE_R + 3)
     s.drum(gx, CLOUDS - 6, gz, 2.6, -CLOUDS + 4.6, sides=12, top=2.2, bevel=.1, rough=.03, tint=.3)
     # The beacons: a spur of rock out of the clouds for each, a plinth and a great bowl on top.
     for px, pz in PILLARS:
@@ -309,7 +349,7 @@ def build_place(out):
         s.drum(px, PILLAR_Y - 2.4, pz, 3.2, 2.4, sides=14, top=2.8, bevel=.1, tint=.4)
         s.drum(px, PILLAR_Y, pz, 1.2, 1.2, sides=12, top=.8, bevel=.06, tint=.5)
         s.drum(px, PILLAR_Y + 1.2, pz, 2.6, .7, sides=16, top=3, bevel=.06, tint=.7)
-        s.ball(px, PILLAR_Y + 1.9, pz, 2.4, detail=2, tint=.1, glow=1)
+        s.ball(px, PILLAR_Y + 1.9, pz, 2.4, detail=2, tint=.1, glow=0)   # its fire is drawn apart and dies with the pillar
     for v in s.bm.verts:
         for px, pz in PILLARS:
             if abs(v.co.x - px) < 3 and abs(-v.co.y - pz) < 3 and v.co.z > PILLAR_Y + 1.9:
@@ -318,16 +358,16 @@ def build_place(out):
 
     # The mountain that carries the court and the temple: broad rock under it, crags behind it.
     s = Stone('mountain')
-    for k in range(26):                    # under the court and beside the stair, rising to them
-        x = R.choice((-1, 1)) * R.uniform(6, COURT_HALF + 6)
+    for k in range(26):                    # beside the stair and under the court, rising to them
+        x = R.choice((-1, 1)) * R.uniform(STAIR_HALF + 4, COURT_HALF + 10)
         z = R.uniform(COURT_NORTH - 6, STAIR_FROM - 2)
         top = RISE * min(1, max(0, (STAIR_FROM - z) / (STAIR_FROM - STAIR_TO))) - 1.5
-        s.rock(x, top - R.uniform(4, 10), z, R.uniform(5, 9), R.uniform(8, 13), R.uniform(5, 9), detail=3, rough=.2)
+        rock_clear(s, x, top - R.uniform(4, 10), z, R.uniform(5, 9), R.uniform(8, 13), R.uniform(5, 9))
     for k in range(10):
-        s.rock(R.uniform(-12, 12), R.uniform(-22, -12), R.uniform(COURT_NORTH, STAIR_FROM), R.uniform(8, 12), R.uniform(9, 13), R.uniform(8, 12), detail=3, rough=.2)
+        rock_clear(s, R.uniform(-12, 12), R.uniform(-22, -12), R.uniform(COURT_NORTH, STAIR_FROM), R.uniform(8, 12), R.uniform(9, 13), R.uniform(8, 12))
     for side in (-1, 1):                   # shoulders round the wings
         for k in range(6):
-            s.rock(side * R.uniform(22, 38), R.uniform(-14, 2), R.uniform(-58, -26), R.uniform(7, 11), R.uniform(10, 18), R.uniform(7, 11), detail=3, rough=.2)
+            rock_clear(s, side * R.uniform(22, 38), R.uniform(-14, 2), R.uniform(-58, -26), R.uniform(7, 11), R.uniform(10, 18), R.uniform(7, 11))
     for k in range(16):                    # the crags behind: they rise higher the farther they stand
         x = R.uniform(-48, 48)
         z = R.uniform(-62, -95)
@@ -340,7 +380,7 @@ def build_place(out):
             base, tall = RISE - 6, R.uniform(16, 34) * (1.25 - abs(x) / 50)
             for j in range(4):
                 w = (1 - j / 4.6) * R.uniform(5, 8)
-                s.rock(x + R.uniform(-1.5, 1.5), base + tall * j / 4, z + R.uniform(-1.5, 1.5), w, tall / 3.2, w, detail=3, rough=.2)
+                rock_clear(s, x + R.uniform(-1.5, 1.5), base + tall * j / 4, z + R.uniform(-1.5, 1.5), w, tall / 3.2, w)
     for k in range(6):                     # the summit behind the dome
         x, z = R.uniform(-26, 26), R.uniform(-70, -88)
         tall = 44 - abs(x) * .6
@@ -383,6 +423,24 @@ def build_place(out):
                               export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
     tris = {t.name: sum(len(p.vertices) - 2 for p in t.data.polygons) for t in made}
     print('TRIANGLES', sum(tris.values()), tris)
+    # Nothing may stand in the way where the land says the hero walks: a ray down from head height finds only floor.
+    for thing in made:
+        thing.hide_viewport = thing.name.startswith('k_')
+    bpy.context.view_layer.update()
+    graph, bad = bpy.context.evaluated_depsgraph_get(), []
+    BRAZIER = [(-5.2, COURT_NORTH + 1.6), (5.2, COURT_NORTH + 1.6)]
+    for i in range(-30, 31):
+        for k in range(-50, 80):
+            x, z = i * .5, k * 1.0
+            if not walkable(x, z, -.4) or any(math.hypot(x - bx, z - bz) < 1.5 for bx, bz in BRAZIER):
+                continue
+            y = floor(x, z)
+            hit, at, *_ = bpy.context.scene.ray_cast(graph, at_(x, y + 1.9, z), (0, 0, -1), distance=2.2)
+            if hit and at.z > y + .35 + .5 * (z < STAIR_FROM and z > STAIR_TO):
+                bad.append((x, z, round(at.z - y, 2)))
+    print('IN THE WAY', len(bad), bad[:12])
+    if bad:
+        raise RuntimeError(f'{len(bad)} spots of walkable floor have stone over them')
 
 
 # ---------------------------------------------------------------- the guardian statue
