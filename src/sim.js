@@ -754,25 +754,6 @@ function isleBack(run, events) {
   if (level.rules.hearts) harm(run, hero, { amount: 1, way: 'fall', source: null, forced: true, x, z }, events);
 }
 
-/** Foes stand on supports too; one thrown over an edge falls, and into the sea it is gone. */
-function foesFall(run, at) {
-  const level = levelOf(run), g = gravity(run.tuning.jump) / DT / DT;
-  for (const e of run.enemies) {
-    if (e.state === 'dead') continue;
-    e.y ??= floor(run, e.x, e.z, Infinity)?.y ?? 0;
-    const under = floor(run, e.x, e.z, e.y);
-    if (!e.vy && under && e.y - under.y <= STEP_UP + 1e-9) { e.y = under.y; continue; }
-    const speed = e.vy ?? 0, y = e.y + speed * DT;
-    e.vy = Math.max(-FALL.fastest, speed - g * DT);
-    if (under && y <= under.y) { Object.assign(e, { y: under.y, vy: 0 }); continue; }
-    e.y = y;
-    if (!under && e.y < SEA_FACE(level) - 1) {
-      at.events.push({ type: 'fell', id: e.id, x: e.x, z: e.z, water: true });
-      damage(run, e, e.hp, at.events, { fall: true });
-    }
-  }
-}
-
 export const ISLE_PHASES = {
   input(run, at) {
     levelOf(run).bind?.(run);
