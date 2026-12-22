@@ -335,6 +335,7 @@ function titleShot() {
 // The shore scene lives in the meadow stage (stages/meadow/shore.js): it writes the shot and walks the hero.
 function startShore() {
   const shore = view.stage.shore;
+  view.setMood(shore.mood);                                // first light; the day comes back with the player
   scene = { kind: 'shore', t: 0, long: shore.long, order: null, said: false, frame: t => {
     const calm = motion.matches;
     scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm);
@@ -455,6 +456,7 @@ function startRun(effect) {
     // The player takes Tavi now: what the shore walked him through is not the player's.
     if (lessons) teacher.newGame();
     view.stage.shore?.release(run);
+    if (view.stage.mood) view.setMood(view.stage.mood, 3);      // the sun climbs as the player sets out
     sound.event({ type: 'start' });
     syncSoundScene(true);
     return;

@@ -98,6 +98,8 @@ export function makeMeadowEffects({ effects, shared, rig }, ruins) {
       if (dt > 0 && front && t > .2 && Math.random() < dt * 60) dust(rand(-2, 2), FLOOR, 2.5, 1, 1, .6);
       power += (.75 - power) * (1 - Math.exp(-.9 * dt));
       temple.uniforms.uPower.value = power * (.9 + .1 * Math.sin(time * .8));
+      // On the shore the temple is dead: no light stands over it until the player takes Tavi.
+      temple.mesh.visible = run.story.mantle !== 'plain';
       chestGlow = Math.max(0, chestGlow - real * (run.status === 'choosing' ? 0 : .9));
       chest.uniforms.uPower.value = chestGlow * 1.5;
       chest.mesh.visible = chestGlow > 0;

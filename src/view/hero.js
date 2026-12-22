@@ -406,6 +406,12 @@ function hang(chains, cloth) {
 
 // The Keeper's stone arms: cracks are where the texture is bright orange on the bare arms (_lava), his hair burns where
 // it is gold (_hair). uLava and uHair are the share of his powers left; with none the cracks cool and the flames go white.
+// While the Keeper cannot be hurt: a thin warm light along his silhouette, running up him in slow bands.
+const KEEPER_WARD = /* glsl */`
+if (uWard > 0.) {
+  float edge = pow(1. - abs(dot(n, v)), 4.), band = .55 + .45 * sin(vAt.y * 9. - uTime * 7.);
+  outgoingLight += vec3(1.25, .82, .38) * edge * band * uWard * 1.4;
+}`;
 const KEEPER_GLOW = /* glsl */`
 vec3 tex = diffuseColor.rgb;
 float crack = vLava * smoothstep(.32, .7, tex.r) * smoothstep(.22, .5, tex.r - tex.b);
@@ -497,16 +503,20 @@ export async function makeHero(gltf, blade, ground, breathe, effects) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
-  const hairGlow = { value: 1 }, lavaGlow = { value: 1 };
+  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 };
   const material = keeper
-    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava; varying float vHair, vLava, vFold;\n',
+    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
-      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow }, albedo: KEEPER_GLOW })
-    : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight;',
-      uniforms: { uFade: fade, uHeroNight: night },
+      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward }, albedo: KEEPER_GLOW, after: KEEPER_WARD })
+    : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain; varying float vMantle;\n',
+      vertexHead: 'attribute float _mantle;\n', vertex: 'vMantle = _mantle;',
+      uniforms: { uFade: fade, uHeroNight: night, uPlain: plain },
       albedo: `vec3 dye = diffuseColor.rgb;
 float rust = smoothstep(.055, .27, dye.r - dye.g) * (1. - smoothstep(.45, .75, dye.g));
-diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055), rust * uHeroNight);` });
+diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055), rust * uHeroNight);
+// Before the Keeper's cloak is his, Tavi's mantle is an apprentice's undyed grey-green wool, its folds kept.
+float wool = clamp(dot(dye, vec3(.30, .59, .11)) / .36, .35, 1.6);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * uPlain);` });
   // The Keeper's weapons, one material for the three: only one is in his hand at a time.
   const hot = { value: 0 }, steelBlade = { value: 0 }, call = { value: 0 };
   const armsMaterial = keeper && toon({ key: 'keeper-arms', fade: true, head: 'varying vec3 vTint; varying float vGlow; uniform float uHot, uSteel, uCall;\n',
@@ -898,6 +908,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       inner.rotation.z = scenePlaying ? 0 : bank + (held ? .20 * Math.sin(age / 29) : 0);
       sceneClip = scenePlaying;
       hero.cape(capeOn(run.story));
+      plain.value = run.story.mantle === 'plain' ? 1 : 0;           // a scene's Tavi before the cloak is his
       let burns;
       if (keeper) {
         // The weapon of the blow comes at its wind-up and goes after its recovery; between two blows of a chain the
@@ -934,8 +945,15 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       heat = ease(heat, h.state === 'strike' && h.strikePhase !== 'recovery' ? 1 : 0, 14, dt);
       hot.value = heat;
       if (keeperFlame) keeperFlame.uniforms.uHeat.value = heat;
-      const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
-      flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
+      if (keeper) {
+        // The Keeper's blow taken is told by his motion: a warm flash of three frames at most, then his own colours;
+        // while he cannot be hurt a thin light runs along his edges.
+        flash.value = hit > hitFrom - 3 / 60 ? .3 : 0;
+        ward.value = ease(ward.value, h.immune > 0 && h.state !== 'down' ? 1 : 0, 18, real);
+      } else {
+        const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
+        flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
+      }
       group.updateMatrixWorld(true);
       if (keeper && arms.hammer) {
         arms.hammer.mesh.scale.setScalar(scene?.weaponScale ?? 1);

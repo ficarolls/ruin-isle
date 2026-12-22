@@ -14,7 +14,7 @@ import { makeBushes } from './bushes.js';
 import { makeSecrets } from './secrets.js';
 import { makeLife } from './life.js';
 
-export const files = ['ruins', 'raider'];
+export const files = ['ruins', 'raider', 'cloak'];
 // The pause between waves outlasts the corpses, and the court clears the field.
 export const foes = { blob: 3, raider: 1, tusker: 1, warden: 1 };
 const warden = enemy => enemy.type === 'warden';
@@ -39,7 +39,7 @@ function picture(name, ticks, at, to, lens = 48) {
   return { run, at, to, lens };
 }
 
-export async function build(kit, { ruins: file }, breathe) {
+export async function build(kit, { ruins: file, cloak: cloakFile }, breathe) {
   const { shared, renderer, toon, effects } = kit;
   const group = new THREE.Group(), landscape = await makeWorldTexture(breathe);
   const { texture, heights, grassAt } = landscape;
@@ -53,7 +53,7 @@ export async function build(kit, { ruins: file }, breathe) {
   const floor = await makeGround(heights, grass.uCut, breathe, kit.phone);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
   const islands = await makeFarIslands(toon, breathe, kit.phone), sea = makeSea(), sky = makeSky(renderer, mood, kit.phone);
-  const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
+  const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit, cloakFile);
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
   const secrets = makeSecrets(kit, ruins.secrets);

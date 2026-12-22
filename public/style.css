@@ -103,13 +103,19 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 #caption.said #caption-said { animation: voice 640ms 90ms cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes voice { from { opacity: 0; translate: 0 7px; } }
 @media (prefers-reduced-motion: reduce) { @keyframes voice { from { opacity: 0; } } }
-body:not([data-device="touch"]):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 172px); }
+/* With a boss bar the line sits right on it, under the hero's feet; a lesson gives way and waits, the Dawn stands above. */
+body:not([data-device="touch"]):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 42px); }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #hint { visibility: hidden; }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { bottom: calc(var(--bottom) + 150px); }
 /* A scene's bars: the line sits low, over the lower bar. */
 .scene #caption { bottom: max(4px, calc(9vh - 52px)); }
 /* A tall phone: above the thumbs, across the screen. */
 [data-device="touch"] #caption { bottom: calc(var(--bottom) + 190px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
-[data-device="touch"] #caption-said { font-size: 20px; }
-[data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 21px; }
+[data-device="touch"] #caption-said { font-size: 22px; }
+[data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }
+[data-device="touch"] #caption-who { font-size: 15px; }
+/* On a wide phone's shore there are no thumbs: the line stands low on the right, clear of the boy on the sand. */
+@media (orientation: landscape) { [data-device="touch"][data-state="shore"] #caption { left: auto; right: var(--right); translate: 0 0; max-width: 46vw; } }
 /* A wide phone has no room for the lesson between the top and the boss bar: it stands under the bar. */
 @media (orientation: landscape) { [data-device="touch"] #boss:not([hidden]) ~ #hint { top: calc(var(--top) + 140px); } }
 /* A wide phone: low, in the room left of the thumbs. */
