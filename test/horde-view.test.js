@@ -99,9 +99,14 @@ test('a full third wave fills the instances, and the dead leave them', () => {
   for (let i = 0; i < 90; i++) step(run, { x: 0, z: 0 });
   horde.update(run, 1, 1 / 60);
   assert.equal(horde.mesh.count, 24);
-  run.enemies = run.enemies.slice(0, 5);
+  // The burned stay drawn while they turn to ash, then leave with their bodies.
+  for (const e of run.enemies.slice(5)) Object.assign(e, { hp: 0, state: 'dead', stateTick: 0, stateTicks: 40 });
   horde.update(run, 1, 1 / 60);
-  assert.equal(horde.mesh.count, 5);
+  assert.equal(horde.mesh.count, 24);
+  for (let i = 0; i < 45; i++) step(run, { x: 0, z: 0 });
+  horde.update(run, 1, 1 / 60);
+  assert.equal(horde.mesh.count, run.enemies.length);
+  assert.ok(run.enemies.length <= 5);
 });
 
 test('a whole wave burned at once fits the shared particle pool', () => {

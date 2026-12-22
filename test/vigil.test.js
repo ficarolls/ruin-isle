@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFlow, next } from '../src/app/flow.js';
 import { addEnemy, crowdEscape, radians } from '../src/enemies.js';
-import { createRun, step } from '../src/sim.js';
+import { checkpoint, createRun, step } from '../src/sim.js';
+import { commitSave } from '../src/app/save.js';
 import { TUNING } from '../src/tuning.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE } from '../src/levels/vigil/land.js';
@@ -40,6 +41,10 @@ test('the first launch still opens the old temple, and the vigil opens only by i
 
 test('the vigil has its five steps and keeps nothing in a save', () => {
   assert.deepEqual(LEVELS.vigil.steps, ['bridge', 'horde', 'colossus', 'king', 'fall']);
+  // A checkpoint of the vigil is not one Continue could restore: the save keeps none of it.
+  const memory = new Map(), storage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k) };
+  const intent = commitSave(storage, { seen: false, checkpoint: null }, { checkpoint: checkpoint(createRun({ level: 'vigil', step: 'horde' })) });
+  assert.equal(intent.checkpoint, null);
   assert.equal(LEVELS.vigil.prologue, true);
   assert.equal(LEVELS.temple.prologue, true);
   assert.ok(!LEVELS.meadow.prologue);
@@ -68,7 +73,7 @@ test('a husk falls to one blow of the burning sword, a soldier to the whole chai
     run.story.waveEnd = Infinity;
     placeHero(run, 0, 4);
     const e = addEnemy(run, type, { x: 0, z: 2.6 }, 'move', []);
-    e.avoidUntil = Infinity;                                 // it holds still and does not strike
+    e.avoidUntil = Infinity;                                 // it never strikes back (it steps aside instead)
     let landed = 0;
     for (let t = 0; t < 400 && e.hp; t++) {
       const events = step(run, { ...idle, strike: t % 12 < 2 });
@@ -109,6 +114,9 @@ test('a hero ringed at the balustrade gets no blow without a way out', () => {
   // Without the bodies, a second blow still to land where the hero would go closes that way too.
   run.enemies = [];
   run.marks = [{ kind: 'circle', x: hero.x, z: hero.z, r: 3, total: 54, due: run.tick + 54, done: false }];
+  assert.equal(crowdEscape(run, [blow]), false);
+  // An older blow that lands before the hero could even react is met where he stands: no second blow on top of it.
+  run.marks = [{ kind: 'circle', x: hero.x, z: hero.z, r: 1, total: 54, due: run.tick + 10, done: false }];
   assert.equal(crowdEscape(run, [blow]), false);
 });
 

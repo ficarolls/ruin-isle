@@ -6,7 +6,6 @@ import { ground, SQUARE, start } from './land.js';
 // colossus, king and fall are short passages until their own work fills them.
 const steps = ['bridge', 'horde', 'colossus', 'king', 'fall'];
 export const POWERS = ['hammer', 'spear', 'dawn', 'fire'];
-const CROWD = ['husk', 'soldier'];
 
 /** Every field of the story, full for any step a run may begin at: the parts of the prologue share it. */
 function fresh(step) {
@@ -15,7 +14,9 @@ function fresh(step) {
     wave: 0, waveAt: null, waveEnd: null,
     // The Keeper's four powers, the charge of the Dawn (0 to 1), the four pillars of light (0 to 1 each).
     powers: Object.fromEntries(POWERS.map(name => [name, !spent])),
-    charge: 0, pillars: POWERS.map(() => spent ? 0 : 1)
+    charge: 0, pillars: POWERS.map(() => spent ? 0 : 1),
+    // The Keeper's sword burns until the King breaks it.
+    sword: spent ? 'broken' : 'burning'
   };
 }
 
@@ -33,13 +34,14 @@ function spots(run, count) {
 function startWave(run, index, events) {
   const { story, tuning } = run, size = tuning.vigil.waves[index - 1], count = size.husk + size.soldier;
   Object.assign(story, { wave: index, waveAt: null, waveEnd: run.tick + tuning.vigil.wave });
-  // Soldiers stand apart in the ring, so they come at the hero from different sides.
-  const soldiers = new Set(Array.from({ length: size.soldier }, (_, i) => Math.floor((i + .5) * count / size.soldier)));
-  spots(run, count).forEach((point, i) => addEnemy(run, soldiers.has(i) ? 'soldier' : 'husk', point, 'spawn', events));
+  // Soldiers stand apart on the outer ring, so they come at the hero from different sides.
+  const points = spots(run, count), outer = Math.min(points.length, 12);
+  const soldiers = new Set(Array.from({ length: size.soldier }, (_, i) => Math.floor((i + .25) * outer / size.soldier)));
+  points.forEach((point, i) => addEnemy(run, soldiers.has(i) ? 'soldier' : 'husk', point, 'spawn', events));
   events.push({ type: 'horde', index, count });
 }
 
-const crowd = run => run.enemies.filter(e => CROWD.includes(e.type));
+const crowd = run => run.enemies.filter(e => run.tuning[e.type].crowd);
 
 /** The statues' bowls flare when a wave has lived its time: the fire burns every shade still standing. */
 function flare(run, events) {
@@ -50,8 +52,9 @@ function flare(run, events) {
 function horde(run, events) {
   const { story, tuning } = run, spec = tuning.vigil;
   if (story.waveAt === null) {
-    if (run.tick >= story.waveEnd && crowd(run).some(e => e.hp)) flare(run, events);
-    else if (crowd(run).every(e => !e.hp)) events.push({ type: 'waveClear', index: story.wave });
+    const standing = crowd(run).some(e => e.hp);
+    if (standing && run.tick >= story.waveEnd) flare(run, events);
+    else if (!standing) events.push({ type: 'waveClear', index: story.wave });
     else return;
     story.waveAt = run.tick + spec.pause;
     story.waveEnd = null;
@@ -91,7 +94,7 @@ function update(run, events) {
 
 export const vigil = {
   name: 'vigil', steps, prologue: true, unfinished: true,
-  rules: { jump: true, hearts: false, fire: true, push: 1.1, crowd: true }, ...ground, start, setup, update,
+  rules: { jump: true, hearts: false, fire: true, push: 1.1 }, ...ground, start, setup, update,
   // No card can be won here, and nothing of it is saved.
   kept: ({ cards }) => cards.length ? null : {}
 };

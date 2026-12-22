@@ -263,6 +263,11 @@ def archive_file(info):
     return info
 
 
+def baseline_key(device):
+    """Each route keeps its own baselines: a horde run never replaces the first launch's."""
+    return device if ROUTE['name'] == 'first' else f"{device}@{ROUTE['name']}"
+
+
 def compare(result, previous):
     if not result.get('valid'):
         return False, ''
@@ -288,7 +293,7 @@ def keep(results, previous):
               'longest', 'screenHz', 'coldMs', 'picture', 'slow')
     date = datetime.now(timezone.utc).date().isoformat()
     for result in results:
-        previous[result['device']] = dict(date=date, head=head, **{name: result[name] for name in fields})
+        previous[baseline_key(result['device'])] = dict(date=date, head=head, **{name: result[name] for name in fields})
     temporary = BASELINE.with_suffix('.tmp')
     temporary.write_text(json.dumps(previous, indent=2) + '\n', encoding='utf-8')
     temporary.replace(BASELINE)
@@ -339,7 +344,7 @@ def main():
         if not remote:
             previous = json.loads(BASELINE.read_text(encoding='utf-8')) if BASELINE.exists() else {}
             for result in results:
-                bad, result['baseline'] = compare(result, previous.get(result['device']))
+                bad, result['baseline'] = compare(result, previous.get(baseline_key(result['device'])))
                 failed |= bad
             if args.keep and all(result.get('valid') for result in results):
                 keep(results, previous)

@@ -96,17 +96,20 @@ float gone = vnoise(vAt.xy * 7. + vAt.z * 5.); if (gone < vLife.x) discard;
 outgoingLight += vec3(.85, .38, 1.7) * smoothstep(vLife.x + .14, vLife.x, gone) * step(.001, vLife.x) * 2.;
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), vLife.y);`;
 
-/** One shade's clip and how far into it (0 to 1), from its state in the run; null for the looping walk and idle. */
-function moment(e, t) {
+/**
+ * One shade's clip and how far into it (0 to 1) from its state in the run, written into `out`; false for the looping
+ * walk and idle. A blow is one sweep of the Strike clip: the warning up to STRIKE, the landing and the recovery after it.
+ */
+function moment(e, t, out) {
   const k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
   switch (e.state) {
-    case 'spawn': return ['Rise', k];
-    case 'tell': return ['Strike', k * STRIKE];
-    case 'strike': return ['Strike', STRIKE + Math.min(1, t / 14) * (1 - STRIKE) * .5];
-    case 'recover': return ['Strike', STRIKE + (1 - STRIKE) * (.5 + .5 * k)];
-    case 'flinch': return ['Hit', k];
-    case 'dead': return ['Die', Math.min(1, k * 1.6) * .8];
-    default: return null;
+    case 'spawn': out.clip = 'Rise'; out.at = k; return true;
+    case 'tell': out.clip = 'Strike'; out.at = k * STRIKE; return true;
+    case 'strike': out.clip = 'Strike'; out.at = STRIKE; return true;
+    case 'recover': out.clip = 'Strike'; out.at = STRIKE + (1 - STRIKE) * k; return true;
+    case 'flinch': out.clip = 'Hit'; out.at = k; return true;
+    case 'dead': out.clip = 'Die'; out.at = Math.min(1, k * 1.6) * .8; return true;
+    default: return false;
   }
 }
 
@@ -138,10 +141,15 @@ export function makeHorde(file, count, ground) {
 
   const shown = new Map(), matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const at = new THREE.Vector3(), scale = new THREE.Vector3();
-  function row(name, seconds, loop) {
+  const once = { clip: '', at: 0 };
+  /** Writes the two baked frames round a moment of a clip, and how far between them, into slot n. */
+  function place(n, name, seconds, loop, s) {
     const clip = clips[name], span = clip.frames - 1, f = Math.max(0, seconds) * FPS;
     const whole = loop ? f % Math.max(1, span) : Math.min(f, span), a = Math.floor(whole);
-    return [clip.row + a, clip.row + Math.min(a + 1, span), whole - a];
+    s.row = clip.row + a;
+    frames[n * 4] = s.row;
+    frames[n * 4 + 1] = clip.row + Math.min(a + 1, span);
+    blends[n * 2] = whole - a;
   }
   return {
     mesh, texture: baked.texture, clips,
@@ -152,26 +160,22 @@ export function makeHorde(file, count, ground) {
         if (!CROWD.includes(e.type) || n >= count) continue;
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix), goal = Math.atan2(e.fx, e.fz);
         let s = shown.get(e.id);
-        if (!s) shown.set(e.id, s = { yaw: goal, flash: 0, loop: (e.id * .37) % 1, clip: null, from: null, last: null, fade: 0, tick: 0 });
+        if (!s) shown.set(e.id, s = { yaw: goal, flash: 0, loop: (e.id * .37) % 1, clip: null, from: -1, row: 0, fade: 0, tick: 0, phase: (e.id * .618034) % 1 });
         s.tick = run.tick;
         s.yaw += Math.atan2(Math.sin(goal - s.yaw), Math.cos(goal - s.yaw)) * (1 - Math.exp(-13 * dt));
         s.flash = ease(s.flash, e.flash < 4 ? .9 : 0, e.flash < 4 ? 60 : 20, dt);
         const pace = Math.hypot(e.x - e.px, e.z - e.pz) * 60, walking = e.state === 'move' && pace > .3;
-        const once = moment(e, e.stateTick + mix), clip = once ? once[0] : walking ? 'Walk' : 'Idle';
+        const played = moment(e, e.stateTick + mix, once), clip = played ? once.clip : walking ? 'Walk' : 'Idle';
         s.loop += dt * (walking ? pace / STRIDE : 1);
         if (clip !== s.clip) {
           // A new clip fades in over a moment from where the old one stood.
-          s.from = s.last;
+          s.from = s.clip ? s.row : -1;
           s.clip = clip;
-          s.fade = s.from ? 1 : 0;
+          s.fade = s.from < 0 ? 0 : 1;
         }
-        const now = once ? row(clip, once[1] * clips[clip].seconds, false) : row(clip, s.loop, true);
-        s.last = now;
+        place(n, clip, played ? once.at * clips[clip].seconds : s.loop, !played, s);
         s.fade = Math.max(0, s.fade - dt / .12);
-        frames[n * 4] = now[0];
-        frames[n * 4 + 1] = now[1];
-        frames[n * 4 + 2] = s.from ? s.from[0] : now[0];
-        blends[n * 2] = now[2];
+        frames[n * 4 + 2] = s.from < 0 ? s.row : s.from;
         blends[n * 2 + 1] = s.fade;
         const k = e.stateTicks ? (e.stateTick + mix) / e.stateTicks : 0, size = SIZE[e.type];
         at.set(x, ground(x, z) ?? 0, z);
@@ -179,7 +183,7 @@ export function makeHorde(file, count, ground) {
         mesh.setMatrixAt(n, matrix);
         life[n * 4] = e.state === 'dead' ? smoothstep(.35, 1, k) * 1.05 : 0;
         life[n * 4 + 1] = s.flash;
-        life[n * 4 + 2] = (e.id * .618034) % 1;
+        life[n * 4 + 2] = s.phase;
         life[n * 4 + 3] = e.state === 'tell' ? .8 * Math.min(1, k * 2) : 0;
         n++;
       }

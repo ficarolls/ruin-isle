@@ -2,7 +2,7 @@ import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { SPOTS } from '../levels/temple/land.js';
-import { distance, rayDisc, touches } from '../enemies.js';
+import { body, distance, rayDisc, touches } from '../enemies.js';
 import { goalOf } from './places.js';
 
 const hours = [12, 1.5, 3, 4.5, 6, 7.5, 9, 10.5];
@@ -19,7 +19,7 @@ const behavior = {
   strike: 'attacking now', recover: 'recovering', flinch: 'staggered', tired: 'tired, open to attack', dizzy: 'dizzy after a crash',
   roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten'
 };
-const moves = { blob: 'hop', raider: 'slash', shade: 'slash', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow',
+const moves = { blob: 'hop', raider: 'slash', shade: 'slash', husk: 'claw', soldier: 'claw', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow',
   rake: 'right claw', back: 'left claw', crush: 'both fists', leap: 'leap', rush: 'rush as smoke', breath: 'fire breath', pillars: 'four pillars of fire' };
 
 function freeWay(run, yaw, h, far = 8) {
@@ -32,6 +32,11 @@ function freeWay(run, yaw, h, far = 8) {
   for (const solid of solids) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, solid, solid.r + r);
     if (d < limit) { limit = d; reason = solid.name ?? (Object.hasOwn(solid, 'id') ? 'bush (the sword cuts it)' : 'obstacle'); }
+  }
+  // The vigil's crowd stands in the way as the sim's exit check sees it.
+  for (const e of run.enemies) if (e.ring !== undefined && body(e)) {
+    const d = rayDisc(hero.x, hero.z, dx, dz, far, e, e.radius + r);
+    if (d < limit) { limit = d; reason = `${e.type} #${e.id}`; }
   }
   for (let d = Math.min(.1, limit); d > 0 && d <= limit; d = Math.min(d + .1, limit)) {
     const p = point(hero, dx, dz, d);
@@ -150,7 +155,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
       return `${shape} ${at} ${where(hero, m, yaw)} ${when}: ${inside ? 'YOU ARE IN IT; ' + escape(run, m, yaw, ways, marks) : 'you are outside'}`;
     });
     const reach = distance(hero, e) <= run.tuning.sword.reach + e.radius ? ', in sword reach' : '';
-    return `#${e.id} ${e.type}, ${where(hero, e, yaw)}${reach}, ${e.hp} HP, ${behavior[e.state] ?? e.state}${e.move || e.state === 'tell' ? ' (' + (moves[e.move ?? e.type] ?? e.move ?? e.type) + ')' : ''}${warnings.length ? ' - ' + warnings.join(' | ') : ''}`;
+    return `#${e.id} ${e.type}, ${where(hero, e, yaw)}${reach}, ${e.hp} HP, ${e.circling && e.state === 'move' ? 'circling you' : behavior[e.state] ?? e.state}${e.move || e.state === 'tell' ? ' (' + (moves[e.move ?? e.type] ?? e.move ?? e.type) + ')' : ''}${warnings.length ? ' - ' + warnings.join(' | ') : ''}`;
   });
   const paths = [...ways].map(([h, w]) => `${clock(h).replace(" o'clock", '')} ${gap(w.length)}${w.length < 8 ? ' to ' + w.reason : '+'}`);
   const story = storyText(run, yaw);

@@ -22,7 +22,7 @@ export function rank(name, { surface = 'Grass', area = 'meadow', wanted } = {}) 
   if (layers.includes(name)) return early.length + .5;   // a recorded layer, heard as soon as it is ready
   if (name === 'dash') return early.length + 1;
   if (SCENES[wanted]?.parts[name]) return 100;
-  if (area === 'temple') return temple.test(name) ? 200 : 300;
+  if (area === 'temple' || area === 'vigil') return temple.test(name) ? 200 : 300;
   if (/^(tell|strike)/.test(name)) return 199;
   if (wild.has(name)) return 199.5;
   if (meadow.has(name)) return 200;

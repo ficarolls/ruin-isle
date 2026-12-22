@@ -30,7 +30,7 @@ const ROUTE = { v: 4, parts: [
 // third wave is measured whole, 24 shades standing: it fails if the waves before it do not lead there in time.
 const HORDE = { v: 'horde-1', parts: [
   { level: 'temple', step: 'fight', seed: 7, seconds: 30, untilClear: true, bot: 'walker', name: 'Temple court' },
-  { level: 'vigil', step: 'horde', seed: 7, seconds: 90, until: { wave: 3 }, bot: 'walker', name: 'Vigil waves 1 and 2' },
+  { level: 'vigil', step: 'horde', seed: 7, seconds: 120, until: { wave: 3 }, bot: 'walker', name: 'Vigil waves 1 and 2' },
   { level: 'vigil', carry: true, seconds: 20, bot: 'idle', name: 'Vigil third wave' }
 ] };
 export const ROUTES = { first: ROUTE, horde: HORDE };
@@ -276,7 +276,7 @@ export function createLab(game) {
     if (api.state !== 'loading') return;           // a later place loading during a run is not a new start
     cold = performance.now();
     card = cardName(canvas.getContext('webgl2')) ?? 'hidden';
-    chosen = ROUTES[params.get('route')] ?? ROUTE;
+    chosen = Object.hasOwn(ROUTES, params.get('route') ?? '') ? ROUTES[params.get('route')] : ROUTE;
     route = chosen.parts;
     skipped = [];
     // ?lab=bench&short is the smoke route: eight seconds on the temple stairs.

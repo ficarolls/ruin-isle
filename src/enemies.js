@@ -102,7 +102,7 @@ export function damage(run, e, amount, events, fire) {
 }
 
 export function flinch(run, e, fx, fz, events) {
-  if (!['blob', 'raider', 'shade', 'husk', 'soldier'].includes(e.type) || run.tick < e.flinchAt ||
+  if (!['blob', 'raider', 'shade'].includes(e.type) && !run.tuning[e.type].crowd || run.tick < e.flinchAt ||
     e.state === 'tell' && e.protectedTell) return;
   const { flinch, flinchGap, push } = run.tuning.enemy;
   if (e.state === 'tell') e.protectedTell = true;
@@ -181,16 +181,19 @@ function hasEscape(run, marks, reaction = 34, roll = false) {
 }
 
 /**
- * The crowd's exit: walking away after the reaction time must clear this blow and every other one still to land,
- * round the bodies of the crowd and along the balustrade.
+ * The crowd's exit: walking away after the reaction time must clear this blow and every other one still to land, round
+ * the bodies of the crowd and along the balustrade. A blow that lands before the hero could react is met where he stands.
  */
 export function crowdEscape(run, marks, reaction = 34) {
   const { hero, tuning } = run, radius = tuning.hero.radius, ground = groundOf(run);
-  const blows = [...marks.map(mark => ({ mark, at: mark.total })),
-    ...run.marks.filter(mark => !mark.done && mark.due - run.tick >= reaction).map(mark => ({ mark, at: mark.due - run.tick }))];
+  const blows = marks.map(mark => ({ mark, at: mark.total - reaction }));
+  for (const mark of run.marks) if (!mark.done && mark.due > run.tick) blows.push({ mark, at: Math.max(0, mark.due - run.tick - reaction) });
   if (!blows.some(({ mark }) => touches(mark, hero, radius))) return true;
-  const solids = [...run.solids, ...run.enemies.filter(body).map(e => ({ ...position(e), r: e.radius }))];
-  const last = Math.max(...blows.map(blow => blow.at)) - reaction;
+  const bodies = run.enemies.filter(body).map(e => ({ ...position(e), r: e.radius }));
+  const solids = [...run.solids, ...bodies];
+  // Settling round many discs can leave a little overlap: a way that ends inside a body is not a way.
+  const inside = point => bodies.some(b => distance(point, b) < b.r + radius - .02);
+  const last = Math.max(...blows.map(blow => blow.at));
   for (let i = 0; i < 16; i++) {
     const point = position(hero), angle = i * Math.PI / 8;
     let clear = true;
@@ -198,9 +201,9 @@ export function crowdEscape(run, marks, reaction = 34) {
       if (tick) {
         const speed = tuning.hero.speed / 60 * Math.min((tick - .5) / tuning.hero.ramp, 1);
         ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
-        if (ground.hole(point.x, point.z, run)) clear = false;
+        if (ground.hole(point.x, point.z, run) || inside(point)) clear = false;
       }
-      for (const { mark, at } of blows) if (at - reaction === tick && touches(mark, point, radius)) clear = false;
+      for (const { mark, at } of blows) if (at === tick && touches(mark, point, radius)) clear = false;
     }
     if (clear) return true;
   }
@@ -210,15 +213,23 @@ export function crowdEscape(run, marks, reaction = 34) {
 /** Where a shade of the crowd circles: its own distance in the ring and its own way round. */
 function crowdOf(run, e) {
   const [near, far] = run.tuning[e.type].ring;
-  return { ring: near + (far - near) * ((e.id * .618034) % 1), side: e.id % 2 ? 1 : -1, circling: false };
+  return { ring: near + (far - near) * ((e.id * .618034) % 1), side: e.id % 2 ? 1 : -1, turnAt: 0, circling: false };
 }
 
-/** Strikers are the nearest shades, two at most with those already striking; the rest keep their ring. */
+/**
+ * Two shades of the crowd attack at most: a blow from its warning to the end of its recovery is one attack. Free slots
+ * go to the nearest shades that stand ready; the rest keep their ring.
+ */
 function strikers(run) {
-  const crowd = run.enemies.filter(e => e.ring !== undefined && body(e));
-  const slots = 2 - crowd.filter(e => e.state === 'tell' || e.state === 'strike').length;
-  return new Set(crowd.filter(e => e.state !== 'tell' && e.state !== 'strike')
-    .sort((a, b) => distance(a, run.hero) - distance(b, run.hero) || a.id - b.id).slice(0, Math.max(0, slots)));
+  let busy = 0;
+  const ready = [];
+  for (const e of run.enemies) {
+    if (e.ring === undefined || !body(e)) continue;
+    if (e.state === 'tell' || e.state === 'strike' || e.state === 'recover') busy++;
+    else if (e.state === 'move') ready.push(e);
+  }
+  ready.sort((a, b) => distance(a, run.hero) - distance(b, run.hero) || a.id - b.id);
+  return new Set(ready.slice(0, Math.max(0, 2 - busy)));
 }
 
 function circle(run, e, gap) {
@@ -235,8 +246,11 @@ function circle(run, e, gap) {
   }
   const length = Math.hypot(dx, dz) || 1;
   moveEnemy(run, e, dx / length * speed, dz / length * speed);
-  // A wall or the balustrade turns it round.
-  if (e.hit) e.side = -e.side;
+  // A wall or the balustrade turns it round, now and then: pressed against one it slides along it instead.
+  if (e.hit && run.tick >= e.turnAt) {
+    e.side = -e.side;
+    e.turnAt = run.tick + 90;
+  }
   e.circling = true;
 }
 
@@ -250,8 +264,9 @@ function reserve(run, requests, events) {
     const marks = warning(run, e), impact = run.tick + marks[0].total;
     if (impact - run.lastImpact < gap || reserved.some(other => Math.abs(other.impact - impact) < gap)) continue;
     const shadow = e.type === 'shadow';
-    const free = e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow);
-    if (!marks[0].low && !marks[0].forced && !free) {
+    const free = marks[0].low || marks[0].forced ||
+      (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow));
+    if (!free) {
       e.avoidUntil = run.tick + 18;
       if (shadow) refused(e);
       continue;

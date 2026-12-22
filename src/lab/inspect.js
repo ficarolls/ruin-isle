@@ -400,13 +400,16 @@ export function createInspector(run) {
         since = { tick, progress: 0 };
         busy.set(e.id, since);
       }
-      // A shade of the crowd that keeps its ring round the hero is busy too, as long as it moves.
-      if (e.circling && distance({ x: e.px, z: e.pz }, e) > 1e-3) since.progress = Infinity;
-      else if (e.x !== e.px || e.z !== e.pz) since.progress += distance({ x: e.px, z: e.pz }, run.hero) - distance(e, run.hero);
-      if (since.progress > SEPARATION) Object.assign(since, { tick, progress: 0 });
+      // A shade of the crowd that keeps its ring round the hero is busy too, as long as it gets somewhere: a shade that
+      // only shakes on one spot is not.
+      if (e.circling) {
+        since.from ??= { x: e.x, z: e.z };
+        if (distance(since.from, e) > 4 * SEPARATION) since.progress = Infinity;
+      } else if (e.x !== e.px || e.z !== e.pz) since.progress += distance({ x: e.px, z: e.pz }, run.hero) - distance(e, run.hero);
+      if (since.progress > SEPARATION) Object.assign(since, { tick, progress: 0, from: null });
       else if (tick - since.tick >= BUSY) {
         if (canReach(run, e)) fault('busy', e.id, `${e.type} made no progress for 6 seconds`);
-        Object.assign(since, { tick, progress: 0 });
+        Object.assign(since, { tick, progress: 0, from: null });
       }
     }
     for (const id of statesBefore.keys()) if (!after.has(id)) busy.delete(id);

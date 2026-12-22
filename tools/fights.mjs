@@ -41,7 +41,7 @@ function options(args) {
   if (selected) opts.fights = selected.filter(name => Object.hasOwn(FIGHTS, name));
   opts.levels = selected?.filter(name => Object.hasOwn(LEVELS, name)) ?? [];
   // A place still being built plays its fights only; the whole of it is played once it is done, or when named.
-  if ((!selected && !levelBots) || allLevels) opts.levels = Object.keys(LEVELS).filter(name => !LEVELS[name].unfinished);
+  if ((!selected && !levelBots) || allLevels) opts.levels = Object.keys(LEVELS).filter(name => !LEVELS[name].unfinished || selected?.includes(name));
   opts.levelBots = levelBots ?? travelling;
   opts.namedBots = Boolean(levelBots);
   if (opts.quick && !opts.explicitSeeds) opts.seedCount = 3;
