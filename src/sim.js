@@ -628,7 +628,74 @@ function takeHearts(run, events) {
   });
 }
 
+/**
+ * The step of the isle, in the order of build.md: each phase is one named function `(run, at)`, run in this order.
+ * `at` carries what one phase leaves for the next: the input, the events, whether a swing became active, a landing.
+ * A phase that returns false ends the step there. Phases of other owners come from the level's `phases`, by name.
+ * Old places keep their own order in `step` below.
+ */
+export const ISLE_STEP = ['input', 'carry', 'hero', 'foes', 'heroBlows', 'toys', 'foeBlows', 'harm', 'parts', 'marks'];
+const fromLevel = name => (run, at) => levelOf(run).phases?.[name]?.(run, at);
+export const ISLE_PHASES = {
+  input(run, at) {
+    if (run.status === 'play') readButtons(run, at.input);
+    if (run.status === 'play') dropMove(run, at.events);
+    if (run.freeze > 0) { run.freeze--; return false; }
+    run.tick++;
+    run.stats.ticks++;
+    run.stepTick++;
+    for (const name of Object.keys(run.gateTick)) run.gateTick[name]++;
+  },
+  carry: fromLevel('carry'),
+  hero(run, at) {
+    const { hero } = run;
+    if (hero.immune) hero.immune--;
+    if (hero.dashCooldown) hero.dashCooldown--;
+    Object.assign(hero, { px: hero.x, pz: hero.z, py: hero.y });
+    if (hero.state === 'held') dropPresses(run);
+    at.firstActive = moveHero(run, at.input, at.events);
+    at.landed = moveVertical(run, at.events);
+    if (run.buffer.jump && !at.landed) run.buffer.jump--;
+    hero.vx = (hero.x - hero.px) / DT;
+    hero.vz = (hero.z - hero.pz) / DT;
+    if (run.status === 'play') hero.stateTick++;
+    keepSafe(run);
+    if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) backFromFall(run, at.events);
+  },
+  foes(run, at) {
+    moveEnemies(run, at.events);
+    run.solids = levelOf(run).solids?.(run) ?? [];
+    passBodies(run);
+  },
+  heroBlows(run, at) {
+    if (levelOf(run).phases?.heroBlows) return levelOf(run).phases.heroBlows(run, at);
+    swordContact(run, at.firstActive, at.events);
+    cardContacts(run, at.events);
+  },
+  toys: fromLevel('toys'),
+  foeBlows(run, at) {
+    if (levelOf(run).phases?.foeBlows) return levelOf(run).phases.foeBlows(run, at);
+    enemyImpacts(run, (e, mark) => hurt(run, e, mark, at.events), at.events);
+    passBodies(run);
+  },
+  harm: fromLevel('harm'),
+  parts(run, at) {
+    takeHearts(run, at.events);
+    levelOf(run).update(run, at.events);
+    run.solids = levelOf(run).solids?.(run) ?? [];
+  },
+  marks: fromLevel('marks')
+};
+
+function stepIsle(run, input) {
+  const at = { input, events: [], firstActive: false, landed: false };
+  if (run.status === 'choosing' || run.status === 'won') return at.events;
+  for (const name of ISLE_STEP) if (ISLE_PHASES[name](run, at) === false) break;
+  return at.events;
+}
+
 export function step(run, input = {}) {
+  if (levelOf(run).isle) return stepIsle(run, input);
   const events = [];
   if (run.status === 'choosing' || run.status === 'won') return events;
   if (run.status === 'play') readButtons(run, input);
