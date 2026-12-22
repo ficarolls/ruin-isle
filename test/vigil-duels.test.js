@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
+import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, record } from '../src/arsenal.js';
@@ -14,6 +15,11 @@ import { createInspector } from '../src/lab/inspect.js';
 import { specOf } from '../src/shadow.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { makeShadow } from '../src/view/shadow.js';
+import { makeColossus } from '../src/view/colossus.js';
+import { makeFoes } from '../src/view/foes.js';
+import { awake, GUARDIAN, STATUES } from '../src/levels/vigil/land.js';
+import { layStatues, makeFightCracks } from '../src/view/stages/vigil/state.js';
+import { camera as vigilCamera, pillarFrame, vigilShot } from '../src/view/stages/vigil/camera.js';
 
 const make = name => createRun({ level: 'vigil', step: name, seed: 7 });
 const update = (run, events = []) => { LEVELS.vigil.update(run, events); return events; };
@@ -396,16 +402,132 @@ test('the King lights one rib fire per power taken', async () => {
   bytes.writeUInt32LE(bytes.length, 8);
   bytes.writeUInt32LE(Buffer.byteLength(json), 12);
   const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-  const king = makeShadow(model, () => 0), run = quietKing(), enemy = foe(run);
+  const weapon = { mesh: new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1)), axis: new THREE.Vector3(0, 1, 0), head: new THREE.Vector3(0, .7, 0) };
+  const king = makeShadow(model, () => 0, () => {}, weapon), run = quietKing(), enemy = foe(run);
   const flames = king.world.children[0].geometry.getAttribute('aAt');
   for (let taken = 0; taken <= POWERS.length; taken++) {
     king.update(enemy, 1 / 60, 0, run);
     assert.equal([0, 1, 2, 3].filter(i => flames.getW(i) > 0).length, taken);
     if (taken < POWERS.length) run.story.powers[POWERS[taken]] = false;
   }
+  Object.assign(enemy, { state: 'catch', stateTicks: 70 });
+  const caught = king.world.children.find(o => o.geometry === weapon.mesh.geometry);
+  king.update(enemy, 1 / 60, 30, run);
+  assert.equal(caught.visible, true);
+  assert.ok(caught.position.toArray().every(Number.isFinite));
+  king.update(enemy, 1 / 60, 65, run);
+  assert.equal(caught.visible, false);
+  Object.assign(enemy, { state: 'tell', move: 'last', stateTicks: 60 });
+  king.update(enemy, 1 / 60, 30, run);
+  assert.ok(king.uniforms.uLast.value > 1);
 });
 
 test('the King takes the powers in the arsenal\'s order', async () => {
   const { TAKES } = await import('../src/shadow.js');
   assert.deepEqual(TAKES, POWERS);
+});
+
+test('the rooted guardian waits through its complete wake with no strikes or inspector faults', () => {
+  const run = make('colossus'), enemy = foe(run), inspector = createInspector(run);
+  assert.equal(enemy.rooted, true);
+  assert.deepEqual(position(enemy), position(GUARDIAN));
+  assert.equal(enemy.stateTicks, 270);
+  for (let i = 0; i < run.tuning.colossus.wake; i++) {
+    const events = step(run);
+    inspector.look(events);
+    assert.deepEqual(position(enemy), position(GUARDIAN));
+    assert.ok(!events.some(e => ['tell', 'strike'].includes(e.type)));
+  }
+  assert.deepEqual(inspector.faults, []);
+});
+
+const loadGuardian = async () => {
+  const file = await readFile(new URL('../public/guardian.glb', import.meta.url));
+  return new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
+};
+
+test('the guardian begins in its rig’s actual Kneel pose and each warning has its own outline', async () => {
+  const source = await loadGuardian(), view = makeColossus(source), run = make('colossus'), enemy = foe(run);
+  const rig = source.scene.getObjectByName('guardian_rig'), mixer = new THREE.AnimationMixer(rig);
+  mixer.clipAction(source.animations.find(c => c.name === 'Kneel')).play();
+  mixer.update(0);
+  view.update(enemy, 0, 0, run);
+  for (const key of ['Hips', 'Head', 'LeftArm', 'LeftLeg', 'RightHand']) {
+    const actual = view.bones[key], expected = rig.getObjectByName('mixamorig' + key);
+    assert.ok(actual.position.distanceTo(expected.position) < 1e-5, key);
+    assert.ok(actual.quaternion.clone().normalize().angleTo(expected.quaternion.clone().normalize()) < 1e-5, key);
+  }
+  assert.equal(view.group.getObjectByName('guardian_legs').visible, false);
+  const poses = [];
+  for (const move of ['fist', 'sweep', 'stomp']) {
+    Object.assign(enemy, { move, state: 'tell', stateTicks: 64, stateTick: 32 });
+    view.update(enemy, 1 / 60, 32, run);
+    poses.push(['Hips', 'RightHand', 'LeftHand', 'LeftLeg'].map(key => view.bones[key].getWorldPosition(new THREE.Vector3())));
+  }
+  for (let i = 0; i < poses.length; i++) for (let j = i + 1; j < poses.length; j++) {
+    assert.ok(poses[i].some((p, k) => p.distanceTo(poses[j][k]) > 1.5));
+  }
+});
+
+test('the still guardian gives its place to just one moving statue and the ruin remains after the body is removed', async () => {
+  const guardian = await loadGuardian();
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: { guardian }, ground: () => 0,
+    stage: { guardian: GUARDIAN } }, async () => {});
+  const statues = [...STATUES, GUARDIAN], eye = { x: 0, z: 0 }, index = statues.length - 1;
+  for (const name of ['horde', 'colossus', 'king', 'fall', 'horde']) {
+    const run = make(name);
+    run.enemies = run.enemies.filter(e => e.type === 'colossus');
+    view.update(run, 1, 1 / 60, 1 / 60);
+    const laid = layStatues(statues, eye, awake(run), index);
+    const still = Number([...laid.near, ...laid.far].includes(index));
+    const moving = view.group.children.filter(o => o.visible && o.getObjectByName('guardian_rig')).length;
+    assert.equal(still + moving, 1, name);
+  }
+});
+
+test('stomp cracks rise before both impacts, fade afterwards and disappear after cancellation', () => {
+  const run = make('colossus'), enemy = foe(run);
+  enemy.move = 'stomp';
+  run.marks = warning(run, enemy).map(m => ({ ...m, due: run.tick + m.total, enemyId: enemy.id }));
+  const cracks = Array.from({ length: 4 }, () => new THREE.Vector4()), picture = makeFightCracks(cracks);
+  picture.update(run);
+  const first = cracks[0].w;
+  advance(run, 32);
+  picture.update(run);
+  assert.ok(cracks[0].w > first && cracks[1].w > 0);
+  advance(run, 28);
+  const mark = run.marks.shift();
+  picture.event({ type: 'strike', enemyType: 'colossus', move: 'stomp', ...mark }, run);
+  picture.update(run);
+  assert.equal(cracks[1].w, 1);
+  run.marks.length = 0;
+  advance(run, 45);
+  picture.update(run);
+  assert.equal(cracks[0].w, .5);
+  advance(run, 45);
+  picture.update(run);
+  assert.ok(cracks.every(c => c.w === 0));
+});
+
+test('vigil cameras hold the two bosses and a King blow due within 60 ticks takes precedence over the pillars', () => {
+  const guardian = make('colossus');
+  assert.equal(vigilCamera.frame(guardian).foe, foe(guardian));
+  const run = quietKing(), king = foe(run);
+  const rig = { camera: { aspect: 1.8 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
+  const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
+  assert.equal(vigilCamera.frame(run).foe, king);
+  run.story.powers.hammer = false;
+  run.story.lossAt = run.tick;
+  advance(run, 20);
+  assert.ok(pillarFrame(run, king));
+  vigilShot(run, rig, hero, 1 / 60, false);
+  assert.ok(rig.shot.on > 0);
+  run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
+  assert.equal(pillarFrame(run, king), null);
+  vigilShot(run, rig, hero, 1 / 60, false);
+  assert.equal(rig.shot.on, 0);
+  run.marks[0].due++;
+  assert.ok(pillarFrame(run, king));
+  king.next = 'last';
+  assert.equal(pillarFrame(run, king), null);
 });

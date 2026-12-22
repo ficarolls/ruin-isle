@@ -634,6 +634,12 @@ export function makeEffects() {
           if (e.enemyType === 'warden' && e.move !== 'stones') { dust(e.x, y, e.z, 22, e.move === 'slam' ? 6.5 : 5, .9); this.stones(e.x, y, e.z, 12); }
           else if (e.enemyType === 'blob') dust(e.x, y, e.z, 7, 2.4, .35);
           else if (e.enemyType === 'shadow') this.blow(e, y);
+          else if (e.enemyType === 'colossus') {
+            const floor = stage.floor(e.x, e.z);
+            dust(e.x, floor, e.z, 26, 7, 1.05, SLATE);
+            this.stones(e.x, floor, e.z, 20);
+            sparks(e.x, floor + .2, e.z, 12, [.80, .36, 1.9], 6);
+          }
           break;
         case 'dim': {
           // A part of the sword's fire goes out: it leaves the blade as sparks and a breath of smoke.

@@ -249,7 +249,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
       nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects);
-      nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue }, breathe);
+      nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue,
+        stage: nextStage, effects, hammer: nextHero.hammer }, breathe);
     } catch (error) {
       const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
@@ -310,6 +311,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
     hero.update(run, at.x, at.y, at.z, dt, real, mix);
     foes.update(run, mix, dt, real, camera);
+    const last = run.level === 'vigil' && run.enemies.find(e => e.type === 'shadow' && e.move === 'last' && e.state === 'tell');
+    post.grade.uDoom.value = last ? Math.min(1, (last.stateTick + mix) / 22) : 0;
     const side = Math.sqrt(scale);
     frame.width = Math.max(1, Math.floor(tier.w * side));
     frame.tall = Math.max(1, Math.floor(tier.h * side));
@@ -705,7 +708,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'strike':
           if (e.enemyType === 'warden') rig.shake(e.move === 'stones' ? .4 : .75 * near);
           else if (e.enemyType === 'shadow') rig.shake(SHADOW_SHAKE[e.move] * near);
+          else if (e.enemyType === 'colossus') rig.shake((e.move === 'sweep' ? .65 : 1) * near);
           break;
+        case 'felled': rig.shake(.8); break;
         case 'roar': rig.shake(1.1); break;
         case 'kneel': rig.shake(.7); break;
         case 'slain': rig.shake(1.4); break;

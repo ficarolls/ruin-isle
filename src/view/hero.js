@@ -731,6 +731,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
 
   const hero = {
     group, world, bones, height, keeper: Boolean(keeper),
+    // The King catches a copy of the same forged hammer, with his own material.
+    hammer: arms.hammer,
     /** The weapon in the Keeper's hand now (null for the apprentice). */
     get weapon() { return shown; },
     /** Wears the cape or not. update() asks the run each picture (run.story.cape), so this is for still pictures and tests. */

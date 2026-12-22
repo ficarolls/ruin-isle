@@ -14,7 +14,7 @@ const CLIPS = { rake: 'Rake', back: 'Back', crush: 'Crush', leap: 'Leap', rush: 
 const WALK = .29 * 2 / 1.16 * TALL, RUN = .42 * 2 / .70 * TALL;
 
 const HEAD = /* glsl */`
-uniform float uHeat, uGone, uRage, uTall; uniform vec3 uFoot, uCore; uniform vec4 uCuts[3];
+uniform float uHeat, uGone, uRage, uTall, uLast; uniform vec3 uFoot, uCore; uniform vec4 uCuts[3];
 varying float vLoose;
 `;
 // Before the skin moves: x ahead, y up, the figure is 2 tall. The rags flutter, more the looser they hang.
@@ -39,6 +39,7 @@ glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHea
 // In its rage the skin splits: ember seams that crawl over the body.
 float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .10)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .07) - .5) * .5;
 glow += vec3(2.1, .42, .05) * smoothstep(.10, .015, seam) * uRage * (1. - bone) * (.55 + .45 * beat);
+glow += vec3(2.8, .63, .055) * uLast * (.24 + smoothstep(.10, .02, seam) * 1.4);
 glow += vec3(2.4, .66, .10) * smoothstep(.10, .0, smoke - eaten + .04) * step(.02, uGone) * min(1., uGone * 3.);
 for (int i = 0; i < 3; ++i) {
   vec4 cut = uCuts[i];
@@ -302,10 +303,10 @@ void main() {
 }
 
 /** `source` is the loaded shadow.glb. `world` holds what stays on the ground while the body moves on. */
-export function makeShadow(source, ground, cue = () => {}) {
+export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
   const group = new THREE.Group(), spin = new THREE.Group(), model = source.scene, world = new THREE.Group();
   const cuts = Array.from({ length: 3 }, () => new THREE.Vector4());
-  const uniforms = { uBurn: { value: 0 }, uGone: { value: 1 }, uHeat: { value: 0 }, uRage: { value: 0 }, uTall: { value: TALL },
+  const uniforms = { uBurn: { value: 0 }, uGone: { value: 1 }, uHeat: { value: 0 }, uRage: { value: 0 }, uTall: { value: TALL }, uLast: { value: 0 },
     uFoot: { value: group.position }, uCuts: { value: cuts }, uDrag: { value: new THREE.Vector3() }, uCore: { value: new THREE.Vector3() } };
   let body;
   model.traverse(o => { if (o.isSkinnedMesh) body = o; });
@@ -335,6 +336,32 @@ export function makeShadow(source, ground, cue = () => {}) {
   });
   const flames = makeFlames(), claws = makeClaws(), scorches = [makeScorch(), makeScorch()], wave = makeWave(), breath = makeBreath(), columns = makeColumns();
   world.add(flames.mesh, claws.mesh, wave.mesh, breath.mesh, columns.mesh, ...scorches.map(s => s.mesh));
+  const cooling = { value: 0 };
+  const caught = hammer && new THREE.Mesh(hammer.mesh.geometry, toon({
+    key: 'caught-hammer', head: 'uniform float uCooling; varying vec3 vTint; varying float vGlow;',
+    vertexHead: 'attribute vec3 aTint; attribute float aGlow;', vertex: 'vTint = aTint; vGlow = aGlow;',
+    uniforms: { uCooling: cooling },
+    albedo: 'diffuseColor.rgb = mix(vTint, vec3(.035,.023,.021), uCooling); glow += step(.5, vGlow) * mix(vTint * 3., vec3(1.5,.20,.025), uCooling) * (1. - uCooling * .85);'
+  }));
+  if (caught) { caught.frustumCulled = false; caught.visible = false; world.add(caught); }
+  const palm = new THREE.Vector3(), core = new THREE.Vector3(), start = new THREE.Vector3(), flow = new THREE.Vector3();
+  const target = new THREE.Vector3(), parentQ = new THREE.Quaternion(), deltaQ = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const fingers = [];
+  for (const finger of ['Index', 'Middle', 'Ring', 'Pinky']) for (const joint of [1, 2, 3]) {
+    const bone = bones['RightHand' + finger + joint];
+    if (bone) fingers.push({ bone, rest: bone.quaternion.clone() });
+  }
+  // Aim a limb towards a world-space point while keeping the clip's own twist.
+  function reach(name, point) {
+    const bone = bones[name];
+    bone.parent.getWorldQuaternion(parentQ);
+    target.copy(point).sub(bone.getWorldPosition(flow)).normalize().applyQuaternion(parentQ.invert());
+    deltaQ.setFromUnitVectors(flow.copy(up).applyQuaternion(bone.quaternion), target);
+    bone.quaternion.premultiply(deltaQ);
+    bone.updateMatrixWorld(true);
+  }
+  let lastLoss = null, crushed = false, lossClock = 0;
 
   const mixer = new THREE.AnimationMixer(model), actions = {};
   for (const clip of source.animations) {
@@ -371,6 +398,8 @@ export function makeShadow(source, ground, cue = () => {}) {
       uniforms.uGone.value = 1;
       columns.at.array.fill(9);
       shadowGlow.power = 0;
+      uniforms.uLast.value = 0;
+      lastLoss = null; crushed = false; lossClock = 0;
     },
     update(e, dt, t, run, camera) {
       const { state, move } = e, spec = run.tuning.shadow, k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
@@ -421,7 +450,7 @@ export function makeShadow(source, ground, cue = () => {}) {
         hot = .3 + swell(.2, .3, .86, 1, k) * 2.2; heart = hot * 1.2; mouth = swell(.22, .3, .8, .95, k);
         left = right = swell(.24, .34, .8, 1, k);
       } else if (state === 'catch') {
-        play('Back', Math.min(.6, k * .9), .12);
+        play('Back', .25 + .20 * smoothstep(0, .35, k), .08);
         right = hot = swell(0, .25, .72, 1, k) * 1.5;
       } else if (state === 'kneel') {
         play('Kneel', (t / 60 / 2) % 1, .28);
@@ -439,6 +468,9 @@ export function makeShadow(source, ground, cue = () => {}) {
           if (foot !== step) { step = foot; if (dt > 0) cue({ type: 'stomp', x: e.x, z: e.z, foot, fast: run_ }); }
         } else { beat = (beat + dt / 2.6) % 1; play('Idle', beat, .24); }
       }
+      const final = run.level === 'vigil' && move === 'last' && state === 'tell';
+      uniforms.uLast.value = final ? .7 + 1.8 * smoothstep(0, .75, k) : 0;
+      if (final) { hot += 2.6; heart += 2; left += 2; right += 2; }
       if (run.level === 'vigil') for (const mark of run.marks) if (mark.enemyId === e.id && !mark.done) {
         const glint = Math.max(0, 1 - Math.abs(mark.due - run.tick - GLINT) / 4);
         hot += glint * (move === 'last' ? 3 : 1.6);
@@ -446,6 +478,8 @@ export function makeShadow(source, ground, cue = () => {}) {
         if (HANDS[move]?.includes('R') || move === 'pillars') right += glint * 2;
         if (move === 'breath') mouth += glint * 2;
       }
+      // The hand can keep its curl for several pictures even when a clip does not animate the fingers.
+      if (state === 'catch') for (const { bone, rest } of fingers) bone.quaternion.copy(rest);
       mixer.update(dt);
 
       // Hits: the burning cut on the body, and the body gives way to it a little.
@@ -473,6 +507,67 @@ export function makeShadow(source, ground, cue = () => {}) {
 
       // What burns on it follows its bones.
       group.updateMatrixWorld(true);
+      if (state === 'catch') {
+        const raise = smoothstep(0, .33, k);
+        const fx = Math.sin(group.rotation.y), fz = Math.cos(group.rotation.y);
+        palm.set(group.position.x + fx * 1.45 - fz * .65, group.position.y + 3.25, group.position.z + fz * 1.45 + fx * .65);
+        // The hand reaches then closes, the hammer head held inside the claws.
+        if (raise > 0) {
+          const elbow = bones.RightForeArm.getWorldPosition(start).lerp(palm, raise * .58);
+          reach('RightArm', elbow);
+          reach('RightForeArm', palm);
+          const close = smoothstep(.28, .53, k);
+          for (const { bone, rest } of fingers) {
+            bone.quaternion.copy(rest);
+            bone.rotateZ(close * .6);
+          }
+          group.updateMatrixWorld(true);
+        }
+      }
+      if (caught) {
+        caught.visible = state === 'catch' && k < .86;
+        if (caught.visible) {
+          const fly = smoothstep(0, .32, k), palm = bones.RightHandMiddle1.getWorldPosition(spot);
+          start.set(run.hero.x, run.hero.y + 2.3, run.hero.z);
+          caught.position.lerpVectors(start, palm, fly);
+          caught.position.y += Math.sin(fly * Math.PI) * 1.6;
+          const scale = 1 - .75 * smoothstep(.65, .86, k);
+          caught.scale.setScalar(scale);
+          target.set(run.hero.x, run.hero.y + .8, run.hero.z).sub(palm).normalize();
+          if (target.lengthSq() < .1) target.set(0, -1, 0);
+          caught.quaternion.setFromUnitVectors(hammer.axis, target.negate());
+          caught.position.sub(flow.copy(hammer.head).multiplyScalar(scale).applyQuaternion(caught.quaternion));
+          cooling.value = smoothstep(.36, .74, k);
+          if (k < .65) crushed = false;
+          else if (!crushed && dt > 0) {
+            crushed = true;
+            effects?.sparks(palm.x, palm.y, palm.z, 26, [2.8, .45, .065], 6);
+            effects?.dust(palm.x, palm.y, palm.z, 12, 2.3, .45, [.16, .10, .12]);
+          }
+        }
+      }
+      if (run.level === 'vigil' && run.story.lossAt != null) {
+        if (lastLoss !== run.story.lossAt) {
+          lastLoss = run.story.lossAt;
+          lossClock = -1;
+        }
+        const age = run.tick - lastLoss;
+        if (age >= 0 && age < 62 && dt > 0 && effects && age !== lossClock) {
+          lossClock = age;
+          const hand = bones.RightHand.getWorldPosition(palm);
+          bones.Spine2.getWorldPosition(core);
+          start.set(run.hero.x, run.hero.y + 1.35, run.hero.z);
+          for (let i = 0; i < 3; i++) {
+            const p = Math.max(0, Math.min(1, (age - i * 4) / 48)), bend = .62;
+            if (p < bend) {
+              const f = p / bend;
+              flow.lerpVectors(start, hand, f); flow.y += Math.sin(f * Math.PI) * 1.5;
+            } else flow.lerpVectors(hand, core, (p - bend) / (1 - bend));
+            effects.bits.add('spark', flow.x, flow.y, flow.z, { size: .2 + i * .055, life: .18,
+              color: p < bend ? [2.5, 1.5, .44] : [2.5, .55, .09] });
+          }
+        }
+      }
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;
       flames.mesh.visible = true;
@@ -539,7 +634,8 @@ export function makeShadow(source, ground, cue = () => {}) {
           array.set([e.x, (ground(e.x, e.z) ?? run.hero.y) - .1, e.z, 0], slot * 4);
           burn(e.x, e.z, 2.3, 1.1);
         }
-      } else if (e.type === 'roar') burn(e.x, e.z, 11, 2.6);
+      } else if (run.level === 'vigil' && e.enemyType === 'colossus') return;
+      else if (e.type === 'roar') burn(e.x, e.z, 11, 2.6);
       else if (e.type === 'slain') burn(e.x, e.z, 13, 3);
       else if (e.type === 'rise') burn(e.x, e.z, 5, 3.4);
     }
