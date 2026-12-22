@@ -33,9 +33,11 @@ export function fallFoes(run, events) {
     }
     const under = over(run, e);
     if (under && under.y >= e.y - .5) {
-      e.y = under.y;
+      // e.on: the support it stands on, so the carry phase moves it with a lift.
+      Object.assign(e, { y: under.y, on: under.id });
       continue;
     }
+    e.on = null;
     release(run, e);
     Object.assign(e, { falling: { from: e.y, vy: 0 }, state: 'fall', stateTick: 0, stateTicks: 0, request: null });
     events.push({ type: 'foeFall', id: e.id, enemyType: e.type, x: e.x, z: e.z });
@@ -48,7 +50,7 @@ function fall(run, e, events) {
   const next = e.y + f.vy / 60, under = over(run, { x: e.x, z: e.z, y: e.y });
   if (under && next <= under.y) {
     // Landings are swept: nobody passes through a floor.
-    e.y = under.y;
+    Object.assign(e, { y: under.y, on: under.id });
     e.falling = null;
     const height = f.from - e.y;
     Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: 20 });
@@ -74,7 +76,7 @@ export function keepFoesOn(run) {
     if (e.guardian || e.falling || e.y === undefined || ['dead', 'dying'].includes(e.state)) continue;
     const under = over(run, e);
     if (under && under.y >= e.y - .5) {
-      e.y = under.y;
+      Object.assign(e, { y: under.y, on: under.id });
       continue;
     }
     Object.assign(e, { x: e.px, z: e.pz });
