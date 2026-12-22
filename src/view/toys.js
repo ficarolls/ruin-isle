@@ -4,18 +4,18 @@
 // debris, one for the black smoke, and a cannon ball while it flies. Splinters, sparks and dust are only picture:
 // the debris here and the shared particles of effects.js. The rules never read any of it.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { depth } from './light.js';
 import { GOLD, burst, rand } from './effects.js';
 import { CELL, KINDS, dirOf, indexOf, placeOf, whole } from '../toys.js';
 
 // ---------------------------------------------------------------- colours: grey world, warm wood, gold fire
 
-const WOOD = [.42, .29, .18], WOOD_DARK = [.27, .18, .11], WOOD_PALE = [.55, .41, .27];
+const WOOD = [.36, .22, .12], WOOD_DARK = [.21, .13, .08], WOOD_PALE = [.48, .33, .2];
 const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25];
-const STONE = [.60, .60, .62], STONE_DARK = [.42, .42, .45], PALE_STONE = [.72, .71, .68];
-const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.33, .40, .31], LEAF_DARK = [.25, .31, .25], BARK = [.36, .31, .28];
-const CRYSTAL = [.52, .72, .92], GOURD = [.46, .49, .36], GOURD_DARK = [.34, .37, .27], GRASS = [.47, .52, .40];
+const STONE = [.44, .44, .46], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .61, .58];
+const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
+const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
 const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5;
 const ROWS = 3, SLOTS = 256, STATIC = SLOTS - 1;
@@ -33,17 +33,23 @@ function shaped(geometry, tint, part = PLAIN) {
 }
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 const cyl = (r0, r1, h, n = 10, y = 0) => new THREE.CylinderGeometry(r1, r0, h, n).translate(0, y + h / 2, 0);
-const blob = (r, x, y, z, detail = 1) => new THREE.IcosahedronGeometry(r, detail).translate(x, y, z);
+/** A soft round lump: smooth normals, so the toon light rounds it instead of cutting facets. */
+function blob(r, x, y, z, detail = 2) {
+  const g = mergeVertices(new THREE.IcosahedronGeometry(r, detail).deleteAttribute('uv').deleteAttribute('normal'));
+  return g.translate(x, y, z);
+}
 function lathe(profile, n = 14) {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), n);
 }
 /** A small seeded wobble, so no two crowns or stones are alike yet each is the same every time. */
 function wobble(geometry, seed, amount) {
   const p = geometry.attributes.position;
+  geometry.computeBoundingBox();
+  const c = geometry.boundingBox.getCenter(new THREE.Vector3());
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const x = p.getX(i) - c.x, y = p.getY(i) - c.y, z = p.getZ(i) - c.z;
     const k = Math.sin(x * 3.1 + seed) * Math.cos(z * 2.7 - seed * 1.3) * Math.sin(y * 2.3 + seed * .7);
-    p.setXYZ(i, x * (1 + k * amount), y * (1 + k * amount * .6), z * (1 + k * amount));
+    p.setXYZ(i, c.x + x * (1 + k * amount), c.y + y * (1 + k * amount * .6), c.z + z * (1 + k * amount));
   }
   geometry.computeVertexNormals();
   return geometry;
@@ -57,7 +63,8 @@ function shapeOf(thing) {
       shaped(box(.96, .96, .96), WOOD, CHAR),
       ...[-1, 1].flatMap(a => [shaped(box(1.02, .12, .12, 0, .02, a * .45), WOOD_DARK, CHAR), shaped(box(1.02, .12, .12, 0, .84, a * .45), WOOD_DARK, CHAR),
         shaped(box(.12, .12, 1.02, a * .45, .02, 0), WOOD_DARK, CHAR), shaped(box(.12, .12, 1.02, a * .45, .84, 0), WOOD_DARK, CHAR)]),
-      shaped(box(.08, .9, 1.04, 0, .03, 0).rotateX(.78).translate(0, .2, -.2), WOOD_PALE, CHAR)
+      // A diagonal brace on each side, as crates have.
+      ...[-1, 1].map(a => shaped(new THREE.BoxGeometry(.05, .11, 1.18).rotateX(-.78).translate(a * .5, .48, 0), WOOD_PALE, CHAR))
     ];
     case 'fence': {
       const half = thing.length / 2;
@@ -72,8 +79,8 @@ function shapeOf(thing) {
     case 'pot': return [shaped(lathe([[.0, 0], [.18, .02], [.3, .22], [.27, .48], [.15, .62], [.17, .7], [.13, .7]], 12), CLAY), shaped(cyl(.17, .17, .03, 12, .66), CLAY_DARK)];
     case 'bush': return [0, 1, 2, 3].map(i => shaped(wobble(blob(.45 + (i % 2) * .15, Math.cos(i * 2.1 + s) * .35, .45 + (i % 3) * .18, Math.sin(i * 2.1 + s) * .35), s + i, .18), i % 2 ? LEAF : LEAF_DARK, CHAR));
     case 'tree': {
-      const trunk = wobble(cyl(.42, .22, 5.6, 9), s, .05);
-      const crowns = [[0, 6.2, 0, 1.9], [.9, 5.6, .4, 1.4], [-.8, 5.9, -.5, 1.5], [.2, 7.6, -.2, 1.3], [-.3, 5.2, .9, 1.2]];
+      const trunk = wobble(cyl(.44, .2, 5.8, 10), s, .06);
+      const crowns = [[0, 6.4, 0, 2.1], [1.2, 5.7, .5, 1.5], [-1.1, 6, -.6, 1.6], [.3, 7.9, -.3, 1.4], [-.4, 5.3, 1.2, 1.3], [.8, 6.8, -1.1, 1.3], [-.9, 7.3, .6, 1.2]];
       return [shaped(trunk, BARK, CHAR), shaped(cyl(.12, .07, 1.6, 6).rotateZ(.7).translate(.4, 3.6, 0), BARK, CHAR),
         ...crowns.map(([x, y, z, r], i) => shaped(wobble(blob(r, x, y, z), s + i, .14), i % 2 ? LEAF_DARK : LEAF, CHAR))];
     }
@@ -147,14 +154,13 @@ function fixedOf(thing, byId) {
 const THINGS_HEAD = /* glsl */`
 attribute vec3 aTint; attribute float aPart; attribute float aSlot; attribute float aPivot;
 uniform highp sampler2D uToys;
-varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;
 vec4 toyRow(int r) { return texelFetch(uToys, ivec2(int(aSlot), r), 0); }
 // Yaw about y, then a tilt toward the fall direction about the pivot height.
 mat3 toyTurn(vec4 b, vec4 c) {
   float cy = cos(c.x), sy = sin(c.x);
   mat3 yaw = mat3(cy, 0., -sy, 0., 1., 0., sy, 0., cy);
   vec3 d = vec3(cos(b.y), 0., sin(b.y)), k = normalize(vec3(d.z, 0., -d.x));
-  float a = -b.x, ca = cos(a), sa = sin(a);
+  float a = b.x, ca = cos(a), sa = sin(a);
   mat3 K = mat3(0., k.z, -k.y, -k.z, 0., k.x, k.y, -k.x, 0.);
   mat3 tilt = mat3(1.) + sa * K + (1. - ca) * K * K;
   return tilt * yaw;
@@ -192,12 +198,14 @@ if (vPart > 1.5 && vPart < 2.5) {
 if (vPart > 2.5 && vPart < 3.5) {
   float seam = 1. - smoothstep(.03, .1, abs(fract(atan(vLocal.x, vLocal.z) * 1.91) - .5));
   c = mix(c, vec3(.36, .38, .28) * .7, seam);
-  glow = vec3(1.9, 1.2, .4) * seam * (.18 + vGlow * 2.4);
+  glow = vec3(1.9, 1.2, .4) * seam * (.55 + vGlow * 2.4) + vec3(.5, .3, .08) * (1. - seam) * vGlow;
 }
 // A light crack in stone: it tells that this one breaks under a heavy blow.
 if (vPart > 3.5 && vPart < 4.5) {
-  vec3 q = vLocal * vec3(2.2, 1.1, 2.2);
-  float crack = 1. - smoothstep(.0, .05, abs(vnoise(q.xz + q.y * 1.4) - .5) - .02);
+  // One or two thin veins down one side, not marble all over.
+  vec3 q = vLocal * vec3(1.6, .7, 1.6);
+  float side = smoothstep(.35, .75, vnoise(vec2(atan(vLocal.x, vLocal.z) * 1.3, 3.1)));
+  float crack = (1. - smoothstep(.0, .02, abs(vnoise(vec2(atan(vLocal.x, vLocal.z) * 2.2 + q.y * .5, q.y * .9)) - .5) - .004)) * side;
   c = mix(c, vec3(.95, .92, .84), crack * .8);
   glow = vec3(.35, .3, .18) * crack * (.4 + vGlow);
 }
@@ -234,10 +242,11 @@ void main() {
   float wob = (n(vec2(p.x * 3. + vSeed * 7., y * 4. - t)) - .5) * .5 * y;
   float body = 1. - smoothstep(.0, .5 * (1. - y * .85), abs(p.x + wob));
   float lick = n(vec2(p.x * 5. + vSeed * 3., y * 6. - t * 1.6));
-  float k = body * smoothstep(1., .2, y) * smoothstep(.0, .06, y) * (.55 + .6 * lick);
-  // Sacred fire is gold: white at its heart, gold, then a deep amber at its tips. Never the King's orange.
-  vec3 c = mix(vec3(1.25, .82, .30), vec3(1.6, 1.45, 1.1), smoothstep(.55, .95, k)) * mix(1., .55, y);
-  gl_FragColor = vec4(c * k * 1.2, k);
+  float k = body * smoothstep(1., .15, y) * smoothstep(.0, .08, y) * smoothstep(.25, .8, lick + (1. - y) * .45);
+  // Sacred fire is gold: a pale heart low down, gold, then a deep honey at its tips. Never the King's orange.
+  vec3 c = mix(vec3(.95, .55, .16), vec3(1.25, .9, .42), smoothstep(.3, .9, k * (1. - y * .6)));
+  c = mix(c, vec3(1.5, 1.3, .9), smoothstep(.8, 1., k) * (1. - y));
+  gl_FragColor = vec4(c * k * .75, k * .6);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -276,7 +285,7 @@ function makeGrass(fields, memory, phone, ground) {
   // One tuft: three bent blades, crossed.
   const pos = [], tip = [];
   for (let b = 0; b < 3; b++) {
-    const a = b * 2.1, w = .07, h = .55 + b * .12, cx = Math.cos(a), cz = Math.sin(a);
+    const a = b * 2.1, w = .045, h = .5 + b * .14, cx = Math.cos(a), cz = Math.sin(a);
     const lean = .18 * (b - 1);
     pos.push(-w * cx, 0, -w * cz, w * cx, 0, w * cz, lean * cz, h, -lean * cx);
     tip.push(0, 0, 1);
@@ -284,7 +293,7 @@ function makeGrass(fields, memory, phone, ground) {
   blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   blade.setAttribute('aTip', new THREE.Float32BufferAttribute(tip, 1));
   const spots = [];
-  const density = phone ? 5 : 9;
+  const density = phone ? 8 : 16;
   let seed = 1;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const f of fields) {
@@ -324,10 +333,10 @@ void main() {
     fragmentShader: /* glsl */`
 varying float vTip; varying vec4 vMem; varying float vShade;
 void main() {
-  vec3 base = vec3(${GRASS.join(', ')}) * vShade * mix(.55, 1.1, vTip);
+  vec3 base = vec3(${GRASS.join(', ')}) * vShade * mix(.45, 1.15, vTip) + vec3(.1, .09, .02) * vTip * vShade;
   base = mix(base, base * vec3(.62, .72, .85), vMem.b);
   base = mix(base, vec3(.05, .045, .04), vMem.g);
-  vec3 c = base + vec3(1.9, 1.2, .4) * vMem.a * (.4 + vTip);
+  vec3 c = mix(base, vec3(.12, .08, .05), vMem.a * .7) + vec3(1.4, .8, .25) * vMem.a * vTip * vTip * .7;
   gl_FragColor = vec4(c, 1.);
 }`
   });
@@ -340,9 +349,8 @@ void main() {
 // ---------------------------------------------------------------- debris: one pool of chunks
 
 const DEBRIS = 256;
-function makeDebris() {
+function makeDebris(material) {
   const geometry = new THREE.DodecahedronGeometry(.5, 0);
-  const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const mesh = new THREE.InstancedMesh(geometry, material, DEBRIS);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DEBRIS * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -392,17 +400,19 @@ function makeSmoke(thing, shared) {
   const geometry = new THREE.BoxGeometry(thing.w, thing.h ?? 4, thing.d).translate(thing.x, thing.y + 2, thing.z);
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uTime: shared.uTime, uLeft: { value: 1 } },
+    uniforms: { uTime: shared.uTime, uLeft: { value: 1 }, uBox: { value: new THREE.Vector4(thing.x, thing.z, thing.w / 2, thing.d / 2) } },
     vertexShader: 'varying vec3 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
     fragmentShader: /* glsl */`
-varying vec3 vAt; uniform float uTime; uniform float uLeft;
+varying vec3 vAt; uniform float uTime; uniform float uLeft; uniform vec4 uBox;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   vec2 p = vec2(vAt.x + vAt.z, vAt.y) * .6 + vec2(uTime * .08, -uTime * .22);
   float s = n(p) * .55 + n(p * 2.2 + 3.) * .3 + n(p * 5. - 1.) * .15;
   // Cold violet with pale ash: the sickness. It thins upward and pulls back from fire.
-  float a = smoothstep(.25, .7, s) * (1. - smoothstep(${(thing.y + 1.5).toFixed(1)}, ${(thing.y + 4).toFixed(1)}, vAt.y + (s - .5) * 1.6)) * uLeft;
+  // Soft at its sides as well as its top: a bank of smoke, never a box.
+  vec2 edge = uBox.zw - abs(vAt.xz - uBox.xy);
+  float a = smoothstep(.0, 1.2, min(edge.x, edge.y) + (s - .5) * 1.2) * smoothstep(.25, .7, s) * (1. - smoothstep(${(thing.y + 1.5).toFixed(1)}, ${(thing.y + 4).toFixed(1)}, vAt.y + (s - .5) * 1.6)) * uLeft;
   vec3 c = mix(vec3(.07, .05, .1), vec3(.42, .28, .62), smoothstep(.45, .9, s)) + vec3(.55, .52, .58) * smoothstep(.82, .98, s) * .4;
   gl_FragColor = vec4(c * a, a * .92);
 }`
@@ -459,7 +469,7 @@ export function makeToys(kit, level, ground) {
   const material = toon({ key: 'toys', head: 'varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;\n',
     vertexHead: THINGS_HEAD, normal: THINGS_NORMAL, vertex: THINGS_VERTEX, albedo: THINGS_ALBEDO, uniforms });
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.customDepthMaterial = depth({ key: 'toys', vertexHead: THINGS_HEAD.replace('varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;', 'vec3 vTint; float vPart; float vHeat; float vGlow; vec3 vLocal;'), vertex: THINGS_SHADOW, uniforms });
+  mesh.customDepthMaterial = depth({ key: 'toys', vertexHead: 'vec3 vTint; float vPart; float vHeat; float vGlow; vec3 vLocal;\n' + THINGS_HEAD, vertex: THINGS_SHADOW, uniforms });
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   mesh.name = 'toys-things';
@@ -470,7 +480,7 @@ export function makeToys(kit, level, ground) {
   const bounds = Object.values(level.toys)[0].bounds;
   const memory = makeMemory(bounds);
   const grass = makeGrass(fields, memory, kit.phone, (x, z) => ground(x, z));
-  const debris = makeDebris();
+  const debris = makeDebris(toon({ key: 'toys-debris', albedo: 'diffuseColor.rgb *= .9 + .2 * vnoise(vAt.xz * 9.);' }));
   const smokes = things.filter(t => t.kind === 'smoke').map(t => makeSmoke(t, shared));
   const ball = new THREE.Mesh(new THREE.SphereGeometry(.28, 12, 8), toon({ key: 'toys-ball', albedo: 'diffuseColor.rgb = vec3(.12);' }));
   ball.visible = false;
@@ -679,6 +689,11 @@ export function makeToys(kit, level, ground) {
         rig.kick(1.2 * nearby);
         flash = Math.max(flash, .9 * (.4 + .6 * nearby));
         flashAt.set(e.x, y + 1.2, e.z);
+        // A ball of gold fire that swells and is gone in half a second.
+        for (let i = 0; i < 7; i++) {
+          const a = i * .9, r = i ? 1.1 : 0;
+          bursts.push({ x: e.x + Math.cos(a) * r, y: y + (i ? .2 : 0), z: e.z + Math.sin(a) * r, t: -i * .02, size: i ? 2.2 : 3.4, seed: e.x * 7 + i });
+        }
         break;
       }
       case 'shot': {
@@ -714,7 +729,7 @@ export function makeToys(kit, level, ground) {
   }
 
   let flash = 0;
-  const flashAt = new THREE.Vector3();
+  const flashAt = new THREE.Vector3(), bursts = [];
   const fire = shared.uFire?.value;
   const scratch = { x: 0, y: 0, z: 0 };
 
@@ -797,6 +812,20 @@ export function makeToys(kit, level, ground) {
         flame(p.x, p.y + (thing.kind === 'cannon' ? 1.15 : .82), p.z + (thing.kind === 'cannon' ? .3 : 0), .3, thing.id + run.tick);
         if (Math.random() < .5) effects.bits.add('spark', p.x, p.y + .9, p.z, { vx: rand(-1, 1), vy: rand(1, 3), vz: rand(-1, 1), size: rand(.05, .1), life: rand(.2, .4), color: GOLD, fall: 6, drag: 2 });
       }
+    }
+    for (const b of bursts) {
+      b.t += dt;
+      const u = b.t / .5;
+      if (u > 0 && u < 1) flame(b.x, b.y, b.z, b.size * Math.sin(Math.min(1, u * 2.2) * Math.PI / 2) * (1 - u * u), b.seed);
+      if (u > 0 && u < 1) warm(b.x, b.y + 1, b.z, 3 * (1 - u));
+    }
+    for (let i = bursts.length - 1; i >= 0; i--) if (bursts[i].t > .5) bursts.splice(i, 1);
+    // Smoke and embers rise from what burns: a few at a time, so the shared particles last.
+    for (const b of run.world?.cells.burning ?? []) {
+      if (Math.random() > .035) continue;
+      const x = (b.i + rand(.2, .8)) * CELL, z = (b.j + rand(.2, .8)) * CELL, gy = ground(x, z) ?? 0;
+      if (Math.random() < .6) effects.bits.add('dust', x, gy + 1.2, z, { vx: rand(-.3, .3), vy: rand(1.2, 2.2), vz: rand(-.3, .3), size: rand(.4, .7), grow: 1.6, life: rand(1.4, 2.2), color: [.2, .19, .18], alpha: .55, drag: .6 });
+      else effects.bits.add('spark', x, gy + .8, z, { vx: rand(-.6, .6), vy: rand(1.5, 3.5), vz: rand(-.6, .6), size: rand(.05, .1), life: rand(.6, 1.3), color: GOLD, fall: -.4, drag: 1 });
     }
     flames.geometry.instanceCount = n;
     flames.at.needsUpdate = true;
