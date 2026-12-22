@@ -4,8 +4,8 @@
 
 ## 0. До стройки
 
-- [ ] 0.1 Автор выбрал Стража и мир и разрешил кредиты Tripo. Проверка: выбор его словами в `docs/decisions.md`.
-- [ ] 0.2 PR #46 (архив `shadow-boss`) влит. Проверка: `openspec/specs/shadow-boss/spec.md` есть в `main`, `openspec validate last-keeper --strict` проходит.
+- [x] 0.1 Автор выбрал Стража и мир и разрешил кредиты Tripo. Проверка: выбор его словами в `docs/decisions.md`.
+- [x] 0.2 PR #46 (архив `shadow-boss`) влит. Проверка: `openspec/specs/shadow-boss/spec.md` есть в `main`, `openspec validate last-keeper --strict` проходит.
 - [ ] 0.3 Замер до изменений: `npm run bench`, отрисовки старого пролога, `npm run fights`. Проверка: числа в описании первого PR.
 
 ## 1. Толпа (`game/horde`)
