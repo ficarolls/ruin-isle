@@ -66,10 +66,42 @@ test('the parts the game addresses are there: body, cape and its chains, weapons
   assert.equal(table.height, 2.2);
 });
 
+test('the cloak is one whole closed cloth: every edge joins two faces, no slits, no holes, no loose pieces', () => {
+  const geometry = named('Cape').geometry, position = geometry.attributes.position, index = geometry.index;
+  // The file splits a corner where its normals or colours part; the same place is the same corner.
+  const ids = new Map(), id = i => {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(x * 1e5)).join(',');
+    if (!ids.has(key)) ids.set(key, ids.size);
+    return ids.get(key);
+  };
+  const edges = new Map(), links = new Map();
+  for (let t = 0; t < index.count; t += 3) {
+    const c = [0, 1, 2].map(k => id(index.getX(t + k)));
+    for (let k = 0; k < 3; k++) {
+      const a = c[k], b = c[(k + 1) % 3], key = a < b ? `${a} ${b}` : `${b} ${a}`;
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+      for (const [x, y] of [[a, b], [b, a]]) (links.get(x) ?? links.set(x, []).get(x)).push(y);
+    }
+  }
+  const open = [...edges.values()].filter(n => n !== 2).length;
+  const seen = new Set([0]), stack = [0];
+  while (stack.length) for (const o of links.get(stack.pop())) if (!seen.has(o)) { seen.add(o); stack.push(o); }
+  console.log(`cloak: ${index.count / 3} triangles, ${ids.size} corners, ${open} edges not shared by two faces`);
+  assert.equal(open, 0, 'edges not shared by exactly two faces');
+  assert.equal(seen.size, ids.size, 'the cloak is one piece');
+});
+
 test('in every frame of every clip the arms and the weapon in hand stay out of the cape and the weapon out of the head', () => {
   const cape = named('Cape');
   const index = cape.geometry.index, faces = [];
-  for (let t = 0; t < index.count; t += 3) faces.push([index.getX(t), index.getX(t + 1), index.getX(t + 2)]);
+  // The top of the cloak, under the mantle, is held by the chest as the back is: an arm through it is an arm through
+  // the body, which the clips answer for, not the cloth. What swings is checked.
+  const chest = cape.skeleton.bones.indexOf(named('mixamorigSpine2')), joints = cape.geometry.attributes.skinIndex, shares = cape.geometry.attributes.skinWeight;
+  const held = i => { let w = 0; for (let k = 0; k < 4; k++) if (joints.getComponent(i, k) === chest) w += shares.getComponent(i, k); return w > .25; };
+  for (let t = 0; t < index.count; t += 3) {
+    const face = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    if (!face.some(held)) faces.push(face);
+  }
   const mixer = new THREE.AnimationMixer(root), ray = new THREE.Ray(), hit = new THREE.Vector3();
   const at = name => named(`mixamorig${name}`).getWorldPosition(new THREE.Vector3());
   const faults = [];
@@ -97,7 +129,8 @@ test('in every frame of every clip the arms and the weapon in hand stay out of t
       }
       if (weapon) {
         const w = named(weapon), [low, high] = WEAPONS[weapon];
-        const a = w.localToWorld(new THREE.Vector3(0, low, 0)), b = w.localToWorld(new THREE.Vector3(0, high, 0));
+        // The file turns each node to +Y up: the weapon's shaft, +Y in Blender, is its node's -Z here.
+        const a = w.localToWorld(new THREE.Vector3(0, 0, -low)), b = w.localToWorld(new THREE.Vector3(0, 0, -high));
         rods.push([weapon, a, b]);
         const centre = at('Head').add(new THREE.Vector3(0, .05, 0)), close = new THREE.Line3(a, b).closestPointToPoint(centre, true, new THREE.Vector3());
         if (close.distanceTo(centre) < .05) faults.push(`${clip.name} frame ${f}: ${weapon} in the head`);

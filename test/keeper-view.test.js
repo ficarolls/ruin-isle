@@ -26,7 +26,7 @@ async function load(name) {
 }
 
 const keeperFile = await load('keeper'), table = keeperFile.scene.userData.keeper;
-const effects = { puffs: 0, puff() { this.puffs++; }, sparks() {}, gather() {} };
+const effects = { puffs: 0, puff() { this.puffs++; }, sparks() {}, gather() {}, kindle() {} };
 const keeper = await makeHero(keeperFile, null, () => 0, async () => {}, effects);
 const run = createRun({ seed: 7, level: 'vigil', step: 'horde' });
 const look = (dt = 1 / 60) => keeper.update(run, run.hero.x, run.hero.y, run.hero.z, dt, dt, 1);

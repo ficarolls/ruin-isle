@@ -10,8 +10,12 @@ Runs inside Blender 5.1, without a window:
 - UAL1.glb, UAL2.glb: the same Quaternius Universal Animation Library 1 and 2 files (CC0) as tools/hero.py takes.
 
 What the file holds, for the game (src/view):
-- One skinned body `KeeperBody` and the cape `Cape` as its own skinned mesh on the same skeleton, so the cape can be
-  hidden. The cape hangs on the same five chains as the hero's: CapeFR0-4, CapeR0-4, CapeB0-4, CapeL0-4, CapeFL0-4.
+- One skinned body `KeeperBody` and the cloak `Cape` as its own skinned mesh on the same skeleton, so it can be
+  hidden. The cloak is made here, not cut from the Tripo skin: one closed sheet with a front, a back and a rim, from
+  under the mantle to the calves, its gold zigzag near the hem; its colours are flat patches of the body's own texture
+  (its UVs point there), so the body's material draws it. Under it the body's back is closed as tunic. It hangs on the
+  same five chains as the hero's cape: CapeFL0-4, CapeL0-4, CapeB0-4, CapeR0-4, CapeFR0-4, weighted across chains and
+  down each chain smoothly, held by the chest at the top.
 - The body carries two vertex attributes the game can light by the powers left: `_HAIR` (1 on the white hair and its
   gold flames) and `_LAVA` (1 on the bare stone arms, 0 elsewhere; the cracks are where the texture is bright orange
   there, so a shader can glow `texture * smoothstep(orange) * _lava`). three.js lowercases them: `_hair`, `_lava`.
@@ -39,7 +43,9 @@ import sys
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 
 KEEPER, UAL1, UAL2, OUT = sys.argv[sys.argv.index("--") + 1:][:4]
 HEIGHT = 2.2
@@ -168,169 +174,110 @@ bone_at = lambda name: kb[M + name].head_local
 SHOULDER_Z = bone_at('RightArm').z
 
 
-# ---------------------------------------------------------------- the cape: own bones, own mesh
-CHAINS = {'FR': 296.0, 'R': 240.0, 'B': 180.0, 'L': 120.0, 'FL': 64.0}   # degrees round the Keeper: 0 ahead, 90 to his left
+# ---------------------------------------------------------------- the cloak: own bones, own mesh
+# The Tripo skin paints the cloak on the body as one shell with the back, so cut out of it the cloak is torn: holes,
+# strips that part, the sash showing through. The cloth below the mantle leaves the body, the back is closed as tunic,
+# and the cloak is made here whole: one closed sheet with a front, a back and a rim, from under the mantle to the calves.
+ZCUT = .745               # the body's red cloth below this goes; the mantle, the hood roll and the clasp above it stay
+HEM = .15                 # the hem at the back, the model 1 tall: the calves; the front edges hang a little higher
+THICK = .007              # the cloth's thickness: heavy wool
+SPAN = (104.0, 256.0)     # round the cloak's axis from its left front edge to its right one at the hem, 0 ahead, 90 to his left
+SPAN_TOP = (124.0, 236.0) # and under the mantle: the edges part downward, so the arms pass in front of the cloth
+TEETH = 9                 # the gold zigzag near the hem: teeth across the back
+COLUMNS = TEETH * 4
+CHAINS = {}               # side -> angle round the axis; set by make_cloak
+red = lambda c: c[0] > .25 and c[0] > c[1] * 2.6 and c[0] > c[2] * 2.4          # the cloak's red, in its shades
+gold = lambda c: c[0] > .5 and c[1] > c[0] * .45 and c[2] < c[1] * .6
 
 
-def cape_bones():
-    """Five chains of four bones (and a fifth at the hem) hang down the cape, as on the hero; then the cape is cut
-    from the body and becomes its own mesh. The cape is the red of the texture; the hood and the piece over the
-    shoulders stay on the chest and keep its weights, the rest swings."""
+def texture():
     image = next(i for i in bpy.data.images if i.size[0] > 0)
     w, h = image.size
-    pixels = image.pixels[:]
+    a = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(a)
+    return a.reshape(h, w, 4)[:, :, :3]
+
+
+def patch(tex, target, radius=20):
+    """The middle of the most even square of the texture in the target colour, as a UV: a face whose corners all
+    take it is one flat colour, also far off where the mipmaps blur."""
+    h, w, _ = tex.shape
+    d = np.linalg.norm(tex - np.array(target, np.float32), axis=2).astype(np.float64)
+    k = 2 * radius + 1
+    def windows(a):
+        s = np.pad(a.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        return s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k]
+    mean = windows(d) / (k * k)
+    for limit in (.05, .08, .12, .2, .35):
+        full = windows((d < limit).astype(np.float64)) >= k * k
+        if full.any():
+            y, x = np.unravel_index(np.where(full, mean, np.inf).argmin(), mean.shape)
+            got = tex[y + radius, x + radius]
+            print('PATCH', tuple(round(float(c), 3) for c in target), '->', tuple(round(float(c), 3) for c in got), 'within', limit)
+            return ((x + radius + .5) / w, (y + radius + .5) / h)
+    raise RuntimeError(f'no patch of {target}')
+
+
+def strip_cloth():
+    """Takes the red cloth below the mantle off the body and closes the back under it as tunic. Returns the colours
+    the new cloak takes (as UVs into the body's texture) and the axis the cloak hangs round."""
+    tex = texture()
+    h, w, _ = tex.shape
     to_arm = keeper.matrix_world.inverted() @ body.matrix_world
     groups = [g.name for g in body.vertex_groups]
-    chain_group = {f'Cape{s}{i}': body.vertex_groups.new(name=f'Cape{s}{i}').index for s in CHAINS for i in range(4)}
+    arms = {i for i, n in enumerate(groups) if n.endswith(('Arm', 'ForeArm')) or 'Hand' in n}
+    chest = groups.index(M + 'Spine2')
 
     bm = bmesh.new()
     bm.from_mesh(body.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bm.verts.ensure_lookup_table()
     layer, deform = bm.loops.layers.uv.active, bm.verts.layers.deform.active
     at = {v: to_arm @ v.co for v in bm.verts}
-
-    def texel(u, v):
-        k = (min(h - 1, int(v % 1 * h)) * w + min(w - 1, int(u % 1 * w))) * 4
-        return pixels[k:k + 3]
     def color(v):
-        found = [texel(*l[layer].uv) for l in v.link_loops]
-        return [sum(c[i] for c in found) / len(found) for i in range(3)]
+        found = [tex[min(h - 1, int(l[layer].uv[1] % 1 * h)), min(w - 1, int(l[layer].uv[0] % 1 * w))] for l in v.link_loops]
+        return [float(sum(c[i] for c in found) / len(found)) for i in range(3)] if found else [0.0, 0.0, 0.0]
     colors = {v: color(v) for v in bm.verts}
-    red = lambda c: c[0] > .4 and c[0] > c[1] * 3.2 and c[0] > c[2] * 3.0
-    gold = lambda c: c[0] > .5 and c[1] > c[0] * .45 and c[2] < c[1] * .6
-    arms = {i for i, n in enumerate(groups) if n.endswith(('Arm', 'ForeArm')) or 'Hand' in n}
     on_arm = lambda v: sum(x for g, x in v[deform].items() if g in arms)
 
-    hem_z = min(at[v].z for v in at if red(colors[v]) and at[v].z > .12)
-    top = SHOULDER_Z + .02
-    # Red, and the gold zigzag that runs through the red near the hem; never the arms.
-    cape = {v for v in at if hem_z - .01 < at[v].z < top + .08 and on_arm(v) < .5 and (red(colors[v]) or gold(colors[v]) and at[v].z < SHOULDER_Z * .55)}
-    # Specks of one kind inside the other go to what surrounds them.
-    for kind in (True, False):
-        left = {v for v in at if (v in cape) == kind}
-        while left:
-            stack, part = [left.pop()], set()
-            while stack:
-                v = stack.pop()
-                part.add(v)
-                for e in v.link_edges:
-                    o = e.other_vert(v)
-                    if o in left:
-                        left.discard(o)
-                        stack.append(o)
-            if len(part) < 120:
-                cape = cape - part if kind else cape | part
-    # The hinge: where the cloth leaves the shoulders. Above it the cape is the chest's.
-    turn_of = lambda p: math.degrees(math.atan2(p.y, p.x)) % 360
-    hinge = SHOULDER_Z - .03
-    free = {v: smooth(hinge, hinge - .07, at[v].z) for v in cape}
-    for _ in range(6):
-        free = {v: (x + sum(free[o] for o in ring) / len(ring)) / 2 if (ring := [e.other_vert(v) for e in v.link_edges if e.other_vert(v) in free]) else x
-                for v, x in free.items()}
-        free = {v: 0.0 if at[v].z > hinge + .02 else x for v, x in free.items()}
+    # The cloth that goes: red (with its gold band) below the mantle, never the arms' sleeves or the boots.
+    shins = {i for i, n in enumerate(groups) if n.endswith(('Leg', 'Foot', 'ToeBase')) and not n.endswith('UpLeg')}
+    on_shin = lambda v: sum(x for g, x in v[deform].items() if g in shins)
+    reddish = lambda c: c[0] > .2 and c[0] > c[1] * 2 and c[0] > c[2] * 1.8      # the red in its lit and shaded tones
+    dark = lambda c: max(c) < .16                                                  # its inside, in shadow
+    teal = lambda c: c[1] > c[0] * 1.2 and c[2] > c[0] * 1.2
+    bones_ = [(bone_at(f'{s}Arm'), bone_at(f'{s}ForeArm'), bone_at(f'{s}Hand')) for s in ('Left', 'Right')]
+    def off_arm(p):
+        # How far a point lies from the bones of the nearer arm: the sleeve and the skin hug them, a hanging rag does not.
+        def seg(a, b):
+            t = max(0.0, min(1.0, (p - a).dot(b - a) / (b - a).length_squared))
+            return (p - a.lerp(b, t)).length
+        if min((p - c).length for _, _, c in bones_) < .17 or p.z < .55:
+            return 0.0                                     # the hand and its fingers, the forearm
+        return min(min(seg(a, b), seg(b, c)) for a, b, c in bones_)
+    shoulders = {i for i, n in enumerate(groups) if n.endswith('Shoulder')}
+    on_shoulder = lambda v: sum(x for g, x in v[deform].items() if g in shoulders)
+    cloth = {v for v in bm.verts if .1 < at[v].z < ZCUT and (red(colors[v]) or on_shin(v) < .5 and (
+        reddish(colors[v]) and on_arm(v) < .5 or gold(colors[v]) and at[v].z < .45 and at[v].x < .08
+        or dark(colors[v]) and on_arm(v) < .5 and at[v].z > .35 and at[v].x < -.01
+        or (dark(colors[v]) or reddish(colors[v])) and at[v].z > .4 and at[v].x < -.03                # rags the arms carried
+        or on_arm(v) + on_shoulder(v) > .5 and .4 < at[v].z and (at[v].x < -.035 or off_arm(at[v]) > .06 and at[v].x < .03)   # rags by the arm
+        or teal(colors[v]) and .35 < at[v].z < .62 and at[v].x < -.035))}                              # the sash's loose tails
+    targets = {
+        'red': np.median([colors[v] for v in cloth if red(colors[v]) and at[v].z > .3], axis=0),
+        'gold': np.median([colors[v] for v in cloth if gold(colors[v])], axis=0),
+    }
+    legs = {i for i, n in enumerate(groups) if n.endswith(('UpLeg', 'Leg'))}
+    trousers = [colors[v] for v in bm.verts if .22 < at[v].z < .4 and sum(x for g, x in v[deform].items() if g in legs) > .6
+                and not red(colors[v]) and not gold(colors[v]) and v not in cloth]
+    targets['tunic'] = np.median(trousers, axis=0)
+    targets['lining'] = targets['red'] * .78
+    uv = {k: patch(tex, t) for k, t in targets.items()}
 
-    def between(angle):
-        row = sorted(CHAINS.items(), key=lambda c: c[1])
-        for (s, a), (t, b) in zip(row, row[1:]):
-            if a <= angle <= b:
-                return s, t, smooth(0, 1, (angle - a) / (b - a))
-        side = row[0][0] if angle < row[0][1] or angle > 330 else row[-1][0]
-        return side, side, 0.0
-
-    hanging = [(turn_of(at[v]), at[v]) for v in cape if free[v] > .6]
-    print('CAPE shoulder', round(SHOULDER_Z, 3), 'hem', round(hem_z, 3), 'cape', len(cape), 'hanging', len(hanging),
-          'angles', sorted({int(a // 20 * 20) for a, _ in hanging}))
-    # The front edges lie where the cloth ends round the arms; the corners halfway to the back.
-    spread = sorted(a for a, _ in hanging if 20 < a < 340)
-    fl, fr = spread[len(spread) * 3 // 100] + 7, spread[len(spread) * 97 // 100] - 7
-    CHAINS.update({'FL': fl, 'L': (fl + 180) / 2, 'B': 180.0, 'R': (fr + 180) / 2, 'FR': fr})
-    print('CAPE chains at', {k: round(v) for k, v in CHAINS.items()})
-    joints = {}
-    for side, angle in CHAINS.items():
-        mine = [p for a, p in hanging if abs((a - angle + 180) % 360 - 180) < 14]
-        bottom = min(p.z for p in mine) + .012
-        joints[side] = []
-        for i in range(5):
-            z = hinge + (bottom - hinge) * i / 4
-            band = [p for p in mine if abs(p.z - min(z, hinge - .03)) < .03]
-            if len(band) < 5:
-                band = sorted(mine, key=lambda p: abs(p.z - z))[:20]
-            p = sum(band, Vector()) / len(band)
-            joints[side].append(Vector((p.x, p.y, z)))
-        print('CAPE', side, len(mine), 'vertices, hem at', round(bottom, 3), [tuple(round(x, 3) for x in p) for p in joints[side]])
-
-    # The hood and the cloth over the shoulders would follow the arms up and tear when they rise high (the Dawn, the
-    # hammer): their share of the arms goes to the chest instead.
-    chest = groups.index(M + 'Spine2')
-    dark_red = lambda c: c[0] > .25 and c[0] > c[1] * 2.6 and c[0] > c[2] * 2.4      # the cloth in its own shade too
-    over = {v for v in at if dark_red(colors[v]) and at[v].z > hem_z}
-    print('CAPE over the shoulders', len(over), 'vertices freed from the arms')
-    for v in cape | over:
-        moved = {g: x for g, x in v[deform].items() if g in arms}
-        if not moved:
-            continue
-        for g, x in moved.items():
-            del v[deform][g]
-            v[deform][chest] = v[deform].get(chest, 0) + x
-    for v in cape:
-        blend = free[v]
-        if blend < .01:
-            continue
-        s, t, k = between(turn_of(at[v]))
-        mine = {}
-        for side, share in ((s, 1 - k), (t, k)):
-            top_z, hem = joints[side][0].z, joints[side][4].z
-            down = max(0.0, min(3.999, (top_z - at[v].z) / (top_z - hem) * 4))
-            i, f = int(down), down - int(down)
-            low_, f = (i, f - .5) if f > .5 else (i - 1, f + .5)
-            for j, x in ((low_, 1 - f), (low_ + 1, f)):
-                name = f'Cape{side}{max(0, min(3, j))}'
-                mine[chain_group[name]] = mine.get(chain_group[name], 0) + share * x
-        old = dict(v[deform].items())
-        total = sum(old.values()) or 1
-        mixed = {g: x / total * (1 - blend) for g, x in old.items()}
-        for g, x in mine.items():
-            mixed[g] = mixed.get(g, 0) + x * blend
-        keep = sorted(mixed.items(), key=lambda p: -p[1])[:4]
-        total = sum(x for _, x in keep)
-        v[deform].clear()
-        for g, x in keep:
-            if x > 0:
-                v[deform][g] = x / total
-
-    # Cut the swinging cape from the body; close both sides of the cut.
-    joins = [f for f in bm.faces if any(v in cape for v in f.verts) and not all(v in cape for v in f.verts)
-             and any(free.get(v, 0) > .03 for v in f.verts)]
-    bmesh.ops.delete(bm, geom=joins, context='FACES_ONLY')
+    gone = [f for f in bm.faces if sum(v in cloth for v in f.verts) >= 2]
+    bmesh.ops.delete(bm, geom=gone, context='FACES_ONLY')
     bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context='EDGES')
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
-    cape &= set(bm.verts)
-    lips = [e for e in bm.edges if e.is_boundary]
-    # The body's lip of the cut is closed across the back below; where the lip runs by the armpits it would follow the
-    # arms and drag that closing out into sheets when they rise: the lip and the ring by it hold to the chest instead.
-    lip = {v for e in lips for v in e.verts if v not in cape}
-    ring1 = {e.other_vert(v) for v in lip for e in v.link_edges} - lip - cape
-    for vs, share in ((lip, 1.0), (ring1, .6)):
-        for v in vs:
-            moved = {g: x * share for g, x in v[deform].items() if g in arms}
-            for g, x in moved.items():
-                v[deform][g] -= x
-                v[deform][chest] = v[deform].get(chest, 0) + x
-    for kind in (True, False):
-        edges = [e for e in lips if (e.verts[0] in cape) == kind and (e.verts[1] in cape) == kind]
-        if edges:
-            before = set(bm.faces)
-            bmesh.ops.holes_fill(bm, edges=edges, sides=0)
-            fresh = [f for f in bm.faces if f not in before]
-            for f in fresh:
-                f.smooth = True
-                edge = next((l.link_loop_radial_next for l in f.loops if l.link_loop_radial_next.face not in fresh), None)
-                for c in f.loops:
-                    if edge:
-                        c[layer].uv = edge[layer].uv
-            bmesh.ops.triangulate(bm, faces=fresh)
-    # The pieces: what is mostly swinging cape becomes the cape; shreds go.
+    # Shreds the cut leaves hanging go too.
     left, pieces = set(bm.verts), []
     while left:
         stack, part = [left.pop()], set()
@@ -343,21 +290,306 @@ def cape_bones():
                     left.discard(o)
                     stack.append(o)
         pieces.append(part)
-    swinging = set()
-    for part in pieces:
-        share = sum(free.get(v, 0) > .03 for v in part) / len(part)
-        print('PIECE', len(part), 'swinging share', round(share, 2))
-        if len(part) < 40:
+    pieces.sort(key=len, reverse=True)
+    print('BODY pieces after the cut', [len(p) for p in pieces[:12]])
+    for part in pieces[1:]:
+        if len(part) < 400 and any(e.is_boundary for v in part for e in v.link_edges):
             bmesh.ops.delete(bm, geom=list(part), context='VERTS')
-        elif share > .5:
-            swinging |= part
-    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
-    flag = bm.faces.layers.int.new('cape')
+
+    # Profile of what the cloak hangs over, before the back is closed: the body without its arms.
+    keep_faces = [f for f in bm.faces if all(on_arm(v) < .4 for v in f.verts)]
+    index = {v: i for i, v in enumerate(bm.verts)}
+    tree = BVHTree.FromPolygons([tuple(at[v]) for v in bm.verts], [[index[v] for v in f.verts] for f in keep_faces])
+
+    # The mantle over the shoulders would follow the arms up and tear when they rise high (the Dawn, the hammer):
+    # its share of the arms goes to the chest. So do the lips of the cut and the ring by them, which the fill spans.
+    mantle = {v for v in bm.verts if red(colors[v]) and at[v].z >= ZCUT - .03}
+    lip = {v for e in bm.edges if e.is_boundary for v in e.verts}
+    ring1 = {e.other_vert(v) for v in lip for e in v.link_edges} - lip
+    for vs, share in ((mantle, 1.0), (lip, 1.0), (ring1, .6)):
+        for v in vs:
+            moved = {g: x * share for g, x in v[deform].items() if g in arms}
+            for g, x in moved.items():
+                v[deform][g] -= x
+                v[deform][chest] = v[deform].get(chest, 0) + x
+    # Close the back: each hole gets a soap film, finely cut and relaxed, coloured as the tunic.
+    boundary = [e for e in bm.edges if e.is_boundary]
+    print('BODY open edges after the cut', len(boundary))
+    # Marks in layers: the cut ops below may move the elements, which leaves Python's handles on them dead.
+    old = bm.faces.layers.int.new('old')
+    edge_mark = bm.verts.layers.int.new('lip')
     for f in bm.faces:
-        f[flag] = all(v in swinging for v in f.verts)
-    print('CAPE open edges left', sum(e.is_boundary for e in bm.edges))
+        f[old] = 1
+    for e in boundary:
+        for v in e.verts:
+            v[edge_mark] = 1
+    # Each run of open edges is closed by a fan from its middle, then cut finer and relaxed into a soap film. A fan
+    # closes any hole, also one whose lip touches itself.
+    todo = set(boundary)
+    while todo:
+        stack, part = [todo.pop()], []
+        while stack:
+            e = stack.pop()
+            part.append(e)
+            for v in e.verts:
+                for o in v.link_edges:
+                    if o in todo:
+                        todo.discard(o)
+                        stack.append(o)
+        centre = bm.verts.new(sum((v.co for e in part for v in e.verts), Vector()) / (2 * len(part)))
+        for e in part:
+            l = next(l for l in e.link_loops)
+            f = bm.faces.new((l.link_loop_next.vert, l.vert, centre))
+            f[old] = 0
+            f.material_index = l.face.material_index
+    new_faces = lambda: [f for f in bm.faces if not f[old]]
+    print('BODY holes filled', len(new_faces()))
+    for _ in range(5):
+        fresh = new_faces()
+        inner = list({e for f in fresh for e in f.edges if len(e.link_faces) == 2 and not any(g[old] for g in e.link_faces) and e.calc_length() > .03})
+        if not inner:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=inner, cuts=1, use_grid_fill=False)
+        bmesh.ops.triangulate(bm, faces=[f for f in new_faces() if len(f.verts) > 3], ngon_method='BEAUTY')
+        fresh = new_faces()
+        bmesh.ops.beautify_fill(bm, faces=fresh, edges=list({e for f in fresh for e in f.edges if not any(g[old] for g in e.link_faces)}))
+    fresh = new_faces()
+    layer, deform = bm.loops.layers.uv.active, bm.verts.layers.deform.active
+    rim = {v for v in bm.verts if any(f[old] for f in v.link_faces)}
+    film = {v for f in fresh for v in f.verts} - rim
+    for _ in range(60):
+        moved = {}
+        for v in film:
+            ring = [e.other_vert(v) for e in v.link_edges]
+            moved[v] = sum((r.co for r in ring), Vector()) / len(ring)
+        for v, p in moved.items():
+            v.co = v.co.lerp(p, .7)
+    # Its weights: spread from the lip inward.
+    weights = {v: dict(v[deform].items()) for v in rim}
+    todo = set(film)
+    while todo:
+        ready = [v for v in todo if any(e.other_vert(v) in weights for e in v.link_edges)]
+        if not ready:
+            break
+        for v in ready:
+            ring = [weights[e.other_vert(v)] for e in v.link_edges if e.other_vert(v) in weights]
+            mix_ = {}
+            for wgt in ring:
+                for g, x in wgt.items():
+                    mix_[g] = mix_.get(g, 0) + x / len(ring)
+            weights[v] = mix_
+        todo -= set(ready)
+    for _ in range(8):
+        new = {}
+        for v in film:
+            ring = [weights[e.other_vert(v)] for e in v.link_edges] + [weights[v]]
+            mix_ = {}
+            for wgt in ring:
+                for g, x in wgt.items():
+                    mix_[g] = mix_.get(g, 0) + x / len(ring)
+            new[v] = mix_
+        weights.update(new)
+    # Away from its lip the film is the back itself: it moves with the spine at its height, not with a leg that would
+    # pull it out behind him in the run.
+    hops, ring_, d = {v: 0 for v in rim}, list(rim), 0
+    while ring_:
+        d += 1
+        ring_ = [o for v in ring_ for e in v.link_edges if (o := e.other_vert(v)) in film and o not in hops]
+        for o in ring_:
+            hops.setdefault(o, d)
+    spine = [(bone_at(n).z, groups.index(M + n)) for n in ('Hips', 'Spine', 'Spine1', 'Spine2')]
+    for v in film:
+        z, own = (to_arm @ v.co).z, {}
+        for (z0, g0), (z1, g1) in zip(spine, spine[1:]):
+            if z < z1:
+                k = max(0.0, min(1.0, (z - z0) / (z1 - z0)))
+                own = {g0: 1 - k, g1: k}
+                break
+        own = own or {spine[-1][1]: 1.0}
+        t = min(1.0, hops.get(v, 9) / 4)
+        mixed = {g: x * (1 - t) for g, x in weights[v].items()}
+        for g, x in own.items():
+            mixed[g] = mixed.get(g, 0) + x * t
+        weights[v] = mixed
+    for v in film:
+        keep = sorted(weights[v].items(), key=lambda p: -p[1])[:4]
+        total = sum(x for _, x in keep) or 1
+        v[deform].clear()
+        for g, x in keep:
+            v[deform][g] = x / total
+    for f in fresh:
+        f.smooth = True
+        for c in f.loops:
+            c[layer].uv = uv['tunic']
+    bmesh.ops.recalc_face_normals(bm, faces=fresh)
+    bm.faces.layers.int.remove(old)
+    bm.verts.layers.int.remove(edge_mark)
+    print('BODY fill', len(fresh), 'faces', len(film), 'inner vertices; open edges left', sum(e.is_boundary for e in bm.edges))
     bm.to_mesh(body.data)
     bm.free()
+    return uv, tree
+
+
+def hang_profile(tree, axis):
+    """How far out the cloth hangs at each angle and height: the body's farthest surface above that height, as a
+    cloth falls from the shoulders, plus room for it."""
+    angles = [SPAN[0] - 20 + i for i in range(int(SPAN[1] - SPAN[0]) + 41)]
+    heights = [ZCUT + .03 - i * .005 for i in range(int((ZCUT + .03 - HEM + .02) / .005) + 1)]
+    out = {}
+    for a in angles:
+        d = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
+        for z in heights:
+            o, far = Vector((axis.x, axis.y, z)), 0.0
+            for _ in range(8):
+                hit = tree.ray_cast(o, d)
+                if hit[0] is None:
+                    break
+                far = max(far, (hit[0] - Vector((axis.x, axis.y, z))).length)
+                o = hit[0] + d * 1e-4
+            out[a, round(z, 4)] = far
+        # A cloth falls from the widest point above it; where the arm hides the side, the trunk just below the armpit.
+        for i, z in enumerate(heights):
+            top = max(out[a, round(y, 4)] for y in heights[:i + 1] + [y for y in heights[i:] if y > z - .15])
+            out[a, round(z, 4), 'hang'] = top
+    out = {(a, z): r for (a, z, *k), r in out.items() if k}
+    def radius(a, z):
+        a0 = int(math.floor(a))
+        zs = min(heights, key=lambda x: abs(x - z))
+        r = [out[(max(angles[0], min(angles[-1], a0 + k)), round(zs, 4))] for k in range(-9, 10)]
+        return sum(r) / len(r)         # smoothed round the body: no dents where a bone sticks out
+    return radius
+
+
+def make_cloak(uv, tree):
+    axis = Vector(((bone_at('Hips').x + bone_at('Spine2').x) / 2, bone_at('Hips').y, 0))
+    radius = hang_profile(tree, axis)
+    hinge = SHOULDER_Z - .03
+    top_z = ZCUT + .02
+    def hem_at(u):
+        return HEM + .025 * abs(2 * u - 1) ** 3
+    def angle_at(u, z):
+        t = smooth(top_z, top_z - .4, z)
+        a0, a1 = SPAN_TOP[0] + (SPAN[0] - SPAN_TOP[0]) * t, SPAN_TOP[1] + (SPAN[1] - SPAN_TOP[1]) * t
+        return a0 + (a1 - a0) * u
+    # Rows by height above the hem; the gold band's two edges zig up and down a tooth every four columns.
+    BAND = (.094, .076)
+    MIDDLE = int((top_z - HEM - .02 - .14) / .032)
+    def rows_at(u):
+        drop = top_z - hem_at(u)
+        step = (drop - .02 - .14) / (MIDDLE + 1)
+        return [drop, drop - .02] + [drop - .02 - step * i for i in range(1, MIDDLE + 1)] + [.14, .116, BAND[0], BAND[1], .054, .028, 0]
+    band_row = MIDDLE + 4
+    n_rows = len(rows_at(.5))
+    zig = lambda c: (1, 0, -1, 0)[c % 4] * .015
+    FOLD = 26.0                                                  # degrees between folds
+    sheet = []                                                   # [column][row] -> (outer, inner, height, z, angle)
+    for c in range(COLUMNS + 1):
+        u = c / COLUMNS
+        col = []
+        for j, hh in enumerate(rows_at(u)):
+            if j in (band_row, band_row + 1):
+                hh += zig(c)
+            z = hem_at(u) + hh
+            a = angle_at(u, z)
+            d = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
+            low = max(0.0, (top_z - z) / (top_z - HEM))
+            r = radius(a, min(z, ZCUT)) + .006 + .015 * low + .03 * low ** 1.6
+            if j == 0:
+                r = radius(a, ZCUT) - .004                        # tucked under the mantle's edge
+            r += .013 * low ** 1.3 * math.cos(math.radians(a - 180) / FOLD * 2 * math.pi)
+            p = axis + d * r + Vector((0, 0, z))
+            col.append((p, p - d * THICK, z, u))
+        sheet.append(col)
+
+    # The chains run down the cloak: the two front ones a little in from the edges, one in the middle of the back.
+    names = ['FL', 'L', 'B', 'R', 'FR']
+    for k, side in enumerate(names):
+        CHAINS[side] = .03 + .94 * k / 4             # across the cloak, 0 its left front edge, 1 its right
+    joints = {}
+    for side, u in CHAINS.items():
+        c = u * COLUMNS
+        c0 = min(COLUMNS - 1, int(c))
+        f = c - c0
+        def mid(z):
+            # The mid-surface of the cloak at this column and height, between its rows.
+            col = [((sheet[c0][j][0] + sheet[c0][j][1]) / 2).lerp((sheet[c0 + 1][j][0] + sheet[c0 + 1][j][1]) / 2, f) for j in range(n_rows)]
+            for p, q in zip(col, col[1:]):
+                if q.z <= z <= p.z:
+                    return p.lerp(q, (p.z - z) / max(1e-6, p.z - q.z))
+            return col[-1]
+        bottom = hem_at(u) + .012
+        joints[side] = [mid(hinge + (bottom - hinge) * i / 4) for i in range(5)]
+        print('CLOAK chain', side, round(u, 2), [tuple(round(x, 3) for x in p) for p in joints[side]])
+
+    def between(angle):
+        row = sorted(CHAINS.items(), key=lambda c: c[1])
+        for (s, a), (t, b) in zip(row, row[1:]):
+            if a <= angle <= b:
+                return s, t, smooth(0, 1, (angle - a) / (b - a))
+        side = row[0][0] if angle < row[0][1] else row[-1][0]
+        return side, side, 0.0
+
+    def weights_at(z, a):
+        free = smooth(hinge, hinge - .07, z)
+        s, t, k = between(a)
+        mine = {}
+        for side, share in ((s, 1 - k), (t, k)):
+            top, hem = joints[side][0].z, joints[side][4].z
+            down = max(0.0, min(3.999, (top - z) / (top - hem) * 4))
+            i, f = int(down), down - int(down)
+            low_, f = (i, f - .5) if f > .5 else (i - 1, f + .5)
+            for j, x in ((low_, 1 - f), (low_ + 1, f)):
+                name = f'Cape{side}{max(0, min(3, j))}'
+                mine[name] = mine.get(name, 0) + share * x * free
+        mine[M + 'Spine2'] = 1 - free
+        keep = sorted(mine.items(), key=lambda p: -p[1])[:4]
+        total = sum(x for _, x in keep)
+        return {g: x / total for g, x in keep if x > 1e-4}
+
+    # One closed sheet: the outer face, the inner face, and the rim round all four sides.
+    bm = bmesh.new()
+    outer = [[bm.verts.new(p) for p, _, _, _ in col] for col in sheet]
+    inner = [[bm.verts.new(q) for _, q, _, _ in col] for col in sheet]
+    faces = {'outer': [], 'inner': [], 'rim': [], 'band': []}
+    band_rows = (band_row, )
+    for c in range(COLUMNS):
+        for j in range(n_rows - 1):
+            f = bm.faces.new((outer[c][j], outer[c][j + 1], outer[c + 1][j + 1], outer[c + 1][j]))
+            faces['band' if j in band_rows else 'outer'].append(f)
+            faces['inner'].append(bm.faces.new((inner[c][j], inner[c + 1][j], inner[c + 1][j + 1], inner[c][j + 1])))
+    ring = [outer[c][0] for c in range(COLUMNS + 1)] + [outer[COLUMNS][j] for j in range(1, n_rows)] + \
+           [outer[c][-1] for c in range(COLUMNS - 1, -1, -1)] + [outer[0][j] for j in range(n_rows - 2, 0, -1)]
+    twin = {o: i for oc, ic in zip(outer, inner) for o, i in zip(oc, ic)}
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        faces['rim'].append(bm.faces.new((b, a, twin[a], twin[b])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    layer = bm.loops.layers.uv.new('UVMap')
+    for kind, fs in faces.items():
+        for f in fs:
+            f.smooth = kind != 'rim'
+            for l in f.loops:
+                l[layer].uv = uv['gold' if kind == 'band' else 'lining' if kind == 'inner' else 'red']
+    for f in faces['rim']:
+        for e in f.edges:
+            e.smooth = False
+    bmesh.ops.triangulate(bm, faces=bm.faces, quad_method='SHORT_EDGE')
+    opened = sum(e.is_boundary for e in bm.edges)
+    print('CLOAK', len(bm.verts), 'vertices', len(bm.faces), 'triangles, open edges', opened)
+    mesh = bpy.data.meshes.new('Cape')
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(body.data.materials[0])
+    cape = bpy.data.objects.new('Cape', mesh)
+    scene.collection.objects.link(cape)
+    cape.parent = keeper
+    mod = cape.modifiers.new('Armature', 'ARMATURE')
+    mod.object = keeper
+    places = [(p, z, a) for col in sheet for p, _, z, a in col]
+    places += places                                               # the inner verts follow the outer ones
+    for i, (_, z, a) in enumerate(places):
+        for g, x in weights_at(z, a).items():
+            group = cape.vertex_groups.get(g) or cape.vertex_groups.new(name=g)
+            group.add([i], x, 'REPLACE')
 
     bpy.context.view_layer.objects.active = keeper
     bpy.ops.object.mode_set(mode='EDIT')
@@ -372,7 +604,7 @@ def cape_bones():
             b.use_connect = i > 0
             parent = b
     bpy.ops.object.mode_set(mode='OBJECT')
-    return colors_of_body()
+    return cape
 
 
 def colors_of_body():
@@ -391,7 +623,8 @@ def colors_of_body():
 
 
 def glow_attributes(colors):
-    """_hair: the white hair and its flames, on the head above the brow. _lava: the bare stone arms below the sleeves."""
+    """_hair: the white hair and its flames, on the head above the brow. _lava: the bare stone arms below the sleeves,
+    never the red cloth (its red would read as a crack and burn in slits)."""
     groups = {g.index: g.name for g in body.vertex_groups}
     head_z = bone_at('Head').z
     brow = head_z + (high - head_z) * .38
@@ -407,37 +640,14 @@ def glow_attributes(colors):
         hair.data[v.index].value = float(on_head > .5 and p.z > brow and (pale or flame))
         on_arm = sum(x for n, x in weights.items() if n.endswith(('ForeArm', 'Hand')) or n.endswith('Arm') and 'Fore' not in n)
         skin = r > g * 1.25 and r < .75 and not (r > .45 and g < .2 and b < .2 and r > b * 2.5 and r > .6)   # brown stone, not cape red
-        lava.data[v.index].value = float(on_arm > .6 and (skin or r > .7 and g > .35))
+        lava.data[v.index].value = float(on_arm > .6 and (skin or r > .7 and g > .35) and not red((r, g, b)))
     print('GLOW hair', sum(d.value for d in hair.data), 'lava', sum(d.value for d in lava.data), 'of', len(body.data.vertices))
 
 
-def split_cape():
-    """The cape's faces leave the body as their own mesh, `Cape`, skinned to the same skeleton."""
-    bpy.ops.object.select_all(action='DESELECT')
-    bpy.context.view_layer.objects.active = body
-    body.select_set(True)
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='DESELECT')
-    bpy.ops.object.mode_set(mode='OBJECT')
-    flag = body.data.attributes['cape'].data
-    for p in body.data.polygons:
-        p.select = bool(flag[p.index].value)
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.separate(type='SELECTED')
-    bpy.ops.object.mode_set(mode='OBJECT')
-    cape = next(o for o in keeper.children if o.type == 'MESH' and o != body)
-    cape.name = cape.data.name = 'Cape'
-    for o in (body, cape):
-        o.data.attributes.remove(o.data.attributes['cape'])
-    for name in ('_hair', '_lava'):
-        cape.data.attributes.remove(cape.data.attributes[name])
-    print('SPLIT body', len(body.data.polygons), 'cape', len(cape.data.polygons))
-    return cape
-
-
-colors = cape_bones()
-glow_attributes(colors)
-cape_mesh = split_cape()
+cloak_uv, profile_tree = strip_cloth()
+glow_attributes(colors_of_body())
+cape_mesh = make_cloak(cloak_uv, profile_tree)
+print('SPLIT body', len(body.data.polygons), 'cape', len(cape_mesh.data.polygons))
 
 
 # ---------------------------------------------------------------- weapons
@@ -1096,25 +1306,25 @@ blow('Whirl', (8, 8, 14), [
 # Smash: the hammer comes up at the right shoulder, is hauled far back over it in both hands as the body leans back
 # and coils, then the whole body is thrown after it: the head lands in the ground 1.2 m ahead on the first tick of
 # contact. Then the weight settles over it, and the haul out lifts it back. 13 wind-up, 4 contact, 24 recovery.
-SMASH_READY = dict(READY, hand=(.10, .02, -.14), way=(.45, -.1, .9), face=(1, 0, 0), left=-.2, lelbow=(0, 1, -.4))
+SMASH_READY = dict(READY, hand=(.10, .02, -.14), way=(.45, -.3, .9), face=(1, 0, 0), left=-.2, lelbow=(0, 1, -.4))    # the shaft clear of his head
 blow('Smash', (13, 4, 24), [
     (0, dict(READY, **dict(SHOULDER, left=-.2, lelbow=(0, 1, -.2)))),
     (4, dict(hand=(.0, .02, .18), elbow=(0, -1, .2), way=(-.55, .05, .85), face=(0, 0, 1), lean=-10, twist=-14, shift=(-.03, 0), look=-6, lelbow=(0, 1, .2)), 'out'),
     (8, dict(hand=(-.06, .08, .28), elbow=(0, -1, .4), way=(-.8, .05, .58), lean=-22, twist=-22, drop=.0, shift=(-.05, -.01), look=-10, lelbow=(0, 1, .3)), 'out'),   # the top
     (10, dict(hand=(-.05, .09, .29), way=(-.75, .04, .64), lean=-20, twist=-18, shift=(-.04, -.01)), 'both'),                                                      # hangs there
     (12, dict(hand=(.20, .10, .24), elbow=(-.2, -1, .2), way=(.55, 0, .83), face=(0, 0, -1), lean=12, twist=-4, drop=.06, shift=(.02, 0), look=4, lelbow=(-.2, 1, 0)), 'in'),
-    (13, dict(head=(.54, .02, .09), way=(.86, 0, -.5), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=36, twist=4, drop=.14, shift=(.08, 0), lstep=(.05, 0, 0), look=14, lelbow=(-.2, 1, -.2)), 'in'),
+    (13, dict(head=(.54, .02, .09), way=(.86, 0, -.5), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=36, twist=4, drop=.14, shift=(.08, 0), lstep=(.05, 0, 0), look=14, lelbow=(.25, 1, -.3)), 'in'),   # the left elbow ahead, clear of the cloak
     (16, dict(head=(.55, .02, .07), lean=40, drop=.17, shift=(.10, 0), look=12), 'out'),                     # into the stone, the weight follows
     (20, dict(head=(.54, .02, .14), lean=33, drop=.12, shift=(.08, 0), look=8), 'both'),                     # the rebound
-    (25, dict(head=(.47, .02, .12), lean=24, drop=.09, shift=(.04, 0), lstep=(.03, 0, 0), look=2, twist=-6), 'both'),   # he rises over it
-    (31, dict(head=(.40, .0, .30), way=(.55, -.1, -.1), lean=16, drop=.06, shift=(.02, 0), lstep=(.01, 0, 0), twist=-10), 'both'),   # the haul out
+    (25, dict(head=(.47, .02, .12), lean=24, drop=.09, shift=(.04, 0), lstep=(.03, 0, 0), look=2, twist=-6, lelbow=(.5, 1, -.3)), 'both'),   # he rises over it
+    (31, dict(head=(.40, .0, .30), way=(.55, -.1, -.1), lean=16, drop=.06, shift=(.02, 0), lstep=(.01, 0, 0), twist=-10, lelbow=(.5, 1, -.3)), 'both'),   # the haul out
     (36, dict(hand=(.14, .0, -.08), way=(.5, -.1, .7), face=(1, 0, 0), lean=10, drop=.03, twist=-6, lstep=(0, 0, 0), shift=(0, 0)), 'both'),
     (41, dict(SMASH_READY), 'both'),
 ], STANCE, 'KeeperHammer')
 
 # Lunge: the spear drawn back, then thrust ahead in both hands as the body dashes: a long stride, the back leg
 # trailing and lifting while he flies, then it comes through. 5, 18, 14.
-LUNGE_READY = dict(READY, hand=(.08, -.06, -.22), way=(.45, .2, 1), face=(1, 0, 0), left=.22)
+LUNGE_READY = dict(READY, hand=(.08, -.06, -.22), way=(.45, -.15, 1), face=(1, 0, 0), left=.22)    # the shaft clear of his face
 blow('Lunge', (5, 18, 14), [
     (0, LUNGE_READY),
     (5, dict(hand=(-.06, -.10, -.18), elbow=(-.4, -1, -.3), way=(1, .35, .12), face=(0, 0, -1), lean=2, drop=.05, twist=-32, shift=(-.04, 0), left=.22, lelbow=(0, 1, -.5)), 'out'),
@@ -1137,7 +1347,7 @@ blow('PlungeRise', (7, 0, 0), [
 # sinks over it, then he hauls it out. 3 contact, 22 recovery (its wind-up is the fall).
 blow('PlungeLand', (0, 3, 22), [
     (0, dict(READY, **dict(UP_HIGH, way=(-.55, 0, .83), lean=-17, frame=0))),
-    (2, dict(head=(.52, .02, .09), way=(.82, 0, -.57), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=30, drop=.06, shift=(.06, 0), look=14, lelbow=(0, 1, -.6), frame=2), 'in'),
+    (2, dict(head=(.52, .02, .09), way=(.82, 0, -.57), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=30, drop=.06, shift=(.06, 0), look=14, left=-.05, lelbow=(.3, 1, -.6), frame=2), 'in'),   # hands closer: the left stays off his back
     (4, dict(head=(.53, .02, .07), lean=33, drop=.08, shift=(.07, 0), frame=3), 'out'),
     (8, dict(head=(.52, .02, .14), lean=28, drop=.06, shift=(.06, 0), frame=5, lelbow=(.3, 1, .3)), 'both'),                    # the rebound
     (13, dict(head=(.50, .02, .10), lean=22, drop=.05, shift=(.04, 0), frame=7, look=4, lelbow=(.5, 1, .6)), 'both'),

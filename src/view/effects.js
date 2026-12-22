@@ -16,7 +16,7 @@ export const glowing = { transparent: true, depthWrite: false, blending: THREE.C
 
 // ---------------------------------------------------------------- particles: one draw for all
 const MOST = 420, SHAPE = { leaf: 0, spark: 1, dust: 2, star: 3, crumb: 4 };
-const PARTICLE = { vx: 0, vy: 0, vz: 0, size: .1, grow: 0, life: .5, t: 0, color: [1, 1, 1], alpha: 1, spin: 0, flip: 0, long: 1, fall: 0, drag: 1, floor: -99 };
+const PARTICLE = { vx: 0, vy: 0, vz: 0, size: .1, grow: 0, life: .5, t: 0, color: [1, 1, 1], alpha: 1, spin: 0, flip: 0, long: 1, fall: 0, drag: 1, floor: -99, bounce: 0 };
 class Bits {
   constructor() {
     const quad = new THREE.PlaneGeometry(1, 1), geometry = new THREE.InstancedBufferGeometry();
@@ -75,7 +75,11 @@ void main() {
       const k = p.t / p.life, d = Math.exp(-p.drag * dt);
       p.vx *= d; p.vy = p.vy * d - p.fall * dt; p.vz *= d;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      if (p.y < p.floor) { p.y = p.floor; p.vx = p.vz = p.vy = 0; p.spin = p.flip = 0; }
+      if (p.y < p.floor) {
+        p.y = p.floor;
+        // A chip of stone hops on and skids; a leaf or a crumb lies where it fell.
+        if (p.bounce && p.vy < -1.2) { p.vy *= -p.bounce; p.vx *= .55; p.vz *= .55; p.spin *= .6; } else { p.vx = p.vz = p.vy = 0; p.spin = p.flip = 0; }
+      }
       p.turn += p.spin * dt;
       this.place.setXYZW(i, p.x, p.y, p.z, (p.size + p.grow * Math.sqrt(k)) * (p.kind === 1 || p.kind === 3 ? 1 - k * k : 1));
       this.paint.setXYZW(i, p.color[0], p.color[1], p.color[2], p.alpha * (p.kind === 2 ? (1 - k) ** 1.4 : Math.min(1, (1 - k) * 3)));
@@ -398,6 +402,8 @@ export const burst = (n, make) => { for (let i = 0; i < n; i++) make(rand(6.283)
 const ASH = [.36, .2, .55], CROWD = ['husk', 'soldier'];
 // The Keeper's gold is GOLD; what his light strikes glows cold violet.
 const VIOLET = [.62, .38, 1.25];
+// Chips of the vigil's floor, light and dark stone.
+const CHIP = [[.50, .53, .58], [.38, .41, .47], [.62, .64, .68]];
 const SLATE = [.33, .39, .46], FOAM = [.68, .91, 1.17], SMOKE = [.30, .26, .43], SWING_TILT = [.55, -.12, 0];
 
 function makeSeaSplash() {
@@ -688,6 +694,13 @@ export function makeEffects() {
       }
       if (Math.random() < k * .5) bits.add('star', x, y, z, { size: .5 + k * 1.3, life: .1, color: PALE, turn: rand(1.5) });
     },
+    /** A weapon comes into the Keeper's hand: n gold embers drawn into it from round it, arriving together. */
+    kindle(x, y, z, n) {
+      burst(n, a => {
+        const r = rand(.55, 1.1), b = rand(-.6, .8), life = rand(.16, .22), ox = Math.cos(a) * r, oy = b * r, oz = Math.sin(a) * r;
+        bits.add('spark', x + ox, y + oy, z + oz, { vx: -ox / life, vy: -oy / life, vz: -oz / life, size: rand(.06, .13), life, color: GOLD, drag: 0 });
+      });
+    },
     /** The moment a Keeper's blow makes contact, read from its swing event: where, how far, which blow. */
     keeperBlow(e, y, run) {
       const fx = e.fx, fz = e.fz;
@@ -698,9 +711,12 @@ export function makeEffects() {
           break;
         }
         case 'whirl':
-          // The spear's ring: sparks thrown out all round at its reach.
-          burst(22, a => bits.add('spark', e.x + Math.cos(a) * e.reach * .8, y + 1.1 * tall, e.z + Math.sin(a) * e.reach * .8, { vx: Math.cos(a) * 4, vy: rand(.2, 1.6), vz: Math.sin(a) * 4, size: rand(.08, .18), life: rand(.2, .4), color: GOLD, fall: 6, drag: 3 }));
+          // The spear's ring: sparks thrown out all round at its reach, and a crest of fire over the ground to the
+          // edge of what it hits.
+          burst(22, a => bits.add('spark', e.x + Math.cos(a) * e.reach * .97, y + 1.1 * tall, e.z + Math.sin(a) * e.reach * .97, { vx: Math.cos(a) * 4, vy: rand(.2, 1.6), vz: Math.sin(a) * 4, size: rand(.08, .18), life: rand(.2, .4), color: GOLD, fall: 6, drag: 3 }));
           dust(e.x, y, e.z, 8, e.reach * .9, .45, SLATE);
+          ring(shock, 0, e.x, y, e.z, e.reach);
+          shock.life = .32;
           break;
         case 'smash': case 'plunge': {
           // Stone breaks under the hammer: gold cracks, a ring of dust and shock out to its reach, stones and embers up.
@@ -715,7 +731,11 @@ export function makeEffects() {
           shock.life = e.move === 'plunge' ? .55 : .45;
           burst(e.move === 'plunge' ? 26 : 18, a => bits.add('dust', e.x + Math.cos(a) * .5, y + .1, e.z + Math.sin(a) * .5, {
             vx: Math.cos(a) * e.reach * 2.4, vz: Math.sin(a) * e.reach * 2.4, vy: rand(.2, .9), size: rand(.3, .55), grow: 1.4, life: rand(.45, .7), color: SLATE, alpha: .7, drag: 3.4 }));
-          this.stones(e.x, y, e.z, e.move === 'plunge' ? 18 : 12);
+          // Chips of the floor thrown up from under the head: grey, they fall, hop and skid.
+          burst(e.move === 'plunge' ? 14 : 10, a => { const s = rand(1.2, 3.8); bits.add('crumb', e.x + Math.cos(a) * .25, y + .12, e.z + Math.sin(a) * .25, {
+            vx: Math.cos(a) * s, vy: rand(2.6, 5.6), vz: Math.sin(a) * s, size: rand(.09, .2), life: rand(1.1, 1.6), color: CHIP[Math.floor(rand(CHIP.length))],
+            fall: 16, drag: .4, spin: rand(-12, 12), floor: y + .04, bounce: .38 }); });
+          this.stones(e.x, y, e.z, e.move === 'plunge' ? 8 : 4);
           embers(e.x, y + .2, e.z, e.move === 'plunge' ? 26 : 16, 5.5);
           bits.add('star', e.x, y + .4, e.z, { size: e.move === 'plunge' ? 4.2 : 3.2, life: .12, color: PALE, turn: rand(1.5) });
           break;
@@ -753,7 +773,7 @@ export function makeEffects() {
           trail.lead = 1.5; trail.fade = 9;
         } else if (move.name === 'whirl') {
           trail.arc = heavy;
-          u.uHalf.value = Math.PI * 1.04; u.uReach.value = mark.r * .9; u.uTilt.value = 0; u.uRise.value = .8;
+          u.uHalf.value = Math.PI * 1.04; u.uReach.value = mark.r * 1.03;   // the fire runs out to what the rule hits, past the spear's head u.uTilt.value = 0; u.uRise.value = .8;
           u.uWidth.value = .84; u.uUpright.value = 0; u.uFlame.value = 0;
           u.uColor.value.setRGB(1.3, .68, .2); u.uRim.value.setRGB(2.3, 1.55, .6);
           heavy.mesh.scale.set(1, tall, 1);
@@ -912,14 +932,18 @@ export function makeEffects() {
         dust(shadowGlow.x, shadowGlow.y - .6, shadowGlow.z, 3, 1.5, 1.5, [.05, .04, .09]);
         embers(shadowGlow.x, shadowGlow.y, shadowGlow.z, 2, 2);
       }
-      const fire = shared.uFire.value, h = run.hero;
+      const fire = shared.uFire.value, h = run.hero, pose = bladePoses.get(h);
       if (fire.w > 0 && dt > 0 && (h.state === 'strike' || Math.hypot(h.vx, h.vz) > .5)) {
         ember += dt * (h.state === 'strike' ? 39 : 23);
         while (ember >= 1) {
           ember--;
           emberBit.vx = rand(-.8, .8) - h.vx * .28; emberBit.vy = rand(.65, 2.15); emberBit.vz = rand(-.8, .8) - h.vz * .28;
           emberBit.size = rand(.05, .11); emberBit.life = rand(.18, .37);
-          bits.add('spark', fire.x, fire.y, fire.z, emberBit);
+          if (pose?.lit) {
+            // The Keeper's blade burns whole: an ember leaves anywhere along it, a few off the tongues past its tip.
+            const k = rand(.1, 1.15);
+            bits.add('spark', pose.base.x + (pose.tip.x - pose.base.x) * k, pose.base.y + (pose.tip.y - pose.base.y) * k, pose.base.z + (pose.tip.z - pose.base.z) * k, emberBit);
+          } else bits.add('spark', fire.x, fire.y, fire.z, emberBit);
         }
       } else ember = 0;
     },

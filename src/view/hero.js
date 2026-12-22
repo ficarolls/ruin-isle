@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
-import { GOLD, bladePoses, heroCues } from './effects.js';
+import { bladePoses, heroCues } from './effects.js';
 import { blowPhase, capeOn, glowOf, weaponOf, WEAPON_NODES } from './arms.js';
 import { burning } from '../arsenal.js';
 import { dashLength } from '../sim.js';
@@ -39,8 +39,8 @@ function rollClipPhase(phase) {
   return from + (to - from) * (phase - a) / (b - a);
 }
 
-/** Fire along a blade. gold: the Keeper's gold fire instead of the apprentice's orange one. */
-function makeFlame(gold = false) {
+/** Fire along the apprentice's blade. */
+function makeFlame() {
   const at = [], uv = [], indices = [];
   for (let plane = 0; plane < 3; plane++) {
     const a = plane * Math.PI / 3, first = at.length / 3;
@@ -61,7 +61,7 @@ function makeFlame(gold = false) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime }, side: THREE.DoubleSide, defines: gold ? { GOLD: 1 } : {},
+    uniforms: { uTime: shared.uTime }, side: THREE.DoubleSide,
     vertexShader: `uniform float uTime; varying vec2 vFlame;
 void main() {
   vFlame = uv;
@@ -79,17 +79,86 @@ void main() {
   float grain = vnoise(vec2(vFlame.x * 3.5, y * 9. - uTime * 4.));
   float tongue = .32 + grain * .69;
   if (x > tongue || y > .85 + grain * .14) discard;
-#ifdef GOLD
-  vec3 c = mix(vec3(1.7, .62, .07), vec3(1.9, 1.25, .36), 1. - smoothstep(.3, 1., x / tongue));
-#else
   vec3 c = mix(vec3(1.65, .19, .018), vec3(1.8, .69, .05), 1. - smoothstep(.3, 1., x / tongue));
-#endif
   float core = (1. - smoothstep(.12, .45, x)) * (1. - smoothstep(.52, .84, y));
   gl_FragColor = vec4(mix(c, vec3(2.6, 2.24, 1.32), core), 1.);
 }`
   }));
   mesh.frustumCulled = mesh.visible = false;
   return mesh;
+}
+
+/**
+ * The Keeper's living gold fire, wound round his blade: one ribbon along the blade that always turns its face to the eye,
+ * so it reads as broad from the high fight camera as from the side. On it the shader draws a sleeve of fire round a
+ * round blade: tongues that lick up and past the tip, and three strands that spiral up round the steel, bright where
+ * they pass in front of it and dim behind. Made in the sword node's frame: +Y along the blade from the grip, `uLength`
+ * the tip there; `uWidth` the sleeve's half width in metres in the world.
+ */
+function makeKeeperFlame(length, width) {
+  const at = [], uv = [], indices = [], ROWS = 18;
+  for (let i = 0; i <= ROWS; i++) {
+    const v = i / ROWS;
+    for (const s of [-1, 1]) { at.push(0, v, 0); uv.push(s, v); }
+    if (i) indices.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  const uniforms = { uTime: shared.uTime, uLength: { value: length }, uWidth: { value: width }, uHeat: { value: 0 }, uBlaze: { value: 1 } };
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: /* glsl */`
+uniform float uTime, uLength, uWidth, uBlaze; varying vec2 vFlame;
+void main() {
+  vFlame = uv;
+  // From a hand's breadth below the guard to a third of the blade past the tip: the fire climbs off its point.
+  float y = mix(-.06, 1.34, position.y) * uLength;
+  vec4 at = modelViewMatrix * vec4(0., y, 0., 1.);
+  vec3 axis = normalize((modelViewMatrix * vec4(0., 1., 0., 0.)).xyz);
+  vec3 side = cross(axis, normalize(at.xyz));
+  // Seen straight down the blade, any side will do.
+  side = dot(side, side) < 1e-4 ? vec3(1., 0., 0.) : normalize(side);
+  float v = position.y;
+  // The flame sways as it climbs, more the higher it is.
+  float sway = (sin(v * 7. - uTime * 9.) * .55 + sin(v * 13. - uTime * 15.) * .25) * v * v * .32;
+  at.xyz += side * (uv.x + sway) * uWidth * uBlaze;
+  // In front of the steel: the blade must not hide the strands that pass before it.
+  at.xyz -= normalize(at.xyz) * uWidth * .7;
+  gl_Position = projectionMatrix * at;
+}`,
+    fragmentShader: /* glsl */`
+uniform float uTime, uHeat; varying vec2 vFlame;
+${NOISE}
+void main() {
+  float s = vFlame.x, v = vFlame.y, t = uTime;
+  // How far round the blade the fire is wound here: thin at the guard, broad along the blade, tongues past the tip.
+  float body = smoothstep(.0, .1, v) * (1. - smoothstep(.6, .97, v));
+  float rad = mix(.28, 1., body);
+  // A halo of fire whose edge licks upward.
+  float lick = vnoise(vec2(s * 2.6, v * 6.5 - t * 6.5)) * .65 + vnoise(vec2(s * 5.8 + 7., v * 13. - t * 10.)) * .35;
+  float field = 1. - abs(s) / (rad * (.62 + .55 * lick)) - (1. - body) * .25 * smoothstep(.6, 1., v);
+  float halo = smoothstep(.0, .55, field);
+  // Two strands wound round a round blade, climbing as they turn: bright in front of the steel, dim behind it.
+  float x = s / (rad * .74), th = asin(clamp(x, -1., 1.)), climb = v * 10.5 - t * 5.5 + vnoise(vec2(v * 5. - t * 2., 4.)) * 1.3;
+  float rim = 1. - smoothstep(.85, 1., abs(x));
+  float front = smoothstep(.45, .92, cos(2. * (th - climb))) * rim;
+  float back = smoothstep(.45, .92, cos(2. * (3.1416 - th - climb))) * rim;
+  float strand = (front + back * .3) * smoothstep(.04, .14, v) * (1. - smoothstep(.8, .98, v));
+  float a = max(halo * (.42 + .25 * uHeat), strand);
+  if (a < .01) discard;
+  vec3 deep = vec3(1.45, .5, .07), gold = vec3(1.95, 1.12, .28), pale = vec3(2.5, 2.05, 1.1);
+  vec3 c = mix(deep, gold, smoothstep(.1, .8, field)) * halo * (.55 + .3 * uHeat);
+  c += mix(gold, pale, front * front) * strand * 1.25;
+  gl_FragColor = vec4(c, a * .6);
+}`
+  }));
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.renderOrder = 8;
+  mesh.name = 'Keeper flame';
+  return { mesh, uniforms };
 }
 
 /** Longer legs, smaller head, narrower body: the toy becomes a traveller. Call after the mixer. */
@@ -337,17 +406,20 @@ diffuseColor.rgb = mix(tex, vec3(.075, .065, .07) * (.7 + grey), crack * (1. - u
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62 + grey * .3), flame * (1. - uHair));`;
 
 // The Keeper's weapons: each one mesh, its colours in a vertex tint. aGlow 1 is the blade (it burns with the sword's
-// fire and turns to steel without it), 2 the spear's flame and the hammer's cracks. uCall: the gold flash of a weapon
-// that comes into the hand.
+// fire and turns to steel without it), 2 the spear's flame and the hammer's cracks. uCall: 1 as a weapon comes into
+// the hand, falling to 0: its fire gathers into it, the cracks and flame light from dark up to their full glow.
 const WEAPONS_GLSL = /* glsl */`
 diffuseColor.rgb = vTint;
 if (vGlow > .5) {
   float blade = 1. - step(1.5, vGlow), cold = uSteel * blade;
   diffuseColor.rgb = mix(vTint, vec3(.58, .61, .66), cold);
   // The spear's flame and the hammer's cracks burn bright: over a crowd, from the high eye, they must read at a glance.
-  glow = vTint * (1. - cold) * (blade > .5 ? .45 + uHot * 1.25 : 1.7 + uHot * 1.);
-}
-glow += vec3(1.7, 1.15, .45) * uCall;`;
+  // Lit from the base of the glow upward as it gathers: dark rock first, then ember, then gold.
+  float kindle = 1. - uCall;
+  kindle = kindle * kindle * (3. - 2. * kindle);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06, .05, .06), uCall * (1. - cold));
+  glow = vTint * (1. - cold) * (blade > .5 ? .45 + uHot * 1.25 : 1.7 + uHot * 1.) * kindle * mix(vec3(1.), vec3(1., .55, .25), uCall);
+}`;
 
 /** A weapon node of the Keeper's model becomes one mesh in the weapon's frame (+Y along the shaft from the grip). */
 function forge(weapon, material) {
@@ -392,7 +464,13 @@ function forge(weapon, material) {
   mesh.frustumCulled = false;
   weapon.add(mesh);
   weapon.visible = false;
-  return { node: weapon, mesh, tip: new THREE.Vector3(0, geometry.boundingBox.max.y, 0), head: lit.getCenter(new THREE.Vector3()), lit };
+  // Which way the weapon points: its longest side, toward where it glows (the grip is at the node). A sword of the
+  // model lies along -Z of its node; read it from the shape rather than trust an axis.
+  const box = geometry.boundingBox, size = box.getSize(new THREE.Vector3()), head = lit.getCenter(new THREE.Vector3());
+  const k = size.x > size.y ? size.x > size.z ? 'x' : 'z' : size.y > size.z ? 'y' : 'z', sign = head[k] < 0 ? -1 : 1;
+  const axis = new THREE.Vector3(); axis[k] = sign;
+  const end = sign > 0 ? box.max[k] : -box.min[k], start = sign > 0 ? lit.min[k] : -lit.max[k];
+  return { node: weapon, mesh, tip: axis.clone().multiplyScalar(end), axis, start, length: end - start, head, lit };
 }
 
 /**
@@ -463,17 +541,24 @@ if (uBroken > .5 && vSword.y > breakAt - .045) diffuseColor.rgb = vec3(.36, .37,
 glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` });
   const hand = new THREE.Group(), palm = bones[BONE.hand];
   const fracture = new THREE.Mesh(new THREE.BufferGeometry(), steel);
-  const flame = makeFlame(Boolean(keeper));
+  let flame, keeperFlame = null, bladeFrame = null;
   let blaze = 1;
   if (keeper) {
-    // The fire runs up his blade: the flame is made for a blade 1.2 long in its frame.
-    const holder = new THREE.Group();
-    const reach = arms.sword.tip.y / 1.2;
-    holder.scale.set(reach * 1.7, reach, reach * 1.7);           // his fire is broad: it wraps the blade
-    holder.add(flame);
-    arms.sword.node.add(holder);
+    // The fire is wound round his blade, from the guard to past the tip; a fifth of the blade broad on each side.
+    // Its frame (+Y along the blade from where the fire starts) is the blade's for sparks and light too.
+    const a = arms.sword;
+    bladeFrame = new THREE.Group();
+    bladeFrame.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.axis);
+    bladeFrame.position.copy(a.axis).multiplyScalar(a.start);
+    a.node.add(bladeFrame);
+    group.updateMatrixWorld(true);
+    const scale = a.node.getWorldScale(new THREE.Vector3()).x;
+    keeperFlame = makeKeeperFlame(a.length, Math.max(.14, a.length * scale * .22));
+    flame = keeperFlame.mesh;
+    bladeFrame.add(flame);
     fracture.visible = false;
   } else {
+    flame = makeFlame();
     sword.material = steel;
     sword.castShadow = true;
     hand.add(sword);
@@ -535,6 +620,50 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     { clip: 'Strike3', hit: .22, end: .55 }
   ];
   const v1 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
+  // The hammer's head goes a hand's breadth into the stone it breaks: at contact the clip's hammer is turned about the
+  // grip (the hand keeps it) until the bottom of its head is SINK below the ground, and eased back as it rises.
+  const SINK = .1, hammerRest = keeper && arms.hammer ? arms.hammer.node.quaternion.clone() : null;
+  // Points of the head (all of the hammer from where its glow starts along the shaft) to find its lowest one.
+  const corners = [];
+  if (hammerRest) {
+    const { axis, start } = arms.hammer, p = arms.hammer.mesh.geometry.attributes.position, all = [];
+    for (let i = 0; i < p.count; i++) if (axis.x * p.getX(i) + axis.y * p.getY(i) + axis.z * p.getZ(i) >= start - .01) all.push(i);
+    for (let i = 0; i < all.length; i += Math.max(1, Math.floor(all.length / 96))) corners.push(new THREE.Vector3().fromBufferAttribute(p, all[i]));
+  }
+  const grip = new THREE.Vector3(), headAt = new THREE.Vector3(), turnAxis = new THREE.Vector3(), turn1 = new THREE.Quaternion(), turn2 = new THREE.Quaternion(), turn3 = new THREE.Quaternion();
+  const down = new THREE.Vector3(0, -1, 0);
+  function sink(h, mix) {
+    const node = arms.hammer.node, move = h.move;
+    node.quaternion.copy(hammerRest);
+    if (shown !== 'hammer' || h.state !== 'strike' || !move || move.weapon !== 'hammer') { node.updateMatrixWorld(true); return; }
+    const [windup, active] = move.times, f = h.stateTick - 1 + mix;
+    const w = h.strikePhase === 'windup' ? (move.motion === 'plunge' ? 0 : Math.min(1, Math.max(0, (f - windup + 2.5) / 2.5)))
+      : h.strikePhase === 'active' ? 1 : 1 - Math.min(1, Math.max(0, (f - windup - active) / 10));
+    node.updateMatrixWorld(true);
+    if (!(w > 0)) return;
+    node.localToWorld(headAt.copy(arms.hammer.head));
+    const floor = ground(headAt.x, headAt.z);
+    if (floor === null || floor === undefined) return;
+    node.getWorldPosition(grip);
+    // The turn is solved in three small steps: the head's lowest point moves as the hammer turns.
+    for (let pass = 0, goal = null, first = 0; pass < 3; pass++) {
+      let bottom = Infinity;
+      for (const c of corners) bottom = Math.min(bottom, node.localToWorld(v1.copy(c)).y);
+      const above = bottom - floor;
+      goal ??= (above + SINK) * w * (1 - Math.min(1, Math.max(0, (above - .2) / .25)));
+      if (!pass) first = bottom;
+      const drop = goal - (first - bottom);
+      node.localToWorld(headAt.copy(arms.hammer.head));
+      const reach = headAt.distanceTo(grip), flat = Math.hypot(headAt.x - grip.x, headAt.z - grip.z) / Math.max(reach, 1e-6);
+      if (!(drop > .003) || reach < .1 || flat < .2) break;
+      turnAxis.copy(headAt).sub(grip).normalize().cross(down).normalize();
+      turn1.setFromAxisAngle(turnAxis, Math.min(.4, drop / (reach * flat)));
+      node.parent.getWorldQuaternion(turn2);
+      // a turn in the world on the node: local = parent⁻¹ · turn · parent · local
+      node.quaternion.premultiply(turn3.copy(turn2).invert().multiply(turn1).multiply(turn2));
+      node.updateMatrixWorld(true);
+    }
+  }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
   let harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
@@ -571,9 +700,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       now.node.visible = true;
       call.value = next === 'sword' ? .45 : 1;
       if (effects && next !== 'sword') {
+        // Its fire gathers into it: gold embers drawn in from round the head as the cracks light.
         group.updateMatrixWorld(true);
         now.node.localToWorld(v1.copy(now.head));
-        effects.sparks(v1.x, v1.y, v1.z, 9, GOLD, 3.2);
+        effects.kindle(v1.x, v1.y, v1.z, 12);
       }
     }
   }
@@ -725,7 +855,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           linger = h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
           if (linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
-        call.value = Math.max(0, call.value - real * 4.5);
+        call.value = Math.max(0, call.value - real * 5.5);   // lit in .18 s, before the blow lands
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
         const g = glowOf(run.story.powers);
         glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);
@@ -741,19 +871,27 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       // In the duel with the Shadow each blow it lands puts out a part of the fire: it burns lower on the blade.
       const left = run.story.flame === undefined ? 1 : run.story.flame / run.tuning.shadow.flame;
       blaze = Math.abs(left - blaze) > .9 ? left : ease(blaze, left, 5, dt);
-      flame.scale.set(.55 + .45 * blaze, .16 + .84 * blaze, .55 + .45 * blaze);
-      flame.position.y = .17 * (1 - flame.scale.y);
+      if (keeperFlame) keeperFlame.uniforms.uBlaze.value = blaze;
+      else {
+        flame.scale.set(.55 + .45 * blaze, .16 + .84 * blaze, .55 + .45 * blaze);
+        flame.position.y = .17 * (1 - flame.scale.y);
+      }
       flame.visible = burns && group.visible && !fallen && blaze > .03;
       heat = ease(heat, h.state === 'strike' && h.strikePhase !== 'recovery' ? 1 : 0, 14, dt);
       hot.value = heat;
+      if (keeperFlame) keeperFlame.uniforms.uHeat.value = heat;
       const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
       flash.value = ease(flash.value, hit > .22 ? .85 : blink ? .22 : 0, 26, real);
       group.updateMatrixWorld(true);
-      const uFire = shared.uFire.value, blade_ = keeper ? arms.sword.node : hand;
-      const length = keeper ? arms.sword.tip.y / 1.2 : 1;
+      if (keeper && arms.hammer) sink(h, mix);
+      const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
+      const length = keeper ? arms.sword.length / 1.2 : 1;
+      pose.lit = keeper && flame.visible;
       if (flame.visible) {
         blade_.localToWorld(pose.tip.set(0, 1.2 * length, 0));
         blade_.localToWorld(pose.light.set(0, .74 * length, 0));
+        // The Keeper's embers leave the whole burning blade, not one point of it.
+        if (keeper) blade_.localToWorld((pose.base ??= new THREE.Vector3()).set(0, 0, 0));
         blade_.getWorldQuaternion(pose.rotation);
         if (bladePoses.get(h) !== pose) bladePoses.set(h, pose);
         const t = shared.uTime.value;
