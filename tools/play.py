@@ -256,6 +256,7 @@ def event_words(event):
     kind = event['type']
     name = event.get('enemyType', event.get('by', 'enemy'))
     enemy = f"{name} #{event.get('id', '?')}"
+    boss = 'Guardian' if name == 'colossus' else 'Shadow'
     what = {
         'windup': 'Readied a strike', 'swing': 'Swung sword', 'jump': 'Jumped', 'land': 'Landed',
         'dash': 'Dashed', 'hurt': f'Hit by {name}', 'kill': f'Defeated {enemy}',
@@ -272,7 +273,9 @@ def event_words(event):
         'broken': 'Sword broke', 'tired': 'Enemy is open to attack', 'wake': 'Warden woke',
         'hit': f"Struck enemy #{event.get('id', '?')}", 'burn': f"Burned enemy #{event.get('id', '?')}",
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
-        'crash': 'Charge crashed', 'door': 'Door opened', 'rise': 'Shadow rose', 'roar': 'Shadow raged', 'kneel': 'Shadow fell to its knees: strike it', 'slain': 'Shadow was beaten',
+        'crash': 'Charge crashed', 'door': 'Door opened', 'rise': f'{boss} rose', 'roar': 'Shadow raged', 'kneel': f'{boss} fell to its knees: strike it', 'slain': 'Shadow was beaten',
+        'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian', 'felled': 'The Guardian fell',
+        'glint': f"{enemy} glinted before {event.get('move', 'its attack')}",
         'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
         'dawnReady': 'The Dawn is full: press power', 
         'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",

@@ -1,6 +1,7 @@
 // The guardian on screen. A plain stand-in until the world's rigged statue (guardian.glb) takes its place:
 // a block of stone the statue's size, with cold violet eyes, that leans into its blows and kneels.
 import * as THREE from 'three';
+import { GLINT } from '../enemies.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 
@@ -25,7 +26,7 @@ export function makeColossus() {
   return {
     group, materials: [], uniforms: { uBurn: { value: 0 }, uGone: { value: 0 } },
     reset() { lean = sink = 0; body.rotation.set(0, 0, 0); body.position.y = 0; },
-    update(e, dt) {
+    update(e, dt, t, run) {
       const k = 1 - Math.exp(-8 * dt), wind = e.state === 'tell', blow = e.state === 'strike';
       lean = lerp(lean, wind ? -.18 : blow ? .3 : 0, k);
       sink = lerp(sink, e.state === 'kneel' || e.state === 'finish' ? -1.2 : e.state === 'wake' ? -.6 : 0, k);
@@ -34,7 +35,12 @@ export function makeColossus() {
       const raise = wind && e.move === 'fist' ? -2.4 : wind && e.move === 'sweep' ? -1.2 : 0;
       right.rotation.x = lerp(right.rotation.x, raise, k);
       left.rotation.x = lerp(left.rotation.x, wind && e.move === 'stomp' ? -.6 : 0, k);
-      glow.color.set(0xa98bff).multiplyScalar(wind ? 1.6 : 1);
+      let glint = 0;
+      for (const mark of run.marks) if (mark.enemyId === e.id && !mark.done) {
+        glint = Math.max(glint, 1 - Math.abs(mark.due - run.tick - GLINT) / 4);
+      }
+      stone.emissive.setRGB(.22, .12, .36).multiplyScalar(glint * 2);
+      glow.color.set(0xa98bff).multiplyScalar((wind ? 1.6 : 1) + glint * 3);
       group.visible = e.state !== 'dead';
     }
   };

@@ -20,7 +20,7 @@ function fresh(step) {
     charge: 0, pillars: POWERS.map(() => spent ? 0 : 1),
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
-    guardian: { awake: ['colossus', 'king', 'fall'].includes(step) }, lossAt: null, catchUntil: null
+    guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null }, lossAt: null
   };
 }
 
@@ -91,15 +91,20 @@ function wakeKing(run, events) {
 
 function cancel(run, enemy) {
   release(run, enemy);
-  Object.assign(enemy, { request: null, from: null, to: null, airy: false, chained: false, think: 0, next: null });
+  Object.assign(enemy, { request: null, next: null });
+  if (enemy.type === 'shadow') Object.assign(enemy, { from: null, to: null, airy: false, chained: false, think: 0 });
+}
+
+function holdKeeper(run) {
+  run.hero.still = run.hero.locked = run.tick + 2;
+  dropPresses(run);
+  run.buffer.power = false;
 }
 
 function finishGuardian(run, enemy, events, auto) {
   cancel(run, enemy);
   pose(enemy, 'finish', run.tuning.colossus.finish);
-  Object.assign(run.hero, { state: 'held', stateTick: 0, haste: 0, vx: 0, vz: 0 });
-  dropPresses(run);
-  run.buffer.power = false;
+  holdKeeper(run);
   run.freeze = 0;
   events.push({ type: 'finish', id: enemy.id, enemyType: enemy.type, ...position(enemy), ...(auto ? { auto: true } : {}) });
 }
@@ -107,17 +112,18 @@ function finishGuardian(run, enemy, events, auto) {
 function guardianFight(run, events) {
   const enemy = run.enemies.find(e => e.type === 'colossus'), spec = run.tuning.colossus, guardian = run.story.guardian;
   if (enemy.state === 'finish') {
+    holdKeeper(run);
     if (enemy.stateTick < spec.finish) return;
     enemy.hp = 0;
     pose(enemy, 'dead', run.tuning.enemy.corpse);
     events.push({ type: 'felled', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-    Object.assign(run.hero, { state: 'move', stateTick: 0, ramp: 0, haste: 0 });
+    run.hero.still = run.hero.locked = run.tick;
     changeStep(run, 'king', events);
     wakeKing(run, events);
     return;
   }
   const hit = events.some(e => e.type === 'hit' && e.id === enemy.id);
-  if (guardian.kneelAt !== undefined) {
+  if (guardian.kneelAt !== null) {
     if (hit || run.tick - guardian.kneelAt >= spec.kneel) finishGuardian(run, enemy, events, !hit);
     return;
   }
@@ -155,15 +161,15 @@ function losePower(run, enemy, index, events) {
   if (index !== 0) return;
   cancel(run, enemy);
   pose(enemy, 'catch', spec.catch);
-  story.catchUntil = run.tick + spec.catch;
   events.push({ type: 'catch', id: enemy.id, ...position(enemy) });
 }
 
-function finalBlow(run, enemy) {
+function finalBlow(run, enemy, events) {
   if (enemy.next === 'last' || enemy.move === 'last' && enemy.state === 'tell') return;
   cancel(run, enemy);
   enemy.next = 'last';
   pose(enemy, 'move', 0);
+  events.push({ type: 'doom', id: enemy.id });
 }
 
 function kingFight(run, events) {
@@ -183,29 +189,25 @@ function kingFight(run, events) {
     // Damage has already run, then the King's impacts. A passed threshold remains due after the gap.
     if (reached || hurt || due) losePower(run, enemy, index, events);
   }
-  if (run.stepTick >= spec.deadline || index === -1 && hurt || enemy.state === 'kneel' && enemy.stateTick >= spec.kneel) {
-    finalBlow(run, enemy);
+  if (enemy.state === 'kneel') {
+    if (enemy.stateTick >= spec.kneel) finalBlow(run, enemy, events);
     return;
   }
-  if (enemy.state === 'kneel' || enemy.move === 'last' && enemy.state === 'tell') return;
-  if (story.catchUntil !== null && run.tick < story.catchUntil) {
-    // The Dawn may stagger foes that normal weapons cannot touch.
-    if (enemy.state !== 'catch') {
-      pose(enemy, 'catch', spec.catch);
-      enemy.stateTick = run.tick - (story.catchUntil - spec.catch);
-    }
+  if (run.stepTick >= spec.deadline || index === -1 && hurt) {
+    finalBlow(run, enemy, events);
     return;
   }
+  if (enemy.state === 'catch' || enemy.move === 'last' && enemy.state === 'tell') return;
   const half = enemy.phase === 1 && enemy.hp <= enemy.maxHp / 2, down = enemy.phase > 1 && enemy.hp <= 1;
   if (!half && !down) return;
   cancel(run, enemy);
   if (half) {
     enemy.phase = 2;
     pose(enemy, 'roar', spec.roar);
-    events.push({ type: 'roar', id: enemy.id, ...position(enemy) });
+    events.push({ type: 'roar', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
   } else {
     pose(enemy, 'kneel', spec.kneel);
-    events.push({ type: 'kneel', id: enemy.id, ...position(enemy) });
+    events.push({ type: 'kneel', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
   }
 }
 

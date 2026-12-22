@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
+import { GLINT } from '../enemies.js';
 import { fireCuts, shadowGlow, WHIRL } from './effects.js';
 
 const TALL = 5.7, STRIKE = .6, TAU = Math.PI * 2;
@@ -408,6 +409,7 @@ export function makeShadow(source, ground, cue = () => {}) {
         trail = (move === 'rake' || move === 'back' || move === 'crush' || move === 'rush' || move === 'leap' || move === 'last')
           && (state === 'tell' ? k > .84 : after < .16) || whirl && state === 'tell' && k > WHIRL * .4 && k < WHIRL * 1.6;
         if (move === 'leap' && state === 'tell') { const p = clamp((k - .42) / .58, 0, 1); lift = 4 * 3.1 * p * (1 - p); }
+        if (move === 'last' && state === 'tell' && e.airy) lift = 4 * 3.1 * k * (1 - k);
         // As smoke it is a streak with two eyes: thin, and drawn out along its way.
         if (move === 'rush' && state === 'tell') { gone = .66 * swell(.68, .80, .95, 1.0, k); drag += gone * .5; smoky = gone > .2; }
         blowEnd = t;
@@ -436,6 +438,13 @@ export function makeShadow(source, ground, cue = () => {}) {
           const foot = Math.floor(stride * 2);
           if (foot !== step) { step = foot; if (dt > 0) cue({ type: 'stomp', x: e.x, z: e.z, foot, fast: run_ }); }
         } else { beat = (beat + dt / 2.6) % 1; play('Idle', beat, .24); }
+      }
+      if (run.level === 'vigil') for (const mark of run.marks) if (mark.enemyId === e.id && !mark.done) {
+        const glint = Math.max(0, 1 - Math.abs(mark.due - run.tick - GLINT) / 4);
+        hot += glint * (move === 'last' ? 3 : 1.6);
+        if (HANDS[move]?.includes('L')) left += glint * 2;
+        if (HANDS[move]?.includes('R') || move === 'pillars') right += glint * 2;
+        if (move === 'breath') mouth += glint * 2;
       }
       mixer.update(dt);
 

@@ -17,13 +17,20 @@ const gapTo = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 const random = (run, e) => seeded(run.seed, PICK_SALT + e.picks++)();
 const set = (e, state, ticks) => Object.assign(e, { state, stateTick: 0, stateTicks: ticks });
 
-export const specOf = run => run.level === 'vigil' ? { ...run.tuning.shadow, ...run.tuning.king } : run.tuning.shadow;
+// The order the King takes the powers in: the same as POWERS in arsenal.js (not imported: the rules would import in a ring).
+export const TAKES = ['hammer', 'spear', 'dawn', 'fire'];
+const kingSpecs = new WeakMap();
+export function specOf(run) {
+  if (run.level !== 'vigil') return run.tuning.shadow;
+  if (!kingSpecs.has(run.tuning)) kingSpecs.set(run.tuning, { ...run.tuning.shadow, ...run.tuning.king });
+  return kingSpecs.get(run.tuning);
+}
 
 // The temple's old floor is also the floor at the King's roar and knees.
 export function floor(run, e) {
   const phase = e.phase > 1 ? 1 : e.maxHp / 2;
   if (run.level !== 'vigil') return phase;
-  const threshold = specOf(run).thresholds[Object.values(run.story.powers).findIndex(Boolean)] ?? 0;
+  const threshold = specOf(run).thresholds[TAKES.findIndex(name => run.story.powers[name])] ?? 0;
   return Math.max(phase, e.maxHp * threshold);
 }
 
@@ -78,7 +85,8 @@ function aimShape(run, e) {
     })];
     return { to: here, marks: marks.map((spot, i) => ({ kind: 'circle', ...spot, ...face, r: move.reach, total: i ? later[i - 1] : total })) };
   }
-  return { to: here, marks: [{ kind: 'circle', x: hero.x, z: hero.z, ...face, r: move.reach, forced: true, total }] };
+  const to = run.level === 'vigil' ? { x: hero.x, z: hero.z } : here;
+  return { to, marks: [{ kind: 'circle', x: hero.x, z: hero.z, ...face, r: move.reach, forced: true, total }] };
 }
 
 export function aim(run, e) {
@@ -94,8 +102,18 @@ export function travel(run, e) {
   const k = e.stateTick / e.stateTicks, part = clamp((k - from) / (until - from), 0, 1);
   if (e.move === 'last') {
     // The last blow is the story's: it comes up to the hero wherever he goes.
-    const { hero } = run, gap = gapTo(e, hero), { short } = run.tuning.shadow.last;
+    const { hero } = run, gap = gapTo(e, hero), { short } = specOf(run).last;
     if (gap > 1e-6) Object.assign(e, { fx: (hero.x - e.x) / gap, fz: (hero.z - e.z) / gap });
+    if (run.level === 'vigil') {
+      e.leashed = false;
+      // Land short of the hero, closing the remaining gap even if he runs along the bridge.
+      const go = Math.max(0, gap - short) / Math.max(1, e.stateTicks - e.stateTick + 1);
+      e.x += e.fx * go;
+      e.z += e.fz * go;
+      groundOf(run).settle(e, e.radius, run.gates, run.solids);
+      e.airy = k < 1 && gapTo(e.from, e.to) > 8;
+      return;
+    }
     const go = room(run, e, Math.min(Math.max(0, gap - short), .16));
     e.x += e.fx * go;
     e.z += e.fz * go;
@@ -109,7 +127,7 @@ export function travel(run, e) {
 
 /** Whether a blow can be used from here: the hero at the right distance, and nothing in the way of the body. */
 function able(run, e, name, gap) {
-  const { near = 0, far, short, claw, reach, step } = run.tuning.shadow[name];
+  const { near = 0, far, short, claw, reach, step } = specOf(run)[name];
   if (gap < near || gap > far) return false;
   return !AIRY.includes(name) || room(run, e, Math.min(gap - short, step)) + (claw ?? short + reach) > gap;
 }

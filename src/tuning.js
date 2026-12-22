@@ -41,7 +41,7 @@ export const TUNING = {
     hp: 850, radius: 1.65, speed: 1.8, wake: 100, open: 95, vulnerable: 1.25, range: 5.5, reaction: 26,
     kneel: 240, finish: 150, deadline: 4200,
     fist: { tell: 58, reach: 2.6, ahead: 2, far: 4.4, harm: 'crush' },
-    sweep: { tell: 64, reach: 5, far: 4.7, harm: 'heavy' },
+    sweep: { tell: 64, reach: 5, far: 4.7, harm: 'crush' },
     stomp: { times: [60, 84], reach: [2.7, 2.2], ahead: [0, 4.2], far: 5.5, harm: 'crush' }
   },
   king: {

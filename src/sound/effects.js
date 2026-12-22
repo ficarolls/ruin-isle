@@ -349,7 +349,10 @@ Object.assign(RECIPES, {
   glintPounce: low(.3, function* (_, s) { s.tone('sine', 170, 320, 0, .22, .26, .02); yield; s.hush(500, 1800, 1, .05, .22, .24, .03); }),
   glintCleave: effect(.26, function* (_, s) { s.tone('triangle', 1320, 1180, 0, .16, .24, .002); s.tone('sine', 660, 590, 0, .1, .22, .002); }),
   glintThrust: effect(.2, function* (_, s) { s.hush(1400, 6200, 3, 0, .3, .18, .01); }),
-  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .008); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); })
+  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .008); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); }),
+  glintGuardian: low(.22, function* (_, s) { s.hush(340, 900, 2.8, 0, .42, .20, .006); yield; s.hush(1600, 520, 3, .03, .24, .17, .008); }),
+  glintKing: low(.22, function* (_, s) { s.hush(430, 1400, .8, 0, .48, .20, .008); yield; s.hush(180, 100, 1, 0, .32, .19, .01, 'lowpass'); }),
+  glintLast: effect(.25, function* (_, s) { s.tone('triangle', 880, 1320, 0, .3, .16, .002); s.tone('sine', 1760, 1320, 0, .24, .22, .002); yield; s.hush(1800, 5600, 2, 0, .36, .18, .004); })
 });
 const glints = { claw: 'glintClaw', flurry: 'glintFlurry', pounce: 'glintPounce', cleave: 'glintCleave', thrust: 'glintThrust', spin: 'glintSpin' };
 
@@ -434,6 +437,7 @@ export const SOUNDS = {
   rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
   // The vigil's duels: the King catches the hammer; the guardian is finished on its knee and falls as stone.
   catch: sound(() => ['slam', 'shadowRoar'], 3), finish: sound(() => ['hammerBoom', 'thunder0'], 3), felled: sound(() => ['slam', 'stone'], 3),
+  doom: null, // The last blow's glint speaks.
   dim: fixed('fireOut', 2), kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
@@ -447,7 +451,7 @@ export const SOUNDS = {
   tired: sound(e => e.enemyType === 'shadow' ? 'shadowTired' : 'tired'), wake: fixed('wake'), ward: fixed('ward', 3),
   wave: null, // Each wave opens with enemy warnings.
   horde: null, // So does each wave of the vigil's crowd.
-  glint: sound(e => glints[e.move] ?? glints.claw, 3),
+  glint: sound(e => e.enemyType === 'colossus' ? 'glintGuardian' : e.enemyType === 'shadow' ? e.move === 'last' ? 'glintLast' : 'glintKing' : glints[e.move] ?? glints.claw, 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
   // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.
   power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), lost: fixed('fireOut', 3),

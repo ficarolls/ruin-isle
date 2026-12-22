@@ -16,7 +16,8 @@ export const PLACES = {
   // Its crowd speaks with the temple's shade sounds; its waves end as the meadow's do.
   // The guardian speaks with the meadow Warden's stone voice; the King keeps the temple Shadow's.
   vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear', 'shadow*', 'thunder*', 'door', 'rise',
-    'broken', 'slam', 'sweep', 'sweepTell', 'lastTell', 'lastBlow', 'stone', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden']
+    'broken', 'slam', 'sweep', 'sweepTell', 'lastTell', 'lastBlow', 'stone', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
+    'glintGuardian', 'glintKing', 'glintLast']
 };
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')

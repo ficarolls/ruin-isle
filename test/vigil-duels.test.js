@@ -3,11 +3,15 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { POWERS, record } from '../src/arsenal.js';
-import { damage, enemyImpacts, hittable, position } from '../src/enemies.js';
+import { damage, distance, enemyImpacts, GLINT, hittable, position } from '../src/enemies.js';
 import { warning } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, step } from '../src/sim.js';
-import { playFight } from '../src/lab/fights.js';
+import { FIGHTS } from '../src/lab/fights.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
+import { createInspector } from '../src/lab/inspect.js';
+import { specOf } from '../src/shadow.js';
+import { SOUNDS } from '../src/sound/effects.js';
 import { makeShadow } from '../src/view/shadow.js';
 
 const make = name => createRun({ level: 'vigil', step: name, seed: 7 });
@@ -65,6 +69,8 @@ test('every threshold holds health until its power goes, even inside the gap', (
       assert.equal(enemy.hp, enemy.maxHp / 2);
       update(run);
       assert.equal(enemy.phase, 2);
+      for (let t = 0; t < specOf(run).roar; t++) step(run);
+      assert.notEqual(enemy.state, 'roar');
     }
     damage(run, enemy, enemy.maxHp, []);
     assert.equal(enemy.hp, enemy.maxHp * threshold);
@@ -106,8 +112,84 @@ test('110 seconds queues the last blow even without a King hit', () => {
   update(run);
   assert.equal(foe(run).next, null);
   advance(run, 1);
-  update(run);
+  assert.ok(update(run).some(e => e.type === 'doom'));
   assert.equal(foe(run).next, 'last');
+});
+
+test('the last blow comes within three metres of the King even on the far bridge', () => {
+  for (const at of [{ x: 0, z: -4 }, { x: 3, z: 70 }, { x: 12, z: 5 }]) {
+    const run = quietKing(), enemy = foe(run);
+    Object.assign(run.hero, at);
+    advance(run, specOf(run).deadline);
+    update(run);
+    let strike;
+    for (let i = 0; i < 200 && !strike; i++) {
+      strike = step(run).find(e => e.type === 'strike' && e.move === 'last');
+    }
+    assert.ok(strike);
+    assert.ok(distance(enemy, strike) <= 3, `last landed ${distance(enemy, strike)} m away`);
+    assert.equal(run.story.end, 'lost');
+  }
+  const run = make('bridge'), inspector = createInspector(run);
+  let last;
+  for (let i = 0; i < 24000 && !last; i++) {
+    const events = step(run);
+    inspector.look(events);
+    last = events.find(e => e.type === 'strike' && e.move === 'last');
+  }
+  assert.ok(last);
+  assert.ok(distance(run.enemies.find(e => e.type === 'shadow'), last) <= 3);
+  assert.deepEqual(inspector.faults, []);
+});
+
+test('a King kneeling at 110 seconds gets the full kneeling window', () => {
+  const run = quietKing(), enemy = foe(run), spec = specOf(run);
+  for (const name of POWERS) run.story.powers[name] = false;
+  advance(run, spec.deadline - 1);
+  Object.assign(enemy, { phase: 2, hp: 1 });
+  update(run);
+  assert.equal(enemy.state, 'kneel');
+  for (let i = 0; i < 45; i++) step(run);
+  assert.equal(hittable(enemy), true);
+  assert.equal(enemy.state, 'kneel');
+  assert.equal(enemy.next, null);
+  for (let i = 45; i < spec.kneel - 1; i++) step(run);
+  assert.equal(enemy.state, 'kneel');
+  assert.ok(step(run).some(e => e.type === 'doom'));
+  assert.equal(enemy.next, 'last');
+});
+
+function dawn(run) {
+  run.story.charge = 1;
+  step(run, { power: true });
+  let events = [];
+  for (let i = 0; i < 60 && !events.some(e => e.type === 'hit'); i++) events = step(run);
+  assert.ok(events.some(e => e.type === 'hit' && e.move === 'dawn'));
+  return events;
+}
+
+test('the Dawn neither damages nor staggers the King during the roar or catch', () => {
+  for (const state of ['roar', 'catch']) {
+    const run = quietKing(), enemy = foe(run);
+    run.story.powers.hammer = false;
+    run.story.powers.spear = false;
+    Object.assign(enemy, { state, stateTick: 0, stateTicks: 100, phase: 2, hp: enemy.maxHp / 2 });
+    const hp = enemy.hp, events = dawn(run);
+    assert.equal(enemy.state, state);
+    assert.equal(enemy.hp, hp);
+    assert.ok(!events.some(e => e.type === 'flinch'));
+  }
+});
+
+test('a Dawn stagger brings the leaping King to the ground', () => {
+  const run = quietKing(), enemy = foe(run);
+  Object.assign(enemy, { state: 'tell', move: 'leap', stateTick: 50, stateTicks: 100, airy: true,
+    from: position(enemy), to: { x: 0, z: -8 } });
+  const events = dawn(run);
+  assert.ok(events.some(e => e.type === 'flinch'));
+  assert.equal(enemy.state, 'flinch');
+  assert.equal(enemy.airy, false);
+  assert.equal(hittable(enemy), true);
 });
 
 test('a real sword hit and a King impact on the same tick take one power at the threshold', () => {
@@ -157,12 +239,37 @@ test('the guardian low sweep hits below .35 m and misses above it', () => {
   for (const [height, expected] of [[.35, true], [.351, false]]) {
     const run = make('colossus'), enemy = foe(run);
     Object.assign(enemy, { state: 'tell', move: 'sweep', impact: 64 });
+    assert.equal(warning(run, enemy)[0].harm, 'crush');
     Object.assign(run.hero, { x: enemy.x, z: enemy.z + 3, y: height });
     run.tick = 64;
     run.marks = warning(run, enemy).map(mark => ({ ...mark, enemyId: enemy.id, due: run.tick, cast: 2 }));
     let hit = false;
     enemyImpacts(run, () => { hit = true; return true; }, []);
     assert.equal(hit, expected);
+  }
+});
+
+test('each vigil boss impact glints twelve ticks before it lands, and the temple does not', () => {
+  const cases = [
+    [make('colossus'), 'stomp', [60, 84], 'glintGuardian'],
+    [make('king'), 'pillars', [74, 90, 106, 122], 'glintKing'],
+    [make('king'), 'last', [60], 'glintLast'],
+    [createRun({ level: 'temple', step: 'shadow' }), 'last', [60], null]
+  ];
+  for (const [run, move, times, sound] of cases) {
+    const enemy = foe(run);
+    Object.assign(enemy, { state: 'tell', move, impact: times[0], castHit: false });
+    // As aim() gives them: the King's marks carry a harm only in the vigil.
+    const harm = run.level === 'vigil' ? 'medium' : undefined;
+    run.marks = times.map((due, id) => ({ ...position(enemy), kind: 'circle', r: 0, total: due, due, enemyId: enemy.id, cast: 1, id, ...(harm ? { harm } : {}) }));
+    const glints = [];
+    for (let t = 1; t <= times.at(-1); t++) {
+      run.tick = t;
+      const events = [];
+      enemyImpacts(run, () => false, events);
+      for (const event of events.filter(e => e.type === 'glint')) glints.push([t, SOUNDS.glint.choose(event)]);
+    }
+    assert.deepEqual(glints, sound ? times.map(due => [due - GLINT, sound]) : []);
   }
 });
 
@@ -175,12 +282,13 @@ test('the guardian kneels instead of dying and finishes itself after four second
   for (let i = 0; i < 239; i++) assert.ok(!step(run).some(e => e.type === 'finish'));
   assert.ok(step(run).some(e => e.type === 'finish' && e.auto));
   assert.equal(enemy.state, 'finish');
-  assert.equal(run.hero.state, 'held');
+  assert.equal(run.hero.state, 'move');
   assert.deepEqual(run.marks, []);
-  assert.ok(enemy.stateTicks <= 180);
+  assert.equal(enemy.stateTicks, run.tuning.colossus.finish);
   const at = position(run.hero);
   for (let i = 0; i < enemy.stateTicks - 1; i++) {
-    step(run, { strike: true, x: 1 });
+    const pressed = i % 2 === 0;
+    assert.ok(!step(run, { strike: pressed, dash: pressed, jump: pressed, power: pressed, x: 1 }).some(e => ['windup', 'dash', 'jump'].includes(e.type)));
     assert.deepEqual(position(run.hero), at);
   }
   assert.ok(step(run).some(e => e.type === 'felled'));
@@ -191,9 +299,34 @@ test('a landed blow on the guardian knees begins the same finish immediately', (
   const run = make('colossus'), enemy = foe(run);
   enemy.hp = 1;
   update(run);
-  const finish = update(run, [hit(run)]).find(e => e.type === 'finish');
+  Object.assign(run.hero, { x: enemy.x, z: enemy.z + 2.5, fx: 0, fz: -1 });
+  let events = step(run, { strike: true });
+  for (let i = 0; i < 30 && !events.some(e => e.type === 'finish'); i++) events = step(run);
+  assert.ok(events.some(e => e.type === 'hit' && e.move === 'slash'));
+  const finish = events.find(e => e.type === 'finish');
   assert.ok(finish && !finish.auto);
-  assert.equal(enemy.stateTicks, 150);
+  assert.equal(enemy.stateTicks, run.tuning.colossus.finish);
+});
+
+test('the guardian finish interrupts an air dash and the Keeper lands during the finish', () => {
+  const run = make('colossus'), enemy = foe(run), spec = run.tuning.colossus;
+  enemy.hp = 1;
+  update(run);
+  advance(run, spec.kneel - 5);
+  step(run, { jump: true });
+  step(run, { dash: true });
+  assert.equal(run.hero.state, 'dash');
+  step(run);
+  step(run);
+  assert.ok(step(run).some(e => e.type === 'finish' && e.auto));
+  assert.ok(run.hero.air > 0);
+  assert.equal(run.hero.state, 'move');
+  let landed = false;
+  for (let i = 0; i < spec.finish; i++) if (step(run).some(e => e.type === 'land')) landed = true;
+  assert.ok(landed);
+  assert.equal(run.hero.air, 0);
+  assert.equal(run.hero.y, LEVELS.vigil.height(run.hero.x, run.hero.z));
+  assert.equal(run.stepName, 'king');
 });
 
 test('starting on the guardian step wakes exactly one guardian', () => {
@@ -227,9 +360,21 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
+  let dropped = false;
   for (const [bot, seed] of [['chaser', 16], ['dasher', 3]]) {
-    assert.deepEqual(playFight('vigil-king', bot, seed).faults, []);
+    const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
+    for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
+      const frozen = run.freeze > 0, tick = run.tick;
+      const events = step(run, BOTS[bot](run, memory));
+      if (frozen && events.some(e => e.type === 'dropped')) {
+        assert.equal(run.tick, tick);
+        dropped = true;
+      }
+      inspector.look(events);
+    }
+    assert.deepEqual(inspector.faults, []);
   }
+  assert.ok(dropped, 'a power was dropped during hit-stop');
 });
 
 test('the King lights one rib fire per power taken', async () => {
@@ -253,4 +398,9 @@ test('the King lights one rib fire per power taken', async () => {
     assert.equal([0, 1, 2, 3].filter(i => flames.getW(i) > 0).length, taken);
     if (taken < POWERS.length) run.story.powers[POWERS[taken]] = false;
   }
+});
+
+test('the King takes the powers in the arsenal\'s order', async () => {
+  const { TAKES } = await import('../src/shadow.js');
+  assert.deepEqual(TAKES, POWERS);
 });

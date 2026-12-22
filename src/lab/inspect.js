@@ -41,6 +41,21 @@ const states = {
     roar: ['move', 'tell'], kneel: ['move', 'tell', 'dying'], dying: [] }
 };
 
+const kingStates = {
+  wake: ['move', 'tell', 'catch', 'flinch'],
+  move: ['tell', 'roar', 'kneel', 'catch', 'flinch'],
+  tell: ['strike', 'recover', 'roar', 'kneel', 'catch', 'flinch'],
+  strike: ['recover', 'tired', 'roar', 'kneel', 'catch', 'flinch'],
+  recover: ['move', 'tell', 'roar', 'kneel', 'catch', 'flinch'],
+  tired: ['move', 'tell', 'roar', 'kneel', 'catch', 'flinch'],
+  roar: ['move', 'tell', 'flinch'],
+  catch: ['move', 'tell', 'roar', 'kneel', 'flinch'],
+  flinch: ['move', 'tell', 'roar', 'kneel', 'catch'],
+  kneel: ['dying'], dying: []
+};
+// The deadline or a failed last chance cuts the current pose and starts the last blow.
+const doomFrom = ['wake', 'move', 'tell', 'strike', 'recover', 'tired', 'roar', 'catch', 'flinch', 'kneel'];
+
 function forced(mark, cast) {
   return mark.forced && cast.type === 'shadow' && cast.move === 'last';
 }
@@ -388,8 +403,7 @@ export function createInspector(run) {
       events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'finish'].includes(e.type)).map(e => e.id));
-      if (run.level === 'vigil') for (const e of run.enemies) if (e.type === 'shadow' && e.next === 'last') cancelled.add(e.id);
+      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'finish', 'doom'].includes(e.type)).map(e => e.id));
       warnings(events, cleared, cancelled);
     }
     if (cleared) lastFirst = -Infinity;
@@ -399,13 +413,12 @@ export function createInspector(run) {
     positions(groundOf(run));
     const after = new Map();
     for (const e of run.enemies) {
-      const past = statesBefore.get(e.id), allowed = states[e.type];
+      const past = statesBefore.get(e.id);
       const king = e.type === 'shadow' && run.level === 'vigil';
-      const scripted = king && (['catch', 'flinch'].includes(e.state) && (past === e.state || events.some(event => event.id === e.id && event.type === e.state)) ||
-        e.state === 'move' && e.next === 'last' ||
-        ['catch', 'flinch'].includes(past) && ['move', 'tell', 'roar', 'kneel', 'catch'].includes(e.state));
+      const allowed = king ? kingStates : states[e.type];
+      const doom = king && e.state === 'move' && doomFrom.includes(past) && events.some(event => event.id === e.id && event.type === 'doom');
       after.set(e.id, e.state);
-      if (!allowed || !scripted && (!Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state))) {
+      if (!allowed || !Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state) && !doom) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);

@@ -94,7 +94,8 @@ export function choose(run, index) {
 }
 
 function readButtons(run, input) {
-  const accepting = run.hero.state !== 'held' && run.hero.state !== 'fallen';
+  // A place's scene may lock the hero for a while (`locked`, a tick): no new press is taken then.
+  const accepting = run.hero.state !== 'held' && run.hero.state !== 'fallen' && !(run.hero.locked > run.tick);
   for (const name of ['strike', 'dash']) {
     const pressed = Boolean(input[name]);
     if (accepting && pressed && !run.buttons[name]) run.buffer[name] = true;
@@ -485,10 +486,10 @@ function moveContact(run, firstActive, events) {
     hit.killed = !e.hp;
     run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {
-      if (e.hp) {
+      if (e.hp && !['roar', 'catch', 'finish', 'kneel'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
         release(run, e);
-        Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null });
+        Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null, airy: false });
         events.push({ type: 'flinch', id: e.id, dawn: true });
       }
       continue;
@@ -684,6 +685,12 @@ export function step(run, input = {}) {
   if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) backFromFall(run, events);
   takeHearts(run, events);
   level.update(run, events);
+  // A lock ends the roll or blow in flight; gravity and landing go on.
+  if (hero.locked > run.tick && (hero.state === 'dash' || hero.state === 'strike')) {
+    if (hero.state === 'dash') endDash(run, true);
+    if (moveOf(hero)?.motion === 'lunge') leaveBodies(run);
+    Object.assign(hero, { state: 'move', stateTick: 0, ramp: 0, haste: 0, vx: 0, vz: 0 });
+  }
   if (arsenal.arsenalOn(run)) arsenal.keepPromise(run, events);
   if (run.status === 'won') {
     if (hero.state === 'dash') endDash(run, true);

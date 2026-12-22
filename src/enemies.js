@@ -91,7 +91,7 @@ export function release(run, e) {
 const FOE_SALT = 0x78f5bd19;
 
 export function damage(run, e, amount, events, fire) {
-  if (e.state === 'catch' || e.state === 'finish') return 0;
+  if (e.state === 'catch' || e.state === 'finish' || e.type === 'shadow' && run.level === 'vigil' && e.state === 'roar') return 0;
   const damage = amount * (e.state === 'tired' ? run.tuning[e.type].vulnerable : 1);
   // The Shadow falls by the story: it stops at half to rage, and at the end to kneel.
   const least = e.type === 'shadow' ? floor(run, e) : e.type === 'colossus' ? 1 : 0;
@@ -232,7 +232,7 @@ function crowdOf(run, e) {
 }
 
 const CROWD_SALT = 0x5bd1e995;
-/** Ticks before each crowd swing lands that its glint shows and sounds. */
+/** Ticks before each vigil swing lands that its glint shows and sounds. */
 export const GLINT = 12;
 const turned = ({ fx, fz }, degrees) => {
   const a = radians(degrees), c = Math.cos(a), s = Math.sin(a);
@@ -412,7 +412,7 @@ function reserve(run, requests, events) {
       Math.abs(other.due - run.tick - mark.total) < gap))) continue;
     const shadow = e.type === 'shadow', guardian = e.type === 'colossus';
     const free = marks[0].low || marks[0].forced ||
-      (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow || guardian ? run.tuning[e.type].reaction : undefined, shadow || guardian));
+      (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? specOf(run).reaction : guardian ? run.tuning.colossus.reaction : undefined, shadow || guardian));
     if (!free) {
       e.avoidUntil = run.tick + 18;
       if (shadow) refused(e);
@@ -614,8 +614,8 @@ export function enemyImpacts(run, hurt, events) {
       if (mark.forced) Object.assign(mark, position(hero));
       const clearsLow = mark.low && hero.y - groundOf(run).height(hero.x, hero.z) > tuning.jump.low;
       mark.t = run.tick - mark.due + mark.total;
-      // A crowd blow glints and sounds a moment before each of its swings lands: the warning the body gives.
-      if (e.ring !== undefined && run.tick === mark.due - GLINT) {
+      // Each blow in the vigil glints and sounds a moment before its impact (the King's marks carry a harm only there).
+      if ((e.ring !== undefined || e.type === 'colossus' || e.type === 'shadow' && mark.harm) && run.tick === mark.due - GLINT) {
         events.push({ type: 'glint', ...eventEnemy(e), move: e.move, swing: mark.swing ?? 0, ...position(e), cast: mark.cast });
       }
       if (run.tick === mark.due) {
