@@ -48,6 +48,7 @@ test('careful chains a Fleet Foot roll to avoid the slam on tick 61', () => {
 test('the small fight set sees every move and holds the limits', () => {
   const faults = [], limits = [], missing = [];
   for (const [name, fight] of Object.entries(FIGHTS)) {
+    if (fight.wide) continue;
     const seen = new Set();
     const bots = ['careful', 'masher', 'clumsy'];
     if (fight.shadow) bots.push('idle');

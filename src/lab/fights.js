@@ -94,7 +94,7 @@ export const POWER_SETS = [[], ['flame'], ['hammer'], ['dawn'], ['flame', 'hamme
  * The plain test guardian in the arena with one set of powers: one fire a power, the arts of as many memories.
  * Fought to its real end: it wakes, or the hero goes down. No 42 s cut.
  */
-function trial(powers) {
+function trial(powers, wide = false) {
   return { setup(options) {
     const run = createRun({ ...options, level: 'arena' });
     for (const name of powers) run.powers[name] = true;
@@ -103,11 +103,13 @@ function trial(powers) {
     run.hero.maxHearts = run.hero.hearts = 5 + run.lit.length;
     run.story.trial = addGuardian(run, 'trial', { x: 0, z: -6 }, []).id;
     return run;
-  }, win: run => run.enemies.some(e => e.id === run.story.trial && woken(e)), limit: 6 * 60 * 60, guardian: true, seen: ['guardian:fist', 'guardian:sweep', 'guardian:hop', 'guardian:stones', 'guardian:rush', 'guardian:quake'] };
+  }, win: run => run.enemies.some(e => e.id === run.story.trial && woken(e)), limit: 6 * 60 * 60, guardian: true,
+  // The other sets are the wide run's (`npm run fights`); the small set of the tests plays the trial with the spear alone.
+  ...wide ? { wide: true, seen: [] } : { seen: ['guardian:fist', 'guardian:sweep', 'guardian:hop', 'guardian:stones', 'guardian:rush', 'guardian:quake'] } };
 }
 
 export const FIGHTS = {
-  ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set)])),
+  ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),
   shade: { ...single('shade'), limit: 15 * 60 }, shadow: shadow(null, true),
   'meadow-blobs': { win: cleared, travel: true, setup(options) {
