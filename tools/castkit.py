@@ -288,7 +288,7 @@ class Figure:
         print('CLIP', name, frames + 1, 'frames')
 
     # ------------------------------------------------------------ writing
-    def write(self, out, key, extras, texture=1024):
+    def write(self, out, key, extras, texture=1024, quality=88, fingers=True):
         if 'CAST_LOOK' in os.environ:                    # a look script goes on from the posed rig instead
             return
         order = []
@@ -336,14 +336,17 @@ class Figure:
             if image.size[0] > texture:
                 image.scale(texture, texture)
         bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_animation_mode='ACTIONS', export_force_sampling=True,
-                                  export_image_format='JPEG', export_jpeg_quality=88, export_apply=False, export_yup=True,
+                                  export_image_format='JPEG', export_jpeg_quality=quality, export_apply=False, export_yup=True,
                                   export_attributes=True)
         data = open(out, 'rb').read()
         size = struct.unpack('<I', data[12:16])[0]
         gltf = json.loads(data[20:20 + size])
         for animation in gltf['animations']:
-            keep = [c for c in animation['channels'] if c['target']['path'] == 'rotation' and not gltf['nodes'][c['target']['node']]['name'].endswith(('_End', '4'))
-                    or c['target']['path'] == 'translation' and gltf['nodes'][c['target']['node']]['name'] == M + 'Hips']
+            def moving(name):
+                # A small foe's fingers stay as they are: their turns would weigh more than its body.
+                return not name.endswith(('_End', '4')) and (fingers or not any(f in name for f in (*FINGERS, 'Thumb')))
+            keep = [c for c in animation['channels'] if c['target']['path'] == 'rotation' and moving(gltf['nodes'][c['target']['node']]['name'])
+                    or c['target']['path'] == 'translation' and gltf['nodes'][c['target']['node']]['name'] in (M + 'Hips', 'Root')]
             used = sorted({c['sampler'] for c in keep})
             animation['samplers'] = [animation['samplers'][i] for i in used]
             for c in keep:
@@ -451,3 +454,168 @@ def eye_marks(fig, test, ahead=.0, low=.0):
         mark.data[i].value = on
         count += on
     print('EYES', int(count), 'points')
+
+
+def heat_skin(body, rig, fill=True):
+    """Weighs a body to a skeleton by Blender's bone heat; points it misses take their nearest neighbour's weights;
+    then the weights are smoothed, limited to four bones a point and normalised."""
+    from mathutils.kdtree import KDTree
+    body.vertex_groups.clear()
+    for mod in list(body.modifiers):
+        if mod.type == 'ARMATURE':
+            body.modifiers.remove(mod)
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    rig.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    verts = body.data.vertices
+    weighted = [v for v in verts if any(e.weight > .01 for e in v.groups)]
+    lonely = 0
+    if fill and weighted:
+        tree = KDTree(len(weighted))
+        for i, v in enumerate(weighted):
+            tree.insert(v.co, i)
+        tree.balance()
+        for v in verts:
+            if not any(e.weight > .01 for e in v.groups):
+                _, i, _ = tree.find(v.co)
+                for e in weighted[i].groups:
+                    body.vertex_groups[e.group].add([v.index], e.weight, 'REPLACE')
+                lonely += 1
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
+    bpy.ops.object.vertex_group_smooth(group_select_mode='ALL', factor=.6, repeat=3)
+    bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
+    bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    print('SKINNED', len(body.vertex_groups), 'bones,', lonely, 'points took a neighbour')
+
+
+def melt(body, triangles, voxel=.007):
+    """Many thin overlapping shells become one closed skin; the texture follows by the nearest face."""
+    source = body.copy()
+    source.data = body.data.copy()
+    bpy.context.scene.collection.objects.link(source)
+    uv_name = body.data.uv_layers.active.name
+    for mod in list(body.modifiers):
+        body.modifiers.remove(mod)
+    bpy.context.view_layer.objects.active = body
+    m = body.modifiers.new('Melt', 'REMESH')
+    m.mode, m.voxel_size, m.use_smooth_shade = 'VOXEL', voxel, True
+    bpy.ops.object.modifier_apply(modifier='Melt')
+    t = body.modifiers.new('Thin', 'DECIMATE')
+    t.ratio, t.use_collapse_triangulate = triangles / max(1, sum(len(p.vertices) - 2 for p in body.data.polygons)), True
+    bpy.ops.object.modifier_apply(modifier='Thin')
+    body.data.uv_layers.new(name=uv_name)
+    d = body.modifiers.new('Paint', 'DATA_TRANSFER')
+    d.object, d.use_loop_data, d.data_types_loops, d.loop_mapping = source, True, {'UV'}, 'POLYINTERP_NEAREST'
+    bpy.ops.object.modifier_apply(modifier='Paint')
+    if not body.data.materials:
+        body.data.materials.append(source.data.materials[0])
+    bpy.data.objects.remove(source)
+    print('MELTED to', sum(len(p.vertices) - 2 for p in body.data.polygons), 'triangles')
+
+
+class Rigged(Figure):
+    """A figure whose skeleton is made here, not by Tripo: bones [(name, head, tail, parent)] in the figure's own
+    units (looking down +X, 1 tall, feet on z = 0 after `normalise`). It is posed bone by bone: key(frame,
+    turns={bone: (about x, about y, about z) in degrees, in the bone's own axes}, at=(dx, dy, dz) of the root)."""
+
+    def __init__(self, source, name, triangles, bones, turn=0.0, prepare=None, melted=None):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        self.scene = bpy.context.scene
+        self.scene.render.fps = FPS
+        bpy.ops.import_scene.gltf(filepath=source)
+        for o in list(bpy.data.objects):
+            if o.type != 'MESH' or o.name.startswith('Icosphere'):
+                bpy.data.objects.remove(o)
+        for action in list(bpy.data.actions):
+            bpy.data.actions.remove(action)
+        self.body = next(o for o in bpy.data.objects if o.type == 'MESH')
+        body = self.body
+        body.parent = None
+        body.vertex_groups.clear()
+        for mod in list(body.modifiers):
+            body.modifiers.remove(mod)
+        # Its own frame: turned to look down +X, feet on the ground, 1 tall.
+        body.data.transform(body.matrix_world @ Matrix.Rotation(math.radians(turn), 4, 'Z'))
+        body.matrix_world = Matrix()
+        zs = [v.co.z for v in body.data.vertices]
+        low, high = min(zs), max(zs)
+        body.data.transform(Matrix.Scale(1 / (high - low), 4) @ Matrix.Translation((0, 0, -low)))
+        body.name = body.data.name = name + 'Body'
+        if melted:
+            melt(body, melted)
+        self.thin(triangles)
+        if prepare:
+            prepare(self)
+        arm = bpy.data.armatures.new(name)
+        self.rig = bpy.data.objects.new(name, arm)
+        self.scene.collection.objects.link(self.rig)
+        bpy.context.view_layer.objects.active = self.rig
+        bpy.ops.object.mode_set(mode='EDIT')
+        for bone, head, tail, parent in bones:
+            b = arm.edit_bones.new(bone)
+            b.head, b.tail = Vector(head), Vector(tail)
+            if parent:
+                b.parent = arm.edit_bones[parent]
+        bpy.ops.object.mode_set(mode='OBJECT')
+        self.bones, self.pose = self.rig.data.bones, self.rig.pose.bones
+        heat_skin(body, self.rig)
+        for pb in self.pose:
+            pb.rotation_mode = 'QUATERNION'
+        self.legs, self.goals, self.made, self.table, self.last = False, {}, [], {}, {}
+        self.rig.animation_data_create()
+        import builtins
+        builtins.FIG = self
+
+    def key(self, frame, turns=None, at=(0, 0, 0)):
+        """turns: {bone: (about x, about y, about z)} in degrees about the WORLD axes through the bone's head, parents
+        first: x is ahead (a turn about it rolls to the side), y to his left (+ tips the front down), z up (+ turns
+        to his left). at: where the root moves."""
+        for pb in self.pose:
+            pb.rotation_quaternion, pb.location = Quaternion(), Vector()
+        root = self.pose[self.bones[0].name]
+        root.location = Vector(at)
+        bpy.context.view_layer.update()
+        turns = turns or {}
+        for b in self.bones:                              # made parents first
+            if b.name not in turns:
+                continue
+            pb = self.pose[b.name]
+            head = pb.matrix.translation.copy()
+            x, y, z = turns[b.name]
+            spin = Matrix.Rotation(math.radians(z), 4, 'Z') @ Matrix.Rotation(math.radians(y), 4, 'Y') @ Matrix.Rotation(math.radians(x), 4, 'X')
+            pb.matrix = Matrix.Translation(head) @ spin @ Matrix.Translation(-head) @ pb.matrix
+            bpy.context.view_layer.update()
+        for pb in self.pose:
+            q = pb.rotation_quaternion.copy()
+            if pb.name in self.last:
+                q.make_compatible(self.last[pb.name])
+            self.last[pb.name] = q
+            pb.rotation_quaternion = q
+            pb.keyframe_insert('rotation_quaternion', frame=frame)
+        root.keyframe_insert('location', frame=frame)
+
+    def guard(self, floor=.01):
+        return
+
+    def clip(self, name, seconds, keys, loop=False, **blow):
+        self.rig.animation_data.action = bpy.data.actions.new(f'{name}-{self.rig.name}')
+        self.last.clear()
+        frames = round(seconds * FPS)
+        for share, p in keys:
+            self.key(share * frames, **p)
+        if loop and keys[-1][0] < 1:
+            self.key(frames, **keys[0][1])
+        rows = []
+        for f in range(frames + 1):
+            self.scene.frame_set(f)
+            rows.append({b.name: self.pose[b.name].matrix.copy() for b in self.bones})
+        self.made.append((name, rows))
+        if blow:
+            self.table[name] = blow
+        print('CLIP', name, frames + 1, 'frames')

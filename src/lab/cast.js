@@ -9,7 +9,10 @@ export const CAST = {
   watcher: { tall: 5.4, rest: 'Idle', glow: 'dark' },
   granny: { tall: 1.45, rest: 'Idle' },
   orrin: { tall: 1.8, rest: 'Idle' },
-  nib: { tall: .95, rest: 'Idle', glow: 'lilac' }
+  nib: { tall: .95, rest: 'Idle', glow: 'lilac' },
+  slasher: { tall: 1.9, rest: 'Idle' },
+  flick: { tall: .17, rest: 'Idle', glow: 'flame' },
+  lantern: { tall: .28, rest: null }
 };
 
 // The Watcher's eyes and the gaps between his stones are dark in the texture; the file marks where they are.
@@ -34,7 +37,20 @@ float lilac = smoothstep(.04, .14, diffuseColor.b - diffuseColor.g);
 glow += vEyes * lilac * vec3(.55, .3, 1.) * .5;
 `
 };
-const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC };
+// Flick is fire: he lights himself, and the tips of his quiff and tail (`_flame`) lick upward.
+const GLOW_FLAME = {
+  head: 'varying float vFlame;\n',
+  vertexHead: 'attribute float _flame;\n',
+  vertex: `vFlame = _flame;
+transformed += vec3(sin(uTime * 9. + position.z * 40.) * .012, cos(uTime * 7. + position.z * 31.) * .012, abs(sin(uTime * 6. + position.x * 50.)) * .02) * _flame;
+`,
+  albedo: `
+glow += diffuseColor.rgb * (.55 + .25 * vFlame) + vec3(.25, .12, .0) * vFlame;
+`
+};
+// The lantern's pane is lit from inside while Flick is home.
+const GLOW_PANE = { albedo: 'glow += vec3(1.2, .78, .32);\n' };
+const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME };
 
 const loader = new GLTFLoader(), files = new Map();
 const load = name => files.get(name) ?? files.set(name, loader.loadAsync(`./${name}.glb`)).get(name);
@@ -47,15 +63,16 @@ export async function makeCast(name, { plain = false } = {}) {
   const uniforms = { uSick: { value: 1 } };
   model.traverse(o => {
     if (!o.isMesh) return;
-    const glow = o.geometry.attributes._eyes && !plain ? GLOWS[info.glow] ?? {} : {};
-    o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, uniforms, ...glow });
+    const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
+    const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : marked ? GLOWS[info.glow] ?? {} : {};
+    o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...glow });
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });
   // Props (the Watcher's column, Orrin's sword) hang from a hand bone; each place shows them when its story says.
   const props = [];
   model.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) props.push(o); });
-  for (const o of props) o.visible = false;
+  for (const o of props) o.visible = name === 'lantern';
   model.rotation.y = -Math.PI / 2;                       // the model looks down +X, the game down +Z
   spin.add(model);
   spin.scale.setScalar(info.tall);
@@ -70,8 +87,8 @@ export async function makeCast(name, { plain = false } = {}) {
     action.time = Math.min(share, .9999) * clips[clip].duration;
     mixer.update(0);
   };
-  pose(info.rest);
-  return { group, model, uniforms, props, clips: Object.keys(clips), extras: gltf.scene.userData, pose };
+  if (info.rest) pose(info.rest);
+  return { group, spin, model, uniforms, props, clips: Object.keys(clips), extras: gltf.scene.userData, pose };
 }
 
 let shown = null;
@@ -91,7 +108,7 @@ function borrowLight(view) {
 }
 
 /** Stands `model` `ahead` metres in front of the camera, turned `turn` degrees from facing it, at `share` of `clip`. */
-export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false } = {}) {
+export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1 } = {}) {
   const scene = game.view.scene, run = game.run, yaw = game.rig.yaw;
   if (shown) scene.remove(shown.group);
   borrowLight(game.view);
@@ -99,9 +116,22 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
   shown.pose(clip ?? CAST[model].rest, share);
   for (const o of shown.props) o.visible = o.name === prop || column && o.name === 'WatcherColumn';
   shown.uniforms.uSick.value = sick;
+  if (inside) {
+    // A model in the lantern (Flick): it sits on the lantern's seat, 8.5 cm tall, looking out of the door.
+    const lantern = await makeCast(inside);
+    const seat = lantern.model.getObjectByName('LanternSeat');
+    const fit = .085 / CAST[model].tall / CAST[inside].tall;
+    shown.spin.scale.setScalar(CAST[model].tall * fit);
+    seat.add(shown.group);
+    shown.group.rotation.y = Math.PI / 2;
+    lantern.pose('DoorOpen', .999);                     // the door stands open: he leans out of it
+    lantern.inner = shown;
+    shown = lantern;
+  }
   const hero = run.hero, ax = Math.sin(yaw), az = Math.cos(yaw);   // where the camera looks, as look.js reads it
-  shown.group.position.set(hero.x + ax * ahead + az * side, hero.y ?? 0, hero.z + az * ahead - ax * side);
+  shown.group.position.set(hero.x + ax * ahead + az * side, (hero.y ?? 0) + high, hero.z + az * ahead - ax * side);
   shown.group.rotation.y = Math.atan2(-ax, -az) + turn * Math.PI / 180;
+  shown.group.scale.setScalar(zoom);                    // a close-up seen as if from far: the size it has on a screen
   scene.add(shown.group);
   game.advance(0);
   return { clips: shown.clips, extras: shown.extras, at: shown.group.position.toArray() };

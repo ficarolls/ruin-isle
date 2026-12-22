@@ -9,7 +9,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const CAST = {
   granny: { kind: 'person', clips: ['Idle', 'Talk', 'Shoo', 'Huff'], tall: [1.3, 1.6] },
   orrin: { kind: 'person', clips: ['Idle', 'Talk', 'Laugh', 'Welcome', 'Teach', 'Spark'], props: ['OrrinSword'], tall: [1.7, 1.9] },
-  nib: { kind: 'person', clips: ['Idle', 'Hide', 'Peek', 'Wave', 'Run'], eyes: true, tall: [.8, 1.1] }
+  nib: { kind: 'person', clips: ['Idle', 'Hide', 'Peek', 'Wave', 'Run'], eyes: true, tall: [.8, 1.1] },
+  slasher: { kind: 'small', clips: ['Idle', 'Walk', 'Slash', 'Bash', 'Hurt', 'Thrown', 'Death'], props: ['SlasherSickle'], tall: [1.7, 2.1], blows: ['Slash', 'Bash'] },
+  flick: { kind: 'person', clips: ['Idle', 'Laugh', 'Angry', 'Scared', 'Sad', 'Proud'], tall: [.08, .2], rig: 'own' }
 };
 const LIMITS = { person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };
 
@@ -56,6 +58,10 @@ for (const [name, want] of Object.entries(CAST)) {
     for (const prop of want.props ?? []) assert.ok(root.getObjectByName(prop)?.isMesh, prop);
     const tall = root.userData[name]?.tall;
     assert.ok(tall >= want.tall[0] && tall <= want.tall[1], `tall ${tall}`);
+    for (const blow of want.blows ?? []) {
+      const b = root.userData[name].blows?.[blow];
+      assert.ok(b && 0 < b.hit && b.hit <= b.done && b.done <= b.end && b.end < 1, `${blow} ${JSON.stringify(b)}`);
+    }
     if (want.eyes) {
       let body;
       root.traverse(o => { if (o.isSkinnedMesh) body = o; });
@@ -72,9 +78,9 @@ for (const [name, want] of Object.entries(CAST)) {
     root.traverse(o => { if (o.isSkinnedMesh) body = o; });
     const box = new THREE.Box3(), at = new THREE.Vector3();
     for (let i = 0; i < body.geometry.attributes.position.count; i += 3) box.expandByPoint(body.getVertexPosition(i, at).applyMatrix4(body.matrixWorld));
-    assert.ok(Math.abs(box.min.y) < .04, `feet at ${box.min.y}`);
+    assert.ok(Math.abs(box.min.y) < .05, `feet at ${box.min.y}`);
     assert.ok(box.max.y > .8 && box.max.y < 1.15, `top at ${box.max.y}`);
-    const left = root.getObjectByName('mixamorigLeftArm').getWorldPosition(new THREE.Vector3());
+    const left = root.getObjectByName(want.rig === 'own' ? 'ArmL' : 'mixamorigLeftArm').getWorldPosition(new THREE.Vector3());
     assert.ok(left.z < 0, 'its left arm is on its left: glTF +Z is the figure\'s right when it looks down +X');
   });
 

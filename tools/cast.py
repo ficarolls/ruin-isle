@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from check import FLAGS  # noqa: E402
 from site_server import site  # noqa: E402
 
-MODELS = ['watcher', 'granny', 'orrin', 'nib']
+MODELS = ['watcher', 'granny', 'orrin', 'nib', 'slasher', 'flick', 'lantern']
 # Where the model stands in each size, for the crop (left, top, right, bottom).
 CROP = {(1280, 720): (360, 0, 920, 400), (390, 844): (0, 120, 390, 560)}
 # Where a model stands for its sheet (metres ahead of the camera's hero, to the side) and the crop round it, by size.

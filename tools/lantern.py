@@ -33,7 +33,7 @@ def material(name, rgb, rough=.45, metal=.6):
     return m
 
 
-BRONZE = material('Bronze', (.62, .36, .16))
+BRONZE = material('Bronze', (.34, .15, .05))          # linear: a warm dark bronze under the game's bright sun
 PANE = material('Pane', (1.0, .78, .38), rough=.2, metal=0)
 
 
@@ -80,6 +80,17 @@ W = .315                                    # the barrel's radius at the door
 bm = bmesh.new()
 lathe(bm, [(0, .0), (.14, .0), (.24, .04), (.3, .13), (.322, .27), (.318, .42), (.29, .54), (.24, .6), (0, .6)], ribs=4, rib=.035)
 body = obj('LanternShell', bm, BRONZE)
+# An inner wall so the window does not look into an empty shell.
+bm = bmesh.new()
+lathe(bm, [(.25, .12), (.27, .3), (.25, .52)], ribs=0)
+inner = obj('LanternInner', bm, BRONZE)
+for p in inner.data.polygons:
+    p.flip()
+bpy.ops.object.select_all(action='DESELECT')
+inner.select_set(True)
+body.select_set(True)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.join()
 # The window: a box cut from the front, where the door sits.
 cut = bpy.data.objects.new('Cut', bpy.data.meshes.new('Cut'))
 bm = bmesh.new()
@@ -94,12 +105,6 @@ mod.object, mod.operation, mod.solver = cut, 'DIFFERENCE', 'EXACT'
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.modifier_apply(modifier='Window')
 bpy.data.objects.remove(cut)
-# An inner wall so the window does not look into an empty shell.
-bm = bmesh.new()
-lathe(bm, [(.25, .12), (.27, .3), (.25, .52)], ribs=0)
-inner = obj('LanternInner', bm, BRONZE)
-for p in inner.data.polygons:
-    p.flip()
 # Cap, knob and ring on top; bands round the middle; a rounded foot.
 bm = bmesh.new()
 lathe(bm, [(.27, .56), (.33, .6), (.335, .64), (.29, .7), (.2, .75), (.11, .78), (0, .79)])
@@ -158,7 +163,7 @@ for v in pane.data.vertices:
     v.co += Vector((0, DOOR_W / 2 + .01, 0))
 door.location = hinge
 seat = bpy.data.objects.new('LanternSeat', None)
-seat.location = (.02, 0, DOOR_Z - .04)
+seat.location = (.13, 0, DOOR_Z - .17)                 # in the doorway: he leans out of it
 scene.collection.objects.link(seat)
 seat.parent = body
 
@@ -170,8 +175,7 @@ for frame, deg in ((0, 0), (9, 120), (12, 106), (15, 110)):
     door.rotation_euler = (0, 0, math.radians(-deg))
     door.keyframe_insert('rotation_euler', frame=frame)
 door.animation_data.action.use_fake_user = True
-door.animation_data.action = None
-door.rotation_euler = (0, 0, 0)
+scene.frame_set(0)                                     # the file's rest: the door shut
 
 tris = sum(len(p.vertices) - 2 for o in scene.objects if o.type == 'MESH' for p in o.data.polygons)
 print('TRIANGLES', tris)
