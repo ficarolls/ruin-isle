@@ -2,7 +2,7 @@ import { STRIDE } from './geometry.js';
 import { STEP_UP, floor, groundOf } from './levels/ground.js';
 import { glide, glideFall } from './glide.js';
 import { LEVELS, levelOf } from './levels/index.js';
-import { CARDS } from './cards.js';
+import { ALL_CARDS, CARDS } from './cards.js';
 import { dropPresses, heal } from './script.js';
 import { TUNING } from './tuning.js';
 import * as arsenal from './arsenal.js';
@@ -11,6 +11,8 @@ import { fallFoes, keepFoesOn } from './footing.js';
 import { moveGuardians } from './guardian.js';
 import { harm, settleHarm } from './harm.js';
 import { bindRules } from './toys.js';
+import { readIsle, restoreIsle, talePhase } from './story.js';
+import { PARTS } from './levels/isle/index.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
   flinch, hittable, moveEnemies, position, radians, rayDisc, release, separateBodies, separateHero, touches
@@ -65,6 +67,10 @@ export function checkpoint(run) {
 
 export function readCheckpoint(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  // The isle's save, version 2 (src/story.js): the parts it can stand in, and every gift the isle knows.
+  if (value.v === 2) {
+    return readIsle(value, { parts: PARTS, stand: PARTS.filter(p => LEVELS.isle.anchor(p)), cards: ALL_CARDS.map(card => card.id) });
+  }
   const { v, level, seed, step, cards } = value;
   if (v !== 1 || typeof level !== 'string' || !Object.hasOwn(LEVELS, level) ||
     !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !Array.isArray(cards)) return null;
@@ -90,6 +96,7 @@ export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit =
     stats: { ticks: 0, hitsTaken: 0, deaths: 0, strikes: 0 }, downTick: 0
   };
   run.story = levelSpec.story?.(run, { from, firstVisit, checkpoint: saved }) ?? {};
+  if (saved?.v === 2) restoreIsle(run, saved);
   if (loadout && !saved) run.cards = [...loadout];
   resetEncounter(run, [], from);
   return run;
@@ -878,6 +885,8 @@ export const ISLE_PHASES = {
     }
     takeHearts(run, at.events);
     levelOf(run).update(run, at.events);
+    // Parts, then the story (build.md 23): the tale reads what this tick did.
+    if (arsenal.taviOn(run)) talePhase(run, at.events);
   },
   marks: fromLevel('marks')
 };
