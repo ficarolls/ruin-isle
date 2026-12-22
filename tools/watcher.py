@@ -42,6 +42,7 @@ SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 FPS, M = 30, 'mixamorig:'
 TALL = 5.4                       # metres in the game: about three times the hero
 TRIANGLES = 14300                # the limit is 15 000; the column takes the rest
+COLUMN_TIP = .55                 # the column's far end above the grip, in model units
 MIGHTY = 1.4                     # the right forearm and fist against the left
 SIDES = ('Left', 'Right')
 FINGERS = ('Index', 'Middle', 'Ring', 'Pinky')
@@ -224,7 +225,7 @@ def make_column():
     (stone, half), (moss, _) = stone_patches()
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('UVMap')
-    n, r, low, top = 20, .085, -.17, .52
+    n, r, low, top = 20, .085, -.17, COLUMN_TIP - .03
     flutes = lambda k: 1 - .09 * (k % 2)
 
     def ring(y, radius, fluted=False, jag=0.0):
@@ -256,8 +257,7 @@ def make_column():
     for f in bm.faces:
         c = f.calc_center_median()
         flat = abs(f.normal.y) > .7 or abs(f.normal.z) > .9      # ends and the scrolls' faces: one quiet spot
-        mossy = c.y > top - .01 and f.normal.y > .5 and math.sin(c.x * 50) + math.cos(c.z * 40) > .6 \
-            or c.y < low + .06 and c.x > .03
+        mossy = not flat and (top - .06 < c.y < top - .02 and c.x > .02 or c.y < low + .06 and c.x > .03)   # a tuft at the neck and the break
         centre = moss if mossy else stone
         for loop in f.loops:
             co = loop.vert.co
@@ -270,10 +270,12 @@ def make_column():
     mesh.materials.append(body.data.materials[0])
     column = bpy.data.objects.new('WatcherColumn', mesh)
     scene.collection.objects.link(column)
-    # The shaft runs through the fist ahead and down a little, as a fist holds a club.
+    # The shaft runs on from the fist where the forearm points, tilted a little ahead: a club that carries the swing
+    # out past the fist.
     hand = bones[M + 'RightHand']
     fist = rig.matrix_world @ (hand.head_local + (hand.tail_local - hand.head_local) * 1.25)
-    frame = Matrix.Translation(fist) @ Vector((1, 0, -.25)).normalized().to_track_quat('Y', 'Z').to_matrix().to_4x4()
+    along = (rig.matrix_world @ hand.head_local - rig.matrix_world @ bones[M + 'RightForeArm'].head_local).normalized()
+    frame = Matrix.Translation(fist) @ (along + Vector((.25, 0, 0))).normalized().to_track_quat('Y', 'Z').to_matrix().to_4x4()
     column.parent, column.parent_type, column.parent_bone = rig, 'BONE', M + 'RightHand'
     column.matrix_world = frame
     print('COLUMN', len(mesh.polygons), 'faces')
@@ -281,6 +283,7 @@ def make_column():
 
 
 column = make_column()
+COLUMN_REST = column.matrix_world.copy()          # where it sits in the fist in the rest pose
 
 
 # ---------------------------------------------------------------- posing
@@ -331,7 +334,7 @@ def turn(name, axis, degrees):
 
 
 def key(frame, lean=8, neck=-6, twist=0, tilt=0, look=0, left=(6, -6, 0), right=(8, -4, 0), elbows=(-16, -12), wrists=(0, 0),
-        drop=.015, at=(0, 0), feet=((0, 0, 0), (0, 0, 0)), toes=(0, 0), knees=(0, 0), hips=.3, floor=FLOOR):
+        drop=.015, at=(0, 0), feet=((0, 0, 0), (0, 0, 0)), toes=(0, 0), knees=(0, 0), hips=.3, floor=FLOOR, aim=None):
     """One pose. lean: the back bends ahead; neck: the head bows against it; twist: the chest turns to its left; tilt:
     the body leans to its right; look: the head turns left. left, right: (raise ahead, raise to the side, swing inward)
     of each upper arm, in degrees from the A-pose; elbows bend the forearm up ahead; drop: how low the hips are; at:
@@ -366,6 +369,20 @@ def key(frame, lean=8, neck=-6, twist=0, tilt=0, look=0, left=(6, -6, 0), right=
         turn(side + 'Arm', 'z', -arm[2] * way)
         turn(side + 'ForeArm', 'y', elbow)
         turn(side + 'Hand', 'y', wrist)
+    if aim:                                               # the column points where the blow goes
+        hand = pose[M + 'RightHand']
+        held = (rig.matrix_world @ hand.matrix) @ (rig.matrix_world @ bones[M + 'RightHand'].matrix_local).inverted() @ COLUMN_REST
+        now = (held.to_3x3() @ Vector((0, 1, 0))).normalized()
+        if aim == 'out':                                  # away from his middle, level
+            way = rig.matrix_world @ hand.head - rig.matrix_world @ pose[M + 'Spine1'].head
+            way.z = 0
+            way = (way.normalized() + Vector((0, 0, -.12))).normalized()
+        else:
+            way = Vector(aim).normalized()
+        q = now.rotation_difference(way)
+        head = hand.matrix.translation.copy()
+        hand.matrix = Matrix.Translation(head) @ q.to_matrix().to_4x4() @ Matrix.Translation(-head) @ hand.matrix
+        bpy.context.view_layer.update()
     for side in SIDES:                                    # a fist never goes into the ground: the elbow bends first
         for _ in range(16):
             if lowest(side) >= floor:
@@ -418,7 +435,14 @@ def clip(name, seconds, keys, loop=False, hit=None, done=None, end=None, hand='R
             m = rig.matrix_world @ rows[round(share * frames)][M + hand]
             at = m @ Vector((0, bones[M + hand].length, 0))
             return round(math.hypot(at.x, at.y) * TALL, 2)
+        def club(share):
+            # From the fist to the column's far end, in metres on the ground: the club hits along this line.
+            rest = (rig.matrix_world @ bones[M + 'RightHand'].matrix_local).inverted()
+            m = rig.matrix_world @ rows[round(share * frames)][M + 'RightHand']
+            tip = m @ rest @ COLUMN_REST @ Vector((0, COLUMN_TIP, 0))
+            return [reach(share), round(math.hypot(tip.x, tip.y) * TALL, 2)]
         TABLE[name] = {'hit': hit, 'done': done, 'end': end, 'hand': hand, 'reach': reach(hit),
+                       **({'line': club(hit)} if name.startswith('Club') else {}),
                        **({'hits': hits, 'reaches': [reach(x) for x in hits]} if hits else {})}
     print('CLIP', name, frames + 1, 'frames')
 
@@ -529,8 +553,8 @@ clip('ClubLeft', 2.0, [
     (0, CLUB),
     (.36, dict(lean=0, neck=-12, twist=-60, tilt=8, right=(30, 100, -40), left=(20, 10, 0), elbows=(-20, -70), wrists=(0, 20), drop=.05, feet=WIDE)),
     (.46, dict(lean=-2, neck=-12, twist=-66, tilt=10, right=(34, 106, -46), left=(20, 10, 0), elbows=(-20, -76), wrists=(0, 20), drop=.055, feet=WIDE)),
-    (.56, dict(lean=18, neck=-12, twist=0, right=(50, 70, 30), left=(10, 14, 0), elbows=(-20, -12), wrists=(0, 0), drop=.07, feet=WIDE)),
-    (.66, dict(lean=22, neck=-14, twist=56, tilt=-8, right=(56, 46, 90), left=(-10, 20, 0), elbows=(-24, -10), drop=.075, feet=WIDE)),
+    (.56, dict(lean=18, neck=-12, twist=0, right=(50, 70, 30), left=(10, 14, 0), elbows=(-20, -12), wrists=(0, 0), drop=.07, feet=WIDE, aim='out')),
+    (.66, dict(lean=22, neck=-14, twist=56, tilt=-8, right=(56, 46, 90), left=(-10, 20, 0), elbows=(-24, -10), drop=.075, feet=WIDE, aim='out')),
     (.84, dict(lean=14, neck=-10, twist=30, right=(40, 30, 50), left=(0, 10, 0), elbows=(-20, -40), wrists=(0, 20), drop=.05, feet=WIDE)),
     (1, CLUB),
 ], hit=.54, done=.68, end=.84)
@@ -538,8 +562,8 @@ clip('ClubRight', 2.0, [
     (0, CLUB),
     (.36, dict(lean=4, neck=-12, twist=50, tilt=-6, right=(96, 24, 100), left=(0, 16, 0), elbows=(-20, -80), wrists=(0, 30), drop=.05, feet=WIDE)),
     (.46, dict(lean=2, neck=-12, twist=56, tilt=-8, right=(104, 26, 108), left=(-4, 18, 0), elbows=(-20, -84), wrists=(0, 30), drop=.055, feet=WIDE)),
-    (.56, dict(lean=18, neck=-12, twist=0, right=(60, 60, 20), left=(10, 14, 0), elbows=(-20, -20), drop=.07, feet=WIDE)),
-    (.66, dict(lean=20, neck=-14, twist=-56, tilt=8, right=(20, 84, -40), left=(30, 10, 10), elbows=(-24, -10), drop=.075, feet=WIDE)),
+    (.56, dict(lean=18, neck=-12, twist=0, right=(60, 60, 20), left=(10, 14, 0), elbows=(-20, -20), drop=.07, feet=WIDE, aim='out')),
+    (.66, dict(lean=20, neck=-14, twist=-56, tilt=8, right=(20, 84, -40), left=(30, 10, 10), elbows=(-24, -10), drop=.075, feet=WIDE, aim='out')),
     (.84, dict(lean=12, neck=-10, twist=-30, right=(26, 50, -10), left=(20, 6, 0), elbows=(-20, -50), wrists=(0, 20), drop=.05, feet=WIDE)),
     (1, CLUB),
 ], hit=.54, done=.68, end=.84)

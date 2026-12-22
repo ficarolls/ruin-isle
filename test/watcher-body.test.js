@@ -132,6 +132,11 @@ test('each blow lands where its rule does: the fist down on the ground ahead, th
     assert.ok(f.off > .35, `Sweep at ${share} reaches out: ${f.off.toFixed(3)}`);
     assert.ok(f.middle.y < .5, `Sweep at ${share} is low: ${f.middle.y.toFixed(3)}`);
   }
+  // The clubs hit along the column: from the fist to its far end, about 4 to 7.5 m from his middle.
+  for (const name of ['ClubLeft', 'ClubRight']) {
+    const [near, far] = table.blows[name].line;
+    assert.ok(near > 3 && near < 4.6 && far > 6.4 && far < 8, `${name} line ${near}..${far}`);
+  }
   // Stones: a fist on the ground at each of the three throws.
   for (const share of table.blows.Stones.hits) {
     poseAt('Stones', share);
