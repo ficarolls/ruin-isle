@@ -38,15 +38,15 @@ export const TUNING = {
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   colossus: {
-    hp: 850, radius: 1.65, speed: 1.8, wake: 100, open: 95, vulnerable: 1.25, range: 5.5, reaction: 26,
+    hp: 850, radius: 2.8, speed: 0, wake: 270, open: 95, vulnerable: 1.25, range: 8, reaction: 26,
     kneel: 240, finish: 150, deadline: 4200,
-    fist: { tell: 58, reach: 2.6, ahead: 2, far: 4.4, harm: 'crush' },
-    sweep: { tell: 64, reach: 5, far: 4.7, harm: 'crush' },
-    stomp: { times: [60, 84], reach: [2.7, 2.2], ahead: [0, 4.2], far: 5.5, harm: 'crush' }
+    fist: { tell: 64, reach: 3, ahead: 6.5, far: 8.2, harm: 'crush' },
+    sweep: { tell: 64, reach: 7.5, far: 7.5, harm: 'crush' },
+    stomp: { times: [60, 84], reach: [3.5, 3], ahead: [0, 6.5], far: 8, harm: 'crush' }
   },
   king: {
-    hp: 1150, leash: 24, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60,
-    thresholds: [.8, .6, .4, .2], lateKneel: 120, rage: { speed: 1.25, tell: .85, link: .85 }
+    hp: 1150, leash: 38, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60,
+    thresholds: [.8, .6, .4, .2], lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 }
   },
   shadow: {
     hp: 2000, radius: 1.1, speed: 2.6, stride: 4.6, leash: 10.5, wake: 360, recover: 20, chain: 4, link: .35, vulnerable: 1.5, reaction: 26,

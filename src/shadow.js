@@ -44,11 +44,12 @@ export function warningTimes(spec, move, phase) {
 
 /** How far it can go ahead, up to `far`: not over the edge, not past its leash. */
 function room(run, e, far) {
-  const { walk } = groundOf(run), { leash } = specOf(run);
+  const ground = groundOf(run), { walk } = ground, { leash } = specOf(run);
   let free = 0;
   for (let d = .1; d <= far + 1e-9; d += .1) {
     const p = { x: e.x + e.fx * d, z: e.z + e.fz * d };
     if (walk(p.x, p.z) + e.radius > 0 || e.leashed && gapTo(e.home, p) > leash) break;
+    if (run.level === 'vigil' && ground.settle({ ...p }, e.radius, run.gates, run.solids).hit) break;
     free = d;
   }
   return free;

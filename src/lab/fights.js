@@ -72,7 +72,7 @@ function guardian(move) {
   return { setup(options) {
     const run = createRun({ ...options, level: 'vigil', step: 'colossus' }), [enemy] = run.enemies;
     if (move) {
-      placeHero(run, enemy.x, enemy.z + 3);
+      placeHero(run, enemy.x - 4, enemy.z);
       enemy.next = move;
     }
     return run;

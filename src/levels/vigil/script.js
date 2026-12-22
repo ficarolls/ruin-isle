@@ -2,12 +2,11 @@ import { addEnemy, damage, distance, position, release } from '../../enemies.js'
 import { take, POWERS } from '../../arsenal.js';
 import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
-import { ground, solids, SQUARE, SPOTS, start } from './land.js';
+import { ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
 const steps = ['bridge', 'horde', 'colossus', 'king', 'fall'];
 export { POWERS };
-const GUARDIAN = { x: 0, z: -9 };
 const pose = (enemy, state, ticks) => Object.assign(enemy, { state, stateTick: 0, stateTicks: ticks });
 
 /** Every field of the story, full for any step a run may begin at: the parts of the prologue share it. */
@@ -77,6 +76,7 @@ function horde(run, events) {
 
 function wakeGuardian(run, events) {
   const enemy = addEnemy(run, 'colossus', GUARDIAN, 'wake', events);
+  Object.assign(enemy, { rooted: true, fx: Math.sin(GUARDIAN.yaw), fz: Math.cos(GUARDIAN.yaw) });
   run.story.guardian.awake = true;
   events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
 }
@@ -113,6 +113,7 @@ function finishGuardian(run, enemy, events, auto) {
 
 function guardianFight(run, events) {
   const enemy = run.enemies.find(e => e.type === 'colossus'), spec = run.tuning.colossus, guardian = run.story.guardian;
+  if (!enemy) return;
   if (enemy.state === 'finish') {
     holdKeeper(run);
     if (enemy.stateTick < spec.finish) return;
@@ -176,6 +177,7 @@ function finalBlow(run, enemy, events) {
 
 function kingFight(run, events) {
   const { story } = run, spec = specOf(run), enemy = run.enemies.find(e => e.type === 'shadow');
+  if (!enemy) return;
   const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
   if (last) return endKing(run, enemy, 'lost', last, events);
   if (events.some(e => e.type === 'tell' && e.id === enemy.id && e.move === 'last')) run.pace = spec.last.pace;

@@ -124,6 +124,7 @@ export function flinch(run, e, fx, fz, events) {
 }
 
 function moveEnemy(run, e, dx, dz) {
+  if (e.rooted) return;
   if (e.leashed) {
     const leash = (e.type === 'shadow' ? specOf(run) : run.tuning[e.type]).leash ?? run.tuning.enemy.leash;
     const x = e.x + dx - e.home.x, z = e.z + dz - e.home.z, gap = Math.hypot(x, z);

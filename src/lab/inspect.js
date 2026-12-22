@@ -199,6 +199,7 @@ function wallDepth(ground, run, point, radius) {
 
 function canReach(run, enemy) {
   const ground = groundOf(run), { hero, tuning } = run, spec = tuning[enemy.type];
+  if (enemy.rooted) return distance(enemy, hero) <= spec.range;
   const range = enemy.type === 'shadow' ? spec.leap.far : spec.attacks ? Math.max(...Object.values(spec.attacks).map(a => a.far)) : spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
   const gap = distance(enemy, hero);
   const leash = (enemy.type === 'shadow' ? specOf(run) : spec).leash ?? tuning.enemy.leash;
@@ -362,7 +363,7 @@ export function createInspector(run) {
     };
     function check(point, radius, id, grace) {
       persistent(`${id}:wall`, wallDepth(ground, run, point, radius), STRIDE, id, 'Body in a wall', grace);
-      persistent(`${id}:edge`, ground.walk(point.x, point.z) + radius, STRIDE, id, 'Body outside walk', grace);
+      if (!point.rooted) persistent(`${id}:edge`, ground.walk(point.x, point.z) + radius, STRIDE, id, 'Body outside walk', grace);
       if (point.leashed) {
         const leash = (point.type === 'shadow' ? specOf(run) : tuning[point.type]).leash ?? tuning.enemy.leash;
         persistent(`${id}:leash`, distance(point, point.home) - leash, STRIDE, id, 'Enemy beyond leash', PLACE_GRACE);

@@ -1,6 +1,7 @@
 // Puts the picture together: reads the state of the sim, never changes it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon } from './light.js';
 import { makeMood } from './mood.js';
 import { STAGES } from './stages/index.js';
@@ -93,6 +94,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const loader = new GLTFLoader(), cache = new Map(), mood = makeMood();
+  // shadow.glb is Meshopt-packed (EXT_meshopt_compression) to keep the vigil's models in budget.
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const scene = new THREE.Scene(), post = makePost(renderer), effects = makeEffects();
   const sun = new THREE.DirectionalLight(0xffffff, 1);
   sun.castShadow = true;

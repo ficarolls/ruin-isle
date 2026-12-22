@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, record } from '../src/arsenal.js';
 import { damage, distance, enemyImpacts, GLINT, hittable, position } from '../src/enemies.js';
 import { warning } from '../src/colossus.js';
@@ -244,7 +245,7 @@ test('the guardian low sweep hits below .35 m and misses above it', () => {
     const run = make('colossus'), enemy = foe(run);
     Object.assign(enemy, { state: 'tell', move: 'sweep', impact: 64 });
     assert.equal(warning(run, enemy)[0].harm, 'crush');
-    Object.assign(run.hero, { x: enemy.x, z: enemy.z + 3, y: height });
+    Object.assign(run.hero, { x: enemy.x - 4, z: enemy.z, y: height });
     run.tick = 64;
     run.marks = warning(run, enemy).map(mark => ({ ...mark, enemyId: enemy.id, due: run.tick, cast: 2 }));
     let hit = false;
@@ -303,7 +304,7 @@ test('a landed blow on the guardian knees begins the same finish immediately', (
   const run = make('colossus'), enemy = foe(run);
   enemy.hp = 1;
   update(run);
-  Object.assign(run.hero, { x: enemy.x, z: enemy.z + 2.5, fx: 0, fz: -1 });
+  Object.assign(run.hero, { x: enemy.x - 3.5, z: enemy.z, fx: 1, fz: 0 });
   let events = step(run, { strike: true });
   for (let i = 0; i < 30 && !events.some(e => e.type === 'finish'); i++) events = step(run);
   assert.ok(events.some(e => e.type === 'hit' && e.move === 'slash'));
@@ -365,7 +366,7 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['chaser', 16], ['dasher', 3]]) {
+  for (const [bot, seed] of [['circler', 2], ['dasher', 46]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -394,7 +395,7 @@ test('the King lights one rib fire per power taken', async () => {
   const bytes = Buffer.concat([file.subarray(0, 20), Buffer.from(json), file.subarray(20 + size)]);
   bytes.writeUInt32LE(bytes.length, 8);
   bytes.writeUInt32LE(Buffer.byteLength(json), 12);
-  const model = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
   const king = makeShadow(model, () => 0), run = quietKing(), enemy = foe(run);
   const flames = king.world.children[0].geometry.getAttribute('aAt');
   for (let taken = 0; taken <= POWERS.length; taken++) {
