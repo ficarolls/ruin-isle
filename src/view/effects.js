@@ -475,6 +475,9 @@ export function makeEffects() {
   let stage, ember = 0, bladeAge = 0, wardAge = 0, tall = 1, crackNext = 0, gathered = 0;
   // The blow whose trail is drawn now, and how far (in ticks, with the fraction) it has come.
   const trail = { move: null, f: 0, arc: null, from: { x: 0, z: 0 }, fx: 0, fz: 1 };
+  // A blow through a crowd: the first foes it meets throw the full spray, the rest a little, so the shared particles last.
+  const CROWD_SPRAY = 6;
+  let blowHits = 0;
   const ring = (r, age, x, y, z, size) => { r.uniforms.uAge.value = age; r.mesh.position.set(x, y + .06, z); r.mesh.scale.setScalar(size); r.mesh.visible = true; };
   const emberBit = { color: GOLD, drag: 2.8 }, windBit = { size: .12, life: .25, color: PALE };
   const ground = (x, z) => stage.ground(x, z);
@@ -532,8 +535,13 @@ export function makeEffects() {
     event(e, run) {
       const y = e.x === undefined ? 0 : ground(e.x, e.z) ?? run.hero.y;
       switch (e.type) {
+        // A blow whose power was taken ends with nothing drawn after it.
+        case 'dropped':
+          if (trail.arc) trail.arc.mesh.visible = false;
+          trail.arc = trail.move = null;
+          break;
         case 'swing': {
-          if (e.move) { this.keeperBlow(e, y, run); break; }
+          if (e.move) { blowHits = 0; this.keeperBlow(e, y, run); break; }
           const u = arc.uniforms, way = e.index === 1 ? -1 : 1;
           u.uT.value = 0; u.uHalf.value = e.half * 1.12; u.uReach.value = e.reach * .96; u.uTilt.value = SWING_TILT[e.index];
           u.uFlame.value = e.fire ? 1 : 0;
@@ -550,17 +558,19 @@ export function makeEffects() {
         case 'hit': {
           if (e.move) {
             // Foes glow cold violet where gold strikes them; the hammer and the fall throw them up.
-            const high = y + .9;
-            sparks(e.x, high, e.z, 6, VIOLET, 4.5, e.fx, e.fz);
+            const high = y + .9, crowd = ++blowHits > CROWD_SPRAY;
+            sparks(e.x, high, e.z, crowd ? 3 : 6, VIOLET, 4.5, e.fx, e.fz);
             if (e.move === 'smash' || e.move === 'plunge') tossed.set(e.id, { t: 0, h: e.move === 'plunge' ? 1.5 : 1.1, life: .55 });
             if (e.move === 'dawn') {
-              if (e.killed) {
+              if (e.killed && crowd) embers(e.x, y + .5, e.z, 3, 1.5);
+              else if (e.killed) {
                 // Burnt to ash: dark flakes that rise, the last embers in them.
                 burst(7, a => bits.add('crumb', e.x + Math.cos(a) * .3, y + rand(.3, 1.3), e.z + Math.sin(a) * .3, { vx: Math.cos(a) * .6, vy: rand(1.2, 2.6), vz: Math.sin(a) * .6, size: rand(.08, .17), life: rand(.8, 1.4), color: ASH, fall: -.6, drag: 1.2, spin: rand(-6, 6) }));
                 embers(e.x, y + .5, e.z, 5, 1.5);
               } else sparks(e.x, y + 1.4, e.z, 12, GOLD, 5);
               break;
             }
+            if (crowd) break;
           }
           if (CROWD.includes(e.enemyType)) { sparks(e.x, y + .8, e.z, e.index === 2 ? 9 : 6, e.fire ? GOLD : PALE, 5, e.fx, e.fz); break; }
           const big = e.move ? !/slash/.test(e.move) : e.index === 2, high = y + (e.enemyType === 'warden' ? 1.6 : e.enemyType === 'blob' ? .45 : e.enemyType === 'shadow' ? 1.3 : .9);
@@ -576,6 +586,7 @@ export function makeEffects() {
           break;
         }
         case 'kill':
+          if (blowHits > CROWD_SPRAY && run.hero.move) { dust(e.x, y + .3, e.z, 3, 2, .5, DUST); break; }
           if (CROWD.includes(e.enemyType)) {
             dust(e.x, y + .6, e.z, 6, 1.5, .45, ASH);
             burst(4, a => bits.add('spark', e.x, y + .9, e.z, { vx: Math.cos(a) * .8, vy: rand(1.2, 2.6), vz: Math.sin(a) * .8, size: rand(.07, .16), life: rand(.5, 1), color: [.75, .4, 1.3], fall: 1.5, drag: 1.4 }));

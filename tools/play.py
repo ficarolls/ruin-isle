@@ -274,7 +274,7 @@ def event_words(event):
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
         'crash': 'Charge crashed', 'door': 'Door opened', 'rise': 'Shadow rose', 'roar': 'Shadow raged', 'kneel': 'Shadow fell to its knees: strike it', 'slain': 'Shadow was beaten',
         'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
-        'dawnReady': 'The Dawn is full: press power', 'reel': f"Enemy #{event.get('id', '?')} reels from the Dawn",
+        'dawnReady': 'The Dawn is full: press power', 
         'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",
     }
     # The Keeper's blows name themselves; the power event repeats the swing, so it is not told twice.

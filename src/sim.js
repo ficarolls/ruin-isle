@@ -104,6 +104,8 @@ function readButtons(run, input) {
   if (accepting && jump && !run.buttons.jump && levelOf(run).rules.jump) run.buffer.jump = run.tuning.jump.keep;
   run.buttons.jump = jump;
   // A press of power before the Dawn is full is forgotten, not kept for later.
+  // Only a place of the Keeper keeps the power key: a run elsewhere stays as old recordings knew it.
+  if (!arsenal.arsenalOn(run)) return;
   const power = Boolean(input.power);
   if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
   run.buttons.power = power;
@@ -280,7 +282,7 @@ export const dashCooldown = run => run.cards.includes('fleet') ? run.tuning.card
 function endDash(run, interrupted = false) {
   const { hero, tuning } = run;
   const occupied = () => run.enemies.some(e => body(e) && distance(hero, e) < tuning.hero.radius + e.radius - 1e-8);
-  if (hero.roll) hero.rolled = run.tick;
+  if (hero.roll && arsenal.arsenalOn(run)) hero.rolled = run.tick;
   Object.assign(hero, { state: 'move', stateTick: 0 });
   if (occupied()) {
     Object.assign(hero, hero.dashSafe);
@@ -299,13 +301,12 @@ function moveHero(run, input, events) {
   const x = (input.x ?? 0) / scale, z = (input.z ?? 0) / scale;
   let firstActive = false, next = 0;
   if (hero.state === 'dash' && hero.stateTick >= dashLength(hero, tuning.dash)) endDash(run);
-  dropMove(run, events);
   if (hero.state === 'strike') {
     const move = moveOf(hero);
     const times = move ? [move.times] : run.cards.includes('quick') ? tuning.sword.quick : tuning.sword.times;
     const [windup, active, recovery] = times[move ? 0 : hero.strikeIndex];
     // The hammer from the sky waits in the air for the ground; it lands in `step`.
-    if (move?.motion === 'plunge' && hero.air) {
+    if (move?.motion === 'plunge' && hero.air && hero.stateTick <= windup) {
       hero.stateTick = Math.min(hero.stateTick, windup - 1);
       if (hero.stateTick === windup - 1) hero.vy = -move.spec.drop;
       else hero.vy = Math.max(0, hero.vy);
@@ -348,7 +349,7 @@ function moveHero(run, input, events) {
   }
   if (hero.state === 'dash' && !hero.dashBlocked) {
     dashStride(run);
-  } else if (moveOf(hero)?.motion === 'lunge') {
+  } else if (moveOf(hero)?.motion === 'lunge' && hero.strikePhase !== 'recovery') {
     lungeStride(run);
   } else if (hero.state === 'move' || recovering && hero.state === 'strike') {
     const speed = (tuning.hero.speed + (tuning.hero.sprint - tuning.hero.speed) * hero.haste) * DT * Math.min((hero.ramp + .5) / tuning.hero.ramp, 1);
@@ -460,10 +461,13 @@ function moveContact(run, firstActive, events) {
   }
   // A lunge cuts along the whole way it went; the Dawn's light goes through stone.
   const light = move.name === 'dawn', burns = move.spec.burns ?? [];
+  // The hammer from the sky strikes once, on the tick it lands.
+  if (move.motion === 'plunge' && !firstActive) return;
   let landed = 0;
   for (const e of run.enemies) {
-    if (!hittable(e) || hero.touched.includes(e.id) || !touches(mark, e, e.radius) ||
-      !light && mark.kind !== 'line' && !clearRay(run, mark, e)) continue;
+    // The Dawn's light goes through stone and finds the foes still rising; a lunge cuts what its way could reach.
+    if (!(light ? body(e) : hittable(e)) || hero.touched.includes(e.id) || !touches(mark, e, e.radius) ||
+      !light && !clearRay(run, mark.kind === 'line' ? hero.from : mark, e)) continue;
     hero.touched.push(e.id);
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: hero.strikeIndex, move: move.name, ...facing(hero), ...fire };
     events.push(hit);
@@ -591,7 +595,8 @@ function passBodies(run) {
   const { hero } = run, through = moveOf(hero)?.motion === 'lunge' && hero.strikePhase === 'active';
   const kept = through && position(hero);
   separateBodies(run);
-  if (kept) Object.assign(hero, kept);
+  // Back where the lunge put it, still kept on the land and out of walls.
+  if (kept) groundOf(run).settle(Object.assign(hero, kept), run.tuning.hero.radius, run.gates, run.solids);
 }
 
 function down(run, events) {
@@ -620,6 +625,8 @@ export function step(run, input = {}) {
   const events = [];
   if (run.status === 'choosing' || run.status === 'won') return events;
   if (run.status === 'play') readButtons(run, input);
+  // A power the King takes ends its blow at once, also in the middle of a hit-stop.
+  if (run.status === 'play') dropMove(run, events);
   if (run.freeze > 0) {
     run.freeze--;
     return events;
@@ -651,7 +658,7 @@ export function step(run, input = {}) {
   passBodies(run);
   const { x, z } = hero;
   const landed = moveVertical(run, events);
-  const plunged = landed && moveOf(hero)?.motion === 'plunge';
+  const plunged = landed && moveOf(hero)?.motion === 'plunge' && hero.stateTick < hero.move.times[0];
   if (plunged) Object.assign(hero, { stateTick: hero.move.times[0], strikePhase: 'active' });
   // On landing a kept jump goes first, as on the ground; its press stays ready for the next tick.
   if (landed && hero.state === 'move' && run.buffer.strike && !run.buffer.jump) startStrike(run, 0, events);

@@ -4,7 +4,7 @@ import { box, makeGround } from '../src/geometry.js';
 import { addEnemy, distance } from '../src/enemies.js';
 import { LEVELS } from '../src/levels/index.js';
 import { grounds } from '../src/levels/ground.js';
-import { POWERS, chain, take } from '../src/arsenal.js';
+import { POWERS, chain, charge, take } from '../src/arsenal.js';
 import { createRun, dropPresses, step } from '../src/sim.js';
 import { TUNING } from '../src/tuning.js';
 
@@ -289,4 +289,60 @@ test('on the meadow a strike at a run is the old cut, not a lunge', () => {
   const events = play(run, (r, i) => ({ z: -1, run: true, strike: r.hero.haste >= 1 }), all => of(all, 'windup').length > 0, 200);
   assert.deepEqual(of(events, 'windup')[0], { type: 'windup', index: 0 });
   assert.equal(run.hero.move, undefined);
+});
+
+test('fourteen landed blows fill the Dawn exactly', () => {
+  const run = newRun();
+  for (let i = 0; i < TUNING.keeper.dawn.hits; i++) charge(run, 1);
+  assert.equal(run.story.charge, 1);
+});
+
+test('a power taken in the middle of a hit-stop ends its blow at once', () => {
+  const run = newRun();
+  strikes(run, 2, false);
+  const e = foe(run, run.hero.x, run.hero.z + 1.6);
+  e.hp = e.maxHp = 1000;
+  tap(run, 'strike');
+  play(run, {}, () => run.freeze > 0, 60);
+  assert.ok(run.freeze > 0);
+  const events = [];
+  take(run, 'spear', 0, events);
+  events.push(...step(run, {}));
+  assert.equal(of(events, 'dropped').length, 1);
+  assert.equal(run.hero.state, 'move');
+});
+
+test('the lunge does not cut through the wall that stopped it', () => {
+  const run = newRun();
+  run.hero.z = WALL - 3;
+  const behind = foe(run, 0, WALL + 1.6);
+  play(run, (r, i) => ({ z: 1, dash: i === 0, strike: i === 31 }), (all, r) => r.hero.strikePhase === 'recovery', 200);
+  assert.equal(behind.hp, behind.maxHp);
+});
+
+test('the Dawn also burns the foes still rising from the ground', () => {
+  const run = newRun();
+  const rising = Array.from({ length: 6 }, (_, i) => addEnemy(run, 'blob', { x: i - 3, z: 6 }, 'spawn', []));
+  run.story.charge = 1;
+  play(run, (r, i) => ({ power: i === 0 }), (all, r) => r.hero.strikePhase === 'recovery', 120);
+  assert.ok(rising.every(e => !e.hp));
+});
+
+test('the hammer from the sky does not land twice after a fall from a ledge', () => {
+  const run = newRun();
+  tap(run, 'jump');
+  idle(run, 10);
+  play(run, (r, i) => ({ strike: i === 0 }), (all, r) => r.hero.strikePhase === 'recovery', 200);
+  // Off the bridge's edge in the recovery: the fall is a fall, not a second blow.
+  run.hero.air = 1;
+  run.hero.vy = 0;
+  const events = idle(run, 30);
+  assert.equal(of(events, 'swing').length, 0);
+});
+
+test('a run without the arsenal keeps no power key and no roll mark', () => {
+  const run = createRun({ level: 'meadow' });
+  play(run, (r, i) => ({ z: -1, dash: i === 2, power: i === 5 }), () => false, 60);
+  assert.equal('power' in run.buttons, false);
+  assert.equal('rolled' in run.hero, false);
 });

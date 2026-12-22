@@ -407,7 +407,7 @@ const keeperSwings = Object.fromEntries(['slash', 'backslash', 'whirl', 'lunge',
 }));
 const keeperHits = Object.fromEntries(Object.entries(keeperHit).map(([move, name]) => {
   const blow = name === 'hitBig' || name === 'fireHit' ? [name] : [name, 'hitSmall'];
-  return [move, [blow, [...blow, 'fireHit']]];
+  return [move, [blow, blow.includes('fireHit') ? blow : [...blow, 'fireHit']]];
 }));
 
 

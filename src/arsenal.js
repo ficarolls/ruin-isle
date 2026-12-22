@@ -72,7 +72,9 @@ export const burning = run => Boolean(levelOf(run).rules.fire) && (!arsenalOn(ru
 export function charge(run, count) {
   const { story } = run;
   if (!count || !has(run, 'dawn') || story.charge >= 1) return false;
+  // Sums of 1/14 fall short of 1 by a rounding error: what is that close is full.
   story.charge = Math.min(1, story.charge + count / run.tuning.keeper.dawn.hits);
+  if (story.charge > 1 - 1e-9) story.charge = 1;
   return story.charge >= 1;
 }
 

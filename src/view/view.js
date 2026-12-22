@@ -57,9 +57,12 @@ function dispose(roots, uploaded) {
 const lerp = (a, b, t) => a + (b - a) * t;
 /** A Keeper's blow kicks the eye as hard as it stops the world: by its hit-stop, from the arsenal record. */
 function kicker(rig) {
+  // One kick for one blow, however many foes it meets: the weight is the blow's, not the crowd's.
+  let kicked = null;
   return (run, e, share) => {
     const move = run.hero.move;
-    if (!move || move.name !== e.move) return;
+    if (!move || move.name !== e.move || kicked === run.hero.from) return;
+    kicked = run.hero.from;
     const power = Math.min(1, move.freeze / 10);
     rig.kick((.2 + power * 1.1) * share);
     rig.shake(power * power * 1.2 * share);

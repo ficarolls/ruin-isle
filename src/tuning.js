@@ -69,7 +69,7 @@ export const TUNING = {
     smash: { times: [13, 4, 24], damage: 22, reach: 3, ahead: 1.2, freeze: 7 },
     // after: how many ticks after a roll a strike still lunges; tip: how far the spear reaches past the body.
     lunge: { times: [5, 18, 14], damage: 14, length: 7, width: .8, tip: 1.2, freeze: 3, after: 12 },
-    // hang: ticks the hammer is raised in the air; drop: the speed of the fall in m/s.
+    // In the air the hammer is raised for the wind-up but one tick, then falls at drop m/s; contact on landing.
     plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
     // hits: landed blows and kills that fill it; burns: the foes it ends; stagger: how long the others reel.
     dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 10, hits: 14, burns: ['husk'], stagger: 50 }
