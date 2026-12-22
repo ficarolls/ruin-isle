@@ -42,3 +42,14 @@ Notes
 - gpu.lock was removed by another run about 18:11 local; speed numbers of 18:05-18:30 local count as void. From now: owner name in gpu.lock/owner, remove only your own.
 - vigil-world 4b5a50b: CI green, live test passed, floor running; sheet of the new sky still to come at close.
 - vigil-world CLOSED at 4b5a50b, PR #51, CI green, receipt comment 7961230099 (4b5a50b's fixes unread: Final Review). duels: restack onto it. story: go, half one (captions, lessons, shore, metrics) on 4b5a50b; half two after duels. Send four-fires the shape of lines.js when it stands.
+- vigil-duels 55fcc88: early sheet judged: not there yet; direction notes 1-9 sent (low close camera, wake beats, ruin, entrance, catch, losses without cuts).
+- story 2d111df: captions and lessons in; captions accepted; asked: line above the boss bar, larger in portrait, no ghost Keeper (hero.js flash). four-fires has the shape of lines.js.
+- vigil-duels 6bfab41 on 4b5a50b; may add a general scene-pose hook in hero.js (used by story for the sacrifice too); second picture pass follows direction-1.md.
+- story 486ce5e, PR #58: shore beats right, picture not; MUST: emblem like a known game on Tavi's tunic back (hero.glb texture) painted out, all models checked; sand-coloured mantle without cloak, Keeper's cloak mesh, morning light, temple outline, portrait. gpu.lock held by isle-toys since 18:22: asked four-fires.
+- four-fires: author accepted there that Tavi keeps the shard after the shore; glimmer at the break wanted (told story). Tell four-fires the head with the clean hero.glb.
+- vigil-duels second pass: catch, entrance, last blow, ruin better; third pass running with direction-1 (leaning guardian, leap, pillars). King in vigil: hp 1120, skilled 25/100.
+- four-fires will widen captions.js after story closes: no conflict, leave the file as is. Known: makeSea shows a 1 px seam under software drawing (shore uses it); fix exists as seaGeometry in their 1cc0aba.
+- vigil-duels 65aeb06: third pass in, review done, fix round (handoff-7) running; picture of pass 3 not yet judged by me.
+- vigil-duels frames6 judged: finish, catch, ruin, last blow accepted; last list: guardian only leans (no legs), stomp -> two-handed blow, cracks inside, fire streams, dark door; then close.
+- story 3955c0a: emblem out (all models checked), dawn, last shot accepted; asked: cloak on the shoulders, eye towards the sea, wake in profile, line in portrait; then close half one. four-fires has the head.
+- vigil-duels: handoff-7 committed (King careful 100/100 78 s, skilled 26/100, guardian 27 s); handoff-8 running: pillars never cast when the King's body closes the way out, and the last picture list.
