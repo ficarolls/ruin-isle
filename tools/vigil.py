@@ -478,6 +478,8 @@ def build_guardian(source, kneel_source, out):
     for o in list(bpy.data.objects):
         if o not in (rig, body):
             bpy.data.objects.remove(o)
+    # Names the duel's picture finds them by.
+    rig.name, body.name, body.data.name = 'guardian_rig', 'guardian_body', 'guardian_body'
     # Stand it on the origin, facing game south (+z: Blender -Y), STATUE_TALL high.
     low = min((body.matrix_world @ v.co).z for v in body.data.vertices)
     high = max((body.matrix_world @ v.co).z for v in body.data.vertices)
