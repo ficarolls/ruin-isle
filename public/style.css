@@ -84,6 +84,39 @@ kbd:last-of-type { margin-right: 3px; }
 /* While a boss's bar is up, a lesson stands above it. */
 body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(--bottom) + 66px); }
 [data-device="touch"] #hint { bottom: auto; top: 22%; width: max-content; max-width: calc(100vw - 24px); white-space: normal; text-align: center; }
+/* ---- the spoken line: who speaks in their own colour, what they say beneath. No box: a soft dark pool under the words
+   keeps them readable over fire and over the night. It stands clear of the hint, the Dawn, the boss bar and the thumbs. */
+#caption { --voice: #fff4dc; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 108px); translate: -50% 0; width: max-content; max-width: min(720px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 5px; padding: 18px 56px 20px; text-align: center; color: #fff4dc; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 420ms ease-in, visibility 0s 420ms;
+  background: radial-gradient(closest-side, #0a0912c0, #0a091294 38%, #0a091247 72%, #0a091200); text-shadow: 0 1px 2px #0a0912, 0 0 16px #0a0912d9; }
+#caption.on { opacity: 1; visibility: visible; transition: opacity 260ms ease-out, visibility 0s; }
+#caption-who { display: flex; align-items: center; gap: 11px; font: 700 15px/1 Almendra, serif; letter-spacing: .2em; text-transform: uppercase; color: var(--voice); }
+#caption-who::before, #caption-who::after { content: ""; width: 26px; height: 1.5px; background: linear-gradient(to right, #0000, var(--voice)); }
+#caption-who::after { background: linear-gradient(to left, #0000, var(--voice)); }
+#caption-said { font: 500 23px/1.28 Alegreya, system-ui, sans-serif; letter-spacing: .005em; text-wrap: balance; }
+#caption[data-who="keeper"] { --voice: #f7c063; }
+#caption[data-who="tavi"] { --voice: #6fdccd; }
+/* The King speaks in the old hand of the title, warm with the fires he ate. */
+#caption[data-who="king"] { --voice: #ff7a45; }
+#caption[data-who="king"] #caption-said { font: 700 24px/1.22 Almendra, serif; color: #ffe2cf; }
+/* A quiet entrance: the name first, the words a breath later, rising a few pixels. Only opacity and position move. */
+#caption.said #caption-who { animation: voice 520ms cubic-bezier(.2, .7, .2, 1) both; }
+#caption.said #caption-said { animation: voice 640ms 90ms cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes voice { from { opacity: 0; translate: 0 7px; } }
+@media (prefers-reduced-motion: reduce) { @keyframes voice { from { opacity: 0; } } }
+body:not([data-device="touch"]):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 172px); }
+/* A scene's bars: the line sits low, over the lower bar. */
+.scene #caption { bottom: max(4px, calc(9vh - 52px)); }
+/* A tall phone: above the thumbs, across the screen. */
+[data-device="touch"] #caption { bottom: calc(var(--bottom) + 190px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
+[data-device="touch"] #caption-said { font-size: 20px; }
+[data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 21px; }
+/* A wide phone has no room for the lesson between the top and the boss bar: it stands under the bar. */
+@media (orientation: landscape) { [data-device="touch"] #boss:not([hidden]) ~ #hint { top: calc(var(--top) + 140px); } }
+/* A wide phone: low, in the room left of the thumbs. */
+@media (orientation: landscape) {
+  [data-device="touch"] #caption { left: calc((100vw - 236px) / 2 + var(--left) / 2); bottom: max(6px, calc(var(--bottom) - 10px)); max-width: calc(100vw - 236px - var(--left) - 12px); padding: 12px 30px 12px; }
+  [data-device="touch"] #caption-said { font-size: 19px; }
+}
 #label { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 13px 7px; color: #fff4dc; background: #2b2638d1; border-radius: 6px; white-space: nowrap; pointer-events: none; font-weight: 700; }
 .thumb { display: none; position: absolute; border-radius: 50%; place-items: center; color: #fff4dc; background: #2b263873; border: 2px solid #fff4dc9c; }
 [data-device="touch"] .thumb { display: grid; }

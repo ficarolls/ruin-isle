@@ -7,6 +7,7 @@ import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
+import { createCaptions } from './app/captions.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
 import { LEVELS, isPrologue } from './levels/index.js';
@@ -62,6 +63,7 @@ let lab = null;                                            // src/lab/ drives an
 
 // How the game runs for its players (src/metrics/): off on debug links, in tests and for a player who said no.
 const teacher = createLessons();
+const captions = createCaptions();
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // How the duel with the Shadow stands: the share of its health left, and whether the hero has beaten it.
   duel() {
@@ -118,6 +120,8 @@ function send(event) {
   flow = result.flow;
   if (flow.state !== before && chosen.has(event.type)) sound.event(confirm);
   if (event.type === 'won' && event.level === 'meadow') meadowWon = true;
+  // A skip ends what is being said: the next place starts in silence.
+  if (flow.state !== before && (event.type === 'skip' || event.type === 'shore-done')) captions.reset();
   if (event.type === 'confirm-yes') meadowWon = false;                // a new game forgets the old win too
   if (before === 'menu' && flow.state === 'playing' && !lab) lockWanted = input.device === 'keys';
   if (flow.state !== before) {
@@ -450,6 +454,7 @@ function startRun(effect) {
     loadedRun = null;
   } else run = createRun(optionsFor(effect));
   pile = pictureDt = pictureReal = 0;
+  captions.reset();
   hearts = '';
   bossSeen = 1;
   bossFill = bossChip = undefined;
@@ -497,6 +502,7 @@ function happen(events) {
       case 'lost': announce(`The ${e.name} is gone.`); break;
       case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
       case 'retry': metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
+      case 'say': captions.say(e.line); break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
       case 'won': if (isPrologue(run.level)) send({ type: 'won', level: run.level }); else play('ending'); break;
     }
@@ -701,6 +707,9 @@ export function advance(ms, draw = true) {
     scene.frame(Math.min(scene.t, scene.long));
     if (scene.t >= scene.long) endScene();
   }
+  // The spoken lines run on the player's time: on while the game or the shore runs, held in a pause.
+  const speaking = playable(flow) || flow.state === 'shore';
+  screens.caption(speaking ? captions.advance(real) : null);
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.
@@ -794,7 +803,8 @@ async function openLab() {
     start: part => send({ type: 'lab-start', part }), stop: () => { if (playable(flow) || flow.state === 'choosing') send({ type: 'pause' }); },
     unlock: () => quiet || sound.unlock(), settled: () => sound.settled(), get sound() { return settings.music === 0 && settings.effects === 0 ? 'off' : sound.state; },
     get run() { return run; }, get state() { return flow.state; }, get view() { return view; }, get scene() { return scene; }, get focus() { return screens.focusIndex; },
-    get opened() { return opened; }
+    get opened() { return opened; },
+    say: name => captions.say(name)
   });
 }
 (async () => {

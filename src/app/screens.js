@@ -33,7 +33,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   const panels = ['menu', 'confirm', 'credits', 'settings', 'choosing', 'paused', 'result'];
   const form = ui['settings-form'];
   let top = null, pendingFocus = null, marked = null, device = '', lesson = null, veil = false, leavingAt = null;
-  let settings, holdPart = -1;
+  let settings, holdPart = -1, captionName = '';
   const openers = new Map();                     // the button each panel was opened from, to give focus back to
 
   function controls() {
@@ -141,6 +141,22 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     if (message) html(ui.hint, message);
   }
   function soundHint(on) { hidden(ui['sound-hint'], !on); }
+  // The spoken line: the speaker's name in their colour over what they say. It comes in quietly and fades out;
+  // the words stay while it fades, so nothing jumps. A screen reader hears each new line once.
+  function caption(line) {
+    const name = line?.name ?? '';
+    if (name === captionName) return;
+    captionName = name;
+    toggle(ui.caption, 'on', !!line);
+    if (!line) return;
+    attr(ui.caption, 'data-who', line.who);
+    text(ui['caption-who'], line.speaker);
+    text(ui['caption-said'], line.text);
+    // The entrance plays again for every new line, also one by the same speaker.
+    ui.caption.classList.remove('said');
+    void ui.caption.offsetWidth;
+    ui.caption.classList.add('said');
+  }
   // The Keeper's power: its thumb (touch) or key cap (keys, pads) shows only while the Dawn is full. Called each frame.
   function power(run) {
     const ready = Boolean(run) && dawnReady(run);
@@ -223,6 +239,6 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const card = e.target.closest('[data-index]');
     if (card) pick(Number(card.dataset.index));
   });
-  return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, power, fill,
+  return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, caption, power, fill,
     get focusIndex() { return Number(ui.choices.querySelector('[data-on]')?.dataset.index ?? 0); } };
 }
