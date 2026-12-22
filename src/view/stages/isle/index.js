@@ -150,6 +150,9 @@ void main() {
     vertex: TINT_VERTEX, albedo: FULL, uniforms: { uGrid: grid, uFoot: { value: GROUND } } });
   const primer = new THREE.Mesh(shapeGeometry({ role: 'ground', x0: 0, x1: .01, y0: -60, y1: -59.99, z0: 0, z1: .01 }, PLAIN_TINTS), fullMaterial);
   primer.frustumCulled = false;
+  // The same shadow flags as the part meshes it stands in for: they are part of the shader's variant, and a primer
+  // without them warmed a different program, so the first grid that came late still compiled one in mid-flight.
+  primer.castShadow = primer.receiveShadow = true;
   group.add(primer);
   let lastHeroY = GROUND, lastRun = null;
   const stream = createStream({

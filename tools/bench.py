@@ -183,10 +183,9 @@ def run_browser(playwright, url, device, flags, result):
         label = 'Chrome' if kind == 'chrome' else 'Playwright WebKit'
         info = dict(emulated=True, webkit=kind == 'webkit', browser=f'{label} {browser.version}')
         page.add_init_script(f'window.__speedDevice = {json.dumps(info)};')
-        # The isle streams the full picture of a part: `--stream slow` holds each of its files 4 s, `fail` refuses them.
-        if ROUTE['stream'] == 'slow':
-            page.route('**/isle-*.png', lambda route: (time.sleep(4), route.continue_()))
-        elif ROUTE['stream'] == 'fail':
+        # The isle streams the full picture of a part: `--stream slow` has the server send each of its files 4 s late
+        # (see local_runs), `fail` refuses them.
+        if ROUTE['stream'] == 'fail':
             page.route('**/isle-*.png', lambda route: route.abort())
         page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']) + ('&why' if ROUTE.get('why') else ''),
                   wait_until='commit')
@@ -212,7 +211,8 @@ def local_runs(devices):
     from check import FLAGS
 
     results = []
-    with bench_slot(), site(HERE / 'dist') as url, sync_playwright() as playwright:
+    late = ('isle-', 4) if ROUTE['stream'] == 'slow' else None
+    with bench_slot(), site(HERE / 'dist', late) as url, sync_playwright() as playwright:
         wait_for_checks()
         for device in devices:
             result = device_report(device)
