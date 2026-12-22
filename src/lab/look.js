@@ -34,7 +34,7 @@ function freeWay(run, yaw, h, far = 8) {
     if (d < limit) { limit = d; reason = solid.name ?? (Object.hasOwn(solid, 'id') ? 'bush (the sword cuts it)' : 'obstacle'); }
   }
   // The vigil's crowd stands in the way as the sim's exit check sees it.
-  for (const e of run.enemies) if (e.ring !== undefined && body(e)) {
+  for (const e of run.enemies) if (e.ring !== undefined && body(e) && (e.x - hero.x) * dx + (e.z - hero.z) * dz > 0) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, e, e.radius + r);
     if (d < limit) { limit = d; reason = `${e.type} #${e.id}`; }
   }

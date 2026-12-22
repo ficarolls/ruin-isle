@@ -186,8 +186,9 @@ function hasEscape(run, marks, reaction = 34, roll = false) {
  */
 export function crowdEscape(run, marks, reaction = 34) {
   const { hero, tuning } = run, radius = tuning.hero.radius, ground = groundOf(run);
-  const blows = marks.map(mark => ({ mark, at: mark.total - reaction }));
-  for (const mark of run.marks) if (!mark.done && mark.due > run.tick) blows.push({ mark, at: Math.max(0, mark.due - run.tick - reaction) });
+  const blows = marks.map(mark => ({ mark, at: Math.max(0, mark.total - reaction) }));
+  // The blows reserved before this one: one landing on this very tick lands after it, in enemyImpacts.
+  for (const mark of run.marks) if (!mark.done && mark.due >= run.tick) blows.push({ mark, at: Math.max(0, mark.due - run.tick - reaction) });
   // Standing still clears a blow that misses him; the others were judged at their own warnings.
   if (!marks.some(mark => touches(mark, hero, radius))) return true;
   const bodies = run.enemies.filter(body).map(e => ({ ...position(e), r: e.radius }));
@@ -227,7 +228,7 @@ function strikers(run) {
   for (const e of run.enemies) {
     if (e.ring === undefined || !body(e)) continue;
     if (e.state === 'tell' || e.state === 'strike' || e.state === 'recover') busy++;
-    else if (e.state === 'move') ready.push(e);
+    else if (e.state === 'move' && run.tick >= e.avoidUntil) ready.push(e);   // a refused shade steps back to its ring
   }
   ready.sort((a, b) => distance(a, run.hero) - distance(b, run.hero) || a.id - b.id);
   return new Set(ready.slice(0, Math.max(0, 2 - busy)));
