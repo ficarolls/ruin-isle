@@ -453,11 +453,13 @@ def build_place(out):
 
 
 # ---------------------------------------------------------------- the guardian statue
-STATUE_TALL = 11.8                      # standing: its kneel is as tall as the still copies
+STATUE_TALL = 10.2                      # standing: its kneel is about as tall as the still copies
 KNEEL_TALL = 8.6                        # the kneeling statue, top of the hair
-NEAR, FAR, RIGGED = 6000, 1500, 14000   # triangles of the near and far still copies and of the rigged one
+NEAR, FAR, RIGGED, WAKING = 6000, 1500, 14000, 12000   # triangles of the near and far still copies and of the rigged one
 # The kneel, as directions in the model's own space (Tripo: up +Z, forward -X, its left -Y): the right knee on the
 # stone, the left foot forward, the back straight, the head bowed, both hands holding the bowl out before the chest.
+BELT = .40                              # the statue's belt, as a share of its kneeling height
+SMOOTH = 14                             # rounds of weight smoothing over the waking statue's surface
 KNEEL = [
     ('mixamorig:RightUpLeg', (.06, .02, -1)), ('mixamorig:RightLeg', (1, 0, -.08)), ('mixamorig:RightFoot', (.55, 0, -.85)),
     ('mixamorig:LeftUpLeg', (-1, -.08, .1)), ('mixamorig:LeftLeg', (.05, 0, -1)), ('mixamorig:LeftFoot', (-1, 0, -.15)),
@@ -573,13 +575,102 @@ def build_guardian(source, kneel_source, out):
         bpy.context.scene.collection.objects.link(copy)
         decimate(copy, faces)
         stills.append(copy)
+    # The one that wakes is the same stone: the kneeling statue skinned to the rig. Each of its points takes the bone
+    # weights of the nearest points of Tripo's rigged body as it kneels, and is carried back to where the rest pose
+    # would hold it, so the clip Kneel shows exactly the still statue and every other pose bends it like that body.
+    from mathutils import kdtree
+    head = rig.matrix_world @ pose['mixamorig:Head'].head
+    neck = [v.co for v in still.data.vertices if .78 * KNEEL_TALL < v.co.z < .86 * KNEEL_TALL]
+    shift = Vector((sum(v.x for v in neck) / len(neck) - head.x, sum(v.y for v in neck) / len(neck) - head.y, 0))
+    hip.matrix = Matrix.Translation(shift) @ hip.matrix
+    bpy.context.view_layer.update()
+    hip.keyframe_insert('location', frame=1)
+    graph = bpy.context.evaluated_depsgraph_get()
+    posed = body.evaluated_get(graph).to_mesh()
+    tree = kdtree.KDTree(len(posed.vertices))
+    for i, v in enumerate(posed.vertices):
+        tree.insert(body.matrix_world @ v.co, i)
+    tree.balance()
+    groups = {g.index: g.name for g in body.vertex_groups}
+    weights = [{groups[g.group]: g.weight for g in v.groups if g.weight > .01} for v in body.data.vertices]
+    skin = {pb.name: (rig.matrix_world @ pb.matrix) @ (rig.matrix_world @ pb.bone.matrix_local).inverted() for pb in pose}
+    waking = still.copy()
+    waking.data = still.data.copy()
+    waking.name = waking.data.name = 'guardian_body'
+    bpy.context.scene.collection.objects.link(waking)
+    decimate(waking, WAKING)
+    waking.vertex_groups.clear()
+    vgroups = {name: waking.vertex_groups.new(name=name) for name in skin}
+    # Weights from the body, then smoothed over the statue's own surface: stone between two bones bends gently
+    # instead of tearing where its nearest body points change from one limb to another.
+    mixes = []
+    for v in waking.data.vertices:
+        mix = {}
+        near = tree.find_n(v.co, 8)
+        total = sum(1 / (d + .05) for _, _, d in near)
+        for _, i, d in near:
+            for name, w in weights[i].items():
+                mix[name] = mix.get(name, 0) + w * (1 / (d + .05)) / total
+        mixes.append(mix)
+    around = [[] for _ in waking.data.vertices]
+    for e in waking.data.edges:
+        a_, b_ = e.vertices
+        around[a_].append(b_)
+        around[b_].append(a_)
+    for _ in range(SMOOTH):
+        smooth = []
+        for i, mix in enumerate(mixes):
+            merged = dict(mix)
+            for j in around[i]:
+                for name, w in mixes[j].items():
+                    merged[name] = merged.get(name, 0) + w
+            n = len(around[i]) + 1
+            smooth.append({name: w / n for name, w in merged.items() if w / n > .005})
+        mixes = smooth
+    legs = ('UpLeg', 'Leg', 'Foot', 'Toe')
+    for v, mix in zip(waking.data.vertices, mixes):
+        # Below the belt the stone cloak is one rigid skirt on the hips (it can crack off the knees as the statue
+        # stands); above it no leg bone pulls at the stone.
+        if v.co.z < BELT * KNEEL_TALL:
+            mix = {'mixamorig:Hips': 1}
+        else:
+            mix = {name: w for name, w in mix.items() if not any(k in name for k in legs)} or {'mixamorig:Spine': 1}
+        top = sorted(mix.items(), key=lambda kv: -kv[1])[:4]
+        # Weights are stored in steps of 1/255: round them first, so the pose the file plays is the pose solved here.
+        norm = sum(w for _, w in top) or 1
+        top = [(name, round(w / norm * 255) / 255) for name, w in top]
+        norm = sum(w for _, w in top) or 1
+        blend = Matrix(((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)))
+        for name, w in top:
+            vgroups[name].add([v.index], w / norm, 'REPLACE')
+            blend = blend + skin[name] * (w / norm)
+        v.co = blend.inverted_safe() @ v.co
+    body.evaluated_get(graph).to_mesh_clear()
+    # Under the skirt, Tripo's own legs: they are what walks once the statue stands.
+    import bmesh
+    legged = bmesh.new()
+    legged.from_mesh(body.data)
+    deform = legged.verts.layers.deform.active
+    names = {g.index: g.name for g in body.vertex_groups}
+    def on_legs(vert):
+        total = sum(vert[deform].values()) or 1
+        return sum(w for g, w in vert[deform].items() if any(k in names[g] for k in legs)) / total > .5
+    bmesh.ops.delete(legged, geom=[f for f in legged.faces if not all(on_legs(v) for v in f.verts)], context='FACES')
+    legged.to_mesh(body.data)
+    legged.free()
+    body.name = body.data.name = 'guardian_legs'
+    waking.name = waking.data.name = 'guardian_body'
+    parts = [waking, body]
+    waking.parent = rig
+    modifier = waking.modifiers.new('rig', 'ARMATURE')
+    modifier.object = rig
     bpy.data.objects.remove(still)
     print('KNEEL tall', max(v.co.z for v in stills[0].data.vertices), 'bowl', tuple(bowl_at))
     bowl = bpy.data.objects.new('bowl', None)
     bowl.location = bowl_at
     bpy.context.scene.collection.objects.link(bowl)
     # Stone colour for every copy: R occlusion, G a tint, B no glow; occlusion baked on the kneeling one.
-    for thing in stills + [body]:
+    for thing in stills + parts:
         mesh = thing.data
         while mesh.color_attributes:
             mesh.color_attributes.remove(mesh.color_attributes[0])
@@ -595,25 +686,25 @@ def build_guardian(source, kneel_source, out):
     scene.world = bpy.data.worlds.new('w')
     scene.world.light_settings.distance = 1.4
     material = bpy.data.materials.new('stone')
-    for thing in stills + [body]:
+    for thing in stills + parts:
         thing.data.materials.append(material)
-    for thing in stills:
-        for other in stills + [body]:
-            other.hide_render = other is not thing
+    for thing in stills + parts:
+        for other in stills + parts:
+            other.hide_render = other is not thing and (thing in stills or other in stills)
         bpy.ops.object.select_all(action='DESELECT')
         thing.select_set(True)
         bpy.context.view_layer.objects.active = thing
         bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
         for slot in thing.data.color_attributes['Color'].data:
             slot.color = (slot.color[0], .12, 0, 1)
-    for thing in stills + [body]:
+    for thing in stills + parts:
         thing.hide_render = False
         thing.data.materials.clear()
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_normals=True, export_texcoords=False,
                               export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=False,
                               export_animations=True, export_animation_mode='ACTIONS', export_skins=True, export_morph=False)
-    print('TRIANGLES', {t.name: len(t.data.polygons) for t in stills + [body]})
+    print('TRIANGLES', {t.name: len(t.data.polygons) for t in stills + parts})
 
 
 def decimate(thing, faces):
