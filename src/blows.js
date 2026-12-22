@@ -183,13 +183,14 @@ export function lungePath(run, hero, length) {
   let edge = null;
   for (let d = step; d <= length + 1e-9; d += step) if (edgeAt(run, at(d), hero.y)) { edge = d; break; }
   if (edge === null) return { stop: length, fly: null };
-  for (let d = edge; d <= length - room + 1e-9; d += step) {
+  for (let d = edge; d <= length + 1e-9; d += step) {
     const land = floor(run, at(d).x, at(d).z, hero.y + rise);
     if (!land || land.y > hero.y + rise || levelOf(run).hole(at(d).x, at(d).z, run)) continue;
     // The far side must hold the whole body, not a sliver of it.
     const beyond = floor(run, at(d + room).x, at(d + room).z, land.y + STEP_UP);
     if (!beyond || Math.abs(beyond.y - land.y) > STEP_UP || levelOf(run).hole(at(d + room).x, at(d + room).z, run)) continue;
-    return { stop: length, fly: { from: edge - step, to: d + room, y: land.y } };
+    // Land within the lunge's length is enough: the spear carries the body onto it whole.
+    return { stop: Math.max(length, d + room), fly: { from: edge - step, to: d + room, y: land.y } };
   }
   return { stop: Math.max(0, edge - step - room), fly: null };
 }
@@ -199,7 +200,7 @@ export function taviLungeStride(run) {
   const { hero } = run, move = hero.move, [windup, active] = move.times;
   if (hero.stateTick < windup || hero.stateTick >= windup + active || hero.lungeBlocked) return;
   hero.lunge ??= lungePath(run, hero, move.spec.length);
-  const stride = move.spec.length / active, path = hero.lunge;
+  const path = hero.lunge, stride = Math.max(move.spec.length, path.stop) / active;
   const gone = distance(hero.from, hero), left = Math.min(stride, path.stop - gone);
   if (left <= 1e-6) {
     hero.lungeBlocked = true;

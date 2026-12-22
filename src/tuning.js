@@ -20,7 +20,7 @@ export const TUNING = {
     flurry: { near: 0, far: 1.9, times: [58, 74], kind: 'sector', reach: 1.7, arc: 90, turns: [-40, 40], harm: 'light' },
     pounce: { near: 2.6, far: 4.6, times: [54], kind: 'circle', reach: .9, leap: 22, harm: 'medium', rest: 150 }
   } },
-  soldier: { hp: 70, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
+  soldier: { hp: 70, big: true, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
     cleave: { near: 0, far: 2.3, times: [58], kind: 'sector', reach: 2.3, arc: 120, harm: 'heavy' },
     thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium', rest: 240 },
     spin: { near: 0, far: 2.3, times: [62], kind: 'circle', reach: 2.3, around: true, harm: 'heavy' }
@@ -31,9 +31,9 @@ export const TUNING = {
     light: { push: .25, still: 10, charge: 1 }, medium: { push: 1.1, still: 16, charge: 2 },
     heavy: { push: 2, still: 22, charge: 4 }, crush: { push: .6, down: 40, charge: 7 }
   },
-  tusker: { hp: 50, radius: .6, speed: 3, range: 3.7, tell: 54, reach: 8, width: .65, charge: 11, crash: 72, recover: 48 },
+  tusker: { hp: 50, big: true, radius: .6, speed: 3, range: 3.7, tell: 54, reach: 8, width: .65, charge: 11, crash: 72, recover: 48 },
   warden: {
-    hp: 420, radius: .85, speed: 2.2, wake: 110, recover: 36, tired: 132, vulnerable: 1.5,
+    hp: 420, big: true, radius: .85, speed: 2.2, wake: 110, recover: 36, tired: 132, vulnerable: 1.5,
     slam: { tell: 60, reach: 2.4 }, sweep: { tell: 63, reach: 3, arc: 180 },
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
@@ -74,6 +74,7 @@ export const TUNING = {
     // hits: landed blows and kills that fill it; burns: the foes it ends; stagger: how long the others reel.
     dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 10, hits: 14, burns: ['husk'], stagger: 50 }
   },
+  // big: a foe Tavi can finish once it is stunned (blows.js); guardians always can.
   // Tavi on the isle. reach and scale: his sword's reach and the weight of every blow by the fires lit (0 to 4).
   // The cuts are the meadow's three; whirl, smash, lunge, plunge and dawn are the Keeper's weapons, as Halden left them.
   // dive: the sword's fall from the air before the hammer. lit: how long any open flame keeps the blade burning.

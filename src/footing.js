@@ -25,10 +25,8 @@ const over = (run, e) => {
 export function fallFoes(run, events) {
   for (const e of run.enemies) {
     if (e.guardian || ['dead', 'dying'].includes(e.state)) continue;
-    if (e.y === undefined) {
-      e.y = over(run, e)?.y ?? levelOf(run).height(e.x, e.z);
-      e.tall ??= run.tuning[e.type]?.tall ?? TALL;
-    }
+    e.y ??= over(run, e)?.y ?? levelOf(run).height(e.x, e.z);
+    e.tall ??= run.tuning[e.type]?.tall ?? TALL;
     if (e.falling) {
       fall(run, e, events);
       continue;
