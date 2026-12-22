@@ -12,6 +12,8 @@
 
 export function createStream({ load, drop, show, settle = 600, retry = 4000, keep = 1500 }) {
   let wanted = null, since = 0, loading = null, full = null, picture = null, failedAt = -Infinity, failed = null, leftAt = null;
+  // A failure is timed from the first update after it, not from when its load began.
+  let freshFailure = false;
   let ticket = 0;
   const stream = {
     get full() { return full; },
@@ -23,6 +25,7 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
       since = now;
     },
     update(now) {
+      if (freshFailure) { failedAt = now; freshFailure = false; }
       // The full picture of a part the hero left stays a moment, so a step back over the border keeps it.
       if (full && wanted !== full) {
         leftAt ??= now;
@@ -32,7 +35,7 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
       if (!wanted || wanted === full || loading) return;
       if (now - since < settle) return;
       if (failed === wanted && now - failedAt < retry) return;
-      start(wanted, now);
+      start(wanted);
     },
     /** Lets everything go, as the stage is disposed. */
     dispose() {
@@ -49,7 +52,7 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
     show(null, null);
   }
 
-  function start(part, now) {
+  function start(part) {
     const mine = ++ticket;
     loading = { part };
     let promise;
@@ -69,7 +72,7 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
       if (mine !== ticket) return;
       loading = null;
       failed = part;
-      failedAt = now;
+      freshFailure = true;
     });
   }
 

@@ -2,7 +2,7 @@
 // It falls at most 1.5 m/s, flies 7 m/s where he faces and turns 120° a second towards the stick: a range of
 // height × 4.6. Warm air lifts an open cloak. A strike or a dash folds it; it opens again on a new hold.
 
-const DT = 1 / 60;
+import { DT } from './space.js';
 
 export const GLIDE = {
   fall: 1.5,                    // m/s down at most, once open
@@ -12,7 +12,7 @@ export const GLIDE = {
   brake: 30,                    // m/s² that slow a fall to 1.5 m/s
   lift: 14,                     // m/s² of warm air, up to its rise
   reset: 12,                    // ticks of open cloak that start the height of a fall again
-  wind: 2.4,                    // m from a closed part where its wind starts to turn the flier
+  wind: 4.5,                    // m from a closed part where its wind starts to turn the flier
   hover: 3.5,                   // m/s forward in warm air: the cloak rides the column instead of crossing it
   pull: 1.6                     // m/s that warm air draws a flier towards its middle
 };
@@ -37,7 +37,11 @@ export function glide(run, level, input, events) {
   const { hero } = run;
   if (!run.buttons.jumpHeld || !hero.air) hero.folded = false;
   // A strike or a dash in the air folds the cloak until jump is pressed and held again.
-  if (hero.cloak && (run.buffer.strike || run.buffer.dash || hero.state !== 'move')) hero.folded = true;
+  // The press is spent on the fold, so a strike that cannot start in the air does not wait for the ground.
+  if (hero.cloak && (run.buffer.strike || run.buffer.dash || hero.state !== 'move')) {
+    hero.folded = true;
+    if (hero.state === 'move') run.buffer.strike = run.buffer.dash = false;
+  }
   const open = level.rules.glide && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && !!run.buttons.jumpHeld && !hero.folded;
   if (!open) {
     if (hero.cloak) events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
@@ -54,7 +58,7 @@ export function glide(run, level, input, events) {
   if (size > .15) turnToward(hero, input.x, input.z, GLIDE.turn * DT * size);
   // Near a closed part its wind turns him back, at every height.
   const gap = level.closedGap?.(hero.x, hero.z) ?? Infinity;
-  if (gap < GLIDE.wind + 2) {
+  if (gap < GLIDE.wind) {
     const e = .05, gx = level.closedGap(hero.x + e, hero.z) - level.closedGap(hero.x - e, hero.z);
     const gz = level.closedGap(hero.x, hero.z + e) - level.closedGap(hero.x, hero.z - e), g = Math.hypot(gx, gz) || 1;
     turnToward(hero, gx / g, gz / g, GLIDE.turn * 2 * DT);

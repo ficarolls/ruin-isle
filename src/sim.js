@@ -24,8 +24,14 @@ function heroAt(run, from) {
     state: 'move', stateTick: 0, strikeIndex: 0, strikePhase: 'windup', dashCooldown: 0, ramp: 0,
     touched: [], windSent: false, dashSafe: position(place),
     // On the isle: the support under the feet, the highest point since the last one, the ticks of open cloak.
-    ...(level.isle ? { on: 0, top: y, cloak: 0, glideSpeed: 0, folded: false, safe: { x: place.x, z: place.z, y, support: 0 } } : {})
+    ...(level.isle ? isleFeet(run, place, y) : {})
   };
+}
+
+/** What the isle adds to a hero: the support under his feet, the top of his fall, the cloak, the safe place. */
+function isleFeet(run, place, y) {
+  const on = floor(run, place.x, place.z, y)?.id ?? 0;
+  return { on, top: y, cloak: 0, glideSpeed: 0, folded: false, safe: { x: place.x, z: place.z, y, support: on } };
 }
 
 function resetEncounter(run, events, from) {
@@ -652,7 +658,8 @@ export const FALL = { safe: 9, hurt: 18, hearts: 2, fastest: 40 };
 
 /** A fall ends: its height runs from the highest point since the last support. */
 function fallHarm(run, height, events) {
-  if (height <= FALL.safe + 1e-9 || !levelOf(run).rules.hearts) return;
+  // A hero already down only lands: the end came before the ground.
+  if (run.status !== 'play' || height <= FALL.safe + 1e-9 || !levelOf(run).rules.hearts) return;
   const { hero } = run;
   hero.way = 'fall';
   if (height <= FALL.hurt + 1e-9) {
@@ -679,7 +686,7 @@ function isleVertical(run, at) {
   // A dash in the air keeps its height.
   if (hero.state === 'dash' && hero.airDash) { hero.air++; return false; }
   const speed = hero.vy;
-  hero.top = Math.max(hero.top ?? hero.y, hero.y);
+  hero.top = Math.max(hero.top, hero.y);
   const y = hero.y + speed * DT;
   hero.vy = hero.cloak ? glideFall(run, level, g) : Math.max(-FALL.fastest, speed - g * DT);
   hero.air++;
@@ -687,27 +694,28 @@ function isleVertical(run, at) {
   // Swept: the support found from the height before this tick catches a body that would pass through it.
   if (speed <= 0 && under && y <= under.y + 1e-9) {
     const height = hero.top - under.y;
+    if (hero.cloak) at.events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: under.y });
     Object.assign(hero, { y: under.y, vy: 0, air: 0, leap: false, airDash: false, on: under.id, top: under.y, cloak: 0 });
     at.events.push({ type: 'land', ...position(hero), y: under.y, hard: speed < -tuning.jump.hard, height });
     fallHarm(run, height, at.events);
     return true;
   }
   hero.y = y;
-  if (!under && hero.y < SEA_FACE(level) - tuning.fall.depth) {
+  if (run.status === 'play' && !under && hero.y < level.sea - tuning.fall.depth) {
     Object.assign(hero, { state: 'fallen', stateTick: 0, haste: 0, cloak: 0 });
     at.events.push({ type: 'fell', ...position(hero), water: true });
   }
   return false;
 }
-const SEA_FACE = level => level.sea ?? 0;
 
 /** The safe place on the isle: on the land or a support fixed for good, with support all round. */
 function isleSafe(run) {
   const { hero } = run, { margin } = run.tuning.fall, level = levelOf(run);
   if (hero.air || hero.state !== 'move' && hero.state !== 'strike' || !level.fixedSupport(hero.on)) return;
+  // Fixed support all round: a ferry passing beside the rim does not make it safe.
   const all = [[0, 0], [margin, 0], [-margin, 0], [0, margin], [0, -margin]].every(([dx, dz]) => {
     const s = floor(run, hero.x + dx, hero.z + dz, hero.y);
-    return s && Math.abs(s.y - hero.y) <= STEP_UP;
+    return s && Math.abs(s.y - hero.y) <= STEP_UP && level.fixedSupport(s.id);
   });
   if (all) hero.safe = { x: hero.x, z: hero.z, y: hero.y, support: hero.on };
 }
@@ -717,7 +725,8 @@ function isleBack(run, events) {
   const { hero } = run, level = levelOf(run);
   let { x, z, y, support } = hero.safe;
   const s = floor(run, x, z, y);
-  if (!s || s.id !== support || Math.abs(s.y - y) > 1e-6) ({ x, z, y } = run.parts[run.part]?.anchor ?? level.anchor(run.part));
+  // Its support gone or moved: the part's own anchor, which always stands.
+  if (!s || s.id !== support || Math.abs(s.y - y) > 1e-6) ({ x, z, y } = level.anchor(run.part));
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false, top: y, cloak: 0,
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
   dropPresses(run);
@@ -730,14 +739,16 @@ function foesFall(run, at) {
   const level = levelOf(run), g = gravity(run.tuning.jump) / DT / DT;
   for (const e of run.enemies) {
     if (e.state === 'dead') continue;
-    e.y ??= floor(run, e.x, e.z, Infinity)?.y ?? 0;
+    // A foe without a height yet stands on the land under it, not on a deck over its head.
+    e.y ??= floor(run, e.x, e.z, level.height(e.x, e.z))?.y ?? level.sea;
     const under = floor(run, e.x, e.z, e.y);
-    if (!e.vy && under && e.y - under.y <= STEP_UP + 1e-9) { e.y = under.y; continue; }
+    if (!e.vy && under && e.y - under.y <= STEP_UP + 1e-9) { e.y = under.y; e.on = under.id; continue; }
+    e.on = null;
     const speed = e.vy ?? 0, y = e.y + speed * DT;
     e.vy = Math.max(-FALL.fastest, speed - g * DT);
-    if (under && y <= under.y) { Object.assign(e, { y: under.y, vy: 0 }); continue; }
+    if (under && y <= under.y) { Object.assign(e, { y: under.y, vy: 0, on: under.id }); continue; }
     e.y = y;
-    if (!under && e.y < SEA_FACE(level) - 1) {
+    if (!under && e.y < level.sea - 1) {
       at.events.push({ type: 'fell', id: e.id, x: e.x, z: e.z, water: true });
       damage(run, e, e.hp, at.events, { fall: true });
     }
@@ -771,15 +782,21 @@ export const ISLE_PHASES = {
   },
   /** A moving support carries its riders first; one pushed against a wall is moved out of it. */
   carry(run, at) {
+    const level = levelOf(run);
+    run.solids = level.solids(run);
+    // By the support's own id: a rider at its trailing edge goes along too, not only one over its new place.
+    const ride = body => {
+      const carried = !body.air && !body.vy && body.on ? level.carryOf(body.on, run.tick) : null;
+      if (!carried?.move) return false;
+      body.x += carried.move.x;
+      body.z += carried.move.z;
+      body.y = carried.top;
+      return true;
+    };
+    for (const e of run.enemies) if (e.state !== 'dead' && ride(e)) groundOf(run).settle(e, e.radius, run.gates, run.solids);
     const { hero } = run;
-    if (hero.air || !hero.on) return;
-    const under = floor(run, hero.x, hero.z, hero.y);
-    if (!under || under.id !== hero.on || !under.move) return;
-    hero.x += under.move.x;
-    hero.z += under.move.z;
-    hero.y = under.y;
-    const solids = levelOf(run).solids?.(run) ?? [];
-    groundOf(run).settle(hero, run.tuning.hero.radius, run.gates, solids);
+    if (!ride(hero)) return;
+    groundOf(run).settle(hero, run.tuning.hero.radius, run.gates, run.solids);
     if (hero.hit) at.events.push({ type: 'pushed', ...position(hero) });
   },
   hero(run, at) {
@@ -799,11 +816,13 @@ export const ISLE_PHASES = {
     if (run.status === 'play') hero.stateTick++;
     isleSafe(run);
     if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) isleBack(run, at.events);
+    at.x = hero.x;
+    at.z = hero.z;
   },
   foes(run, at) {
+    run.solids = levelOf(run).solids(run);
     moveEnemies(run, at.events);
     foesFall(run, at);
-    run.solids = levelOf(run).solids?.(run) ?? [];
     passBodies(run);
   },
   heroBlows(run, at) {
@@ -819,9 +838,11 @@ export const ISLE_PHASES = {
   },
   harm: fromLevel('harm'),
   parts(run, at) {
+    // Pushed by a body or a blow on the ground: the feet find their support again, as the old step does.
+    const { hero } = run;
+    if (!hero.air && (hero.x !== at.x || hero.z !== at.z)) isleVertical(run, at);
     takeHearts(run, at.events);
     levelOf(run).update(run, at.events);
-    run.solids = levelOf(run).solids?.(run) ?? [];
   },
   marks: fromLevel('marks')
 };

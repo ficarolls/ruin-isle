@@ -1,6 +1,6 @@
 // The eye on the isle: it stays out of every shape at its own height, stands back on high places and over the sea.
 import { LEVELS } from '../../../levels/index.js';
-import { CLOSED, TOWER, land, over } from '../../../levels/isle/yard/land.js';
+import { CLIFF, CLOSED, TOWER, land, over } from '../../../levels/isle/yard/land.js';
 
 const isle = LEVELS.isle;
 
@@ -9,6 +9,7 @@ function inside(x, y, z, t) {
   const ground = land(x, z);
   if (ground !== null && y < ground + .3) return true;
   if (x > CLOSED.x0 - .5 && x < CLOSED.x1 + .5 && z > CLOSED.z0 && z < CLOSED.z1) return true;
+  if (x > CLIFF.x0 && x < CLIFF.x1 + .4 && z > CLIFF.z0 && z < CLIFF.z1 && y < CLIFF.top + .3) return true;
   return isle.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3);
 }
 

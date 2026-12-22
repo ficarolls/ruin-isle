@@ -5,7 +5,12 @@ import { isle } from './isle/index.js';
 
 export const grounds = { meadow, temple, vigil, isle };
 
-export const groundOf = run => grounds[run.level];
+/** The ground of a run's place. A ground with moving parts is told which run asks, so they stand at its tick. */
+export const groundOf = run => {
+  const ground = grounds[run.level];
+  ground.bind?.(run);
+  return ground;
+};
 
 export { STEP_UP } from '../space.js';
 
@@ -16,7 +21,7 @@ export { STEP_UP } from '../space.js';
  * An old place has one support, its land, everywhere but over its holes, whatever the height.
  */
 export function floor(run, x, z, y) {
-  const ground = groundOf(run);
+  const ground = grounds[run.level];
   if (ground.floor) return ground.floor(x, z, y, run);
   return ground.hole(x, z, run) ? null : { y: ground.height(x, z), id: 0, move: null };
 }

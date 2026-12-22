@@ -26,7 +26,7 @@ export function makeWind({ shared }) {
     uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
 attribute vec4 aSeed; uniform vec3 uHero, uDir; uniform float uTime, uSpeed;
-varying float vAlpha;
+varying float vAlpha, vAcross;
 void main() {
   vec3 dir = normalize(uDir);
   vec3 side = normalize(cross(dir, vec3(0., 1., 0.)) + vec3(1e-4, 0., 0.)), up = normalize(cross(side, dir));
@@ -37,13 +37,14 @@ void main() {
   vec3 at = head - dir * position.y * length_;
   vec3 view = normalize(cameraPosition - at);
   vec3 across = normalize(cross(dir, view));
-  at += across * position.x * .022;
-  vAlpha = sin(phase * 3.14159) * (1. - abs(position.x)) * (1. - position.y * .7);
+  at += across * position.x * .035;
+  vAcross = position.x;
+  vAlpha = sin(phase * 3.14159) * (1. - position.y * .7);
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.);
 }`,
     fragmentShader: /* glsl */`
-uniform float uAmount; varying float vAlpha;
-void main() { gl_FragColor = vec4(vec3(.92, .96, 1.) * vAlpha * uAmount, 1.); }`
+uniform float uAmount; varying float vAlpha, vAcross;
+void main() { gl_FragColor = vec4(vec3(.92, .96, 1.) * vAlpha * (1. - abs(vAcross)) * uAmount, 1.); }`
   });
   const mesh = new THREE.Mesh(quad, material);
   mesh.frustumCulled = false;

@@ -434,12 +434,13 @@ class Hands:
                     continue
                 self.page.keyboard.press(TAP[name])
 
-    def release_taps(self):
+    def release_taps(self, keep=()):
         if self.pad:
-            self.page.evaluate("""() => {
-              __pad.buttons = __pad.buttons.map(() => ({ pressed: false, value: 0 }));
+            # A held glide keeps the jump button (A) down past the first frame of its segment.
+            self.page.evaluate("""(keep) => {
+              __pad.buttons = __pad.buttons.map((_, i) => ({ pressed: keep.includes(i), value: +keep.includes(i) }));
               __lab.advance(0);
-            }""")
+            }""", [PAD_BUTTONS[k] for k in keep])
 
     def tap_at(self, x, y):
         if self.touch:
@@ -598,7 +599,7 @@ class Session:
                     result = self.lab('advance', count, {'stop': True, 'waiting': waiting})
                     spent += result['frames']
                     if j == 0:
-                        self.hands.release_taps()
+                        self.hands.release_taps(('jump',) if 'glide' in order['hold'] else ())
                     if result['reason'] and result['reason'] != waiting:
                         return f"Stopped at segment {i}: {result['reason']}."
         finally:

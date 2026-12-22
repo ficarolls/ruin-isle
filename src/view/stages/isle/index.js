@@ -34,7 +34,7 @@ const FULL = /* glsl */`
 vec3 w = pow(abs(vN), vec3(4.)); w /= w.x + w.y + w.z;
 vec4 g = texture2D(uGrid, vAt.zy * .25) * w.x + texture2D(uGrid, vAt.xz * .25) * w.y + texture2D(uGrid, vAt.xy * .25) * w.z;
 float top = smoothstep(.55, .9, vN.y);
-vec3 base = vTint * mix(vec3(.84, .86, .92), vec3(1.04, 1.02, .98), top) * (.88 + .2 * g.g);
+vec3 base = vTint * 1.1 * mix(vec3(.84, .86, .92), vec3(1.04, 1.02, .98), top) * (.88 + .2 * g.g);
 // Height reads at a glance: every 5 m a faint band on the walls, so a drop is measured before the jump.
 float band = 1. - smoothstep(.0, .06, abs(fract(vAt.y / 5.) - .5) * 2. - .94);
 base *= 1. - .07 * band * (1. - top);
@@ -124,14 +124,14 @@ void main() {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(column.r, column.r * .7, column.top - GROUND, 32, 1, true)
       .translate(column.x, (column.top + GROUND) / 2, column.z), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uTime: shared.uTime, uBase: { value: GROUND }, uTop: { value: column.top } },
+      uniforms: { uTime: shared.uTime, uBase: { value: GROUND }, uTop: { value: column.top }, uAt: { value: new THREE.Vector2(column.x, column.z) } },
       vertexShader: 'varying vec3 vAt; varying vec3 vN; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
       fragmentShader: /* glsl */`
-varying vec3 vAt; varying vec3 vN; uniform float uTime, uBase, uTop;
+varying vec3 vAt; varying vec3 vN; uniform float uTime, uBase, uTop; uniform vec2 uAt;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  float a = atan(vAt.x - ${column.x.toFixed(1)}, vAt.z - ${column.z.toFixed(1)});
+  float a = atan(vAt.x - uAt.x, vAt.z - uAt.y);
   float u = (vAt.y - uBase) / (uTop - uBase);
   // Ribbons of shimmer that climb: thin, warm and pale, fading at both ends and where the wall is seen edge-on.
   float streak = smoothstep(.62, .95, n(vec2(a * 3.2, vAt.y * .09 - uTime * .55)));
@@ -156,31 +156,32 @@ void main() {
   group.add(wind.group);
   await breathe();
 
-  // The full picture of one part, streamed. Its grid is the only file; its meshes reuse the part's shapes.
-  const fullTints = {
-    ground: [.38, .38, .36], floor: [.29, .30, .32], pool: [.26, .28, .30], stair: [.43, .41, .38], deck: [.45, .44, .41],
-    tower: [.48, .46, .44], post: [.41, .39, .37], cliff: [.27, .27, .29]
-  };
+  // The full picture of one part: its plain mesh with the grid material. The grid is the only file streamed.
+  // One full material for all parts, built and drawn from the start (on a speck under the sea), so its shader is ready
+  // long before the first grid arrives: a part that streams in never waits for a compile at the border.
+  const blank = new THREE.DataTexture(new Uint8Array([0, 128, 0, 255]), 1, 1);
+  blank.needsUpdate = true;
+  const grid = { value: blank };
+  const fullMaterial = toon({ key: 'isle-full', head: `${TINT}uniform sampler2D uGrid; uniform float uFoot;\n`, vertexHead: TINT_ATTRIBUTE,
+    vertex: TINT_VERTEX, albedo: FULL, uniforms: { uGrid: grid, uFoot: { value: GROUND } } });
+  const primer = new THREE.Mesh(shapeGeometry({ role: 'ground', x0: 0, x1: .01, y0: -60, y1: -59.99, z0: 0, z1: .01 }, PLAIN_TINTS), fullMaterial);
+  primer.frustumCulled = false;
+  group.add(primer);
   let lastHeroY = GROUND, lastRun = null;
   const stream = createStream({
     async load(part) {
       const texture = await fetchGrid(part, renderer);
-      const material = toon({ key: 'isle-full', head: `${TINT}uniform sampler2D uGrid; uniform float uFoot;\n`, vertexHead: TINT_ATTRIBUTE,
-        vertex: TINT_VERTEX, albedo: FULL, uniforms: { uGrid: { value: texture }, uFoot: { value: GROUND } } });
-      const mesh = new THREE.Mesh(partGeometry(part, fullTints), material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.name = `full-${part}`;
-      return { part, mesh, texture };
+      renderer.initTexture(texture);                     // uploaded now, not on the frame that first shows it
+      return { part, texture };
     },
-    drop({ mesh, texture }) {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      mesh.material.dispose();
+    drop({ texture }) {
+      if (grid.value === texture) grid.value = blank;
       texture.dispose();
+      texture.image?.close?.();                          // the decoded picture outlives its texture
     },
     show(part, picture) {
-      if (picture) group.add(picture.mesh);
-      for (const [name, mesh] of Object.entries(plain)) mesh.visible = name !== part;
+      grid.value = picture?.texture ?? blank;
+      for (const [name, mesh] of Object.entries(plain)) mesh.material = name === part ? fullMaterial : plainMaterial;
     }
   });
 
@@ -204,6 +205,7 @@ void main() {
     reset(run) { lastRun = run; lastHeroY = run.hero.y; },
     dispose() {
       stream.dispose();
+      blank.dispose();
       sky.dispose();
       wind.dispose();
     },

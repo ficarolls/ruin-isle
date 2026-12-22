@@ -29,8 +29,10 @@ export const STRIDE = .12;
 
 const solid = (c, gates) => !c.gate || !gates || gates[c.gate] !== 'open';
 // A solid with `low` and `high` stops only a body whose height it shares; one without them stops at every height.
-const above = (c, p) => (c.low !== undefined || c.high !== undefined) && p.y !== undefined &&
+const above = (c, p) => (typeof c.low === 'number' || typeof c.high === 'number') && p.y !== undefined &&
   (p.y > (c.high ?? Infinity) || p.y + (p.tall ?? TALL) < (c.low ?? -Infinity));
+/** Whether a solid stops a body at `p`, by height alone (gates aside). */
+export const stops = (c, p) => !above(c, p);
 
 /** Collision for one place. `walk` is below zero where you may stand, `colliders` are the solid things on it. */
 export function makeGround({ walk, colliders }) {
@@ -88,10 +90,11 @@ export function makeGround({ walk, colliders }) {
   }
 
   /** Distance along a ray to the first solid thing, up to `far`. `skip` names colliders to ignore. */
-  function raycast(x, z, dx, dz, far, gates, skip = []) {
+  function raycast(x, z, dx, dz, far, gates, skip = [], y) {
     let best = far;
+    const at = y === undefined ? null : { y };
     for (const c of colliders) {
-      if (!solid(c, gates) || skip.includes(c.name)) continue;
+      if (!solid(c, gates) || skip.includes(c.name) || at && above(c, at)) continue;
       if (c.box) {
         let t0 = -Infinity, t1 = Infinity;
         for (const [o, d, h] of [[x - c.x, dx, c.hx], [z - c.z, dz, c.hz]]) {

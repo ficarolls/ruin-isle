@@ -71,8 +71,17 @@ export const FIXED = [
   deck(9014, 32, 35, -10, -7, GROUND + 18)
 ];
 
-/** The moving platforms at tick t, each with its place now. */
+/** The moving platforms at tick t, each with its place now. The rules ask many times a tick: the last two are kept. */
+const kept = new Map();
 export function moving(t) {
+  let list = kept.get(t);
+  if (!list) {
+    if (kept.size > 1) kept.delete(kept.keys().next().value);
+    kept.set(t, list = place(t));
+  }
+  return list;
+}
+function place(t) {
   const deckTop = lift(t, LIFTS.deck), towerTop = lift(t, LIFTS.tower), ferry = lift(t, LIFTS.ferry);
   return [
     { id: 9020, x0: -18, x1: -15, z0: 12, z1: 15, top: deckTop, low: LOWER },

@@ -44,8 +44,12 @@ test('a failed load tries again later, and a slow one for a part already left ne
   h.calls[0].reject(new Error('offline'));
   await flush();
   assert.equal(h.stream.full, null);
+  // The wait is counted from the failure, not from when the load began.
+  h.stream.update(800);
   h.stream.update(2000);
   assert.equal(h.calls.length, 1, 'not at once');
+  h.stream.update(4700);
+  assert.equal(h.calls.length, 1, 'not before 4 s after the failure');
   h.stream.update(4800);
   assert.equal(h.calls.length, 2, 'again after a while');
   h.stream.want('yard', 5000);
