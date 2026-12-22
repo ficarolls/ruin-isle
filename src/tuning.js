@@ -15,12 +15,12 @@ export const TUNING = {
   // The vigil's crowd: a husk falls to one blow of a burning sword, a soldier holds two and falls to the third.
   // Those not striking keep a ring of `ring` metres round the hero and circle it. Each blow: the distances it is
   // chosen at, its warning (one time a swing), its shape and its harm (see `harm`). Decision 17 of the last-keeper design.
-  husk: { hp: 20, radius: .4, speed: 4, range: 4.6, recover: 44, crowd: true, ring: [3, 5], attacks: {
+  husk: { hp: 20, radius: .4, speed: 4, recover: 44, crowd: true, ring: [3, 5], attacks: {
     claw: { near: 0, far: 1.9, times: [56], kind: 'sector', reach: 1.7, arc: 100, harm: 'light' },
     flurry: { near: 0, far: 1.9, times: [58, 74], kind: 'sector', reach: 1.7, arc: 90, turns: [-40, 40], harm: 'light' },
     pounce: { near: 2.6, far: 4.6, times: [54], kind: 'circle', reach: .9, leap: 22, harm: 'medium' }
   } },
-  soldier: { hp: 70, radius: .55, speed: 3.4, range: 4.6, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
+  soldier: { hp: 70, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
     cleave: { near: 0, far: 2.3, times: [58], kind: 'sector', reach: 2.3, arc: 120, harm: 'heavy' },
     thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium' },
     spin: { near: 0, far: 2.3, times: [62], kind: 'circle', reach: 2.3, around: true, harm: 'heavy' }

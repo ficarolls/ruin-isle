@@ -313,9 +313,13 @@ for role, segments in ROLES.items():
             frame += 1
         ends.append(frame)
     if role in BLOWS:
-        # The moment a swing lands: where the faster hand moves fastest, one a segment (the flurry has two).
+        # The moment a swing lands: where the faster hand moves fastest, in each segment that is a swing (the flurry has
+        # two; a leap lands in its last).
         found, begin = [], 0
-        for stop in ends:
+        for n, stop in enumerate(ends):
+            if role == 'Pounce' and n < len(ends) - 1:
+                begin = stop
+                continue
             speed = [max((hands[i][s] - hands[i - 1][s]).length for s in (0, 1)) for i in range(begin + 1, stop)]
             found.append(round((begin + 1 + speed.index(max(speed))) / max(1, frame - 1), 3))
             begin = stop

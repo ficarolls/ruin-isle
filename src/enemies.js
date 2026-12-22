@@ -188,6 +188,8 @@ function hasEscape(run, marks, reaction = 34, roll = false) {
  */
 export function crowdEscape(run, marks, reaction = 34) {
   const { hero, tuning } = run, radius = tuning.hero.radius, ground = groundOf(run);
+  // A hero held by a harm walks only when it lets him go.
+  reaction = Math.max(reaction, (hero.still ?? 0) - run.tick);
   const blows = marks.map(mark => ({ mark, at: Math.max(0, mark.total - reaction) }));
   // The blows reserved before this one: one landing on this very tick lands after it, in enemyImpacts.
   for (const mark of run.marks) if (!mark.done && mark.due >= run.tick) blows.push({ mark, at: Math.max(0, mark.due - run.tick - reaction) });
@@ -255,7 +257,7 @@ export function crowdBlow(run, e, name) {
   const spec = run.tuning[e.type].attacks[name], { hero } = run, face = facingToward(e, hero), at = position(e);
   const mark = (total, way = face) => ({ kind: spec.kind, ...at, ...way, total, harm: spec.harm });
   if (spec.kind === 'sector') {
-    return { marks: spec.times.map((total, i) => ({ ...mark(total, turned(face, spec.turns?.[i] ?? 0)), r: spec.reach, half: radians(spec.arc / 2) })) };
+    return { marks: spec.times.map((total, i) => ({ ...mark(total, turned(face, spec.turns?.[i] ?? 0)), r: spec.reach, half: radians(spec.arc / 2), swing: i })) };
   }
   if (spec.around) return { marks: [{ ...mark(spec.times[0]), r: spec.reach }] };
   if (spec.leap) {
@@ -267,8 +269,8 @@ export function crowdBlow(run, e, name) {
   }
   // A lunge: the body steps ahead at most `step`, never into the hero; the blade's line starts where it stood.
   const reach = Math.min(spec.step, Math.max(0, distance(e, hero) - e.radius - run.tuning.hero.radius - .3));
-  const to = { x: e.x + face.fx * reach, z: e.z + face.fz * reach };
-  if (reach > 0 && (!roomAt(run, e, to) || !clearRay(run, e, to))) return null;
+  const to = reach > 0 ? { x: e.x + face.fx * reach, z: e.z + face.fz * reach } : null;
+  if (to && (!roomAt(run, e, to) || !clearRay(run, e, to))) return null;
   return { marks: [{ ...mark(spec.times[0]), length: spec.reach, width: spec.width }], from: at, to };
 }
 
@@ -296,6 +298,8 @@ function crowdTravel(run, e) {
   if (!e.to || !spec) return;
   const span = spec.leap ?? spec.lunge;
   if (left > span) return;
+  // Shouldered aside during the warning, it sets off from where it stands now.
+  if (left === span) e.from = position(e);
   const k = smoothTo(1 - left / span);
   if (spec.leap) {
     e.airy = left > 0;
@@ -318,7 +322,8 @@ function strikers(run) {
   let busy = 0;
   const ready = [];
   for (const e of run.enemies) {
-    if (e.ring === undefined || !body(e)) continue;
+    // A shade in the air is still in its blow: it counts, though no one can touch it.
+    if (e.ring === undefined || ['dead', 'dying'].includes(e.state)) continue;
     if (e.state === 'tell' || e.state === 'strike' || e.state === 'recover') busy++;
     else if (e.state === 'move' && run.tick >= e.avoidUntil) ready.push(e);   // a refused shade steps back to its ring
   }
@@ -328,12 +333,16 @@ function strikers(run) {
 
 /** A crowd shade walks along (dx, dz) at `speed` a tick, stepping round the other bodies instead of into them. */
 function walkAround(run, e, dx, dz, speed) {
+  // It keeps off the others' bodies and off the spots where a leap or a lunge of theirs will land.
   for (const other of run.enemies) {
-    if (other === e || !body(other)) continue;
-    const ox = e.x - other.x, oz = e.z - other.z, apart = Math.hypot(ox, oz), room = e.radius + other.radius + .3;
-    if (apart < room && apart > 1e-6) {
-      dx += ox / apart * 4 * (1 - apart / room);
-      dz += oz / apart * 4 * (1 - apart / room);
+    if (other === e) continue;
+    for (const at of [body(other) ? other : null, other.to]) {
+      if (!at) continue;
+      const ox = e.x - at.x, oz = e.z - at.z, apart = Math.hypot(ox, oz), room = e.radius + other.radius + .3;
+      if (apart < room && apart > 1e-6) {
+        dx += ox / apart * 4 * (1 - apart / room);
+        dz += oz / apart * 4 * (1 - apart / room);
+      }
     }
   }
   const length = Math.hypot(dx, dz) || 1;
@@ -416,6 +425,8 @@ export function moveEnemies(run, events) {
         const elapsed = e.stateTick;
         state(e, 'recover', spec.recover);
         e.stateTick = elapsed;
+        // The crowd's picture plays its recovery from here.
+        if (e.ring !== undefined) e.since = elapsed;
       }
     }
     if (e.type === 'shadow' && e.state === 'tell') travel(run, e);
@@ -442,10 +453,13 @@ export function moveEnemies(run, events) {
       continue;
     }
     if (e.ring !== undefined) {
+      e.jam = 0;
+      e.anchor = null;
       // A striker asks for a blow when one fits its distance; otherwise it closes in.
       // Half of its blows it walks in for, even when a leap or a lunge would already reach: so the near blows come too.
       const choices = crowdChoices(run, e, gap), near = closeReach(run, e);
-      const walkIn = near > 0 && gap > near && seeded(run.seed, CROWD_SALT ^ (e.id * 104729 + e.casts * 31 + 17))() < .5;
+      // Only from the ring's near side: from afar a leaper always leaps.
+      const walkIn = near > 0 && gap > near && gap < 3.3 && seeded(run.seed, CROWD_SALT ^ (e.id * 104729 + e.casts * 31 + 17))() < .5;
       if (choices.length && !walkIn && run.tick >= e.avoidUntil && clearRay(run, e, run.hero)) {
         e.request ??= run.tick;
         requests.push(e);
@@ -575,7 +589,7 @@ export function enemyImpacts(run, hurt, events) {
       mark.t = run.tick - mark.due + mark.total;
       // A crowd blow glints and sounds a moment before each of its swings lands: the warning the body gives.
       if (e.ring !== undefined && run.tick === mark.due - GLINT) {
-        events.push({ type: 'glint', ...eventEnemy(e), move: e.move, swing: marks.indexOf(mark), ...position(e), cast: mark.cast });
+        events.push({ type: 'glint', ...eventEnemy(e), move: e.move, swing: mark.swing ?? 0, ...position(e), cast: mark.cast });
       }
       if (run.tick === mark.due) {
         if (e.state === 'tell') {

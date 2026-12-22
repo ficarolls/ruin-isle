@@ -180,7 +180,7 @@ function wallDepth(ground, run, point, radius) {
 
 function canReach(run, enemy) {
   const ground = groundOf(run), { hero, tuning } = run, spec = tuning[enemy.type];
-  const range = enemy.type === 'shadow' ? spec.leap.far : spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
+  const range = enemy.type === 'shadow' ? spec.leap.far : spec.attacks ? Math.max(...Object.values(spec.attacks).map(a => a.far)) : spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
   const gap = distance(enemy, hero);
   const leash = spec.leash ?? tuning.enemy.leash;
   if (enemy.leashed && distance(enemy.home, hero) > leash + range) return false;

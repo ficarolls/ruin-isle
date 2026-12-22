@@ -256,3 +256,37 @@ test('harm goes by weight: a soldier\'s cleave throws farther and takes more of 
   startWave(run, 3);
   assert.equal(run.story.charge, 1);
 });
+
+test('a flurry whose first swing hits does not hit again with its second, even on a hero who is not immune', () => {
+  const only = { ...TUNING, husk: { ...TUNING.husk, attacks: { flurry: TUNING.husk.attacks.flurry } } };
+  const { run, e } = lone('husk', 1.2, only);
+  let tell;
+  for (let t = 0; t < 120 && !tell; t++) tell = step(run, idle).find(ev => ev.type === 'tell');
+  const marks = run.marks.filter(m => m.enemyId === e.id).sort((a, b) => a.due - b.due);
+  // Straight ahead the hero stands in both fans.
+  const hurts = [];
+  for (let t = 0; t < 90; t++) {
+    run.hero.immune = 0;
+    run.hero.x = run.hero.px; run.hero.z = run.hero.pz;
+    for (const ev of step(run, idle)) if (ev.type === 'hurt') hurts.push(run.tick);
+  }
+  assert.deepEqual(hurts, [marks[0].due]);
+});
+
+test('harm takes the Dawn\'s charge down to nothing and no further, and a knock-down stops every press', () => {
+  const only = { ...TUNING, soldier: { ...TUNING.soldier, attacks: { cleave: { ...TUNING.soldier.attacks.cleave, harm: 'crush' } } } };
+  const { run } = lone('soldier', 1.2, only);
+  run.story.charge = .1;
+  let hurt;
+  for (let t = 0; t < 200 && !hurt; t++) hurt = step(run, idle).find(ev => ev.type === 'hurt');
+  assert.equal(hurt.harm, 'crush');
+  assert.equal(run.story.charge, 0);
+  const at = { x: run.hero.x, z: run.hero.z };
+  for (const press of [{ jump: true }, { dash: true }, { strike: true }, { x: 1, z: 0 }]) {
+    step(run, { ...idle, ...press });
+    step(run, idle);
+    assert.equal(run.hero.air, 0, 'no jump');
+    assert.ok(!['dash', 'strike'].includes(run.hero.state), `no ${run.hero.state}`);
+  }
+  assert.ok(Math.hypot(run.hero.x - at.x, run.hero.z - at.z) < .05, 'he does not walk');
+});

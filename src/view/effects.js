@@ -1,6 +1,6 @@
 // Light and motion that belongs to no body: warnings, sparks, leaves, dust and drifting seeds.
 import * as THREE from 'three';
-import { LEVELS } from '../levels/index.js';
+import { levelOf } from '../levels/index.js';
 import { NOISE, WORLD, defaultWorld, shared, stone, world } from './light.js';
 
 /** Of a low wave's warning, the share before the wave leaves the body: the Shadow's whirl. */
@@ -517,7 +517,7 @@ export function makeEffects() {
     },
     update(run, { mix, hero, dt, tall }) {
       // A place whose blows are read from the foes' bodies (`rules.tells: 'body'`) draws no warning on the ground.
-      const onGround = LEVELS[run.level]?.rules.tells !== 'body';
+      const onGround = levelOf(run)?.rules.tells !== 'body';
       for (let i = 0; i < marks.length; i++) {
         const m = marks[i], mark = onGround ? run.marks[i] : null;
         m.mesh.visible = !!mark;

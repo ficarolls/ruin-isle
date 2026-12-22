@@ -43,7 +43,8 @@ function horde(wave, edge = false) {
     run.story.wave = wave - 1;
     run.story.waveAt = run.tick + 1;
     return run;
-  }, win: (run, events) => events.some(e => e.type === 'waveClear' && e.index === wave), limit: 45 * 60, crowd: true };
+  }, win: (run, events) => events.some(e => e.type === 'waveClear' && e.index === wave), limit: 45 * 60, crowd: true,
+  seen: wave === 3 ? ['husk:claw', 'husk:flurry', 'husk:pounce'] : [] };
 }
 
 /** One shade of the crowd that knows a single blow, at the distance that blow is struck from. */
@@ -56,11 +57,12 @@ function crowdBlow(type, name) {
     run.story.waveEnd = 1e9;                              // the bowls never flare on a lone shade
     placeHero(run, 0, 2);
     const { near, far } = spec.attacks[name];
-    addEnemy(run, type, { x: 0, z: 2 - Math.max(near + .3, Math.min(far - .2, near ? (near + far) / 2 : 1.4)) }, 'move', []);
+    run.story.lone = addEnemy(run, type, { x: 0, z: 2 - Math.max(near + .3, Math.min(far - .2, near ? (near + far) / 2 : 1.4)) }, 'move', []).id;
     return run;
   },
   // A shade that only leaps or lunges keeps away from a hero who stands close: there its blow landing is the end.
-  win: (run, events) => TUNING[type].attacks[name].near ? events.some(e => e.type === 'strike' && e.move === name) : cleared(run),
+  win: (run, events) => run.tuning[type].attacks[name].near
+    ? events.some(e => e.type === 'strike' && e.move === name && e.id === run.story.lone) : cleared(run),
   limit: 20 * 60, seen: [`${type}:${name}`], crowd: true };
 }
 

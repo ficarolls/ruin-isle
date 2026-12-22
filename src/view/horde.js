@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../geometry.js';
 import { depth, toon } from './light.js';
+import { GLINT } from '../enemies.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -17,13 +18,13 @@ const FPS = 30;
 export const BLOWS = {
   claw: { clip: 'Claw', at: [.315], limbs: [1] },
   flurry: { clip: 'Flurry', at: [.088, .579], limbs: [-1, 1] },
-  pounce: { clip: 'Pounce', at: [.471], limbs: [2] },
+  // The pounce leaves the ground at `lift` of its clip, when the sim starts its flight.
+  pounce: { clip: 'Pounce', at: [.471], limbs: [2], lift: .12, flight: 22 },
   cleave: { clip: 'Cleave', at: [.261], limbs: [1] },
   thrust: { clip: 'Thrust', at: [.213], limbs: [1] },
   spin: { clip: 'Spin', at: [.333], limbs: [1] }
 };
-// Ticks before a swing lands that it glints (the sim sounds it then too: GLINT in enemies.js).
-const GLINT = 12;
+
 // The walk clip covers about this many metres a second: the feet keep pace with the ground.
 const STRIDE = 1.6;
 // The model looks down +X; the game's bodies look down +Z.
@@ -114,7 +115,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .05, .3), glowing);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .02, .05), vBlade);
 // The arm or blade that will strike, and the eyes, burn up through the warning; the glint flares just before it lands.
 float side = vLook.y, striking = side > 1.5 ? step(.5, abs(vLimb)) : step(.5, vLimb * side);
-float limbs = striking * vLook.z, glint = striking * vLook.w;
+float limbs = striking * vLife.w, glint = striking * vLook.w;
 glow = vec3(.9, .32, 2.) * glowing * (1.5 + .5 * sin(uTime * 4. + vLife.z * 6.2832)) * (1. + vLife.w * 2.5);
 glow += vec3(.75, .3, 1.7) * (limbs * (.55 + 1.6 * glowing + .9 * vBlade) + vBlade * .25);
 glow += vec3(1.6, 1.25, 2.4) * glint * glint * 2.2;`;
@@ -139,7 +140,10 @@ function moment(e, t, out) {
   if (!blow || !['tell', 'strike', 'recover'].includes(e.state)) return false;
   const first = blow.at[0], last = blow.at.at(-1);
   out.clip = blow.clip;
-  out.at = e.state === 'tell' ? first * k : e.state === 'strike' ? first + (last - first) * k : last + (1 - last) * k;
+  const since = e.since ?? 0, rest = e.stateTicks > since ? Math.min(1, (t - since) / (e.stateTicks - since)) : 1;
+  const ground = blow.flight ? Math.max(0, e.stateTicks - blow.flight) : 0;
+  out.at = e.state === 'tell' ? (blow.lift ? (t < ground ? blow.lift * t / ground : blow.lift + (first - blow.lift) * Math.min(1, (t - ground) / blow.flight)) : first * k)
+    : e.state === 'strike' ? first + (last - first) * Math.min(1, t / Math.max(1, e.stateTicks - 1)) : last + (1 - last) * rest;
   return true;
 }
 
@@ -237,7 +241,6 @@ export function makeHorde(file, count, ground) {
         life[n * 4 + 3] = cue.burn;
         look[n * 4] = e.type === 'soldier' ? 1 : 0;
         look[n * 4 + 1] = cue.side;
-        look[n * 4 + 2] = cue.burn;
         look[n * 4 + 3] = cue.glint;
         n++;
       }
