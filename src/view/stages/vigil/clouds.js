@@ -49,7 +49,6 @@ function makePuffs() {
     const a = i / 22 * Math.PI * 2, r = SQUARE.r + 5 + random() * 14;
     list.push([Math.sin(a) * r, -4 - random() * 9, -Math.cos(a) * r, 18 + random() * 16]);
   }
-  for (let i = 0; i < 16; i++) list.push([(random() - .5) * 90, -6 - random() * 10, -30 - random() * 60, 26 + random() * 20]);
   const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(([, , , size], i) => [size, (i * .37) % 1])), 2));
   const material = new THREE.ShaderMaterial({

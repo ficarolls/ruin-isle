@@ -81,16 +81,25 @@ if (wetness > .01) {
   }
   if (abs(vAt.x) < ${(BRIDGE.half + .2).toFixed(1)} && vAt.z > ${BRIDGE.foot.toFixed(2)}) {
     float k0 = floor((vAt.z - ${LANTERN.first.toFixed(3)}) / ${LANTERN.every.toFixed(1)});
-    for (int j = -1; j <= 3; j++) for (int s = -1; s <= 1; s += 2) {
-      float lz = ${LANTERN.first.toFixed(3)} + (k0 - float(j)) * ${LANTERN.every.toFixed(1)};
+    for (int j = -3; j <= 3; j++) for (int s = -1; s <= 1; s += 2) {
+      float lz = ${LANTERN.first.toFixed(3)} + (k0 + float(j)) * ${LANTERN.every.toFixed(1)};
       if (lz < ${LANTERN.first.toFixed(3)} - .1 || lz > ${BRIDGE.south.toFixed(1)} || (lz >= uBridge.x && lz < uBridge.y - .01)) continue;
       vec3 toM = normalize(vec3(float(s) * ${LANTERN.x.toFixed(2)}, 2. * vAt.y - .95, lz) - cameraPosition), dd = toP - toM;
       float lat = dot(dd, across), ver = dd.y;
       shine += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - ver * ver * 260.);
     }
   }
+  // The temple's own fires on the court: the braziers and the door.
+  if (vAt.z < ${(COURT.south + 1).toFixed(1)}) for (int t = 0; t < 3; t++) {
+    vec3 L = t == 0 ? vec3(${BRAZIERS[0].x.toFixed(2)}, ${(COURT.y + 2.6).toFixed(1)}, ${BRAZIERS[0].z.toFixed(2)}) : t == 1 ? vec3(${DOOR.x.toFixed(1)}, ${(COURT.y + 3).toFixed(1)}, ${(DOOR.z - 2).toFixed(1)})
+      : vec3(${BRAZIERS[1].x.toFixed(2)}, ${(COURT.y + 2.6).toFixed(1)}, ${BRAZIERS[1].z.toFixed(2)});
+    vec3 toM = normalize(vec3(L.x, 2. * vAt.y - L.y, L.z) - cameraPosition), dd = toP - toM;
+    float lat = dot(dd, across), ver = dd.y;
+    shine += vec3(2., .95, .38) * exp(-lat * lat * 5000. - ver * ver * 160.);
+  }
   vec3 moonDown = vec3(${MOON.x.toFixed(4)}, ${(-MOON.y).toFixed(4)}, ${MOON.z.toFixed(4)}), md = toP - moonDown;
-  shine += vec3(.32, .36, .55) * exp(-pow(dot(md, across), 2.) * 900. - md.y * md.y * 40.);
+  float ml = dot(md, across);
+  shine += vec3(.32, .36, .55) * exp(-ml * ml * 900. - md.y * md.y * 40.);
   outgoingLight += shine * wetness * (.4 + .6 * pow(1. - max(dot(n, -toP), 0.), 2.));
 }`;
 const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge;\n`, after: LAMP };
@@ -99,7 +108,7 @@ const BRIDGE_LOOK = { head: LIT.head, after: LAMP + WET };
 // The temple is the pale thing on the dark: moonlight washes its face from above, the court's fire warms it from below.
 const TEMPLE = `
 outgoingLight += diffuseColor.rgb * vec3(.17, .18, .27) * (.6 + .4 * n.y) * ao;
-outgoingLight += diffuseColor.rgb * vec3(.55, .30, .12) * smoothstep(${(COURT.y + 16).toFixed(1)}, ${COURT.y.toFixed(1)}, vAt.y) * smoothstep(${(DOOR.z - 30).toFixed(1)}, ${DOOR.z.toFixed(1)}, vAt.z) * ao;`;
+outgoingLight += diffuseColor.rgb * vec3(.55, .30, .12) * (1. - smoothstep(${COURT.y.toFixed(1)}, ${(COURT.y + 16).toFixed(1)}, vAt.y)) * smoothstep(${(DOOR.z - 30).toFixed(1)}, ${DOOR.z.toFixed(1)}, vAt.z) * ao;`;
 // The stone's own colour under this night: pale and a little lilac, darker on the floors so bodies stand out.
 const NIGHT = 0xb4b6cc, FLOOR_TINT = 0x8e90a6, TEMPLE_TINT = 0xd8d4d8;
 // The guardians: the moon finds their heads and shoulders, their bowls light them from below.
@@ -203,8 +212,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   }));
   portal.position.set(DOOR.x, DOOR.y, DOOR.z - 3.95);  // just before the dark backing of the doorway (tools/vigil.py: face - 2.4)
   // Its blaze spills out over the frames: a soft halo turned to the eye.
-  const halo = makeShaft(0xffb050, DOOR.width * 3.2, DOOR.tall * 1.5, .0);
-  halo.mesh.position.set(DOOR.x, DOOR.y - 1, DOOR.z - 1.5);
+  const halo = makeShaft(0xffb050, DOOR.width * 2, DOOR.tall * 1.4, .0);
+  halo.mesh.position.set(DOOR.x, DOOR.y - 1, DOOR.z + 2.2);   // stands out over the threshold, clear of the face as it turns
   halo.uniforms.uPower.value = 1.1;
   group.add(portal, halo.mesh);
 

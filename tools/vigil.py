@@ -31,9 +31,9 @@ BRIDGE_PAIRS = [56, 42, 28]
 PAIR_X = 11
 SQUARE_STATUES = [-.62, .62, 2.36, -2.36]
 GUARDIAN = math.pi / 2
-PILLARS = [(110, -160), (118, -157), (126, -154), (134, -151)]
+PILLARS = [(64, -118), (71, -115), (78, -112), (85, -109)]
 PILLAR_Y = -10
-ISLAND = (122, -158)
+ISLAND = (74, -115)
 CLOUDS = -26
 
 
@@ -168,7 +168,7 @@ def build_place(out):
             s.block(x, 0, z, w, .78, .58, yaw=-a, bevel=.07, rough=.03, tint=.45)
             s.block(x, .78, z, w + .04, .16, .74, yaw=-a, bevel=.05, rough=.02, tint=.8)
     # The guardian's bay: a ledge out over the drop where it kneels.
-    gx, gz = ring_at(GUARDIAN, SQUARE_R + 3)
+    gx, gz = ring_at(GUARDIAN, SQUARE_R + 2.4)
     s.block(gx, -1.4, gz, 6.4, 1.4, 6.4, yaw=-GUARDIAN, bevel=.12, rough=.02, tint=.35)
     s.done()
 
@@ -346,7 +346,7 @@ def build_place(out):
         mx, mz = ring_at(a, SQUARE_R + 2.6)
         s.block(mx, -2.4, mz, 2.8, 1.6, 5.6, yaw=-a, bevel=.08, rough=.02, tint=.4)
         s.drum(x, CLOUDS - 6, z, 2.6, -CLOUDS + 4.5, sides=12, top=2, bevel=.1, rough=.03, tint=.3)
-    gx, gz = ring_at(GUARDIAN, SQUARE_R + 3)
+    gx, gz = ring_at(GUARDIAN, SQUARE_R + 2.4)
     s.drum(gx, CLOUDS - 6, gz, 2.6, -CLOUDS + 4.6, sides=12, top=2.2, bevel=.1, rough=.03, tint=.3)
     # Far to the east, a small island over the clouds: a town whose windows burn, and the four beacons in a row.
     ix, iz = ISLAND
@@ -387,12 +387,12 @@ def build_place(out):
                 rock_clear(s, x + R.uniform(-1.5, 1.5), base + tall * j / 4, z + R.uniform(-1.5, 1.5), w, tall / 3.2, w)
     for k in range(9):                     # the summit behind the dome: the temple stands at the mountain's foot
         x, z = R.uniform(-34, 34), R.uniform(CN - 24, CN - 48)
-        tall = 62 - abs(x) * .8
+        tall = 46 - abs(x) * .6
         for j in range(5):
             w = (1 - j / 5.5) * R.uniform(9, 14)
             s.rock(x + R.uniform(-2, 2), RISE - 14 + tall * j / 5, z, w, tall / 3.4, w, detail=2, rough=.2)
     for k in range(14):                    # far crags, lower, round the summit
-        x, z = R.uniform(-70, 70), R.uniform(CN - 40, CN - 80)
+        x, z = R.uniform(-70, 45), R.uniform(CN - 40, CN - 80)
         tall = 30 + (1 - abs(x) / 70) * 24
         s.rock(x, tall * .15 - 18, z, R.uniform(8, 13), tall, R.uniform(8, 13), detail=2, rough=.18)
     s.done(weighted=False)
@@ -438,7 +438,7 @@ def build_place(out):
     graph, bad = bpy.context.evaluated_depsgraph_get(), []
     BRAZIER = [(-5.2, COURT_NORTH + 1.6), (5.2, COURT_NORTH + 1.6)]
     for i in range(-60, 61):
-        for k in range(-200, 320):
+        for k in range(int((COURT_NORTH - 1) * 4), int((BRIDGE_SOUTH + 1) * 4)):
             x, z = i * .25, k * .25
             if not walkable(x, z, -.3) or any(math.hypot(x - bx, z - bz) < 1.9 for bx, bz in BRAZIER):
                 continue
@@ -453,9 +453,9 @@ def build_place(out):
 
 
 # ---------------------------------------------------------------- the guardian statue
-STATUE_TALL = 10.4                      # standing
+STATUE_TALL = 11.8                      # standing: its kneel is as tall as the still copies
 KNEEL_TALL = 8.6                        # the kneeling statue, top of the hair
-NEAR, FAR, RIGGED = 8000, 1500, 14000   # triangles of the near and far still copies and of the rigged one
+NEAR, FAR, RIGGED = 6000, 1500, 14000   # triangles of the near and far still copies and of the rigged one
 # The kneel, as directions in the model's own space (Tripo: up +Z, forward -X, its left -Y): the right knee on the
 # stone, the left foot forward, the back straight, the head bowed, both hands holding the bowl out before the chest.
 KNEEL = [

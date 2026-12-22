@@ -1,7 +1,7 @@
 // What the picture of the vigil shows of a run: plain functions of its state, so a run begun at any step looks right.
 
 /** Which guardians stand near the eye (full shape) and which far (light shape); the one that woke is in neither. */
-export function layStatues(statues, at, up, guardian, reach = 32) {
+export function layStatues(statues, at, up, guardian, reach = 26) {
   const near = [], far = [];
   statues.forEach((s, i) => {
     if (up && i === guardian) return;

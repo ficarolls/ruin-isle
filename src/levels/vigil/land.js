@@ -22,7 +22,7 @@ export const SPOTS = {
 };
 
 // The kneeling guardians, each with a bowl of fire. They kneel outside the balustrade on stone of their own and look in.
-// `size` 1 is a statue that kneels 7.6 m high. Along the bridge in pairs; round the square four more.
+// `size` 1 is a statue that kneels 8.6 m high. Along the bridge in pairs; round the square four more.
 export const STATUES = [];
 // Three pairs, set out from the walls so that from the bridge's start their heads, faces and bowls are all in view.
 export const PAIRS = { z: [56, 42, 28], x: 11 };
@@ -34,16 +34,16 @@ for (const angle of [-.62, .62, 2.36, -2.36]) {
 // The one that wakes: it kneels in a bay of the balustrade, east of the square. Its forward foot and knee stand over
 // the square's edge (`FOOT`: where the front of a kneeling guardian's cloak is, in its own space, size 1, facing +z).
 // While it kneels that foot is solid; once it is up (the step `colossus` or later) the rules take the stone away.
-export const FOOT = { x: 0, z: 2, r: 1.9 };
+export const FOOT = { x: 0, z: 1.4, r: 1.4 };
 export const GUARDIAN = (() => {
-  const angle = Math.PI * .5, r = SQUARE.r + 3, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
+  const angle = Math.PI * .5, r = SQUARE.r + 2.4, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
   const yaw = Math.atan2(SQUARE.x - x, SQUARE.z - z), size = 1.15, c = Math.cos(yaw), s = Math.sin(yaw);
   return { name: 'guardian', x, z, yaw, size, y: 0,
     knee: { x: x + (FOOT.x * c + FOOT.z * s) * size, z: z + (-FOOT.x * s + FOOT.z * c) * size, r: FOOT.r * size } };
 })();
 // The four beacons whose pillars of light stand over the land: one for each of the Keeper's powers, in the order the
-// King takes them (run.story.pillars). They burn in a row on a small island far to the east, over the clouds.
-export const PILLARS = [[110, -160], [118, -157], [126, -154], [134, -151]].map(([x, z]) => ({ x, z, y: -10 }));
+// King takes them (run.story.pillars). They burn in a row on a small island to the north-east, over the clouds: to the right of the temple from the bridge.
+export const PILLARS = [[64, -118], [71, -115], [78, -112], [85, -109]].map(([x, z]) => ({ x, z, y: -10 }));
 
 const AWAKE = new Set(['colossus', 'king', 'fall']);
 export const awake = run => AWAKE.has(run?.stepName);

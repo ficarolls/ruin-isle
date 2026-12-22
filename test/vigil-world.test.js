@@ -45,7 +45,7 @@ test('the picture and the land agree: floors, edges, stair, court, threshold, gu
   // The guardians round the square and the one that wakes stand where the stone was built for them.
   const ring = constant('SQUARE_STATUES').map(a => [Math.sin(a) * (SQUARE.r + 6.2), -Math.cos(a) * (SQUARE.r + 6.2)]);
   for (const [x, z] of ring) assert.ok(STATUES.some(s => Math.hypot(s.x - x, s.z - z) < 1e-6), `a guardian at ${x}, ${z}`);
-  assert.ok(Math.abs(Math.hypot(GUARDIAN.x, GUARDIAN.z) - (SQUARE.r + 3)) < 1e-9 && Math.abs(Math.atan2(GUARDIAN.x, -GUARDIAN.z) - constant('GUARDIAN')) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(GUARDIAN.x, GUARDIAN.z) - (SQUARE.r + 2.4)) < 1e-9 && Math.abs(Math.atan2(GUARDIAN.x, -GUARDIAN.z) - constant('GUARDIAN')) < 1e-9);
   // The floors are where the land says, and the court is the stair's top; the door is in the court's north side.
   assert.equal(ground.height(0, 0), 0);
   assert.equal(ground.height(0, 40), 0);
@@ -59,7 +59,9 @@ test('the picture and the land agree: floors, edges, stair, court, threshold, gu
   assert.ok(ground.walk(SQUARE.r + .6, 0) > 0);
   // Every guardian kneels on its own stone outside the parapets; only the one that wakes puts a knee over it.
   for (const s of STATUES) assert.ok(ground.walk(s.x, s.z) > 3, `a guardian at ${s.x}, ${s.z} kneels beyond the parapet`);
-  assert.ok(ground.walk(GUARDIAN.x, GUARDIAN.z) > 0 && ground.walk(GUARDIAN.knee.x, GUARDIAN.knee.z) < GUARDIAN.knee.r - .5, 'its cloak stands over the square');
+  assert.ok(ground.walk(GUARDIAN.x, GUARDIAN.z) > 0 && ground.walk(GUARDIAN.knee.x, GUARDIAN.knee.z) < GUARDIAN.knee.r - .6, 'its cloak stands over the square');
+  // The solid is the cloak's front and no more: from the statue's middle it reaches no farther than its stone (2.8 m at size 1).
+  assert.ok(Math.hypot(GUARDIAN.knee.x - GUARDIAN.x, GUARDIAN.knee.z - GUARDIAN.z) + GUARDIAN.knee.r <= 2.85 * GUARDIAN.size);
 });
 
 test('the bridge falls metre by metre in the step colossus, as the rules and the picture both count it', () => {

@@ -23,8 +23,8 @@ export const mood = {
 // The storm's eye stands over the temple and the moon in it, bitten by a dark body: one picture with world-A.
 export const heavens = {
   // Soft heavy masses that wind in round the eye, lit from inside where they curl over it; violet comes only with lightning.
-  eye: { dir: [-.02, .34, -.94], angle: .72, turn: .01, hole: .17,
+  eye: { dir: [-.02, .335, -.942], angle: .72, turn: .01, hole: .17,
     lit: [.38, .42, .62], mid: [.014, .018, .042], dark: [.004, .006, .016], rim: [.16, .2, .36] },
   // Nearly full, one bite out of its upper right: just over the temple.
-  moon: { dir: [-.02, .34, -.94], size: .072, halo: 1.2, color: [1.45, 1.47, 1.55], bite: [.78, .42, .62] }
+  moon: { dir: [-.02, .335, -.942], size: .072, halo: 1.2, color: [1.45, 1.47, 1.55], bite: [.78, .42, .62] }
 };
