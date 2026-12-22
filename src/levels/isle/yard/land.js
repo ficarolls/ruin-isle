@@ -14,7 +14,7 @@ export const SLOPE = { x0: 24, x1: 36, z0: -36, z1: -16, low: GROUND, high: 8 };
 export const TOWER = { x: 0, z: -30, half: 3, top: GROUND + 46 };
 export const HEARTH = { x: 0, z: -180, r: 24, fire: { x: 0, z: -180, r: 6 } };
 // A part that is not built yet: a black wall from the sea floor to the sky that nothing opens.
-export const CLOSED = { x0: 62, x1: 66, z0: -260, z1: 70 };
+export const CLOSED = { x0: 96, x1: 100, z0: -260, z1: 70 };
 
 export const SPOTS = {
   start: { x: 0, z: 28, fx: 0, fz: -1 },
@@ -56,7 +56,7 @@ export const LIFTS = {
   // Up from the lower deck to the upper one: a piston, so nothing stands under it.
   deck: { from: LOWER, to: 10, speed: 2, rest: 90 },
   // Up the side of the tower, from the ground to the top: 46 m in about 15 s.
-  tower: { from: GROUND, to: TOWER.top, speed: 3.2, rest: 120 },
+  tower: { from: GROUND, to: TOWER.top, speed: 3.2, rest: 240 },
   // Across the ravine, level with the ground: x of its middle from one rim to the other.
   ferry: { from: RAVINE.x0 + 1.5, to: RAVINE.x1 - 1.5, speed: 1.2, rest: 120 }
 };

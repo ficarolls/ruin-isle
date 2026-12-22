@@ -14,5 +14,6 @@
 import * as meadow from './meadow/index.js';
 import * as temple from './temple/index.js';
 import * as vigil from './vigil/index.js';
+import * as isle from './isle/index.js';
 
-export const STAGES = { meadow, temple, vigil };
+export const STAGES = { meadow, temple, vigil, isle };
