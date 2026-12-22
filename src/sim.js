@@ -213,6 +213,8 @@ function leaveBodies(run) {
     if (groundDashStride(run, point, hero.fx * stride, hero.fz * stride, stride)) break;
   }
   Object.assign(hero, position(inside(point) ? hero.lungeSafe : point));
+  // A foe may have walked onto the clear point since: then the nearest free shoulder.
+  if (inside(hero)) separateHero(run);
 }
 
 function lungeStride(run) {

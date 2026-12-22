@@ -97,7 +97,7 @@ test('in every frame of every clip the arms and the weapon in hand stay out of t
   // The top of the cloak, under the mantle, is held by the chest as the back is: an arm through it is an arm through
   // the body, which the clips answer for, not the cloth. What swings is checked.
   const chest = cape.skeleton.bones.indexOf(named('mixamorigSpine2')), joints = cape.geometry.attributes.skinIndex, shares = cape.geometry.attributes.skinWeight;
-  const held = i => { let w = 0; for (let k = 0; k < 4; k++) if (joints.getComponent(i, k) === chest) w += shares.getComponent(i, k); return w > .25; };
+  const held = i => { let w = 0; for (let k = 0; k < 4; k++) if (joints.getComponent(i, k) === chest) w += shares.getComponent(i, k); return w > .4; };
   for (let t = 0; t < index.count; t += 3) {
     const face = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
     if (!face.some(held)) faces.push(face);

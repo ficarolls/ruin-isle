@@ -19,7 +19,10 @@ function stop(source, at) {
   try { source?.stop(at); } catch { /* Already finished. */ }
 }
 function ended() {
-  this.voice?.shots.delete(this);
+  const voice = this.voice;
+  voice?.shots.delete(this);
+  // A voice that has played out lets its buffer go, so a sound unloaded with its place leaves memory for real.
+  if (voice?.source === this) voice.source = null;
   this.disconnect();
 }
 function set(param, value, at) {

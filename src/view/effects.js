@@ -510,7 +510,8 @@ export function makeEffects() {
       ward.visible = false;
       arc.mesh.visible = false;
       for (const m of keeperParts) m.visible = false;
-      trail.move = null;
+      trail.move = trail.arc = null;
+      blowHits = 0;
       for (const m of marks) { m.mesh.visible = false; m.id = null; }
       for (const w of winds) w.visible = false;
       slash.reset();
@@ -773,7 +774,8 @@ export function makeEffects() {
           trail.lead = 1.5; trail.fade = 9;
         } else if (move.name === 'whirl') {
           trail.arc = heavy;
-          u.uHalf.value = Math.PI * 1.04; u.uReach.value = mark.r * 1.03;   // the fire runs out to what the rule hits, past the spear's head u.uTilt.value = 0; u.uRise.value = .8;
+          // The fire runs out to what the rule hits, past the spear's head.
+          u.uHalf.value = Math.PI * 1.04; u.uReach.value = mark.r * 1.03; u.uTilt.value = 0; u.uRise.value = .8;
           u.uWidth.value = .84; u.uUpright.value = 0; u.uFlame.value = 0;
           u.uColor.value.setRGB(1.3, .68, .2); u.uRim.value.setRGB(2.3, 1.55, .6);
           heavy.mesh.scale.set(1, tall, 1);

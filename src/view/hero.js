@@ -812,7 +812,11 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           // Thrown onto his back while the rules hold him there, then up in the last half second.
           const left = (h.floored - run.tick - mix) / 60, up = actions.GetUp.getClip().duration;
           if (left > .5) play('Knockback', .04, 1.4, true);
-          else play('GetUp', .08, up / Math.max(.25, left), true);
+          else {
+            // What is left of the clip fills what is left of the time: he is up as the rules let him go.
+            play('GetUp', .08, 1, true);
+            actions.GetUp.timeScale = Math.max(.1, (up - actions.GetUp.time) / Math.max(.05, left));
+          }
         }
         else if (hit > .05) play('Hit', .04, harmed === 'medium' ? .95 : 1.5, true);
         else if (landing > 0) play('JumpLand', .05, 1.65, true);
@@ -852,10 +856,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         // hammer or spear waits a moment rather than flicker back to the sword.
         const want = weaponOf(h);
         if (want !== shown) {
-          linger = h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
+          // A weapon the King took leaves the hand at once.
+          const taken = shown !== 'sword' && !run.story.powers?.[shown];
+          linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
           if (linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
-        call.value = Math.max(0, call.value - real * 5.5);   // lit in .18 s, before the blow lands
+        call.value = Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
         const g = glowOf(run.story.powers);
         glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);

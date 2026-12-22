@@ -185,7 +185,7 @@ SPAN = (104.0, 256.0)     # round the cloak's axis from its left front edge to i
 SPAN_TOP = (124.0, 236.0) # and under the mantle: the edges part downward, so the arms pass in front of the cloth
 TEETH = 9                 # the gold zigzag near the hem: teeth across the back
 COLUMNS = TEETH * 4
-CHAINS = {}               # side -> angle round the axis; set by make_cloak
+CHAINS = {}               # side -> place across the cloak, 0 to 1; set by make_cloak
 red = lambda c: c[0] > .25 and c[0] > c[1] * 2.6 and c[0] > c[2] * 2.4          # the cloak's red, in its shades
 gold = lambda c: c[0] > .5 and c[1] > c[0] * .45 and c[2] < c[1] * .6
 
@@ -696,14 +696,19 @@ def ring(bm, y, r, n=8, scale=(1, 1)):
 def tube(bm, rows, n=8, mat=0, cap=True):
     """rows: [(y, radius)] from bottom to top, a closed tube."""
     loops = [ring(bm, y, r, n) for y, r in rows]
+    faces = []
     for a, b in zip(loops, loops[1:]):
         for i in range(n):
             f = bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
             f.material_index = mat
+            faces.append(f)
     if cap:
         for lp, flip in ((loops[0], True), (loops[-1], False)):
             f = bm.faces.new(lp[::-1] if flip else lp)
             f.material_index = mat
+            faces.append(f)
+    # The rings wind either way: the faces look outward, as the weapon material draws only front faces.
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
     return loops
 
 
@@ -728,6 +733,7 @@ def blade_shape(bm, y0, length, width, thick, mat=0, tip=.22):
     f = bm.faces.new(loops[0][::-1])
     f.material_index = mat
     bmesh.ops.remove_doubles(bm, verts=loops[-1], dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=list({f for v in loops[0] for f in v.link_faces}))
 
 
 def make_sword():
@@ -1343,11 +1349,11 @@ blow('PlungeRise', (7, 0, 0), [
     (4, dict(UP_HIGH, frame=0), 'both'),
     (7, dict(UP_HIGH, frame=0, lean=-17, way=(-.55, 0, .83)), 'both'),
 ], ('ual1', 'Jump_Loop'), 'KeeperHammer', (7, 7, 7))
-# ...and on landing slams it down ahead: the swing is the contact, the head in the ground by its last tick; the weight
+# ...and on landing slams it down ahead: the head is in the ground on the landing tick, it digs in over the contact; the weight
 # sinks over it, then he hauls it out. 3 contact, 22 recovery (its wind-up is the fall).
 blow('PlungeLand', (0, 3, 22), [
-    (0, dict(READY, **dict(UP_HIGH, way=(-.55, 0, .83), lean=-17, frame=0))),
-    (2, dict(head=(.52, .02, .09), way=(.82, 0, -.57), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=30, drop=.06, shift=(.06, 0), look=14, left=-.05, lelbow=(.3, 1, -.6), frame=2), 'in'),   # hands closer: the left stays off his back
+    # It lands in the ground on the landing tick: the swing down happened in the fall.
+    (0, dict(READY, head=(.52, .02, .09), way=(.82, 0, -.57), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=30, drop=.06, shift=(.06, 0), look=14, left=-.05, lelbow=(.3, 1, -.6), frame=2), 'in'),   # hands closer: the left stays off his back
     (4, dict(head=(.53, .02, .07), lean=33, drop=.08, shift=(.07, 0), frame=3), 'out'),
     (8, dict(head=(.52, .02, .14), lean=28, drop=.06, shift=(.06, 0), frame=5, lelbow=(.3, 1, .3)), 'both'),                    # the rebound
     (13, dict(head=(.50, .02, .10), lean=22, drop=.05, shift=(.04, 0), frame=7, look=4, lelbow=(.5, 1, .6)), 'both'),
