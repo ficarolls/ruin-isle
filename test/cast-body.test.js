@@ -14,7 +14,7 @@ const CAST = {
   flick: { kind: 'flick', bodies: 2, materials: 2, clips: ['Idle', 'Laugh', 'Angry', 'Scared', 'Sad', 'Proud', 'ProudBlaze'], tall: [.08, .2], rig: 'own' },
   blot: { kind: 'small', clips: ['Idle', 'Hop', 'Bite', 'Slam', 'Hurt', 'Thrown', 'Death'], tall: [.6, 1], rig: 'none', blows: ['Bite', 'Slam'], leaps: ['Slam', .52] },
   goat: { kind: 'big', clips: ['Idle', 'Graze', 'Look', 'Trot', 'Butt', 'Chew'], tall: [1, 1.3], rig: 'none', blows: ['Butt'] },
-  tusker: { kind: 'big', clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
+  tusker: { kind: 'big', ownBody: true, clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
 const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };
 
@@ -100,7 +100,7 @@ for (const [name, want] of Object.entries(CAST)) {
   });
 
   test(`${name}: the credits name it and its tool`, () => {
-    assert.match(credits, new RegExp(`public/${name}\\.glb.*Tripo Studio`));
+    if (!want.ownBody) assert.match(credits, new RegExp(`public/${name}\\.glb.*Tripo Studio`));
     assert.match(credits, new RegExp(`public/${name}\\.glb.*tools/${name}\\.py`));
   });
 }

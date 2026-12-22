@@ -19,11 +19,20 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from castkit import Figure, but, gait, paint, patch, prop  # noqa: E402
+from castkit import Figure, but, calm, gait, paint, patch, prop  # noqa: E402
+import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
-fig = Figure(SOURCE, 'Slasher', triangles=1380)
+
+
+def planes(fig):
+    # Calm planes, and the pale wooden mask as the brightest thing on him.
+    calm(fig, 8, lift=lambda c: 1 + .22 * ((c.mean(-1) > .62) & (c.max(-1) - c.min(-1) < .14)))
+
+
+# Its rig names the sides as we see them, and it already looks down +X.
+fig = Figure(SOURCE, 'Slasher', triangles=1380, turn=False, swap_sides=True, prepare=planes)
 
 
 def make_sickle():

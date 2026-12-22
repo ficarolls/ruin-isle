@@ -288,7 +288,7 @@ class Figure:
         print('CLIP', name, frames + 1, 'frames')
 
     # ------------------------------------------------------------ writing
-    def write(self, out, key, extras, texture=1024, quality=88, fingers=True):
+    def write(self, out, key, extras, texture=1024, quality=88, fingers=True, quantize=False):
         if 'CAST_LOOK' in os.environ:                    # a look script goes on from the posed rig instead
             return
         order = []
@@ -361,7 +361,8 @@ class Figure:
         text += b' ' * (-len(text) % 4)
         tail = data[20 + size:]
         open(out, 'wb').write(struct.pack('<III', 0x46546C67, 2, 20 + len(text) + len(tail)) + struct.pack('<II', len(text), 0x4E4F534A) + text + tail)
-        for step, *more in (['weld'], ['resample', '--tolerance', '0.0006'], ['prune', '--keep-attributes', 'true', '--keep-leaves', 'true']):
+        steps = [['weld'], ['resample', '--tolerance', '0.0006'], *([['quantize']] if quantize else []), ['prune', '--keep-attributes', 'true', '--keep-leaves', 'true']]
+        for step, *more in steps:
             subprocess.run(f'npx --yes @gltf-transform/cli@4 {step} "{out}" "{out}" ' + ' '.join(more), shell=True, check=True)
         print('WROTE', out)
 
@@ -526,7 +527,7 @@ def nearest_skin(body, rig, soft=.04):
         body.vertex_groups[n0].add([v.index], 1 - share, 'REPLACE')
         if share > 0:
             body.vertex_groups[n1].add([v.index], share, 'REPLACE')
-    print('NEAREST SKIN: bone heat failed, points follow their nearest bones')
+    print('NEAREST SKIN: points follow their nearest bones')
 
 
 def melt(body, triangles, voxel=.007):
@@ -559,20 +560,26 @@ class Rigged(Figure):
     units (looking down +X, 1 tall, feet on z = 0 after `normalise`). It is posed bone by bone: key(frame,
     turns={bone: (about x, about y, about z) in degrees, in the bone's own axes}, at=(dx, dy, dz) of the root)."""
 
-    def __init__(self, source, name, triangles, bones, turn=0.0, prepare=None, melted=None):
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        self.scene = bpy.context.scene
-        self.scene.render.fps = FPS
-        bpy.ops.import_scene.gltf(filepath=source)
-        for o in list(bpy.data.objects):
-            if o.type != 'MESH' or o.name.startswith('Icosphere'):
-                bpy.data.objects.remove(o)
-        for action in list(bpy.data.actions):
-            bpy.data.actions.remove(action)
-        self.body = next(o for o in bpy.data.objects if o.type == 'MESH')
+    def __init__(self, source, name, triangles, bones, turn=0.0, prepare=None, melted=None, rigid=False):
+        if isinstance(source, bpy.types.Object):          # a body built in this session (its groups name its bones)
+            self.scene = bpy.context.scene
+            self.scene.render.fps = FPS
+            self.body = source
+        else:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            self.scene = bpy.context.scene
+            self.scene.render.fps = FPS
+            bpy.ops.import_scene.gltf(filepath=source)
+            for o in list(bpy.data.objects):
+                if o.type != 'MESH' or o.name.startswith('Icosphere'):
+                    bpy.data.objects.remove(o)
+            for action in list(bpy.data.actions):
+                bpy.data.actions.remove(action)
+            self.body = next(o for o in bpy.data.objects if o.type == 'MESH')
         body = self.body
         body.parent = None
-        body.vertex_groups.clear()
+        if rigid != 'keep':                               # 'keep': the file's own groups already name its bones
+            body.vertex_groups.clear()
         for mod in list(body.modifiers):
             body.modifiers.remove(mod)
         # Its own frame: turned to look down +X, feet on the ground, 1 tall.
@@ -599,7 +606,13 @@ class Rigged(Figure):
                 b.parent = arm.edit_bones[parent]
         bpy.ops.object.mode_set(mode='OBJECT')
         self.bones, self.pose = self.rig.data.bones, self.rig.pose.bones
-        heat_skin(body, self.rig)
+        if rigid:                                         # stone in blocks: each block on one bone, no soft bend
+            body.parent = self.rig
+            body.modifiers.new('Skin', 'ARMATURE').object = self.rig
+            if rigid != 'keep':
+                nearest_skin(body, self.rig, soft=.012)
+        else:
+            heat_skin(body, self.rig)
         for pb in self.pose:
             pb.rotation_mode = 'QUATERNION'
         self.legs, self.goals, self.made, self.table, self.last, self.scaled = False, {}, [], {}, {}, set()
@@ -662,3 +675,38 @@ class Rigged(Figure):
         if blow:
             self.table[name] = blow
         print('CLIP', name, frames + 1, 'frames')
+
+
+def ruin_stone(fig, strength=1.0):
+    """Warm, pinkish stone pixels keep their light and shade and lose their colour: the pale cool stone of the ruins.
+    Moss, cloth, gold and eyes keep theirs (as tools/watcher.py does for the Watcher)."""
+    image = fig.texture()
+    w, h = image.size
+    pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    rgb = pixels[..., :3]
+    top, low = rgb.max(-1), rgb.min(-1)
+    sat = (top - low) / np.maximum(top, 1e-4)
+    luma = rgb @ np.array([.3, .59, .11], dtype=np.float32)
+    warm = (rgb[..., 0] >= rgb[..., 1] - .02) & (rgb[..., 2] >= rgb[..., 1] - .12)
+    k = warm * np.clip((.45 - sat) / .12, 0, 1) * np.clip((luma - .2) / .1, 0, 1) * strength
+    stone = (luma * 1.05)[..., None] * np.array([.97, .98, 1.0], dtype=np.float32)
+    rgb[:] = rgb * (1 - k[..., None]) + np.clip(stone, 0, 1) * k[..., None]
+    image.pixels[:] = pixels.ravel()
+    image.update()
+    print('STONE', round(float(k.mean()), 3), 'of the texture')
+
+
+def calm(fig, factor=4, lift=None):
+    """Big calm planes instead of speckle: the texture is shrunk and grown back smooth; lift(rgb) -> gain per pixel."""
+    image = fig.texture()
+    w, h = image.size
+    pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    small = pixels.reshape(h // factor, factor, w // factor, factor, 4).mean((1, 3))
+    grown = np.repeat(np.repeat(small, factor, 0), factor, 1)
+    for _ in range(2):                                    # soften the block edges the repeat leaves
+        grown = (grown + np.roll(grown, 1, 0) + np.roll(grown, -1, 0) + np.roll(grown, 1, 1) + np.roll(grown, -1, 1)) / 5
+    if lift:
+        grown[..., :3] *= lift(grown[..., :3])[..., None]
+    image.pixels[:] = np.clip(grown, 0, 1).ravel()
+    image.update()
+    print('CALM texture, 1 in', factor)
