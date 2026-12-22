@@ -1,7 +1,7 @@
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
-import { arm, arsenalOn, has } from '../arsenal.js';
+import { ARTS, arm, arsenalOn, has, heartsOf, taviOn } from '../arsenal.js';
 
 const FRAME = 1000 / 60;
 const LIMIT = 3600;
@@ -159,6 +159,24 @@ export function createLab(game) {
       recordingFor(run);
       game.advance(0);
       return run.story.charge;
+    },
+    tavi(stage = 0, { powers = ['spear', 'flame', 'hammer', 'dawn'].slice(0, stage), charge = 1, face = null } = {}) {
+      // A lab shortcut to Tavi after `stage` fires on the isle: the powers of as many places, the arts of as many
+      // memories, the Dawn as full as asked. For pictures of his growth; the recording starts again from here.
+      const run = game.run;
+      if (!run || !taviOn(run)) throw new Error('Tavi grows on the isle only (?level=isle).');
+      arm(run);
+      run.lit = ['meadow', 'forest', 'cave', 'shore'].slice(0, stage);
+      for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
+      ARTS.forEach((art, i) => { run.arts[art] = stage > i; });
+      run.charge = charge;
+      run.hero.maxHearts = run.hero.hearts = heartsOf(run);
+      // face: { fx, fz } turns him, so a picture shows his front.
+      if (face) Object.assign(run.hero, { fx: face.fx, fz: face.fz });
+      recorder = null;
+      recordingFor(run);
+      game.advance(0);
+      return { lit: run.lit.length, powers: run.powers, arts: run.arts };
     },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.
