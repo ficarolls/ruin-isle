@@ -104,7 +104,8 @@ const BLADE = 'if (aBlade > .5 && aLook.x < .5) transformed = vec3(0.);';
 // A body that has burned away leaves no shadow.
 const SHADOW = SKIN + PLACE + BLADE + ' transformed *= step(aLife.x, .55);';
 
-const HEAD = 'varying vec4 vLife; varying vec4 vLook; varying float vLimb; varying float vBlade;\n';
+// Limb codes are not blended across a triangle: the neck seam must not read as an arm.
+const HEAD = 'varying vec4 vLife; varying vec4 vLook; flat varying float vLimb; varying float vBlade;\n';
 // The picture: dark violet body, pale mask, magenta cracks and eyes. Here they become burnt wood, bone and violet fire.
 const ALBEDO = /* glsl */`
 vec3 tex = diffuseColor.rgb;

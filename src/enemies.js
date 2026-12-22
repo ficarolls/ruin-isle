@@ -75,9 +75,13 @@ export function addEnemy(run, type, point, initial, events, { leashed = false, h
 
 /** Takes back a blow that has not landed. */
 export function release(run, e) {
+  // A crowd shade's leap or lunge stops where it is; a leap that never landed does not make the others wait.
+  if (e.ring !== undefined) {
+    const struck = run.story.struck, pending = run.marks.some(mark => mark.enemyId === e.id && mark.due > run.tick);
+    if (pending && struck?.[e.move] === e.struck) delete struck[e.move];
+    Object.assign(e, { to: null, airy: false });
+  }
   e.impact = null;
-  // A crowd shade's leap or lunge stops where it is.
-  if (e.ring !== undefined) Object.assign(e, { to: null, airy: false });
   delete e.cast;
   run.marks = run.marks.filter(mark => mark.enemyId !== e.id);
 }
@@ -300,14 +304,28 @@ function crowdTravel(run, e) {
     e.from = position(e);
     // The way keeps its length: a lunge never goes farther than its step.
     const way = distance(e.from, e.to), most = spec.step ?? Infinity;
-    if (way > most) e.to = { x: e.from.x + (e.to.x - e.from.x) * most / way, z: e.from.z + (e.to.z - e.from.z) * most / way };
+    if (way > most) {
+      const to = { x: e.from.x + (e.to.x - e.from.x) * most / way, z: e.from.z + (e.to.z - e.from.z) * most / way };
+      e.to = null;
+      // The shortened step must not land where another shade will: then it strikes in place.
+      if (!roomAt(run, e, to)) return;
+      e.to = to;
+    }
   }
   const k = smoothTo(1 - left / span);
-  // In the air it passes over bodies, never through a wall or a post: shoved off its way, it slides along them.
-  e.airy = !!spec.leap && left > 0;
   const x = e.from.x + (e.to.x - e.from.x) * k, z = e.from.z + (e.to.z - e.from.z) * k;
-  const others = e.airy ? [] : run.enemies.filter(other => other !== e && body(other)).map(other => ({ ...position(other), r: other.radius }));
-  groundOf(run).slide(e, x - e.x, z - e.z, e.radius, run.gates, [...run.solids, ...others]);
+  if (spec.leap) {
+    // In the air it flies straight over everything (the square is round, so its way never leaves it) and lands on its
+    // spot, which no one could take.
+    e.airy = left > 0;
+    Object.assign(e, { x, z });
+  } else {
+    // A lunge steps along the ground: it stops at a wall or a body, and never goes farther than its step.
+    const others = run.enemies.filter(other => other !== e && body(other)).map(other => ({ ...position(other), r: other.radius }));
+    groundOf(run).slide(e, x - e.x, z - e.z, e.radius, run.gates, [...run.solids, ...others]);
+    const gone = distance(e.from, e);
+    if (gone > spec.step) Object.assign(e, { x: e.from.x + (e.x - e.from.x) * spec.step / gone, z: e.from.z + (e.z - e.from.z) * spec.step / gone });
+  }
   if (!left) e.to = null;
 }
 const smoothTo = t => t * t * (3 - 2 * t);
@@ -326,7 +344,7 @@ function strikers(run) {
     else if (e.state === 'move' && run.tick >= e.avoidUntil) ready.push(e);   // a refused shade steps back to its ring
   }
   // The nearest go first, but a shade that has waited long comes in from farther: soldiers in the outer ring get turns.
-  const turn = e => distance(e, run.hero) - Math.max(0, (run.tick - e.rested) / 60 - 3) * .5;
+  const turn = e => distance(e, run.hero) - Math.min(3, Math.max(0, (run.tick - e.rested) / 60 - 3) * .5);
   ready.sort((a, b) => turn(a) - turn(b) || a.id - b.id);
   return new Set(ready.slice(0, Math.max(0, 2 - busy)));
 }
@@ -396,6 +414,7 @@ function reserve(run, requests, events) {
     }
     if (shadow) Object.assign(e, { from: position(e), to: aim(run, e).to, next: null, refusals: 0 });
     if (blow && run.tuning[e.type].attacks[blow.name].rest) (run.story.struck ??= {})[blow.name] = run.tick;
+    if (blow) e.struck = run.tick;
     if (blow) Object.assign(e, { move: blow.name, last: blow.name, casts: e.casts + 1, from: blow.from ?? null, to: blow.to ?? null, rested: run.tick + marks.at(-1).total });
     state(e, 'tell', marks[0].total);
     const cast = run.nextId;
