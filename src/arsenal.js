@@ -156,6 +156,16 @@ export function grow(run, part, events) {
   events.push({ type: 'grow', stage: stage(run) });
 }
 
+/** A gift taken on the isle: Stone Heart gives its two containers and fills two hearts. */
+export function chosen(run, id, events) {
+  if (id !== 'heart') return;
+  const { hero } = run;
+  hero.maxHearts = heartsOf(run, run.help);
+  const restored = Math.min(run.tuning.cards.heart, hero.maxHearts - hero.hearts);
+  hero.hearts += restored;
+  if (restored) events.push({ type: 'heal', amount: restored });
+}
+
 /** Tavi's heart containers: five, one a fire, two from Stone Heart, two from help; never more than 13. */
 export function heartsOf(run, help = false) {
   const { hero, cards } = run.tuning;

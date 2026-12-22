@@ -32,9 +32,17 @@ export function dropHeart(run, id, { x, z }, events) {
 
 /** Opens the choice of three gifts from `chest`; a place may narrow the `pool` to the gifts that can still do something. */
 export function offer(run, events, chest = 'small', pool = run.gifts) {
+  const gifts = deal(run.seed, run.cards, chest, pool);
+  // A chest with nothing left to give heals the hero whole instead, and the game goes on.
+  if (!gifts.length) {
+    heal(run, run.hero.maxHearts, events);
+    events.push({ type: 'chestHeal', chest });
+    return false;
+  }
   run.status = 'choosing';
   run.offerFrom = chest;
-  run.offer = deal(run.seed, run.cards, chest, pool);
+  run.offer = gifts;
   dropPresses(run);
   events.push({ type: 'offer' });
+  return true;
 }

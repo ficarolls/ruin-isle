@@ -14,7 +14,10 @@ export const PLACES = {
     'strikeRaider', 'strikeTusker', 'strikeWarden', 'hitBlob', 'hitRaider', 'hitWarden'],
   // The Keeper's arsenal (src/arsenal.js).
   // Its crowd speaks with the temple's shade sounds; its waves end as the meadow's do.
-  vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear']
+  vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear'],
+  // Tavi's fight on the isle: the weapons he wins back, the glints, the counter, the finish, the guardians.
+  isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
+    'guardianShift', 'guardianWake', 'grow']
 };
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')

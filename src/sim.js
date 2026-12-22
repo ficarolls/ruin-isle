@@ -93,6 +93,7 @@ export function choose(run, index) {
   run.offer = null;
   run.status = 'play';
   const level = levelOf(run);
+  if (arsenal.taviOn(run)) arsenal.chosen(run, id, events);
   level.onChoose?.(run, id, events, run.offerFrom);
   run.offerFrom = null;
   run.solids = level.solids?.(run) ?? [];

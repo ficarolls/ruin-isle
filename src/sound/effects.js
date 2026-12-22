@@ -388,11 +388,45 @@ Object.assign(RECIPES, {
   dawnReady: chime([4, 6], .09, .7)
 });
 
+// Tavi's fight on the isle (src/blows.js, src/guardian.js). The two glints differ by ear as much as by eye: white is
+// a high, clean bell that rises, the call to answer; violet is a low, sour swell that falls, the call to get away.
+Object.assign(RECIPES, {
+  glintWhite: effect(.34, function* (_, s) {
+    yield* s.ring(2960, 0, .085, .3, [1, 2.01, 3.03]);
+    s.tone('sine', 1480, 2220, 0, .07, .16, .002);
+  }, 32000),
+  glintViolet: low(.5, function* (_, s) {
+    s.tone('sawtooth', 196, 139, 0, .11, .46, .09);
+    yield;
+    s.tone('sine', 277, 196, .02, .12, .44, .12);
+    yield;
+    s.hush(900, 260, 3, 0, .16, .46, .16, 'lowpass');
+  }),
+  // The counter: steel on steel, a hard stop, then a ring of gold that opens out.
+  counterClang: effect(.9, function* (_, s) {
+    s.crack(0, .5);
+    yield* s.ring(2350, 0, .2, .55, [1, 2.76, 5.4]);
+    s.thud(0, 96, .55, .3);
+    yield* s.chime([3, 5, 6], .07, .045, .08, .7);
+  }, 32000),
+  finishBlow: effect(1.4, function* (_, s) {
+    s.hush(500, 2600, 1, 0, .3, .32, .2);
+    yield;
+    s.crack(.34, .45);
+    s.thud(.34, 52, .75, .9);
+    yield* s.chime([1, 4, 6], .4, .06, .07, .9);
+  }, 24000),
+  aftershock: low(.6, function* (_, s) { s.thud(0, 64, .5, .55); yield; s.hush(500, 120, .7, 0, .26, .5, .01, 'lowpass'); }),
+  guardianShift: low(1.2, function* (_, s) { s.thud(0, 44, .5, 1.1); yield; s.hush(300, 90, .6, 0, .3, 1.1, .3, 'lowpass'); }),
+  guardianWake: chime([0, 2, 4, 6], .16, 1.1),
+  grow: chime([2, 4, 5, 6], .12, 1)
+});
+
 const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCut'], [name, 'fireSwing'], [name, 'swingCut', 'fireSwing']]);
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
 ]));
-const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', husk: 'shadeHit', soldier: 'shadeHit' };
+const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone' };
 const tellBy = { warden: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell' };
 const strikeBy = { warden: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike' };
 const shadowTell = { rake: 'shadowTell0', back: 'shadowTell0', crush: 'shadowTell1', leap: 'shadowTell1', rush: 'shadowTell2',
@@ -455,7 +489,14 @@ export const SOUNDS = {
   tired: sound(e => e.enemyType === 'shadow' ? 'shadowTired' : 'tired'), wake: fixed('wake'), ward: fixed('ward', 3),
   wave: null, // Each wave opens with enemy warnings.
   horde: null, // So does each wave of the vigil's crowd.
-  glint: sound(e => glints[e.move] ?? glints.claw, 3),
+  // The isle's glints say by colour whether to answer or to get away; the vigil's crowd glints by its blow.
+  glint: sound(e => e.color === 'violet' ? 'glintViolet' : e.color === 'white' ? 'glintWhite' : glints[e.move] ?? glints.claw, 3),
+  counter: fixed('counterClang', 3), finish: fixed('finishBlow', 3), aftershock: fixed('aftershock', 2),
+  kindle: fixed('burn', 2), grow: fixed('grow', 3, 'menu'), chestHeal: fixed('heal', 2), skewer: fixed('gust', 2),
+  foeFall: null, // The throw that sent it speaks; its landing below does too.
+  foeLand: sound(e => e.height > 3 ? 'landHard' : 'land', 1),
+  guardian: null, // A guardian comes with its place's own scene and music.
+  guardianPart: sound(e => e.begun ? noSound : 'guardianShift', 3), awake: fixed('guardianWake', 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
   // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.
   power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), lost: fixed('fireOut', 3),
