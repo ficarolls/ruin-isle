@@ -76,6 +76,8 @@ export function addEnemy(run, type, point, initial, events, { leashed = false, h
 /** Takes back a blow that has not landed. */
 export function release(run, e) {
   e.impact = null;
+  // A crowd shade's leap or lunge stops where it is.
+  if (e.ring !== undefined) Object.assign(e, { to: null, airy: false });
   delete e.cast;
   run.marks = run.marks.filter(mark => mark.enemyId !== e.id);
 }
@@ -215,8 +217,98 @@ export function crowdEscape(run, marks, reaction = 34) {
 /** Where a shade of the crowd circles: its own distance in the ring and its own way round. */
 function crowdOf(run, e) {
   const [near, far] = run.tuning[e.type].ring;
-  return { ring: near + (far - near) * ((e.id * .618034) % 1), side: e.id % 2 ? 1 : -1, turnAt: 0, circling: false };
+  return { ring: near + (far - near) * ((e.id * .618034) % 1), side: e.id % 2 ? 1 : -1, turnAt: 0, circling: false,
+    move: null, last: null, casts: 0, from: null, to: null, jam: 0, anchor: null };
 }
+
+const CROWD_SALT = 0x5bd1e995;
+/** Ticks before each crowd swing lands that its glint shows and sounds. */
+export const GLINT = 12;
+const turned = ({ fx, fz }, degrees) => {
+  const a = radians(degrees), c = Math.cos(a), s = Math.sin(a);
+  return { fx: fx * c + fz * s, fz: fz * c - fx * s };
+};
+
+/** The blows of a crowd shade that fit the hero's distance. */
+export function crowdChoices(run, e, gap = distance(e, run.hero)) {
+  const attacks = run.tuning[e.type].attacks;
+  return Object.keys(attacks).filter(name => gap >= attacks[name].near && gap <= attacks[name].far);
+}
+
+/** A free spot for a body that moves in its blow: on the land, clear of the other bodies and of their own landings. */
+function roomAt(run, e, point) {
+  const ground = groundOf(run);
+  if (ground.walk(point.x, point.z) > -e.radius - .05 || ground.hole(point.x, point.z, run)) return false;
+  for (const other of run.enemies) {
+    if (other === e) continue;
+    const room = other.radius + e.radius + .1;
+    if (body(other) && distance(other, point) < room || other.to && distance(other.to, point) < room) return false;
+  }
+  return true;
+}
+
+/**
+ * One blow of a crowd shade, fixed at its start: its marks (one a swing), and for a leap or a lunge where the body goes.
+ * Null if the blow cannot be struck now, such as a leap whose landing is taken.
+ */
+export function crowdBlow(run, e, name) {
+  const spec = run.tuning[e.type].attacks[name], { hero } = run, face = facingToward(e, hero), at = position(e);
+  const mark = (total, way = face) => ({ kind: spec.kind, ...at, ...way, total, harm: spec.harm });
+  if (spec.kind === 'sector') {
+    return { marks: spec.times.map((total, i) => ({ ...mark(total, turned(face, spec.turns?.[i] ?? 0)), r: spec.reach, half: radians(spec.arc / 2) })) };
+  }
+  if (spec.around) return { marks: [{ ...mark(spec.times[0]), r: spec.reach }] };
+  if (spec.leap) {
+    // It lands just short of where the hero stood, facing him; the blow is a circle on that spot.
+    const short = e.radius + run.tuning.hero.radius + .05;
+    const to = { x: hero.x - face.fx * short, z: hero.z - face.fz * short };
+    if (!roomAt(run, e, to) || !clearRay(run, e, to)) return null;
+    return { marks: [{ ...mark(spec.times[0]), ...position(hero), r: spec.reach }], from: at, to };
+  }
+  // A lunge: the body steps ahead at most `step`, never into the hero; the blade's line starts where it stood.
+  const reach = Math.min(spec.step, Math.max(0, distance(e, hero) - e.radius - run.tuning.hero.radius - .3));
+  const to = { x: e.x + face.fx * reach, z: e.z + face.fz * reach };
+  if (reach > 0 && (!roomAt(run, e, to) || !clearRay(run, e, to))) return null;
+  return { marks: [{ ...mark(spec.times[0]), length: spec.reach, width: spec.width }], from: at, to };
+}
+
+/** How near a shade must come for the blows that start at its own body. */
+function closeReach(run, e) {
+  const attacks = Object.values(run.tuning[e.type].attacks);
+  return Math.max(...attacks.filter(a => !a.near).map(a => a.far));
+}
+
+/** The blow a shade strikes now: chosen by the run's seed among those that fit, not the last one if another fits. */
+function crowdPick(run, e) {
+  let names = crowdChoices(run, e);
+  if (names.length > 1) names = names.filter(name => name !== e.last);
+  const order = Math.floor(seeded(run.seed, CROWD_SALT ^ (e.id * 7919 + e.casts))() * names.length);
+  for (let i = 0; i < names.length; i++) {
+    const name = names[(order + i) % names.length], blow = crowdBlow(run, e, name);
+    if (blow) return { name, ...blow };
+  }
+  return null;
+}
+
+/** A leap flies over the last part of its warning and lands on the blow's tick; a lunge steps in just before it. */
+function crowdTravel(run, e) {
+  const spec = run.tuning[e.type].attacks[e.move], left = e.stateTicks - e.stateTick;
+  if (!e.to || !spec) return;
+  const span = spec.leap ?? spec.lunge;
+  if (left > span) return;
+  const k = smoothTo(1 - left / span);
+  if (spec.leap) {
+    e.airy = left > 0;
+    Object.assign(e, { x: e.from.x + (e.to.x - e.from.x) * k, z: e.from.z + (e.to.z - e.from.z) * k });
+  } else {
+    // A lunge stops at a body that came into its way.
+    const x = e.from.x + (e.to.x - e.from.x) * k, z = e.from.z + (e.to.z - e.from.z) * k;
+    const others = run.enemies.filter(other => other !== e && body(other)).map(other => ({ ...position(other), r: other.radius }));
+    groundOf(run).slide(e, x - e.x, z - e.z, e.radius, run.gates, [...run.solids, ...others]);
+  }
+  if (!left) e.to = null;
+}
+const smoothTo = t => t * t * (3 - 2 * t);
 
 /**
  * Two shades of the crowd attack at most: a blow from its warning to the end of its recovery is one attack. Free slots
@@ -234,22 +326,32 @@ function strikers(run) {
   return new Set(ready.slice(0, Math.max(0, 2 - busy)));
 }
 
-function circle(run, e, gap) {
-  const speed = run.tuning[e.type].speed * .6 / 60, toward = Math.max(-1, Math.min(1, gap - e.ring));
-  let dx = e.fx * toward + e.fz * e.side * .9, dz = e.fz * toward - e.fx * e.side * .9;
-  // It steps round the others instead of into them.
+/** A crowd shade walks along (dx, dz) at `speed` a tick, stepping round the other bodies instead of into them. */
+function walkAround(run, e, dx, dz, speed) {
   for (const other of run.enemies) {
     if (other === e || !body(other)) continue;
     const ox = e.x - other.x, oz = e.z - other.z, apart = Math.hypot(ox, oz), room = e.radius + other.radius + .3;
     if (apart < room && apart > 1e-6) {
-      dx += ox / apart * 2 * (1 - apart / room);
-      dz += oz / apart * 2 * (1 - apart / room);
+      dx += ox / apart * 4 * (1 - apart / room);
+      dz += oz / apart * 4 * (1 - apart / room);
     }
   }
   const length = Math.hypot(dx, dz) || 1;
   moveEnemy(run, e, dx / length * speed, dz / length * speed);
+}
+
+function circle(run, e, gap) {
+  const speed = run.tuning[e.type].speed * .6 / 60, toward = Math.max(-1, Math.min(1, gap - e.ring));
+  walkAround(run, e, e.fx * toward + e.fz * e.side * .9, e.fz * toward - e.fx * e.side * .9, speed);
+  // Wedged among the others it gets nowhere: when a second brought it less than half a metre, it turns round too.
+  let wedged = false;
+  if (++e.jam >= 60) {
+    wedged = !!e.anchor && distance(e.anchor, e) < .5;
+    e.jam = 0;
+    e.anchor = position(e);
+  }
   // A wall or the balustrade turns it round, now and then: pressed against one it slides along it instead.
-  if (e.hit && run.tick >= e.turnAt) {
+  if (wedged || e.hit && run.tick >= e.turnAt) {
     e.side = -e.side;
     e.turnAt = run.tick + 90;
   }
@@ -263,8 +365,16 @@ function reserve(run, requests, events) {
   for (const e of requests) {
     if (reserved.length >= 2 || reserved.some(other => other.type === 'tusker')) break;
     if (e.type === 'tusker' && reserved.length) break;
-    const marks = warning(run, e), impact = run.tick + marks[0].total;
+    const blow = e.ring !== undefined ? crowdPick(run, e) : null;
+    if (e.ring !== undefined && !blow) {
+      e.avoidUntil = run.tick + 18;
+      continue;
+    }
+    const marks = blow ? blow.marks : warning(run, e), impact = run.tick + marks[0].total;
     if (impact - run.lastImpact < gap || reserved.some(other => Math.abs(other.impact - impact) < gap)) continue;
+    // Every swing of the crowd keeps its distance from the swings of the others, not only the first.
+    if (blow && marks.some(mark => run.marks.some(other => !other.done && other.enemyId !== e.id &&
+      Math.abs(other.due - run.tick - mark.total) < gap))) continue;
     const shadow = e.type === 'shadow';
     const free = marks[0].low || marks[0].forced ||
       (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow));
@@ -274,6 +384,7 @@ function reserve(run, requests, events) {
       continue;
     }
     if (shadow) Object.assign(e, { from: position(e), to: aim(run, e).to, next: null, refusals: 0 });
+    if (blow) Object.assign(e, { move: blow.name, last: blow.name, casts: e.casts + 1, from: blow.from ?? null, to: blow.to ?? null });
     state(e, 'tell', marks[0].total);
     const cast = run.nextId;
     Object.assign(e, { impact, cast, request: null, castHit: false, chargeTravel: 0 });
@@ -308,6 +419,7 @@ export function moveEnemies(run, events) {
       }
     }
     if (e.type === 'shadow' && e.state === 'tell') travel(run, e);
+    if (e.ring !== undefined && e.state === 'tell') crowdTravel(run, e);
     if (e.ring !== undefined) e.circling = false;
     if (e.state !== 'move') continue;
     if (e.type === 'warden') e.move = ['slam', 'sweep', 'stones'][e.moveIndex];
@@ -326,6 +438,24 @@ export function moveEnemies(run, events) {
     if (e.ring !== undefined && !striking.has(e)) {
       e.request = null;
       circle(run, e, gap);
+      Object.assign(e, facingToward(e, run.hero));
+      continue;
+    }
+    if (e.ring !== undefined) {
+      // A striker asks for a blow when one fits its distance; otherwise it closes in.
+      // Half of its blows it walks in for, even when a leap or a lunge would already reach: so the near blows come too.
+      const choices = crowdChoices(run, e, gap), near = closeReach(run, e);
+      const walkIn = near > 0 && gap > near && seeded(run.seed, CROWD_SALT ^ (e.id * 104729 + e.casts * 31 + 17))() < .5;
+      if (choices.length && !walkIn && run.tick >= e.avoidUntil && clearRay(run, e, run.hero)) {
+        e.request ??= run.tick;
+        requests.push(e);
+      } else {
+        e.request = null;
+        // It closes in, unless it is too near for every blow it has: a shade that only leaps or lunges steps back.
+        const tooNear = gap < Math.min(...Object.values(spec.attacks).map(a => a.near));
+        if (tooNear) walkAround(run, e, -e.fx, -e.fz, spec.speed * .6 / 60);
+        else if (gap > e.radius + run.tuning.hero.radius + .2) walkAround(run, e, e.fx, e.fz, spec.speed / 60);
+      }
       Object.assign(e, facingToward(e, run.hero));
       continue;
     }
@@ -348,7 +478,8 @@ export function moveEnemies(run, events) {
 
 export function separateBodies(run) {
   const bodies = run.enemies.filter(body);
-  const fixed = e => ['tell', 'strike', 'sleep', 'spawn'].includes(e.state);
+  // A crowd shade's blow is fixed in its marks, not in its body: the crowd may shoulder it aside while it swings.
+  const fixed = e => e.ring !== undefined ? e.state === 'spawn' : ['tell', 'strike', 'sleep', 'spawn'].includes(e.state);
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i];
     for (const b of bodies.slice(i + 1)) {
@@ -442,6 +573,10 @@ export function enemyImpacts(run, hurt, events) {
       if (mark.forced) Object.assign(mark, position(hero));
       const clearsLow = mark.low && hero.y - groundOf(run).height(hero.x, hero.z) > tuning.jump.low;
       mark.t = run.tick - mark.due + mark.total;
+      // A crowd blow glints and sounds a moment before each of its swings lands: the warning the body gives.
+      if (e.ring !== undefined && run.tick === mark.due - GLINT) {
+        events.push({ type: 'glint', ...eventEnemy(e), move: e.move, swing: marks.indexOf(mark), ...position(e), cast: mark.cast });
+      }
       if (run.tick === mark.due) {
         if (e.state === 'tell') {
           const ticks = mark.travel !== undefined ? Math.ceil(mark.travel / (tuning.tusker.charge / 60)) : marks.at(-1).due - mark.due + 1;

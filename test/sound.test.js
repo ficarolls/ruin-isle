@@ -29,7 +29,8 @@ test('every event the sim can send has a sound or is silent on purpose', async (
 
   const movesByEnemy = {
     blob: ['blob'], raider: ['raider'], tusker: ['tusker'], warden: ['slam', 'sweep', 'stones'],
-    shade: ['shade'], shadow: ['rake', 'back', 'crush', 'sweep', 'leap', 'rush', 'breath', 'pillars', 'last']
+    shade: ['shade'], shadow: ['rake', 'back', 'crush', 'sweep', 'leap', 'rush', 'breath', 'pillars', 'last'],
+    husk: ['claw', 'flurry', 'pounce'], soldier: ['cleave', 'thrust', 'spin']
   };
   const flags = [false, true];
   for (const [type, sound] of Object.entries(SOUNDS)) {

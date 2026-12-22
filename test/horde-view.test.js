@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { bake, makeHorde, SKIN } from '../src/view/horde.js';
+import { bake, BLOWS, makeHorde, SKIN } from '../src/view/horde.js';
 import { makeEffects } from '../src/view/effects.js';
 import { createRun, step } from '../src/sim.js';
 
@@ -13,7 +13,9 @@ function gltfOf(url) {
   return JSON.parse(data.subarray(20, 20 + size).toString('utf8'));
 }
 
-test('the husk keeps to its budget: small file, few triangles and bones, every motion the crowd plays', () => {
+const CLIPS = ['Idle', 'Walk', 'Hit', 'Die', 'Rise', 'Claw', 'Flurry', 'Pounce', 'Cleave', 'Thrust', 'Spin'];
+
+test('the husk keeps to its budget: small file, few triangles and bones, all 11 motions of the crowd', () => {
   assert.ok(statSync(HUSK).size <= 300 * 1024, `${statSync(HUSK).size} bytes`);
   const gltf = gltfOf(HUSK);
   const triangles = gltf.meshes.flatMap(m => m.primitives).reduce((sum, p) => sum + gltf.accessors[p.indices].count / 3, 0);
@@ -21,7 +23,17 @@ test('the husk keeps to its budget: small file, few triangles and bones, every m
   assert.equal(gltf.meshes.length, 1);
   assert.equal(gltf.materials.length, 1, 'one material: mask and body in one');
   assert.ok(gltf.skins[0].joints.length <= 24, `${gltf.skins[0].joints.length} bones`);
-  for (const clip of ['Idle', 'Walk', 'Strike', 'Hit', 'Die', 'Rise']) assert.ok(gltf.animations.some(a => a.name === clip), clip);
+  for (const clip of CLIPS) assert.ok(gltf.animations.some(a => a.name === clip), clip);
+  for (const blow of Object.values(BLOWS)) assert.ok(CLIPS.includes(blow.clip), blow.clip);
+  // The baked bones of every frame of every clip: rows of 22 bones x 3 texels x 16 bytes, under a megabyte.
+  const frames = gltf.animations.reduce((sum, a) => {
+    const input = gltf.accessors[a.samplers[0].input];
+    return sum + Math.round(input.max[0] * 30) + 1;
+  }, 0);
+  const bytes = frames * gltf.skins[0].joints.length * 3 * 16;
+  assert.ok(bytes <= 1024 * 1024, `${bytes} bytes of baked bones`);
+  // The blade is part of the one mesh: its vertices carry COLOR_0, shown on soldiers only.
+  assert.ok(gltf.meshes[0].primitives[0].attributes.COLOR_0 !== undefined, 'blade marked');
 });
 
 /** A two-bone stand-in for the husk: a bar whose top bone turns a quarter in its one clip. */
@@ -46,7 +58,7 @@ function fakeHusk() {
   scene.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton([root, top]));
   const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
-  const clips = ['Idle', 'Walk', 'Strike', 'Hit', 'Die', 'Rise'].map(name => new THREE.AnimationClip(name, 1, [
+  const clips = CLIPS.map(name => new THREE.AnimationClip(name, 1, [
     new THREE.QuaternionKeyframeTrack('top.quaternion', [0, 1], [0, 0, 0, 1, ...turn.toArray()])
   ]));
   return { scene, animations: clips };

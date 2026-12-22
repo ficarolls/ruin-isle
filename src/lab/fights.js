@@ -4,6 +4,7 @@ import { SPOTS } from '../levels/temple/land.js';
 import { SQUARE } from '../levels/vigil/land.js';
 import { LEVELS } from '../levels/index.js';
 import { choose, createRun, step } from '../sim.js';
+import { TUNING } from '../tuning.js';
 import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
 
@@ -42,8 +43,25 @@ function horde(wave, edge = false) {
     run.story.wave = wave - 1;
     run.story.waveAt = run.tick + 1;
     return run;
-  }, win: (run, events) => events.some(e => e.type === 'waveClear' && e.index === wave), limit: 45 * 60,
-  seen: wave === 3 ? ['husk:husk', 'soldier:soldier'] : ['husk:husk'], crowd: true };
+  }, win: (run, events) => events.some(e => e.type === 'waveClear' && e.index === wave), limit: 45 * 60, crowd: true };
+}
+
+/** One shade of the crowd that knows a single blow, at the distance that blow is struck from. */
+function crowdBlow(type, name) {
+  return { setup(options) {
+    const tuning = options.tuning ?? TUNING, spec = tuning[type];
+    const only = { ...tuning, [type]: { ...spec, attacks: { [name]: spec.attacks[name] } } };
+    const run = createRun({ ...options, tuning: only, level: 'vigil', step: 'horde' });
+    run.enemies = [];
+    run.story.waveEnd = 1e9;                              // the bowls never flare on a lone shade
+    placeHero(run, 0, 2);
+    const { near, far } = spec.attacks[name];
+    addEnemy(run, type, { x: 0, z: 2 - Math.max(near + .3, Math.min(far - .2, near ? (near + far) / 2 : 1.4)) }, 'move', []);
+    return run;
+  },
+  // A shade that only leaps or lunges keeps away from a hero who stands close: there its blow landing is the end.
+  win: (run, events) => TUNING[type].attacks[name].near ? events.some(e => e.type === 'strike' && e.move === name) : cleared(run),
+  limit: 20 * 60, seen: [`${type}:${name}`], crowd: true };
 }
 
 function shadow(move, standalone = false) {
@@ -78,6 +96,8 @@ export const FIGHTS = {
   'temple-waves': { ...story('temple', 'fight', run => run.stepName === 'terrace'), temple: true, limit: 25 * 60 },
   'story-shadow': shadow(),
   'horde-wave-1': horde(1), 'horde-wave-2': horde(2), 'horde-wave-3': horde(3), 'horde-edge': horde(3, true),
+  ...Object.fromEntries([['husk', 'claw'], ['husk', 'flurry'], ['husk', 'pounce'], ['soldier', 'cleave'], ['soldier', 'thrust'], ['soldier', 'spin']]
+    .map(([type, name]) => [`${type}-${name}`, crowdBlow(type, name)])),
   'blob-hop': exercise('blob', 'blob', { gap: 1.3 }),
   'raider-cut': exercise('raider', 'raider', { gap: 1.45 }),
   'tusker-charge': exercise('tusker', 'tusker', { gap: 2.5 }),

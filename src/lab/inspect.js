@@ -197,7 +197,7 @@ function canReach(run, enemy) {
 export function createInspector(run) {
   const faults = [], seen = {};
   const reported = new Set(), casts = new Map(), hurtCasts = new Map(), busy = new Map(), breaches = new Map();
-  let tick = run.tick, status = run.status, lastFirst = -Infinity;
+  let tick = run.tick, status = run.status, lastFirst = -Infinity, lastSwing = null;
   let hitsTaken = run.stats.hitsTaken, hearts = run.hero.hearts;
   let statesBefore = new Map(run.enemies.map(e => [e.id, e.state]));
   const count = name => { seen[name] = (seen[name] ?? 0) + 1; };
@@ -230,7 +230,7 @@ export function createInspector(run) {
       const marks = run.marks.filter(mark => mark.cast === event.cast);
       if (!marks.length && (cleared || cancelled.has(event.id))) continue;
       const cast = capture(event.cast, event.id, event.enemyType, event.move, now, marks);
-      const spec = run.tuning[event.enemyType], move = spec?.[event.move] ?? spec;
+      const spec = run.tuning[event.enemyType], move = spec?.attacks?.[event.move] ?? spec?.[event.move] ?? spec;
       const totals = event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, run.enemies.find(e => e.id === event.id)?.phase)
         : move?.times ?? [move?.tell];
       if (!Number.isSafeInteger(event.cast) || marks.length !== totals.length || marks.some((mark, i) =>
@@ -309,6 +309,13 @@ export function createInspector(run) {
         if (now - lastFirst < run.tuning.enemy.gap) fault('turns', cast.enemy, 'First impacts were too close together');
         lastFirst = now;
         count(`${cast.type}:${cast.move}`);
+      }
+      // The crowd's swings: every one of them keeps the gap from another shade's, not only the first of a blow.
+      if (event.type === 'strike' && run.tuning[cast.type]?.crowd) {
+        if (lastSwing && lastSwing.enemy !== cast.enemy && now - lastSwing.tick < run.tuning.enemy.gap) {
+          fault('turns', cast.enemy, 'Swings of two shades too close together');
+        }
+        lastSwing = { tick: now, enemy: cast.enemy };
       }
       impacts.add(due.id);
     }

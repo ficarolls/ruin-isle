@@ -11,8 +11,19 @@ export const CROWD = ['husk', 'soldier'];
 // The husk is child-high; a soldier is a grown one of the same kind.
 const SIZE = { husk: 1.45, soldier: 2.05 };
 const FPS = 30;
-// Where in the Strike clip the claws land: the part before it plays over the warning, so they land on the game's tick.
-export const STRIKE = .47;
+// Each blow's clip, and where in it each swing lands (as measured by tools/husk.py, the moment its hand moves fastest):
+// the part before plays over the warning, so a swing lands on the game's tick. `limbs`: what lights up for each swing,
+// -1 the left arm, 1 the right arm and the soldier's blade, 2 both.
+export const BLOWS = {
+  claw: { clip: 'Claw', at: [.315], limbs: [1] },
+  flurry: { clip: 'Flurry', at: [.088, .579], limbs: [-1, 1] },
+  pounce: { clip: 'Pounce', at: [.471], limbs: [2] },
+  cleave: { clip: 'Cleave', at: [.261], limbs: [1] },
+  thrust: { clip: 'Thrust', at: [.213], limbs: [1] },
+  spin: { clip: 'Spin', at: [.333], limbs: [1] }
+};
+// Ticks before a swing lands that it glints (the sim sounds it then too: GLINT in enemies.js).
+const GLINT = 12;
 // The walk clip covers about this many metres a second: the feet keep pace with the ground.
 const STRIDE = 1.6;
 // The model looks down +X; the game's bodies look down +Z.
@@ -56,11 +67,19 @@ export function bake(file) {
   mixer.uncacheRoot(root);
   const texture = new THREE.DataTexture(data, bones * 3, rows, THREE.RGBAFormat, THREE.FloatType);
   texture.needsUpdate = true;
-  return { mesh, texture, clips, bones };
+  // Which arm each vertex follows most: that one lights up when it strikes.
+  const sideOf = skeleton.bones.map(b => /Left(Shoulder|Arm|ForeArm|Hand)/.test(b.name) ? -1 : /Right(Shoulder|Arm|ForeArm|Hand)/.test(b.name) ? 1 : 0);
+  const { skinIndex, skinWeight, color } = mesh.geometry.attributes, count = skinIndex.count;
+  const limb = new Float32Array(count), blade = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    limb[i] = sideOf[skinWeight.getX(i) >= skinWeight.getY(i) ? skinIndex.getX(i) : skinIndex.getY(i)];
+    blade[i] = color ? color.getX(i) : 0;
+  }
+  return { mesh, texture, clips, bones, limb, blade };
 }
 
 // GLSL: a pose is a clip moment between two baked frames, faded in from the moment the last clip stopped at.
-const ATTRIBUTES = 'attribute vec4 aFrames; attribute vec2 aBlend; attribute vec4 aLife; attribute vec4 skinIndex; attribute vec4 skinWeight;\n';
+const ATTRIBUTES = 'attribute vec4 aFrames; attribute vec2 aBlend; attribute vec4 aLife; attribute vec4 aLook; attribute vec4 skinIndex; attribute vec4 skinWeight; attribute float aLimb; attribute float aBlade;\n';
 export const SKIN_HEAD = /* glsl */`
 uniform highp sampler2D uBones;
 mat4 boneAt(float row, float bone) {
@@ -78,39 +97,66 @@ mat4 crowdPose() {
 // The same pose for the picture and for its shadow.
 export const SKIN = 'mat4 crowd = crowdPose();';
 const PLACE = 'transformed = (crowd * vec4(transformed, 1.)).xyz;';
+// Only a soldier carries the blade: on a husk its vertices fold away into one point.
+const BLADE = 'if (aBlade > .5 && aLook.x < .5) transformed = vec3(0.);';
 // A body that has burned away leaves no shadow.
-const SHADOW = SKIN + PLACE + ' transformed *= step(aLife.x, .55);';
+const SHADOW = SKIN + PLACE + BLADE + ' transformed *= step(aLife.x, .55);';
 
-const HEAD = 'varying vec4 vLife;\n';
+const HEAD = 'varying vec4 vLife; varying vec4 vLook; varying float vLimb; varying float vBlade;\n';
 // The picture: dark violet body, pale mask, magenta cracks and eyes. Here they become burnt wood, bone and violet fire.
 const ALBEDO = /* glsl */`
 vec3 tex = diffuseColor.rgb;
-float glowing = smoothstep(.2, .32, tex.b) * smoothstep(.15, .25, tex.b - tex.g);
-float mask = smoothstep(.2, .32, tex.g);
+float glowing = smoothstep(.2, .32, tex.b) * smoothstep(.15, .25, tex.b - tex.g) * (1. - vBlade);
+float mask = smoothstep(.2, .32, tex.g) * (1. - vBlade);
 diffuseColor.rgb = mix(tex * vec3(.42, .6, .55), vec3(.82, .78, .76) * clamp(tex.g / .37, .6, 1.1), mask);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .05, .3), glowing);
-glow = vec3(.9, .32, 2.) * glowing * (1.5 + .5 * sin(uTime * 4. + vLife.z * 6.2832)) * (1. + vLife.w);`;
+// The blade: black glass with a violet edge.
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .02, .05), vBlade);
+// The arm or blade that will strike, and the eyes, burn up through the warning; the glint flares just before it lands.
+float side = vLook.y, striking = side > 1.5 ? step(.5, abs(vLimb)) : step(.5, vLimb * side);
+float limbs = striking * vLook.z, glint = striking * vLook.w;
+glow = vec3(.9, .32, 2.) * glowing * (1.5 + .5 * sin(uTime * 4. + vLife.z * 6.2832)) * (1. + vLife.w * 2.5);
+glow += vec3(.75, .3, 1.7) * (limbs * (.55 + 1.6 * glowing + .9 * vBlade) + vBlade * .25);
+glow += vec3(1.6, 1.25, 2.4) * glint * glint * 2.2;`;
 const AFTER = /* glsl */`
-outgoingLight += vec3(.5, .22, 1.1) * pow(1. - max(dot(n, v), 0.), 2.5) * .45 * (1. - mask);
+// A shade that winds up burns at its edges, so it stands out of the crowd before its arm comes round.
+outgoingLight += vec3(.5, .22, 1.1) * pow(1. - max(dot(n, v), 0.), 2.) * (.4 + 2.2 * vLife.w) * (1. - mask);
 float gone = vnoise(vAt.xy * 7. + vAt.z * 5.); if (gone < vLife.x) discard;
 outgoingLight += vec3(.85, .38, 1.7) * smoothstep(vLife.x + .14, vLife.x, gone) * step(.001, vLife.x) * 2.;
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), vLife.y);`;
 
 /**
  * One shade's clip and how far into it (0 to 1) from its state in the run, written into `out`; false for the looping
- * walk and idle. A blow is one sweep of the Strike clip: the warning up to STRIKE, the landing and the recovery after it.
+ * walk and idle. A blow is one sweep of its clip: the warning up to its first swing, the swings, then the recovery.
  */
 function moment(e, t, out) {
-  const k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
+  const k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0, blow = BLOWS[e.move];
   switch (e.state) {
     case 'spawn': out.clip = 'Rise'; out.at = k; return true;
-    case 'tell': out.clip = 'Strike'; out.at = k * STRIKE; return true;
-    case 'strike': out.clip = 'Strike'; out.at = STRIKE; return true;
-    case 'recover': out.clip = 'Strike'; out.at = STRIKE + (1 - STRIKE) * k; return true;
     case 'flinch': out.clip = 'Hit'; out.at = k; return true;
     case 'dead': out.clip = 'Die'; out.at = Math.min(1, k * 1.6) * .8; return true;
-    default: return false;
   }
+  if (!blow || !['tell', 'strike', 'recover'].includes(e.state)) return false;
+  const first = blow.at[0], last = blow.at.at(-1);
+  out.clip = blow.clip;
+  out.at = e.state === 'tell' ? first * k : e.state === 'strike' ? first + (last - first) * k : last + (1 - last) * k;
+  return true;
+}
+
+/** How the striking limb burns, which one, and its glint, from the shade's pending swings: written into `out`. */
+function warning(e, run, mix, out) {
+  out.side = 0; out.burn = 0; out.glint = 0;
+  const blow = BLOWS[e.move];
+  if (!blow || e.state !== 'tell' && e.state !== 'strike') return;
+  // Marks that have landed leave the run: those still there are the swings to come, the nearest first.
+  let pending = 0, left = Infinity;
+  for (const mark of run.marks) if (mark.enemyId === e.id && !mark.done) {
+    pending++;
+    left = Math.min(left, mark.due - run.tick - mix);
+  }
+  out.side = blow.limbs[Math.min(Math.max(0, blow.at.length - pending), blow.limbs.length - 1)];
+  out.burn = e.state === 'tell' ? smoothstep(0, 1, Math.min(1, (e.stateTick + mix) / e.stateTicks * 1.4)) : 1;
+  out.glint = Math.max(0, 1 - Math.abs(left - GLINT) / 4);
 }
 
 /** The crowd for `count` bodies at most. update() reads run.enemies; nothing here changes the run. */
@@ -119,16 +165,19 @@ export function makeHorde(file, count, ground) {
   const geometry = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) geometry.setAttribute(name, source.getAttribute(name));
   geometry.setIndex(source.index);
-  const frames = new Float32Array(count * 4), blends = new Float32Array(count * 2), life = new Float32Array(count * 4);
-  const attributes = [['aFrames', frames, 4], ['aBlend', blends, 2], ['aLife', life, 4]].map(([name, array, size]) => {
+  const frames = new Float32Array(count * 4), blends = new Float32Array(count * 2), life = new Float32Array(count * 4), look = new Float32Array(count * 4);
+  const attributes = [['aFrames', frames, 4], ['aBlend', blends, 2], ['aLife', life, 4], ['aLook', look, 4]].map(([name, array, size]) => {
     const attribute = new THREE.InstancedBufferAttribute(array, size).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name, attribute);
     return attribute;
   });
   const uniforms = { uBones: { value: baked.texture } };
+  geometry.setAttribute('aLimb', new THREE.BufferAttribute(baked.limb, 1));
+  geometry.setAttribute('aBlade', new THREE.BufferAttribute(baked.blade, 1));
   const material = toon({
     key: 'horde', map: baked.mesh.material.map, head: HEAD, vertexHead: ATTRIBUTES + SKIN_HEAD, uniforms,
-    normal: SKIN + ' objectNormal = mat3(crowd) * objectNormal;', vertex: PLACE + ' vLife = aLife;', albedo: ALBEDO, after: AFTER
+    normal: SKIN + ' objectNormal = mat3(crowd) * objectNormal;',
+    vertex: PLACE + BLADE + ' vLife = aLife; vLook = aLook; vLimb = aLimb; vBlade = aBlade;', albedo: ALBEDO, after: AFTER
   });
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.customDepthMaterial = depth({ key: 'horde', vertexHead: ATTRIBUTES + SKIN_HEAD, vertex: SHADOW, uniforms });
@@ -141,7 +190,7 @@ export function makeHorde(file, count, ground) {
 
   const shown = new Map(), matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const at = new THREE.Vector3(), scale = new THREE.Vector3();
-  const once = { clip: '', at: 0 };
+  const once = { clip: '', at: 0 }, cue = { side: 0, burn: 0, glint: 0 };
   /** Writes the two baked frames round a moment of a clip, and how far between them, into slot n. */
   function place(n, name, seconds, loop, s) {
     const clip = clips[name], span = clip.frames - 1, f = Math.max(0, seconds) * FPS;
@@ -184,7 +233,12 @@ export function makeHorde(file, count, ground) {
         life[n * 4] = e.state === 'dead' ? smoothstep(.35, 1, k) * 1.05 : 0;
         life[n * 4 + 1] = s.flash;
         life[n * 4 + 2] = s.phase;
-        life[n * 4 + 3] = e.state === 'tell' ? .8 * Math.min(1, k * 2) : 0;
+        warning(e, run, mix, cue);
+        life[n * 4 + 3] = cue.burn;
+        look[n * 4] = e.type === 'soldier' ? 1 : 0;
+        look[n * 4 + 1] = cue.side;
+        look[n * 4 + 2] = cue.burn;
+        look[n * 4 + 3] = cue.glint;
         n++;
       }
       for (const [id, s] of shown) if (s.tick !== run.tick) shown.delete(id);

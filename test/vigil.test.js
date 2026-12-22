@@ -70,7 +70,7 @@ test('a husk falls to one blow of the burning sword, a soldier to the whole chai
   for (const [type, strikes] of [['husk', 1], ['soldier', 3]]) {
     const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
     run.enemies = [];
-    run.story.waveEnd = Infinity;
+    run.story.waveEnd = 1e9;
     placeHero(run, 0, 4);
     const e = addEnemy(run, type, { x: 0, z: 2.6 }, 'move', []);
     e.avoidUntil = Infinity;                                 // it never strikes back (it steps aside instead)

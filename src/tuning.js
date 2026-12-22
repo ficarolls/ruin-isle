@@ -13,9 +13,24 @@ export const TUNING = {
   raider: { hp: 40, radius: .45, speed: 3.5, range: 2.1, tell: 57, reach: 2, arc: 100, recover: 48 },
   shade: { hp: 250, radius: .45, speed: 3.5, range: 2.1, tell: 57, reach: 2, arc: 100, recover: 48, leash: 9.55 },
   // The vigil's crowd: a husk falls to one blow of a burning sword, a soldier holds two and falls to the third.
-  // Those not striking keep a ring of `ring` metres round the hero and circle it.
-  husk: { hp: 20, radius: .4, speed: 4, range: 1.9, tell: 50, reach: 1.7, arc: 100, recover: 44, crowd: true, ring: [3, 5] },
-  soldier: { hp: 70, radius: .55, speed: 3.4, range: 2.3, tell: 58, reach: 2.3, arc: 120, recover: 50, crowd: true, ring: [3.4, 5] },
+  // Those not striking keep a ring of `ring` metres round the hero and circle it. Each blow: the distances it is
+  // chosen at, its warning (one time a swing), its shape and its harm (see `harm`). Decision 17 of the last-keeper design.
+  husk: { hp: 20, radius: .4, speed: 4, range: 4.6, recover: 44, crowd: true, ring: [3, 5], attacks: {
+    claw: { near: 0, far: 1.9, times: [56], kind: 'sector', reach: 1.7, arc: 100, harm: 'light' },
+    flurry: { near: 0, far: 1.9, times: [58, 74], kind: 'sector', reach: 1.7, arc: 90, turns: [-40, 40], harm: 'light' },
+    pounce: { near: 2.6, far: 4.6, times: [54], kind: 'circle', reach: .9, leap: 22, harm: 'medium' }
+  } },
+  soldier: { hp: 70, radius: .55, speed: 3.4, range: 4.6, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
+    cleave: { near: 0, far: 2.3, times: [58], kind: 'sector', reach: 2.3, arc: 120, harm: 'heavy' },
+    thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium' },
+    spin: { near: 0, far: 2.3, times: [62], kind: 'circle', reach: 2.3, around: true, harm: 'heavy' }
+  } },
+  // What a blow with a harm does where nobody dies: how far it throws the hero, how long he cannot walk (`still`) or
+  // act at all (`down`), and how many fourteenths of the Dawn's charge he loses.
+  harm: {
+    light: { push: .25, still: 10, charge: 1 }, medium: { push: 1.1, still: 16, charge: 2 },
+    heavy: { push: 2, still: 22, charge: 4 }, crush: { push: .6, down: 40, charge: 7 }
+  },
   tusker: { hp: 50, radius: .6, speed: 3, range: 3.7, tell: 54, reach: 8, width: .65, charge: 11, crash: 72, recover: 48 },
   warden: {
     hp: 420, radius: .85, speed: 2.2, wake: 110, recover: 36, tired: 132, vulnerable: 1.5,

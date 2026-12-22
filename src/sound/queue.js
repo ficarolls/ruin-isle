@@ -7,7 +7,7 @@ import { randomFrom, render, runSteps, releaseNoise } from './synth.js';
 const early = ['move', 'confirm', 'swing0', 'swing1', 'swing2', 'hitBlob', 'hitRaider', 'hitStone',
   'hitWarden', 'hitSmall', 'hitBig', 'shadeHit', 'jump', 'land', 'landHard'];
 const core = new Map(early.map((name, i) => [name, i]));
-const temple = /^(tell|strike|shade|shadow|thunder|slam|sweep|last|fire)|^(burn|crumble|door|rise|broken|dark|sea)$/;
+const temple = /^(tell|strike|shade|shadow|thunder|slam|sweep|last|fire|glint)|^(burn|crumble|door|rise|broken|dark|sea)$/;
 const meadow = new Set(['swingCut', 'bushCut', 'kill', 'hurt', 'down', 'heal', 'heartDrop', 'heartTake', 'ward', 'seeker', 'stone', 'crash', 'mirror', 'fedEye', 'fed',
   'solved', 'gate', 'grind', 'chest', 'card', 'gust', 'waveClear', 'wake', 'tired', 'light', 'start']);
 // The meadow's birds and fish: two small recordings, fetched right after the enemies' warnings (a fight

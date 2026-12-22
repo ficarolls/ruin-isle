@@ -34,6 +34,8 @@ function spots(run, count) {
 function startWave(run, index, events) {
   const { story, tuning } = run, size = tuning.vigil.waves[index - 1], count = size.husk + size.soldier;
   Object.assign(story, { wave: index, waveAt: null, waveEnd: run.tick + tuning.vigil.wave });
+  // The Dawn is full for the last wave, whatever the shades took before.
+  if (index === tuning.vigil.waves.length) story.charge = 1;
   // Soldiers stand apart on the outer ring, so they come at the hero from different sides.
   const points = spots(run, count), outer = Math.min(points.length, 12);
   const soldiers = new Set(Array.from({ length: size.soldier }, (_, i) => Math.floor((i + .25) * outer / size.soldier)));
@@ -95,7 +97,8 @@ function update(run, events) {
 
 export const vigil = {
   name: 'vigil', steps, prologue: true, unfinished: true,
-  rules: { jump: true, hearts: false, fire: true, push: 1.1 }, ...ground, start, setup, update,
+  // tells: 'body': the marks of a blow stay in the rules, the picture shows them on the foe and not on the ground.
+  rules: { jump: true, hearts: false, fire: true, push: 1.1, tells: 'body' }, ...ground, start, setup, update,
   // No card can be won here, and nothing of it is saved.
   kept: ({ cards }) => cards.length ? null : {}
 };

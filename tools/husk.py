@@ -22,17 +22,26 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 HUSK, UAL1, UAL2, OUT = sys.argv[sys.argv.index('--') + 1:][:4]
-TRIANGLES, PICTURE = 1450, 256
+TRIANGLES, PICTURE = 1410, 256
 
-# role: (library, clip, first frame, last frame or None)
+# role: segments of (library, clip), played one after the other. The six blows are decision 17 of the last-keeper
+# design: three of the husk (claw, flurry, pounce) and three of the soldier (cleave, thrust, spin), each its own motion.
 ROLES = {
-    'Idle': ('ual2', 'Zombie_Idle_Loop', 0, None),
-    'Walk': ('ual2', 'Zombie_Walk_Fwd_Loop', 0, None),
-    'Strike': ('ual2', 'Zombie_Scratch', 0, None),
-    'Hit': ('ual1', 'Hit_Chest', 0, None),
-    'Die': ('ual1', 'Death01', 0, None),
-    'Rise': ('ual2', 'LayToIdle', 0, None),
+    'Idle': [('ual2', 'Zombie_Idle_Loop')],
+    'Walk': [('ual2', 'Zombie_Walk_Fwd_Loop')],
+    'Hit': [('ual1', 'Hit_Chest')],
+    'Die': [('ual1', 'Death01')],
+    'Rise': [('ual2', 'LayToIdle')],
+    'Claw': [('ual2', 'Zombie_Scratch')],
+    'Flurry': [('ual2', 'Punch_Jab'), ('ual2', 'Punch_Cross')],
+    'Pounce': [('ual2', 'NinjaJump_Start'), ('ual2', 'NinjaJump_Land')],
+    'Cleave': [('ual2', 'Sword_Attack')],
+    'Thrust': [('ual2', 'Sword_Dash')],
+    'Spin': [('ual2', 'Sword_Regular_C')],
 }
+BLOWS = ('Claw', 'Flurry', 'Pounce', 'Cleave', 'Thrust', 'Spin')
+# The soldier's blade grows out of its right hand: this long in the husk's own size (it is about 0.94 tall).
+BLADE = .46
 
 M = 'mixamorig:'
 BONES = {'pelvis': 'Hips', 'spine_01': 'Spine', 'spine_02': 'Spine1', 'spine_03': 'Spine2', 'neck_01': 'Neck', 'Head': 'Head'}
@@ -145,6 +154,61 @@ bpy.ops.object.modifier_apply(modifier='Fewer')
 bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=2)
 bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
 bpy.ops.object.shade_smooth()
+
+
+def grow_blade():
+    """The soldier's jagged blade, joined into the body and bound to the right hand alone. Its vertices carry Blade = 1:
+    the game shows it on soldiers only."""
+    import bmesh
+    hand = husk.data.bones[M + 'RightHand']
+    head, along = husk.matrix_world @ hand.head_local, (husk.matrix_world.to_3x3() @ (hand.tail_local - hand.head_local)).normalized()
+    side = along.cross(Vector((0, 0, 1)))
+    if side.length < 1e-4:
+        side = along.cross(Vector((1, 0, 0)))
+    side.normalize()
+    flat = along.cross(side).normalized()
+    mesh = bpy.data.meshes.new('Blade')
+    bm = bmesh.new()
+    # A spine down the middle and a jagged edge on each side, thin across.
+    points = [(0, 0), (.12, .055), (.2, .03), (.32, .05), (.42, .02), (1, 0), (.42, -.03), (.3, -.06), (.18, -.035), (.08, -.05)]
+    ring = []
+    for t, w in points:
+        p = head + along * (t * BLADE) + side * (w * BLADE * 4)
+        ring.append((bm.verts.new(p + flat * .012), bm.verts.new(p - flat * .012)))
+    n = len(ring)
+    top = bm.faces.new([a for a, _ in ring])
+    bottom = bm.faces.new([b for _, b in reversed(ring)])
+    for i in range(n):
+        a0, b0 = ring[i]
+        a1, b1 = ring[(i + 1) % n]
+        bm.faces.new([a0, a1, b1, b0])
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(mesh)
+    bm.free()
+    blade = bpy.data.objects.new('Blade', mesh)
+    scene.collection.objects.link(blade)
+    group = blade.vertex_groups.new(name=M + 'RightHand')
+    group.add(list(range(len(mesh.vertices))), 1.0, 'REPLACE')
+    blade.data.materials.append(body.data.materials[0])
+    # The blade takes a texel of the burnt body; the game paints it itself.
+    uv_at = min(body.data.loops, key=lambda l: (body.matrix_world @ body.data.vertices[l.vertex_index].co - head).length)
+    uv = body.data.uv_layers.active.data[uv_at.index].uv.copy()
+    layer = mesh.uv_layers.new(name=body.data.uv_layers.active.name)
+    for loop in layer.data:
+        loop.uv = uv
+    for o, value in ((body, 0.0), (blade, 1.0)):
+        colors = o.data.color_attributes.new('Blade', 'FLOAT_COLOR', 'POINT')
+        for c in colors.data:
+            c.color = (value, value, value, 1)
+    bpy.ops.object.select_all(action='DESELECT')
+    blade.select_set(True)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    body.data.color_attributes.active_color = body.data.color_attributes['Blade']
+
+
+grow_blade()
 print('TRIANGLES', sum(len(p.vertices) - 2 for p in body.data.polygons), 'from', faces)
 
 # ---------------------------------------------------------------- motions, moved bone by bone as in tools/hero.py
@@ -186,6 +250,9 @@ husk.animation_data_create()
 
 
 def use(key, clip):
+    # A clip named in the wrong library is taken from the other one.
+    if not any(a.name == clip for a in libraries[key][1]):
+        key = next(k for k, (_, actions) in libraries.items() if any(a.name == clip for a in actions))
     src, actions = libraries[key]
     source = next(a for a in actions if a.name == clip)
     src.animation_data_create()
@@ -195,11 +262,12 @@ def use(key, clip):
     return src, source
 
 
-def bases(key, src, f):
-    """Each husk bone's turn against its parent, and the hips' shift, at frame f of the source clip."""
+def bases(key, src, f, world=None):
+    """Each husk bone's turn against its parent, and the hips' shift, at frame f of the source clip. `world`, if given,
+    receives each bone's place in the figure's frame."""
     plan, pelvis_rest, scale = plans[key]
     scene.frame_set(f)
-    world, out = {}, {}
+    world, out = {} if world is None else world, {}
     for name in order:
         parent = world.get(husk.data.bones[name].parent.name) if husk.data.bones[name].parent else Matrix.Identity(4)
         place = parent @ rest_rel[name]
@@ -218,29 +286,43 @@ def bases(key, src, f):
     return out
 
 
-made = []
-for role, (key, clip, first, last_frame) in ROLES.items():
-    src, source = use(key, clip)
-    start, end = (int(round(v)) for v in source.frame_range)
-    start, end = max(start, first), end if last_frame is None else last_frame
+made, contacts = [], {}
+for role, segments in ROLES.items():
     action = bpy.data.actions.new(role)
     husk.animation_data.action = action
-    last = {}
-    for f in range(start, end + 1):
-        now = bases(key, src, f)
-        for name in order:
-            pb = husk.pose.bones[name]
-            q = now[name].to_quaternion()
-            if name in last:
-                q.make_compatible(last[name])
-            last[name] = q
-            pb.rotation_quaternion = q
-            pb.keyframe_insert('rotation_quaternion', frame=f - start)
-            if name == M + 'Hips':
-                pb.location = now[name].translation
-                pb.keyframe_insert('location', frame=f - start)
+    last, frame, hands, ends = {}, 0, [], []
+    for key, clip in segments:
+        src, source = use(key, clip)
+        key = next(k for k, (arm, _) in libraries.items() if arm == src)
+        start, end = (int(round(v)) for v in source.frame_range)
+        for f in range(start, end + 1):
+            world = {}
+            now = bases(key, src, f, world)
+            hands.append(tuple(world[M + side + 'Hand'].translation.copy() for side in ('Left', 'Right')))
+            for name in order:
+                pb = husk.pose.bones[name]
+                q = now[name].to_quaternion()
+                if name in last:
+                    q.make_compatible(last[name])
+                last[name] = q
+                pb.rotation_quaternion = q
+                pb.keyframe_insert('rotation_quaternion', frame=frame)
+                if name == M + 'Hips':
+                    pb.location = now[name].translation
+                    pb.keyframe_insert('location', frame=frame)
+            frame += 1
+        ends.append(frame)
+    if role in BLOWS:
+        # The moment a swing lands: where the faster hand moves fastest, one a segment (the flurry has two).
+        found, begin = [], 0
+        for stop in ends:
+            speed = [max((hands[i][s] - hands[i - 1][s]).length for s in (0, 1)) for i in range(begin + 1, stop)]
+            found.append(round((begin + 1 + speed.index(max(speed))) / max(1, frame - 1), 3))
+            begin = stop
+        contacts[role] = found
     made.append(action)
-    print('ROLE', role, clip, end - start + 1, 'frames')
+    print('ROLE', role, '+'.join(c for _, c in segments), frame, 'frames')
+print('CONTACTS', json.dumps(contacts))
 
 for key, (src, actions) in libraries.items():
     for child in list(src.children_recursive):
@@ -258,7 +340,8 @@ for image in bpy.data.images:
         image.scale(PICTURE, PICTURE)
 
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animation_mode='ACTIONS', export_force_sampling=True,
-                          export_image_format='JPEG', export_jpeg_quality=85, export_apply=False, export_yup=True)
+                          export_image_format='JPEG', export_jpeg_quality=85, export_apply=False, export_yup=True,
+                          export_vertex_color='ACTIVE')
 
 
 def keep_moving_channels(path):
@@ -283,6 +366,6 @@ def keep_moving_channels(path):
 
 
 keep_moving_channels(OUT)
-for step in (['resample', '--tolerance', '0.0005'], ['quantize'], ['prune']):
+for step in (['resample', '--tolerance', '0.002'], ['quantize'], ['prune']):
     subprocess.run(f'npx --yes @gltf-transform/cli@4 {step[0]} "{OUT}" "{OUT}" ' + ' '.join(step[1:]), shell=True, check=True)
 print('WROTE', OUT)

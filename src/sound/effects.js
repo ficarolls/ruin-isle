@@ -342,8 +342,16 @@ Object.assign(RECIPES, {
   shadowTell0: growl(96, .6), shadowTell1: growl(70, .8), shadowTell2: growl(130, .6, .26), shadowTell3: growl(110, .9, .3), shadowTell4: growl(58, 1.2),
   shadowFire: low(1.2, function* (_, s) { s.hush(420, 1300, .7, 0, .6, 1.15, .08); yield; s.hush(180, 90, .8, 0, .4, 1.1, .05, 'lowpass'); }),
   shadowPillar: low(.8, function* (_, s) { s.thud(0, 66, .5, .7); yield; s.hush(300, 1500, .7, 0, .42, .7, .03); }),
-  shadowStep0: stomp(72), shadowStep1: stomp(64), shadowHurt0: growl(150, .4, .3), shadowHurt1: growl(132, .5, .3), shadowTired: growl(52, 1.1, .2)
+  shadowStep0: stomp(72), shadowStep1: stomp(64), shadowHurt0: growl(150, .4, .3), shadowHurt1: growl(132, .5, .3), shadowTired: growl(52, 1.1, .2),
+  // The crowd's glints: each blow of the vigil sounds its own way a moment before it lands, from the side it comes.
+  glintClaw: effect(.16, function* (_, s) { s.hush(2600, 5200, 2.2, 0, .3, .14, .004); }),
+  glintFlurry: effect(.16, function* (_, s) { s.tone('triangle', 900, 1250, 0, .12, .06, .002); s.tone('triangle', 1150, 1500, .07, .12, .07, .002); }),
+  glintPounce: low(.3, function* (_, s) { s.tone('sine', 170, 320, 0, .22, .26, .02); yield; s.hush(500, 1800, 1, .05, .22, .24, .03); }),
+  glintCleave: effect(.26, function* (_, s) { s.tone('triangle', 1320, 1180, 0, .16, .24, .002); s.tone('sine', 660, 590, 0, .1, .22, .002); }),
+  glintThrust: effect(.2, function* (_, s) { s.hush(1400, 6200, 3, 0, .3, .18, .01); }),
+  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .05); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); })
 });
+const glints = { claw: 'glintClaw', flurry: 'glintFlurry', pounce: 'glintPounce', cleave: 'glintCleave', thrust: 'glintThrust', spin: 'glintSpin' };
 
 const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCut'], [name, 'fireSwing'], [name, 'swingCut', 'fireSwing']]);
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
@@ -393,6 +401,7 @@ export const SOUNDS = {
   tired: sound(e => e.enemyType === 'shadow' ? 'shadowTired' : 'tired'), wake: fixed('wake'), ward: fixed('ward', 3),
   wave: null, // Each wave opens with enemy warnings.
   horde: null, // So does each wave of the vigil's crowd.
+  glint: sound(e => glints[e.move] ?? glints.claw, 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   windup: null, // The audible blade starts with the swing.

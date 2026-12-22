@@ -213,6 +213,9 @@ function endDash(run, interrupted = false) {
 function moveHero(run, input, events) {
   const { hero, tuning, buffer } = run;
   if (hero.state === 'held' || hero.state === 'fallen') return false;
+  // A harm holds the hero: a stagger stops his feet, a knock-down every press too.
+  if (hero.still > run.tick) input = { ...input, x: 0, z: 0 };
+  if (hero.floored > run.tick) dropPresses(run);
   const size = Math.hypot(input.x ?? 0, input.z ?? 0), scale = Math.max(1, size);
   const x = (input.x ?? 0) / scale, z = (input.z ?? 0) / scale;
   let firstActive = false, next = 0;
@@ -421,8 +424,20 @@ function hurt(run, e, mark, events) {
     dropPresses(run);
     endDash(run, true);
   }
-  // The scripted throw moves the hero from the point of impact.
-  if (!mark.forced) groundOf(run).slide(hero, push.fx * rules.push, push.fz * rules.push, tuning.hero.radius, run.gates, run.solids);
+  // A blow with a harm (the prologue's crowd) throws as far as its weight says, holds the hero a moment and takes
+  // fourteenths of the Dawn's charge; any other throws the place's own distance. The scripted throw moves him itself.
+  const harm = mark.harm ? tuning.harm[mark.harm] : null;
+  if (harm) {
+    hero.still = run.tick + (harm.down ?? harm.still);
+    if (harm.down) {
+      hero.floored = run.tick + harm.down;
+      dropPresses(run);
+    }
+    if (typeof run.story.charge === 'number') run.story.charge = Math.max(0, run.story.charge - harm.charge / 14);
+    events.at(-1).harm = mark.harm;
+  }
+  const throws = harm ? harm.push : rules.push;
+  if (!mark.forced) groundOf(run).slide(hero, push.fx * throws, push.fz * throws, tuning.hero.radius, run.gates, run.solids);
   if (!hero.hearts) down(run, events);
   return true;
 }

@@ -3,7 +3,10 @@ import { box, circle, makeGround } from '../../geometry.js';
 // The vigil: a long bridge from the south, a round square over the clouds, the old temple beyond it to the north.
 // Plane x/z, y up, 1 unit is about 1 m; north is -z. The picture and the camera take their sizes from here.
 export const SQUARE = { x: 0, z: 0, r: 15 };
-export const BRIDGE = { half: 4, south: 74, north: SQUARE.z + SQUARE.r - 1 };
+// The bridge's box reaches the square's middle, so no corner of it stands loose inside the square.
+export const BRIDGE = { half: 4, south: 74, north: SQUARE.z };
+// Where the bridge leaves the square's edge: its walls and deck start here.
+BRIDGE.foot = SQUARE.z + Math.sqrt(SQUARE.r ** 2 - BRIDGE.half ** 2);
 export const SPOTS = {
   bridge: { x: 0, z: 66 },
   door: { x: 0, z: SQUARE.z - SQUARE.r }

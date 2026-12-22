@@ -53,7 +53,7 @@ export async function build(kit, _files, breathe) {
     if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < gap) continue;            // the bridge comes in from the south
     posts.push([x, z, a]);
   }
-  for (let z = BRIDGE.north + 1; z < BRIDGE.south; z += 2.2) for (const x of [-BRIDGE.half - .4, BRIDGE.half + .4]) posts.push([x, z, 0]);
+  for (let z = BRIDGE.foot + 1; z < BRIDGE.south; z += 2.2) for (const x of [-BRIDGE.half - .4, BRIDGE.half + .4]) posts.push([x, z, 0]);
   const post = new THREE.BoxGeometry(.5, 1.1, .5).translate(0, .55, 0), place = new THREE.Matrix4();
   const postMesh = new THREE.InstancedMesh(post, rock, posts.length);
   posts.forEach(([x, z, a], i) => postMesh.setMatrixAt(i, place.makeRotationY(a).setPosition(x, 0, z)));
@@ -62,10 +62,10 @@ export async function build(kit, _files, breathe) {
   postMesh.frustumCulled = false;
   const rail = new THREE.TorusGeometry(SQUARE.r + .5, .2, 6, 96, Math.PI * 2 - gap * 2).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 - gap);   // the opening faces south, to the bridge
   rails.push(rail.translate(SQUARE.x, 1.15, SQUARE.z));
-  for (const x of [-BRIDGE.half - .4, BRIDGE.half + .4]) rails.push(new THREE.BoxGeometry(.5, .3, BRIDGE.south - BRIDGE.north).translate(x, 1.15, (BRIDGE.south + BRIDGE.north) / 2));
+  for (const x of [-BRIDGE.half - .4, BRIDGE.half + .4]) rails.push(new THREE.BoxGeometry(.5, .3, BRIDGE.south - BRIDGE.foot).translate(x, 1.15, (BRIDGE.south + BRIDGE.foot) / 2));
   const railMesh = new THREE.Mesh(mergeGeometries(rails), rock);
   railMesh.castShadow = railMesh.receiveShadow = true;
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(BRIDGE.half * 2 + 1.4, 1.2, BRIDGE.south - BRIDGE.north).translate(0, -.6, (BRIDGE.south + BRIDGE.north) / 2), paving);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(BRIDGE.half * 2 + 1.4, 1.2, BRIDGE.south - BRIDGE.foot + 1).translate(0, -.6, (BRIDGE.south + BRIDGE.foot - 1) / 2), paving);
   deck.receiveShadow = true;
   // Under the square the stone goes down into the clouds.
   const base = new THREE.Mesh(new THREE.CylinderGeometry(SQUARE.r + 1.2, SQUARE.r - 3, 14, 48, 1, true).translate(SQUARE.x, -7, SQUARE.z), rock);
