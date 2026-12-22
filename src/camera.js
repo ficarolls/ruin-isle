@@ -13,6 +13,7 @@ export function createCamera() {
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
+  const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
@@ -39,6 +40,7 @@ export function createCamera() {
       spread = foe = squeeze = vista = 0;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
+      blend.king = blend.guardian = 0;
       shot.on = 0;
       shot.free = false;
     },
@@ -107,7 +109,28 @@ export function createCamera() {
       look.copy(pivot);
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6;
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10;
-      lens = place.follow?.(run, yaw, camera.position, look, portrait, lens) ?? lens;
+      if (place.follow) {
+        heroAt.set(x, y, z);
+        place.followTarget?.(run, heroAt, target);
+        blend.king = ease(blend.king, target.king, 6, dt);
+        blend.guardian = ease(blend.guardian, target.guardian, 6, dt);
+        lens = place.follow(run, yaw, camera.position, look, portrait, lens, heroAt, blend);
+        // The stage's target is still subject to walls, floor and the parapet.
+        offset.subVectors(camera.position, pivot);
+        const distance = offset.length(), horizontal = Math.hypot(offset.x, offset.z);
+        if (distance > 0 && horizontal > 0) {
+          const room = place.room(pivot.x, pivot.z, offset.x / horizontal, offset.z / horizontal, horizontal + .45, run);
+          offset.divideScalar(distance);
+          const allowed = Math.min(distance, Math.max(.15, (room - .35) * distance / horizontal));
+          camera.position.copy(pivot).addScaledVector(offset, place.clip(pivot, offset, allowed, run));
+          // When pushed close to an edge, aim nearer to the Keeper so he stays within the lens.
+          if (allowed < distance * .65) {
+            // The rail may leave only centimetres behind the hero. Lift the eye within the same room.
+            camera.position.y += Math.min(4, (distance - allowed) * .6);
+            look.lerp(pivot, .7 * (1 - allowed / distance));
+          }
+        }
+      }
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);

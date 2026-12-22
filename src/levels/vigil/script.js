@@ -19,7 +19,8 @@ function fresh(step) {
     charge: 0, pillars: POWERS.map(() => spent ? 0 : 1),
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
-    guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null }, lossAt: null
+    guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
+    lossAt: null, wakeAt: null
   };
 }
 
@@ -85,8 +86,7 @@ function wakeKing(run, events) {
   const spec = specOf(run), home = { x: SPOTS.door.x, z: SPOTS.door.z + 3 };
   // Its feet must clear the edge when the waking body becomes solid.
   const at = { x: SPOTS.door.x, z: SPOTS.door.z + spec.radius + .15 };
-  const enemy = addEnemy(run, 'shadow', at, 'wake', events, { leashed: true, home });
-  events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+  addEnemy(run, 'shadow', at, 'wake', events, { leashed: true, home });
 }
 
 /** Takes back the blow in flight, with the glint it may have given this very tick. */
@@ -106,6 +106,9 @@ function holdKeeper(run) {
 function finishGuardian(run, enemy, events, auto) {
   cancel(run, enemy, events);
   pose(enemy, 'finish', run.tuning.colossus.finish);
+  run.story.guardian.from = { ...position(run.hero), y: run.hero.y };
+  run.story.guardian.landing = { x: SQUARE.x + (GUARDIAN.x - SQUARE.x) * (SQUARE.r - 1.4) / distance(GUARDIAN, SQUARE),
+    z: SQUARE.z + (GUARDIAN.z - SQUARE.z) * (SQUARE.r - 1.4) / distance(GUARDIAN, SQUARE) };
   holdKeeper(run);
   run.freeze = 0;
   events.push({ type: 'finish', id: enemy.id, enemyType: enemy.type, ...position(enemy), ...(auto ? { auto: true } : {}) });
@@ -118,6 +121,9 @@ function guardianFight(run, events) {
     holdKeeper(run);
     if (enemy.stateTick < spec.finish) return;
     enemy.hp = 0;
+    guardian.facing = { fx: enemy.fx, fz: enemy.fz };
+    const { x, z } = guardian.landing;
+    Object.assign(run.hero, { x, z, px: x, pz: z, y: ground.height(x, z), py: ground.height(x, z), air: 0, vx: 0, vy: 0, vz: 0, safe: { x, z } });
     pose(enemy, 'dead', run.tuning.enemy.corpse);
     events.push({ type: 'felled', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
     run.hero.still = run.hero.locked = run.tick;
@@ -162,13 +168,16 @@ function losePower(run, enemy, index, events) {
   take(run, POWERS[index], index, events);
   story.lossAt = run.tick;
   if (index === POWERS.length - 1) {
-    // A real second of stillness: both bodies and any warning wait on the same tick.
-    run.freeze = Math.max(run.freeze, 60);
+    cancel(run, enemy, events);
+    pose(enemy, 'still', spec.still);
+    holdKeeper(run);
+    events.push({ type: 'still', id: enemy.id });
     return;
   }
   if (index !== 0) return;
   cancel(run, enemy, events);
   pose(enemy, 'catch', spec.catch);
+  holdKeeper(run);
   events.push({ type: 'catch', id: enemy.id, ...position(enemy) });
 }
 
@@ -183,18 +192,32 @@ function finalBlow(run, enemy, events) {
 function kingFight(run, events) {
   const { story } = run, spec = specOf(run), enemy = run.enemies.find(e => e.type === 'shadow');
   if (!enemy) return;
+  if (enemy.state === 'wake' && story.wakeAt === null) {
+    if (distance(run.hero, SPOTS.door) > 25 && run.stepTick < 480) {
+      enemy.stateTick = 0;
+      return;
+    }
+    story.wakeAt = run.tick;
+    enemy.stateTick = 0;
+    events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+  }
   const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
   if (last) return endKing(run, enemy, 'lost', last, events);
   if (events.some(e => e.type === 'tell' && e.id === enemy.id && e.move === 'last')) run.pace = spec.last.pace;
 
   for (const [i, name] of POWERS.entries()) if (!story.powers[name]) story.pillars[i] = Math.max(0, story.pillars[i] - 1 / spec.fade);
+  if (enemy.state === 'catch' || enemy.state === 'still') {
+    const duration = enemy.state === 'catch' ? spec.catch : spec.still;
+    if (story.lossAt === null || run.tick - story.lossAt < duration) { holdKeeper(run); return; }
+    pose(enemy, 'move', 0);
+  }
   const index = POWERS.findIndex(name => story.powers[name]);
   const hurt = events.some(e => e.type === 'hurt' && e.by === 'shadow');
   const hit = events.some(e => e.type === 'hit' && e.id === enemy.id);
   if (enemy.state === 'kneel' && hit) return endKing(run, enemy, 'won', enemy, events);
   if (index !== -1 && (story.lossAt === null || run.tick - story.lossAt >= spec.gap)) {
     const reached = enemy.hp <= enemy.maxHp * spec.thresholds[index];
-    const due = (story.lossAt === null ? run.stepTick : run.tick - story.lossAt) >= spec.loss;
+    const due = (story.lossAt === null ? story.wakeAt === null ? run.stepTick : run.tick - story.wakeAt : run.tick - story.lossAt) >= spec.loss;
     // Damage has already run, then the King's impacts. A passed threshold remains due after the gap.
     if (reached || hurt || due) losePower(run, enemy, index, events);
   }
@@ -207,7 +230,7 @@ function kingFight(run, events) {
     finalBlow(run, enemy, events);
     return;
   }
-  if (enemy.state === 'catch' || enemy.move === 'last' && enemy.state === 'tell') return;
+  if (enemy.state === 'catch' || enemy.state === 'still' || enemy.move === 'last' && enemy.state === 'tell') return;
   const half = enemy.phase === 1 && enemy.hp <= enemy.maxHp / 2, down = enemy.phase > 1 && enemy.hp <= 1;
   if (!half && !down) return;
   cancel(run, enemy, events);

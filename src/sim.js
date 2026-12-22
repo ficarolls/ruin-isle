@@ -486,7 +486,7 @@ function moveContact(run, firstActive, events) {
     hit.killed = !e.hp;
     run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {
-      if (e.hp && !['roar', 'catch', 'finish', 'kneel'].includes(e.state)) {
+      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
         release(run, e);
         Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null, airy: false });

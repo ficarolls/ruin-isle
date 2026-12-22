@@ -426,12 +426,12 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
       let gone = 0, lift = 0, turn = 0, hot = .62, left = 0, right = 0, mouth = 0, heart = .62, trail = false, smoky = false, drag = moved * .012;
       const after = state === 'tell' ? 0 : (state === 'strike' ? t : t) / 60;    // seconds since the blow landed
       if (state === 'wake') {
-        const rising = run.level === 'vigil' ? clamp((t - (run.story.guardian.kneelAt !== null ? 90 : 0)) / 120, 0, 1) : k;
+        const rising = k;
         if (run.level === 'vigil' && rising === 1) play('Idle', (t / 60 / 2.6) % 1, .3);
         else play('Rise', rising);
         if (k > .80 && !told && dt > 0) { told = true; cue({ type: 'bellow', x: e.x, z: e.z }); }
-        gone = .96 * (1 - smoothstep(.02, .42, rising));
-        hot = smoothstep(.12, .34, rising) * .35 + swell(.76, .82, .92, 1, rising) * 1.2 + smoothstep(.5, .8, rising) * .3;
+        gone = run.level === 'vigil' && run.story.wakeAt === null ? 1 : .96 * (1 - smoothstep(.02, .42, rising));
+        hot = smoothstep(run.level === 'vigil' ? .12 : .16, .34, rising) * .35 + swell(.76, .82, .92, 1, rising) * 1.2 + smoothstep(.5, .8, rising) * .3;
         heart = run.level === 'vigil' ? Math.max(hot, .46 * smoothstep(.03, .22, rising) * (1 - smoothstep(.72, 1, rising))) : hot;
       } else if (blow && (state !== 'tired' || after < long * (1 - STRIKE) * .72)) {
         // Before the blow the clip follows the warning; after it, its own time.
@@ -470,6 +470,9 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
       } else if (state === 'catch') {
         play('Back', .25 + .20 * smoothstep(0, .35, k), .08);
         right = hot = swell(0, .25, .72, 1, k) * 1.5;
+      } else if (state === 'still') {
+        play('Idle', .5, .08);
+        hot = .45; heart = 1.7;
       } else if (state === 'kneel') {
         play('Kneel', (t / 60 / 2) % 1, .28);
         hot = 1.1 + .7 * Math.sin(t * .16); heart = 2.2;
@@ -526,9 +529,11 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
       // What burns on it follows its bones.
       group.updateMatrixWorld(true);
       if (state === 'catch') {
+        const near = Math.hypot(run.hero.x - e.x, run.hero.z - e.z) <= 6;
         const raise = smoothstep(0, .33, k);
         const fx = Math.sin(group.rotation.y), fz = Math.cos(group.rotation.y);
         palm.set(group.position.x + fx * 2.1 - fz * .9, group.position.y + 3.45, group.position.z + fz * 2.1 + fx * .9);
+        if (near && hammer?.node) hammer.node.localToWorld(palm.copy(hammer.head));
         // The hand reaches then closes, the hammer head held inside the claws.
         if (raise > 0) {
           const elbow = bones.RightForeArm.getWorldPosition(start).lerp(palm, raise * .58);
@@ -543,10 +548,22 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
         }
       }
       if (caught) {
-        caught.visible = state === 'catch' && k < .92;
+        const far = Math.hypot(run.hero.x - e.x, run.hero.z - e.z) > 6;
+        caught.visible = state === 'catch' && far && k > .16 && k < .92;
+        if (state === 'catch' && !far) {
+          if (k < .58) crushed = false;
+          else if (!crushed && dt > 0) {
+            crushed = true;
+            if (hammer.node) hammer.node.localToWorld(spot.copy(hammer.head));
+            else spot.set(run.hero.x, run.hero.y + 1.5, run.hero.z);
+            effects?.sparks(spot.x, spot.y, spot.z, 22, [1.4, .55, .16], 4);
+            effects?.dust(spot.x, spot.y, spot.z, 10, 2, .45, [.16, .10, .12]);
+          }
+        }
         if (caught.visible) {
-          const fly = smoothstep(0, .32, k), palm = bones.RightHandMiddle1.getWorldPosition(spot);
-          start.set(run.hero.x, run.hero.y + 2.3, run.hero.z);
+          const fly = smoothstep(.16, .55, k), palm = bones.RightHandMiddle1.getWorldPosition(spot);
+          if (hammer.node) hammer.node.localToWorld(start.copy(hammer.head));
+          else start.set(run.hero.x, run.hero.y + 2.3, run.hero.z);
           caught.position.lerpVectors(start, palm, fly);
           caught.position.y += Math.sin(fly * Math.PI) * 1.6 + fly * .24;
           const scale = caughtScale * (1 - .82 * smoothstep(.70, .92, k));
@@ -565,8 +582,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
           }
         }
       }
-      const age = run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt +
-        (!run.story.powers?.fire && run.level === 'vigil' ? 60 - Math.min(60, run.freeze) : 0);
+      const age = run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
       ribbon.visible = run.level === 'vigil' && age >= 0 && age < 68;
       if (ribbon.visible) {
         bones.RightHand.getWorldPosition(palm);
@@ -585,11 +601,12 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
             ribbonPoint.y += Math.sin(q * Math.PI) * 1.65;
           } else ribbonPoint.lerpVectors(palm, core, (f - .70) / .30);
           const width = .065 + .13 * Math.sin(Math.PI * i / RIBBON);
+          const red = 3.3, green = mix(1.9, .37, smoothstep(.65, 1, f)), blue = mix(.65, .045, smoothstep(.65, 1, f));
           for (let j = 0; j < SIDES; j++) {
             const a = j / SIDES * TAU, n = (i * SIDES + j) * 3;
             flow.copy(ribbonPoint).addScaledVector(ribbonSide, Math.cos(a) * width).addScaledVector(ribbonUp, Math.sin(a) * width);
             flow.toArray(ribbonAt, n);
-            ribbonColor.set([3.3, mix(1.9, .37, smoothstep(.65, 1, f)), mix(.65, .045, smoothstep(.65, 1, f))], n);
+            ribbonColor[n] = red; ribbonColor[n + 1] = green; ribbonColor[n + 2] = blue;
           }
         }
         ribbonGeometry.attributes.position.needsUpdate = ribbonGeometry.attributes.color.needsUpdate = true;
@@ -598,7 +615,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;
       flames.mesh.visible = true;
-      const taken = run.level === 'vigil' && state !== 'wake' ? Object.values(run.story.powers).filter(present => !present).length : 4;
+      const taken = run.level === 'vigil' ? Number(!run.story.powers.hammer) + Number(!run.story.powers.spear) + Number(!run.story.powers.dawn) + Number(!run.story.powers.fire) : 4;
       for (let i = 0; i < FLAMES.length; i++) {
         const [bone, , , , size, by] = FLAMES[i];
         spot.copy(seats[i]).applyMatrix4(bones[bone].matrixWorld);

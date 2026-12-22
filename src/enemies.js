@@ -49,7 +49,7 @@ export function touches(mark, target, radius) {
 export const body = enemy => enemy.state !== 'dead' && enemy.state !== 'wake' && enemy.state !== 'dying' && !enemy.airy;
 // On its knees the Shadow takes the ending blow only after a moment: the combo that felled it does not end it too.
 const KNEELS = 45;
-export const hittable = enemy => body(enemy) && enemy.state !== 'spawn' && enemy.state !== 'roar' && enemy.state !== 'catch' && enemy.state !== 'finish' &&
+export const hittable = enemy => body(enemy) && enemy.state !== 'spawn' && enemy.state !== 'roar' && enemy.state !== 'catch' && enemy.state !== 'still' && enemy.state !== 'finish' &&
   (enemy.state !== 'kneel' || enemy.type === 'colossus' || enemy.stateTick >= KNEELS);
 const eventEnemy = e => ({ id: e.id, enemyType: e.type });
 
@@ -91,7 +91,7 @@ export function release(run, e) {
 const FOE_SALT = 0x78f5bd19;
 
 export function damage(run, e, amount, events, fire) {
-  if (e.state === 'catch' || e.state === 'finish' || e.type === 'shadow' && run.level === 'vigil' && e.state === 'roar') return 0;
+  if (e.state === 'catch' || e.state === 'still' || e.state === 'finish' || e.type === 'shadow' && run.level === 'vigil' && e.state === 'roar') return 0;
   const damage = amount * (e.state === 'tired' ? run.tuning[e.type].vulnerable : 1);
   // The Shadow falls by the story: it stops at half to rage, and at the end to kneel.
   const least = e.type === 'shadow' ? floor(run, e) : e.type === 'colossus' ? 1 : 0;
@@ -133,7 +133,14 @@ function moveEnemy(run, e, dx, dz) {
       dz += z * (leash / gap - 1);
     }
   }
-  groundOf(run).slide(e, dx, dz, e.radius, run.gates, run.solids);
+  const ground = groundOf(run);
+  const x = e.x, z = e.z;
+  ground.slide(e, dx, dz, e.radius, run.gates, run.solids);
+  // At the corner of the stair and court the union's distance field can leave a disc outside by a few microns.
+  if (run.level === 'vigil' && e.type === 'shadow' && ground.walk(e.x, e.z) + e.radius > 1e-6) {
+    ground.settle(e, e.radius + .001, run.gates, run.solids);
+    if (ground.walk(e.x, e.z) + e.radius > 1e-6) Object.assign(e, { x, z });
+  }
 }
 
 function chargeLength(run, e) {
@@ -430,7 +437,7 @@ function reserve(run, requests, events) {
     Object.assign(e, { impact, cast, request: null, castHit: false, chargeTravel: 0 });
     for (const mark of marks) run.marks.push({
       ...facing(e), r: 0, half: 0, length: 0, width: 0, ...mark,
-      enemyId: e.id, id: run.nextId++, cast, t: 0, due: run.tick + mark.total
+      enemyId: e.id, ...(run.level === 'vigil' ? { move: e.move } : {}), id: run.nextId++, cast, t: 0, due: run.tick + mark.total
     });
     reserved.push(e);
     events.push({ type: 'tell', ...eventEnemy(e), move: e.move ?? e.type, ...position(e), cast });
@@ -446,7 +453,7 @@ export function moveEnemies(run, events) {
     e.flash++;
     const spec = run.tuning[e.type];
     if (e.state === 'sleep' && distance(e, run.hero) < run.tuning.enemy.notice) state(e, 'move');
-    if (['spawn', 'wake', 'recover', 'flinch', 'dizzy', 'tired', 'roar', 'catch'].includes(e.state) && e.stateTick >= e.stateTicks) {
+    if (['spawn', 'wake', 'recover', 'flinch', 'dizzy', 'tired', 'roar', 'catch', 'still'].includes(e.state) && e.stateTick >= e.stateTicks) {
       if (e.state === 'wake' && e.type !== 'colossus') run.solids = run.solids.filter(solid => solid.name !== 'statue');
       state(e, 'move');
     }

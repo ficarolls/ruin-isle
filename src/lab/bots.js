@@ -1,7 +1,7 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
 import { chain, dawnReady } from '../arsenal.js';
 import { seeded } from '../cards.js';
-import { clearRay, distance, touches } from '../enemies.js';
+import { body, clearRay, distance, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
@@ -54,7 +54,10 @@ function marksSeen(run, memory, style) {
 
 function dodge(run, marks, memory) {
   const { hero, tuning, gates, solids } = run;
-  const ground = groundOf(run), radius = tuning.hero.radius + .075;
+  const ground = groundOf(run), kingPillars = run.level === 'vigil' && marks.some(mark => mark.move === 'pillars');
+  const radius = tuning.hero.radius + (kingPillars ? .16 : .075);
+  // The King is wide enough to block the escape from his pillar pattern. Account for his body while planning a walk.
+  const occupied = kingPillars ? [...solids, ...run.enemies.filter(body).map(e => ({ x: e.x, z: e.z, r: e.radius }))] : solids;
   const danger = marks.filter(mark => touches(mark, hero, radius));
   if (!danger.length) {
     delete memory.dodge;
@@ -85,7 +88,8 @@ function dodge(run, marks, memory) {
         // Once walking has cleared the marks, the bot can stand there; a roll must finish its path.
         if (rolling) {
           if (!blocked) blocked = groundDashStride(run, point, direction.x * stride, direction.z * stride, stride);
-        } else if (clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, solids);
+        } else if (clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, occupied);
+        if (kingPillars && !rolling) ground.settle(point, tuning.hero.radius, gates, occupied);
         if (ground.hole(point.x, point.z, run)) { safe = false; break; }
         const protectedTick = rolling && dashProtected(roll, tuning.dash, t - 1);
         const threatening = marks.filter(mark => !mark.low && touches(mark, point, radius));

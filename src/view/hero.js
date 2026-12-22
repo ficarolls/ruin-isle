@@ -619,10 +619,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   for (const action of Object.values(actions)) action.play();
   mixer.update(0);
   mixer.stopAllAction();
-  let current = null;
+  let current = null, sceneClip = false;
   function play(name, fade = .12, speed = 1, once = false, again = false) {
     const next = actions[name] ?? actions.Idle;
-    if (current === next && !again) { next.timeScale = speed; return; }
+    if (current === next && !again && next.loop === (once ? THREE.LoopOnce : THREE.LoopRepeat)) { next.timeScale = speed; return; }
     next.reset();
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat);
     next.clampWhenFinished = once;
@@ -761,7 +761,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const a = arms[shown];
       return a ? a.node.localToWorld(out.copy(a.tip)) : keeper ? palm.localToWorld(out.set(0, 0, 0)) : hand.localToWorld(out.set(0, 1.2, 0));
     },
-    // A stage may pass a picture-only pose: world x/y/z, yaw, clip, normalized moment (0–1), and weapon (or null).
+    // A stage may pass a picture-only pose: world x/y/z, yaw, clip, moment (0–1, default 0), and weapon (or null).
     update(run, x, y, z, dt, real, mix, scene = null) {
       const h = run.hero;
       if (scene) { x = scene.x ?? x; y = scene.y ?? y; z = scene.z ?? z; }
@@ -801,9 +801,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       lean = roll ? 0 : ease(lean, flight ? .42 : run_ * (.13 + haste * .17), 12, dt);
       hit = Math.max(0, hit - dt);
       cheer = Math.max(0, cheer - dt);
-      if (scene?.clip && actions[scene.clip]) {
-        play(scene.clip, .08, 0, true);
-        actions[scene.clip].time = scene.moment * actions[scene.clip].getClip().duration;
+      const scenePlaying = !!(scene?.clip && actions[scene.clip]);
+      if (scenePlaying) {
+        play(scene.clip, .08, 0, true, !sceneClip);
+        actions[scene.clip].time = (scene.moment ?? 0) * actions[scene.clip].getClip().duration;
       } else if (h.state === 'strike' && keeper && h.move) {
         // The rules own the timing; the blow's clip is bent so that its contact falls on the record's active ticks.
         const f = h.stateTick - 1 + mix, { clip, at } = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup');
@@ -878,6 +879,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       squash = ease(squash, 0, 19, dt);
       inner.rotation.x = tumble;
       inner.rotation.z = bank + (held ? .20 * Math.sin(age / 29) : 0);
+      sceneClip = scenePlaying;
       hero.cape(capeOn(run.story));
       let burns;
       if (keeper) {
@@ -890,7 +892,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
           if (scene || linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
-        call.value = Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
+        call.value = scene?.weaponCooling ?? Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
         const g = glowOf(run.story.powers);
         glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);
@@ -918,7 +920,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
       flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
       group.updateMatrixWorld(true);
-      if (keeper && arms.hammer) sink(h, mix);
+      if (keeper && arms.hammer) {
+        arms.hammer.mesh.scale.setScalar(scene?.weaponScale ?? 1);
+        sink(h, mix);
+      }
       const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
       const length = keeper ? arms.sword.length / 1.2 : 1;
       pose.lit = keeper && flame.visible;

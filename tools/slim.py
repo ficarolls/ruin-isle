@@ -23,6 +23,10 @@ size = struct.unpack('<I', data[12:16])[0]
 gltf = json.loads(data[20:20 + size])
 binary = data[28 + size:]
 accessors, views = gltf['accessors'], gltf['bufferViews']
+if any('sparse' in a for a in accessors):
+    raise SystemExit('slim.py: sparse accessors are unsupported')
+if any(s.get('interpolation') == 'CUBICSPLINE' for clip in gltf.get('animations', []) for s in clip['samplers']):
+    raise SystemExit('slim.py: CUBICSPLINE samplers are unsupported')
 
 
 def read(index):

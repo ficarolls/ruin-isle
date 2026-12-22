@@ -1,6 +1,7 @@
 // Every fire of the vigil in one draw: the guardians' bowls, the lanterns' glow, the beacons, the temple's braziers.
 // A flame is a card that turns to the eye round its own up axis. Its shape and value carry it, so it reads without glow.
 import * as THREE from 'three';
+import { GUARDIAN } from '../../../levels/vigil/land.js';
 import { NOISE, shared } from '../../light.js';
 
 const VERTEX = /* glsl */`
@@ -19,7 +20,7 @@ void main() {
   if (aFire.z > 2.5) p = base + vec3((uv.x - .5) * size, 0., (uv.y - .5) * size);
   if (aFire.z > 1.5 && aFire.z < 2.5) p += side * sin(uTime * .7 + aFire.y * 9. + uv.y * 2.) * size * .3 * uv.y;
   if (aFire.z < .5) {
-    vec2 toward = vec2(17.4, 0.) - base.xz;
+    vec2 toward = vec2(${GUARDIAN.x.toFixed(3)}, ${GUARDIAN.z.toFixed(3)}) - base.xz;
     p.xz += normalize(toward + vec2(.001)) * min(size * .75, 1.3) * uv.y * uv.y * uPull;
   }
   vAt = p;

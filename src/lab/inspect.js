@@ -42,15 +42,16 @@ const states = {
 };
 
 const kingStates = {
-  wake: ['move', 'tell', 'catch', 'flinch'],
-  move: ['tell', 'roar', 'kneel', 'catch', 'flinch'],
-  tell: ['strike', 'recover', 'roar', 'kneel', 'catch', 'flinch'],
-  strike: ['recover', 'tired', 'roar', 'kneel', 'catch', 'flinch'],
-  recover: ['move', 'tell', 'roar', 'kneel', 'catch', 'flinch'],
-  tired: ['move', 'tell', 'roar', 'kneel', 'catch', 'flinch'],
-  roar: ['move', 'tell', 'flinch'],
+  wake: ['move', 'tell', 'catch', 'still', 'flinch'],
+  move: ['tell', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
+  tell: ['strike', 'recover', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
+  strike: ['recover', 'tired', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
+  recover: ['move', 'tell', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
+  tired: ['move', 'tell', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
+  roar: ['move', 'tell', 'still', 'flinch'],
   catch: ['move', 'tell', 'roar', 'kneel', 'flinch'],
-  flinch: ['move', 'tell', 'roar', 'kneel', 'catch'],
+  flinch: ['move', 'tell', 'roar', 'kneel', 'catch', 'still'],
+  still: ['move', 'tell', 'roar', 'kneel'],
   kneel: ['dying'], dying: []
 };
 // The deadline or a failed last chance cuts the current pose and starts the last blow.
@@ -404,7 +405,7 @@ export function createInspector(run) {
       events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'finish', 'doom'].includes(e.type)).map(e => e.id));
+      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'still', 'finish', 'doom'].includes(e.type)).map(e => e.id));
       warnings(events, cleared, cancelled);
     }
     if (cleared) lastFirst = -Infinity;
@@ -423,7 +424,7 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'finish', 'catch'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'finish', 'catch', 'still'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }

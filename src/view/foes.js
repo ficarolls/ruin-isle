@@ -9,7 +9,6 @@ import { fireCuts } from './effects.js';
 import { makeShadow } from './shadow.js';
 import { makeColossus } from './colossus.js';
 import { CROWD, makeHorde } from './horde.js';
-import { awake, GUARDIAN } from '../levels/vigil/land.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -426,9 +425,6 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
     shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects),
     colossus: () => makeColossus(files.guardian, stage.guardian, effects, hammer) };
-  const ruin = { type: 'colossus', id: -1, state: 'dead', stateTick: 150, stateTicks: 150,
-    x: GUARDIAN.x, z: GUARDIAN.z, px: GUARDIAN.x, pz: GUARDIAN.z,
-    fx: Math.sin(GUARDIAN.yaw), fz: Math.cos(GUARDIAN.yaw), flash: 99 };
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
@@ -462,19 +458,19 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
     group, live,
     reset() {
       for (const [id, f] of live) park(id, f);
-      ruin.fx = Math.sin(GUARDIAN.yaw); ruin.fz = Math.cos(GUARDIAN.yaw);
       horde?.reset();
     },
     event(e, run) { for (const f of live.values()) f.event?.(e, run); },
     update(run, mix, dt, real, camera) {
       seen.clear();
       // The finished statue is stone scenery even after the rules have removed its corpse.
-      const enemies = kinds.colossus && awake(run) && !run.enemies.some(e => e.type === 'colossus')
-        ? [...run.enemies, ruin] : run.enemies;
-      for (const e of enemies) seen.add(e.id);
+      const ruin = stage.guardian?.ruin?.(run);
+      for (const e of run.enemies) seen.add(e.id);
+      if (ruin) seen.add(ruin.id);
       for (const [id, f] of live) if (!seen.has(id)) park(id, f);
       horde?.update(run, mix, dt);
-      for (const e of enemies) {
+      for (let i = 0; i < run.enemies.length + Number(!!ruin); i++) {
+        const e = run.enemies[i] ?? ruin;
         if (horde && CROWD.includes(e.type)) continue;
         let f = live.get(e.id);
         if (!f) {
@@ -487,13 +483,11 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         }
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix);
         const goal = Math.atan2(e.fx, e.fz), d = Math.atan2(Math.sin(goal - f.yaw), Math.cos(goal - f.yaw));
-        f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
-        f.group.position.set(x, e.type === 'colossus' ? GUARDIAN.y : ground(x, z) ?? f.group.position.y, z);
+        if (e.type === 'colossus' && e.state === 'dead') f.yaw = goal;
+        else f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
+        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : ground(x, z) ?? f.group.position.y, z);
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
-        if (e.type === 'colossus' && e.state === 'dead' && e !== ruin) {
-          ruin.fx = Math.sin(f.yaw); ruin.fz = Math.cos(f.yaw);
-        }
         f.update(e, dt, e.stateTick + mix, run, camera);
         if (e.type === 'shadow' || e.type === 'colossus') { flashOf(f, e, real); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);

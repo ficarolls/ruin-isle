@@ -11,7 +11,7 @@ import { LANTERN, kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
 import { makeStorm } from './storm.js';
 import { camera, heroPose, vigilShot } from './camera.js';
-import { layStatues, makeFightCracks } from './state.js';
+import { easePillars, layStatues, makeFightCracks, makeRuin } from './state.js';
 import { guardianLight } from '../../colossus.js';
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
@@ -154,12 +154,12 @@ export async function build(kit, { vigil: file, guardian: statueFile }, breathe)
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
-  const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 }, bayBroken = { value: 0 };
+  const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 };
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
   const carve = { value: 1 };
   // Walls and the sides of steps are the pale cut stone of the temple; only what faces up is the calm dark floor.
   const WALLS = 'diffuseColor.rgb *= mix(1.55, 1., smoothstep(.55, .9, n.y));';
-  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, head: FLOOR.head + 'uniform float uBayBroken;\n', albedo: WALLS + 'if (uBayBroken > .5 && vAt.x > 14. && abs(vAt.z) < 5.8 && vAt.y > .055 && vAt.y < 1.5) discard;', uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing, uBayBroken: bayBroken } });
+  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
   const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: lamps });
   const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
@@ -175,6 +175,24 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  // Separate just the rail's triangles, so both the floor and its shadow use opaque geometry.
+  const square = parts.square, shape = kitGeometry(square), pos = shape.attributes.position;
+  const railIndices = [], floorIndices = [], indices = shape.index?.array;
+  for (let i = 0; i < (indices?.length ?? pos.count); i += 3) {
+    const a = indices?.[i] ?? i, b = indices?.[i + 1] ?? i + 1, c = indices?.[i + 2] ?? i + 2;
+    const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+    const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+    const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+    const rail = x > SQUARE.r - 1 && Math.abs(z - GUARDIAN.z) < GUARDIAN.size * 5 && y > .055;
+    (rail ? railIndices : floorIndices).push(a, b, c);
+  }
+  const railShape = shape.clone();
+  shape.setIndex(floorIndices); railShape.setIndex(railIndices);
+  square.geometry = shape;
+  square.position.set(0, 0, 0); square.quaternion.identity(); square.scale.setScalar(1);
+  const bayRail = new THREE.Mesh(railShape, floor);
+  bayRail.receiveShadow = true;
+  group.add(bayRail);
   await breathe();
 
   // The bridge: one baked mesh whose metres fall in its shader once the guardian is up.
@@ -186,7 +204,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const piece = new THREE.Object3D();
   for (let i = 0; i < rubble.count; i++) {
     const side = i % 2 ? 1 : -1;
-    piece.position.set(14.9 - (i % 5) * .43, .12 + (i % 3) * .1, side * (2.1 + (i % 11) * .34));
+    piece.position.set(SQUARE.r - .1 - (i % 5) * .43, .12 + (i % 3) * .1, side * (2.1 + (i % 11) * .34));
     piece.rotation.set(i * .69, i * 2.4, i * .41);
     piece.scale.set(.65 + i % 3 * .2, .45 + i % 4 * .06, .55 + i % 5 * .11);
     piece.updateMatrix();
@@ -276,8 +294,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   group.add(clouds.mesh, clouds.puffs);
   // Use the same low cloud banks as the piers, lifted into the shattered bay.
   const bayShape = new THREE.PlaneGeometry(1, 1);
-  const bank = [[14.3, 1.0, -2.3, 7.1], [14.0, 1.6, .2, 8.0], [14.7, 1.25, 2.8, 7.8],
-    [16.4, 2.0, -1.7, 9.3], [16.2, 1.4, 2.1, 8.7]];
+  const bank = [[SQUARE.r - .7, 1.0, -2.3, 7.1], [SQUARE.r - 1, 1.6, .2, 8.0], [SQUARE.r - .3, 1.25, 2.8, 7.8],
+    [GUARDIAN.x - 1, 2.0, -1.7, 9.3], [GUARDIAN.x - 1.2, 1.4, 2.1, 8.7]];
   bayShape.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap((b, i) => [b[3], i * .19])), 2));
   const bayCloud = new THREE.InstancedMesh(bayShape, clouds.puffs.material, bank.length);
   bank.forEach(([x, y, z], i) => bayCloud.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, z)));
@@ -318,6 +336,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   }
 
   const shown = { pillars: [1, 1, 1, 1] };
+  const bowlEuler = new THREE.Euler();
   const falling = new THREE.Matrix4(), bowlPos = new THREE.Vector3(), bowlRotation = new THREE.Quaternion(), bowlScale = new THREE.Vector3().setScalar(2.6 * GUARDIAN.size);
   let flare = 0, lastRun = null, spilled = false;
   const goneNow = [1e4, 1e4];
@@ -334,7 +353,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     pillars: shown.pillars,
     // Where the one that wakes kneels and where its bowl is, for the duel's own picture.
     heroPose,
-    guardian: { ...GUARDIAN, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin },
+    guardian: { ...GUARDIAN, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
       lastRun = run;
@@ -345,7 +364,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       woke = null;
       flare = 0;
       spilled = false;
-      bayBroken.value = 0; rubble.visible = bayCloud.visible = false;
+      bayRail.visible = true; rubble.visible = bayCloud.visible = false;
       for (let i = 0; i < 4; i++) shown.pillars[i] = run.story?.pillars?.[i] ?? 1;
       fightCracks.reset();
     },
@@ -353,6 +372,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     event(e, run) {
       // The bowls flare and burn what is left of a wave.
       if (e.type === 'flare') flare = 1;
+      if (e.type === 'rise' && e.enemyType === 'colossus' || e.type === 'retry') spilled = false;
       fightCracks.event(e, run);
     },
     update(run, frame) {
@@ -367,20 +387,15 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       // The pillars follow the run; a dying one sinks in a second.
       const dt = frame.real;
       const king = run.enemies.find(e => e.type === 'shadow');
-      // The beacon's loss is in the normal fight view, exactly when the Keeper loses a power.
-      for (let i = 0; i < 4; i++) {
-        const life = run.story.pillars?.[i] ?? 1;
-        const paused = i === 3 && !run.story.powers?.fire && run.tick === run.story.lossAt;
-        shown.pillars[i] = Math.min(shown.pillars[i], life, paused ? Math.max(0, run.freeze / 60) : 1);
-      }
-      const arrival = king?.state === 'wake' ? king.stateTick + frame.mix : Infinity;
-      const dark = smoothstep(0, 26, arrival) * (1 - smoothstep(66, 115, arrival));
+      easePillars(shown.pillars, run, dt, 1);
+      const arrival = king?.state === 'wake' && run.story.wakeAt !== null ? (king.stateTick + frame.mix) / run.tuning.king.wake : Infinity;
+      const dark = smoothstep(0, .22, arrival) * (1 - smoothstep(.55, .96, arrival));
       portal.material.uniforms.uDoor.value = 1 - .86 * dark;
       halo.uniforms.uPower.value = 1.1 * (1 - .9 * dark);
       let moved = false;
       const life = fires.values, set = (i, value) => { if (life[i] !== value) { life[i] = value; moved = true; } };
       const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');
-      if (woke) {
+      if (woke && (waking || !spilled)) {
         const t = waking ? waking.stateTick + frame.mix : 270;
         const drop = Math.max(0, Math.min(1, (t - 96) / 56));
         const tip = smoothstep(82, 108, t);
@@ -389,7 +404,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         bowlPos.y = .38 + (bowlPos.y - .38) * (1 - drop * drop);
         bowlPos.x += Math.sin(GUARDIAN.yaw) * drop * 3.2;
         bowlPos.z += Math.cos(GUARDIAN.yaw) * drop * 3.2 - drop * .7;
-        bowlRotation.setFromEuler(new THREE.Euler(drop * 1.65, drop * 2.0, tip * .13 + drop * .95));
+        bowlRotation.setFromEuler(bowlEuler.set(drop * 1.65, drop * 2.0, tip * .13 + drop * .95));
         fallenBowl.visible = t < 152;
         fallenBowl.matrix.copy(falling.compose(bowlPos, bowlRotation, bowlScale));
         fallenBowl.matrixWorld.multiplyMatrices(group.matrixWorld, fallenBowl.matrix);
@@ -411,11 +426,12 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
               size: .22 + i % 4 * .15, life: 1.65, color: [.42, .40, .52], fall: 10, spin: a });
           }
         }
-        bayBroken.value = t >= 168 ? 1 : 0;
-        rubble.visible = bayCloud.visible = !!bayBroken.value;
-      } else {
+        bayRail.visible = t < 168;
+        rubble.visible = bayCloud.visible = !bayRail.visible;
+        if (!waking) spilled = true;
+      } else if (!woke) {
         fallenBowl.visible = false;
-        rubble.visible = bayCloud.visible = false; bayBroken.value = 0;
+        rubble.visible = bayCloud.visible = false; bayRail.visible = true; spilled = false;
         fires.violet(guardianIndex, 0);
         fires.pull.value = 0;
       }
