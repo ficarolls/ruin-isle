@@ -132,6 +132,10 @@ export const LINES = {
   mirelPort: story('MIREL', 'Hard to port! Oh. We\'re on land. We\'ve been on land.'),
   // Nib, struck: the one quiet line.
   nibGone: story('FLICK', 'He wasn\'t fighting, Tavi.'),
+  // Clues on the main road (story.md): the scenes of the places say them, at least three before M3, never banter.
+  clueWe: story('FLICK', 'We kept these lit. I mean, someone did.'),
+  clueRoad: story('FLICK', 'Left at the bridge. How do I know that?'),
+  clueFlame: story('FLICK', 'Hello? Nothing. Rude. Flames used to talk.'),
   // A part not built yet stands behind black fog.
   closed: story('FLICK', 'Not yet. Even I\'m not that brave.')
 };
@@ -267,7 +271,7 @@ export const MOOD_OF = {
   lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
-  temple: 'idle', help: 'proud', spark: 'idle'
+  temple: 'idle', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad'
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';
