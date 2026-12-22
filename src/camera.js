@@ -13,7 +13,7 @@ export function createCamera() {
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
-  let portrait = false, place, ground, foot = 0;
+  let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
   return {

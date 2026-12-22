@@ -15,6 +15,7 @@ import { easePillars, layStatues } from './state.js';
 import { heavens, mood } from './mood.js';
 
 export const files = ['husk', 'vigil', 'guardian'];
+export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
 // The crowd is drawn by view/horde.js: these are the most of each that ever stand on the square at once.
 export const foes = { husk: 24, soldier: 2 };
 
