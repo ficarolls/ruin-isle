@@ -475,8 +475,8 @@ function moveContact(run, firstActive, events) {
       if (e.hp) {
         // The big ones lose their footing: their blow is gone.
         release(run, e);
-        Object.assign(e, { state: 'recover', stateTick: 0, stateTicks: move.spec.stagger, request: null });
-        events.push({ type: 'reel', id: e.id });
+        Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null });
+        events.push({ type: 'flinch', id: e.id, dawn: true });
       }
       continue;
     }
@@ -588,7 +588,7 @@ function hurt(run, e, mark, events) {
 
 /** Bodies push each other and the hero, but a lunge goes through them. */
 function passBodies(run) {
-  const { hero } = run, through = moveOf(hero)?.motion === 'lunge' && hero.strikePhase !== 'recovery';
+  const { hero } = run, through = moveOf(hero)?.motion === 'lunge' && hero.strikePhase === 'active';
   const kept = through && position(hero);
   separateBodies(run);
   if (kept) Object.assign(hero, kept);

@@ -450,7 +450,6 @@ export const SOUNDS = {
   // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.
   power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), lost: fixed('fireOut', 3),
   dropped: null, // A blow cut short by a lost power: the King's grab speaks for it.
-  reel: null, // The Dawn's light speaks for the foes it staggers.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.
   windup: sound(e => keeperWindup[e.move] ?? noSound, 2),

@@ -98,7 +98,7 @@ function update(run, events) {
 export const vigil = {
   name: 'vigil', steps, prologue: true, unfinished: true,
   // tells: 'body': the marks of a blow stay in the rules, the picture shows them on the foe and not on the ground.
-  rules: { jump: true, hearts: false, fire: true, push: 1.1, tells: 'body' }, ...ground, start, setup, update,
+  rules: { jump: true, hearts: false, fire: true, push: 1.1, tells: 'body', arsenal: true }, ...ground, start, setup, update,
   // No card can be won here, and nothing of it is saved.
   kept: ({ cards }) => cards.length ? null : {}
 };

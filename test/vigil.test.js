@@ -64,11 +64,12 @@ test('the three waves are 12, 18 and 24, the last with two soldiers', () => {
 });
 
 test('a husk falls to one blow of the burning sword, a soldier to the whole chain', () => {
-  const { sword, fire, husk, soldier } = TUNING;
-  const blows = sword.damage.map(d => d * fire.damage);
+  const { keeper, fire, husk, soldier } = TUNING;
+  // The Keeper's chain: sword, sword, spear, hammer; the soldier falls to the hammer.
+  const blows = [keeper.slash, keeper.slash, keeper.whirl, keeper.smash].map(b => b.damage * fire.damage);
   assert.ok(blows[0] >= husk.hp);
-  assert.ok(blows[0] + blows[1] < soldier.hp && blows.reduce((a, b) => a + b) >= soldier.hp);
-  for (const [type, strikes] of [['husk', 1], ['soldier', 3]]) {
+  assert.ok(blows.slice(0, 3).reduce((a, b) => a + b) < soldier.hp && blows.reduce((a, b) => a + b) >= soldier.hp);
+  for (const [type, strikes] of [['husk', 1], ['soldier', 4]]) {
     const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
     run.enemies = [];
     run.story.waveEnd = 1e9;

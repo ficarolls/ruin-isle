@@ -227,7 +227,7 @@ test('the Dawn burns the small foes in 12 m and makes the big ones reel', () => 
   assert.equal(of(events, 'windup')[0].move, 'dawn');
   assert.ok(small.every(e => !e.hp), 'every small foe in the circle is gone');
   assert.ok(far.hp > 0, 'the one beyond 12 m stays');
-  assert.ok(big.hp > 0 && of(events, 'reel').some(e => e.id === big.id));
+  assert.ok(big.hp > 0 && of(events, 'flinch').some(e => e.id === big.id && e.dawn));
   assert.equal(run.story.charge, 0);
   assert.deepEqual(of(events, 'power').map(e => e.name), ['dawn']);
 });
