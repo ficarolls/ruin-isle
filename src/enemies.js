@@ -2,6 +2,7 @@ import { seeded } from './cards.js';
 import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
 import { groundOf } from './levels/ground.js';
+import { overlap } from './space.js';
 import { afterBlow, aim, newShadow, refused, stalk, travel } from './shadow.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
@@ -31,6 +32,8 @@ export function clearRay(run, a, b, skip, padding = 0) {
 }
 
 export function touches(mark, target, radius) {
+  // Height is real: a mark and a body touch only where their heights overlap too (both fill every height in old places).
+  if (!overlap(mark, target)) return false;
   const dx = target.x - mark.x, dz = target.z - mark.z;
   const gap = Math.hypot(dx, dz);
   if (mark.kind === 'circle') return gap <= mark.r + radius + 1e-9;
@@ -43,6 +46,12 @@ export function touches(mark, target, radius) {
   const edge = clamp(along * Math.cos(mark.half) + across * Math.sin(mark.half), 0, mark.r);
   return Math.hypot(along - edge * Math.cos(mark.half), across - edge * Math.sin(mark.half)) <= radius + 1e-9;
 }
+
+/**
+ * A low sweep that a jump clears: the Shadow's (`low: true`) or a guardian's (`jump`). On the isle `low` and `high`
+ * are also the heights a mark fills (space.js), so a number there says nothing about jumping.
+ */
+export const lowBlow = mark => mark.low === true || mark.jump === true;
 
 // The Shadow in the air or as smoke (`airy`) cannot be touched and pushes nobody.
 export const body = enemy => enemy.state !== 'dead' && enemy.state !== 'wake' && enemy.state !== 'dying' && !enemy.airy;
@@ -407,7 +416,7 @@ function reserve(run, requests, events) {
     if (blow && marks.some(mark => run.marks.some(other => !other.done && other.enemyId !== e.id &&
       Math.abs(other.due - run.tick - mark.total) < gap))) continue;
     const shadow = e.type === 'shadow';
-    const free = marks[0].low || marks[0].forced ||
+    const free = lowBlow(marks[0]) || marks[0].forced ||
       (e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow));
     if (!free) {
       e.avoidUntil = run.tick + 18;
@@ -434,6 +443,8 @@ export function moveEnemies(run, events) {
   run.marks = run.marks.filter(mark => !mark.done);
   const requests = [], striking = run.enemies.some(e => e.ring !== undefined) ? strikers(run) : null;
   for (const e of run.enemies) {
+    // A guardian thinks in its own engine (guardian.js).
+    if (e.guardian) continue;
     Object.assign(e, { px: e.x, pz: e.z });
     e.stateTick++;
     e.flash++;
@@ -517,9 +528,10 @@ export function separateBodies(run) {
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i];
     for (const b of bodies.slice(i + 1)) {
-      const overlap = a.radius + b.radius - distance(a, b), { fx, fz } = facingToward(a, b);
-      if (overlap <= 0) continue;
-      const push = Math.min(.06, overlap / 2);
+      if (!overlap(a, b)) continue;
+      const apart = a.radius + b.radius - distance(a, b), { fx, fz } = facingToward(a, b);
+      if (apart <= 0) continue;
+      const push = Math.min(.06, apart / 2);
       if (!fixed(a)) moveEnemy(run, a, -fx * push, -fz * push);
       if (!fixed(b)) moveEnemy(run, b, fx * push, fz * push);
     }
@@ -606,10 +618,11 @@ export function enemyImpacts(run, hurt, events) {
     const marks = run.marks.filter(mark => mark.enemyId === e.id);
     for (const mark of marks) {
       if (mark.forced) Object.assign(mark, position(hero));
-      const clearsLow = mark.low && hero.y - groundOf(run).height(hero.x, hero.z) > tuning.jump.low;
+      const clearsLow = lowBlow(mark) && hero.y - groundOf(run).height(hero.x, hero.z) > tuning.jump.low;
       mark.t = run.tick - mark.due + mark.total;
       // A crowd blow glints and sounds a moment before each of its swings lands: the warning the body gives.
-      if (e.ring !== undefined && run.tick === mark.due - GLINT) {
+      // On the isle every blow glints by its own colour, from blows.js.
+      if (e.ring !== undefined && !mark.glint && run.tick === mark.due - GLINT) {
         events.push({ type: 'glint', ...eventEnemy(e), move: e.move, swing: mark.swing ?? 0, ...position(e), cast: mark.cast });
       }
       if (run.tick === mark.due) {
