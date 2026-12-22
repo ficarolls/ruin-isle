@@ -1,5 +1,6 @@
 // The Shadow: our hollow king (tools/shadow.py), burning from inside, and what its powers look like.
 // The game says what it does and when; the picture plays each motion by the game's own ticks, so a claw lands with its blow.
+import { closeCatch } from './stages/vigil/scene.js';
 import * as THREE from 'three';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
@@ -351,7 +352,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
   const ribbonAt = new Float32Array((RIBBON + 1) * SIDES * 3), ribbonColor = new Float32Array(ribbonAt.length), ribbonIndices = [];
   for (let i = 0; i < RIBBON; i++) for (let j = 0; j < SIDES; j++) {
     const a = i * SIDES + j, b = i * SIDES + (j + 1) % SIDES;
-    ribbonIndices.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+    ribbonIndices.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
   }
   const ribbonGeometry = new THREE.BufferGeometry();
   ribbonGeometry.setAttribute('position', new THREE.BufferAttribute(ribbonAt, 3));
@@ -391,6 +392,34 @@ void main() {
     bone.quaternion.premultiply(deltaQ);
     bone.updateMatrixWorld(true);
   }
+  const shoulder = new THREE.Vector3(), elbowAt = new THREE.Vector3(), wrist = new THREE.Vector3();
+  const fingerOffset = new THREE.Vector3(), forward = new THREE.Vector3(), bendAt = new THREE.Vector3();
+  // Solve the arm as two links, keeping the elbow on the outside of the body.
+  function catchHand(point, raise) {
+    const arm = bones.RightArm, forearm = bones.RightForeArm, hand = bones.RightHand;
+    arm.getWorldPosition(shoulder);
+    forearm.getWorldPosition(elbowAt);
+    hand.getWorldPosition(wrist);
+    const a = shoulder.distanceTo(elbowAt), b = elbowAt.distanceTo(wrist);
+    bones.RightHandMiddle1.getWorldPosition(fingerOffset).sub(wrist);
+    wrist.lerp(target.copy(point).sub(fingerOffset), raise);
+    forward.copy(wrist).sub(shoulder);
+    const d = Math.min(a + b - .001, Math.max(Math.abs(a - b) + .001, forward.length()));
+    forward.normalize();
+    const along = (a * a - b * b + d * d) / (2 * d);
+    bendAt.copy(elbowAt).sub(shoulder);
+    bendAt.addScaledVector(forward, -bendAt.dot(forward)).normalize();
+    elbowAt.copy(shoulder).addScaledVector(forward, along).addScaledVector(bendAt, Math.sqrt(Math.max(0, a * a - along * along)));
+    wrist.copy(shoulder).addScaledVector(forward, d);
+    hand.getWorldQuaternion(handWorld);
+    reach('RightArm', elbowAt);
+    reach('RightForeArm', wrist);
+    // Retain the hand orientation so the middle finger joint matches the solved target.
+    hand.parent.getWorldQuaternion(parentQ);
+    deltaQ.copy(parentQ).invert().multiply(handWorld);
+    hand.quaternion.copy(deltaQ);
+  }
+  const handWorld = new THREE.Quaternion();
   let crushed = false;
 
   const mixer = new THREE.AnimationMixer(model), actions = {};
@@ -541,18 +570,17 @@ void main() {
       for (const key in lit) lit[key] = ease(lit[key], goal[key], 12, dt);
 
       // What burns on it follows its bones.
+      if (state === 'catch') group.rotation.y = Math.atan2(run.hero.x - e.x, run.hero.z - e.z);
       group.updateMatrixWorld(true);
       if (state === 'catch') {
-        const near = Math.hypot(run.hero.x - e.x, run.hero.z - e.z) <= 6;
+        const near = closeCatch(run, e);
         const raise = smoothstep(0, .33, k);
         const fx = Math.sin(group.rotation.y), fz = Math.cos(group.rotation.y);
         palm.set(group.position.x + fx * 2.1 - fz * .9, group.position.y + 3.45, group.position.z + fz * 2.1 + fx * .9);
         if (near && hammer?.node) hammer.node.localToWorld(palm.copy(hammer.head));
         // The hand reaches then closes, the hammer head held inside the claws.
         if (raise > 0) {
-          const elbow = bones.RightForeArm.getWorldPosition(start).lerp(palm, raise * .58);
-          reach('RightArm', elbow);
-          reach('RightForeArm', palm);
+          catchHand(palm, raise);
           const close = smoothstep(.28, .53, k);
           for (const { bone, rest } of fingers) {
             bone.quaternion.copy(rest);
@@ -562,7 +590,7 @@ void main() {
         }
       }
       if (caught) {
-        const far = Math.hypot(run.hero.x - e.x, run.hero.z - e.z) > 6;
+        const far = state === 'catch' && !closeCatch(run, e);
         caught.visible = state === 'catch' && far && k > .16 && k < .92;
         if (state === 'catch' && !far) {
           if (k < .58) crushed = false;
@@ -575,11 +603,11 @@ void main() {
           }
         }
         if (caught.visible) {
-          const fly = smoothstep(.16, .55, k), palm = bones.RightHandMiddle1.getWorldPosition(spot);
+          const fly = smoothstep(.16, .53, k), palm = bones.RightHandMiddle1.getWorldPosition(spot);
           if (hammer.node) hammer.node.localToWorld(start.copy(hammer.head));
           else start.set(run.hero.x, run.hero.y + 2.3, run.hero.z);
           caught.position.lerpVectors(start, palm, fly);
-          caught.position.y += Math.sin(fly * Math.PI) * 1.6 + fly * .24;
+          caught.position.y += Math.sin(fly * Math.PI) * 1.6;
           const scale = caughtScale * (1 - .82 * smoothstep(.70, .92, k));
           caught.scale.setScalar(scale);
           target.set(run.hero.x, run.hero.y + .8, run.hero.z).sub(palm).normalize();

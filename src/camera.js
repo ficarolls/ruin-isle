@@ -131,6 +131,7 @@ export function createCamera() {
           }
         }
       }
+      if (place.look) lens = place.look(run, camera.position, look, portrait, lens, camera.aspect);
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);

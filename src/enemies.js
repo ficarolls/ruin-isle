@@ -2,6 +2,7 @@ import { seeded } from './cards.js';
 import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
 import { groundOf } from './levels/ground.js';
+import { STAIR } from './levels/vigil/land.js';
 import { afterBlow, aim, floor, newShadow, refused, specOf, stalk, travel } from './shadow.js';
 import * as colossus from './colossus.js';
 
@@ -135,11 +136,25 @@ function moveEnemy(run, e, dx, dz) {
   }
   const ground = groundOf(run);
   const x = e.x, z = e.z;
+  // Walk into the mouth of the staircase before going over the court's south edge.
+  if (run.level === 'vigil' && e.type === 'shadow' && e.state === 'move' && dz > 0 &&
+      z < STAIR.to && z > STAIR.to - 2 * e.radius && Math.abs(x) > STAIR.half - e.radius - .05) {
+    dx = -Math.sign(x) * Math.hypot(dx, dz);
+    dz = 0;
+  }
   ground.slide(e, dx, dz, e.radius, run.gates, run.solids);
   // At the corner of the stair and court the union's distance field can leave a disc outside by a few microns.
   if (run.level === 'vigil' && e.type === 'shadow' && ground.walk(e.x, e.z) + e.radius > 1e-6) {
     ground.settle(e, e.radius + .001, run.gates, run.solids);
-    if (ground.walk(e.x, e.z) + e.radius > 1e-6) Object.assign(e, { x, z });
+    if (ground.walk(e.x, e.z) + e.radius > 1e-6) {
+      // At the reentrant corner, try sliding along each axis.
+      Object.assign(e, { x, z });
+      ground.slide(e, dx, 0, e.radius, run.gates, run.solids);
+      if (ground.walk(e.x, e.z) + e.radius > 1e-6) Object.assign(e, { x, z });
+      const ax = e.x, az = e.z;
+      ground.slide(e, 0, dz, e.radius, run.gates, run.solids);
+      if (ground.walk(e.x, e.z) + e.radius > 1e-6) Object.assign(e, { x: ax, z: az });
+    }
   }
 }
 

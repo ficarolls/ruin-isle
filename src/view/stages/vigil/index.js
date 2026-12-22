@@ -330,7 +330,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     far.computeBoundingSphere();
     bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up));
     bowls.instanceMatrix.needsUpdate = true;
-    fallenBowl.visible = up;
+    fallenBowl.visible = up && !spilled;
     fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up ? 0 : 1;
     fires.changed();
   }

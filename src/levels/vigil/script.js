@@ -171,6 +171,7 @@ function losePower(run, enemy, index, events) {
     cancel(run, enemy, events);
     pose(enemy, 'still', spec.still);
     holdKeeper(run);
+    run.hero.hover = run.tick + 2;
     events.push({ type: 'still', id: enemy.id });
     return;
   }
@@ -205,10 +206,18 @@ function kingFight(run, events) {
   if (last) return endKing(run, enemy, 'lost', last, events);
   if (events.some(e => e.type === 'tell' && e.id === enemy.id && e.move === 'last')) run.pace = spec.last.pace;
 
-  for (const [i, name] of POWERS.entries()) if (!story.powers[name]) story.pillars[i] = Math.max(0, story.pillars[i] - 1 / spec.fade);
+  for (const [i, name] of POWERS.entries()) {
+    // The first pillar sinks after the catch shot.
+    if (!story.powers[name] && !(i === 0 && enemy.state === 'catch')) story.pillars[i] = Math.max(0, story.pillars[i] - 1 / spec.fade);
+  }
   if (enemy.state === 'catch' || enemy.state === 'still') {
     const duration = enemy.state === 'catch' ? spec.catch : spec.still;
-    if (story.lossAt === null || run.tick - story.lossAt < duration) { holdKeeper(run); return; }
+    if (story.lossAt === null || run.tick - story.lossAt < duration) {
+      holdKeeper(run);
+      // The still second holds him even in the air.
+      if (enemy.state === 'still') run.hero.hover = run.tick + 2;
+      return;
+    }
     pose(enemy, 'move', 0);
   }
   const index = POWERS.findIndex(name => story.powers[name]);

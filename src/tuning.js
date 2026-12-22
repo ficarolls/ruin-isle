@@ -42,10 +42,10 @@ export const TUNING = {
     kneel: 240, finish: 150, deadline: 4200,
     fist: { tell: 64, reach: 3, ahead: 6.5, far: 8.2, harm: 'crush' },
     sweep: { tell: 64, reach: 7.5, far: 7.5, harm: 'crush' },
-    stomp: { times: [60, 84], reach: [3.5, 3], ahead: [0, 6.5], far: 8, harm: 'crush' }
+    stomp: { times: [60, 84], reach: [2.7, 3], ahead: [4, 6.5], far: 8, harm: 'crush' }
   },
   king: {
-    hp: 1160, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60, still: 60, wake: 120,
+    hp: 1200, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60, still: 60, wake: 120,
     thresholds: [.8, .6, .4, .2], lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
     breath: { harm: 'medium', tell: 60, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 }
   },

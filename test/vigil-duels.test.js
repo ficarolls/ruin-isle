@@ -15,13 +15,16 @@ import { createInspector } from '../src/lab/inspect.js';
 import { specOf } from '../src/shadow.js';
 import { TUNING } from '../src/tuning.js';
 import { SOUNDS } from '../src/sound/effects.js';
+import { makeHero } from '../src/view/hero.js';
+import { stone, shared } from '../src/view/light.js';
+import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { makeColossus } from '../src/view/colossus.js';
 import { makeFoes } from '../src/view/foes.js';
 import { awake, COURT, GUARDIAN, STATUES, SQUARE, PILLARS, ground } from '../src/levels/vigil/land.js';
 import { easePillars, layStatues, makeFightCracks, makeRuin } from '../src/view/stages/vigil/state.js';
 import { createCamera } from '../src/camera.js';
-import { camera as vigilCamera, finishPose, vigilShot } from '../src/view/stages/vigil/camera.js';
+import { camera as vigilCamera, finishPose, heroPose, vigilShot } from '../src/view/stages/vigil/camera.js';
 
 const make = name => createRun({ level: 'vigil', step: name, seed: 7 });
 const update = (run, events = []) => { LEVELS.vigil.update(run, events); return events; };
@@ -63,12 +66,14 @@ test('the four powers go in order and their pillars fade', () => {
     assert.deepEqual(lost(update(run, [hurt()])), [POWERS[i]]);
     assert.equal(run.story.powers[POWERS[i]], false);
     assert.equal(run.story.pillars[i], 1);
-    for (let t = 0; t < run.tuning.king.fade; t++) {
+    const wait = i === 0 ? run.tuning.king.catch : 0;
+    for (let t = 0; t < wait + run.tuning.king.fade; t++) {
       advance(run, 1);
       update(run);
+      if (t < wait - 1) assert.equal(run.story.pillars[i], 1);
     }
     assert.ok(run.story.pillars[i] < 1e-8);
-    advance(run, run.tuning.king.gap - run.tuning.king.fade);
+    advance(run, run.tuning.king.gap - run.tuning.king.fade - wait);
   }
   assert.ok(Object.values(run.story.powers).every(p => !p));
   assert.equal(foe(run).next, null, 'the fourth loss does not set the last blow');
@@ -79,7 +84,11 @@ test('the four powers go in order and their pillars fade', () => {
 test('the fourth loss holds both fighters for sixty story ticks even without freeze', () => {
   const run = quietKing();
   Object.assign(run.story.powers, { hammer: false, spear: false, dawn: false });
-  const enemy = foe(run), spec = specOf(run), start = position(run.hero);
+  const enemy = foe(run), spec = specOf(run);
+  step(run, { jump: true });
+  for (let i = 0; i < 8; i++) step(run);
+  const start = position(run.hero), { y, vy } = run.hero, tick = run.tick;
+  assert.ok(y > 0 && vy > 0);
   assert.deepEqual(lost(update(run, [hurt()])), ['fire']);
   assert.equal(enemy.state, 'still');
   for (let i = 0; i < spec.still - 1; i++) {
@@ -87,9 +96,11 @@ test('the fourth loss holds both fighters for sixty story ticks even without fre
     step(run, { x: 1, strike: true });
     assert.equal(enemy.state, 'still');
     assert.deepEqual(position(run.hero), start);
+    assert.equal(run.hero.y, y);
+    assert.equal(run.hero.vy, vy);
     assert.equal(run.hero.state, 'move');
   }
-  assert.equal(run.tick, spec.still - 1);
+  assert.equal(run.tick, tick + spec.still - 1);
   step(run);
   assert.notEqual(enemy.state, 'still');
 });
@@ -572,7 +583,21 @@ test('the fight keeps its orientation through a pillar loss without a cut', () =
   assert.equal(rig.shot.on, 0);
   assert.equal(vigilCamera.frame(run).aim, aim);
   run.marks = [];
-  assert.notEqual(vigilCamera.frame(run).aim, aim);
+  assert.equal(vigilCamera.frame(run).aim, aim);
+  assert.ok(vigilCamera.frame(run).pan > 0);
+  const withPan = createCamera(), withoutPan = createCamera();
+  for (const eye of [withPan, withoutPan]) {
+    eye.place(vigilCamera, ground.height); eye.resize(390, 844); eye.reset(hero);
+  }
+  const lossAt = run.story.lossAt;
+  for (let i = 0; i < 60; i++) {
+    run.story.lossAt = lossAt;
+    withPan.update(run, hero.x, hero.y, hero.z, 1 / 60, true);
+    run.story.lossAt = null;
+    withoutPan.update(run, hero.x, hero.y, hero.z, 1 / 60, true);
+    assert.equal(withPan.yaw, withoutPan.yaw);
+  }
+  run.story.lossAt = lossAt;
   advance(run, 120);
   assert.equal(vigilCamera.frame(run).aim, aim);
 });
@@ -643,9 +668,9 @@ test('the portrait catch and last-blow shots keep the Keeper and King inside the
 });
 
 
-test('all four dying pillars enter the landscape and portrait frame in the real seed 1 duel', () => {
-  for (const [w, h] of [[1280, 720], [390, 844]]) {
-    const run = FIGHTS['vigil-king'].setup({ seed: 1 }), memory = newMemory(1);
+test('all four dying pillars enter the landscape and portrait frame in four real duels', () => {
+  for (const seed of [1, 7, 26, 49]) for (const [w, h] of [[1280, 720], [390, 844]]) {
+    const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed);
     const rig = createCamera(), seen = new Set(), at = new THREE.Vector3(), point = new THREE.Vector3(), shown = [1, 1, 1, 1];
     rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.reset(run.hero);
     for (let i = 0; i < 7200 && !run.story.end; i++) {
@@ -654,15 +679,22 @@ test('all four dying pillars enter the landscape and portrait frame in the real 
       at.set(run.hero.x, run.hero.y, run.hero.z);
       vigilShot(run, rig, at, 1 / 60, false);
       rig.update(run, at.x, at.y, at.z, 1 / 60, false);
-      const age = run.tick - (run.story.lossAt ?? -1000), index = run.story.pillars.findLastIndex(p => p < 1);
+      const index = run.story.pillars.findLastIndex(p => p < 1);
+      const age = run.tick - (run.story.lossAt ?? -1000) - (index === 0 ? run.tuning.king.catch : 0);
       if (index < 0 || seen.has(index) || age < 20 || age >= 60) continue;
       const p = PILLARS[index];
       point.set(p.x, p.y + 2.6 + 460 * shown[index] ** 1.5, p.z);
       if (point.clone().applyMatrix4(rig.camera.matrixWorldInverse).z >= 0) continue;
       const q = point.project(rig.camera);
-      if (Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1) seen.add(index);
+      if (Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1) {
+        point.set(at.x, at.y + 1, at.z).project(rig.camera);
+        if (Math.abs(point.x) >= 1 || Math.abs(point.y) >= 1 || Math.abs(point.z) >= 1) continue;
+        const king = run.enemies.find(e => e.type === 'shadow');
+        point.set(king.x, ground.height(king.x, king.z) + 2.7, king.z).project(rig.camera);
+        if (Math.abs(point.x) < 1 && Math.abs(point.y) < 1 && Math.abs(point.z) < 1) seen.add(index);
+      }
     }
-    assert.deepEqual([...seen], [0, 1, 2, 3], `${w} x ${h}`);
+    assert.deepEqual([...seen], [0, 1, 2, 3], `seed ${seed}, ${w} x ${h}`);
   }
 });
 
@@ -693,4 +725,171 @@ test('the King waits for the stair or eight seconds before the shared wake begin
   assert.equal(king.stateTicks, specOf(run).wake);
   for (let i = 0; i < specOf(run).wake; i++) step(run);
   assert.notEqual(king.state, 'wake');
+});
+
+async function loadRig(name) {
+  const file = await readFile(new URL('../public/' + name + '.glb', import.meta.url)), size = file.readUInt32LE(12);
+  const json = JSON.parse(file.toString('utf8', 20, size + 20));
+  delete json.images; delete json.textures; delete json.samplers;
+  json.materials = json.materials?.map(({ name, pbrMetallicRoughness, emissiveFactor }) => ({
+    name, emissiveFactor, pbrMetallicRoughness: { baseColorFactor: pbrMetallicRoughness?.baseColorFactor }
+  }));
+  let body = JSON.stringify(json);
+  body += ' '.repeat((4 - Buffer.byteLength(body) % 4) % 4);
+  const bytes = Buffer.concat([file.subarray(0, 20), Buffer.from(body), file.subarray(20 + size)]);
+  bytes.writeUInt32LE(bytes.length, 8);
+  bytes.writeUInt32LE(Buffer.byteLength(body), 12);
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+}
+
+test('both hands meet the first impact circle on the guardian rig', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  Object.assign(enemy, { fx: -1, fz: 0, move: 'stomp', state: 'tell', stateTicks: 60 });
+  view.group.position.set(enemy.x, GUARDIAN.y, enemy.z);
+  view.group.rotation.y = GUARDIAN.yaw;
+  const mark = warning(run, enemy)[0];
+  view.update(enemy, 0, mark.total, run);
+  for (const hand of ['LeftHand', 'RightHand']) {
+    const point = view.bones[hand].getWorldPosition(new THREE.Vector3());
+    assert.ok(Math.hypot(point.x - mark.x, point.z - mark.z) <= mark.r, hand + ': ' + point.toArray());
+  }
+});
+
+test('the forged hammer meets the brow in the real leap pose from different starts', async () => {
+  const keeper = await makeHero(await loadRig('keeper'), null, () => 0, async () => {});
+  const view = makeColossus(await loadGuardian());
+  for (const start of [[0, 0], [10, -4], [11, 4]]) {
+    const run = make('colossus'), enemy = foe(run);
+    Object.assign(run.hero, { x: start[0], z: start[1], y: 0 });
+    Object.assign(enemy, { state: 'finish', stateTicks: 150, fx: -1, fz: 0 });
+    view.reset();
+    view.group.position.set(enemy.x, GUARDIAN.y, enemy.z);
+    view.group.rotation.y = GUARDIAN.yaw;
+    for (let t = 0; t <= 60; t++) {
+      enemy.stateTick = t;
+      view.update(enemy, 1 / 60, t, run);
+      keeper.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, 1 / 60, 0, heroPose(run, run.hero, 0, keeper));
+    }
+    const brow = view.uniforms.uBrow.value, head = keeper.hammer.node.localToWorld(keeper.hammer.head.clone());
+    assert.ok(head.distanceTo(new THREE.Vector3(brow.x, brow.y, brow.z)) <= .3, head.toArray() + ' / ' + brow.toArray());
+  }
+});
+
+test('the King closes on the real hammer head both in reach and when it flies into his hand', async () => {
+  const keeper = await makeHero(await loadRig('keeper'), null, () => 0, async () => {});
+  const king = makeShadow(await loadRig('shadow'), () => 0, () => {}, keeper.hammer);
+  for (const distance of [1.8, 2, 2.2, 2.5, 3, 4, 6, 8]) {
+    const run = quietKing(), enemy = foe(run);
+    Object.assign(enemy, { state: 'catch', stateTick: 0, stateTicks: 70, x: 0, z: 0 });
+    Object.assign(run.hero, { x: 0, y: 0, z: distance });
+    king.reset();
+    king.group.position.set(0, 0, 0);
+    king.group.rotation.y = 0;
+    for (let t = 0; t <= 38; t++) {
+      enemy.stateTick = t;
+      keeper.update(run, 0, 0, distance, 1 / 60, 1 / 60, 0, heroPose(run, run.hero));
+      king.update(enemy, 1 / 60, t, run);
+    }
+    const caught = king.world.children.find(o => o.name === 'Caught hammer');
+    const p = (caught.visible ? caught : keeper.hammer.node).localToWorld(keeper.hammer.head.clone());
+    const middle = king.bones.RightHandMiddle1.getWorldPosition(new THREE.Vector3());
+    assert.equal(caught.visible, distance > 2.05);
+    assert.ok(p.distanceTo(middle) <= .3, distance + ': ' + p.distanceTo(middle));
+    if (distance === 4) {
+      run.story.lossAt = 0; run.tick = 30;
+      king.update(enemy, 1 / 60, 38, run);
+      const ribbon = king.world.getObjectByName('Taken power');
+      assert.equal(ribbon.visible, true);
+      const positions = ribbon.geometry.attributes.position, indices = ribbon.geometry.index;
+      const center = new THREE.Vector3(), side = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const ring = 10, faces = 6;
+      for (let j = 0; j < faces; j++) center.add(side.fromBufferAttribute(positions, ring * faces + j));
+      center.divideScalar(faces);
+      const i = ring * faces * 6;
+      a.fromBufferAttribute(positions, indices.getX(i));
+      b.fromBufferAttribute(positions, indices.getX(i + 1));
+      c.fromBufferAttribute(positions, indices.getX(i + 2));
+      assert.ok(b.sub(a).cross(c.sub(a)).dot(a.sub(center)) > 0, 'the visible face points out of the ribbon');
+    }
+  }
+});
+
+test('the catch frames both fighters standing at different stair heights', () => {
+  for (const [w, h] of [[1280, 720], [390, 844]]) {
+    const run = quietKing(), king = foe(run), hero = run.hero;
+    Object.assign(hero, { x: -4.5, z: -47, y: ground.height(-4.5, -47) });
+    Object.assign(king, { x: -4, z: -55, state: 'catch', stateTick: 30, stateTicks: 70 });
+    const eye = new THREE.PerspectiveCamera(75, w / h, .1, 1400);
+    const shot = { at: new THREE.Vector3(), to: new THREE.Vector3() }, rig = { camera: eye, shot };
+    vigilShot(run, rig, hero, 1 / 60, false);
+    eye.position.copy(shot.at); eye.lookAt(shot.to); eye.fov = shot.lens;
+    eye.updateProjectionMatrix(); eye.updateMatrixWorld(true);
+    for (const p of [new THREE.Vector3(hero.x, hero.y, hero.z), new THREE.Vector3(hero.x, hero.y + 2.1, hero.z),
+      new THREE.Vector3(king.x, COURT.y, king.z), new THREE.Vector3(king.x, COURT.y + 5.7, king.z)]) {
+      assert.ok(p.clone().applyMatrix4(eye.matrixWorldInverse).z < 0);
+      assert.ok(p.project(eye).toArray().every(v => Math.abs(v) < 1), w + ' x ' + h + ': ' + p.toArray());
+    }
+  }
+});
+
+test('a shattered bowl cannot reappear as nearby statues change', async () => {
+  // The stage uses the renderer only to bake the sky textures at load. No WebGL is needed for this state test.
+  const renderer = { getRenderTarget: () => null, setRenderTarget() {}, render() {} };
+  const stage = await makeVigilStage({ renderer, stone, shared, phone: true, cue() {} },
+    { vigil: await loadRig('vigil'), guardian: await loadGuardian() }, async () => {});
+  const run = make('colossus'), guardian = foe(run), bowl = stage.group.getObjectByName('Falling bowl');
+  const frame = { camera: new THREE.PerspectiveCamera(), mix: 0, dt: 1 / 60, real: 1 / 60, time: 0, calm: true };
+  stage.reset(run);
+  guardian.stateTick = 130;
+  stage.update(run, frame);
+  assert.equal(bowl.visible, true);
+  guardian.stateTick = 153;
+  stage.update(run, frame);
+  assert.equal(bowl.visible, false);
+  guardian.state = 'move';
+  for (const z of [45, 10, -55, 0]) {
+    frame.camera.position.z = z;
+    stage.update(run, frame);
+    assert.equal(bowl.visible, false);
+  }
+  stage.dispose();
+});
+
+test('the King can walk along the stair corner toward the Keeper', () => {
+  for (const side of [-1, 1]) {
+    const run = quietKing(), king = foe(run);
+    Object.assign(king, { x: side * 6.3, z: -52.5, state: 'move', next: null, think: 1000, home: { x: 0, z: -60 } });
+    Object.assign(run.hero, { x: side * 3.3, z: -34, y: ground.height(side * 3.3, -34) });
+    const before = distance(king, run.hero);
+    for (let t = 0; t < 180; t++) {
+      advance(run, 1);
+      moveEnemies(run, []);
+      assert.ok(ground.walk(king.x, king.z) + king.radius <= 1e-6);
+    }
+    assert.ok(king.z > -48 && distance(king, run.hero) < before - 2, 'the King got stuck on the stair corner: ' + king.x + ', ' + king.z);
+  }
+});
+
+test('the mantle stays together in the two extreme wind-ups', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  view.group.position.set(enemy.x, GUARDIAN.y, enemy.z);
+  view.group.rotation.y = GUARDIAN.yaw;
+  view.update(enemy, 0, 0, run);
+  const shell = view.group.getObjectByName('guardian_body'), quiet = view.group.getObjectByName('guardian_rest');
+  const sample = mesh => {
+    const positions = mesh.geometry.getAttribute('position'), out = [];
+    for (let i = 0; i < positions.count; i++) out.push(mesh.localToWorld(mesh.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(positions, i))));
+    return out;
+  };
+  const original = sample(quiet), indices = shell.geometry.index;
+  for (const move of ['stomp', 'fist']) {
+    Object.assign(enemy, { move, state: 'tell', stateTicks: 60, stateTick: 30 });
+    view.update(enemy, 0, 30, run);
+    const posed = sample(shell);
+    for (let i = 0; i < indices.count; i += 3) for (let j = 0; j < 3; j++) {
+      const a = indices.getX(i + j), b = indices.getX(i + (j + 1) % 3);
+      const old = original[a].distanceTo(original[b]), edge = posed[a].distanceTo(posed[b]);
+      assert.ok(edge < Math.max(.8, old * 2), move + ': stone edge stretched from ' + old + ' to ' + edge);
+    }
+  }
 });

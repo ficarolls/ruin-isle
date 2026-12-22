@@ -72,7 +72,10 @@ function guardian(move) {
   return { setup(options) {
     const run = createRun({ ...options, level: 'vigil', step: 'colossus' }), [enemy] = run.enemies;
     if (move) {
-      placeHero(run, enemy.x - 4, enemy.z);
+      placeHero(run, enemy.x - (move === 'stomp' ? 7.5 : 4), enemy.z);
+      // The first double strike now lands on the square. Begin at the outer edge of its range,
+      // where a real cast has a way out, before the bots close in.
+      if (move === 'stomp') Object.assign(enemy, { state: 'move', stateTick: 0, stateTicks: 0 });
       enemy.next = move;
     }
     return run;

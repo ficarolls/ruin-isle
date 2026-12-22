@@ -15,23 +15,26 @@ const turn = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x,
 // The stone's veins follow the bind surface, while the eyes and attacking limb light the posed surface.
 export const guardianLight = {
   head: 'uniform float uGold, uMist; uniform vec4 uBrow, uLimb, uOtherLimb, uGuardian; varying vec3 vGuardian; varying float vEyes;\n',
-  vertexHead: 'attribute float aEyes;\n',
-  vertex: 'vGuardian = position; vEyes = aEyes;',
+  vertexHead: 'attribute float aEyes; attribute vec3 aStoneAt;\n',
+  vertex: 'vGuardian = aStoneAt; vEyes = aEyes;',
   albedo: /* glsl */`
-vec3 gp = vGuardian * 7.;
-// A narrow vein lies inside a broad dark fissure. Leave whole faces of the stone intact.
-float veins = abs(vnoise(gp.xy * .72 + gp.z * .47) - .5);
-float breakAt = smoothstep(.40, .61, vnoise(gp.yz * .35 + gp.x * .22));
-float split = (1. - smoothstep(.012, .035, veins)) * breakAt;
-float deep = (1. - smoothstep(.002, .010, veins)) * breakAt;
+vec3 gp = vGuardian;
+// Three long, irregular fissures cut across the solid face of the mantle.
+float a = abs(gp.x + .32 * gp.y - 1.7 + .35 * (vnoise(gp.yz * 2.) - .5));
+float b = abs(gp.x - .58 * gp.y + 2.3 + .4 * (vnoise(gp.yz * 1.5 + 4.) - .5));
+float c = abs(gp.y + .45 * abs(gp.x) - 6.2 + .25 * (vnoise(gp.xz * 2.) - .5));
+float veins = min(min(a, b), c);
+float inside = smoothstep(3.6, 4.6, gp.y) * (1. - smoothstep(7.4, 8.4, gp.y))
+  * (1. - smoothstep(2.2, 3.1, abs(gp.x))) * smoothstep(.05, .42, abs(gp.z));
+float split = (1. - smoothstep(.035, .10, veins)) * inside;
+float deep = (1. - smoothstep(.012, .050, veins)) * inside;
 float brow = 1. - smoothstep(.22, .9, length(vAt - uBrow.xyz));
 float limb = max((1. - smoothstep(.4, 3.6, length(vAt - uLimb.xyz))) * uLimb.w,
                  (1. - smoothstep(.4, 3.6, length(vAt - uOtherLimb.xyz))) * uOtherLimb.w);
 float waking = smoothstep(0., 1., uGuardian.y);
 float fade = smoothstep(uGuardian.z - .8, uGuardian.z + .8, vAt.y);
 float power = uGuardian.x * (1. - fade);
-float inner = smoothstep(.12, .50, abs(dot(n, v)));
-glow += vec3(.43, .14, 1.2) * (deep * inner * power * (.4 + waking * .3 + limb * 1.6) + (brow * .025 + vEyes * 1.7) * uBrow.w);
+glow += vec3(.43, .14, 1.2) * (deep * power * (.4 + waking * .3 + limb * 1.6) + (brow * .025 + vEyes * 1.7) * uBrow.w);
 float broken = smoothstep(1., 2., uGuardian.w);
 diffuseColor.rgb *= (1. - split * (.64 + broken * .30)) * mix(1., .42, broken);
 glow *= 1. - broken;
@@ -202,25 +205,121 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
   group.updateMatrixWorld(true);
   const { position: points, normal: normals, skinIndex, skinWeight } = shell.geometry.attributes;
   const chestIndex = shell.skeleton.bones.indexOf(bones.Spine1);
-  const unpose = new THREE.Matrix4().copy(shell.bindMatrixInverse).multiply(bones.Spine1.matrixWorld)
-    .multiply(shell.skeleton.boneInverses[chestIndex]).multiply(shell.bindMatrix).invert();
+  const hipIndex = shell.skeleton.bones.indexOf(bones.Hips);
+  const skinMatrices = shell.skeleton.bones.map((bone, i) => new THREE.Matrix4().copy(shell.bindMatrixInverse)
+    .multiply(bone.matrixWorld).multiply(shell.skeleton.boneInverses[i]).multiply(shell.bindMatrix));
+  const inverses = skinMatrices.map(m => m.clone().invert());
   const point = vec(), normal = vec(), posed = vec(), worldPoint = vec();
+  // The sculpt is made of separate stone plates. Weld the coincident corners for finding each plate,
+  // so a stray finger weight on the cloak cannot drag a triangle up with the hand.
+  const roots = Int32Array.from({ length: points.count }, (_, i) => i);
+  const root = i => {
+    while (roots[i] !== i) { roots[i] = roots[roots[i]]; i = roots[i]; }
+    return i;
+  };
+  const join = (a, b) => { roots[root(b)] = root(a); };
+  const weld = new Map(), welded = new Int32Array(points.count), kneeling = new Float32Array(points.count * 3);
   for (let i = 0; i < points.count; i++) {
-    const indices = [skinIndex.getX(i), skinIndex.getY(i), skinIndex.getZ(i), skinIndex.getW(i)];
-    const weights = [skinWeight.getX(i), skinWeight.getY(i), skinWeight.getZ(i), skinWeight.getW(i)];
-    if (!indices.some((index, j) => weights[j] > .05 && /Arm|Hand/.test(shell.skeleton.bones[index].name))) continue;
+    shell.applyBoneTransform(i, posed.fromBufferAttribute(points, i));
+    shell.localToWorld(worldPoint.copy(posed));
+    worldPoint.toArray(kneeling, i * 3);
+    const key = [worldPoint.x, worldPoint.y, worldPoint.z].map(v => Math.round(v * 10000)).join(',');
+    const other = weld.get(key);
+    if (other !== undefined) join(other, i);
+    else weld.set(key, i);
+    welded[i] = other ?? i;
+  }
+  const triangles = shell.geometry.index;
+  for (let i = 0; i < triangles.count; i += 3) {
+    join(triangles.getX(i), triangles.getX(i + 1));
+    join(triangles.getX(i), triangles.getX(i + 2));
+  }
+  const jointNames = shell.skeleton.bones.map(b => b.name.replace(/^mixamorig[:]?/, ''));
+  const rigidJoint = bone => {
+    const name = jointNames[bone];
+    if (/Hand/.test(name)) return shell.skeleton.bones.indexOf(bones[name.startsWith('Left') ? 'LeftHand' : 'RightHand']);
+    return bone;
+  };
+  const plates = new Map();
+  for (let i = 0; i < points.count; i++) {
+    const id = root(i);
+    if (!plates.has(id)) plates.set(id, new Map());
+    const weights = plates.get(id);
+    for (let j = 0; j < 4; j++) {
+      const bone = rigidJoint(skinIndex.getComponent(i, j));
+      weights.set(bone, (weights.get(bone) ?? 0) + skinWeight.getComponent(i, j));
+    }
+  }
+  const attached = new Map(), sleeves = new Map();
+  for (const [id, weights] of plates) {
+    const ranked = [...weights].sort((a, b) => b[1] - a[1]);
+    const total = ranked.reduce((sum, pair) => sum + pair[1], 0);
+    const torso = ranked.reduce((sum, [bone, weight]) => sum + (/Spine|Shoulder|Hips/.test(jointNames[bone]) ? weight : 0), 0);
+    const stone = ranked[0][0];
+    // The robe stays on the hips, and carved mantle, collar and chest plates move together.
+    const joint = stone === hipIndex ? hipIndex : torso / total > .19 ? chestIndex : stone;
+    attached.set(id, joint);
+    if (joint === stone && /^(Left|Right)(Arm|ForeArm|Hand)$/.test(jointNames[stone])) {
+      const side = jointNames[stone].startsWith('Left') ? 'Left' : 'Right';
+      sleeves.set(id, ['Arm', 'ForeArm', 'Hand'].map(name => shell.skeleton.bones.indexOf(bones[side + name])));
+    }
+  }
+  // The arms still bend. Keep weights within their own limb and smooth them over welded neighbours.
+  const adjacent = new Map(), weightsAt = new Float32Array(points.count * 3);
+  for (let i = 0; i < triangles.count; i += 3) for (let j = 0; j < 3; j++) {
+    const a = welded[triangles.getX(i + j)], b = welded[triangles.getX(i + (j + 1) % 3)];
+    if (a === b || !sleeves.has(root(a))) continue;
+    if (!adjacent.has(a)) adjacent.set(a, new Set());
+    if (!adjacent.has(b)) adjacent.set(b, new Set());
+    adjacent.get(a).add(b); adjacent.get(b).add(a);
+  }
+  for (let i = 0; i < points.count; i++) {
+    const limb = sleeves.get(root(i));
+    if (!limb) continue;
+    for (let j = 0; j < 4; j++) {
+      const joint = limb.indexOf(rigidJoint(skinIndex.getComponent(i, j)));
+      if (joint >= 0) weightsAt[welded[i] * 3 + joint] += skinWeight.getComponent(i, j);
+    }
+  }
+  for (const i of adjacent.keys()) {
+    const a = i * 3, sum = weightsAt[a] + weightsAt[a + 1] + weightsAt[a + 2];
+    if (sum > 0) for (let j = 0; j < 3; j++) weightsAt[a + j] /= sum;
+    else weightsAt[a + sleeves.get(root(i)).indexOf(attached.get(root(i)))] = 1;
+  }
+  const nextWeights = weightsAt.slice();
+  for (let pass = 0; pass < 6; pass++) {
+    for (const [i, neighbours] of adjacent) for (let j = 0; j < 3; j++) {
+      let weight = 0;
+      for (const neighbour of neighbours) weight += weightsAt[neighbour * 3 + j];
+      nextWeights[i * 3 + j] = .40 * weightsAt[i * 3 + j] + .60 * weight / neighbours.size;
+    }
+    weightsAt.set(nextWeights);
+  }
+  const blended = new THREE.Matrix4();
+  for (let i = 0; i < points.count; i++) {
+    const id = root(i), bone = attached.get(id), limb = sleeves.get(id);
+    let unpose = inverses[bone];
+    let indices = [bone, 0, 0, 0], weights = [1, 0, 0, 0];
+    if (limb && adjacent.has(welded[i])) {
+      indices = [...limb, 0];
+      weights = [...weightsAt.subarray(welded[i] * 3, welded[i] * 3 + 3), 0];
+      blended.elements.fill(0);
+      for (let j = 0; j < 3; j++) for (let k = 0; k < 16; k++) blended.elements[k] += skinMatrices[indices[j]].elements[k] * weights[j];
+      unpose = blended.invert();
+    }
     point.fromBufferAttribute(points, i);
     shell.applyBoneTransform(i, posed.copy(point));
-    shell.localToWorld(worldPoint.copy(posed));
-    if (Math.abs(worldPoint.x) > 1.4 || worldPoint.y < 4.95 || worldPoint.y > 6.4 || worldPoint.z > .8) continue;
     shell.applyBoneTransform(i, normal.fromBufferAttribute(normals, i).add(point));
     normal.sub(posed).transformDirection(unpose);
     posed.applyMatrix4(unpose);
     points.setXYZ(i, posed.x, posed.y, posed.z);
     normals.setXYZ(i, normal.x, normal.y, normal.z);
-    skinIndex.setXYZW(i, chestIndex, 0, 0, 0);
-    skinWeight.setXYZW(i, 1, 0, 0, 0);
+    skinIndex.setXYZW(i, ...indices);
+    skinWeight.setXYZW(i, ...weights);
   }
+  const stoneAt = new THREE.BufferAttribute(kneeling, 3);
+  shell.geometry.setAttribute('aStoneAt', stoneAt);
+  quietShell.geometry.setAttribute('aStoneAt', stoneAt);
   pose(stand);
   group.updateMatrixWorld(true);
   const eyePoint = new THREE.Vector3();
@@ -239,6 +338,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
       eyes[i] = (1 - smoothstep(.5, 1.1, slit)) * smoothstep(.47, .69, eyePoint.z);
     }
     o.geometry.setAttribute('aEyes', new THREE.BufferAttribute(eyes, 1));
+    if (!o.geometry.attributes.aStoneAt) o.geometry.setAttribute('aStoneAt', o.geometry.attributes.position);
   });
   pose(kneel);
   group.updateMatrixWorld(true);
@@ -249,6 +349,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects, weapon) {
   const coreCount = coreShape.attributes.position.count;
   coreShape.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: coreCount }, () => [.70, .50, 0]).flat(), 3));
   coreShape.setAttribute('aEyes', new THREE.BufferAttribute(new Float32Array(coreCount), 1));
+  coreShape.setAttribute('aStoneAt', coreShape.attributes.position);
   const chestStone = new THREE.Mesh(coreShape, skin);
   chestStone.position.copy(bones.Spine1.worldToLocal(vec(.03, 5.35, -.06)));
   chestStone.quaternion.copy(bones.Spine1.getWorldQuaternion(new THREE.Quaternion()).invert());
@@ -330,7 +431,7 @@ void main() {
       uniforms.uMist.value = state === 'wake' ? smoothstep(155, 230, t) : settling ? entryMist * settle : state === 'dead' ? 0 : 1;
       model.scale.x = width * (1 + .30 * uniforms.uMist.value);
       chestStone.visible = uniforms.uMist.value > .01;
-      shell.visible = chestStone.visible; quietShell.visible = !shell.visible;
+      shell.visible = chestStone.visible || state === 'wake' && t >= 106; quietShell.visible = !shell.visible;
       if (state === 'wake') {
         // First reach the rail, then drive the body up on the braced hand.
         if (t < 180) pose(kneel, brace, smoothstep(106, 168, t));

@@ -667,7 +667,8 @@ export function step(run, input = {}) {
   run.solids = level.solids?.(run) ?? [];
   passBodies(run);
   const { x, z } = hero;
-  const landed = moveVertical(run, events);
+  // A place's scene may hold the hero in mid-air too (`hover`, a tick): no fall, no rise, no landing.
+  const landed = !(hero.hover > run.tick) && moveVertical(run, events);
   const plunged = landed && moveOf(hero)?.motion === 'plunge' && hero.stateTick < hero.move.times[0];
   if (plunged) Object.assign(hero, { stateTick: hero.move.times[0], strikePhase: 'active' });
   // On landing a kept jump goes first, as on the ground; its press stays ready for the next tick.

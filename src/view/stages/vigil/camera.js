@@ -2,13 +2,21 @@
 // and the moon over it: the first picture. On the square it rises and looks down over the crowd.
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
+import { POWERS } from '../../../arsenal.js';
 import { BRIDGE, COURT, GUARDIAN, PILLARS, ground as land } from '../../../levels/vigil/land.js';
 
-const scratch = new THREE.Vector3();
+const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
+const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
+const fit = (dir, forward, aspect) => {
+  const depth = Math.max(.01, dir.dot(forward));
+  return Math.max(Math.abs(dir.dot(up)) / depth, Math.abs(dir.dot(right)) / (depth * aspect));
+};
 const RAD = Math.PI / 180;
 // The temple stands beyond the court's north edge: its face, wings and towers. The eye never goes inside it.
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null, aim: null };
+const caughtPose = {}, finishShotPose = {};
+const fightFoe = run => run.enemies.find(e => e.type === (run.stepName === 'colossus' ? 'colossus' : 'shadow')) ?? null;
 const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 8.6, lens: 64, pitch: -4 * RAD } };
 const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70, pitch: 24 * RAD } };
 // How far along the bridge the hero is: 1 on the bridge, 0 once on the square.
@@ -28,7 +36,7 @@ export const camera = {
     // Over the crowd the eye stands back and looks down a little, so the whole ring round the hero shows.
     frame.wide = run.stepName === 'horde' ? 1 : 0;
     const type = run.stepName === 'colossus' ? 'colossus' : run.stepName === 'king' ? 'shadow' : null;
-    frame.foe = type ? run.enemies.find(e => e.type === type) ?? null : null;
+    frame.foe = type ? fightFoe(run) : null;
     frame.aimRate = type === 'colossus' ? 8 : 3.5;
     frame.aimOnly = !!frame.foe;
     const hero = run.hero, foe = frame.foe;
@@ -39,18 +47,15 @@ export const camera = {
       this.lens = 66;
       this.portrait.lens = 102;
       this.portrait.length = 12;
-      const age = run.tick - (run.story.lossAt ?? -1000);
-      const dying = run.story.powers ? ['hammer', 'spear', 'dawn', 'fire'].findLastIndex(name => !run.story.powers[name]) : -1;
-      if (dying >= 0 && age < 120) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
+      const dying = run.story.powers ? POWERS.findLastIndex(name => !run.story.powers[name]) : -1;
+      const age = run.tick - (run.story.lossAt ?? -1000) - (dying === 0 ? run.tuning.king.catch : 0);
+      if (dying >= 0 && age >= 0 && age < 120) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
       this.lens += frame.lossView * 16;
       this.portrait.lens += frame.lossView * 28;
-      if (dying >= 0 && age < 120 && !run.marks.some(m => !m.done && m.due - run.tick <= 60)) {
-        const beacon = PILLARS[dying], a = Math.atan2(beacon.x - hero.x, beacon.z - hero.z);
-        const diff = Math.atan2(Math.sin(a - frame.aim), Math.cos(a - frame.aim));
+      if (dying >= 0 && age >= 0 && age < 120) {
         frame.pan = frame.lossView;
-        frame.aim += diff * .75 * frame.pan;
-        // A pending swing may keep the eye on the King until the last pillar is already low.
-        frame.aimRate += 12 * frame.pan;
+        frame.beacon = PILLARS[dying];
+        frame.beaconLife = run.story.pillars[dying];
       }
     }
     return frame;
@@ -80,6 +85,29 @@ export const camera = {
     }
     return lens;
   },
+  look(run, at, to, portrait, lens, aspect) {
+    if (frame.pan > 0) {
+      // Aim at the falling head of the light with a picture-only tilt. Keep the walking yaw
+      // and the position of the eye unchanged, including while a blow has been reserved.
+      const beacon = frame.beacon;
+      viewDir.copy(to).sub(at);
+      const distance = viewDir.length();
+      viewDir.normalize();
+      pillarDir.set(beacon.x, beacon.y + 2.6 + 460 * frame.beaconLife ** 1.5, beacon.z).sub(at).normalize();
+      heroDir.set(run.hero.x, run.hero.y + 1, run.hero.z).sub(at).normalize();
+      const king = frame.foe;
+      kingDir.set(king.x, land.height(king.x, king.z) + 2.7, king.z).sub(at).normalize();
+      scratch.copy(heroDir).add(kingDir).normalize().add(pillarDir).normalize();
+      viewDir.lerp(scratch, frame.pan).normalize();
+      to.copy(at).addScaledVector(viewDir, distance);
+      right.crossVectors(viewDir, vertical).normalize();
+      up.crossVectors(right, viewDir).normalize();
+      const half = Math.max(fit(heroDir, viewDir, aspect), fit(kingDir, viewDir, aspect), fit(pillarDir, viewDir, aspect));
+      const wide = Math.min(158, 2 * Math.atan(half * 1.08) / RAD);
+      lens = Math.max(lens, lens + (wide - lens) * frame.pan);
+    }
+    return lens;
+  },
   followTarget(run, hero, blend) {
     blend.guardian = run.stepName === 'colossus' ? 1 : 0;
     blend.king = run.stepName === 'king' && frame.foe ? (1 - smoothstep(12, 22, Math.hypot(frame.foe.x - hero.x, frame.foe.z - hero.z))) * (1 - smoothstep(COURT.south + 2, COURT.south + 8, hero.z)) : 0;
@@ -101,9 +129,10 @@ export const camera = {
 };
 
 export { finishPose } from './scene.js';
-import { finishPose } from './scene.js';
+import { closeCatch, finishPose, setHammerOffset } from './scene.js';
 
-export function heroPose(run, hero, mix = 0) {
+export function heroPose(run, hero, mix = 0, rig) {
+  setHammerOffset(run, rig?.hammerImpactOffset);
   const finishing = finishPose(run, hero, mix);
   if (finishing) return finishing;
   const king = run.enemies.find(e => e.type === 'shadow' && e.state === 'catch');
@@ -111,8 +140,16 @@ export function heroPose(run, hero, mix = 0) {
   const dx = king.x - hero.x, dz = king.z - hero.z, d = Math.hypot(dx, dz) || 1;
   const t = king.stateTick + mix;
   const recoil = .52 * smoothstep(18, 34, t) * (1 - smoothstep(52, 70, t));
-  return { x: hero.x - dx / d * recoil, z: hero.z - dz / d * recoil,
-    yaw: Math.atan2(dx, dz), clip: 'Smash', moment: .10 + .13 * smoothstep(43, 65, t), weapon: t < (d > 6 ? 12 : 46) ? 'hammer' : null, weaponScale: d > 6 ? 1 : 1 - smoothstep(38, 46, t), weaponCooling: d > 6 ? 0 : smoothstep(12, 35, t) };
+  const near = closeCatch(run, king);
+  caughtPose.x = hero.x - dx / d * recoil;
+  caughtPose.z = hero.z - dz / d * recoil;
+  caughtPose.yaw = Math.atan2(dx, dz);
+  caughtPose.clip = 'Smash';
+  caughtPose.moment = .10 + .13 * smoothstep(43, 65, t);
+  caughtPose.weapon = t < (near ? 46 : 12) ? 'hammer' : null;
+  caughtPose.weaponScale = near ? 1 - smoothstep(38, 46, t) : 1;
+  caughtPose.weaponCooling = near ? smoothstep(12, 35, t) : 0;
+  return caughtPose;
 }
 
 const cuts = new WeakMap();
@@ -128,13 +165,13 @@ function allowCut(run, key, want) {
 
 export function vigilShot(run, rig, hero, real, calm) {
   const shot = rig.shot, portrait = rig.camera.aspect < 1;
-  const foe = camera.frame(run).foe;
+  const foe = run.stepName === 'colossus' || run.stepName === 'king' ? fightFoe(run) : null;
   let want = 0, key;
   if (foe?.type === 'colossus') {
     if (foe.state === 'wake' && foe.stateTick >= 168 && !shot.braced) { shot.braced = true; rig.shake?.(.85); }
     if (foe.state === 'wake' && foe.stateTick < 168) shot.braced = false;
     if (foe.state === 'finish') {
-      const t = foe.stateTick, pose = finishPose(run, hero);
+      const t = foe.stateTick, pose = finishPose(run, hero, 0, finishShotPose);
       const fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw);
       const side = portrait ? 7.8 : 5.6;
       shot.at.set(pose.x - fx * 2.7 - fz * side, pose.y + 1.6, pose.z - fz * 2.7 + fx * side);
@@ -159,8 +196,9 @@ export function vigilShot(run, rig, hero, real, calm) {
       const focusGap = gap;
       const side = fx > 0 ? 1 : -1, back = Math.max(portrait ? 12 : 8, Math.min(22, focusGap * (portrait ? 1.5 : .85)));
       const mx = foe.x + fx * focusGap * .5, mz = foe.z + fz * focusGap * .5;
-      shot.at.set(mx + fx * 3.0 - fz * side * back, y + 1.8, Math.max(COURT.north + .8, mz + fz * 3.0 + fx * side * back));
-      shot.to.set(mx, y + 2.75, mz);
+      const bottom = Math.min(y, hero.y), top = Math.max(y + 5.7, hero.y + 2.1);
+      shot.at.set(mx + fx * 3.0 - fz * side * back, (bottom + top) * .5 - .9, Math.max(COURT.north + .8, mz + fz * 3.0 + fx * side * back));
+      shot.to.set(mx, (bottom + top) * .5, mz);
       shot.lens = portrait ? 78 : 57;
       want = smoothstep(0, catching ? 12 : 16, t) * (1 - smoothstep(catching ? 57 : foe.stateTicks - 12, foe.stateTicks, t));
       key = catching ? 'catch' : 'last';

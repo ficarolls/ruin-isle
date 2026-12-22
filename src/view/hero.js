@@ -632,6 +632,17 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     else if (current === next) next.setEffectiveWeight(1);
     current = next;
   }
+  const hammerImpactOffset = keeper && arms.hammer ? new THREE.Vector3() : null;
+  if (hammerImpactOffset) {
+    play('Smash', 0, 0, true);
+    actions.Smash.time = .32 * actions.Smash.getClip().duration;
+    mixer.update(0);
+    inner.position.y = .012;
+    group.updateMatrixWorld(true);
+    arms.hammer.node.localToWorld(hammerImpactOffset.copy(arms.hammer.head));
+    mixer.stopAllAction();
+    current = null;
+  }
   play('Idle');
   // hit: where in the clip the blade crosses the front (measured from the hand's sweep); end: where the recovery stops.
   const strikes = [
@@ -732,7 +743,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const hero = {
     group, world, bones, height, keeper: Boolean(keeper),
     // The King catches a copy of the same forged hammer, with his own material.
-    hammer: arms.hammer,
+    hammer: arms.hammer, hammerImpactOffset,
     /** The weapon in the Keeper's hand now (null for the apprentice). */
     get weapon() { return shown; },
     /** Wears the cape or not. update() asks the run each picture (run.story.cape), so this is for still pictures and tests. */
@@ -874,11 +885,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       }
       const drop = held ? Math.max(0, age - run.tuning.temple.fall.push) : 0;
       const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean;
-      inner.position.y = .012 - squash * .25;                // the soles a hair below the hips' zero
-      inner.scale.set(height * (1 + squash * .36), height * (1 - squash), height * (1 + squash * .36));
+      inner.position.y = scenePlaying ? .012 : .012 - squash * .25;                // the soles a hair below the hips' zero
+      if (scenePlaying) inner.scale.setScalar(height);
+      else inner.scale.set(height * (1 + squash * .36), height * (1 - squash), height * (1 + squash * .36));
       squash = ease(squash, 0, 19, dt);
-      inner.rotation.x = tumble;
-      inner.rotation.z = bank + (held ? .20 * Math.sin(age / 29) : 0);
+      inner.rotation.x = scenePlaying ? 0 : tumble;
+      inner.rotation.z = scenePlaying ? 0 : bank + (held ? .20 * Math.sin(age / 29) : 0);
       sceneClip = scenePlaying;
       hero.cape(capeOn(run.story));
       let burns;
