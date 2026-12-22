@@ -68,6 +68,9 @@ const MOON = new THREE.Vector3(...heavens.moon.dir).normalize();
 const WET = /* glsl */`
 float wetness = smoothstep(.86, .97, n.y) * (.45 + .55 * vnoise(vAt.xz * .45 + 3.)) * (1. - .5 * smoothstep(.6, .9, vnoise(vAt.xz * 2.3)));
 if (wetness > .01) {
+  // Wet stone is darker, and holds a faint cold sheen of the sky.
+  outgoingLight *= 1. - .3 * wetness;
+  outgoingLight += vec3(.012, .016, .035) * wetness;
   vec3 toP = normalize(vAt - cameraPosition), across = normalize(vec3(-toP.z, 0., toP.x));
   vec3 shine = vec3(0.);
   for (int i = 0; i < ${LAMPS}; i++) {
@@ -319,7 +322,7 @@ function squareLanterns(mesh) {
     const key = `${Math.round(v.x / 3)},${Math.round(v.z / 3)}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ x: v.x, y: .9, z: v.z, reach: 6 });
+    out.push({ x: v.x, y: .9, z: v.z, reach: 8 });
   }
   return out;
 }
