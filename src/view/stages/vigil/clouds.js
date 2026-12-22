@@ -49,6 +49,11 @@ function makePuffs() {
     const a = i / 22 * Math.PI * 2, r = SQUARE.r + 5 + random() * 14;
     list.push([Math.sin(a) * r, -4 - random() * 9, -Math.cos(a) * r, 18 + random() * 16]);
   }
+  // A ring at the foot of the crags round the stair and the court: it shows how high the court stands.
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1;
+    list.push([side * (16 + random() * 22), -2 - random() * 8, -20 - random() * 50, 22 + random() * 18]);
+  }
   const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(([, , , size], i) => [size, (i * .37) % 1])), 2));
   const material = new THREE.ShaderMaterial({

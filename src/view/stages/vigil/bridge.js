@@ -82,7 +82,7 @@ export function makeBridge(shape, stone, look) {
   for (const source of Object.values(shapes)) source.dispose();
   const uniforms = { uFall: { value: 1e9 }, uMetre: { value: 4 }, uTick: { value: 0 } };
   // A falling lantern's windows go dark with it.
-  const material = stone({ moss: 0, key: 'vigil-bridge', ...look, head: (look.head ?? '') + 'varying float vFall;\n', albedo: 'glow *= 1. - vFall;',
+  const material = stone({ moss: 0, key: 'vigil-bridge', ...look, head: (look.head ?? '') + 'varying float vFall;\n', albedo: 'glow *= 1. - vFall;' + (look.walls ?? ''),
     vertexHead: HEAD, vertex: FALL, uniforms: { ...look.uniforms, ...uniforms } });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;

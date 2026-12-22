@@ -107,37 +107,25 @@ const SPIRAL = /* glsl */`
 varying vec2 vUv;
 ${NOISE}
 uniform vec3 uLit, uMid, uDark, uRim; uniform vec2 uShape;
-// Rounded heads of cloud, as in a cumulus: the cells of a Worley pattern whose columns wrap after n, so a band of
-// them closes round the eye without a seam.
-float heads(vec2 p, float n) {
-  vec2 i = floor(p), f = fract(p); float d = 1.;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 g = vec2(x, y), o = hash2(vec2(mod(i.x + g.x, n), i.y + g.y)) * .8 + .1;
-    d = min(d, length(g + o - f));
-  }
-  return 1. - d;
-}
-// How thick the cloud is at p. In log-polar space (angle, log distance) shapes keep their proportions at every
-// distance from the eye; a shear winds them into a spiral.
-float dens(vec2 p) {
-  float r = length(p), l = log(max(r, .02)), a = atan(p.y, p.x) / 6.28318 + .5;
-  vec2 q = vec2(a * 12. + l * 2., l * 12. / 6.28318);
-  float lumps = heads(q, 12.) * .55 + heads(q * 2. + vec2(0., 3.7), 24.) * .25 + heads(q * 4. + vec2(0., 1.3), 48.) * .13 + heads(q * 8. + vec2(0., 5.1), 96.) * .07;
-  float hole = smoothstep(uShape.x, uShape.x + .14, r + (lumps - .5) * .1);
-  return (lumps - .42 + smoothstep(.95, .45, r) * .16) * hole;
+// The storm: two arms that wind in to the eye, made of cloud by noise read in plain (x, y) so nothing has a seam;
+// thick at the rim of the eye, thinning outwards. Lit from the eye: a bright rim where the cloud curls over it.
+float cloud(vec2 p) {
+  float r = length(p), a = atan(p.y, p.x);
+  vec2 w = p + vec2(fbm(p * 3. + 1.7), fbm(p * 3. - 4.2)) * .18;
+  float arms = sin(a * 2. + log(max(r, .02)) * 3.4 + fbm(w * 2.5) * 1.6) * .5 + .5;
+  float puffs = fbm(w * 6.) * .6 + fbm(w * 13. + 3.) * .4;
+  float ring = smoothstep(uShape.x - .02, uShape.x + .1, r) * (1. - smoothstep(.45, 1., r) * .75);
+  return (arms * .75 + puffs * .8 - .58) * ring;
 }
 void main() {
   vec2 p = vUv * 2. - 1.; float r = length(p);
-  float d = dens(p);
-  // Lit from the eye: a mass is bright where its thickness rises towards the middle, most of all near the rim.
-  float inner = dens(p * .97);
-  float rim = 1. - smoothstep(uShape.x, uShape.x + .28, r);
-  float edge = clamp((d - inner) * 5., 0., 1.) * (.12 + .88 * rim) + smoothstep(.05, .35, d) * rim * .3;
-  // Cloud has an edge: the masses end in a short soft rim, not a long smear.
-  float a1 = smoothstep(.03, .13, d) * smoothstep(1., .62, r);
-  vec3 c = mix(uDark, uMid, smoothstep(.05, .5, d) * (.25 + .75 * rim));
-  c = mix(c, uLit, clamp(edge, 0., 1.));
-  c += uRim * smoothstep(.0, .25, d) * smoothstep(.6, .1, d) * rim * .4;
+  float d = cloud(p), inner = cloud(p * .95);
+  float near = 1. - smoothstep(uShape.x, uShape.x + .3, r);
+  float lit = clamp((d - inner) * 6., 0., 1.) * (.25 + .75 * near) + smoothstep(.0, .25, d) * near * .55;
+  float a1 = smoothstep(.0, .14, d) * smoothstep(1., .7, r);
+  vec3 c = mix(uDark, uMid, smoothstep(.0, .45, d) * (.35 + .65 * near));
+  c = mix(c, uLit, clamp(lit, 0., 1.));
+  c += uRim * smoothstep(.02, .2, d) * (1. - smoothstep(.0, .5, d)) * (.3 + .7 * near);
   gl_FragColor = vec4(sqrt(max(c, 0.) * .5), a1);
 }`;
 

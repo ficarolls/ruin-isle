@@ -3,7 +3,7 @@
 // Sizes come from levels/vigil/land.js; the stone from public/vigil.glb and the guardians from public/guardian.glb.
 import * as THREE from 'three';
 import { createRun, step } from '../../../sim.js';
-import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PILLARS, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
 import { makeShaft } from '../../effects.js';
 import { makeFires } from './fire.js';
@@ -104,7 +104,23 @@ if (wetness > .01) {
   outgoingLight += shine * wetness * (.4 + .6 * pow(1. - max(dot(n, -toP), 0.), 2.));
 }`;
 const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge;\n`, after: LAMP };
-const FLOOR = { head: LIT.head + 'uniform vec4 uCracks[4];\n', after: LAMP + WET + CRACKS };
+// The square's lanterns stand every sixth stone of its parapet (64 round): each lays a warm pool on the wet stone round
+// it, the rim bright and the middle, where the fight is, quiet.
+const POOLS = /* glsl */`
+float sr = length(vAt.xz - vec2(${SQUARE.x.toFixed(1)}, ${SQUARE.z.toFixed(1)}));
+if (sr < ${(SQUARE.r + 1).toFixed(1)} && vAt.y < 1.) {
+  float sa = atan(vAt.x - ${SQUARE.x.toFixed(1)}, -(vAt.z - ${SQUARE.z.toFixed(1)}));
+  if (sa < 0.) sa += 6.28318;
+  float k = floor((sa / 6.28318 * 64. - 3.5) / 6. + .5) * 6. + 3.5, la = k / 64. * 6.28318;
+  bool open_ = abs(la - 3.14159) < .31 || la < .38 || la > 5.9 || abs(la - 1.5708) < .2;
+  if (!open_) {
+    vec3 L = vec3(sin(la) * ${(SQUARE.r + .55).toFixed(2)}, .9, -cos(la) * ${(SQUARE.r + .55).toFixed(2)});
+    float far = length(L - vAt), reach = max(1. - far / 6.5, 0.);
+    outgoingLight += (diffuseColor.rgb + .04) * vec3(1.5, .72, .3) * reach * reach;
+  }
+  outgoingLight *= mix(.86, 1., smoothstep(3., 10., sr));
+}`;
+const FLOOR = { head: LIT.head + 'uniform vec4 uCracks[4];\n', after: LAMP + POOLS + WET + CRACKS };
 const BRIDGE_LOOK = { head: LIT.head, after: LAMP + WET };
 // The temple is the pale thing on the dark: moonlight washes its face from above, the court's fire warms it from below.
 const TEMPLE = `
@@ -130,7 +146,9 @@ export async function build(kit, { vigil: file, guardian: statueFile }, breathe)
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
   const carve = { value: 1 };
-  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, uniforms: { ...lamps, uCracks: { value: cracks } } });
+  // Walls and the sides of steps are the pale cut stone of the temple; only what faces up is the calm dark floor.
+  const WALLS = 'diffuseColor.rgb *= mix(1.55, 1., smoothstep(.55, .9, n.y));';
+  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks } } });
   const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: lamps });
   const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
@@ -150,7 +168,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
 
   // The bridge: one baked mesh whose metres fall in its shader once the guardian is up.
   const shapes = name => kitGeometry(parts[name]);
-  const bridge = makeBridge(shapes, stone, { tint: FLOOR_TINT, carve, ...BRIDGE_LOOK, uniforms: lamps });
+  const bridge = makeBridge(shapes, stone, { tint: FLOOR_TINT, carve, ...BRIDGE_LOOK, walls: WALLS, uniforms: lamps });
   group.add(bridge.mesh);
   await breathe();
 
