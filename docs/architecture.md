@@ -125,6 +125,8 @@ main.js
 | ClubLeft, ClubRight | .54..68 | линия 3,9–7,0 м |
 | Charge | .46..74 | 2,1 м (плечо) |
 
+Люди острова делаются через `tools/castkit.py`: загрузка модели Tripo, разворот к +X, прореживание, позы несколькими числами с ногами на IK, запекание клипов, запись GLB. Каждый человек — свой файл `tools/<имя>.py`: Granny Odd (`granny.glb`: Idle, Talk, Shoo, Huff), Оррин-человек (`orrin.glb`: Idle, Talk, Laugh, Welcome, Teach с мечом `OrrinSword`, Spark — ладони лодочкой, искру ставит игра), Nib (`nib.glb`: Idle, Hide, Peek, Wave, Run; `_eyes` на маске, игра светит сиреневые глаза). Рост каждого — в `scene.userData.<имя>.tall`. Предметы в руке (`OrrinSword`, `WatcherColumn`) скрыты, пока место их не покажет.
+
 **Живность луга:** `src/view/stages/meadow/life.js` — птицы, бабочки и рыба. Модуль вида `{ group, reset(run, fresh), event(e, run), update(run, frame) }`, его вызывает `meadow/index.js`. Только картинка и звук: `run` он не меняет, свои случайные числа и часы держит у себя, поэтому запись забега идёт так же. Двигается и звучит только в живых кадрах (`dt > 0` и часы картинки ушли вперёд). Вся живность — один `InstancedMesh`, один вызов рисования. Звуки идут через `kit.cue(...)`: `{ type: 'birds', x, z }` при взлёте стайки и `{ type: 'splash', x, z }` при всплеске рыбы; `main.js` передаёт в `sound.event` любой cue, у которого есть строка в `SOUNDS`.
 
 ## Ровные кадры

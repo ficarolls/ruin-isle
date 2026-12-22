@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { readFile, stat } from 'node:fs/promises';
+import test from 'node:test';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// The island's people and beasts (four-fires, lane isle-cast): their files, limits, the motions their rules name, props.
+// The Stone Watcher has his own test (watcher-body.test.js).
+const CAST = {
+  granny: { kind: 'person', clips: ['Idle', 'Talk', 'Shoo', 'Huff'], tall: [1.3, 1.6] },
+  orrin: { kind: 'person', clips: ['Idle', 'Talk', 'Laugh', 'Welcome', 'Teach', 'Spark'], props: ['OrrinSword'], tall: [1.7, 1.9] },
+  nib: { kind: 'person', clips: ['Idle', 'Hide', 'Peek', 'Wave', 'Run'], eyes: true, tall: [.8, 1.1] }
+};
+const LIMITS = { person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };
+
+/** A file without its picture: Node has nothing to decode one with. */
+async function load(name) {
+  const file = await readFile(new URL(`../public/${name}.glb`, import.meta.url)), size = file.readUInt32LE(12);
+  const gltf = JSON.parse(file.toString('utf8', 20, 20 + size));
+  delete gltf.images; delete gltf.textures; delete gltf.samplers;
+  gltf.materials = gltf.materials.map(({ name: n }) => ({ name: n }));
+  let text = JSON.stringify(gltf);
+  text += ' '.repeat((4 - Buffer.byteLength(text) % 4) % 4);
+  const json = Buffer.from(text), rest = file.subarray(20 + size), head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546C67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + json.length + rest.length, 8);
+  head.writeUInt32LE(json.length, 12); head.writeUInt32LE(0x4E4F534A, 16);
+  const all = Buffer.concat([head, json, rest]);
+  return new GLTFLoader().parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
+}
+
+const credits = await readFile(new URL('../CREDITS.md', import.meta.url), 'utf8');
+
+for (const [name, want] of Object.entries(CAST)) {
+  const gltf = await load(name), root = gltf.scene, limit = LIMITS[want.kind];
+
+  test(`${name}: light enough, one skinned body, one material`, async () => {
+    const bytes = (await stat(new URL(`../public/${name}.glb`, import.meta.url))).size;
+    let triangles = 0, bodies = 0;
+    const materials = new Set();
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
+      materials.add(o.material.name);
+      if (o.isSkinnedMesh) bodies++;
+    });
+    console.log(`${name}.glb: ${(bytes / 1e3).toFixed(0)} KB, ${triangles} triangles`);
+    assert.ok(bytes <= limit.bytes, `${bytes} bytes`);
+    assert.ok(triangles <= limit.triangles, `${triangles} triangles`);
+    assert.equal(bodies, 1);
+    assert.equal(materials.size, 1);
+  });
+
+  test(`${name}: every motion its rules name, its props, its height`, () => {
+    const clips = new Set(gltf.animations.map(a => a.name));
+    for (const clip of want.clips) assert.ok(clips.has(clip), clip);
+    for (const prop of want.props ?? []) assert.ok(root.getObjectByName(prop)?.isMesh, prop);
+    const tall = root.userData[name]?.tall;
+    assert.ok(tall >= want.tall[0] && tall <= want.tall[1], `tall ${tall}`);
+    if (want.eyes) {
+      let body;
+      root.traverse(o => { if (o.isSkinnedMesh) body = o; });
+      assert.ok(body.geometry.attributes._eyes, '_eyes');
+    }
+  });
+
+  test(`${name}: in its rest clip it stands on the ground, 1 tall, looking down +X`, () => {
+    const mixer = new THREE.AnimationMixer(root);
+    mixer.clipAction(gltf.animations.find(a => a.name === 'Idle')).play();
+    mixer.update(0);
+    root.updateMatrixWorld(true);
+    let body;
+    root.traverse(o => { if (o.isSkinnedMesh) body = o; });
+    const box = new THREE.Box3(), at = new THREE.Vector3();
+    for (let i = 0; i < body.geometry.attributes.position.count; i += 3) box.expandByPoint(body.getVertexPosition(i, at).applyMatrix4(body.matrixWorld));
+    assert.ok(Math.abs(box.min.y) < .04, `feet at ${box.min.y}`);
+    assert.ok(box.max.y > .8 && box.max.y < 1.15, `top at ${box.max.y}`);
+    const left = root.getObjectByName('mixamorigLeftArm').getWorldPosition(new THREE.Vector3());
+    assert.ok(left.z < 0, 'its left arm is on its left: glTF +Z is the figure\'s right when it looks down +X');
+  });
+
+  test(`${name}: the credits name it and its tool`, () => {
+    assert.match(credits, new RegExp(`public/${name}\\.glb.*Tripo Studio`));
+    assert.match(credits, new RegExp(`public/${name}\\.glb.*tools/${name}\\.py`));
+  });
+}

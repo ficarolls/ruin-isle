@@ -10,6 +10,12 @@
 | The Shadow: animations | `public/shadow.glb` | Made for this game in `tools/shadow.py` | The author's |
 | The Stone Watcher: body, rig | `public/watcher.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Stone Watcher: animations, column | `public/watcher.glb` | Made for this game in `tools/watcher.py` | The author's |
+| Granny Odd: body, rig | `public/granny.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Granny Odd: animations | `public/granny.glb` | Made for this game in `tools/granny.py` with `tools/castkit.py` | The author's |
+| Orrin: body, rig | `public/orrin.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Orrin: animations, sword | `public/orrin.glb` | Made for this game in `tools/orrin.py` with `tools/castkit.py` | The author's |
+| Nib: body, rig | `public/nib.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Nib: animations | `public/nib.glb` | Made for this game in `tools/nib.py` with `tools/castkit.py` | The author's |
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Husk and soldier: animations and the soldier's blade (blade made in `tools/husk.py`) | `public/husk.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |
 | Raider: rig, body, animations | `public/raider.glb` | [KayKit Character Pack: Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0), Kay Lousberg | CC0 1.0 |

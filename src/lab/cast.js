@@ -6,12 +6,15 @@ import { shared, toon } from '../view/light.js';
 
 /** The models of the cast, their height in metres in the game, and the clip each one rests in. */
 export const CAST = {
-  watcher: { tall: 5.4, rest: 'Idle' }
+  watcher: { tall: 5.4, rest: 'Idle', glow: 'dark' },
+  granny: { tall: 1.45, rest: 'Idle' },
+  orrin: { tall: 1.8, rest: 'Idle' },
+  nib: { tall: .95, rest: 'Idle', glow: 'lilac' }
 };
 
 // The Watcher's eyes and the gaps between his stones are dark in the texture; the file marks where they are.
 // Sick, both glow violet; healed, the eyes glow gold and the gaps go dark. `uSick` 1 is sick, 0 healed.
-const GLOW = {
+const GLOW_DARK = {
   head: 'varying float vEyes; varying float vSeams; uniform float uSick;\n',
   vertexHead: 'attribute float _eyes; attribute float _seams;\n',
   vertex: 'vEyes = _eyes; vSeams = _seams;\n',
@@ -21,6 +24,17 @@ vec3 violet = vec3(.75, .32, 1.6), gold = vec3(2.2, 1.45, .45);
 glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * .9);
 `
 };
+// Nib's eyes are soft lilac on a pale mask: the lilac glows, the mask stays bone.
+const GLOW_LILAC = {
+  head: 'varying float vEyes; uniform float uSick;\n',
+  vertexHead: 'attribute float _eyes;\n',
+  vertex: 'vEyes = _eyes;\n',
+  albedo: `
+float lilac = smoothstep(.04, .14, diffuseColor.b - diffuseColor.g);
+glow += vEyes * lilac * vec3(.9, .6, 1.5) * .9;
+`
+};
+const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC };
 
 const loader = new GLTFLoader(), files = new Map();
 const load = name => files.get(name) ?? files.set(name, loader.loadAsync(`./${name}.glb`)).get(name);
@@ -33,13 +47,15 @@ export async function makeCast(name, { plain = false } = {}) {
   const uniforms = { uSick: { value: 1 } };
   model.traverse(o => {
     if (!o.isMesh) return;
-    const glow = o.geometry.attributes._eyes && !plain ? GLOW : {};
+    const glow = o.geometry.attributes._eyes && !plain ? GLOWS[info.glow] ?? {} : {};
     o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, uniforms, ...glow });
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });
-  const column = model.getObjectByName('WatcherColumn');
-  if (column) column.visible = false;
+  // Props (the Watcher's column, Orrin's sword) hang from a hand bone; each place shows them when its story says.
+  const props = [];
+  model.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) props.push(o); });
+  for (const o of props) o.visible = false;
   model.rotation.y = -Math.PI / 2;                       // the model looks down +X, the game down +Z
   spin.add(model);
   spin.scale.setScalar(info.tall);
@@ -55,7 +71,7 @@ export async function makeCast(name, { plain = false } = {}) {
     mixer.update(0);
   };
   pose(info.rest);
-  return { group, model, uniforms, column, clips: Object.keys(clips), extras: gltf.scene.userData, pose };
+  return { group, model, uniforms, props, clips: Object.keys(clips), extras: gltf.scene.userData, pose };
 }
 
 let shown = null;
@@ -75,13 +91,13 @@ function borrowLight(view) {
 }
 
 /** Stands `model` `ahead` metres in front of the camera, turned `turn` degrees from facing it, at `share` of `clip`. */
-export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, sick = 1, plain = false } = {}) {
+export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false } = {}) {
   const scene = game.view.scene, run = game.run, yaw = game.rig.yaw;
   if (shown) scene.remove(shown.group);
   borrowLight(game.view);
   shown = await makeCast(model, { plain });
   shown.pose(clip ?? CAST[model].rest, share);
-  if (shown.column) shown.column.visible = column;
+  for (const o of shown.props) o.visible = o.name === prop || column && o.name === 'WatcherColumn';
   shown.uniforms.uSick.value = sick;
   const hero = run.hero, ax = Math.sin(yaw), az = Math.cos(yaw);   // where the camera looks, as look.js reads it
   shown.group.position.set(hero.x + ax * ahead + az * side, hero.y ?? 0, hero.z + az * ahead - ax * side);
