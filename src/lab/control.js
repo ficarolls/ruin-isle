@@ -207,6 +207,9 @@ export function createLab(game) {
           safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
       }
       if (face) Object.assign(hero, { fx: face.fx, fz: face.fz });
+      // A clean start: no blade still lit from before, no blow half done, no press waiting.
+      Object.assign(hero, { litUntil: 0, state: 'move', stateTick: 0, move: null });
+      run.buffer = { ...run.buffer, strike: false, dash: false, jump: false };
       const ids = foes.map(([type, x, z, state = 'move']) => addEnemy(run, type, { x, z }, state, []).id);
       recorder = null;
       recordingFor(run);

@@ -31,6 +31,11 @@ function shaped(geometry, tint, part = PLAIN) {
   for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'aTint', 'aPart'].includes(name)) g.deleteAttribute(name);
   return g;
 }
+/** A piece that goes as one when a fire's front passes `height`: a lump of leaves burns away whole, shadow and all. */
+function centred(g, height) {
+  g.userData.centre = height;
+  return g;
+}
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 const cyl = (r0, r1, h, n = 10, y = 0) => new THREE.CylinderGeometry(r1, r0, h, n).translate(0, y + h / 2, 0);
 /** A soft round lump: smooth normals, so the toon light rounds it instead of cutting facets. */
@@ -83,7 +88,7 @@ function shapeOf(thing) {
       const trunk = wobble(cyl(.44, .2, 5.8, 10), s, .06);
       const crowns = [[0, 6.4, 0, 2.1], [1.2, 5.7, .5, 1.5], [-1.1, 6, -.6, 1.6], [.3, 7.9, -.3, 1.4], [-.4, 5.3, 1.2, 1.3], [.8, 6.8, -1.1, 1.3], [-.9, 7.3, .6, 1.2]];
       return [shaped(trunk, BARK, TRUNK), shaped(cyl(.12, .07, 1.6, 6).rotateZ(.7).translate(.4, 3.6, 0), BARK, TRUNK),
-        ...crowns.map(([x, y, z, r], i) => shaped(wobble(blob(r, x, y, z), s + i, .14), i % 2 ? LEAF_DARK : LEAF, LEAVES))];
+        ...crowns.map(([x, y, z, r], i) => centred(shaped(wobble(blob(r, x, y, z), s + i, .14), i % 2 ? LEAF_DARK : LEAF, LEAVES), y - r * .3))];
     }
     case 'column': return [
       shaped(box(1.7, .35, 1.7), STONE_DARK), shaped(wobble(cyl(.66, .6, 5.2, 12, .35), s, .015), PALE_STONE, CRACK),
@@ -153,7 +158,7 @@ function fixedOf(thing, byId) {
 // ---------------------------------------------------------------- the shader of the things
 
 const THINGS_HEAD = /* glsl */`
-attribute vec3 aTint; attribute float aPart; attribute float aSlot; attribute float aPivot;
+attribute vec3 aTint; attribute float aPart; attribute float aSlot; attribute float aPivot; attribute float aCentre;
 uniform highp sampler2D uToys;
 vec4 toyRow(int r) { return texelFetch(uToys, ivec2(int(aSlot), r), 0); }
 // Yaw about y, then a tilt toward the fall direction about the pivot height.
@@ -173,8 +178,9 @@ mat3 toyM = toyTurn(toyB, toyC);
 objectNormal = toyM * objectNormal;`;
 const THINGS_VERTEX = /* glsl */`
 vLocal = transformed;
-// A burnt-out tree has no crown left: every leaf vertex goes to one point (the fragment hides what burns meanwhile).
-if (aPart > 5.5 && aPart < 6.5 && toyB.z > 1.5) transformed = vec3(0., -.5, 0.);
+// Each lump of leaves goes whole once the fire's front has passed its middle; burnt out, none is left. The fragment
+// eats the lump raggedly before that; this keeps the shadow honest.
+if (aPart > 5.5 && aPart < 6.5 && toyB.z > 0. && (toyB.z > 1.5 || mix(-1., 9.8, toyB.z) > aCentre + .5)) transformed = vec3(0., -.5, 0.);
 vec3 toyP = toyM * (transformed - vec3(0., aPivot, 0.)) + vec3(0., aPivot, 0.);
 toyP *= 1. + toyC.w;
 toyP.y *= toyC.y;
@@ -202,7 +208,7 @@ if (vPart > 5.5 && vHeat > 0.) {
   if (vPart < 6.5 && edge > .35) discard;
   c = mix(c, vec3(.05, .04, .035), smoothstep(-.6, .15, edge));
   glow = vHeat > 1.5 ? vec3(0.) : vec3(2.4, 1.4, .45) * (1. - smoothstep(.0, .5, abs(edge))) * (.75 + .25 * sin(uTime * 11. + vLocal.y * 3.));
-  glow += vHeat > 1.5 ? vec3(0.) : vec3(1.5, .75, .22) * smoothstep(.78, .93, vnoise(vAt.xz * 14. + vLocal.y * 12. + uTime)) * step(0., edge) * smoothstep(3., 0., edge);
+  glow += vHeat > 1.5 ? vec3(0.) : vec3(1.5, .75, .22) * smoothstep(.78, .93, vnoise(vAt.xz * 14. + vLocal.y * 12. + uTime)) * step(0., edge) * (1. - smoothstep(0., 3., edge));
 }
 // A crystal: pale, lit from within; warm when fire touched it, bright for a minute after the Dawn.
 if (vPart > 1.5 && vPart < 2.5) {
@@ -548,7 +554,14 @@ void main() {
 // ---------------------------------------------------------------- the black smoke
 
 function makeSmoke(thing, shared) {
-  const geometry = new THREE.BoxGeometry(thing.w, thing.h ?? 4, thing.d).translate(thing.x, thing.y + 2, thing.z);
+  // Sheets crossed inside the bank, so its body reads from every side; a box's own faces would sit on its soft edge.
+  const h = thing.h ?? 4, sheets = [];
+  for (const f of [.2, .4, .6, .8]) {
+    sheets.push(new THREE.PlaneGeometry(thing.w, h).translate(thing.x, thing.y + h / 2, thing.z - thing.d / 2 + thing.d * f));
+    sheets.push(new THREE.PlaneGeometry(thing.d, h).rotateY(Math.PI / 2).translate(thing.x - thing.w / 2 + thing.w * f, thing.y + h / 2, thing.z));
+  }
+  const geometry = mergeGeometries(sheets);
+  for (const g of sheets) g.dispose();
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uTime: shared.uTime, uLeft: { value: 1 }, uBox: { value: new THREE.Vector4(thing.x, thing.z, thing.w / 2, thing.d / 2) } },
@@ -563,9 +576,9 @@ void main() {
   // Cold violet with pale ash: the sickness. It thins upward and pulls back from fire.
   // Soft at its sides as well as its top: a bank of smoke, never a box.
   vec2 edge = uBox.zw - abs(vAt.xz - uBox.xy);
-  float a = smoothstep(.0, 1.2, min(edge.x, edge.y) + (s - .5) * 1.2) * smoothstep(.25, .7, s) * (1. - smoothstep(${(thing.y + 1.5).toFixed(1)}, ${(thing.y + 4).toFixed(1)}, vAt.y + (s - .5) * 1.6)) * uLeft;
+  float a = smoothstep(.0, .5, min(edge.x, edge.y) + (s - .5) * .8) * (.55 + .45 * smoothstep(.2, .65, s)) * (1. - smoothstep(${(thing.y + 1.5).toFixed(1)}, ${(thing.y + 4).toFixed(1)}, vAt.y + (s - .5) * 1.6)) * uLeft;
   vec3 c = mix(vec3(.07, .05, .1), vec3(.42, .28, .62), smoothstep(.45, .9, s)) + vec3(.55, .52, .58) * smoothstep(.82, .98, s) * .4;
-  gl_FragColor = vec4(c * a, a * .92);
+  gl_FragColor = vec4(c * a, a * .97);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -605,12 +618,14 @@ export function makeToys(kit, level, ground) {
       const n = g.attributes.position.count;
       g.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(slot), 1));
       g.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(pivot), 1));
+      g.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(g.userData.centre ?? 0), 1));
       pieces.push(g);
     }
     for (const g of fixedOf(thing, byId)) {
       const n = g.attributes.position.count;
       g.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(STATIC), 1));
       g.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(0), 1));
+      g.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(0), 1));
       pieces.push(g);
     }
   }
@@ -848,8 +863,10 @@ export function makeToys(kit, level, ground) {
         // A star of two or three ticks, then a round ball of gold fire that rolls up and turns to smoke.
         effects.bits.add('star', e.x, y + 1, e.z, { size: 2.6, life: .05, color: [1.8, 1.4, .8] });
         effects.sparks(e.x, y + .8, e.z, 24, GOLD, 8);
-        fireballs.add(e.x, y + .6, e.z, e.r ?? 3);
-        scorch.add(e.x, y, e.z, (e.r ?? 3) * .8);
+        // On the surface it burst on, which the event names: not the highest thing over that spot.
+        const by = e.y ?? y;
+        fireballs.add(e.x, by + .6, e.z, e.r ?? 3);
+        scorch.add(e.x, by, e.z, (e.r ?? 3) * .8);
         burst(16, a => effects.bits.add('spark', e.x, y + .6, e.z, { vx: Math.cos(a) * rand(2, 6), vy: rand(3, 8), vz: Math.sin(a) * rand(2, 6), size: rand(.1, .22), life: rand(.6, 1.2), color: GOLD, fall: 9, drag: .8 }));
         effects.dust(e.x, y, e.z, 22, 4.5, 1.3, [.32, .29, .27]);
         // Shell shards fly on arcs and lie where they land.
@@ -996,6 +1013,8 @@ export function makeToys(kit, level, ground) {
     }
     for (let i = bursts.length - 1; i >= 0; i--) if (bursts[i].t > .5) bursts.splice(i, 1);
     // The grass comes last: warnings and burning things never lose their flames to a big field.
+    // Every burning cell gets one flame first; the second and third of each come only while there is room.
+    const extra = [];
     for (const b of run.world?.cells.burning ?? []) {
       const age = run.tick - b.at + mix, life = run.tuning.toys.burn;
       // The front is tall and new; behind it the flames sink to embers until the cell is out.
@@ -1003,9 +1022,12 @@ export function makeToys(kit, level, ground) {
       const grow = rise * fall * (1 - Math.max(0, (age - life + 40) / 40));
       const x = (b.i + .5) * CELL, z = (b.j + .5) * CELL, y = ground(x, z) ?? 0;
       flame(x - .45, y, z - .3, 1.9 * grow, b.i * 31 + b.j);
+      extra.push([x, y, z, grow, age, b]);
+      warm(x, y, z, grow);
+    }
+    for (const [x, y, z, grow, age, b] of extra) {
       flame(x + .5, y, z + .4, 1.45 * grow, b.i * 17 + b.j * 3);
       if (age < 70) flame(x + .1, y, z - .6, 1.1 * grow, b.i * 7 + b.j * 13);
-      warm(x, y, z, grow);
     }
     // Smoke and embers rise from what burns: a few at a time, so the shared particles last.
     for (const b of run.world?.cells.burning ?? []) {
@@ -1058,7 +1080,7 @@ export function makeToys(kit, level, ground) {
     const cells = run.world?.cells;
     if (!cells) return;
     // Every change counts: a cell lit or put out, and wet grass drying, also when the counts stay the same.
-    const key = cells.burning.map(b => b.k).join(';') + ':' + Object.keys(cells.spent).length + ':' + Object.values(cells.wet).filter(until => until > run.tick).length;
+    const key = cells.burning.map(b => b.k).join(';') + ':' + Object.keys(cells.spent).length + ':' + Object.entries(cells.wet).filter(([, until]) => until > run.tick).map(([k]) => k).join(';');
     if (key === paintFire.key && !cells.burning.length) return;
     paintFire.key = key;
     memory.clear(1); memory.clear(2); memory.clear(3);
@@ -1092,6 +1114,8 @@ export function makeToys(kit, level, ground) {
   function dispose() {
     geometry.dispose(); material.dispose(); texture.dispose();
     flames.geometry.dispose(); flames.material.dispose();
+    for (const pool of [fireballs, scorch]) { pool.mesh.geometry.dispose(); pool.mesh.material.dispose(); }
+    debris.mesh.geometry.dispose(); debris.mesh.material.dispose(); ball.geometry.dispose(); ball.material.dispose();
     grass.geometry.dispose(); grass.material.dispose(); memory.texture.dispose();
     for (const s of smokes) { s.mesh.geometry.dispose(); s.material.dispose(); }
   }

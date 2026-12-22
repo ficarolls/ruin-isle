@@ -2,6 +2,10 @@ import { BOTS, newMemory } from './bots.js';
 import { whenPassed } from '../metrics/card.js';
 import { cardName } from '../metrics/device.js';
 import { WHY, reason } from '../metrics/frames.js';
+import { addEnemy } from '../enemies.js';
+import { floor } from '../levels/ground.js';
+import { LEVELS } from '../levels/index.js';
+import { CELL, apply, indexOf, light, rest, worldOf } from '../toys.js';
 
 // Limits apply after the first second of each place, where the new picture settles.
 const LIMITS = [
@@ -38,10 +42,42 @@ const HORDE = { v: 'horde-1', parts: [
 const BORDER = { v: 'border-1', parts: [
   { level: 'isle', from: 'tower', seed: 7, seconds: 40, bot: 'flier', name: 'Border flight', counts: true }
 ] };
-export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER };
+// ?lab=bench&route=yard: the worst case of the yard's toys (task 1.6): 48 cells burning, a tree falling, five gourds
+// going off, eight foes awake in the fire. The fire is lit again whenever it runs low, so it lasts the whole part.
+const YARD = { v: 'yard-1', parts: [
+  { level: 'isle', seed: 7, seconds: 20, bot: 'yardFire', prepare: 'yard', name: 'Yard worst case', counts: true }
+] };
+export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER, yard: YARD };
+
+/** Every cell of the yard's east field at once, each from where it stands. */
+function lightField(run) {
+  const index = indexOf(LEVELS.isle);
+  for (let x = 15; x < 22; x += 2) for (let z = -19; z < 14; z += 2) light(run, index, Math.floor(x / CELL), Math.floor(z / CELL), { by: 'hero', ox: x, oz: z }, []);
+}
+
+/** Set-ups a part names with `prepare`, run once its run starts. */
+const PREPARE = {
+  yard(run) {
+    worldOf(run);
+    const index = indexOf(LEVELS.isle), under = floor(run, 24, -6, 99);
+    Object.assign(run.hero, { x: 24, z: -6, y: under.y, px: 24, pz: -6, py: under.y, fx: -1, fz: 0, hearts: 999, maxHearts: 999 });
+    for (let n = 0; n < 8; n++) addEnemy(run, 'blob', { x: 15 + n % 3 * 2.5, z: -18 + n * 3 }, 'move', []).hp = 1e6;
+    lightField(run);
+    apply(run, index.byId.get(9101), 'hammer', { by: 'hero', x: 17, z: -12 }, []);
+    apply(run, index.byId.get(9140), 'sword', { by: 'hero', x: -31, z: 22.5, ox: -30, oz: 22.5 }, []);
+  }
+};
 
 /** Drivers of the lab routes that no fight needs: the flier steps off the tower, glides north and drops on the Hearth. */
 const DRIVERS = {
+  // Stands by the burning field; when the fire runs low it grows the grass again and lights all of it.
+  yardFire(run) {
+    if (run.world && run.world.cells.burning.length < 40) {
+      rest(run);
+      lightField(run);
+    }
+    return { x: 0, z: 0, choose: 0 };
+  },
   flier(run) {
     const { hero } = run, over = Math.hypot(hero.x, hero.z + 180) < 12;
     return { x: 0, z: over ? 0 : -1, jumpHeld: !over, choose: 0 };
@@ -432,6 +468,7 @@ export function createLab(game) {
   function restartPart() {
     memory = newMemory(current.part.seed);
     if (!current.part.after && !current.part.carry) game.start(current.part);
+    if (current.part.prepare) PREPARE[current.part.prepare](game.run);
   }
 
   function startPart(now) {

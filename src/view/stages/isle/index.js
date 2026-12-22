@@ -16,7 +16,8 @@ import { makeWarm } from './warm.js';
 import { makeToys } from '../../toys.js';
 
 export const files = [];
-export const foes = { blob: 2 };
+// Eight blobs: the worst case of the yard's toys has eight foes awake in the fire (lab route `yard`).
+export const foes = { blob: 8 };
 
 const isle = LEVELS.isle;
 const TINT = /* glsl */`varying vec3 vTint; varying vec3 vN;\n`, TINT_ATTRIBUTE = 'attribute vec3 _tint;\n';

@@ -21,7 +21,7 @@ import {
 export { dropPresses };
 export const DT = 1 / 60;
 // The world's things call the rules through these doors (toys.js).
-bindRules({ harm, kindle: arsenal.kindle, ignite: blows.ignite, release, touches, levelOf, groundOf, floor });
+bindRules({ harm, kindle: arsenal.kindle, ignite: blows.ignite, release, touches, levelOf, groundOf, floor, knows: arsenal.knows, facingFoe: blows.facingFoe, windowOf: blows.windowOf });
 
 function heroAt(run, from) {
   const level = levelOf(run), place = level.start(run.stepName, from, run);

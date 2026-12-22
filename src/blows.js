@@ -74,7 +74,7 @@ function parryable(run) {
   return best;
 }
 
-function facingFoe(run, e) {
+export function facingFoe(run, e) {
   const { hero } = run, to = facingToward(hero, e);
   return to.fx * hero.fx + to.fz * hero.fz >= Math.cos(radians(run.tuning.tavi.counter.angle)) - 1e-9;
 }
@@ -464,7 +464,11 @@ function gifts(run, events) {
     e.burnAt += spec.emberGap;
     // Wildfire: a burning foe sets the next one alight.
     if (run.cards.includes('wildfire')) {
-      for (const other of run.enemies) if (other !== e && !other.burn && targetable(other) && overlap(e, other) && distance(e, other) <= spec.wildfire + e.radius + other.radius) ignite(run, other, events);
+      for (const other of run.enemies) if (other !== e && !other.burn && targetable(other) && overlap(e, other) && distance(e, other) <= spec.wildfire + e.radius + other.radius) {
+        ignite(run, other, events);
+        // The fire it passes on is still the one that began where it began (toys.js, build.md 19).
+        if (e.fireFrom) other.fireFrom = e.fireFrom;
+      }
     }
     harm(run, e, { amount: scale, way: 'fire', source: 'hero', by: 'hero', ...position(e), fire: true }, events);
     if (!e.hp && run.cards.includes('warmHeart') && (run.warm = (run.warm ?? 0) + 1) % spec.warm === 0) dropHeart(run, 'warm:' + e.id, e, events);
