@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from check import FLAGS  # noqa: E402
 from site_server import site  # noqa: E402
 
-MODELS = ['watcher', 'granny', 'orrin', 'nib', 'slasher', 'flick', 'lantern']
+MODELS = ['watcher', 'granny', 'orrin', 'nib', 'slasher', 'tusker', 'blot', 'goat', 'flick', 'lantern']
 # Where the model stands in each size, for the crop (left, top, right, bottom).
 CROP = {(1280, 720): (360, 0, 920, 400), (390, 844): (0, 120, 390, 560)}
 # Where a model stands for its sheet (metres ahead of the camera's hero, to the side) and the crop round it, by size.
@@ -31,7 +31,7 @@ STAND = {'watcher': (10, 0, CROP)}
 PEOPLE = (3, 1.0, {(1280, 720): (420, 220, 700, 470), (390, 844): (0, 300, 390, 640)})
 
 
-PROPS = {('orrin', 'Teach'): 'OrrinSword'}
+PROPS = {('orrin', 'Teach'): 'OrrinSword', **{('slasher', c): 'SlasherSickle' for c in ('Idle', 'Walk', 'Slash', 'Bash', 'Hurt', 'Thrown', 'Death')}}
 
 
 def held(model, clip, share, blows):

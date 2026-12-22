@@ -613,9 +613,6 @@ class Rigged(Figure):
             pb.rotation_quaternion, pb.location, pb.scale = Quaternion(), Vector(), Vector((1, 1, 1))
         root = self.pose[self.bones[0].name]
         root.location = Vector(at)
-        for name, size in (scales or {}).items():
-            self.pose[name].scale = Vector(size)
-            self.scaled.add(name)
         bpy.context.view_layer.update()
         turns = turns or {}
         for b in self.bones:                              # made parents first
@@ -627,6 +624,11 @@ class Rigged(Figure):
             spin = Matrix.Rotation(math.radians(z), 4, 'Z') @ Matrix.Rotation(math.radians(y), 4, 'Y') @ Matrix.Rotation(math.radians(x), 4, 'X')
             pb.matrix = Matrix.Translation(head) @ spin @ Matrix.Translation(-head) @ pb.matrix
             bpy.context.view_layer.update()
+        # Sizes last, in each bone's own axes: turned first, a child never reads a parent's stretch as its own.
+        for name, size in (scales or {}).items():
+            self.pose[name].scale = Vector(size)
+            self.scaled.add(name)
+        bpy.context.view_layer.update()
         for pb in self.pose:
             q = pb.rotation_quaternion.copy()
             if pb.name in self.last:

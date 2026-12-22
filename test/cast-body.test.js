@@ -12,6 +12,8 @@ const CAST = {
   nib: { kind: 'person', clips: ['Idle', 'Hide', 'Peek', 'Wave', 'Run'], eyes: true, tall: [.8, 1.1] },
   slasher: { kind: 'small', clips: ['Idle', 'Walk', 'Slash', 'Bash', 'Hurt', 'Thrown', 'Death'], props: ['SlasherSickle'], tall: [1.7, 2.1], blows: ['Slash', 'Bash'] },
   flick: { kind: 'flick', bodies: 2, materials: 2, clips: ['Idle', 'Laugh', 'Angry', 'Scared', 'Sad', 'Proud', 'ProudBlaze'], tall: [.08, .2], rig: 'own' },
+  blot: { kind: 'small', clips: ['Idle', 'Hop', 'Bite', 'Slam', 'Hurt', 'Thrown', 'Death'], tall: [.6, 1], rig: 'none', blows: ['Bite', 'Slam'] },
+  goat: { kind: 'big', clips: ['Idle', 'Graze', 'Look', 'Trot', 'Butt', 'Chew'], tall: [1, 1.3], rig: 'none', blows: ['Butt'] },
   tusker: { kind: 'big', clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
 const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };

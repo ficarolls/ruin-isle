@@ -11,6 +11,9 @@ export const CAST = {
   orrin: { tall: 1.8, rest: 'Idle' },
   nib: { tall: .95, rest: 'Idle', glow: 'lilac' },
   slasher: { tall: 1.9, rest: 'Idle' },
+  tusker: { tall: 1.5, rest: 'Idle' },
+  blot: { tall: .8, rest: 'Idle' },
+  goat: { tall: 1.15, rest: 'Idle' },
   flick: { tall: .17, rest: 'Idle', glow: 'flame' },
   lantern: { tall: .28, rest: null }
 };

@@ -22,6 +22,10 @@
 | Flick: animations, face and bones | `public/flick.glb` | Made for this game in `tools/flick.py` with `tools/castkit.py` | The author's |
 | The Tusker: body | `public/tusker.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Tusker: bones and animations | `public/tusker.glb` | Made for this game in `tools/tusker.py` with `tools/castkit.py` | The author's |
+| The Blot: body | `public/blot.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Blot: bones and animations | `public/blot.glb` | Made for this game in `tools/blot.py` with `tools/castkit.py` | The author's |
+| The goat: body | `public/goat.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The goat: bones and animations | `public/goat.glb` | Made for this game in `tools/goat.py` with `tools/castkit.py` | The author's |
 | Tavi's lantern | `public/lantern.glb` | Made for this game in `tools/lantern.py` | The author's |
 | Flick's mood pictures | `public/flick/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) as edits of the game's own accepted picture of Flick, cut out by `tools/flick_captions.py` | The author's |
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
