@@ -757,7 +757,7 @@ def blade_shape(bm, y0, length, width, thick, mat=0, tip=.22):
     f = bm.faces.new(loops[0][::-1])
     f.material_index = mat
     bmesh.ops.remove_doubles(bm, verts=loops[-1], dist=1e-6)
-    bmesh.ops.recalc_face_normals(bm, faces=list({f for v in loops[0] for f in v.link_faces}))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
 
 
 def make_sword():
@@ -769,6 +769,7 @@ def make_sword():
     # The edge runs where the knuckles face, so the cut leads with them: the blade's width lies along X.
     for v in blade.data.vertices:
         v.co.x, v.co.z = v.co.z * 1.0, v.co.x
+    blade.data.flip_normals()             # the swap mirrors the blade: its faces turn back outward
     blade.data.update()
     blade.parent = hilt
     return hilt

@@ -743,7 +743,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     /** How brightly hair and arms burn now, 0 to 1 each. */
     get glow() { return { hair: hairGlow.value, arms: lavaGlow.value, steel: steelBlade.value > .5 }; },
     /** harm: the weight of the crowd's blow (design decision 17): light staggers, medium throws back, heavy knocks down. */
-    hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'medium' ? .5 : .34; },
+    hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; },
     cheer() { cheer = 2.2; },
     stopCheer() { cheer = 0; },
     reset() {
@@ -829,7 +829,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           if (h.vy > 0 && h.air < 13) play('JumpStart', .05, 1, true);
           else play('JumpIdle', .10);
         }
-        else if (harmed === 'heavy' && h.floored > run.tick) {
+        else if (h.floored > run.tick && actions.GetUp) {
           // Thrown onto his back while the rules hold him there, then up in the last half second.
           const left = (h.floored - run.tick - mix) / 60, up = actions.GetUp.getClip().duration;
           if (left > .5) play('Knockback', .04, 1.4, true);
@@ -839,7 +839,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
             actions.GetUp.timeScale = Math.max(.1, (up - actions.GetUp.time) / Math.max(.05, left));
           }
         }
-        else if (hit > .05) play('Hit', .04, harmed === 'medium' ? .95 : 1.5, true);
+        else if (hit > .05) play('Hit', .04, harmed === 'heavy' ? .8 : harmed === 'medium' ? .95 : 1.5, true);
         else if (landing > 0) play('JumpLand', .05, 1.65, true);
         else if (cheer > 0) play('Cheer', .18);
         else if (run_ > .12) play('Run', .14, Math.max(.55, pace / (RUN_STRIDE * height)));

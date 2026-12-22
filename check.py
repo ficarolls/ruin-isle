@@ -1101,14 +1101,12 @@ def check_power(browser, url, out):
             # One real press lets the Dawn go.
             since = page.evaluate('() => __lab.eventId()')
             press_power(page, how)
-            moves, events, spent = set(), [], None
+            moves, events = set(), []
             for tick in range(90):
                 advance(1)
                 if tick == 2:
                     release_power(page, how)
                 move = state('hero.move.name') if state('hero.state') == 'strike' else None
-                if move == 'dawn' and spent is None:
-                    spent = state('story.charge')           # the blow's wind-up spends the whole Dawn
                 moves.add(move)
                 events = page.evaluate('s => __lab.events(500, s)', since)
                 if any(e['type'] == 'power' and e.get('name') == 'dawn' for e in events):
@@ -1117,8 +1115,9 @@ def check_power(browser, url, out):
             assert 'dawn' in moves, f'{how}: the press did not start the Dawn (moves {sorted(map(str, moves))})'
             assert swing and any(e['type'] == 'power' and e.get('name') == 'dawn' for e in events), \
                 f'{how}: the Dawn struck no light: {[e["type"] for e in events][:12]}'
-            assert spent == 0, f'{how}: the Dawn left charge {spent} at its wind-up'
-            assert state('story.charge') < 1, f'{how}: the Dawn is still full after it struck'
+            # The light spends the whole Dawn when it breaks out; what it burns gives none back.
+            spent = state('story.charge')
+            assert spent == 0, f'{how}: the Dawn left charge {spent} when it struck'
             advance(1)
             assert not button.is_visible(), f'{how}: the power still shows after the Dawn'
             done(page, f'power {how}', seconds=round(time.monotonic() - start, 1),

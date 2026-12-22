@@ -108,6 +108,8 @@ function readButtons(run, input) {
   if (!arsenal.arsenalOn(run)) return;
   const power = Boolean(input.power);
   if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
+  // A press kept while the Dawn was full is forgotten once a blow takes some of it.
+  if (!arsenal.dawnReady(run)) run.buffer.power = false;
   run.buttons.power = power;
 }
 
@@ -186,7 +188,7 @@ function startMove(run, move, index, events) {
     hero.from = position(hero);
   }
   if (move.name === 'dawn') {
-    run.story.charge = 0;
+    // The charge is spent when the light breaks out: a Dawn cut short in its wind-up keeps it.
     run.buffer.power = false;
   } else run.buffer.strike = false;
   events.push({ type: 'windup', index, move: move.name, weapon: move.weapon });
@@ -284,7 +286,7 @@ export const dashCooldown = run => run.cards.includes('fleet') ? run.tuning.card
 function endDash(run, interrupted = false) {
   const { hero, tuning } = run;
   const occupied = () => run.enemies.some(e => body(e) && distance(hero, e) < tuning.hero.radius + e.radius - 1e-8);
-  if (hero.roll && arsenal.arsenalOn(run)) hero.rolled = run.tick;
+  if (hero.roll && !interrupted && arsenal.arsenalOn(run)) hero.rolled = run.tick;
   Object.assign(hero, { state: 'move', stateTick: 0 });
   if (occupied()) {
     Object.assign(hero, hero.dashSafe);
@@ -459,6 +461,7 @@ function moveContact(run, firstActive, events) {
     events.push({ type: 'swing', index: hero.strikeIndex, move: move.name, weapon: move.weapon, shape: mark.kind,
       ...position(move.motion === 'lunge' ? hero.from : mark), ...facing(hero), ...drawn, ...fire });
     if (move.power) events.push({ type: 'power', name: move.power });
+    if (move.name === 'dawn') run.story.charge = 0;
     run.stats.strikes++;
   }
   // A lunge cuts along the whole way it went; the Dawn's light goes through stone.
@@ -468,7 +471,8 @@ function moveContact(run, firstActive, events) {
   let landed = 0;
   for (const e of run.enemies) {
     // The Dawn's light goes through stone and finds the foes still rising; a lunge cuts what its way could reach.
-    if (!(light ? body(e) : hittable(e)) || hero.touched.includes(e.id) || !touches(mark, e, e.radius) ||
+    // The light finds foes in a leap too, and those still rising.
+    if (!(light ? !['dead', 'dying', 'wake'].includes(e.state) : hittable(e)) || hero.touched.includes(e.id) || !touches(mark, e, e.radius) ||
       !light && !clearRay(run, mark.kind === 'line' ? hero.from : mark, e)) continue;
     hero.touched.push(e.id);
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: hero.strikeIndex, move: move.name, ...facing(hero), ...fire };

@@ -86,7 +86,8 @@ export function keepPromise(run, events) {
   const { story } = run;
   if (!(story.wave >= 3) || story.promised) return;
   story.promised = true;
-  if (has(run, 'dawn') && story.charge < 1) {
+  // The place may have filled it already as the wave began; the cue that it is ready sounds either way.
+  if (has(run, 'dawn')) {
     story.charge = 1;
     events.push({ type: 'dawnReady' });
   }

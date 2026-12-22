@@ -464,7 +464,8 @@ test('look tells the Keeper\'s blow, weapon, Dawn charge and the powers left', (
   assert.match(describe(run), /Dawn 100%\. Dawn ready: press power/);
   step(run, { power: true });
   step(run, {});
-  assert.match(describe(run), /Keeper: dawn \(windup\), dawn in hand\. Dawn 0%/);
+  // The wind-up has not spent the Dawn yet: the light spends it.
+  assert.match(describe(run), /Keeper: dawn \(windup\), dawn in hand\. Dawn 100%/);
   run.story.powers.dawn = false;
   run.story.powers.hammer = false;
   assert.match(describe(run), /Dawn taken\. Powers left: spear, fire; taken: hammer, dawn\./);

@@ -484,6 +484,8 @@ export function makeEffects() {
   // A blow through a crowd: the first foes it meets throw the full spray, the rest a little, so the shared particles last.
   const CROWD_SPRAY = 6;
   let blowHits = 0;
+  // Foes the Keeper's blow just killed, by id, with the blow: their kill is drawn by the blow, not the bowls or fire.
+  const keeperKills = new Map();
   const ring = (r, age, x, y, z, size) => { r.uniforms.uAge.value = age; r.mesh.position.set(x, y + .06, z); r.mesh.scale.setScalar(size); r.mesh.visible = true; };
   const emberBit = { color: GOLD, drag: 2.8 }, windBit = { size: .12, life: .25, color: PALE };
   const ground = (x, z) => stage.ground(x, z);
@@ -512,6 +514,7 @@ export function makeEffects() {
       for (const m of keeperParts) m.visible = false;
       trail.move = trail.arc = null;
       blowHits = 0;
+      keeperKills.clear();
       for (const m of marks) { m.mesh.visible = false; m.id = null; }
       for (const w of winds) w.visible = false;
       slash.reset();
@@ -569,7 +572,9 @@ export function makeEffects() {
             // Foes glow cold violet where gold strikes them; the hammer and the fall throw them up.
             const high = y + .9, crowd = ++blowHits > CROWD_SPRAY;
             sparks(e.x, high, e.z, crowd ? 3 : 6, VIOLET, 4.5, e.fx, e.fz);
-            if (e.move === 'smash' || e.move === 'plunge') tossed.set(e.id, { t: 0, h: e.move === 'plunge' ? 1.5 : 1.1, life: .55 });
+            if (e.killed) keeperKills.set(e.id, e.move);
+            // Thrown up only when the blow ends or breaks it: a soldier that stands its ground keeps its feet for its own blow.
+            if ((e.move === 'smash' || e.move === 'plunge') && (e.killed || e.enemyType !== 'soldier')) tossed.set(e.id, { t: 0, h: e.move === 'plunge' ? 1.5 : 1.1, life: .55 });
             if (e.move === 'dawn') {
               if (e.killed && crowd) embers(e.x, y + .5, e.z, 3, 1.5);
               else if (e.killed) {
@@ -595,9 +600,11 @@ export function makeEffects() {
           break;
         }
         case 'kill':
-          if (run.hero.state === 'strike' && run.hero.move) {
+          if (keeperKills.has(e.id)) {
             // The Dawn's ash is its kills' end; a crowd blow past its first foes leaves a small puff.
-            if (run.hero.move.name === 'dawn') break;
+            const by = keeperKills.get(e.id);
+            keeperKills.delete(e.id);
+            if (by === 'dawn') break;
             if (blowHits > CROWD_SPRAY) { dust(e.x, y + .3, e.z, 3, 2, .5, DUST); break; }
           }
           if (CROWD.includes(e.enemyType)) {
@@ -610,7 +617,15 @@ export function makeEffects() {
         case 'dash': dust(e.x, y, e.z, 5, 1.2, .32); break;
         case 'dashHit': sparks(e.x, y + .8, e.z, 14, [.8, .95, 1], 7); break;
         case 'windHit': sparks(e.x, y + .8, e.z, 10, PALE, 6); break;
-        case 'hurt': sparks(e.x, y + .9, e.z, 10, CORAL, 5, e.fx, e.fz); break;
+        case 'hurt':
+          sparks(e.x, y + .9, e.z, 10, CORAL, 5, e.fx, e.fz);
+          // A blow that knocks the Keeper out of his own leaves no trail of it.
+          if (run.hero.floored > run.tick && trail.move) {
+            if (trail.arc) trail.arc.mesh.visible = false;
+            heavy.mesh.visible = lungeStreak.mesh.visible = fallStreak.mesh.visible = false;
+            trail.arc = trail.move = null;
+          }
+          break;
         case 'ward':
           wardAge = 0;
           ward.visible = true;

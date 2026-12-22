@@ -93,7 +93,8 @@ test('the cloak is one whole closed cloth: every edge joins two faces, no slits,
 
 test('in every frame of every clip the arms and the weapon in hand stay out of the back of the cape and the weapon out of the head', () => {
   const cape = named('Cape');
-  const index = cape.geometry.index, faces = [];
+  // faces: what an arm must not cross; solid: that and the front wings, which nothing pushes off a weapon.
+  const index = cape.geometry.index, faces = [], solid = [];
   // The top of the cloak, under the mantle, is held by the chest as the back is: an arm through it is an arm through
   // the body, which the clips answer for, not the cloth. What swings is checked.
   const chest = cape.skeleton.bones.indexOf(named('mixamorigSpine2')), joints = cape.geometry.attributes.skinIndex, shares = cape.geometry.attributes.skinWeight;
@@ -105,7 +106,9 @@ test('in every frame of every clip the arms and the weapon in hand stay out of t
   const winged = i => { let w = 0; for (let k = 0; k < 4; k++) if (wing.has(joints.getComponent(i, k))) w += shares.getComponent(i, k); return w > .5; };
   for (let t = 0; t < index.count; t += 3) {
     const face = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    if (!face.some(held) && !face.every(winged)) faces.push(face);
+    if (face.some(held)) continue;
+    solid.push(face);
+    if (!face.every(winged)) faces.push(face);
   }
   const mixer = new THREE.AnimationMixer(root), ray = new THREE.Ray(), hit = new THREE.Vector3();
   const at = name => named(`mixamorig${name}`).getWorldPosition(new THREE.Vector3());
@@ -121,11 +124,11 @@ test('in every frame of every clip the arms and the weapon in hand stay out of t
       root.updateMatrixWorld(true);
       const places = new Map();
       const place = i => places.get(i) ?? places.set(i, cape.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(cape.matrixWorld)).get(i);
-      const crosses = (from, to) => {
+      const crosses = (from, to, list = faces) => {
         ray.origin.copy(from);
         ray.direction.subVectors(to, from).normalize();
         const length = from.distanceTo(to);
-        return faces.some(([a, b, c]) => ray.intersectTriangle(place(a), place(b), place(c), false, hit) && hit.distanceTo(from) < length);
+        return list.some(([a, b, c]) => ray.intersectTriangle(place(a), place(b), place(c), false, hit) && hit.distanceTo(from) < length);
       };
       const rods = [];
       for (const side of ['Left', 'Right']) {
@@ -140,7 +143,7 @@ test('in every frame of every clip the arms and the weapon in hand stay out of t
         const centre = at('Head').add(new THREE.Vector3(0, .05, 0)), close = new THREE.Line3(a, b).closestPointToPoint(centre, true, new THREE.Vector3());
         if (close.distanceTo(centre) < .05) faults.push(`${clip.name} frame ${f}: ${weapon} in the head`);
       }
-      for (const [name, from, to] of rods) if (crosses(from, to)) faults.push(`${clip.name} frame ${f}: ${name} through the cape`);
+      for (const [name, from, to] of rods) if (crosses(from, to, name === weapon ? solid : faces)) faults.push(`${clip.name} frame ${f}: ${name} through the cape`);
     }
   }
   assert.deepEqual(faults, []);
