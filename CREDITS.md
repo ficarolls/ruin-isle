@@ -70,3 +70,31 @@ Both come from Freesound's high-quality previews, cut and levelled with the func
 | Dawn ready | `public/sound/dawnReady.ogg` | [Healing Spell Chime (Fantasy RPG)](https://freesound.org/s/876169/), Assetsmith | CC0 1.0 |
 
 All come from Freesound's high-quality previews, laid together, sped or slowed, cut and levelled by `tools/sounds.py keeper` (the table `KEEPER` there gives each cut). A lost power plays the fire going out, made in code.
+
+## Остров: голоса говорящих
+
+| What | File | Source | Licence |
+|---|---|---|---|
+| Flick's voice: giggles | `public/sound/voiceFlick*.ogg`, `voiceOrrin*.ogg` | [Imp Giggle 1.ogg](https://freesound.org/s/616816/), Psychic5 | CC0 1.0 |
+| Flick's voice: laughs | `public/sound/voiceFlick*.ogg`, `voiceOrrin*.ogg` | [Imp Laugh](https://freesound.org/s/205751/), scorpion67890 | CC0 1.0 |
+| Flick's voice: chirps | `public/sound/voiceFlick2.ogg`, `voiceFlick3.ogg` | [creature noise yyaauu.mp3](https://freesound.org/s/684864/), FairCashew | CC0 1.0 |
+| Flick's and Orrin's crackle | `public/sound/voiceFlick*.ogg`, `voiceOrrin*.ogg` | [fire crackles](https://freesound.org/s/563766/), florianreichelt | CC0 1.0 |
+| Tavi's voice: surprised | `public/sound/voiceTavi0.ogg`, `voiceTavi4.ogg` | [Man walla grommelot suprised](https://freesound.org/s/772691/), Piement_infernal | CC0 1.0 |
+| Tavi's voice: hm | `public/sound/voiceTavi1.ogg`, `voiceTavi3.ogg` | [Hmms various 2.wav](https://freesound.org/s/170766/), esperar | CC0 1.0 |
+| Tavi's voice: a laugh | `public/sound/voiceTavi2.ogg` | [Wholesome Genuine Laugh (male)](https://freesound.org/s/720133/), JotrainG | CC0 1.0 |
+| Halden's voice: mm | `public/sound/voiceHalden0.ogg`, `voiceHalden1.ogg` | [Voice_Man_mmh_calling_closed-mouth.wav](https://freesound.org/s/557374/), ValentinPetiteau | CC0 1.0 |
+| Halden's voice: mm, proud | `public/sound/voiceHalden4.ogg` | [Voice_Man_mmh_proud_closed-mouth.wav](https://freesound.org/s/557373/), ValentinPetiteau | CC0 1.0 |
+| Halden's voice: a hum that says no | `public/sound/voiceHalden2.ogg` | [Voice Male humming - Negative B](https://freesound.org/s/469606/), bolkmar | CC0 1.0 |
+| Halden's voice: ahem | `public/sound/voiceHalden3.ogg` | [male ehem](https://freesound.org/s/742315/), Pernan | CC0 1.0 |
+| Orrin's voice: chuckles | `public/sound/voiceOrrin0.ogg` | [Low chuckle](https://freesound.org/s/790713/), WalliumVA | CC0 1.0 |
+| Orrin's voice: chuckles | `public/sound/voiceOrrin1.ogg` | [deep laugh chuckle.mp3](https://freesound.org/s/458101/), hsmith1986 | CC0 1.0 |
+| Orrin's voice: chuckles | `public/sound/voiceOrrin3.ogg` | [Man chuckling soft laughter](https://freesound.org/s/823548/), beautifuldaymonster1968 | CC0 1.0 |
+| The King's voice: breath | `public/sound/voiceKing3.ogg` | [Beast Breath](https://freesound.org/s/676477/), NearTheAtmoshphere | CC0 1.0 |
+| The King's voice: the Shadow's own | `public/sound/voiceKing*.ogg` | [Dragon Sounds Heavy Breathing](https://freesound.org/s/547826/), Karma-Ron; [Huge Monster Growl](https://freesound.org/s/609786/), Volvion; [Dinosaur Breath, Moan, and Roar](https://freesound.org/s/670510/), 2create; [Dragon Breathing Fire (Stereo)](https://freesound.org/s/770004/), marlarhouse | CC0 1.0 |
+| Granny Odd's voice: hm | `public/sound/voiceOdd0.ogg` | [hmm2.wav](https://freesound.org/s/699008/), kanyonwyvern | CC0 1.0 |
+| Granny Odd's voice: hm | `public/sound/voiceOdd2.ogg` | [3 feminine hmm](https://freesound.org/s/727359/), kanyonwyvern | CC0 1.0 |
+| Granny Odd's voice: hm after a tut | `public/sound/voiceOdd4.ogg` | [hmm.wav](https://freesound.org/s/697497/), kanyonwyvern | CC0 1.0 |
+| Granny Odd's voice: tut | `public/sound/voiceOdd1.ogg`, `voiceOdd4.ogg` | [Tsk 2](https://freesound.org/s/691913/), hollandm | CC0 1.0 |
+| Granny Odd's voice: humph | `public/sound/voiceOdd3.ogg` | [humpf tsk tsk.mp3](https://freesound.org/s/196402/), juror2 | CC0 1.0 |
+
+All come from Freesound's high-quality previews, laid together, sped or slowed, cut and levelled by `tools/sounds.py voices` (the table `VOICES` there gives each cut). Orrin's takes are Flick's giggles at about half Flick's speed. Pip, Dorn and Mirel speak in code until they come.
