@@ -114,7 +114,7 @@ export const TUNING = {
     // A load falls with the hero's gravity; on a seesaw it throws whoever stands on the far end `lift` m/s up.
     load: { hearts: 2, foe: 30, r: 1.1 }, seesaw: { lift: 19, hard: 3, end: 2.6 },
     // A barrel rolls `speed` m/s from a spear, gains on a slope, and stops below `rest`.
-    barrel: { speed: 6, slope: 14, drag: 1.2, rest: .6, hearts: 1, foe: 20 },
+    barrel: { speed: 6, slope: 14, drag: 2.5, rest: .6, hearts: 1, foe: 20 },
     // The cannon: its fuse, its ball (m/s, metres), its small blast, how soon it is loaded again; a hero inside flies.
     cannon: { fuse: 40, speed: 30, range: 40, r: 2, hearts: 2, foe: 40, reload: 300, seat: .9, fly: { up: 13, ahead: 14 } },
     crystal: { warm: 600, glow: 3600, call: 14 }, smoke: { recede: 180 }, ring: 9,

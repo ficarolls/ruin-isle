@@ -828,7 +828,12 @@ function launch(run, seesaw, from, events) {
 function roll(run, thing, ctx, events) {
   const st = stateOf(run, thing.id), at = placeOf(run, thing), t = run.tuning.toys.barrel;
   if (st.roll) return 'roll';
-  const dx = at.x - ctx.x, dz = at.z - ctx.z, d = Math.hypot(dx, dz) || 1;
+  let dx = at.x - ctx.x, dz = at.z - ctx.z;
+  // On a slope a barrel turns downhill: it goes mostly where the ground falls away, a little where it was pushed.
+  const h = (x, z) => rules.groundOf(run).height(x, z), gx = h(at.x + .5, at.z) - h(at.x - .5, at.z), gz = h(at.x, at.z + .5) - h(at.x, at.z - .5);
+  const g = Math.hypot(gx, gz), p = Math.hypot(dx, dz) || 1;
+  if (g > .05) { dx = dx / p * .3 - gx / g * .7; dz = dz / p * .3 - gz / g * .7; }
+  const d = Math.hypot(dx, dz) || 1;
   Object.assign(st, { x: at.x, z: at.z, y: at.y, roll: { vx: dx / d * t.speed, vz: dz / d * t.speed, vy: 0, since: run.tick }, by: ctx.by });
   bump(run);
   events.push({ type: 'roll', id: thing.id, x: at.x, z: at.z });
