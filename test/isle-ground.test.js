@@ -298,3 +298,25 @@ test('the rule checker finds no fault in a walk off the 18 m post and a deck wal
   for (let i = 0; i < 90; i++) second.look(step(deck, { x: 1, z: 0 }));
   assert.deepEqual([...inspector.faults, ...second.faults], []);
 });
+
+test('a yard run saved and restored through JSON at every tenth tick goes on the same as one never saved', () => {
+  // The story of the current part lives in run.story alone; its record in run.parts holds null meanwhile. No alias.
+  const orders = tick => tick < 300 ? { x: 0, z: -1, jumpHeld: true } : { x: .7, z: -.7, run: true, jump: tick % 40 === 0 };
+  const live = isle(5);
+  let restored = isle(5);
+  put(live, 0, -95, 30, [0, -1]);
+  put(restored, 0, -95, 30, [0, -1]);
+  const visited = new Set();
+  for (let tick = 0; tick < 600; tick++) {
+    visited.add(live.part);
+    if (tick % 10 === 0) restored = JSON.parse(JSON.stringify(restored));
+    for (const run of [live, restored]) {
+      step(run, orders(tick));
+      // Something every part writes into its story while it plays, as the fights do.
+      run.story.struck = (run.story.struck ?? 0) + 1;
+    }
+    assert.equal(JSON.stringify(restored), JSON.stringify(live), `differs at tick ${tick}`);
+  }
+  assert.deepEqual([...visited].sort(), ['hearth', 'yard'], 'the run crossed the border and came back');
+  assert.equal(live.parts[live.part].story, null);
+});
