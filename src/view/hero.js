@@ -975,6 +975,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         // The broken blade still glows in his hand as he falls, and goes out before the sea: the last warm thing.
         hand.localToWorld(pose.light.set(0, .35, 0));
         uFire.set(pose.light.x, pose.light.y, pose.light.z, .95 * (1 - Math.min(1, run.stepTick / 330)));
+      } else if (!keeper && run.story.sword === 'broken' && group.visible) {
+        // After the night, on the shore: a tiny gold glimmer is left at the break, alive but weak.
+        hand.localToWorld(pose.light.set(0, .35, 0));
+        const t = shared.uTime.value;
+        const breath = .5 + .3 * Math.sin(t * 2.3) + .2 * Math.sin(t * 7.1);
+        uFire.set(pose.light.x, pose.light.y, pose.light.z, .05 * breath);
+        // The glimmer itself: a gold point that breathes at the break (one short-lived star a picture).
+        if (effects && dt > 0) effects.bits.add('star', pose.light.x, pose.light.y, pose.light.z, { size: .09 + .05 * breath, life: .06, color: [1.6, 1.1, .45] });
       } else uFire.w = 0;
       if (keeper && h.state === 'strike' && h.move?.name === 'dawn' && h.strikePhase !== 'recovery') {
         // The Dawn gathers between his raised hands: its light warms everything round him.
