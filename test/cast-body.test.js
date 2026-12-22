@@ -14,7 +14,8 @@ const CAST = {
   flick: { kind: 'flick', bodies: 2, materials: 2, clips: ['Idle', 'Laugh', 'Angry', 'Scared', 'Sad', 'Proud', 'ProudBlaze'], tall: [.08, .2], rig: 'own' },
   blot: { kind: 'small', clips: ['Idle', 'Hop', 'Bite', 'Slam', 'Hurt', 'Thrown', 'Death'], tall: [.6, 1], rig: 'none', blows: ['Bite', 'Slam'], leaps: ['Slam', .52] },
   goat: { kind: 'big', clips: ['Idle', 'Graze', 'Look', 'Trot', 'Butt', 'Chew'], tall: [1, 1.3], rig: 'none', blows: ['Butt'] },
-  tusker: { kind: 'big', ownBody: true, clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
+  // The Tusker alone may spend 6 000 triangles: at most two of him ever stand on the screen (build.md rule 17).
+  tusker: { kind: 'big', triangles: 6000, clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
 const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };
 
@@ -36,7 +37,7 @@ async function load(name) {
 const credits = await readFile(new URL('../CREDITS.md', import.meta.url), 'utf8');
 
 for (const [name, want] of Object.entries(CAST)) {
-  const gltf = await load(name), root = gltf.scene, limit = LIMITS[want.kind];
+  const gltf = await load(name), root = gltf.scene, limit = { ...LIMITS[want.kind], ...(want.triangles && { triangles: want.triangles }) };
 
   test(`${name}: light enough, its skinned bodies and materials as few as it needs`, async () => {
     const bytes = (await stat(new URL(`../public/${name}.glb`, import.meta.url))).size;
