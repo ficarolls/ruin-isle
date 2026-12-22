@@ -1,5 +1,7 @@
 // The engine all guardians share: the four of the isle, the King and Halden. A guardian is a table, read here:
 //   guardian = { name, hp, parts: [{ below, moves, enter }], moves: { id: { tell, hits: [{ at, shape }], near, far, glint, open } } }
+// A move may also say `step` (metres the body goes over its first warning, back if negative), `then` (moves it leads
+// into), `weight` (how often it is picked) and `recover`.
 // It picks a move that fits the distance, never the same twice running when another fits; every `tire` moves it stands
 // open. Hurt stops at the border of each part; the next part begins with its `enter` (the place's scene). At zero
 // it does not die: it wakes. A falling thing is one heavy hit that brings it to its knee. Rules only, plain data in
@@ -142,11 +144,20 @@ function walk(run, e, dx, dz) {
   if (!rim) Object.assign(e, point);
 }
 
-/** What follows a move: an opening it leaves, a rest after `tire` moves, the next move at once (from the second fire), or a pause. */
+/**
+ * What follows a move: the move it leads into (`then`, the first of them that fits), an opening it leaves, a rest
+ * after `tire` moves, the next move at once (from the second fire), or a pause.
+ */
 function after(run, e, spec, events) {
   const move = spec.moves[e.move];
   e.moves++;
   e.cast = null;
+  const gap = distance(e, run.hero);
+  const next = (move.then ?? []).find(name => gap >= (spec.moves[name].near ?? 0) && gap <= spec.moves[name].far);
+  if (next) {
+    begin(run, e, next, events);
+    return;
+  }
   if (e.moves % spec.tire === 0) {
     set(e, 'open', spec.rest);
     events.push({ type: 'tired', id: e.id, enemyType: 'guardian' });

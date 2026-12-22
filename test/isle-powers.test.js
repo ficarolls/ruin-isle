@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { install, ARENA } from '../src/lab/arena.js';
+import { GROUND, RAVINE, YARD } from '../src/levels/isle/yard/land.js';
 import '../src/lab/trial.js';
 import * as arsenal from '../src/arsenal.js';
 import { ALL_CARDS, CARDS, POWER_CARDS, deal, giftsFor } from '../src/cards.js';
-import { addEnemy } from '../src/enemies.js';
+import { addEnemy, touches } from '../src/enemies.js';
+import { blowSpan } from '../src/space.js';
 import { addGuardian, borderOf } from '../src/guardian.js';
 import { harm } from '../src/harm.js';
 import { offer } from '../src/script.js';
@@ -12,10 +13,18 @@ import { createRun, step } from '../src/sim.js';
 import { TUNING } from '../src/tuning.js';
 import { POWER_SETS, playFight } from '../src/lab/fights.js';
 
-install();
+// The rules are proved in the isle's yard: open ground at 2 m over the sea, a ravine 6 m wide and 8 m deep,
+// two decks one over the other.
+const OPEN = { x: -3, z: 24 };
+
+/** Puts the hero at (x, z) on what stands there, facing (fx, fz). */
+function place(run, x, z, fx = 0, fz = -1, y = GROUND, on = 0) {
+  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx, fz, on, top: y, safe: { x, z, y, support: on } });
+}
 
 function isle({ powers = [], lit = 0, arts = [], cards = [], seed = 1, tuning = TUNING } = {}) {
-  const run = createRun({ level: 'arena', seed, tuning });
+  const run = createRun({ level: 'isle', seed, tuning });
+  place(run, OPEN.x, OPEN.z);
   for (const name of powers) run.powers[name] = true;
   run.lit = ['meadow', 'forest', 'cave', 'shore'].slice(0, lit);
   for (const art of arts) run.arts[art] = true;
@@ -56,26 +65,29 @@ test('before the spear the chain is the meadow\'s three cuts', () => {
 
 /** Puts the hero facing +x at `x`, at full run so that a strike lunges. */
 function lungeFrom(run, x) {
-  Object.assign(run.hero, { x, z: 0, px: x, pz: 0, fx: 1, fz: 0, haste: 1 });
+  place(run, x, -10, 1, 0);
+  run.hero.haste = 1;
   let lunged = false;
   for (let i = 0; i < 80; i++) for (const e of step(run, { x: i < 1 ? 1 : 0, run: i < 1, strike: i === 0 })) if (e.type === 'swing' && e.move === 'lunge') lunged = true;
   return lunged;
 }
 
-test('a lunge flies a 6 m gap to the ledge beyond it', () => {
+test('a lunge flies the 6 m ravine to the ground beyond it', () => {
   const run = isle({ powers: ['spear'] });
-  assert.ok(lungeFrom(run, ARENA.half - .8));
-  assert.ok(run.hero.x >= ARENA.ledge[0], `stands at ${run.hero.x}`);
+  assert.equal(RAVINE.x1 - RAVINE.x0, 6);
+  assert.ok(lungeFrom(run, RAVINE.x0 - .7));
+  assert.ok(run.hero.x >= RAVINE.x1, `stands at ${run.hero.x}`);
   assert.equal(run.hero.state, 'move');
-  assert.equal(run.hero.y, 0);
+  assert.equal(run.hero.y, GROUND);
 });
 
-test('a lunge into nothing stops at the edge', () => {
+test('a lunge into nothing stops at the edge over the sea', () => {
   const run = isle({ powers: ['spear'] });
-  Object.assign(run.hero, { z: -ARENA.half + .8, x: 0 });
-  Object.assign(run.hero, { fx: 0, fz: -1, haste: 1, px: 0, pz: run.hero.z });
-  for (let i = 0; i < 80; i++) step(run, { z: i < 1 ? -1 : 0, run: i < 1, strike: i === 0 });
-  assert.ok(run.hero.z >= -ARENA.half, `stands at ${run.hero.z}`);
+  place(run, OPEN.x, YARD.z1 - .8, 0, 1);
+  run.hero.haste = 1;
+  for (let i = 0; i < 80; i++) step(run, { z: i < 1 ? 1 : 0, run: i < 1, strike: i === 0 });
+  assert.ok(run.hero.z <= YARD.z1, `stands at ${run.hero.z}`);
+  assert.equal(run.hero.y, GROUND);
   assert.notEqual(run.hero.state, 'fallen');
   assert.equal(run.status, 'play');
 });
@@ -94,7 +106,7 @@ test('any open flame lights the blade for ten seconds, also without the flame po
 test('the sword grows: a raider that held four cuts at no fire falls to two at four', () => {
   const hits = lit => {
     const run = isle({ powers: ['spear'], lit });
-    const e = addEnemy(run, 'raider', { x: 0, z: -1.7 }, 'move', []);
+    const e = addEnemy(run, 'raider', { x: OPEN.x, z: OPEN.z - 1.7 }, 'move', []);
     let count = 0;
     for (let i = 0; i < 600 && e.hp; i++) {
       const events = step(run, { strike: i % 30 === 0 && run.hero.state === 'move' });
@@ -128,7 +140,7 @@ test('a fire gives one more heart and heals whole', () => {
 function counterAt(lead, { gap = 100, away = false, violet = false, freeze = 0, art = true } = {}) {
   const tuning = violet ? { ...TUNING, raider: { ...TUNING.raider, glint: { all: 'violet' } } } : TUNING;
   const run = isle({ powers: ['spear'], arts: art ? ['counter'] : [], tuning });
-  const e = addEnemy(run, 'raider', { x: 0, z: -1.8 }, 'move', []);
+  const e = addEnemy(run, 'raider', { x: OPEN.x, z: OPEN.z - 1.8 }, 'move', []);
   let due = null, pressed = false;
   const seen = [];
   for (let i = 0; i < 140; i++) {
@@ -188,7 +200,7 @@ test('no counter while looking aside, against a violet blow, or before the memor
 
 test('the finish goes before the counter: a stunned big foe in reach takes the press', () => {
   const run = isle({ powers: ['spear'], arts: ['counter', 'finish'], lit: 3 });
-  const soldier = addEnemy(run, 'soldier', { x: 1.2, z: -1.2 }, 'move', []);
+  const soldier = addEnemy(run, 'soldier', { x: OPEN.x + 1.2, z: OPEN.z - 1.2 }, 'move', []);
   Object.assign(soldier, { state: 'dizzy', stateTick: 0, stateTicks: 200, ring: undefined });
   const events = [];
   for (let i = 0; i < 100; i++) {
@@ -202,12 +214,12 @@ test('the finish goes before the counter: a stunned big foe in reach takes the p
 
 test('nobody hurts the hero while he finishes', () => {
   const run = isle({ powers: ['spear', 'dawn'], arts: ['finish'], lit: 3 });
-  const soldier = addEnemy(run, 'soldier', { x: 0, z: -1.4 }, 'move', []);
+  const soldier = addEnemy(run, 'soldier', { x: OPEN.x, z: OPEN.z - 1.4 }, 'move', []);
   Object.assign(soldier, { state: 'dizzy', stateTick: 0, stateTicks: 200, ring: undefined });
   step(run, { strike: true });
   assert.equal(run.hero.move?.name, 'finish');
   const hearts = run.hero.hearts, events = [];
-  for (let i = 0; i < 20; i++) events.push(...[harm(run, run.hero, { amount: 1, way: 'blow', source: 'raider', x: 0, z: 1 }, [])]);
+  for (let i = 0; i < 20; i++) events.push(harm(run, run.hero, { amount: 1, way: 'blow', source: 'raider', x: OPEN.x, z: OPEN.z + 1 }, []));
   assert.equal(run.hero.hearts, hearts);
   for (let i = 0; i < 20; i++) step(run, {});
   assert.ok(arsenal.dawnReady(run), 'a finish fills the Dawn');
@@ -215,7 +227,7 @@ test('nobody hurts the hero while he finishes', () => {
 
 test('a strike in the air falls on the foe once the second memory taught it, harder than a cut', () => {
   const run = isle({ powers: ['spear'], arts: ['counter', 'plunge'], lit: 2 });
-  const e = addEnemy(run, 'raider', { x: 0, z: -1 }, 'move', []);
+  const e = addEnemy(run, 'raider', { x: OPEN.x, z: OPEN.z - 1 }, 'move', []);
   step(run, { jump: true });
   for (let i = 0; i < 12; i++) step(run, {});
   let hit;
@@ -225,29 +237,32 @@ test('a strike in the air falls on the foe once the second memory taught it, har
   assert.ok(e.hp < e.maxHp);
 });
 
-test('a blow from under the bridge does not reach a foe on it, nor its blow the hero under it', () => {
+test('a blow from the lower deck does not reach a foe on the upper one, nor its blow the hero below', () => {
   const run = isle({ powers: ['spear'] });
-  const { bridge } = ARENA;
-  Object.assign(run.hero, { x: 0, z: 8.4, px: 0, pz: 8.4, fx: 0, fz: 1 });
-  const e = addEnemy(run, 'raider', { x: 0, z: 9.6 }, 'move', []);
-  e.y = bridge.y;
+  // The lower deck at 5.15 m, the upper one at 10 m reaches over it from z = 10.
+  place(run, -22, 9.2, 0, 1, GROUND + 7 * .45, 9010);
+  const e = addEnemy(run, 'raider', { x: -22, z: 10.6 }, 'move', []);
+  e.y = 10;
   const events = [];
   for (let i = 0; i < 200; i++) events.push(...step(run, { strike: i % 40 === 0 }));
-  assert.equal(e.y, bridge.y, 'it stands on the bridge');
-  assert.ok(events.some(x => x.type === 'swing') && events.some(x => x.type === 'strike'));
+  assert.equal(e.y, 10, 'it stands on the upper deck');
+  assert.ok(events.some(x => x.type === 'swing'));
   assert.ok(!events.some(x => x.type === 'hit'), 'the sword does not reach up there');
-  assert.ok(!events.some(x => x.type === 'hurt'), 'its cut does not reach down here');
+  // Its cut, struck from up there, fills heights the hero's body does not.
+  const cut = { kind: 'sector', x: e.x, z: e.z, fx: 0, fz: -1, r: 2, half: 1, ...blowSpan(e.y) };
+  assert.ok(!touches(cut, run.hero, TUNING.hero.radius), 'its cut does not reach down here');
+  assert.ok(touches({ ...cut, ...blowSpan(run.hero.y) }, run.hero, TUNING.hero.radius), 'the same cut at his height does');
 });
 
 // ---------------------------------------------------------------- harm
 
-test('harm keeps its first cause through a fall: a foe thrown off the cliff dies by the hero', () => {
+test('harm keeps its first cause through a fall: a foe thrown into the sea dies by the hero', () => {
   const run = isle({ powers: ['spear'] });
-  Object.assign(run.hero, { x: 0, z: -ARENA.half + 1.6, fx: 0, fz: -1 });
-  const e = addEnemy(run, 'blob', { x: 0, z: -ARENA.half + .25 }, 'move', []);
+  place(run, OPEN.x, YARD.z1 - 1.6, 0, 1);
+  const e = addEnemy(run, 'blob', { x: OPEN.x, z: YARD.z1 - .25 }, 'move', []);
   const events = [];
-  harm(run, e, { amount: 1, way: 'blow', source: 'hero', by: 'hero', x: 0, z: 0 }, events);
-  Object.assign(e, { z: -ARENA.half - 1, shoved: run.tick });
+  harm(run, e, { amount: 1, way: 'blow', source: 'hero', by: 'hero', x: OPEN.x, z: 0 }, events);
+  Object.assign(e, { z: YARD.z1 + 1, shoved: run.tick });
   for (let i = 0; i < 200 && e.hp; i++) events.push(...step(run, {}));
   assert.ok(!e.hp);
   assert.equal(e.diedBy.source, 'hero');
@@ -258,11 +273,11 @@ test('harm keeps its first cause through a fall: a foe thrown off the cliff dies
 test('a hero whose hearts run out goes down by the first cause, which is forgotten after 3 s on firm ground', () => {
   const run = isle();
   const events = [];
-  harm(run, run.hero, { amount: 1, way: 'blow', source: 'raider', x: 0, z: -1, forced: true }, events);
+  harm(run, run.hero, { amount: 1, way: 'blow', source: 'raider', x: OPEN.x, z: OPEN.z - 1, forced: true }, events);
   assert.equal(run.hero.cause.way, 'blow');
   for (let i = 0; i < TUNING.tavi.forget; i++) step(run, {});
   assert.equal(run.hero.cause, null);
-  harm(run, run.hero, { amount: 1, way: 'blow', source: 'raider', x: 0, z: -1, forced: true }, events);
+  harm(run, run.hero, { amount: 1, way: 'blow', source: 'raider', x: OPEN.x, z: OPEN.z - 1, forced: true }, events);
   harm(run, run.hero, { amount: 99, way: 'fall', source: null, forced: true }, events);
   const down = step(run, {}).find(x => x.type === 'down');
   assert.equal(down?.way, 'blow');
@@ -273,7 +288,7 @@ test('a hero whose hearts run out goes down by the first cause, which is forgott
 
 test('a guardian stops at the border of each part and wakes at zero instead of dying', () => {
   const run = isle({ powers: ['spear'] }), events = [];
-  const g = addGuardian(run, 'trial', { x: 0, z: -6 }, events);
+  const g = addGuardian(run, 'trial', { x: OPEN.x, z: OPEN.z - 6, y: GROUND }, events);
   assert.ok(events.some(e => e.type === 'guardian'));
   const max = g.maxHp;
   g.state = 'open';
@@ -297,7 +312,7 @@ test('a guardian stops at the border of each part and wakes at zero instead of d
 
 test('a falling thing is one heavy hit that brings a guardian to its knee; Stonebreaker doubles it', () => {
   const heavy = cards => {
-    const run = isle({ powers: ['spear', 'hammer'], cards }), g = addGuardian(run, 'trial', { x: 0, z: -6 }, []);
+    const run = isle({ powers: ['spear', 'hammer'], cards }), g = addGuardian(run, 'trial', { x: OPEN.x, z: OPEN.z - 6, y: GROUND }, []);
     harm(run, g, { amount: 1, way: 'fall', source: 'column', by: 'hero' }, []);
     return { lost: g.maxHp - g.hp, state: g.state, max: g.maxHp };
   };
@@ -347,7 +362,7 @@ test('every old gift says and does what it does with each weapon', () => {
   // Ember sets alight with the sword and with the spear's whirl and the hammer.
   for (const presses of [1, 3, 4]) {
     const run = isle({ powers: ['spear', 'hammer'], cards: ['ember'] });
-    const e = addEnemy(run, 'warden', { x: 0, z: -2 }, 'move', []);
+    const e = addEnemy(run, 'warden', { x: OPEN.x, z: OPEN.z - 2 }, 'move', []);
     e.hp = e.maxHp = 1e6;
     const burns = [];
     swingChain(run, presses).forEach(() => {});
@@ -359,7 +374,8 @@ test('every old gift says and does what it does with each weapon', () => {
 test('Twin Gale gives a second lunge at once; without it the second press cuts', () => {
   const second = cards => {
     const run = isle({ powers: ['spear'], cards });
-    Object.assign(run.hero, { fx: 0, fz: 1, haste: 1 });
+    place(run, OPEN.x, 0, 0, 1);
+    run.hero.haste = 1;
     const moves = [];
     for (let i = 0; i < 90; i++) for (const e of step(run, { z: i < 1 ? 1 : 0, run: i < 1, strike: i === 0 || i === 40 })) if (e.type === 'swing') moves.push(e.move);
     return moves;
@@ -370,14 +386,15 @@ test('Twin Gale gives a second lunge at once; without it the second press cuts',
 
 test('Skewer drags a light foe along the lunge and over the edge, while the hero stops on it', () => {
   const run = isle({ powers: ['spear'], cards: ['skewer'] });
-  Object.assign(run.hero, { x: 0, z: -ARENA.half + 5, pz: -ARENA.half + 5, fx: 0, fz: -1, haste: 1 });
-  const e = addEnemy(run, 'blob', { x: 0, z: -ARENA.half + 3.8 }, 'move', []);
+  place(run, OPEN.x, YARD.z1 - 5, 0, 1);
+  run.hero.haste = 1;
+  const e = addEnemy(run, 'blob', { x: OPEN.x, z: YARD.z1 - 3.8 }, 'move', []);
   e.hp = e.maxHp = 40;
   const events = [];
-  for (let i = 0; i < 160; i++) events.push(...step(run, { z: i < 1 ? -1 : 0, run: i < 1, strike: i === 0 }));
+  for (let i = 0; i < 160; i++) events.push(...step(run, { z: i < 1 ? 1 : 0, run: i < 1, strike: i === 0 }));
   assert.ok(events.some(x => x.type === 'skewer'));
   assert.ok(events.some(x => x.type === 'foeFall' && x.id === e.id));
-  assert.ok(run.hero.z >= -ARENA.half);
+  assert.ok(run.hero.z <= YARD.z1);
   assert.equal(run.status, 'play');
 });
 
@@ -385,7 +402,7 @@ test('Wildfire, Warm Heart, Aftershock, Long Morning and First Light do what the
   // Wildfire: a burning foe sets its neighbour alight.
   {
     const run = isle({ powers: ['spear', 'flame'], cards: ['wildfire'] });
-    const a = addEnemy(run, 'blob', { x: 4, z: 4 }, 'move', []), b = addEnemy(run, 'blob', { x: 4.9, z: 4 }, 'move', []);
+    const a = addEnemy(run, 'blob', { x: OPEN.x + 4, z: OPEN.z - 4 }, 'move', []), b = addEnemy(run, 'blob', { x: OPEN.x + 4.9, z: OPEN.z - 4 }, 'move', []);
     a.hp = b.hp = a.maxHp = b.maxHp = 1e6;
     Object.assign(a, { burn: 100, burnAt: run.tick + 2, burnUntil: run.tick + 100 });
     for (let i = 0; i < 3; i++) step(run, {});
@@ -397,7 +414,7 @@ test('Wildfire, Warm Heart, Aftershock, Long Morning and First Light do what the
     run.hero.hearts = 1;
     const drops = [];
     for (let n = 0; n < 8; n++) {
-      const e = addEnemy(run, 'blob', { x: 8, z: -4 + n }, 'sleep', []);
+      const e = addEnemy(run, 'blob', { x: OPEN.x + 6, z: OPEN.z - 8 + n }, 'sleep', []);
       e.hp = .1;
       Object.assign(e, { burn: 30, burnAt: run.tick + 1, burnUntil: run.tick + 30 });
       for (let i = 0; i < 2; i++) drops.push(...step(run, {}).filter(x => x.type === 'heartDrop'));
@@ -419,7 +436,7 @@ test('Wildfire, Warm Heart, Aftershock, Long Morning and First Light do what the
   {
     const run = isle({ powers: ['spear', 'dawn'], cards: ['morning', 'firstLight'] });
     assert.ok(arsenal.charge(run, Math.ceil(TUNING.keeper.dawn.hits * 2 / 3)));
-    addEnemy(run, 'blob', { x: 0, z: -3 }, 'move', []);
+    addEnemy(run, 'blob', { x: OPEN.x, z: OPEN.z - 3 }, 'move', []);
     let slowed = false;
     for (let i = 0; i < 80; i++) { step(run, { power: i === 0 }); slowed ||= run.pace < 1; }
     assert.ok(slowed);

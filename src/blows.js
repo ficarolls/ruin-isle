@@ -185,7 +185,8 @@ export function lungePath(run, hero, length) {
   if (edge === null) return { stop: length, fly: null };
   for (let d = edge; d <= length + 1e-9; d += step) {
     const land = floor(run, at(d).x, at(d).z, hero.y + rise);
-    if (!land || land.y > hero.y + rise || levelOf(run).hole(at(d).x, at(d).z, run)) continue;
+    // Ground at about his own height: not higher than `rise`, not the floor of the pit he flies over.
+    if (!land || land.y > hero.y + rise || land.y < hero.y - STEP_UP || levelOf(run).hole(at(d).x, at(d).z, run)) continue;
     // The far side must hold the whole body, not a sliver of it.
     const beyond = floor(run, at(d + room).x, at(d + room).z, land.y + STEP_UP);
     if (!beyond || Math.abs(beyond.y - land.y) > STEP_UP || levelOf(run).hole(at(d + room).x, at(d + room).z, run)) continue;

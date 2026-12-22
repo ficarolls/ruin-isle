@@ -5,6 +5,7 @@ import { groundOf } from '../levels/ground.js';
 import { directions, REACTION } from './dodge.js';
 import { warningTimes } from '../shadow.js';
 import { guardianSpec } from '../guardian.js';
+import { overlap, TALL } from '../space.js';
 
 const BUSY = 6 * 60;
 // Settle aims within 1e-6 of contact. Leave room for its four passes at a seam.
@@ -171,6 +172,8 @@ function wallDepth(ground, run, point, radius) {
   let depth = 0;
   for (const list of [ground.colliders, run.solids]) for (const c of list) {
     if (c.gate && run.gates[c.gate] === 'open') continue;
+    // Height is real: a body walks under a deck whose side is above its head.
+    if (point.y !== undefined && !overlap(c, { y: point.y, tall: point.tall ?? TALL })) continue;
     const x = Math.abs(point.x - c.x), z = Math.abs(point.z - c.z);
     if (c.box) {
       const dx = x - c.hx, dz = z - c.hz;
