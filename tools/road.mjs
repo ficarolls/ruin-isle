@@ -1,0 +1,34 @@
+// The road of the story cannot be broken: walks the real rules from a part's start to every place its road names and
+// back, whole, with each lasting thing broken or felled alone in every way, with all of them, and with seeded mixes.
+// Exit 1 when any set cuts the road. Usage: node tools/road.mjs [--part yard] [--sets 40] [--seed 1]
+import { LEVELS } from '../src/levels/index.js';
+import { createRun } from '../src/sim.js';
+import { restore } from '../src/toys.js';
+import { brokenSets, roadHolds } from '../src/lab/road.js';
+
+const args = process.argv.slice(2), value = (name, fallback) => {
+  const i = args.indexOf(name);
+  return i < 0 ? fallback : args[i + 1];
+};
+const level = LEVELS[value('--level', 'isle')], part = value('--part', 'yard');
+const mixed = Number(value('--sets', 40)), seed = Number(value('--seed', 1));
+const data = level?.toys?.[part];
+if (!data?.road) {
+  console.error(`No road in ${part}: give its toys.js a ROAD with from, to and lines.`);
+  process.exit(2);
+}
+const sets = [{ fallen: {}, broken: [] }, ...brokenSets(level, part, mixed, seed)];
+let cut = 0;
+const started = Date.now();
+for (const set of sets) {
+  const run = createRun({ level: level.name, seed });
+  run.part = part;
+  restore(run, set);
+  const { missing } = roadHolds(run, data.road, data.bounds);
+  if (missing.length) {
+    cut++;
+    console.log(`cut: ${missing.join(', ')} with ${JSON.stringify(set)}`);
+  }
+}
+console.log(`${part}: ${sets.length} sets, ${cut} cut the road, ${((Date.now() - started) / 1000).toFixed(1)} s`);
+process.exit(cut ? 1 : 0);

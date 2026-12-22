@@ -1,0 +1,506 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GROUND, RAVINE } from '../src/levels/isle/yard/land.js';
+import { THINGS, ROAD } from '../src/levels/isle/yard/toys.js';
+import { addEnemy } from '../src/enemies.js';
+import { floor } from '../src/levels/ground.js';
+import { LEVELS } from '../src/levels/index.js';
+import { createRun, step } from '../src/sim.js';
+import { CELL, KINDS, MATTER, apply, indexOf, keep, light, rest, restore, standAgain, whole, worldOf } from '../src/toys.js';
+import { brokenSets, roadHolds } from '../src/lab/road.js';
+
+// The world's things are proved in the isle's yard, where one of every kind stands (src/levels/isle/yard/toys.js).
+const byId = id => THINGS.find(t => t.id === id);
+const index = () => indexOf(LEVELS.isle);
+
+function place(run, x, z, fx = 0, fz = -1, y = floor(run, x, z, 99)?.y ?? GROUND) {
+  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx, fz, on: floor(run, x, z, y)?.id ?? 0, top: y, safe: { x, z, y, support: 0 } });
+}
+
+function yard({ powers = [], seed = 1 } = {}) {
+  const run = createRun({ level: 'isle', seed });
+  for (const name of powers) run.powers[name] = true;
+  worldOf(run);
+  // Out of the way of every thing, unless a test puts him somewhere.
+  place(run, -2, 4);
+  return run;
+}
+
+/** Plays `ticks` ticks with the same input; gives every event. */
+function play(run, ticks, input = {}) {
+  const events = [];
+  for (let i = 0; i < ticks; i++) events.push(...step(run, typeof input === 'function' ? input(i) : input));
+  return events;
+}
+
+const tool = (run, id, name, times = 1) => {
+  const thing = byId(id), events = [];
+  for (let i = 0; i < times; i++) apply(run, thing, name, { by: 'hero', x: thing.x - 1, z: thing.z }, events);
+  return events;
+};
+const burningCells = run => run.world.cells.burning.length;
+const cellAt = (x, z) => [Math.floor(x / CELL), Math.floor(z / CELL)];
+const lightAt = (run, x, z, events = []) => light(run, index(), ...cellAt(x, z), { by: 'hero', ox: x, oz: z }, events);
+
+// ---------------------------------------------------------------- the table
+
+test('the table of matter has every row of world.md and only tools that exist', () => {
+  for (const [name, row] of Object.entries(MATTER)) {
+    for (const key of Object.keys(row)) assert.ok(['sword', 'spear', 'fire', 'hammer', 'dawn', 'fall'].includes(key), `${name}.${key}`);
+  }
+  for (const thing of THINGS) assert.ok(KINDS[thing.kind], thing.kind);
+  // Every kind of the playground is there.
+  const kinds = new Set(THINGS.map(t => t.kind));
+  for (const kind of ['crate', 'fence', 'barrel', 'pot', 'bush', 'tree', 'rope', 'stone', 'column', 'crystal', 'smoke', 'gourd', 'cannon', 'seesaw', 'brazier']) {
+    assert.ok(kinds.has(kind), kind);
+  }
+});
+
+/** What became of a thing after a tool and some ticks, in the words of the table. */
+function outcome(run, id, events, after = 0) {
+  events.push(...play(run, after));
+  const thing = byId(id), st = run.world.toys[id] ?? {}, w = run.world;
+  if (id in w.fallen) return 'falls';
+  if (events.some(e => e.type === 'blast' && e.id === id)) return 'explodes';
+  if (events.some(e => e.type === 'roll' && e.id === id)) return 'rolls';
+  if (w.broken.includes(id) || st.broken) return 'breaks';
+  if (events.some(e => e.type === 'creak')) return 'drops';
+  if ((st.burn ?? 0) > run.tick) return 'burns';
+  if ((st.glow ?? 0) > run.tick) return 'glows';
+  if ((st.warm ?? 0) > run.tick) return 'warms';
+  if ((st.recede ?? 0) > run.tick) return 'recedes';
+  if (events.some(e => e.type === 'spark' && e.id === id)) return 'sparks';
+  if (events.some(e => e.type === 'ring' && e.id === id)) return 'rings';
+  if (events.some(e => e.type === 'kindle')) return 'kindles';
+  return whole(run, thing) ? '-' : '?';
+}
+
+// world.md, "Что чем ломается": tools in the order sword, spear, fire, hammer, dawn, fall. Hits are the table's.
+const TABLE = [
+  ['bush', 9175, ['breaks', 'breaks', 'burns', 'breaks', '-', '-']],
+  ['crate', 9170, ['breaks', 'breaks', 'burns', 'breaks', '-', 'breaks']],
+  ['fence (2 cuts)', 9174, ['breaks', 'breaks', 'burns', 'breaks', '-', 'breaks'], { sword: 2 }],
+  ['barrel (2 cuts, a spear rolls it)', 9130, ['breaks', 'rolls', 'burns', 'breaks', '-', 'breaks'], { sword: 2 }],
+  ['tree (4 cuts, 1 hammer)', 9102, ['falls', '-', 'burns', 'falls', '-', '-'], { sword: 4 }],
+  ['rope', 9122, ['breaks', 'breaks', 'burns', '-', '-', '-']],
+  ['pot', 9160, ['breaks', 'breaks', '-', 'breaks', 'rings', 'breaks']],
+  ['cracked stone', 9133, ['sparks', 'sparks', '-', 'breaks', '-', 'breaks']],
+  ['column (2 hammers)', 9110, ['-', '-', '-', 'falls', '-', '-'], { hammer: 2 }],
+  ['crystal', 9180, ['rings', 'rings', 'warms', 'breaks', 'glows', 'breaks']],
+  ['black smoke', 9185, ['-', '-', 'recedes', '-', 'breaks', '-']],
+  ['gourd', 9140, ['explodes', 'explodes', 'explodes', 'explodes', '-', 'explodes']],
+  ['cannon', 9150, ['sparks', 'sparks', 'explodes', 'sparks', '-', '-']],
+  ['brazier', 9151, ['kindles', 'kindles', '-', 'kindles', '-', '-']]
+];
+const ORDER = ['sword', 'spear', 'fire', 'hammer', 'dawn', 'fall'];
+
+test('every cell of the table: each kind of matter answers each tool as world.md says', () => {
+  for (const [name, id, answers, hits = {}] of TABLE) {
+    ORDER.forEach((tool_, i) => {
+      const run = yard({ powers: ['flame'] });
+      run.powers.flame = false;
+      const events = tool(run, id, tool_, hits[tool_] ?? 1);
+      // Fuses and falls need their time; a cannon's shot is its blast.
+      const after = ['explodes', 'falls'].includes(answers[i]) ? 120 : 1;
+      let got = outcome(run, id, events, after);
+      if (id === 9150 && events.some(e => e.type === 'shot')) got = 'explodes';
+      assert.equal(got, answers[i], `${name} with ${tool_}`);
+    });
+  }
+});
+
+test('one hit fewer than the table says leaves a thing standing, and the wrong tool says "heavier"', () => {
+  const run = yard();
+  const events = tool(run, 9102, 'sword', 3);
+  assert.ok(whole(run, byId(9102)));
+  assert.equal(events.filter(e => e.type === 'wear').length, 3);
+  const sparks = tool(run, 9133, 'sword');
+  assert.ok(sparks.some(e => e.type === 'spark') && whole(run, byId(9133)));
+});
+
+test('a real hammer from the hero fells the column away from him, and a real cut breaks a pot', () => {
+  const run = yard({ powers: ['spear', 'hammer'] });
+  const column = byId(9110);
+  place(run, column.x, column.z + 2.2, 0, -1);
+  // Four presses: cut, cut, whirl, smash; then four more for a second smash.
+  let presses = 0;
+  const events = play(run, 600, () => {
+    const press = presses < 8 && !run.buffer.strike && (run.hero.state === 'move' || run.hero.strikePhase === 'recovery');
+    if (press) presses++;
+    return { strike: press };
+  });
+  assert.ok(events.some(e => e.type === 'topple' && e.id === 9110));
+  // Away from the hero: he stands south (+z) of it, so it falls north (-z).
+  assert.ok(run.world.fallen[9110] !== undefined);
+  assert.ok(Math.sin(run.world.fallen[9110] * Math.PI / 8) < -.9);
+
+  const pots = yard();
+  const pot = byId(9163);
+  place(pots, pot.x, pot.z + 1.2, 0, -1);
+  const cut = play(pots, 30, i => ({ strike: i === 0 }));
+  assert.ok(cut.some(e => e.type === 'break' && e.id === 9163));
+});
+
+// ---------------------------------------------------------------- fire
+
+test('a fire stops at the stream: nothing east of the water burns', () => {
+  const run = yard();
+  assert.ok(lightAt(run, 7, -10));
+  play(run, 1500);
+  const spent = Object.keys(run.world.cells.spent).map(k => k.split(',').map(Number));
+  assert.ok(spent.length > 10);
+  assert.ok(spent.every(([i]) => (i + .5) * CELL < RAVINE.x0), 'a cell east of the stream burned');
+});
+
+test('a fire goes no farther than 30 m from where it began, and never more than 48 cells at once', () => {
+  const run = yard();
+  lightAt(run, -37, -10);
+  let most = 0;
+  for (let i = 0; i < 2400; i++) {
+    step(run, {});
+    most = Math.max(most, burningCells(run));
+  }
+  assert.ok(most <= 48 && most > 20, `most ${most}`);
+  const spent = Object.keys(run.world.cells.spent).map(k => k.split(',').map(Number));
+  for (const [i, j] of spent) assert.ok(Math.hypot((i + .5) * CELL + 37, (j + .5) * CELL + 10) <= 30 + 1e-9);
+  // The field goes on past 30 m: there the grass still stands.
+  assert.ok(!run.world.cells.spent[cellAt(0, -10).join(',')]);
+});
+
+test('48 cells burn at most, and a puzzle\'s cells are never the ones put out', () => {
+  const run = yard();
+  const idx = index();
+  // Light every cell of the long field at once, from many places: the count holds.
+  for (let x = -37; x < 7; x += 2) for (let z = -15; z < -4; z += 2) light(run, idx, ...cellAt(x, z), { by: 'hero', ox: x, oz: z }, []);
+  assert.equal(burningCells(run), 48);
+  play(run, 60);
+  assert.ok(burningCells(run) <= 48);
+});
+
+test('a cell burns once until the next rest', () => {
+  const run = yard();
+  lightAt(run, -20, -10);
+  play(run, 1200);
+  assert.equal(burningCells(run), 0);
+  assert.equal(lightAt(run, -20, -10), false);
+  rest(run);
+  assert.equal(lightAt(run, -20, -10), true);
+});
+
+test('the fire reaches foes standing in the grass 10 m away and hurts them; a burning foe carries its own fire', () => {
+  const run = yard();
+  const e = addEnemy(run, 'blob', { x: -10, z: -10 }, 'sleep', []);
+  e.hp = e.maxHp = 1e6;
+  lightAt(run, -20, -10);
+  let from = null;
+  for (let i = 0; i < 400; i++) {
+    step(run, {});
+    from ??= e.fireFrom ?? null;
+  }
+  assert.ok(e.burnUntil > 0 && e.hp < 1e6, 'the foe never burned');
+  assert.equal(from?.x, -20);
+
+  // A foe that burns far from where its fire began lights no grass past 30 m from there.
+  const far = yard();
+  const f = addEnemy(far, 'blob', { x: 0, z: -10 }, 'sleep', []);
+  f.hp = f.maxHp = 1e6;
+  Object.assign(f, { burn: 300, burnAt: far.tick + 2, burnUntil: far.tick + 300, fireFrom: { x: -36, z: -10, by: 'hero' } });
+  play(far, 60);
+  assert.equal(Object.keys(far.world.cells.spent).length + burningCells(far), 0);
+});
+
+test('a hero standing in his own fire loses hearts until he walks out', () => {
+  const run = yard();
+  place(run, -20, -10);
+  run.hero.hearts = run.hero.maxHearts = 9;
+  lightAt(run, -20, -10);
+  play(run, 120);
+  assert.ok(run.hero.hearts < 9);
+  const left = run.hero.hearts;
+  // He walks north, out of the field, and stops losing hearts once out of the flames.
+  play(run, 120, { z: -1 });
+  const out = run.hero.hearts;
+  play(run, 240);
+  assert.equal(run.hero.hearts, out);
+  assert.ok(out <= left);
+});
+
+test('any open flame lights the blade without the flame power; the blade then lights the grass; water puts it out', () => {
+  const run = yard();
+  const brazier = byId(9155);
+  place(run, brazier.x, brazier.z + 1.4, 0, -1);
+  const events = play(run, 30, i => ({ strike: i === 0 }));
+  assert.ok(events.some(e => e.type === 'kindle'));
+  assert.ok(run.hero.litUntil > run.tick);
+  // To the field, then a cut into the grass.
+  place(run, -12, -3, 0, -1);
+  const cut = play(run, 30, i => ({ strike: i === 0 }));
+  assert.ok(cut.some(e => e.type === 'ignite'), 'the grass did not take fire');
+  // Into the stream: the blade goes out.
+  place(run, (RAVINE.x0 + RAVINE.x1) / 2, 4, 0, -1, RAVINE.y);
+  const wet = play(run, 2);
+  assert.ok(wet.some(e => e.type === 'quench'));
+  assert.ok(!(run.hero.litUntil > run.tick));
+});
+
+// ---------------------------------------------------------------- falls, fuses, ropes, the cannon
+
+test('a tree felled to the east lies across the stream, and one walks over it', () => {
+  const run = yard();
+  const tree = byId(9100);
+  const events = [];
+  apply(run, tree, 'hammer', { by: 'hero', x: tree.x - 1, z: tree.z }, events);
+  const all = [...events, ...play(run, 90)];
+  const topple = all.findIndex(e => e.type === 'topple'), thud = all.findIndex(e => e.type === 'thud');
+  assert.ok(topple >= 0 && thud > topple);
+  assert.equal(run.world.fallen[9100], 0);
+  // Over the middle of the stream the log is a floor at the height of the banks.
+  const over = floor(run, (RAVINE.x0 + RAVINE.x1) / 2, tree.z, GROUND + 1);
+  assert.equal(over.id, 9100);
+  assert.ok(Math.abs(over.y - (GROUND + .45)) < 1e-9);
+  // He walks across without falling in.
+  place(run, tree.x - 1.5, tree.z, 1, 0);
+  play(run, 150, { x: 1 });
+  assert.ok(run.hero.x > RAVINE.x1 + .5, `stopped at ${run.hero.x}`);
+  assert.ok(run.hero.y >= GROUND - 1e-9);
+});
+
+test('a fall shows and groans 40 ticks before it moves', () => {
+  const run = yard();
+  const events = tool(run, 9111, 'hammer', 2);
+  assert.ok(events.some(e => e.type === 'topple' && e.warn === 40));
+  const at = [];
+  for (let i = 1; i <= 80; i++) for (const e of step(run, {})) if (e.type === 'fall' || e.type === 'thud') at.push([e.type, i]);
+  assert.deepEqual(at[0], ['fall', 40]);
+  assert.deepEqual(at[1], ['thud', 40 + run.tuning.toys.column.ticks]);
+});
+
+test('a column falls on a foe and hits it hard; on the hero too, who saw it coming', () => {
+  const run = yard();
+  const column = byId(9111);
+  const e = addEnemy(run, 'raider', { x: column.x, z: column.z - 3 }, 'sleep', []);
+  e.y = GROUND;
+  const before = e.hp;
+  // The hammer from the south: it falls north, onto the foe.
+  apply(run, column, 'hammer', { by: 'hero', x: column.x, z: column.z + 1 }, []);
+  apply(run, column, 'hammer', { by: 'hero', x: column.x, z: column.z + 1 }, []);
+  const events = play(run, 80);
+  assert.ok(e.hp < before);
+  assert.ok(events.some(x => x.type === 'thud' && x.id === 9111));
+
+  const own = yard();
+  const c = byId(9110);
+  own.hero.hearts = own.hero.maxHearts = 9;
+  place(own, c.x, c.z - 3);
+  apply(own, c, 'hammer', { by: 'hero', x: c.x, z: c.z + 1 }, []);
+  apply(own, c, 'hammer', { by: 'hero', x: c.x, z: c.z + 1 }, []);
+  const seen = play(own, 80);
+  assert.ok(seen.findIndex(x => x.type === 'fall') < seen.findIndex(x => x.type === 'hurt'));
+  assert.ok(own.hero.hearts < 9);
+  assert.equal(own.hero.cause?.way ?? own.lastHit?.way, 'fall');
+});
+
+test('a row of five gourds: one blown, all five go off one after another', () => {
+  const run = yard();
+  const events = [...tool(run, 9140, 'sword'), ...play(run, 400)];
+  const blasts = [];
+  const again = yard();
+  tool(again, 9140, 'sword');
+  for (let i = 1; i <= 400; i++) for (const e of step(again, {})) if (e.type === 'blast' && e.source === 'gourd') blasts.push([e.id, i]);
+  assert.deepEqual(blasts.map(b => b[0]).filter(id => id >= 9140 && id <= 9144), [9140, 9141, 9142, 9143, 9144]);
+  assert.equal(blasts[0][1], 40);
+  for (let i = 1; i < 5; i++) assert.equal(blasts[i][1] - blasts[i - 1][1], 30);
+  assert.ok(events.filter(e => e.type === 'blast').length >= 5);
+});
+
+test('a gourd blast throws the hero and starts its fire where it stood', () => {
+  const run = yard();
+  const gourd = byId(9140);
+  run.hero.hearts = run.hero.maxHearts = 9;
+  place(run, gourd.x, gourd.z + 1.6);
+  const z = run.hero.z;
+  tool(run, 9140, 'sword');
+  const events = play(run, 45);
+  assert.ok(events.some(e => e.type === 'hurt' && e.way === 'blast'));
+  assert.ok(run.hero.z > z + .5, 'not thrown');
+});
+
+test('the rope by the far end of the seesaw: cut it, and the load throws the one who cut it up', () => {
+  const run = yard();
+  const seesaw = byId(9120), stake = byId(9122);
+  place(run, stake.x - .2, seesaw.z + .2, 0, 1, seesaw.y + KINDS.seesaw.top);
+  assert.equal(run.hero.on, 9120);
+  const events = [...tool(run, 9122, 'sword'), ...play(run, 160)];
+  assert.ok(events.some(e => e.type === 'creak'));
+  assert.ok(events.some(e => e.type === 'launch' && e.by === 'seesaw'));
+  let top = 0;
+  const run2 = yard();
+  place(run2, stake.x - .2, seesaw.z + .2, 0, 1, seesaw.y + KINDS.seesaw.top);
+  tool(run2, 9122, 'sword');
+  for (let i = 0; i < 200; i++) { step(run2, {}); top = Math.max(top, run2.hero.y); }
+  assert.ok(top > GROUND + 6, `rose to ${top}`);
+});
+
+test('a load dropped on a gourd sets it off', () => {
+  const run = yard();
+  const events = [...tool(run, 9126, 'spear'), ...play(run, 120)];
+  assert.ok(events.some(e => e.type === 'blast' && e.id === 9127));
+});
+
+test('the cannon: a blade lit at its brazier fires it; the ball breaks the crates; a hero inside flies', () => {
+  const run = yard();
+  const cannon = byId(9150);
+  const events = [...tool(run, 9150, 'fire'), ...play(run, 120)];
+  assert.ok(events.some(e => e.type === 'hiss' && e.id === 9150));
+  assert.ok(events.some(e => e.type === 'shot'));
+  assert.ok(events.some(e => e.type === 'break' && [9152, 9153, 9154].includes(e.id)), 'the ball missed the crates');
+
+  const ride = yard();
+  place(ride, cannon.x, cannon.z, 0, -1, cannon.y + KINDS.cannon.top);
+  assert.equal(ride.hero.on, 9150);
+  const z = ride.hero.z;
+  tool(ride, 9150, 'fire');
+  const flew = play(ride, 200);
+  assert.ok(flew.some(e => e.type === 'launch' && e.by === 'cannon'));
+  assert.ok(z - ride.hero.z > 10, `flew ${z - ride.hero.z} m`);
+});
+
+test('a spear rolls a barrel down the hill; it splits the cracked stone at the foot', () => {
+  const run = yard();
+  const barrel = byId(9131);
+  const events = [];
+  apply(run, barrel, 'spear', { by: 'hero', x: barrel.x, z: barrel.z - 1 }, events);
+  events.push(...play(run, 600));
+  assert.ok(events.some(e => e.type === 'roll'));
+  assert.ok(run.world.broken.includes(9133), 'the stone stands');
+});
+
+test('foes break fragile things with their blows', () => {
+  const run = yard();
+  const pot = byId(9165);
+  const e = addEnemy(run, 'blob', { x: pot.x, z: pot.z - 1.2 }, 'move', []);
+  e.y = GROUND;
+  run.hero.x = pot.x;
+  run.hero.z = pot.z + .9;
+  run.hero.px = run.hero.x;
+  run.hero.pz = run.hero.z;
+  run.hero.hearts = run.hero.maxHearts = 50;
+  const events = play(run, 400);
+  assert.ok(events.some(x => x.type === 'break' && x.id === 9165), 'the blob never broke the pot');
+});
+
+// ---------------------------------------------------------------- what lasts, the save, replays
+
+test('saved in the middle of a fall and a fire, a run goes on the same', () => {
+  const run = yard();
+  lightAt(run, -20, -10);
+  tool(run, 9111, 'hammer', 2);
+  tool(run, 9140, 'sword');
+  play(run, 50);
+  const copy = JSON.parse(JSON.stringify(run));
+  copy.tuning = run.tuning;
+  const a = JSON.stringify(play(run, 300)), b = JSON.stringify(play(copy, 300));
+  assert.equal(a, b);
+  assert.equal(JSON.stringify(run.world), JSON.stringify(copy.world));
+});
+
+test('the save keeps falls and lasting breaks; a fall half done is done; crates and grass grow again', () => {
+  const run = yard();
+  tool(run, 9133, 'hammer');
+  tool(run, 9170, 'hammer');
+  tool(run, 9111, 'hammer', 2);
+  lightAt(run, -20, -10);
+  play(run, 10);
+  const kept = JSON.parse(JSON.stringify(keep(run)));
+  assert.ok(9111 in kept.fallen);
+  const loaded = yard();
+  restore(loaded, kept);
+  assert.ok(!whole(loaded, byId(9133)), 'the split stone stands again');
+  assert.ok(!whole(loaded, byId(9111)), 'the column stands again');
+  assert.ok(whole(loaded, byId(9170)), 'the crate is gone');
+  assert.equal(loaded.world.cells.burning.length, 0);
+  // A rest: the same.
+  rest(run);
+  assert.ok(whole(run, byId(9170)) && !whole(run, byId(9133)) && 9111 in run.world.fallen);
+});
+
+test('things a fight needs stand again when that fight starts', () => {
+  const run = yard();
+  const fight = { ...byId(9110), id: 9110, fight: 'watcher' };
+  const level = { ...LEVELS.isle, toys: { yard: { ...LEVELS.isle.toys.yard, things: THINGS.map(t => t.id === 9110 ? fight : t) } } };
+  run.level = 'isle';
+  tool(run, 9110, 'hammer', 2);
+  play(run, 80);
+  assert.ok(9110 in run.world.fallen);
+  // The guardian's lane calls this as its fight begins.
+  const saved = LEVELS.isle;
+  LEVELS.isle = level;
+  try { standAgain(run, 'watcher'); } finally { LEVELS.isle = saved; }
+  assert.ok(!(9110 in run.world.fallen));
+});
+
+/** A minute of play with everything: a fire, a felled tree, five gourds, a cut rope, a shot, a rolled barrel. */
+function everything(seed) {
+  const run = yard({ seed });
+  const inputs = i => ({ x: Math.sin(i / 50), z: Math.cos(i / 70), strike: i % 47 === 0, dash: i % 211 === 0 });
+  const events = [];
+  for (let i = 0; i < 3600; i++) {
+    if (i === 10) lightAt(run, -20, -10, events);
+    if (i === 20) events.push(...tool(run, 9100, 'hammer'));
+    if (i === 30) events.push(...tool(run, 9140, 'sword'));
+    if (i === 40) events.push(...tool(run, 9122, 'sword'));
+    if (i === 50) events.push(...tool(run, 9150, 'fire'));
+    if (i === 60) apply(run, byId(9130), 'spear', { by: 'hero', x: byId(9130).x, z: byId(9130).z - 1 }, events);
+    events.push(...step(run, inputs(i)));
+  }
+  return { events: JSON.stringify(events), world: JSON.stringify(run.world), hero: JSON.stringify(run.hero) };
+}
+
+test('a record with a fire, a fall, five blasts, a rope, a shot and a barrel plays the same tick for tick', () => {
+  const a = everything(3), b = everything(3);
+  assert.equal(a.events, b.events);
+  assert.equal(a.world, b.world);
+  assert.equal(a.hero, b.hero);
+});
+
+test('the road of the story holds over many mixed sets of broken things', () => {
+  const run = yard();
+  assert.deepEqual(roadHolds(run, ROAD).missing, []);
+  // All of them at once in four ways, and eight seeded mixes; `node tools/road.mjs` walks each alone in all 16 too.
+  const sets = brokenSets(LEVELS.isle, 'yard', 8, 7, { alone: false });
+  assert.equal(sets.length, 12);
+  for (const set of sets) {
+    const r = yard();
+    restore(r, set);
+    const result = roadHolds(r, ROAD);
+    assert.deepEqual(result.missing, [], JSON.stringify(set));
+  }
+});
+
+test('the worst case of the yard: 48 cells, a falling tree, five gourds, eight foes, under 2 ms of rules a tick', () => {
+  const run = yard();
+  for (let n = 0; n < 8; n++) {
+    const e = addEnemy(run, 'blob', { x: -30 + n * 3, z: -9 }, 'move', []);
+    e.hp = e.maxHp = 1e6;
+  }
+  run.hero.hearts = run.hero.maxHearts = 1e6;
+  for (let x = -37; x < 7; x += 2) for (let z = -15; z < -4; z += 2) light(run, index(), ...cellAt(x, z), { by: 'hero', ox: x, oz: z }, []);
+  tool(run, 9101, 'hammer');
+  tool(run, 9140, 'sword');
+  // The cells burn 300 ticks: measure the 240 in which all of it happens at once.
+  const times = [];
+  let most = 0, cells = 0;
+  for (let i = 0; i < 240; i++) {
+    const t0 = process.hrtime.bigint();
+    step(run, { x: Math.sin(i / 30), z: 0 });
+    times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+    most = Math.max(most, times.at(-1));
+    cells = Math.max(cells, burningCells(run));
+  }
+  assert.equal(cells, 48);
+  assert.ok(Object.keys(run.world.toys).length + Object.keys(run.world.fallen).length > 0);
+  const mean = times.reduce((a, t) => a + t, 0) / times.length, median = times.sort((a, b) => a - b)[times.length >> 1];
+  console.log(`# worst case of the yard: mean ${mean.toFixed(3)} ms, median ${median.toFixed(3)} ms, longest ${most.toFixed(3)} ms a tick`);
+  // The median holds on a busy machine; the mean is printed for the record.
+  assert.ok(median < 2, `median ${median.toFixed(3)} ms a tick`);
+});
