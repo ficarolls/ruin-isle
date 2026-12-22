@@ -20,10 +20,10 @@ const PICK_SALT = 0x6a09e667;
  * Makes a guardian known by its name. Defaults: `speed` 2.4 m/s, `radius` 1, `tire` 3 moves before it stands open
  * for `rest` 90 ticks, `shift` 120 ticks between parts, `recover` 24 after a move, `heavy` a fallen thing's share of
  * its health, `stun` how long that holds it on its knee, `vulnerable` how much more it takes while open, `armor` the share
- * of a blow it takes between openings.
+ * of a blow it takes between openings, `leash` how far from where it woke it ever goes.
  */
 export function defineGuardian(spec) {
-  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, armor: .35, ...spec };
+  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, armor: .35, leash: 12, ...spec };
   return GUARDIANS[spec.name];
 }
 
@@ -37,7 +37,7 @@ export function addGuardian(run, name, point, events, { awake = true } = {}) {
   const spec = GUARDIANS[name], hp = healthOf(run, spec);
   const e = {
     id: run.nextId++, type: 'guardian', guardian: true, guard: name, ...position(point), px: point.x, pz: point.z,
-    y: point.y ?? 0, tall: spec.tall ?? 3, fx: 0, fz: 1, radius: spec.radius, hp, maxHp: hp, part: 0,
+    y: point.y ?? 0, tall: spec.tall ?? 3, home: position(point), fx: 0, fz: 1, radius: spec.radius, hp, maxHp: hp, part: 0,
     move: null, last: null, moves: 0, picks: 0, moveTick: 0, cast: null, flash: 1000, burn: 0, burnAt: 0, stormAt: 0,
     state: awake ? 'move' : 'sleep', stateTick: 0, stateTicks: 0, impact: null, request: null, countered: false
   };
@@ -141,7 +141,9 @@ function walk(run, e, dx, dz) {
   groundOf(run).slide(point, dx, dz, e.radius, run.gates, run.solids);
   const { hole } = levelOf(run);
   const rim = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => hole(point.x + x * e.radius, point.z + z * e.radius, run));
-  if (!rim) Object.assign(e, point);
+  // A guardian keeps to its ground: it never leaves `leash` metres round where it woke.
+  const home = e.home ?? point, far = Math.hypot(point.x - home.x, point.z - home.z) > guardianSpec(e).leash;
+  if (!rim && (!far || Math.hypot(point.x - home.x, point.z - home.z) < Math.hypot(e.x - home.x, e.z - home.z))) Object.assign(e, point);
 }
 
 /**
@@ -237,7 +239,7 @@ export const woken = e => e.guardian && e.state === 'awake';
 const ring = (at, r) => ({ at, shape: { kind: 'circle', r } });
 
 export const TRIAL = defineGuardian({
-  name: 'trial', hp: 420, radius: 1, speed: 2.6, tall: 2.6, tire: 3, rest: 90, shift: 120, recover: 26, armor: .3,
+  name: 'trial', hp: 420, radius: 1, speed: 2.6, tall: 2.6, tire: 3, rest: 70, shift: 120, recover: 26, armor: .3, vulnerable: 1.3,
   parts: [
     { below: 1, moves: ['fist', 'sweep'] },
     { below: 2 / 3, moves: ['fist', 'sweep', 'hop', 'stones'], enter: 'rise' },

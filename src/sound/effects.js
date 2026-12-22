@@ -396,6 +396,9 @@ Object.assign(RECIPES, {
     s.tone('sine', 1480, 2220, 0, .07, .16, .002);
   }, 32000),
   glintViolet: low(.5, function* (_, s) {
+    // A dull knock at once, then the sour swell: the sound starts where the glint does.
+    s.thud(0, 70, .22, .18);
+    yield;
     s.tone('sawtooth', 196, 139, 0, .11, .46, .09);
     yield;
     s.tone('sine', 277, 196, .02, .12, .44, .12);
@@ -410,6 +413,8 @@ Object.assign(RECIPES, {
     yield* s.chime([3, 5, 6], .07, .045, .08, .7);
   }, 32000),
   finishBlow: effect(1.4, function* (_, s) {
+    // A ring of the blade at once, the rush of the swing, then the blow lands.
+    yield* s.ring(1760, 0, .06, .3, [1, 2.7]);
     s.hush(500, 2600, 1, 0, .3, .32, .2);
     yield;
     s.crack(.34, .45);

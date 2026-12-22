@@ -9,7 +9,7 @@ import * as arsenal from './arsenal.js';
 import * as blows from './blows.js';
 import { fallFoes, keepFoesOn } from './footing.js';
 import { moveGuardians } from './guardian.js';
-import { settleHarm } from './harm.js';
+import { harm, settleHarm } from './harm.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
   flinch, hittable, moveEnemies, position, radians, rayDisc, release, separateBodies, separateHero, touches
@@ -684,13 +684,9 @@ export const FALL = { safe: 9, hurt: 18, hearts: 2, fastest: 40 };
 function fallHarm(run, height, events) {
   if (height <= FALL.safe + 1e-9 || !levelOf(run).rules.hearts) return;
   const { hero } = run;
-  hero.way = 'fall';
-  if (height <= FALL.hurt + 1e-9) {
-    hero.hearts = Math.max(0, hero.hearts - FALL.hearts);
-    events.push({ type: 'hurt', way: 'fall', amount: FALL.hearts, ...position(hero) });
-    if (hero.hearts) return;
-  } else hero.hearts = 0;
-  down(run, events);
+  // Through the one door for hurt: a fall keeps the cause of the shove that began it; the harm phase puts him down.
+  const amount = height <= FALL.hurt + 1e-9 ? FALL.hearts : hero.hearts;
+  harm(run, hero, { amount, way: 'fall', source: null, forced: true, ...position(hero) }, events);
 }
 
 /** The hero's height on the isle: supports of every height, swept landings, the cloak, the sea. Returns a landing. */
@@ -754,7 +750,8 @@ function isleBack(run, events) {
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
   dropPresses(run);
   events.push({ type: 'back', x, z });
-  if (level.rules.hearts && !--hero.hearts) down(run, events);
+  // The sea costs a heart, through harm: a hero thrown in by a blow is down by that blow.
+  if (level.rules.hearts) harm(run, hero, { amount: 1, way: 'fall', source: null, forced: true, x, z }, events);
 }
 
 /** Foes stand on supports too; one thrown over an edge falls, and into the sea it is gone. */
