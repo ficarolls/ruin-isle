@@ -1,7 +1,8 @@
 """Plays the built game in a real browser with real inputs only.
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
-Parts: keys pad touch camera focus temple temple_touch ftue skip second menu pause lost reloads.
+Parts: keys pad touch camera focus temple temple_touch ftue skip second menu pause lost reloads power.
+power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
 import argparse
@@ -1032,6 +1033,82 @@ class TemplePlayer(Player):
         return self.until('into the water', '["water", "shore", "menu"].includes(g.state)', 7000)
 
 
+POWER_PRESS = {
+    # A real press of the power on each device: the F key, RB (standard button 5), the Dawn thumb.
+    'keys': lambda page: page.keyboard.press('KeyF'),
+    'pad': lambda page: page.evaluate('() => { __pad.buttons[5] = { pressed: true, value: 1 }; }'),
+    'touch': None,
+}
+
+
+def check_power(browser, url, out):
+    """The power key on three devices, in the lab page: a debug link that never writes saves or metrics.
+
+    In a place of the Keeper (rules.arsenal, the prologue's vigil) the thumb or key cap stays hidden until the Dawn
+    is full, and an early press does nothing. Without such a place that part is skipped, and the check proves the
+    input layer alone: the press of each device reaches the game's order as `power` (run.buttons.power)."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    from http.server import ThreadingHTTPServer
+    ThreadingHTTPServer.handle_error = lambda *_: None      # a page closed mid-download is no fault of the game
+
+    facts = {}
+    with site(HERE / 'dist-lab') as lab:
+        for how in ('keys', 'pad', 'touch'):
+            touch = how == 'touch'
+            page = open_page(browser, lab + '?lab=1&level=vigil&seed=7', size=(390, 844) if touch else (1280, 800),
+                             touch=touch, pad=how == 'pad', states=('playing', 'prologue'))
+            advance = lambda n=1: page.evaluate('n => __lab.advance(n)', n)
+            state = lambda path: page.evaluate('p => __lab.state(p)', path)
+            if how == 'pad':
+                page.evaluate('() => { __pad.connected = true; }')
+            advance(0)                      # the HUD takes the device's look in the game's frame
+            keeper = state('level') == 'vigil' and state('hero').get('keeper') is not None
+            shown = lambda: page.locator('#power').is_visible()
+            assert not shown(), f'{how}: the power shows before the Dawn is full'
+            if keeper:
+                # An early press is forgotten: no Dawn now, and none later.
+                press_power(page, how)
+                advance(30)
+                assert state('hero.move.name') != 'dawn', f'{how}: an early press let the Dawn go'
+                facts[how] = 'early press forgotten, power hidden'
+            else:
+                if how == 'keys':
+                    print('SKIP power place: no place of the Keeper (rules.arsenal, vigil) in this build; '
+                          'checked the input layer alone', flush=True)
+                if touch:
+                    # The thumb shows only while the Dawn is full: show it here so a real finger can press it.
+                    page.evaluate("() => { const b = document.getElementById('power'); b.hidden = b.inert = false; }")
+                    if out:
+                        page.screenshot(path=str(out / 'touch-power-portrait.png'))
+                press_power(page, how)
+                advance()
+                assert state('buttons.power') is True, f'{how}: the press did not reach the game as power'
+                if how == 'pad':
+                    page.evaluate('() => { __pad.buttons[5] = { pressed: false, value: 0 }; }')
+                advance()
+                assert state('buttons.power') is False, f'{how}: the power stayed pressed'
+                assert not shown(), f'{how}: the power shows outside a place of the Keeper'
+                facts[how] = 'press reached the game as power'
+            assert state('hero.state') != 'strike' or keeper, f'{how}: the power struck in a place without it'
+            done(page, f'power {how}', note=facts[how])
+
+
+def press_power(page, how):
+    if how != 'touch':
+        return POWER_PRESS[how](page)
+    box = page.locator('#power').bounding_box()
+    if box is None:
+        return None                 # a hidden thumb cannot be pressed
+    cdp = page.context.new_cdp_session(page)
+    point = [{'x': box['x'] + box['width'] / 2, 'y': box['y'] + box['height'] / 2, 'id': 3}]
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': point})
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    return None
+
+
 def check_temple(browser, url, out):
     start = time.monotonic()
     page = open_page(browser, url + '?level=temple&seed=7', states=('prologue',))
@@ -1066,7 +1143,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'temple', 'temple_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'temple', 'temple_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)

@@ -1,4 +1,4 @@
-import { describe } from './look.js';
+import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
 
@@ -71,8 +71,10 @@ export function createLab(game) {
     for (const event of events) log.push({ ...event, tick: run.tick, seq: ++eventId });
     if (log.length > EVENT_LIMIT) log.splice(0, log.length - EVENT_LIMIT);
   }
+  // In a place of the Keeper, state hero also tells the blow, the weapon, the Dawn and the powers left (hero.keeper).
+  const heroOf = run => { const keeper = keeperOf(run); return keeper ? { hero: { ...run.hero, keeper } } : {}; };
   const snapshot = () => ({
-    ...game.run, state: game.state, step: game.run?.stepName, scene: game.scene?.kind ?? null,
+    ...game.run, ...game.run && heroOf(game.run), state: game.state, step: game.run?.stepName, scene: game.scene?.kind ?? null,
     camera: {
       yaw: game.rig.yaw, pitch: game.rig.pitch,
       x: game.rig.camera.position.x, y: game.rig.camera.position.y, z: game.rig.camera.position.z

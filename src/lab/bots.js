@@ -1,4 +1,5 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
+import { dawnReady } from '../arsenal.js';
 import { seeded } from '../cards.js';
 import { clearRay, distance, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
@@ -267,6 +268,16 @@ function explore(run, memory) {
   }
 }
 
+// The Keeper's Dawn: a bot that strikes lets it go once it is full and foes stand within half its reach, on the ground.
+// The careful ones wait until no warning is under their feet. Elsewhere the Dawn is never ready, so nothing changes.
+function dawn(run, style) {
+  const { hero, tuning } = run;
+  if (style === 'idle' || run.status !== 'play' || !dawnReady(run) || run.buttons.power || hero.air || hero.state === 'strike') return false;
+  const near = run.enemies.some(e => e.state !== 'dead' && e.state !== 'sleep' && distance(hero, e) <= tuning.keeper.dawn.reach / 2);
+  const careful = style === 'careful' || style === 'skilled';
+  return near && !(careful && run.marks.some(mark => !mark.done && touches(mark, hero, tuning.hero.radius)));
+}
+
 function player(style, walks, explorer = false) {
   return (run, memory) => {
     if (run.status === 'choosing') {
@@ -282,7 +293,7 @@ function player(style, walks, explorer = false) {
       else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);
     }
     const { x = 0, z = 0, strike = false, dash = false, jump = false, run: running = false } = order;
-    return { x, z, strike, dash, jump, run: running };
+    return { x, z, strike, dash, jump, run: running, ...dawn(run, style) ? { power: true } : {} };
   };
 }
 

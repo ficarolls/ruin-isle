@@ -4,6 +4,8 @@
 |---|---|---|---|
 | Hero: body, rig | `public/hero.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the author's own concept pictures | The author's |
 | Hero: animations | `public/hero.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |
+| The Keeper: body, rig | `public/keeper.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Keeper: animations | `public/keeper.glb` | The [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) motions as for the hero, CC0; the blows and the weapons made for this game in `tools/keeper.py` | CC0 1.0 and the author's |
 | The Shadow: body, rig | `public/shadow.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Shadow: animations | `public/shadow.glb` | Made for this game in `tools/shadow.py` | The author's |
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
@@ -23,7 +25,7 @@
 | Music: main theme, meadow, storm climb, terrace of fires, the Shadow | `public/music/` | Made by the author with [Suno](https://suno.com) on a paid (Pro) plan, which gives the author the songs | The author's |
 | three.js | bundled | [threejs.org](https://threejs.org) | MIT |
 
-`tools/shadow.py` poses every motion of the Shadow. `tools/hero.py` moves the Quaternius motions onto the hero's skeleton, `tools/husk.py` onto the husk's and gives the cape its own bones; `tools/characters.py` trims and recolours the raider. The game swings the cape, changes the raider's proportions and adds the blade and the mask.
+`tools/shadow.py` poses every motion of the Shadow. `tools/hero.py` moves the Quaternius motions onto the hero's skeleton and gives the cape its own bones and its own mesh; `tools/husk.py` moves them onto the husk's; `tools/keeper.py` does the same for the Keeper, poses his blows and models his sword, spear and hammer; `tools/characters.py` trims and recolours the raider. The game swings the cape, changes the raider's proportions and adds the blade and the mask.
 
 Everything else was made for this prototype: the ruin, Warden, tusker, mirrors, chests and temple (`tools/ruins.py`, Blender), the land, grass, flowers, trees, sky and sea (code), the card signs and the other sounds (code).
 
@@ -49,3 +51,20 @@ These come from Freesound's high-quality previews, cut and levelled with the fun
 | A fish falling back into the water | `public/sound/splash.wav` | [Fish Jumping Splash 1](https://freesound.org/people/paulprit/sounds/507092/), paulprit | CC0 1.0 |
 
 Both come from Freesound's high-quality previews, cut and levelled with the functions of `tools/sounds.py`: the flock from its first wingbeats, 2.4 s, to −34 LUFS; the splash, its loudest splash and 0.9 s after it, to −33 LUFS. The birds, butterflies and fish themselves are made in code (`src/view/stages/meadow/life.js`).
+
+## Пролог: удары Стража
+
+| What | File | Source | Licence |
+|---|---|---|---|
+| Sword swings | `public/sound/swordSlash.ogg`, `swordBack.ogg` | [Sword Swing 1](https://freesound.org/s/840716/) and [Sword Swing 3](https://freesound.org/s/840717/), Nomagician, each with [Metallic Whoosh.wav](https://freesound.org/s/240640/), MissCellany | CC0 1.0 |
+| Sword and spear hitting | `public/sound/swordHit.ogg`, `spearHit.ogg` | [34. Clavada de espada Sword soft stab.wav](https://freesound.org/s/443762/), cabusta9 | CC0 1.0 |
+| Spear spinning | `public/sound/spearWhirl.ogg` | [Whoosh Swirl Spinning](https://freesound.org/s/877983/), Qvantor, with [up swish x2 HZA 07-03-2019.wav](https://freesound.org/s/463766/), hz37 | CC0 1.0 |
+| Spear lunge | `public/sound/spearLunge.ogg` | [Clean fast Swoosh.aiff](https://freesound.org/s/507466/), Danjocross | CC0 1.0 |
+| Hammer swung | `public/sound/hammerSwing.ogg` | [FX - Swoosh - Low Pitch](https://freesound.org/s/475135/), bolkmar | CC0 1.0 |
+| Hammer on the ground | `public/sound/hammerBoom.ogg` | [Bass Impact 3](https://freesound.org/s/617043/), D4XX; [Single Rock hit dirt 2.wav](https://freesound.org/s/319229/), worthahep88; [Big falling debris (crash)](https://freesound.org/s/703247/), xkeril | CC0 1.0 |
+| Plunge: falling, landing | `public/sound/plungeFall.ogg`, `plungeSlam.ogg` | [falling whistle swish 1.wav](https://freesound.org/s/268914/), blukotek; [Heavy Slam Impact](https://freesound.org/s/879268/), Qvantor | CC0 1.0 |
+| Dawn: light drawn in | `public/sound/dawnSwell.ogg` | [Riser sound effect short.wav](https://freesound.org/s/685256/), syntheffects | CC0 1.0 |
+| Dawn: the burst | `public/sound/dawnBurst.ogg` | [Sparkle Burst](https://freesound.org/s/880771/), Qvantor, with [magic burst](https://freesound.org/s/214455/), DAN2008 | CC0 1.0 |
+| Dawn ready | `public/sound/dawnReady.ogg` | [Healing Spell Chime (Fantasy RPG)](https://freesound.org/s/876169/), Assetsmith | CC0 1.0 |
+
+All come from Freesound's high-quality previews, laid together, sped or slowed, cut and levelled by `tools/sounds.py keeper` (the table `KEEPER` there gives each cut). A lost power plays the fire going out, made in code.

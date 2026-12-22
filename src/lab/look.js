@@ -1,5 +1,6 @@
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { levelOf } from '../levels/index.js';
+import { POWERS, arsenalOn, dawnReady } from '../arsenal.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { SPOTS } from '../levels/temple/land.js';
 import { body, distance, rayDisc, touches } from '../enemies.js';
@@ -51,7 +52,7 @@ function freeWay(run, yaw, h, far = 8) {
 function lockOf({ hero, tuning, cards }) {
   if (hero.state === 'dash' && hero.roll) return Math.max(0, dashLength(hero, tuning.dash) - hero.stateTick) / 60;
   if (hero.state !== 'strike') return 0;
-  const [windup, active, recovery] = (cards.includes('quick') ? tuning.sword.quick : tuning.sword.times)[hero.strikeIndex];
+  const [windup, active] = hero.move?.times ?? (cards.includes('quick') ? tuning.sword.quick : tuning.sword.times)[hero.strikeIndex];
   // Recovery may already be walked out of.
   return Math.max(0, windup + active - hero.stateTick) / 60;
 }
@@ -87,6 +88,25 @@ function escape(run, mark, yaw, ways, marks) {
   const rollLeft = hero.state === 'dash' && hero.roll ? dashLength(hero, dash) - hero.stateTick : 0;
   const dashLate = Math.max(hero.dashCooldown, rollLeft) > left;
   return `${locked ? `locked ${locked.toFixed(2)} s, then ` : ''}walk ${gap(best)} (about ${walk.toFixed(1)} s) toward ${clock(hour)}${late ? ` (too late to walk: ${dashLate ? 'take it' : 'dash or take it'})` : ''}`;
+}
+
+/** The Keeper's line: the blow and its phase, the weapon in hand, the Dawn and the powers the Hollow King has left. */
+export function keeperOf(run) {
+  if (!arsenalOn(run)) return null;
+  const { hero, story } = run, move = hero.state === 'strike' && hero.move ? hero.move : null;
+  return {
+    move: move?.name ?? null, phase: move ? hero.strikePhase : null, weapon: move?.weapon ?? 'sword',
+    dawn: Math.round((story.charge ?? 0) * 100), ready: dawnReady(run),
+    powers: POWERS.filter(name => story.powers?.[name]), taken: POWERS.filter(name => story.powers && !story.powers[name])
+  };
+}
+
+function keeperText(run) {
+  const k = keeperOf(run);
+  if (!k) return [];
+  const blow = k.move ? `${k.move} (${k.phase}), ` : '';
+  const dawn = !k.powers.includes('dawn') ? 'Dawn taken' : k.ready ? 'Dawn 100%. Dawn ready: press power' : `Dawn ${k.dawn}%`;
+  return [`Keeper: ${blow}${k.weapon} in hand. ${dawn}. Powers left: ${k.powers.join(', ') || 'none'}${k.taken.length ? `; taken: ${k.taken.join(', ')}` : ''}.`];
 }
 
 function storyText(run, yaw) {
@@ -127,12 +147,12 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   const time = n => `${(n / 60).toFixed(2)} s`;
   const title = `${run.level} / ${run.stepName} | ${time(tick)} game time (tick ${tick}) | ${state}${run.status === 'down' ? ', hero down' : ''}${screen.scene ? ', ' + screen.scene + ' scene' : ''}`;
   const hearts = levelOf(run).rules.hearts ? `${hero.hearts}/${hero.maxHearts} hearts, ` : '';
-  const action = hero.state === 'move' ? 'free to move' : hero.state === 'strike' ? `striking (${hero.strikePhase})` : hero.state;
+  const action = hero.state === 'move' ? 'free to move' : hero.state === 'strike' ? `striking${hero.move ? ' ' + hero.move.name : ''} (${hero.strikePhase})` : hero.state;
   const dash = run.tuning.dash, left = hero.state === 'dash' ? dashLength(hero, dash) - hero.stateTick : 0;
   const guard = hero.state === 'dash' ? Math.max(0, (hero.roll ? dash.guard : dashLength(hero, dash)) - hero.stateTick) : 0;
   const roll = left > 0 ? ` ${hero.roll ? 'Roll' : 'Air dash'} ${left} ticks left, protection ${guard} ticks, planned path ${gap(dashPath(hero, dash, hero.stateTick))}.` : '';
   const heroLine = `Hero: ${hearts}${hero.air ? 'in the air' : 'on the ground'}, ${action}, body faces ${clock(bearing(hero.fx, hero.fz, yaw))} (forward walks to 12). Dash ${hero.dashCooldown ? 'in ' + time(hero.dashCooldown) : 'ready'}.${hero.immune ? ' Immune for ' + time(hero.immune) + '.' : ''}${roll} Haste ${hero.haste.toFixed(2)}.`;
-  const goal = goalOf(run), lines = [title, heroLine, goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : 'Next: no active goal.'];
+  const goal = goalOf(run), lines = [title, heroLine, ...keeperText(run), goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : 'Next: no active goal.'];
   if (run.cards.includes('ward')) lines.push(`Ward Stone: ${hero.ward > tick ? 'ready in ' + time(hero.ward - tick) : 'ready'}.`);
   for (const heart of run.pickups) lines.push(`Heart: ${where(hero, heart, yaw)}, fades in ${time(Math.max(0, heart.until - tick))}.`);
   if (pace !== 1) lines.push(`Slow time: ${Math.round(pace * 100)}% speed. Warning times below use game ticks.`);

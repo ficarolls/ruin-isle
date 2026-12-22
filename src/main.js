@@ -227,6 +227,7 @@ function hud(real) {
     if (bossChip !== chip) ui['boss-chip'].style.transform = bossChip = chip;
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
   }
+  screens.power(run);
   if (device === 'touch') {
     const wait = String(Math.min(1, h.dashCooldown / dashCooldown(run)));
     if (ui.dash.style.getPropertyValue('--wait') !== wait) ui.dash.style.setProperty('--wait', wait);
@@ -677,7 +678,7 @@ export function advance(ms, draw = true) {
       const held = scene?.bars;
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash);
       const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
-        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held };
+        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held };
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
       happen(tick(order));
       teacher.tick(run);

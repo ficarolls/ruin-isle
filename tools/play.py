@@ -56,12 +56,14 @@ MAX_LINE = 16384
 TIMEOUT = 180
 DEVICES = ('pc', 'phone', 'phone-wide', 'webkit', 'pad')
 MOVE = dict(forward='KeyW', back='KeyS', left='KeyA', right='KeyD')
-TAP = dict(strike='KeyJ', dash='KeyK', jump='Space')
+TAP = dict(strike='KeyJ', dash='KeyK', jump='Space', power='KeyF')
+# The thumb of each tap on a touch screen. The power thumb shows only while the Dawn is full.
+THUMB = dict(strike='Strike', dash='Dash', jump='Jump', power='Dawn')
 MENU = dict(up='ArrowUp', down='ArrowDown', left='ArrowLeft', right='ArrowRight',
             confirm='Enter', pause='Escape')
-PAD_BUTTONS = dict(strike=2, dash=1, run=10, jump=0, confirm=0, pause=9, up=12, down=13, left=14, right=15)
+PAD_BUTTONS = dict(strike=2, dash=1, power=5, run=10, jump=0, confirm=0, pause=9, up=12, down=13, left=14, right=15)
 ALIASES = {'enter': 'confirm', 'escape': 'pause', 'space': 'jump', 'keyj': 'strike',
-           'keyk': 'dash',
+           'keyk': 'dash', 'keyf': 'power',
            **{f'arrow{name}': name for name in ('up', 'down', 'left', 'right')}}
 GPU = """() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -272,7 +274,12 @@ def event_words(event):
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
         'crash': 'Charge crashed', 'door': 'Door opened', 'rise': 'Shadow rose', 'roar': 'Shadow raged', 'kneel': 'Shadow fell to its knees: strike it', 'slain': 'Shadow was beaten',
         'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
+        'dawnReady': 'The Dawn is full: press power', 'reel': f"Enemy #{event.get('id', '?')} reels from the Dawn",
+        'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",
     }
+    # The Keeper's blows name themselves; the power event repeats the swing, so it is not told twice.
+    if kind in ('windup', 'swing') and event.get('move'):
+        return f"{'Readied' if kind == 'windup' else 'Swung'} the {event['move']} ({event.get('weapon')})"
     return what.get(kind)
 
 
@@ -329,6 +336,9 @@ class Hands:
             raise PlayError(f'Button "{name}" disappeared.')
         return box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
 
+    def thumb_shown(self, name):
+        return self.page.get_by_role('button', name=THUMB[name], exact=True).filter(visible=True).count() == 1
+
     def pad_input(self, x=0, z=0, turn=0, taps=()):
         self.page.evaluate("""([x, z, turn, taps]) => {
             __pad.axes = [x, z, turn, 0];
@@ -384,7 +394,10 @@ class Hands:
                 self.drag(turn)
             # A full tap is buffered by input.js while the stick finger stays down.
             for name in tap:
-                self.finger(1, self.button(name.capitalize()))
+                # A hidden thumb cannot be pressed: like an early F or RB, the press is lost.
+                if name == 'power' and not self.thumb_shown('power'):
+                    continue
+                self.finger(1, self.button(THUMB[name]))
                 self.finger(1, None)
         elif self.pad:
             # The right stick squares its gain. Match the Q/E rate over the segment.
@@ -460,7 +473,9 @@ class Hands:
             self.tap_at(*target)
         elif self.touch and action in TAP:
             self.touch_mode()
-            self.finger(1, self.button(action.capitalize()))
+            if action == 'power' and not self.thumb_shown('power'):
+                raise PlayError('The Dawn thumb shows only while the Dawn is full. Use look for the charge.')
+            self.finger(1, self.button(THUMB[action]))
         else:
             if self.touch or self.pad:
                 self.mode = 'simulated keyboard'

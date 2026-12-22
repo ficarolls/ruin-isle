@@ -5,15 +5,16 @@ const menuKeys = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   Space: 'confirm', Enter: 'confirm', Escape: 'pause', KeyP: 'pause', Digit1: 'one', Digit2: 'two', Digit3: 'three'
 };
-const strikeKeys = new Set(['KeyJ']), runKeys = new Set(['ShiftLeft', 'ShiftRight']), turnKeys = new Set(['KeyQ', 'KeyE']);
+const strikeKeys = new Set(['KeyJ']), powerKeys = new Set(['KeyF']), runKeys = new Set(['ShiftLeft', 'ShiftRight']), turnKeys = new Set(['KeyQ', 'KeyE']);
 const MOUSE = .0023, DRAG = .0052;
 
-export function createInput({ surface, stick, strikeButton, dashButton, jumpButton, skipButton }) {
+export function createInput({ surface, stick, strikeButton, dashButton, jumpButton, skipButton,
+  powerButton = globalThis.document?.getElementById?.('power') }) {
   const held = new Set(), knob = stick.firstElementChild;
   let device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   let menu = () => {}, lost = () => {};
   let holdEnabled = false, holdSource = null, holdStarted = 0, holdDone = false, enterHold = false, onHold = () => {};
-  let strike = false, dash = false, jump = false, turnX = 0, turnY = 0, armed = false;       // armed: presses count for the game
+  let strike = false, dash = false, jump = false, power = false, turnX = 0, turnY = 0, armed = false;       // armed: presses count for the game
   let previousDash = false, padRun = false, padMoved = false, touchRun = false;
   let moveId = null, baseX = 0, baseY = 0, tx = 0, tz = 0;
   let lookId = null, lookX = 0, lookY = 0, dragged = 0, press = null;
@@ -23,6 +24,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (!armed) return;
     if (name === 'strike') strike = true;
     else if (name === 'dash') dash = true;
+    else if (name === 'power') power = true;
     else jump = true;
   };
   const clearPadRun = () => { padRun = padMoved = false; };
@@ -61,7 +63,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   window.addEventListener('keydown', e => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.matches?.('#pause, #skip') && ['Space', 'Enter', 'NumpadEnter'].includes(e.code)) return;
-    const known = menuKeys[e.code] || strikeKeys.has(e.code) || runKeys.has(e.code) || e.code === 'KeyK' || turnKeys.has(e.code);
+    const known = menuKeys[e.code] || strikeKeys.has(e.code) || powerKeys.has(e.code) || runKeys.has(e.code) || e.code === 'KeyK' || turnKeys.has(e.code);
     if (!known) return;
     e.preventDefault();
     useDevice('keys');
@@ -74,6 +76,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     }
     if (strikeKeys.has(e.code)) fresh('strike');
     if (e.code === 'KeyK') fresh('dash');
+    if (powerKeys.has(e.code)) fresh('power');
     if (e.code === 'Space') fresh('jump');
     if (menuKeys[e.code]) menu(menuKeys[e.code], e);
   });
@@ -160,7 +163,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (e.pointerId === moveId) dropMove();
     if (e.pointerId === lookId) lookId = null;
   });
-  for (const [button, name] of [[strikeButton, 'strike'], [dashButton, 'dash'], [jumpButton, 'jump']]) {
+  for (const [button, name] of [[strikeButton, 'strike'], [dashButton, 'dash'], [jumpButton, 'jump'], [powerButton, 'power']]) {
+    if (!button) continue;
     button.addEventListener('pointerdown', e => {
       e.preventDefault();
       if (e.button !== 0) return;
@@ -198,7 +202,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   window.addEventListener('gamepaddisconnected', padLost);
   window.addEventListener('blur', () => clear());
 
-  function spend() { strike = dash = jump = false; }
+  function spend() { strike = dash = jump = power = false; }
 
   function poll(dt) {
     if (held.has('KeyQ')) turnX -= dt * 2.3;
@@ -216,7 +220,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       const x = now.axes[a] || 0, y = now.axes[b] || 0, l = Math.hypot(x, y), gain = l > .18 ? Math.min(1, (l - .18) / .78) / l : 0;
       return [x * gain, y * gain];
     };
-    const is = i => !!now.buttons[i]?.pressed, b = { a: is(0), b: is(1), x: is(2), y: is(3), start: is(9), l3: is(10), up: is(12), down: is(13), left: is(14), right: is(15) };
+    const is = i => !!now.buttons[i]?.pressed, b = { a: is(0), b: is(1), x: is(2), y: is(3), rb: is(5), start: is(9), l3: is(10), up: is(12), down: is(13), left: is(14), right: is(15) };
     const was = padWas ?? b, hit = k => b[k] && !was[k];
     [pad.x, pad.z] = axis(0, 1);
     [pad.cx, pad.cy] = axis(2, 3);
@@ -233,6 +237,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (hit('x')) fresh('strike');
     if (hit('a')) fresh('jump');
     if (hit('b')) fresh('dash');
+    if (hit('rb')) fresh('power');
     if (armed && hit('l3')) { padRun = true; padMoved = false; }
     if (padRun) {
       if (pad.x || pad.z) padMoved = true;
@@ -284,14 +289,14 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     },
     presses(simDash = previousDash) {
       // Give the sim a release step between successive roll presses.
-      const p = { strike, dash: dash && !simDash, jump };
-      strike = jump = false;
+      const p = { strike, dash: dash && !simDash, jump, power };
+      strike = jump = power = false;
       if (p.dash) dash = false;
       previousDash = p.dash;
       return p;
     },
     /** A press waits for the next step: a pad's X or B counts as the first input too. */
-    get pending() { return strike || dash || jump; },
+    get pending() { return strike || dash || jump || power; },
     turn() { const t = { x: turnX, y: turnY }; turnX = turnY = 0; return t; }
   };
 }

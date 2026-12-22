@@ -1,4 +1,5 @@
 import { inPrologue } from './flow.js';
+import { dawnReady } from '../arsenal.js';
 
 const keys = (...names) => names.map(name => `<kbd>${name}</kbd>`).join('');
 
@@ -140,6 +141,12 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     if (message) html(ui.hint, message);
   }
   function soundHint(on) { hidden(ui['sound-hint'], !on); }
+  // The Keeper's power: its thumb (touch) or key cap (keys, pads) shows only while the Dawn is full. Called each frame.
+  function power(run) {
+    const ready = Boolean(run) && dawnReady(run);
+    hidden(ui.power, !ready);
+    inert(ui.power, !ready);
+  }
 
   function fill(value) {
     settings = value;
@@ -216,6 +223,6 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const card = e.target.closest('[data-index]');
     if (card) pick(Number(card.dataset.index));
   });
-  return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, fill,
+  return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, power, fill,
     get focusIndex() { return Number(ui.choices.querySelector('[data-on]')?.dataset.index ?? 0); } };
 }
