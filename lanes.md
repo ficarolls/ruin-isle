@@ -13,3 +13,11 @@ Notes
 - horde at 345574d after its first review; next task 1.6.
 - keeper restacked on 1355b0d, head 63ace1d, arsenal on in vigil; soldier hp 70 falls to the hammer; sent critique of smash and whirl strips.
 - horde 5b62810: tasks 0.3, 1.1-1.5 and Code Review, Live Test passed; phone-size third wave 0 % missed at 60 fps, crowd 2 draws, frame 17 draws / 137k triangles (old court 35 / 387k). Now 1.6 in the same PR (answered by the queued message).
+- horde 44ea844 on 1ece136: harm contract pushed (mark.harm light|medium|heavy|crush, hero.still, hero.floored, hurt.harm, glint event), ground marks gated, six blows in; tests, review, re-measure left. keeper gets the final head at horde's close.
+- keeper a6892d9 on 345574d: gates passed, now reworking smash and whirl after the critique. NEXT message to keeper (with horde's final head): cloak close up is torn (glowing red slits between folds, the teal sash shows through the back, bridge-idle-zoom.png); the sword barely burns (scene-1/keeper-B want flame round the blade); re-run check.py on the final head.
+- horde: husks shine like purple metal in the phone picture; foes.png and scene-1 want dull burnt wood: ask at close if still so.
+- free slot when horde closes: vigil-world go.
+- horde bf34e8a: 1.6 built; sent last round: form of the striker, dull wood, spin picture, review of 71e7b1b~1..HEAD, live test again (last was ambiguous), then final head for keeper and vigil-world.
+- keeper f9121d6: blows v2 accepted; sent: own cloak mesh, burning sword, ring to 3.4 m, hammer flash, sink; review of a6892d9..HEAD; final restack still to come.
+- horde CLOSED at 635cb5b, PR #48, CI green, receipt comment 7948424825; unread by a reviewer: 52f67d4, 635cb5b (small; Final Review takes them).
+- vigil-world: go sent on base 635cb5b.
