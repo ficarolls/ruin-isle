@@ -1,118 +1,277 @@
-// The vigil, first and plain: a round square of pale stone over the clouds, its balustrade, the bridge to the south.
-// The bridge, the statues, the temple and the storm come with their own work; this stage carries the crowd.
+// The vigil of the Last Keeper (picture world-A): a long bridge over a sea of clouds between kneeling guardians with
+// bowls of fire, a round square, the temple on its mountain in the eye of a storm, a bitten moon, four pillars of light.
+// Sizes come from levels/vigil/land.js; the stone from public/vigil.glb and the guardians from public/guardian.glb.
 import * as THREE from 'three';
 import { createRun, step } from '../../../sim.js';
-import { BRIDGE, SQUARE, ground as land } from '../../../levels/vigil/land.js';
+import { BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PILLARS, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mood } from '../temple/mood.js';
+import { makeShaft } from '../../effects.js';
+import { makeFires } from './fire.js';
+import { kitGeometry, makeBridge } from './bridge.js';
+import { makeClouds } from './clouds.js';
+import { makeStorm } from './storm.js';
+import { camera } from './camera.js';
+import { heavens, mood } from './mood.js';
 
-export const files = ['husk'];
-export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
+export const files = ['husk', 'vigil', 'guardian'];
 // The crowd is drawn by view/horde.js: these are the most of each that ever stand on the square at once.
 export const foes = { husk: 24, soldier: 2 };
 
-// Rings of slabs round the middle, joints dark, a worn rosette at the centre.
-const PAVING = /* glsl */`
-vec2 p = vAt.xz - uMiddle; float r = length(p), a = atan(p.y, p.x);
-float ring = r / 1.6, row = floor(ring), cells = max(6., floor(row * 6.28 + 6.));
-float cell = a / 6.2832 * cells + row * .5;
-float joint = min(min(fract(ring), 1. - fract(ring)) * 1.6, min(fract(cell), 1. - fract(cell)) * r * 6.28 / cells);
-float grain = vnoise(vAt.xz * 3.1) * .6 + vnoise(vAt.xz * 9.) * .4, slab = hash1(vec2(row, floor(cell)));
-diffuseColor.rgb = mix(vec3(.38, .40, .48), vec3(.55, .55, .60), slab * .55 + grain * .45);
-diffuseColor.rgb *= mix(.45, 1., smoothstep(.0, .06, joint));
-diffuseColor.rgb *= 1. - .25 * smoothstep(1.6, .4, r);
-ao = mix(.55, 1., smoothstep(.0, .08, joint));`;
-
-function picture(wave, ticks, at, to, lens = 50) {
-  const run = createRun({ seed: 7, level: 'vigil', step: 'horde' });
-  if (wave > 1) {
-    run.enemies = [];
-    Object.assign(run.story, { wave: wave - 1, waveAt: run.tick + 1 });
+// Warm pools: the nearest fires light the stone round them, so the way is warm pools and cold stretches.
+const LAMPS = 8;
+const LAMP = /* glsl */`
+vec3 lamp = vec3(0.);
+for (int i = 0; i < ${LAMPS}; i++) {
+  vec3 to = uLamps[i].xyz - vAt; float far = length(to);
+  float reach = max(1. - far / uLamps[i].w, 0.);
+  lamp += vec3(2.0, .95, .40) * reach * reach * clamp((dot(n, to / max(far, .01)) + .35) / 1.35, 0., 1.);
+}
+// The bridge's lanterns stand every 6 m on both walls: each lights the stone round it without a slot of its own.
+if (vAt.z > ${(BRIDGE.foot - 2).toFixed(2)} && abs(vAt.x) < 6.5) {
+  float k = floor((vAt.z - ${BRIDGE.foot.toFixed(3)} - 3.5) / 6. + .5) * 6. + ${BRIDGE.foot.toFixed(3)} + 3.5;
+  for (int j = -1; j <= 1; j++) for (int s = -1; s <= 1; s += 2) {
+    vec3 to = vec3(float(s) * 4.4, 1.0, k + float(j) * 6.) - vAt; float far = length(to);
+    float reach = max(1. - far / 5.5, 0.) * step(k + float(j) * 6., ${BRIDGE.south.toFixed(1)}) * uBridge;
+    lamp += vec3(1.7, .82, .34) * reach * reach * clamp((dot(n, to / max(far, .01)) + .4) / 1.4, 0., 1.);
   }
+}
+// The temple's own fire: the door and the two braziers always warm the court and the face round them.
+for (int t = 0; t < 3; t++) {
+  vec3 to = vec3(float(t - 1) * 5.2, ${COURT.y.toFixed(1)} + 3., ${(COURT.north + 1.6).toFixed(2)} + (t == 1 ? -1. : 0.)) - vAt;
+  float far = length(to), reach = max(1. - far / 15., 0.);
+  lamp += vec3(1.5, .7, .26) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
+}
+outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`;
+// Where a blow from the ground is coming the stone cracks and the cracks glow (four at a time, set by the fights).
+const CRACKS = /* glsl */`
+for (int i = 0; i < 4; i++) {
+  vec4 c = uCracks[i];
+  if (c.w <= 0.) continue;
+  vec2 q = (vAt.xz - c.xy) / c.z; float r = length(q);
+  if (r > 1.) continue;
+  vec2 g = q * 3.2, cell = floor(g), f = fract(g); float d1 = 8., d2 = 8.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(x, y), h = hash2(cell + o + floor(c.xy)) * .9 + .05; float d = length(o + h - f);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  float line = 1. - smoothstep(.0, .06 + .05 * (1. - r), d2 - d1);
+  outgoingLight += vec3(.75, .38, 1.7) * line * (1. - r * r) * c.w * 1.6;
+}`;
+const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform float uBridge; uniform vec4 uCracks[4];\n`, after: LAMP };
+const FLOOR = { head: LIT.head, after: LAMP + CRACKS };
+// The stone's own colour under this night: pale and a little lilac, darker on the floors so bodies stand out.
+const NIGHT = 0xb4b6cc, FLOOR_TINT = 0x8e90a6;
+// The guardians: the moon finds their heads and shoulders, their bowls light them from below.
+const STATUE = 'diffuseColor.rgb *= 1.12; glow += diffuseColor.rgb * vec3(.10, .10, .17) * smoothstep(.0, .8, n.y);';
+
+function picture(name, ticks, at, to, lens = 50, prepare = null) {
+  const run = createRun({ seed: 7, level: 'vigil', step: name });
+  prepare?.(run);
   for (let i = 0; i < ticks; i++) step(run, { x: 0, z: 0 });
   return { run, at, to, lens };
 }
 
-export async function build(kit, _files, breathe) {
-  const { renderer, toon } = kit;
-  const group = new THREE.Group();
-  const paving = toon({ key: 'vigil-paving', head: 'uniform vec2 uMiddle;\n', albedo: PAVING,
-    uniforms: { uMiddle: { value: new THREE.Vector2(SQUARE.x, SQUARE.z) } } });
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(SQUARE.r + 1.2, 96).rotateX(-Math.PI / 2), paving);
-  floor.position.set(SQUARE.x, 0, SQUARE.z);
-  floor.receiveShadow = true;
-  group.add(floor);
-  await breathe();
+export async function build(kit, { vigil: file, guardian: statueFile }, breathe) {
+  const { renderer, stone } = kit;
+  const group = new THREE.Group(), parts = {};
+  file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
+  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: 1 } };
+  const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
+  // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
+  const carve = { value: 1 };
+  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, uniforms: { ...lamps, uCracks: { value: cracks } } });
+  const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: { ...lamps, uCracks: { value: cracks } } });
+  // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
+  const cliff = stone({ tint: 0x5c6080, moss: 0, key: 'vigil-rock', ...LIT, uniforms: { ...lamps, uCracks: { value: cracks } },
+    albedo: `diffuseColor.rgb *= mix(.55, 1.2, smoothstep(.4, .9, n.y)) * (.8 + .35 * vnoise(vec2(vAt.y * 1.6, vAt.x * .06 + vAt.z * .06)));
+diffuseColor.rgb *= mix(.35, 1., smoothstep(${CLOUDS - 2}., ${CLOUDS + 18}., vAt.y));` });
 
-  // The balustrade: one draw of posts round the square and along the bridge, one of rails.
-  const rock = toon({ key: 'vigil-stone', albedo: 'diffuseColor.rgb = vec3(.46, .47, .54) * (.8 + .35 * vnoise(vAt.xz * 2.3 + vAt.y * 3.1));' });
-  const posts = [], rails = [];
-  const around = Math.round(SQUARE.r * 2 * Math.PI / 2.2), gap = Math.asin((BRIDGE.half + .4) / (SQUARE.r + .5));
-  for (let i = 0; i < around; i++) {
-    const a = i / around * Math.PI * 2, x = SQUARE.x + Math.sin(a) * (SQUARE.r + .5), z = SQUARE.z + Math.cos(a) * (SQUARE.r + .5);
-    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < gap) continue;            // the bridge comes in from the south
-    posts.push([x, z, a]);
+  // Still stone: one draw for each material.
+  for (const [name, material, cast] of [['square', floor, false], ['court', floor, true], ['temple', rock, true], ['piers', rock, false], ['mountain', cliff, false]]) {
+    const mesh = parts[name];
+    mesh.material = material;
+    mesh.castShadow = cast;
+    mesh.receiveShadow = true;
+    group.add(mesh);
   }
-  for (let z = BRIDGE.foot + 1; z < BRIDGE.south; z += 2.2) for (const x of [-BRIDGE.half - .4, BRIDGE.half + .4]) posts.push([x, z, 0]);
-  const post = new THREE.BoxGeometry(.5, 1.1, .5).translate(0, .55, 0), place = new THREE.Matrix4();
-  const postMesh = new THREE.InstancedMesh(post, rock, posts.length);
-  posts.forEach(([x, z, a], i) => postMesh.setMatrixAt(i, place.makeRotationY(a).setPosition(x, 0, z)));
-  postMesh.castShadow = postMesh.receiveShadow = true;
-  // Its bounds would be measured during the warm-up, which draws one instance only: the posts round the square are one draw anyway.
-  postMesh.frustumCulled = false;
-  const rail = new THREE.TorusGeometry(SQUARE.r + .5, .2, 6, 96, Math.PI * 2 - gap * 2).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 - gap);   // the opening faces south, to the bridge
-  rails.push(rail.translate(SQUARE.x, 1.15, SQUARE.z));
-  for (const x of [-BRIDGE.half - .4, BRIDGE.half + .4]) rails.push(new THREE.BoxGeometry(.5, .3, BRIDGE.south - BRIDGE.foot).translate(x, 1.15, (BRIDGE.south + BRIDGE.foot) / 2));
-  const railMesh = new THREE.Mesh(mergeGeometries(rails), rock);
-  railMesh.castShadow = railMesh.receiveShadow = true;
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(BRIDGE.half * 2 + 1.4, 1.2, BRIDGE.south - BRIDGE.foot + 1).translate(0, -.6, (BRIDGE.south + BRIDGE.foot - 1) / 2), paving);
-  deck.receiveShadow = true;
-  // Under the square the stone goes down into the clouds.
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(SQUARE.r + 1.2, SQUARE.r - 3, 14, 48, 1, true).translate(SQUARE.x, -7, SQUARE.z), rock);
-  group.add(postMesh, railMesh, deck, base);
   await breathe();
 
-  // Clouds below: the sky's own colours, far down.
-  const clouds = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2).translate(0, -24, 0),
-    toon({ key: 'vigil-clouds', albedo: 'diffuseColor.rgb = vec3(.10, .12, .20) * (.6 + .8 * fbm(vAt.xz * .02 + uTime * .004));' }));
-  group.add(clouds);
-  const sky = makeSky(renderer, mood, kit.phone);
-  group.add(sky.dome);
+  // The bridge: one baked mesh whose metres fall in its shader once the guardian is up.
+  const shapes = name => kitGeometry(parts[name]);
+  const bridge = makeBridge(shapes, stone, { tint: FLOOR_TINT, carve, ...LIT, uniforms: { ...lamps, uCracks: { value: cracks } } });
+  group.add(bridge.mesh);
+  await breathe();
 
+  // The guardians: one kneeling shape, near ones full and far ones light, each a slot in two instanced draws.
+  const nodes = {};
+  statueFile.scene.traverse(o => { nodes[o.name] = o; });
+  const kneel = { near: kitGeometry(nodes.statue_near), far: kitGeometry(nodes.statue_far) };
+  const bowlLocal = nodes.bowl.position.clone();
+  const statues = [...STATUES, GUARDIAN];
+  const guardianIndex = statues.length - 1;
+  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, albedo: STATUE, uniforms: { ...lamps, uCracks: { value: cracks } } });
+  const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
+  for (const mesh of [near, far]) {
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    group.add(mesh);
+  }
+  const placed = statues.map(s => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw), new THREE.Vector3(s.size, s.size, s.size)));
+  const bowlAt = placed.map(m => bowlLocal.clone().applyMatrix4(m));
+  const sizes = statues.map(s => s.size);
+  // Their bowls: the kit's bowl, one draw.
+  const bowlShape = shapes('k_bowl');
+  const bowls = new THREE.InstancedMesh(bowlShape, rock, statues.length);
+  bowls.castShadow = bowls.receiveShadow = true;
+  const bowlMatrix = (i, show) => new THREE.Matrix4().compose(bowlAt[i].clone().add(new THREE.Vector3(0, -.15 * sizes[i], 0)), new THREE.Quaternion(), new THREE.Vector3().setScalar(show ? 2.6 * sizes[i] : 0));
+  statues.forEach((_, i) => bowls.setMatrixAt(i, bowlMatrix(i, true)));
+  group.add(bowls);
+  await breathe();
+
+  // Fires: in every bowl, on the court's braziers and on the four beacons; glows on the stone under them.
+  const BRAZIERS = [-5.2, 5.2].map(x => ({ x, y: COURT.y + 2.45, z: COURT.north + 1.6 }));
+  const flames = [
+    ...bowlAt.map((b, i) => ({ x: b.x, y: b.y + .55 * sizes[i], z: b.z, size: 1.9 * sizes[i] })),
+    ...BRAZIERS.map(b => ({ ...b, size: 1.5 })),
+    ...PILLARS.map(p => ({ x: p.x, y: p.y + 2.1, z: p.z, size: 4.5 })),
+    ...bowlAt.map((b, i) => ({ x: b.x, y: b.y - .2 * sizes[i], z: b.z, size: 9, kind: 3 }))
+  ];
+  const beaconAt = bowlAt.length + BRAZIERS.length, glowAt = beaconAt + PILLARS.length;
+  const fires = makeFires(flames);
+  group.add(fires.mesh);
+  const sources = [
+    ...bowlAt.map((b, i) => ({ x: b.x, y: b.y + 1.2, z: b.z, reach: 9, statue: i })),
+    ...BRAZIERS.map(b => ({ x: b.x, y: b.y + .8, z: b.z, reach: 9 })),
+    ...squareLanterns(parts.square)
+  ];
+  const order = new Int16Array(sources.length);
+
+  // The four pillars of light, one over each beacon, in the order the King takes the powers.
+  const pillars = PILLARS.map(p => {
+    const beam = makeShaft(0xffc070, 5.5, 460, .7);
+    beam.mesh.position.set(p.x, p.y + 1.5, p.z);
+    group.add(beam.mesh);
+    return beam;
+  });
+  // The door: a deep warm glow behind its frames, the one light the whole way looks up to.
+  const portal = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.width + .2, DOOR.tall).translate(0, DOOR.tall / 2, 0), new THREE.ShaderMaterial({
+    uniforms: { uTime: kit.shared.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'varying vec2 vUv; uniform float uTime; void main() { float k = (1. - vUv.y * .5) * smoothstep(0., .2, vUv.x) * smoothstep(1., .8, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(1.6, .72, .22) * k, 1.); }'
+  }));
+  portal.position.set(DOOR.x, DOOR.y, DOOR.z - 2.85);
+  group.add(portal);
+
+  const clouds = makeClouds();
+  group.add(clouds.mesh);
+  const sky = makeSky(renderer, mood, kit.phone, heavens);
+  group.add(sky.dome);
+  group.updateMatrixWorld(true);
+  group.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
+  const storm = makeStorm(kit.cue, heavens.eye.dir);
+  group.add(storm.group);
+
+  // Which guardians are near enough for the full shape, and whether the one that wakes still kneels.
+  let nearMask = -1, woke = null;
+  const eye = new THREE.Vector3();
+  function placeStatues(at, up) {
+    let mask = 0;
+    statues.forEach((s, i) => { if (Math.hypot(s.x - at.x, s.z - at.z) < 46) mask |= 1 << i; });
+    if (mask === nearMask && up === woke) return;
+    nearMask = mask;
+    woke = up;
+    near.count = far.count = 0;
+    statues.forEach((_, i) => {
+      if (up && i === guardianIndex) return;
+      const mesh = mask & 1 << i ? near : far;
+      mesh.setMatrixAt(mesh.count++, placed[i]);
+    });
+    near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
+    bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up));
+    bowls.instanceMatrix.needsUpdate = true;
+    fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up ? 0 : 1;
+    fires.changed();
+  }
+
+  const shown = { pillars: [1, 1, 1, 1] };
+  let flare = 0;
   const views = [
-    picture(3, 70, [0, 9, 17], [0, 0, -3], 52),
-    picture(1, 5, [6, 3.5, 14], [0, 1.2, 4], 48)
+    picture('bridge', 2, [0, 4.6, 75], [0, 5, 40], 50),
+    picture('horde', 70, [0, 9, 17], [0, 0, -3], 52, run => { run.enemies = []; Object.assign(run.story, { wave: 2, waveAt: run.tick + 1 }); }),
+    picture('king', 5, [6, 5, -2], [0, 6, -30], 50)
   ];
   return {
-    name: 'vigil', group, mood, camera, views, reach: 26,
-    ground: (x, z) => land.walk(x, z) <= .6 ? land.height(x, z) : null,
-    reset() {},
-    dispose() { sky.dispose(); },
-    event() {},
-    update() {}
+    name: 'vigil', group, mood, camera, views, reach: 26, sea: CLOUDS, floor: land.height,
+    // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
+    cracks,
+    // Where the one that wakes kneels and where its bowl is, for the duel's own picture.
+    guardian: { ...GUARDIAN, bowl: bowlAt[guardianIndex].clone(), matrix: placed[guardianIndex].clone() },
+    ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
+    reset(run) {
+      lastRun = run;
+      nearMask = -1;
+      woke = null;
+      flare = 0;
+      for (let i = 0; i < 4; i++) shown.pillars[i] = run.story?.pillars?.[i] ?? 1;
+      for (const c of cracks) c.set(0, 0, 1, 0);
+    },
+    dispose() { sky.dispose(); storm.dispose(); },
+    event(e) {
+      // The bowls flare and burn what is left of a wave.
+      if (e.type === 'flare') flare = 1;
+    },
+    update(run, frame) {
+      lastRun = run;
+      eye.copy(frame.camera.position);
+      placeStatues(eye, awake(run));
+      bridge.update(run, frame.mix ?? 1);
+      lamps.uBridge.value = bridge.standing(run) ? 1 : 0;
+      // The pillars follow the run; a dying one sinks in a second.
+      const dt = frame.real ?? 0;
+      for (let i = 0; i < 4; i++) {
+        const want = run.story?.pillars?.[i] ?? 1;
+        shown.pillars[i] += Math.sign(want - shown.pillars[i]) * Math.min(Math.abs(want - shown.pillars[i]), dt / 1.1);
+        const life = shown.pillars[i];
+        pillars[i].uniforms.uPower.value = 2.4 * life * life;
+        fires.values[beaconAt + i] = life;
+      }
+      flare = Math.max(0, flare - dt / 1.6);
+      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) fires.values[glowAt + i] = 1 + flare * 2;
+      fires.changed();
+      storm.update(frame, frame.calm, frame.camera);
+      clouds.update(frame);
+      // The nearest fires light the stone round the hero.
+      const hx = run.hero.x, hz = run.hero.z, away = i => (sources[i].x - hx) ** 2 + (sources[i].z - hz) ** 2;
+      for (let i = 0; i < sources.length; i++) {
+        let j = i;
+        for (; j > 0 && away(order[j - 1]) > away(i); j--) order[j] = order[j - 1];
+        order[j] = i;
+      }
+      for (let i = 0; i < LAMPS; i++) {
+        const s = sources[order[i]], flicker = .88 + .12 * Math.sin(frame.time * (7 + i) + i * 1.7) * Math.sin(frame.time * 3.1 + i);
+        const out = s.statue === guardianIndex && woke;
+        lamps.uLamps.value[i].set(s.x, out ? -999 : s.y, s.z, s.reach * flicker * (s.statue !== undefined ? 1 + flare * .6 : 1));
+      }
+    }
   };
 }
 
-const RAD = Math.PI / 180;
-const frame = { wide: 0, foe: null };
-// Over the crowd the eye stands back and looks down a little, so the whole ring round the hero shows.
-const camera = {
-  pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70 },
-  frame(run) {
-    frame.wide = run.stepName === 'horde' ? 1 : 0;
-    return frame;
-  },
-  // The eye stays inside the balustrade: beyond it there is only the drop to the clouds.
-  room(x, z, dx, dz, far) {
-    for (let s = .3; s < far; s += .3) if (land.walk(x + dx * s, z + dz * s) > .9) return s;
-    return far;
-  },
-  clip(pivot, direction, length) {
-    for (let s = .15; s < length + .15; s += .15) {
-      const at = Math.min(s, length), py = pivot.y + direction.y * at;
-      if (py < .4) return Math.max(2.4, at - .45);
-    }
-    return length;
+let lastRun = null;
+
+/** The lanterns in the square's parapet: the stone marks them by their glowing windows. */
+function squareLanterns(mesh) {
+  const out = [], { position, color } = mesh.geometry.attributes, v = new THREE.Vector3(), seen = new Set();
+  mesh.updateMatrix();
+  for (let i = 0; i < position.count; i++) {
+    if (color.getZ(i) < .5) continue;
+    v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
+    if (v.y < 0) continue;
+    const key = `${Math.round(v.x / 3)},${Math.round(v.z / 3)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ x: v.x, y: .9, z: v.z, reach: 6 });
   }
-};
+  return out;
+}
+

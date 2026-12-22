@@ -102,16 +102,105 @@ function paintClouds(renderer, mood, phone) {
   return target;
 }
 
-export function makeSky(renderer, mood, phone) {
+// The eye of a storm, painted once: cloud arms that wind in round a clear hole. Polar: the middle is the eye.
+const SPIRAL = /* glsl */`
+varying vec2 vUv;
+${NOISE}
+uniform vec3 uLit, uMid, uDark, uRim; uniform vec2 uShape;
+// How thick the cloud is at p: bands whose angle runs on with the log of the distance, so they wind in to the eye.
+float dens(vec2 p) {
+  float r = length(p), a = atan(p.y, p.x), l = log(max(r, .02));
+  float s = a + l * 2.6;
+  vec2 q = vec2(cos(s), sin(s)) * (1.2 + r * 1.4);
+  float arms = fbm(q * 1.8 + vec2(l * 1.5, 0.)) * .7 + fbm(vec2(s * 3.1, l * 9.)) * .45;
+  float hole = smoothstep(uShape.x, uShape.x + .22, r + (arms - .5) * .18);
+  return (arms - .38 + smoothstep(.9, .4, r) * .18) * hole;
+}
+void main() {
+  vec2 p = vUv * 2. - 1.; float r = length(p);
+  float d = dens(p);
+  // Light comes from the eye: a band is lit on the side that faces in, where its thickness rises towards the middle.
+  float inner = dens(p * .955);
+  float edge = clamp((d - inner) * 9., 0., 1.) + clamp((d - dens(p * .9)) * 3., 0., 1.) * .5;
+  float a1 = smoothstep(.0, .2, d) * smoothstep(1., .72, r);
+  vec3 c = mix(uDark, uMid, smoothstep(.05, .45, d));
+  c = mix(c, uLit, edge * (1. - smoothstep(uShape.x, 1., r) * .55));
+  c += uRim * smoothstep(.1, .3, d) * smoothstep(.55, .0, d) * .25 * (1. - r);
+  gl_FragColor = vec4(sqrt(max(c, 0.) * .5), a1);
+}`;
+
+function paintSpiral(renderer, heavens, phone) {
+  const size = phone ? 1024 : 2048;
+  const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const { lit, mid, dark, rim, hole } = heavens.eye;
+  const uniforms = { uLit: { value: new THREE.Vector3(...lit) }, uMid: { value: new THREE.Vector3(...mid) }, uDark: { value: new THREE.Vector3(...dark) },
+    uRim: { value: new THREE.Vector3(...rim) }, uShape: { value: new THREE.Vector2(hole, hole + .35) } };
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: SPIRAL, depthTest: false
+  }));
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  renderer.render(quad, new THREE.Camera());
+  renderer.setRenderTarget(before);
+  quad.material.dispose();
+  quad.geometry.dispose();
+  return target;
+}
+
+// The heavens a stage may add to the dome: a storm's eye that turns slowly, and a moon that a dark disc bites.
+const HEAVENS = /* glsl */`
+uniform sampler2D uSpiral; uniform vec3 uEye, uMoon, uMoonColor, uBite; uniform vec4 uEyeShape, uMoonShape;
+vec3 heavens(vec3 d, vec3 c) {
+  // The moon: a disc with soft seas on it, its halo, and the bite of a dark body that stands before it.
+  float m = acos(clamp(dot(d, uMoon), -1., 1.));
+  vec3 mu = normalize(cross(uMoon, vec3(0., 1., 0.))), mv = cross(mu, uMoon);
+  vec2 mq = vec2(dot(d, mu), dot(d, mv)) / uMoonShape.x;
+  float disc = smoothstep(1., .985, length(mq));
+  float seas = fbm(mq * 2.3 + 4.) * .55 + fbm(mq * 6. + 1.) * .25;
+  vec3 face = uMoonColor * (1.05 - smoothstep(.45, .8, seas) * .35) * (1. - .25 * dot(mq, mq));
+  float bitten = smoothstep(.985, 1., length(mq - uBite.xy) / uBite.z);
+  c += uMoonColor * .045 * exp(-m / uMoonShape.x * .55) * uMoonShape.y + uMoonColor * .25 * exp(-m / uMoonShape.x * 2.2) * bitten;
+  c = mix(c, face, disc * bitten);
+  c = mix(c, c * .35 + vec3(.004, .006, .016), disc * (1. - bitten));
+  // The eye: the painted arms laid round its axis and turned by time.
+  float e = acos(clamp(dot(d, uEye), -1., 1.));
+  if (e < uEyeShape.x) {
+    vec3 eu = normalize(cross(uEye, vec3(0., 1., 0.))), ev = cross(eu, uEye);
+    vec2 q = normalize(vec2(dot(d, eu), dot(d, ev)) + 1e-6) * e / uEyeShape.x;
+    float turn = uTime * uEyeShape.z;
+    q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * q;
+    vec4 k = texture2D(uSpiral, q * .5 + .5);
+    c = mix(c, k.rgb * k.rgb * 2. * uCloudTint + uStormColor * uStorm * .8, k.a * uEyeShape.w);
+  }
+  return c;
+}
+`;
+
+/**
+ * heavens (optional): { eye: { dir, angle (radians), turn (radians a second), hole (0..1), lit, mid, dark, rim },
+ * moon: { dir, size (radians), color, halo, bite: [x, y, r] in the moon's radii } }.
+ */
+export function makeSky(renderer, mood, phone, heavens = null) {
   const clouds = paintClouds(renderer, mood, phone);
+  const spiral = heavens ? paintSpiral(renderer, heavens, phone) : null;
+  const own = heavens ? {
+    uSpiral: { value: spiral.texture },
+    uEye: { value: new THREE.Vector3(...heavens.eye.dir).normalize() },
+    uEyeShape: { value: new THREE.Vector4(heavens.eye.angle, heavens.eye.hole, heavens.eye.turn, 1) },
+    uMoon: { value: new THREE.Vector3(...heavens.moon.dir).normalize() },
+    uMoonShape: { value: new THREE.Vector4(heavens.moon.size, heavens.moon.halo, 0, 0) },
+    uMoonColor: { value: new THREE.Vector3(...heavens.moon.color) },
+    uBite: { value: new THREE.Vector3(...heavens.moon.bite) }
+  } : {};
   const dome = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { ...air, uClouds: { value: clouds.texture }, uTime: shared.uTime },
+    uniforms: { ...air, uClouds: { value: clouds.texture }, uTime: shared.uTime, ...own },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
 varying vec3 vDir; uniform sampler2D uClouds; uniform float uTime;
 uniform vec3 uCloudTint, uDiscColor; uniform vec2 uDisc; uniform vec4 uCloudBlend;
 ${AIR}
+${heavens ? NOISE + HEAVENS : ''}
 void main() {
   vec3 d = normalize(vDir), c = skyColor(d);
   float s = dot(d, uSun);
@@ -121,6 +210,7 @@ void main() {
   // Take the short way across the wrap, with the same one-level mip bias.
   dx.x -= round(dx.x);
   dy.x -= round(dy.x);
+  ${heavens ? 'c = heavens(d, c);' : ''}
   if (d.y > 0.) {
     vec4 k = textureGrad(uClouds, uv, dx * .5, dy * .5);
     c = mix(c, mix(k.rgb * k.rgb * 2. * uCloudTint + uStormColor * uStorm, c, uCloudBlend.x + uCloudBlend.y * (1. - smoothstep(0., uCloudBlend.z, d.y))), k.a * smoothstep(0., uCloudBlend.w, d.y));
@@ -130,7 +220,7 @@ void main() {
   }));
   dome.frustumCulled = false;
   dome.renderOrder = 5;                                   // after the solid world, so most of it is never drawn
-  return { dome, dispose() { clouds.dispose(); } };
+  return { dome, dispose() { clouds.dispose(); spiral?.dispose(); } };
 }
 
 // Rock islands round the horizon and the hill that carries the temple. Height is a function, so every one has its own outline.

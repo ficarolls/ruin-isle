@@ -1,0 +1,507 @@
+"""Builds the vigil of the Last Keeper: the stone of the square, the stair and the court, the temple on its mountain,
+the piers and the rock under everything, and a kit of stones the stage lays along the bridge (they fall when it falls).
+
+blender -b --factory-startup -P tools/vigil.py -- <out.glb>
+uv run --no-project --with numpy python -I tools/pack.py <out.glb> public/vigil.glb
+
+The guardian statue, from the Tripo model to a rigged statue that kneels:
+blender -b --factory-startup -P tools/vigil.py -- guardian <tripo.glb> public/guardian.glb
+
+Every size comes from src/levels/vigil/land.js (copied below); test/vigil-world.test.js checks that they agree.
+Kit pieces stand on their own origin: floor stones hang from their top face, the rest stand on their foot.
+"""
+import math
+import pathlib
+import sys
+
+import bpy
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+ARGS = sys.argv[sys.argv.index('--') + 1:]
+
+# ---------------------------------------------------------------- land.js
+SQUARE_R = 15
+BRIDGE_HALF, BRIDGE_SOUTH = 4, 74
+BRIDGE_FOOT = math.sqrt(SQUARE_R ** 2 - BRIDGE_HALF ** 2)
+STAIR_HALF, STAIR_FROM, STAIR_TO, RISE = 5, -15, -33, 9
+COURT_HALF, COURT_SOUTH, COURT_NORTH = 13, -33, -45
+DOOR_W, DOOR_H = 5, 8.4
+BRIDGE_PAIRS = [62, 49, 36, 23]
+SQUARE_STATUES = [-.62, .62, 2.36, -2.36]
+GUARDIAN = math.pi / 2
+PILLARS = [(-44, -30), (44, -30), (-40, 32), (40, 32)]
+PILLAR_Y = 6
+CLOUDS = -26
+
+
+def ring_at(angle, r):
+    """A point round the square: angle 0 is north, a quarter turn east."""
+    return math.sin(angle) * r, -math.cos(angle) * r
+
+
+def build_place(out):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    from stone import R, Stone, made  # noqa: E402
+
+    # ------------------------------------------------------------ the kit the stage lays along the bridge
+    for i in range(3):
+        s = Stone(f'k_slab{i}')
+        s.block(0, -.26, 0, 1.6, .26, 1.0, bevel=.05, rough=.025, tint=.3 + .2 * i)
+        s.done()
+    s = Stone('k_beam')                    # the body of the deck under one metre of slabs, and its corbels
+    s.block(0, -1.9, 0, BRIDGE_HALF * 2 + 1.3, 1.64, 1.0, bevel=.04, rough=.02, tint=.3)
+    for side in (-1, 1):
+        s.block(side * (BRIDGE_HALF + .55), -2.35, 0, .5, .5, .9, bevel=.06, rough=.03, tint=.5)
+    s.done()
+    s = Stone('k_wall')                    # one metre of parapet with its coping
+    s.block(0, 0, 0, .58, .78, 1.0, bevel=.07, rough=.03, tint=.45)
+    s.block(0, .78, 0, .74, .16, 1.04, bevel=.05, rough=.02, tint=.8)
+    s.done()
+    s = Stone('k_lantern')                 # a lantern post: a block whose four windows hold the warm light
+    s.block(0, 0, 0, .8, .62, .8, bevel=.06, rough=.03, tint=.5)
+    s.block(0, .62, 0, .5, .5, .76, bevel=0, rough=0, tint=0, glow=1)
+    s.block(0, .62, 0, .76, .5, .5, bevel=0, rough=0, tint=0, glow=1)
+    for dx, dz in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+        s.block(dx * .3, .62, dz * .3, .2, .5, .2, bevel=.03, rough=.01, tint=.55)
+    s.block(0, 1.12, 0, .92, .18, .92, bevel=.06, rough=.02, tint=.8)
+    s.block(0, 1.3, 0, .5, .14, .5, bevel=.05, rough=.02, tint=.7)
+    s.done()
+    # The bowl a guardian holds out: a wide shallow dish with a carved band, the coals glow. 1 m across.
+    s = Stone('k_bowl')
+    s.drum(0, 0, 0, .16, .08, sides=14, top=.2, bevel=.02, tint=.4)
+    s.drum(0, .08, 0, .26, .2, sides=18, top=.5, bevel=.03, tint=.55)
+    s.drum(0, .28, 0, .5, .07, sides=18, top=.48, bevel=.02, tint=.75)
+    for k in range(12):
+        a = math.tau * k / 12
+        s.block(math.sin(a) * .39, .15, math.cos(a) * .39, .17, .045, .03, yaw=a, roll=.6 * (1 if k % 2 else -1), bevel=.008, rough=0, tint=.9)
+    s.ball(0, .3, 0, .4, detail=2, tint=.1, glow=1)
+    for v in s.bm.verts:
+        if v.co.z > .3:
+            v.co.z = .3 + (v.co.z - .3) * .18
+    s.done()
+    s = Stone('k_rock')
+    s.rock(0, 0, 0, 1, 1, 1, detail=2, rough=.14)
+    s.done(weighted=False)
+
+    # ------------------------------------------------------------ the square: rings of slabs round a carved sun
+    s = Stone('square')
+    s.drum(0, -1.2, 0, SQUARE_R + 1.25, 1.2, sides=72, bevel=.12, rough=0, tint=.3)
+    rings = [(0, 3.2, 1), (3.2, 5.6, 14), (5.6, 8.1, 22), (8.1, 10.6, 30), (10.6, 13.0, 38), (13.0, SQUARE_R + 1.2, 48)]
+    for r0, r1, n in rings:
+        if n == 1:
+            s.drum(0, -.14, 0, r1 - .04, .14, sides=40, bevel=.04, rough=0, tint=.2)
+            continue
+        for k in range(n):
+            a0, a1 = math.tau * k / n, math.tau * (k + 1) / n
+            a, r = (a0 + a1) / 2 + (.5 / n if n % 4 else 0), (r0 + r1) / 2
+            s.block(math.sin(a) * r, -.12, -math.cos(a) * r, r * (a1 - a0) - .07, .12, r1 - r0 - .07, yaw=-a, bevel=.04, rough=.018, tint=.25 + R.random() * .5)
+    s.sun((0, .01, 0), (0, 1, 0), 2.9, depth=.05, up=(0, 0, -1))
+    s.ring((0, .01, 0), (0, 1, 0), 6.8, 7.15, .035, glow=0, tint=.8, n=80)
+    # The parapet round it, open to the bridge, the stair, and the bay where the guardian kneels; lanterns in it.
+    n = 64
+    for k in range(n):
+        a = math.tau * (k + .5) / n
+        if abs(a - math.pi) < .31 or a < .38 or a > math.tau - .38 or abs(a - GUARDIAN) < .2:
+            continue
+        x, z = ring_at(a, SQUARE_R + .55)
+        if k % 6 == 3:
+            s.block(x, 0, z, .8, .62, .8, yaw=-a, bevel=.06, rough=.03, tint=.5)
+            s.block(x, .62, z, .52, .5, .52, yaw=-a, bevel=0, rough=0, tint=0, glow=1)
+            s.block(x, 1.12, z, .92, .18, .92, yaw=-a, bevel=.06, rough=.02, tint=.8)
+            s.block(x, 1.3, z, .5, .14, .5, yaw=-a, bevel=.05, rough=.02, tint=.7)
+        else:
+            w = math.tau * (SQUARE_R + .55) / n + .02
+            s.block(x, 0, z, w, .78, .58, yaw=-a, bevel=.07, rough=.03, tint=.45)
+            s.block(x, .78, z, w + .04, .16, .74, yaw=-a, bevel=.05, rough=.02, tint=.8)
+    # The guardian's bay: a ledge out over the drop where it kneels.
+    gx, gz = ring_at(GUARDIAN, SQUARE_R + 2.8)
+    s.block(gx, -1.4, gz, 6.4, 1.4, 6.4, yaw=-GUARDIAN, bevel=.12, rough=.02, tint=.35)
+    s.done()
+
+    # ------------------------------------------------------------ the stair up to the court, and the court
+    s = Stone('court')
+    steps = 20
+    tread = (STAIR_FROM - STAIR_TO) / steps
+    for i in range(steps):
+        top = (i + .5) * RISE / steps + .2
+        z = STAIR_FROM - (i + .5) * tread
+        for k, w in enumerate((3.4, 3.2, 3.4)):
+            x = -STAIR_HALF + sum((3.4, 3.2, 3.4)[:k]) + w / 2
+            s.block(x, top - 1.4, z, w - .05, 1.4, tread + .03, bevel=.05, rough=.02, tint=.3 + .15 * k)
+    for side in (-1, 1):                 # the stair's side walls, stepped with it, with a lantern at the top
+        for i in range(steps):
+            top = (i + .5) * RISE / steps + .2
+            s.block(side * (STAIR_HALF + .35), top - 1.6, STAIR_FROM - (i + .5) * tread, .7, 2.5, tread + .02, bevel=.06, rough=.03, tint=.45)
+        for i in range(0, steps, 5):         # lanterns climb with the stair
+            top = (i + .5) * RISE / steps + .2
+            z = STAIR_FROM - (i + .5) * tread
+            s.block(side * (STAIR_HALF + .35), top + .9, z, .8, .62, .8, bevel=.06, rough=.03, tint=.5)
+            s.block(side * (STAIR_HALF + .35), top + 1.52, z, .52, .5, .52, bevel=0, rough=0, tint=0, glow=1)
+            s.block(side * (STAIR_HALF + .35), top + 2.02, z, .92, .18, .92, bevel=.06, rough=.02, tint=.8)
+    # The stair's body: masonry under the steps, down into the rock.
+    s.block(0, -10, (STAIR_FROM + STAIR_TO) / 2, 2 * STAIR_HALF + 1.4, RISE / 2 + 9.5, STAIR_FROM - STAIR_TO - 2, bevel=.12, rough=.02, tint=.3)
+    # The court's floor: a block of masonry, flagstones in rows, a ring carved before the door.
+    s.block(0, RISE - 8, (COURT_SOUTH + COURT_NORTH) / 2, COURT_HALF * 2 + 1.4, 8, COURT_SOUTH - COURT_NORTH + 1, bevel=.1, rough=0, tint=.3)
+    z = COURT_SOUTH
+    row = 0
+    while z > COURT_NORTH:
+        d = min(1.5, z - COURT_NORTH)
+        x = -COURT_HALF - .7 + (.8 if row % 2 else 0)
+        if row % 2:
+            s.block(-COURT_HALF - .3, RISE - .12, z - d / 2, .78, .12, d - .06, bevel=.03, rough=.015)
+        while x < COURT_HALF + .7:
+            w = min(1.6, COURT_HALF + .7 - x)
+            s.block(x + w / 2, RISE - .12, z - d / 2, w - .06, .12, d - .06, bevel=.035, rough=.018, tint=.25 + R.random() * .5)
+            x += w
+        z -= d
+        row += 1
+    s.ring((0, RISE + .01, COURT_NORTH + 5.5), (0, 1, 0), 4.2, 4.55, .035, glow=0, tint=.8, n=60)
+    s.sun((0, RISE + .01, COURT_NORTH + 5.5), (0, 1, 0), 3.6, depth=.04, up=(0, 0, -1))
+    for side in (-1, 1):                 # the court's parapet, with lanterns at its corners
+        for k in range(int(COURT_SOUTH - COURT_NORTH)):
+            zz = COURT_SOUTH - k - .5
+            if k in (0, 11) or k == int(COURT_SOUTH - COURT_NORTH) - 1:
+                s.block(side * (COURT_HALF + .45), RISE, zz, .8, .62, .8, bevel=.06, rough=.03, tint=.5)
+                s.block(side * (COURT_HALF + .45), RISE + .62, zz, .52, .5, .52, bevel=0, rough=0, tint=0, glow=1)
+                s.block(side * (COURT_HALF + .45), RISE + 1.12, zz, .92, .18, .92, bevel=.06, rough=.02, tint=.8)
+            else:
+                s.block(side * (COURT_HALF + .45), RISE, zz, .58, .78, 1.0, bevel=.07, rough=.03, tint=.45)
+                s.block(side * (COURT_HALF + .45), RISE + .78, zz, .74, .16, 1.04, bevel=.05, rough=.02, tint=.8)
+        for k in range(int(COURT_HALF - STAIR_HALF - .5)):
+            xx = side * (STAIR_HALF + 1.2 + k)
+            s.block(xx, RISE, COURT_SOUTH + .45, 1.0, .78, .58, bevel=.07, rough=.03, tint=.45)
+            s.block(xx, RISE + .78, COURT_SOUTH + .45, 1.04, .16, .74, bevel=.05, rough=.02, tint=.8)
+        # Two great braziers flank the door: the temple's own gold fire.
+        bx = side * 5.2
+        s.drum(bx, RISE, COURT_NORTH + 1.6, .9, .4, sides=12, top=.75, tint=.3)
+        s.drum(bx, RISE + .4, COURT_NORTH + 1.6, .45, 1.5, sides=10, flutes=True, tint=.4)
+        s.drum(bx, RISE + 1.9, COURT_NORTH + 1.6, 1.3, .45, sides=14, top=1.45, tint=.6)
+        s.ball(bx, RISE + 2.35, COURT_NORTH + 1.6, .95, detail=2, tint=.1, glow=1)
+    for v in s.bm.verts:                   # only the top of the brazier coals shows over the rim
+        if v.co.z > RISE + 2.36 and abs(abs(v.co.x) - 5.2) < 1.2 and v.co.y > -COURT_NORTH - 3:
+            v.co.z = RISE + 2.36 + (v.co.z - RISE - 2.36) * .25
+    s.done()
+
+    # ------------------------------------------------------------ the temple: a stepped face, an arcade on each side,
+    # two towers whose windows burn, a great round window over the door and a dome behind
+    s = Stone('temple')
+    y0, face = RISE, COURT_NORTH - .5
+    # The face round the door: a stepped plinth, big courses, two carved bands.
+    for side in (-1, 1):
+        x_in, x_out = side * (DOOR_W / 2 + 1.4), side * 9
+        for k in range(3):
+            a, b = sorted((x_in + side * k * .35, x_out + side * .4))
+            s.block((a + b) / 2, y0 - .05 + k * .35, face + .9 - k * .4, b - a, .38, 1.0, bevel=.06, rough=.02, tint=.45)
+        s.wall(x_in, face - 1, x_out, face - 1, lambda t: y0 + 15, thick=2.2, foot=y0 + 1.0, long=2.6, course=1.5)
+        for band in (5.6, 10.8):
+            a, b = sorted((x_in, x_out))
+            s.block((a + b) / 2, y0 + band, face + .25, b - a, .5, .5, bevel=.08, rough=.01, tint=.85)
+        for k in range(2):           # buttresses with burning slits between them
+            x = side * (4.6 + k * 3.6)
+            s.block(x, y0, face + .3, 1.4, 13.2 - k * 1.8, 1.6, bevel=.14, rough=.04, tint=.5)
+            s.block(x, y0 + 13.2 - k * 1.8, face + .3, 1.8, .5, 2, bevel=.1, rough=.02, tint=.85)
+        s.block(side * 6.4, y0 + 3.2, face - .02, .7, 5.4, .3, bevel=0, rough=0, tint=0, glow=1)
+        s.block(side * 6.4, y0 + 2.8, face + .25, 1.3, .4, .6, bevel=.05, rough=.01, tint=.7)
+    # The door: three frames stepping back into the wall, a lintel; above it the round window, the sun of the island.
+    for k in range(3):
+        w, h = DOOR_W + 2.6 - k * .9, DOOR_H + 1.2 - k * .45
+        for side in (-1, 1):
+            s.block(side * (w / 2 - .35), y0, face + .6 - k * .7, .7, h, .75, bevel=.08, rough=.02, tint=.75 - k * .15)
+        s.block(0, y0 + h, face + .6 - k * .7, w + .2, .7, .75, bevel=.08, rough=.02, tint=.8 - k * .15)
+    s.block(0, y0 + DOOR_H + 1.9, face - .6, DOOR_W + 6.4, 6.4, 1.2, bevel=.1, rough=.02, tint=.5)
+    s.ring((0, y0 + DOOR_H + 5.2, face + .05), (0, 0, 1), 2.1, 2.7, .35, glow=0, tint=.85)
+    s.ring((0, y0 + DOOR_H + 5.2, face - .2), (0, 0, 1), 0, 2.1, .05, glow=1, tint=0)
+    for k in range(8):
+        a = math.tau * k / 8
+        s.block(math.sin(a) * 1.1, y0 + DOOR_H + 5.2 + math.cos(a) * 1.1 - .1, face - .1, .22, .22, .4, bevel=.02, rough=0, tint=.7)
+    s.block(0, y0 + 15, face - 1, 19.5, 1.1, 2.8, bevel=.14, rough=.03, tint=.8)
+    s.block(0, y0 + 16.1, face - 1.6, 12, 3.4, 2.2, bevel=.12, rough=.02, tint=.5)
+    s.block(0, y0 + 19.5, face - 1.6, 13, .7, 2.6, bevel=.1, rough=.02, tint=.8)
+    # The dark inside of the door, deep behind the frames.
+    s.block(0, y0, face - 2.4, DOOR_W + .4, DOOR_H + .2, .3, bevel=0, rough=0, tint=0)
+    # Arcades: lower wings set back on each side, their arches lit from within.
+    for side in (-1, 1):
+        for k in range(4):
+            x = side * (10.8 + k * 3.4)
+            s.block(x - side * 1.55, y0, face - 3, .9, 7.4, 1.6, bevel=.08, rough=.03, tint=.5)
+            s.arch(x, face - 3, y0 + 4.6, 1.15, 1.4, .55, n=7)
+            s.block(x, y0, face - 3.9, 2.3, 5.9, .3, bevel=0, rough=0, tint=0, glow=1)
+        s.block(side * 22.3, y0, face - 3, .9, 7.4, 1.6, bevel=.08, rough=.03, tint=.5)
+        s.block(side * 16.6, y0 + 7.4, face - 3, 13, .6, 2.2, bevel=.08, rough=.02, tint=.8)
+        s.block(side * 16.6, y0 + 8, face - 4.6, 12.6, 2.4, 4, bevel=.1, rough=.03, tint=.4)
+        s.block(side * 16.6, y0 - 4, face - 4.6, 13.6, 4, 5.4, bevel=.1, rough=.03, tint=.35)
+    # The towers: tall drums with burning slits and a lantern at the top that holds the light.
+    for side in (-1, 1):
+        tx, tz = side * 11.6, face - 7
+        s.drum(tx, y0, tz, 3.2, 2, sides=16, bevel=.12, tint=.3)
+        s.drum(tx, y0 + 2, tz, 2.7, 22, sides=16, top=2.35, bevel=.1, tint=.4)
+        for lvl in (6, 12.5, 19):
+            s.block(tx, y0 + lvl, tz + 2.45, .55, 3.2, .3, bevel=0, rough=0, tint=0, glow=1)
+        s.drum(tx, y0 + 24, tz, 2.9, .8, sides=16, bevel=.1, tint=.8)
+        s.drum(tx, y0 + 24.8, tz, 2.1, 4.2, sides=12, top=1.9, bevel=.08, tint=.5)
+        for k in range(4):
+            a = math.tau * k / 4 + math.pi / 4 + .3
+            s.block(tx + math.sin(a) * 1.95, y0 + 25.3, tz + math.cos(a) * 1.95, .8, 2.8, .3, yaw=a, bevel=0, rough=0, tint=0, glow=1)
+        s.drum(tx, y0 + 29, tz, 2.5, .5, sides=12, bevel=.08, tint=.8)
+        s.drum(tx, y0 + 29.5, tz, 1.25, 4.4, sides=8, top=.05, bevel=.02, tint=.6)
+    # The hall behind and its dome.
+    s.block(0, y0, face - 14, 22, 18, 16, bevel=.16, rough=.04, tint=.35)
+    s.drum(0, y0 + 18, face - 15, 9.6, 6, sides=28, bevel=.14, tint=.4)
+    for k in range(12):
+        a = math.tau * k / 12
+        s.block(math.sin(a) * 9.62, y0 + 19.2, face - 15 + math.cos(a) * 9.62, .6, 3.4, .3, yaw=a, bevel=0, rough=0, tint=0, glow=1)
+    s.drum(0, y0 + 24, face - 15, 10.1, .8, sides=28, bevel=.12, tint=.8)
+    s.ball(0, y0 + 24.8, face - 15, 8.8, detail=3, tint=.5, glow=0)
+    s.drum(0, y0 + 32.8, face - 15, 1.5, 3, sides=10, bevel=.06, tint=.8)
+    s.block(0, y0 + 33.3, face - 15, 2.2, 1.6, 2.2, bevel=0, rough=0, tint=0, glow=1)
+    s.done()
+
+    # ------------------------------------------------------------ piers, plinths and the rock under everything
+    s = Stone('piers')
+    # Under the square: its masonry cone, a ring of corbels, then rock down into the clouds.
+    s.drum(0, -9, 0, SQUARE_R - 1.5, 7.8, sides=48, top=SQUARE_R + 1.1, bevel=.1, rough=0, tint=.35)
+    for k in range(40):
+        a = math.tau * k / 40
+        x, z = ring_at(a, SQUARE_R + .7)
+        s.block(x, -2.4, z, .7, 1.2, .9, yaw=-a, bevel=.06, rough=.03, tint=.5)
+    for k in range(14):
+        a = math.tau * k / 14 + R.uniform(-.1, .1)
+        x, z = ring_at(a, R.uniform(7, 12))
+        s.rock(x, -16 - R.uniform(0, 6), z, R.uniform(5, 8), R.uniform(8, 12), R.uniform(5, 8), detail=3, rough=.2)
+    # The bridge's piers: a column under every pair of guardians, a cross beam that carries their plinths.
+    for z in BRIDGE_PAIRS + [BRIDGE_SOUTH - 1.5]:
+        s.drum(0, CLOUDS - 4, z, 3.2, -CLOUDS + 1.6, sides=16, top=2.5, bevel=.1, rough=.03, tint=.35)
+        s.block(0, -3.8, z, 2 * (BRIDGE_HALF + 1.2), 1.6, 3.4, bevel=.1, rough=.02, tint=.4)
+        s.block(0, -2.6, z, 2 * (BRIDGE_HALF + .8), .6, 2.6, bevel=.06, rough=.02, tint=.5)
+        if z in BRIDGE_PAIRS:
+            for side in (-1, 1):
+                s.block(side * 7.4, -2.6, z, 5.4, 1, 2.6, bevel=.08, rough=.02, tint=.4)
+                s.block(side * 9.6, -1.5, z, 6, 1.5, 6.4, bevel=.12, rough=.02, tint=.35)
+                s.drum(side * 9.6, CLOUDS - 4, z, 2.4, -CLOUDS + 2.5, sides=12, top=1.8, bevel=.1, rough=.03, tint=.3)
+        for side in (-1, 1):
+            s.rock(side * R.uniform(.5, 2), CLOUDS + R.uniform(-1, 3), z + R.uniform(-1.5, 1.5), R.uniform(4, 6), R.uniform(4, 7), R.uniform(4, 6), detail=3, rough=.2)
+    # The plinths round the square, on brackets out of its cone.
+    for a in SQUARE_STATUES:
+        x, z = ring_at(a, SQUARE_R + 6.2)
+        s.block(x, -1.5, z, 6.4, 1.5, 6.4, yaw=-a, bevel=.12, rough=.02, tint=.35)
+        mx, mz = ring_at(a, SQUARE_R + 2.6)
+        s.block(mx, -2.4, mz, 2.8, 1.6, 5.6, yaw=-a, bevel=.08, rough=.02, tint=.4)
+        s.drum(x, CLOUDS - 6, z, 2.6, -CLOUDS + 4.5, sides=12, top=2, bevel=.1, rough=.03, tint=.3)
+    gx, gz = ring_at(GUARDIAN, SQUARE_R + 2.8)
+    s.drum(gx, CLOUDS - 6, gz, 2.6, -CLOUDS + 4.6, sides=12, top=2.2, bevel=.1, rough=.03, tint=.3)
+    # The beacons: a spur of rock out of the clouds for each, a plinth and a great bowl on top.
+    for px, pz in PILLARS:
+        for k in range(5):
+            s.rock(px + R.uniform(-2, 2), CLOUDS - 6 + k * 6.5, pz + R.uniform(-2, 2), 6.5 - k * .8, 5.5, 6.5 - k * .8, detail=3, rough=.18)
+        s.drum(px, PILLAR_Y - 2.4, pz, 3.2, 2.4, sides=14, top=2.8, bevel=.1, tint=.4)
+        s.drum(px, PILLAR_Y, pz, 1.2, 1.2, sides=12, top=.8, bevel=.06, tint=.5)
+        s.drum(px, PILLAR_Y + 1.2, pz, 2.6, .7, sides=16, top=3, bevel=.06, tint=.7)
+        s.ball(px, PILLAR_Y + 1.9, pz, 2.4, detail=2, tint=.1, glow=1)
+    for v in s.bm.verts:
+        for px, pz in PILLARS:
+            if abs(v.co.x - px) < 3 and abs(-v.co.y - pz) < 3 and v.co.z > PILLAR_Y + 1.9:
+                v.co.z = PILLAR_Y + 1.9 + (v.co.z - PILLAR_Y - 1.9) * .2
+    s.done(weighted=False)
+
+    # The mountain that carries the court and the temple: broad rock under it, crags behind it.
+    s = Stone('mountain')
+    for k in range(26):                    # under the court and beside the stair, rising to them
+        x = R.choice((-1, 1)) * R.uniform(6, COURT_HALF + 6)
+        z = R.uniform(COURT_NORTH - 6, STAIR_FROM - 2)
+        top = RISE * min(1, max(0, (STAIR_FROM - z) / (STAIR_FROM - STAIR_TO))) - 1.5
+        s.rock(x, top - R.uniform(4, 10), z, R.uniform(5, 9), R.uniform(8, 13), R.uniform(5, 9), detail=3, rough=.2)
+    for k in range(10):
+        s.rock(R.uniform(-12, 12), R.uniform(-22, -12), R.uniform(COURT_NORTH, STAIR_FROM), R.uniform(8, 12), R.uniform(9, 13), R.uniform(8, 12), detail=3, rough=.2)
+    for side in (-1, 1):                   # shoulders round the wings
+        for k in range(6):
+            s.rock(side * R.uniform(22, 38), R.uniform(-14, 2), R.uniform(-58, -26), R.uniform(7, 11), R.uniform(10, 18), R.uniform(7, 11), detail=3, rough=.2)
+    for k in range(16):                    # the crags behind: they rise higher the farther they stand
+        x = R.uniform(-48, 48)
+        z = R.uniform(-62, -95)
+        tall = 26 + (1 - abs(x) / 48) * 26 + R.uniform(-6, 6)
+        s.rock(x, tall * .15 - 18, z, R.uniform(7, 12), tall, R.uniform(7, 12), detail=3, rough=.18)
+    s.done(weighted=False)
+
+    # ------------------------------------------------------------ occlusion into the vertex colour, then out
+    material = bpy.data.materials.new('stone')
+    for thing in made:
+        thing.data.materials.append(material)
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = 32
+    scene.world = bpy.data.worlds.new('w')
+    scene.world.light_settings.distance = 2.4
+    for thing in made:
+        for other in made:
+            other.hide_render = other is not thing and other.name.startswith('k_')
+        if thing.name.startswith('k_'):
+            for other in made:
+                other.hide_render = other is not thing
+        colors = thing.data.color_attributes['Color'].data
+        old = [tuple(c.color) for c in colors]
+        bpy.ops.object.select_all(action='DESELECT')
+        thing.select_set(True)
+        bpy.context.view_layer.objects.active = thing
+        bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+        colors = thing.data.color_attributes['Color'].data
+        for slot, was in zip(colors, old):
+            slot.color = (slot.color[0], was[1], was[2], 1)
+    for thing in made:
+        thing.hide_render = False
+        thing.data.materials.clear()
+    bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_yup=True, export_normals=True, export_texcoords=False,
+                              export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
+    tris = {t.name: sum(len(p.vertices) - 2 for p in t.data.polygons) for t in made}
+    print('TRIANGLES', sum(tris.values()), tris)
+
+
+# ---------------------------------------------------------------- the guardian statue
+STATUE_TALL = 10.4                      # standing; kneeling it is about 7.6 m
+NEAR, FAR, RIGGED = 9000, 2400, 14000   # triangles of the near and far still copies and of the rigged one
+# The kneel, as directions in the model's own space (Tripo: up +Z, forward -X, its left -Y): the right knee on the
+# stone, the left foot forward, the back straight, the head bowed, both hands holding the bowl out before the chest.
+KNEEL = [
+    ('mixamorig:RightUpLeg', (.06, .02, -1)), ('mixamorig:RightLeg', (1, 0, -.08)), ('mixamorig:RightFoot', (.55, 0, -.85)),
+    ('mixamorig:LeftUpLeg', (-1, -.08, .1)), ('mixamorig:LeftLeg', (.05, 0, -1)), ('mixamorig:LeftFoot', (-1, 0, -.15)),
+    ('mixamorig:Spine', (-.12, 0, 1)), ('mixamorig:Spine1', (-.1, 0, 1)), ('mixamorig:Spine2', (-.08, 0, 1)),
+    ('mixamorig:Neck', (-.3, 0, 1)), ('mixamorig:Head', (-.62, 0, 1)),
+    ('mixamorig:LeftArm', (-.38, -.22, -.9)), ('mixamorig:LeftForeArm', (-.9, .42, .22)), ('mixamorig:LeftHand', (-.75, .45, -.1)),
+    ('mixamorig:RightArm', (-.38, .22, -.9)), ('mixamorig:RightForeArm', (-.9, -.42, .22)), ('mixamorig:RightHand', (-.75, -.45, -.1)),
+]
+
+
+def build_guardian(source, out):
+    import bmesh
+    from mathutils import Matrix, Vector
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=source)
+    rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+    body = next(o for o in bpy.data.objects if o.type == 'MESH' and o.parent is rig)
+    for o in list(bpy.data.objects):
+        if o not in (rig, body):
+            bpy.data.objects.remove(o)
+    # Stand it on the origin, facing game south (+z: Blender -Y), STATUE_TALL high.
+    low = min((body.matrix_world @ v.co).z for v in body.data.vertices)
+    high = max((body.matrix_world @ v.co).z for v in body.data.vertices)
+    hips = rig.data.bones['mixamorig:Hips'].head_local
+    k = STATUE_TALL / (high - low)
+    rig.matrix_world = Matrix.Rotation(math.pi / 2, 4, 'Z') @ Matrix.Diagonal((k, k, k, 1)) @ Matrix.Translation((-hips.x, -hips.y, -low)) @ rig.matrix_world
+    bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action='DESELECT')
+    rig.select_set(True)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    body.data.materials.clear()
+    for layer in list(body.data.uv_layers):
+        body.data.uv_layers.remove(layer)
+    # The rigged copy stays light: fewer triangles, weights kept.
+    decimate(body, RIGGED)
+
+    # The kneel: each bone turned so it points where KNEEL says (in the model's space, now turned to face -Y).
+    turn = Matrix.Rotation(math.pi / 2, 3, 'Z')
+    pose = rig.pose.bones
+    hip = pose['mixamorig:Hips']
+    drop = (hip.head.z - .262 * STATUE_TALL / 1.0)
+    hip.matrix = Matrix.Translation((0, 0, -drop)) @ hip.matrix
+    bpy.context.view_layer.update()
+    for name, direction in KNEEL:
+        pb = pose[name]
+        want = (turn @ Vector(direction)).normalized()
+        now = (pb.matrix.to_3x3() @ Vector((0, 1, 0))).normalized()
+        spin = now.rotation_difference(want).to_matrix()
+        pb.matrix = Matrix.Translation(pb.matrix.translation) @ (spin @ pb.matrix.to_3x3()).to_4x4()
+        bpy.context.view_layer.update()
+    for pb in pose:
+        pb.keyframe_insert('location', frame=1)
+        pb.keyframe_insert('rotation_quaternion', frame=1)
+        pb.keyframe_insert('scale', frame=1)
+    rig.animation_data.action.name = 'Kneel'
+    # The still copies: the kneel applied, then made light; where the bowl sits between the hands.
+    hands = [(rig.matrix_world @ pose[n].head) for n in ('mixamorig:LeftHand', 'mixamorig:RightHand')]
+    bowl_at = (hands[0] + hands[1]) / 2 + Vector((0, -.05 * STATUE_TALL / 10, -.02 * STATUE_TALL))
+    stills = []
+    for name, faces in (('statue_near', NEAR), ('statue_far', FAR)):
+        copy = body.copy()
+        copy.data = body.data.copy()
+        copy.name = copy.data.name = name
+        bpy.context.scene.collection.objects.link(copy)
+        bpy.context.view_layer.objects.active = copy
+        bpy.ops.object.select_all(action='DESELECT')
+        copy.select_set(True)
+        for m in list(copy.modifiers):
+            if m.type == 'ARMATURE':
+                bpy.ops.object.modifier_apply(modifier=m.name)
+        copy.parent = None
+        copy.vertex_groups.clear()
+        decimate(copy, faces)
+        stills.append(copy)
+    # The knee and the toes rest on the stone: lift the kneel so the lowest point is the floor.
+    lowest = min(v.co.z for v in stills[0].data.vertices)
+    for thing in stills:
+        thing.data.transform(Matrix.Translation((0, 0, -lowest)))
+    bowl_at.z -= lowest
+    hip.matrix = Matrix.Translation((0, 0, -lowest)) @ hip.matrix
+    bpy.context.view_layer.update()
+    hip.keyframe_insert('location', frame=1)
+    print('KNEEL tall', max(v.co.z for v in stills[0].data.vertices), 'bowl', tuple(bowl_at))
+    bowl = bpy.data.objects.new('bowl', None)
+    bowl.location = bowl_at
+    bpy.context.scene.collection.objects.link(bowl)
+    # Stone colour for every copy: R occlusion, G a tint, B no glow; occlusion baked on the kneeling one.
+    for thing in stills + [body]:
+        mesh = thing.data
+        while mesh.color_attributes:
+            mesh.color_attributes.remove(mesh.color_attributes[0])
+        attribute = mesh.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
+        mesh.color_attributes.active_color_index = 0
+        mesh.color_attributes.render_color_index = 0
+        for slot in attribute.data:
+            slot.color = (1, .12, 0, 1)
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = 48
+    scene.world = bpy.data.worlds.new('w')
+    scene.world.light_settings.distance = 1.4
+    material = bpy.data.materials.new('stone')
+    for thing in stills + [body]:
+        thing.data.materials.append(material)
+    for thing in stills:
+        for other in stills + [body]:
+            other.hide_render = other is not thing
+        bpy.ops.object.select_all(action='DESELECT')
+        thing.select_set(True)
+        bpy.context.view_layer.objects.active = thing
+        bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+        for slot in thing.data.color_attributes['Color'].data:
+            slot.color = (slot.color[0], .12, 0, 1)
+    for thing in stills + [body]:
+        thing.hide_render = False
+        thing.data.materials.clear()
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_normals=True, export_texcoords=False,
+                              export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=False,
+                              export_animations=True, export_animation_mode='ACTIONS', export_skins=True, export_morph=False)
+    print('TRIANGLES', {t.name: len(t.data.polygons) for t in stills + [body]})
+
+
+def decimate(thing, faces):
+    now = sum(len(p.vertices) - 2 for p in thing.data.polygons)
+    if now <= faces:
+        return
+    bpy.context.view_layer.objects.active = thing
+    bpy.ops.object.select_all(action='DESELECT')
+    thing.select_set(True)
+    m = thing.modifiers.new('d', 'DECIMATE')
+    m.ratio = faces / now
+    with bpy.context.temp_override(object=thing):
+        bpy.ops.object.modifier_move_to_index(modifier='d', index=0)
+        bpy.ops.object.modifier_apply(modifier='d')
+
+
+if ARGS[0] == 'guardian':
+    build_guardian(*ARGS[1:])
+else:
+    build_place(ARGS[0])

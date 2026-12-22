@@ -1,6 +1,6 @@
 import { addEnemy, damage, distance } from '../../enemies.js';
 import { changeStep } from '../../script.js';
-import { ground, SQUARE, start } from './land.js';
+import { ground, solids, SQUARE, start } from './land.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
 // colossus, king and fall are short passages until their own work fills them.
@@ -64,7 +64,11 @@ function horde(run, events) {
   }
   if (run.tick < story.waveAt) return;
   if (story.wave < spec.waves.length) startWave(run, story.wave + 1, events);
-  else changeStep(run, 'colossus', events);
+  else {
+    changeStep(run, 'colossus', events);
+    // The guardian rises: its knee is no longer stone in the way (land.js says when it is).
+    run.solids = solids(run);
+  }
 }
 
 function setup(run, step, events) {
@@ -98,7 +102,7 @@ function update(run, events) {
 export const vigil = {
   name: 'vigil', steps, prologue: true, unfinished: true,
   // tells: 'body': the marks of a blow stay in the rules, the picture shows them on the foe and not on the ground.
-  rules: { jump: true, hearts: false, fire: true, push: 1.1, tells: 'body', arsenal: true }, ...ground, start, setup, update,
+  rules: { jump: true, hearts: false, fire: true, push: 1.1, tells: 'body' }, ...ground, solids, start, setup, update,
   // No card can be won here, and nothing of it is saved.
   kept: ({ cards }) => cards.length ? null : {}
 };

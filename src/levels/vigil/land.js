@@ -1,28 +1,84 @@
-import { box, circle, makeGround } from '../../geometry.js';
+import { box, circle, clamp, makeGround } from '../../geometry.js';
 
-// The vigil: a long bridge from the south, a round square over the clouds, the old temple beyond it to the north.
+// The vigil: a long bridge from the south, a round square over the clouds, a stair up to the temple's court to the north.
 // Plane x/z, y up, 1 unit is about 1 m; north is -z. The picture and the camera take their sizes from here.
 export const SQUARE = { x: 0, z: 0, r: 15 };
 // The bridge's box reaches the square's middle, so no corner of it stands loose inside the square.
 export const BRIDGE = { half: 4, south: 74, north: SQUARE.z };
 // Where the bridge leaves the square's edge: its walls and deck start here.
 BRIDGE.foot = SQUARE.z + Math.sqrt(SQUARE.r ** 2 - BRIDGE.half ** 2);
+// Behind the hero the bridge falls once the guardian is up: metre by metre from the square outwards; a stub stays.
+BRIDGE.stub = 4;
+// The stair from the square up to the court: its box also reaches into the square; it climbs from `from` to `to`.
+export const STAIR = { half: 5, from: SQUARE.z - SQUARE.r, to: -33, rise: 9 };
+// The court before the temple, a step above the square; the door is in the middle of its north side.
+export const COURT = { half: 13, south: STAIR.to, north: -45, y: STAIR.rise };
+export const DOOR = { x: 0, z: COURT.north, y: COURT.y, width: 5, tall: 8.4 };
+// Where the clouds lie, far under the stone.
+export const CLOUDS = -26;
 export const SPOTS = {
   bridge: { x: 0, z: 66 },
-  door: { x: 0, z: SQUARE.z - SQUARE.r }
+  door: { x: DOOR.x, z: DOOR.z }
 };
 
-const height = () => 0;
+// The kneeling guardians, each with a bowl of fire. They kneel outside the balustrade on stone of their own and look in.
+// `size` 1 is a statue that kneels 7.6 m high. Along the bridge in pairs; round the square four more.
+export const STATUES = [];
+for (const z of [62, 49, 36, 23]) for (const side of [-1, 1]) STATUES.push({ x: side * 9.6, z, yaw: -side * Math.PI / 2, size: 1, y: 0 });
+for (const angle of [-.62, .62, 2.36, -2.36]) {
+  const r = SQUARE.r + 6.2, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
+  STATUES.push({ x, z, yaw: Math.atan2(SQUARE.x - x, SQUARE.z - z), size: 1.1, y: 0 });
+}
+// The one that wakes: it kneels in a bay of the balustrade, east of the square, one knee and its bowl over the stone.
+// While it kneels that knee is solid; once it is up (the step `colossus` or later) the rules take the stone away.
+export const GUARDIAN = (() => {
+  const angle = Math.PI * .5, r = SQUARE.r + 1.4, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
+  return { name: 'guardian', x, z, yaw: Math.atan2(SQUARE.x - x, SQUARE.z - z), size: 1.15, y: 0,
+    knee: { x: SQUARE.x + Math.sin(angle) * (SQUARE.r - .3), z: SQUARE.z - Math.cos(angle) * (SQUARE.r - .3), r: 1 } };
+})();
+// The four beacons whose pillars of light stand over the island: one for each of the Keeper's powers, in the order
+// the King takes them (run.story.pillars). Each burns on a spur of rock that rises out of the clouds.
+export const PILLARS = [[-44, -30], [44, -30], [-40, 32], [40, 32]].map(([x, z]) => ({ x, z, y: 6 }));
 
-// The square's balustrade and the bridge's walls hold the hero in: an edge here is a wall, not a drop.
-function walk(x, z) {
-  return Math.min(circle(x, z, SQUARE.x, SQUARE.z, SQUARE.r), box(x, z, -BRIDGE.half, BRIDGE.half, BRIDGE.north, BRIDGE.south));
+const AWAKE = new Set(['colossus', 'king', 'fall']);
+export const awake = run => AWAKE.has(run?.stepName);
+
+function height(x, z) {
+  if (z > STAIR.from + 1 || circle(x, z, SQUARE.x, SQUARE.z, SQUARE.r) < 0) return 0;
+  return clamp((STAIR.from - z) / (STAIR.from - STAIR.to), 0, 1) * STAIR.rise;
 }
 
-const hole = () => false;
+// The balustrades of the square, the bridge, the stair and the court hold the hero in: an edge here is a wall.
+function walk(x, z) {
+  return Math.min(
+    circle(x, z, SQUARE.x, SQUARE.z, SQUARE.r),
+    box(x, z, -BRIDGE.half, BRIDGE.half, BRIDGE.north, BRIDGE.south),
+    box(x, z, -STAIR.half, STAIR.half, STAIR.to, SQUARE.z),
+    box(x, z, -COURT.half, COURT.half, COURT.north, COURT.south)
+  );
+}
+
+/** The tick the bridge's metre at z falls, for a run in the step `colossus`; null while it stands for good. */
+export function fallsAt(z, run) {
+  const spec = run.tuning.vigil.collapse, metre = Math.floor(z - BRIDGE.foot - BRIDGE.stub);
+  if (metre < 0) return null;
+  return run.tick - run.stepTick + spec.after + metre * spec.metre;
+}
+
+/** Past the stub the bridge is gone once the guardian is up: in its step metre by metre, after it all at once. */
+function hole(x, z, run) {
+  if (!awake(run) || z < BRIDGE.foot + BRIDGE.stub || Math.abs(x) > BRIDGE.half + .5) return false;
+  if (run.stepName !== 'colossus') return true;
+  return run.tick >= fallsAt(z, run);
+}
+
 const colliders = [];
+// The guardian's knee is solid while it kneels; `solids` is asked again whenever the step changes.
+const knee = { ...GUARDIAN.knee, name: 'statue', id: 'guardian' };
+const solids = run => awake(run) ? [] : [knee];
 
 export const ground = { height, walk, hole, colliders, ...makeGround({ walk, colliders }) };
+export { solids };
 
 const starts = {
   bridge: { ...SPOTS.bridge, fx: 0, fz: -1 },

@@ -404,7 +404,9 @@ function keepSafe(run) {
 }
 
 function backFromFall(run, events) {
-  const { hero } = run, { x, z } = hero.safe, level = levelOf(run);
+  const { hero } = run, level = levelOf(run);
+  // Stone the hero last stood on may have fallen since: then he comes back where the step begins.
+  const { x, z } = level.hole(hero.safe.x, hero.safe.z, run) ? level.start(run.stepName) : hero.safe;
   const y = level.height(x, z);
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false,
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
