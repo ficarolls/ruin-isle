@@ -942,15 +942,17 @@ export function makeEffects() {
         lungeStreak.mesh.visible = lungeStreak.age < 1;
       }
       // The fall from the sky: a streak above him while the hammer drops.
-      const falling = move?.motion === 'plunge' && h.strikePhase === 'windup' && h.vy < 0;
+      const falling = move?.name === 'plunge' && h.strikePhase === 'windup' && h.vy < 0;
+      // Tavi's sword dive: a short trail of sparks off the blade, no column from the sky (that is the hammer's).
+      if (move?.name === 'dive' && h.strikePhase === 'windup' && h.vy < 0 && dt > 0) {
+        for (let i = 0; i < 2; i++) bits.add('spark', hero.x + rand(-.2, .2), hero.y + rand(.4, 1.4) * tall, hero.z + rand(-.2, .2), { vy: rand(2, 4), size: rand(.06, .12), life: rand(.15, .3), color: GOLD, drag: 3 });
+      }
       if (falling) {
         fallStreak.age = 0;
         fallStreak.mesh.visible = true;
         fallStreak.mesh.position.set(hero.x, hero.y + 1.1 * tall, hero.z);
         fallStreak.mesh.rotation.set(-Math.PI / 2, 0, 0);
-        // Tavi's sword dive is a short trail of light; the column from the sky is the hammer's.
-        if (move.name === 'dive') fallStreak.mesh.scale.set(.3, .3, 2.2);
-        else fallStreak.mesh.scale.set(.7, .7, 7);
+        fallStreak.mesh.scale.set(.7, .7, 7);
         fallStreak.uniforms.uHead.value = 1;
       } else if (fallStreak.mesh.visible) {
         fallStreak.age += dt / .18;
