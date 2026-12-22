@@ -2,8 +2,8 @@
 | lane | thread | branch | PR target | state | waits for |
 |---|---|---|---|---|---|
 | isle-ground | mcp:launch:59c12efb3a7397aeb9e70ff2cca5e97974cd5575d3983a0225260629a2c24bd0 | game/isle-ground | game/four-fires | PR #53, gates next | nothing |
-| isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | started: Stone Watcher first | nothing |
-| isle-powers | mcp:launch:bb3b5050049a8d5516d39c020a5a14ee768dd2f11b9bff44c7c9a566e06d6ce6 | game/isle-powers | game/isle-ground | implementing on 90bce54 | nothing |
+| isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | PR #55, Watcher done, nine to go | nothing |
+| isle-powers | mcp:launch:bb3b5050049a8d5516d39c020a5a14ee768dd2f11b9bff44c7c9a566e06d6ce6 | game/isle-powers | game/isle-ground | PR #54, views next | nothing |
 | isle-toys | mcp:launch:93feb6ea2e63249e40582aa7bacc5e8d8322a2090ca6adb1f7c4538c128ae0d2 | game/isle-toys | game/isle-powers | parked | go: isle-powers implementation head |
 | isle-talk | mcp:launch:6bb580ffdb1b5f1547e2dd8ed85093f4a08bb7f74b8254a9996620160d6b4506 | game/isle-talk | game/isle-toys | parked | go: isle-toys head and the prologue's story |
 | isle-meadow | mcp:launch:269d224e21e1688e7cc673590c1619adf1f2d584e580eb0fb04c9ed616c8fb62 | game/isle-meadow | game/isle-talk | parked | go: slices 1-5 and the whole prologue |
@@ -20,3 +20,8 @@ Notes
 - 2026-12-22T12:48Z isle-cast: Watcher views and Tripo model done, rig running; Tripo 60/870 (60 of 2070 for the run).
 - 2026-12-22T13:01Z isle-powers 8bb581f: rules core in (blows, harm, guardian, footing, trial guardian: careful 20/20, masher 0/20, skilled 9/20). For duels: enemies.js edits alone in 7eb2cef; boolean mark.low is now read by lowBlow().
 - 2026-12-22T13:29Z isle-ground d4cd362, PR #53, 263 tests, fights clean; told to merge 6b8f64f, then gates; bench border still open. isle-powers told to restack onto d4cd362 and to name a head for toys.
+- 2026-12-22T13:31Z isle-powers 861a927, PR #54, rules+gifts+sounds+harness, 27 tests. Asked: why skilled went 9/20 -> 60/60, tune the bot's misses, show a guardian tuned to 45-70 %. isle-toys starts when ground has closed (free slot) on the head powers names.
+- 2026-12-22T13:38Z isle-powers a2a9647 on d4cd362, 290 tests. Settled: footing.js owns foes standing/falling, powers deletes ground's foesFall, routes fall harm through harm(), sets rules.tells body on the isle.
+- 2026-12-22T14:01Z isle-ground 052a16f: Code Review ran: 3 native + codex; border bench Steady, longest 17.7 ms, 20 draws, 64.6k tris, 39 MB. Live Test next. Four height findings passed to isle-powers.
+- 2026-12-22T14:04Z isle-powers 52a66d2 in gates. Driver's critique of the look sent: counter flash hides the moment, sword hidden from behind, hard halo, spear through the cloak.
+- 2026-12-22T14:12Z isle-cast 245a9b6, PR #55: Stone Watcher end to end (18 clips, 14 780 tris, 1.26 MB, 60 credits). Shown to the author. Asked: stone colour, round sad eyes, 5.4 m, fluted column. Goes on with the other nine. Task 2.0 added at 8543a15.
