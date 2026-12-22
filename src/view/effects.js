@@ -538,7 +538,9 @@ export function makeEffects() {
         // A blow whose power was taken ends with nothing drawn after it.
         case 'dropped':
           if (trail.arc) trail.arc.mesh.visible = false;
+          heavy.mesh.visible = lungeStreak.mesh.visible = fallStreak.mesh.visible = false;
           trail.arc = trail.move = null;
+          blowHits = 0;
           break;
         case 'swing': {
           if (e.move) { blowHits = 0; this.keeperBlow(e, y, run); break; }
@@ -586,7 +588,11 @@ export function makeEffects() {
           break;
         }
         case 'kill':
-          if (blowHits > CROWD_SPRAY && run.hero.move) { dust(e.x, y + .3, e.z, 3, 2, .5, DUST); break; }
+          if (run.hero.state === 'strike' && run.hero.move) {
+            // The Dawn's ash is its kills' end; a crowd blow past its first foes leaves a small puff.
+            if (run.hero.move.name === 'dawn') break;
+            if (blowHits > CROWD_SPRAY) { dust(e.x, y + .3, e.z, 3, 2, .5, DUST); break; }
+          }
           if (CROWD.includes(e.enemyType)) {
             dust(e.x, y + .6, e.z, 6, 1.5, .45, ASH);
             burst(4, a => bits.add('spark', e.x, y + .9, e.z, { vx: Math.cos(a) * .8, vy: rand(1.2, 2.6), vz: Math.sin(a) * .8, size: rand(.07, .16), life: rand(.5, 1), color: [.75, .4, 1.3], fall: 1.5, drag: 1.4 }));

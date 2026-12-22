@@ -1,5 +1,5 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
-import { dawnReady } from '../arsenal.js';
+import { chain, dawnReady } from '../arsenal.js';
 import { seeded } from '../cards.js';
 import { clearRay, distance, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
@@ -117,7 +117,7 @@ function rush(run, enemy, memory, style) {
   if (style === 'dasher') {
     const free = hero.state === 'move' && !hero.air && !hero.dashCooldown &&
       !run.buffer.strike && !run.buffer.jump && !run.buttons.dash;
-    const finishing = hero.state === 'strike' && (hero.move ? hero.move.last : hero.strikeIndex === 2);
+    const finishing = hero.state === 'strike' && (hero.move ? hero.strikeIndex >= chain(run).length - 1 : hero.strikeIndex === 2);
     return gap > reach + 3 ? { ...move, run: true } : { ...move, strike: pulse && !finishing, dash: free };
   }
   if (style === 'circler') {

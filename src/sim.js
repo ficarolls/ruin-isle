@@ -472,7 +472,8 @@ function moveContact(run, firstActive, events) {
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: hero.strikeIndex, move: move.name, ...facing(hero), ...fire };
     events.push(hit);
     const amount = light ? (burns.includes(e.type) ? e.hp : move.damage) : move.damage * (fire ? tuning.fire.damage : 1);
-    hit.damage = damage(run, e, amount, events, fire);
+    // The Dawn's own burst speaks for its kills: they come without the sword's fire.
+    hit.damage = damage(run, e, amount, events, light ? undefined : fire);
     hit.killed = !e.hp;
     run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {

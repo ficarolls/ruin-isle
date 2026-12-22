@@ -54,7 +54,7 @@ function lockOf({ hero, tuning, cards }) {
   if (hero.state !== 'strike') return 0;
   const [windup, active] = hero.move?.times ?? (cards.includes('quick') ? tuning.sword.quick : tuning.sword.times)[hero.strikeIndex];
   // The hammer from the sky holds him until it lands, and for its contact after.
-  if (hero.move?.motion === 'plunge' && hero.air) return (windup + active - Math.min(hero.stateTick, windup - 1)) / 60;
+  if (hero.move?.motion === 'plunge' && hero.air && hero.stateTick <= windup) return (windup + active - Math.min(hero.stateTick, windup - 1)) / 60;
   // Recovery may already be walked out of.
   return Math.max(0, windup + active - hero.stateTick) / 60;
 }

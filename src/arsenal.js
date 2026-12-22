@@ -58,8 +58,9 @@ export function shape(run, move, hero, from) {
   const { spec } = move, { fx, fz } = hero;
   if (move.shape === 'sector') return { kind: 'sector', ...position(hero), fx, fz, r: spec.reach, half: radians(spec.arc / 2) };
   if (move.name === 'lunge') {
+    // Stopped by an edge or a wall, the spear reaches no farther than the body went.
     const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
-    return { kind: 'line', ...position(from), fx, fz, length: Math.min(spec.length, travelled + spec.tip), width: spec.width };
+    return { kind: 'line', ...position(from), fx, fz, length: Math.min(spec.length, travelled + (hero.lungeBlocked ? 0 : spec.tip)), width: spec.width };
   }
   const ahead = spec.ahead ?? 0;
   return { kind: 'circle', x: hero.x + fx * ahead, z: hero.z + fz * ahead, fx, fz, r: spec.reach };
