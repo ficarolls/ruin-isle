@@ -13,7 +13,7 @@ export const CARD = { in: .25, out: 2.6 };
  * Flick's faces (public/flick/<mood>.webp) come from isle-cast; until it sets this true with the files, a warm disc of
  * flame stands in and nothing is asked for that is not there.
  */
-export const FLICK_FACES = false;
+export const FLICK_FACES = true;
 const IDLE = 20, HIGH = 30, SEE_EVERY = 20, WRITE_GAP = 1;
 /** Minutes of play since the game began: the tale counts its ticks, also across reloads. */
 const minutesOf = run => Math.floor((run.tale?.clock ?? 0) / 3600);

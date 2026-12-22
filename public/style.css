@@ -251,7 +251,7 @@ body:not([data-state="playing"]) #say, body:not([data-state="playing"]) #fall-ca
 #say-face { display: none; }
 #say.face { grid-template-columns: auto 1fr; grid-template-areas: "face who" "face text"; justify-items: start; text-align: left; column-gap: 12px; }
 #say.face #say-face { grid-area: face; display: block; align-self: center; width: 72px; height: 72px; border-radius: 50%;
-  background: radial-gradient(circle at 50% 60%, #f6c65a 0 30%, #b8641c 55%, #3a1d0c 100%); box-shadow: 0 0 0 2px #f2c46d99, 0 0 18px #f2a33a88;
+  background: radial-gradient(circle at 50% 42%, #7a3d17 0%, #3d1a0a 70%, #24100a 100%); box-shadow: 0 0 0 2px #f2c46d99, 0 0 18px #f2a33a88;
   overflow: hidden; animation: face-pop 260ms cubic-bezier(.2, 1.7, .4, 1) both; }
 #say.face #say-face img { width: 100%; height: 100%; object-fit: cover; }
 #say.face #say-face img:not([src]), #say.face #say-face img[src=""] { visibility: hidden; }
