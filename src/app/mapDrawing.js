@@ -39,6 +39,7 @@ export function placeOf(part, level = LEVELS.isle) {
 }
 
 const images = {};
+let drawing = 0;
 function image(name) {
   return images[name] ??= new Promise((resolve, reject) => {
     const img = new Image();
@@ -70,11 +71,17 @@ export async function openMap(ui, map, run, marks = []) {
   const level = LEVELS.isle;
   if (run?.level === 'isle' && !placeOf(run.part, level)) return drawDiagram(ui, map, run, marks);
   let colour, pencil;
+  const ticket = ++drawing;
   try { [colour, pencil] = await Promise.all([image('map-colour'), image('map-pencil')]); } catch { return drawDiagram(ui, map, run, marks); }
-  const canvas = ui['map-art'], sheet = canvas.parentElement.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  // Closed while the pictures came, or opened again since: this drawing is not wanted any more.
+  if (ticket !== drawing || ui.map.hidden) return;
+  const canvas = ui['map-art'], box = canvas.parentElement, dpr = Math.min(2, devicePixelRatio || 1);
+  const style = getComputedStyle(box), sheet = { width: box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    height: box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) };
+  if (sheet.width < 10 || sheet.height < 10) return;
   const ratio = colour.width / colour.height;
-  let w = sheet.width * .96, h = w / ratio;
-  if (h > sheet.height * .96) { h = sheet.height * .96; w = h * ratio; }
+  let w = sheet.width, h = w / ratio;
+  if (h > sheet.height) { h = sheet.height; w = h * ratio; }
   canvas.style.width = `${w}px`;
   canvas.style.height = `${h}px`;
   const W = canvas.width = Math.round(w * dpr), H = canvas.height = Math.round(h * dpr);
@@ -95,7 +102,7 @@ export async function openMap(ui, map, run, marks = []) {
     s.all++;
     if (!seenAt(map, x, z)) continue;
     s.seen++;
-    const [u, v] = place.to(x, z), r = Math.max(3, CELL * place.scale * mw * 1.35);
+    const [u, v] = place.to(x, z), r = Math.max(3, CELL * place.scale * mw * 1.8);
     const g = b.createRadialGradient(u * mw, v * mh, 0, u * mw, v * mh, r);
     g.addColorStop(0, '#fff'); g.addColorStop(.55, '#ffffffb0'); g.addColorStop(1, '#fff0');
     b.fillStyle = g;
@@ -106,8 +113,8 @@ export async function openMap(ui, map, run, marks = []) {
   const pm = b.createImageData(mw, mh), cm = b.createImageData(mw, mh);
   for (let k = 0; k < mw * mh; k++) {
     const a = m.data[k * 4 + 3] / 255, n = noise[k] - .5;
-    pm.data[k * 4 + 3] = smooth(.06, .32, a + n * .22) * 255;
-    cm.data[k * 4 + 3] = smooth(.42, .7, a + n * .3) * 255;
+    pm.data[k * 4 + 3] = smooth(.02, .2, a + n * .22) * 255;
+    cm.data[k * 4 + 3] = smooth(.5, .78, a + n * .3) * 255;
   }
   const layer = (img, mask) => {
     const c = document.createElement('canvas');

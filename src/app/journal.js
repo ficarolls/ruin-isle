@@ -7,25 +7,35 @@ import { CELL, REACH, seenAt, shownMarks } from './map.js';
 
 // ---- The Book of Falls -------------------------------------------------------------------------------------------
 
-let chosen = null;
+let chosen = null, sheet = 0;
+/** The grid turns by sheets of twelve, four across, so a name is never cut. */
+export const PER_SHEET = 12;
 
-/** Opens the book: the last page found on the left (or the first unfound one), all pages in a grid on the right. */
+/**
+ * Opens the book: the chosen fall on the left (the last found, or the first not found), the pages on the right in
+ * sheets of twelve. Every picture of the open sheet is asked for at once, so pages and ghosts show together.
+ */
 export function openBook(ui, book) {
   const found = id => !!book.found[id];
-  const count = PAGES.filter(page => found(page.id)).length;
+  const count = PAGES.filter(page => found(page.id)).length, sheets = Math.ceil(PAGES.length / PER_SHEET);
   ui['book-count'].textContent = `${count} of ${PAGES.length}`;
   const grid = ui['book-grid'];
-  grid.innerHTML = PAGES.map((page, i) => {
-    const has = found(page.id);
-    return `<button type="button" role="listitem" class="leaf${has ? '' : ' unfound'}" data-id="${page.id}" style="--i:${i}"
-      aria-label="${has ? page.name : 'A page not found yet'}"><span class="art"><img src="./falls/${page.id}${has ? '' : '-ink'}.webp" alt="" loading="lazy" decoding="async"></span><span class="name">${has ? page.name : '?'}</span></button>`;
-  }).join('');
-  if (!chosen || !pageById(chosen)) chosen = PAGES.find(page => found(page.id))?.id ?? null;
+  const art = page => `./falls/${page.id}${found(page.id) ? '' : '-ink'}.webp`;
+  const draw = () => {
+    grid.innerHTML = PAGES.slice(sheet * PER_SHEET, (sheet + 1) * PER_SHEET).map(page => {
+      const has = found(page.id);
+      return `<button type="button" class="leaf${has ? '' : ' unfound'}" data-id="${page.id}"
+        aria-label="${has ? page.name : 'A page not found yet'}"${page.id === chosen ? ' data-chosen' : ''}><span class="art"><img src="${art(page)}" alt="" decoding="async"></span><span class="name">${has ? page.name : '?'}</span></button>`;
+    }).join('');
+    ui['book-sheet'].textContent = `${sheet + 1} / ${sheets}`;
+  };
+  // Both sheets' pictures load when the book opens, not as they scroll into view.
+  for (const page of PAGES) { const img = new Image(); img.src = art(page); }
   const pick = id => {
     chosen = id;
     const page = pageById(id), has = page && found(id);
     ui['book-page'].classList.toggle('unfound', !has);
-    ui['book-art'].src = page ? `./falls/${page.id}${has ? '' : '-ink'}.webp` : '';
+    ui['book-art'].src = page ? art(page) : '';
     ui['book-art'].hidden = !page;
     ui['book-name'].textContent = has ? page.name : page ? '?' : 'Nothing yet';
     ui['book-line'].textContent = has ? page.line : page ? 'Not yet. Keep living dangerously.' : 'Not a single fall. Suspicious.';
@@ -36,10 +46,16 @@ export function openBook(ui, book) {
     const leaf = e.target.closest('[data-id]');
     if (leaf) pick(leaf.dataset.id);
   };
-  // Upright phones show one page at a time: the arrows turn between the chosen page and the grid.
+  const turn = by => { sheet = (sheet + by + sheets) % sheets; draw(); };
+  ui['sheet-prev'].onclick = () => turn(-1);
+  ui['sheet-next'].onclick = () => turn(1);
+  // Upright phones show one page at a time: these turn between the chosen fall and the pages.
   ui['book-prev'].onclick = () => { ui.book.dataset.view = 'page'; };
   ui['book-next'].onclick = () => { ui.book.dataset.view = 'grid'; };
-  pick(chosen ?? PAGES[0].id);
+  if (!chosen || !pageById(chosen)) chosen = PAGES.find(page => found(page.id))?.id ?? PAGES[0].id;
+  sheet = Math.floor(PAGES.findIndex(page => page.id === chosen) / PER_SHEET);
+  draw();
+  pick(chosen);
   if (!count) ui.book.dataset.view = 'grid';
 }
 

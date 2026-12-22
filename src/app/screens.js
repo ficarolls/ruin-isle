@@ -50,7 +50,8 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   const openers = new Map();                     // the button each panel was opened from, to give focus back to
 
   function controls() {
-    return [...top?.querySelectorAll(items) ?? []].filter(el => !el.hidden && !el.closest('[hidden], [inert]'));
+    // Only what is really there: a control hidden by the layout (the phone's page turners on a desk) is skipped.
+    return [...top?.querySelectorAll(items) ?? []].filter(el => !el.hidden && !el.closest('[hidden], [inert]') && el.getClientRects().length);
   }
   function mark(el) {
     if (marked === el) return;
@@ -166,7 +167,8 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   function soundHint(on) { hidden(ui['sound-hint'], !on); }
   // The Keeper's power: its thumb (touch) or key cap (keys, pads) shows only while the Dawn is full. Called each frame.
   function power(run) {
-    const ready = Boolean(run) && dawnReady(run);
+    // While Flick offers help, the same key takes it: on touch its thumb shows for that too.
+    const ready = Boolean(run) && (dawnReady(run) || !!run.tale?.offer);
     hidden(ui.power, !ready);
     inert(ui.power, !ready);
   }

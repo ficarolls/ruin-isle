@@ -96,15 +96,19 @@ test('story lines are never lost: they wait for each other and push banter off; 
   assert.equal(busy.waiting, 0);
 });
 
-test('while Flick keeps silent, nothing of his is said, waiting lines too; the lantern speaks instead', () => {
+test('while Flick keeps silent his banter is not said and new lines of his are left out; the revelation is', () => {
   const talk = createTalk();
+  // M3 ends: his revelation is queued, then the silence begins; it is said whole.
   talk.say('m3Tavi', 0);
-  assert.equal(talk.notice('burn', 0, { quiet: true }), 'quiet');
-  assert.equal(talk.tick(0, { quiet: true }), null);
-  assert.equal(talk.waiting, 0);
+  const heard = [];
+  for (let t = 0; t < 12; t += .05) { const now = talk.tick(t, { quiet: true }); if (now && heard.at(-1) !== now.id) heard.push(now.id); }
+  assert.deepEqual(heard, ['m3Tavi', 'm3Know', 'm3Quiet']);
+  assert.equal(talk.notice('burn', 20, { quiet: true }), 'quiet');
+  assert.equal(talk.say('nibGone', 20, { quiet: true }), false);
+  assert.equal(talk.tick(20, { quiet: true }), null);
   // Others still speak.
-  talk.say('huntMean', 1);
-  assert.equal(talk.tick(1, { quiet: true }).who, 'TAVI');
+  talk.say('huntMean', 21, { quiet: true });
+  assert.equal(talk.tick(21, { quiet: true }).who, 'TAVI');
 });
 
 test('death: the same words most times, a rarer one every fourth', () => {

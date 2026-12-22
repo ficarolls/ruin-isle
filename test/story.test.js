@@ -6,7 +6,7 @@ import { createRun, readCheckpoint, step } from '../src/sim.js';
 import {
   FIRES, HELP, QUIET, answerHelp, taleOf, endMemory, finish, found, keepIsle, mayLight, silent, talePhase, win
 } from '../src/story.js';
-import { addGuardian } from '../src/guardian.js';
+import { TRIAL, addGuardian, defineGuardian } from '../src/guardian.js';
 
 const LAST = ['forest', 'cave', 'shore'];
 /** The six orders: the meadow always first, then the three others in any order. */
@@ -215,7 +215,9 @@ test('help is offered after the fourth defeat in a row at one guardian, held to 
   tick(run, [{ type: 'down', way: 'blow', by: 'guardian' }]);
   assert.ok(run.tale.offer, 'offered after ten');
   const max = run.hero.maxHearts;
-  run.buttons.power = true;
+  // The hold comes with the input, recorded like the jump's.
+  step(run, { powerHeld: true });
+  assert.equal(run.buttons.powerHeld, true);
   for (let t = 0; t < HELP.hold; t++) tick(run);
   assert.equal(run.help, true);
   assert.equal(run.hero.maxHearts, max + 2);
@@ -325,4 +327,63 @@ test('after the end the powers come back and the tale stays over', () => {
 test('the six orders are every order of the last three fires', () => {
   assert.equal(new Set(ORDERS.map(o => o.join())).size, 6);
   for (const order of ORDERS) assert.deepEqual([...order].sort(), [...FIRES].sort());
+});
+
+test('after review: a broken world, a gift without its power, the shore lit first or an end with no fires is no save', () => {
+  const run = fresh(4);
+  playOrder(run, ['meadow', 'forest', 'cave', 'shore']);
+  const good = JSON.parse(JSON.stringify(keepIsle(run)));
+  for (const spoil of [
+    s => { s.world.broken = 12; }, s => { s.world.charred = 'x'; }, s => { s.world.fallen = { 5: 99 }; },
+    s => { s.powers.hammer = false; s.lit = ['meadow', 'forest']; s.cards = ['aftershock']; }
+  ]) {
+    const save = structuredClone(good);
+    spoil(save);
+    assert.equal(readCheckpoint(save), null);
+  }
+  const early = fresh();
+  found(early);
+  assert.ok(!mayLight(early, 'shore'), 'the meadow\'s fire is the first');
+  const over = JSON.parse(JSON.stringify(keepIsle(fresh())));
+  Object.assign(over.tale, { phase: 'over', over: true });
+  for (const name of Object.keys(over.powers)) over.powers[name] = true;
+  assert.equal(readCheckpoint(over), null);
+});
+
+test('after review: what a part remembers (its story and gates) goes there and back', () => {
+  const run = createRun({ level: 'isle', seed: 3 });
+  step(run, {});
+  run.story.chest = 'open';
+  run.gates.door = 'open';
+  run.parts.hearth.story = { pip: 2 };
+  const back = createRun({ level: 'isle', checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
+  assert.deepEqual([back.story.chest, back.gates.door], ['open', 'open']);
+  assert.deepEqual(back.parts.hearth.story, { pip: 2 });
+});
+
+test('after review: help counts in its own fight only, and a fight begins at a safe place', () => {
+  const run = fresh();
+  found(run);
+  run.tale.fights.trial = { defeats: 5, offerAt: 4, help: true };
+  const max = run.hero.maxHearts;
+  const events = [];
+  addGuardian(run, 'trial', { x: run.hero.x, z: run.hero.z - 6 }, events);
+  tick(run, events);
+  assert.equal(run.help, true);
+  assert.equal(run.hero.maxHearts, max + 2);
+  assert.deepEqual([run.tale.entry.x, run.tale.entry.z], [run.hero.safe.x, run.hero.safe.z]);
+  // Another guardian, without help: off for that fight.
+  defineGuardian({ ...TRIAL, name: 'other' });
+  run.enemies = [];
+  const other = [];
+  addGuardian(run, 'other', { x: run.hero.x, z: run.hero.z - 6 }, other);
+  tick(run, other);
+  assert.equal(run.help, false);
+  assert.equal(run.hero.maxHearts, max);
+});
+
+test('after review: reading the save changes nothing in the run', () => {
+  const a = createRun({ level: 'isle', seed: 2 }), b = createRun({ level: 'isle', seed: 2 });
+  keepIsle(a);
+  assert.equal(JSON.stringify(a), JSON.stringify(b));
 });

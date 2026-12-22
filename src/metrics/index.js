@@ -26,6 +26,7 @@ export function createMetrics(game) {
   if (real) hardwareOf().then(found => { hardware = found; });
   let on = false, level = null, step = null, falls = 0, order = 0, about = null, seen = false, loadedOnce = false;
   let base = null;                                          // the play counts when this place began
+  let isleWas = null;                                       // where the isle stood in the frame before: the part being left
 
   /** What does not change while the page is open. Without a view, when 3D did not start, the card stays unknown. */
   function describe(view) {
@@ -54,7 +55,7 @@ export function createMetrics(game) {
     // How the place was played: blows taken, rolls, seconds at full run, lessons left undone.
     const now = game.tally?.() ?? {}, play = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - (base?.[k] ?? v)]));
     if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...(step === 'shadow' ? game.duel?.() : null),
-      ...(level === 'isle' ? game.isle?.() : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
+      ...(level === 'isle' ? isleWas : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
     level = step = null;
     falls = 0;
     frames.clear();
@@ -84,6 +85,8 @@ export function createMetrics(game) {
         step = here;
         base = game.tally?.() ?? null;
       }
+      // The summary of a part is the part's own, though the hero already stands in the next one.
+      if (run.level === 'isle') isleWas = game.isle?.() ?? null;
       const { pace } = game, cpu = ended - started;
       frames.frame(now, draws, cpu, started - now, pace);
       if (draws) probe.drawn(game.view.renderer.getContext(), pace.every * 1000 / pace.rate, cpu);

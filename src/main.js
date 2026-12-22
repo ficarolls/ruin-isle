@@ -9,10 +9,10 @@ import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
 import { createIsle } from './app/isle.js';
 import { openBook } from './app/journal.js';
-import { openMap } from './app/mapDrawing.js';
+import { DRAWING, openMap } from './app/mapDrawing.js';
 import { see } from './app/map.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
-import { CARDS } from './cards.js';
+import { ALL_CARDS } from './cards.js';
 import { LEVELS, isPrologue } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
 import { surfaceAt } from './view/stages/meadow/land.js';
@@ -34,7 +34,8 @@ const at = params.has('level') || params.has('step') ? {
   level: requestedLevel, step: LEVELS[requestedLevel].steps.includes(params.get('step')) ? params.get('step') : undefined
 } : null;
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-const cardOf = new Map(CARDS.map(card => [card.id, card]));
+// Every gift the game knows: the isle offers the gifts of the powers too.
+const cardOf = new Map(ALL_CARDS.map(card => [card.id, card]));
 const art = id => `<svg class="sign" viewBox="0 0 64 64" aria-hidden="true"><use href="#sign-${id}"/></svg>`;
 const duration = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
@@ -212,7 +213,8 @@ function help() {
   device = input.device;
   const onIsle = run?.level === 'isle';
   screens.showDevice(device, onIsle);
-  screens.hint(onIsle && flow.state === 'playing' ? isleOf().want(run) : teacher.want({ state: flow.state, run, scene, lessons }));
+  // The isle's own lessons first, then the old ones (the roll again after two blows in a row) in the isle's words.
+  screens.hint(onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }));
   if (device === 'pad') padInput = true;
   // A pad press does not unlock audio everywhere: say what does.
   screens.soundHint(padInput && sound.state === 'waiting');
@@ -509,7 +511,8 @@ function happen(events) {
       case 'roar': announce('The Shadow rages.'); break;
       case 'kneel': announce('The Shadow is on its knees. Strike.'); break;
       case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
-      case 'retry': metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
+      case 'down': if (run.level === 'isle') metrics.fell(); break;
+      case 'retry': if (run.level !== 'isle') metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
       case 'won': if (isPrologue(run.level)) send({ type: 'won', level: run.level }); else play('ending'); break;
     }
@@ -623,8 +626,10 @@ if (LAB) window.__isle = {
   notice: name => isleOf().talk.notice(name, performance.now() / 1000),
   get save() { return structuredClone(isleOf().save); },
   // Draw the map as if Tavi stood at (x, z) of `part`, after seeing round each of `seen` [[x, z], ...].
-  map: (part, x, z, seen = []) => {
+  map: (part, x, z, seen = [], points = {}) => {
     for (const [sx, sz] of seen) see(isleOf().map, sx, sz);
+    // A check may lay a part onto the drawing to see the pencil and the colour come in (the lab only).
+    for (const [name, spec] of Object.entries(points)) DRAWING[name] = { ...DRAWING[name], ...spec };
     return openMap(ui, isleOf().map, { ...run, part, hero: { ...run.hero, x, z } });
   }
 };

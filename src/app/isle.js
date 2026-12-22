@@ -17,20 +17,30 @@ const minutesOf = run => Math.floor((run.tale?.clock ?? 0) / 3600);
  * `storage()`: where the save goes, or null to keep it in memory only (debug links); `settings()`: the player's
  * settings; `ui`: the page's elements by id; `cue(event)`: a sound.
  */
-export function createIsle({ ui, storage, settings, cue = () => {}, report = () => {}, now = () => performance.now() / 1000 }) {
+export function createIsle({ ui, storage, settings, cue = () => {}, report = () => {} }) {
   let save = storage() ? readIsleSave(storage()) : emptyIsle();
   let talk = createTalk({ rate: () => settings().flick, said: save.flick });
   let watch = createFallWatch(), dirty = false, wroteAt = -Infinity, card = null, still = 0, highIn = new Set();
-  let pots = 0, cloakAt = null, glided = false, foes = 0, lesson = { name: '', since: 0 }, quiet = false, preloaded = false;
+  let pots = 0, cloakAt = null, glided = false, foes = 0, quiet = false, preloaded = false, current = null, cardToken = 0;
+  // Lessons wait in turn; each goes when its move is done (flame, which has no move of its own, after a while).
+  let pending = [], shownSince = 0;
   const taught = new Set(save.lessons);
+  // The clock of play: lines and the card count only while the game runs, so a pause never eats a story line.
+  let clock = 0;
+  const now = () => clock;
 
   const write = () => {
     dirty = false;
     wroteAt = now();
+    // What lasts now, not at the last mark: a gift chosen a moment ago is in it.
+    if (current?.level === 'isle' && current.status !== 'down') save.game = keepIsle(current);
     const where = storage();
     if (!where) return;
     writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said });
   };
+  const learn = name => { if (!taught.has(name)) { taught.add(name); mark(); } pending = pending.filter(n => n !== name); };
+  const teach = name => { if (ISLE_LESSONS.includes(name) && !taught.has(name) && !pending.includes(name)) pending.push(name); };
+  const announce = text => { if (ui.live) ui.live.textContent = text; };
   const mark = () => { dirty = true; };
 
   /** A fight is near: a foe awake within 15 m. Banter keeps quiet then. */
@@ -47,7 +57,9 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
 
   function showCard(id, run) {
     const page = pageById(id) ?? LOOSE;
-    card = { id, at: now() };
+    // A new fall while the last card still shows: that card goes, this one lands afresh.
+    card = { id, at: now(), token: ++cardToken };
+    ui['fall-card'].hidden = true;
     ui['fall-art'].src = `./falls/${page.id}.webp`;
     ui['fall-name'].textContent = page.name;
     // In the silence after M3 the card has no line: the picture and the name only. The player shall miss him.
@@ -55,6 +67,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     ui['fall-line'].hidden = silent(run);
     ui['fall-card'].dataset.tilt = String((card.at * 7 % 1) * 2 - 1);
     ui['fall-card'].classList.remove('in');
+    announce(page.name);
   }
 
   function preload() {
@@ -72,11 +85,12 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     get game() { return save.game; },
     /** A run of the isle begins: nothing of the last one waits to be said. */
     start(run) {
+      current = run;
       watch = createFallWatch();
       talk.clear({ story: false });
       card = null;
       ui['fall-card'].hidden = true;
-      pots = 0; cloakAt = null; glided = false; foes = run.enemies.length; still = 0; highIn = new Set();
+      pots = 0; cloakAt = null; glided = false; foes = run.enemies.length; still = 0; highIn = new Set(); pending = [];
       save.game ??= keepIsle(run);
       setTimeout(preload, 4000);
     },
@@ -86,15 +100,17 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (where) clearIsleSave(where);
       save = emptyIsle();
       taught.clear();
+      pending = [];
       talk = createTalk({ rate: () => settings().flick, said: save.flick });
     },
     /** The events of one step of the isle. */
     events(events, run) {
+      current = run;
       for (const e of events) {
         watch.event(e, run);
         switch (e.type) {
-          case 'save': save.game = keepIsle(run); mark(); break;
-          case 'say': talk.say(e.line, now()); break;
+          case 'save': case 'card': case 'topple': case 'hunt': mark(); break;
+          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run) }); break;
           case 'down': {
             const id = watch.name(e, run, save.book);
             if (record(save.book, id, run)) cue({ type: 'page' });
@@ -105,30 +121,43 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           case 'retry': notice('death', run); break;
           case 'back': notice('sea', run); break;
           case 'ignite': if (Math.hypot((e.x ?? run.hero.x) - run.hero.x, (e.z ?? run.hero.z) - run.hero.z) < 12) notice('burn', run); break;
-          case 'break': if ((e.kind === 'pot' || e.kind === 'crate') && ++pots % 10 === 0) notice('pots', run); break;
+          case 'break':
+            mark();
+            if ((e.kind === 'pot' || e.kind === 'crate') && ++pots % 10 === 0) notice('pots', run);
+            break;
           case 'topple': if (e.kind === 'tree') notice('timber', run); break;
           case 'hurt':
             if (e.by === 'goat') notice('goat', run);
             else if (run.hero.hearts === 1 && run.hero.maxHearts > 2) notice('low', run);
             break;
           case 'foeFall': notice('edge', run); break;
-          case 'counter': notice('counter', run); break;
           case 'kindle': notice('kindle', run); break;
           case 'rest': notice('hearth', run); break;
           case 'secret': notice('secret', run); break;
           case 'offerHelp': notice('help', run); break;
           case 'fightWon': report({ guard: e.guard, part: run.part, fire: run.lit.length, tries: e.tries, help: e.help, minutes: minutesOf(run) }); break;
-          case 'cloak': cloakAt = e.open ? now() : null; glided = false; break;
-          case 'art': lesson = { name: e.name, since: now() }; break;
-          case 'power': if (e.won) lesson = { name: e.name, since: now() }; break;
+          case 'cloak': cloakAt = e.open ? now() : null; glided = false; if (e.open) learn('glide'); break;
+          case 'art': teach(e.name); mark(); break;
+          case 'power':
+            if (e.won) { teach(e.name); mark(); }
+            else if (e.name === 'dawn') learn('dawn');
+            break;
+          case 'swing':
+            if (['whirl', 'lunge'].includes(e.move)) learn('spear');
+            if (['smash', 'plunge'].includes(e.move)) learn('hammer');
+            if (['dive', 'plunge'].includes(e.move)) learn('plunge');
+            break;
+          case 'counter': learn('counter'); break;
+          case 'finish': learn('finish'); break;
+          case 'help': learn('help'); break;
         }
-        if (e.type === 'cloak' && e.open) taught.add('glide');
-        if (e.type === 'counter') taught.add('counter');
-        if (e.type === 'finish') taught.add('finish');
+        if (e.type === 'counter') notice('counter', run);
       }
     },
     /** After each step: the map, what Flick notices by himself, the line on screen, the card, the save. */
     tick(run, real) {
+      current = run;
+      clock += real;
       const t = now();
       watch.tick(run);
       if (run.tick % SEE_EVERY === 0 && see(save.map, run.hero.x, run.hero.z)) mark();
@@ -151,22 +180,29 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         if (line) {
           ui['say-who'].textContent = line.name;
           ui['say-text'].textContent = line.text;
+          if (line.weight === 'story') announce(`${line.name}: ${line.text}`);
           say.dataset.who = line.who.toLowerCase();
           cue({ type: 'voice', who: line.voice, words: line.text.split(/\s+/).length });
         }
       }
       if (card) {
         const age = t - card.at, el = ui['fall-card'];
-        if (age >= CARD.in && el.hidden) { el.hidden = false; requestAnimationFrame(() => el.classList.add('in')); cue({ type: 'slap' }); }
+        if (age >= CARD.in && el.hidden) {
+          el.hidden = false;
+          const token = card.token;
+          requestAnimationFrame(() => { if (card?.token === token) el.classList.add('in'); });
+          cue({ type: 'slap' });
+        }
         if (age >= CARD.out) { el.hidden = true; el.classList.remove('in'); card = null; }
       }
-      if (lesson.name && (taught.has(lesson.name) || t - lesson.since > 8)) { taught.add(lesson.name); lesson = { name: '', since: 0 }; mark(); }
+      // The blade's fire has no move to do: its line stays a few seconds and goes.
+      if (pending[0] === 'flame') { shownSince ||= t; if (t - shownSince > 6) { learn('flame'); shownSince = 0; } }
       if (dirty && t - wroteAt >= WRITE_GAP) write();
     },
     /** The lesson to show now on the isle, or '': help first while it is offered. */
     want(run) {
       if (run?.tale?.offer) return 'help';
-      if (lesson.name && ISLE_LESSONS.includes(lesson.name) && !taught.has(lesson.name)) return lesson.name;
+      if (pending.length) return pending[0];
       if (run && run.lit?.length && !taught.has('glide') && !run.hero.air) return 'glide';
       return '';
     },

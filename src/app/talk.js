@@ -74,9 +74,12 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
 
   return {
     said,
-    /** A story line by id (a place's `say { line }`), with the lines that follow it. */
-    say(id, now) {
-      const lines = exchangeOf(id);
+    /**
+     * A story line by id (a place's `say { line }`), with the lines that follow it. While Flick keeps silent (`quiet`)
+     * his own lines are left out; the others are said. Story lines once queued are always said.
+     */
+    say(id, now, { quiet = false } = {}) {
+      const lines = exchangeOf(id).filter(line => !quiet || line.who !== 'FLICK');
       if (!lines.length) return false;
       queue.push(...lines.map(line => ({ ...line, at: now })));
       return true;
@@ -113,9 +116,10 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
     },
     /** After each frame: what shows now, or null. `quiet`: Flick's lines that wait are not said. */
     tick(now, { quiet = false } = {}) {
+      // Silent, Flick's banter is not said; a story line queued before the silence still is (his revelation).
       if (quiet) {
-        drop(entry => entry.who === 'FLICK');
-        if (current?.who === 'FLICK') current = null;
+        drop(entry => entry.who === 'FLICK' && entry.weight === 'banter');
+        if (current?.who === 'FLICK' && current.weight === 'banter') current = null;
       }
       // Banter that waited too long is gone; a story line takes the screen from banter.
       drop(entry => entry.weight === 'banter' && now - entry.at > SHOW.wait);

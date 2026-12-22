@@ -80,9 +80,12 @@ test('the watch names a death from what happened around it: the sea, a landing, 
   watch.event({ type: 'retry' }, r);
   for (let i = 0; i < 10; i++) { r.tick++; watch.tick(r); }
   assert.equal(watch.name({ way: 'fall', by: null }, r, newBook()), 'again');
+  // Back from the sea and dead in that very step: the sea. A later fall from a cliff is the cliff's.
   const w2 = createFallWatch();
-  w2.event({ type: 'fell', water: true }, r);
+  w2.event({ type: 'back' }, r);
   assert.equal(w2.name({ way: 'fall', by: null }, r, newBook()), 'shallow');
+  r.tick += 200;
+  assert.equal(w2.name({ way: 'fall', by: null }, r, newBook()), 'gravity');
 });
 
 test('a book with an unknown page is no book; a good one reads back', () => {
@@ -115,7 +118,7 @@ test('the map draws in what was seen and never a secret not found', () => {
 });
 
 test('each new skill is taught once: the hint goes when it is done and does not come back; help comes first', () => {
-  const ui = {};
+  const ui = { live: {} };
   const isle = createIsle({ ui, storage: () => null, settings: () => ({ flick: 'often' }) });
   const r = run();
   r.lit = ['meadow'];
@@ -128,6 +131,13 @@ test('each new skill is taught once: the hint goes when it is done and does not 
   assert.equal(isle.want(r), '');
   isle.events([{ type: 'art', name: 'counter' }], r);
   assert.equal(isle.want(r), '', 'a lesson taught does not come back');
+  // Two at once wait in turn; each goes only when its move is done.
+  isle.events([{ type: 'power', name: 'spear', won: true }, { type: 'art', name: 'plunge' }], r);
+  assert.equal(isle.want(r), 'spear');
+  isle.events([{ type: 'swing', move: 'whirl' }], r);
+  assert.equal(isle.want(r), 'plunge');
+  isle.events([{ type: 'swing', move: 'dive' }], r);
+  assert.equal(isle.want(r), '');
   r.tale = { offer: { guard: 'trial', until: 99 } };
   assert.equal(isle.want(r), 'help');
 });

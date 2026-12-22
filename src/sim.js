@@ -2,7 +2,7 @@ import { STRIDE } from './geometry.js';
 import { STEP_UP, floor, groundOf } from './levels/ground.js';
 import { glide, glideFall } from './glide.js';
 import { LEVELS, levelOf } from './levels/index.js';
-import { ALL_CARDS, CARDS } from './cards.js';
+import { ALL_CARDS, CARDS, POWER_CARDS } from './cards.js';
 import { dropPresses, heal } from './script.js';
 import { TUNING } from './tuning.js';
 import * as arsenal from './arsenal.js';
@@ -11,7 +11,7 @@ import { fallFoes, keepFoesOn } from './footing.js';
 import { moveGuardians } from './guardian.js';
 import { harm, settleHarm } from './harm.js';
 import { bindRules } from './toys.js';
-import { readIsle, restoreIsle, talePhase } from './story.js';
+import { initIsle, readIsle, restoreIsle, talePhase } from './story.js';
 import { PARTS } from './levels/isle/index.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
@@ -69,7 +69,8 @@ export function readCheckpoint(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   // The isle's save, version 2 (src/story.js): the parts it can stand in, and every gift the isle knows.
   if (value.v === 2) {
-    return readIsle(value, { parts: PARTS, stand: PARTS.filter(p => LEVELS.isle.anchor(p)), cards: ALL_CARDS.map(card => card.id) });
+    return readIsle(value, { parts: PARTS, stand: PARTS.filter(p => LEVELS.isle.anchor(p)), cards: ALL_CARDS.map(card => card.id),
+      needs: Object.fromEntries(POWER_CARDS.map(card => [card.id, card.needs])) });
   }
   const { v, level, seed, step, cards } = value;
   if (v !== 1 || typeof level !== 'string' || !Object.hasOwn(LEVELS, level) ||
@@ -96,6 +97,7 @@ export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit =
     stats: { ticks: 0, hitsTaken: 0, deaths: 0, strikes: 0 }, downTick: 0
   };
   run.story = levelSpec.story?.(run, { from, firstVisit, checkpoint: saved }) ?? {};
+  if (levelSpec.isle) initIsle(run);
   if (saved?.v === 2) restoreIsle(run, saved);
   if (loadout && !saved) run.cards = [...loadout];
   resetEncounter(run, [], from);
@@ -783,6 +785,8 @@ export const ISLE_PHASES = {
   input(run, at) {
     levelOf(run).bind?.(run);
     run.buttons.jumpHeld = Boolean(at.input.jumpHeld);
+    // Held, for the story's choices that are a hold (help): recorded with the input like the jump.
+    run.buttons.powerHeld = Boolean(at.input.powerHeld);
     if (run.status === 'play') readButtons(run, at.input);
     if (arsenal.taviOn(run)) blows.stampPress(run, run.status === 'play' ? at.input : {});
     if (run.status === 'play') dropMove(run, at.events);

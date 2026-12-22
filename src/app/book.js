@@ -54,20 +54,20 @@ export const pageById = id => PAGES.find(page => page.id === id) ?? (id === LOOS
  * games lives in the book itself (`found`).
  */
 export function createFallWatch() {
-  let sinceBack = Infinity, cloakOpened = false, inSea = false, gourds = [], drop = 0, launched = null;
+  let sinceBack = Infinity, cloakOpened = false, inSea = -1, gourds = [], drop = 0, launched = null;
   return {
     /** Each step's events, before the death is named. */
     event(e, run) {
       switch (e.type) {
-        case 'retry': sinceBack = 0; cloakOpened = false; inSea = false; launched = null; break;
-        case 'back': cloakOpened = false; launched = null; break;
+        case 'retry': sinceBack = 0; cloakOpened = false; inSea = -1; launched = null; break;
+        // Back from the sea: if this very return is the end, the sea was its cause; any later fall is its own.
+        case 'back': cloakOpened = false; launched = null; inSea = run.tick; break;
         // Thrown up by a thing (a cannon, a mushroom, a seesaw): a fall from that flight is the thing's.
         case 'launch': if (e.id === undefined) launched = e.by; break;
         case 'cloak': if (e.open) cloakOpened = true; break;
         // A new jump is a new flight; a landing keeps what it was for the death it may bring in the same step.
         case 'jump': cloakOpened = false; launched = null; break;
         case 'land': drop = e.height ?? 0; break;
-        case 'fell': if (e.water && e.id === undefined) inSea = true; break;
         case 'blast': if (e.source === 'gourd') gourds.push(run.tick); break;
       }
     },
@@ -78,7 +78,7 @@ export function createFallWatch() {
     },
     /** The page of a death `{ way, by }` (the `down` event): an id of PAGES, or LOOSE's. */
     name(down, run, book) {
-      return nameFall({ way: down.way, by: down.by, run, book, sinceBack, cloakOpened, inSea, chain: gourds.length >= CHAIN.gourds, drop, launched });
+      return nameFall({ way: down.way, by: down.by, run, book, sinceBack, cloakOpened, inSea: inSea === run.tick, chain: gourds.length >= CHAIN.gourds, drop, launched });
     }
   };
 }

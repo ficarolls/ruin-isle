@@ -61,6 +61,8 @@ export function win(run, name, events = []) {
 export function mayLight(run, part) {
   const tale = taleOf(run);
   if (!FIRES.includes(part) || run.lit?.includes(part) || tale.memory || tale.phase === 'shore') return false;
+  // The meadow's fire is always the first: the other three in any order (story.md).
+  if (!run.lit?.length && part !== 'meadow') return false;
   return !(run.lit.length === 2 && tale.hunt !== 'done');
 }
 
@@ -93,6 +95,8 @@ export function endMemory(run, events = [], { skipped = false } = {}) {
     tale.huntFrom = run.lit[1];
   }
   if (n === 3) {
+    // He says who he is, then he is quiet: the exchange is queued before the silence, so it is never filtered.
+    events.push({ type: 'say', line: 'm3Tavi', always: true });
     tale.quietUntil = tale.clock + QUIET;
     events.push({ type: 'quiet', on: true });
   }
@@ -131,7 +135,17 @@ export function enterTemple(run, events = []) {
 }
 
 /** The guardian fight the hero is in now: a guardian of this part that is not awake yet. */
-export const fightNow = run => run.enemies?.find(e => e.guardian && e.state !== 'awake') ?? null;
+export const fightNow = run => run.enemies?.find(e => e.guardian && e.state !== 'awake' && e.state !== 'asleep' && e.state !== 'sleep') ?? null;
+
+/** Help counts for the fight it was taken for only: it is on while that guardian fights, off elsewhere. */
+function helpFor(run, guard) {
+  const on = !!run.tale.fights[guard]?.help;
+  if (run.help === on) return;
+  run.help = on;
+  const { hero } = run, max = arsenal.heartsOf(run, on);
+  hero.hearts = on ? hero.hearts + (max - hero.maxHearts) : Math.min(hero.hearts, max);
+  hero.maxHearts = max;
+}
 
 /** Flick's offer of help is answered: yes gives two hearts and a wider counter until that fight is won. */
 export function answerHelp(run, yes, events = []) {
@@ -141,10 +155,7 @@ export function answerHelp(run, yes, events = []) {
   const fight = tale.fights[offer.guard] ??= { defeats: 0, offerAt: HELP.first, help: false };
   if (yes) {
     fight.help = true;
-    run.help = true;
-    const { hero } = run, max = arsenal.heartsOf(run, true);
-    hero.hearts += max - hero.maxHearts;
-    hero.maxHearts = max;
+    helpFor(run, offer.guard);
     events.push({ type: 'help', guard: offer.guard, on: true });
   } else {
     fight.offerAt = fight.defeats + HELP.again;
@@ -174,11 +185,7 @@ function won(run, guard, events) {
   delete tale.fights[guard];
   if (tale.offer?.guard === guard) tale.offer = null;
   tale.entry = null;
-  if (run.help) {
-    run.help = false;
-    run.hero.maxHearts = arsenal.heartsOf(run, false);
-    run.hero.hearts = Math.min(run.hero.hearts, run.hero.maxHearts);
-  }
+  helpFor(run, guard);
   events.push({ type: 'save', why: 'guardian' });
 }
 
@@ -220,7 +227,9 @@ export function talePhase(run, events) {
       case 'awake': won(run, e.name, events); break;
       case 'guardian':
         // The entrance of a fight: where the hero stood when it began; a retry starts there.
-        if (!tale.entry) tale.entry = { part: run.part, x: run.hero.x, z: run.hero.z, y: run.hero.y, fx: run.hero.fx ?? 0, fz: run.hero.fz ?? -1 };
+        // The safe place, never a point in the air or on something that moves (build.md 6).
+        if (!tale.entry && run.hero.safe) tale.entry = { part: run.part, ...run.hero.safe, fx: run.hero.fx ?? 0, fz: run.hero.fz ?? -1 };
+        helpFor(run, e.name);
         break;
       case 'part':
         // The hunt is owed after M2 and begins when the hero leaves the part of the second fire, in any way.
@@ -242,7 +251,7 @@ export function talePhase(run, events) {
   // A place without its memory scene: the memory ends as a skip would.
   if (owed && tale.memory === owed && !levelOf(run).memory) endMemory(run, events, { skipped: true });
   if (tale.offer) {
-    tale.held = run.buttons?.power ? tale.held + 1 : 0;
+    tale.held = run.buttons?.powerHeld ? tale.held + 1 : 0;
     if (tale.held >= HELP.hold) answerHelp(run, true, events);
     else if (tale.clock >= tale.offer.until) answerHelp(run, false, events);
   }
@@ -289,7 +298,7 @@ export function readTale(value, lit) {
 
 /** What a save keeps of the tale: all but the moment (an open offer, the fight's entrance, the last anchor passed). */
 export function keepTale(run) {
-  const { phase, memory, hunt, huntFrom, quietUntil, mended, over, clock, fights } = taleOf(run);
+  const { phase, memory, hunt, huntFrom, quietUntil, mended, over, clock, fights } = run.tale ?? newTale();
   return { phase, memory, hunt, huntFrom, quietUntil, mended, over, clock, fights: structuredClone(fights) };
 }
 
@@ -310,8 +319,10 @@ const isBool = v => typeof v === 'boolean';
 export function keepIsle(run) {
   const parts = {};
   for (const [name, part] of Object.entries(run.parts ?? {})) {
-    if (name === run.part) parts[name] = { step: run.stepName ?? null, anchor: part.anchor && { ...part.anchor }, done: !!part.done };
-    else parts[name] = { step: part.step ?? null, anchor: part.anchor && { ...part.anchor }, done: !!part.done };
+    // The current part's story and gates live in the run itself.
+    const here = name === run.part;
+    parts[name] = { step: (here ? run.stepName : part.step) ?? null, anchor: part.anchor && { ...part.anchor }, done: !!part.done,
+      story: structuredClone((here ? run.story : part.story) ?? {}), gates: structuredClone((here ? run.gates : part.gates) ?? {}) };
   }
   return {
     v: 2, level: 'isle', seed: run.seed, part: run.part, parts,
@@ -322,9 +333,9 @@ export function keepIsle(run) {
 
 /**
  * A save of the isle read back: whole and clean, or null. `parts`: the parts the isle has; `stand`: those one can stand
- * in when loaded (built, with an anchor); `cards`: the ids of all gifts.
+ * in when loaded (built, with an anchor); `cards`: the ids of all gifts; `needs`: gift id -> the power it needs.
  */
-export function readIsle(value, { parts, stand = parts, cards }) {
+export function readIsle(value, { parts, stand = parts, cards, needs = {} }) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value.v !== 2 || value.level !== 'isle') return null;
   const { seed, part, powers, lit, arts, world, friends } = value;
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !stand.includes(part)) return null;
@@ -345,10 +356,22 @@ export function readIsle(value, { parts, stand = parts, cards }) {
     if (!parts.includes(name) || !p || typeof p !== 'object') return null;
     if (p.step !== null && typeof p.step !== 'string' || !isBool(p.done) || p.anchor !== null && !isPoint(p.anchor)) return null;
     if (FIRES.includes(name) && p.done !== lit.includes(name)) return null;
-    kept[name] = { step: p.step, anchor: p.anchor && { x: p.anchor.x, z: p.anchor.z, y: p.anchor.y, support: p.anchor.support ?? 0 }, done: p.done };
+    // What the place remembers (chests, gates): plain data, small; the place checks its meaning when it sets up.
+    const plain = v => v === undefined || v !== null && typeof v === 'object' && !Array.isArray(v) && JSON.stringify(v).length < 8192;
+    if (!plain(p.story) || !plain(p.gates)) return null;
+    kept[name] = { step: p.step, anchor: p.anchor && { x: p.anchor.x, z: p.anchor.z, y: p.anchor.y, support: p.anchor.support ?? 0 }, done: p.done,
+      story: structuredClone(p.story ?? {}), gates: structuredClone(p.gates ?? {}) };
   }
   if (lit.some(p => !kept[p]?.done)) return null;
+  if (lit.length && lit[0] !== 'meadow') return null;
+  if (tale.over && done < 4) return null;
   if (!world || typeof world !== 'object' || Array.isArray(world)) return null;
+  const ids = list => list === undefined || Array.isArray(list) && list.every(Number.isInteger);
+  if (!ids(world.broken) || !ids(world.charred)) return null;
+  if (world.fallen !== undefined && (!world.fallen || typeof world.fallen !== 'object' || Array.isArray(world.fallen) ||
+    Object.entries(world.fallen).some(([id, d]) => !/^\d+$/.test(id) || !Number.isInteger(d) || d < 0 || d > 15))) return null;
+  // A power gift needs its power.
+  if (value.cards.some(id => needs[id] && !powers[needs[id]])) return null;
   if (!friends || typeof friends !== 'object') return null;
   const folk = newFriends();
   for (const [name, state] of Object.entries(friends)) {
@@ -364,12 +387,20 @@ export function readIsle(value, { parts, stand = parts, cards }) {
   };
 }
 
+/** A new run of the isle: its tale and its folk are there from the start, so reading them changes nothing. */
+export function initIsle(run) {
+  taleOf(run);
+  run.friends ??= newFriends();
+}
+
 /** A loaded isle: called by `createRun` before the hero is placed, so he stands at the anchor of his part. */
 export function restoreIsle(run, saved) {
   run.part = saved.part;
   for (const [name, p] of Object.entries(saved.parts)) {
-    run.parts[name] = { ...(run.parts[name] ?? {}), step: p.step, stepTick: 0, anchor: p.anchor, done: p.done,
-      story: run.parts[name]?.story ?? {}, gates: run.parts[name]?.gates ?? {} };
+    // A kept anchor stands again only on what still holds it, fixed for good (build.md 6).
+    const level = levelOf(run), a = p.anchor, under = a && level.floor?.(a.x, a.z, a.y, run);
+    const anchor = a && under && Math.abs(under.y - a.y) < 1e-6 && level.fixedSupport?.(under.id) ? a : null;
+    run.parts[name] = { ...(run.parts[name] ?? {}), step: p.step, stepTick: 0, anchor, done: p.done, story: p.story, gates: p.gates };
   }
   // The current part's story and gates live in the run itself.
   const here = run.parts[run.part];
@@ -382,8 +413,8 @@ export function restoreIsle(run, saved) {
   run.arts = { ...saved.arts };
   run.friends = { ...saved.friends };
   run.tale = { ...newTale(), ...structuredClone(saved.tale) };
-  // Help taken stays until its fight is won.
-  run.help = Object.values(run.tale.fights).some(f => f.help);
+  // Help taken stays until its fight is won; it is on again when that fight begins again.
+  run.help = false;
   // The hunt survives a reload and starts again at its start.
   run.tale.restart = run.tale.hunt === 'active';
   toyRestore(run, saved.world);
