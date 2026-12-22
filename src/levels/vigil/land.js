@@ -56,7 +56,8 @@ function walk(x, z) {
   return Math.min(
     circle(x, z, SQUARE.x, SQUARE.z, SQUARE.r),
     box(x, z, -BRIDGE.half, BRIDGE.half, BRIDGE.north, BRIDGE.south),
-    box(x, z, -STAIR.half, STAIR.half, STAIR.to, SQUARE.z),
+    // The stair's box runs a metre into the court: where two boxes only touch, their seam would be a wall.
+    box(x, z, -STAIR.half, STAIR.half, STAIR.to - 1, SQUARE.z),
     box(x, z, -COURT.half, COURT.half, COURT.north, COURT.south)
   );
 }
@@ -76,7 +77,7 @@ function hole(x, z, run) {
 }
 
 // The temple's two braziers stand on the court.
-export const BRAZIERS = [-5.2, 5.2].map(x => ({ x, z: COURT.north + 1.6, r: 1 }));
+export const BRAZIERS = [-5.2, 5.2].map(x => ({ x, z: COURT.north + 1.6, r: 1.5 }));   // r: the bowl's rim
 const colliders = BRAZIERS.map(b => ({ x: b.x, z: b.z, r: b.r, name: 'brazier' }));
 // The guardian's foot is solid while it kneels; the sim asks `solids` again every tick.
 const kneeling = [{ ...GUARDIAN.knee, name: 'knee', id: 'guardian' }], none = [];

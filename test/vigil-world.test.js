@@ -9,7 +9,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground } from '../src/levels/vigil/land.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { files as vigilFiles } from '../src/view/stages/vigil/index.js';
-import { bridgeLayout, makeBridge } from '../src/view/stages/vigil/bridge.js';
+import { LANTERN, bridgeLayout, makeBridge } from '../src/view/stages/vigil/bridge.js';
 import { easePillars, layStatues } from '../src/view/stages/vigil/state.js';
 import { makeStorm } from '../src/view/stages/vigil/storm.js';
 import { toon } from '../src/view/light.js';
@@ -50,6 +50,8 @@ test('the picture and the land agree: floors, edges, stair, court, threshold, gu
   assert.equal(ground.height(0, 40), 0);
   assert.equal(ground.height(0, (COURT.south + COURT.north) / 2), COURT.y);
   assert.ok(ground.walk(DOOR.x, DOOR.z + .5) < 0 && ground.walk(DOOR.x, DOOR.z - .5) > 0, 'the threshold ends at the door');
+  // From the square up the stair into the court and on to the door, nothing stops a hero walking straight.
+  for (let z = 0; z > DOOR.z + .5; z -= .1) for (const x of [-STAIR.half + .5, 0, STAIR.half - .5]) assert.ok(ground.walk(x, z) < -.35, `the way is open at ${x}, ${z.toFixed(1)}`);
   for (let z = STAIR.from; z > STAIR.to; z -= .5) assert.ok(ground.height(0, z - .5) >= ground.height(0, z), 'the stair only climbs');
   // The edges are walls: nothing walkable stands beyond the parapets.
   assert.ok(ground.walk(BRIDGE.half + .6, 40) > 0 && ground.walk(0, BRIDGE.south + .6) > 0);
@@ -76,6 +78,14 @@ test('the bridge falls metre by metre in the step colossus, as the rules and the
     if (lastGone === null && hole(0, far, run)) lastGone = run.tick;
   }
   assert.ok(firstGone !== null && lastGone > firstGone, 'the near metres go first, the far ones later, all within the step');
+  // Each lantern gives light exactly while its own metre stands, through the whole step.
+  const again = createRun({ level: 'vigil', step: 'colossus', seed: 1 }), lanterns = [];
+  for (let z = LANTERN.first; z < BRIDGE.south; z += LANTERN.every) lanterns.push(z);
+  for (let i = 0; i < 200 && again.stepName === 'colossus'; i++) {
+    step(again, { x: 0, z: 0 });
+    const [from, to] = bridge.gone(again);
+    for (const z of lanterns) assert.equal(z >= from && z < to, hole(0, z, again), `tick ${again.tick}: the lantern at z ${z}`);
+  }
   assert.equal(hole(0, BRIDGE.foot + 1, run), false, 'the stub stays');
   // Every stone of the bridge belongs to a metre, and the stub's to none.
   for (const [, , , z, , metre] of bridgeLayout()) assert.equal(metre, z - BRIDGE.foot < BRIDGE.stub ? -1 : Math.floor(z - BRIDGE.foot - BRIDGE.stub));

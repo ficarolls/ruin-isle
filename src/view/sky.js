@@ -156,25 +156,26 @@ vec3 heavens(vec3 d, vec3 c) {
   vec3 mu = normalize(cross(uMoon, vec3(0., 1., 0.))), mv = cross(mu, uMoon);
   vec2 mq = vec2(dot(d, mu), dot(d, mv)) / uMoonShape.x;
   float facing = step(0., dot(d, uMoon)), rq = length(mq);
-  c += uMoonColor * .045 * exp(-m / uMoonShape.x * .55) * uMoonShape.y;
-  // Only near the disc is its face worth the noise.
-  if (rq < 1.2 && facing > 0.) {
+  float bitten = smoothstep(.985, 1., length(mq - uBite.xy) / uBite.z);
+  c += (uMoonColor * .045 * exp(-m / uMoonShape.x * .55) * uMoonShape.y + uMoonColor * .25 * exp(-m / uMoonShape.x * 2.2) * bitten) * facing;
+  // Only on the disc is its face worth the noise.
+  if (rq < 1.02 && facing > 0.) {
     float disc = smoothstep(1., .985, rq);
     float seas = fbm(mq * 2.3 + 4.) * .55 + fbm(mq * 6. + 1.) * .25;
     vec3 face = uMoonColor * (1.05 - smoothstep(.45, .8, seas) * .35) * (1. - .25 * dot(mq, mq));
-    float bitten = smoothstep(.985, 1., length(mq - uBite.xy) / uBite.z);
-    c += uMoonColor * .25 * exp(-m / uMoonShape.x * 2.2) * bitten;
     c = mix(c, face, disc * bitten);
     c = mix(c, c * .35 + vec3(.004, .006, .016), disc * (1. - bitten));
   }
-  // The eye: the painted arms laid round its axis and turned by time.
+  // The eye: the painted arms laid round its axis and turned by time. Its place in the painting and how fast that
+  // changes across the screen are found outside the branch: derivatives inside one are undefined on some cards.
   float e = acos(clamp(dot(d, uEye), -1., 1.));
+  vec3 eu = normalize(cross(uEye, vec3(0., 1., 0.))), ev = cross(eu, uEye);
+  vec2 q = normalize(vec2(dot(d, eu), dot(d, ev)) + 1e-6) * e / uEyeShape.x;
+  float turn = uTime * uEyeShape.z;
+  q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * q * .5 + .5;
+  vec2 qx = dFdx(q), qy = dFdy(q);
   if (e < uEyeShape.x) {
-    vec3 eu = normalize(cross(uEye, vec3(0., 1., 0.))), ev = cross(eu, uEye);
-    vec2 q = normalize(vec2(dot(d, eu), dot(d, ev)) + 1e-6) * e / uEyeShape.x;
-    float turn = uTime * uEyeShape.z;
-    q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * q;
-    vec4 k = texture2D(uSpiral, q * .5 + .5);
+    vec4 k = textureGrad(uSpiral, q, qx, qy);
     c = mix(c, k.rgb * k.rgb * 2. * uCloudTint + uStormColor * uStorm * .8, k.a * uEyeShape.w);
   }
   return c;

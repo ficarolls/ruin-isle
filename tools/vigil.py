@@ -238,7 +238,8 @@ def build_place(out):
     # ------------------------------------------------------------ the temple: a stepped face, an arcade on each side,
     # two towers whose windows burn, a great round window over the door and a dome behind
     s = Stone('temple')
-    y0, face = RISE, COURT_NORTH - .5
+    # The face stands back from the court's edge: its plinth, buttresses and door frames come out up to 1.2 m.
+    y0, face = RISE, COURT_NORTH - 1.8
     # The face round the door: a stepped plinth, big courses, two carved bands.
     for side in (-1, 1):
         x_in, x_out = side * (DOOR_W / 2 + 1.4), side * 9
@@ -429,13 +430,14 @@ def build_place(out):
     bpy.context.view_layer.update()
     graph, bad = bpy.context.evaluated_depsgraph_get(), []
     BRAZIER = [(-5.2, COURT_NORTH + 1.6), (5.2, COURT_NORTH + 1.6)]
-    for i in range(-30, 31):
-        for k in range(-50, 80):
-            x, z = i * .5, k * 1.0
-            if not walkable(x, z, -.4) or any(math.hypot(x - bx, z - bz) < 1.5 for bx, bz in BRAZIER):
+    for i in range(-60, 61):
+        for k in range(-200, 320):
+            x, z = i * .25, k * .25
+            if not walkable(x, z, -.3) or any(math.hypot(x - bx, z - bz) < 1.9 for bx, bz in BRAZIER):
                 continue
             y = floor(x, z)
-            hit, at, *_ = bpy.context.scene.ray_cast(graph, at_(x, y + 1.9, z), (0, 0, -1), distance=2.2)
+            # From high above: anything over walkable floor, however tall, is in the way.
+            hit, at, *_ = bpy.context.scene.ray_cast(graph, at_(x, y + 60, z), (0, 0, -1), distance=61)
             if hit and at.z > y + .35 + .5 * (z < STAIR_FROM and z > STAIR_TO):
                 bad.append((x, z, round(at.z - y, 2)))
     print('IN THE WAY', len(bad), bad[:12])

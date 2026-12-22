@@ -29,7 +29,7 @@ const HEAD = 'attribute float aMetre; attribute float aSeed; attribute vec3 aMid
 const FALL = /* glsl */`
 if (aMetre >= 0.) {
   // A stone may start a little before its metre's tick, never after: the picture never shows stone where the rules see none.
-  float fallen = max(0., uTick - (uFall + aMetre * uMetre) + aSeed * 8.) / 60.;
+  float fallen = max(0., uTick - (uFall + aMetre * uMetre) + 1. + aSeed * 7.) / 60.;
   if (fallen > 0.) {
     vec3 p = transformed - aMiddle;
     float spin = fallen * (1.2 + aSeed * 2.4) * (aSeed > .5 ? 1. : -1.);
@@ -85,13 +85,16 @@ export function makeBridge(shape, stone, look) {
   mesh.frustumCulled = false;                           // its stones leave their bounds as they fall
   return {
     mesh,
-    /** The first z of the bridge that has fallen (a lantern beyond it gives no light); far away while it all stands. */
-    gone(run) {
-      if (!awake(run)) return 1e4;
+    /** Where the bridge has fallen, as [from, to) in z: a lantern there gives no light. Empty while it all stands. */
+    gone(run, out = [1e4, 1e4]) {
       const first = BRIDGE.foot + BRIDGE.stub;
-      if (run.stepName !== 'colossus') return first;
+      if (!awake(run)) return (out[0] = out[1] = 1e4, out);
+      if (run.stepName !== 'colossus') return (out[0] = first, out[1] = 1e4, out);
+      // It falls from the square outwards: metres from `first` up to the last one whose tick has come.
       const spec = run.tuning.vigil.collapse, start = fallsAt(first, run);
-      return run.tick < start ? 1e4 : first + Math.floor((run.tick - start) / spec.metre) + 1;
+      out[0] = first;
+      out[1] = run.tick < start ? first : first + Math.floor((run.tick - start) / spec.metre) + 1;
+      return out;
     },
     update(run, mix) {
       // The same ticks as the rules: in the step `colossus` from its start, after it all gone.
