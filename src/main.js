@@ -8,7 +8,9 @@ import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
 import { createIsle } from './app/isle.js';
-import { openBook, openMap } from './app/journal.js';
+import { openBook } from './app/journal.js';
+import { openMap } from './app/mapDrawing.js';
+import { see } from './app/map.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
 import { LEVELS, isPrologue } from './levels/index.js';
@@ -619,7 +621,12 @@ if (LAB) window.__isle = {
   events: list => { if (run?.level === 'isle') isleOf().events(list, run); },
   say: id => isleOf().talk.say(id, performance.now() / 1000),
   notice: name => isleOf().talk.notice(name, performance.now() / 1000),
-  get save() { return structuredClone(isleOf().save); }
+  get save() { return structuredClone(isleOf().save); },
+  // Draw the map as if Tavi stood at (x, z) of `part`, after seeing round each of `seen` [[x, z], ...].
+  map: (part, x, z, seen = []) => {
+    for (const [sx, sz] of seen) see(isleOf().map, sx, sz);
+    return openMap(ui, isleOf().map, { ...run, part, hero: { ...run.hero, x, z } });
+  }
 };
 document.addEventListener('pointerlockchange', () => { if (!input.locked && playable(flow)) hidden(document.hasFocus() && !document.hidden); });
 

@@ -4,14 +4,16 @@
 # ///
 """The pictures of Tavi's journal, from the painted vignettes to what the game loads.
 
-    uv run tools/journal.py SOURCE_DIR
+    uv run tools/journal.py SOURCE_DIR [MAP_PNG]
 
 SOURCE_DIR holds one painted vignette per page of the Book of Falls (NN-name.png, 4:3, on plain cream paper), made
 for this game. For each it writes, into public/falls/:
   <id>.webp      the vignette, 480 x 360, its paper turned to the journal's own paper colour (PAPER), so it sits on
                  the page; the page's mask softens its edge;
   <id>-ink.webp  its pencil ghost, 256 x 192: only its ink lines, faint, for a page not found yet.
-It also writes public/falls/paper.webp, a seamless tile of the journal's paper.
+It also writes public/falls/paper.webp, a seamless tile of the journal's paper. MAP_PNG, Tavi's map drawn whole
+in ink and watercolour (no text), gives public/journal/map-colour.webp and its pencil layer map-pencil.webp, taken
+from its own lines, both on the journal's paper, so the map can bring first the pencil, then the colour.
 """
 import sys
 from pathlib import Path
@@ -95,6 +97,24 @@ def paper_tile(size=512, seed=7):
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), 'RGB')
 
 
+def map_layers(path):
+    """The map in colour and in pencil: the same drawing, so the two lie on each other exactly."""
+    out = ROOT / 'public' / 'journal'
+    out.mkdir(parents=True, exist_ok=True)
+    src = Image.open(path).convert('RGB')
+    w = 1600
+    src = src.resize((w, round(src.height * w / src.width)), Image.LANCZOS)
+    rgb = np.asarray(src, dtype=np.float32) / 255
+    col = np.clip(rgb * (PAPER / np.maximum(paper_of(rgb), 1e-3)), 0, 1)
+    Image.fromarray((col * 255).astype(np.uint8)).save(out / 'map-colour.webp', 'WEBP', quality=62, method=6)
+    lum = col @ np.array([.299, .587, .114])
+    line = np.clip((.5 - lum) / .26, 0, 1) ** .9
+    line = np.asarray(Image.fromarray((line * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7)), dtype=np.float32) / 255
+    graphite = np.array([88, 76, 66]) / 255
+    pen = PAPER * (1 - line[..., None] * .85) + graphite * line[..., None] * .85
+    Image.fromarray((np.clip(pen, 0, 1) * 255).astype(np.uint8)).save(out / 'map-pencil.webp', 'WEBP', quality=55, method=6)
+
+
 def main():
     source = Path(sys.argv[1])
     OUT.mkdir(parents=True, exist_ok=True)
@@ -108,6 +128,8 @@ def main():
         ink(img).resize((256, 192), Image.LANCZOS).save(OUT / f'{page}-ink.webp', 'WEBP', quality=50, alpha_quality=45, method=6)
         made += 1
     paper_tile().save(OUT / 'paper.webp', 'WEBP', quality=72, method=6)
+    if len(sys.argv) > 2:
+        map_layers(sys.argv[2])
     total = sum(p.stat().st_size for p in OUT.glob('*.webp'))
     print(f'{made} pages, {total // 1024} KB in public/falls/')
 

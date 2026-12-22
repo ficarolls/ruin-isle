@@ -549,7 +549,39 @@ const keeperHits = Object.fromEntries(Object.entries(keeperHit).map(([move, name
 const noSound = [];
 const sound = (choose, priority = 1, bus = 'world') => ({ choose, priority, bus });
 const fixed = (name, priority, bus) => sound(() => name, priority, bus);
+// Who speaks on the isle: a short sound of each voice under the words (story.md, rules for words 6), in code until
+// CC0 recordings of the same names stand in public/sound/. Two syllables, the speaker's own pitch and grain.
+function speaker(hz, wave, grit, length = .22) {
+  return effect(length + .03, function* (_, s) {
+    s.tone(wave, hz, hz * 1.18, 0, .11, length * .45, .012);
+    yield;
+    s.tone(wave, hz * 1.12, hz * .94, length * .5, .09, length * .5, .02);
+    yield;
+    if (grit) s.hush(hz * 3, hz * 2.2, 1.4, 0, .05 * grit, length, .01);
+  }, 16000);
+}
+const VOICES = {
+  // Flick crackles: a little fire that talks too fast.
+  voiceFlick: effect(.2, function* (_, s) {
+    s.tone('triangle', 880, 1240, 0, .09, .07, .006);
+    yield;
+    s.tone('triangle', 1180, 930, .08, .08, .08, .01);
+    yield;
+    s.hush(4200, 2600, 1.8, 0, .07, .17, .004);
+  }, 24000),
+  voiceTavi: speaker(330, 'triangle', 0), voiceOrrin: speaker(150, 'sine', .6, .3), voiceHalden: speaker(170, 'triangle', .4, .26),
+  voiceKing: speaker(95, 'sine', 1.4, .36), voiceOdd: speaker(420, 'sine', .3, .2), voicePip: speaker(560, 'triangle', 0, .16),
+  voiceDorn: speaker(130, 'triangle', .8, .28), voiceMirel: speaker(260, 'sine', .5, .26),
+  // The card of a fall lands: a slap of paper on the table; a page found for the first time: paper and a small bell.
+  slap: effect(.16, function* (_, s) { s.hush(1400, 380, .7, 0, .34, .12, .002, 'lowpass'); yield; s.tone('sine', 140, 70, 0, .14, .09); }),
+  page: effect(.5, function* (_, s) { s.hush(3200, 1800, 1.2, 0, .12, .3, .05); yield; yield* s.chime([7, 11], 0, .09, .05, .4); }, 16000)
+};
+Object.assign(RECIPES, VOICES);
+const VOICE_OF = { flick: 'voiceFlick', tavi: 'voiceTavi', orrin: 'voiceOrrin', halden: 'voiceHalden', king: 'voiceKing',
+  odd: 'voiceOdd', pip: 'voicePip', dorn: 'voiceDorn', mirel: 'voiceMirel' };
+
 export const SOUNDS = {
+  voice: sound(e => VOICE_OF[e.who] ?? 'voiceFlick', 2), slap: fixed('slap', 3, 'menu'), page: fixed('page', 2, 'menu'),
   back: fixed('back'), bolt: fixed('thunder0', 3), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
   cloak: sound(e => e.open ? 'cloakOpen' : 'cloakFold', 2),

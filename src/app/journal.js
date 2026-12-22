@@ -73,10 +73,10 @@ function landBounds(level) {
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 /**
- * Draws the map into its canvas: blank paper where Tavi has not been, a pencil guess at the edge of what he saw,
- * ink and watercolour where he has; each part's name once seen; gold leaf on a lit bowl; a red dot where he stands.
+ * The plain diagram of the map, for a part that has no place on the drawing (the yard of the lab): drawn from the
+ * rules, blank paper where Tavi has not been, ink and wash where he has.
  */
-export function openMap(ui, map, run, marks = []) {
+export function drawDiagram(ui, map, run, marks = []) {
   const level = LEVELS.isle, canvas = ui['map-art'], b = landBounds(level);
   const sheet = canvas.parentElement.getBoundingClientRect();
   const ratio = (b.x1 - b.x0) / (b.z1 - b.z0), dpr = Math.min(2, devicePixelRatio || 1);
@@ -210,7 +210,7 @@ export function openMap(ui, map, run, marks = []) {
 }
 
 /** A stamp of gold leaf: a small flame. */
-function gold(ctx, x, y, r) {
+export function gold(ctx, x, y, r) {
   const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
   g.addColorStop(0, '#f3d27a'); g.addColorStop(.5, '#c8932e'); g.addColorStop(1, '#f6dc8e');
   ctx.fillStyle = g;

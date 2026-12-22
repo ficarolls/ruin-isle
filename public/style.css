@@ -269,7 +269,9 @@ body:not([data-state="playing"]) #say, body:not([data-state="playing"]) #fall-ca
 #fall-card figcaption { display: grid; justify-items: center; gap: 0; margin-top: -4px; text-align: center; }
 #fall-card b { font: 600 clamp(34px, 3.4vw, 46px)/1 Caveat, cursive; }
 #fall-card span { font: 600 clamp(19px, 1.7vw, 23px)/1.1 Caveat, cursive; opacity: .82; }
-body.isle[data-state="playing"]:has(#fall-card.in) #world { filter: saturate(.55) brightness(.72); transition: filter 300ms; }
+/* The world dims under the card: a plain veil, never a filter on the 3D picture (that costs a phone its frame). */
+#game::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: #120c18; opacity: 0; transition: opacity 250ms; }
+body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; }
 
 /* The journal: a thing on the table, the game blurred behind it. */
 .journal { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; align-content: center; gap: 10px;
@@ -332,6 +334,8 @@ body.isle[data-state="playing"]:has(#fall-card.in) #world { filter: saturate(.55
   #say { bottom: calc(var(--bottom) + 8px); }
   #fall-card { width: min(320px, 38vw); }
   #book .spread { height: calc(100dvh - 84px); aspect-ratio: auto; }
+  #book .grid { grid-template-columns: repeat(8, 1fr); gap: 2px 6px; }
+  #book .leaf .name { font-size: 14px; }
   #map .sheet { height: calc(100dvh - 84px); }
 }
 @media (prefers-reduced-motion: reduce) {
