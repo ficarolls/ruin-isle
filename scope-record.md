@@ -1,0 +1,10 @@
+Scope record (append-only)
+- run: four-fires; driver: T3 Code thread 92e3e8c5-afb8-46e0-89c0-5489be49bd60; invoked 2026-12-22 12:2x UTC
+- initial_ask: "/orchestrate Теперь имплементируй все этг" (= implement all of this), after the author took the story, the pictures ("Да") and the plan in openspec/changes/four-fires.
+- outcome: the one-hour game of openspec/changes/four-fires, built stage by stage behind ?level=isle, each stage a draft PR the author can merge.
+- excluded: what design.md lists as Non-Goals; merging, publishing, new paid tools; touching the prologue's own lanes (run last-keeper, driver deb81490-f822-4d31-8974-5acff2c037d6).
+- done_proof: every task of tasks.md that an agent can do is ticked with its check run; npm test, fights, listen, build, smoke, metrics, check.py clean; bench within limits in phone size on this computer; frames looked at in two sizes beside the pictures; the author has played.
+- project_facts: profile .agents/project-workflow.md. Base: the prologue is not merged, so the run's base is game/four-fires (docs) on top of game/keeper 934f01e. Lanes at once on this machine: 2 by the profile; the prologue run holds up to 2 as well, so bench numbers are taken only while nothing heavy runs. Counterpart codex, --model newest-sol, effort high (profile). Review engines: the counterpart alone. Runtime T3 Code. Speed check = npm run bench, the profile's own. No remote platform target; Windows and the phone emulation only.
+- answers 2026-12-22 (author, asked by the driver): Tripo "Всё, до 2070" = all 24 models of models.md, at most 2070 credits in all; pause "Ждать меня после луга" = forest, cave, shore, temple, hunt, hearth and their models start only after the author has played the meadow and said yes.
+- sub_tasks: started now: isle-ground, isle-powers, isle-toys, isle-cast, isle-talk, isle-meadow. After the author's yes: isle-hearth, isle-cast-2, isle-forest, isle-hunt, isle-cave, isle-shore, isle-summit, isle-hour.
+- reason for the stack: every slice builds on the isle level and shares sim.js, view.js and enemies.js with the one before it.

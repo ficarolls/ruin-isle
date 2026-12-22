@@ -1,0 +1,41 @@
+Lane brief
+- run: four-fires. The author: "Теперь имплементируй все это": build the one-hour game that continues the prologue: one open, beautiful, breakable island, a hero who wins back four powers, talk, guardians, funny deaths. Story, pictures and credits are accepted. After the meadow the run pauses until the author has played it.
+- lane: isle-meadow; slice: the first ten minutes at the level of the whole hour: the meadow in the island, its foes, the Stone Watcher, the spear, the first fire, the sunrise, the first memory, the first flight, Granny Odd, Nib and the goat. One PR because the author judges it by playing it from the shore to the flight.
+- base: game/four-fires at 98d40167ef3d2b6d5225f7a8e61a1167beae0aa1 (the plan on top of game/keeper of the unfinished prologue); PR target: game/isle-talk
+- start: wait for `go` (after 1 to 5 and the whole prologue)
+- design: in your worktree, openspec/changes/four-fires/. Read build.md first (owners, contracts, numbered rules: it wins over design.md), then design.md, tasks.md, world.md, story.md and the specs your tasks name. It passed the Design gate (codex, five parts, all REFINE, folded in). A change of it goes to the driver. For this lane:
+  - tasks 2.1, 2.5, 2.6 (the Watcher), 2.7, 2.8, 2.9, 2.12, 2.14 and 8.6; build.md rules 2, 8, 9, 10, 15, 16, 21; world.md 1 "Луг", its foes, the Watcher; story.md scenes 1 to 3 and M1; specs guardians, island-look, meadow-secrets, chest-gifts, one-sitting.
+  - Targets: 01-shore, 02-meadow, 03-sunrise, 04-flight. The sunrise with the wave of colour is the moment the author will remember: give it the time it needs.
+  - Before the first fire the whole island is pale, the temple dark, no bridge. After it a quarter of the bridge of light stands.
+  - Playing time of a new person for this part is about 10 minutes; today a bot walks the old meadow in 53 to 85 s. Fill it with things to do, not with walking.
+  - You switch the players: Continue and New Game lead to the isle, the old meadow goes. Do that last, in commits of their own.
+  - When the gates pass, give the driver a playable build and a film of two minutes. The run stops there for the author.
+- pictures: <projects>/ruin-isle/.local/concepts/fires/out/ (map.png, 01-shore ... 12-dawn, the cast). The author accepted them; they are the target.
+- owned paths: src/levels/isle/meadow/, src/view/stages/isle/meadow/ and terrace/, src/levels/meadow/ (removal), sound and music rows of the meadow; tuning.js, src/lab, docs: your own blocks. A hook in another lane's file stays a few lines and is named in your report. Other lanes:
+  - isle-ground: src/geometry.js, src/space.js, src/glide.js, src/levels/{index,ground}.js, src/levels/isle/index.js, src/levels/isle/yard/, moving/jumping/falling in src/sim.js, src/input.js, inputs of src/lab/record.js and orders.js, src/view/view.js, src/view/light.js, src/view/sky.js, src/view/stages/index.js, common parts of src/view/stages/isle/, src/camera.js, tools/bench.py, tools/play.py orders, the part key of sound residency
+  - isle-powers: src/arsenal.js, src/cards.js, src/guardian.js, src/harm.js, src/shadow.js, src/enemies.js, striking in src/sim.js, glints and arms in src/view/{hero,arms,effects,foes,horde}.js, src/lab/{fights,bots,inspect}.js harness
+  - isle-toys: src/toys.js, src/levels/isle/*/toys.js, src/view/toys.js, the grass memory texture
+  - isle-cast: tools/<model>.py, public/<model>.glb, their CREDITS.md rows, look sheets
+  - isle-talk: src/story.js, src/app/*, public/index.html, public/style.css, src/metrics/*, save
+  - run last-keeper (another driver, thread deb81490-f822-4d31-8974-5acff2c037d6): src/levels/vigil/*, src/view/stages/vigil/*, src/app/lines.js, the sacrifice and the shore scene, removal of `temple`. Do not edit these; the driver restacks the run when it lands.
+- done proof: tasks above with checks, the numbers of spec guardians for the first guardian on 100 seeds; frames beside the four pictures. Live Test tier: full exercise from the first launch through the prologue to the flight, three devices, plus old save, New Game, second launch.
+  Readiness floor on the final head: npm test, npm run fights, npm run listen, npm run build, npm run smoke, uv run --no-project --with playwright python check.py, CI green. Tick your tasks in tasks.md; update docs/architecture.md and docs/testing.md for what you add.
+- new tests: about 20: walk along every edge; the four chests and the way to the crag; each new foe blow; the Watcher's three parts, columns and the falling wall; spear, bowl, wave after reload; M1 with misses and skip; first flight reaches the Hearth; hive carried and dropped; Nib spared and struck; the goat cannot be hurt; the switch of players and the old save; road unbreakable
+- standing rules:
+  - The author (the person) wants the level of award-winning studios. Look at your rendered result yourself at 1280x720 and 390x844 (and 844x390 where the HUD changes), put it beside the concept picture, improve it before you report. A plain working result is not done. Do not add parts nobody asked for.
+  - Read the current official docs of three.js 0.187 and of any tool you rely on before you choose an API; your memory is old. No new library.
+  - Everything goes through your pull request, a draft. Never push to main, never merge, never deploy, never mark ready. Merging is the author's word alone.
+  - Game text and code comments are English; docs, specs, tasks are Russian, plain short words. Commits English, ending with the attribution lines your session gives you.
+  - The repository is public: no private data, account names, tokens or local user paths in files, commits or comments. Never touch the author's phone; an emulated phone is not a phone, and you say so.
+  - Foreign files only CC0 (OFL or MIT for fonts and code), each one in CREDITS.md. Sound effects from open libraries, never Suno. Nothing recognisable from another game.
+  - Red cloth belongs to the hero's cloak only. Gold is sacred fire. Cold violet with pale ash is the sickness. Only the King burns orange. No strike zones drawn on the ground.
+  - Everything new stays behind `?level=isle`; players must not meet it until lane isle-meadow switches them. Debug links never write saves or metrics. Old places replay their recordings tick for tick until they are removed.
+  - Paid tools: Tripo only in the cast lanes and only as their brief says. Never buy anything.
+  - Shared machine, one graphics card, and another run (last-keeper) works on it too: before npm run bench, a Blender render or another heavy capture take the lock with `mkdir <projects>/ruin-isle/.local/gpu.lock` and remove it after; if it is older than 30 minutes and its owner is not running, tell the driver. Split slow checks into independent parts that run side by side; run every check, just do not idle.
+  - Sources that must outlive your worktree go to a folder of your own under <projects>/ruin-isle/.local/concepts/fires/.
+  - Your scratch is .local/ in your worktree. Do not change AGENTS.md or the skills. Leave an untracked .entire/.gitignore alone.
+- counterpart: codex skill (<projects>/AgentHub/private/claude-router/profile/skills/codex/SKILL.md), --model newest-sol (gpt-6.2-sol on 2026-12-22), effort high, workspace-write for handoffs; git fetch and npm ci before a handoff.
+- review engines: codex alone, newest-sol, effort high, read-only.
+- runtime: T3 Code, native Windows with Git Bash; branch: game/isle-meadow; start ref: 98d40167ef3d2b6d5225f7a8e61a1167beae0aa1
+- driver: T3 thread 92e3e8c5-afb8-46e0-89c0-5489be49bd60. Send your state line there with t3_thread_send (mode auto) whenever phase, status, head, PR or what you wait for changed. Driver PROJECT_ROOT: <worktrees>/t3-e3035268-99290a1781ee0ed8
+- rules: read <projects>/AgentHub/private/claude-router/profile/skills/orchestrate/SKILL.md, "Running a lane", "T3 Code threads" and phases 3 to 5, before anything else; then .agents/project-workflow.md, AGENTS.md and docs/architecture.md from your own worktree. You never ask the person anything: questions go to the driver.
