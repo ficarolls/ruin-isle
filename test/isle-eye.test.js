@@ -34,10 +34,15 @@ function hidden(camera, h, run) {
   return false;
 }
 
+/** Whether the hero is in the picture: his chest, and in a glide his feet and his head too, the whole flier. */
 function inView(camera, h) {
   camera.updateMatrixWorld();
-  const p = new THREE.Vector3(h.x, h.y + .9, h.z).project(camera);
-  return Math.abs(p.x) < .95 && Math.abs(p.y) < .95 && p.z < 1;
+  // Leaning into the glide his boots trail about a metre behind and his head is ahead of his feet.
+  const points = h.cloak > 30 ? [[-.8, .45], [0, .9], [.5, 1.4]] : [[0, .9]];
+  return points.every(([ahead, dy]) => {
+    const p = new THREE.Vector3(h.x + h.fx * ahead, h.y + dy, h.z + h.fz * ahead).project(camera);
+    return Math.abs(p.x) < .95 && Math.abs(p.y) < .95 && p.z < 1;
+  });
 }
 
 for (const size of [[1280, 720], [390, 844]]) {

@@ -6,9 +6,13 @@ const COUNT = 12;
 
 export function makeWind({ shared }) {
   const quad = new THREE.InstancedBufferGeometry();
-  // Each streak is a quad: x across it (-1 to 1), y along it (0 at its head, 1 at its tail).
-  quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
-  quad.setIndex([0, 1, 2, 0, 2, 3]);
+  // Each streak is a strip of eight pieces: x across it (-1 to 1), y along it (0 at its head, 1 at its tail), so it can
+  // bend and fade in at both ends.
+  const along = [], cut = [];
+  for (let i = 0; i <= 8; i++) along.push(-1, i / 8, 0, 1, i / 8, 0);
+  for (let i = 0; i < 8; i++) cut.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
+  quad.setAttribute('position', new THREE.Float32BufferAttribute(along, 3));
+  quad.setIndex(cut);
   const seeds = new Float32Array(COUNT * 4);
   let s = 7;
   const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
