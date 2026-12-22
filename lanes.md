@@ -5,7 +5,7 @@
 | isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | PR #55, Watcher done, nine to go | nothing |
 | isle-powers | mcp:launch:bb3b5050049a8d5516d39c020a5a14ee768dd2f11b9bff44c7c9a566e06d6ce6 | game/isle-powers | game/isle-ground | CLOSED 7e32b37 | nothing |
 | isle-toys | mcp:launch:93feb6ea2e63249e40582aa7bacc5e8d8322a2090ca6adb1f7c4538c128ae0d2 | game/isle-toys | game/isle-powers | PR #56, film and closing | nothing |
-| isle-talk | mcp:launch:6bb580ffdb1b5f1547e2dd8ed85093f4a08bb7f74b8254a9996620160d6b4506 | game/isle-talk | game/isle-toys | started on 22cd36e | nothing |
+| isle-talk | mcp:launch:6bb580ffdb1b5f1547e2dd8ed85093f4a08bb7f74b8254a9996620160d6b4506 | game/isle-talk | game/isle-toys | PR #57, screens next | nothing |
 | isle-meadow | mcp:launch:269d224e21e1688e7cc673590c1619adf1f2d584e580eb0fb04c9ed616c8fb62 | game/isle-meadow | game/isle-talk | parked | go: slices 1-5 and the whole prologue |
 
 After the author's yes to the meadow: isle-hearth, isle-cast-2, isle-forest, isle-hunt, isle-cave, isle-shore, isle-summit, isle-hour.
@@ -42,3 +42,23 @@ Notes
 - 2026-12-22T17:17Z isle-toys 22cd36e: 17 codex findings fixed (13 in part), 339 tests, three look changes done, film rendering. For isle-talk: the hint 'roll out of the red' must not show on the isle.
 - 2026-12-22T17:20Z isle-powers CLOSED at 7e32b37, PR #54, receipt comment 7960533455, CI green. Unread: 5fae4bc, 7e32b37 (for the Final Review). Fault for isle-ground: the eye loses Tavi at the lower edge in a fall out of the glide.
 - 2026-12-22T17:21Z isle-talk: go on 22cd36e (rules, save, death, book, map, words; lines.js of the prologue later). isle-ground still on: 350 ms pause with slow downloads, eye in a fall.
+- 2026-12-22T17:21Z isle-ground removed another owner's gpu.lock at ~18:11 local; toys and the prologue driver told; numbers of 18:05-18:30 void; rule: name in gpu.lock/owner.
+- 2026-12-22T17:22Z correction: isle-ground removed nobody's lock (the owner had already done so); its bench only ran beside another capture. Numbers of 18:05-18:30 stay void.
+- 2026-12-22T17:32Z isle-talk: concepts of book, map, death card accepted (Tavi's journal, ink and watercolour); isle-trial save key agreed; first six vignettes to be seen.
+- 2026-12-22T17:34Z isle-cast 02d1bd0: Nib v2, Granny honey, lantern committed. Tripo 460/870.
+- 2026-12-22T17:42Z isle-talk: six vignettes accepted, Gravity redrawn, gourd green as in the yard; 'Outnumbered' card without a page. Next: commit, PR, the table of Flick's lines to the driver.
+- 2026-12-22T17:42Z last-keeper: vigil-world CLOSED 4b5a50b (PR #51, on keeper f928518). duels in work (enemies, shadow, sim, view: Meshopt decoder, compressed shadow.glb); story started (lines.js, lessons.js, shore). At the end: merge duels and story into the run's base before isle-meadow goes.
+- 2026-12-22T17:45Z isle-toys b498ffd: film done, delta reads fixed 3af59c5, 342 tests; live test, bench, floor, receipt left.
+- 2026-12-22T17:47Z isle-talk bcdc93f, PR #57: rules (story.js, save v2) and all words; the driver read every line, four changes asked. Vignettes 7-24 running. Toys film shown to the author.
+- 2026-12-22T17:58Z prologue lines.js shape at 2d111df passed to isle-talk (union of data, one captions.js; KEEPER becomes HALDEN after memory 2). That lane also touches hero.js (hit flash, blink).
+- 2026-12-22T18:07Z isle-cast 2de5c9a: Flick first look: shape right, must become living light, louder face, whole-body moods; six caption pictures for isle-talk. Slasher done, Nib closed. Tripo 520/870.
+- 2026-12-22T18:13Z isle-talk 450918e: card, book, map, captions, hints, trial save on screen; 25 vignettes; 376 tests. Left: metrics, sounds, docs, review, live test.
+- 2026-12-22T18:23Z thin vertical line in the canvas passed to isle-ground (suspect: wind layer). isle-talk: map to be redone as the drawn island with a wet-paint mask; metrics in.
+- 2026-12-22T18:23Z prologue found a generated emblem on Tavi's back like a known game's; last-keeper-story fixes hero.glb/hero.py; isle-cast checks all its models. isle-toys told to release gpu.lock. Asked the prologue to leave the shard in his hand with a glimmer.
+- 2026-12-22T18:44Z isle-cast 686af9d: Flick round 2: alive; last small round (Sad, Laugh, Proud outside, lantern on the belt); caption portraits from the accepted painting instead of renders. 520/870.
+- 2026-12-22T19:03Z isle-ground 1cc0aba: the thin line was the sea's fan mesh under SwiftShader (makeSea), fixed with a grid; eye keeps the hero in a 40 m fall; 276 tests; slow-download bench left. isle-meadow: use the isle's grid sea, not makeSea of the old meadow.
+- 2026-12-22T19:06Z isle-talk 69f6f78: all tasks built, 377 tests, isle part of check.py passes (back in 1.62 s); review and floor running. Asked: silhouettes in the phone grid, leather edge, map shots.
+- 2026-12-22T19:26Z isle-toys 4fa974a: tests, fights, listen clean, CI green at b498ffd; waits for CPU < 30% for rules time and yard bench. Load is live checks (software-drawn Chromium takes 5-6 cores), no orphans.
+- 2026-12-22T19:28Z isle-talk ae07227: codex 19 findings fixed, 381 tests, fights/build/smoke ok; told to merge toys 4fa974a, delta read, live test, receipt with the list of main-road clues for the place lanes.
+- 2026-12-22T19:30Z isle-talk 96712c8: words.js in the prologue's shape; captions.js is widened by isle-talk after last-keeper-story closes (five changes + picture slot); prologue driver informed.
+- 2026-12-22T19:50Z isle-talk d02bead: book, silhouettes, map accepted; floor ok but listen (toys, fixed there). Live test next.
