@@ -11,7 +11,7 @@ export const CAST = {
   orrin: { tall: 1.8, rest: 'Idle' },
   nib: { tall: .95, rest: 'Idle', glow: 'lilac' },
   slasher: { tall: 1.9, rest: 'Idle' },
-  tusker: { tall: 1.5, rest: 'Idle' },
+  tusker: { tall: 1.5, rest: 'Idle', glow: 'violet' },
   blot: { tall: .8, rest: 'Idle' },
   goat: { tall: 1.15, rest: 'Idle' },
   flick: { tall: .17, rest: 'Idle', glow: 'flame' },
@@ -102,7 +102,12 @@ vec3 half_ = normalize(uSun + v);
 outgoingLight += diffuseColor.rgb * vec3(1.5, 1.2, .8) * pow(max(dot(n, half_), 0.), 18.) * 1.4 * getShadowMask();
 outgoingLight += vec3(.5, .3, .12) * pow(1. - max(dot(n, v), 0.), 3.) * .35;
 ` };
-const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME };
+// The Tusker's eyes: the only violet of his texture (tools/tusker.py keeps it so), glowing; no marks needed.
+const GLOW_VIOLET = { albedo: `
+float violet = smoothstep(.1, .22, diffuseColor.b - diffuseColor.g) * smoothstep(.0, .06, diffuseColor.r - diffuseColor.g);
+glow += violet * vec3(.8, .35, 1.6) * 1.3;
+` };
+const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME, violet: GLOW_VIOLET };
 
 const loader = new GLTFLoader(), files = new Map();
 const load = name => files.get(name) ?? files.set(name, loader.loadAsync(`./${name}.glb`)).get(name);
@@ -116,7 +121,7 @@ export async function makeCast(name, { plain = false } = {}) {
   model.traverse(o => {
     if (!o.isMesh) return;
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
-    const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : o.material.name === 'BronzeIn' ? GLOW_INSIDE : marked ? GLOWS[info.glow] ?? {} : {};
+    const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : o.material.name === 'BronzeIn' ? GLOW_INSIDE : marked || info.glow === 'violet' ? GLOWS[info.glow] ?? {} : {};
     if (o.material.name === 'Aura') { o.material = auraMaterial(uniforms); o.castShadow = false; o.frustumCulled = false; return; }
     o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...glow });
     o.castShadow = o.receiveShadow = true;

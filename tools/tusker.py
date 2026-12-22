@@ -124,11 +124,57 @@ def turn_tusks(co, rgb):
     return co
 
 
+def texels(mesh, image, points):
+    """The texture's pixels under the faces whose corners are all in points (a little grown, so no seam shows)."""
+    w, h = image.size
+    mask = np.zeros((h, w), dtype=bool)
+    uv = mesh.uv_layers.active.data
+    for face in mesh.polygons:
+        if not all(points[i] for i in face.vertices):
+            continue
+        corners = np.array([tuple(uv[i].uv) for i in face.loop_indices]) * (w, h)
+        for k in range(1, len(corners) - 1):
+            a, b, c = corners[0], corners[k], corners[k + 1]
+            x0, y0 = np.floor(np.minimum(np.minimum(a, b), c)).astype(int) - 2
+            x1, y1 = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 2
+            xs, ys = np.meshgrid(np.arange(max(x0, 0), min(x1, w)), np.arange(max(y0, 0), min(y1, h)))
+            p = np.stack([xs + .5, ys + .5], -1)
+            d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(d) < 1e-9:
+                continue
+            l1 = ((b[1] - c[1]) * (p[..., 0] - c[0]) + (c[0] - b[0]) * (p[..., 1] - c[1])) / d
+            l2 = ((c[1] - a[1]) * (p[..., 0] - c[0]) + (a[0] - c[0]) * (p[..., 1] - c[1])) / d
+            grown = .25                                   # about two pixels past each edge of a small face
+            inside = (l1 > -grown) & (l2 > -grown) & (1 - l1 - l2 > -grown)
+            mask[ys[inside], xs[inside]] = True
+    print('IVORY', round(float(mask.mean()), 4), 'of the texture')
+    return mask
+
+
+def paint_tusks_and_eyes(image, before, ivory):
+    """The tusks keep out of the stone's recolour: warm ivory, a clear step lighter than the body. The violet eyes
+    burn brighter, so even on a phone the two pale tusks and the eyes above them warn at once."""
+    w, h = image.size
+    pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    old = before.reshape(h, w, 4)[..., :3]
+    luma = old @ np.array([.3, .59, .11], dtype=np.float32)
+    warm = np.clip(.42 + luma[..., None] * .7, 0, 1) * np.array([1.0, .93, .78], dtype=np.float32)
+    rgb = pixels[..., :3]
+    rgb[ivory] = warm[ivory]
+    violet = (old[..., 2] - old[..., 1] > .14) & (old[..., 0] - old[..., 1] > .02) & ~ivory
+    glow = np.clip(old * 1.35 + np.array([.12, .02, .25], dtype=np.float32), 0, 1)
+    rgb[violet] = glow[violet]
+    image.pixels[:] = pixels.ravel()
+    image.update()
+    print('EYES', round(float(violet.mean()), 4), 'of the texture')
+
+
 def prepare(fig):
     body = fig.body
     me = body.data
     co = np.array([tuple(v.co) for v in me.vertices])
     co = turn_tusks(co, colours(body, fig.texture()))
+    ivory = texels(me, fig.texture(), turn_tusks.masks[1] | turn_tusks.masks[-1])
 
     # Parts, each on one bone; only a thin band where two meet shares. The legs first: the head never takes a hoof.
     x, y, z = co[:, 0], co[:, 1], co[:, 2]
@@ -165,7 +211,10 @@ def prepare(fig):
 
     # Simplified shell by shell: Tripo made him of separate stone shells, and a collapse never joins two of them.
     fig.thin(6000)
+    image = fig.texture()
+    before = np.array(image.pixels[:], dtype=np.float32)
     ruin_stone(fig)
+    paint_tusks_and_eyes(image, before, ivory)
 
 
 fig = Rigged(SOURCE, 'Tusker', triangles=10 ** 7, bones=BONES, turn=180, prepare=prepare, rigid='keep')
