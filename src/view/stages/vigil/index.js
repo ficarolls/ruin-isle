@@ -58,6 +58,8 @@ export async function build(kit, _files, breathe) {
   const postMesh = new THREE.InstancedMesh(post, rock, posts.length);
   posts.forEach(([x, z, a], i) => postMesh.setMatrixAt(i, place.makeRotationY(a).setPosition(x, 0, z)));
   postMesh.castShadow = postMesh.receiveShadow = true;
+  // Its bounds would be measured during the warm-up, which draws one instance only: the posts round the square are one draw anyway.
+  postMesh.frustumCulled = false;
   const rail = new THREE.TorusGeometry(SQUARE.r + .5, .2, 6, 96, Math.PI * 2 - gap * 2).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 - gap);   // the opening faces south, to the bridge
   rails.push(rail.translate(SQUARE.x, 1.15, SQUARE.z));
   for (const x of [-BRIDGE.half - .4, BRIDGE.half + .4]) rails.push(new THREE.BoxGeometry(.5, .3, BRIDGE.south - BRIDGE.north).translate(x, 1.15, (BRIDGE.south + BRIDGE.north) / 2));
