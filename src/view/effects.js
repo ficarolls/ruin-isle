@@ -347,6 +347,61 @@ void main() {
   return { mesh, uniforms, life: 1 };
 }
 
+// ---------------------------------------------------------------- the isle's fight: glints and the counter
+// The two glints differ in shape as well as colour, for eyes that do not tell white from violet: white is a star that
+// flares on the foe (answer it), violet a ring of thorns that closes on the ground round the foe (leave it).
+export const GLINT_WHITE = [1.7, 1.62, 1.5], GLINT_VIOLET = [.66, .2, 1.3];
+function makeThorns() {
+  const uniforms = { uAge: { value: 1 } };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    ...glowing, uniforms, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`
+uniform float uAge; varying vec2 vP;
+void main() {
+  float r = length(vP), t = clamp(uAge, 0., 1.);
+  if (r > 1.06) discard;
+  // It closes from wide to the body: thorns point inward, sharp and uneven, never a smooth halo.
+  float front = mix(1., .32, 1. - pow(1. - t, 2.));
+  float ang = atan(vP.y, vP.x), tooth = abs(fract(ang * (9. / 3.141593)) - .5) * 2.;
+  float thorn = (1. - smoothstep(.0, .5, tooth)) * (1. - smoothstep(.0, .22, front - r)) * step(r, front);
+  float band = 1. - smoothstep(.012, .045, abs(r - front));
+  float a = max(band, thorn * .85) * smoothstep(1., .55, t) * smoothstep(0., .12, t + .04);
+  gl_FragColor = vec4(vec3(.66, .2, 1.3) * a * 1.4, a * .6);
+}`
+  }));
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.renderOrder = 8;
+  mesh.name = 'Violet glint';
+  return { mesh, uniforms, age: 1 };
+}
+
+// The counter's ring of gold: it stands upright between the hero and the foe and opens out from a white core.
+function makeHalo() {
+  const uniforms = { uAge: { value: 1 } };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.ShaderMaterial({
+    ...glowing, uniforms, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`
+uniform float uAge; varying vec2 vP;
+void main() {
+  float r = length(vP), t = clamp(uAge, 0., 1.);
+  if (r > 1.06) discard;
+  float front = 1. - pow(1. - t, 3.);
+  float ring = (1. - smoothstep(.015, .07, abs(r - front))) * (1. - t);
+  float inner = (1. - smoothstep(.01, .04, abs(r - front * .72))) * (1. - smoothstep(.1, .5, t)) * .6;
+  float core = (1. - smoothstep(.0, .42, r)) * (1. - smoothstep(.0, .22, t));
+  vec3 c = vec3(1.7, 1.12, .4) * (ring + inner) + vec3(2.2, 2.1, 1.9) * core * 1.6;
+  float a = max(max(ring, inner), core);
+  gl_FragColor = vec4(c, a * .6);
+}`
+  }));
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.renderOrder = 9;
+  mesh.name = 'Counter ring';
+  return { mesh, uniforms, age: 1, life: .5 };
+}
+
 // Cracks in the stone where the hammer fell: gold first, then they cool to dark and go. Unit radius.
 function makeCracks() {
   const uniforms = { uAge: { value: 1 }, uSeed: { value: 0 } };
@@ -475,8 +530,12 @@ export function makeEffects() {
   // cracks in the stone and the warm breath of the Dawn. All hidden but while a blow lives.
   const heavy = makeArc(), lungeStreak = makeStreak(), fallStreak = makeStreak(), shock = makeRing(), sun = makeRing();
   const cracks = [makeCracks(), makeCracks()], warm = makeWarm();
+  // The isle's fight: thorn rings of violet glints, the counter's halo of gold.
+  const thorns = [makeThorns(), makeThorns(), makeThorns()], halo = makeHalo();
+  let thornNext = 0;
   sun.uniforms.uSun.value = 1;
-  const keeperParts = [heavy.mesh, lungeStreak.mesh, fallStreak.mesh, shock.mesh, sun.mesh, ...cracks.map(c => c.mesh), warm.mesh];
+  const keeperParts = [heavy.mesh, lungeStreak.mesh, fallStreak.mesh, shock.mesh, sun.mesh, ...cracks.map(c => c.mesh), warm.mesh,
+    ...thorns.map(t => t.mesh), halo.mesh];
   group.add(arc.mesh, bits.mesh, motes, slash.mesh, sea.group, blade, ward, ...marks.map(m => m.mesh), ...winds, ...keeperParts);
   let stage, ember = 0, bladeAge = 0, wardAge = 0, tall = 1, crackNext = 0, gathered = 0;
   // The blow whose trail is drawn now, and how far (in ticks, with the fraction) it has come.
@@ -630,6 +689,69 @@ export function makeEffects() {
           wardAge = 0;
           ward.visible = true;
           break;
+        case 'glint': {
+          // The vigil's crowd glints in its own bodies (horde.js); the isle's blows by colour and shape here.
+          if (!e.color) break;
+          const foe = run.enemies.find(f => f.id === e.id), at = foe ?? e, fy = foe?.y ?? y, high = (foe?.tall ?? 1.8) * .8;
+          if (e.color === 'white') {
+            bits.add('star', at.x, fy + high, at.z, { size: 1.5, life: .26, color: GLINT_WHITE, turn: .785 });
+            bits.add('star', at.x, fy + high, at.z, { size: .7, life: .34, color: GLINT_WHITE, spin: 3 });
+            burst(6, a => bits.add('spark', at.x, fy + high, at.z, { vx: Math.cos(a) * 2.2, vy: rand(.4, 1.6), vz: Math.sin(a) * 2.2, size: rand(.06, .12), life: rand(.18, .3), color: GLINT_WHITE, drag: 4 }));
+          } else {
+            const t = thorns[thornNext++ % thorns.length];
+            t.age = 0;
+            t.mesh.position.set(at.x, fy + .05, at.z);
+            t.mesh.scale.setScalar((foe?.radius ?? .5) + 2.2);
+            t.mesh.visible = true;
+            burst(5, a => bits.add('dust', at.x + Math.cos(a) * .4, fy + rand(.4, 1.4), at.z + Math.sin(a) * .4, { vx: Math.cos(a) * .6, vy: rand(.2, .7), vz: Math.sin(a) * .6, size: rand(.3, .5), grow: .3, life: .45, color: [.3, .08, .55], alpha: .5, drag: 2.5 }));
+          }
+          break;
+        }
+        case 'counter': {
+          // The best moment of the fight: a white flash where the blades meet, a ring of gold, sparks thrown at the foe.
+          const to = e.at ?? e, mx = (e.x + to.x) / 2, mz = (e.z + to.z) / 2, my = run.hero.y + 1.2 * tall;
+          bits.add('star', mx, my, mz, { size: 7, life: .12, color: [2.2, 2.1, 1.95] });
+          bits.add('star', mx, my, mz, { size: 2.6, life: .3, color: GOLD, turn: .4, spin: 1.5 });
+          halo.age = 0;
+          halo.mesh.position.set(mx, my, mz);
+          halo.mesh.rotation.set(0, Math.atan2(e.fx, e.fz), 0);
+          halo.mesh.scale.setScalar(1.6 * tall);
+          halo.mesh.visible = true;
+          ring(shock, 0, run.hero.x, run.hero.y, run.hero.z, 3.2);
+          shock.life = .42;
+          sparks(mx, my, mz, 26, GOLD, 7, e.fx, e.fz);
+          sparks(mx, my, mz, 12, GLINT_WHITE, 9, e.fx, e.fz);
+          break;
+        }
+        case 'finish': {
+          const to = e.at ?? run.hero;
+          ring(sun, 0, to.x, run.hero.y, to.z, 4.5);
+          sun.life = 1.1;
+          embers(to.x, run.hero.y + 1.4 * tall, to.z, 46, 6);
+          bits.add('star', to.x, run.hero.y + 1.4 * tall, to.z, { size: 5, life: .18, color: PALE });
+          break;
+        }
+        case 'aftershock':
+          ring(shock, 0, e.x, y, e.z, e.reach);
+          shock.life = .5;
+          dust(e.x, y, e.z, 14, e.reach * .8, .5, SLATE);
+          break;
+        case 'kindle': {
+          const pose = bladePoses.get(run.hero);
+          if (pose) embers(pose.tip.x, pose.tip.y, pose.tip.z, 14, 2.2);
+          break;
+        }
+        case 'grow': {
+          const h = run.hero;
+          embers(h.x, h.y + .4, h.z, 48, 4.5);
+          bits.add('star', h.x, h.y + 1.3 * tall, h.z, { size: 3.4, life: .3, color: GOLD });
+          break;
+        }
+        case 'guardianPart':
+          if (!e.begun) { const g = run.enemies.find(f => f.id === e.id); if (g) { dust(g.x, g.y ?? y, g.z, 30, 5, 1.1, SLATE); this.stones(g.x, g.y ?? y, g.z, 10); } }
+          break;
+        case 'awake': embers(e.x, y + 1, e.z, 90, 6); bits.add('star', e.x, y + 2.4, e.z, { size: 6, life: .4, color: GOLD }); break;
+        case 'foeLand': dust(e.x, y, e.z, e.height > 3 ? 14 : 6, 2.4, .6); break;
         case 'strike':
           if (e.enemyType === 'warden' && e.move !== 'stones') { dust(e.x, y, e.z, 22, e.move === 'slam' ? 6.5 : 5, .9); this.stones(e.x, y, e.z, 12); }
           else if (e.enemyType === 'blob') dust(e.x, y, e.z, 7, 2.4, .35);
@@ -863,6 +985,16 @@ export function makeEffects() {
         // The sun's light lies on everything near for a moment.
         const fire = shared.uFire.value;
         fire.set(sun.mesh.position.x, sun.mesh.position.y + 2.5 * tall, sun.mesh.position.z, Math.max(fire.w, 3.2 * (1 - warm.age)));
+      }
+      for (const t of thorns) if (t.mesh.visible) {
+        t.age += dt / .32;
+        t.uniforms.uAge.value = t.age;
+        t.mesh.visible = t.age < 1;
+      }
+      if (halo.mesh.visible) {
+        halo.age += dt / halo.life;
+        halo.uniforms.uAge.value = halo.age;
+        halo.mesh.visible = halo.age < 1;
       }
     },
     /** A blow of the Shadow, where it lands. */

@@ -1,7 +1,7 @@
 // What the Keeper's body shows of a blow, without three.js: which weapon is in the hand, where in its clip a blow
 // stands at a tick, how brightly his hair and arms burn for the powers left, and whether a cape is worn.
 // Everything here reads the arsenal record (move.name, weapon, times, motion) and the model's own clip table.
-import { POWERS } from '../arsenal.js';
+import { POWERS, burning, stage as stageOf } from '../arsenal.js';
 
 /** The clip of each blow, by the record's name. A plunge has two: the rise holds through the fall, the landing plays from the ground. */
 export const BLOW_CLIPS = { slash: 'Slash', backslash: 'Backslash', whirl: 'Whirl', smash: 'Smash', lunge: 'Lunge', plunge: 'PlungeLand', dawn: 'Dawn' };
@@ -52,3 +52,36 @@ export function glowOf(powers) {
 
 /** The cape is worn unless the story takes it: `run.story.cape === false` hides it (the story lane sets it). */
 export const capeOn = story => story?.cape !== false;
+
+/**
+ * Tavi's sword by the fires lit, from the shard to Halden's sword (tavi-growth.png, left to right): its length and width
+ * as shares of the Keeper's blade, how brightly its gold spiral burns, whether it has a guard and the gold heart.
+ */
+export const TAVI_BLADES = [
+  { name: 'shard', length: .34, width: .78, glow: 0, guard: false, heart: false, broken: true },
+  { name: 'short', length: .55, width: .82, glow: .15, guard: false, heart: false, broken: false },
+  { name: 'long', length: .74, width: .88, glow: .55, guard: true, heart: false, broken: false },
+  { name: 'full', length: .9, width: .95, glow: .8, guard: true, heart: false, broken: false },
+  { name: 'halden', length: 1, width: 1, glow: 1, guard: true, heart: true, broken: false }
+];
+
+/** How brightly the lantern at his belt shines, by the fires lit: a glow at first, like the sun at the end. */
+export const LANTERN = [.25, .45, .65, .85, 1.6];
+
+/**
+ * Everything Tavi's body shows of his growth, read from the run, without three.js: no screen sign says it, he does.
+ * blade: one of TAVI_BLADES; burning: the blade is alight (the flame, or a flame it touched); back: what hangs on his
+ * back; cracks: how brightly the gold cracks on his forearms glow (the hammer's); sun: the Dawn on his chest, and how
+ * full; lantern: its light.
+ */
+export function taviLook(run) {
+  const stage = stageOf(run), powers = run.powers ?? {};
+  const holding = run.hero?.state === 'strike' ? run.hero.move?.weapon : null;
+  return {
+    stage, blade: TAVI_BLADES[stage], burning: burning(run),
+    back: { spear: Boolean(powers.spear) && holding !== 'spear', hammer: Boolean(powers.hammer) && holding !== 'hammer' },
+    cracks: powers.hammer ? .6 + .4 * Math.min(1, stage / 4) : 0,
+    sun: powers.dawn ? .35 + .65 * (run.charge ?? 0) : 0,
+    lantern: LANTERN[stage]
+  };
+}
