@@ -8,6 +8,7 @@ import * as arsenal from './arsenal.js';
 import { seeded } from './cards.js';
 import { distance, facing, facingToward, position, radians, touches } from './enemies.js';
 import { groundOf } from './levels/ground.js';
+import { levelOf } from './levels/index.js';
 import { blowSpan } from './space.js';
 
 const GUARDIANS = {};
@@ -16,10 +17,11 @@ const PICK_SALT = 0x6a09e667;
 /**
  * Makes a guardian known by its name. Defaults: `speed` 2.4 m/s, `radius` 1, `tire` 3 moves before it stands open
  * for `rest` 90 ticks, `shift` 120 ticks between parts, `recover` 24 after a move, `heavy` a fallen thing's share of
- * its health, `stun` how long that holds it on its knee, `vulnerable` how much more it takes while open.
+ * its health, `stun` how long that holds it on its knee, `vulnerable` how much more it takes while open, `armor` the share
+ * of a blow it takes between openings.
  */
 export function defineGuardian(spec) {
-  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, ...spec };
+  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, armor: .35, ...spec };
   return GUARDIANS[spec.name];
 }
 
@@ -78,7 +80,8 @@ function begin(run, e, name, events) {
 function markOf(run, e, shape, move) {
   const { hero } = run, face = facing(e), ahead = shape.ahead ?? 0;
   const at = shape.on === 'hero' ? position(hero) : { x: e.x + face.fx * ahead, z: e.z + face.fz * ahead };
-  const heights = shape.low ? { low: e.y - 1, high: e.y + .6, jump: true } : blowSpan(e.y);
+  // A low sweep reaches no higher than a jump clears.
+  const heights = shape.low ? { low: e.y - 1, high: e.y + run.tuning.jump.low, jump: true } : blowSpan(e.y);
   const base = { ...at, ...face, r: 0, half: 0, length: 0, width: 0, ...heights };
   if (shape.kind === 'sector') return { ...base, kind: 'sector', r: shape.r, half: radians(shape.arc / 2) };
   if (shape.kind === 'line') return { ...base, kind: 'line', length: shape.length, width: shape.width };
@@ -117,17 +120,26 @@ export function moveGuardians(run, events) {
     // Nothing fits: it closes in, or backs off from a hero too near for every move.
     const near = Math.min(...spec.parts[e.part].moves.map(name => spec.moves[name].near ?? 0));
     const way = gap < near ? -1 : 1, pace = spec.speed / 60;
-    groundOf(run).slide(e, e.fx * way * pace, e.fz * way * pace, e.radius, run.gates, run.solids);
+    walk(run, e, e.fx * way * pace, e.fz * way * pace);
   }
 }
 
-/** A move with a `step` carries the body forward over its first hit's warning. */
+/** A move with a `step` carries the body over its first hit's warning: forward, or back when the step is negative. */
 function step(run, e, spec) {
   const move = spec.moves[e.move];
   if (!move.step) return;
   const first = Math.min(...move.hits.map(hit => hit.at)), per = move.step / first;
   if (e.stateTick > first) return;
-  groundOf(run).slide(e, e.fx * per, e.fz * per, e.radius, run.gates, run.solids);
+  walk(run, e, e.fx * per, e.fz * per);
+}
+
+/** A guardian walks by its own will, so never off an edge. */
+function walk(run, e, dx, dz) {
+  const point = { x: e.x, z: e.z };
+  groundOf(run).slide(point, dx, dz, e.radius, run.gates, run.solids);
+  const { hole } = levelOf(run);
+  const rim = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => hole(point.x + x * e.radius, point.z + z * e.radius, run));
+  if (!rim) Object.assign(e, point);
 }
 
 /** What follows a move: an opening it leaves, a rest after `tire` moves, the next move at once (from the second fire), or a pause. */
@@ -174,7 +186,10 @@ export function hurtGuardian(run, e, hit, events) {
   if (hit.way === 'fall') {
     amount = spec.heavy * e.maxHp * (hit.by === 'hero' && run.cards.includes('stonebreaker') ? run.tuning.cards.stonebreaker : 1);
   }
+  // Stone between its openings: a blow that is not the answer to a move takes only `armor` of its weight, so mashing
+  // never wears it down. Open, stunned or under a felled thing it takes all and more.
   if (['open', 'stun'].includes(e.state)) amount *= spec.vulnerable;
+  else if (hit.way !== 'fall' && !hit.finish) amount *= spec.armor;
   const border = borderOf(run, e);
   e.hp = Math.max(border, e.hp - amount);
   e.flash = 0;

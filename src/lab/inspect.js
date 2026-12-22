@@ -4,6 +4,7 @@ import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
 import { directions, REACTION } from './dodge.js';
 import { warningTimes } from '../shadow.js';
+import { guardianSpec } from '../guardian.js';
 
 const BUSY = 6 * 60;
 // Settle aims within 1e-6 of contact. Leave room for its four passes at a seam.
@@ -17,11 +18,13 @@ const CROWD = .1;
 const shape = ['kind', 'x', 'z', 'fx', 'fz', 'r', 'half', 'length', 'width', 'travel', 'low', 'forced', 'index', 'total', 'due', 'cast', 'enemyId'];
 const changing = ['tick', 'stepTick', 'nextId', 'downTick', 'freeze', 'pace', 'hero', 'enemies', 'marks', 'projectiles', 'pickups', 'solids', 'story', 'stats', 'lastImpact', 'gateTick'];
 
+// On the isle a counter throws a foe open (dizzy) and a blow may throw it over an edge (fall) from any state.
 const light = {
-  spawn: ['move', 'tell', 'flinch', 'dead'], move: ['tell', 'flinch', 'dead'], tell: ['strike', 'flinch', 'dead'],
-  strike: ['recover', 'flinch', 'dead'], recover: ['move', 'tell', 'flinch', 'dead'],
-  flinch: ['move', 'tell', 'dead'], dead: []
+  spawn: ['move', 'tell', 'flinch', 'dead', 'fall'], move: ['tell', 'flinch', 'dead', 'fall'], tell: ['strike', 'flinch', 'dead', 'dizzy', 'fall'],
+  strike: ['recover', 'flinch', 'dead', 'dizzy', 'fall'], recover: ['move', 'tell', 'flinch', 'dead', 'fall'],
+  flinch: ['move', 'tell', 'dead', 'fall'], dizzy: ['move', 'tell', 'flinch', 'dead', 'fall'], fall: ['flinch', 'dead'], dead: []
 };
+const awake = ['shift', 'awake'];
 const states = {
   blob: { ...light, sleep: ['move', 'tell', 'flinch', 'dead'] },
   raider: light,
@@ -34,7 +37,10 @@ const states = {
     strike: ['recover', 'tired', 'dead'], recover: ['move', 'tell', 'dead'], tired: ['move', 'tell', 'dead'], dead: [] },
   shadow: { wake: ['move', 'tell'], move: ['tell', 'roar', 'kneel'], tell: ['strike', 'recover', 'roar', 'kneel'],
     strike: ['recover', 'tired', 'roar', 'kneel'], recover: ['move', 'tell', 'roar', 'kneel'], tired: ['move', 'tell', 'roar', 'kneel'],
-    roar: ['move', 'tell'], kneel: ['move', 'tell', 'dying'], dying: [] }
+    roar: ['move', 'tell'], kneel: ['move', 'tell', 'dying'], dying: [] },
+  // The engine of guardian.js: a part's border or zero may come in any state but a change of part.
+  guardian: { sleep: ['move'], move: ['tell', 'stun', ...awake], tell: ['move', 'open', 'recover', 'stun', ...awake],
+    open: ['move', 'tell', 'stun', ...awake], recover: ['move', 'tell', 'stun', ...awake], stun: ['move', 'tell', ...awake], shift: ['move', 'tell'], awake: [] }
 };
 
 function forced(mark, cast) {
@@ -231,7 +237,8 @@ export function createInspector(run) {
       if (!marks.length && (cleared || cancelled.has(event.id))) continue;
       const cast = capture(event.cast, event.id, event.enemyType, event.move, now, marks);
       const spec = run.tuning[event.enemyType], move = spec?.attacks?.[event.move] ?? spec?.[event.move] ?? spec;
-      const totals = event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, run.enemies.find(e => e.id === event.id)?.phase)
+      const owner = run.enemies.find(e => e.id === event.id);
+      const totals = owner?.guardian ? guardianSpec(owner).moves[event.move].hits.map(hit => hit.at) : event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, run.enemies.find(e => e.id === event.id)?.phase)
         : move?.times ?? [move?.tell];
       if (!Number.isSafeInteger(event.cast) || marks.length !== totals.length || marks.some((mark, i) =>
         mark.due !== now + mark.total || mark.total < 1 || mark.total !== totals[i] || mark.enemyId !== event.id)) {
@@ -288,7 +295,7 @@ export function createInspector(run) {
         }
         hurtCasts.set(event.cast, cast.enemy);
         const height = groundOf(run).height(event.x, event.z);
-        if (mark.low && run.hero.air && run.hero.y - height > run.tuning.jump.low + EPS) {
+        if (lowBlow(mark) && run.hero.air && run.hero.y - height > run.tuning.jump.low + EPS) {
           fault('hit', cast.enemy, 'Low mark hit above jump clearance');
         }
         const enemy = run.enemies.find(e => e.id === cast.enemy);
@@ -384,7 +391,8 @@ export function createInspector(run) {
       events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel'].includes(e.type)).map(e => e.id));
+      // A counter ends the whole attack; a guardian's change of part or waking takes back what was still to land.
+      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'awake', 'foeFall'].includes(e.type)).map(e => e.id));
       warnings(events, cleared, cancelled);
     }
     if (cleared) lastFirst = -Infinity;
@@ -400,7 +408,7 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'awake', 'shift', 'fall'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }

@@ -312,7 +312,7 @@ export function strike(run, actor, move, blow, events) {
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: actor.strikeIndex, move: move.name, ...facing(actor), ...blow.flame && !light ? { fire: true } : {}, ...double ? { double: true } : {} };
     events.push(hit);
     const before = e.hp;
-    harm(run, e, { amount, way: 'blow', source: 'hero', by: 'hero', ...position(actor), fire: blow.flame && !light }, events);
+    harm(run, e, { amount, way: 'blow', source: 'hero', by: 'hero', ...position(actor), fire: blow.flame && !light, finish: move.name === 'finish' }, events);
     hit.damage = before - e.hp;
     hit.killed = !e.hp;
     run.freeze = Math.max(run.freeze, move.freeze);

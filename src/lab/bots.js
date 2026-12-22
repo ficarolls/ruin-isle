@@ -1,5 +1,5 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
-import { chain, dawnReady } from '../arsenal.js';
+import { chain, dawnReady, knows } from '../arsenal.js';
 import { seeded } from '../cards.js';
 import { clearRay, distance, lowBlow, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
@@ -9,7 +9,7 @@ import { directions, REACTION } from './dodge.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
-const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel'];
+const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel', 'open', 'stun'];
 
 export function newMemory(seed = 1) {
   return { random: seed >>> 0, calls: 0, noticed: {}, misses: 0, inGap: false, look: 0 };
@@ -128,10 +128,43 @@ function rush(run, enemy, memory, style) {
   return { ...move, strike: pulse && gap < reach };
 }
 
+/**
+ * The counter, as a person learns it: a white glint is the cue. `careful` presses five steps before the landing;
+ * `skilled` aims for that too, but its hand is early or late by a few steps now and then, and it may not trust the
+ * glint at all. Nobody presses within the 24 steps after another press: that is what breaks the counter.
+ */
+function answer(run, marks, memory, style) {
+  const { hero, tuning } = run;
+  if (!knows(run, 'counter') || hero.air) return null;
+  // A parry waits for its blow: stand and face it, do not run from it.
+  const waiting = hero.parry && run.enemies.find(foe => foe.id === hero.parry.id);
+  if (waiting) return toward(hero, waiting, .05);
+  if (run.pressed || !['move', 'strike'].includes(hero.state)) return null;
+  if (hero.state === 'strike' && hero.strikePhase !== 'recovery') return null;
+  if ((run.clock ?? 0) + 1 - (run.press?.at ?? -1e9) < tuning.tavi.counter.rest) return null;
+  for (const mark of marks) {
+    const e = run.enemies.find(foe => foe.id === mark.enemyId);
+    const lead = run.freeze + mark.due - run.tick - 1;
+    if (!e || mark.glint !== 'white' || !touches(mark, hero, tuning.hero.radius)) continue;
+    memory.aim ??= {};
+    if (memory.aim[mark.cast] === undefined) {
+      memory.aim[mark.cast] = style === 'careful' ? 5 : draw(memory) < .2 ? -1 : 2 + Math.floor(draw(memory) * 9);
+    }
+    if (memory.aim[mark.cast] < 1 || lead < memory.aim[mark.cast]) continue;
+    // Before the glint it only waits; the press comes after it.
+    if (run.tick < mark.due - tuning.tavi.counter.glint) return toward(hero, e, .05);
+    // Waiting for the moment: face the foe, stand, press on the step it chose.
+    return { ...toward(hero, e, .05), strike: lead === memory.aim[mark.cast] };
+  }
+  return null;
+}
+
 function fight(run, enemy, memory, style) {
   const { hero, tuning } = run;
   const careful = style === 'careful' || style === 'skilled';
   const marks = careful || style === 'clumsy' ? marksSeen(run, memory, style) : [];
+  const parry = careful && answer(run, marks, memory, style);
+  if (parry) return parry;
   const evade = marks.length && dodge(run, marks, memory);
   if (evade) return evade;
   if (!careful) {
@@ -143,7 +176,9 @@ function fight(run, enemy, memory, style) {
     return rush(run, enemy, memory, style);
   }
   const gap = distance(hero, enemy), reach = tuning.sword.reach + enemy.radius + (run.cards.includes('edge') ? tuning.cards.edgeReach : 0);
-  const attack = open.includes(enemy.state) && gap < reach + .15 && clearRay(run, hero, enemy);
+  // A guardian's short recovery is no opening: it strikes again at once. There a careful person waits for a real one.
+  const opening = enemy.guardian ? ['open', 'stun', 'dizzy'].includes(enemy.state) : open.includes(enemy.state);
+  const attack = opening && gap < reach + .15 && clearRay(run, hero, enemy);
   const approach = marks.some(mark => !lowBlow(mark) && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
   if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
