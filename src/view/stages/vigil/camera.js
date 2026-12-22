@@ -5,7 +5,7 @@ import { BRIDGE, ground as land } from '../../../levels/vigil/land.js';
 
 const RAD = Math.PI / 180;
 const frame = { wide: 0, foe: null };
-const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 12, lens: 64 } };
+const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 10, lens: 62 } };
 const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70 } };
 // How far along the bridge the hero is: 1 on the bridge, 0 once on the square.
 const onBridge = run => run.stepName === 'bridge' ? smoothstep(BRIDGE.foot - 2, BRIDGE.foot + 10, run.hero.z) : 0;

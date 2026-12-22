@@ -23,6 +23,6 @@ export const mood = {
 // The storm's eye stands over the temple and the moon in it, bitten by a dark body: one picture with world-A.
 export const heavens = {
   eye: { dir: [-.02, .33, -.94], angle: .68, turn: .012, hole: .2,
-    lit: [.30, .35, .58], mid: [.035, .045, .11], dark: [.01, .013, .036], rim: [.65, .3, 1.4] },
+    lit: [.22, .26, .46], mid: [.035, .045, .11], dark: [.01, .013, .036], rim: [.65, .3, 1.4] },
   moon: { dir: [-.04, .35, -.936], size: .05, halo: 1, color: [1.35, 1.38, 1.5], bite: [.55, .28, .82] }
 };

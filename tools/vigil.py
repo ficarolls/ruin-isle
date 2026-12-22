@@ -138,11 +138,11 @@ def build_place(out):
         z = STAIR_FROM - (i + .5) * tread
         for k, w in enumerate((3.4, 3.2, 3.4)):
             x = -STAIR_HALF + sum((3.4, 3.2, 3.4)[:k]) + w / 2
-            s.block(x, top - 1.4, z, w - .05, 1.4, tread + .03, bevel=.05, rough=.02, tint=.3 + .15 * k)
+            s.block(x, -2, z, w - .05, top + 2, tread + .03, bevel=.05, rough=.02, tint=.3 + .15 * k)
     for side in (-1, 1):                 # the stair's side walls, stepped with it, with a lantern at the top
         for i in range(steps):
             top = (i + .5) * RISE / steps + .2
-            s.block(side * (STAIR_HALF + .35), top - 1.6, STAIR_FROM - (i + .5) * tread, .7, 2.5, tread + .02, bevel=.06, rough=.03, tint=.45)
+            s.block(side * (STAIR_HALF + .35), -2, STAIR_FROM - (i + .5) * tread, .7, top + 2.9, tread + .02, bevel=.06, rough=.03, tint=.45)
         for i in range(0, steps, 5):         # lanterns climb with the stair
             top = (i + .5) * RISE / steps + .2
             z = STAIR_FROM - (i + .5) * tread
@@ -150,7 +150,7 @@ def build_place(out):
             s.block(side * (STAIR_HALF + .35), top + 1.52, z, .52, .5, .52, bevel=0, rough=0, tint=0, glow=1)
             s.block(side * (STAIR_HALF + .35), top + 2.02, z, .92, .18, .92, bevel=.06, rough=.02, tint=.8)
     # The stair's body: masonry under the steps, down into the rock.
-    s.block(0, -10, (STAIR_FROM + STAIR_TO) / 2, 2 * STAIR_HALF + 1.4, RISE / 2 + 9.5, STAIR_FROM - STAIR_TO - 2, bevel=.12, rough=.02, tint=.3)
+    s.block(0, -12, (STAIR_FROM + STAIR_TO) / 2, 2 * STAIR_HALF + 1.4, 11.6, STAIR_FROM - STAIR_TO - 2, bevel=.12, rough=.02, tint=.3)
     # The court's floor: a block of masonry, flagstones in rows, a ring carved before the door.
     s.block(0, RISE - 8.1, (COURT_SOUTH + COURT_NORTH) / 2, COURT_HALF * 2 + 1.4, 8, COURT_SOUTH - COURT_NORTH + 1, bevel=.1, rough=0, tint=.3)
     z = COURT_SOUTH
