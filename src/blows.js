@@ -10,7 +10,7 @@ import { harm } from './harm.js';
 import { floor, groundOf, STEP_UP } from './levels/ground.js';
 import { levelOf } from './levels/index.js';
 import { dropHeart } from './script.js';
-import { blowSpan, TALL } from './space.js';
+import { blowSpan, overlap, TALL } from './space.js';
 
 /** A thing the hero's blows can touch now: guardians in a change of part or awake take nothing. */
 export const targetable = e => hittable(e) && !(e.guardian && ['shift', 'awake', 'sleep'].includes(e.state));
@@ -38,6 +38,8 @@ export function stampPress(run, input) {
     if (hero.state === 'move' || hero.state === 'strike' && hero.strikePhase === 'recovery') run.buffer.strike = true;
   }
   if (!fresh) return;
+  // Another press while a parry waits breaks it: the counter answers one press, not a row of them.
+  if (hero.parry) hero.parry = null;
   const before = run.press?.at ?? -1e9;
   const ready = !hero.air && (hero.state === 'move' || hero.state === 'strike' && hero.strikePhase === 'recovery');
   run.press = { at: run.clock, before, ready };
@@ -127,9 +129,15 @@ export function foeBlows(run, at) {
 /** The counter: answers the blow `mark` of `e` if the hero's parry waits for it. Gives true when it did. */
 export function counter(run, e, mark, events) {
   const { hero } = run, spec = run.tuning.tavi.counter, parry = hero.parry;
-  if (!parry || parry.id !== e.id || (mark.glint ?? 'white') !== 'white' || !arsenal.knows(run, 'counter')) return false;
+  if (!parry || parry.id !== e.id || parry.cast !== mark.cast || (mark.glint ?? 'white') !== 'white' || !arsenal.knows(run, 'counter')) return false;
   const steps = run.clock - parry.at;
-  if (steps < 1 || steps > windowOf(run) || !facingFoe(run, e) || hero.air || ['dash', 'held', 'fallen', 'down'].includes(hero.state)) return false;
+  // Only from where a press could have begun it: standing, or in the rest after a blow; never in another blow, a roll
+  // or on his back.
+  const free = hero.state === 'move' || hero.state === 'strike' && hero.strikePhase === 'recovery';
+  if (steps < 1 || steps > windowOf(run) || !free || hero.floored > run.tick || !facingFoe(run, e) || hero.air) {
+    hero.parry = null;
+    return false;
+  }
   hero.parry = null;
   // The whole attack ends: every swing still to come of it.
   if (e.guardian) e.countered = true;
@@ -157,7 +165,7 @@ export function finishTarget(run) {
   let best = null, gap = Infinity;
   for (const e of run.enemies) {
     const d = distance(hero, e) - e.radius;
-    if (!targetable(e) || !big(run, e) || !stunned(e) || d > reach || d >= gap) continue;
+    if (!targetable(e) || !big(run, e) || !stunned(e) || d > reach || d >= gap || !overlap(blowSpan(hero.y), e)) continue;
     best = e;
     gap = d;
   }
@@ -190,8 +198,12 @@ export function lungePath(run, hero, length) {
     // The far side must hold the whole body, not a sliver of it.
     const beyond = floor(run, at(d + room).x, at(d + room).z, land.y + STEP_UP);
     if (!beyond || Math.abs(beyond.y - land.y) > STEP_UP || levelOf(run).hole(at(d + room).x, at(d + room).z, run)) continue;
-    // Land within the lunge's length is enough: the spear carries the body onto it whole.
-    return { stop: Math.max(length, d + room), fly: { from: edge - step, to: d + room, y: land.y } };
+    // The whole way across must be clear: a wall over the gap would leave him hanging over it.
+    const way = d + room;
+    if (groundOf(run).raycast(hero.x, hero.z, hero.fx, hero.fz, way, run.gates) < way - 1e-6) break;
+    // Land that begins within the lunge's length is enough: the spear carries the body onto it whole (at most
+    // `room` past the length).
+    return { stop: Math.max(length, way), fly: { from: edge - step, to: way, y: land.y } };
   }
   return { stop: Math.max(0, edge - step - room), fly: null };
 }
@@ -213,7 +225,13 @@ export function taviLungeStride(run) {
     hero.x += hero.fx * limit;
     hero.z += hero.fz * limit;
     hero.flying = true;
-    if (limit < left - 1e-6) hero.lungeBlocked = true;
+    if (limit < left - 1e-6) {
+      // Something stood in the way after all (a moving thing): back to where he left the ground, never into the gap.
+      Object.assign(hero, position(hero.from));
+      hero.flying = false;
+      hero.lungeBlocked = true;
+      return;
+    }
     if (distance(hero.from, hero) >= path.fly.to - 1e-6) {
       hero.y = path.fly.y;
       hero.flying = false;
@@ -286,7 +304,6 @@ function announce(run, move, blow, events) {
   if (move.name === 'finish') {
     const e = run.enemies.find(foe => foe.id === hero.finishId);
     events.push({ type: 'finish', id: hero.finishId, ...e ? { at: position(e) } : {} });
-    arsenal.fill(run, events);
   }
   // Aftershock: a second ring follows a hammer's blow.
   if (move.weapon === 'hammer' && run.cards.includes('aftershock')) {
@@ -299,10 +316,11 @@ function announce(run, move, blow, events) {
  * One blow `move` of `actor` (whoever swings it; the records name no one) touching the foes in its mark `blow.shape`.
  * Each foe once a blow. The Dawn's light goes through stone and burns the shades.
  */
-export function strike(run, actor, move, blow, events) {
+export function strike(run, actor, move, blow, events, targets = run.enemies) {
   const { tuning } = run, mark = blow.shape, light = move.name === 'dawn', burns = move.spec.burns ?? [];
+  const owner = actor === run.hero ? 'hero' : actor.type ?? 'foe';
   let landed = 0;
-  for (const e of run.enemies) {
+  for (const e of targets) {
     const reachable = light ? !['dead', 'dying', 'wake', 'awake'].includes(e.state) && !(e.guardian && e.state === 'shift') : targetable(e);
     if (!reachable || actor.touched.includes(e.id) || !touches(mark, e, e.radius)) continue;
     if (!light && !clearRay(run, mark.kind === 'line' ? actor.from : mark, e)) continue;
@@ -314,9 +332,11 @@ export function strike(run, actor, move, blow, events) {
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: actor.strikeIndex, move: move.name, ...facing(actor), ...blow.flame && !light ? { fire: true } : {}, ...double ? { double: true } : {} };
     events.push(hit);
     const before = e.hp;
-    harm(run, e, { amount, way: 'blow', source: 'hero', by: 'hero', ...position(actor), fire: blow.flame && !light, finish: move.name === 'finish' }, events);
+    harm(run, e, { amount, way: 'blow', source: owner, by: owner, ...position(actor), fire: blow.flame && !light, finish: move.name === 'finish' }, events);
     hit.damage = before - e.hp;
     hit.killed = !e.hp;
+    // A finish that lands gives the Dawn back.
+    if (move.name === 'finish' && actor === run.hero) arsenal.fill(run, events);
     run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {
       if (e.hp && !e.guardian) {
@@ -333,7 +353,7 @@ export function strike(run, actor, move, blow, events) {
       flinch(run, e, ...(mark.kind === 'line' ? [actor.fz * side, -actor.fx * side] : [actor.fx, actor.fz]), events);
       e.shoved = run.tick;
     }
-    if (e.hp && (blow.flame || run.cards.includes('ember'))) ignite(run, e, events, blow.flame && run.cards.includes('ember') ? 2 : 1);
+    if (e.hp && actor === run.hero && (blow.flame || run.cards.includes('ember'))) ignite(run, e, events, blow.flame && run.cards.includes('ember') ? 2 : 1);
     if (actor === run.hero && actor.strikeIndex === 2 && move.motion === 'step' && !actor.windSent && run.cards.includes('wind')) {
       actor.windSent = true;
       const origin = { ...position(actor), ...facing(actor) };
@@ -442,7 +462,7 @@ function gifts(run, events) {
     e.burnAt += spec.emberGap;
     // Wildfire: a burning foe sets the next one alight.
     if (run.cards.includes('wildfire')) {
-      for (const other of run.enemies) if (other !== e && !other.burn && targetable(other) && distance(e, other) <= spec.wildfire + e.radius + other.radius) ignite(run, other, events);
+      for (const other of run.enemies) if (other !== e && !other.burn && targetable(other) && overlap(e, other) && distance(e, other) <= spec.wildfire + e.radius + other.radius) ignite(run, other, events);
     }
     harm(run, e, { amount: scale, way: 'fire', source: 'hero', by: 'hero', ...position(e), fire: true }, events);
     if (!e.hp && run.cards.includes('warmHeart') && (run.warm = (run.warm ?? 0) + 1) % spec.warm === 0) dropHeart(run, 'warm:' + e.id, e, events);

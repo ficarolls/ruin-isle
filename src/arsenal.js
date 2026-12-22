@@ -4,6 +4,7 @@
 import { levelOf } from './levels/index.js';
 import { position, radians } from './enemies.js';
 import { TALL } from './space.js';
+import { ALL_CARDS, CARDS } from './cards.js';
 
 /** The four powers the Hollow King takes, in the order he takes them. */
 export const POWERS = ['hammer', 'spear', 'dawn', 'fire'];
@@ -43,6 +44,8 @@ export function arm(run) {
     run.lit ??= [];
     run.arts ??= Object.fromEntries(ARTS.map(name => [name, false]));
     run.charge ??= 0;
+    // The isle's chests know all eighteen gifts; offer() keeps out those whose power is not won.
+    if (run.gifts.length === CARDS.length) run.gifts = ALL_CARDS.map(card => card.id);
     // A fresh encounter gives Tavi his whole hearts and a body as tall as the space needs.
     if (run.hero) Object.assign(run.hero, { tall: TALL, maxHearts: heartsOf(run, run.help), hearts: heartsOf(run, run.help) });
     return;
@@ -150,7 +153,7 @@ export function grow(run, part, events) {
   arm(run);
   if (!run.lit.includes(part)) run.lit.push(part);
   const { hero } = run;
-  hero.maxHearts = heartsOf(run);
+  hero.maxHearts = heartsOf(run, run.help);
   if (hero.hearts < hero.maxHearts) events.push({ type: 'heal', amount: hero.maxHearts - hero.hearts });
   hero.hearts = hero.maxHearts;
   events.push({ type: 'grow', stage: stage(run) });

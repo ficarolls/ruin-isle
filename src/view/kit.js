@@ -26,7 +26,7 @@ const BROWN = [.36, .2, .1], DARK = [.13, .1, .09], GOLD = [1, .72, .3], STONE =
 /** One piece of the kit: boxes and cylinders, each with its tint and part. */
 function piece(parts) {
   const geometries = parts.map(({ g, tint, part = 0, at = [0, 0, 0], turn = [0, 0, 0] }) => {
-    const geometry = g.toNonIndexed();
+    const geometry = g.index ? g.toNonIndexed() : g.clone();
     geometry.rotateX(turn[0]).rotateY(turn[1]).rotateZ(turn[2]).translate(...at);
     const n = geometry.attributes.position.count;
     geometry.setAttribute('aTint', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => tint).flat(), 3));
@@ -147,6 +147,8 @@ export function makeKit({ group, bones, hand, fade, height }) {
   const heartMesh = mesh(heart(), 'Halden heart');
   heartMesh.position.set(0, .24, 0);
   hand.add(heartMesh);
+  // Nothing shows until the isle asks for it: the apprentice of the old places carries none of this.
+  for (const m of [items.spear, items.hammer, sunMesh, lanternMesh, heartMesh, haloMesh]) m.visible = false;
   // In the hand the grip is a third up the spear, near the end of the hammer's handle.
   const grips = { spear: -.55, hammer: -.04 };
   let held = null;

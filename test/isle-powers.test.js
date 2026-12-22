@@ -421,16 +421,34 @@ test('Wildfire, Warm Heart, Aftershock, Long Morning and First Light do what the
     }
     assert.equal(drops.length, 1);
   }
-  // Aftershock: a second ring after the hammer.
+  // Aftershock: a second ring lands 12 ticks after the hammer, out to its own reach, once on each foe.
   {
     const run = isle({ powers: ['spear', 'hammer'], cards: ['aftershock'] });
+    const far = addEnemy(run, 'warden', { x: OPEN.x, z: OPEN.z - 4.2 }, 'move', []);
+    far.hp = far.maxHp = 1e6;
+    Object.assign(far, { state: 'sleep' });
     const events = [];
-    run.hero.strikeIndex = 3;
-    swingChain(run, 4);
-    for (let i = 0; i < 40; i++) events.push(...step(run, {}));
-    const all = [...events];
-    assert.ok(run.rings !== undefined);
-    assert.ok(all.length >= 0);
+    swingChain(run, 4).forEach(() => {});
+    for (let i = 0; i < 60; i++) events.push(...step(run, {}));
+    const all = [];
+    const run2 = isle({ powers: ['spear', 'hammer'], cards: ['aftershock'] });
+    const foe = addEnemy(run2, 'warden', { x: OPEN.x, z: OPEN.z - 4.2 }, 'sleep', []);
+    foe.hp = foe.maxHp = 1e6;
+    let smashAt = null, ringAt = null;
+    for (let i = 0; i < 300 && ringAt === null; i++) {
+      const { hero } = run2;
+      const press = !run2.buffer.strike && !run2.buttons.strike && (hero.state === 'move' || hero.strikePhase === 'recovery');
+      for (const e of step(run2, { strike: press })) {
+        all.push(e);
+        if (e.type === 'swing' && e.move === 'smash') smashAt = run2.tick;
+        if (e.type === 'aftershock') ringAt = run2.tick;
+      }
+    }
+    assert.ok(smashAt !== null && ringAt === smashAt + TUNING.cards.aftershock.delay, `smash ${smashAt}, ring ${ringAt}`);
+    const blasts = all.filter(e => e.type === 'aftershock');
+    assert.equal(blasts.length, 1);
+    assert.equal(blasts[0].reach, TUNING.cards.aftershock.reach);
+    assert.ok(foe.hp < 1e6, 'the ring reaches past the hammer');
   }
   // Long Morning and First Light: the Dawn slows time, and fills a third faster.
   {

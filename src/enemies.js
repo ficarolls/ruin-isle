@@ -543,22 +543,23 @@ export function separateHero(run) {
   const { settle } = groundOf(run);
   const { hero, tuning } = run;
   if (!['dash', 'held', 'fallen'].includes(hero.state)) {
-    const discs = run.enemies.filter(body).map(e => ({ ...position(e), r: e.radius }));
+    // Height is real: a foe on the deck above does not shoulder the hero below it.
+    const discs = run.enemies.filter(e => body(e) && overlap(e, hero)).map(e => ({ ...position(e), r: e.radius }));
     const radius = tuning.hero.radius;
     const extra = [...run.solids, ...discs];
     const start = position(hero);
     settle(hero, radius, run.gates, extra);
     // The point keeps the hero's height: on the isle a solid stops only what shares its height.
     const staticPoint = settle({ ...position(hero), y: hero.y }, radius, run.gates, run.solids);
-    const overlap = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
-    if (!overlap) Object.assign(hero, position(staticPoint));
+    const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
+    if (!pressed) Object.assign(hero, position(staticPoint));
     else {
       // A charge can wedge the hero between its body and a pillar. Find the nearest clear shoulder.
       let best = Infinity;
       Object.assign(hero, position(staticPoint));
       for (let i = 0; i < 16; i++) {
-        const angle = i * Math.PI / 8, gap = overlap.r + radius;
-        const point = { x: overlap.x + Math.cos(angle) * gap, z: overlap.z + Math.sin(angle) * gap };
+        const angle = i * Math.PI / 8, gap = pressed.r + radius;
+        const point = { x: pressed.x + Math.cos(angle) * gap, z: pressed.z + Math.sin(angle) * gap };
         const legal = settle({ ...position(point), y: hero.y }, radius, run.gates, run.solids);
         const travel = distance(start, point);
         if (travel >= best || distance(point, legal) > 1e-6 ||

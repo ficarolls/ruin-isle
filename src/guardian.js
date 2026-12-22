@@ -9,7 +9,7 @@
 import * as arsenal from './arsenal.js';
 import { seeded } from './cards.js';
 import { distance, facing, facingToward, position, radians, touches } from './enemies.js';
-import { groundOf } from './levels/ground.js';
+import { floor, groundOf } from './levels/ground.js';
 import { levelOf } from './levels/index.js';
 import { blowSpan } from './space.js';
 
@@ -23,7 +23,7 @@ const PICK_SALT = 0x6a09e667;
  * of a blow it takes between openings, `leash` how far from where it woke it ever goes.
  */
 export function defineGuardian(spec) {
-  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, armor: .35, leash: 12, ...spec };
+  GUARDIANS[spec.name] = { speed: 2.4, radius: 1, tire: 3, rest: 90, shift: 120, recover: 24, heavy: .12, stun: 150, vulnerable: 1.5, link: .4, armor: .2, leash: 12, ...spec };
   return GUARDIANS[spec.name];
 }
 
@@ -72,9 +72,12 @@ function begin(run, e, name, events) {
   const cast = run.nextId++;
   Object.assign(e, { move: name, last: name, moveTick: run.tick, cast, countered: false, from: position(e) });
   const total = Math.max(...move.hits.map(hit => hit.at));
-  set(e, 'tell', total + (move.recover ?? spec.recover));
+  // At least one tick after the last hit: the move ends after it has landed.
+  set(e, 'tell', total + Math.max(1, move.recover ?? spec.recover));
   move.hits.forEach((hit, i) => run.marks.push({ ...markOf(run, e, hit.shape, move), enemyId: e.id, id: run.nextId++, cast,
-    t: 0, total: hit.at, due: run.tick + hit.at, swing: i, glintColor: hit.glint ?? move.glint ?? 'white', ...hit.harm ? { harm: hit.harm } : move.harm ? { harm: move.harm } : {} }));
+    t: 0, total: hit.at, due: run.tick + hit.at, swing: i, glintColor: hit.glint ?? move.glint ?? 'white',
+    // A violet blow, the one only a roll or a jump escapes, costs two hearts unless the move says otherwise.
+    amount: hit.amount ?? move.amount ?? ((hit.glint ?? move.glint) === 'violet' ? 2 : 1), ...hit.harm ? { harm: hit.harm } : move.harm ? { harm: move.harm } : {} }));
   events.push({ type: 'tell', id: e.id, enemyType: 'guardian', guard: e.guard, move: name, ...position(e), cast });
 }
 
@@ -140,7 +143,11 @@ function walk(run, e, dx, dz) {
   const point = { x: e.x, z: e.z };
   groundOf(run).slide(point, dx, dz, e.radius, run.gates, run.solids);
   const { hole } = levelOf(run);
-  const rim = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => hole(point.x + x * e.radius, point.z + z * e.radius, run));
+  // Its own steps never leave the support at its height: not into a hole, not off a deck.
+  const rim = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => {
+    const at = { x: point.x + x * e.radius, z: point.z + z * e.radius }, under = floor(run, at.x, at.z, e.y);
+    return hole(at.x, at.z, run) || !under || under.y < e.y - .5;
+  });
   // A guardian keeps to its ground: it never leaves `leash` metres round where it woke.
   const home = e.home ?? point, far = Math.hypot(point.x - home.x, point.z - home.z) > guardianSpec(e).leash;
   if (!rim && (!far || Math.hypot(point.x - home.x, point.z - home.z) < Math.hypot(e.x - home.x, e.z - home.z))) Object.assign(e, point);
@@ -155,12 +162,14 @@ function after(run, e, spec, events) {
   e.moves++;
   e.cast = null;
   const gap = distance(e, run.hero);
-  const next = (move.then ?? []).find(name => gap >= (spec.moves[name].near ?? 0) && gap <= spec.moves[name].far);
+  const tired = e.moves % spec.tire === 0;
+  // The promised rest comes first: no move leads past it.
+  const next = !tired && (move.then ?? []).find(name => gap >= (spec.moves[name].near ?? 0) && gap <= spec.moves[name].far);
   if (next) {
     begin(run, e, next, events);
     return;
   }
-  if (e.moves % spec.tire === 0) {
+  if (tired) {
     set(e, 'open', spec.rest);
     events.push({ type: 'tired', id: e.id, enemyType: 'guardian' });
   } else if (move.open) set(e, 'open', move.open);
@@ -172,7 +181,7 @@ function after(run, e, spec, events) {
 export function guardianImpacts(run, meet, events) {
   const { hero, tuning } = run;
   for (const e of run.enemies) {
-    if (!e.guardian || e.state !== 'tell') continue;
+    if (!e.guardian || !run.marks.some(mark => mark.enemyId === e.id)) continue;
     for (const mark of run.marks) {
       if (mark.enemyId !== e.id || mark.done) continue;
       mark.t = run.tick - mark.due + mark.total;
@@ -225,9 +234,9 @@ export function hurtGuardian(run, e, hit, events) {
   return amount > 0;
 }
 
-/** Takes back every hit of its move still to land. */
+/** Takes back every hit of its move still to land after this tick; one landing now still lands. */
 function drop(run, e) {
-  run.marks = run.marks.filter(mark => mark.enemyId !== e.id);
+  run.marks = run.marks.filter(mark => mark.enemyId !== e.id || mark.due === run.tick && !mark.done);
   e.cast = null;
 }
 
@@ -238,8 +247,9 @@ export const woken = e => e.guardian && e.state === 'awake';
 // in `npm run fights` and by hand in the yard (`__lab.trial()`); it lives here so that every bundle knows it.
 const ring = (at, r) => ({ at, shape: { kind: 'circle', r } });
 
+// Tuned as a first guardian: a practised player (bot `skilled`) wins about half the fights (docs/testing.md).
 export const TRIAL = defineGuardian({
-  name: 'trial', hp: 420, radius: 1, speed: 2.6, tall: 2.6, tire: 3, rest: 70, shift: 120, recover: 26, armor: .3, vulnerable: 1.3,
+  name: 'trial', hp: 420, radius: 1, speed: 2.6, tall: 2.6, tire: 3, rest: 70, shift: 120, recover: 26, armor: .15, vulnerable: 1.3,
   parts: [
     { below: 1, moves: ['fist', 'sweep'] },
     { below: 2 / 3, moves: ['fist', 'sweep', 'hop', 'stones'], enter: 'rise' },
@@ -247,12 +257,12 @@ export const TRIAL = defineGuardian({
   ],
   moves: {
     // White: a counter answers it. Violet: only a roll or a jump gets out.
-    fist: { near: 0, far: 3, glint: 'white', open: 40, step: .6, hits: [{ at: 40, shape: { kind: 'sector', r: 3, arc: 100 } }] },
-    sweep: { near: 0, far: 3.4, glint: 'violet', hits: [{ at: 48, shape: { kind: 'circle', r: 3.4, low: true } }] },
+    fist: { near: 0, far: 3, glint: 'white', open: 40, step: .6, hits: [{ at: 33, shape: { kind: 'sector', r: 3, arc: 100 } }] },
+    sweep: { near: 0, far: 3.4, glint: 'violet', hits: [{ at: 40, shape: { kind: 'circle', r: 3.4, low: true } }] },
     // A shove and a leap back: from there it throws stones or rushes.
-    hop: { near: 0, far: 3, glint: 'white', step: -5, recover: 6, then: ['rush', 'stones'], hits: [{ at: 30, shape: { kind: 'circle', r: 2.2 } }] },
-    stones: { near: 2.5, far: 9, glint: 'white', hits: [52, 72, 92].map(at => ({ at, shape: { kind: 'circle', r: 1.1, on: 'hero' } })) },
-    rush: { near: 4, far: 10, glint: 'violet', open: 60, hits: [{ at: 46, shape: { kind: 'line', length: 7, width: .9 } }] },
-    quake: { near: 0, far: 5, glint: 'violet', open: 70, hits: [ring(62, 4.6)] }
+    hop: { near: 0, far: 3, glint: 'white', step: -5, recover: 6, then: ['rush', 'stones'], hits: [{ at: 25, shape: { kind: 'circle', r: 2.2 } }] },
+    stones: { near: 2.5, far: 9, glint: 'white', hits: [44, 61, 77].map(at => ({ at, shape: { kind: 'circle', r: 1.1, on: 'hero' } })) },
+    rush: { near: 4, far: 10, glint: 'violet', open: 60, hits: [{ at: 39, shape: { kind: 'line', length: 7, width: .9 } }] },
+    quake: { near: 0, far: 5, glint: 'violet', open: 70, hits: [ring(52, 4.6)] }
   }
 });

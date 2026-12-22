@@ -267,6 +267,8 @@ export function createInspector(run) {
 
     for (const event of events) {
       if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
+      // A fall or the sea hurts without a blow: it has no tell.
+      if (event.type === 'hurt' && event.way && event.way !== 'blow') continue;
       // A blow the Ward Stone takes is still a blow: it must land where and when its cast said.
       const blow = event.type === 'hurt' || event.type === 'ward';
       const cast = casts.get(event.cast);
@@ -383,7 +385,8 @@ export function createInspector(run) {
     }
     hitsTaken = run.stats.hitsTaken;
     // A heart may go only by a hurt, or by a fall where the level says so (event `back`).
-    const lost = hearts - run.hero.hearts, paid = events.filter(e => e.type === 'hurt' || e.type === 'back').length;
+    // A hurt may take more than one heart (a violet blow of a guardian, a fall): it says how many.
+    const lost = hearts - run.hero.hearts, paid = events.filter(e => e.type === 'hurt' || e.type === 'back').reduce((sum, e) => sum + (e.type === 'hurt' && e.amount !== undefined ? e.amount : 1), 0);
     if (lost > 0 && lost > paid && run.status !== 'down' && !events.some(e => e.type === 'retry')) {
       fault('hit', null, 'a heart lost without a hurt or a fall');
     }
