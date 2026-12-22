@@ -85,17 +85,18 @@ function wav(left, right) {
   return btoa(binary);
 }
 
-function makeEngine(seconds) {
+function makeEngine(seconds, options) {
   const context = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
-  const engine = createEngine(() => context);
+  const engine = createEngine(() => context, options);
   engine.unlock(true);
   if (!engine.open) throw new Error('Offline audio engine did not start');
   return { context, engine };
 }
 
 export async function renderAll() {
-  const bank = makeEngine(.05);
-  await createQueue(bank.engine).drain();
+  // The bank holds every place's sounds at once, more than the game ever keeps (sound.test.js checks each place).
+  const bank = makeEngine(.05, { limit: Infinity });
+  await createQueue(bank.engine, null, { every: true }).drain();
   await bank.context.startRendering();
   // Every piece of every music loop, decoded here; the game decodes each when it is due.
   const music = {};

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { RECIPES, SOUNDS } from '../src/sound/effects.js';
 import { NOISE_RATE, NOISE_SECONDS, PCM_LIMIT, layers } from '../src/sound/engine.js';
 import { FORMATS, STEP } from '../src/sound/files.js';
+import { PLACES, belongs } from '../src/sound/places.js';
 import { BAR, PARTS, SCENES } from '../src/sound/score.js';
 
 const src = new URL('../src/', import.meta.url);
@@ -39,8 +40,12 @@ test('every event the sim can send has a sound or is silent on purpose', async (
       for (const fire of flags) for (const hard of flags) for (const cut of flags) {
         const choice = sound.choose({ type, enemyType, move, index, fire, hard, cut, name: fire ? 'eye' : 'A', variant: index });
         const names = [choice].flat();
-        // The one case silent on purpose inside a chooser: a Warden stone's strike, whose `stone` event speaks.
-        if (type === 'strike' && enemyType === 'warden' && move === 'stones') { assert.deepEqual(names, []); continue; }
+        // Silent on purpose inside a chooser: a Warden stone's strike, whose `stone` event speaks, and the Keeper's
+        // wind-ups and powers outside his own blows (checked below).
+        if (type === 'strike' && enemyType === 'warden' && move === 'stones' || type === 'windup' || type === 'power') {
+          if (type === 'strike') assert.deepEqual(names, []);
+          continue;
+        }
         assert.ok(names.length, `${type} chose no recipe`);
         for (const name of names) {
           assert.ok(typeof name === 'string' && Object.hasOwn(RECIPES, name),
@@ -51,7 +56,40 @@ test('every event the sim can send has a sound or is silent on purpose', async (
   }
 });
 
-test("the score's parts share one bar and no scene is empty but silence", async () => {
+test("every blow of the Keeper's arsenal reads as one blow, and the meadow's swings stay as they were", () => {
+  const known = name => assert.ok(typeof name === 'string' && Object.hasOwn(RECIPES, name), `missing recipe ${name}`);
+  const moves = { slash: 'sword', backslash: 'sword', whirl: 'spear', lunge: 'spear', smash: 'hammer', plunge: 'hammer', dawn: 'dawn' };
+  // A sword or spear is heard from its swing; the heavy blows from their wind-up, and their weight lands as a power.
+  const silentWindup = new Set(['slash', 'backslash', 'whirl', 'lunge']), silentSwing = new Set(['smash', 'dawn']);
+  for (const [move, weapon] of Object.entries(moves)) for (const fire of [false, true]) {
+    const windup = [SOUNDS.windup.choose({ type: 'windup', move, weapon })].flat();
+    assert.equal(windup.length === 0, silentWindup.has(move), `windup of ${move}`);
+    const swing = [SOUNDS.swing.choose({ type: 'swing', move, weapon, index: 1, fire })].flat();
+    assert.equal(swing.length === 0, silentSwing.has(move) && !fire, `swing of ${move}`);
+    assert.equal(swing.includes('fireSwing'), fire, `fire in the swing of ${move}`);
+    const hit = [SOUNDS.hit.choose({ type: 'hit', move, enemyType: 'husk', index: 1, fire })].flat();
+    assert.ok(hit.length, `hit of ${move}`);
+    for (const name of [...windup, ...swing, ...hit]) known(name);
+  }
+  assert.deepEqual([SOUNDS.power.choose({ name: 'spear' })].flat(), [], 'the spear speaks in its swing alone');
+  for (const name of ['hammer', 'dawn']) [SOUNDS.power.choose({ name })].flat().forEach(known);
+  assert.ok([SOUNDS.power.choose({ name: 'hammer' })].flat().length && [SOUNDS.power.choose({ name: 'dawn' })].flat().length);
+  known(SOUNDS.dawnReady.choose({}));
+  assert.equal(SOUNDS.lost.choose({ name: 'hammer', index: 0 }), 'fireOut');
+  // Without `move`, the meadow's choice by index, cut and fire, exactly as before.
+  const before = ['swing0', 'swing1', 'swing2'];
+  for (const [index, name] of before.entries()) {
+    assert.deepEqual(SOUNDS.swing.choose({ index }), name);
+    assert.deepEqual(SOUNDS.swing.choose({ index, cut: true }), [name, 'swingCut']);
+    assert.deepEqual(SOUNDS.swing.choose({ index, fire: true }), [name, 'fireSwing']);
+    assert.deepEqual(SOUNDS.swing.choose({ index, cut: true, fire: true }), [name, 'swingCut', 'fireSwing']);
+  }
+  assert.deepEqual(SOUNDS.hit.choose({ enemyType: 'raider', index: 2 }), ['hitRaider', 'hitBig']);
+  assert.deepEqual(SOUNDS.hit.choose({ enemyType: 'blob', index: 0, fire: true }), ['hitBlob', 'hitSmall', 'fireHit']);
+  assert.deepEqual([SOUNDS.windup.choose({ index: 0 })].flat(), [], 'the meadow\'s wind-up stays silent');
+});
+
+test("the score's parts share one bar, no scene is empty but silence, and each place fits the PCM budget", async () => {
   for (const [name, part] of Object.entries(PARTS)) {
     const bars = part.seconds / BAR;
     assert.ok(bars > 0 && Math.abs(bars - Math.round(bars)) < 1e-9, `${name} is off the bar grid`);
@@ -61,27 +99,28 @@ test("the score's parts share one bar and no scene is empty but silence", async 
     for (const part of Object.keys(parts)) assert.ok(Object.hasOwn(PARTS, part), `${name} uses missing part ${part}`);
     assert.equal([...Object.values(parts), ...Object.values(ambience)].some(gain => gain > 0), name !== 'silence', name);
   }
-  let bytes = NOISE_SECONDS * NOISE_RATE * 4;
-  for (const recipe of [...Object.values(RECIPES), ...Object.values(PARTS)]) {
-    if (typeof recipe !== 'string') bytes += Math.ceil(recipe.seconds * recipe.rate) * 4;
+  // What each sound keeps decoded: its recipe, or the file that replaces it, decoded at 48 kHz.
+  const sizes = { ambienceNoise: NOISE_SECONDS * NOISE_RATE * 4 };
+  for (const [name, recipe] of [...Object.entries(RECIPES), ...Object.entries(PARTS)]) {
+    if (typeof recipe !== 'string') sizes[name] = Math.ceil(recipe.seconds * recipe.rate) * 4;
   }
-  // A recorded file replaces its recipe and decodes at 48 kHz.
   const folder = new URL('../public/sound/', import.meta.url);
   for (const file of (await readdir(folder).catch(() => [])).filter(name => name.endsWith('.wav'))) {
     const data = await readFile(new URL(file, folder)), view = new DataView(data.buffer, data.byteOffset);
     const rate = view.getUint32(24, true), frameBytes = view.getUint16(32, true), dataBytes = data.length - 44;
-    const name = file.slice(0, -4), recipe = RECIPES[name] ?? PARTS[name];
-    if (recipe) bytes -= Math.ceil(recipe.seconds * recipe.rate) * 4;
-    bytes += Math.ceil(dataBytes / frameBytes / rate * 48000) * 4;
+    sizes[file.slice(0, -4)] = Math.ceil(dataBytes / frameBytes / rate * 48000) * 4;
   }
   // An Ogg says at its end how many samples it holds, at its own rate.
   for (const file of (await readdir(folder).catch(() => [])).filter(name => name.endsWith('.ogg'))) {
     const data = await readFile(new URL(file, folder)), last = data.lastIndexOf('OggS'), head = data.indexOf('vorbis');
-    const samples = Number(data.readBigInt64LE(last + 6)), rate = data.readUInt32LE(head + 11), name = file.slice(0, -4), recipe = RECIPES[name] ?? PARTS[name];
-    if (recipe) bytes -= Math.ceil(recipe.seconds * recipe.rate) * 4;
-    bytes += Math.ceil(samples / rate * 48000) * 4;
+    const samples = Number(data.readBigInt64LE(last + 6)), rate = data.readUInt32LE(head + 11);
+    sizes[file.slice(0, -4)] = Math.ceil(samples / rate * 48000) * 4;
   }
-  assert.ok(bytes <= PCM_LIMIT, `${bytes} bytes of PCM exceed ${PCM_LIMIT / 1048576} MiB`);
+  // What lives at one time: the sounds heard everywhere and those of one place (places.js); before any place, the first.
+  for (const place of [undefined, ...Object.keys(PLACES)]) {
+    const bytes = Object.entries(sizes).reduce((sum, [name, size]) => sum + (belongs(name, place) ? size : 0), 0);
+    assert.ok(bytes <= PCM_LIMIT, `${place ?? 'no place'}: ${bytes} bytes of PCM exceed ${PCM_LIMIT / 1048576} MiB`);
+  }
 });
 
 test('every recorded sound file is named after a sound the game plays', async () => {

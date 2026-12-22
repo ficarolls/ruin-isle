@@ -1,7 +1,7 @@
 import { db } from './synth.js';
 import { PARTS } from './score.js';
 
-// Every sound stays decoded, as 32-bit samples. Recorded files decode at the device rate (48 kHz), twice a recipe's.
+// Every sound stays decoded, as 32-bit samples, while its place is loaded (places.js). Recorded files decode at the device rate (48 kHz), twice a recipe's.
 // Recorded rain, wind and sea loops take most of it: about 3.5 MiB each.
 export const PCM_LIMIT = 24 * 1024 * 1024;
 export const NOISE_RATE = 24000;
@@ -42,7 +42,8 @@ function fade(param, value, at, length) {
   ramp(param, value, at + length);
 }
 
-export function createEngine(makeContext) {
+/** `limit`: the PCM budget; tools that hold every place at once (listen.js) raise it. */
+export function createEngine(makeContext, { limit = PCM_LIMIT } = {}) {
   const buffers = new Map(), voices = [], ambience = {}, swells = {};
   const partVoices = new Map(Object.keys(PARTS).map(name => [name, new Array(VOICES).fill(null)]));
   let context, graph, offline, state = 'waiting', bytes = 0, analyser, samples;
@@ -384,7 +385,7 @@ export function createEngine(makeContext) {
   function keep(name, buffer) {
     const size = buffer.length * 4;
     if (buffers.has(name)) return;
-    if (bytes + size > PCM_LIMIT) throw new Error(`PCM budget exceeded by ${name}`);
+    if (bytes + size > limit) throw new Error(`PCM budget exceeded by ${name}`);
     if (buffer.numberOfChannels > 1) {
       const mono = context.createBuffer(1, buffer.length, buffer.sampleRate);
       const data = mono.getChannelData(0);
@@ -411,6 +412,29 @@ export function createEngine(makeContext) {
     }
   }
 
+  // A sound of a place the game has left: what still rings of it stops, waiting cues too, and its samples leave the count.
+  function forget(name) {
+    const buffer = buffers.get(name);
+    if (!buffer) return false;
+    const time = now();
+    for (let i = layers.length; i < voices.length; i++) {
+      const voice = voices[i];
+      let last = time;
+      for (const source of voice.shots) {
+        if (source.end <= time) continue;
+        if (source.buffer === buffer) {
+          stop(source, time);
+          source.end = time;
+        }
+        last = Math.max(last, source.end);
+      }
+      if (!voice.loop) voice.end = last;
+    }
+    buffers.delete(name);
+    bytes -= buffer.length * 4;
+    return true;
+  }
+
   // A recorded music track: its own level into the music bus, silent at first, and its decoded pieces played end to
   // end at exact times (music.js). They stay out of the PCM budget: music.js keeps two pieces of each track.
   function track() {
@@ -430,7 +454,7 @@ export function createEngine(makeContext) {
     };
   }
 
-  return { unlock, play, musicPart, track, drop, paused, hidden, volume, air, swell, under, meter, keep, now,
+  return { unlock, play, musicPart, track, drop, paused, hidden, volume, air, swell, under, meter, keep, forget, now,
     get state() { return state; }, get open() { return !!graph; }, get quiet() { return isPaused || isHidden; },
     decode: data => context.decodeAudioData(data), memory: () => bytes, ready: name => buffers.has(name),
     buffer: name => buffers.get(name), heard: () => ({ ...heard }) };

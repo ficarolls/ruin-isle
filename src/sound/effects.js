@@ -353,6 +353,34 @@ Object.assign(RECIPES, {
 });
 const glints = { claw: 'glintClaw', flurry: 'glintFlurry', pounce: 'glintPounce', cleave: 'glintCleave', thrust: 'glintThrust', spin: 'glintSpin' };
 
+// The Keeper's arsenal in code: what plays until its recordings (public/sound/sword*, spear*, hammer*, plunge*, dawn*)
+// are ready, or without them. They belong to the Keeper's place (places.js).
+Object.assign(RECIPES, {
+  swordSlash: effect(.24, function* (_, s) { s.hush(900, 4200, 1.2, 0, .30, .18, .02); yield* s.ring(1850, .03, .05, .2, [1, 2.7]); }),
+  swordBack: effect(.24, function* (_, s) { s.hush(1100, 3600, 1.2, 0, .30, .18, .02); yield* s.ring(1650, .03, .05, .2, [1, 2.7]); }),
+  swordHit: effect(.2, function* (_, s) { s.hush(3200, 1100, 1.4, 0, .26, .12, .002); yield; s.thud(0, 140, .22, .16); }),
+  spearWhirl: effect(.5, function* (_, s) { s.hush(500, 1900, .9, 0, .30, .22, .03); yield; s.hush(700, 2400, .9, .2, .34, .26, .03); }),
+  spearLunge: effect(.34, function* (_, s) { s.hush(600, 2800, 1, 0, .38, .3, .012); }),
+  spearHit: effect(.2, function* (_, s) { s.hush(2400, 800, 1.2, 0, .28, .1, .002); yield; s.thud(0, 160, .2, .14); }),
+  hammerSwing: low(.32, function* (_, s) { s.hush(240, 700, .8, 0, .42, .3, .05); }),
+  hammerBoom: effect(1, function* (_, s) {
+    s.crack(0, .4);
+    yield;
+    s.thud(0, 58, .7, .9);
+    yield;
+    s.hush(900, 160, .6, .02, .3, .8, .01, 'lowpass');
+  }, 16000),
+  plungeFall: effect(.32, function* (_, s) { s.tone('sine', 2400, 900, 0, .07, .3, .04); yield; s.hush(1600, 700, 2, 0, .2, .3, .1); }),
+  plungeSlam: low(.5, function* (_, s) { s.thud(0, 74, .6, .48); yield; s.hush(600, 140, .7, 0, .3, .3, .004); }),
+  dawnSwell: effect(.44, function* (_, s) { s.hush(500, 3600, 1.5, 0, .3, .42, .38); yield; s.tone('sine', 330, 660, 0, .06, .42, .38); }, 16000),
+  dawnBurst: effect(1.3, function* (_, s) {
+    s.hush(7000, 1800, .7, 0, .34, .5, .004);
+    yield* s.chime([2, 4, 6], 0, .03, .08, 1.2);
+    s.thud(0, 90, .3, .5);
+  }, 24000),
+  dawnReady: chime([4, 6], .09, .7)
+});
+
 const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCut'], [name, 'fireSwing'], [name, 'swingCut', 'fireSwing']]);
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
@@ -367,6 +395,21 @@ const shadowStrike = { rake: 'sweep', back: 'sweep', crush: 'slam', leap: ['slam
 const shadowHits = [['hitStone', 'hitSmall', 'fireHit'], ['hitStone', 'hitSmall', 'fireHit', 'shadowHurt0'], ['hitStone', 'hitBig', 'fireHit', 'shadowHurt1']];
 const killFire = ['kill', 'fireHit'], shadeKillFire = ['shadeKill', 'fireHit'];
 const thunderNames = ['thunder0', 'thunder1', 'thunder2'];
+// The Keeper's blows (src/arsenal.js) by move: its wind-up, its swing and what a hit sounds like. The weight of a
+// power blow lands with its `power` event, on the same tick as the swing.
+const keeperWindup = { smash: 'hammerSwing', plunge: 'plungeFall', dawn: 'dawnSwell' };
+const keeperSwing = { slash: 'swordSlash', backslash: 'swordBack', whirl: 'spearWhirl', lunge: 'spearLunge', plunge: 'plungeSlam' };
+const keeperHit = { slash: 'swordHit', backslash: 'swordHit', whirl: 'spearHit', lunge: 'spearHit', smash: 'hitBig', plunge: 'hitBig', dawn: 'fireHit' };
+const keeperPower = { hammer: 'hammerBoom', dawn: 'dawnBurst' };
+const keeperSwings = Object.fromEntries(['slash', 'backslash', 'whirl', 'lunge', 'smash', 'plunge', 'dawn'].map(move => {
+  const blade = keeperSwing[move] ? [keeperSwing[move]] : [];
+  return [move, [blade, [...blade, 'fireSwing']]];
+}));
+const keeperHits = Object.fromEntries(Object.entries(keeperHit).map(([move, name]) => {
+  const blow = name === 'hitBig' || name === 'fireHit' ? [name] : [name, 'hitSmall'];
+  return [move, [blow, [...blow, 'fireHit']]];
+}));
+
 
 const noSound = [];
 const sound = (choose, priority = 1, bus = 'world') => ({ choose, priority, bus });
@@ -381,7 +424,7 @@ export const SOUNDS = {
   fed: sound(e => e.name === 'eye' ? 'fedEye' : 'fed'), fell: fixed('fell', 2),
   flinch: null, // The sword hit already sounds.
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
-  hit: sound(e => e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
+  hit: sound(e => keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
   hurt: fixed('hurt', 3), jump: fixed('jump', 2),
   kill: sound(e => ['shade', 'husk', 'soldier'].includes(e.enemyType) ? (e.fire ? shadeKillFire : 'shadeKill') : (e.fire ? killFire : 'kill'), 2),
   land: sound(e => e.hard ? 'landHard' : 'land', 2), mirror: fixed('mirror'),
@@ -396,19 +439,21 @@ export const SOUNDS = {
   stone: fixed('stone', 3),
   // A Warden stone's strike lands on the same tick as its `stone` event, which alone speaks for it.
   strike: sound(e => e.enemyType === 'shadow' ? shadowStrike[e.move] : e.enemyType === 'warden' && e.move === 'stones' ? noSound : strikeBy[e.enemyType], 3),
-  swing: sound(e => (swings[e.index] ?? swings[0])[Number(!!e.cut) + (e.fire ? 2 : 0)], 2),
+  // The meadow chooses by `index`; the Keeper's blows by `move`.
+  swing: sound(e => keeperSwings[e.move] ? keeperSwings[e.move][Number(!!e.fire)] : (swings[e.index] ?? swings[0])[Number(!!e.cut) + (e.fire ? 2 : 0)], 2),
   tell: sound(e => e.enemyType === 'shadow' ? shadowTell[e.move] : tellBy[e.enemyType], 3),
   tired: sound(e => e.enemyType === 'shadow' ? 'shadowTired' : 'tired'), wake: fixed('wake'), ward: fixed('ward', 3),
   wave: null, // Each wave opens with enemy warnings.
   horde: null, // So does each wave of the vigil's crowd.
   glint: sound(e => glints[e.move] ?? glints.claw, 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
-  // The Keeper's arsenal. Its blows speak in `swing` and `hit`; these wait for their own sounds.
-  power: null, dawnReady: null, lost: null,
+  // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.
+  power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), lost: fixed('fireOut', 3),
   dropped: null, // A blow cut short by a lost power: the King's grab speaks for it.
   reel: null, // The Dawn's light speaks for the foes it staggers.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
-  windup: null, // The audible blade starts with the swing.
+  // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.
+  windup: sound(e => keeperWindup[e.move] ?? noSound, 2),
   won: null, // The stage handles the ending cue.
   hover: fixed('move', 3, 'menu'), confirm: fixed('confirm', 3, 'menu'),
   light: fixed('light'), start: fixed('start'), grind: fixed('grind'),

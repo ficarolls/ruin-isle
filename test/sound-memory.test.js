@@ -1,0 +1,179 @@
+// Sounds leave memory with their place (src/sound/places.js): the whole sound system runs on a fake device here.
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const folder = new URL('../public/sound/', import.meta.url);
+const names = (await readdir(folder)).sort();
+const bytesOf = new Map(await Promise.all(names.map(async file => [file, await readFile(new URL(file, folder))])));
+// What build.mjs gives the game: every file in public/sound/, and no music, so the score's parts play.
+globalThis.SOUND_FILES = names;
+globalThis.MUSIC_FILES = [];
+
+// Samples at 48 kHz in a file, as the PCM test in sound.test.js reads them.
+function framesOf(data) {
+  if (data.toString('latin1', 0, 4) === 'RIFF') {
+    const view = new DataView(data.buffer, data.byteOffset);
+    return Math.ceil((data.length - 44) / view.getUint16(32, true) / view.getUint32(24, true) * 48000);
+  }
+  const last = data.lastIndexOf('OggS'), head = data.indexOf('vorbis');
+  return Math.ceil(Number(data.readBigInt64LE(last + 6)) / data.readUInt32LE(head + 11) * 48000);
+}
+
+// Any node, parameter or method the engine asks for: it takes every call and value.
+const anything = () => new Proxy(function () {}, {
+  get(target, key) {
+    if (key === 'then') return undefined;
+    if (key === Symbol.toPrimitive) return () => 0;
+    if (!(key in target)) target[key] = anything();
+    return target[key];
+  },
+  apply: () => anything()
+});
+function buffer(channels, length, sampleRate) {
+  const data = [];
+  return { numberOfChannels: channels, length, sampleRate, duration: length / sampleRate,
+    getChannelData: ch => (data[ch] ??= new Float32Array(length)) };
+}
+const sources = [];
+const decoder = { hold: null, calls: {} };
+class Device {
+  constructor(channels = 2, length = 1, sampleRate = 48000) {
+    Object.assign(this, { length, sampleRate, state: 'running', currentTime: 0, destination: anything() });
+    return new Proxy(this, { get: (target, key) => key in target ? target[key] : anything() });
+  }
+  createBuffer(channels, length, rate) { return buffer(channels, length, rate); }
+  createBufferSource() {
+    const source = { playbackRate: anything(), connect() {}, disconnect() {}, start(at) { this.at = at; }, stop(at) { this.stoppedAt = at; } };
+    sources.push(source);
+    return source;
+  }
+  startRendering() { return Promise.resolve(buffer(1, this.length, this.sampleRate)); }
+  resume() { return Promise.resolve(); }
+  async decodeAudioData(data) {
+    const file = filesOf.get(data);
+    decoder.calls[file] = (decoder.calls[file] ?? 0) + 1;
+    if (decoder.hold?.file === file) await decoder.hold.promise;
+    return buffer(1, framesOf(bytesOf.get(file)), 48000);
+  }
+}
+globalThis.AudioContext = Device;
+globalThis.OfflineAudioContext = Device;
+globalThis.requestIdleCallback = callback => setTimeout(() => callback({ timeRemaining: () => 50, didTimeout: false }), 0);
+const filesOf = new WeakMap();
+globalThis.fetch = async url => {
+  const file = decodeURIComponent(String(url).split('/').pop()), data = bytesOf.get(file);
+  if (!data) return { ok: false };
+  return { ok: true, arrayBuffer: async () => {
+    const copy = data.buffer.slice(data.byteOffset, data.byteOffset + data.length);
+    filesOf.set(copy, file);
+    return copy;
+  } };
+};
+
+const { createSound } = await import('../src/sound/index.js');
+const { RECIPES } = await import('../src/sound/effects.js');
+const { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS, PCM_LIMIT } = await import('../src/sound/engine.js');
+const { FILES } = await import('../src/sound/files.js');
+const { PLACES, belongs, placesOf } = await import('../src/sound/places.js');
+const { PARTS } = await import('../src/sound/score.js');
+
+// What the queue keeps of each sound: a file where there is one, else its recipe.
+const sizes = { [AMBIENCE_NOISE]: NOISE_SECONDS * NOISE_RATE * 4 };
+for (const [name, recipe] of [...Object.entries(RECIPES), ...Object.entries(PARTS)]) sizes[name] = Math.ceil(recipe.seconds * recipe.rate) * 4;
+for (const [name, file] of Object.entries(FILES)) sizes[name] = framesOf(bytesOf.get(file)) * 4;
+const expected = place => Object.entries(sizes).reduce((sum, [name, size]) => sum + (belongs(name, place) ? size : 0), 0);
+const wait = () => new Promise(resolve => setTimeout(resolve, 1));
+
+function open() {
+  const sound = createSound();
+  sound.unlock(true);
+  return sound;
+}
+// A sound plays only while its place is loaded: count what the engine started.
+function plays(sound, type) {
+  const before = sound.heard()[type] ?? 0;
+  sound.event({ type });
+  return (sound.heard()[type] ?? 0) > before;
+}
+
+test('every place of the table holds sounds the game has, and loops stay out of it', () => {
+  for (const [place, list] of Object.entries(PLACES)) {
+    for (const entry of list) {
+      const matches = Object.keys(sizes).filter(name => placesOf(name).includes(place) &&
+        (entry.endsWith('*') ? name.startsWith(entry.slice(0, -1)) : name === entry));
+      assert.ok(matches.length, `${place}: ${entry} names no sound`);
+    }
+  }
+  for (const name of [AMBIENCE_NOISE, 'wind', 'rain', 'sea', ...Object.keys(PARTS)]) assert.deepEqual(placesOf(name), [], name);
+});
+
+test('memory goes prologue, meadow, New Game: each place loads, leaves and loads again', async () => {
+  const sound = open();
+  sound.scene('storm', { level: 'temple' });
+  await sound.settled();
+  const temple = sound.memory();
+  assert.equal(temple, expected('temple'));
+  assert.ok(temple <= PCM_LIMIT);
+  assert.ok(plays(sound, 'crumble'), 'the temple plays its own sound');
+  const ringing = sources.filter(source => source.buffer?.length === sizes.crumble / 4 && source.stoppedAt === undefined);
+  assert.ok(ringing.length, 'the crumble rings');
+
+  // The prologue ends: the temple's sounds fall silent and leave the count at once, before the meadow's load.
+  sound.scene('meadow', { level: 'meadow' });
+  assert.equal(sound.memory(), expected(undefined));
+  assert.ok(ringing.every(source => source.stoppedAt !== undefined), 'what still rang of the temple stops');
+  await sound.settled();
+  const meadow = sound.memory();
+  assert.equal(meadow, expected('meadow'));
+  assert.ok(meadow < temple, 'the temple takes more than the meadow');
+  assert.ok(!plays(sound, 'crumble'), 'a temple sound does not play on the meadow');
+  assert.ok(plays(sound, 'seeker'), 'the meadow plays its own sound');
+  assert.ok(plays(sound, 'jump'), 'the hero is heard everywhere');
+
+  // New Game: the prologue again.
+  const crumbleDecoded = decoder.calls['crumble.ogg'];
+  sound.scene('storm', { level: 'temple', now: true });
+  assert.equal(sound.memory(), expected(undefined));
+  await sound.settled();
+  assert.equal(sound.memory(), temple);
+  assert.equal(decoder.calls['crumble.ogg'], crumbleDecoded + 1, 'the file is fetched and decoded again');
+  assert.ok(plays(sound, 'door'), 'the temple is heard again');
+  assert.ok(!plays(sound, 'seeker'));
+
+  // The Keeper's place: its arsenal loads, the temple leaves.
+  sound.scene('fight', { level: 'vigil' });
+  await sound.settled();
+  assert.equal(sound.memory(), expected('vigil'));
+  assert.ok(sound.memory() <= PCM_LIMIT);
+});
+
+test('a skip while a place still loads leaves no half-loaded sound of it, and coming back loads it whole', async () => {
+  const sound = open();
+  let release;
+  decoder.hold = { file: 'crumble.ogg', promise: new Promise(resolve => { release = resolve; }) };
+  const before = decoder.calls['crumble.ogg'] ?? 0;
+  sound.scene('storm', { level: 'temple' });
+  while ((decoder.calls['crumble.ogg'] ?? 0) === before) await wait();
+  // The crumble is being decoded: the player skips the prologue.
+  sound.scene('meadow', { level: 'meadow', now: true });
+  release();
+  decoder.hold = null;
+  await sound.settled();
+  assert.equal(sound.memory(), expected('meadow'));
+  assert.ok(!plays(sound, 'crumble'), 'the late crumble did not enter memory');
+
+  // Skip back and forth while one decodes: it is kept once, and nothing is left over.
+  decoder.hold = { file: 'crumble.ogg', promise: new Promise(resolve => { release = resolve; }) };
+  const again = decoder.calls['crumble.ogg'];
+  sound.scene('storm', { level: 'temple' });
+  while (decoder.calls['crumble.ogg'] === again) await wait();
+  sound.scene('meadow', { level: 'meadow' });
+  sound.scene('storm', { level: 'temple' });
+  release();
+  decoder.hold = null;
+  await sound.settled();
+  assert.equal(sound.memory(), expected('temple'));
+  assert.equal(decoder.calls['crumble.ogg'], again + 1, 'the crumble in hand was kept, not made twice');
+  assert.ok(plays(sound, 'crumble'));
+});

@@ -3,9 +3,11 @@
     uv run --no-project --with numpy --with scipy python tools/sounds.py steps PATH/kenney_impact-sounds
     uv run --no-project --with numpy --with scipy python tools/sounds.py freesound DIR
     uv run --no-project --with numpy --with scipy python tools/sounds.py shadow DIR
+    uv run --no-project --with numpy --with scipy python tools/sounds.py keeper DIR
 
 steps: the unpacked pack from https://kenney.nl/assets/impact-sounds.
 shadow: the voice of the Shadow, laid together from the recordings named in SHADOW, `<id>.mp3` in the folder.
+keeper: the Keeper's blows, laid together the same way from the recordings named in KEEPER.
 freesound: a folder with the Freesound downloads named in FREESOUND, as Freesound names them.
 
 Every file is mono 48 kHz, starts on its sound and is levelled to the loudness of the sound
@@ -63,6 +65,27 @@ SHADOW = {
     'shadowHurt1': (-23, .25, [(391552, 37.7, .75, .74, 0, 0), (675497, 23.0, .6, .85, -6, 0)]),
     'shadowTired': (-26, .3, [(547826, 16.0, .85, .66, 0, 0)]),
     'shadowDie': (-18, 1.4, [(391552, 55.45, 2.4, .72, 0, 0), (670510, 15.1, 1.9, .62, -2, .25), (609786, 8.3, 1.7, .6, -5, .7)]),
+}
+# The Keeper's blows (src/arsenal.js), in the same form as SHADOW. Each reads as one blow with its picture.
+KEEPER = {
+    # Sword: a swish with a ring of steel in it; the back cut a little lower.
+    'swordSlash': (-29, .2, [(840716, .05, .5, 1.0, 0, 0), (240640, 0, .35, 1.0, -6, .03)]),
+    'swordBack': (-29, .2, [(840717, .05, .5, 1.0, 0, 0), (240640, 0, .35, .88, -8, .03)]),
+    'swordHit': (-27, .15, [(443762, 0, .5, 1.0, 0, 0)]),
+    # Spear: a whoosh that spins round once; the lunge a long hard thrust.
+    'spearWhirl': (-25, .15, [(877983, .55, .85, 1.75, 0, 0), (463766, .1, .3, 1.15, -4, .2)]),
+    'spearLunge': (-26.5, .2, [(507466, .18, .6, 1.0, 0, 0)]),
+    'spearHit': (-27, .15, [(443762, 0, .5, .8, 0, 0)]),
+    # Hammer: a heavy whoosh as it winds up, then the ground cracks under a deep boom.
+    'hammerSwing': (-24, .2, [(475135, 0, .6, .9, 0, 0)]),
+    'hammerBoom': (-17, .6, [(617043, 0, 1.4, .85, 0, .01), (319229, .28, .5, .8, -4, 0), (703247, .1, 1.2, .9, -8, .02)]),
+    # Plunge: a whistle falling, then the slam of the body and hammer together.
+    'plungeFall': (-27, .1, [(268914, 1.2, .5, 1.4, 0, 0)]),
+    'plungeSlam': (-19, .3, [(879268, 0, .8, .9, 0, 0)]),
+    # Dawn: light drawn in, then a bright burst of it; a warm chime says it is ready.
+    'dawnSwell': (-24, .04, [(685256, 1.7, 1.1, 2.5, 0, 0)]),
+    'dawnBurst': (-18, .7, [(880771, 0, 1.4, 1.0, 0, 0), (214455, .15, 1.3, 1.0, -3, 0)]),
+    'dawnReady': (-26, .6, [(876169, 0, 1.2, 1.0, 0, 0)]),
 }
 LOOP, FADE = 16.0, 2.0
 
@@ -189,9 +212,9 @@ def freesound(folder):
         print(f'{name}: {len(x) / RATE:.2f} s, {lufs(x):.1f} LUFS, from Freesound {number}')
 
 
-def shadow(folder):
+def layered(table, folder):
     recorded = {}
-    for name, (loudness, last, layers) in SHADOW.items():
+    for name, (loudness, last, layers) in table.items():
         parts = []
         for number, at, seconds, speed, gain, begin in layers:
             if number not in recorded:
@@ -216,6 +239,14 @@ def shadow(folder):
         print(f'{name}: {len(x) / RATE:.2f} s, {lufs(x):.1f} LUFS, peak {np.abs(x).max():.2f}')
 
 
+def shadow(folder):
+    layered(SHADOW, folder)
+
+
+def keeper(folder):
+    layered(KEEPER, folder)
+
+
 def steps(pack):
     audio = Path(pack) / 'Audio'
     for surface, (stem, keep, peak_db, extra) in SURFACES.items():
@@ -230,7 +261,8 @@ def steps(pack):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3 or sys.argv[1] not in ('steps', 'freesound', 'shadow'):
+    groups = {'steps': steps, 'freesound': freesound, 'shadow': shadow, 'keeper': keeper}
+    if len(sys.argv) != 3 or sys.argv[1] not in groups:
         raise SystemExit(__doc__)
     OUT.mkdir(parents=True, exist_ok=True)
-    {'steps': steps, 'freesound': freesound, 'shadow': shadow}[sys.argv[1]](sys.argv[2])
+    groups[sys.argv[1]](sys.argv[2])
