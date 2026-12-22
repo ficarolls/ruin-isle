@@ -1,0 +1,116 @@
+// Flick's words and the one place that decides what is heard (src/app/words.js, src/app/talk.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LIMIT, OCCASIONS, SPEAKERS, STORY, wordsOf } from '../src/app/words.js';
+import { PAUSE, SHOW, createTalk, exchangeOf } from '../src/app/talk.js';
+
+const variants = occasion => occasion.lines.map(v => Array.isArray(v) ? v : [['FLICK', v]]);
+
+test('every line has a speaker and an occasion, 8 words at most where a fight may hear it, 12 in quiet', () => {
+  for (const [id, line] of Object.entries(STORY)) {
+    assert.ok(SPEAKERS[line.who], id);
+    assert.ok(wordsOf(line.text) >= 1 && wordsOf(line.text) <= LIMIT.quiet, `${id}: ${line.text}`);
+    for (const next of line.then ?? []) assert.ok(STORY[next], `${id} -> ${next}`);
+  }
+  for (const [name, occasion] of Object.entries(OCCASIONS)) {
+    for (const exchange of variants(occasion)) {
+      for (const [who, text] of exchange) {
+        assert.ok(SPEAKERS[who], name);
+        const limit = occasion.fight ? LIMIT.fight : LIMIT.quiet;
+        assert.ok(wordsOf(text) <= limit, `${name}: "${text}" has ${wordsOf(text)} words`);
+      }
+    }
+  }
+  // Nobody says "chosen", "prophecy" or "evil".
+  const all = [...Object.values(STORY).map(l => l.text), ...Object.values(OCCASIONS).flatMap(o => variants(o).flat().map(([, t]) => t))];
+  for (const text of all) assert.ok(!/\b(chosen|prophecy|evil)\b/i.test(text), text);
+});
+
+test('Flick notices at least twelve things, with three lines or more for each', () => {
+  const banter = Object.entries(OCCASIONS).filter(([, o]) => o.weight !== 'story');
+  assert.ok(banter.length >= 12, `${banter.length}`);
+  for (const [name, occasion] of Object.entries(OCCASIONS)) assert.ok(occasion.lines.length >= 3, name);
+});
+
+test('a line shows for 1.2 s and .25 s a word, one at a time; an exchange keeps its order', () => {
+  const talk = createTalk();
+  talk.say('shoreSpark', 0);
+  const first = talk.tick(0);
+  assert.equal(first.id, 'shoreSpark');
+  assert.ok(Math.abs(first.seconds - (SHOW.base + SHOW.word * 7)) < 1e-9);
+  const order = [];
+  for (let t = 0; t < 30; t += .05) { const now = talk.tick(t); if (now && order.at(-1) !== now.id) order.push(now.id); }
+  assert.deepEqual(order, exchangeOf('shoreSpark').map(l => l.id));
+});
+
+test('three fires set by hand give three different lines, none again until all were said', () => {
+  const talk = createTalk(), heard = [];
+  for (let i = 0; i < 8; i++) {
+    const t = i * 100;
+    assert.equal(talk.notice('burn', t), 'said');
+    heard.push(talk.tick(t).text);
+    talk.tick(t + 10);
+  }
+  const n = OCCASIONS.burn.lines.length;
+  assert.equal(new Set(heard.slice(0, 3)).size, 3);
+  assert.equal(new Set(heard.slice(0, n)).size, n);
+  assert.deepEqual(heard.slice(n, 2 * n).sort(), heard.slice(0, n).sort());
+});
+
+test('a minute of smashing pots: Flick speaks three times at most; set to rarely, once', () => {
+  for (const [rate, most] of [['often', 3], ['rarely', 1]]) {
+    const talk = createTalk({ rate: () => rate });
+    let said = 0;
+    for (let t = 0; t < 60; t += .5) {
+      // Every pot is a chance to speak; only the pause decides.
+      for (const name of ['pots', 'burn', 'timber']) if (talk.notice(name, t) === 'said') said++;
+      talk.tick(t);
+    }
+    assert.ok(said <= most && said >= 1, `${rate}: ${said}`);
+    assert.ok(PAUSE[rate] > 0);
+  }
+});
+
+test('in a fight Flick says only what belongs there', () => {
+  const talk = createTalk();
+  assert.equal(talk.notice('burn', 0, { fight: true }), 'busy');
+  assert.equal(talk.notice('low', 0, { fight: true }), 'said');
+});
+
+test('story lines are never lost: they wait for each other and push banter off; banter late by 3 s is gone', () => {
+  const talk = createTalk();
+  talk.notice('idle', 0);
+  assert.equal(talk.tick(0).weight, 'banter');
+  talk.say('spearFell', .5);
+  talk.say('bowlOut', .6);
+  assert.equal(talk.tick(.5).id, 'spearFell', 'a story line takes the screen from banter');
+  const heard = [];
+  for (let t = .5; t < 40; t += .05) { const now = talk.tick(t); if (now && heard.at(-1) !== now.id) heard.push(now.id); }
+  assert.deepEqual(heard, [...exchangeOf('spearFell'), ...exchangeOf('bowlOut')].map(l => l.id));
+  // Banter that cannot be shown within 3 s is dropped.
+  const busy = createTalk();
+  busy.say('m2Rule', 0);
+  busy.tick(0);
+  busy.notice('death', 0);
+  for (let t = 0; t < 20; t += .05) busy.tick(t);
+  assert.equal(busy.waiting, 0);
+});
+
+test('while Flick keeps silent, nothing of his is said, waiting lines too; the lantern speaks instead', () => {
+  const talk = createTalk();
+  talk.say('m3Tavi', 0);
+  assert.equal(talk.notice('burn', 0, { quiet: true }), 'quiet');
+  assert.equal(talk.tick(0, { quiet: true }), null);
+  assert.equal(talk.waiting, 0);
+  // Others still speak.
+  talk.say('huntMean', 1);
+  assert.equal(talk.tick(1, { quiet: true }).who, 'TAVI');
+});
+
+test('death: the same words most times, a rarer one every fourth', () => {
+  const talk = createTalk(), heard = [];
+  for (let i = 0; i < 8; i++) { talk.notice('death', i * 10); heard.push(talk.tick(i * 10).text); talk.tick(i * 10 + 9); }
+  assert.equal(heard.filter(t => t === OCCASIONS.death.main).length, 6);
+  assert.notEqual(heard[3], OCCASIONS.death.main);
+  assert.notEqual(heard[7], heard[3]);
+});
