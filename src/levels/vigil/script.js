@@ -84,6 +84,7 @@ function update(run, events) {
     else if (stepName === 'king') {
       for (const name of POWERS) run.story.powers[name] = false;
       run.story.pillars = run.story.pillars.map(() => 0);
+      run.story.sword = 'broken';
       changeStep(run, 'fall', events);
     } else if (stepName === 'fall' && run.status === 'play') {
       run.status = 'won';

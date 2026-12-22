@@ -188,7 +188,8 @@ export function crowdEscape(run, marks, reaction = 34) {
   const { hero, tuning } = run, radius = tuning.hero.radius, ground = groundOf(run);
   const blows = marks.map(mark => ({ mark, at: mark.total - reaction }));
   for (const mark of run.marks) if (!mark.done && mark.due > run.tick) blows.push({ mark, at: Math.max(0, mark.due - run.tick - reaction) });
-  if (!blows.some(({ mark }) => touches(mark, hero, radius))) return true;
+  // Standing still clears a blow that misses him; the others were judged at their own warnings.
+  if (!marks.some(mark => touches(mark, hero, radius))) return true;
   const bodies = run.enemies.filter(body).map(e => ({ ...position(e), r: e.radius }));
   const solids = [...run.solids, ...bodies];
   // Settling round many discs can leave a little overlap: a way that ends inside a body is not a way.
