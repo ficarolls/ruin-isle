@@ -344,7 +344,8 @@ diffuseColor.rgb = vTint;
 if (vGlow > .5) {
   float blade = 1. - step(1.5, vGlow), cold = uSteel * blade;
   diffuseColor.rgb = mix(vTint, vec3(.58, .61, .66), cold);
-  glow = vTint * (1. - cold) * (blade > .5 ? .45 + uHot * 1.25 : 1.1 + uHot * .8);
+  // The spear's flame and the hammer's cracks burn bright: over a crowd, from the high eye, they must read at a glance.
+  glow = vTint * (1. - cold) * (blade > .5 ? .45 + uHot * 1.25 : 1.7 + uHot * 1.);
 }
 glow += vec3(1.7, 1.15, .45) * uCall;`;
 
