@@ -17,7 +17,9 @@ export const PLACES = {
   vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear'],
   // Tavi's fight on the isle: the weapons he wins back, the glints, the counter, the finish, the guardians.
   isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
-    'guardianShift', 'guardianWake', 'grow', 'toy*']
+    'guardianShift', 'guardianWake', 'grow', 'toy*',
+    // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
+    'voice*', 'slap', 'page']
 };
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')
