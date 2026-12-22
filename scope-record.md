@@ -1,0 +1,11 @@
+Scope record
+- initial_ask: the author dislikes the prologue; wants a short gripping story with talk, a stunning world, a fully developed hero with many weapons, powers and combos, simple foes to crush, then a boss stronger than the hero; no onboarding in it. On 2026-12-22 the author took the story "The Last Keeper": "Да, берём эту историю, делай картинки и план".
+- outcome: (this stage) concept pictures and a validated plan the author can judge; (next stage, after the author's yes) the new prologue live in the game in place of the old one.
+- excluded: the meadow's levels and rules beyond its lessons and the shore scene; forest and later places; the final boss; voice acting; new paid tools.
+- done_proof: npm test, fights, listen, build, smoke, metrics, check.py; frames looked at on desktop and phone size; bench before and after on this computer; the author has played it.
+- project_facts: profile .agents/project-workflow.md read. Base main. Lanes at once: 2. Counterpart codex, newest-sol, effort high (profile). Review engines: the counterpart alone. Runtime: T3 Code. Needs the author's word: merge, publication, any spending (Tripo credits).
+- sub_tasks: crowd, keeper, world, duels, story (see openspec/changes/last-keeper/tasks.md)
+- amendment: none
+- sub_tasks (settled 2026-12-22): 1 game/horde, 2 game/keeper, 3 game/vigil-world, 4 game/vigil-duels, 5 game/last-keeper-story
+- design gate 2026-12-22: ran: codex gpt-6.2-sol high, four parts, all REFINE, no WRONG; refinements folded into openspec/changes/last-keeper
+- waits for the author: Keeper A/B/C, world A/B, Tripo credits, merge of PR #46; no lane started
