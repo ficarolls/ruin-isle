@@ -303,10 +303,14 @@ export function hit(run, blow, events) {
     if (touched.includes(thing.id) || !rules.touches(shape, bodyOf(thing, at), kindOf(thing).r)) continue;
     touched.push(thing.id);
     const burning = (w.toys[thing.id]?.burn ?? 0) > run.tick;
-    if (hero && (thing.kind === 'brazier' || burning)) rules.kindle(run, events);
+    // The Dawn is light, not flame: it lights no blade and no fire.
+    if (hero && tool !== 'dawn' && (thing.kind === 'brazier' || burning)) rules.kindle(run, events);
     if (!whole(run, thing)) continue;
-    apply(run, thing, tool, ctx, events);
-    if (blow.flame && whole(run, thing) && MATTER[kindOf(thing).matter].fire) apply(run, thing, 'fire', ctx, events);
+    // A burning blade sets what burns alight first, so a crate it strikes burns instead of splintering at once.
+    const flame = blow.flame && tool !== 'dawn' && MATTER[kindOf(thing).matter].fire;
+    if (flame === 'burn') apply(run, thing, 'fire', ctx, events);
+    if ((run.world.toys[thing.id]?.burn ?? 0) <= run.tick) apply(run, thing, tool, ctx, events);
+    if (flame && flame !== 'burn' && whole(run, thing)) apply(run, thing, 'fire', ctx, events);
     // The world stops a moment when the hero breaks a thing: longer for what falls or lasts.
     if (hero && !whole(run, thing)) run.freeze = Math.max(run.freeze ?? 0, run.tuning.toys.freeze[kindOf(thing).lasting ? 1 : 0]);
   }
@@ -328,8 +332,8 @@ function grassHit(run, index, blow, tool, ctx, events) {
     if (index.water.some(r => inside(r, x, z) && shapeLow(shape) <= r.y + .3)) water = true;
     if (!index.fuel.has(k)) continue;
     grass = true;
-    if (w.cells.burning.some(b => b.k === k) && blow.by === 'hero') rules.kindle(run, events);
-    if (blow.flame) light(run, index, i, j, blow.by === 'hero' ? { ...ctx, ox: x, oz: z } : ctx, events);
+    if (w.cells.burning.some(b => b.k === k) && blow.by === 'hero' && tool !== 'dawn') rules.kindle(run, events);
+    if (blow.flame && tool !== 'dawn') light(run, index, i, j, blow.by === 'hero' ? { ...ctx, ox: x, oz: z } : ctx, events);
   }
   if (grass && first) {
     (w.touch[blow.id] ??= { ids: [], grass: false }).grass = true;

@@ -554,7 +554,14 @@ void main() {
 // ---------------------------------------------------------------- the black smoke
 
 function makeSmoke(thing, shared) {
-  const geometry = new THREE.BoxGeometry(thing.w, thing.h ?? 4, thing.d).translate(thing.x, thing.y + 2, thing.z);
+  // Sheets crossed inside the bank, so its body reads from every side; a box's own faces would sit on its soft edge.
+  const h = thing.h ?? 4, sheets = [];
+  for (const f of [.2, .4, .6, .8]) {
+    sheets.push(new THREE.PlaneGeometry(thing.w, h).translate(thing.x, thing.y + h / 2, thing.z - thing.d / 2 + thing.d * f));
+    sheets.push(new THREE.PlaneGeometry(thing.d, h).rotateY(Math.PI / 2).translate(thing.x - thing.w / 2 + thing.w * f, thing.y + h / 2, thing.z));
+  }
+  const geometry = mergeGeometries(sheets);
+  for (const g of sheets) g.dispose();
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uTime: shared.uTime, uLeft: { value: 1 }, uBox: { value: new THREE.Vector4(thing.x, thing.z, thing.w / 2, thing.d / 2) } },
@@ -569,9 +576,9 @@ void main() {
   // Cold violet with pale ash: the sickness. It thins upward and pulls back from fire.
   // Soft at its sides as well as its top: a bank of smoke, never a box.
   vec2 edge = uBox.zw - abs(vAt.xz - uBox.xy);
-  float a = smoothstep(.0, 1.2, min(edge.x, edge.y) + (s - .5) * 1.2) * smoothstep(.25, .7, s) * (1. - smoothstep(${(thing.y + 1.5).toFixed(1)}, ${(thing.y + 4).toFixed(1)}, vAt.y + (s - .5) * 1.6)) * uLeft;
+  float a = smoothstep(.0, .5, min(edge.x, edge.y) + (s - .5) * .8) * (.55 + .45 * smoothstep(.2, .65, s)) * (1. - smoothstep(${(thing.y + 1.5).toFixed(1)}, ${(thing.y + 4).toFixed(1)}, vAt.y + (s - .5) * 1.6)) * uLeft;
   vec3 c = mix(vec3(.07, .05, .1), vec3(.42, .28, .62), smoothstep(.45, .9, s)) + vec3(.55, .52, .58) * smoothstep(.82, .98, s) * .4;
-  gl_FragColor = vec4(c * a, a * .92);
+  gl_FragColor = vec4(c * a, a * .97);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);

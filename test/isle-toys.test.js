@@ -6,7 +6,7 @@ import { addEnemy } from '../src/enemies.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, step } from '../src/sim.js';
-import { CELL, KINDS, MATTER, apply, indexOf, keep, light, rest, restore, standAgain, toySolids, whole, worldOf } from '../src/toys.js';
+import { CELL, KINDS, MATTER, apply, hit, indexOf, keep, light, rest, restore, standAgain, toySolids, whole, worldOf } from '../src/toys.js';
 import { brokenSets, roadHolds } from '../src/lab/road.js';
 
 // The world's things are proved in the isle's yard, where one of every kind stands (src/levels/isle/yard/toys.js).
@@ -641,4 +641,16 @@ test('a tree whose fire is put out before it burns through is not charred', () =
   play(run, 400);
   assert.ok(!run.world.charred.includes(9101));
   assert.ok(whole(run, byId(9101)));
+});
+
+test('a burning blade sets a crate alight instead of splintering it; the Dawn lights no fire', () => {
+  const run = yard();
+  const crate = byId(9170), events = [];
+  hit(run, { id: 1, by: 'hero', weapon: 'sword', flame: true, dir: { fx: 1, fz: 0 }, shape: { kind: 'circle', x: crate.x, z: crate.z, r: 1 } }, events);
+  assert.ok(run.world.toys[9170].burn > run.tick);
+  assert.ok(!events.some(e => e.type === 'break'));
+  const dawn = yard();
+  hit(dawn, { id: 2, by: 'hero', name: 'dawn', weapon: 'dawn', flame: true, dir: { fx: 1, fz: 0 }, shape: { kind: 'circle', x: 17, z: -10, r: 12 } }, []);
+  assert.equal(dawn.world.cells.burning.length, 0);
+  assert.ok(!((dawn.hero.litUntil ?? 0) > dawn.tick));
 });
