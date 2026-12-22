@@ -761,12 +761,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const a = arms[shown];
       return a ? a.node.localToWorld(out.copy(a.tip)) : keeper ? palm.localToWorld(out.set(0, 0, 0)) : hand.localToWorld(out.set(0, 1.2, 0));
     },
-    update(run, x, y, z, dt, real, mix) {
+    // A stage may pass a picture-only pose: world x/y/z, yaw, clip, normalized moment (0–1), and weapon (or null).
+    update(run, x, y, z, dt, real, mix, scene = null) {
       const h = run.hero;
+      if (scene) { x = scene.x ?? x; y = scene.y ?? y; z = scene.z ?? z; }
       const fire = levelOf(run).rules.fire, fallen = h.state === 'fallen';
       night.value = fire ? 1 : 0;
       held = h.state === 'held';
-      const goal = Math.atan2(h.fx, h.fz) + (held ? Math.PI : 0);
+      const goal = scene?.yaw ?? Math.atan2(h.fx, h.fz) + (held ? Math.PI : 0);
       const age = h.stateTick + mix;
       group.visible = world.visible = !fallen || age < 18;
       const cue = heroCues.get(h);
@@ -788,6 +790,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (d < -Math.PI) d += Math.PI * 2;
       const turned = d * (1 - Math.exp(-(h.state === 'strike' ? 34 : 17) * dt));
       yaw += turned;
+      if (scene?.yaw !== undefined) yaw = goal;
       bank = ease(bank, dt > 0 ? Math.max(-.30, Math.min(.30, -turned / dt * .035)) : bank, 9, dt);
       group.position.set(x, y, z);
       group.rotation.y = yaw;
@@ -798,7 +801,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       lean = roll ? 0 : ease(lean, flight ? .42 : run_ * (.13 + haste * .17), 12, dt);
       hit = Math.max(0, hit - dt);
       cheer = Math.max(0, cheer - dt);
-      if (h.state === 'strike' && keeper && h.move) {
+      if (scene?.clip && actions[scene.clip]) {
+        play(scene.clip, .08, 0, true);
+        actions[scene.clip].time = scene.moment * actions[scene.clip].getClip().duration;
+      } else if (h.state === 'strike' && keeper && h.move) {
         // The rules own the timing; the blow's clip is bent so that its contact falls on the record's active ticks.
         const f = h.stateTick - 1 + mix, { clip, at } = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup');
         if (blowClip !== clip || state !== 'strike' || at < blowAt - .3) play(clip, clip === 'PlungeLand' ? .03 : .06, 0, true, true);
@@ -877,12 +883,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (keeper) {
         // The weapon of the blow comes at its wind-up and goes after its recovery; between two blows of a chain the
         // hammer or spear waits a moment rather than flicker back to the sword.
-        const want = weaponOf(h);
+        const want = scene && 'weapon' in scene ? scene.weapon : weaponOf(h);
         if (want !== shown) {
           // A weapon the King took leaves the hand at once.
           const taken = shown !== 'sword' && !run.story.powers?.[shown];
           linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
-          if (linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
+          if (scene || linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
         call.value = Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.

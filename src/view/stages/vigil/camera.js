@@ -1,7 +1,6 @@
 // The eye of the vigil. On the bridge it stands low behind the Keeper and looks along the way to the temple, the storm
 // and the moon over it: the first picture. On the square it rises and looks down over the crowd.
 import { smoothstep } from '../../../geometry.js';
-import { POWERS } from '../../../arsenal.js';
 import { BRIDGE, COURT, GUARDIAN, PILLARS, ground as land } from '../../../levels/vigil/land.js';
 
 const RAD = Math.PI / 180;
@@ -28,19 +27,46 @@ export const camera = {
     frame.wide = run.stepName === 'horde' ? 1 : 0;
     const type = run.stepName === 'colossus' ? 'colossus' : run.stepName === 'king' ? 'shadow' : null;
     frame.foe = type ? run.enemies.find(e => e.type === type) ?? null : null;
-    if (type === 'colossus') {
-      this.pitch = 5 * RAD;
-      this.length = 16;
-      this.lens = 64;
-      this.portrait.length = 18;
-      this.portrait.lens = 79;
-      this.portrait.pitch = 8 * RAD;
+    frame.aimRate = type === 'colossus' ? 8 : 3.5;
+    frame.aimOnly = !!frame.foe;
+    const hero = run.hero, foe = frame.foe;
+    frame.aim = foe ? Math.atan2(foe.x - hero.x, foe.z - hero.z)
+      : hero.z < COURT.north + 3 ? Math.PI : null;
+    if (type === 'shadow' && foe) {
+      // Face the door and the eastern beacons together throughout the duel.
+      const beacon = PILLARS[1], a = Math.atan2(beacon.x - hero.x, beacon.z - hero.z);
+      const diff = Math.atan2(Math.sin(a - frame.aim), Math.cos(a - frame.aim));
+      frame.aim += Math.max(-.64, Math.min(.64, diff * .61));
+      this.lens = 66;
+      this.portrait.lens = 102;
+      this.portrait.length = 12;
     }
-    // By the temple's face the eye swings round to look at the door, so it never has to stand in the stone.
-    frame.aim = frame.foe && type === 'colossus' && ['wake', 'kneel', 'finish'].includes(frame.foe.state)
-      ? Math.atan2(frame.foe.x - run.hero.x, frame.foe.z - run.hero.z)
-      : run.hero.z < COURT.north + 3 && !frame.foe ? Math.PI : null;
     return frame;
+  },
+  follow(run, yaw, at, to, portrait, lens) {
+    const hero = run.hero, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    if (run.stepName === 'king') {
+      const king = frame.foe;
+      if (!king || hero.z > COURT.south + 6) return lens;
+      const gap = Math.hypot(king.x - hero.x, king.z - hero.z);
+      const weight = 1 - smoothstep(10, 18, gap);
+      const back = portrait ? 8 : 6.3;
+      at.lerp({ x: hero.x - fx * back + .8, y: hero.y + 2.0, z: Math.max(COURT.north + .8, hero.z - fz * back) }, weight);
+      to.lerp({ x: at.x + fx * 10, y: at.y + .85, z: at.z + fz * 10 }, weight);
+      return lens + ((portrait ? 94 : 58) - lens) * weight;
+    }
+    if (run.stepName !== 'colossus') return lens;
+    const gap = Math.hypot(GUARDIAN.x - hero.x, GUARDIAN.z - hero.z);
+    const near = 1 - smoothstep(4, 18, gap), back = 5.7 + near * .6;
+    const height = .74 + near * .25, tilt = .25 + near * .28;
+    const weight = smoothstep(0, 18, run.stepTick);
+    // An oblique eye keeps the Keeper at the left and the guardian's head and falling bowl clear of him.
+    const side = -(portrait ? 1.05 : 2.8) * (1 - near * .65);
+    at.lerp({ x: hero.x - fx * back + fz * side, y: hero.y + height, z: hero.z - fz * back - fx * side }, weight);
+    const ahead = back + 5;
+    to.lerp({ x: hero.x + fx * 5 + fz * side * .29, y: at.y + Math.tan(tilt) * ahead, z: hero.z + fz * 5 - fx * side * .29 }, weight);
+    const wide = (portrait ? 61 : 46) + near * (portrait ? 34 : 30);
+    return lens + (wide - lens) * weight;
   },
   // The eye stays inside the balustrade: beyond it there is only the drop to the clouds.
   room(x, z, dx, dz, far) {
@@ -58,97 +84,85 @@ export const camera = {
   }
 };
 
-const lossShots = new WeakMap();
-const safe = (run, king) => king.next !== 'last' && king.move !== 'last' &&
-  !run.marks.some(m => m.enemyId === king.id && !m.done && m.due - run.tick <= 60);
-
-/** Start once, at a safe moment within three seconds. If danger returns, ease out before impact. */
-export function pillarFrame(run, king) {
-  if (!king || run.stepName !== 'king' || run.story.lossAt === null) return null;
-  const at = run.story.lossAt, age = run.tick - at;
-  const index = POWERS.filter(name => !run.story.powers[name]).length - 1;
-  if (!PILLARS[index] || age < 0) return null;
-  let scene = lossShots.get(run);
-  if (!scene || scene.at !== at) {
-    scene = { at, index, start: null, retreat: null };
-    lossShots.set(run, scene);
-  }
-  if (scene.start === null && age <= 180 && king.state !== 'catch' && safe(run, king)) scene.start = run.tick;
-  if (scene.start === null) return null;
-  const elapsed = run.tick - scene.start;
-  if (scene.retreat === null && (!safe(run, king) || elapsed >= 84)) scene.retreat = elapsed;
-  const weight = smoothstep(0, 24, elapsed) * (scene.retreat === null ? 1 : 1 - smoothstep(0, 24, elapsed - scene.retreat));
-  return elapsed < 108 && (scene.retreat === null || elapsed < scene.retreat + 24)
-    ? { pillar: PILLARS[index], age: elapsed, weight } : null;
+// The visual body follows a fixed arc and returns to the rules' position before control resumes.
+export function finishPose(run, hero, mix = 0) {
+  const guardian = run.enemies.find(e => e.type === 'colossus' && e.state === 'finish');
+  if (!guardian) return null;
+  const t = guardian.stateTick + mix;
+  const dx = guardian.x - hero.x, dz = guardian.z - hero.z, gap = Math.hypot(dx, dz) || 1;
+  const travel = smoothstep(0, 59, t) * (1 - smoothstep(67, 123, t));
+  const rise = smoothstep(4, 42, t), fall = 1 - smoothstep(59, 113, t);
+  const reach = Math.max(0, gap - 3.0);
+  return {
+    x: hero.x + dx / gap * reach * travel, y: hero.y + 5.3 * rise * fall, z: hero.z + dz / gap * reach * travel,
+    yaw: Math.atan2(dx, dz), clip: t < 120 ? 'Smash' : 'Idle',
+    moment: t < 59 ? .06 + .26 * smoothstep(4, 59, t) : t < 120 ? .32 + .68 * smoothstep(59, 120, t) : 0,
+    weapon: t < 120 ? 'hammer' : 'sword'
+  };
 }
 
-/** Keep the light standing until the eye reaches it. The rules still lose the power immediately. */
-export function pillarPicture(run, index) {
-  const scene = lossShots.get(run);
-  if (!scene || scene.at !== run.story.lossAt || scene.index !== index) return run.story.pillars[index];
-  const age = run.tick - scene.at;
-  if (scene.start === null) return age <= 180 ? 1 : Math.max(0, 1 - (age - 180) / 60);
-  return 1 - smoothstep(24, 84, run.tick - scene.start);
+export function heroPose(run, hero, mix = 0) {
+  const finishing = finishPose(run, hero, mix);
+  if (finishing) return finishing;
+  const king = run.enemies.find(e => e.type === 'shadow' && e.state === 'catch');
+  if (!king || run.stepName !== 'king') return null;
+  const dx = king.x - hero.x, dz = king.z - hero.z, d = Math.hypot(dx, dz) || 1;
+  const t = king.stateTick + mix;
+  const recoil = .52 * smoothstep(18, 34, t) * (1 - smoothstep(52, 70, t));
+  return { x: hero.x - dx / d * recoil, z: hero.z - dz / d * recoil,
+    yaw: Math.atan2(dx, dz), clip: 'Smash', moment: .10 + .13 * smoothstep(43, 65, t), weapon: null };
+}
+
+const cuts = new WeakMap();
+function allowCut(run, key, want) {
+  let last = cuts.get(run);
+  if (last && run.tick < last.tick) last = null;
+  if (!want) return 0;
+  if (last?.key === key) return want;
+  if (last && run.tick - last.tick < 900) return 0;
+  cuts.set(run, { key, tick: run.tick });
+  return want;
 }
 
 export function vigilShot(run, rig, hero, real, calm) {
   const shot = rig.shot, portrait = rig.camera.aspect < 1;
   const foe = camera.frame(run).foe;
-  const afterGuardian = run.stepName === 'king' && run.story.guardian.kneelAt !== null;
-  const oldRuin = afterGuardian && run.stepTick < 114;
-  let want = 0;
-  // A three-quarter view of the giant from inside the square: its feet, the Keeper and the hammer above it.
-  if (oldRuin || foe?.type === 'colossus' && ['wake', 'kneel', 'finish'].includes(foe.state)) {
-    const guardian = oldRuin ? GUARDIAN : foe;
-    const dx = guardian.x - hero.x, dz = guardian.z - hero.z, gap = Math.hypot(dx, dz) || 1;
-    const waking = !oldRuin && foe.state === 'wake';
-    const k = waking ? foe.stateTick / foe.stateTicks : 1;
-    const back = waking ? gap * .58 + (portrait ? 5.5 : 7.5) : Math.max(14, gap * .56);
-    const side = waking ? .6 : portrait ? 4.0 : 6.0;
-    const mx = hero.x + dx * .58, mz = hero.z + dz * .58;
-    shot.at.set(mx - dx / gap * back - dz / gap * side, hero.y + 2.45, mz - dz / gap * back + dx / gap * side);
-    const finishArc = !oldRuin && foe.state === 'finish' ? 1 - smoothstep(65, 112, foe.stateTick) : 0;
-    shot.to.set(mx, GUARDIAN.y + (waking ? 4.6 + 1.2 * smoothstep(.57, .95, k) : 4.2 + finishArc * 1.3), mz);
-    shot.lens = portrait ? 83 : 64;
-    if (oldRuin) want = 1 - smoothstep(90, 114, run.stepTick);
-    else if (waking) {
-      want = smoothstep(0, .07, k) * (1 - smoothstep(.94, 1, k));
-      if (foe.stateTick >= 168 && !shot.braced) { shot.braced = true; rig.shake?.(.85); }
-      if (foe.stateTick < 168) shot.braced = false;
-    } else want = foe.state === 'kneel' ? smoothstep(0, 24, foe.stateTick) : 1;
+  let want = 0, key;
+  if (foe?.type === 'colossus') {
+    if (foe.state === 'wake' && foe.stateTick >= 168 && !shot.braced) { shot.braced = true; rig.shake?.(.85); }
+    if (foe.state === 'wake' && foe.stateTick < 168) shot.braced = false;
+    if (foe.state === 'finish') {
+      const t = foe.stateTick, pose = finishPose(run, hero);
+      const fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw);
+      const side = portrait ? 7.8 : 5.6;
+      shot.at.set(pose.x - fx * 2.7 - fz * side, pose.y + 1.6, pose.z - fz * 2.7 + fx * side);
+      shot.to.set(pose.x + fx * 1.7, pose.y + 1.45, pose.z + fz * 1.7);
+      shot.lens = portrait ? 80 : 63;
+      want = smoothstep(12, 32, t) * (1 - smoothstep(62, 82, t));
+      key = 'finish';
+    }
   } else if (foe?.type === 'shadow') {
     const t = foe.stateTick, y = land.height(foe.x, foe.z);
     const dx = hero.x - foe.x, dz = hero.z - foe.z, gap = Math.hypot(dx, dz) || 1;
     const fx = dx / gap, fz = dz / gap;
-    const entrance = run.stepTick - (afterGuardian ? 114 : 0);
-    if (foe.state === 'wake' && entrance >= 0 && entrance < 120) {
-      shot.at.set(foe.x + 3.2, y + 2.35, foe.z + 13.5);
-      shot.to.set(foe.x, y + 3.5, foe.z);
-      shot.lens = portrait ? 70 : 52;
-      want = smoothstep(0, 18, entrance) * (1 - smoothstep(84, 120, entrance));
+    if (foe.state === 'wake' && t < 120) {
+      shot.at.set(foe.x + 3.2, y + 1.55, foe.z + 11);
+      shot.to.set(foe.x, y + 4.0, foe.z);
+      shot.lens = portrait ? 76 : 57;
+      want = smoothstep(0, 18, t) * (1 - smoothstep(84, 120, t));
+      key = 'entrance';
     } else if (foe.state === 'catch' || foe.state === 'tell' && foe.move === 'last') {
       const catching = foe.state === 'catch';
-      // Aim between the two, from their side. Choose the side that stays in front of the temple.
       const focusGap = catching ? Math.min(gap, 5) : gap;
-      const side = fx > 0 ? 1 : -1, back = Math.max(portrait ? 13 : 10, focusGap * (portrait ? .95 : .65));
+      const side = fx > 0 ? 1 : -1, back = Math.max(portrait ? 12 : 8, focusGap * (portrait ? .95 : .65));
       const mx = foe.x + fx * focusGap * .42, mz = foe.z + fz * focusGap * .42;
-      shot.at.set(mx + fx * 4.25 - fz * side * back, y + 2.8, Math.max(COURT.north + .8, mz + fz * 4.25 + fx * side * back));
-      shot.to.set(mx, y + 2.9, mz);
-      shot.lens = portrait ? 75 : 54;
-      want = smoothstep(0, catching ? 12 : 16, t) * (catching ? 1 - smoothstep(57, 70, t) : 1);
-    } else {
-      const loss = pillarFrame(run, foe);
-      if (loss) {
-        const { pillar, weight } = loss, dx = pillar.x - foe.x, dz = pillar.z - foe.z, d = Math.hypot(dx, dz) || 1;
-        // Looking from the west of the King, past his shoulder to the beacon island, below the pillar's tip.
-        const back = portrait ? 17 : 10;
-        shot.at.set(foe.x - dx / d * back - dz / d * 3.5, y + 3.5, Math.max(COURT.north + 1, foe.z - dz / d * back + dx / d * 3.5));
-        shot.to.set(foe.x + dx / d * 24 - dz / d * 1.5, y + 3.6, foe.z + dz / d * 24 + dx / d * 1.5);
-        shot.lens = portrait ? 82 : 56;
-        want = weight;
-      }
+      shot.at.set(mx + fx * 3.0 - fz * side * back, y + 1.8, Math.max(COURT.north + .8, mz + fz * 3.0 + fx * side * back));
+      shot.to.set(mx, y + 2.75, mz);
+      shot.lens = portrait ? 78 : 57;
+      want = smoothstep(0, catching ? 12 : 16, t) * (1 - smoothstep(catching ? 57 : foe.stateTicks - 12, foe.stateTicks, t));
+      key = catching ? 'catch' : 'last';
     }
   }
-  shot.on = want;
+  shot.on = allowCut(run, key, want);
   shot.free = true;
 }

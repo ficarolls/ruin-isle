@@ -309,7 +309,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
-    hero.update(run, at.x, at.y, at.z, dt, real, mix);
+    hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix));
     foes.update(run, mix, dt, real, camera);
     const last = run.level === 'vigil' && run.enemies.find(e => e.type === 'shadow' && e.move === 'last' && e.state === 'tell');
     post.grade.uDoom.value = last ? Math.min(1, (last.stateTick + mix) / 22) : 0;

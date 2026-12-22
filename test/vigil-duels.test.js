@@ -19,7 +19,7 @@ import { makeColossus } from '../src/view/colossus.js';
 import { makeFoes } from '../src/view/foes.js';
 import { awake, COURT, GUARDIAN, STATUES } from '../src/levels/vigil/land.js';
 import { layStatues, makeFightCracks } from '../src/view/stages/vigil/state.js';
-import { camera as vigilCamera, pillarFrame, pillarPicture, vigilShot } from '../src/view/stages/vigil/camera.js';
+import { camera as vigilCamera, finishPose, vigilShot } from '../src/view/stages/vigil/camera.js';
 
 const make = name => createRun({ level: 'vigil', step: name, seed: 7 });
 const update = (run, events = []) => { LEVELS.vigil.update(run, events); return events; };
@@ -57,6 +57,21 @@ test('the four powers go in order and their pillars fade', () => {
   assert.equal(foe(run).next, null, 'the fourth loss does not set the last blow');
   update(run, [hurt()]);
   assert.equal(foe(run).next, 'last');
+});
+
+test('the fourth loss holds both fighters and their warnings for sixty real steps', () => {
+  const run = quietKing();
+  Object.assign(run.story.powers, { hammer: false, spear: false, dawn: false });
+  const enemy = foe(run);
+  assert.deepEqual(lost(update(run, [hurt()])), ['fire']);
+  const tick = run.tick, state = enemy.stateTick;
+  assert.equal(run.freeze, 60);
+  for (let i = 0; i < 60; i++) step(run, { x: 1, z: 0 });
+  assert.equal(run.tick, tick);
+  assert.equal(enemy.stateTick, state);
+  assert.equal(run.freeze, 0);
+  step(run);
+  assert.equal(run.tick, tick + 1);
 });
 
 test('two hits within the four second gap take one power', () => {
@@ -509,37 +524,37 @@ test('stomp cracks rise before both impacts, fade afterwards and disappear after
   assert.ok(cracks.every(c => c.w === 0));
 });
 
-test('a pillar shot waits for safety, holds while its light sinks, then returns before a blow', () => {
+test('the fight keeps its orientation through a pillar loss without a cut', () => {
   const guardian = make('colossus');
   assert.equal(vigilCamera.frame(guardian).foe, foe(guardian));
   const run = quietKing(), king = foe(run);
   const rig = { camera: { aspect: 390 / 844 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
+  const { aim } = vigilCamera.frame(run);
   assert.equal(vigilCamera.frame(run).foe, king);
   run.story.powers.hammer = false;
   run.story.lossAt = run.tick;
   run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
-  assert.equal(pillarFrame(run, king), null);
-  advance(run, 20);
-  assert.equal(pillarFrame(run, king), null);
-  assert.equal(pillarPicture(run, 0), 1);
-  run.marks = [];
-  assert.equal(pillarFrame(run, king).age, 0);
-  advance(run, 24);
-  vigilShot(run, rig, hero, 1 / 60, false);
-  assert.equal(rig.shot.on, 1);
-  assert.equal(pillarPicture(run, 0), 1);
-  advance(run, 30);
-  assert.ok(pillarPicture(run, 0) > 0 && pillarPicture(run, 0) < 1);
-  run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
-  assert.equal(pillarFrame(run, king).weight, 1);
-  advance(run, 24);
   vigilShot(run, rig, hero, 1 / 60, false);
   assert.equal(rig.shot.on, 0);
-  advance(run, 6);
-  assert.equal(pillarPicture(run, 0), 0);
+  assert.equal(vigilCamera.frame(run).aim, aim);
   run.marks = [];
-  assert.equal(pillarFrame(run, king), null);
+  advance(run, 30);
+  vigilShot(run, rig, hero, 1 / 60, false);
+  assert.equal(rig.shot.on, 0);
+  assert.equal(vigilCamera.frame(run).aim, aim);
+});
+
+test('the finish leaps with the forged hammer and returns the Keeper to his rules position', () => {
+  const run = make('colossus'), enemy = foe(run);
+  Object.assign(enemy, { state: 'finish', stateTick: 42 });
+  const leap = finishPose(run, run.hero);
+  assert.equal(leap.weapon, 'hammer');
+  assert.ok(leap.y > run.hero.y + 4);
+  enemy.stateTick = 149;
+  const land = finishPose(run, run.hero);
+  assert.deepEqual([land.x, land.y, land.z], [run.hero.x, run.hero.y, run.hero.z]);
+  assert.equal(land.weapon, 'sword');
 });
 
 test('the guardian finishes in 150 ticks and the same dark slumped pose survives as the ruin', async () => {
@@ -572,7 +587,13 @@ test('the portrait catch and last-blow shots keep the Keeper and King inside the
   const shot = { at: new THREE.Vector3(), to: new THREE.Vector3() }, rig = { camera: eye, shot };
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
   for (const [state, move, stateTick] of [['catch', 'rake', 30], ['tell', 'last', 35]]) {
-    Object.assign(king, { state, move, stateTick });
+    Object.assign(king, { state, move, stateTick, stateTicks: state === 'catch' ? 70 : 60 });
+    if (state === 'tell') {
+      run.tick += 300;
+      vigilShot(run, rig, hero, 1 / 60, false);
+      assert.equal(shot.on, 0);
+      run.tick += 600;
+    } else run.tick += 900;
     vigilShot(run, rig, hero, 1 / 60, false);
     assert.equal(shot.on, 1);
     eye.position.copy(shot.at); eye.lookAt(shot.to); eye.fov = shot.lens;

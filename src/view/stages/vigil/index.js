@@ -10,8 +10,8 @@ import { makeFires } from './fire.js';
 import { LANTERN, kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
 import { makeStorm } from './storm.js';
-import { camera, pillarFrame, pillarPicture, vigilShot } from './camera.js';
-import { easePillars, layStatues, makeFightCracks } from './state.js';
+import { camera, heroPose, vigilShot } from './camera.js';
+import { layStatues, makeFightCracks } from './state.js';
 import { guardianLight } from '../../colossus.js';
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
@@ -154,12 +154,12 @@ export async function build(kit, { vigil: file, guardian: statueFile }, breathe)
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
-  const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 };
+  const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 }, bayBroken = { value: 0 };
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
   const carve = { value: 1 };
   // Walls and the sides of steps are the pale cut stone of the temple; only what faces up is the calm dark floor.
   const WALLS = 'diffuseColor.rgb *= mix(1.55, 1., smoothstep(.55, .9, n.y));';
-  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
+  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, head: FLOOR.head + 'uniform float uBayBroken;\n', albedo: WALLS + 'if (uBayBroken > .5 && vAt.x > 14. && abs(vAt.z) < 5.8 && vAt.y > .055 && vAt.y < 1.5) discard;', uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing, uBayBroken: bayBroken } });
   const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: lamps });
   const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
@@ -181,6 +181,20 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const shapes = name => kitGeometry(parts[name]);
   const bridge = makeBridge(shapes, stone, { tint: FLOOR_TINT, carve, ...BRIDGE_LOOK, walls: WALLS, uniforms: lamps });
   group.add(bridge.mesh);
+  // The gap in the baked parapet widens when the guardian grabs it. Its stones stay on the square.
+  const rubble = new THREE.InstancedMesh(shapes('k_rock'), rock, 22);
+  const piece = new THREE.Object3D();
+  for (let i = 0; i < rubble.count; i++) {
+    const side = i % 2 ? 1 : -1;
+    piece.position.set(14.9 - (i % 5) * .43, .12 + (i % 3) * .1, side * (2.1 + (i % 11) * .34));
+    piece.rotation.set(i * .69, i * 2.4, i * .41);
+    piece.scale.set(.65 + i % 3 * .2, .45 + i % 4 * .06, .55 + i % 5 * .11);
+    piece.updateMatrix();
+    rubble.setMatrixAt(i, piece.matrix);
+  }
+  rubble.visible = false;
+  rubble.receiveShadow = true;
+  group.add(rubble);
   await breathe();
 
   // The guardians: one kneeling shape, near ones full and far ones light, each a slot in two instanced draws.
@@ -191,7 +205,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const statues = [...STATUES, GUARDIAN];
   const guardianIndex = statues.length - 1;
   const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, albedo: STATUE, uniforms: lamps });
-  const guardianSkin = uniforms => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
+  const guardianSkin = uniforms => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue', side: THREE.DoubleSide,
     head: LIT.head + guardianLight.head, vertexHead: guardianLight.vertexHead, vertex: guardianLight.vertex, after: LAMP,
     albedo: STATUE + guardianLight.albedo, uniforms: { ...lamps, ...uniforms } });
   const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
@@ -208,14 +222,16 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // Their bowls: the kit's bowl, one draw.
   const bowlShape = shapes('k_bowl');
   const bowls = new THREE.InstancedMesh(bowlShape, rock, statues.length);
-  const coals = { value: 0 };
-  const fallenBowl = new THREE.Mesh(bowlShape, stone({ tint: NIGHT, moss: 0, carve: coals, key: 'vigil-fallen-bowl', ...LIT, uniforms: lamps }));
+  // guardian.glb supplies the bowl marker; the same vigil.glb bowl mesh is drawn in every hand.
+  const fallenCoals = { value: 1 };
+  const fallenBowl = new THREE.Mesh(bowlShape, stone({ tint: NIGHT, moss: 0, carve: fallenCoals, key: 'vigil-fallen-bowl', ...LIT, uniforms: lamps }));
   fallenBowl.name = 'Falling bowl';
   fallenBowl.visible = false;
   fallenBowl.frustumCulled = false;
   fallenBowl.castShadow = fallenBowl.receiveShadow = true;
   bowls.castShadow = bowls.receiveShadow = true;
   const bowlMatrix = (i, show) => new THREE.Matrix4().compose(bowlAt[i].clone().add(new THREE.Vector3(0, -.15 * sizes[i], 0)), new THREE.Quaternion(), new THREE.Vector3().setScalar(show ? 2.6 * sizes[i] : 0));
+  const guardianBowl = bowlMatrix(guardianIndex, true);
   statues.forEach((_, i) => bowls.setMatrixAt(i, bowlMatrix(i, true)));
   group.add(bowls, fallenBowl);
   await breathe();
@@ -245,9 +261,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   });
   // The door: a deep warm glow behind its frames, the one light the whole way looks up to.
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.width + .2, DOOR.tall).translate(0, DOOR.tall / 2, 0), new THREE.ShaderMaterial({
-    uniforms: { uTime: kit.shared.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: kit.shared.uTime, uDoor: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 vUv; uniform float uTime; void main() { float k = (1. - vUv.y * .35) * smoothstep(0., .15, vUv.x) * smoothstep(1., .85, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(2.6, 1.35, .45) * k, 1.); }'
+    fragmentShader: 'varying vec2 vUv; uniform float uTime, uDoor; void main() { float k = (1. - vUv.y * .35) * smoothstep(0., .15, vUv.x) * smoothstep(1., .85, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(2.6, 1.35, .45) * k * uDoor, 1.); }'
   }));
   portal.position.set(DOOR.x, DOOR.y, DOOR.z - 3.95);  // just before the dark backing of the doorway (tools/vigil.py: face - 2.4)
   // Its blaze spills out over the frames: a soft halo turned to the eye.
@@ -258,6 +274,17 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
 
   const clouds = makeClouds();
   group.add(clouds.mesh, clouds.puffs);
+  // Use the same low cloud banks as the piers, lifted into the shattered bay.
+  const bayShape = new THREE.PlaneGeometry(1, 1);
+  const bank = [[14.3, 1.0, -2.3, 7.1], [14.0, 1.6, .2, 8.0], [14.7, 1.25, 2.8, 7.8],
+    [16.4, 2.0, -1.7, 9.3], [16.2, 1.4, 2.1, 8.7]];
+  bayShape.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap((b, i) => [b[3], i * .19])), 2));
+  const bayCloud = new THREE.InstancedMesh(bayShape, clouds.puffs.material, bank.length);
+  bank.forEach(([x, y, z], i) => bayCloud.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, z)));
+  bayCloud.frustumCulled = false;
+  bayCloud.renderOrder = clouds.puffs.renderOrder;
+  bayCloud.visible = false;
+  group.add(bayCloud);
   const sky = makeSky(renderer, mood, kit.phone, heavens);
   group.add(sky.dome);
   group.updateMatrixWorld(true);
@@ -306,7 +333,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     // The four pillars as shown (0-1), for the lab and the tests.
     pillars: shown.pillars,
     // Where the one that wakes kneels and where its bowl is, for the duel's own picture.
-    guardian: { ...GUARDIAN, bowl: bowlAt[guardianIndex].clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin },
+    heroPose,
+    guardian: { ...GUARDIAN, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
       lastRun = run;
@@ -317,6 +345,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       woke = null;
       flare = 0;
       spilled = false;
+      bayBroken.value = 0; rubble.visible = bayCloud.visible = false;
       for (let i = 0; i < 4; i++) shown.pillars[i] = run.story?.pillars?.[i] ?? 1;
       fightCracks.reset();
     },
@@ -338,40 +367,62 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       // The pillars follow the run; a dying one sinks in a second.
       const dt = frame.real;
       const king = run.enemies.find(e => e.type === 'shadow');
-      pillarFrame(run, king);
-      if (run.stepName === 'king' && run.story.lossAt !== null) {
-        for (let i = 0; i < 4; i++) shown.pillars[i] = pillarPicture(run, i);
-      } else easePillars(shown.pillars, run, dt);
+      // The beacon's loss is in the normal fight view, exactly when the Keeper loses a power.
+      for (let i = 0; i < 4; i++) {
+        const life = run.story.pillars?.[i] ?? 1;
+        const paused = i === 3 && !run.story.powers?.fire && run.tick === run.story.lossAt;
+        shown.pillars[i] = Math.min(shown.pillars[i], life, paused ? Math.max(0, run.freeze / 60) : 1);
+      }
+      const arrival = king?.state === 'wake' ? king.stateTick + frame.mix : Infinity;
+      const dark = smoothstep(0, 26, arrival) * (1 - smoothstep(66, 115, arrival));
+      portal.material.uniforms.uDoor.value = 1 - .86 * dark;
+      halo.uniforms.uPower.value = 1.1 * (1 - .9 * dark);
       let moved = false;
       const life = fires.values, set = (i, value) => { if (life[i] !== value) { life[i] = value; moved = true; } };
       const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');
       if (woke) {
         const t = waking ? waking.stateTick + frame.mix : 270;
-        const drop = smoothstep(90, 150, t), tip = smoothstep(90, 120, t);
-        const gut = (1 - smoothstep(0, 48, t)) * (.72 + .28 * Math.cos(t * .75));
-        bowlPos.copy(bowlAt[guardianIndex]);
-        bowlPos.y = Math.max(GUARDIAN.y + 1.45, bowlPos.y - .15 * GUARDIAN.size - drop * drop * 7);
-        bowlPos.x += Math.sin(GUARDIAN.yaw) * drop * 3.5;
-        bowlPos.z += Math.cos(GUARDIAN.yaw) * drop * 3.5 + Math.sin(GUARDIAN.yaw) * drop * 4.0;
-        bowlRotation.setFromEuler(new THREE.Euler(drop * .42, 0, tip * 1.18));
+        const drop = Math.max(0, Math.min(1, (t - 96) / 56));
+        const tip = smoothstep(82, 108, t);
+        const gut = (1 - smoothstep(28, 59, t)) * (.8 + .2 * Math.cos(t * .75));
+        guardianBowl.decompose(bowlPos, bowlRotation, bowlScale);
+        bowlPos.y = .38 + (bowlPos.y - .38) * (1 - drop * drop);
+        bowlPos.x += Math.sin(GUARDIAN.yaw) * drop * 3.2;
+        bowlPos.z += Math.cos(GUARDIAN.yaw) * drop * 3.2 - drop * .7;
+        bowlRotation.setFromEuler(new THREE.Euler(drop * 1.65, drop * 2.0, tip * .13 + drop * .95));
+        fallenBowl.visible = t < 152;
         fallenBowl.matrix.copy(falling.compose(bowlPos, bowlRotation, bowlScale));
         fallenBowl.matrixWorld.multiplyMatrices(group.matrixWorld, fallenBowl.matrix);
+        fallenCoals.value = gut;
         set(guardianIndex, gut);
         set(glowAt + guardianIndex, gut);
-        coals.value = Math.max(gut, .38 * smoothstep(90, 108, t) * (1 - smoothstep(143, 195, t)));
-        if (waking && t >= 100 && t < 150 && frame.dt > 0) {
-          kit.effects?.sparks(bowlPos.x, bowlPos.y + .4, bowlPos.z, 3, [2.6, 1.2, .23], 4);
+        fires.violet(guardianIndex, smoothstep(0, 26, t));
+        fires.pull.value = smoothstep(167, 215, t) * (1 - smoothstep(245, 270, t));
+        if (waking && t >= 94 && t < 152 && frame.dt > 0) {
+          kit.effects?.sparks(bowlPos.x, bowlPos.y + .4, bowlPos.z, 4, [2.6, 1.2, .23], 4);
         }
-        if (waking && t >= 100 && !spilled && frame.dt > 0) {
+        if (waking && t >= 152 && !spilled && frame.dt > 0) {
           spilled = true;
-          kit.effects?.sparks(bowlPos.x, bowlPos.y + .5, bowlPos.z, 38, [2.6, 1.2, .23], 7);
-          kit.effects?.dust(bowlPos.x, bowlPos.y, bowlPos.z, 16, 3, .7);
+          kit.effects?.sparks(bowlPos.x, bowlPos.y + .5, bowlPos.z, 70, [2.6, 1.2, .23], 8);
+          kit.effects?.dust(bowlPos.x, bowlPos.y, bowlPos.z, 32, 3.5, .85);
+          for (let i = 0; i < 22; i++) {
+            const a = i * 2.4;
+            kit.effects?.bits.add('crumb', bowlPos.x, .45, bowlPos.z, { vx: Math.cos(a) * 4.2, vy: 1.2 + i % 5 * .5, vz: Math.sin(a) * 4.2,
+              size: .22 + i % 4 * .15, life: 1.65, color: [.42, .40, .52], fall: 10, spin: a });
+          }
         }
+        bayBroken.value = t >= 168 ? 1 : 0;
+        rubble.visible = bayCloud.visible = !!bayBroken.value;
+      } else {
+        fallenBowl.visible = false;
+        rubble.visible = bayCloud.visible = false; bayBroken.value = 0;
+        fires.violet(guardianIndex, 0);
+        fires.pull.value = 0;
       }
       for (let i = 0; i < 4; i++) {
         pillars[i].uniforms.uPower.value = 2.4 * shown.pillars[i] ** 2;
         // The shaft shader sizes its own billboard: the model scale does not change its height.
-        pillars[i].uniforms.uSize.value.y = 460 * Math.max(.002, shown.pillars[i] ** 4);
+        pillars[i].uniforms.uSize.value.y = 460 * Math.max(.002, shown.pillars[i] ** 1.5);
         pillars[i].mesh.visible = shown.pillars[i] > .005;
         set(beaconAt + i, shown.pillars[i]);
       }

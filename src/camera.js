@@ -51,7 +51,7 @@ export function createCamera() {
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
-      const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null } = place.frame(run);
+      const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false } = place.frame(run);
       clock += dt;
       hand = Math.max(0, hand - dt);
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
@@ -71,8 +71,8 @@ export function createCamera() {
           yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95) * Math.min(1, pace / 5.5));
         }
         // A stage can name the way to look where its own shapes would close the picture in.
-        if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-2.5 * dt)));
-        if (boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
+        if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
+        if (!aimOnly && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - .30);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
@@ -107,6 +107,7 @@ export function createCamera() {
       look.copy(pivot);
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6;
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10;
+      lens = place.follow?.(run, yaw, camera.position, look, portrait, lens) ?? lens;
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);

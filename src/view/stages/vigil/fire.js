@@ -5,10 +5,10 @@ import { NOISE, shared } from '../../light.js';
 
 const VERTEX = /* glsl */`
 attribute vec4 aFire;          // size, seed, kind (0 flame, 1 reflection, 2 smoke, 3 glow on the land), how pale a smoke is
-attribute float aLife;
-uniform float uTime; varying vec2 vUv; varying vec3 vFire; varying float vLife; varying vec3 vAt; varying float vPale;
+attribute float aLife, aViolet;
+uniform float uTime, uPull; varying float vViolet; varying vec2 vUv; varying vec3 vFire; varying float vLife; varying vec3 vAt; varying float vPale;
 void main() {
-  vUv = uv; vFire = aFire.xyz; vLife = aLife; vPale = aFire.w;
+  vUv = uv; vFire = aFire.xyz; vLife = aLife; vPale = aFire.w; vViolet = aViolet;
   vec3 base = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz;
   vec3 e = cameraPosition - base; vec3 side = normalize(vec3(e.z, 0., -e.x));
   float size = aFire.x, tall = aFire.z > 2.5 ? 0. : aFire.z > 1.5 ? size * 2.2 : aFire.z > .5 ? size * 3.4 : size * 1.9;
@@ -18,12 +18,16 @@ void main() {
   // The glow a fire casts on the land round it: a disc lying on the ground.
   if (aFire.z > 2.5) p = base + vec3((uv.x - .5) * size, 0., (uv.y - .5) * size);
   if (aFire.z > 1.5 && aFire.z < 2.5) p += side * sin(uTime * .7 + aFire.y * 9. + uv.y * 2.) * size * .3 * uv.y;
+  if (aFire.z < .5) {
+    vec2 toward = vec2(17.4, 0.) - base.xz;
+    p.xz += normalize(toward + vec2(.001)) * min(size * .75, 1.3) * uv.y * uv.y * uPull;
+  }
   vAt = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`;
 
 const FRAGMENT = /* glsl */`
-uniform float uTime; uniform float uStorm; varying vec2 vUv; varying vec3 vFire; varying float vLife; varying vec3 vAt; varying float vPale;
+uniform float uTime; uniform float uStorm; varying float vViolet; varying vec2 vUv; varying vec3 vFire; varying float vLife; varying vec3 vAt; varying float vPale;
 ${NOISE}
 void main() {
   float seed = vFire.y, kind = vFire.z;
@@ -58,6 +62,7 @@ void main() {
   float core = smoothstep(.45, .85, shape) * (1. - y * .6);
   vec3 c = mix(vec3(.85, .16, .03), vec3(1.6, .72, .16), smoothstep(.05, .45, shape));
   c = mix(c, vec3(2.1, 1.7, .9), core);
+  c = mix(c, mix(vec3(.45,.09,1.1), vec3(1.7,.85,3.0), core), vViolet);
   float a = smoothstep(.02, .2, shape) * min(vLife * 1.5, 1.);
   if (kind > .5) a *= .55;
   gl_FragColor = vec4(c * a, a);
@@ -70,8 +75,11 @@ export function makeFires(list) {
   const life = new THREE.InstancedBufferAttribute(new Float32Array(list.map(f => f.life ?? 1)), 1);
   life.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aLife', life);
+  const violet = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1);
+  geometry.setAttribute('aViolet', violet);
+  const pull = { value: 0 };
   const material = new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime, uStorm: shared.uStorm }, vertexShader: VERTEX, fragmentShader: FRAGMENT,
+    uniforms: { uTime: shared.uTime, uStorm: shared.uStorm, uPull: pull }, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, side: THREE.DoubleSide,
     blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor
   });
@@ -80,7 +88,8 @@ export function makeFires(list) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
   return {
-    mesh, values: life.array,
+    mesh, values: life.array, pull,
+    violet(i, value) { if (violet.array[i] !== value) { violet.array[i] = value; violet.needsUpdate = true; } },
     changed() { life.needsUpdate = true; },
     dispose() { geometry.dispose(); material.dispose(); }
   };

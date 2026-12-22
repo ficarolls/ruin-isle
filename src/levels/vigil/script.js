@@ -161,6 +161,11 @@ function losePower(run, enemy, index, events) {
   const { story } = run, spec = specOf(run);
   take(run, POWERS[index], index, events);
   story.lossAt = run.tick;
+  if (index === POWERS.length - 1) {
+    // A real second of stillness: both bodies and any warning wait on the same tick.
+    run.freeze = Math.max(run.freeze, 60);
+    return;
+  }
   if (index !== 0) return;
   cancel(run, enemy, events);
   pose(enemy, 'catch', spec.catch);

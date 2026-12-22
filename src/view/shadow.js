@@ -432,7 +432,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
         if (k > .80 && !told && dt > 0) { told = true; cue({ type: 'bellow', x: e.x, z: e.z }); }
         gone = .96 * (1 - smoothstep(.02, .42, rising));
         hot = smoothstep(.12, .34, rising) * .35 + swell(.76, .82, .92, 1, rising) * 1.2 + smoothstep(.5, .8, rising) * .3;
-        heart = hot;
+        heart = run.level === 'vigil' ? Math.max(hot, .46 * smoothstep(.03, .22, rising) * (1 - smoothstep(.72, 1, rising))) : hot;
       } else if (blow && (state !== 'tired' || after < long * (1 - STRIKE) * .72)) {
         // Before the blow the clip follows the warning; after it, its own time.
         let at = state === 'tell' ? k * STRIKE : STRIKE + after / long;
@@ -565,7 +565,8 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
           }
         }
       }
-      const age = run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
+      const age = run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt +
+        (!run.story.powers?.fire && run.level === 'vigil' ? 60 - Math.min(60, run.freeze) : 0);
       ribbon.visible = run.level === 'vigil' && age >= 0 && age < 68;
       if (ribbon.visible) {
         bones.RightHand.getWorldPosition(palm);
@@ -597,7 +598,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;
       flames.mesh.visible = true;
-      const taken = run.level === 'vigil' ? Object.values(run.story.powers).filter(present => !present).length : 4;
+      const taken = run.level === 'vigil' && state !== 'wake' ? Object.values(run.story.powers).filter(present => !present).length : 4;
       for (let i = 0; i < FLAMES.length; i++) {
         const [bone, , , , size, by] = FLAMES[i];
         spot.copy(seats[i]).applyMatrix4(bones[bone].matrixWorld);
