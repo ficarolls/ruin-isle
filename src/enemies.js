@@ -325,6 +325,7 @@ function crowdTravel(run, e) {
     groundOf(run).slide(e, x - e.x, z - e.z, e.radius, run.gates, [...run.solids, ...others]);
     const gone = distance(e.from, e);
     if (gone > spec.step) Object.assign(e, { x: e.from.x + (e.x - e.from.x) * spec.step / gone, z: e.from.z + (e.z - e.from.z) * spec.step / gone });
+    groundOf(run).settle(e, e.radius, run.gates, [...run.solids, ...others]);       // the cap must not put it inside a body
   }
   if (!left) e.to = null;
 }
