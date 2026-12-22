@@ -53,3 +53,7 @@ Notes
 - vigil-duels frames6 judged: finish, catch, ruin, last blow accepted; last list: guardian only leans (no legs), stomp -> two-handed blow, cracks inside, fire streams, dark door; then close.
 - story 3955c0a: emblem out (all models checked), dawn, last shot accepted; asked: cloak on the shoulders, eye towards the sea, wake in profile, line in portrait; then close half one. four-fires has the head.
 - vigil-duels: handoff-7 committed (King careful 100/100 78 s, skilled 26/100, guardian 27 s); handoff-8 running: pillars never cast when the King's body closes the way out, and the last picture list.
+- story 378861c: half one closed, CI green; waits for duels' final head.
+- quiet window for four-fires 22:45-23:00 local: duels told; story idle.
+- vigil-duels: live test passed on 0cd4595, fixes in (292 tests, King careful 100/100, skilled 17/100, guardian 100/100), last small picture fix then close. For story (HUD): "F Dawn" over the guardian's finish; move hint back at step king; wide phone boss bar over heads; King overlaps the Keeper in `fall` after a won duel. New: hero.hover in sim.js.
+- vigil-duels f1caaff: two camera fixes approved, then close. story half two: go on f1caaff (Tavi, lines, sacrifice, HUD in scenes, switch, removal of temple).
