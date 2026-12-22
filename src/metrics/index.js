@@ -53,7 +53,7 @@ export function createMetrics(game) {
     if (!on || level === null) return;
     // How the place was played: blows taken, rolls, seconds at full run, lessons left undone.
     const now = game.tally?.() ?? {}, play = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - (base?.[k] ?? v)]));
-    if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...(step === 'shadow' ? game.duel?.() : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
+    if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...game.duel?.(), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
     level = step = null;
     falls = 0;
     frames.clear();

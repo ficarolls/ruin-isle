@@ -65,10 +65,15 @@ let lab = null;                                            // src/lab/ drives an
 const teacher = createLessons();
 const captions = createCaptions();
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
-  // How the duel with the Shadow stands: the share of its health left, and whether the hero has beaten it.
+  // How a fight with a boss stands as the place ends: the share of its health left, whether the hero beat it and
+  // how it ended (won, lost, or ran out of its time); in the vigil also how many of the four powers the King took.
   duel() {
-    const foe = run?.enemies.find(e => e.type === 'shadow'), beaten = run?.story.end === 'won';
-    return foe ? { foe_left: beaten ? 0 : Math.round(foe.hp / foe.maxHp * 100), foe_beaten: beaten } : null;
+    if (!run) return null;
+    const { story } = run, foe = run.enemies.find(e => BOSSES[e.type] !== undefined || e.boss);
+    const powers = story.powers ? { powers_taken: Object.values(story.powers).filter(on => !on).length } : null;
+    const ending = ['won', 'lost', 'late'].includes(story.end) ? story.end : undefined, beaten = ending === 'won';
+    if (!foe && !powers) return null;
+    return { ...powers, ...(foe && { foe_left: beaten ? 0 : Math.round(Math.max(0, foe.hp) / foe.maxHp * 100), foe_beaten: beaten, fight_end: ending }) };
   } });
 
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };

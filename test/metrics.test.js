@@ -74,7 +74,7 @@ test('a summary fits the fields that may be sent, whole', () => {
   const frames = createFrames();
   play(frames, 600, { gap: 1000 / 30 });
   for (let i = 0; i < 20; i++) frames.sample(16.7, 4, 2, 100);
-  const sent = { level: 'temple', step: 'climb', end: 'next', falls: 0, hits: 2, rolls: 3, run_s: 4, hints: 0, foe_left: 40, foe_beaten: false, tier: 0, ...frames.summary() };
+  const sent = { level: 'vigil', step: 'king', end: 'next', falls: 0, hits: 2, rolls: 3, run_s: 4, hints: 0, foe_left: 40, foe_beaten: false, powers_taken: 3, fight_end: 'late', tier: 0, ...frames.summary() };
   assert.deepEqual(Object.keys(cleaned(EVENTS.place_played, sent)).sort(), Object.keys(EVENTS.place_played).sort());
   assert.deepEqual(cleaned(EVENTS.place_played, sent), sent);
 });
@@ -243,4 +243,10 @@ test('an error is placed in the game\'s own files, or is not ours', () => {
   assert.equal(errorPlace({ stack: 'Error\n at chrome-extension://abc/x.js:1:2' }, {}, origin), null);
   assert.equal(errorPlace(null, { filename: 'https://game.io/isle/main.js', lineno: 3, colno: 4 }, origin), 'main.js:3:4');
   assert.equal(errorPlace('a word', {}, origin), null);
+});
+
+test('the prologue\'s numbers: its steps, the powers taken and how a fight ended, nothing else', () => {
+  const ok = { level: 'vigil', step: 'horde', powers_taken: 4, fight_end: 'won' };
+  assert.deepEqual(cleaned(EVENTS.place_played, ok), ok);
+  assert.deepEqual(cleaned(EVENTS.place_played, { powers_taken: 5, fight_end: 'fled', level: 'hall' }), {});
 });
