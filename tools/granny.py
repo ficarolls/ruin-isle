@@ -19,7 +19,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from castkit import Figure, but  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
-fig = Figure(SOURCE, 'GrannyOdd', triangles=7800)
+
+
+def honey(fig):
+    """Hat and apron in honey, not signal yellow: the saturated yellows lose a quarter of their colour."""
+    import numpy as np
+    image = fig.texture()
+    w, h = image.size
+    pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    rgb = pixels[..., :3]
+    top, low = rgb.max(-1), rgb.min(-1)
+    sat = (top - low) / np.maximum(top, 1e-4)
+    yellow = (rgb[..., 0] >= rgb[..., 1]) & (rgb[..., 1] > rgb[..., 2] + .15) & (sat > .45) & (rgb[..., 1] > .45)
+    luma = (rgb @ np.array([.3, .59, .11], dtype=np.float32))[..., None]
+    rgb[yellow] = (rgb * .72 + luma * .22 + np.array([.04, .02, 0], dtype=np.float32))[yellow]
+    image.pixels[:] = pixels.ravel()
+    image.update()
+    print('HONEY', int(yellow.sum()), 'pixels')
+
+
+fig = Figure(SOURCE, 'GrannyOdd', triangles=7800, prepare=honey)
 
 # She stands planted, hands folded on her apron, chin up: she has opinions.
 STAND = dict(lean=4, neck=-10, left=(30, -12, 44), right=(30, -12, 44), elbows=(-64, -64), curl=(30, 30), drop=.006)

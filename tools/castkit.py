@@ -28,7 +28,7 @@ AXES = {'x': (1, 0, 0), 'y': (0, 1, 0), 'z': (0, 0, 1)}
 
 
 class Figure:
-    def __init__(self, source, name, triangles, legs=True, turn=None, swap_sides=False):
+    def __init__(self, source, name, triangles, legs=True, turn=None, swap_sides=False, prepare=None):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.scene = bpy.context.scene
         self.scene.render.fps = FPS
@@ -46,6 +46,8 @@ class Figure:
             self.swap_sides()
         self.face_ahead(turn)
         self.thin(triangles)
+        if prepare:
+            prepare(self)                                  # reshaping and painting, before the rest pose is read
         self.legs = legs and M + 'LeftFoot' in self.bones
         self.made, self.table, self.last, self.goals = [], {}, {}, {}
         for pb in self.pose:
@@ -88,16 +90,35 @@ class Figure:
 
     def swap_sides(self):
         """Some rigs come with Left and Right named from the viewer's side: swap the names (the skin's groups follow)."""
-        for b in self.bones:
-            if 'Left' in b.name:
-                b.name = b.name.replace('Left', '@')
-        for b in self.bones:
-            if 'Right' in b.name:
-                b.name = b.name.replace('Right', 'Left')
-        for b in self.bones:
-            if '@' in b.name:
-                b.name = b.name.replace('@', 'Right')
+        for things in (self.bones,):                   # Blender renames the skin's groups with their bones
+            for b in things:
+                if 'Left' in b.name:
+                    b.name = b.name.replace('Left', '@')
+            for b in things:
+                if 'Right' in b.name:
+                    b.name = b.name.replace('Right', 'Left')
+            for b in things:
+                if '@' in b.name:
+                    b.name = b.name.replace('@', 'Right')
         print('SWAPPED Left and Right')
+
+    def warp(self, move):
+        """Moves every point of the body and every bone end by move(point, weights) -> point, where weights maps
+        each bone name to its skin weight there (a bone end weighs 1 for its own bone)."""
+        names = {g.index: g.name for g in self.body.vertex_groups}
+        inv = self.body.matrix_world.inverted()
+        for v in self.body.data.vertices:
+            weights = {names[e.group]: e.weight for e in v.groups}
+            v.co = inv @ move(self.body.matrix_world @ v.co, weights)
+        bpy.context.view_layer.objects.active = self.rig
+        bpy.ops.object.mode_set(mode='EDIT')
+        inv = self.rig.matrix_world.inverted()
+        for b in self.rig.data.edit_bones:
+            parent = b.parent.name if b.parent else b.name
+            head = move(self.rig.matrix_world @ b.head, {parent: 1.0} if parent != b.name else {b.name: 1.0})
+            tail = move(self.rig.matrix_world @ b.tail, {b.name: 1.0})
+            b.head, b.tail = inv @ head, inv @ tail
+        bpy.ops.object.mode_set(mode='OBJECT')
 
     def thin(self, triangles):
         bpy.context.view_layer.objects.active = self.body
@@ -162,11 +183,11 @@ class Figure:
 
     def key(self, frame, lean=4, neck=-2, twist=0, tilt=0, look=0, nod=0, left=(0, -20, 0), right=(0, -20, 0), elbows=(-12, -12),
             wrists=(0, 0), curl=(10, 10), thumbs=(0, 0), drop=.0, at=(0, 0), feet=((0, 0, 0), (0, 0, 0)), toes=(0, 0), knees=(0, 0),
-            hips=.3, floor=.01, roll=(0, 0)):
+            hips=.3, floor=.01, roll=(0, 0), lifts=(0, 0), guard=True):
         """One pose, all angles in degrees. lean: the back bends ahead; neck: the head bows; nod: the head alone tips
         ahead; twist: the chest turns to its left; tilt: leans to its right; look: the head turns left.
         left, right: (raise ahead, raise to the side, swing inward) of each upper arm from the A-pose; elbows bend
-        the forearms up ahead; roll turns each forearm about itself (palm up is +); wrists bend the hands back;
+        the forearms up ahead; lifts bend them up to the side, for an arm held out sideways; roll turns each forearm about itself (palm up is +); wrists bend the hands back;
         curl closes the fingers; thumbs close the thumbs. drop: how low the hips go, at: where they move (ahead, left);
         feet: each foot's goal moved (ahead, left, up); toes: a heel lifted; knees: a knee turned out."""
         for pb in self.pose:
@@ -194,7 +215,7 @@ class Figure:
             self.turn(name, 'z', look / 2 - twist * .3)
             self.turn(name, 'x', -tilt * .3)
         self.turn('Head', 'y', nod)
-        for side, arm, elbow, wrist, bend, thumb, spin, way in zip(SIDES, (left, right), elbows, wrists, curl, thumbs, roll, (1, -1)):
+        for side, arm, elbow, wrist, bend, thumb, spin, lift, way in zip(SIDES, (left, right), elbows, wrists, curl, thumbs, roll, lifts, (1, -1)):
             self.turn(side + 'Arm', 'x', arm[1] * way)
             self.turn(side + 'Arm', 'y', -arm[0])
             self.turn(side + 'Arm', 'z', -arm[2] * way)
@@ -205,6 +226,7 @@ class Figure:
                 fore.matrix = Matrix.Translation(head) @ Matrix.Rotation(math.radians(spin * way), 4, axis) @ Matrix.Translation(-head) @ fore.matrix
                 bpy.context.view_layer.update()
             self.turn(side + 'ForeArm', 'y', elbow)
+            self.turn(side + 'ForeArm', 'x', lift * way)
             self.turn(side + 'Hand', 'y', wrist)
             for finger in FINGERS:
                 for i in (1, 2, 3):
@@ -215,7 +237,8 @@ class Figure:
                 pb = self.pose.get(f'{M}{side}HandThumb{i}')
                 if pb:
                     self.bend(pb, thumb)
-        self.guard(floor)
+        if guard:
+            self.guard(floor)
         for pb in self.pose:
             q = pb.rotation_quaternion.copy()
             if pb.name in self.last:
@@ -251,12 +274,13 @@ class Figure:
             self.key(share * frames, **p)
         if loop and keys[-1][0] < 1:
             self.key(frames, **keys[0][1])
-        floors = [(share * frames, p.get('floor', .01)) for share, p in keys]
+        floors = [(share * frames, p.get('floor', .01) if p.get('guard', True) else -9) for share, p in keys]
         rows = []
         for f in range(frames + 1):
             self.scene.frame_set(f)
             near = [fl for at, fl in floors if abs(at - f) <= max(2, frames * .08)]
-            self.guard(min(near) if near else .01)
+            if not near or min(near) > -9:
+                self.guard(min(near) if near else .01)
             rows.append({b.name: self.pose[b.name].matrix.copy() for b in self.bones})
         self.made.append((name, rows))
         if blow:

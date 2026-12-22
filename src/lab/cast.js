@@ -24,14 +24,14 @@ vec3 violet = vec3(.75, .32, 1.6), gold = vec3(2.2, 1.45, .45);
 glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * .9);
 `
 };
-// Nib's eyes are soft lilac on a pale mask: the lilac glows, the mask stays bone.
+// Nib's eyes are big and dark lilac: they glow a little from inside, the grey mask round them does not.
 const GLOW_LILAC = {
   head: 'varying float vEyes; uniform float uSick;\n',
   vertexHead: 'attribute float _eyes;\n',
   vertex: 'vEyes = _eyes;\n',
   albedo: `
 float lilac = smoothstep(.04, .14, diffuseColor.b - diffuseColor.g);
-glow += vEyes * lilac * vec3(.9, .6, 1.5) * .9;
+glow += vEyes * lilac * vec3(.55, .3, 1.) * .5;
 `
 };
 const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC };

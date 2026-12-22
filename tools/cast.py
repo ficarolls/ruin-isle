@@ -26,6 +26,12 @@ from site_server import site  # noqa: E402
 MODELS = ['watcher', 'granny', 'orrin', 'nib']
 # Where the model stands in each size, for the crop (left, top, right, bottom).
 CROP = {(1280, 720): (360, 0, 920, 400), (390, 844): (0, 120, 390, 560)}
+# Where a model stands for its sheet (metres ahead of the camera's hero, to the side) and the crop round it, by size.
+STAND = {'watcher': (10, 0, CROP)}
+PEOPLE = (3, 1.0, {(1280, 720): (420, 220, 700, 470), (390, 844): (0, 300, 390, 640)})
+
+
+PROPS = {('orrin', 'Teach'): 'OrrinSword'}
 
 
 def held(model, clip, share, blows):
@@ -69,12 +75,12 @@ def shoot(page, spec, path):
     return info
 
 
-def tiles(files, out, size, cols=6):
+def tiles(files, out, size, cols=6, crop=CROP):
     shots = []
     for f in files:
         im = Image.open(f).convert('RGB')
         scale = im.width / size[0]                        # a phone shot has two pixels to a CSS pixel
-        im = im.crop(tuple(round(v * scale) for v in CROP[size]))
+        im = im.crop(tuple(round(v * scale) for v in crop[size]))
         ImageDraw.Draw(im).text((8, 6), Path(f).stem, fill=(255, 255, 255))
         shots.append(im)
     w, h = shots[0].size
@@ -132,6 +138,7 @@ def gpu_lock():
 
 
 def sheet(model):
+    ahead, side, crop = STAND.get(model, PEOPLE)
     out = ROOT / '.local' / 'cast' / model
     with site(ROOT / 'dist-lab') as url, sync_playwright() as p:
         for size in CROP:
@@ -139,21 +146,21 @@ def sheet(model):
             start(page, url)
             folder = out / f'{size[0]}x{size[1]}'
             folder.mkdir(parents=True, exist_ok=True)
-            info = shoot(page, {'model': model, 'ahead': 10}, folder / 'rest.png')
+            info = shoot(page, {'model': model, 'ahead': ahead, 'side': side}, folder / 'rest.png')
             blows = info['extras'].get(model, {}).get('blows', {})
             turns = []
             for turn in range(0, 360, 45):
                 turns.append(folder / f'turn-{turn:03d}.png')
-                shoot(page, {'model': model, 'turn': turn, 'ahead': 10}, turns[-1])
-            tiles(turns, out / f'turntable-{size[0]}x{size[1]}.jpg', size, cols=8 if size[0] > size[1] else 4)
+                shoot(page, {'model': model, 'turn': turn, 'ahead': ahead, 'side': side}, turns[-1])
+            tiles(turns, out / f'turntable-{size[0]}x{size[1]}.jpg', size, cols=8 if size[0] > size[1] else 4, crop=crop)
             for clip in info['clips']:
                 frames = []
                 for share in moments(clip, blows):
                     sick = 0 if clip in ('Sit', 'Sitting') or clip == 'Healed' and share >= .48 else 1
                     frames.append(folder / f'{clip}-{share}.png')
-                    shoot(page, {'model': model, 'clip': clip, 'share': share, 'turn': 40, 'ahead': 10, 'sick': sick,
+                    shoot(page, {'model': model, 'clip': clip, 'share': share, 'turn': 40, 'ahead': ahead, 'side': side, 'sick': sick, 'prop': PROPS.get((model, clip)),
                                  'column': held(model, clip, share, blows)}, frames[-1])
-                tiles(frames, out / f'{clip}-{size[0]}x{size[1]}.jpg', size, cols=7)
+                tiles(frames, out / f'{clip}-{size[0]}x{size[1]}.jpg', size, cols=7, crop=crop)
             print(f'{size}: {len(info["clips"])} clips, errors {errors[:3]}', flush=True)
             browser.close()
     print('SHEETS', out)
