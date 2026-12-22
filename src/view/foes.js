@@ -422,7 +422,7 @@ function makeStandIn() {
   part(.6, .55, .55, [0, 1.6, .05], body).children[0].position.y = .3;
   const arms = [-1, 1].map(side => part(.42, 1.4, .42, [side * .85, 1.35, 0], body));
   const legs = [-1, 1].map(side => part(.5, 1.3, .5, [side * .35, 0, 0], hips));
-  let raise = 0, bow = 0, kneel = 0;
+  let raise = 0, bow = 0, kneel = 0, thrown = 0;
   return {
     group, materials: [skin], uniforms,
     update(e, dt) {
@@ -430,10 +430,12 @@ function makeStandIn() {
       raise = ease(raise, e.state === 'tell' ? (k < .6 ? 1 : -.2) : 0, e.state === 'tell' && k >= .6 ? 30 : 8, dt);
       kneel = ease(kneel, e.state === 'stun' || e.state === 'shift' ? 1 : 0, 6, dt);
       bow = ease(bow, e.state === 'awake' ? 1 : e.state === 'open' ? .5 : 0, 4, dt);
-      for (const a of arms) a.rotation.x = -2.4 * raise;
+      // Countered: thrown open at once, arms flung wide, body back; it eases back over its opening.
+      thrown = e.countered && e.state === 'open' ? (thrown < .5 ? 1 : ease(thrown, .6, 3, dt)) : ease(thrown, 0, 6, dt);
+      arms.forEach((a, i) => a.rotation.set(-2.4 * raise * (1 - thrown) - .4 * thrown, 0, (i ? -1 : 1) * 1.5 * thrown));
       hips.position.y = 1.3 - .55 * kneel;
       legs[0].rotation.x = -1.2 * kneel;
-      body.rotation.x = .5 * bow + .2 * kneel;
+      body.rotation.x = .5 * bow + .2 * kneel - .45 * thrown;
       carve.value = ease(carve.value, e.state === 'awake' ? 1 : .3, 4, dt);
     }
   };

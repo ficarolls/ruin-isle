@@ -15,7 +15,7 @@ export const rand = (a = 1, b) => b === undefined ? Math.random() * a : a + Math
 export const glowing = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 
 // ---------------------------------------------------------------- particles: one draw for all
-const MOST = 420, SHAPE = { leaf: 0, spark: 1, dust: 2, star: 3, crumb: 4 };
+const MOST = 420, SHAPE = { leaf: 0, spark: 1, dust: 2, star: 3, crumb: 4, flare: 5 };
 const PARTICLE = { vx: 0, vy: 0, vz: 0, size: .1, grow: 0, life: .5, t: 0, color: [1, 1, 1], alpha: 1, spin: 0, flip: 0, long: 1, fall: 0, drag: 1, floor: -99, bounce: 0 };
 class Bits {
   constructor() {
@@ -48,7 +48,15 @@ void main() {
   else if (vKind < 1.5) { a = smoothstep(1., .0, length(vP * vec2(1., 1.))); a *= a; gl_FragColor = vec4(c * a * 2. + vec3(1.) * a * a * a * 1.4, a * .3) * vPaint.a; }
   else if (vKind < 2.5) { float d = length(vP); a = smoothstep(1., .55, d) * .75; c *= .82 + .28 * smoothstep(-.5, .8, vP.y - vP.x * .5); gl_FragColor = vec4(c * a, a) * vPaint.a; }
   else if (vKind < 3.5) { float d = length(vP); a = smoothstep(1., 0., d) * .35 + smoothstep(.16, .0, abs(vP.x) * (1. + 3. * abs(vP.y))) * smoothstep(1., .2, abs(vP.y)) + smoothstep(.16, .0, abs(vP.y) * (1. + 3. * abs(vP.x))) * smoothstep(1., .2, abs(vP.x)); gl_FragColor = vec4(c * a * 1.6, a * .2) * vPaint.a; }
-  else { a = step(abs(vP.x + vP.y * .28) + .45 * abs(vP.y), .83) * step(vP.y, .76); gl_FragColor = vec4(c * (.65 + .55 * step(vP.x, vP.y)), 1.) * a * vPaint.a; }
+  else if (vKind < 4.5) { a = step(abs(vP.x + vP.y * .28) + .45 * abs(vP.y), .83) * step(vP.y, .76); gl_FragColor = vec4(c * (.65 + .55 * step(vP.x, vP.y)), 1.) * a * vPaint.a; }
+  else {
+    // A hard point with long thin rays: four long, four short between them. Nothing round round it to hide what is behind.
+    float d = length(vP), core = smoothstep(.12, .0, d);
+    vec2 q = abs(vP), r = abs(vec2(vP.x + vP.y, vP.x - vP.y)) * .7071;
+    float rays = smoothstep(.022, .0, min(q.x, q.y)) * smoothstep(1., .05, d) + smoothstep(.016, .0, min(r.x, r.y)) * smoothstep(.55, .05, d) * .7;
+    a = min(1., core + rays);
+    gl_FragColor = vec4(c * (core * 2.2 + rays * 1.4), a * .15) * vPaint.a;
+  }
 }`
     }));
     this.mesh.frustumCulled = false;
@@ -313,12 +321,12 @@ void main() {
 // Rings of gold light that run out over the ground: the hammer's and the fall's shock (one crest and dust), the Dawn's
 // sun (three rings and its rays out to its whole reach). Unit radius; scaled to the blow's reach.
 function makeRing() {
-  const uniforms = { uAge: { value: 1 }, uSun: { value: 0 }, uTime: shared.uTime };
+  const uniforms = { uAge: { value: 1 }, uSun: { value: 0 }, uThin: { value: 1 }, uTime: shared.uTime };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     ...glowing, uniforms, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: /* glsl */`
-uniform float uAge, uSun, uTime; varying vec2 vP;
+uniform float uAge, uSun, uThin, uTime; varying vec2 vP;
 ${NOISE}
 void main() {
   float r = length(vP), a = 0., t = uAge;
@@ -335,7 +343,7 @@ void main() {
     a += (1. - smoothstep(.0, .12, r)) * (1. - smoothstep(.0, .45, t)) * .7;
   } else {
     float front = 1. - pow(1. - t, 3.);
-    a = (1. - smoothstep(.02, .09, abs(r - front))) * (1. - t) * 1.2;
+    a = (1. - smoothstep(.02 * uThin, .09 * uThin, abs(r - front))) * (1. - t) * 1.2;
     a += (1. - smoothstep(.0, .35, r)) * (1. - smoothstep(.0, .25, t)) * 1.3;
   }
   gl_FragColor = vec4(vec3(1.55, 1.02, .38) * a, a * .55);
@@ -374,32 +382,6 @@ void main() {
   mesh.renderOrder = 8;
   mesh.name = 'Violet glint';
   return { mesh, uniforms, age: 1 };
-}
-
-// The counter's ring of gold: it stands upright between the hero and the foe and opens out from a white core.
-function makeHalo() {
-  const uniforms = { uAge: { value: 1 } };
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.ShaderMaterial({
-    ...glowing, uniforms, side: THREE.DoubleSide,
-    vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: /* glsl */`
-uniform float uAge; varying vec2 vP;
-void main() {
-  float r = length(vP), t = clamp(uAge, 0., 1.);
-  if (r > 1.06) discard;
-  float front = 1. - pow(1. - t, 3.);
-  float ring = (1. - smoothstep(.015, .07, abs(r - front))) * (1. - t);
-  float inner = (1. - smoothstep(.01, .04, abs(r - front * .72))) * (1. - smoothstep(.1, .5, t)) * .6;
-  float core = (1. - smoothstep(.0, .42, r)) * (1. - smoothstep(.0, .22, t));
-  vec3 c = vec3(1.7, 1.12, .4) * (ring + inner) + vec3(2.2, 2.1, 1.9) * core * 1.6;
-  float a = max(max(ring, inner), core);
-  gl_FragColor = vec4(c, a * .6);
-}`
-  }));
-  mesh.frustumCulled = mesh.visible = false;
-  mesh.renderOrder = 9;
-  mesh.name = 'Counter ring';
-  return { mesh, uniforms, age: 1, life: .5 };
 }
 
 // Cracks in the stone where the hammer fell: gold first, then they cool to dark and go. Unit radius.
@@ -530,12 +512,13 @@ export function makeEffects() {
   // cracks in the stone and the warm breath of the Dawn. All hidden but while a blow lives.
   const heavy = makeArc(), lungeStreak = makeStreak(), fallStreak = makeStreak(), shock = makeRing(), sun = makeRing();
   const cracks = [makeCracks(), makeCracks()], warm = makeWarm();
-  // The isle's fight: thorn rings of violet glints, the counter's halo of gold.
-  const thorns = [makeThorns(), makeThorns(), makeThorns()], halo = makeHalo();
+  // The isle's fight: thorn rings of violet glints, the counter's thin fast ring of gold.
+  const thorns = [makeThorns(), makeThorns(), makeThorns()], counterRing = makeRing();
+  counterRing.uniforms.uThin.value = .45;
   let thornNext = 0;
   sun.uniforms.uSun.value = 1;
   const keeperParts = [heavy.mesh, lungeStreak.mesh, fallStreak.mesh, shock.mesh, sun.mesh, ...cracks.map(c => c.mesh), warm.mesh,
-    ...thorns.map(t => t.mesh), halo.mesh];
+    ...thorns.map(t => t.mesh), counterRing.mesh];
   group.add(arc.mesh, bits.mesh, motes, slash.mesh, sea.group, blade, ward, ...marks.map(m => m.mesh), ...winds, ...keeperParts);
   let stage, ember = 0, bladeAge = 0, wardAge = 0, tall = 1, crackNext = 0, gathered = 0;
   // The blow whose trail is drawn now, and how far (in ticks, with the fraction) it has come.
@@ -708,20 +691,23 @@ export function makeEffects() {
           break;
         }
         case 'counter': {
-          // The best moment of the fight: a white flash where the blades meet, a ring of gold, sparks thrown at the foe.
-          const to = e.at ?? e, mx = (e.x + to.x) / 2, mz = (e.z + to.z) / 2, my = run.hero.y + 1.2 * tall;
-          // The flash is small and hard, where the blades meet; the ring of gold carries the moment outward.
-          bits.add('star', mx, my, mz, { size: 2.2, life: .09, color: [2.2, 2.1, 1.95] });
-          bits.add('star', mx, my, mz, { size: 1.3, life: .22, color: GOLD, turn: .4, spin: 1.5 });
-          halo.age = 0;
-          halo.mesh.position.set(mx, my, mz);
-          halo.mesh.rotation.set(0, Math.atan2(e.fx, e.fz), 0);
-          halo.mesh.scale.setScalar(1.6 * tall);
-          halo.mesh.visible = true;
-          ring(shock, 0, run.hero.x, run.hero.y, run.hero.z, 3.2);
-          shock.life = .42;
-          sparks(mx, my, mz, 26, GOLD, 7, e.fx, e.fz);
-          sparks(mx, my, mz, 12, GLINT_WHITE, 9, e.fx, e.fz);
+          // The best moment of the fight, kept readable: a small hard star of gold-white where blade meets blow, long
+          // thin rays, sparks thrown off along the foe's swing; both silhouettes stay clear through the stop. A thin
+          // fast ring of gold runs out on the ground.
+          const to = e.at ?? e, h = run.hero, pose = bladePoses.get(h);
+          const reach = Math.min(1.1, Math.hypot(to.x - e.x, to.z - e.z) * .5);
+          const mx = e.x + e.fx * reach, mz = e.z + e.fz * reach, my = h.y + 1.15 * tall;
+          bits.add('flare', mx, my, mz, { size: 1.6, life: .2, color: [1.9, 1.6, 1.05], turn: .3 });
+          bits.add('spark', mx, my, mz, { size: .22, life: .14, color: [2.4, 2.3, 2.1] });
+          // The foe's blade came across the hero's: the sparks fly on along its swing, to both sides of the line between them.
+          const sx = -e.fz, sz = e.fx;
+          for (const side of [1, -1]) burst(9, () => {
+            const s = rand(4, 9) * side;
+            bits.add('spark', mx, my, mz, { vx: sx * s + e.fx * rand(-1, 2), vy: rand(-.5, 2.5), vz: sz * s + e.fz * rand(-1, 2), size: rand(.05, .11), life: rand(.18, .4), color: GOLD, fall: 7, drag: 2.5 });
+          });
+          ring(counterRing, 0, h.x, h.y, h.z, 3.4);
+          counterRing.life = .26;
+          if (pose) bits.add('spark', pose.tip.x, pose.tip.y, pose.tip.z, { size: .3, life: .2, color: GOLD });
           break;
         }
         case 'finish': {
@@ -969,7 +955,7 @@ export function makeEffects() {
         fallStreak.mesh.visible = fallStreak.age < 1;
       }
       fallStreak.uniforms.uAge.value = Math.min(1, fallStreak.age);
-      for (const r of [shock, sun]) if (r.mesh.visible) {
+      for (const r of [shock, sun, counterRing]) if (r.mesh.visible) {
         const age = r.uniforms.uAge.value += dt / r.life;
         r.mesh.visible = age < 1;
       }
@@ -991,11 +977,6 @@ export function makeEffects() {
         t.age += dt / .32;
         t.uniforms.uAge.value = t.age;
         t.mesh.visible = t.age < 1;
-      }
-      if (halo.mesh.visible) {
-        halo.age += dt / halo.life;
-        halo.uniforms.uAge.value = halo.age;
-        halo.mesh.visible = halo.age < 1;
       }
     },
     /** A blow of the Shadow, where it lands. */

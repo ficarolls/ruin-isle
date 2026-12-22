@@ -628,9 +628,18 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // Tavi on the isle: what he wins back hangs on him (kit.js), his sword grows with the fires, a gold spiral round it.
   const kit = keeper ? null : makeKit({ group, bones, hand, fade, height });
   const swordScale = sword.scale.clone();
+  // The blade's own length in metres at its kit size, from the grip: Tavi's swords are scaled to theirs from it.
+  sword.geometry.computeBoundingBox();
+  group.updateMatrixWorld(true);
+  const bladeMetres = (sword.geometry.boundingBox.max.y * sword.scale.y + sword.position.y) * hand.getWorldScale(new THREE.Vector3()).x;
+  // How he carries the sword when he does not strike: blade out to his right, a little back and down, the tip clear of
+  // the cloak (the hero's frame: +Z ahead, +X to his left), so its growth reads from the camera behind him.
+  const gripTurn = hand.quaternion.clone(), carryWay = new THREE.Vector3(-.78, -.3, -.55).normalize();
+  const carryTurn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  let carry = 0;
   const spiral = keeper ? null : makeKeeperFlame(1.2, .09);
   if (spiral) hand.add(spiral.mesh);
-  let kitCall = 0, kitHeld = null, flameLength = 1;
+  let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0;
 
   // The cape hangs on five chains of bones; a small cloth of 5 × 5 points swings them.
   const chains = CAPE.map(side => Array.from({ length: CAPE_ROWS }, (_, i) => bones[`Cape${side}${i}`]));
@@ -955,18 +964,21 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           if (want && effects) { group.updateMatrixWorld(true); hand.localToWorld(v1.set(0, .6, 0)); effects.kindle(v1.x, v1.y, v1.z, 10); }
         }
         kitCall = Math.max(0, kitCall - real * 9);
-        kit.update(look, kitCall);
+        // Halden's halo shows while he stands still or lets the Dawn go.
+        const still = h.state === 'move' && Math.hypot(h.vx, h.vz) < .3 && !air || h.state === 'strike' && h.move?.name === 'dawn';
+        kitHalo = ease(kitHalo, still ? 1 : 0, still ? 2.5 : 8, real);
+        kit.update(look, kitCall, kitHalo);
         armCracks.value = look.cracks;
         broken.value = b.broken ? 1 : 0;
         fracture.visible = !!broken.value && !kitHeld;
         sword.visible = !kitHeld;
-        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : b.length / .9), swordScale.z * b.width);
+        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : b.metres / bladeMetres), swordScale.z * b.width);
         sword.castShadow = !broken.value;
         burns = look.burning && !kitHeld;
-        flameLength = b.broken ? .45 : b.length / .9;
+        flameLength = b.broken ? .45 : b.metres / bladeMetres;
         // The gold spiral of the growing sword: faint at the second fire, bright on Halden's; a burning blade has its fire.
         spiral.mesh.visible = b.glow > .3 && !burns && !kitHeld && group.visible && !fallen;
-        spiral.uniforms.uLength.value = 1.15 * b.length / .9;
+        spiral.uniforms.uLength.value = 1.2 * b.metres / bladeMetres;
         spiral.uniforms.uBlaze.value = .35 + .5 * b.glow;
         spiral.uniforms.uHeat.value = heat;
       } else {
@@ -993,6 +1005,18 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       flash.value = ease(flash.value, hit > .22 ? .85 : blink ? .22 : 0, 26, real);
       group.updateMatrixWorld(true);
       if (keeper && arms.hammer) sink(h, mix);
+      if (!keeper) {
+        // Tavi carries his sword out to the side between blows; in a blow, a roll or the air the clip's grip holds.
+        const carrying = taviOn(run) && (h.state === 'move' || h.state === 'down') && !air && wing < .05 && !kitHeld;
+        carry = ease(carry, carrying ? 1 : 0, carrying ? 10 : 22, real);
+        if (carry > .001) {
+          palm.getWorldQuaternion(q1).invert();
+          carryTurn.setFromUnitVectors(up, v1.copy(carryWay).applyQuaternion(group.quaternion));
+          q2.copy(q1).multiply(carryTurn);
+          hand.quaternion.copy(gripTurn).slerp(q2, carry);
+        } else hand.quaternion.copy(gripTurn);
+        hand.updateMatrixWorld(true);
+      }
       const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
       const length = keeper ? arms.sword.length / 1.2 : 1;
       pose.lit = keeper && flame.visible;

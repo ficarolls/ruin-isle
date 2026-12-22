@@ -144,7 +144,8 @@ export function counter(run, e, mark, events) {
   else release(run, e);
   run.marks = run.marks.filter(other => other.enemyId !== e.id);
   e.impact = null;
-  Object.assign(e, { doubleUntil: run.tick + spec.double, flash: 0 });
+  // No white flash on the foe: both bodies must read clearly in the stop.
+  e.doubleUntil = run.tick + spec.double;
   if (e.guardian) Object.assign(e, { state: 'open', stateTick: 0, stateTicks: spec.open });
   const move = arsenal.record(run, 'counter');
   Object.assign(hero, { state: 'strike', stateTick: 0, strikePhase: 'windup', strikeIndex: 0, move, from: position(hero), touched: [e.id], ...facingToward(hero, e) });
