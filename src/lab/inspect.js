@@ -6,8 +6,11 @@ import { directions, REACTION } from './dodge.js';
 import { warningTimes } from '../shadow.js';
 import { guardianSpec } from '../guardian.js';
 import { overlap, TALL } from '../space.js';
+import { WORLD_HURTS } from '../toys.js';
 
 const BUSY = 6 * 60;
+// A hurt from a thing of the world must follow its warning by this many ticks at least (spec falls).
+const WORLD_WARNING = 30;
 // Settle aims within 1e-6 of contact. Leave room for its four passes at a seam.
 const EPS = 1e-5;
 const PLACE_GRACE = 2;
@@ -205,6 +208,7 @@ function canReach(run, enemy) {
 
 export function createInspector(run) {
   const faults = [], seen = {};
+  const worldWarned = new Map();
   const reported = new Set(), casts = new Map(), hurtCasts = new Map(), busy = new Map(), breaches = new Map();
   let tick = run.tick, status = run.status, lastFirst = -Infinity, lastSwing = null;
   let hitsTaken = run.stats.hitsTaken, hearts = run.hero.hearts;
@@ -265,8 +269,18 @@ export function createInspector(run) {
     if (owners.size > 2) fault('turns', null, `${owners.size} enemies reserved blows`);
     if (owners.size > 1 && [...owners.values()].includes('tusker')) fault('turns', null, 'Tusker reserved a blow with another enemy');
 
+    // The world's things warn by their own events (src/toys.js): a hurt from them needs that warning, not a tell.
+    for (const event of events) {
+      const kind = event.kind ?? { creak: 'load', roll: 'barrel', ignite: 'fire' }[event.type];
+      if (Object.values(WORLD_HURTS).includes(event.type) && kind) worldWarned.set(kind, now);
+    }
     for (const event of events) {
       if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
+      if (event.type === 'hurt' && Object.hasOwn(WORLD_HURTS, event.by)) {
+        const warned = worldWarned.get(event.by);
+        if (warned === undefined || event.by !== 'fire' && now - warned < WORLD_WARNING) fault('warning', event.by, `${event.by} hurt without its warning`);
+        continue;
+      }
       // A blow the Ward Stone takes is still a blow: it must land where and when its cast said.
       const blow = event.type === 'hurt' || event.type === 'ward';
       const cast = casts.get(event.cast);

@@ -40,6 +40,10 @@ const tool = (run, id, name, times = 1) => {
 };
 const burningCells = run => run.world.cells.burning.length;
 const cellAt = (x, z) => [Math.floor(x / CELL), Math.floor(z / CELL)];
+/** Every cell of the east field at once, each from where it stands. */
+function lightAll(run) {
+  for (let x = 15; x < 22; x += 2) for (let z = -19; z < 14; z += 2) light(run, index(), ...cellAt(x, z), { by: 'hero', ox: x, oz: z }, []);
+}
 const lightAt = (run, x, z, events = []) => light(run, index(), ...cellAt(x, z), { by: 'hero', ox: x, oz: z }, events);
 
 // ---------------------------------------------------------------- the table
@@ -145,16 +149,17 @@ test('a real hammer from the hero fells the column away from him, and a real cut
 
 test('a fire stops at the stream: nothing east of the water burns', () => {
   const run = yard();
-  assert.ok(lightAt(run, 7, -10));
+  assert.ok(lightAt(run, 15, 6));
   play(run, 1500);
   const spent = Object.keys(run.world.cells.spent).map(k => k.split(',').map(Number));
   assert.ok(spent.length > 10);
-  assert.ok(spent.every(([i]) => (i + .5) * CELL < RAVINE.x0), 'a cell east of the stream burned');
+  // West of the water a strip of the same grass stands unburnt.
+  assert.ok(spent.every(([i]) => (i + .5) * CELL > RAVINE.x1), 'a cell west of the stream burned');
 });
 
 test('a fire goes no farther than 30 m from where it began, and never more than 48 cells at once', () => {
   const run = yard();
-  lightAt(run, -37, -10);
+  lightAt(run, 15, -19);
   let most = 0;
   for (let i = 0; i < 2400; i++) {
     step(run, {});
@@ -162,16 +167,16 @@ test('a fire goes no farther than 30 m from where it began, and never more than 
   }
   assert.ok(most <= 48 && most > 20, `most ${most}`);
   const spent = Object.keys(run.world.cells.spent).map(k => k.split(',').map(Number));
-  for (const [i, j] of spent) assert.ok(Math.hypot((i + .5) * CELL + 37, (j + .5) * CELL + 10) <= 30 + 1e-9);
+  for (const [i, j] of spent) assert.ok(Math.hypot((i + .5) * CELL - 15, (j + .5) * CELL + 19) <= 30 + 1e-9);
   // The field goes on past 30 m: there the grass still stands.
-  assert.ok(!run.world.cells.spent[cellAt(0, -10).join(',')]);
+  assert.ok(!run.world.cells.spent[cellAt(15, 13).join(',')]);
+  assert.ok(run.world.cells.spent[cellAt(15, 9).join(',')]);
 });
 
 test('48 cells burn at most, and a puzzle\'s cells are never the ones put out', () => {
   const run = yard();
-  const idx = index();
   // Light every cell of the long field at once, from many places: the count holds.
-  for (let x = -37; x < 7; x += 2) for (let z = -15; z < -4; z += 2) light(run, idx, ...cellAt(x, z), { by: 'hero', ox: x, oz: z }, []);
+  lightAll(run);
   assert.equal(burningCells(run), 48);
   play(run, 60);
   assert.ok(burningCells(run) <= 48);
@@ -179,41 +184,41 @@ test('48 cells burn at most, and a puzzle\'s cells are never the ones put out', 
 
 test('a cell burns once until the next rest', () => {
   const run = yard();
-  lightAt(run, -20, -10);
+  lightAt(run, 17, -10);
   play(run, 1200);
   assert.equal(burningCells(run), 0);
-  assert.equal(lightAt(run, -20, -10), false);
+  assert.equal(lightAt(run, 17, -10), false);
   rest(run);
-  assert.equal(lightAt(run, -20, -10), true);
+  assert.equal(lightAt(run, 17, -10), true);
 });
 
 test('the fire reaches foes standing in the grass 10 m away and hurts them; a burning foe carries its own fire', () => {
   const run = yard();
-  const e = addEnemy(run, 'blob', { x: -10, z: -10 }, 'sleep', []);
+  const e = addEnemy(run, 'blob', { x: 17, z: -9 }, 'sleep', []);
   e.hp = e.maxHp = 1e6;
-  lightAt(run, -20, -10);
+  lightAt(run, 17, -10);
   let from = null;
   for (let i = 0; i < 400; i++) {
     step(run, {});
     from ??= e.fireFrom ?? null;
   }
   assert.ok(e.burnUntil > 0 && e.hp < 1e6, 'the foe never burned');
-  assert.equal(from?.x, -20);
+  assert.equal(from?.x, 17);
 
   // A foe that burns far from where its fire began lights no grass past 30 m from there.
   const far = yard();
-  const f = addEnemy(far, 'blob', { x: 0, z: -10 }, 'sleep', []);
+  const f = addEnemy(far, 'blob', { x: 17, z: 12 }, 'sleep', []);
   f.hp = f.maxHp = 1e6;
-  Object.assign(f, { burn: 300, burnAt: far.tick + 2, burnUntil: far.tick + 300, fireFrom: { x: -36, z: -10, by: 'hero' } });
+  Object.assign(f, { burn: 300, burnAt: far.tick + 2, burnUntil: far.tick + 300, fireFrom: { x: 17, z: -20, by: 'hero' } });
   play(far, 60);
   assert.equal(Object.keys(far.world.cells.spent).length + burningCells(far), 0);
 });
 
 test('a hero standing in his own fire loses hearts until he walks out', () => {
   const run = yard();
-  place(run, -20, -10);
+  place(run, 17, -10);
   run.hero.hearts = run.hero.maxHearts = 9;
-  lightAt(run, -20, -10);
+  lightAt(run, 17, -10);
   play(run, 120);
   assert.ok(run.hero.hearts < 9);
   const left = run.hero.hearts;
@@ -233,7 +238,7 @@ test('any open flame lights the blade without the flame power; the blade then li
   assert.ok(events.some(e => e.type === 'kindle'));
   assert.ok(run.hero.litUntil > run.tick);
   // To the field, then a cut into the grass.
-  place(run, -12, -3, 0, -1);
+  place(run, 17, 0, 0, 1);
   const cut = play(run, 30, i => ({ strike: i === 0 }));
   assert.ok(cut.some(e => e.type === 'ignite'), 'the grass did not take fire');
   // Into the stream: the blade goes out.
@@ -393,7 +398,7 @@ test('foes break fragile things with their blows', () => {
 
 test('saved in the middle of a fall and a fire, a run goes on the same', () => {
   const run = yard();
-  lightAt(run, -20, -10);
+  lightAt(run, 17, -10);
   tool(run, 9111, 'hammer', 2);
   tool(run, 9140, 'sword');
   play(run, 50);
@@ -409,7 +414,7 @@ test('the save keeps falls and lasting breaks; a fall half done is done; crates 
   tool(run, 9133, 'hammer');
   tool(run, 9170, 'hammer');
   tool(run, 9111, 'hammer', 2);
-  lightAt(run, -20, -10);
+  lightAt(run, 17, -10);
   play(run, 10);
   const kept = JSON.parse(JSON.stringify(keep(run)));
   assert.ok(9111 in kept.fallen);
@@ -445,7 +450,7 @@ function everything(seed) {
   const inputs = i => ({ x: Math.sin(i / 50), z: Math.cos(i / 70), strike: i % 47 === 0, dash: i % 211 === 0 });
   const events = [];
   for (let i = 0; i < 3600; i++) {
-    if (i === 10) lightAt(run, -20, -10, events);
+    if (i === 10) lightAt(run, 17, -10, events);
     if (i === 20) events.push(...tool(run, 9100, 'hammer'));
     if (i === 30) events.push(...tool(run, 9140, 'sword'));
     if (i === 40) events.push(...tool(run, 9122, 'sword'));
@@ -480,11 +485,11 @@ test('the road of the story holds over many mixed sets of broken things', () => 
 test('the worst case of the yard: 48 cells, a falling tree, five gourds, eight foes, under 2 ms of rules a tick', () => {
   const run = yard();
   for (let n = 0; n < 8; n++) {
-    const e = addEnemy(run, 'blob', { x: -30 + n * 3, z: -9 }, 'move', []);
+    const e = addEnemy(run, 'blob', { x: 15 + n % 3 * 2.5, z: -18 + n * 3 }, 'move', []);
     e.hp = e.maxHp = 1e6;
   }
   run.hero.hearts = run.hero.maxHearts = 1e6;
-  for (let x = -37; x < 7; x += 2) for (let z = -15; z < -4; z += 2) light(run, index(), ...cellAt(x, z), { by: 'hero', ox: x, oz: z }, []);
+  lightAll(run);
   tool(run, 9101, 'hammer');
   tool(run, 9140, 'sword');
   // The cells burn 300 ticks: measure the 240 in which all of it happens at once.

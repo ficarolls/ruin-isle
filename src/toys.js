@@ -36,6 +36,11 @@ export const MATTER = {
   fixed: {}
 };
 export const TOOLS = ['sword', 'spear', 'fire', 'hammer', 'dawn', 'fall'];
+/**
+ * The sources of hurt the world's things give (`harm` source), each with the event that warned of it first:
+ * a fire is seen as it spreads, a fall groans, a fuse hisses, a rope creaks, a barrel rolls.
+ */
+export const WORLD_HURTS = { fire: 'ignite', tree: 'topple', column: 'topple', gourd: 'hiss', cannon: 'hiss', load: 'creak', barrel: 'roll' };
 
 /**
  * The kinds of things: their matter, size (r around, h high), how they stand in the way (`solid`: circle or box) and
@@ -284,6 +289,8 @@ export function hit(run, blow, events) {
     if (!whole(run, thing)) continue;
     apply(run, thing, tool, ctx, events);
     if (blow.flame && whole(run, thing) && MATTER[kindOf(thing).matter].fire) apply(run, thing, 'fire', ctx, events);
+    // The world stops a moment when the hero breaks a thing: longer for what falls or lasts.
+    if (hero && !whole(run, thing)) run.freeze = Math.max(run.freeze ?? 0, run.tuning.toys.freeze[kindOf(thing).lasting ? 1 : 0]);
   }
   grassHit(run, index, blow, tool, ctx, events);
 }

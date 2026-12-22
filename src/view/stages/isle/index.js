@@ -12,6 +12,7 @@ import { BOUNDS, WALL, partGeometry, shapeGeometry } from './shapes.js';
 import { mood } from './mood.js';
 import { camera } from './camera.js';
 import { makeWind } from './wind.js';
+import { makeToys } from '../../toys.js';
 
 export const files = [];
 export const foes = { blob: 2 };
@@ -162,6 +163,12 @@ void main() {
     tower: [.48, .46, .44], post: [.41, .39, .37], cliff: [.27, .27, .29]
   };
   let lastHeroY = GROUND, lastRun = null;
+  // The things that break, burn and fall (view/toys.js), standing on what the hero stands on.
+  const toys = makeToys(kit, isle, (x, z) => {
+    const s = lastRun ? support(lastRun, x, z, 60) : isle.floor(x, z, 60, null);
+    return s ? s.y : null;
+  });
+  group.add(toys.group);
   const stream = createStream({
     async load(part) {
       const texture = await fetchGrid(part, renderer);
@@ -201,13 +208,14 @@ void main() {
       return s ? s.y : null;
     },
     floor: (x, z) => isle.floor(x, z, Infinity, null)?.y ?? SEA - 6,
-    reset(run) { lastRun = run; lastHeroY = run.hero.y; },
+    reset(run) { lastRun = run; lastHeroY = run.hero.y; toys.reset(run); },
     dispose() {
       stream.dispose();
       sky.dispose();
       wind.dispose();
+      toys.dispose();
     },
-    event(e) { wind.event(e); },
+    event(e, run) { wind.event(e); toys.event(e, run); },
     update(run, frame) {
       const { time, dt, mix } = frame;
       lastRun = run;
@@ -221,6 +229,7 @@ void main() {
       wait += ((stream.full === part ? 0 : 1) - wait) * (1 - Math.exp(-(dt || 0) * 1.5));
       air.x = baseAir * (1 + wait * 1.6);
       wind.update(run, frame);
+      toys.update(run, frame);
     }
   };
 }
