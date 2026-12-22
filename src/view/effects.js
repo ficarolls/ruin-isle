@@ -949,7 +949,9 @@ export function makeEffects() {
         fallStreak.mesh.visible = true;
         fallStreak.mesh.position.set(hero.x, hero.y + 1.1 * tall, hero.z);
         fallStreak.mesh.rotation.set(-Math.PI / 2, 0, 0);
-        fallStreak.mesh.scale.set(.7, .7, 7);
+        // Tavi's sword dive is a short trail of light; the column from the sky is the hammer's.
+        if (move.name === 'dive') fallStreak.mesh.scale.set(.3, .3, 2.2);
+        else fallStreak.mesh.scale.set(.7, .7, 7);
         fallStreak.uniforms.uHead.value = 1;
       } else if (fallStreak.mesh.visible) {
         fallStreak.age += dt / .18;
