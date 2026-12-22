@@ -33,7 +33,20 @@ const HORDE = { v: 'horde-1', parts: [
   { level: 'vigil', step: 'horde', seed: 7, seconds: 120, until: { wave: 3 }, bot: 'walker', name: 'Vigil waves 1 and 2' },
   { level: 'vigil', carry: true, seconds: 20, bot: 'idle', name: 'Vigil third wave' }
 ] };
-export const ROUTES = { first: ROUTE, horde: HORDE };
+// ?lab=bench&route=border: the flight from the yard's tower over the sea to the Hearth, across the border of two parts.
+// The picture streams the Hearth on the way: the longest gap, the draws, the triangles and the memory held are kept.
+const BORDER = { v: 'border-1', parts: [
+  { level: 'isle', from: 'tower', seed: 7, seconds: 40, bot: 'flier', name: 'Border flight', counts: true }
+] };
+export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER };
+
+/** Drivers of the lab routes that no fight needs: the flier steps off the tower, glides north and drops on the Hearth. */
+const DRIVERS = {
+  flier(run) {
+    const { hero } = run, over = Math.hypot(hero.x, hero.z + 180) < 12;
+    return { x: 0, z: over ? 0 : -1, jumpHeld: !over, choose: 0 };
+  }
+};
 
 /** A part's `until`: a game state, a story step, or a wave of the vigil's crowd. */
 export function reachedEnd(until, state, run) {
@@ -147,7 +160,7 @@ export function samples(part) {
     render: new Float32Array(size).fill(-1), card: new Float32Array(size).fill(-1),
     shadow: new Float32Array(size).fill(-1), world: new Float32Array(size).fill(-1), post: new Float32Array(size).fill(-1),
     slots: new Float32Array(size), count: 0, shown: false, firstPictureMs: null, picture: null, screenHz: 0, slow: false,
-    scale: 1, detail: 1 };
+    scale: 1, detail: 1, most: part.counts ? { calls: 0, triangles: 0, bytes: 0, measuredAt: 0 } : null };
 }
 
 export function readPart(record) {
@@ -428,7 +441,7 @@ export function createLab(game) {
     if (current.part.after) water.last = now;
     game.pace.place();
     current.startSlot = game.pace.every * 1000 / game.pace.rate;
-    bot = BOTS[current.part.bot];
+    bot = BOTS[current.part.bot] ?? DRIVERS[current.part.bot];
     restartPart();
   }
 
@@ -468,6 +481,17 @@ export function createLab(game) {
     current.slow ||= game.pace.slow;
     current.scale = Math.min(current.scale, game.pace.scale);       // the lowest the pace went in this part
     current.detail = Math.min(current.detail, game.pace.detail);
+    if (current.most && sampled) {
+      // The most the picture ever held in this part: draws and triangles of each drawn frame, memory twice a second.
+      const { calls, triangles } = game.view.frame, most = current.most;
+      most.calls = Math.max(most.calls, calls);
+      most.triangles = Math.max(most.triangles, triangles);
+      if (now - most.measuredAt > 500) {
+        const { targets, textures, buffers } = game.view.measure();
+        most.bytes = Math.max(most.bytes, targets + textures + buffers);
+        most.measuredAt = now;
+      }
+    }
     const until = current.part.until;
     const reached = reachedEnd(until, game.state, game.run);
     const late = now >= current.start + current.part.seconds * 1000;
@@ -561,7 +585,8 @@ export function createLab(game) {
       const part = { ...record.part, ...summarize(data.steady), afterChange: summarize(data.change),
         elapsedSeconds: round((record.end - record.start) / 1000),
         picture: record.picture, screenHz: record.screenHz, slow: record.slow, firstPictureMs: record.firstPictureMs,
-        scale: round(record.scale), detail: round(record.detail) };
+        scale: round(record.scale), detail: round(record.detail),
+        ...(record.most ? { calls: record.most.calls, triangles: record.most.triangles, megabytes: round(record.most.bytes / 2 ** 20) } : {}) };
       return { ...part, verdict: LIMITS[rating(part)].verdict };
     });
     const worst = [...parts].sort((a, b) => rating(b) - rating(a) || b.missedShare - a.missedShare || b.longest - a.longest || b.p95 - a.p95)[0];
@@ -618,7 +643,7 @@ export function createLab(game) {
       `sound ${result.sound}`, bare && 'no HUD',
       result.skipped.length && `Skipped (stage unavailable) · ${result.skipped.join(', ')}`].filter(Boolean).join(' · ');
     // Per place, for whoever reads a pasted result: what the main thread cost and how far the pace had to go.
-    const places = error ? [] : result.parts.map(part => `${part.name} · ${part.fps} fps · ${pct(part.missedShare)} missed · gap p95 ${ms(part.p95)} · cpu p50 ${ms(part.cpuP50)}, p95 ${ms(part.cpuP95)} · pixels ${pct(part.scale)} · detail ${pct(part.detail)}${part.picture ? ` · tier ${part.picture.tier}` : ''}${part.slow ? ' · slow mode' : ''}`);
+    const places = error ? [] : result.parts.map(part => `${part.name} · ${part.fps} fps · ${pct(part.missedShare)} missed · gap p95 ${ms(part.p95)} · cpu p50 ${ms(part.cpuP50)}, p95 ${ms(part.cpuP95)} · pixels ${pct(part.scale)} · detail ${pct(part.detail)}${part.picture ? ` · tier ${part.picture.tier}` : ''}${part.slow ? ' · slow mode' : ''}${part.calls ? ` · most ${part.calls} draws, ${part.triangles} triangles, ${part.megabytes} MB` : ''}`);
     const reasons = part => `${WHY.map(name => `${name} ${part.why[name]}`).join(', ')} · after the frame p50 ${ms(part.renderP50)}, p95 ${ms(part.renderP95)} · card p50 ${ms(part.cardP50)}, p95 ${ms(part.cardP95)} · shadows p50 ${ms(part.shadowP50)} · world p50 ${ms(part.worldP50)}, p95 ${ms(part.worldP95)} · glow and grade p50 ${ms(part.postP50)}`;
     if (why && !error) places.push(`Missed, why · ${reasons(result)}`, ...result.parts.map(part => `${part.name} · ${reasons(part)}`));
     text = [heading.textContent, ...values.map(([value, label]) => `${label}: ${value}`), summary.textContent, timingLine.textContent, details.textContent, ...places].join('\n');

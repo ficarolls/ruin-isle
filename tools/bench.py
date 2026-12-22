@@ -24,8 +24,9 @@ CHECK_WAIT = 600
 ROUTE_SECONDS = 480  # speed.js route v4 is a whole first launch: about 270 s on a steady card, more on a slow one.
 DEVICE_TIMEOUT = ROUTE_SECONDS + 180  # Load and card measurement before the route; slow on WebKit and slowed CPUs.
 NOTES = ('emulated size, not a phone', 'Playwright WebKit is not Safari', 'no iPhone was measured')
-# `--route horde` measures the vigil's crowd beside the old temple court instead of the whole first launch.
-ROUTE = {'name': 'first'}
+# `--route horde` measures the vigil's crowd beside the old temple court instead of the whole first launch;
+# `--route border` the glide from the yard's tower over the border to the Hearth, with draws, triangles and memory.
+ROUTE = {'name': 'first', 'stream': 'cold'}
 PYTHON = re.compile(r'pythonw?(?:\d+(?:\.\d+)*)?', re.I)
 
 
@@ -182,6 +183,11 @@ def run_browser(playwright, url, device, flags, result):
         label = 'Chrome' if kind == 'chrome' else 'Playwright WebKit'
         info = dict(emulated=True, webkit=kind == 'webkit', browser=f'{label} {browser.version}')
         page.add_init_script(f'window.__speedDevice = {json.dumps(info)};')
+        # The isle streams the full picture of a part: `--stream slow` holds each of its files 4 s, `fail` refuses them.
+        if ROUTE['stream'] == 'slow':
+            page.route('**/isle-*.png', lambda route: (time.sleep(4), route.continue_()))
+        elif ROUTE['stream'] == 'fail':
+            page.route('**/isle-*.png', lambda route: route.abort())
         page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']), wait_until='commit')
         page.wait_for_function("window.__speed?.state === 'ready'", timeout=60000)
         page.get_by_role('button', name='Measure speed', exact=True).click()
@@ -308,6 +314,11 @@ def print_table(results, stream):
         result = r['verdict'] + ' / ' + r['baseline'] if measured else ' '.join(r['error'].splitlines())
         print(f"{r['device']} | {r['browser']} {r['browser_version'] or 'unknown'} | "
               f"{r['width']}x{r['height']} @{r['ratio']} | {r['cpu_throttle']}x | {r['card']} | {numbers} | {result}", file=stream)
+    for r in results:
+        for part in r.get('parts') or []:
+            if part.get('calls'):
+                print(f"{r['device']} · {part['name']}: most {part['calls']} draws, {part['triangles']} triangles, "
+                      f"{part['megabytes']} MB; longest {part['longest']} ms", file=stream)
     print('; '.join(NOTES) + '.', file=stream)
 
 
@@ -316,10 +327,14 @@ def main():
     parser.add_argument('--device', help='Comma-separated device names from tools/devices.json')
     parser.add_argument('--json', type=Path, metavar='FILE', help='Write JSON to FILE, or use - for stdout')
     parser.add_argument('--keep', action='store_true', help='Save the measured devices as a local baseline')
-    parser.add_argument('--route', choices=('first', 'horde'), default='first',
-                        help='first: the whole first launch; horde: the vigil crowd beside the old temple court')
+    parser.add_argument('--route', choices=('first', 'horde', 'border'), default='first',
+                        help='first: the whole first launch; horde: the vigil crowd beside the old temple court; '
+                             'border: the glide from the yard\'s tower to the Hearth, over the border of two parts')
+    parser.add_argument('--stream', choices=('cold', 'slow', 'fail'), default='cold',
+                        help='the files the isle streams: cold (fresh, as fast as they come), slow (4 s late), fail (refused)')
     args = parser.parse_args()
     ROUTE['name'] = args.route
+    ROUTE['stream'] = args.stream
     remote = os.environ.get('RUIN_BENCH_REMOTE') == '1'
     devices = json.loads(DEVICES.read_text(encoding='utf-8'))
     by_name = {d['name']: d for d in devices}

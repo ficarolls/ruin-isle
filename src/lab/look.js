@@ -41,7 +41,12 @@ function freeWay(run, yaw, h, far = 8) {
   }
   for (let d = Math.min(.1, limit); d > 0 && d <= limit; d = Math.min(d + .1, limit)) {
     const p = point(hero, dx, dz, d);
-    if (ground.hole(p.x, p.z, run)) return { dx, dz, length: d, reason: 'hole' };
+    if (ground.floor && !hero.air) {
+      // The isle: supports of every height. An edge is a drop, measured; the walk goes over it.
+      const under = ground.floor(p.x, p.z, hero.y, run);
+      if (!under) return { dx, dz, length: d, reason: 'edge: a drop to the sea' };
+      if (hero.y - under.y > .5) return { dx, dz, length: d, reason: `edge: a drop of ${(hero.y - under.y).toFixed(1)} m` };
+    } else if (ground.hole(p.x, p.z, run)) return { dx, dz, length: d, reason: 'hole' };
     if (ground.walk(p.x, p.z) + r > 1e-6) return { dx, dz, length: d, reason: 'edge' };
     if (d === limit) break;
   }
@@ -143,6 +148,17 @@ function storyText(run, yaw) {
   return lines;
 }
 
+/** On the isle: where the feet are in height, what holds them, the cloak, and how far a fall would go now. */
+function isleText(run) {
+  const ground = levelOf(run);
+  if (!ground.isle) return [];
+  const { hero } = run, under = ground.floor(hero.x, hero.z, hero.y, run);
+  const support = !under ? 'over the sea' : under.id === 0 ? 'the land' : `platform ${under.id}${under.move ? ' (moving)' : ''}`;
+  const fall = hero.air ? ` Falling ${Math.max(0, (hero.top ?? hero.y) - (under?.y ?? hero.y)).toFixed(1)} m so far to its support.` : '';
+  const cloak = hero.cloak ? ` Cloak open ${hero.cloak} ticks, flying ${(hero.glideSpeed ?? 0).toFixed(1)} m/s, falling ${(-hero.vy).toFixed(1)} m/s.` : '';
+  return [`Height: feet at ${hero.y.toFixed(1)} m, ${hero.air ? 'above' : 'on'} ${support}${under ? ` at ${under.y.toFixed(1)} m` : ''}; part ${run.part}.${fall}${cloak} 9 m or less is safe, up to 18 m costs two hearts, more is the end.`];
+}
+
 export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) {
   if (!run) return `State: ${state}`;
   const { hero, tick, pace } = run;
@@ -154,7 +170,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   const guard = hero.state === 'dash' ? Math.max(0, (hero.roll ? dash.guard : dashLength(hero, dash)) - hero.stateTick) : 0;
   const roll = left > 0 ? ` ${hero.roll ? 'Roll' : 'Air dash'} ${left} ticks left, protection ${guard} ticks, planned path ${gap(dashPath(hero, dash, hero.stateTick))}.` : '';
   const heroLine = `Hero: ${hearts}${hero.air ? 'in the air' : 'on the ground'}, ${action}, body faces ${clock(bearing(hero.fx, hero.fz, yaw))} (forward walks to 12). Dash ${hero.dashCooldown ? 'in ' + time(hero.dashCooldown) : 'ready'}.${hero.immune ? ' Immune for ' + time(hero.immune) + '.' : ''}${roll} Haste ${hero.haste.toFixed(2)}.`;
-  const goal = goalOf(run), lines = [title, heroLine, ...keeperText(run), goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : 'Next: no active goal.'];
+  const goal = goalOf(run), lines = [title, heroLine, ...isleText(run), ...keeperText(run), goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : 'Next: no active goal.'];
   if (run.cards.includes('ward')) lines.push(`Ward Stone: ${hero.ward > tick ? 'ready in ' + time(hero.ward - tick) : 'ready'}.`);
   for (const heart of run.pickups) lines.push(`Heart: ${where(hero, heart, yaw)}, fades in ${time(Math.max(0, heart.until - tick))}.`);
   if (pace !== 1) lines.push(`Slow time: ${Math.round(pace * 100)}% speed. Warning times below use game ticks.`);

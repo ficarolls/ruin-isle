@@ -3,7 +3,7 @@
 
 import { STRIDE, makeGround } from '../../geometry.js';
 import { STEP_UP } from '../../space.js';
-import { CLIFF, FIXED, ROCK, SEA, SPOTS, WARM, YARD, closedGap, land, moving, over, partAt as yardPartAt } from './yard/land.js';
+import { CLIFF, FIXED, ROCK, SEA, SPOTS, TOWER, WARM, YARD, closedGap, land, moving, over, partAt as yardPartAt } from './yard/land.js';
 
 /** The parts in the order of the story; the yard is a grey playground for tests and the lab, never met by players. */
 export const PARTS = ['meadow', 'hearth', 'forest', 'cave', 'shore', 'summit', 'yard'];
@@ -120,7 +120,11 @@ const ground = {
   bind(run) { current = run; }
 };
 
-function start(_step, _from, run) {
+// The lab may start on the tower's top, at its north rim: the flight to the Hearth starts there.
+const TOP = { x: 0, z: TOWER.z - TOWER.half + .8, y: TOWER.top, fx: 0, fz: -1 };
+
+function start(_step, from, run) {
+  if (from === 'tower') return { ...TOP };
   const part = run?.part ?? 'yard', anchor = run?.parts?.[part]?.anchor ?? ANCHORS[part];
   return { x: anchor.x, z: anchor.z, y: anchor.y, fx: anchor.fx ?? 0, fz: anchor.fz ?? -1 };
 }

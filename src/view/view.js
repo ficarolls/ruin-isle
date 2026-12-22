@@ -672,6 +672,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     onLost(callback) {
       canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); callback(e); });
     },
+    /** Counts the memory of the picture again (a place that streams parts changes it while it plays). */
+    measure() { if (stage) accountMemory(); return view.frame.bytes; },
     /** The largest picture of the tier in use, in pixels. */
     get size() { return { w: tier?.w, h: tier?.h, tier: tier?.index }; },
     get frame() {
