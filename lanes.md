@@ -32,3 +32,13 @@ Notes
 - vigil-world c01bccc: picture accepted in the main (sheet-2); Tripo statue 2 models used (limit reached). Sent: restack head first (duels half two waits), waking guardian same person (parts of the new statue on the rig), sky colour and spiral, stair edges, clouds, square, budget with Dawn, close.
 - vigil-world 5ee88c9: polish reviewed (5ee88c9 itself unread), third wave 30 draws / 380k tris; two driver messages still queued (restack onto f928518; waking guardian, sky, square). King camera must frame the four pillars (NE of the square): tell duels.
 - vigil-world 3328e12 on f928518, PR #51 -> game/keeper; guardian skeleton final. vigil-duels: half two go on 3328e12.
+- vigil-world a62c776: sheet-3 with the Keeper; third wave 32 draws / 384k; now in the turn of the accepted-with-list message (waking guardian same person, sky, stair edges, clouds, square, Dawn budget).
+- vigil-duels 31c062c: half one closed (Code Review), 263 tests; odds careful 20/20 73 s, skilled 5/100 56 s; half two starts from the queued message.
+- vigil-world a62c776 pushed (descends from 3328e12, duels' base holds); now the statue's parts on the rig.
+- vigil-world f1d8cba: waking guardian = same statue (guardian_body + guardian_legs); duels told to rebase onto it.
+- vigil-duels 0eb67c8 on 3328e12: fixing faults on the new land; guardian rooted in its bay (flag rooted for the inspector), reaches over the balustrade as in scene-2; sheet follows.
+- vigil-duels d3430bf: models of the vigil 6.95 MB > 6.5; decided: limit stays, quantize and thin shadow.glb, meshopt only if needed.
+- vigil-duels 7a72872: faults on the world fixed (careful guardian 27 s, King 76 s, skilled 18/100); shadow.glb 0.71 MB (slim.py + meshopt, decoder in view.js); models within budget; pictures of both duels in work.
+- gpu.lock was removed by another run about 18:11 local; speed numbers of 18:05-18:30 local count as void. From now: owner name in gpu.lock/owner, remove only your own.
+- vigil-world 4b5a50b: CI green, live test passed, floor running; sheet of the new sky still to come at close.
+- vigil-world CLOSED at 4b5a50b, PR #51, CI green, receipt comment 7961230099 (4b5a50b's fixes unread: Final Review). duels: restack onto it. story: go, half one (captions, lessons, shore, metrics) on 4b5a50b; half two after duels. Send four-fires the shape of lines.js when it stands.
