@@ -1,6 +1,7 @@
 import { readCheckpoint } from '../sim.js';
 import { newBook, readBook } from './book.js';
 import { newMap, readMap } from './map.js';
+import { LINES } from './words.js';
 
 // One save for the whole browser: the last write wins (two tabs at once is a known issue).
 export const SAVE_KEY = 'ruin-isle.save', RESUME_KEY = 'ruin-isle.resume';
@@ -84,7 +85,7 @@ export const ISLE_KEY = 'ruin-isle.isle-trial';
 /** The lessons the isle teaches once; a name not in this list makes the lessons part empty. */
 export const ISLE_LESSONS = ['glide', 'spear', 'flame', 'hammer', 'dawn', 'counter', 'plunge', 'finish', 'help'];
 
-export const emptyIsle = () => ({ seen: false, game: null, book: newBook(), map: newMap(), lessons: [], flick: {} });
+export const emptyIsle = () => ({ seen: false, game: null, book: newBook(), map: newMap(), lessons: [], flick: {}, owed: [] });
 
 /** Reads a stored isle save; nothing that is wrong in it reaches the game. */
 export function decodeIsle(raw) {
@@ -102,6 +103,8 @@ export function decodeIsle(raw) {
   out.map = readMap(value.map) ?? newMap();
   const lessons = value.lessons;
   out.lessons = Array.isArray(lessons) && lessons.every(name => ISLE_LESSONS.includes(name)) ? [...new Set(lessons)] : [];
+  const owed = value.owed;
+  out.owed = Array.isArray(owed) && owed.length < 40 && owed.every(id => typeof id === 'string' && LINES[id]) ? [...owed] : [];
   const flick = value.flick;
   if (flick && typeof flick === 'object' && !Array.isArray(flick) &&
     Object.values(flick).every(list => Array.isArray(list) && list.every(Number.isInteger))) out.flick = structuredClone(flick);
@@ -113,9 +116,9 @@ export function readIsleSave(storage, key = ISLE_KEY) {
 }
 
 /** Writes the whole isle save; false when storage refuses. `game` null after a New Game. */
-export function writeIsleSave(storage, { game, book, map, lessons, flick }, key = ISLE_KEY) {
+export function writeIsleSave(storage, { game, book, map, lessons, flick, owed = [] }, key = ISLE_KEY) {
   try {
-    storage.setItem(key, JSON.stringify({ v: 2, ftue: 'seen', game: game ?? null, book, map, lessons, flick }));
+    storage.setItem(key, JSON.stringify({ v: 2, ftue: 'seen', game: game ?? null, book, map, lessons, flick, owed }));
     return true;
   } catch { return false; }
 }

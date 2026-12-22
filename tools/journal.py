@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pillow>=11", "numpy>=2"]
+# dependencies = ["pillow>=11", "numpy>=2", "scipy>=1.14"]
 # ///
 """The pictures of Tavi's journal, from the painted vignettes to what the game loads.
 
@@ -137,7 +137,17 @@ def main():
     blank = source.parent / 'book-blank.png'
     if blank.exists():
         (ROOT / 'public' / 'journal').mkdir(parents=True, exist_ok=True)
-        Image.open(blank).convert('RGB').resize((1600, 900), Image.LANCZOS).save(ROOT / 'public' / 'journal' / 'book.webp', 'WEBP', quality=62, method=6)
+        book = Image.open(blank).convert('RGB').resize((1600, 900), Image.LANCZOS)
+        # The dark table round the cover is cut away: what is dark and touches the picture's edge becomes clear.
+        rgb = np.asarray(book, dtype=np.float32) / 255
+        from scipy import ndimage
+        dark = (rgb @ np.array([.299, .587, .114])) < .13
+        lab, _ = ndimage.label(dark)
+        edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+        outside = np.isin(lab, list(edge))
+        alpha = Image.fromarray(((~outside) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+        book.putalpha(alpha)
+        book.save(ROOT / 'public' / 'journal' / 'book.webp', 'WEBP', quality=62, alpha_quality=80, method=6)
     total = sum(p.stat().st_size for p in OUT.glob('*.webp'))
     print(f'{made} pages, {total // 1024} KB in public/falls/')
 

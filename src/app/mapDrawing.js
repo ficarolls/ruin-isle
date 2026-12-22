@@ -68,11 +68,10 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 /** Opens the map: the drawing where it has the part, else the plain diagram. Gives a promise when it is drawn. */
 export async function openMap(ui, map, run, marks = []) {
-  const level = LEVELS.isle;
+  const level = LEVELS.isle, ticket = ++drawing;
   if (run?.level === 'isle' && !placeOf(run.part, level)) return drawDiagram(ui, map, run, marks);
   let colour, pencil;
-  const ticket = ++drawing;
-  try { [colour, pencil] = await Promise.all([image('map-colour'), image('map-pencil')]); } catch { return drawDiagram(ui, map, run, marks); }
+  try { [colour, pencil] = await Promise.all([image('map-colour'), image('map-pencil')]); } catch { return ticket === drawing && !ui.map.hidden ? drawDiagram(ui, map, run, marks) : undefined; }
   // Closed while the pictures came, or opened again since: this drawing is not wanted any more.
   if (ticket !== drawing || ui.map.hidden) return;
   const canvas = ui['map-art'], box = canvas.parentElement, dpr = Math.min(2, devicePixelRatio || 1);
@@ -80,8 +79,11 @@ export async function openMap(ui, map, run, marks = []) {
     height: box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) };
   if (sheet.width < 10 || sheet.height < 10) return;
   const ratio = colour.width / colour.height;
+  // An upright phone: the map fills the height and is moved with a thumb, opening on Tavi's mark.
+  const upright = sheet.height > sheet.width;
   let w = sheet.width, h = w / ratio;
-  if (h > sheet.height) { h = sheet.height; w = h * ratio; }
+  if (upright || h > sheet.height) { h = sheet.height; w = h * ratio; }
+  box.classList.toggle('pan', upright);
   canvas.style.width = `${w}px`;
   canvas.style.height = `${h}px`;
   const W = canvas.width = Math.round(w * dpr), H = canvas.height = Math.round(h * dpr);
@@ -168,6 +170,10 @@ export async function openMap(ui, map, run, marks = []) {
     ctx.fillStyle = 'rgba(58, 40, 28, .95)';
     ctx.beginPath(); ctx.arc(tx, ty - 8 * dpr, 2.5 * dpr, 0, Math.PI * 2); ctx.fill();
   }
+  if (upright && here) {
+    const [u] = here.to(run.hero.x, run.hero.z);
+    box.scrollLeft = Math.max(0, u * w - box.clientWidth / 2);
+  } else box.scrollLeft = 0;
   const drawn = Object.entries(shares).filter(([, s]) => s.seen >= s.all * .33).map(([p]) => NAMES[p]);
   ui['map-words'].textContent = `Tavi's map of the island.${drawn.length ? ` Drawn so far: ${drawn.join(', ')}.` : ' Nothing drawn yet.'}`;
 }

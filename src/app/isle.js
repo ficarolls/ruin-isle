@@ -38,10 +38,10 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     dirty = false;
     wroteAt = now();
     // What lasts now, not at the last mark: a gift chosen a moment ago is in it.
-    if (current?.level === 'isle' && current.status !== 'down') save.game = keepIsle(current);
+    if (current?.level === 'isle') save.game = keepIsle(current);
     const where = storage();
     if (!where) return;
-    writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said });
+    writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said, owed: talk.owed() });
   };
   const learn = name => { if (!taught.has(name)) { taught.add(name); mark(); } pending = pending.filter(n => n !== name); };
   const teach = name => { if (ISLE_LESSONS.includes(name) && !taught.has(name) && !pending.includes(name)) pending.push(name); };
@@ -97,6 +97,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       ui['fall-card'].hidden = true;
       pots = 0; cloakAt = null; glided = false; foes = run.enemies.length; still = 0; highIn = new Set(); pending = [];
       save.game ??= keepIsle(run);
+      // What was won but not yet tried is taught again after a reload.
+      for (const [name, has] of [...Object.entries(run.powers ?? {}), ...Object.entries(run.arts ?? {})]) if (has) teach(name);
+      // Story lines owed when the page closed are said again (Flick's revelation, the reconciliation).
+      for (const id of save.owed ?? []) talk.say(id, now(), { only: true });
+      save.owed = [];
       setTimeout(preload, 4000);
     },
     /** New Game: the save is erased whole. */
@@ -114,7 +119,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       for (const e of events) {
         watch.event(e, run);
         switch (e.type) {
-          case 'save': case 'card': case 'topple': case 'hunt': mark(); break;
+          case 'save': case 'card': case 'hunt': mark(); break;
           case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run) }); break;
           case 'down': {
             const id = watch.name(e, run, save.book);
@@ -130,7 +135,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
             mark();
             if ((e.kind === 'pot' || e.kind === 'crate') && ++pots % 10 === 0) notice('pots', run);
             break;
-          case 'topple': if (e.kind === 'tree') notice('timber', run); break;
+          case 'topple': mark(); if (e.kind === 'tree') notice('timber', run); break;
           case 'hurt':
             if (e.by === 'goat') notice('goat', run);
             else if (run.hero.hearts === 1 && run.hero.maxHearts > 2) notice('low', run);

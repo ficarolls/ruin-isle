@@ -72,8 +72,8 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
      * A story line by id (a place's `say { line }`), with the lines that follow it. While Flick keeps silent (`quiet`)
      * his own lines are left out; the others are said. Story lines once queued are always said.
      */
-    say(id, now, { quiet = false } = {}) {
-      const lines = exchangeOf(id).filter(line => !quiet || line.who !== 'flick');
+    say(id, now, { quiet = false, only = false } = {}) {
+      const lines = (only ? exchangeOf(id).slice(0, 1) : exchangeOf(id)).filter(line => !quiet || line.who !== 'flick');
       if (!lines.length) return false;
       queue.push(...lines.map(line => ({ ...line, at: now })));
       return true;
@@ -133,6 +133,8 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
       current = null;
       drop(entry => !story || entry.weight === 'banter');
     },
+    /** The story lines not yet heard to their end, in order: what a save keeps so a reload says them. */
+    owed() { return [...(current?.weight === 'story' ? [current] : []), ...queue.filter(e => e.weight === 'story')].map(e => e.id); },
     get current() { return current; },
     get waiting() { return queue.length; }
   };

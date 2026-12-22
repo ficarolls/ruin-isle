@@ -234,8 +234,8 @@ export function talePhase(run, events) {
       case 'part':
         // The hunt is owed after M2 and begins when the hero leaves the part of the second fire, in any way.
         if (tale.hunt === 'pending' && e.from === tale.huntFrom) startHunt(run, events);
-        // A fight not finished is forgotten when the hero leaves its part (build.md 3).
-        if (tale.entry?.part === e.from) tale.entry = null;
+        // A fight not finished is forgotten when the hero leaves its part (build.md 3); its help waits for its return.
+        if (tale.entry?.part === e.from) { tale.entry = null; tale.offer = null; helpFor(run, null); }
         break;
     }
   }
@@ -396,6 +396,8 @@ export function initIsle(run) {
 /** A loaded isle: called by `createRun` before the hero is placed, so he stands at the anchor of his part. */
 export function restoreIsle(run, saved) {
   run.part = saved.part;
+  // The world first: an anchor may stand on a felled tree.
+  toyRestore(run, saved.world);
   for (const [name, p] of Object.entries(saved.parts)) {
     // A kept anchor stands again only on what still holds it, fixed for good (build.md 6).
     const level = levelOf(run), a = p.anchor, under = a && level.floor?.(a.x, a.z, a.y, run);
@@ -417,5 +419,4 @@ export function restoreIsle(run, saved) {
   run.help = false;
   // The hunt survives a reload and starts again at its start.
   run.tale.restart = run.tale.hunt === 'active';
-  toyRestore(run, saved.world);
 }

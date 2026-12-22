@@ -159,3 +159,13 @@ test('every line of Flick has a mood for his face; nobody else has one', async (
   talk.say('huntMean', 1);
   for (let t = 0; t < 10; t += .1) { const now = talk.tick(t); if (now?.who === 'tavi') { assert.equal(now.mood, undefined); break; } }
 });
+
+test('story lines not heard to their end are owed, and said again alone', () => {
+  const talk = createTalk();
+  talk.say('m3Tavi', 0);
+  talk.tick(0);
+  assert.deepEqual(talk.owed(), ['m3Tavi', 'm3Know', 'm3Quiet']);
+  const again = createTalk();
+  for (const id of talk.owed()) again.say(id, 0, { only: true });
+  assert.equal(again.waiting, 3);
+});

@@ -350,7 +350,9 @@ body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; 
 
 @media (max-width: 640px) and (orientation: portrait) {
   /* One page at a time, turned by a thumb: half of the same journal, stretched a little taller. */
-  #map .sheet { height: auto; aspect-ratio: 16 / 10; }
+  /* Upright: the sheet fills the height; the drawing is wider and moves under a thumb. */
+  #map .sheet.pan { place-items: center start; overflow-x: auto; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; }
+  #map .sheet.pan::-webkit-scrollbar { display: none; }
   #book .spread { grid-template-columns: 1fr; width: 96vw; height: min(calc(100dvh - 190px), 175vw); aspect-ratio: auto;
     background-size: 200% 100%; padding: 9% 13% 15% 14%; }
   #book[data-view="page"] .spread { background-position: left center; }

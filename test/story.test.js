@@ -387,3 +387,16 @@ test('after review: reading the save changes nothing in the run', () => {
   keepIsle(a);
   assert.equal(JSON.stringify(a), JSON.stringify(b));
 });
+
+test('after the second review: help ends on leaving its fight, and comes back with it', () => {
+  const run = fresh();
+  found(run);
+  run.tale.fights.trial = { defeats: 5, offerAt: 4, help: true };
+  const events = [];
+  addGuardian(run, 'trial', { x: run.hero.x, z: run.hero.z - 6 }, events);
+  tick(run, events);
+  assert.equal(run.help, true);
+  goTo(run, 'hearth');
+  assert.equal(run.help, false);
+  assert.equal(run.tale.fights.trial.help, true, 'kept for its return');
+});
