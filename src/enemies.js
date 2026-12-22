@@ -279,7 +279,7 @@ function closeReach(run, e) {
 }
 
 /** The blow a shade strikes now: chosen by the run's seed among those that fit, not the last one if another fits. */
-function crowdPick(run, e) {
+export function crowdPick(run, e) {
   let names = crowdChoices(run, e);
   if (names.length > 1) names = names.filter(name => name !== e.last);
   const order = Math.floor(seeded(run.seed, CROWD_SALT ^ (e.id * 7919 + e.casts))() * names.length);

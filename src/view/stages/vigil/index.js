@@ -102,7 +102,11 @@ const camera = {
     frame.wide = run.stepName === 'horde' ? 1 : 0;
     return frame;
   },
-  room(x, z, dx, dz, far) { return far; },
+  // The eye stays inside the balustrade: beyond it there is only the drop to the clouds.
+  room(x, z, dx, dz, far) {
+    for (let s = .3; s < far; s += .3) if (land.walk(x + dx * s, z + dz * s) > .9) return s;
+    return far;
+  },
   clip(pivot, direction, length) {
     for (let s = .15; s < length + .15; s += .15) {
       const at = Math.min(s, length), py = pivot.y + direction.y * at;

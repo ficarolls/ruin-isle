@@ -131,3 +131,16 @@ test('a whole wave burned at once fits the shared particle pool', () => {
   const used = effects.bits.all.length;
   assert.ok(used > 0 && used <= 420 * .7, `${used} of 420 particles`);
 });
+
+test('warnings are drawn on the ground of the meadow, and nowhere on the vigil\'s', () => {
+  for (const [level, step_, shown] of [['meadow', 'grass', true], ['vigil', 'horde', false]]) {
+    const effects = makeEffects();
+    effects.place({ ground: () => 0 });
+    const run = createRun({ level, step: step_, seed: 2 });
+    run.marks = [{ kind: 'circle', x: run.hero.x, z: run.hero.z, r: 1, total: 50, t: 10, due: run.tick + 40, id: 999, fx: 0, fz: 1 }];
+    const camera = new THREE.PerspectiveCamera();
+    effects.update(run, { mix: 1, hero: run.hero, dt: 1 / 60, tall: 800, camera, real: 1 / 60, time: 0, tier: { index: 0 } });
+    const marks = effects.group.children.filter(o => o.isMesh && o.material?.uniforms?.uKind);
+    assert.equal(marks.some(m => m.visible), shown, level);
+  }
+});

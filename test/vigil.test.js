@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFlow, next } from '../src/app/flow.js';
-import { addEnemy, crowdEscape, radians } from '../src/enemies.js';
+import { addEnemy, crowdBlow, crowdChoices, crowdEscape, crowdPick, radians } from '../src/enemies.js';
+import { playFight } from '../src/lab/fights.js';
 import { checkpoint, createRun, step } from '../src/sim.js';
 import { commitSave } from '../src/app/save.js';
 import { TUNING } from '../src/tuning.js';
@@ -145,4 +146,113 @@ test('a run at every step goes on the same after JSON, and its story is whole', 
     }
     assert.deepEqual(copy, run);
   }
+});
+
+// ---------------------------------------------------------------- six blows (decision 17 of the last-keeper design)
+
+const BLOWS = { husk: ['claw', 'flurry', 'pounce'], soldier: ['cleave', 'thrust', 'spin'] };
+
+function lone(type, gap, tuning = TUNING) {
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 3, tuning });
+  run.enemies = [];
+  run.story.waveEnd = 1e9;
+  placeHero(run, 0, 2);
+  const e = addEnemy(run, type, { x: 0, z: 2 - gap }, 'move', []);
+  return { run, e };
+}
+
+test('every blow of both shades is struck in its own fight, and the inspector finds nothing', () => {
+  for (const [type, names] of Object.entries(BLOWS)) for (const name of names) {
+    const result = playFight(`${type}-${name}`, 'careful', 1);
+    assert.ok(result.seen[`${type}:${name}`], `${type} never struck ${name}`);
+    assert.deepEqual(result.faults, []);
+  }
+});
+
+test('the blows are chosen by distance: from afar a husk leaps, near it claws', () => {
+  const far = lone('husk', 4), near = lone('husk', 1.2), soldier = lone('soldier', 3.5);
+  assert.deepEqual(crowdChoices(far.run, far.e), ['pounce']);
+  assert.deepEqual(crowdChoices(near.run, near.e).sort(), ['claw', 'flurry']);
+  assert.deepEqual(crowdChoices(soldier.run, soldier.e), ['thrust']);
+  assert.deepEqual(crowdChoices(near.run, near.e, 2.3), [], 'between the bands it closes in');
+});
+
+test('a shade does not strike the same blow twice running while another fits', () => {
+  const { run, e } = lone('husk', 1.2);
+  for (let casts = 0; casts < 30; casts++) {
+    Object.assign(e, { last: 'claw', casts });
+    assert.equal(crowdPick(run, e).name, 'flurry');
+  }
+  // Only one fits: then it may repeat.
+  const far = lone('husk', 4);
+  far.e.last = 'pounce';
+  assert.equal(crowdPick(far.run, far.e).name, 'pounce');
+});
+
+test('a flurry is one hit: its second swing lands only if the first missed', () => {
+  const only = { ...TUNING, husk: { ...TUNING.husk, attacks: { flurry: TUNING.husk.attacks.flurry } } };
+  const { run, e } = lone('husk', 1.2, only);
+  let tell;
+  for (let t = 0; t < 120 && !tell; t++) tell = step(run, idle).find(ev => ev.type === 'tell');
+  const marks = run.marks.filter(m => m.enemyId === e.id).sort((a, b) => a.due - b.due);
+  assert.equal(marks.length, 2);
+  // Stand in the second swing's fan only.
+  const way = marks[1], spot = { x: e.x + way.fx * 1.2 + way.fz * .45, z: e.z + way.fz * 1.2 - way.fx * .45 };
+  const inFirst = (() => { const m = marks[0], dx = spot.x - m.x, dz = spot.z - m.z; return Math.acos((dx * m.fx + dz * m.fz) / Math.hypot(dx, dz)) <= m.half; })();
+  placeHero(run, inFirst ? e.x + way.fx * 1.2 - way.fz * .45 : spot.x, inFirst ? e.z + way.fz * 1.2 + way.fx * .45 : spot.z);
+  const hurts = [];
+  for (let t = 0; t < 90; t++) {
+    run.hero.x = run.hero.px; run.hero.z = run.hero.pz;
+    for (const ev of step(run, idle)) if (ev.type === 'hurt') hurts.push(run.tick);
+  }
+  assert.deepEqual(hurts, [marks[1].due]);
+});
+
+test('a leap lands on a spot fixed at its start that no other shade lands on or stands in', () => {
+  const { run, e } = lone('husk', 4);
+  const blow = crowdBlow(run, e, 'pounce');
+  assert.ok(blow?.to);
+  const other = addEnemy(run, 'husk', { x: 6, z: 6 }, 'move', []);
+  other.to = { ...blow.to };
+  assert.equal(crowdBlow(run, e, 'pounce'), null, 'another shade lands there');
+  other.to = null;
+  Object.assign(other, { x: blow.to.x, z: blow.to.z });
+  assert.equal(crowdBlow(run, e, 'pounce'), null, 'another shade stands there');
+});
+
+test('every swing of one shade keeps 24 ticks from the swings of another', () => {
+  for (const seed of [1, 2, 3]) {
+    const run = createRun({ level: 'vigil', step: 'horde', seed });
+    startWave(run, 3);
+    let last = null;
+    for (let t = 0; t < 2000; t++) for (const ev of step(run, idle)) if (ev.type === 'strike') {
+      if (last && last.id !== ev.id) assert.ok(run.tick - last.tick >= TUNING.enemy.gap, `seed ${seed}: ${run.tick - last.tick} ticks`);
+      last = { id: ev.id, tick: run.tick };
+    }
+  }
+});
+
+test('harm goes by weight: a soldier\'s cleave throws farther and takes more of the Dawn than a husk\'s claw', () => {
+  const measure = (type, name) => {
+    const only = { ...TUNING, [type]: { ...TUNING[type], attacks: { [name]: TUNING[type].attacks[name] } } };
+    const { run } = lone(type, 1.2, only);
+    run.story.charge = 1;
+    for (let t = 0; t < 200; t++) {
+      const before = { x: run.hero.x, z: run.hero.z };
+      const hurt = step(run, idle).find(ev => ev.type === 'hurt');
+      if (hurt) return { moved: Math.hypot(run.hero.x - before.x, run.hero.z - before.z), lost: 1 - run.story.charge, harm: hurt.harm, still: run.hero.still - run.tick };
+    }
+    assert.fail(`${type} ${name} never hurt`);
+  };
+  const claw = measure('husk', 'claw'), cleave = measure('soldier', 'cleave');
+  assert.equal(claw.harm, 'light');
+  assert.equal(cleave.harm, 'heavy');
+  assert.ok(cleave.moved > claw.moved + 1, `${cleave.moved} against ${claw.moved}`);
+  assert.ok(Math.abs(claw.lost - 1 / 14) < 1e-9 && Math.abs(cleave.lost - 4 / 14) < 1e-9);
+  assert.ok(cleave.still > claw.still);
+  // The charge never goes below nothing, and the third wave fills it.
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
+  run.story.charge = .02;
+  startWave(run, 3);
+  assert.equal(run.story.charge, 1);
 });
