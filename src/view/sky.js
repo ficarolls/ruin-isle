@@ -122,7 +122,7 @@ float heads(vec2 p, float n) {
 float dens(vec2 p) {
   float r = length(p), l = log(max(r, .02)), a = atan(p.y, p.x) / 6.28318 + .5;
   vec2 q = vec2(a * 12. + l * 2., l * 12. / 6.28318);
-  float lumps = heads(q, 12.) * .6 + heads(q * 2. + vec2(0., 3.7), 24.) * .28 + heads(q * 4. + vec2(0., 1.3), 48.) * .12;
+  float lumps = heads(q, 12.) * .55 + heads(q * 2. + vec2(0., 3.7), 24.) * .25 + heads(q * 4. + vec2(0., 1.3), 48.) * .13 + heads(q * 8. + vec2(0., 5.1), 96.) * .07;
   float hole = smoothstep(uShape.x, uShape.x + .14, r + (lumps - .5) * .1);
   return (lumps - .42 + smoothstep(.95, .45, r) * .16) * hole;
 }
@@ -133,7 +133,8 @@ void main() {
   float inner = dens(p * .97);
   float rim = 1. - smoothstep(uShape.x, uShape.x + .28, r);
   float edge = clamp((d - inner) * 5., 0., 1.) * (.12 + .88 * rim) + smoothstep(.05, .35, d) * rim * .3;
-  float a1 = smoothstep(.0, .22, d) * smoothstep(1., .62, r);
+  // Cloud has an edge: the masses end in a short soft rim, not a long smear.
+  float a1 = smoothstep(.03, .13, d) * smoothstep(1., .62, r);
   vec3 c = mix(uDark, uMid, smoothstep(.05, .5, d) * (.25 + .75 * rim));
   c = mix(c, uLit, clamp(edge, 0., 1.));
   c += uRim * smoothstep(.0, .25, d) * smoothstep(.6, .1, d) * rim * .4;
