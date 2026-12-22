@@ -9,7 +9,7 @@ import pathlib
 import sys
 
 import bpy
-from mathutils import noise
+from mathutils import Matrix, noise
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -336,35 +336,110 @@ s.block(0, -.6, 0, 1.6, 2.7, 1.05, cuts=3, bevel=.22, rough=.18, roll=-.09)
 s.done()
 
 # ---------------------------------------------------------------- the temple, about 28 units high, origin at its foot
-WINGS = [(math.tau * i / 3 + math.pi / 3, (27, 22, 24)[i]) for i in range(3)]
+# The vigil's temple (tools/vigil.py) as the boy sees it from the shore: its sizes, in vigil metres, times K. It is never
+# nearer than about 150 m, so it keeps the shape and drops the carving: whole walls, no arches, no wall courses.
+# Dark now: its slits and door are unlit stone. light0 and light1 burn in the towers' lanterns, light2 in the round
+# window; ruins.js sets a fourth on the highest point near the middle, the top of the dome.
+K, P = .65, 5                   # vigil metres to temple units; the top of the court the temple stands on
+COURT, STAIR = 3.5, 6           # the court in front of the face and the stair down from it, in temple units
+BACK = 24                       # a low terrace behind the dome keeps the dome in the middle of the box ruins.js measures
+ZF = (BACK - COURT - STAIR) / 2  # the face: the box runs from ZF + COURT + STAIR to ZF - BACK, centred on the origin
+# ruins.js turns the hill by .25; the shore, the start and the court lie at -.09 from the temple. The face looks at them.
+FACE = -.09 - .25
+
+
+def vigil(x, y, z):
+    """Vigil metres from the middle of the door's foot to temple units."""
+    return x * K, P + y * K, ZF + z * K
+
+
+def stone(x, y, z, w, h, d, tint=.5, bevel=.08, yaw=0.):
+    s.block(*vigil(x, y, z), w * K, h * K, d * K, yaw=yaw, bevel=bevel * K, rough=.02, tint=tint)
+
+
+def drum(x, y, z, r, h, sides=12, top=None, tint=.5):
+    s.drum(*vigil(x, y, z), r * K, h * K, sides, top=None if top is None else top * K, bevel=.06, rough=.01, tint=tint)
+
+
+def turned(x, y, z):
+    return x * math.cos(FACE) + z * math.sin(FACE), y, -x * math.sin(FACE) + z * math.cos(FACE)
+
+
 s = Stone('temple')
-for k in range(5):
-    r = 15 - k * 1.7
-    for i in range(20):
-        a = math.tau * (i + k * .5) / 20
-        s.block(math.sin(a) * (r - .9), k * 1.0 - 1, math.cos(a) * (r - .9), math.tau * r / 20 - .1, 2.0, 2.0, yaw=a, bevel=.15, rough=.08)
-for i in range(12):
-    a = math.tau * (i + .5) / 12
-    x, z = math.sin(a) * 6.3, math.cos(a) * 6.3
-    s.drum(x, 4.8, z, .62, 6.4, 10, top=.52)
-    s.block(x, 11.1, z, 1.5, .6, 1.5, yaw=a, bevel=.1)
-    s.block(x, 11.7, z, 3.35, 1.0, 1.8, yaw=a, bevel=.12)
-for i in range(1, 14):
-    a = math.tau * i / 14
-    s.block(math.sin(a) * 4.3, 4.8, math.cos(a) * 4.3, 1.96, 6.6, .9, yaw=a, bevel=.1)
-for r, h, y in ((5.6, .9, 12.5), (5.0, 1.1, 13.4), (3.9, 1.1, 14.5), (2.4, .9, 15.6)):
-    s.drum(0, y, 0, r, h, 18, top=r - .55, bevel=.15, rough=.05)
-for a, top in WINGS:                                           # three horns, each holds a light
-    path = [(11.4 - 4.0 * (k / 12) ** 2.2, -1 + (top + 1.2) * k / 12, 1.75 - 1.25 * (k / 12) ** .8) for k in range(13)]
-    s.tube([(math.sin(a) * r, y, math.cos(a) * r) for r, y, _ in path], [w for _, _, w in path], 7, tint=.6, rough=.06)
-    for k in (2, 5, 8, 11):
-        r, y, w = path[k]
-        s.drum(math.sin(a) * r, y - .35, math.cos(a) * r, w * 1.18, .7, 10, bevel=.12, tint=.9)
+# The court and its stair: two tiers under everything, the stair down the middle in front.
+front, back = ZF + COURT, ZF - BACK
+s.block(0, -1, (front + back) / 2, 31.5, P, front - back + 1.4, bevel=.2, rough=.03, tint=.35)
+s.block(0, P - 1, (front + back) / 2 - .3, 30, 1, front - back, bevel=.12, rough=.02, tint=.55)
+for i in range(6):
+    s.block(0, -1, front + (i + 1) * STAIR / 12, 5 * K * 2, P + 1 - (i + 1) * (P + 1) / 7, (i + 1) * STAIR / 6, bevel=.06, rough=.01, tint=.6 + i % 2 * .1)
+# The face round the door: a plinth, the wall, two bands, buttresses with slits between them.
+for side in (-1, 1):
+    x_in, x_out = side * 3.9, side * 9
+    stone((x_in + x_out) / 2, 0, .4, 5.5, 1.05, 1.8, tint=.45)
+    stone((x_in + x_out) / 2, 0, -1, 5.1, 15, 2.2, tint=.6)
+    for band in (5.6, 10.8):
+        stone((x_in + x_out) / 2, band, .25, 5.1, .5, .5, tint=.85)
+    for k in range(2):
+        x = side * (4.6 + k * 3.6)
+        stone(x, 0, .3, 1.4, 13.2 - k * 1.8, 1.6, tint=.5, bevel=.14)
+        stone(x, 13.2 - k * 1.8, .3, 1.8, .5, 2, tint=.85)
+    stone(side * 6.4, 3.2, -.02, .7, 5.4, .3, tint=0, bevel=0)
+# The door: three frames stepping back into the wall, the dark inside; the round window over them.
+for k in range(3):
+    w, h = 5 + 2.6 - k * .9, 8.4 + 1.2 - k * .45
+    for side in (-1, 1):
+        stone(side * (w / 2 - .35), 0, .6 - k * .7, .7, h, .75, tint=.75 - k * .15)
+    stone(0, h, .6 - k * .7, w + .2, .7, .75, tint=.8 - k * .15)
+stone(0, 0, -2.4, 5.4, 8.6, .3, tint=0, bevel=0)
+stone(0, 10.3, -.6, 11.4, 6.4, 1.2, tint=.5)
+WINDOW = vigil(0, 13.6, .05)
+s.ring(WINDOW, (0, 0, 1), 2.1 * K, 2.7 * K, .35 * K, n=16, glow=0, tint=.85)
+s.ring(vigil(0, 13.6, -.2), (0, 0, 1), 0, 2.1 * K, .05, n=16, glow=0, tint=0)
+stone(0, 15, -1, 19.5, 1.1, 2.8, tint=.8, bevel=.14)
+stone(0, 16.1, -1.6, 12, 3.4, 2.2, tint=.5)
+stone(0, 19.5, -1.6, 13, .7, 2.6, tint=.8)
+# The arcades: lower wings set back on each side, dark between their piers.
+for side in (-1, 1):
+    for k in range(5):
+        stone(side * (9.25 + k * 3.4 - (k == 4) * .35), 0, -3, .9, 7.4, 1.6, tint=.5)
+    stone(side * 16.1, 0, -3.9, 12.6, 5.9, .3, tint=0, bevel=0)
+    stone(side * 16.1, 5.9, -3, 13.4, 1.5, 1.6, tint=.55)
+    stone(side * 16.6, 7.4, -3, 13, .6, 2.2, tint=.8)
+    stone(side * 16.6, 8, -4.6, 12.6, 2.4, 4, tint=.4)
+    stone(side * 16.6, 0, -6.2, 12.6, 8, 3.2, tint=.35)
+# The towers: drums with dark slits, an open lantern on top that holds a light, a spire.
+TOWERS = []
+for side in (-1, 1):
+    tx, tz = side * 11.6, -7
+    drum(tx, 0, tz, 3.2, 2, 14, tint=.3)
+    drum(tx, 2, tz, 2.7, 22, 14, top=2.35, tint=.4)
+    for lvl in (6, 12.5, 19):
+        stone(tx, lvl, tz + 2.4, .55, 3.2, .3, tint=0, bevel=0)
+    drum(tx, 24, tz, 2.9, .8, 14, tint=.8)
+    for k in range(4):          # the lantern: four posts, open between them
+        a = math.tau * k / 4 + math.pi / 4
+        stone(tx + math.sin(a) * 1.75, 24.8, tz + math.cos(a) * 1.75, .9, 4.2, .9, yaw=a, tint=.5)
+    drum(tx, 24.6, tz, 1.4, .3, 10, tint=.3)
+    drum(tx, 29, tz, 2.5, .5, 12, tint=.8)
+    drum(tx, 29.5, tz, 1.25, 4.4, 8, top=.05, tint=.6)
+    TOWERS.append(vigil(tx, 26.9, tz))
+# The hall behind and its dome.
+stone(0, 0, -14, 22, 18, 16, tint=.35, bevel=.16)
+drum(0, 18, -15, 9.6, 6, 20, tint=.4)
+drum(0, 24, -15, 10.1, .8, 20, tint=.8)
+rows = [math.radians(a) for a in (0, 22, 42, 58, 70, 80)]
+s.tube([vigil(0, 24.8 + 8.8 * math.sin(a), -15) for a in rows], [8.8 * K * math.cos(a) for a in rows], 20, tint=.5, rough=.02)
+drum(0, 32.8, -15, 1.5, 3, 10, tint=.8)
+rotate = Matrix.Rotation(FACE, 4, 'Z')
+for v in s.bm.verts:
+    v.co = rotate @ v.co
 s.done()
-for i, (a, top) in enumerate(WINGS):
-    place = (math.sin(a) * 7.2, top + 1.9, math.cos(a) * 7.2)
+for i, (place, flat) in enumerate(((TOWERS[0], 1), (TOWERS[1], 1), (vigil(0, 13.6, .5), .35))):
+    place = turned(*place)
     s = Stone(f'light{i}', place)
     s.ball(*place, 1.0, 2)
+    for v in s.bm.verts:        # the window's light is a lens in it, not a ball out of the wall
+        v.co = at(*place) + Matrix.Rotation(FACE, 3, 'Z') @ Matrix.Diagonal((1, flat, 1)) @ Matrix.Rotation(-FACE, 3, 'Z') @ (v.co - at(*place))
     s.done()
 
 # ---------------------------------------------------------------- ambient occlusion into the vertex colours
