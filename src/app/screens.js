@@ -1,3 +1,5 @@
+import { inPrologue } from './flow.js';
+
 const keys = (...names) => names.map(name => `<kbd>${name}</kbd>`).join('');
 
 // Shared by the controls list and the lessons.
@@ -70,7 +72,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       text(ui.loading, failed ? 'The island could not be loaded.' : 'The night is coming…');
     }
     hidden(ui['loading-retry'], state !== 'loading' || !failed);
-    hidden(ui['skip-intro'], flow.level !== 'temple');
+    hidden(ui['skip-intro'], !inPrologue(flow));
     hidden(ui['to-menu'], flow.level !== 'meadow');
     hidden(ui.hud, !playing && !flow.stack.some(s => ['playing', 'prologue', 'choosing'].includes(s)) && state !== 'choosing');
     inert(ui.hud, !playing || ending);

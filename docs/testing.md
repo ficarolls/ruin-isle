@@ -109,6 +109,7 @@
 | Уроки: по одному, бег на лестнице, уворот и меч в первом бою, повтор, луг не повторяет пролог, цифры | `lessons.test.js`; замедление на первом предупреждении: `sim-temple.test.js` «a new game's first warning slows time…», «the taught blow itself gives time back…»; в браузере руками: `tools/play.py start --fresh` |
 | Четыре огня | `sim-temple.test.js`: «a careful player and a clumsy one…» |
 | Пролог от лестницы до моря | `sim-temple.test.js`; `fights`: уровень `temple`; `check.py temple ftue` |
+| Толпа `vigil`: три волны, мелкие и солдаты | `vigil.test.js`: 12, 18, 24 тени; мелкая падает от одного удара горящим мечом, солдат от всей связки; бьют не больше двух, остальные кружат; герой у края в кольце тел не получает удара без выхода; `idle` проходит волны (чаши сжигают остаток через 40 с); забег на каждом шаге совпадает после JSON. `fights`: `horde-wave-1`, `horde-wave-2`, `horde-wave-3`, `horde-edge`. Целое место `vigil` (`unfinished`) `npm run fights` не гоняет, пока его не назовут: `--fight vigil` |
 | Подъём по лестнице пальцем | `check.py temple_touch` |
 | Сохранения | `sim-levels.test.js`; `sim-temple.test.js`: «each temple step survives JSON…»; `save.test.js`: «the save round-trips and broken values count as none»; `check.py ftue second pause` |
 | Запись игры | `lab.test.js`: «a recording replays tick for tick» |

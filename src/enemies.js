@@ -67,6 +67,7 @@ export function addEnemy(run, type, point, initial, events, { leashed = false, h
   state(e, initial, initial === 'wake' ? wake : initial === 'spawn' ? run.tuning.enemy.spawn : 0);
   if (type === 'warden') Object.assign(e, { move: 'slam', moveIndex: 0 });
   if (type === 'shadow') Object.assign(e, newShadow());
+  if (run.tuning[type].crowd) Object.assign(e, crowdOf(run, e));
   run.enemies.push(e);
   if (initial === 'spawn') events.push({ type: 'spawn', ...eventEnemy(e), ...position(e) });
   return e;
@@ -101,7 +102,7 @@ export function damage(run, e, amount, events, fire) {
 }
 
 export function flinch(run, e, fx, fz, events) {
-  if (!['blob', 'raider', 'shade'].includes(e.type) || run.tick < e.flinchAt ||
+  if (!['blob', 'raider', 'shade', 'husk', 'soldier'].includes(e.type) || run.tick < e.flinchAt ||
     e.state === 'tell' && e.protectedTell) return;
   const { flinch, flinchGap, push } = run.tuning.enemy;
   if (e.state === 'tell') e.protectedTell = true;
@@ -179,6 +180,66 @@ function hasEscape(run, marks, reaction = 34, roll = false) {
   return false;
 }
 
+/**
+ * The crowd's exit: walking away after the reaction time must clear this blow and every other one still to land,
+ * round the bodies of the crowd and along the balustrade.
+ */
+export function crowdEscape(run, marks, reaction = 34) {
+  const { hero, tuning } = run, radius = tuning.hero.radius, ground = groundOf(run);
+  const blows = [...marks.map(mark => ({ mark, at: mark.total })),
+    ...run.marks.filter(mark => !mark.done && mark.due - run.tick >= reaction).map(mark => ({ mark, at: mark.due - run.tick }))];
+  if (!blows.some(({ mark }) => touches(mark, hero, radius))) return true;
+  const solids = [...run.solids, ...run.enemies.filter(body).map(e => ({ ...position(e), r: e.radius }))];
+  const last = Math.max(...blows.map(blow => blow.at)) - reaction;
+  for (let i = 0; i < 16; i++) {
+    const point = position(hero), angle = i * Math.PI / 8;
+    let clear = true;
+    for (let tick = 0; tick <= last && clear; tick++) {
+      if (tick) {
+        const speed = tuning.hero.speed / 60 * Math.min((tick - .5) / tuning.hero.ramp, 1);
+        ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
+        if (ground.hole(point.x, point.z, run)) clear = false;
+      }
+      for (const { mark, at } of blows) if (at - reaction === tick && touches(mark, point, radius)) clear = false;
+    }
+    if (clear) return true;
+  }
+  return false;
+}
+
+/** Where a shade of the crowd circles: its own distance in the ring and its own way round. */
+function crowdOf(run, e) {
+  const [near, far] = run.tuning[e.type].ring;
+  return { ring: near + (far - near) * ((e.id * .618034) % 1), side: e.id % 2 ? 1 : -1, circling: false };
+}
+
+/** Strikers are the nearest shades, two at most with those already striking; the rest keep their ring. */
+function strikers(run) {
+  const crowd = run.enemies.filter(e => e.ring !== undefined && body(e));
+  const slots = 2 - crowd.filter(e => e.state === 'tell' || e.state === 'strike').length;
+  return new Set(crowd.filter(e => e.state !== 'tell' && e.state !== 'strike')
+    .sort((a, b) => distance(a, run.hero) - distance(b, run.hero) || a.id - b.id).slice(0, Math.max(0, slots)));
+}
+
+function circle(run, e, gap) {
+  const speed = run.tuning[e.type].speed * .6 / 60, toward = Math.max(-1, Math.min(1, gap - e.ring));
+  let dx = e.fx * toward + e.fz * e.side * .9, dz = e.fz * toward - e.fx * e.side * .9;
+  // It steps round the others instead of into them.
+  for (const other of run.enemies) {
+    if (other === e || !body(other)) continue;
+    const ox = e.x - other.x, oz = e.z - other.z, apart = Math.hypot(ox, oz), room = e.radius + other.radius + .3;
+    if (apart < room && apart > 1e-6) {
+      dx += ox / apart * 2 * (1 - apart / room);
+      dz += oz / apart * 2 * (1 - apart / room);
+    }
+  }
+  const length = Math.hypot(dx, dz) || 1;
+  moveEnemy(run, e, dx / length * speed, dz / length * speed);
+  // A wall or the balustrade turns it round.
+  if (e.hit) e.side = -e.side;
+  e.circling = true;
+}
+
 function reserve(run, requests, events) {
   const gap = run.tuning.enemy.gap;
   const reserved = run.enemies.filter(e => e.impact !== null);
@@ -189,7 +250,8 @@ function reserve(run, requests, events) {
     const marks = warning(run, e), impact = run.tick + marks[0].total;
     if (impact - run.lastImpact < gap || reserved.some(other => Math.abs(other.impact - impact) < gap)) continue;
     const shadow = e.type === 'shadow';
-    if (!marks[0].low && !marks[0].forced && !hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow)) {
+    const free = e.ring !== undefined ? crowdEscape(run, marks) : hasEscape(run, marks, shadow ? run.tuning.shadow.reaction : undefined, shadow);
+    if (!marks[0].low && !marks[0].forced && !free) {
       e.avoidUntil = run.tick + 18;
       if (shadow) refused(e);
       continue;
@@ -209,7 +271,7 @@ function reserve(run, requests, events) {
 
 export function moveEnemies(run, events) {
   run.marks = run.marks.filter(mark => !mark.done);
-  const requests = [];
+  const requests = [], striking = run.enemies.some(e => e.ring !== undefined) ? strikers(run) : null;
   for (const e of run.enemies) {
     Object.assign(e, { px: e.x, pz: e.z });
     e.stateTick++;
@@ -229,6 +291,7 @@ export function moveEnemies(run, events) {
       }
     }
     if (e.type === 'shadow' && e.state === 'tell') travel(run, e);
+    if (e.ring !== undefined) e.circling = false;
     if (e.state !== 'move') continue;
     if (e.type === 'warden') e.move = ['slam', 'sweep', 'stones'][e.moveIndex];
     const gap = distance(e, run.hero);
@@ -240,6 +303,12 @@ export function moveEnemies(run, events) {
         requests.push(e);
       } else e.request = null;
       if (speed) moveEnemy(run, e, (side ? e.fz * side * .8 + e.fx * .3 : e.fx) * pace, (side ? -e.fx * side * .8 + e.fz * .3 : e.fz) * pace);
+      Object.assign(e, facingToward(e, run.hero));
+      continue;
+    }
+    if (e.ring !== undefined && !striking.has(e)) {
+      e.request = null;
+      circle(run, e, gap);
       Object.assign(e, facingToward(e, run.hero));
       continue;
     }

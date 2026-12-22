@@ -7,6 +7,7 @@ import { bonesOf, shape, soften } from './hero.js';
 import { smoothstep } from '../geometry.js';
 import { fireCuts } from './effects.js';
 import { makeShadow } from './shadow.js';
+import { CROWD, makeHorde } from './horde.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -429,7 +430,11 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
     if (f.world) group.add(f.world);
     return f;
   }
+  // The crowd is not a pool of bodies: it is one mesh of instances.
+  const horde = CROWD.some(type => kinds[type]) ? makeHorde(CROWD.reduce((sum, type) => sum + (kinds[type] ?? 0), 0), ground) : null;
+  if (horde) group.add(horde.mesh);
   for (const [type, count] of Object.entries(kinds)) {
+    if (CROWD.includes(type)) continue;
     spare[type] = [];
     for (let i = 0; i < count; i++) {
       await breathe();
@@ -449,13 +454,15 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
   }
   return {
     group, live,
-    reset() { for (const [id, f] of live) park(id, f); },
+    reset() { for (const [id, f] of live) park(id, f); horde?.reset(); },
     event(e, run) { for (const f of live.values()) f.event?.(e, run); },
     update(run, mix, dt, real, camera) {
       seen.clear();
       for (const e of run.enemies) seen.add(e.id);
       for (const [id, f] of live) if (!seen.has(id)) park(id, f);
+      horde?.update(run, mix, dt);
       for (const e of run.enemies) {
+        if (horde && CROWD.includes(e.type)) continue;
         let f = live.get(e.id);
         if (!f) {
           f = spare[e.type].pop();

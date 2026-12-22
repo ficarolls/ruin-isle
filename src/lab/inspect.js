@@ -26,6 +26,8 @@ const states = {
   blob: { ...light, sleep: ['move', 'tell', 'flinch', 'dead'] },
   raider: light,
   shade: light,
+  husk: light,
+  soldier: light,
   tusker: { spawn: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'recover', 'dizzy', 'dead'],
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },
   warden: { wake: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'dead'],
@@ -398,7 +400,9 @@ export function createInspector(run) {
         since = { tick, progress: 0 };
         busy.set(e.id, since);
       }
-      if (e.x !== e.px || e.z !== e.pz) since.progress += distance({ x: e.px, z: e.pz }, run.hero) - distance(e, run.hero);
+      // A shade of the crowd that keeps its ring round the hero is busy too, as long as it moves.
+      if (e.circling && distance({ x: e.px, z: e.pz }, e) > 1e-3) since.progress = Infinity;
+      else if (e.x !== e.px || e.z !== e.pz) since.progress += distance({ x: e.px, z: e.pz }, run.hero) - distance(e, run.hero);
       if (since.progress > SEPARATION) Object.assign(since, { tick, progress: 0 });
       else if (tick - since.tick >= BUSY) {
         if (canReach(run, e)) fault('busy', e.id, `${e.type} made no progress for 6 seconds`);

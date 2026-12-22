@@ -12,6 +12,10 @@ export const TUNING = {
   blob: { hp: 20, radius: .35, speed: 2.7, range: 2.1, tell: 52, reach: .9, recover: 38 },
   raider: { hp: 40, radius: .45, speed: 3.5, range: 2.1, tell: 57, reach: 2, arc: 100, recover: 48 },
   shade: { hp: 250, radius: .45, speed: 3.5, range: 2.1, tell: 57, reach: 2, arc: 100, recover: 48, leash: 9.55 },
+  // The vigil's crowd: a husk falls to one blow of a burning sword, a soldier holds two and falls to the third.
+  // Those not striking keep a ring of `ring` metres round the hero and circle it.
+  husk: { hp: 20, radius: .4, speed: 4, range: 1.9, tell: 50, reach: 1.7, arc: 100, recover: 44, crowd: true, ring: [3, 5] },
+  soldier: { hp: 70, radius: .55, speed: 3.4, range: 2.3, tell: 58, reach: 2.3, arc: 120, recover: 50, crowd: true, ring: [3.4, 5] },
   tusker: { hp: 50, radius: .6, speed: 3, range: 3.7, tell: 54, reach: 8, width: .65, charge: 11, crash: 72, recover: 48 },
   warden: {
     hp: 420, radius: .85, speed: 2.2, wake: 110, recover: 36, tired: 132, vulnerable: 1.5,
@@ -37,6 +41,11 @@ export const TUNING = {
     crumble: { trigger: -62, speed: 4.4, lead: 5, safe: 3 },
     fight: { enter: 8.5, spawnGap: 4, second: 80, gate: 60, sink: 100, teach: 1 / 3 },
     fires: 300, door: 10, fall: { ticks: 600, push: 70, dark: [150, 220, 290, 360], sea: 430, lift: 1.85, sink: 3 }
+  },
+  // Waves of the square: their sizes, the soldiers among them, how long the bowls let a wave live, the pause between.
+  vigil: {
+    waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
+    wave: 2400, pause: 120, spawnGap: 4, bridge: 2400, enter: 3, passage: 180
   },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },

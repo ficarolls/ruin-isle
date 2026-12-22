@@ -9,7 +9,7 @@ import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
-import { LEVELS } from './levels/index.js';
+import { LEVELS, isPrologue } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
 import { surfaceAt } from './view/stages/meadow/land.js';
 import { createFlow, next, playable } from './app/flow.js';
@@ -357,7 +357,7 @@ function optionsFor(effect) {
 }
 function loadStart(stage) {
   if (flow.at) return { ...flow.at };
-  if (stage === 'temple') return { level: stage };
+  if (isPrologue(stage)) return { level: stage };
   if (flow.resume === 'meadow' && flow.checkpoint) return { level: stage, checkpoint: true };
   return { level: stage, from: 'shore' };
 }
@@ -489,7 +489,7 @@ function happen(events) {
       case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
       case 'retry': metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
-      case 'won': if (run.level === 'temple') send({ type: 'won', level: 'temple' }); else play('ending'); break;
+      case 'won': if (isPrologue(run.level)) send({ type: 'won', level: run.level }); else play('ending'); break;
     }
   }
 }

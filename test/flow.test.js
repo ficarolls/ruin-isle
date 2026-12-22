@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFlow, next, screenOf, playable, inTemple } from '../src/app/flow.js';
+import { createFlow, next, screenOf, playable, inPrologue } from '../src/app/flow.js';
 import { checkpoint, createRun } from '../src/sim.js';
 import { sandAt } from '../src/view/stages/meadow/land.js';
 
@@ -35,7 +35,7 @@ test('first launch goes from the prologue through the water and the shore to the
   assert.deepEqual(game.send('loaded'), [{ type: 'start', level: 'temple' }, { type: 'resume', level: 'temple' }]);
   assert.equal(game.flow.state, 'prologue');
   assert.equal(playable(game.flow), true);
-  assert.equal(inTemple(game.flow), true);
+  assert.equal(inPrologue(game.flow), true);
   assert.equal(screenOf(game.flow), null);
   assert.deepEqual(game.send('checkpoint', { value: saved }), []);
   assert.deepEqual(game.send('won', { level: 'temple' }), [

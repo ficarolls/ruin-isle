@@ -1,6 +1,7 @@
 import { addEnemy, touches } from '../enemies.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { SPOTS } from '../levels/temple/land.js';
+import { SQUARE } from '../levels/vigil/land.js';
 import { LEVELS } from '../levels/index.js';
 import { choose, createRun, step } from '../sim.js';
 import { BOTS, newMemory, travel } from './bots.js';
@@ -31,6 +32,19 @@ const win = run => run.status === 'won';
 const single = (type, details) => ({ setup: options => solo(type, options, details), win: cleared });
 const story = (level, step, win) => ({ setup: options => createRun({ ...options, level, step }), win });
 const exercise = (type, move, details, seen = [`${type}:${move}`]) => ({ ...single(type, details), seen });
+
+/** The vigil's crowd from one wave on: the fight is won when the bot clears that wave itself, before the bowls flare. */
+function horde(wave, edge = false) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'vigil', step: 'horde' });
+    if (edge) placeHero(run, 0, -SQUARE.r + 1);
+    run.enemies = [];
+    run.story.wave = wave - 1;
+    run.story.waveAt = run.tick + 1;
+    return run;
+  }, win: (run, events) => events.some(e => e.type === 'waveClear' && e.index === wave), limit: 45 * 60,
+  seen: wave === 3 ? ['husk:husk', 'soldier:soldier'] : ['husk:husk'], crowd: true };
+}
 
 function shadow(move, standalone = false) {
   return { setup(options) {
@@ -63,6 +77,7 @@ export const FIGHTS = {
   'story-warden': story('meadow', 'warden', win),
   'temple-waves': { ...story('temple', 'fight', run => run.stepName === 'terrace'), temple: true, limit: 25 * 60 },
   'story-shadow': shadow(),
+  'horde-wave-1': horde(1), 'horde-wave-2': horde(2), 'horde-wave-3': horde(3), 'horde-edge': horde(3, true),
   'blob-hop': exercise('blob', 'blob', { gap: 1.3 }),
   'raider-cut': exercise('raider', 'raider', { gap: 1.45 }),
   'tusker-charge': exercise('tusker', 'tusker', { gap: 2.5 }),
@@ -143,7 +158,7 @@ export function limitsOf(scenario, bot, seed, result) {
   const add = text => limits.push({ scenario, bot, seed, tick: result.tick, text });
   if (fight) {
     if (bot === 'careful' && !result.won) add('Careful did not win');
-    if (bot === 'careful' && (fight.temple || scenario.startsWith('shade')) && result.taken > 2) {
+    if (bot === 'careful' && (fight.temple || fight.crowd || scenario.startsWith('shade')) && result.taken > 2) {
       add(`Careful took ${result.taken} hits`);
     }
     // Every blow of the Shadow can be dodged, so the bot that sees them all beats it; the ones that do not look never do.

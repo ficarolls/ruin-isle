@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createFlow, next } from '../src/app/flow.js';
+import { addEnemy, crowdEscape, radians } from '../src/enemies.js';
+import { createRun, step } from '../src/sim.js';
+import { TUNING } from '../src/tuning.js';
+import { LEVELS } from '../src/levels/index.js';
+import { SQUARE } from '../src/levels/vigil/land.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
+
+const crowd = run => run.enemies.filter(e => (e.type === 'husk' || e.type === 'soldier') && e.hp);
+const idle = { x: 0, z: 0 };
+
+function placeHero(run, x, z, fx = 0, fz = -1) {
+  Object.assign(run.hero, { x, z, px: x, pz: z, fx, fz, safe: { x, z }, dashSafe: { x, z } });
+}
+
+function startWave(run, wave) {
+  run.enemies = [];
+  Object.assign(run.story, { wave: wave - 1, waveAt: run.tick + 1 });
+  step(run, idle);
+  step(run, idle);
+}
+
+test('the first launch still opens the old temple, and the vigil opens only by its link', () => {
+  assert.equal(createFlow({ seen: false, checkpoint: null }).level, 'temple');
+  const at = { level: 'vigil', step: 'horde' };
+  let { flow, effects } = next(next(createFlow({ seen: false, checkpoint: null, at }), { type: 'boot' }).flow, { type: 'loaded' });
+  assert.equal(flow.state, 'prologue');
+  assert.deepEqual(effects, [{ type: 'start', ...at }]);
+  // The vigil is a prologue: it can be skipped, and the skip goes to the water and on to the meadow.
+  ({ flow, effects } = next(flow, { type: 'skip' }));
+  assert.equal(flow.state, 'water');
+  assert.ok(effects.some(e => e.type === 'load' && e.stage === 'meadow'));
+  // Its end crosses the water to the shore, as the temple's does; the temple's end does not end it.
+  const playing = next(next(createFlow({ seen: true, checkpoint: null, at }), { type: 'boot' }).flow, { type: 'loaded' }).flow;
+  assert.equal(next(playing, { type: 'won', level: 'temple' }).flow.state, 'prologue');
+  assert.equal(next(playing, { type: 'won', level: 'vigil' }).flow.state, 'water');
+});
+
+test('the vigil has its five steps and keeps nothing in a save', () => {
+  assert.deepEqual(LEVELS.vigil.steps, ['bridge', 'horde', 'colossus', 'king', 'fall']);
+  assert.equal(LEVELS.vigil.prologue, true);
+  assert.equal(LEVELS.temple.prologue, true);
+  assert.ok(!LEVELS.meadow.prologue);
+});
+
+test('the three waves are 12, 18 and 24, the last with two soldiers', () => {
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 3 });
+  step(run, idle);
+  assert.equal(crowd(run).length, 12);
+  for (const [wave, husks, soldiers] of [[2, 18, 0], [3, 22, 2]]) {
+    startWave(run, wave);
+    assert.equal(crowd(run).filter(e => e.type === 'husk').length, husks);
+    assert.equal(crowd(run).filter(e => e.type === 'soldier').length, soldiers);
+    for (const e of crowd(run)) assert.ok(Math.hypot(e.x - SQUARE.x, e.z - SQUARE.z) < SQUARE.r, 'spawned on the square');
+  }
+});
+
+test('a husk falls to one blow of the burning sword, a soldier to the whole chain', () => {
+  const { sword, fire, husk, soldier } = TUNING;
+  const blows = sword.damage.map(d => d * fire.damage);
+  assert.ok(blows[0] >= husk.hp);
+  assert.ok(blows[0] + blows[1] < soldier.hp && blows.reduce((a, b) => a + b) >= soldier.hp);
+  for (const [type, strikes] of [['husk', 1], ['soldier', 3]]) {
+    const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
+    run.enemies = [];
+    run.story.waveEnd = Infinity;
+    placeHero(run, 0, 4);
+    const e = addEnemy(run, type, { x: 0, z: 2.6 }, 'move', []);
+    e.avoidUntil = Infinity;                                 // it holds still and does not strike
+    let landed = 0;
+    for (let t = 0; t < 400 && e.hp; t++) {
+      const events = step(run, { ...idle, strike: t % 12 < 2 });
+      landed += events.filter(ev => ev.type === 'hit' && ev.id === e.id).length;
+    }
+    assert.equal(e.hp, 0, `${type} still stands`);
+    assert.equal(landed, strikes, `${type} took ${landed} blows`);
+  }
+});
+
+test('two shades strike at most, and the others keep moving round the hero', () => {
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 5 });
+  startWave(run, 3);
+  let moved = 0, still = 0;
+  for (let t = 0; t < 1800; t++) {
+    step(run, idle);
+    const striking = run.enemies.filter(e => e.impact !== null && e.impact !== undefined);
+    assert.ok(striking.length <= 2, `${striking.length} reserved at tick ${run.tick}`);
+    for (const e of crowd(run)) if (e.state === 'move') Math.hypot(e.x - e.px, e.z - e.pz) > 1e-3 ? moved++ : still++;
+  }
+  assert.ok(still < moved * .05, `${still} still against ${moved} moving`);
+});
+
+test('a hero ringed at the balustrade gets no blow without a way out', () => {
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
+  run.enemies = [];
+  run.story.waveEnd = Infinity;
+  placeHero(run, 0, -SQUARE.r + .9, 0, 1);
+  const { hero } = run;
+  const blow = { kind: 'sector', x: hero.x, z: hero.z + 1.8, fx: 0, fz: -1, r: 1.7, half: radians(50), total: 50 };
+  assert.equal(crowdEscape(run, [blow]), true, 'open square: walking away clears the blow');
+  // Bodies all round the inner side close every way off the square; the balustrade closes the rest.
+  for (let i = 0; i <= 10; i++) {
+    const a = radians(-130 + i * 26);
+    addEnemy(run, 'husk', { x: hero.x + Math.sin(a) * .8, z: hero.z + Math.cos(a) * .8 }, 'move', []);
+  }
+  assert.equal(crowdEscape(run, [blow]), false);
+  // Without the bodies, a second blow still to land where the hero would go closes that way too.
+  run.enemies = [];
+  run.marks = [{ kind: 'circle', x: hero.x, z: hero.z, r: 3, total: 54, due: run.tick + 54, done: false }];
+  assert.equal(crowdEscape(run, [blow]), false);
+});
+
+test('the idle bot passes every wave: the bowls burn what it leaves', () => {
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 2 }), memory = newMemory(2);
+  const seen = [];
+  for (let t = 0; t < 140 * 60 && run.stepName === 'horde'; t++) {
+    for (const e of step(run, BOTS.idle(run, memory))) if (e.type === 'flare') seen.push(e.index);
+  }
+  assert.equal(run.stepName, 'colossus');
+  assert.deepEqual(seen, [1, 2, 3]);
+  assert.equal(run.status, 'play');
+});
+
+test('a run at every step goes on the same after JSON, and its story is whole', () => {
+  for (const name of LEVELS.vigil.steps) {
+    const run = createRun({ level: 'vigil', step: name, seed: 9 });
+    for (const field of ['powers', 'charge', 'pillars']) assert.ok(run.story[field] !== undefined, `${name} lacks ${field}`);
+    assert.equal(Object.keys(run.story.powers).length, 4);
+    assert.equal(run.story.pillars.length, 4);
+    for (let t = 0; t < 90; t++) step(run, { x: Math.sin(t / 9), z: -1, strike: t % 20 < 2 });
+    const copy = JSON.parse(JSON.stringify(run));
+    for (let t = 0; t < 240; t++) {
+      const input = { x: Math.cos(t / 7), z: -.5, strike: t % 16 < 2, dash: t % 70 === 3 };
+      assert.deepEqual(step(copy, input), step(run, input));
+    }
+    assert.deepEqual(copy, run);
+  }
+});

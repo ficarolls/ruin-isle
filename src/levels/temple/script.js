@@ -218,7 +218,7 @@ function update(run, events) {
 }
 
 export const temple = {
-  name: 'temple', steps, rules: { jump: true, hearts: false, fire: true, push: 1.1 }, ...ground, start, setup, update,
+  name: 'temple', steps, prologue: true, rules: { jump: true, hearts: false, fire: true, push: 1.1 }, ...ground, start, setup, update,
   // No card can be won here.
   kept: ({ cards }) => cards.length ? null : {}
 };
