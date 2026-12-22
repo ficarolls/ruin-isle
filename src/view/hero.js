@@ -21,6 +21,16 @@ const BONE = { hand: 'mixamorigRightHand', chest: 'mixamorigSpine2', hips: 'mixa
 // Chains down the cape, as tools/hero.py names them, from the right front edge round the back to the left one: front edge,
 // corner behind the arm, back, corner, front edge. Five joints each, the last at the hem.
 const CAPE = ['FR', 'R', 'B', 'L', 'FL'], CAPE_ROWS = 5;
+// How each cape hangs. spring: how hard it is pulled back to its made shape; carry: the share of the body's own
+// movement simply taken along (the rest lags as drag); wind: how hard the run blows it back; breeze: how much the
+// standing air stirs it; weight: how hard it falls; wings: its front edges
+// hang behind the arms and give way backward to them (the Keeper's long cloak, over both shoulders), not between arm
+// and trunk (the apprentice's short cape).
+const CAPE_HANG = {
+  hero: { spring: 70, carry: .62, wind: 1, breeze: 1, weight: 1, wings: false },
+  // Heavy wool to the calves: slower back to its shape, later after the body, less blown.
+  keeper: { spring: 38, carry: .55, wind: .55, breeze: .4, weight: 1.3, wings: true },
+};
 // What the cape lies on: a rod between two bones and how thick the body and the cloth are round it, in metres.
 const RODS = [['hips', 'chest', .165], ['legL', 'kneeL', .125], ['legR', 'kneeR', .125], ['kneeL', 'footL', .115], ['kneeR', 'footR', .115]];
 const ARMS = [['armL', 'elbowL', .12], ['elbowL', 'palmL', .11], ['armR', 'elbowR', .12], ['elbowR', 'palmR', .11]];
@@ -239,7 +249,8 @@ function clear(p, rod, way) {
 /** The cape's cloth: columns of points held at the top. Verlet, a few passes; the body's rods lie under it. */
 class Cloth {
   /** rest: a row of points per column, top to hem, as the model was made; the threads keep those lengths. */
-  constructor(rest) {
+  constructor(rest, hang = CAPE_HANG.hero) {
+    this.hang = hang;
     const columns = this.columns = rest.length, rows = this.rows = rest[0].length, n = columns * rows;
     this.at = new Float32Array(n * 3);
     this.was = new Float32Array(n * 3);
@@ -308,7 +319,7 @@ class Cloth {
     }
     for (let k = columns * 3; k < n * 3; k += 3) {
       // Most of your own movement is simply taken along, the rest is drag.
-      for (let a = 0; a < 3; a++) { const c = carry.getComponent(a) * .62; at[k + a] += c; was[k + a] += c; }
+      for (let a = 0; a < 3; a++) { const c = carry.getComponent(a) * this.hang.carry; at[k + a] += c; was[k + a] += c; }
       const row = Math.floor(k / 3 / columns) / rows;
       for (let a = 0; a < 3; a++) {
         const now = at[k + a], v = (now - was[k + a]) * drag;
@@ -321,7 +332,7 @@ class Cloth {
       for (const [a, b, length] of stays) this.tie(a, b, length, true);
       for (const [a, b, length] of ties) this.tie(a, b, length);
       for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
-        const k = (j * columns + i) * 3, edge = !i || i === columns - 1;
+        const k = (j * columns + i) * 3, edge = !this.hang.wings && (!i || i === columns - 1);
         c3.fromArray(at, k);
         for (const rod of rods) clear(c3, rod, edge ? null : rear);
         // A front edge hangs inside the arm, between it and the trunk; the rest of the cape hangs behind it.
@@ -329,7 +340,7 @@ class Cloth {
         if (floor !== null && c3.y < floor) c3.y = floor;
         this.shift(k, c3.x - at[k], c3.y - at[k + 1], c3.z - at[k + 2]);
       }
-      for (let j = 0; j < rows - 1; j++) for (let i = 1; i < columns - 2; i++) for (const u of [.25, .5, .75]) {
+      for (let j = 0; j < rows - 1; j++) for (let i = this.hang.wings ? 0 : 1; i < (this.hang.wings ? columns - 1 : columns - 2); i++) for (const u of [.25, .5, .75]) {
         this.between(i, j, u, .5, arms, rear);
         this.between(i, j, u, 1, arms, rear);
       }
@@ -403,7 +414,11 @@ float flick = .84 + .16 * sin(uTime * 9. + vAt.y * 13.) * sin(uTime * 5.3 + vAt.
 glow = tex * vec3(1.15, .9, .6) * (crack * uLava * 2.6 + flame * uHair * 1.7) * flick;
 float grey = dot(tex, vec3(.3, .55, .15));
 diffuseColor.rgb = mix(tex, vec3(.075, .065, .07) * (.7 + grey), crack * (1. - uLava));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62 + grey * .3), flame * (1. - uHair));`;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62 + grey * .3), flame * (1. - uHair));
+// The cloak's folds (_fold, 0 off the cloak): a ridge lifts the red toward a warm scarlet, a fold sinks it to deep wine.
+float ridge = max(vFold, 0.), sunk = max(-vFold, 0.);
+diffuseColor.rgb *= mix(vec3(1.), vec3(1.38, 1.2, 1.06), ridge);
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.44, .22, .32), sunk);`;
 
 // The Keeper's weapons: each one mesh, its colours in a vertex tint. aGlow 1 is the blade (it burns with the sword's
 // fire and turns to steel without it), 2 the spear's flame and the hammer's cracks. uCall: 1 as a weapon comes into
@@ -484,8 +499,8 @@ export async function makeHero(gltf, blade, ground, breathe, effects) {
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
   const hairGlow = { value: 1 }, lavaGlow = { value: 1 };
   const material = keeper
-    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava; varying float vHair, vLava;\n',
-      vertexHead: 'attribute float _hair; attribute float _lava;\n', vertex: 'vHair = _hair; vLava = _lava;',
+    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava; varying float vHair, vLava, vFold;\n',
+      vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
       uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow }, albedo: KEEPER_GLOW })
     : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight;',
       uniforms: { uFade: fade, uHeroNight: night },
@@ -514,6 +529,10 @@ diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055),
   // The cape stays its own mesh, so a story can take it off; the rest of the body is one draw.
   const capeMesh = model.getObjectByName('Cape'), capeParent = capeMesh?.parent;
   capeMesh?.removeFromParent();
+  // The cloak's fold shade is the cloak's: the body reads it as none.
+  if (keeper) for (const o of meshes) if (o !== capeMesh && !o.geometry.attributes._fold) {
+    o.geometry.setAttribute('_fold', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count), 1));
+  }
   joinSkins(model);
   if (capeMesh) {
     capeParent.add(capeMesh);
@@ -585,7 +604,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const chains = CAPE.map(side => Array.from({ length: CAPE_ROWS }, (_, i) => bones[`Cape${side}${i}`]));
   const capeRest = chains.flat().map(b => [b, b.quaternion.clone(), b.position.clone()]);   // the clips leave these bones to the game
   group.updateMatrixWorld(true);
-  const cape = new Cloth(chains.map(chain => chain.map(b => b.getWorldPosition(new THREE.Vector3()))));
+  const capeHang = keeper ? CAPE_HANG.keeper : CAPE_HANG.hero;
+  const cape = new Cloth(chains.map(chain => chain.map(b => b.getWorldPosition(new THREE.Vector3()))), capeHang);
   // The body under the cloth is as broad as the man.
   const rodsOf = table => table.map(([from, to, r]) => ({ from: bones[BONE[from]], to: bones[BONE[to]], a: new THREE.Vector3(), b: new THREE.Vector3(), r: r * size, far: 0 }));
   const rods = rodsOf(RODS), arms_ = rodsOf(ARMS), rear = new THREE.Vector3();
@@ -676,13 +696,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
   // so the cape swings and flutters but follows a roll or a jump instead of flying over the head.
   // In a roll the cape goes round with the body; the spring is far stronger then and for a moment after.
-  const shaped = new Float32Array(CAPE.length * CAPE_ROWS * 3), CAPE_SPRING = 70;
+  const shaped = new Float32Array(CAPE.length * CAPE_ROWS * 3), CAPE_SPRING = capeHang.spring;
   let rolled = 0;
   const capeWind = (a, row, k) => {
     const g = Math.sin(time * 2.1 + k * .13) * .5 + Math.sin(time * 5.3 + k * .31) * .3;
     const spring = (shaped[k + a] - cape.at[k + a]) * CAPE_SPRING * (1 + rolled * 7);
-    const wind = run_ * (1.6 + haste * 1.4);
-    return spring + (a === 0 ? (.86 * (1.9 + g * 2.6) - fx * wind) * row : a === 1 ? (held ? 31 : -12.5) + g * 1.2 * row : (.51 * (1.9 + g * 2.6) - fz * wind) * row);
+    const wind = run_ * (1.6 + haste * 1.4) * capeHang.wind;
+    const breeze = capeHang.breeze;
+    return spring + (a === 0 ? (.86 * (1.9 + g * 2.6) * breeze - fx * wind) * row : a === 1 ? (held ? 31 : -12.5 * capeHang.weight) + g * 1.2 * row * breeze : (.51 * (1.9 + g * 2.6) * breeze - fz * wind) * row);
   };
   /** Embers off a weapon that leaves the hand, a gold flash and sparks on one that comes. */
   function swap(next) {
@@ -940,7 +961,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         const pin = cape.pins[i].setFromMatrixPosition(chains[i][0].matrixWorld);
         for (let j = 0; j < CAPE_ROWS; j++) v1.setFromMatrixPosition(chains[i][j].matrixWorld).toArray(shaped, (j * CAPE.length + i) * 3);
         // The cloth lies over the upper arms: an elbow that goes back carries the corner of the cape with it.
-        if (i && i < CAPE.length - 1) for (const rod of arms_) clear(pin, rod, rear);
+        if (capeHang.wings || i && i < CAPE.length - 1) for (const rod of arms_) clear(pin, rod, rear);
       }
       const floor = held || fallen ? null : ground(x, z), hem = floor === null ? null : floor + .05;
       if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, rods, arms_, rear, hem, speed, turned, shaped);

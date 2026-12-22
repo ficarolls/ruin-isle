@@ -1,6 +1,7 @@
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
+import { arm, arsenalOn, has } from '../arsenal.js';
 
 const FRAME = 1000 / 60;
 const LIMIT = 3600;
@@ -146,6 +147,19 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    fillDawn() {
+      // A lab shortcut to a full Dawn, as the third wave of the vigil gives it. The recording starts again from here,
+      // so a replay never meets a charge its orders did not earn.
+      const run = game.run;
+      if (!run || !arsenalOn(run)) throw new Error('No place of the Keeper here: the Dawn lives in the vigil (?level=vigil).');
+      arm(run);
+      if (!has(run, 'dawn')) throw new Error('The Dawn was taken in this run.');
+      run.story.charge = 1;
+      recorder = null;
+      recordingFor(run);
+      game.advance(0);
+      return run.story.charge;
+    },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.
       if (game.state === 'playing' || game.state === 'prologue') return;

@@ -91,16 +91,21 @@ test('the cloak is one whole closed cloth: every edge joins two faces, no slits,
   assert.equal(seen.size, ids.size, 'the cloak is one piece');
 });
 
-test('in every frame of every clip the arms and the weapon in hand stay out of the cape and the weapon out of the head', () => {
+test('in every frame of every clip the arms and the weapon in hand stay out of the back of the cape and the weapon out of the head', () => {
   const cape = named('Cape');
   const index = cape.geometry.index, faces = [];
   // The top of the cloak, under the mantle, is held by the chest as the back is: an arm through it is an arm through
   // the body, which the clips answer for, not the cloth. What swings is checked.
   const chest = cape.skeleton.bones.indexOf(named('mixamorigSpine2')), joints = cape.geometry.attributes.skinIndex, shares = cape.geometry.attributes.skinWeight;
   const held = i => { let w = 0; for (let k = 0; k < 4; k++) if (joints.getComponent(i, k) === chest) w += shares.getComponent(i, k); return w > .4; };
+  // The cloak's two front wings hang behind the arms over the shoulders; the game's cloth pushes them back from an arm
+  // that swings into them (src/view/hero.js, CAPE_HANG.keeper.wings), as it does the whole cape here at its made shape.
+  // The back between them must stay clear of the clips' arms.
+  const wing = new Set(cape.skeleton.bones.flatMap((b, i) => /^Cape(FL|FR)\d$/.test(b.name) ? [i] : []));
+  const winged = i => { let w = 0; for (let k = 0; k < 4; k++) if (wing.has(joints.getComponent(i, k))) w += shares.getComponent(i, k); return w > .5; };
   for (let t = 0; t < index.count; t += 3) {
     const face = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    if (!face.some(held)) faces.push(face);
+    if (!face.some(held) && !face.every(winged)) faces.push(face);
   }
   const mixer = new THREE.AnimationMixer(root), ray = new THREE.Ray(), hit = new THREE.Vector3();
   const at = name => named(`mixamorig${name}`).getWorldPosition(new THREE.Vector3());

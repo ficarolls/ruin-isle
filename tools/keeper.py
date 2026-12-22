@@ -15,7 +15,9 @@ What the file holds, for the game (src/view):
   under the mantle to the calves, its gold zigzag near the hem; its colours are flat patches of the body's own texture
   (its UVs point there), so the body's material draws it. Under it the body's back is closed as tunic. It hangs on the
   same five chains as the hero's cape: CapeFL0-4, CapeL0-4, CapeB0-4, CapeR0-4, CapeFR0-4, weighted across chains and
-  down each chain smoothly, held by the chest at the top.
+  down each chain smoothly, held by the chest at the top. It covers both shoulders under the mantle and flares to a bell
+  at the hem, in four broad folds; its `_fold` attribute (-1 deep in a fold and on the lining, 1 on a ridge, three.js
+  `_fold`) lets the game's material shade the red from scarlet ridges to wine folds.
 - The body carries two vertex attributes the game can light by the powers left: `_HAIR` (1 on the white hair and its
   gold flames) and `_LAVA` (1 on the bare stone arms, 0 elsewhere; the cracks are where the texture is bright orange
   there, so a shader can glow `texture * smoothstep(orange) * _lava`). three.js lowercases them: `_hair`, `_lava`.
@@ -181,8 +183,12 @@ SHOULDER_Z = bone_at('RightArm').z
 ZCUT = .745               # the body's red cloth below this goes; the mantle, the hood roll and the clasp above it stay
 HEM = .15                 # the hem at the back, the model 1 tall: the calves; the front edges hang a little higher
 THICK = .007              # the cloth's thickness: heavy wool
-SPAN = (104.0, 256.0)     # round the cloak's axis from its left front edge to its right one at the hem, 0 ahead, 90 to his left
-SPAN_TOP = (124.0, 236.0) # and under the mantle: the edges part downward, so the arms pass in front of the cloth
+SPAN = (97.0, 263.0)      # round the cloak's axis from its left front edge to its right one at the hem, 0 ahead, 90 to his left
+SPAN_TOP = (113.0, 247.0) # and under the mantle: over the backs of both shoulders, behind the arms that pass in front of it
+# The cloak's cross-section is at least an ellipse round its axis, wider than deep: across both shoulders under the
+# mantle (half width, depth behind the axis), widening down to a bell at the hem.
+BELL_TOP, BELL_HEM = (.195, .165), (.305, .245)
+FOLDS = 4                 # broad folds down the back, deepening from the shoulder blades to the hem
 TEETH = 9                 # the gold zigzag near the hem: teeth across the back
 COLUMNS = TEETH * 4
 CHAINS = {}               # side -> place across the cloak, 0 to 1; set by make_cloak
@@ -481,8 +487,16 @@ def make_cloak(uv, tree):
     band_row = MIDDLE + 4
     n_rows = len(rows_at(.5))
     zig = lambda c: (1, 0, -1, 0)[c % 4] * .015
-    FOLD = 26.0                                                  # degrees between folds
-    sheet = []                                                   # [column][row] -> (outer, inner, height, z, angle)
+    def bell(a, z):
+        # The least radius at this angle and height: the ellipse of the cross-section.
+        t = max(0.0, min(1.0, (top_z - z) / (top_z - HEM))) ** 1.25
+        wide, deep = (x + (y - x) * t for x, y in zip(BELL_TOP, BELL_HEM))
+        ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+        return 1 / math.sqrt((ca / deep) ** 2 + (sa / wide) ** 2)
+    def fold(u):
+        # Ridges at the quarters of each half, a valley down the middle of the back and at the front edges.
+        return -math.cos(2 * math.pi * FOLDS * u)
+    sheet = []                                                   # [column][row] -> (outer, inner, height, z, angle, shade)
     for c in range(COLUMNS + 1):
         u = c / COLUMNS
         col = []
@@ -493,12 +507,16 @@ def make_cloak(uv, tree):
             a = angle_at(u, z)
             d = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
             low = max(0.0, (top_z - z) / (top_z - HEM))
-            r = radius(a, min(z, ZCUT)) + .006 + .015 * low + .03 * low ** 1.6
+            r = max(radius(a, min(z, ZCUT)) + .006 + .015 * low + .03 * low ** 1.6, bell(a, z))
             if j == 0:
-                r = radius(a, ZCUT) - .004                        # tucked under the mantle's edge
-            r += .013 * low ** 1.3 * math.cos(math.radians(a - 180) / FOLD * 2 * math.pi)
+                r = max(radius(a, ZCUT), bell(a, z)) - .006       # tucked under the mantle's edge
+            deep = .004 + .034 * low ** 1.1                       # the folds open from the shoulder blades down
+            r += deep * fold(u)
             p = axis + d * r + Vector((0, 0, z))
-            col.append((p, p - d * THICK, z, u))
+            # The shade the game's material reads: ridges catch the light, the folds between them sink to wine,
+            # the cloth under the mantle lies in its shadow.
+            shade = .9 * fold(u) * min(1.0, .25 + low * 1.4) - .55 * smooth(top_z - .09, top_z, z)
+            col.append((p, p - d * THICK, z, u, shade))
         sheet.append(col)
 
     # The chains run down the cloak: the two front ones a little in from the edges, one in the middle of the back.
@@ -548,8 +566,8 @@ def make_cloak(uv, tree):
 
     # One closed sheet: the outer face, the inner face, and the rim round all four sides.
     bm = bmesh.new()
-    outer = [[bm.verts.new(p) for p, _, _, _ in col] for col in sheet]
-    inner = [[bm.verts.new(q) for _, q, _, _ in col] for col in sheet]
+    outer = [[bm.verts.new(p) for p, *_ in col] for col in sheet]
+    inner = [[bm.verts.new(q) for _, q, *_ in col] for col in sheet]
     faces = {'outer': [], 'inner': [], 'rim': [], 'band': []}
     band_rows = (band_row, )
     for c in range(COLUMNS):
@@ -584,8 +602,14 @@ def make_cloak(uv, tree):
     cape.parent = keeper
     mod = cape.modifiers.new('Armature', 'ARMATURE')
     mod.object = keeper
-    places = [(p, z, a) for col in sheet for p, _, z, a in col]
+    places = [(p, z, a) for col in sheet for p, _, z, a, _ in col]
     places += places                                               # the inner verts follow the outer ones
+    # _fold: how the light falls on the cloth, -1 deep in a fold to 1 on a ridge, 0 leaves the texture's red as it is.
+    # The inside is the lining: always in shadow. three.js reads it as `_fold`.
+    shades = [k for col in sheet for *_, k in col]
+    fold_ = mesh.attributes.new('_fold', 'FLOAT', 'POINT')
+    for i, k in enumerate(shades + [-1.0] * len(shades)):
+        fold_.data[i].value = k
     for i, (_, z, a) in enumerate(places):
         for g, x in weights_at(z, a).items():
             group = cape.vertex_groups.get(g) or cape.vertex_groups.new(name=g)

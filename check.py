@@ -1039,14 +1039,15 @@ POWER_PRESS = {
     'pad': lambda page: page.evaluate('() => { __pad.buttons[5] = { pressed: true, value: 1 }; }'),
     'touch': None,
 }
+POWER_CAP = {'keys': 'F', 'pad': 'RB'}
 
 
 def check_power(browser, url, out):
-    """The power key on three devices, in the lab page: a debug link that never writes saves or metrics.
+    """The Dawn on three devices, in the lab page of the vigil: a debug link that never writes saves or metrics.
 
-    In a place of the Keeper (rules.arsenal, the prologue's vigil) the thumb or key cap stays hidden until the Dawn
-    is full, and an early press does nothing. Without such a place that part is skipped, and the check proves the
-    input layer alone: the press of each device reaches the game's order as `power` (run.buttons.power)."""
+    The thumb (touch) or key cap (keys F, pad RB) stays hidden until the Dawn is full, and an early press is forgotten.
+    Then the lab fills the Dawn (__lab.fillDawn, as the third wave does), the power shows, one real press of the device
+    lets the Dawn go: the hero's blow is `dawn`, a `power` event names it, the charge is spent and the power hides."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     sys.path.insert(0, str(HERE / 'tools'))
@@ -1054,9 +1055,9 @@ def check_power(browser, url, out):
     from http.server import ThreadingHTTPServer
     ThreadingHTTPServer.handle_error = lambda *_: None      # a page closed mid-download is no fault of the game
 
-    facts = {}
     with site(HERE / 'dist-lab') as lab:
         for how in ('keys', 'pad', 'touch'):
+            start = time.monotonic()
             touch = how == 'touch'
             page = open_page(browser, lab + '?lab=1&level=vigil&seed=7', size=(390, 844) if touch else (1280, 800),
                              touch=touch, pad=how == 'pad', states=('playing', 'prologue'))
@@ -1065,35 +1066,68 @@ def check_power(browser, url, out):
             if how == 'pad':
                 page.evaluate('() => { __pad.connected = true; }')
             advance(0)                      # the HUD takes the device's look in the game's frame
-            keeper = state('level') == 'vigil' and state('hero').get('keeper') is not None
-            shown = lambda: page.locator('#power').is_visible()
-            assert not shown(), f'{how}: the power shows before the Dawn is full'
-            if keeper:
-                # An early press is forgotten: no Dawn now, and none later.
-                press_power(page, how)
-                advance(30)
-                assert state('hero.move.name') != 'dawn', f'{how}: an early press let the Dawn go'
-                facts[how] = 'early press forgotten, power hidden'
+            assert state('level') == 'vigil' and state('hero').get('keeper') is not None, f'{how}: the vigil is no place of the Keeper'
+            button = page.locator('#power')
+            assert not button.is_visible(), f'{how}: the power shows before the Dawn is full'
+
+            # An early press is forgotten: no Dawn now, and none later.
+            press_power(page, how)
+            advance(2)
+            release_power(page, how)
+            advance(28)
+            assert state('hero.move.name') != 'dawn', f'{how}: an early press let the Dawn go'
+            assert state('buttons.power') is False, f'{how}: the power stayed pressed'
+            assert not button.is_visible(), f'{how}: an early press showed the power'
+
+            # Full: the power shows in the device's own look.
+            assert page.evaluate('() => __lab.fillDawn()') == 1, f'{how}: the lab could not fill the Dawn'
+            advance(1)
+            assert state('hero.keeper') and state('story.charge') == 1, f'{how}: the Dawn is not full'
+            assert button.is_visible() and page.evaluate("() => { const b = document.getElementById('power'); return !b.hidden && !b.inert; }"), \
+                f'{how}: the full Dawn does not show the power'
+            if touch:
+                box = button.bounding_box()
+                assert box and box['width'] >= 44 and box['height'] >= 44, f'touch: the Dawn thumb is too small: {box}'
+                seen = 'thumb'
             else:
-                if how == 'keys':
-                    print('SKIP power place: no place of the Keeper (rules.arsenal, vigil) in this build; '
-                          'checked the input layer alone', flush=True)
-                if touch:
-                    # The thumb shows only while the Dawn is full: show it here so a real finger can press it.
-                    page.evaluate("() => { const b = document.getElementById('power'); b.hidden = b.inert = false; }")
-                    if out:
-                        page.screenshot(path=str(out / 'touch-power-portrait.png'))
-                press_power(page, how)
-                advance()
-                assert state('buttons.power') is True, f'{how}: the press did not reach the game as power'
-                if how == 'pad':
-                    page.evaluate('() => { __pad.buttons[5] = { pressed: false, value: 0 }; }')
-                advance()
-                assert state('buttons.power') is False, f'{how}: the power stayed pressed'
-                assert not shown(), f'{how}: the power shows outside a place of the Keeper'
-                facts[how] = 'press reached the game as power'
-            assert state('hero.state') != 'strike' or keeper, f'{how}: the power struck in a place without it'
-            done(page, f'power {how}', note=facts[how])
+                cap = page.locator(f'#power kbd[data-for="{how}"]')
+                other = page.locator(f'#power kbd[data-for="{"pad" if how == "keys" else "keys"}"]')
+                assert cap.is_visible() and cap.inner_text().strip() == POWER_CAP[how], f'{how}: the power shows no {POWER_CAP[how]}'
+                assert not other.is_visible(), f'{how}: the power shows the other device\'s key'
+                seen = f'cap {POWER_CAP[how]}'
+            if out:
+                page.screenshot(path=str(out / f'{how}-power-full.png'))
+
+            # One real press lets the Dawn go.
+            since = page.evaluate('() => __lab.eventId()')
+            press_power(page, how)
+            moves, events, spent = set(), [], None
+            for tick in range(90):
+                advance(1)
+                if tick == 2:
+                    release_power(page, how)
+                move = state('hero.move.name') if state('hero.state') == 'strike' else None
+                if move == 'dawn' and spent is None:
+                    spent = state('story.charge')           # the blow's wind-up spends the whole Dawn
+                moves.add(move)
+                events = page.evaluate('s => __lab.events(500, s)', since)
+                if any(e['type'] == 'power' and e.get('name') == 'dawn' for e in events):
+                    break
+            swing = [e for e in events if e['type'] == 'swing' and e.get('move') == 'dawn']
+            assert 'dawn' in moves, f'{how}: the press did not start the Dawn (moves {sorted(map(str, moves))})'
+            assert swing and any(e['type'] == 'power' and e.get('name') == 'dawn' for e in events), \
+                f'{how}: the Dawn struck no light: {[e["type"] for e in events][:12]}'
+            assert spent == 0, f'{how}: the Dawn left charge {spent} at its wind-up'
+            assert state('story.charge') < 1, f'{how}: the Dawn is still full after it struck'
+            advance(1)
+            assert not button.is_visible(), f'{how}: the power still shows after the Dawn'
+            done(page, f'power {how}', seconds=round(time.monotonic() - start, 1),
+                 note=f'early press forgotten; full Dawn shows the {seen}; one press gave the Dawn, charge 0, power hidden')
+
+
+def release_power(page, how):
+    if how == 'pad':
+        page.evaluate('() => { __pad.buttons[5] = { pressed: false, value: 0 }; }')
 
 
 def press_power(page, how):
