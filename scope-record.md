@@ -9,3 +9,4 @@ Scope record
 - sub_tasks (settled 2026-12-22): 1 game/horde, 2 game/keeper, 3 game/vigil-world, 4 game/vigil-duels, 5 game/last-keeper-story
 - design gate 2026-12-22: ran: codex gpt-6.2-sol high, four parts, all REFINE, no WRONG; refinements folded into openspec/changes/last-keeper
 - waits for the author: Keeper A/B/C, world A/B, Tripo credits, merge of PR #46; no lane started
+- amendment 2026-12-22 (author): "Согласен с твоим предложениями" = Keeper B, world A, Tripo credits, merge #46; "Разрешаю тратить кредиты". #46 merged. Lanes may start.
