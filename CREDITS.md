@@ -8,6 +8,26 @@
 | The Keeper: animations | `public/keeper.glb` | The [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) motions as for the hero, CC0; the blows and the weapons made for this game in `tools/keeper.py` | CC0 1.0 and the author's |
 | The Shadow: body, rig | `public/shadow.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Shadow: animations | `public/shadow.glb` | Made for this game in `tools/shadow.py` | The author's |
+| The Stone Watcher: body, rig | `public/watcher.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Stone Watcher: animations, column | `public/watcher.glb` | Made for this game in `tools/watcher.py` | The author's |
+| Granny Odd: body, rig | `public/granny.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Granny Odd: animations | `public/granny.glb` | Made for this game in `tools/granny.py` with `tools/castkit.py` | The author's |
+| Orrin: body, rig | `public/orrin.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Orrin: animations, sword | `public/orrin.glb` | Made for this game in `tools/orrin.py` with `tools/castkit.py` | The author's |
+| Nib: body, rig | `public/nib.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Nib: animations | `public/nib.glb` | Made for this game in `tools/nib.py` with `tools/castkit.py` | The author's |
+| The Slasher: body, rig | `public/slasher.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Slasher: animations, sickle | `public/slasher.glb` | Made for this game in `tools/slasher.py` with `tools/castkit.py` | The author's |
+| Flick: body | `public/flick.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Flick: animations, face and bones | `public/flick.glb` | Made for this game in `tools/flick.py` with `tools/castkit.py` | The author's |
+| The Tusker: body | `public/tusker.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Tusker: stone parts, bones and animations | `public/tusker.glb` | Made for this game in `tools/tusker.py` with `tools/castkit.py` | The author's |
+| The Blot: body | `public/blot.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Blot: bones and animations | `public/blot.glb` | Made for this game in `tools/blot.py` with `tools/castkit.py` | The author's |
+| The goat: body | `public/goat.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The goat: bones and animations | `public/goat.glb` | Made for this game in `tools/goat.py` with `tools/castkit.py` | The author's |
+| Tavi's lantern | `public/lantern.glb` | Made for this game in `tools/lantern.py` | The author's |
+| Flick's mood pictures | `public/flick/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) as edits of the game's own accepted picture of Flick, cut out by `tools/flick_captions.py` | The author's |
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Husk and soldier: animations and the soldier's blade (blade made in `tools/husk.py`) | `public/husk.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |
 | Raider: rig, body, animations | `public/raider.glb` | [KayKit Character Pack: Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0), Kay Lousberg | CC0 1.0 |
