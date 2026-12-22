@@ -55,7 +55,8 @@ function crowdBlow(type, name) {
     const run = createRun({ ...options, tuning: only, level: 'vigil', step: 'horde' });
     run.enemies = [];
     // The bowls never flare on a lone shade, and no wave comes after it.
-    Object.assign(run.story, { waveEnd: 1e9, wave: run.tuning.vigil.waves.length });
+    // The Keeper's Dawn, promised full by the last wave, stays empty here: it would burn the shade before its blow.
+    Object.assign(run.story, { waveEnd: 1e9, wave: run.tuning.vigil.waves.length, promised: true });
     placeHero(run, 0, 2);
     const { near, far } = spec.attacks[name];
     run.story.lone = addEnemy(run, type, { x: 0, z: 2 - Math.max(near + .3, Math.min(far - .2, near ? (near + far) / 2 : 1.4)) }, 'move', []).id;
