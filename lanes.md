@@ -27,3 +27,8 @@ Notes
 - keeper CLOSED at f928518, PR #49, CI green, receipt comment 7951274547. four-fires told.
 - vigil-duels: go sent, half one (rules, King) on f928518; half two needs the world's head. Also: round spots() for replays; first use of harm `crush`.
 - vigil-world: must restack once from 635cb5b onto f928518 (tell it with the answer to its next sheet).
+- vigil-duels 324d965, PR #52: rules of both duels in; guardian careful 20/20 24.9 s; King careful 20/20 73 s, skilled 5/100, idle 0/20; fix round running. Accepted: src/colossus.js, 1-2 lines in sim.js. For lane story: strike hint for the kneeling King in lessons.js; dropPresses keeps buffer.power (src/script.js).
+- vigil-world b436039, PR #51, CI green, 30 draws / 404k tris / 37.5 MB in the third wave; picture not accepted (art notes had waited in the queue); next: restack onto f928518, values, new guardian, then the rest. duels half two waits for the guardian.
+- vigil-world c01bccc: picture accepted in the main (sheet-2); Tripo statue 2 models used (limit reached). Sent: restack head first (duels half two waits), waking guardian same person (parts of the new statue on the rig), sky colour and spiral, stair edges, clouds, square, budget with Dawn, close.
+- vigil-world 5ee88c9: polish reviewed (5ee88c9 itself unread), third wave 30 draws / 380k tris; two driver messages still queued (restack onto f928518; waking guardian, sky, square). King camera must frame the four pillars (NE of the square): tell duels.
+- vigil-world 3328e12 on f928518, PR #51 -> game/keeper; guardian skeleton final. vigil-duels: half two go on 3328e12.
