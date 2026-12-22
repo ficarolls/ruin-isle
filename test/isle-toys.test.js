@@ -6,7 +6,7 @@ import { addEnemy } from '../src/enemies.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, step } from '../src/sim.js';
-import { CELL, KINDS, MATTER, apply, indexOf, keep, light, rest, restore, standAgain, whole, worldOf } from '../src/toys.js';
+import { CELL, KINDS, MATTER, apply, indexOf, keep, light, rest, restore, standAgain, toySolids, whole, worldOf } from '../src/toys.js';
 import { brokenSets, roadHolds } from '../src/lab/road.js';
 
 // The world's things are proved in the isle's yard, where one of every kind stands (src/levels/isle/yard/toys.js).
@@ -607,4 +607,38 @@ test('every hurt from a thing comes at least 30 ticks after that thing first sho
   const first = play(own, 29);
   assert.ok(!first.some(e => e.type === 'hurt'));
   assert.ok(play(own, 40).some(e => e.type === 'hurt'));
+});
+
+test('the walls a run keeps are the walls a fresh copy of it works out, tick by tick, as the smoke comes back', () => {
+  const run = yard();
+  tool(run, 9185, 'fire');
+  const names = r => toySolids(r).map(c => `${c.name}:${c.x}:${c.z}:${c.high}`).join(' ');
+  for (let i = 0; i < 260; i++) {
+    step(run, {});
+    const fresh = JSON.parse(JSON.stringify(run));
+    fresh.tuning = run.tuning;
+    assert.equal(names(run), names(fresh), `tick ${run.tick}`);
+  }
+});
+
+test('Wildfire passes on the fire it carries, not a new one', () => {
+  const run = yard();
+  run.cards = ['wildfire'];
+  const a = addEnemy(run, 'blob', { x: -6, z: 10 }, 'sleep', []), b = addEnemy(run, 'blob', { x: -5.1, z: 10 }, 'sleep', []);
+  a.hp = b.hp = a.maxHp = b.maxHp = 1e6;
+  a.y = b.y = 2;
+  Object.assign(a, { burn: 200, burnAt: run.tick + 2, burnUntil: run.tick + 200, fireFrom: { x: 40, z: 40, by: 'hero' } });
+  play(run, 30);
+  assert.ok(b.burnUntil > run.tick, 'the neighbour did not catch');
+  assert.deepEqual(b.fireFrom, a.fireFrom);
+});
+
+test('a tree whose fire is put out before it burns through is not charred', () => {
+  const run = yard();
+  tool(run, 9101, 'fire');
+  play(run, 60);
+  rest(run);
+  play(run, 400);
+  assert.ok(!run.world.charred.includes(9101));
+  assert.ok(whole(run, byId(9101)));
 });

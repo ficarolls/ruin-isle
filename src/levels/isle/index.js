@@ -3,7 +3,7 @@
 
 import { STRIDE, makeGround } from '../../geometry.js';
 import { STEP_UP } from '../../space.js';
-import { fixedToy, toyFloor, toySolids, toysPhase } from '../../toys.js';
+import { fixedToy, rest, toyFloor, toySolids, toysPhase } from '../../toys.js';
 import { yard as yardToys } from './yard/toys.js';
 import { CLIFF, FIXED, ROCK, SEA, SPOTS, TOWER, WARM, YARD, closedGap, land, moving, over, partAt as yardPartAt } from './yard/land.js';
 
@@ -157,7 +157,8 @@ function story(run) {
   return {};
 }
 
-function setup() {}
+// A new start or a retry: what grows grows again, fires are out; what lasts stays (toys.js).
+function setup(run) { if (run.world) rest(run); }
 
 /** The moving platforms are walls too, in their place this tick. */
 function solids(run) {

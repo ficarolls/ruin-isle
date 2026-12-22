@@ -127,7 +127,8 @@ export function whole(run, thing) {
 /** Where a thing is now: a barrel that rolled stops elsewhere. */
 export function placeOf(run, thing) {
   const st = run.world?.toys[thing.id];
-  return st?.x !== undefined ? { x: st.x, z: st.z, y: st.y } : thing;
+  if (st?.x !== undefined) return { x: st.x, z: st.z, y: st.y };
+  return st?.y !== undefined ? { x: thing.x, z: thing.z, y: st.y } : thing;
 }
 
 // ---------------------------------------------------------------- directions of a fall
@@ -237,7 +238,7 @@ function shapesOf(run, index) {
 
 /** Whether a fall lies across the road, worked out once for each thing and way. */
 function rubbleOf(index, thing, d, band) {
-  const memo = index.rubble ??= new Map(), k = thing.id * 16 + d;
+  const memo = index.rubble ??= new Map(), k = `${thing.id}:${d}:${band.length}:${band.width}`;
   if (!memo.has(k)) memo.set(k, onRoad(index, band));
   return memo.get(k);
 }
@@ -295,7 +296,7 @@ export function hit(run, blow, events) {
   // A blow pushes along its own way: a tree struck from close by falls where the blow went, not where the body slid.
   // Only the player begins a new fire; a burning foe's blow carries the fire it carries (build.md 19).
   const origin = hero ? shape : blow.flame ? blow.foe?.fireFrom : null;
-  const ctx = { by: hero ? 'hero' : null, x: actor.x, z: actor.z, ox: origin?.x, oz: origin?.z, foe: blow.foe, fx: blow.dir?.fx, fz: blow.dir?.fz };
+  const ctx = { by: hero ? 'hero' : origin?.by ?? null, x: actor.x, z: actor.z, ox: origin?.x, oz: origin?.z, foe: blow.foe, fx: blow.dir?.fx, fz: blow.dir?.fz };
   for (const thing of index.things) {
     const at = placeOf(run, thing);
     if (Math.abs(at.x - shape.x) > 14 || Math.abs(at.z - shape.z) > 14) continue;
@@ -356,7 +357,10 @@ function splash(run, index, x, z, events) {
   }
   for (const thing of index.things) {
     const st = w.toys[thing.id], at = placeOf(run, thing);
-    if (!((st?.burn ?? 0) > run.tick) || Math.hypot(at.x - x, at.z - z) > 3) continue;
+    if (Math.hypot(at.x - x, at.z - z) > 3 || Math.abs(at.y - run.hero.y) > 2) continue;
+    // Wet now: it will not catch for as long as wet grass will not.
+    stateOf(run, thing.id).wet = run.tick + t.wet;
+    if (!((st?.burn ?? 0) > run.tick)) continue;
     delete st.burn;
     events.push({ type: 'quench', id: thing.id, x: at.x, z: at.z });
   }
@@ -388,15 +392,15 @@ export function apply(run, thing, tool, ctx, events) {
       break;
     case 'burn': {
       // A fire needs where it began, and goes no farther from there than its reach.
-      if ((st.burn ?? 0) > run.tick || ctx.ox === undefined || Math.hypot(at.x - ctx.ox, at.z - ctx.oz) > tuning.reach + 1e-9) break;
+      if ((st.burn ?? 0) > run.tick || (st.wet ?? 0) > run.tick || ctx.ox === undefined || Math.hypot(at.x - ctx.ox, at.z - ctx.oz) > tuning.reach + 1e-9) break;
       st.burn = run.tick + tuning.burns[kind.matter];
       st.lit = run.tick;
       Object.assign(st, { by: ctx.by, ox: ctx.ox, oz: ctx.oz });
-      if (thing.kind === 'tree' && !worldOf(run).charred.includes(thing.id)) worldOf(run).charred.push(thing.id);
       bump(run);
       events.push({ type: 'ignite', id: thing.id, x: at.x, z: at.z });
       const index = indexOf(rules.levelOf(run));
-      light(run, index, Math.floor(at.x / index.cell), Math.floor(at.z / index.cell), { ...ctx, ox: st.ox, oz: st.oz }, events);
+      const ci = Math.floor(at.x / index.cell), cj = Math.floor(at.z / index.cell);
+      if (Math.abs(rules.groundOf(run).height((ci + .5) * index.cell, (cj + .5) * index.cell) - at.y) <= 1.5) light(run, index, ci, cj, { ...ctx, ox: st.ox, oz: st.oz }, events);
       break;
     }
     case 'spark':
@@ -427,7 +431,7 @@ export function apply(run, thing, tool, ctx, events) {
       if (st.fuse || (st.reload ?? 0) > run.tick) break;
       // A fuse lit by the player begins a fire where it bursts; one lit by a foe's blow alone begins none.
       st.fuse = { at: run.tick + (ctx.chain ? tuning.gourd.chain : thing.kind === 'cannon' ? tuning.cannon.fuse : tuning.gourd.fuse),
-        since: run.tick, by: ctx.by, ox: ctx.ox ?? (ctx.by === 'hero' ? at.x : undefined), oz: ctx.oz ?? (ctx.by === 'hero' ? at.z : undefined), from: tool };
+        since: run.tick, by: ctx.by, ...ctx.chain || ctx.by !== 'hero' ? { ox: ctx.ox, oz: ctx.oz } : { ox: at.x, oz: at.z }, from: tool };
       events.push({ type: 'hiss', id: thing.id, kind: thing.kind, x: at.x, z: at.z, ticks: st.fuse.at - run.tick });
       break;
     case 'kindle':
@@ -462,7 +466,7 @@ export function breakThing(run, thing, how, events, by = null) {
 export function fell(run, thing, d, ctx, events) {
   const st = stateOf(run, thing.id);
   if (st.fall || !whole(run, thing)) return;
-  st.fall = { dir: d, at: run.tick, by: ctx.by ?? null };
+  st.fall = { dir: d, at: run.tick, by: ctx.by ?? null, ox: ctx.ox, oz: ctx.oz };
   delete st.burn;
   bump(run);
   events.push({ type: 'topple', id: thing.id, dir: d, kind: thing.kind, x: thing.x, z: thing.z, warn: run.tuning.toys[kindOf(thing).falls].warn });
@@ -484,7 +488,7 @@ function land(run, index, thing, events) {
     if (other === thing || !whole(run, other)) continue;
     const at = placeOf(run, other);
     if (bandGap(band, at.x, at.z) <= kindOf(other).r && overlap({ low: thing.y - .5, high: thing.y + 2.5 }, bodyOf(other, at))) {
-      apply(run, other, 'fall', { by, x: thing.x, z: thing.z }, events);
+      apply(run, other, 'fall', { by, x: thing.x, z: thing.z, ox: st.fall.ox, oz: st.fall.oz }, events);
     }
   }
 }
@@ -496,8 +500,10 @@ function land(run, index, thing, events) {
  */
 function hurtHero(run, hurt, events) {
   if (hurt.since !== undefined && run.tick - hurt.since < run.tuning.toys.warning) return false;
-  events.push({ type: 'peril', source: hurt.source, id: hurt.id ?? null, since: hurt.since ?? null });
-  return rules.harm(run, run.hero, { amount: hurt.hearts, way: hurt.way, source: hurt.source, by: hurt.by, weight: hurt.weight, x: hurt.x, z: hurt.z }, events);
+  const took = rules.harm(run, run.hero, { amount: hurt.hearts, way: hurt.way, source: hurt.source, by: hurt.by, weight: hurt.weight, x: hurt.x, z: hurt.z }, events);
+  // Right after the hurt it explains: the inspector pairs the two.
+  if (took) events.push({ type: 'peril', source: hurt.source, id: hurt.id ?? null, since: hurt.since ?? null });
+  return took;
 }
 
 /** Hurts every body that `reach` touches: the hero in hearts, foes in hit points, guardians by their own engine. */
@@ -559,6 +565,8 @@ function burnCells(run, index, events) {
     }
     const ctx = { by: b.by, ox: b.ox, oz: b.oz, seen: b.at };
     if (age === t.spread) for (const [di, dj] of SIDES) light(run, index, b.i + di, b.j + dj, ctx, events);
+    // It may have been put out to make room for its own neighbour.
+    if (!cells.burning.includes(b)) continue;
     const x0 = b.i * cell, z0 = b.j * cell, y = rules.groundOf(run).height(x0 + cell / 2, z0 + cell / 2), flame = fireSpan(y);
     const within = body => body.x >= x0 && body.x < x0 + cell && body.z >= z0 && body.z < z0 + cell && overlap(flame, body);
     if (within({ x: hero.x, z: hero.z, y: hero.y, tall: TALL })) {
@@ -621,11 +629,6 @@ export function toysPhase(run, at) {
   const index = indexOf(rules.levelOf(run));
   if (!index) return;
   const w = worldOf(run), events = at.events;
-  // After a retry what grows grows again (spec breakable-world); what lasts stays.
-  if (w.deaths !== run.stats.deaths) {
-    if (w.deaths !== undefined) rest(run);
-    w.deaths = run.stats.deaths;
-  }
   // The blows remember what they touched until they end: the hero's by id, a foe's charge by its mark.
   const live = new Set([...(at.blows ?? []).map(b => String(b.id)), ...(run.marks ?? []).map(m => `m${m.id}`)]);
   for (const id of Object.keys(w.touch)) if (!live.has(id)) delete w.touch[id];
@@ -637,14 +640,13 @@ export function toysPhase(run, at) {
     const flame = e.burnUntil > run.tick, dir = { fx: e.fx, fz: e.fz };
     if (mark.travel !== undefined) {
       // A charge breaks what it runs through, all the way.
-      if (e.state === 'strike') hit(run, { id: `m${mark.id}`, by: e.id, weapon: 'sword', flame, dir, foe: e,
+      if (e.state === 'strike' || run.tick >= mark.due) hit(run, { id: `m${mark.id}`, by: e.id, weapon: 'sword', flame, dir, foe: e,
         shape: { kind: 'circle', x: e.x, z: e.z, r: e.radius + .3, low: mark.low, high: mark.high } }, events);
       continue;
     }
     if (mark.due !== run.tick) continue;
-    // A white blow the hero answers in time never lands: it breaks nothing (blows.js counter).
-    const hero = run.hero;
-    if (hero.parry?.id === e.id && (mark.glint ?? 'white') === 'white' && run.arts?.counter) continue;
+    // A white blow the hero answers in time never lands: it breaks nothing. The same test as blows.js `counter`.
+    if (answered(run, e, mark)) continue;
     hit(run, { id: `m${mark.id}`, by: e.id, weapon: 'sword', flame, dir, shape: mark, foe: e }, events);
   }
   if (inWater(index, run.hero) && run.hero.litUntil > run.tick) {
@@ -665,6 +667,14 @@ export function toysPhase(run, at) {
   }
 }
 
+/** Whether the hero's parry will answer this blow of `e` this tick: blows.js `counter` without its doing. */
+function answered(run, e, mark) {
+  const { hero } = run, parry = hero.parry;
+  if (!parry || parry.id !== e.id || parry.cast !== mark.cast || (mark.glint ?? 'white') !== 'white' || !rules.knows(run, 'counter')) return false;
+  const steps = run.clock - parry.at, free = hero.state === 'move' || hero.state === 'strike' && hero.strikePhase === 'recovery';
+  return steps >= 1 && steps <= rules.windowOf(run) && free && !(hero.floored > run.tick) && rules.facingFoe(run, e) && !hero.air;
+}
+
 /** One tick of a thing that is busy: burning, falling, hissing, dropping, rolling, shooting. */
 function busy(run, index, thing, st, events) {
   const t = run.tuning.toys, kind = kindOf(thing);
@@ -672,7 +682,12 @@ function busy(run, index, thing, st, events) {
     const at = placeOf(run, thing);
     if (st.burn <= run.tick) {
       delete st.burn;
-      if (thing.kind === 'tree') fell(run, thing, dirIndex(thing.x - st.ox, thing.z - st.oz || 1e-6), { by: st.by }, events);
+      if (thing.kind === 'tree') {
+        // Burnt through: black and bare for good, and it falls away from where its fire came.
+        const w = worldOf(run);
+        if (!w.charred.includes(thing.id)) w.charred.push(thing.id);
+        fell(run, thing, dirIndex(thing.x - st.ox, thing.z - st.oz || 1e-6), { by: st.by, ox: st.ox, oz: st.oz }, events);
+      }
       else breakThing(run, thing, 'fire', events, st.by);
       if (!run.world.toys[thing.id]) return;
     } else {
@@ -736,7 +751,8 @@ function blast(run, index, at, spec, ctx, events) {
   const { cell } = index;
   for (let i = Math.floor((at.x - spec.r) / cell); i <= Math.floor((at.x + spec.r) / cell); i++) {
     for (let j = Math.floor((at.z - spec.r) / cell); j <= Math.floor((at.z + spec.r) / cell); j++) {
-      if (Math.hypot((i + .5) * cell - at.x, (j + .5) * cell - at.z) <= spec.r) light(run, index, i, j, fire, events);
+      const gx = (i + .5) * cell, gz = (j + .5) * cell;
+      if (Math.hypot(gx - at.x, gz - at.z) <= spec.r && Math.abs(rules.groundOf(run).height(gx, gz) - y) <= 1.5) light(run, index, i, j, fire, events);
     }
   }
 }
@@ -779,7 +795,7 @@ function drop(run, index, load, st, events) {
   for (const other of index.things) {
     if (other === load || !whole(run, other)) continue;
     const o = placeOf(run, other);
-    if (Math.hypot(o.x - load.x, o.z - load.z) <= t.r + kindOf(other).r && o.y <= y + .2) apply(run, other, 'fall', { by: st.by, x: load.x, z: load.z }, events);
+    if (Math.hypot(o.x - load.x, o.z - load.z) <= t.r + kindOf(other).r && o.y <= y + .2 && o.y + kindOf(other).h >= y - .5) apply(run, other, 'fall', { by: st.by, x: load.x, z: load.z }, events);
   }
   if (under.id) {
     const seesaw = index.byId.get(under.id);

@@ -275,7 +275,7 @@ export function createInspector(run) {
       if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
       if (event.type === 'hurt' && Object.hasOwn(WORLD_HURTS, event.by)) {
         const peril = perils.find(p => p.source === event.by);
-        if (!peril || peril.since !== null && now - peril.since < WORLD_WARNING) fault('warning', event.by, `${event.by} hurt without its warning`);
+        if (!peril || peril.since === null || now - peril.since < (run.tuning.toys?.warning ?? WORLD_WARNING)) fault('warning', event.by, `${event.by} hurt without its warning`);
         continue;
       }
       // A fall or the sea hurts without a blow: it has no tell.
