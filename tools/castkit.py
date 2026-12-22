@@ -476,6 +476,8 @@ def heat_skin(body, rig, fill=True):
     verts = body.data.vertices
     weighted = [v for v in verts if any(e.weight > .01 for e in v.groups)]
     if len(weighted) < len(verts) / 2:
+        for group in body.vertex_groups:                  # what heat half found would pull on unrelated bones
+            group.remove(range(len(verts)))
         nearest_skin(body, rig)
         weighted = list(verts)
     lonely = 0
@@ -612,7 +614,8 @@ class Rigged(Figure):
         for pb in self.pose:
             pb.rotation_quaternion, pb.location, pb.scale = Quaternion(), Vector(), Vector((1, 1, 1))
         root = self.pose[self.bones[0].name]
-        root.location = Vector(at)
+        # `at` is in the figure's own axes; a pose bone moves in its own, where the root's Y points up.
+        root.location = self.bones[0].matrix_local.to_3x3().inverted() @ Vector(at)
         bpy.context.view_layer.update()
         turns = turns or {}
         for b in self.bones:                              # made parents first

@@ -149,7 +149,7 @@ test('no fist goes into the ground or into his own chest in any frame', () => {
   const faults = [];
   for (const clip of gltf.animations) {
     const frames = Math.round(clip.duration * 30);
-    for (let f = 0; f <= frames; f += 2) {
+    for (let f = 0; f <= frames; f++) {
       poseAt(clip.name, Math.min(f / frames, .9999));
       for (const side of ['Left', 'Right']) {
         const { low, off } = fist(side);

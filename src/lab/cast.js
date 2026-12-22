@@ -93,6 +93,8 @@ vec4 diffuseColor = vSpark >= 0. ? vec4(vec3(1., .8, .4) * 2.2 * vSpark, 1.) : v
   return material;
 }
 // The lantern's pane is lit from inside while Flick is home.
+// The lantern's inside, warmed by him while he is home (the game's one fire light is the hero's to move).
+const GLOW_INSIDE = { albedo: 'glow += diffuseColor.rgb * vec3(5., 3.2, 1.4) * (.8 + .2 * sin(uTime * 2.4));\n' };
 const GLOW_PANE = { albedo: 'glow += vec3(1.6, 1., .4) * (1. + .45 * sin(uTime * 2.4) + .08 * sin(uTime * 13.));\n' };
 // Bronze: a little sheen where the sun glances off it and a warm rim; the game's toon light has no shine of its own.
 const BRONZE = { after: `
@@ -114,7 +116,7 @@ export async function makeCast(name, { plain = false } = {}) {
   model.traverse(o => {
     if (!o.isMesh) return;
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
-    const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : marked ? GLOWS[info.glow] ?? {} : {};
+    const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : o.material.name === 'BronzeIn' ? GLOW_INSIDE : marked ? GLOWS[info.glow] ?? {} : {};
     if (o.material.name === 'Aura') { o.material = auraMaterial(uniforms); o.castShadow = false; o.frustumCulled = false; return; }
     o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...glow });
     o.castShadow = o.receiveShadow = true;
@@ -164,8 +166,8 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
   if (shown) scene.remove(shown.group);
   borrowLight(game.view);
   shown = await makeCast(model, { plain });
-  shown.pose(clip ?? CAST[model].rest, share);
-  for (const o of shown.props) o.visible = o.name === prop || column && o.name === 'WatcherColumn';
+  if (clip ?? CAST[model].rest) shown.pose(clip ?? CAST[model].rest, share);
+  if (model !== 'lantern') for (const o of shown.props) o.visible = o.name === prop || column && o.name === 'WatcherColumn';
   shown.uniforms.uSick.value = sick;
   shown.uniforms.uCool.value = shown.extras[model]?.cool?.[clip] ?? 0;
   if (inside) {

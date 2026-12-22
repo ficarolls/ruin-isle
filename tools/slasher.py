@@ -109,4 +109,4 @@ fig.clip('Death', 1.6, [
     (1, but(READY, lean=70, neck=40, drop=.42, right=(-10, 20, 0), left=(-10, 20, 0), elbows=(0, 0), knees=(30, 30), floor=-1)),
 ])
 
-fig.write(OUT, 'slasher', {'tall': 1.9}, texture=512, quality=80, fingers=False)
+fig.write(OUT, 'slasher', {'tall': 1.9}, texture=448, quality=80)
