@@ -356,6 +356,8 @@ def build_place(out):
     s.drum(ix, PILLAR_Y - 3, iz, 24, 3, sides=20, top=21, bevel=.3, rough=.4, tint=.25)
     for k in range(22):
         x, z = ix + R.uniform(-16, 16), iz + R.uniform(-10, 10)
+        if any(math.hypot(x - px, z - pz) < 4 for px, pz in PILLARS):
+            continue                        # the beacons stand clear
         h = R.uniform(1.5, 5)
         s.block(x, PILLAR_Y, z, R.uniform(1.5, 3), h, R.uniform(1.5, 3), yaw=R.uniform(0, 3), bevel=.1, rough=0, tint=.5)
         s.block(x, PILLAR_Y + h * .45, z, R.uniform(1.6, 3.1), h * .25, .4, yaw=R.uniform(0, 3), bevel=0, rough=0, tint=0, glow=1)

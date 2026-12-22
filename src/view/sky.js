@@ -122,7 +122,7 @@ void main() {
   float d = cloud(p), inner = cloud(p * .95);
   float near = 1. - smoothstep(uShape.x, uShape.x + .3, r);
   float lit = clamp((d - inner) * 6., 0., 1.) * (.25 + .75 * near) + smoothstep(.0, .25, d) * near * .55;
-  float a1 = smoothstep(.0, .14, d) * smoothstep(1., .7, r);
+  float a1 = smoothstep(.0, .14, d) * (1. - smoothstep(.7, 1., r));
   vec3 c = mix(uDark, uMid, smoothstep(.0, .45, d) * (.35 + .65 * near));
   c = mix(c, uLit, clamp(lit, 0., 1.));
   c += uRim * smoothstep(.02, .2, d) * (1. - smoothstep(.0, .5, d)) * (.3 + .7 * near);

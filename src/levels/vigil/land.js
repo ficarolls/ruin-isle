@@ -39,7 +39,9 @@ export const GUARDIAN = (() => {
   const angle = Math.PI * .5, r = SQUARE.r + 2.4, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
   const yaw = Math.atan2(SQUARE.x - x, SQUARE.z - z), size = 1.15, c = Math.cos(yaw), s = Math.sin(yaw);
   return { name: 'guardian', x, z, yaw, size, y: 0,
-    knee: { x: x + (FOOT.x * c + FOOT.z * s) * size, z: z + (-FOOT.x * s + FOOT.z * c) * size, r: FOOT.r * size } };
+    knee: { x: x + (FOOT.x * c + FOOT.z * s) * size, z: z + (-FOOT.x * s + FOOT.z * c) * size, r: FOOT.r * size },
+    // The cloak's front is wider than one disc: two more at its corners.
+    sides: [-1.1, 1.1].map(fx => ({ x: x + (fx * c + 2 * s) * size, z: z + (-fx * s + 2 * c) * size, r: 1 * size })) };
 })();
 // The four beacons whose pillars of light stand over the land: one for each of the Keeper's powers, in the order the
 // King takes them (run.story.pillars). They burn in a row on a small island to the north-east, over the clouds: to the right of the temple from the bridge.
@@ -82,7 +84,7 @@ function hole(x, z, run) {
 export const BRAZIERS = [-5.2, 5.2].map(x => ({ x, z: COURT.north + 1.6, r: 1.5 }));   // r: the bowl's rim
 const colliders = BRAZIERS.map(b => ({ x: b.x, z: b.z, r: b.r, name: 'brazier' }));
 // The guardian's foot is solid while it kneels; the sim asks `solids` again every tick.
-const kneeling = [{ ...GUARDIAN.knee, name: 'knee', id: 'guardian' }], none = [];
+const kneeling = [GUARDIAN.knee, ...GUARDIAN.sides].map(c => ({ ...c, name: 'knee', id: 'guardian' })), none = [];
 const solids = run => awake(run) ? none : kneeling;
 
 export const ground = { height, walk, hole, colliders, ...makeGround({ walk, colliders }) };

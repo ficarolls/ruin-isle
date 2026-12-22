@@ -52,7 +52,7 @@ function makePuffs() {
   // A ring at the foot of the crags round the stair and the court: it shows how high the court stands.
   for (let i = 0; i < 16; i++) {
     const side = i % 2 ? 1 : -1;
-    list.push([side * (16 + random() * 22), -2 - random() * 8, -20 - random() * 50, 22 + random() * 18]);
+    list.push([side * (18 + random() * 22), -9 - random() * 8, -20 - random() * 50, 16 + random() * 12]);
   }
   const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(([, , , size], i) => [size, (i * .37) % 1])), 2));

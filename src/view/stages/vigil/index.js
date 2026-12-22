@@ -111,12 +111,20 @@ float sr = length(vAt.xz - vec2(${SQUARE.x.toFixed(1)}, ${SQUARE.z.toFixed(1)}))
 if (sr < ${(SQUARE.r + 1).toFixed(1)} && vAt.y < 1.) {
   float sa = atan(vAt.x - ${SQUARE.x.toFixed(1)}, -(vAt.z - ${SQUARE.z.toFixed(1)}));
   if (sa < 0.) sa += 6.28318;
-  float k = floor((sa / 6.28318 * 64. - 3.5) / 6. + .5) * 6. + 3.5, la = k / 64. * 6.28318;
-  bool open_ = abs(la - 3.14159) < .31 || la < .38 || la > 5.9 || abs(la - 1.5708) < .2;
-  if (!open_) {
+  float k0 = floor((sa / 6.28318 * 64. - 3.5) / 6. + .5);
+  vec3 toP = normalize(vAt - cameraPosition), across = normalize(vec3(-toP.z, 0., toP.x));
+  for (int j = -1; j <= 1; j++) {
+    float la = ((k0 + float(j)) * 6. + 3.5) / 64. * 6.28318;
+    la = mod(la, 6.28318);
+    // No lantern where the parapet opens: to the bridge, the stair and the guardian's bay.
+    if (abs(la - 3.14159) < .31 || la < .38 || la > 5.9 || abs(la - 1.5708) < .2) continue;
     vec3 L = vec3(sin(la) * ${(SQUARE.r + .55).toFixed(2)}, .9, -cos(la) * ${(SQUARE.r + .55).toFixed(2)});
     float far = length(L - vAt), reach = max(1. - far / 6.5, 0.);
     outgoingLight += (diffuseColor.rgb + .04) * vec3(1.5, .72, .3) * reach * reach;
+    // And its streak on the wet stone, as the bridge's lanterns have.
+    vec3 toM = normalize(vec3(L.x, 2. * vAt.y - L.y, L.z) - cameraPosition), dd = toP - toM;
+    float lat = dot(dd, across);
+    outgoingLight += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - dd.y * dd.y * 260.) * smoothstep(.86, .97, n.y) * .7;
   }
   outgoingLight *= mix(.86, 1., smoothstep(3., 10., sr));
 }`;
@@ -212,7 +220,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   group.add(fires.mesh);
   const sources = [
     ...bowlAt.map((b, i) => ({ x: b.x, y: b.y + 1.2, z: b.z, reach: 9, statue: i })),
-    ...squareLanterns(parts.square)
+    // The square's own lanterns light the floor through POOLS, all of them, not only the nearest.
   ];
   const order = new Int16Array(sources.length), away = new Float32Array(sources.length);
 
@@ -231,8 +239,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   }));
   portal.position.set(DOOR.x, DOOR.y, DOOR.z - 3.95);  // just before the dark backing of the doorway (tools/vigil.py: face - 2.4)
   // Its blaze spills out over the frames: a soft halo turned to the eye.
-  const halo = makeShaft(0xffb050, DOOR.width * 2, DOOR.tall * 1.4, .0);
-  halo.mesh.position.set(DOOR.x, DOOR.y - 1, DOOR.z + 2.2);   // stands out over the threshold, clear of the face as it turns
+  const halo = makeShaft(0xffb050, DOOR.width * 1.4, DOOR.tall * 1.3, .0);
+  halo.mesh.position.set(DOOR.x, DOOR.y - .5, DOOR.z - .9);   // in the doorway's recess, behind the walkable threshold
   halo.uniforms.uPower.value = 1.1;
   group.add(portal, halo.mesh);
 
@@ -337,21 +345,5 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       }
     }
   };
-}
-
-/** The lanterns in the square's parapet: the stone marks them by their glowing windows. */
-function squareLanterns(mesh) {
-  const out = [], { position, color } = mesh.geometry.attributes, v = new THREE.Vector3(), seen = new Set();
-  mesh.updateMatrix();
-  for (let i = 0; i < position.count; i++) {
-    if (color.getZ(i) < .5) continue;
-    v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
-    if (v.y < 0) continue;
-    const key = `${Math.round(v.x / 3)},${Math.round(v.z / 3)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ x: v.x, y: .9, z: v.z, reach: 8 });
-  }
-  return out;
 }
 
