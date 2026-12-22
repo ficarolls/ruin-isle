@@ -1,30 +1,32 @@
 // Every word said on the isle, as data (story.md). The shape is the prologue's plan for `lines.js` (last-keeper design 8:
-// who, text, weight) with what the isle adds: the occasion a line answers, its variants, the pause before the next, and
+// SPEAKERS { who: { name } }, LINES { name: { who, text, important, next } }) with what the isle adds: the occasion a line answers, its variants, the pause before the next, and
 // what was said. A place sends only a line's id (`say { line }`) or the game notices an occasion; `talk.js` decides
 // what is heard. Rules for words (story.md): up to 8 words in a fight, 12 in quiet; nobody explains what is on screen;
 // nobody says "chosen", "prophecy" or "evil"; every funny line holds something sad and every sad one something funny.
 //
-// weight: 'story' is always delivered, in order, never dropped; 'banter' may be dropped. `fight`: may be heard in a
-// fight, so 8 words at most. `then`: the lines that follow as one exchange.
+// `important`: a story line, always delivered, in order, never dropped; the rest is banter and may be dropped.
+// `fight`: may be heard in a fight, so 8 words at most. `next`: the line that answers it, said when it ends.
 
-/** Who speaks: the name shown, and the voice (a short sound of the speaker, from CC0 recordings). */
+/**
+ * Who speaks: the prologue's shape (`src/app/lines.js` of last-keeper: SPEAKERS = { who: { name } }). `keeper` and
+ * `halden` are one man: Tavi learns his name in memory 2, so until then his caption says "The Keeper" (`nameOf`).
+ */
 export const SPEAKERS = {
-  FLICK: { name: 'Flick', voice: 'flick' },
-  TAVI: { name: 'Tavi', voice: 'tavi' },
-  ORRIN: { name: 'Orrin', voice: 'orrin' },
-  HALDEN: { name: 'Halden', voice: 'halden' },
-  KING: { name: 'The King', voice: 'king' },
-  CROWN: { name: 'The Crown', voice: 'king' },
-  ODD: { name: 'Granny Odd', voice: 'odd' },
-  PIP: { name: 'Pip', voice: 'pip' },
-  DORN: { name: 'Dorn', voice: 'dorn' },
-  MIREL: { name: 'Captain Mirel', voice: 'mirel' }
+  flick: { name: 'Flick' }, tavi: { name: 'Tavi' }, orrin: { name: 'Orrin' }, keeper: { name: 'The Keeper' },
+  halden: { name: 'Halden' }, king: { name: 'The Hollow King' }, crown: { name: 'The Crown' },
+  odd: { name: 'Granny Odd' }, pip: { name: 'Pip' }, dorn: { name: 'Dorn' }, mirel: { name: 'Captain Mirel' }
 };
+/** The short sound under each speaker's words (story.md, rules for words 6). */
+export const VOICES = { flick: 'flick', tavi: 'tavi', orrin: 'orrin', keeper: 'halden', halden: 'halden', king: 'king', crown: 'king',
+  odd: 'odd', pip: 'pip', dorn: 'dorn', mirel: 'mirel' };
+/** The caption of a speaker now: Halden is "The Keeper" until memory 2 is over. */
+export const nameOf = (who, memories = 0) => who === 'halden' && memories < 2 ? SPEAKERS.keeper.name : SPEAKERS[who].name;
 
-const story = (who, text, then) => ({ who, text, weight: 'story', ...(then ? { then } : {}) });
+// A story line is `important` in the prologue's words: it may cut in, it is never dropped. `next` answers it.
+const story = (who, text, then) => ({ who: who.toLowerCase(), text, important: true, ...(then ? { next: then[0] } : {}) });
 
-/** The lines of the story, by scene, in the order they are said. A scene sends the first; `then` brings the rest. */
-export const STORY = {
+/** The lines of the story, by scene, in the order they are said. A scene sends the first; `next` brings the rest. */
+export const LINES = {
   // 1. The shore: who is the great one here?
   shoreSpark: story('FLICK', 'Warm hands! Rude hands! Where\'s my sword?', ['shoreInIt']),
   shoreInIt: story('TAVI', '...You\'re in it. What\'s left of it.', ['shoreBig']),
@@ -179,7 +181,7 @@ export const OCCASIONS = {
     'Good view. It was a good view then, too.'
   ] },
   secret: { pause: 25, lines: [
-    [['FLICK', 'How did you know?'], ['TAVI', 'I didn\'t.'], ['FLICK', 'Don\'t tell anyone that.']],
+    [['flick', 'How did you know?'], ['tavi', 'I didn\'t.'], ['flick', 'Don\'t tell anyone that.']],
     'Hidden things like you. That\'s a compliment.',
     'I knew it was there. Obviously. Mostly.'
   ] },
@@ -253,7 +255,7 @@ export const OCCASIONS = {
 };
 
 /** After the end Flick is a tiny spark: at a death he says only this, and nothing else. */
-export const SPARK = [['FLICK', 'Again?'], ['FLICK', '...But prettier.']];
+export const SPARK = [['flick', 'Again?'], ['flick', '...But prettier.']];
 
 /** The words of each line: `—` and `...` are not words. */
 export const wordsOf = text => text.replace(/[—…]/g, ' ').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;

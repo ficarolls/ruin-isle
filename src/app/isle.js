@@ -171,7 +171,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (foes > 1 && awake === 0 && run.status === 'play') notice('clear', run);
       foes = awake;
       quiet = silent(run);
-      const line = talk.tick(t, { quiet });
+      const line = talk.tick(t, { quiet, memories: memoriesDone(run) });
       const say = ui.say;
       const shown = line ? `${line.who}|${line.text}` : '';
       if (say.dataset.line !== shown) {

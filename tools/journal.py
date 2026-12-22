@@ -10,7 +10,8 @@ SOURCE_DIR holds one painted vignette per page of the Book of Falls (NN-name.png
 for this game. For each it writes, into public/falls/:
   <id>.webp      the vignette, 480 x 360, its paper turned to the journal's own paper colour (PAPER), so it sits on
                  the page; the page's mask softens its edge;
-  <id>-ink.webp  its pencil ghost, 256 x 192: only its ink lines, faint, for a page not found yet.
+  <id>-ink.webp  its silhouette for a page not found yet, 256 x 192: the painted silhouette in SOURCE_DIR/../ink/ when
+                 there is one (dark ink shapes of the figures, a hint one can guess), else its own ink lines.
 It also writes public/falls/paper.webp, a seamless tile of the journal's paper. MAP_PNG, Tavi's map drawn whole
 in ink and watercolour (no text), gives public/journal/map-colour.webp and its pencil layer map-pencil.webp, taken
 from its own lines, both on the journal's paper, so the map can bring first the pencil, then the colour.
@@ -125,11 +126,18 @@ def main():
             continue
         img = Image.open(path).convert('RGB').resize((1024, 768), Image.LANCZOS)
         onto_paper(img).resize((480, 360), Image.LANCZOS).save(OUT / f'{page}.webp', 'WEBP', quality=48, method=6)
-        ink(img).resize((256, 192), Image.LANCZOS).save(OUT / f'{page}-ink.webp', 'WEBP', quality=50, alpha_quality=45, method=6)
+        shadow = source.parent / 'ink' / path.name
+        ghost = onto_paper(Image.open(shadow).convert('RGB').resize((1024, 768), Image.LANCZOS)) if shadow.exists() else ink(img)
+        ghost.resize((256, 192), Image.LANCZOS).save(OUT / f'{page}-ink.webp', 'WEBP', quality=55, alpha_quality=45, method=6)
         made += 1
     paper_tile().save(OUT / 'paper.webp', 'WEBP', quality=72, method=6)
     if len(sys.argv) > 2:
         map_layers(sys.argv[2])
+    # The empty journal the book's pages lie on: its leather, stitches, clasp, ribbon and Flick in the corners.
+    blank = source.parent / 'book-blank.png'
+    if blank.exists():
+        (ROOT / 'public' / 'journal').mkdir(parents=True, exist_ok=True)
+        Image.open(blank).convert('RGB').resize((1600, 900), Image.LANCZOS).save(ROOT / 'public' / 'journal' / 'book.webp', 'WEBP', quality=62, method=6)
     total = sum(p.stat().st_size for p in OUT.glob('*.webp'))
     print(f'{made} pages, {total // 1024} KB in public/falls/')
 

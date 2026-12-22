@@ -1,16 +1,17 @@
 // Flick's words and the one place that decides what is heard (src/app/words.js, src/app/talk.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMIT, OCCASIONS, SPEAKERS, STORY, wordsOf } from '../src/app/words.js';
+import { LIMIT, LINES, OCCASIONS, SPEAKERS, VOICES, nameOf, wordsOf } from '../src/app/words.js';
 import { PAUSE, SHOW, createTalk, exchangeOf } from '../src/app/talk.js';
 
-const variants = occasion => occasion.lines.map(v => Array.isArray(v) ? v : [['FLICK', v]]);
+const variants = occasion => occasion.lines.map(v => Array.isArray(v) ? v : [['flick', v]]);
 
 test('every line has a speaker and an occasion, 8 words at most where a fight may hear it, 12 in quiet', () => {
-  for (const [id, line] of Object.entries(STORY)) {
-    assert.ok(SPEAKERS[line.who], id);
+  for (const [id, line] of Object.entries(LINES)) {
+    assert.ok(SPEAKERS[line.who] && VOICES[line.who], id);
+    assert.equal(line.important, true, id);
     assert.ok(wordsOf(line.text) >= 1 && wordsOf(line.text) <= LIMIT.quiet, `${id}: ${line.text}`);
-    for (const next of line.then ?? []) assert.ok(STORY[next], `${id} -> ${next}`);
+    if (line.next) assert.ok(LINES[line.next], `${id} -> ${line.next}`);
   }
   for (const [name, occasion] of Object.entries(OCCASIONS)) {
     for (const exchange of variants(occasion)) {
@@ -22,7 +23,7 @@ test('every line has a speaker and an occasion, 8 words at most where a fight ma
     }
   }
   // Nobody says "chosen", "prophecy" or "evil".
-  const all = [...Object.values(STORY).map(l => l.text), ...Object.values(OCCASIONS).flatMap(o => variants(o).flat().map(([, t]) => t))];
+  const all = [...Object.values(LINES).map(l => l.text), ...Object.values(OCCASIONS).flatMap(o => variants(o).flat().map(([, t]) => t))];
   for (const text of all) assert.ok(!/\b(chosen|prophecy|evil)\b/i.test(text), text);
 });
 
@@ -108,7 +109,7 @@ test('while Flick keeps silent his banter is not said and new lines of his are l
   assert.equal(talk.tick(20, { quiet: true }), null);
   // Others still speak.
   talk.say('huntMean', 21, { quiet: true });
-  assert.equal(talk.tick(21, { quiet: true }).who, 'TAVI');
+  assert.equal(talk.tick(21, { quiet: true }).who, 'tavi');
 });
 
 test('death: the same words most times, a rarer one every fourth', () => {
@@ -137,4 +138,13 @@ test('the clues stop at M3; reconciled, he speaks of the same things as one who 
 test('the song comes back: three times on three occasions', () => {
   const song = Object.entries(OCCASIONS).filter(([, o]) => o.lines.some(v => typeof v === 'string' && /song/.test(v)));
   assert.equal(song.length, 3);
+});
+
+test('Halden is "The Keeper" until memory 2 is over, then Halden', () => {
+  assert.equal(nameOf('halden', 1), 'The Keeper');
+  assert.equal(nameOf('halden', 2), 'Halden');
+  const talk = createTalk();
+  talk.say('m2Rule', 0);
+  assert.equal(talk.tick(0, { memories: 1 }).name, 'The Keeper');
+  assert.equal(talk.tick(.1, { memories: 2 }).name, 'Halden');
 });

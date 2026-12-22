@@ -7,26 +7,20 @@
 //
 // The core (`queue`, `show`, the timing) is the prologue's `lines.js` rule; when that file lands it replaces this core
 // and keeps the isle's additions: occasions, variants, pause, said, silence.
-import { OCCASIONS, SPARK, SPEAKERS, STORY, wordsOf } from './words.js';
+import { LINES, OCCASIONS, SPARK, VOICES, nameOf, wordsOf } from './words.js';
 
 export const SHOW = { base: 1.2, word: .25, wait: 3 };
 export const PAUSE = { often: 25, rarely: 60 };
 
-/** A line ready to show: `{ id, who, name, voice, text, weight, seconds }`. */
+/** A line ready to show: `{ id, who, voice, text, weight, seconds }`; its caption comes from `nameOf` when shown. */
 function lineOf(id, who, text, weight) {
-  return { id, who, name: SPEAKERS[who].name, voice: SPEAKERS[who].voice, text, weight, seconds: SHOW.base + SHOW.word * wordsOf(text) };
+  return { id, who, voice: VOICES[who], text, weight, seconds: SHOW.base + SHOW.word * wordsOf(text) };
 }
 
-/** The lines a story id brings: itself and all that follow it (`then`). */
+/** The lines a story line brings: itself and every answer after it (`next`). */
 export function exchangeOf(id) {
   const out = [];
-  const walk = key => {
-    const line = STORY[key];
-    if (!line) return;
-    out.push(lineOf(key, line.who, line.text, 'story'));
-    for (const next of line.then ?? []) walk(next);
-  };
-  walk(id);
+  for (let key = id, n = 0; LINES[key] && n < 20; key = LINES[key].next, n++) out.push(lineOf(key, LINES[key].who, LINES[key].text, 'story'));
   return out;
 }
 
@@ -79,7 +73,7 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
      * his own lines are left out; the others are said. Story lines once queued are always said.
      */
     say(id, now, { quiet = false } = {}) {
-      const lines = exchangeOf(id).filter(line => !quiet || line.who !== 'FLICK');
+      const lines = exchangeOf(id).filter(line => !quiet || line.who !== 'flick');
       if (!lines.length) return false;
       queue.push(...lines.map(line => ({ ...line, at: now })));
       return true;
@@ -108,18 +102,18 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
         if (current || queue.length) return 'busy';
       }
       const variant = pick(name, occasion.clue && mended), weight = story ? 'story' : 'banter';
-      const lines = Array.isArray(variant) ? variant.map(([who, text]) => lineOf(name, who, text, weight)) : [lineOf(name, 'FLICK', variant, weight)];
+      const lines = Array.isArray(variant) ? variant.map(([who, text]) => lineOf(name, who, text, weight)) : [lineOf(name, 'flick', variant, weight)];
       queue.push(...lines.map(line => ({ ...line, at: now, occasion: name })));
       lastOf[name] = now;
       if (!story) lastBanter = now;
       return 'said';
     },
-    /** After each frame: what shows now, or null. `quiet`: Flick's lines that wait are not said. */
-    tick(now, { quiet = false } = {}) {
+    /** After each frame: what shows now, or null. `quiet`: Flick's banter that waits is not said; `memories` done. */
+    tick(now, { quiet = false, memories = 0 } = {}) {
       // Silent, Flick's banter is not said; a story line queued before the silence still is (his revelation).
       if (quiet) {
-        drop(entry => entry.who === 'FLICK' && entry.weight === 'banter');
-        if (current?.who === 'FLICK' && current.weight === 'banter') current = null;
+        drop(entry => entry.who === 'flick' && entry.weight === 'banter');
+        if (current?.who === 'flick' && current.weight === 'banter') current = null;
       }
       // Banter that waited too long is gone; a story line takes the screen from banter.
       drop(entry => entry.weight === 'banter' && now - entry.at > SHOW.wait);
@@ -131,6 +125,7 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
         const [next] = queue.splice(i >= 0 ? i : 0, 1);
         current = { ...next, from: now, until: now + next.seconds };
       }
+      if (current) current.name = nameOf(current.who, memories);
       return current;
     },
     /** A new place or a reload: nothing waits, nothing shows. Story lines that waited are kept. */
