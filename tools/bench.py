@@ -169,6 +169,9 @@ def wait_for_checks():
 
 def run_browser(playwright, url, device, flags, result):
     kind = device['browser']
+    # A cold card on every run: Chrome keeps compiled shaders in a disk cache; without it each launch compiles all of
+    # them, as a new player's first launch does.
+    flags = [*flags, '--disable-gpu-shader-disk-cache'] if ROUTE.get('cold_card') else flags
     browser = (playwright.chromium.launch(channel='chrome', headless=True, args=flags)
                if kind == 'chrome' else playwright.webkit.launch(headless=True))
     try:
@@ -334,9 +337,12 @@ def main():
     parser.add_argument('--stream', choices=('cold', 'slow', 'fail'), default='cold',
                         help='the files the isle streams: cold (fresh, as fast as they come), slow (4 s late), fail (refused)')
     parser.add_argument('--why', action='store_true', help='also say why pictures were missed (as /?lab=bench&why)')
+    parser.add_argument('--cold-card', action='store_true',
+                        help='Chrome without its shader disk cache: every run compiles every shader, as a first launch')
     args = parser.parse_args()
     ROUTE['name'] = args.route
     ROUTE['why'] = args.why
+    ROUTE['cold_card'] = args.cold_card
     ROUTE['stream'] = args.stream
     remote = os.environ.get('RUIN_BENCH_REMOTE') == '1'
     devices = json.loads(DEVICES.read_text(encoding='utf-8'))
