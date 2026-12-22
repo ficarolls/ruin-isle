@@ -59,7 +59,7 @@ test('the picture and the land agree: floors, edges, stair, court, threshold, gu
   assert.ok(ground.walk(SQUARE.r + .6, 0) > 0);
   // Every guardian kneels on its own stone outside the parapets; only the one that wakes puts a knee over it.
   for (const s of STATUES) assert.ok(ground.walk(s.x, s.z) > 3, `a guardian at ${s.x}, ${s.z} kneels beyond the parapet`);
-  assert.ok(ground.walk(GUARDIAN.x, GUARDIAN.z) > 0 && ground.walk(GUARDIAN.knee.x, GUARDIAN.knee.z) < 0);
+  assert.ok(ground.walk(GUARDIAN.x, GUARDIAN.z) > 0 && ground.walk(GUARDIAN.knee.x, GUARDIAN.knee.z) < GUARDIAN.knee.r - .5, 'its cloak stands over the square');
 });
 
 test('the bridge falls metre by metre in the step colossus, as the rules and the picture both count it', () => {

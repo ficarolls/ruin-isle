@@ -4,8 +4,9 @@ the piers and the rock under everything, and a kit of stones the stage lays alon
 blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- <out.glb>
 uv run --no-project --with numpy python -I tools/pack.py <out.glb> public/vigil.glb
 
-The guardian statue, from the Tripo model to a rigged statue that kneels:
-blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- guardian <tripo.glb> public/guardian.glb
+The guardian statue: from Tripo's rigged standing model the body that wakes (clip Kneel to begin from), from Tripo's
+kneeling statue the still copies that kneel on every plinth:
+blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- guardian <rigged.glb> <kneeling.glb> public/guardian.glb
 
 Every size comes from src/levels/vigil/land.js (copied below); test/vigil-world.test.js checks that they agree.
 Kit pieces stand on their own origin: floor stones hang from their top face, the rest stand on their foot.
@@ -452,8 +453,9 @@ def build_place(out):
 
 
 # ---------------------------------------------------------------- the guardian statue
-STATUE_TALL = 10.4                      # standing; kneeling it is about 7.6 m
-NEAR, FAR, RIGGED = 6000, 1500, 14000   # triangles of the near and far still copies and of the rigged one
+STATUE_TALL = 10.4                      # standing
+KNEEL_TALL = 8.6                        # the kneeling statue, top of the hair
+NEAR, FAR, RIGGED = 8000, 1500, 14000   # triangles of the near and far still copies and of the rigged one
 # The kneel, as directions in the model's own space (Tripo: up +Z, forward -X, its left -Y): the right knee on the
 # stone, the left foot forward, the back straight, the head bowed, both hands holding the bowl out before the chest.
 KNEEL = [
@@ -466,7 +468,7 @@ KNEEL = [
 ]
 
 
-def build_guardian(source, out):
+def build_guardian(source, kneel_source, out):
     import bmesh
     from mathutils import Matrix, Vector
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -513,33 +515,63 @@ def build_guardian(source, out):
         pb.keyframe_insert('rotation_quaternion', frame=1)
         pb.keyframe_insert('scale', frame=1)
     rig.animation_data.action.name = 'Kneel'
-    # The still copies: the kneel applied, then made light; where the bowl sits between the hands.
-    hands = [(rig.matrix_world @ pose[n].head) for n in ('mixamorig:LeftHand', 'mixamorig:RightHand')]
-    bowl_at = (hands[0] + hands[1]) / 2 + Vector((0, -.05 * STATUE_TALL / 10, -.02 * STATUE_TALL))
-    stills = []
-    for name, faces in (('statue_near', NEAR), ('statue_far', FAR)):
-        copy = body.copy()
-        copy.data = body.data.copy()
-        copy.name = copy.data.name = name
-        bpy.context.scene.collection.objects.link(copy)
-        bpy.context.view_layer.objects.active = copy
-        bpy.ops.object.select_all(action='DESELECT')
-        copy.select_set(True)
-        for m in list(copy.modifiers):
-            if m.type == 'ARMATURE':
-                bpy.ops.object.modifier_apply(modifier=m.name)
-        copy.parent = None
-        copy.vertex_groups.clear()
-        decimate(copy, faces)
-        stills.append(copy)
-    # The knee and the toes rest on the stone: lift the kneel so the lowest point is the floor.
-    lowest = min(v.co.z for v in stills[0].data.vertices)
-    for thing in stills:
-        thing.data.transform(Matrix.Translation((0, 0, -lowest)))
-    bowl_at.z -= lowest
+    # The rigged body rests its knee and toes on the stone: lift the kneel so its lowest point is the floor.
+    posed = body.copy()
+    posed.data = body.data.copy()
+    bpy.context.scene.collection.objects.link(posed)
+    bpy.context.view_layer.objects.active = posed
+    bpy.ops.object.select_all(action='DESELECT')
+    posed.select_set(True)
+    for m in list(posed.modifiers):
+        if m.type == 'ARMATURE':
+            bpy.ops.object.modifier_apply(modifier=m.name)
+    lowest = min((posed.matrix_world @ v.co).z for v in posed.data.vertices)
+    bpy.data.objects.remove(posed)
     hip.matrix = Matrix.Translation((0, 0, -lowest)) @ hip.matrix
     bpy.context.view_layer.update()
     hip.keyframe_insert('location', frame=1)
+    # The still copies come from the kneeling statue (one calm mass under its cloak, made for that): the same height
+    # and facing as the rigged kneel, so the woken one can take its place under the dust of the wake.
+    known = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=kneel_source)
+    parts = [o for o in bpy.data.objects if o not in known and o.type == 'MESH']
+    for o in [o for o in bpy.data.objects if o not in known and o.type != 'MESH']:
+        bpy.data.objects.remove(o)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    still = bpy.context.view_layer.objects.active
+    still.parent = None
+    still.data.materials.clear()
+    for layer in list(still.data.uv_layers):
+        still.data.uv_layers.remove(layer)
+    pts = [still.matrix_world @ v.co for v in still.data.vertices]
+    lo, hi = min(p.z for p in pts), max(p.z for p in pts)
+    cx, cy = (min(p.x for p in pts) + max(p.x for p in pts)) / 2, (min(p.y for p in pts) + max(p.y for p in pts)) / 2
+    k = KNEEL_TALL / (hi - lo)
+    # Tripo's front looks down -X: turned a quarter so it faces game south like the rigged one.
+    still.matrix_world = Matrix.Rotation(math.pi / 2, 4, 'Z') @ Matrix.Diagonal((k, k, k, 1)) @ Matrix.Translation((-cx, -cy, -lo)) @ still.matrix_world
+    bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action='DESELECT')
+    still.select_set(True)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    # The cupped hands: the most forward stone between 45 and 70 % of the height. The bowl sits in them.
+    band = [v.co for v in still.data.vertices if .45 * KNEEL_TALL < v.co.z < .7 * KNEEL_TALL]
+    front = min(v.y for v in band)
+    hands = [v for v in band if v.y < front + .55]
+    bowl_at = Vector((sum(v.x for v in hands) / len(hands), front + .45, max(v.z for v in hands) - .1))
+    stills = []
+    for name, faces in (('statue_near', NEAR), ('statue_far', FAR)):
+        copy = still.copy()
+        copy.data = still.data.copy()
+        copy.name = copy.data.name = name
+        bpy.context.scene.collection.objects.link(copy)
+        decimate(copy, faces)
+        stills.append(copy)
+    bpy.data.objects.remove(still)
     print('KNEEL tall', max(v.co.z for v in stills[0].data.vertices), 'bowl', tuple(bowl_at))
     bowl = bpy.data.objects.new('bowl', None)
     bowl.location = bowl_at

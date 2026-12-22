@@ -32,9 +32,9 @@ for (const angle of [-.62, .62, 2.36, -2.36]) {
   STATUES.push({ x, z, yaw: Math.atan2(SQUARE.x - x, SQUARE.z - z), size: 1.1, y: 0 });
 }
 // The one that wakes: it kneels in a bay of the balustrade, east of the square. Its forward foot and knee stand over
-// the square's edge (`FOOT`: where a kneeling guardian's front foot is, in its own space, size 1, facing +z).
+// the square's edge (`FOOT`: where the front of a kneeling guardian's cloak is, in its own space, size 1, facing +z).
 // While it kneels that foot is solid; once it is up (the step `colossus` or later) the rules take the stone away.
-export const FOOT = { x: 1, z: 2.75, r: 1.3 };
+export const FOOT = { x: 0, z: 2, r: 1.9 };
 export const GUARDIAN = (() => {
   const angle = Math.PI * .5, r = SQUARE.r + 3, x = SQUARE.x + Math.sin(angle) * r, z = SQUARE.z - Math.cos(angle) * r;
   const yaw = Math.atan2(SQUARE.x - x, SQUARE.z - z), size = 1.15, c = Math.cos(yaw), s = Math.sin(yaw);
