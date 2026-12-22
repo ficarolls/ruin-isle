@@ -2,9 +2,9 @@
 | lane | thread | branch | PR target | state | waits for |
 |---|---|---|---|---|---|
 | isle-ground | mcp:launch:59c12efb3a7397aeb9e70ff2cca5e97974cd5575d3983a0225260629a2c24bd0 | game/isle-ground | game/four-fires | PR #53, gates next | nothing |
-| isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | PR #55, Watcher done, nine to go | nothing |
+| isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | CLOSED ea174f9 | nothing |
 | isle-powers | mcp:launch:bb3b5050049a8d5516d39c020a5a14ee768dd2f11b9bff44c7c9a566e06d6ce6 | game/isle-powers | game/isle-ground | CLOSED 7e32b37 | nothing |
-| isle-toys | mcp:launch:93feb6ea2e63249e40582aa7bacc5e8d8322a2090ca6adb1f7c4538c128ae0d2 | game/isle-toys | game/isle-powers | PR #56, film and closing | nothing |
+| isle-toys | mcp:launch:93feb6ea2e63249e40582aa7bacc5e8d8322a2090ca6adb1f7c4538c128ae0d2 | game/isle-toys | game/isle-powers | CLOSED 4fa974a | nothing |
 | isle-talk | mcp:launch:6bb580ffdb1b5f1547e2dd8ed85093f4a08bb7f74b8254a9996620160d6b4506 | game/isle-talk | game/isle-toys | PR #57, screens next | nothing |
 | isle-meadow | mcp:launch:269d224e21e1688e7cc673590c1619adf1f2d584e580eb0fb04c9ed616c8fb62 | game/isle-meadow | game/isle-talk | parked | go: slices 1-5 and the whole prologue |
 
@@ -62,3 +62,16 @@ Notes
 - 2026-12-22T19:28Z isle-talk ae07227: codex 19 findings fixed, 381 tests, fights/build/smoke ok; told to merge toys 4fa974a, delta read, live test, receipt with the list of main-road clues for the place lanes.
 - 2026-12-22T19:30Z isle-talk 96712c8: words.js in the prologue's shape; captions.js is widened by isle-talk after last-keeper-story closes (five changes + picture slot); prologue driver informed.
 - 2026-12-22T19:50Z isle-talk d02bead: book, silhouettes, map accepted; floor ok but listen (toys, fixed there). Live test next.
+- 2026-12-22T20:10Z prologue: hero.glb clean of the emblem at 3955c0a (lane open, more to come), mantle mask, GetUp clip, public/cloak.glb. Comes to the isle with the story lane's final head; until then no picture of Tavi's bare back goes public.
+- 2026-12-22T20:43Z isle-talk 2d9c410: gates done (live test in 7 phases, 7 broken saves; back in 1.5 s; CI green). Next there: CC0 voices, merge toys; then captions round, faces.
+- 2026-12-22T20:55Z isle-cast 954e668: ten models, emblem check clean, 540/870. Accepted all but Tusker (melted lump: second try or built of blocks) and Slasher (speckled). Flick's six faces to isle-talk. Lock removed at 21:13 by isle-cast: toys asked.
+- 2026-12-22T21:02Z isle-toys: rules cost of the worst case mean 0.43 ms, longest 6.4 ms (limit 2 ms mean): ok. Bench still waits for quiet; I hold the lanes if none by 22:30 local.
+- 2026-12-22T21:19Z isle-cast 53d387f: Slasher accepted; receipt comment 7968038031; Tusker once more from the first Tripo mesh as rigid parts, up to 6 000 triangles for him alone.
+- 2026-12-22T21:23Z isle-talk c9b37d8: delta read 8 findings, 7 fixed (P3 kept: death and part change in one frame), 389 tests; map pans on the phone. Floor, then voices, faces, captions round.
+- 2026-12-22T21:35Z quiet window called 22:45-23:00 local: toys yard bench 22:45-22:52, ground slow-download bench 22:52-23:00; talk, cast, prologue hold.
+- 2026-12-22T21:38Z isle-talk c9b37d8: receipt comment 7968594165; clues for isle-meadow: m1Again, clueWe, clueRoad, clueFlame; smoke and check.py rerun after 23:00; voices being searched.
+- 2026-12-22T21:47Z isle-toys CLOSED at 4fa974a, PR #56, receipt 7968915844: yard worst case phone size 60 fps, 0 % missed, longest 17 ms, 29 draws, 99k tris, 41 MB. Unread: 3af59c5..4fa974a (for the Final Review). CI rerun in flight. isle-talk d8283c4: Flick's faces beside his lines, accepted.
+- 2026-12-22T22:09Z isle-ground 710b558: first launch with slow downloads still 83-100 ms once (limit 50), warm and normal fine. Closes as degraded; task 1.8 stays open and goes to isle-meadow with the shader disk cache off.
+- 2026-12-22T22:42Z isle-cast 09e5da9: Tusker v3 accepted (rigid parts, 6 000 tris); ivory tusks, floor, then closed. Tripo 540/870 (540 of 2070).
+- 2026-12-22T22:48Z isle-talk f2bbbbd: 28 CC0 voice takes (Orrin = Flick an octave lower), nobody has listened: the author is asked. smoke/check rerun.
+- 2026-12-22T23:04Z isle-cast CLOSED at ea174f9, PR #55, receipt 7971026298. For isle-meadow: foes.js still draws the old foes; wire the GLBs, glows as in src/lab/cast.js (GLOW_VIOLET, GLOW_FLAME, GLOW_PANE). Voices sent to the author to hear.
