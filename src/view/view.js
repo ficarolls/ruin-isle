@@ -697,7 +697,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
           break;
         // A blow on the ground (whirl, hammer, fall, Dawn) kicks the eye when it lands, hit or not; a cut when it hits.
         case 'swing': if (e.move && e.shape === 'circle') kick(run, e, 1); break;
-        case 'hurt': hero.hurt(); rig.shake(.6); break;
+        case 'hurt': hero.hurt(e.harm); rig.shake(e.harm === 'heavy' ? .9 : e.harm === 'light' ? .35 : .6); break;
         case 'ward': if (e.ended) hero.hurt(); break;
         case 'strike':
           if (e.enemyType === 'warden') rig.shake(e.move === 'stones' ? .4 : .75 * near);

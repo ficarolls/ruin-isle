@@ -55,6 +55,10 @@ ROLES = {
     'JumpLand': ('ual1', 'Jump_Land', None),
     'Hit': ('ual1', 'Hit_Chest', None),
     'Down': ('ual1', 'Death01', None),
+    # Hurt by the crowd's blows (design decision 17): a light or medium blow staggers him (Hit, the game plays it
+    # quick or slow while the rules throw him back), a heavy one throws him onto his back (Knockback) and he gets up (GetUp).
+    'Knockback': ('ual2', 'Hit_Knockback', None),
+    'GetUp': ('ual2', 'LayToIdle', None),
 }
 CARRY = {
     'Idle': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .6, 'RightArm': .6, 'RightForeArm': .6, 'RightHand': .6}),
@@ -64,10 +68,12 @@ CARRY = {
     'JumpStart': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .9, 'RightArm': .9, 'RightForeArm': .9, 'RightHand': .9}),
     'JumpIdle': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .6, 'RightArm': .6, 'RightForeArm': .6, 'RightHand': .6}),
     'JumpLand': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .6, 'RightArm': .6, 'RightForeArm': .6, 'RightHand': .6}),
+    # Getting up he pushes off with the free hand; the sword arm stays out of the cape he lies on.
+    'GetUp': ('ual1', 'Sword_Idle', 0, {'RightShoulder': .8, 'RightArm': .8, 'RightForeArm': .8, 'RightHand': .8}),
 }
 # Which way the blade points, in the Keeper's frame: ahead, left, up. In the roll out to the right and a little back;
 # in the jump out to the right, clear of the legs; when he falls, out to his right, away from the cape he falls on.
-AIM = {'Dash': (-.5, -1, .1), 'JumpStart': (.7, -1, .05), 'JumpIdle': (.7, -1, .05), 'JumpLand': (.7, -1, 0), 'Down': (.3, -1, .2)}
+AIM = {'Dash': (-.5, -1, .1), 'JumpStart': (.7, -1, .05), 'JumpIdle': (.7, -1, .05), 'JumpLand': (.7, -1, 0), 'Down': (.3, -1, .2), 'Knockback': (.3, -1, .2), 'GetUp': (.3, -1, .2)}
 
 M = 'mixamorig:'
 BONES = {
