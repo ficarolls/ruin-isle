@@ -12,6 +12,7 @@ import { BOUNDS, WALL, partGeometry, shapeGeometry } from './shapes.js';
 import { mood } from './mood.js';
 import { camera } from './camera.js';
 import { makeWind } from './wind.js';
+import { makeWarm } from './warm.js';
 
 export const files = [];
 export const foes = { blob: 2 };
@@ -119,30 +120,9 @@ void main() {
   };
   moving(0).forEach((p, i) => place(lifts[i], p));
 
-  // Warm air: a column of slow light that rises, one draw for each.
-  for (const column of WARM) {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(column.r, column.r * .7, column.top - GROUND, 32, 1, true)
-      .translate(column.x, (column.top + GROUND) / 2, column.z), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uTime: shared.uTime, uBase: { value: GROUND }, uTop: { value: column.top }, uAt: { value: new THREE.Vector2(column.x, column.z) } },
-      vertexShader: 'varying vec3 vAt; varying vec3 vN; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
-      fragmentShader: /* glsl */`
-varying vec3 vAt; varying vec3 vN; uniform float uTime, uBase, uTop; uniform vec2 uAt;
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-void main() {
-  float a = atan(vAt.x - uAt.x, vAt.z - uAt.y);
-  float u = (vAt.y - uBase) / (uTop - uBase);
-  // Ribbons of shimmer that climb: thin, warm and pale, fading at both ends and where the wall is seen edge-on.
-  float streak = smoothstep(.62, .95, n(vec2(a * 3.2, vAt.y * .09 - uTime * .55)));
-  float edge = pow(1. - abs(dot(normalize(vN), normalize(cameraPosition - vAt))), 1.5);
-  float fade = smoothstep(0., .08, u) * (1. - smoothstep(.75, 1., u));
-  gl_FragColor = vec4(vec3(1., .86, .62) * streak * fade * (.10 + .22 * edge), 1.);
-}`
-    }));
-    mesh.renderOrder = 3;
-    group.add(mesh);
-  }
+  // Warm air: rising motes and a faint shimmer.
+  const warm = makeWarm(WARM, GROUND, kit);
+  group.add(warm.group);
 
   // The camp fire of the Hearth: a ring of stones and embers, so its warm air has a source.
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, .35, 8, 24).rotateX(Math.PI / 2).translate(HEARTH.fire.x, GROUND + .2, HEARTH.fire.z),
@@ -208,6 +188,7 @@ void main() {
       blank.dispose();
       sky.dispose();
       wind.dispose();
+      warm.dispose();
     },
     event(e) { wind.event(e); },
     update(run, frame) {
@@ -223,6 +204,7 @@ void main() {
       wait += ((stream.full === part ? 0 : 1) - wait) * (1 - Math.exp(-(dt || 0) * 1.5));
       air.x = baseAir * (1 + wait * 1.6);
       wind.update(run, frame);
+      warm.resize(frame.tall / 720);
     }
   };
 }

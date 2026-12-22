@@ -26,7 +26,7 @@ export const camera = {
   frame(run) {
     const h = run.hero;
     // On top of the tower the eye stands back and looks north, to the Hearth over the sea.
-    const top = Math.abs(h.x - TOWER.x) < TOWER.half + .5 && Math.abs(h.z - TOWER.z) < TOWER.half + 4 && h.y > TOWER.top - 1;
+    const top = !h.air && Math.abs(h.x - TOWER.x) < TOWER.half + .5 && Math.abs(h.z - TOWER.z) < TOWER.half + 4 && h.y > TOWER.top - 1;
     frame.vista = top ? 1 : 0;
     frame.aim = top ? Math.PI : null;
     return frame;
