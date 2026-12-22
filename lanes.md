@@ -21,3 +21,9 @@ Notes
 - keeper f9121d6: blows v2 accepted; sent: own cloak mesh, burning sword, ring to 3.4 m, hammer flash, sink; review of a6892d9..HEAD; final restack still to come.
 - horde CLOSED at 635cb5b, PR #48, CI green, receipt comment 7948424825; unread by a reviewer: 52f67d4, 635cb5b (small; Final Review takes them).
 - vigil-world: go sent on base 635cb5b.
+- keeper 3900494: closed cloak, burning sword fine; sent: restack onto 635cb5b, cloak wider with folds, Dawn in check.py, last review + live test + close.
+- vigil-world 498f467 (local): first full frame good; Tripo statue 1 model used; sent art notes 1-7 (values, guardians, mountain, storm, wet floor, clouds, portrait).
+- Other run: four-fires, driver thread 92e3e8c5-afb8-46e0-89c0-5489be49bd60, PR #50, stacked on game/keeper 934f01e, behind ?level=isle. Tell it: final heads of keeper, duels, story; changes of arsenal.js records, lines.js, save; any rewrite of game/keeper (old and new head). Shared gpu.lock and one Tripo write at a time over both runs.
+- keeper CLOSED at f928518, PR #49, CI green, receipt comment 7951274547. four-fires told.
+- vigil-duels: go sent, half one (rules, King) on f928518; half two needs the world's head. Also: round spots() for replays; first use of harm `crush`.
+- vigil-world: must restack once from 635cb5b onto f928518 (tell it with the answer to its next sheet).
