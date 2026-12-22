@@ -258,7 +258,7 @@ def event_words(event):
     enemy = f"{name} #{event.get('id', '?')}"
     what = {
         'windup': 'Readied a strike', 'swing': 'Swung sword', 'jump': 'Jumped', 'land': 'Landed',
-        'dash': 'Dashed', 'hurt': f'Hit by {name}', 'kill': f'Defeated {enemy}',
+        'dash': 'Dashed', 'hurt': f"Hurt by a fall of {event.get('amount', 1)} hearts" if event.get('way') == 'fall' else f'Hit by {name}', 'kill': f'Defeated {enemy}',
         'tell': f"{enemy} warns of {event.get('move', 'an attack')}", 'strike': f'{enemy} attacked',
         'spawn': f'{enemy} appeared', 'step': f"Reached {event.get('name')}",
         'heal': f"Restored {event.get('amount')} hearts", 'down': 'Hero went down',
