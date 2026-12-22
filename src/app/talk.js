@@ -7,14 +7,14 @@
 //
 // The core (`queue`, `show`, the timing) is the prologue's `lines.js` rule; when that file lands it replaces this core
 // and keeps the isle's additions: occasions, variants, pause, said, silence.
-import { LINES, OCCASIONS, SPARK, VOICES, nameOf, wordsOf } from './words.js';
+import { LINES, OCCASIONS, SPARK, VOICES, moodOf, nameOf, wordsOf } from './words.js';
 
 export const SHOW = { base: 1.2, word: .25, wait: 3 };
 export const PAUSE = { often: 25, rarely: 60 };
 
 /** A line ready to show: `{ id, who, voice, text, weight, seconds }`; its caption comes from `nameOf` when shown. */
 function lineOf(id, who, text, weight) {
-  return { id, who, voice: VOICES[who], text, weight, seconds: SHOW.base + SHOW.word * wordsOf(text) };
+  return { id, who, voice: VOICES[who], text, weight, seconds: SHOW.base + SHOW.word * wordsOf(text), ...(who === 'flick' ? { mood: moodOf(id) } : {}) };
 }
 
 /** The lines a story line brings: itself and every answer after it (`next`). */
@@ -89,7 +89,7 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
       if (quiet) return 'quiet';
       if (over) {
         if (name !== 'death' || current || queue.length) return 'busy';
-        queue.push(...SPARK.map(([who, text]) => ({ ...lineOf(name, who, text, 'banter'), at: now, occasion: name })));
+        queue.push(...SPARK.map(([who, text]) => ({ ...lineOf('spark', who, text, 'banter'), at: now, occasion: name })));
         return 'said';
       }
       // The clues stop for good at M3; once reconciled, he speaks of the same things as one who knows.

@@ -181,7 +181,18 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           ui['say-who'].textContent = line.name;
           ui['say-text'].textContent = line.text;
           if (line.weight === 'story') announce(`${line.name}: ${line.text}`);
-          say.dataset.who = line.who.toLowerCase();
+          say.dataset.who = line.who;
+          // Flick's face in his mood, popping as he speaks; none in his silence, none for the others.
+          const face = line.who === 'flick' && !quiet;
+          say.classList.toggle('face', face);
+          if (face) {
+            // Until isle-cast's faces are there, a warm disc of flame stands in.
+            const img = ui['say-mood'];
+            img.onerror = () => { img.style.visibility = 'hidden'; };
+            img.onload = () => { img.style.visibility = ''; };
+            img.src = `./flick/${line.mood}.webp`;
+            say.dataset.mood = line.mood;
+          }
           cue({ type: 'voice', who: line.voice, words: line.text.split(/\s+/).length });
         }
       }

@@ -254,6 +254,24 @@ export const OCCASIONS = {
   ] }
 };
 
+/**
+ * Flick's face beside his words: a small round picture of his mood now (public/flick/<mood>.webp from isle-cast).
+ * Each of his story lines and each occasion has one. Others have no picture: they are seen in the world.
+ */
+export const MOODS = ['idle', 'laugh', 'shout', 'scared', 'sad', 'proud'];
+export const MOOD_OF = {
+  shoreSpark: 'shout', shoreBig: 'proud', shoreBigPea: 'proud', shoreKnife: 'laugh', spearFell: 'idle', spearBorrow: 'proud',
+  spearWakes: 'scared', bowlOut: 'scared', bowlWhile: 'sad', jump: 'shout', jumpCloak: 'laugh', m1Handsome: 'proud',
+  m3Hello: 'scared', m3Tavi: 'sad', m3Know: 'sad', m3Quiet: 'sad', mendThrew: 'sad', mendKnife: 'laugh', huntRun: 'scared',
+  huntNoIdea: 'scared', notWhileLooking: 'scared', bridgeAlone: 'sad', bridgeMe: 'sad', bridgeAsk: 'sad', lanternOpen: 'sad',
+  lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
+  burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
+  low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
+  temple: 'idle', help: 'proud', spark: 'idle'
+};
+/** Flick's mood for a line or an occasion. */
+export const moodOf = id => MOOD_OF[id] ?? 'idle';
+
 /** After the end Flick is a tiny spark: at a death he says only this, and nothing else. */
 export const SPARK = [['flick', 'Again?'], ['flick', '...But prettier.']];
 

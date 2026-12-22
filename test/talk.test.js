@@ -148,3 +148,14 @@ test('Halden is "The Keeper" until memory 2 is over, then Halden', () => {
   assert.equal(talk.tick(0, { memories: 1 }).name, 'The Keeper');
   assert.equal(talk.tick(.1, { memories: 2 }).name, 'Halden');
 });
+
+test('every line of Flick has a mood for his face; nobody else has one', async () => {
+  const { MOODS, MOOD_OF } = await import('../src/app/words.js');
+  for (const [id, line] of Object.entries(LINES)) if (line.who === 'flick') assert.ok(MOODS.includes(MOOD_OF[id]), id);
+  for (const name of Object.keys(OCCASIONS)) assert.ok(MOODS.includes(MOOD_OF[name]), name);
+  const talk = createTalk();
+  talk.say('shoreSpark', 0);
+  assert.equal(talk.tick(0).mood, 'shout');
+  talk.say('huntMean', 1);
+  for (let t = 0; t < 10; t += .1) { const now = talk.tick(t); if (now?.who === 'tavi') { assert.equal(now.mood, undefined); break; } }
+});
