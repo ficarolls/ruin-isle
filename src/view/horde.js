@@ -9,7 +9,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 export const CROWD = ['husk', 'soldier'];
 // The husk is child-high; a soldier is a grown one of the same kind.
-const SIZE = { husk: 1.25, soldier: 1.85 };
+const SIZE = { husk: 1.45, soldier: 2.05 };
 const FPS = 30;
 // Where in the Strike clip the claws land: the part before it plays over the warning, so they land on the game's tick.
 export const STRIKE = .47;
@@ -82,15 +82,16 @@ const PLACE = 'transformed = (crowd * vec4(transformed, 1.)).xyz;';
 const SHADOW = SKIN + PLACE + ' transformed *= step(aLife.x, .55);';
 
 const HEAD = 'varying vec4 vLife;\n';
+// The picture: dark violet body, pale mask, magenta cracks and eyes. Here they become burnt wood, bone and violet fire.
 const ALBEDO = /* glsl */`
 vec3 tex = diffuseColor.rgb;
-float glowing = smoothstep(.12, .3, tex.b - tex.g) * smoothstep(.45, .7, tex.b);
-float mask = smoothstep(.42, .6, min(tex.r, min(tex.g, tex.b))) * (1. - glowing);
-// Burnt wood, near black and violet; the stone mask stays pale.
-diffuseColor.rgb = mix(tex * vec3(.36, .3, .44), tex * .95, mask);
-glow = vec3(.75, .28, 1.6) * glowing * (1.3 + .5 * sin(uTime * 4. + vLife.z * 6.2832)) * (1. + vLife.w);`;
+float glowing = smoothstep(.2, .32, tex.b) * smoothstep(.15, .25, tex.b - tex.g);
+float mask = smoothstep(.2, .32, tex.g);
+diffuseColor.rgb = mix(tex * vec3(.42, .6, .55), vec3(.82, .78, .76) * clamp(tex.g / .37, .6, 1.1), mask);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .05, .3), glowing);
+glow = vec3(.9, .32, 2.) * glowing * (1.5 + .5 * sin(uTime * 4. + vLife.z * 6.2832)) * (1. + vLife.w);`;
 const AFTER = /* glsl */`
-outgoingLight += vec3(.45, .2, 1.) * pow(1. - max(dot(n, v), 0.), 3.) * .3;
+outgoingLight += vec3(.5, .22, 1.1) * pow(1. - max(dot(n, v), 0.), 2.5) * .45 * (1. - mask);
 float gone = vnoise(vAt.xy * 7. + vAt.z * 5.); if (gone < vLife.x) discard;
 outgoingLight += vec3(.85, .38, 1.7) * smoothstep(vLife.x + .14, vLife.x, gone) * step(.001, vLife.x) * 2.;
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), vLife.y);`;
