@@ -112,7 +112,8 @@ float dens(vec2 p) {
   float r = length(p), a = atan(p.y, p.x), l = log(max(r, .02));
   float s = a + l * 2.6;
   vec2 q = vec2(cos(s), sin(s)) * (1.2 + r * 1.4);
-  float arms = fbm(q * 1.8 + vec2(l * 1.5, 0.)) * .7 + fbm(vec2(s * 3.1, l * 9.)) * .45;
+  // Noise is read on the circle (cos s, sin s), never on the angle itself, which jumps by a full turn on one line.
+  float arms = fbm(q * 1.8 + vec2(l * 1.5, 0.)) * .7 + fbm(vec2(cos(s), sin(s)) * 3.1 + vec2(l * 9., l * 4.)) * .45;
   float hole = smoothstep(uShape.x, uShape.x + .22, r + (arms - .5) * .18);
   return (arms - .38 + smoothstep(.9, .4, r) * .18) * hole;
 }

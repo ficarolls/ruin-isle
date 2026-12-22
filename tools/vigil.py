@@ -49,7 +49,7 @@ def walkable(x, z, margin=.6):
         return True
     if abs(x) < BRIDGE_HALF + margin and -margin < z < BRIDGE_SOUTH + margin:
         return True
-    if abs(x) < STAIR_HALF + margin and STAIR_TO - margin < z < margin:
+    if abs(x) < STAIR_HALF + margin and STAIR_TO - 2 - margin < z < margin:
         return True
     return abs(x) < COURT_HALF + margin and COURT_NORTH - margin < z < COURT_SOUTH + margin
 
@@ -271,6 +271,8 @@ def build_place(out):
     s.block(0, y0 + 15, face - 1, 19.5, 1.1, 2.8, bevel=.14, rough=.03, tint=.8)
     s.block(0, y0 + 16.1, face - 1.6, 12, 3.4, 2.2, bevel=.12, rough=.02, tint=.5)
     s.block(0, y0 + 19.5, face - 1.6, 13, .7, 2.6, bevel=.1, rough=.02, tint=.8)
+    # The threshold: the court's stone runs on under the frames to the dark of the doorway.
+    s.block(0, y0 - 8.1, (COURT_NORTH + face - 2.4) / 2, DOOR_W + 3.2, 8.1, COURT_NORTH - face + 2.6, bevel=.06, rough=.01, tint=.35)
     # The dark inside of the door, deep behind the frames.
     s.block(0, y0, face - 2.4, DOOR_W + .4, DOOR_H + .2, .3, bevel=0, rough=0, tint=0)
     # Arcades: lower wings set back on each side, their arches lit from within.

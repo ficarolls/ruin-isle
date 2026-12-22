@@ -27,10 +27,12 @@ export function kitGeometry(mesh) {
 // Each piece knows its metre (-1: the stub that stays), a seed, and its middle, round which it tumbles as it falls.
 const HEAD = 'attribute float aMetre; attribute float aSeed; attribute vec3 aMiddle; uniform float uFall; uniform float uMetre; uniform float uTick;\n';
 const FALL = /* glsl */`
+vFall = 0.;
 if (aMetre >= 0.) {
   // A stone may start a little before its metre's tick, never after: the picture never shows stone where the rules see none.
-  float fallen = max(0., uTick - (uFall + aMetre * uMetre) + 1. + aSeed * 7.) / 60.;
+  float fallen = max(0., uTick - (uFall + aMetre * uMetre) + 2. + aSeed * 6.) / 60.;
   if (fallen > 0.) {
+    vFall = 1.;
     vec3 p = transformed - aMiddle;
     float spin = fallen * (1.2 + aSeed * 2.4) * (aSeed > .5 ? 1. : -1.);
     p.yz = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * p.yz;
@@ -79,7 +81,9 @@ export function makeBridge(shape, stone, look) {
   for (const part of parts) part.dispose();
   for (const source of Object.values(shapes)) source.dispose();
   const uniforms = { uFall: { value: 1e9 }, uMetre: { value: 4 }, uTick: { value: 0 } };
-  const material = stone({ moss: 0, key: 'vigil-bridge', ...look, vertexHead: HEAD, vertex: FALL, uniforms: { ...look.uniforms, ...uniforms } });
+  // A falling lantern's windows go dark with it.
+  const material = stone({ moss: 0, key: 'vigil-bridge', ...look, head: (look.head ?? '') + 'varying float vFall;\n', albedo: 'glow *= 1. - vFall;',
+    vertexHead: HEAD, vertex: FALL, uniforms: { ...look.uniforms, ...uniforms } });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;                           // its stones leave their bounds as they fall

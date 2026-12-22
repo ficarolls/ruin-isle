@@ -6,7 +6,7 @@ import { BRIDGE, COURT, ground as land } from '../../../levels/vigil/land.js';
 const RAD = Math.PI / 180;
 // The temple stands beyond the court's north edge: its face, wings and towers. The eye never goes inside it.
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
-const frame = { wide: 0, foe: null };
+const frame = { wide: 0, foe: null, aim: null };
 const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 10, lens: 62 } };
 const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70 } };
 // How far along the bridge the hero is: 1 on the bridge, 0 once on the square.
@@ -24,6 +24,8 @@ export const camera = {
     this.portrait.lens = SQUARE_VIEW.portrait.lens + (BRIDGE_VIEW.portrait.lens - SQUARE_VIEW.portrait.lens) * k;
     // Over the crowd the eye stands back and looks down a little, so the whole ring round the hero shows.
     frame.wide = run.stepName === 'horde' ? 1 : 0;
+    // By the temple's face the eye swings round to look at the door, so it never has to stand in the stone.
+    frame.aim = run.hero.z < COURT.north + 3 ? Math.PI : null;
     return frame;
   },
   // The eye stays inside the balustrade: beyond it there is only the drop to the clouds.
@@ -34,8 +36,8 @@ export const camera = {
   clip(pivot, direction, length) {
     for (let s = .15; s < length + .15; s += .15) {
       const at = Math.min(s, length), px = pivot.x + direction.x * at, pz = pivot.z + direction.z * at, py = pivot.y + direction.y * at;
-      // Against the temple the eye stops short, but never closer than over the hero's shoulder.
-      if (inTemple(px, py, pz)) return Math.max(1.8, at - .45);
+      // Against the temple the eye stops short of the stone, however close that is: frame() turns it away from there.
+      if (inTemple(px, py, pz)) return Math.max(.3, at - .45);
       if (py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
     }
     return length;
