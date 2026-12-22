@@ -1,8 +1,12 @@
 // The hero: our temple apprentice (Tripo model, Quaternius motions), a cape that swings on cloth, and a blade that leaves light.
+// The same code draws the Keeper of the prologue (public/keeper.glb): his size, clips, weapons and glow come from his model.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
-import { bladePoses, heroCues } from './effects.js';
+import { GOLD, bladePoses, heroCues } from './effects.js';
+import { blowPhase, capeOn, glowOf, weaponOf, WEAPON_NODES } from './arms.js';
+import { burning } from '../arsenal.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 
@@ -20,8 +24,8 @@ const CAPE = ['FR', 'R', 'B', 'L', 'FL'], CAPE_ROWS = 5;
 // What the cape lies on: a rod between two bones and how thick the body and the cloth are round it, in metres.
 const RODS = [['hips', 'chest', .165], ['legL', 'kneeL', .125], ['legR', 'kneeR', .125], ['kneeL', 'footL', .115], ['kneeR', 'footR', .115]];
 const ARMS = [['armL', 'elbowL', .12], ['elbowL', 'palmL', .11], ['armR', 'elbowR', .12], ['elbowR', 'palmR', .11]];
-// The sprint's planted foot slides back at 3.54 model metres a second: at that pace the feet do not skate.
-const RUN_SPEED = 3.54 * HERO_SCALE;
+// The sprint's planted foot slides back at 3.54 model heights a second: at that pace the feet do not skate.
+const RUN_STRIDE = 3.54;
 // How long the blade is in the world, the same as before.
 const SWORD_SIZE = .75;
 // Game phase and clip phase at the dive, ground contact, tumble, feet down and standing.
@@ -35,7 +39,8 @@ function rollClipPhase(phase) {
   return from + (to - from) * (phase - a) / (b - a);
 }
 
-function makeFlame() {
+/** Fire along a blade. gold: the Keeper's gold fire instead of the apprentice's orange one. */
+function makeFlame(gold = false) {
   const at = [], uv = [], indices = [];
   for (let plane = 0; plane < 3; plane++) {
     const a = plane * Math.PI / 3, first = at.length / 3;
@@ -56,7 +61,7 @@ function makeFlame() {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime }, side: THREE.DoubleSide,
+    uniforms: { uTime: shared.uTime }, side: THREE.DoubleSide, defines: gold ? { GOLD: 1 } : {},
     vertexShader: `uniform float uTime; varying vec2 vFlame;
 void main() {
   vFlame = uv;
@@ -74,7 +79,11 @@ void main() {
   float grain = vnoise(vec2(vFlame.x * 3.5, y * 9. - uTime * 4.));
   float tongue = .32 + grain * .69;
   if (x > tongue || y > .85 + grain * .14) discard;
+#ifdef GOLD
+  vec3 c = mix(vec3(1.7, .62, .07), vec3(1.9, 1.25, .36), 1. - smoothstep(.3, 1., x / tongue));
+#else
   vec3 c = mix(vec3(1.65, .19, .018), vec3(1.8, .69, .05), 1. - smoothstep(.3, 1., x / tongue));
+#endif
   float core = (1. - smoothstep(.12, .45, x)) * (1. - smoothstep(.52, .84, y));
   gl_FragColor = vec4(mix(c, vec3(2.6, 2.24, 1.32), core), 1.);
 }`
@@ -315,16 +324,104 @@ function hang(chains, cloth) {
   }
 }
 
-export async function makeHero(gltf, blade, ground, breathe) {
+// The Keeper's stone arms: cracks are where the texture is bright orange on the bare arms (_lava), his hair burns where
+// it is gold (_hair). uLava and uHair are the share of his powers left; with none the cracks cool and the flames go white.
+const KEEPER_GLOW = /* glsl */`
+vec3 tex = diffuseColor.rgb;
+float crack = vLava * smoothstep(.32, .7, tex.r) * smoothstep(.22, .5, tex.r - tex.b);
+float flame = vHair * smoothstep(.22, .55, tex.r - tex.b);
+float flick = .84 + .16 * sin(uTime * 9. + vAt.y * 13.) * sin(uTime * 5.3 + vAt.x * 7.);
+glow = tex * vec3(1.15, .9, .6) * (crack * uLava * 2.6 + flame * uHair * 1.7) * flick;
+float grey = dot(tex, vec3(.3, .55, .15));
+diffuseColor.rgb = mix(tex, vec3(.075, .065, .07) * (.7 + grey), crack * (1. - uLava));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62 + grey * .3), flame * (1. - uHair));`;
+
+// The Keeper's weapons: each one mesh, its colours in a vertex tint. aGlow 1 is the blade (it burns with the sword's
+// fire and turns to steel without it), 2 the spear's flame and the hammer's cracks. uCall: the gold flash of a weapon
+// that comes into the hand.
+const WEAPONS_GLSL = /* glsl */`
+diffuseColor.rgb = vTint;
+if (vGlow > .5) {
+  float blade = 1. - step(1.5, vGlow), cold = uSteel * blade;
+  diffuseColor.rgb = mix(vTint, vec3(.58, .61, .66), cold);
+  glow = vTint * (1. - cold) * (blade > .5 ? .45 + uHot * 1.25 : 1.1 + uHot * .8);
+}
+glow += vec3(1.7, 1.15, .45) * uCall;`;
+
+/** A weapon node of the Keeper's model becomes one mesh in the weapon's frame (+Y along the shaft from the grip). */
+function forge(weapon, material) {
+  weapon.updateMatrixWorld(true);
+  const into = new THREE.Matrix4().copy(weapon.matrixWorld).invert(), meshes = [], parts = [], m = new THREE.Matrix4();
+  weapon.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    const g = o.geometry, n = g.attributes.position.count, at = new Float32Array(n * 3), normal = new Float32Array(n * 3);
+    const tint = new Float32Array(n * 3), glow = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      at[i * 3] = g.attributes.position.getX(i); at[i * 3 + 1] = g.attributes.position.getY(i); at[i * 3 + 2] = g.attributes.position.getZ(i);
+      normal[i * 3] = g.attributes.normal.getX(i); normal[i * 3 + 1] = g.attributes.normal.getY(i); normal[i * 3 + 2] = g.attributes.normal.getZ(i);
+    }
+    const { color, emissive } = o.material, lit = emissive && emissive.r + emissive.g + emissive.b > .01;
+    let blade = false;
+    for (let p = o; p && p !== weapon; p = p.parent) blade ||= /Blade$/.test(p.name);
+    for (let i = 0; i < n; i++) { tint[i * 3] = color.r; tint[i * 3 + 1] = color.g; tint[i * 3 + 2] = color.b; glow[i] = lit ? blade ? 1 : 2 : 0; }
+    const part = new THREE.BufferGeometry();
+    part.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    part.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    part.setAttribute('aTint', new THREE.BufferAttribute(tint, 3));
+    part.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1));
+    part.setIndex(g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i));
+    part.applyMatrix4(m.multiplyMatrices(into, o.matrixWorld));
+    parts.push(part);
+  }
+  for (const o of meshes) {
+    o.removeFromParent();
+    o.geometry.dispose();
+    o.material.dispose();
+  }
+  const geometry = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  geometry.computeBoundingBox();
+  // Where it glows: the blade, the flame, the head; its top is the tip, its middle where the light sits.
+  const lit = new THREE.Box3(), p = geometry.attributes.position, g = geometry.attributes.aGlow, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) if (g.getX(i) > .5) lit.expandByPoint(v.fromBufferAttribute(p, i));
+  if (lit.isEmpty()) lit.copy(geometry.boundingBox);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = weapon.name;
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  weapon.add(mesh);
+  weapon.visible = false;
+  return { node: weapon, mesh, tip: new THREE.Vector3(0, geometry.boundingBox.max.y, 0), head: lit.getCenter(new THREE.Vector3()), lit };
+}
+
+/**
+ * gltf: hero.glb (the apprentice) or keeper.glb (the Keeper: its scene's extras `keeper` give his height, the clip
+ * table of his blows and his weapons). blade: the kit's blade the apprentice holds. effects: for the embers and flashes
+ * of the Keeper's weapons.
+ */
+export async function makeHero(gltf, blade, ground, breathe, effects) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
+  const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
-  const material = toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight;',
-    uniforms: { uFade: fade, uHeroNight: night },
-    albedo: `vec3 dye = diffuseColor.rgb;
+  const hairGlow = { value: 1 }, lavaGlow = { value: 1 };
+  const material = keeper
+    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava; varying float vHair, vLava;\n',
+      vertexHead: 'attribute float _hair; attribute float _lava;\n', vertex: 'vHair = _hair; vLava = _lava;',
+      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow }, albedo: KEEPER_GLOW })
+    : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight;',
+      uniforms: { uFade: fade, uHeroNight: night },
+      albedo: `vec3 dye = diffuseColor.rgb;
 float rust = smoothstep(.055, .27, dye.r - dye.g) * (1. - smoothstep(.45, .75, dye.g));
 diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055), rust * uHeroNight);` });
+  // The Keeper's weapons, one material for the three: only one is in his hand at a time.
+  const hot = { value: 0 }, steelBlade = { value: 0 }, call = { value: 0 };
+  const armsMaterial = keeper && toon({ key: 'keeper-arms', fade: true, head: 'varying vec3 vTint; varying float vGlow; uniform float uHot, uSteel, uCall;\n',
+    vertexHead: 'attribute vec3 aTint; attribute float aGlow;\n', vertex: 'vTint = aTint; vGlow = aGlow;',
+    uniforms: { uFade: fade, uHot: hot, uSteel: steelBlade, uCall: call }, albedo: WEAPONS_GLSL });
+  const arms = {};
+  if (keeper) for (const [name, node] of Object.entries(WEAPON_NODES)) if (node) arms[name] = forge(model.getObjectByName(node), armsMaterial);
   const meshes = [], originals = new Set();
-  model.traverse(o => { if (o.isMesh) meshes.push(o); });
+  model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
   for (const o of meshes) {
     material.map ??= o.material.map;
     originals.add(o.material);
@@ -335,54 +432,77 @@ diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055),
   // The cloth has an inside; its shadow stays the one of the far side, or the hero would shade himself in stripes.
   material.shadowSide = THREE.BackSide;
   for (const m of originals) m.dispose();
+  // The cape stays its own mesh, so a story can take it off; the rest of the body is one draw.
+  const capeMesh = model.getObjectByName('Cape'), capeParent = capeMesh?.parent;
+  capeMesh?.removeFromParent();
   joinSkins(model);
+  if (capeMesh) {
+    capeParent.add(capeMesh);
+    // The glow masks are the body's: the cape has none, and the shader reads it as none.
+    for (const name of keeper ? ['_hair', '_lava'] : []) if (!capeMesh.geometry.attributes[name]) {
+      capeMesh.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(capeMesh.geometry.attributes.position.count), 1));
+    }
+  }
   model.rotation.y = -Math.PI / 2;                     // the model looks down +X; the game's hero looks down +Z
   inner.add(model);
-  inner.scale.setScalar(HERO_SCALE);
+  inner.scale.setScalar(height);
   group.add(inner);
   // By full name: the loader drops the colon of mixamorig:, and the digits matter (Spine2, CapeB3).
   const bones = {}, flash = material.userData.uniforms.uFlash;
   model.traverse(o => { if (o.isBone) bones[o.name] = o; });
 
-  const sword = blade.clone(), steel = stone({ moss: 0, carve: { value: 0 }, fade: true,
+  // The apprentice holds the kit's blade; the Keeper his own weapons, which his model put in his hand.
+  const sword = keeper ? arms.sword.mesh : blade.clone(), steel = keeper ? armsMaterial : stone({ moss: 0, carve: { value: 0 }, fade: true,
     head: 'uniform float uHot, uBroken, uBladeCut; varying vec2 vSword;\n', vertex: 'vSword = position.xy;',
-    uniforms: { uHot: { value: 0 }, uBroken: broken, uFade: fade, uBladeCut: bladeCut }, albedo: /* glsl */`
+    uniforms: { uHot: hot, uBroken: broken, uFade: fade, uBladeCut: bladeCut }, albedo: /* glsl */`
 float breakAt = uBladeCut + .67 * abs(vSword.x - .023);
 if (uBroken > .5 && vSword.y > breakAt) discard;
 diffuseColor.rgb = vStone.b > .5 ? vec3(.80, .84, .82) : mix(vec3(.28, .17, .12), vec3(.86, .60, .26), vStone.g);
 if (uBroken > .5 && vSword.y > breakAt - .045) diffuseColor.rgb = vec3(.36, .37, .43);
 glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` });
-  sword.material = steel;
-  sword.castShadow = true;
-  const hand = new THREE.Group();
-  hand.add(sword);
-  sword.position.sub(new THREE.Vector3(...sword.userData.origin));
-  bladeCut.value = (.255 - sword.position.y) / sword.scale.y;
-  const breakFace = new THREE.BufferGeometry();
-  breakFace.setAttribute('position', new THREE.Float32BufferAttribute([
-    -.085, .324, 0, .017, .255, .028, .085, .301, 0, .017, .255, -.028
-  ], 3));
-  breakFace.setIndex([0, 1, 3, 1, 2, 3]);
-  breakFace.computeVertexNormals();
-  const fracture = new THREE.Mesh(breakFace, toon({ key: 'fracture', side: THREE.DoubleSide,
-    color: 0x828da8, fade: true, uniforms: { uFade: fade } }));
-  fracture.visible = false;
-  hand.add(fracture);
-  const flame = makeFlame();
+  const hand = new THREE.Group(), palm = bones[BONE.hand];
+  const fracture = new THREE.Mesh(new THREE.BufferGeometry(), steel);
+  const flame = makeFlame(Boolean(keeper));
   let blaze = 1;
-  hand.add(flame);
-  gripIn(bones, hand);
-  const palm = bones[BONE.hand];
-  palm.add(hand);
-  group.updateMatrixWorld(true);
-  hand.scale.multiplyScalar(SWORD_SIZE / palm.getWorldScale(new THREE.Vector3()).x);
+  if (keeper) {
+    // The fire runs up his blade: the flame is made for a blade 1.2 long in its frame.
+    const holder = new THREE.Group();
+    const reach = arms.sword.tip.y / 1.2;
+    holder.scale.set(reach * 1.7, reach, reach * 1.7);           // his fire is broad: it wraps the blade
+    holder.add(flame);
+    arms.sword.node.add(holder);
+    fracture.visible = false;
+  } else {
+    sword.material = steel;
+    sword.castShadow = true;
+    hand.add(sword);
+    sword.position.sub(new THREE.Vector3(...sword.userData.origin));
+    bladeCut.value = (.255 - sword.position.y) / sword.scale.y;
+    const breakFace = new THREE.BufferGeometry();
+    breakFace.setAttribute('position', new THREE.Float32BufferAttribute([
+      -.085, .324, 0, .017, .255, .028, .085, .301, 0, .017, .255, -.028
+    ], 3));
+    breakFace.setIndex([0, 1, 3, 1, 2, 3]);
+    breakFace.computeVertexNormals();
+    fracture.geometry = breakFace;
+    fracture.material = toon({ key: 'fracture', side: THREE.DoubleSide, color: 0x828da8, fade: true, uniforms: { uFade: fade } });
+    fracture.visible = false;
+    hand.add(fracture);
+    hand.add(flame);
+    gripIn(bones, hand);
+    palm.add(hand);
+    group.updateMatrixWorld(true);
+    hand.scale.multiplyScalar(SWORD_SIZE / palm.getWorldScale(new THREE.Vector3()).x);
+  }
 
   // The cape hangs on five chains of bones; a small cloth of 5 × 5 points swings them.
   const chains = CAPE.map(side => Array.from({ length: CAPE_ROWS }, (_, i) => bones[`Cape${side}${i}`]));
   const capeRest = chains.flat().map(b => [b, b.quaternion.clone(), b.position.clone()]);   // the clips leave these bones to the game
+  group.updateMatrixWorld(true);
   const cape = new Cloth(chains.map(chain => chain.map(b => b.getWorldPosition(new THREE.Vector3()))));
-  const rodsOf = table => table.map(([from, to, r]) => ({ from: bones[BONE[from]], to: bones[BONE[to]], a: new THREE.Vector3(), b: new THREE.Vector3(), r, far: 0 }));
-  const rods = rodsOf(RODS), arms = rodsOf(ARMS), rear = new THREE.Vector3();
+  // The body under the cloth is as broad as the man.
+  const rodsOf = table => table.map(([from, to, r]) => ({ from: bones[BONE[from]], to: bones[BONE[to]], a: new THREE.Vector3(), b: new THREE.Vector3(), r: r * size, far: 0 }));
+  const rods = rodsOf(RODS), arms_ = rodsOf(ARMS), rear = new THREE.Vector3();
   // Behind is behind the chest: in a strike the trunk turns far from where the hero looks.
   const chestRear = new THREE.Vector3(0, 0, -1).applyQuaternion(bones[BONE.chest].getWorldQuaternion(new THREE.Quaternion()).invert());
   const world = new THREE.Group();
@@ -395,7 +515,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   mixer.stopAllAction();
   let current = null;
   function play(name, fade = .12, speed = 1, once = false, again = false) {
-    const next = actions[name];
+    const next = actions[name] ?? actions.Idle;
     if (current === next && !again) { next.timeScale = speed; return; }
     next.reset();
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat);
@@ -416,9 +536,13 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const v1 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
-  let yaw = null, strike = -1, lean = 0, run_ = 0, state = '', hot = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
+  let yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
+  // The Keeper's blow clip and where it stood, the weapon in his hand and how long an empty chain keeps it there.
+  let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true;
+  const glow = { hair: 1, arms: 1 };
+  if (keeper) arms.sword.node.visible = true;
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
   // so the cape swings and flutters but follows a roll or a jump instead of flying over the head.
   // In a roll the cape goes round with the body; the spring is far stronger then and for a moment after.
@@ -430,19 +554,58 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     const wind = run_ * (1.6 + haste * 1.4);
     return spring + (a === 0 ? (.86 * (1.9 + g * 2.6) - fx * wind) * row : a === 1 ? (held ? 31 : -12.5) + g * 1.2 * row : (.51 * (1.9 + g * 2.6) - fz * wind) * row);
   };
+  /** Embers off a weapon that leaves the hand, a gold flash and sparks on one that comes. */
+  function swap(next) {
+    const old = arms[shown];
+    if (old) {
+      old.node.visible = false;
+      if (effects && shown !== 'sword') {
+        old.node.localToWorld(v1.copy(old.head));
+        effects.puff(v1.x, v1.y, v1.z, shown === 'hammer' ? 16 : 11);
+      }
+    }
+    shown = next;
+    const now = arms[next];
+    if (now) {
+      now.node.visible = true;
+      call.value = next === 'sword' ? .45 : 1;
+      if (effects && next !== 'sword') {
+        group.updateMatrixWorld(true);
+        now.node.localToWorld(v1.copy(now.head));
+        effects.sparks(v1.x, v1.y, v1.z, 9, GOLD, 3.2);
+      }
+    }
+  }
 
-  return {
-    group, world, bones,
+  const hero = {
+    group, world, bones, height, keeper: Boolean(keeper),
+    /** The weapon in the Keeper's hand now (null for the apprentice). */
+    get weapon() { return shown; },
+    /** Wears the cape or not. update() asks the run each picture (run.story.cape), so this is for still pictures and tests. */
+    cape(on) {
+      if (!capeMesh || on === wearing) return;
+      wearing = on;
+      capeMesh.visible = on;
+      cape.fresh = true;
+    },
+    /** How brightly hair and arms burn now, 0 to 1 each. */
+    get glow() { return { hair: hairGlow.value, arms: lavaGlow.value, steel: steelBlade.value > .5 }; },
     hurt() { hit = .34; },
     cheer() { cheer = 2.2; },
     stopCheer() { cheer = 0; },
     reset() {
       cape.fresh = true;
       yaw = null; state = ''; cheer = hit = landing = squash = returning = haste = rollTick = 0;
+      blowClip = null; linger = 0;
+      if (keeper && shown !== 'sword') { for (const a of Object.values(arms)) a.node.visible = false; arms.sword.node.visible = true; shown = 'sword'; }
+      call.value = 0;
       shared.uFire.value.w = 0;
     },
     /** where the sword tip is, for sparks */
-    tip(out) { return hand.localToWorld(out.set(0, 1.2, 0)); },
+    tip(out) {
+      const a = arms[shown];
+      return a ? a.node.localToWorld(out.copy(a.tip)) : keeper ? palm.localToWorld(out.set(0, 0, 0)) : hand.localToWorld(out.set(0, 1.2, 0));
+    },
     update(run, x, y, z, dt, real, mix) {
       const h = run.hero;
       const fire = levelOf(run).rules.fire, fallen = h.state === 'fallen';
@@ -480,7 +643,13 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       lean = roll ? 0 : ease(lean, flight ? .42 : run_ * (.13 + haste * .17), 12, dt);
       hit = Math.max(0, hit - dt);
       cheer = Math.max(0, cheer - dt);
-      if (h.state === 'strike') {
+      if (h.state === 'strike' && keeper && h.move) {
+        // The rules own the timing; the blow's clip is bent so that its contact falls on the record's active ticks.
+        const f = h.stateTick - 1 + mix, { clip, at } = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup');
+        if (blowClip !== clip || state !== 'strike' || at < blowAt - .3) play(clip, clip === 'PlungeLand' ? .03 : .06, 0, true, true);
+        blowClip = clip; blowAt = at;
+        actions[clip].time = at * actions[clip].getClip().duration;
+      } else if (h.state === 'strike' && !keeper) {
         // The sim owns the timing; the clip is bent so that its cut falls on the active ticks.
         const s = strikes[h.strikeIndex], action = actions[s.clip], length = action.getClip().duration;
         const sword = run.tuning.sword, timing = (run.cards.includes('quick') ? sword.quick : sword.times)[h.strikeIndex], t = h.stateTick;
@@ -493,6 +662,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         action.time = k * length;
       } else {
         strike = -1;
+        blowClip = null;
         if (h.state === 'down') play('Down', .08, 1.25, true);
         else if (roll) {
           landing = hit = squash = 0;
@@ -509,7 +679,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         else if (hit > .05) play('Hit', .04, 1.5, true);
         else if (landing > 0) play('JumpLand', .05, 1.65, true);
         else if (cheer > 0) play('Cheer', .18);
-        else if (run_ > .12) play('Run', .14, Math.max(.55, pace / RUN_SPEED));
+        else if (run_ > .12) play('Run', .14, Math.max(.55, pace / (RUN_STRIDE * height)));
         else play('Idle', .22);
       }
       state = h.state;
@@ -533,38 +703,67 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const drop = held ? Math.max(0, age - run.tuning.temple.fall.push) : 0;
       const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean;
       inner.position.y = .012 - squash * .25;                // the soles a hair below the hips' zero
-      inner.scale.set(HERO_SCALE * (1 + squash * .36), HERO_SCALE * (1 - squash), HERO_SCALE * (1 + squash * .36));
+      inner.scale.set(height * (1 + squash * .36), height * (1 - squash), height * (1 + squash * .36));
       squash = ease(squash, 0, 19, dt);
       inner.rotation.x = tumble;
       inner.rotation.z = bank + (held ? .20 * Math.sin(age / 29) : 0);
-      broken.value = fire && run.story.sword === 'broken' ? 1 : 0;
-      fracture.visible = !!broken.value;
-      sword.castShadow = !broken.value;
+      hero.cape(capeOn(run.story));
+      let burns;
+      if (keeper) {
+        // The weapon of the blow comes at its wind-up and goes after its recovery; between two blows of a chain the
+        // hammer or spear waits a moment rather than flicker back to the sword.
+        const want = weaponOf(h);
+        if (want !== shown) {
+          linger = h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
+          if (linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
+        } else linger = 0;
+        call.value = Math.max(0, call.value - real * 4.5);
+        // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
+        const g = glowOf(run.story.powers);
+        glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);
+        hairGlow.value = glow.hair; lavaGlow.value = glow.arms;
+        steelBlade.value = g.steel ? 1 : 0;
+        burns = burning(run) && shown === 'sword';
+      } else {
+        broken.value = fire && run.story.sword === 'broken' ? 1 : 0;
+        fracture.visible = !!broken.value;
+        sword.castShadow = !broken.value;
+        burns = fire && run.story.sword === 'burning';
+      }
       // In the duel with the Shadow each blow it lands puts out a part of the fire: it burns lower on the blade.
       const left = run.story.flame === undefined ? 1 : run.story.flame / run.tuning.shadow.flame;
       blaze = Math.abs(left - blaze) > .9 ? left : ease(blaze, left, 5, dt);
       flame.scale.set(.55 + .45 * blaze, .16 + .84 * blaze, .55 + .45 * blaze);
       flame.position.y = .17 * (1 - flame.scale.y);
-      flame.visible = fire && run.story.sword === 'burning' && group.visible && !fallen && blaze > .03;
-      hot = ease(hot, h.state === 'strike' && h.strikePhase !== 'recovery' ? 1 : 0, 14, dt);
-      steel.userData.uniforms.uHot.value = hot;
+      flame.visible = burns && group.visible && !fallen && blaze > .03;
+      heat = ease(heat, h.state === 'strike' && h.strikePhase !== 'recovery' ? 1 : 0, 14, dt);
+      hot.value = heat;
       const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
       flash.value = ease(flash.value, hit > .22 ? .85 : blink ? .22 : 0, 26, real);
       group.updateMatrixWorld(true);
-      const uFire = shared.uFire.value;
+      const uFire = shared.uFire.value, blade_ = keeper ? arms.sword.node : hand;
+      const length = keeper ? arms.sword.tip.y / 1.2 : 1;
       if (flame.visible) {
-        hand.localToWorld(pose.tip.set(0, 1.2, 0));
-        hand.localToWorld(pose.light.set(0, .74, 0));
-        hand.getWorldQuaternion(pose.rotation);
+        blade_.localToWorld(pose.tip.set(0, 1.2 * length, 0));
+        blade_.localToWorld(pose.light.set(0, .74 * length, 0));
+        blade_.getWorldQuaternion(pose.rotation);
         if (bladePoses.get(h) !== pose) bladePoses.set(h, pose);
         const t = shared.uTime.value;
         uFire.set(pose.light.x, pose.light.y, pose.light.z, (1.24 + Math.sin(t * 17) * .105 + Math.sin(t * 29.8) * .055) * (.35 + .65 * blaze));
-      } else if (run.stepName === 'fall' && run.story.sword === 'broken' && group.visible) {
+      } else if (!keeper && run.stepName === 'fall' && run.story.sword === 'broken' && group.visible) {
         // The broken blade still glows in his hand as he falls, and goes out before the sea: the last warm thing.
         hand.localToWorld(pose.light.set(0, .35, 0));
         uFire.set(pose.light.x, pose.light.y, pose.light.z, .95 * (1 - Math.min(1, run.stepTick / 330)));
       } else uFire.w = 0;
+      if (keeper && h.state === 'strike' && h.move?.name === 'dawn' && h.strikePhase !== 'recovery') {
+        // The Dawn gathers between his raised hands: its light warms everything round him.
+        const k = Math.min(1, (h.stateTick + mix) / h.move.times[0]);
+        (bones[BONE.palmL] ?? palm).getWorldPosition(v1).add((bones[BONE.palmR] ?? palm).getWorldPosition(pose.light)).multiplyScalar(.5);
+        uFire.set(v1.x, v1.y, v1.z, .6 + 2.2 * k * k);
+        if (effects && dt > 0) effects.gather(v1.x, v1.y, v1.z, k);
+      }
 
+      if (!wearing) return;
       // Cloth: pinned at the shoulders, dragged by how you move, stirred by the wind.
       speed.set(x, y, z).sub(last);
       if (speed.length() > 1.2) { speed.set(0, 0, 0); cape.fresh = true; }
@@ -575,7 +774,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       time = shared.uTime.value;
       fx = Math.sin(yaw); fz = Math.cos(yaw);
       // The whole hero was brought up to date above: read the matrices, do not walk the chain again for each bone.
-      for (const table of [rods, arms]) for (const rod of table) {
+      for (const table of [rods, arms_]) for (const rod of table) {
         rod.a.setFromMatrixPosition(rod.from.matrixWorld);
         rod.b.setFromMatrixPosition(rod.to.matrixWorld);
         // Past this the cloth is not on the wrong side of the rod, it is elsewhere.
@@ -589,11 +788,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         const pin = cape.pins[i].setFromMatrixPosition(chains[i][0].matrixWorld);
         for (let j = 0; j < CAPE_ROWS; j++) v1.setFromMatrixPosition(chains[i][j].matrixWorld).toArray(shaped, (j * CAPE.length + i) * 3);
         // The cloth lies over the upper arms: an elbow that goes back carries the corner of the cape with it.
-        if (i && i < CAPE.length - 1) for (const rod of arms) clear(pin, rod, rear);
+        if (i && i < CAPE.length - 1) for (const rod of arms_) clear(pin, rod, rear);
       }
       const floor = held || fallen ? null : ground(x, z), hem = floor === null ? null : floor + .05;
-      if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, rods, arms, rear, hem, speed, turned, shaped);
+      if (still && !cape.fresh) cape.pin(); else cape.step(still ? 0 : dt, capeWind, rods, arms_, rear, hem, speed, turned, shaped);
       hang(chains, cape);
     }
   };
+  return hero;
 }

@@ -5,13 +5,15 @@ import { clamp, smoothstep } from './geometry.js';
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const RAD = Math.PI / 180;
+// The numbers below are for the apprentice, 1.65 m tall; a taller hero scales the height the eye looks at.
+const HERO = 1.65, EYE = 1.35;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
-  let portrait = false, place, ground, foot = 0;
+  let portrait = false, place, ground, foot = 0, tall = 1;
   return {
     camera, shot,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
@@ -19,6 +21,8 @@ export function createCamera() {
     get pitch() { return pitch; },
     /** The limits of a stage, and the floor under a point of it (null over a hole). */
     place(camera, floor) { place = camera; ground = floor; },
+    /** The hero's height in metres: the eye follows his chest, wherever that is. */
+    body(height) { tall = height / HERO; },
     resize(w, h) {
       camera.aspect = w / h;
       portrait = w < h;
@@ -29,7 +33,7 @@ export function createCamera() {
       pitch = place.pitch;
       hand = 0;
       foot = hero.y;
-      pivot.set(hero.x, hero.y + 1.35, hero.z);
+      pivot.set(hero.x, hero.y + EYE * tall, hero.z);
       spread = foe = squeeze = vista = 0;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
@@ -56,7 +60,7 @@ export function createCamera() {
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
       // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.
       foot = h.state === 'fallen' || h.state === 'held' ? Math.max(y, place.surface ?? -Infinity) : Math.min(y, ground(x, z) ?? foot);
-      pivot.y = ease(pivot.y, foot + (y - foot) * .2 + 1.35 + spread * .1, 7, dt);
+      pivot.y = ease(pivot.y, foot + (y - foot) * .2 + EYE * tall + spread * .1, 7, dt);
       if (!hand) {
         // Swings behind your run, most when you run across the picture, not at all when you run at it.
         const pace = Math.hypot(h.vx, h.vz);
@@ -99,7 +103,7 @@ export function createCamera() {
       camera.position.copy(pivot).add(offset);
       // The hero stands a little below the middle so that the land ahead has the picture.
       look.copy(pivot);
-      look.y += .25 + .45 * (1 - spread) + foe * .75 + vista * 1.6;
+      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6;
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10;
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);

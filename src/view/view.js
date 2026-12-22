@@ -11,7 +11,9 @@ import { makePost } from './post.js';
 import { createPace } from './pace.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
 
-const COMMON = ['hero', 'kit'];
+// Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
+const COMMON = ['kit'];
+const heroFile = name => STAGES[name].hero ?? 'hero';
 
 function textures(material, add) {
   for (const value of Object.values(material)) if (value?.isTexture) add(value);
@@ -53,6 +55,16 @@ function dispose(roots, uploaded) {
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
+/** A Keeper's blow kicks the eye as hard as it stops the world: by its hit-stop, from the arsenal record. */
+function kicker(rig) {
+  return (run, e, share) => {
+    const move = run.hero.move;
+    if (!move || move.name !== e.move) return;
+    const power = Math.min(1, move.freeze / 10);
+    rig.kick((.2 + power * 1.1) * share);
+    rig.shake(power * power * 1.2 * share);
+  };
+}
 const SHADOW_SHAKE = { rake: .3, back: .3, crush: .8, leap: 1.1, rush: .5, sweep: .45, breath: .6, pillars: .45, last: 1.2 };
 // A message, not a timer: timers of a page in the background run once a second.
 const channel = new MessageChannel(), waiting = [];
@@ -88,6 +100,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   scene.add(sun, sun.target, effects.group);
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
   let stage, hero, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
+  const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
   let memory = { shadows: 0, textures: 0, buffers: 0 };
   const readSize = () => {
@@ -154,7 +167,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   }
 
   async function fetchStage(name, progress) {
-    const names = [...COMMON, ...STAGES[name].files], files = names.map(asset);
+    const names = [heroFile(name), ...COMMON, ...STAGES[name].files], files = names.map(asset);
     let last = 0;
     const report = () => {
       const totals = files.every(f => f.total > 0);
@@ -229,7 +242,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
-      nextHero = await makeHero(files.hero, parts.h_blade, nextStage.ground, breathe);
+      nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects);
       nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue }, breathe);
     } catch (error) {
       const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
@@ -515,6 +528,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       if (stage?.name !== name) throw new Error(`Stage ${name} is not loaded`);
       view.setMood(stage.mood);
       rig.place(stage.camera, stage.ground);
+      rig.body?.(hero.height);                            // the eye follows a man of the model's own height
+      effects.body(hero.height);
       effects.place(stage);
       show = true;
       resize();
@@ -673,7 +688,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       stage.event(e, run, calmly);
       const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - run.hero.x, e.z - run.hero.z) / 16);
       switch (e.type) {
-        case 'hit': rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); break;
+        case 'hit':
+          if (e.move) kick(run, e, .5);
+          else { rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); }
+          break;
+        // A blow on the ground (whirl, hammer, fall, Dawn) kicks the eye when it lands, hit or not; a cut when it hits.
+        case 'swing': if (e.move && e.shape === 'circle') kick(run, e, 1); break;
         case 'hurt': hero.hurt(); rig.shake(.6); break;
         case 'ward': if (e.ended) hero.hurt(); break;
         case 'strike':

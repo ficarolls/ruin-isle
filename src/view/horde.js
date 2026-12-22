@@ -29,6 +29,9 @@ export const BLOWS = {
 const STRIDE = 1.6;
 // The model looks down +X; the game's bodies look down +Z.
 const FACE = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
+/** Bodies a blow throws up, by id: { t: seconds since, h: how high, life: seconds in the air }. The Keeper's hammer
+ * (effects.js) writes them; the crowd only draws the arc. */
+export const tossed = new Map();
 
 /** Every frame of every clip, each bone as three rows of a matrix: one texel a row, one texture row a frame. */
 export function bake(file) {
@@ -216,7 +219,7 @@ export function makeHorde(file, count, ground) {
   }
   return {
     mesh, texture: baked.texture, clips,
-    reset() { shown.clear(); mesh.count = 0; },
+    reset() { shown.clear(); tossed.clear(); mesh.count = 0; },
     update(run, mix, dt) {
       let n = 0;
       for (const e of run.enemies) {
@@ -243,7 +246,15 @@ export function makeHorde(file, count, ground) {
         const k = e.stateTicks ? (e.stateTick + mix) / e.stateTicks : 0;
         // A striker swells a little as it winds up: its silhouette grows out of the crowd.
         const size = SIZE[e.type] * (1 + .08 * (e.state === 'tell' ? smoothstep(0, 1, k) : e.state === 'strike' ? 1 : 0));
-        at.set(x, ground(x, z) ?? 0, z);
+        const toss = tossed.get(e.id);
+        let lift = 0;
+        if (toss) {
+          const t = toss.t / toss.life;
+          lift = toss.h * 4 * t * (1 - t);
+          toss.t += dt;
+          if (toss.t >= toss.life) tossed.delete(e.id);
+        }
+        at.set(x, (ground(x, z) ?? 0) + lift, z);
         matrix.compose(at, turn.setFromAxisAngle(up, s.yaw), scale.set(size, size, size));
         mesh.setMatrixAt(n, matrix);
         life[n * 4] = e.state === 'dead' ? smoothstep(.35, 1, k) * 1.05 : 0;
