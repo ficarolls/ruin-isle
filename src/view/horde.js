@@ -69,7 +69,8 @@ export function bake(file) {
   const texture = new THREE.DataTexture(data, bones * 3, rows, THREE.RGBAFormat, THREE.FloatType);
   texture.needsUpdate = true;
   // Which arm each vertex follows most: that one lights up when it strikes.
-  const sideOf = skeleton.bones.map(b => /Left(Shoulder|Arm|ForeArm|Hand)/.test(b.name) ? -1 : /Right(Shoulder|Arm|ForeArm|Hand)/.test(b.name) ? 1 : 0);
+  // -1 the left arm, 1 the right arm (and the blade), 3 the head, 0 the rest.
+  const sideOf = skeleton.bones.map(b => /Left(Shoulder|Arm|ForeArm|Hand)/.test(b.name) ? -1 : /Right(Shoulder|Arm|ForeArm|Hand)/.test(b.name) ? 1 : /Head|Neck/.test(b.name) ? 3 : 0);
   const { skinIndex, skinWeight, color } = mesh.geometry.attributes, count = skinIndex.count;
   const limb = new Float32Array(count), blade = new Float32Array(count);
   for (let i = 0; i < count; i++) {
@@ -107,23 +108,27 @@ const HEAD = 'varying vec4 vLife; varying vec4 vLook; varying float vLimb; varyi
 // The picture: dark violet body, pale mask, magenta cracks and eyes. Here they become burnt wood, bone and violet fire.
 const ALBEDO = /* glsl */`
 vec3 tex = diffuseColor.rgb;
-float glowing = smoothstep(.2, .32, tex.b) * smoothstep(.15, .25, tex.b - tex.g) * (1. - vBlade);
-float mask = smoothstep(.2, .32, tex.g) * (1. - vBlade);
-diffuseColor.rgb = mix(tex * vec3(.42, .6, .55), vec3(.82, .78, .76) * clamp(tex.g / .37, .6, 1.1), mask);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .05, .3), glowing);
-// The blade: black glass with a violet edge.
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .02, .05), vBlade);
-// The arm or blade that will strike, and the eyes, burn up through the warning; the glint flares just before it lands.
-float side = vLook.y, striking = side > 1.5 ? step(.5, abs(vLimb)) : step(.5, vLimb * side);
-float limbs = striking * vLife.w, glint = striking * vLook.w;
-glow = vec3(.9, .32, 2.) * glowing * (1.5 + .5 * sin(uTime * 4. + vLife.z * 6.2832)) * (1. + vLife.w * 2.5);
-// The whole striker smoulders too, so it is found in a crowd of two dozen at a glance; its arm burns brightest.
-glow += vec3(.32, .1, .75) * vLife.w * (1. - mask);
-glow += vec3(.75, .3, 1.7) * (limbs * (.55 + 1.6 * glowing + .9 * vBlade) + vBlade * .25);
-glow += vec3(1.6, 1.25, 2.4) * glint * glint * 2.2;`;
+// Thin cracks: only the brightest violet of the picture glows; the eyes are those on the head.
+float glowing = smoothstep(.3, .42, tex.b) * smoothstep(.2, .3, tex.b - tex.g) * (1. - vBlade);
+float mask = smoothstep(.2, .32, tex.g) * (1. - vBlade), eyes = glowing * step(2.5, vLimb);
+// Dull burnt wood, near black with a breath of violet; grain, no shine. The mask stays pale bone.
+float grain = vnoise(vAt.xy * 9. + vAt.z * 4.) * .6 + vnoise(vAt.zy * 23.) * .4;
+vec3 wood = vec3(.05, .036, .055) * (.65 + .7 * grain);
+diffuseColor.rgb = mix(wood, vec3(.8, .76, .74) * clamp(tex.g / .37, .6, 1.1), mask);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1, .03, .16), glowing);
+// The blade: black glass.
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .02, .04), vBlade);
+// The striker: its eyes and the arm or blade that will strike burn far brighter than the rest, through the warning.
+float side = vLook.y, striking = side > 1.5 ? step(.5, abs(vLimb)) * step(abs(vLimb), 1.5) : step(.5, vLimb * side) * step(vLimb * side, 1.5);
+float burn = vLife.w, glint = vLook.w;
+glow = vec3(.75, .26, 1.7) * glowing * (.9 + .3 * sin(uTime * 4. + vLife.z * 6.2832));
+glow += vec3(1.2, .45, 2.6) * eyes * burn * 3.;
+glow += vec3(.8, .3, 1.9) * striking * burn * (.6 + 2.2 * glowing + 1.4 * vBlade);
+// Only in the moment of the glint does the whole body flash, and the striking limb flares white-violet.
+glow += vec3(.5, .2, 1.1) * glint * (1. - mask) * .8 + vec3(1.6, 1.25, 2.4) * striking * glint * glint * 2.;`;
 const AFTER = /* glsl */`
-// A shade that winds up burns at its edges, so it stands out of the crowd before its arm comes round.
-outgoingLight += vec3(.5, .22, 1.1) * pow(1. - max(dot(n, v), 0.), 2.) * (.4 + 2.2 * vLife.w) * (1. - mask);
+// A shade that winds up gets a strong violet rim: it stands out of the crowd and keeps its shape.
+outgoingLight += vec3(.6, .22, 1.4) * pow(1. - max(dot(n, v), 0.), 4.) * 2. * vLife.w * (1. - mask);
 float gone = vnoise(vAt.xy * 7. + vAt.z * 5.); if (gone < vLife.x) discard;
 outgoingLight += vec3(.85, .38, 1.7) * smoothstep(vLife.x + .14, vLife.x, gone) * step(.001, vLife.x) * 2.;
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), vLife.y);`;
