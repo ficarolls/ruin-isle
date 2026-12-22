@@ -12,6 +12,7 @@
 | Husk and soldier: animations and the soldier's blade (blade made in `tools/husk.py`) | `public/husk.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |
 | Raider: rig, body, animations | `public/raider.glb` | [KayKit Character Pack: Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0), Kay Lousberg | CC0 1.0 |
 | Title typeface Almendra | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/almendra), Ana Sanfelippo | SIL Open Font License 1.1 |
+| Hand typeface Caveat (the Book of Falls, the map, the card of a fall) | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/caveat), Pablo Impallari | SIL Open Font License 1.1 |
 | Text typeface Alegreya Sans | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/alegreya-sans), Juan Pablo del Peral, Huerta Tipográfica | SIL Open Font License 1.1 |
 | Footsteps on grass, stone and sand | `public/sound/step*.wav` | [Impact Sounds](https://kenney.nl/assets/impact-sounds), Kenney | CC0 1.0 |
 | Stairs crumbling | `public/sound/crumble.ogg` | [Bricks/Stones/Rocks/Gravel Falling](https://freesound.org/people/iwanPlays/sounds/567249/), iwanPlays | CC0 1.0 |

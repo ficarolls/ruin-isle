@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SAVE_KEY, RESUME_KEY, readSave, writeSave, commitSave, readResume, writeResume } from '../src/app/save.js';
 import { SETTINGS_KEY, DEFAULTS, readSettings, writeSettings, clean } from '../src/app/settings.js';
-import { checkpoint, createRun } from '../src/sim.js';
+import { checkpoint, createRun, step } from '../src/sim.js';
 
 function memory() {
   const values = new Map();
@@ -28,7 +28,7 @@ test('the save round-trips and broken values count as none', () => {
   storage.setItem(SAVE_KEY, JSON.stringify({ v: 1, ftue: 'seen', checkpoint: { ...saved, seed: -1 } }));
   assert.deepEqual(readSave(storage), { seen: true, checkpoint: null });
   const temple = checkpoint(createRun({ level: 'temple' }));
-  for (const raw of ['not JSON', '{"v":2,"ftue":"seen"}', '[]', '{"other":1}', '{"v":1,"ftue":true}', '{"v":1,"ftue":"seen","other":1}',
+  for (const raw of ['not JSON', '[]', '{"other":1}', '{"v":1,"ftue":true}', '{"v":1,"ftue":"seen","other":1}',
     '{"v":1,"n":1}', JSON.stringify({ v: 1, checkpoint: temple }), 'x'.repeat(70 * 1024)]) {
     storage.setItem(SAVE_KEY, raw);
     assert.deepEqual(readSave(storage), empty);
@@ -49,7 +49,7 @@ test('the save round-trips and broken values count as none', () => {
   assert.deepEqual(clean(null), DEFAULTS);
   storage.setItem('ruin-isle.sound', 'off');
   assert.deepEqual(readSettings(storage), { ...DEFAULTS, music: 0, effects: 0 });
-  const settings = { music: .4, effects: .6, camera: 1.5, shake: .2, picture: 'smooth', stats: 'off' };
+  const settings = { music: .4, effects: .6, camera: 1.5, shake: .2, picture: 'smooth', stats: 'off', flick: 'rarely' };
   assert.equal(writeSettings(storage, settings), true);
   assert.deepEqual(readSettings(storage), settings);
   assert.deepEqual(JSON.parse(storage.getItem(SETTINGS_KEY)), settings);
@@ -131,4 +131,85 @@ test('after every step Continue and a reload give what this page last saved, wha
   page = commitSave(full, page, { checkpoint: null });
   page = commitSave(full, page, { seen: true });
   assert.equal(page.checkpoint, null, 'a refused seen write brought back the checkpoint New Game cleared');
+});
+
+// ---- The isle's save, version 2 (src/app/save.js, src/story.js) ----
+import { ISLE_KEY, clearIsleSave, commitSave as commitOld, decodeIsle, readIsleSave, writeIsleSave } from '../src/app/save.js';
+import { keepIsle } from '../src/story.js';
+import { newBook, record } from '../src/app/book.js';
+import { keepMap, newMap, see } from '../src/app/map.js';
+
+function memoryStorage() {
+  const data = new Map();
+  return { getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k), data };
+}
+
+test('the old save path keeps a save of the isle it finds: a rollback throws no progress away (build.md 29)', () => {
+  const storage = memoryStorage();
+  const isle = JSON.stringify({ v: 2, ftue: 'seen', game: null });
+  storage.setItem(SAVE_KEY, isle);
+  const read = readSave(storage);
+  assert.equal(read.seen, true);
+  assert.equal(read.checkpoint, null);
+  // A write of the old game (a checkpoint, a New Game) leaves the newer save as it was.
+  commitOld(storage, read, { seen: true, checkpoint: null });
+  assert.equal(storage.getItem(SAVE_KEY), isle);
+});
+
+test('the isle saves under its own key; every lasting thing goes there and back', () => {
+  const storage = memoryStorage();
+  const run = createRun({ level: 'isle', seed: 9 });
+  for (let i = 0; i < 3; i++) step(run, {});
+  const book = newBook(), map = newMap();
+  record(book, 'goat', run);
+  record(book, 'gravity', run);
+  see(map, 0, 0);
+  writeIsleSave(storage, { game: keepIsle(run), book, map: keepMap(map), lessons: ['glide'], flick: { burn: [0, 1] } });
+  assert.equal(storage.getItem(SAVE_KEY), null, 'the player\'s save is never touched');
+  const back = readIsleSave(storage);
+  assert.ok(back.game);
+  assert.deepEqual(back.book.found, { goat: 1, gravity: 1 });
+  assert.deepEqual(back.map.cells, map.cells);
+  assert.deepEqual(back.lessons, ['glide']);
+  assert.deepEqual(back.flick, { burn: [0, 1] });
+  assert.ok(storage.data.has(ISLE_KEY));
+});
+
+test('a broken book, map or lessons lose only themselves; a broken game loses the game', () => {
+  const run = createRun({ level: 'isle', seed: 9 });
+  step(run, {});
+  const good = { v: 2, ftue: 'seen', game: keepIsle(run), book: { found: { goat: 2 } }, map: keepMap(newMap()), lessons: ['glide'], flick: {} };
+  const brokenBook = decodeIsle(JSON.stringify({ ...good, book: { found: { dragon: 1 } } }));
+  assert.ok(brokenBook.game);
+  assert.deepEqual(brokenBook.book.found, {});
+  const brokenMap = decodeIsle(JSON.stringify({ ...good, map: { cells: 'nope' } }));
+  assert.ok(brokenMap.game);
+  assert.deepEqual(brokenMap.book.found, { goat: 2 });
+  assert.ok(brokenMap.map.cells.every(b => b === 0));
+  const brokenLessons = decodeIsle(JSON.stringify({ ...good, lessons: ['fly'] }));
+  assert.deepEqual(brokenLessons.lessons, []);
+  const brokenGame = decodeIsle(JSON.stringify({ ...good, game: { ...good.game, lit: ['cave'] } }));
+  assert.equal(brokenGame.game, null);
+  assert.deepEqual(brokenGame.book.found, { goat: 2 });
+  for (const raw of ['not JSON', '[]', '{"v":3}', 'x'.repeat(300 * 1024)]) assert.equal(decodeIsle(raw).game, null);
+});
+
+test('an old save of the meadow carries only "the prologue was seen": the isle begins on the shore', () => {
+  const old = decodeIsle(JSON.stringify({ v: 1, ftue: 'seen', checkpoint: { v: 1, level: 'meadow', seed: 1, step: 'court', cards: [] } }));
+  assert.equal(old.seen, true);
+  assert.equal(old.game, null);
+});
+
+test('New Game erases the isle\'s save whole', () => {
+  const storage = memoryStorage();
+  const run = createRun({ level: 'isle', seed: 3 });
+  step(run, {});
+  const book = newBook();
+  record(book, 'timber', run);
+  writeIsleSave(storage, { game: keepIsle(run), book, map: keepMap(newMap()), lessons: ['glide'], flick: {} });
+  clearIsleSave(storage);
+  const back = readIsleSave(storage);
+  assert.equal(back.game, null);
+  assert.deepEqual(back.book.found, {});
+  assert.deepEqual(back.lessons, []);
 });

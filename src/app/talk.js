@@ -7,7 +7,7 @@
 //
 // The core (`queue`, `show`, the timing) is the prologue's `lines.js` rule; when that file lands it replaces this core
 // and keeps the isle's additions: occasions, variants, pause, said, silence.
-import { OCCASIONS, SPEAKERS, STORY, wordsOf } from './words.js';
+import { OCCASIONS, SPARK, SPEAKERS, STORY, wordsOf } from './words.js';
 
 export const SHOW = { base: 1.2, word: .25, wait: 3 };
 export const PAUSE = { often: 25, rarely: 60 };
@@ -40,8 +40,16 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
   const count = {};
 
   /** The next variant of an occasion: in order, none again until all were said; a `main` line most times. */
-  function pick(name) {
-    const occasion = OCCASIONS[name], n = occasion.lines.length;
+  function pick(name, knows) {
+    const occasion = OCCASIONS[name];
+    if (knows && occasion.after) {
+      const heard = said[`${name}:after`] ??= [], n = occasion.after.length;
+      if (heard.length >= n) heard.length = 0;
+      const i = [...Array(n).keys()].find(k => !heard.includes(k));
+      heard.push(i);
+      return occasion.after[i];
+    }
+    const n = occasion.lines.length;
     count[name] = (count[name] ?? 0) + 1;
     if (occasion.main) {
       // The main line, and every fourth time one of the others, in turn.
@@ -74,13 +82,21 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
       return true;
     },
     /**
-     * Flick noticed something. `fight`: a fight is on; `quiet`: Flick keeps silent. Gives what happened: 'said'
+     * Flick noticed something. `fight`: a fight is on; `quiet`: Flick keeps silent; `memories`: memories done;
+     * `mended`: the silence is over; `over`: after the end, when he is a tiny spark. Gives what happened: 'said'
      * (queued), 'quiet' (silent: the lantern trembles instead), 'busy' (dropped by a pause, a fight or another line).
      */
-    notice(name, now, { fight = false, quiet = false } = {}) {
+    notice(name, now, { fight = false, quiet = false, memories = 0, mended = false, over = false } = {}) {
       const occasion = OCCASIONS[name];
       if (!occasion) return 'busy';
       if (quiet) return 'quiet';
+      if (over) {
+        if (name !== 'death' || current || queue.length) return 'busy';
+        queue.push(...SPARK.map(([who, text]) => ({ ...lineOf(name, who, text, 'banter'), at: now, occasion: name })));
+        return 'said';
+      }
+      // The clues stop for good at M3; once reconciled, he speaks of the same things as one who knows.
+      if (occasion.clue && memories >= 3 && !(mended && occasion.after)) return 'busy';
       const story = occasion.weight === 'story';
       if (!story) {
         if (fight && !occasion.fight) return 'busy';
@@ -88,7 +104,7 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
         if (now - (lastOf[name] ?? -Infinity) < occasion.pause) return 'busy';
         if (current || queue.length) return 'busy';
       }
-      const variant = pick(name), weight = story ? 'story' : 'banter';
+      const variant = pick(name, occasion.clue && mended), weight = story ? 'story' : 'banter';
       const lines = Array.isArray(variant) ? variant.map(([who, text]) => lineOf(name, who, text, weight)) : [lineOf(name, 'FLICK', variant, weight)];
       queue.push(...lines.map(line => ({ ...line, at: now, occasion: name })));
       lastOf[name] = now;

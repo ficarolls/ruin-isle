@@ -235,3 +235,106 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---- The isle: Tavi's journal (the Book of Falls, the map, the card of a fall) and the line someone says ---- */
+@font-face { font-family: Caveat; src: url("./caveat-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+:root { --paper: #eee2c8; --ink-brown: #3a281c; --leaf: #c8932e; }
+
+/* One line at a time, bottom centre, above the lessons, with the speaker's name: never in the way of play. */
+#say { position: absolute; left: 50%; bottom: calc(var(--bottom) + 64px); z-index: 3; transform: translateX(-50%); max-width: min(620px, 86vw);
+  display: grid; justify-items: center; gap: 1px; padding: 7px 18px 9px; text-align: center; pointer-events: none;
+  color: #fff6e2; text-shadow: 0 1px 2px #120c18, 0 0 10px #120c18c0, 0 0 22px #120c1880; animation: say-in 220ms cubic-bezier(.16, 1, .3, 1) both; }
+/* A soft shadow under the words, no box: it fades out on every side. */
+#say::before { content: ""; position: absolute; inset: -6px -28px; z-index: -1; border-radius: 50%; background: #1c1524; opacity: .5; filter: blur(14px); }
+body:not([data-state="playing"]) #say, body:not([data-state="playing"]) #fall-card { display: none; }
+#say b { font: 600 18px/1 Caveat, cursive; letter-spacing: .02em; color: #f2c46d; }
+#say[data-who="tavi"] b { color: #9fd8d2; }
+#say[data-who="orrin"] b, #say[data-who="king"] b, #say[data-who="crown"] b { color: #f0a368; }
+#say[data-who="halden"] b { color: #e9dcc4; }
+#say span { font: 500 21px/1.25 Alegreya, sans-serif; text-wrap: balance; }
+@keyframes say-in { from { opacity: 0; translate: 0 6px; } }
+
+/* The card of a fall: one torn journal card slapped over the dimmed game, gone by itself, never over the way back in. */
+#fall-card { position: absolute; z-index: 4; left: max(var(--left), 6vw); top: 50%; width: min(440px, 40vw); padding: 14px 14px 12px;
+  background: var(--paper) url("./falls/paper.webp"); color: var(--ink-brown); pointer-events: none;
+  clip-path: polygon(1% 2%, 12% 0, 31% 1.5%, 52% 0, 74% 1%, 99% 0, 100% 24%, 98.5% 51%, 100% 77%, 99% 99%, 71% 100%, 48% 98.5%, 26% 100%, 3% 99%, 0 74%, 1.2% 47%, 0 22%);
+  filter: drop-shadow(0 10px 24px #0008);
+  transform: translate(-40px, -50%) rotate(calc(var(--tilt, -3) * 1deg)) scale(1.18); opacity: 0;
+  transition: transform 260ms cubic-bezier(.2, 1.6, .4, 1), opacity 120ms ease-out; }
+#fall-card[data-tilt^="-"] { --tilt: -4; }
+#fall-card:not([data-tilt^="-"]) { --tilt: 3; }
+#fall-card.in { opacity: 1; transform: translate(0, -50%) rotate(calc(var(--tilt) * 1deg)) scale(1); }
+#fall-card .art { aspect-ratio: 4 / 3; -webkit-mask: radial-gradient(ellipse 72% 70% at 50% 50%, #000 62%, #0000 100%); mask: radial-gradient(ellipse 72% 70% at 50% 50%, #000 62%, #0000 100%); }
+#fall-card img { width: 100%; height: 100%; object-fit: cover; display: block; mix-blend-mode: multiply; }
+#fall-card figcaption { display: grid; justify-items: center; gap: 0; margin-top: -4px; text-align: center; }
+#fall-card b { font: 600 clamp(34px, 3.4vw, 46px)/1 Caveat, cursive; }
+#fall-card span { font: 600 clamp(19px, 1.7vw, 23px)/1.1 Caveat, cursive; opacity: .82; }
+body.isle[data-state="playing"]:has(#fall-card.in) #world { filter: saturate(.55) brightness(.72); transition: filter 300ms; }
+
+/* The journal: a thing on the table, the game blurred behind it. */
+.journal { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; align-content: center; gap: 10px;
+  padding: var(--top) var(--right) var(--bottom) var(--left); background: #160f1cb8; backdrop-filter: blur(6px); color: var(--ink-brown); }
+.journal .list { justify-items: center; }
+.journal h2 { font: 600 1em/1 Caveat, cursive; }
+
+#book .spread { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: min(1180px, 94vw); aspect-ratio: 16 / 10; max-height: calc(100dvh - 130px);
+  padding: 2.2% 2.6%; border-radius: 14px; background: linear-gradient(90deg, #5b3522, #6d4129 48%, #3e2316 50%, #6d4129 52%, #5b3522);
+  box-shadow: inset 0 0 0 2px #8c5a3a, inset 0 0 40px #0006, 0 24px 60px #000a; }
+#book .page { position: relative; min-height: 0; padding: 5% 6%; background: var(--paper) url("./falls/paper.webp");
+  box-shadow: inset -18px 0 26px -18px #6b4a2a80; }
+#book .page.right { box-shadow: inset 18px 0 26px -18px #6b4a2a80; display: grid; grid-template-rows: auto 1fr auto; }
+#book .page.left { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; text-align: center; border-radius: 6px 0 0 6px; }
+#book .page.right { border-radius: 0 6px 6px 0; }
+#book .page.left .art { width: 100%; min-height: 0; -webkit-mask: radial-gradient(ellipse 70% 68% at 50% 50%, #000 60%, #0000 100%); mask: radial-gradient(ellipse 70% 68% at 50% 50%, #000 60%, #0000 100%); }
+#book .page.left img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+#book-name { font-size: clamp(38px, 4.4vw, 64px); margin-top: 2px; }
+#book-line { font: 600 clamp(20px, 1.9vw, 28px)/1.1 Caveat, cursive; opacity: .8; }
+#book .page.left.unfound img { filter: blur(2px); opacity: .45; }
+#book .count { justify-self: end; font: 600 22px/1 Caveat, cursive; opacity: .75; }
+#book .grid { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: min-content; gap: 4px 8px; align-content: center; min-height: 0; overflow-y: auto; padding: 4px; }
+#book .leaf { display: grid; justify-items: center; gap: 0; padding: 2px; border-radius: 4px; color: var(--ink-brown); }
+#book .leaf .art { width: 100%; aspect-ratio: 4 / 3; border: 1.5px solid #3a281c99; border-radius: 3px 5px 4px 6px / 6px 3px 5px 4px; overflow: hidden; background: #f2e8d2; }
+#book .leaf img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
+#book .leaf.unfound img { filter: blur(1.4px); opacity: .42; }
+#book .leaf .name { font: 600 clamp(14px, 1.15vw, 18px)/1.05 Caveat, cursive; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#book .leaf[data-chosen] .art { border-color: var(--leaf); box-shadow: 0 0 0 2px #c8932e66; }
+#book .leaf:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+#book .turn { display: none; }
+
+#map .sheet { position: relative; display: grid; place-items: center; width: min(1180px, 94vw); height: calc(100dvh - 130px); padding: 3%;
+  background: var(--paper) url("./falls/paper.webp");
+  clip-path: polygon(0.5% 1.5%, 18% 0.4%, 40% 1.2%, 63% 0, 84% 1%, 99.5% 0.6%, 99% 25%, 100% 52%, 99.2% 78%, 99.6% 99.2%, 78% 100%, 55% 98.8%, 30% 100%, 8% 99%, 0 98%, 0.8% 70%, 0 44%, 0.6% 20%);
+  box-shadow: inset 0 0 60px #9b7a4a55; }
+#map .sheet::before, #map .sheet::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; top: 14px;
+  background: radial-gradient(circle at 35% 30%, #f3d27a, #8c6324 70%); box-shadow: 0 2px 3px #0006; }
+#map .sheet::before { left: 16px; } #map .sheet::after { right: 16px; }
+#map canvas { position: static; width: auto; height: auto; touch-action: auto; transition: none; }
+
+@media (max-width: 640px) and (orientation: portrait) {
+  #say { bottom: calc(var(--bottom) + 150px); }
+  #say span { font-size: 19px; }
+  /* The card fills the width at the top, so the hero coming back below is never covered. */
+  #fall-card { left: 4vw; right: 4vw; width: auto; top: calc(var(--top) + 46px); transform: translate(0, -24px) rotate(calc(var(--tilt) * .6deg)) scale(1.1); }
+  #fall-card.in { transform: translate(0, 0) rotate(calc(var(--tilt) * .6deg)) scale(1); }
+  #book .spread { grid-template-columns: 1fr; width: 96vw; aspect-ratio: auto; height: calc(100dvh - 120px); max-height: none; padding: 10px; }
+  #book[data-view="page"] .page.right, #book[data-view="grid"] .page.left { display: none; }
+  #book .page { border-radius: 6px; }
+  #book .grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #book .leaf { min-height: 44px; }
+  #book .spread { height: calc(100dvh - 170px); }
+  #book .turn { display: flex; justify-content: center; gap: 10px; }
+  #book .turn button { min-width: 44px; min-height: 44px; padding: 4px 16px; font: 600 26px/1 Caveat, cursive; color: #f5e6c8; border-radius: 22px; background: #f5e6c81a; }
+  #book[data-view="page"] #book-prev, #book[data-view="grid"] #book-next { color: #f2c46d; background: #f2c46d26; }
+  #book[data-view="page"] .page.left { grid-template-rows: auto auto auto; align-content: center; gap: 6px; }
+  #book .page.left .art { aspect-ratio: 4 / 3; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #say { bottom: calc(var(--bottom) + 8px); }
+  #fall-card { width: min(320px, 38vw); }
+  #book .spread { height: calc(100dvh - 84px); aspect-ratio: auto; }
+  #map .sheet { height: calc(100dvh - 84px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fall-card, #fall-card.in { transition: opacity 300ms; transform: translate(0, -50%) rotate(calc(var(--tilt) * 1deg)); }
+  #say { animation: none; }
+}

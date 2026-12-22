@@ -114,3 +114,23 @@ test('death: the same words most times, a rarer one every fourth', () => {
   assert.notEqual(heard[3], OCCASIONS.death.main);
   assert.notEqual(heard[7], heard[3]);
 });
+
+test('the clues stop at M3; reconciled, he speaks of the same things as one who knows; after the end, a tiny spark', () => {
+  const talk = createTalk();
+  assert.equal(talk.notice('hearth', 0, { memories: 2 }), 'said');
+  assert.ok(OCCASIONS.hearth.lines.includes(talk.tick(0).text));
+  talk.tick(50);
+  assert.equal(talk.notice('hearth', 200, { memories: 3 }), 'busy');
+  assert.equal(talk.notice('temple', 400, { memories: 3, mended: true }), 'said');
+  assert.ok(OCCASIONS.temple.after.includes(talk.tick(400).text));
+  talk.tick(500);
+  assert.equal(talk.notice('burn', 1000, { over: true }), 'busy');
+  assert.equal(talk.notice('death', 1000, { over: true }), 'said');
+  assert.equal(talk.tick(1000).text, 'Again?');
+  assert.equal(talk.tick(1003).text, '...But prettier.');
+});
+
+test('the song comes back: three times on three occasions', () => {
+  const song = Object.entries(OCCASIONS).filter(([, o]) => o.lines.some(v => typeof v === 'string' && /song/.test(v)));
+  assert.equal(song.length, 3);
+});

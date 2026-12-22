@@ -12,7 +12,7 @@ export const PAGES = [
   { id: 'gravityAgain', name: 'Gravity, Again', line: 'Same rock. Same ground. Same face.' },
   { id: 'goat', name: 'The Goat', line: 'Beaten. By a goat.', by: ['goat'] },
   { id: 'timber', name: 'Timber', line: 'Timber! ...I should have said that before.', by: ['tree'] },
-  { id: 'structural', name: 'Structural Damage', line: 'That column was older than both of us.', by: ['column'] },
+  { id: 'structural', name: 'Structural Damage', line: 'That column was older than both of us.', by: ['column', 'load'] },
   { id: 'warm', name: 'Warm Personality', line: 'I didn\'t do that. You did that.', by: ['fire'] },
   { id: 'gourd', name: 'Gourd Luck', line: 'Again. But prettier.', by: ['gourd'] },
   { id: 'chain', name: 'Chain Reaction', line: 'One gourd. Then all the gourds.' },

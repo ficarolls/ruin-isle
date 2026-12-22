@@ -139,6 +139,7 @@ export const STORY = {
  * this occasion may speak again; `fight`: may be heard in a fight; `main`: a line said most times, the others rarer
  * (every fourth time, in turn). A variant is Flick's text, or an exchange: a list of [who, text]. Lines are banter:
  * never in the way of the story, dropped when they are late; `weight: 'story'` makes an occasion's lines story lines.
+ * `clue`: its lines are clues to who Flick is and stop for good at M3; `after`: what he says instead once reconciled.
  */
 export const OCCASIONS = {
   burn: { pause: 40, lines: [
@@ -155,7 +156,8 @@ export const OCCASIONS = {
   timber: { pause: 30, lines: [
     'Timber! ...I should have said that before.',
     'That tree had plans. Had.',
-    'Trees fall. Usually not on purpose.'
+    'Trees fall. Usually not on purpose.',
+    'That\'s going in the song. Verse two.'
   ] },
   goat: { pause: 20, fight: true, lines: [
     'Beaten. By a goat.',
@@ -167,10 +169,14 @@ export const OCCASIONS = {
     'Are we waiting? I\'m excellent at waiting.',
     'I counted the clouds. Eleven. One looked like me.'
   ] },
-  high: { pause: 60, lines: [
+  // Before M3 the first line is a clue; after the reconciliation he knows, and says so softly.
+  high: { pause: 60, clue: true, lines: [
     'He used to bring you up here, didn\'t he?',
     'Look at it. All of it. Still ours to fix.',
     'Don\'t look down. I looked down. Don\'t.'
+  ], after: [
+    'He brought Halden up here. I remember the wind.',
+    'Good view. It was a good view then, too.'
   ] },
   secret: { pause: 25, lines: [
     [['FLICK', 'How did you know?'], ['TAVI', 'I didn\'t.'], ['FLICK', 'Don\'t tell anyone that.']],
@@ -211,31 +217,43 @@ export const OCCASIONS = {
   glide: { pause: 60, lines: [
     'Wheee. I mean: steady. Very steady.',
     'Birds do this every day. Show-offs.',
-    'Left a bit. No, your other left.'
+    'Left a bit. No, your other left.',
+    'The song needs a flying verse. Noted.'
   ] },
   clear: { pause: 40, lines: [
     'That\'s the lot. Breathe.',
     'Quiet again. I like quiet.',
     'We should do that less.'
   ] },
-  // Near a sacred fire Flick slips: "we" for "I" (a clue, story.md).
-  hearth: { pause: 90, lines: [
+  // Near a sacred fire Flick slips: "we" for "I" (a clue, story.md). After M3 the clues stop; after the
+  // reconciliation he says the same things as one who knows.
+  hearth: { pause: 90, clue: true, lines: [
     'We used to keep these lit. I mean, someone did.',
     'Warm. Like home? Never mind.',
     'We know this fire. I know this fire.'
+  ], after: [
+    'We kept these lit. Four of us, once.',
+    'Warm. I used to be this warm.',
+    'Hello, old friend.'
   ] },
   // He knows the road to the temple, though he was "never there" (a clue).
-  temple: { pause: 120, lines: [
+  temple: { pause: 120, clue: true, lines: [
     'Left at the bridge. How do I know that?',
     'Funny. I\'ve never been up there.',
     'Ninety-nine steps to the top. Lucky guess.'
+  ], after: [
+    'Ninety-nine steps. I counted them every night.',
+    'I know the way. Let\'s walk it better.'
   ] },
   help: { pause: 0, weight: 'story', lines: [
     'I could burn brighter. Just this once. Ask me.',
-    'Still here. Still offering. Hold on to me.',
+    'Still here. Still offering. Just ask.',
     'No shame in a bigger flame. Ask me.'
   ] }
 };
+
+/** After the end Flick is a tiny spark: at a death he says only this, and nothing else. */
+export const SPARK = [['FLICK', 'Again?'], ['FLICK', '...But prettier.']];
 
 /** The words of each line: `—` and `...` are not words. */
 export const wordsOf = text => text.replace(/[—…]/g, ' ').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;

@@ -7,6 +7,8 @@ import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
+import { createIsle } from './app/isle.js';
+import { openBook, openMap } from './app/journal.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
 import { LEVELS, isPrologue } from './levels/index.js';
@@ -47,6 +49,9 @@ const labPage = params.has('lab');
 // Links that change the run (place, step, seed) or open the lab never write the player's storage; ?quality only picks
 // a picture tier and leaves the game as it is, so a low-tier smoke can still prove the save.
 const testing = ['level', 'step', 'seed', 'lab'].some(key => params.has(key));
+// The one exception: until the isle meets players, ?level=isle without ?lab keeps its own save under its own key
+// (app/save.js ISLE_KEY), never the player's; isle-meadow removes this when it switches players to the isle.
+const isleTrial = params.get('level') === 'isle' && !labPage;
 let save, settings, flow, run, view, loadedStage = null, loadedRun = null, loading = false, loadId = 0;
 let viewReady;
 let opened = 0, waterAt = null, pile = 0, device = '', lessons = false;
@@ -62,6 +67,9 @@ let lab = null;                                            // src/lab/ drives an
 
 // How the game runs for its players (src/metrics/): off on debug links, in tests and for a player who said no.
 const teacher = createLessons();
+let isle = null;                                           // the isle's talk, falls, map and save (app/isle.js)
+const isleOf = () => isle ??= createIsle({ ui, storage: () => isleTrial ? local() : null, settings: () => settings,
+  cue: e => sound.event(e) });
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // How the duel with the Shadow stands: the share of its health left, and whether the hero has beaten it.
   duel() {
@@ -147,6 +155,9 @@ function send(event) {
     if (flow.state === 'menu' && scene) { scene = null; document.body.classList.remove('scene'); }
     if (flow.state === 'menu' && before !== 'shore' && !rig.shot.on && run?.level === 'meadow') titleShot();
     if (flow.state === 'result') resultScreen();
+    if (flow.state === 'book') openBook(ui, isleOf().book);
+    // The sheet has its size only once shown.
+    if (flow.state === 'map') requestAnimationFrame(() => openMap(ui, isleOf().map, run));
     if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) still = true;
     // The world fades under a pause and its settings; menu sounds stay.
     sound.paused(['paused', 'settings'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
@@ -165,6 +176,7 @@ function send(event) {
         screens.water(effect.on);
         break;
       case 'reload': reload(); break;
+      case 'isle-new': isleOf().newGame(); break;
       case 'focus': screens.focus(effect.state); break;
     }
   }
@@ -194,8 +206,9 @@ const OVER = new Set(['paused', 'settings', 'credits', 'confirm']);
 const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'again', 'back', 'resume', 'retry']);
 function help() {
   device = input.device;
-  screens.showDevice(device);
-  screens.hint(teacher.want({ state: flow.state, run, scene, lessons }));
+  const onIsle = run?.level === 'isle';
+  screens.showDevice(device, onIsle);
+  screens.hint(onIsle && flow.state === 'playing' ? isleOf().want(run) : teacher.want({ state: flow.state, run, scene, lessons }));
   if (device === 'pad') padInput = true;
   // A pad press does not unlock audio everywhere: say what does.
   screens.soundHint(padInput && sound.state === 'waiting');
@@ -349,6 +362,8 @@ function handCamera() {
 
 // ---------------------------------------------------------------- run
 function optionsFor(effect) {
+  // The isle continues from its own save when it has one.
+  if (effect.level === 'isle' && !effect.step && isleOf().game) return { checkpoint: isleOf().game };
   return effect.checkpoint ? { checkpoint: save.checkpoint }
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,
@@ -452,6 +467,7 @@ function startRun(effect) {
   taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
   if (run.teach) teacher.newGame();
   lessons = !effect.checkpoint && (!effect.step || effect.step === 'grass');
+  if (run.level === 'isle') isleOf().start(run);
   owned();
   scene = null;
   document.body.classList.remove('scene');
@@ -471,6 +487,7 @@ function resultScreen() {
 }
 
 function happen(events) {
+  if (run.level === 'isle') isleOf().events(events, run);
   for (const e of events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
@@ -589,10 +606,19 @@ document.addEventListener('visibilitychange', () => {
   input.clear();
   changed = true;
   if (document.hidden) {
+    isle?.flush();
     metrics.finish('hidden');
     hidden();
   }
 });
+window.addEventListener('pagehide', () => isle?.flush());
+// The lab build lets a check hear a line, see the card of a fall and fill the journal without playing to it.
+if (LAB) window.__isle = {
+  events: list => { if (run?.level === 'isle') isleOf().events(list, run); },
+  say: id => isleOf().talk.say(id, performance.now() / 1000),
+  notice: name => isleOf().talk.notice(name, performance.now() / 1000),
+  get save() { return structuredClone(isleOf().save); }
+};
 document.addEventListener('pointerlockchange', () => { if (!input.locked && playable(flow)) hidden(document.hasFocus() && !document.hidden); });
 
 // ---------------------------------------------------------------- the loop
@@ -683,6 +709,7 @@ export function advance(ms, draw = true) {
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
       happen(tick(order));
       teacher.tick(run);
+      if (run.level === 'isle') isleOf().tick(run, DT);
       taught.move += Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz);
     }
     if (run.freeze) dt = 0;

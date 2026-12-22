@@ -2,9 +2,9 @@ import { isPrologue } from '../levels/index.js';
 
 // The place of the first launch: its prologue. Saves and the resume mark keep this word.
 export const FIRST = 'temple';
-export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result'];
+export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
 
-const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result'];
+const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
 const emptyWater = () => ({ ready: false, long: false, failed: false });
 
 export function createFlow({ seen, checkpoint, resume = null, at = null }) {
@@ -141,6 +141,8 @@ export function next(flow, event) {
       ], { fresh: true });
       break;
     case 'confirm-yes':
+      // The isle asks from its pause: yes erases its save whole and starts it again (island-save spec).
+      if (state === 'confirm' && flow.level === 'isle') return enter(flow, 'playing', [{ type: 'isle-new' }, { type: 'start', level: 'isle' }]);
       if (state === 'confirm') return newRun(flow);
       break;
     case 'confirm-no':
@@ -162,7 +164,7 @@ export function next(flow, event) {
     case 'pause':
       if (pausable) return open(flow, 'paused');
       if (state === 'shore') return enter(flow, 'menu', [{ type: 'resume', level: null }]);
-      if (['paused', 'settings', 'credits', 'confirm'].includes(state)) return returnTo(flow);
+      if (['paused', 'settings', 'credits', 'confirm', 'book', 'map'].includes(state)) return returnTo(flow);
       break;
     case 'hidden':
       if (pausable) return open(flow, 'paused');
@@ -175,6 +177,9 @@ export function next(flow, event) {
         if (event.choice === 'resume') return returnTo(flow);
         if (event.choice === 'settings') return open(flow, 'settings');
         if (event.choice === 'skip' && inPrologue(flow)) return skip(flow);
+        // The isle's pause holds Tavi's map and his Book of Falls, and a New Game that asks first.
+        if (flow.level === 'isle' && (event.choice === 'book' || event.choice === 'map')) return open(flow, event.choice);
+        if (flow.level === 'isle' && event.choice === 'new') return open(flow, 'confirm');
         // The menu is not play: a reload from it must open the menu again.
         if (event.choice === 'main' && !inPrologue(flow)) {
           const effects = [{ type: 'resume', level: null }];
@@ -184,7 +189,7 @@ export function next(flow, event) {
       }
       break;
     case 'back':
-      if (['settings', 'credits', 'confirm'].includes(state)) return returnTo(flow);
+      if (['settings', 'credits', 'confirm', 'book', 'map'].includes(state)) return returnTo(flow);
       break;
     case 'again':
       if (state === 'result') return enter(flow, 'playing', [
