@@ -98,6 +98,31 @@ export const TUNING = {
     forget: 180
   },
   fire: { damage: 2 },
+  // The world that answers (toys.js). Ticks at 60 a second; hurt in hearts for the hero, in hit points for foes.
+  // spread: how long a burning cell waits before it lights its neighbours (2 m in 40
+  // ticks is 3 m/s, slower than a walk); burn: how long a cell burns; cells: how many burn at once; reach: how far
+  // from where it began a fire may go; wet: how long wet grass will not burn.
+  toys: {
+    spread: 40, burn: 300, cells: 48, reach: 30, wet: 1800, fireGap: 30,
+    // How long each burning thing lasts before it is ash, falls or lets go.
+    burns: { wood: 300, bush: 180, tree: 300, rope: 90 },
+    // warn: a fall shows and groans this long before it moves; ticks: how long the arc takes. hurt: hearts and foe hp.
+    tree: { warn: 40, ticks: 30, length: 9, width: 1.1, top: .45, hearts: 2, foe: 30, weight: 'heavy' },
+    column: { warn: 40, ticks: 26, length: 6, width: 1.4, top: 1.3, hearts: 3, foe: 60, weight: 'crush', rubble: .3 },
+    // A gourd hisses `fuse` ticks, the next in a chain `chain`; its blast reaches `r`.
+    gourd: { fuse: 40, chain: 30, r: 3, hearts: 2, foe: 30, push: 2.2 },
+    // A load falls with the hero's gravity; on a seesaw it throws whoever stands on the far end `lift` m/s up.
+    load: { hearts: 2, foe: 30, r: 1.1 }, seesaw: { lift: 19, hard: 3, end: 2.6 },
+    // A barrel rolls `speed` m/s from a spear, gains on a slope, and stops below `rest`.
+    barrel: { speed: 6, slope: 14, drag: 2.5, rest: .6, hearts: 1, foe: 20 },
+    // The cannon: its fuse, its ball (m/s, metres), its small blast, how soon it is loaded again; a hero inside flies.
+    cannon: { fuse: 40, speed: 30, range: 40, r: 2, hearts: 2, foe: 40, reload: 300, seat: .9, fly: { up: 13, ahead: 14 } },
+    crystal: { warm: 600, glow: 3600, call: 14 }, smoke: { recede: 180 }, ring: 9,
+    // The hit-stop when the hero breaks a thing, in ticks: a small thing, and one that falls or lasts.
+    freeze: [2, 5],
+    // A thing of the world hurts the hero only this long after it first showed itself (spec falls).
+    warning: 30
+  },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },
   meadow: { heartChance: .33 },
   pickup: { life: 600, reach: .8 },

@@ -10,6 +10,7 @@ import * as blows from './blows.js';
 import { fallFoes, keepFoesOn } from './footing.js';
 import { moveGuardians } from './guardian.js';
 import { harm, settleHarm } from './harm.js';
+import { bindRules } from './toys.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
   flinch, hittable, moveEnemies, position, radians, rayDisc, release, separateBodies, separateHero, touches
@@ -17,6 +18,8 @@ import {
 
 export { dropPresses };
 export const DT = 1 / 60;
+// The world's things call the rules through these doors (toys.js).
+bindRules({ harm, kindle: arsenal.kindle, ignite: blows.ignite, release, touches, levelOf, groundOf, floor, knows: arsenal.knows, facingFoe: blows.facingFoe, windowOf: blows.windowOf });
 
 function heroAt(run, from) {
   const level = levelOf(run), place = level.start(run.stepName, from, run);

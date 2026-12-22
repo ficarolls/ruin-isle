@@ -3,6 +3,8 @@
 
 import { STRIDE, makeGround } from '../../geometry.js';
 import { STEP_UP } from '../../space.js';
+import { fixedToy, rest, toyFloor, toySolids, toysPhase } from '../../toys.js';
+import { yard as yardToys } from './yard/toys.js';
 import { CLIFF, FIXED, ROCK, SEA, SPOTS, TOWER, WARM, YARD, closedGap, land, moving, over, partAt as yardPartAt } from './yard/land.js';
 
 /** The parts in the order of the story; the yard is a grey playground for tests and the lab, never met by players. */
@@ -48,7 +50,7 @@ function moved(id, t) {
   return move.x || move.y || move.z ? move : null;
 }
 const MOVING = new Set(moving(0).map(p => p.id));
-export const fixedSupport = id => id === 0 || !MOVING.has(id) && FIXED.some(p => p.id === id);
+export const fixedSupport = id => id === 0 || !MOVING.has(id) && FIXED.some(p => p.id === id) || fixedToy(isle, id);
 
 /** The highest support under (x, z) not above y + STEP_UP: `{ y, id, move }`, or null over the sea. */
 export function floor(x, z, y, run) {
@@ -59,6 +61,9 @@ export function floor(x, z, y, run) {
   for (const p of platforms(t)) {
     if (p.top <= limit && over(p, x, z) && (!best || p.top >= best.y)) best = { y: p.top, id: p.id, move: null };
   }
+  // What the world's things give to stand on: a felled tree, a crate, a seesaw (toys.js).
+  const toy = run?.world ? toyFloor(run, x, z, limit) : null;
+  if (toy && (!best || toy.y >= best.y)) best = toy;
   if (best && MOVING.has(best.id)) best.move = moved(best.id, t);
   return best;
 }
@@ -152,11 +157,12 @@ function story(run) {
   return {};
 }
 
-function setup() {}
+// A new start or a retry: what grows grows again, fires are out; what lasts stays (toys.js).
+function setup(run) { if (run.world) rest(run); }
 
 /** The moving platforms are walls too, in their place this tick. */
 function solids(run) {
-  return moving(run.tick).map(side);
+  return [...moving(run.tick).map(side), ...toySolids(run)];
 }
 
 /** Leaving a part: what is won stays in its record; foes never follow into another part. */
@@ -187,6 +193,8 @@ export const isle = {
   warm: () => WARM,
   closedGap,
   anchor: part => ANCHORS[part],
+  // The things of each part that break, burn and fall, and the step's toys phase (toys.js).
+  toys: { yard: yardToys }, phases: { toys: toysPhase },
   cliff: CLIFF, yard: YARD,
   // Nothing of the yard is saved: it is a playground behind ?level=isle.
   kept: ({ cards }) => cards.length ? null : {}

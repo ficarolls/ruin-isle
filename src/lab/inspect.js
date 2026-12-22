@@ -6,8 +6,11 @@ import { groundOf } from '../levels/ground.js';
 import { directions, REACTION } from './dodge.js';
 import { warningTimes } from '../shadow.js';
 import { guardianSpec } from '../guardian.js';
+import { WORLD_HURTS } from '../toys.js';
 
 const BUSY = 6 * 60;
+// A hurt from a thing of the world must follow its warning by this many ticks at least (spec falls).
+const WORLD_WARNING = 30;
 // Settle aims within 1e-6 of contact. Leave room for its four passes at a seam.
 const EPS = 1e-5;
 const PLACE_GRACE = 2;
@@ -265,8 +268,16 @@ export function createInspector(run) {
     if (owners.size > 2) fault('turns', null, `${owners.size} enemies reserved blows`);
     if (owners.size > 1 && [...owners.values()].includes('tusker')) fault('turns', null, 'Tusker reserved a blow with another enemy');
 
+    // The world's things warn by their own events (src/toys.js): each hurt from one follows its `peril`, which names
+    // that very hazard and when it first showed itself.
+    const perils = events.filter(event => event.type === 'peril');
     for (const event of events) {
       if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
+      if (event.type === 'hurt' && Object.hasOwn(WORLD_HURTS, event.by)) {
+        const peril = perils.find(p => p.source === event.by);
+        if (!peril || peril.since === null || now - peril.since < (run.tuning.toys?.warning ?? WORLD_WARNING)) fault('warning', event.by, `${event.by} hurt without its warning`);
+        continue;
+      }
       // A fall or the sea hurts without a blow: it has no tell.
       if (event.type === 'hurt' && event.way && event.way !== 'blow') continue;
       // A blow the Ward Stone takes is still a blow: it must land where and when its cast said.

@@ -3,6 +3,8 @@ import { plan } from './orders.js';
 import { createRecorder } from './record.js';
 import { ARTS, arm, arsenalOn, has, heartsOf, taviOn } from '../arsenal.js';
 import { addGuardian } from '../guardian.js';
+import { addEnemy } from '../enemies.js';
+import { floor } from '../levels/ground.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -189,6 +191,31 @@ export function createLab(game) {
       recordingFor(run);
       game.advance(0);
       return e.id;
+    },
+    yard({ at = null, face = null, powers = [], foes = [] } = {}) {
+      // A lab shortcut to the toys' playground of the isle's yard (src/levels/isle/yard/toys.js): Tavi stands at
+      // `at` {x, z} facing `face` {fx, fz} with `powers`; `foes` [[type, x, z, state]] wait there. For pictures and films;
+      // the recording starts again from here.
+      const run = game.run;
+      if (!run || !taviOn(run)) throw new Error('The yard is on the isle only (?level=isle).');
+      arm(run);
+      for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
+      const { hero } = run;
+      if (at) {
+        const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
+        Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
+          safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
+      }
+      if (face) Object.assign(hero, { fx: face.fx, fz: face.fz });
+      // A clean start: no blade still lit from before, no blow half done, no press waiting.
+      Object.assign(hero, { litUntil: 0, state: 'move', stateTick: 0, move: null });
+      run.buffer = { ...run.buffer, strike: false, dash: false, jump: false };
+      const ids = foes.map(([type, x, z, state = 'move']) => addEnemy(run, type, { x, z }, state, []).id);
+      recorder = null;
+      recordingFor(run);
+      game.view?.reset?.(run);
+      game.advance(0);
+      return { x: hero.x, z: hero.z, foes: ids };
     },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.

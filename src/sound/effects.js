@@ -427,6 +427,96 @@ Object.assign(RECIPES, {
   grow: chime([2, 4, 5, 6], .12, 1)
 });
 
+// The world's things (src/toys.js): wood, clay, stone, glass, ropes, fuses and blasts. Each break has takes of its
+// own, chosen in turn, so ten pots in a row never sound twice alike in a row. All of them begin with `toy`.
+const woodBreak = k => effect(.5, function* (_, s) {
+  s.crack(0, .3 * k);
+  yield;
+  s.hush(2100 * k, 520, .9, 0, .34, .3, .003);
+  yield;
+  s.thud(.01, 150 * k, .3, .22);
+  yield;
+  for (let i = 0; i < 4; i++) s.hush(2600 + i * 600 * k, 900, 3, .05 + i * .06 * k, .12, .07, .002);
+});
+const potBreak = k => effect(.42, function* (_, s) {
+  yield* s.ring(1260 * k, 0, .09, .16, [1, 2.3, 4.1]);
+  s.crack(0, .22);
+  yield;
+  s.hush(4600 * k, 1800, 1.1, .004, .26, .2, .002);
+  yield;
+  for (let i = 0; i < 3; i++) s.tone('sine', 2400 * k + i * 380, 1900 * k, .07 + i * .05, .05, .05, .002);
+});
+const stoneSplit = k => low(.9, function* (_, s) {
+  s.crack(0, .42);
+  yield;
+  s.thud(0, 78 * k, .55, .7);
+  yield* s.grind(.05, .7, .22);
+});
+const glassBreak = k => effect(1.1, function* (_, s) {
+  yield* s.ring(1880 * k, 0, .16, .9, [1, 2.41, 3.77, 5.93]);
+  s.hush(7200, 3200, .8, 0, .3, .35, .002, 'highpass');
+  yield;
+  for (let i = 0; i < 6; i++) s.tone('sine', (3100 + i * 470) * k, (2800 + i * 300) * k, .06 + i * .05, .05, .09, .002);
+});
+const leaves = k => effect(.4, function* (_, s) { s.hush(2600 * k, 900, .8, 0, .26, .36, .01); yield; s.hush(5200 * k, 2400, 1.2, .03, .12, .2, .005); });
+const ropeSnap = k => effect(.42, function* (_, s) { s.crack(0, .24); yield; s.tone('triangle', 900 * k, 180, 0, .16, .3, .002); yield; s.hush(1800, 400, 1.4, 0, .14, .3, .004); });
+Object.assign(RECIPES, {
+  toyWood0: woodBreak(1), toyWood1: woodBreak(1.12), toyWood2: woodBreak(.9),
+  toyPot0: potBreak(1), toyPot1: potBreak(1.09), toyPot2: potBreak(.93), toyPot3: potBreak(1.17),
+  toyStone0: stoneSplit(1), toyStone1: stoneSplit(1.13),
+  toyGlass0: glassBreak(1), toyGlass1: glassBreak(1.12), toyGlass2: glassBreak(.91),
+  toyLeaves0: leaves(1), toyLeaves1: leaves(1.15),
+  toyRope0: ropeSnap(1), toyRope1: ropeSnap(1.14),
+  toyKnock0: effect(.22, function* (_, s) { s.thud(0, 190, .34, .18); yield; s.hush(1500, 600, 1.4, 0, .18, .1, .002); }),
+  toyKnock1: effect(.22, function* (_, s) { s.thud(0, 215, .32, .16); yield; s.hush(1700, 640, 1.4, 0, .18, .1, .002); }),
+  toyClang: effect(.5, function* (_, s) { yield* s.ring(1460, 0, .15, .45, [1, 2.06, 2.92, 4.3]); s.hush(6200, 3000, 1, 0, .2, .08, .001); }),
+  toyChime: chime([4, 6], .07, .9),
+  toyGlow: chime([1, 3, 5, 6], .11, 1.3),
+  toyGroan: low(.72, function* (_, s) {
+    // Wood or stone about to go: a long low creak that rises in pitch, cracks in it.
+    s.tone('sawtooth', 62, 96, 0, .12, .7, .2);
+    yield* s.grind(0, .7, .2);
+    s.crack(.42, .12);
+  }),
+  // A fall's rush: a soft knock as it lets go, then air rising in pitch.
+  toyWhoosh: effect(.6, function* (_, s) { s.thud(0, 140, .12, .1); yield; s.hush(280, 1100, .8, 0, .3, .56, .3); }),
+  toyThud: low(1.3, function* (_, s) {
+    s.crack(0, .3);
+    yield;
+    s.thud(0, 52, .8, 1.1);
+    yield;
+    s.hush(420, 70, .6, 0, .55, 1.2, .006, 'lowpass');
+    yield;
+    for (let i = 0; i < 5; i++) s.hush(1400 + i * 300, 500, 2, .08 + i * .09, .1, .08, .003);
+  }),
+  toyHiss: effect(.7, function* (_, s) {
+    s.hush(6200, 5200, .7, 0, .16, .66, .02, 'highpass');
+    for (let t = 0; t < .6; t += .09) {
+      yield;
+      s.hush(3800 + t * 2000, 3000, 3, t, .08, .05, .003);
+    }
+  }),
+  toyBoom: low(1.6, function* (_, s) {
+    s.crack(0, .55);
+    yield;
+    s.thud(0, 46, .9, 1.4);
+    yield;
+    s.hush(1100, 60, .6, 0, .75, 1.5, .004, 'lowpass');
+    yield;
+    for (let i = 0; i < 6; i++) s.hush(2200 + i * 350, 600, 2.5, .2 + i * .11, .08, .09, .003);
+  }),
+  toyCannon: low(1.5, function* (_, s) { s.crack(0, .5); yield; s.thud(0, 40, .95, 1.3); yield; s.hush(700, 55, .5, 0, .7, 1.4, .004, 'lowpass'); }),
+  toyCreak: effect(.5, function* (_, s) { s.crack(0, .12); yield; s.tone('sawtooth', 180, 110, 0, .08, .46, .008); yield* s.grind(0, .45, .14); }),
+  toyClack: effect(.3, function* (_, s) { s.thud(0, 170, .4, .2); yield; s.tone('triangle', 320, 190, 0, .14, .12, .002); }),
+  toyLaunch: effect(.5, function* (_, s) { s.hush(420, 2600, .7, 0, .32, .45, .02); yield; s.thud(0, 120, .3, .2); }),
+  toyRoll: low(.9, function* (_, s) { yield* s.grind(0, .85, .3); s.thud(0, 95, .2, .3); }),
+  toyCatch: effect(.5, function* (_, s) { s.hush(700, 2400, .7, 0, .26, .3, .03); yield; s.hush(5400, 1800, 1, .05, .16, .4, .02); }),
+  toyGrass0: effect(.2, function* (_, s) { s.hush(4600, 2200, .7, 0, .2, .17, .006); }),
+  toyGrass1: effect(.2, function* (_, s) { s.hush(5200, 2500, .7, 0, .2, .16, .006); }),
+  toySteam: effect(.8, function* (_, s) { s.hush(5400, 3600, .6, 0, .24, .75, .03, 'highpass'); }),
+  toyRecede: low(.8, function* (_, s) { s.hush(900, 400, .9, 0, .12, .1, .004); yield; s.hush(520, 180, .7, 0, .3, .75, .25, 'lowpass'); })
+});
+
 const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCut'], [name, 'fireSwing'], [name, 'swingCut', 'fireSwing']]);
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
@@ -517,6 +607,27 @@ export const SOUNDS = {
   // The meadow's life (view cues): quiet, and the first to give way.
   birds: fixed('birds', 0), splash: fixed('splash', 0)
 };
+
+// The world's things. A take in turn for what breaks often, so the same sound never comes twice in a row.
+const takes = names => {
+  let n = 0;
+  return () => names[n++ % names.length];
+};
+const woodTakes = takes(['toyWood0', 'toyWood1', 'toyWood2']), potTakes = takes(['toyPot0', 'toyPot1', 'toyPot2', 'toyPot3']);
+const knockTakes = takes(['toyKnock0', 'toyKnock1']), grassTakes = takes(['toyGrass0', 'toyGrass1']);
+const BREAKS = { pot: potTakes, crystal: takes(['toyGlass0', 'toyGlass1', 'toyGlass2']), stone: takes(['toyStone0', 'toyStone1']),
+  bush: takes(['toyLeaves0', 'toyLeaves1']), rope: takes(['toyRope0', 'toyRope1']), smoke: () => 'toyRecede', gourd: () => noSound };
+Object.assign(SOUNDS, {
+  break: sound(e => e.how === 'fire' ? 'fireOut' : (BREAKS[e.kind] ?? woodTakes)(), 2),
+  wear: sound(e => e.kind === 'column' ? 'toyStone0' : knockTakes(), 2), spark: fixed('toyClang', 2), ring: fixed('toyChime', 2),
+  glow: fixed('toyGlow', 2), warm: fixed('burn', 1), recede: fixed('toyRecede', 1), noise: null, rest: null, burnt: null, peril: null,
+  topple: fixed('toyGroan', 3), fall: fixed('toyWhoosh', 2), thud: fixed('toyThud', 3), hiss: fixed('toyHiss', 3),
+  blast: fixed('toyBoom', 3), shot: fixed('toyCannon', 3), creak: fixed('toyCreak', 2), seesaw: fixed('toyClack', 2),
+  launch: fixed('toyLaunch', 2), roll: fixed('toyRoll', 1), quench: fixed('toySteam', 2),
+  // A fire catches cell by cell: one take plays out before the next, so a field is a roar and not a hail.
+  ignite: { ...fixed('toyCatch', 0), hold: .45 },
+  grass: sound(() => grassTakes(), 1)
+});
 
 export function place(e, ear, out = {}) {
   const located = ear && Number.isFinite(e.x) && Number.isFinite(e.z);

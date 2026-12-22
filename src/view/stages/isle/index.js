@@ -13,9 +13,11 @@ import { mood } from './mood.js';
 import { camera } from './camera.js';
 import { makeWind } from './wind.js';
 import { makeWarm } from './warm.js';
+import { makeToys } from '../../toys.js';
 
 export const files = [];
-export const foes = { blob: 2 };
+// Eight blobs: the worst case of the yard's toys has eight foes awake in the fire (lab route `yard`).
+export const foes = { blob: 8 };
 
 const isle = LEVELS.isle;
 const TINT = /* glsl */`varying vec3 vTint; varying vec3 vN;\n`, TINT_ATTRIBUTE = 'attribute vec3 _tint;\n';
@@ -148,6 +150,12 @@ void main() {
   primer.frustumCulled = false;
   group.add(primer);
   let lastHeroY = GROUND, lastRun = null;
+  // The things that break, burn and fall (view/toys.js), standing on what the hero stands on.
+  const toys = makeToys(kit, isle, (x, z) => {
+    const s = lastRun ? support(lastRun, x, z, 60) : isle.floor(x, z, 60, null);
+    return s ? s.y : null;
+  });
+  group.add(toys.group);
   const stream = createStream({
     async load(part) {
       const texture = await fetchGrid(part, renderer);
@@ -182,15 +190,16 @@ void main() {
       return s ? s.y : null;
     },
     floor: (x, z) => isle.floor(x, z, Infinity, null)?.y ?? SEA - 6,
-    reset(run) { lastRun = run; lastHeroY = run.hero.y; },
+    reset(run) { lastRun = run; lastHeroY = run.hero.y; toys.reset(run); },
     dispose() {
       stream.dispose();
       blank.dispose();
       sky.dispose();
       wind.dispose();
       warm.dispose();
+      toys.dispose();
     },
-    event(e) { wind.event(e); },
+    event(e, run) { wind.event(e); toys.event(e, run); },
     update(run, frame) {
       const { time, dt, mix } = frame;
       lastRun = run;
@@ -205,6 +214,7 @@ void main() {
       air.x = baseAir * (1 + wait * 1.6);
       wind.update(run, frame);
       warm.resize(frame.tall / 720);
+      toys.update(run, frame);
     }
   };
 }
