@@ -1,95 +1,188 @@
-// The vigil's crowd: every husk and soldier is one instance of one mesh, so the whole crowd is a draw in the world
-// and one in the sun's shadow. The sim says where each one stands and what it does; here that becomes a pose.
+// The vigil's crowd: every husk and soldier is one instance of one mesh, so the whole crowd is one draw in the world
+// and one in the sun's shadow. Its motions are baked at load into a small texture of bone matrices, and the shader
+// poses each instance from it: the processor only chooses a clip and a moment for each one.
 import * as THREE from 'three';
 import { smoothstep } from '../geometry.js';
-import { toon } from './light.js';
+import { depth, toon } from './light.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
-const SIZE = { husk: 1, soldier: 1.45 };
 export const CROWD = ['husk', 'soldier'];
+// The husk is child-high; a soldier is a grown one of the same kind.
+const SIZE = { husk: 1.25, soldier: 1.85 };
+const FPS = 30;
+// Where in the Strike clip the claws land: the part before it plays over the warning, so they land on the game's tick.
+export const STRIKE = .47;
+// The walk clip covers about this many metres a second: the feet keep pace with the ground.
+const STRIDE = 1.6;
+// The model looks down +X; the game's bodies look down +Z.
+const FACE = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
 
-const HEAD = 'varying vec4 vLife; varying float vMask;\n', ATTRIBUTES = 'attribute vec4 aLife; attribute float aMask;\n';
-// A stand-in body until the husk model comes: a hunched dark trunk and a pale mask, swaying.
-const VERTEX = /* glsl */`
-vLife = aLife; vMask = aMask;
-float sway = sin(uTime * 3. + aLife.z * 6.2832) * .06 * smoothstep(.2, 1., transformed.y);
-transformed.x += sway;
-transformed.z += .12 * smoothstep(.4, 1.2, transformed.y) * (1. + aLife.w);`;
+/** Every frame of every clip, each bone as three rows of a matrix: one texel a row, one texture row a frame. */
+export function bake(file) {
+  let mesh;
+  file.scene.traverse(o => { if (o.isSkinnedMesh) mesh ??= o; });
+  const { skeleton } = mesh, bones = skeleton.bones.length;
+  const root = file.scene, mixer = new THREE.AnimationMixer(root), clips = {};
+  let rows = 0;
+  for (const clip of file.animations) {
+    const frames = Math.max(1, Math.round(clip.duration * FPS) + 1);
+    clips[clip.name] = { row: rows, frames, seconds: clip.duration };
+    rows += frames;
+  }
+  const data = new Float32Array(bones * 3 * 4 * rows), m = new THREE.Matrix4();
+  root.position.set(0, 0, 0);
+  root.rotation.set(0, 0, 0);
+  root.scale.setScalar(1);
+  for (const clip of file.animations) {
+    const { row, frames } = clips[clip.name], action = mixer.clipAction(clip);
+    action.play();
+    for (let f = 0; f < frames; f++) {
+      mixer.setTime(Math.min(f / FPS, clip.duration));
+      root.updateMatrixWorld(true);
+      for (let b = 0; b < bones; b++) {
+        // As three.js skins it (the mesh's own place included: a packed mesh carries its scale there), turned to +Z.
+        m.multiplyMatrices(skeleton.bones[b].matrixWorld, skeleton.boneInverses[b])
+          .premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix).premultiply(mesh.matrixWorld).premultiply(FACE);
+        const e = m.elements, at = ((row + f) * bones * 3 + b * 3) * 4;
+        for (let r = 0; r < 3; r++) data.set([e[r], e[4 + r], e[8 + r], e[12 + r]], at + r * 4);
+      }
+    }
+    action.stop();
+  }
+  mixer.uncacheRoot(root);
+  const texture = new THREE.DataTexture(data, bones * 3, rows, THREE.RGBAFormat, THREE.FloatType);
+  texture.needsUpdate = true;
+  return { mesh, texture, clips, bones };
+}
+
+// GLSL: a pose is a clip moment between two baked frames, faded in from the moment the last clip stopped at.
+const ATTRIBUTES = 'attribute vec4 aFrames; attribute vec2 aBlend; attribute vec4 aLife; attribute vec4 skinIndex; attribute vec4 skinWeight;\n';
+export const SKIN_HEAD = /* glsl */`
+uniform highp sampler2D uBones;
+mat4 boneAt(float row, float bone) {
+  ivec2 p = ivec2(int(bone + .5) * 3, int(row + .5));
+  vec4 a = texelFetch(uBones, p, 0), b = texelFetch(uBones, p + ivec2(1, 0), 0), c = texelFetch(uBones, p + ivec2(2, 0), 0);
+  return mat4(a.x, b.x, c.x, 0., a.y, b.y, c.y, 0., a.z, b.z, c.z, 0., a.w, b.w, c.w, 1.);
+}
+mat4 skinAt(float row) { return skinWeight.x * boneAt(row, skinIndex.x) + skinWeight.y * boneAt(row, skinIndex.y); }
+mat4 crowdPose() {
+  mat4 pose = skinAt(aFrames.x) * (1. - aBlend.x) + skinAt(aFrames.y) * aBlend.x;
+  if (aBlend.y > 0.) pose = pose * (1. - aBlend.y) + skinAt(aFrames.z) * aBlend.y;
+  return pose;
+}
+`;
+// The same pose for the picture and for its shadow.
+export const SKIN = 'mat4 crowd = crowdPose();';
+const PLACE = 'transformed = (crowd * vec4(transformed, 1.)).xyz;';
+// A body that has burned away leaves no shadow.
+const SHADOW = SKIN + PLACE + ' transformed *= step(aLife.x, .55);';
+
+const HEAD = 'varying vec4 vLife;\n';
 const ALBEDO = /* glsl */`
-diffuseColor.rgb = mix(vec3(.075, .045, .10), vec3(.80, .76, .72), vMask);`;
+vec3 tex = diffuseColor.rgb;
+float glowing = smoothstep(.12, .3, tex.b - tex.g) * smoothstep(.45, .7, tex.b);
+float mask = smoothstep(.42, .6, min(tex.r, min(tex.g, tex.b))) * (1. - glowing);
+// Burnt wood, near black and violet; the stone mask stays pale.
+diffuseColor.rgb = mix(tex * vec3(.36, .3, .44), tex * .95, mask);
+glow = vec3(.75, .28, 1.6) * glowing * (1.3 + .5 * sin(uTime * 4. + vLife.z * 6.2832)) * (1. + vLife.w);`;
 const AFTER = /* glsl */`
+outgoingLight += vec3(.45, .2, 1.) * pow(1. - max(dot(n, v), 0.), 3.) * .3;
 float gone = vnoise(vAt.xy * 7. + vAt.z * 5.); if (gone < vLife.x) discard;
-outgoingLight += vec3(.75, .32, 1.5) * smoothstep(vLife.x + .14, vLife.x, gone) * step(.001, vLife.x) * 2.;
+outgoingLight += vec3(.85, .38, 1.7) * smoothstep(vLife.x + .14, vLife.x, gone) * step(.001, vLife.x) * 2.;
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), vLife.y);`;
 
-function standIn() {
-  const parts = [
-    new THREE.CapsuleGeometry(.24, .5, 4, 10).translate(0, .62, 0),
-    new THREE.SphereGeometry(.2, 12, 8).scale(1, 1.15, .7).translate(0, 1.12, .08)
-  ];
-  let count = 0;
-  for (const g of parts) count += g.attributes.position.count;
-  const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), mask = new Float32Array(count), index = [];
-  let at = 0;
-  parts.forEach((g, part) => {
-    position.set(g.attributes.position.array, at * 3);
-    normal.set(g.attributes.normal.array, at * 3);
-    mask.fill(part, at, at + g.attributes.position.count);
-    for (const i of g.index.array) index.push(i + at);
-    at += g.attributes.position.count;
-    g.dispose();
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  geometry.setAttribute('aMask', new THREE.BufferAttribute(mask, 1));
-  geometry.setIndex(index);
-  return geometry;
+/** One shade's clip and how far into it (0 to 1), from its state in the run; null for the looping walk and idle. */
+function moment(e, t) {
+  const k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
+  switch (e.state) {
+    case 'spawn': return ['Rise', k];
+    case 'tell': return ['Strike', k * STRIKE];
+    case 'strike': return ['Strike', STRIKE + Math.min(1, t / 14) * (1 - STRIKE) * .5];
+    case 'recover': return ['Strike', STRIKE + (1 - STRIKE) * (.5 + .5 * k)];
+    case 'flinch': return ['Hit', k];
+    case 'dead': return ['Die', Math.min(1, k * 1.6) * .8];
+    default: return null;
+  }
 }
 
 /** The crowd for `count` bodies at most. update() reads run.enemies; nothing here changes the run. */
-export function makeHorde(count, ground) {
-  const geometry = standIn(), life = new Float32Array(count * 4);
-  const lives = new THREE.InstancedBufferAttribute(life, 4).setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('aLife', lives);
-  const material = toon({ key: 'horde', head: HEAD, vertexHead: ATTRIBUTES, vertex: VERTEX, albedo: ALBEDO, after: AFTER });
+export function makeHorde(file, count, ground) {
+  const baked = bake(file), { clips } = baked, source = baked.mesh.geometry;
+  const geometry = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) geometry.setAttribute(name, source.getAttribute(name));
+  geometry.setIndex(source.index);
+  const frames = new Float32Array(count * 4), blends = new Float32Array(count * 2), life = new Float32Array(count * 4);
+  const attributes = [['aFrames', frames, 4], ['aBlend', blends, 2], ['aLife', life, 4]].map(([name, array, size]) => {
+    const attribute = new THREE.InstancedBufferAttribute(array, size).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(name, attribute);
+    return attribute;
+  });
+  const uniforms = { uBones: { value: baked.texture } };
+  const material = toon({
+    key: 'horde', map: baked.mesh.material.map, head: HEAD, vertexHead: ATTRIBUTES + SKIN_HEAD, uniforms,
+    normal: SKIN + ' objectNormal = mat3(crowd) * objectNormal;', vertex: PLACE + ' vLife = aLife;', albedo: ALBEDO, after: AFTER
+  });
   const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.customDepthMaterial = depth({ key: 'horde', vertexHead: ATTRIBUTES + SKIN_HEAD, vertex: SHADOW, uniforms });
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.count = 0;
-  // The crowd moves over the whole square: the bounds of one body would cull it wrongly.
+  // The crowd stands all over the square: bounds round one body would cull the rest.
   mesh.frustumCulled = false;
-  const yaws = new Map(), flashes = new Map(), matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  mesh.name = 'horde';
+
+  const shown = new Map(), matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const at = new THREE.Vector3(), scale = new THREE.Vector3();
+  function row(name, seconds, loop) {
+    const clip = clips[name], span = clip.frames - 1, f = Math.max(0, seconds) * FPS;
+    const whole = loop ? f % Math.max(1, span) : Math.min(f, span), a = Math.floor(whole);
+    return [clip.row + a, clip.row + Math.min(a + 1, span), whole - a];
+  }
   return {
-    mesh,
-    reset() { yaws.clear(); flashes.clear(); mesh.count = 0; },
+    mesh, texture: baked.texture, clips,
+    reset() { shown.clear(); mesh.count = 0; },
     update(run, mix, dt) {
       let n = 0;
       for (const e of run.enemies) {
         if (!CROWD.includes(e.type) || n >= count) continue;
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix), goal = Math.atan2(e.fx, e.fz);
-        let yaw = yaws.get(e.id) ?? goal;
-        yaw += Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw)) * (1 - Math.exp(-13 * dt));
-        yaws.set(e.id, yaw);
-        const flash = ease(flashes.get(e.id) ?? 0, e.flash < 4 ? .9 : 0, e.flash < 4 ? 60 : 20, dt);
-        flashes.set(e.id, flash);
-        const k = e.stateTicks ? (e.stateTick + mix) / e.stateTicks : 0;
-        const rise = e.state === 'spawn' ? smoothstep(0, 1, k) : 1, s = SIZE[e.type] * (.35 + .65 * rise);
-        at.set(x, (ground(x, z) ?? 0) - (1 - rise) * .5, z);
-        matrix.compose(at, turn.setFromAxisAngle(up, yaw), scale.set(s, s, s));
+        let s = shown.get(e.id);
+        if (!s) shown.set(e.id, s = { yaw: goal, flash: 0, loop: (e.id * .37) % 1, clip: null, from: null, last: null, fade: 0, tick: 0 });
+        s.tick = run.tick;
+        s.yaw += Math.atan2(Math.sin(goal - s.yaw), Math.cos(goal - s.yaw)) * (1 - Math.exp(-13 * dt));
+        s.flash = ease(s.flash, e.flash < 4 ? .9 : 0, e.flash < 4 ? 60 : 20, dt);
+        const pace = Math.hypot(e.x - e.px, e.z - e.pz) * 60, walking = e.state === 'move' && pace > .3;
+        const once = moment(e, e.stateTick + mix), clip = once ? once[0] : walking ? 'Walk' : 'Idle';
+        s.loop += dt * (walking ? pace / STRIDE : 1);
+        if (clip !== s.clip) {
+          // A new clip fades in over a moment from where the old one stood.
+          s.from = s.last;
+          s.clip = clip;
+          s.fade = s.from ? 1 : 0;
+        }
+        const now = once ? row(clip, once[1] * clips[clip].seconds, false) : row(clip, s.loop, true);
+        s.last = now;
+        s.fade = Math.max(0, s.fade - dt / .12);
+        frames[n * 4] = now[0];
+        frames[n * 4 + 1] = now[1];
+        frames[n * 4 + 2] = s.from ? s.from[0] : now[0];
+        blends[n * 2] = now[2];
+        blends[n * 2 + 1] = s.fade;
+        const k = e.stateTicks ? (e.stateTick + mix) / e.stateTicks : 0, size = SIZE[e.type];
+        at.set(x, ground(x, z) ?? 0, z);
+        matrix.compose(at, turn.setFromAxisAngle(up, s.yaw), scale.set(size, size, size));
         mesh.setMatrixAt(n, matrix);
-        life[n * 4] = e.state === 'dead' ? smoothstep(.1, 1, k) * 1.05 : 0;
-        life[n * 4 + 1] = flash;
+        life[n * 4] = e.state === 'dead' ? smoothstep(.35, 1, k) * 1.05 : 0;
+        life[n * 4 + 1] = s.flash;
         life[n * 4 + 2] = (e.id * .618034) % 1;
-        life[n * 4 + 3] = e.state === 'tell' ? 1 : e.state === 'strike' ? -1.5 : 0;
+        life[n * 4 + 3] = e.state === 'tell' ? .8 * Math.min(1, k * 2) : 0;
         n++;
       }
-      for (const id of yaws.keys()) if (!run.enemies.some(e => e.id === id)) { yaws.delete(id); flashes.delete(id); }
+      for (const [id, s] of shown) if (s.tick !== run.tick) shown.delete(id);
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
-      lives.needsUpdate = true;
+      for (const attribute of attributes) attribute.needsUpdate = true;
     }
   };
 }

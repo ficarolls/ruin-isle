@@ -431,7 +431,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
     return f;
   }
   // The crowd is not a pool of bodies: it is one mesh of instances.
-  const horde = CROWD.some(type => kinds[type]) ? makeHorde(CROWD.reduce((sum, type) => sum + (kinds[type] ?? 0), 0), ground) : null;
+  const horde = CROWD.some(type => kinds[type]) ? makeHorde(files.husk, CROWD.reduce((sum, type) => sum + (kinds[type] ?? 0), 0), ground) : null;
   if (horde) group.add(horde.mesh);
   for (const [type, count] of Object.entries(kinds)) {
     if (CROWD.includes(type)) continue;

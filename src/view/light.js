@@ -87,9 +87,10 @@ vAt = worldPosition.xyz;
 
 /**
  * options: vertex (extra code after begin_vertex), head (declarations for both), albedo (code that may change `diffuseColor.rgb`, `n`, `ao`),
- * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards).
+ * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
+ * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
@@ -104,6 +105,8 @@ attribute vec4 color; varying vec4 vStone;
 #endif
 uniform float uTime;
 ${NOISE}${WORLD}${head}${vertexHead}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+${normal}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef STONE
 vStone = color;
@@ -145,7 +148,24 @@ outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
 outgoingLight = air(outgoingLight, vAt);`)
       .replace('#include <envmap_fragment>', '');
   };
-  material.customProgramCacheKey = () => [key, fade, head, vertexHead, vertex, albedo, after].join('|');
+  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after].join('|');
+  return material;
+}
+
+/**
+ * The sun's shadow of a body that a toon material poses in its shader: the same `vertexHead` and `vertex` code with the
+ * same `uniforms`, so the shadow on the ground takes the same pose. `uTime` is shared with every toon material.
+ */
+export function depth({ vertexHead = '', vertex = '', uniforms = {}, key = '' } = {}) {
+  const material = new THREE.MeshDepthMaterial();
+  material.userData.uniforms = uniforms;
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uTime: shared.uTime }, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform float uTime;\n${vertexHead}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`);
+  };
+  material.customProgramCacheKey = () => ['depth', key, vertexHead, vertex].join('|');
   return material;
 }
 

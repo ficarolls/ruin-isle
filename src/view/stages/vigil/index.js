@@ -7,7 +7,7 @@ import { makeSky } from '../../sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mood } from '../temple/mood.js';
 
-export const files = [];
+export const files = ['husk'];
 // The crowd is drawn by view/horde.js: these are the most of each that ever stand on the square at once.
 export const foes = { husk: 24, soldier: 2 };
 
