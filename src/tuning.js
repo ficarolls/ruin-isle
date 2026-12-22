@@ -90,7 +90,7 @@ export const TUNING = {
   },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },
-  meadow: { heartChance: .33 },
+  meadow: { heartChance: .33, teach: 1 / 3 },
   pickup: { life: 600, reach: .8 },
   cards: {
     edgeReach: .35, edgeArc: 20, windRange: 6, windSpeed: 18, windDamage: 15,

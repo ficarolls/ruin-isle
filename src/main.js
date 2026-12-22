@@ -353,9 +353,11 @@ function optionsFor(effect) {
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,
       firstVisit: effect.from === 'shore' && !flow.checkpoint && !meadowWon,
-      // A new game from the start of the prologue teaches the dodge in its first fight.
-      teach: effect.level === 'temple' && !effect.step };
+      // A new game teaches the dodge once: the old temple in its first fight, the meadow at its first foe's warning.
+      teach: effect.level === 'temple' && !effect.step || freshMeadow(effect) };
 }
+// The meadow of a new game, taken from the shore: Tavi's lessons start here.
+const freshMeadow = effect => effect.level === 'meadow' && effect.from === 'shore' && !effect.checkpoint && !flow.checkpoint;
 function loadStart(stage) {
   if (flow.at) return { ...flow.at };
   if (isPrologue(stage)) return { level: stage };
@@ -437,6 +439,8 @@ function startRun(effect) {
   if (effect.keep) {
     document.body.classList.remove('scene');
     handCamera();
+    // The player takes Tavi now: what the shore walked him through is not the player's.
+    if (lessons) teacher.newGame();
     sound.event({ type: 'start' });
     syncSoundScene(true);
     return;
@@ -450,8 +454,8 @@ function startRun(effect) {
   bossSeen = 1;
   bossFill = bossChip = undefined;
   taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
-  if (run.teach) teacher.newGame();
   lessons = !effect.checkpoint && (!effect.step || effect.step === 'grass');
+  if (run.teach || lessons && run.level === 'meadow') teacher.newGame();
   owned();
   scene = null;
   document.body.classList.remove('scene');

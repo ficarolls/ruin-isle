@@ -116,3 +116,110 @@ test('in the duel two blows in a row bring the roll back, and a kneeling Shadow 
   foe.stateTick = 121;
   assert.equal(want(), 'strike');
 });
+
+// ---- The prologue does not teach; the meadow teaches Tavi (openspec/changes/last-keeper/specs/lessons).
+const vigil = (step, extra = {}) => ({ level: 'vigil', stepName: step, tick: 0, hero: hero(), story: {}, enemies: [], ...extra });
+
+test('the vigil shows only how to walk, and nothing else once the Keeper walks, strikes and rolls', () => {
+  const lessons = createLessons(), run = vigil('bridge');
+  const want = () => lessons.want({ state: 'prologue', run });
+  assert.equal(want(), 'move');
+  walk(lessons, run, 6);
+  for (const step of ['bridge', 'horde', 'colossus', 'king', 'fall']) {
+    run.stepName = step;
+    for (const type of ['swing', 'hurt', 'hurt']) lessons.event({ type, cast: 1 }, run);
+    lessons.tick(run);
+    assert.equal(want(), '', step);
+  }
+});
+
+test('a King on his knees longer than two seconds asks for the sword, in the vigil only at the King', () => {
+  const lessons = createLessons(), king = { state: 'kneel', stateTick: 120 }, run = vigil('king', { enemies: [king] });
+  walk(lessons, run, 6);
+  const want = () => lessons.want({ state: 'prologue', run });
+  assert.equal(want(), '');
+  king.stateTick = 121;
+  assert.equal(want(), 'strike');
+  run.stepName = 'colossus';
+  assert.equal(want(), '');
+});
+
+test('the meadow teaches Tavi from the start: what the Keeper and the shore walk did does not count', () => {
+  const lessons = createLessons(), keeper = vigil('horde');
+  walk(lessons, keeper, 30);
+  for (const type of ['swing', 'jump']) lessons.event({ type }, keeper);
+  keeper.hero.roll = true;
+  lessons.event({ type: 'dash' }, keeper);
+  // The shore walks Tavi up the sand before the menu; main.js starts the count again when the player takes him.
+  const grass = { level: 'meadow', stepName: 'grass', tick: 0, hero: hero(), story: {}, enemies: [] };
+  walk(lessons, grass, 8);
+  lessons.newGame();
+  const want = () => lessons.want({ state: 'playing', run: grass, lessons: true });
+  assert.equal(want(), 'move');
+  walk(lessons, grass, 6);
+  assert.equal(want(), 'strike');
+  lessons.event({ type: 'swing' }, grass);
+  assert.equal(want(), '');
+  walk(lessons, grass, 20);
+  assert.equal(want(), 'run');
+  grass.hero.haste = 1;
+  for (let i = 0; i < 60; i++) walk(lessons, grass, 0);
+  assert.equal(want(), 'roll');
+  grass.hero.roll = true;
+  lessons.event({ type: 'dash' }, grass);
+  assert.equal(want(), 'jump');
+  lessons.event({ type: 'jump' }, grass);
+  assert.equal(want(), '');
+});
+
+test('a move done on the meadow is not taught again, but the roll at the red mark is', () => {
+  const lessons = createLessons(), run = { level: 'meadow', stepName: 'court', tick: 10, hero: hero({ roll: true }), story: {}, enemies: [] };
+  lessons.newGame();
+  walk(lessons, run, 6);
+  lessons.event({ type: 'dash' }, run);
+  assert.deepEqual(lessons.done.sort(), ['move', 'roll']);
+  assert.equal(lessons.want({ state: 'playing', run }), '');
+  run.story.slow = true;
+  assert.equal(lessons.want({ state: 'playing', run }), 'roll');
+  run.story.slow = false;
+  assert.equal(lessons.want({ state: 'playing', run }), '');
+});
+
+test('the first foe of a new game on the meadow slows time to a third once, until the roll; a saved game is not slowed', async () => {
+  const { createRun, step, checkpoint } = await import('../src/sim.js');
+  const run = createRun({ level: 'meadow', step: 'court', teach: true, seed: 3 });
+  let tick = 0;
+  while (!run.story.slow && tick++ < 3000) step(run, { x: 0, z: -1 });
+  assert.ok(run.story.slow, 'the first warning slows time');
+  assert.equal(run.pace, 1 / 3);
+  const cast = run.story.taughtCast;
+  step(run, { dash: true });
+  assert.equal(run.story.slow, false);
+  assert.equal(run.pace, 1);
+  // Once a game: the next warnings run at full speed.
+  for (let i = 0; i < 1200; i++) { step(run, { x: 0, z: -1 }); assert.equal(run.pace, 1); }
+  assert.equal(run.story.taughtCast, cast);
+  // Continued from a save: no slow time.
+  const saved = createRun({ checkpoint: checkpoint(createRun({ level: 'meadow', step: 'court', seed: 3 })), teach: true });
+  assert.equal(saved.teach, false);
+  for (let i = 0; i < 1200; i++) { step(saved, { x: 0, z: -1 }); assert.equal(saved.pace, 1); }
+});
+
+test('the slow time ends at once when its foe dies or its blow is called off', async () => {
+  const { createRun, step } = await import('../src/sim.js');
+  const run = createRun({ level: 'meadow', step: 'court', teach: true, seed: 3 });
+  let tick = 0;
+  while (!run.story.slow && tick++ < 3000) step(run, { x: 0, z: -1 });
+  const foe = run.enemies.find(e => e.state === 'tell');
+  foe.state = 'move';
+  step(run, {});
+  assert.equal(run.story.slow, false);
+  assert.equal(run.pace, 1);
+});
+
+test('a dropped press forgets the Dawn too', async () => {
+  const { dropPresses } = await import('../src/script.js');
+  const run = { buffer: { strike: true, dash: true, jump: 9, power: true } };
+  dropPresses(run);
+  assert.deepEqual(run.buffer, { strike: false, dash: false, jump: 0, power: false });
+});
