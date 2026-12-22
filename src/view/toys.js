@@ -6,14 +6,14 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { depth } from './light.js';
-import { GOLD, burst, rand } from './effects.js';
+import { GOLD, burst, glowing, rand } from './effects.js';
 import { CELL, KINDS, dirOf, indexOf, placeOf, whole } from '../toys.js';
 
 // ---------------------------------------------------------------- colours: grey world, warm wood, gold fire
 
 const WOOD = [.36, .22, .12], WOOD_DARK = [.21, .13, .08], WOOD_PALE = [.48, .33, .2];
 const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25];
-const STONE = [.44, .44, .46], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .61, .58];
+const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .61, .58];
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
@@ -174,6 +174,7 @@ objectNormal = toyM * objectNormal;`;
 const THINGS_VERTEX = /* glsl */`
 vLocal = transformed;
 vec3 toyP = toyM * (transformed - vec3(0., aPivot, 0.)) + vec3(0., aPivot, 0.);
+toyP *= 1. + toyC.w;
 toyP.y *= toyC.y;
 transformed = toyA.w > .5 ? toyP + toyA.xyz + vec3(0., toyC.z, 0.) : vec3(0., -1e4, 0.);
 vTint = aTint; vPart = aPart; vHeat = toyB.z; vGlow = toyB.w;`;
@@ -185,9 +186,9 @@ const THINGS_ALBEDO = /* glsl */`
 vec3 c = vTint * (.92 + .16 * vnoise(vAt.xz * 3.1 + vAt.y * 2.3));
 // Burning wood chars from the bottom up and its cracks glow gold.
 if (vPart > .5 && vPart < 1.5 && vHeat > 0.) {
-  float n = vnoise(vAt.xz * 5. + vAt.y * 4. + uTime * .7);
-  c = mix(c, vec3(.07, .055, .05), smoothstep(.0, .8, vHeat) * (.55 + .45 * n));
-  glow = vec3(2.1, 1.25, .45) * vHeat * smoothstep(.55, .85, n) * (.6 + .4 * sin(uTime * 9. + vAt.y * 3.));
+  float n = vnoise(vAt.xz * 11. + vAt.y * 9. + uTime * .9), m = vnoise(vAt.xz * 2.3 - vAt.y * 1.7);
+  c = mix(c, vec3(.06, .05, .045), smoothstep(.0, .7, vHeat) * (.7 + .3 * m));
+  glow = vec3(2.1, 1.2, .4) * vHeat * smoothstep(.72, .9, n) * (.5 + .5 * m) * (.7 + .3 * sin(uTime * 9. + vAt.y * 3.));
 }
 // A crystal: pale, lit from within; warm when fire touched it, bright for a minute after the Dawn.
 if (vPart > 1.5 && vPart < 2.5) {
@@ -222,7 +223,7 @@ function makeFlames(count) {
   const at = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aAt', at);
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    ...glowing,
     uniforms: { uTime: { value: 0 } },
     vertexShader: /* glsl */`
 attribute vec4 aAt; varying vec2 vP; varying float vSeed;
@@ -243,11 +244,12 @@ void main() {
   float wob = (n(vec2(p.x * 3. + vSeed * 7., y * 4. - t)) - .5) * .5 * y;
   float body = 1. - smoothstep(.0, .5 * (1. - y * .85), abs(p.x + wob));
   float lick = n(vec2(p.x * 5. + vSeed * 3., y * 6. - t * 1.6));
-  float k = body * smoothstep(1., .15, y) * smoothstep(.0, .08, y) * smoothstep(.25, .8, lick + (1. - y) * .45);
+  float k = body * (1. - smoothstep(.15, 1., y)) * smoothstep(.0, .08, y) * smoothstep(.25, .8, lick + (1. - y) * .45);
   // Sacred fire is gold: a pale heart low down, gold, then a deep honey at its tips. Never the King's orange.
   vec3 c = mix(vec3(.95, .55, .16), vec3(1.25, .9, .42), smoothstep(.3, .9, k * (1. - y * .6)));
   c = mix(c, vec3(1.5, 1.3, .9), smoothstep(.8, 1., k) * (1. - y));
-  gl_FragColor = vec4(c * k * .75, k * .6);
+  // Bright enough to read against pale ground in daylight: it covers what is behind it, then adds its light.
+  gl_FragColor = vec4(c * k * 1.15, k * .8);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -324,7 +326,10 @@ void main() {
   float c = cos(aSpot.w), s = sin(aSpot.w);
   vec3 p = vec3(position.x * c - position.z * s, position.y, position.x * s + position.z * c);
   // Cut grass is short, burnt grass is a black stub, wet grass leans.
-  float tall = mix(1., .28, m.r) * mix(1., .22, m.g);
+  // Each blade burns whole or not at all: the front is ragged, not a smear.
+  float burnt = step(fract(aSpot.w * 13.13) * .9 + .05, m.g);
+  vMem.g = burnt;
+  float tall = mix(1., .28, m.r) * mix(1., .2, burnt);
   p.y *= tall * (.8 + .4 * fract(aSpot.w * 3.7));
   float sway = sin(uTime * 1.7 + aSpot.x * .4 + aSpot.z * .3) * .12 + sin(uTime * 3.1 + aSpot.x) * .04;
   p.x += sway * aTip * tall * (1. - m.b * .6) + m.a * sin(uTime * 14. + aSpot.z * 3.) * .05 * aTip;
@@ -476,7 +481,7 @@ export function makeToys(kit, level, ground) {
   mesh.name = 'toys-things';
   group.add(mesh);
 
-  const flames = makeFlames(96);
+  const flames = makeFlames(128);
   const fields = Object.values(level.toys).flatMap(part => part.fields ?? []);
   const bounds = Object.values(level.toys)[0].bounds;
   const memory = makeMemory(bounds);
@@ -491,6 +496,7 @@ export function makeToys(kit, level, ground) {
   // What each slot showed at the last two ticks, to draw between them.
   const before = new Map(), after = new Map();
   let seenTick = -1, wasWorld = null;
+  const bounces = new Map();  // a felled thing's bounce: id -> seconds since it hit
   const spin = new Map();     // rolled distance of each barrel, for its turn
   const tremble = new Map();  // a thing that took a hit shakes a moment: slot -> seconds left
   const lean = new Map();     // the seesaw's tilt, eased
@@ -500,7 +506,7 @@ export function makeToys(kit, level, ground) {
   function pose(run, thing) {
     const w = run.world, st = w?.toys[thing.id], t = run.tuning.toys, kind = KINDS[thing.kind];
     const at = placeOf(run, thing);
-    const p = { x: at.x, y: at.y, z: at.z, shown: 1, tilt: 0, dir: 0, heat: 0, glow: 0, yaw: 0, scale: 1, sink: 0 };
+    const p = { x: at.x, y: at.y, z: at.z, shown: 1, tilt: 0, dir: 0, heat: 0, glow: 0, yaw: 0, scale: 1, sink: 0, swell: 0 };
     if (!w) return p;
     if (w.broken.includes(thing.id) || st?.broken) { p.shown = 0; return p; }
     if (thing.kind === 'load' && st?.y !== undefined) p.y = st.y;
@@ -517,11 +523,13 @@ export function makeToys(kit, level, ground) {
       p.dir = st.fall.dir * Math.PI / 8;
       if (age < spec.warn) {
         // It leans and groans before it goes: a slow creak toward where it will fall, shivering.
-        const u = age / spec.warn;
-        p.tilt = .09 * u * u + Math.sin(age * .9) * .012 * u;
+        // It gives in jerks, each creak a little further, and shivers between them.
+        const u = age / spec.warn, step = Math.floor(u * 4) / 4, jerk = Math.min(1, (u * 4 - Math.floor(u * 4)) * 5);
+        p.tilt = .13 * (step + jerk * .25) ** 1.4 + Math.sin(age * 1.7) * .01 * u;
       } else {
+        // Then it rushes: slow at first, faster and faster to the ground.
         const u = Math.min(1, (age - spec.warn) / spec.ticks);
-        p.tilt = .09 + (Math.PI / 2 - .09) * u * u;
+        p.tilt = .13 + (Math.PI / 2 - .13) * u * u * u;
       }
     }
     if ((st?.burn ?? 0) > run.tick) p.heat = Math.min(1, (run.tick - st.lit) / 60 + .2);
@@ -531,7 +539,10 @@ export function makeToys(kit, level, ground) {
     }
     if (thing.kind === 'gourd' && st?.fuse) {
       const left = st.fuse.at - run.tick;
-      p.glow = Math.max(0, 1 - left / 40) * (.75 + .25 * Math.sin(run.tick * (1.2 - left / 60)));
+      const u = Math.max(0, 1 - left / 40);
+      // It swells as its fuse burns down, pulsing faster, its seams brighter: then it bursts.
+      p.glow = u * (.75 + .25 * Math.sin(run.tick * (.4 + u * 1.4)));
+      p.swell = .2 * u * u + .025 * Math.sin(run.tick * (.5 + u * 1.6)) * (.3 + u);
     }
     if (thing.kind === 'stone' && (st?.worn ?? 0) > 0) p.glow = .5;
     if (thing.kind === 'barrel') {
@@ -582,7 +593,7 @@ export function makeToys(kit, level, ground) {
       const a = rand(6.283), s = rand(.4, 1) * speed;
       debris.add(x + Math.cos(a) * spread * rand(), y + rand(.1, 1) * spread * 1.4, z + Math.sin(a) * spread * rand(), {
         vx: Math.cos(a) * s, vy: rand(2, 6), vz: Math.sin(a) * s, size: [size * rand(.6, 1.4), size * rand(.4, 1), size * rand(1, 2.6)],
-        color: color.map(c => c * rand(.8, 1.15)), life: rand(1.6, 3.2), floor: y - 2
+        color: color.map(c => c * rand(.8, 1.15)), life: rand(2.6, 4), floor: y - 2
       });
     }
   };
@@ -661,14 +672,19 @@ export function makeToys(kit, level, ground) {
         const t = thingAt(e.id);
         if (t && e.dir !== undefined) {
           const { fx, fz } = dirOf(e.dir), spec = run.tuning.toys[KINDS[t.kind].falls];
-          for (let s = .5; s < spec.length; s += .6) {
+          bounces.set(t.id, 0);
+          // Dust rolls out from under it on both sides, low, as from a thing that hit flat.
+          for (let s = .4; s < spec.length; s += .45) {
             const x = t.x + fx * s, z = t.z + fz * s, gy = ground(x, z) ?? y;
-            burst(2, a => effects.bits.add('dust', x + Math.cos(a) * .4, gy + .1, z + Math.sin(a) * .4, { vx: Math.cos(a) * 1.4 - fz, vy: rand(.3, 1), vz: Math.sin(a) * 1.4 + fx, size: rand(.5, .9), grow: 1.2, life: rand(.8, 1.4), color: [.6, .55, .5], alpha: .7, drag: 1.6 }));
+            for (const side of [-1, 1]) {
+              const out = rand(2, 4.5);
+              effects.bits.add('dust', x - fz * side * .5, gy + .15, z + fx * side * .5, { vx: -fz * side * out + fx * rand(-.5, 1), vy: rand(.1, .6), vz: fx * side * out + fz * rand(-.5, 1), size: rand(.45, .8), grow: 1.6, life: rand(1.1, 1.9), color: [.62, .58, .53], alpha: .75, drag: 2.2 });
+            }
           }
           if (t.kind === 'tree') {
             const x = t.x + fx * spec.length * .8, z = t.z + fz * spec.length * .8;
             burst(24, a => effects.bits.add('leaf', x + Math.cos(a) * 1.5, y + rand(.4, 2), z + Math.sin(a) * 1.5, { vx: Math.cos(a) * rand(1, 4), vy: rand(1, 4), vz: Math.sin(a) * rand(1, 4), size: rand(.12, .28), long: .5, life: rand(1.2, 2.4), color: LEAF, fall: 3, drag: 1.4, spin: rand(-9, 9), flip: rand(4, 10), floor: y + .04 }));
-            splinters(t.x + fx * 4, y + .6, t.z + fz * 4, 8, 3);
+            for (let k = 2; k < 8; k += 2) splinters(t.x + fx * k, y + .5, t.z + fz * k, 4, 2.4);
           } else if (t.kind === 'column') {
             chips(t.x + fx * 3, y + .6, t.z + fz * 3, 18, PALE_STONE, 5, .22, 1.2);
             if (e.rubble) chips(t.x + fx * 3, y + .6, t.z + fz * 3, 14, STONE, 4, .3, 2);
@@ -775,8 +791,15 @@ export function makeToys(kit, level, ground) {
         if (thing.axis !== 'x') dir += Math.PI / 2;
       }
       set(slot, 0, x + (thing.kind === 'tree' || thing.kind === 'column' ? shake * .2 : shake * .05), y, z, b.shown);
+      // A felled thing hits the ground and bounces once before it lies still.
+      const bounce = bounces.get(thing.id);
+      if (bounce !== undefined) {
+        const t = bounce + dt;
+        if (t > .7) bounces.delete(thing.id); else bounces.set(thing.id, t);
+        if (b.tilt > 1.5) tilt -= .085 * Math.abs(Math.sin(t * 13)) * Math.exp(-t * 6);
+      }
       set(slot, 1, tilt + (thing.kind === 'tree' ? Math.abs(shake) * .04 : 0), dir, b.heat, b.glow);
-      set(slot, 2, yaw, b.scale, b.sink, 0);
+      set(slot, 2, yaw, b.scale, b.sink, m('swell'));
     }
     texture.needsUpdate = true;
 
@@ -784,20 +807,12 @@ export function makeToys(kit, level, ground) {
     const at = flames.at.array;
     let n = 0;
     const flame = (x, y, z, size, seed) => {
-      if (n >= 96) return;
+      if (n >= 128) return;
       at[n * 4] = x; at[n * 4 + 1] = y; at[n * 4 + 2] = z; at[n * 4 + 3] = Math.floor(size * 100) + (seed % 97) / 97;
       n++;
     };
     let hot = 0, hx = 0, hy = 0, hz = 0;
     const warm = (x, y, z, w) => { hot += w; hx += x * w; hy += y * w; hz += z * w; };
-    for (const b of run.world?.cells.burning ?? []) {
-      const age = run.tick - b.at + mix, life = run.tuning.toys.burn;
-      const grow = Math.min(1, age / 30) * (1 - Math.max(0, (age - life + 60) / 60));
-      const x = (b.i + .5) * CELL, z = (b.j + .5) * CELL, y = ground(x, z) ?? 0;
-      flame(x - .45, y, z - .3, 1.35 * grow, b.i * 31 + b.j);
-      flame(x + .5, y, z + .4, 1.05 * grow, b.i * 17 + b.j * 3);
-      warm(x, y, z, grow);
-    }
     for (const thing of things) {
       const st = run.world?.toys[thing.id];
       if (thing.kind === 'brazier') { flame(thing.x, thing.y + .88, thing.z, .7, thing.id); warm(thing.x, thing.y + 1, thing.z, .6); continue; }
@@ -821,12 +836,25 @@ export function makeToys(kit, level, ground) {
       if (u > 0 && u < 1) warm(b.x, b.y + 1, b.z, 3 * (1 - u));
     }
     for (let i = bursts.length - 1; i >= 0; i--) if (bursts[i].t > .5) bursts.splice(i, 1);
+    // The grass comes last: warnings and burning things never lose their flames to a big field.
+    for (const b of run.world?.cells.burning ?? []) {
+      const age = run.tick - b.at + mix, life = run.tuning.toys.burn;
+      // The front is tall and new; behind it the flames sink to embers until the cell is out.
+      const rise = Math.min(1, age / 18), fall = 1 - Math.min(1, Math.max(0, (age - 50) / 110)) * .8;
+      const grow = rise * fall * (1 - Math.max(0, (age - life + 40) / 40));
+      const x = (b.i + .5) * CELL, z = (b.j + .5) * CELL, y = ground(x, z) ?? 0;
+      flame(x - .45, y, z - .3, 1.9 * grow, b.i * 31 + b.j);
+      flame(x + .5, y, z + .4, 1.45 * grow, b.i * 17 + b.j * 3);
+      if (age < 70) flame(x + .1, y, z - .6, 1.1 * grow, b.i * 7 + b.j * 13);
+      warm(x, y, z, grow);
+    }
     // Smoke and embers rise from what burns: a few at a time, so the shared particles last.
     for (const b of run.world?.cells.burning ?? []) {
       if (Math.random() > .035) continue;
       const x = (b.i + rand(.2, .8)) * CELL, z = (b.j + rand(.2, .8)) * CELL, gy = ground(x, z) ?? 0;
       if (Math.random() < .6) effects.bits.add('dust', x, gy + 1.2, z, { vx: rand(-.3, .3), vy: rand(1.2, 2.2), vz: rand(-.3, .3), size: rand(.4, .7), grow: 1.6, life: rand(1.4, 2.2), color: [.2, .19, .18], alpha: .55, drag: .6 });
-      else effects.bits.add('spark', x, gy + .8, z, { vx: rand(-.6, .6), vy: rand(1.5, 3.5), vz: rand(-.6, .6), size: rand(.05, .1), life: rand(.6, 1.3), color: GOLD, fall: -.4, drag: 1 });
+      // Embers ride the wind, which blows a little east and north over the yard.
+      else effects.bits.add('spark', x, gy + .8, z, { vx: rand(.6, 2), vy: rand(1.5, 3.5), vz: rand(-1.2, .2), size: rand(.05, .1), life: rand(.8, 1.8), color: GOLD, fall: -.3, drag: .7 });
     }
     flames.geometry.instanceCount = n;
     flames.at.needsUpdate = true;
@@ -869,14 +897,19 @@ export function makeToys(kit, level, ground) {
     const cells = run.world?.cells;
     if (!cells) return;
     const key = cells.burning.length + ':' + Object.keys(cells.spent).length + ':' + Object.keys(cells.wet).length;
-    if (key === paintFire.key) return;
+    if (key === paintFire.key && !cells.burning.length) return;
     paintFire.key = key;
     memory.clear(1); memory.clear(2); memory.clear(3);
     for (const k of Object.keys(cells.spent)) {
       const [i, j] = k.split(',').map(Number);
       memory.paint((i + .5) * CELL, (j + .5) * CELL, CELL * .85, 1, 1);
     }
-    for (const b of cells.burning) memory.paint((b.i + .5) * CELL, (b.j + .5) * CELL, CELL * .85, 3, 1);
+    // A burning cell turns to stubble as its front passes: black grows from its middle out.
+    for (const b of cells.burning) {
+      const u = Math.min(1, (run.tick - b.at) / 70);
+      memory.paint((b.i + .5) * CELL, (b.j + .5) * CELL, CELL * .85, 3, 1);
+      memory.paint((b.i + .5) * CELL, (b.j + .5) * CELL, CELL * (.3 + .6 * u), 1, Math.min(1, u * 1.4));
+    }
     for (const [k, until] of Object.entries(cells.wet)) {
       if (until <= run.tick) continue;
       const [i, j] = k.split(',').map(Number);

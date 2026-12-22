@@ -278,7 +278,8 @@ export function hit(run, blow, events) {
   const touched = w.touch[blow.id] ??= [];
   // Things fall and roll away from whoever struck: the hero, the foe, or for a lone blow its own middle.
   const actor = hero ? run.hero : blow.foe ?? shape;
-  const ctx = { by: hero ? 'hero' : null, x: actor.x, z: actor.z, ox: shape.x, oz: shape.z, foe: blow.foe };
+  // A blow pushes along its own way: a tree struck from close by falls where the blow went, not where the body slid.
+  const ctx = { by: hero ? 'hero' : null, x: actor.x, z: actor.z, ox: shape.x, oz: shape.z, foe: blow.foe, fx: blow.dir?.fx, fz: blow.dir?.fz };
   for (const thing of index.things) {
     const at = placeOf(run, thing);
     if (Math.abs(at.x - shape.x) > 14 || Math.abs(at.z - shape.z) > 14) continue;
@@ -361,7 +362,7 @@ export function apply(run, thing, tool, ctx, events) {
       if (worn()) breakThing(run, thing, tool === 'hammer' && kind.matter === 'crystal' ? 'shatter' : tool, events);
       break;
     case 'fell':
-      if (worn()) fell(run, thing, dirIndex(at.x - ctx.x, at.z - ctx.z), ctx, events);
+      if (worn()) fell(run, thing, ctx.fx !== undefined ? dirIndex(ctx.fx, ctx.fz) : dirIndex(at.x - ctx.x, at.z - ctx.z), ctx, events);
       break;
     case 'burn': {
       if ((st.burn ?? 0) > run.tick) break;
