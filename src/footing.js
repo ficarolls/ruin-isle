@@ -63,7 +63,7 @@ function fall(run, e, events) {
   }
   e.y = next;
   // Into the sea, or far below where it fell from: it is gone.
-  if (!under && e.y < (levelOf(run).sea ?? 0) - 1 || f.from - e.y > LOST) {
+  if (!under && (e.y < (levelOf(run).sea ?? 0) - 1 || f.from - e.y > LOST)) {
     e.falling = null;
     if (!under) events.push({ type: 'fell', id: e.id, x: e.x, z: e.z, water: true });
     harm(run, e, { amount: e.hp, way: 'fall', source: e.cause?.source ?? null, x: e.x, z: e.z }, events);

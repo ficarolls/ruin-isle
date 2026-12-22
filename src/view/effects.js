@@ -51,9 +51,9 @@ void main() {
   else if (vKind < 4.5) { a = step(abs(vP.x + vP.y * .28) + .45 * abs(vP.y), .83) * step(vP.y, .76); gl_FragColor = vec4(c * (.65 + .55 * step(vP.x, vP.y)), 1.) * a * vPaint.a; }
   else {
     // A hard point with long thin rays: four long, four short between them. Nothing round round it to hide what is behind.
-    float d = length(vP), core = smoothstep(.12, .0, d);
+    float d = length(vP), core = 1. - smoothstep(.0, .12, d);
     vec2 q = abs(vP), r = abs(vec2(vP.x + vP.y, vP.x - vP.y)) * .7071;
-    float rays = smoothstep(.022, .0, min(q.x, q.y)) * smoothstep(1., .05, d) + smoothstep(.016, .0, min(r.x, r.y)) * smoothstep(.55, .05, d) * .7;
+    float rays = (1. - smoothstep(.0, .022, min(q.x, q.y))) * (1. - smoothstep(.05, 1., d)) + (1. - smoothstep(.0, .016, min(r.x, r.y))) * (1. - smoothstep(.05, .55, d)) * .7;
     a = min(1., core + rays);
     gl_FragColor = vec4(c * (core * 2.2 + rays * 1.4), a * .15) * vPaint.a;
   }
@@ -374,7 +374,7 @@ void main() {
   float ang = atan(vP.y, vP.x), tooth = abs(fract(ang * (9. / 3.141593)) - .5) * 2.;
   float thorn = (1. - smoothstep(.0, .5, tooth)) * (1. - smoothstep(.0, .22, front - r)) * step(r, front);
   float band = 1. - smoothstep(.012, .045, abs(r - front));
-  float a = max(band, thorn * .85) * smoothstep(1., .55, t) * smoothstep(0., .12, t + .04);
+  float a = max(band, thorn * .85) * (1. - smoothstep(.55, 1., t)) * smoothstep(0., .12, t + .04);
   gl_FragColor = vec4(vec3(.66, .2, 1.3) * a * 1.4, a * .6);
 }`
   }));
@@ -513,12 +513,12 @@ export function makeEffects() {
   const heavy = makeArc(), lungeStreak = makeStreak(), fallStreak = makeStreak(), shock = makeRing(), sun = makeRing();
   const cracks = [makeCracks(), makeCracks()], warm = makeWarm();
   // The isle's fight: thorn rings of violet glints, the counter's thin fast ring of gold.
-  const thorns = [makeThorns(), makeThorns(), makeThorns()], counterRing = makeRing();
+  const thorns = [makeThorns(), makeThorns(), makeThorns()], counterRing = makeRing(), shrugRing = makeRing();
   counterRing.uniforms.uThin.value = .45;
   let thornNext = 0;
   sun.uniforms.uSun.value = 1;
   const keeperParts = [heavy.mesh, lungeStreak.mesh, fallStreak.mesh, shock.mesh, sun.mesh, ...cracks.map(c => c.mesh), warm.mesh,
-    ...thorns.map(t => t.mesh), counterRing.mesh];
+    ...thorns.map(t => t.mesh), counterRing.mesh, shrugRing.mesh];
   group.add(arc.mesh, bits.mesh, motes, slash.mesh, sea.group, blade, ward, ...marks.map(m => m.mesh), ...winds, ...keeperParts);
   let stage, ember = 0, bladeAge = 0, wardAge = 0, tall = 1, crackNext = 0, gathered = 0;
   // The blow whose trail is drawn now, and how far (in ticks, with the fraction) it has come.
@@ -694,7 +694,7 @@ export function makeEffects() {
           // The best moment of the fight, kept readable: a small hard star of gold-white where blade meets blow, long
           // thin rays, sparks thrown off along the foe's swing; both silhouettes stay clear through the stop. A thin
           // fast ring of gold runs out on the ground.
-          const to = e.at ?? e, h = run.hero, pose = bladePoses.get(h);
+          const to = e.at ?? e, h = run.hero;
           const reach = Math.min(1.1, Math.hypot(to.x - e.x, to.z - e.z) * .5);
           const mx = e.x + e.fx * reach, mz = e.z + e.fz * reach, my = h.y + 1.15 * tall;
           bits.add('flare', mx, my, mz, { size: 1.6, life: .2, color: [1.9, 1.6, 1.05], turn: .3 });
@@ -707,7 +707,6 @@ export function makeEffects() {
           });
           ring(counterRing, 0, h.x, h.y, h.z, 3.4);
           counterRing.life = .26;
-          if (pose) bits.add('spark', pose.tip.x, pose.tip.y, pose.tip.z, { size: .3, life: .2, color: GOLD });
           break;
         }
         case 'finish': {
@@ -737,7 +736,7 @@ export function makeEffects() {
         case 'guardianPart':
           if (!e.begun) { const g = run.enemies.find(f => f.id === e.id); if (g) { dust(g.x, g.y ?? y, g.z, 30, 5, 1.1, SLATE); this.stones(g.x, g.y ?? y, g.z, 10); } }
           break;
-        case 'shrug': ring(shock, 0, e.x, y, e.z, 3.2); shock.life = .35; dust(e.x, y, e.z, 18, 3.4, .7, SLATE); break;
+        case 'shrug': ring(shrugRing, 0, e.x, y, e.z, 3.2); shrugRing.life = .35; dust(e.x, y, e.z, 18, 3.4, .7, SLATE); break;
         case 'awake': embers(e.x, y + 1, e.z, 90, 6); bits.add('star', e.x, y + 2.4, e.z, { size: 6, life: .4, color: GOLD }); break;
         case 'foeLand': dust(e.x, y, e.z, e.height > 3 ? 14 : 6, 2.4, .6); break;
         case 'strike':
@@ -958,7 +957,7 @@ export function makeEffects() {
         fallStreak.mesh.visible = fallStreak.age < 1;
       }
       fallStreak.uniforms.uAge.value = Math.min(1, fallStreak.age);
-      for (const r of [shock, sun, counterRing]) if (r.mesh.visible) {
+      for (const r of [shock, sun, counterRing, shrugRing]) if (r.mesh.visible) {
         const age = r.uniforms.uAge.value += dt / r.life;
         r.mesh.visible = age < 1;
       }

@@ -34,7 +34,8 @@ export function clearRay(run, a, b, skip, padding = 0) {
   const ground = groundOf(run);
   const above = ys.length && ground.colliders ? ground.colliders.filter(c => c.name && !overlap(c, heights)).map(c => c.name) : [];
   const passing = above.length ? [...skip ?? [], ...above] : skip;
-  return ground.raycast(a.x, a.z, fx, fz, length, run.gates, passing) === length &&
+  // The ground's own walls at the ray's height, not at the hero's (the isle's raycast reads the hero's by default).
+  return ground.raycast(a.x, a.z, fx, fz, length, run.gates, passing, ys.length ? Math.min(...ys) : undefined) === length &&
     run.solids.every(c => skip?.includes(c.id) || skip?.includes(c.name) || !overlap(c, heights) ||
       (c.box ? rayBox(a.x, a.z, fx, fz, c) : rayDisc(a.x, a.z, fx, fz, length, c, c.r)) >= length);
 }
@@ -65,6 +66,16 @@ export function touches(mark, target, radius) {
   if (along >= gap * Math.cos(mark.half)) return gap <= mark.r + radius + 1e-9;
   const edge = clamp(along * Math.cos(mark.half) + across * Math.sin(mark.half), 0, mark.r);
   return Math.hypot(along - edge * Math.cos(mark.half), across - edge * Math.sin(mark.half)) <= radius + 1e-9;
+}
+
+/**
+ * Whether a body is above a low sweep: on the isle the sweep fills only heights up to its own `high`; elsewhere a
+ * body clears it `jump.low` over the ground. The rules and the inspector both ask this.
+ */
+export function clearsSweep(run, mark, body) {
+  if (!lowBlow(mark)) return false;
+  if (typeof mark.high === 'number') return body.y > mark.high;
+  return body.y - groundOf(run).height(body.x, body.z) > run.tuning.jump.low;
 }
 
 /**
@@ -639,8 +650,7 @@ export function enemyImpacts(run, hurt, events) {
     const marks = run.marks.filter(mark => mark.enemyId === e.id);
     for (const mark of marks) {
       if (mark.forced) Object.assign(mark, position(hero));
-      // Above what he stands on, a deck as much as the land.
-      const clearsLow = lowBlow(mark) && hero.y - (floor(run, hero.x, hero.z, hero.y)?.y ?? groundOf(run).height(hero.x, hero.z)) > tuning.jump.low;
+      const clearsLow = clearsSweep(run, mark, hero);
       mark.t = run.tick - mark.due + mark.total;
       // A crowd blow glints and sounds a moment before each of its swings lands: the warning the body gives.
       // On the isle every blow glints by its own colour, from blows.js.

@@ -87,7 +87,9 @@ function readMarks(run, events) {
   for (const mark of run.marks) {
     const e = run.enemies.find(foe => foe.id === mark.enemyId);
     if (!e) continue;
-    if (mark.low === undefined && mark.high === undefined && e.y !== undefined) Object.assign(mark, blowSpan(e.y));
+    // A low sweep (`low: true`) fills only the heights a jump clears, from where its foe stands; any other blow its body's.
+    if (mark.low === true && e.y !== undefined) Object.assign(mark, { low: e.y - 1, high: e.y + run.tuning.jump.low, jump: true });
+    else if (mark.low === undefined && mark.high === undefined && e.y !== undefined) Object.assign(mark, blowSpan(e.y));
     mark.glint ??= glintColor(run, e, mark);
     if (!mark.done && run.tick === mark.due - glint) {
       events.push({ type: 'glint', id: e.id, enemyType: e.type, move: e.move ?? e.type, color: mark.glint, swing: mark.swing ?? 0, ...position(e), cast: mark.cast });
@@ -140,7 +142,7 @@ export function counter(run, e, mark, events) {
   }
   hero.parry = null;
   // The whole attack ends: every swing still to come of it.
-  if (e.guardian) e.countered = true;
+  if (e.guardian) Object.assign(e, { countered: true, guarded: 0 });
   else release(run, e);
   run.marks = run.marks.filter(other => other.enemyId !== e.id);
   e.impact = null;
@@ -309,7 +311,9 @@ function announce(run, move, blow, events) {
   // Aftershock: a second ring follows a hammer's blow.
   if (move.weapon === 'hammer' && run.cards.includes('aftershock')) {
     const spec = run.tuning.cards.aftershock;
-    (run.rings ??= []).push({ at: run.tick + spec.delay, ...position(mark), r: spec.reach, damage: move.damage * spec.share, y: hero.y, id: run.nextId++ });
+    // A guardian takes the ring only if it was open when the hammer fell.
+    const open = run.enemies.filter(e => e.guardian && ['open', 'stun'].includes(e.state)).map(e => e.id);
+    (run.rings ??= []).push({ at: run.tick + spec.delay, ...position(mark), r: spec.reach, damage: move.damage * spec.share, y: hero.y, id: run.nextId++, open });
   }
 }
 
@@ -333,7 +337,7 @@ export function strike(run, actor, move, blow, events, targets = run.enemies) {
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: actor.strikeIndex, move: move.name, ...facing(actor), ...blow.flame && !light ? { fire: true } : {}, ...double ? { double: true } : {} };
     events.push(hit);
     const before = e.hp;
-    harm(run, e, { amount, way: 'blow', source: owner, by: owner, ...position(actor), fire: blow.flame && !light, finish: move.name === 'finish' }, events);
+    harm(run, e, { amount, way: 'blow', source: owner, by: owner, ...position(actor), fire: blow.flame && !light, finish: move.name === 'finish', move: move.name }, events);
     hit.damage = before - e.hp;
     hit.killed = !e.hp;
     // A finish that lands gives the Dawn back.
@@ -352,7 +356,8 @@ export function strike(run, actor, move, blow, events, targets = run.enemies) {
     if (e.hp && !e.guardian) {
       const side = Math.sign((e.x - mark.x) * actor.fz - (e.z - mark.z) * actor.fx) || 1;
       flinch(run, e, ...(mark.kind === 'line' ? [actor.fz * side, -actor.fx * side] : [actor.fx, actor.fz]), events);
-      e.shoved = run.tick;
+      // Thrown, it no longer rides what it stood on.
+      Object.assign(e, { shoved: run.tick, on: null });
     }
     if (e.hp && actor === run.hero && (blow.flame || run.cards.includes('ember'))) ignite(run, e, events, blow.flame && run.cards.includes('ember') ? 2 : 1);
     if (actor === run.hero && actor.strikeIndex === 2 && move.motion === 'step' && !actor.windSent && run.cards.includes('wind')) {
@@ -389,7 +394,7 @@ function skewer(run, move, events) {
   const [windup, active] = move.times, ends = hero.stateTick >= windup + active || hero.lungeBlocked;
   for (const e of riding) {
     const gap = run.tuning.hero.radius + e.radius + .1;
-    Object.assign(e, { x: hero.x + hero.fx * gap, z: hero.z + hero.fz * gap, shoved: run.tick });
+    Object.assign(e, { x: hero.x + hero.fx * gap, z: hero.z + hero.fz * gap, shoved: run.tick, on: null });
     if (ends) {
       // Thrown on: over an edge it falls.
       e.x += hero.fx * 1.2;
@@ -409,7 +414,7 @@ function rings(run, events) {
     events.push({ type: 'aftershock', ...position(ring), reach: ring.r });
     for (const e of run.enemies) {
       // A guardian on guard shrugs the second ring off: Aftershock rewards a blow in its opening, not mashing.
-      if (!targetable(e) || !touches(mark, e, e.radius) || e.guardian && !['open', 'stun'].includes(e.state)) continue;
+      if (!targetable(e) || !touches(mark, e, e.radius) || e.guardian && !ring.open?.includes(e.id)) continue;
       harm(run, e, { amount: ring.damage, way: 'blast', source: 'hero', by: 'hero', ...position(ring) }, events);
       if (e.hp && !e.guardian) flinch(run, e, ...Object.values(facingToward(ring, e)), events);
     }

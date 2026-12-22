@@ -196,14 +196,14 @@ void main() {
     },
     get held() { return held; },
     /** look: arms.js taviLook(run); call: 1 as a weapon comes into the hand, falling to 0; halo: 0 to 1, eased by the hero. */
-    update(look, call, halo = 0) {
+    update(look, call, halo = 0, sheathed = false) {
       items.spear.visible = look.back.spear || held === 'spear';
       items.hammer.visible = look.back.hammer || held === 'hammer';
       uniforms.uCracks.value = look.cracks;
       sunMesh.visible = look.sun > 0;
       uniforms.uDawnSun.value = look.sun;
       uniforms.uLantern.value = look.lantern;
-      heartMesh.visible = look.blade.heart && held === null;
+      heartMesh.visible = look.blade.heart && held === null && !sheathed;
       haloAt.value = look.blade.heart ? halo : 0;
       haloMesh.visible = haloAt.value > .01;
       uniforms.uHeart.value = look.blade.glow;

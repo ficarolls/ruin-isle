@@ -636,7 +636,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // The blade's own length in metres at its kit size, from the grip: Tavi's swords are scaled to theirs from it.
   sword.geometry.computeBoundingBox();
   group.updateMatrixWorld(true);
-  const bladeMetres = (sword.geometry.boundingBox.max.y * sword.scale.y + sword.position.y) * hand.getWorldScale(new THREE.Vector3()).x;
+  // From the grip: the blade's tip lies at its offset plus its scaled top; the offset does not scale with the blade.
+  const handUnit = hand.getWorldScale(new THREE.Vector3()).x, gripOffset = sword.position.y * handUnit;
+  const bladeTop = sword.geometry.boundingBox.max.y * sword.scale.y * handUnit, bladeMetres = gripOffset + bladeTop;
   // How he carries the sword when he does not strike: blade out to his right, a little back and down, the tip clear of
   // the cloak (the hero's frame: +Z ahead, +X to his left), so its growth reads from the camera behind him.
   const gripTurn = hand.quaternion.clone(), carryWay = new THREE.Vector3(-.78, -.3, -.55).normalize();
@@ -997,14 +999,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         // Halden's halo shows while he stands still or lets the Dawn go.
         const still = h.state === 'move' && Math.hypot(h.vx, h.vz) < .3 && !air || h.state === 'strike' && h.move?.name === 'dawn';
         kitHalo = ease(kitHalo, still ? 1 : 0, still ? 2.5 : 8, real);
-        kit.update(look, kitCall, kitHalo);
+        kit.update(look, kitCall, kitHalo, wing > .3);
         armCracks.value = look.cracks;
         broken.value = b.broken ? 1 : 0;
         fracture.visible = !!broken.value && !kitHeld && wing <= .3;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
         const sheathed = wing > .3;
         sword.visible = !kitHeld && !sheathed;
-        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : b.metres / bladeMetres), swordScale.z * b.width);
+        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : (b.metres - gripOffset) / bladeTop), swordScale.z * b.width);
         sword.castShadow = !broken.value;
         burns = look.burning && !kitHeld && !sheathed;
         flameLength = b.broken ? .45 : b.metres / bladeMetres;
