@@ -342,6 +342,9 @@ function startShore() {
     screens.shoreFade(shore.shows(t, calm));
     // As the dark temple shows above the cliff.
     if (!scene.said && t >= shore.beats.line) { scene.said = true; captions.say('back'); }
+    // Gulls over the morning sea as the picture clears; the cloak's rush as it goes on.
+    if (!scene.gulls && t >= 2.2) { scene.gulls = true; sound.event({ type: 'birds', x: run.hero.x + 6, z: run.hero.z + 8 }, ear); }
+    if (!scene.cloth && t >= shore.beats.lift + .15) { scene.cloth = true; sound.event({ type: 'cloak', x: run.hero.x, z: run.hero.z }, ear); }
   },
     done: () => send({ type: 'shore-done' }) };
   scene.frame(0);
