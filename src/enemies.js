@@ -220,7 +220,7 @@ export function crowdEscape(run, marks, reaction = 34) {
 function crowdOf(run, e) {
   const [near, far] = run.tuning[e.type].ring;
   return { ring: near + (far - near) * ((e.id * .618034) % 1), side: e.id % 2 ? 1 : -1, turnAt: 0, circling: false,
-    move: null, last: null, casts: 0, from: null, to: null, jam: 0, anchor: null };
+    move: null, last: null, casts: 0, from: null, to: null, jam: 0, anchor: null, rested: run.tick };
 }
 
 const CROWD_SALT = 0x5bd1e995;
@@ -233,8 +233,10 @@ const turned = ({ fx, fz }, degrees) => {
 
 /** The blows of a crowd shade that fit the hero's distance. */
 export function crowdChoices(run, e, gap = distance(e, run.hero)) {
-  const attacks = run.tuning[e.type].attacks;
-  return Object.keys(attacks).filter(name => gap >= attacks[name].near && gap <= attacks[name].far);
+  const attacks = run.tuning[e.type].attacks, struck = run.story.struck ?? {};
+  // A blow with a `rest` waits that long after anyone of the crowd struck it: leaps do not come one after another.
+  return Object.keys(attacks).filter(name => gap >= attacks[name].near && gap <= attacks[name].far &&
+    !(attacks[name].rest && run.tick < (struck[name] ?? -Infinity) + attacks[name].rest));
 }
 
 /** A free spot for a body that moves in its blow: on the land, clear of the other bodies and of their own landings. */
@@ -269,8 +271,9 @@ export function crowdBlow(run, e, name) {
   }
   // A lunge: the body steps ahead at most `step`, never into the hero; the blade's line starts where it stood.
   const reach = Math.min(spec.step, Math.max(0, distance(e, hero) - e.radius - run.tuning.hero.radius - .3));
-  const to = reach > 0 ? { x: e.x + face.fx * reach, z: e.z + face.fz * reach } : null;
-  if (to && (!roomAt(run, e, to) || !clearRay(run, e, to))) return null;
+  // No room to step in: it thrusts from where it stands.
+  let to = reach > 0 ? { x: e.x + face.fx * reach, z: e.z + face.fz * reach } : null;
+  if (to && (!roomAt(run, e, to) || !clearRay(run, e, to))) to = null;
   return { marks: [{ ...mark(spec.times[0]), length: spec.reach, width: spec.width }], from: at, to };
 }
 
@@ -322,7 +325,9 @@ function strikers(run) {
     if (e.state === 'tell' || e.state === 'strike' || e.state === 'recover') busy++;
     else if (e.state === 'move' && run.tick >= e.avoidUntil) ready.push(e);   // a refused shade steps back to its ring
   }
-  ready.sort((a, b) => distance(a, run.hero) - distance(b, run.hero) || a.id - b.id);
+  // The nearest go first, but a shade that has waited long comes in from farther: soldiers in the outer ring get turns.
+  const turn = e => distance(e, run.hero) - Math.max(0, (run.tick - e.rested) / 60 - 3) * .5;
+  ready.sort((a, b) => turn(a) - turn(b) || a.id - b.id);
   return new Set(ready.slice(0, Math.max(0, 2 - busy)));
 }
 
@@ -390,7 +395,8 @@ function reserve(run, requests, events) {
       continue;
     }
     if (shadow) Object.assign(e, { from: position(e), to: aim(run, e).to, next: null, refusals: 0 });
-    if (blow) Object.assign(e, { move: blow.name, last: blow.name, casts: e.casts + 1, from: blow.from ?? null, to: blow.to ?? null });
+    if (blow && run.tuning[e.type].attacks[blow.name].rest) (run.story.struck ??= {})[blow.name] = run.tick;
+    if (blow) Object.assign(e, { move: blow.name, last: blow.name, casts: e.casts + 1, from: blow.from ?? null, to: blow.to ?? null, rested: run.tick + marks.at(-1).total });
     state(e, 'tell', marks[0].total);
     const cast = run.nextId;
     Object.assign(e, { impact, cast, request: null, castHit: false, chargeTravel: 0 });

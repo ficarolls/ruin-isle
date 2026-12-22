@@ -117,6 +117,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .02, .05), vBlade);
 float side = vLook.y, striking = side > 1.5 ? step(.5, abs(vLimb)) : step(.5, vLimb * side);
 float limbs = striking * vLife.w, glint = striking * vLook.w;
 glow = vec3(.9, .32, 2.) * glowing * (1.5 + .5 * sin(uTime * 4. + vLife.z * 6.2832)) * (1. + vLife.w * 2.5);
+// The whole striker smoulders too, so it is found in a crowd of two dozen at a glance; its arm burns brightest.
+glow += vec3(.32, .1, .75) * vLife.w * (1. - mask);
 glow += vec3(.75, .3, 1.7) * (limbs * (.55 + 1.6 * glowing + .9 * vBlade) + vBlade * .25);
 glow += vec3(1.6, 1.25, 2.4) * glint * glint * 2.2;`;
 const AFTER = /* glsl */`
@@ -231,7 +233,9 @@ export function makeHorde(file, count, ground) {
         s.fade = Math.max(0, s.fade - dt / .12);
         frames[n * 4 + 2] = s.from < 0 ? s.row : s.from;
         blends[n * 2 + 1] = s.fade;
-        const k = e.stateTicks ? (e.stateTick + mix) / e.stateTicks : 0, size = SIZE[e.type];
+        const k = e.stateTicks ? (e.stateTick + mix) / e.stateTicks : 0;
+        // A striker swells a little as it winds up: its silhouette grows out of the crowd.
+        const size = SIZE[e.type] * (1 + .08 * (e.state === 'tell' ? smoothstep(0, 1, k) : e.state === 'strike' ? 1 : 0));
         at.set(x, ground(x, z) ?? 0, z);
         matrix.compose(at, turn.setFromAxisAngle(up, s.yaw), scale.set(size, size, size));
         mesh.setMatrixAt(n, matrix);

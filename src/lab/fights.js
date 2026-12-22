@@ -44,7 +44,7 @@ function horde(wave, edge = false) {
     run.story.waveAt = run.tick + 1;
     return run;
   }, win: (run, events) => events.some(e => e.type === 'waveClear' && e.index === wave), limit: 45 * 60, crowd: true,
-  seen: wave === 3 ? ['husk:claw', 'husk:flurry', 'husk:pounce'] : [] };
+  seen: wave === 3 && !edge ? ['husk:claw', 'husk:flurry', 'husk:pounce'] : [] };
 }
 
 /** One shade of the crowd that knows a single blow, at the distance that blow is struck from. */

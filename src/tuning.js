@@ -18,7 +18,7 @@ export const TUNING = {
   husk: { hp: 20, radius: .4, speed: 4, recover: 44, crowd: true, ring: [3, 5], attacks: {
     claw: { near: 0, far: 1.9, times: [56], kind: 'sector', reach: 1.7, arc: 100, harm: 'light' },
     flurry: { near: 0, far: 1.9, times: [58, 74], kind: 'sector', reach: 1.7, arc: 90, turns: [-40, 40], harm: 'light' },
-    pounce: { near: 2.6, far: 4.6, times: [54], kind: 'circle', reach: .9, leap: 22, harm: 'medium' }
+    pounce: { near: 2.6, far: 4.6, times: [54], kind: 'circle', reach: .9, leap: 22, harm: 'medium', rest: 150 }
   } },
   soldier: { hp: 70, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
     cleave: { near: 0, far: 2.3, times: [58], kind: 'sector', reach: 2.3, arc: 120, harm: 'heavy' },
