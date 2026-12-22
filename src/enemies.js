@@ -344,7 +344,8 @@ function strikers(run) {
     else if (e.state === 'move' && run.tick >= e.avoidUntil) ready.push(e);   // a refused shade steps back to its ring
   }
   // The nearest go first, but a shade that has waited long comes in from farther: soldiers in the outer ring get turns.
-  const turn = e => distance(e, run.hero) - Math.min(3, Math.max(0, (run.tick - e.rested) / 60 - 3) * .5);
+  // Soldiers are few and heavy: they come in from farther than a husk.
+  const turn = e => distance(e, run.hero) - (e.type === 'soldier' ? 2 : 0) - Math.min(3, Math.max(0, (run.tick - e.rested) / 60 - 3) * .5);
   ready.sort((a, b) => turn(a) - turn(b) || a.id - b.id);
   return new Set(ready.slice(0, Math.max(0, 2 - busy)));
 }

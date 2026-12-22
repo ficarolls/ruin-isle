@@ -168,7 +168,8 @@ function warning(e, run, mix, out) {
     left = Math.min(left, mark.due - run.tick - mix);
   }
   out.side = blow.limbs[Math.min(Math.max(0, blow.at.length - pending), blow.limbs.length - 1)];
-  out.burn = e.state === 'tell' ? smoothstep(0, 1, Math.min(1, (e.stateTick + mix) / e.stateTicks * 1.4)) : 1;
+  // It shows from the first tick of its warning, and burns brighter as the blow comes.
+  out.burn = e.state === 'tell' ? .5 + .5 * smoothstep(0, 1, Math.min(1, (e.stateTick + mix) / e.stateTicks * 1.6)) : 1;
   out.glint = Math.max(0, 1 - Math.abs(left - GLINT) / 4);
 }
 

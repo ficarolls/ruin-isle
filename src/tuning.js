@@ -22,7 +22,7 @@ export const TUNING = {
   } },
   soldier: { hp: 70, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
     cleave: { near: 0, far: 2.3, times: [58], kind: 'sector', reach: 2.3, arc: 120, harm: 'heavy' },
-    thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium' },
+    thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium', rest: 240 },
     spin: { near: 0, far: 2.3, times: [62], kind: 'circle', reach: 2.3, around: true, harm: 'heavy' }
   } },
   // What a blow with a harm does where nobody dies: how far it throws the hero, how long he cannot walk (`still`) or
