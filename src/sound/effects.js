@@ -446,23 +446,27 @@ const potBreak = k => effect(.42, function* (_, s) {
   yield;
   for (let i = 0; i < 3; i++) s.tone('sine', 2400 * k + i * 380, 1900 * k, .07 + i * .05, .05, .05, .002);
 });
+const stoneSplit = k => low(.9, function* (_, s) {
+  s.crack(0, .42);
+  yield;
+  s.thud(0, 78 * k, .55, .7);
+  yield* s.grind(.05, .7, .22);
+});
+const glassBreak = k => effect(1.1, function* (_, s) {
+  yield* s.ring(1880 * k, 0, .16, .9, [1, 2.41, 3.77, 5.93]);
+  s.hush(7200, 3200, .8, 0, .3, .35, .002, 'highpass');
+  yield;
+  for (let i = 0; i < 6; i++) s.tone('sine', (3100 + i * 470) * k, (2800 + i * 300) * k, .06 + i * .05, .05, .09, .002);
+});
+const leaves = k => effect(.4, function* (_, s) { s.hush(2600 * k, 900, .8, 0, .26, .36, .01); yield; s.hush(5200 * k, 2400, 1.2, .03, .12, .2, .005); });
+const ropeSnap = k => effect(.42, function* (_, s) { s.crack(0, .24); yield; s.tone('triangle', 900 * k, 180, 0, .16, .3, .002); yield; s.hush(1800, 400, 1.4, 0, .14, .3, .004); });
 Object.assign(RECIPES, {
   toyWood0: woodBreak(1), toyWood1: woodBreak(1.12), toyWood2: woodBreak(.9),
   toyPot0: potBreak(1), toyPot1: potBreak(1.09), toyPot2: potBreak(.93), toyPot3: potBreak(1.17),
-  toyStone: low(.9, function* (_, s) {
-    s.crack(0, .42);
-    yield;
-    s.thud(0, 78, .55, .7);
-    yield* s.grind(.05, .7, .22);
-  }),
-  toyGlass: effect(1.1, function* (_, s) {
-    yield* s.ring(1880, 0, .16, .9, [1, 2.41, 3.77, 5.93]);
-    s.hush(7200, 3200, .8, 0, .3, .35, .002, 'highpass');
-    yield;
-    for (let i = 0; i < 6; i++) s.tone('sine', 3100 + i * 470, 2800 + i * 300, .06 + i * .05, .05, .09, .002);
-  }),
-  toyLeaves: effect(.4, function* (_, s) { s.hush(2600, 900, .8, 0, .26, .36, .01); yield; s.hush(5200, 2400, 1.2, .03, .12, .2, .005); }),
-  toyRope: effect(.42, function* (_, s) { s.crack(0, .24); yield; s.tone('triangle', 900, 180, 0, .16, .3, .002); yield; s.hush(1800, 400, 1.4, 0, .14, .3, .004); }),
+  toyStone0: stoneSplit(1), toyStone1: stoneSplit(1.13),
+  toyGlass0: glassBreak(1), toyGlass1: glassBreak(1.12), toyGlass2: glassBreak(.91),
+  toyLeaves0: leaves(1), toyLeaves1: leaves(1.15),
+  toyRope0: ropeSnap(1), toyRope1: ropeSnap(1.14),
   toyKnock0: effect(.22, function* (_, s) { s.thud(0, 190, .34, .18); yield; s.hush(1500, 600, 1.4, 0, .18, .1, .002); }),
   toyKnock1: effect(.22, function* (_, s) { s.thud(0, 215, .32, .16); yield; s.hush(1700, 640, 1.4, 0, .18, .1, .002); }),
   toyClang: effect(.5, function* (_, s) { yield* s.ring(1460, 0, .15, .45, [1, 2.06, 2.92, 4.3]); s.hush(6200, 3000, 1, 0, .2, .08, .001); }),
@@ -610,11 +614,12 @@ const takes = names => {
 };
 const woodTakes = takes(['toyWood0', 'toyWood1', 'toyWood2']), potTakes = takes(['toyPot0', 'toyPot1', 'toyPot2', 'toyPot3']);
 const knockTakes = takes(['toyKnock0', 'toyKnock1']), grassTakes = takes(['toyGrass0', 'toyGrass1']);
-const BREAKS = { pot: potTakes, crystal: () => 'toyGlass', stone: () => 'toyStone', bush: () => 'toyLeaves', rope: () => 'toyRope', smoke: () => 'toyRecede', gourd: () => noSound };
+const BREAKS = { pot: potTakes, crystal: takes(['toyGlass0', 'toyGlass1', 'toyGlass2']), stone: takes(['toyStone0', 'toyStone1']),
+  bush: takes(['toyLeaves0', 'toyLeaves1']), rope: takes(['toyRope0', 'toyRope1']), smoke: () => 'toyRecede', gourd: () => noSound };
 Object.assign(SOUNDS, {
   break: sound(e => e.how === 'fire' ? 'fireOut' : (BREAKS[e.kind] ?? woodTakes)(), 2),
-  wear: sound(e => e.kind === 'column' ? 'toyStone' : knockTakes(), 2), spark: fixed('toyClang', 2), ring: fixed('toyChime', 2),
-  glow: fixed('toyGlow', 2), warm: fixed('burn', 1), recede: fixed('toyRecede', 1), noise: null, rest: null, burnt: null,
+  wear: sound(e => e.kind === 'column' ? 'toyStone0' : knockTakes(), 2), spark: fixed('toyClang', 2), ring: fixed('toyChime', 2),
+  glow: fixed('toyGlow', 2), warm: fixed('burn', 1), recede: fixed('toyRecede', 1), noise: null, rest: null, burnt: null, peril: null,
   topple: fixed('toyGroan', 3), fall: fixed('toyWhoosh', 2), thud: fixed('toyThud', 3), hiss: fixed('toyHiss', 3),
   blast: fixed('toyBoom', 3), shot: fixed('toyCannon', 3), creak: fixed('toyCreak', 2), seesaw: fixed('toyClack', 2),
   launch: fixed('toyLaunch', 2), roll: fixed('toyRoll', 1), quench: fixed('toySteam', 2),

@@ -69,7 +69,8 @@ export function roadHolds(run, road, bounds = road.bounds ?? { x0: -40, x1: 40, 
     for (let q = 0; q < queue.length; q++) {
       const node = queue[q], f = node % 6, c = (node - f) / 6, i = Math.floor(c / (nz + 1)), j = c % (nz + 1);
       const y = standsAt(i, j)[f];
-      if (Math.abs(i - gi) <= 1 && Math.abs(j - gj) <= 1) return true;
+      // Arrived: beside the goal, and at its height when it names one (a place on a deck is not reached from under it).
+      if (Math.abs(i - gi) <= 1 && Math.abs(j - gj) <= 1 && (goal.y === undefined || Math.abs(y - goal.y) <= STEP_UP)) return true;
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const a = i + di, b = j + dj;
         if (a < 0 || b < 0 || a > nx || b > nz) continue;

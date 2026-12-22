@@ -17,7 +17,7 @@ const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .6
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
-const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5;
+const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7;
 const ROWS = 3, SLOTS = 256, STATIC = SLOTS - 1;
 
 // ---------------------------------------------------------------- shapes, built once
@@ -82,8 +82,8 @@ function shapeOf(thing) {
     case 'tree': {
       const trunk = wobble(cyl(.44, .2, 5.8, 10), s, .06);
       const crowns = [[0, 6.4, 0, 2.1], [1.2, 5.7, .5, 1.5], [-1.1, 6, -.6, 1.6], [.3, 7.9, -.3, 1.4], [-.4, 5.3, 1.2, 1.3], [.8, 6.8, -1.1, 1.3], [-.9, 7.3, .6, 1.2]];
-      return [shaped(trunk, BARK, CHAR), shaped(cyl(.12, .07, 1.6, 6).rotateZ(.7).translate(.4, 3.6, 0), BARK, CHAR),
-        ...crowns.map(([x, y, z, r], i) => shaped(wobble(blob(r, x, y, z), s + i, .14), i % 2 ? LEAF_DARK : LEAF, CHAR))];
+      return [shaped(trunk, BARK, TRUNK), shaped(cyl(.12, .07, 1.6, 6).rotateZ(.7).translate(.4, 3.6, 0), BARK, TRUNK),
+        ...crowns.map(([x, y, z, r], i) => shaped(wobble(blob(r, x, y, z), s + i, .14), i % 2 ? LEAF_DARK : LEAF, LEAVES))];
     }
     case 'column': return [
       shaped(box(1.7, .35, 1.7), STONE_DARK), shaped(wobble(cyl(.66, .6, 5.2, 12, .35), s, .015), PALE_STONE, CRACK),
@@ -173,6 +173,8 @@ mat3 toyM = toyTurn(toyB, toyC);
 objectNormal = toyM * objectNormal;`;
 const THINGS_VERTEX = /* glsl */`
 vLocal = transformed;
+// A burnt-out tree has no crown left: every leaf vertex goes to one point (the fragment hides what burns meanwhile).
+if (aPart > 5.5 && aPart < 6.5 && toyB.z > 1.5) transformed = vec3(0., -.5, 0.);
 vec3 toyP = toyM * (transformed - vec3(0., aPivot, 0.)) + vec3(0., aPivot, 0.);
 toyP *= 1. + toyC.w;
 toyP.y *= toyC.y;
@@ -189,6 +191,18 @@ if (vPart > .5 && vPart < 1.5 && vHeat > 0.) {
   float n = vnoise(vAt.xz * 11. + vAt.y * 9. + uTime * .9), m = vnoise(vAt.xz * 2.3 - vAt.y * 1.7);
   c = mix(c, vec3(.06, .05, .045), smoothstep(.0, .7, vHeat) * (.7 + .3 * m));
   glow = vec3(2.1, 1.2, .4) * vHeat * smoothstep(.72, .9, n) * (.5 + .5 * m) * (.7 + .3 * sin(uTime * 9. + vAt.y * 3.));
+}
+// A tree's fire climbs from its foot (heat 0..1 is the front, 2 burnt out): black bark below a bright ragged edge that
+// eats upward; above it the leaves are still green until it reaches them, and then they are gone.
+if (vPart > 5.5 && vHeat > 0.) {
+  float front = vHeat > 1.5 ? 99. : mix(-1., 9.8, vHeat);
+  float n = vnoise(vAt.xz * 6. + vLocal.y * 4. + uTime * 1.6);
+  float edge = front + (n - .5) * 1.2 - vLocal.y;
+  // Leaves the front has passed are gone, with a ragged edge.
+  if (vPart < 6.5 && edge > .35) discard;
+  c = mix(c, vec3(.05, .04, .035), smoothstep(-.6, .15, edge));
+  glow = vHeat > 1.5 ? vec3(0.) : vec3(2.4, 1.4, .45) * (1. - smoothstep(.0, .5, abs(edge))) * (.75 + .25 * sin(uTime * 11. + vLocal.y * 3.));
+  glow += vHeat > 1.5 ? vec3(0.) : vec3(1.5, .75, .22) * smoothstep(.78, .93, vnoise(vAt.xz * 14. + vLocal.y * 12. + uTime)) * step(0., edge) * smoothstep(3., 0., edge);
 }
 // A crystal: pale, lit from within; warm when fire touched it, bright for a minute after the Dawn.
 if (vPart > 1.5 && vPart < 2.5) {
@@ -211,7 +225,7 @@ if (vPart > 3.5 && vPart < 4.5) {
   c = mix(c, vec3(.95, .92, .84), crack * .8);
   glow = vec3(.35, .3, .18) * crack * (.4 + vGlow);
 }
-if (vPart > 4.5) glow = vec3(1.6, 1., .35) * smoothstep(.85, .95, vLocal.y) * .6;
+if (vPart > 4.5 && vPart < 5.5) glow = vec3(1.6, 1., .35) * smoothstep(.85, .95, vLocal.y) * .6;
 diffuseColor.rgb = c;`;
 
 // ---------------------------------------------------------------- flames
@@ -400,6 +414,137 @@ function makeDebris(material) {
   };
 }
 
+// ---------------------------------------------------------------- a blast: a rolling ball of fire, a scorched ring
+
+const NOISE3 = /* glsl */`
+float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float n3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`;
+
+/** Balls of fire, one for each blast, each its own: gold at first, rolling up and over into dark smoke. */
+function makeFireballs(count) {
+  const geometry = new THREE.IcosahedronGeometry(1, 3);
+  const age = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('aAge', age);
+  const material = new THREE.ShaderMaterial({
+    ...glowing, uniforms: { uTime: { value: 0 } },
+    vertexShader: /* glsl */`
+attribute vec2 aAge; uniform float uTime; varying float vAge; varying vec3 vN; varying vec3 vP; varying float vRoll;
+${NOISE3}
+void main() {
+  vAge = aAge.x;
+  vec3 p = position;
+  // The surface boils: lumps that roll up and outward as it grows.
+  float roll = n3(p * 2.2 + vec3(0., -uTime * 2.6 - aAge.y, 0.)) * .55 + n3(p * 4.7 + aAge.y) * .25;
+  vRoll = roll;
+  p *= .75 + roll * .55;
+  vec4 world = instanceMatrix * vec4(p, 1.);
+  vP = world.xyz; vN = normalize(mat3(instanceMatrix) * position);
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * world;
+}`,
+    fragmentShader: /* glsl */`
+varying float vAge; varying vec3 vN; varying vec3 vP; varying float vRoll;
+void main() {
+  vec3 v = normalize(cameraPosition - vP);
+  float rim = 1. - abs(dot(normalize(vN), v));
+  // Gold and white at its heart while young, then gold at the core only, then smoke from the outside in.
+  float hot = (1. - smoothstep(.0, .35, vAge)) * (1. - rim * .7) * (.5 + .7 * vRoll);
+  vec3 fire = mix(vec3(.85, .4, .1), vec3(1.25, .95, .5), smoothstep(.4, 1., hot));
+  vec3 smoke = vec3(.09, .08, .07) * (.7 + .6 * vRoll);
+  // Smoke eats the ball from its rim inward, lump by lump.
+  float burnt = smoothstep(.05, .4, vAge * 1.3 + rim * .35 - vRoll * .3);
+  vec3 c = mix(fire * (.9 + hot * .6), smoke, burnt);
+  float a = (1. - smoothstep(.5, 1., vAge)) * (.9 - rim * .4) * mix(1., .8, burnt);
+  gl_FragColor = vec4(c * a, a);
+}`
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
+  mesh.name = 'toys-fireballs';
+  const all = [], m = new THREE.Matrix4();
+  return {
+    mesh,
+    add(x, y, z, r) { if (all.length >= count) all.shift(); all.push({ x, y, z, r, t: 0, seed: rand(9) }); },
+    reset() { all.length = 0; mesh.count = 0; },
+    update(dt, time) {
+      material.uniforms.uTime.value = time;
+      let i = 0;
+      for (const b of all) {
+        b.t += dt;
+        const u = b.t / 1.5;
+        if (u >= 1) continue;
+        all[i] = b;
+        // Swells fast, then rises and thins as smoke.
+        const size = b.r * (.16 + .3 * (1 - Math.exp(-b.t * 8))) * (1 + u * .5);
+        m.makeScale(size, size * (1 - u * .15), size).setPosition(b.x, b.y + size * .5 + u * u * 2.5, b.z);
+        mesh.setMatrixAt(i, m);
+        age.setXY(i, u, b.seed);
+        i++;
+      }
+      all.length = i;
+      mesh.count = i;
+      if (i) { mesh.instanceMatrix.needsUpdate = true; age.needsUpdate = true; }
+    }
+  };
+}
+
+/** Rings of scorched ground where things burst, fading in half a minute. */
+function makeScorch(count) {
+  const geometry = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  const life = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('aLife', life);
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    vertexShader: /* glsl */`
+attribute vec2 aLife; varying vec2 vP; varying vec2 vLife;
+void main() { vP = position.xz; vLife = aLife; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.); }`,
+    fragmentShader: /* glsl */`
+varying vec2 vP; varying vec2 vLife;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  float r = length(vP) + (n(vP * 3. + vLife.y) - .5) * .35;
+  // Dark in the middle, darker still in a ragged ring, with embers dying in it for a few seconds.
+  float a = (1. - smoothstep(.75, 1., r)) * (.55 + .35 * smoothstep(.35, .8, r)) * (1. - vLife.x);
+  float ember = smoothstep(.82, .95, n(vP * 9. + vLife.y)) * (1. - smoothstep(.0, .15, vLife.x)) * step(r, .9);
+  gl_FragColor = vec4(vec3(.04, .035, .03) + vec3(1.6, .8, .2) * ember, a);
+}`
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  mesh.name = 'toys-scorch';
+  const all = [], m = new THREE.Matrix4();
+  return {
+    mesh,
+    add(x, y, z, r) { if (all.length >= count) all.shift(); all.push({ x, y: y + .03, z, r, t: 0, seed: rand(9) }); },
+    reset() { all.length = 0; mesh.count = 0; },
+    update(dt) {
+      let i = 0;
+      for (const b of all) {
+        b.t += dt;
+        if (b.t >= 30) continue;
+        all[i] = b;
+        m.makeScale(b.r, 1, b.r).setPosition(b.x, b.y, b.z);
+        mesh.setMatrixAt(i, m);
+        life.setXY(i, b.t / 30, b.seed);
+        i++;
+      }
+      all.length = i;
+      mesh.count = i;
+      if (i) { mesh.instanceMatrix.needsUpdate = true; life.needsUpdate = true; }
+    }
+  };
+}
+
 // ---------------------------------------------------------------- the black smoke
 
 function makeSmoke(thing, shared) {
@@ -486,12 +631,13 @@ export function makeToys(kit, level, ground) {
   const bounds = Object.values(level.toys)[0].bounds;
   const memory = makeMemory(bounds);
   const grass = makeGrass(fields, memory, kit.phone, (x, z) => ground(x, z));
+  const fireballs = makeFireballs(8), scorch = makeScorch(12);
   const debris = makeDebris(toon({ key: 'toys-debris', albedo: 'diffuseColor.rgb *= .9 + .2 * vnoise(vAt.xz * 9.);' }));
   const smokes = things.filter(t => t.kind === 'smoke').map(t => makeSmoke(t, shared));
   const ball = new THREE.Mesh(new THREE.SphereGeometry(.28, 12, 8), toon({ key: 'toys-ball', albedo: 'diffuseColor.rgb = vec3(.12);' }));
   ball.visible = false;
   ball.castShadow = true;
-  group.add(flames.mesh, grass.mesh, debris.mesh, ball, ...smokes.map(s => s.mesh));
+  group.add(flames.mesh, grass.mesh, debris.mesh, ball, fireballs.mesh, scorch.mesh, ...smokes.map(s => s.mesh));
 
   // What each slot showed at the last two ticks, to draw between them.
   const before = new Map(), after = new Map();
@@ -513,6 +659,7 @@ export function makeToys(kit, level, ground) {
     if (thing.id in w.fallen) {
       const d = w.fallen[thing.id], spec = t[kind.falls];
       p.tilt = Math.PI / 2; p.dir = d * Math.PI / 8;
+      if (w.charred.includes(thing.id)) p.heat = 2;
       // A felled thing lies on its side; across the road it crumbled into a low heap.
       p.sink = -kind.r * .15;
       if (spec.rubble !== undefined && runRubble(thing, d)) { p.scale = .45; p.sink = -.25; }
@@ -532,7 +679,8 @@ export function makeToys(kit, level, ground) {
         p.tilt = .13 + (Math.PI / 2 - .13) * u * u * u;
       }
     }
-    if ((st?.burn ?? 0) > run.tick) p.heat = Math.min(1, (run.tick - st.lit) / 60 + .2);
+    if ((st?.burn ?? 0) > run.tick) p.heat = thing.kind === 'tree' ? (run.tick - st.lit) / (st.burn - st.lit) : Math.min(1, (run.tick - st.lit) / 60 + .2);
+    if (thing.kind === 'tree' && w.charred.includes(thing.id) && !((st?.burn ?? 0) > run.tick)) p.heat = 2;
     if (thing.kind === 'crystal') {
       p.glow = (st?.glow ?? 0) > run.tick ? Math.min(1, (st.glow - run.tick) / 120) : 0;
       p.heat = (st?.warm ?? 0) > run.tick ? 1 : 0;
@@ -697,20 +845,22 @@ export function makeToys(kit, level, ground) {
         break;
       case 'blast': {
         const nearby = near(run, e);
-        effects.bits.add('star', e.x, y + 1, e.z, { size: 5, life: .28, color: [1.8, 1.3, .6] });
-        effects.sparks(e.x, y + .8, e.z, 34, GOLD, 9);
+        // A star of two or three ticks, then a round ball of gold fire that rolls up and turns to smoke.
+        effects.bits.add('star', e.x, y + 1, e.z, { size: 2.6, life: .05, color: [1.8, 1.4, .8] });
+        effects.sparks(e.x, y + .8, e.z, 24, GOLD, 8);
+        fireballs.add(e.x, y + .6, e.z, e.r ?? 3);
+        scorch.add(e.x, y, e.z, (e.r ?? 3) * .8);
         burst(16, a => effects.bits.add('spark', e.x, y + .6, e.z, { vx: Math.cos(a) * rand(2, 6), vy: rand(3, 8), vz: Math.sin(a) * rand(2, 6), size: rand(.1, .22), life: rand(.6, 1.2), color: GOLD, fall: 9, drag: .8 }));
         effects.dust(e.x, y, e.z, 22, 4.5, 1.3, [.32, .29, .27]);
-        chips(e.x, y + .4, e.z, 10, GOURD_DARK, 8, .16, .5);
+        // Shell shards fly on arcs and lie where they land.
+        for (let i = 0; i < 14; i++) {
+          const a = rand(6.283), sp = rand(3, 7);
+          debris.add(e.x, y + .5, e.z, { vx: Math.cos(a) * sp, vy: rand(4, 9), vz: Math.sin(a) * sp, size: [rand(.14, .24), .05, rand(.2, .34)], color: (i % 3 ? GOURD : GOURD_DARK).map(c => c * rand(.85, 1.1)), life: rand(2.6, 4), floor: y - 2 });
+        }
         rig.shake(Math.min(1, .5 + .6 * nearby));
         rig.kick(1.2 * nearby);
-        flash = Math.max(flash, .9 * (.4 + .6 * nearby));
+        flash = Math.max(flash, .7 * (.4 + .6 * nearby));
         flashAt.set(e.x, y + 1.2, e.z);
-        // A ball of gold fire that swells and is gone in half a second.
-        for (let i = 0; i < 7; i++) {
-          const a = i * .9, r = i ? 1.1 : 0;
-          bursts.push({ x: e.x + Math.cos(a) * r, y: y + (i ? .2 : 0), z: e.z + Math.sin(a) * r, t: -i * .02, size: i ? 2.2 : 3.4, seed: e.x * 7 + i });
-        }
         break;
       }
       case 'shot': {
@@ -820,7 +970,16 @@ export function makeToys(kit, level, ground) {
       if ((st.burn ?? 0) > run.tick && !st.broken) {
         const p = after.get(thing.id), h = Math.min(KINDS[thing.kind].h, 2.2);
         flame(p.x, p.y + h * .35, p.z, 1 + h * .45, thing.id);
-        if (thing.kind === 'tree') flame(p.x + .4, p.y + 4.6, p.z, 2.4, thing.id + 3);
+        if (thing.kind === 'tree') {
+          // The fire climbs the tree: flames ride its front, and the leaves it reaches fly off as embers.
+          const front = -1 + 10.8 * p.heat;
+          for (let i = 0; i < 3; i++) {
+            const a = i * 2.1 + run.tick * .02, r = front < 4.5 ? .45 : 1.4;
+            flame(p.x + Math.cos(a) * r, p.y + Math.max(0, front - .6), p.z + Math.sin(a) * r, front < 4.5 ? 1.3 : 2.2, thing.id + i);
+          }
+          if (front > 4 && Math.random() < .5) effects.bits.add('spark', p.x + rand(-1.5, 1.5), p.y + front, p.z + rand(-1.5, 1.5), { vx: rand(.5, 2), vy: rand(1.5, 3.5), vz: rand(-1.2, .3), size: rand(.07, .14), life: rand(1, 2), color: GOLD, fall: -.2, drag: .6, spin: rand(-6, 6) });
+          if (front > 4 && Math.random() < .25) effects.bits.add('leaf', p.x + rand(-1.5, 1.5), p.y + front + .3, p.z + rand(-1.5, 1.5), { vx: rand(.3, 1.5), vy: rand(.8, 2), vz: rand(-1, .3), size: rand(.1, .2), long: .5, life: rand(1, 1.6), color: [.9, .45, .1], fall: -.1, drag: 1, spin: rand(-8, 8), flip: rand(4, 10) });
+        }
         warm(p.x, p.y + 1, p.z, 1);
       }
       if (st.fuse) {
@@ -888,6 +1047,8 @@ export function makeToys(kit, level, ground) {
       s.mesh.visible = s.material.uniforms.uLeft.value > .01;
     }
     debris.update(dt, (x, z) => ground(x, z));
+    fireballs.update(dt, shared.uTime.value);
+    scorch.update(dt);
     void scratch;
   }
   let wasOurs = false;
@@ -896,7 +1057,8 @@ export function makeToys(kit, level, ground) {
   function paintFire(run) {
     const cells = run.world?.cells;
     if (!cells) return;
-    const key = cells.burning.length + ':' + Object.keys(cells.spent).length + ':' + Object.keys(cells.wet).length;
+    // Every change counts: a cell lit or put out, and wet grass drying, also when the counts stay the same.
+    const key = cells.burning.map(b => b.k).join(';') + ':' + Object.keys(cells.spent).length + ':' + Object.values(cells.wet).filter(until => until > run.tick).length;
     if (key === paintFire.key && !cells.burning.length) return;
     paintFire.key = key;
     memory.clear(1); memory.clear(2); memory.clear(3);
@@ -921,7 +1083,7 @@ export function makeToys(kit, level, ground) {
     lastRun = run;
     before.clear(); after.clear();
     seenTick = -1; wasWorld = null;
-    debris.reset();
+    debris.reset(); fireballs.reset(); scorch.reset();
     memory.clear(0); memory.clear(1); memory.clear(2); memory.clear(3);
     paintFire.key = '';
     spin.clear(); tremble.clear(); lean.clear();

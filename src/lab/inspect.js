@@ -208,7 +208,6 @@ function canReach(run, enemy) {
 
 export function createInspector(run) {
   const faults = [], seen = {};
-  const worldWarned = new Map();
   const reported = new Set(), casts = new Map(), hurtCasts = new Map(), busy = new Map(), breaches = new Map();
   let tick = run.tick, status = run.status, lastFirst = -Infinity, lastSwing = null;
   let hitsTaken = run.stats.hitsTaken, hearts = run.hero.hearts;
@@ -269,16 +268,14 @@ export function createInspector(run) {
     if (owners.size > 2) fault('turns', null, `${owners.size} enemies reserved blows`);
     if (owners.size > 1 && [...owners.values()].includes('tusker')) fault('turns', null, 'Tusker reserved a blow with another enemy');
 
-    // The world's things warn by their own events (src/toys.js): a hurt from them needs that warning, not a tell.
-    for (const event of events) {
-      const kind = event.kind ?? { creak: 'load', roll: 'barrel', ignite: 'fire' }[event.type];
-      if (Object.values(WORLD_HURTS).includes(event.type) && kind) worldWarned.set(kind, now);
-    }
+    // The world's things warn by their own events (src/toys.js): each hurt from one follows its `peril`, which names
+    // that very hazard and when it first showed itself.
+    const perils = events.filter(event => event.type === 'peril');
     for (const event of events) {
       if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
       if (event.type === 'hurt' && Object.hasOwn(WORLD_HURTS, event.by)) {
-        const warned = worldWarned.get(event.by);
-        if (warned === undefined || event.by !== 'fire' && now - warned < WORLD_WARNING) fault('warning', event.by, `${event.by} hurt without its warning`);
+        const peril = perils.find(p => p.source === event.by);
+        if (!peril || peril.since !== null && now - peril.since < WORLD_WARNING) fault('warning', event.by, `${event.by} hurt without its warning`);
         continue;
       }
       // A fall or the sea hurts without a blow: it has no tell.

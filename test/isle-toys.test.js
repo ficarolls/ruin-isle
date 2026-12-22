@@ -35,7 +35,8 @@ function play(run, ticks, input = {}) {
 
 const tool = (run, id, name, times = 1) => {
   const thing = byId(id), events = [];
-  for (let i = 0; i < times; i++) apply(run, thing, name, { by: 'hero', x: thing.x - 1, z: thing.z }, events);
+  // As the hero's own blow: a fire it brings begins where it struck.
+  for (let i = 0; i < times; i++) apply(run, thing, name, { by: 'hero', x: thing.x - 1, z: thing.z, ox: thing.x, oz: thing.z }, events);
   return events;
 };
 const burningCells = run => run.world.cells.burning.length;
@@ -508,4 +509,102 @@ test('the worst case of the yard: 48 cells, a falling tree, five gourds, eight f
   console.log(`# worst case of the yard: mean ${mean.toFixed(3)} ms, median ${median.toFixed(3)} ms, longest ${most.toFixed(3)} ms a tick`);
   // The median holds on a busy machine; the mean is printed for the record.
   assert.ok(median < 2, `median ${median.toFixed(3)} ms a tick`);
+});
+
+// ---------------------------------------------------------------- after the review: replay, origins, blame, retry
+
+/** Plays `ticks` on a run and on its JSON copy taken now; both must give the same events and the same world. */
+function twins(run, ticks, input = {}) {
+  const copy = JSON.parse(JSON.stringify(run));
+  copy.tuning = run.tuning;
+  const a = JSON.stringify(play(run, ticks, input)), b = JSON.stringify(play(copy, ticks, input));
+  assert.equal(a, b);
+  assert.equal(JSON.stringify(run.world), JSON.stringify(copy.world));
+  assert.equal(JSON.stringify(run.hero), JSON.stringify(copy.hero));
+  return copy;
+}
+
+test('a JSON round trip goes on the same: smoke coming back, a load in mid drop, a blow half through the grass', () => {
+  const smoke = yard();
+  tool(smoke, 9185, 'fire');
+  play(smoke, 100);
+  // The smoke returns at 180: the walls of both must agree before and after.
+  twins(smoke, 120, { x: 1 });
+
+  const load = yard();
+  tool(load, 9122, 'sword');
+  play(load, 12);
+  twins(load, 80);
+
+  const grass = yard();
+  place(grass, 17, 0, 0, 1);
+  play(grass, 9, i => ({ strike: i === 0 }));
+  twins(grass, 30);
+});
+
+test('a fire keeps where it began through things and blasts; a foe alone begins no fire', () => {
+  const run = yard();
+  const crate = byId(9170);
+  // A fire begun 31 m away cannot reach this crate, whatever carries it.
+  assert.equal(apply(run, crate, 'fire', { by: 'hero', x: crate.x, z: crate.z, ox: crate.x + 31, oz: crate.z }, []), 'burn');
+  assert.ok(!((run.world.toys[9170]?.burn ?? 0) > run.tick));
+  // A foe's plain blow on a gourd: it goes off, but lights no grass and no crate.
+  const foe = yard();
+  const events = [];
+  apply(foe, byId(9140), 'sword', { by: null, x: -31, z: 22.5 }, events);
+  events.push(...play(foe, 60));
+  assert.ok(events.some(e => e.type === 'blast'));
+  assert.equal(foe.world.cells.burning.length + Object.keys(foe.world.cells.spent).length, 0);
+  assert.ok(!Object.values(foe.world.toys).some(st => (st.burn ?? 0) > foe.tick));
+});
+
+test('a rope cut by a foe drops its load on no one\'s account but the foe\'s', () => {
+  const run = yard();
+  apply(run, byId(9122), 'sword', { by: null, x: 34, z: 32 }, []);
+  assert.equal(run.world.toys[9121].by, null);
+});
+
+test('after a retry crates and grass grow again; what lasts stays', () => {
+  const run = yard();
+  tool(run, 9170, 'hammer');
+  tool(run, 9133, 'hammer');
+  lightAt(run, 17, -10);
+  play(run, 5);
+  run.hero.hearts = 0;
+  play(run, 200);
+  assert.ok(run.stats.deaths >= 1);
+  assert.ok(whole(run, byId(9170)), 'the crate did not grow again');
+  assert.ok(!whole(run, byId(9133)), 'the split stone stood again');
+  assert.equal(run.world.cells.burning.length, 0);
+});
+
+test('a tree that burned stays burnt: kept by the save with its fall', () => {
+  const run = yard();
+  tool(run, 9101, 'fire');
+  play(run, 420);
+  assert.ok(run.world.charred.includes(9101));
+  const kept = keep(run);
+  assert.ok(kept.charred.includes(9101));
+  const loaded = yard();
+  restore(loaded, kept);
+  assert.ok(loaded.world.charred.includes(9101));
+});
+
+test('every hurt from a thing comes at least 30 ticks after that thing first showed itself', () => {
+  const run = yard();
+  run.hero.hearts = run.hero.maxHearts = 99;
+  const gourd = byId(9140);
+  place(run, gourd.x, gourd.z + 1.6);
+  const events = [...tool(run, 9140, 'sword'), ...play(run, 200)];
+  const perils = events.filter(e => e.type === 'peril');
+  assert.ok(perils.length);
+  for (const p of perils) assert.ok(p.since !== null);
+  // Standing in grass he lit himself: no hurt before the fire has shown itself for 30 ticks.
+  const own = yard();
+  own.hero.hearts = own.hero.maxHearts = 99;
+  place(own, 17, -10);
+  lightAt(own, 17, -10);
+  const first = play(own, 29);
+  assert.ok(!first.some(e => e.type === 'hurt'));
+  assert.ok(play(own, 40).some(e => e.type === 'hurt'));
 });

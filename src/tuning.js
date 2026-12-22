@@ -119,7 +119,9 @@ export const TUNING = {
     cannon: { fuse: 40, speed: 30, range: 40, r: 2, hearts: 2, foe: 40, reload: 300, seat: .9, fly: { up: 13, ahead: 14 } },
     crystal: { warm: 600, glow: 3600, call: 14 }, smoke: { recede: 180 }, ring: 9,
     // The hit-stop when the hero breaks a thing, in ticks: a small thing, and one that falls or lasts.
-    freeze: [2, 5]
+    freeze: [2, 5],
+    // A thing of the world hurts the hero only this long after it first showed itself (spec falls).
+    warning: 30
   },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },
   meadow: { heartChance: .33 },
