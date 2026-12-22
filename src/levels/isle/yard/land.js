@@ -63,7 +63,9 @@ export const LIFTS = {
 
 export const FIXED = [
   ...STAIR,
-  deck(9010, -30, -14, 7, 20, LOWER),                         // the lower deck
+  deck(9010, -30, -14, 7, 20, LOWER),                         // the lower deck, on two posts
+  deck(9015, -15.2, -14.6, 7.6, 8.2, LOWER - .6, LOWER - .6 - GROUND),
+  deck(9016, -29.4, -28.8, 18.8, 19.4, LOWER - .6, LOWER - .6 - GROUND),
   deck(9011, -27, -18, 10, 18, 10),                           // the upper deck, over the lower one
   { id: 9012, x0: TOWER.x - TOWER.half, x1: TOWER.x + TOWER.half, z0: TOWER.z - TOWER.half, z1: TOWER.z + TOWER.half,
     top: TOWER.top, low: GROUND },                           // the tower
