@@ -69,7 +69,10 @@ export function createCamera() {
       glide = ease(glide, h.cloak > 0 ? 1 : 0, 6, dt);                // settles in about half a second
       // Leaving an edge high over the land the eye goes with him at once: easing in would let it sink under him first.
       aloft = h.cloak > 0 || h.cloak !== undefined && y - foot > 2.5 ? 1 : ease(aloft, 0, 6, dt);
-      pivot.y = ease(pivot.y, foot + (y - foot) * (.2 + .8 * aloft) + EYE * tall + spread * .1, 7 + aloft * 9, dt);
+      // In a fall the eye keeps up with him, so he never slips out below.
+      // The lead is what the easing would lag at that speed: the eye stays level with him at any speed of fall.
+      const follow = 7 + aloft * 18, lead = aloft * Math.min(0, h.vy) / follow;
+      pivot.y = ease(pivot.y, foot + (y - foot) * (.2 + .8 * aloft) + EYE * tall + spread * .1 + lead, follow, dt);
       // The eye leans into a glider's turn, a little; never with reduced motion.
       const heading = Math.atan2(h.fx, h.fz), turning = turnAt === null || !(dt > 0) ? 0 : wrap(heading - turnAt) / dt;
       turnAt = heading;

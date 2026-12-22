@@ -24,7 +24,10 @@ export function makeTrails() {
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
-  mesh.visible = false;
+  // Always 'visible' with nothing to draw while idle: the loading warm-up compiles its shader, so the first glide
+  // never waits for it, and an empty draw range costs no draw.
+  const hide = on => geometry.setDrawRange(0, on ? Infinity : 0);
+  hide(false);
   // The way each corner went: newest first.
   const ways = [[], []];
   let shown = 0, spacing = 0;
@@ -36,13 +39,13 @@ export function makeTrails() {
     mesh,
     /** tips: the two corners now; strength: 0 to 1 (an open cloak at speed); dt: seconds of this picture. */
     /** Forgets the way, as the hero is put somewhere else. */
-    reset() { ways[0].length = ways[1].length = 0; shown = 0; mesh.visible = false; },
+    reset() { ways[0].length = ways[1].length = 0; shown = 0; hide(false); },
     update(tips, strength, dt) {
       // A corner that jumped (a retry, a return from the sea) starts a new way instead of drawing across the map.
       if (ways[0].length && ways[0][0].distanceToSquared(tips[0]) > 4) this.reset();
       shown += (strength - shown) * (1 - Math.exp(-(dt || 0) * 5));
       if (shown < .01 && strength === 0) {
-        mesh.visible = false;
+        hide(false);
         ways[0].length = ways[1].length = 0;
         return;
       }
@@ -79,7 +82,7 @@ export function makeTrails() {
       geometry.attributes.position.needsUpdate = true;
       geometry.attributes.fade.needsUpdate = true;
       amount.value = shown;
-      mesh.visible = true;
+      hide(true);
     },
     dispose() { geometry.dispose(); mesh.material.dispose(); }
   };

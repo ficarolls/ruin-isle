@@ -8,7 +8,7 @@ import { GROUND, HEARTH, POOL, SEA, WARM, moving, movingAt } from '../../../leve
 import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
-import { BOUNDS, WALL, partGeometry, shapeGeometry } from './shapes.js';
+import { BOUNDS, WALL, partGeometry, seaGeometry, shapeGeometry } from './shapes.js';
 import { mood } from './mood.js';
 import { camera } from './camera.js';
 import { makeWind } from './wind.js';
@@ -67,6 +67,10 @@ export async function build(kit, _files, breathe) {
   const { renderer, toon, shared } = kit;
   const group = new THREE.Group();
   const sky = makeSky(renderer, mood, kit.phone), sea = makeSea();
+  // The meadow's sea is a ring whose triangles all meet at one point: seen straight along the line through that point,
+  // a software rasteriser (SwiftShader) draws the meeting as a 1 px seam over everything. The isle's sea is a plain grid.
+  sea.geometry.dispose();
+  sea.geometry = seaGeometry();
   sea.position.set(0, SEA, -90);
   group.add(sky.dome, sea);
   await breathe();

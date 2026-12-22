@@ -75,6 +75,9 @@ export function shapeGeometry(shape, tints) {
   return geometryOf(shape, tints);
 }
 
+/** The sea: a plain grid of 2.4 km, where no more than six triangles share a corner (see the stage). */
+export const seaGeometry = () => new THREE.PlaneGeometry(2400, 2400, 48, 48).rotateX(-Math.PI / 2);
+
 /** Where a part lies, for a picture's bounds: its middle and its reach. */
 export const BOUNDS = {
   yard: { x: 0, z: 0, r: 70 },

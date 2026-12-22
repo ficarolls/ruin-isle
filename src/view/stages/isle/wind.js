@@ -55,7 +55,8 @@ void main() { gl_FragColor = vec4(vec3(.92, .96, 1.) * vAlpha * (1. - abs(vAcros
   const mesh = new THREE.Mesh(quad, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
-  mesh.visible = false;
+  // Kept 'visible' with nothing to draw while still, so the loading warm-up compiles it (see view/trails.js).
+  quad.instanceCount = 0;
   const group = new THREE.Group();
   group.add(mesh);
   let amount = 0;
@@ -67,8 +68,8 @@ void main() { gl_FragColor = vec4(vec3(.92, .96, 1.) * vAlpha * (1. - abs(vAcros
       // Strongest in the glide; a long fall shows it too, a jump does not.
       const want = h.state === 'fallen' || h.vy > 0 ? 0 : h.cloak ? Math.min(1, (speed - 4) / 3) : Math.min(1, Math.max(0, (-h.vy - 12) / 14));
       amount += (Math.max(0, want) - amount) * (1 - Math.exp(-(dt || 0) * 4));
-      mesh.visible = amount > .01;
-      if (!mesh.visible) return;
+      quad.instanceCount = amount > .01 ? COUNT : 0;
+      if (!quad.instanceCount) return;
       uniforms.uAmount.value = amount * .32;
       uniforms.uSpeed.value = speed;
       uniforms.uHero.value.copy(hero);

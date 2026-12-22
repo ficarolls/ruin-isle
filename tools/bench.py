@@ -188,7 +188,8 @@ def run_browser(playwright, url, device, flags, result):
             page.route('**/isle-*.png', lambda route: (time.sleep(4), route.continue_()))
         elif ROUTE['stream'] == 'fail':
             page.route('**/isle-*.png', lambda route: route.abort())
-        page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']), wait_until='commit')
+        page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']) + ('&why' if ROUTE.get('why') else ''),
+                  wait_until='commit')
         page.wait_for_function("window.__speed?.state === 'ready'", timeout=60000)
         page.get_by_role('button', name='Measure speed', exact=True).click()
         page.wait_for_function("window.__speed?.state === 'done'", polling=500, timeout=DEVICE_TIMEOUT * 1000)
@@ -332,8 +333,10 @@ def main():
                              'border: the glide from the yard\'s tower to the Hearth, over the border of two parts')
     parser.add_argument('--stream', choices=('cold', 'slow', 'fail'), default='cold',
                         help='the files the isle streams: cold (fresh, as fast as they come), slow (4 s late), fail (refused)')
+    parser.add_argument('--why', action='store_true', help='also say why pictures were missed (as /?lab=bench&why)')
     args = parser.parse_args()
     ROUTE['name'] = args.route
+    ROUTE['why'] = args.why
     ROUTE['stream'] = args.stream
     remote = os.environ.get('RUIN_BENCH_REMOTE') == '1'
     devices = json.loads(DEVICES.read_text(encoding='utf-8'))
