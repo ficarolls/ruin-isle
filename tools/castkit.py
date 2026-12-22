@@ -328,6 +328,9 @@ class Figure:
                     if b.parent is None:
                         self.pose[b.name].location = basis.translation
                         self.pose[b.name].keyframe_insert('location', frame=f)
+                    if b.name in getattr(self, 'scaled', ()):
+                        self.pose[b.name].scale = basis.to_scale()
+                        self.pose[b.name].keyframe_insert('scale', frame=f)
             action.use_fake_user = True
         self.rig.animation_data.action = None
         for pb in self.pose:
@@ -346,7 +349,8 @@ class Figure:
                 # A small foe's fingers stay as they are: their turns would weigh more than its body.
                 return not name.endswith(('_End', '4')) and (fingers or not any(f in name for f in (*FINGERS, 'Thumb')))
             keep = [c for c in animation['channels'] if c['target']['path'] == 'rotation' and moving(gltf['nodes'][c['target']['node']]['name'])
-                    or c['target']['path'] == 'translation' and gltf['nodes'][c['target']['node']]['name'] in (M + 'Hips', 'Root')]
+                    or c['target']['path'] == 'translation' and gltf['nodes'][c['target']['node']]['name'] in (M + 'Hips', 'Root')
+                    or c['target']['path'] == 'scale' and gltf['nodes'][c['target']['node']]['name'] in getattr(self, 'scaled', ())]
             used = sorted({c['sampler'] for c in keep})
             animation['samplers'] = [animation['samplers'][i] for i in used]
             for c in keep:
@@ -567,19 +571,22 @@ class Rigged(Figure):
         heat_skin(body, self.rig)
         for pb in self.pose:
             pb.rotation_mode = 'QUATERNION'
-        self.legs, self.goals, self.made, self.table, self.last = False, {}, [], {}, {}
+        self.legs, self.goals, self.made, self.table, self.last, self.scaled = False, {}, [], {}, {}, set()
         self.rig.animation_data_create()
         import builtins
         builtins.FIG = self
 
-    def key(self, frame, turns=None, at=(0, 0, 0)):
-        """turns: {bone: (about x, about y, about z)} in degrees about the WORLD axes through the bone's head, parents
+    def key(self, frame, turns=None, at=(0, 0, 0), scales=None):
+        """scales: {bone: (across, along the bone, across)} grow a bone and all below it. turns: {bone: (about x, about y, about z)} in degrees about the WORLD axes through the bone's head, parents
         first: x is ahead (a turn about it rolls to the side), y to his left (+ tips the front down), z up (+ turns
         to his left). at: where the root moves."""
         for pb in self.pose:
-            pb.rotation_quaternion, pb.location = Quaternion(), Vector()
+            pb.rotation_quaternion, pb.location, pb.scale = Quaternion(), Vector(), Vector((1, 1, 1))
         root = self.pose[self.bones[0].name]
         root.location = Vector(at)
+        for name, size in (scales or {}).items():
+            self.pose[name].scale = Vector(size)
+            self.scaled.add(name)
         bpy.context.view_layer.update()
         turns = turns or {}
         for b in self.bones:                              # made parents first
@@ -598,6 +605,8 @@ class Rigged(Figure):
             self.last[pb.name] = q
             pb.rotation_quaternion = q
             pb.keyframe_insert('rotation_quaternion', frame=frame)
+            if pb.name in self.scaled:
+                pb.keyframe_insert('scale', frame=frame)
         root.keyframe_insert('location', frame=frame)
 
     def guard(self, floor=.01):

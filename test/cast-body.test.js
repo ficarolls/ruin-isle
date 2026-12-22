@@ -11,9 +11,9 @@ const CAST = {
   orrin: { kind: 'person', clips: ['Idle', 'Talk', 'Laugh', 'Welcome', 'Teach', 'Spark'], props: ['OrrinSword'], tall: [1.7, 1.9] },
   nib: { kind: 'person', clips: ['Idle', 'Hide', 'Peek', 'Wave', 'Run'], eyes: true, tall: [.8, 1.1] },
   slasher: { kind: 'small', clips: ['Idle', 'Walk', 'Slash', 'Bash', 'Hurt', 'Thrown', 'Death'], props: ['SlasherSickle'], tall: [1.7, 2.1], blows: ['Slash', 'Bash'] },
-  flick: { kind: 'person', clips: ['Idle', 'Laugh', 'Angry', 'Scared', 'Sad', 'Proud'], tall: [.08, .2], rig: 'own' }
+  flick: { kind: 'flick', bodies: 2, materials: 2, clips: ['Idle', 'Laugh', 'Angry', 'Scared', 'Sad', 'Proud'], tall: [.08, .2], rig: 'own' }
 };
-const LIMITS = { person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };
+const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };
 
 /** A file without its picture: Node has nothing to decode one with. */
 async function load(name) {
@@ -35,7 +35,7 @@ const credits = await readFile(new URL('../CREDITS.md', import.meta.url), 'utf8'
 for (const [name, want] of Object.entries(CAST)) {
   const gltf = await load(name), root = gltf.scene, limit = LIMITS[want.kind];
 
-  test(`${name}: light enough, one skinned body, one material`, async () => {
+  test(`${name}: light enough, its skinned bodies and materials as few as it needs`, async () => {
     const bytes = (await stat(new URL(`../public/${name}.glb`, import.meta.url))).size;
     let triangles = 0, bodies = 0;
     const materials = new Set();
@@ -48,8 +48,8 @@ for (const [name, want] of Object.entries(CAST)) {
     console.log(`${name}.glb: ${(bytes / 1e3).toFixed(0)} KB, ${triangles} triangles`);
     assert.ok(bytes <= limit.bytes, `${bytes} bytes`);
     assert.ok(triangles <= limit.triangles, `${triangles} triangles`);
-    assert.equal(bodies, 1);
-    assert.equal(materials.size, 1);
+    assert.equal(bodies, want.bodies ?? 1);
+    assert.equal(materials.size, want.materials ?? 1);
   });
 
   test(`${name}: every motion its rules name, its props, its height`, () => {

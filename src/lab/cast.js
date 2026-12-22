@@ -37,19 +37,59 @@ float lilac = smoothstep(.04, .14, diffuseColor.b - diffuseColor.g);
 glow += vEyes * lilac * vec3(.55, .3, 1.) * .5;
 `
 };
-// Flick is fire: he lights himself, and the tips of his quiff and tail (`_flame`) lick upward.
+// Flick is fire, unlit by the sun: white-gold at his heart (`_heat` 1), deep orange at his ends, a slow swirl along his
+// bands, tips (`_flame`) that lick upward; his face's own pieces (`_heat` -1) keep the light of the world.
+// uCool (Sad) cools his edges toward blue.
 const GLOW_FLAME = {
-  head: 'varying float vFlame;\n',
-  vertexHead: 'attribute float _flame;\n',
-  vertex: `vFlame = _flame;
-transformed += vec3(sin(uTime * 9. + position.z * 40.) * .012, cos(uTime * 7. + position.z * 31.) * .012, abs(sin(uTime * 6. + position.x * 50.)) * .02) * _flame;
+  head: 'varying float vFlame; varying float vHeat; uniform float uCool;\n',
+  vertexHead: 'attribute float _flame; attribute float _heat;\n',
+  vertex: `vFlame = _flame; vHeat = _heat;
+transformed += vec3(sin(uTime * 9. + position.y * 40.) * .012, abs(sin(uTime * 6. + position.x * 50.)) * .03 + .01, cos(uTime * 7. + position.y * 31.) * .012) * _flame;
 `,
-  albedo: `
-glow += diffuseColor.rgb * (.55 + .25 * vFlame) + vec3(.25, .12, .0) * vFlame;
+  after: `
+if (vHeat >= 0.) {
+  float h = vHeat, band = .5 + .5 * sin(vAt.y * 26. - uTime * 2.2 + dot(diffuseColor.rgb, vec3(6.)));
+  vec3 deep = vec3(1., .32, .04), gold = vec3(1., .72, .22), core = vec3(1., .96, .78);
+  vec3 c = mix(deep, gold, smoothstep(.0, .45, h));
+  c = mix(c, core, smoothstep(.5, .95, h));
+  c *= (1.25 + .9 * h) * (.82 + .18 * band) * (.85 + .3 * dot(diffuseColor.rgb, vec3(.3, .59, .11)));
+  c = mix(c, vec3(.35, .6, 1.4) * (1.1 + h), uCool * (1. - smoothstep(.35, .8, h)));
+  outgoingLight = c;
+} else {
+  outgoingLight = outgoingLight * .6 + diffuseColor.rgb * .55;
+}
 `
 };
+// His aura: the body a little larger, added on top: bright at the rim, gone where it faces us, licking upward; and
+// three sparks (`_spark`) that rise from him, fade and start again.
+function auraMaterial(uniforms) {
+  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff });
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uTime: shared.uTime, uCool: uniforms.uCool });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute float _flame; attribute float _spark; uniform float uTime; varying float vRim; varying float vSpark; varying float vUp;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+float life = fract(uTime * .45 + _spark);
+vSpark = _spark > 0. ? 1. - life : -1.;
+if (_spark > 0.) transformed += vec3(sin(_spark * 40. + uTime) * .05 * life, life * .55, cos(_spark * 30.) * .05 * life);
+transformed += vec3(0., abs(sin(uTime * 5. + position.x * 40.)) * .03 * _flame, 0.);
+vUp = position.y;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+vec3 wn = normalize(normalMatrix * objectNormal);
+vRim = 1. - abs(dot(wn, normalize(-mvPosition.xyz)));`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uCool; varying float vRim; varying float vSpark; varying float vUp;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
+float flick = .8 + .2 * sin(uTime * 11. + vUp * 30.);
+vec3 hot = mix(vec3(1., .45, .08), vec3(.4, .6, 1.2), uCool);
+vec4 diffuseColor = vSpark >= 0. ? vec4(vec3(1., .8, .4) * 2.2 * vSpark, 1.) : vec4(hot * pow(vRim, 2.2) * 1.4 * flick, 1.);`);
+  };
+  material.customProgramCacheKey = () => 'flick-aura';
+  return material;
+}
 // The lantern's pane is lit from inside while Flick is home.
-const GLOW_PANE = { albedo: 'glow += vec3(1.2, .78, .32);\n' };
+const GLOW_PANE = { albedo: 'glow += vec3(1.6, 1., .4) * (1. + .45 * sin(uTime * 2.4) + .08 * sin(uTime * 13.));\n' };
 const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME };
 
 const loader = new GLTFLoader(), files = new Map();
@@ -60,11 +100,12 @@ export async function makeCast(name, { plain = false } = {}) {
   const gltf = await load(name), info = CAST[name];
   const { clone } = await import('three/addons/utils/SkeletonUtils.js');
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group();
-  const uniforms = { uSick: { value: 1 } };
+  const uniforms = { uSick: { value: 1 }, uCool: { value: 0 } };
   model.traverse(o => {
     if (!o.isMesh) return;
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
     const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : marked ? GLOWS[info.glow] ?? {} : {};
+    if (o.material.name === 'Aura') { o.material = auraMaterial(uniforms); o.castShadow = false; o.frustumCulled = false; return; }
     o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...glow });
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
@@ -108,7 +149,7 @@ function borrowLight(view) {
 }
 
 /** Stands `model` `ahead` metres in front of the camera, turned `turn` degrees from facing it, at `share` of `clip`. */
-export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1 } = {}) {
+export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open' } = {}) {
   const scene = game.view.scene, run = game.run, yaw = game.rig.yaw;
   if (shown) scene.remove(shown.group);
   borrowLight(game.view);
@@ -116,6 +157,7 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
   shown.pose(clip ?? CAST[model].rest, share);
   for (const o of shown.props) o.visible = o.name === prop || column && o.name === 'WatcherColumn';
   shown.uniforms.uSick.value = sick;
+  shown.uniforms.uCool.value = shown.extras[model]?.cool?.[clip] ?? 0;
   if (inside) {
     // A model in the lantern (Flick): it sits on the lantern's seat, 8.5 cm tall, looking out of the door.
     const lantern = await makeCast(inside);
@@ -124,7 +166,7 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
     shown.spin.scale.setScalar(CAST[model].tall * fit);
     seat.add(shown.group);
     shown.group.rotation.y = Math.PI / 2;
-    lantern.pose('DoorOpen', .999);                     // the door stands open: he leans out of it
+    lantern.pose('DoorOpen', door === 'open' ? .999 : 0);    // open, he leans out of the door; shut, his light shows
     lantern.inner = shown;
     shown = lantern;
   }
@@ -133,6 +175,12 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
   shown.group.rotation.y = Math.atan2(-ax, -az) + turn * Math.PI / 180;
   shown.group.scale.setScalar(zoom);                    // a close-up seen as if from far: the size it has on a screen
   scene.add(shown.group);
+  // Flick lights the inside of his lantern and what stands near it: the game's one warm fire light, put on him.
+  if (shown.inner) {
+    shown.group.updateMatrixWorld(true);
+    const at = shown.inner.group.getWorldPosition(new THREE.Vector3());
+    shared.uFire.value.set(at.x, at.y, at.z, door === 'open' ? .9 : .5);
+  }
   game.advance(0);
   return { clips: shown.clips, extras: shown.extras, at: shown.group.position.toArray() };
 }

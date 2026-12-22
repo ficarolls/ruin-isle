@@ -1,5 +1,5 @@
-"""Builds public/flick.glb: Flick, the little flame who lives in Tavi's lantern, our own Tripo body with a face, bones
-and moods made here.
+"""Builds public/flick.glb: Flick, the little flame who lives in Tavi's lantern, our own Tripo body with a face, bones,
+light and moods made here.
 
 Runs inside Blender 5.1, without a window:
 
@@ -9,13 +9,17 @@ Runs inside Blender 5.1, without a window:
   views of the accepted picture, with eyes and brows but no mouth, not rigged), exported as GLB and decoded from
   Meshopt first: npx @gltf-transform/cli copy flick.meshopt.glb flick-model.glb
 
-He must read inside a lantern 8 cm high on a phone, so his face is made big and simple here: two round dark eyes
-with a spark of light, two chunky brows on their own bones, a mouth that opens (`Jaw`) and whose corners lift and
-drop (`MouthL`, `MouthR`). Bones: Root (moves him), Tail, Body, Head, Quiff, Beard, the brows and mouth, and two arms
-with hands. `_flame` marks the tips of his quiff and tail (1) against his face and hands (0), for the game's flicker.
-Clips: Idle and his five moods, as in the picture: Laugh, Angry (he points), Scared (squashed, arms up), Sad (small,
-drooping: the game also cools his colour) and Proud (big, fists up). Sad and Proud also say, in the scene's extras
-`flick.size`, how much the game scales him for them.
+He is fire, and must read inside a lantern on a phone. What the file holds, for the game:
+- `FlickBody`, skinned: his melted Tripo body and a face made big: round dark eyes with a gleam always to the upper
+  left, brows as thick tongues of flame on their own bones, a mouth that opens wide (`Jaw`) and whose corners lift
+  and drop (`MouthL`, `MouthR`). `_heat`: 1 in the white-gold heart of his chest and face, 0 at the ends of his
+  quiff, beard, hands and tail, -1 on the face's own pieces (they are not fire). `_flame`: 1 at the tips that lick.
+- `FlickAura`, skinned on the same bones, material `Aura`: his body a little larger, for an additive rim that fades
+  outward and licks upward, and three sparks (`_spark` 0..1 is each spark's own moment) that leave him and rise.
+- Bones: Root (moves and sizes him), Tail, Body, Head, Quiff, Beard, the brows and mouth, two arms with hands. The
+  moods are whole bodies, told apart by their outline alone: Laugh (thrown back), Angry (a shout: stretched tall,
+  pointing), Scared (flattened to a puddle with two eyes), Sad (curled up and small; the game cools his edges to blue:
+  extras `flick.cool`), Proud (three times as big, blazing). Root and Body carry scale in these clips.
 """
 import math
 import sys
@@ -24,7 +28,7 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from castkit import Rigged  # noqa: E402
@@ -32,33 +36,35 @@ from castkit import Rigged  # noqa: E402
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 
 # The face, in his own units (1 tall, looking down +X), from the Tripo body: the face plane stands at x = .14.
-EYE_Z, EYE_Y, BROW_Z, MOUTH_Z, FACE_X = .625, .048, .672, .58, .142
+EYE_Z, EYE_Y, BROW_Z, MOUTH_Z, FACE_X = .625, .052, .682, .572, .142
+EYE_R, MOUTH_W = .03 * 1.35, .13 * 1.5
 BONES = [
     ('Root', (0, 0, .0), (0, 0, .2), None),
     ('Tail', (0, 0, .22), (-.02, 0, .04), 'Root'),
     ('Body', (0, 0, .22), (0, 0, .48), 'Root'),
     ('Head', (0, 0, .48), (0, 0, .78), 'Body'),
     ('Quiff', (-.04, 0, .78), (-.08, 0, 1.0), 'Head'),
-    ('Beard', (.1, 0, .56), (.17, 0, .44), 'Head'),
+    ('Beard', (.1, 0, .54), (.17, 0, .44), 'Head'),
     ('BrowL', (.06, EYE_Y, BROW_Z), (.16, EYE_Y, BROW_Z), 'Head'),
     ('BrowR', (.06, -EYE_Y, BROW_Z), (.16, -EYE_Y, BROW_Z), 'Head'),
-    ('Jaw', (.08, 0, MOUTH_Z + .01), (.16, 0, MOUTH_Z - .01), 'Head'),
-    ('MouthL', (.15, 0, MOUTH_Z), (.15, .05, MOUTH_Z), 'Head'),
-    ('MouthR', (.15, 0, MOUTH_Z), (.15, -.05, MOUTH_Z), 'Head'),
+    ('Jaw', (.06, 0, MOUTH_Z + .015), (.16, 0, MOUTH_Z - .01), 'Head'),
+    ('MouthL', (.15, 0, MOUTH_Z), (.15, MOUTH_W / 2, MOUTH_Z), 'Head'),
+    ('MouthR', (.15, 0, MOUTH_Z), (.15, -MOUTH_W / 2, MOUTH_Z), 'Head'),
     ('ArmL', (0, .12, .46), (0, .26, .42), 'Body'),
     ('HandL', (0, .26, .42), (0, .36, .42), 'ArmL'),
     ('ArmR', (0, -.12, .46), (0, -.26, .42), 'Body'),
     ('HandR', (0, -.26, .42), (0, -.36, .42), 'ArmR'),
 ]
 FACE_BONES = {'BrowL', 'BrowR', 'Jaw', 'MouthL', 'MouthR'}
+HEART = Vector((.06, 0, .52))                      # the white-gold middle of him
 
 
 def paint_spots(fig):
-    """Three small spots of colour for the face, in a corner of his texture nothing else uses."""
+    """Small spots of colour for the face, in a corner of his texture nothing else uses."""
     image = fig.texture()
     w, h = image.size
     pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
-    spots = {'eye': (.11, .05, .03), 'shine': (1, .97, .85), 'brow': (.42, .17, .05), 'mouth': (.33, .07, .04), 'tongue': (.85, .33, .22)}
+    spots = {'eye': (.09, .035, .02), 'shine': (1, .98, .9), 'brow': (.62, .22, .03), 'mouth': (.28, .05, .03), 'tongue': (.95, .4, .25)}
     at = {}
     for i, (name, rgb) in enumerate(spots.items()):
         pixels[:6, i * 8:i * 8 + 6, :3] = rgb
@@ -68,14 +74,31 @@ def paint_spots(fig):
     return at
 
 
+def tongue(bm, root, side, length=.085, thick=.022, rise=.01, n=8, m=8):
+    """A brow as a tongue of flame: thick at the inner end, thinning to a point that curls up at the outer end."""
+    rings = []
+    for i in range(n + 1):
+        t = i / n
+        centre = root + Vector((0, side * length * t, rise * t * t))
+        r = thick * (1 - .85 * t) * (1 if t > .1 else .7 + 3 * t)
+        rings.append([bm.verts.new(centre + Vector((math.cos(a) * r * .6, 0, math.sin(a) * r)))
+                      for a in (2 * math.pi * k / m for k in range(m))])
+    for a_, b_ in zip(rings, rings[1:]):
+        for k in range(m):
+            bm.faces.new((a_[k], a_[(k + 1) % m], b_[(k + 1) % m], b_[k]))
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
+
+
 def face(fig):
-    """Eyes, brows and mouth as their own small shapes, joined into the body and tied to their bones."""
+    """Eyes, brows and mouth as their own shapes, joined into the body and tied to their bones."""
     spots = paint_spots(fig)
-    pieces = []                                          # (bmesh, bone weights for every point)
+    uv_name = fig.body.data.uv_layers.active.name
+    pieces = []
 
     def shape(make, colour, weigh):
         bm = bmesh.new()
-        uv = bm.loops.layers.uv.new(fig.body.data.uv_layers.active.name)
+        uv = bm.loops.layers.uv.new(uv_name)
         make(bm)
         for f in bm.faces:
             for loop in f.loops:
@@ -84,51 +107,52 @@ def face(fig):
 
     for side in (1, -1):
         def eye(bm, side=side):
-            made = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=.03)
-            bmesh.ops.scale(bm, vec=(.45, .85, 1.15), verts=made['verts'])
-            bmesh.ops.translate(bm, vec=(FACE_X + .006, side * EYE_Y, EYE_Z), verts=made['verts'])
+            made = bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=EYE_R)
+            bmesh.ops.scale(bm, vec=(.42, .82, 1.12), verts=made['verts'])
+            bmesh.ops.translate(bm, vec=(FACE_X + .004, side * EYE_Y, EYE_Z), verts=made['verts'])
         shape(eye, 'eye', lambda p: {'Head': 1})
 
         def shine(bm, side=side):
-            made = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=.008)
-            bmesh.ops.translate(bm, vec=(FACE_X + .02, side * EYE_Y + .008, EYE_Z + .012), verts=made['verts'])
+            # The gleam sits to the upper left as we look at him, in both eyes alike.
+            made = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=.011)
+            bmesh.ops.translate(bm, vec=(FACE_X + .021, side * EYE_Y - .013, EYE_Z + .017), verts=made['verts'])
         shape(shine, 'shine', lambda p: {'Head': 1})
 
         def brow(bm, side=side):
-            made = bmesh.ops.create_cube(bm, size=1)
-            bmesh.ops.scale(bm, vec=(.022, .068, .02), verts=made['verts'])
-            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=.007,
-                            segments=2, affect='EDGES')
-            bmesh.ops.translate(bm, vec=(FACE_X + .008, side * EYE_Y, BROW_Z), verts=bm.verts)
+            tongue(bm, Vector((FACE_X + .01, side * (EYE_Y - .04), BROW_Z)), side)
         shape(brow, 'brow', lambda p, side=side: {'BrowL' if side > 0 else 'BrowR': 1})
 
     def mouth(bm):
-        # A soft lens: the top lip row fixed to the head, the bottom row to the jaw, the corners to their bones.
+        # A deep lens: the top lip row fixed to the head, the bottom row to the jaw, the corners to their bones.
         top, bottom = [], []
-        n = 10
+        n = 12
         for i in range(n + 1):
             t = i / n
-            y = (t - .5) * .13
-            curve = .02 * math.sin(math.pi * t)
-            top.append(bm.verts.new((FACE_X + .012, y, MOUTH_Z + .002)))
+            y = (t - .5) * MOUTH_W
+            curve = .03 * math.sin(math.pi * t)
+            top.append(bm.verts.new((FACE_X + .012, y, MOUTH_Z + .004 * math.sin(math.pi * t))))
             bottom.append(bm.verts.new((FACE_X + .012, y, MOUTH_Z - curve)))
         for i in range(n):
             bm.faces.new((top[i], top[i + 1], bottom[i + 1], bottom[i]))
-        bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=.008)
+        bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=.01)
 
-    def mouth_weights(p):
+    def lips(p):
         side = 'MouthL' if p.y > 0 else 'MouthR'
-        out = min(1, abs(p.y) / .065) ** 2
-        low = p.z < MOUTH_Z - .001
+        out = min(1, abs(p.y) / (MOUTH_W / 2)) ** 2
         w = {side: out}
-        if low:
+        if p.z < MOUTH_Z - .002:
             w['Jaw'] = 1 - out * .5
         else:
             w['Head'] = 1 - out
         return w
-    shape(mouth, 'mouth', mouth_weights)
+    shape(mouth, 'mouth', lips)
 
-    # Join every piece into the body, then set the pieces' weights by hand.
+    def tongue_in(bm):
+        made = bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=.03)
+        bmesh.ops.scale(bm, vec=(.4, 1.3, .5), verts=made['verts'])
+        bmesh.ops.translate(bm, vec=(FACE_X + .006, 0, MOUTH_Z - .02), verts=made['verts'])
+    shape(tongue_in, 'tongue', lambda p: {'Jaw': 1})
+
     body = fig.body
     count = len(body.data.vertices)
     objects = []
@@ -141,7 +165,6 @@ def face(fig):
         mesh.materials.append(body.data.materials[0])      # so the join adds no empty slot
         o = bpy.data.objects.new('FlickFace', mesh)
         fig.scene.collection.objects.link(o)
-        o['weigh'] = len(objects)
         objects.append((o, weigh))
     bpy.ops.object.select_all(action='DESELECT')
     ranges, start = [], count
@@ -165,21 +188,65 @@ def face(fig):
     return count
 
 
-def flame_marks(fig, face_from):
-    """`_flame`: 1 at the tips of his quiff and tail, 0 on his face, hands and the face's own pieces."""
+def heat_marks(fig, face_from):
+    """`_heat` from his white-gold heart out to the ends of him; `_flame` at the tips that lick."""
     body = fig.body
     names = {g.index: g.name for g in body.vertex_groups}
-    mark = body.data.attributes.new('_flame', 'FLOAT', 'POINT')
+    heat = body.data.attributes.new('_heat', 'FLOAT', 'POINT')
+    flame = body.data.attributes.new('_flame', 'FLOAT', 'POINT')
     for v in body.data.vertices:
         p = body.matrix_world @ v.co
         w = {names[e.group]: e.weight for e in v.groups}
-        tip = max(0, (p.z - .82) / .18) * (w.get('Quiff', 0) + w.get('Head', 0)) + max(0, (.2 - p.z) / .2) * (w.get('Tail', 0) + w.get('Root', 0))
-        mark.data[v.index].value = 0 if v.index >= face_from else min(1, tip)
+        if v.index >= face_from:
+            heat.data[v.index].value, flame.data[v.index].value = -1, 0
+            continue
+        far = (p - HEART)
+        far.y *= .8
+        h = max(0, 1 - far.length / .42)
+        heat.data[v.index].value = h ** .8
+        tip = max(0, (p.z - .8) / .2) * (w.get('Quiff', 0) + w.get('Head', 0)) + max(0, (.22 - p.z) / .22) * (w.get('Tail', 0) + w.get('Root', 0))
+        tip += max(0, abs(p.y) - .28) / .08 * (w.get('HandL', 0) + w.get('HandR', 0)) * .4
+        flame.data[v.index].value = min(1, tip)
 
 
-fig = Rigged(SOURCE, 'Flick', triangles=4600, bones=BONES, melted=4600)
-# The heat skin must not move his face pieces nor give the body to the face's bones.
-for name in FACE_BONES:
+def aura(fig, face_from):
+    """A copy of his body, a little larger, for the additive rim; and three sparks."""
+    body = fig.body
+    copy = body.copy()
+    copy.data = body.data.copy()
+    fig.scene.collection.objects.link(copy)
+    copy.name = copy.data.name = 'FlickAura'
+    bm = bmesh.new()
+    bm.from_mesh(copy.data)
+    bm.verts.ensure_lookup_table()
+    gone = [v for v in bm.verts if v.index >= face_from]
+    bmesh.ops.delete(bm, geom=gone, context='VERTS')
+    bmesh.ops.dissolve_limit(bm, angle_limit=.35, verts=bm.verts, edges=bm.edges)   # a rim needs no detail
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    for v in bm.verts:
+        v.co += v.normal * .022
+    # Three sparks: small diamonds at his chest; the shader lifts each in its own time.
+    deform = bm.verts.layers.deform.verify()
+    body_group = copy.vertex_groups['Body'].index
+    spark_layer = bm.verts.layers.float.get('_spark') or bm.verts.layers.float.new('_spark')
+    for phase, at in ((.1, (.05, .1, .55)), (.45, (.02, -.12, .6)), (.8, (-.02, .04, .7))):
+        made = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=.016)
+        bmesh.ops.translate(bm, vec=at, verts=made['verts'])
+        for v in made['verts']:
+            v[deform].clear()
+            v[deform][body_group] = 1.0
+            v[spark_layer] = phase
+    bm.to_mesh(copy.data)
+    bm.free()
+    mat = bpy.data.materials.new('Aura')
+    copy.data.materials.clear()
+    copy.data.materials.append(mat)
+    print('AURA', len(copy.data.vertices), 'points')
+    return copy
+
+
+fig = Rigged(SOURCE, 'Flick', triangles=3200, bones=BONES, melted=3200)
+for name in FACE_BONES:                                # the heat skin must not give his body to the face's bones
     group = fig.body.vertex_groups.get(name)
     if group:
         fig.body.vertex_groups.remove(group)
@@ -192,17 +259,20 @@ bpy.ops.object.mode_set(mode='OBJECT')
 for name in FACE_BONES:
     fig.body.vertex_groups.new(name=name)
 face_from = face(fig)
-flame_marks(fig, face_from)
+heat_marks(fig, face_from)
+halo = aura(fig, face_from)
+halo.parent = fig.rig
+halo.modifiers.new('Skin', 'ARMATURE').object = fig.rig
 
 
 def mood(nod=0, lean=0, tip=0, quiff=0, tail=0, beard=0, lift=(0, 0), worry=(0, 0), jaw=0, corners=(0, 0),
-         up=(0, 0), ahead=(0, 0), wrists=(0, 0), at=(0, 0, 0)):
-    """All in degrees. nod: head tips forward; lean: body forward; tip: head leans to his right; quiff: back; tail:
-    swings to his left. Per side (left, right): lift raises a brow, worry lifts its inner end (- frowns it down),
-    corners lift the mouth's corners (- frown), up raises an arm, ahead swings it forward, wrists bend the hand up.
-    jaw opens the mouth; at moves him."""
+         up=(0, 0), ahead=(0, 0), wrists=(0, 0), at=(0, 0, 0), size=(1, 1), body=(1, 1)):
+    """All angles in degrees. nod: head tips forward; lean: body forward (- back); tip: head leans to his right;
+    quiff: back; tail: swings to his left. Per side (left, right): lift raises a brow, worry lifts its inner end
+    (- frowns it down), corners lift the mouth's corners (- frown), up raises an arm, ahead swings it forward, wrists
+    bend the hand up. jaw opens the mouth; at moves him. size: (across, up) of all of him; body: of his body alone."""
     l, r = 1, -1
-    return dict(at=at, turns={
+    return dict(at=at, scales={'Root': (size[0], size[1], size[0]), 'Body': (body[0], body[1], body[0])}, turns={
         'Body': (0, lean, 0), 'Tail': (0, 0, tail), 'Head': (tip, nod, 0), 'Quiff': (0, -quiff, 0), 'Beard': (0, beard, 0),
         'BrowL': (-worry[0] * l, -lift[0], 0), 'BrowR': (-worry[1] * r, -lift[1], 0),
         'Jaw': (0, jaw, 0), 'MouthL': (corners[0] * l, 0, 0), 'MouthR': (corners[1] * r, 0, 0),
@@ -210,46 +280,52 @@ def mood(nod=0, lean=0, tip=0, quiff=0, tail=0, beard=0, lift=(0, 0), worry=(0, 
         'HandL': (wrists[0] * l, 0, 0), 'HandR': (wrists[1] * r, 0, 0)})
 
 
-CALM = dict(up=(-20, -20), corners=(8, 8))
+CALM = dict(up=(-20, -20), corners=(12, 12), worry=(10, 10), lift=(6, 6))
 fig.clip('Idle', 2.4, [
     (0, mood(**CALM)),
-    (.5, mood(**{**CALM, 'up': (-14, -14), 'lean': 3, 'tail': 10, 'quiff': 6, 'at': (0, 0, .01)})),
+    (.5, mood(**{**CALM, 'up': (-14, -14), 'lean': 3, 'tail': 12, 'quiff': 8, 'at': (0, 0, .012), 'body': (.97, 1.04)})),
 ], loop=True)
 
-LAUGH = dict(nod=-14, lift=(14, 14), worry=(4, 4), jaw=34, corners=(28, 28), up=(60, 60), ahead=(20, 20), wrists=(40, 40))
+# Laugh: thrown back, mouth wide open, fists up.
+LAUGH = dict(lean=-14, nod=2, lift=(16, 16), worry=(6, 6), jaw=48, corners=(30, 30), up=(70, 70), ahead=(30, 30), wrists=(50, 50),
+             quiff=20, tail=-10)
 fig.clip('Laugh', 1.0, [
     (0, mood(**LAUGH)),
-    (.25, mood(**{**LAUGH, 'nod': -22, 'jaw': 40, 'at': (0, 0, .03), 'tail': 14, 'up': (74, 74)})),
-    (.5, mood(**{**LAUGH, 'nod': -10, 'jaw': 28, 'at': (0, 0, -.01)})),
-    (.75, mood(**{**LAUGH, 'nod': -22, 'jaw': 40, 'at': (0, 0, .03), 'tail': -14, 'up': (74, 74)})),
+    (.25, mood(**{**LAUGH, 'lean': -32, 'jaw': 54, 'at': (0, 0, .03), 'tail': 16, 'up': (82, 82), 'body': (.96, 1.06)})),
+    (.5, mood(**{**LAUGH, 'lean': -22, 'jaw': 44, 'at': (0, 0, -.01)})),
+    (.75, mood(**{**LAUGH, 'lean': -32, 'jaw': 54, 'at': (0, 0, .03), 'tail': -16, 'up': (82, 82), 'body': (.96, 1.06)})),
 ], loop=True)
 
-ANGRY = dict(nod=10, lean=10, lift=(-8, -8), worry=(-26, -26), jaw=26, corners=(-18, -18), up=(-10, 20), ahead=(0, 70),
-             quiff=-12)
+# Angry is a shout: stretched tall and thin, leaning in, one hand pointing, mouth wide.
+ANGRY = dict(nod=8, lean=12, lift=(-8, -8), worry=(-30, -30), jaw=44, corners=(-16, -16), up=(-10, 16), ahead=(0, 84),
+             quiff=-20, size=(.82, 1.38))
 fig.clip('Angry', 1.2, [
     (0, mood(**ANGRY)),
-    (.5, mood(**{**ANGRY, 'jaw': 34, 'ahead': (0, 76), 'at': (.01, 0, 0)})),
+    (.5, mood(**{**ANGRY, 'jaw': 52, 'ahead': (0, 90), 'at': (.015, 0, 0), 'size': (.8, 1.42)})),
 ], loop=True)
 
-SCARED = dict(nod=6, lean=12, lift=(16, 16), worry=(28, 28), jaw=30, corners=(-8, -8), up=(70, 70), ahead=(30, 30),
-              wrists=(30, 30), at=(0, 0, -.06), quiff=-24, tail=0)
+# Scared: flattened to a puddle, only two wide eyes and a little open mouth above it.
+SCARED = dict(nod=-6, lift=(18, 18), worry=(30, 30), jaw=26, corners=(-8, -8), up=(0, 0), ahead=(-30, -30),
+              size=(1.55, .42), quiff=-30, tail=0)
 fig.clip('Scared', .8, [
     (0, mood(**SCARED)),
-    (.5, mood(**{**SCARED, 'at': (0, .01, -.07), 'tip': 6})),
+    (.5, mood(**{**SCARED, 'size': (1.62, .38), 'tip': 6, 'at': (0, .01, 0)})),
 ], loop=True)
 
-SAD = dict(nod=22, lean=12, lift=(4, 4), worry=(30, 30), corners=(-24, -24), up=(-50, -50), quiff=-30, beard=10,
-           at=(0, 0, -.02))
+# Sad: curled up small, head down, brows lifted in the middle, the mouth turned down; the game cools his edges.
+SAD = dict(nod=30, lean=34, lift=(10, 10), worry=(34, 34), corners=(-26, -26), up=(-60, -60), ahead=(30, 30), quiff=-34,
+           beard=12, tail=30, size=(.72, .66))
 fig.clip('Sad', 3.0, [
     (0, mood(**SAD)),
-    (.5, mood(**{**SAD, 'nod': 26, 'at': (0, 0, -.03)})),
+    (.5, mood(**{**SAD, 'nod': 34, 'at': (0, 0, -.01), 'size': (.72, .63)})),
 ], loop=True)
 
-PROUD = dict(nod=-10, lean=-8, lift=(4, 0), worry=(-10, 6), corners=(26, 2), up=(70, 70), ahead=(-10, -10), wrists=(70, 70),
-             quiff=14)
+# Proud: three times as big, chest out, fists flexed up, a smirk, the quiff blazing back.
+PROUD = dict(nod=-10, lean=-10, lift=(4, 0), worry=(-10, 6), jaw=6, corners=(30, 4), up=(76, 76), ahead=(-10, -10), wrists=(76, 76),
+             quiff=26, size=(3, 3), body=(1.1, 1))
 fig.clip('Proud', 2.0, [
     (0, mood(**PROUD)),
-    (.5, mood(**{**PROUD, 'at': (0, 0, .015), 'nod': -13})),
+    (.5, mood(**{**PROUD, 'at': (0, 0, .04), 'nod': -13, 'size': (3.06, 3.08)})),
 ], loop=True)
 
-fig.write(OUT, 'flick', {'tall': .17, 'size': {'Sad': .8, 'Proud': 1.25}}, texture=1024)
+fig.write(OUT, 'flick', {'tall': .17, 'cool': {'Sad': 1}}, texture=1024)
