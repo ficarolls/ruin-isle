@@ -46,7 +46,7 @@ export const TUNING = {
   },
   king: {
     hp: 1150, leash: 24, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60,
-    thresholds: [.8, .6, .4, .2], rage: { speed: 1.25, tell: .85, link: .85 }
+    thresholds: [.8, .6, .4, .2], lateKneel: 120, rage: { speed: 1.25, tell: .85, link: .85 }
   },
   shadow: {
     hp: 2000, radius: 1.1, speed: 2.6, stride: 4.6, leash: 10.5, wake: 360, recover: 20, chain: 4, link: .35, vulnerable: 1.5, reaction: 26,

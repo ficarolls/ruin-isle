@@ -486,7 +486,7 @@ function happen(events) {
       case 'wake': play('warden'); announce('The Warden wakes.'); break;
       case 'tired': announce(e.enemyType === 'colossus' ? 'The Guardian is tired.' : run.level === 'vigil' ? 'The Hollow King opens.' : run.level === 'meadow' ? 'The Warden is tired.' : 'The Shadow opens.'); break;
       case 'roar': announce(run.level === 'vigil' ? 'The Hollow King rages.' : 'The Shadow rages.'); break;
-      case 'kneel': announce(`${e.enemyType === 'colossus' ? 'The Guardian' : run.level === 'vigil' ? 'The Hollow King' : 'The Shadow'} is on its knees. Strike.`); break;
+      case 'kneel': announce(e.enemyType === 'colossus' ? 'The Guardian is on its knees. Strike.' : run.level === 'vigil' ? 'The Hollow King falls to his knees.' : 'The Shadow is on its knees. Strike.'); break;
       case 'catch': announce('The King catches the hammer.'); break;
       case 'finish': announce('The Keeper finishes the Guardian.'); break;
       case 'felled': announce('The Guardian falls.'); break;

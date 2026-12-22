@@ -142,7 +142,7 @@ test('the last blow comes within three metres of the King even on the far bridge
   assert.deepEqual(inspector.faults, []);
 });
 
-test('a King kneeling at 110 seconds gets the full kneeling window', () => {
+test('a King kneeling at 110 seconds can still be struck, then gets up soon enough to end the duel in time', () => {
   const run = quietKing(), enemy = foe(run), spec = specOf(run);
   for (const name of POWERS) run.story.powers[name] = false;
   advance(run, spec.deadline - 1);
@@ -153,10 +153,14 @@ test('a King kneeling at 110 seconds gets the full kneeling window', () => {
   assert.equal(hittable(enemy), true);
   assert.equal(enemy.state, 'kneel');
   assert.equal(enemy.next, null);
-  for (let i = 45; i < spec.kneel - 1; i++) step(run);
+  for (let i = 45; i < spec.lateKneel - 1; i++) step(run);
   assert.equal(enemy.state, 'kneel');
   assert.ok(step(run).some(e => e.type === 'doom'));
   assert.equal(enemy.next, 'last');
+  // The slowed last blow lands and the duel is over before 120 seconds of play.
+  let seconds = run.stepTick / 60;
+  while (!run.story.end) { step(run); seconds += 1 / 60 / run.pace; }
+  assert.ok(seconds <= 120, `${seconds.toFixed(1)} s`);
 });
 
 function dawn(run) {

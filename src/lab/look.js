@@ -149,7 +149,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   const time = n => `${(n / 60).toFixed(2)} s`;
   const title = `${run.level} / ${run.stepName} | ${time(tick)} game time (tick ${tick}) | ${state}${run.status === 'down' ? ', hero down' : ''}${screen.scene ? ', ' + screen.scene + ' scene' : ''}`;
   const hearts = levelOf(run).rules.hearts ? `${hero.hearts}/${hero.maxHearts} hearts, ` : '';
-  const action = hero.state === 'move' ? 'free to move' : hero.state === 'strike' ? `striking${hero.move ? ' ' + hero.move.name : ''} (${hero.strikePhase})` : hero.state;
+  const action = hero.locked > run.tick ? 'held by a scene, cannot move or act' : hero.state === 'move' ? 'free to move' : hero.state === 'strike' ? `striking${hero.move ? ' ' + hero.move.name : ''} (${hero.strikePhase})` : hero.state;
   const dash = run.tuning.dash, left = hero.state === 'dash' ? dashLength(hero, dash) - hero.stateTick : 0;
   const guard = hero.state === 'dash' ? Math.max(0, (hero.roll ? dash.guard : dashLength(hero, dash)) - hero.stateTick) : 0;
   const roll = left > 0 ? ` ${hero.roll ? 'Roll' : 'Air dash'} ${left} ticks left, protection ${guard} ticks, planned path ${gap(dashPath(hero, dash, hero.stateTick))}.` : '';

@@ -89,8 +89,10 @@ function wakeKing(run, events) {
   events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
 }
 
-function cancel(run, enemy) {
+/** Takes back the blow in flight, with the glint it may have given this very tick. */
+function cancel(run, enemy, events) {
   release(run, enemy);
+  for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'glint' && events[i].id === enemy.id) events.splice(i, 1);
   Object.assign(enemy, { request: null, next: null });
   if (enemy.type === 'shadow') Object.assign(enemy, { from: null, to: null, airy: false, chained: false, think: 0 });
 }
@@ -102,7 +104,7 @@ function holdKeeper(run) {
 }
 
 function finishGuardian(run, enemy, events, auto) {
-  cancel(run, enemy);
+  cancel(run, enemy, events);
   pose(enemy, 'finish', run.tuning.colossus.finish);
   holdKeeper(run);
   run.freeze = 0;
@@ -128,7 +130,7 @@ function guardianFight(run, events) {
     return;
   }
   if (enemy.hp <= 1 || run.stepTick >= spec.deadline) {
-    cancel(run, enemy);
+    cancel(run, enemy, events);
     enemy.hp = 1;
     guardian.kneelAt = run.tick;
     pose(enemy, 'kneel', spec.kneel);
@@ -137,7 +139,7 @@ function guardianFight(run, events) {
 }
 
 function endKing(run, enemy, end, at, events) {
-  cancel(run, enemy);
+  cancel(run, enemy, events);
   const { story, hero } = run;
   story.end = end;
   story.sword = 'broken';
@@ -159,14 +161,14 @@ function losePower(run, enemy, index, events) {
   take(run, POWERS[index], index, events);
   story.lossAt = run.tick;
   if (index !== 0) return;
-  cancel(run, enemy);
+  cancel(run, enemy, events);
   pose(enemy, 'catch', spec.catch);
   events.push({ type: 'catch', id: enemy.id, ...position(enemy) });
 }
 
 function finalBlow(run, enemy, events) {
   if (enemy.next === 'last' || enemy.move === 'last' && enemy.state === 'tell') return;
-  cancel(run, enemy);
+  cancel(run, enemy, events);
   enemy.next = 'last';
   pose(enemy, 'move', 0);
   events.push({ type: 'doom', id: enemy.id });
@@ -190,7 +192,8 @@ function kingFight(run, events) {
     if (reached || hurt || due) losePower(run, enemy, index, events);
   }
   if (enemy.state === 'kneel') {
-    if (enemy.stateTick >= spec.kneel) finalBlow(run, enemy, events);
+    // Past the deadline he kneels only a short while, so the duel still ends within its time.
+    if (enemy.stateTick >= (run.stepTick >= spec.deadline ? spec.lateKneel : spec.kneel)) finalBlow(run, enemy, events);
     return;
   }
   if (run.stepTick >= spec.deadline || index === -1 && hurt) {
@@ -200,7 +203,7 @@ function kingFight(run, events) {
   if (enemy.state === 'catch' || enemy.move === 'last' && enemy.state === 'tell') return;
   const half = enemy.phase === 1 && enemy.hp <= enemy.maxHp / 2, down = enemy.phase > 1 && enemy.hp <= 1;
   if (!half && !down) return;
-  cancel(run, enemy);
+  cancel(run, enemy, events);
   if (half) {
     enemy.phase = 2;
     pose(enemy, 'roar', spec.roar);
