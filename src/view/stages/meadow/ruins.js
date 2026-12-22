@@ -142,6 +142,7 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
   // The temple far away. Its own material: it must read as a shape in the air, its lights burn through.
   const temple = take('temple', stone({ moss: .5, tint: 0xfff0dc }));
   temple.castShadow = temple.receiveShadow = false;
+  const LIVE = new THREE.Color(0xfff0dc), DEAD = new THREE.Color(0x8890a8), deadTint = LIVE.clone();
   const hill = new THREE.Group();
   hill.add(temple);
   const lamps = [0, 1, 2].map(i => {
@@ -233,6 +234,9 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
       big.base.visible = big.rise > .01;
       glow.chest.value = .45 + small.open * .8;
       glow.big.value = .6 + big.open * .6;
+      // On the shore the temple is dead: colder and darker in the dawn, until the player takes Tavi.
+      deadTint.lerp(run.story.mantle === 'plain' ? DEAD : LIVE, Math.min(1, dt * 1.5));
+      temple.material.userData.uniforms.uTint.value.copy(deadTint);
       for (let i = 0; i < lamps.length; i++) {
         const { strength } = lamps[i];
         strength.value = ease(strength.value, run.stepName === 'end' && i === 0 ? 1 : 0, .9, dt);

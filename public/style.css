@@ -114,8 +114,13 @@ body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { 
 [data-device="touch"] #caption-said { font-size: 22px; }
 [data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }
 [data-device="touch"] #caption-who { font-size: 15px; }
+/* The shore is a pale picture: no dark pool, only a soft shadow of the letters. On a tall phone the line stands in the
+   sky above the boy. */
+[data-state="shore"] #caption { background: none; color: #3b2638; text-shadow: 0 0 2px #fff6ee, 0 0 14px #fff6eecc; }
+[data-state="shore"] #caption[data-who="tavi"] { --voice: #13786f; }
+[data-device="touch"][data-state="shore"] #caption { bottom: auto; top: 18%; }
 /* On a wide phone's shore there are no thumbs: the line stands low on the right, clear of the boy on the sand. */
-@media (orientation: landscape) { [data-device="touch"][data-state="shore"] #caption { left: auto; right: var(--right); translate: 0 0; max-width: 46vw; } }
+@media (orientation: landscape) { [data-device="touch"][data-state="shore"] #caption { left: auto; right: var(--right); translate: 0 0; max-width: 46vw; top: auto; bottom: max(8px, calc(var(--bottom) - 8px)); } }
 /* A wide phone has no room for the lesson between the top and the boss bar: it stands under the bar. */
 @media (orientation: landscape) { [data-device="touch"] #boss:not([hidden]) ~ #hint { top: calc(var(--top) + 140px); } }
 /* A wide phone: low, in the room left of the thumbs. */

@@ -18,12 +18,12 @@ const CLOAK = { x: -12.5, z: 108.75, turn: .9 };
 const REST = { at: new THREE.Vector3(-14, 10.5, 131), to: new THREE.Vector3(-14, 5, 80), lens: 38 };
 // The beats, in seconds: the water clears on him lying; he gets up; he takes the cloak; it goes on; he turns to the
 // temple and the eye stands far out over the sea behind him; the line; the eye draws back; his own look comes back.
-const B = { up: 4.6, stood: 7.1, take: 7.6, lift: 8.5, wear: 9.0, worn: 10.2, face: 10.6, far: 11.2, line: 12.4, back: 15.2, own: 16.4, long: 18.2 };
+const B = { up: 4.6, stood: 7.1, take: 7.6, lift: 8.5, wear: 9.0, worn: 10.2, face: 12.4, far: 12.4, line: 13.2, back: 16.0, own: 17.2, long: 19.0 };
 export const SHORE_LONG = B.long;                // seconds; reduced motion keeps the same beats
 const ease = t => t * t * (3 - 2 * t);
 const part = (t, a, b) => ease(clamp((t - a) / (b - a), 0, 1));
 // The Keeper's cloak on a boy: narrower than on the Keeper, as long as his, so its hem lies on the sand behind Tavi.
-const WIDE = .72, DEEP = .8, SHOULDER = 1.0;
+const WIDE = .86, DEEP = .85, SHOULDER = 1.21;
 
 /** `file`: public/cloak.glb, the Keeper's own cloak (tools/cloak.py) in its collar frame: +Y up, its back toward +Z. */
 export function makeShore({ toon }, file) {
@@ -80,7 +80,7 @@ export function makeShore({ toon }, file) {
       x += (hx - x) * lift; y += (hy - y) * lift; z += (hz - z) * lift;
       if (wear > 0) {
         // Worn: the Keeper's mantle and clasp on his shoulders, the cloak down his back; the hem trails on the sand.
-        let wy = y0 + SHOULDER + Y, back = .07 + Z * DEEP;
+        let wy = y0 + SHOULDER + Y, back = -.02 + Z * DEEP;
         const under = y0 + .025 - wy;
         if (under > 0) { wy = y0 + .025 + Math.min(.02, under * .05); back += under * .95; }
         back += Math.sin(time * 1.2 + Y * 2.2) * .035 * v;
@@ -156,27 +156,27 @@ export function makeShore({ toon }, file) {
       else if (t >= B.stood && t < B.take) order = toward(h, CLOAK.x + .45, CLOAK.z - .35, .08);
       else if (t >= B.worn && t < B.far) order = face(h, temple.x, temple.z);
       if (k < B.stood) {
-        // Low and close at his head: the face, the hand with the broken sword, the foam beyond. A slow push in;
-        // he rises out of the frame's bottom into it.
-        const push = part(k, 0, B.up), rise = part(k, B.up, B.stood), away = (tall ? 1.7 : 1) + rise * .9;
-        // He lies with his head to the land, his feet to the sea: the eye stands over his head and looks down him.
-        eye.set(WAKE.x + .5 * away, ground + .55 * away - push * .08 + rise * .5, WAKE.z - (1.2 - push * .15) * away);
-        look.set(WAKE.x - .02, ground + .1 + rise * .75, WAKE.z + (tall ? -.1 : .25) - rise * (tall ? .05 : .25));
-        s.lens = tall ? 58 : 40;
+        // Low at the water's edge, from the side: his profile on the wet sand, the hand round the hilt with the glimmer
+        // at the break, the cloak beyond him. A slow push in; as he gets up the eye rises and steps back with him.
+        const push = part(k, 0, B.up), rise = part(k, B.up, B.stood), away = (tall ? 1.55 : 1) + rise * 1.5;
+        eye.set(WAKE.x + (1.3 - push * .15) * away, ground + .16 + rise * .7, WAKE.z - .3 - rise * .2);
+        look.set(WAKE.x, ground + .12 + rise * .7, WAKE.z - (tall ? .3 : .15));
+        s.lens = tall ? 56 : 38;
       } else if (k < B.face) {
-        // From the sea, low, the low sun beside: he comes to the cloak, lifts it, swings it round onto his shoulders.
-        const g = part(k, B.stood, B.face);
-        eye.set(h.x - .4 + g * .3, y + .55 + g * .35, h.z + 2.5 - g * .35);
-        look.set(h.x, y + .62 + g * .25, h.z);
-        s.lens = tall ? 56 : 40;
+        // From the land side, looking out: behind him the sea, the low sun and the wide sky. He takes the cloak and
+        // swings it on, then turns back toward the eye: the clasp at his throat, the hem on the sand. Head and hem in frame.
+        const g = part(k, B.stood, B.face), away = tall ? 1.35 : 1;
+        eye.set(h.x + .4, y + .8 + g * .15, h.z - (2.9 + g * .3) * away);
+        look.set(h.x, y + .72 + g * .05, h.z + .4);
+        s.lens = tall ? 58 : 40;
       } else {
         // Far out over the sea behind him, a long lens: the boy in the too-long cloak at the water's edge, the cliff, and
         // the dead temple on its hill in one line. Then the eye draws back to the menu's picture.
-        const out = part(k, B.face, B.far), home = part(k, B.back, B.long);
-        far.set(h.x + (tall ? 3 : 13), 9, 190);
-        eye.set(h.x - .2, y + 1.3, h.z + 3.2).lerp(far, out);
-        // Look between the boy and the temple: he stands low in the frame, the temple high.
-        look.set(h.x + (temple.x - h.x) * (tall ? .05 : .12), tall ? 6.6 : 7.4, h.z - 60).lerp(new THREE.Vector3(h.x, y + 1, h.z - 3), 1 - out);
+        // A cut to the far eye; it only drifts in a little until the line, then draws back home.
+        const out = 1, home = part(k, B.back, B.long), drift = part(k, B.face, B.back);
+        far.set(h.x + (tall ? 3 : 13), 9, 190 - drift * 6);
+        eye.copy(far);
+        look.set(h.x + (temple.x - h.x) * (tall ? .05 : .12), tall ? 6.6 : 7.4, h.z - 60);
         const restTo = REST.to.clone();
         if (tall) restTo.y -= 8;
         eye.lerp(REST.at, home);
