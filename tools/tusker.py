@@ -69,13 +69,13 @@ def trot(name, seconds, swing, bounce):
 trot('Walk', .9, 24, .015)
 trot('Run', .5, 38, .03)
 
-LOW = pose(lean=8, head=24, legs={'FL': -10, 'FR': -10, 'BL': 10, 'BR': 10}, at=(-.03, 0, -.03))
+LOW = pose(lean=8, head=24, legs={'FL': -10, 'FR': -10, 'BL': 10, 'BR': 10}, at=(-.03, 0, 0))
 fig.clip('Charge', 2.0, [
     (0, pose()),
     (.12, LOW),
-    (.22, pose(lean=8, head=24, legs={'FL': -10, 'FR': 30, 'BL': 10, 'BR': 10}, feet={'FR': 30}, at=(-.03, 0, -.03))),
+    (.22, pose(lean=8, head=24, legs={'FL': -10, 'FR': 30, 'BL': 10, 'BR': 10}, feet={'FR': 30}, at=(-.03, 0, 0))),
     (.32, LOW),
-    (.42, pose(lean=8, head=24, legs={'FL': -10, 'FR': 30, 'BL': 10, 'BR': 10}, feet={'FR': 30}, at=(-.03, 0, -.03))),
+    (.42, pose(lean=8, head=24, legs={'FL': -10, 'FR': 30, 'BL': 10, 'BR': 10}, feet={'FR': 30}, at=(-.03, 0, 0))),
     (.52, LOW),
     (.6, pose(lean=12, head=30, legs={'FL': -40, 'FR': -30, 'BL': 40, 'BR': 30}, at=(.04, 0, .03))),
     (.75, pose(lean=12, head=30, legs={'FL': 40, 'FR': 30, 'BL': -30, 'BR': -40}, feet={'FL': 30, 'FR': 30}, at=(.04, 0, .05))),
@@ -85,8 +85,8 @@ fig.clip('Charge', 2.0, [
 
 fig.clip('Gore', 1.6, [
     (0, pose()),
-    (.4, pose(lean=10, head=34, legs={'FL': -16, 'FR': -16, 'BL': 6, 'BR': 6}, at=(-.04, 0, -.04))),
-    (.5, pose(lean=12, head=38, legs={'FL': -18, 'FR': -18, 'BL': 6, 'BR': 6}, at=(-.05, 0, -.05))),
+    (.4, pose(lean=10, head=34, legs={'FL': -16, 'FR': -16, 'BL': 6, 'BR': 6}, at=(-.04, 0, 0))),
+    (.5, pose(lean=12, head=38, legs={'FL': -18, 'FR': -18, 'BL': 6, 'BR': 6}, at=(-.05, 0, 0))),
     (.58, pose(lean=-14, head=-34, legs={'FL': -30, 'FR': -30, 'BL': 10, 'BR': 10}, at=(.06, 0, .06), crest=-6)),
     (.7, pose(lean=-10, head=-28, legs={'FL': -20, 'FR': -20, 'BL': 8, 'BR': 8}, at=(.05, 0, .03))),
     (1, pose()),

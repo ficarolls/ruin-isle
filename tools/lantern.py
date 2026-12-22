@@ -4,7 +4,7 @@
 
 The file is 1 tall (its height in the game is in the scene's extras `lantern.tall`), its door looks down +X like the
 cast. Nodes, for src/view:
-- `Lantern`: the bronze body, cap, ring and base (material `Bronze`).
+- `Lantern`: the bronze body, cap, ring and base (material `Bronze`, the inside `BronzeIn`).
 - `LanternDoor`: the door, its origin on the hinge at the door's left edge (seen from the front); turning it about
   its own +Z (Blender's +Z, three.js +Y) by up to 110 degrees opens it. Its pane is `LanternPane` (material `Pane`,
   which the game lights while Flick is home). The clip `DoorOpen` swings it open over .5 s.
@@ -35,6 +35,7 @@ def material(name, rgb, rough=.45, metal=.6):
 
 BRONZE = material('Bronze', (.34, .15, .05))          # linear: a warm dark bronze under the game's bright sun
 PANE = material('Pane', (1.0, .78, .38), rough=.2, metal=0)
+INSIDE = material('BronzeIn', (.09, .04, .015), rough=.7, metal=.3)   # the inside is dark: his light shows on it
 
 
 def lathe(bm, profile, n=28, ribs=0, rib=0.0):
@@ -83,7 +84,7 @@ body = obj('LanternShell', bm, BRONZE)
 # An inner wall so the window does not look into an empty shell.
 bm = bmesh.new()
 lathe(bm, [(.25, .12), (.27, .3), (.25, .52)], ribs=0)
-inner = obj('LanternInner', bm, BRONZE)
+inner = obj('LanternInner', bm, INSIDE)
 for p in inner.data.polygons:
     p.flip()
 bpy.ops.object.select_all(action='DESELECT')

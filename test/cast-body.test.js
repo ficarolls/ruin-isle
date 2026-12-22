@@ -11,7 +11,8 @@ const CAST = {
   orrin: { kind: 'person', clips: ['Idle', 'Talk', 'Laugh', 'Welcome', 'Teach', 'Spark'], props: ['OrrinSword'], tall: [1.7, 1.9] },
   nib: { kind: 'person', clips: ['Idle', 'Hide', 'Peek', 'Wave', 'Run'], eyes: true, tall: [.8, 1.1] },
   slasher: { kind: 'small', clips: ['Idle', 'Walk', 'Slash', 'Bash', 'Hurt', 'Thrown', 'Death'], props: ['SlasherSickle'], tall: [1.7, 2.1], blows: ['Slash', 'Bash'] },
-  flick: { kind: 'flick', bodies: 2, materials: 2, clips: ['Idle', 'Laugh', 'Angry', 'Scared', 'Sad', 'Proud'], tall: [.08, .2], rig: 'own' }
+  flick: { kind: 'flick', bodies: 2, materials: 2, clips: ['Idle', 'Laugh', 'Angry', 'Scared', 'Sad', 'Proud', 'ProudBlaze'], tall: [.08, .2], rig: 'own' },
+  tusker: { kind: 'big', clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
 const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };
 
@@ -80,6 +81,7 @@ for (const [name, want] of Object.entries(CAST)) {
     for (let i = 0; i < body.geometry.attributes.position.count; i += 3) box.expandByPoint(body.getVertexPosition(i, at).applyMatrix4(body.matrixWorld));
     assert.ok(Math.abs(box.min.y) < .05, `feet at ${box.min.y}`);
     assert.ok(box.max.y > .8 && box.max.y < 1.15, `top at ${box.max.y}`);
+    if (want.rig === 'none') return;                     // four legs, no arms to tell left from right
     const left = root.getObjectByName(want.rig === 'own' ? 'ArmL' : 'mixamorigLeftArm').getWorldPosition(new THREE.Vector3());
     assert.ok(left.z < 0, 'its left arm is on its left: glTF +Z is the figure\'s right when it looks down +X');
   });

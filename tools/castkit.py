@@ -475,6 +475,9 @@ def heat_skin(body, rig, fill=True):
     bpy.ops.object.parent_set(type='ARMATURE_AUTO')
     verts = body.data.vertices
     weighted = [v for v in verts if any(e.weight > .01 for e in v.groups)]
+    if len(weighted) < len(verts) / 2:
+        nearest_skin(body, rig)
+        weighted = list(verts)
     lonely = 0
     if fill and weighted:
         tree = KDTree(len(weighted))
@@ -496,6 +499,32 @@ def heat_skin(body, rig, fill=True):
     bpy.ops.object.vertex_group_normalize_all(lock_active=False)
     bpy.ops.object.mode_set(mode='OBJECT')
     print('SKINNED', len(body.vertex_groups), 'bones,', lonely, 'points took a neighbour')
+
+
+def nearest_skin(body, rig, soft=.04):
+    """When bone heat finds no answer (closed stone shapes often): each point follows the bones nearest to it,
+    sharing between two only within `soft` of the nearer, as stone blocks do."""
+    from mathutils.geometry import intersect_point_line
+    segs = []
+    for b in rig.data.bones:
+        head, tail = rig.matrix_world @ b.head_local, rig.matrix_world @ b.tail_local
+        segs.append((b.name, head, tail))
+        if b.name not in body.vertex_groups:
+            body.vertex_groups.new(name=b.name)
+    for v in body.data.vertices:
+        p = body.matrix_world @ v.co
+        ds = []
+        for name, head, tail in segs:
+            q, t = intersect_point_line(p, head, tail)
+            q = head if t < 0 else tail if t > 1 else q
+            ds.append(((p - q).length, name))
+        ds.sort()
+        (d0, n0), (d1, n1) = ds[0], ds[1]
+        share = max(0, 1 - (d1 - d0) / soft) * .5
+        body.vertex_groups[n0].add([v.index], 1 - share, 'REPLACE')
+        if share > 0:
+            body.vertex_groups[n1].add([v.index], share, 'REPLACE')
+    print('NEAREST SKIN: bone heat failed, points follow their nearest bones')
 
 
 def melt(body, triangles, voxel=.007):

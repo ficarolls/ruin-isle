@@ -18,8 +18,9 @@ He is fire, and must read inside a lantern on a phone. What the file holds, for 
   outward and licks upward, and three sparks (`_spark` 0..1 is each spark's own moment) that leave him and rise.
 - Bones: Root (moves and sizes him), Tail, Body, Head, Quiff, Beard, the brows and mouth, two arms with hands. The
   moods are whole bodies, told apart by their outline alone: Laugh (thrown back), Angry (a shout: stretched tall,
-  pointing), Scared (flattened to a puddle with two eyes), Sad (curled up and small; the game cools his edges to blue:
-  extras `flick.cool`), Proud (three times as big, blazing). Root and Body carry scale in these clips.
+  pointing), Scared (flattened to a puddle with two eyes), Sad (curled small over his tail, dimmer; the game cools
+  only his rim: extras `flick.cool`), Proud (grows to 1.2, for the lantern) and ProudBlaze (three times as big,
+  outside it). Root and Body carry scale in these clips.
 """
 import math
 import sys
@@ -287,7 +288,7 @@ fig.clip('Idle', 2.4, [
 ], loop=True)
 
 # Laugh: thrown back, mouth wide open, fists up.
-LAUGH = dict(lean=-14, nod=2, lift=(16, 16), worry=(6, 6), jaw=48, corners=(30, 30), up=(70, 70), ahead=(30, 30), wrists=(50, 50),
+LAUGH = dict(lean=-22, nod=20, lift=(16, 16), worry=(6, 6), jaw=48, corners=(30, 30), up=(70, 70), ahead=(30, 30), wrists=(50, 50),
              quiff=20, tail=-10)
 fig.clip('Laugh', 1.0, [
     (0, mood(**LAUGH)),
@@ -312,19 +313,25 @@ fig.clip('Scared', .8, [
     (.5, mood(**{**SCARED, 'size': (1.62, .38), 'tip': 6, 'at': (0, .01, 0)})),
 ], loop=True)
 
-# Sad: curled up small, head down, brows lifted in the middle, the mouth turned down; the game cools his edges.
-SAD = dict(nod=30, lean=34, lift=(10, 10), worry=(34, 34), corners=(-26, -26), up=(-60, -60), ahead=(30, 30), quiff=-34,
-           beard=12, tail=30, size=(.72, .66))
+# Sad: curled small over his own tail, dimmer, head bowed but the face still to us, brows lifted in the middle, the
+# mouth turned down; the game dims him and cools only his rim (extras flick.cool).
+SAD = dict(nod=14, lean=28, lift=(12, 12), worry=(34, 34), corners=(-26, -26), up=(-50, -50), ahead=(40, 40), quiff=-30,
+           beard=10, tail=60, size=(.74, .7))
 fig.clip('Sad', 3.0, [
     (0, mood(**SAD)),
-    (.5, mood(**{**SAD, 'nod': 34, 'at': (0, 0, -.01), 'size': (.72, .63)})),
+    (.5, mood(**{**SAD, 'nod': 17, 'at': (0, 0, -.008), 'size': (.74, .68)})),
 ], loop=True)
 
-# Proud: three times as big, chest out, fists flexed up, a smirk, the quiff blazing back.
+# Proud: chest out, fists flexed up, a smirk, the quiff blazing back. In the lantern he grows to 1.2 and presses on
+# its frame; ProudBlaze, three times as big, is for outside it.
 PROUD = dict(nod=-10, lean=-10, lift=(4, 0), worry=(-10, 6), jaw=6, corners=(30, 4), up=(76, 76), ahead=(-10, -10), wrists=(76, 76),
-             quiff=26, size=(3, 3), body=(1.1, 1))
+             quiff=26, size=(1.2, 1.2), body=(1.1, 1))
 fig.clip('Proud', 2.0, [
     (0, mood(**PROUD)),
+    (.5, mood(**{**PROUD, 'at': (0, 0, .01), 'nod': -13, 'size': (1.22, 1.23)})),
+], loop=True)
+fig.clip('ProudBlaze', 2.0, [
+    (0, mood(**{**PROUD, 'size': (3, 3)})),
     (.5, mood(**{**PROUD, 'at': (0, 0, .04), 'nod': -13, 'size': (3.06, 3.08)})),
 ], loop=True)
 

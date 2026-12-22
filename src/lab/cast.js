@@ -53,7 +53,8 @@ if (vHeat >= 0.) {
   vec3 c = mix(deep, gold, smoothstep(.0, .45, h));
   c = mix(c, core, smoothstep(.5, .95, h));
   c *= (1.25 + .9 * h) * (.82 + .18 * band) * (.85 + .3 * dot(diffuseColor.rgb, vec3(.3, .59, .11)));
-  c = mix(c, vec3(.35, .6, 1.4) * (1.1 + h), uCool * (1. - smoothstep(.35, .8, h)));
+  c *= 1. - .3 * uCool;                                    // Sad: dimmer, still amber
+  c = mix(c, vec3(.35, .6, 1.4) * 1.1, uCool * (1. - smoothstep(.04, .2, h)));   // only the very rim cools
   outgoingLight = c;
 } else {
   outgoingLight = outgoingLight * .6 + diffuseColor.rgb * .55;
@@ -82,7 +83,7 @@ vRim = 1. - abs(dot(wn, normalize(-mvPosition.xyz)));`);
       .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uCool; varying float vRim; varying float vSpark; varying float vUp;')
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
 float flick = .8 + .2 * sin(uTime * 11. + vUp * 30.);
-vec3 hot = mix(vec3(1., .45, .08), vec3(.4, .6, 1.2), uCool);
+vec3 hot = mix(vec3(1., .45, .08), vec3(.4, .6, 1.2), uCool * .5) * (1. - .45 * uCool);
 vec4 diffuseColor = vSpark >= 0. ? vec4(vec3(1., .8, .4) * 2.2 * vSpark, 1.) : vec4(hot * pow(vRim, 2.2) * 1.4 * flick, 1.);`);
   };
   material.customProgramCacheKey = () => 'flick-aura';
@@ -90,6 +91,12 @@ vec4 diffuseColor = vSpark >= 0. ? vec4(vec3(1., .8, .4) * 2.2 * vSpark, 1.) : v
 }
 // The lantern's pane is lit from inside while Flick is home.
 const GLOW_PANE = { albedo: 'glow += vec3(1.6, 1., .4) * (1. + .45 * sin(uTime * 2.4) + .08 * sin(uTime * 13.));\n' };
+// Bronze: a little sheen where the sun glances off it and a warm rim; the game's toon light has no shine of its own.
+const BRONZE = { after: `
+vec3 half_ = normalize(uSun + v);
+outgoingLight += diffuseColor.rgb * vec3(1.5, 1.2, .8) * pow(max(dot(n, half_), 0.), 18.) * 1.4 * getShadowMask();
+outgoingLight += vec3(.5, .3, .12) * pow(1. - max(dot(n, v), 0.), 3.) * .35;
+` };
 const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME };
 
 const loader = new GLTFLoader(), files = new Map();
@@ -104,7 +111,7 @@ export async function makeCast(name, { plain = false } = {}) {
   model.traverse(o => {
     if (!o.isMesh) return;
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
-    const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : marked ? GLOWS[info.glow] ?? {} : {};
+    const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : marked ? GLOWS[info.glow] ?? {} : {};
     if (o.material.name === 'Aura') { o.material = auraMaterial(uniforms); o.castShadow = false; o.frustumCulled = false; return; }
     o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...glow });
     o.castShadow = o.receiveShadow = true;
