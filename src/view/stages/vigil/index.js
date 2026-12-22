@@ -97,7 +97,7 @@ const RAD = Math.PI / 180;
 const frame = { wide: 0, foe: null };
 // Over the crowd the eye stands back and looks down a little, so the whole ring round the hero shows.
 const camera = {
-  pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 12.5, lens: 62 },
+  pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70 },
   frame(run) {
     frame.wide = run.stepName === 'horde' ? 1 : 0;
     return frame;
