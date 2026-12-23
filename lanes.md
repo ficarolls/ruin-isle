@@ -57,3 +57,5 @@ Notes
 - quiet window for four-fires 22:45-23:00 local: duels told; story idle.
 - vigil-duels: live test passed on 0cd4595, fixes in (292 tests, King careful 100/100, skilled 17/100, guardian 100/100), last small picture fix then close. For story (HUD): "F Dawn" over the guardian's finish; move hint back at step king; wide phone boss bar over heads; King overlaps the Keeper in `fall` after a won duel. New: hero.hover in sim.js.
 - vigil-duels f1caaff: two camera fixes approved, then close. story half two: go on f1caaff (Tavi, lines, sacrifice, HUD in scenes, switch, removal of temple).
+- story 641af27: Tavi, lines, first sacrifice, switch in; careful 183-216 s, idle 388 s. Decided: meshopt all models, limit 6.5 MB stays; sacrifice moves to the square's broken south edge, three shots, King's ribs as the light. four-fires must get the decoder with hero/keeper.glb: tell the head.
+- vigil-duels f54979a: closed but for 4.5 (growing shadow of the leap, trembling pebbles), one commit on top; receipt comment 7973760056. Then story restacks from f1caaff onto it.
