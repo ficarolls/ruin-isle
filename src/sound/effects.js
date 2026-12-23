@@ -240,17 +240,24 @@ export const RECIPES = {
     yield;
     s.hush(230, 96, 1.5, .04, .42, .61, .08);
   }),
-  lastBlow: effect(1.13, function* (_, s) {
-    s.thud(0, 68, .65, .77);
+  // The King's last blow: a low, heavy blow, no ring of its own (the sword's breaking follows it).
+  lastBlow: low(1.2, function* (_, s) {
+    s.thud(0, 52, .78, 1.05);
     yield;
-    s.crack(0, .33);
-    yield* s.ring(212, .025, .23, 1.08);
-  }, 16000),
-  broken: effect(1.82, function* (_, s) {
-    s.crack(0, .51);
-    yield* s.ring(693, .003, .22, 1.8, [1, 1.91, 3.31, 6.17, 9.24]);
-    s.hush(3300, 410, .82, .022, .35, 1.32, .024);
-  }, 16000),
+    s.hush(620, 80, .6, 0, .46, 1.0, .008, 'lowpass');
+    yield;
+    s.crack(0, .18);
+  }),
+  // The sword breaks and the night is lost: a deep blow, the ring of steel that breaks and dies away (low, near
+  // harmonic, long; no thin bright partials: the "tin can" the author heard, 23 December 2026), then a held breath.
+  broken: effect(3.4, function* (_, s) {
+    s.thud(0, 44, .7, 1.3);
+    yield;
+    s.hush(520, 70, .55, 0, .38, 1.1, .01, 'lowpass');
+    yield;
+    yield* s.ring(262, .05, .14, 3.1, [1, 2.01, 2.99, 4.03]);
+    s.hush(240, 55, .5, .5, .14, 2.8, .9, 'lowpass');
+  }, 12000),
   dark: low(.9, function* (_, s) {
     s.thud(0, 64, .30, .87);
     yield;

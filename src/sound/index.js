@@ -54,7 +54,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     finally { took(performance.now() - since); }
   }
   function playEvent(e, ear) {
-    if (e.type === 'broken') scene('silence', immediate);
+    if (e.type === 'broken') scene('fallen', immediate);
     if (e.type === 'sea') engine.under(500);
     if (engine.state !== 'running') return;
     const sound = SOUNDS[e.type];
