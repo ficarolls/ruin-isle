@@ -50,6 +50,8 @@ export const TUNING = {
     come: 1500, stepEvery: 75, catch: 70, fade: 60, still: 60, wake: 120,
     // While the row of fires shows a loss (1.6 s) none of his blows lands and he waits before the next.
     spare: 96,
+    // Risen, he stands where he rose this long before he moves or strikes.
+    stance: 48,
     lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
     breath: { harm: 'medium', tell: 60, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 }
   },

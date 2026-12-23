@@ -333,9 +333,29 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   });
   // The door: a deep warm glow behind its frames, the one light the whole way looks up to.
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.width + .2, DOOR.tall).translate(0, DOOR.tall / 2, 0), new THREE.ShaderMaterial({
-    uniforms: { uTime: kit.shared.uTime, uDoor: lamps.uDoorLight },
+    uniforms: { uTime: kit.shared.uTime, uDoor: { value: 1 }, uWatch: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 vUv; uniform float uTime, uDoor; void main() { vec2 e = min(vUv, 1. - vUv); float frame = smoothstep(.0, .09, min(e.x * 1.6, e.y)); float deep = 1. - smoothstep(.0, .55, length((vUv - vec2(.5, .18)) * vec2(1.7, 1.))); float k = (.35 + .65 * (1. - vUv.y * .5)) * frame * (.55 + .65 * deep) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(.025, .019, .028) + vec3(2.6, 1.35, .45) * k * uDoor + vec3(1.2, .9, .5) * deep * deep * frame * .6 * uDoor, 1.); }'
+    // While he waits in the dark door, the King is only two burning eyes and the glow of his ribs (uWatch): the goal of
+    // the climb, seen from the stair. The plane is 5.2 x 8.4 m: the eyes stand 6.1 m up, .3 m apart, the ribs below.
+    fragmentShader: `varying vec2 vUv; uniform float uTime, uDoor, uWatch;
+void main() {
+  vec2 e = min(vUv, 1. - vUv); float frame = smoothstep(.0, .09, min(e.x * 1.6, e.y));
+  float deep = 1. - smoothstep(.0, .55, length((vUv - vec2(.5, .18)) * vec2(1.7, 1.)));
+  float k = (.35 + .65 * (1. - vUv.y * .5)) * frame * (.55 + .65 * deep) * (.93 + .07 * sin(uTime * 2.1));
+  vec3 c = vec3(.025, .019, .028) + vec3(2.6, 1.35, .45) * k * uDoor + vec3(1.2, .9, .5) * deep * deep * frame * .6 * uDoor;
+  if (uWatch > 0.) {
+    vec2 m = (vUv - vec2(.5, 0.)) * vec2(5.2, 8.4);                       // metres from the door's foot, in its middle
+    float blink = smoothstep(.0, .06, abs(fract(uTime * .23) - .5) - .02);  // a slow lid now and then
+    vec2 l = vec2(abs(m.x) - .3, m.y - 6.1); l = vec2(l.x * .94 + l.y * .34 * sign(m.x), l.y * .94 - l.x * .34 * sign(m.x));
+    float eye = exp(-(l.x * l.x / .012 + l.y * l.y / (.0016 * blink + 1e-5)));
+    float halo = exp(-dot(l, l) / .09) * .35;
+    float ribs = 0.;
+    for (int i = 0; i < 4; i++) { float y = 4.95 - float(i) * .3 + .45 * m.x * m.x; ribs += exp(-pow((m.y - y) / .045, 2.)) * smoothstep(.75, .1, abs(m.x)) * step(.08, abs(m.x)); }
+    float breath = .7 + .3 * sin(uTime * 1.7);
+    c += uWatch * (vec3(3.2, 1.1, .3) * eye + vec3(1.6, .45, .12) * halo + vec3(1.5, .42, .1) * ribs * breath * .8);
+  }
+  gl_FragColor = vec4(c, 1.);
+}`
   }));
   portal.position.set(DOOR.x, DOOR.y, DOOR.z - 3.95);  // just before the dark backing of the doorway (tools/vigil.py: face - 2.4)
   // Its blaze spills out over the frames: a soft halo turned to the eye.
@@ -560,7 +580,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       const below = run.hero.z > STAIR.from - 1, since = (run.stepTick - 150) / 60;
       lamps.uStairWave.value = waiting && below && since >= 0 ? since % 6 : 1e3;
       if (waiting) {
-        lamps.uDoorLight.value = .06;
+        // The door stands dark, but a red-gold light falls from it down the court toward the Keeper, breathing with him.
+        lamps.uDoorLight.value = .34 + .06 * Math.sin(frame.time * 1.7);
         halo.uniforms.uPower.value = .05;
         for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, .3 + .18 * Math.sin(frame.time * (3.1 + i * .37) + i));
         if (moved) fires.changed();
@@ -591,6 +612,10 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         if (moved) fires.changed();     // the first dark frame only: after it every fire already stands at 0
         if (king) kit.shared.uFire.value.set(king.x, land.height(king.x, king.z) + 3.4, king.z, scene.ribs);
       }
+      // The door's own face: dark while he waits in it (only his eyes and ribs burn), else as bright as its light.
+      portal.material.uniforms.uDoor.value = waiting ? .025 : lamps.uDoorLight.value;
+      const watch = portal.material.uniforms.uWatch;
+      watch.value = waiting && !scene.dark ? 1 : Math.max(0, watch.value - frame.dt * 2.5);
     }
   };
 }

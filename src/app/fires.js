@@ -34,16 +34,40 @@ export function dawnState(input) {
   return k >= 1 ? 'full' : k > 0 ? 'filling' : 'empty';
 }
 
+/**
+ * A hit takes Dawn charge: on the ring `svg` the part it lost, from `to` up to `from` (0..1), flashes red-violet for
+ * .3 s, so one sees why it went down. The flash is a third circle, made once, on the arc that was lost.
+ */
+export function ringLoss(svg, from, to) {
+  if (!svg || !(from > to)) return;
+  let arc = svg.querySelector('circle.loss');
+  if (!arc) {
+    // Under the fill (it lies where the fill no longer is), so the fill stays the ring's last circle for its CSS.
+    const fill = svg.querySelector('circle:last-child');
+    arc = fill.cloneNode();
+    arc.classList.add('loss');
+    arc.removeAttribute('style');
+    svg.insertBefore(arc, fill);
+  }
+  arc.style.strokeDasharray = `${(from - to).toFixed(3)} 1`;
+  arc.style.strokeDashoffset = String((-to).toFixed(3));
+  arc.classList.remove('flash');
+  void arc.getBoundingClientRect();
+  arc.classList.add('flash');
+}
+
 /** The bar in the page: `root` holds one [data-fire] element per fire, a .ring in the Dawn's, and a .life bar. */
 export function createFires(root, { now = () => performance.now() } = {}) {
   const memory = {}, slots = FIRES.map(name => root.querySelector(`[data-fire="${name}"]`));
   const ring = root.querySelector('.ring circle:last-child'), life = root.querySelector('.life');
-  let shown = '', ringShown = '', lifeShown = '', dawnShown = '', presenting = 0;
+  let shown = '', ringShown = '', lifeShown = '', dawnShown = '', presentUntil = 0;
   // A one-time animation (lit, refused) leaves its class when it ends, so it never holds over the fire's later states.
   root.addEventListener('animationend', e => { if (e.animationName === 'dawn-lit') root.classList.remove('lit'); if (e.animationName === 'dawn-refused') root.classList.remove('refused'); });
   return {
     update(input) {
       const t = now(), states = fireStates(input, t, memory), dawn = dawnState(input);
+      // A presentation ends by the player's time: a pause holds it.
+      if (presentUntil && t >= presentUntil) { presentUntil = 0; root.classList.remove('show', 'intro', 'loss'); }
       const key = states.join();
       if (key !== shown) { shown = key; states.forEach((s, i) => { if (slots[i]) slots[i].dataset.state = s; }); }
       if (dawn !== dawnShown) {
@@ -73,14 +97,13 @@ export function createFires(root, { now = () => performance.now() } = {}) {
      * and breaks, the bar fills under the ones left). Reduced motion: no flight, the row shows in place.
      */
     present(kind, index = -1) {
-      clearTimeout(presenting);
       root.classList.remove('show', 'intro', 'loss');
       void root.offsetWidth;
       root.dataset.torn = String(index);
       root.classList.add('show', kind);
-      presenting = setTimeout(() => root.classList.remove('show', 'intro', 'loss'), kind === 'intro' ? 2400 : 1600);
+      presentUntil = now() + (kind === 'intro' ? 2400 : 1600);
     },
-    reset() { clearTimeout(presenting); root.classList.remove('show', 'intro', 'loss'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = ''; root.classList.remove('lit', 'refused'); }
+    reset() { presentUntil = 0; root.classList.remove('show', 'intro', 'loss'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = ''; root.classList.remove('lit', 'refused'); }
   };
 }
 
