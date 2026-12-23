@@ -337,9 +337,9 @@ export const RECIPES = {
   nibGone: effect(1.1, function* (_, s) { s.hush(900, 260, .8, 0, .16, 1.05, .008, 'lowpass'); yield; s.tone('sine', 660, 330, .05, .03, .9, .2); }, 16000),
   // The first fire: a breath drawn in, then the column takes: a low drum under a high bell, then a long rush of
   // wind as the ring of colour leaves the bowl.
-  fireBreath: effect(1.4, function* (_, s) { s.hush(300, 1800, .7, 0, .12, 1.35, 1.1); }, 16000),
+  fireBreath: effect(1.4, function* (_, s) { s.hush(500, 900, .7, 0, .05, .5, .006); yield; s.hush(300, 1800, .7, 0, .12, 1.35, 1.1); }, 16000),
   fireTake: low(3.4, function* (_, s) { s.thud(0, 55, .42, 1.6); yield; s.thud(.02, 82, .22, 1.1); yield* s.ring(466, .04, .10, 3.2, [1, 2.4, 3.01, 4.2]); }),
-  waveWind: effect(2, function* (_, s) { s.hush(400, 2200, .6, 0, .16, 1.95, .4); yield; s.hush(2600, 900, .9, .3, .07, 1.6, .5); }, 16000),
+  waveWind: effect(2, function* (_, s) { s.hush(700, 1200, .6, 0, .06, .5, .006); yield; s.hush(400, 2200, .6, 0, .16, 1.95, .4); yield; s.hush(2600, 900, .9, .3, .07, 1.6, .5); }, 16000),
   // The sleeping Hearth's bell in the wind: no hand rings it, the wind knocks its clapper once, softly.
   bell: low(3.6, function* (_, s) { yield* s.ring(311, 0, .14, 3.5, [1, 2.4, 3.01, 4.2, 5.43]); }),
   // Gulls over the shore: three calls falling away.
