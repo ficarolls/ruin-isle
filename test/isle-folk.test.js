@@ -79,3 +79,18 @@ test('the goat cannot be hurt: struck, it shrugs and butts; in its way, it butts
   assert.ok(events.some(e => e.type === 'hurt' && e.by === 'goat'), 'the butt lands');
   assert.ok(!run.enemies.some(e => e.type === 'goat'), 'the goat is no foe');
 });
+
+test('the hive does not leave the meadow: gliding off with it, or a reload, puts it back by the pool; no burden stays', async () => {
+  const { folkLeave, folkSetup } = await import('../src/levels/isle/meadow/folk.js');
+  const run = lit(HIVE);
+  for (let i = 0; i < 3; i++) step(run, {});
+  assert.equal(run.story.hive.state, 'carried');
+  assert.equal(run.hero.burden, .7);
+  folkLeave(run);
+  assert.equal(run.story.hive.state, 'lying');
+  assert.equal(run.hero.burden, undefined);
+  const again = lit(HIVE);
+  for (let i = 0; i < 3; i++) step(again, {});
+  folkSetup(again);
+  assert.equal(again.story.hive.state, 'lying');
+});

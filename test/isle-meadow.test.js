@@ -270,3 +270,28 @@ test('a teaching line comes at once: Orrin\'s new word replaces his line on scre
   c.advance(20);
   assert.notEqual(c.line?.name, 'm1Again', 'the late line does not come after');
 });
+
+test('a save made in memory 1 reloads whole: in the meadow, the memory owed again; young Halden cannot fly off', async () => {
+  const { keepIsle } = await import('../src/story.js');
+  const { beginMemory } = await import('../src/levels/isle/terrace/index.js');
+  const run = createRun({ level: 'isle', seed: 7 });
+  run.lit = ['meadow']; run.powers.spear = true; run.tale.phase = 'isle'; run.tale.memory = 1;
+  Object.assign(run.story, { bowl: 'lit' });
+  run.stepName = 'free';
+  // As the fire's light event leaves it: the meadow's fire done.
+  run.parts.meadow = { ...(run.parts.meadow ?? {}), done: true };
+  const events = [];
+  beginMemory(run, events);
+  for (let i = 0; i < 30; i++) step(run, {});
+  assert.equal(run.part, 'terrace');
+  assert.equal(run.arts.counter, false, 'the art is given at the end, not at the start');
+  const saved = JSON.parse(JSON.stringify(keepIsle(run)));
+  assert.equal(saved.part, 'meadow');
+  const back = createRun({ level: 'isle', seed: 7, checkpoint: saved });
+  assert.equal(back.part, 'meadow', 'the save is read back, not dropped');
+  assert.equal(back.tale.memory, 1, 'the memory is still owed');
+  // Young Halden has no cloak: a jump off the terrace does not open it.
+  run.hero.air = 5; run.hero.vy = -1;
+  for (let i = 0; i < 10; i++) step(run, { jump: i === 0, jumpHeld: true });
+  assert.equal(run.hero.cloak ?? 0, 0);
+});
