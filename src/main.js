@@ -3,6 +3,7 @@ import { createCamera } from './camera.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
 import { sceneOf } from './sound/score.js';
+import { bossOf, duelOf } from './metrics/duel.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
@@ -66,26 +67,10 @@ let lab = null;                                            // src/lab/ drives an
 const teacher = createLessons();
 const captions = createCaptions();
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
-  // How a fight with a boss stands now, written into `out` (metrics keep the last one of each step): the share of its
-  // health left, whether the hero beat it and how it ended (won, lost, or ran out of its time); in the vigil also how
-  // many of the four powers the King took. null when the step has neither.
-  duel(out) {
-    if (!run) return null;
-    // The sacrifice is no fight: its step carries no boss result (the King stands in it, looming).
-    const { story } = run, foe = run.stepName === 'fall' ? null : run.enemies.find(e => BOSSES[e.type] !== undefined || e.boss);
-    if (!foe && !story.powers) return null;
-    for (const key of Object.keys(out)) delete out[key];
-    if (story.powers) out.powers_taken = Object.values(story.powers).filter(on => !on).length;
-    if (foe) {
-      const ending = story.end === 'lost' && story.late ? 'late' : ['won', 'lost', 'late'].includes(story.end) ? story.end : undefined;
-      const beaten = ending === 'won' || foe.hp <= 0;
-      Object.assign(out, { foe_left: beaten ? 0 : Math.round(Math.max(0, foe.hp) / foe.maxHp * 100), foe_beaten: beaten });
-      if (ending) out.fight_end = ending;
-    }
-    return out;
-  },
+  // How a fight with a boss stands now (src/metrics/duel.js); metrics keep the last reading of each step, read for that step.
+  duel: (out, step) => duelOf(run, out, BOSSES, step),
   /** Which boss stands now (its id), null for none: a step's last reading counts only for the boss it began with. */
-  boss: () => run?.enemies.find(e => BOSSES[e.type] !== undefined || e.boss)?.id ?? null });
+  boss: () => bossOf(run, BOSSES)?.id ?? null });
 
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };
 const guard = () => clock.now() - opened >= 350;
