@@ -32,9 +32,31 @@ const awake = run => run.lit?.includes('meadow');
 
 // ---------------------------------------------------------------- Granny Odd and the hive
 
+/** The hive goes back by the pool, its bees on it: what a carry or a chase cut off by anything else comes to. */
+function homeToPool(hero, hive) {
+  if (hero) delete hero.burden;
+  Object.assign(hive, { state: 'lying', x: HIVE.x, z: HIVE.z, y: HIVE.y, until: 0, sting: 0, bx: HIVE.x, bz: HIVE.z, by: HIVE.y + 1 });
+}
+
+/** A start or a reload in the meadow: a hive in his arms or a swarm out (times of another run) is back by the pool. */
+export function folkSetup(run) {
+  const hive = run.story.hive;
+  delete run.hero.burden;
+  if (hive && (hive.state === 'carried' || hive.state === 'angry')) homeToPool(null, hive);
+}
+
+/** Leaving the meadow (a glide to the Hearth, a memory): the hive does not go with him. */
+export function folkLeave(run) {
+  const hive = run.story?.hive;
+  delete run.hero.burden;
+  if (hive && (hive.state === 'carried' || hive.state === 'angry')) homeToPool(null, hive);
+}
+
 function dropHive(run, hive, why, events) {
   const { hero } = run;
   delete hero.burden;
+  // Down: no chase after the retry; the bees go home with the hive.
+  if (run.status !== 'play') { homeToPool(hero, hive); events.push({ type: 'hive', state: 'calm', ...position(hive) }); return; }
   // Where it falls: at his feet on land; in the sea or the air it goes back to the pool's edge.
   const here = !hero.air && hero.y > -.5;
   Object.assign(hive, here ? { x: hero.x + hero.fx * .6, z: hero.z + hero.fz * .6, y: hero.y } : { x: HIVE.x, z: HIVE.z, y: HIVE.y });
@@ -62,7 +84,7 @@ function hiveStep(run, events) {
       dropHive(run, hive, hero.state === 'dash' ? 'roll' : hero.state === 'strike' ? 'strike' : hurt ? 'hurt' : 'fall', events);
       return;
     }
-    if (distance(hero, HIVE_HOME) < t.give || distance(hero, GRANNY) < t.give) {
+    if ((distance(hero, HIVE_HOME) < t.give || distance(hero, GRANNY) < t.give) && !hero.air && Math.abs(hero.y - GRANNY.y) < 1.5) {
       Object.assign(hive, { state: 'home', x: HIVE_HOME.x, z: HIVE_HOME.z, y: GRANNY.y });
       delete hero.burden;
       run.friends.odd = 'helped';
@@ -202,7 +224,8 @@ export function folkStep(run, events, level) {
   const story = run.story;
   if (!story.hive) Object.assign(story, folkStory());
   oddStep(run, events);
+  // The goat first: its butt this tick drops the hive this tick.
+  goatStep(run, events, level);
   hiveStep(run, events);
   nibStep(run, events);
-  goatStep(run, events, level);
 }

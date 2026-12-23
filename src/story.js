@@ -325,8 +325,15 @@ export function keepIsle(run) {
     parts[name] = { step: (here ? run.stepName : part.step) ?? null, anchor: part.anchor && { ...part.anchor }, done: !!part.done,
       story: structuredClone((here ? run.story : part.story) ?? {}), gates: structuredClone((here ? run.gates : part.gates) ?? {}) };
   }
+  // Saved in a memory: it is kept as owed, not as half played; the save stands where the hero left for it.
+  let part = run.part;
+  if (run.part === 'terrace' && parts.meadow) {
+    part = 'meadow';
+    const back = run.memoryBack;
+    if (back) parts.meadow.anchor = { x: back.x, z: back.z, y: back.y, support: 0 };
+  }
   return {
-    v: 2, level: 'isle', seed: run.seed, part: run.part, parts,
+    v: 2, level: 'isle', seed: run.seed, part, parts,
     powers: { ...run.powers }, lit: [...run.lit], arts: { ...run.arts }, cards: [...run.cards],
     world: toyKeep(run), friends: { ...(run.friends ?? newFriends()) }, tale: keepTale(run)
   };

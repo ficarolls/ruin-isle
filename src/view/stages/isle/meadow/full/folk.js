@@ -158,7 +158,8 @@ export function makeFolk(kit, files) {
       }
       // Nib: hides, waves once to one who leaves him be, then peeks; struck, he goes to dust.
       if (nib) {
-        if (folk.nib === 'gone') { gone = Math.min(1, gone + dt * 1.5); nib.fade(1 - gone); nib.group.visible = gone < 1; }
+        if (folk.nib === 'gone') { if (gone < 1) { gone = Math.min(1, gone + dt * 1.5); nib.fade(1 - gone); nib.group.visible = gone < 1; } }
+        else if (gone > 0) { gone = 0; nib.fade(1); nib.group.visible = true; }
         else {
           const dx = hero.x - NIB.x, dz = hero.z - NIB.z;
           nib.group.rotation.y = Math.atan2(dx, dz);
@@ -167,7 +168,7 @@ export function makeFolk(kit, files) {
           if (waveAt >= 0) { waveAt += dt; nib.play('Wave', 1, true); if (waveAt > 2.4) waveAt = -1; }
           else nib.play(story.nib?.waved || d > 7 ? 'Peek' : 'Hide');
         }
-        nib.update(dt);
+        if (gone < 1) nib.update(dt);
       }
       // The goat: where the rules walk it, turned along its way; head down to butt.
       if (goat && story.goat) {

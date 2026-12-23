@@ -173,7 +173,7 @@ float ao = 1.; vec3 glow = vec3(0.);
 ao = mix(.30, 1., vStone.r);
 #endif
 ${albedo}
-${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); glow += waveFront(vAt.xz) * vec3(1.05, .66, .2) * smoothstep(-1., 1.5, n.y);' : ''}`)
+${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); if (uAsh.x > 0.) glow += waveFront(vAt.xz) * vec3(1.05, .66, .2) * smoothstep(-1., 1.5, n.y);' : ''}`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
 vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + glow;
 ${after}

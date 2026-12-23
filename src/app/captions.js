@@ -46,7 +46,9 @@ export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.
       // A teaching line comes at once in place of its speaker's line on screen or waiting: late, it would teach wrong.
       if (replace) {
         waiting = waiting.filter(w => w.line.who !== line.who);
-        open(line);
+        // Another speaker's line on screen keeps its place; this one comes first after it.
+        if (shown && shown.who !== line.who && shown.important) waiting.unshift({ line, at: now });
+        else open(line);
         return;
       }
       if (!shown || line.important && !shown.important) open(line);

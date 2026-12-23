@@ -258,6 +258,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     run.story = next.story ?? {};
     run.gates = next.gates ?? {};
     run.gateTick = next.gateTick ?? {};
+    // A gate saved without its timer stands as it is (no motion of opening from NaN).
+    for (const key of Object.keys(run.gates)) run.gateTick[key] ??= 600;
     Object.assign(next, { story: null, gates: null, gateTick: null });
   }
 
@@ -268,15 +270,20 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     const safe = hero.safe;
     if (safe && partAt(safe.x, safe.z) === from) run.parts[from].anchor = { ...safe };
     // A closed part is never entered, also by a flier outside its wall: the hero stays in the part he came from.
-    if (part !== from && READY.has(part)) {
-      // A fight not finished is forgotten: its foes and their warnings stay behind and are gone.
-      run.enemies = run.enemies.filter(e => partAt(e.x, e.z) === part);
-      run.marks = run.marks.filter(mark => mark.enemyId === undefined || run.enemies.some(e => e.id === mark.enemyId));
-      enter(run, part);
-      events.push({ type: 'part', from, to: part });
-      scriptOf(run)?.enter?.(run, events);
-    }
+    if (part !== from && READY.has(part)) goTo(run, part, events);
     scriptOf(run)?.update?.(run, events);
+  }
+
+  /** Into another part at once (a part change, or a scene that puts the hero back where he came from). */
+  function goTo(run, part, events) {
+    const from = run.part;
+    // A fight not finished is forgotten: its foes and their warnings stay behind and are gone.
+    run.enemies = run.enemies.filter(e => partAt(e.x, e.z) === part);
+    run.marks = run.marks.filter(mark => mark.enemyId === undefined || run.enemies.some(e => e.id === mark.enemyId));
+    BY[from]?.script?.leave?.(run, events);
+    enter(run, part);
+    events.push({ type: 'part', from, to: part });
+    scriptOf(run)?.enter?.(run, events);
   }
 
   const ANCHOR_LISTS = Object.fromEntries(ready.filter(p => p.anchor).map(p => [p.name, p.anchors ?? [p.anchor]]));
@@ -288,7 +295,7 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     start, story, setup, update, solids, fixedSupport, sea: SEA,
     // Warm air: the parts' own, and what a part's story adds (the meadow's lit bowl).
     warm: run => { const more = run ? ready.flatMap(p => p.warmOf?.(run) ?? []) : []; return more.length ? [...WARM, ...more] : WARM; },
-    closedGap,
+    closedGap, goTo,
     // Slopes too steep to stand on (over 45°): the part under (x, z) gives the way down, or null.
     steep: (x, z) => BY[partAt(x, z)]?.steep?.(x, z) ?? null,
     anchor: part => ANCHORS[part],

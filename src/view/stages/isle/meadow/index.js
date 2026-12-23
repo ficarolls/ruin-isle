@@ -22,7 +22,7 @@ export const meadowView = {
     if (run.part !== 'meadow') return null;
     const story = run.story;
     if (story?.bowl === 'words' || story?.bowl === 'film') return { yaw: Math.atan2(-.79, -.61), clip: 'Idle', moment: ((run.tick + mix) / 180) % 1, weapon: 'spear' };
-    if (story?.spear === 'taken' && story.spearAt !== undefined && run.tick - story.spearAt < 45) {
+    if (story?.spear === 'taken' && story.spearAt !== undefined && run.tick >= story.spearAt && run.tick - story.spearAt < 45) {
       return { clip: 'Cheer', moment: Math.min(.999, (run.tick - story.spearAt + mix) / 45), weapon: 'spear' };
     }
     return null;

@@ -123,7 +123,11 @@ body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { 
 [data-device="touch"] #caption { bottom: calc(var(--bottom) + 176px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
 body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; bottom: calc(var(--bottom) + 8px); }
 /* Upright, the hint goes up above the line being said: it is needed most while it is said (the lesson of memory 1). */
-@media (orientation: portrait) { [data-device="touch"]:has(#caption.on) #hint { top: calc(var(--top) + 58px); } }
+@media (orientation: portrait) {
+  [data-device="touch"]:has(#caption.on):not(:has(#boss:not([hidden]))):not([data-state="prologue"]) #hint { top: calc(var(--top) + 58px); }
+  /* With a boss bar or the prologue's skip there, it gives way as before. */
+  [data-device="touch"]:has(#caption.on):has(#boss:not([hidden])) #hint, [data-device="touch"][data-state="prologue"]:has(#caption.on) #hint { visibility: hidden; }
+}
 [data-device="touch"] #caption-said { font-size: 22px; }
 [data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }
 [data-device="touch"] #caption-who { font-size: 15px; }
@@ -291,8 +295,8 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
   .cover { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #flight-title.on { animation-name: flight-title-still; }
-  @keyframes flight-title-still { 0%, 100% { opacity: 0; } 20%, 72% { opacity: 1; } }
+  /* No motion at all: the title simply stands for its six seconds. */
+  #flight-title.on { opacity: 1; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 

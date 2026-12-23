@@ -33,7 +33,7 @@ export const terraceView = {
   body: run => run.part === 'terrace' ? 'keeper' : null,
   foes: { orrin: 1 },
   // The eye of the lesson: low over Halden's right shoulder, Orrin's face and sword in the middle.
-  shot(run, rig, at, real) {
+  shot(run, rig, at, real, calm) {
     const shot = rig.shot;
     const orrin = run.part === 'terrace' && run.enemies.find(e => e.type === 'orrin');
     if (!orrin) {
@@ -53,10 +53,12 @@ export const terraceView = {
     const upright = typeof innerWidth === 'number' && innerHeight > innerWidth, side = upright ? .9 : 2.3, back = upright ? 3.6 : 2.9;
     eyeAt.set(at.x - fx * back - fz * side, at.y + 1.6, at.z - fz * back + fx * side);
     lookAt.set(orrin.x - fx * .9, at.y + 1.3, orrin.z - fz * .9);
-    const k = shot.memory ? Math.min(1, (real || 0) * 5) : 1;
+    const k = shot.memory && !calm ? Math.min(1, (real || 0) * 5) : 1;
     shot.at.lerp(eyeAt, k);
     shot.to.lerp(lookAt, k);
     shot.lens = 42;
+    // The walk follows the eye shown: forward is where this eye looks (main.js moves by rig.yaw).
+    if (typeof rig.yaw === 'number') rig.yaw = Math.atan2(shot.to.x - shot.at.x, shot.to.z - shot.at.z);
     shot.on = 1;
     shot.free = true;
     shot.memory = true;

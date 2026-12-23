@@ -1,6 +1,7 @@
 // The page's side of the isle's talk and memory: what Flick notices and says, the card of a fall, the Book of Falls,
 // the map drawn in as Tavi goes, the lessons taught once, and the save of version 2, written at every lasting change,
 // at most once a second, and when the page hides. The rules know none of this (src/story.js is their side).
+import { atColdBowl } from './screens.js';
 import { keepIsle, silent, memoriesDone } from '../story.js';
 import { LOOSE, PAGES, createFallWatch, pageById, record } from './book.js';
 import { keepMap, see } from './map.js';
@@ -94,7 +95,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       card = null;
       ui['fall-card'].hidden = true;
       pots = 0; cloakAt = null; glided = false; awakeIds = new Set(run.enemies.filter(e => e.hp > 0 && !e.guardian).map(e => e.id)); still = 0; highIn = new Set(); pending = [];
-      save.game ??= keepIsle(run);
+      // A lab level (the yard) keeps nothing, not even in memory.
+      if (!LEVELS[run.level]?.lab) save.game ??= keepIsle(run);
       // What was won but not yet tried is taught again after a reload.
       for (const [name, has] of [...Object.entries(run.powers ?? {}), ...Object.entries(run.arts ?? {})]) if (has) teach(name);
       // Story lines owed when the page closed are said again (Flick's revelation, the reconciliation).
@@ -210,6 +212,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       // In the lesson of memory 1 its move stands on the screen until it is learned there.
       if (run?.part === 'terrace' && run.story?.phase === 'lesson') return 'counter';
       if (pending.length) return pending[0];
+      if (atColdBowl(run)) return 'bowl';
       // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.".
       if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.story?.jumpTold && run.hero.y > 40) return 'glide';
       // Granny Odd's hive in his arms, the first time: three words, while he carries it.

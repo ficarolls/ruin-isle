@@ -19,9 +19,40 @@ import { GRANNY, NIB } from '../../../../../levels/isle/meadow/folk.js';
 /** The Watcher asleep in the court's far end, as a statue: his own model in its sleeping pose, until he wakes. */
 function makeStatue(file) {
   const statue = makeModelFoe('watcher', file), asleep = { state: 'sleep', stateTick: 0, stateTicks: 1, x: 0, z: 0, px: 0, pz: 0 };
+  const awake = { ...asleep, state: 'awake' };
   statue.update(asleep, 0, 0);
   statue.group.rotation.y = 0;
-  return { group: statue.group, update: dt => statue.update(asleep, dt, 0) };
+  // Asleep until the spear is drawn; once his fight is won and he is gone from the rules (a part change, a reload),
+  // he sits awake where he knelt.
+  return { group: statue.group, update: (dt, woke) => statue.update(woke ? awake : asleep, dt, woke ? 400 : 0) };
+}
+
+/** What the toons read of the world once the meadow's own is let go: nothing there (one deep-water texel). */
+const EMPTY_WORLD = (() => { const t = new THREE.DataTexture(new Uint16Array([THREE.DataUtils.toHalfFloat(-5), 0, 0, THREE.DataUtils.toHalfFloat(30)]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; return t; })();
+
+/**
+ * The spear in the court (script.js): it rises out of the cracked floor after the second wave, stands lit gold from
+ * its head, and is gone once drawn (then Tavi carries it). An old ash shaft, a leaf-shaped head with a gold glow.
+ */
+function makeSpear(toon) {
+  const group = new THREE.Group(), lift = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.035, .045, 2.3, 8).translate(0, 1.15, 0), toon({ key: 'court-spear-shaft', albedo: 'diffuseColor.rgb = mix(vec3(.30, .21, .14), vec3(.46, .34, .22), vnoise(vec2(vAt.y * 9., vAt.x * 30.)));' }));
+  const head = new THREE.Mesh(new THREE.ConeGeometry(.085, .42, 6).translate(0, 2.51, 0), toon({ key: 'court-spear-head', ash: false, albedo: 'diffuseColor.rgb = vec3(.95, .74, .36); glow = vec3(1.8, 1.15, .4) * (.7 + .3 * sin(uTime * 2.6));' }));
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(.07, .022, 6, 12).rotateX(Math.PI / 2).translate(0, 2.29, 0), toon({ key: 'court-spear-guard', ash: false, albedo: 'diffuseColor.rgb = vec3(.86, .62, .26);' }));
+  for (const m of [shaft, head, guard]) { m.castShadow = true; lift.add(m); }
+  lift.rotation.z = .09;
+  group.add(lift);
+  group.position.set(PLACES.bigChest.x, FLOOR - .25, PLACES.bigChest.z);
+  let up = 0;
+  return {
+    group,
+    update(run, dt, rise) {
+      const s = run.story.spear, t = s === 'rising' ? Math.min(1, run.story.spearTick / rise) : s === 'standing' ? 1 : 0;
+      up += (t - up) * Math.min(1, dt * 6);
+      group.visible = s === 'rising' || s === 'standing';
+      lift.position.y = -2.6 * (1 - up);
+    }
+  };
 }
 
 /** Builds the full meadow into a group of its own; `breathe` lets frames pass while it builds. */
@@ -46,13 +77,13 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
   const secrets = makeSecrets(kit, ruins.secrets);
-  const folk = makeFolk(kit, files);
+  const folk = makeFolk(kit, files), spear = makeSpear(kit.toon);
   // Nib's little nest in the thicket's lee: the grass flattened round him, so one sees him crouched there.
   grass.keep(NIB.x, NIB.z, 1.6);
   // Granny's trodden place round her stand, so one finds her from the path.
   grass.keep(GRANNY.x - .3, GRANNY.z, 2.5);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
-  group.add(bowl.group, wall.group, water.group, floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group, folk.group);
+  group.add(bowl.group, wall.group, water.group, floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group, folk.group, spear.group);
   group.updateMatrixWorld(true);
   for (const root of [floor.group, grass.group, flowers, trees]) root.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
 
@@ -67,7 +98,26 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       if (on) { shared.uWorld.value = texture; shared.uArea.value.set(AREA.x0, AREA.z0, AREA.w, AREA.d); }
     },
     reset(run, fresh) { wall.reset(run); bowl.reset(run); if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); life.reset(run, fresh); },
-    dispose() { texture.dispose(); tone.dispose(); group.traverse(o => { o.geometry?.dispose(); }); },
+    dispose() {
+      // All it made: geometries (not the stage files' own, which the statue and the ruins clone), materials and their
+      // textures, instance buffers, the grass's cut texture; the world texture let go if the toons still read it.
+      if (shared.uWorld.value === texture) { shared.uWorld.value = EMPTY_WORLD; shared.uArea.value.set(0, 0, 1, 1); }
+      const kept = new Set();
+      for (const root of [statue.group, ruins.group]) root.traverse(o => { if (o.geometry) kept.add(o.geometry); });
+      const seen = new Set();
+      group.traverse(o => {
+        if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose();
+        if (o.isInstancedMesh) o.dispose();
+        for (const m of [o.material].flat()) {
+          if (!m || seen.has(m)) continue;
+          seen.add(m);
+          for (const u of Object.values(m.userData?.uniforms ?? m.uniforms ?? {})) if (u?.value?.isTexture && u.value !== texture) u.value.dispose();
+          m.map?.dispose?.();
+          m.dispose();
+        }
+      });
+      texture.dispose(); tone.dispose();
+    },
     event(e, run, calm) {
       wall.event(e);
       light.event(e, run, calm);
@@ -87,13 +137,15 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       wall.update(run, frame);
       bowl.update(run, frame);
       // He sleeps until the spear is drawn; then the rules' guardian is drawn in his place.
-      statue.group.visible = ['grass', 'puzzle', 'court'].includes(run.stepName);
-      if (statue.group.visible) statue.update(dt);
+      const woke = run.stepName === 'free' && !run.enemies.some(e => e.guardian);
+      statue.group.visible = ['grass', 'puzzle', 'court'].includes(run.stepName) || woke;
+      if (statue.group.visible) statue.update(dt, woke);
       light.update(run, frame);
       bushes.update(run, frame);
       secrets.update(run, frame);
       life.update(run, frame);
       folk.update(run, frame);
+      spear.update(run, dt, run.tuning.stage.chestRise);
       push[0].set(hero.x, hero.z, run.hero.state === 'dash' ? 1.5 : 1.05, 1);
       let i = 1;
       for (const e of run.enemies) {

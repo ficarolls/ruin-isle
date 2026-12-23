@@ -490,6 +490,10 @@ function owned() {
   if (ui.owned.innerHTML !== value) ui.owned.innerHTML = value;
 }
 function startRun(effect) {
+  // A new run is no film: hints come back; the flight's title of the old run goes.
+  placeFilm = false;
+  clearTimeout(showFlightTitle.timer);
+  { const title = document.getElementById('flight-title'); if (title) { title.hidden = true; title.classList.remove('on'); } }
   if (effect.keep) {
     document.body.classList.remove('scene');
     handCamera();
@@ -732,7 +736,8 @@ function syncSoundScene(now = false) {
   soundWhere.lit = run?.lit?.length ?? 0;
   soundWhere.film = run?.film ?? null;
   soundWhere.waking = !!view?.stage?.shore?.look?.pose;
-  const name = sceneOf(soundWhere), fires = firesOf(run?.story);
+  // The isle keeps its fires in run.lit, not in a story's: the hush of its stuck dawn sounds whole.
+  const name = sceneOf(soundWhere), fires = isIsle(run?.level) ? 4 : firesOf(run?.story);
   if (now || name !== soundScene || fires !== soundFires || soundLevel !== soundWhere.level) {
     soundScene = name;
     soundFires = fires;

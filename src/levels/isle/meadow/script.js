@@ -7,8 +7,8 @@ import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../..
 import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
-import { BOWL, PLACES, SECRET_CHESTS } from './land.js';
-import { folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
+import { BOWL, FLOOR, PLACES, SECRET_CHESTS } from './land.js';
+import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
 
 const steps = ['grass', 'puzzle', 'court', 'watcher', 'free'];
@@ -71,6 +71,16 @@ function setup(run, events) {
   run.story.stageAt = null;
   run.story.wave = 0;
   run.story.beam = trace(run.story.mirrors, run.gates);
+  // Loaded in the middle of the film of the first fire: its fire is lit already (saved at the column); the rest of
+  // it is passed over, as a skip would.
+  if (run.story.bowl === 'film' || run.story.bowl === 'words' && run.lit?.includes('meadow')) {
+    run.story.bowl = 'lit';
+    run.story.film = FILM.long;
+    run.film = null;
+  }
+  folkSetup(run);
+  // A chest left on its gift screen by a reload is shut again: it offers its gifts anew.
+  for (const [which, state] of Object.entries(run.story.chests ?? {})) if (state === 'opening') run.story.chests[which] = 'shut';
   if (step === 'grass') {
     for (const blob of PLACES.blobs) addEnemy(run, 'blot', blob, 'sleep', events, { leashed: true });
   } else if (step === 'court') {
@@ -87,7 +97,8 @@ function setup(run, events) {
 function wakeWatcher(run, events) {
   standAgain(run, 'watcher');
   run.gates.breach = 'shut';
-  const e = doors.addGuardian(run, 'watcher', { x: PLACES.statue.x, z: PLACES.statue.z, y: run.hero.y }, events);
+  // On the court's floor, wherever the hero stands (a retry from the crag's top would raise him otherwise).
+  const e = doors.addGuardian(run, 'watcher', { x: PLACES.statue.x, z: PLACES.statue.z, y: FLOOR }, events);
   e.fx = 0; e.fz = 1;
   run.story.watcher = e.id;
   events.push({ type: 'wake' });
@@ -133,7 +144,8 @@ function gate(run, name, value, events) {
 }
 
 function openChest(run, which, point, events) {
-  run.story.chests[which] = 'open';
+  // Open for good only once a gift is chosen (onChoose): a save on the gift screen keeps it shut.
+  run.story.chests[which] = 'opening';
   run.story.chestTick[which] = 0;
   events.push({ type: 'chest', which, ...position(point) });
   offer(run, events, which, giftsFor(run, which));
@@ -153,10 +165,7 @@ function reachesSecret(run, chest) {
 }
 
 function onChoose(run, id, events, chest) {
-  if (id === 'heart') {
-    run.hero.maxHearts += run.tuning.cards.heart;
-    heal(run, run.tuning.cards.heart, events);
-  }
+  // Stone Heart's hearts are the arsenal's own on the isle (arsenal.chosen): nothing more here.
   if (chest === 'small') {
     run.story.chests.small = 'open';
     gate(run, 'court', 'open', events);
@@ -170,6 +179,9 @@ function update(run, events) {
   const turned = events.find(e => e.type === 'mirror')?.name;
   for (const key of Object.keys(mirrorTick)) if (key !== turned) mirrorTick[key]++;
   for (const key of Object.keys(chestTick)) chestTick[key]++;
+  // Flick is found on the shore (its scene comes with lane E); until then the meadow itself finds him, so the first
+  // fire can take.
+  if (run.tale?.phase === 'shore') doors.found?.(run, events);
   // The folk live on whatever the hero does (also while he is down: the bees go home).
   folkStep(run, events, script.level);
   if (run.status !== 'play') return;
@@ -220,7 +232,7 @@ function update(run, events) {
       run.story.spear = 'taken';
       // Drawing it out takes a moment: held while the stage poses the pull.
       run.story.spearAt = run.tick;
-      hero.locked = run.tick + 45;
+      hero.still = hero.locked = run.tick + 45;
       // As story.js `win` does (not imported here: the list of levels would come round to itself).
       if (run.powers && !run.powers.spear) {
         run.powers.spear = true;
@@ -291,7 +303,7 @@ function bowlSteps(run, events) {
     events.push({ type: 'bowl', state: 'words', ...BOWL }, { type: 'say', line: 'bowlOut', always: true });
   } else if (story.bowl === 'words' && ++story.bowlTick < BOWL_WORDS) {
     // Flick's words: Tavi stands by the bowl and listens (hero.locked holds his presses; the stage poses him).
-    hero.locked = run.tick + 2;
+    hero.still = hero.locked = run.tick + 2;
   } else if (story.bowl === 'words') {
     story.bowl = 'film';
     story.film = 0;
@@ -305,8 +317,8 @@ function bowlSteps(run, events) {
     filmBeat(run, 0, events);
   } else if (story.bowl === 'film') {
     // Safe and still for its length: no foe, no fall, no hurt; held strike or power for a second skips to its end.
-    // The rules hold him (hero.locked); the stage poses him for the picture (meadow view heroPose).
-    hero.locked = run.tick + 2;
+    // The rules hold him (hero.locked, hero.still); the stage poses him for the picture (meadow view heroPose).
+    hero.still = hero.locked = run.tick + 2;
     story.skipHeld = run.buttons?.powerHeld || run.buttons?.strike ? story.skipHeld + 1 : 0;
     const to = story.skipHeld >= FILM.skip ? FILM.long : story.film + 1, skipped = to - story.film > 1;
     for (let t = story.film + 1; t <= to; t++) filmBeat(run, t, events);
@@ -376,4 +388,4 @@ function contact(run, shape, events) {
 }
 
 /** `level` is set by the level this part stands in (make.js): its ground and solids. */
-export const script = { level: null, steps, story, setup, update, solids, contact, aim, onChoose, secretChests: SECRET_CHESTS };
+export const script = { level: null, steps, story, setup, update, solids, contact, aim, onChoose, leave: folkLeave, secretChests: SECRET_CHESTS };

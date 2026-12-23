@@ -576,9 +576,12 @@ const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCu
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
 ]));
-const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', colossus: 'hitWarden', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone', blot: 'hitBlob', slasher: 'hitRaider', tusk: 'hitStone' };
-const tellBy = { warden: 'tellWarden', colossus: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell', blot: 'tellBlob', slasher: 'tellRaider', tusk: 'tellTusker' };
-const strikeBy = { warden: 'strikeWarden', colossus: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike', blot: 'strikeBlob', slasher: 'strikeRaider', tusk: 'strikeTusker' };
+const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', colossus: 'hitWarden', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone', watcher: 'hitStone', blot: 'hitBlob', slasher: 'hitRaider', tusk: 'hitStone', orrin: 'hitRaider' };
+const tellBy = { warden: 'tellWarden', colossus: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell', blot: 'tellBlob', slasher: 'tellRaider', tusk: 'tellTusker',
+  // The isle's guardians (the Stone Watcher) speak with the Warden's stone; Orrin's lesson blow with the raider's swing.
+  guardian: 'tellWarden', watcher: 'tellWarden', orrin: 'tellRaider' };
+const strikeBy = { warden: 'strikeWarden', colossus: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike', blot: 'strikeBlob', slasher: 'strikeRaider', tusk: 'strikeTusker',
+  guardian: 'strikeWarden', watcher: 'strikeWarden', orrin: 'strikeRaider' };
 const shadowTell = { rake: 'shadowTell0', back: 'shadowTell0', crush: 'shadowTell1', leap: 'shadowTell1', rush: 'shadowTell2',
   sweep: ['shadowTell2', 'sweepTell'], breath: 'shadowTell3', pillars: 'shadowTell4', last: ['shadowTell4', 'lastTell'] };
 const shadowStrike = { rake: 'sweep', back: 'sweep', crush: 'slam', leap: ['slam', 'crash'], rush: ['sweep', 'fireSwing'], sweep: 'sweep',
@@ -672,7 +675,7 @@ export const SOUNDS = {
   say: null, // A line to speak: the page's talk plays its voice (app/talk.js), not the events' sounds.
   save: null, // The story's mark that a lasting thing changed (story.js): the game saves, nothing sounds.
   wallFalls: fixed('guardianShift', 3),
-  // The film of the first fire: its beats sound from the music's side (score); the events themselves are quiet.
+  // The film of the first fire: its music from the score (sceneOf); its beats (`film`) sound below, `scene` is quiet.
   // Its beats: a breath at the leap, the flame, the sun and the span; the column taking with a low drum and a bell;
   // the wave's rush of wind.
   film: sound(e => e.beat === 'column' ? 'fireTake' : e.beat === 'wave' ? 'waveWind' : 'fireBreath', 1), scene: null,

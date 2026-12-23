@@ -28,7 +28,8 @@ function story() { return { phase: 'none', met: 0, missed: false, after: 0, held
 export function beginMemory(run, events) {
   const back = run.hero.safe ? { ...run.hero.safe, fx: run.hero.fx, fz: run.hero.fz } : { x: run.hero.x, z: run.hero.z, y: run.hero.y };
   run.memoryBack = back;
-  run.arts.counter = true;                            // the lesson is the counter: it works while he learns it
+  // The lesson is the counter: young Halden knows it while he learns it (arsenal.knows); the art itself is given
+  // when the memory ends (story.js endMemory), so a save made in it stays whole.
   const at = { x: START.x, z: START.z, y: TERRACE.y };
   Object.assign(run.hero, { x: at.x, z: at.z, y: at.y, px: at.x, pz: at.z, py: at.y, top: at.y, vy: 0, air: 0, fx: TOWARD.x, fz: TOWARD.z,
     safe: { ...at, support: 0 }, state: 'move', stateTick: 0 });
@@ -45,6 +46,8 @@ function finish(run, events, skipped) {
   if (back) Object.assign(run.hero, { x: back.x, z: back.z, y: back.y, px: back.x, pz: back.z, py: back.y, top: back.y, vy: 0, air: 0,
     fx: back.fx ?? -.79, fz: back.fz ?? -.61, safe: { x: back.x, z: back.z, y: back.y, support: 0 }, state: 'move', stateTick: 0 });
   run.film = null;
+  // Back in the meadow in this very tick, so the memory's own save already stands there.
+  if (back) terrace.script.level?.goTo?.(run, 'meadow', events);
   events.push({ type: 'memory', n: 1, over: true, skipped }, { type: 'scene', name: 'memory', on: false }, { type: 'say', line: 'm1Who', always: true });
 }
 

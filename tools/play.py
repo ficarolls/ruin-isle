@@ -277,7 +277,7 @@ def event_words(event):
         'crash': 'Charge crashed', 'door': 'Door opened', 'rise': f'{boss} rose', 'roar': 'Shadow raged', 'kneel': f'{boss} fell to its knees: strike it', 'slain': 'Shadow was beaten',
         'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian' if event.get('enemyType') == 'colossus' else 'Finished the foe', 'felled': 'The Guardian fell',
         # Every glint is told: it is the moment to answer (white: strike as it lands; violet: roll).
-        'glint': f"{enemy} glinted {event.get('color', '')} before {move or 'its attack'}".replace('  ', ' '),
+        'glint': None if name in ('shade', 'husk', 'soldier') else f"{enemy} glinted before {move or 'its attack'}",
         'doom': 'The Hollow King begins the last blow',
         'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
         'dawnReady': 'The Dawn is full: press power', 

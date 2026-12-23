@@ -238,7 +238,11 @@ void main() {
       if (shown?.own) byName[shown.part].show?.(shown.own, false);
       shown = picture ?? null;
       grid.value = picture?.texture ?? blank;
-      if (picture?.own) byName[part].show?.(picture.own, true);
+      if (picture?.own) {
+        byName[part].show?.(picture.own, true);
+        // A picture streamed in late takes up the run as it stands (its chests, bowl, gifts' sounds).
+        if (lastRun) byName[part].reset?.(picture.own, lastRun, false);
+      }
       for (const [name, mesh] of Object.entries(plain)) {
         mesh.material = name === part && picture?.texture ? fullMaterial : plainMaterial;
         // A part's own full picture stands in for its plain one.
@@ -283,7 +287,9 @@ void main() {
       const y = isle.floor(px, pz, 99, null)?.y ?? SEA;
       // Outside its fire's land the edge folds flat: the colour stops there.
       const inside = !box || px > box.x0 && px < box.x1 && pz > box.z0 && pz < box.z1;
-      edgePos.set([px, y + .05, pz, px, y + (inside ? 1.55 : .05), pz], i * 6);
+      const k = i * 6;
+      edgePos[k] = edgePos[k + 3] = px; edgePos[k + 2] = edgePos[k + 5] = pz;
+      edgePos[k + 1] = y + .05; edgePos[k + 4] = y + (inside ? 1.55 : .05);
     }
     edgeGeo.attributes.position.needsUpdate = true;
   }
@@ -314,18 +320,22 @@ void main() {
   // Waiting fog: while the full picture of the hero's own part is on its way, the air closes in a little.
   const air = shared.uAirDensity.value;
   let wait = 0;
-  const baseAir = mood.airDensity[0];
+  // The air's own density, eased toward the hour's (the waiting fog rides on it, never replaces it).
+  let baseAir = mood.airDensity[0];
 
   const views = parts.flatMap(view => (view.shots ?? []).map(shot => picture(isle.name, shot)));
 
+  // The hour by the fires lit; a part's film may hold the old one a moment (the sun rises at its own beat).
+  function hourOf(run) {
+    return parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ??
+      hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))];
+  }
   return {
     name: isle.name, group, mood, camera, views, reach: 34, sea: SEA,
     // The isle's first hour has the sun on the sea's edge: its light grazes every slope.
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? {
-      // The hour by the fires lit; a part's film may hold the old one a moment (the sun rises at its own beat).
-      moodOf: run => parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ??
-        hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))],
+      moodOf: hourOf,
       moodBlend: 5.5
     } : {}),
     bodyOf: run => parts.reduce((own, view) => own ?? view.body?.(run) ?? null, null),
@@ -349,6 +359,9 @@ void main() {
       if (shown?.own) byName[shown.part].reset?.(shown.own, run, fresh);
     },
     dispose() {
+      // The isle's ash and colour wave are shared with every toon: a stage after it starts clean.
+      ash.set(0, 0, 0, 0);
+      for (let i = 0; i < LIVE; i++) { live[i].set(0, 0, 0, 0); liveBox[i].set(-1e5, -1e5, 1e5, 1e5); }
       stream.dispose();
       blank.dispose();
       sky.dispose();
@@ -376,6 +389,8 @@ void main() {
       stream.want(part, time * 1000);
       stream.update(time * 1000);
       wait += ((stream.full === part ? 0 : 1) - wait) * (1 - Math.exp(-(dt || 0) * 1.5));
+      const hour = (hours && hourOf(run)) || mood;
+      baseAir += (hour.airDensity[0] - baseAir) * (1 - Math.exp(-(dt || 0) / 2));
       air.x = baseAir * (1 + wait * 1.6);
       wind.update(run, frame);
       warm.resize(frame.tall / 720);
