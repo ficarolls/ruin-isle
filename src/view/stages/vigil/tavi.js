@@ -153,20 +153,16 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       if (!group.visible) { this.lamp.set(0, -999, 0, 0); return; }
       boy.tuning = run.tuning;
       boy.tick = run.tick;
-      // His step from the last picture says how fast he runs.
-      const dt = frame.dt > 0 ? frame.dt : 0;
-      if (last && dt > 0) {
-        body.vx = (p.x - last.x) / Math.max(dt, 1 / 120); body.vz = (p.z - last.z) / Math.max(dt, 1 / 120);
-        if (Math.hypot(body.vx, body.vz) > 9) body.vx = body.vz = 0;      // a jump of the story, not a run
-      } else if (!last) body.vx = body.vz = 0;
-      last ??= {};
-      last.x = p.x; last.z = p.z;
-      Object.assign(body, { x: p.x, z: p.z, y: p.y, px: p.x, pz: p.z, py: p.y, fx: p.fx, fz: p.fz });
+      // His own speed (the rules keep it in metres a second) sets his step cycle: a step that fits his true speed, so his
+      // feet never slide. Between two ticks he stands where the picture's moment puts him.
+      const mix = frame.mix ?? 1, at = { x: p.px === undefined ? p.x : p.px + (p.x - p.px) * mix, z: p.pz === undefined ? p.z : p.pz + (p.z - p.pz) * mix };
+      body.vx = p.vx ?? 0; body.vz = p.vz ?? 0;
+      Object.assign(body, { x: at.x, z: at.z, y: p.y, px: at.x, pz: at.z, py: p.y, fx: p.fx, fz: p.fz });
       look.sword = p.shard ? 'broken' : 'none';
       const t = run.tick - p.since;
       // The fire light is the Keeper's (and in the sacrifice the King's): the boy's view must not change it.
       fireWas.copy(kit.shared.uFire.value);
-      hero.update(boy, p.x, p.y, p.z, frame.dt, frame.real, 1, poseOf(p, t, frame.time));
+      hero.update(boy, at.x, p.y, at.z, frame.dt, frame.real, 1, poseOf(p, t, frame.time));
       kit.shared.uFire.value.copy(fireWas);
       if (hand) { hand.getWorldPosition(fist); lantern.position.set(fist.x, fist.y - .2, fist.z); lantern.rotation.y = Math.atan2(p.fx, p.fz); }
       // The lantern lights him and the stone round him; it goes down with him into the clouds.

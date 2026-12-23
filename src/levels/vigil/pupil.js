@@ -6,9 +6,10 @@ import { BRIDGE, GUARDIAN, STAIR, ground } from './land.js';
 
 // Where he waits: by a lamp on the rim of the square toward the stair while the crowd fights, at the head of the stair for the King.
 const HIDE = { x: -10.6, z: -7.6 }, STAIR_HEAD = { x: -3.6, z: STAIR.to + .6 }, STAIR_MOUTH = { x: -3.6, z: STAIR.from + 1 };
-// He keeps up with his master, whose full run is 11 m/s: a boy's sprint, a little faster when he has fallen behind.
-const RUN = 9.5 / 60, CATCH_UP = 12 / 60, WALK = 2.6 / 60;
-const SQUARE_EDGE = BRIDGE.foot - 4;               // he waits for the Keeper just on the square                 // metres a tick
+// A boy's run, in metres a tick: his top speed is below his master's full run (11 m/s), so at a long sprint he falls
+// behind and catches up when the Keeper slows. He never jumps to a speed: ACCEL is how much it may change in a tick.
+const RUN = 8.6 / 60, WALK = 2.6 / 60, ACCEL = 16 / 3600;
+const SQUARE_EDGE = BRIDGE.foot - 4, LEAD = 3.5;               // he waits for the Keeper just on the square                 // metres a tick
 // The sacrifice, in ticks of the step `fall` (12 s): he comes to the Keeper, the cloak and the fragment change hands,
 // the push, the fall. The lines are said at these ticks.
 export const SACRIFICE = {
@@ -23,19 +24,35 @@ function look(p, x, z) {
   const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
   if (d > .05) { p.fx = dx / d; p.fz = dz / d; }
 }
-/** One tick toward (x, z) at most `pace`; true once there. */
+/**
+ * One tick toward (x, z), at most `pace` metres a tick: he runs there by himself, speeding up and slowing down within
+ * ACCEL, easing in as he arrives, never stepping off the stone. His speed (p.vx, p.vz, metres a second) is what the
+ * picture's step cycle follows. True once there and still.
+ */
 function toward(p, x, z, pace) {
   const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
-  if (d <= pace) { p.x = x; p.z = z; return true; }
-  p.x += dx / d * pace; p.z += dz / d * pace;
-  look(p, x, z);
-  return false;
+  const want = Math.min(pace, d * .09), wx = d > 1e-6 ? dx / d * want : 0, wz = d > 1e-6 ? dz / d * want : 0;
+  let vx = (p.vx ?? 0) / 60, vz = (p.vz ?? 0) / 60, ax = wx - vx, az = wz - vz;
+  const a = Math.hypot(ax, az);
+  if (a > ACCEL) { ax *= ACCEL / a; az *= ACCEL / a; }
+  vx += ax; vz += az;
+  p.px = p.x; p.pz = p.z;
+  const nx = p.x + vx, nz = p.z + vz;
+  if (ground.walk(nx, nz) < -.25) { p.x = nx; p.z = nz; }
+  else vx = vz = 0;                                    // the parapet: he stops at it rather than step over
+  p.vx = vx * 60; p.vz = vz * 60;
+  if (Math.hypot(vx, vz) > .004) look(p, p.x + vx, p.z + vz);
+  return d < .3 && Math.hypot(vx, vz) < .01;
 }
+/** Stands still: his speed goes out within ACCEL. */
+function stand(p) { toward(p, p.x + (p.vx ?? 0) / 60 * 2, p.z + (p.vz ?? 0) / 60 * 2, 0); }
 function setPose(p, pose, tick) { if (p.pose !== pose) { p.pose = pose; p.since = tick; } }
 
 /** Each tick of the vigil, after the rules: Tavi follows the night. */
 export function followPupil(run, events) {
   const p = run.story.pupil, { hero, stepName: step, tick } = run;
+  // Where he stood last tick: the picture moves him between the two.
+  if (p) { p.px = p.x; p.pz = p.z; }
   if (!p || step === 'fall') { if (p && step === 'fall') sacrifice.tick(run); return; }
   const cheer = events.some(e => e.type === 'waveClear' || e.type === 'felled'), duck = events.some(e => e.type === 'flare' || e.type === 'roar' || e.type === 'catch');
   if (step === 'bridge' && run.stepTick > run.tuning.vigil.first.at + 60 && !run.enemies.some(e => e.hp > 0)) {
@@ -44,11 +61,20 @@ export function followPupil(run, events) {
     if (!toward(p, tx, tz, RUN)) setPose(p, 'run', tick);
     else { look(p, hero.x, hero.z); setPose(p, 'cheer', tick); }
   } else if (step === 'bridge') {
-    // Beside the Keeper, a step ahead and to his left (never between him and the eye behind him), running when he runs.
-    const sx = hero.fz, sz = -hero.fx, tx = hero.x + hero.fx * 1.1 + sx * 1.6, tz = hero.z + hero.fz * 1.1 + sz * 1.6;
-    const far = Math.hypot(tx - p.x, tz - p.z);
-    if (far > .25 && ground.walk(tx, tz) < -.3) { toward(p, tx, tz, far > 6 ? CATCH_UP : far > 2 ? RUN : WALK); setPose(p, 'run', tick); }
-    else { look(p, hero.x + hero.fx * 6, hero.z + hero.fz * 6); setPose(p, 'idle', tick); }
+    // Ahead of the Keeper and by a parapet, his own way: 3.5 m in front along the bridge, on the side away from the one
+    // the Keeper keeps to, so never between him and the eye behind him. He sets off a moment after his master, falls
+    // behind at a long sprint and catches up when the Keeper slows; waiting, he looks back at him.
+    if (Math.abs(hero.x) > 1.2) p.side = -Math.sign(hero.x);
+    p.side ??= -1;
+    const tx = p.side * (BRIDGE.half - .6), tz = Math.max(SQUARE_EDGE, hero.z - LEAD);
+    const far = Math.hypot(tx - p.x, tz - p.z), keeperRuns = Math.hypot(hero.vx ?? 0, hero.vz ?? 0) > 1;
+    const there = toward(p, tx, tz, far > 1 ? RUN : WALK);
+    if (!there && Math.hypot(p.vx, p.vz) > .5) setPose(p, 'run', tick);
+    else {
+      look(p, hero.x, hero.z);
+      // Waiting ahead for a Keeper who stands: a wave to come on.
+      setPose(p, !keeperRuns && tick - p.since > 90 && p.pose === 'idle' ? 'cheer' : p.pose === 'cheer' && tick - p.since < 100 ? 'cheer' : 'idle', tick);
+    }
   } else if (step === 'horde' || step === 'colossus') {
     const guardian = run.enemies.find(e => e.type === 'colossus');
     // Off the bridge along its middle first, then across the square: never over the void.
@@ -88,7 +114,7 @@ export const sacrifice = {
     // Held from this very tick: the scene poses him, the player's presses wait.
     hero.still = hero.locked = run.tick + 2;
     // Tavi comes running from the square.
-    Object.assign(story.pupil, { x: -4.2, z: edge.z - 9, y: 0, fx: 0, fz: 1, cloak: false, shard: false });
+    Object.assign(story.pupil, { x: -4.2, z: edge.z - 9, px: -4.2, pz: edge.z - 9, vx: 0, vz: 0, y: 0, fx: 0, fz: 1, cloak: false, shard: false });
     // The King, alive in both ends, comes down the stair behind them, looming.
     const king = run.enemies.find(e => e.type === 'shadow'), from = SACRIFICE.king.from;
     if (king) Object.assign(king, { x: 0, z: from, px: 0, pz: from, fx: 0, fz: 1, state: 'loom', stateTick: 0, stateTicks: 1e6, move: king.move ?? 'rake', leashed: false });
@@ -113,6 +139,7 @@ export const sacrifice = {
     } else {
       // Pushed over the broken edge: out and down into the cloud.
       setPose(p, 'fall', run.tick);
+      p.vx = p.vz = 0;
       const k = t - S.push;
       p.z = s.boy.z + Math.min(3.2, k * .06);
       p.y = Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .0014;
