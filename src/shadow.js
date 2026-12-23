@@ -132,6 +132,8 @@ export function travel(run, e) {
     const { hero } = run, gap = gapTo(e, hero), { short } = specOf(run).last;
     if (gap > 1e-6) Object.assign(e, { fx: (hero.x - e.x) / gap, fz: (hero.z - e.z) / gap });
     if (run.level === 'vigil') {
+      // A Keeper off the arena gets the blow from where the King stands: he does not move, so it lands where it was shown.
+      if (run.story?.side && !run.story.arena) return;
       e.leashed = false;
       // Land short of the hero, closing the remaining gap even if he runs along the bridge.
       const go = Math.max(0, gap - short) / Math.max(1, e.stateTicks - e.stateTick + 1);

@@ -216,8 +216,10 @@ function losePower(run, enemy, index, events) {
   events.push({ type: 'catch', id: enemy.id, ...position(enemy) });
 }
 
-function finalBlow(run, enemy, events) {
+/** Queues the King's last blow; `late` when his time ran out (metrics: fight_end late), kept from the moment it is queued. */
+function finalBlow(run, enemy, events, late = false) {
   if (enemy.next === 'last' || enemy.move === 'last' && enemy.state === 'tell') return;
+  run.story.late = late;
   cancel(run, enemy, events);
   enemy.next = 'last';
   pose(enemy, 'move', 0);
@@ -282,6 +284,8 @@ function kingFight(run, events) {
   const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
   if (last) return endKing(run, enemy, 'lost', last, events);
   if (events.some(e => e.type === 'tell' && e.id === enemy.id && e.move === 'last')) run.pace = spec.last.pace;
+  // His last blow is the story's: the Keeper stands held through its warning, the picture cuts to it.
+  if (enemy.move === 'last' && enemy.state === 'tell') holdKeeper(run);
 
   for (const [i, name] of POWERS.entries()) {
     // The first pillar sinks after the catch shot.
@@ -310,14 +314,12 @@ function kingFight(run, events) {
   if (enemy.state === 'kneel') {
     // Past the deadline he kneels only a short while, so the duel still ends within its time.
     if (enemy.stateTick >= (fought(run) >= spec.deadline ? spec.lateKneel : spec.kneel)) {
-      if (fought(run) >= spec.deadline) story.late = true;
-      finalBlow(run, enemy, events);
+      finalBlow(run, enemy, events, fought(run) >= spec.deadline);
     }
     return;
   }
   if (fought(run) >= spec.deadline || index === -1 && hurt) {
-    if (fought(run) >= spec.deadline) story.late = true;
-    finalBlow(run, enemy, events);
+    finalBlow(run, enemy, events, fought(run) >= spec.deadline && !(index === -1 && hurt));
     return;
   }
   if (enemy.state === 'catch' || enemy.state === 'still' || enemy.move === 'last' && enemy.state === 'tell') return;

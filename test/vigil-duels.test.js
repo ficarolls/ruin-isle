@@ -578,6 +578,7 @@ test('the fight keeps its orientation through a pillar loss without a cut', () =
   const guardian = make('colossus');
   assert.equal(vigilCamera.frame(guardian).foe, foe(guardian));
   const run = quietKing(), king = foe(run);
+  Object.assign(run.story, { side: 'square', arena: 'square' });   // the Keeper is in the King's arena
   const rig = { camera: { aspect: 390 / 844 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
   run.story.powers.hammer = false;
@@ -1326,4 +1327,24 @@ test('the sacrifice draws only the stub of the bridge and the guardians the eye 
   const fall = frameTriangles(stage.group);
   console.log('sacrifice stage triangles', fall);
   assert.ok(fall < 330000, `${fall} triangles`);
+});
+
+test('a Keeper who waits on the stair sees his four fires go one by one, then the last blow lands at the arena\'s brink, late', () => {
+  for (const z of [-40, -25]) {
+    const run = make('king'), spec = specOf(run), lost = [];
+    Object.assign(run.hero, { x: 0, z, y: ground.height(0, z) });
+    let struck = null;
+    for (let i = 0; i < 9000 && run.stepName === 'king'; i++) {
+      const events = step(run);
+      for (const e of events) if (e.type === 'lost') lost.push(run.tick);
+      const blow = events.find(e => e.type === 'strike' && e.move === 'last');
+      if (blow) struck = { king: { ...position(foe(run)) }, mark: run.marks.find(m => m.enemyId === foe(run).id) ?? blow };
+      assert.ok(!events.some(e => e.type === 'hurt'), `the Keeper hurt on the stair at tick ${run.tick}`);
+    }
+    assert.equal(lost.length, 4, 'four losses');
+    assert.ok(lost.every((t, i) => !i || t - lost[i - 1] >= spec.loss - 1), `one at a time: ${lost}`);
+    assert.equal(run.story.late, true);
+    assert.equal(run.stepName, 'fall');
+    assert.ok(struck, 'the last blow fell');
+  }
 });

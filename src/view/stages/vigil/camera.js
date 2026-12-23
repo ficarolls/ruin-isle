@@ -51,11 +51,14 @@ export const camera = {
       this.portrait.length = 12;
       const dying = run.story.powers ? POWERS.findLastIndex(name => !run.story.powers[name]) : -1;
       const age = run.tick - (run.story.lossAt ?? -1000) - (dying === 0 ? run.tuning.king.catch : 0);
-      // Reduced motion: no turn toward the pillar that goes out, no zoom; the caption and the pillar itself tell it.
-      if (!calm && dying >= 0 && age >= 0 && age < 120) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
+      // Reduced motion: no turn toward the pillar that goes out, no zoom; the caption and the pillar itself tell it. Nor
+      // for a Keeper who stays off the King's arena: his fires go from afar while he can walk, and a turn of the picture
+      // alone would set it against the controls.
+      const showing = !calm && !!run.story.arena && dying >= 0 && age >= 0 && age < 120;
+      if (showing) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
       this.lens += frame.lossView * 16;
       this.portrait.lens += frame.lossView * 28;
-      if (!calm && dying >= 0 && age >= 0 && age < 120) {
+      if (showing) {
         frame.pan = frame.lossView;
         frame.beacon = PILLARS[dying];
         frame.beaconLife = run.story.pillars[dying];

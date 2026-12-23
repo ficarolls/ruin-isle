@@ -71,7 +71,8 @@ const metrics = createMetrics({ pace, input, get view() { return view; }, get se
   // many of the four powers the King took. null when the step has neither.
   duel(out) {
     if (!run) return null;
-    const { story } = run, foe = run.enemies.find(e => BOSSES[e.type] !== undefined || e.boss);
+    // The sacrifice is no fight: its step carries no boss result (the King stands in it, looming).
+    const { story } = run, foe = run.stepName === 'fall' ? null : run.enemies.find(e => BOSSES[e.type] !== undefined || e.boss);
     if (!foe && !story.powers) return null;
     for (const key of Object.keys(out)) delete out[key];
     if (story.powers) out.powers_taken = Object.values(story.powers).filter(on => !on).length;
