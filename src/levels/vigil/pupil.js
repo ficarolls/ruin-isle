@@ -38,7 +38,14 @@ function toward(p, x, z, pace, carry = null) {
   let wx = (d > 1e-6 ? dx / d * want : 0) + cx, wz = (d > 1e-6 ? dz / d * want : 0) + cz;
   const top = Math.hypot(wx, wz);
   if (top > pace) { wx *= pace / top; wz *= pace / top; }
-  let vx = (p.vx ?? 0) / 60, vz = (p.vz ?? 0) / 60, ax = wx - vx, az = wz - vz;
+  let vx = (p.vx ?? 0) / 60, vz = (p.vz ?? 0) / 60;
+  // He sees the parapet coming: if he could not stop before it at his limit, he brakes now instead of running into it.
+  const v = Math.hypot(vx, vz);
+  if (v > 1e-6) {
+    const stop = v * v / (2 * ACCEL) + .15;
+    if (ground.walk(p.x + vx / v * stop, p.z + vz / v * stop) > -.25) { wx = 0; wz = 0; }
+  }
+  let ax = wx - vx, az = wz - vz;
   const a = Math.hypot(ax, az);
   if (a > ACCEL) { ax *= ACCEL / a; az *= ACCEL / a; }
   vx += ax; vz += az;
