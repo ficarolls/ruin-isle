@@ -742,7 +742,7 @@ export function advance(ms, draw = true) {
   // The sacrifice ends in the dark: as Tavi falls past the mountain's foot the picture goes out before the water.
   if (run.level === 'vigil' && flow.state === 'prologue') {
     const S = SACRIFICE, t = run.stepName === 'fall' ? run.stepTick : 0;
-    screens.shoreFade(1 - Math.min(1, Math.max(0, (t - S.over - 55) / 95)));
+    screens.shoreFade(1 - Math.min(1, Math.max(0, (t - S.claws - 50) / 70)));
   }
   const speaking = playable(flow) || flow.state === 'shore';
   screens.caption(speaking ? captions.advance(real) : null);

@@ -112,14 +112,16 @@ body:not([data-device="touch"]):has(#hud:not([hidden]) #power:not([hidden])) #ca
 /* With a boss bar the line sits right on it, under the hero's feet; a lesson gives way and waits, the Dawn stands above. */
 body:not([data-device="touch"]):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 42px); }
 body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #hint { visibility: hidden; }
-body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { bottom: calc(var(--bottom) + 150px); }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { visibility: hidden; }
 /* A scene's bars: the line sits low, over the lower bar. */
 .scene #caption { bottom: max(4px, calc(9vh - 52px)); }
 /* A tall phone: above the thumbs, across the screen. */
 /* A tall phone: the line stands high, under the corner buttons, over the far end of the place and not on the Keeper;
    under the boss bar when there is one. A lesson gives way while a line is up. */
-[data-device="touch"] #caption { bottom: auto; top: calc(var(--top) + 58px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
-[data-device="touch"]:has(#hud:not([hidden]) #boss:not([hidden])) #caption { top: calc(var(--top) + 136px); }
+/* A tall phone: the line stands low, just over the thumbs, below the Keeper; under the boss bar when there is one.
+   In a held scene (no thumbs) it sits at the bottom, clear of the corner buttons. A lesson gives way while a line is up. */
+[data-device="touch"] #caption { bottom: calc(var(--bottom) + 176px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
+body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; bottom: calc(var(--bottom) + 8px); }
 @media (orientation: portrait) { [data-device="touch"]:has(#caption.on) #hint { visibility: hidden; } }
 [data-device="touch"] #caption-said { font-size: 22px; }
 [data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }

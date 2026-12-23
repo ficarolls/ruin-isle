@@ -408,6 +408,15 @@ function hang(chains, cloth) {
 
 // The Keeper's stone arms: cracks are where the texture is bright orange on the bare arms (_lava), his hair burns where
 // it is gold (_hair). uLava and uHair are the share of his powers left; with none the cracks cool and the flames go white.
+// The Keeper without his cloak: the red of his mantle goes the dark of his tunic, so he stands bare and dark, his white
+// hair and the sun on his breast still his.
+const KEEPER_BARE = /* glsl */`
+if (uBare > .5) {
+  vec3 c = diffuseColor.rgb;
+  // Only the scarlet cloth: strong red, little green or blue (his ember skin is orange and stays).
+  float red = smoothstep(.38, .5, c.r) * (1. - smoothstep(.16, .26, c.g)) * (1. - smoothstep(.18, .3, c.b));
+  diffuseColor.rgb = mix(c, vec3(.17, .14, .18) * (.6 + dot(c, vec3(.5, .3, .2))), red);
+}`;
 // While the Keeper cannot be hurt: a thin warm light along his silhouette, running up him in slow bands.
 const KEEPER_WARD = /* glsl */`
 if (uWard > 0.) {
@@ -505,11 +514,11 @@ export async function makeHero(gltf, blade, ground, breathe, effects) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
-  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 };
+  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 };
   const material = keeper
-    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard; varying float vHair, vLava, vFold;\n',
+    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
-      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward }, albedo: KEEPER_GLOW, after: KEEPER_WARD })
+      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare }, albedo: KEEPER_GLOW + KEEPER_BARE, after: KEEPER_WARD })
     : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain; varying float vMantle;\n',
       vertexHead: 'attribute float _mantle;\n', vertex: 'vMantle = _mantle;',
       uniforms: { uFade: fade, uHeroNight: night, uPlain: plain },
@@ -521,11 +530,15 @@ float wool = clamp(dot(dye, vec3(.30, .59, .11)) / .36, .35, 1.6);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * uPlain);` });
   // The Keeper's weapons, one material for the three: only one is in his hand at a time.
   const hot = { value: 0 }, steelBlade = { value: 0 }, call = { value: 0 };
-  const armsMaterial = keeper && toon({ key: 'keeper-arms', fade: true, head: 'varying vec3 vTint; varying float vGlow; uniform float uHot, uSteel, uCall;\n',
-    vertexHead: 'attribute vec3 aTint; attribute float aGlow;\n', vertex: 'vTint = aTint; vGlow = aGlow;',
-    uniforms: { uFade: fade, uHot: hot, uSteel: steelBlade, uCall: call }, albedo: WEAPONS_GLSL });
+  // The King's last blow breaks the Keeper's blade: past `uCut.w` along its axis `uCut.xyz` it is gone.
+  const brokenArm = { value: 0 }, cut = { value: new THREE.Vector4(0, 0, 1, 1e3) };
+  const armsMaterial = keeper && toon({ key: 'keeper-arms', fade: true, head: 'varying vec3 vTint; varying float vGlow, vAlong; uniform float uHot, uSteel, uCall, uBrokenArm; uniform vec4 uCut;\n',
+    vertexHead: 'attribute vec3 aTint; attribute float aGlow;\n', vertex: 'vTint = aTint; vGlow = aGlow; vAlong = dot(position, uCut.xyz);',
+    uniforms: { uFade: fade, uHot: hot, uSteel: steelBlade, uCall: call, uBrokenArm: brokenArm, uCut: cut },
+    albedo: 'if (uBrokenArm > .5 && vAlong > uCut.w) discard;\n' + WEAPONS_GLSL + '\nif (uBrokenArm > .5 && vAlong > uCut.w - .02) diffuseColor.rgb = vec3(.30, .31, .37);' });
   const arms = {};
   if (keeper) for (const [name, node] of Object.entries(WEAPON_NODES)) if (node) arms[name] = forge(model.getObjectByName(node), armsMaterial);
+  if (arms.sword) { const a = arms.sword; cut.value.set(a.axis.x, a.axis.y, a.axis.z, a.start + a.length * .34); }
   const meshes = [], originals = new Set();
   model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
   for (const o of meshes) {
@@ -913,6 +926,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       inner.rotation.z = scenePlaying ? 0 : bank + (held ? .20 * Math.sin(age / 29) : 0);
       sceneClip = scenePlaying;
       hero.cape(capeOn(dressed?.cape === false ? dressed : run.story));
+      bare.value = keeper && run.story.cape === false ? 1 : 0;
       plain.value = dressed?.mantle === 'plain' ? 1 : 0;            // a scene's Tavi before the cloak is his
       const swordTold = dressed?.sword || run.story.sword;           // the sword's story: 'burning', 'broken'…
       let burns;
@@ -933,6 +947,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         hairGlow.value = glow.hair; lavaGlow.value = glow.arms;
         steelBlade.value = g.steel ? 1 : 0;
         burns = burning(run) && shown === 'sword';
+        brokenArm.value = run.story.sword === 'broken' && run.stepName === 'fall' ? 1 : 0;
       } else {
         sword.visible = swordTold !== 'none';                          // a scene's boy may carry no sword (Tavi's lantern)
         broken.value = swordTold === 'broken' ? 1 : 0;                // the temple's fall, and the shore's fragment

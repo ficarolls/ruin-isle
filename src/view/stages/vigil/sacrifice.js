@@ -1,74 +1,92 @@
-// The sacrifice (scene-5-sacrifice.png), the heart of the prologue, 12 s of the step `fall`: every pillar dead, the King
-// over them. The Keeper on one knee with the broken sword looks at the boy, takes off the cloak and lays it round him,
-// puts the fragment into his hand ("Take it. Light them again."), pushes him over the edge and turns to the King, bare
-// and dark ("Master! No!"). Then we fall with Tavi and look up: the small figure on the edge, the shadow closing over
-// it, the last gold going out, the cloud, the water. The rules hold the times (src/levels/vigil/pupil.js).
+// The sacrifice (scene-5-sacrifice.png), the heart of the prologue, 12 s of the step `fall`, at the south edge of the
+// square where the bridge broke off. Every fire is out; a cold moon behind, and one warm light: the fire in the King's
+// ribs, growing as he comes. Three shots:
+//   (a) wide, 2.5 s: the broken edge, the Keeper on one knee, the boy running to him, the King coming down the stair;
+//   (b) close, from outside the edge at the boy's eye: both faces, the cloak goes round him, the fragment into his hand,
+//       "Take it. Light them again."; behind them the King's shape fills the picture, claws rising;
+//   (c) the push, then from below: Tavi falls toward us, red cloth round him, hand up, "Master! No!"; on the edge the
+//       small bare figure, his open hand, then he turns to the King; the claws close; the cloud; the water.
+// The rules hold the times and places (src/levels/vigil/pupil.js); this is the picture's part.
 import { clamp, smoothstep } from '../../../geometry.js';
 import { SACRIFICE as S } from '../../../levels/vigil/pupil.js';
-import { ground } from '../../../levels/vigil/land.js';
 
 const keeperPose = {};
+const turn = (from, to, k) => {
+  let d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return from + d * k;
+};
 
-/** The Keeper's own pose in the scene, or null outside it (the hero view's scene pose, see src/view/stages/index.js). */
+/** The Keeper's pose in the scene, or null outside it (the hero view's scene pose, see src/view/stages/index.js). */
 export function sacrificePose(run, mix = 0) {
   const s = run.story.sacrifice, p = run.story.pupil;
   if (run.stepName !== 'fall' || !s || !p) return null;
-  const t = run.stepTick + mix, k = s.keeper, y = ground.height(k.x, k.z);
+  const t = run.stepTick + mix, k = s.keeper;
   const king = run.enemies.find(e => e.type === 'shadow');
-  keeperPose.x = k.x; keeperPose.y = y; keeperPose.z = k.z;
-  if (t < S.push - 10) {
-    // On one knee, facing the boy.
-    keeperPose.yaw = Math.atan2(p.x - k.x, p.z - k.z);
+  keeperPose.x = k.x; keeperPose.y = 0; keeperPose.z = k.z;
+  // Toward the boy, turned half to us (the close shot's eye stands outside the edge, to the south): face, hair, the sun.
+  const toBoy = Math.atan2(p.x - k.x, p.z - k.z), toUs = 0;
+  if (t < S.push - 6) {
+    keeperPose.yaw = turn(toBoy, toUs, t < S.come ? 0 : .42);
     keeperPose.clip = 'GetUp';
-    keeperPose.moment = .56 + .06 * smoothstep(S.come, S.come + 40, t);   // the get-up held on one knee
+    keeperPose.moment = .56 + .06 * smoothstep(0, 40, t);    // the get-up held on one knee
     keeperPose.shoulder = 1.18;
+    keeperPose.weapon = t < S.shard ? 'sword' : null;
+  } else if (t < S.stand) {
+    // The push: hands out, up from the knee.
+    keeperPose.yaw = turn(toBoy, toUs, .6);
+    keeperPose.clip = 'Lunge';
+    keeperPose.moment = .22 + .16 * smoothstep(S.push - 6, S.push + 14, t);
+    keeperPose.shoulder = 1.4;
+    keeperPose.weapon = null;
   } else {
-    // The push and up: he rises and turns to the King, bare and dark.
-    const up = smoothstep(S.push - 10, S.push + 50, t);
-    const toKing = king ? Math.atan2(king.x - k.x, king.z - k.z) : keeperPose.yaw;
-    const toBoy = Math.atan2(s.edge.out, 0);
-    keeperPose.yaw = toBoy + (toKing - toBoy) * smoothstep(S.push + 20, S.push + 80, t);
+    // Up, bare and dark at the edge, his open hand after the boy; then he turns to face the King.
+    const toKing = king ? Math.atan2(king.x - k.x, king.z - k.z) : Math.PI;
+    keeperPose.yaw = turn(toUs, toKing, smoothstep(S.turn, S.turn + 60, t));
     keeperPose.clip = 'GetUp';
-    keeperPose.moment = .62 + .38 * up;
-    keeperPose.shoulder = 1.18 + .5 * up;
+    keeperPose.moment = .62 + .38 * smoothstep(S.stand, S.stand + 50, t);
+    keeperPose.shoulder = 1.62;
+    keeperPose.weapon = null;
   }
-  // The fragment leaves his hand when the boy takes it.
-  keeperPose.weapon = t < S.shard ? 'sword' : null;
   return keeperPose;
 }
 
 /** The scene's eye; false outside it. */
-export function sacrificeShot(run, rig, real) {
+export function sacrificeShot(run, rig) {
   const s = run.story.sacrifice, p = run.story.pupil;
   if (run.stepName !== 'fall' || !s || !p) return false;
-  const shot = rig.shot, portrait = rig.camera.aspect < 1, t = run.stepTick, out = s.edge.out;
-  const k = s.keeper, y = ground.height(k.x, k.z);
-  const king = run.enemies.find(e => e.type === 'shadow') ?? { x: 0, z: k.z - 8 };
-  if (t < S.over) {
-    // From the court, south of them, low: the Keeper on one knee, the boy before him with the rail and the empty night
-    // behind, the King's dark mass over them on the left. A slow push in; the push itself is seen from here.
-    const g = smoothstep(0, S.over, t), mx = (k.x + p.x) / 2, mz = (k.z + p.z) / 2;
-    // Low on the court, south of them, looking up: the King towers behind the Keeper's back on the left.
-    shot.at.set(mx - out * (portrait ? .9 : 2.2), y + .55, mz + (portrait ? 5.6 : 5.3) - g * .6);
-    shot.to.set(mx - out * (portrait ? -.1 : 1.6), y + (portrait ? 2.6 : 2.5), mz - .6);
-    shot.lens = portrait ? 66 : 52;
+  const shot = rig.shot, portrait = rig.camera.aspect < 1, t = run.stepTick, k = s.keeper, e = s.edge;
+  const king = run.enemies.find(f => f.type === 'shadow') ?? { x: 0, z: 10 };
+  if (t < S.come) {
+    // (a) Wide over the void, from the south-west: the broken edge, the two of them, the stair and the King behind.
+    const g = smoothstep(0, S.come, t);
+    shot.at.set(-5.5 + g * .8, 2.6 + g * .3, e.z + (portrait ? 12 : 9));
+    shot.to.set(0, 2.6, (k.z + king.z) / 2);
+    shot.lens = portrait ? 62 : 46;
+  } else if (t < S.push) {
+    // (b) Close, outside the edge at the boy's eye: both faces; the King's dark shape fills the picture behind them.
+    const g = smoothstep(S.come, S.push, t);
+    shot.at.set((k.x + p.x) / 2 + .15, 1.05, e.z + (portrait ? 3.6 : 2.6) - g * .3);
+    shot.to.set((k.x + p.x) / 2, 1.2 + g * .15, k.z - .2);
+    shot.lens = portrait ? 56 : 40;
   } else {
-    // We fall with Tavi and look up: far enough out that the eye clears the rail, the small figure on it and the King
-    // over him; once he nears the cloud the eye stays and he falls out of the picture into it.
-    // The eye falls with him, a little below and outside: the boy in the cloak in the foreground, the rail above, the
-    // Keeper's small figure on it with the King over him, growing smaller.
-    const f = clamp((t - S.over) / (S.long - S.over), 0, 1);
-    shot.at.set(p.x + out * 1.9, p.y - 1.6, p.z + 2.2);
-    shot.to.set(k.x, y + 1.8, k.z - .4);
-    shot.lens = (portrait ? 58 : 40) + f * 12;
+    // (c) From below in the open air: the boy falls toward us; above, on the edge, the small figure, the King over him.
+    const f = clamp((t - S.push) / (S.long - S.push), 0, 1);
+    // Far enough out that the line of sight clears the broken stub: the Keeper stands above its edge.
+    shot.at.set(6.5, -3.4 - f * .8, e.z + 8 + f * 1.2);
+    shot.to.set(k.x * .5, 1.0, k.z + .2);
+    shot.lens = (portrait ? 58 : 42) + f * 6;
   }
   shot.on = 1;
   shot.free = true;
   return true;
 }
 
-/** How dark the scene grows: the moon nearly closed, the last gold out, the cloud. 0 to 1. */
-export function sacrificeDark(run) {
-  if (run.stepName !== 'fall' || !run.story.sacrifice) return 0;
-  return smoothstep(S.over, S.long, run.stepTick);
+/** How the scene lights: whether the fires are out, and how strong the King's rib fire burns on them (0 to ~1.5). */
+export function sacrificeLight(run, out = {}) {
+  const on = run.stepName === 'fall' && !!run.story.sacrifice, t = on ? run.stepTick : 0;
+  out.dark = on ? 1 : 0;
+  out.ribs = on ? .35 + 1.1 * smoothstep(0, S.king.near, t) - .9 * smoothstep(S.claws + 40, S.long, t) : 0;
+  return out;
 }

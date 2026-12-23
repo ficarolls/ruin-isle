@@ -1,6 +1,7 @@
 // The Shadow: our hollow king (tools/shadow.py), burning from inside, and what its powers look like.
 // The game says what it does and when; the picture plays each motion by the game's own ticks, so a claw lands with its blow.
 import { closeCatch } from './stages/vigil/scene.js';
+import { SACRIFICE } from '../levels/vigil/pupil.js';
 import * as THREE from 'three';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
@@ -523,6 +524,11 @@ void main() {
         play('Die', t / 60 / 2.2, .06);
         hot = 2.6 * (1 - smoothstep(60, 130, t)); heart = 3 * (1 - smoothstep(70, 120, t)); mouth = left = right = swell(6, 20, 60, 100, t);
         gone = smoothstep(62, 140, t);
+      } else if (state === 'loom' && pace <= .4) {
+        // The sacrifice: he stands over them with both arms wide, bent low; at the end the claws close.
+        const close = smoothstep(SACRIFICE.claws, SACRIFICE.claws + 50, t);
+        play(close > 0 ? 'Crush' : 'Roar', close > 0 ? .3 + .35 * close : .5, .35);
+        hot = 1.3; heart = 2.4; left = right = 1;
       } else {
         const run_ = pace > 3.6;
         if (pace > .4) {

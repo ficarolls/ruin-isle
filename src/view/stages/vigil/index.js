@@ -16,7 +16,7 @@ import { guardianLight } from '../../colossus.js';
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
-import { sacrificePose, sacrificeShot } from './sacrifice.js';
+import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
@@ -124,15 +124,15 @@ if (sr < ${(SQUARE.r + 1).toFixed(1)} && vAt.y < 1.) {
     if (abs(la - 3.14159) < .31 || la < .38 || la > 5.9 || abs(la - 1.5708) < .2) continue;
     vec3 L = vec3(sin(la) * ${(SQUARE.r + .55).toFixed(2)}, .9, -cos(la) * ${(SQUARE.r + .55).toFixed(2)});
     float far = length(L - vAt), reach = max(1. - far / 6.5, 0.);
-    outgoingLight += (diffuseColor.rgb + .04) * vec3(1.5, .72, .3) * reach * reach;
+    outgoingLight += (diffuseColor.rgb + .04) * vec3(1.5, .72, .3) * reach * reach * uPools;
     // And its streak on the wet stone, as the bridge's lanterns have.
     vec3 toM = normalize(vec3(L.x, 2. * vAt.y - L.y, L.z) - cameraPosition), dd = toP - toM;
     float lat = dot(dd, across);
-    outgoingLight += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - dd.y * dd.y * 260.) * smoothstep(.86, .97, n.y) * .7;
+    outgoingLight += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - dd.y * dd.y * 260.) * smoothstep(.86, .97, n.y) * .7 * uPools;
   }
   outgoingLight *= mix(.86, 1., smoothstep(3., 10., sr));
 }`;
-const FLOOR = { head: LIT.head + 'uniform vec4 uCracks[4]; uniform float uCrackKing;\n', after: LAMP + POOLS + WET + CRACKS };
+const FLOOR = { head: LIT.head + 'uniform vec4 uCracks[4]; uniform float uCrackKing, uPools;\n', after: LAMP + POOLS + WET + CRACKS };
 const BRIDGE_LOOK = { head: LIT.head, after: LAMP + WET };
 // The temple is the pale thing on the dark: moonlight washes its face from above, the court's fire warms it from below.
 const TEMPLE = `
@@ -153,16 +153,17 @@ function picture(name, ticks, at, to, lens = 50, prepare = null) {
 export async function build(kit, { vigil: file, guardian: statueFile, hero: taviFile, cloak: cloakFile }, breathe) {
   const { renderer, stone } = kit;
   const group = new THREE.Group(), parts = {};
+  const scene = { dark: 0, ribs: 0 };
   const tavi = await makeTavi(kit, { hero: taviFile, cloak: cloakFile }, (x, z) => land.walk(x, z) <= .6 ? land.height(x, z) : null, breathe);
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
   const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 };
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
-  const carve = { value: 1 };
+  const carve = { value: 1 }, pools = { value: 1 };
   // Walls and the sides of steps are the pale cut stone of the temple; only what faces up is the calm dark floor.
   const WALLS = 'diffuseColor.rgb *= mix(1.55, 1., smoothstep(.55, .9, n.y));';
-  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
+  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing, uPools: pools } });
   const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: lamps });
   const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
@@ -353,7 +354,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   return {
     name: 'vigil', group, mood, camera, views,
     // The sacrifice has its own eye; the duels' shots hold everywhere else.
-    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig, real) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
+    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
     // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
     cracks,
     // The four pillars as shown (0-1), for the lab and the tests.
@@ -470,6 +471,17 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       }
       // Tavi's lantern takes the farthest of the nearest fires' places: it lights the stone round him.
       if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);
+      // The sacrifice: every fire out, temple and windows dark; one warm light, the fire in the King's ribs.
+      sacrificeLight(run, scene);
+      carve.value = pools.value = scene.dark ? 0 : 1;
+      if (scene.dark) {
+        for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].set(0, -999, 0, 0);
+        lamps.uDoorLight.value = 0;
+        halo.uniforms.uPower.value = 0;
+        for (let i = 0; i < life.length; i++) set(i, 0);
+        if (moved) fires.changed();
+        if (king) kit.shared.uFire.value.set(king.x, land.height(king.x, king.z) + 3.4, king.z, scene.ribs);
+      }
     }
   };
 }

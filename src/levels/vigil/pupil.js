@@ -2,7 +2,7 @@
 // cloak and the sword's fragment. He is no foe and nothing solid: he follows the night and never stands in the way.
 // The picture (src/view/stages/vigil/tavi.js) draws him from these numbers; every way out of the prologue, a skip too,
 // ends with him in the cloak with the fragment (the water and the shore).
-import { COURT, GUARDIAN, STAIR, ground } from './land.js';
+import { BRIDGE, GUARDIAN, STAIR, ground } from './land.js';
 
 // Where he waits: by a lamp on the rim of the square toward the stair while the crowd fights, at the head of the stair for the King.
 const HIDE = { x: -10.6, z: -7.6 }, STAIR_HEAD = { x: -3.6, z: STAIR.to + .6 };
@@ -10,8 +10,10 @@ const RUN = 6.4 / 60, WALK = 2.2 / 60;                 // metres a tick
 // The sacrifice, in ticks of the step `fall` (12 s): he comes to the Keeper, the cloak and the fragment change hands,
 // the push, the fall. The lines are said at these ticks.
 export const SACRIFICE = {
-  come: 60, cloak: 216, given: 300, shard: 318, push: 462, over: 498, long: 720,
-  lines: [[330, 'take'], [474, 'no']]
+  come: 150, cloak: 190, given: 280, shard: 300, push: 462, over: 498, stand: 490, turn: 560, claws: 600, long: 720,
+  // The King comes down the stair from `from` and stands over them at `at` (z), by the tick `near`.
+  king: { from: -22, at: 11.2, near: 470 },
+  lines: [[320, 'take'], [480, 'no']]
 };
 
 /** Turns him toward (x, z). */
@@ -61,47 +63,51 @@ export function followPupil(run, events) {
   p.y = ground.height(p.x, p.z);
 }
 
-// Where the night ends: the east rail of the court, high over the clouds. The scene cuts there from wherever the duel
-// ended; the King stands over them, a step behind the Keeper.
-const EDGE = { x: COURT.half - .35, z: -57, out: 1 };
+// Where the night ends: the south edge of the square, where the bridge broke off; open air and cloud below, the stair and
+// the dead temple behind. The last blow throws the Keeper down there (the cut on the blow carries it); Tavi runs to him;
+// the King comes down the stair behind them.
+const EDGE = { x: 0, z: BRIDGE.foot + BRIDGE.stub - .25 };
 export const sacrifice = {
   /** The King's last blow has fallen (or the King knelt for good): the place of the sacrifice is fixed. */
   begin(run) {
-    const { hero, story } = run, edge = EDGE, y = ground.height(edge.x, edge.z);
-    const keeper = { x: edge.x - edge.out * 1.45, z: edge.z }, boy = { x: edge.x - edge.out * .55, z: edge.z };
+    const { hero, story } = run, edge = EDGE;
+    const keeper = { x: .55, z: edge.z - 1.3 }, boy = { x: -.5, z: edge.z - 1.05 };
     story.sacrifice = { edge, keeper, boy };
-    Object.assign(hero, { x: keeper.x, z: keeper.z, px: keeper.x, pz: keeper.z, y, py: y, vx: 0, vy: 0, vz: 0, air: 0, fx: edge.out, fz: 0, state: 'move', stateTick: 0 });
-    // Tavi is already beside him when the scene opens.
-    Object.assign(story.pupil, { x: boy.x - .2, z: boy.z + .6, y, fx: -edge.out, fz: 0 });
-    // The King, alive in both ends, over them: on his knees a moment after a won duel, then up.
-    const king = run.enemies.find(e => e.type === 'shadow');
-    if (king) Object.assign(king, { x: keeper.x - edge.out * 4.6, z: edge.z - 1.4, px: keeper.x - edge.out * 4.6, pz: edge.z - 1.4,
-      fx: edge.out, fz: 0, state: story.end === 'won' ? 'kneel' : 'still', stateTick: 0, stateTicks: 1e6 });
+    Object.assign(hero, { x: keeper.x, z: keeper.z, px: keeper.x, pz: keeper.z, y: 0, py: 0, vx: 0, vy: 0, vz: 0, air: 0, fx: -1, fz: 0, state: 'move', stateTick: 0 });
+    // Tavi comes running from the square.
+    Object.assign(story.pupil, { x: -4.2, z: edge.z - 9, y: 0, fx: 0, fz: 1, cloak: false, shard: false });
+    // The King, alive in both ends, comes down the stair behind them, looming.
+    const king = run.enemies.find(e => e.type === 'shadow'), from = SACRIFICE.king.from;
+    if (king) Object.assign(king, { x: 0, z: from, px: 0, pz: from, fx: 0, fz: 1, state: 'loom', stateTick: 0, stateTicks: 1e6, move: king.move ?? 'rake' });
   },
   tick(run) {
-    const p = run.story.pupil, s = run.story.sacrifice, t = run.stepTick;
+    const p = run.story.pupil, s = run.story.sacrifice, t = run.stepTick, S = SACRIFICE;
     if (!s) return;
     // The scene holds the Keeper where he kneels; the picture poses him.
     run.hero.still = run.hero.locked = run.tick + 2;
     const king = run.enemies.find(e => e.type === 'shadow');
-    if (king?.state === 'kneel' && t >= 150) Object.assign(king, { state: 'still', stateTick: 0 });
-    if (t < SACRIFICE.push) {
+    if (king) {
+      const k = Math.min(1, t / S.king.near), z = S.king.from + (S.king.at - S.king.from) * (1 - (1 - k) ** 1.6);
+      king.px = king.x; king.pz = king.z;
+      king.z = z;
+      king.fx = 0; king.fz = 1;
+    }
+    if (t < S.push) {
       // He runs to his master, then stands before him.
-      if (!toward(p, s.boy.x, s.boy.z, RUN)) setPose(p, 'run', run.tick);
+      if (!toward(p, s.boy.x, s.boy.z, RUN * 1.15)) setPose(p, 'run', run.tick);
       else { look(p, s.keeper.x, s.keeper.z); setPose(p, 'stand', run.tick); }
-      p.y = ground.height(p.x, p.z);
+      p.y = 0;
     } else {
-      // Pushed over the edge: out and down into the clouds.
+      // Pushed over the broken edge: out and down into the cloud.
       setPose(p, 'fall', run.tick);
-      const k = t - SACRIFICE.push;
-      // Out from the wall as he falls, so the mountain's face never meets him.
-      p.x = s.boy.x + s.edge.out * Math.min(4.5, k * .05);
-      p.y = ground.height(s.boy.x, s.boy.z) + Math.min(.4, k * .03) - Math.max(0, k - 14) ** 2 * .0016;
+      const k = t - S.push;
+      p.z = s.boy.z + Math.min(3.2, k * .06);
+      p.y = Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .0014;
+      p.fx = 0; p.fz = -1;
     }
     // The Keeper takes off his cloak: from here it is on its way to the boy, then his.
-    if (t >= SACRIFICE.cloak) run.story.cape = false;
-    if (t >= SACRIFICE.given) p.cloak = true;
-    if (t >= SACRIFICE.shard) p.shard = true;
+    if (t >= S.cloak) run.story.cape = false;
+    if (t >= S.given) p.cloak = true;
+    if (t >= S.shard) p.shard = true;
   },
 };
-

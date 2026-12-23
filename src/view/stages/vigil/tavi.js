@@ -162,7 +162,10 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       // The lantern lights him and the stone round him; it goes down with him into the clouds.
       core.getWorldPosition(light);
       const flicker = .9 + .1 * Math.sin(frame.time * 8.3) * Math.sin(frame.time * 3.7);
-      this.lamp.set(light.x, light.y, light.z, 4.2 * flicker);
+      // In the sacrifice every fire is out, his lantern too: only the King's ribs burn.
+      const lit = run.stepName === 'fall' ? 0 : 1;
+      core.visible = !!lit;
+      this.lamp.set(light.x, light.y, light.z, 4.2 * flicker * lit);
       // The cloak: on the Keeper's shoulders until he lays it round the boy, then the boy's, far too long for him.
       const s = run.story.sacrifice, st = run.stepTick;
       if (run.stepName === 'fall' && s && keeper) {
