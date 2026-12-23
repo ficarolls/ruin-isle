@@ -1,0 +1,116 @@
+// The crag west of the court: old sea rock in four stacks of broad faces, the lowest by the court, the highest (46 m)
+// at the back with the fire bowl on its north rim. The goat's path climbs round the outside of the cluster: a ledge
+// from the court's breach, a ramp round the low stack to its grassy top, a step over the crack to the next stack and
+// up it, a bridge of rock to the third, and the last climb round the high stack to the bowl. Each stack's top is a
+// shelf where the path rests and a new side of the isle shows. Between the low stack and the high one a cleft opens
+// to the east; the waterfall comes out of it into a pool, and behind the fall is a grotto.
+// Plane x/z, y up; north is -z. Heights are the rules; the pictures draw the same (stages/isle/meadow/full/crag.js).
+
+import { clamp, mix, noise } from '../../../geometry.js';
+
+const FLOOR = 1.6;
+
+/** A stack: middle, radius, top, sides, a turn; `corners` its outline (a little uneven, so its faces differ). */
+function stack(name, x, z, r, top, sides, turn, seed) {
+  const corners = Array.from({ length: sides }, (_, i) => {
+    // Corners only ever pulled in, never out over the ramps that hug the stack.
+    const a = turn + (i + (noise(seed * .7, i * 2.1) - .5) * .5) / sides * Math.PI * 2, k = Math.min(1.03, 1 + (noise(seed + i * 1.7, seed * .3) - .5) * .44);
+    return [x + Math.cos(a) * r * k, z + Math.sin(a) * r * k];
+  });
+  return { name, x, z, r, top, corners };
+}
+export const STACKS = [
+  stack('low', -31.5, -20.5, 6.2, 12, 9, .2, 3),
+  stack('south', -43, -10.5, 5.6, 24, 8, .5, 11),
+  stack('west', -56, -24, 5.4, 34, 8, .1, 17),
+  stack('high', -45, -31.5, 7.2, 46, 10, .35, 23)
+];
+export const HIGH = STACKS[3];
+/** The bounds of the crag and its paths, for the pictures and the land. */
+export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: -66, x1: -24, z0: -44, z1: -1 };
+
+/** Whether (x, z) is inside a polygon of corners. */
+function inside(corners, x, z) {
+  let hit = false;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const [xi, zi] = corners[i], [xj, zj] = corners[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+// The cleft in the high stack's east face, where the spring comes out and falls; the grotto at its foot.
+export const CLEFT = { x: -38.4, z: -30.6, r: 1.25 };
+export const POOL = { x: -35.6, z: -28.8, r: 2.4, y: .55, water: .95 };
+export const FALL = { x: -38.4, z: -30.4, top: 31, width: 1.9 };
+export const GROTTO = { x: -38.6, z: -30.7, y: 1.2, r: 1.2 };
+
+/** A ramp: points [x, z, y] along it, its half width. */
+const ramp = (points, half = .95) => ({ points, half });
+const round = (s, from, to, r, y0, y1, n = 14) => Array.from({ length: n + 1 }, (_, i) => {
+  const a = mix(from, to, i / n);
+  return [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, mix(y0, y1, i / n)];
+});
+const [LOW, SOUTH, WEST] = STACKS;
+export const RAMPS = [
+  // Round the low stack from the ledge, past its south side, to its top on the south-west.
+  ramp(round(LOW, -.3, 2.25, 7.15, FLOOR, LOW.top)),
+  // From the grotto's way off the ledge, under the cleft between the low stack and the high one, at the sea.
+  ramp([[-24.8, -23.8, FLOOR], [-26.4, -25.6, 1.5], [-29.6, -27.6, 1.35], [-33.4, -28.6, 1.2], [-37.4, -30.2, 1.2]], .85),
+  // The step over the crack from the low stack's top, then round the south stack's east, south and west to its top.
+  ramp(round(SOUTH, -.75, 3.35, 6.6, LOW.top, SOUTH.top, 16)),
+  // The bridge of rock from the south stack's top over the sea to the west stack, then round its south, west, north.
+  ramp([[-48.2, -13.6, SOUTH.top], [-50.8, -16.4, SOUTH.top], [-52.6, -18.8, SOUTH.top]], 1),
+  ramp(round(WEST, 1.12, 4.85, 6.3, SOUTH.top, WEST.top, 16)),
+  // Off the west stack's north-east onto the high stack's west face, round its north to its top in the east.
+  ramp(round(HIGH, 2.9, 5.95, 8.15, WEST.top, HIGH.top, 18))
+];
+
+/** How far (x, z) is from a ramp's line, and its height there. */
+function along(points, x, z) {
+  let gap = Infinity, y = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, az, ay] = points[i - 1], [bx, bz, by] = points[i], dx = bx - ax, dz = bz - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    const far = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (far < gap) { gap = far; y = mix(ay, by, t); }
+  }
+  return { gap, y };
+}
+
+/** Whether a point is near the crag at all: the land asks only there. */
+export const nearCrag = (x, z) => x > CRAG.x0 && x < CRAG.x1 && z > CRAG.z0 && z < CRAG.z1;
+
+/** The crag's land at (x, z): a ramp where it runs, a stack's top inside its outline, else null (the sea). */
+export function crag(x, z) {
+  if (!nearCrag(x, z)) return null;
+  let best = null;
+  for (const s of STACKS) {
+    if (Math.hypot(x - s.x, z - s.z) > s.r * 1.2 || !inside(s.corners, x, z)) continue;
+    // The cleft cuts the high stack's east face from its foot: the grotto's floor is in it.
+    if (s === HIGH && Math.hypot(x - CLEFT.x, z - CLEFT.z) < CLEFT.r) { best = Math.max(best ?? -Infinity, GROTTO.y); continue; }
+    best = Math.max(best ?? -Infinity, s.top);
+  }
+  for (const r of RAMPS) {
+    const { gap, y } = along(r.points, x, z);
+    if (gap < r.half && (best === null || y > best)) best = y;
+  }
+  if (best !== null) return best;
+  // The pool under the fall is shallow: one wades in it.
+  if (Math.hypot(x - POOL.x, z - POOL.z) < POOL.r) return POOL.y;
+  return null;
+}
+
+/** The goat's way: every ramp end to end, as x, z, height points. */
+export const GOAT_PATH = RAMPS.filter((_, i) => i !== 1).flatMap(r => r.points);
+/** Where the path rests: the tops of the three lower stacks, and the bowl's. */
+export const RESTS = STACKS.map(s => ({ x: s.x, z: s.z, y: s.top, name: s.name }));
+/** The fire bowl on the high stack's north rim; what stands on the top in front of it. */
+export const BOWL = { x: HIGH.x - .6, z: HIGH.z - 4.4, y: HIGH.top, r: 1.6 };
+/** How far the nearest ramp is (for the path's paint). */
+export function rampGap(x, z) {
+  if (!nearCrag(x, z)) return Infinity;
+  let best = Infinity;
+  for (const r of RAMPS) best = Math.min(best, along(r.points, x, z).gap);
+  return best;
+}

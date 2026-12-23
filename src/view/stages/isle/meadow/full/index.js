@@ -10,6 +10,7 @@ import { makeShore } from './shore.js';
 import { makeBushes } from './bushes.js';
 import { makeSecrets } from './secrets.js';
 import { makeLife } from './life.js';
+import { cragOwns, makeCrag } from './crag.js';
 
 function makeStatue(stones) {
   const statue = makeWarden(stones);
@@ -37,7 +38,8 @@ export async function buildMeadow(kit, { ruins: file }, breathe = async () => {}
   const tone = paintGrass(renderer);
   await breathe();
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
-  const floor = await makeGround(heights, grass.uCut, breathe, kit.phone);
+  const floor = await makeGround(heights, grass.uCut, breathe, kit.phone, cragOwns);
+  floor.group.add(makeCrag(floor.material));
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
   const bushes = makeBushes(kit);

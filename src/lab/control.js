@@ -216,6 +216,14 @@ export function createLab(game) {
       game.advance(0);
       return e.id;
     },
+    /** A fixed eye for pictures of a place: at [x, y, z] looking to [x, y, z] with a lens; `eye()` gives the game's eye back. */
+    eye(at, to, lens = 48) {
+      const shot = game.rig.shot;
+      if (!at) { shot.on = 0; shot.free = false; return null; }
+      shot.at.set(...at); shot.to.set(...to); shot.lens = lens; shot.on = 1; shot.free = true;
+      game.advance(0);
+      return { at, to, lens };
+    },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {
       const run = game.run;

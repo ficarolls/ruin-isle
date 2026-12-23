@@ -75,8 +75,8 @@ function roof(x, y, z, w, h, d, yaw = 0) {
 }
 
 const C = {
-  rock: [.34, .34, .38], dark: [.24, .24, .29], bark: [.33, .31, .32], leaf: [.40, .42, .43], land: [.33, .35, .34],
-  stone: [.46, .45, .47], roof: [.35, .32, .33], hull: [.28, .25, .24], window: [.04, .04, .06], sand: [.5, .48, .46]
+  rock: [.34, .34, .38], dark: [.24, .24, .29], bark: [.2, .19, .2], leaf: [.5, .52, .54], land: [.33, .35, .34],
+  stone: [.46, .45, .47], roof: [.56, .42, .36], hull: [.28, .25, .24], window: [.04, .04, .06], sand: [.5, .48, .46]
 };
 
 /** The giant tree of the forest, bare and grey before its fire; its land round it in cliffs. */
@@ -116,7 +116,8 @@ export function holedMountain(x, z, face) {
   parts.push(tinted(lump(...across(70, 10), 30, { sy: .9, rough: .25, seed: 23, flat: true }), C.dark));
   parts.push(tinted(lump(...across(-74, 8), 28, { sy: .8, rough: .25, seed: 24, flat: true }), C.dark));
   // The ring of the hole: thick, a little rough, facing the meadow; through it the sky shows.
-  const ring = new THREE.TorusGeometry(19, 7.5, 7, 18).rotateY(face + Math.PI / 2);
+  // The torus's hole looks along its own z: turned so it looks along `face`.
+  const ring = new THREE.TorusGeometry(19, 7.5, 7, 18).rotateY(Math.PI / 2 - face);
   const [rx, , rz] = across(2, 0, 6);
   ring.translate(rx, 62, rz);
   parts.push(tinted(ring, C.rock));
@@ -132,34 +133,51 @@ export function crystalsOf(x, z, face) {
   return list;
 }
 
-/** The temple on its peak: the peak, the long hall, three towers; its windows are cut dark into its face. */
-export function templePeak(x, z) {
-  const parts = [];
-  parts.push(tinted(lump(x, 40, z, 78, { sx: 1.2, sy: 1.55, sz: 1, rough: .18, detail: 2, seed: 31, flat: true }), C.dark));
-  parts.push(tinted(lump(x - 70, 10, z + 30, 40, { sy: .9, rough: .22, seed: 32, flat: true }), C.dark));
-  parts.push(tinted(lump(x + 80, 8, z + 20, 44, { sy: .8, rough: .22, seed: 33, flat: true }), C.dark));
-  const top = 152;
-  parts.push(tinted(block(x, top + 4, z, 70, 8, 40), C.stone));                          // the terrace
-  parts.push(tinted(block(x, top + 18, z + 4, 56, 20, 22), C.stone));                    // the hall
-  parts.push(tinted(block(x, top + 32, z + 4, 40, 8, 18), C.stone));
-  parts.push(tinted(block(x, top + 46, z + 4, 14, 30, 14), C.stone));                    // the middle tower
-  parts.push(tinted(roof(x, top + 61, z + 4, 15, 8, 15), C.roof));
+/** The temple on its peak, as world-A draws it: a broad pale front with the great arch in its middle, arcaded
+ *  wings to both sides, three towers (the middle one tallest), and the long stair straight down the peak. */
+export function templePeak(x, z, peak = .5) {
+  // The peak at its own size round its foot; the temple at full size on its top.
+  const rock = [
+    tinted(lump(x, 40, z, 78, { sx: 1.2, sy: 1.55, sz: 1, rough: .18, detail: 2, seed: 31, flat: true }), C.dark),
+    tinted(lump(x - 70, 10, z + 30, 40, { sy: .9, rough: .22, seed: 32, flat: true }), C.dark),
+    tinted(lump(x + 80, 8, z + 20, 44, { sy: .8, rough: .22, seed: 33, flat: true }), C.dark)
+  ].map(g => g.translate(-x, 0, -z).scale(peak, peak, peak).translate(x, 0, z));
+  const parts = [...rock];
+  const top = 150 * peak, f = z + 14, pale = [.72, .7, .72];
+  // A broad shoulder of rock under the terrace, so the temple sits on its peak and does not float.
+  parts.push(tinted(lump(x, top - 14, z + 2, 44, { sx: 1.35, sy: .42, sz: 1, rough: .16, seed: 34 }), C.dark));
+  parts.push(tinted(block(x, top + 3, z, 96, 6, 44), C.stone));                           // the terrace
+  parts.push(tinted(block(x, top + 17, f - 8, 40, 22, 16), pale));                         // the front
+  parts.push(tinted(block(x, top + 30, f - 9, 30, 6, 14), pale));
+  parts.push(tinted(roof(x, top + 33, f - 9, 26, 6, 12), C.roof));
   for (const s of [-1, 1]) {
-    parts.push(tinted(block(x + s * 30, top + 32, z + 2, 9, 44, 9), C.stone));           // the side towers
-    parts.push(tinted(new THREE.ConeGeometry(6.5, 12, 4).rotateY(Math.PI / 4).translate(x + s * 30, top + 60, z + 2), C.roof));
+    parts.push(tinted(block(x + s * 34, top + 12, f - 10, 30, 12, 12), pale));            // the arcaded wings
+    parts.push(tinted(block(x + s * 34, top + 19, f - 10, 31, 2, 13), C.stone));
+    parts.push(tinted(block(x + s * 22, top + 30, f - 14, 7, 34, 7), pale));               // the side towers
+    parts.push(tinted(new THREE.ConeGeometry(5.2, 9, 4).rotateY(Math.PI / 4).translate(x + s * 22, top + 51.5, f - 14), C.roof));
   }
-  // Steps down the front of the peak.
-  for (let i = 0; i < 6; i++) parts.push(tinted(block(x, top - 2 - i * 6, z + 22 + i * 7, 18 - i, 3, 8), C.stone));
+  parts.push(tinted(block(x, top + 42, f - 18, 10, 48, 10), pale));                         // the middle tower
+  parts.push(tinted(new THREE.ConeGeometry(7.5, 12, 4).rotateY(Math.PI / 4).translate(x, top + 72, f - 18), C.roof));
+  // The long stair, straight down the peak's face to its foot, a landing every eighth step.
+  for (let i = 0; i < 16; i++) parts.push(tinted(block(x, top - 1 - i * 8.6 * peak, f + 6 + i * 6.4 * peak, 12, 3, 7 + (i % 4 === 3 ? 4 : 0)), C.stone));
   return mergeGeometries(parts);
 }
-/** The temple's black windows: boxes just proud of its face (drawn black, unlit). */
-export function templeWindows(x, z) {
-  const top = 152, list = [];
-  for (let i = -3; i <= 3; i++) list.push(block(x + i * 7, top + 18, z + 15.2, 3.2, 8, .6));
-  list.push(block(x, top + 50, z + 11.2, 4, 7, .6));
-  for (const s of [-1, 1]) list.push(block(x + s * 30, top + 40, z + 6.7, 3, 7, .6));
-  list.push(block(x, top + 10, z + 15.4, 7, 10, .6));                                   // the door
-  return mergeGeometries(list);
+/** The temple's black windows and its great arch: shapes just proud of its pale face, drawn black, unlit. */
+export function templeWindows(x, z, peak = .5) {
+  const top = 150 * peak, f = z + 14, list = [];
+  // The great arch: a tall door with a round head.
+  list.push(block(x, top + 13, f + .3, 11, 18, .6));
+  list.push(new THREE.CircleGeometry(5.5, 16, 0, Math.PI).translate(x, top + 22, f + .32));
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 4; k++) {
+      const wx = x + s * (24 + k * 6.6);
+      list.push(block(wx, top + 10, f - 3.7, 3.4, 7, .6));
+      list.push(new THREE.CircleGeometry(1.7, 10, 0, Math.PI).translate(wx, top + 13.5, f - 3.68));
+    }
+    list.push(block(x + s * 22, top + 38, f - 10.4, 2.6, 6, .6));
+  }
+  list.push(block(x, top + 52, f - 12.9, 3.4, 8, .6));
+  return mergeGeometries(list.map(g => { g = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(g.attributes)) if (n !== 'position') g.deleteAttribute(n); return g; }));
 }
 
 /** Wrecks in the bay of the shore: hulls sunk aslant, their masts and yards standing out of the water. */
@@ -195,4 +213,28 @@ export function village(x, z, r) {
   parts.push(tinted(new THREE.ConeGeometry(3.6, 5, 4).rotateY(Math.PI / 4).translate(x + r * .3, 20.5, z - r * .55), C.roof));
   for (const s of [-1, 1]) parts.push(tinted(tube([[x + s * r * .5, 2, z + r * .1], [x + s * r * .5, 13, z + r * .1]], [.25, .2], 3), C.hull));
   return mergeGeometries(parts);
+}
+
+/** The plain land of the isle's body (src/levels/isle/body.js) as one coarse field, coloured by height and slope:
+ *  sand by the sea, grass on the plateau, rock on the steep, the forest's high land darker. Cells under the sea go. */
+export function bodyField(height, { x0 = -264, x1 = 264, z0 = -484, z1 = -144, step = 8 } = {}) {
+  const w = Math.round((x1 - x0) / step), d = Math.round((z1 - z0) / step), pos = [], tint = [];
+  const at = (i, j) => { const x = x0 + i * step, z = z0 + j * step; return [x, height(x, z) ?? -7, z]; };
+  const colour = (y, up, x) => y < 1.4 ? C.sand : up < .8 ? C.rock : x < -90 && y > 8 ? [.29, .32, .3] : C.land;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
+    const q = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)];
+    if (Math.max(...q.map(p => p[1])) < -2) continue;
+    for (const tri of [[q[0], q[2], q[1]], [q[1], q[2], q[3]]]) {
+      a.set(...tri[0]); b.set(...tri[1]); c.set(...tri[2]);
+      n.subVectors(b, a).cross(c.clone().sub(a)).normalize();
+      const col = colour((tri[0][1] + tri[1][1] + tri[2][1]) / 3, n.y, tri[0][0]);
+      for (const p of tri) { pos.push(...p); tint.push(...col); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
+  return g;
 }

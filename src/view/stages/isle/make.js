@@ -236,6 +236,8 @@ void main() {
 
   return {
     name: isle.name, group, mood, camera, views, reach: 34, sea: SEA,
+    // The isle's first hour has the sun on the sea's edge: its light grazes every slope.
+    ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? { moodOf: run => hours[Math.min(hours.length - 1, run.lit?.length ?? 0)] } : {}),
     ground(x, z) {
       const s = lastRun ? support(lastRun, x, z, lastHeroY + .6) : isle.floor(x, z, lastHeroY + .6, null);

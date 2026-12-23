@@ -265,6 +265,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     });
     roots = [stage.group, hero.group, hero.world, foes.group, ...Object.values(files).map(f => f.scene)];
     reach = stage.reach ?? 30;
+    // A stage under a low sun asks for more bias: light that grazes the land draws stripes of its own shadow.
+    sun.shadow.bias = stage.shadowBias?.[0] ?? -.0006;
+    sun.shadow.normalBias = stage.shadowBias?.[1] ?? .035;
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
     sun.shadow.camera.updateProjectionMatrix();
     scene.add(stage.group, hero.group, hero.world, foes.group);

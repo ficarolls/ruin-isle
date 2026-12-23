@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { clamp, fbm, noise, smoothstep } from '../../../../../geometry.js';
 import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, hole, land, onSecretStone, COLLIDERS, PLACES, walk, raycast } from '../../../../../levels/isle/meadow/old.js';
 import { land as rulesLand, surface, trail } from '../../../../../levels/isle/meadow/land.js';
+import { crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
+/** The crag's own top where it stands (its meshes draw it), else nothing. */
+const cragTop = (x, z) => nearCrag(x, z) ? crag(x, z) : null;
 import { NOISE, world } from '../../../../light.js';
 
 /** The drawn height: what the rules stand on, the sea floor under the water. */
@@ -32,16 +35,18 @@ export async function makeWorldTexture(breathe) {
     if (j % 8 === 0) await breathe();
     for (let i = 0; i < w; i++) {
       const x = AREA.x0 + (i + .5) * STEP, z = AREA.z0 + (j + .5) * STEP, k = (j * w + i) * 4;
-      const a = j * row + i, y = (heights[a] + heights[a + 1] + heights[a + row] + heights[a + row + 1]) / 4;
+      const a = j * row + i, on = cragTop(x, z);
+      // On the crag the grass grows on its tops and ramps at their own height, flat.
+      const y = on ?? (heights[a] + heights[a + 1] + heights[a + row] + heights[a + row + 1]) / 4;
       // The slope of the cell, from its corners: steep rock carries no grass.
       const sx = (heights[a + 1] + heights[a + row + 1] - heights[a] - heights[a + row]) / (2 * STEP);
       const sz = (heights[a + row] + heights[a + row + 1] - heights[a] - heights[a + 1]) / (2 * STEP);
-      const slope = Math.hypot(sx, sz);
+      const slope = on !== null ? 0 : Math.hypot(sx, sz);
       const old = land(x, z), path = pathDistance(x, z);
       // Near the old meadow its own shore line; on the new land a line from the height, so sand lies low by the sea.
       const shore = old < 3 ? old : Math.min(3, 1.2 - y);
       const court = Math.hypot(x - COURT.x, z - COURT.z);
-      let grass = old < 3 ? smoothstep(.4, -1.6, old) : smoothstep(1.4, 2.4, y) * smoothstep(1.3, .55, slope) * smoothstep(40, 30, y);
+      let grass = old < 3 ? smoothstep(.4, -1.6, old) : smoothstep(1.4, 2.4, y) * smoothstep(1.3, .55, slope) * (on !== null ? .9 : smoothstep(40, 30, y));
       grass *= smoothstep(.85, 1.9, path + (noise(x * .9, z * .9) - .5) * .9) * .9 + .1 * smoothstep(.5, 1.1, path);
       // Between the stones of the ruin only tufts find room.
       if (z < 1.2 && z > -52) grass *= smoothstep(14.2, 15.4, court) * (Math.abs(x) < 5.8 && z > -12 ? 0 : 1) * (Math.abs(x) < 4.4 && z < -35 ? .12 : 1);
@@ -62,6 +67,8 @@ export async function makeWorldTexture(breathe) {
   texture.needsUpdate = true;
   return {
     texture, heights,
+    /** The height the blades stand on: the crag's top where it is, else the land's mesh. */
+    top: (x, z, fallback) => cragTop(x, z) ?? fallback,
     grassAt(x, z) {
       const i = Math.floor((x - AREA.x0) / STEP), j = Math.floor((z - AREA.z0) / STEP);
       return i < 0 || j < 0 || i >= w || j >= h ? 0 : cover[j * w + i];

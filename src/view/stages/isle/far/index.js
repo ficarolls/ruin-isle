@@ -7,11 +7,12 @@ import { crystalsOf, giantTree, holedMountain, templePeak, templeWindows, wrecks
 const mid = b => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
 /** A far shape made smaller round its own foot: the models are drawn at the size of the pictures' ideas. */
 const sized = (g, at, k) => g.translate(-at.x, 0, -at.z).scale(k, k, k).translate(at.x, 0, at.z);
-const K = { tree: .62, mountain: .58, temple: .5 };
+const K = { tree: .83, mountain: .58, peak: .5 };
 // The tree stands in the forest's north-east, so the crag of the meadow never hides it from the tower.
 const TREE = { x: -135, z: -245 }, MOUNTAIN = mid(cave.bounds), BAY = mid(shore.bounds), PEAK = mid(summit.bounds);
 // The mountain's hole looks back towards the meadow, its crystals glow dim round it.
-const FACE = Math.atan2(40 - MOUNTAIN.z, 0 - MOUNTAIN.x);
+// South-west: the tower, the path and the Hearth all see the sky through it. It is the mountain's whole identity.
+const FACE = 2.36;
 
 export const forestView = { name: 'forest', shapes: () => [{ role: 'far', geometry: sized(giantTree(TREE.x, TREE.z), TREE, K.tree) }] };
 
@@ -38,7 +39,7 @@ export const shoreView = { name: 'shore', shapes: () => [{ role: 'far', geometry
 
 /** The storm that turns over the temple, with the moon a bite has been taken from in its eye. One draw each. */
 function makeStorm(shared) {
-  const at = new THREE.Vector3(PEAK.x, 175, PEAK.z + 60);
+  const at = new THREE.Vector3(PEAK.x, 235, PEAK.z + 40);
   const uniforms = { uTime: shared.uTime, uCalm: { value: 0 } };
   const storm = new THREE.Mesh(new THREE.CircleGeometry(520, 72).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -79,17 +80,17 @@ void main() {
   gl_FragColor = vec4(c * 1.2, lit * (1. - uCalm));
 }`
   }));
-  moon.position.set(PEAK.x, 168, PEAK.z + 90);
+  moon.position.set(PEAK.x, 214, PEAK.z + 70);
   moon.renderOrder = 7;
   return { storm, moon, uniforms };
 }
 
 export const summitView = {
   name: 'summit',
-  shapes: () => [{ role: 'far', geometry: sized(templePeak(PEAK.x, PEAK.z), PEAK, K.temple) }],
+  shapes: () => [{ role: 'far', geometry: templePeak(PEAK.x, PEAK.z, K.peak) }],
   build({ toon, shared }) {
     const group = new THREE.Group();
-    const windows = new THREE.Mesh(sized(templeWindows(PEAK.x, PEAK.z), PEAK, K.temple), new THREE.MeshBasicMaterial({ color: 0x040406 }));
+    const windows = new THREE.Mesh(templeWindows(PEAK.x, PEAK.z, K.peak), new THREE.MeshBasicMaterial({ color: 0x040406 }));
     group.add(windows);
     // A thread of black smoke from the hall's roof, bending in the wind.
     const smoke = new THREE.Mesh(new THREE.PlaneGeometry(6, 150, 1, 24).translate(0, 75, 0), new THREE.ShaderMaterial({
@@ -106,7 +107,7 @@ void main() {
 }`,
       fragmentShader: 'varying vec2 vUv; void main() { float a = (1. - abs(vUv.x - .5) * 2.) * smoothstep(0., .08, vUv.y) * (1. - smoothstep(.55, 1., vUv.y)); gl_FragColor = vec4(vec3(.05, .05, .07), a * .8); }'
     }));
-    smoke.position.set(PEAK.x + 1, (152 + 40) * K.temple, PEAK.z + 2);
+    smoke.position.set(PEAK.x, 75 + 40, PEAK.z + 2);
     smoke.scale.setScalar(.7);
     smoke.renderOrder = 4;
     group.add(smoke);

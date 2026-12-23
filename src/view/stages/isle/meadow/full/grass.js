@@ -19,7 +19,8 @@ export function makeRandom(seed) {
   return () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1) + 0x6d2b79f5 | 0; return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };
 }
 
-export async function makeGround(heights, uCut, breathe, phone) {
+/** `skip(x, z)` leaves a cell out of the land's mesh: the crag draws its own rock (crag.js). */
+export async function makeGround(heights, uCut, breathe, phone, skip = () => false) {
   const step = STEP, nx = AREA.w / step, nz = AREA.d / step;
   const positions = [], index = [], row = nx + 1, tile = 22 / step;
   const columns = Array.from({ length: nx / tile }, () => Array.from({ length: nz / tile }, () => []));
@@ -32,6 +33,7 @@ export async function makeGround(heights, uCut, breathe, phone) {
     for (let i = 0; i < nx; i++) {
       const a = j * row + i;
       if (Math.max(positions[a * 3 + 1], positions[(a + row + 1) * 3 + 1]) < -2.6) continue;    // deep sea floor is never seen
+      if (skip(AREA.x0 + (i + .5) * step, AREA.z0 + (j + .5) * step)) continue;
       const part = columns[Math.floor(i / tile)][Math.floor(j / tile)];
       // Keep the original normals where the opaque sea meets the shore.
       if (!phone || Math.max(heights[a], heights[a + row], heights[a + 1], heights[a + row + 1]) >= -.05) {
@@ -58,14 +60,15 @@ float own = hash1(who + 7.), brim = second - lie, slab = smoothstep(.10, .17, br
 soil *= 1. - .30 * smoothstep(.02, .12, brim) * (1. - smoothstep(.12, .20, brim)) * step(.50, own);
 soil = mix(soil, mix(vec3(.43, .37, .33), vec3(.60, .52, .42), fract(own * 7.)) * (.86 + .26 * g3) * (.9 + .16 * smoothstep(.17, .34, brim)), slab * .85);
 vec3 sand = mix(vec3(.72, .56, .36), vec3(.86, .70, .48), g1 * .5 + g3 * .5);
-float seam = vnoise(vec2((vAt.x + vAt.z) * .35, vAt.y * 2.1)) * .65 + g1 * .35;
-vec3 rock = mix(vec3(.27, .23, .25), vec3(.62, .49, .38), smoothstep(.2, .8, seam));
-// Big rock faces (the crag, the gorge) show their beds: layers of 2.5 m that wander, darker seams between them,
-// blocks broken across them, and a little moss where a ledge faces up.
-float strata = vAt.y * .4 + fbm(vAt.xz * .045) * 1.6 + vnoise(vAt.xz * .6) * .12;
-float layer = fract(strata), joint = smoothstep(.06, .0, layer) + smoothstep(.93, 1., layer);
-float crack = smoothstep(.035, .0, abs(vnoise(vec2((vAt.x - vAt.z) * .45, vAt.y * .12) + fbm(vAt.xz * .2)) - .5));
-rock *= mix(.86, 1.06, vnoise(vec2(floor(strata) * 3.1, (vAt.x - vAt.z) * .08))) * (1. - .26 * joint) * (1. - .22 * crack);
+// Rock is painted in the world's own space on the plane it faces (x-y or z-y), so a cliff of the land's mesh never
+// shows streaks stretched down its side: broad patches of tone, beds of 2.5 m that wander, a soft seam under each.
+vec3 aw = abs(n) + .001; aw /= aw.x + aw.y + aw.z;
+float tone = vnoise(vAt.zy * .22 + 4.) * aw.x + vnoise(vAt.xz * .22) * aw.y + vnoise(vAt.xy * .22 - 3.) * aw.z;
+float fleck = vnoise(vAt.zy * 1.7) * aw.x + vnoise(vAt.xz * 1.7) * aw.y + vnoise(vAt.xy * 1.7) * aw.z;
+vec3 rock = mix(vec3(.30, .27, .28), vec3(.56, .47, .40), smoothstep(.2, .8, tone * .75 + fleck * .25));
+float strata = vAt.y * .4 + fbm(vAt.xz * .045) * 1.6;
+float joint = smoothstep(.10, .0, fract(strata)) * smoothstep(.3, .7, tone);
+rock *= mix(.86, 1.06, hash1(vec2(floor(strata), 3.))) * (1. - .2 * joint);
 rock = mix(rock, vec3(.36, .33, .31) * (.85 + .3 * g2), smoothstep(14., 30., vAt.y) * .5);
 // Under dense blades the ground is their shadow; far away, where blades thin out, it takes their colour.
 float cover = smoothstep(.15, .75, w.g + (g2 - .5) * .3);
@@ -73,11 +76,18 @@ float trimmed = texture2D(uCut, worldUv(vAt.xz)).r;
 vec3 bed = mix(grass * mix(.42, .95, trimmed), grass * 1.18, smoothstep(14., 62., far));
 vec3 c = mix(soil, bed, cover);
 float steep = smoothstep(.80, .62, n.y + (g1 - .5) * .12);
+// Steep rock shows its faces flat and crisp: the normal of the face itself, not the mesh's smoothed one.
+vec3 facet = normalize(cross(dFdx(vAt), dFdy(vAt)));
+if (dot(facet, n) < 0.) facet = -facet;
+n = normalize(mix(n, facet, steep * .8));
 c = mix(c, sand, smoothstep(1.25, .85, vAt.y + (g1 - .5) * .5) * smoothstep(-1.5, .3, w.a));
 c = mix(c, rock, steep);
 c *= mix(.55, 1., smoothstep(-.1, .28, vAt.y));              // wet rim
+c = mix(c, rock * mix(.55, 1., smoothstep(-.1, .6, vAt.y)), steep * steep);
 diffuseColor.rgb = c;
 ao = mix(1., .78, cover * (1. - trimmed) * (1. - smoothstep(10., 40., far)));
+// The land's texture is read by x and z: on a sheer face it would run down in streaks, so the face keeps the rock alone.
+ao = mix(ao, 1., steep);
 `
   });
   const group = new THREE.Group(), point = new THREE.Vector3(), strips = [];
@@ -105,7 +115,7 @@ ao = mix(1., .78, cover * (1. - trimmed) * (1. - smoothstep(10., 40., far)));
     strips.push({ mesh, tiles });
   }
   return {
-    group,
+    group, material,
     update(frustum) {
       for (const { mesh, tiles } of strips) {
         let lo = 0, hi = tiles.length - 1;
@@ -318,7 +328,7 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
     for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
       const x = cx - 4 + i * 2, z = cz - 4 + j * 2;
       if (landscape.grassAt(x, z) > .05) grows = true;
-      const y = landscape.heights[(z - AREA.z0) / STEP * (AREA.w / STEP + 1) + (x - AREA.x0) / STEP];
+      const y = landscape.top(x, z, landscape.heights[(z - AREA.z0) / STEP * (AREA.w / STEP + 1) + (x - AREA.x0) / STEP]);
       low = Math.min(low, y); high = Math.max(high, y);
     }
     if (!grows) continue;
