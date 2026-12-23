@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
-import { bodyField, village } from '../far/models.js';
-import { body } from '../../../../levels/isle/body.js';
+import { makeBodyLand } from './land.js';
+import { makeVillage } from './village.js';
 
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
 export const emptyHearth = (HEARTH, GROUND) => ({
@@ -21,10 +21,14 @@ export const emptyHearth = (HEARTH, GROUND) => ({
   }
 });
 
-// The isle's Hearth, until its own lane builds it: the empty disc, and its village as one sees it from the meadow.
-const empty = emptyHearth(HEARTH, GROUND);
+// The isle's Hearth asleep, as the first flight finds it: the body of the isle in the meadow's own ground (pale in
+// the ash hour), and the sleeping village on its square. Its own lane wakes it.
 export const hearthView = {
-  ...empty,
-  // The plain land of the whole isle north of the meadow, one mass, and the village on its plateau.
-  shapes: () => [{ role: 'ground', geometry: bodyField(body) }, { role: 'ground', geometry: village(HEARTH.x, HEARTH.z, HEARTH.r) }]
+  name: 'hearth',
+  shapes: [],
+  build({ toon }) {
+    const group = new THREE.Group();
+    group.add(makeBodyLand(toon), makeVillage(toon));
+    return { group };
+  }
 };

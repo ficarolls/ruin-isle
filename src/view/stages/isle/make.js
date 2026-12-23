@@ -7,7 +7,7 @@ import { floor as support } from '../../../levels/ground.js';
 import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
-import { partGeometry, seaGeometry, shapeGeometry, wallOf } from './shapes.js';
+import { partGeometry, seaGeometry, shapeGeometry } from './shapes.js';
 import { mood as yardMood } from './mood.js';
 import { AIR, LIVE } from '../../light.js';
 import { air as airUniforms } from '../../mood.js';
@@ -43,6 +43,31 @@ base *= 1. - .07 * band * (1. - top);
 diffuseColor.rgb = mix(base, base * .55, g.r * mix(.65, .9, top)) + g.b * .06 * top;
 // Contact shadow at the foot of every wall: a soft dark where it meets the ground.
 ao = mix(.72, 1., smoothstep(.0, 1.2, vAt.y - uFoot));`;
+
+/** The smoke round closed boxes: the four upright faces of each, from under the sea to 60 m, each vertex with its
+ *  distances (m) to the two ends of its face, for the soft corners. */
+function smokeGeometry(boxes) {
+  const pos = [], nor = [], ends = [], index = [], Y0 = -12, Y1 = 60;
+  for (const b of boxes) {
+    const faces = [
+      [[b.x0, b.z1], [b.x1, b.z1], [0, 1]], [[b.x1, b.z0], [b.x0, b.z0], [0, -1]],
+      [[b.x1, b.z1], [b.x1, b.z0], [1, 0]], [[b.x0, b.z0], [b.x0, b.z1], [-1, 0]]
+    ];
+    for (const [[ax, az], [bx, bz], [nx, nz]] of faces) {
+      const length = Math.hypot(bx - ax, bz - az), i = pos.length / 3;
+      pos.push(ax, Y0, az, bx, Y0, bz, bx, Y1, bz, ax, Y1, az);
+      for (let k = 0; k < 4; k++) nor.push(nx, 0, nz);
+      ends.push(0, length, length, 0, length, 0, 0, length);
+      index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('ends', new THREE.Float32BufferAttribute(ends, 2));
+  g.setIndex(index);
+  return g;
+}
 
 function picture(name, { at, to, lens, setup }) {
   const run = createRun({ seed: 7, level: name });
@@ -100,11 +125,11 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
 
   // Plain pictures of every part: one draw each.
   const plainMaterial = toon({ key: 'isle-plain', head: TINT, vertexHead: TINT_ATTRIBUTE, vertex: TINT_VERTEX, albedo: PLAIN });
-  const tinted = key => toon({ key, head: TINT, vertexHead: TINT_ATTRIBUTE, vertex: TINT_VERTEX, albedo: PLAIN });
+  const tinted = (key, extra = {}) => toon({ key, head: TINT, vertexHead: TINT_ATTRIBUTE, vertex: TINT_VERTEX, albedo: PLAIN, ...extra });
   const plain = {};
   for (const view of parts) {
     const shapes = typeof view.shapes === 'function' ? view.shapes() : view.shapes;
-    if (!shapes) continue;
+    if (!shapes?.length) continue;
     const mesh = new THREE.Mesh(partGeometry(shapes, PLAIN_TINTS), plainMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.name = `plain-${view.name}`;
@@ -112,28 +137,35 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
     group.add(mesh);
   }
   // The black wall round every closed box: one draw for all.
-  const wall = isle.closed.length ? new THREE.Mesh(partGeometry(isle.closed.map(wallOf), { closed: [0, 0, 0] }), new THREE.ShaderMaterial({
+  const wall = isle.closed.length ? new THREE.Mesh(smokeGeometry(isle.closed), new THREE.ShaderMaterial({
     uniforms: { ...airUniforms, uTime: shared.uTime },
-    vertexShader: 'varying vec3 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
+    vertexShader: 'attribute vec2 ends; varying vec3 vAt; varying vec3 vN; varying vec2 vEnds; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal); vEnds = ends; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
     fragmentShader: /* glsl */`
-varying vec3 vAt; uniform float uTime;
+varying vec3 vAt; varying vec3 vN; varying vec2 vEnds; uniform float uTime;
 ${AIR}
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   // Black smoke that rolls slowly: the edge of the world that is not made yet. Its billows run along the wall,
   // whichever way the wall faces.
-  vec2 p = vec2(vAt.x + vAt.z, vAt.y * 1.6) * .045 + vec2(uTime * .018, -uTime * .03);
+  float along = vAt.x + vAt.z;
+  vec2 p = vec2(along, vAt.y * 1.6) * .045 + vec2(uTime * .018, -uTime * .03);
   float s = n(p) * .55 + n(p * 2.3 + 4.) * .3 + n(p * 5.1 - 2.) * .15;
-  // Thick at the sea, thinning upward into the sky in a broken edge: a bank of smoke, not a slab.
-  // A low bank of dark mist, rolling: thick on the water, gone by 20 m, never a slab against the sky.
-  float a = (1. - smoothstep(1., 20., vAt.y + (s - .5) * 18.)) * mix(.55, .92, s) * smoothstep(.15, .55, s + .25);
-  vec3 smoke = vec3(.03, .028, .045) + vec3(.07, .06, .1) * s * s;
-  // Far away the air pales it like everything else, so it reads as weather at the edge of the sea.
+  // A low bank lying on the water: its top rises and falls along the wall in soft heaps, 8 to 26 m, never a line.
+  float top = 8. + 18. * (n(vec2(along * .012, 3.) + vec2(uTime * .004, 0.)) * .7 + n(vec2(along * .041, 9.)) * .3);
+  float a = (1. - smoothstep(top * .25, top, vAt.y + (s - .5) * 14.)) * mix(.6, .95, s) * smoothstep(.12, .5, s + .25);
+  // Seen along its face the bank has no edge: a face turned away from the eye fades, so its corners are soft.
+  vec3 eye = normalize(cameraPosition - vAt);
+  a *= smoothstep(.05, .45, abs(dot(normalize(vN), eye)));
+  // And it thins out towards the ends of each face, in a wandering line: no straight edge at a corner.
+  a *= smoothstep(0., 34., min(vEnds.x, vEnds.y) + (s - .5) * 30.);
+  // Darkest where it lies on the sea, a little lighter and bluer in its rolling top.
+  float up = clamp(vAt.y / top, 0., 1.);
+  vec3 smoke = mix(vec3(.012, .011, .02), vec3(.07, .065, .1), up) + vec3(.05, .045, .08) * s * s * up;
   // Distance pales it only half as much as the land: it stays a dark weather at the edge of the sea.
-  gl_FragColor = vec4(mix(smoke, air(smoke, vAt), .5), a);
+  gl_FragColor = vec4(mix(smoke, air(smoke, vAt), .45), a);
 }`,
-    transparent: true, depthWrite: false
+    transparent: true, depthWrite: false, side: THREE.DoubleSide
   })) : null;
   if (wall) { wall.renderOrder = 4; group.add(wall); }
 

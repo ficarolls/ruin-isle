@@ -71,12 +71,16 @@ vec3 skyColor(vec3 d) {
   float m = max(s, 0.);
   return c + uHaloColor * (pow(m, uHalo.x) * uHalo.y + pow(m, uHalo.z) * uHalo.w) + uAureoleColor * pow(m, uAureole.x) * uAureole.y + uStormColor * uStorm;
 }
-// Air between the eye and a thing: distance turns into sky.
+// Air between the eye and a thing: distance turns into sky. A material may take only a share of it (the toon option air):
+// the far landmarks stand darker than the sky behind them.
+#ifndef AIR_SHARE
+#define AIR_SHARE 1.
+#endif
 vec3 air(vec3 c, vec3 at) {
   vec3 way = at - cameraPosition; float far = length(way); vec3 d = way / far;
   float amount = 1. - exp(-pow(far * uAirDensity.x, uAirDensity.y) * mix(uAirDensity.w, uAirHeight.x, smoothstep(uAirHeight.y, uAirHeight.z, at.y)));
   d.y = max(d.y, uAirRay.x) * uAirRay.y + uAirRay.z;
-  return mix(c, skyColor(normalize(d)), min(amount, uAirDensity.z));
+  return mix(c, skyColor(normalize(d)), min(amount, uAirDensity.z) * AIR_SHARE);
 }
 `;
 
@@ -120,9 +124,11 @@ vAt = worldPosition.xyz;
  * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
  * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '', ash = true } = {}) {
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '', ash = true, air = 1 } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
+  // `air`: the share of the haze this material takes at its distance (1 all of it).
+  if (air !== 1) material.defines = { ...material.defines, AIR_SHARE: air.toFixed(3) };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
   material.userData.uniforms = own;
   material.onBeforeCompile = shader => {
@@ -180,7 +186,7 @@ ${ash ? '' : '// What the ash never touches (the hero, what he carries) keeps it
 outgoingLight = air(outgoingLight, vAt);`)
       .replace('#include <envmap_fragment>', '');
   };
-  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after, ash].join('|');
+  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after, ash, air].join('|');
   return material;
 }
 

@@ -27,7 +27,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   let save = storage() ? readIsleSave(storage()) : emptyIsle();
   let talk = createTalk({ rate: () => settings().flick, said: save.flick });
   let watch = createFallWatch(), dirty = false, wroteAt = -Infinity, card = null, still = 0, highIn = new Set();
-  let pots = 0, cloakAt = null, glided = false, foes = 0, quiet = false, preloaded = false, current = null, cardToken = 0;
+  let pots = 0, cloakAt = null, glided = false, awakeIds = new Set(), quiet = false, preloaded = false, current = null, cardToken = 0;
   // Lessons wait in turn; each goes when its move is done (flame, which has no move of its own, after a while).
   let pending = [], shownSince = 0;
   const taught = new Set(save.lessons);
@@ -97,7 +97,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       talk.clear({ story: false });
       card = null;
       ui['fall-card'].hidden = true;
-      pots = 0; cloakAt = null; glided = false; foes = run.enemies.length; still = 0; highIn = new Set(); pending = [];
+      pots = 0; cloakAt = null; glided = false; awakeIds = new Set(run.enemies.filter(e => e.hp > 0 && !e.guardian).map(e => e.id)); still = 0; highIn = new Set(); pending = [];
       save.game ??= keepIsle(run);
       // What was won but not yet tried is taught again after a reload.
       for (const [name, has] of [...Object.entries(run.powers ?? {}), ...Object.entries(run.arts ?? {})]) if (has) teach(name);
@@ -179,9 +179,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (still > IDLE) { still = -600; notice('idle', run); }
       if (run.hero.y > HIGH && !run.hero.air && !highIn.has(run.part)) { highIn.add(run.part); notice('high', run); }
       if (cloakAt !== null && !glided && t - cloakAt > 5) { glided = true; notice('glide', run); }
-      const awake = run.enemies.filter(e => e.hp > 0 && !e.guardian).length;
-      if (foes > 1 && awake === 0 && run.status === 'play') notice('clear', run);
-      foes = awake;
+      // A group beaten, not one gone: the last of them fell in a fight. Foes taken away (a film, a memory, a new
+      // part, a lab start) are no win, and Flick says nothing.
+      const up = run.enemies.filter(e => e.hp > 0 && !e.guardian), beaten = run.enemies.some(e => awakeIds.has(e.id) && e.hp <= 0);
+      if (awakeIds.size > 1 && up.length === 0 && beaten && run.status === 'play') notice('clear', run);
+      awakeIds = new Set(up.map(e => e.id));
       quiet = silent(run);
       const line = talk.tick(t, { quiet, memories: memoriesDone(run) });
       const say = ui.say;

@@ -1,0 +1,165 @@
+// The isle's body north of the meadow, asleep: the meadow's own ground (its greens, its rock, its sand) on the land of
+// body.js, which the ash makes pale until a fire wakes it; soft tufts of grass on the plateau, dark clumps of trees
+// on the forest side, foothill rock on the other. Always drawn, a few draws: it is in every picture of the north.
+import * as THREE from 'three';
+import { body } from '../../../../levels/isle/body.js';
+import { MEADOW } from '../meadow/full/land.js';
+import { HEARTH } from '../../../../levels/isle/hearth/land.js';
+import { SQUARE } from '../../../../levels/isle/hearth/village.js';
+
+const AREA = { x0: -264, x1: 264, z0: -484, z1: -8 }, STEP = 4;
+const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+const heightAt = (x, z) => body(x, z) ?? -7;
+
+/** The ground: a grid over the body, cells of open sea left out. */
+function groundGeometry() {
+  const nx = (AREA.x1 - AREA.x0) / STEP, nz = (AREA.z1 - AREA.z0) / STEP, row = nx + 1, positions = [], index = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const x = AREA.x0 + i * STEP, z = AREA.z0 + j * STEP;
+    positions.push(x, heightAt(x, z), z);
+  }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const a = j * row + i, ys = [a, a + 1, a + row, a + row + 1].map(k => positions[k * 3 + 1]);
+    if (Math.max(...ys) < -2) continue;
+    index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// The meadow's ground, read from far: grass with soft darker tufts in it, rock on the steep, sand by the sea, the
+// forest's floor darker, the old paving of the square round the Hearth's fire.
+const GROUND = /* glsl */`
+float g1 = vnoise(vAt.xz * .21), g2 = vnoise(vAt.xz * 1.3), g3 = vnoise(vAt.xz * 5.1);
+vec3 grass = meadow(vAt.xz) * 1.08;
+// Tufts as colour: a net of soft darker spots, as grass seen from a little way off.
+grass *= mix(.78, 1.08, smoothstep(.25, .75, g2 * .6 + g3 * .4));
+float forest = smoothstep(-70., -96., vAt.x) * smoothstep(5., 9., vAt.y);
+grass = mix(grass, vec3(.05, .13, .07), forest * .7);
+vec3 aw = abs(n) + .001; aw /= aw.x + aw.y + aw.z;
+float tone = vnoise(vAt.zy * .22 + 4.) * aw.x + vnoise(vAt.xz * .22) * aw.y + vnoise(vAt.xy * .22 - 3.) * aw.z;
+vec3 rock = mix(vec3(.30, .27, .28), vec3(.56, .47, .40), smoothstep(.2, .8, tone));
+float strata = vAt.y * .4 + fbm(vAt.xz * .045) * 1.6;
+rock *= mix(.86, 1.06, hash1(vec2(floor(strata), 3.))) * (1. - .18 * smoothstep(.10, .0, fract(strata)));
+vec3 sand = mix(vec3(.72, .56, .36), vec3(.86, .70, .48), g1 * .5 + g3 * .5);
+float steep = smoothstep(.82, .62, n.y + (g1 - .5) * .12);
+vec3 facet = normalize(cross(dFdx(vAt), dFdy(vAt)));
+if (dot(facet, n) < 0.) facet = -facet;
+n = normalize(mix(n, facet, steep * .8));
+vec3 c = mix(grass, sand, smoothstep(1.4, .9, vAt.y + (g1 - .5) * .6));
+c = mix(c, rock, steep);
+c *= mix(.55, 1., smoothstep(-.2, .3, vAt.y));
+// The square: rings of old paving round the fire, worn at the edge into the grass.
+vec2 q = vAt.xz - vec2(${HEARTH.x.toFixed(1)}, ${HEARTH.z.toFixed(1)});
+float r = length(q), a = atan(q.y, q.x), ring = floor(r / 1.3), slab = floor(a / 6.2832 * (10. + ring * 5.));
+float k = hash1(vec2(ring, slab)), joint = max(step(.92, fract(r / 1.3)), step(.94, fract(a / 6.2832 * (10. + ring * 5.))));
+vec3 pave = vec3(.55, .51, .46) * (.82 + .2 * k) * (1. - .28 * joint);
+float paved = smoothstep(${SQUARE.r.toFixed(1)} + 1.2, ${SQUARE.r.toFixed(1)} - .6, r + (g2 - .5) * 2.4 + (k - .5) * 1.4);
+c = mix(c, pave, paved);
+diffuseColor.rgb = c;
+ao = mix(1., .82, (1. - paved) * (1. - steep) * smoothstep(.6, .2, g2));`;
+
+/** A tuft: seven narrow blades fanned out of one root, about .5 m. */
+function tuft() {
+  const pos = [], up = [];
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2 + (i % 2) * .4, lean = .16 + (i % 3) * .06, h = .34 + (i % 4) * .07, w = .05;
+    const cx = Math.cos(a), sz = Math.sin(a), px = -sz * w, pz = cx * w;
+    pos.push(px, 0, pz, -px, 0, -pz, cx * lean, h, sz * lean);
+    up.push(0, 0, 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('up', new THREE.Float32BufferAttribute(up, 1));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  return g;
+}
+
+/** A tree of the forest side: a dark trunk and three round crowns, as one shape in two colours. */
+function treeShape() {
+  const parts = [], tint = [];
+  const add = (g, c) => { g = g.index ? g.toNonIndexed() : g; parts.push(g); for (let i = 0; i < g.attributes.position.count; i++) tint.push(...c); };
+  add(new THREE.CylinderGeometry(.22, .34, 3.4, 6).translate(0, 1.7, 0), [.20, .15, .12]);
+  add(new THREE.IcosahedronGeometry(2.1, 1).translate(0, 4.6, 0), [.10, .22, .10]);
+  add(new THREE.IcosahedronGeometry(1.6, 1).translate(1.1, 3.9, .5), [.08, .19, .09]);
+  add(new THREE.IcosahedronGeometry(1.5, 1).translate(-.9, 4.0, -.7), [.12, .24, .11]);
+  const g = new THREE.BufferGeometry(), pos = [];
+  for (const p of parts) pos.push(...p.attributes.position.array);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Everything of the body's land, for the Hearth's view to add to its group. */
+export function makeBodyLand(toon) {
+  const group = new THREE.Group();
+  const ground = new THREE.Mesh(groundGeometry(), toon({ key: 'isle-body', head: MEADOW, albedo: GROUND }));
+  ground.receiveShadow = true;
+  ground.frustumCulled = false;
+  group.add(ground);
+
+  const next = rand(71), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  const slope = (x, z) => Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
+
+  // Tufts: thick round the Hearth, thinning out over the plateau; none on the square, the steep or the sand.
+  const TUFTS = 9000, tufts = new THREE.InstancedMesh(tuft(), toon({
+    key: 'isle-tufts', side: THREE.DoubleSide, head: MEADOW, vertexHead: 'attribute float up; varying float vUp;\n', vertex: 'vUp = up;\n',
+    albedo: 'diffuseColor.rgb = meadow(vAt.xz) * mix(.7, 1.25, vUp); n = normalize(n * .3 + vec3(0., 1., 0.));\n'
+  }), TUFTS);
+  tufts.material.onBeforeCompile = (compile => shader => { compile(shader); shader.fragmentShader = 'varying float vUp;\n' + shader.fragmentShader; })(tufts.material.onBeforeCompile);
+  let n = 0;
+  for (let guard = 0; n < TUFTS && guard < TUFTS * 6; guard++) {
+    const a = next() * Math.PI * 2, d = 6 + Math.pow(next(), 1.6) * 130, x = HEARTH.x + Math.cos(a) * d, z = HEARTH.z + Math.sin(a) * d * .9;
+    const y = body(x, z);
+    if (y === null || y < 1.6 || slope(x, z) > .45 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < SQUARE.r + .6 || x < -70 || x > 70) continue;
+    const k = .7 + next() * .9;
+    tufts.setMatrixAt(n++, m.compose(p.set(x, y - .02, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, k * (.8 + next() * .5), k)));
+  }
+  tufts.count = n;
+  tufts.frustumCulled = false;
+  group.add(tufts);
+
+  // Trees on the forest side: clumps of them west of the plateau, thicker towards the forest.
+  const TREES = 340, trees = new THREE.InstancedMesh(treeShape(), toon({
+    key: 'isle-trees', vertexHead: 'attribute vec3 _tint; varying vec3 vTint;\n', vertex: 'vTint = _tint;\n', albedo: 'diffuseColor.rgb = vTint * (.85 + .3 * vnoise(vAt.xz * .4 + vAt.y));\n'
+  }), TREES);
+  trees.material.onBeforeCompile = (compile => shader => { compile(shader); shader.fragmentShader = 'varying vec3 vTint;\n' + shader.fragmentShader; })(trees.material.onBeforeCompile);
+  n = 0;
+  for (let guard = 0; n < TREES && guard < TREES * 20; guard++) {
+    // Clumps: a centre, then a few round it.
+    const cx = -40 - next() * 200, cz = -130 - next() * 230, many = 3 + Math.floor(next() * 6);
+    for (let i = 0; i < many && n < TREES; i++) {
+      const x = cx + (next() - .5) * 18, z = cz + (next() - .5) * 18, y = body(x, z);
+      if (y === null || y < 2.2 || slope(x, z) > .6 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 40) continue;
+      if (x > -34 + (next() - .5) * 20) continue;
+      const k = .8 + next() * .7;
+      trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, k * (.85 + next() * .4), k)));
+    }
+  }
+  trees.count = n;
+  trees.castShadow = true;
+  trees.frustumCulled = false;
+  group.add(trees);
+
+  // Foothill rock east of the plateau, up towards the mountain: broken blocks half sunk in the slope.
+  const ROCKS = 150, rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), toon({
+    key: 'isle-rocks', albedo: 'diffuseColor.rgb = mix(vec3(.31, .28, .29), vec3(.52, .45, .39), vnoise(vAt.xz * .35 + vAt.y * .5));\n'
+  }), ROCKS);
+  n = 0;
+  for (let guard = 0; n < ROCKS && guard < ROCKS * 30; guard++) {
+    const x = 36 + next() * 200, z = -120 - next() * 240, y = body(x, z);
+    if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36) continue;
+    const k = 1.2 + Math.pow(next(), 2) * 4.5;
+    q.setFromEuler(new THREE.Euler(next() * 3, next() * 6.28, next() * 3));
+    rocks.setMatrixAt(n++, m.compose(p.set(x, y - k * .35, z), q, s.set(k * (.8 + next() * .6), k * (.5 + next() * .4), k * (.8 + next() * .6))));
+  }
+  rocks.count = n;
+  rocks.castShadow = true;
+  rocks.frustumCulled = false;
+  group.add(rocks);
+  return group;
+}
