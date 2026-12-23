@@ -1125,14 +1125,15 @@ test('the King has one landing shadow growing over his fixed leap mark, only in 
   effects.update(run, frame);
   assert.equal(shadow.visible, false);
 
-  const temple = createRun({ level: 'temple', step: 'shadow', seed: 7 }), oldKing = foe(temple);
-  Object.assign(oldKing, { state: 'tell', move: 'leap' });
-  temple.marks = [{ ...mark, enemyId: oldKing.id, t: mark.total - 6, due: temple.tick + 6 }];
+  // Outside the vigil (the old temple is gone; the meadow draws its marks on the ground) a leaping King casts no shadow.
+  const other = createRun({ level: 'meadow', step: 'court', seed: 7 }), oldKing = { ...enemy, id: 999, state: 'tell', move: 'leap' };
+  other.enemies.push(oldKing);
+  other.marks = [{ ...mark, enemyId: oldKing.id, t: mark.total - 6, due: other.tick + 6 }];
   effects.reset(); drawn.length = 0;
-  effects.update(temple, { ...frame, hero: temple.hero });
+  effects.update(other, { ...frame, hero: other.hero });
   assert.equal(shadow.visible, false);
   assert.equal(drawn.length, 0);
-  assert.ok(effects.group.children.some(m => m.visible && m.material?.uniforms?.uKind), 'the temple still draws its warning');
+  assert.ok(effects.group.children.some(m => m.visible && m.material?.uniforms?.uKind), 'the meadow still draws its warning');
 });
 
 test('the guardian raises pebbles and dust at every mark only in the second half before the first blow', () => {
@@ -1169,7 +1170,7 @@ test('the guardian raises pebbles and dust at every mark only in the second half
     assert.equal(drawn.length, count);
     enemy.state = 'tell'; enemy.stateTick = enemy.stateTicks * .75;
     run.tick = start + enemy.stateTick; effects.reset(); drawn.length = 0;
-    effects.update({ ...run, level: 'temple' }, frame);
+    effects.update({ ...run, level: 'meadow' }, frame);
     assert.equal(drawn.length, 0);
   }
 });
