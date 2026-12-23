@@ -1,7 +1,7 @@
 // The terrace of the memories: a round floor of old pale stone with a low balustrade and broken columns, high in a
 // sky of old gold (story.md: "Цвет тёплый, как старое золото"). Its own hour while the hero is there.
 import * as THREE from 'three';
-import { TERRACE } from '../../../../levels/isle/terrace/index.js';
+import { TERRACE, TOWARD } from '../../../../levels/isle/terrace/index.js';
 import { mood as meadow } from '../../meadow/mood.js';
 
 /**
@@ -11,13 +11,14 @@ import { mood as meadow } from '../../meadow/mood.js';
 export const MEMORY = {
   ...meadow,
   cut: true,
-  sun: [-.18, .24, -.95],
-  sunlight: [1.85, 1.25, .62], skylight: [.30, .36, .60], bounce: [.34, .27, .2], side: [.5, .38, .3],
+  // The sun low beyond Orrin, over the island: the terrace looks out to the world as it was.
+  sun: [TOWARD.x * .97, .24, TOWARD.z * .97],
+  sunlight: [1.0, .72, .4], skylight: [.2, .27, .48], bounce: [.18, .15, .12], side: [.36, .3, .25],
   sunBands: [-.04, .16, .42, .76], sunMix: [.72, .3, .55],
-  horizonAway: [.78, .54, .36], horizonSun: [1.1, .7, .35], middleAway: [.42, .38, .46], middleSun: [1.05, .7, .42], skyTop: [.16, .17, .3],
+  horizonAway: [.46, .56, .74], horizonSun: [.95, .66, .36], middleAway: [.22, .36, .66], middleSun: [.62, .52, .46], skyTop: [.06, .14, .42],
   haloColor: [1, .7, .35], halo: [10, .04, 90, .15], aureole: [900, .4, 0, 0],
-  airDensity: [.0012, 1.4, .6, 1],
-  clouds: { ...meadow.clouds, tint: [1.2, .95, .7] },
+  airDensity: [.0007, 1.6, .5, 1],
+  clouds: { ...meadow.clouds, cover: [.42, .32, .24], hot: [.78, .7, .62], hotSun: [1.1, .85, .6], tint: [1.05, .9, .75] },
   sea: { ...meadow.sea, deep: [.03, .06, .10], glint: [3.2, 2.0, .8] },
   moteColor: [2.2, 1.6, .8]
 };
@@ -40,6 +41,14 @@ export const terraceView = {
       return;
     }
     const h = run.hero, dx = orrin.x - h.x, dz = orrin.z - h.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+    // The first two seconds: over the balustrade, down to the island far below with its four fires; then to Orrin.
+    const age = run.tick - (run.story.at ?? run.tick);
+    if (age < 120) {
+      shot.at.set(TERRACE.x + TOWARD.x * (TERRACE.r - 1.5), TERRACE.y + 2.6, TERRACE.z + TOWARD.z * (TERRACE.r - 1.5));
+      shot.to.set(-20, 8, -140);
+      shot.lens = 40; shot.on = 1; shot.free = true; shot.memory = true;
+      return;
+    }
     eyeAt.set(at.x - fx * 2.9 - fz * 2.3, at.y + 1.5, at.z - fz * 2.9 + fx * 2.3);
     lookAt.set(orrin.x - fx * .9, at.y + 1.3, orrin.z - fz * .9);
     const k = shot.memory ? Math.min(1, (real || 0) * 5) : 1;
@@ -92,31 +101,52 @@ diffuseColor.rgb = mix(c, vec3(.74, .50, .20), clamp(sun, 0., 1.) * .7);` });
     for (const o of group.children) { o.castShadow = o !== floor && o !== under; o.receiveShadow = true; }
     // The red cloak, not his yet: it hangs over the balustrade behind Orrin.
     const cloth = [];
-    const W = 10, H = 24, cloak = new THREE.PlaneGeometry(1.25, 1, W, H), p = cloak.attributes.position;
+    const W = 12, H = 28, cloak = new THREE.PlaneGeometry(1.8, 1, W, H), p = cloak.attributes.position, hem = [];
     for (let i = 0; i < p.count; i++) {
       const u = p.getX(i) / 1.25 + .5, t = p.getY(i) + .5, fold = Math.sin(u * 15.7) * .05 * (1 - Math.abs(t - .5) * 1.4);
       let y, r;
-      if (t < .42) { y = 1.32 - (.42 - t) / .42 * 1.05; r = -.26 - (.42 - t) * .12; }
-      else if (t > .58) { y = 1.32 - (t - .58) / .42 * 1.25; r = .26 + (t - .58) * .2; }
-      else { const a = (t - .42) / .16 * Math.PI; y = 1.32 + Math.sin(a) * .1; r = -Math.cos(a) * .26; }
-      p.setXYZ(i, (u - .5) * 1.25 * (1 + (1 - Math.abs(t - .5)) * .08), y, r + fold);
+      if (t < .36) { y = 1.32 - (.36 - t) / .36 * 1.1; r = -.26 - (.36 - t) * .12; }
+      else if (t > .5) { y = 1.32 - (t - .5) / .5 * 1.9; r = .26 + (t - .5) * .25; }
+      else { const a = (t - .36) / .14 * Math.PI; y = 1.32 + Math.sin(a) * .1; r = -Math.cos(a) * .26; }
+      p.setXYZ(i, (u - .5) * 1.8 * (1 + (1 - Math.abs(t - .5)) * .08), y, r + fold);
+      hem.push(t, u);
     }
     cloak.computeVertexNormals();
-    const cape = new THREE.Mesh(cloak, toon({ key: 'terrace-cloak', side: THREE.DoubleSide, albedo: 'diffuseColor.rgb = vec3(.62, .07, .06) * (.8 + .35 * vnoise(vAt.xy * 6.));' }));
-    const a = -Math.PI / 2 + .3, rr = TERRACE.r + .35;
+    cloak.setAttribute('aHem', new THREE.Float32BufferAttribute(hem, 2));
+    // The Keeper's red with its gold zigzag at the hem, as Tavi will wear it: whoever knows it, knows it.
+    const cape = new THREE.Mesh(cloak, toon({ key: 'terrace-cloak', side: THREE.DoubleSide, ash: false,
+      vertexHead: 'attribute vec2 aHem;\n', vertex: 'vHem = aHem;\n', head: 'varying vec2 vHem;\n',
+      albedo: `diffuseColor.rgb = vec3(.62, .07, .06) * (.8 + .35 * vnoise(vAt.xy * 6.));
+float zig = abs(fract(vHem.y * 9.) - .5) * .06;
+float band = max(step(abs(vHem.x - .03 - zig), .012), step(abs(vHem.x - .97 + zig), .012));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .66, .2), band);` }));
+    const a = -Math.PI / 2 + .45, rr = TERRACE.r + .35;
     cape.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr);
     cape.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
     cape.castShadow = true;
     cloth.push(cape);
     group.add(...cloth);
     group.position.set(TERRACE.x, TERRACE.y, TERRACE.z);
+    // Its far side, the columns and the cloak, toward the island.
+    group.rotation.y = Math.atan2(-TOWARD.x, -TOWARD.z);
     // Orrin's bread, in his open hand once the lesson is learned: "Eat something."
     const bread = new THREE.Mesh(new THREE.CapsuleGeometry(.07, .14, 4, 8).rotateZ(Math.PI / 2), toon({ key: 'terrace-bread', albedo: 'diffuseColor.rgb = mix(vec3(.55, .32, .12), vec3(.86, .62, .32), smoothstep(.0, .06, vAt.y - floor(vAt.y)) * vnoise(vAt.xz * 40.));' }));
     bread.visible = false;
     bread.castShadow = true;
+    // The world as it was, seen from the memory: the four fires of the isle burning, columns of gold over their places.
+    const fires = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.4, 3.2, 70, 10, 1, true).translate(0, 35, 0), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'varying float vUp; void main() { vUp = position.y / 70.; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying float vUp; void main() { gl_FragColor = vec4(vec3(2.2, 1.3, .4) * (1. - vUp) * (1. - vUp) * .55, 1.); }'
+    }), 4);
+    const at = new THREE.Matrix4();
+    [[-45.6, 46, -35.9], [-156, 14, -230], [156, 18, -230], [0, 4, -395]].forEach(([x, y, z], i) => fires.setMatrixAt(i, at.makeTranslation(x, y, z)));
+    fires.frustumCulled = false;
+    fires.visible = false;
     return {
-      group: new THREE.Group().add(group, bread),
+      group: new THREE.Group().add(group, bread, fires),
       update(run) {
+        fires.visible = run.part === 'terrace';
         const s = run.part === 'terrace' ? run.story : null, orrin = s && run.enemies.find(e => e.type === 'orrin');
         bread.visible = !!(orrin && s.phase === 'done' && s.after > 50);
         if (!bread.visible) return;

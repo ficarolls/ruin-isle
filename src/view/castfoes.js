@@ -103,7 +103,8 @@ export function makeModelFoe(name, gltf) {
         }
         case 'strike': return pose(clip, meta.hit + (meta.end - meta.hit) * k);
         case 'recover': case 'open': return pose(info.guardian ? 'Tired' : clip ?? info.rest, info.guardian ? k : meta.end + (1 - meta.end) * k);
-        case 'flinch': case 'dizzy': return pose(info.guardian ? 'Knee' : 'Hurt', k);
+        // Orrin met by a counter throws his arms wide (his Welcome), as one caught and pleased.
+        case 'flinch': case 'dizzy': return pose(info.guardian ? 'Knee' : name === 'orrin' ? 'Welcome' : 'Hurt', name === 'orrin' ? .35 + k * .3 : k);
         case 'stun': return pose('Kneel', Math.min(1, k * 2));
         case 'shift': return pose(e.part === 0 && e.club === undefined ? 'TearColumn' : 'Knee', k);
         case 'awake': return pose(t < 120 ? 'Healed' : 'Sitting', t < 120 ? t / 120 : (t / 200) % 1);

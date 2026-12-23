@@ -452,6 +452,10 @@ float hair = max(smoothstep(.02, .15, vHair), pale);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .18, .10) * (.7 + grey * .6), hair * uYoung);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .58, .43) * (.9 + grey * .2), vLava * uYoung);
 diffuseColor.rgb *= mix(vec3(1.), vec3(1.05, 1.02, .98), uYoung);
+// His cloak not yet the Keeper's red: a pupil's undyed grey-green wool, cut short at the hips.
+float red = smoothstep(.12, .3, tex.r - max(tex.g, tex.b)) * uYoung;
+if (red > .5 && vAt.y < uHipY) discard;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .40, .31) * (.7 + grey * 1.1), red);
 // The cloak's folds (_fold, 0 off the cloak): a ridge lifts the red toward a warm scarlet, a fold sinks it to deep wine.
 float ridge = max(vFold, 0.), sunk = max(-vFold, 0.);
 diffuseColor.rgb *= mix(vec3(1.), vec3(1.38, 1.2, 1.06), ridge);
@@ -534,11 +538,11 @@ export async function makeHero(gltf, blade, ground, breathe, effects) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 }, armCracks = { value: 0 };
-  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 }, young = { value: 0 }, headY = { value: 1e5 };
+  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 }, young = { value: 0 }, headY = { value: 1e5 }, hipY = { value: -1e5 };
   const material = keeper
-    ? toon({ key: 'keeper', ash: false, map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare, uYoung, uHeadY; varying float vHair, vLava, vFold;\n',
+    ? toon({ key: 'keeper', ash: false, map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare, uYoung, uHeadY, uHipY; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
-      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare, uYoung: young, uHeadY: headY }, albedo: KEEPER_GLOW + KEEPER_BARE, after: KEEPER_WARD })
+      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare, uYoung: young, uHeadY: headY, uHipY: hipY }, albedo: KEEPER_GLOW + KEEPER_BARE, after: KEEPER_WARD })
     : toon({ key: 'hero', ash: false, map: null, fade: true, side: THREE.DoubleSide,
       // Tavi's forearms crack with gold once he holds the hammer (the isle): read from which bones move a vertex.
       head: 'uniform float uHeroNight, uPlain, uArmCracks, uForeL, uForeR; varying float vMantle, vFore; varying vec3 vBind;\n',
@@ -1066,7 +1070,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         hairGlow.value = glow.hair; lavaGlow.value = glow.arms;
         young.value = run.story?.young ? 1 : 0;
         // His hair begins at about .86 of his height over his feet: what is not skin there goes brown.
-        if (young.value) headY.value = group.position.y + tall * .86;
+        if (young.value) { headY.value = group.position.y + tall * .86; hipY.value = group.position.y + tall * .47; }
         steelBlade.value = g.steel ? 1 : 0;
         burns = burning(run) && shown === 'sword';
         brokenArm.value = run.story.sword === 'broken' && run.stepName === 'fall' ? 1 : 0;

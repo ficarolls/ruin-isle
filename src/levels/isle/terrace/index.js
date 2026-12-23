@@ -5,8 +5,11 @@ import { doors } from '../make.js';
 import { FLOOR } from '../meadow/land.js';
 
 export const TERRACE = { x: 330, z: 330, y: 240, r: 9 };
+/** The way to the isle from the terrace: Halden faces it, Orrin stands before him, the island lies beyond Orrin. */
+export const TOWARD = (() => { const x = -330, z = -480, d = Math.hypot(x, z); return { x: x / d, z: z / d }; })();
 // A little to the side of the hero's line, so the eye behind him sees them both.
-const ORRIN = { x: TERRACE.x + 1.6, z: TERRACE.z - 3.4 };
+const ORRIN = { x: TERRACE.x + TOWARD.x * 3.4 - TOWARD.z * 1.2, z: TERRACE.z + TOWARD.z * 3.4 + TOWARD.x * 1.2 };
+const START = { x: TERRACE.x - TOWARD.x * 3, z: TERRACE.z - TOWARD.z * 3 };
 const SKIP = 60, ENOUGH = 2, AFTER = 150;
 
 /** Its land: the round floor, a low balustrade round it, nothing beyond (it stands in the sky). */
@@ -17,16 +20,17 @@ function land(x, z) {
   return null;
 }
 
-// Halden is young here and nobody's keeper yet: no cloak on him (it hangs on the balustrade), no fire in him.
-function story() { return { phase: 'none', met: 0, missed: false, after: 0, held: 0, back: null, young: true, cape: false }; }
+// Halden is young here and nobody's keeper yet: a pupil's short grey-green cloak (the red one hangs on the
+// balustrade), no fire in him.
+function story() { return { phase: 'none', met: 0, missed: false, after: 0, held: 0, back: null, young: true }; }
 
 /** The memory begins: Halden on the terrace, Orrin before him; the lesson's first words. */
 export function beginMemory(run, events) {
   const back = run.hero.safe ? { ...run.hero.safe, fx: run.hero.fx, fz: run.hero.fz } : { x: run.hero.x, z: run.hero.z, y: run.hero.y };
   run.memoryBack = back;
   run.arts.counter = true;                            // the lesson is the counter: it works while he learns it
-  const at = { x: TERRACE.x, z: TERRACE.z + 3, y: TERRACE.y };
-  Object.assign(run.hero, { x: at.x, z: at.z, y: at.y, px: at.x, pz: at.z, py: at.y, top: at.y, vy: 0, air: 0, fx: 0, fz: -1,
+  const at = { x: START.x, z: START.z, y: TERRACE.y };
+  Object.assign(run.hero, { x: at.x, z: at.z, y: at.y, px: at.x, pz: at.z, py: at.y, top: at.y, vy: 0, air: 0, fx: TOWARD.x, fz: TOWARD.z,
     safe: { ...at, support: 0 }, state: 'move', stateTick: 0 });
   // A memory is a scene of its own: bars, no lesson, no banter (story.js `silent` reads run.film).
   run.film = 'memory';
@@ -47,7 +51,7 @@ function finish(run, events, skipped) {
 export const terrace = {
   name: 'terrace',
   bounds: { x0: 270, x1: 395, z0: 270, z1: 395 },
-  land, anchor: { x: TERRACE.x, z: TERRACE.z + 3, y: TERRACE.y, fx: 0, fz: -1 },
+  land, anchor: { x: START.x, z: START.z, y: TERRACE.y, fx: TOWARD.x, fz: TOWARD.z },
   // A scene of the story controller (story.js waits for it instead of skipping the memory).
   memory: true,
   script: {
@@ -55,6 +59,7 @@ export const terrace = {
     enter(run, events) {
       run.story = story();
       run.story.phase = 'lesson';
+      run.story.at = run.tick;
       doors.addEnemy(run, 'orrin', { ...ORRIN, y: TERRACE.y }, 'move', events);
       // He opens his arms to his pupil first (a picture's mood: castfoes.js plays it while he walks).
       const orrin = run.enemies.find(e => e.type === 'orrin');
@@ -71,6 +76,8 @@ export const terrace = {
         if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1 && !s.missed) events.push({ type: 'say', line: 'm1Again', always: true });
       }
       const orrin = run.enemies.find(e => e.type === 'orrin');
+      // While Halden first looks out over the island Orrin waits.
+      if (orrin && run.tick - (s.at ?? 0) < 130) { Object.assign(orrin, { state: 'move', stateTick: 0, x: orrin.px ?? orrin.x, z: orrin.pz ?? orrin.z }); run.marks = run.marks.filter(m => m.enemyId !== orrin.id); }
       // Nor does Orrin: a counter that lands only shows that it would.
       if (orrin && orrin.maxHp) orrin.hp = orrin.maxHp;
       if (orrin?.mood === 'welcome' && run.tick - orrin.moodAt > 100) orrin.mood = null;
@@ -80,10 +87,13 @@ export const terrace = {
         events.push({ type: 'say', line: 'm1There', always: true });
         if (orrin) Object.assign(orrin, { mood: 'laugh', moodAt: run.tick });
       }
-      // The lesson learned, he laughs and swings no more.
-      if (s.phase === 'done' && orrin && orrin.state !== 'move') {
-        Object.assign(orrin, { state: 'move', stateTick: 0 });
+      // The lesson learned, he laughs and swings no more, and stands off 2.5 m to hold out the bread.
+      if (s.phase === 'done' && orrin) {
+        if (orrin.state !== 'move') Object.assign(orrin, { state: 'move', stateTick: 0 });
         run.marks = run.marks.filter(m => m.enemyId !== orrin.id);
+        const dx = orrin.x - run.hero.x, dz = orrin.z - run.hero.z, d = Math.hypot(dx, dz) || 1;
+        if (d < 2.5) Object.assign(orrin, { x: run.hero.x + dx / d * 2.5, z: run.hero.z + dz / d * 2.5 });
+        Object.assign(orrin, { px: orrin.x, pz: orrin.z, fx: -dx / d, fz: -dz / d });
       }
       if (s.phase === 'done' && ++s.after >= AFTER) return finish(run, events, false);
       s.held = run.buttons?.powerHeld || run.buttons?.strike ? s.held + 1 : 0;
