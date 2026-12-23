@@ -5,7 +5,7 @@ import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
 
 export const meadowView = {
   name: 'meadow',
-  files: ['ruins'],
+  files: ['ruins', 'crag'],
   // Its fire, and how far its colour wave runs: to its farthest point, the cove in the south.
   fire: { x: BOWL.x, z: BOWL.z, reach: 165 },
   // Its full picture: the old meadow's drawing on the new land, built in slices; its own group under the stage's.

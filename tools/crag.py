@@ -1,19 +1,20 @@
-"""Builds public/crag.glb: the Fire Crag west of the meadow's court, grown in Blender round the way of its rules.
+"""Builds public/crag.glb and src/levels/isle/meadow/crag-grid.json: the Fire Crag west of the meadow's court.
 
 Runs inside Blender 5.1, without a window:
 
-  blender -b -P tools/crag.py -- public/crag.glb
+  blender -b -P tools/crag.py
 
-The way comes from src/levels/isle/meadow/crag.js (read through node): its masses (outline and top), its ramps
-(polylines with a half width), the terrace, the cleft, the grotto. The rock is grown round it so that what one sees is
-what one stands on: each mass a convex hull of a few rings of its outline (broad facets, a soft bevel), each ramp a
-ledge of rock whose top is the ramp itself, the room above every ledge cut out of the rock (the old hands' work), the
-natural bridge an arch of rock, the tongue a mass that juts out over the sea with air under it.
+The rock first, as out/crag-path.png draws it: ten great slabs of old sea rock, all leaning the same way (their
+crests rise to the right of the meadow's path and their tops shift right as they rise), joined, then worn soft. Then the
+way of src/levels/isle/meadow/crag-way.js (read through node) is cut into it: the room above every ramp is cut out of
+the rock, the rock under every ramp is filled up to it, so that along the way what one sees is what one stands on;
+the crack across the ledge is cut, the saddle under the natural bridge, the cleft of the fall and its grotto.
+Last the rock is sampled on a 1 m grid from above: crag.js reads the land off the way from there.
 
-The file: `Crag` (the rock, one material `Rock`, at most 45 000 triangles), `CragPlain` (the same at 1 500 for the plain
-picture), `Terrace`, `Bowl`, `Arch` and `Gate` as their own pieces (material `Stone`), and three plant shapes `Pine`,
-`Shrub` and `Bent` (material `Leaves` and `Bark`) that the scene's extras `crag.plants` place as instances. The
-extras also carry `crag.shelves`: outlines [[x, z], ...] at a height where grass grows.
+The file: `Crag` (the rock and the way, material `Rock`, at most 45 000 triangles), `CragPlain` (the same at 1 500 for
+the plain picture), `Terrace`, `Bowl`, `Arch` and `Gate` as their own pieces (material `Stone`), three plant shapes
+`Pine`, `Shrub` and `Bent` (materials `Leaves`, `Bark`) placed by the scene's extras `crag.plants`, and `crag.shelves`
+(the grid cells where grass grows: flat enough, open to the sky, not the way).
 Coordinates: the game's (x east, y up, z south), metres; glTF's y up is the game's y.
 """
 import json
@@ -21,25 +22,26 @@ import math
 import os
 import random
 import subprocess
-import sys
 from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else str(ROOT / 'public' / 'crag.glb')
+OUT = ROOT / 'public' / 'crag.glb'
+GRID_OUT = ROOT / 'src' / 'levels' / 'isle' / 'meadow' / 'crag-grid.json'
 LOOK = 'CRAG_LOOK' in os.environ                          # stop before writing: a look script goes on from here
 
 WAY = json.loads(subprocess.run(
     ['node', '--input-type=module', '-e',
-     "const m = await import('./src/levels/isle/meadow/crag.js');"
-     "console.log(JSON.stringify({ stacks: m.STACKS, ramps: m.RAMPS, bowl: m.BOWL, cleft: m.CLEFT, fall: m.FALL,"
-     " pool: m.POOL, grotto: m.GROTTO, gap: m.GAP, arch: m.ARCH, narrow: m.NARROW, high: m.HIGH }));"],
+     "const m = await import('./src/levels/isle/meadow/crag-way.js');"
+     "console.log(JSON.stringify({ ramps: m.RAMPS, gap: m.GAP, terrace: m.TERRACE, bowl: m.BOWL, cleft: m.CLEFT,"
+     " fall: m.FALL, pool: m.POOL, grotto: m.GROTTO, arch: m.ARCH, gate: m.GATE, rests: m.RESTS, crag: m.CRAG }));"],
     cwd=ROOT, check=True, capture_output=True, text=True).stdout)
-STACK = {s['name']: s for s in WAY['stacks']}
+RAMPS = WAY['ramps']
 BOTTOM = -8.0                                              # the rock's foot, under the sea floor
+rng = random.Random(46)
 
 
 def game(x, y, z):
@@ -66,17 +68,16 @@ def hull(name, points):
     return new_object(name, bm)
 
 
-def loft(name, sections, cap=True):
-    """A solid from cross-sections, each a list of the same number of points, in order round the section."""
+def loft(name, sections):
+    """A closed solid from cross-sections, each a list of the same number of points in order round the section."""
     bm = bmesh.new()
     rings = [[bm.verts.new(p) for p in s] for s in sections]
     n = len(sections[0])
     for a, b in zip(rings, rings[1:]):
         for i in range(n):
             bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
-    if cap:
-        bm.faces.new(rings[0][::-1])
-        bm.faces.new(rings[-1])
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return new_object(name, bm)
 
@@ -90,133 +91,72 @@ def apply(obj, kind, **settings):
 
 
 def boolean(obj, other, operation):
-    before = triangles(obj)
     bpy.context.view_layer.objects.active = obj
     mod = obj.modifiers.new('Cut', 'BOOLEAN')
     mod.operation, mod.object, mod.solver = operation, other, 'MANIFOLD'
     bpy.ops.object.modifier_apply(modifier=mod.name)
-    print('BOOL', operation, other.name, before, '+', triangles(other), '->', triangles(obj))
-
-
-def soft(obj, width=.45, segments=2, angle=30):
-    """Big calm facets with soft edges: a bevel on every edge sharper than `angle`."""
-    apply(obj, 'BEVEL', width=width, segments=segments, limit_method='ANGLE', angle_limit=math.radians(angle),
-          harden_normals=False)
+    bpy.data.objects.remove(other)
 
 
 def triangles(obj):
     return sum(len(p.vertices) - 2 for p in obj.data.polygons)
 
 
-rng = random.Random(46)
+# ---------------------------------------------------------------- the slabs
+# Laid out as the meadow's path sees them: u to the right of its view, v away from it, before SU and SV.
+SU, SV = .95, .62                                          # wide across the path's view, shallow along it
+RIGHT, DEPTH = (.9, -.43), (-.43, -.9)
+BOWL_AT = (9, 10)                                          # the tongue's middle, where the bowl stands
+C = (WAY['bowl']['x'] - SU * BOWL_AT[0] * RIGHT[0] - SV * BOWL_AT[1] * DEPTH[0],
+     WAY['bowl']['z'] - SU * BOWL_AT[0] * RIGHT[1] - SV * BOWL_AT[1] * DEPTH[1])
 
 
-# ---------------------------------------------------------------- the masses
-def middle():
-    xs = [s['x'] for s in WAY['stacks']]
-    zs = [s['z'] for s in WAY['stacks']]
-    return sum(xs) / len(xs), sum(zs) / len(zs)
+def world(u, v):
+    return C[0] + SU * u * RIGHT[0] + SV * v * DEPTH[0], C[1] + SU * u * RIGHT[1] + SV * v * DEPTH[1]
 
 
-def reach(s, y):
-    """How far the rock of a mass reaches from its middle at height y (as crag.js has it)."""
-    return s['r'] + (s['foot'] - s['r']) * min(1, max(0, 1 - y / s['top']))
-
-
-MEADOW = (-10, -14)                                        # the court: where the masses' feet step back to
-LEAN = .22                                                 # how far a foot steps back, per metre of the mass's height
-
-
-def mass(s):
-    """A mass of old sea rock: its outline in rings from the foot to the top, flaring down to its foot, leaning out
-    from the crag's middle, every corner pushed on its own so the faces break into a few broad facets; flat on top at
-    the rules' height and a little wider than the rules' outline, so the top one stands on is the top one sees."""
-    # The masses lean out to the sea: their feet step back toward the meadow, their tops stand where the rules have
-    # them, so the faces to the sea overhang a little and those to the meadow slope.
-    back = math.atan2(MEADOW[1] - s['z'], MEADOW[0] - s['x'])
-    levels = [BOTTOM, s['top'] * .55, s['top']]
-    points = []
-    for k, y in enumerate(levels):
-        last = k == len(levels) - 1
-        widen = 1.04 if last else reach(s, y) / s['r']
-        corners = s['corners'] if k else s['corners'][::2]          # the foot: fewer, broader faces
-        for i, (cx, cz) in enumerate(corners):
-            j = 1 if last else 1 + (rng.random() - .5) * .22
-            twist = 0 if last else (rng.random() - .5) * .12
-            dx, dz = (cx - s['x']) * widen * j, (cz - s['z']) * widen * j
-            dx, dz = dx * math.cos(twist) - dz * math.sin(twist), dx * math.sin(twist) + dz * math.cos(twist)
-            shift = LEAN * s['top'] * (1 - max(BOTTOM, y) / s['top']) ** 1.4
-            points.append(game(s['x'] + dx + math.cos(back) * shift, y, s['z'] + dz + math.sin(back) * shift))
-    POINTS[s['name']] = points
-    obj = hull('Mass_' + s['name'], points)
-    soft(obj, width=1.0, segments=2, angle=25)
-    return obj
-
-
-POINTS = {}
-
-
-def block(name, x, z, y0, y1, w, d, yaw=0, tilt=0, toward=0, taper=.82, bevel=1.4, sides=6, slant=.18):
-    """A great block of sea rock: an uneven prism of `sides` faces, w x d (along and across its yaw), from y0 to y1,
-    narrower on top and its top slanting, tilted `tilt` degrees toward the compass angle `toward` (game degrees,
-    0 east, 90 south), every edge worn round."""
-    seed = random.Random(name)
-    c, s_ = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
-    outline = []
-    for i in range(sides):
-        a = (i + (seed.random() - .5) * .45) / sides * math.tau
-        k = 1 + (seed.random() - .5) * .3
-        outline.append((math.cos(a) * w / 2 * k, math.sin(a) * d / 2 * k))
-    lift = [(seed.random() - .5) * 2 * slant * (y1 - y0) * .25 for _ in outline]
-    bm = bmesh.new()
-    ring = lambda y, k, up: [bm.verts.new(game(x + (u * c - v * s_) * k, y + up[i], z + (u * s_ + v * c) * k))
-                             for i, (u, v) in enumerate(outline)]
-    low, high = ring(y0, 1, [0] * sides), ring(y1, taper, lift)
-    bm.faces.new(low[::-1])
-    bm.faces.new(high)
-    for i in range(sides):
-        bm.faces.new((low[i], low[(i + 1) % sides], high[(i + 1) % sides], high[i]))
-    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    obj = new_object(name, bm)
-    if tilt:
-        a = math.radians(toward)
-        axis = Vector((math.cos(a), -math.sin(a), 0)).cross(Vector((0, 0, 1)))
-        pivot = game(x, y0, z)
-        obj.data.transform(Matrix.Translation(pivot) @ Matrix.Rotation(-math.radians(tilt), 4, axis) @ Matrix.Translation(-pivot))
-    soft(obj, width=bevel, segments=3, angle=20)
-    return obj
-
-
-# The forms of out/crag-path.png: great leaning blocks, each a few broad faces. (x, z, foot, top, along, across,
-# yaw, tilt, toward): the masses of the rules stand on them, their tops cut flat later at the rules' heights.
-BLOCKS = [
-    ('shoulder', -31, -16, BOTTOM, 13.5, 22, 18, 20, 6, 200),
-    ('shoulder-boulder', -25, -8, BOTTOM, 6, 12, 9, -15, 12, 120),
-    ('south', -49, -6, BOTTOM, 23.5, 28, 20, 28, 10, 160),
-    ('west', -69, -21, BOTTOM, 36, 24, 22, 12, 9, 200),
-    ('back', -62, -30, BOTTOM, 46, 16, 34, 58, 14, 210),
-    ('peak', -58, -33, BOTTOM, 56, 26, 16, 35, 12, 230),
-    ('peak-foot', -60, -46, BOTTOM, 20, 26, 14, -20, 10, 250),
-    ('north', -44, -25, BOTTOM, 33.5, 18, 15, 18, 6, 300),
-    ('north-foot', -37, -38, BOTTOM, 11, 16, 12, 40, 10, 290),
+# name, u0, u1, v, thickness, crest at u0, crest at u1, foot, crest width (share), lean (u per metre up),
+# then optionally the foot's height at u0 and u1 (a slab that hangs) and a cap (metres cut, slope in degrees).
+SLABS = [
+    ('back1', -34, -28, 13, 20, 20, 26, 5, .7, .18),
+    ('back2', -30, -22, 14, 21, 31, 37, 6, .75, .18, BOTTOM, BOTTOM, (3, 8)),
+    ('back3', -24, -12, 15, 22, 42, 60, 9, .8, .2, BOTTOM, BOTTOM, (6, 10)),
+    ('tongue', 1, 17, 8.5, 14, 46, 46, 1.5, .95, 0, 31, 40),
+    ('middle', -24, -6, -10, 18, 18, 27, 8, .75, .22, BOTTOM, BOTTOM, (3, 8)),
+    ('shoulder', 2, 32, -12, 18, 13, 2.5, 7, .8, .08),
+    ('cleft', 6, 16, 0, 12, 26, 37, 5, .8, .18, BOTTOM, BOTTOM, (5, 10)),
+    ('westfoot', -32, -22, 2, 16, 10, 15, 5, .7, .3),
+    ('northfoot', -4, 20, 20, 14, 8, 16, 5, .7, .15),
+    ('neck', -12, 4, 15, 14, 42, 45, 3, .8, .05, 20, 30),
 ]
 
 
-def ridge(a, b):
-    """Two masses as one leaning slab: the hull of both, its back a slope from one top to the other."""
-    obj = hull(f'Ridge_{a}_{b}', POINTS[a] + POINTS[b])
-    soft(obj, width=.6)
+def slab(name, u0, u1, v, thick, yl, yr, foot=6, ridge=.35, lean=.25, bl=BOTTOM, br=BOTTOM, cap=None):
+    """A long chunky slab across the path's view from u0 to u1, its crest from yl (left) to yr (right), leaning
+    right: three sections, each a loaf with a wide foot, shoulders at three quarters of its height, a broad crest."""
+    pts = []
+    for t in (0, .5, 1):
+        u, y, b = u0 + (u1 - u0) * t, yl + (yr - yl) * t, bl + (br - bl) * t
+        end = -1 if t == 0 else 1 if t == 1 else 0
+        for h, half, du in ((b, thick / 2 + foot, end * foot), (b + (y - b) * .72, thick / 2, end * foot * .4), (y, thick * ridge / 2, 0)):
+            for side in (-1, 1):
+                x, z = world(u + du + lean * max(h, 0), v + side * half)
+                pts.append(game(x, h, z))
+    obj = hull('Slab_' + name, pts)
+    if cap:
+        # Old sea rock has shoulders, not points: the crest cut off `drop` metres down a plane that slants with the
+        # strata, rising to the right.
+        drop, slope = cap
+        ur, k, cut = u1 + lean * yr, math.tan(math.radians(slope)), []
+        for du in (-80, 80):
+            for dv in (-40, 40):
+                x, z = world(ur + du, v + dv)
+                cut += [game(x, yr - drop + du * k, z), game(x, yr - drop + du * k + 200, z)]
+        boolean(obj, hull(name + '_cap', cut), 'DIFFERENCE')
     return obj
 
 
-def top_room(s, high=6):
-    """The air over a mass's top: no rock of a higher neighbour hangs over where one stands."""
-    ring = [(s['x'] + (cx - s['x']) * 1.08, s['z'] + (cz - s['z']) * 1.08) for cx, cz in s['corners']]
-    return hull('TopRoom_' + s['name'], [game(x, s['top'] + .01, z) for x, z in ring] + [game(x, s['top'] + high, z) for x, z in ring])
-
-
-# ---------------------------------------------------------------- the ledges, their room, the bridge
+# ---------------------------------------------------------------- the way
 def across(points, i):
     q, o = points[min(len(points) - 1, i + 1)], points[max(0, i - 1)]
     dx, dz = q[0] - o[0], q[1] - o[1]
@@ -224,143 +164,162 @@ def across(points, i):
     return -dz / length, dx / length
 
 
-def hugged(pts):
-    """The mass a ramp winds round: the one it keeps the steadiest distance from."""
-    def spread(s):
-        d = [math.hypot(s['x'] - x, s['z'] - z) for x, z, _ in pts]
-        mean = sum(d) / len(d)
-        return sum((v - mean) ** 2 for v in d) / len(d) + mean * .02
-    return min((s for s in WAY['stacks'] if s['name'] != 'terrace'), key=spread)
+def dense(points, step=1.0, beyond=1.2):
+    """The ramp's points every `step` metres, and `beyond` metres more at both ends at the end's height, so where two
+    ramps meet no lip of rock stays between their cuts."""
+    def past(a, b):
+        dx, dz = a[0] - b[0], a[1] - b[1]
+        length = math.hypot(dx, dz) or 1
+        return [a[0] + dx / length * beyond, a[1] + dz / length * beyond, a[2]]
+    def joined(p):
+        # An end where another ramp goes on needs no more rock: that ramp's own rock is there.
+        return sum(1 for r in RAMPS for q in (r['points'][0], r['points'][-1]) if math.hypot(q[0] - p[0], q[1] - p[1]) < .5) > 1
+    head = [] if joined(points[0]) and beyond < 1 else [past(points[0], points[1])]
+    tail = [] if joined(points[-1]) and beyond < 1 else [past(points[-1], points[-2])]
+    points = head + points + tail
+    out = []
+    for a, b in zip(points, points[1:]):
+        n = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / step))
+        out += [[a[k] + (b[k] - a[k]) * i / n for k in range(3)] for i in range(n)]
+    return out + [points[-1]]
 
 
-def ledge(name, ramp, depth=3.2, inward=1.6):
-    """A ledge of rock whose top is the ramp: flat across, a rough lip outside, sinking into the rock inside."""
-    pts, half = ramp['points'], ramp['half']
-    near = hugged(pts)
+def ground(obj, x, z, above):
+    """Where the rock is under (x, z), looking down from `above`."""
+    inv = obj.matrix_world.inverted()
+    hit, loc, *_ = obj.ray_cast(inv @ game(x, above, z), Vector((0, 0, -1)))
+    return loc.z if hit else BOTTOM
+
+
+def room(ramp, i, high=3.6):
+    """The room above a ramp, cut out of the rock: wider as it rises, so the cut faces lean back like old work."""
+    pts, half = dense(ramp['points']), ramp['half'] + .25
     sections = []
-    for i, (x, z, y) in enumerate(pts):
-        nx, nz = across(pts, i)
-        # Which side is the rock: the side of the mass the ramp hugs.
-        if (near['x'] - x) * nx + (near['z'] - z) * nz < 0:
-            nx, nz = -nx, -nz
-        inner, outer = half + inward, half + .12
-        sections.append([game(x + nx * inner, y, z + nz * inner), game(x - nx * outer, y, z - nz * outer),
-                         game(x - nx * (outer - .5), y - depth, z - nz * (outer - .5)),
-                         game(x + nx * (inner + 1.2), y - depth - 2.5, z + nz * (inner + 1.2))])
-    obj = loft(name, sections)
-    soft(obj, width=.18, segments=2, angle=40)
-    return obj
+    for j, (x, z, y) in enumerate(pts):
+        nx, nz = across(pts, j)
+        sections.append([game(x + nx * half, y + .02, z + nz * half), game(x - nx * half, y + .02, z - nz * half),
+                         game(x - nx * (half + 1.2), y + high + 2, z - nz * (half + 1.2)),
+                         game(x + nx * (half + 1.2), y + high + 2, z + nz * (half + 1.2))])
+    return loft(f'Room{i}', sections)
 
 
-def room(name, ramp, high=3.4):
-    """The room above a ledge, cut out of the rock: a hero walks it with his head free."""
-    pts, half = ramp['points'], ramp['half'] + .3
-    near = hugged(pts)
+def fill(ramp, i, rock):
+    """The rock under a ramp, up to it: a ledge on the face, a causeway on the shoulder, a buttress over a gap."""
+    pts, half = dense(ramp['points'], beyond=ramp['half'] * .9), ramp['half'] + .15
     sections = []
-    for i, (x, z, y) in enumerate(pts):
-        nx, nz = across(pts, i)
-        if (near['x'] - x) * nx + (near['z'] - z) * nz < 0:
-            nx, nz = -nx, -nz
-        # From the rock's side of the ledge out past its outer edge: open to the sea, a roof of rock on the inside.
-        sections.append([game(x + nx * half, y + .01, z + nz * half), game(x - nx * (half + 4), y + .01, z - nz * (half + 4)),
-                         game(x - nx * (half + 6), y + high + 3, z - nz * (half + 6)), game(x + nx * (half + .6), y + high, z + nz * (half + .6))])
-    # A little longer at both ends, so no lip of rock stays where a ledge meets a top.
-    return loft(name, sections)
+    for j, (x, z, y) in enumerate(pts):
+        nx, nz = across(pts, j)
+        low = min(y - 2.5, min(ground(rock, x + nx * s * half, z + nz * s * half, y - .3) for s in (-1, 0, 1)) - 1.5)
+        sections.append([game(x + nx * half, y, z + nz * half), game(x - nx * half, y, z - nz * half),
+                         game(x - nx * (half + .9), low, z - nz * (half + .9)), game(x + nx * (half + .9), low, z + nz * (half + .9))])
+    return loft(f'Fill{i}', sections)
 
 
-def bridge(ramp):
-    """The natural bridge: a rough arch of rock over the sea, its top the ramp, a low rim on both sides."""
-    pts, half = ramp['points'], ramp['half']
-    sections = []
-    n = len(pts)
-    dense = []
-    for i in range(n - 1):
-        for t in (0, .25, .5, .75):
-            a, b = pts[i], pts[i + 1]
-            dense.append([a[k] + (b[k] - a[k]) * t for k in range(3)])
-    dense.append(pts[-1])
-    for i, (x, z, y) in enumerate(dense):
-        u = i / (len(dense) - 1)
-        nx, nz = across(dense, i)
-        thick = 1.5 + 9 * (2 * u - 1) ** 4                 # thin in the middle, the arch's feet deep in the rock
-        w = half + .35
-        sections.append([game(x + nx * w, y + .25, z + nz * w), game(x + nx * (w - .25), y, z + nz * (w - .25)),
-                         game(x - nx * (w - .25), y, z - nz * (w - .25)), game(x - nx * w, y + .25, z - nz * w),
-                         game(x - nx * (w + .4), y - thick, z - nz * (w + .4)), game(x + nx * (w + .4), y - thick, z + nz * (w + .4))])
-    obj = loft('Bridge', sections)
-    soft(obj, width=.15, segments=2, angle=40)
-    return obj
+def crack():
+    """The crack across the ledge up the middle mass: 2.2 m across, down to the sea."""
+    g = WAY['gap']
+    a, b = RAMPS[2]['points'][1], RAMPS[2]['points'][2]
+    ux, uz = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(ux, uz)
+    ux, uz = ux / length, uz / length
+    pts = []
+    for su in (-1, 1):
+        for sv in (-1, 1):
+            x = g['x'] + ux * su * g['along'] / 2 - uz * sv * g['across'] / 2
+            z = g['z'] + uz * su * g['along'] / 2 + ux * sv * g['across'] / 2
+            pts += [game(x, -4, z), game(x, g['y'] + 6, z)]
+    return hull('Crack', pts)
 
 
-def tongue():
-    """The tongue: the rock under the terrace, jutting north over the sea from the peak, air under its far half."""
-    t, peak = WAY['high'], STACK['peak']
-    points = []
-    for k in range(12):
-        a = k / 12 * math.tau
-        for y, r in ((t['top'] - .25, t['r'] * 1.08), (t['top'] - 3.5, t['r'] * .95)):
-            points.append(game(t['x'] + math.cos(a) * r, y, t['z'] + math.sin(a) * r))
-    # Where it grows out of the peak and the north mass: low and wide on their sides only.
-    for dx, dz, y in ((-5.5, 2, 24), (-6, -1, 30), (-3, 4, 30), (1, 5.5, 34), (-6, 4.5, 20)):
-        points.append(game(t['x'] + dx, y, t['z'] + dz))
-    obj = hull('Tongue', points)
-    soft(obj, width=.5)
-    return obj
+def saddle():
+    """The saddle under the natural bridge: a notch out of the rock below the bridge, its floor 10 m down."""
+    p = RAMPS[3]['points']
+    (sx, sz, y), (ex, ez, _) = p[1], p[-1]
+    ux, uz = ex - sx, ez - sz
+    length = math.hypot(ux, uz)
+    ux, uz = ux / length, uz / length
+    mx, mz = (sx + ex) / 2, (sz + ez) / 2
+    pts = []
+    for d, h in ((-.45, y - 1.6), (.45, y - 1.6), (-.12, y - 11), (.12, y - 11), (-.6, y + 8), (.6, y + 8)):
+        for w in (-9, 9):
+            pts.append(game(mx + ux * d * length - uz * w, h, mz + uz * d * length + ux * w))
+    return hull('Saddle', pts)
+
+
+def cleft():
+    """The cleft of the fall in the cleft mass's east face, from its top down to the grotto, and the grotto."""
+    c, f, g = WAY['cleft'], WAY['fall'], WAY['grotto']
+    slot = hull('Cleft', [game(c['x'] + dx, y, c['z'] + dz) for dx in (-2.5, 4) for dz in (-c['r'], c['r'])
+                          for y in (g['y'] - .2, f['top'] + 6)])
+    cave = hull('Grotto', [game(g['x'] + dx, y, g['z'] + dz) for dx in (-2.6, 2) for dz in (-2.2, 2.2) for y in (g['y'] - .1, g['y'] + 3.2)])
+    boolean(slot, cave, 'UNION')
+    return slot
 
 
 # ---------------------------------------------------------------- build
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-ramps = WAY['ramps']
-masses = [mass(s) for s in WAY['stacks'] if s['name'] != 'terrace']
-rock = masses[0]
-for m in masses[1:]:
-    boolean(rock, m, 'UNION')
-    bpy.data.objects.remove(m)
-# The saddle under the natural bridge: a deep notch out of the back between the south mass and the west one.
-b3 = ramps[3]['points']
-sx, sz, _ = b3[0]
-ex, ez, _ = b3[-1]
-ux, uz = ex - sx, ez - sz
-L = math.hypot(ux, uz)
-ux, uz = ux / L, uz / L
-mx, mz = (sx + ex) / 2, (sz + ez) / 2
-saddle = hull('Saddle', [game(mx + ux * d * L * .5 - uz * w, y, mz + uz * d * L * .5 + ux * w)
-                         for d, y in ((-.55, 20.4), (.55, 20.4), (-.15, 6), (.15, 6), (-.7, 30), (.7, 30))
-                         for w in (-13, 13)])
-boolean(rock, saddle, 'DIFFERENCE')
-bpy.data.objects.remove(saddle)
-t = tongue()
-boolean(rock, t, 'UNION')
-bpy.data.objects.remove(t)
-for s in WAY['stacks']:
-    if s['name'] in ('peak', 'terrace'):
-        continue
-    cut = top_room(s)
-    boolean(rock, cut, 'DIFFERENCE')
-    bpy.data.objects.remove(cut)
-
-# The cleft in the north mass's east face and the grotto at its foot.
-c, g = WAY['cleft'], WAY['grotto']
-cleft = hull('Cleft', [game(c['x'] + dx, y, c['z'] + dz) for dx in (-3.2, 7) for dz in (-c['r'], c['r']) for y in (g['y'] - .2, WAY['fall']['top'] + 2)]
-             + [game(c['x'] - 4.5, WAY['fall']['top'] + 6, c['z'])])
-boolean(rock, cleft, 'DIFFERENCE')
-bpy.data.objects.remove(cleft)
-
-# The ledges' room out of the rock, then the ledges and the bridge onto it.
-for i, r in enumerate(ramps):
-    if i == 3:
-        continue
-    cut = room(f'Room{i}', r)
-    boolean(rock, cut, 'DIFFERENCE')
-    bpy.data.objects.remove(cut)
-for i, r in enumerate(ramps):
-    piece = bridge(r) if i == 3 else ledge(f'Ledge{i}', r)
-    boolean(rock, piece, 'UNION')
-    bpy.data.objects.remove(piece)
-
+slabs = [slab(*s) for s in SLABS]
+rock = slabs[0]
+for s in slabs[1:]:
+    boolean(rock, s, 'UNION')
+apply(rock, 'BEVEL', width=2.4, segments=3, limit_method='ANGLE', angle_limit=math.radians(15))
+boolean(rock, saddle(), 'DIFFERENCE')
+boolean(rock, cleft(), 'DIFFERENCE')
+for i, r in enumerate(RAMPS):
+    boolean(rock, room(r, i), 'DIFFERENCE')
+for i, r in enumerate(RAMPS):
+    boolean(rock, fill(r, i, rock), 'UNION')
+boolean(rock, crack(), 'DIFFERENCE')
 rock.name = rock.data.name = 'Crag'
 print('ROCK', triangles(rock), 'triangles')
 
+
+
+# ---------------------------------------------------------------- the rules' grid
+def sample_grid(objs, step=1.0):
+    """The rock's height from above on a grid of `step` metres over the crag's bounds, in tenths of a metre; None
+    where there is no rock (the sea)."""
+    b = WAY['crag']
+    w, d = int((b['x1'] - b['x0']) / step) + 1, int((b['z1'] - b['z0']) / step) + 1
+    heights = []
+    for j in range(d):
+        for i in range(w):
+            x, z = b['x0'] + i * step, b['z0'] + j * step
+            best = None
+            for o in objs:
+                inv = o.matrix_world.inverted()
+                hit, loc, *_ = o.ray_cast(inv @ game(x, 200, z), Vector((0, 0, -1)))
+                if hit and (best is None or loc.z > best):
+                    best = loc.z
+            heights.append(None if best is None or best < -1 else round(best * 10))
+    return {'x0': b['x0'], 'z0': b['z0'], 'step': step, 'w': w, 'd': d, 'h': heights}
+
+
+grid = sample_grid([rock])
+GRID_OUT.write_text(json.dumps(grid, separators=(',', ':')) + '\n')
+print('GRID', grid['w'], 'x', grid['d'], '->', GRID_OUT.name)
+
+
+# ---------------------------------------------------------------- the file
+def material(name, rgb):
+    m = bpy.data.materials.new(name)
+    m.diffuse_color = (*rgb, 1)
+    return m
+
+
+plain = rock.copy()
+plain.data = rock.data.copy()
+plain.name = plain.data.name = 'CragPlain'
+scene.collection.objects.link(plain)
+apply(plain, 'DECIMATE', ratio=min(1, 1500 / triangles(plain)), use_collapse_triangulate=True)
+for o in (rock, plain):
+    o.data.materials.clear()
+    o.data.materials.append(bpy.data.materials.get('Rock') or material('Rock', (.5, .48, .45)))
+print('PLAIN', triangles(plain), 'triangles')
 if not LOOK:
-    raise SystemExit  # pieces, plants, plain and export come next
+    for o in bpy.data.objects:
+        o.select_set(o.type == 'MESH')
+    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', use_selection=True, export_yup=True,
+                              export_apply=True, export_normals=True, export_materials='EXPORT')
+    print('WROTE', OUT)

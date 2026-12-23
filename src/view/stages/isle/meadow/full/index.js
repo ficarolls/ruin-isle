@@ -26,7 +26,7 @@ function makeStatue(stones) {
 }
 
 /** Builds the full meadow into a group of its own; `breathe` lets frames pass while it builds. */
-export async function buildMeadow(kit, { ruins: file }, breathe = async () => {}) {
+export async function buildMeadow(kit, { ruins: file, crag: rock }, breathe = async () => {}) {
   const { shared, renderer } = kit;
   const group = new THREE.Group(), landscape = await makeWorldTexture(breathe);
   const { texture, heights, grassAt } = landscape;
@@ -39,7 +39,7 @@ export async function buildMeadow(kit, { ruins: file }, breathe = async () => {}
   await breathe();
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
   const floor = await makeGround(heights, grass.uCut, breathe, kit.phone, cragOwns);
-  floor.group.add(makeCrag(floor.material));
+  floor.group.add(makeCrag(floor.material, rock));
   const water = makeWater(shared);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
