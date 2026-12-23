@@ -64,7 +64,7 @@ export const terrace = {
       // He opens his arms to his pupil first (a picture's mood: castfoes.js plays it while he walks).
       const orrin = run.enemies.find(e => e.type === 'orrin');
       if (orrin) Object.assign(orrin, { mood: 'welcome', moodAt: run.tick });
-      events.push({ type: 'say', line: 'm1Meet', always: true });
+      // His first word waits for the two seconds over the balustrade: one sees who says it.
     },
     update(run, events) {
       const s = run.story;
@@ -80,6 +80,7 @@ export const terrace = {
         if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1) events.push({ type: 'say', line: 'm1Once', always: true, replace: true });
       }
       const orrin = run.enemies.find(e => e.type === 'orrin');
+      if (!s.met && !s.spoke && run.tick - (s.at ?? 0) >= 125) { s.spoke = true; events.push({ type: 'say', line: 'm1Meet', always: true, replace: true }); }
       // While Halden first looks out over the island Orrin waits.
       if (orrin && run.tick - (s.at ?? 0) < 130) { Object.assign(orrin, { state: 'move', stateTick: 0, x: orrin.px ?? orrin.x, z: orrin.pz ?? orrin.z }); run.marks = run.marks.filter(m => m.enemyId !== orrin.id); }
       // Nor does Orrin: a counter that lands only shows that it would.
@@ -93,7 +94,8 @@ export const terrace = {
       }
       // The lesson learned, he laughs and swings no more, and stands off 2.5 m to hold out the bread.
       if (s.phase === 'done' && orrin) {
-        if (orrin.state !== 'move') Object.assign(orrin, { state: 'move', stateTick: 0 });
+        // Held in his rest: no more wind-ups (his laugh is drawn over it).
+        Object.assign(orrin, { state: 'recover', stateTick: 0, stateTicks: 90 });
         run.marks = run.marks.filter(m => m.enemyId !== orrin.id);
         const dx = orrin.x - run.hero.x, dz = orrin.z - run.hero.z, d = Math.hypot(dx, dz) || 1;
         if (d < 2.5) Object.assign(orrin, { x: run.hero.x + dx / d * 2.5, z: run.hero.z + dz / d * 2.5 });

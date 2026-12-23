@@ -228,6 +228,8 @@ void main() {
     drop(picture) {
       if (picture.own) return byName[picture.part].drop?.(picture.own);
       const { texture } = picture;
+      // A part that draws itself whole streamed nothing: nothing to let go.
+      if (!texture) return;
       if (grid.value === texture) grid.value = blank;
       texture.dispose();
       texture.image?.close?.();                          // the decoded picture outlives its texture

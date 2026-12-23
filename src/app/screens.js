@@ -28,7 +28,7 @@ const ISLE_LESSON = {
   pad: { hive: 'Carry it gently', roll: `When it flashes: ${keys('B')} roll`, counter: `White glint: ${keys('X')} strike as it lands`,
     glide: `Jump, then hold ${keys('A')} to glide`, plunge: `In the air, ${keys('X')} strikes down`, finish: `${keys('X')} by a kneeling guardian ends it`,
     spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter` },
-  touch: { hive: 'Carry it gently', roll: 'When it flashes: roll', counter: 'White glint: strike as it lands',
+  touch: { hive: 'Carry it gently', roll: 'When it flashes: roll', counter: 'White glint: tap Strike as it lands',
     glide: 'Jump, then hold Jump to glide', plunge: 'In the air, Strike strikes down', finish: 'Strike by a kneeling guardian ends it',
     spear: 'Third strike: the spear', hammer: 'Fourth strike: the hammer', dawn: 'Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold the sun button: Flick burns brighter' }
 };
