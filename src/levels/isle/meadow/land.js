@@ -40,9 +40,19 @@ function gorgeFloor(z) {
  */
 export function inCut(x, z, side = Math.abs(x - gorgeX(z))) {
   const off = smoothstep(4, 8, side);
-  const back = (k, most) => off * (1 + (most - 1) * noise(x * .19 + k, k * 1.7)) + off * (noise(x * .6 + k, k) - .5) * .8;
+  const back = (k, most) => off * (1 + (most - 1) * noise(x * .13 + k, k * 1.7));
   const { gap, chasm } = GORGE;
   return z <= gap.z1 + back(1, 3.2) && z >= gap.z0 - back(2, 3.2) || z <= chasm.z1 + back(3, 5) && z >= chasm.z0 - back(4, 5);
+}
+/** For the picture: how deep into a cut (x, z) lies from its nearer rim, in metres, and that rim's z; null outside. */
+function cutRim(x, z) {
+  const side = Math.abs(x - gorgeX(z)), off = smoothstep(4, 8, side);
+  const back = (k, most) => off * (1 + (most - 1) * noise(x * .13 + k, k * 1.7));
+  for (const [cut, a, b, most] of [[GORGE.gap, 1, 2, 3.2], [GORGE.chasm, 3, 4, 5]]) {
+    const hi = cut.z1 + back(a, most), lo = cut.z0 - back(b, most);
+    if (z <= hi && z >= lo) return hi - z < z - lo ? { depth: hi - z, rim: hi + .05 } : { depth: z - lo, rim: lo - .05 };
+  }
+  return null;
 }
 function ridge(x, z) {
   if (x < RIDGE.x0 - 14 || x > RIDGE.x1 + 14 || z < RIDGE.z0 - 2 || z > RIDGE.z1 + 2) return null;
@@ -110,7 +120,11 @@ export function surface(x, z) {
   if (z < -40) {
     const r = ridge(x, z);
     if (r !== null && r > y) y = r;
-    if (r === null && x > RIDGE.x0 - 14 && x < RIDGE.x1 + 14 && z < -60 && z > -150) return -8;
+    if (r === null && x > RIDGE.x0 - 14 && x < RIDGE.x1 + 14 && z < -60 && z > -150) {
+      // A cut's wall leans into it over a few metres as it falls, so its crooked rim reads as broken rock, not steps.
+      const cut = cutRim(x, z), top = cut && ridge(x, cut.rim);
+      return top == null ? -8 : -8 + (top + 8) * (1 - smoothstep(0, 2.6, cut.depth));
+    }
   }
   return y;
 }
