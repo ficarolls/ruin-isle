@@ -13,6 +13,8 @@ import { makeLife } from './life.js';
 import { cragOwns, makeBowl, makeBreachWall, makeCrag, makeWater } from './crag.js';
 import { stone } from '../../../../light.js';
 import { makeFallen } from './fallen.js';
+import { makeFolk } from './folk.js';
+import { NIB } from '../../../../../levels/isle/meadow/folk.js';
 
 /** The Watcher asleep in the court's far end, as a statue: his own model in its sleeping pose, until he wakes. */
 function makeStatue(file) {
@@ -23,7 +25,8 @@ function makeStatue(file) {
 }
 
 /** Builds the full meadow into a group of its own; `breathe` lets frames pass while it builds. */
-export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async () => {}) {
+export async function buildMeadow(kit, files, breathe = async () => {}) {
+  const { ruins: file, watcher } = files;
   const { shared, renderer } = kit;
   const group = new THREE.Group(), landscape = await makeWorldTexture(breathe);
   const { texture, heights, grassAt } = landscape;
@@ -43,8 +46,11 @@ export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
   const secrets = makeSecrets(kit, ruins.secrets);
+  const folk = makeFolk(kit, files);
+  // Nib's little nest in the thicket's lee: the grass flattened round him, so one sees him crouched there.
+  grass.keep(NIB.x, NIB.z, 1.05);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
-  group.add(bowl.group, wall.group, water.group, floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group);
+  group.add(bowl.group, wall.group, water.group, floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group, folk.group);
   group.updateMatrixWorld(true);
   for (const root of [floor.group, grass.group, flowers, trees]) root.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
 
@@ -66,6 +72,7 @@ export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async
       bushes.event(e, run);
       secrets.event(e, run);
       life.event(e, run);
+      folk.event(e);
       if (e.type !== 'swing') return;
       e.cut = surfaceAt(e.x, e.z) === 'grass' && grassAt(e.x + (e.fx ?? 0), e.z + (e.fz ?? 0)) > .4;
       kit.effects.leaves(grass.cut(e.x, e.z, e.fx ?? 0, e.fz ?? 0, (e.reach ?? 2) + .1, e.half ?? 1, grassAt), e.fx ?? 0, e.fz ?? 0);
@@ -84,6 +91,7 @@ export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async
       bushes.update(run, frame);
       secrets.update(run, frame);
       life.update(run, frame);
+      folk.update(run, frame);
       push[0].set(hero.x, hero.z, run.hero.state === 'dash' ? 1.5 : 1.05, 1);
       let i = 1;
       for (const e of run.enemies) {

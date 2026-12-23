@@ -370,8 +370,11 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
   const batches = shapes.map(rows => bladeBatch(rows, block, base));
   for (const batch of batches) group.add(batch.mesh);
   let changed = false, turn = 0;
+  const kept = [];
   return {
     group, uniforms, uCut,
+    /** A spot that is always short (Nib's nest): cut now and again after every regrowth. */
+    keep(x, z, r) { kept.push([x, z, r]); this.cut(x, z, 1, 0, r, Math.PI, () => 0); },
     /** Cuts a sector; returns the spots that lost tall grass, for flying leaves. */
     cut(x, z, fx, fz, reach, half, grassAt) {
       const spots = [];
@@ -387,7 +390,7 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
       }
       return spots;
     },
-    regrow() { cut.fill(0); changed = true; },
+    regrow() { cut.fill(0); changed = true; for (const [x, z, r] of kept) this.cut(x, z, 1, 0, r, Math.PI, () => 0); },
     /** `send` (lab only) sends every list whole, changed or not. */
     update(camera, tier, tall, frustum, share = 1, send = false) {
       if (changed) { cutTexture.needsUpdate = true; changed = false; }
