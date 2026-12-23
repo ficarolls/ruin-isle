@@ -32,12 +32,12 @@ FIRE = {'r': 2.6}
 
 # The atlas: one swatch per colour, 8 x 8 swatches of 16 px. True colours, under the ash.
 COLOURS = {
-    'paving': (.62, .58, .52), 'paving2': (.55, .52, .47), 'joint': (.36, .34, .31), 'ash': (.2, .19, .19),
+    'paving': (.62, .58, .52), 'paving2': (.55, .52, .47), 'joint': (.33, .42, .24), 'ash': (.2, .19, .19),
     'firestone': (.42, .39, .36), 'plaster': (.86, .8, .68), 'plaster2': (.8, .72, .6), 'stone': (.6, .57, .52),
-    'roof': (.72, .36, .22), 'roof2': (.64, .3, .2), 'wood': (.42, .28, .17), 'shutter': (.36, .44, .5),
+    'roof': (.62, .42, .2), 'roof2': (.46, .31, .21), 'wood': (.42, .28, .17), 'shutter': (.38, .42, .3),
     'shutter2': (.5, .36, .24), 'bell': (.55, .42, .2), 'wool': (.9, .86, .76), 'wool2': (.74, .5, .38),
     'wool3': (.56, .62, .7), 'rope': (.5, .44, .34), 'people': (.56, .55, .54), 'cloth': (.5, .48, .47),
-    'water': (.16, .2, .22), 'iron': (.2, .2, .21),
+    'water': (.16, .2, .22), 'iron': (.2, .2, .21), 'moss': (.36, .43, .24), 'clay': (.6, .42, .3), 'cat': (.5, .5, .5),
 }
 NAMES = list(COLOURS)
 GRIDN, CELL = 8, 16
@@ -117,7 +117,36 @@ def place(x, y, z, yaw=0.0, tilt=(0, 0)):
             @ Matrix.Rotation(tilt[0], 4, 'X') @ Matrix.Rotation(tilt[1], 4, 'Y'))
 
 
-def gable(w, d, h, over=.45):
+def gable(w, d, h, over=.45, rows=0, sag=0.0):
+    """A gable roof over a w x d house: its ridge along w (x), eaves `over` past the walls. With `rows`, each slope is
+    rows of tiles in large soft steps, the lowest (the eave) thickest, and the ridge sags `sag` m in its middle."""
+    if not rows:
+        return _slab_gable(w, d, h, over)
+    bm = bmesh.new()
+    W, D = w / 2 + over, d / 2 + over
+    for side in (-1, 1):
+        for r in range(rows):
+            t0, t1 = r / rows, (r + 1) / rows
+            th = .32 if r == 0 else .2
+            for seg in range(3):                              # along the ridge, so the sag can bend it
+                x0, x1 = -W + 2 * W * seg / 3, -W + 2 * W * (seg + 1) / 3
+                def at(x, t):
+                    s = sag * (1 - (2 * x / (2 * W)) ** 2) * t
+                    return (x, side * D * (1 - t), h * t - s)
+                a, b = at(x0, t0), at(x1, t0)
+                c, e = at(x1, t1 + .06), at(x0, t1 + .06)
+                low = [bm.verts.new(p) for p in (a, b, c, e)]
+                high = [bm.verts.new((p[0], p[1], p[2] + th)) for p in (a, b, c, e)]
+                bm.faces.new(high if side > 0 else high[::-1])
+                bm.faces.new(low[::-1] if side > 0 else low)
+                for i in range(4):
+                    j = (i + 1) % 4
+                    bm.faces.new((low[i], low[j], high[j], high[i]) if side > 0 else (low[j], low[i], high[i], high[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def _slab_gable(w, d, h, over=.45):
     """A gable roof over a w x d house: its ridge along w (x), eaves `over` past the walls; a slab of some thickness."""
     bm = bmesh.new()
     t = .22
@@ -153,7 +182,8 @@ def facing(x, z, tx, tz):
 def square(kit):
     cx, cz, y, r = SQUARE['x'], SQUARE['z'], SQUARE['y'], SQUARE['r']
     # Old paving in rings of worn slabs, each a little proud or sunk, two tones; a kerb of larger stones round it.
-    rings = [(FIRE['r'] + .4, 4.6, 10), (4.6, 7.2, 16), (7.2, 9.8, 22), (9.8, 12.4, 28), (12.4, r, 34)]
+    # Small slabs near the fire, large ones at the edge (a third of the size toward the middle); grass in the joints.
+    rings = [(FIRE['r'] + .4, 4.0, 16), (4.0, 5.4, 24), (5.4, 7.0, 30), (7.0, 8.8, 30), (8.8, 10.9, 30), (10.9, 13.0, 32), (13.0, r, 34)]
     for k, (r0, r1, n) in enumerate(rings):
         for i in range(n):
             a0, a1 = (i + .04) / n * math.tau, (i + .96) / n * math.tau
@@ -171,7 +201,7 @@ def square(kit):
     kit.take(cylinder(r + .2, .08, 48), 'joint', matrix=place(cx, y - .12, cz))
     for i in range(30):
         a = (i + .5) / 30 * math.tau
-        kit.take(cube(2.6, .45, .9), 'stone', bevel=.08, matrix=place(cx + math.cos(a) * (r + .5), y - .2, cz + math.sin(a) * (r + .5), -a + math.pi / 2))
+        kit.take(cube(2.6, .45, .9), 'stone', matrix=place(cx + math.cos(a) * (r + .5), y - .2, cz + math.sin(a) * (r + .5), -a + math.pi / 2))
     # The fire place: a ring of hearth stones round a bed of cold ash, a few black logs.
     kit.take(cylinder(FIRE['r'], .18, 20), 'ash', matrix=place(cx, y, cz))
     for i in range(16):
@@ -196,18 +226,36 @@ def door(kit, m, x, z):
     kit.take(cube(1.6, .25, .4), 'stone', matrix=m @ Matrix.Translation(game(x, 2.1, z)))
 
 
-def house(kit, kind, x, y, z, yaw):
-    """Three kinds: a cottage, a tall house of two storeys, a long house with a porch. Front to +z (the square)."""
+def quoins(kit, m, w, d, h):
+    """Stone showing at the corners where the plaster has worn: blocks in turn long and short."""
+    for sx in (-1, 1):
+        for sz in (-1,):                                      # the corners that face the square
+            for i in range(int(h / .55)):
+                long_ = i % 2 == 0
+                kit.take(cube(.62 if long_ else .38, .5, .38 if long_ else .62), 'stone',
+                         matrix=m @ Matrix.Translation((sx * (w / 2 - .12), sz * (d / 2 - .12), .02 + i * .55)))
+
+
+def house(kit, kind, x, y, z, yaw, plinth=0.0):
+    """Three kinds: a cottage, a tall house of two storeys, a long house with a porch. Front to +z (the square).
+    A plinth of stone lifts the houses toward the north, with steps down to the square."""
+    if plinth > .05:
+        base = place(x, y, z, yaw)
+        kit.take(cube(10.5, plinth, 8.5), 'stone', bevel=.1, matrix=base)
+        for i in range(max(1, round(plinth / .3))):
+            kit.take(cube(2.4, plinth - i * .3, .5), 'paving2', bevel=.04, matrix=base @ Matrix.Translation(game(0, 0, 4.5 + i * .5)))
+    y = y + plinth
     m = place(x, y, z, yaw, (rng.uniform(-.01, .01), rng.uniform(-.01, .01)))
     plaster = rng.choice(['plaster', 'plaster2'])
     roof = rng.choice(['roof', 'roof2'])
-    shut = rng.choice(['shutter', 'shutter2'])
+    shut = rng.choice(['shutter', 'shutter2', 'wood'])
     crooked = Matrix.Rotation(rng.uniform(-.035, .035), 4, 'Y') @ Matrix.Rotation(rng.uniform(-.02, .02), 4, 'X')
     if kind == 'cottage':
         w, d, h = 6.0, 5.0, 3.4
         kit.take(cube(w, h, d), plaster, bevel=.22, matrix=m)
+        quoins(kit, m, w, d, h)
         kit.take(gable_end(w - .1, d, 2.0), plaster, matrix=m @ Matrix.Translation((0, 0, h)))
-        kit.take(gable(w, d, 2.1), roof, matrix=m @ Matrix.Translation((0, 0, h - .05)) @ crooked)
+        kit.take(gable(w, d, 2.1, .55, rows=4, sag=.16), roof, matrix=m @ Matrix.Translation((0, 0, h - .05)) @ crooked)
         door(kit, m, -1.2, d / 2 + .02)
         window(kit, m, 1.4, 1.7, d / 2 + .04, shut)
         kit.take(cube(.8, 1.4, .8), 'stone', bevel=.05, matrix=m @ Matrix.Translation(game(2.0, h + 1.2, -.8)))   # chimney
@@ -215,8 +263,9 @@ def house(kit, kind, x, y, z, yaw):
         w, d, h = 5.5, 5.5, 6.2
         kit.take(cube(w, h, d), plaster, bevel=.22, matrix=m)
         kit.take(cube(w + .2, .25, d + .2), 'stone', matrix=m @ Matrix.Translation((0, 0, 3.0)))               # the floor's band
+        quoins(kit, m, w, d, h)
         kit.take(gable_end(w - .1, d, 2.4), plaster, matrix=m @ Matrix.Translation((0, 0, h)))
-        kit.take(gable(w, d, 2.5), roof, matrix=m @ Matrix.Translation((0, 0, h - .05)) @ crooked)
+        kit.take(gable(w, d, 2.5, .55, rows=5, sag=.2), roof, matrix=m @ Matrix.Translation((0, 0, h - .05)) @ crooked)
         door(kit, m, 0, d / 2 + .02)
         for wx in (-1.6, 1.6):
             window(kit, m, wx, 4.4, d / 2 + .04, shut)
@@ -224,8 +273,9 @@ def house(kit, kind, x, y, z, yaw):
     else:                                                    # the long house with its porch
         w, d, h = 9.0, 5.0, 3.6
         kit.take(cube(w, h, d), plaster, bevel=.22, matrix=m)
+        quoins(kit, m, w, d, h)
         kit.take(gable_end(w - .1, d, 2.0), plaster, matrix=m @ Matrix.Translation((0, 0, h)))
-        kit.take(gable(w, d, 2.1), roof, matrix=m @ Matrix.Translation((0, 0, h - .05)) @ crooked)
+        kit.take(gable(w, d, 2.1, .55, rows=4, sag=.28), roof, matrix=m @ Matrix.Translation((0, 0, h - .05)) @ crooked)
         door(kit, m, 0, d / 2 + .02)
         for wx in (-2.8, 2.8):
             window(kit, m, wx, 1.7, d / 2 + .04, shut)
@@ -233,6 +283,12 @@ def house(kit, kind, x, y, z, yaw):
         for px in (-1.7, 1.7):
             kit.take(cube(.3, 2.6, .3), 'wood', matrix=m @ Matrix.Translation(game(px, 0, d / 2 + 1.6)))
         kit.take(cube(4.4, .18, 2.2), roof, matrix=m @ Matrix.Translation(game(0, 2.6, d / 2 + 1.0)) @ Matrix.Rotation(-.18, 4, 'X'))
+    # Moss on some roofs, where the north side stays damp; a step of stone before every door.
+    if rng.random() < .55:
+        for i in range(3):
+            kit.take(cube(rng.uniform(.8, 1.6), .14, rng.uniform(.5, 1.0)), 'moss',
+                     matrix=m @ Matrix.Translation(game(rng.uniform(-2, 2), h + .9, -rng.uniform(.6, 1.8))) @ Matrix.Rotation(.62, 4, 'X'))
+    kit.take(cube(1.8, .2, .8), 'stone', bevel=.04, matrix=m @ Matrix.Translation(game(0 if kind != 'cottage' else -1.2, 0, d / 2 + .45)))
     return m
 
 
@@ -314,50 +370,130 @@ def bench(kit, x, y, z, yaw):
         kit.take(cube(.18, .45, .45), 'wood', matrix=m @ Matrix.Translation((sx, 0, 0)))
 
 
-# ---------------------------------------------------------------- the stone people in ash cloth
-def figure(kit, x, y, z, yaw, tall, child_looking=False, bow=0.0):
-    """A grey stone person wrapped in ash cloth: a robe narrowing up, a hooded head, arms under the cloth; no face.
-    A child looking for someone holds one hand flat over its eyes."""
-    m = place(x, y, z, yaw)
-    k = tall / 1.75
-    # The robe: wide at the hem, a little narrower at the shoulders, which are round under the cloth.
-    kit.take(cylinder(.46 * k, 1.2 * k, 12, .34 * k), 'cloth', matrix=m)
-    kit.take(ball(.36 * k), 'cloth', matrix=m @ Matrix.Translation((0, 0, 1.2 * k)) @ Matrix.Scale(1, 4) @ Matrix.Diagonal((1, .8, .55, 1)))
-    head = m @ Matrix.Translation((0, -.03 * k, 1.5 * k)) @ Matrix.Rotation(bow, 4, 'X')
-    kit.take(ball(.19 * k), 'people', matrix=head)
-    # The hood: a rounded cowl over the head and the back of the neck, open in front (no face is needed).
-    kit.take(ball(.25 * k), 'cloth', matrix=head @ Matrix.Translation((0, .07 * k, .04 * k)) @ Matrix.Diagonal((1, .95, 1.05, 1)))
-    if child_looking:
-        # The right arm up, the hand flat at the brow, looking out to the south (its front).
-        arm = cylinder(.08 * k, .5 * k, 6)
-        kit.take(arm, 'cloth', matrix=m @ Matrix.Translation((.27 * k, -.02 * k, 1.12 * k)) @ Matrix.Rotation(-2.2, 4, 'X') @ Matrix.Rotation(-.5, 4, 'Y'))
-        kit.take(cube(.22 * k, .05 * k, .14 * k), 'people', matrix=head @ Matrix.Translation((.04 * k, -.21 * k, .1 * k)))
+# ---------------------------------------------------------------- things of wood and clay (each its own, by name)
+BREAKABLE = []
+
+
+def breakable(name, build, x, y, z, yaw=0.0):
+    """A thing of wood or clay as its own mesh named `breakable-<name>-<n>`, so the rules can make it break."""
+    kit = Kit(f'breakable-{name}-{sum(1 for b in BREAKABLE if b[0] == name) + 1}')
+    build(kit, place(x, y, z, yaw))
+    BREAKABLE.append((name, kit))
+
+
+def barrel(kit, m):
+    kit.take(cylinder(.42, 1.0, 10, .38), 'wood', matrix=m)
+    for hz in (.2, .8):
+        kit.take(cylinder(.44, .06, 10), 'iron', matrix=m @ Matrix.Translation((0, 0, hz)))
+
+
+def pot(kit, m):
+    kit.take(cylinder(.3, .55, 9, .2), 'clay', matrix=m)
+    kit.take(cylinder(.22, .12, 9), 'clay', matrix=m @ Matrix.Translation((0, 0, .55)))
+
+
+def woodpile(kit, m):
+    for row in range(3):
+        for i in range(5 - row):
+            log = cylinder(.16, 1.6, 6)
+            kit.take(log, 'wood', matrix=m @ Matrix.Translation((-.8, (i - (4 - row) / 2) * .34, .17 + row * .3)) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
+
+
+def cart(kit, m):
+    kit.take(cube(2.2, .25, 1.3), 'wood', bevel=.04, matrix=m @ Matrix.Translation((0, 0, .7)))
+    for sy in (-1, 1):
+        kit.take(cube(2.2, .4, .08), 'wood', matrix=m @ Matrix.Translation((0, sy * .62, .95)))
+        wheel = cylinder(.55, .1, 12)
+        kit.take(wheel, 'wood', matrix=m @ Matrix.Translation((.2, sy * .75, .55)) @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Translation((0, 0, -.05)))
+    kit.take(cube(1.6, .08, .08), 'wood', matrix=m @ Matrix.Translation((-1.8, 0, .6)) @ Matrix.Rotation(-.25, 4, 'Y'))
+
+
+# ---------------------------------------------------------------- the five
+def dress(kit, p, x, y, z, toward, hat):
+    """One of the five: its posed body in grey stone, ash cloth over its shoulders and to its feet, and a hood or a
+    hat so that no one knows it by its hair; its front (+X) turned toward `toward` (game x, z)."""
+    from mathutils import Matrix as Mx
+    yaw = math.atan2(-(toward[1] - z), toward[0] - x)          # Blender's angle of the way it looks
+    m = Matrix.Translation(game(x, y, z)) @ Mx.Rotation(yaw, 4, 'Z')
+    bm = bmesh.new()
+    vs = [bm.verts.new(tuple(c)) for c in p['co']]
+    for t in p['tris']:
+        try:
+            bm.faces.new([vs[i] for i in t])
+        except ValueError:
+            pass
+    kit.take(bm, 'people', matrix=m)
+    mk = p['marks']
+    hips, chest, head = (Vector(tuple(mk[k])) for k in ('hips', 'chest', 'head'))
+    k = p['tall'] / 1.75
+    # The cloth: a robe from the hips to the ground, a shawl over the shoulders, open in front for the hands.
+    kit.take(cylinder(.5 * k, hips.z + .05, 12, .34 * k), 'cloth', matrix=m @ Matrix.Translation((hips.x - .04, hips.y, 0)))
+    kit.take(ball(.36 * k), 'cloth', matrix=m @ Matrix.Translation((chest.x - .08 * k, chest.y, chest.z + .05 * k)) @ Matrix.Diagonal((.85, 1.15, .7, 1)))
+    if hat:
+        kit.take(cylinder(.38 * k, .05 * k, 12), 'cloth', matrix=m @ Matrix.Translation((head.x, head.y, head.z + .13 * k)))
+        kit.take(cylinder(.17 * k, .2 * k, 10, .13 * k), 'cloth', matrix=m @ Matrix.Translation((head.x, head.y, head.z + .15 * k)))
+    else:
+        kit.take(ball(.24 * k), 'cloth', matrix=m @ Matrix.Translation((head.x - .05 * k, head.y, head.z + .06 * k)) @ Matrix.Diagonal((1.05, 1, 1.12, 1)))
 
 
 # ---------------------------------------------------------------- build
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hearth_people import people  # noqa: E402  (each body loads into a fresh scene: before the rest)
+PEOPLE = {p['name']: p for p in people()}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 cx, cz, gy = SQUARE['x'], SQUARE['z'], SQUARE['y']
 full = Kit('Hearth')
 square(full)
+
+
+def plinth(turn):
+    """Higher toward the north: the circle opens like a theatre to him who comes flying from the south."""
+    return 1.5 * (1 + math.cos(turn * math.tau)) / 2
+
+
 for turn, kind, dist in HOUSES:
     hx, hz = at(turn, dist)
-    house(full, kind, hx, gy, hz, facing(hx, hz, cx, cz))
-tx, tz = at(.02, 25)
-tower(full, tx, gy, tz, facing(tx, tz, cx, cz))
+    house(full, kind, hx, gy, hz, facing(hx, hz, cx, cz), plinth(turn))
+tx, tz = at(.0, 25)
+tower(full, tx, gy + plinth(0), tz, facing(tx, tz, cx, cz))
+full.take(cube(6, plinth(0), 6), 'stone', bevel=.1, matrix=place(tx, gy, tz))
 wx, wz = at(.31, 11.5)
 well(full, wx, gy, wz)
-bench(full, *at(.7, 10.5)[:1], gy, at(.7, 10.5)[1], facing(*at(.7, 10.5), cx, cz))
+bx, bz = at(.7, 10.5)
+bench(full, bx, gy, bz, facing(bx, bz, cx, cz))
 # Wool flags on lines across the square between poles at its edge: hanging still, the wind is gone.
-for t0, t1 in ((.16, .42), (.6, .86), (.95, .23)):
-    a, b = pole(full, *at(t0, 16.5)[:1], gy, at(t0, 16.5)[1]), pole(full, *at(t1, 16.5)[:1], gy, at(t1, 16.5)[1])
-    flags(full, a, b, gy, sag=1.4, n=11)
-# Five stone people round the ashes, of different sizes, facing the cold fire; the child looks south for someone.
-for turn, tall, child, bow in ((.08, 1.85, False, .35), (.27, 1.62, False, .5), (.45, 1.25, True, -.15),
-                               (.66, 1.78, False, .4), (.84, 1.05, False, .6)):
+for t0, t1 in ((.16, .42), (.6, .86), (.9, .1)):
+    (ax, az), (bx2, bz2) = at(t0, 16.5), at(t1, 16.5)
+    flags(full, pole(full, ax, gy, az), pole(full, bx2, gy, bz2), gy, sag=1.4, n=11)
+# A low wall by the well with a cat of stone asleep on it.
+lx, lz = at(.35, 16.2)
+full.take(cube(4, .9, .6), 'stone', bevel=.08, matrix=place(lx, gy, lz, facing(lx, lz, cx, cz) + math.pi / 2))
+full.take(ball(.22), 'cat', matrix=place(lx, gy + 1.08, lz) @ Matrix.Diagonal((1.6, .9, .75, 1)))
+full.take(ball(.13), 'cat', matrix=place(lx + .3, gy + 1.2, lz))
+# Things of wood and clay by the houses, each its own to break.
+for i, (turn, dist) in enumerate([(.17, 17.4), (.33, 17.8), (.62, 17.5), (.79, 17.6), (.93, 17.2)]):
+    x_, z_ = at(turn, dist)
+    breakable('barrel', barrel, x_, gy, z_)
+    x2, z2 = at(turn + .015, dist + .3)
+    breakable('pot', pot, x2, gy, z2)
+for turn in (.24, .71):
+    x_, z_ = at(turn, 18)
+    breakable('woodpile', woodpile, x_, gy, z_, facing(x_, z_, cx, cz))
+x_, z_ = at(.57, 15.6)
+breakable('cart', cart, x_, gy, z_, facing(x_, z_, cx, cz) + 1.2)
+# The five round the ashes, of different sizes; the child, on tiptoe, looks south for someone.
+for name, turn, hat in (('warmer', .08, False), ('old', .27, True), ('away', .62, False), ('heart', .82, True), ('child', .43, False)):
     px, pz = at(turn, 4.3)
-    yaw = facing(px, pz, cx, cz) if not child else facing(px, pz, cx, cz + 40)
-    figure(full, px, gy + .1, pz, yaw, tall, child, bow)
+    if name == 'away':
+        toward = (px + (px - cx), pz + (pz - cz))
+    elif name == 'child':
+        toward = (px, pz + 30)
+    else:
+        toward = (cx, cz)
+    dress(full, PEOPLE[name], px, gy + .1, pz, toward, hat)
 hearth = full.finish()
+broken = [kit.finish() for _, kit in BREAKABLE]
 
 # The plain picture: the square and every house and the tower as plain blocks.
 plain = Kit('HearthPlain')
@@ -386,13 +522,13 @@ mat.use_nodes = True
 tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
 tex.image, tex.interpolation = image, 'Closest'
 mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
-for o in (hearth, plain_obj):
+for o in (hearth, plain_obj, *broken):
     o.data.materials.append(mat)
     # Shared corners where the bevels round a form, hard edges where it turns: a lighter file, the same look.
     bpy.ops.object.select_all(action='DESELECT')
     o.select_set(True)
     bpy.context.view_layer.objects.active = o
-    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(32))
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
 total = len(hearth.data.polygons)
 assert total <= 30000 and len(plain_obj.data.polygons) <= 1500, (total, len(plain_obj.data.polygons))
 bpy.context.scene['hearth'] = {'x': cx, 'z': cz, 'y': gy, 'r': SQUARE['r'], 'fire': FIRE['r']}
@@ -403,6 +539,6 @@ if 'HEARTH_LOOK' not in os.environ:
     bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', use_selection=True, export_yup=True,
                               export_apply=True, export_extras=True, export_image_format='WEBP')
     import subprocess
-    for step in (['weld'], ['quantize'], ['prune']):
-        subprocess.run(f'npx --yes @gltf-transform/cli@4 {step[0]} "{OUT}" "{OUT}"', shell=True, check=True, capture_output=True)
+    for step in ('weld', 'quantize --quantize-normal 8 --quantize-texcoord 8', 'prune'):
+        subprocess.run(f'npx --yes @gltf-transform/cli@4 {step.split()[0]} "{OUT}" "{OUT}" {" ".join(step.split()[1:])}', shell=True, check=True, capture_output=True)
     print('WROTE', OUT)

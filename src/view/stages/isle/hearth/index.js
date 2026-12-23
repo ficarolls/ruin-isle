@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
-import { bodyField, village } from '../far/models.js';
+import { bodyField } from '../far/models.js';
 import { body } from '../../../../levels/isle/body.js';
 
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
@@ -21,10 +21,27 @@ export const emptyHearth = (HEARTH, GROUND) => ({
   }
 });
 
-// The isle's Hearth, until its own lane builds it: the empty disc, and its village as one sees it from the meadow.
+// The isle's Hearth asleep: its disc of ground and the village of public/hearth.glb (tools/hearth.py) on it, the
+// square, the houses, the tower, the cold fire place and the five grey people round it. Its things of wood and clay
+// are their own meshes (`breakable-<what>-<n>`), so the rules can make them break.
 const empty = emptyHearth(HEARTH, GROUND);
 export const hearthView = {
   ...empty,
-  // The plain land of the whole isle north of the meadow, one mass, and the village on its plateau.
-  shapes: () => [{ role: 'ground', geometry: bodyField(body) }, { role: 'ground', geometry: village(HEARTH.x, HEARTH.z, HEARTH.r) }]
+  files: ['hearth'],
+  // The plain land of the whole isle north of the meadow, one mass; the village is the file's.
+  shapes: () => [{ role: 'ground', geometry: bodyField(body) }],
+  build({ toon }, files) {
+    const group = new THREE.Group();
+    files.hearth.scene.traverse(o => {
+      if (!o.isMesh || o.name === 'HearthPlain') return;
+      const mesh = new THREE.Mesh(o.geometry, toon({ key: 'hearth', map: o.material.map, color: 0xffffff }));
+      o.updateWorldMatrix(true, false);
+      mesh.matrix.copy(o.matrixWorld);
+      mesh.matrixAutoUpdate = false;
+      mesh.name = o.name;
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    });
+    return { group };
+  }
 };
