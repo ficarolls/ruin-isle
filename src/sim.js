@@ -637,6 +637,12 @@ function moveContact(run, firstActive, events) {
     if (move.power) events.push({ type: 'power', name: move.power });
     if (move.name === 'dawn') run.story.charge = 0;
     run.stats.strikes++;
+    // The hammer's crack meets the guardian's thrown blocks under it: the place's script sends them back.
+    if (move.name === 'crack') for (const b of run.projectiles) {
+      if (b.kind === 'block' && (b.y ?? 0) <= move.spec.blocks && touches(mark, b, b.r ?? .9)) {
+        events.push({ type: 'crack', blockId: b.id, ...facing(hero), x: b.x, z: b.z });
+      }
+    }
   }
   // A lunge cuts along the whole way it went; the Dawn's light goes through stone.
   const light = move.name === 'dawn', burns = move.spec.burns ?? [];

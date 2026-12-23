@@ -170,3 +170,13 @@ test('the meadow keeps no hold', () => {
   assert.equal('hold' in run.buttons, false);
   assert.equal(run.hero.pending, undefined);
 });
+
+test('the hammer of a hold meets a thrown block under it and says so; a block high above is missed', () => {
+  const run = newRun();
+  foe(run, 0, 2, 'raider', 500);
+  run.projectiles.push({ kind: 'block', id: 501, x: .5, y: 1.2, z: 2.2, r: .9 }, { kind: 'block', id: 502, x: 0, y: 7, z: 2, r: .9 });
+  const events = press(run, 14, 60);
+  const cracks = of(events, 'crack');
+  assert.deepEqual(cracks.map(c => c.blockId), [501]);
+  assert.ok(Number.isFinite(cracks[0].fx) && Number.isFinite(cracks[0].fz));
+});
