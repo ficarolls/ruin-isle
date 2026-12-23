@@ -96,9 +96,14 @@ export function choose(run, index) {
 function readButtons(run, input) {
   // A place's scene may lock the hero for a while (`locked`, a tick): no new press is taken then.
   const accepting = run.hero.state !== 'held' && run.hero.state !== 'fallen' && !(run.hero.locked > run.tick);
+  let freshStrike = false;
+  const waiting = Boolean(run.buffer.strike);
   for (const name of ['strike', 'dash']) {
     const pressed = Boolean(input[name]);
-    if (accepting && pressed && !run.buttons[name]) run.buffer[name] = true;
+    if (accepting && pressed && !run.buttons[name]) {
+      run.buffer[name] = true;
+      if (name === 'strike') freshStrike = true;
+    }
     run.buttons[name] = pressed;
   }
   const jump = Boolean(input.jump);
@@ -111,8 +116,9 @@ function readButtons(run, input) {
   run.buttons.hold = Boolean(input.hold);
   // A hold counts from the press, also while the press waits for its blow to start.
   // The tick it acts on; a press the buffer has let go of (a roll, a lost power, a started blow) keeps no time.
-  if (!run.buffer.strike) run.buffer.pressedAt = null;
-  else if (accepting && input.strike) run.buffer.pressedAt ??= run.tick + 1;
+  // A new press while none waits starts its own time; one that joins a waiting press keeps the first one's.
+  if (freshStrike && !waiting) run.buffer.pressedAt = run.tick + 1;
+  else if (!run.buffer.strike) run.buffer.pressedAt = null;
   const power = Boolean(input.power);
   if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
   // A press kept while the Dawn was full is forgotten once a blow takes some of it.
@@ -183,9 +189,12 @@ function startMove(run, move, index, events) {
   const { hero, tuning } = run;
   Object.assign(hero, { move, from: position(hero), lungeSafe: position(hero), lungeBlocked: false, charged: false, contactAt: null, carry: false });
   // A chain blow stands at its own place in the route, past the ones a lost power skipped.
-  if (!move.finisher && (move.motion === 'step' || move.motion === 'hang')) hero.strikeIndex = move.at;
+  if (!move.finisher && (move.motion === 'step' || move.motion === 'hang')) {
+    hero.strikeIndex = move.at;
+    // The taps of this chain so far, this one too: a hold chooses its finisher by the taps before it, not by the route.
+    hero.taps = index === 0 ? 1 : (hero.taps ?? 0) + 1;
+  }
   if (move.name === 'sweep') hero.rolled = null;   // null, never undefined: a snapshot keeps every key in its place
-  if (move.motion === 'hang') hero.airCount = (hero.airCount ?? 0) + 1;
   // A press that is still down makes a tap blow wait at its contact until the choice is clear: released, it strikes
   // at once; held on, its wind-up becomes the finisher's. A finisher keeps the press: the throw aims while it is down.
   if (move.finisher) hero.pending = false;
@@ -241,9 +250,10 @@ function holdPress(run, way, events) {
       Object.assign(hero, { pending: false, press: null });
       run.buffer.pending = false;
     } else if (press.held >= spec.hold) {
-      const finish = arsenal.finisher(run, hero.strikeIndex, hero.air > 0);
+      const finish = arsenal.finisher(run, Math.max(0, (hero.taps ?? 1) - 1), hero.air > 0);
       if (finish) {
         startStrike(run, hero.strikeIndex, events, finish);
+        hero.taps = 0;
         // Only the throw goes on reading the button; any other finisher is decided.
         if (finish.motion !== 'aim') { hero.press = null; run.buffer.pending = false; }
       } else {
@@ -351,8 +361,13 @@ function blockContact(p, travel, b) {
   const by = b.y ?? p.y, from = { x: b.px ?? b.x, y: b.py ?? by, z: b.pz ?? b.z };
   const w = { x: from.x - p.x, y: from.y - p.y, z: from.z - p.z };
   const v = { x: (b.x - from.x) - p.fx * travel, y: (by - from.y) - p.slope * travel, z: (b.z - from.z) - p.fz * travel };
-  const vv = v.x * v.x + v.y * v.y + v.z * v.z, s = vv > 1e-12 ? Math.max(0, Math.min(1, -(w.x * v.x + w.y * v.y + w.z * v.z) / vv)) : 0;
-  return Math.hypot(w.x + v.x * s, w.y + v.y * s, w.z + v.z * s) <= reach ? travel * s : null;
+  // The first moment in the tick they come within reach: already within it at its start is at once.
+  const qa = v.x * v.x + v.y * v.y + v.z * v.z, qb = w.x * v.x + w.y * v.y + w.z * v.z, qc = w.x * w.x + w.y * w.y + w.z * w.z - reach * reach;
+  if (qc <= 0) return 0;
+  const disc = qb * qb - qa * qc;
+  if (qa < 1e-12 || disc < 0) return null;
+  const s = (-qb - Math.sqrt(disc)) / qa;
+  return s >= 0 && s <= 1 ? travel * s : null;
 }
 
 function spearHit(run, p, e, at, amount, stuck, events) {
@@ -541,7 +556,7 @@ function moveHero(run, input, events) {
     }
     if (move?.motion === 'wheel' && hero.strikePhase === 'active') pullIn(run, move);
     if (hero.stateTick >= windup + active + recovery) {
-      next = move ? (move.last ? 0 : hero.strikeIndex + 1) : (hero.strikeIndex + 1) % 3;
+      next = move ? (arsenal.endsChain(run, move, hero.route ?? 'A') ? 0 : hero.strikeIndex + 1) : (hero.strikeIndex + 1) % 3;
       if (move) hero.chainEnd = run.tick;
       Object.assign(hero, { state: 'move', stateTick: 0 });
     }
@@ -579,7 +594,7 @@ function moveHero(run, input, events) {
   else if (recovering && struckBy && buffer.strike && !hero.pending && !(struckBy.motion === 'lunge' || hero.carry) &&
     hero.stateTick >= struckBy.times[0] + struckBy.times[1] + Math.ceil(struckBy.times[2] * tuning.keeper.cancel)) {
     // A tap in a blow's recovery starts the next blow at once: blows flow into each other.
-    const after = struckBy.last ? 0 : hero.strikeIndex + 1;
+    const after = arsenal.endsChain(run, struckBy, hero.route ?? 'A') ? 0 : hero.strikeIndex + 1;
     hero.chainEnd = run.tick;
     if (!hero.air) startStrike(run, after, events);
     else {
@@ -723,6 +738,8 @@ function moveContact(run, firstActive, events) {
   }
   if (firstActive) {
     hero.contactAt = run.tick;
+    // An air blow counts toward the three when it strikes, not when it begins.
+    if (move.motion === 'hang') hero.airCount = (hero.airCount ?? 0) + 1;
     if (move.motion === 'launch') {
       // The rising cut carries the Keeper up with the foes: in the air his taps are the air chain.
       Object.assign(hero, { vy: move.spec.jump, air: Math.max(hero.air, 1), leap: true, juggle: run.tick + move.spec.air, airCount: 0 });
@@ -748,7 +765,8 @@ function moveContact(run, firstActive, events) {
     // The Dawn's light goes through stone and finds the foes still rising; a lunge cuts what its way could reach.
     // The light finds foes in a leap too, and those still rising.
     // An air blow reaches the foes it lifted, or any foe while he is still low.
-    if (move.motion === 'hang' && !(e.juggle > run.tick) && hero.y - levelOf(run).height(hero.x, hero.z) > 1.5) continue;
+    if (move.motion === 'hang' && (!(e.juggle > run.tick) && hero.y - levelOf(run).height(hero.x, hero.z) > 1.5 ||
+      typeof e.y === 'number' && Math.abs(e.y - (hero.y + 1)) > 2.5)) continue;
     if (!(light ? !['dead', 'dying', 'wake'].includes(e.state) : hittable(e)) || hero.touched.includes(e.id) || !touches(mark, e, e.radius) ||
       !light && !clearRay(run, mark.kind === 'line' ? hero.from : mark, e)) continue;
     hero.touched.push(e.id);

@@ -215,7 +215,7 @@ export function limitsOf(scenario, bot, seed, result) {
     if (scenario === 'vigil-king' && (result.duel > 120 || !result.finished)) add(`The King's duel took ${result.duel.toFixed(1)} s from his entrance, or did not finish`);
     if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 20 || result.seconds > 45)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
     // Against the King one lost duel is no fault: his band is counted over all seeds (tools/fights.mjs).
-    if (bot === 'careful' && !result.won && !fight.shadow) add('Careful did not win');
+    if (bot === 'careful' && !result.won && !fight.shadow && !scenario.startsWith('vigil-king')) add('Careful did not win');
     if (bot === 'careful' && fight.crowd && result.taken > 2) {
       add(`Careful took ${result.taken} hits`);
     }

@@ -5,6 +5,7 @@ import { addEnemy } from '../src/enemies.js';
 import { LEVELS } from '../src/levels/index.js';
 import { grounds } from '../src/levels/ground.js';
 import { createRun, dropPresses, step } from '../src/sim.js';
+import { take } from '../src/arsenal.js';
 import { TUNING } from '../src/tuning.js';
 
 // A small test yard, not a place of the game: open stone with a wall across it at z = 20.
@@ -183,6 +184,9 @@ test('the hammer of a hold meets a thrown block under it and says so; a block hi
   assert.ok(Number.isFinite(cracks[0].fx) && Number.isFinite(cracks[0].fz));
 });
 
+/** Taps `n` chain blows, each waited to its recovery. */
+const strikes2 = (run, n) => { for (let i = 0; i < n; i++) tapBlow(run); };
+
 /** One tap, then the ticks until that tap's own blow has begun and reached its recovery. */
 function tapBlow(run) {
   const events = step(run, { strike: true }), began = () => of(events, 'windup').length;
@@ -286,4 +290,33 @@ test('a recording keeps the held button and where the eye looks, and replays a t
     assert.equal(replay(saved).same, true);
     assert.ok(run.enemies[0].hp < 500, 'the throw went where the eye looked');
   } finally { delete globalThis.window; }
+});
+
+test('the taps before a hold choose the finisher, whatever blows the lost powers skip', () => {
+  // Without the spear, tap then hold is still the rising cut; tap tap hold falls back to a plain cut.
+  const one = newRun({ spear: false });
+  assert.ok(of(tapsThenHold(one, 1, 14, 60), 'windup').some(w => w.move === 'launch'));
+  const two = newRun({ spear: false });
+  const events = tapsThenHold(two, 2, 14, 60);
+  assert.ok(!of(events, 'windup').some(w => ['storm', 'wheel'].includes(w.move)), 'no storm without the spear, and no wheel instead');
+});
+
+test('a press dropped by a lost power leaves no time behind: the next short press is a tap', () => {
+  const run = newRun();
+  strikes2(run, 2);
+  step(run, { strike: true });                                    // buffered in the whirl's wind-up
+  const events = [];
+  take(run, 'spear', 0, events);
+  for (let t = 0; t < 30; t++) events.push(...step(run, {}));
+  const after = press(run, 3, 60);
+  assert.ok(!of(after, 'windup').some(w => w.move === 'crack' || w.move === 'throw'), of(after, 'windup').map(w => w.move).join());
+});
+
+test('the careful bot throws at a foe far ahead: its hold reaches the rules', async () => {
+  const { BOTS, newMemory } = await import('../src/lab/bots.js');
+  const run = newRun();
+  foe(run, 0, 14, 'raider', 500).state = 'move';
+  const memory = newMemory(1), events = [];
+  for (let t = 0; t < 120 && !of(events, 'throw').length; t++) events.push(...step(run, BOTS.careful(run, memory)));
+  assert.equal(of(events, 'throw').length, 1);
 });

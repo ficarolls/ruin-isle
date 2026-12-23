@@ -86,6 +86,13 @@ export function choose(run, { index = 0, air = false, running = false, rolled = 
   return null;
 }
 
+/** Whether a chain blow ends its chain now, with the powers left at this moment (one may have gone since it began). */
+export function endsChain(run, move, route = 'A') {
+  if (move.finisher || !(move.motion === 'step' || move.motion === 'hang')) return true;
+  const links = AIR.includes(move.name) ? AIR : ROUTES[route];
+  return !links.slice(move.at + 1).some(next => has(run, KINDS[next].power));
+}
+
 /** The mark a blow leaves this tick. `from` is where a lunge began. */
 export function shape(run, move, hero, from) {
   const { spec } = move, { fx, fz } = hero;

@@ -324,8 +324,8 @@ function player(style, walks, explorer = false) {
       if (enemy) order = fight(run, enemy, memory, style);
       else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);
     }
-    const { x = 0, z = 0, strike = false, dash = false, jump = false, run: running = false } = order;
-    return { x, z, strike, dash, jump, run: running, ...dawn(run, style) ? { power: true } : {} };
+    const { x = 0, z = 0, strike = false, dash = false, jump = false, run: running = false, hold = false } = order;
+    return { x, z, strike, dash, jump, run: running, ...hold ? { hold: true } : {}, ...dawn(run, style) ? { power: true } : {} };
   };
 }
 

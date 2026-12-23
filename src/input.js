@@ -100,7 +100,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (e.button === 0) {
       useDevice('keys');
       if (locked()) { fresh('strike'); mouseStrike = true; }
-      else press = { x: e.clientX, y: e.clientY, far: false };
+      else press = { x: e.clientX, y: e.clientY, far: false, at: clock.now(), struck: false };
     } else if (e.button === 2) { useDevice('keys'); fresh('dash'); }
   });
   surface.addEventListener('pointermove', e => {
@@ -115,7 +115,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   });
   surface.addEventListener('mouseup', e => {
     if (e.button !== 0 || !press) return;
-    if (!press.far) fresh('strike');
+    if (!press.far && !press.struck) fresh('strike');
     press = null;
   });
   window.addEventListener('mouseup', e => { if (e.button === 0) { press = null; mouseStrike = false; } });
@@ -211,6 +211,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   const strikeDown = () => [...strikeKeys].some(code => held.has(code)) || mouseStrike || padStrike || thumbStrike;
 
   function poll(dt) {
+    // Unlocked, a still mouse button kept down past a short moment is a press held, not a drag: it strikes and holds.
+    if (press && !press.far && !press.struck && clock.now() - press.at >= 130) { press.struck = true; mouseStrike = true; fresh('strike'); }
     if (held.has('KeyQ')) turnX -= dt * 2.3;
     if (held.has('KeyE')) turnX += dt * 2.3;
     // A held key or finger finishes even without focus; the pad is read first below, so its release counts.
