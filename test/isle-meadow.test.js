@@ -377,6 +377,14 @@ test('the rock\'s narrow ways are 2.7 m across, and walking along one keeps a ha
   const { RAMPS, rampAt } = await import('../src/levels/isle/meadow/crag.js');
   const { EDGE } = await import('../src/levels/isle/meadow/script.js');
   for (const [i, r] of RAMPS.entries()) if (i !== 1) assert.ok(r.half >= 1.35, `ramp ${i} is ${r.half * 2} m`);
+  // Ground across each ramp's whole width, all along it: no hole where the rock's box ends.
+  for (const [i, r] of RAMPS.entries()) for (let k = 1; k < r.points.length; k++) {
+    const [ax, az] = r.points[k - 1], [bx, bz] = r.points[k], l = Math.hypot(bx - ax, bz - az);
+    for (let t = 0; t <= 1; t += .1) for (const o of [-1, -.5, 0, .5, 1]) {
+      const x = ax + (bx - ax) * t - (bz - az) / l * o * (r.half - .05), z = az + (bz - az) * t + (bx - ax) / l * o * (r.half - .05);
+      assert.notEqual(land(x, z), null, `ramp ${i} has a hole at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
+  }
   // Halfway round the low stack's ramp, a step from its outer edge, walking up along it.
   const r = RAMPS[0], [ax, az, ay] = r.points[6], [bx, bz, by] = r.points[7];
   const mx = (ax + bx) / 2, mz = (az + bz) / 2, w = rampAt(mx, mz);

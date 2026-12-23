@@ -27,7 +27,7 @@ export const STACKS = [
 ];
 export const HIGH = STACKS[3];
 /** The bounds of the crag and its paths, for the pictures and the land. */
-export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: -66, x1: -24, z0: -44, z1: -1 };
+export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: -66, x1: -22, z0: -44, z1: -1 };
 
 /** Whether (x, z) is inside a polygon of corners. */
 function inside(corners, x, z) {
