@@ -238,6 +238,22 @@ export function createLab(game) {
         game.advance(0);
         return [];
       }
+      if (kind === 'flight') {
+        // The memory behind, Flick's "Jump." said: on the crag's top facing the Hearth, the cloak ready.
+        const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+        const d = Math.hypot(bowl.x, 180 + bowl.z);
+        place(run, { at: { x: bowl.x, z: bowl.z }, face: { fx: -bowl.x / d, fz: (-180 - bowl.z) / d }, powers: ['spear'] });
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 0 });
+        run.lit = ['meadow'];
+        run.arts = { ...(run.arts ?? {}), counter: true };
+        Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+        run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
       if (kind === 'bowl') {
         // On the crag's top by the cold bowl, the Watcher awake: the fire takes on the next tick (Flick's words done).
         const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);

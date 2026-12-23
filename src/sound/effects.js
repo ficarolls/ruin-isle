@@ -618,6 +618,7 @@ export const SOUNDS = {
   wallFalls: fixed('guardianShift', 3),
   // The film of the first fire: its beats sound from the music's side (score); the events themselves are quiet.
   film: null, scene: null,
+  title: null, // The game's name on the first flight: the wind and the open cloak already speak there.
   memory: null, // A memory begins and ends with its own scene and words (the terrace); the music's side takes it.
   bowl: sound(e => e.state === 'words' ? noSound : e.state === 'lit' ? 'guardianWake' : 'guardianShift', 3),
   pushed: null, // A lift's push against a wall is felt in the picture.

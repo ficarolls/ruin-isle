@@ -495,6 +495,16 @@ function resultScreen() {
   announce('One fire of four. The temple waits.');
 }
 
+function showFlightTitle() {
+  const title = document.getElementById('flight-title');
+  title.hidden = false;
+  title.classList.remove('on');
+  void title.offsetWidth;                                  // restart the animation
+  title.classList.add('on');
+  clearTimeout(showFlightTitle.timer);
+  showFlightTitle.timer = setTimeout(() => { title.hidden = true; title.classList.remove('on'); }, 6200);
+}
+
 function happen(events) {
   if (isIsle(run.level)) isleOf().events(events, run);
   for (const e of events) {
@@ -504,6 +514,8 @@ function happen(events) {
     switch (e.type) {
       // A part's own film (the meadow's first fire): bars, no HUD, no lesson while it runs.
       case 'scene': placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); break;
+      // The first flight off the meadow's crag: the name of the game once more, small, over the open island.
+      case 'title': showFlightTitle(); break;
       case 'swing': taught.strike++; break;
       case 'dash': taught.dash++; break;
       case 'jump': taught.jump++; break;

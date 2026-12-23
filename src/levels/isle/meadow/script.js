@@ -54,7 +54,7 @@ function story(run) {
     // The spear in the court: hidden, rising out of the cracked ground after the second wave, standing, taken.
     spear: 'hidden', spearTick: 0, watcher: null,
     // The bowl on the crag: cold, Flick's last words before it, lit. The first jump from the crag, told once.
-    bowl: 'cold', bowlTick: 0, held: false, jumpTold: false
+    bowl: 'cold', bowlTick: 0, held: false, jumpTold: false, flown: false
   };
 }
 
@@ -309,6 +309,11 @@ function bowlSteps(run, events) {
   if (story.bowl === 'lit' && !story.jumpTold && run.lit?.includes('meadow') && run.arts?.counter && !run.tale?.memory && at) {
     story.jumpTold = true;
     events.push({ type: 'say', line: 'jump', always: true });
+  }
+  // The first flight: the cloak opens for the first time after Flick's "Jump.", and the game's name comes again, small.
+  if (story.jumpTold && !story.flown && run.hero.cloak > 0) {
+    story.flown = true;
+    events.push({ type: 'title' });
   }
 }
 

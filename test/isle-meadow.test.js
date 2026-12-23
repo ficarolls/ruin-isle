@@ -190,3 +190,37 @@ test('the film and memory 1 skipped by holding give the same: lit, counter learn
   assert.equal(run.arts.counter, true);
   assert.equal(run.part, 'meadow');
 });
+
+test('first flight reaches the Hearth: off the bowl\'s crag after the memory, the cloak opens, the name comes once', () => {
+  const run = createRun({ level: 'isle', seed: 4 });
+  const bowl = isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+  Object.assign(run.tale, { phase: 'isle', memory: 0 });
+  run.lit = ['meadow'];
+  run.arts = { ...(run.arts ?? {}), counter: true };
+  Object.assign(run.story, { bowl: 'lit', jumpTold: true });
+  run.stepName = 'free';
+  Object.assign(run.hero, { x: bowl.x, z: bowl.z, y: bowl.y, px: bowl.x, pz: bowl.z, py: bowl.y });
+  const d = Math.hypot(-bowl.x, -180 - bowl.z), ux = -bowl.x / d, uz = (-180 - bowl.z) / d;
+  let titles = 0, hearth = null, air = false;
+  for (let t = 0; t < 60 * 30 && hearth === null; t++) {
+    const events = step(run, { x: ux, z: uz, jump: !air && t > 2, jumpHeld: true, camera: 0 });
+    titles += events.filter(e => e.type === 'title').length;
+    if (run.hero.air > 0) air = true;
+    if (run.part === 'hearth') hearth = t;
+  }
+  assert.ok(hearth !== null, 'the glide from the crag reaches the Hearth');
+  assert.equal(run.status, 'play');
+  assert.equal(titles, 1);
+});
+
+test('the name does not come on a glide before Flick says jump', () => {
+  const run = createRun({ level: 'isle', seed: 4 });
+  const bowl = isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+  run.lit = ['meadow'];
+  Object.assign(run.story, { bowl: 'lit' });
+  run.stepName = 'free';
+  Object.assign(run.hero, { x: bowl.x, z: bowl.z, y: bowl.y, px: bowl.x, pz: bowl.z, py: bowl.y });
+  let titles = 0;
+  for (let t = 0; t < 240; t++) titles += step(run, { x: 0, z: -1, jump: t === 3, jumpHeld: true }).filter(e => e.type === 'title').length;
+  assert.equal(titles, 0);
+});
