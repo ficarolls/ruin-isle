@@ -73,3 +73,14 @@ Notes
 - 23 Dec: the author plays e7a38e6 on his Mac (http://100.95.191.75:4210 over Tailscale, .local/to-play/start.cmd). Remark 1: running feels slow -> story: the Keeper's own speed (walk ~7, sprint ~11), visible speed, odds again.
 - 23 Dec evening: lanes keeper-combos (keeper thread) and guardian-duel (vigil-duels thread) started from the author's play; story gets speed + the Dawn sign. Stack: story -> keeper-combos -> guardian-duel.
 - 23 Dec: story-2 (story), vigil-picture (vigil-world thread) started too; King's part added to guardian-duel. Merge of the stack waits until the author likes it.
+- metrics fault of e7a38e6 (king's result lost at fall, found by four-fires) sent to story as its own commit; tell four-fires the commit.
+- vigil-picture: statues accepted (16k/6k/3k + baked maps); fault: bright patches on the right row. Story 6fffb69 (speed) is on the author's link.
+- vigil-picture first push c46666cf, PR #60 (draft); right-row patches fixed; resolution next.
+- keeper-combos: spear throw pushed 8d02e031, PR #61 (draft), 319 tests; stand-in pose; finishers next. Author gets the next joined build when throw has its pose and the pictures are sharp.
+- guardian-duel plan accepted; body B (sculpt's head, mantle, arms + built torso, robe plates, legs), colossus proportions; pictures of B next. Voices: Qwen3-TTS (Apache-2.0) samples running in .local/voice.
+- author's link: de4971c + vigil-picture c46666cf joined (0ddd27f1 local, not pushed). combos conflicts with story in main.js, tuning.js: they restack. Voice samples A/B given to the author.
+- asked the author: one more Tripo model for a real standing colossus; stand-in body goes on for rules.
+- story b1a2e86: life + fires as lives; storyboard and 33 lines accepted; next small push: camera on the square, Tavi nearer. Voices: cloning cast B, four takes a line, .local/voice/takes. Colossus: two front views by codex, then Tripo (my session has lost the Tripo connector; a lane with it must run it).
+- author's link: e31efbd + vigil-picture e7ad0e8f joined locally (index.js conflict: hide + 48 m reach; picture lane must rebase).
+- keeper-combos aeb33e11: all 11 blows play with stand-in clips; own poses next push, restack onto e31efbd, King hp base 2400.
+- voices done: 33 lines in C:/projects/my/ruin-isle/.local/voice/lines, given to story; colossus Tripo try 1 good (duels). story 44f34ba: keep rule.

@@ -18,3 +18,6 @@ Scope record
 - amendment 2026-12-23 (author, first play, 5): picture quality looks lowered -> new lane vigil-picture (statues, resolution, depth of lit parts).
 - amendment 2026-12-23 (author, first play, 6): King's duel: lives, combinations, dodging, powers not visible; tinny sound at defeat; the ending (cloak, broken sword, fall) not understood; the King moves strangely; no words seen, no meaning -> story-2 (four fires = four lives HUD, life bar, script, opening, sacrifice from Tavi's side, larger captions, sound) and the King as second part of guardian-duel.
 - open for the author: voices for the lines; Russian language in the game.
+- amendment 2026-12-23 (author): "Бег лучше. Голос английский, везде английский" = the speed is accepted; voices YES, English; no Russian language in the game. Tavi beside him cannot keep up and looks pushed by the camera -> story.
+- amendment 2026-12-23 (author): "Великана делай в трипо" = one more Tripo model for the standing colossus, at most two tries, and its rig/export.
+- amendment 2026-12-23 (author): voices = cast B (seeds 102 of .local/voice/samples.py). Tavi runs well but too far at the left edge, unclear where he is. Camera on the square turns sideways by itself and cannot be lowered -> story, small push first.
