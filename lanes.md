@@ -92,3 +92,8 @@ Notes
 - guardian-duel first playable aa68874f, PR #62; g7 list sent (wake, blocks, sweep/smash bend, hunting pace, caught fist, weight). Author gets it after g7.
 - story d862fae: codex fixed, tester 5/6 (lives not understood); list of six sent (four lives show, way up, skip button, shore eye...). Extra lines climb/getup/notyet recording.
 - keeper-combos done 1230f085 (PR #61, CI green, tester 14 blows, receipt 8007221906); extra: Moves page in the pause. Extra voices climb/getup/notyet delivered.
+- author's link: combos 6f838067 (Moves) + story 0517f587 (four lives), 351 tests, King filmed. Row of fires covers the hero in the middle -> story: upper middle.
+- combos cebc7bb1 (story 0517f587 merged; careful 100, skilled 36). guardian: weight (a), g8 running, then author.
+- story fb1f3338: tester 7/7; row up, spare 96 ticks; small: eyes in the door, Dawn loss flash; codex+check.py running.
+- guardian 6b52d902 held back: giant covers the Keeper (clumsy 40/45), lens up to 125, whole-body flash, stays in its corner. Fix list sent; then merge story 071bf682 into it.
+- story second round CLOSED at 071bf682 (PR #58): 321 tests, fights clean, check.py 23/23, CI green, tester 7/7 (on fb1f333), codex 11 findings fixed. Unread by a second reader: fb1f333..071bf682 -> final re-check of the delta. King odds to be re-measured on the joined branch (hp 2900 + spare + stance). Left: guardian-duel (cover, lens, flash, corner), merge of 071bf682 into it, author plays, delta review, quiet bench, merge on the author's word.
