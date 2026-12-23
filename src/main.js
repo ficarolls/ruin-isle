@@ -561,7 +561,7 @@ function happen(events) {
       // A part's own film (the meadow's first fire): bars, no HUD, no lesson while it runs.
       // A memory keeps its bars but not the film's stillness: it is played, so the controls and its lesson stay.
       case 'scene':
-        if (e.name === 'memory') { document.body.classList.toggle('memory', !!e.on); break; }
+        if (e.name === 'memory') break;
         placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); break;
       // The first flight off the meadow's crag: the name of the game once more, small, over the open island.
       case 'title': showFlightTitle(); break;

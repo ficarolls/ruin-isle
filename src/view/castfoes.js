@@ -96,6 +96,11 @@ export function makeModelFoe(name, gltf) {
       if (column) column.visible = !!e.club;
       uniforms.uSick.value = e.state === 'awake' ? Math.max(0, uniforms.uSick.value - dt * .5) : 1;
       uniforms.uFight.value = e.state === 'sleep' || e.state === 'awake' ? Math.max(0, uniforms.uFight.value - dt) : Math.min(1, uniforms.uFight.value + dt * .8);
+      // Orrin's laugh after the lesson stands over any wind-up he still begins.
+      if (e.mood === 'laugh' && info.moods?.laugh && clips[info.moods.laugh]) {
+        moodT = e.moodAt === moodFrom ? moodT + dt : 0; moodFrom = e.moodAt;
+        return pose(info.moods.laugh, Math.min(.999, moodT / clips[info.moods.laugh].duration));
+      }
       switch (e.state) {
         case 'tell': {
           // Wind-up to contact on the strike's tick: the guardian's first hit, or the plain foe's mark.

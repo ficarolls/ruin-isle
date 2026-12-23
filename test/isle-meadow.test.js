@@ -167,7 +167,8 @@ test('the first fire: Flick\'s words, the film, memory 1 with Orrin, the counter
   for (const beat of ['leap', 'flame', 'column', 'sun', 'wave', 'bridge']) assert.ok(seen.some(e => e.type === 'film' && e.beat === beat), beat);
   assert.ok(seen.some(e => e.type === 'memory' && e.begun));
   assert.ok(seen.some(e => e.type === 'say' && e.line === 'm1Meet'));
-  assert.ok(seen.some(e => e.type === 'say' && e.line === 'm1Again'), 'Again. But prettier. is said once whatever he does');
+  // Orrin answers the first try: "Again. But prettier." on a miss, "Yes. Once more" on a first counter.
+  assert.ok(seen.some(e => e.type === 'say' && (e.line === 'm1Again' || e.line === 'm1Once')), 'Orrin answers the first try');
   assert.ok(seen.some(e => e.type === 'memory' && e.over));
   assert.equal(run.arts.counter, true);
   assert.equal(run.part, 'meadow');

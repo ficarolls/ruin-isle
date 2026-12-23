@@ -46,7 +46,7 @@ h1, h2 { font: 700 1em/1 Almendra, serif; letter-spacing: -.01em; text-wrap: bal
 #bars::before, #bars::after { content: ""; position: absolute; left: 0; right: 0; height: 9vh; background: #17141f; z-index: 3; transition: transform 380ms cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
 #bars::before { top: 0; transform: translateY(-101%); }
 #bars::after { bottom: 0; transform: translateY(101%); }
-.scene #bars::before, .scene #bars::after, .memory #bars::before, .memory #bars::after { transform: none; }
+.scene #bars::before, .scene #bars::after { transform: none; }
 .scene #hud > * { opacity: 0; }
 /* A held scene of the prologue: hints, thumbs, the Dawn and the boss bar fade; the pause stays. */
 .held #hud > :not(#pause) { opacity: 0; pointer-events: none; }

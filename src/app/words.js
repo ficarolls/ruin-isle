@@ -52,7 +52,8 @@ export const LINES = {
   // M1: the first lesson.
   m1Meet: story('ORRIN', 'Don\'t run from it. Meet it.'),
   m1Again: story('ORRIN', 'Again. But prettier.'),
-  m1Early: story('ORRIN', 'Too soon. Wait for the light on my blade.'),
+  m1Early: story('ORRIN', 'Too soon. Strike as my blade comes down, not before.'),
+  m1Once: story('ORRIN', 'Yes. Once more, to be sure.'),
   m1Ran: story('ORRIN', 'Not away from it. Strike as it comes.'),
   m1There: story('ORRIN', 'There. Now you\'re dangerous. Eat something.'),
   m1Who: story('TAVI', 'Who was that?', ['m1Handsome']),

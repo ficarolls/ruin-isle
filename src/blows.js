@@ -51,9 +51,10 @@ export function stampPress(run, input) {
 }
 
 /** How many ticks before a white blow lands a press still answers it: wider with help. */
-export const windowOf = run => run.help ? run.tuning.tavi.counter.help : run.tuning.tavi.counter.window;
+// The lesson of memory 1 (young Halden, run.story.young) gives the counter the wide window of help.
+export const windowOf = run => run.help || run.story?.young ? run.tuning.tavi.counter.help : run.tuning.tavi.counter.window;
 /** How many ticks before its landing a blow shines. */
-export const glintOf = run => run.help ? run.tuning.tavi.counter.helpGlint : run.tuning.tavi.counter.glint;
+export const glintOf = run => run.help || run.story?.young ? run.tuning.tavi.counter.helpGlint : run.tuning.tavi.counter.glint;
 
 /**
  * Steps from the input phase of this step to the step a mark at `due` lands in: a hit-stop holds the foes, so its

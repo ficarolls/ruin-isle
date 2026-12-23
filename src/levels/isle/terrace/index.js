@@ -77,7 +77,7 @@ export const terrace = {
         // He says what was wrong, once each: too soon (struck before the light), or away (rolled off from the blow).
         if (e.type === 'hit' && e.id === orrinId && s.phase === 'lesson' && !s.early && !events.some(x => x.type === 'counter')) { s.early = true; events.push({ type: 'say', line: 'm1Early', always: true }); }
         if (e.type === 'dash' && s.phase === 'lesson' && !s.ran && run.enemies.some(x => x.id === orrinId && x.state === 'tell')) { s.ran = true; events.push({ type: 'say', line: 'm1Ran', always: true }); }
-        if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1 && !s.missed) events.push({ type: 'say', line: 'm1Again', always: true });
+        if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1) events.push({ type: 'say', line: 'm1Once', always: true });
       }
       const orrin = run.enemies.find(e => e.type === 'orrin');
       // While Halden first looks out over the island Orrin waits.
