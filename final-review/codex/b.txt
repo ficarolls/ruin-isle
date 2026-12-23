@@ -1,0 +1,7 @@
+Chunk B, picture. Files: src/view/** (all changed or added), src/camera.js, public/index.html and public/style.css, and the calls into them from src/main.js.
+Open questions, each tied to this range:
+1. Which objects, caches, materials, listeners, module-level variables or shared uniforms of the vigil stage, the Keeper, the crowd, the guardian, the King, Tavi, the cloak, the shore and the shared fire light outlive a run, and what do they hold after: skip, New Game, going to the meadow and back, a second vigil in the same page, a restart at a debug step? What is never disposed?
+2. The scene pose hook (heroPose in src/view/stages/index.js) and hero.locked / hero.hover: do rules and picture agree on every path that begins or ends a scene?
+3. Does anything draw on the ground before a blow in the vigil that reads as a strike zone (design decision 17: no even outlines and no fills; cracks, trembling stones and a growing shadow of a leaper are allowed)? Follow every use of marks, cracks, uDoom and the ground effects, for the crowd, the guardian and the King. Which glowing shapes are a warning and which are aftermath?
+4. What does each frame allocate or recompute per foe, per light, per pillar in the heaviest moments (third wave with the Dawn, the guardian, the King with the fire wall, the sacrifice)? What is the draw count and triangle count by construction against 120 draws / 450 000 triangles / 90 MB on the phone tier?
+5. prefers-reduced-motion: does every new camera move, shake, flash and slow motion respect it as spec vigil-world asks?

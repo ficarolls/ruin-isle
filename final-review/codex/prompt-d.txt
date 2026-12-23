@@ -1,0 +1,25 @@
+You are the cross-provider leg of a second-order (final) code review. HARD CONSTRAINT: read-only reviewer: no file writes, no git mutations, no browser, no GPU, no network. Answer in English.
+
+Repository: this checkout, detached at 5fdd53c1ff0d58feefebb8ed4ed950fac6256f00. Whole scope: origin/main (95ab6574)...5fdd53c1, 172 changed paths. It is a public browser game (three.js 0.187, plain ES modules, esbuild). Resolve the diff yourself with plain `git diff` / `git show` / `git log` from the repo root (no `git -C`).
+
+Read first, in this order: C:/projects/my/skills/skills/review-agent/references/review-common.md, then the lens docs under C:/projects/my/skills/skills/review-agent/references/review/ (correctness-runtime-safety.md, contracts-standards.md, port-fidelity-followthrough.md, design-architecture.md, platform-performance.md). Then AGENTS.md, .agents/project-workflow.md, docs/architecture.md, docs/testing.md, docs/decisions.md, openspec/changes/last-keeper/design.md and its specs (Russian). First-order reviews already ran on most of the scope: do not hunt style or generic cleanup; hunt cross-module contracts, lifecycle, state left over between runs, spec mismatches and defects with a concrete repro. You may run node scripts inline (`node -e`, `node --input-type=module -e`) that import the modules, `node tools/fights.mjs --fight NAME --bot NAME --seeds N`, and single test files with `node --test`. esbuild and GLB tests may fail from the sandbox: that is not a finding.
+
+Stated limitations and decisions; do not report them again unless the severity is wrong and you can prove it:
+- the eye jumps overhead at the court's edges and the King's flames can fill the screen (being fixed now); the doorway camera sits close to the posts;
+- at the deadline the King's last blow hurts a Keeper on the stair from 12-13 m;
+- smoke case chromium-speed is near its 120 s limit in CI; the court bowls stand in front of the bright arcade windows;
+- after a skip Tavi has his usual sword (driver's decision); the broken blade's shadow is the whole blade; a caption may sit on the boss bar and the hint waits;
+- a crowd leap's landing may be displaced a few cm; tossed-entry cleanup is per encounter; small per-frame allocations in trails; a lunge in a very dense crowd may briefly overlap a soldier;
+- the meadow keeps its red ground marks on purpose; no real phone, Safari, gamepad or sound by ear was checked.
+
+Answer format: a System Model (3-6 sentences), then findings, most severe first. Each: title; Where (file:line); Evidence (what you read or ran, with the numbers); concrete failing scenario; Fix; Severity critical|high|medium|low; confirmed or plausible. Then a list of what you read closely and what you did not. "No issues found" is a valid outcome. Do not pad.
+
+YOUR CHUNK:
+Chunk D, ranges that NO first-order pass read. Here you also own local single-path logic defects. Read exactly these hunks, their enclosing functions and the call sites they reach:
+- `git show e71fc33 37987f9 c2ab133 52f67d4 635cb5b` (src/enemies.js, src/levels/vigil/script.js, src/lab/look.js, src/view/stages/vigil/index.js); some of those hashes were rewritten in a restack: if a hash is not found or not an ancestor use the commit of the same subject in `git log origin/main..5fdd53c1` (54fbdd6d, 7014e9df, 04127b23, 52f67d43, 635cb5bb)
+- `git diff 934f01e..f928518` (src/view/hero.js, tools/replay.mjs)
+- `git show 4b5a50b` (src/levels/vigil/land.js, src/view/sky.js, src/view/stages/vigil/clouds.js, index.js, tools/vigil.py)
+- `git diff b99744a..e441aa5` (src/view/effects.js, src/view/stages/vigil/camera.js, scene.js)
+- `git show c708be4 a21983e 758429d a6bc728` (pupil.js, script.js, main.js, metrics/index.js, view stages meadow and vigil, sacrifice.js, tavi.js, check.py)
+- `git show 5fdd53c1` (public/index.html, src/enemies.js, src/lab/bots.js, src/shadow.js, test/vigil-duels.test.js) and the final state of the King's duel that `git diff a6bc728..5fdd53c1` built up (src/shadow.js, src/enemies.js, src/levels/vigil/{script,land}.js, src/view/stages/vigil/{camera,index}.js, src/main.js).
+Judge the code as it stands at 5fdd53c1 (a defect fixed later is not a finding). For the King's duel run your own probes in node: arena 'court' and 'square', both ends, a player who stands still, one who keeps to the stair, the edges, the corners and the bowls, 100 seeds of `careful` and `skilled` on `vigil-king`.

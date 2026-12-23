@@ -1,0 +1,7 @@
+Chunk A, rules and fairness. Files: src/sim.js, src/enemies.js, src/arsenal.js, src/shadow.js, src/colossus.js, src/tuning.js, src/script.js, src/input.js, src/levels/**, src/lab/{bots,inspect,fights,look,record,control,places,orders}.js, tools/fights.mjs, tools/replay.mjs and the tests test/{arsenal,vigil,vigil-duels,vigil-world,fights,lab,sim-*}.test.js.
+Open questions, each tied to this range:
+1. How is run.story (powers, charge, pillars, wave, pupil, cape, arena, sword) created, written and read across the levels, sim, view and app, for a normal first launch and for each debug start step? Where do producer and consumer disagree?
+2. How do hero.locked and hero.hover begin and end on every path (finish, catch, sacrifice, skip, deadline, fall off the edge, a kill or a Dawn in the same tick)?
+3. Compare what the `careful` and `skilled` bots read about the King in src/lab/bots.js on the last commit (5fdd53c1) with what a player can see on screen (src/view/shadow.js, src/view/effects.js, src/levels/vigil). Is each hit the King can land in the vigil something a player gets notice of? Measure how the odds and the kinds of hits change with and without the bot's new knowledge (copy modules into memory or a loader hook, do not edit files).
+4. Do the deadlines (bridge, waves, guardian, King) always bring the story to the water, whatever the player does, including standing in corner places, on the stair, at the edge, and falling during a scene?
+5. Does the meadow behave as before for an adopted player (rules shared with the vigil)?

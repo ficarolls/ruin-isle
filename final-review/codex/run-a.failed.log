@@ -1,0 +1,3 @@
+CODEX_RUN_START {"run_id":"f403932ade134bba96d9cb99aadb8c87","pid":50276,"receipt":"C:\\Users\\ficac\\AppData\\Local\\Temp\\codex-f403932ade134bba96d9cb99aadb8c87-nwtbyyxc\\receipt.json"}
+CODEX_RUN_EXIT {"run_id":"f403932ade134bba96d9cb99aadb8c87","rc":2,"status":"FAILED","receipt":"C:\\Users\\ficac\\AppData\\Local\\Temp\\codex-f403932ade134bba96d9cb99aadb8c87-nwtbyyxc\\receipt.json","output":null}
+PermissionError: [WinError 5] Access is denied: 'C:\\Users\\ficac\\AppData\\Local\\Temp\\codex-f403932ade134bba96d9cb99aadb8c87-nwtbyyxc\\receipt.tmp' -> 'C:\\Users\\ficac\\AppData\\Local\\Temp\\codex-f403932ade134bba96d9cb99aadb8c87-nwtbyyxc\\receipt.json'

@@ -1,0 +1,353 @@
+Fight              Bot       Wins   Seconds   Taken   Given   Threat
+blob               idle        0/20       7.4     5.0     0.0    58.2%
+blob               masher     20/20       0.5     0.0     2.0    55.2%
+blob               chaser     20/20       0.5     0.0     2.0    55.2%
+blob               circler    20/20       0.9     0.0     2.0    60.8%
+blob               dasher     20/20       1.0     0.0     2.0    30.5%
+blob               clumsy     20/20       0.5     0.0     2.0    55.2%
+blob               careful    20/20       1.4     0.0     2.0    55.2%
+raider             idle        0/20       8.4     5.0     0.0    56.5%
+raider             masher     20/20       0.9     0.0     3.0    75.9%
+raider             chaser     20/20       0.9     0.0     3.0    75.9%
+raider             circler    20/20       0.9     0.0     3.0    75.9%
+raider             dasher     20/20       1.4     0.0     3.0    54.8%
+raider             clumsy     20/20       0.9     0.0     3.0    75.9%
+raider             careful    20/20       2.8     0.0     4.0    28.2%
+tusker             idle        0/20      10.5     5.0     0.0    64.0%
+tusker             masher     20/20       1.5     1.0     4.0    98.9%
+tusker             chaser     20/20       1.5     1.0     4.0    98.9%
+tusker             circler    20/20       2.8     1.0     4.0    66.7%
+tusker             dasher     20/20       3.3     0.0     5.0    40.7%
+tusker             clumsy     20/20       2.4     0.9     4.8    66.5%
+tusker             careful    20/20       7.7     0.0     5.0    24.3%
+warden             idle        0/20      10.6     5.0     0.0    53.0%
+warden             masher      0/20      12.0     5.0    27.0    48.3%
+warden             chaser      0/20      12.0     5.0    27.0    48.3%
+warden             circler    20/20      12.8     2.0    29.0    39.5%
+warden             dasher     20/20      17.6     2.0    28.0    31.3%
+warden             clumsy     19/20      15.6     1.9    29.3    39.3%
+warden             careful    20/20      18.5     0.0    27.0    27.9%
+shadow             idle       20/20      19.2    12.1     0.0    62.4%
+shadow             masher     20/20      22.0    11.4    37.9    59.8%
+shadow             chaser     20/20      21.9    11.3    38.2    59.7%
+shadow             circler    20/20      22.5    10.3    40.6    56.9%
+shadow             dasher     20/20      33.8     7.8    36.0    48.9%
+shadow             clumsy     20/20      32.5     6.7    50.4    52.2%
+shadow             careful    20/20      68.8     0.1    56.5    36.1%
+meadow-blobs       idle        0/20       8.9     5.0     0.0    49.0%
+meadow-blobs       masher     20/20       4.6     0.0     3.0    12.2%
+meadow-blobs       chaser     20/20       4.4     0.0     4.0    10.6%
+meadow-blobs       circler    20/20       5.4     0.0     4.0    17.6%
+meadow-blobs       dasher     20/20       4.8     0.0     4.0    21.7%
+meadow-blobs       clumsy     20/20       5.1     0.0     4.0     8.8%
+meadow-blobs       careful    20/20       6.0     0.0     4.0    22.1%
+court-wave-1       idle        0/20       9.2     5.2     0.0    54.9%
+court-wave-1       masher     20/20       5.8     0.0     7.9    18.2%
+court-wave-1       chaser     20/20       5.5     0.0     8.0    21.2%
+court-wave-1       circler    20/20       6.7     0.0     9.9    24.7%
+court-wave-1       dasher     20/20       6.0     0.0     8.8    30.8%
+court-wave-1       clumsy     20/20       5.5     0.0     8.4    22.0%
+court-wave-1       careful    20/20       8.0     0.0    10.0    26.1%
+court-wave-2       idle        0/20      10.0     5.2     0.0    56.2%
+court-wave-2       masher     20/20       6.8     0.8     9.0    40.8%
+court-wave-2       chaser     20/20       6.0     0.8     9.0    40.5%
+court-wave-2       circler    20/20       7.3     0.0     8.8    38.6%
+court-wave-2       dasher     20/20       7.5     0.8     9.0    38.4%
+court-wave-2       clumsy     20/20       7.3     0.9     9.6    38.2%
+court-wave-2       careful    20/20       6.7     0.0    10.0    24.1%
+story-warden       idle        0/20      20.9     5.5     0.0    32.6%
+story-warden       masher     19/20      16.7     3.8    27.9    32.0%
+story-warden       chaser     19/20      15.7     3.8    28.2    34.7%
+story-warden       circler    20/20      16.7     2.0    29.3    32.0%
+story-warden       dasher     20/20      18.1     3.2    28.4    33.6%
+story-warden       clumsy     20/20      18.2     1.8    29.1    33.0%
+story-warden       careful    20/20      22.6     0.0    26.1    23.3%
+colossus           idle       20/20      76.5     0.0     0.0     0.0%
+colossus           masher     20/20      25.7     6.0    29.9    28.0%
+colossus           chaser     20/20      26.0     5.8    30.6    28.5%
+colossus           circler    20/20      32.5     8.8    30.7    30.5%
+colossus           dasher     20/20      32.9     8.0    35.0    30.7%
+colossus           clumsy     20/20      23.8     1.3    28.9    20.9%
+colossus           careful    20/20      27.3     0.0    28.9    19.8%
+colossus-fist      idle       20/20      76.5    20.4     0.0    28.8%
+colossus-fist      masher     20/20      25.7     5.8    30.0    29.0%
+colossus-fist      chaser     20/20      25.7     5.8    30.0    29.0%
+colossus-fist      circler    20/20      28.6     7.9    29.9    29.9%
+colossus-fist      dasher     20/20      32.0     8.0    34.0    30.6%
+colossus-fist      clumsy     20/20      24.2     4.1    27.8    27.9%
+colossus-fist      careful    20/20      28.9     3.5    28.0    27.5%
+colossus-sweep     idle       20/20      76.5    17.3     0.0    24.5%
+colossus-sweep     masher     20/20      25.7     5.8    30.0    29.0%
+colossus-sweep     chaser     20/20      25.7     5.8    30.0    29.0%
+colossus-sweep     circler    20/20      32.6     9.9    29.9    30.9%
+colossus-sweep     dasher     20/20      32.0     8.0    34.0    30.6%
+colossus-sweep     clumsy     20/20      23.7     3.6    27.4    27.6%
+colossus-sweep     careful    20/20      28.9     2.7    28.0    27.3%
+colossus-stomp     idle       20/20      76.5     2.0     0.0     3.2%
+colossus-stomp     masher     20/20      21.9     6.0    30.9    35.3%
+colossus-stomp     chaser     20/20      21.2     6.0    31.4    36.6%
+colossus-stomp     circler    20/20      24.2     8.6    31.0    36.3%
+colossus-stomp     dasher     20/20      24.8     5.0    30.4    34.0%
+colossus-stomp     clumsy     20/20      20.1     1.9    28.6    27.4%
+colossus-stomp     careful    20/20      22.6     0.0    28.9    23.2%
+vigil-king         idle        0/20      46.3    12.1     0.0    26.0%
+vigil-king         masher      0/20      40.5    11.4    38.1    32.4%
+vigil-king         chaser      0/20      32.5    11.2    37.5    40.2%
+vigil-king         circler     0/20      32.9    10.6    39.1    39.5%
+vigil-king         dasher      0/20      41.2     7.8    38.0    38.4%
+vigil-king         clumsy      0/20      45.4     6.6    49.1    38.1%
+vigil-king         careful    20/20      76.8     0.1    56.6    31.7%
+vigil-king         skilled     1/20      65.3     3.7    43.0    37.7%
+horde-wave-1       idle        0/20      45.0    35.5     0.0    75.7%
+horde-wave-1       masher     20/20       9.7     0.0    12.0    24.7%
+horde-wave-1       chaser     20/20       7.0     0.0    12.0    28.5%
+horde-wave-1       circler    20/20       7.2     0.0    12.0    11.6%
+horde-wave-1       dasher     20/20      10.5     0.0    12.0    27.4%
+horde-wave-1       clumsy     20/20       7.6     0.0    12.0    22.3%
+horde-wave-1       careful    20/20       9.6     0.0    12.0    33.6%
+horde-wave-2       idle        0/20      45.0    35.8     0.0    76.6%
+horde-wave-2       masher     20/20       9.3     0.0    18.0    20.4%
+horde-wave-2       chaser     20/20       8.6     0.0    18.0    23.3%
+horde-wave-2       circler    20/20       6.6     0.0    18.0    13.2%
+horde-wave-2       dasher     20/20      14.0     0.0    18.0    17.7%
+horde-wave-2       clumsy     20/20       8.6     0.1    18.0    23.4%
+horde-wave-2       careful    20/20       8.5     0.0    18.0    34.1%
+horde-wave-3       idle        0/20      45.0    35.6     0.0    76.4%
+horde-wave-3       masher     20/20       9.9     0.0    27.0    35.8%
+horde-wave-3       chaser     20/20      10.2     1.0    28.0    42.7%
+horde-wave-3       circler    20/20       9.8     0.0    28.0    30.4%
+horde-wave-3       dasher     20/20      12.9     1.7    28.3    29.6%
+horde-wave-3       clumsy     20/20       9.7     0.6    28.8    39.2%
+horde-wave-3       careful    20/20      10.4     0.0    29.0    35.6%
+horde-edge         idle        0/20      45.0    34.5     0.0    74.4%
+horde-edge         masher     20/20      13.0     0.0    27.0    29.6%
+horde-edge         chaser     20/20      10.1     1.0    29.0    30.1%
+horde-edge         circler    20/20      10.7     0.0    29.0    23.2%
+horde-edge         dasher     20/20      12.7     0.0    28.0    31.6%
+horde-edge         clumsy     20/20      11.2     0.5    29.0    33.9%
+horde-edge         careful    20/20      12.1     0.2    28.6    30.1%
+husk-claw          idle        0/20      20.0    11.0     0.0    55.4%
+husk-claw          masher     20/20       0.1     0.0     1.0    83.3%
+husk-claw          chaser     20/20       0.1     0.0     1.0    83.3%
+husk-claw          circler    20/20       0.1     0.0     1.0    83.3%
+husk-claw          dasher     20/20       0.6     0.0     1.0    21.6%
+husk-claw          clumsy     20/20       0.1     0.0     1.0    83.3%
+husk-claw          careful    20/20       1.1     0.0     1.0    35.9%
+husk-flurry        idle        0/20      20.0    11.0     0.0    58.1%
+husk-flurry        masher     20/20       0.1     0.0     1.0    83.3%
+husk-flurry        chaser     20/20       0.1     0.0     1.0    83.3%
+husk-flurry        circler    20/20       0.1     0.0     1.0    83.3%
+husk-flurry        dasher     20/20       0.6     0.0     1.0    21.6%
+husk-flurry        clumsy     20/20       0.1     0.0     1.0    83.3%
+husk-flurry        careful    20/20       1.4     0.0     1.0    28.0%
+husk-pounce        idle       20/20       0.9     1.0     0.0    98.2%
+husk-pounce        masher      0/20      20.0     4.0    21.3    27.0%
+husk-pounce        chaser      0/20      20.0     4.0    21.7    26.4%
+husk-pounce        circler     0/20      20.0     4.0    19.6    26.3%
+husk-pounce        dasher     20/20       0.9     0.0     0.0    12.7%
+husk-pounce        clumsy      0/20      20.0     1.3    23.1    21.4%
+husk-pounce        careful    20/20       0.9     0.0     0.0    29.1%
+soldier-cleave     idle        0/20      20.0     9.0     0.0    43.5%
+soldier-cleave     masher     20/20       1.6     1.0     4.0    74.5%
+soldier-cleave     chaser     20/20       1.6     1.0     4.0    74.5%
+soldier-cleave     circler    20/20       1.6     0.0     4.0    59.6%
+soldier-cleave     dasher     20/20       2.1     0.0     4.0    49.6%
+soldier-cleave     clumsy     20/20       1.7     0.3     4.0    58.5%
+soldier-cleave     careful    20/20       2.9     0.0     4.0    33.7%
+soldier-thrust     idle       20/20       1.0     1.0     0.0    98.3%
+soldier-thrust     masher      0/20      20.0     4.0    20.1    26.2%
+soldier-thrust     chaser      0/20      20.0     3.7    21.4    25.8%
+soldier-thrust     circler     0/20      20.0     3.8    20.8    28.7%
+soldier-thrust     dasher     20/20       1.0     0.0     0.0    74.6%
+soldier-thrust     clumsy     11/20       1.6     0.8    11.8    54.5%
+soldier-thrust     careful    20/20       1.0     0.0     0.0    37.3%
+soldier-spin       idle        0/20      20.0     8.0     0.0    43.9%
+soldier-spin       masher     20/20       1.6     1.0     4.0    78.7%
+soldier-spin       chaser     20/20       1.6     1.0     4.0    78.7%
+soldier-spin       circler    20/20       1.6     1.0     4.0    78.7%
+soldier-spin       dasher     20/20       2.1     0.0     4.0    72.0%
+soldier-spin       clumsy     20/20       1.7     0.3     4.0    61.4%
+soldier-spin       careful    20/20       3.0     0.0     4.0    32.2%
+blob-hop           idle        0/20       7.3     5.0     0.0    59.6%
+blob-hop           masher     20/20       0.5     0.0     2.0    55.2%
+blob-hop           chaser     20/20       0.5     0.0     2.0    55.2%
+blob-hop           circler    20/20       0.9     0.0     2.0    60.8%
+blob-hop           dasher     20/20       1.0     0.0     2.0    28.8%
+blob-hop           clumsy     20/20       0.5     0.0     2.0    55.2%
+blob-hop           careful    20/20       1.4     0.0     2.0    59.0%
+raider-cut         idle        0/20       8.3     5.0     0.0    57.2%
+raider-cut         masher     20/20       0.9     0.0     3.0    75.9%
+raider-cut         chaser     20/20       0.9     0.0     3.0    75.9%
+raider-cut         circler    20/20       0.9     0.0     3.0    63.0%
+raider-cut         dasher     20/20       1.4     0.0     3.0    52.4%
+raider-cut         clumsy     20/20       0.9     0.0     3.0    75.9%
+raider-cut         careful    20/20       2.8     0.0     4.0    30.6%
+tusker-charge      idle        0/20      10.5     5.0     0.0    64.2%
+tusker-charge      masher     20/20       1.5     1.0     4.0    98.9%
+tusker-charge      chaser     20/20       1.5     1.0     4.0    98.9%
+tusker-charge      circler    20/20       2.8     0.0     4.0    56.5%
+tusker-charge      dasher     20/20       3.3     0.0     5.0    43.7%
+tusker-charge      clumsy     20/20       2.8     0.9     4.8    69.7%
+tusker-charge      careful    20/20       7.7     0.0     5.0    23.0%
+tusker-crash       idle        0/20      24.1     5.0     0.0    18.9%
+tusker-crash       masher     20/20       1.5     0.6     4.0    83.2%
+tusker-crash       chaser     20/20       1.5     0.6     4.0    83.2%
+tusker-crash       circler    20/20       1.5     0.7     4.0    74.8%
+tusker-crash       dasher     20/20       2.8     0.0     4.0     5.0%
+tusker-crash       clumsy     20/20       2.4     0.1     4.8    52.6%
+tusker-crash       careful    20/20       2.4     0.0     4.0    21.3%
+warden-slam        idle        0/20      10.6     5.0     0.0    53.0%
+warden-slam        masher      0/20      12.0     5.0    27.0    48.3%
+warden-slam        chaser      0/20      12.0     5.0    27.0    48.3%
+warden-slam        circler    20/20      12.8     2.0    29.0    39.5%
+warden-slam        dasher     20/20      17.6     2.0    28.0    31.3%
+warden-slam        clumsy     19/20      15.6     1.9    29.3    39.3%
+warden-slam        careful    20/20      18.5     0.0    27.0    27.9%
+warden-sweep       idle        0/20      10.9     5.0     0.0    56.1%
+warden-sweep       masher      0/20      11.8     5.0    26.0    48.2%
+warden-sweep       chaser      0/20      11.8     5.0    26.0    48.2%
+warden-sweep       circler    20/20      12.8     2.0    29.0    34.9%
+warden-sweep       dasher     20/20      17.6     1.0    28.0    29.2%
+warden-sweep       clumsy     20/20      14.0     1.5    28.9    35.6%
+warden-sweep       careful    20/20      16.9     0.0    26.0    28.1%
+warden-stones      idle        0/20      13.0     5.0     0.0    41.9%
+warden-stones      masher     20/20      12.4     4.0    28.0    36.3%
+warden-stones      chaser     20/20      12.4     4.0    28.0    36.3%
+warden-stones      circler    20/20      12.4     2.0    28.0    29.2%
+warden-stones      dasher     20/20      16.5     1.0    27.0    34.3%
+warden-stones      clumsy     20/20      13.2     1.6    27.6    31.8%
+warden-stones      careful    20/20      19.6     0.0    27.0    25.7%
+shadow-rake        idle       20/20       0.7     1.0     0.0    97.7%
+shadow-rake        masher     20/20       0.8     1.0     2.0    98.0%
+shadow-rake        chaser     20/20       0.8     1.0     2.0    98.0%
+shadow-rake        circler    20/20       0.8     1.0     2.0    98.0%
+shadow-rake        dasher     20/20       4.8     1.8     5.3    35.4%
+shadow-rake        clumsy     20/20       0.8     0.1     2.0    90.6%
+shadow-rake        careful    20/20       0.7     0.0     0.0    53.5%
+shadow-back        idle       20/20       0.5     1.0     0.0    96.6%
+shadow-back        masher     20/20       0.6     1.0     2.0    97.1%
+shadow-back        chaser     20/20       0.6     1.0     2.0    97.1%
+shadow-back        circler    20/20       0.6     1.0     2.0    97.1%
+shadow-back        dasher     16/20      13.8     4.0    15.3    34.7%
+shadow-back        clumsy     20/20       0.6     0.8     1.8    96.5%
+shadow-back        careful    20/20       0.5     0.0     0.0    82.8%
+shadow-crush       idle       20/20       0.6     1.0     0.0    97.3%
+shadow-crush       masher     20/20       0.7     1.0     2.0    97.7%
+shadow-crush       chaser     20/20       0.7     1.0     2.0    97.7%
+shadow-crush       circler    20/20       0.7     1.0     2.0    97.7%
+shadow-crush       dasher     20/20       1.2     0.0     0.0    11.0%
+shadow-crush       clumsy     20/20       0.7     0.1     1.8    95.6%
+shadow-crush       careful    20/20       0.6     0.0     0.0    83.8%
+shadow-sweep       idle       20/20       0.9     1.0     0.0    98.0%
+shadow-sweep       masher     20/20       1.0     1.0     3.0    98.4%
+shadow-sweep       chaser     20/20       1.0     1.0     3.0    98.4%
+shadow-sweep       circler    20/20       1.0     1.0     3.0    98.4%
+shadow-sweep       dasher     20/20       0.9     0.0     0.0    98.0%
+shadow-sweep       clumsy     20/20       1.1     0.7     2.7    98.4%
+shadow-sweep       careful    20/20       0.9     0.0     0.0    98.0%
+shadow-leap        idle       20/20       0.9     1.0     0.0    98.0%
+shadow-leap        masher     20/20       0.9     1.0     2.0    98.1%
+shadow-leap        chaser     20/20       0.9     1.0     2.0    98.1%
+shadow-leap        circler    20/20       0.9     1.0     2.0    98.1%
+shadow-leap        dasher     19/20       5.8     2.4     7.2    44.9%
+shadow-leap        clumsy     20/20       0.9     0.1     1.1    85.0%
+shadow-leap        careful    20/20       0.9     0.0     0.0    60.8%
+shadow-rush        idle       20/20       0.8     1.0     0.0    98.0%
+shadow-rush        masher     20/20       0.8     1.0     1.0    98.0%
+shadow-rush        chaser     20/20       0.8     1.0     0.0    98.0%
+shadow-rush        circler    20/20       0.8     1.0     0.0    98.0%
+shadow-rush        dasher     20/20       0.8     0.0     0.0    98.0%
+shadow-rush        clumsy     20/20       0.8     0.1     0.0    81.3%
+shadow-rush        careful    20/20       0.8     0.0     0.0    59.2%
+shadow-breath      idle       20/20       1.0     1.0     0.0    98.4%
+shadow-breath      masher     20/20       1.2     1.0     3.0    98.6%
+shadow-breath      chaser     20/20       1.2     1.0     3.0    98.6%
+shadow-breath      circler    20/20       1.2     1.0     3.0    98.6%
+shadow-breath      dasher     20/20       1.0     1.0     0.0    98.4%
+shadow-breath      clumsy     20/20       1.2     0.1     2.9    91.3%
+shadow-breath      careful    20/20       1.0     0.0     0.0    59.0%
+shadow-pillars     idle       20/20       1.2     1.0     0.0    98.6%
+shadow-pillars     masher     20/20       1.4     1.0     3.0    98.8%
+shadow-pillars     chaser     20/20       1.4     1.0     3.0    98.8%
+shadow-pillars     circler    20/20       1.4     0.0     3.0    98.8%
+shadow-pillars     dasher     20/20       1.2     0.0     0.0    56.3%
+shadow-pillars     clumsy     20/20       1.4     0.1     2.9    82.2%
+shadow-pillars     careful    20/20       1.2     0.0     0.0    43.7%
+shadow-last        idle       20/20       2.9     1.0     0.0    99.4%
+shadow-last        masher     20/20       3.3     1.0     3.0    99.5%
+shadow-last        chaser     20/20       3.3     1.0     3.0    99.5%
+shadow-last        circler    20/20       3.3     1.0     3.0    99.5%
+shadow-last        dasher     20/20       3.0     1.0     1.0    99.4%
+shadow-last        clumsy     20/20       3.3     1.0     3.0    99.5%
+shadow-last        careful    20/20       2.9     1.0     0.0    99.4%
+
+Beats in seconds, median [min–max]
+meadow  masher   18/20  grass 13.7 [13.7–13.7]  puzzle 10.7 [9.3–11.7]  court 16.5 [15.8–17.0]  warden 12.5 [10.0–318.8]  end 1.1 [0.0–1.1]  total 53.4 [51.2–360.0]
+meadow  chaser   18/20  grass 13.0 [13.0–13.0]  puzzle 10.8 [9.3–11.6]  court 16.0 [15.0–16.5]  warden 12.3 [9.7–319.7]  end 1.1 [0.0–1.1]  total 52.6 [49.7–360.0]
+meadow  circler  20/20  grass 13.7 [13.7–13.7]  puzzle 10.7 [9.3–11.7]  court 16.7 [15.3–17.2]  warden 12.7 [11.0–14.9]  end 1.1 [1.0–1.1]  total 54.5 [50.9–57.8]
+meadow  dasher   20/20  grass 12.7 [12.7–12.7]  puzzle 10.7 [9.3–11.7]  court 18.5 [16.7–18.7]  warden 16.6 [13.1–19.6]  end 1.1 [1.0–1.1]  total 59.3 [54.6–63.3]
+meadow  clumsy   20/20  grass 16.6 [15.3–18.6]  puzzle 13.7 [11.4–17.1]  court 17.6 [15.4–26.3]  warden 15.1 [10.7–18.9]  end 1.1 [1.1–1.1]  total 64.7 [58.5–72.2]
+meadow  careful  20/20  grass 14.4 [14.4–14.4]  puzzle 10.7 [9.3–11.7]  court 22.6 [19.6–25.6]  warden 17.7 [13.7–21.5]  end 1.1 [1.1–1.1]  total 66.0 [62.8–73.1]
+meadow  explorer 20/20  grass 41.1 [41.0–41.3]  puzzle 10.8 [9.1–11.6]  court 19.8 [19.2–22.6]  warden 12.4 [12.3–16.9]  end 1.1 [1.0–1.1]  total 85.1 [83.0–89.8]  all secrets 20/20
+vigil   masher   20/20  bridge 13.6 [13.6–13.6]  horde 40.7 [39.6–42.1]  colossus 25.3 [23.5–26.1]  king 44.8 [43.3–46.1]  fall 13.0 [13.0–13.0]  total 137.2 [134.3–140.1]
+vigil   chaser   20/20  bridge 13.2 [13.2–13.2]  horde 32.4 [31.4–34.1]  colossus 25.6 [24.2–26.3]  king 34.7 [34.1–36.3]  fall 13.0 [13.0–13.0]  total 118.9 [117.5–120.3]
+vigil   circler  20/20  bridge 13.5 [13.5–13.5]  horde 33.2 [32.1–37.0]  colossus 32.4 [24.2–54.8]  king 35.2 [34.1–41.1]  fall 13.0 [13.0–13.0]  total 129.0 [120.4–148.0]
+vigil   dasher   20/20  bridge 14.0 [14.0–14.0]  horde 41.3 [39.7–44.4]  colossus 31.0 [26.3–33.2]  king 42.4 [31.2–56.7]  fall 13.0 [13.0–13.0]  total 143.3 [131.5–156.4]
+vigil   clumsy   20/20  bridge 15.4 [14.2–16.8]  horde 35.6 [31.7–38.9]  colossus 23.9 [22.0–25.1]  king 45.5 [40.4–54.0]  fall 13.0 [13.0–13.0]  total 134.0 [128.6–142.6]
+vigil   careful  20/20  bridge 14.7 [14.4–14.7]  horde 42.0 [35.7–46.7]  colossus 27.5 [26.7–29.7]  king 80.9 [70.7–92.0]  fall 13.0 [13.0–13.0]  total 177.4 [167.9–187.0]
+vigil   idle     20/20  bridge 9.9 [9.9–9.9]  horde 127.5 [127.5–127.5]  colossus 76.5 [76.5–76.5]  king 46.7 [45.6–47.7]  fall 13.0 [13.0–13.0]  total 273.5 [272.5–274.6]
+vigil   walker   20/20  bridge 14.7 [14.4–14.7]  horde 42.0 [35.7–46.7]  colossus 27.5 [26.7–29.7]  king 80.9 [70.7–92.0]  fall 13.0 [13.0–13.0]  total 177.4 [167.9–187.0]
+vigil   skilled  20/20  bridge 14.7 [13.6–14.7]  horde 40.4 [33.3–46.4]  colossus 27.2 [25.5–28.4]  king 64.8 [52.4–86.1]  fall 13.0 [13.0–13.0]  total 158.8 [141.8–181.0]
+
+Fixed gift loadouts (wins and mean damage in hearts)
+  0 gifts: 320/420 wins, 1.8 damage
+  2 gifts: 360/420 wins, 1.7 damage
+  5 gifts: 360/420 wins, 1.3 damage
+
+The King beaten
+  idle     0/20
+  masher   0/20
+  chaser   0/20
+  circler  0/20
+  dasher   0/20
+  clumsy   0/20
+  careful  20/20
+  skilled  1/20
+
+Moves seen
+  blob:blob 1208
+  colossus:fist 1891
+  colossus:stomp 397
+  colossus:sweep 2336
+  colossus:tired 4603
+  husk:claw 1215
+  husk:flurry 1185
+  husk:pounce 1904
+  raider:raider 1177
+  shadow:back 569
+  shadow:breath 1138
+  shadow:crush 447
+  shadow:last 404
+  shadow:leap 1172
+  shadow:pillars 733
+  shadow:rake 1476
+  shadow:rush 357
+  shadow:sweep 1024
+  shadow:tired 1266
+  soldier:cleave 376
+  soldier:spin 412
+  soldier:thrust 425
+  tusker:crash 802
+  tusker:tusker 1809
+  warden:slam 2165
+  warden:stones 1845
+  warden:sweep 2111
+  warden:tired 1671
+
+Faults
+  none
+
+Limits
+  all checked limits held
+  KNOWN meadow Warden can fall to mashing (19/20 here) — docs/known-issues.md, rule 1
+exit 0

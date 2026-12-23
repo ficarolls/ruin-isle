@@ -67,3 +67,4 @@ Notes
 - gpu.lock slip by isle-meadow in the half hour before 05:20 local (23 Dec): speed numbers of that time void; none of ours used so far (final bench still to come).
 - story at 2a89fa1: four faults worked in, live test 4 running; its tester holds gpu.lock unsigned since 07:05 (told both). If it stands at 08:00 local, end it.
 - story bb55110 (23 Dec 10:45): CI green, 299 tests, King careful 100/100, skilled 7/100; codex review4 = Changes requested (camera turns off the controls' direction; last blow on the stair; four smaller). Driver's decision: bowls leave the fighting ground, no camera swing, hide/fade what stands between; one live pass of 20 min, rest to the Final Review.
+- story 5fdd53c: accepted; driver's film found the eye overhead at the rails and flames over the eye -> one commit on top. Final Review on 5fdd53c: COMPLETE, 0 critical, 0 high, 5 medium, 10 low (final-review/report.md). All medium and most low go back to story in one batch.
