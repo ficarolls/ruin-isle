@@ -88,3 +88,17 @@ export function taviLook(run) {
     lantern: LANTERN[stage]
   };
 }
+
+/** How far ahead of his body the grip is in a swing (metres): where the blade's reach begins. */
+export const GRIP_AHEAD = .45;
+
+/**
+ * The part of the blade that is light, in metres from the tip of the steel: with the shard it reaches as far as the
+ * rules' cut (`reach` from his centre); with each fire the steel grows and the light gets shorter; Halden's sword is
+ * whole and has none. Only the picture: the rules' reach does not change.
+ */
+export function bladeLight(reach, stage, steel) {
+  const shard = reach - GRIP_AHEAD, whole = TAVI_BLADES[4].metres;
+  const total = shard + (whole - shard) * Math.min(1, stage / 4);
+  return Math.max(0, total - steel);
+}

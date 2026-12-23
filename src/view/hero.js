@@ -5,9 +5,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
 import { bladePoses, heroCues } from './effects.js';
-import { blowPhase, capeOn, glowOf, taviLook, weaponOf, WEAPON_NODES } from './arms.js';
-import { burning, taviOn } from '../arsenal.js';
+import { bladeLight, blowPhase, capeOn, glowOf, taviLook, weaponOf, WEAPON_NODES } from './arms.js';
+import { burning, record, taviOn } from '../arsenal.js';
 import { makeKit } from './kit.js';
+import { makeShard } from './shard.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { makeTrails } from './trails.js';
@@ -677,9 +678,15 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // From the grip: the blade's tip lies at its offset plus its scaled top; the offset does not scale with the blade.
   const handUnit = hand.getWorldScale(new THREE.Vector3()).x, gripOffset = sword.position.y * handUnit;
   const bladeTop = sword.geometry.boundingBox.max.y * sword.scale.y * handUnit, bladeMetres = gripOffset + bladeTop;
+  // The rest of the blade as light (shard.js); the broken shard's steel ends at its break, .255 up the hand's frame.
+  const shard = keeper ? null : makeShard(hand, handUnit), shardMetres = .255 * handUnit;
+  // A fire lit: the light along the blade becomes steel. `growing` holds the steel's length before, and how far in.
+  let shownStage = null, growing = null;
   // How he carries the sword when he does not strike: blade out to his right, a little back and down, the tip clear of
   // the cloak (the hero's frame: +Z ahead, +X to his left), so its growth reads from the camera behind him.
   const gripTurn = hand.quaternion.clone(), carryWay = new THREE.Vector3(-.78, -.3, -.55).normalize();
+  const raiseWay = new THREE.Vector3(-.25, .85, .45).normalize();
+  let raised = 0;
   const carryTurn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   let carry = 0;
   const spiral = keeper ? null : makeKeeperFlame(1.2, .09);
@@ -1091,12 +1098,29 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         kitHalo = ease(kitHalo, still ? 1 : 0, still ? 2.5 : 8, real);
         kit.update(look, kitCall, kitHalo, wing > .3);
         armCracks.value = look.cracks;
-        broken.value = b.broken ? 1 : 0;
-        fracture.visible = !!broken.value && !kitHeld && wing <= .3;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
         const sheathed = wing > .3;
         sword.visible = !kitHeld && !sheathed;
-        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : (b.metres - gripOffset) / bladeTop), swordScale.z * b.width);
+        // A fire just lit: hold the light, then let the steel grow into it (about 1.4 s).
+        const steelOf = blade => blade.broken ? shardMetres : blade.metres;
+        if (shownStage !== null && look.stage > shownStage) growing = { from: steelOf(taviLook({ ...run, lit: run.lit.slice(0, shownStage) }).blade), t: 0 };
+        shownStage = look.stage;
+        let steel = steelOf(b), whole = !b.broken;
+        if (growing) {
+          growing.t += real;
+          const k = Math.min(1, Math.max(0, (growing.t - .45) / .8)), s = k * k * (3 - 2 * k);
+          steel = growing.from + (steel - growing.from) * s;
+          whole = true;
+          if (growing.t > 1.4) growing = null;
+        }
+        broken.value = whole ? 0 : 1;
+        fracture.visible = !whole && !kitHeld && wing <= .3;
+        sword.scale.set(swordScale.x * b.width, swordScale.y * (whole ? Math.max(.05, (steel - gripOffset) / bladeTop) : 1), swordScale.z * b.width);
+        const reach = record(run, 'cut', 0).spec.reach, light = bladeLight(reach, look.stage, steel);
+        const blow = h.state === 'strike' ? h.move : null;
+        shard.update({ steel, light, swinging: blow?.weapon === 'sword' && blow.name !== 'counter' && h.strikePhase === 'active' || Boolean(growing),
+          flare: blow?.name === 'counter' || growing && growing.t < .5, idle: h.state === 'move' && !air,
+          visible: !kitHeld && !sheathed && group.visible && !fallen, real, time: shared.uTime.value, width: .085 * b.width });
         sword.castShadow = !broken.value;
         burns = look.burning && !kitHeld && !sheathed;
         flameLength = b.broken ? .45 : b.metres / bladeMetres;
@@ -1146,7 +1170,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         carry = ease(carry, carrying ? 1 : 0, carrying ? 10 : 22, real);
         if (carry > .001) {
           palm.getWorldQuaternion(q1).invert();
-          carryTurn.setFromUnitVectors(up, v1.copy(carryWay).applyQuaternion(group.quaternion));
+          // While a fire's light becomes steel he raises the blade before him, so the change is seen.
+          raised = ease(raised, growing ? 1 : 0, growing ? 9 : 6, real);
+          v1.copy(carryWay).lerp(raiseWay, raised).normalize();
+          carryTurn.setFromUnitVectors(up, v1.applyQuaternion(group.quaternion));
           q2.copy(q1).multiply(carryTurn);
           hand.quaternion.copy(gripTurn).slerp(q2, carry);
         } else hand.quaternion.copy(gripTurn);

@@ -36,6 +36,8 @@ export const LINES = {
   shoreTemple: story('TAVI', 'He\'s up there. I\'m getting him back.', ['shoreKnife']),
   shoreKnife: story('FLICK', 'With that? It\'s a butter knife.', ['shoreButter']),
   shoreButter: story('TAVI', 'Then we\'ll start with butter.'),
+  // After the exchange: why the shard still fights. The blade's missing part swings as Flick's light (view/shard.js).
+  shoreRest: story('FLICK', 'You swing. I\'ll be the rest of it.'),
   // 2. The meadow: the spear.
   spearFell: story('FLICK', 'That fell out of the sky last night.', ['spearHis']),
   spearHis: story('TAVI', 'It was his.', ['spearBorrow']),
@@ -274,7 +276,7 @@ export const OCCASIONS = {
  */
 export const MOODS = ['idle', 'laugh', 'shout', 'scared', 'sad', 'proud'];
 export const MOOD_OF = {
-  shoreSpark: 'shout', shoreBig: 'proud', shoreBigPea: 'proud', shoreKnife: 'laugh', spearFell: 'idle', spearBorrow: 'proud',
+  shoreSpark: 'shout', shoreRest: 'proud', shoreBig: 'proud', shoreBigPea: 'proud', shoreKnife: 'laugh', spearFell: 'idle', spearBorrow: 'proud',
   spearWakes: 'scared', bowlOut: 'scared', bowlWhile: 'sad', jump: 'shout', jumpCloak: 'laugh', m1Handsome: 'proud',
   m3Hello: 'scared', m3Tavi: 'sad', m3Know: 'sad', m3Quiet: 'sad', mendThrew: 'sad', mendKnife: 'laugh', huntRun: 'scared',
   huntNoIdea: 'scared', notWhileLooking: 'scared', bridgeAlone: 'sad', bridgeMe: 'sad', bridgeAsk: 'sad', lanternOpen: 'sad',
