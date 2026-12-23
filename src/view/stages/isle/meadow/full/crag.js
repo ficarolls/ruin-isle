@@ -86,7 +86,7 @@ export function makeCrag(material) {
  */
 export function makeWater(shared) {
   const group = new THREE.Group();
-  const uniforms = { uTime: shared.uTime, uLive: shared.uLive, uAsh: shared.uAsh, ...air };
+  const uniforms = { uTime: shared.uTime, uLive: shared.uLive, uLiveBox: shared.uLiveBox, uAsh: shared.uAsh, ...air };
   const fall = new THREE.Mesh(new THREE.PlaneGeometry(FALL.width, FALL.top - POOL.water, 1, 24)
     .translate(0, (FALL.top + POOL.water) / 2, 0), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,

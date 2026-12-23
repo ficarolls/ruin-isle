@@ -17,20 +17,23 @@ export const shared = {
   uTime: { value: 0 },
   uFire: { value: new THREE.Vector4() },
   uLive: { value: Array.from({ length: LIVE }, () => new THREE.Vector4()) },
+  // Each fire's colour stays in its own place: x0, z0, x1, z1 of the land it may wake (the meadow's ends at the gorge).
+  uLiveBox: { value: Array.from({ length: LIVE }, () => new THREE.Vector4(-1e5, -1e5, 1e5, 1e5)) },
   uAsh: { value: new THREE.Vector4() }
 };
 
 /** GLSL: the ash outside the lit circles, and the gold of a growing circle's front. */
 export const ASH = /* glsl */`
-uniform vec4 uLive[${LIVE}]; uniform vec4 uAsh;
+uniform vec4 uLive[${LIVE}]; uniform vec4 uLiveBox[${LIVE}]; uniform vec4 uAsh;
+float inBox(vec2 p, vec4 b) { vec2 d = max(b.xy - p, p - b.zw); return 1. - smoothstep(-8., 0., max(d.x, d.y)); }
 float liveAt(vec2 p) {
   float l = 0.;
-  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.z > 0.) l = max(l, 1. - smoothstep(c.z - 7., c.z, length(p - c.xy))); }
+  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.z > 0.) l = max(l, (1. - smoothstep(c.z - 7., c.z, length(p - c.xy))) * inBox(p, uLiveBox[i])); }
   return l;
 }
 float waveFront(vec2 p) {
   float f = 0.;
-  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.w > 0.) { float d = (length(p - c.xy) - c.z + 1.) / .6; f = max(f, exp(-d * d) * min(1., c.w * 2.)); } }
+  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.w > 0.) { float d = (length(p - c.xy) - c.z + 1.) / .6; f = max(f, exp(-d * d) * min(1., c.w * 2.) * inBox(p, uLiveBox[i])); } }
   return f;
 }
 vec3 ashen(vec3 c, vec3 at) {

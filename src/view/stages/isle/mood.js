@@ -41,7 +41,8 @@ const morning = {
   horizonAway: [.44, .60, .86], horizonSun: [.95, .80, .62], horizonCurve: [.6, 1, 6],
   middleAway: [.22, .42, .80], middleSun: [.42, .56, .80], skyTop: [.05, .17, .50], skyHeights: [0, .12, .06, .55],
   haloColor: [1, .72, .40], halo: [10, .05, 120, .22], discColor: [3.4, 2.7, 1.8], disc: [.99945, .9997],
-  airDensity: [.0014, 1.7, .5, 1], airHeight: [.5, 0, 70, 0],
+  // Full colour near and in the middle distance; the air begins at about 150 m and gathers far off.
+  airDensity: [.0016, 2.6, .55, 1], airHeight: [.5, 0, 70, 0],
   clouds: { ...meadow.clouds, hot: [.96, .94, .94], hotSun: [1.6, 1.3, .96], mid: [.62, .68, .84], dark: [.40, .47, .66], cover: [.50, .38, .30], tint: [1, 1, 1] },
   sea: { deep: [.01, .07, .18], shoal: [.06, .34, .44], clear: [.32, .58, .58], glint: [2.4, 1.8, .9], foam: [1.1, 1.08, 1.05] }
 };

@@ -3,6 +3,7 @@
 import { BOX, SPOT, WARM, land } from './land.js';
 import { BENCH, FIRE_PLACE, villageColliders } from './village.js';
 import { heal } from '../../../script.js';
+import { hearthToys } from './toys.js';
 
 const NEAR_BENCH = 1.5, AWAY = 4, SMOKE = 3.5;
 
@@ -54,5 +55,6 @@ export const hearth = {
   reach: BOX,
   land, warm: WARM, anchor: SPOT,
   edges: villageColliders(),
+  toys: hearthToys,
   script
 };

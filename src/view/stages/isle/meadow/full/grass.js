@@ -323,7 +323,7 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
   const uCut = { value: cutTexture };
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
-    ...air, ...world, uTime: shared.uTime, uLive: shared.uLive, uAsh: shared.uAsh, uCut, uTone: { value: tone }, uDensity: { value: 1 }, uPixel: { value: .001 },
+    ...air, ...world, uTime: shared.uTime, uLive: shared.uLive, uLiveBox: shared.uLiveBox, uAsh: shared.uAsh, uCut, uTone: { value: tone }, uDensity: { value: 1 }, uPixel: { value: .001 },
     uPush: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, .01, 0)) }, uSwipe: { value: new THREE.Vector4(0, 0, 1, 0) }
   };
   const base = new THREE.ShaderMaterial({ vertexShader: BLADE_VERTEX, fragmentShader: BLADE_FRAGMENT, side: THREE.DoubleSide, lights: true, uniforms });

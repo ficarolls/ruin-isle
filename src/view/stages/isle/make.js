@@ -248,7 +248,7 @@ void main() {
   if (opening?.load) stream.adopt(opening.name, { part: opening.name, own: await opening.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, breathe) });
 
   // The colour wave: each lit part's circle of its own colours, grown from its fire over WAVE seconds, the rest ash.
-  const WAVE = 6, live = shared.uLive.value, ash = shared.uAsh.value;
+  const WAVE = 6, live = shared.uLive.value, liveBox = shared.uLiveBox.value, ash = shared.uAsh.value;
   const grown = new Map();                               // part -> seconds since its fire took, Infinity when long done
   const fired = parts.filter(view => view.fire);
   // The ring's edge one sees: a thin band of gold light 1.5 m high standing on the land at the ring's radius,
@@ -270,14 +270,16 @@ void main() {
   edge.renderOrder = 3;
   edge.visible = false;
   group.add(edge);
-  function edgeAt(x, z, r, strength) {
+  function edgeAt(x, z, r, strength, box) {
     edge.visible = strength > .01;
     edgeUniforms.uOn.value = strength;
     if (!edge.visible) return;
     for (let i = 0; i <= EDGE; i++) {
       const a = i / EDGE * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       const y = isle.floor(px, pz, 99, null)?.y ?? SEA;
-      edgePos.set([px, y + .05, pz, px, y + 1.55, pz], i * 6);
+      // Outside its fire's land the edge folds flat: the colour stops there.
+      const inside = !box || px > box.x0 && px < box.x1 && pz > box.z0 && pz < box.z1;
+      edgePos.set([px, y + .05, pz, px, y + (inside ? 1.55 : .05), pz], i * 6);
     }
     edgeGeo.attributes.position.needsUpdate = true;
   }
@@ -294,8 +296,10 @@ void main() {
       grown.set(view.name, t);
       // A film's ring runs at an even speed so the eye can ride with it; otherwise it starts fast and settles.
       const u = Math.min(1, t / WAVE), eased = view.fire.even ? Math.max(0, u) : 1 - (1 - u) ** 3;
+      const b = view.fire.box;
+      if (b) liveBox[i].set(b.x0, b.z0, b.x1, b.z1); else liveBox[i].set(-1e5, -1e5, 1e5, 1e5);
       live[i++].set(view.fire.x, view.fire.z, view.fire.reach * eased + .01, u < 1 ? 1 - u * u : 0);
-      if (u > 0 && u < 1) edgeAt(view.fire.x, view.fire.z, view.fire.reach * eased, Math.min(1, u * 8, (1 - u) * 6));
+      if (u > 0 && u < 1) edgeAt(view.fire.x, view.fire.z, view.fire.reach * eased, Math.min(1, u * 8, (1 - u) * 6), view.fire.box);
       else if (u >= 1) edgeAt(0, 0, 0, 0);
     }
     for (; i < LIVE; i++) live[i].set(0, 0, 0, 0);

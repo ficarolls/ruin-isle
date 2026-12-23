@@ -33,7 +33,8 @@ export const hearthView = {
     const group = new THREE.Group();
     group.add(makeBodyLand(toon));
     files.hearth.scene.traverse(o => {
-      if (!o.isMesh || o.name === 'HearthPlain') return;
+      // Its things that break are the rules' toys: the toys' picture draws them where they stand and as they fall.
+      if (!o.isMesh || o.name === 'HearthPlain' || /^breakable-/.test(o.name) || /^breakable-/.test(o.parent?.name ?? '')) return;
       const mesh = new THREE.Mesh(o.geometry, toon({ key: 'hearth', map: o.material.map, color: 0xffffff }));
       o.updateWorldMatrix(true, false);
       mesh.matrix.copy(o.matrixWorld);
