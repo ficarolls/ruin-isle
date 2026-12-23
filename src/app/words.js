@@ -55,6 +55,7 @@ export const LINES = {
   m1Early: story('ORRIN', 'Too soon. Let it come to you.'),
   m1Once: story('ORRIN', 'Yes! Once more. In case it was luck.'),
   m1Ran: story('ORRIN', 'That was away. I said meet.'),
+  m1Far: story('ORRIN', 'Closer. Meet it, not greet it.'),
   m1There: story('ORRIN', 'There. Now you\'re dangerous. Eat something.'),
   m1Who: story('TAVI', 'Who was that?', ['m1Handsome']),
   m1Handsome: story('FLICK', 'No idea. Handsome, though.'),

@@ -76,6 +76,11 @@ export const terrace = {
         if (e.type === 'hurt' && !s.missed) { s.missed = true; events.push({ type: 'say', line: 'm1Again', always: true, replace: true }); }
         // He says what was wrong, once each: too soon (struck before the light), or away (rolled off from the blow).
         if (e.type === 'hit' && e.id === orrinId && s.phase === 'lesson' && !s.early && !events.some(x => x.type === 'counter')) { s.early = true; events.push({ type: 'say', line: 'm1Early', always: true, replace: true }); }
+        // His blow fell short of a hero who stood off: not timing, distance.
+        if (e.type === 'strike' && e.enemyType === 'orrin' && s.phase === 'lesson' && !s.far && !events.some(x => x.type === 'hurt' || x.type === 'counter')) {
+          const o = run.enemies.find(x => x.id === orrinId);
+          if (o && Math.hypot(o.x - run.hero.x, o.z - run.hero.z) > 2.4) { s.far = true; events.push({ type: 'say', line: 'm1Far', always: true, replace: true }); }
+        }
         if (e.type === 'dash' && s.phase === 'lesson' && !s.ran && run.enemies.some(x => x.id === orrinId && x.state === 'tell')) { s.ran = true; events.push({ type: 'say', line: 'm1Ran', always: true, replace: true }); }
         if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1) events.push({ type: 'say', line: 'm1Once', always: true, replace: true });
       }

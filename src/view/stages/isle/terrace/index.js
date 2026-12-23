@@ -49,7 +49,9 @@ export const terraceView = {
       shot.lens = 40; shot.on = 1; shot.free = true; shot.memory = true;
       return;
     }
-    eyeAt.set(at.x - fx * 2.9 - fz * 2.3, at.y + 1.5, at.z - fz * 2.9 + fx * 2.3);
+    // Upright screens (a phone held tall) see less to the sides: the eye comes in behind him, a little further back.
+    const upright = typeof innerWidth === 'number' && innerHeight > innerWidth, side = upright ? .9 : 2.3, back = upright ? 3.6 : 2.9;
+    eyeAt.set(at.x - fx * back - fz * side, at.y + 1.6, at.z - fz * back + fx * side);
     lookAt.set(orrin.x - fx * .9, at.y + 1.3, orrin.z - fz * .9);
     const k = shot.memory ? Math.min(1, (real || 0) * 5) : 1;
     shot.at.lerp(eyeAt, k);
