@@ -1,9 +1,8 @@
 import { ground as meadow } from './meadow/land.js';
-import { ground as temple } from './temple/land.js';
 import { ground as vigil } from './vigil/land.js';
 import { isle } from './isle/index.js';
 
-export const grounds = { meadow, temple, vigil, isle };
+export const grounds = { meadow, vigil, isle };
 
 /** The ground of a run's place. A ground with moving parts is told which run asks, so they stand at its tick. */
 export const groundOf = run => {

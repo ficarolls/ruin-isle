@@ -1,5 +1,5 @@
 // How the Shadow fights: which blow it picks, where the blow lands and what follows it. Rules only: enemies.js keeps the
-// warnings and the hits, the temple's script keeps the story, src/view/shadow.js draws it.
+// warnings and the hits, the vigil's script keeps the story, src/view/shadow.js draws it.
 import { seeded } from './cards.js';
 import { clamp, smoothstep } from './geometry.js';
 import { groundOf } from './levels/ground.js';
@@ -26,7 +26,7 @@ export function specOf(run) {
   return kingSpecs.get(run.tuning);
 }
 
-// The temple's old floor is also the floor at the King's roar and knees.
+// The King stops at half health for the roar and at one health for the knees, and at each power threshold.
 export function floor(run, e) {
   const phase = e.phase > 1 ? 1 : e.maxHp / 2;
   if (run.level !== 'vigil') return phase;

@@ -3,6 +3,7 @@
 Runs inside Blender 5.1, without a window:
 
   blender -b -P tools/husk.py -- HUSK.glb UAL1.glb UAL2.glb public/husk.glb
+  The export runs tools/slim.py and npx -y @gltf-transform/cli@4.5.1 meshopt --level high.
 
 - HUSK.glb: the rigged husk from Tripo Studio (model 01a29c82-3b65-73ae-a10d-4d84b12cdda0, Mixamo skeleton), exported as
   GLB and decoded from Meshopt first: npx @gltf-transform/cli copy husk.meshopt.glb husk.glb
@@ -14,12 +15,16 @@ A clip's moment of impact is at STRIKE of its length: the game plays the part be
 """
 import json
 import math
+import pathlib
 import struct
 import subprocess
 import sys
 
 import bpy
 from mathutils import Matrix, Quaternion, Vector
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from finish_glb import finish_glb
 
 HUSK, UAL1, UAL2, OUT = sys.argv[sys.argv.index('--') + 1:][:4]
 TRIANGLES, PICTURE = 1410, 256
@@ -372,4 +377,5 @@ def keep_moving_channels(path):
 keep_moving_channels(OUT)
 for step in (['resample', '--tolerance', '0.002'], ['quantize'], ['prune']):
     subprocess.run(f'npx --yes @gltf-transform/cli@4 {step[0]} "{OUT}" "{OUT}" ' + ' '.join(step[1:]), shell=True, check=True)
+finish_glb(OUT)
 print('WROTE', OUT)

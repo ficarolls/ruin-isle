@@ -1,4 +1,4 @@
-"""Make public/poster.webp: the first picture of the prologue, shown with the first paint while the temple loads.
+"""Make public/poster.webp: the first picture of the prologue, shown with the first paint while the vigil loads.
 
   uv run --no-project --with playwright --with pillow python tools/poster.py [--root DIR]
 
@@ -37,7 +37,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=['--use-angle=d3d11'] if os.name == 'nt' else [])
             page = browser.new_page(viewport={'width': 1600, 'height': 1000}, reduced_motion='reduce')
-            page.goto(f'http://127.0.0.1:{port}/?level=temple&step=climb&seed=1&quality=3')
+            page.goto(f'http://127.0.0.1:{port}/?level=vigil&step=bridge&seed=1&quality=3')
             page.wait_for_function("['ready', 'playing', 'prologue'].includes(window.__game?.state)", timeout=90000)
             if page.evaluate('() => __game.state') == 'ready':    # an older checkout still has a Play button
                 page.wait_for_timeout(1000)

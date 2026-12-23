@@ -317,6 +317,13 @@ export const RECIPES = {
     s.tone('sine', 4300, 3600, .21, .038, .06, .004);
   }),
   // A fish back into the water: a slap, the hollow plop, and a few drops falling after it.
+  // A heavy cloak swung up and settling on the shoulders: a low rush of cloth, then its softer fall.
+  cloak: effect(1.0, function* (_, s) {
+    s.hush(700, 2300, .6, 0, .20, .34, .012);
+    yield;
+    s.hush(2000, 420, .5, .30, .24, .5, .03);
+    s.hush(320, 160, .7, .34, .14, .3, .02, 'lowpass');
+  }),
   splash: effect(.95, function* (_, s) {
     s.hush(5200, 2600, .7, 0, .30, .09, .002, 'highpass');
     yield;
@@ -619,6 +626,7 @@ export const SOUNDS = {
   dash: fixed('dash', 2), dashHit: fixed('gust', 2), door: fixed('door'), down: fixed('down', 3),
   fed: sound(e => e.name === 'eye' ? 'fedEye' : 'fed'), fell: fixed('fell', 2),
   flinch: null, // The sword hit already sounds.
+  say: null, // A spoken line is text; its scene carries the sound.
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
   hit: sound(e => keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
   hurt: fixed('hurt', 3), jump: fixed('jump', 2),
@@ -669,7 +677,7 @@ export const SOUNDS = {
   light: fixed('light'), start: fixed('start'), grind: fixed('grind'),
   flash: sound(e => thunderNames[e.variant ?? 0]),
   // The meadow's life (view cues): quiet, and the first to give way.
-  birds: fixed('birds', 0), splash: fixed('splash', 0)
+  birds: fixed('birds', 0), splash: fixed('splash', 0), cloak: fixed('cloak', 0)
 };
 
 // The world's things. A take in turn for what breaks often, so the same sound never comes twice in a row.

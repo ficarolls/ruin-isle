@@ -16,7 +16,7 @@ import { aim, specOf } from '../src/shadow.js';
 import { TUNING } from '../src/tuning.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { makeHero } from '../src/view/hero.js';
-import { stone, shared } from '../src/view/light.js';
+import { stone, shared, toon } from '../src/view/light.js';
 import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { makeColossus } from '../src/view/colossus.js';
@@ -171,7 +171,14 @@ test('110 seconds queues the last blow even without a King hit', () => {
   assert.equal(foe(run).next, 'last');
 });
 
-test('the last blow comes within three metres of the King even on the far bridge', () => {
+test('the last blow comes within three metres of the King even on the far bridge', t => {
+  let impactFrom;
+  const updateStory = LEVELS.vigil.update;
+  // Observe the end of the combat tick before the sacrifice moves the King onto its stage.
+  t.mock.method(LEVELS.vigil, 'update', (run, events) => {
+    if (events.some(e => e.type === 'strike' && e.move === 'last')) impactFrom = position(run.enemies.find(e => e.type === 'shadow'));
+    updateStory(run, events);
+  });
   for (const at of [{ x: 0, z: -4 }, { x: 3, z: 70 }, { x: 12, z: 5 }]) {
     const run = quietKing(), enemy = foe(run);
     Object.assign(run.hero, at);
@@ -182,7 +189,7 @@ test('the last blow comes within three metres of the King even on the far bridge
       strike = step(run).find(e => e.type === 'strike' && e.move === 'last');
     }
     assert.ok(strike);
-    assert.ok(distance(enemy, strike) <= 3, `last landed ${distance(enemy, strike)} m away`);
+    assert.ok(distance(impactFrom, strike) <= 3, `last landed ${distance(impactFrom, strike)} m away`);
     assert.equal(run.story.end, 'lost');
   }
   const run = make('bridge'), inspector = createInspector(run);
@@ -193,7 +200,7 @@ test('the last blow comes within three metres of the King even on the far bridge
     last = events.find(e => e.type === 'strike' && e.move === 'last');
   }
   assert.ok(last);
-  assert.ok(distance(run.enemies.find(e => e.type === 'shadow'), last) <= 3);
+  assert.ok(distance(impactFrom, last) <= 3);
   assert.deepEqual(inspector.faults, []);
 });
 
@@ -314,12 +321,11 @@ test('the guardian low sweep hits below .35 m and misses above it', () => {
   }
 });
 
-test('each vigil boss impact glints twelve ticks before it lands, and the temple does not', () => {
+test('each vigil boss impact glints twelve ticks before it lands', () => {
   const cases = [
     [make('colossus'), 'stomp', [60, 84], 'glintGuardian'],
     [make('king'), 'pillars', [74, 90, 106, 122], 'glintKing'],
-    [make('king'), 'last', [60], 'glintLast'],
-    [createRun({ level: 'temple', step: 'shadow' }), 'last', [60], null]
+    [make('king'), 'last', [60], 'glintLast']
   ];
   for (const [run, move, times, sound] of cases) {
     const enemy = foe(run);
@@ -498,7 +504,7 @@ test('the rooted guardian waits through its complete wake with no strikes or ins
 
 const loadGuardian = async () => {
   const file = await readFile(new URL('../public/guardian.glb', import.meta.url));
-  return new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
 };
 
 test('the guardian begins in its rig’s actual Kneel pose and each warning has its own outline', async () => {
@@ -1007,8 +1013,10 @@ test('the portrait idle finish frames both the guardian and the Keeper from tick
 test('a shattered bowl cannot reappear as nearby statues change', async () => {
   // The stage uses the renderer only to bake the sky textures at load. No WebGL is needed for this state test.
   const renderer = { getRenderTarget: () => null, setRenderTarget() {}, render() {} };
-  const stage = await makeVigilStage({ renderer, stone, shared, phone: true, cue() {} },
-    { vigil: await loadRig('vigil'), guardian: await loadGuardian() }, async () => {});
+  const parts = {}, kit = await loadRig('kit');
+  kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
+  const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, phone: true, cue() {} },
+    { vigil: await loadRig('vigil'), guardian: await loadGuardian(), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
   const run = make('colossus'), guardian = foe(run), bowl = stage.group.getObjectByName('Falling bowl');
   const frame = { camera: new THREE.PerspectiveCamera(), mix: 0, dt: 1 / 60, real: 1 / 60, time: 0, calm: true };
   stage.reset(run);
@@ -1117,14 +1125,15 @@ test('the King has one landing shadow growing over his fixed leap mark, only in 
   effects.update(run, frame);
   assert.equal(shadow.visible, false);
 
-  const temple = createRun({ level: 'temple', step: 'shadow', seed: 7 }), oldKing = foe(temple);
-  Object.assign(oldKing, { state: 'tell', move: 'leap' });
-  temple.marks = [{ ...mark, enemyId: oldKing.id, t: mark.total - 6, due: temple.tick + 6 }];
+  // Outside the vigil (the old temple is gone; the meadow draws its marks on the ground) a leaping King casts no shadow.
+  const other = createRun({ level: 'meadow', step: 'court', seed: 7 }), oldKing = { ...enemy, id: 999, state: 'tell', move: 'leap' };
+  other.enemies.push(oldKing);
+  other.marks = [{ ...mark, enemyId: oldKing.id, t: mark.total - 6, due: other.tick + 6 }];
   effects.reset(); drawn.length = 0;
-  effects.update(temple, { ...frame, hero: temple.hero });
+  effects.update(other, { ...frame, hero: other.hero });
   assert.equal(shadow.visible, false);
   assert.equal(drawn.length, 0);
-  assert.ok(effects.group.children.some(m => m.visible && m.material?.uniforms?.uKind), 'the temple still draws its warning');
+  assert.ok(effects.group.children.some(m => m.visible && m.material?.uniforms?.uKind), 'the meadow still draws its warning');
 });
 
 test('the guardian raises pebbles and dust at every mark only in the second half before the first blow', () => {
@@ -1161,7 +1170,7 @@ test('the guardian raises pebbles and dust at every mark only in the second half
     assert.equal(drawn.length, count);
     enemy.state = 'tell'; enemy.stateTick = enemy.stateTicks * .75;
     run.tick = start + enemy.stateTick; effects.reset(); drawn.length = 0;
-    effects.update({ ...run, level: 'temple' }, frame);
+    effects.update({ ...run, level: 'meadow' }, frame);
     assert.equal(drawn.length, 0);
   }
 });

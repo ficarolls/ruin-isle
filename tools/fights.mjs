@@ -7,7 +7,7 @@ import { LEVELS } from '../src/levels/index.js';
 
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
 // The explorer knows the meadow's secrets: it plays the meadow only, unless --bot names it.
-const botsFor = (opts, level) => opts.namedBots || !LEVELS[level].secretChests?.length ? opts.levelBots : [...opts.levelBots, 'explorer'];
+const botsFor = (opts, level) => opts.namedBots ? opts.levelBots : LEVELS[level].prologue ? [...opts.levelBots, 'idle', 'walker', 'skilled'] : LEVELS[level].secretChests?.length ? [...opts.levelBots, 'explorer'] : opts.levelBots;
 const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick]';
 
 function options(args) {
@@ -73,7 +73,7 @@ function runFights(opts, numbers) {
 
   for (const name of opts.fights) {
     // The duel is also played by a practised person: how often that one wins says how hard the Shadow is.
-    for (const bot of name === 'story-shadow' && !opts.namedBots ? [...opts.bots, 'skilled'] : opts.bots) {
+    for (const bot of name === 'vigil-king' && !opts.namedBots ? [...opts.bots, 'skilled'] : opts.bots) {
       const runs = numbers.map(seed => {
         const r = playFight(name, bot, seed);
         store(r, name, bot, seed);
@@ -183,9 +183,9 @@ function print(report) {
       console.log(`  ${count} gifts: ${runs.filter(r => r.won).length}/${runs.length} wins, ${fmt(mean(runs.map(r => r.taken)))} damage`);
     }
   }
-  for (const row of fights) if (FIGHTS[row.name].shadow && row.name === 'story-shadow') {
+  for (const row of fights) if (FIGHTS[row.name].shadow && row.name === 'vigil-king') {
     const beaten = row.runs.filter(r => r.beaten).length;
-    console.log(`${row === fights.find(r => r.name === 'story-shadow') ? '\nThe Shadow beaten\n' : ''}  ${row.bot.padEnd(9)}${beaten}/${seedCount}`);
+    console.log(`${row === fights.find(r => r.name === 'vigil-king') ? '\nThe King beaten\n' : ''}  ${row.bot.padEnd(9)}${beaten}/${seedCount}`);
     if (row.bot === 'skilled' && seedCount >= 100 && (beaten > seedCount * .3 || !beaten)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `A practised player won ${beaten} of ${seedCount}` });
   }
   console.log('\nMoves seen');

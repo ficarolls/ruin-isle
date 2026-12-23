@@ -6,6 +6,7 @@
 | Hero: animations | `public/hero.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |
 | The Keeper: body, rig | `public/keeper.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Keeper: animations | `public/keeper.glb` | The [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) motions as for the hero, CC0; the blows and the weapons made for this game in `tools/keeper.py` | CC0 1.0 and the author's |
+| The Keeper's cloak | `public/cloak.glb` | The Keeper's cloak, mantle and clasp, cut from `public/keeper.glb` by `tools/cloak.py` | The author's, as the Keeper's body |
 | The Shadow: body, rig | `public/shadow.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Shadow: animations | `public/shadow.glb` | Made for this game in `tools/shadow.py` | The author's |
 | The Stone Watcher: body, rig | `public/watcher.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |

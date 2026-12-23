@@ -12,7 +12,7 @@
   uv run tools/play.py press KEY [times] | tap X,Y | tap "Button name"
   uv run tools/play.py hold KEY seconds | menu up|down|left|right|confirm|pause
   uv run tools/play.py state [path] | events [n] | sound | errors
-  uv run tools/play.py run BOT [--until step=fight] [--for 20]
+  uv run tools/play.py run BOT [--until step=horde] [--for 20]
   uv run tools/play.py save-recording NAME [--force]
   node tools/replay.mjs FILE
   uv run tools/play.py stop

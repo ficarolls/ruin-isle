@@ -21,10 +21,10 @@ DEVICES = HERE / 'tools' / 'devices.json'
 BASELINE = HERE / 'tools' / 'bench-baseline.json'
 PIN = '1.66.0'
 CHECK_WAIT = 600
-ROUTE_SECONDS = 480  # speed.js route v4 is a whole first launch: about 270 s on a steady card, more on a slow one.
+ROUTE_SECONDS = 650  # speed.js route v5 is a whole first launch: about 270 s on a steady card, more on a slow one.
 DEVICE_TIMEOUT = ROUTE_SECONDS + 180  # Load and card measurement before the route; slow on WebKit and slowed CPUs.
 NOTES = ('emulated size, not a phone', 'Playwright WebKit is not Safari', 'no iPhone was measured')
-# `--route horde` measures the vigil's crowd beside the old temple court instead of the whole first launch;
+# `--route horde` measures the vigil's crowd instead of the whole first launch;
 # `--route border` the glide from the yard's tower over the border to the Hearth, with draws, triangles and memory.
 ROUTE = {'name': 'first', 'stream': 'cold'}
 PYTHON = re.compile(r'pythonw?(?:\d+(?:\.\d+)*)?', re.I)
@@ -332,7 +332,7 @@ def main():
     parser.add_argument('--json', type=Path, metavar='FILE', help='Write JSON to FILE, or use - for stdout')
     parser.add_argument('--keep', action='store_true', help='Save the measured devices as a local baseline')
     parser.add_argument('--route', choices=('first', 'horde', 'border', 'yard'), default='first',
-                        help='first: the whole first launch; horde: the vigil crowd beside the old temple court; '
+                        help='first: the whole first launch; horde: the vigil crowd; '
                              'border: the glide from the yard\'s tower to the Hearth, over the border of two parts; '
                              'yard: the worst case of the yard\'s toys, 48 cells, a falling tree, five gourds, eight foes')
     parser.add_argument('--stream', choices=('cold', 'slow', 'fail'), default='cold',

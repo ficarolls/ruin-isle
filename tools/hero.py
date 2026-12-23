@@ -3,6 +3,7 @@
 Runs inside Blender 5.1, without a window:
 
   blender -b -P tools/hero.py -- HERO.glb UAL1.glb UAL2.glb public/hero.glb
+  The export runs tools/slim.py and npx -y @gltf-transform/cli@4.5.1 meshopt --level high.
 
 - HERO.glb: the rigged temple apprentice from Tripo Studio (model 01a29522-8c4d-7849-8464-e8f9a9d1ecc3,
   Mixamo skeleton), exported as GLB and decoded from Meshopt first:
@@ -17,14 +18,20 @@ first bent into by aiming each of its bones where the hero's bone points.
 """
 import json
 import math
+import pathlib
 import struct
 import subprocess
 import sys
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from finish_glb import finish_glb
 
 HERO, UAL1, UAL2, OUT = sys.argv[sys.argv.index("--") + 1:][:4]
 
@@ -42,6 +49,8 @@ ROLES = {
     'Hit': ('ual1', 'Hit_Chest', None),
     'Down': ('ual1', 'Death01', None),
     'Cheer': ('ual1', 'Dance_Loop', None),
+    # The shore: Tavi wakes lying in the foam and gets up (the scene holds the clip's first frame, then plays it).
+    'GetUp': ('ual2', 'LayToIdle', None),
 }
 # On the run the sword arm comes from the sword stance: held low, the blade forward and down, never up past the face.
 # bone: share of the stance (the rest keeps the sprint's swing).
@@ -52,7 +61,7 @@ CARRY = {
 }
 # Which way the blade points, in the hero's frame: ahead, left, up. In the roll it is held out to the right and a little
 # back, near the axis the body turns about, so it meets neither the head nor the ground.
-AIM = {'Dash': (-.5, -1, .1)}
+AIM = {'Dash': (-.5, -1, .1), 'GetUp': (.3, -1, .2)}
 
 M = 'mixamorig:'
 BONES = {
@@ -324,6 +333,7 @@ def cape_bones():
     lips = [e for e in bm.edges if e.is_boundary]
     inside = to_arm.inverted().to_3x3()
     report = [len(joins), 0, 0]
+    carried = set()
     for kind in (True, False):
         edges = {e for e in lips if (e.verts[0] in cape) == kind and (e.verts[1] in cape) == kind}
         while edges:
@@ -364,6 +374,7 @@ def cape_bones():
                             a, b = b, a
                         f = bm.faces.new((a, b, new[b], new[a]))
                         f.smooth = True
+                        carried.add(f)
                         for c in f.loops:
                             c[layer].uv = linen
                         grown.append(bm.edges.get((new[a], new[b])))
@@ -397,6 +408,11 @@ def cape_bones():
             bmesh.ops.delete(bm, geom=list(part), context='VERTS')
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     print('CAPE cut', report[0], 'faces;', report[1], 'lips carried up;', report[2], 'holes closed; open edges left', sum(e.is_boundary for e in bm.edges))
+    # What each face was: 1 the cape's cloth, 2 the body's lip carried up under the hood. mark_mantle() reads it.
+    kinds = [2 if f in carried else int(all(v in cape for v in f.verts)) for f in bm.faces]
+    side = bm.faces.layers.int.new('cape_side')    # a new layer moves the faces: index them, not by the old ones
+    for f, k in zip(bm.faces, kinds):
+        f[side] = k
     bm.to_mesh(mesh.data)
     bm.free()
 
@@ -441,6 +457,237 @@ def split_cape():
 
 
 split_cape()
+
+
+# --- The texture: one 2048 atlas, Tripo's islands scattered over it. These read and paint it face by face.
+def texture_array(image):
+    w, h = image.size
+    px = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(px)
+    return px.reshape(h, w, 4)
+
+
+def raster(tri, w, h, pad=0.0):
+    """The texels whose middle lies in a UV triangle, or within pad texels of its edges: rows and columns."""
+    tri = np.asarray(tri, np.float64) * (w, h)
+    x0, y0 = np.maximum(np.floor(tri.min(0) - pad - 1).astype(int), 0)
+    x1, y1 = np.minimum(np.ceil(tri.max(0) + pad + 1).astype(int), (w, h))
+    if x1 <= x0 or y1 <= y0:
+        return np.zeros(0, int), np.zeros(0, int)
+    ys, xs = np.mgrid[y0:y1, x0:x1]
+    a, b, c = tri
+    turn = 1 if (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) >= 0 else -1
+    inside = np.ones(ys.shape, bool)
+    for p, q in ((a, b), (b, c), (c, a)):
+        e = q - p
+        inside &= turn * (e[0] * (ys + .5 - p[1]) - e[1] * (xs + .5 - p[0])) / max(math.hypot(*e), 1e-9) >= -pad
+    return ys[inside], xs[inside]
+
+
+def face_texels(mesh, w, h, pad=0.0):
+    """For every face: the texels under it (at least the one under its middle)."""
+    uv = np.empty(len(mesh.loops) * 2)
+    mesh.uv_layers.active.data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    out = []
+    for f in mesh.polygons:
+        pts = uv[f.loop_start:f.loop_start + f.loop_total]
+        parts = [raster((pts[0], pts[i], pts[i + 1]), w, h, pad) for i in range(1, len(pts) - 1)]
+        ys, xs = np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts])
+        if not len(ys):
+            u, v = pts.mean(0)
+            ys, xs = np.array([min(h - 1, int(v % 1 * h))]), np.array([min(w - 1, int(u % 1 * w))])
+        out.append((ys, xs))
+    return out
+
+
+RED = lambda c: (c[..., 0] > .5) & (c[..., 0] > c[..., 1] * 2.4) & (c[..., 0] > c[..., 2] * 2.4)
+# Blue-green, or the pale lines drawn on it: green or blue reaches the red. Cream, skin, leather and red never do.
+COOL = lambda c: (c[..., 1] > c[..., 0] - .01) | (c[..., 2] > c[..., 0])
+
+
+def mark_mantle():
+    """`_mantle` (three.js reads `_mantle`): 1 on the red hood and shoulder mantle left on the body, and on the pale
+    torn shreds at its hem where the cape was cut away, 0 elsewhere; the game dyes the mantle by it. The shreds take
+    the mantle's red as well, so none shows white undyed. Every vertex on the mantle's border is split in two, one
+    copy for each side, so the dye stops at the edge; the normals are kept, so the split cannot be seen. The `Cape`
+    mesh is the same cloth: 1 on all of it."""
+    body = next(o for o in hero.children if o.type == 'MESH' and o.name != 'Cape')
+    cape = next(o for o in hero.children if o.name == 'Cape')
+    image = next(i for i in bpy.data.images if i.size[0] > 0)
+    w, h = image.size
+    px = texture_array(image)[..., :3]
+    me = body.data
+    texels = face_texels(me, w, h)
+    share = lambda test: np.array([test(px[ys, xs]).mean() for ys, xs in texels])
+    red, light = share(RED), share(lambda c: c.mean(-1) > .55)
+    mean = np.array([px[ys, xs].mean(0) for ys, xs in texels])
+    gold = (mean[:, 0] > .6) & (mean[:, 1] > .3) & (mean[:, 1] < .8) & (mean[:, 2] < .4) & (red < .5)
+    side = np.zeros(len(me.polygons), np.int32)
+    me.attributes['cape_side'].data.foreach_get('value', side)
+
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.transform(hero.matrix_world.inverted() @ body.matrix_world)
+    bm.faces.ensure_lookup_table()
+    centers = [f.calc_center_median() for f in bm.faces]
+    z = np.array([p.z for p in centers])
+    # The mantle: red cloth above the belt, and what cape_bones() told for cape and kept on the body (not the gold clasps).
+    mantle = (red > .5) & (z > .45) | (side == 1) & ~gold
+    hem = z[mantle].min()
+    # The shreds: thin pale cloth just under the mantle (a ray straight through it comes out at once), or pale cloth
+    # the middle of the trunk and of the arms does not see first, joined to the mantle.
+    tree = BVHTree.FromBMesh(bm)
+    near_mantle = KDTree(int(mantle.sum()))
+    for k, i in enumerate(np.flatnonzero(mantle)):
+        near_mantle.insert(centers[i], k)
+    near_mantle.balance()
+    bone = lambda name: hero.data.bones[M + name].head_local
+    limbs = [(bone(s + a), bone(s + b)) for s in ('Left', 'Right') for a, b in (('Arm', 'ForeArm'), ('ForeArm', 'Hand'))]
+    def seen(p):
+        for q in [Vector((.035, 0, p.z))] + [a + (b - a) * max(0.0, min(1.0, (p - a).dot(b - a) / (b - a).length_squared)) for a, b in limbs]:
+            d = p - q
+            if tree.ray_cast(q, d.normalized(), d.length * .97)[0] is None:
+                return True
+        return False
+    shred = set()
+    hidden = set()
+    for f in bm.faces:
+        i = f.index
+        if mantle[i] or gold[i] or light[i] < .5 or not hem - .03 < z[i] < .7:
+            continue
+        if near_mantle.find(centers[i])[2] < .03 and tree.ray_cast(centers[i] - f.normal * 1e-4, -f.normal, .012)[0] is not None:
+            shred.add(i)
+        elif not seen(centers[i]):
+            hidden.add(i)
+    # The body's lip that cape_bones() carried up under the hood is the cut itself: flat linen, it showed as white
+    # tatters between the hood's points. It is the mantle's underside now.
+    shred.update(int(i) for i in np.flatnonzero(side == 2))
+    front = [f for f in bm.faces if mantle[f.index] or f.index in shred]
+    while front:
+        nxt = []
+        for f in front:
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index in hidden:
+                        hidden.discard(g.index)
+                        shred.add(g.index)
+                        nxt.append(g)
+        front = nxt
+    for i in shred:
+        mantle[i] = True
+    # The shreds' corners all go to one texel in the middle of the mantle's clean red.
+    whole = [i for i in np.flatnonzero(mantle) if red[i] == 1]
+    pick = max(whole, key=lambda i: len(texels[i][0]))
+    uv_layer = bm.loops.layers.uv.active
+    clean = sum((l[uv_layer].uv for l in bm.faces[pick].loops), Vector((0, 0))) / len(bm.faces[pick].loops)
+    for i in shred:
+        for l in bm.faces[i].loops:
+            l[uv_layer].uv = clean
+
+    normals = [Vector(c.vector) for c in me.corner_normals]
+    border = [e for e in bm.edges if len({bool(mantle[f.index]) for f in e.link_faces}) > 1]
+    bmesh.ops.split_edges(bm, edges=border)
+    bm.transform((hero.matrix_world.inverted() @ body.matrix_world).inverted())
+    bm.faces.ensure_lookup_table()
+    marks = [0.0] * len(bm.verts)
+    bm.verts.index_update()
+    for f in bm.faces:
+        if mantle[f.index]:
+            for v in f.verts:
+                marks[v.index] = 1.0
+    bm.to_mesh(me)
+    bm.free()
+    me.normals_split_custom_set(normals)
+    me.attributes.remove(me.attributes['cape_side'])
+    me.attributes.new('_mantle', 'FLOAT', 'POINT').data.foreach_set('value', marks)
+    cape.data.attributes.new('_mantle', 'FLOAT', 'POINT').data.foreach_set('value', [1.0] * len(cape.data.vertices))
+    if 'cape_side' in cape.data.attributes:
+        cape.data.attributes.remove(cape.data.attributes['cape_side'])
+    print('MANTLE', int(mantle.sum()), 'faces,', len(shred), 'shreds made red,', int(sum(marks)), 'of', len(marks),
+          'body vertices; border edges split', len(border))
+
+
+def plain_tunic():
+    """The skirt of the tunic, back and sides, came with a blue-green panel and a pale emblem drawn on it, like the
+    dress of a hero of another game. It becomes the tunic's own plain cream, with a little of the light it had: every
+    face of the skirt that shows blue-green, and the pale faces between, are painted over in the texture, and so is
+    the margin around their islands up to 4 texels, where no other face reads, so no blue seeps in at a seam."""
+    body = next(o for o in hero.children if o.type == 'MESH' and o.name != 'Cape')
+    cape = next(o for o in hero.children if o.name == 'Cape')
+    image = next(i for i in bpy.data.images if i.size[0] > 0)
+    w, h = image.size
+    px = texture_array(image)
+    me = body.data
+    texels = face_texels(me, w, h)
+    to_arm = hero.matrix_world.inverted() @ body.matrix_world
+    z = np.array([(to_arm @ f.center).z for f in me.polygons])
+    cool = np.array([COOL(px[ys, xs, :3]).mean() for ys, xs in texels])
+    light = np.array([px[ys, xs, :3].mean() for ys, xs in texels])
+    # Below the belt and the scarf's ends, above the knees.
+    skirt = (z > .25) & (z < .53)
+    panel = skirt & (cool > .02)
+    ring = {}
+    for e in me.edges:
+        a, b = e.vertices
+        ring.setdefault(a, []).append(b)
+        ring.setdefault(b, []).append(a)
+    faces_of = {}
+    for f in me.polygons:
+        for v in f.vertices:
+            faces_of.setdefault(v, []).append(f.index)
+    for _ in range(3):
+        grow = set()
+        for i in np.flatnonzero(panel):
+            for v in me.polygons[i].vertices:
+                grow.update(j for j in faces_of[v] if skirt[j] and not panel[j] and light[j] > .5)
+        panel[list(grow)] = True
+    # The cream: what the plain skirt is, in the middle.
+    plain = np.concatenate([px[ys, xs, :3] for i, (ys, xs) in enumerate(texels)
+                            if skirt[i] and not panel[i] and cool[i] == 0 and light[i] > .6])
+    plain = plain[(plain[:, 0] - plain[:, 2] > .15)]
+    cream = np.median(plain, 0)
+    # Who reads which texel: the panel, or anything else (the rest of the body and the cape).
+    owner = np.zeros((h, w), np.uint8)
+    for o in (body, cape):
+        for (ys, xs) in face_texels(o.data, w, h, pad=.75):
+            owner[ys, xs] = 2
+    pad = face_texels(me, w, h, pad=.75)
+    for i in np.flatnonzero(panel):
+        ys, xs = pad[i]
+        owner[ys, xs] = 1
+    paint = owner == 1
+    grown = paint.copy()
+    for _ in range(4):
+        g = grown.copy()
+        g[1:] |= grown[:-1]; g[:-1] |= grown[1:]; g[:, 1:] |= grown[:, :-1]; g[:, :-1] |= grown[:, 1:]
+        grown = g
+    paint |= grown & (owner == 0)
+    # The light: the old brightness, blurred far past the emblem's lines and kept within a few percent.
+    lum = px[..., :3].mean(-1) * paint
+    def blur(a, r):
+        k = np.exp(-.5 * (np.arange(-3 * r, 3 * r + 1) / r) ** 2)
+        k /= k.sum()
+        a = np.apply_along_axis(lambda m: np.convolve(m, k, 'same'), 0, a)
+        return np.apply_along_axis(lambda m: np.convolve(m, k, 'same'), 1, a)
+    ys, xs = np.nonzero(paint)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    m = paint[y0:y1, x0:x1].astype(np.float64)
+    soft = blur(lum[y0:y1, x0:x1], 24) / np.maximum(blur(m, 24), 1e-6)
+    shade = np.clip(.5 * (soft / np.median(soft[m > 0]) - 1), -.07, .04)
+    # A faint weave, the same everywhere, so the cloth is not a flat hole.
+    grain = np.random.default_rng(7).normal(0, .012, m.shape)
+    grain = (grain + np.roll(grain, 1, 0) + np.roll(grain, 1, 1)) / 3
+    region = px[y0:y1, x0:x1]
+    new = cream[None, None, :] * (1 + shade + grain)[..., None]
+    region[..., :3] = np.where(m[..., None] > 0, np.clip(new, 0, 1), region[..., :3])
+    image.pixels.foreach_set(px.ravel())
+    image.update()
+    print('TUNIC', int(panel.sum()), 'faces painted cream', [round(float(c), 3) for c in cream], int(paint.sum()), 'texels')
+
+
+mark_mantle()
+plain_tunic()
 libraries = {}
 for key, path in (('ual1', UAL1), ('ual2', UAL2)):
     libraries[key] = load(path)
@@ -606,7 +853,8 @@ for image in bpy.data.images:
         image.scale(1024, 1024)
 
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animation_mode='ACTIONS', export_force_sampling=True,
-                          export_image_format='JPEG', export_jpeg_quality=88, export_apply=False, export_yup=True)
+                          export_image_format='JPEG', export_jpeg_quality=88, export_apply=False, export_yup=True,
+                          export_attributes=True)
 
 
 def keep_moving_channels(path):
@@ -639,4 +887,5 @@ keep_moving_channels(OUT)
 # Fewer keys where a bone moves in a straight line, positions and turns in fewer bits; prune drops what no channel uses.
 for step in (['resample', '--tolerance', '0.0005'], ['quantize'], ['prune']):
     subprocess.run(f'npx --yes @gltf-transform/cli@4 {step[0]} "{OUT}" "{OUT}" ' + ' '.join(step[1:]), shell=True, check=True)
+finish_glb(OUT)
 print('WROTE', OUT)

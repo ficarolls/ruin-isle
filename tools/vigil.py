@@ -1,23 +1,28 @@
 """Builds the vigil of the Last Keeper: the stone of the square, the stair and the court, the temple on its mountain,
 the piers and the rock under everything, and a kit of stones the stage lays along the bridge (they fall when it falls).
 
-blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- <out.glb>
-uv run --no-project --with numpy python -I tools/pack.py <out.glb> public/vigil.glb
+blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- public/vigil.glb
+The export runs tools/pack.py, then npx -y @gltf-transform/cli@4.5.1 meshopt --level high --quantize-position 16.
 
 The guardian statue: from Tripo's rigged standing model the body that wakes (clip Kneel to begin from), from Tripo's
 kneeling statue the still copies that kneel on every plinth:
 blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- guardian <rigged.glb> <kneeling.glb> public/guardian.glb
+The guardian export is quantized, then runs tools/slim.py and npx -y @gltf-transform/cli@4.5.1 meshopt --level high.
+Its bone translations and scales are kept lossless so the giant's kneel stays within a millimetre.
 
 Every size comes from src/levels/vigil/land.js (copied below); test/vigil-world.test.js checks that they agree.
 Kit pieces stand on their own origin: floor stones hang from their top face, the rest stand on their foot.
 """
 import math
 import pathlib
+import subprocess
 import sys
 
 import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from finish_glb import CLI, finish_glb
+
 ARGS = sys.argv[sys.argv.index('--') + 1:]
 
 # ---------------------------------------------------------------- land.js
@@ -452,6 +457,7 @@ def build_place(out):
     print('IN THE WAY', len(bad), bad[:12])
     if bad:
         raise RuntimeError(f'{len(bad)} spots of walkable floor have stone over them')
+    finish_glb(out, animated=False, pack=True, position_bits=16)
 
 
 # ---------------------------------------------------------------- the guardian statue
@@ -707,6 +713,8 @@ def build_guardian(source, kneel_source, out):
                               export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=False,
                               export_animations=True, export_animation_mode='ACTIONS', export_skins=True, export_morph=False)
     print('TRIANGLES', {t.name: len(t.data.polygons) for t in stills + parts})
+    subprocess.run(f'{CLI} quantize "{out}" "{out}"', shell=True, check=True)
+    finish_glb(out, preserve_linear=True)
 
 
 def decimate(thing, faces):

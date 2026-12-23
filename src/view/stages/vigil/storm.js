@@ -40,8 +40,10 @@ export function makeStorm(cue, eye) {
   let next = 2.5, flash = -1, strength = 1;
   return {
     group,
-    update(frame, calm, camera, duel = false) {
-      next -= frame.real;
+    update(frame, calm, camera, duel = false, hold = false) {
+      // `hold`: the storm holds its breath (the sacrifice): no bolt and no flash.
+      next = hold ? Math.max(next, 1.5) : next - frame.real;
+      if (hold) flash = -1;
       if (next <= 0) {
         // Never faster than one in three seconds; with reduced motion softer and without the bolt.
         flash = 0;

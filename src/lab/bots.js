@@ -213,17 +213,6 @@ function fight(run, enemy, memory, style) {
 function follow(run, memory, style) {
   const { hero } = run, target = goalOf(run);
   if (!target) return {};
-  if (style === 'careful' && run.level === 'temple' && run.stepName === 'climb') {
-    if (memory.landings === undefined) {
-      memory.landings = 0;
-      memory.look = 180;
-    }
-    const landed = [-48, -92.5, -104].filter(z => hero.z <= z).length;
-    if (landed > memory.landings && !hero.air) {
-      memory.landings = landed;
-      memory.look = 108;
-    }
-  }
   if (style === 'clumsy' && memory.calls % 131 === 1 && draw(memory) < .48) memory.look = 18 + Math.floor(draw(memory) * 32);
   if (memory.look > 0) {
     memory.look--;
@@ -347,7 +336,9 @@ function player(style, walks, explorer = false) {
     }
     memory.calls++;
     let order = {};
-    if (run.status === 'play' && style !== 'idle') {
+    if (run.status === 'play' && style === 'idle' && walks) {
+      order = follow(run, memory, style);
+    } else if (run.status === 'play' && style !== 'idle') {
       const enemy = nearest(run, style === 'careful' || style === 'skilled');
       if (enemy) order = fight(run, enemy, memory, style);
       else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);

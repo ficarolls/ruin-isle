@@ -1,4 +1,6 @@
 import { readCheckpoint } from '../sim.js';
+import { FIRST } from './flow.js';
+import { isPrologue } from '../levels/index.js';
 import { newBook, readBook } from './book.js';
 import { newMap, readMap } from './map.js';
 import { LINES } from './words.js';
@@ -63,13 +65,15 @@ export function commitSave(storage, memory, { seen, checkpoint } = {}) {
 export function readResume(storage) {
   try {
     const level = storage.getItem(RESUME_KEY);
-    return level === 'temple' || level === 'meadow' || level === 'shore' ? level : null;
+    // Keep the stored word readable by the earlier build on rollback.
+    return level === 'temple' ? FIRST : level === 'meadow' || level === 'shore' ? level : null;
   } catch { return null; }
 }
 
 export function writeResume(storage, level) {
   try {
-    if (level === 'temple' || level === 'meadow' || level === 'shore') storage.setItem(RESUME_KEY, level);
+    if (isPrologue(level)) storage.setItem(RESUME_KEY, 'temple');
+    else if (level === 'meadow' || level === 'shore') storage.setItem(RESUME_KEY, level);
     else storage.removeItem(RESUME_KEY);
     return true;
   } catch { return false; }

@@ -5,6 +5,9 @@ const WALKED = 6, ROAMED = 24, RAN = 60, AGAIN = 240;       // metres, metres, t
 const KNEELS = 120;                                       // ticks
 const DONE = { move: 'move', strike: 'strike', jump: 'jump', run: 'run', roll: 'roll' };
 
+/** The King on his knees, waiting for the ending blow longer than two seconds. */
+const kneels = run => run.enemies.some(e => e.state === 'kneel' && e.stateTick > KNEELS);
+
 export function createLessons() {
   let done, walked, ranFor, misses, againUntil, stairs, shown, place;
   // The players' numbers count from the page's opening, across games.
@@ -20,7 +23,7 @@ export function createLessons() {
   reset();
 
   return {
-    /** A new game from the start of the prologue forgets what was taught; other runs keep it. */
+    /** A new game forgets what was taught: on the meadow the count starts when the player takes Tavi. */
     newGame: reset,
     /** Each event of a game step. */
     event(e, run) {
@@ -57,16 +60,12 @@ export function createLessons() {
     want({ state, run, scene, lessons }) {
       let name = '';
       if (run && state === 'prologue') {
-        const { stepName: step, hero, story } = run;
-        if (step === 'climb' && hero.z >= -97 && hero.z <= -91 && !done.has(DONE.jump)) name = 'jump';
-        else if (!done.has(DONE.move)) name = 'move';
-        else if (step === 'climb' && stairs && !done.has(DONE.run)) name = 'run';
-        else if (step === 'fight' && (story.slow || againUntil > run.tick)) name = 'roll';
-        else if (step === 'shadow' && againUntil > run.tick) name = 'roll';
-        // On its knees it waits for the ending blow: say so to one who does not strike.
-        else if (step === 'shadow' && run.enemies.some(e => e.state === 'kneel' && e.stateTick > KNEELS)) name = 'strike';
-        else if (step === 'fight' && story.taughtCast !== undefined && !done.has(DONE.strike)) name = 'strike';
-      } else if (run && state === 'playing' && !scene && run.stepName === 'grass' && lessons) {
+        // The prologue does not teach: how to walk until the player walks, the sword to one who leaves the King kneeling.
+        // The Dawn's own button is its hint (screens.power).
+        if (!done.has(DONE.move)) name = 'move';
+        else if (run.stepName === 'king' && kneels(run)) name = 'strike';
+      } else if (run && state === 'playing' && run.level === 'meadow' && (run.story?.slow || againUntil > run.tick)) name = 'roll';
+      else if (run && state === 'playing' && !scene && run.stepName === 'grass' && lessons) {
         if (!done.has(DONE.move)) name = 'move';
         else if (!done.has(DONE.strike)) name = 'strike';
         else if (walked > ROAMED) name = ['run', 'roll', 'jump'].find(n => !done.has(n)) ?? '';
