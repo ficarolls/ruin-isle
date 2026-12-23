@@ -13,7 +13,7 @@ import { LANTERN, kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
 import { makeStorm } from './storm.js';
 import { camera, heroPose, vigilShot } from './camera.js';
-import { easePillars, layStatues, makeFightCracks, makeRuin } from './state.js';
+import { closeStatues, easePillars, layStatues, makeFightCracks, makeRuin } from './state.js';
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
@@ -440,26 +440,36 @@ void main() {
       return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 2.8 * (g.size ?? 1);
     });
   }
-  let hidden = -1;
+  let hidden = new Set(), hiddenKey = '';
   function placeStatues(at, up, all = false, hero = null, moving = up) {
-    const hide = all || statueCover.value.w > .5 ? -1 : between(at, hero);
+    const hide = closeStatues(statues, at, guardianIndex);
+    const betweenIndex = all || statueCover.value.w > .5 ? -1 : between(at, hero);
+    if (betweenIndex >= 0) hide.add(betweenIndex);
+    const hideKey = [...hide].sort((a, b) => a - b).join();
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
-    if (up === woke && moving === bodyUp && at.distanceToSquared(laidAt) < 1 && all === allNear && hide === hidden) return;
+    if (up === woke && moving === bodyUp && at.distanceToSquared(laidAt) < 1 && all === allNear && hideKey === hiddenKey) return;
     laidAt.copy(at);
     allNear = all;
     // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
     // The sacrifice's eye stands south of the stub and looks north: the guardians further out on the bridge are behind it
     // and stay the cheap copies.
     // A computer draws the full sculpture out to the square's far rim; a phone keeps the light shape beyond 26 m.
-    const split = layStatues(statues, at, up, guardianIndex, kit.phone ? 26 : 48), every = [...split.near, ...split.far];
-    const keep = i => i !== hide;
-    const close = (all ? every.filter(i => statues[i].z < at.z + 4) : split.near).filter(keep), distant = (all ? every.filter(i => statues[i].z >= at.z + 4) : split.far).filter(keep);
-    const key = close.join() + (up ? '+' : '-') + (moving ? 'm' : 's') + (all ? '!' : '') + hide;
-    if (hide !== hidden) {
-      // Its bowl and fire go with it, and come back when the eye has passed.
-      if (hidden >= 0) { bowls.setMatrixAt(hidden, bowlMatrix(hidden, !(up && hidden === guardianIndex))); fires.values[hidden] = fires.values[glowAt + hidden] = 1; }
-      if (hide >= 0) { bowls.setMatrixAt(hide, ZERO); fires.values[hide] = fires.values[glowAt + hide] = 0; }
+    const split = layStatues(statues, at, up, guardianIndex, kit.phone ? 26 : 48, hide), every = [...split.near, ...split.far];
+    const close = all ? every.filter(i => statues[i].z < at.z + 4) : split.near;
+    const distant = all ? every.filter(i => statues[i].z >= at.z + 4) : split.far;
+    const key = close.join() + (up ? '+' : '-') + (moving ? 'm' : 's') + (all ? '!' : '') + hideKey;
+    if (hideKey !== hiddenKey) {
+      // Hide each whole nearby sculpture, its bowl, flame and glow before the eye reaches it.
+      for (const i of hidden) if (!hide.has(i)) {
+        bowls.setMatrixAt(i, bowlMatrix(i, true));
+        fires.values[i] = fires.values[glowAt + i] = 1;
+      }
+      for (const i of hide) if (!hidden.has(i)) {
+        bowls.setMatrixAt(i, ZERO);
+        fires.values[i] = fires.values[glowAt + i] = 0;
+      }
       hidden = hide;
+      hiddenKey = hideKey;
       bowls.instanceMatrix.needsUpdate = true;
       bowls.computeBoundingSphere();
     }
@@ -605,7 +615,7 @@ void main() {
         set(beaconAt + i, shown.pillars[i]);
       }
       flare = Math.max(0, flare - dt / 1.6);
-      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex) && i !== hidden) set(glowAt + i, 1 + flare * 2);
+      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex) && !hidden.has(i)) set(glowAt + i, 1 + flare * 2);
       if (moved) fires.changed();
       storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus', run.stepName === 'fall');
       // The nearest fires light the stone round the hero: distances once, then an insertion sort by hand (no garbage).
@@ -619,7 +629,7 @@ void main() {
       for (let i = 0; i < LAMPS; i++) {
         const s = sources[order[i]], flicker = .88 + .12 * Math.sin(frame.time * (7 + i) + i * 1.7) * Math.sin(frame.time * 3.1 + i);
         const tremble = frame.calm ? 0 : Math.max(0, 1 - (run.tick - strideAt) / 18) * Math.sin(frame.time * 32);
-        const out = s.statue === guardianIndex && woke && life[guardianIndex] <= .01;
+        const out = hidden.has(s.statue) || s.statue === guardianIndex && woke && life[guardianIndex] <= .01;
         lamps.uLamps.value[i].set(s.x, out ? -999 : s.y, s.z, s.reach * (flicker + .12 * tremble) * (s.statue !== undefined ? 1 + flare * .6 : 1));
       }
       // While the Keeper climbs to him the door is dark and the bowls gutter; then his fire closes the stair.
@@ -632,7 +642,7 @@ void main() {
         // The door stands dark, but a red-gold light falls from it down the court toward the Keeper, breathing with him.
         lamps.uDoorLight.value = .34 + .06 * Math.sin(frame.time * 1.7);
         halo.uniforms.uPower.value = .05;
-        for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, .3 + .18 * Math.sin(frame.time * (3.1 + i * .37) + i));
+        for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex) && !hidden.has(i)) set(glowAt + i, .3 + .18 * Math.sin(frame.time * (3.1 + i * .37) + i));
         if (moved) fires.changed();
       }
       wall.forEach((f, i) => {

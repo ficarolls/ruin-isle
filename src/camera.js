@@ -44,6 +44,7 @@ export function createCamera() {
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
       blend.king = blend.guardian = 0;
+      blend.guardianPull = undefined;
       shot.on = 0;
       shot.free = false;
     },
@@ -168,7 +169,7 @@ export function createCamera() {
         place.followTarget?.(run, heroAt, target);
         blend.king = ease(blend.king, target.king, 6, dt);
         blend.guardian = ease(blend.guardian, target.guardian, 6, dt);
-        lens = place.follow(run, yaw, camera.position, look, portrait, lens, heroAt, blend, camera.aspect);
+        lens = place.follow(run, yaw, camera.position, look, portrait, lens, heroAt, blend, camera.aspect, dt);
         // The stage's target is still subject to walls, floor and the parapet.
         offset.subVectors(camera.position, pivot);
         const distance = offset.length(), horizontal = Math.hypot(offset.x, offset.z);

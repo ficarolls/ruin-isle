@@ -1510,6 +1510,34 @@ test('a shattered bowl cannot reappear as nearby statues change', async () => {
     stage.update(run, frame);
     assert.equal(bowl.visible, false);
   }
+  // The whole nearby rim statue disappears from both instanced batches, including its bowl and fire.
+  const rimIndex = STATUES.length - 1, rim = STATUES[rimIndex];
+  const sculptures = stage.group.children.filter(o => o.isInstancedMesh && o.material.userData.uniforms?.uStatueCover);
+  const bowls = stage.group.children.find(o => o.isInstancedMesh && o.geometry === bowl.geometry);
+  const fire = stage.group.children.find(o => o.geometry?.getAttribute('aFire'));
+  assert.equal(sculptures.length, 2);
+  assert.ok(bowls && fire);
+  const matrix = new THREE.Matrix4(), at = new THREE.Vector3();
+  const shown = () => sculptures.some(mesh => {
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      at.setFromMatrixPosition(matrix);
+      if (Math.hypot(at.x - rim.x, at.z - rim.z) < .01) return true;
+    }
+    return false;
+  });
+  const life = fire.geometry.getAttribute('aLife');
+  const glowIndex = STATUES.length + 1 + BRAZIERS.length + PILLARS.length + rimIndex;
+  for (const near of [true, false]) {
+    frame.camera.position.set(near ? rim.x : 0, 4, near ? rim.z : 0);
+    stage.update(run, frame);
+    assert.equal(shown(), !near);
+    bowls.getMatrixAt(rimIndex, matrix);
+    assert.equal(at.setFromMatrixScale(matrix).length() > 0, !near);
+    assert.equal(life.getX(rimIndex) > 0, !near);
+    assert.equal(life.getX(glowIndex) > 0, !near);
+    assert.equal(bowl.visible, false);
+  }
   stage.dispose();
 });
 
