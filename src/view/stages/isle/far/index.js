@@ -152,6 +152,8 @@ void main() {
       // What is lit at a start is lit already: its spans stand.
       reset(run) { const lit = run.lit?.length ?? 0; bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.mesh.count = Math.round(b.grown * STONES); }); },
       update(run, { camera, dt: frameDt }) {
+        // A memory is the past: no storm, no bitten moon, no bridge over it.
+        group.visible = run.part !== 'terrace';
         // The moon and the smoke turn to face the eye; the storm calms as the fires are lit (the last one ends it).
         storm.moon.lookAt(camera.position);
         smoke.rotation.y = Math.atan2(camera.position.x - smoke.position.x, camera.position.z - smoke.position.z);

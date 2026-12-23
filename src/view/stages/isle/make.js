@@ -72,13 +72,15 @@ async function fetchGrid(name, renderer) {
  *   load(kit), show(full, on), drop(full)   its full picture, streamed in when the hero comes near; without them a
  *                            grid texture `isle-<name>.png` dresses its plain shapes
  *   shots, vista             the lab's look, and where the eye stands back
+ *   bodies, body(run)        other models the hero may wear (view.js), and which one this part wants now
  */
 export function makeIsleStage(isle, parts, { files = [], foes = {}, hours = null } = {}) {
   const camera = eyeFor(isle, parts);
   const all = [...new Set([...files, ...parts.flatMap(view => view.files ?? [])])];
   const pool = { ...foes };
   for (const view of parts) for (const [type, n] of Object.entries(view.foes ?? {})) pool[type] = Math.max(pool[type] ?? 0, n);
-  return { files: all, foes: pool, build: (kit, stageFiles, breathe) => build(isle, parts, camera, hours, kit, stageFiles, breathe) };
+  const bodies = [...new Set(parts.flatMap(view => view.bodies ?? []))];
+  return { files: all, foes: pool, bodies, build: (kit, stageFiles, breathe) => build(isle, parts, camera, hours, kit, stageFiles, breathe) };
 }
 
 async function build(isle, parts, camera, hours, kit, files, breathe) {
@@ -247,7 +249,8 @@ void main() {
   }
 
   function liveFrom(run, dt) {
-    ash.set(hours ? 1 : 0, 0, 0, 0);
+    // A memory is the past, before the sickness: nothing there is ash.
+    ash.set(hours && !parts.some(view => view.past?.(run)) ? 1 : 0, 0, 0, 0);
     let i = 0;
     for (const view of fired) {
       if (i >= LIVE) break;
@@ -281,6 +284,7 @@ void main() {
         hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))],
       moodBlend: 5.5
     } : {}),
+    bodyOf: run => parts.reduce((own, view) => own ?? view.body?.(run) ?? null, null),
     /** The parts' own shots of their films (view.js calls this each frame). */
     shot(run, rig, at, real, calm) {
       for (const view of parts) view.shot?.(run, rig, at, real, calm, shown?.part === view.name ? shown.own : null);

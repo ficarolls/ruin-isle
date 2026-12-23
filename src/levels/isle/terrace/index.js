@@ -5,7 +5,8 @@ import { doors } from '../make.js';
 import { FLOOR } from '../meadow/land.js';
 
 export const TERRACE = { x: 330, z: 330, y: 240, r: 9 };
-const ORRIN = { x: TERRACE.x, z: TERRACE.z - 3.4 };
+// A little to the side of the hero's line, so the eye behind him sees them both.
+const ORRIN = { x: TERRACE.x + 1.6, z: TERRACE.z - 3.4 };
 const SKIP = 60, ENOUGH = 2, AFTER = 150;
 
 /** Its land: the round floor, a low balustrade round it, nothing beyond (it stands in the sky). */

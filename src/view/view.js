@@ -14,6 +14,9 @@ import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from 
 // Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
 const COMMON = ['kit'];
 const heroFile = name => STAGES[name].hero ?? 'hero';
+// A stage may also carry other bodies for the hero (`bodies: ['keeper']`) and say per run which one is shown
+// (`bodyOf(run)`): the isle's memories are played as young Halden.
+const bodyFiles = name => STAGES[name].bodies ?? [];
 
 function textures(material, add) {
   for (const value of Object.values(material)) if (value?.isTexture) add(value);
@@ -103,7 +106,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   Object.assign(sun.shadow.camera, { near: 1, far: 150 });
   scene.add(sun, sun.target, effects.group);
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
-  let stage, hero, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
+  let stage, hero, bodies = {}, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
   const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
   let memory = { shadows: 0, textures: 0, buffers: 0 };
@@ -171,7 +174,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   }
 
   async function fetchStage(name, progress) {
-    const names = [heroFile(name), ...COMMON, ...STAGES[name].files], files = names.map(asset);
+    const names = [...new Set([heroFile(name), ...bodyFiles(name), ...COMMON, ...STAGES[name].files])], files = names.map(asset);
     let last = 0;
     const report = () => {
       const totals = files.every(f => f.total > 0);
@@ -195,7 +198,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   function drop(name) {
     if (!stage || stage.name !== name) return;
-    scene.remove(stage.group, foes.group, hero.group, hero.world);
+    scene.remove(stage.group, foes.group);
+    for (const body of Object.values(bodies)) scene.remove(body.group, body.world);
     effects.place(null);
     effects.reset();
     shared.uWorld.value = defaultWorld;
@@ -212,13 +216,25 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     renderer.renderLists.dispose();
     if (show) rig.place(null);
     stage = hero = foes = roots = uploaded = null;
+    bodies = {};
     lastRun = null;
     costs = [];
     memory = { shadows: 0, textures: 0, buffers: 0 };
     show = false;
   }
 
-  function clearBodies() { foes.reset(); effects.reset(); hero.reset(); }
+  function clearBodies() { foes.reset(); effects.reset(); for (const body of Object.values(bodies)) body.reset(); }
+
+  /** The body the run wants shown: the stage's own hero, or another it carries; the rest are hidden. */
+  function chooseBody(run) {
+    const want = bodies[stage.bodyOf?.(run)] ?? bodies.main;
+    if (want === hero) return;
+    hero.group.visible = hero.world.visible = false;
+    hero = want;
+    hero.group.visible = hero.world.visible = true;
+    rig.body?.(hero.height);
+    effects.body(hero.height);
+  }
 
   async function load(name, progress) {
     let last = 0;
@@ -234,7 +250,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     const files = {};
     // A stage owns its depth variants so the renderer can release them with the other programs.
     const depth = new THREE.MeshDepthMaterial();
-    let nextStage, nextHero, nextFoes;
+    let nextStage, nextHero, nextFoes, nextBodies = {};
     try {
       for (const [file, data] of Object.entries(bytes)) {
         files[file] = await loader.parseAsync(data, './');
@@ -247,9 +263,14 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
       nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects);
+      nextBodies = { main: nextHero };
+      for (const file of bodyFiles(name)) {
+        nextBodies[file] = await makeHero(files[file], parts.h_blade, nextStage.ground, breathe, effects);
+        nextBodies[file].group.visible = nextBodies[file].world.visible = false;
+      }
       nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue }, breathe);
     } catch (error) {
-      const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
+      const built = [nextStage?.group, ...Object.values(nextBodies).flatMap(b => [b.group, b.world]), nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
       nextStage?.dispose();
       depth.dispose();
@@ -259,18 +280,20 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
     stage = nextStage;
     hero = nextHero;
+    bodies = nextBodies;
     foes = nextFoes;
-    for (const root of [stage.group, hero.group, hero.world, foes.group, effects.group]) root.traverse(o => {
+    const bodyRoots = Object.values(bodies).flatMap(b => [b.group, b.world]);
+    for (const root of [stage.group, ...bodyRoots, foes.group, effects.group]) root.traverse(o => {
       if (o.isMesh && o.castShadow) o.customDepthMaterial ??= depth;
     });
-    roots = [stage.group, hero.group, hero.world, foes.group, ...Object.values(files).map(f => f.scene)];
+    roots = [stage.group, ...bodyRoots, foes.group, ...Object.values(files).map(f => f.scene)];
     reach = stage.reach ?? 30;
     // A stage under a low sun asks for more bias: light that grazes the land draws stripes of its own shadow.
     sun.shadow.bias = stage.shadowBias?.[0] ?? -.0006;
     sun.shadow.normalBias = stage.shadowBias?.[1] ?? .035;
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
     sun.shadow.camera.updateProjectionMatrix();
-    scene.add(stage.group, hero.group, hero.world, foes.group);
+    scene.add(stage.group, ...bodyRoots, foes.group);
     effects.place(stage);
     mood.set(stage.mood, 0);
     report(.8);
@@ -309,6 +332,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
+    chooseBody(run);
     hero.update(run, at.x, at.y, at.z, dt, real, mix);
     foes.update(run, mix, dt, real, camera);
     const side = Math.sqrt(scale);
