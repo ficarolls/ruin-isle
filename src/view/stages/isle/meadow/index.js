@@ -2,6 +2,7 @@
 import { meadowField } from './plain.js';
 import { buildMeadow } from './full/index.js';
 import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
+import { rampAt } from '../../../../levels/isle/meadow/crag.js';
 import { FILM } from '../../../../levels/isle/meadow/script.js';
 import { filmToRig } from './film.js';
 
@@ -48,6 +49,18 @@ export const meadowView = {
     if (Math.hypot(h.x - TOWER.x, h.z - TOWER.z) < TOWER.r + .6 && h.y > TOWER.y - 1) return { aim: Math.PI };
     if (Math.hypot(h.x - CRAG.x, h.z - CRAG.z) < CRAG.flat + 1 && h.y > CRAG.top - 1) return { aim: Math.PI };
     return null;
+  },
+  /**
+   * On the rock's narrow ways the eye stays behind him along the way, the way he walks it, and swings by itself no
+   * more: only the player's hand turns it (src/camera.js `steady`).
+   */
+  way(run) {
+    const h = run.hero;
+    if (run.part !== 'meadow' || h.cloak > 0) return null;
+    const w = rampAt(h.x, h.z);
+    if (!w || w.half - w.gap < 0) return null;
+    const sign = h.fx * w.tx + h.fz * w.tz >= 0 ? 1 : -1;
+    return { aim: Math.atan2(w.tx * sign, w.tz * sign) };
   },
   // The lab's look: over the meadow from the start, the court from its gate, the crag and the gorge.
   shots: [

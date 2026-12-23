@@ -99,13 +99,15 @@ FOLK = {
     'goatBleat': (-25, .2, [(581240, .2, .75, 1.0, 0, 0)]),
     'goatButt': (-23, .15, [(799644, 57.9, .45, 1.0, 0, 0)]),
     'bell': (-27, 1.0, [(553299, 4.9, 1.1, 1.0, 0, 0)]),
+    # The goat's own small bell as it lowers its head: the Hearth's bell, cut short and an octave and more up.
+    'goatBell': (-29, .15, [(553299, 4.9, .55, 2.3, 0, 0), (553299, 4.9, .55, 2.3, -5, .16)]),
     'gulls': (-29, .15, [(263786, 0, .4, 1.0, 0, 0), (263786, 0, .4, .9, -3, .38), (263786, 0, .4, 1.1, -7, .42)]),
     'nibWave': (-33, .2, [(435290, 20.6, .6, 1.0, 0, 0)]),
     'nibGone': (-32, .4, [(521052, 2.0, .55, .8, 0, 0)]),
     # The film of the first fire: a breath of flame, the column taking (a deep drum under the bell), the wave's wind.
     'fireBreath': (-28, .4, [(260555, .05, .8, 1.0, 0, 0)]),
     'fireTake': (-22, 1.0, [(876700, 32.86, .95, 1.0, 0, 0), (553299, 4.9, .95, 1.0, -6, .05)]),
-    'waveWind': (-27, .8, [(109485, 64.6, .95, 1.0, 0, 0)]),
+    'waveWind': (-27, .5, [(109485, 64.6, .65, 1.0, 0, 0)]),
 }
 # The speakers' voices under their words (story.md: no voice acting), in the same form as SHADOW. A take is one
 # wordless sound of .3-.5 s; the game plays one of them, never the one just heard, under each line.

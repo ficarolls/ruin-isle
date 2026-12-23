@@ -342,6 +342,8 @@ export const RECIPES = {
   waveWind: effect(2, function* (_, s) { s.hush(700, 1200, .6, 0, .06, .5, .006); yield; s.hush(400, 2200, .6, 0, .16, 1.95, .4); yield; s.hush(2600, 900, .9, .3, .07, 1.6, .5); }, 16000),
   // The sleeping Hearth's bell in the wind: no hand rings it, the wind knocks its clapper once, softly.
   bell: low(3.6, function* (_, s) { yield* s.ring(311, 0, .14, 3.5, [1, 2.4, 3.01, 4.2, 5.43]); }),
+  // The goat's small bell as it lowers its head, twice: the warning before its butt.
+  goatBell: effect(.36, function* (_, s) { yield* s.ring(1450, 0, .06, .2, [1, 2.4, 3.01]); yield* s.ring(1450, .16, .04, .2, [1, 2.4, 3.01]); }),
   // Gulls over the shore: three calls falling away.
   gulls: effect(1.6, function* (_, s) {
     for (const [at, hz, g] of [[0, 1850, .12], [.32, 1720, .1], [.95, 1900, .08]]) {
@@ -684,7 +686,7 @@ export const SOUNDS = {
   // his going; the goat's bleat and butt. The Hearth's bell in the wind and gulls come from the pictures (cues).
   hive: sound(e => e.state === 'calm' ? noSound : e.state === 'dropped' ? 'bees' : 'hive', 2),
   nib: sound(e => e.state === 'gone' ? 'nibGone' : 'nibWave', 1),
-  goat: sound(e => e.state === 'butt' ? 'goatButt' : 'goatBleat', 2),
+  goat: sound(e => e.state === 'butt' ? 'goatButt' : e.state === 'tell' ? 'goatBell' : 'goatBleat', 2),
   bell: fixed('bell', 1), gulls: fixed('gulls', 1),
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   title: null, // The game's name on the first flight: the wind and the open cloak already speak there.

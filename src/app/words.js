@@ -44,6 +44,8 @@ export const LINES = {
   watcherAsleep: story('TAVI', 'He was never angry. He was asleep.'),
   // He sweeps the fallen wall off the ledge: the way up to the bowl.
   heapUp: story('FLICK', 'He cleared the way. Up there, to the old fire.'),
+  // The goat on the rock's ramps lowers its head, the first time.
+  goatHead: story('FLICK', 'It\'s lowering its head. Why is it lowering its head?'),
   // 3. The first fire.
   bowlOut: story('FLICK', 'What if I go out?', ['bowlGet']),
   bowlGet: story('TAVI', 'Then I\'ll go get you.', ['bowlWhile']),
@@ -279,7 +281,7 @@ export const MOOD_OF = {
   lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
-  temple: 'idle', heapUp: 'proud', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad'
+  temple: 'idle', heapUp: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad'
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';

@@ -7,7 +7,8 @@ import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../..
 import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
-import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SWEEP } from './land.js';
+import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SWEEP, land } from './land.js';
+import { rampAt } from './crag.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
 
@@ -233,7 +234,25 @@ function onChoose(run, id, events, chest) {
   }
 }
 
+// On a narrow way the hero keeps a hand's breadth from the edge while he walks along it: a soft pull, never a wall,
+// off as soon as the stick points out of the way.
+export const EDGE = { keep: .3, along: .85, out: .2, pull: 1.2 };
+function keepOnWay(run) {
+  const h = run.hero;
+  if (h.air || h.state !== 'move' || h.cloak > 0) return;
+  const way = rampAt(h.x, h.z), speed = Math.hypot(h.vx ?? 0, h.vz ?? 0);
+  if (!way || speed < .5) return;
+  const vx = h.vx / speed, vz = h.vz / speed, room = way.half - way.gap;
+  if (room >= EDGE.keep || Math.abs(vx * way.tx + vz * way.tz) < EDGE.along || vx * way.nx + vz * way.nz > EDGE.out) return;
+  // Only where the edge falls away: beside a stack's wall or its top there is nothing to keep from.
+  const beyond = land(h.x + way.nx * (room + .25), h.z + way.nz * (room + .25));
+  if (beyond !== null && beyond > h.y - .5) return;
+  const push = Math.min(EDGE.keep - room, EDGE.pull / 60);
+  script.level.slide(h, -way.nx * push, -way.nz * push, run.tuning.hero.radius, run.gates, run.solids);
+}
+
 function update(run, events) {
+  keepOnWay(run);
   const { mirrorTick, chestTick } = run.story;
   const turned = events.find(e => e.type === 'mirror')?.name;
   for (const key of Object.keys(mirrorTick)) if (key !== turned) mirrorTick[key]++;

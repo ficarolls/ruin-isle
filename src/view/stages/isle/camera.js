@@ -27,7 +27,7 @@ export function eyeFor(level, views = []) {
     return far;
   }
 
-  const frame = { wide: 0, foe: null, vista: 0, aim: null };
+  const frame = { wide: 0, foe: null, vista: 0, aim: null, steady: false, aimRate: undefined };
   return {
     pitch: 18 * Math.PI / 180, length: 7.6, lens: 48, portrait: { length: 10.5, lens: 58 },
     surface: .4,
@@ -38,6 +38,11 @@ export function eyeFor(level, views = []) {
       for (const view of views) if ((seen = view.vista?.(run))) break;
       frame.vista = seen ? 1 : 0;
       frame.aim = seen ? seen.aim : null;
+      // A narrow way (the rock's ramps): the eye along it, no swing of its own.
+      let way = null;
+      if (!seen) for (const view of views) if ((way = view.way?.(run))) break;
+      frame.steady = !!way;
+      if (way) { frame.aim = way.aim; frame.aimRate = 1.6; } else frame.aimRate = undefined;
       // A guardian in his fight (the Stone Watcher): the eye keeps him in the picture, slowly, as the old bosses.
       frame.foe = run.enemies.find(e => e.guardian && !['sleep', 'awake'].includes(e.state)) ?? null;
       return frame;

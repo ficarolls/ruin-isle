@@ -16,7 +16,8 @@ export const FOLK_TUNING = {
   greet: 5, take: 1.3, give: 2.4,
   // Slower than a running hero: one who runs at once is stung once, one who stands is stung three times.
   bees: { ticks: 5 * 60, every: 100, speed: 4.2, reach: 1.6 },
-  goat: { speed: 1.25, rest: 180, near: 1.35, tell: 34, reach: 1.7, quick: 14 },
+  // Its warning: the head goes down, a hoof scrapes twice, its bell rings (.9 s); struck, it answers quicker.
+  goat: { speed: 1.25, rest: 180, near: 1.35, tell: 54, reach: 1.7, quick: 20 },
   nib: { wave: 4.5 }
 };
 
@@ -193,6 +194,8 @@ function goatStep(run, events, level) {
     goat.tell = goat.angry ? t.quick : t.tell;
     goat.angry = false;
     events.push({ type: 'goat', state: 'tell', ...position(at) });
+    // The first time, Flick sees it coming.
+    if (!run.story.goatTold) { run.story.goatTold = true; events.push({ type: 'say', line: 'goatHead', always: true }); }
     return;
   }
   if (goat.wait) { goat.wait--; return; }

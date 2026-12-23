@@ -45,8 +45,8 @@ export const POOL = { x: -35.6, z: -28.8, r: 2.4, y: .55, water: .95 };
 export const FALL = { x: -38.4, z: -30.4, top: 31, width: 1.9 };
 export const GROTTO = { x: -38.6, z: -30.7, y: 1.2, r: 1.2 };
 
-/** A ramp: points [x, z, y] along it, its half width. */
-const ramp = (points, half = .95) => ({ points, half });
+/** A ramp: points [x, z, y] along it, its half width (2.7 m across: 2 m for the feet, a hand's breadth at each edge). */
+const ramp = (points, half = 1.35) => ({ points, half });
 const round = (s, from, to, r, y0, y1, n = 14) => Array.from({ length: n + 1 }, (_, i) => {
   const a = mix(from, to, i / n);
   return [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, mix(y0, y1, i / n)];
@@ -62,7 +62,7 @@ export const RAMPS = [
   // The step over the crack from the low stack's top, then round the south stack's east, south and west to its top.
   ramp([into(LOW, 2.6, LOW.top), ...round(SOUTH, -.75, 3.35, 6.6, LOW.top, SOUTH.top, 16), into(SOUTH, 3.35, SOUTH.top)]),
   // The bridge of rock from the south stack's top over the sea to the west stack, then round its south, west, north.
-  ramp([into(SOUTH, 3.75, SOUTH.top), [-48.2, -13.6, SOUTH.top], [-50.8, -16.4, SOUTH.top], [-52.6, -18.8, SOUTH.top]], 1),
+  ramp([into(SOUTH, 3.75, SOUTH.top), [-48.2, -13.6, SOUTH.top], [-50.8, -16.4, SOUTH.top], [-52.6, -18.8, SOUTH.top]], 1.35),
   ramp([...round(WEST, 1.12, 4.85, 6.3, SOUTH.top, WEST.top, 16), into(WEST, 4.85, WEST.top)]),
   // Off the west stack's north-east onto the high stack's west face, round its north to its top in the east.
   ramp([into(WEST, 5.6, WEST.top), ...round(HIGH, 2.9, 5.95, 8.15, WEST.top, HIGH.top, 18), into(HIGH, 5.95, HIGH.top)])
@@ -78,6 +78,24 @@ function along(points, x, z) {
     if (far < gap) { gap = far; y = mix(ay, by, t); }
   }
   return { gap, y };
+}
+
+/**
+ * The narrow way under (x, z): the ramp it is on, how far from its middle line, the unit way along it (tx, tz, rising
+ * with the points) and the unit way out from its middle (nx, nz). Null off every ramp.
+ */
+export function rampAt(x, z) {
+  if (!nearCrag(x, z)) return null;
+  let best = null;
+  for (const r of RAMPS) for (let i = 1; i < r.points.length; i++) {
+    const [ax, az] = r.points[i - 1], [bx, bz] = r.points[i], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (l * l), 0, 1);
+    const ox = x - ax - dx * t, oz = z - az - dz * t, gap = Math.hypot(ox, oz);
+    if (gap >= r.half || best && gap >= best.gap) continue;
+    const tx = dx / l, tz = dz / l, side = ox * -tz + oz * tx >= 0 ? 1 : -1;
+    best = { ramp: r, half: r.half, gap, tx, tz, nx: -tz * side, nz: tx * side };
+  }
+  return best;
 }
 
 /** Whether a point is near the crag at all: the land asks only there. */

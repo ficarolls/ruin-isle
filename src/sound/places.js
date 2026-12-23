@@ -27,7 +27,7 @@ export const PLACES = {
     'chest', 'waveClear', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'strikeBlob', 'strikeRaider', 'strikeTusker',
     'hitBlob', 'hitRaider', 'wake', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
     // Its folk, the Hearth's bell in the wind and the gulls.
-    'bees', 'hive', 'goatBleat', 'goatButt', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind']
+    'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind']
 };
 // The lab's yard plays with the isle's sounds.
 PLACES.yard = PLACES.isle;

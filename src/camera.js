@@ -60,7 +60,7 @@ export function createCamera() {
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
-      const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false } = place.frame(run, calm);
+      const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false, steady = false } = place.frame(run, calm);
       clock += dt;
       hand = Math.max(0, hand - dt);
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
@@ -89,7 +89,8 @@ export function createCamera() {
       if (!hand) {
         // Swings behind your run, most when you run across the picture, not at all when you run at it.
         const pace = Math.hypot(h.vx, h.vz);
-        if (pace > 1 && h.state === 'move') {
+        // A place's narrow way (`steady`): the eye keeps along it and does not swing behind each step.
+        if (pace > 1 && h.state === 'move' && !steady) {
           const side = wrap(Math.atan2(h.vx, h.vz) - yaw);
           yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95 + glide * .9) * Math.min(1, pace / 5.5));
         }
@@ -111,7 +112,7 @@ export function createCamera() {
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
       const climb = back < length * Math.cos(pitch) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
-      if (back < length * .75 && !hand && wide) {
+      if (back < length * .75 && !hand && wide && !steady) {
         // Still tight: swing to the side where there is more room.
         const left = place.room(pivot.x, pivot.z, -Math.sin(yaw + .5), -Math.cos(yaw + .5), length + .4, run);
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);

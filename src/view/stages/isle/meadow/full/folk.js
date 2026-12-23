@@ -125,13 +125,15 @@ export function makeFolk(kit, files) {
   if (granny) { granny.group.position.set(GRANNY.x, GRANNY.y, GRANNY.z); granny.group.rotation.y = Math.atan2(GRANNY.fx, GRANNY.fz); group.add(granny.group); }
   if (nib) { nib.group.position.set(NIB.x, ground(NIB.x, NIB.z) ?? 4.7, NIB.z); group.add(nib.group); }
   if (goat) group.add(goat.group);
-  let waveAt = -1, buttAt = -1, last = null, gone = 0;
+  let waveAt = -1, buttAt = -1, scrapeAt = -1, last = null, gone = 0;
 
   return {
     group,
     event(e) {
       if (e.type === 'nib' && e.state === 'wave') waveAt = 0;
-      if (e.type === 'goat' && (e.state === 'tell' || e.state === 'butt')) buttAt = 0;
+      // Its warning: head down, a hoof scraping twice; then the butt.
+      if (e.type === 'goat' && e.state === 'tell') { scrapeAt = 0; buttAt = -1; }
+      if (e.type === 'goat' && e.state === 'butt') { buttAt = 0; scrapeAt = -1; }
     },
     update(run, { dt, time }) {
       const story = run.story, folk = run.friends ?? {}, hero = run.hero;
@@ -178,6 +180,7 @@ export function makeFolk(kit, files) {
         const moving = last !== null && Math.abs(g.s - last) > 1e-4;
         last = g.s;
         if (buttAt >= 0) { buttAt += dt; goat.play('Butt', 1.2, true); if (buttAt > 1.1) buttAt = -1; }
+        else if (scrapeAt >= 0) { scrapeAt += dt; goat.play('Graze', 2.4); if (scrapeAt > 1.2) scrapeAt = -1; }
         else goat.play(moving ? 'Trot' : g.wait ? 'Graze' : 'Look', moving ? .8 : 1);
         goat.update(dt);
       }

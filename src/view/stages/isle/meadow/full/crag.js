@@ -275,6 +275,9 @@ function makeHeap(stoneMaterial) {
  * The fire bowl on the high stack's north rim: a broad stone bowl on a step, cold and ashen until Flick goes in;
  * then a column of gold fire stands in it and warm air rises from it (the way of the first flight).
  */
+// The cold bowl's thread of smoke: its height over the bowl and how far it leans down the wind at its top.
+const SMOKE_TALL = 34, SMOKE_LEAN = 10;
+
 export function makeBowl(stoneMaterial, kit) {
   const group = new THREE.Group();
   const profile = [[0, 0], [1.25, 0], [1.4, .35], [1.1, .6], [1.25, .75], [2.1, 1.25], [2.25, 1.5], [2.0, 1.55], [1.6, 1.25], [0, 1.15]]
@@ -325,16 +328,64 @@ void main() {
   }));
   fire.renderOrder = 3;
   group.add(fire);
+  // The cold bowl's thread: one thin line of pale smoke leaning in the wind, with a rare gold spark climbing it, seen
+  // from the court, the meadow and every rest of the way up. The way to the fire; it goes when the fire burns.
+  const smokeUniforms = { uTime: kit.shared.uTime, uSmoke: { value: 1 } };
+  // One strip that always turns to the eye round its upright: a column of smoke, never a flat card seen edge on.
+  const smoke = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 48).translate(0, .5, 0), new THREE.ShaderMaterial({
+    uniforms: smokeUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+uniform float uTime; varying vec2 vUv; varying float vUp;
+void main() {
+  vUv = uv; vUp = uv.y;
+  float up = vUp;
+  // Its spine: up over the bowl, leaning down the wind as it climbs, wavering slowly.
+  vec3 spine = vec3(up * up * ${SMOKE_LEAN.toFixed(1)} + sin(uTime * .45 + up * 6.) * .7 * up,
+    1.2 + up * ${SMOKE_TALL.toFixed(1)}, sin(uTime * .35 + up * 4.5 + 1.3) * .6 * up);
+  // Thin at the bowl, spreading as it rises.
+  float wide = .5 + up * 3.2;
+  vec4 at = modelMatrix * vec4(spine, 1.);
+  vec3 toEye = cameraPosition - at.xyz; toEye.y = 0.;
+  vec3 side = normalize(cross(vec3(0., 1., 0.), normalize(toEye + vec3(1e-4, 0., 0.))));
+  at.xyz += side * position.x * wide;
+  gl_Position = projectionMatrix * viewMatrix * at;
+}`,
+    fragmentShader: /* glsl */`
+uniform float uTime, uSmoke; varying vec2 vUv; varying float vUp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  float across = abs(vUv.x - .5) * 2.;
+  // Puffs that climb and come apart: soft at its sides, broken up more the higher it goes.
+  float puff = n(vec2(vUv.x * 2.5, vUp * 9. - uTime * .35)) * .6 + n(vec2(vUv.x * 6., vUp * 22. - uTime * .8)) * .4;
+  float body = smoothstep(1., .1, across + (puff - .5) * (.5 + vUp)) * smoothstep(0., .05, vUp) * (1. - smoothstep(.6, 1., vUp));
+  body *= .55 + .45 * puff;
+  vec3 c = vec3(.84, .81, .88);
+  // A gold spark now and then, climbing the thread: one at a time, about every six seconds.
+  float cycle = fract(uTime / 6.3), at = cycle * .7 + .02;
+  float spark = smoothstep(.012, 0., abs(vUp - at)) * smoothstep(.12, 0., across) * step(cycle, .5) * (1. - cycle * 2.);
+  c = mix(c, vec3(2.2, 1.45, .45), spark);
+  gl_FragColor = vec4(c, max(body * .4, spark) * uSmoke);
+}`
+  }));
+  smoke.renderOrder = 3;
+  smoke.frustumCulled = false;
+  group.add(smoke);
   group.position.set(BOWL.x, BOWL.y, BOWL.z);
   let lit = 0;
   return {
     group,
-    reset(run) { lit = run.lit?.includes('meadow') ? 1 : 0; fireUniforms.uLit.value = lit; },
+    reset(run) {
+      lit = run.lit?.includes('meadow') ? 1 : 0; fireUniforms.uLit.value = lit;
+      smokeUniforms.uSmoke.value = 1 - lit; smoke.visible = !lit;
+    },
     update(run, { dt }) {
       // Flick's jump: the fire takes two seconds after he goes in, and grows over two more.
       const want = run.lit?.includes('meadow') ? 1 : 0;
       lit += Math.sign(want - lit) * Math.min(Math.abs(want - lit), (dt || 0) / 2);
       fireUniforms.uLit.value = lit;
+      smokeUniforms.uSmoke.value = 1 - Math.min(1, lit * 3);
+      smoke.visible = smokeUniforms.uSmoke.value > .01;
       if (lit > .05) kit.shared.uFire.value.set(BOWL.x, BOWL.y + 2, BOWL.z, lit * 1.2);
     }
   };

@@ -372,3 +372,27 @@ test('the Watcher rises before his first blow: none while the drawn spear holds 
   for (let t = 0; t < 400 && first === null; t++) if (step(run, {}).some(ev => ev.type === 'tell')) first = t;
   assert.ok(first !== null && first >= 100, `first blow at tick ${first}`);
 });
+
+test('the rock\'s narrow ways are 2.7 m across, and walking along one keeps a hand\'s breadth from its edge', async () => {
+  const { RAMPS, rampAt } = await import('../src/levels/isle/meadow/crag.js');
+  const { EDGE } = await import('../src/levels/isle/meadow/script.js');
+  for (const [i, r] of RAMPS.entries()) if (i !== 1) assert.ok(r.half >= 1.35, `ramp ${i} is ${r.half * 2} m`);
+  // Halfway round the low stack's ramp, a step from its outer edge, walking up along it.
+  const r = RAMPS[0], [ax, az, ay] = r.points[6], [bx, bz, by] = r.points[7];
+  const mx = (ax + bx) / 2, mz = (az + bz) / 2, w = rampAt(mx, mz);
+  const sea = (sx, sz) => land(sx, sz) === null;
+  const out = sea(mx + w.nx * 2, mz + w.nz * 2) ? 1 : -1;
+  for (const [steer, pulled] of [[0, true], [1, false]]) {
+    const run = createRun({ level: 'isle', seed: 1 });
+    const x = mx + w.nx * out * (r.half - .1), z = mz + w.nz * out * (r.half - .1), y = (ay + by) / 2;
+    Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vy: 0, air: 0 });
+    // Twenty steps on: straight ahead, the ramp's curve has not yet turned away under him.
+    for (let t = 0; t < 20; t++) {
+      const along = { x: w.tx, z: w.tz };
+      step(run, { x: along.x + steer * w.nx * out * .6, z: along.z + steer * w.nz * out * .6 });
+      if (run.hero.air) break;
+    }
+    const at = rampAt(run.hero.x, run.hero.z);
+    if (pulled) assert.ok(at && at.half - at.gap >= EDGE.keep - .05, `kept ${(at?.half - at?.gap).toFixed(2)} m from the edge`);
+  }
+});
