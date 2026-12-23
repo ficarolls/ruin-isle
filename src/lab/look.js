@@ -2,7 +2,6 @@ import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { POWERS, arsenalOn, dawnReady } from '../arsenal.js';
 import { PLACES } from '../levels/meadow/land.js';
-import { SPOTS } from '../levels/temple/land.js';
 import { body, distance, lowBlow, rayDisc, touches } from '../enemies.js';
 import { goalOf } from './places.js';
 
@@ -18,10 +17,10 @@ const where = (a, b, yaw) => distance(a, b) < .05 ? 'under you' : `${clock(beari
 const behavior = {
   sleep: 'asleep', wake: 'waking', spawn: 'appearing', move: 'moving into range', tell: 'winding up',
   strike: 'attacking now', recover: 'recovering', flinch: 'staggered', tired: 'tired, open to attack', dizzy: 'dizzy after a crash',
-  roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten'
+  roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten', catch: 'catching the hammer, cannot be hurt', finish: 'being finished'
 };
 const moves = { blob: 'hop', raider: 'slash', shade: 'slash', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow',
-  rake: 'right claw', back: 'left claw', crush: 'both fists', leap: 'leap', rush: 'rush as smoke', breath: 'fire breath', pillars: 'four pillars of fire' };
+  fist: 'fist', stomp: 'both hands, twice', rake: 'right claw', back: 'left claw', crush: 'both fists', leap: 'leap', rush: 'rush as smoke', breath: 'fire breath', pillars: 'four pillars of fire' };
 
 function freeWay(run, yaw, h, far = 8) {
   const { hero, tuning, gates, solids } = run, ground = levelOf(run);
@@ -140,12 +139,6 @@ function storyText(run, yaw) {
     const gates = Object.entries(run.gates).map(([name, state]) => `${name} ${state}`);
     lines.push(`Gates: ${gates.join(', ')}`);
   }
-  if (run.stepName === 'climb' || run.stepName === 'fight') {
-    lines.push(`Crumbling edge: ${where(hero, { x: hero.x, z: story.crumble }, yaw)}${story.crumbling ? '' : ', still intact'}.`);
-  }
-  if (run.stepName === 'terrace' && story.fires) {
-    lines.push(`Fires: ${story.fires.map((lit, i) => `${i + 1} ${lit ? 'lit, ' + where(hero, SPOTS.fires[i], yaw) : 'out'}`).join('; ')}.`);
-  }
   return lines;
 }
 
@@ -167,7 +160,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   const time = n => `${(n / 60).toFixed(2)} s`;
   const title = `${run.level} / ${run.stepName} | ${time(tick)} game time (tick ${tick}) | ${state}${run.status === 'down' ? ', hero down' : ''}${screen.scene ? ', ' + screen.scene + ' scene' : ''}`;
   const hearts = levelOf(run).rules.hearts ? `${hero.hearts}/${hero.maxHearts} hearts, ` : '';
-  const action = hero.state === 'move' ? 'free to move' : hero.state === 'strike' ? `striking${hero.move ? ' ' + hero.move.name : ''} (${hero.strikePhase})` : hero.state;
+  const action = hero.locked > run.tick ? 'held by a scene, cannot move or act' : hero.state === 'move' ? 'free to move' : hero.state === 'strike' ? `striking${hero.move ? ' ' + hero.move.name : ''} (${hero.strikePhase})` : hero.state;
   const dash = run.tuning.dash, left = hero.state === 'dash' ? dashLength(hero, dash) - hero.stateTick : 0;
   const guard = hero.state === 'dash' ? Math.max(0, (hero.roll ? dash.guard : dashLength(hero, dash)) - hero.stateTick) : 0;
   const roll = left > 0 ? ` ${hero.roll ? 'Roll' : 'Air dash'} ${left} ticks left, protection ${guard} ticks, planned path ${gap(dashPath(hero, dash, hero.stateTick))}.` : '';

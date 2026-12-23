@@ -48,6 +48,10 @@ h1, h2 { font: 700 1em/1 Almendra, serif; letter-spacing: -.01em; text-wrap: bal
 #bars::after { bottom: 0; transform: translateY(101%); }
 .scene #bars::before, .scene #bars::after { transform: none; }
 .scene #hud > * { opacity: 0; }
+/* A held scene of the prologue: hints, thumbs, the Dawn and the boss bar fade; the pause stays. */
+.held #hud > :not(#pause) { opacity: 0; pointer-events: none; }
+/* In a held scene the figures stand low in the frame: the line goes to the top, on the dark of the night. */
+body.held:not([data-device="touch"]):not([data-state="shore"]) #caption { bottom: auto; top: calc(var(--top) + 14px); }
 
 /* ---- in play: almost nothing */
 #hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -84,6 +88,59 @@ kbd:last-of-type { margin-right: 3px; }
 /* While a boss's bar is up, a lesson stands above it. */
 body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(--bottom) + 66px); }
 [data-device="touch"] #hint { bottom: auto; top: 22%; width: max-content; max-width: calc(100vw - 24px); white-space: normal; text-align: center; }
+/* ---- the spoken line: who speaks in their own colour, what they say beneath. No box: a soft dark pool under the words
+   keeps them readable over fire and over the night. It stands clear of the hint, the Dawn, the boss bar and the thumbs. */
+#caption { --voice: #fff4dc; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; width: max-content; max-width: min(720px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 5px; padding: 18px 56px 20px; text-align: center; color: #fff4dc; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 420ms ease-in, visibility 0s 420ms;
+  background: radial-gradient(closest-side, #0a0912c0, #0a091294 38%, #0a091247 72%, #0a091200); text-shadow: 0 1px 2px #0a0912, 0 0 16px #0a0912d9; }
+#caption.on { opacity: 1; visibility: visible; transition: opacity 260ms ease-out, visibility 0s; }
+#caption-who { display: flex; align-items: center; gap: 11px; font: 700 15px/1 Almendra, serif; letter-spacing: .2em; text-transform: uppercase; color: var(--voice); }
+#caption-who::before, #caption-who::after { content: ""; width: 26px; height: 1.5px; background: linear-gradient(to right, #0000, var(--voice)); }
+#caption-who::after { background: linear-gradient(to left, #0000, var(--voice)); }
+#caption-said { font: 500 23px/1.28 Alegreya, system-ui, sans-serif; letter-spacing: .005em; text-wrap: balance; }
+#caption[data-who="keeper"] { --voice: #f7c063; }
+#caption[data-who="tavi"] { --voice: #6fdccd; }
+/* The King speaks in the old hand of the title, warm with the fires he ate. */
+#caption[data-who="king"] { --voice: #ff7a45; }
+#caption[data-who="king"] #caption-said { font: 700 24px/1.22 Almendra, serif; color: #ffe2cf; }
+/* A quiet entrance: the name first, the words a breath later, rising a few pixels. Only opacity and position move. */
+#caption.said #caption-who { animation: voice 520ms cubic-bezier(.2, .7, .2, 1) both; }
+#caption.said #caption-said { animation: voice 640ms 90ms cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes voice { from { opacity: 0; translate: 0 7px; } }
+@media (prefers-reduced-motion: reduce) { @keyframes voice { from { opacity: 0; } } }
+/* While the Dawn's key cap shows, the line stands above it. */
+body:not([data-device="touch"]):has(#hud:not([hidden]) #power:not([hidden])) #caption { bottom: calc(var(--bottom) + 108px); }
+/* With a boss bar the line sits right on it, under the hero's feet; a lesson gives way and waits, the Dawn stands above. */
+body:not([data-device="touch"]):not(.held):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 42px); }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #hint { visibility: hidden; }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { visibility: hidden; }
+/* A scene's bars: the line sits low, over the lower bar. */
+.scene #caption { bottom: max(4px, calc(9vh - 52px)); }
+/* A tall phone: above the thumbs, across the screen. */
+/* A tall phone: the line stands high, under the corner buttons, over the far end of the place and not on the Keeper;
+   under the boss bar when there is one. A lesson gives way while a line is up. */
+/* A tall phone: the line stands low, just over the thumbs, below the Keeper; under the boss bar when there is one.
+   In a held scene (no thumbs) it sits at the bottom, clear of the corner buttons. A lesson gives way while a line is up. */
+[data-device="touch"] #caption { bottom: calc(var(--bottom) + 176px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
+body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; bottom: calc(var(--bottom) + 8px); }
+@media (orientation: portrait) { [data-device="touch"]:has(#caption.on) #hint { visibility: hidden; } }
+[data-device="touch"] #caption-said { font-size: 22px; }
+[data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }
+[data-device="touch"] #caption-who { font-size: 15px; }
+/* The shore is a pale picture: no dark pool, only a soft shadow of the letters. On a tall phone the line stands in the
+   sky above the boy. */
+[data-state="shore"] #caption { background: none; color: #3b2638; text-shadow: 0 0 2px #fff6ee, 0 0 14px #fff6eecc; }
+[data-state="shore"] #caption[data-who="tavi"] { --voice: #13786f; }
+[data-device="touch"][data-state="shore"] #caption { bottom: auto; top: 18%; }
+/* On a wide phone's shore there are no thumbs: the line stands low on the right, clear of the boy on the sand. */
+@media (orientation: landscape) { [data-device="touch"][data-state="shore"] #caption { left: auto; right: var(--right); translate: 0 0; max-width: 46vw; top: auto; bottom: max(8px, calc(var(--bottom) - 8px)); } }
+/* A wide phone has no room for the lesson between the top and the boss bar: it stands under the bar. */
+@media (orientation: landscape) { [data-device="touch"] #boss:not([hidden]) ~ #hint { top: calc(var(--top) + 140px); } }
+/* A wide phone: low, in the room left of the thumbs. */
+@media (orientation: landscape) {
+  [data-device="touch"] #caption, [data-device="touch"]:has(#hud:not([hidden]) #boss:not([hidden])) #caption { top: auto; }
+  [data-device="touch"] #caption { left: calc((100vw - 236px) / 2 + var(--left) / 2); bottom: max(6px, calc(var(--bottom) - 10px)); max-width: calc(100vw - 236px - var(--left) - 12px); padding: 12px 30px 12px; }
+  [data-device="touch"] #caption-said { font-size: 19px; }
+}
 #label { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 13px 7px; color: #fff4dc; background: #2b2638d1; border-radius: 6px; white-space: nowrap; pointer-events: none; font-weight: 700; }
 .thumb { display: none; position: absolute; border-radius: 50%; place-items: center; color: #fff4dc; background: #2b263873; border: 2px solid #fff4dc9c; }
 [data-device="touch"] .thumb { display: grid; }
@@ -111,7 +168,7 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #power { bottom: calc(var(
 
 /* ---- first paint: the night temple, a thin bar */
 #loading-screen { position: absolute; inset: 0; z-index: 6; display: grid; align-content: end; justify-items: center; padding: var(--top) var(--right) max(9vh, var(--bottom)) var(--left); color: #e8eef2; background: #0e1420; transition: opacity 900ms cubic-bezier(.16, 1, .3, 1), visibility 0s 900ms; }
-#poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 24% 38%; }   /* a tall screen keeps the hero, who stands left of the middle */
+#poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }   /* one picture for each shape of screen (tools/poster.py): what is cut off is the edge */
 #loading-screen::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(#0e142000, #0e1420d9); }
 #loading { position: relative; z-index: 1; display: grid; gap: 12px; justify-items: center; font-size: 17px; letter-spacing: .04em; color: #cfdbe3; }
 #loading.progress::after { content: ""; width: min(56vw, 220px); height: 2px; background: linear-gradient(to right, #f2b35b calc(var(--done, 0) * 100%), #e8eef22e 0); }
@@ -234,4 +291,126 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---- The isle: Tavi's journal (the Book of Falls, the map, the card of a fall) and the line someone says ---- */
+@font-face { font-family: Caveat; src: url("./caveat-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+:root { --paper: #eee2c8; --ink-brown: #3a281c; --leaf: #c8932e; }
+
+/* A soft shadow under the words, no box: it fades out on every side. */
+body:not([data-state="playing"]) #fall-card { display: none; }
+/* Flick's face beside his words in the captions: he lives in a lantern on the belt where nobody sees him. */
+#caption-face { display: none; }
+#caption.face { grid-template-columns: auto 1fr; grid-template-areas: "face who" "face said"; justify-items: start; text-align: left; column-gap: 14px; padding-left: 28px; }
+#caption.face #caption-face { grid-area: face; display: block; align-self: center; width: 72px; height: 72px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #7a3d17 0%, #3d1a0a 70%, #24100a 100%); box-shadow: 0 0 0 2px #f2c46d99, 0 0 18px #f2a33a88; overflow: hidden; }
+#caption.face.said #caption-face { animation: face-pop 260ms cubic-bezier(.2, 1.7, .4, 1) both; }
+#caption.face #caption-face img { width: 100%; height: 100%; object-fit: cover; }
+#caption.face #caption-who { grid-area: who; } #caption.face #caption-said { grid-area: said; }
+#caption.face #caption-who::before { display: none; }
+#caption[data-who="flick"] { --voice: #f2c46d; }
+#caption[data-who="halden"] { --voice: #f7c063; }
+#caption[data-who="orrin"] { --voice: #f0a368; }
+@keyframes face-pop { from { transform: scale(.6); } 60% { transform: scale(1.08); } }
+
+/* The card of a fall: one torn journal card slapped over the dimmed game, gone by itself, never over the way back in. */
+#fall-card { position: absolute; z-index: 4; left: max(var(--left), 6vw); top: 50%; width: min(440px, 40vw); padding: 14px 14px 12px;
+  background: var(--paper) url("./falls/paper.webp"); color: var(--ink-brown); pointer-events: none;
+  clip-path: polygon(1% 2%, 12% 0, 31% 1.5%, 52% 0, 74% 1%, 99% 0, 100% 24%, 98.5% 51%, 100% 77%, 99% 99%, 71% 100%, 48% 98.5%, 26% 100%, 3% 99%, 0 74%, 1.2% 47%, 0 22%);
+  filter: drop-shadow(0 10px 24px #0008);
+  transform: translate(-40px, -50%) rotate(calc(var(--tilt, -3) * 1deg)) scale(1.18); opacity: 0;
+  transition: transform 260ms cubic-bezier(.2, 1.6, .4, 1), opacity 120ms ease-out; }
+#fall-card[data-tilt^="-"] { --tilt: -4; }
+#fall-card:not([data-tilt^="-"]) { --tilt: 3; }
+#fall-card.in { opacity: 1; transform: translate(0, -50%) rotate(calc(var(--tilt) * 1deg)) scale(1); }
+#fall-card .art { aspect-ratio: 4 / 3; -webkit-mask: radial-gradient(ellipse 72% 70% at 50% 50%, #000 62%, #0000 100%); mask: radial-gradient(ellipse 72% 70% at 50% 50%, #000 62%, #0000 100%); }
+#fall-card img { width: 100%; height: 100%; object-fit: cover; display: block; mix-blend-mode: multiply; }
+#fall-card figcaption { display: grid; justify-items: center; gap: 0; margin-top: -4px; text-align: center; }
+#fall-card b { font: 600 clamp(34px, 3.4vw, 46px)/1 Caveat, cursive; }
+#fall-card span { font: 600 clamp(19px, 1.7vw, 23px)/1.1 Caveat, cursive; opacity: .82; }
+/* The world dims under the card: a plain veil, never a filter on the 3D picture (that costs a phone its frame). */
+#game::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: #120c18; opacity: 0; transition: opacity 250ms; }
+body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; }
+
+/* The journal: a thing on the table, the game blurred behind it. */
+.journal { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; align-content: center; gap: 10px;
+  padding: var(--top) var(--right) var(--bottom) var(--left); background: #160f1cb8; backdrop-filter: blur(6px); color: var(--ink-brown); }
+.journal .list { justify-items: center; }
+.journal h2 { font: 600 1em/1 Caveat, cursive; }
+
+
+#map .sheet { position: relative; display: grid; place-items: center; width: min(1180px, 94vw); height: calc(100dvh - 130px); padding: 3%;
+  background: var(--paper) url("./falls/paper.webp");
+  clip-path: polygon(0.5% 1.5%, 18% 0.4%, 40% 1.2%, 63% 0, 84% 1%, 99.5% 0.6%, 99% 25%, 100% 52%, 99.2% 78%, 99.6% 99.2%, 78% 100%, 55% 98.8%, 30% 100%, 8% 99%, 0 98%, 0.8% 70%, 0 44%, 0.6% 20%);
+  box-shadow: inset 0 0 60px #9b7a4a55; }
+#map .sheet::before, #map .sheet::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; top: 14px;
+  background: radial-gradient(circle at 35% 30%, #f3d27a, #8c6324 70%); box-shadow: 0 2px 3px #0006; }
+#map .sheet::before { left: 16px; } #map .sheet::after { right: 16px; }
+#map canvas { position: static; width: auto; height: auto; touch-action: auto; transition: none; }
+
+@media (max-width: 640px) and (orientation: portrait) {
+  #caption.face #caption-face { width: 56px; height: 56px; }
+  /* The card fills the width at the top, so the hero coming back below is never covered. */
+  #fall-card { left: 4vw; right: 4vw; width: auto; top: calc(var(--top) + 46px); transform: translate(0, -24px) rotate(calc(var(--tilt) * .6deg)) scale(1.1); }
+  #fall-card.in { transform: translate(0, 0) rotate(calc(var(--tilt) * .6deg)) scale(1); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #caption.face #caption-face { width: 56px; height: 56px; }
+  #fall-card { width: min(320px, 38vw); }
+  #map .sheet { height: calc(100dvh - 84px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #caption.face.said #caption-face { animation: none; }
+  #fall-card, #fall-card.in { transition: opacity 300ms; transform: translate(0, -50%) rotate(calc(var(--tilt) * 1deg)); }
+}
+
+/* The Book of Falls: the journal itself is a picture (public/journal/book.webp, made with the vignettes): leather,
+   stitches, clasp, the turquoise ribbon, a thick block of torn pages, Flick laughing and asleep in its corners.
+   The words and pictures of the falls lie on its two blank pages. */
+#book .spread { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 7.5%;
+  width: min(1240px, 96vw, calc((100dvh - 120px) * 1.778)); aspect-ratio: 16 / 9; padding: 4.2% 8.2% 7.5% 7.4%;
+  background: url("./journal/book.webp") center / 100% 100% no-repeat; filter: drop-shadow(0 22px 40px #000b); color: var(--ink-brown); }
+#book .page { position: relative; min-height: 0; min-width: 0; display: grid; }
+#book .page.left { grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; align-content: center; text-align: center; padding: 2% 3% 9%; }
+#book .page.left .art { width: 100%; min-height: 0; aspect-ratio: 4 / 3; }
+#book .page.left img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply;
+  -webkit-mask: radial-gradient(ellipse 72% 70% at 50% 50%, #000 60%, #0000 100%); mask: radial-gradient(ellipse 72% 70% at 50% 50%, #000 60%, #0000 100%); }
+#book-name { font: 600 clamp(34px, 4.2vw, 62px)/1 Caveat, cursive; margin-top: 2px; }
+#book-line { font: 600 clamp(19px, 1.8vw, 27px)/1.1 Caveat, cursive; opacity: .8; }
+#book .page.right { grid-template-rows: auto minmax(0, 1fr) auto; padding: 1% 1% 8% 2%; }
+#book .count { justify-self: end; font: 600 clamp(18px, 1.7vw, 24px)/1 Caveat, cursive; opacity: .75; }
+#book .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vmin 3%; align-content: center; min-height: 0; }
+#book .leaf { display: grid; justify-items: center; min-width: 44px; padding: 2px; color: var(--ink-brown); }
+#book .leaf .art { position: relative; width: 100%; aspect-ratio: 4 / 3; border: 1.5px solid #3a281ca6; border-radius: 3px 6px 4px 7px / 7px 3px 6px 4px; overflow: hidden; background: #efe3c6; }
+#book .leaf img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
+#book .leaf .name { font: 600 clamp(14px, 1.3vw, 19px)/1.05 Caveat, cursive; text-align: center; }
+#book .leaf.unfound .name { font-size: clamp(18px, 1.6vw, 24px); }
+/* The chosen page: a small hand-drawn ink tick by its name, no box. */
+#book .leaf[data-chosen] .name::before { content: "✓"; margin-right: 3px; font: 700 .95em/1 Caveat, cursive; color: #7a2a1e; }
+#book .leaf:focus-visible { outline: 2px dashed #3a281c99; outline-offset: 2px; }
+#book .sheets { display: flex; justify-content: center; align-items: center; gap: 14px; font: 600 20px/1 Caveat, cursive; }
+#book .sheets button { min-width: 44px; min-height: 44px; font: 600 30px/1 Caveat, cursive; color: var(--ink-brown); }
+#book .turn { display: none; }
+
+@media (max-width: 640px) and (orientation: portrait) {
+  /* One page at a time, turned by a thumb: half of the same journal, stretched a little taller. */
+  /* Upright: the sheet fills the height; the drawing is wider and moves under a thumb. */
+  #map .sheet.pan { place-items: center start; overflow-x: auto; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; }
+  #map .sheet.pan::-webkit-scrollbar { display: none; }
+  #book .spread { grid-template-columns: 1fr; width: 96vw; height: min(calc(100dvh - 190px), 175vw); aspect-ratio: auto;
+    background-size: 200% 100%; padding: 9% 13% 15% 14%; }
+  #book[data-view="page"] .spread { background-position: left center; }
+  #book[data-view="grid"] .spread { background-position: right center; padding: 9% 14% 15% 9%; }
+  #book[data-view="page"] .page.right, #book[data-view="grid"] .page.left { display: none; }
+  #book .page.left { grid-template-rows: auto auto auto; align-content: center; }
+  #book .page.left .art { max-width: 100%; }
+  #book .grid { grid-template-columns: repeat(3, 1fr); gap: 6px 8px; }
+  #book .leaf .name { font-size: 16px; line-height: 1; }
+  #book .turn { display: flex; justify-content: center; gap: 10px; }
+  #book .turn button { min-width: 44px; min-height: 44px; padding: 4px 16px; font: 600 26px/1 Caveat, cursive; color: #f5e6c8; border-radius: 22px; background: #f5e6c81a; }
+  #book[data-view="page"] #book-prev, #book[data-view="grid"] #book-next { color: #f2c46d; background: #f2c46d26; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #book .spread { width: min(96vw, calc((100dvh - 70px) * 1.778)); }
+  #book .leaf .name { font-size: 14px; }
 }

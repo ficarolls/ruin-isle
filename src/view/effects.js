@@ -1,6 +1,7 @@
 // Light and motion that belongs to no body: warnings, sparks, leaves, dust and drifting seeds.
 import * as THREE from 'three';
 import { levelOf } from '../levels/index.js';
+import { clamp } from '../geometry.js';
 import { NOISE, WORLD, defaultWorld, shared, stone, world } from './light.js';
 import { shape as markOf } from '../arsenal.js';
 import { tossed } from './horde.js';
@@ -51,9 +52,9 @@ void main() {
   else if (vKind < 4.5) { a = step(abs(vP.x + vP.y * .28) + .45 * abs(vP.y), .83) * step(vP.y, .76); gl_FragColor = vec4(c * (.65 + .55 * step(vP.x, vP.y)), 1.) * a * vPaint.a; }
   else {
     // A hard point with long thin rays: four long, four short between them. Nothing round round it to hide what is behind.
-    float d = length(vP), core = smoothstep(.12, .0, d);
+    float d = length(vP), core = 1. - smoothstep(.0, .12, d);
     vec2 q = abs(vP), r = abs(vec2(vP.x + vP.y, vP.x - vP.y)) * .7071;
-    float rays = smoothstep(.022, .0, min(q.x, q.y)) * smoothstep(1., .05, d) + smoothstep(.016, .0, min(r.x, r.y)) * smoothstep(.55, .05, d) * .7;
+    float rays = (1. - smoothstep(.0, .022, min(q.x, q.y))) * (1. - smoothstep(.05, 1., d)) + (1. - smoothstep(.0, .016, min(r.x, r.y))) * (1. - smoothstep(.05, .55, d)) * .7;
     a = min(1., core + rays);
     gl_FragColor = vec4(c * (core * 2.2 + rays * 1.4), a * .15) * vPaint.a;
   }
@@ -178,6 +179,32 @@ function placeMark(m, stage, mark, x, z) {
   }
   m.sampled = samplesGround;
   m.heights.needsUpdate = true;
+}
+
+// The King's approaching shadow: a soft patch of light missing from the stone, the shadow of his body, never a ring.
+function makeLandingShadow() {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.MultiplyBlending,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    uniforms: { uProgress: { value: 0 } },
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`
+varying vec2 vP; uniform float uProgress;
+void main() {
+  float r = length(vP);
+  // His body coming down, not a drawn zone: darkest in the middle and fading out softly long before the reach (at most
+  // seven tenths of it, the edge never crisp), a little tighter as he nears the stone.
+  float a = 1. - smoothstep(0., mix(.75, .62, uProgress), r);
+  a *= a;
+  // Faint as he leaves the ground, deeper under him as he comes down.
+  a *= mix(.25, .8, sqrt(uProgress));
+  gl_FragColor = vec4(vec3(.07, .09, .13) * a, a);
+}`
+  }));
+  mesh.name = 'King landing shadow';
+  mesh.renderOrder = 2;
+  mesh.visible = false;
+  return mesh;
 }
 
 // ---------------------------------------------------------------- seeds and dust in the low sun
@@ -374,7 +401,7 @@ void main() {
   float ang = atan(vP.y, vP.x), tooth = abs(fract(ang * (9. / 3.141593)) - .5) * 2.;
   float thorn = (1. - smoothstep(.0, .5, tooth)) * (1. - smoothstep(.0, .22, front - r)) * step(r, front);
   float band = 1. - smoothstep(.012, .045, abs(r - front));
-  float a = max(band, thorn * .85) * smoothstep(1., .55, t) * smoothstep(0., .12, t + .04);
+  float a = max(band, thorn * .85) * (1. - smoothstep(.55, 1., t)) * smoothstep(0., .12, t + .04);
   gl_FragColor = vec4(vec3(.66, .2, 1.3) * a * 1.4, a * .6);
 }`
   }));
@@ -506,6 +533,7 @@ void main() {
 export function makeEffects() {
   const group = new THREE.Group(), bits = new Bits(), motes = makeMotes();
   const marks = Array.from({ length: 7 }, makeMark), winds = [makeCrescent(), makeCrescent(), makeCrescent()], arc = makeArc();
+  const landing = makeLandingShadow();
   const slash = makeSlash();
   const sea = makeSeaSplash(), blade = makeBladePiece(), bladeVelocity = new THREE.Vector3(), ward = makeWard();
   // The Keeper's: a heavy arc beside the sword's, a streak along the ground and one from the sky, shock and sun rings,
@@ -513,14 +541,15 @@ export function makeEffects() {
   const heavy = makeArc(), lungeStreak = makeStreak(), fallStreak = makeStreak(), shock = makeRing(), sun = makeRing();
   const cracks = [makeCracks(), makeCracks()], warm = makeWarm();
   // The isle's fight: thorn rings of violet glints, the counter's thin fast ring of gold.
-  const thorns = [makeThorns(), makeThorns(), makeThorns()], counterRing = makeRing();
+  const thorns = [makeThorns(), makeThorns(), makeThorns()], counterRing = makeRing(), shrugRing = makeRing();
   counterRing.uniforms.uThin.value = .45;
   let thornNext = 0;
   sun.uniforms.uSun.value = 1;
   const keeperParts = [heavy.mesh, lungeStreak.mesh, fallStreak.mesh, shock.mesh, sun.mesh, ...cracks.map(c => c.mesh), warm.mesh,
-    ...thorns.map(t => t.mesh), counterRing.mesh];
-  group.add(arc.mesh, bits.mesh, motes, slash.mesh, sea.group, blade, ward, ...marks.map(m => m.mesh), ...winds, ...keeperParts);
+    ...thorns.map(t => t.mesh), counterRing.mesh, shrugRing.mesh];
+  group.add(arc.mesh, bits.mesh, motes, slash.mesh, sea.group, blade, ward, landing, ...marks.map(m => m.mesh), ...winds, ...keeperParts);
   let stage, ember = 0, bladeAge = 0, wardAge = 0, tall = 1, crackNext = 0, gathered = 0;
+  let landingId = null, trembleTick = -Infinity;
   // The blow whose trail is drawn now, and how far (in ticks, with the fraction) it has come.
   const trail = { move: null, f: 0, arc: null, from: { x: 0, z: 0 }, fx: 0, fz: 1 };
   // A blow through a crowd: the first foes it meets throw the full spray, the rest a little, so the shared particles last.
@@ -530,6 +559,9 @@ export function makeEffects() {
   const keeperKills = new Map();
   const ring = (r, age, x, y, z, size) => { r.uniforms.uAge.value = age; r.mesh.position.set(x, y + .06, z); r.mesh.scale.setScalar(size); r.mesh.visible = true; };
   const emberBit = { color: GOLD, drag: 2.8 }, windBit = { size: .12, life: .25, color: PALE };
+  const pebbleBit = { size: .14, life: .45, fall: 16, drag: .6, bounce: .38 };
+  const crackDust = { color: SLATE, alpha: .5, size: .28, grow: .45, life: .5, drag: 2.4 };
+  const landingEmber = { color: GOLD, size: .1, life: .32, fall: 3.4, drag: 2 };
   const ground = (x, z) => stage.ground(x, z);
   const sparks = (x, y, z, n, color, fast, fx = 0, fz = 0) => burst(n, a => {
     const s = rand(.3, 1) * fast;
@@ -544,12 +576,71 @@ export function makeEffects() {
     const s = rand(.2, 1) * fast;
     bits.add('spark', x + Math.cos(a) * .5, y, z + Math.sin(a) * .5, { vx: Math.cos(a) * s, vy: rand(1.5, 1 + fast * .8), vz: Math.sin(a) * s, size: rand(.07, .22), life: rand(.5, 1.5), color: GOLD, fall: 3.4, drag: 1.6 });
   });
+  function tremble(x, z, fiery) {
+    const y = ground(x, z);
+    if (y == null) return;
+    const a = rand(6.283), dx = Math.cos(a), dz = Math.sin(a);
+    pebbleBit.vx = dx * .8; pebbleBit.vz = dz * .8; pebbleBit.vy = rand(1.5, 2.4);
+    pebbleBit.size = rand(.06, .11); pebbleBit.spin = rand(-9, 9); pebbleBit.floor = y + .04;
+    pebbleBit.color = CHIP[Math.floor(rand(CHIP.length))];
+    bits.add('crumb', x, y + .07, z, pebbleBit);
+    if (fiery) {
+      landingEmber.vx = dx * .5; landingEmber.vz = dz * .5; landingEmber.vy = rand(.7, 1.5);
+      bits.add('spark', x, y + .09, z, landingEmber);
+    } else {
+      crackDust.vx = dx * 2.1; crackDust.vz = dz * 2.1; crackDust.vy = rand(.15, .4);
+      bits.add('dust', x, y + .07, z, crackDust);
+    }
+  }
+  function bodyTells(run, mix, dt) {
+    landing.visible = false;
+    const shaking = dt > 0 && run.tick >= trembleTick + 4, quick = dt > 0 && run.tick >= trembleTick + 2;
+    // The vigil has one duel at a time. The crowd's own tells need no ground particles.
+    let e;
+    for (const foe of run.enemies) if (foe.state === 'tell' && (foe.type === 'shadow' || foe.type === 'colossus')) { e = foe; break; }
+    if (!e) { landingId = null; return; }
+    for (const mark of run.marks) {
+      if (mark.done || mark.kind !== 'circle' || mark.enemyId !== e.id) continue;
+      const left = mark.due - run.tick;
+      if (e.type === 'shadow' && e.move === 'leap') {
+        if (landingId !== mark.id || landing.position.x !== mark.x || landing.position.z !== mark.z) {
+          // The stair's treads sit around the smooth slope of the rules. Lay the quad just above their tops.
+          const floor = stage.floor ?? stage.ground, y = floor(mark.x, mark.z);
+          if (y == null) continue;
+          const slope = ((floor(mark.x, mark.z - .1) ?? y) - (floor(mark.x, mark.z + .1) ?? y)) / .2;
+          landing.rotation.x = Math.atan(slope);
+          landing.position.set(mark.x, y + .04 + Math.min(.23, Math.abs(slope) * .46), mark.z);
+          landingId = mark.id;
+        }
+        // The shadow is there only while he is in the air: from the takeoff (42 % of the warning, src/shadow.js TRAVEL).
+        const k = clamp(((mark.total - left + mix) / mark.total - .42) / .58, 0, 1), radius = mark.r * (.55 + .45 * k);
+        if (k <= 0) continue;
+        landing.material.uniforms.uProgress.value = k;
+        landing.scale.set(radius, 1, radius / Math.cos(landing.rotation.x));
+        landing.visible = true;
+        if (quick && left > 0 && left <= 12) {
+          for (let i = 0; i < 2; i++) {
+            const a = rand(6.283), r = rand(0, radius * .55);
+            tremble(mark.x + Math.cos(a) * r, mark.z + Math.sin(a) * r, i === 0);
+          }
+          trembleTick = run.tick;
+        }
+      } else if (shaking && e.type === 'colossus' && (e.move === 'stomp' || e.move === 'fist') &&
+        e.stateTick >= e.stateTicks / 2 && e.stateTick < e.stateTicks && left > 0) {
+        tremble(mark.x, mark.z, false);
+        trembleTick = run.tick;
+      }
+    }
+    if (!landing.visible) landingId = null;
+  }
   const effects = {
     group, bits, sparks, dust, motes, slash, makeShaft,
     place(place) { stage = place; },
     reset() {
       bits.reset();
+      shadowGlow.smoky = false;
       ember = 0;
+      landing.visible = false; landingId = null; trembleTick = -Infinity;
       sea.group.visible = blade.visible = false;
       ward.visible = false;
       arc.mesh.visible = false;
@@ -694,7 +785,7 @@ export function makeEffects() {
           // The best moment of the fight, kept readable: a small hard star of gold-white where blade meets blow, long
           // thin rays, sparks thrown off along the foe's swing; both silhouettes stay clear through the stop. A thin
           // fast ring of gold runs out on the ground.
-          const to = e.at ?? e, h = run.hero, pose = bladePoses.get(h);
+          const to = e.at ?? e, h = run.hero;
           const reach = Math.min(1.1, Math.hypot(to.x - e.x, to.z - e.z) * .5);
           const mx = e.x + e.fx * reach, mz = e.z + e.fz * reach, my = h.y + 1.15 * tall;
           bits.add('flare', mx, my, mz, { size: 1.6, life: .2, color: [1.9, 1.6, 1.05], turn: .3 });
@@ -707,7 +798,6 @@ export function makeEffects() {
           });
           ring(counterRing, 0, h.x, h.y, h.z, 3.4);
           counterRing.life = .26;
-          if (pose) bits.add('spark', pose.tip.x, pose.tip.y, pose.tip.z, { size: .3, life: .2, color: GOLD });
           break;
         }
         case 'finish': {
@@ -737,20 +827,20 @@ export function makeEffects() {
         case 'guardianPart':
           if (!e.begun) { const g = run.enemies.find(f => f.id === e.id); if (g) { dust(g.x, g.y ?? y, g.z, 30, 5, 1.1, SLATE); this.stones(g.x, g.y ?? y, g.z, 10); } }
           break;
-        case 'shrug': ring(shock, 0, e.x, y, e.z, 3.2); shock.life = .35; dust(e.x, y, e.z, 18, 3.4, .7, SLATE); break;
+        case 'shrug': ring(shrugRing, 0, e.x, y, e.z, 3.2); shrugRing.life = .35; dust(e.x, y, e.z, 18, 3.4, .7, SLATE); break;
         case 'awake': embers(e.x, y + 1, e.z, 90, 6); bits.add('star', e.x, y + 2.4, e.z, { size: 6, life: .4, color: GOLD }); break;
         case 'foeLand': dust(e.x, y, e.z, e.height > 3 ? 14 : 6, 2.4, .6); break;
         case 'strike':
           if (e.enemyType === 'warden' && e.move !== 'stones') { dust(e.x, y, e.z, 22, e.move === 'slam' ? 6.5 : 5, .9); this.stones(e.x, y, e.z, 12); }
           else if (e.enemyType === 'blob') dust(e.x, y, e.z, 7, 2.4, .35);
           else if (e.enemyType === 'shadow') this.blow(e, y);
+          else if (e.enemyType === 'colossus') {
+            const floor = stage.floor(e.x, e.z);
+            dust(e.x, floor, e.z, 26, 7, 1.05, SLATE);
+            this.stones(e.x, floor, e.z, 20);
+            sparks(e.x, floor + .2, e.z, 12, [.80, .36, 1.9], 6);
+          }
           break;
-        case 'dim': {
-          // A part of the sword's fire goes out: it leaves the blade as sparks and a breath of smoke.
-          const pose = bladePoses.get(run.hero);
-          if (pose) { embers(pose.light.x, pose.light.y, pose.light.z, 14, 3); dust(pose.light.x, pose.light.y, pose.light.z, 5, .8, .4, SMOKE); }
-          break;
-        }
         case 'roar': case 'slain':
           dust(e.x, y, e.z, 26, 11, 1.4, SMOKE);
           this.stones(e.x, y, e.z, 18);
@@ -761,13 +851,6 @@ export function makeEffects() {
         case 'stone': this.stones(e.x, y, e.z, 16); dust(e.x, y, e.z, 12, 2.8, .7); slash.pillar(e.x, y, e.z); break;
         case 'crash': dust(e.x, y, e.z, 16, 3.4, .8); this.stones(e.x, y, e.z, 10); break;
         case 'spawn': if (e.enemyType !== 'shade') dust(e.x, y, e.z, 9, 1.8, .5); break;
-        case 'bolt': {
-          const height = ground(e.x, e.z) ?? stage.floor(e.x, e.z);
-          sparks(e.x, height + .3, e.z, 28, [.78, .88, 1.25], 9);   // cold, the colour of the bolt
-          dust(e.x, height, e.z, 18, 4.2, .9, SLATE);
-          this.stones(e.x, height, e.z, 14);
-          break;
-        }
         case 'crumble': {
           const north = e.z - .65, height = ground(e.x, north) ?? stage.floor(e.x, north);   // the stairs there may be gone already
           dust(e.x, height, e.z, 10, 3.6, .55, SLATE);
@@ -943,22 +1026,24 @@ export function makeEffects() {
         lungeStreak.mesh.visible = lungeStreak.age < 1;
       }
       // The fall from the sky: a streak above him while the hammer drops.
-      const falling = move?.motion === 'plunge' && h.strikePhase === 'windup' && h.vy < 0;
+      const falling = move?.name === 'plunge' && h.strikePhase === 'windup' && h.vy < 0;
+      // Tavi's sword dive: a short trail of sparks off the blade, no column from the sky (that is the hammer's).
+      if (move?.name === 'dive' && h.strikePhase === 'windup' && h.vy < 0 && dt > 0) {
+        for (let i = 0; i < 2; i++) bits.add('spark', hero.x + rand(-.2, .2), hero.y + rand(.4, 1.4) * tall, hero.z + rand(-.2, .2), { vy: rand(2, 4), size: rand(.06, .12), life: rand(.15, .3), color: GOLD, drag: 3 });
+      }
       if (falling) {
         fallStreak.age = 0;
         fallStreak.mesh.visible = true;
         fallStreak.mesh.position.set(hero.x, hero.y + 1.1 * tall, hero.z);
         fallStreak.mesh.rotation.set(-Math.PI / 2, 0, 0);
-        // Tavi's sword dive is a short trail of light; the column from the sky is the hammer's.
-        if (move.name === 'dive') fallStreak.mesh.scale.set(.3, .3, 2.2);
-        else fallStreak.mesh.scale.set(.7, .7, 7);
+        fallStreak.mesh.scale.set(.7, .7, 7);
         fallStreak.uniforms.uHead.value = 1;
       } else if (fallStreak.mesh.visible) {
         fallStreak.age += dt / .18;
         fallStreak.mesh.visible = fallStreak.age < 1;
       }
       fallStreak.uniforms.uAge.value = Math.min(1, fallStreak.age);
-      for (const r of [shock, sun, counterRing]) if (r.mesh.visible) {
+      for (const r of [shock, sun, counterRing, shrugRing]) if (r.mesh.visible) {
         const age = r.uniforms.uAge.value += dt / r.life;
         r.mesh.visible = age < 1;
       }
@@ -1001,6 +1086,8 @@ export function makeEffects() {
       this.keeperTrails(run, hero, dt, calm, mix);
       // A place whose blows are read from the foes' bodies (`rules.tells: 'body'`) draws no warning on the ground.
       const onGround = levelOf(run)?.rules.tells !== 'body';
+      if (onGround) { landing.visible = false; landingId = null; }
+      else bodyTells(run, mix, dt);
       for (let i = 0; i < marks.length; i++) {
         const m = marks[i], mark = onGround ? run.marks[i] : null;
         m.mesh.visible = !!mark;

@@ -1,7 +1,6 @@
 import { addEnemy, touches } from '../enemies.js';
 import { PLACES } from '../levels/meadow/land.js';
-import { SPOTS } from '../levels/temple/land.js';
-import { SQUARE } from '../levels/vigil/land.js';
+import { BRIDGE, SQUARE, COURT } from '../levels/vigil/land.js';
 import { LEVELS } from '../levels/index.js';
 import { choose, createRun, step } from '../sim.js';
 import { TUNING } from '../tuning.js';
@@ -12,7 +11,7 @@ import { addGuardian, woken } from '../guardian.js';
 import './trial.js';
 
 const FIGHT_LIMIT = 42 * 60;
-const LEVEL_LIMIT = 6 * 60 * 60;
+const LEVEL_LIMIT = 6 * 60 * 60, PROLOGUE_LIMIT = 7 * 60 * 60;
 
 function placeHero(run, x, z) {
   const y = LEVELS[run.level].height(x, z);
@@ -20,10 +19,8 @@ function placeHero(run, x, z) {
 }
 
 function solo(type, options, { x = 0, z = 55, gap = 1.8, move, wall = false } = {}) {
-  const level = type === 'shade' ? 'temple' : 'meadow';
-  const run = createRun({ ...options, level, step: wall ? 'court' : level === 'temple' ? 'fight' : 'grass' });
+  const run = createRun({ ...options, level: 'meadow', step: wall ? 'court' : 'grass' });
   run.enemies = [];
-  if (level === 'temple') z = SPOTS.fight.z;
   placeHero(run, x, z);
   const enemy = addEnemy(run, type, { x: x - gap, z }, 'move', []);
   if (move) enemy.moveIndex = ['slam', 'sweep', 'stones'].indexOf(move);
@@ -71,16 +68,38 @@ function crowdBlow(type, name) {
   limit: 20 * 60, seen: [`${type}:${name}`], crowd: true };
 }
 
+function guardian(move) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'vigil', step: 'colossus' }), [enemy] = run.enemies;
+    if (move) {
+      placeHero(run, enemy.x - (move === 'stomp' ? 7.5 : 4), enemy.z);
+      // The first double strike now lands on the square. Begin at the outer edge of its range,
+      // where a real cast has a way out, before the bots close in.
+      if (move === 'stomp') Object.assign(enemy, { state: 'move', stateTick: 0, stateTicks: 0 });
+      enemy.next = move;
+    }
+    return run;
+  }, win: run => run.stepName === 'king', limit: 85 * 60, ...(move ? { seen: [`colossus:${move}`] } : {}) };
+}
+
 function shadow(move, standalone = false) {
   return { setup(options) {
-    const run = createRun({ ...options, level: 'temple', step: 'shadow' });
+    const run = createRun({ ...options, level: 'vigil', step: 'king' });
     // The second and third claw of a row are struck at a hero who is close.
-    if (move || standalone) placeHero(run, 51, ['back', 'crush'].includes(move) ? -143 : -140);
     const [enemy] = run.enemies;
-    if (move === 'last') run.story.flame = 0;
+    if (move || standalone) {
+      placeHero(run, 0, COURT.north + (move === 'rush' ? 9 : 5));
+      Object.assign(enemy, { state: 'move', stateTick: 0, stateTicks: 0 });
+      run.story.wakeAt = run.tick;
+    }
+    if (move === 'last') {
+      for (const power of Object.keys(run.story.powers)) run.story.powers[power] = false;
+      run.story.pillars.fill(0);
+    }
     if (move) Object.assign(enemy, { next: move, phase: move === 'pillars' ? 2 : 1 });
     return run;
-  }, win, limit: 200 * 60, ...(move ? { seen: [`shadow:${move}`] } : {}), shadow: true };
+  }, win: move ? (run, events) => events.some(e => e.type === 'strike' && e.move === move && e.enemyType === 'shadow') : run => !!run.story.end,
+    limit: 120 * 60, ...(move ? { seen: [`shadow:${move}`] } : {}) };
 }
 
 /** Tavi's sets of powers after the meadow: the spear and any of the other three. */
@@ -113,7 +132,7 @@ function trial(powers, wide = false) {
 export const FIGHTS = {
   ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),
-  shade: { ...single('shade'), limit: 15 * 60 }, shadow: shadow(null, true),
+  shadow: shadow(null, true),
   'meadow-blobs': { win: cleared, travel: true, setup(options) {
     const run = createRun({ ...options, level: 'meadow', step: 'grass' });
     placeHero(run, 5, 55);
@@ -128,8 +147,17 @@ export const FIGHTS = {
     return run;
   }, win: waveClear },
   'story-warden': story('meadow', 'warden', win),
-  'temple-waves': { ...story('temple', 'fight', run => run.stepName === 'terrace'), temple: true, limit: 25 * 60 },
-  'story-shadow': shadow(),
+  colossus: guardian(),
+  ...Object.fromEntries(['fist', 'sweep', 'stomp'].map(move => [`colossus-${move}`, guardian(move)])),
+  'vigil-king': { ...story('vigil', 'king', run => run.story.end === 'won'), shadow: true, limit: 160 * 60 },
+  // The duel on the square with the Keeper at the bridge's broken stub: the King must never stand over the void.
+  'vigil-king-stub': { setup(options) {
+    const run = createRun({ ...options, level: 'vigil', step: 'king' }), [enemy] = run.enemies;
+    placeHero(run, 0, BRIDGE.foot + BRIDGE.stub - .6);
+    Object.assign(run.story, { wakeAt: run.tick, side: 'square', arena: 'square' });
+    Object.assign(enemy, { x: 0, z: 6, px: 0, pz: 6, home: { x: 0, z: 6 }, state: 'move', stateTick: 0, stateTicks: 0 });
+    return run;
+  }, win: run => run.story.end === 'won', limit: 160 * 60 },   // his 25 s in the door, then at most 120 s of duel
   'horde-wave-1': horde(1), 'horde-wave-2': horde(2), 'horde-wave-3': horde(3), 'horde-edge': horde(3, true),
   ...Object.fromEntries([['husk', 'claw'], ['husk', 'flurry'], ['husk', 'pounce'], ['soldier', 'cleave'], ['soldier', 'thrust'], ['soldier', 'spin']]
     .map(([type, name]) => [`${type}-${name}`, crowdBlow(type, name)])),
@@ -140,7 +168,6 @@ export const FIGHTS = {
   'warden-slam': exercise('warden', 'slam', { move: 'slam' }),
   'warden-sweep': exercise('warden', 'sweep', { move: 'sweep' }),
   'warden-stones': exercise('warden', 'stones', { move: 'stones' }, ['warden:stones', 'warden:tired']),
-  'shade-cut': { ...exercise('shade', 'shade', { gap: 1.45 }), limit: 15 * 60 },
   ...Object.fromEntries(['rake', 'back', 'crush', 'sweep', 'leap', 'rush', 'breath', 'pillars', 'last'].map(move => [`shadow-${move}`, shadow(move)]))
 };
 
@@ -160,7 +187,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   if (!Object.hasOwn(BOTS, bot)) throw new Error(`Unknown bot ${bot}`);
   const run = fight.setup({ seed, tuning, loadout }), memory = newMemory(seed), inspector = createInspector(run);
   const player = fight.travel ? travel(bot) : BOTS[bot];
-  let seconds = 0, given = 0, threat = 0, won = false;
+  let seconds = 0, duel = 0, given = 0, threat = 0, won = false;
   const blows = new Map();                                 // each blow of the Shadow: did it land
   for (let i = 0; i < (fight.limit ?? FIGHT_LIMIT) && run.status !== 'down'; i++) {
     const input = player(run, memory);
@@ -169,6 +196,8 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     else {
       const elapsed = timeOf(run);
       seconds += elapsed;
+      // The King's duel runs from his entrance (run.story.wakeAt), not from the felling of the guardian.
+      if (run.story?.wakeAt != null) duel += elapsed;
       if (threatOf(run)) threat += elapsed;
       events = step(run, input);
     }
@@ -183,17 +212,19 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       won = true;
       break;
     }
+    if (name.startsWith('vigil-king') && run.story.end) break;
   }
-  return { won, seconds, taken: run.stats.hitsTaken, given, counters: run.stats.counters ?? 0, threat: seconds ? threat / seconds : 0,
-    faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', tick: run.tick };
+  return { won, seconds, duel, taken: run.stats.hitsTaken, given, counters: run.stats.counters ?? 0, threat: seconds ? threat / seconds : 0,
+    faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
 
 export function playLevel(level, bot, seed) {
   const run = createRun({ level, seed }), inspector = createInspector(run);
   const player = travel(bot), memory = newMemory(seed);
   const beats = Object.fromEntries(LEVELS[level].steps.map(name => [name, 0]));
+  const limit = LEVELS[level].prologue ? PROLOGUE_LIMIT : LEVEL_LIMIT;
   let seconds = 0;
-  for (let i = 0; i < LEVEL_LIMIT && !win(run); i++) {
+  for (let i = 0; i < limit && !win(run); i++) {
     const input = player(run, memory);
     if (run.status === 'choosing') {
       inspector.look(choose(run, input.choose));
@@ -212,12 +243,14 @@ export function limitsOf(scenario, bot, seed, result) {
   const fight = FIGHTS[scenario], limits = [];
   const add = text => limits.push({ scenario, bot, seed, tick: result.tick, text });
   if (fight) {
+    if (scenario === 'vigil-king' && (result.duel > 120 || !result.finished)) add(`The King's duel took ${result.duel.toFixed(1)} s from his entrance, or did not finish`);
+    if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 20 || result.seconds > 45)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
     if (bot === 'careful' && !result.won) add('Careful did not win');
-    if (bot === 'careful' && (fight.temple || fight.crowd || scenario.startsWith('shade')) && result.taken > 2) {
+    if (bot === 'careful' && fight.crowd && result.taken > 2) {
       add(`Careful took ${result.taken} hits`);
     }
     // Every blow of the Shadow can be dodged, so the bot that sees them all beats it; the ones that do not look never do.
-    if (fight.shadow && scenario !== 'shadow-last' && bot === 'careful' && !result.beaten) add('Careful did not beat the Shadow');
+    if (fight.shadow && bot === 'careful' && !result.beaten) add('Careful did not beat the Shadow');
     if (fight.shadow && ['idle', 'masher', 'chaser', 'circler', 'clumsy'].includes(bot) && result.beaten) add(`${bot} beat the Shadow`);
     // A guardian is beaten by those who look; one who mashes never wins and never counters.
     if (fight.guardian && bot === 'masher' && result.won) add('Masher woke the guardian');
@@ -225,11 +258,12 @@ export function limitsOf(scenario, bot, seed, result) {
     if (fight.shadow && bot === 'idle' && (!result.shadowBlows || result.shadowMisses)) {
       add(`${result.shadowMisses} of ${result.shadowBlows} Shadow blows missed a stationary hero`);
     }
-  } else if (bot === 'walker' || bot === 'careful' || bot === 'explorer') {
+  } else if (LEVELS[scenario].prologue || bot === 'walker' || bot === 'careful' || bot === 'explorer') {
     if (!result.won) add(`${bot} did not finish`);
+    if (LEVELS[scenario].prologue && result.seconds > 420) add(`Prologue took more than seven minutes`);
+    if (LEVELS[scenario].prologue && bot === 'careful' && (result.seconds < 140 || result.seconds > 280)) add(`Prologue took ${result.seconds.toFixed(1)} seconds`);
     const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
     if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
-    if (scenario === 'temple' && result.taken > 3) add(`${bot} took ${result.taken} hits in total`);
   }
   return limits;
 }

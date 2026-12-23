@@ -1,0 +1,284 @@
+// Every word said on the isle, as data (story.md). The shape is the prologue's plan for `lines.js` (last-keeper design 8:
+// SPEAKERS { who: { name } }, LINES { name: { who, text, important, next } }) with what the isle adds: the occasion a line answers, its variants, the pause before the next, and
+// what was said. A place sends only a line's id (`say { line }`) or the game notices an occasion; `talk.js` decides
+// what is heard. Rules for words (story.md): up to 8 words in a fight, 12 in quiet; nobody explains what is on screen;
+// nobody says "chosen", "prophecy" or "evil"; every funny line holds something sad and every sad one something funny.
+//
+// `important`: a story line, always delivered, in order, never dropped; the rest is banter and may be dropped.
+// `fight`: may be heard in a fight, so 8 words at most. `next`: the line that answers it, said when it ends.
+
+/**
+ * Who speaks: the prologue's shape (`src/app/lines.js` of last-keeper: SPEAKERS = { who: { name } }). `keeper` and
+ * `halden` are one man: Tavi learns his name in memory 2, so until then his caption says "The Keeper" (`nameOf`).
+ */
+export const SPEAKERS = {
+  flick: { name: 'Flick' }, tavi: { name: 'Tavi' }, orrin: { name: 'Orrin' }, keeper: { name: 'The Keeper' },
+  halden: { name: 'Halden' }, king: { name: 'The Hollow King' }, crown: { name: 'The Crown' },
+  odd: { name: 'Granny Odd' }, pip: { name: 'Pip' }, dorn: { name: 'Dorn' }, mirel: { name: 'Captain Mirel' }
+};
+/** The short sound under each speaker's words (story.md, rules for words 6). */
+export const VOICES = { flick: 'flick', tavi: 'tavi', orrin: 'orrin', keeper: 'halden', halden: 'halden', king: 'king', crown: 'king',
+  odd: 'odd', pip: 'pip', dorn: 'dorn', mirel: 'mirel' };
+/** The caption of a speaker now: Halden is "The Keeper" until memory 2 is over. */
+export const nameOf = (who, memories = 0) => who === 'halden' && memories < 2 ? SPEAKERS.keeper.name : SPEAKERS[who]?.name ?? who;
+
+// A story line is `important` in the prologue's words: it may cut in, it is never dropped. `next` answers it.
+const story = (who, text, then) => ({ who: who.toLowerCase(), text, important: true, ...(then ? { next: then[0] } : {}) });
+
+/** The lines of the story, by scene, in the order they are said. A scene sends the first; `next` brings the rest. */
+export const LINES = {
+  // 1. The shore: who is the great one here?
+  shoreSpark: story('FLICK', 'Warm hands! Rude hands! Where\'s my sword?', ['shoreInIt']),
+  shoreInIt: story('TAVI', '...You\'re in it. What\'s left of it.', ['shoreBig']),
+  shoreBig: story('FLICK', 'I was a very big fire, you know.', ['shorePea']),
+  shorePea: story('TAVI', 'You\'re the size of a pea.', ['shoreBigPea']),
+  shoreBigPea: story('FLICK', 'A very big pea.'),
+  shoreTemple: story('TAVI', 'He\'s up there. I\'m getting him back.', ['shoreKnife']),
+  shoreKnife: story('FLICK', 'With that? It\'s a butter knife.', ['shoreButter']),
+  shoreButter: story('TAVI', 'Then we\'ll start with butter.'),
+  // 2. The meadow: the spear.
+  spearFell: story('FLICK', 'That fell out of the sky last night.', ['spearHis']),
+  spearHis: story('TAVI', 'It was his.', ['spearBorrow']),
+  spearBorrow: story('FLICK', 'It still is. Borrow it.'),
+  spearWakes: story('FLICK', 'Good news, you\'re strong now. Bad news, turn around.'),
+  watcherAsleep: story('TAVI', 'He was never angry. He was asleep.'),
+  // 3. The first fire.
+  bowlOut: story('FLICK', 'What if I go out?', ['bowlGet']),
+  bowlGet: story('TAVI', 'Then I\'ll go get you.', ['bowlWhile']),
+  bowlWhile: story('FLICK', '...Nobody\'s said that in a while.'),
+  jump: story('FLICK', 'Jump.', ['jumpForty']),
+  jumpForty: story('TAVI', 'It\'s forty metres.', ['jumpCloak']),
+  jumpCloak: story('FLICK', 'The cloak\'s been asking for years.'),
+  // M1: the first lesson.
+  m1Meet: story('ORRIN', 'Don\'t run from it. Meet it.'),
+  m1Again: story('ORRIN', 'Again. But prettier.'),
+  m1There: story('ORRIN', 'There. Now you\'re dangerous. Eat something.'),
+  m1Who: story('TAVI', 'Who was that?', ['m1Handsome']),
+  m1Handsome: story('FLICK', 'No idea. Handsome, though.'),
+  // M2: four winters.
+  m2Rule: story('HALDEN', 'Four fires. Four keepers. That was the rule.', ['m2Four']),
+  m2Four: story('ORRIN', 'Then I\'ll be four people. Go to sleep, boy.', ['m2Cold']),
+  m2Cold: story('HALDEN', 'You\'re cold.', ['m2Busy']),
+  m2Busy: story('ORRIN', 'I\'m busy.'),
+  // M3: the spark.
+  m3Hurts: story('ORRIN', 'It hurts less without it.', ['m3What']),
+  m3What: story('HALDEN', 'Master. What is that?', ['m3Part']),
+  m3Part: story('ORRIN', 'The part that complains.'),
+  m3Warm: story('ORRIN', 'Keep it warm. I won\'t need it.', ['m3Hello']),
+  m3Hello: story('FLICK', 'Hello?'),
+  m3Tavi: story('FLICK', 'Tavi.', ['m3Know']),
+  m3Know: story('FLICK', 'I think I know who I am.', ['m3Quiet']),
+  m3Quiet: story('FLICK', 'I don\'t want to talk for a bit.'),
+  // The end of the silence: Tavi speaks first.
+  mend: story('TAVI', 'You didn\'t choose what he became.', ['mendThrew']),
+  mendThrew: story('FLICK', 'I\'m what he threw away.', ['mendKept']),
+  mendKept: story('TAVI', 'You\'re what he kept warm.', ['mendKnife']),
+  mendKnife: story('FLICK', '...Butter knife\'s gotten bigger.'),
+  // M4: the cage.
+  m4Back: story('TAVI', 'I\'ll bring you back!', ['m4Stubborn']),
+  m4Stubborn: story('HALDEN', 'Stubborn boy.', ['m4Good']),
+  m4Good: story('HALDEN', 'Good.'),
+  // 4. The hunt.
+  huntWho: story('KING', 'Who is lighting my fires?', ['huntRun']),
+  huntRun: story('FLICK', 'Run. No jokes. Run.'),
+  huntCarry: story('KING', 'Little keeper. You carry something of mine.', ['huntMean']),
+  huntMean: story('TAVI', 'What did he mean?', ['huntNoIdea']),
+  huntNoIdea: story('FLICK', '...No idea.'),
+  notWhileLooking: story('FLICK', 'Not while he\'s looking.'),
+  // 5. The night at the bridge.
+  bridgeOdd: story('ODD', 'The bees voted. They\'re coming.'),
+  bridgePip: story('PIP', 'I\'m not hiding tonight.'),
+  bridgeDorn: story('DORN', 'Me and the echo talked. We\'re in.'),
+  bridgeMirel: story('MIREL', 'I have one cannon and no aim. Point me.'),
+  bridgeAlone: story('FLICK', 'Quiet fire. Just us, then.'),
+  bridgeMe: story('FLICK', 'If he takes me back, I stop being me.', ['bridgeLet']),
+  bridgeLet: story('TAVI', 'Then I won\'t let him.', ['bridgeAsk']),
+  bridgeAsk: story('FLICK', 'No. I think you will. I think I\'ll ask you to.'),
+  // 6. The temple: the King.
+  kingDown: story('KING', 'You brought them all. Good. Put them down.', ['kingFirst']),
+  kingFirst: story('TAVI', 'Give him back first.', ['kingHolding']),
+  kingHolding: story('KING', 'He is holding. He is very good at it.'),
+  lanternOpen: story('FLICK', 'Tavi. Open the lantern.'),
+  lanternBye: story('FLICK', 'Hey. For a butter knife — you were magnificent.'),
+  orrinWarm: story('ORRIN', '...Oh. That\'s warm.', ['orrinDone']),
+  orrinDone: story('ORRIN', 'What have I done, boy?', ['orrinLong']),
+  orrinLong: story('TAVI', 'You held on too long.'),
+  // 7. The teacher.
+  crownAlone: story('ORRIN', 'It wants whoever stands alone!', ['teacherMe']),
+  teacherMe: story('TAVI', 'Master. It\'s me.'),
+  teacherAgain: story('HALDEN', '...Again.'),
+  teacherPrettier: story('HALDEN', '...Prettier.'),
+  // 8. Let go.
+  crownHold: story('CROWN', 'Yours now. All of it. Hold on.'),
+  letHammer: story('TAVI', 'This one\'s for the mountain.'),
+  letDawn: story('TAVI', 'This one\'s for the sea.'),
+  letFlame: story('TAVI', 'This one\'s for the forest.'),
+  letSpear: story('TAVI', 'This one\'s for the meadow.'),
+  letCloak: story('TAVI', 'I only borrowed it.'),
+  // 9. Dawn.
+  dawnFunny: story('ORRIN', 'I used to be funny, you know.', ['dawnLantern']),
+  dawnLantern: story('TAVI', 'I know. I had you in a lantern.'),
+  dawnWho: story('PIP', 'So who keeps the fire now?', ['dawnTurns']),
+  dawnTurns: story('TAVI', 'We take turns.'),
+  dawnAgain: story('FLICK', 'Again?', ['dawnPrettier']),
+  dawnPrettier: story('FLICK', '...But prettier.'),
+  // The folk wake: their first words.
+  oddBee: story('ODD', 'Don\'t move. There\'s a bee on you.', ['oddLikes']),
+  oddLikes: story('ODD', 'She likes you. I don\'t, yet.'),
+  pipWin: story('PIP', 'Shh! Did I win?', ['pipLong']),
+  pipLong: story('TAVI', 'How long have you been hiding?', ['pipYear']),
+  pipYear: story('PIP', 'What year is it?'),
+  dornHello: story('DORN', 'Hello? Nothing. It always said hello back. Rude.'),
+  mirelPort: story('MIREL', 'Hard to port! Oh. We\'re on land. We\'ve been on land.'),
+  // Nib, struck: the one quiet line.
+  nibGone: story('FLICK', 'He wasn\'t fighting, Tavi.'),
+  // Clues on the main road (story.md): the scenes of the places say them, at least three before M3, never banter.
+  clueWe: story('FLICK', 'We kept these lit. I mean, someone did.'),
+  clueRoad: story('FLICK', 'Left at the bridge. How do I know that?'),
+  clueFlame: story('FLICK', 'Hello? Nothing. Rude. Flames used to talk.'),
+  // A part not built yet stands behind black fog.
+  closed: story('FLICK', 'Not yet. Even I\'m not that brave.')
+};
+
+/**
+ * What Flick notices on the way: at least twelve occasions, three lines or more each. `pause`: seconds after which
+ * this occasion may speak again; `fight`: may be heard in a fight; `main`: a line said most times, the others rarer
+ * (every fourth time, in turn). A variant is Flick's text, or an exchange: a list of [who, text]. Lines are banter:
+ * never in the way of the story, dropped when they are late; `weight: 'story'` makes an occasion's lines story lines.
+ * `clue`: its lines are clues to who Flick is and stop for good at M3; `after`: what he says instead once reconciled.
+ */
+export const OCCASIONS = {
+  burn: { pause: 40, lines: [
+    'I didn\'t do that. You did that. We should leave.',
+    'Beautiful. Terrible. Beautiful.',
+    'Fire\'s my thing. You could ask first.',
+    'Is that ours? That\'s ours. Walk faster.'
+  ] },
+  pots: { pause: 40, lines: [
+    'They had families.',
+    'Do you feel better? I feel better.',
+    'Somewhere, a potter just felt a chill.'
+  ] },
+  timber: { pause: 30, lines: [
+    'Timber! ...I should have said that before.',
+    'That tree had plans. Had.',
+    'Trees fall. Usually not on purpose.',
+    'That\'s going in the song. Verse two.'
+  ] },
+  goat: { pause: 20, fight: true, lines: [
+    'Beaten. By a goat.',
+    'I\'m putting that in the song.',
+    'The goat is winning. Just so you know.'
+  ] },
+  idle: { pause: 90, lines: [
+    'Nice view. I can\'t see it. I\'m in a box.',
+    'Are we waiting? I\'m excellent at waiting.',
+    'I counted the clouds. Eleven. One looked like me.'
+  ] },
+  // Before M3 the first line is a clue; after the reconciliation he knows, and says so softly.
+  high: { pause: 60, clue: true, lines: [
+    'He used to bring you up here, didn\'t he?',
+    'Look at it. All of it. Still ours to fix.',
+    'Don\'t look down. I looked down. Don\'t.'
+  ], after: [
+    'He brought Halden up here. I remember the wind.',
+    'Good view. It was a good view then, too.'
+  ] },
+  secret: { pause: 25, lines: [
+    [['flick', 'How did you know?'], ['tavi', 'I didn\'t.'], ['flick', 'Don\'t tell anyone that.']],
+    'Hidden things like you. That\'s a compliment.',
+    'I knew it was there. Obviously. Mostly.'
+  ] },
+  edge: { pause: 25, fight: true, lines: [
+    'Rude. Efficient. Rude.',
+    'Mind the gap. He didn\'t.',
+    'Down he goes. Wave goodbye.'
+  ] },
+  low: { pause: 30, fight: true, lines: [
+    'You\'re leaking. Fix that.',
+    'One heart left. Mine\'s fine, thanks.',
+    'Careful. I just got comfortable.'
+  ] },
+  death: { pause: 0, main: 'Again. But prettier.', lines: [
+    'Again. But prettier.',
+    'That counted as practice.',
+    'We\'ll call that a rehearsal.',
+    'Nobody saw that. I\'ll make sure.'
+  ] },
+  sea: { pause: 30, lines: [
+    'Wet. Again. But prettier.',
+    'The sea says no.',
+    'I don\'t swim. I hiss.'
+  ] },
+  counter: { pause: 30, fight: true, lines: [
+    'Ha! Pretty. Very pretty.',
+    'Met it. Like you meant it.',
+    'He didn\'t see that coming.'
+  ] },
+  kindle: { pause: 45, lines: [
+    'Borrowed fire. Give it back later.',
+    'Ooh. That one\'s my cousin.',
+    'Hot sword. Mind the hair.'
+  ] },
+  glide: { pause: 60, lines: [
+    'Wheee. I mean: steady. Very steady.',
+    'Birds do this every day. Show-offs.',
+    'Left a bit. No, your other left.',
+    'The song needs a flying verse. Noted.'
+  ] },
+  clear: { pause: 40, lines: [
+    'That\'s the lot. Breathe.',
+    'Quiet again. I like quiet.',
+    'We should do that less.'
+  ] },
+  // Near a sacred fire Flick slips: "we" for "I" (a clue, story.md). After M3 the clues stop; after the
+  // reconciliation he says the same things as one who knows.
+  hearth: { pause: 90, clue: true, lines: [
+    'We used to keep these lit. I mean, someone did.',
+    'Warm. Like home? Never mind.',
+    'We know this fire. I know this fire.'
+  ], after: [
+    'We kept these lit. Four of us, once.',
+    'Warm. I used to be this warm.',
+    'Hello, old friend.'
+  ] },
+  // He knows the road to the temple, though he was "never there" (a clue).
+  temple: { pause: 120, clue: true, lines: [
+    'Left at the bridge. How do I know that?',
+    'Funny. I\'ve never been up there.',
+    'Ninety-nine steps to the top. Lucky guess.'
+  ], after: [
+    'Ninety-nine steps. I counted them every night.',
+    'I know the way. Let\'s walk it better.'
+  ] },
+  help: { pause: 0, weight: 'story', lines: [
+    'I could burn brighter. Just this once. Ask me.',
+    'Still here. Still offering. Just ask.',
+    'No shame in a bigger flame. Ask me.'
+  ] }
+};
+
+/**
+ * Flick's face beside his words: a small round picture of his mood now (public/flick/<mood>.webp from isle-cast).
+ * Each of his story lines and each occasion has one. Others have no picture: they are seen in the world.
+ */
+export const MOODS = ['idle', 'laugh', 'shout', 'scared', 'sad', 'proud'];
+export const MOOD_OF = {
+  shoreSpark: 'shout', shoreBig: 'proud', shoreBigPea: 'proud', shoreKnife: 'laugh', spearFell: 'idle', spearBorrow: 'proud',
+  spearWakes: 'scared', bowlOut: 'scared', bowlWhile: 'sad', jump: 'shout', jumpCloak: 'laugh', m1Handsome: 'proud',
+  m3Hello: 'scared', m3Tavi: 'sad', m3Know: 'sad', m3Quiet: 'sad', mendThrew: 'sad', mendKnife: 'laugh', huntRun: 'scared',
+  huntNoIdea: 'scared', notWhileLooking: 'scared', bridgeAlone: 'sad', bridgeMe: 'sad', bridgeAsk: 'sad', lanternOpen: 'sad',
+  lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
+  burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
+  low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
+  temple: 'idle', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad'
+};
+/** Flick's mood for a line or an occasion. */
+export const moodOf = id => MOOD_OF[id] ?? 'idle';
+
+/** After the end Flick is a tiny spark: at a death he says only this, and nothing else. */
+export const SPARK = [['flick', 'Again?'], ['flick', '...But prettier.']];
+
+/** The words of each line: `—` and `...` are not words. */
+export const wordsOf = text => text.replace(/[—…]/g, ' ').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+export const LIMIT = { fight: 8, quiet: 12 };

@@ -54,8 +54,7 @@ test('the inspector catches seven planted faults', () => {
   };
   const expected = { ward: 'warning' };
   for (const [rule, plant] of Object.entries(cases)) {
-    const fixture = rule === 'busy' ? 'shade-cut' : 'blob-hop';
-    const clean = FIGHTS[fixture].setup({ seed: 1 });
+    const clean = FIGHTS['blob-hop'].setup({ seed: 1 });
     if (rule === 'turns') {
       addEnemy(clean, 'blob', { x: 1.4, z: clean.hero.z }, 'move', []);
       addEnemy(clean, 'blob', { x: 0, z: clean.hero.z + 9 }, 'move', []);
@@ -100,15 +99,15 @@ test('the escape rule sees height and dash immunity', () => {
 test('a recording replays tick for tick', t => {
   globalThis.window = {};
   t.after(() => { delete globalThis.window; });
-  for (const level of ['meadow', 'temple']) {
+  for (const level of ['meadow', 'vigil']) {
     const run = createRun({ level, seed: 3 });
-    // The temple has no chest, so start its recording with a real offer already open.
-    if (level === 'temple') offer(run, [], 'small');
+    // The vigil has no chest, so start its recording with a real offer already open.
+    if (level === 'vigil') offer(run, [], 'small');
     const full = createRecorder(run), rolling = createRecorder(run, { rolling: true });
     const game = { run }, lab = createLab(game);
     const events = [], memory = newMemory(run.seed);
     let calls = 0, seconds = 0, froze = false;
-    while (calls < 12000) {
+    while (calls < 18000) {
       const order = BOTS.walker(run, memory);
       lab.stepping(run);
       if (run.status === 'choosing') {
@@ -136,7 +135,7 @@ test('a recording replays tick for tick', t => {
     assert.equal(saved.engine, 'node');
     assert.ok(Math.abs(saved.seconds - seconds) < 1e-8);
     assert.equal(saved.calls, calls);
-    // The rolling one keeps 60 to 90 s: all of a short run, the last part of a long one (the temple takes about 170 s).
+    // The rolling one keeps 60 to 90 s: all of a short run, the last part of a long one (the vigil takes several minutes).
     const trimmed = tail.calls < calls && tail.seconds >= 60 && tail.seconds <= 90 + 1e-8;
     if (seconds < 60) assert.equal(tail.calls, calls);
     else if (seconds > 90) assert.ok(trimmed, `${tail.seconds}`);

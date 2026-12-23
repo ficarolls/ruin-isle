@@ -12,7 +12,7 @@
   uv run tools/play.py press KEY [times] | tap X,Y | tap "Button name"
   uv run tools/play.py hold KEY seconds | menu up|down|left|right|confirm|pause
   uv run tools/play.py state [path] | events [n] | sound | errors
-  uv run tools/play.py run BOT [--until step=fight] [--for 20]
+  uv run tools/play.py run BOT [--until step=horde] [--for 20]
   uv run tools/play.py save-recording NAME [--force]
   node tools/replay.mjs FILE
   uv run tools/play.py stop
@@ -256,10 +256,12 @@ def event_words(event):
     kind = event['type']
     name = event.get('enemyType', event.get('by', 'enemy'))
     enemy = f"{name} #{event.get('id', '?')}"
+    boss = 'Guardian' if name == 'colossus' else 'Shadow'
+    move = 'both hands' if name == 'colossus' and event.get('move') == 'stomp' else event.get('move')
     what = {
         'windup': 'Readied a strike', 'swing': 'Swung sword', 'jump': 'Jumped', 'land': 'Landed',
         'dash': 'Dashed', 'hurt': f"Hurt by a fall of {event.get('amount', 1)} hearts" if event.get('way') == 'fall' else f'Hit by {name}', 'kill': f'Defeated {enemy}',
-        'tell': f"{enemy} warns of {event.get('move', 'an attack')}", 'strike': f'{enemy} attacked',
+        'tell': f"{enemy} warns of {move or 'an attack'}", 'strike': f'{enemy} attacked with both hands' if move == 'both hands' else f'{enemy} attacked',
         'spawn': f'{enemy} appeared', 'step': f"Reached {event.get('name')}",
         'heal': f"Restored {event.get('amount')} hearts", 'down': 'Hero went down',
         'fell': 'Fell off the ground', 'back': 'Returned to safe ground', 'retry': 'Retry began',
@@ -268,12 +270,15 @@ def event_words(event):
         'offer': 'Choose a gift', 'card': f"Picked {event.get('id')}", 'won': 'Cleared the level',
         'gate': f"{event.get('name', 'Gate').capitalize()} gate {'opened' if event.get('open') else 'shut'}",
         'wave': f"Wave {event.get('index')} began", 'waveClear': f"Wave {event.get('index')} cleared",
-        'out': f"Fire {event.get('index', 0) + 1} went out", 'crumble': 'Stairs crumbled',
+        'crumble': 'The bridge crumbled',
         'broken': 'Sword broke', 'tired': 'Enemy is open to attack', 'wake': 'Warden woke',
         'hit': f"Struck enemy #{event.get('id', '?')}", 'burn': f"Burned enemy #{event.get('id', '?')}",
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
-        'crash': 'Charge crashed', 'door': 'Door opened', 'rise': 'Shadow rose', 'roar': 'Shadow raged', 'kneel': 'Shadow fell to its knees: strike it', 'slain': 'Shadow was beaten',
-        'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
+        'crash': 'Charge crashed', 'door': 'Door opened', 'rise': f'{boss} rose', 'roar': 'Shadow raged', 'kneel': f'{boss} fell to its knees: strike it', 'slain': 'Shadow was beaten',
+        'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian' if event.get('enemyType') == 'colossus' else 'Finished the foe', 'felled': 'The Guardian fell',
+        'glint': f"{enemy} glinted before {move or 'its attack'}" if name in ('colossus', 'shadow') else None,
+        'doom': 'The Hollow King begins the last blow',
+        'sea': 'Reached the sea',
         'dawnReady': 'The Dawn is full: press power', 
         'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",
     }

@@ -18,8 +18,21 @@ const LESSON = {
   pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red` },
   touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red' }
 };
+// On the isle no blow is drawn on the ground: a white glint can be met with a strike, a violet one only rolled from.
+const ISLE_LESSON = {
+  keys: { roll: `Violet glint: ${keys('K')} roll away`, counter: `White glint: ${keys('J')} strike as it lands`,
+    glide: `Jump, then hold ${keys('Space')} to glide`, plunge: `In the air, ${keys('J')} strikes down`, finish: `${keys('J')} by a kneeling guardian ends it`,
+    spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter` },
+  pad: { roll: `Violet glint: ${keys('B')} roll away`, counter: `White glint: ${keys('X')} strike as it lands`,
+    glide: `Jump, then hold ${keys('A')} to glide`, plunge: `In the air, ${keys('X')} strikes down`, finish: `${keys('X')} by a kneeling guardian ends it`,
+    spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter` },
+  touch: { roll: 'Violet glint: roll away', counter: 'White glint: strike as it lands',
+    glide: 'Jump, then hold Jump to glide', plunge: 'In the air, Strike strikes down', finish: 'Strike by a kneeling guardian ends it',
+    spear: 'Third strike: the spear', hammer: 'Fourth strike: the hammer', dawn: 'Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold the sun button: Flick burns brighter' }
+};
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
+const ISLE_TIPS = ['A white glint can be met: strike as it lands', 'A violet glint cannot: roll, safe for the first third of a second'];
 
 const hidden = (el, value) => { if (el.hidden !== value) el.hidden = value; };
 const inert = (el, value) => { if (el.inert !== value) el.inert = value; };
@@ -30,14 +43,15 @@ const toggle = (el, name, on) => { if (el.classList.contains(name) !== on) el.cl
 const items = 'button:not([disabled]), input:not([disabled]), a[href]';
 
 export function createScreens(ui, { send, pick, guard, onHover, changeSettings, now }) {
-  const panels = ['menu', 'confirm', 'credits', 'settings', 'choosing', 'paused', 'result'];
+  const panels = ['menu', 'confirm', 'credits', 'settings', 'choosing', 'paused', 'result', 'book', 'map'];
   const form = ui['settings-form'];
   let top = null, pendingFocus = null, marked = null, device = '', lesson = null, veil = false, leavingAt = null;
-  let settings, holdPart = -1;
+  let settings, holdPart = -1, captionName = '';
   const openers = new Map();                     // the button each panel was opened from, to give focus back to
 
   function controls() {
-    return [...top?.querySelectorAll(items) ?? []].filter(el => !el.hidden && !el.closest('[hidden], [inert]'));
+    // Only what is really there: a control hidden by the layout (the phone's page turners on a desk) is skipped.
+    return [...top?.querySelectorAll(items) ?? []].filter(el => !el.hidden && !el.closest('[hidden], [inert]') && el.getClientRects().length);
   }
   function mark(el) {
     if (marked === el) return;
@@ -75,6 +89,12 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     hidden(ui['loading-retry'], state !== 'loading' || !failed);
     hidden(ui['skip-intro'], !inPrologue(flow));
     hidden(ui['to-menu'], flow.level !== 'meadow');
+    const isle = flow.level === 'isle';
+    for (const id of ['to-map', 'to-book', 'to-new']) hidden(ui[id], !isle);
+    hidden(ui['flick-field'], !isle);
+    hidden(ui['confirm-text'], isle);
+    hidden(ui['confirm-isle'], !isle);
+    toggle(document.body, 'isle', isle);
     hidden(ui.hud, !playing && !flow.stack.some(s => ['playing', 'prologue', 'choosing'].includes(s)) && state !== 'choosing');
     inert(ui.hud, !playing || ending);
     inert(ui.world, !playing && state !== 'shore');
@@ -126,24 +146,49 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     holdPart = part;
     ui.skip.style.setProperty('--hold', part);
   }
-  function showDevice(value) {
-    if (device === value) return;
+  let onIsle = false;
+  function showDevice(value, isle = onIsle) {
+    if (device === value && onIsle === isle) return;
     device = value;
+    onIsle = isle;
     document.body.dataset.device = value;
-    html(ui.controls, [...Object.values(HELP[value]).map(t => `<li>${t}</li>`), ...TIPS.map(t => `<li class="tip">${t}</li>`)].join(''));
+    const tips = isle ? ISLE_TIPS : TIPS;
+    html(ui.controls, [...Object.values(HELP[value]).map(t => `<li>${t}</li>`), ...tips.map(t => `<li class="tip">${t}</li>`)].join(''));
     lesson = null;
   }
   function hint(want) {
-    const message = LESSON[device]?.[want] ?? HELP[device]?.[want] ?? '';
+    // The isle has its own words: there is no red on its ground ("roll out of the red" never shows there).
+    const message = (onIsle ? ISLE_LESSON[device]?.[want] : LESSON[device]?.[want]) ?? HELP[device]?.[want] ?? '';
     if (message === lesson) return;
     lesson = message;
     hidden(ui.hint, !message);
     if (message) html(ui.hint, message);
   }
   function soundHint(on) { hidden(ui['sound-hint'], !on); }
+  // The spoken line: the speaker's name in their colour over what they say. It comes in quietly and fades out;
+  // the words stay while it fades, so nothing jumps. A screen reader hears each new line once.
+  function caption(line) {
+    // A line is new when who says what changes, or his face: an exchange's lines share one name.
+    const name = line ? `${line.who}|${line.speaker}|${line.text}|${line.mood ?? ''}` : '';
+    if (name === captionName) return;
+    captionName = name;
+    toggle(ui.caption, 'on', !!line);
+    if (!line) return;
+    attr(ui.caption, 'data-who', line.who);
+    // Flick's face beside his words, in the mood of the line (the isle): he lives in a lantern nobody sees into.
+    toggle(ui.caption, 'face', !!line.mood);
+    if (line.mood) ui['caption-mood'].src = `./flick/${line.mood}.webp`;
+    text(ui['caption-who'], line.speaker);
+    text(ui['caption-said'], line.text);
+    // The entrance plays again for every new line, also one by the same speaker.
+    ui.caption.classList.remove('said');
+    void ui.caption.offsetWidth;
+    ui.caption.classList.add('said');
+  }
   // The Keeper's power: its thumb (touch) or key cap (keys, pads) shows only while the Dawn is full. Called each frame.
   function power(run) {
-    const ready = Boolean(run) && dawnReady(run);
+    // While Flick offers help, the same key takes it: on touch its thumb shows for that too.
+    const ready = Boolean(run) && (dawnReady(run) || !!run.tale?.offer);
     hidden(ui.power, !ready);
     inert(ui.power, !ready);
   }
@@ -156,7 +201,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       if (input.value !== raw) input.value = raw;
       text(output, name === 'camera' ? `${value[name].toFixed(1)}×` : `${Math.round(value[name] * 100)}%`);
     }
-    for (const name of ['picture', 'stats']) {
+    for (const name of ['picture', 'stats', 'flick']) {
       const choice = form.elements.namedItem(name);
       if (choice.value !== value[name]) choice.value = value[name];
     }
@@ -214,8 +259,9 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   for (const el of ui.menu.querySelectorAll('[data-choice]')) click(el, { type: 'menu', choice: el.dataset.choice });
   for (const [id, type] of [['confirm-yes', 'confirm-yes'], ['confirm-no', 'confirm-no'], ['again', 'again'],
     ['water-retry', 'retry'], ['loading-retry', 'retry']]) click(ui[id], { type });
-  for (const el of [ui.credits, ui.settings]) click(el.querySelector('.back'), { type: 'back' });
-  for (const [id, choice] of [['resume', 'resume'], ['to-settings', 'settings'], ['skip-intro', 'skip'], ['to-menu', 'main']]) {
+  for (const el of [ui.credits, ui.settings, ui.book, ui.map]) click(el.querySelector('.back'), { type: 'back' });
+  for (const [id, choice] of [['resume', 'resume'], ['to-settings', 'settings'], ['skip-intro', 'skip'], ['to-menu', 'main'],
+    ['to-map', 'map'], ['to-book', 'book'], ['to-new', 'new']]) {
     click(ui[id], { type: 'pause-menu', choice });
   }
   click(ui['result-menu'], { type: 'menu', choice: 'main' });
@@ -223,6 +269,6 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const card = e.target.closest('[data-index]');
     if (card) pick(Number(card.dataset.index));
   });
-  return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, power, fill,
+  return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, caption, power, fill,
     get focusIndex() { return Number(ui.choices.querySelector('[data-on]')?.dataset.index ?? 0); } };
 }

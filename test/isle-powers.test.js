@@ -503,7 +503,8 @@ test('a low sweep reads the height of what the hero stands on, a deck as much as
   place(run, -22, 9, 0, 1, LOWER, 9010);
   const e = addEnemy(run, 'raider', { x: -22, z: 11, y: LOWER }, 'move', []);
   e.impact = run.tick;
-  run.marks.push({ kind: 'circle', x: -22, z: 10, fx: 0, fz: -1, r: 3, low: true, enemyId: e.id, id: 99, cast: 99, t: 0, total: 1, due: run.tick });
+  // A sweep struck on the deck fills the heights a jump clears over the deck.
+  run.marks.push({ kind: 'circle', x: -22, z: 10, fx: 0, fz: -1, r: 3, low: LOWER - 1, high: LOWER + TUNING.jump.low, jump: true, enemyId: e.id, id: 99, cast: 99, t: 0, total: 1, due: run.tick });
   let hurt = 0;
   enemyImpacts(run, () => { hurt++; return true; }, []);
   assert.equal(hurt, 1, 'standing on the deck he is in the sweep');
@@ -526,4 +527,52 @@ test('a guardian throws off a hero who only mashes: the third guarded blow in a 
   g.state = 'move';
   hit(); hit();
   assert.equal(run.hero.hearts, hearts - 1, 'a blow in the opening started the count anew');
+});
+
+test('a fall on a foe from the sky is a blow, not a fall: a dive from 20 m costs no heart', () => {
+  for (const [powers, move] of [[['spear', 'flame'], 'dive'], [['spear', 'flame', 'hammer'], 'plunge']]) {
+    const run = isle({ powers, arts: ['counter', 'plunge'], lit: powers.length });
+    place(run, OPEN.x, OPEN.z, 0, -1, GROUND + 20);
+    Object.assign(run.hero, { air: 1, vy: 0, top: GROUND + 20, on: null });
+    const events = [];
+    for (let i = 0; i < 120 && !events.some(e => e.type === 'land'); i++) events.push(...step(run, { strike: i === 0 }));
+    for (let i = 0; i < 5; i++) events.push(...step(run, {}));
+    assert.ok(events.some(e => e.type === 'swing' && e.move === move), move);
+    assert.equal(run.hero.hearts, run.hero.maxHearts, `${move}: no heart lost`);
+    assert.equal(run.status, 'play');
+  }
+});
+
+test('the shrug throws the hero back, keeps his guard, never comes on the blow that wins, and a counter starts the count anew', () => {
+  const setup = () => {
+    const run = isle({ powers: ['spear'] });
+    const g = addGuardian(run, 'trial', { x: OPEN.x, z: OPEN.z - 3, y: GROUND }, []);
+    const hit = (amount = 1) => { const events = []; harm(run, g, { amount, way: 'blow', source: 'hero', by: 'hero', x: OPEN.x, z: OPEN.z }, events); return events; };
+    return { run, g, hit };
+  };
+  {
+    const { run, hit } = setup(), before = { x: run.hero.x, z: run.hero.z };
+    hit(); hit();
+    assert.ok(hit().some(e => e.type === 'shrug'));
+    assert.ok(Math.hypot(run.hero.x - before.x, run.hero.z - before.z) > 1, 'thrown back');
+    assert.equal(run.hero.immune, 0, 'his guard is as it was');
+  }
+  {
+    const { run, g, hit } = setup();
+    g.part = 2;
+    g.hp = 1;
+    run.hero.hearts = 1;
+    hit(); hit();
+    const events = hit(1e6);
+    assert.ok(events.some(e => e.type === 'awake'));
+    assert.ok(!events.some(e => e.type === 'shrug'), 'the winning blow is not shrugged off');
+    assert.equal(run.hero.hearts, 1);
+  }
+  {
+    const { g, hit } = setup();
+    hit(); hit();
+    g.guarded = 2;
+    Object.assign(g, { countered: true, guarded: 0 });
+    assert.ok(!hit().some(e => e.type === 'shrug'), 'after a counter the count starts anew');
+  }
 });

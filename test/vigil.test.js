@@ -24,8 +24,8 @@ function startWave(run, wave) {
   step(run, idle);
 }
 
-test('the first launch still opens the old temple, and the vigil opens only by its link', () => {
-  assert.equal(createFlow({ seen: false, checkpoint: null }).level, 'temple');
+test('the first launch opens the vigil, and its link and skip go to the same prologue', () => {
+  assert.equal(createFlow({ seen: false, checkpoint: null }).level, 'vigil');
   const at = { level: 'vigil', step: 'horde' };
   let { flow, effects } = next(next(createFlow({ seen: false, checkpoint: null, at }), { type: 'boot' }).flow, { type: 'loaded' });
   assert.equal(flow.state, 'prologue');
@@ -34,9 +34,9 @@ test('the first launch still opens the old temple, and the vigil opens only by i
   ({ flow, effects } = next(flow, { type: 'skip' }));
   assert.equal(flow.state, 'water');
   assert.ok(effects.some(e => e.type === 'load' && e.stage === 'meadow'));
-  // Its end crosses the water to the shore, as the temple's does; the temple's end does not end it.
+  // Its end crosses the water to the shore; an unrelated win does not end it.
   const playing = next(next(createFlow({ seen: true, checkpoint: null, at }), { type: 'boot' }).flow, { type: 'loaded' }).flow;
-  assert.equal(next(playing, { type: 'won', level: 'temple' }).flow.state, 'prologue');
+  assert.equal(next(playing, { type: 'won', level: 'meadow' }).flow.state, 'prologue');
   assert.equal(next(playing, { type: 'won', level: 'vigil' }).flow.state, 'water');
 });
 
@@ -47,7 +47,6 @@ test('the vigil has its five steps and keeps nothing in a save', () => {
   const intent = commitSave(storage, { seen: false, checkpoint: null }, { checkpoint: checkpoint(createRun({ level: 'vigil', step: 'horde' })) });
   assert.equal(intent.checkpoint, null);
   assert.equal(LEVELS.vigil.prologue, true);
-  assert.equal(LEVELS.temple.prologue, true);
   assert.ok(!LEVELS.meadow.prologue);
 });
 
@@ -103,14 +102,15 @@ test('a hero ringed at the balustrade gets no blow without a way out', () => {
   const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
   run.enemies = [];
   run.story.waveEnd = Infinity;
-  placeHero(run, 0, -SQUARE.r + .9, 0, 1);
+  // At the west edge: the balustrade there is whole (the bridge, the stair and the guardian's bay open the others).
+  placeHero(run, -SQUARE.r + .9, 0, 1, 0);
   const { hero } = run;
-  const blow = { kind: 'sector', x: hero.x, z: hero.z + 1.8, fx: 0, fz: -1, r: 1.7, half: radians(50), total: 50 };
+  const blow = { kind: 'sector', x: hero.x + 1.8, z: hero.z, fx: -1, fz: 0, r: 1.7, half: radians(50), total: 50 };
   assert.equal(crowdEscape(run, [blow]), true, 'open square: walking away clears the blow');
   // Bodies all round the inner side close every way off the square; the balustrade closes the rest.
   for (let i = 0; i <= 10; i++) {
     const a = radians(-130 + i * 26);
-    addEnemy(run, 'husk', { x: hero.x + Math.sin(a) * .8, z: hero.z + Math.cos(a) * .8 }, 'move', []);
+    addEnemy(run, 'husk', { x: hero.x + Math.cos(a) * .8, z: hero.z + Math.sin(a) * .8 }, 'move', []);
   }
   assert.equal(crowdEscape(run, [blow]), false);
   // Without the bodies, a second blow still to land where the hero would go closes that way too.
@@ -125,7 +125,7 @@ test('a hero ringed at the balustrade gets no blow without a way out', () => {
 test('the idle bot passes every wave: the bowls burn what it leaves', () => {
   const run = createRun({ level: 'vigil', step: 'horde', seed: 2 }), memory = newMemory(2);
   const seen = [];
-  for (let t = 0; t < 140 * 60 && run.stepName === 'horde'; t++) {
+  for (let t = 0; t < 160 * 60 && run.stepName === 'horde'; t++) {
     for (const e of step(run, BOTS.idle(run, memory))) if (e.type === 'flare') seen.push(e.index);
   }
   assert.equal(run.stepName, 'colossus');
@@ -290,4 +290,18 @@ test('harm takes the Dawn\'s charge down to nothing and no further, and a knock-
     assert.ok(!['dash', 'strike'].includes(run.hero.state), `no ${run.hero.state}`);
   }
   assert.ok(Math.hypot(run.hero.x - at.x, run.hero.z - at.z) < .05, 'he does not walk');
+});
+
+test('Tavi stands on stone for the whole night but the fall, from a full run', async () => {
+  const { travel, newMemory } = await import('../src/lab/bots.js');
+  const { ground: land } = await import('../src/levels/vigil/land.js');
+  for (const seed of [7, 11]) {
+    const run = createRun({ level: 'vigil', seed }), memory = newMemory(seed), bot = travel('walker');
+    for (let i = 0; i < 60 * 300 && run.stepName !== 'fall'; i++) {
+      step(run, bot(run, memory));
+      const p = run.story.pupil;
+      assert.ok(land.walk(p.x, p.z) <= 0, `Tavi in the air at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}, ${run.stepName} tick ${run.tick}, seed ${seed}`);
+    }
+    assert.equal(run.stepName, 'fall');
+  }
 });

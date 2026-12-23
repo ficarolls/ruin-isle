@@ -74,7 +74,7 @@ test('a summary fits the fields that may be sent, whole', () => {
   const frames = createFrames();
   play(frames, 600, { gap: 1000 / 30 });
   for (let i = 0; i < 20; i++) frames.sample(16.7, 4, 2, 100);
-  const sent = { level: 'temple', step: 'climb', end: 'next', falls: 0, hits: 2, rolls: 3, run_s: 4, hints: 0, foe_left: 40, foe_beaten: false, tier: 0, ...frames.summary() };
+  const sent = { level: 'vigil', step: 'king', end: 'next', falls: 0, hits: 2, rolls: 3, run_s: 4, hints: 0, foe_left: 40, foe_beaten: false, powers_taken: 3, fight_end: 'late', tier: 0, part: 'meadow', fire: 1, main_cause: 'goat', minutes: 4, ...frames.summary() };
   assert.deepEqual(Object.keys(cleaned(EVENTS.place_played, sent)).sort(), Object.keys(EVENTS.place_played).sort());
   assert.deepEqual(cleaned(EVENTS.place_played, sent), sent);
 });
@@ -89,9 +89,9 @@ test('unknown and unsound fields never leave', () => {
 
 test('what the library adds by itself stays here', () => {
   const event = onlyKnown({ event: 'place_loaded', $set: { a: 1 }, $set_once: { b: 1 }, properties: { $os: 'iOS', $current_url: 'https://a.b/?fbclid=7#x',
-    $referrer: '$direct', token: 't', distinct_id: 'd', fbclid: '7', gclid: null, title: 'x', utm_source: 'mail', level: 'temple', ms: 5, falls: 1 } });
+    $referrer: '$direct', token: 't', distinct_id: 'd', fbclid: '7', gclid: null, title: 'x', utm_source: 'mail', level: 'vigil', ms: 5, falls: 1 } });
   assert.deepEqual(event, { event: 'place_loaded', properties: { $os: 'iOS', $current_url: 'https://a.b/', $referrer: '$direct', token: 't', distinct_id: 'd',
-    utm_source: 'mail', level: 'temple', ms: 5 } });
+    utm_source: 'mail', level: 'vigil', ms: 5 } });
 });
 
 test('cards become groups', () => {
@@ -200,7 +200,7 @@ test('only real players count', () => {
   const env = (search = '', navigator = {}, hostname = 'game.io') => ({ location: { search, hostname }, navigator, localStorage });
   assert.equal(counts(config, env()), true);
   assert.equal(counts(config, env('?utm_source=x')), true);
-  for (const search of ['?lab', '?lab=bench', '?step=court', '?level=temple', '?seed=7', '?quality=0']) assert.equal(counts(config, env(search)), false, search);
+  for (const search of ['?lab', '?lab=bench', '?step=court', '?level=vigil', '?seed=7', '?quality=0']) assert.equal(counts(config, env(search)), false, search);
   assert.equal(counts(config, env('', {}, 'localhost')), false);
   assert.equal(counts(config, env('', { webdriver: true })), false);
   assert.equal(counts(config, env('', { doNotTrack: '1' })), false);
@@ -243,4 +243,18 @@ test('an error is placed in the game\'s own files, or is not ours', () => {
   assert.equal(errorPlace({ stack: 'Error\n at chrome-extension://abc/x.js:1:2' }, {}, origin), null);
   assert.equal(errorPlace(null, { filename: 'https://game.io/isle/main.js', lineno: 3, colno: 4 }, origin), 'main.js:3:4');
   assert.equal(errorPlace('a word', {}, origin), null);
+});
+
+test('the isle\'s numbers: part, fire by count, main cause, minutes, a guardian\'s tries and help; no place in metres', () => {
+  const summary = { level: 'isle', step: 'cave.play', part: 'cave', fire: 2, main_cause: 'goat', minutes: 23, x: 12.5, z: -3, seed: 99 };
+  assert.deepEqual(cleaned(EVENTS.place_played, summary), { level: 'isle', step: 'cave.play', part: 'cave', fire: 2, main_cause: 'goat', minutes: 23 });
+  assert.deepEqual(cleaned(EVENTS.fight_won, { guard: 'antler', part: 'forest', fire: 2, tries: 3, help: false, minutes: 30, visit: 'abc', x: 1 }),
+    { guard: 'antler', part: 'forest', fire: 2, tries: 3, help: false, minutes: 30 });
+  assert.deepEqual(cleaned(EVENTS.place_played, { part: 'moon', main_cause: 'dragon', fire: 9 }), {});
+});
+
+test('the prologue\'s numbers: its steps, the powers taken and how a fight ended, nothing else', () => {
+  const ok = { level: 'vigil', step: 'horde', powers_taken: 4, fight_end: 'won' };
+  assert.deepEqual(cleaned(EVENTS.place_played, ok), ok);
+  assert.deepEqual(cleaned(EVENTS.place_played, { powers_taken: 5, fight_end: 'fled', level: 'hall' }), {});
 });

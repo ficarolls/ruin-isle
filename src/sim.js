@@ -2,7 +2,7 @@ import { STRIDE } from './geometry.js';
 import { STEP_UP, floor, groundOf } from './levels/ground.js';
 import { glide, glideFall } from './glide.js';
 import { LEVELS, levelOf } from './levels/index.js';
-import { CARDS } from './cards.js';
+import { ALL_CARDS, CARDS, POWER_CARDS } from './cards.js';
 import { dropPresses, heal } from './script.js';
 import { TUNING } from './tuning.js';
 import * as arsenal from './arsenal.js';
@@ -11,6 +11,8 @@ import { fallFoes, keepFoesOn } from './footing.js';
 import { moveGuardians } from './guardian.js';
 import { harm, settleHarm } from './harm.js';
 import { bindRules } from './toys.js';
+import { initIsle, readIsle, restoreIsle, talePhase } from './story.js';
+import { PARTS } from './levels/isle/index.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
   flinch, hittable, moveEnemies, position, radians, rayDisc, release, separateBodies, separateHero, touches
@@ -65,6 +67,11 @@ export function checkpoint(run) {
 
 export function readCheckpoint(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  // The isle's save, version 2 (src/story.js): the parts it can stand in, and every gift the isle knows.
+  if (value.v === 2) {
+    return readIsle(value, { parts: PARTS, stand: PARTS.filter(p => LEVELS.isle.anchor(p)), cards: ALL_CARDS.map(card => card.id),
+      needs: Object.fromEntries(POWER_CARDS.map(card => [card.id, card.needs])) });
+  }
   const { v, level, seed, step, cards } = value;
   if (v !== 1 || typeof level !== 'string' || !Object.hasOwn(LEVELS, level) ||
     !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !Array.isArray(cards)) return null;
@@ -90,6 +97,8 @@ export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit =
     stats: { ticks: 0, hitsTaken: 0, deaths: 0, strikes: 0 }, downTick: 0
   };
   run.story = levelSpec.story?.(run, { from, firstVisit, checkpoint: saved }) ?? {};
+  if (levelSpec.isle) initIsle(run);
+  if (saved?.v === 2) restoreIsle(run, saved);
   if (loadout && !saved) run.cards = [...loadout];
   resetEncounter(run, [], from);
   return run;
@@ -111,7 +120,8 @@ export function choose(run, index) {
 }
 
 function readButtons(run, input) {
-  const accepting = run.hero.state !== 'held' && run.hero.state !== 'fallen';
+  // A place's scene may lock the hero for a while (`locked`, a tick): no new press is taken then.
+  const accepting = run.hero.state !== 'held' && run.hero.state !== 'fallen' && !(run.hero.locked > run.tick);
   for (const name of ['strike', 'dash']) {
     const pressed = Boolean(input[name]);
     if (accepting && pressed && !run.buttons[name]) run.buffer[name] = true;
@@ -453,7 +463,9 @@ function keepSafe(run) {
 }
 
 function backFromFall(run, events) {
-  const { hero } = run, { x, z } = hero.safe, level = levelOf(run);
+  const { hero } = run, level = levelOf(run);
+  // Stone the hero last stood on may have fallen since: then he comes back where the step begins.
+  const { x, z } = level.hole(hero.safe.x, hero.safe.z, run) ? level.start(run.stepName) : hero.safe;
   const y = level.height(x, z);
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false,
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
@@ -532,10 +544,10 @@ function moveContact(run, firstActive, events) {
     hit.killed = !e.hp;
     run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {
-      if (e.hp) {
+      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
         release(run, e);
-        Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null });
+        Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null, airy: false });
         events.push({ type: 'flinch', id: e.id, dawn: true });
       }
       continue;
@@ -694,6 +706,8 @@ function fallHarm(run, height, events) {
   // A hero already down only lands: the end came before the ground.
   if (run.status !== 'play' || height <= FALL.safe + 1e-9 || !levelOf(run).rules.hearts) return;
   const { hero } = run;
+  // A fall on a foe from the sky (the sword's dive, the hammer's plunge) is a blow, not a fall: the weapon takes the ground.
+  if (hero.state === 'strike' && hero.move?.motion === 'plunge') return;
   // Through the one door for hurt: a fall keeps the cause of the shove that began it; the harm phase puts him down.
   const amount = height <= FALL.hurt + 1e-9 ? FALL.hearts : hero.hearts;
   harm(run, hero, { amount, way: 'fall', source: null, forced: true, ...position(hero) }, events);
@@ -776,6 +790,8 @@ export const ISLE_PHASES = {
   input(run, at) {
     levelOf(run).bind?.(run);
     run.buttons.jumpHeld = Boolean(at.input.jumpHeld);
+    // Held, for the story's choices that are a hold (help): recorded with the input like the jump.
+    run.buttons.powerHeld = Boolean(at.input.powerHeld);
     if (run.status === 'play') readButtons(run, at.input);
     if (arsenal.taviOn(run)) blows.stampPress(run, run.status === 'play' ? at.input : {});
     if (run.status === 'play') dropMove(run, at.events);
@@ -878,6 +894,8 @@ export const ISLE_PHASES = {
     }
     takeHearts(run, at.events);
     levelOf(run).update(run, at.events);
+    // Parts, then the story (build.md 23): the tale reads what this tick did.
+    if (arsenal.taviOn(run)) talePhase(run, at.events);
   },
   marks: fromLevel('marks')
 };
@@ -926,7 +944,8 @@ export function step(run, input = {}) {
   run.solids = level.solids?.(run) ?? [];
   passBodies(run);
   const { x, z } = hero;
-  const landed = moveVertical(run, events);
+  // A place's scene may hold the hero in mid-air too (`hover`, a tick): no fall, no rise, no landing.
+  const landed = !(hero.hover > run.tick) && moveVertical(run, events);
   const plunged = landed && moveOf(hero)?.motion === 'plunge' && hero.stateTick < hero.move.times[0];
   if (plunged) Object.assign(hero, { stateTick: hero.move.times[0], strikePhase: 'active' });
   // On landing a kept jump goes first, as on the ground; its press stays ready for the next tick.
@@ -944,6 +963,12 @@ export function step(run, input = {}) {
   if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) backFromFall(run, events);
   takeHearts(run, events);
   level.update(run, events);
+  // A lock ends the roll or blow in flight; gravity and landing go on.
+  if (hero.locked > run.tick && (hero.state === 'dash' || hero.state === 'strike')) {
+    if (hero.state === 'dash') endDash(run, true);
+    if (moveOf(hero)?.motion === 'lunge') leaveBodies(run);
+    Object.assign(hero, { state: 'move', stateTick: 0, ramp: 0, haste: 0, vx: 0, vz: 0 });
+  }
   if (arsenal.arsenalOn(run)) arsenal.keepPromise(run, events);
   if (run.status === 'won') {
     if (hero.state === 'dash') endDash(run, true);

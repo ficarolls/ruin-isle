@@ -91,10 +91,10 @@ function open() {
   return sound;
 }
 // A sound plays only while its place is loaded: count what the engine started.
-function plays(sound, type) {
-  const before = sound.heard()[type] ?? 0;
+function plays(sound, name, type = name) {
+  const before = sound.heard()[name] ?? 0;
   sound.event({ type });
-  return (sound.heard()[type] ?? 0) > before;
+  return (sound.heard()[name] ?? 0) > before;
 }
 
 test('every place of the table holds sounds the game has, and loops stay out of it', () => {
@@ -110,70 +110,69 @@ test('every place of the table holds sounds the game has, and loops stay out of 
 
 test('memory goes prologue, meadow, New Game: each place loads, leaves and loads again', async () => {
   const sound = open();
-  sound.scene('storm', { level: 'temple' });
+  sound.scene('storm', { level: 'vigil' });
   await sound.settled();
-  const temple = sound.memory();
-  assert.equal(temple, expected('temple'));
-  assert.ok(temple <= PCM_LIMIT);
-  assert.ok(plays(sound, 'crumble'), 'the temple plays its own sound');
-  const ringing = sources.filter(source => source.buffer?.length === sizes.crumble / 4 && source.stoppedAt === undefined);
-  assert.ok(ringing.length, 'the crumble rings');
+  const vigil = sound.memory();
+  assert.equal(vigil, expected('vigil'));
+  assert.ok(vigil <= PCM_LIMIT);
+  assert.ok(plays(sound, 'shadowRoar', 'bellow'), 'the vigil plays its own sound');
+  const ringing = sources.filter(source => source.buffer?.length === sizes.shadowRoar / 4 && source.stoppedAt === undefined);
+  assert.ok(ringing.length, 'the roar rings');
 
-  // The prologue ends: the temple's sounds fall silent and leave the count at once, before the meadow's load.
+  // The prologue ends: the vigil's sounds fall silent and leave the count at once, before the meadow's load.
   sound.scene('meadow', { level: 'meadow' });
-  assert.equal(sound.memory(), expected(undefined));
-  assert.ok(ringing.every(source => source.stoppedAt !== undefined), 'what still rang of the temple stops');
+  const common = expected(undefined), shared = Object.entries(sizes).reduce((sum, [name, size]) => {
+    // What the vigil and the meadow both hold stays loaded; what the vigil shares only with the isle goes.
+    const places = placesOf(name);
+    return sum + (places.includes('vigil') && places.includes('meadow') ? size : 0);
+  }, 0);
+  assert.equal(sound.memory(), common + shared);
+  assert.ok(ringing.every(source => source.stoppedAt !== undefined), 'what still rang of the vigil stops');
   await sound.settled();
   const meadow = sound.memory();
   assert.equal(meadow, expected('meadow'));
-  assert.ok(meadow < temple, 'the temple takes more than the meadow');
-  assert.ok(!plays(sound, 'crumble'), 'a temple sound does not play on the meadow');
+  assert.ok(meadow < vigil, 'the vigil takes more than the meadow');
+  assert.ok(!plays(sound, 'shadowRoar', 'bellow'), 'a vigil sound does not play on the meadow');
   assert.ok(plays(sound, 'seeker'), 'the meadow plays its own sound');
   assert.ok(plays(sound, 'jump'), 'the hero is heard everywhere');
 
   // New Game: the prologue again.
-  const crumbleDecoded = decoder.calls['crumble.ogg'];
-  sound.scene('storm', { level: 'temple', now: true });
-  assert.equal(sound.memory(), expected(undefined));
+  const roarDecoded = decoder.calls['shadowRoar.ogg'];
+  sound.scene('storm', { level: 'vigil', now: true });
+  assert.equal(sound.memory(), common + shared);
   await sound.settled();
-  assert.equal(sound.memory(), temple);
-  assert.equal(decoder.calls['crumble.ogg'], crumbleDecoded + 1, 'the file is fetched and decoded again');
-  assert.ok(plays(sound, 'door'), 'the temple is heard again');
+  assert.equal(sound.memory(), vigil);
+  assert.equal(decoder.calls['shadowRoar.ogg'], roarDecoded + 1, 'the file is fetched and decoded again');
+  assert.ok(plays(sound, 'door'), 'the vigil is heard again');
   assert.ok(!plays(sound, 'seeker'));
-
-  // The Keeper's place: its arsenal loads, the temple leaves.
-  sound.scene('fight', { level: 'vigil' });
-  await sound.settled();
-  assert.equal(sound.memory(), expected('vigil'));
-  assert.ok(sound.memory() <= PCM_LIMIT);
 });
 
 test('a skip while a place still loads leaves no half-loaded sound of it, and coming back loads it whole', async () => {
   const sound = open();
   let release;
-  decoder.hold = { file: 'crumble.ogg', promise: new Promise(resolve => { release = resolve; }) };
-  const before = decoder.calls['crumble.ogg'] ?? 0;
-  sound.scene('storm', { level: 'temple' });
-  while ((decoder.calls['crumble.ogg'] ?? 0) === before) await wait();
-  // The crumble is being decoded: the player skips the prologue.
+  decoder.hold = { file: 'shadowRoar.ogg', promise: new Promise(resolve => { release = resolve; }) };
+  const before = decoder.calls['shadowRoar.ogg'] ?? 0;
+  sound.scene('storm', { level: 'vigil' });
+  while ((decoder.calls['shadowRoar.ogg'] ?? 0) === before) await wait();
+  // The roar is being decoded: the player skips the prologue.
   sound.scene('meadow', { level: 'meadow', now: true });
   release();
   decoder.hold = null;
   await sound.settled();
   assert.equal(sound.memory(), expected('meadow'));
-  assert.ok(!plays(sound, 'crumble'), 'the late crumble did not enter memory');
+  assert.ok(!plays(sound, 'shadowRoar', 'bellow'), 'the late roar did not enter memory');
 
   // Skip back and forth while one decodes: it is kept once, and nothing is left over.
-  decoder.hold = { file: 'crumble.ogg', promise: new Promise(resolve => { release = resolve; }) };
-  const again = decoder.calls['crumble.ogg'];
-  sound.scene('storm', { level: 'temple' });
-  while (decoder.calls['crumble.ogg'] === again) await wait();
+  decoder.hold = { file: 'shadowRoar.ogg', promise: new Promise(resolve => { release = resolve; }) };
+  const again = decoder.calls['shadowRoar.ogg'];
+  sound.scene('storm', { level: 'vigil' });
+  while (decoder.calls['shadowRoar.ogg'] === again) await wait();
   sound.scene('meadow', { level: 'meadow' });
-  sound.scene('storm', { level: 'temple' });
+  sound.scene('storm', { level: 'vigil' });
   release();
   decoder.hold = null;
   await sound.settled();
-  assert.equal(sound.memory(), expected('temple'));
-  assert.equal(decoder.calls['crumble.ogg'], again + 1, 'the crumble in hand was kept, not made twice');
-  assert.ok(plays(sound, 'crumble'));
+  assert.equal(sound.memory(), expected('vigil'));
+  assert.equal(decoder.calls['shadowRoar.ogg'], again + 1, 'the roar in hand was kept, not made twice');
+  assert.ok(plays(sound, 'shadowRoar', 'bellow'));
 });

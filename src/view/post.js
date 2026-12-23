@@ -35,10 +35,10 @@ void main() { vec3 c = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; 
   up.blending = THREE.AdditiveBlending;
   up.transparent = true;
   const grade = { uScene: { value: scene.texture }, uBloom: { value: scene.texture }, uPart: part, uTexel: sceneTexel,
-    uGlow: { value: 0 }, uEdges: { value: 0 }, uHurt: { value: 0 }, uFadeOut: { value: 0 }, uAspect: { value: 1 } };
+    uGlow: { value: 0 }, uEdges: { value: 0 }, uHurt: { value: 0 }, uFadeOut: { value: 0 }, uAspect: { value: 1 }, uDoom: { value: 0 } };
   const last = pass(grade, /* glsl */`
 varying vec2 vUv; uniform sampler2D uScene, uBloom; uniform vec2 uPart, uTexel;
-uniform float uGlow, uEdges, uHurt, uFadeOut, uAspect;
+uniform float uGlow, uEdges, uHurt, uFadeOut, uAspect, uDoom;
 vec3 at(vec2 uv) { return texture2D(uScene, clamp(uv, uTexel * .5, uPart - uTexel * .5)).rgb; }
 float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 vec3 soften(vec2 uv, vec3 center) {
@@ -53,6 +53,8 @@ void main() {
   vec3 c = at(uv);
   if (uEdges > .5) c = soften(uv, c);
   if (uGlow > .5) c += texture2D(uBloom, vUv).rgb * .34;
+  // In the King's last warning the dim stone falls away, leaving the incandescent fire.
+  c *= 1. - uDoom * .64 * (1. - smoothstep(.42, 1.5, luma(c)));
   vec2 q = (vUv - .5) * vec2(mix(1., uAspect, .5), 1.);
   float edge = smoothstep(.35, 1.05, length(q) * 1.25);
   c *= 1. - edge * .34;

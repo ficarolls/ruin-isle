@@ -1,14 +1,14 @@
 import { isPrologue } from '../levels/index.js';
 
-// The place of the first launch: its prologue. Saves and the resume mark keep this word.
-export const FIRST = 'temple';
-export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result'];
+// The place of the first launch: its prologue.
+export const FIRST = 'vigil';
+export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
 
-const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result'];
+const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
 const emptyWater = () => ({ ready: false, long: false, failed: false });
 
 export function createFlow({ seen, checkpoint, resume = null, at = null }) {
-  const level = at?.level ?? (resume === 'shore' || resume === 'meadow' && checkpoint ? 'meadow' : resume === FIRST || !seen ? FIRST : 'meadow');
+  const level = at?.level ?? (resume === 'shore' || resume === 'meadow' && checkpoint ? 'meadow' : isPrologue(resume) || !seen ? FIRST : 'meadow');
   return {
     state: 'loading', back: null, stack: [], fresh: false, level, seen: !!seen, checkpoint: !!checkpoint,
     after: 'shore', water: emptyWater(), stage: level, resume, at
@@ -43,8 +43,8 @@ function loaded(flow) {
   const { at, resume, stage, checkpoint } = flow;
   const fields = { at: null, resume: null, water: emptyWater() };
   if (at) return enter(flow, isPrologue(at.level) ? 'prologue' : 'playing', [{ type: 'start', ...at }], fields);
-  if (stage === FIRST) return enter(flow, 'prologue', [
-    { type: 'start', level: FIRST }, { type: 'resume', level: FIRST }
+  if (isPrologue(stage)) return enter(flow, 'prologue', [
+    { type: 'start', level: stage }, { type: 'resume', level: stage }
   ], fields);
   // A reload behind the water or during the shore scene goes on to the shore, as the water would have.
   if (resume === 'shore') return enter(flow, 'shore', [
@@ -141,6 +141,8 @@ export function next(flow, event) {
       ], { fresh: true });
       break;
     case 'confirm-yes':
+      // The isle asks from its pause: yes erases its save whole and starts it again (island-save spec).
+      if (state === 'confirm' && flow.level === 'isle') return enter(flow, 'playing', [{ type: 'isle-new' }, { type: 'start', level: 'isle' }]);
       if (state === 'confirm') return newRun(flow);
       break;
     case 'confirm-no':
@@ -162,7 +164,7 @@ export function next(flow, event) {
     case 'pause':
       if (pausable) return open(flow, 'paused');
       if (state === 'shore') return enter(flow, 'menu', [{ type: 'resume', level: null }]);
-      if (['paused', 'settings', 'credits', 'confirm'].includes(state)) return returnTo(flow);
+      if (['paused', 'settings', 'credits', 'confirm', 'book', 'map'].includes(state)) return returnTo(flow);
       break;
     case 'hidden':
       if (pausable) return open(flow, 'paused');
@@ -175,6 +177,9 @@ export function next(flow, event) {
         if (event.choice === 'resume') return returnTo(flow);
         if (event.choice === 'settings') return open(flow, 'settings');
         if (event.choice === 'skip' && inPrologue(flow)) return skip(flow);
+        // The isle's pause holds Tavi's map and his Book of Falls, and a New Game that asks first.
+        if (flow.level === 'isle' && (event.choice === 'book' || event.choice === 'map')) return open(flow, event.choice);
+        if (flow.level === 'isle' && event.choice === 'new') return open(flow, 'confirm');
         // The menu is not play: a reload from it must open the menu again.
         if (event.choice === 'main' && !inPrologue(flow)) {
           const effects = [{ type: 'resume', level: null }];
@@ -184,7 +189,7 @@ export function next(flow, event) {
       }
       break;
     case 'back':
-      if (['settings', 'credits', 'confirm'].includes(state)) return returnTo(flow);
+      if (['settings', 'credits', 'confirm', 'book', 'map'].includes(state)) return returnTo(flow);
       break;
     case 'again':
       if (state === 'result') return enter(flow, 'playing', [
@@ -206,7 +211,7 @@ export function next(flow, event) {
     case 'lost': {
       // Settings opened from a pause still stand on a run: what lies at the bottom of the stack decides.
       const under = flow.stack[0] ?? state;
-      const level = under === 'loading' ? (flow.stage === FIRST ? FIRST : flow.resume)
+      const level = under === 'loading' ? (isPrologue(flow.stage) ? flow.stage : flow.resume)
         : under === 'water' ? (flow.after === 'shore' ? 'shore' : null) : under === 'shore' ? 'shore'
         : ['playing', 'prologue', 'choosing'].includes(under) ? flow.level : null;
       return enter(flow, 'loading', [{ type: 'resume', level }, { type: 'reload' }]);

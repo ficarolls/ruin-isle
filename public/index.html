@@ -7,7 +7,9 @@
   <title>Ruin Isle</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232b2638'/%3E%3Ccircle cx='16' cy='16' r='5' fill='none' stroke='%23f2b35b' stroke-width='2.4'/%3E%3Cpath stroke='%23f2b35b' stroke-width='2.4' stroke-linecap='round' d='M16 4v4m0 16v4M4 16h4m16 0h4'/%3E%3C/svg%3E">
   <link rel="preload" href="./almendra-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="./poster.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="./poster-wide.webp" as="image" fetchpriority="high" media="(min-aspect-ratio: 1899/1000)">
+  <link rel="preload" href="./poster.webp" as="image" fetchpriority="high" media="(min-aspect-ratio: 3001/4000) and (max-aspect-ratio: 1899/1000)">
+  <link rel="preload" href="./poster-tall.webp" as="image" fetchpriority="high" media="(max-aspect-ratio: 3001/4000)">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body data-state="loading">
@@ -46,7 +48,9 @@
       <button id="jump" class="thumb" type="button" aria-label="Jump"><svg aria-hidden="true"><use href="#i-jump"/></svg></button>
       <button id="power" class="thumb" type="button" aria-label="Dawn" hidden><svg aria-hidden="true"><use href="#i-dawn"/></svg><kbd data-for="keys" aria-hidden="true">F</kbd><kbd data-for="pad" aria-hidden="true">RB</kbd><span aria-hidden="true">Dawn</span></button>
     </div>
+    <p id="caption" aria-live="polite"><span id="caption-face" aria-hidden="true"><img id="caption-mood" alt="" decoding="async"></span><span id="caption-who"></span><span id="caption-said"></span></p>
     <p id="label" hidden>Strike to turn</p>
+    <figure id="fall-card" hidden aria-hidden="true"><div class="art"><img id="fall-art" alt="" decoding="async"></div><figcaption><b id="fall-name"></b><span id="fall-line"></span></figcaption></figure>
     <p id="sound-hint" class="hint" role="status" hidden>Press a key or tap for sound</p>
     <button id="skip" class="pill" type="button" hidden aria-describedby="skip-how">
       <svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle id="skip-fill" cx="18" cy="18" r="15" pathLength="1"/></svg>
@@ -55,7 +59,11 @@
     <p id="skip-how" class="away">Hold for one second to skip the intro</p>
 
     <section id="loading-screen" aria-labelledby="loading-title">
-      <img id="poster" src="./poster.webp" alt="" decoding="async" fetchpriority="high">
+      <picture>
+        <source media="(min-aspect-ratio: 1899/1000)" srcset="./poster-wide.webp">
+        <source media="(max-aspect-ratio: 3001/4000)" srcset="./poster-tall.webp">
+        <img id="poster" src="./poster.webp" alt="" decoding="async" fetchpriority="high">
+      </picture>
       <h1 id="loading-title" class="away" translate="no">Ruin Isle</h1>
       <p id="loading" class="progress" role="status">The night is coming…</p>
       <button id="loading-retry" class="main" type="button" hidden>Retry</button>
@@ -80,6 +88,7 @@
     <section id="confirm" class="cover" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" hidden>
       <h2 id="confirm-title">Start a new game?</h2>
       <p id="confirm-text">The night of the temple plays again, and the island forgets what you found.</p>
+      <p id="confirm-isle" hidden>The island forgets every fire, every power and every page of the book.</p>
       <div class="list">
         <button id="confirm-no" type="button">Keep my game</button>
         <button id="confirm-yes" type="button">Start a new game</button>
@@ -90,9 +99,10 @@
       <h2 id="credits-title">Credits</h2>
       <dl class="credits">
         <div><dt>Hero and raider</dt><dd>KayKit character packs by Kay Lousberg, CC0</dd></div>
-        <div><dt>Typefaces</dt><dd>Almendra by Ana Sanfelippo, Alegreya Sans by Huerta Tipográfica, SIL Open Font License</dd></div>
+        <div><dt>Typefaces</dt><dd>Almendra by Ana Sanfelippo, Alegreya Sans by Huerta Tipográfica, Caveat by Pablo Impallari, SIL Open Font License</dd></div>
         <div><dt>3D engine</dt><dd>three.js, MIT</dd></div>
-        <div><dt>Everything else</dt><dd>made for this game: the island, the temple, the music and every sound</dd></div>
+        <div><dt>Recorded sounds</dt><dd>Kenney and Freesound libraries, CC0, listed in CREDITS.md</dd></div>
+        <div><dt>Everything else</dt><dd>made for this game: the island, the temple, the music and the other sounds</dd></div>
       </dl>
       <div class="list"><button class="back" type="button">Back</button></div>
     </section>
@@ -108,6 +118,10 @@
           <label><input type="radio" name="picture" value="auto"><span>Auto</span></label>
           <label><input type="radio" name="picture" value="sharp"><span>Sharp</span></label>
           <label><input type="radio" name="picture" value="smooth"><span>Smooth</span></label>
+        </fieldset>
+        <fieldset class="field choice" id="flick-field" hidden><legend>Flick talks</legend>
+          <label><input type="radio" name="flick" value="often"><span>Often</span></label>
+          <label><input type="radio" name="flick" value="rarely"><span>Rarely</span></label>
         </fieldset>
         <fieldset class="field choice"><legend>Statistics</legend>
           <label><input type="radio" name="stats" value="on"><span>On</span></label>
@@ -130,10 +144,36 @@
         <button id="resume" type="button">Resume</button>
         <button id="to-settings" type="button">Settings</button>
         <button id="skip-intro" type="button">Skip intro</button>
+        <button id="to-map" type="button" hidden>Map</button>
+        <button id="to-book" type="button" hidden>Book of Falls</button>
+        <button id="to-new" type="button" hidden>New Game</button>
         <button id="to-menu" type="button">Main Menu</button>
       </div>
     </section>
 
+    <section id="book" class="journal" role="dialog" aria-modal="true" aria-labelledby="book-title" hidden>
+      <div class="spread">
+        <article class="page left" id="book-page">
+          <div class="art"><img id="book-art" alt="" decoding="async"></div>
+          <h2 id="book-name"></h2>
+          <p id="book-line"></p>
+        </article>
+        <div class="page right">
+          <h2 id="book-title" class="away">Book of Falls</h2>
+          <p id="book-count" class="count"></p>
+          <div id="book-grid" class="grid"></div>
+          <div class="sheets"><button id="sheet-prev" type="button" aria-label="Pages before">‹</button><span id="book-sheet"></span><button id="sheet-next" type="button" aria-label="Pages after">›</button></div>
+        </div>
+      </div>
+      <div class="turn"><button id="book-prev" type="button">‹ This fall</button><button id="book-next" type="button">All falls ›</button></div>
+      <div class="list"><button class="back" type="button">Back</button></div>
+    </section>
+    <section id="map" class="journal" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
+      <h2 id="map-title" class="away">Map</h2>
+      <div class="sheet"><canvas id="map-art" aria-describedby="map-words"></canvas></div>
+      <p id="map-words" class="away"></p>
+      <div class="list"><button class="back" type="button">Back</button></div>
+    </section>
     <section id="result" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
       <h2 id="result-title">One fire of four.<br>The temple waits.</h2>
       <dl id="facts"></dl>

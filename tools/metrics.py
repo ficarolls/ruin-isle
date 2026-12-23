@@ -110,7 +110,7 @@ def named(events, name):
 
 
 def check_player(browser, url):
-    """A first launch: the stairs with a pause, the skip, the shore, the meadow, and a closed tab."""
+    """A first launch: the bridge with a pause, the skip, the shore, the meadow, and a closed tab."""
     with receiver() as (host, calls, events):
         page = open_game(browser, url, host, '?utm_source=test&secret=1&fbclid=secret#private')
         state(page, 'prologue')
@@ -135,21 +135,21 @@ def check_player(browser, url):
         page.evaluate(HIDE, True)
         assert until(lambda: len(named(events, 'place_played')) == 2), [(e['event'], e['properties'].get('step')) for e in events]
         print(json.dumps(named(events, 'place_played')[0], indent=1, sort_keys=True))
-        stairs, grass = named(events, 'place_played')
-        assert (stairs['level'], stairs['step'], stairs['end']) == ('temple', 'climb', 'over'), stairs
-        assert 5 <= stairs['seconds'] <= 9 and stairs['longest_ms'] < 1000, stairs       # the pause is not in it
+        bridge, grass = named(events, 'place_played')
+        assert (bridge['level'], bridge['step'], bridge['end']) == ('vigil', 'bridge', 'over'), bridge
+        assert 5 <= bridge['seconds'] <= 9 and bridge['longest_ms'] < 1000, bridge       # the pause is not in it
         assert (grass['level'], grass['step'], grass['end']) == ('meadow', 'grass', 'hidden'), grass
-        assert stairs['control'] == 'keys' and stairs['pad'] == 'none' and stairs['touch_screen'] is False, stairs
-        assert stairs['card'] and stairs['cpu_type'] and stairs['cores'], stairs
-        assert 'Direct3D' not in stairs['card'] and '0x' not in stairs['card'], stairs
+        assert bridge['control'] == 'keys' and bridge['pad'] == 'none' and bridge['touch_screen'] is False, bridge
+        assert bridge['card'] and bridge['cpu_type'] and bridge['cores'], bridge
+        assert 'Direct3D' not in bridge['card'] and '0x' not in bridge['card'], bridge
         if sys.platform == 'win32':
-            assert stairs['os_version'] in ('10', '11'), stairs
-        assert [stairs[f'{k}_setting'] for k in ('picture', 'music', 'effects', 'shake', 'camera')] == ['auto', .8, .9, 1, 1], stairs
-        assert stairs['card_group'] and stairs['fps'] > 5 and stairs['cpu_avg'] > 0 and 'card_p50' in stairs, stairs
+            assert bridge['os_version'] in ('10', '11'), bridge
+        assert [bridge[f'{k}_setting'] for k in ('picture', 'music', 'effects', 'shake', 'camera')] == ['auto', .8, .9, 1, 1], bridge
+        assert bridge['card_group'] and bridge['fps'] > 5 and bridge['cpu_avg'] > 0 and 'card_p50' in bridge, bridge
         # How the place was played: whole counts, none negative.
-        assert all(isinstance(p[k], int) and p[k] >= 0 for p in (stairs, grass) for k in ('hits', 'rolls', 'run_s', 'hints')), (stairs, grass)
+        assert all(isinstance(p[k], int) and p[k] >= 0 for p in (bridge, grass) for k in ('hits', 'rolls', 'run_s', 'hints')), (bridge, grass)
         loads = named(events, 'place_loaded')
-        assert [(l['level'], l['first']) for l in loads] == [('temple', True), ('meadow', False)], loads
+        assert [(l['level'], l['first']) for l in loads] == [('vigil', True), ('meadow', False)], loads
         assert len(named(events, '$pageview')) == 1
         assert [e['properties']['order'] for e in events if not e['event'].startswith('$')] == [0, 1, 2, 3]
         text = json.dumps(events)

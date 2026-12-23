@@ -1,0 +1,86 @@
+// The spoken lines on screen: one at a time, for 1.2 s and a quarter second a word (design decision 8).
+// An important line takes the place of a plain one at once; a plain line that waited longer than 3 s is dropped.
+// Time is the player's: main.js advances it while the game runs, slow time included, never in a pause.
+// This is the one place that shows a line: the prologue's scripts say lines of lines.js by name; the isle's talk
+// (talk.js) chooses its lines and hands each over as a line itself, with its answer and Flick's mood.
+import { LINES, SPEAKERS, words } from './lines.js';
+
+const BASE = 1.2, PER_WORD = .25, STALE = 3;
+
+/** How long a line stays: by its name in lines.js, or a line itself. */
+export const lasts = line => BASE + PER_WORD * words((typeof line === 'string' ? LINES[line] : line).text);
+
+/**
+ * `lines`: the lines a name may say (lines.js by default); `speaker(who)`: the name shown for a speaker, so one man
+ * can be the Keeper before Tavi learns his name and Halden after.
+ */
+export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.name ?? who } = {}) {
+  let now = 0, shown = null, until = 0, waiting = [], mute = null;
+  // A muted line is passed over where it would open; what answers it still comes (Flick's silence, Tavi's answer).
+  const muted = line => !!mute && mute(line);
+  const lineOf = what => {
+    if (typeof what !== 'string') return what;
+    const line = lines[what];
+    if (!line) throw new Error(`No line "${what}" in src/app/lines.js.`);
+    return { name: what, ...line };
+  };
+
+  function open(line) {
+    while (line && muted(line)) line = line.next ? lineOf(line.next) : null;
+    shown = line;
+    if (line) until = now + lasts(line);
+    else if (waiting.length) open(waiting.shift().line);
+  }
+  function next() {
+    const after = shown?.next;
+    shown = null;
+    waiting = waiting.filter(w => w.line.important || now - w.at <= STALE);
+    if (after) open(lineOf(after));
+    else if (waiting.length) open(waiting.shift().line);
+  }
+
+  return {
+    /** A script says a line by its name, or the isle's talk hands over a line `{ name, who, text, important, next, mood }`. */
+    say(what) {
+      const line = lineOf(what);
+      if (!shown || line.important && !shown.important) open(line);
+      else if (line.important) {
+        // Behind the important lines already waiting, before the plain ones.
+        const plain = waiting.findIndex(w => !w.line.important);
+        waiting.splice(plain < 0 ? waiting.length : plain, 0, { line, at: now });
+      } else waiting.push({ line, at: now });
+    },
+    /** The player's seconds go by; gives the line on screen now, or null. */
+    advance(seconds) {
+      now += seconds;
+      while (shown && now >= until) next();
+      if (!shown && waiting.length) next();
+      return this.line;
+    },
+    /** Lines that are not to be said after all (Flick's banter in his silence): gone from the screen and the queue. */
+    drop(filter) {
+      waiting = waiting.filter(w => !filter(w.line));
+      if (shown && filter(shown)) open(shown.next ? lineOf(shown.next) : null);
+    },
+    /** Lines not to be opened while this holds (null: none); set by the isle's talk for Flick's silence. */
+    set mute(test) { mute = test; },
+    /** The important lines on screen or waiting, by name, in order: what a save keeps so a reload says them. */
+    pending() {
+      const out = [];
+      const walk = first => { for (let line = first; line; line = line.next && lineOf(line.next)) if (line.important) out.push(line.name); };
+      walk(shown);
+      for (const w of waiting) walk(w.line);
+      return out;
+    },
+    /** How many lines wait behind the one on screen. */
+    get waiting() { return waiting.length; },
+    /** A skip, a new game or the end of the place: nothing is said any more. */
+    reset() { shown = null; waiting = []; },
+    /** What is on screen: { name, who, speaker, text, important, mood } or null. */
+    get line() {
+      if (!shown) return null;
+      const { name, who, text, important = false, mood } = shown;
+      return { name, who, speaker: speaker(who), text, important, ...(mood ? { mood } : {}) };
+    }
+  };
+}

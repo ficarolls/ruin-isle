@@ -142,7 +142,11 @@ const TOP = { x: 0, z: TOWER.z - TOWER.half + .8, y: TOWER.top, fx: 0, fz: -1 };
 
 function start(_step, from, run) {
   if (from === 'tower') return { ...TOP };
-  const part = run?.part ?? 'yard', anchor = run?.parts?.[part]?.anchor ?? ANCHORS[part];
+  const part = run?.part ?? 'yard';
+  // After a defeat: the fight's entrance or the last anchor passed, which the story keeps (src/story.js).
+  const back = run?.tale?.back?.part === part ? run.tale.back : null;
+  if (back) return { x: back.x, z: back.z, y: back.y, fx: back.fx, fz: back.fz };
+  const anchor = run?.parts?.[part]?.anchor ?? ANCHORS[part];
   // A kept anchor is a safe place, which faces nowhere: the part's own anchor gives the way.
   const way = ANCHORS[part];
   return { x: anchor.x, z: anchor.z, y: anchor.y, fx: way.fx ?? 0, fz: way.fz ?? -1 };

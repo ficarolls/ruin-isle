@@ -1,7 +1,11 @@
 // The way out. Only the events and fields named here leave the device, each checked; everything else is dropped.
 import { BANDS, bandName } from './frames.js';
 
-const LEVELS = ['temple', 'meadow'];
+const LEVELS = ['vigil', 'meadow', 'isle'];
+// The isle: its parts, the pages of the Book of Falls (src/app/book.js) and the guardians, by name only.
+const PARTS = ['meadow', 'hearth', 'forest', 'cave', 'shore', 'summit', 'yard'];
+const FALLS = ['gravity', 'gravityAgain', 'goat', 'timber', 'structural', 'warm', 'gourd', 'chain', 'bees', 'cannonball', 'tide', 'ring',
+  'mushroom', 'butterKnife', 'shallow', 'glide', 'tree', 'lantern', 'cart', 'roll', 'hand', 'teacher', 'king', 'again', 'outnumbered'];
 const oneOf = (...values) => value => values.includes(value);
 const word = value => typeof value === 'string' && /^[\w.-]{1,24}$/.test(value);
 const name = value => typeof value === 'string' && /^[\w .+()-]{1,40}$/.test(value);          // a model's name
@@ -14,12 +18,17 @@ export const EVENTS = {
   place_played: {
     level: oneOf(...LEVELS), step: word, end: oneOf('next', 'over', 'hidden'), falls: count, seconds: count,
     hits: count, rolls: count, run_s: count, hints: count, foe_left: number(100), foe_beaten: flag,
+    powers_taken: number(4), fight_end: oneOf('won', 'lost', 'late'),
     fps: number(500), drawn: count, missed: count, missed_share: share, frame_p50: ms, frame_p95: ms, longest_ms: ms,
     ...Object.fromEntries(BANDS.map((_, i) => [bandName(i), count])),
     cpu_avg: ms, cpu_p95: ms, card_p50: ms, card_p95: ms, browser_p50: ms, browser_p95: ms,
     held_by: oneOf('none', 'game', 'page', 'card', 'browser', 'unclear'), late_pace: count, late_game: count, late_page: count, late_other: count,
-    tier: oneOf(0, 1, 2, 3), scale: share, detail: share, slow: flag
+    tier: oneOf(0, 1, 2, 3), scale: share, detail: share, slow: flag,
+    // On the isle: where, which fire by count, how one died most, minutes since the game began. Never a place in metres.
+    part: oneOf(...PARTS), fire: number(4), main_cause: oneOf(...FALLS), minutes: number(6000)
   },
+  // A guardian woken on the isle: after how many tries, with help or not.
+  fight_won: { guard: word, part: oneOf(...PARTS), fire: number(4), tries: count, help: flag, minutes: number(6000) },
   place_loaded: { level: oneOf(...LEVELS), ms, first: flag },
   trouble: { kind: oneOf('start', 'load', 'lost', 'script'), level: oneOf(...LEVELS), step: word, late: flag,
     error: value => /^[A-Z]\w{1,39}$/.test(value), where: value => /^[\w-]{1,24}\.js:\d+:\d+$/.test(value) }

@@ -1,4 +1,4 @@
-import { note, song } from './synth.js';
+import { note, randomFrom, song } from './synth.js';
 
 const effect = (seconds, draw, rate = 32000) => ({ seconds, rate, draw });
 // Sustained low tones and chimes need less bandwidth than the blade and grit.
@@ -317,6 +317,13 @@ export const RECIPES = {
     s.tone('sine', 4300, 3600, .21, .038, .06, .004);
   }),
   // A fish back into the water: a slap, the hollow plop, and a few drops falling after it.
+  // A heavy cloak swung up and settling on the shoulders: a low rush of cloth, then its softer fall.
+  cloak: effect(1.0, function* (_, s) {
+    s.hush(700, 2300, .6, 0, .20, .34, .012);
+    yield;
+    s.hush(2000, 420, .5, .30, .24, .5, .03);
+    s.hush(320, 160, .7, .34, .14, .3, .02, 'lowpass');
+  }),
   splash: effect(.95, function* (_, s) {
     s.hush(5200, 2600, .7, 0, .30, .09, .002, 'highpass');
     yield;
@@ -356,7 +363,10 @@ Object.assign(RECIPES, {
   glintPounce: low(.3, function* (_, s) { s.tone('sine', 170, 320, 0, .22, .26, .02); yield; s.hush(500, 1800, 1, .05, .22, .24, .03); }),
   glintCleave: effect(.26, function* (_, s) { s.tone('triangle', 1320, 1180, 0, .16, .24, .002); s.tone('sine', 660, 590, 0, .1, .22, .002); }),
   glintThrust: effect(.2, function* (_, s) { s.hush(1400, 6200, 3, 0, .3, .18, .01); }),
-  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .008); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); })
+  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .008); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); }),
+  glintGuardian: low(.22, function* (_, s) { s.hush(340, 900, 2.8, 0, .42, .20, .006); yield; s.hush(1600, 520, 3, .03, .24, .17, .008); }),
+  glintKing: low(.22, function* (_, s) { s.hush(430, 1400, .8, 0, .48, .20, .008); yield; s.hush(180, 100, 1, 0, .32, .19, .01, 'lowpass'); }),
+  glintLast: effect(.25, function* (_, s) { s.tone('triangle', 880, 1320, 0, .3, .16, .002); s.tone('sine', 1760, 1320, 0, .24, .22, .002); yield; s.hush(1800, 5600, 2, 0, .36, .18, .004); })
 });
 const glints = { claw: 'glintClaw', flurry: 'glintFlurry', pounce: 'glintPounce', cleave: 'glintCleave', thrust: 'glintThrust', spin: 'glintSpin' };
 
@@ -521,9 +531,9 @@ const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCu
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
 ]));
-const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone' };
-const tellBy = { warden: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell' };
-const strikeBy = { warden: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike' };
+const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', colossus: 'hitWarden', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone' };
+const tellBy = { warden: 'tellWarden', colossus: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell' };
+const strikeBy = { warden: 'strikeWarden', colossus: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike' };
 const shadowTell = { rake: 'shadowTell0', back: 'shadowTell0', crush: 'shadowTell1', leap: 'shadowTell1', rush: 'shadowTell2',
   sweep: ['shadowTell2', 'sweepTell'], breath: 'shadowTell3', pillars: 'shadowTell4', last: ['shadowTell4', 'lastTell'] };
 const shadowStrike = { rake: 'sweep', back: 'sweep', crush: 'slam', leap: ['slam', 'crash'], rush: ['sweep', 'fireSwing'], sweep: 'sweep',
@@ -550,10 +560,65 @@ const keeperHits = Object.fromEntries(Object.entries(keeperHit).map(([move, name
 const noSound = [];
 const sound = (choose, priority = 1, bus = 'world') => ({ choose, priority, bus });
 const fixed = (name, priority, bus) => sound(() => name, priority, bus);
+// Who speaks on the isle: a short sound of each voice under the words (story.md, rules for words 6). The speakers
+// with recordings (tools/sounds.py voices, public/sound/voice*.ogg) have takes, and each take a stand-in in code
+// for a browser without the files: two syllables, the speaker's own pitch and grain, a little higher or lower.
+function speaker(hz, wave, grit, length = .22) {
+  return effect(length + .03, function* (_, s) {
+    s.tone(wave, hz, hz * 1.18, 0, .11, length * .45, .012);
+    yield;
+    s.tone(wave, hz * 1.12, hz * .94, length * .5, .09, length * .5, .02);
+    yield;
+    if (grit) s.hush(hz * 3, hz * 2.2, 1.4, 0, .05 * grit, length, .01);
+  }, 16000);
+}
+// Flick crackles: a little fire that talks too fast.
+const flick = k => effect(.2, function* (_, s) {
+  s.tone('triangle', 880 * k, 1240 * k, 0, .09, .07, .006);
+  yield;
+  s.tone('triangle', 1180 * k, 930 * k, .08, .08, .08, .01);
+  yield;
+  s.hush(4200, 2600, 1.8, 0, .07, .17, .004);
+}, 24000);
+const PITCHES = [1, 1.08, .93, 1.15, .97];
+const TAKES = {
+  voiceFlick: [5, flick], voiceTavi: [5, k => speaker(330 * k, 'triangle', 0)], voiceHalden: [5, k => speaker(170 * k, 'triangle', .4, .26)],
+  voiceOrrin: [4, k => speaker(150 * k, 'sine', .6, .3)], voiceKing: [4, k => speaker(95 * k, 'sine', 1.4, .36)],
+  voiceOdd: [5, k => speaker(420 * k, 'sine', .3, .2)]
+};
+const VOICES = {
+  ...Object.fromEntries(Object.entries(TAKES).flatMap(([name, [count, make]]) =>
+    PITCHES.slice(0, count).map((k, i) => [name + i, make(k)]))),
+  // They come later, and speak in code until then.
+  voicePip: speaker(560, 'triangle', 0, .16), voiceDorn: speaker(130, 'triangle', .8, .28), voiceMirel: speaker(260, 'sine', .5, .26),
+  // The card of a fall lands: a slap of paper on the table; a page found for the first time: paper and a small bell.
+  slap: effect(.16, function* (_, s) { s.hush(1400, 380, .7, 0, .34, .12, .002, 'lowpass'); yield; s.tone('sine', 140, 70, 0, .14, .09); }),
+  page: effect(.5, function* (_, s) { s.hush(3200, 1800, 1.2, 0, .12, .3, .05); yield; yield* s.chime([4, 6], 0, .09, .05, .4); }, 16000)
+};
+Object.assign(RECIPES, VOICES);
+// A take of the speaker at random, never the one just heard: the same sound under two lines is a machine.
+function anyTake(names, random) {
+  let last = -1;
+  return () => {
+    let take = Math.floor(random() * names.length);
+    if (names.length > 1 && take === last) take = (take + 1) % names.length;
+    last = take;
+    return names[take];
+  };
+}
+const voiceRandom = randomFrom(0x51c3a7e5);
+const takesOf = name => TAKES[name] ? anyTake(PITCHES.slice(0, TAKES[name][0]).map((_, i) => name + i), voiceRandom) : () => name;
+// Who speaks: the keeper and the crown are Halden and the King by the time a line reaches the sound (words.js VOICES).
+const VOICE_OF = Object.fromEntries(Object.entries({ flick: 'voiceFlick', tavi: 'voiceTavi', orrin: 'voiceOrrin', halden: 'voiceHalden',
+  keeper: 'voiceHalden', king: 'voiceKing', crown: 'voiceKing', odd: 'voiceOdd', pip: 'voicePip', dorn: 'voiceDorn', mirel: 'voiceMirel' })
+  .map(([who, name]) => [who, takesOf(name)]));
+
 export const SOUNDS = {
-  back: fixed('back'), bolt: fixed('thunder0', 3), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
+  voice: sound(e => (VOICE_OF[e.who] ?? VOICE_OF.flick)(), 2), slap: fixed('slap', 3, 'menu'), page: fixed('page', 2, 'menu'),
+  back: fixed('back'), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
-  cloak: sound(e => e.open ? 'cloakOpen' : 'cloakFold', 2),
+  // The isle's glide opens and folds the cloak (open true or false); the shore's and the meadow's cue is a cloth in the wind.
+  cloak: sound(e => e.open === undefined ? 'cloak' : e.open ? 'cloakOpen' : 'cloakFold', 2),
   part: null, // The isle goes on without a seam: only the picture changes.
   pushed: null, // A lift's push against a wall is felt in the picture.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
@@ -562,6 +627,7 @@ export const SOUNDS = {
   dash: fixed('dash', 2), dashHit: fixed('gust', 2), door: fixed('door'), down: fixed('down', 3),
   fed: sound(e => e.name === 'eye' ? 'fedEye' : 'fed'), fell: fixed('fell', 2),
   flinch: null, // The sword hit already sounds.
+  say: null, // A spoken line is text; its scene carries the sound.
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
   hit: sound(e => keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
   hurt: fixed('hurt', 3), jump: fixed('jump', 2),
@@ -571,7 +637,12 @@ export const SOUNDS = {
   out: fixed('fireOut'),
   retry: null, // A retry clears old sounds.
   rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
-  dim: fixed('fireOut', 2), kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
+  // The vigil's duels: the King catches the hammer; the guardian is finished on its knee and falls as stone.
+  catch: sound(() => ['slam', 'shadowRoar'], 3), // The vigil's finish of its colossus (with its enemyType) booms; Tavi's and the Keeper's finishing blow rings.
+  finish: sound(e => e.enemyType === 'colossus' ? ['hammerBoom', 'thunder0'] : 'finishBlow', 3), felled: sound(() => ['slam', 'stone'], 3),
+  still: null,
+  doom: null, // The last blow's glint speaks.
+  kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
   step: null, // This marks a level change. Feet are driven by movement.
@@ -584,9 +655,11 @@ export const SOUNDS = {
   tired: sound(e => e.enemyType === 'shadow' ? 'shadowTired' : 'tired'), wake: fixed('wake'), ward: fixed('ward', 3),
   wave: null, // Each wave opens with enemy warnings.
   horde: null, // So does each wave of the vigil's crowd.
-  // The isle's glints say by colour whether to answer or to get away; the vigil's crowd glints by its blow.
-  glint: sound(e => e.color === 'violet' ? 'glintViolet' : e.color === 'white' ? 'glintWhite' : glints[e.move] ?? glints.claw, 3),
-  counter: fixed('counterClang', 3), finish: fixed('finishBlow', 3), aftershock: fixed('aftershock', 2),
+  // The isle's glints say by colour whether to answer or to get away; the vigil's colossus and King have their own;
+  // the vigil's crowd glints by its blow.
+  glint: sound(e => e.color === 'violet' ? 'glintViolet' : e.color === 'white' ? 'glintWhite'
+    : e.enemyType === 'colossus' ? 'glintGuardian' : e.enemyType === 'shadow' ? e.move === 'last' ? 'glintLast' : 'glintKing' : glints[e.move] ?? glints.claw, 3),
+  counter: fixed('counterClang', 3), aftershock: fixed('aftershock', 2),
   kindle: fixed('burn', 2), grow: fixed('grow', 3, 'menu'), chestHeal: fixed('heal', 2), skewer: fixed('gust', 2),
   foeFall: null, // The throw that sent it speaks; its landing below does too.
   foeLand: sound(e => e.height > 3 ? 'landHard' : 'land', 1),

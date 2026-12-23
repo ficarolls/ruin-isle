@@ -21,10 +21,10 @@ DEVICES = HERE / 'tools' / 'devices.json'
 BASELINE = HERE / 'tools' / 'bench-baseline.json'
 PIN = '1.66.0'
 CHECK_WAIT = 600
-ROUTE_SECONDS = 480  # speed.js route v4 is a whole first launch: about 270 s on a steady card, more on a slow one.
+ROUTE_SECONDS = 650  # speed.js route v5 is a whole first launch: about 270 s on a steady card, more on a slow one.
 DEVICE_TIMEOUT = ROUTE_SECONDS + 180  # Load and card measurement before the route; slow on WebKit and slowed CPUs.
 NOTES = ('emulated size, not a phone', 'Playwright WebKit is not Safari', 'no iPhone was measured')
-# `--route horde` measures the vigil's crowd beside the old temple court instead of the whole first launch;
+# `--route horde` measures the vigil's crowd instead of the whole first launch;
 # `--route border` the glide from the yard's tower over the border to the Hearth, with draws, triangles and memory.
 ROUTE = {'name': 'first', 'stream': 'cold'}
 PYTHON = re.compile(r'pythonw?(?:\d+(?:\.\d+)*)?', re.I)
@@ -169,6 +169,9 @@ def wait_for_checks():
 
 def run_browser(playwright, url, device, flags, result):
     kind = device['browser']
+    # A cold card on every run: Chrome keeps compiled shaders in a disk cache; without it each launch compiles all of
+    # them, as a new player's first launch does.
+    flags = [*flags, '--disable-gpu-shader-disk-cache'] if ROUTE.get('cold_card') else flags
     browser = (playwright.chromium.launch(channel='chrome', headless=True, args=flags)
                if kind == 'chrome' else playwright.webkit.launch(headless=True))
     try:
@@ -183,12 +186,12 @@ def run_browser(playwright, url, device, flags, result):
         label = 'Chrome' if kind == 'chrome' else 'Playwright WebKit'
         info = dict(emulated=True, webkit=kind == 'webkit', browser=f'{label} {browser.version}')
         page.add_init_script(f'window.__speedDevice = {json.dumps(info)};')
-        # The isle streams the full picture of a part: `--stream slow` holds each of its files 4 s, `fail` refuses them.
-        if ROUTE['stream'] == 'slow':
-            page.route('**/isle-*.png', lambda route: (time.sleep(4), route.continue_()))
-        elif ROUTE['stream'] == 'fail':
+        # The isle streams the full picture of a part: `--stream slow` has the server send each of its files 4 s late
+        # (see local_runs), `fail` refuses them.
+        if ROUTE['stream'] == 'fail':
             page.route('**/isle-*.png', lambda route: route.abort())
-        page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']), wait_until='commit')
+        page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']) + ('&why' if ROUTE.get('why') else ''),
+                  wait_until='commit')
         page.wait_for_function("window.__speed?.state === 'ready'", timeout=60000)
         page.get_by_role('button', name='Measure speed', exact=True).click()
         page.wait_for_function("window.__speed?.state === 'done'", polling=500, timeout=DEVICE_TIMEOUT * 1000)
@@ -211,7 +214,8 @@ def local_runs(devices):
     from check import FLAGS
 
     results = []
-    with bench_slot(), site(HERE / 'dist') as url, sync_playwright() as playwright:
+    late = ('isle-', 4) if ROUTE['stream'] == 'slow' else None
+    with bench_slot(), site(HERE / 'dist', late) as url, sync_playwright() as playwright:
         wait_for_checks()
         for device in devices:
             result = device_report(device)
@@ -328,13 +332,18 @@ def main():
     parser.add_argument('--json', type=Path, metavar='FILE', help='Write JSON to FILE, or use - for stdout')
     parser.add_argument('--keep', action='store_true', help='Save the measured devices as a local baseline')
     parser.add_argument('--route', choices=('first', 'horde', 'border', 'yard'), default='first',
-                        help='first: the whole first launch; horde: the vigil crowd beside the old temple court; '
+                        help='first: the whole first launch; horde: the vigil crowd; '
                              'border: the glide from the yard\'s tower to the Hearth, over the border of two parts; '
                              'yard: the worst case of the yard\'s toys, 48 cells, a falling tree, five gourds, eight foes')
     parser.add_argument('--stream', choices=('cold', 'slow', 'fail'), default='cold',
                         help='the files the isle streams: cold (fresh, as fast as they come), slow (4 s late), fail (refused)')
+    parser.add_argument('--why', action='store_true', help='also say why pictures were missed (as /?lab=bench&why)')
+    parser.add_argument('--cold-card', action='store_true',
+                        help='Chrome without its shader disk cache: every run compiles every shader, as a first launch')
     args = parser.parse_args()
     ROUTE['name'] = args.route
+    ROUTE['why'] = args.why
+    ROUTE['cold_card'] = args.cold_card
     ROUTE['stream'] = args.stream
     remote = os.environ.get('RUIN_BENCH_REMOTE') == '1'
     devices = json.loads(DEVICES.read_text(encoding='utf-8'))

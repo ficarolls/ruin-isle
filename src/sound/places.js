@@ -7,17 +7,20 @@ import { PARTS } from './score.js';
 // A name may stand in two places; it stays while the game is in either. `name*` takes every sound starting so.
 // The key is the level id, as `sound.scene(name, { level })` gets it. A new place or sound is one more line.
 export const PLACES = {
-  temple: ['shadow*', 'shade*', 'thunder*', 'crumble', 'door', 'rise', 'broken', 'dark', 'slam', 'sweep', 'sweepTell',
-    'lastTell', 'lastBlow'],
   meadow: ['bushCut', 'swingCut', 'heartDrop', 'heartTake', 'seeker', 'birds', 'splash', 'mirror', 'fed', 'fedEye', 'solved',
     'chest', 'waveClear', 'wake', 'tired', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'tellWarden', 'strikeBlob',
-    'strikeRaider', 'strikeTusker', 'strikeWarden', 'hitBlob', 'hitRaider', 'hitWarden'],
+    'strikeRaider', 'strikeTusker', 'strikeWarden', 'hitBlob', 'hitRaider', 'hitWarden', 'cloak'],
   // The Keeper's arsenal (src/arsenal.js).
-  // Its crowd speaks with the temple's shade sounds; its waves end as the meadow's do.
-  vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear'],
+  // Its crowd speaks with shade sounds; its waves end as the meadow's do.
+  // The guardian speaks with the meadow Warden's stone voice; the King has the Shadow's voice.
+  vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear', 'shadow*', 'thunder*', 'door', 'rise',
+    'broken', 'slam', 'sweep', 'sweepTell', 'lastTell', 'lastBlow', 'stone', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
+    'glint*', 'crumble', 'dark'],
   // Tavi's fight on the isle: the weapons he wins back, the glints, the counter, the finish, the guardians.
   isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
-    'guardianShift', 'guardianWake', 'grow', 'toy*']
+    'guardianShift', 'guardianWake', 'grow', 'toy*',
+    // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
+    'voice*', 'slap', 'page']
 };
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')

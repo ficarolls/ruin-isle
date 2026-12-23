@@ -7,6 +7,7 @@ import { bonesOf, shape, soften } from './hero.js';
 import { smoothstep } from '../geometry.js';
 import { fireCuts } from './effects.js';
 import { makeShadow } from './shadow.js';
+import { makeColossus } from './colossus.js';
 import { CROWD, makeHorde } from './horde.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -449,13 +450,13 @@ function makeStandIn() {
 const joined = (foe, key) => (skinParts(foe.group, foe.materials[0], key), foe);
 
 // The larger the body, the weaker its flash: a white giant would light the whole screen.
-const FLASH = { warden: .42, shadow: .012, guardian: .35 };
+const FLASH = { warden: .42, shadow: .012, guardian: .35, colossus: .08 };
 function flashOf(f, e, real) {
   const flash = e.flash < 4 ? FLASH[e.type] ?? .9 : 0;
   for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
 }
 
-export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
+export async function makeFoes({ kinds, parts, files, ground, cue, stage, effects, hammer }, breathe) {
   const group = new THREE.Group(), live = new Map(), spare = {};
   let source;
   if (kinds.raider || kinds.shade) {
@@ -471,7 +472,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
   const meshes = { ...parts };
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
-    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue), guardian: makeStandIn };
+    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects),
+    colossus: () => makeColossus(files.guardian, stage.guardian, effects, hammer), guardian: makeStandIn };
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
@@ -503,14 +505,21 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
   }
   return {
     group, live,
-    reset() { for (const [id, f] of live) park(id, f); horde?.reset(); },
+    reset() {
+      for (const [id, f] of live) park(id, f);
+      horde?.reset();
+    },
     event(e, run) { for (const f of live.values()) f.event?.(e, run); },
     update(run, mix, dt, real, camera) {
       seen.clear();
+      // The finished statue is stone scenery even after the rules have removed its corpse.
+      const ruin = stage.guardian?.ruin?.(run);
       for (const e of run.enemies) seen.add(e.id);
+      if (ruin) seen.add(ruin.id);
       for (const [id, f] of live) if (!seen.has(id)) park(id, f);
       horde?.update(run, mix, dt);
-      for (const e of run.enemies) {
+      for (let i = 0; i < run.enemies.length + Number(!!ruin); i++) {
+        const e = run.enemies[i] ?? ruin;
         if (horde && CROWD.includes(e.type)) continue;
         let f = live.get(e.id);
         if (!f) {
@@ -525,13 +534,14 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
         }
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix);
         const goal = Math.atan2(e.fx, e.fz), d = Math.atan2(Math.sin(goal - f.yaw), Math.cos(goal - f.yaw));
-        f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
-        // On the isle a foe stands at its own height (on a deck, a bridge), not on the land under it.
-        f.group.position.set(x, e.y ?? ground(x, z) ?? f.group.position.y, z);
+        if (e.type === 'colossus' && e.state === 'dead') f.yaw = goal;
+        else f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
+        // On the isle a foe stands at its own height (on a deck, a bridge), not on the land under it; the colossus on its stage.
+        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : e.y ?? ground(x, z) ?? f.group.position.y, z);
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
         f.update(e, dt, e.stateTick + mix, run, camera);
-        if (e.type === 'shadow') { flashOf(f, e, real); continue; }
+        if (e.type === 'shadow' || e.type === 'colossus') { flashOf(f, e, real); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);
         f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' || e.type === 'guardian' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
         flashOf(f, e, real);

@@ -148,6 +148,7 @@ function update(run, events) {
   const turned = events.find(e => e.type === 'mirror')?.name;
   for (const key of Object.keys(mirrorTick)) if (key !== turned) mirrorTick[key]++;
   for (const key of Object.keys(chestTick)) chestTick[key]++;
+  teachDodge(run, events);
   if (run.status !== 'play') return;
   const { hero, tuning } = run, stage = tuning.stage;
   const secret = SECRET_CHESTS.find(chest => reachesSecret(run, chest));
@@ -210,6 +211,24 @@ function update(run, events) {
   } else if (run.stepName === 'end' && run.stepTick >= stage.win) {
     run.status = 'won';
     events.push({ type: 'won' });
+  }
+}
+
+/** A new game's first warning on the meadow slows time once, so the lesson to roll out of the red can be read and tried. */
+function teachDodge(run, events) {
+  const { story } = run;
+  if (run.teach && story.taughtCast === undefined) {
+    const tell = events.find(e => e.type === 'tell');
+    if (tell) {
+      Object.assign(story, { taughtCast: tell.cast, taughtBy: tell.id, slow: true });
+      run.pace = run.tuning.meadow.teach;
+    }
+  }
+  // A ground roll, the blow itself, or its warning gone (its foe died or called the blow off) gives time back.
+  if (story.slow && (events.some(e => e.type === 'dash' && run.hero.roll || e.type === 'strike' && e.cast === story.taughtCast) ||
+    !run.enemies.some(e => e.id === story.taughtBy && e.state === 'tell'))) {
+    story.slow = false;
+    run.pace = 1;
   }
 }
 

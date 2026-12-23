@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createRun, step } from '../src/sim.js';
 import { levelOf } from '../src/levels/index.js';
 import { shared } from '../src/view/light.js';
@@ -20,13 +21,13 @@ async function heroFile() {
   head.writeUInt32LE(0x46546C67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + json.length + rest.length, 8);
   head.writeUInt32LE(json.length, 12); head.writeUInt32LE(0x4E4F534A, 16);
   const all = Buffer.concat([head, json, rest]);
-  return new GLTFLoader().parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
 }
 
 async function stage() {
   const blade = new THREE.Mesh(new THREE.BoxGeometry(.1, 2, .1));
   blade.userData.origin = [0, 0, 0];
-  const run = createRun({ level: 'temple' });
+  const run = createRun({ level: 'vigil' });
   const hero = await makeHero(await heroFile(), blade, (x, z) => levelOf(run).height(x, z), async () => {});
   let skin, hand;
   hero.group.traverse(o => { if (o.isSkinnedMesh) skin = o; else if (o.geometry === blade.geometry) hand = o.parent; });

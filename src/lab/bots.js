@@ -1,7 +1,7 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
 import { chain, dawnReady, knows } from '../arsenal.js';
 import { seeded } from '../cards.js';
-import { clearRay, distance, lowBlow, touches } from '../enemies.js';
+import { body, clearRay, distance, lowBlow, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
@@ -54,9 +54,19 @@ function marksSeen(run, memory, style) {
   return run.marks.filter(mark => !mark.done && !mark.forced && noticed[mark.cast] >= 0 && mark.t >= noticed[mark.cast]);
 }
 
-function dodge(run, marks, memory) {
+/** `wise`: the careful and skilled players also read the King's body and where his blow sets it down; clumsy does not. */
+function dodge(run, marks, memory, wise = false) {
   const { hero, tuning, gates, solids } = run;
-  const ground = groundOf(run), radius = tuning.hero.radius + .075;
+  const ground = groundOf(run), sequence = marks.some(mark => marks.some(other => other !== mark && other.cast === mark.cast));
+  // Plan around the bodies as well as walls when several blows have to be cleared in succession, and round the King
+  // always: a way out past his flank is no way out (the vigil); the isle keeps the way out its fights were measured with.
+  const isle = levelOf(run).isle, duel = sequence && !isle;
+  const radius = tuning.hero.radius + (duel ? .16 : .075);
+  const bodies = isle ? [] : run.enemies.filter(e => body(e) && (sequence || wise && e.type === 'shadow')).map(e => ({ x: e.x, z: e.z, r: e.radius }));
+  // Where a travelling blow sets his body down is no place to stand at that moment: his landing shoves a body there.
+  const landings = isle ? [] : run.enemies.filter(e => wise && e.type === 'shadow' && e.to && e.state === 'tell')
+    .map(e => ({ x: e.to.x, z: e.to.z, r: e.radius + tuning.hero.radius + .1, t: Math.max(1, e.stateTicks - e.stateTick) }));
+  const occupied = bodies.length ? [...solids, ...bodies] : solids;
   const danger = marks.filter(mark => touches(mark, hero, radius));
   if (!danger.length) {
     delete memory.dodge;
@@ -87,12 +97,14 @@ function dodge(run, marks, memory) {
         // Once walking has cleared the marks, the bot can stand there; a roll must finish its path.
         if (rolling) {
           if (!blocked) blocked = groundDashStride(run, point, direction.x * stride, direction.z * stride, stride);
-        } else if (clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, solids);
+        } else if (clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, occupied);
+        if (duel && !rolling) ground.settle(point, tuning.hero.radius, gates, occupied);
         // A drop is no way out either: on the isle a ravine is not a hole, but nobody climbs back from it.
         if (ground.hole(point.x, point.z, run) || run.hero.y !== undefined && levelOf(run).isle && edgeAt(run, point, run.hero.y)) { safe = false; break; }
         const protectedTick = rolling && dashProtected(roll, tuning.dash, t - 1);
         const threatening = marks.filter(mark => !lowBlow(mark) && touches(mark, point, radius));
         if (!protectedTick && threatening.some(mark => Math.max(1, mark.due - run.tick) === t)) { safe = false; break; }
+        if (!protectedTick && landings.some(l => l.t === t && distance(point, l) < l.r)) { safe = false; break; }
         if (!threatening.length) clearAt = Math.min(clearAt, t);
       }
       const cost = Math.min(clearAt, last);
@@ -184,7 +196,7 @@ function fight(run, enemy, memory, style) {
   const marks = careful || style === 'clumsy' ? marksSeen(run, memory, style) : [];
   const parry = careful && answer(run, marks, memory, style);
   if (parry) return parry;
-  const evade = marks.length && dodge(run, marks, memory);
+  const evade = marks.length && dodge(run, marks, memory, careful);
   if (evade) return evade;
   if (!careful) {
     if (style === 'clumsy' && memory.calls % 31 === 0 && draw(memory) < .35) memory.look = 6 + Math.floor(draw(memory) * 12);
@@ -207,17 +219,6 @@ function fight(run, enemy, memory, style) {
 function follow(run, memory, style) {
   const { hero } = run, target = goalOf(run);
   if (!target) return {};
-  if (style === 'careful' && run.level === 'temple' && run.stepName === 'climb') {
-    if (memory.landings === undefined) {
-      memory.landings = 0;
-      memory.look = 180;
-    }
-    const landed = [-48, -92.5, -104].filter(z => hero.z <= z).length;
-    if (landed > memory.landings && !hero.air) {
-      memory.landings = landed;
-      memory.look = 108;
-    }
-  }
   if (style === 'clumsy' && memory.calls % 131 === 1 && draw(memory) < .48) memory.look = 18 + Math.floor(draw(memory) * 32);
   if (memory.look > 0) {
     memory.look--;
@@ -341,7 +342,9 @@ function player(style, walks, explorer = false) {
     }
     memory.calls++;
     let order = {};
-    if (run.status === 'play' && style !== 'idle') {
+    if (run.status === 'play' && style === 'idle' && walks) {
+      order = follow(run, memory, style);
+    } else if (run.status === 'play' && style !== 'idle') {
       const enemy = nearest(run, style === 'careful' || style === 'skilled');
       if (enemy) order = fight(run, enemy, memory, style);
       else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);

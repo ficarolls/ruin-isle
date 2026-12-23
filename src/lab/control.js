@@ -151,6 +151,10 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
+    cast: async spec => (await import('./cast.js')).showCast(game, spec),
+    // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
+    say(name) { game.say(name); game.advance(0); return name; },
     fillDawn() {
       // A lab shortcut to a full Dawn, as the third wave of the vigil gives it. The recording starts again from here,
       // so a replay never meets a charge its orders did not earn.

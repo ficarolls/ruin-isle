@@ -72,7 +72,7 @@ ids     meadow 1-999  hearth 1000-1999  forest 2000-2999  cave 3000-3999  shore 
 14. **Guardians never die.** Hurt stops at the border of each part of the fight; at zero he wakes. A falling thing is one heavy hit. The four guardians, king and Halden share the engine; the prologue's Shadow moves onto it only if its records stay the same.
 15. **Things a fight needs** stand again whenever that fight starts, until the guardian is awake.
 16. **No missing key.** Any open flame lights the blade for 10 s, so forest and shore work without the flame power. The Stone Watcher throws the columns down himself; the hero lures him. The charge of the Dawn is full after rest and at the start of a guardian; pearls refill it in the last part of Mother Tide.
-17. **Limits.** Up to 8 foes awake in a part, 24 on the bridge; a small foe up to 1 500 triangles, a big one 3 000, a guardian 15 000.
+17. **Limits.** Up to 8 foes awake in a part, 24 on the bridge; a small foe up to 1 500 triangles, a big one 3 000 (the Tusker alone 6 000: at most two of him ever stand on the screen), a guardian 15 000.
 18. **Hearts**: 5, one per fire, 2 from Stone Heart, 2 from help: 13 at most. An empty chest heals instead of offering nothing.
 
 ### Breaking and burning
