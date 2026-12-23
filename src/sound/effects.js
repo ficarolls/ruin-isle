@@ -335,6 +335,11 @@ export const RECIPES = {
   // Nib: a hand waving over grass, two soft high notes; gone, a breath of dust.
   nibWave: effect(.7, function* (_, s) { s.hush(3600, 2400, 1.2, 0, .09, .3, .006); yield* s.ring(1568, .16, .035, .45, [1, 2.01]); yield* s.ring(1976, .3, .03, .4, [1, 2.01]); }, 16000),
   nibGone: effect(1.1, function* (_, s) { s.hush(900, 260, .8, 0, .16, 1.05, .008, 'lowpass'); yield; s.tone('sine', 660, 330, .05, .03, .9, .2); }, 16000),
+  // The first fire: a breath drawn in, then the column takes: a low drum under a high bell, then a long rush of
+  // wind as the ring of colour leaves the bowl.
+  fireBreath: effect(1.4, function* (_, s) { s.hush(300, 1800, .7, 0, .12, 1.35, 1.1); }, 16000),
+  fireTake: low(3.4, function* (_, s) { s.thud(0, 55, .42, 1.6); yield; s.thud(.02, 82, .22, 1.1); yield* s.ring(466, .04, .10, 3.2, [1, 2.4, 3.01, 4.2]); }),
+  waveWind: effect(3, function* (_, s) { s.hush(400, 2200, .6, 0, .16, 2.9, .5); yield; s.hush(2600, 900, .9, .4, .07, 2.4, .6); }, 16000),
   // The sleeping Hearth's bell in the wind: no hand rings it, the wind knocks its clapper once, softly.
   bell: low(3.6, function* (_, s) { yield* s.ring(311, 0, .14, 3.5, [1, 2.4, 3.01, 4.2, 5.43]); }),
   // Gulls over the shore: three calls falling away.
@@ -668,7 +673,9 @@ export const SOUNDS = {
   save: null, // The story's mark that a lasting thing changed (story.js): the game saves, nothing sounds.
   wallFalls: fixed('guardianShift', 3),
   // The film of the first fire: its beats sound from the music's side (score); the events themselves are quiet.
-  film: null, scene: null,
+  // Its beats: a breath at the leap, the flame, the sun and the span; the column taking with a low drum and a bell;
+  // the wave's rush of wind.
+  film: sound(e => e.beat === 'column' ? 'fireTake' : e.beat === 'wave' ? 'waveWind' : 'fireBreath', 1), scene: null,
   // The meadow's folk (levels/isle/meadow/folk.js): the hive taken and home, its swarm when dropped; Nib's wave and
   // his going; the goat's bleat and butt. The Hearth's bell in the wind and gulls come from the pictures (cues).
   hive: sound(e => e.state === 'calm' ? noSound : e.state === 'dropped' ? 'bees' : 'hive', 2),

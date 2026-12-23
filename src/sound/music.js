@@ -2,7 +2,7 @@ import { MUSIC } from './files.js';
 
 // Recorded music: each scene plays one loop from public/music/ (tools/music.py makes them from the Suno songs).
 // A scene with a loop leaves its parts in score.js silent; one without, or whose loop fails to load, keeps them.
-export const SCENE_TRACKS = { shore: 'theme', meadow: 'meadow', storm: 'climb', fight: 'climb', hush: 'terrace', shadow: 'shadow' };
+export const SCENE_TRACKS = { shore: 'theme', meadow: 'meadow', storm: 'climb', fight: 'climb', hush: 'terrace', shadow: 'shadow', memory: 'theme' };
 // Every loop is -16 LUFS. These put each scene where it was with the parts, near -20 LUFS (tools/listen.py).
 export const TRACK_GAIN = { theme: .63, meadow: .5, climb: .54, terrace: .57, shadow: .54 };
 // The terrace music thins out as its four fires die, as the parts did.

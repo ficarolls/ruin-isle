@@ -725,6 +725,9 @@ function syncSoundScene(now = false) {
   soundWhere.level = run?.level;
   soundWhere.step = run?.stepName;
   soundWhere.story = run?.story;
+  soundWhere.part = run?.part;
+  soundWhere.lit = run?.lit?.length ?? 0;
+  soundWhere.film = run?.film ?? null;
   soundWhere.waking = !!view?.stage?.shore?.look?.pose;
   const name = sceneOf(soundWhere), fires = firesOf(run?.story);
   if (now || name !== soundScene || fires !== soundFires || soundLevel !== soundWhere.level) {

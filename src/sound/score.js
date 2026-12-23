@@ -103,16 +103,27 @@ export const SCENES = {
   // Tavi wakes to the sea alone; the theme comes in as he stands.
   dawn: { parts: {}, ambience: { sea: .85, wind: .18 } },
   shore: { parts: { theme: 1 }, ambience: { sea: .7, wind: .25 } },
-  meadow: { parts: {}, ambience: { wind: 1, sea: .15 } }
+  meadow: { parts: {}, ambience: { wind: 1, sea: .15 } },
+  // The isle (isle-meadow): the stuck dawn before the first fire, a bowed hush over sea and wind; a memory in gold
+  // with the theme; after the fire the meadow's own loop; a guardian's fight the climb's.
+  isleDawn: { parts: { hush: .7 }, ambience: { sea: .6, wind: .45 } },
+  memory: { parts: { hush: .25 }, ambience: { wind: .15 } }
 };
 
 const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'silence' };
-export function sceneOf({ state, level, step, waking }) {
+export function sceneOf({ state, level, step, waking, part, lit = 0, film, story }) {
   if (state === 'loading') return null;
   if (state === 'shore' && waking) return 'dawn';
   if (state === 'ready' || state === 'menu' || state === 'shore') return 'shore';
   if (state === 'water') return 'silence';
   if (level === 'meadow') return 'meadow';
+  if (level === 'isle' || level === 'yard') {
+    // The film of the first fire: silence until the column takes (2.8 s), then the theme.
+    if (film === 'sunrise') return (story?.film ?? 0) < 168 ? 'silence' : 'shore';
+    if (film === 'memory' || part === 'terrace') return 'memory';
+    if (part === 'meadow' && (step === 'watcher' || step === 'court' && story?.wave > 0)) return 'fight';
+    return lit > 0 ? 'meadow' : 'isleDawn';
+  }
   return level === 'vigil' ? vigilScenes[step] ?? null : null;
 }
 
