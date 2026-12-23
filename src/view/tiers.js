@@ -7,8 +7,9 @@ export const MEMORY = { phone: 90e6, other: 260e6 };
 const tiers = [
   { grass: .34, most: 800000, samples: 0, glow: false, shadow: 1024, rain: .35 },
   { grass: .50, most: 1000000, samples: 4, glow: true, shadow: 1024, rain: .50 },
-  { grass: .74, most: 2000000, samples: 4, glow: true, shadow: 2048, rain: .75 },
-  { grass: 1, most: 3700000, samples: 4, glow: true, shadow: 2048, rain: 1 }
+  { grass: .74, most: 3000000, samples: 4, glow: true, shadow: 2048, rain: .75 },
+  // The screen's own pixels on a large retina screen: so many that edge smoothing in the grade (FXAA) replaces MSAA.
+  { grass: 1, most: 5500000, samples: 0, glow: true, shadow: 2048, rain: 1 }
 ].map((row, index) => ({ ...row, index }));
 
 export function pictureTiers(width, height, dpr, phone) {

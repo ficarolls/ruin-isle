@@ -21,6 +21,8 @@ import { makeTavi } from './tavi.js';
 import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
+// Pictures the stage loads beside its models (the guardians' baked maps).
+export const pictures = ['guardian-normal.jpg', 'guardian-occlusion.jpg'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
 // The crowd is drawn by view/horde.js: these are the most of each that ever stand on the square at once.
 export const foes = { husk: 24, soldier: 2, colossus: 1, shadow: 1 };
@@ -231,7 +233,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const guardianIndex = statues.length - 1;
   // The sculpture's maps: the form in the normal map, the deep folds in the occlusion map (stored as its base colour).
   // They ship as two pictures beside guardian.glb (tools/vigil.py sculpt), loaded with the place.
-  const maps = nodes.statue_near.geometry.attributes.uv ? await Promise.all(['normal', 'occlusion'].map(kind => new THREE.TextureLoader().loadAsync(`./guardian-${kind}.jpg`).catch(() => null))) : [null, null];
+  const maps = nodes.statue_near.geometry.attributes.uv ? await Promise.all(['normal', 'occlusion'].map(kind => new THREE.TextureLoader().loadAsync(`./${pictures[kind === 'normal' ? 0 : 1]}`).catch(() => null))) : [null, null];
   for (const map of maps) if (map) { map.colorSpace = THREE.NoColorSpace; map.flipY = false; }
   // The map is baked in Blender's tangent space; without tangents three.js builds its own from screen derivatives, whose
   // green runs the other way (as GLTFLoader does for such maps).
