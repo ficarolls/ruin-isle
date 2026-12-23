@@ -1,5 +1,5 @@
 import { inPrologue } from './flow.js';
-import { dawnReady } from '../arsenal.js';
+import { arsenalOn, dawnReady, has } from '../arsenal.js';
 
 const keys = (...names) => names.map(name => `<kbd>${name}</kbd>`).join('');
 
@@ -157,11 +157,19 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     void ui.caption.offsetWidth;
     ui.caption.classList.add('said');
   }
-  // The Keeper's power: its thumb (touch) or key cap (keys, pads) shows only while the Dawn is full. Called each frame.
-  function power(run) {
-    const ready = Boolean(run) && dawnReady(run);
-    hidden(ui.power, !ready);
-    inert(ui.power, !ready);
+  // The Keeper's power. On touch its thumb is the Dawn's sign, always there while he owns it: dim until full, its ring
+  // filling. With keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt in the middle shows
+  // only when `prompt` says (once in the prologue, src/main.js). Called each frame.
+  function power(run, prompt = false) {
+    const touch = document.body.dataset.device === 'touch', owned = Boolean(run) && arsenalOn(run) && has(run, 'dawn');
+    const ready = owned && dawnReady(run), shown = touch ? owned : ready && prompt;
+    hidden(ui.power, !shown);
+    inert(ui.power, !shown);
+    if (touch && owned) {
+      ui.power.classList.toggle('empty', !ready);
+      const left = String(1 - Math.round(Math.min(1, run.story.charge ?? 0) * 100) / 100);
+      if (ui.power.style.getPropertyValue('--dawn-left') !== left) ui.power.style.setProperty('--dawn-left', left);
+    }
   }
 
   function fill(value) {

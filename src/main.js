@@ -19,6 +19,8 @@ import { createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens } from './app/screens.js';
+import { createDawnPrompt, createFires, FIRES } from './app/fires.js';
+import { arsenalOn, dawnReady, has } from './arsenal.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
@@ -208,6 +210,31 @@ function help() {
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
 let heldShown = false;
+// The four fires (src/app/fires.js), fed from the vigil's story: the row is spear, flame, hammer, Dawn.
+const fires = createFires(ui.fires), FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
+const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
+// The big Dawn prompt in the middle comes once in the prologue (src/app/fires.js).
+const dawnPrompt = createDawnPrompt();
+function feedFires() {
+  const powers = run.story.powers;
+  fireInput.lost = fireInput.won = null;
+  FIRES.forEach((name, i) => {
+    const on = Boolean(powers?.[FIRE_OF[name]]);
+    if (fireInput.burning[i] && !on) fireInput.lost = i;
+    if (!fireInput.burning[i] && on && fireShown) fireInput.won = i;
+    fireInput.burning[i] = on;
+  });
+  fireShown = true;
+  fireInput.dawn = run.story.charge ?? 0;
+  fireInput.life = typeof run.story.life === 'number' ? run.story.life : null;
+  fires.update(fireInput);
+}
+let fireShown = false;
+function promptNow() {
+  const h = run.hero, reach = run.tuning.keeper.dawn.reach;
+  const near = run.enemies.filter(e => e.hp > 0 && e.state !== 'dead' && Math.hypot(e.x - h.x, e.z - h.z) < reach).length;
+  return dawnPrompt.want({ ready: dawnReady(run), near, now: clock.now() });
+}
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
   // A held scene of the prologue (the finish, the catch, the sacrifice): the HUD steps aside only while the rules hold the
@@ -237,7 +264,10 @@ function hud(real) {
     if (bossChip !== chip) ui['boss-chip'].style.transform = bossChip = chip;
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
   }
-  screens.power(run);
+  const keeper = arsenalOn(run);
+  if (ui.fires.hidden === keeper) ui.fires.hidden = !keeper;
+  if (keeper) feedFires();
+  screens.power(run, keeper && promptNow());
   if (device === 'touch') {
     const wait = String(Math.min(1, h.dashCooldown / dashCooldown(run)));
     if (ui.dash.style.getPropertyValue('--wait') !== wait) ui.dash.style.setProperty('--wait', wait);
@@ -478,6 +508,10 @@ function startRun(effect) {
   taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
   lessons = !effect.checkpoint && (!effect.step || effect.step === 'grass');
   if (run.teach || lessons && run.level === 'meadow' || isPrologue(run.level) && !effect.step && !effect.checkpoint) teacher.newGame();
+  // A new prologue may show the big Dawn prompt once again; every run starts its fires from what it has.
+  if (isPrologue(run.level) && !effect.checkpoint) dawnPrompt.reset();
+  fireShown = false;
+  fires.reset();
   owned();
   scene = null;
   document.body.classList.remove('scene');
@@ -506,6 +540,8 @@ function happen(events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
     sound.event(e, ear);
+    // The Dawn used: the big prompt has done its work for the whole prologue.
+    if (e.type === 'power' && e.name === 'dawn') dawnPrompt.used();
     switch (e.type) {
       case 'swing': taught.strike++; break;
       case 'dash': taught.dash++; break;
@@ -713,6 +749,12 @@ export function advance(ms, draw = true) {
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash);
       const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
         strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held };
+      // A press of the Dawn while it is not full gets a short dry answer, never nothing.
+      if (order.power && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
+        fires.refuse();
+        ui.power.classList.remove('refused'); void ui.power.offsetWidth; ui.power.classList.add('refused');
+        sound.event({ type: 'dawnDry' }, ear);
+      }
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
       happen(tick(order));
       teacher.tick(run);

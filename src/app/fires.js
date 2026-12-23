@@ -1,0 +1,94 @@
+// The four fires of the Keeper: his powers and, in the King's duel, his lives. A part of its own with a plain input:
+// it knows nothing of the King, the vigil or run.story; the place that shows it translates (src/main.js).
+//
+// Input, each frame: { burning: [4 booleans], dawn: 0..1, life: 0..1 or null (no life bar), lost: index or null (a fire
+// lost this frame), won: index or null (a fire won this frame) }, in the order of FIRES. A press of the Dawn while it is
+// not full is answered by refuse().
+
+/** The row, the same everywhere: spear, flame, hammer, Dawn. */
+export const FIRES = ['spear', 'flame', 'hammer', 'dawn'];
+export const DAWN = FIRES.indexOf('dawn');
+/** How long a fire breaks or lights up before it rests dark or burning, in ms. */
+export const CHANGE_MS = 900;
+
+/**
+ * The state of each fire, from the input and the time (ms): 'burning', 'breaking' (lost now), 'dark' (not owned),
+ * 'lighting' (won now). `memory` keeps when each one last changed; pass the same object every call.
+ */
+export function fireStates(input, now, memory = {}) {
+  memory.lostAt ??= FIRES.map(() => -Infinity);
+  memory.wonAt ??= FIRES.map(() => -Infinity);
+  if (input.lost !== null && input.lost !== undefined) memory.lostAt[input.lost] = now;
+  if (input.won !== null && input.won !== undefined) memory.wonAt[input.won] = now;
+  return FIRES.map((_, i) => {
+    const burning = Boolean(input.burning?.[i]);
+    if (!burning) return now - memory.lostAt[i] < CHANGE_MS ? 'breaking' : 'dark';
+    return now - memory.wonAt[i] < CHANGE_MS ? 'lighting' : 'burning';
+  });
+}
+
+/** The Dawn's own look: 'dark' when not owned, else 'empty', 'filling' or 'full'. */
+export function dawnState(input) {
+  if (!input.burning?.[DAWN]) return 'dark';
+  const k = input.dawn ?? 0;
+  return k >= 1 ? 'full' : k > 0 ? 'filling' : 'empty';
+}
+
+/** The bar in the page: `root` holds one [data-fire] element per fire, a .ring in the Dawn's, and a .life bar. */
+export function createFires(root, { now = () => performance.now() } = {}) {
+  const memory = {}, slots = FIRES.map(name => root.querySelector(`[data-fire="${name}"]`));
+  const ring = root.querySelector('.ring circle:last-child'), life = root.querySelector('.life');
+  let shown = '', ringShown = '', lifeShown = '', dawnShown = '';
+  return {
+    update(input) {
+      const t = now(), states = fireStates(input, t, memory), dawn = dawnState(input);
+      const key = states.join();
+      if (key !== shown) { shown = key; states.forEach((s, i) => { if (slots[i]) slots[i].dataset.state = s; }); }
+      if (dawn !== dawnShown) {
+        // Full: the sun lights up once (the .lit animation), then glows calmly.
+        if (dawn === 'full' && dawnShown && dawnShown !== 'full') root.classList.remove('lit'), void root.offsetWidth, root.classList.add('lit');
+        dawnShown = dawn;
+        root.dataset.dawn = dawn;
+      }
+      const fill = String(Math.round(Math.max(0, Math.min(1, input.dawn ?? 0)) * 100) / 100);
+      if (ring && fill !== ringShown) { ringShown = fill; ring.style.strokeDashoffset = String(1 - Number(fill)); }
+      const bar = input.life === null || input.life === undefined ? 'none' : String(Math.round(Math.max(0, Math.min(1, input.life)) * 1000) / 1000);
+      if (life && bar !== lifeShown) {
+        lifeShown = bar;
+        life.hidden = bar === 'none';
+        if (bar !== 'none') life.style.setProperty('--life', bar);
+      }
+    },
+    /** A press of the Dawn while it is not full: a short dry answer, the ring shakes a little. */
+    refuse() {
+      root.classList.remove('refused');
+      void root.offsetWidth;
+      root.classList.add('refused');
+    },
+    reset() { memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = ''; root.classList.remove('lit', 'refused'); }
+  };
+}
+
+/**
+ * The big Dawn prompt in the middle of the picture: once in a whole prologue, the first time the Dawn is full with at
+ * least `crowd` foes near; it goes after the first use or `ms`, and never comes again (the fourth fire is the sign).
+ */
+export function createDawnPrompt({ crowd = 5, ms = 6000 } = {}) {
+  let done = false, until = 0;
+  return {
+    /** ready: the Dawn is full; near: foes within its reach; now: ms. True while the prompt shows. */
+    want({ ready, near, now }) {
+      if (done || !ready) return false;
+      if (!until) {
+        if (near < crowd) return false;
+        until = now + ms;
+      }
+      if (now < until) return true;
+      done = true;
+      return false;
+    },
+    used() { done = true; },
+    reset() { done = false; until = 0; },
+    get done() { return done; }
+  };
+}

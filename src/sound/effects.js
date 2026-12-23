@@ -388,7 +388,9 @@ Object.assign(RECIPES, {
     yield* s.chime([2, 4, 6], 0, .03, .08, 1.2);
     s.thud(0, 90, .3, .5);
   }, 24000),
-  dawnReady: chime([4, 6], .09, .7)
+  dawnReady: chime([4, 6], .09, .7),
+  // A press of the Dawn before it is full: a dull, dry knock, short.
+  dawnDry: low(.22, function* (_, s) { s.thud(0, 120, .18, .2); yield; s.hush(900, 300, .8, 0, .06, .12, .004); })
 });
 
 const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCut'], [name, 'fireSwing'], [name, 'swingCut', 'fireSwing']]);
@@ -463,7 +465,7 @@ export const SOUNDS = {
   glint: sound(e => e.enemyType === 'colossus' ? 'glintGuardian' : e.enemyType === 'shadow' ? e.move === 'last' ? 'glintLast' : 'glintKing' : glints[e.move] ?? glints.claw, 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
   // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.
-  power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), lost: fixed('fireOut', 3),
+  power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), dawnDry: fixed('dawnDry', 1, 'menu'), lost: fixed('fireOut', 3),
   dropped: null, // A blow cut short by a lost power: the King's grab speaks for it.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.
