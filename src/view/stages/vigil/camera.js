@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
-import { BRAZIERS, BRIDGE, COURT, GUARDIAN, PILLARS, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, COURT, GUARDIAN, PILLARS, STAIR, ground as land } from '../../../levels/vigil/land.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -178,6 +178,77 @@ function fireClearance(x, z, hx, hz) {
   return clearance;
 }
 
+// The court mesh is baked by tools/vigil.py. Match its forty stepped walls, every fourth
+// stair lantern, and the court parapet, including the wider caps. Give the rays a little room.
+const catchRails = [], catchSteps = [];
+function stoneBox(x, y, z, w, h, d) {
+  return new THREE.Box3(new THREE.Vector3(x - w / 2, y, z - d / 2), new THREE.Vector3(x + w / 2, y + h, z + d / 2));
+}
+function railBox(x, y, z, w, h, d) {
+  catchRails.push(stoneBox(x, y, z, w, h, d).expandByScalar(.08));
+}
+{
+  const steps = 40, tread = (STAIR.from - STAIR.to) / steps;
+  for (let i = 0; i < steps; i++) {
+    const z = STAIR.from - (i + .5) * tread, top = (i + .5) * STAIR.rise / steps;
+    catchSteps.push(stoneBox(0, -2, z, STAIR.half * 2, top + 2, tread + .03));
+  }
+  catchSteps.push(stoneBox(0, COURT.y - 8.1, (COURT.north + COURT.south) / 2,
+    COURT.half * 2 + 1.4, 8.1, COURT.south - COURT.north + 1));
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < steps; i++) {
+      const x = side * (STAIR.half + .35), z = STAIR.from - (i + .5) * tread, top = (i + .5) * STAIR.rise / steps;
+      railBox(x, -2, z, .7, top + 2.9, tread + .02);
+      if (i % 4 === 0) railBox(x, top + .9, z, .92, 1.3, .92);
+    }
+    for (let i = 0; i < COURT.south - COURT.north; i++) {
+      const lamp = i === 0 || i === COURT.south - COURT.north - 1;
+      railBox(side * (COURT.half + .45), COURT.y, COURT.south - i - .5,
+        lamp ? .92 : .74, lamp ? 1.3 : .94, lamp ? .92 : 1.04);
+    }
+    for (let i = 0; i < Math.floor(COURT.half - STAIR.half - .5); i++) {
+      railBox(side * (STAIR.half + 1.2 + i), COURT.y, COURT.south + .45, 1.04, .94, .74);
+    }
+  }
+}
+
+const catchEye = new THREE.Vector3(), catchPoint = new THREE.Vector3(), catchRay = new THREE.Ray();
+function blockedByStone(eye, x, y, z) {
+  catchPoint.set(x, y, z).sub(eye);
+  const distance = catchPoint.length();
+  catchRay.set(eye, catchPoint.divideScalar(distance));
+  return catchRails.some(box => catchRay.intersectBox(box, catchPoint) && catchPoint.distanceToSquared(eye) < distance ** 2) ||
+    // The rules use a slope here, the mesh uses steps: the last fraction of a metre can touch the boot.
+    catchSteps.some(box => catchRay.intersectBox(box, catchPoint) && catchPoint.distanceToSquared(eye) < (distance - .45) ** 2);
+}
+
+function chooseCatchEye(shot, hero, fx, fz, mx, mz, height, back, side, along, hx, hz) {
+  let best = Infinity;
+  for (const s of [side, -side]) for (const lift of [0, 2, 4, 6]) for (const scale of [1, .8, 1.2]) for (const a of [along, 1, 5]) {
+    catchEye.set(mx + fx * a - fz * s * back * scale, height + lift,
+      Math.max(COURT.north + .8, mz + fz * a + fx * s * back * scale));
+    if (catchEye.y < land.height(catchEye.x, catchEye.z) + .4) continue;
+    const fire = Math.max(0, .12 - fireClearance(catchEye.x, catchEye.z, hx, hz));
+    const cost = fire * 10 + lift * .4 + Math.abs(scale - 1) * 3 + Math.abs(a - along) * .15 + (s === side ? 0 : .25);
+    if (cost >= best) continue;
+    let blocked = 0;
+    // The Keeper recoils .52 m during the pose. Check both ends of that movement so the eye
+    // stays on one side through the catch, even when his feet are very close to a step or rail.
+    for (const recoil of [0, .52]) {
+      const x = hero.x + fx * recoil, z = hero.z + fz * recoil;
+      for (const foot of [-.25, .25]) {
+        if (blockedByStone(catchEye, x - fz * foot, hero.y + .12, z + fx * foot)) blocked++;
+      }
+      for (const h of [1.05, 1.95]) {
+        if (blockedByStone(catchEye, x, hero.y + h, z)) blocked++;
+      }
+    }
+    const score = blocked * 100 + cost;
+    if (score < best) { best = score; shot.at.copy(catchEye); }
+    if (best === 0) return;
+  }
+}
+
 export function vigilShot(run, rig, hero, real, calm) {
   const shot = rig.shot, portrait = rig.camera.aspect < 1;
   const foe = run.stepName === 'colossus' || run.stepName === 'king' ? fightFoe(run) : null;
@@ -188,17 +259,21 @@ export function vigilShot(run, rig, hero, real, calm) {
     if (foe.state === 'finish') {
       const t = foe.stateTick, pose = finishPose(run, hero, 0, finishShotPose);
       const fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw);
-      const side = ((run.story.guardian.from ?? hero).z < GUARDIAN.z ? 1 : -1) * (portrait ? 10.5 : 8.5);
-      shot.at.set(pose.x - fx * 3.5 - fz * side, pose.y + 1.45, pose.z - fz * 3.5 + fx * side);
+      const brow = pose.brow, from = run.story.guardian.from ?? hero;
+      const far = portrait ? smoothstep(8, 16, Math.hypot(brow.x - from.x, brow.z - from.z)) : 0;
+      // A long leap in portrait starts with both actors in view, then comes back to the impact eye.
+      const pull = far * Math.max(0, Math.hypot(brow.x - pose.x, brow.z - pose.z) - 2);
+      const side = (from.z < GUARDIAN.z ? 1 : -1) * ((portrait ? 10.5 : 8.5) + pull * 1.2);
+      const along = 3.5 - pull * .35;
+      shot.at.set(pose.x - fx * along - fz * side, pose.y + 1.45, pose.z - fz * along + fx * side);
       // If the leap comes in from an unusual angle, keep the eye on the square side of the stone.
       if (finishBounds.containsPoint(shot.at)) {
         const { center, radius } = finishBounds;
         shot.at.x = center.x - Math.sqrt(radius ** 2 - (shot.at.y - center.y) ** 2 - (shot.at.z - center.z) ** 2) - .2;
       }
-      const brow = pose.brow;
       shot.to.set((pose.x + brow.x) * .5, (pose.y + 1.25 + brow.y) * .5, (pose.z + brow.z) * .5);
-      shot.lens = (portrait ? 55 : 42) + (portrait ? 22 : 12) * (1 - smoothstep(30, 48, t));
-      want = smoothstep(12, 32, t) * (1 - smoothstep(62, 92, t));
+      shot.lens = (portrait ? 55 : 42) + (portrait ? 22 : 12) * (1 - smoothstep(30, 48, t)) + pull;
+      want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(62, 92, t));
       key = 'finish';
     }
   } else if (foe?.type === 'shadow') {
@@ -219,10 +294,12 @@ export function vigilShot(run, rig, hero, real, calm) {
       const back = Math.max(portrait ? 12 : 8, Math.min(22, focusGap * (portrait ? 1.5 : .85)));
       const mx = foe.x + fx * focusGap * .5, mz = foe.z + fz * focusGap * .5;
       const bottom = Math.min(y, hero.y), top = Math.max(y + 5.7, hero.y + 2.1);
+      const height = (bottom + top) * .5 - .9;
+      let hx, hz;
       if (catching) {
         // The raised hammer is behind the Keeper at close range, or in the King's right hand from afar.
         const near = closeCatch(run, foe), reach = near ? gap + 1.1 : 2.1, hand = near ? 0 : .9;
-        const hx = foe.x + fx * reach - fz * hand, hz = foe.z + fz * reach + fx * hand;
+        hx = foe.x + fx * reach - fz * hand; hz = foe.z + fz * reach + fx * hand;
         const clearance = (s, a) => fireClearance(mx + fx * a - fz * s * back,
           Math.max(COURT.north + .8, mz + fz * a + fx * s * back), hx, hz);
         let best = clearance(side, along);
@@ -234,8 +311,14 @@ export function vigilShot(run, rig, hero, real, calm) {
           }
         }
       }
-      shot.at.set(mx + fx * along - fz * side * back, (bottom + top) * .5 - .9, Math.max(COURT.north + .8, mz + fz * along + fx * side * back));
+      shot.at.set(mx + fx * along - fz * side * back, height, Math.max(COURT.north + .8, mz + fz * along + fx * side * back));
       shot.to.set(mx, (bottom + top) * .5, mz);
+      if (catching && gap <= 3) {
+        chooseCatchEye(shot, hero, fx, fz, mx, mz, height, back, side, along, hx, hz);
+        // Keep the raised hammer close to the centre of the close shot.
+        shot.to.x += (hx - mx) * .25;
+        shot.to.z += (hz - mz) * .25;
+      }
       shot.lens = portrait ? 78 : 57;
       want = smoothstep(0, catching ? 12 : 16, t) * (1 - smoothstep(catching ? 57 : foe.stateTicks - 12, foe.stateTicks, t));
       key = catching ? 'catch' : 'last';

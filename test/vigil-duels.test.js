@@ -21,7 +21,7 @@ import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { makeColossus } from '../src/view/colossus.js';
 import { makeFoes } from '../src/view/foes.js';
-import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, PILLARS, ground } from '../src/levels/vigil/land.js';
+import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, ground } from '../src/levels/vigil/land.js';
 import { easePillars, layStatues, makeFightCracks, makeRuin } from '../src/view/stages/vigil/state.js';
 import { createCamera } from '../src/camera.js';
 import { camera as vigilCamera, finishPose, heroPose, vigilShot } from '../src/view/stages/vigil/camera.js';
@@ -907,6 +907,100 @@ test('the catch frames both fighters standing at different stair heights', () =>
       assert.ok(p.project(eye).toArray().every(v => Math.abs(v) < 1), w + ' x ' + h + ': ' + p.toArray());
     }
   }
+});
+
+function inPicture(point, eye, label) {
+  assert.ok(point.clone().applyMatrix4(eye.matrixWorldInverse).z < 0, `${label}: behind the eye`);
+  const q = point.clone().project(eye);
+  assert.ok(Math.abs(q.x) < .95 && Math.abs(q.y) < .95 && q.z >= -1 && q.z <= 1,
+    `${label}: ${q.toArray()} outside the frame`);
+}
+
+test('the closing catch shows the whole Keeper and the hammer clear of the stair and court rails', async () => {
+  const keeper = await makeHero(await loadRig('keeper'), null, ground.height, async () => {});
+  const king = makeShadow(await loadRig('shadow'), ground.height, () => {}, keeper.hammer);
+  const stage = await loadRig('vigil'), court = stage.scene.getObjectByName('court');
+  court.updateWorldMatrix(true, false);
+  const ray = new THREE.Raycaster();
+  for (const [w, h] of [[1280, 720], [390, 844]]) {
+    for (const where of ['stair', 'stair edge', 'court', 'court edge']) {
+      const run = make('king'), enemy = foe(run), hero = run.hero;
+      if (where === 'stair') {
+        const memory = newMemory(run.seed);
+        while (run.tick < 1064) step(run, BOTS.careful(run, memory));
+        assert.equal(enemy.state, 'catch');
+        assert.equal(enemy.stateTick, 0);
+      } else if (where === 'stair edge') {
+        Object.assign(enemy, { x: 2.45, z: -45.5, state: 'catch', stateTicks: 70 });
+        Object.assign(hero, { x: 4.2, z: -45.5, y: ground.height(4.2, -45.5) });
+      } else {
+        const x = where === 'court' ? 0 : 11;
+        Object.assign(enemy, { x, z: -56, state: 'catch', stateTicks: 70 });
+        Object.assign(hero, { x, z: -54.2, y: COURT.y });
+      }
+      keeper.reset(); king.reset();
+      king.group.position.set(enemy.x, ground.height(enemy.x, enemy.z), enemy.z);
+      const rig = createCamera();
+      rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.reset(hero);
+      for (let t = 0; t <= 38; t++) {
+        enemy.stateTick = t;
+        advance(run, 1);
+        vigilShot(run, rig, hero, 1 / 60, true);
+        rig.update(run, hero.x, hero.y, hero.z, 1 / 60, true);
+        keeper.update(run, hero.x, hero.y, hero.z, 1 / 60, 1 / 60, 0, heroPose(run, hero));
+        king.update(enemy, 1 / 60, t, run);
+      }
+      assert.equal(rig.shot.on, 1);
+      const eye = rig.camera, label = `${where}, ${w}x${h}`;
+      const caught = king.world.getObjectByName('Caught hammer');
+      const hammer = (caught.visible ? caught : keeper.hammer.node).localToWorld(keeper.hammer.head.clone());
+      const centre = hammer.clone().project(eye);
+      assert.ok(Math.abs(centre.x) < .5 && Math.abs(centre.y) < .5, `${label}: hammer too far from the centre ${centre.toArray()}`);
+      const points = ['LeftFoot', 'RightFoot', 'Hips', 'Head'].map(name => [name, keeper.bones['mixamorig' + name].getWorldPosition(new THREE.Vector3())]);
+      points.push(['hammer', hammer]);
+      for (const [name, point] of points) {
+        inPicture(point, eye, `${label}, ${name}`);
+        const direction = point.clone().sub(eye.position);
+        ray.set(eye.position, direction.clone().normalize());
+        ray.far = direction.length() - .05;
+        const hits = ray.intersectObject(court).filter(hit => {
+          // The rig stands on the rules' smooth slope, so a boot can touch the last stair tread.
+          return !name.endsWith('Foot') || hit.distance < direction.length() - .25 ||
+            Math.abs(hit.point.x) >= STAIR.half || hit.point.z <= STAIR.to;
+        });
+        assert.equal(hits.length, 0, `${label}: baked court blocks ${name}, eye ${eye.position.toArray()}, target ${point.toArray()}, hit ${hits[0]?.point.toArray()}`);
+      }
+    }
+  }
+});
+
+test('the portrait idle finish frames both the guardian and the Keeper from ticks 15 to 45', async () => {
+  const keeper = await makeHero(await loadRig('keeper'), null, ground.height, async () => {});
+  const view = makeColossus(await loadGuardian());
+  const run = createRun({ level: 'vigil', step: 'colossus', seed: 3 });
+  const enemy = foe(run), hero = run.hero, rig = createCamera();
+  rig.place(vigilCamera, ground.height); rig.resize(390, 844); rig.body(keeper.height); rig.reset(hero);
+  view.group.position.set(enemy.x, GUARDIAN.y, enemy.z);
+  for (let i = 0; run.tick < 4500 && i < 5000; i++) {
+    step(run);
+    view.group.rotation.y = Math.atan2(enemy.fx, enemy.fz);
+    vigilShot(run, rig, hero, 1 / 60, true);
+    rig.update(run, hero.x, hero.y, hero.z, 1 / 60, true);
+    if (run.tick < 4150) continue;
+    view.update(enemy, 1 / 60, enemy.stateTick, run);
+    keeper.update(run, hero.x, hero.y, hero.z, 1 / 60, 1 / 60, 0, heroPose(run, hero, 0, keeper));
+    if (enemy.state !== 'finish' || enemy.stateTick < 15 || enemy.stateTick > 45 && enemy.stateTick !== 60) continue;
+    const eye = rig.camera, label = `idle finish, tick ${run.tick}`;
+    const brow = view.uniforms.uBrow.value;
+    inPicture(new THREE.Vector3(brow.x, brow.y, brow.z), eye, `${label}, brow`);
+    for (const name of ['LeftFoot', 'RightFoot', 'Hips', 'Head']) {
+      inPicture(keeper.bones['mixamorig' + name].getWorldPosition(new THREE.Vector3()), eye, `${label}, ${name}`);
+    }
+    inPicture(keeper.hammer.node.localToWorld(keeper.hammer.head.clone()), eye, `${label}, hammer`);
+  }
+  assert.equal(run.tick, 4500);
+  assert.equal(enemy.state, 'finish');
+  assert.equal(enemy.stateTick, 60);
 });
 
 test('a shattered bowl cannot reappear as nearby statues change', async () => {
