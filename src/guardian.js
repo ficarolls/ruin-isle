@@ -117,7 +117,8 @@ export function moveGuardians(run, events) {
     }
     if (e.state !== 'move') continue;
     Object.assign(e, facingToward(e, hero));
-    const fit = movesFor(run, e, gap);
+    // Just risen (`calm`, a tick set by the place that wakes him): he comes on but begins no blow yet.
+    const fit = e.calm > run.tick ? [] : movesFor(run, e, gap);
     if (fit.length) {
       const weights = fit.map(name => spec.moves[name].weight ?? 1);
       let left = random(run, e) * weights.reduce((a, b) => a + b, 0);

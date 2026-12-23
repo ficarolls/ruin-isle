@@ -42,6 +42,8 @@ export const LINES = {
   spearBorrow: story('FLICK', 'It still is. Borrow it.'),
   spearWakes: story('FLICK', 'Good news, you\'re strong now. Bad news, turn around.'),
   watcherAsleep: story('TAVI', 'He was never angry. He was asleep.'),
+  // He sweeps the fallen wall off the ledge: the way up to the bowl.
+  heapUp: story('FLICK', 'He cleared the way. Up there, to the old fire.'),
   // 3. The first fire.
   bowlOut: story('FLICK', 'What if I go out?', ['bowlGet']),
   bowlGet: story('TAVI', 'Then I\'ll go get you.', ['bowlWhile']),
@@ -277,7 +279,7 @@ export const MOOD_OF = {
   lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
-  temple: 'idle', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad'
+  temple: 'idle', heapUp: 'proud', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad'
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';

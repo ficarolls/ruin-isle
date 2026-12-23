@@ -115,6 +115,8 @@ function wakeWatcher(run, events) {
   // On the court's floor, wherever the hero stands (a retry from the crag's top would raise him otherwise).
   const e = doors.addGuardian(run, 'watcher', { x: PLACES.statue.x, z: PLACES.statue.z, y: FLOOR }, events);
   e.fx = 0; e.fz = 1;
+  // He rises first: no blow while the drawn spear still holds the hero, and a second more to see him come.
+  e.calm = run.tick + 45 + 60;
   run.story.watcher = e.id;
   events.push({ type: 'wake' });
 }
@@ -169,7 +171,7 @@ function sweepHeap(run, events) {
     separateHero(run);
   } else if (e.deed === 'sweep' && e.deedTick === DEED.hit) {
     run.gates.heap = 'open';
-    events.push({ type: 'heapSwept', x: (HEAP.x0 + HEAP.x1) / 2, z: (HEAP.z0 + HEAP.z1) / 2 });
+    events.push({ type: 'heapSwept', x: (HEAP.x0 + HEAP.x1) / 2, z: (HEAP.z0 + HEAP.z1) / 2 }, { type: 'say', line: 'heapUp' });
   } else if (e.deed === 'sweep' && e.deedTick >= DEED.sweep) {
     e.deed = 'aside';
     e.deedTick = 0;

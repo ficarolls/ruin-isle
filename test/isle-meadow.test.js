@@ -363,3 +363,12 @@ test('a save made on a chest\'s gift screen reads back with the chest still to f
   for (let i = 0; i < 30 && !events.some(e => e.type === 'offer'); i++) events = events.concat(step(back, {}));
   assert.ok(events.some(e => e.type === 'offer'), 'its gifts are offered again');
 });
+
+test('the Watcher rises before his first blow: none while the drawn spear holds the hero, nor a second after', () => {
+  const run = FIGHTS.watcher.setup({ seed: 3 });
+  const e = run.enemies.find(f => f.guard === 'watcher');
+  Object.assign(run.hero, { x: e.x, z: e.z + 6, px: e.x, pz: e.z + 6 });
+  let first = null;
+  for (let t = 0; t < 400 && first === null; t++) if (step(run, {}).some(ev => ev.type === 'tell')) first = t;
+  assert.ok(first !== null && first >= 100, `first blow at tick ${first}`);
+});
