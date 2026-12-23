@@ -125,7 +125,8 @@ export function choose(run, index) {
 }
 
 function readButtons(run, input) {
-  const accepting = run.hero.state !== 'held' && run.hero.state !== 'fallen';
+  // A place's scene may lock the hero for a while (`locked`, a tick): no new press is taken then.
+  const accepting = run.hero.state !== 'held' && run.hero.state !== 'fallen' && !(run.hero.locked > run.tick);
   for (const name of ['strike', 'dash']) {
     const pressed = Boolean(input[name]);
     if (accepting && pressed && !run.buttons[name]) run.buffer[name] = true;
@@ -467,7 +468,9 @@ function keepSafe(run) {
 }
 
 function backFromFall(run, events) {
-  const { hero } = run, { x, z } = hero.safe, level = levelOf(run);
+  const { hero } = run, level = levelOf(run);
+  // Stone the hero last stood on may have fallen since: then he comes back where the step begins.
+  const { x, z } = level.hole(hero.safe.x, hero.safe.z, run) ? level.start(run.stepName) : hero.safe;
   const y = level.height(x, z);
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false,
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
@@ -546,10 +549,10 @@ function moveContact(run, firstActive, events) {
     hit.killed = !e.hp;
     run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {
-      if (e.hp) {
+      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
         release(run, e);
-        Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null });
+        Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null, airy: false });
         events.push({ type: 'flinch', id: e.id, dawn: true });
       }
       continue;
@@ -946,7 +949,8 @@ export function step(run, input = {}) {
   run.solids = level.solids?.(run) ?? [];
   passBodies(run);
   const { x, z } = hero;
-  const landed = moveVertical(run, events);
+  // A place's scene may hold the hero in mid-air too (`hover`, a tick): no fall, no rise, no landing.
+  const landed = !(hero.hover > run.tick) && moveVertical(run, events);
   const plunged = landed && moveOf(hero)?.motion === 'plunge' && hero.stateTick < hero.move.times[0];
   if (plunged) Object.assign(hero, { stateTick: hero.move.times[0], strikePhase: 'active' });
   // On landing a kept jump goes first, as on the ground; its press stays ready for the next tick.
@@ -964,6 +968,12 @@ export function step(run, input = {}) {
   if (hero.state === 'fallen' && hero.stateTick > run.tuning.fall.ticks) backFromFall(run, events);
   takeHearts(run, events);
   level.update(run, events);
+  // A lock ends the roll or blow in flight; gravity and landing go on.
+  if (hero.locked > run.tick && (hero.state === 'dash' || hero.state === 'strike')) {
+    if (hero.state === 'dash') endDash(run, true);
+    if (moveOf(hero)?.motion === 'lunge') leaveBodies(run);
+    Object.assign(hero, { state: 'move', stateTick: 0, ramp: 0, haste: 0, vx: 0, vz: 0 });
+  }
   if (arsenal.arsenalOn(run)) arsenal.keepPromise(run, events);
   if (run.status === 'won') {
     if (hero.state === 'dash') endDash(run, true);

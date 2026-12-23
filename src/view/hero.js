@@ -670,10 +670,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   for (const action of Object.values(actions)) action.play();
   mixer.update(0);
   mixer.stopAllAction();
-  let current = null;
+  let current = null, sceneClip = false;
   function play(name, fade = .12, speed = 1, once = false, again = false) {
     const next = actions[name] ?? actions.Idle;
-    if (current === next && !again) { next.timeScale = speed; return; }
+    if (current === next && !again && next.loop === (once ? THREE.LoopOnce : THREE.LoopRepeat)) { next.timeScale = speed; return; }
     next.reset();
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat);
     next.clampWhenFinished = once;
@@ -682,6 +682,17 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     if (current && current !== next) next.crossFadeFrom(current, fade, false);
     else if (current === next) next.setEffectiveWeight(1);
     current = next;
+  }
+  const hammerImpactOffset = keeper && arms.hammer ? new THREE.Vector3() : null;
+  if (hammerImpactOffset) {
+    play('Smash', 0, 0, true);
+    actions.Smash.time = .32 * actions.Smash.getClip().duration;
+    mixer.update(0);
+    inner.position.y = .012;
+    group.updateMatrixWorld(true);
+    arms.hammer.node.localToWorld(hammerImpactOffset.copy(arms.hammer.head));
+    mixer.stopAllAction();
+    current = null;
   }
   play('Idle');
   // hit: where in the clip the blade crosses the front (measured from the hand's sweep); end: where the recovery stops.
@@ -790,6 +801,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
 
   const hero = {
     group, world, bones, height, keeper: Boolean(keeper),
+    // The King catches a copy of the same forged hammer, with his own material.
+    hammer: arms.hammer, hammerImpactOffset,
     /** The weapon in the Keeper's hand now (null for the apprentice). */
     get weapon() { return shown; },
     /** Wears the cape or not. update() asks the run each picture (run.story.cape), so this is for still pictures and tests. */
@@ -819,12 +832,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const a = arms[shown];
       return a ? a.node.localToWorld(out.copy(a.tip)) : keeper ? palm.localToWorld(out.set(0, 0, 0)) : hand.localToWorld(out.set(0, 1.2, 0));
     },
-    update(run, x, y, z, dt, real, mix) {
+    // A stage may pass a picture-only pose: world x/y/z, yaw, clip, moment (0–1, default 0), and weapon (or null).
+    update(run, x, y, z, dt, real, mix, scene = null) {
       const h = run.hero;
+      if (scene) { x = scene.x ?? x; y = scene.y ?? y; z = scene.z ?? z; }
       const fire = levelOf(run).rules.fire, fallen = h.state === 'fallen';
       night.value = fire ? 1 : 0;
       held = h.state === 'held';
-      const goal = Math.atan2(h.fx, h.fz) + (held ? Math.PI : 0);
+      const goal = scene?.yaw ?? Math.atan2(h.fx, h.fz) + (held ? Math.PI : 0);
       const age = h.stateTick + mix;
       group.visible = world.visible = !fallen || age < 18;
       const cue = heroCues.get(h);
@@ -847,6 +862,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (d < -Math.PI) d += Math.PI * 2;
       const turned = d * (1 - Math.exp(-(h.state === 'strike' ? 34 : 17) * dt));
       yaw += turned;
+      if (scene?.yaw !== undefined) yaw = goal;
       // The cloak opens in about ten ticks and folds back as fast on landing; its catching dips the body once.
       if (h.cloak > 0 && !cloakWas && dt > 0) caught = .45;
       cloakWas = h.cloak ?? 0;
@@ -866,7 +882,11 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       lean = roll ? 0 : ease(lean, flight ? .42 : wing > .05 ? .85 * wing : run_ * (.13 + haste * .17), 12, dt);
       hit = Math.max(0, hit - dt);
       cheer = Math.max(0, cheer - dt);
-      if (h.state === 'strike' && keeper && h.move) {
+      const scenePlaying = !!(scene?.clip && actions[scene.clip]);
+      if (scenePlaying) {
+        play(scene.clip, .08, 0, true, !sceneClip);
+        actions[scene.clip].time = (scene.moment ?? 0) * actions[scene.clip].getClip().duration;
+      } else if (h.state === 'strike' && keeper && h.move) {
         // The rules own the timing; the blow's clip is bent so that its contact falls on the record's active ticks.
         const f = h.stateTick - 1 + mix, { clip, at } = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup');
         if (blowClip !== clip || state !== 'strike' || at < blowAt - .3) play(clip, clip === 'PlungeLand' ? .03 : .06, 0, true, true);
@@ -961,24 +981,26 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       }
       const drop = held ? Math.max(0, age - run.tuning.temple.fall.push) : 0;
       const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean;
-      inner.position.y = .012 - squash * .25 - Math.sin(Math.PI * Math.min(1, (.45 - caught) / .45)) * (caught > 0 ? .14 : 0);
-      inner.scale.set(height * (1 + squash * .36), height * (1 - squash), height * (1 + squash * .36));
+      inner.position.y = scenePlaying ? .012 : .012 - squash * .25 - Math.sin(Math.PI * Math.min(1, (.45 - caught) / .45)) * (caught > 0 ? .14 : 0);
+      if (scenePlaying) inner.scale.setScalar(height);
+      else inner.scale.set(height * (1 + squash * .36), height * (1 - squash), height * (1 + squash * .36));
       squash = ease(squash, 0, 19, dt);
-      inner.rotation.x = tumble;
-      inner.rotation.z = bank + (held ? .20 * Math.sin(age / 29) : 0);
+      inner.rotation.x = scenePlaying ? 0 : tumble;
+      inner.rotation.z = scenePlaying ? 0 : bank + (held ? .20 * Math.sin(age / 29) : 0);
+      sceneClip = scenePlaying;
       hero.cape(capeOn(run.story));
       let burns;
       if (keeper) {
         // The weapon of the blow comes at its wind-up and goes after its recovery; between two blows of a chain the
         // hammer or spear waits a moment rather than flicker back to the sword.
-        const want = weaponOf(h);
+        const want = scene && 'weapon' in scene ? scene.weapon : weaponOf(h);
         if (want !== shown) {
           // A weapon the King took leaves the hand at once.
           const taken = shown !== 'sword' && !run.story.powers?.[shown];
           linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
-          if (linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
+          if (scene || linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
-        call.value = Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
+        call.value = scene?.weaponCooling ?? Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
         const g = glowOf(run.story.powers);
         glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);
@@ -1038,7 +1060,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
       flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
       group.updateMatrixWorld(true);
-      if (keeper && arms.hammer) sink(h, mix);
+      if (keeper && arms.hammer) {
+        arms.hammer.mesh.scale.setScalar(scene?.weaponScale ?? 1);
+        sink(h, mix);
+      }
       if (!keeper) {
         // Tavi carries his sword out to the side between blows; in a blow, a roll or the air the clip's grip holds.
         const carrying = taviOn(run) && (h.state === 'move' || h.state === 'down') && !air && wing < .05 && !kitHeld;

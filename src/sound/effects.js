@@ -356,7 +356,10 @@ Object.assign(RECIPES, {
   glintPounce: low(.3, function* (_, s) { s.tone('sine', 170, 320, 0, .22, .26, .02); yield; s.hush(500, 1800, 1, .05, .22, .24, .03); }),
   glintCleave: effect(.26, function* (_, s) { s.tone('triangle', 1320, 1180, 0, .16, .24, .002); s.tone('sine', 660, 590, 0, .1, .22, .002); }),
   glintThrust: effect(.2, function* (_, s) { s.hush(1400, 6200, 3, 0, .3, .18, .01); }),
-  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .008); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); })
+  glintSpin: low(.36, function* (_, s) { s.hush(700, 2300, 1.4, 0, .26, .34, .008); yield; s.hush(1900, 800, 1.4, .12, .2, .22, .02); }),
+  glintGuardian: low(.22, function* (_, s) { s.hush(340, 900, 2.8, 0, .42, .20, .006); yield; s.hush(1600, 520, 3, .03, .24, .17, .008); }),
+  glintKing: low(.22, function* (_, s) { s.hush(430, 1400, .8, 0, .48, .20, .008); yield; s.hush(180, 100, 1, 0, .32, .19, .01, 'lowpass'); }),
+  glintLast: effect(.25, function* (_, s) { s.tone('triangle', 880, 1320, 0, .3, .16, .002); s.tone('sine', 1760, 1320, 0, .24, .22, .002); yield; s.hush(1800, 5600, 2, 0, .36, .18, .004); })
 });
 const glints = { claw: 'glintClaw', flurry: 'glintFlurry', pounce: 'glintPounce', cleave: 'glintCleave', thrust: 'glintThrust', spin: 'glintSpin' };
 
@@ -521,9 +524,9 @@ const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCu
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
 ]));
-const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone', blot: 'hitBlob', slasher: 'hitRaider', tusk: 'hitStone' };
-const tellBy = { warden: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell', blot: 'tellBlob', slasher: 'tellRaider', tusk: 'tellTusker' };
-const strikeBy = { warden: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike', blot: 'strikeBlob', slasher: 'strikeRaider', tusk: 'strikeTusker' };
+const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', colossus: 'hitWarden', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone', blot: 'hitBlob', slasher: 'hitRaider', tusk: 'hitStone' };
+const tellBy = { warden: 'tellWarden', colossus: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell', blot: 'tellBlob', slasher: 'tellRaider', tusk: 'tellTusker' };
+const strikeBy = { warden: 'strikeWarden', colossus: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike', blot: 'strikeBlob', slasher: 'strikeRaider', tusk: 'strikeTusker' };
 const shadowTell = { rake: 'shadowTell0', back: 'shadowTell0', crush: 'shadowTell1', leap: 'shadowTell1', rush: 'shadowTell2',
   sweep: ['shadowTell2', 'sweepTell'], breath: 'shadowTell3', pillars: 'shadowTell4', last: ['shadowTell4', 'lastTell'] };
 const shadowStrike = { rake: 'sweep', back: 'sweep', crush: 'slam', leap: ['slam', 'crash'], rush: ['sweep', 'fireSwing'], sweep: 'sweep',
@@ -641,6 +644,11 @@ export const SOUNDS = {
   out: fixed('fireOut'),
   retry: null, // A retry clears old sounds.
   rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
+  // The vigil's duels: the King catches the hammer; the guardian is finished on its knee and falls as stone.
+  catch: sound(() => ['slam', 'shadowRoar'], 3), // The vigil's finish of its colossus (with its enemyType) booms; Tavi's and the Keeper's finishing blow rings.
+  finish: sound(e => e.enemyType === 'colossus' ? ['hammerBoom', 'thunder0'] : 'finishBlow', 3), felled: sound(() => ['slam', 'stone'], 3),
+  still: null,
+  doom: null, // The last blow's glint speaks.
   dim: fixed('fireOut', 2), kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
@@ -654,9 +662,11 @@ export const SOUNDS = {
   tired: sound(e => e.enemyType === 'shadow' ? 'shadowTired' : 'tired'), wake: fixed('wake'), ward: fixed('ward', 3),
   wave: null, // Each wave opens with enemy warnings.
   horde: null, // So does each wave of the vigil's crowd.
-  // The isle's glints say by colour whether to answer or to get away; the vigil's crowd glints by its blow.
-  glint: sound(e => e.color === 'violet' ? 'glintViolet' : e.color === 'white' ? 'glintWhite' : glints[e.move] ?? glints.claw, 3),
-  counter: fixed('counterClang', 3), finish: fixed('finishBlow', 3), aftershock: fixed('aftershock', 2),
+  // The isle's glints say by colour whether to answer or to get away; the vigil's colossus and King have their own;
+  // the vigil's crowd glints by its blow.
+  glint: sound(e => e.color === 'violet' ? 'glintViolet' : e.color === 'white' ? 'glintWhite'
+    : e.enemyType === 'colossus' ? 'glintGuardian' : e.enemyType === 'shadow' ? e.move === 'last' ? 'glintLast' : 'glintKing' : glints[e.move] ?? glints.claw, 3),
+  counter: fixed('counterClang', 3), aftershock: fixed('aftershock', 2),
   kindle: fixed('burn', 2), grow: fixed('grow', 3, 'menu'), chestHeal: fixed('heal', 2), skewer: fixed('gust', 2),
   foeFall: null, // The throw that sent it speaks; its landing below does too.
   foeLand: sound(e => e.height > 3 ? 'landHard' : 'land', 1),

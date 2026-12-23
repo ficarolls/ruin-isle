@@ -1,8 +1,10 @@
 // The Shadow: our hollow king (tools/shadow.py), burning from inside, and what its powers look like.
 // The game says what it does and when; the picture plays each motion by the game's own ticks, so a claw lands with its blow.
+import { closeCatch } from './stages/vigil/scene.js';
 import * as THREE from 'three';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
+import { GLINT } from '../enemies.js';
 import { fireCuts, shadowGlow, WHIRL } from './effects.js';
 
 const TALL = 5.7, STRIKE = .6, TAU = Math.PI * 2;
@@ -13,7 +15,7 @@ const CLIPS = { rake: 'Rake', back: 'Back', crush: 'Crush', leap: 'Leap', rush: 
 const WALK = .29 * 2 / 1.16 * TALL, RUN = .42 * 2 / .70 * TALL;
 
 const HEAD = /* glsl */`
-uniform float uHeat, uGone, uRage, uTall; uniform vec3 uFoot, uCore; uniform vec4 uCuts[3];
+uniform float uHeat, uGone, uRage, uTall, uLast; uniform vec3 uFoot, uCore; uniform vec4 uCuts[3];
 varying float vLoose;
 `;
 // Before the skin moves: x ahead, y up, the figure is 2 tall. The rags flutter, more the looser they hang.
@@ -38,6 +40,7 @@ glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHea
 // In its rage the skin splits: ember seams that crawl over the body.
 float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .10)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .07) - .5) * .5;
 glow += vec3(2.1, .42, .05) * smoothstep(.10, .015, seam) * uRage * (1. - bone) * (.55 + .45 * beat);
+glow += vec3(2.8, .63, .055) * uLast * (.24 + smoothstep(.10, .02, seam) * 1.4);
 glow += vec3(2.4, .66, .10) * smoothstep(.10, .0, smoke - eaten + .04) * step(.02, uGone) * min(1., uGone * 3.);
 for (int i = 0; i < 3; ++i) {
   vec4 cut = uCuts[i];
@@ -301,10 +304,10 @@ void main() {
 }
 
 /** `source` is the loaded shadow.glb. `world` holds what stays on the ground while the body moves on. */
-export function makeShadow(source, ground, cue = () => {}) {
+export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
   const group = new THREE.Group(), spin = new THREE.Group(), model = source.scene, world = new THREE.Group();
   const cuts = Array.from({ length: 3 }, () => new THREE.Vector4());
-  const uniforms = { uBurn: { value: 0 }, uGone: { value: 1 }, uHeat: { value: 0 }, uRage: { value: 0 }, uTall: { value: TALL },
+  const uniforms = { uBurn: { value: 0 }, uGone: { value: 1 }, uHeat: { value: 0 }, uRage: { value: 0 }, uTall: { value: TALL }, uLast: { value: 0 },
     uFoot: { value: group.position }, uCuts: { value: cuts }, uDrag: { value: new THREE.Vector3() }, uCore: { value: new THREE.Vector3() } };
   let body;
   model.traverse(o => { if (o.isSkinnedMesh) body = o; });
@@ -334,6 +337,90 @@ export function makeShadow(source, ground, cue = () => {}) {
   });
   const flames = makeFlames(), claws = makeClaws(), scorches = [makeScorch(), makeScorch()], wave = makeWave(), breath = makeBreath(), columns = makeColumns();
   world.add(flames.mesh, claws.mesh, wave.mesh, breath.mesh, columns.mesh, ...scorches.map(s => s.mesh));
+  const cooling = { value: 0 };
+  const caught = hammer && new THREE.Mesh(hammer.mesh.geometry, toon({
+    key: 'caught-hammer', head: 'uniform float uCooling; varying vec3 vTint; varying float vGlow;',
+    vertexHead: 'attribute vec3 aTint; attribute float aGlow;', vertex: 'vTint = aTint; vGlow = aGlow;',
+    uniforms: { uCooling: cooling },
+    albedo: 'diffuseColor.rgb = mix(vTint, vec3(.075,.035,.024), uCooling); glow += step(.5, vGlow) * mix(vTint * 3., vec3(1.5,.20,.025), uCooling) * (1. - uCooling * .85);'
+  }));
+  caught?.geometry.computeBoundingBox();
+  const caughtScale = caught ? 3.2 / caught.geometry.boundingBox.getSize(new THREE.Vector3()).length() : 1;
+  if (caught) { caught.frustumCulled = false; caught.visible = false; caught.name = 'Caught hammer'; world.add(caught); }
+  // A continuous tube of light follows the power from the Keeper to the hand and ribs.
+  const RIBBON = 32, SIDES = 6;
+  const ribbonAt = new Float32Array((RIBBON + 1) * SIDES * 3), ribbonColor = new Float32Array(ribbonAt.length), ribbonIndices = [];
+  for (let i = 0; i < RIBBON; i++) for (let j = 0; j < SIDES; j++) {
+    const a = i * SIDES + j, b = i * SIDES + (j + 1) % SIDES;
+    ribbonIndices.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
+  }
+  const ribbonGeometry = new THREE.BufferGeometry();
+  ribbonGeometry.setAttribute('position', new THREE.BufferAttribute(ribbonAt, 3));
+  ribbonGeometry.setAttribute('color', new THREE.BufferAttribute(ribbonColor, 3));
+  ribbonGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: RIBBON + 1 }, (_, i) =>
+    Array.from({ length: SIDES }, (_, j) => [j / SIDES, i / RIBBON]).flat()).flat(), 2));
+  ribbonGeometry.setIndex(ribbonIndices);
+  const ribbon = new THREE.Mesh(ribbonGeometry, new THREE.ShaderMaterial({ vertexColors: true, toneMapped: false,
+    transparent: true, depthWrite: false, side: THREE.FrontSide, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: shared.uTime, uFade: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vTint; void main() { vUv = uv; vTint = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`${NOISE}
+varying vec2 vUv; varying vec3 vTint; uniform float uTime, uFade;
+void main() {
+  float n = fbm(vec2(vUv.x * 4., vUv.y * 14. - uTime * 5.));
+  float surge = smoothstep(.22, .70, n);
+  float a = surge * smoothstep(0., .13, vUv.y) * (1. - smoothstep(.86, 1., vUv.y)) * uFade;
+  gl_FragColor = vec4(mix(vec3(1.1, .19, .025), vTint, surge), a);
+}`
+  }));
+  ribbon.name = 'Taken power'; ribbon.visible = false; ribbon.frustumCulled = false; world.add(ribbon);
+  const ribbonSide = new THREE.Vector3(), ribbonUp = new THREE.Vector3(), ribbonPoint = new THREE.Vector3();
+  const palm = new THREE.Vector3(), core = new THREE.Vector3(), start = new THREE.Vector3(), flow = new THREE.Vector3();
+  const target = new THREE.Vector3(), parentQ = new THREE.Quaternion(), deltaQ = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const fingers = [];
+  for (const finger of ['Index', 'Middle', 'Ring', 'Pinky']) for (const joint of [1, 2, 3]) {
+    const bone = bones['RightHand' + finger + joint];
+    if (bone) fingers.push({ bone, rest: bone.quaternion.clone() });
+  }
+  // Aim a limb towards a world-space point while keeping the clip's own twist.
+  function reach(name, point) {
+    const bone = bones[name];
+    bone.parent.getWorldQuaternion(parentQ);
+    target.copy(point).sub(bone.getWorldPosition(flow)).normalize().applyQuaternion(parentQ.invert());
+    deltaQ.setFromUnitVectors(flow.copy(up).applyQuaternion(bone.quaternion), target);
+    bone.quaternion.premultiply(deltaQ);
+    bone.updateMatrixWorld(true);
+  }
+  const shoulder = new THREE.Vector3(), elbowAt = new THREE.Vector3(), wrist = new THREE.Vector3();
+  const fingerOffset = new THREE.Vector3(), forward = new THREE.Vector3(), bendAt = new THREE.Vector3();
+  // Solve the arm as two links, keeping the elbow on the outside of the body.
+  function catchHand(point, raise) {
+    const arm = bones.RightArm, forearm = bones.RightForeArm, hand = bones.RightHand;
+    arm.getWorldPosition(shoulder);
+    forearm.getWorldPosition(elbowAt);
+    hand.getWorldPosition(wrist);
+    const a = shoulder.distanceTo(elbowAt), b = elbowAt.distanceTo(wrist);
+    bones.RightHandMiddle1.getWorldPosition(fingerOffset).sub(wrist);
+    wrist.lerp(target.copy(point).sub(fingerOffset), raise);
+    forward.copy(wrist).sub(shoulder);
+    const d = Math.min(a + b - .001, Math.max(Math.abs(a - b) + .001, forward.length()));
+    forward.normalize();
+    const along = (a * a - b * b + d * d) / (2 * d);
+    bendAt.copy(elbowAt).sub(shoulder);
+    bendAt.addScaledVector(forward, -bendAt.dot(forward)).normalize();
+    elbowAt.copy(shoulder).addScaledVector(forward, along).addScaledVector(bendAt, Math.sqrt(Math.max(0, a * a - along * along)));
+    wrist.copy(shoulder).addScaledVector(forward, d);
+    hand.getWorldQuaternion(handWorld);
+    reach('RightArm', elbowAt);
+    reach('RightForeArm', wrist);
+    // Retain the hand orientation so the middle finger joint matches the solved target.
+    hand.parent.getWorldQuaternion(parentQ);
+    deltaQ.copy(parentQ).invert().multiply(handWorld);
+    hand.quaternion.copy(deltaQ);
+  }
+  const handWorld = new THREE.Quaternion();
+  let crushed = false;
 
   const mixer = new THREE.AnimationMixer(model), actions = {};
   for (const clip of source.animations) {
@@ -370,6 +457,8 @@ export function makeShadow(source, ground, cue = () => {}) {
       uniforms.uGone.value = 1;
       columns.at.array.fill(9);
       shadowGlow.power = 0;
+      uniforms.uLast.value = 0;
+      crushed = false;
     },
     update(e, dt, t, run, camera) {
       const { state, move } = e, spec = run.tuning.shadow, k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
@@ -380,11 +469,13 @@ export function makeShadow(source, ground, cue = () => {}) {
       let gone = 0, lift = 0, turn = 0, hot = .62, left = 0, right = 0, mouth = 0, heart = .62, trail = false, smoky = false, drag = moved * .012;
       const after = state === 'tell' ? 0 : (state === 'strike' ? t : t) / 60;    // seconds since the blow landed
       if (state === 'wake') {
-        play('Rise', k);
+        const rising = k;
+        if (run.level === 'vigil' && rising === 1) play('Idle', (t / 60 / 2.6) % 1, .3);
+        else play('Rise', rising);
         if (k > .80 && !told && dt > 0) { told = true; cue({ type: 'bellow', x: e.x, z: e.z }); }
-        gone = .96 * (1 - smoothstep(.02, .42, k));
-        hot = smoothstep(.16, .34, k) * .35 + swell(.76, .82, .92, 1, k) * 1.2 + smoothstep(.5, .8, k) * .3;
-        heart = hot;
+        gone = run.level === 'vigil' && run.story.wakeAt === null ? 1 : .96 * (1 - smoothstep(.02, .42, rising));
+        hot = smoothstep(run.level === 'vigil' ? .12 : .16, .34, rising) * .35 + swell(.76, .82, .92, 1, rising) * 1.2 + smoothstep(.5, .8, rising) * .3;
+        heart = run.level === 'vigil' ? Math.max(hot, .46 * smoothstep(.03, .22, rising) * (1 - smoothstep(.72, 1, rising))) : hot;
       } else if (blow && (state !== 'tired' || after < long * (1 - STRIKE) * .72)) {
         // Before the blow the clip follows the warning; after it, its own time.
         let at = state === 'tell' ? k * STRIKE : STRIKE + after / long;
@@ -408,6 +499,7 @@ export function makeShadow(source, ground, cue = () => {}) {
         trail = (move === 'rake' || move === 'back' || move === 'crush' || move === 'rush' || move === 'leap' || move === 'last')
           && (state === 'tell' ? k > .84 : after < .16) || whirl && state === 'tell' && k > WHIRL * .4 && k < WHIRL * 1.6;
         if (move === 'leap' && state === 'tell') { const p = clamp((k - .42) / .58, 0, 1); lift = 4 * 3.1 * p * (1 - p); }
+        if (move === 'last' && state === 'tell' && e.airy) lift = 4 * 3.1 * k * (1 - k);
         // As smoke it is a streak with two eyes: thin, and drawn out along its way.
         if (move === 'rush' && state === 'tell') { gone = .66 * swell(.68, .80, .95, 1.0, k); drag += gone * .5; smoky = gone > .2; }
         blowEnd = t;
@@ -418,6 +510,12 @@ export function makeShadow(source, ground, cue = () => {}) {
         play('Roar', k, .1);
         hot = .3 + swell(.2, .3, .86, 1, k) * 2.2; heart = hot * 1.2; mouth = swell(.22, .3, .8, .95, k);
         left = right = swell(.24, .34, .8, 1, k);
+      } else if (state === 'catch') {
+        play('Back', .25 + .20 * smoothstep(0, .35, k), .08);
+        right = hot = swell(0, .25, .72, 1, k) * 1.5;
+      } else if (state === 'still') {
+        play('Idle', .5, .08);
+        hot = .45; heart = 1.7;
       } else if (state === 'kneel') {
         play('Kneel', (t / 60 / 2) % 1, .28);
         hot = 1.1 + .7 * Math.sin(t * .16); heart = 2.2;
@@ -434,6 +532,18 @@ export function makeShadow(source, ground, cue = () => {}) {
           if (foot !== step) { step = foot; if (dt > 0) cue({ type: 'stomp', x: e.x, z: e.z, foot, fast: run_ }); }
         } else { beat = (beat + dt / 2.6) % 1; play('Idle', beat, .24); }
       }
+      const final = run.level === 'vigil' && move === 'last' && state === 'tell';
+      uniforms.uLast.value = final ? .7 + 1.8 * smoothstep(0, .75, k) : 0;
+      if (final) { hot += 2.6; heart += 2; left += 2; right += 2; }
+      if (run.level === 'vigil') for (const mark of run.marks) if (mark.enemyId === e.id && !mark.done) {
+        const glint = Math.max(0, 1 - Math.abs(mark.due - run.tick - GLINT) / 4);
+        hot += glint * (move === 'last' ? 3 : 1.6);
+        if (HANDS[move]?.includes('L')) left += glint * 2;
+        if (HANDS[move]?.includes('R') || move === 'pillars') right += glint * 2;
+        if (move === 'breath') mouth += glint * 2;
+      }
+      // The hand can keep its curl for several pictures even when a clip does not animate the fingers.
+      if (state === 'catch') for (const { bone, rest } of fingers) bone.quaternion.copy(rest);
       mixer.update(dt);
 
       // Hits: the burning cut on the body, and the body gives way to it a little.
@@ -460,14 +570,100 @@ export function makeShadow(source, ground, cue = () => {}) {
       for (const key in lit) lit[key] = ease(lit[key], goal[key], 12, dt);
 
       // What burns on it follows its bones.
+      if (state === 'catch') group.rotation.y = Math.atan2(run.hero.x - e.x, run.hero.z - e.z);
       group.updateMatrixWorld(true);
+      if (state === 'catch') {
+        const near = closeCatch(run, e);
+        const raise = smoothstep(0, .33, k);
+        const fx = Math.sin(group.rotation.y), fz = Math.cos(group.rotation.y);
+        palm.set(group.position.x + fx * 2.1 - fz * .9, group.position.y + 3.45, group.position.z + fz * 2.1 + fx * .9);
+        if (near && hammer?.node) hammer.node.localToWorld(palm.copy(hammer.head));
+        // The hand reaches then closes, the hammer head held inside the claws.
+        if (raise > 0) {
+          catchHand(palm, raise);
+          const close = smoothstep(.28, .53, k);
+          for (const { bone, rest } of fingers) {
+            bone.quaternion.copy(rest);
+            bone.rotateZ(close * .6);
+          }
+          group.updateMatrixWorld(true);
+        }
+      }
+      if (caught) {
+        const far = state === 'catch' && !closeCatch(run, e);
+        caught.visible = state === 'catch' && far && k > .16 && k < .92;
+        if (state === 'catch' && !far) {
+          if (k < .58) crushed = false;
+          else if (!crushed && dt > 0) {
+            crushed = true;
+            if (hammer.node) hammer.node.localToWorld(spot.copy(hammer.head));
+            else spot.set(run.hero.x, run.hero.y + 1.5, run.hero.z);
+            effects?.sparks(spot.x, spot.y, spot.z, 22, [1.4, .55, .16], 4);
+            effects?.dust(spot.x, spot.y, spot.z, 10, 2, .45, [.16, .10, .12]);
+          }
+        }
+        if (caught.visible) {
+          const fly = smoothstep(.16, .53, k), palm = bones.RightHandMiddle1.getWorldPosition(spot);
+          if (hammer.node) hammer.node.localToWorld(start.copy(hammer.head));
+          else start.set(run.hero.x, run.hero.y + 2.3, run.hero.z);
+          caught.position.lerpVectors(start, palm, fly);
+          caught.position.y += Math.sin(fly * Math.PI) * 1.6;
+          const scale = caughtScale * (1 - .82 * smoothstep(.70, .92, k));
+          caught.scale.setScalar(scale);
+          target.set(run.hero.x, run.hero.y + .8, run.hero.z).sub(palm).normalize();
+          target.y = Math.min(-.35, target.y); target.normalize();
+          if (target.lengthSq() < .1) target.set(0, -1, 0);
+          caught.quaternion.setFromUnitVectors(hammer.axis, target.negate());
+          caught.position.sub(flow.copy(hammer.head).multiplyScalar(scale).applyQuaternion(caught.quaternion));
+          cooling.value = smoothstep(.33, .72, k);
+          if (k < .65) crushed = false;
+          else if (!crushed && dt > 0) {
+            crushed = true;
+            effects?.sparks(palm.x, palm.y, palm.z, 26, [2.8, .45, .065], 6);
+            effects?.dust(palm.x, palm.y, palm.z, 12, 2.3, .45, [.16, .10, .12]);
+          }
+        }
+      }
+      const age = run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
+      ribbon.visible = run.level === 'vigil' && age >= 0 && age < 68;
+      if (ribbon.visible) {
+        bones.RightHand.getWorldPosition(palm);
+        bones.Spine2.getWorldPosition(core);
+        start.set(run.hero.x, run.hero.y + 1.35, run.hero.z);
+        const head = smoothstep(0, 40, age), tail = smoothstep(24, 68, age);
+        ribbonSide.copy(palm).sub(start).cross(up).normalize();
+        if (ribbonSide.lengthSq() < .1) ribbonSide.set(1, 0, 0);
+        ribbonUp.copy(ribbonSide).cross(target.copy(palm).sub(start).normalize()).normalize();
+        if (ribbonUp.lengthSq() < .1) ribbonUp.set(0, 1, 0);
+        for (let i = 0; i <= RIBBON; i++) {
+          const f = tail + (head - tail) * i / RIBBON;
+          if (f < .70) {
+            const q = f / .70;
+            ribbonPoint.lerpVectors(start, palm, q);
+            ribbonPoint.y += Math.sin(q * Math.PI) * 1.65;
+          } else ribbonPoint.lerpVectors(palm, core, (f - .70) / .30);
+          const pulse = .75 + .25 * Math.sin(f * 43 - age * .45);
+          const width = (.045 + .15 * Math.sin(Math.PI * i / RIBBON)) * pulse;
+          ribbonPoint.addScaledVector(ribbonSide, .10 * Math.sin(f * 21 - age * .32)).addScaledVector(ribbonUp, .07 * Math.cos(f * 30 - age * .40));
+          const red = 2.1, green = mix(1.35, .32, smoothstep(.65, 1, f)), blue = mix(.20, .025, smoothstep(.65, 1, f));
+          for (let j = 0; j < SIDES; j++) {
+            const a = j / SIDES * TAU, n = (i * SIDES + j) * 3;
+            flow.copy(ribbonPoint).addScaledVector(ribbonSide, Math.cos(a) * width).addScaledVector(ribbonUp, Math.sin(a) * width);
+            flow.toArray(ribbonAt, n);
+            ribbonColor[n] = red; ribbonColor[n + 1] = green; ribbonColor[n + 2] = blue;
+          }
+        }
+        ribbonGeometry.attributes.position.needsUpdate = ribbonGeometry.attributes.color.needsUpdate = true;
+        ribbon.material.uniforms.uFade.value = swell(0, 8, 52, 68, age);
+      }
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;
       flames.mesh.visible = true;
+      const taken = run.level === 'vigil' ? Number(!run.story.powers.hammer) + Number(!run.story.powers.spear) + Number(!run.story.powers.dawn) + Number(!run.story.powers.fire) : 4;
       for (let i = 0; i < FLAMES.length; i++) {
         const [bone, , , , size, by] = FLAMES[i];
         spot.copy(seats[i]).applyMatrix4(bones[bone].matrixWorld);
-        const power = by === 'heart' ? Math.min(1.7, lit.heart) : lit[by];
+        const power = by === 'heart' ? i < taken ? Math.min(1.7, lit.heart) : 0 : lit[by];
         array[i * 4] = spot.x;
         array[i * 4 + 1] = spot.y;
         array[i * 4 + 2] = spot.z;
@@ -526,7 +722,8 @@ export function makeShadow(source, ground, cue = () => {}) {
           array.set([e.x, (ground(e.x, e.z) ?? run.hero.y) - .1, e.z, 0], slot * 4);
           burn(e.x, e.z, 2.3, 1.1);
         }
-      } else if (e.type === 'roar') burn(e.x, e.z, 11, 2.6);
+      } else if (run.level === 'vigil' && e.enemyType === 'colossus') return;
+      else if (e.type === 'roar') burn(e.x, e.z, 11, 2.6);
       else if (e.type === 'slain') burn(e.x, e.z, 13, 3);
       else if (e.type === 'rise') burn(e.x, e.z, 5, 3.4);
     }

@@ -1,6 +1,7 @@
 // Puts the picture together: reads the state of the sim, never changes it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon } from './light.js';
 import { makeMood } from './mood.js';
 import { STAGES } from './stages/index.js';
@@ -97,6 +98,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const loader = new GLTFLoader(), cache = new Map(), mood = makeMood();
   let moodNow = null;
+  // shadow.glb is Meshopt-packed (EXT_meshopt_compression) to keep the vigil's models in budget.
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const scene = new THREE.Scene(), post = makePost(renderer), effects = makeEffects();
   const sun = new THREE.DirectionalLight(0xffffff, 1);
   sun.castShadow = true;
@@ -268,7 +271,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         nextBodies[file] = await makeHero(files[file], parts.h_blade, nextStage.ground, breathe, effects);
         nextBodies[file].group.visible = nextBodies[file].world.visible = false;
       }
-      nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue }, breathe);
+      nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue,
+        stage: nextStage, effects, hammer: nextHero.hammer }, breathe);
     } catch (error) {
       const built = [nextStage?.group, ...Object.values(nextBodies).flatMap(b => [b.group, b.world]), nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
@@ -333,8 +337,13 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
     chooseBody(run);
-    hero.update(run, at.x, at.y, at.z, dt, real, mix);
-    foes.update(run, mix, dt, real, camera);
+    // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
+    const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
+    if (finishing) foes.update(run, mix, dt, real, camera);
+    hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
+    if (!finishing) foes.update(run, mix, dt, real, camera);
+    const last = run.level === 'vigil' && run.enemies.find(e => e.type === 'shadow' && e.move === 'last' && e.state === 'tell');
+    post.grade.uDoom.value = last ? Math.min(1, (last.stateTick + mix) / 22) : 0;
     const side = Math.sqrt(scale);
     frame.width = Math.max(1, Math.floor(tier.w * side));
     frame.tall = Math.max(1, Math.floor(tier.h * side));
@@ -737,7 +746,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'strike':
           if (e.enemyType === 'warden') rig.shake(e.move === 'stones' ? .4 : .75 * near);
           else if (e.enemyType === 'shadow') rig.shake(SHADOW_SHAKE[e.move] * near);
+          else if (e.enemyType === 'colossus') rig.shake((e.move === 'sweep' ? .65 : 1) * near);
           break;
+        case 'felled': rig.shake(.8); break;
         case 'roar': rig.shake(1.1); break;
         case 'kneel': rig.shake(.7); break;
         case 'slain': rig.shake(1.4); break;

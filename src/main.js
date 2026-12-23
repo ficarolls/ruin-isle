@@ -222,7 +222,7 @@ function help() {
   screens.soundHint(padInput && sound.state === 'waiting');
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
-const BOSSES = { warden: 'The Warden', shadow: 'The Shadow' };
+const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
   if (ui.hearts.hidden !== hideHearts) ui.hearts.hidden = hideHearts;
@@ -235,10 +235,10 @@ function hud(real) {
     if (h.hearts < was) ui.hearts.children[h.hearts]?.classList.add('lost');
     ui.hearts.classList.toggle('low', h.hearts === 1);
   }
-  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'shadow' && run.stepName === 'shadow'), on = !!boss && boss.state !== 'wake' && !scene;
+  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName)), on = !!boss && boss.state !== 'wake' && !scene;
   if (ui.boss.hidden === on) ui.boss.hidden = !on;
   if (on) {
-    const name = BOSSES[boss.type];
+    const name = boss.type === 'shadow' && run.level === 'vigil' ? 'The Hollow King' : BOSSES[boss.type];
     if (ui['boss-name'].textContent !== name) ui['boss-name'].textContent = name;
     // The Shadow falls to its knees with nothing left to lose: its bar is empty then.
     const part = boss.state === 'kneel' ? 0 : Math.max(0, boss.hp / boss.maxHp);
@@ -524,9 +524,13 @@ function happen(events) {
       case 'offer': openCards(); break;
       case 'wave': announce(e.index === 1 ? 'The court closes.' : 'More come.'); break;
       case 'wake': play('warden'); announce('The Warden wakes.'); break;
-      case 'tired': announce(run.level === 'meadow' ? 'The Warden is tired.' : 'The Shadow opens.'); break;
-      case 'roar': announce('The Shadow rages.'); break;
-      case 'kneel': announce('The Shadow is on its knees. Strike.'); break;
+      case 'tired': announce(e.enemyType === 'colossus' ? 'The Guardian is tired.' : run.level === 'vigil' ? 'The Hollow King opens.' : run.level === 'meadow' ? 'The Warden is tired.' : 'The Shadow opens.'); break;
+      case 'roar': announce(run.level === 'vigil' ? 'The Hollow King rages.' : 'The Shadow rages.'); break;
+      case 'kneel': announce(e.enemyType === 'colossus' ? 'The Guardian is on its knees. Strike.' : run.level === 'vigil' ? 'The Hollow King falls to his knees.' : 'The Shadow is on its knees. Strike.'); break;
+      case 'catch': announce('The King catches the hammer.'); break;
+      case 'finish': announce('The Keeper finishes the Guardian.'); break;
+      case 'felled': announce('The Guardian falls.'); break;
+      case 'lost': announce(`The ${e.name} is gone.`); break;
       case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
       case 'down': if (isIsle(run.level)) metrics.fell(); break;
       case 'retry': if (!isIsle(run.level)) metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
