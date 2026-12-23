@@ -78,6 +78,8 @@ export function makeBridge(shape, stone, look) {
     parts.push(geometry);
   });
   const geometry = mergeGeometries(parts);
+  // The layout runs from the foot outwards, so the stub's stones come first: once the rest has fallen only they are drawn.
+  const stub = parts.filter(part => part.attributes.aMetre.array[0] < 0).reduce((sum, part) => sum + (part.index ? part.index.count : part.attributes.position.count), 0);
   for (const part of parts) part.dispose();
   for (const source of Object.values(shapes)) source.dispose();
   const uniforms = { uFall: { value: 1e9 }, uMetre: { value: 4 }, uTick: { value: 0 } };
@@ -104,6 +106,9 @@ export function makeBridge(shape, stone, look) {
       // The same ticks as the rules: in the step `colossus` from its start, after it all gone.
       uniforms.uMetre.value = run.tuning.vigil.collapse.metre;
       uniforms.uFall.value = !awake(run) ? 1e9 : run.stepName === 'colossus' ? fallsAt(BRIDGE.foot + BRIDGE.stub, run) : -1e6;
+      // After its fall only the stub is left: the fallen stones are not sent to the card at all.
+      if (awake(run) && run.stepName !== 'colossus') geometry.setDrawRange(0, stub);
+      else geometry.setDrawRange(0, Infinity);
       // The picture shows the run between its last two ticks, as the hero is drawn.
       uniforms.uTick.value = run.tick - 1 + mix;
     }

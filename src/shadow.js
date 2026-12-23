@@ -44,13 +44,20 @@ export function warningTimes(spec, move, phase) {
   return phase > 1 && move !== 'last' ? times.map(t => Math.round(t * spec.rage.tell * (phase > 2 ? .85 : 1))) : times;
 }
 
+/** Whether a body of the King at p would stand over a hole, or so near one that the Keeper has no room at its brink:
+ * where the bridge broke, the void lies south of its stub. */
+export function overHole(run, e, p = e) {
+  const ground = groundOf(run);
+  return !!ground.hole && (ground.hole(p.x, p.z, run) || ground.hole(p.x, p.z + e.radius + 1, run));
+}
+
 /** How far it can go ahead, up to `far`: not over the edge, not past its leash. */
 function room(run, e, far) {
   const ground = groundOf(run), { walk } = ground, { leash } = specOf(run);
   let free = 0;
   for (let d = .1; d <= far + 1e-9; d += .1) {
     const p = { x: e.x + e.fx * d, z: e.z + e.fz * d };
-    if (walk(p.x, p.z) + e.radius > 0 || e.leashed && gapTo(e.home, p) > leash) break;
+    if (walk(p.x, p.z) + e.radius > 0 || e.leashed && gapTo(e.home, p) > leash || overHole(run, e, p)) break;
     if (run.level === 'vigil' && ground.settle({ ...p }, e.radius, run.gates, run.solids).hit) break;
     free = d;
   }
@@ -91,6 +98,11 @@ function aimShape(run, e) {
     })];
     return { to: here, marks: marks.map((spot, i) => ({ kind: 'circle', ...spot, ...face, r: move.reach, total: i ? later[i - 1] : total })) };
   }
+  // A Keeper who stays off the King's arena gets the last blow struck from it, at the arena's brink and not on him.
+  if (run.level === 'vigil' && run.story?.side && !run.story.arena) {
+    const at = { x: e.x + e.fx * move.short, z: e.z + e.fz * move.short };
+    return { to: here, marks: [{ kind: 'circle', ...at, ...face, r: move.reach, total }] };
+  }
   const to = run.level === 'vigil' ? { x: hero.x, z: hero.z } : here;
   return { to, marks: [{ kind: 'circle', x: hero.x, z: hero.z, ...face, r: move.reach, forced: true, total }] };
 }
@@ -123,9 +135,11 @@ export function travel(run, e) {
       e.leashed = false;
       // Land short of the hero, closing the remaining gap even if he runs along the bridge.
       const go = Math.max(0, gap - short) / Math.max(1, e.stateTicks - e.stateTick + 1);
+      const was = { x: e.x, z: e.z };
       e.x += e.fx * go;
       e.z += e.fz * go;
       offStair(run, e);
+      if (overHole(run, e)) Object.assign(e, was);
       groundOf(run).settle(e, e.radius, run.gates, run.solids);
       e.airy = k < 1 && gapTo(e.from, e.to) > 8;
       return;

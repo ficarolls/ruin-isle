@@ -1296,3 +1296,34 @@ test('along the court rails the eye goes out over the air: it stays low and keep
     }
   }
 });
+
+/** Triangles a picture sends to the card from a group: each visible mesh within its draw range, times its instances, and
+ * once more for the shadow pass when it casts one. A check of the stage's own share, not a measure of a device. */
+function frameTriangles(group) {
+  let total = 0;
+  group.traverseVisible(o => {
+    if (!o.isMesh || !o.geometry) return;
+    const g = o.geometry, all = g.index ? g.index.count : g.attributes.position?.count ?? 0;
+    const drawn = Math.min(all, g.drawRange.count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1);
+    total += drawn * (o.castShadow ? 2 : 1);
+  });
+  return Math.round(total);
+}
+
+test('the sacrifice draws only the stub of the bridge and the guardians the eye can see: the phone tier keeps its triangle limit', async () => {
+  const renderer = { getRenderTarget: () => null, setRenderTarget() {}, render() {} };
+  const parts = {}, kit = await loadRig('kit');
+  kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
+  const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, phone: true, cue() {} },
+    { vigil: await loadRig('vigil'), guardian: await loadGuardian(), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+  const run = make('fall');
+  for (let i = 0; i < 234; i++) step(run);
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(-5, 2.8, 27);
+  const frame = { camera, mix: 1, dt: 1 / 60, real: 1 / 60, time: 4, calm: false };
+  stage.reset(run);
+  stage.update(run, frame);
+  const fall = frameTriangles(stage.group);
+  console.log('sacrifice stage triangles', fall);
+  assert.ok(fall < 330000, `${fall} triangles`);
+});

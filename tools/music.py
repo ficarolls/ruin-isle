@@ -31,7 +31,6 @@ SONGS = {
     'theme': ('f3eae507-613a-4faa-b495-af5aecc4d97c', 'theme.wav'),
     'meadow': ('276c8eb9-e34d-42a5-910d-7ba9241816ab', 'meadow.wav'),
     'climb': ('45a3e0de-3e12-43a1-aff7-7b776656f5d0', 'climb.wav'),
-    'terrace': ('247aaf6b-4cd7-46f6-8546-a2bd0d530b7f', 'terrace.wav'),
     'shadow': ('f00a0049-6c12-49d0-8620-2bc6ee2be6a9', 'shadow.wav'),
 }
 

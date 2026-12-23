@@ -5,7 +5,7 @@
 import { BRIDGE, GUARDIAN, STAIR, ground } from './land.js';
 
 // Where he waits: by a lamp on the rim of the square toward the stair while the crowd fights, at the head of the stair for the King.
-const HIDE = { x: -10.6, z: -7.6 }, STAIR_HEAD = { x: -3.6, z: STAIR.to + .6 };
+const HIDE = { x: -10.6, z: -7.6 }, STAIR_HEAD = { x: -3.6, z: STAIR.to + .6 }, STAIR_MOUTH = { x: -3.6, z: STAIR.from + 1 };
 const RUN = 6.4 / 60, WALK = 2.2 / 60;
 const SQUARE_EDGE = BRIDGE.foot - 4;               // he waits for the Keeper just on the square                 // metres a tick
 // The sacrifice, in ticks of the step `fall` (12 s): he comes to the Keeper, the cloak and the fragment change hands,
@@ -63,7 +63,9 @@ export function followPupil(run, events) {
       setPose(p, 'hide', tick);
     }
   } else if (step === 'king') {
-    if (!toward(p, STAIR_HEAD.x, STAIR_HEAD.z, RUN)) setPose(p, 'run', tick);
+    // Across the square to the stair's mouth first, then up it: never through the air beside the stair.
+    const below = p.z > STAIR_MOUTH.z + .3, tx = below ? STAIR_MOUTH.x : STAIR_HEAD.x, tz = below ? STAIR_MOUTH.z : STAIR_HEAD.z;
+    if (!toward(p, tx, tz, RUN) || below) setPose(p, 'run', tick);
     else if (duck) setPose(p, 'duck', tick);
     else if (p.pose === 'duck' && tick - p.since < 60) { /* holds */ }
     else { look(p, hero.x, hero.z); setPose(p, 'watch', tick); }

@@ -27,7 +27,7 @@ const onBridge = run => run.stepName === 'bridge' ? smoothstep(BRIDGE.foot - 2, 
 // It starts as on the bridge, where the prologue begins: the rig reads these before it first asks frame().
 export const camera = {
   ...BRIDGE_VIEW, portrait: { ...BRIDGE_VIEW.portrait },
-  frame(run) {
+  frame(run, calm = false) {
     const k = onBridge(run);
     this.pitch = SQUARE_VIEW.pitch + (BRIDGE_VIEW.pitch - SQUARE_VIEW.pitch) * k;
     this.length = SQUARE_VIEW.length + (BRIDGE_VIEW.length - SQUARE_VIEW.length) * k;
@@ -51,10 +51,11 @@ export const camera = {
       this.portrait.length = 12;
       const dying = run.story.powers ? POWERS.findLastIndex(name => !run.story.powers[name]) : -1;
       const age = run.tick - (run.story.lossAt ?? -1000) - (dying === 0 ? run.tuning.king.catch : 0);
-      if (dying >= 0 && age >= 0 && age < 120) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
+      // Reduced motion: no turn toward the pillar that goes out, no zoom; the caption and the pillar itself tell it.
+      if (!calm && dying >= 0 && age >= 0 && age < 120) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
       this.lens += frame.lossView * 16;
       this.portrait.lens += frame.lossView * 28;
-      if (dying >= 0 && age >= 0 && age < 120) {
+      if (!calm && dying >= 0 && age >= 0 && age < 120) {
         frame.pan = frame.lossView;
         frame.beacon = PILLARS[dying];
         frame.beaconLife = run.story.pillars[dying];
@@ -352,6 +353,7 @@ export function vigilShot(run, rig, hero, real, calm) {
       key = catching ? 'catch' : 'last';
     }
   }
-  shot.on = allowCut(run, key, want);
+  // Reduced motion: a shot is cut to and from, never blended.
+  shot.on = allowCut(run, key, calm ? (want > .5 ? 1 : 0) : want);
   shot.free = true;
 }

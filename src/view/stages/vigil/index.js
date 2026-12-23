@@ -328,7 +328,10 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     laidAt.copy(at);
     allNear = all;
     // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
-    const split = layStatues(statues, at, up, guardianIndex), close = all ? [...split.near, ...split.far] : split.near, distant = all ? [] : split.far;
+    // The sacrifice's eye stands south of the stub and looks north: the guardians further out on the bridge are behind it
+    // and stay the cheap copies.
+    const split = layStatues(statues, at, up, guardianIndex), every = [...split.near, ...split.far];
+    const close = all ? every.filter(i => statues[i].z < at.z + 4) : split.near, distant = all ? every.filter(i => statues[i].z >= at.z + 4) : split.far;
     const key = close.join() + (up ? '+' : '-') + (all ? '!' : '');
     if (key === laid) return;
     laid = key;
@@ -360,7 +363,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   return {
     name: 'vigil', group, mood, camera, views,
     // The sacrifice has its own eye; the duels' shots hold everywhere else.
-    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
+    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig, calm) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
     // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
     cracks,
     // The four pillars as shown (0-1), for the lab and the tests.

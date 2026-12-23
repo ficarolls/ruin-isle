@@ -291,3 +291,17 @@ test('harm takes the Dawn\'s charge down to nothing and no further, and a knock-
   }
   assert.ok(Math.hypot(run.hero.x - at.x, run.hero.z - at.z) < .05, 'he does not walk');
 });
+
+test('Tavi stands on stone for the whole night but the fall, from a full run', async () => {
+  const { travel, newMemory } = await import('../src/lab/bots.js');
+  const { ground: land } = await import('../src/levels/vigil/land.js');
+  for (const seed of [7, 11]) {
+    const run = createRun({ level: 'vigil', seed }), memory = newMemory(seed), bot = travel('walker');
+    for (let i = 0; i < 60 * 300 && run.stepName !== 'fall'; i++) {
+      step(run, bot(run, memory));
+      const p = run.story.pupil;
+      assert.ok(land.walk(p.x, p.z) <= 0, `Tavi in the air at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}, ${run.stepName} tick ${run.tick}, seed ${seed}`);
+    }
+    assert.equal(run.stepName, 'fall');
+  }
+});

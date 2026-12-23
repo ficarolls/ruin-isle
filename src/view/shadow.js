@@ -460,6 +460,7 @@ void main() {
       uniforms.uGone.value = 1;
       columns.at.array.fill(9);
       shadowGlow.power = 0;
+      shadowGlow.smoky = false;                          // no smoke follows a skip out of his rush
       uniforms.uLast.value = 0;
       crushed = false;
     },

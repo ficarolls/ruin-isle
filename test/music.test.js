@@ -6,7 +6,7 @@ const folder = new URL('../public/music/', import.meta.url);
 const files = (await readdir(folder, { recursive: true })).map(file => file.replaceAll('\\', '/')).filter(file => file.endsWith('.ogg')).sort();
 // What build.mjs gives the game.
 globalThis.MUSIC_FILES = files;
-const { FIRE_GAIN, SCENE_TRACKS, TRACK_GAIN, createMusic } = await import('../src/sound/music.js');
+const { SCENE_TRACKS, TRACK_GAIN, createMusic } = await import('../src/sound/music.js');
 const { MUSIC } = await import('../src/sound/files.js');
 const { SCENES } = await import('../src/sound/score.js');
 
@@ -83,12 +83,12 @@ test('a scene fades its own loop in and every other one out; the silence cuts at
   music.scene('fight');
   assert.equal(outs.length, 1, 'the court fight keeps the climb');
   assert.equal(outs[0].gain.ramps.length, 1);
-  music.scene('hush', 2);
-  const [climb, terrace] = outs;
+  music.scene('shadow');
+  const [climb, shadow] = outs;
   assert.deepEqual(climb.gain.ramps.at(-1), [0, 2.5]);
-  assert.equal(terrace.gain.ramps.at(-1)[0], TRACK_GAIN.terrace * FIRE_GAIN[2]);
+  assert.equal(shadow.gain.ramps.at(-1)[0], TRACK_GAIN.shadow);
   music.scene('silence');
-  assert.deepEqual(terrace.gain.ramps.at(-1), [0, .15]);
+  assert.deepEqual(shadow.gain.ramps.at(-1), [0, .15]);
 });
 
 test('a loop that fails to load gives its scene back to the parts, and a late decode after a stop is dropped', async () => {

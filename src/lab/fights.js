@@ -1,6 +1,6 @@
 import { addEnemy, touches } from '../enemies.js';
 import { PLACES } from '../levels/meadow/land.js';
-import { SQUARE, COURT } from '../levels/vigil/land.js';
+import { BRIDGE, SQUARE, COURT } from '../levels/vigil/land.js';
 import { LEVELS } from '../levels/index.js';
 import { choose, createRun, step } from '../sim.js';
 import { TUNING } from '../tuning.js';
@@ -118,7 +118,15 @@ export const FIGHTS = {
   'story-warden': story('meadow', 'warden', win),
   colossus: guardian(),
   ...Object.fromEntries(['fist', 'sweep', 'stomp'].map(move => [`colossus-${move}`, guardian(move)])),
-  'vigil-king': { ...story('vigil', 'king', run => run.story.end === 'won'), shadow: true, limit: 160 * 60 },   // his 25 s in the door, then at most 120 s of duel
+  'vigil-king': { ...story('vigil', 'king', run => run.story.end === 'won'), shadow: true, limit: 160 * 60 },
+  // The duel on the square with the Keeper at the bridge's broken stub: the King must never stand over the void.
+  'vigil-king-stub': { setup(options) {
+    const run = createRun({ ...options, level: 'vigil', step: 'king' }), [enemy] = run.enemies;
+    placeHero(run, 0, BRIDGE.foot + BRIDGE.stub - .6);
+    Object.assign(run.story, { wakeAt: run.tick, side: 'square', arena: 'square' });
+    Object.assign(enemy, { x: 0, z: 6, px: 0, pz: 6, home: { x: 0, z: 6 }, state: 'move', stateTick: 0, stateTicks: 0 });
+    return run;
+  }, win: run => run.story.end === 'won', limit: 160 * 60 },   // his 25 s in the door, then at most 120 s of duel
   'horde-wave-1': horde(1), 'horde-wave-2': horde(2), 'horde-wave-3': horde(3), 'horde-edge': horde(3, true),
   ...Object.fromEntries([['husk', 'claw'], ['husk', 'flurry'], ['husk', 'pounce'], ['soldier', 'cleave'], ['soldier', 'thrust'], ['soldier', 'spin']]
     .map(([type, name]) => [`${type}-${name}`, crowdBlow(type, name)])),
@@ -173,7 +181,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       won = true;
       break;
     }
-    if (name === 'vigil-king' && run.story.end) break;
+    if (name.startsWith('vigil-king') && run.story.end) break;
   }
   return { won, seconds, duel, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };

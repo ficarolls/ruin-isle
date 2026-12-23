@@ -118,7 +118,7 @@ export async function renderAll() {
     const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
     output.push({ name, kind, wav: wav(left, right), ...metrics(left, right, leadIn) });
   }
-  function scene(engine, load, name, fires) {
+  function scene(engine, load, name) {
     if (Object.keys(SCENES[name].ambience).length) {
       load(AMBIENCE_NOISE);
       for (const layer of layers) if (bank.engine.ready(layer)) load(layer);
@@ -127,13 +127,12 @@ export async function renderAll() {
       if (PARTS[part]) load(part);
     }
     const score = createScore(engine, { piece: (track, index) => music[track][index] });
-    score.scene(name, { fires, now: true });
+    score.scene(name, { now: true });
     score.air(0);
   }
   for (const name of Object.keys(SCENES)) {
-    await capture(name, 'scene', 16, (engine, load) => scene(engine, load, name, 4));
+    await capture(name, 'scene', 16, (engine, load) => scene(engine, load, name));
   }
-  await capture('hush-2', 'scene', 16, (engine, load) => scene(engine, load, 'hush', 2));
   // Each music loop alone across its seam, as the game joins its pieces: the last piece, then the first two.
   for (const [name, pieces] of Object.entries(music)) {
     const order = [pieces.at(-1), pieces[0], pieces[1]];

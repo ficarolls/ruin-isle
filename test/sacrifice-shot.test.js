@@ -34,3 +34,18 @@ test('the Keeper on the edge stays large as the eye falls away: a quarter of the
     assert.ok(early.up > 18 && early.up < 40 && late.up > 18 && late.up < 40, `looking up ${early.up.toFixed(0)}°, ${late.up.toFixed(0)}°`);
   }
 });
+
+test('with reduced motion each beat of the sacrifice is one still frame: no glide, no fall with the boy', async () => {
+  const { SACRIFICE: S } = await import('../src/levels/vigil/pupil.js');
+  const run = createRun({ level: 'vigil', step: 'fall', seed: 7 }), camera = new THREE.PerspectiveCamera(50, 16 / 9);
+  const rig = { camera, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
+  const beats = [[5, S.come - 5], [S.come + 5, S.push - 5], [S.push + 5, S.near - 5], [S.near + 5, S.long]];
+  for (const [from, to] of beats) {
+    while (run.stepTick < from) step(run);
+    sacrificeShot(run, rig, true);
+    const at = rig.shot.at.clone(), look = rig.shot.to.clone();
+    while (run.stepTick < to && run.stepName === 'fall') step(run);
+    sacrificeShot(run, rig, true);
+    assert.ok(rig.shot.at.distanceTo(at) < 1e-6 && rig.shot.to.distanceTo(look) < 1e-6, `the eye moved within the beat ${from}–${to}`);
+  }
+});

@@ -3,7 +3,7 @@ import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
 import { groundOf } from './levels/ground.js';
 import { STAIR } from './levels/vigil/land.js';
-import { afterBlow, aim, floor, newShadow, offStair, refused, specOf, stalk, travel } from './shadow.js';
+import { afterBlow, aim, floor, newShadow, offStair, overHole, refused, specOf, stalk, travel } from './shadow.js';
 import * as colossus from './colossus.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
@@ -144,6 +144,8 @@ function moveEnemy(run, e, dx, dz) {
   }
   ground.slide(e, dx, dz, e.radius, run.gates, run.solids);
   offStair(run, e);
+  // Nor over the void where the bridge broke.
+  if (e.type === 'shadow' && overHole(run, e)) Object.assign(e, { x, z });
   // At the corner of the stair and court the union's distance field can leave a disc outside by a few microns.
   if (run.level === 'vigil' && e.type === 'shadow' && ground.walk(e.x, e.z) + e.radius > 1e-6) {
     ground.settle(e, e.radius + .001, run.gates, run.solids);
@@ -211,7 +213,8 @@ function hasEscape(run, marks, reaction = 34, roll = false, bodies = []) {
     for (let tick = 0; tick < ticks; tick++) {
       const speed = tuning.hero.speed / 60 * Math.min((tick + .5) / tuning.hero.ramp, 1);
       ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
-      if (bodies.length && (inside(point) || ground.hole(point.x, point.z, run))) { clear = false; break; }
+      // No way out over the void: in the vigil the broken bridge is a hole for every blow (the meadow keeps its old rule).
+      if (bodies.length && inside(point) || (bodies.length || run.level === 'vigil') && ground.hole(point.x, point.z, run)) { clear = false; break; }
     }
     if (clear && marks.every(mark => !touches(mark, point, radius))) return true;
   }

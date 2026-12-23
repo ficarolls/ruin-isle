@@ -955,8 +955,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         sword.castShadow = !broken.value;
         burns = fire && run.story.sword === 'burning';
       }
-      // In the duel with the Shadow each blow it lands puts out a part of the fire: it burns lower on the blade.
-      const left = run.story.flame === undefined ? 1 : run.story.flame / run.tuning.shadow.flame;
+      // The sword's fire burns whole until the King breaks the blade (story.sword); the old dimming by blows is gone.
+      const left = 1;
       blaze = Math.abs(left - blaze) > .9 ? left : ease(blaze, left, 5, dt);
       if (keeperFlame) keeperFlame.uniforms.uBlaze.value = blaze;
       else {

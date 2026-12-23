@@ -13,7 +13,7 @@ A small 3D sword adventure in the browser: three.js, plain ES modules, esbuild. 
 
 ```
 npm ci
-npm test                 # rules, levels, pace, lab: under 10 s
+npm test                 # rules, levels, pace, lab: about 40 s
 npm run fights           # every bot against every fight and level; exit 1 on a fault
 npm run listen           # every sound and scene to WAV in .local/listen/, with peak, loudness and silence; exit 1 on a fault
 npm run build && npm run smoke
@@ -38,7 +38,7 @@ uv run tools/play.py state hero | events 30 | sound | errors   # sound: music sc
 uv run tools/play.py stop
 ```
 
-- Orders for `do`: `forward back left right` (two may join: `forward+left`), taps `strike dash jump` (join them to a direction: `left+dash`), `run` (holds the fast run; join it: `forward+run 2`), `wait`, `turn left|right DEGREES`; each with seconds, default .3 s (.1 s for a tap alone).
+- Orders for `do`: `forward back left right` (two may join: `forward+left`), taps `strike dash jump` (join them to a direction: `left+dash`), `power` (the Dawn in the prologue: F, RB or the Dawn thumb; it works only while the Dawn is full), `run` (holds the fast run; join it: `forward+run 2`), `wait`, `turn left|right DEGREES`; each with seconds, default .3 s (.1 s for a tap alone).
 - Numbers: the hero walks 5.5 m/s, a ground roll goes up to 3.6 m in .5 s (protected for .35 s), an air dash in .2 s; both are ready again after .9 s. Hold Shift to reach 8 m/s in .2 s; K or right click rolls. A jump goes about 3.7 m at a run, 5.3 m at the fast run, and up to a measured 9.8 m with full haste and an air dash. This skips one sea stone; the extended no-shortcut tests show no secret becomes reachable early. The sword reaches 2.2 m in front (the first two strikes 120°, the third 200°); the hero cannot walk while a strike winds up.
 - Bots for `run`: `walker` (plays the level), `explorer` (the meadow only: opens the three secret chests, then plays on like `walker`), `careful`, `clumsy`, `masher`, `chaser`, `circler`, `dasher`, `idle`; `skilled` is a practised person, the measure of how hard the Shadow is. `--until` takes a state path, an operator and a value: `step=court`, `state=choosing`, `status=down`, `hero.hearts<3`, `story.wave=2`.
 - `look` uses clock hours on the screen: 12 o'clock is where `forward` walks, also after a turn. "body faces" is where the hero looks, and where a strike goes.

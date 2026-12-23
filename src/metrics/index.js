@@ -27,7 +27,10 @@ export function createMetrics(game) {
   let on = false, level = null, step = null, falls = 0, order = 0, about = null, seen = false, loadedOnce = false;
   let base = null;                                          // the play counts when this place began
   let fight = null;                                         // how its boss fight stood at the step's last frame
+  let boss = null;                                          // the id of the boss on the last frame
   const fightBox = {};
+  // A copy, so the next reading never changes the one kept.
+  const read = () => { const out = game.duel?.(fightBox); return out ? { ...out } : null; };
 
   /** What does not change while the page is open. Without a view, when 3D did not start, the card stays unknown. */
   function describe(view) {
@@ -78,8 +81,9 @@ export function createMetrics(game) {
     frame(now, draws, started, ended, run) {
       if (!run) { frames.rest(); return; }
       if (run.level !== level || run.stepName !== step) {
-        // The fight's end and the next step come in one tick: read how it ended before the summary goes.
-        if (level === run.level) fight = game.duel?.(fightBox) ?? fight;
+        // The fight's end and the next step come in one tick: read how it ended before the summary goes, but only if
+        // the same boss stood there on the frame before (the guardian that wakes with the next step is not the crowd's).
+        if (level === run.level && (game.boss?.() ?? null) === boss) fight = read() ?? fight;
         finish('next');
         level = run.level;
         step = run.stepName;
@@ -87,7 +91,8 @@ export function createMetrics(game) {
         fight = null;
       }
       // Read while the step is still this one: at its end the run already stands in the next.
-      fight = game.duel?.(fightBox) ?? fight;
+      fight = read() ?? fight;
+      boss = game.boss?.() ?? null;
       const { pace } = game, cpu = ended - started;
       frames.frame(now, draws, cpu, started - now, pace);
       if (draws) probe.drawn(game.view.renderer.getContext(), pace.every * 1000 / pace.rate, cpu);
