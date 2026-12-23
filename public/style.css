@@ -111,6 +111,9 @@ body:not([data-device="touch"]) #caption-who { font-size: clamp(15px, 1.05vw, 20
 /* A quiet entrance: the name first, the words a breath later, rising a few pixels. Only opacity and position move. */
 #caption.said #caption-who { animation: voice 520ms cubic-bezier(.2, .7, .2, 1) both; }
 #caption.said #caption-said { animation: voice 640ms 90ms cubic-bezier(.2, .7, .2, 1) both; }
+/* The caught fist is thrown off on the Keeper's very first word. */
+#caption.on[data-line="notyet"] { transition: none; }
+#caption.said[data-line="notyet"] #caption-who, #caption.said[data-line="notyet"] #caption-said { animation: none; }
 @keyframes voice { from { opacity: 0; translate: 0 7px; } }
 @media (prefers-reduced-motion: reduce) { @keyframes voice { from { opacity: 0; } } }
 /* While the Dawn's key cap shows, the line stands above it. */
