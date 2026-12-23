@@ -1,7 +1,7 @@
 """Plays the built game in a real browser with real inputs only.
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
-Parts: keys pad touch camera focus vigil vigil_touch ftue skip second menu pause lost reloads power.
+Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
@@ -18,6 +18,17 @@ import time
 from playwright.sync_api import sync_playwright
 
 HERE = pathlib.Path(__file__).resolve().parent
+# A browser that lets no sound play before a press, as a fresh Chrome or Safari usually does (Playwright's headless Chrome
+# lets it): the context stays suspended until a trusted key, click or tap. Every page gets it unless it asks for free sound.
+AUDIO_LOCK = '''(() => {
+  const Base = window.AudioContext; if (!Base) return;
+  let free = false;
+  for (const name of ['keydown', 'pointerup', 'touchend']) addEventListener(name, e => { if (e.isTrusted) free = true; }, true);
+  window.AudioContext = class extends Base {
+    get state() { return free ? super.state : 'suspended'; }
+    resume() { return free ? super.resume() : new Promise(() => {}); }
+  };
+})();'''
 FLAGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] if os.name == 'nt' else ['--enable-gpu', '--mute-audio']
 PATH = [(-12, 86), (-8, 74), (2, 63), (7, 52), (3, 41), (-2.6, 29)]
 KEYS = {'up': 'KeyW', 'down': 'KeyS', 'left': 'KeyA', 'right': 'KeyD'}
@@ -290,10 +301,12 @@ def wait_state(page, *states, timeout=40000):
     page.wait_for_function('states => states.includes(window.__game?.state)', arg=states, timeout=timeout)
 
 
-def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=False, trace=False, states=('playing',), saved=None, resume=None, **more):
+def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=False, trace=False, states=('playing',), saved=None, resume=None, sound_free=False, **more):
     context = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch, device_scale_factor=2 if touch else 1, **more)
     page = context.new_page()
     page.problems = []
+    if not sound_free:
+        page.add_init_script(AUDIO_LOCK)
     page.on('console', lambda m: page.problems.append(m.text) if m.type in ('error', 'warning') else None)
     page.on('pageerror', lambda e: page.problems.append(str(e)))
     if pad:
@@ -595,13 +608,16 @@ def check_focus(browser, url, out):
     done(page, 'held keys and cards')
 
 
-def still_until_first_press(page):
-    """The first press starts the audio in one long frame: until it, nothing moves and nothing is drawn."""
-    first = page.locator('#world').screenshot()
+def still_until_first_press(page, text='Click to begin'):
+    """Sound locked: the opening waits for a press, its picture alive, and one line says how; no other hint, no skip."""
     tick = page.evaluate('() => __game.tick')
     page.wait_for_timeout(1500)
-    assert page.evaluate('() => __game.tick') == tick, 'the prologue ran before the first press'
-    assert page.locator('#world').screenshot() == first, 'the picture moved before the first press'
+    g = page.evaluate('() => __game')
+    assert g['tick'] == tick and g['waiting'] and g['sceneT'] == 0, f'the prologue ran before the first press: {g["tick"]} {g["sceneT"]}'
+    assert page.locator('#begin').is_visible(), 'no line says how to begin'
+    assert page.locator('#begin').inner_text() == text, page.locator('#begin').inner_text()
+    assert not page.locator('#hint').is_visible(), 'a hint beside the begin line'
+    assert not page.locator('#skip').is_visible(), 'Skip intro beside the begin line'
 
 
 def play_prologue(page, out=None, how='keys'):
@@ -641,6 +657,11 @@ def check_ftue(browser, url, out):
     """Fresh storage, the whole shore scene, then Continue and walk."""
     page = open_page(browser, url, trace=True, states=('prologue',))
     still_until_first_press(page)
+    page.keyboard.press('KeyW')
+    page.wait_for_timeout(600)
+    g = page.evaluate('() => __game')
+    assert not g['waiting'] and g['sceneT'] > 0, 'a key did not begin the opening'
+    assert not page.locator('#begin').is_visible(), 'the begin line stayed after the start'
     play_prologue(page, out)
     wait_state(page, 'shore')
     wait_state(page, 'menu')
@@ -669,9 +690,55 @@ def check_ftue(browser, url, out):
     done(page, 'ftue', states=states)
 
 
+def begins_on(page, press, what):
+    press()
+    page.wait_for_timeout(700)
+    g = page.evaluate('() => __game')
+    assert not g['waiting'] and g['sceneT'] > 0, f'{what} did not begin the opening'
+    assert not page.locator('#begin').is_visible(), f'the begin line stayed after {what}'
+
+
+def check_begin(browser, url, out):
+    """A first launch with sound locked waits for any press, with one line by device; with sound free it begins alone."""
+    page = open_page(browser, url, states=('prologue',))
+    still_until_first_press(page, 'Click to begin')
+    if out:
+        page.screenshot(path=str(out / 'begin-pc.png'))
+    begins_on(page, lambda: page.locator('#begin').click(), 'a click on the line')
+    page.context.close()
+    for size, name in (((390, 844), 'phone'), ((844, 390), 'phone-wide')):
+        page = open_page(browser, url, size=size, touch=True, states=('prologue',))
+        still_until_first_press(page, 'Tap to begin')
+        if out:
+            page.screenshot(path=str(out / f'begin-{name}.png'))
+        begins_on(page, lambda: page.touchscreen.tap(size[0] / 2, size[1] / 3), 'a tap')
+        page.context.close()
+    # A pad: once it is in use the line names its button, and any button begins.
+    page = open_page(browser, url, pad=True, states=('prologue',))
+    page.evaluate('() => { __pad.connected = true; window.dispatchEvent(new Event("gamepadconnected")); }')
+    page.wait_for_timeout(500)
+    text = page.locator('#begin').inner_text()
+    assert text == 'Press A to begin', text
+    def press_pad():
+        page.evaluate('() => { __pad.buttons[0].pressed = true; __pad.buttons[0].value = 1; }')
+        page.wait_for_timeout(200)
+        page.evaluate('() => { __pad.buttons[0].pressed = false; __pad.buttons[0].value = 0; }')
+    begins_on(page, press_pad, 'a pad button')
+    page.context.close()
+    # Sound free: no line, the opening begins by itself about .6 s after loading, with sound running.
+    page = open_page(browser, url, states=('prologue',), sound_free=True)
+    page.wait_for_timeout(1500)
+    g = page.evaluate('() => __game')
+    assert not g['waiting'] and g['sceneT'] > 0 and g['sound'] == 'running', f'sound free, the opening did not begin: {g["waiting"]} {g["sceneT"]} {g["sound"]}'
+    assert not page.locator('#begin').is_visible(), 'a begin line with sound free'
+    done(page, 'begin', pad=text)
+
+
 def check_skip(browser, url, out):
     """Hold Enter one second in the prologue: water, then the menu. On the shore a single press ends the scene."""
     page = open_page(browser, url, trace=True, states=('prologue',))
+    page.mouse.click(700, 400)                  # the first press begins the opening; its skip pill shows then
+    page.wait_for_timeout(400)
     assert page.locator('#skip').is_visible(), 'no skip pill in the prologue'
     assert page.locator('#skip-text').inner_text() == 'Skip intro', page.locator('#skip-text').inner_text()
     page.keyboard.down('Enter')
@@ -1036,7 +1103,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)
