@@ -120,34 +120,89 @@ void main() {
 }
 
 /**
- * The bridge of light from the shore's bay to the temple: four spans, one standing for each fire lit (world.md).
- * Each builds itself stone by stone out of the bay, a great arch reaching towards the temple and ending in the air
- * until the next fire. Gold is sacred fire: it is the only gold on the horizon. One draw a span (instanced stones).
+ * The bridge of light (world.md): four spans, one standing for each fire lit. A high arch of loose old stones hanging in
+ * the air, lit gold from within, broad enough for people, with a parapet: it leaves the ground steeply behind the
+ * village, bends over and ends in the air beside the temple, never in front of it. Each span builds itself stone by stone
+ * from its foot and ends broken in the air until the next fire, light dripping from its end. One draw a span.
  */
-const STONES = 22;
-function makeBridge(toon) {
-  // One great curve out of the bay behind the village, swinging east and up, then back in to the temple's door.
-  // The first span is the longest: from the meadow it fills the middle of the north, a third of the picture's width.
-  const P0 = new THREE.Vector3(BAY.x - 190, -2, BAY.z + 6), P1 = new THREE.Vector3(BAY.x + 230, 230, BAY.z - 40), P2 = new THREE.Vector3(PEAK.x, 78, PEAK.z + 70);
-  const along = t => new THREE.Vector3().copy(P0).multiplyScalar((1 - t) ** 2).addScaledVector(P1, 2 * t * (1 - t)).addScaledVector(P2, t * t);
-  const CUTS = [0, .45, .66, .84, 1], spans = [];
-  const material = toon({ key: 'bridge-light', ash: false, albedo: 'diffuseColor.rgb = vec3(.9, .5, .12); glow = vec3(1.9, .86, .12) * (.8 + .2 * sin(uTime * 1.3 + vAt.z * .05));' });
-  const stone = new THREE.BoxGeometry(22, 6, 1);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
+// Seen from 400 m: a deck 16 m broad of stones 5 m long, 3.5 m thick, so its side and underside read from below.
+const BRIDGE = { width: 16, step: 5, deck: 3.5, cuts: [0, .5, .68, .85, 1] };
+function makeBridge(toon, shared) {
+  // Its first span climbs steeply west of the village and bends over, ending in the air left of the temple.
+  const P = [new THREE.Vector3(-70, 2, -262), new THREE.Vector3(-62, 140, -300), new THREE.Vector3(120, 150, -385), new THREE.Vector3(PEAK.x - 10, 95, PEAK.z + 60)];
+  const along = t => {
+    const u = 1 - t;
+    return new THREE.Vector3().addScaledVector(P[0], u * u * u).addScaledVector(P[1], 3 * t * u * u).addScaledVector(P[2], 3 * t * t * u).addScaledVector(P[3], t * t * t);
+  };
+  // Stone lit from within: pale old stone, gold burning out of every joint and most where it is broken.
+  const material = toon({
+    key: 'bridge-stone', ash: false, air: .55,
+    vertex: 'vBox = position;\n', head: 'varying vec3 vBox;\n',
+    albedo: /* glsl */`
+vec3 q = abs(vBox) * 2.;
+float edge = max(max(smoothstep(.72, .98, q.x) * smoothstep(.72, .98, q.y), smoothstep(.72, .98, q.y) * smoothstep(.72, .98, q.z)), smoothstep(.72, .98, q.x) * smoothstep(.72, .98, q.z));
+diffuseColor.rgb = mix(vec3(.50, .45, .40), vec3(.72, .63, .50), vnoise(vAt.xz * .4 + vAt.y * .3));
+glow = vec3(2.3, 1.3, .34) * (.07 + 1.25 * edge) * (.85 + .15 * sin(uTime * 1.3 + vAt.x * .05));`
+  });
+  const cube = new THREE.BoxGeometry(1, 1, 1);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const spans = [];
   for (let i = 0; i < 4; i++) {
-    const mesh = new THREE.InstancedMesh(stone, material, STONES);
-    for (let k = 0; k < STONES; k++) {
-      const t0 = CUTS[i] + (CUTS[i + 1] - CUTS[i]) * k / STONES, t1 = CUTS[i] + (CUTS[i + 1] - CUTS[i]) * (k + 1) / STONES;
-      const a = along(t0), b = along(t1), d = b.clone().sub(a), flat = Math.hypot(d.x, d.z);
-      // Each stone lies along the curve, a little short of the next so the joints show.
-      q.setFromEuler(e.set(-Math.atan2(d.y, flat), Math.atan2(d.x, d.z), 0, 'YXZ'));
-      mesh.setMatrixAt(k, m.compose(a.add(b).multiplyScalar(.5), q, sc.set(1, 1, d.length() * .9)));
+    const t0 = BRIDGE.cuts[i], t1 = BRIDGE.cuts[i + 1], stones = [];
+    // Length of the span, then a row of stones every step: three slabs across, a parapet block at each edge.
+    let length = 0;
+    for (let k = 0; k < 40; k++) length += along(t0 + (t1 - t0) * (k + 1) / 40).distanceTo(along(t0 + (t1 - t0) * k / 40));
+    const rows = Math.round(length / BRIDGE.step);
+    for (let r = 0; r < rows; r++) {
+      const a = along(t0 + (t1 - t0) * r / rows), b = along(t0 + (t1 - t0) * (r + 1) / rows), d = b.clone().sub(a);
+      const mid = a.clone().add(b).multiplyScalar(.5), yaw = Math.atan2(d.x, d.z), pitch = -Math.atan2(d.y, Math.hypot(d.x, d.z));
+      const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), len = d.length();
+      // Toward the broken end the stones loosen: wider gaps, more tilt, some missing.
+      const loose = i === 0 ? Math.max(0, (r - rows + 6) / 6) : .15;
+      for (let c = -1; c <= 1; c++) {
+        if (loose > .4 && rnd() < loose * .5) continue;
+        const w = BRIDGE.width / 3 * (.92 - .1 * rnd());
+        q.setFromEuler(e.set(pitch + (rnd() - .5) * (.06 + loose * .3), yaw + (rnd() - .5) * (.05 + loose * .2), (rnd() - .5) * (.05 + loose * .3), 'YXZ'));
+        const at = mid.clone().addScaledVector(side, c * BRIDGE.width / 3 + (rnd() - .5) * .3).addScaledVector(up, (rnd() - .5) * (.2 + loose * 1.6));
+        stones.push(m.compose(at, q, sc.set(w, BRIDGE.deck * (.85 + .3 * rnd()), len * (.86 - .08 * rnd()))).clone());
+      }
+      for (const c of [-1, 1]) {
+        if (r % 2 && rnd() < .5 || loose > .3 && rnd() < .6) continue;
+        q.setFromEuler(e.set(pitch + (rnd() - .5) * .1, yaw + (rnd() - .5) * .1, (rnd() - .5) * .08, 'YXZ'));
+        const at = mid.clone().addScaledVector(side, c * (BRIDGE.width / 2 - .6)).addScaledVector(up, BRIDGE.deck * .5 + 1.1);
+        stones.push(m.compose(at, q, sc.set(1.8, 2.2, len * .45)).clone());
+      }
     }
+    const mesh = new THREE.InstancedMesh(cube, material, stones.length);
+    stones.forEach((matrix, k) => mesh.setMatrixAt(k, matrix));
     mesh.count = 0;
     mesh.frustumCulled = false;
-    spans.push({ mesh, grown: 0 });
+    spans.push({ mesh, grown: 0, total: stones.length, end: along(t1) });
   }
-  return spans;
+  // Light dripping from the newest span's broken end: gold drops falling and fading.
+  const N = 40, dripGeo = new THREE.BufferGeometry(), seeds = new Float32Array(N), pos = new Float32Array(N * 3);
+  for (let k = 0; k < N; k++) seeds[k] = k / N;
+  dripGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  dripGeo.setAttribute('seed', new THREE.BufferAttribute(seeds, 1));
+  const dripUniforms = { uTime: shared.uTime, uAt: { value: new THREE.Vector3() }, uOn: { value: 0 } };
+  const drip = new THREE.Points(dripGeo, new THREE.ShaderMaterial({
+    uniforms: dripUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`
+attribute float seed; uniform float uTime, uOn; uniform vec3 uAt; varying float vA;
+void main() {
+  float t = fract(uTime * .22 + seed * 7.3);
+  vec3 p = uAt + vec3((fract(seed * 13.7) - .5) * 16., -t * t * 70., (fract(seed * 5.1) - .5) * 8.);
+  vA = (1. - t) * uOn;
+  vec4 v = modelViewMatrix * vec4(p, 1.);
+  gl_Position = projectionMatrix * v;
+  gl_PointSize = clamp(1400. / -v.z, 1.5, 6.) * (1. - t * .5);
+}`,
+    fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(vec3(2.2, 1.3, .35) * vA * (1. - d * 2.), 1.); }'
+  }));
+  drip.frustumCulled = false;
+  return { spans, drip, dripUniforms };
 }
 
 export const summitView = {
@@ -178,12 +233,13 @@ void main() {
     group.add(smoke);
     const storm = makeStorm(shared);
     group.add(storm.storm, storm.moon);
-    const bridge = makeBridge(toon);
+    const { spans: bridge, drip, dripUniforms } = makeBridge(toon, shared);
     for (const { mesh } of bridge) group.add(mesh);
+    group.add(drip);
     return {
       group,
       // What is lit at a start is lit already: its spans stand.
-      reset(run) { const lit = run.lit?.length ?? 0; bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.mesh.count = Math.round(b.grown * STONES); }); },
+      reset(run) { const lit = run.lit?.length ?? 0; bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.mesh.count = Math.round(b.grown * b.total); }); },
       update(run, { camera, dt: frameDt }) {
         // A memory is the past: no storm, no bitten moon, no bridge over it.
         group.visible = run.part !== 'terrace';
@@ -201,8 +257,12 @@ void main() {
           const want = i < lit - (waiting ? 1 : 0) ? 1 : 0;
           b.grown = Math.max(0, Math.min(1, b.grown + Math.sign(want - b.grown) * (frameDt ?? .016) / (run.story?.bowl === 'film' ? 1.8 : 3)));
           // Stone by stone from its foot.
-          b.mesh.count = Math.round(b.grown * STONES);
+          b.mesh.count = Math.round(b.grown * b.total);
         });
+        // Light drips from the end of the last span standing, once it is whole, until the bridge is done.
+        const last = bridge.filter(b => b.grown >= 1).length;
+        dripUniforms.uOn.value = last > 0 && last < 4 ? 1 : 0;
+        if (last > 0) dripUniforms.uAt.value.copy(bridge[last - 1].end);
       }
     };
   }
