@@ -130,7 +130,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     inert(ui.hud, !playing || ending);
     inert(ui.world, !playing && state !== 'shore');
     if (!playing) hidden(ui.label, true);
-    const skip = state === 'prologue' || state === 'shore' || ending && state === 'playing';
+    const skip = state === 'prologue' || state === 'shore' || state === 'water' && flow.after === 'shore' || ending && state === 'playing';
     hidden(ui.skip, !skip);
     inert(ui.skip, !skip);
     text(ui['skip-text'], state === 'prologue' ? 'Skip intro' : 'Skip');

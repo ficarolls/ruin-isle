@@ -468,7 +468,7 @@ export function createInspector(run) {
       events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || stones.size || events.length || run.enemies.length > 2) {
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'caught', 'stagger', 'still', 'finish', 'doom'].includes(e.type)).map(e => e.id));
+      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'caught', 'stagger', 'still', 'finish', 'doom', 'spare'].includes(e.type)).map(e => e.id));
       blockFlight(events);
       warnings(events, cleared, cancelled);
     }

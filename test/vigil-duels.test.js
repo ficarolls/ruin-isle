@@ -393,6 +393,40 @@ test('the wake speaks Tavi’s line once from either the guardian start or the h
   }
 });
 
+test('while the row of fires shows a loss after the catch no blow of the King lands, the fourth included', () => {
+  let spared = 0;
+  for (const seed of [3, 7, 11]) {
+    const run = createRun({ level: 'vigil', step: 'king', seed }), spare = run.tuning.king.spare;
+    let lostAt = null, taken = 0;
+    for (let i = 0; i < 200 * 60 && run.stepName === 'king'; i++) {
+      const events = step(run);
+      for (const e of events) if (e.type === 'lost') { taken++; lostAt = taken > 1 ? run.tick : null; }
+      if (lostAt !== null && run.tick > lostAt && run.tick - lostAt <= spare) {   // the blow that took the fire is on its own tick
+        assert.ok(!events.some(e => e.type === 'hurt'), `seed ${seed}: hurt ${run.tick - lostAt} ticks after a loss`);
+        if (run.tick - lostAt === spare) spared++;
+      }
+    }
+  }
+  assert.ok(spared >= 3, `middle losses seen: ${spared}`);
+});
+
+test('risen, the King stands .8 s where he rose before he moves or warns', () => {
+  for (const seed of [3, 7]) {
+    const run = createRun({ level: 'vigil', step: 'king', seed }), stance = run.tuning.king.stance;
+    let at = null;
+    for (let i = 0; i < 120 * 60 && run.stepName === 'king'; i++) {
+      const events = step(run), king = run.enemies.find(e => e.type === 'shadow');
+      if (!at && run.story.stance) at = { x: king.x, z: king.z, tick: run.tick };
+      if (at && run.tick < at.tick + stance) {
+        assert.ok(Math.hypot(king.x - at.x, king.z - at.z) < 1e-9, `seed ${seed}: moved ${run.tick - at.tick} ticks into his stance`);
+        assert.ok(!events.some(e => e.type === 'glint' || e.type === 'tell'), `seed ${seed}: warned in his stance`);
+      }
+      if (at && run.tick > at.tick + stance) break;
+    }
+    assert.ok(at, `seed ${seed}: no stance`);
+  }
+});
+
 test('idle passes both duels and a won King has the same next step', () => {
   const idle = make('colossus');
   for (let i = 0; i < 260 * 60 && idle.stepName !== 'fall'; i++) step(idle);
@@ -415,24 +449,31 @@ test('idle passes both duels and a won King has the same next step', () => {
 });
 
 
-test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
-  let dropped = false;
-  // Runs of the rougher players until one drops a power in a hit-stop (which run does it moves with the Keeper's rules).
-  for (const [bot, seed] of ['dasher', 'clumsy'].flatMap(bot => Array.from({ length: 12 }, (_, i) => [bot, i + 1]))) {
-    if (dropped) break;
-    const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
-    for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
-      const frozen = run.freeze > 0, tick = run.tick;
-      const events = step(run, BOTS[bot](run, memory));
-      if (frozen && events.some(e => e.type === 'dropped')) {
-        assert.equal(run.tick, tick);
-        dropped = true;
-      }
-      inspector.look(events);
-    }
-    assert.deepEqual(inspector.faults, []);
-  }
-  assert.ok(dropped, 'a power was dropped during hit-stop');
+test('the inspector handles a spent King cast when a power drops during hit-stop', () => {
+  const run = quietKing(), enemy = foe(run), hero = run.hero;
+  // The hammer is already gone. The spear's contact and the King's finishing hit on the life bar coincide.
+  Object.assign(run.story, { life: .05, arena: 'square', side: 'square' });
+  run.story.powers.hammer = false;
+  run.story.pillars[0] = 0;
+  Object.assign(enemy, { home: position(enemy), state: 'tell', move: 'breath', impact: run.tick + 1, stateTicks: 50, stateTick: 49 });
+  const move = record(run, 'whirl', 2);
+  Object.assign(hero, { state: 'strike', stateTick: move.times[0], strikePhase: 'windup', strikeIndex: 2, move, from: position(hero), charged: false });
+  run.marks = [{ ...position(hero), kind: 'circle', r: 3, fx: 0, fz: 1, enemyId: enemy.id, id: 2, cast: 2,
+    total: 50, due: run.tick + 1, t: 49, harm: 'medium' }];
+  const inspector = createInspector(run), events = step(run);
+  inspector.look(events);
+  assert.ok(events.some(e => e.type === 'hit' && e.move === 'whirl'));
+  assert.ok(events.some(e => e.type === 'hurt'));
+  assert.deepEqual(lost(events), ['spear']);
+  assert.ok(events.some(e => e.type === 'spare'));
+  assert.ok(run.freeze > 0);
+  const tick = run.tick, frozen = step(run);
+  inspector.look(frozen);
+  assert.ok(frozen.some(e => e.type === 'dropped' && e.move === 'whirl'));
+  assert.equal(run.tick, tick);
+  while (run.freeze > 0) inspector.look(step(run));
+  inspector.look(step(run));
+  assert.deepEqual(inspector.faults, []);
 });
 
 test('the King lights one rib fire per power taken', async () => {
@@ -1844,4 +1885,14 @@ test('in a duel the eye brings the foe back slowly after the hand has rested 1.5
   const held = rig.yaw;
   for (let i = 0; i < 60; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
   assert.equal(rig.yaw, held, 'the hand wins at once');
+});
+
+test('the eye goes out over the bridge parapet but never into its lanterns', () => {
+  const pivot = new THREE.Vector3(-3.6, 1.4, 45.4), eye = new THREE.Vector3(4.213, .943, 47.738);
+  const direction = eye.clone().sub(pivot), length = direction.length();
+  direction.normalize();
+  const reach = vigilCamera.clip(pivot, direction, length);
+  assert.ok(reach < length - .5, `the eye reaches ${reach.toFixed(2)} of ${length.toFixed(2)} m, into the lantern`);
+  const over = new THREE.Vector3(6.5, 3.2, 46).sub(pivot), far = over.length();
+  assert.equal(vigilCamera.clip(pivot, over.normalize(), far), far);
 });

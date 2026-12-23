@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
 import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
+import { LANTERN } from './bridge.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -265,6 +266,8 @@ export const camera = {
       if (inTemple(px, py, pz)) return Math.max(.3, at - .45);
       // Nor inside a brazier on the court or a post of the door.
       if (inCourtFurniture(px, py, pz, margin)) return Math.min(length, Math.max(1.2, at - .45));
+      // The bridge's parapet and its lanterns stand in the open air the eye may cross: it goes over them, never into them.
+      if (inParapet(px, py, pz)) return Math.min(length, Math.max(1.2, at - .45));
       // The stone's height counts only where there is stone (and its parapet): out over the air there is no floor.
       if (land.walk(px, pz) < .8 && py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
     }
@@ -273,6 +276,13 @@ export const camera = {
 };
 
 export { finishPose } from './scene.js';
+
+/** Inside the bridge's parapet wall (1.2 m) or one of its lanterns (1.9 m), with a little room round them. */
+function inParapet(x, y, z) {
+  if (z < BRIDGE.foot - .5 || Math.abs(Math.abs(x) - LANTERN.x) > .6) return false;
+  const lantern = Math.abs(z - (LANTERN.first + Math.round((z - LANTERN.first) / LANTERN.every) * LANTERN.every)) < .7;
+  return y < land.height(x, z) + (lantern ? 1.9 : 1.2);
+}
 import { closeCatch, finishPose, setHammerOffset, setCatchRig } from './scene.js';
 
 const OUT_PAST_RAIL = 2.4;   // metres the eye may go out past a court rail in the King's duel

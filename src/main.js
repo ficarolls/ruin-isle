@@ -21,7 +21,7 @@ import { createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens } from './app/screens.js';
-import { createDawnPrompt, createFires, FIRES } from './app/fires.js';
+import { createDawnPrompt, createFires, FIRES, ringLoss } from './app/fires.js';
 import { arsenalOn, dawnReady, has } from './arsenal.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
 
@@ -217,7 +217,7 @@ const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
 let heldShown = false;
 // The four fires (src/app/fires.js), fed from the vigil's story: the row is spear, flame, hammer, Dawn.
-const fires = createFires(ui.fires), FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
+const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')], FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
 const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
 // The big Dawn prompt in the middle comes once in the prologue (src/app/fires.js).
 const dawnPrompt = createDawnPrompt();
@@ -231,14 +231,19 @@ function feedFires() {
     fireInput.burning[i] = on;
   });
   fireShown = true;
-  fireInput.dawn = run.story.charge ?? 0;
+  // A hit that took Dawn charge flashes the part it lost on the sign's ring (both: the fourth fire and the touch thumb).
+  const charge = run.story.charge ?? 0;
+  if (hurtSeen && charge < fireInput.dawn - .004) for (const ring of dawnRings) ringLoss(ring, fireInput.dawn, charge);
+  hurtSeen = false;
+  fireInput.dawn = charge;
   fireInput.life = typeof run.story.life === 'number' ? run.story.life : null;
   // While the Keeper aims a throw, the spear's fire swells with the hold: three spears at the volley's hold.
   const h = run.hero, aiming = h.state === 'strike' && h.move?.motion === 'aim' && h.press && !h.press.done;
   fireInput.aim = aiming ? Math.min(1, h.press.held / run.tuning.keeper.throw.volley) : 0;
   fires.update(fireInput);
 }
-let fireShown = false, slowUntil = 0, playSince = 0;
+// playMs: the player's time, which a pause stops (the presentations, the slowed moment and the skip's 5 s count it).
+let fireShown = false, slowUntil = 0, playSince = 0, playMs = 0, hurtSeen = false;
 function promptNow() {
   const h = run.hero, reach = run.tuning.keeper.dawn.reach;
   const near = run.enemies.filter(e => e.hp > 0 && e.state !== 'dead' && Math.hypot(e.x - h.x, e.z - h.z) < reach).length;
@@ -282,7 +287,7 @@ function hud(real) {
   if (ui.fires.hidden === keeper) ui.fires.hidden = !keeper;
   // "Skip intro" shows in the prologue's scenes (the opening, the sacrifice, the water) and for the first 5 s of play;
   // then it goes, and the pause menu keeps its entry (a hold of its key still skips).
-  const quiet = flow.state === 'prologue' && !scene && run.stepName !== 'fall' && clock.now() - playSince > 5000;
+  const quiet = flow.state === 'prologue' && !scene && !heldShown && run.stepName !== 'fall' && playMs - playSince > 5000;
   if (document.body.classList.contains('skip-quiet') !== quiet) document.body.classList.toggle('skip-quiet', quiet);
   if (keeper) feedFires();
   screens.power(run, keeper && promptNow());
@@ -381,7 +386,7 @@ function endScene() {
   rig.shot.scripted = false;
   // A skipped opening takes its words with it; play begins now.
   if (scene?.kind === 'vigil-open') { captions.reset(); sound.hush(); }
-  playSince = clock.now();
+  playSince = playMs;
   scene = null;
   document.body.classList.remove('scene');
   if (done) done(); else show();
@@ -548,7 +553,9 @@ function startRun(effect) {
   const opens = run.level === 'vigil' && run.stepName === 'bridge' && !effect.step && !effect.checkpoint && !lab;
   fireShown = false;
   fires.reset();
-  playSince = clock.now();
+  playSince = playMs;
+  slowUntil = 0;
+  document.body.classList.remove('fight-in');
   owned();
   scene = null;
   rig.shot.scripted = false;
@@ -585,8 +592,9 @@ function happen(events) {
     if (run.level === 'vigil' && e.type === 'rise' && e.enemyType === 'shadow') fires.present('intro');
     if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king') {
       fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
-      slowUntil = clock.now() + 500;
+      slowUntil = playMs + 500;
     }
+    if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
       case 'swing': taught.strike++; break;
       case 'dash': taught.dash++; break;
@@ -643,6 +651,7 @@ function hidden(keepRun = false) {
 ui.pause.addEventListener('click', pause);
 ui.skip.addEventListener('click', () => {
   if (flow?.state === 'shore') send({ type: 'shore-done' });
+  else if (flow?.state === 'water') send({ type: 'skip' });
   else if (scene?.kind === 'ending' && scene.t > .4) skipScene();
 });
 // On touch a full hold skips when the finger lifts (the audio starts there), or at once if the browser cancels it.
@@ -772,6 +781,7 @@ const wantsPicture = () => still && flow.state === 'prologue' ? changed || resiz
 export function advance(ms, draw = true) {
   if (lost || !flow) return;
   clock.advance(ms);
+  if (!QUIET.has(flow.state)) playMs += ms;
   const now = clock.now(), real = ms / 1000, calm = motion.matches;
   input.poll(real);
   screens.hold(input.hold().part);
@@ -799,7 +809,7 @@ export function advance(ms, draw = true) {
     else if (scene.t > 1 && input.pending) { input.spend(); endScene(); }
   }
   if ((playing || walking) && run.status !== 'won' && !scene?.waits) {
-    pile += real * run.pace * (clock.now() < slowUntil && !calm ? .35 : 1);
+    pile += real * run.pace * (playMs < slowUntil && !calm ? .35 : 1);
     while (pile >= DT && (playable(flow) || walking && flow.state === 'shore')) {
       pile -= DT;
       const held = scene?.bars;

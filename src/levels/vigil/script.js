@@ -28,7 +28,7 @@ function fresh(step) {
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), wakeSpoken: false, kneelAt: null, facing: null, shed: false, armLost: false,
       x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false },
-    lossAt: null, wakeAt: null,
+    lossAt: null, wakeAt: null, stance: null,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
     // The duel ran out of its time: the King's last blow came from the deadline (metrics: fight_end late).
@@ -265,6 +265,8 @@ function losePower(run, enemy, index, events) {
   story.lossAt = run.tick;
   // He names each fire he takes.
   say(run, events, FIRE_LINES[index]);
+  // The row of fires shows the loss: no blow lands on the Keeper meanwhile (the fourth's still second included).
+  run.hero.immune = Math.max(run.hero.immune, spec.spare);
   if (index === POWERS.length - 1) {
     // Every fire eaten: he rages harder (shorter wind-ups), if he raged already.
     if (enemy.phase > 1) enemy.phase = 3;
@@ -275,7 +277,15 @@ function losePower(run, enemy, index, events) {
     events.push({ type: 'still', id: enemy.id });
     return;
   }
-  if (index !== 0) return;
+  if (index !== 0) {
+    // The King lets go and waits as long as the row shows: one wait, a recover if he swung, else a pause to think.
+    const swinging = enemy.state === 'tell' || enemy.state === 'strike';
+    cancel(run, enemy, events);
+    if (swinging) pose(enemy, 'recover', spec.spare);
+    else enemy.think = spec.spare;
+    events.push({ type: 'spare', id: enemy.id });
+    return;
+  }
   cancel(run, enemy, events);
   pose(enemy, 'catch', spec.catch);
   holdKeeper(run);
@@ -326,8 +336,8 @@ function kingFight(run, events) {
       events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
       say(run, events, 'before');
     }
-    // Risen, he takes his stance and waits a breath (.8 s) before his first blow: now the fight begins.
-    if (story.arena && enemy.stateTick === enemy.stateTicks - 2) enemy.think = Math.max(enemy.think ?? 0, 48);
+    // His last moments of rising: nothing chosen yet, and a wait as long as his stance (below), so no blow comes from it.
+    if (story.arena && enemy.stateTick >= enemy.stateTicks - 2) Object.assign(enemy, { think: Math.max(enemy.think ?? 0, spec.stance + 2), next: null });
     if (!story.arena) {
       if (story.side === 'court' ? onCourt : onSquare) {
         // The fight begins: a second for the Keeper to stand, and his fires are eaten from here, not from the entrance.
@@ -351,6 +361,9 @@ function kingFight(run, events) {
       }
     }
   }
+  // Risen, he takes his stance and stands a breath (.8 s) where he rose before he moves or strikes: now the fight begins.
+  if (story.arena && !story.stance && enemy.state !== 'wake') story.stance = { x: enemy.px, z: enemy.pz, until: run.tick + spec.stance };
+  if (story.stance && run.tick < story.stance.until && enemy.state === 'move') Object.assign(enemy, { x: story.stance.x, z: story.stance.z });
   const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
   if (last) return endKing(run, enemy, 'lost', last, events);
   if (events.some(e => e.type === 'tell' && e.id === enemy.id && e.move === 'last')) run.pace = spec.last.pace;
@@ -388,7 +401,9 @@ function kingFight(run, events) {
     return;
   }
   // With every fire gone an empty bar brings his last blow; so does his time.
-  if (fought(run) >= spec.deadline || index === -1 && spent) {
+  // (A fire just taken: the row shows it first, and the time's last blow waits until it is gone.)
+  const sparing = story.lossAt !== null && run.tick - story.lossAt < spec.spare;
+  if (fought(run) >= spec.deadline && !sparing || index === -1 && spent) {
     finalBlow(run, enemy, events, fought(run) >= spec.deadline && !(index === -1 && spent));
     return;
   }
