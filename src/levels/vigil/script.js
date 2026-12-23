@@ -9,6 +9,9 @@ import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
 const steps = ['bridge', 'horde', 'colossus', 'king', 'fall'];
 export { POWERS };
 const pose = (enemy, state, ticks) => Object.assign(enemy, { state, stateTick: 0, stateTicks: ticks });
+/** The King's word for each fire he takes, in the order he takes them (POWERS). */
+const FIRE_LINES = ['hammer', 'spear', 'yourdawn', 'flame'];
+
 /** A spoken line of src/app/lines.js, by name; the rules only send it. */
 const say = (run, events, line) => events.push({ type: 'say', line });
 
@@ -30,7 +33,7 @@ function fresh(step) {
     late: false,
     // Where the King's duel is fought: `side`, 'court' or 'square', from his entrance; `arena` the same once the Keeper
     // stands in it, and a wall of his fire closes the stair from there on.
-    arena: null, side: null, inAt: null,
+    arena: null, side: null, inAt: null, warned: false,
     // Tavi, the Keeper's pupil: plain data the picture follows; never solid, never a foe (src/levels/vigil/pupil.js).
     // He stands a step ahead and to the Keeper's left from the first picture (the loading poster is that picture).
     pupil: { ...start(step), x: start(step).x - 1.6, z: start(step).z - 1.1, y: 0, pose: spent ? 'fall' : 'idle', since: 0, cloak: spent, shard: spent, said: '' }
@@ -75,7 +78,7 @@ function flare(run, events) {
 function firstShades(run, events) {
   const { count, z } = run.tuning.vigil.first;
   for (let i = 0; i < count; i++) addEnemy(run, 'husk', { x: (i % 3 - 1) * 2.2 + (i > 2 ? 1.1 : 0), z: z - Math.floor(i / 3) * 2.4 }, 'spawn', events);
-  say(run, events, 'fires');
+  say(run, events, 'shades');
 }
 
 function horde(run, events) {
@@ -198,9 +201,8 @@ function losePower(run, enemy, index, events) {
   const { story } = run, spec = specOf(run);
   take(run, POWERS[index], index, events);
   story.lossAt = run.tick;
-  // The hammer caught: the King's word. The spear: Tavi sees the fires go out. The Dawn: the King was a keeper too.
-  // The sword's fire: the Keeper sends the boy away.
-  say(run, events, ['mine', 'out', 'once', 'run'][index]);
+  // He names each fire he takes.
+  say(run, events, FIRE_LINES[index]);
   if (index === POWERS.length - 1) {
     // Every fire eaten: he rages harder (shorter wind-ups), if he raged already.
     if (enemy.phase > 1) enemy.phase = 3;
@@ -243,6 +245,8 @@ function kingFight(run, events) {
     if (story.wakeAt === null) {
       if (!onCourt && run.stepTick < spec.come) {
         enemy.stateTick = 0;
+        // A voice from the dark door as he climbs: once.
+        if (!story.warned && hero.z < STAIR.from - 6) { story.warned = true; say(run, events, 'warming'); }
         if (!onSquare && run.stepTick % spec.stepEvery === 0) events.push({ type: 'stomp', x: SPOTS.door.x, z: SPOTS.door.z, foot: (run.stepTick / spec.stepEvery) % 2, deep: true });
         return;
       }
@@ -258,7 +262,7 @@ function kingFight(run, events) {
       story.wakeAt = run.tick;
       enemy.stateTick = 0;
       events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-      say(run, events, 'king');
+      say(run, events, 'before');
     }
     if (!story.arena) {
       if (story.side === 'court' ? onCourt : onSquare) {
@@ -276,7 +280,7 @@ function kingFight(run, events) {
         if (next !== -1 && (story.lossAt === null ? fought(run) : run.tick - story.lossAt) >= spec.loss) {
           take(run, POWERS[next], next, events);
           story.lossAt = run.tick;
-          say(run, events, ['mine', 'out', 'once', 'run'][next]);
+          say(run, events, FIRE_LINES[next]);
         }
         POWERS.forEach((name, i) => { if (!story.powers[name]) story.pillars[i] = Math.max(0, story.pillars[i] - 1 / spec.fade); });
         return;
@@ -332,6 +336,7 @@ function kingFight(run, events) {
     // Every fire eaten before his rage: he comes into it at its hardest at once.
     enemy.phase = POWERS.every(name => !story.powers[name]) ? 3 : 2;
     pose(enemy, 'roar', spec.roar);
+    say(run, events, 'halfway');
     events.push({ type: 'roar', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
   } else {
     pose(enemy, 'kneel', spec.kneel);
@@ -365,7 +370,6 @@ function update(run, events) {
   const { tuning, stepName, stepTick, hero } = run, spec = tuning.vigil;
   wound(run, events);
   // The first live tick of the night: Tavi runs up with the news.
-  if (stepName === 'bridge' && stepTick === 1) say(run, events, 'awake');
   if (stepName === 'bridge' && stepTick === spec.first.at) firstShades(run, events);
   if (stepName === 'bridge') {
     // On the square, or when the bridge has waited long enough, the crowd comes; first shades still standing are part

@@ -102,6 +102,12 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 /* The King speaks in the old hand of the title, warm with the fires he ate. */
 #caption[data-who="king"] { --voice: #ff7a45; }
 #caption[data-who="king"] #caption-said { font: 700 24px/1.22 Almendra, serif; color: #ffe2cf; }
+/* Larger, for a player who does not read in a fight: about 30 px on a 1512 px wide window, growing with the picture,
+   on a soft dark band; the name in its speaker's colour (the author, 23 December 2026: "не вижу никаких слов"). */
+body:not([data-device="touch"]) #caption { max-width: min(980px, calc(100vw - 32px)); padding: 20px 72px 22px; background: radial-gradient(closest-side, #0a0912e0, #0a0912b8 42%, #0a091266 74%, #0a091200); }
+body:not([data-device="touch"]) #caption-said { font-size: clamp(23px, 2vw, 36px); }
+body:not([data-device="touch"]) #caption[data-who="king"] #caption-said { font-size: clamp(24px, 2.1vw, 38px); }
+body:not([data-device="touch"]) #caption-who { font-size: clamp(15px, 1.05vw, 20px); }
 /* A quiet entrance: the name first, the words a breath later, rising a few pixels. Only opacity and position move. */
 #caption.said #caption-who { animation: voice 520ms cubic-bezier(.2, .7, .2, 1) both; }
 #caption.said #caption-said { animation: voice 640ms 90ms cubic-bezier(.2, .7, .2, 1) both; }

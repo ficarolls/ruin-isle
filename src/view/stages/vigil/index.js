@@ -386,7 +386,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   return {
     name: 'vigil', group, mood, camera, views,
     // The sacrifice has its own eye; the duels' shots hold everywhere else.
-    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig, calm) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
+    // A scripted scene of the page (the opening, src/main.js) owns the eye while it plays (rig.shot.scripted).
+    shot: (run, rig, hero, real, calm) => rig.shot.scripted || sacrificeShot(run, rig, calm) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
     // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
     cracks,
     // The four pillars as shown (0-1), for the lab and the tests.

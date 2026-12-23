@@ -1,4 +1,4 @@
-// The sacrifice (scene-5-sacrifice.png), the heart of the prologue, 12 s of the step `fall`, at the south edge of the
+// The sacrifice (scene-5-sacrifice.png), the heart of the prologue, about 23 s of the step `fall`, at the south edge of the
 // square where the bridge broke off. Every fire is out; a cold moon behind, and one warm light: the fire in the King's
 // ribs, growing as he comes. Three shots:
 //   (a) wide, 2.5 s: the broken edge, the Keeper on one knee, the boy running to him, the King coming down the stair;
@@ -31,12 +31,30 @@ export function sacrificePose(run, mix = 0) {
   keeperPose.x = k.x; keeperPose.y = 0; keeperPose.z = k.z;
   // Toward the boy, turned half to us (the close shot's eye stands outside the edge, to the south): face, hair, the sun.
   const toBoy = Math.atan2(p.x - k.x, p.z - k.z), toUs = 0;
-  if (t < S.push - 6) {
-    keeperPose.yaw = turn(toBoy, toUs, t < S.come ? 0 : .42);
+  if (t < S.rise) {
+    // On one knee, face to face with the boy (a little turned to the eye at the boy's side, so his face is seen).
+    keeperPose.yaw = turn(toBoy, toUs, t < S.come ? 0 : .22);
     keeperPose.clip = 'GetUp';
     keeperPose.moment = .56 + .06 * smoothstep(0, 40, t);    // the get-up held on one knee
     keeperPose.shoulder = 1.18;
     keeperPose.weapon = t < S.shard ? 'sword' : null;
+  } else if (t < S.hands) {
+    // He stands, bare, before the boy.
+    keeperPose.yaw = turn(toBoy, toUs, .22);
+    keeperPose.clip = 'GetUp';
+    keeperPose.moment = .62 + .33 * smoothstep(S.rise, S.rise + 45, t);
+    keeperPose.shoulder = 1.18 + .44 * smoothstep(S.rise, S.rise + 45, t);
+    keeperPose.weapon = null;
+  } else if (t < S.push - 6) {
+    // His open hands come to the boy's chest, and stay there a moment: it is he who will push, and why.
+    const reach = smoothstep(S.hands, S.hands + 24, t);
+    keeperPose.z = k.z + (p.z - k.z) * .22 * reach;
+    keeperPose.x = k.x + (p.x - k.x) * .22 * reach;
+    keeperPose.yaw = toBoy;
+    keeperPose.clip = 'Lunge';
+    keeperPose.moment = .06 + .12 * reach;
+    keeperPose.shoulder = 1.5;
+    keeperPose.weapon = null;
   } else if (t < S.stand) {
     // The push: he leans out over the edge after the boy, the open hand he pushed with still out, his face calm.
     const lean = smoothstep(S.push - 6, S.push + 12, t);
@@ -74,9 +92,17 @@ export function sacrificeShot(run, rig, calm = false) {
     // A tall screen keeps the two of them in its narrow width: it looks toward them, the King above.
     shot.to.set(portrait ? k.x * .6 : 0, 2.6, portrait ? k.z - 2.5 : (k.z + king.z) / 2);
     shot.lens = portrait ? 62 : 46;
+  } else if (t >= S.given && t < S.push) {
+    // (b2) From the cloak on the eye is Tavi's: behind his shoulder, at his height, looking up at his master's face;
+    // the King waits behind, then runs.
+    const dx = k.x - s.boy.x, dz = k.z - s.boy.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+    const up = calm ? 1 : smoothstep(S.rise, S.rise + 45, t);
+    shot.at.set(s.boy.x - ux * (portrait ? 1.3 : .95) + uz * .42, 1.28, s.boy.z - uz * (portrait ? 1.3 : .95) - ux * .42);
+    shot.to.set(k.x, 1.3 + .55 * up, k.z);
+    shot.lens = portrait ? 60 : 44;
   } else if (t < S.push) {
     // (b) Close, outside the edge at the boy's eye: both faces; the King's dark shape fills the picture behind them.
-    const g = calm ? .5 : smoothstep(S.come, S.push, t), bx = calm ? s.boy.x : p.x;
+    const g = calm ? .5 : smoothstep(S.come, S.given, t), bx = calm ? s.boy.x : p.x;
     shot.at.set((k.x + bx) / 2 + .15, 1.05, e.z + (portrait ? 3.6 : 2.6) - g * .3);
     shot.to.set((k.x + bx) / 2, 1.2 + g * .15, k.z - .2);
     shot.lens = portrait ? 56 : 40;
@@ -113,7 +139,7 @@ export function sacrificeShot(run, rig, calm = false) {
 export function sacrificeLight(run, out = {}) {
   const on = run.stepName === 'fall' && !!run.story.sacrifice, t = on ? run.stepTick : 0;
   out.dark = on ? 1 : 0;
-  // The King's fire is the last light: it closes with the claws and is out by 11.4 s (tick 684).
-  out.ribs = on ? (.35 + 1.1 * smoothstep(0, S.king.near, t)) * (1 - smoothstep(S.claws, 684, t)) : 0;
+  // The King's fire is the last light: it grows as he comes and runs, closes with the claws and is out at S.dark.
+  out.ribs = on ? (.35 + 1.1 * smoothstep(0, S.king.reach, t)) * (1 - smoothstep(S.claws, S.dark, t)) : 0;
   return out;
 }

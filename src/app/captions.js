@@ -1,18 +1,19 @@
-// The spoken lines on screen: one at a time, for 1.2 s and a quarter second a word (design decision 8).
+// The spoken lines on screen: one at a time, for 1.5 s and .3 s a word at least, or as long as its voice and .4 s.
 // An important line takes the place of a plain one at once; a plain line that waited longer than 3 s is dropped.
 // Time is the player's: main.js advances it while the game runs, slow time included, never in a pause.
 import { LINES, SPEAKERS, words } from './lines.js';
 
-const BASE = 1.2, PER_WORD = .25, STALE = 3;
+const BASE = 1.5, PER_WORD = .3, STALE = 3, AFTER_VOICE = .4;
 
-export const lasts = name => BASE + PER_WORD * words(LINES[name].text);
+export const lasts = (name, voice = 0) => Math.max(BASE + PER_WORD * words(LINES[name].text), voice ? voice + AFTER_VOICE : 0);
 
-export function createCaptions() {
+/** `speak(name, line)`: plays the line's voice as it comes on screen and gives its length in seconds (0: no voice). */
+export function createCaptions({ speak = () => 0 } = {}) {
   let now = 0, shown = null, until = 0, waiting = [];
 
   function open(name) {
     shown = name;
-    until = now + lasts(name);
+    until = now + lasts(name, LINES[name].voice ? speak(name, LINES[name]) : 0);
   }
   function next() {
     const after = shown && LINES[shown].next;

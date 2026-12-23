@@ -12,13 +12,18 @@ const RUN = 8.6 / 60, WALK = 2.6 / 60, ACCEL = 16 / 3600;
 const SQUARE_EDGE = BRIDGE.foot - 4, LEAD = 2.8;
 // The bridge's first parapet lantern (src/view/stages/vigil/bridge.js LANTERN: every 6 m from the foot, 3.5 m in).
 const LANTERN_FIRST = BRIDGE.foot + 3.5;               // he waits for the Keeper just on the square                 // metres a tick
-// The sacrifice, in ticks of the step `fall` (12 s): he comes to the Keeper, the cloak and the fragment change hands,
-// the push, the fall. The lines are said at these ticks.
+// The sacrifice, in ticks of the step `fall` (about 23 s), slow and clearly placed: the boy runs to the Keeper; the King
+// comes down and stops ten steps away, sure of himself; the Keeper on one knee, face to face with the boy, gives him
+// the broken sword, then his cloak (from here the eye is Tavi's); stands; only then the King runs, and the Keeper, his
+// hands on the boy's chest, says his last word and pushes him over the edge, turns and holds the King. The lines are
+// said at these ticks. `hands`: his hands come to the boy's chest; `rise`: he stands up.
 export const SACRIFICE = {
-  come: 150, cloak: 190, given: 280, shard: 300, push: 462, over: 498, near: 540, stand: 548, turn: 600, claws: 640, long: 780,
-  // The King comes down the stair from `from` and stands over them at `at` (z), by the tick `near`.
-  king: { from: -22, at: 11.2, near: 470 },
-  lines: [[320, 'take'], [480, 'no']]
+  come: 150, shard: 480, cloak: 600, given: 690, rise: 900, hands: 990, push: 1050,
+  over: 1086, near: 1128, stand: 1136, turn: 1188, claws: 1228, dark: 1272, long: 1368,
+  // The King comes down the stair from `from`, stops at `at` (z, ten steps from them) by `stop`; at `run` he runs at
+  // them, to `near` (z) by `reach`, and stands over the edge.
+  king: { from: -22, at: 6.2, stop: 220, run: 960, near: 11.2, reach: 1046 },
+  lines: [[200, 'over'], [330, 'look'], [470, 'blade'], [640, 'keeper'], [780, 'cant'], [860, 'can'], [975, 'live'], [1062, 'master']]
 };
 
 /** Turns him toward (x, z). */
@@ -155,7 +160,8 @@ export const sacrifice = {
     run.hero.still = run.hero.locked = run.tick + 2;
     const king = run.enemies.find(e => e.type === 'shadow');
     if (king) {
-      const k = Math.min(1, t / S.king.near), z = S.king.from + (S.king.at - S.king.from) * (1 - (1 - k) ** 1.6);
+      const K = S.king, come = Math.min(1, t / K.stop), dash = Math.max(0, Math.min(1, (t - K.run) / (K.reach - K.run)));
+      const z = t < K.run ? K.from + (K.at - K.from) * (1 - (1 - come) ** 1.6) : K.at + (K.near - K.at) * dash * dash;
       king.px = king.x; king.pz = king.z;
       king.z = z;
       king.fx = 0; king.fz = 1;
