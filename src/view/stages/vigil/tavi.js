@@ -179,17 +179,18 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       // The cloak: on the Keeper's shoulders until he lays it round the boy, then the boy's, far too long for him.
       const s = run.story.sacrifice, st = run.stepTick;
       if (run.stepName === 'fall' && s && keeper) {
-        const k = smoothstep(SACRIFICE.cloak, SACRIFICE.given, st);
-        cloth.mesh.visible = k > 0;
-        if (k > 0) {
-          // On one knee his cloak lies folded on the stone, not hanging straight: shorter from his shoulders.
-          Object.assign(keeperWears, { x: keeper.x, y: keeper.y, z: keeper.z, fx: Math.sin(keeper.yaw), fz: Math.cos(keeper.yaw), shoulder: keeper.shoulder ?? 1.62, long: (keeper.shoulder ?? 1.62) < 1.3 ? .7 : 1 });
+        // The Keeper's own cloak is off from `cloak`; it comes round the boy from above, his shoulders first, and settles:
+        // never a cloth stretched between two men.
+        const k = smoothstep(SACRIFICE.given - 50, SACRIFICE.given, st);
+        cloth.mesh.visible = st >= SACRIFICE.given - 50;
+        if (cloth.mesh.visible) {
           // Falling: the cloth sits at his chest as he lies back in the air, and blows up past him.
           const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push, SACRIFICE.push + 20, st) : 0;
-          Object.assign(tavi, { x: p.x, y: p.y, z: p.z, fx: p.fx, fz: p.fz, blow: falling, time: frame.time, shoulder: 1.21 - .5 * falling });
+          Object.assign(tavi, { x: p.x, y: p.y, z: p.z, fx: p.fx, fz: p.fz, blow: falling, time: frame.time,
+            shoulder: 1.21 - .5 * falling + .75 * (1 - k), long: .55 + .45 * k });
           // The cloth moves only when the scene does: a still callback costs nothing.
           const key = st + falling * 1e4 + frame.time * (falling > 0 ? 1 : 0);
-          if (key !== woreAt) { woreAt = key; cloth.wear(keeperWears, tavi, k, Math.sin(Math.PI * k)); }
+          if (key !== woreAt) { woreAt = key; cloth.wear(tavi, tavi, 0, 0); }
         }
       } else cloth.mesh.visible = false;
     }
