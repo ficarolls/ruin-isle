@@ -34,6 +34,16 @@ function gorgeFloor(z) {
   if (z >= GORGE.chasm.z0) return null;
   return mix(3.2, 2, smoothstep(-112, -150, z));
 }
+/**
+ * Whether (x, z) is in the gap or the chasm. On the gorge's floor each is exactly as wide as GORGE says (the spear's
+ * lunge, the cloak); off the floor its rims break back crookedly, 1 to 5 m wider, as rock that fell away: never narrower.
+ */
+export function inCut(x, z, side = Math.abs(x - gorgeX(z))) {
+  const off = smoothstep(4, 8, side);
+  const back = (k, most) => off * (1 + (most - 1) * noise(x * .19 + k, k * 1.7)) + off * (noise(x * .6 + k, k) - .5) * .8;
+  const { gap, chasm } = GORGE;
+  return z <= gap.z1 + back(1, 3.2) && z >= gap.z0 - back(2, 3.2) || z <= chasm.z1 + back(3, 5) && z >= chasm.z0 - back(4, 5);
+}
 function ridge(x, z) {
   if (x < RIDGE.x0 - 14 || x > RIDGE.x1 + 14 || z < RIDGE.z0 - 2 || z > RIDGE.z1 + 2) return null;
   const middle = gorgeX(z), half = 3.6 + 1.2 * noise(z * .08, 3);
@@ -49,9 +59,11 @@ function ridge(x, z) {
   // A low causeway of rock with grass on top, a few crags on it: from the meadow the village and the temple show
   // over it. The gorge is a cut of 3 to 5 m in it.
   const rise = 3.2 + crest * crest * 4.5 + Math.max(0, noise(x * .09 + 2, z * .09) - .6) * 14 + (noise(x * .2, z * .2) - .5) * 1.6;
-  const top = Math.max(rise, (floor ?? 0) + 3) - Math.max(0, edge) * 3.2 - 2 * smoothstep(-140, -158, z);
+  // Its rim rounds off a little before the cliff: a shoulder of a metre, then the fall.
+  const out = Math.max(0, edge), fall = out * 1.1 + Math.max(0, out - 1.1) * 2.6;
+  const top = Math.max(rise, (floor ?? 0) + 3) - fall - 2 * smoothstep(-140, -158, z);
   // The gap and the chasm cut across the whole ridge: no way round them along its top.
-  if (z <= GORGE.gap.z1 && z >= GORGE.gap.z0 || z <= GORGE.chasm.z1 && z >= GORGE.chasm.z0) return null;
+  if (inCut(x, z, side)) return null;
   if (side < half) {
     if (floor === null) return null;
     return floor + (noise(x * .6, z * .6) - .5) * .06;

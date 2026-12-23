@@ -12,6 +12,7 @@ import { makeSecrets } from './secrets.js';
 import { makeLife } from './life.js';
 import { cragOwns, makeBowl, makeBreachWall, makeCrag, makeWater } from './crag.js';
 import { stone } from '../../../../light.js';
+import { makeFallen } from './fallen.js';
 
 /** The Watcher asleep in the court's far end, as a statue: his own model in its sleeping pose, until he wakes. */
 function makeStatue(file) {
@@ -35,7 +36,7 @@ export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async
   await breathe();
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
   const floor = await makeGround(heights, grass.uCut, breathe, kit.phone, cragOwns);
-  floor.group.add(makeCrag(floor.material));
+  floor.group.add(makeCrag(floor.material), makeFallen(kit.toon));
   const water = makeWater(shared), wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit);

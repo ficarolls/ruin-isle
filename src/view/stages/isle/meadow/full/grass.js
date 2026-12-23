@@ -65,10 +65,13 @@ vec3 sand = mix(vec3(.72, .56, .36), vec3(.86, .70, .48), g1 * .5 + g3 * .5);
 vec3 aw = abs(n) + .001; aw /= aw.x + aw.y + aw.z;
 float tone = vnoise(vAt.zy * .22 + 4.) * aw.x + vnoise(vAt.xz * .22) * aw.y + vnoise(vAt.xy * .22 - 3.) * aw.z;
 float fleck = vnoise(vAt.zy * 1.7) * aw.x + vnoise(vAt.xz * 1.7) * aw.y + vnoise(vAt.xy * 1.7) * aw.z;
-vec3 rock = mix(vec3(.30, .27, .28), vec3(.56, .47, .40), smoothstep(.2, .8, tone * .75 + fleck * .25));
-float strata = vAt.y * .4 + fbm(vAt.xz * .045) * 1.6;
-float joint = smoothstep(.10, .0, fract(strata)) * smoothstep(.3, .7, tone);
-rock *= mix(.86, 1.06, hash1(vec2(floor(strata), 3.))) * (1. - .2 * joint);
+vec3 rock = mix(vec3(.25, .23, .24), vec3(.47, .40, .35), smoothstep(.2, .8, tone * .75 + fleck * .25));
+// Beds that wander and break off, not layers of a cake: their height bends strongly along the face, each joint thin
+// and only here and there; upright cracks split the beds into blocks.
+float strata = vAt.y * .32 + fbm(vAt.xz * .07 + vAt.y * .05) * 3.2;
+float joint = smoothstep(.07, .0, fract(strata)) * smoothstep(.45, .8, tone) * step(.45, hash1(vec2(floor(strata), floor((vAt.x + vAt.z) * .12))));
+float crack = smoothstep(.035, .0, abs(fract((vAt.x + vAt.z) * .16 + fbm(vAt.xz * .03 + vAt.y * .08) * 1.5) - .5)) * smoothstep(.4, .7, fleck);
+rock *= mix(.82, 1.08, hash1(vec2(floor(strata), floor((vAt.x - vAt.z) * .09)))) * (1. - .22 * joint) * (1. - .3 * crack);
 rock = mix(rock, vec3(.36, .33, .31) * (.85 + .3 * g2), smoothstep(14., 30., vAt.y) * .5);
 // Under dense blades the ground is their shadow; far away, where blades thin out, it takes their colour.
 float cover = smoothstep(.15, .75, w.g + (g2 - .5) * .3);
