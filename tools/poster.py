@@ -21,8 +21,9 @@ from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parents[1]
 LIMIT = 60 * 1024
-# name, viewport, widths to try: a phone held flat (wider than 19:10), a desk, a phone held up (taller than 3:4).
-SHAPES = [('poster-wide', (2160, 1000), (1400, 1200, 1000, 860)), ('poster', (1600, 1000), (1280, 1120, 960, 800)),
+# name, viewport, widths to try: a phone held flat (wider than 19:10), a desk (16:9, the most common), a phone held up
+# (taller than 3:4).
+SHAPES = [('poster-wide', (2160, 1000), (1400, 1200, 1000, 860)), ('poster', (1600, 900), (1280, 1120, 960, 800)),
           ('poster-tall', (860, 1860), (640, 560, 480, 400))]
 HIDE = '#hud, #skip, #sound-hint, #loading-screen, .hint, #label { visibility: hidden !important; } canvas { opacity: 1 !important; transition: none !important; }'
 

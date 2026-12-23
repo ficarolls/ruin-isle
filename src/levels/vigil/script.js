@@ -250,7 +250,8 @@ function kingFight(run, events) {
     }
     if (!story.arena) {
       if (story.side === 'court' ? onCourt : onSquare) story.arena = story.side;
-      else if (fought(run) < spec.deadline) { enemy.stateTick = 0; return; }
+      // He rises in full, then stands in the last moment of his waking until the Keeper comes.
+      else if (fought(run) < spec.deadline) { enemy.stateTick = Math.min(enemy.stateTick, enemy.stateTicks - 2); return; }
     }
   }
   const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
