@@ -264,6 +264,8 @@ function kingFight(run, events) {
       events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
       say(run, events, 'before');
     }
+    // Risen, he takes his stance and waits a breath (.8 s) before his first blow: now the fight begins.
+    if (story.arena && enemy.stateTick === enemy.stateTicks - 2) enemy.think = Math.max(enemy.think ?? 0, 48);
     if (!story.arena) {
       if (story.side === 'court' ? onCourt : onSquare) {
         // The fight begins: a second for the Keeper to stand, and his fires are eaten from here, not from the entrance.
@@ -385,7 +387,11 @@ function update(run, events) {
     if (t >= 0 && t < metres * fall.metre && t % 15 === 0) events.push({ type: 'crumble', x: 0, z: BRIDGE.foot + BRIDGE.stub + t / fall.metre });
     guardianFight(run, events);
   }
-  else if (stepName === 'king') kingFight(run, events);
+  else if (stepName === 'king') {
+    // Tavi calls the way up from the stair's foot, if the Keeper has not set off.
+    if (stepTick === 150 && hero.z > STAIR.from - 1) say(run, events, 'climb');
+    kingFight(run, events);
+  }
   else if (stepName === 'fall') {
     for (const [at, line] of SACRIFICE.lines) if (stepTick === at) say(run, events, line);
   }

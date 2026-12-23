@@ -213,12 +213,15 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   // filling. With keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt in the middle shows
   // only when `prompt` says (once in the prologue, src/main.js). Called each frame.
   function power(run, prompt = false) {
-    const touch = document.body.dataset.device === 'touch', owned = Boolean(run) && arsenalOn(run) && has(run, 'dawn');
-    const ready = owned && dawnReady(run), shown = touch ? owned : ready && prompt;
+    const touch = document.body.dataset.device === 'touch', keeper = Boolean(run) && arsenalOn(run), owned = keeper && has(run, 'dawn');
+    const ready = owned && dawnReady(run), shown = touch ? keeper : ready && prompt;
     hidden(ui.power, !shown);
-    inert(ui.power, !shown);
-    if (touch && owned) {
+    inert(ui.power, !(touch ? owned : shown));
+    if (touch && keeper) {
+      // A Dawn the King took stays as a dark, cracked sign; the once-prompt makes the full thumb pulse.
+      ui.power.classList.toggle('taken', !owned);
       ui.power.classList.toggle('empty', !ready);
+      ui.power.classList.toggle('prompt', ready && prompt);
       const left = String(1 - Math.round(Math.min(1, run.story.charge ?? 0) * 100) / 100);
       if (ui.power.style.getPropertyValue('--dawn-left') !== left) ui.power.style.setProperty('--dawn-left', left);
     }

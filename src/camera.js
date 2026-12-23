@@ -39,6 +39,7 @@ export function createCamera() {
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
       spread = foe = squeeze = vista = 0;
+      untouched = keepSpeed = 0; keeping = false; rest = 0;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
       blend.king = blend.guardian = 0;
@@ -79,7 +80,7 @@ export function createCamera() {
           else if (Math.abs(side) < half * .45) keeping = false;
           if (keeping) want = Math.sign(side) * 60 * RAD;
         } else keeping = false;
-        keepSpeed = ease(keepSpeed, want, 5, dt);
+        keepSpeed = kept && !(shot.on > 0) ? ease(keepSpeed, want, 5, dt) : 0;
         yaw = wrap(yaw + keepSpeed * dt);
         if (rest > 0 && h.state === 'move' && pace0 > 1 && !place.fighting?.(run)) rest = Math.max(0, rest - dt);
         if (rest > 0) hand = Math.max(hand, .01);

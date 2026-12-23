@@ -168,17 +168,20 @@ export function makeShore({ toon }, file, look = makeLook()) {
       if (k < B.stood) {
         // Low at the water's edge, from the side: his profile on the wet sand, the hand round the hilt with the glimmer
         // at the break, the cloak beyond him. A slow push in; as he gets up the eye rises and steps back with him.
-        const push = part(k, 0, B.up), rise = part(k, B.up, B.stood), away = (tall ? 1.55 : 1) + rise * 1.5;
-        eye.set(WAKE.x + (1.3 - push * .15) * away, ground + .16 + rise * .7, WAKE.z - .3 - rise * .2);
-        aim.set(WAKE.x, ground + .12 + rise * .7, WAKE.z - (tall ? .3 : .15));
-        s.lens = tall ? 56 : 38;
+        // Calm and wide, well back from him: the eye never comes into the boy's body (a fresh player saw it do so).
+        const push = part(k, 0, B.up), rise = part(k, B.up, B.stood), away = (tall ? 4.8 : 2.6) + rise * 1.2;
+        eye.set(WAKE.x + (1.3 - push * .1) * away, ground + .55 + rise * .7, WAKE.z - .3 - rise * .2);
+        aim.set(WAKE.x, ground + .2 + rise * .7, WAKE.z + (tall ? .3 : -.15));
+        s.lens = tall ? 54 : 40;
       } else if (k < B.face) {
         // From the land side, looking out: behind him the sea, the low sun and the wide sky. He takes the cloak and
         // swings it on, then turns back toward the eye: the clasp at his throat, the hem on the sand. Head and hem in frame.
-        const g = part(k, B.stood, B.face), away = tall ? 1.35 : 1;
-        eye.set(h.x + .4, y + .8 + g * .15, h.z - (2.9 + g * .3) * away);
-        aim.set(h.x, y + .72 + g * .05, h.z + .4);
-        s.lens = tall ? 58 : 40;
+        // Well back and a little high, a calm wide frame: the whole boy, the cloak's hem and the sea round him.
+        const g = part(k, B.stood, B.face), away = tall ? 1.4 : 1;
+        eye.set(h.x + .6, 0, h.z - (4.6 + g * .4) * away);
+        eye.y = Math.max(y + 1.05 + g * .1, height(eye.x, eye.z) + .7);
+        aim.set(h.x, y + .78, h.z + .4);
+        s.lens = tall ? 56 : 40;
       } else {
         // Far out over the sea behind him, a long lens: the boy in the too-long cloak at the water's edge, the cliff, and
         // the dead temple on its hill in one line. Then the eye draws back to the menu's picture.

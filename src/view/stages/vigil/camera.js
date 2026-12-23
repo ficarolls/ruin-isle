@@ -146,7 +146,8 @@ export const camera = {
   // between the eye and the Keeper steps out of the picture (index.js between()).
   room(x, z, dx, dz, far, run) {
     const margin = inCourtFurniture(x, COURT.y, z, .3) ? 0 : .3, court = run?.stepName === 'king' && z <= COURT.south;
-    const square = !!run && Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r - .2;
+    // So does the bridge: over its parapets there is only air, the guardians on their pairs stand far out.
+    const square = !!run && (Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r - .2 || Math.abs(x) <= BRIDGE.half + .2 && z > BRIDGE.foot - 1);
     for (let s = .3; s < far; s += .3) {
       const px = x + dx * s, pz = z + dz * s;
       if (inCourtFurniture(px, COURT.y, pz, margin)) return s;

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 import { createRun, step } from '../../../sim.js';
-import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
 import { makeShaft } from '../../effects.js';
 import { makeFires } from './fire.js';
@@ -111,7 +111,7 @@ if (wetness > .01) {
   shine += vec3(.32, .36, .55) * exp(-ml * ml * 900. - md.y * md.y * 40.);
   outgoingLight += shine * wetness * (.4 + .6 * pow(1. - max(dot(n, -toP), 0.), 2.));
 }`;
-const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight, uFires;\n`, after: LAMP };
+const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight, uFires, uStairWave;\n`, after: LAMP };
 // The square's lanterns stand every sixth stone of its parapet (64 round): each lays a warm pool on the wet stone round
 // it, the rim bright and the middle, where the fight is, quiet.
 const POOLS = /* glsl */`
@@ -160,7 +160,7 @@ export async function build(kit, { vigil: file, guardian: statueFile, hero: tavi
   const scene = { dark: 0, ribs: 0 };
   const tavi = await makeTavi(kit, { hero: taviFile, cloak: cloakFile }, (x, z) => land.walk(x, z) <= .6 ? land.height(x, z) : null, breathe);
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
-  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 }, uFires: { value: 1 } };
+  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 }, uFires: { value: 1 }, uStairWave: { value: 1e3 } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
   const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 };
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
@@ -178,7 +178,18 @@ export async function build(kit, { vigil: file, guardian: statueFile, hero: tavi
     glow *= .28 + 1.1 * crack * (.8 + .2 * sin(uTime * 3. + vAt.x * 2.));
   } else glow *= mix(1.15, .55, fract(vAt.y * .32 + .15)) * (.92 + .08 * vnoise(vec2(uTime * 2.1, vAt.x)));
 }`;
-  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
+  // The way up: the stair's lanterns (in the court's stone) light one after another from its foot to the door.
+  const STAIR_WAVE = `if (vStone.b > .5) {
+  if (abs(abs(vAt.x) - ${(STAIR.half + .35).toFixed(2)}) < .6 && vAt.z < ${(STAIR.from + 1).toFixed(1)} && vAt.z > ${(STAIR.to - 1).toFixed(1)}) {
+    // They burn low while the King waits; each flares as the wave reaches it and stays lit, then all sink before the next.
+    if (uStairWave < 100.) {
+      float sw = uStairWave - (${STAIR.from.toFixed(1)} - vAt.z) / 16.;
+      float lit = smoothstep(0., .12, sw) * (1. - smoothstep(4., 5.6, uStairWave));
+      glow *= .22 + 1.3 * lit + 2.4 * exp(-sw * sw * 30.) * step(0., sw);
+    }
+  }
+}`;
+  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS + STAIR_WAVE, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
   const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, albedo: MASONRY + EMBERS, uniforms: lamps });
   const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, albedo: MASONRY + EMBERS, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
@@ -544,6 +555,10 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       }
       // While the Keeper climbs to him the door is dark and the bowls gutter; then his fire closes the stair.
       const waiting = run.stepName === 'king' && run.story.wakeAt === null, arena = run.stepName === 'king' && run.story.arena;
+      // The way up: while the King waits and the Keeper is not on the stair, its lanterns light from the foot to the door
+      // with Tavi's call (2.5 s into the step), and again every 6 s.
+      const below = run.hero.z > STAIR.from - 1, since = (run.stepTick - 150) / 60;
+      lamps.uStairWave.value = waiting && below && since >= 0 ? since % 6 : 1e3;
       if (waiting) {
         lamps.uDoorLight.value = .06;
         halo.uniforms.uPower.value = .05;

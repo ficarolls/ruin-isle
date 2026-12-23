@@ -915,6 +915,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       }
       state = h.state;
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
+      // The legs as the clip left them, before the last stride stretch (a mixer that samples nothing new keeps them).
+      for (const leg of legRest) if (leg.stretched) { leg.bone.quaternion.copy(leg.clip); leg.stretched = false; }
       mixer.update(dt);
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {
@@ -924,7 +926,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       }
       // A longer stride: the legs' swing away from their made pose grows with it.
       if (stretch > 1.001) for (let i = 0; i < legRest.length; i++) {
-        const { bone, rest } = legRest[i];
+        const leg = legRest[i], { bone, rest } = leg;
+        (leg.clip ??= bone.quaternion.clone()).copy(bone.quaternion);
+        leg.stretched = true;
         swing.copy(rest).invert().multiply(bone.quaternion);
         bone.quaternion.copy(rest).multiply(unturned.identity().slerp(swing, stretch));
       }

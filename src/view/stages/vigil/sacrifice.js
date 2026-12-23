@@ -11,6 +11,8 @@ import { clamp, smoothstep } from '../../../geometry.js';
 import { SACRIFICE as S } from '../../../levels/vigil/pupil.js';
 
 const keeperPose = {};
+// Which side of the boy the eye stands on in his shots: Tavi at the left third, his master at the right.
+const SIDE = -1;
 const tmp = { set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, lerp(b, k) { this.x += (b.x - this.x) * k; this.y += (b.y - this.y) * k; this.z += (b.z - this.z) * k; return this; } };
 const last = { x: 0, y: 0, z: 0, copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } };
 // How far Tavi has fallen k ticks after the push (pupil.js says the same).
@@ -101,13 +103,15 @@ export function sacrificeShot(run, rig, calm = false) {
     shot.to.set(mx, 1.25, mz - .6);
     shot.lens = portrait ? 58 : 42;
   } else if (t >= S.given && t < S.push) {
-    // (b2) From the cloak on the eye is Tavi's: over his shoulder, a little above it, looking up at his master's face;
-    // the King waits behind him.
+    // (b2) From the cloak on the eye is Tavi's: from behind him, back and to the side, so that he stands at the left
+    // third, seen from behind, and his master's face and hands at the right third, looking at him; the King's fire small
+    // and dark between them in the depth.
     const dx = k.x - s.boy.x, dz = k.z - s.boy.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
-    const up = calm ? 1 : smoothstep(S.rise, S.rise + 45, t), back = portrait ? 1.6 : .85, side = portrait ? 1.25 : 1.15;
-    shot.at.set(s.boy.x - ux * back + uz * side, 1.52, s.boy.z - uz * back - ux * side);
-    shot.to.set(k.x, 1.15 + .7 * up, k.z);
-    shot.lens = portrait ? 60 : 46;
+    const up = calm ? 1 : smoothstep(S.rise, S.rise + 45, t), tall = portrait, back = tall ? 3.8 : 2.5, side = tall ? 1.25 : 1.25;
+    shot.at.set(s.boy.x - ux * back + uz * side * SIDE, 1.55, s.boy.z - uz * back - ux * side * SIDE);
+    const f = tall ? .62 : .62;
+    shot.to.set(s.boy.x + dx * f, 1.2 + .45 * up, s.boy.z + dz * f);
+    shot.lens = tall ? 58 : 38;
   } else if (t < S.push) {
     // (b) Close, outside the edge at the boy's eye: both faces; the King's dark shape fills the picture behind them.
     const g = calm ? .5 : smoothstep(S.come, S.given, t), bx = calm ? s.boy.x : p.x;

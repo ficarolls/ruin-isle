@@ -28,14 +28,21 @@ export const LINES = {
   moving: { who: 'tavi', text: 'The stone guardian! It\u2019s moving!', voice: true, next: 'stolen' },
   stolen: { who: 'keeper', text: 'He has stolen it from us.', voice: true },
   rest: { who: 'keeper', text: 'Rest, old friend.', voice: true },
+  // The guardian's caught fist (its lane sends them by name).
+  getup: { who: 'tavi', text: 'Get up, Master! Get up!', voice: true, cry: true, important: true, next: 'notyet' },
+  notyet: { who: 'keeper', text: 'Not yet. Not today.', voice: true, important: true },
+  // The way up: Tavi at the stair's foot, waving his lantern.
+  climb: { who: 'tavi', text: 'Up there, Master! He\u2019s in the temple!', voice: true, cry: true },
   // The stair: a voice from the dark door.
   warming: { who: 'king', text: 'Still warming your hands at my fires, Keeper?', voice: true, echo: true, next: 'never' },
   never: { who: 'keeper', text: 'They were never yours.', voice: true },
   before: { who: 'king', text: 'I lit them. Before you were born.', voice: true, echo: true, important: true },
   // The duel: he names each fire he takes.
-  hammer: { who: 'king', text: 'Your hammer.', voice: true, important: true },
-  spear: { who: 'king', text: 'Your spear.', voice: true, cry: true, important: true, next: 'fall' },
-  fall: { who: 'tavi', text: 'He takes a fire each time you fall!', voice: true, cry: true },
+  // After the first fire he takes, when nothing else speaks: the one line that says the fires are his lives.
+  hammer: { who: 'king', text: 'Your hammer.', voice: true, important: true, next: 'fall' },
+  spear: { who: 'king', text: 'Your spear.', voice: true, cry: true, important: true },
+  // Important: it is the one line that says the four fires are his lives.
+  fall: { who: 'tavi', text: 'He takes a fire each time you fall!', voice: true, cry: true, important: true },
   halfway: { who: 'king', text: 'I was a Keeper too, once.', voice: true, important: true, next: 'cannot' },
   cannot: { who: 'keeper', text: 'Then you know I cannot stop.', voice: true },
   yourdawn: { who: 'king', text: 'Your dawn.', voice: true, cry: true, important: true },

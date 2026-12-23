@@ -238,7 +238,7 @@ function feedFires() {
   fireInput.aim = aiming ? Math.min(1, h.press.held / run.tuning.keeper.throw.volley) : 0;
   fires.update(fireInput);
 }
-let fireShown = false;
+let fireShown = false, slowUntil = 0, playSince = 0;
 function promptNow() {
   const h = run.hero, reach = run.tuning.keeper.dawn.reach;
   const near = run.enemies.filter(e => e.hp > 0 && e.state !== 'dead' && Math.hypot(e.x - h.x, e.z - h.z) < reach).length;
@@ -249,7 +249,12 @@ function hud(real) {
   // A held scene of the prologue (the finish, the catch, the sacrifice): the HUD steps aside only while the rules hold the
   // Keeper, so the touch buttons never stand dead while a keyboard could still act.
   const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
-  if (held !== heldShown) { heldShown = held; document.body.classList.toggle('held', held); }
+  if (held !== heldShown) {
+    heldShown = held;
+    document.body.classList.toggle('held', held);
+    // Play begins again: the HUD comes back with a clear stroke, so that one feels "now I fight".
+    if (!held) { document.body.classList.remove('fight-in'); void document.body.offsetWidth; document.body.classList.add('fight-in'); setTimeout(() => document.body.classList.remove('fight-in'), 900); }
+  }
   if (ui.hearts.hidden !== hideHearts) ui.hearts.hidden = hideHearts;
   const key = `${h.hearts}/${h.maxHearts}`;
   if (key !== hearts) {
@@ -275,6 +280,10 @@ function hud(real) {
   }
   const keeper = arsenalOn(run);
   if (ui.fires.hidden === keeper) ui.fires.hidden = !keeper;
+  // "Skip intro" shows in the prologue's scenes (the opening, the sacrifice, the water) and for the first 5 s of play;
+  // then it goes, and the pause menu keeps its entry (a hold of its key still skips).
+  const quiet = flow.state === 'prologue' && !scene && run.stepName !== 'fall' && clock.now() - playSince > 5000;
+  if (document.body.classList.contains('skip-quiet') !== quiet) document.body.classList.toggle('skip-quiet', quiet);
   if (keeper) feedFires();
   screens.power(run, keeper && promptNow());
   if (device === 'touch') {
@@ -370,6 +379,9 @@ function endScene() {
   input.spend();                                           // the press that ends a scene is spent
   if (!done) rig.shot.on = 0;
   rig.shot.scripted = false;
+  // A skipped opening takes its words with it; play begins now.
+  if (scene?.kind === 'vigil-open') { captions.reset(); sound.hush(); }
+  playSince = clock.now();
   scene = null;
   document.body.classList.remove('scene');
   if (done) done(); else show();
@@ -536,6 +548,7 @@ function startRun(effect) {
   const opens = run.level === 'vigil' && run.stepName === 'bridge' && !effect.step && !effect.checkpoint && !lab;
   fireShown = false;
   fires.reset();
+  playSince = clock.now();
   owned();
   scene = null;
   rig.shot.scripted = false;
@@ -568,6 +581,12 @@ function happen(events) {
     sound.event(e, ear);
     // The Dawn used: the big prompt has done its work for the whole prologue.
     if (e.type === 'power' && e.name === 'dawn') dawnPrompt.used();
+    // Four fires, four lives: the row steps forward as the King comes, and at each fire he takes (a moment slowed).
+    if (run.level === 'vigil' && e.type === 'rise' && e.enemyType === 'shadow') fires.present('intro');
+    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king') {
+      fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
+      slowUntil = clock.now() + 500;
+    }
     switch (e.type) {
       case 'swing': taught.strike++; break;
       case 'dash': taught.dash++; break;
@@ -774,9 +793,13 @@ export function advance(ms, draw = true) {
   let dt = playing || MOVING.has(flow.state) ? real : 0;
   const walking = flow.state === 'shore' && scene?.kind === 'shore';            // the scene walks the hero itself
   // The opening ends at any press of the player.
-  if (scene?.waits && playing && scene.t > 1 && input.pending) { input.spend(); endScene(); }
+  // The opening: the press that began it is spent; a fresh one, after a second, skips it.
+  if (scene?.waits && playing) {
+    if (!scene.armed) { input.spend(); scene.armed = true; }
+    else if (scene.t > 1 && input.pending) { input.spend(); endScene(); }
+  }
   if ((playing || walking) && run.status !== 'won' && !scene?.waits) {
-    pile += real * run.pace;
+    pile += real * run.pace * (clock.now() < slowUntil && !calm ? .35 : 1);
     while (pile >= DT && (playable(flow) || walking && flow.state === 'shore')) {
       pile -= DT;
       const held = scene?.bars;
@@ -790,6 +813,7 @@ export function advance(ms, draw = true) {
       if (order.power && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
         fires.refuse();
         ui.power.classList.remove('refused'); void ui.power.offsetWidth; ui.power.classList.add('refused');
+        ui.power.addEventListener('animationend', () => ui.power.classList.remove('refused'), { once: true });
         sound.event({ type: 'dawnDry' }, ear);
       }
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
