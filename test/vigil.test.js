@@ -103,14 +103,15 @@ test('a hero ringed at the balustrade gets no blow without a way out', () => {
   const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
   run.enemies = [];
   run.story.waveEnd = Infinity;
-  placeHero(run, 0, -SQUARE.r + .9, 0, 1);
+  // At the west edge: the balustrade there is whole (the bridge, the stair and the guardian's bay open the others).
+  placeHero(run, -SQUARE.r + .9, 0, 1, 0);
   const { hero } = run;
-  const blow = { kind: 'sector', x: hero.x, z: hero.z + 1.8, fx: 0, fz: -1, r: 1.7, half: radians(50), total: 50 };
+  const blow = { kind: 'sector', x: hero.x + 1.8, z: hero.z, fx: -1, fz: 0, r: 1.7, half: radians(50), total: 50 };
   assert.equal(crowdEscape(run, [blow]), true, 'open square: walking away clears the blow');
   // Bodies all round the inner side close every way off the square; the balustrade closes the rest.
   for (let i = 0; i <= 10; i++) {
     const a = radians(-130 + i * 26);
-    addEnemy(run, 'husk', { x: hero.x + Math.sin(a) * .8, z: hero.z + Math.cos(a) * .8 }, 'move', []);
+    addEnemy(run, 'husk', { x: hero.x + Math.cos(a) * .8, z: hero.z + Math.sin(a) * .8 }, 'move', []);
   }
   assert.equal(crowdEscape(run, [blow]), false);
   // Without the bodies, a second blow still to land where the hero would go closes that way too.

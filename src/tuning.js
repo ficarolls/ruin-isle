@@ -37,20 +37,32 @@ export const TUNING = {
     slam: { tell: 60, reach: 2.4 }, sweep: { tell: 63, reach: 3, arc: 180 },
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
+  colossus: {
+    hp: 850, radius: 2.8, speed: 0, wake: 270, open: 95, vulnerable: 1.25, range: 8, reaction: 26,
+    kneel: 240, finish: 150, deadline: 4200,
+    fist: { tell: 64, reach: 3, ahead: 6.5, far: 8.2, harm: 'crush' },
+    sweep: { tell: 64, reach: 7.5, far: 7.5, harm: 'crush' },
+    stomp: { times: [60, 84], reach: [2.7, 3], ahead: [4, 6.5], far: 8, harm: 'crush' }
+  },
+  king: {
+    hp: 1200, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60, still: 60, wake: 120,
+    thresholds: [.8, .6, .4, .2], lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
+    breath: { harm: 'medium', tell: 60, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 }
+  },
   shadow: {
     hp: 2000, radius: 1.1, speed: 2.6, stride: 4.6, leash: 10.5, wake: 360, recover: 20, chain: 4, link: .35, vulnerable: 1.5, reaction: 26,
     // Each blow it lands puts out a part of the sword's fire; with the fire out it breaks the sword.
     flame: 5, roar: 100, kneel: 600, rage: { speed: 1.25, tell: .75, link: .85 },
     // near, far: how far the hero may be; short: how far ahead of the body the blow lands; open: how long it stands open after it.
-    rake: { tell: 42, reach: 3.5, arc: 140, step: 1.4, far: 4.2, weight: 4 },
-    back: { tell: 28, reach: 3.5, arc: 140, step: 1.2, far: 5 },
-    crush: { tell: 36, reach: 2.6, short: 2, step: 1.2, far: 5.5, open: 72 },
-    sweep: { tell: 50, reach: 9, far: 7, weight: 1.6 },
-    leap: { tell: 50, reach: 2.8, short: 1.4, step: 12, far: 14, weight: 2, open: 51 },
-    rush: { tell: 48, width: .95, claw: 2.6, short: 1.6, step: 9, near: 3.6, far: 11, weight: 3, open: 56 },
-    breath: { tell: 50, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 },
-    pillars: { times: [74, 90, 106, 122], reach: 1.5, spread: 3.2, far: 14, weight: 3, phase: 2, open: 54 },
-    last: { tell: 60, reach: 3, short: 1.9, pace: .35 }
+    rake: { harm: 'light', tell: 42, reach: 3.5, arc: 140, step: 1.4, far: 4.2, weight: 4 },
+    back: { harm: 'light', tell: 28, reach: 3.5, arc: 140, step: 1.2, far: 5 },
+    crush: { harm: 'heavy', tell: 36, reach: 2.6, short: 2, step: 1.2, far: 5.5, open: 72 },
+    sweep: { harm: 'medium', tell: 50, reach: 9, far: 7, weight: 1.6 },
+    leap: { harm: 'heavy', tell: 50, reach: 2.8, short: 1.4, step: 12, far: 14, weight: 2, open: 51 },
+    rush: { harm: 'heavy', tell: 48, width: .95, claw: 2.6, short: 1.6, step: 9, near: 3.6, far: 11, weight: 3, open: 56 },
+    breath: { harm: 'medium', tell: 50, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 },
+    pillars: { harm: 'medium', times: [74, 90, 106, 122], reach: 1.5, spread: 3.2, far: 14, weight: 3, phase: 2, open: 54 },
+    last: { harm: 'crush', tell: 60, reach: 3, short: 1.9, pace: .35 }
   },
   temple: {
     crumble: { trigger: -62, speed: 4.4, lead: 5, safe: 3 },
@@ -60,7 +72,9 @@ export const TUNING = {
   // Waves of the square: their sizes, the soldiers among them, how long the bowls let a wave live, the pause between.
   vigil: {
     waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
-    wave: 2400, pause: 120, spawnGap: 4, bridge: 2400, enter: 3, passage: 180
+    wave: 2400, pause: 120, spawnGap: 4, bridge: 2400, enter: 3, passage: 180,
+    // The bridge behind the hero falls when the guardian is up: `after` ticks into the step, then a metre every `metre`.
+    collapse: { after: 60, metre: 2 }
   },
   // The Keeper of the prologue: times are wind-up, contact and recovery in ticks; freeze is the hit-stop of a blow that lands.
   keeper: {

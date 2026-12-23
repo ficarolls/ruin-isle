@@ -16,7 +16,10 @@ export function createCamera() {
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
+  const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let portrait = false, place, ground, foot = 0, tall = 1;
+  // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
+  const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
   return {
     camera, shot,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
@@ -33,7 +36,7 @@ export function createCamera() {
     },
     reset(hero) {
       yaw = Math.atan2(hero.fx, hero.fz);
-      pitch = place.pitch;
+      pitch = base();
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
@@ -42,6 +45,7 @@ export function createCamera() {
       turnAt = null;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
+      blend.king = blend.guardian = 0;
       shot.on = 0;
       shot.free = false;
     },
@@ -54,7 +58,7 @@ export function createCamera() {
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
-      const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null } = place.frame(run);
+      const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false } = place.frame(run);
       clock += dt;
       hand = Math.max(0, hand - dt);
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
@@ -85,17 +89,17 @@ export function createCamera() {
           yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95 + glide * .9) * Math.min(1, pace / 5.5));
         }
         // A stage can name the way to look where its own shapes would close the picture in.
-        if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-2.5 * dt)));
-        if (boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
+        if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
+        if (!aimOnly && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - .30);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
         }
-        pitch = ease(pitch, place.pitch + (spread * 13 - foe * 9 + vista * 6 + glide * 7) * RAD, .9 + glide * 2, dt);
+        pitch = ease(pitch, base() + (spread * 13 - foe * 9 + vista * 6 + glide * 7) * RAD, .9 + glide * 2, dt);
       }
       // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one.
-      const base = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
-      const want = base + (flying - base) * glide + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7);
+      const resting = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
+      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
@@ -128,6 +132,29 @@ export function createCamera() {
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2;
+      if (place.follow) {
+        heroAt.set(x, y, z);
+        place.followTarget?.(run, heroAt, target);
+        blend.king = ease(blend.king, target.king, 6, dt);
+        blend.guardian = ease(blend.guardian, target.guardian, 6, dt);
+        lens = place.follow(run, yaw, camera.position, look, portrait, lens, heroAt, blend);
+        // The stage's target is still subject to walls, floor and the parapet.
+        offset.subVectors(camera.position, pivot);
+        const distance = offset.length(), horizontal = Math.hypot(offset.x, offset.z);
+        if (distance > 0 && horizontal > 0) {
+          const room = place.room(pivot.x, pivot.z, offset.x / horizontal, offset.z / horizontal, horizontal + .45, run);
+          offset.divideScalar(distance);
+          const allowed = Math.min(distance, Math.max(.15, (room - .35) * distance / horizontal));
+          camera.position.copy(pivot).addScaledVector(offset, place.clip(pivot, offset, allowed, run));
+          // When pushed close to an edge, aim nearer to the Keeper so he stays within the lens.
+          if (allowed < distance * .65) {
+            // The rail may leave only centimetres behind the hero. Lift the eye within the same room.
+            camera.position.y += Math.min(4, (distance - allowed) * .6);
+            look.lerp(pivot, .7 * (1 - allowed / distance));
+          }
+        }
+      }
+      if (place.look) lens = place.look(run, camera.position, look, portrait, lens, camera.aspect);
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);

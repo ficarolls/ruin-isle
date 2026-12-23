@@ -2,7 +2,11 @@
 
 Runs inside Blender 5.1, without a window:
 
-  blender -b -P tools/shadow.py -- shadow-king.glb public/shadow.glb
+  blender -b -P tools/shadow.py -- shadow-king.glb shadow-raw.glb
+  uv run --no-project --with numpy==2.2.6 python -I tools/slim.py shadow-raw.glb shadow-slim.glb
+  npx -y @gltf-transform/cli@4.5.1 meshopt shadow-slim.glb public/shadow.glb --level high
+
+  (thinner clips, then Meshopt: the vigil loads this model and must stay within its 6.5 MB of models; view.js decodes it)
 
 - shadow-king.glb: the hollow king from Tripo Studio (model 01a29a56-428a-7a45-b359-6307f0c816d0, Mixamo skeleton),
   exported as GLB and decoded from Meshopt first: npx @gltf-transform/cli copy shadow-king.meshopt.glb shadow-king.glb

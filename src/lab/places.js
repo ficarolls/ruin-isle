@@ -1,6 +1,7 @@
 import { distance } from '../enemies.js';
 import { PATH, PLACES } from '../levels/meadow/land.js';
 import { SPOTS, STAIRS } from '../levels/temple/land.js';
+import { SQUARE } from '../levels/vigil/land.js';
 
 const goal = (name, { x, z }, task = 'walk') => ({ name, x, z, do: task });
 const at = (name, x, z, task) => goal(name, { x, z }, task);
@@ -68,7 +69,13 @@ function temple(run) {
   return null;
 }
 
-const places = { meadow, temple };
+// The vigil: along the bridge to the square, where the crowd comes; the fights after it need no way to walk.
+function vigil(run) {
+  if (run.stepName === 'bridge') return at('the square', SQUARE.x, SQUARE.z + SQUARE.r - 5);
+  return null;
+}
+
+const places = { meadow, temple, vigil };
 
 export function goalOf(run) {
   return run.status === 'play' ? places[run.level]?.(run) ?? null : null;
