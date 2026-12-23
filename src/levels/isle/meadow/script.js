@@ -8,6 +8,7 @@ import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
 import { BOWL, PLACES, SECRET_CHESTS } from './land.js';
+import { folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
 
 const steps = ['grass', 'puzzle', 'court', 'watcher', 'free'];
@@ -54,7 +55,8 @@ function story(run) {
     // The spear in the court: hidden, rising out of the cracked ground after the second wave, standing, taken.
     spear: 'hidden', spearTick: 0, watcher: null,
     // The bowl on the crag: cold, Flick's last words before it, lit. The first jump from the crag, told once.
-    bowl: 'cold', bowlTick: 0, held: false, jumpTold: false, flown: false
+    bowl: 'cold', bowlTick: 0, held: false, jumpTold: false, flown: false,
+    ...folkStory()
   };
 }
 
@@ -243,6 +245,7 @@ function update(run, events) {
     }
   }
   bowlSteps(run, events);
+  folkStep(run, events, script.level);
 }
 
 // Flick's words at the bowl (story.md, scene 3) take their time; then the film of the first fire, 16 s, which the
@@ -329,6 +332,8 @@ function aim(run, shape) {
 }
 
 function contact(run, shape, events) {
+  // Nib does not fight, the goat cannot be hurt: a blow on either is theirs alone.
+  if (strikeNib(run, shape, events) || strikeGoat(run, shape, events)) return;
   const cut = run.story.cut;
   for (const bush of PLACES.bushes) {
     if (cut.includes(bush.id) || !touches(shape, bush, bush.r) || !clearRay(run, shape, bush, [bush.id])) continue;

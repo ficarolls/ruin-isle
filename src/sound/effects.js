@@ -618,6 +618,9 @@ export const SOUNDS = {
   wallFalls: fixed('guardianShift', 3),
   // The film of the first fire: its beats sound from the music's side (score); the events themselves are quiet.
   film: null, scene: null,
+  // The meadow's folk (levels/isle/meadow/folk.js): the hive, Nib, the goat. Their own CC0 sounds (a swarm, a bleat,
+  // a butt, Nib's small wave) come with the meadow's sound rows; until then the picture and the words carry them.
+  hive: null, nib: null, goat: null,
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   title: null, // The game's name on the first flight: the wind and the open cloak already speak there.
   memory: null, // A memory begins and ends with its own scene and words (the terrace); the music's side takes it.

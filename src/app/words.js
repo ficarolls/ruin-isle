@@ -125,6 +125,8 @@ export const LINES = {
   // The folk wake: their first words.
   oddBee: story('ODD', 'Don\'t move. There\'s a bee on you.', ['oddLikes']),
   oddLikes: story('ODD', 'She likes you. I don\'t, yet.'),
+  oddGently: story('ODD', 'Gently, I said! They remember faces.'),
+  oddHome: story('ODD', 'Home. All forty thousand of them. Now go, before they count you.'),
   pipWin: story('PIP', 'Shh! Did I win?', ['pipLong']),
   pipLong: story('TAVI', 'How long have you been hiding?', ['pipYear']),
   pipYear: story('PIP', 'What year is it?'),
