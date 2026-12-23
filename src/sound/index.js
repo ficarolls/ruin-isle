@@ -160,7 +160,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     engine.hidden(on);
     if (!on) score.apply(true);
   }
-  return { unlock, scene, event, air, hidden, reset, say, loadVoices, hush: () => engine.hush(),
+  return { unlock, scene, event, air, hidden, reset, say, loadVoices, hush: () => engine.hush(), voiced: name => !!voices.get(name),
     get speaking() { return engine.speaking; },
     get state() { return engine.state; },
     music: () => score.music?.state() ?? {}, slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,

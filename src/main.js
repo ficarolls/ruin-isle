@@ -344,12 +344,15 @@ function play(kind) {
     };
   }
   if (kind === 'vigil-open') {
-    // The prologue's opening: the run waits (no tick) while the eye flies; any press or the end of it starts play.
-    captions.say('open1');
-    still = false;                                         // the opening plays at once, out of the first picture
+    // The prologue's opening: the run waits (no tick) while the eye flies. It begins with the player's first press (the
+    // picture stands still until then, as the loading poster), and its first line waits for its voice (the press is
+    // what lets the sound play) a moment at most; a later press skips it.
     const from = { at: rig.camera.position.clone(), to: rig.camera.position.clone().add(rig.camera.getWorldDirection(new rig.camera.position.constructor()).multiplyScalar(30)), lens: rig.camera.fov };
-    scene = { kind, t: 0, long: OPENING.long, bars: true, waits: true,
-      frame: t => openingShot(t, rig, run.hero, run.story.pupil, calm, from) };
+    scene = { kind, t: 0, long: OPENING.long, bars: true, waits: true, spoken: false,
+      frame: t => {
+        if (!scene.spoken && (sound.voiced('open1') || t > 1.2)) { scene.spoken = true; captions.say('open1'); }
+        openingShot(t, rig, run.hero, run.story.pupil, calm, from);
+      } };
   }
   document.body.classList.toggle('scene', !!scene?.bars);
   show();
@@ -762,7 +765,7 @@ export function advance(ms, draw = true) {
   let dt = playing || MOVING.has(flow.state) ? real : 0;
   const walking = flow.state === 'shore' && scene?.kind === 'shore';            // the scene walks the hero itself
   // The opening ends at any press of the player.
-  if (scene?.waits && playing && scene.t > .3 && (input.pending || (() => { const m = input.move(); return m.x || m.z; })())) { input.spend(); endScene(); }
+  if (scene?.waits && playing && scene.t > 1 && input.pending) { input.spend(); endScene(); }
   if ((playing || walking) && run.status !== 'won' && !scene?.waits) {
     pile += real * run.pace;
     while (pile >= DT && (playable(flow) || walking && flow.state === 'shore')) {
@@ -785,7 +788,7 @@ export function advance(ms, draw = true) {
     if (run.freeze) dt = 0;
   }
   if (loading || loadedStage !== run.level) return;
-  if (scene && (playable(flow) || flow.state === 'shore')) {
+  if (scene && (playable(flow) || flow.state === 'shore') && !(scene.waits && !playing)) {
     scene.t += real;
     rig.shot.free = true;
     scene.frame(Math.min(scene.t, scene.long));

@@ -922,8 +922,15 @@ def check_power(browser, url, out):
                 page.evaluate('() => { __pad.connected = true; }')
             advance(0)                      # the HUD takes the device's look in the game's frame
             assert state('level') == 'vigil' and state('hero').get('keeper') is not None, f'{how}: the vigil is no place of the Keeper'
+            # The Dawn's sign (src/app/fires.js): with keys or a pad the fourth fire with its key cap, on touch the Dawn's own
+            # thumb, always there while he owns it, dim (class empty) until full.
             button = page.locator('#power')
-            assert not button.is_visible(), f'{how}: the power shows before the Dawn is full'
+            fire = page.locator('#fires')
+            def full_shown():
+                if touch:
+                    return page.evaluate("() => { const b = document.getElementById('power'); return !b.hidden && !b.inert && !b.classList.contains('empty'); }")
+                return fire.is_visible() and fire.get_attribute('data-dawn') == 'full'
+            assert not full_shown(), f'{how}: the sign shows a full Dawn before it is full'
 
             # An early press is forgotten: no Dawn now, and none later.
             press_power(page, how)
@@ -932,21 +939,20 @@ def check_power(browser, url, out):
             advance(28)
             assert state('hero.move.name') != 'dawn', f'{how}: an early press let the Dawn go'
             assert state('buttons.power') is False, f'{how}: the power stayed pressed'
-            assert not button.is_visible(), f'{how}: an early press showed the power'
+            assert not full_shown(), f'{how}: an early press filled the sign'
 
             # Full: the power shows in the device's own look.
             assert page.evaluate('() => __lab.fillDawn()') == 1, f'{how}: the lab could not fill the Dawn'
             advance(1)
             assert state('hero.keeper') and state('story.charge') == 1, f'{how}: the Dawn is not full'
-            assert button.is_visible() and page.evaluate("() => { const b = document.getElementById('power'); return !b.hidden && !b.inert; }"), \
-                f'{how}: the full Dawn does not show the power'
+            assert full_shown(), f'{how}: the full Dawn does not show on its sign'
             if touch:
                 box = button.bounding_box()
                 assert box and box['width'] >= 44 and box['height'] >= 44, f'touch: the Dawn thumb is too small: {box}'
                 seen = 'thumb'
             else:
-                cap = page.locator(f'#power kbd[data-for="{how}"]')
-                other = page.locator(f'#power kbd[data-for="{"pad" if how == "keys" else "keys"}"]')
+                cap = page.locator(f'#fires .fire[data-fire="dawn"] kbd[data-for="{how}"]')
+                other = page.locator(f'#fires .fire[data-fire="dawn"] kbd[data-for="{"pad" if how == "keys" else "keys"}"]')
                 assert cap.is_visible() and cap.inner_text().strip() == POWER_CAP[how], f'{how}: the power shows no {POWER_CAP[how]}'
                 assert not other.is_visible(), f'{how}: the power shows the other device\'s key'
                 seen = f'cap {POWER_CAP[how]}'
@@ -974,9 +980,9 @@ def check_power(browser, url, out):
             spent = state('story.charge')
             assert spent == 0, f'{how}: the Dawn left charge {spent} when it struck'
             advance(1)
-            assert not button.is_visible(), f'{how}: the power still shows after the Dawn'
+            assert not full_shown(), f'{how}: the sign still shows a full Dawn after it'
             done(page, f'power {how}', seconds=round(time.monotonic() - start, 1),
-                 note=f'early press forgotten; full Dawn shows the {seen}; one press gave the Dawn, charge 0, power hidden')
+                 note=f'early press forgotten; full Dawn shows the {seen}; one press gave the Dawn, charge 0, sign empty again')
 
 
 def release_power(page, how):
