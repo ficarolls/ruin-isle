@@ -59,3 +59,6 @@ Notes
 - vigil-duels f1caaff: two camera fixes approved, then close. story half two: go on f1caaff (Tavi, lines, sacrifice, HUD in scenes, switch, removal of temple).
 - story 641af27: Tavi, lines, first sacrifice, switch in; careful 183-216 s, idle 388 s. Decided: meshopt all models, limit 6.5 MB stays; sacrifice moves to the square's broken south edge, three shots, King's ribs as the light. four-fires must get the decoder with hero/keeper.glb: tell the head.
 - vigil-duels f54979a: closed but for 4.5 (growing shadow of the leap, trembling pebbles), one commit on top; receipt comment 7973760056. Then story restacks from f1caaff onto it.
+- story 4189920: sacrifice shot (b) accepted, (c) one more push; all models packed (first launch 5.97 MB); then restack onto duels' final head and all gates. four-fires has the head.
+- story 8d14cb7 on f54979a: gates of half two running; sacrifice 13 s.
+- vigil-duels CLOSED at e441aa5, PR #52, CI green. story: restack onto it with c2, then live test and close. Then Final Review of origin/main...game/last-keeper-story.
