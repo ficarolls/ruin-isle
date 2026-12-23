@@ -21,6 +21,10 @@ const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash
 
 export const arsenalOn = run => Boolean(levelOf(run).rules.arsenal);
 
+/** How the hero moves here: walk and sprint speed (m/s), ticks to full haste and to full stride. The Keeper has his
+ * own; everywhere else the hero's (tuning.hero). The rules, the bots and the inspector read only this. */
+export const gaitOf = run => arsenalOn(run) && run.tuning.keeper?.gait || run.tuning.hero;
+
 /** The powers and the Dawn charge live in `run.story`; a place that has none yet gets them whole. */
 export function arm(run) {
   run.story.powers ??= Object.fromEntries(POWERS.map(name => [name, true]));

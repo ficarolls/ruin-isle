@@ -38,6 +38,10 @@ const RODS = [['hips', 'chest', .165], ['legL', 'kneeL', .125], ['legR', 'kneeR'
 const ARMS = [['armL', 'elbowL', .12], ['elbowL', 'palmL', .11], ['armR', 'elbowR', .12], ['elbowR', 'palmR', .11]];
 // The sprint's planted foot slides back at 3.54 model heights a second: at that pace the feet do not skate.
 const RUN_STRIDE = 3.54;
+// The Keeper's full run: strides this much longer (legs swing wider) at the same foot speed, so the cadence reads as a
+// run and not as a fast-forwarded walk.
+const KEEPER_STRIDE = .3;
+const LEGS = ['legL', 'legR', 'kneeL', 'kneeR'], unturned = new THREE.Quaternion(), swing = new THREE.Quaternion();
 // How long the blade is in the world, the same as before.
 const SWORD_SIZE = .75;
 // Game phase and clip phase at the dive, ground contact, tumble, feet down and standing.
@@ -722,6 +726,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
+  let stretch = 1, dustIn = 0, dustFoot = 0;
+  const legRest = LEGS.map(name => bones[BONE[name]]).filter(Boolean).map(bone => ({ bone, rest: bone.quaternion.clone() }));
   let hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
@@ -836,6 +842,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       const pace = Math.hypot(h.vx, h.vz), air = h.air > 0;
       run_ = ease(run_, h.state === 'move' ? Math.min(1, pace / 5.5) : 0, 14, dt);
       haste = h.haste;
+      stretch = keeper && h.state === 'move' && !air ? 1 + KEEPER_STRIDE * haste * run_ : 1;
       const roll = h.state === 'dash' && h.roll, flight = h.state === 'dash' && !h.roll;
       lean = roll ? 0 : ease(lean, flight ? .42 : run_ * (.13 + haste * .17), 12, dt);
       hit = Math.max(0, hit - dt);
@@ -895,12 +902,24 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         else if (hit > .05) play('Hit', .04, harmed === 'heavy' ? .8 : harmed === 'medium' ? .95 : 1.5, true);
         else if (landing > 0) play('JumpLand', .05, 1.65, true);
         else if (cheer > 0) play('Cheer', .18);
-        else if (run_ > .12) play('Run', .14, Math.max(.55, pace / (RUN_STRIDE * height)));
+        else if (run_ > .12) play('Run', .14, Math.max(.55, pace / (RUN_STRIDE * stretch * height)));
         else play('Idle', .22);
       }
       state = h.state;
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
       mixer.update(dt);
+      // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
+      if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {
+        dustIn = .11;
+        const foot = bones[BONE[(dustFoot ^= 1) ? 'footL' : 'footR']];
+        if (foot) { foot.getWorldPosition(v1); effects.dust(v1.x, y + .02, v1.z, 2, .9, .3, [.33, .39, .46]); }
+      }
+      // A longer stride: the legs' swing away from their made pose grows with it.
+      if (stretch > 1.001) for (let i = 0; i < legRest.length; i++) {
+        const { bone, rest } = legRest[i];
+        swing.copy(rest).invert().multiply(bone.quaternion);
+        bone.quaternion.copy(rest).multiply(unturned.identity().slerp(swing, stretch));
+      }
       // Back to the shape the model was made with: the cloth springs toward it, then turns the bones again.
       for (const [bone, turn, place] of capeRest) { bone.quaternion.copy(turn); bone.position.copy(place); }
       posed = fallen || held;

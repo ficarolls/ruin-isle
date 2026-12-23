@@ -11,7 +11,7 @@ const HERO = 1.65, EYE = 1.35;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
-  let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
+  let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let portrait = false, place, ground, foot = 0, tall = 1;
@@ -81,7 +81,9 @@ export function createCamera() {
         }
         pitch = ease(pitch, base() + (spread * 13 - foe * 9 + vista * 6) * RAD, .9, dt);
       }
-      const want = (portrait ? place.portrait.length : place.length) + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7);
+      // A stage may open the lens and draw the eye back a little at the full run (place.sprint); never with reduced motion.
+      fast = ease(fast, place.sprint && !calm && h.state === 'move' && !h.air ? h.haste : 0, 3, dt);
+      const want = (portrait ? place.portrait.length : place.length) + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7) + fast * (place.sprint?.back ?? 0);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
@@ -108,7 +110,7 @@ export function createCamera() {
       // The hero stands a little below the middle so that the land ahead has the picture.
       look.copy(pivot);
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6;
-      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10;
+      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + fast * (place.sprint?.lens ?? 0);
       if (place.follow) {
         heroAt.set(x, y, z);
         place.followTarget?.(run, heroAt, target);

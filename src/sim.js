@@ -327,8 +327,8 @@ function moveHero(run, input, events) {
   if (hero.state === 'move' && size) Object.assign(hero, { fx: x / Math.min(1, size), fz: z / Math.min(1, size) });
   if (hero.state === 'strike' || hero.state === 'dash' && hero.roll) hero.haste = 0;
   else if (!hero.air && hero.state === 'move') {
-    const age = Math.round(hero.haste * tuning.hero.haste) + (input.run ? 1 : -1);
-    hero.haste = size ? Math.max(0, Math.min(tuning.hero.haste, age)) / tuning.hero.haste : 0;
+    const gait = arsenal.gaitOf(run), age = Math.round(hero.haste * gait.haste) + (input.run ? 1 : -1);
+    hero.haste = size ? Math.max(0, Math.min(gait.haste, age)) / gait.haste : 0;
   }
   const recovering = hero.state === 'strike' && hero.strikePhase === 'recovery';
   const ready = hero.state === 'move' || recovering;
@@ -357,8 +357,8 @@ function moveHero(run, input, events) {
   } else if (moveOf(hero)?.motion === 'lunge' && hero.strikePhase !== 'recovery') {
     lungeStride(run);
   } else if (hero.state === 'move' || recovering && hero.state === 'strike') {
-    const speed = (tuning.hero.speed + (tuning.hero.sprint - tuning.hero.speed) * hero.haste) * DT * Math.min((hero.ramp + .5) / tuning.hero.ramp, 1);
-    hero.ramp = size ? Math.min(hero.ramp + 1, tuning.hero.ramp) : 0;
+    const gait = arsenal.gaitOf(run), speed = (gait.speed + (gait.sprint - gait.speed) * hero.haste) * DT * Math.min((hero.ramp + .5) / gait.ramp, 1);
+    hero.ramp = size ? Math.min(hero.ramp + 1, gait.ramp) : 0;
     groundOf(run).slide(hero, x * speed, z * speed, tuning.hero.radius, run.gates, run.solids);
   }
   return firstActive;

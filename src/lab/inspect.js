@@ -1,3 +1,4 @@
+import { gaitOf } from '../arsenal.js';
 import { body, clearRay, distance, facingToward, position, rayDisc, touches } from '../enemies.js';
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
@@ -114,7 +115,7 @@ function escape(run, marks, cast) {
           blocked ||= hit && distance(point, intended) > 1e-7;
         }
       } else {
-        const speed = tuning.hero.speed / 60 * Math.min((ramp++ + .5) / tuning.hero.ramp, 1);
+        const gait = gaitOf(run), speed = gait.speed / 60 * Math.min((ramp++ + .5) / gait.ramp, 1);
         ground.slide(point, dir.x * speed, dir.z * speed, radius, gates, solids);
       }
       const hole = ground.hole(point.x, point.z, run);

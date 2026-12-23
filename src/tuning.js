@@ -78,6 +78,8 @@ export const TUNING = {
   },
   // The Keeper of the prologue: times are wind-up, contact and recovery in ticks; freeze is the hit-stop of a blow that lands.
   keeper: {
+    // How the Keeper moves: a man of 2.2 m, mighty and fast; the meadow's hero keeps hero.speed and its kin.
+    gait: { speed: 7, sprint: 11, haste: 8, ramp: 3 },
     slash: { times: [5, 6, 9], damage: 10, reach: 2.6, arc: 140, freeze: 3 },
     whirl: { times: [8, 8, 14], damage: 14, reach: 3.4, freeze: 4 },
     smash: { times: [13, 4, 24], damage: 22, reach: 3, ahead: 1.2, freeze: 7 },

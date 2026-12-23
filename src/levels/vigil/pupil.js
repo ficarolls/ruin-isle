@@ -6,7 +6,8 @@ import { BRIDGE, GUARDIAN, STAIR, ground } from './land.js';
 
 // Where he waits: by a lamp on the rim of the square toward the stair while the crowd fights, at the head of the stair for the King.
 const HIDE = { x: -10.6, z: -7.6 }, STAIR_HEAD = { x: -3.6, z: STAIR.to + .6 }, STAIR_MOUTH = { x: -3.6, z: STAIR.from + 1 };
-const RUN = 6.4 / 60, WALK = 2.2 / 60;
+// He keeps up with his master, whose full run is 11 m/s: a boy's sprint, a little faster when he has fallen behind.
+const RUN = 9.5 / 60, CATCH_UP = 12 / 60, WALK = 2.6 / 60;
 const SQUARE_EDGE = BRIDGE.foot - 4;               // he waits for the Keeper just on the square                 // metres a tick
 // The sacrifice, in ticks of the step `fall` (12 s): he comes to the Keeper, the cloak and the fragment change hands,
 // the push, the fall. The lines are said at these ticks.
@@ -46,7 +47,7 @@ export function followPupil(run, events) {
     // Beside the Keeper, a step ahead and to his left (never between him and the eye behind him), running when he runs.
     const sx = hero.fz, sz = -hero.fx, tx = hero.x + hero.fx * 1.1 + sx * 1.6, tz = hero.z + hero.fz * 1.1 + sz * 1.6;
     const far = Math.hypot(tx - p.x, tz - p.z);
-    if (far > .25 && ground.walk(tx, tz) < -.3) { toward(p, tx, tz, far > 2 ? RUN : WALK); setPose(p, 'run', tick); }
+    if (far > .25 && ground.walk(tx, tz) < -.3) { toward(p, tx, tz, far > 6 ? CATCH_UP : far > 2 ? RUN : WALK); setPose(p, 'run', tick); }
     else { look(p, hero.x + hero.fx * 6, hero.z + hero.fz * 6); setPose(p, 'idle', tick); }
   } else if (step === 'horde' || step === 'colossus') {
     const guardian = run.enemies.find(e => e.type === 'colossus');

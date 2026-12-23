@@ -27,6 +27,8 @@ const onBridge = run => run.stepName === 'bridge' ? smoothstep(BRIDGE.foot - 2, 
 // It starts as on the bridge, where the prologue begins: the rig reads these before it first asks frame().
 export const camera = {
   ...BRIDGE_VIEW, portrait: { ...BRIDGE_VIEW.portrait },
+  // The Keeper's full run: the lens opens 5 degrees and the eye stands .8 m further back.
+  sprint: { lens: 5, back: .8 },
   frame(run, calm = false) {
     const k = onBridge(run);
     this.pitch = SQUARE_VIEW.pitch + (BRIDGE_VIEW.pitch - SQUARE_VIEW.pitch) * k;
