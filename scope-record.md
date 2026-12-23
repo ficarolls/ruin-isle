@@ -15,3 +15,6 @@ Scope record
 - amendment 2026-12-23 (author, first play, 2): the guardian stands in one place, strikes only near, cannot finish him, no way to shoot at it, strange camera, strange feel -> new lane guardian-duel (walks, throws, phases, life bar, pieced body, new eye).
 - amendment 2026-12-23 (author, first play, 3): F is asked for many times on the square; unclear when the power is there or locked -> story: Dawn sign always visible and filling, asks once, rarer and bigger.
 - amendment 2026-12-23 (author, first play, 4): too few combinations, wants different ones -> new lane keeper-combos (hold = second meaning, six finishers, spear throw, longer chain).
+- amendment 2026-12-23 (author, first play, 5): picture quality looks lowered -> new lane vigil-picture (statues, resolution, depth of lit parts).
+- amendment 2026-12-23 (author, first play, 6): King's duel: lives, combinations, dodging, powers not visible; tinny sound at defeat; the ending (cloak, broken sword, fall) not understood; the King moves strangely; no words seen, no meaning -> story-2 (four fires = four lives HUD, life bar, script, opening, sacrifice from Tavi's side, larger captions, sound) and the King as second part of guardian-duel.
+- open for the author: voices for the lines; Russian language in the game.
