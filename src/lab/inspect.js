@@ -5,6 +5,7 @@ import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
 import { directions, REACTION } from './dodge.js';
 import { specOf, warningTimes } from '../shadow.js';
+import * as colossus from '../colossus.js';
 
 const BUSY = 6 * 60;
 // Settle aims within 1e-6 of contact. Leave room for its four passes at a seam.
@@ -15,7 +16,7 @@ const SEPARATION = .12;
 // A walker presses into a body that stands still, for its tell, by about one stride; both may then hold still
 // for a whole tell. A few centimetres of overlap cannot be seen; more than this can.
 const CROWD = .1;
-const shape = ['kind', 'x', 'z', 'fx', 'fz', 'r', 'half', 'length', 'width', 'travel', 'low', 'forced', 'index', 'total', 'due', 'cast', 'enemyId'];
+const shape = ['kind', 'x', 'z', 'fx', 'fz', 'r', 'inner', 'half', 'length', 'width', 'travel', 'low', 'forced', 'index', 'total', 'due', 'cast', 'enemyId', 'block', 'flight'];
 const changing = ['tick', 'stepTick', 'nextId', 'downTick', 'freeze', 'pace', 'hero', 'enemies', 'marks', 'projectiles', 'pickups', 'solids', 'story', 'stats', 'lastImpact', 'gateTick'];
 
 const light = {
@@ -23,8 +24,9 @@ const light = {
   strike: ['recover', 'flinch', 'dead'], recover: ['move', 'tell', 'flinch', 'dead'],
   flinch: ['move', 'tell', 'dead'], dead: []
 };
-const guardian = { wake: ['move', 'tell', 'kneel'], move: ['tell', 'flinch', 'kneel'], tell: ['strike', 'flinch', 'kneel'],
-  strike: ['tired', 'flinch', 'kneel'], tired: ['move', 'tell', 'flinch', 'kneel'], flinch: ['move', 'tell', 'kneel', 'finish'],
+const guardian = { wake: ['move', 'tell', 'kneel'], move: ['tell', 'flinch', 'kneel', 'caught', 'stagger'], tell: ['strike', 'flinch', 'kneel', 'caught', 'stagger'],
+  strike: ['tired', 'stuck', 'flinch', 'kneel', 'caught', 'stagger'], tired: ['move', 'tell', 'flinch', 'kneel', 'caught', 'stagger'],
+  stuck: ['move', 'tell', 'flinch', 'kneel', 'caught', 'stagger'], stagger: ['move', 'tell', 'flinch', 'kneel', 'caught'], caught: ['move', 'kneel'], flinch: ['move', 'tell', 'kneel', 'finish', 'caught', 'stagger'],
   kneel: ['finish'], finish: ['dead'], dead: [] };
 const states = {
   blob: { ...light, sleep: ['move', 'tell', 'flinch', 'dead'] },
@@ -203,6 +205,7 @@ function wallDepth(ground, run, point, radius) {
 
 function canReach(run, enemy) {
   const ground = groundOf(run), { hero, tuning } = run, spec = tuning[enemy.type];
+  if (enemy.type === 'colossus') return hero.state !== 'fallen' && hero.state !== 'held';
   if (enemy.rooted) return distance(enemy, hero) <= spec.range;
   const range = enemy.type === 'shadow' ? spec.leap.far : spec.attacks ? Math.max(...Object.values(spec.attacks).map(a => a.far)) : spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
   const gap = distance(enemy, hero);
@@ -220,7 +223,7 @@ function canReach(run, enemy) {
 
 export function createInspector(run) {
   const faults = [], seen = {};
-  const reported = new Set(), casts = new Map(), hurtCasts = new Map(), busy = new Map(), breaches = new Map();
+  const stones = new Map(), reported = new Set(), casts = new Map(), hurtCasts = new Map(), busy = new Map(), breaches = new Map();
   let tick = run.tick, status = run.status, lastFirst = -Infinity, lastSwing = null;
   let hitsTaken = run.stats.hitsTaken, hearts = run.hero.hearts;
   let statesBefore = new Map(run.enemies.map(e => [e.id, e.state]));
@@ -234,7 +237,7 @@ export function createInspector(run) {
   if (!Number.isFinite(run.seed) || !finite(run.tuning)) fault('place', null, 'Non-finite number in run setup');
 
   function capture(id, enemy, type, move, told, marks, already = false) {
-    const cast = { enemy, type, move, marks: marks.map(mark => ({ ...mark })), struck: new Set(), stones: new Set() };
+    const cast = { enemy, type, move, marks: marks.map(mark => ({ ...mark, ...(mark.from ? { from: { ...mark.from } } : {}), ...(mark.to ? { to: { ...mark.to } } : {}) })), struck: new Set(), stones: new Set() };
     if (already) for (const mark of marks) if (mark.due <= told || mark.due <= run.tick) {
       cast.struck.add(mark.id);
       if (mark.index !== undefined) cast.stones.add(mark.id);
@@ -248,6 +251,13 @@ export function createInspector(run) {
     capture(mark.cast, mark.enemyId, e?.type, e?.move ?? e?.type, mark.due - mark.total, run.marks.filter(m => m.cast === mark.cast), true);
   }
 
+  // The lab can attach to a JSON run in the middle of a stone's flight.
+  for (const p of run.projectiles.filter(p => p.kind === 'block')) {
+    const mark = run.marks.find(m => m.id === p.markId) ?? { id: p.markId, due: p.born + p.flight };
+    stones.set(p.id, { mark, born: p.born, from: { ...p.from }, to: { ...p.to }, flight: p.flight,
+      owner: p.enemyId, ...(p.returning ? { outcome: 'blockReturn' } : {}) });
+  }
+
   function warnings(events, cleared, cancelled) {
     const now = run.tick, owners = new Map();
     for (const event of events) if (event.type === 'tell') {
@@ -255,7 +265,8 @@ export function createInspector(run) {
       if (!marks.length && (cleared || cancelled.has(event.id))) continue;
       const cast = capture(event.cast, event.id, event.enemyType, event.move, now, marks);
       const spec = event.enemyType === 'shadow' ? specOf(run) : run.tuning[event.enemyType], move = spec?.attacks?.[event.move] ?? spec?.[event.move] ?? spec;
-      const totals = event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, run.enemies.find(e => e.id === event.id)?.phase)
+      const enemy = run.enemies.find(e => e.id === event.id), totals = event.enemyType === 'colossus' && enemy ? colossus.warningTimes(run, enemy, event.move, event.guardianPhase)
+        : event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, enemy?.phase)
         : move?.times ?? [move?.tell];
       if (!Number.isSafeInteger(event.cast) || marks.length !== totals.length || marks.some((mark, i) =>
         mark.due !== now + mark.total || mark.total < 1 || mark.total !== totals[i] || mark.enemyId !== event.id)) {
@@ -263,7 +274,8 @@ export function createInspector(run) {
       }
       const live = run.marks.filter(mark => !mark.done && !forced(mark, casts.get(mark.cast) ?? {}));
       if (marks.some(mark => !forced(mark, cast)) && live.some(mark => touches(mark, run.hero, run.tuning.hero.radius)) &&
-        run.status === 'play' && run.hero.state === 'move' && !run.hero.air && !escape(run, live, event.cast)) {
+        run.status === 'play' && run.hero.state === 'move' && !run.hero.air && !(event.enemyType === 'colossus' && enemy
+          ? colossus.escape({ ...run, marks: live.filter(m => m.cast !== event.cast) }, enemy, marks, enemy.to) : escape(run, live, event.cast))) {
         fault('escape', event.id, `No exit after ${REACTION} ticks for ${event.move}`);
       }
     }
@@ -280,6 +292,11 @@ export function createInspector(run) {
     if (owners.size > 1 && [...owners.values()].includes('tusker')) fault('turns', null, 'Tusker reserved a blow with another enemy');
 
     for (const event of events) {
+      if (['blockBreak', 'blockReturn'].includes(event.type)) {
+        for (const cast of casts.values()) if (cast.marks.some(m => m.id === event.markId)) cast.struck.add(event.markId);
+        if (!event.cancelled) count(`colossus:${event.type}`);
+      }
+      if (['blockLand', 'stagger', 'stride', 'shed', 'armLost', 'caught'].includes(event.type) && event.enemyType === 'colossus') count(`colossus:${event.type}`);
       if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
       // A blow the Ward Stone takes is still a blow: it must land where and when its cast said.
       const blow = event.type === 'hurt' || event.type === 'ward';
@@ -355,6 +372,48 @@ export function createInspector(run) {
     }
   }
 
+  function blockFlight(events) {
+    for (const event of events) {
+      if (event.type === 'block') {
+        const cast = [...casts.values()].find(c => c.marks.some(m => m.id === event.markId));
+        const mark = cast?.marks.find(m => m.id === event.markId);
+        if (!mark?.block || run.tick !== mark.due - mark.flight || stones.has(event.blockId)) {
+          fault('warning', event.id, 'Block launched without its fixed warning');
+          continue;
+        }
+        stones.set(event.blockId, { mark, born: run.tick, from: mark.from, to: { x: mark.x, y: mark.y + .8, z: mark.z }, flight: mark.flight, owner: event.id });
+      } else if (['blockBreak', 'blockReturn', 'blockLand'].includes(event.type)) {
+        const stone = stones.get(event.blockId);
+        if (!stone || stone.outcome || stone.mark.id !== event.markId) {
+          fault('warning', event.id, 'Missing or repeated block outcome');
+          continue;
+        }
+        const answer = event.type === 'blockBreak' && !event.cancelled ? 'spearBlock' : event.type === 'blockReturn' ? 'crack' : null;
+        if (answer && !events.some(e => e.type === answer && e.blockId === event.blockId)) {
+          fault('hit', event.id, `${event.type} without its ${answer} contact`);
+        }
+        stone.outcome = event.type;
+        if (event.type === 'blockLand' && run.tick !== stone.mark.due) fault('warning', event.id, 'Block landed at the wrong tick');
+        if (event.type === 'blockReturn') Object.assign(stone, { from: { x: event.x, y: event.y, z: event.z }, to: event.to, born: run.tick, flight: event.flight });
+      } else if (event.type === 'stagger' && event.blockId) {
+        const stone = stones.get(event.blockId);
+        if (!stone || stone.outcome !== 'blockReturn' || stone.staggered || run.tick !== stone.born + stone.flight) fault('warning', event.id, 'Missing or repeated returned-block stagger');
+        else stone.staggered = true;
+      }
+    }
+    for (const p of run.projectiles.filter(p => p.kind === 'block')) {
+      const stone = stones.get(p.id);
+      if (!stone) continue;    // a lab may start during a flight
+      const expected = colossus.blockPoint(stone.from, stone.to, Math.min(1, (run.tick - stone.born) / stone.flight), p.returning ? 0 : p.r);
+      if (Math.hypot(p.x - expected.x, p.y - expected.y, p.z - expected.z) > EPS) fault('mark', stone.owner, 'Block left its fixed arc');
+    }
+    for (const [id, stone] of stones) {
+      if (run.projectiles.some(p => p.id === id)) continue;
+      if (!stone.outcome) fault('warning', stone.owner, 'Block disappeared without an outcome');
+      stones.delete(id);
+    }
+  }
+
   function positions(ground) {
     const { hero, enemies, tuning } = run;
     const bodies = enemies.filter(body);
@@ -376,6 +435,7 @@ export function createInspector(run) {
     if (hero.state !== 'held') check(hero, tuning.hero.radius, 'hero', hero.state === 'dash' ? dashLength(hero, tuning.dash) + PLACE_GRACE : PLACE_GRACE);
     for (let i = 0; i < bodies.length; i++) {
       const e = bodies[i];
+      if (e.type === 'colossus' && !e.rooted && !colossus.inArena(e, e.radius)) fault('place', e.id, 'Guardian outside square');
       check(e, e.radius, e.id, PLACE_GRACE);
       if (ground.hole(e.x, e.z, run) || e.type === 'shadow' && ground.hole(e.x, e.z + e.radius, run)) fault('place', e.id, 'Enemy in a hole');
       for (let j = i + 1; j < bodies.length; j++) {
@@ -407,8 +467,9 @@ export function createInspector(run) {
     const cleared = status === 'down' || run.status === 'down' ||
       events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
     status = run.status;
-    if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'still', 'finish', 'doom'].includes(e.type)).map(e => e.id));
+    if (run.marks.length || casts.size || stones.size || events.length || run.enemies.length > 2) {
+      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'caught', 'stagger', 'still', 'finish', 'doom'].includes(e.type)).map(e => e.id));
+      blockFlight(events);
       warnings(events, cleared, cancelled);
     }
     if (cleared) lastFirst = -Infinity;
@@ -418,6 +479,7 @@ export function createInspector(run) {
     positions(groundOf(run));
     const after = new Map();
     for (const e of run.enemies) {
+      if (e.type === 'colossus' && events.some(event => ['stride', 'tired', 'stuck'].includes(event.type) && event.id === e.id)) busy.delete(e.id);
       const past = statesBefore.get(e.id);
       const king = e.type === 'shadow' && run.level === 'vigil';
       const allowed = king ? kingStates : states[e.type];
@@ -429,7 +491,7 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'finish', 'catch', 'still', 'loom'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }
@@ -445,8 +507,8 @@ export function createInspector(run) {
         if (distance(since.from, e) > 4 * SEPARATION) since.progress = Infinity;
       } else if (e.x !== e.px || e.z !== e.pz) since.progress += distance({ x: e.px, z: e.pz }, run.hero) - distance(e, run.hero);
       if (since.progress > SEPARATION) Object.assign(since, { tick, progress: 0, from: null });
-      else if (tick - since.tick >= BUSY) {
-        if (canReach(run, e)) fault('busy', e.id, `${e.type} made no progress for 6 seconds`);
+      else if (tick - since.tick >= (e.type === 'colossus' ? 120 : BUSY)) {
+        if (canReach(run, e)) fault('busy', e.id, `${e.type} made no progress for ${e.type === 'colossus' ? 2 : 6} seconds`);
         Object.assign(since, { tick, progress: 0, from: null });
       }
     }

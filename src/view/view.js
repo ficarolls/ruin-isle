@@ -197,6 +197,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   function drop(name) {
     if (!stage || stage.name !== name) return;
+    foes.dispose?.();
     scene.remove(stage.group, foes.group, hero.group, hero.world);
     effects.place(null);
     effects.reset();
@@ -218,6 +219,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     costs = [];
     memory = { shadows: 0, textures: 0, buffers: 0 };
     show = false;
+    lateMapsStarted = false;
   }
 
   function clearBodies() { foes.reset(); effects.reset(); hero.reset(); }
@@ -524,6 +526,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     return line;
   })() : null;
   let statsAt = 0;
+  let lateMapsStarted = false;
   function present(run, mix, dt, real, calm, live = false) {
     const camera = rig.camera, scale = Math.max(pace.scale, floorScale());
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
@@ -532,6 +535,17 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
+    if (show && !lateMapsStarted) {
+      lateMapsStarted = true;
+      if (!phone) {
+        const currentFoes = foes;
+        requestAnimationFrame(async () => {
+          if (foes !== currentFoes) return;
+          await currentFoes.upgradeMaps();
+          if (foes === currentFoes) accountMemory();
+        });
+      }
+    }
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
     pixels = Math.sqrt(frame.width * frame.tall / (width * tall));
@@ -735,6 +749,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
           else if (e.enemyType === 'shadow') rig.shake(SHADOW_SHAKE[e.move] * near);
           else if (e.enemyType === 'colossus') rig.shake((e.move === 'sweep' ? .65 : 1) * near);
           break;
+        case 'stride': if (e.enemyType === 'colossus') rig.shake(.2 * near); break;
         case 'felled': rig.shake(.8); break;
         case 'roar': rig.shake(1.1); break;
         case 'kneel': rig.shake(.7); break;

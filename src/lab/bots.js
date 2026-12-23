@@ -9,7 +9,7 @@ import { directions, REACTION } from './dodge.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
-const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel'];
+const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel', 'stuck', 'stagger'];
 
 export function newMemory(seed = 1) {
   return { random: seed >>> 0, calls: 0, noticed: {}, misses: 0, inGap: false, look: 0 };
@@ -59,9 +59,9 @@ function dodge(run, marks, memory, wise = false) {
   const radius = tuning.hero.radius + (sequence ? .16 : .075);
   // Plan around the bodies as well as walls when several blows have to be cleared in succession, and round the King
   // always: a way out past his flank is no way out.
-  const bodies = run.enemies.filter(e => body(e) && (sequence || wise && e.type === 'shadow')).map(e => ({ x: e.x, z: e.z, r: e.radius }));
+  const bodies = run.enemies.filter(e => body(e) && (sequence || wise && ['shadow', 'colossus'].includes(e.type))).map(e => ({ x: e.x, z: e.z, r: e.radius }));
   // Where a travelling blow sets his body down is no place to stand at that moment: his landing shoves a body there.
-  const landings = run.enemies.filter(e => wise && e.type === 'shadow' && e.to && e.state === 'tell')
+  const landings = run.enemies.filter(e => wise && ['shadow', 'colossus'].includes(e.type) && e.to && e.state === 'tell')
     .map(e => ({ x: e.to.x, z: e.to.z, r: e.radius + tuning.hero.radius + .1, t: Math.max(1, e.stateTicks - e.stateTick) }));
   const occupied = bodies.length ? [...solids, ...bodies] : solids;
   const danger = marks.filter(mark => touches(mark, hero, radius));
@@ -138,7 +138,39 @@ function rush(run, enemy, memory, style) {
     if (gap < reach - .1 && pulse) return { ...move, strike: true };
     if (gap < reach + .4) return { x: z + x * .45, z: -x + z * .45 };
   }
-  return { ...move, strike: pulse && gap < reach };
+  // Once a power is taken, the clumsy player falls back to separate taps as the familiar chains change.
+  const changed = style === 'clumsy' && Object.values(run.story.powers ?? {}).some(power => !power);
+  const canStrike = !changed || hero.state === 'move';
+  return { ...move, strike: pulse && gap < reach && canStrike };
+}
+
+/** The first press of a hold, kept until the finisher has been chosen. A spear is released just after that. */
+function heldStrike(run, enemy) {
+  const { hero } = run;
+  const aim = toward(hero, enemy, .01);
+  if (hero.state === 'strike' && hero.press) return { ...aim, hold: hero.press.held < run.tuning.keeper.hold + 1 };
+  return { ...aim, strike: !run.buttons.strike, hold: true };
+}
+
+function guardianAnswer(run, enemy, marks, style) {
+  const { hero, tuning } = run;
+  if (hero.state === 'strike' && hero.press) return heldStrike(run, enemy);
+  if (hero.air || hero.state !== 'move') return null;
+  const stone = marks.find(mark => mark.block);
+  if (!stone) return null;
+  const left = stone.due - run.tick, gap = distance(hero, enemy);
+  // Run under the stone, then meet its descent with the hammer. It needs a foe close at the start of a hold.
+  const near = enemy.radius + tuning.keeper.throw.near;
+  if (style === 'skilled' && distance(stone, enemy) <= 9.5 && left >= 44 && gap < near + (left - 44) * tuning.keeper.gait.sprint / 60) {
+    if (gap > near - .1) return { ...toward(hero, enemy), run: true };
+    if (left > 45) return {};
+    if (hero.haste === 0 && clearRay(run, hero, enemy)) return heldStrike(run, enemy);
+  }
+  // From farther away the spear meets the stone in flight, leaving time to roll if it missed.
+  if (gap > near + .7 && gap < tuning.keeper.throw.range && left >= 53 && left <= 70 && clearRay(run, hero, enemy)) {
+    return heldStrike(run, enemy);
+  }
+  return null;
 }
 
 /**
@@ -170,9 +202,18 @@ function fight(run, enemy, memory, style) {
   const { hero, tuning } = run;
   const careful = style === 'careful' || style === 'skilled';
   const marks = careful || style === 'clumsy' ? marksSeen(run, memory, style) : [];
+  if (enemy.type === 'colossus' && careful) {
+    const answer = guardianAnswer(run, enemy, marks, style);
+    if (answer) return answer;
+  }
   const evade = marks.length && dodge(run, marks, memory, careful);
   if (evade) { memory.holdLeft = 0; return evade; }
-  const held = careful && keeperHold(run, memory);
+  // Stay in the gap until the last of the King's four pillars has struck, even if only one warning is left.
+  if (careful && enemy.type === 'shadow' && marks.some(mark => mark.move === 'pillars')) {
+    memory.holdLeft = 0;
+    return {};
+  }
+  const held = careful && enemy.type !== 'colossus' && keeperHold(run, memory);
   if (held) return held;
   if (!careful) {
     if (style === 'clumsy' && memory.calls % 31 === 0 && draw(memory) < .35) memory.look = 6 + Math.floor(draw(memory) * 12);
@@ -183,9 +224,19 @@ function fight(run, enemy, memory, style) {
     return rush(run, enemy, memory, style);
   }
   const gap = distance(hero, enemy), reach = tuning.sword.reach + enemy.radius + (run.cards.includes('edge') ? tuning.cards.edgeReach : 0);
-  const attack = open.includes(enemy.state) && gap < reach + .15 && clearRay(run, hero, enemy);
-  const approach = marks.some(mark => !mark.low && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
-  // The careful ones strike from their feet: a blow pressed in the last one's recovery would start at once.
+  // At the guardian use the Keeper's own sword range when answering an opening.
+  const attackReach = enemy.type === 'colossus' ? tuning.keeper.slash.reach + enemy.radius : reach;
+  const attack = open.includes(enemy.state) && gap < attackReach + .15 && clearRay(run, hero, enemy);
+  if (enemy.type === 'colossus' && hero.state === 'move' && !hero.air && open.includes(enemy.state) &&
+    gap > enemy.radius + tuning.keeper.throw.near + .7 && gap < tuning.keeper.throw.range && clearRay(run, hero, enemy)) {
+    return heldStrike(run, enemy);
+  }
+  let approach = marks.some(mark => !mark.low && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
+  if (enemy.type === 'colossus' && hero.hit && !clearRay(run, hero, enemy)) {
+    const direct = toward(hero, enemy);
+    approach = { x: (direct.x ?? 0) - (direct.z ?? 0), z: (direct.z ?? 0) + (direct.x ?? 0) };
+  }
+  // A blow pressed in the last one's recovery starts at once.
   if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
   return gap < reach - .48 ? {} : approach;

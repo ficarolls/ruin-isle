@@ -69,14 +69,36 @@ function guardian(move) {
   return { setup(options) {
     const run = createRun({ ...options, level: 'vigil', step: 'colossus' }), [enemy] = run.enemies;
     if (move) {
-      placeHero(run, enemy.x - (move === 'stomp' ? 7.5 : 4), enemy.z);
-      // The first double strike now lands on the square. Begin at the outer edge of its range,
-      // where a real cast has a way out, before the bots close in.
-      if (move === 'stomp') Object.assign(enemy, { state: 'move', stateTick: 0, stateTicks: 0 });
-      enemy.next = move;
+      const spec = run.tuning.colossus[move];
+      placeHero(run, Math.max(3, spec.near + .7), 0);
+      Object.assign(enemy, { x: 0, z: 0, px: 0, pz: 0, fx: 1, fz: 0, rooted: false, state: 'move', stateTick: 0, stateTicks: 0, next: move });
+      if (move === 'charge' || move === 'backhand') run.story.guardian.shed = true;
+      if (move === 'backhand') run.story.guardian.armLost = true;
     }
     return run;
-  }, win: run => run.stepName === 'king', limit: 85 * 60, ...(move ? { seen: [`colossus:${move}`] } : {}) };
+  }, win: move ? (run, events) => events.some(e => e.type === 'strike' && e.enemyType === 'colossus' && e.move === move)
+    : run => run.stepName === 'king' && run.story.guardian.defeated,
+  limit: move ? 30 * 60 : 120 * 60, ...(move ? { seen: [`colossus:${move}`] } : {}) };
+}
+
+/** A fixed incoming block. The drill answers with ordinary inputs, not an injected outcome. */
+function blockDrill(answer) {
+  const fight = guardian('throw');
+  const wins = { roll: 'blockLand', break: 'blockBreak', return: 'stagger' };
+  return { ...fight, answer, limit: 5 * 60, seen: [`colossus:${wins[answer]}`],
+    win: (run, events) => events.some(e => e.type === wins[answer] && !e.cancelled) && (answer !== 'roll' || run.stats.hitsTaken === 0) };
+}
+
+function drillInput(run, answer) {
+  const mark = run.marks.find(m => m.block && !m.done), { hero } = run;
+  if (answer === 'roll') return { z: mark && mark.due - run.tick <= 12 ? 1 : 0, dash: !!mark && mark.due - run.tick <= 12 && !run.hero.dashCooldown && !run.buttons.dash };
+  if (hero.state === 'strike' && hero.press) return { x: -.01, hold: hero.press.held < run.tuning.keeper.hold + 1 };
+  if (!mark || hero.state !== 'move') return {};
+  if (answer === 'return' && hero.x - run.enemies[0].x > 5.1) return { x: -1, run: true };
+  // The press becomes a throw at range, or a crack close to the guardian as the descending stone enters the mark.
+  const left = mark.due - run.tick;
+  if (left === (answer === 'break' ? 55 : 45)) return { x: -.01, strike: true, hold: true };
+  return {};
 }
 
 function shadow(move, standalone = false) {
@@ -117,7 +139,10 @@ export const FIGHTS = {
   }, win: waveClear },
   'story-warden': story('meadow', 'warden', win),
   colossus: guardian(),
-  ...Object.fromEntries(['fist', 'sweep', 'stomp'].map(move => [`colossus-${move}`, guardian(move)])),
+  ...Object.fromEntries(['fist', 'sweep', 'stamp', 'smash', 'throw', 'charge', 'backhand'].map(move => [`colossus-${move}`, guardian(move)])),
+  'colossus-block-roll': blockDrill('roll'),
+  'colossus-block-break': blockDrill('break'),
+  'colossus-block-return': blockDrill('return'),
   'vigil-king': { ...story('vigil', 'king', run => run.story.end === 'won'), shadow: true, limit: 160 * 60 },
   // The duel on the square with the Keeper at the bridge's broken stub: the King must never stand over the void.
   'vigil-king-stub': { setup(options) {
@@ -155,7 +180,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   if (!fight) throw new Error(`Unknown fight ${name}`);
   if (!Object.hasOwn(BOTS, bot)) throw new Error(`Unknown bot ${bot}`);
   const run = fight.setup({ seed, tuning, loadout }), memory = newMemory(seed), inspector = createInspector(run);
-  const player = fight.travel ? travel(bot) : BOTS[bot];
+  const player = fight.answer && ['careful', 'skilled'].includes(bot) ? run => drillInput(run, fight.answer) : fight.travel ? travel(bot) : BOTS[bot];
   let seconds = 0, duel = 0, given = 0, threat = 0, won = false;
   const blows = new Map();                                 // each blow of the Shadow: did it land
   for (let i = 0; i < (fight.limit ?? FIGHT_LIMIT) && run.status !== 'down'; i++) {
@@ -181,7 +206,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       won = true;
       break;
     }
-    if (name.startsWith('vigil-king') && run.story.end) break;
+    if (name.startsWith('vigil-king') && run.story.end || name === 'colossus' && run.stepName === 'king') break;
   }
   return { won, seconds, duel, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
@@ -213,7 +238,8 @@ export function limitsOf(scenario, bot, seed, result) {
   const add = text => limits.push({ scenario, bot, seed, tick: result.tick, text });
   if (fight) {
     if (scenario === 'vigil-king' && (result.duel > 120 || !result.finished)) add(`The King's duel took ${result.duel.toFixed(1)} s from his entrance, or did not finish`);
-    if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 20 || result.seconds > 45)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
+    if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 40 || result.seconds > 70)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
+    if (scenario === 'colossus' && bot === 'clumsy' && result.seconds > 120) add('Clumsy took more than 120 seconds');
     // Against the King one lost duel is no fault: his band is counted over all seeds (tools/fights.mjs).
     if (bot === 'careful' && !result.won && !fight.shadow && !scenario.startsWith('vigil-king')) add('Careful did not win');
     if (bot === 'careful' && fight.crowd && result.taken > 2) {

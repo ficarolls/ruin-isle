@@ -664,7 +664,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const hammerImpactOffset = keeper && arms.hammer ? new THREE.Vector3() : null;
   if (hammerImpactOffset) {
     play('Smash', 0, 0, true);
-    actions.Smash.time = .32 * actions.Smash.getClip().duration;
+    actions.Smash.time = .29 * actions.Smash.getClip().duration;
     mixer.update(0);
     inner.position.y = .012;
     group.updateMatrixWorld(true);
@@ -723,6 +723,58 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       node.quaternion.premultiply(turn3.copy(turn2).invert().multiply(turn1).multiply(turn2));
       node.updateMatrixWorld(true);
     }
+  }
+  // Both hands brace the spear across the Keeper's head in the guardian's catch.
+  const spear = arms.spear, spearRest = spear && [spear.node.position.clone(), spear.node.quaternion.clone()];
+  const braceBones = ['LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg']
+    .map(name => bones['mixamorig' + name]);
+  const braceRest = braceBones.map(b => b?.quaternion.clone());
+  let braced = false;
+  function reachLimb(side, names, goal, pole, weight) {
+    const [upper, lower, palm] = names.map(name => bones['mixamorig' + side + name]);
+    const start = upper.getWorldPosition(new THREE.Vector3()), elbow = lower.getWorldPosition(new THREE.Vector3());
+    const end = palm.getWorldPosition(new THREE.Vector3());
+    const a = start.distanceTo(elbow), b = elbow.distanceTo(end);
+    const line = goal.clone().sub(start), d = THREE.MathUtils.clamp(line.length(), Math.abs(a - b) + .001, a + b - .001);
+    line.normalize();
+    const along = (a * a - b * b + d * d) / (2 * d);
+    const outward = pole.applyQuaternion(group.quaternion);
+    outward.addScaledVector(line, -outward.dot(line)).normalize();
+    const mid = start.clone().addScaledVector(line, along).addScaledVector(outward, Math.sqrt(Math.max(0, a * a - along * along)));
+    const hand = start.clone().addScaledVector(line, d);
+    function aim(bone, old, target) {
+      const inverse = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+      old.applyQuaternion(inverse).normalize();
+      target.applyQuaternion(inverse).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(old, target).multiply(bone.quaternion);
+      bone.quaternion.slerp(q, weight);
+      bone.updateWorldMatrix(true, true);
+    }
+    aim(upper, elbow.sub(start), mid.sub(start));
+    const joint = lower.getWorldPosition(new THREE.Vector3());
+    aim(lower, palm.getWorldPosition(new THREE.Vector3()).sub(joint), hand.sub(joint));
+  }
+  function braceSpear(weight) {
+    group.updateMatrixWorld(true);
+    const head = bones[BONE.head].getWorldPosition(new THREE.Vector3());
+    const across = new THREE.Vector3(1, 0, 0).applyQuaternion(group.quaternion);
+    const front = new THREE.Vector3(0, .27, .32).applyQuaternion(group.quaternion);
+    const center = head.add(front);
+    const arm = ['Arm', 'ForeArm', 'Hand'], leg = ['UpLeg', 'Leg', 'Foot'];
+    // One knee takes the weight under the shield of the spear, the other foot braces in front.
+    reachLimb('Left', leg, group.localToWorld(new THREE.Vector3(.24, .14, -.55)), new THREE.Vector3(0, -1, 1), weight);
+    reachLimb('Right', leg, group.localToWorld(new THREE.Vector3(-.23, .14, .48)), new THREE.Vector3(0, 0, 1), weight);
+    reachLimb('Right', arm, center.clone().addScaledVector(across, -.32), new THREE.Vector3(-1, -.4, 0), weight);
+    reachLimb('Left', arm, center.clone().addScaledVector(across, .32), new THREE.Vector3(1, -.4, 0), weight);
+    const right = bones.mixamorigRightHand.getWorldPosition(new THREE.Vector3());
+    const left = bones.mixamorigLeftHand.getWorldPosition(new THREE.Vector3());
+    const axis = left.clone().sub(right).normalize();
+    const { node } = spear;
+    const target = axis.applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    const wanted = new THREE.Quaternion().setFromUnitVectors(spear.axis, target);
+    node.quaternion.copy(spearRest[1]).slerp(wanted, weight);
+    node.position.copy(spearRest[0]);
+    node.updateMatrixWorld(true);
   }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
@@ -917,6 +969,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
       // The legs as the clip left them, before the last stride stretch (a mixer that samples nothing new keeps them).
       for (const leg of legRest) if (leg.stretched) { leg.bone.quaternion.copy(leg.clip); leg.stretched = false; }
+      if (braced) {
+        braceBones.forEach((bone, i) => bone.quaternion.copy(braceRest[i]));
+        spear.node.position.copy(spearRest[0]); spear.node.quaternion.copy(spearRest[1]);
+      }
       mixer.update(dt);
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {
@@ -971,6 +1027,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
           if (scene || linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
+        if (scene?.brace > 0) { empty = 0; spear.node.visible = true; }
         if (empty > 0) {
           empty -= real;
           const spear = arms.spear;
@@ -1016,6 +1073,11 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       } else {
         const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
         flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
+      }
+      braced = !!(spear && scene?.brace > 0);
+      if (braced) {
+        braceBones.forEach((bone, i) => braceRest[i].copy(bone.quaternion));
+        braceSpear(scene.brace);
       }
       group.updateMatrixWorld(true);
       if (keeper && arms.hammer) {

@@ -876,11 +876,28 @@ export function makeEffects() {
           else if (e.enemyType === 'blob') dust(e.x, y, e.z, 7, 2.4, .35);
           else if (e.enemyType === 'shadow') this.blow(e, y);
           else if (e.enemyType === 'colossus') {
-            const floor = stage.floor(e.x, e.z);
+            const floor = stage.floor?.(e.x, e.z) ?? y;
             dust(e.x, floor, e.z, 26, 7, 1.05, SLATE);
             this.stones(e.x, floor, e.z, 20);
             sparks(e.x, floor + .2, e.z, 12, [.80, .36, 1.9], 6);
           }
+          break;
+        case 'blockLand':
+          dust(e.x, y + .12, e.z, 24, 5.5, .9, SLATE);
+          this.stones(e.x, y, e.z, 18);
+          break;
+        case 'blockBreak':
+          if (e.cancelled) break;
+          for (let i = 0; i < 18; i++) {
+            const a = i * 2.4;
+            bits.add('crumb', e.x, e.y ?? y, e.z, { vx: Math.cos(a) * 4, vy: rand(1, 5), vz: Math.sin(a) * 4,
+              size: rand(.14, .36), life: .95, color: SLATE, fall: 12, spin: a, floor: y });
+          }
+          sparks(e.x, e.y ?? y, e.z, 10, [.8, .36, 1.9], 4);
+          break;
+        case 'block':
+          dust(e.x, y, e.z, 16, 3.2, .7, SLATE);
+          this.stones(e.x, y, e.z, 10);
           break;
         case 'roar': case 'slain':
           dust(e.x, y, e.z, 26, 11, 1.4, SMOKE);

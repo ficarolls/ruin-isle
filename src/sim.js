@@ -1,3 +1,4 @@
+import { safeKeeper as colossusSafeKeeper } from './colossus.js';
 import { STRIDE } from './geometry.js';
 import { groundOf } from './levels/ground.js';
 import { LEVELS, levelOf } from './levels/index.js';
@@ -283,9 +284,11 @@ function releaseSpears(run, events) {
   if (target) Object.assign(hero, facingToward(hero, target));
   // The spear pitches to arrive at the foe's height: a foe that flies says its own `y`.
   const gap = target ? Math.max(1, distance(hero, target)) : spec.range;
-  const aimY = target ? (typeof target.y === 'number' ? target.y : hero.y + 1.2) : from.y;
+  const aimY = target ? (target.spearAimY ?? (typeof target.y === 'number' ? target.y : hero.y + 1.2)) : from.y;
+  // A large target may mark a height on its surface. Aim at that surface, not its centre.
+  const aimGap = target?.spearAimY === undefined ? gap : Math.max(1, gap - target.radius);
   // The spears of one throw share a number: one throw is one landed blow for the Dawn. Plain data, as the run must be.
-  const slope = (aimY - from.y) / gap, move = volley ? 'volley' : 'throw', group = run.nextId;
+  const slope = (aimY - from.y) / aimGap, move = volley ? 'volley' : 'throw', group = run.nextId;
   const ways = volley ? [-spec.spread, 0, spec.spread] : [0];
   for (const turn of ways) {
     const a = radians(turn), fx = hero.fx * Math.cos(a) - hero.fz * Math.sin(a), fz = hero.fx * Math.sin(a) + hero.fz * Math.cos(a);
@@ -321,9 +324,10 @@ function flySpears(run, events) {
       if (typeof e.y === 'number' && Math.abs(heightAt(d) - e.y) > e.radius + .4) continue;
       contacts.push({ d, e });
     }
-    // A thrown block of the guardian (a place's projectile): the spear meets it where its segment comes close.
+    // A place's thrown block: the spear meets it where its segment comes close.
     for (const b of run.projectiles) {
-      if (b.kind !== 'block') continue;
+      if (b.kind !== 'block' || b.returning) continue;
+      if (events.some(ev => ev.blockId === b.id && (ev.type === 'spearBlock' || ev.type === 'crack'))) continue;
       const d = blockContact(p, travel, b);
       if (d !== null && d <= wall) contacts.push({ d, block: b });
     }
@@ -372,7 +376,7 @@ function blockContact(p, travel, b) {
 
 function spearHit(run, p, e, at, amount, stuck, events) {
   const fire = arsenal.burning(run) ? { fire: true } : undefined;
-  const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), y: at.y, move: p.move, fx: p.fx, fz: p.fz, stuck, ...fire };
+  const hit = { type: 'hit', id: e.id, enemyType: e.type, ...at, move: p.move, fx: p.fx, fz: p.fz, stuck, ...fire };
   events.push(hit);
   hit.damage = damage(run, e, amount * (fire ? run.tuning.fire.damage : 1), events, fire);
   hit.killed = !e.hp;
@@ -391,7 +395,7 @@ function spearBurst(run, p, at, events) {
     if (!hittable(e) || p.touched.includes(e.id) || !spec.pierce.includes(e.type) ||
       distance(at, e) > spec.burstReach + e.radius || !clearRay(run, at, e)) continue;
     p.touched.push(e.id);
-    spearHit(run, p, e, { ...at }, spec.burst, false, events);
+    spearHit(run, p, e, { ...position(e), y: at.y }, spec.burst, false, events);
   }
 }
 
@@ -749,9 +753,9 @@ function moveContact(run, firstActive, events) {
     if (move.power) events.push({ type: 'power', name: move.power });
     if (move.name === 'dawn') run.story.charge = 0;
     run.stats.strikes++;
-    // The hammer's crack meets the guardian's thrown blocks under it: the place's script sends them back.
+    // The hammer's crack meets thrown blocks under it: the place's script sends them back.
     if (move.name === 'crack') for (const b of run.projectiles) {
-      if (b.kind === 'block' && (b.y ?? 0) <= move.spec.blocks && touches(mark, b, b.r ?? .9) && clearRay(run, hero, b)) {
+      if (b.kind === 'block' && !b.returning && (b.y ?? 0) <= move.spec.blocks && touches(mark, b, b.r ?? .9) && clearRay(run, hero, b)) {
         events.push({ type: 'crack', blockId: b.id, ...facing(hero), x: b.x, z: b.z });
       }
     }
@@ -788,8 +792,11 @@ function moveContact(run, firstActive, events) {
       }
       continue;
     }
-    landed += (hero.charged ? 0 : 1) + (hit.killed ? 1 : 0);
-    hero.charged = true;
+    // A blow against a closed guard chips the stone but does not fill the Dawn.
+    if (!hit.guarded) {
+      landed += (hero.charged ? 0 : 1) + (hit.killed ? 1 : 0);
+      hero.charged = true;
+    }
     if (!e.hp) continue;
     // The lunge parts the crowd to both sides; other blows throw foes away from where they struck, each its own way.
     const side = Math.sign((e.x - mark.x) * hero.fz - (e.z - mark.z) * hero.fx) || 1;
@@ -890,6 +897,7 @@ function cardContacts(run, events) {
 
 function hurt(run, e, mark, events) {
   const { hero, tuning } = run;
+  if (hero.spared > run.tick) return false;
   if (!mark.forced && (hero.immune || ['held', 'fallen'].includes(hero.state) || hero.state === 'dash' && dashProtected(hero, tuning.dash) ||
     moveOf(hero)?.motion === 'lunge' && hero.strikePhase === 'active' || hero.state === 'strike' && hero.carry || run.status !== 'play')) return false;
   const push = facingToward({ ...mark, ...facing(e) }, hero);
@@ -905,7 +913,8 @@ function hurt(run, e, mark, events) {
     if (rules.hearts) hero.hearts--;
     run.stats.hitsTaken++;
     run.lastHit = { type: e.type, move: e.move ?? e.type };
-    events.push({ type: 'hurt', ...position(hero), ...push, by: e.type, cast: mark.cast, ...(mark.harm ? { harm: mark.harm } : {}) });
+    events.push({ type: 'hurt', ...position(hero), ...push, by: e.type, cast: mark.cast, ...(mark.harm ? { harm: mark.harm } : {}),
+      ...(mark.blockId ? { blockId: mark.blockId, markId: mark.markId } : {}) });
   }
   if (ended) {
     hero.ramp = 0;
@@ -940,6 +949,15 @@ function passBodies(run) {
   separateBodies(run);
   // Back where the lunge put it, still kept on the land and out of walls.
   if (kept) groundOf(run).settle(Object.assign(hero, kept), run.tuning.hero.radius, run.gates, run.solids);
+  // A roll or lunge can pass ordinary foes, but the guardian is a wall of stone.
+  const guardian = run.enemies.find(e => e.type === 'colossus' && body(e));
+  if (guardian && distance(hero, guardian) < guardian.radius + run.tuning.hero.radius) {
+    const radius = run.tuning.hero.radius;
+    const discs = [...run.solids, { ...position(guardian), r: guardian.radius }];
+    groundOf(run).settle(hero, radius, run.gates, discs);
+    if (distance(hero, guardian) < guardian.radius + radius - 1e-6)
+      Object.assign(hero, colossusSafeKeeper(run, guardian, hero));
+  }
 }
 
 function down(run, events) {

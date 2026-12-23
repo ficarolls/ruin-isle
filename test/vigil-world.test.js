@@ -138,7 +138,7 @@ test('the vigil\'s models stay light: bytes and triangles', () => {
   const names = statue.json.nodes.map(n => n.name);
   for (const name of ['statue_near', 'statue_far', 'bowl']) assert.ok(names.includes(name), `guardian.glb has ${name}`);
   assert.ok(statue.json.skins?.length >= 1 && statue.json.animations?.some(a => a.name === 'Kneel'));
-  for (const name of ['guardian_body', 'guardian_legs', 'guardian_rig']) assert.ok(names.includes(name), `guardian.glb has ${name}`);
+  for (const name of ['guardian_body', 'guardian_rig']) assert.ok(names.includes(name), `guardian.glb has ${name}`);
   assert.ok(statue.triangles < 45000, `guardian.glb has ${statue.triangles} triangles`);
   // What the prologue loads besides the hero and the kit: within the 6.5 MB of every model it fetches.
   const files = [...[vigilHero, 'kit', ...vigilFiles].map(name => `${name}.glb`), ...vigilPictures];

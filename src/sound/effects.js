@@ -462,6 +462,10 @@ export const SOUNDS = {
   still: null,
   doom: null, // The last blow's glint speaks.
   kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
+  stride: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1),
+  caught: fixed('tired'), stuck: fixed('stone'), stagger: fixed('tired'),
+  block: fixed('stone'), blockLand: fixed('stone'), blockBreak: fixed('stone'), blockReturn: fixed('stone'),
+  shed: fixed('stone'), armLost: fixed('stone'),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
   step: null, // This marks a level change. Feet are driven by movement.

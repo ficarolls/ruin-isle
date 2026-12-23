@@ -71,7 +71,7 @@ export function createCamera() {
         // at once; the pitch is never pulled.
         const kept = place.keep?.(run);
         let want = 0;
-        if (kept && untouched >= 1.5 && !(shot.on > 0)) {
+        if (kept && untouched >= 1.5 && (!(shot.on > 0) || kept.type === 'colossus' && kept.state === 'wake')) {
           // Measured from where the follow eye stands (behind him along the yaw), not from a short shot's eye.
           const half = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect), back = length * Math.cos(pitch);
           const ex = pivot.x - Math.sin(yaw) * back, ez = pivot.z - Math.cos(yaw) * back;

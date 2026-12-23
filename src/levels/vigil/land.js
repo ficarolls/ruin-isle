@@ -92,7 +92,12 @@ export const FIRE_WALL = {
   court: Array.from({ length: 11 }, (_, i) => ({ x: (i - 5) * STAIR.half / 5, z: STAIR.to + 2, r: .75, name: 'fire', id: 'wall' })),
   square: Array.from({ length: 11 }, (_, i) => ({ x: (i - 5) * STAIR.half / 5, z: STAIR.from - 2.2, r: .75, name: 'fire', id: 'wall' }))
 };
-const solids = run => run?.stepName === 'king' && run.story?.arena ? FIRE_WALL[run.story.arena] : awake(run) ? none : kneeling;
+const solids = run => {
+  if (!awake(run)) return kneeling;
+  const wall = run?.stepName === 'king' && run.story?.arena ? FIRE_WALL[run.story.arena] : none;
+  const arm = run.story?.guardian?.arm;
+  return arm ? [...wall, arm] : wall;
+};
 
 export const ground = { height, walk, hole, colliders, ...makeGround({ walk, colliders }) };
 export { solids };

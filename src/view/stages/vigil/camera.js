@@ -15,7 +15,7 @@ const RAD = Math.PI / 180;
 // The temple stands beyond the court's north edge: its face, wings and towers. The eye never goes inside it.
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null, aim: null };
-const caughtPose = {}, finishShotPose = {};
+const caughtPose = {}, guardianCaughtPose = {}, finishShotPose = {};
 // A conservative sphere around the kneeling and bowing stone rig, including the mantle.
 const finishBounds = new THREE.Sphere(new THREE.Vector3(GUARDIAN.x, GUARDIAN.y + 4.5, GUARDIAN.z), 8.2);
 const fightFoe = run => run.enemies.find(e => e.type === (run.stepName === 'colossus' ? 'colossus' : 'shadow')) ?? null;
@@ -33,9 +33,13 @@ export const camera = {
   still: { hold: 4 },
   // The duels' foe the eye keeps in the picture while the hand rests (src/camera.js): the guardian, the King.
   // Not while a fire is lost and the picture turns to its dying pillar (3.5 s from the loss).
-  keep: run => (run.stepName === 'colossus' || run.stepName === 'king') && !(run.tick - (run.story.lossAt ?? -1e9) < 210) && fightFoe(run)?.state !== 'wake' ? fightFoe(run) : null,
+  keep: run => {
+    const foe = fightFoe(run);
+    if (run.stepName === 'colossus') return foe && !['finish', 'dead'].includes(foe.state) ? foe : null;
+    return run.stepName === 'king' && !(run.tick - (run.story.lossAt ?? -1e9) < 210) && foe?.state !== 'wake' ? foe : null;
+  },
   // He fights when a foe stands within 14 m and is up.
-  fighting: run => run.enemies.some(e => e.hp > 0 && !['dead', 'dying'].includes(e.state) && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < 14),
+  fighting: run => run.enemies.some(e => e.type === 'colossus' && e.state !== 'dead' || e.hp > 0 && !['dead', 'dying'].includes(e.state) && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < 14),
   frame(run, calm = false) {
     // From the bridge's view to the square's in about 1.5 s of play, whatever his pace: it never turns the eye.
     const want = onBridge(run), dt = Math.max(0, Math.min(.1, (run.tick - (frame.at ?? run.tick)) / 60));
@@ -97,21 +101,47 @@ export const camera = {
       lens += ((portrait ? 104 + frame.lossView * 28 : 72 + frame.lossView * 16) - lens) * blend.king;
     }
     if (blend.guardian > .001) {
-      const gap = Math.hypot(GUARDIAN.x - hero.x, GUARDIAN.z - hero.z);
-      const near = 1 - smoothstep(4, 18, gap);
-      const ending = frame.foe?.state === 'finish' || frame.foe?.state === 'kneel';
-      const back = ending ? 5.7 + near * .6 : 5.7 + near * (portrait ? 2.5 : 1.5);
-      const height = .74 + near * .25, tilt = ending ? .25 + near * .28 : .18 + near * (portrait ? .15 : .20);
-      const side = -(portrait ? 1.05 : 2.1) * (1 - near * .65);
-      scratch.set(hero.x - fx * back + fz * side, hero.y + height, hero.z - fz * back - fx * side);
+      const foe = frame.foe ?? GUARDIAN;
+      const gap = Math.hypot(foe.x - hero.x, foe.z - hero.z), near = 1 - smoothstep(3, 12, gap);
+      const behind = -((foe.x - hero.x) * fx + (foe.z - hero.z) * fz);
+      const back = Math.max((portrait ? 8 : 10) + near * (portrait ? 1 : 2), behind + 4);
+      const height = (portrait ? 5.1 : 4.8) + near * .6;
+      // This eye stays behind the Keeper, even when he passes the guardian's feet.
+      scratch.set(hero.x - fx * back, hero.y + height, hero.z - fz * back);
       at.lerp(scratch, blend.guardian);
-      scratch.set(hero.x + fx * 5 + fz * side * .29, hero.y + height + Math.tan(tilt) * (back + 5), hero.z + fz * 5 - fx * side * .29);
+      const lead = Math.min(portrait ? 3 : 6, gap * .35);
+      scratch.set(hero.x + fx * lead, hero.y + (portrait ? 1.65 : 1.9), hero.z + fz * lead);
       to.lerp(scratch, blend.guardian);
-      lens += ((portrait ? 60 : 44) + near * (ending ? (portrait ? 35 : 32) : (portrait ? 21 : 16)) - lens) * blend.guardian;
+      lens += ((portrait ? 68 : 57) - lens) * blend.guardian;
     }
     return lens;
   },
   look(run, at, to, portrait, lens, aspect) {
+    if (run.stepName === 'colossus' && frame.foe) {
+      const foe = frame.foe;
+      // Center the two silhouettes on narrow screens, including when the player's yaw is still north.
+      if (portrait && foe.state === 'wake') {
+        heroDir.set(run.hero.x, run.hero.y + 1.05, run.hero.z).sub(at).normalize();
+        kingDir.set(foe.x, GUARDIAN.y + 4.5, foe.z).sub(at).normalize();
+        const depth = to.distanceTo(at);
+        viewDir.copy(heroDir).add(kingDir).normalize();
+        to.copy(at).addScaledVector(viewDir, depth);
+      }
+      viewDir.copy(to).sub(at).normalize();
+      right.crossVectors(viewDir, vertical).normalize();
+      up.crossVectors(right, viewDir).normalize();
+      let half = fit(heroDir.set(run.hero.x, run.hero.y + 2.3, run.hero.z).sub(at), viewDir, aspect);
+      half = Math.max(half, fit(heroDir.set(run.hero.x, run.hero.y, run.hero.z).sub(at), viewDir, aspect));
+      let giant = 0;
+      for (const x of [-4.1, 4.1]) for (const z of [-4.1, 4.1]) for (const y of [0, 9.3]) {
+        kingDir.set(foe.x + x, land.height(foe.x, foe.z) + y, foe.z + z).sub(at);
+        if (kingDir.dot(viewDir) > 1) giant = Math.max(giant, fit(kingDir, viewDir, aspect));
+      }
+      // In combat a phone can crop the giant's outer shoulder rather than shrinking the Keeper under the thumbs.
+      const cap = portrait && !['wake', 'finish'].includes(foe.state) ? Math.tan(42 * RAD) : Infinity;
+      half = Math.max(half, Math.min(giant, cap));
+      lens = Math.max(lens, Math.min(125, 2 * Math.atan(half * 1.12) / RAD));
+    }
     if (frame.pan > 0) {
       // Aim at the falling head of the light with a picture-only tilt. Keep the walking yaw
       // and the position of the eye unchanged, including while a blow has been reserved.
@@ -173,7 +203,7 @@ export const camera = {
 };
 
 export { finishPose } from './scene.js';
-import { closeCatch, finishPose, setHammerOffset } from './scene.js';
+import { closeCatch, finishPose, setHammerOffset, setCatchRig } from './scene.js';
 
 const OUT_PAST_RAIL = 2.4;   // metres the eye may go out past a court rail in the King's duel
 const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
@@ -188,6 +218,21 @@ export function heroPose(run, hero, mix = 0, rig) {
   setHammerOffset(run, rig?.hammerImpactOffset);
   const finishing = finishPose(run, hero, mix);
   if (finishing) return finishing;
+  const caught = run.enemies.find(e => e.type === 'colossus' && e.state === 'caught');
+  if (caught) {
+    setCatchRig(run, rig);
+    const t = caught.stateTick + mix;
+    const yaw = Math.atan2(caught.x - hero.x, caught.z - hero.z);
+    const recoil = .25 * smoothstep(76, 86, t) * (1 - smoothstep(99, 116, t));
+    Object.assign(guardianCaughtPose, {
+      x: hero.x - Math.sin(yaw) * recoil, z: hero.z - Math.cos(yaw) * recoil, y: hero.y,
+      yaw, clip: 'GetUp',
+      moment: t < 112 ? .90 - .25 * smoothstep(0, 32, t) : .65 + .35 * smoothstep(112, 145, t),
+      brace: smoothstep(32, 62, t) * (1 - smoothstep(107, 125, t)),
+      weapon: 'spear'
+    });
+    return guardianCaughtPose;
+  }
   const king = run.enemies.find(e => e.type === 'shadow' && e.state === 'catch');
   if (!king || run.stepName !== 'king') return null;
   const dx = king.x - hero.x, dz = king.z - hero.z, d = Math.hypot(dx, dz) || 1;
@@ -307,23 +352,46 @@ export function vigilShot(run, rig, hero, real, calm) {
   if (foe?.type === 'colossus') {
     if (foe.state === 'wake' && foe.stateTick >= 168 && !shot.braced) { shot.braced = true; rig.shake?.(.85); }
     if (foe.state === 'wake' && foe.stateTick < 168) shot.braced = false;
-    if (foe.state === 'finish') {
+    if (foe.state === 'wake') {
+      const t = foe.stateTick;
+      const shift = 5 * smoothstep(222, 270, t);
+      // The clear interior of the square gives this low eye a straight view of the bay throughout the rise.
+      shot.at.set(foe.x - (portrait ? 11.5 : 10.5) - shift * .6, 1.9, foe.z + 2.45);
+      shot.to.set(foe.x - shift, 4.5, foe.z);
+      shot.lens = portrait ? 74 : 57;
+      want = smoothstep(0, 20, t) * (1 - smoothstep(218, 270, t));
+      key = 'entrance';
+    } else if (foe.state === 'caught') {
+      const t = foe.stateTick;
+      const dx = hero.x - foe.x, dz = hero.z - foe.z, gap = Math.hypot(dx, dz) || 1;
+      const fx = dx / gap, fz = dz / gap;
+      const mx = hero.x - fx * Math.min(gap * .5, 2), mz = hero.z - fz * Math.min(gap * .5, 2);
+      const side = portrait ? 8.4 : 6.6;
+      // Choose the side toward the square, away from the parapet and the other statues.
+      const sign = mx * fz - mz * fx >= 0 ? 1 : -1;
+      shot.at.set(mx - fz * side * sign + fx * 1.4, hero.y + 1.45, mz + fx * side * sign + fz * 1.4);
+      shot.to.set(mx, hero.y + 2.55, mz);
+      shot.lens = portrait ? 86 : 59;
+      want = smoothstep(10, 27, t) * (1 - smoothstep(122, 145, t));
+      key = 'catch';
+    } else if (foe.state === 'finish') {
       const t = foe.stateTick, pose = finishPose(run, hero, 0, finishShotPose);
       const fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw);
       const brow = pose.brow, from = run.story.guardian.from ?? hero;
       const far = portrait ? smoothstep(8, 16, Math.hypot(brow.x - from.x, brow.z - from.z)) : 0;
       // A long leap in portrait starts with both actors in view, then comes back to the impact eye.
       const pull = far * Math.max(0, Math.hypot(brow.x - pose.x, brow.z - pose.z) - 2);
-      const side = (from.z < GUARDIAN.z ? 1 : -1) * ((portrait ? 10.5 : 8.5) + pull * 1.2);
+      const side = (from.z < foe.z ? 1 : -1) * ((portrait ? 10.5 : 8.5) + pull * 1.2);
       const along = 3.5 - pull * .35;
       shot.at.set(pose.x - fx * along - fz * side, pose.y + 1.45, pose.z - fz * along + fx * side);
       // If the leap comes in from an unusual angle, keep the eye on the square side of the stone.
+      finishBounds.center.set(foe.x, land.height(foe.x, foe.z) + 4.5, foe.z);
       if (finishBounds.containsPoint(shot.at)) {
         const { center, radius } = finishBounds;
         shot.at.x = center.x - Math.sqrt(radius ** 2 - (shot.at.y - center.y) ** 2 - (shot.at.z - center.z) ** 2) - .2;
       }
       shot.to.set((pose.x + brow.x) * .5, (pose.y + 1.25 + brow.y) * .5, (pose.z + brow.z) * .5);
-      shot.lens = (portrait ? 55 : 42) + (portrait ? 22 : 12) * (1 - smoothstep(30, 48, t)) + pull;
+      shot.lens = (portrait ? 61 : 42) + (portrait ? 24 : 12) * (1 - smoothstep(30, 48, t)) + pull;
       want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(62, 92, t));
       key = 'finish';
     }
