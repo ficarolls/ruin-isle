@@ -313,6 +313,12 @@ function update(run, events) {
         if (clubColumns(run, e, events, 4.2)) run.story.shown = true;
       }
     }
+    // A column that came down this tick lies where it fell: he and the hero are pushed out of it at once.
+    if (e && events.some(ev => ev.type === 'thud')) {
+      run.solids = script.level.solids(run);
+      script.level.slide(e, 0, 0, e.radius, run.gates, run.solids, false);
+      if (!run.hero.air) script.level.slide(run.hero, 0, 0, run.tuning.hero.radius, run.gates, run.solids);
+    }
     if (e && e.state === 'awake') {
       // Awake: he kneels, ash falls from him, he knows the hero. The far gate opens to the gorge.
       gate(run, 'far', 'open', events);
