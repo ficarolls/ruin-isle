@@ -15,7 +15,9 @@ export const lasts = line => BASE + PER_WORD * words((typeof line === 'string' ?
  * can be the Keeper before Tavi learns his name and Halden after.
  */
 export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.name ?? who } = {}) {
-  let now = 0, shown = null, until = 0, waiting = [];
+  let now = 0, shown = null, until = 0, waiting = [], mute = null;
+  // A muted line is passed over where it would open; what answers it still comes (Flick's silence, Tavi's answer).
+  const muted = line => !!mute && mute(line);
   const lineOf = what => {
     if (typeof what !== 'string') return what;
     const line = lines[what];
@@ -24,8 +26,10 @@ export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.
   };
 
   function open(line) {
+    while (line && muted(line)) line = line.next ? lineOf(line.next) : null;
     shown = line;
-    until = now + lasts(line);
+    if (line) until = now + lasts(line);
+    else if (waiting.length) open(waiting.shift().line);
   }
   function next() {
     const after = shown?.next;
@@ -56,13 +60,16 @@ export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.
     /** Lines that are not to be said after all (Flick's banter in his silence): gone from the screen and the queue. */
     drop(filter) {
       waiting = waiting.filter(w => !filter(w.line));
-      if (shown && filter(shown)) { shown = null; next(); }
+      if (shown && filter(shown)) open(shown.next ? lineOf(shown.next) : null);
     },
+    /** Lines not to be opened while this holds (null: none); set by the isle's talk for Flick's silence. */
+    set mute(test) { mute = test; },
     /** The important lines on screen or waiting, by name, in order: what a save keeps so a reload says them. */
     pending() {
       const out = [];
-      for (let line = shown; line?.important; line = line.next && lineOf(line.next)) out.push(line.name);
-      for (const w of waiting) if (w.line.important) out.push(w.line.name);
+      const walk = first => { for (let line = first; line; line = line.next && lineOf(line.next)) if (line.important) out.push(line.name); };
+      walk(shown);
+      for (const w of waiting) walk(w.line);
       return out;
     },
     /** How many lines wait behind the one on screen. */

@@ -170,3 +170,19 @@ test('story lines not heard to their end are owed, and said again alone', () => 
   assert.equal(again.tick(0).id, 'm3Tavi');
   assert.equal(again.waiting, 2);
 });
+
+test('after review: every owed line of a waiting exchange is kept; silence passes over Flick and keeps the answer', async () => {
+  const { createCaptions } = await import('../src/app/captions.js');
+  const talk = createTalk();
+  talk.say('spearFell', 0);
+  talk.say('bowlOut', 0);
+  talk.tick(0);
+  assert.deepEqual(talk.owed(), ['spearFell', 'spearHis', 'spearBorrow', 'bowlOut', 'bowlGet', 'bowlWhile']);
+  // Silence begins while Flick and Tavi trade banter: Flick's next is passed over, Tavi's answer still comes.
+  const c = createCaptions();
+  const tavi = { name: 'secret', who: 'tavi', text: 'I didn\'t.', important: false };
+  c.say({ name: 'secret', who: 'flick', text: 'How did you know?', important: false, next: tavi });
+  c.mute = line => line.who === 'flick' && !line.important;
+  c.drop(line => line.who === 'flick' && !line.important);
+  assert.equal(c.line.who, 'tavi');
+});

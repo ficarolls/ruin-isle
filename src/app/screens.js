@@ -168,7 +168,8 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   // The spoken line: the speaker's name in their colour over what they say. It comes in quietly and fades out;
   // the words stay while it fades, so nothing jumps. A screen reader hears each new line once.
   function caption(line) {
-    const name = line?.name ?? '';
+    // A line is new when who says what changes, or his face: an exchange's lines share one name.
+    const name = line ? `${line.who}|${line.speaker}|${line.text}|${line.mood ?? ''}` : '';
     if (name === captionName) return;
     captionName = name;
     toggle(ui.caption, 'on', !!line);

@@ -185,7 +185,7 @@ function send(event) {
     if (flow.state === 'map') requestAnimationFrame(() => openMap(ui, isleOf().map, run));
     if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) still = true;
     // The world fades under a pause and its settings; menu sounds stay.
-    sound.paused(['paused', 'settings'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
+    sound.paused(['paused', 'settings', 'book', 'map'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
   }
   for (const effect of result.effects) {
     switch (effect.type) {
@@ -227,7 +227,7 @@ window.addEventListener('storage', event => {
   adoptSave(readSave(local()));
   show();
 });
-const OVER = new Set(['paused', 'settings', 'credits', 'confirm']);
+const OVER = new Set(['paused', 'settings', 'credits', 'confirm', 'book', 'map']);
 const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'again', 'back', 'resume', 'retry']);
 function help() {
   device = input.device;
@@ -736,7 +736,7 @@ function listenToSteps(moving) {
   sound.air(air);
 }
 
-const QUIET = new Set(['paused', 'choosing', 'settings', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
+const QUIET = new Set(['paused', 'choosing', 'settings', 'credits', 'confirm', 'book', 'map']), MOVING = new Set(['menu', 'shore', 'result']);
 const wantsPicture = () => still && flow.state === 'prologue' ? changed || resized : changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
 
 export function advance(ms, draw = true) {

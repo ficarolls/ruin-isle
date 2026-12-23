@@ -123,8 +123,11 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
     },
     /** After each frame: what shows now, or null. `quiet`: Flick's banter is not said; `memories` done. */
     tick(now, { quiet = false, memories = 0 } = {}) {
+      // Silent, Flick's banter is not said: what waits goes, and what would open next is passed over.
+      const banter = line => line.who === 'flick' && !line.important;
+      captions.mute = quiet ? banter : null;
+      if (quiet) captions.drop(banter);
       sync(now);
-      if (quiet) captions.drop(line => line.who === 'flick' && !line.important);
       return shown(captions.line, memories);
     },
     /** A new place or a reload: nothing waits, nothing shows; with `story`, story lines waiting are kept. */

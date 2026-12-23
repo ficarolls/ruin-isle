@@ -617,7 +617,8 @@ export const SOUNDS = {
   voice: sound(e => (VOICE_OF[e.who] ?? VOICE_OF.flick)(), 2), slap: fixed('slap', 3, 'menu'), page: fixed('page', 2, 'menu'),
   back: fixed('back'), bolt: fixed('thunder0', 3), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
-  cloak: sound(e => e.open ? 'cloakOpen' : 'cloakFold', 2),
+  // The isle's glide opens and folds the cloak (open true or false); the shore's and the meadow's cue is a cloth in the wind.
+  cloak: sound(e => e.open === undefined ? 'cloak' : e.open ? 'cloakOpen' : 'cloakFold', 2),
   part: null, // The isle goes on without a seam: only the picture changes.
   pushed: null, // A lift's push against a wall is felt in the picture.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
@@ -677,7 +678,7 @@ export const SOUNDS = {
   light: fixed('light'), start: fixed('start'), grind: fixed('grind'),
   flash: sound(e => thunderNames[e.variant ?? 0]),
   // The meadow's life (view cues): quiet, and the first to give way.
-  birds: fixed('birds', 0), splash: fixed('splash', 0), cloak: fixed('cloak', 0)
+  birds: fixed('birds', 0), splash: fixed('splash', 0)
 };
 
 // The world's things. A take in turn for what breaks often, so the same sound never comes twice in a row.

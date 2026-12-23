@@ -116,7 +116,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         watch.event(e, run);
         switch (e.type) {
           case 'save': case 'card': case 'hunt': mark(); break;
-          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run) }); break;
+          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run) }); mark(); break;
           case 'down': {
             const id = watch.name(e, run, save.book);
             if (record(save.book, id, run)) cue({ type: 'page' });
@@ -211,7 +211,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       return { part: run.part, fire: run.lit?.length ?? 0, minutes: minutesOf(run), ...(found ? { main_cause: found[0] } : {}) };
     },
     /** The page hides: what waits is written now. */
-    flush() { if (dirty) write(); },
+    // The page hides: what lasts and the lines still owed are written now.
+    flush() { write(); },
     get quiet() { return quiet; },
     get card() { return card; },
     get talk() { return talk; }
