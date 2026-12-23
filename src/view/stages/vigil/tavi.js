@@ -74,10 +74,17 @@ function makeCloth(toon, file) {
   function place(k, w, out) {
     const X = rest[k * 3], Y = rest[k * 3 + 1] - top, Z = rest[k * 3 + 2];
     const rx = -w.fz, rz = w.fx, bx = -w.fx, bz = -w.fz;
-    let y = w.y + w.shoulder + Y * w.long, back = -.02 + Z * w.deep;
+    let y = w.y + w.shoulder + Y * w.long, back = -.02 + Z * w.deep, wide = w.wide;
     const under = w.y + .025 - y;
-    if (under > 0) { y = w.y + .025; back += under * .95; }
-    out.x = w.x + rx * X * w.wide + bx * back; out.y = y; out.z = w.z + rz * X * w.wide + bz * back;
+    if (under > 0 && !w.blow) { y = w.y + .025; back += under * .95; }
+    if (w.blow) {
+      // Falling, the cloth blows up past him and spreads out beside him, its hem fluttering.
+      const v = -Y / 1.6, flutter = Math.sin(w.time * 9 + X * 6 + v * 4) * .08 * v;
+      y += (w.y + w.shoulder - Y * .8 + flutter - y) * w.blow;
+      back += (Z * w.deep * .4 + v * .35 - back) * w.blow;
+      wide *= 1 + .9 * w.blow * Math.min(1, v * 1.6);
+    }
+    out.x = w.x + rx * X * wide + bx * back; out.y = y; out.z = w.z + rz * X * wide + bz * back;
   }
   const a = {}, b = {};
   return {
@@ -120,7 +127,7 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
   const story = {}, boy = { level: 'meadow', stepName: 'grass', tick: 0, hero: body, story, cards: [], tuning: null, enemies: [] };
   const scene = { clip: null, moment: 0 }, light = new THREE.Vector3();
   const keeperWears = { x: 0, y: 0, z: 0, fx: 0, fz: -1, shoulder: 1.6, wide: 1, deep: 1, long: 1 };
-  const tavi = { x: 0, y: 0, z: 0, fx: 0, fz: -1, shoulder: 1.21, wide: .86, deep: .85, long: 1 };
+  const tavi = { x: 0, y: 0, z: 0, fx: 0, fz: -1, shoulder: 1.21, wide: .86, deep: .85, long: 1, blow: 0, time: 0 };
   let last = null;
 
   function poseOf(p, t, clock) {
@@ -173,7 +180,9 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
         cloth.mesh.visible = k > 0;
         if (k > 0) {
           Object.assign(keeperWears, { x: keeper.x, y: keeper.y, z: keeper.z, fx: Math.sin(keeper.yaw), fz: Math.cos(keeper.yaw), shoulder: keeper.shoulder ?? 1.62 });
-          Object.assign(tavi, { x: p.x, y: p.y, z: p.z, fx: p.fx, fz: p.fz });
+          // Falling: the cloth sits at his chest as he lies back in the air, and blows up past him.
+          const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push, SACRIFICE.push + 20, st) : 0;
+          Object.assign(tavi, { x: p.x, y: p.y, z: p.z, fx: p.fx, fz: p.fz, blow: falling, time: frame.time, shoulder: 1.21 - .5 * falling });
           cloth.wear(keeperWears, tavi, k, Math.sin(Math.PI * k));
         }
       } else cloth.mesh.visible = false;

@@ -564,7 +564,9 @@ void main() {
       const s = smoothstep(0, 1, uniforms.uGone.value);
       spin.position.y = lift;
       spin.rotation.set(-.07 * kick, turn, .03 * kick * (cutSlot % 2 ? 1 : -1));
-      spin.scale.set(TALL * (1 - s * .12), TALL * (1 - s * .1), TALL * (1 + s * (state === 'tell' ? .55 : 0)));
+      // Looming over them he stands a tenth taller: from the close eye his claw stays clear of the Keeper's hair.
+      const grow = state === 'loom' ? 1.1 : 1;
+      spin.scale.set(TALL * grow * (1 - s * .12), TALL * grow * (1 - s * .1), TALL * grow * (1 + s * (state === 'tell' ? .55 : 0)));
       uniforms.uDrag.value.set(-drag * 1.4, drag * .35 - lift * .02, 0);
 
       const rage = e.phase > 1 && state !== 'dying' ? state === 'roar' ? smoothstep(.2, .45, k) : state === 'kneel' ? .35 : 1 : 0;

@@ -10,7 +10,7 @@ const RUN = 6.4 / 60, WALK = 2.2 / 60;                 // metres a tick
 // The sacrifice, in ticks of the step `fall` (12 s): he comes to the Keeper, the cloak and the fragment change hands,
 // the push, the fall. The lines are said at these ticks.
 export const SACRIFICE = {
-  come: 150, cloak: 190, given: 280, shard: 300, push: 462, over: 498, stand: 490, turn: 560, claws: 600, long: 720,
+  come: 150, cloak: 190, given: 280, shard: 300, push: 462, over: 498, near: 558, stand: 566, turn: 600, claws: 640, long: 780,
   // The King comes down the stair from `from` and stands over them at `at` (z), by the tick `near`.
   king: { from: -22, at: 11.2, near: 470 },
   lines: [[320, 'take'], [480, 'no']]

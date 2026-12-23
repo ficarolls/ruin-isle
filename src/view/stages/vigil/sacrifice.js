@@ -11,6 +11,8 @@ import { clamp, smoothstep } from '../../../geometry.js';
 import { SACRIFICE as S } from '../../../levels/vigil/pupil.js';
 
 const keeperPose = {};
+// How far Tavi has fallen k ticks after the push (pupil.js says the same).
+const fallY = k => Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .0014;
 const turn = (from, to, k) => {
   let d = (to - from) % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
@@ -34,18 +36,21 @@ export function sacrificePose(run, mix = 0) {
     keeperPose.shoulder = 1.18;
     keeperPose.weapon = t < S.shard ? 'sword' : null;
   } else if (t < S.stand) {
-    // The push: hands out, up from the knee.
-    keeperPose.yaw = turn(toBoy, toUs, .6);
+    // The push: he leans out over the edge after the boy, the open hand he pushed with still out, his face calm.
+    const lean = smoothstep(S.push - 6, S.push + 12, t);
+    keeperPose.z = k.z + (s.edge.z - .45 - k.z) * lean;
+    keeperPose.yaw = toUs;
     keeperPose.clip = 'Lunge';
-    keeperPose.moment = .22 + .16 * smoothstep(S.push - 6, S.push + 14, t);
+    keeperPose.moment = .2 + .17 * lean;
     keeperPose.shoulder = 1.4;
     keeperPose.weapon = null;
   } else {
-    // Up, bare and dark at the edge, his open hand after the boy; then he turns to face the King.
+    // Up, bare and dark at the edge; then he turns to face the King.
     const toKing = king ? Math.atan2(king.x - k.x, king.z - k.z) : Math.PI;
-    keeperPose.yaw = turn(toUs, toKing, smoothstep(S.turn, S.turn + 60, t));
+    keeperPose.z = s.edge.z - .45;
+    keeperPose.yaw = turn(toUs, toKing, smoothstep(S.turn, S.turn + 50, t));
     keeperPose.clip = 'GetUp';
-    keeperPose.moment = .62 + .38 * smoothstep(S.stand, S.stand + 50, t);
+    keeperPose.moment = .9 + .1 * smoothstep(S.stand, S.stand + 30, t);
     keeperPose.shoulder = 1.62;
     keeperPose.weapon = null;
   }
@@ -70,13 +75,21 @@ export function sacrificeShot(run, rig) {
     shot.at.set((k.x + p.x) / 2 + .15, 1.05, e.z + (portrait ? 3.6 : 2.6) - g * .3);
     shot.to.set((k.x + p.x) / 2, 1.2 + g * .15, k.z - .2);
     shot.lens = portrait ? 56 : 40;
+  } else if (t < S.near) {
+    // (c1) Close, just below and outside the edge, falling with him: the boy large in the lower third, face and hand up,
+    // the red cloth blowing up past him; right above, the Keeper leaning out with his open hand, the King only dark
+    // and fire behind his back.
+    shot.at.set(p.x + .5, p.y - 1.5, p.z + 2.6);
+    shot.to.set((p.x + k.x) / 2, p.y + 1.6 + (1.8 - p.y) * .55, (p.z + e.z) / 2 - .4);
+    shot.lens = portrait ? 62 : 48;
   } else {
-    // (c) From below in the open air: the boy falls toward us; above, on the edge, the small figure, the King over him.
-    const f = clamp((t - S.push) / (S.long - S.push), 0, 1);
-    // Far enough out that the line of sight clears the broken stub: the Keeper stands above its edge.
-    shot.at.set(6.5, -3.4 - f * .8, e.z + 8 + f * 1.2);
-    shot.to.set(k.x * .5, 1.0, k.z + .2);
-    shot.lens = (portrait ? 58 : 42) + f * 6;
+    // (c2) The eye keeps falling, more slowly than he does: the lone figure gets small by distance, stands, turns to
+    // the King, the claws close, the fire goes out. Looking up from below and outside the edge, at the night.
+    const f = clamp((t - S.near) / (S.long - S.near), 0, 1), start = fallY(S.near - S.push);
+    const y = start - 1.5 - f * 9;
+    shot.at.set(k.x * .4 + .3, y, e.z + 2.2 + (1.5 - y) * .32);
+    shot.to.set(k.x * .6, 1.6, e.z - .6);
+    shot.lens = (portrait ? 50 : 36) - f * 4;                 // narrow: the figure and the night, no guardian beside it
   }
   shot.on = 1;
   shot.free = true;

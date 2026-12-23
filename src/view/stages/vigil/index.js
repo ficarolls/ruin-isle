@@ -317,13 +317,16 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   group.add(storm.group);
 
   // Which guardians are near enough for the full shape, and whether the one that wakes still kneels.
-  let laid = '', woke = null;
+  let laid = '', woke = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
-  function placeStatues(at, up) {
+  function placeStatues(at, up, all = false) {
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
-    if (up === woke && at.distanceToSquared(laidAt) < 1) return;
+    if (up === woke && at.distanceToSquared(laidAt) < 1 && all === allNear) return;
     laidAt.copy(at);
-    const { near: close, far: distant } = layStatues(statues, at, up, guardianIndex), key = close.join() + (up ? '+' : '-');
+    allNear = all;
+    // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
+    const split = layStatues(statues, at, up, guardianIndex), close = all ? [...split.near, ...split.far] : split.near, distant = all ? [] : split.far;
+    const key = close.join() + (up ? '+' : '-') + (all ? '!' : '');
     if (key === laid) return;
     laid = key;
     woke = up;
@@ -388,7 +391,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       lastRun = run;
       tavi.update(run, frame, sacrificePose(run, frame.mix ?? 1));
       eye.copy(frame.camera.position);
-      placeStatues(eye, awake(run));
+      placeStatues(eye, awake(run), run.stepName === 'fall');
       fightCracks.update(run);
       crackKing.value = run.stepName === 'king' || run.stepName === 'fall' ? 1 : 0;
       bridge.update(run, frame.mix ?? 1);
@@ -455,7 +458,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       flare = Math.max(0, flare - dt / 1.6);
       for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, 1 + flare * 2);
       if (moved) fires.changed();
-      storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus');
+      storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus', run.stepName === 'fall');
       // The nearest fires light the stone round the hero: distances once, then an insertion sort by hand (no garbage).
       const hx = run.hero.x, hz = run.hero.z;
       for (let i = 0; i < sources.length; i++) away[i] = (sources[i].x - hx) ** 2 + (sources[i].z - hz) ** 2;
