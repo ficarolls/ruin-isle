@@ -488,7 +488,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         f.mesh.visible = !!spot;
         if (!spot) return;
         f.mesh.position.set(spot.x, land.height(spot.x, spot.z), spot.z);
-        f.uniforms.uPower.value = 1.6 + .5 * Math.sin(frame.time * 7.3 + i * 1.9) * Math.sin(frame.time * 2.9 + i);
+        // An eye behind the curtain sees through it: a flame near the eye fades, so the red never fills the picture.
+        const near = THREE.MathUtils.smoothstep(Math.hypot(eye.x - spot.x, eye.z - spot.z), 1.5, 5);
+        f.uniforms.uPower.value = (1.6 + .5 * Math.sin(frame.time * 7.3 + i * 1.9) * Math.sin(frame.time * 2.9 + i)) * near;
       });
       if (arena && frame.dt > 0 && Math.random() < frame.dt * 10) {
         const spot = FIRE_WALL[arena][Math.floor(Math.random() * FIRE_WALL[arena].length)];

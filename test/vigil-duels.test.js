@@ -706,7 +706,7 @@ test('all four dying pillars enter the landscape and portrait frame in four real
 });
 
 
-test('the portrait follow eye stays inside the north and west court rails and keeps both bodies in view', () => {
+test('the portrait follow eye stays off the temple, may go out over the west rail, and keeps both bodies in view', () => {
   for (const [x, z, kx, kz] of [[0, -61.9, 0, -55], [-12.4, -56, -6, -56]]) {
     const run = make('king'), hero = run.hero, king = foe(run);
     Object.assign(hero, { x, y: COURT.y, z, fx: kx - x, fz: kz - z });
@@ -714,7 +714,8 @@ test('the portrait follow eye stays inside the north and west court rails and ke
     const rig = createCamera();
     rig.place(vigilCamera, ground.height); rig.resize(390, 844); rig.reset(hero);
     for (let i = 0; i < 240; i++) rig.update(run, x, COURT.y, z, 1 / 120, true);
-    assert.ok(ground.walk(rig.camera.position.x, rig.camera.position.z) <= 0);
+    // Past the west rail there is only air, and the eye may go there in the King's duel; never into the temple.
+    assert.ok(rig.camera.position.z > COURT.north - .3);
     for (const p of [new THREE.Vector3(x, COURT.y, z), new THREE.Vector3(x, COURT.y + 2, z), new THREE.Vector3(kx, COURT.y + 3, kz)]) {
       assert.ok(p.clone().applyMatrix4(rig.camera.matrixWorldInverse).z < 0);
       assert.ok(p.project(rig.camera).toArray().every(v => Math.abs(v) < 1));
@@ -1266,4 +1267,32 @@ test('no blow of the King goes through a court bowl, and he does not queue a cru
   for (let i = 0; i < 90; i++) assert.ok(!step(through, i < 30 ? { x: 1, z: 0 } : {}).some(e => e.type === 'hurt'), `hurt through the bowl at tick ${through.tick}`);
   const short = setup([8.3, -61.4], [11.6, -57], 'recover');
   for (let i = 0; i < 60; i++) assert.ok(!step(short).some(e => e.type === 'tell' && e.move === 'crush'), 'a crush that cannot reach');
+});
+
+test('along the court rails the eye goes out over the air: it stays low and keeps the Keeper and the King in the picture', () => {
+  // [from, to, the King's side]: the east, west and south rails, the King on the inner side of the Keeper.
+  const walks = [[[12.4, -52.2], [12.4, -59.6], [-4, 0]], [[-12.4, -52.2], [-12.4, -59.6], [4, 0]],
+    [[6.2, -51.7], [12.2, -51.7], [0, -4]], [[-6.2, -51.7], [-12.2, -51.7], [0, -4]]];
+  for (const [w, h] of [[1280, 720], [390, 844]]) for (const [from, to, side] of walks) {
+    const run = make('king'), king = foe(run), where = `${w}x${h} from ${from} to ${to}`;
+    Object.assign(run.story, { wakeAt: run.tick, arena: 'court', side: 'court' });
+    const rig = createCamera();
+    rig.place(vigilCamera, ground.height); rig.body(2.2); rig.resize(w, h);
+    for (let i = 0; i <= 240; i++) {
+      const k = Math.min(1, i / 180), x = from[0] + (to[0] - from[0]) * k, z = from[1] + (to[1] - from[1]) * k, y = ground.height(x, z);
+      Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, fx: side[0] / 4, fz: side[1] / 4 });
+      Object.assign(king, { x: x + side[0], z: z + side[1], state: 'move', stateTick: 0 });
+      if (i === 0) rig.reset(run.hero);
+      vigilCamera.frame(run);
+      rig.update(run, x, y, z, 1 / 60, true);
+      if (i < 60) continue;
+      const eye = rig.camera.position;
+      assert.ok(eye.y - y < 4, `the eye ${(eye.y - y).toFixed(2)} m over the Keeper, ${where}, step ${i}`);
+      rig.camera.updateMatrixWorld();
+      for (const p of [new THREE.Vector3(x, y + 1.3, z), new THREE.Vector3(king.x, y + 2, king.z)]) {
+        const q = p.project(rig.camera);
+        assert.ok(Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && q.z < 1, `a body out of the picture, ${where}, step ${i}`);
+      }
+    }
+  }
 });

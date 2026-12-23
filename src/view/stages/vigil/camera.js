@@ -65,7 +65,14 @@ export const camera = {
   follow(run, yaw, at, to, portrait, lens, hero, blend) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     if (blend.king > .001) {
-      const back = portrait ? 9 : 6.3;
+      // Out past a court rail the eye goes only a little way over the air, at its own height, not so far that the
+      // mountain's flank fills the foreground.
+      let back = portrait ? 9 : 6.3;
+      if (hero.z <= COURT.south) for (let k = .3; k < back; k += .3) {
+        const px = hero.x - fx * k, pz = hero.z - fz * k;
+        if (pz < COURT.north) break;                       // the temple: the rig's clip keeps the eye off it
+        if (land.walk(px, pz) > 0) { back = Math.min(back, k + OUT_PAST_RAIL); break; }
+      }
       scratch.set(hero.x - fx * back, hero.y + 2.5, hero.z - fz * back);
       at.lerp(scratch, blend.king);
       scratch.set(hero.x + fx * 5, hero.y + 2.4 + frame.lossView * (portrait ? 5 : 2), hero.z + fz * 5);
@@ -116,11 +123,13 @@ export const camera = {
   },
   // The eye stays inside the balustrade: beyond it there is only the drop to the clouds.
   // The bowls and door posts of the court are walls to it too, so it climbs and swings away from them as from a rail.
-  room(x, z, dx, dz, far) {
-    const margin = inCourtFurniture(x, COURT.y, z, .3) ? 0 : .3;
+  // In the King's duel on the court the eye may go out past the east, west and south rails, over the air: from its
+  // height it sees over a rail, and only the temple's face, the door posts and the bowls stop it there.
+  room(x, z, dx, dz, far, run) {
+    const margin = inCourtFurniture(x, COURT.y, z, .3) ? 0 : .3, open = run?.stepName === 'king' && z <= COURT.south;
     for (let s = .3; s < far; s += .3) {
       const px = x + dx * s, pz = z + dz * s;
-      if (land.walk(px, pz) > 0 || inCourtFurniture(px, COURT.y, pz, margin)) return s;
+      if (inCourtFurniture(px, COURT.y, pz, margin) || (open ? pz < COURT.north : land.walk(px, pz) > 0)) return s;
     }
     return far;
   },
@@ -143,6 +152,7 @@ export const camera = {
 export { finishPose } from './scene.js';
 import { closeCatch, finishPose, setHammerOffset } from './scene.js';
 
+const OUT_PAST_RAIL = 2.4;   // metres the eye may go out past a court rail in the King's duel
 const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
 function inCourtFurniture(x, y, z, margin) {
   if (y > COURT.y + DOOR.tall || z > COURT.south + 1) return false;

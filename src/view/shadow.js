@@ -100,18 +100,20 @@ function makeFlames() {
   geometry.instanceCount = FLAMES.length;
   const lean = { value: new THREE.Vector3() };
   const mesh = effect(geometry, { uLean: lean }, /* glsl */`
-attribute vec4 aAt; attribute float aSeed; uniform vec3 uLean; varying vec2 vUv; varying float vSeed;
+attribute vec4 aAt; attribute float aSeed; uniform vec3 uLean; varying vec2 vUv; varying float vSeed, vNear;
 void main() {
   vUv = uv; vSeed = aSeed;
   vec3 e = cameraPosition - aAt.xyz, side = normalize(vec3(e.z, 0., -e.x));
+  // A flame close to the eye would fill the picture: it fades out under 2.5 m, full again from 5 m.
+  vNear = smoothstep(2.5, 5., length(e));
   vec3 p = aAt.xyz + side * (uv.x - .5) * aAt.w + vec3(0., (uv.y * 1.9 - .22) * aAt.w, 0.) + uLean * uv.y * uv.y * aAt.w + normalize(e) * .16;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`, /* glsl */`
-varying vec2 vUv; varying float vSeed;
+varying vec2 vUv; varying float vSeed, vNear;
 void main() {
   float shape = tongue(vUv, vSeed, uTime * (2.2 + vSeed));
-  if (shape < .02) discard;
-  gl_FragColor = fire(shape, vUv.y, 1.);
+  if (shape < .02 || vNear < .01) discard;
+  gl_FragColor = fire(shape, vUv.y, 1.) * vNear;
 }`, 5);
   return { mesh, at, lean: lean.value };
 }
