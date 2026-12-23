@@ -23,6 +23,8 @@ const started = Date.now();
 for (const set of sets) {
   const run = createRun({ level: level.name, seed });
   run.part = part;
+  // The road is about what breaks and falls: the story's own gates stand open for it.
+  for (const c of level.colliders) if (c.gate) run.gates[c.gate] = 'open';
   restore(run, set);
   const { missing } = roadHolds(run, data.road, data.bounds);
   if (missing.length) {

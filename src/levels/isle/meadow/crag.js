@@ -52,18 +52,20 @@ const round = (s, from, to, r, y0, y1, n = 14) => Array.from({ length: n + 1 }, 
   return [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, mix(y0, y1, i / n)];
 });
 const [LOW, SOUTH, WEST] = STACKS;
+// Where a ramp meets a stack's top it runs on into it, so an outline pulled in at a corner leaves no gap.
+const into = (s, a, y) => [s.x + Math.cos(a) * s.r * .55, s.z + Math.sin(a) * s.r * .55, y];
 export const RAMPS = [
   // Round the low stack from the ledge, past its south side, to its top on the south-west.
-  ramp(round(LOW, -.3, 2.25, 7.15, FLOOR, LOW.top)),
+  ramp([...round(LOW, -.3, 2.25, 7.15, FLOOR, LOW.top), into(LOW, 2.25, LOW.top)]),
   // From the grotto's way off the ledge, under the cleft between the low stack and the high one, at the sea.
   ramp([[-24.8, -23.8, FLOOR], [-26.4, -25.6, 1.5], [-29.6, -27.6, 1.35], [-33.4, -28.6, 1.2], [-37.4, -30.2, 1.2]], .85),
   // The step over the crack from the low stack's top, then round the south stack's east, south and west to its top.
-  ramp(round(SOUTH, -.75, 3.35, 6.6, LOW.top, SOUTH.top, 16)),
+  ramp([into(LOW, 2.6, LOW.top), ...round(SOUTH, -.75, 3.35, 6.6, LOW.top, SOUTH.top, 16), into(SOUTH, 3.35, SOUTH.top)]),
   // The bridge of rock from the south stack's top over the sea to the west stack, then round its south, west, north.
-  ramp([[-48.2, -13.6, SOUTH.top], [-50.8, -16.4, SOUTH.top], [-52.6, -18.8, SOUTH.top]], 1),
-  ramp(round(WEST, 1.12, 4.85, 6.3, SOUTH.top, WEST.top, 16)),
+  ramp([into(SOUTH, 3.75, SOUTH.top), [-48.2, -13.6, SOUTH.top], [-50.8, -16.4, SOUTH.top], [-52.6, -18.8, SOUTH.top]], 1),
+  ramp([...round(WEST, 1.12, 4.85, 6.3, SOUTH.top, WEST.top, 16), into(WEST, 4.85, WEST.top)]),
   // Off the west stack's north-east onto the high stack's west face, round its north to its top in the east.
-  ramp(round(HIGH, 2.9, 5.95, 8.15, WEST.top, HIGH.top, 18))
+  ramp([into(WEST, 5.6, WEST.top), ...round(HIGH, 2.9, 5.95, 8.15, WEST.top, HIGH.top, 18), into(HIGH, 5.95, HIGH.top)])
 ];
 
 /** How far (x, z) is from a ramp's line, and its height there. */
