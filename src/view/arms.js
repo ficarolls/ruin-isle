@@ -26,7 +26,8 @@ export function blowPhase(blows, move, f, rising = f < move.times[0]) {
     const rise = blows.PlungeRise;
     return { clip: 'PlungeRise', at: rise.end * Math.min(1, Math.max(0, f) / Math.max(1, windup - 1)) };
   }
-  const clip = BLOW_CLIPS[move.name], b = blows[clip];
+  // A body without this blow's timing (the Keeper's model playing young Halden's counter) takes a plain one.
+  const clip = BLOW_CLIPS[move.name] ?? 'Slash', b = blows[clip] ?? { hit: .45, done: .55, end: .9 };
   if (move.motion === 'plunge') f = Math.max(f, windup);
   if (f < windup) {
     const x = Math.max(0, f) / windup;

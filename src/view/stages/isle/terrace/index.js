@@ -7,6 +7,7 @@ import { mood as meadow } from '../../meadow/mood.js';
 /** The memory's light: warm, golden, soft, the air itself gold. */
 export const MEMORY = {
   ...meadow,
+  cut: true,
   sun: [-.4, .55, -.7],
   sunlight: [1.6, 1.15, .62], skylight: [.62, .48, .32], bounce: [.5, .38, .24], side: [.5, .4, .3],
   horizonAway: [1.05, .74, .42], horizonSun: [1.5, 1.05, .55], middleAway: [.85, .58, .34], middleSun: [1.2, .86, .5], skyTop: [.42, .30, .2],

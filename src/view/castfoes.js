@@ -33,7 +33,7 @@ const BURN_ALBEDO = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08, .05, .04
 export const FOES = {
   blot: { file: 'blot', tall: .8, walk: 'Hop', rest: 'Idle', moves: { bite: 'Bite', slam: 'Slam' } },
   slasher: { file: 'slasher', tall: 1.9, walk: 'Walk', rest: 'Idle', moves: { slash: 'Slash', bash: 'Bash' } },
-  orrin: { file: 'orrin', tall: 1.8, walk: 'Idle', rest: 'Idle', moves: { teach: 'Teach' } },
+  orrin: { file: 'orrin', tall: 1.8, walk: 'Idle', rest: 'Idle', moves: { teach: 'Teach' }, moods: { welcome: 'Welcome', laugh: 'Laugh' } },
   tusk: { file: 'tusker', tall: 1.6, glow: GLOW_VIOLET, walk: 'Walk', fast: 'Run', rest: 'Idle', moves: { gore: 'Gore', charge: 'Charge' } },
   watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true, moves: {
     fist: 'Fist', sweep: 'Sweep', stones: 'Stones', club: 'ClubLeft', smash: 'ClubRight', charge: 'Charge', quake: 'Sweep'
@@ -83,7 +83,7 @@ export function makeModelFoe(name, gltf) {
     action.time = Math.max(0, Math.min(.9999, share)) * c.duration;
     mixer.update(0);
   };
-  let walk = 0;
+  let walk = 0, moodT = 0, moodFrom = null;
   return {
     group, materials, uniforms,
     reset() { walk = 0; uniforms.uSick.value = 1; },
@@ -111,6 +111,9 @@ export function makeModelFoe(name, gltf) {
         case 'fall': return pose('Thrown', Math.min(1, k));
         case 'dead': return pose('Death', Math.min(1, k * 1.4));
         default: {
+          // A mood the rules give him outside his blows (Orrin's welcome, his laugh): its clip runs once, then rests.
+          const mood = e.mood && info.moods?.[e.mood];
+          if (mood && clips[mood]) { moodT = e.moodAt === moodFrom ? moodT + dt : 0; moodFrom = e.moodAt; return pose(mood, Math.min(.999, moodT / clips[mood].duration)); }
           // Walking: the walk's clip runs with the ground covered, not with time, so feet do not slide.
           const speed = Math.hypot(e.x - (e.px ?? e.x), e.z - (e.pz ?? e.z)) * 60;
           walk = (walk + speed * dt / (info.tall * 1.1)) % 1;

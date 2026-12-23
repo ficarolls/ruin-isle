@@ -217,6 +217,8 @@ void main() {
       const view = byName[part];
       // A part with its own full picture builds it; the others get the grid over their plain shapes.
       if (view?.load) return { part, own: await view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, slice) };
+      // A part that draws itself whole in its build (the terrace, the sleeping Hearth) has nothing to stream.
+      if (!view?.grid) return { part };
       const texture = await fetchGrid(part, renderer);
       renderer.initTexture(texture);                     // uploaded now, not on the frame that first shows it
       return { part, texture };

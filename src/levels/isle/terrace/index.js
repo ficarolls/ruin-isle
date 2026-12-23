@@ -55,6 +55,9 @@ export const terrace = {
       run.story = story();
       run.story.phase = 'lesson';
       doors.addEnemy(run, 'orrin', { ...ORRIN, y: TERRACE.y }, 'move', events);
+      // He opens his arms to his pupil first (a picture's mood: castfoes.js plays it while he walks).
+      const orrin = run.enemies.find(e => e.type === 'orrin');
+      if (orrin) Object.assign(orrin, { mood: 'welcome', moodAt: run.tick });
       events.push({ type: 'say', line: 'm1Meet', always: true });
     },
     update(run, events) {
@@ -66,10 +69,20 @@ export const terrace = {
         if (e.type === 'hurt' && !s.missed) { s.missed = true; events.push({ type: 'say', line: 'm1Again', always: true }); }
         if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1 && !s.missed) events.push({ type: 'say', line: 'm1Again', always: true });
       }
+      const orrin = run.enemies.find(e => e.type === 'orrin');
+      // Nor does Orrin: a counter that lands only shows that it would.
+      if (orrin && orrin.maxHp) orrin.hp = orrin.maxHp;
+      if (orrin?.mood === 'welcome' && run.tick - orrin.moodAt > 100) orrin.mood = null;
       if (s.phase === 'lesson' && s.met >= ENOUGH) {
         s.phase = 'done';
         s.after = 0;
         events.push({ type: 'say', line: 'm1There', always: true });
+        if (orrin) Object.assign(orrin, { mood: 'laugh', moodAt: run.tick });
+      }
+      // The lesson learned, he laughs and swings no more.
+      if (s.phase === 'done' && orrin && orrin.state !== 'move') {
+        Object.assign(orrin, { state: 'move', stateTick: 0 });
+        run.marks = run.marks.filter(m => m.enemyId !== orrin.id);
       }
       if (s.phase === 'done' && ++s.after >= AFTER) return finish(run, events, false);
       s.held = run.buttons?.powerHeld || run.buttons?.strike ? s.held + 1 : 0;
