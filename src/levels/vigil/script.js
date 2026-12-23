@@ -41,8 +41,8 @@ function spots(run, count) {
   return out;
 }
 
-function startWave(run, index, events) {
-  const { story, tuning } = run, size = tuning.vigil.waves[index - 1], count = size.husk + size.soldier;
+function startWave(run, index, events, standing = 0) {
+  const { story, tuning } = run, size = tuning.vigil.waves[index - 1], count = Math.max(0, size.husk - standing) + size.soldier;
   Object.assign(story, { wave: index, waveAt: null, waveEnd: run.tick + tuning.vigil.wave });
   // The Dawn is full for the last wave, whatever the shades took before.
   if (index === tuning.vigil.waves.length) story.charge = 1;
@@ -51,7 +51,7 @@ function startWave(run, index, events) {
   const soldiers = new Set(Array.from({ length: size.soldier }, (_, i) => Math.floor((i + .25) * outer / size.soldier)));
   points.forEach((point, i) => addEnemy(run, soldiers.has(i) ? 'soldier' : 'husk', point, 'spawn', events));
   events.push({ type: 'horde', index, count });
-  // The first shades: what the King wants. The second wave: the Keeper is not afraid. The last: the Dawn is full.
+  // The second wave: the Keeper is not afraid. The last: the Dawn is full. (The first shades' line is on the bridge.)
   if (index > 1) say(run, events, index === 2 ? 'more' : 'dawn');
 }
 
@@ -287,13 +287,13 @@ function update(run, events) {
   const { tuning, stepName, stepTick, hero } = run, spec = tuning.vigil;
   // The first live tick of the night: Tavi runs up with the news.
   if (stepName === 'bridge' && stepTick === 1) say(run, events, 'awake');
-  followPupil(run, events);
   if (stepName === 'bridge' && stepTick === spec.first.at) firstShades(run, events);
   if (stepName === 'bridge') {
-    // On the square with the first shades gone, or when the bridge has waited long enough, the crowd comes.
-    if (distance(hero, SQUARE) < SQUARE.r - spec.enter && !crowd(run).some(e => e.hp) && stepTick > spec.first.at || stepTick >= spec.bridge) {
+    // On the square, or when the bridge has waited long enough, the crowd comes; first shades still standing are part
+    // of its first wave.
+    if (distance(hero, SQUARE) < SQUARE.r - spec.enter && stepTick > spec.first.at || stepTick >= spec.bridge) {
       changeStep(run, 'horde', events);
-      startWave(run, 1, events);
+      startWave(run, 1, events, crowd(run).filter(e => e.hp).length);
     }
   } else if (stepName === 'horde') horde(run, events);
   else if (stepName === 'colossus') guardianFight(run, events);
@@ -301,6 +301,8 @@ function update(run, events) {
   else if (stepName === 'fall') {
     for (const [at, line] of SACRIFICE.lines) if (stepTick === at) say(run, events, line);
   }
+  // Tavi follows what the night did this tick.
+  followPupil(run, events);
   if (stepName === 'fall' && stepTick >= spec.passage && run.status === 'play') {
     run.status = 'won';
     events.push({ type: 'won' });

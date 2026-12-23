@@ -41,7 +41,7 @@ if (vAt.z > ${(BRIDGE.foot - 2).toFixed(2)} && abs(vAt.x) < ${(LANTERN.x + 2).to
     vec3 to = vec3(float(s) * ${LANTERN.x.toFixed(2)}, 1.0, lz) - vAt; float far = length(to);
     float fallen = step(uBridge.x, lz) * step(lz, uBridge.y - .01);
     float reach = max(1. - far / 5.5, 0.) * step(lz, ${BRIDGE.south.toFixed(1)}) * step(${LANTERN.first.toFixed(3)} - .1, lz) * (1. - fallen);
-    lamp += vec3(1.7, .82, .34) * reach * reach * clamp((dot(n, to / max(far, .01)) + .4) / 1.4, 0., 1.);
+    lamp += vec3(1.7, .82, .34) * uFires * reach * reach * clamp((dot(n, to / max(far, .01)) + .4) / 1.4, 0., 1.);
   }
 }
 // The temple's own fire: the door and the two braziers always warm the court and the face round them.
@@ -49,7 +49,7 @@ for (int t = 0; t < 3; t++) {
   vec3 to = (t == 0 ? vec3(${BRAZIERS[0].x.toFixed(2)}, ${(COURT.y + 3).toFixed(1)}, ${BRAZIERS[0].z.toFixed(2)}) : t == 1 ? vec3(${DOOR.x.toFixed(1)}, ${(COURT.y + 3).toFixed(1)}, ${(DOOR.z + .6).toFixed(2)})
     : vec3(${BRAZIERS[1].x.toFixed(2)}, ${(COURT.y + 3).toFixed(1)}, ${BRAZIERS[1].z.toFixed(2)})) - vAt;
   float far = length(to), reach = max(1. - far / 15., 0.);
-  lamp += vec3(1.5, .7, .26) * (t == 1 ? uDoorLight : 1.) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
+  lamp += vec3(1.5, .7, .26) * uFires * (t == 1 ? uDoorLight : 1.) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
 }
 outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`;
 // Where a blow from the ground is coming the stone cracks and the cracks glow (four at a time, set by the fights).
@@ -91,7 +91,7 @@ if (wetness > .01) {
       if (lz < ${LANTERN.first.toFixed(3)} - .1 || lz > ${BRIDGE.south.toFixed(1)} || (lz >= uBridge.x && lz < uBridge.y - .01)) continue;
       vec3 toM = normalize(vec3(float(s) * ${LANTERN.x.toFixed(2)}, 2. * vAt.y - .95, lz) - cameraPosition), dd = toP - toM;
       float lat = dot(dd, across), ver = dd.y;
-      shine += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - ver * ver * 260.);
+      shine += vec3(1.5, .78, .32) * uFires * exp(-lat * lat * 9000. - ver * ver * 260.);
     }
   }
   // The temple's own fires on the court: the braziers and the door.
@@ -100,14 +100,14 @@ if (wetness > .01) {
       : vec3(${BRAZIERS[1].x.toFixed(2)}, ${(COURT.y + 2.6).toFixed(1)}, ${BRAZIERS[1].z.toFixed(2)});
     vec3 toM = normalize(vec3(L.x, 2. * vAt.y - L.y, L.z) - cameraPosition), dd = toP - toM;
     float lat = dot(dd, across), ver = dd.y;
-    shine += vec3(2., .95, .38) * (t == 1 ? uDoorLight : 1.) * exp(-lat * lat * 5000. - ver * ver * 160.);
+    shine += vec3(2., .95, .38) * uFires * (t == 1 ? uDoorLight : 1.) * exp(-lat * lat * 5000. - ver * ver * 160.);
   }
   vec3 moonDown = vec3(${MOON.x.toFixed(4)}, ${(-MOON.y).toFixed(4)}, ${MOON.z.toFixed(4)}), md = toP - moonDown;
   float ml = dot(md, across);
   shine += vec3(.32, .36, .55) * exp(-ml * ml * 900. - md.y * md.y * 40.);
   outgoingLight += shine * wetness * (.4 + .6 * pow(1. - max(dot(n, -toP), 0.), 2.));
 }`;
-const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight;\n`, after: LAMP };
+const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight, uFires;\n`, after: LAMP };
 // The square's lanterns stand every sixth stone of its parapet (64 round): each lays a warm pool on the wet stone round
 // it, the rim bright and the middle, where the fight is, quiet.
 const POOLS = /* glsl */`
@@ -124,15 +124,15 @@ if (sr < ${(SQUARE.r + 1).toFixed(1)} && vAt.y < 1.) {
     if (abs(la - 3.14159) < .31 || la < .38 || la > 5.9 || abs(la - 1.5708) < .2) continue;
     vec3 L = vec3(sin(la) * ${(SQUARE.r + .55).toFixed(2)}, .9, -cos(la) * ${(SQUARE.r + .55).toFixed(2)});
     float far = length(L - vAt), reach = max(1. - far / 6.5, 0.);
-    outgoingLight += (diffuseColor.rgb + .04) * vec3(1.5, .72, .3) * reach * reach * uPools;
+    outgoingLight += (diffuseColor.rgb + .04) * vec3(1.5, .72, .3) * reach * reach * uFires;
     // And its streak on the wet stone, as the bridge's lanterns have.
     vec3 toM = normalize(vec3(L.x, 2. * vAt.y - L.y, L.z) - cameraPosition), dd = toP - toM;
     float lat = dot(dd, across);
-    outgoingLight += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - dd.y * dd.y * 260.) * smoothstep(.86, .97, n.y) * .7 * uPools;
+    outgoingLight += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - dd.y * dd.y * 260.) * smoothstep(.86, .97, n.y) * .7 * uFires;
   }
   outgoingLight *= mix(.86, 1., smoothstep(3., 10., sr));
 }`;
-const FLOOR = { head: LIT.head + 'uniform vec4 uCracks[4]; uniform float uCrackKing, uPools;\n', after: LAMP + POOLS + WET + CRACKS };
+const FLOOR = { head: LIT.head + 'uniform vec4 uCracks[4]; uniform float uCrackKing;\n', after: LAMP + POOLS + WET + CRACKS };
 const BRIDGE_LOOK = { head: LIT.head, after: LAMP + WET };
 // The temple is the pale thing on the dark: moonlight washes its face from above, the court's fire warms it from below.
 const TEMPLE = `
@@ -156,14 +156,14 @@ export async function build(kit, { vigil: file, guardian: statueFile, hero: tavi
   const scene = { dark: 0, ribs: 0 };
   const tavi = await makeTavi(kit, { hero: taviFile, cloak: cloakFile }, (x, z) => land.walk(x, z) <= .6 ? land.height(x, z) : null, breathe);
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
-  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 } };
+  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 }, uFires: { value: 1 } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
   const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 };
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
-  const carve = { value: 1 }, pools = { value: 1 };
+  const carve = { value: 1 };
   // Walls and the sides of steps are the pale cut stone of the temple; only what faces up is the calm dark floor.
   const WALLS = 'diffuseColor.rgb *= mix(1.55, 1., smoothstep(.55, .9, n.y));';
-  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing, uPools: pools } });
+  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
   const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: lamps });
   const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
@@ -476,13 +476,13 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);
       // The sacrifice: every fire out, temple and windows dark; one warm light, the fire in the King's ribs.
       sacrificeLight(run, scene);
-      carve.value = pools.value = scene.dark ? 0 : 1;
+      carve.value = lamps.uFires.value = scene.dark ? 0 : 1;
       if (scene.dark) {
         for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].set(0, -999, 0, 0);
         lamps.uDoorLight.value = 0;
         halo.uniforms.uPower.value = 0;
         for (let i = 0; i < life.length; i++) set(i, 0);
-        if (moved) fires.changed();
+        if (moved) fires.changed();     // the first dark frame only: after it every fire already stands at 0
         if (king) kit.shared.uFire.value.set(king.x, land.height(king.x, king.z) + 3.4, king.z, scene.ribs);
       }
     }

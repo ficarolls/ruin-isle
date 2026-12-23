@@ -78,6 +78,8 @@ export function createMetrics(game) {
     frame(now, draws, started, ended, run) {
       if (!run) { frames.rest(); return; }
       if (run.level !== level || run.stepName !== step) {
+        // The fight's end and the next step come in one tick: read how it ended before the summary goes.
+        if (level === run.level) fight = game.duel?.(fightBox) ?? fight;
         finish('next');
         level = run.level;
         step = run.stepName;

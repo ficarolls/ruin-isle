@@ -69,7 +69,8 @@ export function sacrificeShot(run, rig) {
     // (a) Wide over the void, from the south-west: the broken edge, the two of them, the stair and the King behind.
     const g = smoothstep(0, S.come, t);
     shot.at.set(-5.5 + g * .8, 2.6 + g * .3, e.z + (portrait ? 12 : 9));
-    shot.to.set(0, 2.6, (k.z + king.z) / 2);
+    // A tall screen keeps the two of them in its narrow width: it looks toward them, the King above.
+    shot.to.set(portrait ? k.x * .6 : 0, 2.6, portrait ? k.z - 2.5 : (k.z + king.z) / 2);
     shot.lens = portrait ? 62 : 46;
   } else if (t < S.push) {
     // (b) Close, outside the edge at the boy's eye: both faces; the King's dark shape fills the picture behind them.
@@ -94,7 +95,8 @@ export function sacrificeShot(run, rig) {
     // Out of the falling shot without a jump: the first half second carries the eye from where it fell.
     if (from < 1) tmp.lerp(last, 1 - from);
     shot.at.copy(tmp);
-    shot.to.set(k.x * .8, 1.6, kz - 1.2);
+    // A tall screen looks a little higher: the underside of the stub stays out of its lower half.
+    shot.to.set(k.x * .8, portrait ? 2.6 : 1.6, kz - 1.2);
     shot.lens = 38;
   }
   if (t < S.near) last.copy(shot.at);

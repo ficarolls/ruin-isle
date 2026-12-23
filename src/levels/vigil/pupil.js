@@ -44,7 +44,9 @@ export function followPupil(run, events) {
     else { look(p, hero.x + hero.fx * 6, hero.z + hero.fz * 6); setPose(p, 'idle', tick); }
   } else if (step === 'horde' || step === 'colossus') {
     const guardian = run.enemies.find(e => e.type === 'colossus');
-    if (!toward(p, HIDE.x, HIDE.z, RUN)) setPose(p, 'run', tick);
+    // Off the bridge along its middle first, then across the square: never over the void.
+    const onBridge = p.z > BRIDGE.foot - 1.5, tx = onBridge ? Math.max(-2.5, Math.min(2.5, p.x)) : HIDE.x, tz = onBridge ? BRIDGE.foot - 2.5 : HIDE.z;
+    if (!toward(p, tx, tz, RUN) || onBridge) setPose(p, 'run', tick);
     else if (guardian?.state === 'wake' && guardian.stateTick < 170) { look(p, GUARDIAN.x, GUARDIAN.z); setPose(p, 'point', tick); }
     else if (cheer) setPose(p, 'cheer', tick);
     else if (duck) setPose(p, 'duck', tick);
@@ -74,6 +76,8 @@ export const sacrifice = {
     const keeper = { x: .55, z: edge.z - 1.3 }, boy = { x: -.5, z: edge.z - 1.05 };
     story.sacrifice = { edge, keeper, boy };
     Object.assign(hero, { x: keeper.x, z: keeper.z, px: keeper.x, pz: keeper.z, y: 0, py: 0, vx: 0, vy: 0, vz: 0, air: 0, fx: -1, fz: 0, state: 'move', stateTick: 0 });
+    // Held from this very tick: the scene poses him, the player's presses wait.
+    hero.still = hero.locked = run.tick + 2;
     // Tavi comes running from the square.
     Object.assign(story.pupil, { x: -4.2, z: edge.z - 9, y: 0, fx: 0, fz: 1, cloak: false, shard: false });
     // The King, alive in both ends, comes down the stair behind them, looming.

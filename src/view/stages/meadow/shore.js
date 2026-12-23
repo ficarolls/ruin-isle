@@ -65,7 +65,7 @@ export function makeShore({ toon }, file, look = makeLook()) {
   const hand = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3(), far = new THREE.Vector3();
   const at = geometry.attributes.position.array;
   const lc = Math.cos(CLOAK.turn), ls = Math.sin(CLOAK.turn), restTo = new THREE.Vector3();
-  let posedAt = -1, posedTime = -1;
+  let posedAt = -1, posedTime = -1, posedTurn = 0;
 
   // Three shapes of the same cloth, blended by the scene: lying wet in the foam, hanging from his fist, worn.
   function pose(t, time, h) {
@@ -150,7 +150,8 @@ export function makeShore({ toon }, file, look = makeLook()) {
         cloak.visible = true;
         hand.set(h.x + h.fx * .3 - h.fz * .2, y + .9, h.z + h.fz * .3 + h.fx * .2);
         // The cloth moves only when the scene or the foam's clock does: a still callback costs nothing.
-        if (k !== posedAt || !calm && time !== posedTime) { pose(k, calm ? 0 : time, h); posedAt = k; posedTime = time; }
+        const turned = h.fx * 7 + h.fz;
+        if (k !== posedAt || turned !== posedTurn || !calm && time !== posedTime) { pose(k, calm ? 0 : time, h); posedAt = k; posedTime = time; posedTurn = turned; }
       } else {
         plainLook(look);
         cloak.visible = false;

@@ -222,7 +222,8 @@ let heldShown = false;
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
   // A held scene of the prologue (the guardian's waking, the finish, the catch, the sacrifice): the HUD steps aside.
-  const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick || rig.shot.on > .5);
+  const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick
+    || run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'wake'));
   if (held !== heldShown) { heldShown = held; document.body.classList.toggle('held', held); }
   if (ui.hearts.hidden !== hideHearts) ui.hearts.hidden = hideHearts;
   const key = `${h.hearts}/${h.maxHearts}`;
@@ -487,7 +488,7 @@ function startRun(effect) {
   bossFill = bossChip = undefined;
   taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
   lessons = !effect.checkpoint && (!effect.step || effect.step === 'grass');
-  if (run.teach || lessons && run.level === 'meadow') teacher.newGame();
+  if (run.teach || lessons && run.level === 'meadow' || isPrologue(run.level) && !effect.step && !effect.checkpoint) teacher.newGame();
   owned();
   scene = null;
   document.body.classList.remove('scene');

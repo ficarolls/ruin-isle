@@ -5,7 +5,7 @@ import { mood } from './mood.js';
 export const dawn = {
   ...mood,
   sun: [.80, .15, -.22],
-  sunlight: [1.55, .98, .74], skylight: [.44, .40, .58], bounce: [.46, .34, .38], side: [.62, .40, .70],
+  sunlight: [1.38, .98, .84], skylight: [.44, .40, .58], bounce: [.46, .34, .38], side: [.62, .40, .70],
   horizonAway: [.98, .66, .74], horizonSun: [1.42, .86, .50], middleAway: [.62, .58, .82], middleSun: [1.02, .78, .70], skyTop: [.26, .30, .62],
   haloColor: [1, .58, .36], aureoleColor: [1, .70, .52],
   airDensity: [.0066, 1.25, .92, 1],

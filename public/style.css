@@ -110,7 +110,7 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 /* While the Dawn's key cap shows, the line stands above it. */
 body:not([data-device="touch"]):has(#hud:not([hidden]) #power:not([hidden])) #caption { bottom: calc(var(--bottom) + 108px); }
 /* With a boss bar the line sits right on it, under the hero's feet; a lesson gives way and waits, the Dawn stands above. */
-body:not([data-device="touch"]):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 42px); }
+body:not([data-device="touch"]):not(.held):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 42px); }
 body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #hint { visibility: hidden; }
 body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { visibility: hidden; }
 /* A scene's bars: the line sits low, over the lower bar. */

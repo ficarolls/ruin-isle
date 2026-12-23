@@ -142,7 +142,7 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
   // The temple far away. Its own material: it must read as a shape in the air, its lights burn through.
   const temple = take('temple', stone({ moss: .5, tint: 0xfff0dc }));
   temple.castShadow = temple.receiveShadow = false;
-  const LIVE = new THREE.Color(0xfff0dc), DEAD = new THREE.Color(0x8890a8), deadTint = LIVE.clone();
+  const LIVE = new THREE.Color(0xfff0dc), DEAD = new THREE.Color(0x5c6278), deadTint = LIVE.clone();
   const hill = new THREE.Group();
   hill.add(temple);
   const lamps = [0, 1, 2].map(i => {

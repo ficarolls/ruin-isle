@@ -125,10 +125,10 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
   const body = { x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, fx: 0, fz: -1, vx: 0, vy: 0, vz: 0, air: 0, state: 'move', stateTick: 0,
     haste: 0, roll: false, immune: 0, floored: 0, strikeIndex: 0, strikePhase: 'windup', dashCooldown: 0, move: null, leap: false };
   const story = {}, boy = { level: 'meadow', stepName: 'grass', tick: 0, hero: body, story, cards: [], tuning: null, enemies: [] };
-  const scene = { clip: null, moment: 0 }, light = new THREE.Vector3();
+  const scene = { clip: null, moment: 0 }, light = new THREE.Vector3(), fireWas = new THREE.Vector4();
   const keeperWears = { x: 0, y: 0, z: 0, fx: 0, fz: -1, shoulder: 1.6, wide: 1, deep: 1, long: 1 };
   const tavi = { x: 0, y: 0, z: 0, fx: 0, fz: -1, shoulder: 1.21, wide: .86, deep: .85, long: 1, blow: 0, time: 0 };
-  let last = null;
+  let last = null, woreAt = -1;
 
   function poseOf(p, t, clock) {
     switch (p.pose) {
@@ -164,7 +164,10 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       Object.assign(body, { x: p.x, z: p.z, y: p.y, px: p.x, pz: p.z, py: p.y, fx: p.fx, fz: p.fz });
       look.sword = p.shard ? 'broken' : 'none';
       const t = run.tick - p.since;
+      // The fire light is the Keeper's (and in the sacrifice the King's): the boy's view must not change it.
+      fireWas.copy(kit.shared.uFire.value);
       hero.update(boy, p.x, p.y, p.z, frame.dt, frame.real, 1, poseOf(p, t, frame.time));
+      kit.shared.uFire.value.copy(fireWas);
       if (hand) { hand.getWorldPosition(fist); lantern.position.set(fist.x, fist.y - .2, fist.z); lantern.rotation.y = Math.atan2(p.fx, p.fz); }
       // The lantern lights him and the stone round him; it goes down with him into the clouds.
       core.getWorldPosition(light);
@@ -179,11 +182,14 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
         const k = smoothstep(SACRIFICE.cloak, SACRIFICE.given, st);
         cloth.mesh.visible = k > 0;
         if (k > 0) {
-          Object.assign(keeperWears, { x: keeper.x, y: keeper.y, z: keeper.z, fx: Math.sin(keeper.yaw), fz: Math.cos(keeper.yaw), shoulder: keeper.shoulder ?? 1.62 });
+          // On one knee his cloak lies folded on the stone, not hanging straight: shorter from his shoulders.
+          Object.assign(keeperWears, { x: keeper.x, y: keeper.y, z: keeper.z, fx: Math.sin(keeper.yaw), fz: Math.cos(keeper.yaw), shoulder: keeper.shoulder ?? 1.62, long: (keeper.shoulder ?? 1.62) < 1.3 ? .7 : 1 });
           // Falling: the cloth sits at his chest as he lies back in the air, and blows up past him.
           const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push, SACRIFICE.push + 20, st) : 0;
           Object.assign(tavi, { x: p.x, y: p.y, z: p.z, fx: p.fx, fz: p.fz, blow: falling, time: frame.time, shoulder: 1.21 - .5 * falling });
-          cloth.wear(keeperWears, tavi, k, Math.sin(Math.PI * k));
+          // The cloth moves only when the scene does: a still callback costs nothing.
+          const key = st + falling * 1e4 + frame.time * (falling > 0 ? 1 : 0);
+          if (key !== woreAt) { woreAt = key; cloth.wear(keeperWears, tavi, k, Math.sin(Math.PI * k)); }
         }
       } else cloth.mesh.visible = false;
     }
