@@ -200,6 +200,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     if (name === captionName) return;
     captionName = name;
     toggle(ui.caption, 'on', !!line);
+    attr(ui.caption, 'data-line', name);
     if (!line) return;
     attr(ui.caption, 'data-who', line.who);
     text(ui['caption-who'], line.speaker);

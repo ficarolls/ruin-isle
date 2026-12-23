@@ -19,7 +19,7 @@ import { makeHero } from '../src/view/hero.js';
 import { stone, shared, toon } from '../src/view/light.js';
 import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
-import { makeColossus, WAKE_SWAP } from '../src/view/colossus.js';
+import { makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
 import { makeFoes } from '../src/view/foes.js';
 import { makeEffects } from '../src/view/effects.js';
 import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, ground } from '../src/levels/vigil/land.js';
@@ -376,6 +376,23 @@ test('starting on the guardian step wakes exactly one guardian', () => {
   assert.equal(run.story.guardian.awake, true);
 });
 
+test('the wake speaks Tavi’s line once from either the guardian start or the horde', () => {
+  for (const from of ['colossus', 'horde']) {
+    const run = make(from);
+    if (from === 'horde') {
+      run.story.wave = run.tuning.vigil.waves.length;
+      run.story.waveAt = run.tick;
+    }
+    const spoken = [];
+    for (let i = 0; i < run.tuning.colossus.wake + 10; i++) {
+      for (const event of step(run)) if (event.type === 'say' && event.line === 'moving') spoken.push(foe(run).stateTick);
+    }
+    assert.equal(run.stepName, 'colossus');
+    assert.equal(spoken.length, 1, from);
+    assert.ok(spoken[0] <= 2, `${from}: the wake speaks at ${spoken[0]}`);
+  }
+});
+
 test('idle passes both duels and a won King has the same next step', () => {
   const idle = make('colossus');
   for (let i = 0; i < 260 * 60 && idle.stepName !== 'fall'; i++) step(idle);
@@ -509,10 +526,24 @@ test('in the catch the Keeper braces the spear with both hands and the stone fis
   Object.assign(enemy, { x: 0, z: 0, fx: 0, fz: 1, state: 'caught', stateTicks: 145 });
   Object.assign(run.hero, { x: 0, y: 0, z: 2.8 });
   run.story.guardian.caught = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 } };
+  let impactKnee;
   for (let t = 0; t <= 90; t++) {
     enemy.stateTick = t;
     keeper.update(run, 0, 0, 2.8, 1 / 60, 1 / 60, 0, heroPose(run, run.hero, 0, keeper));
     view.update(enemy, 1 / 60, t, run);
+    if (t === 79) impactKnee = keeper.bones.mixamorigLeftLeg.getWorldPosition(new THREE.Vector3());
+    advance(run, 1);
+    if ([30, 65, 79, 90].includes(t)) {
+      const spear = keeper.group.getObjectByName('KeeperSpear');
+      const grip = spear.getWorldPosition(new THREE.Vector3());
+      const axis = new THREE.Vector3(0, 0, -1).transformDirection(spear.matrixWorld);
+      assert.ok(Math.abs(axis.y) < .025 && Math.abs(axis.x) > .96, `spear across at tick ${t}`);
+      for (const side of ['Left', 'Right']) {
+        const hand = keeper.bones[`mixamorig${side}Hand`].getWorldPosition(new THREE.Vector3());
+        const off = hand.clone().sub(grip).cross(axis).length();
+        assert.ok(off < .07, `${side} grip ${off} at tick ${t}`);
+      }
+    }
   }
   assert.equal(keeper.weapon, 'spear');
   const contact = spearCatchPoint(run), head = keeper.bones.mixamorigHead.getWorldPosition(new THREE.Vector3());
@@ -527,6 +558,12 @@ test('in the catch the Keeper braces the spear with both hands and the stone fis
     gap = Math.min(gap, point.distanceTo(contact));
   }
   assert.ok(gap < .35, 'fist to spear: ' + gap + ' m');
+  const cracks = view.world.getObjectByName('Keeper knee cracks');
+  assert.ok(cracks.visible && cracks.position.distanceTo(new THREE.Vector3(impactKnee.x, 0, impactKnee.z)) < .01);
+  advance(run, 160); view.update(enemy, 0, 90, run);
+  assert.ok(cracks.visible && cracks.material.opacity < .5);
+  advance(run, 60); view.update(enemy, 0, 90, run);
+  assert.equal(cracks.visible, false);
 });
 
 test('the portrait wake shot holds the giant through its step onto the square', () => {
@@ -555,7 +592,30 @@ test('the portrait wake shot holds the giant through its step onto the square', 
   }
 });
 
-test('the guardian piece rig stays hidden until the sculpt bursts and each warning has its own outline', async () => {
+test('after the wake the portrait leaves the move hint clear of the guardian’s head', async () => {
+  const run = make('colossus'), enemy = foe(run), hero = run.hero;
+  const rig = createCamera(), view = makeColossus(await loadGuardian());
+  rig.place(vigilCamera, ground.height); rig.resize(390, 844); rig.reset(hero);
+  for (let t = 0; t < 330; t++) {
+    step(run);
+    vigilShot(run, rig, hero, 1 / 60, false);
+    rig.update(run, hero.x, hero.y, hero.z, 1 / 60, false);
+  }
+  view.group.position.set(enemy.x, 0, enemy.z);
+  view.group.rotation.y = Math.atan2(enemy.fx, enemy.fz);
+  view.update(enemy, 0, enemy.stateTick, run, rig.camera);
+  const body = view.group.getObjectByName('guardian_body'), vertices = body.geometry.attributes.position;
+  let top = -Infinity;
+  for (let i = 0; i < vertices.count; i++) {
+    const p = body.localToWorld(body.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(vertices, i))).project(rig.camera);
+    top = Math.max(top, p.y);
+  }
+  // The story hint in this viewport ends at about 27% of screen height.
+  assert.ok(top < 1 - 2 * .27, `the giant reaches ${top} in the portrait`);
+  assert.ok(new THREE.Vector3(hero.x, hero.y, hero.z).project(rig.camera).y > -.68, 'Keeper remains above the controls');
+});
+
+test('the guardian piece rig stays hidden until the hand comes down and each warning has its own outline', async () => {
   const source = await loadGuardian(), view = makeColossus(source), run = make('colossus'), enemy = foe(run);
   for (const age of [0, 130, WAKE_SWAP - 1]) {
     view.update(enemy, 0, age, run);
@@ -563,6 +623,19 @@ test('the guardian piece rig stays hidden until the sculpt bursts and each warni
   }
   view.update(enemy, 0, WAKE_SWAP, run);
   assert.equal(view.group.getObjectByName('guardian_body').visible, true);
+  const raised = view.bones.LeftHand.getWorldPosition(new THREE.Vector3());
+  view.update(enemy, 0, WAKE_BURST - 5, run);
+  const braced = view.bones.LeftHand.getWorldPosition(new THREE.Vector3());
+  assert.ok(raised.y - braced.y > 2, 'the hand descends before the burst');
+  const body = view.group.getObjectByName('guardian_body'), positions = body.geometry.attributes.position;
+  const pieces = body.geometry.attributes._piece;
+  let low = Infinity;
+  for (let i = 0; i < pieces.count; i++) if (pieces.getX(i) === 9) {
+    const p = body.localToWorld(body.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(positions, i)));
+    low = Math.min(low, p.y);
+  }
+  assert.ok(low > .75 && low < 1.15, `the fist lands on the .94 m coping: ${low}`);
+  assert.ok(braced.x > 3 && braced.z > 2, 'the hand reaches the near rail around the bay');
   const crouch = view.bones.Hips.getWorldPosition(new THREE.Vector3()).y;
   view.update(enemy, 0, 224, run);
   assert.ok(view.bones.Hips.getWorldPosition(new THREE.Vector3()).y > crouch + 1);
@@ -649,6 +722,28 @@ test('the body remains opaque and only an intervening rigid piece can dither', a
   assert.equal(view.materials[0].depthWrite, true);
   camera.position.set(0, 6, 9);
   view.update(enemy, 0, 0, run, camera);
+  assert.equal(view.uniforms.uHiddenPiece.value, -1);
+  // The dead body uses the same opaque single-piece cutout. The detached mantle and arm
+  // share its selection, so the arm does not hide the Keeper on his way to the stair.
+  Object.assign(enemy, { state: 'dead', stateTick: 150, stateTicks: 150 });
+  camera.position.set(0, 3, -6);
+  view.update(enemy, 0, 150, run, camera);
+  assert.ok(view.uniforms.uHiddenPiece.value >= 0);
+  // The arm may have fallen on the other side of the square before the duel ended.
+  view.group.position.x = -15;
+  Object.assign(run.story.guardian, { armLost: true, arm: { x: 12, z: 2, yaw: .8 } });
+  view.update(enemy, 0, 150, run);
+  const arm = view.world.getObjectByName('Guardian fallen arm');
+  const center = arm.localToWorld(arm.userData.pieceBounds.get(8).getCenter(new THREE.Vector3()));
+  camera.position.copy(center).add(new THREE.Vector3(0, 0, -4));
+  Object.assign(run.hero, { x: center.x, y: center.y - 1.15, z: center.z + 4 });
+  view.update(enemy, 0, 150, run, camera);
+  assert.ok([7, 8, 9].includes(view.uniforms.uHiddenPiece.value));
+  assert.equal(arm.material.userData.uniforms.uHiddenPiece, view.uniforms.uHiddenPiece);
+  assert.equal(arm.material.transparent, false);
+  assert.equal(arm.material.depthWrite, true);
+  camera.position.set(run.hero.x, run.hero.y + 1.15, run.hero.z + 2);
+  view.update(enemy, 0, 150, run, camera);
   assert.equal(view.uniforms.uHiddenPiece.value, -1);
 });
 
@@ -1343,7 +1438,7 @@ test('a shattered bowl cannot reappear as nearby statues change', async () => {
   guardian.stateTick = 153;
   stage.update(run, frame);
   assert.equal(bowl.visible, false);
-  assert.equal(sculpt.visible, true);
+  assert.equal(sculpt.visible, false);
   guardian.stateTick = WAKE_SWAP;
   stage.update(run, frame);
   assert.equal(sculpt.visible, false);

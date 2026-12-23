@@ -5,7 +5,7 @@ import { smoothstep } from '../geometry.js';
 import { insideSquare } from '../colossus.js';
 import { GUARDIAN } from '../levels/vigil/land.js';
 import { stone, NOISE, shared } from './light.js';
-import { finishPose, setBrow, spearCatchPoint } from './stages/vigil/scene.js';
+import { braceKneePoint, finishPose, setBrow, spearCatchPoint } from './stages/vigil/scene.js';
 
 const GOLD = [2.6, 1.5, .45], VIOLET = [.55, .22, 1.9];
 const vec = (...xyz) => new THREE.Vector3(...xyz);
@@ -13,14 +13,16 @@ const sides = ['Left', 'Right'];
 const progress = (a, b, t) => smoothstep(a, b, t);
 const turn = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 const MANTLE = 5, LEFT_ARM = new Set([7, 8, 9]);
-export const WAKE_SWAP = 168;
+export const WAKE_SWAP = 134, WAKE_BURST = 168;
+const WAKE_HAND = 148;
 const MAP_FADE = .6;
 const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
+const pieceDither = 'if (abs(floor(vStone.a * 32. + .5) - uHiddenPiece) < .5 && hash1(floor(gl_FragCoord.xy)) > .24) discard;';
 
 export const guardianLight = {
   head: 'uniform vec4 uGuardian, uBrow; uniform float uGold, uHiddenPiece;\n',
   albedo: /* glsl */`
-if (abs(floor(vStone.a * 32. + .5) - uHiddenPiece) < .5 && hash1(floor(gl_FragCoord.xy)) > .24) discard;
+${pieceDither}
 diffuseColor.rgb *= mix(.65, 1., smoothstep(.35, 1., vStone.r));
 glow = vec3(.48, .15, 1.35) * vStone.b * uGuardian.x;
 glow += vec3(1.9, .82, .08) * vStone.b * uGold;
@@ -83,18 +85,23 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const sight = new THREE.Ray(), hit = vec(), eye = vec(), keeper = vec();
   function hideBetween(camera, run, state) {
     uniforms.uHiddenPiece.value = -1;
-    if (!camera || ['wake', 'caught', 'finish', 'dead'].includes(state)) return;
+    if (!camera || ['wake', 'caught', 'finish'].includes(state)) return;
     const target = keeper.set(run.hero.x, run.hero.y + 1.15, run.hero.z), from = camera.position;
     let shortest = from.distanceTo(target);
-    if (from.distanceTo(group.position) > 24) return;
-    for (const [id, { bone, box }] of bounds) {
-      if (mask & 1 && id === MANTLE || mask & 2 && LEFT_ARM.has(id)) continue;
-      bone.worldToLocal(eye.copy(from));
-      bone.worldToLocal(hit.copy(target));
+    function consider(id, node, box) {
+      node.worldToLocal(eye.copy(from));
+      node.worldToLocal(hit.copy(target));
       sight.set(eye, hit.sub(eye).normalize());
-      if (!sight.intersectBox(box, hit)) continue;
-      const distance = bone.localToWorld(hit).distanceTo(from);
+      if (!sight.intersectBox(box, hit)) return;
+      const distance = node.localToWorld(hit).distanceTo(from);
       if (distance < shortest) { shortest = distance; uniforms.uHiddenPiece.value = id; }
+    }
+    if (from.distanceTo(group.position) <= 24) for (const [id, { bone, box }] of bounds) {
+      if (mask & 1 && id === MANTLE || mask & 2 && LEFT_ARM.has(id)) continue;
+      consider(id, bone, box);
+    }
+    for (const mesh of [fallenMantle, fallenArm]) if (mesh.visible) {
+      for (const [id, box] of mesh.userData.pieceBounds) consider(id, mesh, box);
     }
   }
   let mask = -1;
@@ -305,7 +312,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     const attributes = { position: [], normal: [], color: [], uv: [] };
     const point = vec(), normalPoint = vec(), center = vec();
     const indices = [];
-    const remapped = new Map();
+    const remapped = new Map(), pieceBounds = new Map();
     for (let i = 0; i < original.length; i++) {
       const id = original[i];
       if (!accepts(piece.getX(id))) continue;
@@ -317,6 +324,9 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         body.applyBoneTransform(id, normalPoint);
         body.localToWorld(point); body.localToWorld(normalPoint);
         group.worldToLocal(point); group.worldToLocal(normalPoint);
+        const rigid = piece.getX(id);
+        if (!pieceBounds.has(rigid)) pieceBounds.set(rigid, new THREE.Box3());
+        pieceBounds.get(rigid).expandByPoint(point);
         normalPoint.sub(point).normalize();
         attributes.position.push(...point.toArray()); attributes.normal.push(...normalPoint.toArray());
         const col = geometry.attributes.color, uv = geometry.attributes.uv;
@@ -331,8 +341,11 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     for (const [key, values] of Object.entries(attributes)) shape.setAttribute(key, new THREE.Float32BufferAttribute(values, key === 'uv' ? 2 : key === 'color' ? 4 : 3));
     shape.setIndex(indices);
     shape.translate(-center.x, -center.y, -center.z);
-    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', albedo: 'diffuseColor.rgb *= .76;' });
+    for (const box of pieceBounds.values()) box.translate(center.clone().negate());
+    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', head: 'uniform float uHiddenPiece;\n',
+      uniforms: { uHiddenPiece: uniforms.uHiddenPiece }, albedo: pieceDither + '\ndiffuseColor.rgb *= .76;' });
     const mesh = new THREE.Mesh(shape, material);
+    mesh.userData.pieceBounds = pieceBounds;
     mesh.name = name; mesh.visible = false; mesh.castShadow = true;
     return mesh;
   }
@@ -375,6 +388,29 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const debris = new THREE.InstancedMesh(rockGeometry, rockMaterial, 8 * 7);
   crater.name = 'Guardian impact craters'; debris.name = 'Guardian impact rubble';
   crater.count = debris.count = 0; crater.frustumCulled = debris.frustumCulled = false;
+  // The Keeper's knee splits the paving in long, forked radial fractures, lit from within by the clash.
+  const braceCrackShape = new THREE.BufferGeometry(), braceAt = [], braceColors = [];
+  function crackSegment(a, b, width, y, color) {
+    const side = b.clone().sub(a).normalize().cross(vec(0, 1, 0)).multiplyScalar(width);
+    const corners = [a.clone().sub(side), a.clone().add(side), b.clone().sub(side), b.clone().add(side)];
+    for (const i of [0, 1, 2, 1, 3, 2]) {
+      braceAt.push(corners[i].x, y, corners[i].z); braceColors.push(...color);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4 + .1 * Math.sin(i * 2.3), length = 1.45 + .3 * (i % 3);
+    const point = (r, a) => vec(Math.sin(a) * r, 0, Math.cos(a) * r);
+    const start = point(.08, angle), bend = point(length * .43, angle + .16), end = point(length, angle - .05);
+    for (const [a, b, width] of [[start, bend, .065], [bend, end, .035], [bend, point(length * .84, angle + .48), .025]]) {
+      crackSegment(a, b, width, .035, [.075, .035, .095]);
+      crackSegment(a, b, width * .37, .041, i % 3 === 0 ? [2.1, 1.05, .28] : [1.25, .48, 2.7]);
+    }
+  }
+  braceCrackShape.setAttribute('position', new THREE.Float32BufferAttribute(braceAt, 3));
+  braceCrackShape.setAttribute('color', new THREE.Float32BufferAttribute(braceColors, 3));
+  const braceCrack = new THREE.Mesh(braceCrackShape, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false }));
+  braceCrack.name = 'Keeper knee cracks';
   const impactRuns = new WeakMap();
   function impactsOf(run) {
     const story = run.story.guardian;
@@ -384,7 +420,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   function leaveImpact(run, p, id, caught = false) {
     const impacts = impactsOf(run);
     if (impacts.some(impact => impact.id === id && impact.caught === caught)) return;
-    impacts.push({ x: p.x, y: p.y ?? guardian.y, z: p.z, id, caught });
+    impacts.push({ x: p.x, y: p.y ?? guardian.y, z: p.z, id, caught, at: run.tick });
     if (impacts.length > 8) impacts.shift();
   }
   const sheds = new WeakMap();
@@ -438,10 +474,20 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     for (const h of story.holes ?? []) instance(holes, holes.count++, h.x, .018, h.z, 1.08, 1, .86, 0, holes.count * 2.4);
     holes.instanceMatrix.needsUpdate = true;
     crater.count = debris.count = 0;
+    braceCrack.visible = false;
     for (const impact of impactsOf(run)) {
-      const scale = impact.caught ? .72 : 1.25;
+      if (impact.caught) {
+        const age = run.tick + mix - impact.at;
+        if (age < 210) {
+          braceCrack.visible = true;
+          braceCrack.position.set(impact.x, impact.y, impact.z);
+          braceCrack.rotation.y = impact.id * 2.4;
+          braceCrack.material.opacity = 1 - progress(75, 210, age);
+        }
+        continue;
+      }
+      const scale = 1.25;
       instance(crater, crater.count++, impact.x, impact.y + .025, impact.z, scale, 1, scale, 0, impact.id * 2.4);
-      if (impact.caught) continue;
       for (let i = 0; i < 7; i++) {
         const a = i * 2.4 + impact.id, r = .70 + .22 * (i % 4), size = .18 + .065 * (i % 3);
         instance(debris, debris.count++, impact.x + Math.cos(a) * r, impact.y + size * .45, impact.z + Math.sin(a) * r,
@@ -501,7 +547,7 @@ void main() {
   const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4, 2.6), transparent: true, depthWrite: false }));
   const ring = new THREE.Mesh(new THREE.RingGeometry(.80, 1, 64), new THREE.MeshBasicMaterial({ color: 0xe8c8a5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2;
-  world.add(ribbon, flash, ring, rocks, fallenMantle, fallenArm, holes, chipsWave, crackWave, crater, debris);
+  world.add(ribbon, flash, ring, rocks, fallenMantle, fallenArm, holes, chipsWave, crackWave, crater, debris, braceCrack);
   for (const mesh of world.children) mesh.visible = false;
 
 
@@ -527,10 +573,10 @@ void main() {
       hips(.35 + .7 * strike, .05 + .55 * strike, -.28 * w + .22 * strike);
       arm('Right', [-.25 - .55 * w, -.55 + 1.2 * w, -.6 * w + strike], [.15, -.65 + 1.65 * w, -.45 * w + strike]);
     } else if (move === 'sweep') {
-      hips(.85 * wind, .16 * wind, -.42 * w + .48 * strike);
+      hips(.85 * wind, .06, -.42 * w + .48 * strike);
       const angle = -.28 + 1.18 * strike;
       const x = -Math.cos(angle), z = Math.sin(angle);
-      arm('Right', [x, -.54, z], [x, -.7, z]);
+      arm('Right', [x, -.72, z], [x, -.72, z]);
     } else if (move === 'stamp') {
       hips(.35 * wind + .35 * strike, -.18 * w - .12 * strike, 0, -.06 * w);
       arm('Right', [-.7, -.8 + .5 * w, -.35], [.2, -.8, .2]);
@@ -640,12 +686,18 @@ void main() {
         pose(stand);
         body.visible = model.visible;
         if (t >= (guardian.stillUntil ?? WAKE_SWAP) && t < 224) {
-          // The burst of dust hides the change from sculpt to rig. Rise from a supported crouch.
-          const rise = progress(guardian.stillUntil ?? WAKE_SWAP, 224, t);
-          hips(2.35 * (1 - rise), .44 * (1 - rise));
+          // The near hand bears the stone's weight on the coping before it breaks and the guardian rises.
+          const rise = progress(WAKE_BURST, 224, t), plant = progress(WAKE_SWAP, WAKE_HAND, t);
+          hips((1 + 2.05 * plant) * (1 - rise), (.20 + .34 * plant) * (1 - rise));
           for (let i = 0; i < 2; i++) { planted[i].copy(footTarget(i)); footYaws[i] = group.rotation.y; }
           applyFeet();
-          if (rise < .65) hand('Right', -1.8, 1.15 + 4 * progress(0, .65, rise), 2.3);
+          if (rise < .65) hand('Left', 3.6, 2.08 + 2.1 * (1 - plant) + 4 * progress(.15, .65, rise), 2.5);
+          if (dt > 0 && t >= WAKE_HAND && !(wakeBits & 1)) {
+            wakeBits |= 1;
+            bones.LeftHand.getWorldPosition(at);
+            effects?.dust(at.x, .98, at.z, 18, 2.8, .55);
+            chips(vec(at.x, .98, at.z), 5);
+          }
         }
         // Until the rules transfer the body to the square, visually take the last step into it.
         const destination = insideSquare(GUARDIAN, e.radius + .6);
@@ -662,9 +714,10 @@ void main() {
           applyFeet();
         }
         power *= progress(45, 130, t);
-        if (dt > 0 && t >= WAKE_SWAP && !wakeBits) {
-          wakeBits = 1;
-          for (const name of ['RightHand', 'Hips', 'LeftUpLeg']) {
+        power += 1.6 * (1 - progress(WAKE_BURST, WAKE_BURST + 14, t));
+        if (dt > 0 && t >= WAKE_BURST && !(wakeBits & 2)) {
+          wakeBits |= 2;
+          for (const name of ['LeftHand', 'Hips', 'LeftUpLeg']) {
             bones[name].getWorldPosition(at); chips(at, 12);
             effects?.dust(at.x, at.y, at.z, 24, 4.5, 1.3);
           }
@@ -715,8 +768,9 @@ void main() {
               catchBits = true;
               effects?.sparks(grasp.x, grasp.y, grasp.z, 36, GOLD, 8);
               effects?.bits.add('star', grasp.x, grasp.y, grasp.z, { size: 3.2, life: .3, color: [4, 3, 1.5] });
-              effects?.dust(h.x, h.y, h.z, 18, 2.4, .6);
-              leaveImpact(run, h, run.story.guardian.caught?.at ?? run.tick, true);
+              const knee = braceKneePoint(run) ?? h;
+              effects?.dust(knee.x, h.y, knee.z, 26, 3.4, .48);
+              leaveImpact(run, { x: knee.x, y: h.y, z: knee.z }, run.story.guardian.caught?.at ?? run.tick, true);
             }
           } else arm('Right', [-.60, -.75 + 1.65 * lift * (1 - recover), -.40], [.15, -.7 + 1.6 * lift * (1 - recover), .2]);
           power += lift;
@@ -745,7 +799,6 @@ void main() {
       }
       group.updateMatrixWorld(true);
       body.visible = model.visible;
-      hideBetween(camera, run, state);
       bones.Head.getWorldPosition(brow);
       brow.add(worldDirection(vec(0, .45, .54)));
       setBrow(run, brow);
@@ -753,6 +806,7 @@ void main() {
       uniforms.uBrow.value.set(brow.x, brow.y, brow.z, power);
       uniforms.uGuardian.value.set(power, 1, 0, cracks);
       scenery(run, dt, THREE.MathUtils.clamp(t - e.stateTick, 0, 1), e);
+      hideBetween(camera, run, state);
       const finishing = state === 'finish';
       ribbon.visible = finishing && t > 12 && t < 80;
       flash.visible = finishing && k >= .40 && k < .49;

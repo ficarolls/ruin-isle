@@ -27,6 +27,10 @@ export function spearCatchPoint(run) {
   const left = rig.bones.mixamorigLeftHand.getWorldPosition(new THREE.Vector3());
   return right.lerp(left, .5);
 }
+export function braceKneePoint(run) {
+  const knee = catchRigs.get(run)?.bones.mixamorigLeftLeg;
+  return knee?.getWorldPosition(new THREE.Vector3());
+}
 export function finishPose(run, hero, mix = 0, out = scratchPose) {
   const guardian = run.enemies.find(e => e.type === 'colossus' && e.state === 'finish');
   if (!guardian) return null;

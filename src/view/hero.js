@@ -758,22 +758,26 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     group.updateMatrixWorld(true);
     const head = bones[BONE.head].getWorldPosition(new THREE.Vector3());
     const across = new THREE.Vector3(1, 0, 0).applyQuaternion(group.quaternion);
-    const front = new THREE.Vector3(0, .27, .32).applyQuaternion(group.quaternion);
+    const front = new THREE.Vector3(0, .26, .16).applyQuaternion(group.quaternion);
     const center = head.add(front);
     const arm = ['Arm', 'ForeArm', 'Hand'], leg = ['UpLeg', 'Leg', 'Foot'];
     // One knee takes the weight under the shield of the spear, the other foot braces in front.
     reachLimb('Left', leg, group.localToWorld(new THREE.Vector3(.24, .14, -.55)), new THREE.Vector3(0, -1, 1), weight);
     reachLimb('Right', leg, group.localToWorld(new THREE.Vector3(-.23, .14, .48)), new THREE.Vector3(0, 0, 1), weight);
-    reachLimb('Right', arm, center.clone().addScaledVector(across, -.32), new THREE.Vector3(-1, -.4, 0), weight);
-    reachLimb('Left', arm, center.clone().addScaledVector(across, .32), new THREE.Vector3(1, -.4, 0), weight);
+    reachLimb('Right', arm, center.clone().addScaledVector(across, -.28), new THREE.Vector3(-1, -.4, 0), weight);
+    reachLimb('Left', arm, center.clone().addScaledVector(across, .28), new THREE.Vector3(1, -.4, 0), weight);
     const right = bones.mixamorigRightHand.getWorldPosition(new THREE.Vector3());
     const left = bones.mixamorigLeftHand.getWorldPosition(new THREE.Vector3());
-    const axis = left.clone().sub(right).normalize();
+    const axis = left.clone().sub(right);
+    axis.y = 0;
+    axis.normalize();
     const { node } = spear;
-    const target = axis.applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    const target = axis.clone().applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
     const wanted = new THREE.Quaternion().setFromUnitVectors(spear.axis, target);
     node.quaternion.copy(spearRest[1]).slerp(wanted, weight);
-    node.position.copy(spearRest[0]);
+    // Center the shaft on the grips. Its node normally sits inside the right palm for a one-handed thrust.
+    const grip = right.clone().lerp(left, .5).addScaledVector(axis, -.16);
+    node.position.copy(spearRest[0]).lerp(node.parent.worldToLocal(grip), weight);
     node.updateMatrixWorld(true);
   }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };

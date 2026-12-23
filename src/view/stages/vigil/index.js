@@ -18,7 +18,7 @@ import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
 import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
-import { WAKE_SWAP } from '../../colossus.js';
+import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
 // Pictures the stage loads beside its models (the guardians' baked maps).
@@ -557,9 +557,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
           }
         }
         // The braced hand is visible in the burst just before the rail breaks under it.
-        bayRail.visible = t < stillUntil + 12;
+        bayRail.visible = t < WAKE_BURST;
         rubble.visible = !bayRail.visible;
-        bayCloud.visible = t >= stillUntil && t < 198;
+        bayCloud.visible = t >= WAKE_BURST && t < 198;
         if (!waking) spilled = true;
       } else if (!woke) {
         fallenBowl.visible = false;

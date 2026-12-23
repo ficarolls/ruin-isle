@@ -26,7 +26,7 @@ function fresh(step) {
     charge: 0, pillars: POWERS.map(() => spent ? 0 : 1),
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
-    guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null, shed: false, armLost: false,
+    guardian: { awake: ['colossus', 'king', 'fall'].includes(step), wakeSpoken: false, kneelAt: null, facing: null, shed: false, armLost: false,
       x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, defeated: false },
     lossAt: null, wakeAt: null,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
@@ -108,7 +108,6 @@ function wakeGuardian(run, events) {
   run.story.guardian.awake = true;
   run.story.life = 1;
   events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-  say(run, events, 'moving');
 }
 
 function wakeKing(run, events) {
@@ -174,6 +173,10 @@ function caughtGuardian(run, enemy, events) {
 function guardianFight(run, events) {
   const enemy = run.enemies.find(e => e.type === 'colossus'), spec = run.tuning.colossus, guardian = run.story.guardian;
   if (!enemy) return;
+  if (enemy.state === 'wake' && !guardian.wakeSpoken) {
+    guardian.wakeSpoken = true;
+    say(run, events, 'moving');
+  }
   colossus.remember(run, enemy);
   if (enemy.state === 'finish') {
     holdKeeper(run);

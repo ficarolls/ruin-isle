@@ -110,7 +110,9 @@ export const camera = {
       scratch.set(hero.x - fx * back, hero.y + height, hero.z - fz * back);
       at.lerp(scratch, blend.guardian);
       const lead = Math.min(portrait ? 3 : 6, gap * .35);
-      scratch.set(hero.x + fx * lead, hero.y + (portrait ? 1.65 : 1.9), hero.z + fz * lead);
+      // On a narrow screen, leave the story hint above the guardian while keeping the Keeper over the thumbs.
+      const hintRoom = smoothstep(5, 12, gap) * (1 - smoothstep(12, 17, gap));
+      scratch.set(hero.x + fx * lead, hero.y + (portrait ? 2.3 + 1.65 * hintRoom : 1.9), hero.z + fz * lead);
       to.lerp(scratch, blend.guardian);
       lens += ((portrait ? 68 : 57) - lens) * blend.guardian;
     }
@@ -228,7 +230,7 @@ export function heroPose(run, hero, mix = 0, rig) {
       x: hero.x - Math.sin(yaw) * recoil, z: hero.z - Math.cos(yaw) * recoil, y: hero.y,
       yaw, clip: 'GetUp',
       moment: t < 112 ? .90 - .25 * smoothstep(0, 32, t) : .65 + .35 * smoothstep(112, 145, t),
-      brace: smoothstep(32, 62, t) * (1 - smoothstep(107, 125, t)),
+      brace: smoothstep(10, 30, t) * (1 - smoothstep(107, 125, t)),
       weapon: 'spear'
     });
     return guardianCaughtPose;

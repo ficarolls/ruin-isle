@@ -7,6 +7,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { playFight } from '../src/lab/fights.js';
 import { createInspector } from '../src/lab/inspect.js';
+import { createCaptions } from '../src/app/captions.js';
 
 function duel() {
   const run = createRun({ level: 'vigil', step: 'colossus', seed: 7 }), e = run.enemies[0];
@@ -382,13 +383,23 @@ test('the vigil charges its shared life from hurt events in the script alone', (
 test('the first caught fist has both voices, the second only the Keeper and later catches are silent', () => {
   const { run, e } = duel();
   const spoken = events => events.filter(ev => ev.type === 'say').map(ev => [e.stateTick, ev.line]);
+  const captions = createCaptions({ speak: name => name === 'getup' ? 2.5 : 0 });
   for (const expected of [[[0, 'getup'], [96, 'notyet']], [[96, 'notyet']], [], []]) {
+    captions.reset();
     run.story.life = .01;
     const events = [{ type: 'hurt', by: 'colossus', harm: 'crush' }];
     LEVELS.vigil.update(run, events);
     assert.equal(e.state, 'caught');
     const lines = spoken(events);
-    for (let i = 0; i < run.tuning.colossus.caught; i++) lines.push(...spoken(step(run)));
+    for (const [, name] of lines) captions.say(name);
+    let answer;
+    for (let i = 0; i < run.tuning.colossus.caught; i++) {
+      const next = spoken(step(run));
+      lines.push(...next);
+      for (const [, name] of next) captions.say(name);
+      if (captions.advance(1 / 60)?.name === 'notyet' && answer === undefined) answer = e.stateTick;
+    }
+    if (expected.length) assert.ok(Math.abs(answer - 96) <= 6, `caption appeared at tick ${answer}`);
     assert.equal(e.state, 'move');
     assert.deepEqual(lines, expected);
   }
