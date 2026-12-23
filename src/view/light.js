@@ -30,7 +30,7 @@ float liveAt(vec2 p) {
 }
 float waveFront(vec2 p) {
   float f = 0.;
-  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.w > 0.) { float d = (length(p - c.xy) - c.z + 2.) / 1.3; f = max(f, exp(-d * d) * min(1., c.w * 2.)); } }
+  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.w > 0.) { float d = (length(p - c.xy) - c.z + 1.) / .6; f = max(f, exp(-d * d) * min(1., c.w * 2.)); } }
   return f;
 }
 vec3 ashen(vec3 c, vec3 at) {
@@ -164,7 +164,7 @@ float ao = 1.; vec3 glow = vec3(0.);
 ao = mix(.30, 1., vStone.r);
 #endif
 ${albedo}
-${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); glow += waveFront(vAt.xz) * vec3(3.2, 2.0, .6) * smoothstep(-1., 1.5, n.y);' : ''}`)
+${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); glow += waveFront(vAt.xz) * vec3(1.05, .66, .2) * smoothstep(-1., 1.5, n.y);' : ''}`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
 vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + glow;
 ${after}

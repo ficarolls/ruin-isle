@@ -40,9 +40,9 @@ export const shoreView = { name: 'shore', shapes: () => [{ role: 'far', geometry
 
 /** The storm that turns over the temple, with the moon a bite has been taken from in its eye. One draw each. */
 function makeStorm(shared) {
-  const at = new THREE.Vector3(PEAK.x, 235, PEAK.z + 40);
+  const at = new THREE.Vector3(PEAK.x, 270, PEAK.z - 90);
   const uniforms = { uTime: shared.uTime, uCalm: { value: 0 } };
-  const storm = new THREE.Mesh(new THREE.CircleGeometry(520, 72).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
+  const storm = new THREE.Mesh(new THREE.CircleGeometry(340, 72).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: /* glsl */`
@@ -50,7 +50,7 @@ varying vec2 vP; uniform float uTime, uCalm;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  float r = length(vP) / 520., a = atan(vP.y, vP.x);
+  float r = length(vP) / 340., a = atan(vP.y, vP.x);
   // Arms that wind into the eye and turn slowly; the eye itself is clear for the moon.
   float swirl = a * 2. + log(max(r, .02)) * 5.5 - uTime * .045;
   float arms = .5 + .5 * sin(swirl * 2.);
@@ -81,7 +81,7 @@ void main() {
   gl_FragColor = vec4(c * 1.2, lit * (1. - uCalm));
 }`
   }));
-  moon.position.set(PEAK.x, 214, PEAK.z + 70);
+  moon.position.set(PEAK.x, 250, PEAK.z - 40);
   moon.renderOrder = 7;
   return { storm, moon, uniforms };
 }
@@ -93,24 +93,22 @@ void main() {
  */
 const STONES = 22;
 function makeBridge(toon) {
-  // From the bay's east side, slanting to the temple: from the meadow it is seen along its length, not end on.
-  const spans = [], from = { x: BAY.x + 130, z: BAY.z + 20, y: -2 }, to = { x: PEAK.x, z: PEAK.z + 70, y: 78 };
-  const material = toon({ key: 'bridge-light', ash: false, albedo: 'diffuseColor.rgb = vec3(.95, .72, .32); glow = vec3(2.0, 1.32, .45) * (.8 + .2 * sin(uTime * 1.3 + vAt.z * .05));' });
-  const stone = new THREE.BoxGeometry(7, 3.2, 4.4);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+  // One great curve out of the bay behind the village, swinging east and up, then back in to the temple's door.
+  // The first span is the longest: from the meadow it fills the middle of the north, a third of the picture's width.
+  const P0 = new THREE.Vector3(BAY.x - 190, -2, BAY.z + 6), P1 = new THREE.Vector3(BAY.x + 230, 230, BAY.z - 40), P2 = new THREE.Vector3(PEAK.x, 78, PEAK.z + 70);
+  const along = t => new THREE.Vector3().copy(P0).multiplyScalar((1 - t) ** 2).addScaledVector(P1, 2 * t * (1 - t)).addScaledVector(P2, t * t);
+  const CUTS = [0, .45, .66, .84, 1], spans = [];
+  const material = toon({ key: 'bridge-light', ash: false, albedo: 'diffuseColor.rgb = vec3(.9, .5, .12); glow = vec3(1.9, .86, .12) * (.8 + .2 * sin(uTime * 1.3 + vAt.z * .05));' });
+  const stone = new THREE.BoxGeometry(22, 6, 1);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
   for (let i = 0; i < 4; i++) {
     const mesh = new THREE.InstancedMesh(stone, material, STONES);
-    const a = i / 4, b = (i + 1) / 4;
-    const x0 = from.x + (to.x - from.x) * a, z0 = from.z + (to.z - from.z) * a, y0 = from.y + (to.y - from.y) * a;
-    const x1 = from.x + (to.x - from.x) * b, z1 = from.z + (to.z - from.z) * b, y1 = from.y + (to.y - from.y) * b;
-    const rise = 34 - i * 4;
     for (let k = 0; k < STONES; k++) {
-      // Along the span, an arch over the straight line from its foot to its end: stones follow the curve.
-      const u = (k + .5) / STONES, arc = Math.sin(u * Math.PI) * rise;
-      p.set(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u + arc, z0 + (z1 - z0) * u);
-      const slope = Math.atan2((y1 - y0) + Math.cos(u * Math.PI) * Math.PI * rise, Math.hypot(x1 - x0, z1 - z0));
-      q.setFromEuler(e.set(-slope, Math.atan2(x1 - x0, z1 - z0), 0, 'YXZ'));
-      mesh.setMatrixAt(k, m.compose(p, q, sc));
+      const t0 = CUTS[i] + (CUTS[i + 1] - CUTS[i]) * k / STONES, t1 = CUTS[i] + (CUTS[i + 1] - CUTS[i]) * (k + 1) / STONES;
+      const a = along(t0), b = along(t1), d = b.clone().sub(a), flat = Math.hypot(d.x, d.z);
+      // Each stone lies along the curve, a little short of the next so the joints show.
+      q.setFromEuler(e.set(-Math.atan2(d.y, flat), Math.atan2(d.x, d.z), 0, 'YXZ'));
+      mesh.setMatrixAt(k, m.compose(a.add(b).multiplyScalar(.5), q, sc.set(1, 1, d.length() * .9)));
     }
     mesh.count = 0;
     mesh.frustumCulled = false;
@@ -166,7 +164,7 @@ void main() {
         storm.storm.scale.setScalar(1 - .16 * Math.min(4, lit));
         bridge.forEach((b, i) => {
           const want = i < lit - (waiting ? 1 : 0) ? 1 : 0;
-          b.grown = Math.max(0, Math.min(1, b.grown + Math.sign(want - b.grown) * (frameDt ?? .016) / 3));
+          b.grown = Math.max(0, Math.min(1, b.grown + Math.sign(want - b.grown) * (frameDt ?? .016) / (run.story?.bowl === 'film' ? 1.8 : 3)));
           // Stone by stone from its foot.
           b.mesh.count = Math.round(b.grown * STONES);
         });

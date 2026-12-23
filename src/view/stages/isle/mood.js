@@ -38,11 +38,11 @@ const morning = {
   ...meadow,
   sun: [-.72, .30, -.62],
   sunlight: [1.55, 1.18, .80], skylight: [.40, .52, .74], bounce: [.36, .34, .30], side: [.5, .4, .76],
-  horizonAway: [.50, .64, .86], horizonSun: [1.2, .9, .6], horizonCurve: [.6, 1, 3],
-  middleAway: [.26, .46, .80], middleSun: [.58, .66, .80], skyTop: [.06, .2, .52], skyHeights: [0, .18, .08, .7],
-  haloColor: [1, .72, .40], halo: [14, .07, 160, .4], discColor: [3.4, 2.7, 1.8], disc: [.99945, .9997],
+  horizonAway: [.44, .60, .86], horizonSun: [.95, .80, .62], horizonCurve: [.6, 1, 6],
+  middleAway: [.22, .42, .80], middleSun: [.42, .56, .80], skyTop: [.05, .17, .50], skyHeights: [0, .12, .06, .55],
+  haloColor: [1, .72, .40], halo: [10, .05, 120, .22], discColor: [3.4, 2.7, 1.8], disc: [.99945, .9997],
   airDensity: [.0014, 1.7, .5, 1], airHeight: [.5, 0, 70, 0],
-  clouds: { ...meadow.clouds, hot: [1.1, 1.02, .96], hotSun: [1.6, 1.32, 1.0], mid: [.78, .80, .88], dark: [.52, .56, .70], tint: [1, 1, 1] },
+  clouds: { ...meadow.clouds, hot: [.96, .94, .94], hotSun: [1.6, 1.3, .96], mid: [.62, .68, .84], dark: [.40, .47, .66], cover: [.50, .38, .30], tint: [1, 1, 1] },
   sea: { deep: [.01, .07, .18], shoal: [.06, .34, .44], clear: [.32, .58, .58], glint: [2.4, 1.8, .9], foam: [1.1, 1.08, 1.05] }
 };
 

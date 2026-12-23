@@ -20,9 +20,9 @@ const wide = [v(tavi.x - face.x * 6.2 + right.x * 1.8, tavi.y + 2.1, tavi.z - fa
 // The ring of colour: up 13 m over the terrace, round to the left over his shoulder, then along with the ring at about
 // 20 m, the horizon in the upper third: over the court, along the path, past the tower.
 const up = [v(tavi.x - face.x * 4 + right.x * 6, tavi.y + 13, tavi.z - face.z * 4 + right.z * 6), v(-6, 18, -18), 44];
-const court = [v(-16, 21, -18), v(18, -4, 12), 48];
-const path = [v(-6, 21, 16), v(8, -2, 70), 48];
-const tower = [v(14, 21, 40), v(36, -2, 96), 48];
+const court = [v(-26, 24, -28), v(16, -4, 12), 48];
+const path = [v(-15, 24, 4), v(8, -2, 70), 48];
+const tower = [v(4, 24, 28), v(34, -2, 96), 48];
 // The north, from over the tower: village, forest, mountain in the morning, and the bridge building itself.
 const north = [v(22, 24, 62), v(-8, 34, -260), 42];
 const last = [v(tavi.x - face.x * 7 + right.x * 3.5, tavi.y + 3.2, tavi.z - face.z * 7 + right.z * 3.5), v(tavi.x + 10, tavi.y + 6, tavi.z - 70), 42, true];

@@ -228,7 +228,7 @@ void main() {
   const edge = new THREE.Mesh(edgeGeo, new THREE.ShaderMaterial({
     uniforms: edgeUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: 'attribute float aUp; varying float vUp; varying float vAround; void main() { vUp = aUp; vAround = float(gl_VertexID / 2); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'uniform float uTime, uOn; varying float vUp; varying float vAround; void main() { float flick = .75 + .25 * sin(vAround * .9 + uTime * 9.); gl_FragColor = vec4(vec3(1.9, 1.25, .4) * (1. - vUp) * (1. - vUp) * flick * uOn, 1.); }'
+    fragmentShader: 'uniform float uTime, uOn; varying float vUp; varying float vAround; void main() { float flick = .75 + .25 * sin(vAround * .9 + uTime * 9.); gl_FragColor = vec4(vec3(.75, .48, .15) * (1. - vUp) * (1. - vUp) * (1. - vUp) * flick * uOn, 1.); }'
   }));
   edge.frustumCulled = false;
   edge.renderOrder = 3;
