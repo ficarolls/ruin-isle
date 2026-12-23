@@ -13,6 +13,17 @@ import { fixedToy, rest, toyFloor, toySolids, toysPhase } from '../../toys.js';
  */
 export const newPart = () => ({ step: null, stepTick: 0, story: {}, gates: {}, gateTick: {}, anchor: null, done: false });
 
+/**
+ * Doors to the rules that a part's script may not import (they import the list of levels, which imports the parts):
+ * the step binds them once (sim.js). A part's `guardians` are defined then.
+ */
+export const doors = {};
+const pending = [];
+export function bindIsle(given) {
+  Object.assign(doors, given);
+  for (const spec of pending.splice(0)) doors.defineGuardian(spec);
+}
+
 /** Whether (x, z) is inside the box of a platform. */
 export const over = (p, x, z) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1;
 const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
@@ -292,5 +303,6 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   };
   // A part's script reaches its level's ground through this, without importing the list of levels.
   for (const p of ready) if (p.script) p.script.level = level;
+  for (const p of ready) for (const spec of p.guardians ?? []) doors.defineGuardian ? doors.defineGuardian(spec) : pending.push(spec);
   return level;
 }

@@ -67,6 +67,8 @@ export function makeRuins(parts) {
   const pillars = [0, 1, 2, 3].map(i => {
     const material = stone({ carve: glow.court, fade: true });
     const holder = held(`pillar${i}`, material);
+    // On the isle the court's columns are things that fall (toys.js, the Watcher's fight): they draw them.
+    holder.visible = false;
     return { holder, material, x: holder.position.x, z: holder.position.z, fade: 1 };
   });
   const doors = { front: held('door_front', stone({ carve: glow.front, moss: .6 })), court: held('door_court', stone({ carve: glow.gate, moss: .5, fade: true })), far: held('door_far', stone({ carve: glow.far, moss: .6 })) };

@@ -5,7 +5,9 @@ import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
 
 export const meadowView = {
   name: 'meadow',
-  files: ['ruins'],
+  files: ['ruins', 'blot', 'slasher', 'tusker', 'watcher'],
+  // Its foes at most at once: the second wave and the sleeping blots, the Watcher.
+  foes: { blot: 5, slasher: 2, tusk: 1, watcher: 1 },
   // Its fire, and how far its colour wave runs: to its farthest point, the cove in the south.
   fire: { x: BOWL.x, z: BOWL.z, reach: 165 },
   // Its full picture: the old meadow's drawing on the new land, built in slices; its own group under the stage's.

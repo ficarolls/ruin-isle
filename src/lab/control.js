@@ -5,6 +5,7 @@ import { ARTS, arm, arsenalOn, has, heartsOf, taviOn } from '../arsenal.js';
 import { addGuardian } from '../guardian.js';
 import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
+import { LEVELS } from '../levels/index.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -215,6 +216,29 @@ export function createLab(game) {
       recordingFor(run);
       game.advance(0);
       return e.id;
+    },
+    /** The meadow's court on the isle with one of its fights: 'watcher', 'wave-1' or 'wave-2' (as src/lab/fights.js). */
+    court(kind = 'watcher') {
+      const run = game.run;
+      if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
+      run.enemies = [];
+      run.marks = [];
+      for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+      place(run, { at: { x: 0, z: kind === 'watcher' ? -16 : -14 }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+      if (kind === 'watcher') {
+        run.stepName = 'watcher';
+        LEVELS.isle.setup(run, 'watcher', []);
+      } else {
+        run.stepName = 'court';
+        run.story.wave = 0;
+        LEVELS.isle.setup(run, 'court', []);
+        if (kind === 'wave-2') { run.enemies = []; run.story.wave = 1; run.story.stageAt = run.tick + 1; }
+      }
+      recorder = null;
+      recordingFor(run);
+      game.view?.reset?.(run);
+      game.advance(0);
+      return run.enemies.map(e => ({ id: e.id, type: e.type, guard: e.guard }));
     },
     /** A fixed eye for pictures of a place: at [x, y, z] looking to [x, y, z] with a lens; `eye()` gives the game's eye back. */
     eye(at, to, lens = 48) {

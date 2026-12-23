@@ -9,11 +9,13 @@ export function eyeFor(level, views = []) {
   const rocks = level.colliders.filter(c => c.box && c.name !== 'closed' && !c.name?.startsWith('platform-') && c.high !== undefined);
 
   /** Whether a point is inside the land or a platform. `t` is the tick for the moving ones. */
-  function inside(x, y, z, t) {
+  function inside(x, y, z, t, run) {
     const ground = level.land(x, z);
     if (ground !== null && y < ground + .3) return true;
     for (const b of level.closed) if (x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 && z < b.z1) return true;
     for (const r of rocks) {
+      // An open gate is no wall to the eye either.
+      if (r.gate && run?.gates?.[r.gate] === 'open') continue;
       if (x > r.x - r.hx && x < r.x + r.hx + .4 && z > r.z - r.hz && z < r.z + r.hz && y < r.high + .3) return true;
     }
     return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3);
@@ -21,7 +23,7 @@ export function eyeFor(level, views = []) {
 
   function room(x, z, dx, dz, far, run) {
     const y = run.hero.y + 1.6;
-    for (let s = .3; s < far; s += .3) if (inside(x + dx * s, y, z + dz * s, run.tick)) return s;
+    for (let s = .3; s < far; s += .3) if (inside(x + dx * s, y, z + dz * s, run.tick, run)) return s;
     return far;
   }
 
@@ -41,7 +43,7 @@ export function eyeFor(level, views = []) {
       for (let s = .4; s < length; s += .3) {
         const x = pivot.x + direction.x * s, y = pivot.y + direction.y * s, z = pivot.z + direction.z * s;
         // Close in front of a post or a deck rather than behind it: a hidden hero is worse than a near one.
-        if (inside(x, y, z, run.tick)) return Math.max(.8, s - .4);
+        if (inside(x, y, z, run.tick, run)) return Math.max(.8, s - .4);
       }
       return length;
     }

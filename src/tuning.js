@@ -25,6 +25,21 @@ export const TUNING = {
     thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium', rest: 240 },
     spin: { near: 0, far: 2.3, times: [62], kind: 'circle', reach: 2.3, around: true, harm: 'heavy' }
   } },
+  // The meadow's foes on the isle (isle-meadow): two blows each, told apart by body, glint and sound. White can be
+  // answered by a counter, violet only escaped. Each keeps a ring round the hero and steps in to strike. A wind-up
+  // of at least 52 ticks leaves the hero his reaction and a way out (enemies.js crowdEscape).
+  blot: { hp: 20, radius: .36, speed: 3, recover: 40, crowd: true, ring: [2.2, 3.6], attacks: {
+    bite: { near: 0, far: 1.5, times: [52], kind: 'sector', reach: 1.3, arc: 110, harm: 'light', glint: 'white' },
+    slam: { near: 1.6, far: 4.2, times: [62], kind: 'circle', reach: 1.1, leap: 24, harm: 'medium', glint: 'violet', rest: 140 }
+  } },
+  slasher: { hp: 40, radius: .45, speed: 3.6, recover: 46, crowd: true, ring: [2.8, 4.4], attacks: {
+    slash: { near: 0, far: 2.3, times: [54], kind: 'sector', reach: 2.15, arc: 120, harm: 'light', glint: 'white' },
+    bash: { near: 1.2, far: 3.4, times: [58], kind: 'line', reach: 3, width: .9, step: 1.6, lunge: 10, harm: 'medium', glint: 'violet', rest: 160 }
+  } },
+  tusk: { hp: 60, big: true, radius: .6, speed: 3.1, recover: 52, crowd: true, ring: [3.6, 6], attacks: {
+    gore: { near: 0, far: 2.6, times: [54], kind: 'sector', reach: 2.4, arc: 80, harm: 'medium', glint: 'white' },
+    charge: { near: 3.5, far: 10, times: [64], kind: 'line', reach: 9, width: 1, step: 6.5, lunge: 16, harm: 'heavy', glint: 'violet', rest: 220 }
+  } },
   // What a blow with a harm does where nobody dies: how far it throws the hero, how long he cannot walk (`still`) or
   // act at all (`down`), and how many fourteenths of the Dawn's charge he loses.
   harm: {

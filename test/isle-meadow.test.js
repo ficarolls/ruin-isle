@@ -1,0 +1,150 @@
+// The meadow as the first part of the isle (isle-meadow): its land and edges, its things and road, its foes, the
+// spear and the Stone Watcher.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRun, step } from '../src/sim.js';
+import { LEVELS } from '../src/levels/index.js';
+import { TUNING } from '../src/tuning.js';
+import { IDS } from '../src/levels/isle/index.js';
+import { PLACES, LEDGE, SPOTS, land } from '../src/levels/isle/meadow/land.js';
+import { GOAT_PATH, RAMPS, STACKS } from '../src/levels/isle/meadow/crag.js';
+import { THINGS, ROAD } from '../src/levels/isle/meadow/toys.js';
+import { WATCHER } from '../src/levels/isle/meadow/watcher.js';
+import { roadHolds, brokenSets } from '../src/lab/road.js';
+import { restore } from '../src/toys.js';
+import { FIGHTS } from '../src/lab/fights.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
+import * as old from '../src/levels/isle/meadow/old.js';
+
+const isle = LEVELS.isle;
+const openGates = run => { for (const c of isle.colliders) if (c.gate) run.gates[c.gate] = 'open'; return run; };
+
+test('the meadow is the isle\'s first part, on the old meadow\'s coordinates', () => {
+  const run = createRun({ level: 'isle', seed: 1 });
+  assert.equal(run.part, 'meadow');
+  assert.equal(isle.partAt(PLACES.start.x, PLACES.start.z), 'meadow');
+  assert.equal(isle.partAt(0, -180), 'hearth');
+  for (const name of ['forest', 'cave', 'shore', 'summit']) assert.ok(isle.closed.some(b => isle.partAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) === name));
+  // The old meadow's ground stands where it stood: the path, the puzzle, the court.
+  for (const p of [PLACES.start, PLACES.puzzle, PLACES.court]) assert.ok(Math.abs(land(p.x, p.z) - old.ground.height(p.x, p.z)) < 1e-9, `${p.x},${p.z}`);
+});
+
+test('walk along every edge: where the old meadow had a wall the hero walks on and falls', () => {
+  // Points on the old meadow's walkable rim, each with the way out of it.
+  let tried = 0, over = 0;
+  for (let a = 0; a < Math.PI * 2; a += Math.PI / 24) for (const c of [{ x: -9, z: 78, r: 26 }, { x: 1, z: 54, r: 30 }]) {
+    const dx = Math.cos(a), dz = Math.sin(a);
+    let x = c.x, z = c.z;
+    while (old.walk(x, z) < 0 && Math.hypot(x - c.x, z - c.z) < 60) { x += dx * .25; z += dz * .25; }
+    x -= dx * .6; z -= dz * .6;
+    if (z < 6 || old.walk(x, z) >= 0 || old.hole(x, z)) continue;
+    const run = createRun({ level: 'yard', seed: 1 });
+    run.level = 'isle'; run.part = 'meadow'; run.parts = { meadow: run.parts.yard };
+    const y = isle.floor(x, z, 99, run)?.y;
+    if (y === undefined) continue;
+    tried++;
+    const p = { x, z, y };
+    isle.bind(run);
+    isle.slide(p, dx * 2, dz * 2, .35, {}, []);
+    if (Math.hypot(p.x - x, p.z - z) > 1.5) over++;
+  }
+  assert.ok(tried > 40, `${tried} edge points`);
+  // A few points meet a standing stone, a tree or the tower: the rest of the rim lets the hero go.
+  assert.ok(over / tried > .85, `${over} of ${tried} let the hero walk off`);
+});
+
+test('the crag: four stacks, the way round them climbs to the bowl, its ledge meets the court\'s breach', () => {
+  assert.deepEqual(STACKS.map(s => s.top), [12, 24, 34, 46]);
+  assert.ok(Math.abs(land(LEDGE.x0 + .3, -23) - 1.6) < 1e-9 && Math.abs(land(LEDGE.x1 - .3, -23) - 1.6) < 1e-9);
+  for (const r of RAMPS) for (let i = 1; i < r.points.length; i++) {
+    const [ax, az, ay] = r.points[i - 1], [bx, bz, by] = r.points[i];
+    // No stretch of the way climbs more than half a step in a stride of the hero.
+    assert.ok(Math.abs(by - ay) / Math.max(.01, Math.hypot(bx - ax, bz - az)) < .5 / .12 * .12 * 4.2, `slope at ${bx},${bz}`);
+  }
+  assert.ok(GOAT_PATH.length > 60);
+  assert.equal(SPOTS.top.y, 46);
+});
+
+test('things of the meadow keep their own ids, and the road of the story holds whole and broken', () => {
+  const ids = THINGS.map(t => t.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of ids) assert.ok(id >= Math.max(200, IDS.meadow[0]) && id <= IDS.meadow[1], `id ${id}`);
+  const sets = [{ fallen: {}, broken: [] }, ...brokenSets(isle, 'meadow', 2, 3).slice(0, 4)];
+  for (const set of sets) {
+    const run = openGates(createRun({ level: 'isle', seed: 1 }));
+    restore(run, set);
+    assert.deepEqual(roadHolds(run, ROAD, ROAD.bounds).missing, [], JSON.stringify(set));
+  }
+});
+
+test('each foe of the meadow has two blows of its own shape, wind-up and glint, and room to escape them', () => {
+  for (const type of ['blot', 'slasher', 'tusk']) {
+    const attacks = Object.values(TUNING[type].attacks);
+    assert.equal(attacks.length, 2, type);
+    assert.notEqual(attacks[0].kind, attacks[1].kind, type);
+    assert.deepEqual(attacks.map(a => a.glint).sort(), ['violet', 'white'], type);
+    assert.notEqual(attacks[0].times[0], attacks[1].times[0], type);
+    for (const a of attacks) assert.ok(a.times[0] >= 52, `${type} wind-up ${a.times[0]}`);
+  }
+});
+
+/** Plays a fight scenario with a bot to its end, or `limit` ticks; gives the run and every event. */
+function play(name, bot = 'careful', seed = 3, limit = 8 * 60 * 60) {
+  const fight = FIGHTS[name], run = fight.setup({ seed }), memory = newMemory(), events = [];
+  for (let t = 0; t < limit; t++) {
+    const ev = step(run, BOTS[bot](run, memory));
+    events.push(...ev);
+    if (fight.win(run, ev) || run.status === 'down' && run.downTick > 200) break;
+  }
+  return { run, events };
+}
+
+test('the Stone Watcher: five blows and more, three parts, he tears out a column, throws the wall down and wakes', () => {
+  assert.ok(Object.keys(WATCHER.moves).length >= 5);
+  assert.equal(WATCHER.parts.length, 3);
+  const { run, events } = play('watcher');
+  const parts = events.filter(e => e.type === 'guardianPart' && !e.begun).map(e => e.enter);
+  assert.deepEqual(parts, ['column', 'wall']);
+  assert.ok(events.some(e => e.type === 'torn'));
+  assert.ok(events.some(e => e.type === 'wallFalls'));
+  assert.equal(run.gates.breach, 'open');
+  assert.ok(events.some(e => e.type === 'awake' && e.name === 'watcher'));
+  assert.equal(run.stepName, 'free');
+  // He is not dead: he kneels where he woke.
+  assert.ok(run.enemies.some(e => e.guard === 'watcher' && e.state === 'awake'));
+});
+
+test('his club knocks a column\'s foot away and it falls on him: one heavy blow, he kneels', () => {
+  const run = FIGHTS.watcher.setup({ seed: 5 });
+  const e = run.enemies.find(foe => foe.guard === 'watcher');
+  const column = THINGS.find(t => t.id === 290);
+  // Put him beside the column, facing it, holding his club, and let his club strike.
+  Object.assign(e, { x: column.x + 2.4, z: column.z, fx: -1, fz: 0, club: true });
+  const events = [{ type: 'strike', enemyType: 'guardian', guard: 'watcher', move: 'club', id: e.id }];
+  isle.update(run, events);
+  assert.ok(events.some(ev => ev.type === 'topple' && ev.id === 290), JSON.stringify(events.map(ev => ev.type)));
+  // It falls back over him: within its band he takes it as one heavy blow and goes to his knee.
+  Object.assign(run.hero, { x: column.x - 6, z: column.z + 6 });
+  let knelt = false;
+  for (let t = 0; t < 200 && !knelt; t++) knelt = step(run, { x: 0, z: 0 }).some(ev => ev.type === 'kneel');
+  assert.ok(290 in run.world.fallen, 'the column fell');
+  assert.ok(knelt, 'he knelt under it');
+});
+
+test('the spear rises out of the court after the second wave; drawn, the Watcher wakes behind the hero', () => {
+  const run = createRun({ level: 'isle', seed: 2 });
+  Object.assign(run.hero, { x: 0, z: -14, y: 1.6 });
+  run.stepName = 'court';
+  run.enemies = [];
+  run.story.wave = 2;
+  let events = step(run, { x: 0, z: 0 });
+  assert.equal(run.story.spear, 'rising');
+  for (let t = 0; t < 200 && run.story.spear !== 'standing'; t++) step(run, { x: 0, z: 0 });
+  assert.equal(run.story.spear, 'standing');
+  Object.assign(run.hero, { x: PLACES.bigChest.x, z: PLACES.bigChest.z + 1 });
+  events = step(run, { x: 0, z: 0 });
+  assert.equal(run.powers.spear, true);
+  assert.ok(events.some(e => e.type === 'power' && e.name === 'spear'));
+  assert.equal(run.stepName, 'watcher');
+  assert.ok(run.enemies.some(e => e.guard === 'watcher'));
+});

@@ -37,6 +37,9 @@ export const THINGS = [
   // The court: pots in its corners, crates by the far gate.
   at(250, 'pot', -9.4, -31.2), at(251, 'pot', 9.4, -31.2), at(252, 'pot', -10.6, -15), at(253, 'pot', 10.6, -15),
   at(255, 'crate', -2.4, -38.4), at(256, 'crate', 2.4, -38.4),
+  // The court's four columns: the Watcher's club throws them down; a column on him is one heavy blow. They stand
+  // again whenever his fight begins, until he is awake (build.md 15).
+  ...[[-7, -16.6], [7, -16.6], [-7, -29.4], [7, -29.4]].map(([x, z], i) => ({ id: 290 + i, kind: 'column', x, z, y: FLOOR, fight: 'watcher' })),
   // The crag: gourds on the low stack's grassy top, crates on the south stack's, pots on the west one's.
   ...[[2.2, 1.6], [3.1, .4], [1.4, 2.8]].map(([dx, dz], i) => ({ id: 260 + i, kind: 'gourd', ...top(LOW, dx, dz) })),
   { id: 265, kind: 'crate', ...top(SOUTH, -1.8, 2.2) }, { id: 266, kind: 'crate', ...top(SOUTH, -.7, 2.9) },

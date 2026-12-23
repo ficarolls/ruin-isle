@@ -1,7 +1,7 @@
 // The meadow's full picture on the isle: the old meadow's grass, flowers, trees, ruin, bushes, secrets and life, on
 // the part's new land. Built when the hero comes near (stages/isle/make.js streams it), shown over the plain picture.
 import * as THREE from 'three';
-import { makeWarden } from '../../../../foes.js';
+import { makeModelFoe } from '../../../../castfoes.js';
 import { AREA, FLOOR, PLACES, ground, makeWorldTexture, paintGrass, surfaceAt } from './land.js';
 import { makeFlowers, makeGrass, makeGround, makeRandom, makeTrees } from './grass.js';
 import { makeRuins, mergeStoneMeshes } from './ruins.js';
@@ -12,21 +12,16 @@ import { makeSecrets } from './secrets.js';
 import { makeLife } from './life.js';
 import { cragOwns, makeCrag, makeWater } from './crag.js';
 
-function makeStatue(stones) {
-  const statue = makeWarden(stones);
-  const asleep = { state: 'wake', stateTick: 0, stateTicks: 1e9, x: 0, z: 0, px: 0, pz: 0 };
+/** The Watcher asleep in the court's far end, as a statue: his own model in its sleeping pose, until he wakes. */
+function makeStatue(file) {
+  const statue = makeModelFoe('watcher', file), asleep = { state: 'sleep', stateTick: 0, stateTicks: 1, x: 0, z: 0, px: 0, pz: 0 };
   statue.update(asleep, 0, 0);
-  const chest = statue.group.getObjectByName('w_chest').parent, hips = chest.parent;
-  const upper = [], lower = [], skin = statue.materials[0];
-  hips.traverse(mesh => { if (mesh.material === skin) lower.push(mesh); });
-  chest.traverse(mesh => { if (mesh.material === skin) upper.push(mesh); });
-  mergeStoneMeshes(lower.filter(mesh => !upper.includes(mesh)), hips);
-  mergeStoneMeshes(upper, chest);
+  statue.group.rotation.y = 0;
   return { group: statue.group, update: dt => statue.update(asleep, dt, 0) };
 }
 
 /** Builds the full meadow into a group of its own; `breathe` lets frames pass while it builds. */
-export async function buildMeadow(kit, { ruins: file }, breathe = async () => {}) {
+export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async () => {}) {
   const { shared, renderer } = kit;
   const group = new THREE.Group(), landscape = await makeWorldTexture(breathe);
   const { texture, heights, grassAt } = landscape;
@@ -42,7 +37,7 @@ export async function buildMeadow(kit, { ruins: file }, breathe = async () => {}
   floor.group.add(makeCrag(floor.material));
   const water = makeWater(shared);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
-  const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
+  const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit);
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
   const secrets = makeSecrets(kit, ruins.secrets);
@@ -77,8 +72,9 @@ export async function buildMeadow(kit, { ruins: file }, breathe = async () => {}
     update(run, frame) {
       const { time, dt, calm, camera, hero, tall } = frame;
       ruins.update(run, time, dt, calm);
-      statue.group.visible = true;
-      statue.update(dt);
+      // He sleeps until the spear is drawn; then the rules' guardian is drawn in his place.
+      statue.group.visible = ['grass', 'puzzle', 'court'].includes(run.stepName);
+      if (statue.group.visible) statue.update(dt);
       light.update(run, frame);
       bushes.update(run, frame);
       secrets.update(run, frame);

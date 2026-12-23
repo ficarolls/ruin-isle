@@ -8,7 +8,8 @@ import { TUNING } from './tuning.js';
 import * as arsenal from './arsenal.js';
 import * as blows from './blows.js';
 import { fallFoes, keepFoesOn } from './footing.js';
-import { moveGuardians } from './guardian.js';
+import { addGuardian, defineGuardian, moveGuardians } from './guardian.js';
+import { bindIsle } from './levels/isle/make.js';
 import { harm, settleHarm } from './harm.js';
 import { bindRules } from './toys.js';
 import { initIsle, readIsle, restoreIsle, talePhase } from './story.js';
@@ -21,6 +22,8 @@ import {
 export { dropPresses };
 export const DT = 1 / 60;
 // The world's things call the rules through these doors (toys.js).
+// The isle's parts reach the guardian engine through these doors (levels/isle/make.js).
+bindIsle({ addGuardian, defineGuardian });
 bindRules({ harm, kindle: arsenal.kindle, ignite: blows.ignite, release, touches, levelOf, groundOf, floor, knows: arsenal.knows, facingFoe: blows.facingFoe, windowOf: blows.windowOf });
 
 function heroAt(run, from) {

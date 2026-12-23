@@ -11,6 +11,7 @@ const arms = (x, z) => {
 const withArms = (x, z) => land(x, z) ?? arms(x, z);
 import { script } from './script.js';
 import { meadow as toys } from './toys.js';
+import { WATCHER } from './watcher.js';
 
 export const meadow = {
   name: 'meadow',
@@ -22,5 +23,5 @@ export const meadow = {
   anchor: SPOTS.start,
   anchors: [SPOTS.start, SPOTS.court, SPOTS.ledge, SPOTS.top, SPOTS.gorge],
   from: { shore: SPOTS.shore, court: SPOTS.court, ledge: SPOTS.ledge, top: SPOTS.top, gorge: SPOTS.gorge },
-  script, toys
+  script, toys, guardians: [WATCHER]
 };

@@ -1,14 +1,17 @@
 // The meadow's own story on the isle: the old meadow's way (grass, the mirrors' puzzle, the court and its waves), its
-// bushes and secret chests, on the part's land. Steps of the part: grass, puzzle, court, warden, free.
+// bushes and secret chests, on the part's land. Steps of the part: grass, puzzle, court, watcher, free; the spear rises in the court and the Watcher wakes.
 import { CHESTS, deal, seeded } from '../../../cards.js';
 import { addEnemy, body, clearRay, distance, position, touches } from '../../../enemies.js';
+import { doors } from '../make.js';
+import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../../toys.js';
+import { CLUBS } from './watcher.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
 import { PLACES, SECRET_CHESTS } from './land.js';
 import { initialMirrors, trace } from './puzzle.js';
 
-const steps = ['grass', 'puzzle', 'court', 'warden', 'free'];
+const steps = ['grass', 'puzzle', 'court', 'watcher', 'free'];
 const reached = (name, target) => steps.indexOf(name) >= steps.indexOf(target);
-const rosters = [['blob', 'blob', 'blob', 'raider'], ['blob', 'raider', 'tusker']];
+const rosters = [['blot', 'blot', 'blot', 'slasher'], ['blot', 'slasher', 'tusk']];
 const clock = keys => Object.fromEntries(keys.map(key => [key, 0]));
 const BUSH_SALT = 0x2d781ac3;
 
@@ -16,25 +19,28 @@ const solidCache = new WeakMap();
 function solids(run) {
   const story = run.story;
   if (!story.chests) return [];
-  const statue = !reached(run.stepName, 'warden') || run.enemies.some(e => e.state === 'wake');
-  const big = ['rising', 'shut'].includes(story.chests.big);
+  const statue = !reached(run.stepName, 'watcher');
+  const big = ['rising', 'standing'].includes(story.spear);
   const { cut } = story;
   const old = solidCache.get(run);
   if (old && old.statue === statue && old.big === big && old.cut === cut && old.count === cut.length) return old.solids;
   const list = [];
   if (statue) list.push({ ...PLACES.statue, r: 1, name: 'statue' });
-  if (big) list.push({ ...PLACES.bigChest, r: .9 });
+  if (big) list.push({ ...PLACES.bigChest, r: .45, name: 'spear' });
   list.push(...PLACES.bushes.filter(bush => !cut.includes(bush.id)));
   solidCache.set(run, { statue, big, cut, count: cut.length, solids: list });
   return list;
 }
 
+// Where the waves come in: clear of the court's columns and of the breach in its west wall.
+export const SPAWNS = [{ x: -4.5, z: -31 }, { x: 4.5, z: -31 }, { x: -9.5, z: -20.5 }, { x: 9.5, z: -20.5 }, { x: 0, z: -30.5 }];
+
 function spawnWave(run, index, events) {
   run.story.wave = index;
   run.story.stageAt = null;
   events.push({ type: 'wave', index });
-  const farEnough = PLACES.spawns.filter(p => distance(p, run.hero) >= 4);
-  rosters[index - 1].forEach((type, i) => addEnemy(run, type, farEnough[i], 'spawn', events));
+  const farEnough = SPAWNS.filter(p => distance(p, run.hero) >= 4);
+  rosters[index - 1].forEach((type, i) => addEnemy(run, type, { ...farEnough[i % farEnough.length], y: 1.6 }, 'spawn', events));
 }
 
 /** The part's notes when it is first met: the puzzle gentle, the chests shut, the gates of the ruin shut. */
@@ -43,7 +49,9 @@ function story(run) {
   return {
     mirrors, mirrorTick: clock(['A', 'B']), beam: trace(mirrors, {}), solved: false,
     chests: { small: 'shut', big: 'hidden' }, found: [],
-    chestTick: clock(['small', 'big']), wave: 0, stageAt: null, mirrorSwing: 0, gentle: true, cut: []
+    chestTick: clock(['small', 'big']), wave: 0, stageAt: null, mirrorSwing: 0, gentle: true, cut: [],
+    // The spear in the court: hidden, rising out of the cracked ground after the second wave, standing, taken.
+    spear: 'hidden', spearTick: 0, watcher: null
   };
 }
 
@@ -59,14 +67,54 @@ function setup(run, events) {
   run.story.wave = 0;
   run.story.beam = trace(run.story.mirrors, run.gates);
   if (step === 'grass') {
-    for (const blob of PLACES.blobs) addEnemy(run, 'blob', blob, 'sleep', events, { leashed: true });
+    for (const blob of PLACES.blobs) addEnemy(run, 'blot', blob, 'sleep', events, { leashed: true });
   } else if (step === 'court') {
-    if (run.story.chests.big !== 'open' && run.story.chests.big !== 'gone') run.story.chests.big = 'hidden';
+    if (run.story.spear !== 'taken') run.story.spear = 'hidden';
     gate(run, 'court', 'shut', events);
     spawnWave(run, 1, events);
-  } else if (step === 'warden') {
-    addEnemy(run, 'warden', PLACES.statue, 'wake', events);
-    events.push({ type: 'wake' });
+  } else if (step === 'watcher') {
+    // A retry: his fight begins again at its beginning, its columns stand again, he is awake at once.
+    wakeWatcher(run, events);
+  }
+}
+
+/** The Watcher's fight begins: its things stand again (build.md 15), he rises from his kneeling. */
+function wakeWatcher(run, events) {
+  standAgain(run, 'watcher');
+  run.gates.breach = 'shut';
+  const e = doors.addGuardian(run, 'watcher', { x: PLACES.statue.x, z: PLACES.statue.z, y: run.hero.y }, events);
+  e.fx = 0; e.fz = 1;
+  run.story.watcher = e.id;
+  events.push({ type: 'wake' });
+}
+
+/** The court's columns that still stand. */
+const columns = run => (indexOf(script.level)?.things ?? []).filter(t => t.fight === 'watcher' && whole(run, t));
+
+/**
+ * His club touched these columns: it knocks the column's foot away, so its top comes down towards him. Lure him to
+ * swing at you round a column, and it falls on him: one heavy blow, and he goes to his knee (world.md).
+ */
+function clubColumns(run, e, events) {
+  for (const c of columns(run)) {
+    const dx = c.x - e.x, dz = c.z - e.z, along = dx * e.fx + dz * e.fz, across = Math.abs(dx * e.fz - dz * e.fx);
+    if (along < -1 || along > 7.8 || across > 1.6) continue;
+    fell(run, c, dirIndex(-dx, -dz), { by: e.id, x: e.x, z: e.z, foe: e }, events);
+  }
+}
+
+/** The changes of his field between the parts of his fight. */
+function enterPart(run, e, enter, events) {
+  if (enter === 'column') {
+    // He tears the nearest column out of the floor: from now on it is his club.
+    const near = columns(run).sort((a, b) => distance(a, e) - distance(b, e))[0];
+    if (near) breakThing(run, near, 'torn', events, e.id);
+    e.club = true;
+    events.push({ type: 'torn', id: near?.id ?? null, x: e.x, z: e.z });
+  } else if (enter === 'wall') {
+    // He throws the court's west wall down: behind it the cliff, the sea and the dawn. The way to the crag is open.
+    gate(run, 'breach', 'open', events);
+    events.push({ type: 'wallFalls', x: -13, z: -23 });
   }
 }
 
@@ -104,10 +152,6 @@ function onChoose(run, id, events, chest) {
   if (chest === 'small') {
     run.story.chests.small = 'open';
     gate(run, 'court', 'open', events);
-  } else if (chest === 'big') {
-    run.story.chests.big = 'gone';
-    run.story.chestTick.big = 0;
-    run.story.stageAt = run.tick + run.tuning.stage.wakePause;
   } else if (CHESTS.slice(2).includes(chest) && !run.story.found.includes(chest)) {
     run.story.found.push(chest);
   }
@@ -149,35 +193,43 @@ function update(run, events) {
         heal(run, 1, events);
         run.story.stageAt = run.tick + stage.wavePause;
       } else {
+        // The second wave is gone: the cracked ground of the court splits and the spear rises out of it.
         run.story.wave = 0;
-        if (run.story.chests.big === 'gone') run.story.stageAt = run.tick + stage.wakePause;
-        else {
-          run.story.chests.big = 'rising';
-          run.story.chestTick.big = 0;
-          run.solids = script.level.solids(run);
-          script.level.slide(hero, 0, 0, tuning.hero.radius, run.gates, run.solids);
-        }
+        run.story.spear = 'rising';
+        run.story.spearTick = 0;
+        events.push({ type: 'spear', state: 'rising', ...position(PLACES.bigChest) });
+        run.solids = script.level.solids(run);
+        script.level.slide(hero, 0, 0, tuning.hero.radius, run.gates, run.solids);
       }
     }
-    if (run.story.stageAt === run.tick) {
-      if (run.story.chests.big === 'hidden') spawnWave(run, 2, events);
-      else {
-        changeStep(run, 'warden', events);
-        run.story.stageAt = null;
-        run.projectiles = [];
-        heal(run, hero.maxHearts, events);
-        addEnemy(run, 'warden', PLACES.statue, 'wake', events);
-        events.push({ type: 'wake' });
+    if (run.story.stageAt === run.tick && run.story.spear === 'hidden') spawnWave(run, 2, events);
+    if (run.story.spear === 'rising' && ++run.story.spearTick >= stage.chestRise) run.story.spear = 'standing';
+    if (run.story.spear === 'standing' && distance(hero, PLACES.bigChest) <= stage.chestReach) {
+      // He draws it out; the statue behind him opens its eyes.
+      run.story.spear = 'taken';
+      // As story.js `win` does (not imported here: the list of levels would come round to itself).
+      if (run.powers && !run.powers.spear) {
+        run.powers.spear = true;
+        events.push({ type: 'power', name: 'spear', won: true }, { type: 'save', why: 'power' });
       }
+      events.push({ type: 'spear', state: 'taken', ...position(PLACES.bigChest) });
+      changeStep(run, 'watcher', events);
+      run.projectiles = [];
+      heal(run, hero.maxHearts, events);
+      wakeWatcher(run, events);
     }
-    if (run.story.chests.big === 'rising' && run.story.chestTick.big >= stage.chestRise) run.story.chests.big = 'shut';
-    if (run.story.chests.big === 'shut' && distance(hero, PLACES.bigChest) <= stage.chestReach) {
-      openChest(run, 'big', PLACES.bigChest, events);
+  } else if (run.stepName === 'watcher') {
+    const e = run.enemies.find(foe => foe.id === run.story.watcher);
+    for (const ev of [...events]) {
+      if (ev.type === 'guardianPart' && !ev.begun && ev.id === e?.id && ev.enter) enterPart(run, e, ev.enter, events);
+      if (ev.type === 'strike' && ev.guard === 'watcher' && e?.club && CLUBS.has(ev.move)) clubColumns(run, e, events);
     }
-  } else if (run.stepName === 'warden' && run.enemies.some(e => e.type === 'warden' && e.state === 'dead')) {
-    gate(run, 'far', 'open', events);
-    gate(run, 'breach', 'open', events);
-    changeStep(run, 'free', events);
+    if (e && e.state === 'awake') {
+      // Awake: he kneels, ash falls from him, he knows the hero. The far gate opens to the gorge.
+      gate(run, 'far', 'open', events);
+      gate(run, 'breach', 'open', events);
+      changeStep(run, 'free', events);
+    }
   }
 }
 

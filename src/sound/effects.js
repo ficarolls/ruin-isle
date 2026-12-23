@@ -521,9 +521,9 @@ const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCu
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
 ]));
-const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone' };
-const tellBy = { warden: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell' };
-const strikeBy = { warden: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike' };
+const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone', blot: 'hitBlob', slasher: 'hitRaider', tusk: 'hitStone' };
+const tellBy = { warden: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell', blot: 'tellBlob', slasher: 'tellRaider', tusk: 'tellTusker' };
+const strikeBy = { warden: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike', blot: 'strikeBlob', slasher: 'strikeRaider', tusk: 'strikeTusker' };
 const shadowTell = { rake: 'shadowTell0', back: 'shadowTell0', crush: 'shadowTell1', leap: 'shadowTell1', rush: 'shadowTell2',
   sweep: ['shadowTell2', 'sweepTell'], breath: 'shadowTell3', pillars: 'shadowTell4', last: ['shadowTell4', 'lastTell'] };
 const shadowStrike = { rake: 'sweep', back: 'sweep', crush: 'slam', leap: ['slam', 'crash'], rush: ['sweep', 'fireSwing'], sweep: 'sweep',
@@ -609,6 +609,12 @@ export const SOUNDS = {
   checkpoint: null, // The action that earned it already speaks.
   cloak: sound(e => e.open ? 'cloakOpen' : 'cloakFold', 2),
   part: null, // The isle goes on without a seam: only the picture changes.
+  // The meadow's court on the isle (isle-meadow): the spear rising and drawn, the Watcher tearing a column out and
+  // throwing the court's wall down. Their own sounds come with the meadow's sound rows; until then the engine's.
+  spear: sound(e => e.state === 'taken' ? 'guardianWake' : 'guardianShift', 2),
+  torn: fixed('guardianShift', 3),
+  save: null, // The story's mark that a lasting thing changed (story.js): the game saves, nothing sounds.
+  wallFalls: fixed('guardianShift', 3),
   pushed: null, // A lift's push against a wall is felt in the picture.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.

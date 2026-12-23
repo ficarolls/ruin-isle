@@ -1,5 +1,6 @@
 // How enemies look and move. The sim says what they do and when; here that becomes a pose you can read.
 import * as THREE from 'three';
+import { FOES, makeModelFoe } from './castfoes.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { joinSkins, skinParts } from './batch.js';
 import { stone, toon, shared } from './light.js';
@@ -471,7 +472,11 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
   const meshes = { ...parts };
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
-    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue), guardian: makeStandIn };
+    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue), guardian: makeStandIn,
+    // The isle's foes and guardians with models of their own (castfoes.js), where their files are loaded.
+    ...Object.fromEntries(Object.entries(FOES).filter(([, f]) => files[f.file]).map(([name, f]) => [name, () => makeModelFoe(name, files[f.file])])) };
+  // A guardian with a model of its own is drawn by it; any other by the stand-in of boxes.
+  const kindOf = e => e.type === 'guardian' && make[e.guard] ? e.guard : e.type;
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
@@ -515,9 +520,10 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
         let f = live.get(e.id);
         if (!f) {
           // A guardian's stand-in is made when the fight comes: no place keeps one ready.
-          if (e.type === 'guardian' && !spare.guardian?.length) (spare.guardian ??= []).push(makeBody('guardian'));
-          f = spare[e.type]?.pop();
-          if (!f) throw new Error(`Foe pool ran out of ${e.type}`);
+          const kind = kindOf(e);
+          if (e.type === 'guardian' && !spare[kind]?.length) (spare[kind] ??= []).push(makeBody(kind));
+          f = spare[kind]?.pop();
+          if (!f) throw new Error(`Foe pool ran out of ${kind}`);
           f.group.visible = true;
           if (f.world) f.world.visible = true;
           live.set(e.id, f);

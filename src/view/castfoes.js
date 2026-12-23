@@ -1,0 +1,112 @@
+// The meadow's foes and its guardian drawn with isle-cast's models (public/blot.glb, slasher.glb, tusker.glb,
+// watcher.glb): each a skinned copy in the toon light, posed every frame from its state in the rules, so the picture
+// always shows what the rules do. A blow's clip is timed so its contact (the model's own `hit` share, from the file's
+// `userData.<model>.blows`) lands on the tick the rules strike. The glows are those of src/lab/cast.js.
+import * as THREE from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { toon } from './light.js';
+
+// As src/lab/cast.js: the Watcher's eyes and seams glow violet while he is sick, his eyes gold once he wakes; the
+// Tusker's violet eyes glow.
+const GLOW_DARK = {
+  head: 'varying float vEyes; varying float vSeams; uniform float uSick;\n',
+  vertexHead: 'attribute float _eyes; attribute float _seams;\n',
+  vertex: 'vEyes = _eyes; vSeams = _seams;\n',
+  albedo: `
+float dark = 1. - smoothstep(.1, .2, dot(diffuseColor.rgb, vec3(.3, .59, .11)));
+vec3 violet = vec3(.75, .32, 1.6), gold = vec3(2.2, 1.45, .45);
+glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * .9);
+`
+};
+const GLOW_VIOLET = { albedo: `
+float violet = smoothstep(.1, .22, diffuseColor.b - diffuseColor.g) * smoothstep(.0, .06, diffuseColor.r - diffuseColor.g);
+glow += violet * vec3(.8, .35, 1.6) * 1.3;
+` };
+const BURN = 'uniform float uBurn; uniform float uGone;\n';
+const BURN_ALBEDO = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08, .05, .04), uBurn * .6); glow += vec3(1.6, .6, .15) * uBurn * .25 * (.5 + .5 * sin(uTime * 9. + vAt.y * 4.));';
+
+/**
+ * How each model is drawn: its file, height, glow, the clip it walks and rests in, and which clip each move of the
+ * rules plays. `fast` is its run.
+ */
+export const FOES = {
+  blot: { file: 'blot', tall: .8, walk: 'Hop', rest: 'Idle', moves: { bite: 'Bite', slam: 'Slam' } },
+  slasher: { file: 'slasher', tall: 1.9, walk: 'Walk', rest: 'Idle', moves: { slash: 'Slash', bash: 'Bash' } },
+  tusk: { file: 'tusker', tall: 1.6, glow: GLOW_VIOLET, walk: 'Walk', fast: 'Run', rest: 'Idle', moves: { gore: 'Gore', charge: 'Charge' } },
+  watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true, moves: {
+    fist: 'Fist', sweep: 'Sweep', stones: 'Stones', club: 'ClubLeft', smash: 'ClubRight', charge: 'Charge', quake: 'Sweep'
+  } }
+};
+
+/** One foe's picture: `{ group, materials, uniforms, update(e, dt, t, run), reset }` as view/foes.js wants it. */
+export function makeModelFoe(name, gltf) {
+  const info = FOES[name], uniforms = { uBurn: { value: 0 }, uGone: { value: 0 }, uSick: { value: 1 } };
+  const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group(), materials = [];
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    const glow = info.glow ?? {};
+    o.material = toon({ key: `foe-${name}-${o.material.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
+      fade: true, uniforms, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
+      albedo: (glow.albedo ?? '') + BURN_ALBEDO });
+    materials.push(o.material);
+    o.castShadow = o.receiveShadow = true;
+    o.frustumCulled = false;
+  });
+  const props = [];
+  model.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) props.push(o); });
+  for (const o of props) o.visible = false;
+  const column = props.find(o => o.name === 'WatcherColumn');
+  model.rotation.y = -Math.PI / 2;                       // the model looks down +X, the game down +Z
+  spin.add(model);
+  spin.scale.setScalar(info.tall);
+  group.add(spin);
+  const mixer = new THREE.AnimationMixer(model), clips = Object.fromEntries(gltf.animations.map(c => [c.name, c]));
+  const blows = gltf.scene.userData?.[info.file]?.blows ?? {};
+  const actions = new Map();
+  let playing = null;
+  /** Shows `clip` at `share` of its length, at once: the rules give the moment. */
+  const pose = (clip, share) => {
+    const c = clips[clip] ?? clips[info.rest];
+    if (!c) return;
+    let action = actions.get(c.name);
+    if (!action) { action = mixer.clipAction(c); actions.set(c.name, action); }
+    if (playing !== action) { playing?.stop(); action.play(); playing = action; }
+    action.time = Math.max(0, Math.min(.9999, share)) * c.duration;
+    mixer.update(0);
+  };
+  let walk = 0;
+  return {
+    group, materials, uniforms,
+    reset() { walk = 0; uniforms.uSick.value = 1; },
+    update(e, dt, t) {
+      // Gone as the rules' dead fade says (view/foes.js sets uGone): through the toon's own dust.
+      for (const m of materials) if (m.userData.uniforms.uFade) m.userData.uniforms.uFade.value = 1 - uniforms.uGone.value;
+      const ticks = Math.max(1, e.stateTicks ?? 1), k = Math.min(1, t / ticks);
+      const clip = info.moves[e.move], meta = blows[clip] ?? { hit: .55, end: .85 };
+      if (column) column.visible = !!e.club;
+      uniforms.uSick.value = e.state === 'awake' ? Math.max(0, uniforms.uSick.value - dt * .5) : 1;
+      switch (e.state) {
+        case 'tell': {
+          // Wind-up to contact on the strike's tick: the guardian's first hit, or the plain foe's mark.
+          const hitAt = e.guardian ? ticks * .72 : ticks;
+          return pose(clip, t < hitAt ? meta.hit * t / hitAt : meta.hit + (meta.end - meta.hit) * Math.min(1, (t - hitAt) / Math.max(1, ticks - hitAt)));
+        }
+        case 'strike': return pose(clip, meta.hit + (meta.end - meta.hit) * k);
+        case 'recover': case 'open': return pose(info.guardian ? 'Tired' : clip ?? info.rest, info.guardian ? k : meta.end + (1 - meta.end) * k);
+        case 'flinch': case 'dizzy': return pose(info.guardian ? 'Knee' : 'Hurt', k);
+        case 'stun': return pose('Kneel', Math.min(1, k * 2));
+        case 'shift': return pose(e.part === 0 && e.club === undefined ? 'TearColumn' : 'Knee', k);
+        case 'awake': return pose(t < 120 ? 'Healed' : 'Sitting', t < 120 ? t / 120 : (t / 200) % 1);
+        case 'sleep': return pose(info.guardian ? 'Sleep' : info.rest, 0);
+        case 'fall': return pose('Thrown', Math.min(1, k));
+        case 'dead': return pose('Death', Math.min(1, k * 1.4));
+        default: {
+          // Walking: the walk's clip runs with the ground covered, not with time, so feet do not slide.
+          const speed = Math.hypot(e.x - (e.px ?? e.x), e.z - (e.pz ?? e.z)) * 60;
+          walk = (walk + speed * dt / (info.tall * 1.1)) % 1;
+          return speed > .2 ? pose(speed > 5 && info.fast ? info.fast : info.walk, walk) : pose(info.rest, (t / 180) % 1);
+        }
+      }
+    }
+  };
+}

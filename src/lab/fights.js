@@ -8,6 +8,7 @@ import { TUNING } from '../tuning.js';
 import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
 import { ARTS } from '../arsenal.js';
+import { SPAWNS } from '../levels/isle/meadow/script.js';
 import { addGuardian, woken } from '../guardian.js';
 import './trial.js';
 
@@ -110,7 +111,68 @@ function trial(powers, wide = false) {
   ...wide ? { wide: true, seen: [] } : { seen: ['guardian:fist', 'guardian:sweep', 'guardian:hop', 'guardian:stones', 'guardian:rush', 'guardian:quake'] } };
 }
 
+/**
+ * The isle's meadow (isle-meadow): its foes in the court, alone and in its two waves, and the Stone Watcher, fought
+ * on the real land with the spear. The part's story stands at its end, so nothing of it moves on meanwhile.
+ */
+function meadowRun(options, at = { x: 0, z: -14 }) {
+  const run = createRun({ ...options, level: 'isle' });
+  run.enemies = [];
+  run.stepName = 'free';
+  for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+  const y = LEVELS.isle.floor(at.x, at.z, 99, run)?.y ?? 1.6;
+  Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: 0, fz: -1, safe: { x: at.x, z: at.z, y, support: 0 }, dashSafe: { x: at.x, z: at.z } });
+  run.powers.spear = true;
+  return run;
+}
+const MEADOW_FOES = { blot: ['bite', 'slam'], slasher: ['slash', 'bash'], tusk: ['gore', 'charge'] };
+function meadowFoe(type, count = 1) {
+  return { setup(options) {
+    const run = meadowRun(options);
+    for (let i = 0; i < count; i++) addEnemy(run, type, { x: (i - (count - 1) / 2) * 2.4, z: -21, y: 1.6 }, 'move', []);
+    return run;
+  }, win: cleared, limit: 60 * 60, crowd: true, seen: [] };
+}
+function meadowWave(roster) {
+  return { setup(options) {
+    const run = meadowRun(options);
+    roster.forEach((type, i) => addEnemy(run, type, { ...SPAWNS[i], y: 1.6 }, 'spawn', []));
+    return run;
+  }, win: cleared, limit: 90 * 60, crowd: true, seen: [...new Set(roster)].flatMap(type => MEADOW_FOES[type].map(move => `${type}:${move}`)).filter(m => m !== 'blot:bite') };
+}
+/** The Watcher, as the court gives him: the spear drawn, the columns standing, he rises; fought to his waking. */
+function watcherFight(powers = ['spear']) {
+  return { setup(options) {
+    const run = meadowRun(options, { x: 0, z: -16 });
+    for (const name of powers) run.powers[name] = true;
+    run.stepName = 'watcher';
+    LEVELS.isle.setup(run, 'watcher', []);
+    return run;
+  }, win: run => run.enemies.some(e => e.id === run.story.watcher && woken(e)), limit: 8 * 60 * 60, guardian: true,
+  seen: ['guardian:fist', 'guardian:sweep', 'guardian:stones', 'guardian:club', 'guardian:smash', 'guardian:quake'] };
+}
+/** One blow of the meadow's foes, made to come: the foe close at hand (the bite) or the Watcher far in his last part. */
+function meadowBlow(name) {
+  if (name === 'bite') return { setup(options) {
+    const run = meadowRun(options);
+    addEnemy(run, 'blot', { x: 0, z: -15.1, y: 1.6 }, 'move', []);
+    return run;
+  }, win: cleared, limit: 30 * 60, crowd: true, seen: ['blot:bite'] };
+  return { setup(options) {
+    const run = watcherFight().setup(options), e = run.enemies.find(foe => foe.guard === 'watcher');
+    // In his last part, with the hero across the court: he charges.
+    Object.assign(e, { part: 2, club: true, hp: e.maxHp / 3 - 1, x: 0, z: -30 });
+    Object.assign(run.hero, { x: 0, z: -6, px: 0, pz: -6 });
+    return run;
+  }, win: (run, events) => events.some(e => e.type === 'strike' && e.move === 'charge'), limit: 30 * 60, seen: ['guardian:charge'] };
+}
+
 export const FIGHTS = {
+  'isle-blot': meadowFoe('blot'), 'isle-slasher': meadowFoe('slasher'), 'isle-tusk': meadowFoe('tusk'),
+  'isle-blots': meadowFoe('blot', 3),
+  'isle-wave-1': meadowWave(['blot', 'blot', 'blot', 'slasher']), 'isle-wave-2': meadowWave(['blot', 'slasher', 'tusk']),
+  watcher: watcherFight(),
+  'isle-bite': meadowBlow('bite'), 'watcher-charge': meadowBlow('charge'),
   ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),
   shade: { ...single('shade'), limit: 15 * 60 }, shadow: shadow(null, true),

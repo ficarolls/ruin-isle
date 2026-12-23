@@ -135,7 +135,8 @@ export function land(x, z) {
 const wallBox = (x0, x1, z0, z1, extra) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, ...extra });
 const TALL = { boulder: 2.6, menhir: 3.4, tree: 7, pillar: 6, source: 2.4, mirrorA: 2.2, mirrorB: 2.2, chest: 1.2 };
 export const EDGES = [
-  ...old.COLLIDERS.map(c => ({ ...c, low: (c.box ? FLOOR : meadowLand(c.x, c.z) ?? FLOOR) - 1, high: (c.box ? FLOOR + 4 : (meadowLand(c.x, c.z) ?? FLOOR) + (TALL[c.name] ?? 3)) })),
+  // The court's pillars are things of the Watcher's fight now (toys.js): not walls of the land.
+  ...old.COLLIDERS.filter(c => c.name !== 'pillar').map(c => ({ ...c, low: (c.box ? FLOOR : meadowLand(c.x, c.z) ?? FLOOR) - 1, high: (c.box ? FLOOR + 4 : (meadowLand(c.x, c.z) ?? FLOOR) + (TALL[c.name] ?? 3)) })),
   // The breach in the court's west wall: shut until the Watcher throws the wall down.
   wallBox(BREACH.x0, BREACH.x1, BREACH.z0, BREACH.z1, { gate: 'breach', low: FLOOR - 1, high: WALL_TOP, name: 'breach' })
 ];
