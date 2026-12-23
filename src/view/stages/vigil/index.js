@@ -174,7 +174,7 @@ export async function build(kit, { vigil: file, guardian: statueFile, hero: tavi
   const EMBERS = `if (vStone.b > .5) {
   if (n.y > .55) {
     vec2 q = vAt.xz * 4.2 + vec2(uTime * .15, -uTime * .1);
-    float crack = smoothstep(.18, .02, abs(vnoise(q) - .5)) + smoothstep(.6, .95, vnoise(q * 2.3 + 7.));
+    float crack = (1. - smoothstep(.02, .18, abs(vnoise(q) - .5))) + smoothstep(.6, .95, vnoise(q * 2.3 + 7.));
     glow *= .28 + 1.1 * crack * (.8 + .2 * sin(uTime * 3. + vAt.x * 2.));
   } else glow *= mix(1.15, .55, fract(vAt.y * .32 + .15)) * (.92 + .08 * vnoise(vec2(uTime * 2.1, vAt.x)));
 }`;
@@ -250,7 +250,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   for (const map of maps) if (map) { map.colorSpace = THREE.NoColorSpace; map.flipY = false; }
   // The map is baked in Blender's tangent space; without tangents three.js builds its own from screen derivatives, whose
   // green runs the other way (as GLTFLoader does for such maps).
-  const sculpted = { normalMap: maps[0], normalScale: new THREE.Vector2(1, -1) }, occlusion = maps[1];
+  // The occlusion is read at the normal map's UV, which exists only with a normal map.
+  const sculpted = { normalMap: maps[0], normalScale: new THREE.Vector2(1, -1) }, occlusion = maps[0] && maps[1];
   // The baked normal gives the carving, the mesh's own smooth normal the light: the toon light's hard bands would
   // otherwise break into ragged patches where the moon falls full on the cloak.
   const SCULPT = (occlusion ? 'ao *= .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r;' : '') +

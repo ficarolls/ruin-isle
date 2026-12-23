@@ -9,7 +9,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PAIRS, PILLARS, SQUARE, STAIR, STATUES, awake, ground } from '../src/levels/vigil/land.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { TUNING } from '../src/tuning.js';
-import { files as vigilFiles, hero as vigilHero } from '../src/view/stages/vigil/index.js';
+import { files as vigilFiles, hero as vigilHero, pictures as vigilPictures } from '../src/view/stages/vigil/index.js';
 import { LANTERN, bridgeLayout, makeBridge } from '../src/view/stages/vigil/bridge.js';
 import { easePillars, layStatues } from '../src/view/stages/vigil/state.js';
 import { makeStorm } from '../src/view/stages/vigil/storm.js';
@@ -141,7 +141,8 @@ test('the vigil\'s models stay light: bytes and triangles', () => {
   for (const name of ['guardian_body', 'guardian_legs', 'guardian_rig']) assert.ok(names.includes(name), `guardian.glb has ${name}`);
   assert.ok(statue.triangles < 45000, `guardian.glb has ${statue.triangles} triangles`);
   // What the prologue loads besides the hero and the kit: within the 6.5 MB of every model it fetches.
-  const total = [vigilHero, 'kit', ...vigilFiles].reduce((sum, name) => sum + statSync(new URL(`../public/${name}.glb`, import.meta.url)).size, 0);
+  const files = [...[vigilHero, 'kit', ...vigilFiles].map(name => `${name}.glb`), ...vigilPictures];
+  const total = files.reduce((sum, name) => sum + statSync(new URL(`../public/${name}`, import.meta.url)).size, 0);
   assert.ok(total < 6.5e6, `the vigil fetches ${total} bytes of models`);
 });
 

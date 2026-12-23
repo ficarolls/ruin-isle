@@ -490,7 +490,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         }
         report(.99);
         return worst;
-      }, top);
+      }, top, fits);
       readSize();
       const now = rows();
       if (now[chosen.index].w !== chosen.w || now[chosen.index].h !== chosen.h) {
@@ -512,9 +512,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
   }
 
-  // On a retina computer screen the pictures never drop under 1.5 pixels to the CSS pixel: the ladder takes detail
-  // and shadow first, then pixels only down to that floor.
-  const floorScale = () => phone || devicePixelRatio < 1.5 || !tier ? 0 : Math.min(1, 2.25 * width * tall / (tier.w * tier.h));
+  // On a retina computer screen (a fine pointer: not a phone, not a tablet) the pictures hold 1.5 pixels to the CSS
+  // pixel while the ladder gives up detail; once detail is at its least, the pixels go too, so a slow card keeps its rhythm.
+  const fine = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+  const floorScale = () => phone || !fine || devicePixelRatio < 1.5 || !tier || pace.detail <= .4 ? 0 : Math.min(1, 2.25 * width * tall / (tier.w * tier.h));
   // ?stats: one line in a corner (tier, pixels drawn of the screen's, ladder step, draws, triangles), for the author to read out.
   const statsLine = typeof location !== 'undefined' && new URLSearchParams(location.search).has('stats') ? (() => {
     const line = document.createElement('div');
@@ -527,7 +528,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     const camera = rig.camera, scale = Math.max(pace.scale, floorScale());
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
     // Drawn under the screen's own size the picture gets a light sharpening in the grade.
-    post.grade.uSharp.value = !phone && frame.width < width * devicePixelRatio * .95 ? .32 : 0;
+    post.grade.uSharp.value = fine && !phone && frame.width < width * devicePixelRatio * .95 ? .32 : 0;
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);

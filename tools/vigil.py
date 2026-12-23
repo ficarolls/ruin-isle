@@ -683,6 +683,7 @@ def build_guardian(source, kneel_source, out, sculpt=None):
     bowl = bpy.data.objects.new('bowl', None)
     bowl.location = bowl_at
     bpy.context.scene.collection.objects.link(bowl)
+    carved = []
     if sculpt:
         # The still copies are the sculpture made by `sculpt`: light meshes with normal and occlusion maps.
         for thing in stills:
@@ -694,6 +695,8 @@ def build_guardian(source, kneel_source, out, sculpt=None):
             o.name = o.name.split('.')[0]
             if o.type == 'MESH':
                 o.data.materials.clear()    # its maps ship apart, as public/guardian-normal.jpg and -occlusion.jpg
+                o.hide_render = True        # and they stand where the waking body bakes: they must not shade it
+                carved.append(o)
         stills = []
     # Stone colour for every copy: R occlusion, G a tint, B no glow; occlusion baked on the kneeling one.
     for thing in stills + parts:
@@ -723,8 +726,9 @@ def build_guardian(source, kneel_source, out, sculpt=None):
         bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
         for slot in thing.data.color_attributes['Color'].data:
             slot.color = (slot.color[0], .12, 0, 1)
-    for thing in stills + parts:
+    for thing in stills + parts + carved:
         thing.hide_render = False
+    for thing in stills + parts:
         thing.data.materials.clear()
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_normals=True, export_texcoords=bool(sculpt),
