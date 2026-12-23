@@ -325,7 +325,7 @@ function update(run, events) {
 
 // Flick's words at the bowl (story.md, scene 3) take their time; then the film of the first fire, 16 s, which the
 // rules time (the picture follows): his leap, a breath of silence, the flame, the column, the sun freeing itself from
-// the sea, the ring of colour, the first span of the bridge, back behind Tavi. Holding strike or power skips it.
+// the sea, the ring of colour, the first span of the bridge, back behind Tavi. Holding power skips it.
 const BOWL_WORDS = 7 * 60;
 export const FILM = {
   long: 16 * 60, leap: 0, flame: 2 * 60, column: Math.round(2.8 * 60), sun: Math.round(3.5 * 60),
@@ -377,10 +377,10 @@ function bowlSteps(run, events) {
     events.push({ type: 'scene', name: 'sunrise', on: true }, { type: 'bowl', state: 'jump', ...BOWL });
     filmBeat(run, 0, events);
   } else if (story.bowl === 'film') {
-    // Safe and still for its length: no foe, no fall, no hurt; held strike or power for a second skips to its end.
+    // Safe and still for its length: no foe, no fall, no hurt; power held for a second skips to its end.
     // The rules hold him (hero.locked, hero.still); the stage poses him for the picture (meadow view heroPose).
     hero.still = hero.locked = run.tick + 2;
-    story.skipHeld = run.buttons?.powerHeld || run.buttons?.strike ? story.skipHeld + 1 : 0;
+    story.skipHeld = run.buttons?.powerHeld ? story.skipHeld + 1 : 0;
     const to = story.skipHeld >= FILM.skip ? FILM.long : story.film + 1, skipped = to - story.film > 1;
     for (let t = story.film + 1; t <= to; t++) filmBeat(run, t, events);
     story.film = to;

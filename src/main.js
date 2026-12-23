@@ -236,7 +236,7 @@ function help() {
   const onIsle = isIsle(run?.level);
   screens.showDevice(device, onIsle);
   // The isle's own lessons first, then the old ones (the roll again after two blows in a row) in the isle's words.
-  screens.hint(placeFilm ? null : onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }));
+  screens.hint(placeFilm ? (onIsle ? 'skip' : null) : onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }));
   if (device === 'pad') padInput = true;
   // A pad press does not unlock audio everywhere: say what does.
   screens.soundHint(padInput && sound.state === 'waiting');
@@ -492,6 +492,7 @@ function owned() {
 function startRun(effect) {
   // A new run is no film: hints come back; the flight's title of the old run goes.
   placeFilm = false;
+  document.body.classList.remove('film');
   clearTimeout(showFlightTitle.timer);
   { const title = document.getElementById('flight-title'); if (title) { title.hidden = true; title.classList.remove('on'); } }
   if (effect.keep) {
@@ -566,7 +567,7 @@ function happen(events) {
       // A memory keeps its bars but not the film's stillness: it is played, so the controls and its lesson stay.
       case 'scene':
         if (e.name === 'memory') break;
-        placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); break;
+        placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); document.body.classList.toggle('film', placeFilm); break;
       // The first flight off the meadow's crag: the name of the game once more, small, over the open island.
       case 'title': showFlightTitle(); break;
       case 'swing': taught.strike++; break;

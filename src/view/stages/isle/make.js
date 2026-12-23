@@ -207,22 +207,25 @@ void main() {
   group.add(toys.group);
   const byName = Object.fromEntries(parts.map(view => [view.name, view]));
   // A full picture built in play gives up the frame after 4 ms of work, so the game keeps its pace while it streams.
-  let sliceAt = performance.now();
+  // A stage let go (a new game, another place) while a part still builds: the build runs out at once, without
+  // waiting for frames, and the stream lets the finished picture go whole (its drop disposes all of it).
+  let sliceAt = performance.now(), gone = false;
   const slice = async () => {
-    if (performance.now() - sliceAt < 4) return;
+    if (gone || performance.now() - sliceAt < 4) return;
     await new Promise(done => requestAnimationFrame(done));
     sliceAt = performance.now();
   };
   let shown = null;
   const stream = createStream({
     async load(part) {
+      if (gone) throw new Error('The stage is gone.');
       const view = byName[part];
       // A part with its own full picture builds it; the others get the grid over their plain shapes.
       if (view?.load) return { part, own: await view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, slice) };
       // A part that draws itself whole in its build (the terrace, the sleeping Hearth) has nothing to stream.
       if (!view?.grid) return { part };
       const texture = await fetchGrid(part, renderer);
-      renderer.initTexture(texture);                     // uploaded now, not on the frame that first shows it
+      if (!gone) renderer.initTexture(texture);          // uploaded now, not on the frame that first shows it
       return { part, texture };
     },
     drop(picture) {
@@ -362,6 +365,7 @@ void main() {
       // The isle's ash and colour wave are shared with every toon: a stage after it starts clean.
       ash.set(0, 0, 0, 0);
       for (let i = 0; i < LIVE; i++) { live[i].set(0, 0, 0, 0); liveBox[i].set(-1e5, -1e5, 1e5, 1e5); }
+      gone = true;
       stream.dispose();
       blank.dispose();
       sky.dispose();

@@ -344,3 +344,22 @@ test('the eye of memory 1 turns the walk with it (the camera takes a stage\'s ya
   rig.yaw = Math.PI * 3;
   assert.ok(Math.abs(Math.abs(rig.yaw) - Math.PI) < 1e-9);
 });
+
+test('a save made on a chest\'s gift screen reads back with the chest still to find, its gifts offered anew', async () => {
+  const { keepIsle } = await import('../src/story.js');
+  const { SECRET_CHESTS } = await import('../src/levels/isle/meadow/land.js');
+  const chest = SECRET_CHESTS[0], run = createRun({ level: 'isle', seed: 3 });
+  const at = { x: chest.room.x, z: chest.room.z, y: chest.y };
+  Object.assign(run.hero, { ...at, px: at.x, pz: at.z, py: at.y, vy: 0 });
+  for (let i = 0; i < 30 && run.status !== 'choosing'; i++) step(run, {});
+  assert.equal(run.status, 'choosing');
+  // A secret chest counts as found only once a gift is chosen.
+  assert.ok(!run.story.found.includes(chest.name));
+  const back = createRun({ level: 'isle', seed: 3, checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
+  assert.equal(back.status, 'play');
+  assert.ok(!back.story.found.includes(chest.name));
+  Object.assign(back.hero, { ...at, px: at.x, pz: at.z, py: at.y, vy: 0 });
+  let events = [];
+  for (let i = 0; i < 30 && !events.some(e => e.type === 'offer'); i++) events = events.concat(step(back, {}));
+  assert.ok(events.some(e => e.type === 'offer'), 'its gifts are offered again');
+});

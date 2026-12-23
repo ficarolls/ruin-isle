@@ -1,6 +1,6 @@
 // The terrace of the memories (story.md, M1-M3): a small round terrace of the old temple, far out over the sea in
 // gold light, high in the sky in the corner of the world (inside its 400 m), where the hero plays Halden. Memory 1: Orrin teaches him to meet a blow. One cannot die here; holding
-// strike or power skips it, and a skipped memory gives what a played one gives (src/story.js endMemory).
+// power skips it, and a skipped memory gives what a played one gives (src/story.js endMemory).
 import { doors } from '../make.js';
 import { FLOOR } from '../meadow/land.js';
 
@@ -110,7 +110,7 @@ export const terrace = {
         Object.assign(orrin, { px: orrin.x, pz: orrin.z, fx: -dx / d, fz: -dz / d });
       }
       if (s.phase === 'done' && ++s.after >= AFTER) return finish(run, events, false);
-      s.held = run.buttons?.powerHeld || run.buttons?.strike ? s.held + 1 : 0;
+      s.held = run.buttons?.powerHeld ? s.held + 1 : 0;
       if (s.held >= SKIP) finish(run, events, true);
     }
   }

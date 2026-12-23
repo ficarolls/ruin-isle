@@ -211,6 +211,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (run?.tale?.offer) return 'help';
       // In the lesson of memory 1 its move stands on the screen until it is learned there.
       if (run?.part === 'terrace' && run.story?.phase === 'lesson') return 'counter';
+      // Outside its lesson a memory can be passed over: held, the power button skips it.
+      if (run?.part === 'terrace') return 'skip';
       if (pending.length) return pending[0];
       if (atColdBowl(run)) return 'bowl';
       // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.".

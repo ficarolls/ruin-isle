@@ -48,6 +48,9 @@ h1, h2 { font: 700 1em/1 Almendra, serif; letter-spacing: -.01em; text-wrap: bal
 #bars::after { bottom: 0; transform: translateY(101%); }
 .scene #bars::before, .scene #bars::after { transform: none; }
 .scene #hud > * { opacity: 0; }
+/* A place's film (the isle's first fire): its one control stays, the power button that skips it when held. */
+.scene.film #hud > #hint, [data-device="touch"].scene.film #hud > #power { opacity: 1; }
+body:not([data-device="touch"]).scene.film #hint { bottom: calc(9vh + 14px); }
 /* A held scene of the prologue: hints, thumbs, the Dawn and the boss bar fade; the pause stays. */
 .held #hud > :not(#pause) { opacity: 0; pointer-events: none; }
 /* In a held scene the figures stand low in the frame: the line goes to the top, on the dark of the night. */
