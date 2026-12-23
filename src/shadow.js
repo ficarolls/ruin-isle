@@ -148,7 +148,8 @@ function able(run, e, name, gap) {
   if (gap < near || gap > far) return false;
   // A claw blow steps in first: against an edge it must still reach (the step is cut short there).
   if (name === 'rake' || name === 'back') return room(run, e, Math.max(0, Math.min(gap - 1.9, step))) + reach - .2 > gap;
-  return !AIRY.includes(name) || room(run, e, Math.min(gap - short, step)) + (claw ?? short + reach) > gap;
+  // A leap, a rush and the crush carry the body forward: against an edge or a bowl they must still reach.
+  return !AIRY.includes(name) && name !== 'crush' || room(run, e, Math.min(gap - short, step)) + (claw ?? short + reach) > gap;
 }
 
 function choose(run, e, gap) {

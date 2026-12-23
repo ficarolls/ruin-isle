@@ -1252,3 +1252,18 @@ test('a Keeper who stops on the stair never brings the King onto it, not even fo
     assert.equal(run.stepName, 'fall');
   }
 });
+
+test('no blow of the King goes through a court bowl, and he does not queue a crush a bowl keeps short', () => {
+  const setup = (k, h, state) => {
+    const run = make('king'), king = foe(run);
+    Object.assign(run.story, { wakeAt: run.tick, arena: 'court', side: 'court' });
+    Object.assign(king, { x: k[0], z: k[1], px: k[0], pz: k[1], state, stateTick: 0, stateTicks: state === 'recover' ? 2 : 0, next: 'crush', think: 0 });
+    Object.assign(run.hero, { x: h[0], z: h[1], px: h[0], pz: h[1], y: ground.height(...h), py: ground.height(...h) });
+    return run;
+  };
+  const through = setup([7.6, -61.5], [9.2, -59.6], 'move');
+  step(through);
+  for (let i = 0; i < 90; i++) assert.ok(!step(through, i < 30 ? { x: 1, z: 0 } : {}).some(e => e.type === 'hurt'), `hurt through the bowl at tick ${through.tick}`);
+  const short = setup([8.3, -61.4], [11.6, -57], 'recover');
+  for (let i = 0; i < 60; i++) assert.ok(!step(short).some(e => e.type === 'tell' && e.move === 'crush'), 'a crush that cannot reach');
+});

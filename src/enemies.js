@@ -674,7 +674,8 @@ export function enemyImpacts(run, hurt, events) {
       run.lastImpact = run.tick;
       const origin = e.type === 'blob' ? e : mark;
       if (mark.forced || !clearsLow && !e.castHit && touches(mark, hero, tuning.hero.radius) &&
-        clearRay(run, origin, hero)) e.castHit = hurt(e, mark);
+        // The King's blows also need a way from his body: none goes through a bowl.
+        clearRay(run, origin, hero) && (e.type !== 'shadow' || clearRay(run, e, hero))) e.castHit = hurt(e, mark);
       if (mark === marks.at(-1)) finishAttack(run, e, mark, events);
       else mark.done = true;
     }
