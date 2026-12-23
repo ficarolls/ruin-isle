@@ -224,3 +224,18 @@ test('the name does not come on a glide before Flick says jump', () => {
   for (let t = 0; t < 240; t++) titles += step(run, { x: 0, z: -1, jump: t === 3, jumpHeld: true }).filter(e => e.type === 'title').length;
   assert.equal(titles, 0);
 });
+
+test('the meadow\'s four chests: the ruin\'s small one and three secrets, each its own name, each offers gifts', async () => {
+  const { SECRET_CHESTS } = await import('../src/levels/isle/meadow/land.js');
+  assert.equal(SECRET_CHESTS.length, 3);
+  assert.equal(new Set([...SECRET_CHESTS.map(c => c.name), 'small']).size, 4);
+  for (const chest of SECRET_CHESTS) {
+    const run = createRun({ level: 'isle', seed: 3 });
+    const at = { x: chest.room.x, z: chest.room.z, y: chest.y };
+    Object.assign(run.hero, { ...at, px: at.x, pz: at.z, py: at.y, vy: 0 });
+    let events = [];
+    for (let i = 0; i < 30 && !events.some(e => e.type === 'chest'); i++) events = events.concat(step(run, {}));
+    assert.ok(events.some(e => e.type === 'chest' && e.which === chest.name), chest.name);
+    assert.ok(events.some(e => e.type === 'offer'), `${chest.name} offers`);
+  }
+});

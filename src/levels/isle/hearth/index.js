@@ -1,7 +1,7 @@
 // The Hearth as a part of the isle (see make.js for what a part gives): asleep until its own lane wakes it. One lands
 // on its square from the meadow's crag; a bench by the cold fire lets one rest; every road ends at the smoke.
 import { BOX, SPOT, WARM, land } from './land.js';
-import { BENCH, villageColliders } from './village.js';
+import { BENCH, FIRE_PLACE, villageColliders } from './village.js';
 import { heal } from '../../../script.js';
 
 const NEAR_BENCH = 1.5, AWAY = 4, SMOKE = 3.5;
@@ -19,7 +19,7 @@ function smokeGap(run) {
 
 const script = {
   level: null,
-  story: () => ({ landed: false, resting: false, smoke: false }),
+  story: () => ({ landed: false, resting: false, smoke: false, flame: false }),
   update(run, events) {
     const { hero } = run, story = run.story;
     if (run.status !== 'play') return;
@@ -27,6 +27,11 @@ const script = {
     if (!story.landed && !hero.air) {
       story.landed = true;
       events.push({ type: 'say', line: 'clueRoad' });
+    }
+    // At the cold fire place: Flick calls into it, and nothing answers.
+    if (!story.flame && Math.hypot(hero.x - FIRE_PLACE.x, hero.z - FIRE_PLACE.z) < FIRE_PLACE.r + 2 && !hero.air) {
+      story.flame = true;
+      events.push({ type: 'say', line: 'clueFlame' });
     }
     // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away.
     const d = Math.hypot(hero.x - BENCH.x, hero.z - BENCH.z);

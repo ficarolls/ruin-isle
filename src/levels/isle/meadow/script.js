@@ -170,6 +170,8 @@ function update(run, events) {
   const turned = events.find(e => e.type === 'mirror')?.name;
   for (const key of Object.keys(mirrorTick)) if (key !== turned) mirrorTick[key]++;
   for (const key of Object.keys(chestTick)) chestTick[key]++;
+  // The folk live on whatever the hero does (also while he is down: the bees go home).
+  folkStep(run, events, script.level);
   if (run.status !== 'play') return;
   const { hero, tuning } = run, stage = tuning.stage;
   const secret = SECRET_CHESTS.find(chest => reachesSecret(run, chest));
@@ -245,7 +247,6 @@ function update(run, events) {
     }
   }
   bowlSteps(run, events);
-  folkStep(run, events, script.level);
 }
 
 // Flick's words at the bowl (story.md, scene 3) take their time; then the film of the first fire, 16 s, which the
@@ -276,6 +277,11 @@ function bowlSteps(run, events) {
   const press = !!run.buttons?.powerHeld && !story.held;
   story.held = !!run.buttons?.powerHeld;
   const at = Math.hypot(hero.x - BOWL.x, hero.z - BOWL.z) < BOWL.r + 1.6 && Math.abs(hero.y - BOWL.y) < 1 && !hero.air;
+  // The first time at the cold bowl Flick slips: "we" for "I" (a clue, story.md).
+  if (story.bowl === 'cold' && at && !story.clueWe && !run.lit?.includes('meadow')) {
+    story.clueWe = true;
+    events.push({ type: 'say', line: 'clueWe' });
+  }
   if (story.bowl === 'cold' && run.stepName === 'free' && at && press && !run.lit?.includes('meadow')) {
     story.bowl = 'words';
     story.bowlTick = 0;
