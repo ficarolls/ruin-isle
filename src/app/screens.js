@@ -35,7 +35,7 @@ const ISLE_LESSON = {
     spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter`, bowl: `${keys('RB')} light the fire`, skip: `Hold ${keys('RB')} skip` },
   touch: { hive: 'Carry it gently', roll: 'When it flashes: roll', counter: 'White glint: tap Strike as it lands',
     glide: 'Jump, then hold Jump to glide', plunge: 'In the air, Strike strikes down', finish: 'Strike by a kneeling guardian ends it',
-    spear: 'Third strike: the spear', hammer: 'Fourth strike: the hammer', dawn: 'Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold the sun button: Flick burns brighter', bowl: 'The sun button: light the fire', skip: 'Hold the sun button: skip' }
+    spear: 'Third strike: the spear', hammer: 'Fourth strike: the hammer', dawn: 'Tap Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold Dawn: Flick burns brighter', bowl: 'Tap Dawn: light the fire', skip: 'Hold Dawn: skip' }
 };
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];

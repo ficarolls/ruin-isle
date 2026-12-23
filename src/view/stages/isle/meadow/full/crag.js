@@ -343,7 +343,7 @@ void main() {
   vec3 spine = vec3(up * up * ${SMOKE_LEAN.toFixed(1)} + sin(uTime * .45 + up * 6.) * .7 * up,
     1.2 + up * ${SMOKE_TALL.toFixed(1)}, sin(uTime * .35 + up * 4.5 + 1.3) * .6 * up);
   // Thin at the bowl, spreading as it rises.
-  float wide = .5 + up * 3.2;
+  float wide = .7 + up * 3.6;
   vec4 at = modelMatrix * vec4(spine, 1.);
   vec3 toEye = cameraPosition - at.xyz; toEye.y = 0.;
   vec3 side = normalize(cross(vec3(0., 1., 0.), normalize(toEye + vec3(1e-4, 0., 0.))));
@@ -365,7 +365,7 @@ void main() {
   float cycle = fract(uTime / 6.3), at = cycle * .7 + .02;
   float spark = smoothstep(.012, 0., abs(vUp - at)) * smoothstep(.12, 0., across) * step(cycle, .5) * (1. - cycle * 2.);
   c = mix(c, vec3(2.2, 1.45, .45), spark);
-  gl_FragColor = vec4(c, max(body * .4, spark) * uSmoke);
+  gl_FragColor = vec4(c, max(body * .55, spark) * uSmoke);
 }`
   }));
   smoke.renderOrder = 3;
