@@ -1358,3 +1358,25 @@ test('on the square the eye never turns by itself while he stands or fights, and
     assert.ok(Math.abs(rig.pitch - -5 * Math.PI / 180) < 1e-6, `at ${a}° the hand's pitch was pulled back while he fought`);
   }
 });
+
+test('in a duel the eye brings the foe back slowly after the hand has rested 1.5 s, never faster than 60° a second', () => {
+  const run = make('king'), king = foe(run), rig = createCamera();
+  Object.assign(run.story, { wakeAt: run.tick, arena: 'court', side: 'court' });
+  const x = 0, z = -56, y = ground.height(x, z);
+  Object.assign(run.hero, { x, z, px: x, pz: z, y, fx: 0, fz: 1 });
+  // The King far to the right of the picture.
+  Object.assign(king, { x: 9, z: -58, state: 'move', stateTick: 0 });
+  rig.place(vigilCamera, ground.height); rig.body(2.2); rig.resize(390, 844); rig.reset(run.hero);
+  rig.turn(0, 0.0001);                                         // the hand has just been on the camera
+  const pitch = rig.pitch, yaws = [];
+  for (let i = 0; i < 300; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); yaws.push(rig.yaw); }
+  const turn = i => Math.atan2(Math.sin(yaws[i] - yaws[i - 1]), Math.cos(yaws[i] - yaws[i - 1]));
+  for (let i = 1; i < 88; i++) assert.equal(turn(i), 0, 'no keeping before the hand has rested 1.5 s');
+  for (let i = 1; i < yaws.length; i++) assert.ok(Math.abs(turn(i)) <= 60 * Math.PI / 180 / 60 + 1e-9, `${(turn(i) * 3600 / Math.PI * 180 / 60).toFixed(1)}°/s`);
+  assert.ok(Math.abs(Math.atan2(Math.sin(yaws.at(-1) - yaws[0]), Math.cos(yaws.at(-1) - yaws[0]))) > .2, 'the eye turned toward him');
+  assert.equal(rig.pitch, pitch, 'the pitch is never pulled');
+  rig.turn(.05, 0);
+  const held = rig.yaw;
+  for (let i = 0; i < 60; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+  assert.equal(rig.yaw, held, 'the hand wins at once');
+});

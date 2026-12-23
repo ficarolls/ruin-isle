@@ -31,6 +31,9 @@ export const camera = {
   sprint: { lens: 5, back: .8 },
   // The eye never turns by itself here; the hand's view holds until 4 s of plain running (src/camera.js).
   still: { hold: 4 },
+  // The duels' foe the eye keeps in the picture while the hand rests (src/camera.js): the guardian, the King.
+  // Not while a fire is lost and the picture turns to its dying pillar (3.5 s from the loss).
+  keep: run => (run.stepName === 'colossus' || run.stepName === 'king') && !(run.tick - (run.story.lossAt ?? -1e9) < 210) && fightFoe(run)?.state !== 'wake' ? fightFoe(run) : null,
   // He fights when a foe stands within 14 m and is up.
   fighting: run => run.enemies.some(e => e.hp > 0 && !['dead', 'dying'].includes(e.state) && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < 14),
   frame(run, calm = false) {
