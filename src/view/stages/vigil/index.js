@@ -256,7 +256,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // otherwise break into ragged patches where the moon falls full on the cloak.
   const SCULPT = (occlusion ? 'ao *= .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r;' : '') +
     (sculpted.normalMap ? 'n = normalize(mix(normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz), n, .45));' : '');
-  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : ''),
+  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : ''),
     albedo: STATUE + SCULPT, uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
   if (sculpted.normalMap) {
     statueStone.normalMap = sculpted.normalMap;
