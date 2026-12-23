@@ -130,7 +130,7 @@
 | Темп кадров | `pace.test.js`; `npm run bench`; `/?lab=bench` |
 | Причины пропусков в `/?lab=bench&why` | `speed.test.js`: темп, браузер, половинный ритм, работа браузера после кадра, видеокарта |
 | Замеры у игроков | `metrics.test.js`: счёт, причины, группы видеокарт, список полей, кто не считается; `npm run metrics`: первый запуск с паузой, закрытая вкладка, выключатель, поломки, блокировщик |
-| Постер загрузки | `public/poster.webp` остаётся первым кадром до новой съёмки `vigil`; новый кадр делает `tools/poster.py` |
+| Постер загрузки | три картинки: `public/poster-wide.webp` (экран шире 19:10), `public/poster.webp`, `public/poster-tall.webp` (уже 3:4). Каждая: первый кадр `vigil` в этой форме экрана. `index.html` выбирает по форме. Снимает `tools/poster.py`, под замком GPU |
 | Первый запуск (FTUE) | `check.py ftue` (весь пролог клавиатурой, вода, берег, меню; картинка стоит до первого нажатия); `check.py second`; `flow.test.js`: «first launch goes from the prologue through the water and the shore to the meadow» |
 | Пропуск | `check.py skip` (удержание Enter в прологе; одно нажатие на берегу); `smoke ftue` (первый запуск до меню через удержание Enter); `flow.test.js`: «skip works from every step of the prologue and from its pause and settings» |
 | Берег | `check.py ftue skip`; `flow.test.js`: «first launch goes from the prologue through the water and the shore to the meadow» |

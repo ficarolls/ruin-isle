@@ -3,6 +3,7 @@
 import { seeded } from './cards.js';
 import { clamp, smoothstep } from './geometry.js';
 import { groundOf } from './levels/ground.js';
+import { BRAZIERS } from './levels/vigil/land.js';
 
 const PICK_SALT = 0x51d3a94b;
 /** The blows it chooses from; the others come only after one of these, or by the story. */
@@ -134,9 +135,19 @@ export function travel(run, e) {
 function able(run, e, name, gap) {
   const { near = 0, far, short, claw, reach, step } = specOf(run)[name];
   if (gap < near || gap > far) return false;
+  // A bowl of the court between them stops every blow but the pillars, which fall from above.
+  if (run.level === 'vigil' && name !== 'pillars' && behindBowl(e, run.hero, gap)) return false;
   // A claw blow steps in first: against an edge it must still reach (the step is cut short there).
   if (name === 'rake' || name === 'back') return room(run, e, Math.max(0, Math.min(gap - 1.9, step))) + reach - .2 > gap;
   return !AIRY.includes(name) || room(run, e, Math.min(gap - short, step)) + (claw ?? short + reach) > gap;
+}
+
+function behindBowl(e, hero, gap) {
+  const ux = (hero.x - e.x) / (gap || 1), uz = (hero.z - e.z) / (gap || 1);
+  return BRAZIERS.some(b => {
+    const ox = b.x - e.x, oz = b.z - e.z, ahead = ox * ux + oz * uz;
+    return ahead > 0 && ahead < gap && Math.abs(ox * uz - oz * ux) < b.r;
+  });
 }
 
 function choose(run, e, gap) {
@@ -150,7 +161,13 @@ function choose(run, e, gap) {
 export function stalk(run, e, gap) {
   const spec = specOf(run), rage = e.phase > 1 ? spec.rage.speed : 1;
   if (e.think > 0) e.think--;
+  // A queued blow is dropped when it cannot reach, the follow-up claws of a row too; the last blow always comes.
   if (e.next && PICKS.includes(e.next) && !able(run, e, e.next, gap)) e.next = null;
+  // The next claw of a row that cannot reach ends the row: he stops to think, as after a lone blow.
+  else if (e.next && e.next !== 'last' && !PICKS.includes(e.next) && !able(run, e, e.next, gap)) {
+    e.next = null;
+    e.think = Math.round((10 + random(run, e) * 16) / (e.phase > 1 ? 2 : 1));
+  }
   if (!e.next && !e.think) e.next = choose(run, e, gap);
   const ready = e.next !== null && run.tick >= e.avoidUntil;
   if (ready) e.move = e.next;

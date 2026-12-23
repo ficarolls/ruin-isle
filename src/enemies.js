@@ -2,7 +2,7 @@ import { seeded } from './cards.js';
 import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
 import { groundOf } from './levels/ground.js';
-import { STAIR } from './levels/vigil/land.js';
+import { BRAZIERS, STAIR } from './levels/vigil/land.js';
 import { afterBlow, aim, floor, newShadow, refused, specOf, stalk, travel } from './shadow.js';
 import * as colossus from './colossus.js';
 
@@ -141,6 +141,19 @@ function moveEnemy(run, e, dx, dz) {
       z < STAIR.to && z > STAIR.to - 2 * e.radius && Math.abs(x) > STAIR.half - e.radius - .05) {
     dx = -Math.sign(x) * Math.hypot(dx, dz);
     dz = 0;
+  }
+  // Round a bowl of the court, not into it: the step keeps its length and turns along the rim. The bowls stand close
+  // to the north wall, too close for his body: he goes round them on the south.
+  if (run.level === 'vigil' && e.type === 'shadow' && e.state === 'move') for (const b of BRAZIERS) {
+    const ox = b.x - x, oz = b.z - z, d = Math.hypot(ox, oz), go = Math.hypot(dx, dz);
+    if (d > b.r + e.radius + .8 || !go) continue;
+    // Only a bowl that stands in the way, before the hero.
+    const ux = dx / go, uz = dz / go, ahead = ox * ux + oz * uz;
+    if (ahead <= 0 || Math.abs(ox * uz - oz * ux) > b.r + e.radius + .1 || ahead > Math.hypot(run.hero.x - x, run.hero.z - z)) continue;
+    const nx = ox / d, nz = oz / d, hx = run.hero.x - b.x, hz = run.hero.z - b.z;
+    const side = Math.abs(nx) > .2 ? Math.sign(nx) : Math.sign(nx * hz - nz * hx) || 1;
+    dx = -nz * side * go;
+    dz = nx * side * go;
   }
   ground.slide(e, dx, dz, e.radius, run.gates, run.solids);
   // At the corner of the stair and court the union's distance field can leave a disc outside by a few microns.

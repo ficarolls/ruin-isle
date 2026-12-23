@@ -120,12 +120,14 @@ export const camera = {
     return far;
   },
   clip(pivot, direction, length) {
+    // A pivot already beside a bowl (the Keeper stands against it) is not clipped by it: the eye would come into his head.
+    const furniture = !inCourtFurniture(pivot.x, pivot.y, pivot.z);
     for (let s = .15; s < length + .15; s += .15) {
       const at = Math.min(s, length), px = pivot.x + direction.x * at, pz = pivot.z + direction.z * at, py = pivot.y + direction.y * at;
       // Against the temple the eye stops short of the stone, however close that is: frame() turns it away from there.
       if (inTemple(px, py, pz)) return Math.max(.3, at - .45);
       // Nor inside a brazier on the court or a post of the door.
-      if (inCourtFurniture(px, py, pz)) return Math.max(.3, at - .45);
+      if (furniture && inCourtFurniture(px, py, pz)) return Math.max(1.2, at - .45);
       if (py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
     }
     return length;
@@ -138,7 +140,7 @@ import { closeCatch, finishPose, setHammerOffset } from './scene.js';
 const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
 function inCourtFurniture(x, y, z) {
   if (y > COURT.y + DOOR.tall || z > COURT.south + 1) return false;
-  for (const b of BRAZIERS) if (y < COURT.y + 3.2 && Math.hypot(x - b.x, z - b.z) < b.r + .6) return true;
+  for (const b of BRAZIERS) if (y < COURT.y + 3.2 && Math.hypot(x - b.x, z - b.z) < b.r + .3) return true;
   for (const p of POSTS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
   return false;
 }

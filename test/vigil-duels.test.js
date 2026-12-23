@@ -726,10 +726,10 @@ test('the King waits in the door until the Keeper stands on the court; a deep st
   const run = make('king'), king = foe(run), spec = specOf(run);
   for (let i = 0; i < 300; i++) assert.ok(!step(run).some(e => e.type === 'rise'));
   assert.equal(king.stateTick, 0);
-  // On the stair: no entrance, however long, and his steps from the door.
+  // On the stair: no entrance until `come`, and his steps from the door.
   Object.assign(run.hero, { x: 0, z: -40, y: ground.height(0, -40) });
   let steps = 0;
-  for (let i = 0; i < spec.come + 60; i++) { const events = step(run); steps += events.filter(e => e.type === 'stomp' && e.deep).length; assert.ok(!events.some(e => e.type === 'rise')); }
+  while (run.stepTick < spec.come - 1) { const events = step(run); steps += events.filter(e => e.type === 'stomp' && e.deep).length; assert.ok(!events.some(e => e.type === 'rise')); }
   assert.ok(steps >= 3, `${steps} deep steps`);
   Object.assign(run.hero, { x: 0, z: -55, y: ground.height(0, -55) });
   assert.ok(step(run).some(e => e.type === 'rise'));
@@ -738,6 +738,33 @@ test('the King waits in the door until the Keeper stands on the court; a deep st
   assert.equal(king.stateTicks, spec.wake);
   for (let i = 0; i < spec.wake; i++) step(run);
   assert.notEqual(king.state, 'wake');
+});
+
+test('a Keeper who stays on the stair gets the King in the nearer arena, waiting; his clock runs, and his last blow comes', () => {
+  for (const [z, side] of [[-40, 'court'], [-25, 'square']]) {
+    const run = make('king'), king = foe(run), spec = specOf(run);
+    Object.assign(run.hero, { x: 0, z, y: ground.height(0, z) });
+    let rose = false;
+    for (let i = 0; i < spec.come + 5 && !rose; i++) rose = step(run).some(e => e.type === 'rise');
+    assert.ok(rose, 'he comes after his wait');
+    assert.equal(run.story.side, side);
+    assert.equal(run.story.arena, null, 'no wall while the Keeper is on the stair');
+    for (let i = 0; i < 600; i++) step(run);
+    assert.equal(king.state, 'wake', 'he waits in his arena, never on the stair');
+    let i = 0;
+    for (; i < spec.deadline + 1200 && run.stepName === 'king'; i++) step(run);
+    assert.equal(run.stepName, 'fall', `the duel ended within ${(i / 60).toFixed(0)} s more`);
+  }
+});
+
+test('every fire eaten before his rage: the King comes into it at its hardest', () => {
+  const run = make('king'), king = foe(run);
+  Object.assign(run.hero, { x: 0, z: -55, y: ground.height(0, -55) });
+  while (king.state === 'wake' || run.story.wakeAt === null) step(run);
+  for (const name of Object.keys(run.story.powers)) run.story.powers[name] = false;
+  king.hp = king.maxHp / 2;
+  for (let i = 0; i < 5 && king.phase === 1; i++) step(run);
+  assert.equal(king.phase, 3);
 });
 
 test('a Keeper who stays on the square brings the King down in one leap, and the fire closes the stair', () => {

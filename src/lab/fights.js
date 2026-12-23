@@ -118,7 +118,7 @@ export const FIGHTS = {
   'story-warden': story('meadow', 'warden', win),
   colossus: guardian(),
   ...Object.fromEntries(['fist', 'sweep', 'stomp'].map(move => [`colossus-${move}`, guardian(move)])),
-  'vigil-king': { ...story('vigil', 'king', run => run.story.end === 'won'), shadow: true, limit: 120 * 60 },
+  'vigil-king': { ...story('vigil', 'king', run => run.story.end === 'won'), shadow: true, limit: 160 * 60 },   // his 25 s in the door, then at most 120 s of duel
   'horde-wave-1': horde(1), 'horde-wave-2': horde(2), 'horde-wave-3': horde(3), 'horde-edge': horde(3, true),
   ...Object.fromEntries([['husk', 'claw'], ['husk', 'flurry'], ['husk', 'pounce'], ['soldier', 'cleave'], ['soldier', 'thrust'], ['soldier', 'spin']]
     .map(([type, name]) => [`${type}-${name}`, crowdBlow(type, name)])),
@@ -148,7 +148,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   if (!Object.hasOwn(BOTS, bot)) throw new Error(`Unknown bot ${bot}`);
   const run = fight.setup({ seed, tuning, loadout }), memory = newMemory(seed), inspector = createInspector(run);
   const player = fight.travel ? travel(bot) : BOTS[bot];
-  let seconds = 0, given = 0, threat = 0, won = false;
+  let seconds = 0, duel = 0, given = 0, threat = 0, won = false;
   const blows = new Map();                                 // each blow of the Shadow: did it land
   for (let i = 0; i < (fight.limit ?? FIGHT_LIMIT) && run.status !== 'down'; i++) {
     const input = player(run, memory);
@@ -157,6 +157,8 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     else {
       const elapsed = timeOf(run);
       seconds += elapsed;
+      // The King's duel runs from his entrance (run.story.wakeAt), not from the felling of the guardian.
+      if (run.story?.wakeAt != null) duel += elapsed;
       if (threatOf(run)) threat += elapsed;
       events = step(run, input);
     }
@@ -173,7 +175,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     }
     if (name === 'vigil-king' && run.story.end) break;
   }
-  return { won, seconds, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
+  return { won, seconds, duel, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
 
@@ -202,7 +204,7 @@ export function limitsOf(scenario, bot, seed, result) {
   const fight = FIGHTS[scenario], limits = [];
   const add = text => limits.push({ scenario, bot, seed, tick: result.tick, text });
   if (fight) {
-    if (scenario === 'vigil-king' && (result.seconds > 120 || !result.finished)) add('The King did not finish within 120 player seconds');
+    if (scenario === 'vigil-king' && (result.duel > 120 || !result.finished)) add(`The King's duel took ${result.duel.toFixed(1)} s from his entrance, or did not finish`);
     if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 20 || result.seconds > 45)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
     if (bot === 'careful' && !result.won) add('Careful did not win');
     if (bot === 'careful' && fight.crowd && result.taken > 2) {

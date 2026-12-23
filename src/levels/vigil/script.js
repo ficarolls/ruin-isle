@@ -24,9 +24,9 @@ function fresh(step) {
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
     lossAt: null, wakeAt: null,
-    // Where the King's duel is fought: 'court' when the Keeper climbed to him, 'square' when he came down; a wall of his
-    // fire closes the stair from there on.
-    arena: null,
+    // Where the King's duel is fought: `side`, 'court' or 'square', from his entrance; `arena` the same once the Keeper
+    // stands in it, and a wall of his fire closes the stair from there on.
+    arena: null, side: null,
     // Tavi, the Keeper's pupil: plain data the picture follows; never solid, never a foe (src/levels/vigil/pupil.js).
     // He stands a step ahead and to the Keeper's left from the first picture (the loading poster is that picture).
     pupil: { ...start(step), x: start(step).x - 1.6, z: start(step).z - 1.1, y: 0, pose: spent ? 'fall' : 'idle', since: 0, cloak: spent, shard: spent, said: '' }
@@ -222,31 +222,36 @@ const fought = run => run.story.wakeAt === null ? run.stepTick : run.tick - run.
 function kingFight(run, events) {
   const { story } = run, spec = specOf(run), enemy = run.enemies.find(e => e.type === 'shadow');
   if (!enemy) return;
-  if (enemy.state === 'wake' && story.wakeAt === null) {
+  if (enemy.state === 'wake') {
     // He waits in the dark door until the Keeper stands on the court: the court was built for this duel. While the
-    // Keeper climbs, a deep step sounds from the door. If he does not climb, the King comes himself: one leap onto the
-    // square, and the duel stays there. Never on the stair.
+    // Keeper climbs, a deep step sounds from the door. If he does not climb, the King comes himself after `come`: to
+    // the court if the Keeper is on its half of the stair, else one leap onto the square. Never on the stair: he waits
+    // in his arena until the Keeper steps into it, his clock running, and the fire closes the stair behind the Keeper.
     const hero = run.hero, onCourt = hero.z <= COURT.south - .6 && hero.y > COURT.y - 1.5, onSquare = hero.z > STAIR.from - .3;
-    const waited = run.stepTick >= spec.come;
-    if (!onCourt && !(waited && onSquare)) {
+    if (story.wakeAt === null) {
+      if (!onCourt && run.stepTick < spec.come) {
+        enemy.stateTick = 0;
+        if (!onSquare && run.stepTick % spec.stepEvery === 0) events.push({ type: 'stomp', x: SPOTS.door.x, z: SPOTS.door.z, foot: (run.stepTick / spec.stepEvery) % 2, deep: true });
+        return;
+      }
+      story.side = onCourt || !onSquare && hero.z < (STAIR.from + STAIR.to) / 2 ? 'court' : 'square';
+      if (story.side === 'square') {
+        // The leap down: he lands on the square a few steps from the Keeper, between him and the stair.
+        const dx = hero.x - SQUARE.x, dz = hero.z - SQUARE.z, d = Math.hypot(dx, dz) || 1;
+        const r = Math.max(0, Math.min(SQUARE.r - 3, d - 6));
+        const at = { x: SQUARE.x + dx / d * r, z: SQUARE.z + dz / d * r };
+        Object.assign(enemy, { x: at.x, z: at.z, px: at.x, pz: at.z, home: { ...at } });
+        events.push({ type: 'stomp', ...at, foot: 0, deep: true, landed: true });
+      }
+      story.wakeAt = run.tick;
       enemy.stateTick = 0;
-      if (!onSquare && run.stepTick % spec.stepEvery === 0) events.push({ type: 'stomp', x: SPOTS.door.x, z: SPOTS.door.z, foot: (run.stepTick / spec.stepEvery) % 2, deep: true });
-      return;
+      events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+      say(run, events, 'king');
     }
-    if (onCourt) story.arena = 'court';
-    else {
-      // The leap down: he lands on the square a few steps from the Keeper, between him and the stair.
-      story.arena = 'square';
-      const dx = hero.x - SQUARE.x, dz = hero.z - SQUARE.z, d = Math.hypot(dx, dz) || 1;
-      const r = Math.max(0, Math.min(SQUARE.r - 3, d - 6));
-      const at = { x: SQUARE.x + dx / d * r, z: SQUARE.z + dz / d * r };
-      Object.assign(enemy, { x: at.x, z: at.z, px: at.x, pz: at.z, home: { ...at } });
-      events.push({ type: 'stomp', ...at, foot: 0, deep: true, landed: true });
+    if (!story.arena) {
+      if (story.side === 'court' ? onCourt : onSquare) story.arena = story.side;
+      else if (fought(run) < spec.deadline) { enemy.stateTick = 0; return; }
     }
-    story.wakeAt = run.tick;
-    enemy.stateTick = 0;
-    events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-    say(run, events, 'king');
   }
   const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
   if (last) return endKing(run, enemy, 'lost', last, events);
@@ -290,7 +295,8 @@ function kingFight(run, events) {
   if (!half && !down) return;
   cancel(run, enemy, events);
   if (half) {
-    enemy.phase = 2;
+    // Every fire eaten before his rage: he comes into it at its hardest at once.
+    enemy.phase = POWERS.every(name => !story.powers[name]) ? 3 : 2;
     pose(enemy, 'roar', spec.roar);
     events.push({ type: 'roar', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
   } else {
