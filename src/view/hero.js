@@ -510,10 +510,10 @@ export async function makeHero(gltf, blade, ground, breathe, effects) {
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 }, armCracks = { value: 0 };
   const hairGlow = { value: 1 }, lavaGlow = { value: 1 };
   const material = keeper
-    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava; varying float vHair, vLava, vFold;\n',
+    ? toon({ key: 'keeper', ash: false, map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
       uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow }, albedo: KEEPER_GLOW })
-    : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide,
+    : toon({ key: 'hero', ash: false, map: null, fade: true, side: THREE.DoubleSide,
       // Tavi's forearms crack with gold once he holds the hammer (the isle): read from which bones move a vertex.
       head: 'uniform float uHeroNight, uArmCracks, uForeL, uForeR; varying float vFore; varying vec3 vBind;',
       vertex: `vBind = position; vFore = 0.;
@@ -531,7 +531,7 @@ if (uArmCracks > 0.) {
 }` });
   // The Keeper's weapons, one material for the three: only one is in his hand at a time.
   const hot = { value: 0 }, steelBlade = { value: 0 }, call = { value: 0 };
-  const armsMaterial = keeper && toon({ key: 'keeper-arms', fade: true, head: 'varying vec3 vTint; varying float vGlow; uniform float uHot, uSteel, uCall;\n',
+  const armsMaterial = keeper && toon({ key: 'keeper-arms', ash: false, fade: true, head: 'varying vec3 vTint; varying float vGlow; uniform float uHot, uSteel, uCall;\n',
     vertexHead: 'attribute vec3 aTint; attribute float aGlow;\n', vertex: 'vTint = aTint; vGlow = aGlow;',
     uniforms: { uFade: fade, uHot: hot, uSteel: steelBlade, uCall: call }, albedo: WEAPONS_GLSL });
   const arms = {};

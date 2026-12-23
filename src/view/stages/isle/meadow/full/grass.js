@@ -1,6 +1,6 @@
 // The ground and everything that grows on it. Blades are real geometry, batched by shape.
 import * as THREE from 'three';
-import { AIR, WORLD, NOISE, shared, world, toon } from '../../../../light.js';
+import { AIR, ASH, WORLD, NOISE, shared, world, toon } from '../../../../light.js';
 import { air } from '../../../../mood.js';
 import { AREA, STEP, GUST, MEADOW, COLLIDERS, height, land, walk } from './land.js';
 import { clamp, smoothstep } from '../../../../../geometry.js';
@@ -60,6 +60,13 @@ soil = mix(soil, mix(vec3(.43, .37, .33), vec3(.60, .52, .42), fract(own * 7.)) 
 vec3 sand = mix(vec3(.72, .56, .36), vec3(.86, .70, .48), g1 * .5 + g3 * .5);
 float seam = vnoise(vec2((vAt.x + vAt.z) * .35, vAt.y * 2.1)) * .65 + g1 * .35;
 vec3 rock = mix(vec3(.27, .23, .25), vec3(.62, .49, .38), smoothstep(.2, .8, seam));
+// Big rock faces (the crag, the gorge) show their beds: layers of 2.5 m that wander, darker seams between them,
+// blocks broken across them, and a little moss where a ledge faces up.
+float strata = vAt.y * .4 + fbm(vAt.xz * .045) * 1.6 + vnoise(vAt.xz * .6) * .12;
+float layer = fract(strata), joint = smoothstep(.06, .0, layer) + smoothstep(.93, 1., layer);
+float crack = smoothstep(.035, .0, abs(vnoise(vec2((vAt.x - vAt.z) * .45, vAt.y * .12) + fbm(vAt.xz * .2)) - .5));
+rock *= mix(.86, 1.06, vnoise(vec2(floor(strata) * 3.1, (vAt.x - vAt.z) * .08))) * (1. - .26 * joint) * (1. - .22 * crack);
+rock = mix(rock, vec3(.36, .33, .31) * (.85 + .3 * g2), smoothstep(14., 30., vAt.y) * .5);
 // Under dense blades the ground is their shadow; far away, where blades thin out, it takes their colour.
 float cover = smoothstep(.15, .75, w.g + (g2 - .5) * .3);
 float trimmed = texture2D(uCut, worldUv(vAt.xz)).r;
@@ -266,9 +273,10 @@ const BLADE_FRAGMENT = /* glsl */`
 uniform bool receiveShadow;
 #include <shadowmap_pars_fragment>
 varying vec3 vColor; varying vec3 vAt; varying vec3 vNormalW; varying float vT; varying float vShine; varying float vDeep;
-${AIR}
+${AIR}${ASH}
 uniform vec3 uSkylight, uSunlight;
 void main() {
+  vec3 tint = ashen(vColor, vAt);
   float shade = 1.;
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     vec3 q = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
@@ -277,14 +285,14 @@ void main() {
   vec3 v = normalize(cameraPosition - vAt), n = normalize(vNormalW);
   float nl = dot(n, uSun), through = pow(max(dot(-v, uSun), 0.), 2.5);
   float tip = vT * vT;
-  vec3 c = vColor * mix(vDeep, 1.22, smoothstep(0., .85, vT));
+  vec3 c = tint * mix(vDeep, 1.22, smoothstep(0., .85, vT));
   vec3 fill = uSkylight * vec3(1., .45 / .435, .62 / .60) * mix(.75, 1.15, vT);
   vec3 sun = uSunlight * vec3(1., 1., .62 / .68);
   float band = smoothstep(.0, .34, nl) * .74 + smoothstep(.42, .72, nl) * .30;
   vec3 light = fill + sun * shade * band * mix(.55, 1., vT);
   c *= light;
   // Sun shining through the upper blade, and silver backs where a gust lays the field over.
-  c += vColor * (uSunlight * vec3(2.3 / 1.42, 1.75 / 1.06, .45 / .68)) * through * shade * tip * 1.25;
+  c += tint * (uSunlight * vec3(2.3 / 1.42, 1.75 / 1.06, .45 / .68)) * through * shade * tip * 1.25;
   c += (uSunlight * vec3(.95 / 1.42, .78 / 1.06, .40 / .68)) * vShine * smoothstep(.45, 1., vT) * (.10 + .16 * shade) * (.45 + .55 * through);
   gl_FragColor = vec4(air(c, vAt), 1.);
 }`;
@@ -300,7 +308,7 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
   const uCut = { value: cutTexture };
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
-    ...air, ...world, uTime: shared.uTime, uCut, uTone: { value: tone }, uDensity: { value: 1 }, uPixel: { value: .001 },
+    ...air, ...world, uTime: shared.uTime, uLive: shared.uLive, uAsh: shared.uAsh, uCut, uTone: { value: tone }, uDensity: { value: 1 }, uPixel: { value: .001 },
     uPush: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, .01, 0)) }, uSwipe: { value: new THREE.Vector4(0, 0, 1, 0) }
   };
   const base = new THREE.ShaderMaterial({ vertexShader: BLADE_VERTEX, fragmentShader: BLADE_FRAGMENT, side: THREE.DoubleSide, lights: true, uniforms });

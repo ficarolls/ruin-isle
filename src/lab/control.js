@@ -64,6 +64,28 @@ export function createLab(game) {
   let held = true, driving = null, eventId = 0;
   let recorder, recordingRun;
   const log = [];
+  /** Puts Tavi at a spot of a level of parts with powers and waiting foes; the recording starts again from here. */
+  function place(run, { at = null, face = null, powers = [], foes = [] } = {}) {
+    arm(run);
+    for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
+    const { hero } = run;
+    if (at) {
+      const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
+      Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
+        safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
+    }
+    if (face) Object.assign(hero, { fx: face.fx, fz: face.fz });
+    // A clean start: no blade still lit from before, no blow half done, no press waiting.
+    Object.assign(hero, { litUntil: 0, state: 'move', stateTick: 0, move: null });
+    run.buffer = { ...run.buffer, strike: false, dash: false, jump: false };
+    const ids = foes.map(([type, x, z, state = 'move']) => addEnemy(run, type, { x, z }, state, []).id);
+    recorder = null;
+    recordingFor(run);
+    game.view?.reset?.(run);
+    game.advance(0);
+    return { x: hero.x, z: hero.z, foes: ids };
+  }
+
   function recordingFor(run) {
     if (!recorder || recordingRun !== run) recorder = createRecorder(run, { rolling: true, engine: window.navigator?.userAgent ?? 'node' });
     else recorder.sync();
@@ -194,30 +216,19 @@ export function createLab(game) {
       game.advance(0);
       return e.id;
     },
-    yard({ at = null, face = null, powers = [], foes = [] } = {}) {
+    /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
+    stand(options = {}) {
+      const run = game.run;
+      if (!run || !taviOn(run)) throw new Error('Tavi stands on a level of parts only (?level=isle or ?level=yard&lab).');
+      return place(run, options);
+    },
+    yard(options = {}) {
       // A lab shortcut to the toys' playground of the isle's yard (src/levels/isle/yard/toys.js): Tavi stands at
       // `at` {x, z} facing `face` {fx, fz} with `powers`; `foes` [[type, x, z, state]] wait there. For pictures and films;
       // the recording starts again from here.
       const run = game.run;
       if (!run || run.level !== 'yard') throw new Error('The playground is the yard (?level=yard&lab).');
-      arm(run);
-      for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
-      const { hero } = run;
-      if (at) {
-        const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
-        Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
-          safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
-      }
-      if (face) Object.assign(hero, { fx: face.fx, fz: face.fz });
-      // A clean start: no blade still lit from before, no blow half done, no press waiting.
-      Object.assign(hero, { litUntil: 0, state: 'move', stateTick: 0, move: null });
-      run.buffer = { ...run.buffer, strike: false, dash: false, jump: false };
-      const ids = foes.map(([type, x, z, state = 'move']) => addEnemy(run, type, { x, z }, state, []).id);
-      recorder = null;
-      recordingFor(run);
-      game.view?.reset?.(run);
-      game.advance(0);
-      return { x: hero.x, z: hero.z, foes: ids };
+      return place(run, options);
     },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.

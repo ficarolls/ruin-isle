@@ -1,10 +1,13 @@
 // The meadow's pictures on the isle: the plain one always, the full one streamed in as the hero comes near.
 import { meadowField } from './plain.js';
 import { buildMeadow } from './full/index.js';
+import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
 
 export const meadowView = {
   name: 'meadow',
   files: ['ruins'],
+  // Its fire, and how far its colour wave runs: to its farthest point, the cove in the south.
+  fire: { x: BOWL.x, z: BOWL.z, reach: 165 },
   // Its full picture: the old meadow's drawing on the new land, built in slices; its own group under the stage's.
   async load(kit, files, breathe) {
     const full = await buildMeadow(kit, files, breathe);
@@ -18,6 +21,14 @@ export const meadowView = {
   event: (full, e, run, calm) => full.event(e, run, calm),
   update: (full, run, frame) => full.update(run, frame),
   shapes: () => [{ role: 'ground', geometry: meadowField() }],
+  /** On the tower's top and on the crag's the eye stands back and looks north, over the isle to the temple. */
+  vista(run) {
+    const h = run.hero;
+    if (h.air) return null;
+    if (Math.hypot(h.x - TOWER.x, h.z - TOWER.z) < TOWER.r + .6 && h.y > TOWER.y - 1) return { aim: Math.PI };
+    if (Math.hypot(h.x - CRAG.x, h.z - CRAG.z) < CRAG.flat + 1 && h.y > CRAG.top - 1) return { aim: Math.PI };
+    return null;
+  },
   // The lab's look: over the meadow from the start, the court from its gate, the crag and the gorge.
   shots: [
     { at: [-15.4, 11, 94.2], to: [5, 12.2, -60], lens: 44 },

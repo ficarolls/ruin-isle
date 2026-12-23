@@ -8,11 +8,39 @@ export const world = {
   uWorld: { value: defaultWorld },
   uArea: { value: new THREE.Vector4(0, 0, 1, 1) }
 };
+// The colour wave of the isle: outside every lit circle the world is pale ash, inside it its own colours. Each circle
+// is x, z, radius and the brightness of its gold front while it grows; uAsh.x is how pale the unlit world is (0 in
+// the old places, so they look as they always did).
+export const LIVE = 4;
 export const shared = {
   ...air, ...world,
   uTime: { value: 0 },
-  uFire: { value: new THREE.Vector4() }
+  uFire: { value: new THREE.Vector4() },
+  uLive: { value: Array.from({ length: LIVE }, () => new THREE.Vector4()) },
+  uAsh: { value: new THREE.Vector4() }
 };
+
+/** GLSL: the ash outside the lit circles, and the gold of a growing circle's front. */
+export const ASH = /* glsl */`
+uniform vec4 uLive[${LIVE}]; uniform vec4 uAsh;
+float liveAt(vec2 p) {
+  float l = 0.;
+  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.z > 0.) l = max(l, 1. - smoothstep(c.z - 7., c.z, length(p - c.xy))); }
+  return l;
+}
+float waveFront(vec2 p) {
+  float f = 0.;
+  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.w > 0.) { float d = (length(p - c.xy) - c.z + 3.) / 2.2; f = max(f, exp(-d * d) * c.w); } }
+  return f;
+}
+vec3 ashen(vec3 c, vec3 at) {
+  if (uAsh.x <= 0.) return c;
+  float lum = dot(c, vec3(.30, .55, .15));
+  // Pale and a little cold: most of the colour gone, a breath of violet in it, lifted a little, never black.
+  vec3 ash = mix(vec3(lum), c, .22) * vec3(.94, .93, 1.04) * 1.08 + vec3(.018, .016, .03);
+  return mix(c, ash, uAsh.x * (1. - liveAt(at.xz)));
+}
+`;
 
 // ---------------------------------------------------------------- GLSL shared by everything
 export const NOISE = /* glsl */`
@@ -90,7 +118,7 @@ vAt = worldPosition.xyz;
  * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
  * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '', ash = true } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
@@ -120,7 +148,7 @@ varying vec3 vAt;
 varying vec4 vStone;
 #endif
 uniform float uTime; uniform float uFlash; ${fade ? 'uniform float uFade;' : ''}
-${NOISE}${AIR}${PAINT}${WORLD}${head}`)
+${NOISE}${AIR}${PAINT}${WORLD}${ash ? ASH : ''}${head}`)
       .replace('#include <bumpmap_pars_fragment>', '#include <shadowmask_pars_fragment>\n#include <bumpmap_pars_fragment>')
       .replace('#include <lights_lambert_fragment>', '')
       .replace('#include <lights_fragment_begin>', '')
@@ -133,7 +161,8 @@ float ao = 1.; vec3 glow = vec3(0.);
 #ifdef STONE
 ao = mix(.30, 1., vStone.r);
 #endif
-${albedo}`)
+${albedo}
+${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); glow += waveFront(vAt.xz) * vec3(2.4, 1.55, .55) * smoothstep(-1., 1.5, n.y);' : ''}`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
 vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + glow;
 ${after}
@@ -148,7 +177,7 @@ outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
 outgoingLight = air(outgoingLight, vAt);`)
       .replace('#include <envmap_fragment>', '');
   };
-  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after].join('|');
+  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after, ash].join('|');
   return material;
 }
 

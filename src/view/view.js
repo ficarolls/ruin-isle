@@ -93,6 +93,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const loader = new GLTFLoader(), cache = new Map(), mood = makeMood();
+  let moodNow = null;
   const scene = new THREE.Scene(), post = makePost(renderer), effects = makeEffects();
   const sun = new THREE.DirectionalLight(0xffffff, 1);
   sun.castShadow = true;
@@ -314,6 +315,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     frame.mix = mix; frame.calm = calm; frame.tier = tier; frame.detail = detail; frame.live = live;
     effects.update(run, frame);
     stage.update(run, frame);
+    // A stage whose sky follows the run (the isle's hour by its fires) names the mood it wants; a change blends.
+    const wanted = stage.moodOf?.(run);
+    if (wanted && wanted !== moodNow) { mood.set(wanted, moodNow ? stage.moodBlend ?? 8 : 0); moodNow = wanted; }
     stage.fade?.(camera.position, at, real);
     effects.finish(dt);
   }
@@ -530,6 +534,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     show(name, run) {
       if (stage?.name !== name) throw new Error(`Stage ${name} is not loaded`);
       view.setMood(stage.mood);
+      moodNow = stage.moodOf?.(run) ?? null;
+      if (moodNow) view.setMood(moodNow);
       rig.place(stage.camera, stage.ground);
       rig.body?.(hero.height);                            // the eye follows a man of the model's own height
       effects.body(hero.height);

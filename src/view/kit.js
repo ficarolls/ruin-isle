@@ -99,7 +99,7 @@ const heart = () => piece([{ g: new THREE.OctahedronGeometry(.032), tint: GOLD, 
  */
 export function makeKit({ group, bones, hand, fade, height }) {
   const uniforms = { uFade: fade, uCracks: { value: 0 }, uDawnSun: { value: 0 }, uLantern: { value: 0 }, uCall: { value: 0 }, uHeart: { value: 0 } };
-  const material = toon({ key: 'tavi-kit', fade: true, head: 'varying vec3 vTint, vKit; varying float vPart; uniform float uCracks, uDawnSun, uLantern, uCall, uHeart;\n',
+  const material = toon({ key: 'tavi-kit', ash: false, fade: true, head: 'varying vec3 vTint, vKit; varying float vPart; uniform float uCracks, uDawnSun, uLantern, uCall, uHeart;\n',
     vertexHead: 'attribute vec3 aTint; attribute float aPart;\n', vertex: 'vTint = aTint; vPart = aPart; vKit = position;',
     uniforms, albedo: KIT_GLSL });
   const mesh = (geometry, name) => {

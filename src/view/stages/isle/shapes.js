@@ -45,6 +45,18 @@ function geometryOf(shape, tints) {
       g.computeVertexNormals();
     }
   }
+  // Far shapes may be rough: their vertices pushed out and in by a slow noise, so a mountain is no cone of a lathe.
+  if (shape.rough) {
+    const p = g.attributes.position, c = new THREE.Vector3();
+    g.computeBoundingBox(); g.boundingBox.getCenter(c);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const n = Math.sin(x * .061 + z * .023) * Math.sin(z * .057 - y * .041) + .5 * Math.sin(y * .13 + x * .09);
+      const k = 1 + shape.rough * n;
+      p.setXYZ(i, c.x + (x - c.x) * k, y, c.z + (z - c.z) * k);
+    }
+    g.computeVertexNormals();
+  }
   if (g.index) g = g.toNonIndexed();
   const tint = tints[shape.role] ?? tints.ground, count = g.attributes.position.count, data = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) data.set(tint, i * 3);

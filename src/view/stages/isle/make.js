@@ -8,7 +8,9 @@ import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
 import { partGeometry, seaGeometry, shapeGeometry, wallOf } from './shapes.js';
-import { mood } from './mood.js';
+import { mood as yardMood } from './mood.js';
+import { AIR, LIVE } from '../../light.js';
+import { air as airUniforms } from '../../mood.js';
 import { eyeFor } from './camera.js';
 import { makeWind } from './wind.js';
 import { makeWarm } from './warm.js';
@@ -71,16 +73,18 @@ async function fetchGrid(name, renderer) {
  *                            grid texture `isle-<name>.png` dresses its plain shapes
  *   shots, vista             the lab's look, and where the eye stands back
  */
-export function makeIsleStage(isle, parts, { files = [], foes = {} } = {}) {
+export function makeIsleStage(isle, parts, { files = [], foes = {}, hours = null } = {}) {
   const camera = eyeFor(isle, parts);
   const all = [...new Set([...files, ...parts.flatMap(view => view.files ?? [])])];
   const pool = { ...foes };
   for (const view of parts) for (const [type, n] of Object.entries(view.foes ?? {})) pool[type] = Math.max(pool[type] ?? 0, n);
-  return { files: all, foes: pool, build: (kit, stageFiles, breathe) => build(isle, parts, camera, kit, stageFiles, breathe) };
+  return { files: all, foes: pool, build: (kit, stageFiles, breathe) => build(isle, parts, camera, hours, kit, stageFiles, breathe) };
 }
 
-async function build(isle, parts, camera, kit, files, breathe) {
+async function build(isle, parts, camera, hours, kit, files, breathe) {
   const { renderer, toon, shared } = kit;
+  // The isle's sky follows its fires (hours); the yard keeps its one light.
+  const mood = hours ? hours[0] : yardMood;
   const group = new THREE.Group();
   const sky = makeSky(renderer, mood, kit.phone), sea = makeSea();
   // The meadow's sea is a ring whose triangles all meet at one point: seen straight along the line through that point,
@@ -106,19 +110,23 @@ async function build(isle, parts, camera, kit, files, breathe) {
   }
   // The black wall round every closed box: one draw for all.
   const wall = isle.closed.length ? new THREE.Mesh(partGeometry(isle.closed.map(wallOf), { closed: [0, 0, 0] }), new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime },
+    uniforms: { ...airUniforms, uTime: shared.uTime },
     vertexShader: 'varying vec3 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
     fragmentShader: /* glsl */`
 varying vec3 vAt; uniform float uTime;
+${AIR}
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  // Black smoke that rolls slowly: the edge of the world that is not made yet.
-  vec2 p = vAt.zy * .05 + vec2(uTime * .02, -uTime * .035);
-  float s = n(p) * .6 + n(p * 2.3 + 4.) * .3 + n(p * 5.1 - 2.) * .1;
-  // Thick at the sea, thinning upward into the sky: a bank of smoke, not a slab. The rules hold it at every height.
-  float a = 1. - smoothstep(24., 90., vAt.y + (s - .5) * 30.);
-  gl_FragColor = vec4(vec3(.012, .012, .018) + vec3(.035, .03, .05) * s * s, a);
+  // Black smoke that rolls slowly: the edge of the world that is not made yet. Its billows run along the wall,
+  // whichever way the wall faces.
+  vec2 p = vec2(vAt.x + vAt.z, vAt.y * 1.6) * .045 + vec2(uTime * .018, -uTime * .03);
+  float s = n(p) * .55 + n(p * 2.3 + 4.) * .3 + n(p * 5.1 - 2.) * .15;
+  // Thick at the sea, thinning upward into the sky in a broken edge: a bank of smoke, not a slab.
+  float a = (1. - smoothstep(14., 64., vAt.y + (s - .5) * 34.)) * .94;
+  vec3 smoke = vec3(.03, .028, .045) + vec3(.07, .06, .1) * s * s;
+  // Far away the air pales it like everything else, so it reads as weather at the edge of the sea.
+  gl_FragColor = vec4(air(smoke, vAt), a);
 }`,
     transparent: true, depthWrite: false
   })) : null;
@@ -200,6 +208,25 @@ void main() {
   const opening = byName[isle.parts.find(p => p.ready !== false)?.name];
   if (opening?.load) stream.adopt(opening.name, { part: opening.name, own: await opening.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, breathe) });
 
+  // The colour wave: each lit part's circle of its own colours, grown from its fire over WAVE seconds, the rest ash.
+  const WAVE = 6, live = shared.uLive.value, ash = shared.uAsh.value;
+  const grown = new Map();                               // part -> seconds since its fire took, Infinity when long done
+  const fired = parts.filter(view => view.fire);
+  function liveFrom(run, dt) {
+    ash.set(hours ? 1 : 0, 0, 0, 0);
+    let i = 0;
+    for (const view of fired) {
+      if (i >= LIVE) break;
+      const lit = run.lit?.includes(view.name);
+      if (!lit) { grown.delete(view.name); continue; }
+      const t = (grown.get(view.name) ?? Infinity) + dt;
+      grown.set(view.name, t);
+      const u = Math.min(1, t / WAVE), eased = 1 - (1 - u) ** 3;
+      live[i++].set(view.fire.x, view.fire.z, view.fire.reach * eased + .01, u < 1 ? 1 - u * u : 0);
+    }
+    for (; i < LIVE; i++) live[i].set(0, 0, 0, 0);
+  }
+
   // Waiting fog: while the full picture of the hero's own part is on its way, the air closes in a little.
   const air = shared.uAirDensity.value;
   let wait = 0;
@@ -209,6 +236,7 @@ void main() {
 
   return {
     name: isle.name, group, mood, camera, views, reach: 34, sea: SEA,
+    ...(hours ? { moodOf: run => hours[Math.min(hours.length - 1, run.lit?.length ?? 0)] } : {}),
     ground(x, z) {
       const s = lastRun ? support(lastRun, x, z, lastHeroY + .6) : isle.floor(x, z, lastHeroY + .6, null);
       return s ? s.y : null;
@@ -216,6 +244,9 @@ void main() {
     floor: (x, z) => isle.floor(x, z, Infinity, null)?.y ?? SEA - 6,
     reset(run, fresh) {
       lastRun = run; lastHeroY = run.hero.y; toys.reset(run);
+      // What is lit at a start is lit already: no wave.
+      grown.clear();
+      liveFrom(run, 0);
       for (const o of own) o.reset?.(run, fresh);
       if (shown?.own) byName[shown.part].reset?.(shown.own, run, fresh);
     },
@@ -230,6 +261,8 @@ void main() {
     },
     event(e, run, calm) {
       wind.event(e); toys.event(e, run);
+      // A fire just lit: its wave starts from the fire.
+      if (e.type === 'light' && fired.some(view => view.name === e.part)) grown.set(e.part, 0);
       for (const o of own) o.event?.(e, run, calm);
       if (shown?.own) byName[shown.part].event?.(shown.own, e, run, calm);
     },
@@ -237,6 +270,7 @@ void main() {
       const { time, dt } = frame;
       lastRun = run;
       lastHeroY = run.hero.y;
+      liveFrom(run, dt || 0);
       for (const o of own) o.update?.(run, frame);
       if (shown?.own) byName[shown.part].update?.(shown.own, run, frame);
       const part = isle.partAt(run.hero.x, run.hero.z);

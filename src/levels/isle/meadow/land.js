@@ -15,7 +15,7 @@ export const BOUNDS = { x0: -66, x1: 66, z0: -158, z1: 160 };
 // ---------------------------------------------------------------- the crag
 // A steep cone of rock with a terrace wound round it: the goat's path. It begins on a ledge off the court's east wall,
 // at the court's floor, and climbs a turn every 30 m to the flat top at 46 m, where the bowl stands at the north rim.
-export const CRAG = { x: 38, z: -23, top: 46, foot: 19, flat: 8 };
+export const CRAG = { x: 56, z: -18, top: 46, foot: 19, flat: 8 };
 const TURN = 30;                                      // metres of height per turn of the path
 const WIDTH = .95;                                    // half the path's width
 const START = Math.PI;                                // the path begins on the crag's west side, facing the court
@@ -33,16 +33,23 @@ function pathY(a, k) {
 function rock(d, x, z) {
   const rough = (noise(x * .31, z * .31) - .5) * 1.4;
   if (d < CRAG.flat) return CRAG.top;
-  if (d <= CRAG.foot) return Math.min(CRAG.top, FLOOR + (18 - d) * (CRAG.top - FLOOR) / (18 - CRAG.flat) + 1.2 + rough);
+  if (d <= CRAG.foot) {
+    // Above the path's line the rock stands in broken pillars and shelves, so the crag is no lathe's cone.
+    const a = Math.atan2(z - CRAG.z, x - CRAG.x), pillar = Math.max(0, noise(a * 3.1 + 2, d * .25) - .45) * 9;
+    const y = FLOOR + (18 - d) * (CRAG.top - FLOOR) / (18 - CRAG.flat) + 1.2 + rough + pillar;
+    return Math.min(CRAG.top + 3.5 * noise(x * .2, z * .2), Math.floor(y / 2.5) * 2.5 + Math.min(2.5, (y % 2.5) * 1.8));
+  }
   // Past its foot the rock runs out under the sea in ragged spurs.
   return FLOOR - (d - CRAG.foot) * 3 + rough + 2.5 * (fbm(x * .12, z * .12) - .45);
 }
+/** How far the crag reaches out at angle a, 1 on average: its outline is a ragged lump, not a circle. The path's
+ *  foot at the west stays where the ledge meets it. */
+const lobe = a => 1 + .26 * (noise(Math.cos(a) * 1.4 + 5, Math.sin(a) * 1.4 + 2) - noise(-1.4 + 5, 2)) + .08 * Math.sin(a * 3 + 1.1) * Math.sin(a - START);
 /** The crag's land at (x, z): the path's terrace where it passes, its rock elsewhere. */
 export function crag(x, z) {
-  const dx = x - CRAG.x, dz = z - CRAG.z, d = Math.hypot(dx, dz);
+  const dx = x - CRAG.x, dz = z - CRAG.z, a = Math.atan2(dz, dx), d = Math.hypot(dx, dz) / lobe(a);
   if (d > CRAG.foot + 4) return null;
   if (d < CRAG.flat + .4) return CRAG.top;
-  const a = Math.atan2(dz, dx);
   for (let k = 0; k < 2; k++) {
     const y = pathY(a, k);
     if (y === null) break;
@@ -53,7 +60,7 @@ export function crag(x, z) {
 /** The goat's path as a line of x, z, height points: for the goat, the bots and the pictures. */
 export const GOAT_PATH = Array.from({ length: 97 }, (_, i) => {
   const travelled = i / 96 * (CRAG.top - FLOOR) / TURN * Math.PI * 2, a = START - travelled;
-  const y = FLOOR + travelled / (Math.PI * 2) * TURN, r = radiusAt(y);
+  const y = FLOOR + travelled / (Math.PI * 2) * TURN, r = radiusAt(y) * lobe(a);
   return [CRAG.x + r * Math.cos(a), CRAG.z + r * Math.sin(a), y];
 });
 // The ledge from the court's east wall to the path's foot, at the court's floor.
@@ -64,14 +71,14 @@ export const BOWL = { x: CRAG.x, z: CRAG.z - 5.4, y: CRAG.top, r: 1.6 };
 // ---------------------------------------------------------------- the waterfall and its pool
 // Off the crag's south-west face a spring falls 22 m into a pool on a low shelf east of the ruin's front wall. Behind
 // the falling water, in the crag's foot, a small cave keeps a chest.
-export const SHELF = { x0: 15, x1: 31, z0: -13, z1: 4, y: 1.1 };
-export const POOL = { x: 25, z: -6.5, r: 3.6, y: .55, water: .95 };
-export const FALL = { x: 26.6, z: -10.3, top: 23, width: 2.4 };
-export const GROTTO = { x: 27.5, z: -12.4, r: 1.7, y: 1.1 };
+export const SHELF = { x0: 15, x1: 41, z0: -14, z1: 4, y: 1.1 };
+export const POOL = { x: 36.4, z: -8.6, r: 3.4, y: .55, water: .95 };
+export const FALL = { x: 39.2, z: -11, top: 23, width: 2.4 };
+export const GROTTO = { x: 40.2, z: -12.6, r: 1.7, y: 1.1 };
 function shelf(x, z) {
   if (x < SHELF.x0 - 4 || x > SHELF.x1 + 4 || z < SHELF.z0 - 4 || z > SHELF.z1 + 4) return null;
   // A soft-edged shelf of stone and sand, not a box: two round lobes and a ragged rim.
-  const d = Math.min(circle(x, z, 22, -2.5, 7.2), circle(x, z, 26.5, -8, 6.6)) + (noise(x * .35, z * .35) - .5) * 2.2;
+  const d = Math.min(circle(x, z, 22, -1.5, 7), circle(x, z, 29.5, -5, 6.4), circle(x, z, 36, -9, 5.2)) + (noise(x * .35, z * .35) - .5) * 2.2;
   if (d > 3) return null;
   const pool = circle(x, z, POOL.x, POOL.z, POOL.r);
   if (pool < 0) return mix(POOL.y, SHELF.y, smoothstep(-1.2, 0, pool));
@@ -89,11 +96,11 @@ export const GORGE = { gap: { z0: -76, z1: -70 }, chasm: { z0: -110, z1: -98 } }
 export const gorgeX = z => 5.5 * Math.sin((z + 50) * .045);
 function gorgeFloor(z) {
   if (z > -50) return FLOOR;
-  if (z > GORGE.gap.z1) return mix(FLOOR, 5, smoothstep(-50, -68, z));
+  if (z > GORGE.gap.z1) return mix(FLOOR, 4, smoothstep(-50, -68, z));
   if (z >= GORGE.gap.z0) return null;
-  if (z > GORGE.chasm.z1) return mix(5, 9, smoothstep(-78, -96, z));
+  if (z > GORGE.chasm.z1) return mix(4, 6.8, smoothstep(-78, -96, z));
   if (z >= GORGE.chasm.z0) return null;
-  return mix(5, 2, smoothstep(-112, -150, z));
+  return mix(3.2, 2, smoothstep(-112, -150, z));
 }
 function ridge(x, z) {
   if (x < RIDGE.x0 - 14 || x > RIDGE.x1 + 14 || z < RIDGE.z0 - 2 || z > RIDGE.z1 + 2) return null;
@@ -104,7 +111,13 @@ function ridge(x, z) {
   const waist = 7 * smoothstep(-60, -46, z) + 7 * smoothstep(-140, -158, z);
   const edge = box(x, z, RIDGE.x0 + waist, RIDGE.x1 - waist, RIDGE.z0, RIDGE.z1) + (fbm(x * .05 + 4, z * .05) - .5) * 14;
   // The ridge's own rock: high in the middle, its sides falling to the sea.
-  const top = RIDGE.top + (fbm(x * .07, z * .07) - .5) * 9 - Math.max(0, edge) * 3.2 - 6 * smoothstep(-140, -158, z);
+  // Ridged noise: sharp crests and peaks, not a table.
+  const crest = 1 - Math.abs(fbm(x * .045 + 9, z * .03) * 2 - 1);
+  // Low enough that the isle beyond shows over it from the meadow: the gorge is a cut, not a canyon.
+  const rise = 4.5 + crest * crest * 8 + (noise(x * .2, z * .2) - .5) * 2.4;
+  const top = Math.max(rise, (floor ?? 0) + 3) - Math.max(0, edge) * 3.2 - 3 * smoothstep(-140, -158, z);
+  // The gap and the chasm cut across the whole ridge: no way round them along its top.
+  if (z <= GORGE.gap.z1 && z >= GORGE.gap.z0 || z <= GORGE.chasm.z1 && z >= GORGE.chasm.z0) return null;
   if (side < half) {
     if (floor === null) return null;
     return floor + (noise(x * .6, z * .6) - .5) * .06;
@@ -153,7 +166,7 @@ export function surface(x, z) {
   if (z < -40) {
     const r = ridge(x, z);
     if (r !== null && r > y) y = r;
-    if (r === null && Math.abs(x - gorgeX(z)) < 4.8 && z < -60 && z > -150) return -8;
+    if (r === null && x > RIDGE.x0 - 14 && x < RIDGE.x1 + 14 && z < -60 && z > -150) return -8;
   }
   return y;
 }
@@ -162,9 +175,8 @@ export function surface(x, z) {
 export function trail(x, z) {
   let best = pathDistance(x, z);
   if (z < -44 && z > -158) best = Math.min(best, Math.abs(x - gorgeX(z)) - 1.4);
-  const d = Math.hypot(x - CRAG.x, z - CRAG.z);
+  const a = Math.atan2(z - CRAG.z, x - CRAG.x), d = Math.hypot(x - CRAG.x, z - CRAG.z) / lobe(a);
   if (d < CRAG.foot + 1 && d > CRAG.flat - 1) {
-    const a = Math.atan2(z - CRAG.z, x - CRAG.x);
     for (let k = 0; k < 2; k++) { const y = pathY(a, k); if (y !== null) best = Math.min(best, Math.abs(d - radiusAt(y)) + .2); }
   }
   return Math.max(0, best);
@@ -184,7 +196,7 @@ export function land(x, z) {
     const r = ridge(x, z);
     if (r !== null && (y === null || r > y)) y = r;
     // The gorge's holes are holes whatever the old land under them says.
-    if (r === null && Math.abs(x - gorgeX(z)) < 4.8 && z < -60 && z > -150) return null;
+    if (r === null && x > RIDGE.x0 - 14 && x < RIDGE.x1 + 14 && z < -60 && z > -150) return null;
   }
   return y === null || y < WADE ? null : y;
 }
@@ -216,9 +228,9 @@ export const SPOTS = {
 export const mark = (x, z) => {
   const y = land(x, z);
   if (y === null) return 0;
-  const near = Math.hypot(x - CRAG.x, z - CRAG.z);
+  const a0 = Math.atan2(z - CRAG.z, x - CRAG.x), near = Math.hypot(x - CRAG.x, z - CRAG.z) / lobe(a0);
   if (near < CRAG.foot && near > CRAG.flat + .4) {
-    const a = Math.atan2(z - CRAG.z, x - CRAG.x);
+    const a = a0;
     for (let k = 0; k < 2; k++) { const py = pathY(a, k); if (py !== null && Math.abs(near - radiusAt(py)) < WIDTH) return 2; }
   }
   return 1;
