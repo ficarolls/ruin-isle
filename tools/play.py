@@ -275,7 +275,7 @@ def event_words(event):
         'hit': f"Struck enemy #{event.get('id', '?')}", 'burn': f"Burned enemy #{event.get('id', '?')}",
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
         'crash': 'Charge crashed', 'door': 'Door opened', 'rise': f'{boss} rose', 'roar': 'Shadow raged', 'kneel': f'{boss} fell to its knees: strike it', 'slain': 'Shadow was beaten',
-        'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian', 'felled': 'The Guardian fell',
+        'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian' if event.get('enemyType') == 'colossus' else 'Finished the foe', 'felled': 'The Guardian fell',
         'glint': f"{enemy} glinted before {move or 'its attack'}" if name in ('colossus', 'shadow') else None,
         'doom': 'The Hollow King begins the last blow',
         'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',

@@ -629,7 +629,8 @@ export const SOUNDS = {
   retry: null, // A retry clears old sounds.
   rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
   // The vigil's duels: the King catches the hammer; the guardian is finished on its knee and falls as stone.
-  catch: sound(() => ['slam', 'shadowRoar'], 3), finish: sound(() => ['hammerBoom', 'thunder0'], 3), felled: sound(() => ['slam', 'stone'], 3),
+  catch: sound(() => ['slam', 'shadowRoar'], 3), // The vigil's finish of its colossus (with its enemyType) booms; Tavi's and the Keeper's finishing blow rings.
+  finish: sound(e => e.enemyType === 'colossus' ? ['hammerBoom', 'thunder0'] : 'finishBlow', 3), felled: sound(() => ['slam', 'stone'], 3),
   still: null,
   doom: null, // The last blow's glint speaks.
   dim: fixed('fireOut', 2), kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
@@ -649,7 +650,7 @@ export const SOUNDS = {
   // the vigil's crowd glints by its blow.
   glint: sound(e => e.color === 'violet' ? 'glintViolet' : e.color === 'white' ? 'glintWhite'
     : e.enemyType === 'colossus' ? 'glintGuardian' : e.enemyType === 'shadow' ? e.move === 'last' ? 'glintLast' : 'glintKing' : glints[e.move] ?? glints.claw, 3),
-  counter: fixed('counterClang', 3), finish: fixed('finishBlow', 3), aftershock: fixed('aftershock', 2),
+  counter: fixed('counterClang', 3), aftershock: fixed('aftershock', 2),
   kindle: fixed('burn', 2), grow: fixed('grow', 3, 'menu'), chestHeal: fixed('heal', 2), skewer: fixed('gust', 2),
   foeFall: null, // The throw that sent it speaks; its landing below does too.
   foeLand: sound(e => e.height > 3 ? 'landHard' : 'land', 1),

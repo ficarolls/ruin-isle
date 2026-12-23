@@ -436,8 +436,9 @@ export function createInspector(run) {
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
       // A counter ends the whole attack; a guardian's change of part or waking takes back what was still to land;
       // the vigil's catch, still, finish and doom do the same for the King and the colossus.
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'awake', 'foeFall',
-        'catch', 'still', 'finish', 'doom'].includes(e.type)).map(e => e.id));
+      const ends = ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'awake', 'foeFall',
+        ...(run.level === 'vigil' ? ['catch', 'still', 'finish', 'doom'] : [])];
+      const cancelled = new Set(events.filter(e => ends.includes(e.type)).map(e => e.id));
       warnings(events, cleared, cancelled);
     }
     if (cleared) lastFirst = -Infinity;
