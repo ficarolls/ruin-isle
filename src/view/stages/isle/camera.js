@@ -31,6 +31,8 @@ export function eyeFor(level, views = []) {
   return {
     pitch: 18 * Math.PI / 180, length: 7.6, lens: 48, portrait: { length: 10.5, lens: 58 },
     surface: .4,
+    // The fast run is felt in the eye (src/camera.js `rush`).
+    rush: true,
     frame(run) {
       let seen = null;
       for (const view of views) if ((seen = view.vista?.(run))) break;

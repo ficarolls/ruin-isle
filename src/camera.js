@@ -14,7 +14,7 @@ export function createCamera() {
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
-  let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null;
+  let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let portrait = false, place, ground, foot = 0, tall = 1;
@@ -42,7 +42,7 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
-      spread = foe = squeeze = vista = glide = aloft = rise = roll = 0;
+      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = 0;
       risen = false;
       turnAt = null;
       // A new run starts at the usual distance, not at the last one's view from a height.
@@ -73,6 +73,9 @@ export function createCamera() {
       foot = h.state === 'fallen' || h.state === 'held' ? Math.max(y, place.surface ?? -Infinity) : Math.min(y, ground(x, z) ?? foot);
       // In the glide, and on the isle in any fall from a height, the eye follows the hero, not the land far below him.
       glide = ease(glide, h.cloak > 0 ? 1 : 0, 6, dt);                // settles in about half a second
+      // A place that asks for it (the isle) feels the fast run: the lens opens and the eye comes a little closer, so the
+      // ground rushes past at the picture's edges.
+      rush = ease(rush, place.rush && !calm ? h.haste ?? 0 : 0, 3, dt);
       // Leaving an edge high over the land the eye goes with him at once: easing in would let it sink under him first.
       aloft = h.cloak > 0 || h.cloak !== undefined && y - foot > 2.5 ? 1 : ease(aloft, 0, 6, dt);
       // In a fall the eye keeps up with him, so he never slips out below.
@@ -103,7 +106,7 @@ export function createCamera() {
       }
       // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one.
       const resting = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
-      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7);
+      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7) - rush * .5;
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
@@ -135,7 +138,7 @@ export function createCamera() {
       look.copy(pivot);
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
-      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2;
+      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7;
       if (place.follow) {
         heroAt.set(x, y, z);
         place.followTarget?.(run, heroAt, target);
