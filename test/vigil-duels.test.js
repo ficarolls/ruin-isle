@@ -1212,3 +1212,27 @@ test('the guardian raises pebbles and dust at every mark only in the second half
     assert.equal(drawn.length, 0);
   }
 });
+
+test('on the court the eye keeps out of the bowls and their flames, off the Keeper\'s head, and keeps him in the picture', () => {
+  // The places where the live passes lost him: backed against a bowl or a door post, the King south of him.
+  const spots = [[5.2, -59.5, 7], [4.4, -59.7, 334], [-5.2, -59.5, 1], [-4.3, -59.8, 34], [-7.1, -61, 303], [-3, -61.2, 89], [4.3, -59.7, 112], [4.5, -52, 180]];
+  for (const [w, h] of [[1280, 720], [390, 844], [844, 390]]) for (const [x, z, deg] of spots) {
+    const run = make('king'), king = foe(run), y = ground.height(x, z), where = `${w}x${h} at ${x}, ${z}, ${deg}°`;
+    Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, fx: Math.sin(deg * Math.PI / 180), fz: Math.cos(deg * Math.PI / 180) });
+    Object.assign(king, { x: x * .3, z: z + 7, state: 'move', stateTick: 0 });
+    Object.assign(run.story, { wakeAt: run.tick, arena: 'court' });
+    const rig = createCamera(), chest = new THREE.Vector3(x, y + 1.4, z), body = new THREE.Vector3(x, y + 1, z);
+    rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.reset(run.hero);
+    for (let i = 0; i < 150; i++) {
+      vigilCamera.frame(run);
+      rig.update(run, x, y, z, 1 / 60, true);
+      if (i < 60) continue;
+      const eye = rig.camera.position;
+      for (const b of BRAZIERS) assert.ok(eye.y > COURT.y + 6 || Math.hypot(eye.x - b.x, eye.z - b.z) > b.r, `eye in a bowl, ${where}`);
+      assert.ok(eye.distanceTo(chest) > 1, `eye in his head, ${where}`);
+      rig.camera.updateMatrixWorld();
+      const p = body.clone().project(rig.camera);
+      assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1, `Keeper out of the picture, ${where}`);
+    }
+  }
+});

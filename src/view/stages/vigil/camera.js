@@ -72,6 +72,7 @@ export const camera = {
       to.lerp(scratch, blend.king);
       lens += ((portrait ? 104 + frame.lossView * 28 : 72 + frame.lossView * 16) - lens) * blend.king;
     }
+    if (hero.z < COURT.south + 1) aroundFurniture(hero, at, to);
     if (blend.guardian > .001) {
       const gap = Math.hypot(GUARDIAN.x - hero.x, GUARDIAN.z - hero.z);
       const near = 1 - smoothstep(4, 18, gap);
@@ -115,8 +116,13 @@ export const camera = {
     blend.king = run.stepName === 'king' && frame.foe ? (1 - smoothstep(12, 22, Math.hypot(frame.foe.x - hero.x, frame.foe.z - hero.z))) * (1 - smoothstep(COURT.south + 2, COURT.south + 8, hero.z)) : 0;
   },
   // The eye stays inside the balustrade: beyond it there is only the drop to the clouds.
+  // The bowls and door posts of the court are walls to it too, so it climbs and swings away from them as from a rail.
   room(x, z, dx, dz, far) {
-    for (let s = .3; s < far; s += .3) if (land.walk(x + dx * s, z + dz * s) > 0) return s;
+    const margin = inCourtFurniture(x, COURT.y, z, .3) ? 0 : .3;
+    for (let s = .3; s < far; s += .3) {
+      const px = x + dx * s, pz = z + dz * s;
+      if (land.walk(px, pz) > 0 || inCourtFurniture(px, COURT.y, pz, margin)) return s;
+    }
     return far;
   },
   clip(pivot, direction, length) {
@@ -128,7 +134,7 @@ export const camera = {
       // Against the temple the eye stops short of the stone, however close that is: frame() turns it away from there.
       if (inTemple(px, py, pz)) return Math.max(.3, at - .45);
       // Nor inside a brazier on the court or a post of the door.
-      if (inCourtFurniture(px, py, pz, margin)) return Math.max(1.2, at - .45);
+      if (inCourtFurniture(px, py, pz, margin)) return Math.min(length, Math.max(1.2, at - .45));
       if (py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
     }
     return length;
@@ -137,6 +143,37 @@ export const camera = {
 
 export { finishPose } from './scene.js';
 import { closeCatch, finishPose, setHammerOffset } from './scene.js';
+
+/** The eye swings round the Keeper, the least it must, so that no bowl or door post of the court stands between them.
+ * Walls and rails are the rig's, through room() and clip(). */
+let swung = 1;
+function aroundFurniture(hero, at, to) {
+  const cx = hero.x, cz = hero.z, hx = at.x - cx, hz = at.z - cz, d = Math.hypot(hx, hz);
+  if (d < .5) return;
+  const margin = inCourtFurniture(cx, COURT.y, cz, .3) ? 0 : .3, from = Math.atan2(hx, hz);
+  const clear = a => {
+    const dx = Math.sin(a), dz = Math.cos(a);
+    for (let s = .3; s < d + .3; s += .3) {
+      const px = cx + dx * Math.min(s, d), pz = cz + dz * Math.min(s, d);
+      if (inCourtFurniture(px, COURT.y, pz, margin)) return false;
+    }
+    return true;
+  };
+  for (let k = 0; k <= 8; k++) for (const side of k ? [swung, -swung] : [1]) {
+    const a = from + side * k * 15 * RAD;
+    if (!clear(a)) continue;
+    if (!k) return;
+    swung = side;
+    // Eye and aim turn together round the Keeper, so he stays where he was in the picture.
+    const turn = a - from, c = Math.cos(turn), n = Math.sin(turn);
+    for (const p of [at, to]) {
+      const px = p.x - cx, pz = p.z - cz;
+      p.x = cx + px * c + pz * n;
+      p.z = cz - px * n + pz * c;
+    }
+    return;
+  }
+}
 
 const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
 function inCourtFurniture(x, y, z, margin) {

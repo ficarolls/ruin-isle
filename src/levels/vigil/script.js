@@ -26,7 +26,7 @@ function fresh(step) {
     lossAt: null, wakeAt: null,
     // Where the King's duel is fought: `side`, 'court' or 'square', from his entrance; `arena` the same once the Keeper
     // stands in it, and a wall of his fire closes the stair from there on.
-    arena: null, side: null,
+    arena: null, side: null, inAt: null,
     // Tavi, the Keeper's pupil: plain data the picture follows; never solid, never a foe (src/levels/vigil/pupil.js).
     // He stands a step ahead and to the Keeper's left from the first picture (the loading poster is that picture).
     pupil: { ...start(step), x: start(step).x - 1.6, z: start(step).z - 1.1, y: 0, pose: spent ? 'fall' : 'idle', since: 0, cloak: spent, shard: spent, said: '' }
@@ -249,7 +249,12 @@ function kingFight(run, events) {
       say(run, events, 'king');
     }
     if (!story.arena) {
-      if (story.side === 'court' ? onCourt : onSquare) story.arena = story.side;
+      if (story.side === 'court' ? onCourt : onSquare) {
+        // The fight begins: a second for the Keeper to stand, and his fires are eaten from here, not from the entrance.
+        story.arena = story.side;
+        story.inAt = run.tick;
+        if (run.tick > story.wakeAt) enemy.think = 60;
+      }
       // He rises in full, then stands in the last moment of his waking until the Keeper comes.
       else if (fought(run) < spec.deadline) { enemy.stateTick = Math.min(enemy.stateTick, enemy.stateTicks - 2); return; }
     }
@@ -278,7 +283,7 @@ function kingFight(run, events) {
   if (enemy.state === 'kneel' && hit) return endKing(run, enemy, 'won', enemy, events);
   if (index !== -1 && (story.lossAt === null || run.tick - story.lossAt >= spec.gap)) {
     const reached = enemy.hp <= enemy.maxHp * spec.thresholds[index];
-    const due = (story.lossAt === null ? fought(run) : run.tick - story.lossAt) >= spec.loss;
+    const due = (story.lossAt !== null ? run.tick - story.lossAt : story.inAt !== null ? run.tick - story.inAt : fought(run)) >= spec.loss;
     // Damage has already run, then the King's impacts. A passed threshold remains due after the gap.
     if (reached || hurt || due) losePower(run, enemy, index, events);
   }
