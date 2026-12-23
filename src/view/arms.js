@@ -5,9 +5,11 @@ import { POWERS } from '../arsenal.js';
 
 /** The clip of each blow, by the record's name. A plunge has two: the rise holds through the fall, the landing plays from the ground. */
 export const BLOW_CLIPS = { slash: 'Slash', backslash: 'Backslash', whirl: 'Whirl', smash: 'Smash', lunge: 'Lunge', plunge: 'PlungeLand', dawn: 'Dawn',
-  throw: 'Throw', crack: 'Crack' };
+  throw: 'Throw', crack: 'Crack', thrust: 'Thrust', rise: 'Rise', sweep: 'Sweep', launch: 'Launch',
+  air1: 'Air1', air2: 'Air2', air3: 'Air3', storm: 'Storm', wheel: 'Wheel' };
 /** Until a blow has its own clip in the model, it plays the nearest of the old ones. */
-const STAND_IN = { Throw: 'Lunge', Crack: 'Smash' };
+const STAND_IN = { Throw: 'Lunge', Crack: 'Smash', Thrust: 'Lunge', Rise: 'Slash', Sweep: 'Whirl', Launch: 'Slash',
+  Air1: 'Slash', Air2: 'Backslash', Air3: 'Slash', Storm: 'Lunge', Wheel: 'Whirl' };
 /** The record's weapon names and the model's weapon nodes. The Dawn is the light of his empty hands. */
 export const WEAPON_NODES = { sword: 'KeeperSword', spear: 'KeeperSpear', hammer: 'KeeperHammer', dawn: null };
 

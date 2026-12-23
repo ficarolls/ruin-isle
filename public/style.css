@@ -165,6 +165,22 @@ body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; b
 [data-device="keys"] #power kbd[data-for="keys"], [data-device="pad"] #power kbd[data-for="pad"], :is([data-device="keys"], [data-device="pad"]) #power span { display: block; }
 body:not([data-device="touch"]) #boss:not([hidden]) ~ #power { bottom: calc(var(--bottom) + 118px); }
 @keyframes dawn { 50% { box-shadow: 0 0 22px #ffce79d0; } }
+/* The one hint of the prologue, "Hold" with the spear, until the first throw: the Dawn's cap for keys and pads (beside
+   it when both show), a small spear badge on the strike thumb for touch. */
+#throw-hint { position: absolute; margin: 0; color: #fff1cf; border: 2px solid #ffce79; pointer-events: none; animation: dawn 1600ms ease-in-out infinite; box-shadow: 0 0 14px #ffce7999; }
+#throw-hint[hidden] { display: none; }
+#throw-hint svg { fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linejoin: round; stroke-linecap: round; }
+#throw-hint [data-for] { display: none; }
+:is([data-device="keys"], [data-device="pad"]) #throw-hint { display: flex; align-items: center; gap: 8px; left: 50%; transform: translateX(-50%); bottom: calc(var(--bottom) + 56px); padding: 6px 14px 6px 8px; border-radius: 6px; font-weight: 700; background: #2b2638c2; }
+:is([data-device="keys"], [data-device="pad"]) #throw-hint svg { width: 30px; height: 30px; }
+[data-device="keys"] #throw-hint [data-for="keys"], [data-device="pad"] #throw-hint [data-for="pad"] { display: block; }
+body:not([data-device="touch"]) #boss:not([hidden]) ~ #throw-hint { bottom: calc(var(--bottom) + 118px); }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #throw-hint { visibility: hidden; }
+body:not([data-device="touch"]) #power:not([hidden]) ~ #throw-hint { transform: translateX(12px); }
+body:not([data-device="touch"]) #hud:has(#throw-hint:not([hidden])) #power { transform: translateX(calc(-100% - 12px)); }
+body:not([data-device="touch"]):has(#hud:not([hidden]) #throw-hint:not([hidden])) #caption { bottom: calc(var(--bottom) + 108px); }
+[data-device="touch"] #throw-hint { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; right: calc(var(--right) + 68px); bottom: calc(var(--bottom) + 64px); background: radial-gradient(circle, #f2b35b8c, #2b2638d0 72%); }
+[data-device="touch"] #throw-hint svg { width: 22px; height: 22px; }
 #stick { position: absolute; z-index: 3; left: 0; top: 0; pointer-events: none; }
 #stick::before, #stick span { content: ""; position: absolute; border-radius: 50%; }
 #stick::before { width: 116px; height: 116px; left: -58px; top: -58px; border: 2px solid #fff4dc80; background: #2b26383d; }

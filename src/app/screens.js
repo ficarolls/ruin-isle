@@ -21,6 +21,9 @@ const LESSON = {
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
 
+/** The throw's hint shows while the place's script asks for it (`story.throwHint`) and the Keeper still has the spear. */
+export const throwHintOn = run => Boolean(run) && arsenalOn(run) && Boolean(run.story?.throwHint) && has(run, 'spear');
+
 const hidden = (el, value) => { if (el.hidden !== value) el.hidden = value; };
 const inert = (el, value) => { if (el.inert !== value) el.inert = value; };
 const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -170,6 +173,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       const left = String(1 - Math.round(Math.min(1, run.story.charge ?? 0) * 100) / 100);
       if (ui.power.style.getPropertyValue('--dawn-left') !== left) ui.power.style.setProperty('--dawn-left', left);
     }
+    if (ui['throw-hint']) hidden(ui['throw-hint'], !throwHintOn(run));
   }
 
   function fill(value) {

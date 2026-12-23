@@ -734,6 +734,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // The Keeper's blow clip and where it stood, the weapon in his hand and how long an empty chain keeps it there.
   const glint = { size: .1, life: .06, color: [1.6, 1.1, .45] };
   let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true, dressed = null;
+  // A thrown spear has left the hand: for `empty` seconds the hand is empty, then a new spear flashes into it.
+  let empty = 0;
   const glow = { hair: 1, arms: 1 };
   if (keeper) arms.sword.node.visible = true;
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
@@ -792,11 +794,17 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     /** harm: the weight of the crowd's blow (design decision 17): light staggers, medium throws back, heavy knocks down. */
     hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; hitFrom = hit; },
     cheer() { cheer = 2.2; },
+    /** The spear leaves his hand (the rules' `throw`): the hand is empty a moment, then a new one kindles in it. */
+    thrown() {
+      if (!arms.spear) return;
+      empty = .07;
+      arms.spear.node.visible = false;
+    },
     stopCheer() { cheer = 0; },
     reset() {
       cape.fresh = true;
       harmed = null; yaw = null; state = ''; cheer = hit = landing = squash = returning = haste = rollTick = 0;
-      blowClip = null; linger = 0;
+      blowClip = null; linger = 0; empty = 0;
       if (keeper && shown !== 'sword') { for (const a of Object.values(arms)) a.node.visible = false; arms.sword.node.visible = true; shown = 'sword'; }
       call.value = 0;
       shared.uFire.value.w = 0;
@@ -959,6 +967,16 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
           if (scene || linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
+        if (empty > 0) {
+          empty -= real;
+          const spear = arms.spear;
+          if (empty > 0) spear.node.visible = false;
+          else if (shown === 'spear') {
+            spear.node.visible = true;
+            call.value = 1;
+            if (effects) { group.updateMatrixWorld(true); spear.node.localToWorld(v1.copy(spear.head)); effects.kindle(v1.x, v1.y, v1.z, 14); }
+          }
+        }
         call.value = scene?.weaponCooling ?? Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
         const g = glowOf(run.story.powers);
