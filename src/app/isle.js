@@ -207,6 +207,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     /** The lesson to show now on the isle, or '': help first while it is offered. */
     want(run) {
       if (run?.tale?.offer) return 'help';
+      // In the lesson of memory 1 its move stands on the screen until it is learned there.
+      if (run?.part === 'terrace' && run.story?.phase === 'lesson') return 'counter';
       if (pending.length) return pending[0];
       // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.".
       if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.story?.jumpTold && run.hero.y > 40) return 'glide';

@@ -55,7 +55,8 @@ export function arm(run) {
 }
 
 const powersOf = run => taviOn(run) ? run.powers : run.story.powers;
-export const has = (run, power) => !power || Boolean(powersOf(run)?.[power]);
+// In a memory he is young Halden with a sword and no powers yet (run.story.young, the terrace).
+export const has = (run, power) => !power || !run.story?.young && Boolean(powersOf(run)?.[power]);
 export const knows = (run, art) => taviOn(run) && Boolean(run.arts?.[art]);
 const chargeOf = run => taviOn(run) ? run.charge : run.story.charge;
 function setCharge(run, value) {

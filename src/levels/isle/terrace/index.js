@@ -71,8 +71,12 @@ export const terrace = {
       if (s.phase === 'none' || !run.tale?.memory) return;
       // Nobody dies in a memory: a blow that lands only teaches.
       if (run.hero.hearts < run.hero.maxHearts) run.hero.hearts = run.hero.maxHearts;
+      const orrinId = run.enemies.find(e => e.type === 'orrin')?.id;
       for (const e of events) {
         if (e.type === 'hurt' && !s.missed) { s.missed = true; events.push({ type: 'say', line: 'm1Again', always: true }); }
+        // He says what was wrong, once each: too soon (struck before the light), or away (rolled off from the blow).
+        if (e.type === 'hit' && e.id === orrinId && s.phase === 'lesson' && !s.early && !events.some(x => x.type === 'counter')) { s.early = true; events.push({ type: 'say', line: 'm1Early', always: true }); }
+        if (e.type === 'dash' && s.phase === 'lesson' && !s.ran && run.enemies.some(x => x.id === orrinId && x.state === 'tell')) { s.ran = true; events.push({ type: 'say', line: 'm1Ran', always: true }); }
         if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1 && !s.missed) events.push({ type: 'say', line: 'm1Again', always: true });
       }
       const orrin = run.enemies.find(e => e.type === 'orrin');
