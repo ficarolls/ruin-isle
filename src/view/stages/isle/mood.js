@@ -13,21 +13,23 @@ export const mood = {
 // the light is low and rose, the air thick and pale, the sky above it bruised violet. Beautiful, not alive.
 const stuck = {
   ...meadow,
-  sun: [-.78, .045, -.62],
-  sunlight: [1.18, .70, .58], skylight: [.40, .40, .56], bounce: [.36, .30, .36], side: [.6, .3, .74],
-  sunBands: [-.06, .14, .40, .74], fillBand: [.92, .30, -.4, .8], sunMix: [.62, .26, .66],
-  rim: [2.6, -.4, .5, .8], rimShade: [.6, .2, 1.05, .4],
-  horizonAway: [.52, .44, .60], horizonSun: [1.32, .66, .46], horizonCurve: [.30, 1, 2.4],
-  middleAway: [.30, .30, .50], middleSun: [.76, .54, .60], skyTop: [.10, .11, .26], skyHeights: [0, .16, .10, .80],
-  haloColor: [1, .48, .30], halo: [6, .16, 40, .42],
-  aureoleColor: [1, .62, .44], aureole: [260, 1.1, 0, 0], discColor: [2.6, 1.5, .9], disc: [.99905, .99950],
-  airDensity: [.0064, 1.15, .86, 1], airHeight: [.62, 0, 70, 0], airRay: [.02, .55, .02, 0],
+  // Cold hour: slate land, a deep blue-violet storm sky, one small warm sun low on the left (seen looking north).
+  sun: [-.80, .055, -.60],
+  sunlight: [1.02, .66, .50], skylight: [.27, .31, .50], bounce: [.17, .17, .26], side: [.55, .3, .78],
+  sunBands: [-.04, .16, .42, .76], fillBand: [.95, .28, -.4, .8], sunMix: [.66, .26, .6],
+  rim: [2.4, -.4, .5, .8], rimShade: [.62, .2, 1.1, .4],
+  horizonAway: [.22, .26, .44], horizonSun: [.74, .40, .32], horizonCurve: [.86, 1, 8],
+  middleAway: [.10, .115, .26], middleSun: [.22, .18, .32], skyTop: [.025, .03, .10], skyHeights: [0, .12, .06, .62],
+  haloColor: [1, .5, .28], halo: [18, .05, 220, .5],
+  aureoleColor: [1, .62, .40], aureole: [900, 1.2, 0, 0], discColor: [3.2, 1.9, 1.05], disc: [.99955, .99975],
+  // The haze begins behind the ruin: crisp near, pale blue far, in clear steps.
+  airDensity: [.0058, 2.1, .78, 1], airHeight: [.6, 0, 70, 0], airRay: [.02, .55, .02, 0],
   clouds: {
-    hot: [.96, .70, .70], hotSun: [1.6, .92, .66], mid: [.56, .50, .66], midSun: [.98, .62, .58],
-    dark: [.30, .30, .48], darkSun: [.54, .40, .50], cover: [.70, .60, .52], tint: [.92, .88, 1], blend: [.16, .42, .16, .03]
+    hot: [.50, .50, .66], hotSun: [1.15, .68, .50], mid: [.25, .25, .42], midSun: [.50, .36, .46],
+    dark: [.08, .08, .19], darkSun: [.22, .17, .28], cover: [.76, .66, .58], tint: [.95, .95, 1.05], blend: [.06, .22, .16, .03]
   },
-  sea: { deep: [.035, .07, .14], shoal: [.16, .26, .34], clear: [.36, .42, .48], glint: [1.7, .95, .66], foam: [.92, .86, .9] },
-  moteColor: [1.3, .9, .8], stormColor: [.52, .46, 1.1]
+  sea: { deep: [.02, .045, .10], shoal: [.08, .15, .22], clear: [.22, .27, .36], glint: [1.6, .85, .55], foam: [.70, .72, .82] },
+  moteColor: [1.2, .8, .7], stormColor: [.42, .36, 1.0]
 };
 
 // One fire: the sun has risen. A clear, young morning over a living island.

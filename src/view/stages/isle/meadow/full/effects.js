@@ -64,7 +64,8 @@ export function makeMeadowEffects({ effects, shared, rig }, ruins) {
   const { bits, dust, sparks, stones, leaves, makeShaft } = effects, beam = makeBeam(shared), group = new THREE.Group();
   const temple = makeShaft(0xffb45e, 13, 95), chest = makeShaft(0xffc46a, 2.4, 4.6), first = makeShaft(0xffa838, 13, 150, .7);
   temple.mesh.position.set(PLACES.temple.x, PLACES.temple.y + 14, PLACES.temple.z);
-  group.add(first.mesh, beam.group, temple.mesh, chest.mesh);
+  // The temple is the summit's on the isle, and no fire burns there yet: no shaft of light over it.
+  group.add(first.mesh, beam.group, chest.mesh);
   ruins.lampAt(0, first.mesh.position);
   const trail = [[0, 0]];
   const spark = { vx: 0, vy: 0, vz: 0, size: .13, life: .35, color: GOLD, fall: 3 };

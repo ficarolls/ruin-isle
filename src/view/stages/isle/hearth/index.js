@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
+import { village } from '../far/models.js';
 
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
 export const emptyHearth = (HEARTH, GROUND) => ({
@@ -19,4 +20,6 @@ export const emptyHearth = (HEARTH, GROUND) => ({
   }
 });
 
-export const hearthView = emptyHearth(HEARTH, GROUND);
+// The isle's Hearth, until its own lane builds it: the empty disc, and its village as one sees it from the meadow.
+const empty = emptyHearth(HEARTH, GROUND);
+export const hearthView = { ...empty, shapes: () => [...empty.shapes, { role: 'ground', geometry: village(HEARTH.x, HEARTH.z, HEARTH.r) }] };

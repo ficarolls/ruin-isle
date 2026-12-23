@@ -1,45 +1,125 @@
-// The parts not built yet, seen from afar: each a few big shapes in flat colours behind its black wall, tall enough to
-// stand over the smoke. Sizes from world.md: the tree above the clouds, the mountain with the hole of the hammer,
-// the ships of the shore low on the water, the temple on its peak in the eye of the storm.
+// The parts not built yet, seen from afar: each one good low shape (models.js) behind its black wall. The temple's
+// peak also carries what the sky of the whole hour turns round: the storm, the bitten moon, a thread of smoke.
+import * as THREE from 'three';
 import { forest, cave, shore, summit } from '../../../../levels/isle/far/index.js';
+import { crystalsOf, giantTree, holedMountain, templePeak, templeWindows, wrecks } from './models.js';
 
 const mid = b => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
+/** A far shape made smaller round its own foot: the models are drawn at the size of the pictures' ideas. */
+const sized = (g, at, k) => g.translate(-at.x, 0, -at.z).scale(k, k, k).translate(at.x, 0, at.z);
+const K = { tree: .62, mountain: .58, temple: .5 };
+// The tree stands in the forest's north-east, so the crag of the meadow never hides it from the tower.
+const TREE = { x: -135, z: -245 }, MOUNTAIN = mid(cave.bounds), BAY = mid(shore.bounds), PEAK = mid(summit.bounds);
+// The mountain's hole looks back towards the meadow, its crystals glow dim round it.
+const FACE = Math.atan2(40 - MOUNTAIN.z, 0 - MOUNTAIN.x);
 
-const tree = (() => {
-  const { x, z } = mid(forest.bounds);
-  return [
-    { role: 'far', cone: { x, z, r0: 70, r1: 40, y0: -7, y1: 14, segments: 28 }, rough: .16 },
-    { role: 'trunk', cone: { x, z, r0: 9, r1: 5, y0: 10, y1: 120, segments: 12 }, rough: .18 },
-    { role: 'crown', ball: { x, y: 125, z, r: 34, sy: .62 }, rough: .12 },
-    { role: 'crown', ball: { x: x - 22, y: 112, z: z + 10, r: 20, sy: .6 } },
-    { role: 'crown', ball: { x: x + 24, y: 116, z: z - 6, r: 22, sy: .6 } }
-  ];
-})();
-const mountain = (() => {
-  const { x, z } = mid(cave.bounds);
-  return [
-    { role: 'far', cone: { x, z, r0: 78, r1: 10, y0: -7, y1: 105, segments: 28 }, rough: .16 },
-    { role: 'far', cone: { x: x - 30, z: z + 25, r0: 40, r1: 6, y0: -7, y1: 60, segments: 20 }, rough: .2 },
-    { role: 'hole', ring: { x: x - 14, y: 64, z: z + 18, r: 13, tube: 5, face: .9 } }
-  ];
-})();
-const ships = (() => {
-  const { x, z } = mid(shore.bounds);
-  return [-70, -20, 35, 90].map((dx, i) => ({ role: 'wreck', x0: x + dx - 9, x1: x + dx + 9, y0: -2, y1: 4 + i % 2 * 2, z0: z - 4 + i * 6, z1: z + 4 + i * 6 }))
-    .concat([{ role: 'far', cone: { x, z, r0: 150, r1: 120, y0: -7, y1: 1, segments: 30 }, rough: .1 }]);
-})();
-const temple = (() => {
-  const { x, z } = mid(summit.bounds);
-  return [
-    { role: 'far', cone: { x, z, r0: 95, r1: 18, y0: -7, y1: 150, segments: 28 }, rough: .16 },
-    { role: 'temple', x0: x - 22, x1: x + 22, y0: 146, y1: 172, z0: z - 10, z1: z + 10 },
-    { role: 'temple', x0: x - 7, x1: x + 7, y0: 170, y1: 196, z0: z - 6, z1: z + 6 },
-    { role: 'temple', cone: { x: x - 22, z, r0: 5, r1: 4, y0: 146, y1: 190, segments: 6 } },
-    { role: 'temple', cone: { x: x + 22, z, r0: 5, r1: 4, y0: 146, y1: 190, segments: 6 } }
-  ];
-})();
+export const forestView = { name: 'forest', shapes: () => [{ role: 'far', geometry: sized(giantTree(TREE.x, TREE.z), TREE, K.tree) }] };
 
-export const forestView = { name: 'forest', shapes: tree };
-export const caveView = { name: 'cave', shapes: mountain };
-export const shoreView = { name: 'shore', shapes: ships };
-export const summitView = { name: 'summit', shapes: temple };
+export const caveView = {
+  name: 'cave',
+  shapes: () => [{ role: 'far', geometry: sized(holedMountain(MOUNTAIN.x, MOUNTAIN.z, FACE), MOUNTAIN, K.mountain) }],
+  build({ toon }) {
+    const group = new THREE.Group();
+    const spike = new THREE.OctahedronGeometry(1, 0).scale(.55, 1.6, .55);
+    const list = crystalsOf(MOUNTAIN.x, MOUNTAIN.z, FACE);
+    for (const cool of [true, false]) {
+      const own = list.filter(c => c.cool === cool);
+      const mesh = new THREE.InstancedMesh(spike, toon({ key: cool ? 'far-crystal-cool' : 'far-crystal-warm', ash: false,
+        albedo: `diffuseColor.rgb = vec3(.2, .2, .28); glow = ${cool ? 'vec3(.30, .55, 1.1)' : 'vec3(.75, .35, 1.1)'} * (.55 + .2 * sin(uTime * .7 + vAt.x));` }), own.length);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      own.forEach((c, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(MOUNTAIN.x + (c.x - MOUNTAIN.x) * K.mountain, c.y * K.mountain, MOUNTAIN.z + (c.z - MOUNTAIN.z) * K.mountain), q.setFromEuler(e.set((i % 3 - 1) * .35, i, (i % 2 - .5) * .5)), new THREE.Vector3(c.s * K.mountain, c.s * K.mountain, c.s * K.mountain))));
+      group.add(mesh);
+    }
+    return { group };
+  }
+};
+
+export const shoreView = { name: 'shore', shapes: () => [{ role: 'far', geometry: wrecks(BAY.x, BAY.z + 70) }] };
+
+/** The storm that turns over the temple, with the moon a bite has been taken from in its eye. One draw each. */
+function makeStorm(shared) {
+  const at = new THREE.Vector3(PEAK.x, 175, PEAK.z + 60);
+  const uniforms = { uTime: shared.uTime, uCalm: { value: 0 } };
+  const storm = new THREE.Mesh(new THREE.CircleGeometry(520, 72).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`
+varying vec2 vP; uniform float uTime, uCalm;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  float r = length(vP) / 520., a = atan(vP.y, vP.x);
+  // Arms that wind into the eye and turn slowly; the eye itself is clear for the moon.
+  float swirl = a * 2. + log(max(r, .02)) * 5.5 - uTime * .045;
+  float arms = .5 + .5 * sin(swirl * 2.);
+  float cloud = n(vec2(swirl * 1.3, r * 9.) + 3.) * .6 + n(vec2(swirl * 3.1, r * 22.)) * .4;
+  float body = smoothstep(.06, .2, r) * (1. - smoothstep(.62, 1., r));
+  float thick = body * smoothstep(.25, .8, arms * .6 + cloud * .7);
+  // Violet lightning runs along the arms now and then.
+  float flash = step(.985, h(vec2(floor(uTime * 3.), 7.))) * smoothstep(.75, 1., arms) * body;
+  vec3 c = mix(vec3(.05, .045, .11), vec3(.22, .18, .38), cloud) + vec3(.6, .45, 1.2) * flash * 1.6;
+  c += vec3(.30, .24, .55) * smoothstep(.12, .07, abs(r - .14)) * .6;               // the rim of the eye, lit by the moon
+  gl_FragColor = vec4(c, thick * .92 * (1. - uCalm));
+}`
+  }));
+  storm.position.copy(at);
+  storm.renderOrder = 6;
+  storm.frustumCulled = false;
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(30, 40), new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false,
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`
+varying vec2 vP; uniform float uCalm;
+void main() {
+  float d = length(vP) / 30.;
+  // The bite: a dark disc over the moon's right side, as if the storm had eaten it.
+  float bite = length(vP - vec2(17., 4.)) / 21.;
+  float lit = (1. - smoothstep(.96, 1., d)) * smoothstep(.98, 1.02, bite);
+  vec3 c = mix(vec3(.82, .84, .95), vec3(1.05, 1.02, 1.1), 1. - d) * (.9 + .1 * sin(vP.x * .4) * sin(vP.y * .5));
+  gl_FragColor = vec4(c * 1.2, lit * (1. - uCalm));
+}`
+  }));
+  moon.position.set(PEAK.x, 168, PEAK.z + 90);
+  moon.renderOrder = 7;
+  return { storm, moon, uniforms };
+}
+
+export const summitView = {
+  name: 'summit',
+  shapes: () => [{ role: 'far', geometry: sized(templePeak(PEAK.x, PEAK.z), PEAK, K.temple) }],
+  build({ toon, shared }) {
+    const group = new THREE.Group();
+    const windows = new THREE.Mesh(sized(templeWindows(PEAK.x, PEAK.z), PEAK, K.temple), new THREE.MeshBasicMaterial({ color: 0x040406 }));
+    group.add(windows);
+    // A thread of black smoke from the hall's roof, bending in the wind.
+    const smoke = new THREE.Mesh(new THREE.PlaneGeometry(6, 150, 1, 24).translate(0, 75, 0), new THREE.ShaderMaterial({
+      uniforms: { uTime: shared.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: /* glsl */`
+uniform float uTime; varying vec2 vUv;
+void main() {
+  vUv = uv; vec3 p = position;
+  float up = p.y / 150.;
+  p.x += sin(up * 5. - uTime * .4) * 6. * up + up * up * 40.;
+  p.z += cos(up * 4. - uTime * .3) * 4. * up;
+  p.x *= 1. + up * 2.5;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+}`,
+      fragmentShader: 'varying vec2 vUv; void main() { float a = (1. - abs(vUv.x - .5) * 2.) * smoothstep(0., .08, vUv.y) * (1. - smoothstep(.55, 1., vUv.y)); gl_FragColor = vec4(vec3(.05, .05, .07), a * .8); }'
+    }));
+    smoke.position.set(PEAK.x + 1, (152 + 40) * K.temple, PEAK.z + 2);
+    smoke.scale.setScalar(.7);
+    smoke.renderOrder = 4;
+    group.add(smoke);
+    const storm = makeStorm(shared);
+    group.add(storm.storm, storm.moon);
+    return {
+      group,
+      update(run, { camera }) {
+        // The moon and the smoke turn to face the eye; the storm calms as the fires are lit (the last one ends it).
+        storm.moon.lookAt(camera.position);
+        smoke.rotation.y = Math.atan2(camera.position.x - smoke.position.x, camera.position.z - smoke.position.z);
+        storm.uniforms.uCalm.value = run.tale?.over ? 1 : 0;
+      }
+    };
+  }
+};

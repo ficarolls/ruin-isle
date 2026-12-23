@@ -123,7 +123,7 @@ void main() {
   vec2 p = vec2(vAt.x + vAt.z, vAt.y * 1.6) * .045 + vec2(uTime * .018, -uTime * .03);
   float s = n(p) * .55 + n(p * 2.3 + 4.) * .3 + n(p * 5.1 - 2.) * .15;
   // Thick at the sea, thinning upward into the sky in a broken edge: a bank of smoke, not a slab.
-  float a = (1. - smoothstep(14., 64., vAt.y + (s - .5) * 34.)) * .94;
+  float a = (1. - smoothstep(4., 36., vAt.y + (s - .5) * 26.)) * mix(.62, .9, s);
   vec3 smoke = vec3(.03, .028, .045) + vec3(.07, .06, .1) * s * s;
   // Far away the air pales it like everything else, so it reads as weather at the edge of the sea.
   gl_FragColor = vec4(air(smoke, vAt), a);

@@ -37,7 +37,7 @@ vec3 ashen(vec3 c, vec3 at) {
   if (uAsh.x <= 0.) return c;
   float lum = dot(c, vec3(.30, .55, .15));
   // Pale and a little cold: most of the colour gone, a breath of violet in it, lifted a little, never black.
-  vec3 ash = mix(vec3(lum), c, .22) * vec3(.94, .93, 1.04) * 1.08 + vec3(.018, .016, .03);
+  vec3 ash = mix(vec3(lum), c, .22) * vec3(.92, .93, 1.04) * .96 + vec3(.012, .012, .024);
   return mix(c, ash, uAsh.x * (1. - liveAt(at.xz)));
 }
 `;
@@ -148,7 +148,7 @@ varying vec3 vAt;
 varying vec4 vStone;
 #endif
 uniform float uTime; uniform float uFlash; ${fade ? 'uniform float uFade;' : ''}
-${NOISE}${AIR}${PAINT}${WORLD}${ash ? ASH : ''}${head}`)
+${NOISE}${AIR}${PAINT}${WORLD}${ash ? ASH : 'uniform vec4 uAsh;\n'}${head}`)
       .replace('#include <bumpmap_pars_fragment>', '#include <shadowmask_pars_fragment>\n#include <bumpmap_pars_fragment>')
       .replace('#include <lights_lambert_fragment>', '')
       .replace('#include <lights_fragment_begin>', '')
@@ -174,6 +174,7 @@ if (uFire.w > 0.) {
 }
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
+${ash ? '' : '// What the ash never touches (the hero, what he carries) keeps its full colour in the pale hour.\nif (uAsh.x > 0.) { float keep = dot(outgoingLight, vec3(.3, .55, .15)); outgoingLight = max(vec3(0.), mix(vec3(keep), outgoingLight, 1. + .35 * uAsh.x)) * (1. + .12 * uAsh.x); }'}
 outgoingLight = air(outgoingLight, vAt);`)
       .replace('#include <envmap_fragment>', '');
   };

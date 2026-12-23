@@ -5,7 +5,7 @@ import { script } from './script.js';
 export const meadow = {
   name: 'meadow',
   bounds: BOUNDS,
-  reach: { x0: -70, x1: 70, z0: -162, z1: 130 },
+  reach: { x0: -84, x1: 70, z0: -162, z1: 130 },
   land, edges: EDGES,
   // The bowl's warm air blows once its fire is lit (script.js gives it then).
   warm: [],

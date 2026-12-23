@@ -179,7 +179,8 @@ outgoingLight = skyColor(normalize(bounce + vec3(0., .25, 0.))) * .85 + vec3(.10
   hill.position.set(PLACES.temple.x, PLACES.temple.y - 1.5, PLACES.temple.z);
   hill.rotation.y = .25;
   hill.scale.setScalar(1.12);
-  group.add(hill);
+  // On the isle the temple is a part of its own (the summit): the old meadow's far temple is not drawn.
+  void hill;
 
   const moving = new Set([crystal, doors.front, doors.court, doors.far, mirrors.A.head, mirrors.B.head, chests.small.hinge, chests.big.hinge, chests.big.base]);
   group.updateMatrixWorld(true);
