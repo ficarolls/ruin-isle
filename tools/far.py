@@ -7,14 +7,15 @@ Runs inside Blender 5.1, without a window:
 Few large forms with strong outlines, as map.png, 02-meadow.png and world-A.png draw them, at their places on the isle
 (the game's coordinates, so a view adds them as they are), every vertex coloured by its role (the plain picture's
 `_tint`, glTF COLOR_0):
-- `Tree` and `TreeCrown`: the giant tree of the forest on its plateau; the crown is its own mesh, ash grey now, so
-  its colour can turn gold when the forest's fire is lit.
-- `Mountain`: two peaks with an arch between them and the round hole under it, facing south-west to the meadow.
-- `Temple`: the temple of world-A.png on its peak: the pale front with the great arch, arcaded wings, three towers,
-  the long stair straight down the peak.
+- `Tree` and `TreeCrown`: the giant tree of the forest on its plateau, its crown many round clouds in three storeys;
+  the crown is its own mesh, ash grey now, so its colour can turn gold when the forest's fire is lit.
+- `Mountain`: one mountain, broad foot and jagged double top, the round hole cut through its upper body, facing
+  south-west to the meadow.
+- `Temple`: the temple of world-A.png on its peak: one broad front with one great pointed arch, two lower halls, three
+  slim towers of different heights, the long stair one bright stripe down the rock.
 - `Village`: the Hearth's village round its square, grey and unlit.
 - `Wrecks`: hulls sunk aslant in the bay, masts and yards out of the water.
-At most 4 000 triangles in all, 150 KB; no normals in the file (the faces are flat: the game makes them).
+At most 4 000 triangles in all, 150 KB; rock round where it is round, flat only on cuts.
 """
 import math
 import random
@@ -65,6 +66,9 @@ class Part:
         bpy.context.scene.collection.objects.link(obj)
         mesh.color_attributes.active_color = mesh.color_attributes['Col']
         mesh.color_attributes.render_color_index = mesh.color_attributes.active_color_index
+        # One colour per point (each piece is one colour): the file need not split a vertex at every face.
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.geometry.color_attribute_convert(domain='POINT', data_type='FLOAT_COLOR')
         for p in mesh.polygons:
             p.use_smooth = False
         print(self.name, len(mesh.polygons), 'triangles')
@@ -178,70 +182,138 @@ def sized(obj, at, k):
     obj.data.transform(Matrix.Translation(game(x, 0, z)) @ Matrix.Scale(k, 4) @ Matrix.Translation(-game(x, 0, z)))
 
 
+def smooth(obj, angle=40):
+    """Round where the form is round, hard only where it is cut."""
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(angle))
+
+
+def paint(obj, tint):
+    """One colour over a mesh that lost its own (a remesh, a boolean)."""
+    mesh = obj.data
+    for name in [a.name for a in mesh.color_attributes]:
+        mesh.color_attributes.remove(mesh.color_attributes[name])
+    col = mesh.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    for d in col.data:
+        d.color = (*C[tint], 1)
+    mesh.color_attributes.active_color = col
+    mesh.color_attributes.render_color_index = mesh.color_attributes.active_color_index
+
+
+def modify(obj, kind, **settings):
+    bpy.context.view_layer.objects.active = obj
+    mod = obj.modifiers.new(kind, kind)
+    for k, v in settings.items():
+        setattr(mod, k, v)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def count(obj):
+    return sum(len(p.vertices) - 2 for p in obj.data.polygons)
+
+
 # ---------------------------------------------------------------- the giant tree
 TREE, TREE_K = (-135, -245), .83
 
 
 def giant_tree():
+    """A trunk that swells to its roots, six great limbs, a crown of many round clouds in three storeys with bare
+    gaps between them, higher than wide, standing over everything."""
     x, z = TREE
     rng = random.Random(77)
     tree, crown = Part('Tree'), Part('TreeCrown')
-    # The forest's land: a plateau of cliffs with the dome of lesser trees on it.
     tree.add(lump(x, 4, z, 62, sx=1.25, sy=.34, rough=.16, detail=2, seed=3, flat=True), 'land')
-    for i in range(6):
-        a, d = i / 6 * math.tau + .3, 36 + rng.random() * 20
-        tree.add(lump(x + math.cos(a) * d, 21 + rng.random() * 5, z + math.sin(a) * d * .8, 10 + rng.random() * 5,
-                      sy=.65, rough=.3, seed=10 + i), 'grass')
-    # The trunk, flared at its roots and twisting a little; five roots spread over the plateau.
-    tree.add(tube([[x, 12, z], [x + 1, 34, z - 1], [x + 3, 60, z - 2], [x + 2, 80, z - 1]], [12, 8.5, 7, 6], 8), 'bark')
     for i in range(5):
-        a = i / 5 * math.tau + .6
-        tree.add(tube([[x, 26, z], [x + math.cos(a) * 13, 17, z + math.sin(a) * 13],
-                       [x + math.cos(a) * 22, 12, z + math.sin(a) * 22]], [5.5, 3.6, 1.6], 5), 'bark')
-    # Great limbs out and up from the trunk's top, each forking once; the crown's clumps sit on their ends.
-    ends = []
-    for i in range(7):
-        a = i / 7 * math.tau + rng.random() * .5
-        out, y0 = 26 + rng.random() * 12, 70 + rng.random() * 14
-        mid = [x + math.cos(a) * out * .45, y0 + 12, z + math.sin(a) * out * .45]
-        end = [x + math.cos(a) * out, y0 + 22 + rng.random() * 8, z + math.sin(a) * out]
-        tree.add(tube([[x + 2, y0, z - 1], mid, end], [3.6, 2.4, 1.2], 5), 'bark')
-        b = a + (rng.random() - .5) * 1.6
-        twig = [mid[0] + math.cos(b) * 14, mid[1] + 14, mid[2] + math.sin(b) * 14]
-        tree.add(tube([mid, twig], [1.8, .8], 4), 'bark')
-        ends += [end, twig]
-    # The crown: broad clumps over the limbs' ends and one over the middle, an umbrella one believes from afar.
-    for i, (ex, ey, ez) in enumerate(ends):
-        r = 11 + rng.random() * 5
-        crown.add(lump(ex, ey + 3, ez, r, sx=1.25, sy=.62, sz=1.25, rough=.28, seed=40 + i), 'crown')
-    crown.add(lump(x + 2, 106, z - 1, 20, sx=1.3, sy=.55, sz=1.3, rough=.22, seed=60), 'crown')
+        a, d = i / 5 * math.tau + .3, 38 + rng.random() * 18
+        tree.add(lump(x + math.cos(a) * d, 21 + rng.random() * 5, z + math.sin(a) * d * .8, 10 + rng.random() * 4,
+                      sy=.65, rough=.3, seed=10 + i), 'grass')
+    tree.add(tube([[x, 12, z], [x + 1, 30, z - 1], [x + 2, 52, z - 2], [x + 2, 76, z - 1], [x + 1, 96, z]],
+                  [15, 9, 7, 6, 4.5], 8), 'bark')
+    for i in range(6):
+        a = i / 6 * math.tau + .6
+        tree.add(tube([[x, 24, z], [x + math.cos(a) * 15, 15, z + math.sin(a) * 15],
+                       [x + math.cos(a) * 25, 11, z + math.sin(a) * 25]], [6, 3.8, 1.6], 5), 'bark')
+    # Six great limbs from 62 to 80 m, out and up; the clouds of the crown sit on them in three storeys.
+    clouds = []
+    for i in range(6):
+        a = i / 6 * math.tau + rng.random() * .4
+        y0, out = 62 + i % 3 * 7, 20 + rng.random() * 6
+        end = [x + math.cos(a) * out, y0 + 30, z + math.sin(a) * out]
+        tree.add(tube([[x + 1, y0, z - 1], [x + math.cos(a) * out * .5, y0 + 14, z + math.sin(a) * out * .5], end],
+                      [3.6, 2.4, 1.1], 5), 'bark')
+        clouds.append((end, 12))
+    for i in range(5):                                     # the middle storey
+        a = i / 5 * math.tau + .3
+        clouds.append(([x + math.cos(a) * 14, 118 + rng.random() * 4, z + math.sin(a) * 14], 11.5))
+    for i in range(3):                                     # the top storey and the crown's head
+        a = i / 3 * math.tau + .9
+        clouds.append(([x + math.cos(a) * 7, 136 + rng.random() * 3, z + math.sin(a) * 7], 10))
+    clouds.append(([x + 1, 150, z], 9))
+    for i, ((cx, cy, cz), r) in enumerate(clouds):
+        crown.add(lump(cx, cy, cz, r, sx=1.05, sy=.82, sz=1.05, rough=.12, detail=2, seed=40 + i), 'crown')
     t, c = tree.finish(), crown.finish()
     for o in (t, c):
         sized(o, TREE, TREE_K)
+    smooth(c, 50)
+    smooth(t, 35)
 
 
 # ---------------------------------------------------------------- the mountain with the hole
 MOUNTAIN, MOUNTAIN_K, FACE = (156, -225), .58, 2.36
+HOLE = (-2, 64, 20)                                        # across, height, radius (before MOUNTAIN_K)
 
 
 def mountain():
+    """One mountain: a broad foot, a jagged double top, about 1.6 times as wide as high, and the round hole cut
+    through its upper body, its rim thicker below; the dim crystals stand in it at its foot."""
     x, z = MOUNTAIN
     m = Part('Mountain')
     cos, sin = math.cos(FACE), math.sin(FACE)
     across = lambda d, y, f=0: (x - sin * d + cos * f, y, z + cos * d + sin * f)
-    # Two peaks apart, their shoulders, and between them the ring of the hole under a heavy arch: the sky shows
-    # through it from the tower, the path and the Hearth.
-    m.add(lump(*across(-54, 26), 40, sy=1.7, rough=.18, detail=2, seed=21, flat=True), 'rock')
-    m.add(lump(*across(50, 22), 36, sy=1.45, rough=.2, detail=2, seed=22, flat=True), 'rock')
-    m.add(lump(*across(-96, 8), 30, sy=.8, rough=.25, seed=23, flat=True), 'dark')
-    m.add(lump(*across(92, 6), 28, sy=.75, rough=.25, seed=24, flat=True), 'dark')
-    m.add(lump(*across(0, 8), 26, sx=1.6, sy=.5, sz=1.2, rough=.2, seed=26, flat=True), 'dark')
-    m.add(lump(*across(-2, 88), 24, sx=1.9, sy=.55, sz=1.0, rough=.2, seed=25), 'rock')
-    for side, seed in ((-1, 27), (1, 28)):
-        m.add(lump(*across(-2 + side * 27, 52), 14, sx=.9, sy=1.9, sz=.9, rough=.2, seed=seed), 'rock')
-    rx, _, rz = across(-2, 0, 4)
-    m.add(ring(rx, 62, rz, 21, 8, FACE, segments=18, sides=7), 'rock')
-    sized(m.finish(), MOUNTAIN, MOUNTAIN_K)
+    m.add(lump(*across(0, 8), 80, sx=1.15, sy=.62, sz=.75, rough=.12, detail=3, seed=20, flat=True), 'rock')
+    m.add(lump(*across(-26, 44), 44, sx=.9, sy=1.15, sz=.7, rough=.16, detail=2, seed=21), 'rock')
+    m.add(lump(*across(30, 40), 40, sx=.9, sy=1.1, sz=.7, rough=.16, detail=2, seed=22), 'rock')
+    m.add(lump(*across(-2, 92), 26, sx=1.7, sy=.62, sz=.7, rough=.18, detail=2, seed=27), 'rock')      # the brow over the hole
+    m.add(lump(*across(-44, 98), 24, sx=1.1, sy=1.0, sz=.75, rough=.24, seed=23), 'rock')                # the double top
+    m.add(lump(*across(38, 92), 21, sx=1.1, sy=.95, sz=.75, rough=.24, seed=24), 'rock')
+    m.add(lump(*across(-90, 4), 34, sy=.55, sz=.8, rough=.2, seed=25, flat=True), 'dark')
+    m.add(lump(*across(92, 3), 30, sy=.5, sz=.8, rough=.2, seed=26, flat=True), 'dark')
+    obj = m.finish()
+    modify(obj, 'REMESH', mode='VOXEL', voxel_size=3.2)
+    # The hole: a ragged round bore through the upper body, along the way the mountain looks (to the meadow).
+    d, hy, hr = HOLE
+    hx, _, hz = across(d, 0)
+    bore = bmesh.new()
+    rng = random.Random(5)
+    sides = 14
+    rings = []
+    for f in (-60, 60):
+        rings.append([bore.verts.new(game(hx + cos * f + (-sin) * math.cos(t) * hr * (1 + (rng.random() - .5) * .22),
+                                          hy + math.sin(t) * hr * (1 + (rng.random() - .5) * .22),
+                                          hz + sin * f + cos * math.cos(t) * hr * (1 + (rng.random() - .5) * .22)))
+                      for t in (k / sides * math.tau for k in range(sides))])
+    for k in range(sides):
+        bore.faces.new((rings[0][k], rings[0][(k + 1) % sides], rings[1][(k + 1) % sides], rings[1][k]))
+    bore.faces.new(rings[0][::-1])
+    bore.faces.new(rings[1])
+    bmesh.ops.recalc_face_normals(bore, faces=bore.faces)
+    mesh = bpy.data.meshes.new('Bore')
+    bore.to_mesh(mesh)
+    bore.free()
+    cut = bpy.data.objects.new('Bore', mesh)
+    bpy.context.scene.collection.objects.link(cut)
+    bpy.context.view_layer.objects.active = obj
+    mod = obj.modifiers.new('Hole', 'BOOLEAN')
+    mod.operation, mod.object, mod.solver = 'DIFFERENCE', cut, 'MANIFOLD'
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.data.objects.remove(cut)
+    modify(obj, 'DECIMATE', ratio=min(1, 950 / max(1, count(obj))), use_collapse_triangulate=True)
+    paint(obj, 'rock')
+    sized(obj, MOUNTAIN, MOUNTAIN_K)
+    smooth(obj, 45)
+    print('Mountain', count(obj), 'triangles after the hole')
 
 
 # ---------------------------------------------------------------- the temple on its peak
@@ -249,33 +321,41 @@ PEAK, PEAK_K = (0, -630), .5
 
 
 def temple():
+    """Fewer, larger things: one broad front with one great pointed arch, two lower halls set back beside it, three
+    slim towers of clearly different heights behind, and the long stair one bright stripe down the rock."""
     x, z = PEAK
-    t = Part('Temple')
     rock = Part('TempleRock')
-    rock.add(lump(x, 40, z, 78, sx=1.2, sy=1.55, rough=.18, detail=2, seed=31, flat=True), 'dark')
-    rock.add(lump(x - 70, 10, z + 30, 40, sy=.9, rough=.22, seed=32, flat=True), 'dark')
-    rock.add(lump(x + 80, 8, z + 20, 44, sy=.8, rough=.22, seed=33, flat=True), 'dark')
+    rock.add(lump(x, 40, z, 78, sx=1.2, sy=1.55, rough=.16, detail=2, seed=31, flat=True), 'dark')
+    rock.add(lump(x - 70, 10, z + 30, 40, sy=.9, rough=.2, seed=32, flat=True), 'dark')
+    rock.add(lump(x + 80, 8, z + 20, 44, sy=.8, rough=.2, seed=33, flat=True), 'dark')
     r = rock.finish()
     sized(r, PEAK, PEAK_K)
+    smooth(r, 40)
+    t = Part('Temple')
     top, f = 150 * PEAK_K, z + 14
-    t.add(lump(x, top - 14, z + 2, 44, sx=1.35, sy=.42, rough=.16, seed=34), 'dark')
-    t.add(box(x, top + 3, z, 96, 6, 44), 'stone')
-    t.add(box(x, top + 17, f - 8, 40, 22, 16), 'pale')
-    t.add(box(x, top + 30, f - 9, 30, 6, 14), 'pale')
-    t.add(roof(x, top + 33, f - 9, 26, 6, 12), 'roof')
+    t.add(lump(x, top - 12, z + 2, 40, sx=1.3, sy=.4, rough=.14, seed=34), 'dark')
+    t.add(box(x, top + 2, z - 2, 84, 4, 40), 'stone')
+    t.add(box(x, top + 18, f - 6, 36, 28, 14), 'pale')                    # the broad front
+    t.add(roof(x, top + 32, f - 6, 36, 7, 14), 'roof')
     for s in (-1, 1):
-        t.add(box(x + s * 34, top + 12, f - 10, 30, 12, 12), 'pale')
-        t.add(box(x + s * 34, top + 19, f - 10, 31, 2, 13), 'stone')
-        t.add(box(x + s * 22, top + 30, f - 14, 7, 34, 7, top=.85), 'pale')
-        t.add(spire(x + s * 22, top + 47, f - 14, 5.2, 9), 'roof')
-    t.add(box(x, top + 42, f - 18, 10, 48, 10, top=.85), 'pale')
-    t.add(spire(x, top + 66, f - 18, 7.5, 12), 'roof')
-    # The long stair straight down the peak's face to its foot, a landing every fourth flight, its walls on both sides.
-    for i in range(16):
-        y, zz = top - 1 - i * 8.6 * PEAK_K, f + 6 + i * 6.4 * PEAK_K
-        t.add(box(x, y, zz, 12, 3, 7 + (4 if i % 4 == 3 else 0)), 'stone')
+        t.add(box(x + s * 30, top + 11, f - 14, 22, 14, 12), 'pale')      # the halls, lower and set back
+        t.add(roof(x + s * 30, top + 18, f - 14, 22, 4, 12), 'roof')
+    for tx, h in ((-10, 58), (3, 82), (15, 46)):                          # three slim towers behind
+        t.add(box(x + tx, top + 4 + h / 2, f - 22, 6, h, 6, top=.8), 'pale')
+        t.add(spire(x + tx, top + 4 + h, f - 22, 4, 11), 'roof')
+    # The great pointed arch on the front: a dark door of one piece, proud of the face.
+    arch = bmesh.new()
+    w, h0, h1, zf = 6, top + 4, top + 26, f + 1.1
+    pts = [(-w, h0), (w, h0), (w, h1 - 8), (w * .55, h1 - 2.5), (0, h1), (-w * .55, h1 - 2.5), (-w, h1 - 8)]
+    arch.faces.new([arch.verts.new(game(x + px, py, zf)) for px, py in pts])
+    t.add(arch, 'hole')
+    # The long stair: one bright stripe straight down the peak's face to the clouds.
+    stair = bmesh.new()
+    p0, p1 = (top + 2, f + 2), (14, f + 2 + 150 * PEAK_K * 1.05)
+    quad = [game(x - 5, p0[0], p0[1]), game(x + 5, p0[0], p0[1]), game(x + 7, p1[0], p1[1]), game(x - 7, p1[0], p1[1])]
+    stair.faces.new([stair.verts.new(q) for q in quad])
+    t.add(stair, 'pale')
     temple_obj = t.finish()
-    # The peak's rock and the temple join into one mesh: one draw.
     bpy.ops.object.select_all(action='DESELECT')
     temple_obj.select_set(True)
     r.select_set(True)
@@ -326,7 +406,7 @@ def wrecks():
         for m in range(1 + int(rng.random() * 2)):
             along = (m - .5) * 9 if m else 0
             mx, mz, lean = sx + math.cos(yaw) * along, sz - math.sin(yaw) * along, (rng.random() - .5) * 8
-            w.add(tube([[mx, 0, mz], [mx + lean * .5, 14, mz + lean * .3], [mx + lean, 26 + rng.random() * 6, mz + lean * .6]], [.7, .55, .35], 4), 'hull')
+            w.add(tube([[mx, 0, mz], [mx + lean * .5, 14, mz + lean * .3], [mx + lean, 26 + rng.random() * 6, mz + lean * .6]], [.7, .55, .35], 3), 'hull')
             w.add(tube([[mx - 5, 18, mz], [mx + 5 + lean * .5, 18 + (rng.random() - .5) * 3, mz]], [.3, .3], 3), 'hull')
     w.finish()
 
@@ -342,8 +422,7 @@ total = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
 print('FAR', total, 'triangles')
 for o in bpy.data.objects:
     o.select_set(o.type == 'MESH')
-# No normals: the faces are flat, the game makes them from the triangles (a third of the file).
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
-                          export_normals=False, export_materials='NONE', export_vertex_color='ACTIVE',
+                          export_normals=True, export_materials='NONE', export_vertex_color='ACTIVE',
                           export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True)
 print('WROTE', OUT)

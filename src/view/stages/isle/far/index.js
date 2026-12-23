@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cave, summit } from '../../../../levels/isle/far/index.js';
-import { crystalsOf, templeWindows } from './models.js';
+import { crystalsOf } from './models.js';
 
-/** One far place from public/far.glb (tools/far.py): its meshes as one, each vertex tinted by its role, flat-faced. */
+/** One far place from public/far.glb (tools/far.py): its meshes as one, each vertex tinted by its role; round where
+ *  the file says so, flat on cuts. */
 function fromFile(files, names, tinted, key) {
   const parts = names.map(name => {
     const mesh = files.far.scene.getObjectByName(name);
@@ -15,7 +16,7 @@ function fromFile(files, names, tinted, key) {
     for (let i = 0; i < color.count; i++) tint.set([color.getX(i), color.getY(i), color.getZ(i)], i * 3);
     g.deleteAttribute('color');
     g.setAttribute('_tint', new THREE.BufferAttribute(tint, 3));
-    g.computeVertexNormals();
+    if (!g.attributes.normal) g.computeVertexNormals();
     return g;
   });
   const mesh = new THREE.Mesh(parts.length > 1 ? mergeGeometries(parts) : parts[0], tinted(key));
@@ -26,7 +27,7 @@ function fromFile(files, names, tinted, key) {
 const mid = b => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
 // The far places' sizes and places as tools/far.py builds them (the tree in the forest's north-east, so the crag of
 // the meadow never hides it from the tower); the crystals and the temple's windows follow them.
-const K = { mountain: .58, peak: .5 };
+const K = { mountain: .58 };
 const MOUNTAIN = mid(cave.bounds), PEAK = mid(summit.bounds);
 // The mountain's hole looks back towards the meadow, its crystals glow dim round it.
 // South-west: the tower, the path and the Hearth all see the sky through it. It is the mountain's whole identity.
@@ -119,8 +120,7 @@ export const summitView = {
   build({ toon, shared, tinted }, files) {
     const group = new THREE.Group();
     group.add(fromFile(files, ['Temple'], tinted, 'far-temple'));
-    const windows = new THREE.Mesh(templeWindows(PEAK.x, PEAK.z, K.peak), new THREE.MeshBasicMaterial({ color: 0x040406 }));
-    group.add(windows);
+    // Its one great pointed arch is part of the file's temple: no rows of small windows from afar.
     // A thread of black smoke from the hall's roof, bending in the wind.
     const smoke = new THREE.Mesh(new THREE.PlaneGeometry(6, 150, 1, 24).translate(0, 75, 0), new THREE.ShaderMaterial({
       uniforms: { uTime: shared.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
