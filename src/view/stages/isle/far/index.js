@@ -1,27 +1,57 @@
 // The parts not built yet, seen from afar: each one good low shape (models.js) behind its black wall. The temple's
 // peak also carries what the sky of the whole hour turns round: the storm, the bitten moon, a thread of smoke.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { forest, cave, shore, summit } from '../../../../levels/isle/far/index.js';
 import { FILM } from '../../../../levels/isle/meadow/script.js';
-import { crystalsOf, giantTree, holedMountain, templePeak, templeWindows, wrecks } from './models.js';
+import { crystalsOf } from './models.js';
+/** One far place from public/far.glb (tools/far.py): its meshes as one, each vertex tinted by its role; round where
+ *  the file says so, flat on cuts. */
+function fromFile(files, names, tinted, key) {
+  const parts = names.map(name => {
+    const mesh = files.far.scene.getObjectByName(name);
+    mesh.updateWorldMatrix(true, false);
+    const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld).toNonIndexed(), color = g.attributes.color;
+    const tint = new Float32Array(color.count * 3);
+    for (let i = 0; i < color.count; i++) tint.set([color.getX(i), color.getY(i), color.getZ(i)], i * 3);
+    g.deleteAttribute('color');
+    g.setAttribute('_tint', new THREE.BufferAttribute(tint, 3));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    return g;
+  });
+  // Landmarks take less than half the haze at their distance, so they stand darker than the sky behind them.
+  const mesh = new THREE.Mesh(parts.length > 1 ? mergeGeometries(parts) : parts[0], tinted(key, { air: .45 }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.name = key;
+  return mesh;
+}
+
 
 const mid = b => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
-/** A far shape made smaller round its own foot: the models are drawn at the size of the pictures' ideas. */
-const sized = (g, at, k) => g.translate(-at.x, 0, -at.z).scale(k, k, k).translate(at.x, 0, at.z);
-const K = { tree: .83, mountain: .58, peak: .5 };
+// The far places' sizes as tools/far.py builds them; the crystals follow the mountain.
+const K = { mountain: .58 };
 // The tree stands in the forest's north-east, so the crag of the meadow never hides it from the tower.
-const TREE = { x: -135, z: -245 }, MOUNTAIN = mid(cave.bounds), BAY = mid(shore.bounds), PEAK = mid(summit.bounds);
+const MOUNTAIN = mid(cave.bounds), BAY = mid(shore.bounds), PEAK = mid(summit.bounds);
 // The mountain's hole looks back towards the meadow, its crystals glow dim round it.
 // South-west: the tower, the path and the Hearth all see the sky through it. It is the mountain's whole identity.
 const FACE = 2.36;
 
-export const forestView = { name: 'forest', shapes: () => [{ role: 'far', geometry: sized(giantTree(TREE.x, TREE.z), TREE, K.tree) }] };
+// The giant tree and its crown (its own mesh: ash grey now; the forest's fire may turn it gold).
+export const forestView = {
+  name: 'forest', files: ['far'],
+  build({ tinted }, files) {
+    const group = new THREE.Group();
+    group.add(fromFile(files, ['Tree'], tinted, 'far-tree'), fromFile(files, ['TreeCrown'], tinted, 'far-tree-crown'));
+    return { group };
+  }
+};
 
 export const caveView = {
   name: 'cave',
-  shapes: () => [{ role: 'far', geometry: sized(holedMountain(MOUNTAIN.x, MOUNTAIN.z, FACE), MOUNTAIN, K.mountain) }],
-  build({ toon }) {
+  files: ['far'],
+  build({ toon, tinted }, files) {
     const group = new THREE.Group();
+    group.add(fromFile(files, ['Mountain'], tinted, 'far-mountain'));
     const spike = new THREE.OctahedronGeometry(1, 0).scale(.55, 1.6, .55);
     const list = crystalsOf(MOUNTAIN.x, MOUNTAIN.z, FACE);
     for (const cool of [true, false]) {
@@ -36,7 +66,10 @@ export const caveView = {
   }
 };
 
-export const shoreView = { name: 'shore', shapes: () => [{ role: 'far', geometry: wrecks(BAY.x, BAY.z + 70) }] };
+export const shoreView = {
+  name: 'shore', files: ['far'],
+  build: ({ tinted }, files) => ({ group: new THREE.Group().add(fromFile(files, ['Wrecks'], tinted, 'far-wrecks')) })
+};
 
 /** The storm that turns over the temple, with the moon a bite has been taken from in its eye. One draw each. */
 function makeStorm(shared) {
@@ -119,11 +152,11 @@ function makeBridge(toon) {
 
 export const summitView = {
   name: 'summit',
-  shapes: () => [{ role: 'far', geometry: templePeak(PEAK.x, PEAK.z, K.peak) }],
-  build({ toon, shared }) {
+  files: ['far'],
+  build({ toon, shared, tinted }, files) {
     const group = new THREE.Group();
-    const windows = new THREE.Mesh(templeWindows(PEAK.x, PEAK.z, K.peak), new THREE.MeshBasicMaterial({ color: 0x040406 }));
-    group.add(windows);
+    // The temple from the file: its one great pointed arch is part of it, no rows of small windows from afar.
+    group.add(fromFile(files, ['Temple'], tinted, 'far-temple'));
     // A thread of black smoke from the hall's roof, bending in the wind.
     const smoke = new THREE.Mesh(new THREE.PlaneGeometry(6, 150, 1, 24).translate(0, 75, 0), new THREE.ShaderMaterial({
       uniforms: { uTime: shared.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
