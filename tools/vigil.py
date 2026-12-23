@@ -6,7 +6,8 @@ The export runs tools/pack.py, then npx -y @gltf-transform/cli@4.5.1 meshopt --l
 
 The guardian statue: from Tripo's rigged standing model the body that wakes (clip Kneel to begin from), from Tripo's
 kneeling statue the still copies that kneel on every plinth:
-blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- guardian <rigged.glb> <kneeling.glb> public/guardian.glb
+blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- sculpt <kneeling.glb> <statue-kneel.glb>
+blender -b --factory-startup --python-exit-code 1 -P tools/vigil.py -- guardian <rigged.glb> <kneeling.glb> public/guardian.glb <statue-kneel.glb>
 The guardian export is quantized, then runs tools/slim.py and npx -y @gltf-transform/cli@4.5.1 meshopt --level high.
 Its bone translations and scales are kept lossless so the giant's kneel stays within a millimetre.
 
@@ -479,7 +480,7 @@ KNEEL = [
 ]
 
 
-def build_guardian(source, kneel_source, out):
+def build_guardian(source, kneel_source, out, sculpt=None):
     import bmesh
     from mathutils import Matrix, Vector
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -674,10 +675,22 @@ def build_guardian(source, kneel_source, out):
     modifier = waking.modifiers.new('rig', 'ARMATURE')
     modifier.object = rig
     bpy.data.objects.remove(still)
-    print('KNEEL tall', max(v.co.z for v in stills[0].data.vertices), 'bowl', tuple(bowl_at))
+    print('KNEEL tall', KNEEL_TALL, 'bowl', tuple(bowl_at))
     bowl = bpy.data.objects.new('bowl', None)
     bowl.location = bowl_at
     bpy.context.scene.collection.objects.link(bowl)
+    if sculpt:
+        # The still copies are the sculpture made by `sculpt`: light meshes with normal and occlusion maps.
+        for thing in stills:
+            bpy.data.objects.remove(thing)
+        bpy.data.objects.remove(bowl)
+        known = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=sculpt)
+        for o in [o for o in bpy.data.objects if o not in known]:
+            o.name = o.name.split('.')[0]
+            if o.type == 'MESH':
+                o.data.materials.clear()    # its maps ship apart, as public/guardian-normal.jpg and -occlusion.jpg
+        stills = []
     # Stone colour for every copy: R occlusion, G a tint, B no glow; occlusion baked on the kneeling one.
     for thing in stills + parts:
         mesh = thing.data
@@ -710,8 +723,9 @@ def build_guardian(source, kneel_source, out):
         thing.hide_render = False
         thing.data.materials.clear()
     bpy.ops.object.select_all(action='SELECT')
-    bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_normals=True, export_texcoords=False,
-                              export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=False,
+    bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_normals=True, export_texcoords=bool(sculpt),
+                              export_materials='NONE',
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=False,
                               export_animations=True, export_animation_mode='ACTIONS', export_skins=True, export_morph=False)
     print('TRIANGLES', {t.name: len(t.data.polygons) for t in stills + parts})
     subprocess.run(f'{CLI} quantize "{out}" "{out}"', shell=True, check=True)
@@ -732,7 +746,141 @@ def decimate(thing, faces):
         bpy.ops.object.modifier_apply(modifier='d')
 
 
-if ARGS[0] == 'guardian':
+
+# ---------------------------------------------------------------- the kneeling statue as sculpture
+SCULPT = (('statue_near', 16000), ('statue_near_phone', 6000), ('statue_far', 3000))
+NORMAL_SIZE, OCCLUSION_SIZE = 1024, 512
+
+
+def kneeling_statue(source):
+    """Tripo's kneeling statue, KNEEL_TALL high, centred on the origin and facing game south (Blender -Y)."""
+    from mathutils import Matrix
+    known = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=source)
+    parts = [o for o in bpy.data.objects if o not in known and o.type == 'MESH']
+    for o in [o for o in bpy.data.objects if o not in known and o.type != 'MESH']:
+        bpy.data.objects.remove(o)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    still = bpy.context.view_layer.objects.active
+    still.parent = None
+    still.data.materials.clear()
+    for layer in list(still.data.uv_layers):
+        still.data.uv_layers.remove(layer)
+    pts = [still.matrix_world @ v.co for v in still.data.vertices]
+    lo, hi = min(p.z for p in pts), max(p.z for p in pts)
+    cx, cy = (min(p.x for p in pts) + max(p.x for p in pts)) / 2, (min(p.y for p in pts) + max(p.y for p in pts)) / 2
+    k = KNEEL_TALL / (hi - lo)
+    # Tripo's front looks down -X: turned a quarter so it faces game south like the rigged one.
+    still.matrix_world = Matrix.Rotation(math.pi / 2, 4, 'Z') @ Matrix.Diagonal((k, k, k, 1)) @ Matrix.Translation((-cx, -cy, -lo)) @ still.matrix_world
+    bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action='DESELECT')
+    still.select_set(True)
+    bpy.context.view_layer.objects.active = still
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    # Tripo's mesh can come in loose sheets: joined where they touch, so no edge tears when it is made light.
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.remove_doubles(threshold=.002)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.shade_smooth()
+    return still
+
+
+def build_sculpt(source, out):
+    """The still statue as sculpture: light copies with one set of UVs, and normal and occlusion maps baked from
+    Tripo's full statue, so the form, not the triangles, is what the eye sees."""
+    from mathutils import Vector
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    high = kneeling_statue(source)
+    high.name = 'high'
+    band = [v.co for v in high.data.vertices if .45 * KNEEL_TALL < v.co.z < .7 * KNEEL_TALL]
+    front = min(v.y for v in band)
+    hands = [v for v in band if v.y < front + .55]
+    bowl_at = Vector((sum(v.x for v in hands) / len(hands), front + .45, max(v.z for v in hands) - .1))
+    # The near copy: made light, smooth, unwrapped once; the lighter copies come from it and keep its UVs.
+    near = high.copy()
+    near.data = high.data.copy()
+    near.name = near.data.name = SCULPT[0][0]
+    bpy.context.scene.collection.objects.link(near)
+    decimate(near, SCULPT[0][1])
+    bpy.ops.object.select_all(action='DESELECT')
+    near.select_set(True)
+    bpy.context.view_layer.objects.active = near
+    bpy.ops.object.shade_smooth()
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.004, scale_to_bounds=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    images = {}
+    for kind, size in (('normal', NORMAL_SIZE), ('occlusion', OCCLUSION_SIZE)):
+        image = bpy.data.images.new('guardian_' + kind, size, size, alpha=False, float_buffer=False)
+        image.colorspace_settings.name = 'Non-Color'
+        images[kind] = image
+    material = bpy.data.materials.new('guardian_stone')
+    material.use_nodes = True
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    shader = nodes['Principled BSDF']
+    texel = {kind: nodes.new('ShaderNodeTexImage') for kind in images}
+    for kind, node in texel.items():
+        node.image = images[kind]
+    bump = nodes.new('ShaderNodeNormalMap')
+    links.new(texel['normal'].outputs['Color'], bump.inputs['Color'])
+    links.new(bump.outputs['Normal'], shader.inputs['Normal'])
+    links.new(texel['occlusion'].outputs['Color'], shader.inputs['Base Color'])
+    near.data.materials.append(material)
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = 64
+    scene.world = bpy.data.worlds.new('w')
+    scene.world.light_settings.distance = 1.6
+    scene.render.bake.use_selected_to_active = True
+    scene.render.bake.cage_extrusion = .25
+    scene.render.bake.max_ray_distance = .7
+    scene.render.bake.margin = 6
+    for kind, bake in (('normal', 'NORMAL'), ('occlusion', 'AO')):
+        nodes.active = texel[kind]
+        bpy.ops.object.select_all(action='DESELECT')
+        high.select_set(True)
+        near.select_set(True)
+        bpy.context.view_layer.objects.active = near
+        bpy.ops.object.bake(type=bake)
+        images[kind].file_format = 'JPEG'
+        # Also beside the GLB as a file of its own: the game loads the maps apart (public/guardian-<kind>.jpg).
+        images[kind].filepath_raw = str(pathlib.Path(out).with_name(f'guardian-{kind}.jpg'))
+        scene.render.image_settings.quality = 90
+        images[kind].save()
+    # Lighter copies for the phone and for far away: the same UVs and maps.
+    copies = [near]
+    for name, faces in SCULPT[1:]:
+        copy = near.copy()
+        copy.data = near.data.copy()
+        copy.name = copy.data.name = name
+        scene.collection.objects.link(copy)
+        decimate(copy, faces)
+        copies.append(copy)
+    bpy.data.objects.remove(high)
+    for thing in copies:
+        # No vertex colours: they would all say the same (occlusion lives in its map); the game fills them in.
+        while thing.data.color_attributes:
+            thing.data.color_attributes.remove(thing.data.color_attributes[0])
+    bowl = bpy.data.objects.new('bowl', None)
+    bowl.location = bowl_at
+    scene.collection.objects.link(bowl)
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_normals=True, export_texcoords=True,
+                              export_materials='EXPORT', export_image_format='JPEG', export_jpeg_quality=88,
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
+    print('SCULPT', {t.name: len(t.data.polygons) for t in copies}, 'bowl', tuple(bowl_at))
+
+if ARGS[0] == 'sculpt':
+    build_sculpt(*ARGS[1:])
+elif ARGS[0] == 'guardian':
     build_guardian(*ARGS[1:])
 else:
     build_place(ARGS[0])

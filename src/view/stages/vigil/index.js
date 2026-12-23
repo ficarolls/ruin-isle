@@ -224,11 +224,23 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // The guardians: one kneeling shape, near ones full and far ones light, each a slot in two instanced draws.
   const nodes = {};
   statueFile.scene.traverse(o => { nodes[o.name] = o; });
-  const kneel = { near: kitGeometry(nodes.statue_near), far: kitGeometry(nodes.statue_far) };
+  // A phone draws the lighter near shape; both wear the same baked maps, so the form is the same.
+  const kneel = { near: kitGeometry(kit.phone && nodes.statue_near_phone ? nodes.statue_near_phone : nodes.statue_near), far: kitGeometry(nodes.statue_far) };
   const bowlLocal = nodes.bowl.position.clone();
   const statues = [...STATUES, GUARDIAN];
   const guardianIndex = statues.length - 1;
-  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, albedo: STATUE, uniforms: lamps });
+  // The sculpture's maps: the form in the normal map, the deep folds in the occlusion map (stored as its base colour).
+  // They ship as two pictures beside guardian.glb (tools/vigil.py sculpt), loaded with the place.
+  const maps = nodes.statue_near.geometry.attributes.uv ? await Promise.all(['normal', 'occlusion'].map(kind => new THREE.TextureLoader().loadAsync(`./guardian-${kind}.jpg`).catch(() => null))) : [null, null];
+  for (const map of maps) if (map) { map.colorSpace = THREE.NoColorSpace; map.flipY = false; }
+  const sculpted = { normalMap: maps[0], normalScale: new THREE.Vector2(1, 1) }, occlusion = maps[1];
+  const SCULPT = occlusion ? 'ao *= .35 + .65 * texture2D(uOcclusion, vNormalMapUv).r;' : '';
+  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : ''),
+    albedo: STATUE + SCULPT, uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
+  if (sculpted.normalMap) {
+    statueStone.normalMap = sculpted.normalMap;
+    statueStone.normalScale.copy(sculpted.normalScale);
+  }
   const guardianSkin = uniforms => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue', side: THREE.DoubleSide,
     head: LIT.head + guardianLight.head, vertexHead: guardianLight.vertexHead, vertex: guardianLight.vertex, after: LAMP + guardianLight.after,
     albedo: STATUE + guardianLight.albedo, uniforms: { ...lamps, ...uniforms } });
