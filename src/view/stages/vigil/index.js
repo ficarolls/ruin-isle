@@ -233,8 +233,13 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // They ship as two pictures beside guardian.glb (tools/vigil.py sculpt), loaded with the place.
   const maps = nodes.statue_near.geometry.attributes.uv ? await Promise.all(['normal', 'occlusion'].map(kind => new THREE.TextureLoader().loadAsync(`./guardian-${kind}.jpg`).catch(() => null))) : [null, null];
   for (const map of maps) if (map) { map.colorSpace = THREE.NoColorSpace; map.flipY = false; }
-  const sculpted = { normalMap: maps[0], normalScale: new THREE.Vector2(1, 1) }, occlusion = maps[1];
-  const SCULPT = occlusion ? 'ao *= .35 + .65 * texture2D(uOcclusion, vNormalMapUv).r;' : '';
+  // The map is baked in Blender's tangent space; without tangents three.js builds its own from screen derivatives, whose
+  // green runs the other way (as GLTFLoader does for such maps).
+  const sculpted = { normalMap: maps[0], normalScale: new THREE.Vector2(1, -1) }, occlusion = maps[1];
+  // The baked normal gives the carving, the mesh's own smooth normal the light: the toon light's hard bands would
+  // otherwise break into ragged patches where the moon falls full on the cloak.
+  const SCULPT = (occlusion ? 'ao *= .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r;' : '') +
+    (sculpted.normalMap ? 'n = normalize(mix(normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz), n, .45));' : '');
   const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : ''),
     albedo: STATUE + SCULPT, uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
   if (sculpted.normalMap) {
@@ -247,8 +252,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
   // Only the near ones cast shadows: the far ones stand beyond the shadow's reach anyway.
   near.castShadow = true;
+  // They take no shadows: the shadow map is too coarse for their folds, its self-shadow edges tore the moonlit cloaks.
   for (const mesh of [near, far]) {
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = false;
     mesh.count = 0;
     group.add(mesh);
   }
