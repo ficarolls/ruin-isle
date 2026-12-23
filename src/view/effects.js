@@ -607,6 +607,8 @@ export function makeEffects() {
   // The holds and the longer chain: the thrown spears (one draw for all), the ring where one bursts, the spear's quick
   // thrusts (three at once for the storm) and the launch's rising streak.
   const spears = makeSpears(), burstRing = makeRing(), stabs = [makeStreak(), makeStreak(), makeStreak()], upStreak = makeStreak();
+  // The rings that age out on their own: the shock of a heavy blow, the Dawn's sun, the spear's burst.
+  const rings = [shock, sun, burstRing];
   sun.uniforms.uSun.value = 1;
   lungeStreak.uniforms.uBody.value.set(1.5, 1.08, .52); lungeStreak.uniforms.uCore.value.set(2.7, 2.45, 1.95);
   burstRing.uniforms.uColor.value.set(1.7, 1.45, .95);
@@ -1338,7 +1340,7 @@ export function makeEffects() {
         if (dt > 0 && upStreak.t < .25) bits.add('spark', upStreak.mesh.position.x + rand(-.3, .3), upStreak.mesh.position.y + rand(0, 3.5) * upStreak.uniforms.uHead.value, upStreak.mesh.position.z + rand(-.3, .3), { vy: rand(2, 5), size: rand(.07, .14), life: rand(.2, .4), color: GOLD, drag: 2, fall: 2 });
       }
       this.flyingSpears(run, mix, dt);
-      for (const r of [shock, sun]) if (r.mesh.visible) {
+      for (const r of rings) if (r.mesh.visible) {
         const age = r.uniforms.uAge.value += dt / r.life;
         r.mesh.visible = age < 1;
       }

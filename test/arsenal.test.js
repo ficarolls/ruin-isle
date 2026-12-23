@@ -119,7 +119,8 @@ test('the chain keeps what the King has left: every set of lost powers', () => {
     const run = newRun(powers);
     const want = ['slash', 'backslash', ...powers.spear ? ['whirl', 'thrust'] : [], 'rise', ...powers.hammer ? ['smash'] : []];
     assert.deepEqual(chain(run), want, JSON.stringify(powers));
-    assert.deepEqual(strikes(run, want.length + 1), [...want, 'slash'], JSON.stringify(powers));
+    // A chain right after the last goes route B: its first blow the powers allow.
+    assert.deepEqual(strikes(run, want.length + 1), [...want, 'backslash'], JSON.stringify(powers));
     // At a run: the spear lunges, or the sword cuts without it.
     const sprint = newRun(powers);
     const ran = play(sprint, (r, i) => ({ z: 1, run: true, strike: i === 30 }), all => of(all, 'windup').length > 0, 200);
@@ -149,8 +150,8 @@ test('a power taken in the wind-up, the contact or the recovery ends its blow an
       const begun = start(run);
       play(run, {}, (all, r) => of(begun.concat(all), 'windup').length && r.hero.strikePhase === phase, 80);
       assert.equal(run.hero.strikePhase, phase);
-      // The press for the next blow is already waiting (in the recovery a press would start it at once).
-      if (phase !== 'recovery') step(run, { strike: true });
+      // The press for the next blow is already waiting (early in the recovery it waits for the cancel window).
+      step(run, { strike: true });
       const events = [];
       take(run, name, 0, events);
       events.push(...step(run, {}));

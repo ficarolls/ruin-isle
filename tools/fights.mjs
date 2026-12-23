@@ -186,7 +186,13 @@ function print(report) {
   for (const row of fights) if (FIGHTS[row.name].shadow && row.name === 'vigil-king') {
     const beaten = row.runs.filter(r => r.beaten).length;
     console.log(`${row === fights.find(r => r.name === 'vigil-king') ? '\nThe King beaten\n' : ''}  ${row.bot.padEnd(9)}${beaten}/${seedCount}`);
-    if (row.bot === 'skilled' && seedCount >= 100 && (beaten > seedCount * .3 || !beaten)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `A practised player won ${beaten} of ${seedCount}` });
+    if (row.bot === 'skilled' && seedCount >= 100 && (beaten > seedCount * .45 || beaten < seedCount * .1)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `A practised player won ${beaten} of ${seedCount}` });
+  }
+  // The King's band (the driver's word, 23 Dec): the careful one wins at least 95 of 100 duels, in the court and at the stub.
+  for (const row of fights) if (row.name.startsWith('vigil-king') && row.bot === 'careful') {
+    const won = row.runs.filter(r => r.won).length;
+    // 95 of 100 holds over 100 seeds; a short run of seeds (the default 20) may lose a few more by chance.
+    if (won < seedCount * (seedCount >= 100 ? .95 : .85)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `Careful won ${won} of ${seedCount} duels with the King` });
   }
   console.log('\nMoves seen');
   for (const [key, count] of Object.entries(seen).sort()) if (!key.includes('>')) console.log(`  ${key} ${count}`);

@@ -1,7 +1,7 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
-import { chain, dawnReady, gaitOf } from '../arsenal.js';
+import { aimAt, arsenalOn, dawnReady, gaitOf, has } from '../arsenal.js';
 import { seeded } from '../cards.js';
-import { body, clearRay, distance, touches } from '../enemies.js';
+import { body, clearRay, distance, facing, hittable, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
@@ -130,7 +130,7 @@ function rush(run, enemy, memory, style) {
   if (style === 'dasher') {
     const free = hero.state === 'move' && !hero.air && !hero.dashCooldown &&
       !run.buffer.strike && !run.buffer.jump && !run.buttons.dash;
-    const finishing = hero.state === 'strike' && (hero.move ? hero.strikeIndex >= chain(run).length - 1 : hero.strikeIndex === 2);
+    const finishing = hero.state === 'strike' && (hero.move ? hero.move.last : hero.strikeIndex === 2);
     return gap > reach + 3 ? { ...move, run: true } : { ...move, strike: pulse && !finishing, dash: free };
   }
   if (style === 'circler') {
@@ -141,12 +141,39 @@ function rush(run, enemy, memory, style) {
   return { ...move, strike: pulse && gap < reach };
 }
 
+/**
+ * The Keeper's holds as a practised player uses them (design decision 18): a throw at a foe far ahead with none close,
+ * and in a crowd a finisher held after two or three taps (the storm, the wheel). Gives the order, or null.
+ */
+function keeperHold(run, memory) {
+  const { hero } = run;
+  if (memory.holdLeft > 0) {
+    memory.holdLeft--;
+    return { ...memory.holdWay, strike: memory.holdLeft === memory.holdFrom - 1, hold: true };
+  }
+  if (!arsenalOn(run) || hero.air) return null;
+  const near = run.enemies.filter(e => hittable(e) && distance(hero, e) - e.radius < 4);
+  const start = (ticks, way = {}) => {
+    Object.assign(memory, { holdLeft: ticks, holdFrom: ticks, holdWay: way });
+    return keeperHold(run, memory);
+  };
+  if (hero.state === 'move' && !near.length && has(run, 'spear') && !run.buttons.strike) {
+    const target = aimAt(run, hero, facing(hero)) ?? run.enemies.find(e => hittable(e) && distance(hero, e) > 6 && distance(hero, e) < 20);
+    if (target && distance(hero, target) > 6) return start(16, toward(hero, target));
+  }
+  if (near.length >= 4 && hero.state === 'strike' && hero.move && !hero.move.finisher && hero.strikePhase === 'recovery' &&
+    hero.strikeIndex >= 1 && !run.buttons.strike) return start(15);
+  return null;
+}
+
 function fight(run, enemy, memory, style) {
   const { hero, tuning } = run;
   const careful = style === 'careful' || style === 'skilled';
   const marks = careful || style === 'clumsy' ? marksSeen(run, memory, style) : [];
   const evade = marks.length && dodge(run, marks, memory, careful);
-  if (evade) return evade;
+  if (evade) { memory.holdLeft = 0; return evade; }
+  const held = careful && keeperHold(run, memory);
+  if (held) return held;
   if (!careful) {
     if (style === 'clumsy' && memory.calls % 31 === 0 && draw(memory) < .35) memory.look = 6 + Math.floor(draw(memory) * 12);
     if (style === 'clumsy' && memory.look > 0) {

@@ -236,12 +236,12 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     padAxes = axes;
     if (b.y && !padWas?.y) startHold('pad');
     if (!b.y) endHold('pad');
+    padStrike = b.x;
     if (device !== 'pad') { padWas = b; checkHold(); return; }
     // Squared turn: small corrections stay small.
     turnX += pad.cx * Math.abs(pad.cx) * dt * 3.3;
     turnY += pad.cy * Math.abs(pad.cy) * dt * 2.1;
     if (hit('x')) fresh('strike');
-    padStrike = b.x;
     if (hit('a')) fresh('jump');
     if (hit('b')) fresh('dash');
     if (hit('rb')) fresh('power');

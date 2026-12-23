@@ -59,10 +59,12 @@ export const chain = (run, route = 'A') => ROUTES[route].filter(name => has(run,
 /** The whole record of one blow: name, weapon, ticks, shape, damage, hit-stop, motion and whether it ends the chain. */
 export function record(run, name, index = 0, route = 'A') {
   const kind = KINDS[name], spec = run.tuning.keeper[SPEC[name]];
-  const links = AIR.includes(name) ? AIR : chain(run, route);
+  // `index` is the place in the whole route; the blow ends the chain when no blow the powers allow comes after it.
+  const links = AIR.includes(name) ? AIR : ROUTES[route];
+  const later = links.slice(index + 1).some(next => has(run, KINDS[next].power));
   return {
-    name, ...kind, times: spec.times, damage: spec.damage, freeze: spec.freeze,
-    last: kind.motion === 'step' && !kind.finisher ? index >= links.length - 1 : true, spec
+    name, ...kind, times: spec.times, damage: spec.damage, freeze: spec.freeze, at: index,
+    last: (kind.motion === 'step' || kind.motion === 'hang') && !kind.finisher ? !later : true, spec
   };
 }
 
@@ -71,12 +73,17 @@ export function record(run, name, index = 0, route = 'A') {
  * say how the hero stands. Null in the air without the hammer: the press waits for the ground, as on the meadow.
  */
 export function choose(run, { index = 0, air = false, running = false, rolled = false, route = 'A', juggling = false } = {}) {
-  if (air && juggling) return record(run, AIR[Math.min(index, AIR.length - 1)], index);
+  // Three blows in the air, then the press after them is the hammer from the sky (or waits for the ground without it).
+  if (air && juggling && index < AIR.length) return record(run, AIR[index], index);
   if (air) return has(run, 'hammer') ? record(run, 'plunge') : null;
   if (rolled) return record(run, 'sweep');
   if (running && has(run, 'spear')) return record(run, 'lunge');
-  const links = chain(run, route), at = index % links.length;
-  return record(run, links[at], at, route);
+  // The next blow of the route the powers still allow, from this place on; after the last, the route begins again.
+  const names = ROUTES[route], from = index % names.length;
+  for (const at of [...names.keys()].slice(from).concat([...names.keys()])) {
+    if (has(run, KINDS[names[at]].power)) return record(run, names[at], at, route);
+  }
+  return null;
 }
 
 /** The mark a blow leaves this tick. `from` is where a lunge began. */
@@ -104,11 +111,13 @@ export function shape(run, move, hero, from) {
 /** A foe close in front, by its edge: a hold then swings the hammer instead of throwing. */
 export function foeNear(run) {
   const { hero } = run, near = run.tuning.keeper.throw.near;
-  return run.enemies.some(e => {
-    if (!hittable(e)) return false;
-    const gap = distance(hero, e), { fx, fz } = facingToward(hero, e);
-    return gap - e.radius < near && (gap < e.radius + .5 || fx * hero.fx + fz * hero.fz > Math.cos(radians(60)));
-  });
+  const close = e => {
+    const gap = distance(hero, e), { fx, fz } = facingToward(hero, e), r = e.radius ?? e.r ?? .9;
+    return gap - r < near && (gap < r + .5 || fx * hero.fx + fz * hero.fz > Math.cos(radians(60)));
+  };
+  // A thrown block of the guardian coming in low counts too: the hammer sends it back.
+  return run.enemies.some(e => hittable(e) && close(e)) ||
+    run.projectiles.some(b => b.kind === 'block' && (b.y ?? 0) <= run.tuning.keeper.crack.blocks && close(b));
 }
 
 /**
@@ -123,7 +132,7 @@ export function finisher(run, index, air = false) {
     return has(run, 'hammer') ? record(run, 'crack') : null;
   }
   if (index === 1) return record(run, 'launch');
-  if (index === 2 && has(run, 'spear')) return record(run, 'storm');
+  if (index === 2) return has(run, 'spear') ? record(run, 'storm') : null;
   return record(run, 'wheel');
 }
 
