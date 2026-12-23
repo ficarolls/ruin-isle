@@ -186,7 +186,8 @@ function moveEnemy(run, e, dx, dz) {
   ground.slide(e, dx, dz, e.radius, run.gates, run.solids);
   offStair(run, e);
   // Nor over the void where the bridge broke.
-  if (e.type === 'shadow' && overHole(run, e)) Object.assign(e, { x, z });
+  // (The vigil's broken bridge only: the isle's edges and falls have rules of their own, footing.js.)
+  if (e.type === 'shadow' && !ground.isle && overHole(run, e)) Object.assign(e, { x, z });
   // At the corner of the stair and court the union's distance field can leave a disc outside by a few microns.
   if (run.level === 'vigil' && e.type === 'shadow' && ground.walk(e.x, e.z) + e.radius > 1e-6) {
     ground.settle(e, e.radius + .001, run.gates, run.solids);

@@ -270,7 +270,7 @@ def event_words(event):
         'offer': 'Choose a gift', 'card': f"Picked {event.get('id')}", 'won': 'Cleared the level',
         'gate': f"{event.get('name', 'Gate').capitalize()} gate {'opened' if event.get('open') else 'shut'}",
         'wave': f"Wave {event.get('index')} began", 'waveClear': f"Wave {event.get('index')} cleared",
-        'out': f"Fire {event.get('index', 0) + 1} went out", 'crumble': 'The bridge crumbled',
+        'crumble': 'The bridge crumbled',
         'broken': 'Sword broke', 'tired': 'Enemy is open to attack', 'wake': 'Warden woke',
         'hit': f"Struck enemy #{event.get('id', '?')}", 'burn': f"Burned enemy #{event.get('id', '?')}",
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
@@ -278,7 +278,7 @@ def event_words(event):
         'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian' if event.get('enemyType') == 'colossus' else 'Finished the foe', 'felled': 'The Guardian fell',
         'glint': f"{enemy} glinted before {move or 'its attack'}" if name in ('colossus', 'shadow') else None,
         'doom': 'The Hollow King begins the last blow',
-        'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
+        'sea': 'Reached the sea',
         'dawnReady': 'The Dawn is full: press power', 
         'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",
     }

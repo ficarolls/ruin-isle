@@ -405,7 +405,7 @@ export function createInspector(run) {
       const e = bodies[i];
       check(e, e.radius, e.id, PLACE_GRACE);
       // On the isle a foe thrown over an edge falls by the rules; elsewhere a hole is a fault, also under the King's front.
-      if (ground.hole(e.x, e.z, run) && !(ground.isle && e.vy) || e.type === 'shadow' && ground.hole(e.x, e.z + e.radius, run)) fault('place', e.id, 'Enemy in a hole');
+      if (ground.hole(e.x, e.z, run) && !(ground.isle && e.vy) || e.type === 'shadow' && !ground.isle && ground.hole(e.x, e.z + e.radius, run)) fault('place', e.id, 'Enemy in a hole');
       for (let j = i + 1; j < bodies.length; j++) {
         const other = bodies[j], overlap = e.radius + other.radius - distance(e, other);
         const grace = Math.ceil((e.radius + other.radius) / SEPARATION) + PLACE_GRACE;

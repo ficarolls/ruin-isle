@@ -64,7 +64,7 @@ function dodge(run, marks, memory, wise = false) {
   const radius = tuning.hero.radius + (duel ? .16 : .075);
   const bodies = isle ? [] : run.enemies.filter(e => body(e) && (sequence || wise && e.type === 'shadow')).map(e => ({ x: e.x, z: e.z, r: e.radius }));
   // Where a travelling blow sets his body down is no place to stand at that moment: his landing shoves a body there.
-  const landings = run.enemies.filter(e => wise && e.type === 'shadow' && e.to && e.state === 'tell')
+  const landings = isle ? [] : run.enemies.filter(e => wise && e.type === 'shadow' && e.to && e.state === 'tell')
     .map(e => ({ x: e.to.x, z: e.to.z, r: e.radius + tuning.hero.radius + .1, t: Math.max(1, e.stateTicks - e.stateTick) }));
   const occupied = bodies.length ? [...solids, ...bodies] : solids;
   const danger = marks.filter(mark => touches(mark, hero, radius));
