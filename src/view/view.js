@@ -490,7 +490,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         }
         report(.99);
         return worst;
-      }, top);
+      }, top, fits);
       readSize();
       const now = rows();
       if (now[chosen.index].w !== chosen.w || now[chosen.index].h !== chosen.h) {
@@ -512,15 +512,34 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
   }
 
+  // On a retina computer screen (a fine pointer: not a phone, not a tablet) the pictures hold 1.5 pixels to the CSS
+  // pixel while the ladder gives up detail; once detail is at its least, the pixels go too, so a slow card keeps its rhythm.
+  const fine = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+  const floorScale = () => phone || !fine || devicePixelRatio < 1.5 || !tier || pace.detail <= .4 ? 0 : Math.min(1, 2.25 * width * tall / (tier.w * tier.h));
+  // ?stats: one line in a corner (tier, pixels drawn of the screen's, ladder step, draws, triangles), for the author to read out.
+  const statsLine = typeof location !== 'undefined' && new URLSearchParams(location.search).has('stats') ? (() => {
+    const line = document.createElement('div');
+    line.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99;font:12px/1.3 monospace;color:#fff;background:#0009;padding:3px 6px;pointer-events:none';
+    document.body.append(line);
+    return line;
+  })() : null;
+  let statsAt = 0;
   function present(run, mix, dt, real, calm, live = false) {
-    const camera = rig.camera, scale = pace.scale;
+    const camera = rig.camera, scale = Math.max(pace.scale, floorScale());
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
+    // Drawn under the screen's own size the picture gets a light sharpening in the grade.
+    post.grade.uSharp.value = fine && !phone && frame.width < width * devicePixelRatio * .95 ? .32 : 0;
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
     pixels = Math.sqrt(frame.width * frame.tall / (width * tall));
+    const now = performance.now();
+    if (statsLine && now - statsAt > 500) {
+      statsAt = now;
+      statsLine.textContent = `tier ${tier.index} · ${frame.width}x${frame.tall} of ${Math.round(width * devicePixelRatio)}x${Math.round(tall * devicePixelRatio)} (${pixels.toFixed(2)}x) · step ${pace.step} · detail ${pace.detail} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tri${pace.slow ? ' · slow' : ''}`;
+    }
   }
 
   const view = {
