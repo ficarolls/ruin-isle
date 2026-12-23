@@ -11,6 +11,8 @@ import { clamp, smoothstep } from '../../../geometry.js';
 import { SACRIFICE as S } from '../../../levels/vigil/pupil.js';
 
 const keeperPose = {};
+const tmp = { set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, lerp(b, k) { this.x += (b.x - this.x) * k; this.y += (b.y - this.y) * k; this.z += (b.z - this.z) * k; return this; } };
+const last = { x: 0, y: 0, z: 0, copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } };
 // How far Tavi has fallen k ticks after the push (pupil.js says the same).
 const fallY = k => Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .0014;
 const turn = (from, to, k) => {
@@ -83,14 +85,19 @@ export function sacrificeShot(run, rig) {
     shot.to.set((p.x + k.x) / 2, p.y + 1.6 + (1.8 - p.y) * .55, (p.z + e.z) / 2 - .4);
     shot.lens = portrait ? 62 : 48;
   } else {
-    // (c2) The eye keeps falling, more slowly than he does: the lone figure gets small by distance, stands, turns to
-    // the King, the claws close, the fire goes out. Looking up from below and outside the edge, at the night.
-    const f = clamp((t - S.near) / (S.long - S.near), 0, 1), start = fallY(S.near - S.push);
-    const y = start - 1.5 - f * 9;
-    shot.at.set(k.x * .4 + .3, y, e.z + 2.2 + (1.5 - y) * .32);
-    shot.to.set(k.x * .6, 1.6, e.z - .6);
-    shot.lens = (portrait ? 50 : 36) - f * 4;                 // narrow: the figure and the night, no guardian beside it
+    // (c2) The eye draws back and down over the void, out from the edge more than below it (looking up about 25
+    // degrees): the top of the stub, the Keeper's whole figure dark against the King's rib fire and the pale eye of the
+    // storm behind. He stays large (9 m at first, 14 m at the end): a quarter of the frame at 9.4 s, an eighth at 11 s.
+    const f = clamp((t - S.near) / (S.long - S.near), 0, 1), d = 8.6 + 5.4 * smoothstep(0, 1, f), up = 25 * Math.PI / 180;
+    const kz = e.z - .45, from = clamp((t - S.near) / 20, 0, 1);
+    tmp.set(k.x * .6 + 1.4, 1.1 - Math.sin(up) * d, kz + Math.cos(up) * d);
+    // Out of the falling shot without a jump: the first half second carries the eye from where it fell.
+    if (from < 1) tmp.lerp(last, 1 - from);
+    shot.at.copy(tmp);
+    shot.to.set(k.x * .8, 1.6, kz - 1.2);
+    shot.lens = 38;
   }
+  if (t < S.near) last.copy(shot.at);
   shot.on = 1;
   shot.free = true;
   return true;
@@ -100,6 +107,7 @@ export function sacrificeShot(run, rig) {
 export function sacrificeLight(run, out = {}) {
   const on = run.stepName === 'fall' && !!run.story.sacrifice, t = on ? run.stepTick : 0;
   out.dark = on ? 1 : 0;
-  out.ribs = on ? .35 + 1.1 * smoothstep(0, S.king.near, t) - .9 * smoothstep(S.claws + 40, S.long, t) : 0;
+  // The King's fire is the last light: it closes with the claws and is out by 11.4 s (tick 684).
+  out.ribs = on ? (.35 + 1.1 * smoothstep(0, S.king.near, t)) * (1 - smoothstep(S.claws, 684, t)) : 0;
   return out;
 }

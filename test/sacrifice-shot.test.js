@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { createRun, step } from '../src/sim.js';
+import { sacrificePose, sacrificeShot } from '../src/view/stages/vigil/sacrifice.js';
+
+// The last sight of the Keeper (shot c2 of the sacrifice) by numbers: how large he stands in the frame.
+function frameAt(seconds, aspect) {
+  const run = createRun({ level: 'vigil', step: 'fall', seed: 4 });
+  while (run.stepTick < seconds * 60) step(run, {});
+  const camera = new THREE.PerspectiveCamera(50, aspect, .1, 1000);
+  const rig = { camera, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
+  // The shot reads where it came from: give it the frames before.
+  for (let t = Math.max(0, run.stepTick - 40); t <= run.stepTick; t++) sacrificeShot({ ...run, stepTick: t }, rig);
+  const pose = sacrificePose(run, 0);
+  camera.position.copy(rig.shot.at);
+  camera.fov = rig.shot.lens;
+  camera.lookAt(rig.shot.to);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  const feet = new THREE.Vector3(pose.x, 0, pose.z).project(camera), head = new THREE.Vector3(pose.x, 2.2, pose.z).project(camera);
+  const share = Math.abs(head.y - feet.y) / 2, far = camera.position.distanceTo(new THREE.Vector3(pose.x, 1.1, pose.z));
+  const up = Math.atan2(1.1 - camera.position.y, Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z)) * 180 / Math.PI;
+  return { share, far, up, inside: Math.abs(head.x) < 1 && Math.abs(head.y) < 1 && Math.abs(feet.y) < 1 };
+}
+
+test('the Keeper on the edge stays large as the eye falls away: a quarter of the frame at 9.4 s, an eighth at 11 s', () => {
+  for (const aspect of [16 / 9, 390 / 844]) {
+    const early = frameAt(9.4, aspect), late = frameAt(11, aspect);
+    assert.ok(early.inside && late.inside, `the Keeper is in the frame (${aspect.toFixed(2)})`);
+    assert.ok(early.share >= .25, `9.4 s: ${early.share.toFixed(3)} of the frame high (${aspect.toFixed(2)})`);
+    assert.ok(late.share >= .125, `11 s: ${late.share.toFixed(3)} of the frame high (${aspect.toFixed(2)})`);
+    assert.ok(late.far >= 10 && late.far <= 14.5, `the eye ends ${late.far.toFixed(1)} m from him`);
+    assert.ok(early.up > 18 && early.up < 40 && late.up > 18 && late.up < 40, `looking up ${early.up.toFixed(0)}°, ${late.up.toFixed(0)}°`);
+  }
+});
