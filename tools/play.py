@@ -256,7 +256,8 @@ def event_words(event):
     kind = event['type']
     name = event.get('enemyType', event.get('by', 'enemy'))
     enemy = f"{name} #{event.get('id', '?')}"
-    boss = 'Guardian' if name == 'colossus' else 'Shadow'
+    # The isle's guardians (the Watcher) kneel as enemyType 'guardian'.
+    boss = 'Guardian' if name == 'colossus' else 'The guardian' if name == 'guardian' else 'Shadow'
     move = 'both hands' if name == 'colossus' and event.get('move') == 'stomp' else event.get('move')
     what = {
         'windup': 'Readied a strike', 'swing': 'Swung sword', 'jump': 'Jumped', 'land': 'Landed',

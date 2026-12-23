@@ -171,7 +171,7 @@ function sweepHeap(run, events) {
     separateHero(run);
   } else if (e.deed === 'sweep' && e.deedTick === DEED.hit) {
     run.gates.heap = 'open';
-    events.push({ type: 'heapSwept', x: (HEAP.x0 + HEAP.x1) / 2, z: (HEAP.z0 + HEAP.z1) / 2 }, { type: 'say', line: 'heapUp' });
+    events.push({ type: 'heapSwept', x: (HEAP.x0 + HEAP.x1) / 2, z: (HEAP.z0 + HEAP.z1) / 2 }, { type: 'say', line: 'heapUp', always: true });
   } else if (e.deed === 'sweep' && e.deedTick >= DEED.sweep) {
     e.deed = 'aside';
     e.deedTick = 0;
