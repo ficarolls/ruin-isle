@@ -3,6 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const FILE = new URL('../public/watcher.glb', import.meta.url);
 // Every motion a rule of the Stone Watcher's fight or story names (four-fires: world.md, story.md, the lane brief).
@@ -21,7 +22,7 @@ async function load() {
   head.writeUInt32LE(0x46546C67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + json.length + rest.length, 8);
   head.writeUInt32LE(json.length, 12); head.writeUInt32LE(0x4E4F534A, 16);
   const all = Buffer.concat([head, json, rest]);
-  return new GLTFLoader().parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
 }
 
 const gltf = await load();

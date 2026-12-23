@@ -2,6 +2,7 @@
 // lab build stands a model in front of the camera, posed at one moment of one motion. Sheets and the boot smoke use it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { shared, toon } from '../view/light.js';
 
 /** The models of the cast, their height in metres in the game, and the clip each one rests in. */
@@ -109,7 +110,7 @@ glow += violet * vec3(.8, .35, 1.6) * 1.3;
 ` };
 const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME, violet: GLOW_VIOLET };
 
-const loader = new GLTFLoader(), files = new Map();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), files = new Map();
 const load = name => files.get(name) ?? files.set(name, loader.loadAsync(`./${name}.glb`)).get(name);
 
 /** Builds a fresh, posable copy of a model: skinned body in the toon light, its clips, its column if it has one. */

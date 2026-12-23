@@ -229,4 +229,4 @@ Flick (`flick.glb`) и фонарь (`lantern.glb`): у Flick свои кост�
 
 В браузере игру проверяют `check.py` и `tools/smoke.py`, руками — `tools/play.py`. Все проверки: [testing.md](testing.md).
 
-Модель короля `shadow.glb`: `tools/slim.py` прореживает ключи движений и хранит повороты в 16 битах. Meshopt сжимает данные, декодер Meshopt подключён в `src/view/view.js`.
+Модель короля `shadow.glb`: `tools/slim.py` прореживает ключи движений и хранит повороты в 16 битах. Meshopt сжимает данные, декодер Meshopt подключён в `src/view/view.js`. Тот же рецепт (`finish_glb` из `tools/finish_glb.py`: `slim.py`, потом Meshopt high, позиции в 14 битах) сжимает модели состава острова (`watcher`, `granny`, `orrin`, `nib`, `slasher`, `tusker`, `blot`, `goat`, `flick`; `lantern` нет: сжатие переносит его меши на новые безымянные узлы). Свои атрибуты (`_eyes`, `_seams`, `_heat`, `_flame`, `_spark`) остаются float без потерь, `extras` не меняются.

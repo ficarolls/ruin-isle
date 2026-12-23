@@ -3,6 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // The island's people and beasts (four-fires, lane isle-cast): their files, limits, the motions their rules name, props.
 // The Stone Watcher has his own test (watcher-body.test.js).
@@ -31,7 +32,7 @@ async function load(name) {
   head.writeUInt32LE(0x46546C67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + json.length + rest.length, 8);
   head.writeUInt32LE(json.length, 12); head.writeUInt32LE(0x4E4F534A, 16);
   const all = Buffer.concat([head, json, rest]);
-  return new GLTFLoader().parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
 }
 
 const credits = await readFile(new URL('../CREDITS.md', import.meta.url), 'utf8');
