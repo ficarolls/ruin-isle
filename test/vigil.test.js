@@ -24,8 +24,8 @@ function startWave(run, wave) {
   step(run, idle);
 }
 
-test('the first launch still opens the old temple, and the vigil opens only by its link', () => {
-  assert.equal(createFlow({ seen: false, checkpoint: null }).level, 'temple');
+test('the first launch opens the vigil, and its link and skip go to the same prologue', () => {
+  assert.equal(createFlow({ seen: false, checkpoint: null }).level, 'vigil');
   const at = { level: 'vigil', step: 'horde' };
   let { flow, effects } = next(next(createFlow({ seen: false, checkpoint: null, at }), { type: 'boot' }).flow, { type: 'loaded' });
   assert.equal(flow.state, 'prologue');
@@ -34,9 +34,9 @@ test('the first launch still opens the old temple, and the vigil opens only by i
   ({ flow, effects } = next(flow, { type: 'skip' }));
   assert.equal(flow.state, 'water');
   assert.ok(effects.some(e => e.type === 'load' && e.stage === 'meadow'));
-  // Its end crosses the water to the shore, as the temple's does; the temple's end does not end it.
+  // Its end crosses the water to the shore; an unrelated win does not end it.
   const playing = next(next(createFlow({ seen: true, checkpoint: null, at }), { type: 'boot' }).flow, { type: 'loaded' }).flow;
-  assert.equal(next(playing, { type: 'won', level: 'temple' }).flow.state, 'prologue');
+  assert.equal(next(playing, { type: 'won', level: 'meadow' }).flow.state, 'prologue');
   assert.equal(next(playing, { type: 'won', level: 'vigil' }).flow.state, 'water');
 });
 
@@ -47,7 +47,6 @@ test('the vigil has its five steps and keeps nothing in a save', () => {
   const intent = commitSave(storage, { seen: false, checkpoint: null }, { checkpoint: checkpoint(createRun({ level: 'vigil', step: 'horde' })) });
   assert.equal(intent.checkpoint, null);
   assert.equal(LEVELS.vigil.prologue, true);
-  assert.equal(LEVELS.temple.prologue, true);
   assert.ok(!LEVELS.meadow.prologue);
 });
 

@@ -1,7 +1,7 @@
 // The way out. Only the events and fields named here leave the device, each checked; everything else is dropped.
 import { BANDS, bandName } from './frames.js';
 
-const LEVELS = ['temple', 'vigil', 'meadow'];
+const LEVELS = ['vigil', 'meadow'];
 const oneOf = (...values) => value => values.includes(value);
 const word = value => typeof value === 'string' && /^[\w.-]{1,24}$/.test(value);
 const name = value => typeof value === 'string' && /^[\w .+()-]{1,40}$/.test(value);          // a model's name

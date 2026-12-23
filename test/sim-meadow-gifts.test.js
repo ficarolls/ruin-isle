@@ -302,14 +302,14 @@ test('Ward Stone consumes the cast even after immunity expires', () => {
   assert.equal(run.hero.hearts, 5);
 });
 
-test('falling costs a heart even with Ward Stone; the temple duel ignores it', () => {
+test('falling costs a heart even with Ward Stone; the vigil duel ignores it', () => {
   const run = arena({ loadout: ['ward'] });
   Object.assign(run.hero, { state: 'fallen', stateTick: run.tuning.fall.ticks, air: 20, y: 0 });
   assert.ok(step(run).some(e => e.type === 'back'));
   assert.equal(run.hero.hearts, 4);
   assert.equal(run.hero.ward, 0);
-  const temple = FIGHTS.shadow.setup({ seed: 1, loadout: ['ward'] });
-  const events = advance(temple, 600);
+  const vigil = FIGHTS.shadow.setup({ seed: 1, loadout: ['ward'] });
+  const events = advance(vigil, 600);
   assert.ok(events.some(e => e.type === 'hurt'));
   assert.ok(!events.some(e => e.type === 'ward'));
 });

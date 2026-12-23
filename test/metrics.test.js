@@ -89,9 +89,9 @@ test('unknown and unsound fields never leave', () => {
 
 test('what the library adds by itself stays here', () => {
   const event = onlyKnown({ event: 'place_loaded', $set: { a: 1 }, $set_once: { b: 1 }, properties: { $os: 'iOS', $current_url: 'https://a.b/?fbclid=7#x',
-    $referrer: '$direct', token: 't', distinct_id: 'd', fbclid: '7', gclid: null, title: 'x', utm_source: 'mail', level: 'temple', ms: 5, falls: 1 } });
+    $referrer: '$direct', token: 't', distinct_id: 'd', fbclid: '7', gclid: null, title: 'x', utm_source: 'mail', level: 'vigil', ms: 5, falls: 1 } });
   assert.deepEqual(event, { event: 'place_loaded', properties: { $os: 'iOS', $current_url: 'https://a.b/', $referrer: '$direct', token: 't', distinct_id: 'd',
-    utm_source: 'mail', level: 'temple', ms: 5 } });
+    utm_source: 'mail', level: 'vigil', ms: 5 } });
 });
 
 test('cards become groups', () => {
@@ -200,7 +200,7 @@ test('only real players count', () => {
   const env = (search = '', navigator = {}, hostname = 'game.io') => ({ location: { search, hostname }, navigator, localStorage });
   assert.equal(counts(config, env()), true);
   assert.equal(counts(config, env('?utm_source=x')), true);
-  for (const search of ['?lab', '?lab=bench', '?step=court', '?level=temple', '?seed=7', '?quality=0']) assert.equal(counts(config, env(search)), false, search);
+  for (const search of ['?lab', '?lab=bench', '?step=court', '?level=vigil', '?seed=7', '?quality=0']) assert.equal(counts(config, env(search)), false, search);
   assert.equal(counts(config, env('', {}, 'localhost')), false);
   assert.equal(counts(config, env('', { webdriver: true })), false);
   assert.equal(counts(config, env('', { doNotTrack: '1' })), false);

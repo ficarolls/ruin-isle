@@ -2,7 +2,6 @@ import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { POWERS, arsenalOn, dawnReady } from '../arsenal.js';
 import { PLACES } from '../levels/meadow/land.js';
-import { SPOTS } from '../levels/temple/land.js';
 import { body, distance, rayDisc, touches } from '../enemies.js';
 import { goalOf } from './places.js';
 
@@ -133,12 +132,6 @@ function storyText(run, yaw) {
   if (Object.keys(run.gates).length) {
     const gates = Object.entries(run.gates).map(([name, state]) => `${name} ${state}`);
     lines.push(`Gates: ${gates.join(', ')}`);
-  }
-  if (run.stepName === 'climb' || run.stepName === 'fight') {
-    lines.push(`Crumbling edge: ${where(hero, { x: hero.x, z: story.crumble }, yaw)}${story.crumbling ? '' : ', still intact'}.`);
-  }
-  if (run.stepName === 'terrace' && story.fires) {
-    lines.push(`Fires: ${story.fires.map((lit, i) => `${i + 1} ${lit ? 'lit, ' + where(hero, SPOTS.fires[i], yaw) : 'out'}`).join('; ')}.`);
   }
   return lines;
 }

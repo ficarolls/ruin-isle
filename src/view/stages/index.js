@@ -13,7 +13,6 @@
 //   lampAt, which only the ending of the meadow in main.js asks for, and shot (run, rig, hero, real, calm): short shots
 //   from the run's beats, written into rig.shot; sea (height) and floor (x, z) for effects over a hole
 import * as meadow from './meadow/index.js';
-import * as temple from './temple/index.js';
 import * as vigil from './vigil/index.js';
 
-export const STAGES = { meadow, temple, vigil };
+export const STAGES = { meadow, vigil };

@@ -26,7 +26,7 @@ async function heroFile() {
 async function stage() {
   const blade = new THREE.Mesh(new THREE.BoxGeometry(.1, 2, .1));
   blade.userData.origin = [0, 0, 0];
-  const run = createRun({ level: 'temple' });
+  const run = createRun({ level: 'vigil' });
   const hero = await makeHero(await heroFile(), blade, (x, z) => levelOf(run).height(x, z), async () => {});
   let skin, hand;
   hero.group.traverse(o => { if (o.isSkinnedMesh) skin = o; else if (o.geometry === blade.geometry) hand = o.parent; });

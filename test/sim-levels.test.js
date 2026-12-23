@@ -107,7 +107,7 @@ test('a checkpoint survives JSON and restores its step; broken values are null',
 
   const broken = [
     null, undefined, false, 3, 'meadow', [], {}, { ...grass, v: 2 },
-    { ...grass, level: 'temple' }, { ...grass, level: 'toString' }, { ...grass, step: 'climb' },
+    { ...grass, level: 'vigil' }, { ...grass, level: 'toString' }, { ...grass, step: 'bridge' },
     ...[-1, 2 ** 32, 1.5, NaN, '19'].map(seed => ({ ...grass, seed })),
     { ...warden, cards: null }, { ...warden, cards: ['wind', 'unknown'] },
     { ...warden, cards: ['heart', 'heart'] }, { ...warden, cards: ['heart'] },
@@ -116,7 +116,7 @@ test('a checkpoint survives JSON and restores its step; broken values are null',
     { ...grass, chests: null }, { ...grass, chests: { small: 'open', big: 'hidden' } },
     { ...warden, chests: { small: 'open', big: 'hidden' } },
     { ...warden, chests: { small: 'shut', big: 'gone' } },
-    { v: 1, level: 'temple', seed: 1, step: 'climb', cards: ['heart'] }
+    { v: 1, level: 'vigil', seed: 1, step: 'bridge', cards: ['heart'] }
   ];
   for (const value of broken) {
     assert.equal(readCheckpoint(value), null);

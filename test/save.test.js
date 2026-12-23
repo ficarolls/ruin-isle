@@ -3,6 +3,7 @@ import test from 'node:test';
 import { SAVE_KEY, RESUME_KEY, readSave, writeSave, commitSave, readResume, writeResume } from '../src/app/save.js';
 import { SETTINGS_KEY, DEFAULTS, readSettings, writeSettings, clean } from '../src/app/settings.js';
 import { checkpoint, createRun } from '../src/sim.js';
+import { createFlow } from '../src/app/flow.js';
 
 function memory() {
   const values = new Map();
@@ -27,9 +28,9 @@ test('the save round-trips and broken values count as none', () => {
 
   storage.setItem(SAVE_KEY, JSON.stringify({ v: 1, ftue: 'seen', checkpoint: { ...saved, seed: -1 } }));
   assert.deepEqual(readSave(storage), { seen: true, checkpoint: null });
-  const temple = checkpoint(createRun({ level: 'temple' }));
+  const vigil = checkpoint(createRun({ level: 'vigil' }));
   for (const raw of ['not JSON', '{"v":2,"ftue":"seen"}', '[]', '{"other":1}', '{"v":1,"ftue":true}', '{"v":1,"ftue":"seen","other":1}',
-    '{"v":1,"n":1}', JSON.stringify({ v: 1, checkpoint: temple }), 'x'.repeat(70 * 1024)]) {
+    '{"v":1,"n":1}', JSON.stringify({ v: 1, checkpoint: vigil }), 'x'.repeat(70 * 1024)]) {
     storage.setItem(SAVE_KEY, raw);
     assert.deepEqual(readSave(storage), empty);
   }
@@ -37,10 +38,14 @@ test('the save round-trips and broken values count as none', () => {
   storage.setItem('ruin-isle.visited', 'yes');
   assert.deepEqual(readSave(storage), { seen: true, checkpoint: null });
 
-  for (const level of ['meadow', 'temple', 'shore', null]) {
+  for (const level of ['meadow', 'vigil', 'shore', null]) {
     writeResume(storage, level);
     assert.equal(readResume(storage), level);
   }
+  assert.equal(writeResume(storage, 'vigil'), true);
+  assert.equal(storage.getItem(RESUME_KEY), 'temple');
+  assert.equal(readResume(storage), 'vigil');
+  assert.equal(createFlow({ seen: true, checkpoint: saved, resume: readResume(storage) }).level, 'vigil');
   storage.setItem(RESUME_KEY, 'bad');
   assert.equal(readResume(storage), null);
 
@@ -61,7 +66,7 @@ test('the save round-trips and broken values count as none', () => {
     assert.deepEqual(readSave(unavailable), empty);
     assert.equal(writeSave(unavailable, { seen: true }), false);
     assert.equal(readResume(unavailable), null);
-    assert.doesNotThrow(() => writeResume(unavailable, 'temple'));
+    assert.doesNotThrow(() => writeResume(unavailable, 'vigil'));
     assert.doesNotThrow(() => writeResume(unavailable, null));
     assert.deepEqual(readSettings(unavailable), DEFAULTS);
     assert.equal(writeSettings(unavailable, settings), false);

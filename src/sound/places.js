@@ -7,17 +7,15 @@ import { PARTS } from './score.js';
 // A name may stand in two places; it stays while the game is in either. `name*` takes every sound starting so.
 // The key is the level id, as `sound.scene(name, { level })` gets it. A new place or sound is one more line.
 export const PLACES = {
-  temple: ['shadow*', 'shade*', 'thunder*', 'crumble', 'door', 'rise', 'broken', 'dark', 'slam', 'sweep', 'sweepTell',
-    'lastTell', 'lastBlow'],
   meadow: ['bushCut', 'swingCut', 'heartDrop', 'heartTake', 'seeker', 'birds', 'splash', 'mirror', 'fed', 'fedEye', 'solved',
     'chest', 'waveClear', 'wake', 'tired', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'tellWarden', 'strikeBlob',
     'strikeRaider', 'strikeTusker', 'strikeWarden', 'hitBlob', 'hitRaider', 'hitWarden', 'cloak'],
   // The Keeper's arsenal (src/arsenal.js).
-  // Its crowd speaks with the temple's shade sounds; its waves end as the meadow's do.
-  // The guardian speaks with the meadow Warden's stone voice; the King keeps the temple Shadow's.
+  // Its crowd speaks with shade sounds; its waves end as the meadow's do.
+  // The guardian speaks with the meadow Warden's stone voice; the King has the Shadow's voice.
   vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear', 'shadow*', 'thunder*', 'door', 'rise',
     'broken', 'slam', 'sweep', 'sweepTell', 'lastTell', 'lastBlow', 'stone', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
-    'glintGuardian', 'glintKing', 'glintLast']
+    'glint*', 'crumble', 'dark']
 };
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')

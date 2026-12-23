@@ -419,8 +419,9 @@ export function createInspector(run) {
       const king = e.type === 'shadow' && run.level === 'vigil';
       const allowed = king ? kingStates : states[e.type];
       const doom = king && e.state === 'move' && doomFrom.includes(past) && events.some(event => event.id === e.id && event.type === 'doom');
+      const risesAfterDuel = king && run.stepName === 'fall' && past === 'kneel' && e.state === 'still';
       after.set(e.id, e.state);
-      if (!allowed || !Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state) && !doom) {
+      if (!allowed || !Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state) && !doom && !risesAfterDuel) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);

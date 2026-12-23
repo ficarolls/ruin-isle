@@ -22,18 +22,6 @@ export function createLessons() {
   }
   reset();
 
-  // The old temple's prologue taught as it went; this goes with it when the vigil becomes the first launch.
-  function templeLesson({ stepName: step, hero, story, enemies, tick }) {
-    if (step === 'climb' && hero.z >= -97 && hero.z <= -91 && !done.has(DONE.jump)) return 'jump';
-    if (!done.has(DONE.move)) return 'move';
-    if (step === 'climb' && stairs && !done.has(DONE.run)) return 'run';
-    if (step === 'fight' && (story.slow || againUntil > tick)) return 'roll';
-    if (step === 'shadow' && againUntil > tick) return 'roll';
-    if (step === 'shadow' && enemies.some(e => e.state === 'kneel' && e.stateTick > KNEELS)) return 'strike';
-    if (step === 'fight' && story.taughtCast !== undefined && !done.has(DONE.strike)) return 'strike';
-    return '';
-  }
-
   return {
     /** A new game forgets what was taught: on the meadow the count starts when the player takes Tavi. */
     newGame: reset,
@@ -71,8 +59,7 @@ export function createLessons() {
     /** The lesson to show now, or ''. */
     want({ state, run, scene, lessons }) {
       let name = '';
-      if (run && state === 'prologue' && run.level === 'temple') name = templeLesson(run);
-      else if (run && state === 'prologue') {
+      if (run && state === 'prologue') {
         // The prologue does not teach: how to walk until the player walks, the sword to one who leaves the King kneeling.
         // The Dawn's own button is its hint (screens.power).
         if (!done.has(DONE.move)) name = 'move';

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFlow, next, screenOf, playable, inPrologue } from '../src/app/flow.js';
 import { checkpoint, createRun } from '../src/sim.js';
+import { LEVELS } from '../src/levels/index.js';
 import { sandAt } from '../src/view/stages/meadow/land.js';
 
 const saved = checkpoint(createRun({ level: 'meadow', step: 'court' }));
@@ -31,14 +32,14 @@ test('first launch goes from the prologue through the water and the shore to the
   const game = drive(make());
   assert.equal(game.flow.state, 'loading');
   assert.equal(screenOf(game.flow), 'loading');
-  assert.deepEqual(game.send('boot'), [{ type: 'load', stage: 'temple' }]);
-  assert.deepEqual(game.send('loaded'), [{ type: 'start', level: 'temple' }, { type: 'resume', level: 'temple' }]);
+  assert.deepEqual(game.send('boot'), [{ type: 'load', stage: 'vigil' }]);
+  assert.deepEqual(game.send('loaded'), [{ type: 'start', level: 'vigil' }, { type: 'resume', level: 'vigil' }]);
   assert.equal(game.flow.state, 'prologue');
   assert.equal(playable(game.flow), true);
   assert.equal(inPrologue(game.flow), true);
   assert.equal(screenOf(game.flow), null);
   assert.deepEqual(game.send('checkpoint', { value: saved }), []);
-  assert.deepEqual(game.send('won', { level: 'temple' }), [
+  assert.deepEqual(game.send('won', { level: 'vigil' }), [
     { type: 'save', seen: true }, { type: 'resume', level: 'shore' }, { type: 'veil', on: true }, { type: 'load', stage: 'meadow' }
   ]);
   assert.equal(game.flow.state, 'water');
@@ -69,7 +70,7 @@ test('first launch goes from the prologue through the water and the shore to the
   assert.deepEqual(game.send('again'), [{ type: 'start', level: 'meadow', from: 'shore' }, { type: 'resume', level: 'meadow' }]);
   // The speed page starts its parts by lab-start: in the loaded place at once, in another one after loading it.
   const bench = boot({ seen: false });
-  assert.deepEqual(bench.send('lab-start', { part: { level: 'temple', step: 'fight', seed: 7 } }), [{ type: 'start', level: 'temple', step: 'fight', seed: 7 }]);
+  assert.deepEqual(bench.send('lab-start', { part: { level: 'vigil', step: 'horde', seed: 7 } }), [{ type: 'start', level: 'vigil', step: 'horde', seed: 7 }]);
   assert.equal(bench.flow.state, 'prologue');
   assert.deepEqual(bench.send('lab-start', { part: { level: 'meadow', from: 'shore', seed: 7 } }), [{ type: 'load', stage: 'meadow' }]);
   assert.equal(bench.flow.state, 'loading');
@@ -96,14 +97,14 @@ test('second launch opens the menu and continue restores the checkpoint', () => 
   assert.equal(game.flow.back, 'menu');
   assert.deepEqual(game.send('confirm-no'), [{ type: 'focus', state: 'menu' }]);
   game.send('menu', { choice: 'new' });
-  assert.deepEqual(game.send('confirm-yes'), [{ type: 'save', checkpoint: null }, { type: 'resume', level: 'temple' }, { type: 'load', stage: 'temple' }]);
+  assert.deepEqual(game.send('confirm-yes'), [{ type: 'save', checkpoint: null }, { type: 'resume', level: 'vigil' }, { type: 'load', stage: 'vigil' }]);
   assert.equal(game.flow.state, 'loading');
-  assert.equal(game.flow.level, 'temple');
+  assert.equal(game.flow.level, 'vigil');
   assert.equal(game.flow.checkpoint, false);
   assert.equal(game.flow.seen, true);
   game.send('load-failed');
   assert.equal(game.flow.water.failed, true);
-  assert.deepEqual(game.send('retry'), [{ type: 'load', stage: 'temple' }]);
+  assert.deepEqual(game.send('retry'), [{ type: 'load', stage: 'vigil' }]);
   assert.equal(game.flow.water.failed, false);
   game.send('loaded');
   assert.equal(game.flow.state, 'prologue');
@@ -130,8 +131,8 @@ test('second launch opens the menu and continue restores the checkpoint', () => 
 });
 
 test('skip works from every step of the prologue and from its pause and settings', () => {
-  for (const events of [[], ['pause'], ['pause', 'settings']]) {
-    const game = boot();
+  for (const step of LEVELS.vigil.steps) for (const events of [[], ['pause'], ['pause', 'settings']]) {
+    const game = boot({ at: { level: 'vigil', step } });
     for (const event of events) {
       if (event === 'settings') game.send('pause-menu', { choice: event });
       else game.send(event);
@@ -191,7 +192,7 @@ test('pause and settings return to the place they came from', () => {
 });
 
 test('a lost graphics context reloads into the checkpoint', () => {
-  for (const [options, level] of [[{}, 'temple'], [{ seen: true, resume: 'temple' }, 'temple'],
+  for (const [options, level] of [[{}, 'vigil'], [{ seen: true, resume: 'vigil' }, 'vigil'],
     [{ seen: true, checkpoint: saved, resume: 'meadow' }, 'meadow'], [{ seen: true, checkpoint: saved }, null]]) {
     const loading = drive(make(options));
     loading.send('boot');
@@ -200,7 +201,7 @@ test('a lost graphics context reloads into the checkpoint', () => {
   const restart = boot({ seen: true, checkpoint: saved });
   restart.send('menu', { choice: 'new' });
   restart.send('confirm-yes');
-  assert.deepEqual(restart.send('lost'), [{ type: 'resume', level: 'temple' }, { type: 'reload' }]);
+  assert.deepEqual(restart.send('lost'), [{ type: 'resume', level: 'vigil' }, { type: 'reload' }]);
   const game = boot({ seen: true, checkpoint: saved });
   game.send('menu', { choice: 'continue' });
   assert.deepEqual(game.send('lost'), [{ type: 'resume', level: 'meadow' }, { type: 'reload' }]);
@@ -210,24 +211,24 @@ test('a lost graphics context reloads into the checkpoint', () => {
   assert.deepEqual(resumed.send('loaded'), [{ type: 'start', level: 'meadow', checkpoint: true }, { type: 'resume', level: 'meadow' }]);
   assert.equal(resumed.flow.state, 'playing');
   const intro = boot();
-  assert.deepEqual(intro.send('lost'), [{ type: 'resume', level: 'temple' }, { type: 'reload' }]);
-  const temple = drive(make({ seen: true, resume: 'temple' }));
-  assert.deepEqual(temple.send('boot'), [{ type: 'load', stage: 'temple' }]);
-  assert.deepEqual(temple.send('loaded'), [{ type: 'start', level: 'temple' }, { type: 'resume', level: 'temple' }]);
-  assert.equal(temple.flow.state, 'prologue');
+  assert.deepEqual(intro.send('lost'), [{ type: 'resume', level: 'vigil' }, { type: 'reload' }]);
+  const vigil = drive(make({ seen: true, resume: 'vigil' }));
+  assert.deepEqual(vigil.send('boot'), [{ type: 'load', stage: 'vigil' }]);
+  assert.deepEqual(vigil.send('loaded'), [{ type: 'start', level: 'vigil' }, { type: 'resume', level: 'vigil' }]);
+  assert.equal(vigil.flow.state, 'prologue');
   const nested = boot();
   nested.send('pause');
   nested.send('pause-menu', { choice: 'settings' });
-  assert.deepEqual(nested.send('lost'), [{ type: 'resume', level: 'temple' }, { type: 'reload' }]);
+  assert.deepEqual(nested.send('lost'), [{ type: 'resume', level: 'vigil' }, { type: 'reload' }]);
   const menu = boot({ seen: true });
   assert.deepEqual(menu.send('lost'), [{ type: 'resume', level: null }, { type: 'reload' }]);
-  const at = drive(make({ at: { level: 'temple', step: 'climb' }, seen: true, checkpoint: saved, resume: 'meadow' }));
-  assert.deepEqual(at.send('boot'), [{ type: 'load', stage: 'temple' }]);
-  assert.deepEqual(at.send('loaded'), [{ type: 'start', level: 'temple', step: 'climb' }]);
+  const at = drive(make({ at: { level: 'vigil', step: 'bridge' }, seen: true, checkpoint: saved, resume: 'meadow' }));
+  assert.deepEqual(at.send('boot'), [{ type: 'load', stage: 'vigil' }]);
+  assert.deepEqual(at.send('loaded'), [{ type: 'start', level: 'vigil', step: 'bridge' }]);
   assert.equal(at.flow.state, 'prologue');
   // Behind the water on the way to the shore, a reload goes on to the shore.
   const fall = boot();
-  fall.send('won', { level: 'temple' });
+  fall.send('won', { level: 'vigil' });
   assert.deepEqual(fall.send('lost'), [{ type: 'resume', level: 'shore' }, { type: 'reload' }]);
   const shore = drive(make({ seen: true, resume: 'shore' }));
   assert.deepEqual(shore.send('boot'), [{ type: 'load', stage: 'meadow' }]);
