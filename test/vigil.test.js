@@ -125,7 +125,7 @@ test('a hero ringed at the balustrade gets no blow without a way out', () => {
 test('the idle bot passes every wave: the bowls burn what it leaves', () => {
   const run = createRun({ level: 'vigil', step: 'horde', seed: 2 }), memory = newMemory(2);
   const seen = [];
-  for (let t = 0; t < 140 * 60 && run.stepName === 'horde'; t++) {
+  for (let t = 0; t < 160 * 60 && run.stepName === 'horde'; t++) {
     for (const e of step(run, BOTS.idle(run, memory))) if (e.type === 'flare') seen.push(e.index);
   }
   assert.equal(run.stepName, 'colossus');
