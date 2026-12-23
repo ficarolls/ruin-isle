@@ -654,6 +654,9 @@ def check_ftue(browser, url, out):
     page.wait_for_function("__states.at(-1) === 'menu'")
     assert page.evaluate('() => __states') == ['loading', 'menu']
     assert page.locator('#menu [data-on]').inner_text() == 'Continue'
+    # The menu takes presses 350 ms of game time after it opens; the meadow's first pictures after a reload can hold the
+    # clock: let 30 pictures pass first.
+    page.evaluate('() => new Promise(done => { let n = 0; const next = () => ++n > 30 ? done() : requestAnimationFrame(next); requestAnimationFrame(next); })')
     page.keyboard.press('Enter')
     wait_state(page, 'playing', timeout=3000)
     before = page.evaluate('() => __game.hero')
@@ -883,6 +886,15 @@ def check_lost(browser, url, out):
     page.wait_for_timeout(1000)
     page.problems = [problem for problem in page.problems if 'WebGL: CONTEXT_LOST_WEBGL' not in problem]
     done(page, 'lost', state=page.evaluate('() => __game.state'), step='puzzle', reloads=len(navigations))
+
+
+POWER_PRESS = {
+    # A real press of the power on each device: the F key, RB (standard button 5), the Dawn thumb.
+    'keys': lambda page: page.keyboard.press('KeyF'),
+    'pad': lambda page: page.evaluate('() => { __pad.buttons[5] = { pressed: true, value: 1 }; }'),
+    'touch': None,
+}
+POWER_CAP = {'keys': 'F', 'pad': 'RB'}
 
 
 def check_power(browser, url, out):
