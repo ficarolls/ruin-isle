@@ -70,11 +70,11 @@ vec2 q = vAt.xz - vec2(${TERRACE.x.toFixed(1)}, ${TERRACE.z.toFixed(1)});
 float r = length(q), a = atan(q.y, q.x), ring = floor(r / 1.5), slab = floor(a / 6.2832 * (8. + ring * 6.));
 float k = fract(sin(dot(vec2(ring, slab), vec2(12.9898, 78.233))) * 43758.5453);
 float joint = step(.94, fract(r / 1.5)) + step(.96, fract(a / 6.2832 * (8. + ring * 6.)));
-vec3 c = vec3(.80, .71, .58) * (.86 + .16 * k) * (1. - .22 * min(1., joint));
+vec3 c = vec3(.60, .53, .44) * (.86 + .16 * k) * (1. - .22 * min(1., joint));
 // The sun at the centre: a disc and rays of gold set in the stone.
 float sun = smoothstep(1.25, 1.15, r) * (1. - smoothstep(.9, .8, r)) + step(r, .5) + step(1.4, r) * step(r, 3.2) * step(.82, abs(cos(a * 6.)));
 diffuseColor.rgb = mix(c, vec3(.74, .50, .20), clamp(sun, 0., 1.) * .7);` });
-    const stone = toon({ key: 'terrace-stone', albedo: 'diffuseColor.rgb = vec3(.82, .73, .60) * (.88 + .14 * vnoise(vAt.xz * 2. + vAt.y * 1.3));' });
+    const stone = toon({ key: 'terrace-stone', albedo: 'diffuseColor.rgb = vec3(.62, .55, .46) * (.88 + .14 * vnoise(vAt.xz * 2. + vAt.y * 1.3));' });
     const floor = new THREE.Mesh(new THREE.CylinderGeometry(TERRACE.r, TERRACE.r - .6, 1.2, 64).translate(0, -.6, 0), floorStone);
     const step = new THREE.Mesh(new THREE.CylinderGeometry(TERRACE.r + .9, TERRACE.r + .7, .5, 64).translate(0, -1.0, 0), stone);
     const rail = new THREE.Mesh(new THREE.TorusGeometry(TERRACE.r + .35, .2, 6, 64).rotateX(Math.PI / 2).translate(0, 1.1, 0), stone);
