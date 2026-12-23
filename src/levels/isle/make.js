@@ -43,6 +43,7 @@ const none = () => [];
  *   closed                    boxes of black wall at every height it adds itself (a ready part's own closed edge)
  *   fixed, moving(t), movingAt(t)   platforms: `{ id, x0, x1, z0, z1, top, low }`
  *   warm                      warm air: `[{ x, z, r, top, rise }]`
+ *   steep(x, z)               a slope over 45° there: `{ gx, gz, slope }` (the way down), on which the hero slides
  *   anchor                    `{ x, z, y, fx, fz }`: where one stands again in it; anchors: all of them, for passing
  *   from                      named starts of the lab: `{ tower: { x, z, y, fx, fz } }`, in this part
  *   toys                      its things that break, burn and fall, with its road (src/toys.js)
@@ -288,6 +289,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     // Warm air: the parts' own, and what a part's story adds (the meadow's lit bowl).
     warm: run => { const more = run ? ready.flatMap(p => p.warmOf?.(run) ?? []) : []; return more.length ? [...WARM, ...more] : WARM; },
     closedGap,
+    // Slopes too steep to stand on (over 45°): the part under (x, z) gives the way down, or null.
+    steep: (x, z) => BY[partAt(x, z)]?.steep?.(x, z) ?? null,
     anchor: part => ANCHORS[part],
     anchors: part => ANCHOR_LISTS[part] ?? [],
     contact: (run, shape, events) => scriptOf(run)?.contact?.(run, shape, events),

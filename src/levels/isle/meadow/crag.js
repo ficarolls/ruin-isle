@@ -116,3 +116,24 @@ export function rampGap(x, z) {
   for (const r of RAMPS) best = Math.min(best, along(r.points, x, z).gap);
   return best;
 }
+
+// ---------------------------------------------------------------- what the rock gives the rest of the meadow
+// The rock of the isle-crag lane will be wider and lower, leaning; it fills in these, and nothing else needs to change.
+/** Where the ledge from the court's breach meets the rock: its west end. */
+export const LEDGE_WEST = -26;
+/** Where grass grows on the rock (its shelves), 0..1, or null to let the meadow decide from height and slope. */
+export const shelves = null;
+const STEEP = { probe: .25, most: .6 };
+/**
+ * The rock's slope under (x, z) where it is steeper than 45° but still a slope (not a sheer wall): the way down as
+ * { gx, gz } (a unit vector) and its steepness (rise over run). Null on flat rock, on a wall's foot, off the rock.
+ */
+export function cragSteep(x, z) {
+  if (!nearCrag(x, z)) return null;
+  const p = STEEP.probe, c = crag(x, z), e = crag(x + p, z), w = crag(x - p, z), n = crag(x, z - p), s = crag(x, z + p);
+  if ([c, e, w, n, s].some(v => v === null)) return null;
+  // A jump of more than STEEP.most metres between probes is a wall, not a slope: walls stop, they do not slide.
+  if ([e, w, n, s].some(v => Math.abs(v - c) > STEEP.most)) return null;
+  const gx = (e - w) / (2 * p), gz = (s - n) / (2 * p), slope = Math.hypot(gx, gz);
+  return slope > 1 ? { gx: -gx / slope, gz: -gz / slope, slope } : null;
+}

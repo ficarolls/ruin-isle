@@ -718,6 +718,21 @@ function fallHarm(run, height, events) {
   harm(run, hero, { amount, way: 'fall', source: null, forced: true, ...position(hero) }, events);
 }
 
+/**
+ * On a slope over 45° (a part's `steep`) the hero slides down it, slower the gentler it is, never faster than he walks:
+ * he can still jump off it and open the cloak. Only on the land itself, not on a platform.
+ */
+export const SLIDE = { least: 2.4, most: 5, per: 1.6 };
+function slideDown(run, level, under) {
+  const { hero, tuning } = run;
+  if (!level.steep || under.id !== 0 || hero.state === 'dash') return;
+  const s = level.steep(hero.x, hero.z);
+  if (!s) return;
+  const speed = Math.min(SLIDE.most, SLIDE.least + (s.slope - 1) * SLIDE.per) * DT;
+  groundOf(run).slide(hero, s.gx * speed, s.gz * speed, tuning.hero.radius, run.gates, run.solids);
+  hero.sliding = run.tick;
+}
+
 /** The hero's height on the isle: supports of every height, swept landings, the cloak, the sea. Returns a landing. */
 function isleVertical(run, at) {
   const { hero, tuning } = run, level = levelOf(run), g = gravity(tuning.jump) / DT / DT;
@@ -726,6 +741,7 @@ function isleVertical(run, at) {
   if (!hero.air && !hero.vy) {
     if (under && hero.y - under.y <= STEP_UP + 1e-9) {
       Object.assign(hero, { y: under.y, on: under.id, top: under.y });
+      slideDown(run, level, under);
       return false;
     }
     // Walked over an edge: the fall begins here.

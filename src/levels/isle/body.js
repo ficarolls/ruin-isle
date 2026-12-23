@@ -19,6 +19,8 @@ export function body(x, z) {
   if (z > -8 || z < -480 || x < -260 || x > 260) return null;
   // Nothing of the body comes near the meadow itself: its arms keep an inlet of 25 to 40 m from it.
   if (z > -150 && x > -84 && x < 52) return null;
+  // Nor near its rock: the crag may reach 140 m west and into the sea south-west of it.
+  if (z > -76 && x > -150 && x <= -84) return null;
   // Land: the plateau, the forest, the foothills, a northern rim round the bay; its coast ragged.
   // The coast wanders: every shape below is read through a slow warp, so no rim is a circle.
   const wx = x + (fbm(x * .006 + 7, z * .006) - .5) * 90, wz = z + (fbm(x * .006, z * .006 + 4) - .5) * 90;
@@ -32,7 +34,8 @@ export function body(x, z) {
   // Two arms embrace the meadow (map.png): foothills in the east down to z -20, forest land behind the crag in the
   // west down to z -60. Low and green-grey; one sees them over narrow inlets, and reaches them only by the cloak.
   const east = Math.max(blob(wx, wz, 112, -110, 62, 58), blob(wx, wz, 118, -48, 56, 44), blob(wx, wz, 150, -150, 60, 50));
-  const west = Math.max(blob(wx, wz, -138, -128, 56, 56), blob(wx, wz, -128, -78, 44, 34), blob(wx, wz, -160, -168, 50, 46));
+  // The west arm steps back west and north of the meadow's rock, which grows west and south-west into the sea.
+  const west = Math.max(blob(wx, wz, -150, -132, 52, 50), blob(wx, wz, -158, -100, 36, 28), blob(wx, wz, -168, -168, 48, 44));
   let land = Math.max(plateau, forest, hills, north, necks, east, west) + rag;
   // The bay of the shore, cut into the north: its water reaches in between the forest and the foothills.
   const bay = Math.max(blob(wx, wz, 0, -380, 110, 56), blob(wx, wz, -40, -350, 38, 26) * .8);

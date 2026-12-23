@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, fbm, noise, smoothstep } from '../../../../../geometry.js';
 import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, hole, land, onSecretStone, COLLIDERS, PLACES, walk, raycast } from '../../../../../levels/isle/meadow/old.js';
 import { land as rulesLand, surface, trail } from '../../../../../levels/isle/meadow/land.js';
-import { crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
+import { crag, nearCrag, shelves } from '../../../../../levels/isle/meadow/crag.js';
 /** The crag's own top where it stands (its meshes draw it), else nothing. */
 const cragTop = (x, z) => nearCrag(x, z) ? crag(x, z) : null;
 import { NOISE, world } from '../../../../light.js';
@@ -22,7 +22,8 @@ export const sandAt = (x, z) => smoothstep(1.25, .85, height(x, z)) * smoothstep
 export const surfaceAt = (x, z) => z <= 3 || onSecretStone(x, z) ? 'stone' : sandAt(x, z) ? 'sand' : 'grass';
 
 // Sides in whole strips of 22 m: the ground is drawn in strips (grass.js).
-export const AREA = { x0: -110, z0: -168, w: 176, d: 308 };
+// West to -154: the rock of the isle-crag lane grows to x -140. Sizes in whole 22 m tiles.
+export const AREA = { x0: -154, z0: -168, w: 220, d: 308 };
 export const STEP = .5;
 export async function makeWorldTexture(breathe) {
   const w = AREA.w / STEP, h = AREA.d / STEP, data = new Uint16Array(w * h * 4);
@@ -47,6 +48,8 @@ export async function makeWorldTexture(breathe) {
       const shore = old < 3 ? old : Math.min(3, 1.2 - y);
       const court = Math.hypot(x - COURT.x, z - COURT.z);
       let grass = old < 3 ? smoothstep(.4, -1.6, old) : smoothstep(1.4, 2.4, y) * smoothstep(1.3, .55, slope) * (on !== null ? .9 : smoothstep(40, 30, y));
+      // The rock may say where its shelves carry grass (crag.js `shelves`); else height and slope decide.
+      if (shelves && nearCrag(x, z)) grass *= shelves(x, z);
       grass *= smoothstep(.85, 1.9, path + (noise(x * .9, z * .9) - .5) * .9) * .9 + .1 * smoothstep(.5, 1.1, path);
       // Between the stones of the ruin only tufts find room.
       if (z < 1.2 && z > -52) grass *= smoothstep(14.2, 15.4, court) * (Math.abs(x) < 5.8 && z > -12 ? 0 : 1) * (Math.abs(x) < 4.4 && z < -35 ? .12 : 1);

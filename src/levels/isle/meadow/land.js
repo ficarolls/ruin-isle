@@ -6,17 +6,19 @@
 import { box, circle, clamp, fbm, mix, noise, smoothstep } from '../../../geometry.js';
 import { STEP_UP } from '../../../space.js';
 import * as old from './old.js';
-import { BOWL, CRAG, HIGH, crag, nearCrag, rampGap } from './crag.js';
+import { BOWL, CRAG, HIGH, LEDGE_WEST, crag, nearCrag, rampGap } from './crag.js';
 
 export const { SEA, FLOOR, COURT, PLACES, PATH, STONES, TOWER, TOWER_WAY, SECRET_CHESTS, pathDistance } = old;
 
 /** The box this part owns (make.js): from the shore in the south to the Hearth's passage in the north. */
-export const BOUNDS = { x0: -95, x1: 66, z0: -158, z1: 160 };
+// West to -140: room for the rock of the isle-crag lane, wider and lower into the sea west and south-west.
+export const BOUNDS = { x0: -140, x1: 66, z0: -158, z1: 160 };
 
 // ---------------------------------------------------------------- the crag (crag.js), its ledge
-export { BOWL, CLEFT, CRAG, FALL, GOAT_PATH, GROTTO, POOL, RAMPS, RESTS, STACKS, nearCrag } from './crag.js';
+export { BOWL, CLEFT, CRAG, FALL, GOAT_PATH, GROTTO, POOL, RAMPS, RESTS, STACKS, cragSteep, nearCrag, shelves } from './crag.js';
 // The ledge from the court's west wall to the crag's low stack, at the court's floor.
-export const LEDGE = { x0: -26, x1: -12.6, z0: -24.4, z1: -21.6 };
+// From the rock (crag.js LEDGE_WEST) to the court's breach.
+export const LEDGE = { x0: LEDGE_WEST, x1: -12.6, z0: -24.4, z1: -21.6 };
 
 // ---------------------------------------------------------------- the gorge
 // North of the court's far gate a ridge of rock runs 100 m to the Hearth; the gorge cuts through it. Its floor climbs

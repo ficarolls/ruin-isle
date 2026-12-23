@@ -239,3 +239,21 @@ test('the meadow\'s four chests: the ruin\'s small one and three secrets, each i
     assert.ok(events.some(e => e.type === 'offer'), `${chest.name} offers`);
   }
 });
+
+test('the rock\'s slopes over 45° slide the hero down slowly; walls and flat tops do not', async () => {
+  const { cragSteep, STACKS } = await import('../src/levels/isle/meadow/crag.js');
+  for (const s of STACKS) assert.equal(cragSteep(s.x, s.z), null, `${s.name} top is flat`);
+  const run = createRun({ level: 'isle', seed: 2 });
+  const old = isle.steep;
+  try {
+    // A slope everywhere, east is down: he slides east, slower than a walk, and can jump off it.
+    isle.steep = () => ({ gx: 1, gz: 0, slope: 1.5 });
+    const x0 = run.hero.x;
+    for (let i = 0; i < 60; i++) step(run, {});
+    const moved = run.hero.x - x0;
+    assert.ok(moved > 1.5 && moved < 5.5, `slid ${moved.toFixed(2)} m in 1 s`);
+    step(run, { jump: true });
+    for (let i = 0; i < 3; i++) step(run, { jumpHeld: true });
+    assert.ok(run.hero.air > 0, 'he jumps off a slope');
+  } finally { isle.steep = old; }
+});
