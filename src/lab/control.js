@@ -224,6 +224,20 @@ export function createLab(game) {
       run.enemies = [];
       run.marks = [];
       for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+      if (kind === 'bowl') {
+        // On the crag's top by the cold bowl, the Watcher awake: the fire takes on the next tick (Flick's words done).
+        const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+        place(run, { at: { x: bowl.x, z: bowl.z }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+        Object.assign(run.story, { bowl: 'hush', bowlTick: 1e6 });
+        // Flick is found: the shore's scene is behind (story.js `found`), so the bowl takes his fire.
+        if (run.tale) run.tale.phase = 'isle';
+        run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
       place(run, { at: { x: 0, z: kind === 'watcher' ? -16 : -14 }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
       if (kind === 'watcher') {
         run.stepName = 'watcher';

@@ -9,13 +9,14 @@ import { toon } from './light.js';
 // As src/lab/cast.js: the Watcher's eyes and seams glow violet while he is sick, his eyes gold once he wakes; the
 // Tusker's violet eyes glow.
 const GLOW_DARK = {
-  head: 'varying float vEyes; varying float vSeams; uniform float uSick;\n',
+  head: 'varying float vEyes; varying float vSeams; uniform float uSick; uniform float uFight;\n',
   vertexHead: 'attribute float _eyes; attribute float _seams;\n',
   vertex: 'vEyes = _eyes; vSeams = _seams;\n',
   albedo: `
 float dark = 1. - smoothstep(.1, .2, dot(diffuseColor.rgb, vec3(.3, .59, .11)));
 vec3 violet = vec3(.75, .32, 1.6), gold = vec3(2.2, 1.45, .45);
-glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * .9);
+// In his fight the sickness burns twice as strong: he comes forward out of the ruin's stone.
+glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * .9) * (1. + uFight);
 `
 };
 const GLOW_VIOLET = { albedo: `
@@ -40,7 +41,7 @@ export const FOES = {
 
 /** One foe's picture: `{ group, materials, uniforms, update(e, dt, t, run), reset }` as view/foes.js wants it. */
 export function makeModelFoe(name, gltf) {
-  const info = FOES[name], uniforms = { uBurn: { value: 0 }, uGone: { value: 0 }, uSick: { value: 1 } };
+  const info = FOES[name], uniforms = { uBurn: { value: 0 }, uGone: { value: 0 }, uSick: { value: 1 }, uFight: { value: 0 } };
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group(), materials = [];
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -57,6 +58,13 @@ export function makeModelFoe(name, gltf) {
   for (const o of props) o.visible = false;
   const column = props.find(o => o.name === 'WatcherColumn');
   model.rotation.y = -Math.PI / 2;                       // the model looks down +X, the game down +Z
+  // A guardian in his fight throws a faint violet light on the floor round him.
+  const pool = info.guardian ? new THREE.Mesh(new THREE.CircleGeometry(info.tall * .75, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec2 vP; uniform float uFight, uSick; void main() { float d = length(vP) / ${(5.4 * .75).toFixed(2)}; gl_FragColor = vec4(vec3(.32, .12, .62) * (1. - smoothstep(.2, 1., d)) * uFight * uSick * .55, 1.); }`
+  })) : null;
+  if (pool) { pool.position.y = .06; pool.renderOrder = 2; group.add(pool); }
   spin.add(model);
   spin.scale.setScalar(info.tall);
   group.add(spin);
@@ -85,6 +93,7 @@ export function makeModelFoe(name, gltf) {
       const clip = info.moves[e.move], meta = blows[clip] ?? { hit: .55, end: .85 };
       if (column) column.visible = !!e.club;
       uniforms.uSick.value = e.state === 'awake' ? Math.max(0, uniforms.uSick.value - dt * .5) : 1;
+      uniforms.uFight.value = e.state === 'sleep' || e.state === 'awake' ? Math.max(0, uniforms.uFight.value - dt) : Math.min(1, uniforms.uFight.value + dt * .8);
       switch (e.state) {
         case 'tell': {
           // Wind-up to contact on the strike's tick: the guardian's first hit, or the plain foe's mark.

@@ -85,6 +85,28 @@ void main() {
   return { storm, moon, uniforms };
 }
 
+/**
+ * The bridge of light from the shore's bay to the temple: four spans, one standing for each fire lit (world.md).
+ * Each rises out of the clouds as its fire takes. Gold is sacred fire: it is the only gold on the horizon.
+ */
+function makeBridge(toon) {
+  const spans = [], from = { x: BAY.x, z: BAY.z - 30, y: 26 }, to = { x: PEAK.x, z: PEAK.z + 60, y: 70 };
+  const material = toon({ key: 'bridge-light', ash: false, albedo: 'diffuseColor.rgb = vec3(.9, .7, .35); glow = vec3(2.4, 1.6, .55) * (.85 + .15 * sin(uTime * 1.3 + vAt.z * .05));' });
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4, b = (i + 1) / 4, len = Math.hypot(to.x - from.x, to.z - from.z) / 4;
+    const g = new THREE.TorusGeometry(len / 2, 1.6, 6, 24, Math.PI).scale(1, .55, 1).rotateY(Math.PI / 2);
+    const deck = new THREE.BoxGeometry(5, 1.2, len).translate(0, 0, 0);
+    const span = new THREE.Group();
+    const arch = new THREE.Mesh(g, material), top = new THREE.Mesh(deck, material);
+    top.position.y = len * .275;
+    span.add(arch, top);
+    span.position.set(from.x + (to.x - from.x) * (a + b) / 2, from.y + (to.y - from.y) * (a + b) / 2, from.z + (to.z - from.z) * (a + b) / 2);
+    span.visible = false;
+    spans.push({ span, grown: 0 });
+  }
+  return spans;
+}
+
 export const summitView = {
   name: 'summit',
   shapes: () => [{ role: 'far', geometry: templePeak(PEAK.x, PEAK.z, K.peak) }],
@@ -113,13 +135,25 @@ void main() {
     group.add(smoke);
     const storm = makeStorm(shared);
     group.add(storm.storm, storm.moon);
+    const bridge = makeBridge(toon);
+    for (const { span } of bridge) group.add(span);
     return {
       group,
-      update(run, { camera }) {
+      // What is lit at a start is lit already: its spans stand.
+      reset(run) { const lit = run.lit?.length ?? 0; bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.span.visible = i < lit; b.span.scale.set(1, b.grown, 1); }); },
+      update(run, { camera, dt: frameDt }) {
         // The moon and the smoke turn to face the eye; the storm calms as the fires are lit (the last one ends it).
         storm.moon.lookAt(camera.position);
         smoke.rotation.y = Math.atan2(camera.position.x - smoke.position.x, camera.position.z - smoke.position.z);
         storm.uniforms.uCalm.value = run.tale?.over ? 1 : 0;
+        // A span for each fire: it rises out of the clouds over 8 s, the sky's own time to turn.
+        const lit = run.lit?.length ?? 0;
+        bridge.forEach((b, i) => {
+          const want = i < lit ? 1 : 0;
+          b.grown = Math.max(0, Math.min(1, b.grown + Math.sign(want - b.grown) * (frameDt ?? .016) / 8));
+          b.span.visible = b.grown > .001;
+          b.span.scale.set(1, b.grown, 1);
+        });
       }
     };
   }

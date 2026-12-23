@@ -8,12 +8,12 @@
 // (docs/testing.md): `skilled` should win 45-70 % of fights, `careful` all, `masher` 1 in 20 at most.
 
 /** All his wind-ups times this: the one number to tune him by (see test/isle-meadow-fight.test.js and fights). */
-export const WIND = 1.1;
+export const WIND = 1.15;
 const at = n => Math.round(n * WIND);
 
 // Plain data: the engine registers it (make.js `bindIsle`), so this file needs nothing of the rules.
 export const WATCHER = {
-  name: 'watcher', hp: 1350, radius: 1.3, speed: 2.4, tall: 5.4, tire: 3, rest: 80, shift: 130, recover: 28,
+  name: 'watcher', hp: 1560, radius: 1.3, speed: 2.4, tall: 5.4, tire: 3, rest: 115, shift: 130, recover: 28,
   armor: .15, vulnerable: 1.35, leash: 16,
   parts: [
     { below: 1, moves: ['fist', 'sweep', 'stones'] },
@@ -26,7 +26,8 @@ export const WATCHER = {
     sweep: { near: 0, far: 3.6, glint: 'violet', hits: [{ at: at(44), shape: { kind: 'circle', r: 3.65, low: true } }] },
     stones: { near: 2.6, far: 10, glint: 'white', hits: [48, 66, 84].map(n => ({ at: at(n), shape: { kind: 'circle', r: 1.15, on: 'hero' } })) },
     // The column as a club: a long line to the side he swings, white, so a counter can meet it.
-    club: { near: 2, far: 7.2, glint: 'white', open: 36, hits: [{ at: at(46), shape: { kind: 'line', length: 7.5, width: 1.3 } }] },
+    // A club blow leads into the smash when it misses: one more link in the second part.
+    club: { near: 2, far: 7.2, glint: 'white', open: 36, then: ['smash'], hits: [{ at: at(46), shape: { kind: 'line', length: 7.5, width: 1.3 } }] },
     // Down with it overhead: violet, it shakes the ground round where it falls.
     smash: { near: 0, far: 5.5, glint: 'violet', open: 50, hits: [{ at: at(54), shape: { kind: 'circle', r: 2.6, ahead: 3.6 } }] },
     charge: { near: 2.4, far: 11, glint: 'violet', open: 60, step: 6, weight: 2, hits: [{ at: at(42), shape: { kind: 'line', length: 8, width: 1.4 } }] },

@@ -1,5 +1,5 @@
 // The meadow as a part of the isle (see make.js for what a part gives): its land, edges, anchors, warm air and things.
-import { BOUNDS, EDGES, SPOTS, WADE, land } from './land.js';
+import { BOUNDS, BOWL_WARM, EDGES, SPOTS, WADE, land } from './land.js';
 import { body } from '../body.js';
 
 /** The isle's two arms round the meadow (body.js) are the meadow's land too: one reaches them by the cloak. */
@@ -18,8 +18,8 @@ export const meadow = {
   bounds: BOUNDS,
   reach: { x0: -260, x1: 260, z0: -162, z1: 130 },
   land: withArms, edges: EDGES,
-  // The bowl's warm air blows once its fire is lit (script.js gives it then).
-  warm: [],
+  // The bowl's warm air blows once its fire is lit.
+  warm: [], warmOf: run => run.lit?.includes('meadow') ? [BOWL_WARM] : [],
   anchor: SPOTS.start,
   anchors: [SPOTS.start, SPOTS.court, SPOTS.ledge, SPOTS.top, SPOTS.gorge],
   from: { shore: SPOTS.shore, court: SPOTS.court, ledge: SPOTS.ledge, top: SPOTS.top, gorge: SPOTS.gorge },

@@ -36,7 +36,8 @@ const stuck = {
 const morning = {
   ...meadow,
   sun: [-.70, .34, -.62],
-  airDensity: [.0046, 1.25, .92, 1]
+  // The air clears with the sun: the whole isle is seen for the first time.
+  airDensity: [.0036, 1.7, .72, 1]
 };
 
 export const HOURS = [stuck, morning, morning, morning, morning, morning];

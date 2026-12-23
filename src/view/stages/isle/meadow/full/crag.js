@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALL, POOL, RAMPS, STACKS, crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, BREACH } from '../../../../../levels/isle/meadow/land.js';
 import { AIR, ASH, NOISE } from '../../../../light.js';
 import { air } from '../../../../mood.js';
 
@@ -138,4 +139,113 @@ void main() {
   pool.renderOrder = 2;
   group.add(fall, pool);
   return { group };
+}
+
+/**
+ * The court's west wall where the breach will be: a wall of old blocks, 4 m high, that the Watcher throws down in
+ * the last part of his fight. It falls outwards over the cliff, breaks and goes down into the sea in a cloud of dust,
+ * and behind it the cold dawn, the sea and the crag stand in the gap.
+ */
+export function makeBreachWall(stoneMaterial, effects, rig) {
+  const group = new THREE.Group(), pivot = new THREE.Group();
+  const B = BREACH, blocks = [];
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 4; i++) {
+    const w = (B.z1 - B.z0) / 4, h = 1.05;
+    const g = new THREE.BoxGeometry(2.6, h * .96, w * .94);
+    const m = new THREE.Mesh(g, stoneMaterial);
+    m.position.set((Math.sin(row * 7 + i) * .12), row * h + h / 2, B.z0 - (B.z0 + B.z1) / 2 + w * (i + .5) + (row % 2 ? w * .25 : 0) % w);
+    m.rotation.y = Math.sin(row * 3.1 + i * 1.7) * .04;
+    m.castShadow = m.receiveShadow = true;
+    pivot.add(m);
+    blocks.push(m);
+  }
+  // It turns about its outer foot, on the cliff's side.
+  pivot.position.set(-1.3, 0, 0);
+  for (const m of blocks) m.position.x += 1.3;
+  group.add(pivot);
+  group.position.set((B.x0 + B.x1) / 2 - .2, 1.6, (B.z0 + B.z1) / 2);
+  let fallen = null;
+  return {
+    group,
+    reset(run) {
+      fallen = null;
+      const open = run.gates?.breach === 'open';
+      group.visible = !open;
+      pivot.rotation.z = 0; pivot.position.y = 0;
+    },
+    event(e) {
+      if (e.type !== 'wallFalls' || fallen !== null) return;
+      fallen = 0;
+      rig?.shake?.(.9);
+      const x = group.position.x, z = group.position.z;
+      effects.dust(x, 1.6, z, 34, 3.6, 1.1);
+      effects.stones(x - 1, 3.5, z, 22);
+    },
+    update(run, { dt }) {
+      if (fallen === null) {
+        group.visible = run.gates?.breach !== 'open';
+        return;
+      }
+      fallen += dt || 0;
+      // Over a second it tips out over the cliff, then drops to the sea and is gone.
+      const tip = Math.min(1, fallen / 1.1), drop = Math.max(0, fallen - 1.1);
+      pivot.rotation.z = tip * tip * 1.5;
+      pivot.position.y = -drop * drop * 14;
+      if (fallen > .9 && fallen - (dt || 0) <= .9) effects.dust(group.position.x - 2.4, 1.2, group.position.z, 26, 4.4, 1.3);
+      group.visible = fallen < 3;
+    }
+  };
+}
+
+/**
+ * The fire bowl on the high stack's north rim: a broad stone bowl on a step, cold and ashen until Flick goes in;
+ * then a column of gold fire stands in it and warm air rises from it (the way of the first flight).
+ */
+export function makeBowl(stoneMaterial, kit) {
+  const group = new THREE.Group();
+  const profile = [[0, 0], [1.25, 0], [1.4, .35], [1.1, .6], [1.25, .75], [2.1, 1.25], [2.25, 1.5], [2.0, 1.55], [1.6, 1.25], [0, 1.15]]
+    .map(([r, y]) => new THREE.Vector2(r, y));
+  const bowl = new THREE.Mesh(new THREE.LatheGeometry(profile, 12), stoneMaterial);
+  bowl.castShadow = bowl.receiveShadow = true;
+  const step = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 3.2, .5, 8).translate(0, -.2, 0), stoneMaterial);
+  step.receiveShadow = true;
+  group.add(step, bowl);
+  const fireUniforms = { uTime: kit.shared.uTime, uLit: { value: 0 } };
+  const fire = new THREE.Mesh(new THREE.ConeGeometry(1.5, 6, 18, 8, true).translate(0, 4.2, 0), new THREE.ShaderMaterial({
+    uniforms: fireUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+uniform float uTime, uLit; varying vec2 vUv; varying float vUp;
+void main() {
+  vUv = uv; vec3 p = position; vUp = (p.y - 1.2) / 6.;
+  // Tongues that twist and lick upwards; the column grows as the fire takes.
+  float a = atan(p.z, p.x), sway = sin(uTime * 3.1 + vUp * 7. + a * 2.) * .35 * vUp;
+  p.xz *= 1. + .25 * sin(a * 5. + uTime * 4. - vUp * 9.) * vUp;
+  p.x += sway; p.y = 1.2 + (p.y - 1.2) * uLit;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+}`,
+    fragmentShader: /* glsl */`
+uniform float uTime, uLit; varying vec2 vUv; varying float vUp;
+void main() {
+  // Tongues, not a cone: bright licks that come and go up the column, gold at the root, orange-gold at the tips.
+  float lick = smoothstep(.35, .9, .5 + .5 * sin(vUv.x * 31.4 + uTime * 5. - vUp * 13.) * sin(vUv.x * 12.6 - uTime * 3.3 + vUp * 5.));
+  float body = (1. - smoothstep(.05, .95, vUp)) * (.25 + .75 * lick) * (1. - smoothstep(.55, 1., vUp) * (1. - lick));
+  vec3 c = mix(vec3(1.5, 1.05, .4), vec3(1.2, .5, .12), vUp);
+  gl_FragColor = vec4(c * body * uLit * .7, 1.);
+}`
+  }));
+  fire.renderOrder = 3;
+  group.add(fire);
+  group.position.set(BOWL.x, BOWL.y, BOWL.z);
+  let lit = 0;
+  return {
+    group,
+    reset(run) { lit = run.lit?.includes('meadow') ? 1 : 0; fireUniforms.uLit.value = lit; },
+    update(run, { dt }) {
+      // Flick's jump: the fire takes two seconds after he goes in, and grows over two more.
+      const want = run.lit?.includes('meadow') ? 1 : 0;
+      lit += Math.sign(want - lit) * Math.min(Math.abs(want - lit), (dt || 0) / 2);
+      fireUniforms.uLit.value = lit;
+      if (lit > .05) kit.shared.uFire.value.set(BOWL.x, BOWL.y + 2, BOWL.z, lit * 1.2);
+    }
+  };
 }

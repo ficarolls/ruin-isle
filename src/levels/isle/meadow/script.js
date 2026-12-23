@@ -6,7 +6,7 @@ import { doors } from '../make.js';
 import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../../toys.js';
 import { CLUBS } from './watcher.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
-import { PLACES, SECRET_CHESTS } from './land.js';
+import { BOWL, PLACES, SECRET_CHESTS } from './land.js';
 import { initialMirrors, trace } from './puzzle.js';
 
 const steps = ['grass', 'puzzle', 'court', 'watcher', 'free'];
@@ -51,7 +51,9 @@ function story(run) {
     chests: { small: 'shut', big: 'hidden' }, found: [],
     chestTick: clock(['small', 'big']), wave: 0, stageAt: null, mirrorSwing: 0, gentle: true, cut: [],
     // The spear in the court: hidden, rising out of the cracked ground after the second wave, standing, taken.
-    spear: 'hidden', spearTick: 0, watcher: null
+    spear: 'hidden', spearTick: 0, watcher: null,
+    // The bowl on the crag: cold, Flick's last words before it, lit. The first jump from the crag, told once.
+    bowl: 'cold', bowlTick: 0, held: false, jumpTold: false
   };
 }
 
@@ -95,12 +97,15 @@ const columns = run => (indexOf(script.level)?.things ?? []).filter(t => t.fight
  * His club touched these columns: it knocks the column's foot away, so its top comes down towards him. Lure him to
  * swing at you round a column, and it falls on him: one heavy blow, and he goes to his knee (world.md).
  */
-function clubColumns(run, e, events) {
+function clubColumns(run, e, events, reach = 7.8) {
+  let felled = 0;
   for (const c of columns(run)) {
     const dx = c.x - e.x, dz = c.z - e.z, along = dx * e.fx + dz * e.fz, across = Math.abs(dx * e.fz - dz * e.fx);
-    if (along < -1 || along > 7.8 || across > 1.6) continue;
+    if (along < -1 || along > reach || across > 1.6) continue;
     fell(run, c, dirIndex(-dx, -dz), { by: e.id, x: e.x, z: e.z, foe: e }, events);
+    felled++;
   }
+  return felled;
 }
 
 /** The changes of his field between the parts of his fight. */
@@ -187,7 +192,8 @@ function update(run, events) {
     }
   } else if (run.stepName === 'court') {
     if (run.story.wave > 0 && !run.enemies.some(body)) {
-      events.push({ type: 'waveClear', index: run.story.wave });
+      // The second wave's end is the spear's moment: no banter of a cleared wave over it, its own lines alone.
+      if (run.story.wave === 1) events.push({ type: 'waveClear', index: run.story.wave });
       if (run.story.wave === 1) {
         run.story.wave = 0;
         heal(run, 1, events);
@@ -197,7 +203,7 @@ function update(run, events) {
         run.story.wave = 0;
         run.story.spear = 'rising';
         run.story.spearTick = 0;
-        events.push({ type: 'spear', state: 'rising', ...position(PLACES.bigChest) });
+        events.push({ type: 'spear', state: 'rising', ...position(PLACES.bigChest) }, { type: 'say', line: 'spearFell', always: true });
         run.solids = script.level.solids(run);
         script.level.slide(hero, 0, 0, tuning.hero.radius, run.gates, run.solids);
       }
@@ -212,7 +218,7 @@ function update(run, events) {
         run.powers.spear = true;
         events.push({ type: 'power', name: 'spear', won: true }, { type: 'save', why: 'power' });
       }
-      events.push({ type: 'spear', state: 'taken', ...position(PLACES.bigChest) });
+      events.push({ type: 'spear', state: 'taken', ...position(PLACES.bigChest) }, { type: 'say', line: 'spearWakes', always: true });
       changeStep(run, 'watcher', events);
       run.projectiles = [];
       heal(run, hero.maxHearts, events);
@@ -223,6 +229,10 @@ function update(run, events) {
     for (const ev of [...events]) {
       if (ev.type === 'guardianPart' && !ev.begun && ev.id === e?.id && ev.enter) enterPart(run, e, ev.enter, events);
       if (ev.type === 'strike' && ev.guard === 'watcher' && e?.club && CLUBS.has(ev.move)) clubColumns(run, e, events);
+      // Once, early: his fist meets a column the hero stands behind, and it comes down on him. A player sees it once.
+      if (ev.type === 'strike' && ev.guard === 'watcher' && e && ev.move === 'fist' && !run.story.shown) {
+        if (clubColumns(run, e, events, 4.2)) run.story.shown = true;
+      }
     }
     if (e && e.state === 'awake') {
       // Awake: he kneels, ash falls from him, he knows the hero. The far gate opens to the gorge.
@@ -231,7 +241,37 @@ function update(run, events) {
       changeStep(run, 'free', events);
     }
   }
+  bowlSteps(run, events);
 }
+
+// Flick's words at the bowl (story.md, scene 3) take their time; then he jumps in, two seconds of silence, fire.
+const BOWL_WORDS = 7 * 60, BOWL_HUSH = 2 * 60;
+/** The bowl on the crag: with the Watcher awake, the power button by it begins the first fire. */
+function bowlSteps(run, events) {
+  const story = run.story, { hero } = run;
+  const press = !!run.buttons?.powerHeld && !story.held;
+  story.held = !!run.buttons?.powerHeld;
+  const at = Math.hypot(hero.x - BOWL.x, hero.z - BOWL.z) < BOWL.r + 1.6 && Math.abs(hero.y - BOWL.y) < 1 && !hero.air;
+  if (story.bowl === 'cold' && run.stepName === 'free' && at && press && !run.lit?.includes('meadow')) {
+    story.bowl = 'words';
+    story.bowlTick = 0;
+    events.push({ type: 'bowl', state: 'words', ...BOWL }, { type: 'say', line: 'bowlOut', always: true });
+  } else if (story.bowl === 'words' && ++story.bowlTick >= BOWL_WORDS) {
+    story.bowl = 'hush';
+    story.bowlTick = 0;
+    events.push({ type: 'bowl', state: 'jump', ...BOWL });
+  } else if (story.bowl === 'hush' && ++story.bowlTick >= BOWL_HUSH) {
+    story.bowl = 'lit';
+    // The story controller lights it (src/story.js): the spear's power is Tavi's, memory 1 is owed, the save is made.
+    events.push({ type: 'light', part: 'meadow' }, { type: 'bowl', state: 'lit', ...BOWL });
+  }
+  // After the memory, at the crag's edge with the wind: Flick says jump.
+  if (story.bowl === 'lit' && !story.jumpTold && !run.tale?.memory && at) {
+    story.jumpTold = true;
+    events.push({ type: 'say', line: 'jump', always: true });
+  }
+}
+
 
 function nearestMirror(run, shape) {
   const reach = { ...shape, r: shape.r + .35 };

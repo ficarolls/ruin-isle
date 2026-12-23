@@ -285,7 +285,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     name, steps: ['play'], isle: true, lab, unfinished: true,
     rules: { jump: true, hearts: true, fire: false, push: .45, glide: true, tells: 'body' }, ...ground,
     start, story, setup, update, solids, fixedSupport, sea: SEA,
-    warm: () => WARM,
+    // Warm air: the parts' own, and what a part's story adds (the meadow's lit bowl).
+    warm: run => { const more = run ? ready.flatMap(p => p.warmOf?.(run) ?? []) : []; return more.length ? [...WARM, ...more] : WARM; },
     closedGap,
     anchor: part => ANCHORS[part],
     anchors: part => ANCHOR_LISTS[part] ?? [],

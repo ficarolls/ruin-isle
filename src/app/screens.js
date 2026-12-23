@@ -19,15 +19,16 @@ const LESSON = {
   pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red` },
   touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red' }
 };
-// On the isle no blow is drawn on the ground: a white glint can be met with a strike, a violet one only rolled from.
+// On the isle no blow is drawn on the ground. Before Orrin's lesson (memory 1) every flash means: roll; after it a
+// white glint can be met with a strike (the counter lesson), a violet one only rolled from.
 const ISLE_LESSON = {
-  keys: { roll: `Violet glint: ${keys('K')} roll away`, counter: `White glint: ${keys('J')} strike as it lands`,
+  keys: { roll: `When it flashes: ${keys('K')} roll`, counter: `White glint: ${keys('J')} strike as it lands`,
     glide: `Jump, then hold ${keys('Space')} to glide`, plunge: `In the air, ${keys('J')} strikes down`, finish: `${keys('J')} by a kneeling guardian ends it`,
     spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter` },
-  pad: { roll: `Violet glint: ${keys('B')} roll away`, counter: `White glint: ${keys('X')} strike as it lands`,
+  pad: { roll: `When it flashes: ${keys('B')} roll`, counter: `White glint: ${keys('X')} strike as it lands`,
     glide: `Jump, then hold ${keys('A')} to glide`, plunge: `In the air, ${keys('X')} strikes down`, finish: `${keys('X')} by a kneeling guardian ends it`,
     spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter` },
-  touch: { roll: 'Violet glint: roll away', counter: 'White glint: strike as it lands',
+  touch: { roll: 'When it flashes: roll', counter: 'White glint: strike as it lands',
     glide: 'Jump, then hold Jump to glide', plunge: 'In the air, Strike strikes down', finish: 'Strike by a kneeling guardian ends it',
     spear: 'Third strike: the spear', hammer: 'Fourth strike: the hammer', dawn: 'Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold the sun button: Flick burns brighter' }
 };

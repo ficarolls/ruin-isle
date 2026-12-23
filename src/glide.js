@@ -44,7 +44,8 @@ export function glide(run, level, input, events) {
     hero.folded = true;
     if (hero.state === 'move') run.buffer.strike = run.buffer.dash = false;
   }
-  const open = level.rules.glide && run.status === 'play' && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && !!run.buttons.jumpHeld && !hero.folded;
+  // On the isle the cloak opens only once the first fire burns (world.md); the lab's yard has it from the start.
+  const open = level.rules.glide && (level.lab || !level.isle || run.lit?.length > 0) && run.status === 'play' && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && !!run.buttons.jumpHeld && !hero.folded;
   if (!open) {
     if (hero.cloak) events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
     hero.cloak = 0;

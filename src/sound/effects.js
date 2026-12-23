@@ -613,8 +613,10 @@ export const SOUNDS = {
   // throwing the court's wall down. Their own sounds come with the meadow's sound rows; until then the engine's.
   spear: sound(e => e.state === 'taken' ? 'guardianWake' : 'guardianShift', 2),
   torn: fixed('guardianShift', 3),
+  say: null, // A line to speak: the page's talk plays its voice (app/talk.js), not the events' sounds.
   save: null, // The story's mark that a lasting thing changed (story.js): the game saves, nothing sounds.
   wallFalls: fixed('guardianShift', 3),
+  bowl: sound(e => e.state === 'words' ? noSound : e.state === 'lit' ? 'guardianWake' : 'guardianShift', 3),
   pushed: null, // A lift's push against a wall is felt in the picture.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.

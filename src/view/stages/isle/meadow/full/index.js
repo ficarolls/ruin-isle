@@ -10,7 +10,8 @@ import { makeShore } from './shore.js';
 import { makeBushes } from './bushes.js';
 import { makeSecrets } from './secrets.js';
 import { makeLife } from './life.js';
-import { cragOwns, makeCrag, makeWater } from './crag.js';
+import { cragOwns, makeBowl, makeBreachWall, makeCrag, makeWater } from './crag.js';
+import { stone } from '../../../../light.js';
 
 /** The Watcher asleep in the court's far end, as a statue: his own model in its sleeping pose, until he wakes. */
 function makeStatue(file) {
@@ -35,14 +36,14 @@ export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
   const floor = await makeGround(heights, grass.uCut, breathe, kit.phone, cragOwns);
   floor.group.add(makeCrag(floor.material));
-  const water = makeWater(shared);
+  const water = makeWater(shared), wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit);
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
   const secrets = makeSecrets(kit, ruins.secrets);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
-  group.add(water.group, floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group);
+  group.add(bowl.group, wall.group, water.group, floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group);
   group.updateMatrixWorld(true);
   for (const root of [floor.group, grass.group, flowers, trees]) root.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
 
@@ -56,9 +57,10 @@ export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async
       group.visible = on;
       if (on) { shared.uWorld.value = texture; shared.uArea.value.set(AREA.x0, AREA.z0, AREA.w, AREA.d); }
     },
-    reset(run, fresh) { if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); life.reset(run, fresh); },
+    reset(run, fresh) { wall.reset(run); bowl.reset(run); if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); life.reset(run, fresh); },
     dispose() { texture.dispose(); tone.dispose(); group.traverse(o => { o.geometry?.dispose(); }); },
     event(e, run, calm) {
+      wall.event(e);
       light.event(e, run, calm);
       bushes.event(e, run);
       secrets.event(e, run);
@@ -72,6 +74,8 @@ export async function buildMeadow(kit, { ruins: file, watcher }, breathe = async
     update(run, frame) {
       const { time, dt, calm, camera, hero, tall } = frame;
       ruins.update(run, time, dt, calm);
+      wall.update(run, frame);
+      bowl.update(run, frame);
       // He sleeps until the spear is drawn; then the rules' guardian is drawn in his place.
       statue.group.visible = ['grass', 'puzzle', 'court'].includes(run.stepName);
       if (statue.group.visible) statue.update(dt);
