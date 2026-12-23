@@ -3,6 +3,7 @@ import { body, clearRay, clearsSweep, distance, facingToward, lowBlow, position,
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
+import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
 import { specOf, warningTimes } from '../shadow.js';
 import { guardianSpec } from '../guardian.js';
@@ -332,7 +333,11 @@ export function createInspector(run) {
           continue;
         }
         hurtCasts.set(event.cast, cast.enemy);
-        if (lowBlow(mark) && run.hero.air && clearsSweep(run, mark, { ...run.hero, y: run.hero.y - EPS })) {
+        // On the isle the sweep has its own heights (clearsSweep); elsewhere a jump clears it by the jump's low height
+        // over the ground under the blow, as the vigil measured it.
+        const cleared = levelOf(run).isle ? clearsSweep(run, mark, { ...run.hero, y: run.hero.y - EPS })
+          : run.hero.y - groundOf(run).height(event.x, event.z) > run.tuning.jump.low + EPS;
+        if (lowBlow(mark) && run.hero.air && cleared) {
           fault('hit', cast.enemy, 'Low mark hit above jump clearance');
         }
         const enemy = run.enemies.find(e => e.id === cast.enemy);
