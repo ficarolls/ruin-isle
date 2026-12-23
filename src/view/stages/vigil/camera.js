@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
-import { BRAZIERS, BRIDGE, COURT, GUARDIAN, PILLARS, STAIR, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, STAIR, ground as land } from '../../../levels/vigil/land.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -27,7 +27,7 @@ const onBridge = run => run.stepName === 'bridge' ? smoothstep(BRIDGE.foot - 2, 
 // It starts as on the bridge, where the prologue begins: the rig reads these before it first asks frame().
 export const camera = {
   ...BRIDGE_VIEW, portrait: { ...BRIDGE_VIEW.portrait },
-  frame(run) {
+  frame(run, calm = false) {
     const k = onBridge(run);
     this.pitch = SQUARE_VIEW.pitch + (BRIDGE_VIEW.pitch - SQUARE_VIEW.pitch) * k;
     this.length = SQUARE_VIEW.length + (BRIDGE_VIEW.length - SQUARE_VIEW.length) * k;
@@ -51,10 +51,14 @@ export const camera = {
       this.portrait.length = 12;
       const dying = run.story.powers ? POWERS.findLastIndex(name => !run.story.powers[name]) : -1;
       const age = run.tick - (run.story.lossAt ?? -1000) - (dying === 0 ? run.tuning.king.catch : 0);
-      if (dying >= 0 && age >= 0 && age < 120) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
+      // Reduced motion: no turn toward the pillar that goes out, no zoom; the caption and the pillar itself tell it. Nor
+      // for a Keeper who stays off the King's arena: his fires go from afar while he can walk, and a turn of the picture
+      // alone would set it against the controls.
+      const showing = !calm && !!run.story.arena && dying >= 0 && age >= 0 && age < 120;
+      if (showing) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
       this.lens += frame.lossView * 16;
       this.portrait.lens += frame.lossView * 28;
-      if (dying >= 0 && age >= 0 && age < 120) {
+      if (showing) {
         frame.pan = frame.lossView;
         frame.beacon = PILLARS[dying];
         frame.beaconLife = run.story.pillars[dying];
@@ -65,7 +69,14 @@ export const camera = {
   follow(run, yaw, at, to, portrait, lens, hero, blend) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     if (blend.king > .001) {
-      const back = portrait ? 9 : 6.3;
+      // Out past a court rail the eye goes only a little way over the air, at its own height, not so far that the
+      // mountain's flank fills the foreground.
+      let back = portrait ? 9 : 6.3;
+      if (hero.z <= COURT.south) for (let k = .3; k < back; k += .3) {
+        const px = hero.x - fx * k, pz = hero.z - fz * k;
+        if (pz < COURT.north) break;                       // the temple: the rig's clip keeps the eye off it
+        if (land.walk(px, pz) > 0) { back = Math.min(back, k + OUT_PAST_RAIL); break; }
+      }
       scratch.set(hero.x - fx * back, hero.y + 2.5, hero.z - fz * back);
       at.lerp(scratch, blend.king);
       scratch.set(hero.x + fx * 5, hero.y + 2.4 + frame.lossView * (portrait ? 5 : 2), hero.z + fz * 5);
@@ -115,15 +126,27 @@ export const camera = {
     blend.king = run.stepName === 'king' && frame.foe ? (1 - smoothstep(12, 22, Math.hypot(frame.foe.x - hero.x, frame.foe.z - hero.z))) * (1 - smoothstep(COURT.south + 2, COURT.south + 8, hero.z)) : 0;
   },
   // The eye stays inside the balustrade: beyond it there is only the drop to the clouds.
-  room(x, z, dx, dz, far) {
-    for (let s = .3; s < far; s += .3) if (land.walk(x + dx * s, z + dz * s) > 0) return s;
+  // The bowls and door posts of the court are walls to it too, so it climbs and swings away from them as from a rail.
+  // In the King's duel on the court the eye may go out past the east, west and south rails, over the air: from its
+  // height it sees over a rail, and only the temple's face, the door posts and the bowls stop it there.
+  room(x, z, dx, dz, far, run) {
+    const margin = inCourtFurniture(x, COURT.y, z, .3) ? 0 : .3, open = run?.stepName === 'king' && z <= COURT.south;
+    for (let s = .3; s < far; s += .3) {
+      const px = x + dx * s, pz = z + dz * s;
+      if (inCourtFurniture(px, COURT.y, pz, margin) || (open ? pz < COURT.north : land.walk(px, pz) > 0)) return s;
+    }
     return far;
   },
   clip(pivot, direction, length) {
+    // A pivot already beside a bowl (the Keeper stands against it) keeps only the bowl and its flame out, without the
+    // margin round them: with the margin the eye would come into his head.
+    const margin = inCourtFurniture(pivot.x, pivot.y, pivot.z, .3) ? 0 : .3;
     for (let s = .15; s < length + .15; s += .15) {
       const at = Math.min(s, length), px = pivot.x + direction.x * at, pz = pivot.z + direction.z * at, py = pivot.y + direction.y * at;
       // Against the temple the eye stops short of the stone, however close that is: frame() turns it away from there.
       if (inTemple(px, py, pz)) return Math.max(.3, at - .45);
+      // Nor inside a brazier on the court or a post of the door.
+      if (inCourtFurniture(px, py, pz, margin)) return Math.min(length, Math.max(1.2, at - .45));
       if (py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
     }
     return length;
@@ -132,6 +155,15 @@ export const camera = {
 
 export { finishPose } from './scene.js';
 import { closeCatch, finishPose, setHammerOffset } from './scene.js';
+
+const OUT_PAST_RAIL = 2.4;   // metres the eye may go out past a court rail in the King's duel
+const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
+function inCourtFurniture(x, y, z, margin) {
+  if (y > COURT.y + DOOR.tall || z > COURT.south + 1) return false;
+  for (const b of BRAZIERS) if (y < COURT.y + 6 && Math.hypot(x - b.x, z - b.z) < b.r + margin) return true;   // the bowl and its flame
+  for (const p of POSTS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
+  return false;
+}
 
 export function heroPose(run, hero, mix = 0, rig) {
   setHammerOffset(run, rig?.hammerImpactOffset);
@@ -324,6 +356,7 @@ export function vigilShot(run, rig, hero, real, calm) {
       key = catching ? 'catch' : 'last';
     }
   }
-  shot.on = allowCut(run, key, want);
+  // Reduced motion: a shot is cut to and from, never blended.
+  shot.on = allowCut(run, key, calm ? (want > .5 ? 1 : 0) : want);
   shot.free = true;
 }

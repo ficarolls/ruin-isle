@@ -45,7 +45,9 @@ export const TUNING = {
     stomp: { times: [60, 84], reach: [2.7, 3], ahead: [4, 6.5], far: 8, harm: 'crush' }
   },
   king: {
-    hp: 1200, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600, catch: 70, fade: 60, still: 60, wake: 120,
+    hp: 1200, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
+    // He comes down himself after `come` ticks if the Keeper has not climbed; a deep step from the door every `stepEvery`.
+    come: 1500, stepEvery: 75, catch: 70, fade: 60, still: 60, wake: 120,
     thresholds: [.8, .6, .4, .2], lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
     breath: { harm: 'medium', tell: 60, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 }
   },
@@ -68,7 +70,7 @@ export const TUNING = {
   // Waves of the square: their sizes, the soldiers among them, how long the bowls let a wave live, the pause between.
   vigil: {
     waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
-    wave: 2400, pause: 540, spawnGap: 4, bridge: 2400, enter: 3, passage: 780,
+    wave: 2400, pause: 150, spawnGap: 4, bridge: 2400, enter: 3, passage: 780,
     // The first six shades meet the Keeper on the bridge, a few seconds in.
     first: { at: 330, count: 6, z: 44 },
     // The bridge behind the hero falls when the guardian is up: `after` ticks into the step, then a metre every `metre`.

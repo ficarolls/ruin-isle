@@ -181,7 +181,7 @@ function placeMark(m, stage, mark, x, z) {
   m.heights.needsUpdate = true;
 }
 
-// The King's approaching shadow: a soft patch of light missing from the stone.
+// The King's approaching shadow: a soft patch of light missing from the stone, the shadow of his body, never a ring.
 function makeLandingShadow() {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.MultiplyBlending,
@@ -192,10 +192,12 @@ function makeLandingShadow() {
 varying vec2 vP; uniform float uProgress;
 void main() {
   float r = length(vP);
-  // The edge sharpens as he comes down: soft and wide at the takeoff, a clear round shape under him at the end.
-  float a = 1. - smoothstep(mix(.25, .84, uProgress), mix(1., .97, uProgress), r);
-  // Faint as he leaves the ground, nearly black under him as he comes down: the stone keeps a fifth of its light.
-  a *= mix(.3, .95, sqrt(uProgress));
+  // His body coming down, not a drawn zone: darkest in the middle and fading out softly long before the reach (at most
+  // seven tenths of it, the edge never crisp), a little tighter as he nears the stone.
+  float a = 1. - smoothstep(0., mix(.75, .62, uProgress), r);
+  a *= a;
+  // Faint as he leaves the ground, deeper under him as he comes down.
+  a *= mix(.25, .8, sqrt(uProgress));
   gl_FragColor = vec4(vec3(.07, .09, .13) * a, a);
 }`
   }));
@@ -636,6 +638,7 @@ export function makeEffects() {
     place(place) { stage = place; },
     reset() {
       bits.reset();
+      shadowGlow.smoky = false;
       ember = 0;
       landing.visible = false; landingId = null; trembleTick = -Infinity;
       sea.group.visible = blade.visible = false;
@@ -838,12 +841,6 @@ export function makeEffects() {
             sparks(e.x, floor + .2, e.z, 12, [.80, .36, 1.9], 6);
           }
           break;
-        case 'dim': {
-          // A part of the sword's fire goes out: it leaves the blade as sparks and a breath of smoke.
-          const pose = bladePoses.get(run.hero);
-          if (pose) { embers(pose.light.x, pose.light.y, pose.light.z, 14, 3); dust(pose.light.x, pose.light.y, pose.light.z, 5, .8, .4, SMOKE); }
-          break;
-        }
         case 'roar': case 'slain':
           dust(e.x, y, e.z, 26, 11, 1.4, SMOKE);
           this.stones(e.x, y, e.z, 18);
@@ -854,13 +851,6 @@ export function makeEffects() {
         case 'stone': this.stones(e.x, y, e.z, 16); dust(e.x, y, e.z, 12, 2.8, .7); slash.pillar(e.x, y, e.z); break;
         case 'crash': dust(e.x, y, e.z, 16, 3.4, .8); this.stones(e.x, y, e.z, 10); break;
         case 'spawn': if (e.enemyType !== 'shade') dust(e.x, y, e.z, 9, 1.8, .5); break;
-        case 'bolt': {
-          const height = ground(e.x, e.z) ?? stage.floor(e.x, e.z);
-          sparks(e.x, height + .3, e.z, 28, [.78, .88, 1.25], 9);   // cold, the colour of the bolt
-          dust(e.x, height, e.z, 18, 4.2, .9, SLATE);
-          this.stones(e.x, height, e.z, 14);
-          break;
-        }
         case 'crumble': {
           const north = e.z - .65, height = ground(e.x, north) ?? stage.floor(e.x, north);   // the stairs there may be gone already
           dust(e.x, height, e.z, 10, 3.6, .55, SLATE);

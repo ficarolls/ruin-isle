@@ -3,7 +3,7 @@
 // Sizes come from levels/vigil/land.js; the stone from public/vigil.glb and the guardians from public/guardian.glb.
 import * as THREE from 'three';
 import { createRun, step } from '../../../sim.js';
-import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
 import { makeShaft } from '../../effects.js';
 import { makeFires } from './fire.js';
@@ -313,6 +313,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   group.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
   // Tavi moves: he joins after the still stone is frozen.
   group.add(tavi.group);
+  // The King's wall of fire across the stair: one tall orange flame on each of its solids.
+  const wall = FIRE_WALL.court.map(() => makeShaft(0xff5a1e, 1.6, 4.6, .55));
+  for (const f of wall) { f.mesh.visible = false; group.add(f.mesh); }
   const storm = makeStorm(kit.cue, heavens.eye.dir);
   group.add(storm.group);
 
@@ -325,7 +328,10 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     laidAt.copy(at);
     allNear = all;
     // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
-    const split = layStatues(statues, at, up, guardianIndex), close = all ? [...split.near, ...split.far] : split.near, distant = all ? [] : split.far;
+    // The sacrifice's eye stands south of the stub and looks north: the guardians further out on the bridge are behind it
+    // and stay the cheap copies.
+    const split = layStatues(statues, at, up, guardianIndex), every = [...split.near, ...split.far];
+    const close = all ? every.filter(i => statues[i].z < at.z + 4) : split.near, distant = all ? every.filter(i => statues[i].z >= at.z + 4) : split.far;
     const key = close.join() + (up ? '+' : '-') + (all ? '!' : '');
     if (key === laid) return;
     laid = key;
@@ -357,7 +363,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   return {
     name: 'vigil', group, mood, camera, views,
     // The sacrifice has its own eye; the duels' shots hold everywhere else.
-    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
+    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig, calm) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
     // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
     cracks,
     // The four pillars as shown (0-1), for the lab and the tests.
@@ -471,6 +477,27 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         const s = sources[order[i]], flicker = .88 + .12 * Math.sin(frame.time * (7 + i) + i * 1.7) * Math.sin(frame.time * 3.1 + i);
         const out = s.statue === guardianIndex && woke && life[guardianIndex] <= .01;
         lamps.uLamps.value[i].set(s.x, out ? -999 : s.y, s.z, s.reach * flicker * (s.statue !== undefined ? 1 + flare * .6 : 1));
+      }
+      // While the Keeper climbs to him the door is dark and the bowls gutter; then his fire closes the stair.
+      const waiting = run.stepName === 'king' && run.story.wakeAt === null, arena = run.stepName === 'king' && run.story.arena;
+      if (waiting) {
+        lamps.uDoorLight.value = .06;
+        halo.uniforms.uPower.value = .05;
+        for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, .3 + .18 * Math.sin(frame.time * (3.1 + i * .37) + i));
+        if (moved) fires.changed();
+      }
+      wall.forEach((f, i) => {
+        const spot = arena && FIRE_WALL[arena][i];
+        f.mesh.visible = !!spot;
+        if (!spot) return;
+        f.mesh.position.set(spot.x, land.height(spot.x, spot.z), spot.z);
+        // An eye behind the curtain sees through it: a flame near the eye fades, so the red never fills the picture.
+        const near = THREE.MathUtils.smoothstep(Math.hypot(eye.x - spot.x, eye.z - spot.z), 1.5, 5);
+        f.uniforms.uPower.value = (1.6 + .5 * Math.sin(frame.time * 7.3 + i * 1.9) * Math.sin(frame.time * 2.9 + i)) * near;
+      });
+      if (arena && frame.dt > 0 && Math.random() < frame.dt * 10) {
+        const spot = FIRE_WALL[arena][Math.floor(Math.random() * FIRE_WALL[arena].length)];
+        kit.effects?.sparks(spot.x, land.height(spot.x, spot.z) + 1.2, spot.z, 3, [2.6, 1.1, .3], 3);
       }
       // Tavi's lantern takes the farthest of the nearest fires' places: it lights the stone round him.
       if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);

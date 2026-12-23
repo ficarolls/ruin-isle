@@ -432,7 +432,7 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['circler', 35], ['dasher', 25]]) {
+  for (const [bot, seed] of [['dasher', 3], ['clumsy', 14]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -578,6 +578,7 @@ test('the fight keeps its orientation through a pillar loss without a cut', () =
   const guardian = make('colossus');
   assert.equal(vigilCamera.frame(guardian).foe, foe(guardian));
   const run = quietKing(), king = foe(run);
+  Object.assign(run.story, { side: 'square', arena: 'square' });   // the Keeper is in the King's arena
   const rig = { camera: { aspect: 390 / 844 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
   run.story.powers.hammer = false;
@@ -706,7 +707,7 @@ test('all four dying pillars enter the landscape and portrait frame in four real
 });
 
 
-test('the portrait follow eye stays inside the north and west court rails and keeps both bodies in view', () => {
+test('the portrait follow eye stays off the temple, may go out over the west rail, and keeps both bodies in view', () => {
   for (const [x, z, kx, kz] of [[0, -61.9, 0, -55], [-12.4, -56, -6, -56]]) {
     const run = make('king'), hero = run.hero, king = foe(run);
     Object.assign(hero, { x, y: COURT.y, z, fx: kx - x, fz: kz - z });
@@ -714,7 +715,8 @@ test('the portrait follow eye stays inside the north and west court rails and ke
     const rig = createCamera();
     rig.place(vigilCamera, ground.height); rig.resize(390, 844); rig.reset(hero);
     for (let i = 0; i < 240; i++) rig.update(run, x, COURT.y, z, 1 / 120, true);
-    assert.ok(ground.walk(rig.camera.position.x, rig.camera.position.z) <= 0);
+    // Past the west rail there is only air, and the eye may go there in the King's duel; never into the temple.
+    assert.ok(rig.camera.position.z > COURT.north - .3);
     for (const p of [new THREE.Vector3(x, COURT.y, z), new THREE.Vector3(x, COURT.y + 2, z), new THREE.Vector3(kx, COURT.y + 3, kz)]) {
       assert.ok(p.clone().applyMatrix4(rig.camera.matrixWorldInverse).z < 0);
       assert.ok(p.project(rig.camera).toArray().every(v => Math.abs(v) < 1));
@@ -722,16 +724,61 @@ test('the portrait follow eye stays inside the north and west court rails and ke
   }
 });
 
-test('the King waits for the stair or eight seconds before the shared wake begins', () => {
-  const run = make('king'), king = foe(run);
-  for (let i = 0; i < 120; i++) assert.ok(!step(run).some(e => e.type === 'rise'));
+test('the King waits in the door until the Keeper stands on the court; a deep step sounds while he climbs', () => {
+  const run = make('king'), king = foe(run), spec = specOf(run);
+  for (let i = 0; i < 300; i++) assert.ok(!step(run).some(e => e.type === 'rise'));
   assert.equal(king.stateTick, 0);
+  // On the stair: no entrance until `come`, and his steps from the door.
   Object.assign(run.hero, { x: 0, z: -40, y: ground.height(0, -40) });
+  let steps = 0;
+  while (run.stepTick < spec.come - 1) { const events = step(run); steps += events.filter(e => e.type === 'stomp' && e.deep).length; assert.ok(!events.some(e => e.type === 'rise')); }
+  assert.ok(steps >= 3, `${steps} deep steps`);
+  Object.assign(run.hero, { x: 0, z: -55, y: ground.height(0, -55) });
   assert.ok(step(run).some(e => e.type === 'rise'));
   assert.equal(run.story.wakeAt, run.tick);
-  assert.equal(king.stateTicks, specOf(run).wake);
-  for (let i = 0; i < specOf(run).wake; i++) step(run);
+  assert.equal(run.story.arena, 'court');
+  assert.equal(king.stateTicks, spec.wake);
+  for (let i = 0; i < spec.wake; i++) step(run);
   assert.notEqual(king.state, 'wake');
+});
+
+test('a Keeper who stays on the stair gets the King in the nearer arena, waiting; his clock runs, and his last blow comes', () => {
+  for (const [z, side] of [[-40, 'court'], [-25, 'square']]) {
+    const run = make('king'), king = foe(run), spec = specOf(run);
+    Object.assign(run.hero, { x: 0, z, y: ground.height(0, z) });
+    let rose = false;
+    for (let i = 0; i < spec.come + 5 && !rose; i++) rose = step(run).some(e => e.type === 'rise');
+    assert.ok(rose, 'he comes after his wait');
+    assert.equal(run.story.side, side);
+    assert.equal(run.story.arena, null, 'no wall while the Keeper is on the stair');
+    for (let i = 0; i < 600; i++) step(run);
+    assert.equal(king.state, 'wake', 'he waits in his arena, never on the stair');
+    let i = 0;
+    for (; i < spec.deadline + 1200 && run.stepName === 'king'; i++) step(run);
+    assert.equal(run.stepName, 'fall', `the duel ended within ${(i / 60).toFixed(0)} s more`);
+  }
+});
+
+test('every fire eaten before his rage: the King comes into it at its hardest', () => {
+  const run = make('king'), king = foe(run);
+  Object.assign(run.hero, { x: 0, z: -55, y: ground.height(0, -55) });
+  while (king.state === 'wake' || run.story.wakeAt === null) step(run);
+  for (const name of Object.keys(run.story.powers)) run.story.powers[name] = false;
+  king.hp = king.maxHp / 2;
+  for (let i = 0; i < 5 && king.phase === 1; i++) step(run);
+  assert.equal(king.phase, 3);
+});
+
+test('a Keeper who stays on the square brings the King down in one leap, and the fire closes the stair', () => {
+  const run = make('king'), king = foe(run), spec = specOf(run);
+  let rose = false;
+  for (let i = 0; i < spec.come + 5 && !rose; i++) rose = step(run, {}).some(e => e.type === 'rise');
+  assert.ok(rose);
+  assert.equal(run.story.arena, 'square');
+  assert.ok(Math.hypot(king.x, king.z) <= 15, `he lands on the square at ${king.x.toFixed(1)}, ${king.z.toFixed(1)}`);
+  // The stair is closed at its foot: walking at it stops before the stair.
+  for (let i = 0; i < 600; i++) step(run, { x: 0, z: -1 });
+  assert.ok(run.hero.z > STAIR.from - 1.5, `the Keeper went up to ${run.hero.z.toFixed(1)}`);
 });
 
 async function loadRig(name) {
@@ -930,17 +977,10 @@ test('the closing catch shows the whole Keeper and the hammer clear of the stair
   court.updateWorldMatrix(true, false);
   const ray = new THREE.Raycaster();
   for (const [w, h] of [[1280, 720], [390, 844]]) {
-    for (const where of ['stair', 'stair edge', 'court', 'court edge']) {
+    // The duel is never on the stair now (the King's fire closes it): the court, at its middle and at its edge.
+    for (const where of ['court', 'court edge']) {
       const run = make('king'), enemy = foe(run), hero = run.hero;
-      if (where === 'stair') {
-        const memory = newMemory(run.seed);
-        while (run.tick < 1064) step(run, BOTS.careful(run, memory));
-        assert.equal(enemy.state, 'catch');
-        assert.equal(enemy.stateTick, 0);
-      } else if (where === 'stair edge') {
-        Object.assign(enemy, { x: 2.45, z: -45.5, state: 'catch', stateTicks: 70 });
-        Object.assign(hero, { x: 4.2, z: -45.5, y: ground.height(4.2, -45.5) });
-      } else {
+      {
         const x = where === 'court' ? 0 : 11;
         Object.assign(enemy, { x, z: -56, state: 'catch', stateTicks: 70 });
         Object.assign(hero, { x, z: -54.2, y: COURT.y });
@@ -1172,5 +1212,139 @@ test('the guardian raises pebbles and dust at every mark only in the second half
     run.tick = start + enemy.stateTick; effects.reset(); drawn.length = 0;
     effects.update({ ...run, level: 'meadow' }, frame);
     assert.equal(drawn.length, 0);
+  }
+});
+
+test('on the court the eye keeps out of the bowls and their flames, off the Keeper\'s head, and keeps him in the picture', () => {
+  // A Keeper of the model's own height (2.2 m) backed against a door post, into a corner by a bowl, at the stair's top.
+  const spots = [[2.4, -62.2, 0], [-2.4, -62.2, 0], [3.4, -62.4, 20], [9.3, -59.4, 225], [-9.3, -59.4, 135], [8.8, -61.9, 270],
+    [11.2, -59.2, 180], [12.4, -59.6, 200], [0, -62.3, 0], [4.5, -52, 180], [-4.5, -52, 180], [12.5, -52, 135]];
+  for (const [w, h] of [[1280, 720], [390, 844], [844, 390]]) for (const [x, z, deg] of spots) {
+    const run = make('king'), king = foe(run), y = ground.height(x, z), where = `${w}x${h} at ${x}, ${z}, ${deg}°`;
+    Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, fx: Math.sin(deg * Math.PI / 180), fz: Math.cos(deg * Math.PI / 180) });
+    Object.assign(king, { x: x * .6, z: z + 5, state: 'move', stateTick: 0 });
+    Object.assign(run.story, { wakeAt: run.tick, arena: 'court', side: 'court' });
+    const rig = createCamera(), chest = new THREE.Vector3(x, y + 1.85, z), body = new THREE.Vector3(x, y + 1.3, z);
+    rig.place(vigilCamera, ground.height); rig.body(2.2); rig.resize(w, h); rig.reset(run.hero);
+    for (let i = 0; i < 150; i++) {
+      vigilCamera.frame(run);
+      rig.update(run, x, y, z, 1 / 60, true);
+      if (i < 60) continue;
+      const eye = rig.camera.position;
+      for (const b of BRAZIERS) assert.ok(eye.y > COURT.y + 6 || Math.hypot(eye.x - b.x, eye.z - b.z) > b.r, `eye in a bowl, ${where}`);
+      assert.ok(eye.distanceTo(chest) > 1, `eye in his head, ${where}`);
+      rig.camera.updateMatrixWorld();
+      const p = body.clone().project(rig.camera);
+      assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1, `Keeper out of the picture, ${where}`);
+      // The picture looks where the controls walk: forward stays forward.
+      const view = new THREE.Vector3(); rig.camera.getWorldDirection(view);
+      assert.ok(Math.cos(Math.atan2(view.x, view.z) - rig.yaw) > .7, `the picture turned from the controls, ${where}`);
+    }
+  }
+});
+
+test('a Keeper who stops on the stair never brings the King onto it, not even for his last blow', () => {
+  for (const walk of [400, 250]) {
+    const run = make('king');
+    for (let i = 0; i < 9000 && run.stepName === 'king'; i++) {
+      step(run, i < walk ? { x: 0, z: -1 } : {});
+      const king = foe(run);
+      if (run.stepName === 'king' && run.story.wakeAt !== null) assert.ok(king.z > STAIR.from + 1 || king.z < STAIR.to - .5, `the King on the stair at z ${king.z.toFixed(2)}, tick ${run.tick}`);
+    }
+    assert.equal(run.stepName, 'fall');
+  }
+});
+
+test('no blow of the King goes through a court bowl, and he does not queue a crush a bowl keeps short', () => {
+  const setup = (k, h, state) => {
+    const run = make('king'), king = foe(run);
+    Object.assign(run.story, { wakeAt: run.tick, arena: 'court', side: 'court' });
+    Object.assign(king, { x: k[0], z: k[1], px: k[0], pz: k[1], state, stateTick: 0, stateTicks: state === 'recover' ? 2 : 0, next: 'crush', think: 0 });
+    Object.assign(run.hero, { x: h[0], z: h[1], px: h[0], pz: h[1], y: ground.height(...h), py: ground.height(...h) });
+    return run;
+  };
+  const through = setup([7.6, -61.5], [9.2, -59.6], 'move');
+  step(through);
+  for (let i = 0; i < 90; i++) assert.ok(!step(through, i < 30 ? { x: 1, z: 0 } : {}).some(e => e.type === 'hurt'), `hurt through the bowl at tick ${through.tick}`);
+  const short = setup([8.3, -61.4], [11.6, -57], 'recover');
+  for (let i = 0; i < 60; i++) assert.ok(!step(short).some(e => e.type === 'tell' && e.move === 'crush'), 'a crush that cannot reach');
+});
+
+test('along the court rails the eye goes out over the air: it stays low and keeps the Keeper and the King in the picture', () => {
+  // [from, to, the King's side]: the east, west and south rails, the King on the inner side of the Keeper.
+  const walks = [[[12.4, -52.2], [12.4, -59.6], [-4, 0]], [[-12.4, -52.2], [-12.4, -59.6], [4, 0]],
+    [[6.2, -51.7], [12.2, -51.7], [0, -4]], [[-6.2, -51.7], [-12.2, -51.7], [0, -4]]];
+  for (const [w, h] of [[1280, 720], [390, 844]]) for (const [from, to, side] of walks) {
+    const run = make('king'), king = foe(run), where = `${w}x${h} from ${from} to ${to}`;
+    Object.assign(run.story, { wakeAt: run.tick, arena: 'court', side: 'court' });
+    const rig = createCamera();
+    rig.place(vigilCamera, ground.height); rig.body(2.2); rig.resize(w, h);
+    for (let i = 0; i <= 240; i++) {
+      const k = Math.min(1, i / 180), x = from[0] + (to[0] - from[0]) * k, z = from[1] + (to[1] - from[1]) * k, y = ground.height(x, z);
+      Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, fx: side[0] / 4, fz: side[1] / 4 });
+      Object.assign(king, { x: x + side[0], z: z + side[1], state: 'move', stateTick: 0 });
+      if (i === 0) rig.reset(run.hero);
+      vigilCamera.frame(run);
+      rig.update(run, x, y, z, 1 / 60, true);
+      if (i < 60) continue;
+      const eye = rig.camera.position;
+      assert.ok(eye.y - y < 4, `the eye ${(eye.y - y).toFixed(2)} m over the Keeper, ${where}, step ${i}`);
+      rig.camera.updateMatrixWorld();
+      for (const p of [new THREE.Vector3(x, y + 1.3, z), new THREE.Vector3(king.x, y + 2, king.z)]) {
+        const q = p.project(rig.camera);
+        assert.ok(Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && q.z < 1, `a body out of the picture, ${where}, step ${i}`);
+      }
+    }
+  }
+});
+
+/** Triangles a picture sends to the card from a group: each visible mesh within its draw range, times its instances, and
+ * once more for the shadow pass when it casts one. A check of the stage's own share, not a measure of a device. */
+function frameTriangles(group) {
+  let total = 0;
+  group.traverseVisible(o => {
+    if (!o.isMesh || !o.geometry) return;
+    const g = o.geometry, all = g.index ? g.index.count : g.attributes.position?.count ?? 0;
+    const drawn = Math.min(all, g.drawRange.count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1);
+    total += drawn * (o.castShadow ? 2 : 1);
+  });
+  return Math.round(total);
+}
+
+test('the sacrifice draws only the stub of the bridge and the guardians the eye can see: the phone tier keeps its triangle limit', async () => {
+  const renderer = { getRenderTarget: () => null, setRenderTarget() {}, render() {} };
+  const parts = {}, kit = await loadRig('kit');
+  kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
+  const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, phone: true, cue() {} },
+    { vigil: await loadRig('vigil'), guardian: await loadGuardian(), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+  const run = make('fall');
+  for (let i = 0; i < 234; i++) step(run);
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(-5, 2.8, 27);
+  const frame = { camera, mix: 1, dt: 1 / 60, real: 1 / 60, time: 4, calm: false };
+  stage.reset(run);
+  stage.update(run, frame);
+  const fall = frameTriangles(stage.group);
+  console.log('sacrifice stage triangles', fall);
+  assert.ok(fall < 330000, `${fall} triangles`);
+});
+
+test('a Keeper who waits on the stair sees his four fires go one by one, then the last blow lands at the arena\'s brink, late', () => {
+  for (const z of [-40, -25]) {
+    const run = make('king'), spec = specOf(run), lost = [];
+    Object.assign(run.hero, { x: 0, z, y: ground.height(0, z) });
+    let struck = null;
+    for (let i = 0; i < 9000 && run.stepName === 'king'; i++) {
+      const events = step(run);
+      for (const e of events) if (e.type === 'lost') lost.push(run.tick);
+      const blow = events.find(e => e.type === 'strike' && e.move === 'last');
+      if (blow) struck = { king: { ...position(foe(run)) }, mark: run.marks.find(m => m.enemyId === foe(run).id) ?? blow };
+      assert.ok(!events.some(e => e.type === 'hurt'), `the Keeper hurt on the stair at tick ${run.tick}`);
+    }
+    assert.equal(lost.length, 4, 'four losses');
+    assert.ok(lost.every((t, i) => !i || t - lost[i - 1] >= spec.loss - 1), `one at a time: ${lost}`);
+    assert.equal(run.story.late, true);
+    assert.equal(run.stepName, 'fall');
+    assert.ok(struck, 'the last blow fell');
   }
 });
