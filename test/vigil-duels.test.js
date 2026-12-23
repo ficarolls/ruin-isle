@@ -1214,15 +1214,16 @@ test('the guardian raises pebbles and dust at every mark only in the second half
 });
 
 test('on the court the eye keeps out of the bowls and their flames, off the Keeper\'s head, and keeps him in the picture', () => {
-  // The places where the live passes lost him: backed against a bowl or a door post, the King south of him.
-  const spots = [[5.2, -59.5, 7], [4.4, -59.7, 334], [-5.2, -59.5, 1], [-4.3, -59.8, 34], [-7.1, -61, 303], [-3, -61.2, 89], [4.3, -59.7, 112], [4.5, -52, 180]];
+  // A Keeper of the model's own height (2.2 m) backed against a door post, into a corner by a bowl, at the stair's top.
+  const spots = [[2.4, -62.2, 0], [-2.4, -62.2, 0], [3.4, -62.4, 20], [9.3, -59.4, 225], [-9.3, -59.4, 135], [8.8, -61.9, 270],
+    [11.2, -59.2, 180], [12.4, -59.6, 200], [0, -62.3, 0], [4.5, -52, 180], [-4.5, -52, 180], [12.5, -52, 135]];
   for (const [w, h] of [[1280, 720], [390, 844], [844, 390]]) for (const [x, z, deg] of spots) {
     const run = make('king'), king = foe(run), y = ground.height(x, z), where = `${w}x${h} at ${x}, ${z}, ${deg}°`;
     Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, fx: Math.sin(deg * Math.PI / 180), fz: Math.cos(deg * Math.PI / 180) });
-    Object.assign(king, { x: x * .3, z: z + 7, state: 'move', stateTick: 0 });
-    Object.assign(run.story, { wakeAt: run.tick, arena: 'court' });
-    const rig = createCamera(), chest = new THREE.Vector3(x, y + 1.4, z), body = new THREE.Vector3(x, y + 1, z);
-    rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.reset(run.hero);
+    Object.assign(king, { x: x * .6, z: z + 5, state: 'move', stateTick: 0 });
+    Object.assign(run.story, { wakeAt: run.tick, arena: 'court', side: 'court' });
+    const rig = createCamera(), chest = new THREE.Vector3(x, y + 1.85, z), body = new THREE.Vector3(x, y + 1.3, z);
+    rig.place(vigilCamera, ground.height); rig.body(2.2); rig.resize(w, h); rig.reset(run.hero);
     for (let i = 0; i < 150; i++) {
       vigilCamera.frame(run);
       rig.update(run, x, y, z, 1 / 60, true);
@@ -1233,6 +1234,21 @@ test('on the court the eye keeps out of the bowls and their flames, off the Keep
       rig.camera.updateMatrixWorld();
       const p = body.clone().project(rig.camera);
       assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1, `Keeper out of the picture, ${where}`);
+      // The picture looks where the controls walk: forward stays forward.
+      const view = new THREE.Vector3(); rig.camera.getWorldDirection(view);
+      assert.ok(Math.cos(Math.atan2(view.x, view.z) - rig.yaw) > .7, `the picture turned from the controls, ${where}`);
     }
+  }
+});
+
+test('a Keeper who stops on the stair never brings the King onto it, not even for his last blow', () => {
+  for (const walk of [400, 250]) {
+    const run = make('king');
+    for (let i = 0; i < 9000 && run.stepName === 'king'; i++) {
+      step(run, i < walk ? { x: 0, z: -1 } : {});
+      const king = foe(run);
+      if (run.stepName === 'king' && run.story.wakeAt !== null) assert.ok(king.z > STAIR.from + 1 || king.z < STAIR.to - .5, `the King on the stair at z ${king.z.toFixed(2)}, tick ${run.tick}`);
+    }
+    assert.equal(run.stepName, 'fall');
   }
 });

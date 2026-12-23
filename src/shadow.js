@@ -3,7 +3,7 @@
 import { seeded } from './cards.js';
 import { clamp, smoothstep } from './geometry.js';
 import { groundOf } from './levels/ground.js';
-import { BRAZIERS } from './levels/vigil/land.js';
+import { COURT, STAIR } from './levels/vigil/land.js';
 
 const PICK_SALT = 0x51d3a94b;
 /** The blows it chooses from; the others come only after one of these, or by the story. */
@@ -101,6 +101,15 @@ export function aim(run, e) {
   return blow;
 }
 
+/** The King's duel is never on the stair: while the Keeper keeps off the arena (story.side), the King keeps to it, even
+ * for the last blow. A wall of his fire does the same once the Keeper is in (land.js FIRE_WALL). */
+export function offStair(run, e) {
+  const { story } = run;
+  if (run.level !== 'vigil' || e.type !== 'shadow' || !story?.side || story.arena) return;
+  if (story.side === 'court') e.z = Math.min(e.z, COURT.south - e.radius - .1);
+  else e.z = Math.max(e.z, STAIR.from + e.radius + .1);
+}
+
 /** Moves the body through its warning: a step into the claw, a leap, a rush as smoke. */
 export function travel(run, e) {
   const [from, until] = TRAVEL[e.move] ?? [0, 0];
@@ -116,6 +125,7 @@ export function travel(run, e) {
       const go = Math.max(0, gap - short) / Math.max(1, e.stateTicks - e.stateTick + 1);
       e.x += e.fx * go;
       e.z += e.fz * go;
+      offStair(run, e);
       groundOf(run).settle(e, e.radius, run.gates, run.solids);
       e.airy = k < 1 && gapTo(e.from, e.to) > 8;
       return;
@@ -128,6 +138,7 @@ export function travel(run, e) {
   const s = AIRY.includes(e.move) ? part : smoothstep(0, 1, part);
   e.x = e.from.x + (e.to.x - e.from.x) * s;
   e.z = e.from.z + (e.to.z - e.from.z) * s;
+  offStair(run, e);
   e.airy = AIRY.includes(e.move) && part > 0 && part < 1;
 }
 
@@ -135,19 +146,9 @@ export function travel(run, e) {
 function able(run, e, name, gap) {
   const { near = 0, far, short, claw, reach, step } = specOf(run)[name];
   if (gap < near || gap > far) return false;
-  // A bowl of the court between them stops every blow but the pillars, which fall from above.
-  if (run.level === 'vigil' && name !== 'pillars' && behindBowl(e, run.hero, gap)) return false;
   // A claw blow steps in first: against an edge it must still reach (the step is cut short there).
   if (name === 'rake' || name === 'back') return room(run, e, Math.max(0, Math.min(gap - 1.9, step))) + reach - .2 > gap;
   return !AIRY.includes(name) || room(run, e, Math.min(gap - short, step)) + (claw ?? short + reach) > gap;
-}
-
-function behindBowl(e, hero, gap) {
-  const ux = (hero.x - e.x) / (gap || 1), uz = (hero.z - e.z) / (gap || 1);
-  return BRAZIERS.some(b => {
-    const ox = b.x - e.x, oz = b.z - e.z, ahead = ox * ux + oz * uz;
-    return ahead > 0 && ahead < gap && Math.abs(ox * uz - oz * ux) < b.r;
-  });
 }
 
 function choose(run, e, gap) {

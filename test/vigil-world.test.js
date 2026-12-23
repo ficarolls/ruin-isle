@@ -8,6 +8,7 @@ import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
 import { BRIDGE, CLOUDS, COURT, DOOR, GUARDIAN, PAIRS, PILLARS, SQUARE, STAIR, STATUES, awake, ground } from '../src/levels/vigil/land.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
+import { TUNING } from '../src/tuning.js';
 import { files as vigilFiles, hero as vigilHero } from '../src/view/stages/vigil/index.js';
 import { LANTERN, bridgeLayout, makeBridge } from '../src/view/stages/vigil/bridge.js';
 import { easePillars, layStatues } from '../src/view/stages/vigil/state.js';
@@ -189,4 +190,14 @@ test('with less motion the storm flashes softly and draws no bolt', () => {
   assert.ok(cues.length > 2, 'the storm still flashes');
   assert.equal(brightest, 0, 'no bolt is drawn');
   storm.dispose();
+});
+
+test('the braziers stand in the court corners, where nobody can go behind them', async () => {
+  const { BRAZIERS } = await import('../src/levels/vigil/land.js');
+  assert.equal(constant('BRAZIER_X'), BRAZIERS[1].x);
+  assert.equal(constant('BRAZIER_Z'), BRAZIERS[1].z);
+  for (const b of BRAZIERS) {
+    assert.ok(COURT.half - Math.abs(b.x) - b.r < 2 * TUNING.hero.radius, 'a gap to the parapet');
+    assert.ok(b.z - b.r - COURT.north < 2 * TUNING.hero.radius, 'a gap to the temple');
+  }
 });
