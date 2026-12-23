@@ -357,7 +357,7 @@ test('only accepted hurts charge life; zero life catches the fist and restores l
   assert.equal(rise.length, 1);
   assert.equal(run.story.life, .5);
   assert.ok(run.hero.spared <= run.tick);
-  assert.equal(e.hp, e.maxHp * .58);
+  assert.ok(Math.abs(e.hp - e.maxHp * .58) < 1e-9);
   assert.ok(run.story.guardian.shed);
   assert.ok(inArena(e, e.radius));
   // Continue through the rest of the one-second breathing room with the Keeper close.

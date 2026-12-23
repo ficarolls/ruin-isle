@@ -570,6 +570,29 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
       capeMesh.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(capeMesh.geometry.attributes.position.count), 1));
     }
   }
+  // A narrow warm silhouette stays readable through intervening stone, without drawing the Keeper's full body twice.
+  const coverMeshes = [];
+  let coverMaterial;
+  function covered(on) {
+    if (!keeper) return;
+    if (on && !coverMaterial) {
+      coverMaterial = toon({ key: 'keeper-cover-rim', side: THREE.FrontSide, transparent: true,
+        albedo: 'float edge = 1. - smoothstep(.04, .38, abs(dot(n, v))); if (edge < .05) discard; diffuseColor.a = edge * .88;',
+        after: 'outgoingLight = vec3(2.1, 1.05, .32);' });
+      coverMaterial.depthTest = false; coverMaterial.depthWrite = false;
+      const sources = [];
+      model.traverse(o => { if (o.isSkinnedMesh && o.material === material) sources.push(o); });
+      for (const source of sources) {
+        const rim = source.clone(false);
+        rim.name = 'Keeper sight rim'; rim.material = coverMaterial;
+        rim.castShadow = rim.receiveShadow = false;
+        rim.renderOrder = 20;
+        source.parent.add(rim);
+        coverMeshes.push({ source, rim });
+      }
+    }
+    for (const { source, rim } of coverMeshes) rim.visible = on && source.visible;
+  }
   model.rotation.y = -Math.PI / 2;                     // the model looks down +X; the game's hero looks down +Z
   inner.add(model);
   inner.scale.setScalar(height);
@@ -834,6 +857,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     group, world, bones, height, keeper: Boolean(keeper),
     // The King catches a copy of the same forged hammer, with his own material.
     hammer: arms.hammer, hammerImpactOffset,
+    covered,
     /** The weapon in the Keeper's hand now (null for the apprentice). */
     get weapon() { return shown; },
     /** A scene's look of the hero, outside the rules (the shore: { pose, cape, mantle, sword }), or null. */

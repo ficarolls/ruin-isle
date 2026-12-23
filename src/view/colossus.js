@@ -17,15 +17,19 @@ export const WAKE_SWAP = 134, WAKE_BURST = 168;
 const WAKE_HAND = 148;
 const MAP_FADE = .6;
 const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
-const pieceDither = 'if (abs(floor(vStone.a * 32. + .5) - uHiddenPiece) < .5 && hash1(floor(gl_FragCoord.xy)) > .24) discard;';
+const pieceDither = 'if (uHiddenPieces[int(clamp(floor(vStone.a * 32. + .5), 0., 24.))] > .5 && hash1(floor(gl_FragCoord.xy)) > .25) discard;';
 
 export const guardianLight = {
-  head: 'uniform vec4 uGuardian, uBrow; uniform float uGold, uHiddenPiece;\n',
+  head: 'uniform vec4 uGuardian, uBrow, uStrikeAt; uniform float uGold, uHiddenPieces[25], uStruckPiece;\n',
   albedo: /* glsl */`
 ${pieceDither}
 diffuseColor.rgb *= mix(.65, 1., smoothstep(.35, 1., vStone.r));
 glow = vec3(.48, .15, 1.35) * vStone.b * uGuardian.x;
 glow += vec3(1.9, .82, .08) * vStone.b * uGold;
+if (abs(floor(vStone.a * 32. + .5) - uStruckPiece) < .5) {
+  float lit = (1. - smoothstep(.18, 1.8, distance(vAt, uStrikeAt.xyz))) * uStrikeAt.w;
+  glow += vec3(1.9, 1.05, .27) * lit;
+}
 diffuseColor.rgb *= mix(1., .58, smoothstep(1., 2., uGuardian.w));
 `,
   maps: /* glsl */`
@@ -64,7 +68,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const mapUniforms = { uOcclusion: { value: null }, uMapWeight: { value: 0 } };
   const uniforms = {
     uBrow: { value: new THREE.Vector4() }, uGuardian: { value: new THREE.Vector4() },
-    uGold: { value: 0 }, uHiddenPiece: { value: -1 }, ...mapUniforms
+    uGold: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(25) },
+    uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, ...mapUniforms
   };
   const materialCode = { head: guardianLight.head + mapHead,
     albedo: guardianLight.albedo + guardianLight.maps, uniforms };
@@ -85,24 +90,55 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const sight = new THREE.Ray(), hit = vec(), eye = vec(), keeper = vec();
   function hideBetween(camera, run, state) {
     uniforms.uHiddenPiece.value = -1;
+    const hidden = uniforms.uHiddenPieces.value;
+    hidden.fill(0);
     if (!camera || ['wake', 'caught', 'finish'].includes(state)) return;
-    const target = keeper.set(run.hero.x, run.hero.y + 1.15, run.hero.z), from = camera.position;
-    let shortest = from.distanceTo(target);
+    const target = keeper, from = camera.position;
+    let shortest = Infinity;
     function consider(id, node, box) {
       node.worldToLocal(eye.copy(from));
       node.worldToLocal(hit.copy(target));
       sight.set(eye, hit.sub(eye).normalize());
       if (!sight.intersectBox(box, hit)) return;
       const distance = node.localToWorld(hit).distanceTo(from);
-      if (distance < shortest) { shortest = distance; uniforms.uHiddenPiece.value = id; }
+      if (distance < from.distanceTo(target)) {
+        hidden[id] = 1;
+        if (distance < shortest) { shortest = distance; uniforms.uHiddenPiece.value = id; }
+      }
     }
-    if (from.distanceTo(group.position) <= 24) for (const [id, { bone, box }] of bounds) {
+    for (const y of [.55, 1.15, 1.8]) {
+      target.set(run.hero.x, run.hero.y + y, run.hero.z);
+      if (from.distanceTo(group.position) <= 24) for (const [id, { bone, box }] of bounds) {
+        if (mask & 1 && id === MANTLE || mask & 2 && LEFT_ARM.has(id)) continue;
+        consider(id, bone, box);
+      }
+      for (const mesh of [fallenMantle, fallenArm]) if (mesh.visible) {
+        for (const [id, box] of mesh.userData.pieceBounds) consider(id, mesh, box);
+      }
+    }
+  }
+  let pendingHit = null, struckBone = null;
+  const contact = vec(), nearest = vec(), strikeLocal = vec();
+  function lightHit() {
+    if (!pendingHit) return;
+    let distance = Infinity, struck = -1;
+    for (const [id, { bone, box }] of bounds) {
       if (mask & 1 && id === MANTLE || mask & 2 && LEFT_ARM.has(id)) continue;
-      consider(id, bone, box);
+      bone.worldToLocal(hit.copy(pendingHit));
+      box.clampPoint(hit, hit);
+      bone.localToWorld(hit);
+      const d = hit.distanceToSquared(pendingHit);
+      if (d < distance) { distance = d; struck = id; nearest.copy(hit); }
     }
-    for (const mesh of [fallenMantle, fallenArm]) if (mesh.visible) {
-      for (const [id, box] of mesh.userData.pieceBounds) consider(id, mesh, box);
+    uniforms.uStruckPiece.value = struck;
+    uniforms.uStrikeAt.value.set(nearest.x, nearest.y, nearest.z, 1);
+    if (struck >= 0) {
+      struckBone = bounds.get(struck).bone;
+      struckBone.worldToLocal(strikeLocal.copy(nearest));
+      chips(nearest, 5);
+      effects?.sparks(nearest.x, nearest.y, nearest.z, 9, GOLD, 5.5);
     }
+    pendingHit = null;
   }
   let mask = -1;
   function showPieces(story) {
@@ -342,8 +378,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     shape.setIndex(indices);
     shape.translate(-center.x, -center.y, -center.z);
     for (const box of pieceBounds.values()) box.translate(center.clone().negate());
-    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', head: 'uniform float uHiddenPiece;\n',
-      uniforms: { uHiddenPiece: uniforms.uHiddenPiece }, albedo: pieceDither + '\ndiffuseColor.rgb *= .76;' });
+    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', head: 'uniform float uHiddenPieces[25];\n',
+      uniforms: { uHiddenPiece: uniforms.uHiddenPiece, uHiddenPieces: uniforms.uHiddenPieces }, albedo: pieceDither + '\ndiffuseColor.rgb *= .76;' });
     const mesh = new THREE.Mesh(shape, material);
     mesh.userData.pieceBounds = pieceBounds;
     mesh.name = name; mesh.visible = false; mesh.castShadow = true;
@@ -562,6 +598,7 @@ void main() {
   function reset() {
     previous = null; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
     shedAt = -Infinity;
+    pendingHit = struckBone = null; uniforms.uStrikeAt.value.w = 0; uniforms.uStruckPiece.value = -1;
     for (const mesh of world.children) mesh.visible = false;
     model.position.set(0, 0, 0);
     pose(kneel); showPieces({ shed: false, armLost: false });
@@ -651,7 +688,16 @@ void main() {
     dispose() { disposed = true; },
     event(ev, run) {
       if (ev.enemyType !== 'colossus') return;
-      if (ev.type === 'blockLand') {
+      if (ev.type === 'hit') {
+        const e = run.enemies.find(e => e.id === ev.id), h = run.hero;
+        if (!e) return;
+        if (Number.isFinite(ev.y)) contact.set(ev.x, ev.y, ev.z);
+        else {
+          const dx = h.x - e.x, dz = h.z - e.z, gap = Math.hypot(dx, dz) || 1;
+          contact.set(e.x + dx / gap * e.radius, h.y + (ev.move === 'plunge' ? .6 : 1.2), e.z + dz / gap * e.radius);
+        }
+        pendingHit = contact;
+      } else if (ev.type === 'blockLand') {
         leaveImpact(run, ev, ev.blockId);
       } else if (ev.type === 'shed') {
         shedAt = run.tick;
@@ -799,6 +845,12 @@ void main() {
       }
       group.updateMatrixWorld(true);
       body.visible = model.visible;
+      lightHit();
+      uniforms.uStrikeAt.value.w = Math.max(0, 1 - (e.flash + t - e.stateTick) / 9);
+      if (struckBone && uniforms.uStrikeAt.value.w > 0) {
+        struckBone.localToWorld(nearest.copy(strikeLocal));
+        uniforms.uStrikeAt.value.set(nearest.x, nearest.y, nearest.z, uniforms.uStrikeAt.value.w);
+      }
       bones.Head.getWorldPosition(brow);
       brow.add(worldDirection(vec(0, .45, .54)));
       setBrow(run, brow);

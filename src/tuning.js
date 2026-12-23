@@ -38,7 +38,7 @@ export const TUNING = {
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   colossus: {
-    hp: 2060, radius: 2, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .01, vulnerable: 2.6, weakSpot: 3.5,
+    hp: 1940, radius: 2.8, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .01, vulnerable: 2.6, weakSpot: 3.5,
     reaction: 26, kneel: 240, finish: 150, caught: 145, deadline: 6600,
     fist: { tell: 66, reach: 2.5, ahead: 3.1, near: 0, far: 4.5, harm: 'crush' },
     sweep: { tell: 62, reach: 5.5, near: 0, far: 4.5, harm: 'heavy' },

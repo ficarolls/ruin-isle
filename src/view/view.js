@@ -317,6 +317,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     if (finishing) foes.update(run, mix, dt, real, camera);
     hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
     if (!finishing) foes.update(run, mix, dt, real, camera);
+    hero.covered?.(!!(stage.camera?.coverActive?.(run) && stage.camera.cover(run, camera.position) ||
+      [...foes.live.values()].some(f => f.type === 'colossus' && f.uniforms.uHiddenPiece.value >= 0)));
     const last = run.level === 'vigil' && run.enemies.find(e => e.type === 'shadow' && e.move === 'last' && e.state === 'tell');
     post.grade.uDoom.value = last ? Math.min(1, (last.stateTick + mix) / 22) : 0;
     const side = Math.sqrt(scale);

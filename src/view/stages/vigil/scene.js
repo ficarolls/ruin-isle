@@ -57,8 +57,11 @@ export function finishPose(run, hero, mix = 0, out = scratchPose) {
   if (Math.hypot(ax + dx * nearest - guardian.x, az + dz * nearest - guardian.z) < radius) {
     const a = Math.atan2(ax - guardian.x, az - guardian.z), b = Math.atan2(bx - guardian.x, bz - guardian.z);
     const angle = a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-    const gap = THREE.MathUtils.lerp(Math.max(radius, Math.hypot(ax - guardian.x, az - guardian.z)),
-      Math.max(radius, Math.hypot(bx - guardian.x, bz - guardian.z)), k);
+    // At the brow the Keeper is airborne: let the forged hammer reach its actual contact point.
+    // The take-off and landing still clear the entire standing body's solid.
+    const contactRadius = Math.min(radius, Math.hypot(targetX - guardian.x, targetZ - guardian.z));
+    const gap = THREE.MathUtils.lerp(Math.max(rising ? radius : contactRadius, Math.hypot(ax - guardian.x, az - guardian.z)),
+      Math.max(rising ? contactRadius : radius, Math.hypot(bx - guardian.x, bz - guardian.z)), k);
     out.x = guardian.x + Math.sin(angle) * gap;
     out.z = guardian.z + Math.cos(angle) * gap;
   }

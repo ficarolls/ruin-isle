@@ -277,8 +277,17 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // otherwise break into ragged patches where the moon falls full on the cloak.
   const SCULPT = (occlusion ? 'ao *= .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r;' : '') +
     (sculpted.normalMap ? 'n = normalize(mix(normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz), n, .45));' : '');
-  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : ''),
-    albedo: STATUE + SCULPT, uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
+  const statueCover = { value: new THREE.Vector4() };
+  // Only stone in the sight line to the Keeper's silhouette gives way, leaving the sculpture standing.
+  const STATUE_COVER = `if (uStatueCover.w > .5) {
+    vec3 towardKeeper = uStatueCover.xyz - cameraPosition, towardStone = vAt - cameraPosition;
+    float depth = length(towardStone);
+    vec3 ray = towardStone / max(depth, .01);
+    float along = dot(towardKeeper, ray);
+    if (along > depth && length((towardKeeper - ray * along) * vec3(1., .6, 1.)) < .85 && hash1(floor(gl_FragCoord.xy)) > .25) discard;
+  }`;
+  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + 'uniform vec4 uStatueCover;\n' + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : ''),
+    albedo: STATUE + SCULPT + STATUE_COVER, uniforms: { ...lamps, uStatueCover: statueCover, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
   if (sculpted.normalMap) {
     statueStone.normalMap = sculpted.normalMap;
     statueStone.normalScale.copy(sculpted.normalScale);
@@ -413,7 +422,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   }
   let hidden = -1;
   function placeStatues(at, up, all = false, hero = null, moving = up) {
-    const hide = all ? -1 : between(at, hero);
+    const hide = all || statueCover.value.w > .5 ? -1 : between(at, hero);
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
     if (up === woke && moving === bodyUp && at.distanceToSquared(laidAt) < 1 && all === allNear && hide === hidden) return;
     laidAt.copy(at);
@@ -505,6 +514,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       lastRun = run;
       tavi.update(run, frame, sacrificePose(run, frame.mix ?? 1));
       eye.copy(frame.camera.position);
+      statueCover.value.set(run.hero.x, run.hero.y + 1.15, run.hero.z, Number(camera.coverActive(run)));
       const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');
       const wakeAge = waking ? waking.stateTick + (frame.mix ?? 1) : 0;
       wakeCracks.value = smoothstep(22, 132, wakeAge);

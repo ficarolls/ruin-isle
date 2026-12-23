@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
-import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -23,6 +23,72 @@ const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length:
 const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70, pitch: 24 * RAD } };
 // How far along the bridge the hero is: 1 on the bridge, 0 once on the square.
 const onBridge = run => run.stepName === 'bridge' ? smoothstep(BRIDGE.foot - 2, BRIDGE.foot + 10, run.hero.z) : 0;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+// The low sight line to the Keeper can pass through the moving stone or a statue on the rim.
+function stoneBetween(at, hero, stone, radius, height) {
+  const hx = hero.x - at.x, hz = hero.z - at.z, d = Math.hypot(hx, hz);
+  if (d < .01) return false;
+  const x = stone.x - at.x, z = stone.z - at.z, along = (x * hx + z * hz) / d;
+  return along > 0 && along < d && Math.abs(x * hz - z * hx) / d < radius &&
+    at.y + (hero.y + 1.15 - at.y) * along / d < (stone.y ?? 0) + height;
+}
+
+function cover(run, at) {
+  const hero = run.hero, giant = run.enemies.find(e => e.type === 'colossus');
+  if (giant && !['wake', 'dead'].includes(giant.state)) {
+    const hx = hero.x - at.x, hz = hero.z - at.z, gx = giant.x - at.x, gz = giant.z - at.z;
+    const angle = Math.abs(wrap(Math.atan2(gx, gz) - Math.atan2(hx, hz)));
+    if (Math.hypot(gx, gz) < Math.hypot(hx, hz) && angle < 14 * RAD || stoneBetween(at, hero, giant, giant.radius, 9.3)) return true;
+  }
+  const ruin = giant?.state === 'dead' ? giant : !giant && run.story.guardian?.awake ? run.story.guardian : null;
+  const arm = run.story.guardian?.arm;
+  return !!(ruin && stoneBetween(at, hero, ruin, 3.6, 5.5) || arm && stoneBetween(at, hero, arm, arm.r, 2.5) ||
+    STATUES.some(g => stoneBetween(at, hero, g, 2.8 * g.size, 8.6 * g.size)));
+}
+
+function guardianCoverYaw(run, yaw) {
+  const hero = run.hero, giant = run.enemies.find(e => e.type === 'colossus' && !['wake', 'dead', 'finish'].includes(e.state));
+  if (!giant) {
+    // Around the fallen guardian, keep the current heading if possible, otherwise find the nearer clear side.
+    for (let i = 1; i <= 12; i++) for (const sign of [-1, 1]) {
+      const a = yaw + sign * i * 15 * RAD;
+      scratch.set(hero.x - Math.sin(a) * 9, hero.y + 4, hero.z - Math.cos(a) * 9);
+      if (!cover(run, scratch)) return a;
+    }
+    return yaw;
+  }
+  const angle = Math.atan2(giant.x - hero.x, giant.z - hero.z);
+  // Keep the nearest good shoulder of the Keeper. A window of yaw avoids chasing every step.
+  const delta = wrap(yaw - angle), preferred = angle + Math.max(-.60, Math.min(.60, delta));
+  for (const a of [preferred, angle, angle - .8, angle + .8, angle - 1.15, angle + 1.15].sort((a, b) => Math.abs(wrap(a - yaw)) - Math.abs(wrap(b - yaw)))) {
+    scratch.set(hero.x - Math.sin(a) * 12, hero.y + 5.4, hero.z - Math.cos(a) * 12);
+    if (!cover(run, scratch)) return a;
+  }
+  return preferred;
+}
+
+function guardianAim(at, hero, foe, half, aspect, shot = false) {
+  heroDir.set(hero.x, hero.y + 1.1, hero.z).sub(at).normalize();
+  const azimuth = Math.atan2(heroDir.x, heroDir.z);
+  const elevation = Math.atan2(heroDir.y, Math.hypot(heroDir.x, heroDir.z));
+  const giantAngle = Math.atan2(foe.x - at.x, foe.z - at.z), limit = shot ? Math.atan(half * aspect * .40) : 0;
+  const side = Math.max(-limit, Math.min(limit, wrap(giantAngle - azimuth)));
+  const tilt = elevation + Math.atan(half * .36);
+  viewDir.set(Math.sin(azimuth + side) * Math.cos(tilt), Math.sin(tilt), Math.cos(azimuth + side) * Math.cos(tilt));
+}
+
+function giantFits(at, hero, foe, half, aspect) {
+  guardianAim(at, hero, foe, half, aspect);
+  right.crossVectors(viewDir, vertical).normalize();
+  up.crossVectors(right, viewDir).normalize();
+  const floor = land.height(foe.x, foe.z);
+  for (const height of [0, 9.3]) for (const side of [-3.45, 3.45]) {
+    kingDir.set(foe.x, floor + height, foe.z).addScaledVector(right, side).sub(at);
+    if (kingDir.dot(viewDir) <= 0 || fit(kingDir, viewDir, aspect) > half) return false;
+  }
+  return true;
+}
 
 // It starts as on the bridge, where the prologue begins: the rig reads these before it first asks frame().
 export const camera = {
@@ -31,6 +97,9 @@ export const camera = {
   sprint: { lens: 5, back: .8 },
   // The eye never turns by itself here; the hand's view holds until 4 s of plain running (src/camera.js).
   still: { hold: 4 },
+  cover,
+  coverYaw: guardianCoverYaw,
+  coverActive: run => run.stepName === 'colossus' || run.stepName === 'king' && Math.hypot(run.hero.x, run.hero.z) < 20,
   // The duels' foe the eye keeps in the picture while the hand rests (src/camera.js): the guardian, the King.
   // Not while a fire is lost and the picture turns to its dying pillar (3.5 s from the loss).
   keep: run => {
@@ -83,7 +152,7 @@ export const camera = {
     }
     return frame;
   },
-  follow(run, yaw, at, to, portrait, lens, hero, blend) {
+  follow(run, yaw, at, to, portrait, lens, hero, blend, aspect) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     if (blend.king > .001) {
       // Out past a court rail the eye goes only a little way over the air, at its own height, not so far that the
@@ -103,11 +172,14 @@ export const camera = {
     if (blend.guardian > .001) {
       const foe = frame.foe ?? GUARDIAN;
       const gap = Math.hypot(foe.x - hero.x, foe.z - hero.z), near = 1 - smoothstep(3, 12, gap);
-      const behind = -((foe.x - hero.x) * fx + (foe.z - hero.z) * fz);
-      const back = Math.max((portrait ? 8 : 10) + near * (portrait ? 1 : 2), behind + 4);
-      const height = (portrait ? 5.1 : 4.8) + near * .6;
+      const back = portrait ? 12 + near * 1.2 : 11 + near * 3;
+      const height = 4.8 + near * 1.2;
       // This eye stays behind the Keeper, even when he passes the guardian's feet.
       scratch.set(hero.x - fx * back, hero.y + height, hero.z - fz * back);
+      // First try the compact follow view. If the stone would spill out of the fixed lens, retreat and lift
+      // inside the allowed fourteen by six metre space. Clipping still has the final word at walls.
+      if (!giantFits(scratch, hero, foe, Math.tan((portrait ? 84 : 68) * RAD / 2), aspect))
+        scratch.set(hero.x - fx * 14, hero.y + 6, hero.z - fz * 14);
       at.lerp(scratch, blend.guardian);
       const lead = Math.min(portrait ? 3 : 6, gap * .35);
       // On a narrow screen, leave the story hint above the guardian while keeping the Keeper over the thumbs.
@@ -120,29 +192,7 @@ export const camera = {
   },
   look(run, at, to, portrait, lens, aspect) {
     if (run.stepName === 'colossus' && frame.foe) {
-      const foe = frame.foe;
-      // Center the two silhouettes on narrow screens, including when the player's yaw is still north.
-      if (portrait && foe.state === 'wake') {
-        heroDir.set(run.hero.x, run.hero.y + 1.05, run.hero.z).sub(at).normalize();
-        kingDir.set(foe.x, GUARDIAN.y + 4.5, foe.z).sub(at).normalize();
-        const depth = to.distanceTo(at);
-        viewDir.copy(heroDir).add(kingDir).normalize();
-        to.copy(at).addScaledVector(viewDir, depth);
-      }
-      viewDir.copy(to).sub(at).normalize();
-      right.crossVectors(viewDir, vertical).normalize();
-      up.crossVectors(right, viewDir).normalize();
-      let half = fit(heroDir.set(run.hero.x, run.hero.y + 2.3, run.hero.z).sub(at), viewDir, aspect);
-      half = Math.max(half, fit(heroDir.set(run.hero.x, run.hero.y, run.hero.z).sub(at), viewDir, aspect));
-      let giant = 0;
-      for (const x of [-4.1, 4.1]) for (const z of [-4.1, 4.1]) for (const y of [0, 9.3]) {
-        kingDir.set(foe.x + x, land.height(foe.x, foe.z) + y, foe.z + z).sub(at);
-        if (kingDir.dot(viewDir) > 1) giant = Math.max(giant, fit(kingDir, viewDir, aspect));
-      }
-      // In combat a phone can crop the giant's outer shoulder rather than shrinking the Keeper under the thumbs.
-      const cap = portrait && !['wake', 'finish'].includes(foe.state) ? Math.tan(42 * RAD) : Infinity;
-      half = Math.max(half, Math.min(giant, cap));
-      lens = Math.max(lens, Math.min(125, 2 * Math.atan(half * 1.12) / RAD));
+      lens = portrait ? 80 : 68;
     }
     if (frame.pan > 0) {
       // Aim at the falling head of the light with a picture-only tilt. Keep the walking yaw
@@ -164,6 +214,24 @@ export const camera = {
       const wide = Math.min(158, 2 * Math.atan(half * 1.08) / RAD);
       lens = Math.max(lens, lens + (wide - lens) * frame.pan);
     }
+    return lens;
+  },
+  finishLook(run, at, to, portrait, lens, aspect, shot) {
+    if (run.stepName !== 'colossus' || !frame.foe) return lens;
+    lens = Math.min(portrait ? 84 : 68, lens);
+    const hero = run.hero, foe = frame.foe;
+    const pose = foe.state === 'finish' ? finishPose(run, hero, 0, finishShotPose) : null;
+    const h = pose ?? hero;
+    heroDir.set(h.x, h.y + 1.1, h.z).sub(at).normalize();
+    viewDir.copy(to).sub(at).normalize();
+    right.crossVectors(viewDir, vertical).normalize();
+    up.crossVectors(right, viewDir).normalize();
+    const half = Math.tan(lens * RAD / 2);
+    if (shot > .001 && fit(heroDir, viewDir, aspect) < half * .78 && heroDir.dot(viewDir) > 0) return lens;
+    // Keep the Keeper's chest in the lower third, leaving the upper area for the giant. During play the eye
+    // stays on the walking direction; a short story shot may also pan within the Keeper's framing margin.
+    guardianAim(at, h, foe, half, aspect, shot > .001);
+    to.copy(at).addScaledVector(viewDir, 10);
     return lens;
   },
   followTarget(run, hero, blend) {
@@ -356,11 +424,12 @@ export function vigilShot(run, rig, hero, real, calm) {
     if (foe.state === 'wake' && foe.stateTick < 168) shot.braced = false;
     if (foe.state === 'wake') {
       const t = foe.stateTick;
-      const shift = 5 * smoothstep(222, 270, t);
-      // The clear interior of the square gives this low eye a straight view of the bay throughout the rise.
-      shot.at.set(foe.x - (portrait ? 11.5 : 10.5) - shift * .6, 1.9, foe.z + 2.45);
-      shot.to.set(foe.x - shift, 4.5, foe.z);
-      shot.lens = portrait ? 74 : 57;
+      const shift = Math.hypot(foe.x - (SQUARE.r - foe.radius - .6), foe.z) * smoothstep(222, 270, t);
+      // Look from just behind the Keeper at the rising stone. Both silhouettes stay on the low eye's line.
+      const dx = foe.x - shift - hero.x, dz = foe.z - hero.z, d = Math.hypot(dx, dz) || 1;
+      shot.at.set(hero.x - dx / d * 5, hero.y + 1.9, hero.z - dz / d * 5);
+      shot.to.set(hero.x + dx / d * 8, hero.y + 3.4, hero.z + dz / d * 8);
+      shot.lens = portrait ? 61 : 57;
       want = smoothstep(0, 20, t) * (1 - smoothstep(218, 270, t));
       key = 'entrance';
     } else if (foe.state === 'caught') {
@@ -386,6 +455,10 @@ export function vigilShot(run, rig, hero, real, calm) {
       const side = (from.z < foe.z ? 1 : -1) * ((portrait ? 10.5 : 8.5) + pull * 1.2);
       const along = 3.5 - pull * .35;
       shot.at.set(pose.x - fx * along - fz * side, pose.y + 1.45, pose.z - fz * along + fx * side);
+      if (cover(run, shot.at)) {
+        scratch.set(pose.x - fx * along + fz * side, pose.y + 1.45, pose.z - fz * along - fx * side);
+        if (!cover(run, scratch)) shot.at.copy(scratch);
+      }
       // If the leap comes in from an unusual angle, keep the eye on the square side of the stone.
       finishBounds.center.set(foe.x, land.height(foe.x, foe.z) + 4.5, foe.z);
       if (finishBounds.containsPoint(shot.at)) {

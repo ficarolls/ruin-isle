@@ -401,7 +401,7 @@ export function makeWarden(parts) {
 const joined = (foe, key) => (skinParts(foe.group, foe.materials[0], key), foe);
 
 // The larger the body, the weaker its flash: a white giant would light the whole screen.
-const FLASH = { warden: .42, shadow: .012, colossus: .08 };
+const FLASH = { warden: .42, shadow: .012 };
 function flashOf(f, e, real) {
   const flash = e.flash < 4 ? FLASH[e.type] ?? .9 : 0;
   for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
@@ -492,7 +492,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         f.x = x; f.z = z;
         f.updateMaps?.(real);
         f.update(e, dt, e.stateTick + mix, run, camera);
-        if (e.type === 'shadow' || e.type === 'colossus') { flashOf(f, e, real); continue; }
+        if (e.type === 'colossus') continue; // its own struck piece lights, never the shared stone
+        if (e.type === 'shadow') { flashOf(f, e, real); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);
         f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
         flashOf(f, e, real);

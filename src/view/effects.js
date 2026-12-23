@@ -781,6 +781,8 @@ export function makeEffects() {
         }
         case 'hit': {
           if (e.stuck) pendingStuck = e;
+          // The guardian's rigid rig finds the actual surface of the struck piece and emits its own chips and sparks.
+          if (e.enemyType === 'colossus') break;
           if (e.move) {
             // Foes glow cold violet where gold strikes them; the hammer and the fall throw them up. A launched foe is
             // struck where it hangs; the spear's touch, at the spear's height.

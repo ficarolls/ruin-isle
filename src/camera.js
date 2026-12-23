@@ -14,7 +14,7 @@ export function createCamera() {
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
-  let rest = 0, untouched = 0, keepSpeed = 0, keeping = false;
+  let rest = 0, untouched = 0, keepSpeed = 0, keeping = false, covered = 0, coverSwing = false, manualCover = false;
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
@@ -23,6 +23,7 @@ export function createCamera() {
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
     get yaw() { return yaw; },
     get pitch() { return pitch; },
+    get coverSwing() { return coverSwing; },
     /** The limits of a stage, and the floor under a point of it (null over a hole). */
     place(camera, floor) { place = camera; ground = floor; },
     /** The hero's height in metres: the eye follows his chest, wherever that is. */
@@ -39,7 +40,7 @@ export function createCamera() {
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
       spread = foe = squeeze = vista = 0;
-      untouched = keepSpeed = 0; keeping = false; rest = 0;
+      untouched = keepSpeed = covered = 0; keeping = coverSwing = manualCover = false; rest = 0;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
       blend.king = blend.guardian = 0;
@@ -54,6 +55,7 @@ export function createCamera() {
       // A stage that keeps the hand's view (place.still) holds it until that much plain running has passed.
       rest = place?.still?.hold ?? 0;
       untouched = 0; keepSpeed = 0; keeping = false;
+      covered = 0; coverSwing = false; manualCover = true;
     },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
@@ -73,7 +75,24 @@ export function createCamera() {
         // Turn the follow eye under the guardian's wake shot so it is ready when the shot lets go.
         const canKeep = kept && (!(shot.on > 0) || kept.type === 'colossus' && kept.state === 'wake');
         let want = 0;
-        if (canKeep && untouched >= 1.5) {
+        const guard = canKeep && place.cover && kept.type === 'colossus' && kept.state !== 'wake';
+        const watchCover = place.coverActive?.(run) && !(shot.on > 0);
+        if (watchCover) {
+          const hiding = place.cover(run, camera.position);
+          covered = hiding ? covered + dt : 0;
+          if (!hiding && untouched >= .5) manualCover = false;
+          if (covered > .25 && untouched >= .5 && !manualCover) coverSwing = true;
+          if (guard || coverSwing) {
+            const delta = wrap(place.coverYaw(run, yaw) - yaw);
+            const clear = !hiding && (!guard || Math.abs(delta) < 3 * RAD);
+            if (coverSwing && clear && Math.abs(keepSpeed) < 60 * RAD) coverSwing = false;
+            if (coverSwing && !clear) want = clamp(delta * 10, -150 * RAD, 150 * RAD);
+            else if (guard && untouched >= 1.5 && !manualCover) want = clamp(delta * 3, -60 * RAD, 60 * RAD);
+          }
+        } else {
+          covered = 0; coverSwing = false;
+        }
+        if (!guard && !coverSwing && !(watchCover && manualCover) && canKeep && untouched >= 1.5) {
           // Measured from where the follow eye stands (behind him along the yaw), not from a short shot's eye.
           const half = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect), back = length * Math.cos(pitch);
           const ex = pivot.x - Math.sin(yaw) * back, ez = pivot.z - Math.cos(yaw) * back;
@@ -82,7 +101,8 @@ export function createCamera() {
           else if (Math.abs(side) < half * .45) keeping = false;
           if (keeping) want = Math.sign(side) * 60 * RAD;
         } else keeping = false;
-        keepSpeed = canKeep ? ease(keepSpeed, want, 5, dt) : 0;
+        keepSpeed = canKeep || coverSwing ? ease(keepSpeed, want, coverSwing ? 18 : 5, dt) : 0;
+        if (!coverSwing) keepSpeed = clamp(keepSpeed, -60 * RAD, 60 * RAD);
         yaw = wrap(yaw + keepSpeed * dt);
         if (rest > 0 && h.state === 'move' && pace0 > 1 && !place.fighting?.(run)) rest = Math.max(0, rest - dt);
         if (rest > 0) hand = Math.max(hand, .01);
@@ -148,7 +168,7 @@ export function createCamera() {
         place.followTarget?.(run, heroAt, target);
         blend.king = ease(blend.king, target.king, 6, dt);
         blend.guardian = ease(blend.guardian, target.guardian, 6, dt);
-        lens = place.follow(run, yaw, camera.position, look, portrait, lens, heroAt, blend);
+        lens = place.follow(run, yaw, camera.position, look, portrait, lens, heroAt, blend, camera.aspect);
         // The stage's target is still subject to walls, floor and the parapet.
         offset.subVectors(camera.position, pivot);
         const distance = offset.length(), horizontal = Math.hypot(offset.x, offset.z);
@@ -180,6 +200,7 @@ export function createCamera() {
           }
         }
       } else shot.free = false;
+      if (place.finishLook) lens = place.finishLook(run, camera.position, look, portrait, lens, camera.aspect, shot.on);
       camera.position.add(shake);
       if (Math.abs(camera.fov - lens) > .01) { camera.fov = lens; camera.updateProjectionMatrix(); }
       camera.lookAt(look);

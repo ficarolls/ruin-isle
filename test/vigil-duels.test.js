@@ -718,6 +718,8 @@ test('the body remains opaque and only an intervening rigid piece can dither', a
   camera.position.set(0, 3, -6);
   view.update(enemy, 0, 0, run, camera);
   assert.ok(view.uniforms.uHiddenPiece.value >= 0 && view.uniforms.uHiddenPiece.value <= 24);
+  assert.ok(view.uniforms.uHiddenPieces.value.some(v => v === 1));
+  assert.ok(view.uniforms.uHiddenPieces.value.some(v => v === 0));
   assert.equal(view.materials[0].transparent, false);
   assert.equal(view.materials[0].depthWrite, true);
   camera.position.set(0, 6, 9);
@@ -745,6 +747,24 @@ test('the body remains opaque and only an intervening rigid piece can dither', a
   camera.position.set(run.hero.x, run.hero.y + 1.15, run.hero.z + 2);
   view.update(enemy, 0, 150, run, camera);
   assert.equal(view.uniforms.uHiddenPiece.value, -1);
+});
+
+test('a guardian hit lights its nearest rigid piece and flares the cracks for a few ticks', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  Object.assign(enemy, { state: 'move', x: 0, z: 0, fx: 0, fz: 1 });
+  Object.assign(run.hero, { x: 0, z: 4, y: 0 });
+  view.update(enemy, 0, 0, run);
+  const idleCracks = view.uniforms.uGuardian.value.x;
+  enemy.flash = 0;
+  view.event({ type: 'hit', enemyType: 'colossus', id: enemy.id, move: 'throw', x: 0, y: 5.8, z: 2.8 }, run);
+  view.update(enemy, 1 / 60, 0, run);
+  assert.ok(view.uniforms.uStruckPiece.value >= 0 && view.uniforms.uStruckPiece.value <= 24);
+  assert.ok(view.uniforms.uStrikeAt.value.w > .9);
+  assert.ok(view.uniforms.uGuardian.value.x > idleCracks);
+  assert.equal(view.materials[0].userData.uniforms.uFlash.value, 0);
+  enemy.flash = 12;
+  view.update(enemy, 1 / 60, 0, run);
+  assert.equal(view.uniforms.uStrikeAt.value.w, 0);
 });
 
 test('the caught-fist shot holds the kneeling Keeper and the falling hand above him', async () => {
@@ -1184,7 +1204,7 @@ test('the forged hammer meets the brow in the real leap pose from different star
       enemy.stateTick = t;
       view.update(enemy, 1 / 60, t, run);
       const scene = heroPose(run, run.hero, 0, keeper);
-      assert.ok(distance(scene, enemy) >= enemy.radius + run.tuning.hero.radius - 1e-6,
+      assert.ok(scene.y > 2.2 || distance(scene, enemy) >= enemy.radius + run.tuning.hero.radius - 1e-6,
         'finish leap entered the guardian at tick ' + t);
       keeper.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, 1 / 60, 0, scene);
     }
@@ -1395,6 +1415,7 @@ test('the portrait idle finish frames both the guardian and the Keeper from tick
   const end = run.tuning.colossus.deadline + run.tuning.colossus.kneel + 60;
   for (let i = 0; run.tick < end && i < end + 500; i++) {
     step(run);
+    view.group.position.set(enemy.x, GUARDIAN.y, enemy.z);
     view.group.rotation.y = Math.atan2(enemy.fx, enemy.fz);
     vigilShot(run, rig, hero, 1 / 60, true);
     rig.update(run, hero.x, hero.y, hero.z, 1 / 60, true);

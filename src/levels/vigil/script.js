@@ -27,7 +27,7 @@ function fresh(step) {
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), wakeSpoken: false, kneelAt: null, facing: null, shed: false, armLost: false,
-      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, defeated: false },
+      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false },
     lossAt: null, wakeAt: null,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
@@ -178,6 +178,15 @@ function guardianFight(run, events) {
     say(run, events, 'moving');
   }
   colossus.remember(run, enemy);
+  if (enemy.state !== 'wake' && distance(run.hero, SQUARE) >= SQUARE.r - 3 &&
+      distance(enemy, SQUARE) >= SQUARE.r - 3 - enemy.radius && distance(run.hero, enemy) <= 8.5) {
+    guardian.rim = (guardian.rim ?? 0) + 1;
+    if (guardian.rim >= 300 && enemy.middle == null) {
+      enemy.middle = Math.max(0, distance(enemy, SQUARE) - 6);
+      enemy.middleStarted = false;
+      guardian.rim = 0;
+    }
+  } else guardian.rim = 0;
   if (enemy.state === 'finish') {
     holdKeeper(run);
     if (enemy.stateTick < spec.finish) return;

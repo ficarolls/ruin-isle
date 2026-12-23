@@ -13,7 +13,7 @@ const direction = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 const face = (e, angle) => Object.assign(e, { fx: Math.sin(angle), fz: Math.cos(angle) });
 const pose = (e, state, stateTicks) => Object.assign(e, { state, stateTick: 0, stateTicks });
 const event = (e, type, extra = {}) => ({ type, id: e.id, enemyType: e.type, ...point(e), ...extra });
-export const newColossus = () => ({ move: 'fist', next: null, last: null, picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, spearAimY: 5.8 });
+export const newColossus = () => ({ move: 'fist', next: null, last: null, picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
 
 export function inArena(p, radius) {
   return distance(p, SQUARE) <= SQUARE.r - radius + 1e-6;
@@ -40,7 +40,28 @@ export function move(run, e, dx, dz) {
 export function wake(run, e, events) {
   const p = insideSquare(GUARDIAN, e.radius + .6);
   Object.assign(e, p, { px: p.x, pz: p.z, rooted: false, avoidUntil: run.tick + 20 });
+  e.middle = Math.max(0, distance(p, SQUARE) - 6);
+  e.middleStarted = true;
   events.push(event(e, 'stride', { foot: e.foot++ % 2 }));
+}
+
+// The guardian makes room for the duel before choosing another blow.
+function walkMiddle(run, e, events) {
+  const remaining = distance(e, SQUARE) - e.middle;
+  if (remaining <= .08) { e.middle = null; return false; }
+  const angle = direction(e, SQUARE), pace = run.tuning.colossus.speed;
+  turn(run, e, SQUARE);
+  const before = point(e), speed = Math.min(remaining, pace / 60);
+  move(run, e, Math.sin(angle) * speed, Math.cos(angle) * speed);
+  const gone = distance(before, e);
+  if (gone < speed / 4) { e.middle = null; return false; }
+  e.stride += gone;
+  if (!e.middleStarted || e.stride >= pace * .9) {
+    e.middleStarted = true;
+    e.stride = 0;
+    events.push(event(e, 'stride', { foot: e.foot++ % 2 }));
+  }
+  return true;
 }
 
 export function choices(run, e, gap = distance(e, run.hero)) {
@@ -59,6 +80,7 @@ function turn(run, e, target) {
 /** Walk even after a refused cast. The stair is a mouth to guard, the bridge a place to throw into. */
 export function stalk(run, e, events) {
   const { hero } = run, spec = run.tuning.colossus, story = run.story.guardian;
+  if (e.middle != null && walkMiddle(run, e, events)) return false;
   const target = hero.z < STAIR.from ? { x: 0, z: -SQUARE.r + e.radius + .15 } : hero;
   const aligned = turn(run, e, hero);
   const names = choices(run, e).filter(name => name !== 'throw' || e.sinceThrow >= 2);
@@ -179,7 +201,7 @@ export function afterBlow(run, e, events) {
   // A missed swing leaves the stone open for a counter. A landed swing can recover while the Keeper reels.
   const open = e.castHit ? spec.hitOpen : spec.open;
   const rest = e.move === 'smash' ? spec.stuck : open;
-  e.avoidUntil = run.tick + rest + 25;
+  e.avoidUntil = run.tick + rest + (e.move === 'smash' ? 18 : 25);
   pose(e, e.move === 'smash' ? 'stuck' : 'tired', rest);
   events.push(event(e, e.state));
 }
@@ -340,7 +362,7 @@ export function vulnerability(run, e, events) {
   if (!hit) return 1;
   if (['throw', 'volley'].includes(hit.move) && hit.stuck !== false && Number.isFinite(hit.y)) {
     const dx = hit.x - e.x, dz = hit.z - e.z, side = dx * e.fz - dz * e.fx, front = dx * e.fx + dz * e.fz;
-    const chest = Math.abs(side) <= 1.1 && hit.y >= 5 && hit.y <= 6.6 && front >= .45 && front <= 2.1;
+    const chest = Math.abs(side) <= 1.1 && hit.y >= 5 && hit.y <= 6.6 && front >= .45 && front <= e.radius + .1;
     const shoulder = Math.abs(side) >= .9 && Math.abs(side) <= 2.1 && hit.y >= 6 && hit.y <= 7.2 && front >= -.25 && front <= 1.2 && !(run.story.guardian.armLost && side < 0);
     if (chest || shoulder) return spec.weakSpot;
   }
