@@ -28,7 +28,8 @@ function fresh(step) {
     // fire closes the stair from there on.
     arena: null,
     // Tavi, the Keeper's pupil: plain data the picture follows; never solid, never a foe (src/levels/vigil/pupil.js).
-    pupil: { ...start(step), y: 0, pose: spent ? 'fall' : 'run', since: 0, cloak: spent, shard: spent, said: '' }
+    // He stands a step ahead and to the Keeper's left from the first picture (the loading poster is that picture).
+    pupil: { ...start(step), x: start(step).x - 1.6, z: start(step).z - 1.1, y: 0, pose: spent ? 'fall' : 'idle', since: 0, cloak: spent, shard: spent, said: '' }
   };
 }
 
