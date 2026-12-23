@@ -49,8 +49,8 @@ export function sacrificeShot(run, rig, real) {
     // behind, the King's dark mass over them on the left. A slow push in; the push itself is seen from here.
     const g = smoothstep(0, S.over, t), mx = (k.x + p.x) / 2, mz = (k.z + p.z) / 2;
     // Low on the court, south of them, looking up: the King towers behind the Keeper's back on the left.
-    shot.at.set(mx - out * (portrait ? 1.6 : 2.2), y + .55, mz + (portrait ? 6.6 : 5.3) - g * .6);
-    shot.to.set(mx - out * 1.6, y + (portrait ? 2.9 : 2.5), mz - .6);
+    shot.at.set(mx - out * (portrait ? .9 : 2.2), y + .55, mz + (portrait ? 5.6 : 5.3) - g * .6);
+    shot.to.set(mx - out * (portrait ? -.1 : 1.6), y + (portrait ? 2.6 : 2.5), mz - .6);
     shot.lens = portrait ? 66 : 52;
   } else {
     // We fall with Tavi and look up: far enough out that the eye clears the rail, the small figure on it and the King

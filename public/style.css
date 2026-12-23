@@ -51,7 +51,7 @@ h1, h2 { font: 700 1em/1 Almendra, serif; letter-spacing: -.01em; text-wrap: bal
 /* A held scene of the prologue: hints, thumbs, the Dawn and the boss bar fade; the pause stays. */
 .held #hud > :not(#pause) { opacity: 0; pointer-events: none; }
 /* In a held scene the figures stand low in the frame: the line goes to the top, on the dark of the night. */
-body.held:not([data-state="shore"]) #caption { bottom: auto; top: calc(var(--top) + 14px); }
+body.held:not([data-device="touch"]):not([data-state="shore"]) #caption { bottom: auto; top: calc(var(--top) + 14px); }
 
 /* ---- in play: almost nothing */
 #hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
