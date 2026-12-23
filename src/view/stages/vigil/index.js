@@ -378,7 +378,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
     // The sacrifice's eye stands south of the stub and looks north: the guardians further out on the bridge are behind it
     // and stay the cheap copies.
-    const split = layStatues(statues, at, up, guardianIndex), every = [...split.near, ...split.far];
+    // A computer draws the full sculpture out to the square's far rim; a phone keeps the light shape beyond 26 m.
+    const split = layStatues(statues, at, up, guardianIndex, kit.phone ? 26 : 48), every = [...split.near, ...split.far];
     const keep = i => i !== hide;
     const close = (all ? every.filter(i => statues[i].z < at.z + 4) : split.near).filter(keep), distant = (all ? every.filter(i => statues[i].z >= at.z + 4) : split.far).filter(keep);
     const key = close.join() + (up ? '+' : '-') + (all ? '!' : '') + hide;
