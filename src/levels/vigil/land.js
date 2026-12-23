@@ -80,12 +80,19 @@ function hole(x, z, run) {
   return run.tick >= fallsAt(z, run);
 }
 
-// The temple's two braziers stand on the court.
-export const BRAZIERS = [-5.2, 5.2].map(x => ({ x, z: COURT.north + 1.6, r: 1.5 }));   // r: the bowl's rim
+// The temple's two braziers stand in the court's north corners, against the parapet and the temple: out of the duel's
+// ground, with no way behind them for the Keeper, the King or the eye.
+export const BRAZIERS = [-1, 1].map(side => ({ x: side * (COURT.half - 1.8), z: COURT.north + 1.7, r: 1.5 }));   // r: the bowl's rim
 const colliders = BRAZIERS.map(b => ({ x: b.x, z: b.z, r: b.r, name: 'brazier' }));
 // The guardian's foot is solid while it kneels; the sim asks `solids` again every tick.
 const kneeling = [GUARDIAN.knee, ...GUARDIAN.sides].map(c => ({ ...c, name: 'knee', id: 'guardian' })), none = [];
-const solids = run => awake(run) ? none : kneeling;
+// The King's fire closes the stair once his duel has a place: at its top for a duel on the court, at its foot for one
+// on the square. A row of solid flames, so neither the Keeper nor the duel goes onto the stair.
+export const FIRE_WALL = {
+  court: Array.from({ length: 11 }, (_, i) => ({ x: (i - 5) * STAIR.half / 5, z: STAIR.to + 2, r: .75, name: 'fire', id: 'wall' })),
+  square: Array.from({ length: 11 }, (_, i) => ({ x: (i - 5) * STAIR.half / 5, z: STAIR.from - 2.2, r: .75, name: 'fire', id: 'wall' }))
+};
+const solids = run => run?.stepName === 'king' && run.story?.arena ? FIRE_WALL[run.story.arena] : awake(run) ? none : kneeling;
 
 export const ground = { height, walk, hole, colliders, ...makeGround({ walk, colliders }) };
 export { solids };

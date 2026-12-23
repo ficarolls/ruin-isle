@@ -32,12 +32,14 @@
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Guardian statue of the vigil: body, rig | `public/guardian.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures; kneel and still copies made in `tools/vigil.py` | The author's |
 | Husk and soldier: animations and the soldier's blade (blade made in `tools/husk.py`) | `public/husk.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |
+| The vigil: square, stair, court, temple, mountain, piers and bridge stones | `public/vigil.glb` | Made for this game in Blender by `tools/vigil.py` | The author's |
+| Loading pictures | `public/poster.webp`, `public/poster-wide.webp`, `public/poster-tall.webp` | Frames of the game itself, made by `tools/poster.py` | The author's |
 | Raider: rig, body, animations | `public/raider.glb` | [KayKit Character Pack: Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0), Kay Lousberg | CC0 1.0 |
 | Title typeface Almendra | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/almendra), Ana Sanfelippo | SIL Open Font License 1.1 |
 | Hand typeface Caveat (the Book of Falls, the map, the card of a fall) | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/caveat), Pablo Impallari | SIL Open Font License 1.1 |
 | Text typeface Alegreya Sans | copied into `dist/` by the build | [Fontsource](https://fontsource.org/fonts/alegreya-sans), Juan Pablo del Peral, Huerta Tipográfica | SIL Open Font License 1.1 |
 | Footsteps on grass, stone and sand | `public/sound/step*.wav` | [Impact Sounds](https://kenney.nl/assets/impact-sounds), Kenney | CC0 1.0 |
-| Stairs crumbling | `public/sound/crumble.ogg` | [Bricks/Stones/Rocks/Gravel Falling](https://freesound.org/people/iwanPlays/sounds/567249/), iwanPlays | CC0 1.0 |
+| Bridge crumbling | `public/sound/crumble.ogg` | [Bricks/Stones/Rocks/Gravel Falling](https://freesound.org/people/iwanPlays/sounds/567249/), iwanPlays | CC0 1.0 |
 | Storm rain | `public/sound/rain.ogg` | [Forest Rainstorm 02](https://freesound.org/people/rifualk/sounds/648475/), rifualk | CC0 1.0 |
 | Wind | `public/sound/wind.ogg` | [Storm Boelo Heavy Wind Gusts 3](https://freesound.org/people/SignatureSoundsOrg/sounds/876000/), SignatureSoundsOrg | CC0 1.0 |
 | Sea | `public/sound/sea.ogg` | [Ocean coast 04](https://freesound.org/people/YevgVerh/sounds/827530/), YevgVerh | CC0 1.0 |
@@ -45,7 +47,7 @@
 | Shade striking | `public/sound/shadeStrike.ogg` | [Spectral Ghost Whisper Breeze Whoosh](https://freesound.org/people/brktkrgll/sounds/856169/), brktkrgll | CC0 1.0 |
 | Shade dying | `public/sound/shadeKill.ogg` | [dyingBeast](https://freesound.org/people/QuantumFellow/sounds/734841/), QuantumFellow | CC0 1.0 |
 | The Shadow's voice, steps and fire | `public/sound/shadow*.ogg` | Laid together by `tools/sounds.py` from [Huge Monster Growl](https://freesound.org/s/609786/), Volvion; [Dinosaur Breath, Moan, and Roar](https://freesound.org/s/670510/), 2create; [Deep-throated growls of a big cat slowed down](https://freesound.org/s/675497/), craigsmith; [Monster screams](https://freesound.org/s/391552/), gpag1; [Dragon Sounds Heavy Breathing](https://freesound.org/s/547826/), Karma-Ron; [Dragon Roar](https://freesound.org/s/145729/), frasbr; [Dragon Breathing Fire](https://freesound.org/s/323496/), Spennnyyy; [Dragon Breathing Fire (Stereo)](https://freesound.org/s/770004/), marlarhouse; [Giant step](https://freesound.org/s/721601/), DasWaff | CC0 1.0 |
-| Music: main theme, meadow, storm climb, terrace of fires, the Shadow | `public/music/` | Made by the author with [Suno](https://suno.com) on a paid (Pro) plan, which gives the author the songs | The author's |
+| Music: main theme, meadow, storm climb, the Shadow | `public/music/` | Made by the author with [Suno](https://suno.com) on a paid (Pro) plan, which gives the author the songs | The author's |
 | three.js | bundled | [threejs.org](https://threejs.org) | MIT |
 
 `tools/shadow.py` poses every motion of the Shadow. `tools/hero.py` moves the Quaternius motions onto the hero's skeleton and gives the cape its own bones and its own mesh; `tools/husk.py` moves them onto the husk's; `tools/keeper.py` does the same for the Keeper, poses his blows and models his sword, spear and hammer; `tools/characters.py` trims and recolours the raider. The game swings the cape, changes the raider's proportions and adds the blade and the mask.

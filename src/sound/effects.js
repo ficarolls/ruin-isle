@@ -663,7 +663,7 @@ const VOICE_OF = Object.fromEntries(Object.entries({ flick: 'voiceFlick', tavi: 
 
 export const SOUNDS = {
   voice: sound(e => (VOICE_OF[e.who] ?? VOICE_OF.flick)(), 2), slap: fixed('slap', 3, 'menu'), page: fixed('page', 2, 'menu'),
-  back: fixed('back'), bolt: fixed('thunder0', 3), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
+  back: fixed('back'), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
   // The isle's glide opens and folds the cloak (open true or false); the shore's and the meadow's cue is a cloth in the wind.
   cloak: sound(e => e.open === undefined ? 'cloak' : e.open ? 'cloakOpen' : 'cloakFold', 2),
@@ -712,7 +712,7 @@ export const SOUNDS = {
   finish: sound(e => e.enemyType === 'colossus' ? ['hammerBoom', 'thunder0'] : 'finishBlow', 3), felled: sound(() => ['slam', 'stone'], 3),
   still: null,
   doom: null, // The last blow's glint speaks.
-  dim: fixed('fireOut', 2), kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
+  kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
   step: null, // This marks a level change. Feet are driven by movement.

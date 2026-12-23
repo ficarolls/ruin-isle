@@ -32,6 +32,7 @@ BRIDGE_FOOT = math.sqrt(SQUARE_R ** 2 - BRIDGE_HALF ** 2)
 STAIR_HALF, STAIR_FROM, STAIR_TO, RISE = 5, -15, -51, 18
 COURT_HALF, COURT_SOUTH, COURT_NORTH = 13, -51, -63
 DOOR_W, DOOR_H = 5, 8.4
+BRAZIER_X, BRAZIER_Z = 11.2, -61.3
 BRIDGE_PAIRS = [56, 42, 28]
 PAIR_X = 11
 SQUARE_STATUES = [-.62, .62, 2.36, -2.36]
@@ -232,14 +233,14 @@ def build_place(out):
             xx = side * (STAIR_HALF + 1.2 + k)
             s.block(xx, RISE, COURT_SOUTH + .45, 1.0, .78, .58, bevel=.07, rough=.03, tint=.45)
             s.block(xx, RISE + .78, COURT_SOUTH + .45, 1.04, .16, .74, bevel=.05, rough=.02, tint=.8)
-        # Two great braziers flank the door: the temple's own gold fire.
-        bx = side * 5.2
-        s.drum(bx, RISE, COURT_NORTH + 1.6, .9, .4, sides=12, top=.75, tint=.3)
-        s.drum(bx, RISE + .4, COURT_NORTH + 1.6, .45, 1.5, sides=10, flutes=True, tint=.4)
-        s.drum(bx, RISE + 1.9, COURT_NORTH + 1.6, 1.3, .45, sides=14, top=1.45, tint=.6)
-        s.ball(bx, RISE + 2.35, COURT_NORTH + 1.6, .95, detail=2, tint=.1, glow=1)
+        # Two great braziers in the court's north corners: the temple's own gold fire, out of the duel's ground.
+        bx = side * BRAZIER_X
+        s.drum(bx, RISE, BRAZIER_Z, .9, .4, sides=12, top=.75, tint=.3)
+        s.drum(bx, RISE + .4, BRAZIER_Z, .45, 1.5, sides=10, flutes=True, tint=.4)
+        s.drum(bx, RISE + 1.9, BRAZIER_Z, 1.3, .45, sides=14, top=1.45, tint=.6)
+        s.ball(bx, RISE + 2.35, BRAZIER_Z, .95, detail=2, tint=.1, glow=1)
     for v in s.bm.verts:                   # only the top of the brazier coals shows over the rim
-        if v.co.z > RISE + 2.36 and abs(abs(v.co.x) - 5.2) < 1.2 and v.co.y > -COURT_NORTH - 3:
+        if v.co.z > RISE + 2.36 and abs(abs(v.co.x) - BRAZIER_X) < 1.2 and abs(v.co.y + BRAZIER_Z) < 1.2:
             v.co.z = RISE + 2.36 + (v.co.z - RISE - 2.36) * .25
     s.done()
 
@@ -443,7 +444,7 @@ def build_place(out):
         thing.hide_viewport = thing.name.startswith('k_')
     bpy.context.view_layer.update()
     graph, bad = bpy.context.evaluated_depsgraph_get(), []
-    BRAZIER = [(-5.2, COURT_NORTH + 1.6), (5.2, COURT_NORTH + 1.6)]
+    BRAZIER = [(-BRAZIER_X, BRAZIER_Z), (BRAZIER_X, BRAZIER_Z)]
     for i in range(-60, 61):
         for k in range(int((COURT_NORTH - 1) * 4), int((BRIDGE_SOUTH + 1) * 4)):
             x, z = i * .25, k * .25

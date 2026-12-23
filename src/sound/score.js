@@ -1,4 +1,4 @@
-import { FIRE_GAIN, createMusic } from './music.js';
+import { createMusic } from './music.js';
 import { note } from './synth.js';
 
 export const TEMPO = 72;
@@ -58,7 +58,9 @@ export const PARTS = {
       yield;
     }
   }),
-  hush: part(1, function* (_, s) { yield* s.bow(note(57), 0, .23, BAR + .7); }),
+  // The isle's bowed hush (isle-meadow's stuck dawn before the first fire and its memory in gold): the temple's hush kept
+  // under the isle's name when the temple went.
+  isleHush: part(1, function* (_, s) { yield* s.bow(note(57), 0, .23, BAR + .7); }),
   shadow: part(2, function* (ctx, s) {
     const end = 2 * BAR + .53, root = note(26), flat = note(27);
     const low = s.filter('lowpass', 510, .9, ctx.destination);
@@ -95,10 +97,10 @@ export const PARTS = {
 };
 
 export const SCENES = {
-  storm: { parts: { drone: 1, drum: .8 }, ambience: { rain: .7, wind: .6, sea: .25 } },
-  fight: { parts: { drone: 1, drum: 1, pulse: .8 }, ambience: { rain: .7, wind: .6, sea: .25 } },
-  hush: { parts: { hush: 1, drone: .35 }, ambience: { rain: .45, wind: .4, sea: .3 } },
-  shadow: { parts: { shadow: 1, drum: .6 }, ambience: { rain: .7, wind: .8, sea: .25 } },
+  // The vigil's night has wind and thunder but no rain: nobody sees rain there, so nobody hears it.
+  storm: { parts: { drone: 1, drum: .8 }, ambience: { wind: .6, sea: .25 } },
+  fight: { parts: { drone: 1, drum: 1, pulse: .8 }, ambience: { wind: .6, sea: .25 } },
+  shadow: { parts: { shadow: 1, drum: .6 }, ambience: { wind: .8, sea: .25 } },
   silence: { parts: {}, ambience: {} },
   // Tavi wakes to the sea alone; the theme comes in as he stands.
   dawn: { parts: {}, ambience: { sea: .85, wind: .18 } },
@@ -106,8 +108,8 @@ export const SCENES = {
   meadow: { parts: {}, ambience: { wind: 1, sea: .15 } },
   // The isle (isle-meadow): the stuck dawn before the first fire, a bowed hush over sea and wind; a memory in gold
   // with the theme; after the fire the meadow's own loop; a guardian's fight the climb's.
-  isleDawn: { parts: { hush: .7 }, ambience: { sea: .6, wind: .45 } },
-  memory: { parts: { hush: .25 }, ambience: { wind: .15 } }
+  isleDawn: { parts: { isleHush: .7 }, ambience: { sea: .6, wind: .45 } },
+  memory: { parts: { isleHush: .25 }, ambience: { wind: .15 } }
 };
 
 const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'silence' };
@@ -127,12 +129,6 @@ export function sceneOf({ state, level, step, waking, part, lit = 0, film, story
   return level === 'vigil' ? vigilScenes[step] ?? null : null;
 }
 
-export function firesOf(story) {
-  let count = 0;
-  if (story?.fires) for (const fire of story.fires) if (fire === 1) count++;
-  return count;
-}
-
 const parts = Object.keys(PARTS);
 const airNames = ['wind', 'rain', 'sea'];
 const noOptions = Object.freeze({});
@@ -140,17 +136,15 @@ const noOptions = Object.freeze({});
 /** `music`: the options of createMusic (music.js), or false for the parts alone. */
 export function createScore(engine, music = {}) {
   const tracks = music && createMusic(engine, { ...music, onFail: () => apply() });
-  let wanted = null, fires = 4, origin, transition = 0, hushAt = 0, immediate = true, lastSwell = -Infinity;
+  let wanted = null, origin, transition = 0, immediate = true, lastSwell = -Infinity;
   const swells = {};
   const nextBar = time => origin === undefined ? time : origin + (Math.floor((time - origin) / BAR) + 1) * BAR;
   function gainOf(part) {
     // A scene with a recorded loop leaves its parts silent.
-    const value = tracks?.has(wanted) ? 0 : SCENES[wanted]?.parts[part] ?? 0;
-    return part === 'hush' ? value * (FIRE_GAIN[fires] ?? 0) : value;
+    return tracks?.has(wanted) ? 0 : SCENES[wanted]?.parts[part] ?? 0;
   }
   function setPart(part, at, length) {
     const gain = gainOf(part);
-    if (part === 'hush') hushAt = at;
     const started = engine.musicPart(part, gain, at, length, origin ?? at);
     if (origin === undefined && started) origin = at;
   }
@@ -162,20 +156,11 @@ export function createScore(engine, music = {}) {
     const scene = SCENES[wanted] ?? SCENES.silence;
     for (const name of airNames) engine.air(name, scene.ambience[name] ?? 0, wanted === 'silence' ? .025 : .8);
     for (const part of parts) setPart(part, transition, immediate ? .15 : gainOf(part) ? .4 : 1.2);
-    tracks?.scene(wanted, fires, immediate);
+    tracks?.scene(wanted, immediate);
   }
-  function scene(name, { fires: count = 4, now = false } = noOptions) {
-    const same = name === wanted;
-    if (same && fires === count && !now) return;
+  function scene(name, { now = false } = noOptions) {
+    if (name === wanted && !now) return;
     wanted = name;
-    fires = count;
-    if (same && !now) {
-      if (wanted === 'hush' && engine.open) {
-        setPart('hush', Math.max(hushAt, engine.now()), .6);
-        tracks?.scene(wanted, fires);
-      }
-      return;
-    }
     if (name && name !== 'silence') engine.under(20000);
     apply(now);
   }

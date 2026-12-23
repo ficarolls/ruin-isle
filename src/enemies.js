@@ -5,7 +5,7 @@ import { groundOf } from './levels/ground.js';
 import { overlap, TALL } from './space.js';
 import { STAIR } from './levels/vigil/land.js';
 // The vigil's `floor` is the least a duel foe keeps (shadow.js), not the isle's height of the ground.
-import { afterBlow, aim, floor, newShadow, refused, specOf, stalk, travel } from './shadow.js';
+import { afterBlow, aim, floor, newShadow, offStair, overHole, refused, specOf, stalk, travel } from './shadow.js';
 import * as colossus from './colossus.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
@@ -184,6 +184,10 @@ function moveEnemy(run, e, dx, dz) {
     dz = 0;
   }
   ground.slide(e, dx, dz, e.radius, run.gates, run.solids);
+  offStair(run, e);
+  // Nor over the void where the bridge broke.
+  // (The vigil's broken bridge only: the isle's edges and falls have rules of their own, footing.js.)
+  if (e.type === 'shadow' && !ground.isle && overHole(run, e)) Object.assign(e, { x, z });
   // At the corner of the stair and court the union's distance field can leave a disc outside by a few microns.
   if (run.level === 'vigil' && e.type === 'shadow' && ground.walk(e.x, e.z) + e.radius > 1e-6) {
     ground.settle(e, e.radius + .001, run.gates, run.solids);
@@ -251,7 +255,8 @@ function hasEscape(run, marks, reaction = 34, roll = false, bodies = []) {
     for (let tick = 0; tick < ticks; tick++) {
       const speed = tuning.hero.speed / 60 * Math.min((tick + .5) / tuning.hero.ramp, 1);
       ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
-      if (bodies.length && (inside(point) || ground.hole(point.x, point.z, run))) { clear = false; break; }
+      // No way out over the void: in the vigil the broken bridge is a hole for every blow (the meadow keeps its old rule).
+      if (bodies.length && inside(point) || (bodies.length || run.level === 'vigil') && ground.hole(point.x, point.z, run)) { clear = false; break; }
     }
     if (clear && marks.every(mark => !touches(mark, point, radius))) return true;
   }
@@ -724,7 +729,8 @@ export function enemyImpacts(run, hurt, events) {
       run.lastImpact = run.tick;
       const origin = e.type === 'blob' ? e : mark;
       if (mark.forced || !clearsLow && !e.castHit && touches(mark, hero, tuning.hero.radius) &&
-        clearRay(run, origin, hero)) e.castHit = hurt(e, mark);
+        // The King's blows also need a way from his body: none goes through a bowl.
+        clearRay(run, origin, hero) && (e.type !== 'shadow' || clearRay(run, e, hero))) e.castHit = hurt(e, mark);
       if (mark === marks.at(-1)) finishAttack(run, e, mark, events);
       else mark.done = true;
     }

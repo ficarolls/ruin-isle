@@ -2,7 +2,7 @@ import { addEnemy, damage, distance, position, release } from '../../enemies.js'
 import { take, POWERS } from '../../arsenal.js';
 import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
-import { ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
+import { BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
 import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
@@ -24,8 +24,14 @@ function fresh(step) {
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
     lossAt: null, wakeAt: null,
+    // The duel ran out of its time: the King's last blow came from the deadline (metrics: fight_end late).
+    late: false,
+    // Where the King's duel is fought: `side`, 'court' or 'square', from his entrance; `arena` the same once the Keeper
+    // stands in it, and a wall of his fire closes the stair from there on.
+    arena: null, side: null, inAt: null,
     // Tavi, the Keeper's pupil: plain data the picture follows; never solid, never a foe (src/levels/vigil/pupil.js).
-    pupil: { ...start(step), y: 0, pose: spent ? 'fall' : 'run', since: 0, cloak: spent, shard: spent, said: '' }
+    // He stands a step ahead and to the Keeper's left from the first picture (the loading poster is that picture).
+    pupil: { ...start(step), x: start(step).x - 1.6, z: start(step).z - 1.1, y: 0, pose: spent ? 'fall' : 'idle', since: 0, cloak: spent, shard: spent, said: '' }
   };
 }
 
@@ -120,6 +126,12 @@ function holdKeeper(run) {
 
 function finishGuardian(run, enemy, events, auto) {
   cancel(run, enemy, events);
+  // A Keeper falling off the stub as the finish comes stands back on safe stone first: the scene shows him.
+  const { hero } = run;
+  if (hero.state === 'fallen' || ground.hole(hero.x, hero.z, run) || hero.y < ground.height(hero.x, hero.z) - .5) {
+    const { x, z } = hero.safe ?? { x: 0, z: BRIDGE.foot - 2 }, y = ground.height(x, z);
+    Object.assign(hero, { x, z, px: x, pz: z, y, py: y, air: 0, vx: 0, vy: 0, vz: 0, state: 'move', stateTick: 0 });
+  }
   pose(enemy, 'finish', run.tuning.colossus.finish);
   run.story.guardian.from = { ...position(run.hero), y: run.hero.y };
   run.story.guardian.landing = { x: SQUARE.x + (GUARDIAN.x - SQUARE.x) * (SQUARE.r - 1.4) / distance(GUARDIAN, SQUARE),
@@ -188,6 +200,8 @@ function losePower(run, enemy, index, events) {
   // The sword's fire: the Keeper sends the boy away.
   say(run, events, ['mine', 'out', 'once', 'run'][index]);
   if (index === POWERS.length - 1) {
+    // Every fire eaten: he rages harder (shorter wind-ups), if he raged already.
+    if (enemy.phase > 1) enemy.phase = 3;
     cancel(run, enemy, events);
     pose(enemy, 'still', spec.still);
     holdKeeper(run);
@@ -202,30 +216,76 @@ function losePower(run, enemy, index, events) {
   events.push({ type: 'catch', id: enemy.id, ...position(enemy) });
 }
 
-function finalBlow(run, enemy, events) {
+/** Queues the King's last blow; `late` when his time ran out (metrics: fight_end late), kept from the moment it is queued. */
+function finalBlow(run, enemy, events, late = false) {
   if (enemy.next === 'last' || enemy.move === 'last' && enemy.state === 'tell') return;
+  run.story.late = late;
   cancel(run, enemy, events);
   enemy.next = 'last';
   pose(enemy, 'move', 0);
   events.push({ type: 'doom', id: enemy.id });
 }
 
+/** Ticks since the King's entrance: his 110 s run from there, not from the felling of the guardian. */
+const fought = run => run.story.wakeAt === null ? run.stepTick : run.tick - run.story.wakeAt;   // a King set awake by hand counts from the step
+
 function kingFight(run, events) {
   const { story } = run, spec = specOf(run), enemy = run.enemies.find(e => e.type === 'shadow');
   if (!enemy) return;
-  if (enemy.state === 'wake' && story.wakeAt === null) {
-    if (distance(run.hero, SPOTS.door) > 25 && run.stepTick < 480) {
+  if (enemy.state === 'wake') {
+    // He waits in the dark door until the Keeper stands on the court: the court was built for this duel. While the
+    // Keeper climbs, a deep step sounds from the door. If he does not climb, the King comes himself after `come`: to
+    // the court if the Keeper is on its half of the stair, else one leap onto the square. Never on the stair: he waits
+    // in his arena until the Keeper steps into it, his clock running, and the fire closes the stair behind the Keeper.
+    const hero = run.hero, onCourt = hero.z <= COURT.south - .6 && hero.y > COURT.y - 1.5, onSquare = hero.z > STAIR.from - .3;
+    if (story.wakeAt === null) {
+      if (!onCourt && run.stepTick < spec.come) {
+        enemy.stateTick = 0;
+        if (!onSquare && run.stepTick % spec.stepEvery === 0) events.push({ type: 'stomp', x: SPOTS.door.x, z: SPOTS.door.z, foot: (run.stepTick / spec.stepEvery) % 2, deep: true });
+        return;
+      }
+      story.side = onCourt || !onSquare && hero.z < (STAIR.from + STAIR.to) / 2 ? 'court' : 'square';
+      if (story.side === 'square') {
+        // The leap down: he lands on the square a few steps from the Keeper, between him and the stair.
+        const dx = hero.x - SQUARE.x, dz = hero.z - SQUARE.z, d = Math.hypot(dx, dz) || 1;
+        const r = Math.max(0, Math.min(SQUARE.r - 3, d - 6));
+        const at = { x: SQUARE.x + dx / d * r, z: SQUARE.z + dz / d * r };
+        Object.assign(enemy, { x: at.x, z: at.z, px: at.x, pz: at.z, home: { ...at } });
+        events.push({ type: 'stomp', ...at, foot: 0, deep: true, landed: true });
+      }
+      story.wakeAt = run.tick;
       enemy.stateTick = 0;
-      return;
+      events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+      say(run, events, 'king');
     }
-    story.wakeAt = run.tick;
-    enemy.stateTick = 0;
-    events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-    say(run, events, 'king');
+    if (!story.arena) {
+      if (story.side === 'court' ? onCourt : onSquare) {
+        // The fight begins: a second for the Keeper to stand, and his fires are eaten from here, not from the entrance.
+        story.arena = story.side;
+        story.inAt = run.tick;
+        if (run.tick > story.wakeAt) enemy.think = 60;
+      }
+      // He rises in full, then stands in the last moment of his waking until the Keeper comes.
+      else if (fought(run) < spec.deadline) {
+        enemy.stateTick = Math.min(enemy.stateTick, enemy.stateTicks - 2);
+        // From his arena he still eats the Keeper's fires, one at a time, each said: all four are gone before his time
+        // is up, and only then the end comes.
+        const next = POWERS.findIndex(name => story.powers[name]);
+        if (next !== -1 && (story.lossAt === null ? fought(run) : run.tick - story.lossAt) >= spec.loss) {
+          take(run, POWERS[next], next, events);
+          story.lossAt = run.tick;
+          say(run, events, ['mine', 'out', 'once', 'run'][next]);
+        }
+        POWERS.forEach((name, i) => { if (!story.powers[name]) story.pillars[i] = Math.max(0, story.pillars[i] - 1 / spec.fade); });
+        return;
+      }
+    }
   }
   const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
   if (last) return endKing(run, enemy, 'lost', last, events);
   if (events.some(e => e.type === 'tell' && e.id === enemy.id && e.move === 'last')) run.pace = spec.last.pace;
+  // His last blow is the story's: the Keeper stands held through its warning, the picture cuts to it.
+  if (enemy.move === 'last' && enemy.state === 'tell') holdKeeper(run);
 
   for (const [i, name] of POWERS.entries()) {
     // The first pillar sinks after the catch shot.
@@ -247,17 +307,19 @@ function kingFight(run, events) {
   if (enemy.state === 'kneel' && hit) return endKing(run, enemy, 'won', enemy, events);
   if (index !== -1 && (story.lossAt === null || run.tick - story.lossAt >= spec.gap)) {
     const reached = enemy.hp <= enemy.maxHp * spec.thresholds[index];
-    const due = (story.lossAt === null ? story.wakeAt === null ? run.stepTick : run.tick - story.wakeAt : run.tick - story.lossAt) >= spec.loss;
+    const due = (story.lossAt !== null ? run.tick - story.lossAt : story.inAt !== null ? run.tick - story.inAt : fought(run)) >= spec.loss;
     // Damage has already run, then the King's impacts. A passed threshold remains due after the gap.
     if (reached || hurt || due) losePower(run, enemy, index, events);
   }
   if (enemy.state === 'kneel') {
     // Past the deadline he kneels only a short while, so the duel still ends within its time.
-    if (enemy.stateTick >= (run.stepTick >= spec.deadline ? spec.lateKneel : spec.kneel)) finalBlow(run, enemy, events);
+    if (enemy.stateTick >= (fought(run) >= spec.deadline ? spec.lateKneel : spec.kneel)) {
+      finalBlow(run, enemy, events, fought(run) >= spec.deadline);
+    }
     return;
   }
-  if (run.stepTick >= spec.deadline || index === -1 && hurt) {
-    finalBlow(run, enemy, events);
+  if (fought(run) >= spec.deadline || index === -1 && hurt) {
+    finalBlow(run, enemy, events, fought(run) >= spec.deadline && !(index === -1 && hurt));
     return;
   }
   if (enemy.state === 'catch' || enemy.state === 'still' || enemy.move === 'last' && enemy.state === 'tell') return;
@@ -265,7 +327,8 @@ function kingFight(run, events) {
   if (!half && !down) return;
   cancel(run, enemy, events);
   if (half) {
-    enemy.phase = 2;
+    // Every fire eaten before his rage: he comes into it at its hardest at once.
+    enemy.phase = POWERS.every(name => !story.powers[name]) ? 3 : 2;
     pose(enemy, 'roar', spec.roar);
     events.push({ type: 'roar', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
   } else {
@@ -296,7 +359,12 @@ function update(run, events) {
       startWave(run, 1, events, crowd(run).filter(e => e.hp).length);
     }
   } else if (stepName === 'horde') horde(run, events);
-  else if (stepName === 'colossus') guardianFight(run, events);
+  else if (stepName === 'colossus') {
+    // The bridge falls metre by metre from its stub outwards: its stones crumble, heard four times a second.
+    const fall = spec.collapse, metres = Math.ceil(BRIDGE.south - BRIDGE.foot - BRIDGE.stub), t = stepTick - fall.after;
+    if (t >= 0 && t < metres * fall.metre && t % 15 === 0) events.push({ type: 'crumble', x: 0, z: BRIDGE.foot + BRIDGE.stub + t / fall.metre });
+    guardianFight(run, events);
+  }
   else if (stepName === 'king') kingFight(run, events);
   else if (stepName === 'fall') {
     for (const [at, line] of SACRIFICE.lines) if (stepTick === at) say(run, events, line);

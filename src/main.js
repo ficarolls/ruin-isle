@@ -2,7 +2,7 @@ import { createInput } from './input.js';
 import { createCamera } from './camera.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
-import { sceneOf, firesOf } from './sound/score.js';
+import { sceneOf } from './sound/score.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
@@ -49,7 +49,7 @@ const input = createInput({ surface: ui.world, stick: ui.stick, strikeButton: ui
 const sound = createSound(), rig = createCamera();
 const ear = { x: 0, z: 0, rx: 1, rz: 0 }, air = { moving: 0, ground: false, surface: 'grass', time: 0 };
 const soundWhere = {}, hover = { type: 'hover' }, confirm = { type: 'confirm' };
-let soundScene = null, soundFires = 0, soundLevel;
+let soundScene = null, soundLevel;
 const storage = name => { try { return window[name]; } catch { return null; } };
 // Storage is asked for again at each use: blocked at startup, it may open later.
 const local = () => storage('localStorage'), session = () => storage('sessionStorage');
@@ -90,17 +90,21 @@ const metrics = createMetrics({ pace, input, get view() { return view; }, get se
   // many of the four powers the King took. null when the step has neither.
   duel(out) {
     if (!run) return null;
-    const { story } = run, foe = run.enemies.find(e => BOSSES[e.type] !== undefined || e.boss);
+    // The sacrifice is no fight: its step carries no boss result (the King stands in it, looming).
+    const { story } = run, foe = run.stepName === 'fall' ? null : run.enemies.find(e => BOSSES[e.type] !== undefined || e.boss);
     if (!foe && !story.powers) return null;
     for (const key of Object.keys(out)) delete out[key];
     if (story.powers) out.powers_taken = Object.values(story.powers).filter(on => !on).length;
     if (foe) {
-      const ending = ['won', 'lost', 'late'].includes(story.end) ? story.end : undefined, beaten = ending === 'won' || foe.hp <= 0;
+      const ending = story.end === 'lost' && story.late ? 'late' : ['won', 'lost', 'late'].includes(story.end) ? story.end : undefined;
+      const beaten = ending === 'won' || foe.hp <= 0;
       Object.assign(out, { foe_left: beaten ? 0 : Math.round(Math.max(0, foe.hp) / foe.maxHp * 100), foe_beaten: beaten });
       if (ending) out.fight_end = ending;
     }
     return out;
-  } });
+  },
+  /** Which boss stands now (its id), null for none: a step's last reading counts only for the boss it began with. */
+  boss: () => run?.enemies.find(e => BOSSES[e.type] !== undefined || e.boss)?.id ?? null });
 
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };
 const guard = () => clock.now() - opened >= 350;
@@ -246,9 +250,9 @@ const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guar
 let heldShown = false;
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
-  // A held scene of the prologue (the guardian's waking, the finish, the catch, the sacrifice): the HUD steps aside.
-  const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick
-    || run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'wake'));
+  // A held scene of the prologue (the finish, the catch, the sacrifice): the HUD steps aside only while the rules hold the
+  // Keeper, so the touch buttons never stand dead while a keyboard could still act.
+  const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
   if (held !== heldShown) { heldShown = held; document.body.classList.toggle('held', held); }
   if (ui.hearts.hidden !== hideHearts) ui.hearts.hidden = hideHearts;
   const key = `${h.hearts}/${h.maxHearts}`;
@@ -585,7 +589,6 @@ function happen(events) {
       case 'finish': announce('The Keeper finishes the Guardian.'); break;
       case 'felled': announce('The Guardian falls.'); break;
       case 'lost': announce(`The ${e.name} is gone.`); break;
-      case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
       case 'down': if (isIsle(run.level)) metrics.fell(); break;
       case 'retry': if (!isIsle(run.level)) metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
       // The isle's lines go through its talk (app/isle.js), which hands each chosen line to the captions.
@@ -716,34 +719,33 @@ Object.defineProperty(window, '__game', {
     const state = flow?.state ?? 'loading', focus = screens.focusIndex;
     if (!run) return { state };
     const { stepName, status, hero, enemies, marks, gates, cards, offer, stats, tick, seed, lastHit } = run;
-    const { mirrors, beam, chests, solved, wave, crumble } = run.story;
+    const { mirrors, beam, chests, solved, wave } = run.story;
     return structuredClone({
-      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, locked: input.locked,
+      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
       taught, learned: teacher.done, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });
 
-Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, memory: sound.memory(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, fires: soundFires, level: sound.meter }) });
+Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, memory: sound.memory(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, level: sound.meter }) });
 function syncSoundScene(now = false) {
   if (!flow) return;
   // A screen over the play or over the menu keeps the music of what lies under it.
   soundWhere.state = OVER.has(flow.state) ? flow.stack[0] ?? flow.state : flow.state;
-  soundWhere.level = run?.level;
+  // Over the water (after a skip too) the sounds already follow the place the flow goes to, not the run left behind.
+  soundWhere.level = ['water', 'loading'].includes(flow.state) && flow.level ? flow.level : run?.level;
   soundWhere.step = run?.stepName;
   soundWhere.story = run?.story;
   soundWhere.part = run?.part;
   soundWhere.lit = run?.lit?.length ?? 0;
   soundWhere.film = run?.film ?? null;
   soundWhere.waking = !!view?.stage?.shore?.look?.pose;
-  // The isle keeps its fires in run.lit, not in a story's: the hush of its stuck dawn sounds whole.
-  const name = sceneOf(soundWhere), fires = isIsle(run?.level) ? 4 : firesOf(run?.story);
-  if (now || name !== soundScene || fires !== soundFires || soundLevel !== soundWhere.level) {
+  const name = sceneOf(soundWhere);
+  if (now || name !== soundScene || soundLevel !== soundWhere.level) {
     soundScene = name;
-    soundFires = fires;
     soundLevel = soundWhere.level;
-    sound.scene(name, { fires, now, level: soundWhere.level });
+    sound.scene(name, { now, level: soundWhere.level });
   }
 }
 function listenFromCamera() {

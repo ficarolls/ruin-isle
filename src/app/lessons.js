@@ -9,7 +9,7 @@ const DONE = { move: 'move', strike: 'strike', jump: 'jump', run: 'run', roll: '
 const kneels = run => run.enemies.some(e => e.state === 'kneel' && e.stateTick > KNEELS);
 
 export function createLessons() {
-  let done, walked, ranFor, misses, againUntil, stairs, shown, place;
+  let done, walked, ranFor, misses, againUntil, shown, place;
   // The players' numbers count from the page's opening, across games.
   let hits = 0, rolls = 0, runTicks = 0, dropped = 0;
 
@@ -17,7 +17,6 @@ export function createLessons() {
     done = new Set();
     walked = ranFor = misses = 0;
     againUntil = -1;
-    stairs = false;
     shown = place = '';
   }
   reset();
@@ -30,7 +29,6 @@ export function createLessons() {
       switch (e.type) {
         case 'swing': done.add(DONE.strike); break;
         case 'jump': done.add(DONE.jump); break;
-        case 'bolt': stairs = true; break;
         case 'dash':
           if (run.hero.roll) { done.add(DONE.roll); rolls++; }
           misses = 0;

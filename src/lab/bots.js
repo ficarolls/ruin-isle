@@ -54,14 +54,19 @@ function marksSeen(run, memory, style) {
   return run.marks.filter(mark => !mark.done && !mark.forced && noticed[mark.cast] >= 0 && mark.t >= noticed[mark.cast]);
 }
 
-function dodge(run, marks, memory) {
+/** `wise`: the careful and skilled players also read the King's body and where his blow sets it down; clumsy does not. */
+function dodge(run, marks, memory, wise = false) {
   const { hero, tuning, gates, solids } = run;
   const ground = groundOf(run), sequence = marks.some(mark => marks.some(other => other !== mark && other.cast === mark.cast));
-  // Plan around the bodies as well as walls when several blows have to be cleared in succession (vigil-duels); the isle
-  // keeps the way out its fights were measured with.
-  const duel = sequence && !levelOf(run).isle;
+  // Plan around the bodies as well as walls when several blows have to be cleared in succession, and round the King
+  // always: a way out past his flank is no way out (the vigil); the isle keeps the way out its fights were measured with.
+  const isle = levelOf(run).isle, duel = sequence && !isle;
   const radius = tuning.hero.radius + (duel ? .16 : .075);
-  const occupied = duel ? [...solids, ...run.enemies.filter(body).map(e => ({ x: e.x, z: e.z, r: e.radius }))] : solids;
+  const bodies = isle ? [] : run.enemies.filter(e => body(e) && (sequence || wise && e.type === 'shadow')).map(e => ({ x: e.x, z: e.z, r: e.radius }));
+  // Where a travelling blow sets his body down is no place to stand at that moment: his landing shoves a body there.
+  const landings = isle ? [] : run.enemies.filter(e => wise && e.type === 'shadow' && e.to && e.state === 'tell')
+    .map(e => ({ x: e.to.x, z: e.to.z, r: e.radius + tuning.hero.radius + .1, t: Math.max(1, e.stateTicks - e.stateTick) }));
+  const occupied = bodies.length ? [...solids, ...bodies] : solids;
   const danger = marks.filter(mark => touches(mark, hero, radius));
   if (!danger.length) {
     delete memory.dodge;
@@ -99,6 +104,7 @@ function dodge(run, marks, memory) {
         const protectedTick = rolling && dashProtected(roll, tuning.dash, t - 1);
         const threatening = marks.filter(mark => !lowBlow(mark) && touches(mark, point, radius));
         if (!protectedTick && threatening.some(mark => Math.max(1, mark.due - run.tick) === t)) { safe = false; break; }
+        if (!protectedTick && landings.some(l => l.t === t && distance(point, l) < l.r)) { safe = false; break; }
         if (!threatening.length) clearAt = Math.min(clearAt, t);
       }
       const cost = Math.min(clearAt, last);
@@ -190,7 +196,7 @@ function fight(run, enemy, memory, style) {
   const marks = careful || style === 'clumsy' ? marksSeen(run, memory, style) : [];
   const parry = careful && answer(run, marks, memory, style);
   if (parry) return parry;
-  const evade = marks.length && dodge(run, marks, memory);
+  const evade = marks.length && dodge(run, marks, memory, careful);
   if (evade) return evade;
   if (!careful) {
     if (style === 'clumsy' && memory.calls % 31 === 0 && draw(memory) < .35) memory.look = 6 + Math.floor(draw(memory) * 12);

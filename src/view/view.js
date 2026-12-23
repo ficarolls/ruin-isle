@@ -756,8 +756,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'slain': rig.shake(1.4); break;
         case 'stone': rig.shake(.4 * near); break;
         case 'crash': rig.shake(.5 * near); break;
-        case 'bolt': rig.shake(.9); break;
-        // While the stairs break behind the hero, the ground trembles.
+        // While the bridge falls behind the hero, the ground trembles.
         case 'crumble': rig.shake(.12 * near); break;
       }
     },
