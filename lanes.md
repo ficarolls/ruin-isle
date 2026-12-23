@@ -1,12 +1,12 @@
 # Lanes (base 98d4016, all started 2026-12-22T12:36Z)
 | lane | thread | branch | PR target | state | waits for |
 |---|---|---|---|---|---|
-| isle-ground | mcp:launch:59c12efb3a7397aeb9e70ff2cca5e97974cd5575d3983a0225260629a2c24bd0 | game/isle-ground | game/four-fires | PR #53, gates next | nothing |
-| isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | CLOSED ea174f9 | nothing |
+| isle-ground | mcp:launch:59c12efb3a7397aeb9e70ff2cca5e97974cd5575d3983a0225260629a2c24bd0 | game/isle-ground | game/four-fires | CLOSED 9a50b2b | nothing |
+| isle-cast | mcp:launch:033ab556a95511236766fedde1d296bf42ea3fc55c4c2aa1c9af31f2cc37e078 | game/isle-cast | game/isle-ground | CLOSED ea174f9; now isle-crag on game/isle-crag | nothing |
 | isle-powers | mcp:launch:bb3b5050049a8d5516d39c020a5a14ee768dd2f11b9bff44c7c9a566e06d6ce6 | game/isle-powers | game/isle-ground | CLOSED 7e32b37 | nothing |
 | isle-toys | mcp:launch:93feb6ea2e63249e40582aa7bacc5e8d8322a2090ca6adb1f7c4538c128ae0d2 | game/isle-toys | game/isle-powers | CLOSED 4fa974a | nothing |
-| isle-talk | mcp:launch:6bb580ffdb1b5f1547e2dd8ed85093f4a08bb7f74b8254a9996620160d6b4506 | game/isle-talk | game/isle-toys | PR #57, screens next | nothing |
-| isle-meadow | mcp:launch:269d224e21e1688e7cc673590c1619adf1f2d584e580eb0fb04c9ed616c8fb62 | game/isle-meadow | game/isle-talk | parked | go: slices 1-5 and the whole prologue |
+| isle-talk | mcp:launch:6bb580ffdb1b5f1547e2dd8ed85093f4a08bb7f74b8254a9996620160d6b4506 | game/isle-talk | game/isle-toys | PR #57, gates done | captions round after the prologue |
+| isle-meadow | mcp:launch:269d224e21e1688e7cc673590c1619adf1f2d584e580eb0fb04c9ed616c8fb62 | game/isle-meadow | game/isle-talk | started on 295e402, A to D | the prologue for E |
 
 After the author's yes to the meadow: isle-hearth, isle-cast-2, isle-forest, isle-hunt, isle-cave, isle-shore, isle-summit, isle-hour.
 
@@ -75,3 +75,41 @@ Notes
 - 2026-12-22T22:42Z isle-cast 09e5da9: Tusker v3 accepted (rigid parts, 6 000 tris); ivory tusks, floor, then closed. Tripo 540/870 (540 of 2070).
 - 2026-12-22T22:48Z isle-talk f2bbbbd: 28 CC0 voice takes (Orrin = Flick an octave lower), nobody has listened: the author is asked. smoke/check rerun.
 - 2026-12-22T23:04Z isle-cast CLOSED at ea174f9, PR #55, receipt 7971026298. For isle-meadow: foes.js still draws the old foes; wire the GLBs, glows as in src/lab/cast.js (GLOW_VIOLET, GLOW_FLAME, GLOW_PANE). Voices sent to the author to hear.
+- 2026-12-22T23:18Z isle-ground CLOSED at 9a50b2b, PR #53, receipt 7971498975; degraded: first launch with slow downloads (task 1.8 open, --cold-card test) and local smoke flaky under load, CI green. Unread 6a785c0..9a50b2b. isle-talk joins ground, powers 7e32b37, cast ea174f9; isle-meadow starts on that head for all that does not need the prologue.
+- 2026-12-22T23:42Z joined head 295e402 on game/isle-talk (435 tests, fights 0). isle-meadow: go on it, order A land, B foes and Watcher, C the moment, D life, E after the prologue.
+- 2026-12-22T23:52Z isle-meadow PR #59: registry of parts (makeIsle), yard becomes the lab level 'yard'; approved as a pure move with proof and a codex read. isle common files now belong to isle-meadow. ready:false parts give wall and horizon silhouette.
+- 2026-12-23T00:06Z isle-talk 295e402: browser floor and CI green on the joined head. dist 25.6 MB of the planned 45 MB (24 MiB is decoded sound only).
+- 2026-12-23T00:42Z vigil-duels nearly closed at f54979a (PR #52); isle-talk reads the diff and merges it on its closing head; heroPose/locked/hover hooks told to isle-meadow.
+- 2026-12-23T00:44Z dry merge of duels f54979a into isle-talk: ten files clash, plan accepted (stairFloor, lowBlow === true, odds tables compared before/after).
+- 2026-12-23T00:46Z isle-meadow 048c775: registry of parts done (f6a16d1 pure move with identical fights and trial; codex 22 findings, fixed or listed), 437 tests. Now the land.
+- 2026-12-23T01:00Z prologue: packed hero.glb 0.67 MB, keeper.glb 0.71 MB at 4189920 (Meshopt, decoder line in view.js); recipe tools/slim.py + tools/finish_glb.py: pack our ten models the same way after the join. Story lane in its last picture fix and gates.
+- 2026-12-23T01:24Z isle-meadow b8f8416: first pictures; path good, tower view murky, crag a silo. Asked in order: light and air, clean red, horizon silhouettes from map.png, crag form, path up.
+- 2026-12-23T01:36Z isle-meadow 15b59fd: a2 pictures: light, storm, hero right; crag moved west of the ruin (bowl on the west cliff). Asked: one joined island with plain land of all parts, landmarks turned and larger, plaid pattern off, then the crag.
+- 2026-12-23T01:54Z vigil-duels CLOSED e441aa5 (PR #52); isle-talk merges it, then reads last-keeper-story's diff.
+- 2026-12-23T01:58Z isle-meadow d0d5c5a: one island body, landmarks turned, plaid gone; crag still chimneys. New slice isle-crag (thread of isle-cast, branch game/isle-crag, PR to game/isle-meadow): crag concept and Blender build, far.glb. isle-meadow: arms of the island, toys and road, then foes and Watcher.
+- 2026-12-23T02:03Z isle-meadow 8b606c6: arms of the island, waterfall and pool; toys and road next. Way and eye points passed to isle-crag.
+- 2026-12-23T02:06Z isle-crag: concepts crag-path, crag-climb accepted; build crag-path: tongue with the bowl at 46 m, back to 54 m, foot up to 70x50 m; grey block test from tower and path first.
+- 2026-12-23T02:28Z isle-talk c81900f: duels merged (5fd51ce), 493 tests, 371 odds rows identical before/after; codex reads the conflict lines, browser floor running. isle-meadow takes it when that read is done.
+- 2026-12-23T03:20Z isle-meadow 372df31: toys, road (62 sets, 0 cut), foes, spear, Watcher (careful 100 in 96 s, skilled 53, masher 0). Six points sent; next C the moment.
+- 2026-12-23T03:28Z isle-crag: rules' flat tops forced chimneys; agreed: rock sculpted first after crag-path.png, way cut in second, heights sampled from the mesh, steeper than 45 deg slides.
+- 2026-12-23T03:31Z isle-talk 5aa3af5: codex read of the join, 3 finds fixed, floor and CI green; isle-meadow told to merge it. isle-crag mass-1 leans, outline notes sent.
+- 2026-12-23T03:33Z isle-meadow a5d2b83: six B points in (careful 112 s, skilled 19/40, masher 0/40), first fire works; scene sent as a 16 s shot list, fire colour, clear morning, greener grass; mp4 awaited.
+- 2026-12-23T03:44Z isle-meadow 27c63e6: 17 s sunrise film; first 6 s right; asked: fire in frame, contrast, low flight with the ring, bridge span large in the middle, sound from the main theme; frames of 5, 9, 11, 14 s awaited.
+- 2026-12-23T03:57Z isle-crag 3d1a7f4: way, grid heights, tests good; look refused (bunker): wider than high (110x60), backs 25-40 deg, facets, own rock shader, a third green; one picture from the path eye next. isle-meadow prepares bounds, sliding, grass mask.
+- 2026-12-23T04:03Z isle-crag: procedural rock fails twice; proposes Tripo multiview for the rock body (40 credits). NOT covered by the author's word (24 models of models.md; it says rocks in Blender without credits): the author is asked, nothing submitted. Meanwhile four views by Codex, far.glb.
+- 2026-12-23T04:06Z isle-meadow 3a83821: film frame 5 s accepted, 9/11 s nearly, 14 s waits for far.glb; next memory 1, first flight, D. 448 tests.
+- 2026-12-23T04:08Z isle-crag 7949e81: four views of the rock ready and accepted; waits for the author's word on up to 80 credits; far.glb in work.
+- 2026-12-23T04:11Z isle-meadow a1a195f: film 11 s accepted; 14 s bridge must be an arch of stones as in 11-bridge-night. Memory 1 in since 6dda609, four frames awaited.
+- 2026-12-23T04:21Z isle-meadow 87dd4e7: memory 1 on the whole terrace, played as Halden; asked young look by switches, gold light, Orrin beside, bread. Lock slip told to the prologue driver.
+- 2026-12-23T04:23Z last-keeper-story a6bc728 may be joined (more commits on top follow: poster, pauses, King off the stair, brazier eye). isle-talk joins it with captions round, clean hero.glb, packing of our ten models.
+- 2026-12-23T04:29Z isle-crag 37d602b: far.glb first round (2 544 tris, 51 KB): one more round by outline: one mountain with a cut hole, tree in three storeys, temple in large forms, less haze.
+- 2026-12-23T04:36Z isle-meadow ad8568d: first flight with title, reaches the Hearth in 19.6 s, 450 tests. Asked: the land one flies over and a sleeping Hearth square to land on (no life, no quests), soft smoke, crooked gorge; then D.
+- 2026-12-23T04:46Z isle-crag 54250d1: far.glb accepted (3 543 tris, 150 KB); goes to isle-meadow without the rock. New for isle-crag: hearth.glb (sleeping square, houses, five figures), Blender only. Rock waits for the author.
+- 2026-12-23T04:51Z isle-talk 6e2d559: story a6bc728 joined, players test, captions round; 491 tests, all odds rows equal; codex and packing running; eight unions for isle-meadow's later merge listed.
+- 2026-12-23T04:57Z isle-crag 56e09d8: hearth.glb first forms good; five figures from own bodies posed in stone, roofs off the cloak's red, details, then game light. far.glb alone on game/isle-far 3e24ac8 for isle-meadow.
+- 2026-12-23T05:16Z isle-crag 071da6b: sleeping Hearth accepted (21k tris, 690 KB) but the five figures; goes to isle-meadow on a branch without the rock; then the lane rests for the author's word.
+- 2026-12-23T05:22Z isle-meadow d778c5a7: one island land, sleeping Hearth rules (bench rests and saves), soft smoke, far.glb in; 451 tests. Notes: take hearth.glb, less milk near, Hearth stays ash until its own fire; then waterline, isle-talk's head, D.
+- 2026-12-23T05:33Z isle-meadow 205f1d16: crooked gorge, fallen blocks at the waterline, 451 tests, road 126 sets 0 cut; next D.
+- 2026-12-23T05:34Z isle-crag: hearth.glb final on game/isle-hearth 981a64e5 for isle-meadow (Meshopt decoder comes with isle-talk's head, so 3 000 tris a figure possible later). Lane rests: waits for the author's word on the rock (up to 80 credits).
+- 2026-12-23T05:56Z isle-meadow c2a51fd8: D part 1: Granny Odd, hive and bees, Nib, goat; hearth.glb in; 458 tests. Next chests, clue lines, sound and music, floor.
+- 2026-12-23T06:17Z isle-meadow cfc191d4: D done but sounds; fights, listen, build, smoke clean, 459 tests. Order sent: notes, sound, join talk, checks, code review, bench window, E.
