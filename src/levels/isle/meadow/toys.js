@@ -71,4 +71,4 @@ export const ROAD = {
   bounds: { x0: -64, x1: 26, z0: -70, z1: 96 }
 };
 
-export const meadow = { things: THINGS, fields: FIELDS, water: WATER, road: ROAD, bounds: { x0: -84, x1: 70, z0: -162, z1: 130 } };
+export const meadow = { things: THINGS, fields: FIELDS, water: WATER, road: ROAD, bounds: { x0: -99, x1: 70, z0: -162, z1: 130 } };

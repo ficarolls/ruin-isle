@@ -22,7 +22,7 @@ export const sandAt = (x, z) => smoothstep(1.25, .85, height(x, z)) * smoothstep
 export const surfaceAt = (x, z) => z <= 3 || onSecretStone(x, z) ? 'stone' : sandAt(x, z) ? 'sand' : 'grass';
 
 // Sides in whole strips of 22 m: the ground is drawn in strips (grass.js).
-export const AREA = { x0: -88, z0: -168, w: 154, d: 308 };
+export const AREA = { x0: -110, z0: -168, w: 176, d: 308 };
 export const STEP = .5;
 export async function makeWorldTexture(breathe) {
   const w = AREA.w / STEP, h = AREA.d / STEP, data = new Uint16Array(w * h * 4);

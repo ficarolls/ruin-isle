@@ -38,7 +38,8 @@ vec3 ashen(vec3 c, vec3 at) {
   float lum = dot(c, vec3(.30, .55, .15));
   // Pale and a little cold: most of the colour gone, a breath of violet in it, lifted a little, never black.
   // Never brighter than the living colour beside it: under a bright sun the unlit land stays grey-lilac, not white.
-  vec3 ash = mix(vec3(lum), c, .22) * vec3(.88, .88, 1.02) * .86 + vec3(.012, .012, .026);
+  // Cool blue-grey, with its darks kept (a dark forest stays dark): asleep, but with clear shadows.
+  vec3 ash = mix(vec3(lum), c, .2) * vec3(.80, .86, 1.02) * .72 + vec3(.006, .008, .02);
   return mix(c, ash, uAsh.x * (1. - liveAt(at.xz)));
 }
 `;

@@ -88,22 +88,33 @@ void main() {
 
 /**
  * The bridge of light from the shore's bay to the temple: four spans, one standing for each fire lit (world.md).
- * Each rises out of the clouds as its fire takes. Gold is sacred fire: it is the only gold on the horizon.
+ * Each builds itself stone by stone out of the bay, a great arch reaching towards the temple and ending in the air
+ * until the next fire. Gold is sacred fire: it is the only gold on the horizon. One draw a span (instanced stones).
  */
+const STONES = 22;
 function makeBridge(toon) {
-  const spans = [], from = { x: BAY.x, z: BAY.z - 30, y: 26 }, to = { x: PEAK.x, z: PEAK.z + 60, y: 70 };
-  const material = toon({ key: 'bridge-light', ash: false, albedo: 'diffuseColor.rgb = vec3(.9, .7, .35); glow = vec3(2.4, 1.6, .55) * (.85 + .15 * sin(uTime * 1.3 + vAt.z * .05));' });
+  // From the bay's east side, slanting to the temple: from the meadow it is seen along its length, not end on.
+  const spans = [], from = { x: BAY.x + 130, z: BAY.z + 20, y: -2 }, to = { x: PEAK.x, z: PEAK.z + 70, y: 78 };
+  const material = toon({ key: 'bridge-light', ash: false, albedo: 'diffuseColor.rgb = vec3(.95, .72, .32); glow = vec3(2.0, 1.32, .45) * (.8 + .2 * sin(uTime * 1.3 + vAt.z * .05));' });
+  const stone = new THREE.BoxGeometry(7, 3.2, 4.4);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
   for (let i = 0; i < 4; i++) {
-    const a = i / 4, b = (i + 1) / 4, len = Math.hypot(to.x - from.x, to.z - from.z) / 4;
-    const g = new THREE.TorusGeometry(len / 2, 1.6, 6, 24, Math.PI).scale(1, .55, 1).rotateY(Math.PI / 2);
-    const deck = new THREE.BoxGeometry(5, 1.2, len).translate(0, 0, 0);
-    const span = new THREE.Group();
-    const arch = new THREE.Mesh(g, material), top = new THREE.Mesh(deck, material);
-    top.position.y = len * .275;
-    span.add(arch, top);
-    span.position.set(from.x + (to.x - from.x) * (a + b) / 2, from.y + (to.y - from.y) * (a + b) / 2, from.z + (to.z - from.z) * (a + b) / 2);
-    span.visible = false;
-    spans.push({ span, grown: 0 });
+    const mesh = new THREE.InstancedMesh(stone, material, STONES);
+    const a = i / 4, b = (i + 1) / 4;
+    const x0 = from.x + (to.x - from.x) * a, z0 = from.z + (to.z - from.z) * a, y0 = from.y + (to.y - from.y) * a;
+    const x1 = from.x + (to.x - from.x) * b, z1 = from.z + (to.z - from.z) * b, y1 = from.y + (to.y - from.y) * b;
+    const rise = 34 - i * 4;
+    for (let k = 0; k < STONES; k++) {
+      // Along the span, an arch over the straight line from its foot to its end: stones follow the curve.
+      const u = (k + .5) / STONES, arc = Math.sin(u * Math.PI) * rise;
+      p.set(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u + arc, z0 + (z1 - z0) * u);
+      const slope = Math.atan2((y1 - y0) + Math.cos(u * Math.PI) * Math.PI * rise, Math.hypot(x1 - x0, z1 - z0));
+      q.setFromEuler(e.set(-slope, Math.atan2(x1 - x0, z1 - z0), 0, 'YXZ'));
+      mesh.setMatrixAt(k, m.compose(p, q, sc));
+    }
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    spans.push({ mesh, grown: 0 });
   }
   return spans;
 }
@@ -137,11 +148,11 @@ void main() {
     const storm = makeStorm(shared);
     group.add(storm.storm, storm.moon);
     const bridge = makeBridge(toon);
-    for (const { span } of bridge) group.add(span);
+    for (const { mesh } of bridge) group.add(mesh);
     return {
       group,
       // What is lit at a start is lit already: its spans stand.
-      reset(run) { const lit = run.lit?.length ?? 0; bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.span.visible = i < lit; b.span.scale.set(1, b.grown, 1); }); },
+      reset(run) { const lit = run.lit?.length ?? 0; bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.mesh.count = Math.round(b.grown * STONES); }); },
       update(run, { camera, dt: frameDt }) {
         // The moon and the smoke turn to face the eye; the storm calms as the fires are lit (the last one ends it).
         storm.moon.lookAt(camera.position);
@@ -155,9 +166,9 @@ void main() {
         storm.storm.scale.setScalar(1 - .16 * Math.min(4, lit));
         bridge.forEach((b, i) => {
           const want = i < lit - (waiting ? 1 : 0) ? 1 : 0;
-          b.grown = Math.max(0, Math.min(1, b.grown + Math.sign(want - b.grown) * (frameDt ?? .016) / 2.5));
-          b.span.visible = b.grown > .001;
-          b.span.scale.set(1, b.grown, 1);
+          b.grown = Math.max(0, Math.min(1, b.grown + Math.sign(want - b.grown) * (frameDt ?? .016) / 3));
+          // Stone by stone from its foot.
+          b.mesh.count = Math.round(b.grown * STONES);
         });
       }
     };

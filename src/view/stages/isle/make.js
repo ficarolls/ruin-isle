@@ -124,10 +124,12 @@ void main() {
   vec2 p = vec2(vAt.x + vAt.z, vAt.y * 1.6) * .045 + vec2(uTime * .018, -uTime * .03);
   float s = n(p) * .55 + n(p * 2.3 + 4.) * .3 + n(p * 5.1 - 2.) * .15;
   // Thick at the sea, thinning upward into the sky in a broken edge: a bank of smoke, not a slab.
-  float a = (1. - smoothstep(4., 36., vAt.y + (s - .5) * 26.)) * mix(.62, .9, s);
+  // A low bank of dark mist, rolling: thick on the water, gone by 20 m, never a slab against the sky.
+  float a = (1. - smoothstep(1., 20., vAt.y + (s - .5) * 18.)) * mix(.55, .92, s) * smoothstep(.15, .55, s + .25);
   vec3 smoke = vec3(.03, .028, .045) + vec3(.07, .06, .1) * s * s;
   // Far away the air pales it like everything else, so it reads as weather at the edge of the sea.
-  gl_FragColor = vec4(air(smoke, vAt), a);
+  // Distance pales it only half as much as the land: it stays a dark weather at the edge of the sea.
+  gl_FragColor = vec4(mix(smoke, air(smoke, vAt), .5), a);
 }`,
     transparent: true, depthWrite: false
   })) : null;
@@ -213,6 +215,37 @@ void main() {
   const WAVE = 6, live = shared.uLive.value, ash = shared.uAsh.value;
   const grown = new Map();                               // part -> seconds since its fire took, Infinity when long done
   const fired = parts.filter(view => view.fire);
+  // The ring's edge one sees: a thin band of gold light 1.5 m high standing on the land at the ring's radius,
+  // grey before it, green behind it. One draw; its points follow the ground each frame while it runs.
+  const EDGE = 160, edgeGeo = new THREE.BufferGeometry(), edgePos = new Float32Array((EDGE + 1) * 2 * 3), edgeUp = new Float32Array((EDGE + 1) * 2);
+  for (let i = 0; i <= EDGE; i++) { edgeUp[i * 2] = 0; edgeUp[i * 2 + 1] = 1; }
+  const edgeIndex = [];
+  for (let i = 0; i < EDGE; i++) edgeIndex.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
+  edgeGeo.setAttribute('aUp', new THREE.BufferAttribute(edgeUp, 1));
+  edgeGeo.setIndex(edgeIndex);
+  const edgeUniforms = { uTime: shared.uTime, uOn: { value: 0 } };
+  const edge = new THREE.Mesh(edgeGeo, new THREE.ShaderMaterial({
+    uniforms: edgeUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'attribute float aUp; varying float vUp; varying float vAround; void main() { vUp = aUp; vAround = float(gl_VertexID / 2); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform float uTime, uOn; varying float vUp; varying float vAround; void main() { float flick = .75 + .25 * sin(vAround * .9 + uTime * 9.); gl_FragColor = vec4(vec3(1.9, 1.25, .4) * (1. - vUp) * (1. - vUp) * flick * uOn, 1.); }'
+  }));
+  edge.frustumCulled = false;
+  edge.renderOrder = 3;
+  edge.visible = false;
+  group.add(edge);
+  function edgeAt(x, z, r, strength) {
+    edge.visible = strength > .01;
+    edgeUniforms.uOn.value = strength;
+    if (!edge.visible) return;
+    for (let i = 0; i <= EDGE; i++) {
+      const a = i / EDGE * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      const y = isle.floor(px, pz, 99, null)?.y ?? SEA;
+      edgePos.set([px, y + .05, pz, px, y + 1.55, pz], i * 6);
+    }
+    edgeGeo.attributes.position.needsUpdate = true;
+  }
+
   function liveFrom(run, dt) {
     ash.set(hours ? 1 : 0, 0, 0, 0);
     let i = 0;
@@ -222,8 +255,11 @@ void main() {
       if (!lit) { grown.delete(view.name); continue; }
       const t = (grown.get(view.name) ?? Infinity) + dt;
       grown.set(view.name, t);
-      const u = Math.min(1, t / WAVE), eased = 1 - (1 - u) ** 3;
+      // A film's ring runs at an even speed so the eye can ride with it; otherwise it starts fast and settles.
+      const u = Math.min(1, t / WAVE), eased = view.fire.even ? Math.max(0, u) : 1 - (1 - u) ** 3;
       live[i++].set(view.fire.x, view.fire.z, view.fire.reach * eased + .01, u < 1 ? 1 - u * u : 0);
+      if (u > 0 && u < 1) edgeAt(view.fire.x, view.fire.z, view.fire.reach * eased, Math.min(1, u * 8, (1 - u) * 6));
+      else if (u >= 1) edgeAt(0, 0, 0, 0);
     }
     for (; i < LIVE; i++) live[i].set(0, 0, 0, 0);
   }

@@ -11,7 +11,7 @@ import { BOWL, CRAG, HIGH, crag, nearCrag, rampGap } from './crag.js';
 export const { SEA, FLOOR, COURT, PLACES, PATH, STONES, TOWER, TOWER_WAY, SECRET_CHESTS, pathDistance } = old;
 
 /** The box this part owns (make.js): from the shore in the south to the Hearth's passage in the north. */
-export const BOUNDS = { x0: -80, x1: 66, z0: -158, z1: 160 };
+export const BOUNDS = { x0: -95, x1: 66, z0: -158, z1: 160 };
 
 // ---------------------------------------------------------------- the crag (crag.js), its ledge
 export { BOWL, CLEFT, CRAG, FALL, GOAT_PATH, GROTTO, POOL, RAMPS, RESTS, STACKS, nearCrag } from './crag.js';

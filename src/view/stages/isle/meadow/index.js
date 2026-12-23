@@ -12,7 +12,7 @@ export const meadowView = {
   foes: { blot: 5, slasher: 2, tusk: 1, watcher: 1 },
   // Its fire, and how far its colour wave runs: to its farthest point, the cove in the south.
   // The ring of colour leaves the bowl at 7 s of the film, 4.2 s after the fire takes.
-  fire: { x: BOWL.x, z: BOWL.z, reach: 165, delay: (FILM.wave - FILM.column) / 60 },
+  fire: { x: BOWL.x, z: BOWL.z, reach: 165, delay: (FILM.wave - FILM.column) / 60, even: true },
   /** The sun stays on the sea's edge until its beat in the film. */
   holdsHour: run => run.part === 'meadow' && run.story?.bowl === 'film' && run.story.film < FILM.sun,
   shot: (run, rig, at, real, calm) => filmToRig(run, rig, calm),

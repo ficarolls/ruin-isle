@@ -7,7 +7,7 @@ import { BASE } from '../shapes.js';
 const COLOURS = { sand: [.62, .58, .5], grass: [.42, .47, .36], rock: [.44, .43, .42], stone: [.5, .49, .47] };
 
 /** A height field from x0..x1, z0..z1 every `step` m; deep water drawn as the sea floor. */
-export function meadowField({ x0 = -84, x1 = 70, z0 = -162, z1 = 130, step = 2 } = {}) {
+export function meadowField({ x0 = -99, x1 = 70, z0 = -162, z1 = 130, step = 2 } = {}) {
   const w = Math.round((x1 - x0) / step), d = Math.round((z1 - z0) / step);
   const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, w, d).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
   const p = g.attributes.position;
