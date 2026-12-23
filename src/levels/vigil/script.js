@@ -24,6 +24,8 @@ function fresh(step) {
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
     lossAt: null, wakeAt: null,
+    // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
+    life: 1,
     // The duel ran out of its time: the King's last blow came from the deadline (metrics: fight_end late).
     late: false,
     // Where the King's duel is fought: `side`, 'court' or 'square', from his entrance; `arena` the same once the Keeper
@@ -302,14 +304,13 @@ function kingFight(run, events) {
     pose(enemy, 'move', 0);
   }
   const index = POWERS.findIndex(name => story.powers[name]);
-  const hurt = events.some(e => e.type === 'hurt' && e.by === 'shadow');
   const hit = events.some(e => e.type === 'hit' && e.id === enemy.id);
   if (enemy.state === 'kneel' && hit) return endKing(run, enemy, 'won', enemy, events);
-  if (index !== -1 && (story.lossAt === null || run.tick - story.lossAt >= spec.gap)) {
-    const reached = enemy.hp <= enemy.maxHp * spec.thresholds[index];
-    const due = (story.lossAt !== null ? run.tick - story.lossAt : story.inAt !== null ? run.tick - story.inAt : fought(run)) >= spec.loss;
-    // Damage has already run, then the King's impacts. A passed threshold remains due after the gap.
-    if (reached || hurt || due) losePower(run, enemy, index, events);
+  // Four fires, four lives: an empty bar costs the next fire, and the bar is full again.
+  const spent = story.life <= 0;
+  if (index !== -1 && spent) {
+    losePower(run, enemy, index, events);
+    story.life = 1;
   }
   if (enemy.state === 'kneel') {
     // Past the deadline he kneels only a short while, so the duel still ends within its time.
@@ -318,8 +319,9 @@ function kingFight(run, events) {
     }
     return;
   }
-  if (fought(run) >= spec.deadline || index === -1 && hurt) {
-    finalBlow(run, enemy, events, fought(run) >= spec.deadline && !(index === -1 && hurt));
+  // With every fire gone an empty bar brings his last blow; so does his time.
+  if (fought(run) >= spec.deadline || index === -1 && spent) {
+    finalBlow(run, enemy, events, fought(run) >= spec.deadline && !(index === -1 && spent));
     return;
   }
   if (enemy.state === 'catch' || enemy.state === 'still' || enemy.move === 'last' && enemy.state === 'tell') return;
@@ -346,8 +348,22 @@ function setup(run, step, events) {
   if (step === 'fall') { wakeKing(run, events); sacrifice.begin(run); }
 }
 
+/** The Keeper's life: a blow takes by its harm; in the crowd it never runs out; between fights it comes back. */
+function wound(run, events) {
+  const { story, stepName } = run, spec = run.tuning.vigil.life;
+  if (typeof story.life !== 'number') story.life = 1;
+  const was = story.life;
+  for (const e of events) if (e.type === 'hurt') story.life = Math.max(0, story.life - (spec[e.harm] ?? spec.light) * (e.by === 'shadow' ? spec.king : 1));
+  if (stepName === 'bridge' || stepName === 'horde') story.life = Math.max(spec.floor, story.life);
+  // Against the guardian an empty bar is his catch (its own scene): the rules say so once.
+  if (stepName === 'colossus' && was > 0 && story.life <= 0) events.push({ type: 'lifeOut' });
+  const fighting = run.enemies.some(e => e.hp > 0 && !['dead', 'dying', 'wake'].includes(e.state));
+  if (!fighting && stepName !== 'fall') story.life = Math.min(1, story.life + spec.back / 60);
+}
+
 function update(run, events) {
   const { tuning, stepName, stepTick, hero } = run, spec = tuning.vigil;
+  wound(run, events);
   // The first live tick of the night: Tavi runs up with the news.
   if (stepName === 'bridge' && stepTick === 1) say(run, events, 'awake');
   if (stepName === 'bridge' && stepTick === spec.first.at) firstShades(run, events);

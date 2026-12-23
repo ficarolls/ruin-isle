@@ -32,6 +32,8 @@ const update = (run, events = []) => { LEVELS.vigil.update(run, events); return 
 const foe = run => run.enemies[0];
 const lost = events => events.filter(e => e.type === 'lost').map(e => e.name);
 const hurt = () => ({ type: 'hurt', by: 'shadow' });
+// A blow that empties the Keeper's life bar: four fires, four lives.
+const drain = run => { run.story.life = .01; return hurt(); };
 const hit = run => ({ type: 'hit', id: foe(run).id });
 
 function advance(run, ticks) {
@@ -64,7 +66,7 @@ test('the King refuses pillars when his body closes the only walk out', () => {
 test('the four powers go in order and their pillars fade', () => {
   const run = quietKing();
   for (let i = 0; i < POWERS.length; i++) {
-    assert.deepEqual(lost(update(run, [hurt()])), [POWERS[i]]);
+    assert.deepEqual(lost(update(run, [drain(run)])), [POWERS[i]]);
     assert.equal(run.story.powers[POWERS[i]], false);
     assert.equal(run.story.pillars[i], 1);
     const wait = i === 0 ? run.tuning.king.catch : 0;
@@ -78,7 +80,7 @@ test('the four powers go in order and their pillars fade', () => {
   }
   assert.ok(Object.values(run.story.powers).every(p => !p));
   assert.equal(foe(run).next, null, 'the fourth loss does not set the last blow');
-  update(run, [hurt()]);
+  update(run, [drain(run)]);
   assert.equal(foe(run).next, 'last');
 });
 
@@ -90,7 +92,7 @@ test('the fourth loss holds both fighters for sixty story ticks even without fre
   for (let i = 0; i < 8; i++) step(run);
   const start = position(run.hero), { y, vy } = run.hero, tick = run.tick;
   assert.ok(y > 0 && vy > 0);
-  assert.deepEqual(lost(update(run, [hurt()])), ['fire']);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['fire']);
   assert.equal(enemy.state, 'still');
   for (let i = 0; i < spec.still - 1; i++) {
     run.freeze = 0; // Reduced motion drains hit-stop before stepping.
@@ -106,64 +108,28 @@ test('the fourth loss holds both fighters for sixty story ticks even without fre
   assert.notEqual(enemy.state, 'still');
 });
 
-test('two hits within the four second gap take one power', () => {
-  const run = quietKing();
-  assert.deepEqual(lost(update(run, [hurt()])), ['hammer']);
-  advance(run, 239);
-  assert.deepEqual(lost(update(run, [hurt()])), []);
-  advance(run, 1);
-  assert.deepEqual(lost(update(run, [hurt()])), ['spear']);
+test('an empty life bar costs one fire and the bar is full again; a hit that leaves life costs none', () => {
+  const run = quietKing(), spec = run.tuning.vigil.life;
+  // The King's light blow takes `king` times its harm: it leaves life, and no fire goes.
+  assert.deepEqual(lost(update(run, [{ ...hurt(), harm: 'light' }])), []);
+  assert.ok(Math.abs(run.story.life - (1 - spec.light * spec.king)) < 1e-9);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['hammer']);
+  assert.equal(run.story.life, 1);
+  advance(run, 300);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['spear']);
 });
 
-test('every threshold holds health until its power goes, even inside the gap', () => {
+test('the King\'s health takes no fire: only the Keeper\'s empty bar does', () => {
   const run = quietKing(), enemy = foe(run);
-  for (const [index, threshold] of run.tuning.king.thresholds.entries()) {
-    if (index === 2) {
-      damage(run, enemy, enemy.maxHp, []);
-      assert.equal(enemy.hp, enemy.maxHp / 2);
-      update(run);
-      assert.equal(enemy.phase, 2);
-      for (let t = 0; t < specOf(run).roar; t++) step(run);
-      assert.notEqual(enemy.state, 'roar');
-    }
-    damage(run, enemy, enemy.maxHp, []);
-    assert.equal(enemy.hp, enemy.maxHp * threshold);
-    if (index) {
-      assert.deepEqual(lost(update(run)), []);
-      advance(run, 240 - (run.tick - run.story.lossAt));
-    }
-    assert.deepEqual(lost(update(run)), [POWERS[index]]);
-    if (index === 0) {
-      for (let t = 0; t < run.tuning.king.catch; t++) step(run);
-      assert.notEqual(enemy.state, 'catch');
-    }
-    if (index === 3) for (let t = 0; t < run.tuning.king.still; t++) step(run);
-    damage(run, enemy, 1, []);
-    assert.ok(enemy.hp < enemy.maxHp * threshold || index === 1 && enemy.hp === enemy.maxHp / 2);
-  }
-  damage(run, enemy, enemy.maxHp, []);
-  assert.equal(enemy.hp, 1);
-});
-
-test('the loss deadline starts at the wake and restarts after the last loss', () => {
-  const run = quietKing();
-  advance(run, 1499);
+  damage(run, enemy, enemy.maxHp * .45, []);
   assert.deepEqual(lost(update(run)), []);
-  advance(run, 1);
-  assert.deepEqual(lost(update(run)), ['hammer']);
-  advance(run, 1499);
-  assert.deepEqual(lost(update(run)), []);
-  advance(run, 1);
-  assert.deepEqual(lost(update(run)), ['spear']);
+  assert.ok(Object.values(run.story.powers).every(Boolean));
+  advance(run, 3000);
+  assert.deepEqual(lost(update(run)), [], 'no fire goes by time alone while the Keeper fights in the arena');
 });
-
 test('110 seconds queues the last blow even without a King hit', () => {
   const run = quietKing();
-  for (let i = 0; i < 4; i++) {
-    advance(run, 1500);
-    update(run);
-  }
-  advance(run, 599);
+  advance(run, 6599);
   update(run);
   assert.equal(foe(run).next, null);
   advance(run, 1);
@@ -264,9 +230,10 @@ test('a Dawn stagger brings the leaping King to the ground', () => {
   assert.equal(hittable(enemy), true);
 });
 
-test('a real sword hit and a King impact on the same tick take one power at the threshold', () => {
+test('a real sword hit and a King impact that empties the bar on the same tick take one power', () => {
   const run = quietKing(), enemy = foe(run);
   enemy.hp = enemy.maxHp * .8 + 1;
+  run.story.life = .05;
   step(run, { strike: true });
   for (let i = 1; i < run.tuning.keeper.slash.times[0]; i++) step(run);
   Object.assign(enemy, { state: 'tell', move: 'breath', impact: run.tick + 1, stateTicks: 50, stateTick: 49 });
@@ -276,7 +243,7 @@ test('a real sword hit and a King impact on the same tick take one power at the 
   assert.ok(events.findIndex(e => e.type === 'hit') >= 0);
   assert.ok(events.findIndex(e => e.type === 'hurt') > events.findIndex(e => e.type === 'hit'));
   assert.deepEqual(lost(events), ['hammer']);
-  assert.equal(enemy.hp, enemy.maxHp * .8);
+  assert.ok(enemy.hp < enemy.maxHp * .8 + 1, 'the hit landed');
   assert.equal(enemy.state, 'catch');
 });
 
@@ -284,7 +251,7 @@ test('the hammer catch happens even during a sword wind-up', () => {
   const run = quietKing(), enemy = foe(run);
   step(run, { strike: true });
   assert.equal(run.hero.move.name, 'slash');
-  const events = update(run, [hurt()]);
+  const events = update(run, [drain(run)]);
   assert.ok(events.some(e => e.type === 'catch'));
   assert.equal(enemy.state, 'catch');
   assert.equal(hittable(enemy), false);
@@ -297,7 +264,7 @@ test('catching the hammer cuts an ongoing smash and forgets its next press', () 
   Object.assign(run.hero, { state: 'strike', stateTick: 2, strikePhase: 'windup', move: record(run, 'smash', 3) });
   run.buffer.strike = true;
   run.buttons.strike = true;
-  const events = update(run, [hurt()]);
+  const events = update(run, [drain(run)]);
   assert.ok(events.some(e => e.type === 'catch'));
   assert.equal(enemy.state, 'catch');
   assert.ok(step(run).some(e => e.type === 'dropped' && e.move === 'smash'));
@@ -583,7 +550,7 @@ test('the fight keeps its orientation through a pillar loss without a cut', () =
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
   run.story.powers.hammer = false;
   const { aim } = vigilCamera.frame(run);
-  assert.deepEqual(lost(update(run, [hurt()])), ['spear']);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['spear']);
   run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
   advance(run, 30);
   run.marks[0].due = run.tick + 30;
@@ -682,6 +649,8 @@ test('all four dying pillars enter the landscape and portrait frame in four real
     const rig = createCamera(), seen = new Set(), at = new THREE.Vector3(), point = new THREE.Vector3(), shown = [1, 1, 1, 1];
     rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.reset(run.hero);
     for (let i = 0; i < 7200 && !run.story.end; i++) {
+      // Four fires, four lives: the careful bot is hardly hit, so its bar is emptied four times along the duel.
+      if (i && i % 700 === 0 && i <= 2800) run.story.life = 0;
       step(run, BOTS.careful(run, memory));
       easePillars(shown, run, 1 / 60, 1);
       at.set(run.hero.x, run.hero.y, run.hero.z);
@@ -1347,4 +1316,20 @@ test('a Keeper who waits on the stair sees his four fires go one by one, then th
     assert.equal(run.stepName, 'fall');
     assert.ok(struck, 'the last blow fell');
   }
+});
+
+test('the life bar: blows take by their harm, the crowd never empties it, it comes back between fights, the guardian says so once', () => {
+  const spec = TUNING.vigil.life;
+  const crowd = make('horde');
+  for (let i = 0; i < 20; i++) update(crowd, [{ type: 'hurt', by: 'husk', harm: 'heavy' }]);
+  assert.equal(crowd.story.life, spec.floor, 'the crowd never takes the last of it');
+  crowd.enemies = [];
+  for (let i = 0; i < 60; i++) update(crowd);
+  assert.ok(Math.abs(crowd.story.life - Math.min(1, spec.floor + spec.back)) < 1e-6, 'a second without a fight gives back its share');
+  const guardian = make('colossus');
+  guardian.story.life = .1;
+  foe(guardian).state = 'move';                                     // awake and fighting: no life comes back
+  assert.ok(update(guardian, [{ type: 'hurt', by: 'colossus', harm: 'heavy' }]).some(e => e.type === 'lifeOut'));
+  assert.equal(guardian.story.life, 0);
+  assert.ok(!update(guardian, [{ type: 'hurt', by: 'colossus', harm: 'heavy' }]).some(e => e.type === 'lifeOut'));
 });
