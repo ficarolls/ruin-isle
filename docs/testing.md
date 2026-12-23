@@ -132,6 +132,7 @@
 | Сохранения | `sim-levels.test.js`; `vigil.test.js`: в сохранении нет пролога; `save.test.js`: сохранение луга и старая метка `temple`; `check.py ftue second pause reloads` |
 | Запись игры | `lab.test.js`: «a recording replays tick for tick» |
 | Пауза | `check.py focus pause`; `smoke`; `flow.test.js`: «pause and settings return to the place they came from» |
+| Страница Moves в паузе | `moves.test.js`: не больше десяти строк, у каждой удар из `src/arsenal.js`; каждую строку жмём в правилах, как велят её знаки, и выходит её удар (у добивания столько нажатий до удержания, сколько даёт `finisher`); отнятая сила серит ровно свои строки; пауза ↔ Moves в `flow.js`. `check.py moves`, в лаборатории `vigil`: Esc и M, геймпад Start и Y, палец: кнопка паузы и Moves, Back. Десять строк на одном экране без прокрутки (1280×720, 390×844, 844×390), знаки устройства: J, X или значки пальца; картинка поз загрузилась. Потом `__lab.takePower('spear')` (как король): серые ровно `throw, volley, storm, lunge`. Картинка поз: `tools/moves.py` в Blender, под замком GPU |
 | Темп кадров | `pace.test.js`; `npm run bench`; `/?lab=bench` |
 | Причины пропусков в `/?lab=bench&why` | `speed.test.js`: темп, браузер, половинный ритм, работа браузера после кадра, видеокарта |
 | Замеры у игроков | `metrics.test.js`: счёт, причины, группы видеокарт, список полей, кто не считается; `npm run metrics`: первый запуск с паузой, закрытая вкладка, выключатель, поломки, блокировщик |

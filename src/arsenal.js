@@ -7,7 +7,7 @@ import { clearRay, distance, facingToward, hittable, position, radians } from '.
 export const POWERS = ['hammer', 'spear', 'dawn', 'fire'];
 
 // weapon: what is in the hands; power: the power the blow needs; shape: how its mark is drawn; motion: how the body moves.
-const KINDS = {
+export const KINDS = {
   slash: { weapon: 'sword', shape: 'sector', motion: 'step' },
   backslash: { weapon: 'sword', shape: 'sector', motion: 'step' },
   whirl: { weapon: 'spear', power: 'spear', shape: 'circle', motion: 'step' },

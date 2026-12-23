@@ -119,7 +119,7 @@ function apply(value) {
   }
 }
 function show() {
-  screens.show(flow, { hasCheckpoint: flow.checkpoint, ending: scene?.kind === 'ending' });
+  screens.show(flow, { hasCheckpoint: flow.checkpoint, ending: scene?.kind === 'ending', run });
   if (lab?.speed && !ui.menu.hidden) ui.menu.hidden = true;     // the speed page's panel stands where the menu would
 }
 function send(event) {
@@ -162,7 +162,7 @@ function send(event) {
     if (flow.state === 'result') resultScreen();
     if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) still = true;
     // The world fades under a pause and its settings; menu sounds stay.
-    sound.paused(['paused', 'settings'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
+    sound.paused(['paused', 'settings', 'moves'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
   }
   for (const effect of result.effects) {
     switch (effect.type) {
@@ -203,7 +203,7 @@ window.addEventListener('storage', event => {
   adoptSave(readSave(local()));
   show();
 });
-const OVER = new Set(['paused', 'settings', 'credits', 'confirm']);
+const OVER = new Set(['paused', 'settings', 'moves', 'credits', 'confirm']);
 const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'again', 'back', 'resume', 'retry']);
 function help() {
   device = input.device;
@@ -663,6 +663,12 @@ input.onMenu((action, e) => {
     return;
   }
   if (!guard()) return;
+  // One press opens the Moves from the pause (M, the pad's Y) and closes them again.
+  if (action === 'moves') {
+    if (flow.state === 'paused' && screens.hasMoves) send({ type: 'pause-menu', choice: 'moves' });
+    else if (flow.state === 'moves') send({ type: 'back' });
+    return;
+  }
   if (action === 'confirm') screens.confirm();
   else if (['up', 'down', 'left', 'right'].includes(action)) screens.move(action);
   else if (flow.state === 'choosing') pick(['one', 'two', 'three'].indexOf(action));
@@ -741,7 +747,7 @@ function listenToSteps(moving) {
   sound.air(air);
 }
 
-const QUIET = new Set(['paused', 'choosing', 'settings', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
+const QUIET = new Set(['paused', 'choosing', 'settings', 'moves', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
 const wantsPicture = () => still && flow.state === 'prologue' ? changed || resized : changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
 
 export function advance(ms, draw = true) {

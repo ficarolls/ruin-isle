@@ -20,6 +20,8 @@
     <symbol id="i-dash" viewBox="0 0 64 64"><path d="m22 14 18 18-18 18M38 14l18 18-18 18M6 24h10M4 34h12M8 44h8"/></symbol>
     <symbol id="i-jump" viewBox="0 0 64 64"><path d="M10 43C14 24 29 14 49 15M38 7l12 8-10 10M8 53h48"/></symbol>
     <symbol id="i-dawn" viewBox="0 0 64 64"><path d="M41 32a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM32 5v11M32 48v11M5 32h11M48 32h11M42 22l6-6M22 22l-6-6M42 42l6 6M22 42l-6 6"/></symbol><symbol id="i-spear" viewBox="0 0 64 64"><path d="M11 53 39 25M35 13h16v16ZM18 40l6 6"/></symbol><symbol id="i-flame" viewBox="0 0 64 64"><path d="M32 57c-10 0-16-7-16-15 0-9 8-14 10-25 6 5 8 11 8 15 3-3 4-7 4-10 6 5 10 12 10 20 0 8-6 15-16 15Z"/></symbol><symbol id="i-hammer" viewBox="0 0 64 64"><path d="M13 14h26v13H13ZM39 20h11M26 27v29"/></symbol>
+    <symbol id="i-stick" viewBox="0 0 64 64"><path d="M38 32a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM32 10a22 22 0 1 0 0 44M46 22l12 10-12 10M40 32h18"/></symbol>
+    <symbol id="i-near" viewBox="0 0 64 64"><path d="M24 14 12 32l12 18M40 14l12 18-12 18M32 26v12"/></symbol>
     <symbol id="sign-edge" viewBox="0 0 64 64"><path d="M32 4 37 12V42H27V12Z"/><path d="M20 42h24M32 42v14M8 50C3 34 8 20 18 12M56 50c5-16 0-30-10-38"/></symbol>
     <symbol id="sign-wind" viewBox="0 0 64 64"><path d="M10 12c24 2 42 18 44 42C44 38 28 24 10 12Z"/><path d="M6 28c12 3 24 12 30 26M8 44c6 2 11 6 14 11"/></symbol>
     <symbol id="sign-ember" viewBox="0 0 64 64"><path d="M34 6c2 14 16 18 16 32a18 18 0 0 1-36 2c0-9 6-12 8-20 4 3 5 7 5 10 6-6 8-14 7-24Z"/><path d="M32 54c-6 0-9-4-9-9 0-5 5-7 7-12 5 5 10 7 10 13 0 5-3 8-8 8Z"/></symbol>
@@ -138,6 +140,13 @@
       <div class="list"><button class="back" type="button">Back</button></div>
     </section>
 
+    <!-- What the hero can do, drawn in the keys of the device in use (src/app/moves.js); no control but Back. -->
+    <section id="moves" class="cover" role="dialog" aria-modal="true" aria-labelledby="moves-title" hidden>
+      <h2 id="moves-title">Moves</h2>
+      <ul id="moves-list"></ul>
+      <div class="list"><button class="back" type="button">Back</button></div>
+    </section>
+
     <section id="choosing" class="cover" role="dialog" aria-modal="true" aria-labelledby="choose-title" hidden>
       <h2 id="choose-title">Choose one gift</h2>
       <div id="choices"></div>
@@ -147,6 +156,7 @@
       <h2 id="pause-title">Paused</h2>
       <div class="list">
         <button id="resume" type="button">Resume</button>
+        <button id="to-moves" type="button" hidden>Moves<kbd data-for="keys" aria-hidden="true">M</kbd><kbd data-for="pad" aria-hidden="true">Y</kbd></button>
         <button id="to-settings" type="button">Settings</button>
         <button id="skip-intro" type="button">Skip intro</button>
         <button id="to-menu" type="button">Main Menu</button>

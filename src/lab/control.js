@@ -1,7 +1,7 @@
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
-import { arm, arsenalOn, has } from '../arsenal.js';
+import { POWERS, arm, arsenalOn, has, take } from '../arsenal.js';
 
 const FRAME = 1000 / 60;
 const LIMIT = 3600;
@@ -161,6 +161,19 @@ export function createLab(game) {
       recordingFor(run);
       game.advance(0);
       return run.story.charge;
+    },
+    takePower(name) {
+      // A lab shortcut to a power the Hollow King took, as his fight does: its blows drop out, the Moves grey its rows.
+      // The recording starts again from here, as after fillDawn.
+      const run = game.run;
+      if (!run || !arsenalOn(run)) throw new Error('No place of the Keeper here: the powers live in the vigil (?level=vigil).');
+      if (!POWERS.includes(name)) throw new Error(`Unknown power "${name}". Known powers: ${POWERS.join(', ')}.`);
+      arm(run);
+      take(run, name, POWERS.indexOf(name), []);
+      recorder = null;
+      recordingFor(run);
+      game.advance(0);
+      return POWERS.filter(power => !has(run, power));
     },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.

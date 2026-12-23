@@ -3,7 +3,7 @@ import { clock } from './clock.js';
 
 const menuKeys = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'confirm', Enter: 'confirm', Escape: 'pause', KeyP: 'pause', Digit1: 'one', Digit2: 'two', Digit3: 'three'
+  Space: 'confirm', Enter: 'confirm', Escape: 'pause', KeyP: 'pause', Digit1: 'one', Digit2: 'two', Digit3: 'three', KeyM: 'moves'
 };
 const strikeKeys = new Set(['KeyJ']), powerKeys = new Set(['KeyF']), runKeys = new Set(['ShiftLeft', 'ShiftRight']), turnKeys = new Set(['KeyQ', 'KeyE']);
 const MOUSE = .0023, DRAG = .0052;
@@ -254,6 +254,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     }
     if (hit('start')) menu('pause');
     else if (hit('a')) menu('confirm');
+    else if (hit('y')) menu('moves');
     const nx = b.right - b.left || pad.x, nz = b.down - b.up || pad.z;
     const direction = Math.abs(nx) > Math.abs(nz) ? (nx > .5 ? 'right' : nx < -.5 ? 'left' : '') : nz > .5 ? 'down' : nz < -.5 ? 'up' : '';
     const time = clock.now();

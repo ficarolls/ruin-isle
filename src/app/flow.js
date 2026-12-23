@@ -2,9 +2,9 @@ import { isPrologue } from '../levels/index.js';
 
 // The place of the first launch: its prologue.
 export const FIRST = 'vigil';
-export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result'];
+export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'moves', 'result'];
 
-const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result'];
+const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'moves', 'result'];
 const emptyWater = () => ({ ready: false, long: false, failed: false });
 
 export function createFlow({ seen, checkpoint, resume = null, at = null }) {
@@ -79,7 +79,7 @@ function newRun(flow) {
 }
 
 function skip(flow) {
-  if (flow.state === 'prologue' || ['paused', 'settings'].includes(flow.state) && flow.stack[0] === 'prologue') {
+  if (flow.state === 'prologue' || ['paused', 'settings', 'moves'].includes(flow.state) && flow.stack[0] === 'prologue') {
     return crossWater(flow, 'menu');
   }
   return unchanged(flow);
@@ -162,7 +162,7 @@ export function next(flow, event) {
     case 'pause':
       if (pausable) return open(flow, 'paused');
       if (state === 'shore') return enter(flow, 'menu', [{ type: 'resume', level: null }]);
-      if (['paused', 'settings', 'credits', 'confirm'].includes(state)) return returnTo(flow);
+      if (['paused', 'settings', 'moves', 'credits', 'confirm'].includes(state)) return returnTo(flow);
       break;
     case 'hidden':
       if (pausable) return open(flow, 'paused');
@@ -174,6 +174,7 @@ export function next(flow, event) {
       if (state === 'paused') {
         if (event.choice === 'resume') return returnTo(flow);
         if (event.choice === 'settings') return open(flow, 'settings');
+        if (event.choice === 'moves') return open(flow, 'moves');
         if (event.choice === 'skip' && inPrologue(flow)) return skip(flow);
         // The menu is not play: a reload from it must open the menu again.
         if (event.choice === 'main' && !inPrologue(flow)) {
@@ -184,7 +185,7 @@ export function next(flow, event) {
       }
       break;
     case 'back':
-      if (['settings', 'credits', 'confirm'].includes(state)) return returnTo(flow);
+      if (['settings', 'moves', 'credits', 'confirm'].includes(state)) return returnTo(flow);
       break;
     case 'again':
       if (state === 'result') return enter(flow, 'playing', [

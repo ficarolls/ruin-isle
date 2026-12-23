@@ -1002,6 +1002,121 @@ def press_power(page, how):
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
     return None
 
+MOVES_CAP = {'keys': 'J', 'pad': 'X'}
+SPEAR_ROWS = ['throw', 'volley', 'storm', 'lunge']
+
+
+def check_moves(browser, url, out):
+    """The Moves page of the pause, in the lab page of the vigil (a debug link: no saves, no metrics).
+
+    Keys: Esc pauses, M opens the Moves, M closes them; a pad: Start, Y, Start; touch: the pause thumb, the Moves entry,
+    Back. Each time: ten rows, in one screen without scrolling, the press drawn in the device's own look (J, X, the
+    thumb's icon). The lab takes the spear (__lab.takePower, as the Hollow King does): exactly its four rows turn grey."""
+    lab_site = lab_build()
+    with lab_site as lab:
+        for how, size in (('keys', (1280, 720)), ('pad', (1280, 720)), ('touch', (390, 844)), ('touch', (844, 390))):
+            touch = how == 'touch'
+            name = f'{how} {size[0]}x{size[1]}'
+            page = open_page(browser, lab + '?lab=1&level=vigil&seed=7', size=size, touch=touch, pad=how == 'pad', states=('playing', 'prologue'))
+            advance = lambda n=1: page.evaluate('n => __lab.advance(n)', n)
+            state = lambda: page.evaluate('() => __game.state')
+            pad = lambda button, down: page.evaluate('([b, d]) => { __pad.buttons[b] = { pressed: d, value: d ? 1 : 0 }; }', [button, down])
+            def press_pad(button):
+                pad(button, True)
+                advance(1)
+                pad(button, False)
+                advance(1)
+            if how == 'pad':
+                page.evaluate('() => { __pad.connected = true; }')
+            advance(1)
+
+            def pause():
+                if how == 'keys':
+                    page.keyboard.press('Escape')
+                elif how == 'pad':
+                    press_pad(9)
+                else:
+                    page.locator('#pause').tap()
+                advance(1)
+                assert state() == 'paused', f'{name}: no pause ({state()})'
+                device = page.evaluate('() => document.body.dataset.device')
+                assert device == how, f'{name}: the device is {device}'
+                page.evaluate('() => __lab.menuWait()')
+                entry = page.locator('#to-moves')
+                assert entry.is_visible(), f'{name}: no Moves in the pause'
+                if not touch:
+                    cap = entry.locator(f'kbd[data-for="{how}"]')
+                    assert cap.is_visible() and cap.inner_text() == ('M' if how == 'keys' else 'Y'), f'{name}: the entry shows no key'
+
+            def open_moves():
+                if how == 'keys':
+                    page.keyboard.press('KeyM')
+                elif how == 'pad':
+                    press_pad(3)
+                else:
+                    page.locator('#to-moves').tap()
+                advance(1)
+                assert state() == 'moves', f'{name}: the Moves did not open ({state()})'
+                page.evaluate('() => __lab.menuWait()')
+                rows = page.evaluate("""() => [...document.querySelectorAll('#moves-list li')].map(li => {
+                  const r = li.getBoundingClientRect();
+                  return { id: li.dataset.move, taken: li.classList.contains('taken'), box: [r.left, r.top, r.right, r.bottom],
+                    caps: [...li.querySelectorAll('kbd')].map(k => k.textContent), signs: li.querySelectorAll('.sign').length };
+                })""")
+                assert len(rows) == 10, f'{name}: {len(rows)} rows'
+                for row in rows:
+                    x0, y0, x1, y1 = row['box']
+                    assert x0 >= 0 and y0 >= 0 and x1 <= size[0] + .5 and y1 <= size[1] + .5, f'{name}: {row["id"]} off the screen {row["box"]}'
+                    if touch:
+                        assert not row['caps'] and row['signs'], f'{name}: {row["id"]} shows keys on touch'
+                    elif row['id'] != 'dawn':
+                        assert MOVES_CAP[how] in row['caps'] or row['id'] in ('sweep', 'lunge'), f'{name}: {row["id"]} caps {row["caps"]}'
+                back = page.locator('#moves .back').bounding_box()
+                assert back and back['y'] + back['height'] <= size[1], f'{name}: Back off the screen {back}'
+                scroll = page.evaluate("() => { const m = document.getElementById('moves'); return m.scrollHeight - m.clientHeight; }")
+                assert scroll <= 1, f'{name}: the page scrolls by {scroll}px'
+                loaded = page.evaluate("""() => new Promise(done => { const i = new Image(); i.onload = () => done(i.naturalWidth); i.onerror = () => done(0);
+                  i.src = getComputedStyle(document.getElementById('moves-list')).getPropertyValue('--sprite').trim().slice(5, -2); })""")
+                assert loaded > 0, f'{name}: the poses did not load'
+                return rows
+
+            def close_moves():
+                if how == 'keys':
+                    page.keyboard.press('KeyM')
+                elif how == 'pad':
+                    press_pad(9)
+                else:
+                    page.locator('#moves .back').tap()
+                advance(1)
+                assert state() == 'paused', f'{name}: the Moves did not close to the pause ({state()})'
+                page.evaluate('() => __lab.menuWait()')
+
+            pause()
+            rows = open_moves()
+            assert not any(r['taken'] for r in rows), f'{name}: a row is grey with every power'
+            if out:
+                page.screenshot(path=str(out / f'moves-{how}-{size[0]}x{size[1]}.png'))
+            close_moves()
+            assert page.evaluate("() => __lab.takePower('spear')") == ['spear']
+            rows = open_moves()
+            grey = [r['id'] for r in rows if r['taken']]
+            assert grey == SPEAR_ROWS, f'{name}: without the spear grey rows {grey}'
+            if out:
+                page.screenshot(path=str(out / f'moves-{how}-{size[0]}x{size[1]}-taken.png'))
+            close_moves()
+            done(page, f'moves {name}', rows=len(rows), grey=grey)
+
+
+def lab_build():
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    from http.server import ThreadingHTTPServer
+    ThreadingHTTPServer.handle_error = lambda *_: None      # a page closed mid-download is no fault of the game
+    return site(HERE / 'dist-lab')
+
+
 
 def check_vigil(browser, url, out):
     start = time.monotonic()
@@ -1036,7 +1151,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)
