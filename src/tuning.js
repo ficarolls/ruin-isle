@@ -93,7 +93,14 @@ export const TUNING = {
     plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
     // hits: landed blows and kills that fill it (about once a wave); burns: the foes it ends, the whole crowd in its
     // reach at once; stagger: how long the others reel; freeze: the stillness before its sound.
-    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 28, burns: ['husk', 'soldier', 'shade'], stagger: 50 }
+    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 28, burns: ['husk', 'soldier', 'shade'], stagger: 50 },
+    // hold: ticks the strike button is kept down before a press is a hold, not a tap (design decision 18).
+    hold: 13,
+    // The thrown spear. aim: the half-cone it searches, soft: the wider one if nothing is there; near: a foe this close
+    // in front makes a hold the hammer instead; volley: hold ticks for three spears; longest: the throw goes by itself.
+    throw: { times: [10, 1, 14], damage: 18, volleyDamage: 12, burst: 10, burstReach: 2, speed: 26, range: 22, height: 1.5,
+      aim: 14, soft: 40, near: 3.2, volley: 36, longest: 48, spread: 10, pierce: ['husk'], freeze: 0 },
+    crack: { times: [12, 4, 22], damage: 26, reach: 2.8, ahead: 1.6, freeze: 8, blocks: 4 }
   },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },

@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { box, makeGround } from '../src/geometry.js';
+import { addEnemy } from '../src/enemies.js';
+import { LEVELS } from '../src/levels/index.js';
+import { grounds } from '../src/levels/ground.js';
+import { createRun, dropPresses, step } from '../src/sim.js';
+import { TUNING } from '../src/tuning.js';
+
+// A small test yard, not a place of the game: open stone with a wall across it at z = 20.
+const WALL = 20;
+const ground = makeGround({
+  walk: (x, z) => box(x, z, -30, 30, -30, 40),
+  colliders: [{ name: 'wall', box: true, x: 0, z: WALL + .5, hx: 30, hz: .5 }]
+});
+LEVELS.yard = {
+  name: 'yard', steps: ['yard'], rules: { jump: true, hearts: false, fire: true, push: .5, arsenal: true }, ...ground,
+  start: () => ({ x: 0, z: 0, fx: 0, fz: 1 }), height: () => 0, hole: () => false,
+  setup(run) { run.story = { wave: 0 }; }, update() {}, kept: () => ({})
+};
+grounds.yard = ground;
+
+// Foes that never wake stand where they are put; the small blob stands in for the husk the spear goes through.
+const keeper = { ...TUNING.keeper, throw: { ...TUNING.keeper.throw, pierce: ['blob'] } };
+const tuning = { ...TUNING, enemy: { ...TUNING.enemy, notice: 0 }, keeper };
+const newRun = (powers = {}) => { const run = createRun({ level: 'yard', tuning }); Object.assign(run.story.powers, powers); return run; };
+const foe = (run, x, z, type = 'raider', hp) => {
+  const e = addEnemy(run, type, { x, z }, 'sleep', []);
+  if (hp) e.hp = e.maxHp = hp;
+  return e;
+};
+const of = (events, type) => events.filter(e => e.type === type);
+
+/** Presses strike and keeps it down `held` ticks (a tap is 1), then lets go; gives every event until `after` more ticks. */
+function press(run, held, after = 90, extra = {}) {
+  const events = [];
+  for (let t = 0; t < held + after; t++) events.push(...step(run, { ...extra, strike: t === 0, hold: t < held }));
+  return events;
+}
+const swingTick = (run, held) => {
+  let tick = null;
+  for (let t = 0; t < 60 && tick === null; t++) if (of(step(run, { strike: t === 0, hold: t < held }), 'swing').length) tick = t;
+  return tick;
+};
+
+test('a tap strikes on the same tick as before, whether the press is one tick or a few', () => {
+  const at = swingTick(newRun(), 1);
+  for (const held of [2, 3, 4, 5]) assert.equal(swingTick(newRun(), held), at, `held ${held}`);
+  // Held past the wind-up but under the hold, the cut waits for the release, then comes at once.
+  assert.equal(swingTick(newRun(), 9), 9);
+});
+
+test('held 12 ticks a press is a tap; held 13 it is a hold', () => {
+  const tap = press(newRun(), 12);
+  assert.deepEqual(of(tap, 'windup').map(e => e.move), ['slash']);
+  assert.equal(of(tap, 'throw').length, 0);
+  const hold = press(newRun(), 13);
+  assert.deepEqual(of(hold, 'windup').map(e => e.move), ['slash', 'throw']);
+  assert.equal(of(hold, 'swing').length, 0, 'the tap blow never struck');
+  assert.equal(of(hold, 'throw').length, 1);
+});
+
+test('the thrown spear flies at the foe, goes through the small ones and sticks in the big one, then bursts', () => {
+  const run = newRun();
+  const small = [foe(run, 0, 4, 'blob', 100), foe(run, .2, 7, 'blob', 100)];
+  const big = foe(run, 0, 12, 'raider', 500), beside = foe(run, 1.2, 12.6, 'blob', 100);
+  const events = press(run, 14, 120);
+  const hits = of(events, 'hit');
+  assert.deepEqual(hits.map(h => h.id), [small[0].id, small[1].id, big.id, beside.id]);
+  assert.ok(hits.every(h => h.move === 'throw' && typeof h.y === 'number'));
+  assert.equal(hits[2].stuck, true);
+  assert.equal(hits[2].damage, keeper.throw.damage * TUNING.fire.damage);
+  assert.equal(hits[3].damage, keeper.throw.burst * TUNING.fire.damage, 'the burst catches the husk beside it');
+  assert.equal(of(events, 'spearBurst').length, 1);
+  assert.equal(run.projectiles.filter(p => p.kind === 'spear').length, 0);
+  assert.ok(Math.abs(run.story.charge - 1 / keeper.dawn.hits) < 1e-9, 'one throw is one landed blow');
+});
+
+test('the spear stops at a wall and flies no farther than its reach', () => {
+  let run = newRun();
+  const behind = foe(run, 0, WALL + 2, 'raider', 500);
+  let events = press(run, 14, 120);
+  assert.equal(of(events, 'hit').length, 0);
+  assert.equal(of(events, 'spearEnd')[0].wall, true);
+  assert.equal(behind.hp, 500);
+  run = newRun();
+  run.hero.fz = -1;
+  const far = foe(run, 0, -(keeper.throw.range + 2), 'raider', 500);
+  events = press(run, 14, 120);
+  assert.equal(of(events, 'hit').length, 0);
+  assert.ok(of(events, 'spearEnd').length && far.hp === 500);
+});
+
+test('the aim takes the biggest foe in the cone, then the nearest', () => {
+  const run = newRun();
+  const small = foe(run, -1, 6, 'blob', 100), big = foe(run, 2, 14, 'raider', 600);
+  const events = press(run, 14, 120);
+  assert.equal(of(events, 'throw')[0].target, big.id);
+  assert.ok(small);
+});
+
+test('held long, three spears of light fan out; held to the longest the throw goes by itself', () => {
+  const events = press(newRun(), keeper.throw.volley + 2, 60);
+  assert.equal(of(events, 'throw')[0].count, 3);
+  assert.equal(of(events, 'throw')[0].move, 'volley');
+  // Still down long after: one throw, at the longest hold.
+  const run = newRun();
+  const late = press(run, 200, 10);
+  assert.equal(of(late, 'throw').length, 1);
+});
+
+test('with a foe close in front a hold swings the hammer', () => {
+  const run = newRun();
+  foe(run, 0, 2, 'raider', 500);
+  const events = press(run, 14, 60);
+  assert.deepEqual(of(events, 'windup').map(e => e.move), ['slash', 'crack']);
+  assert.ok(of(events, 'hit').some(h => h.move === 'crack'));
+});
+
+test('a pause in the middle of a hold forgets it: no throw comes after', () => {
+  const run = newRun();
+  for (let t = 0; t < 8; t++) step(run, { strike: t === 0, hold: true });
+  dropPresses(run);
+  const events = [];
+  for (let t = 0; t < 60; t++) events.push(...step(run, { hold: true }));
+  assert.equal(of(events, 'throw').length, 0);
+  assert.equal(of(events, 'swing').length, 0);
+  assert.equal(run.hero.state, 'move');
+});
+
+test('without the spear a hold is the hammer, without both it stays a cut', () => {
+  const hammer = press(newRun({ spear: false }), 14, 60);
+  assert.ok(of(hammer, 'windup').some(e => e.move === 'crack'));
+  const none = press(newRun({ spear: false, hammer: false }), 14, 60);
+  assert.deepEqual(of(none, 'windup').map(e => e.move), ['slash']);
+  assert.equal(of(none, 'swing').length, 1);
+});
+
+test('a spear meets a thrown block of the guardian at its height and stops there', () => {
+  const run = newRun();
+  const block = { kind: 'block', id: 999, x: 0, y: 1.6, z: 9, r: .9 };
+  run.projectiles.push(block);
+  const behind = foe(run, 0, 14, 'raider', 500);
+  const events = press(run, 14, 120);
+  assert.equal(of(events, 'spearBlock')[0].blockId, 999);
+  assert.equal(behind.hp, 500);
+  assert.ok(run.projectiles.includes(block), 'the sim leaves the place its own projectiles');
+  // High above the spear, the block is not met.
+  const over = newRun();
+  over.projectiles.push({ kind: 'block', id: 998, x: 0, y: 6, z: 9, r: .9 });
+  assert.equal(of(press(over, 14, 120), 'spearBlock').length, 0);
+});
+
+test('a foe that flies is struck only at its own height', () => {
+  const run = newRun();
+  const low = foe(run, 0, 10, 'raider', 500);
+  low.y = 1.4;
+  const events = press(run, 14, 120);
+  assert.ok(of(events, 'hit').some(h => h.id === low.id));
+  const high = newRun();
+  const up = foe(high, 0, 10, 'raider', 500);
+  up.y = 6;
+  // Aimed at it, the spear climbs to it.
+  assert.ok(of(press(high, 14, 120), 'hit').some(h => h.id === up.id));
+});
+
+test('the meadow keeps no hold', () => {
+  const run = createRun({ level: 'meadow' });
+  step(run, { strike: true, hold: true });
+  assert.equal('hold' in run.buttons, false);
+  assert.equal(run.hero.pending, undefined);
+});

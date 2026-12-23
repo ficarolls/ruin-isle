@@ -1,6 +1,6 @@
 const moves = ['forward', 'back', 'left', 'right'];
 const taps = ['strike', 'dash', 'jump', 'power'];          // power: the Keeper's Dawn, F, RB or its thumb
-const holds = ['run'];                                    // run: the fast run held for the segment
+const holds = ['run', 'hold'];                            // run: the fast run; hold: the strike button kept down (the Keeper's holds)
 const known = [...moves, ...taps, ...holds, 'wait', 'turn left DEGREES', 'turn right DEGREES'].join(', ');
 const number = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 const bad = (word, why = 'Unknown order') => new Error(`${why} "${word}". Known orders: ${known}.`);

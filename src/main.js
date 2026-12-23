@@ -773,7 +773,8 @@ export function advance(ms, draw = true) {
       const held = scene?.bars;
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash);
       const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
-        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held };
+        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
+        hold: input.holding() && !held };
       // A press of the Dawn while it is not full gets a short dry answer, never nothing.
       if (order.power && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
         fires.refuse();

@@ -14,7 +14,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   let device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   let menu = () => {}, lost = () => {};
   let holdEnabled = false, holdSource = null, holdStarted = 0, holdDone = false, enterHold = false, onHold = () => {};
-  let strike = false, dash = false, jump = false, power = false, turnX = 0, turnY = 0, armed = false;       // armed: presses count for the game
+  let strike = false, dash = false, jump = false, power = false, turnX = 0, turnY = 0, armed = false;
+  // The strike button still down (the Keeper's holds): the mouse button, the pad's X, the strike thumb; keys are in `held`.
+  let mouseStrike = false, padStrike = false, thumbStrike = false;       // armed: presses count for the game
   let previousDash = false, padRun = false, padMoved = false, touchRun = false;
   let moveId = null, baseX = 0, baseY = 0, tx = 0, tz = 0;
   let lookId = null, lookX = 0, lookY = 0, dragged = 0, press = null;
@@ -97,7 +99,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   surface.addEventListener('mousedown', e => {
     if (e.button === 0) {
       useDevice('keys');
-      if (locked()) fresh('strike');
+      if (locked()) { fresh('strike'); mouseStrike = true; }
       else press = { x: e.clientX, y: e.clientY, far: false };
     } else if (e.button === 2) { useDevice('keys'); fresh('dash'); }
   });
@@ -116,8 +118,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (!press.far) fresh('strike');
     press = null;
   });
-  window.addEventListener('mouseup', e => { if (e.button === 0) press = null; });
-  surface.addEventListener('pointercancel', () => { press = null; });
+  window.addEventListener('mouseup', e => { if (e.button === 0) { press = null; mouseStrike = false; } });
+  surface.addEventListener('pointercancel', () => { press = null; mouseStrike = false; });
   surface.addEventListener('contextmenu', e => e.preventDefault());
 
   // ---- touch: a stick where the left thumb lands, the rest of the picture turns the camera
@@ -170,9 +172,11 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       if (e.button !== 0) return;
       fresh(name);
       button.dataset.down = '';
+      if (name === 'strike') thumbStrike = true;
     });
     for (const end of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(end, () => {
       delete button.dataset.down;
+      if (name === 'strike') thumbStrike = false;
     });
     button.addEventListener('click', e => { if (e.detail === 0) fresh(name); });     // keyboard and switch control
   }
@@ -193,6 +197,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     clearPadRun();
     turnX = turnY = 0;
     press = null;
+    mouseStrike = padStrike = thumbStrike = false;
     lookId = null;
     dropMove();
     pad = { x: 0, z: 0, cx: 0, cy: 0 };
@@ -203,6 +208,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   window.addEventListener('blur', () => clear());
 
   function spend() { strike = dash = jump = power = false; }
+  const strikeDown = () => [...strikeKeys].some(code => held.has(code)) || mouseStrike || padStrike || thumbStrike;
 
   function poll(dt) {
     if (held.has('KeyQ')) turnX -= dt * 2.3;
@@ -212,7 +218,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     const pads = [...navigator.getGamepads?.() ?? []].filter(p => p?.connected);
     const busy = p => p.buttons.some(b => b.pressed) || p.axes.slice(0, 4).some(a => Math.abs(a) > .3);
     const now = pads.find(busy) ?? pads.find(p => p.index === padIndex) ?? pads[0];
-    if (!now) { endHold('pad'); clearPadRun(); padIndex = padWas = null; padAxes = []; pad = { x: 0, z: 0, cx: 0, cy: 0 }; checkHold(); return; }
+    if (!now) { padStrike = false; endHold('pad'); clearPadRun(); padIndex = padWas = null; padAxes = []; pad = { x: 0, z: 0, cx: 0, cy: 0 }; checkHold(); return; }
     // A pad that appears counts the press that revealed it; a switch between pads only takes the new one's state.
     let settle = false;
     if (now.index !== padIndex) { endHold('pad'); clearPadRun(); padWas = padIndex === null ? {} : null; settle = padIndex !== null; padIndex = now.index; padAxes = []; padDirection = ''; padRepeat = 0; }
@@ -235,6 +241,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     turnX += pad.cx * Math.abs(pad.cx) * dt * 3.3;
     turnY += pad.cy * Math.abs(pad.cy) * dt * 2.1;
     if (hit('x')) fresh('strike');
+    padStrike = b.x;
     if (hit('a')) fresh('jump');
     if (hit('b')) fresh('dash');
     if (hit('rb')) fresh('power');
@@ -295,6 +302,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       previousDash = p.dash;
       return p;
     },
+    /** The strike button is still down: a held press is the Keeper's hold. Off in menus. */
+    holding() { return armed && strikeDown(); },
     /** A press waits for the next step: a pad's X or B counts as the first input too. */
     get pending() { return strike || dash || jump || power; },
     turn() { const t = { x: turnX, y: turnY }; turnX = turnY = 0; return t; }

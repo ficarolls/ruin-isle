@@ -1,7 +1,7 @@
 // The Keeper's blows: one record per blow, read by the rules, the hero on screen, trails, sound, bots and `look`.
 // A place turns it on with `rules.arsenal`; elsewhere the old three sword strikes (0, 1, 2) stay as they were.
 import { levelOf } from './levels/index.js';
-import { position, radians } from './enemies.js';
+import { clearRay, distance, facingToward, hittable, position, radians } from './enemies.js';
 
 /** The four powers the Hollow King takes, in the order he takes them. */
 export const POWERS = ['hammer', 'spear', 'dawn', 'fire'];
@@ -14,10 +14,13 @@ const KINDS = {
   smash: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'step' },
   lunge: { weapon: 'spear', power: 'spear', shape: 'line', motion: 'lunge' },
   plunge: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'plunge' },
-  dawn: { weapon: 'dawn', power: 'dawn', shape: 'circle', motion: 'stand' }
+  dawn: { weapon: 'dawn', power: 'dawn', shape: 'circle', motion: 'stand' },
+  // Holds (design decision 18). The throw aims while the button stays down and lets the spear go on release.
+  throw: { weapon: 'spear', power: 'spear', shape: 'none', motion: 'aim', finisher: true },
+  crack: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'step', finisher: true }
 };
 const CHAIN = ['slash', 'backslash', 'whirl', 'smash'];
-const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash', lunge: 'lunge', plunge: 'plunge', dawn: 'dawn' };
+const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash', lunge: 'lunge', plunge: 'plunge', dawn: 'dawn', throw: 'throw', crack: 'crack' };
 
 export const arsenalOn = run => Boolean(levelOf(run).rules.arsenal);
 
@@ -42,7 +45,7 @@ export function record(run, name, index = 0) {
   const links = chain(run);
   return {
     name, ...kind, times: spec.times, damage: spec.damage, freeze: spec.freeze,
-    last: kind.motion === 'step' ? index >= links.length - 1 : true, spec
+    last: kind.motion === 'step' && !kind.finisher ? index >= links.length - 1 : true, spec
   };
 }
 
@@ -68,6 +71,53 @@ export function shape(run, move, hero, from) {
   }
   const ahead = spec.ahead ?? 0;
   return { kind: 'circle', x: hero.x + fx * ahead, z: hero.z + fz * ahead, fx, fz, r: spec.reach };
+}
+
+/** A foe close in front, by its edge: a hold then swings the hammer instead of throwing. */
+export function foeNear(run) {
+  const { hero } = run, near = run.tuning.keeper.throw.near;
+  return run.enemies.some(e => {
+    if (!hittable(e)) return false;
+    const gap = distance(hero, e), { fx, fz } = facingToward(hero, e);
+    return gap - e.radius < near && (gap < e.radius + .5 || fx * hero.fx + fz * hero.fz > Math.cos(radians(60)));
+  });
+}
+
+/**
+ * What a hold gives, by the taps before it (`index`, the place in the chain where the held press began). Null: no
+ * finisher fits the powers left, and the press stays the tap it began as.
+ */
+export function finisher(run, index) {
+  if (index === 0) {
+    if (foeNear(run) && has(run, 'hammer')) return record(run, 'crack');
+    if (has(run, 'spear')) return record(run, 'throw');
+    return has(run, 'hammer') ? record(run, 'crack') : null;
+  }
+  return null;
+}
+
+/**
+ * Where the spear goes: the biggest foe, then the nearest, in a narrow cone round `way` (a softer one if that is
+ * empty), in reach and in sight. Gives the foe or null.
+ */
+export function aimAt(run, from, way) {
+  const spec = run.tuning.keeper.throw;
+  for (const cone of [spec.aim, spec.soft]) {
+    let best = null;
+    for (const e of run.enemies) {
+      if (!hittable(e)) continue;
+      const gap = distance(from, e), { fx, fz } = facingToward(from, e);
+      if (gap > spec.range + e.radius || fx * way.fx + fz * way.fz < Math.cos(radians(cone)) || !clearRay(run, from, e, undefined, e.radius)) continue;
+      if (!best || e.maxHp > best.e.maxHp || e.maxHp === best.e.maxHp && (gap < best.gap - 1e-9 || Math.abs(gap - best.gap) <= 1e-9 && e.id < best.e.id)) best = { e, gap };
+    }
+    if (best) return best.e;
+  }
+  return null;
+}
+
+/** The place's script asks for the one hint of the prologue: "Hold" with the spear, until the first throw. */
+export function throwHint(run, on = true) {
+  run.story.throwHint = Boolean(on);
 }
 
 /** A sword that has lost its fire still cuts, but weaker; only a place with fire has it at all. */

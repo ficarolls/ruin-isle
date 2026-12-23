@@ -107,12 +107,17 @@ function readButtons(run, input) {
   // A press of power before the Dawn is full is forgotten, not kept for later.
   // Only a place of the Keeper keeps the power key: a run elsewhere stays as old recordings knew it.
   if (!arsenal.arsenalOn(run)) return;
+  // The strike button still down (design decision 18): a press held past `keeper.hold` ticks is a hold.
+  run.buttons.hold = Boolean(input.hold);
   const power = Boolean(input.power);
   if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
   // A press kept while the Dawn was full is forgotten once a blow takes some of it.
   if (!arsenal.dawnReady(run)) run.buffer.power = false;
   run.buttons.power = power;
 }
+
+/** The projectiles the sim itself moves and ends; a place moves its own kinds. */
+const OWN_SHOTS = new Set(['wind', 'spear']);
 
 const moveOf = hero => hero.state === 'strike' && hero.move ? hero.move : null;
 
@@ -170,6 +175,13 @@ function startStrike(run, index, events, move = pickMove(run, index)) {
 function startMove(run, move, index, events) {
   const { hero, tuning } = run;
   Object.assign(hero, { move, from: position(hero), lungeSafe: position(hero), lungeBlocked: false, charged: false });
+  // A press that is still down makes a tap blow wait at its contact until the choice is clear: released, it strikes
+  // at once; held on, its wind-up becomes the finisher's. A finisher keeps the press: the throw aims while it is down.
+  if (move.finisher) hero.pending = false;
+  else if (move.motion === 'step' && run.buttons.hold && run.buffer.strike) {
+    Object.assign(hero, { pending: true, press: { held: 1 } });
+    run.buffer.pending = true;
+  } else Object.assign(hero, { pending: false, press: null });
   if (move.motion === 'plunge') hero.vy = Math.max(0, hero.vy);
   if (move.motion === 'step') {
     // A step blow turns to the nearest foe in front, as the sword does, then steps in.
@@ -193,6 +205,157 @@ function startMove(run, move, index, events) {
     run.buffer.power = false;
   } else run.buffer.strike = false;
   events.push({ type: 'windup', index, move: move.name, weapon: move.weapon });
+}
+
+/**
+ * The strike button kept down after a press (design decision 18), once a tick the game moves. A pause forgets it
+ * (`dropPresses` clears `buffer.pending`): the blow then ends where it stands. Released, a tap blow strikes and a throw
+ * flies; held past `keeper.hold` ticks a tap blow becomes the finisher of its place in the chain; a throw held to
+ * `longest` flies by itself.
+ */
+function holdPress(run, way, events) {
+  const { hero, tuning } = run, press = hero.press, spec = tuning.keeper;
+  if (press.done) return;
+  if (!run.buffer.pending) {
+    Object.assign(hero, { state: 'move', stateTick: 0, pending: false, press: null });
+    return;
+  }
+  const down = run.buttons.hold;
+  if (down) press.held++;
+  if (hero.pending) {
+    if (!down) {
+      Object.assign(hero, { pending: false, press: null });
+      run.buffer.pending = false;
+    } else if (press.held >= spec.hold) {
+      const finish = arsenal.finisher(run, hero.strikeIndex);
+      if (finish) {
+        startStrike(run, hero.strikeIndex, events, finish);
+        // Only the throw goes on reading the button; any other finisher is decided.
+        if (finish.motion !== 'aim') { hero.press = null; run.buffer.pending = false; }
+      } else {
+        Object.assign(hero, { pending: false, press: null });
+        run.buffer.pending = false;
+      }
+    }
+    return;
+  }
+  if (moveOf(hero)?.motion !== 'aim') return;
+  // Aiming, the Keeper turns where the stick points; the spear flies on release or when held to the longest.
+  if (way) Object.assign(hero, way);
+  if (!down || press.held >= spec.throw.longest) {
+    press.done = true;
+    press.volley = press.held >= spec.throw.volley;
+    run.buffer.pending = false;
+  }
+}
+
+/** The thrown spear leaves the hand: one, or three in a fan after a long hold, each a projectile the sim flies. */
+function releaseSpears(run, events) {
+  const { hero, tuning } = run, spec = tuning.keeper.throw, volley = Boolean(hero.press?.volley);
+  const from = { x: hero.x, z: hero.z, y: hero.y + spec.height };
+  const target = arsenal.aimAt(run, hero, facing(hero));
+  if (target) Object.assign(hero, facingToward(hero, target));
+  // The spear pitches to arrive at the foe's height: a foe that flies says its own `y`.
+  const gap = target ? Math.max(1, distance(hero, target)) : spec.range;
+  const aimY = target ? (typeof target.y === 'number' ? target.y : hero.y + 1.2) : from.y;
+  const slope = (aimY - from.y) / gap, move = volley ? 'volley' : 'throw', group = { charged: false };
+  const ways = volley ? [-spec.spread, 0, spec.spread] : [0];
+  for (const turn of ways) {
+    const a = radians(turn), fx = hero.fx * Math.cos(a) - hero.fz * Math.sin(a), fz = hero.fx * Math.sin(a) + hero.fz * Math.cos(a);
+    run.projectiles.push({ id: run.nextId++, kind: 'spear', move, ...from, fx, fz, slope, left: spec.range, touched: [], group,
+      damage: volley ? spec.volleyDamage : spec.damage });
+  }
+  run.story.throwHint = false;
+  hero.press = null;
+  events.push({ type: 'throw', move, ...from, ...facing(hero), count: ways.length, ...(target ? { target: target.id } : {}) });
+  events.push({ type: 'power', name: 'spear' });
+  run.stats.strikes++;
+}
+
+/** Spears in flight: each tick a swept segment, walls first, then foes in order; husks are pierced, anything else stops it. */
+function flySpears(run, events) {
+  const { tuning } = run, spec = tuning.keeper.throw, step = spec.speed * DT;
+  if (!arsenal.has(run, 'spear')) {
+    for (const p of run.projectiles) if (p.kind === 'spear' && p.left > 0) { p.left = 0; events.push({ type: 'spearEnd', x: p.x, y: p.y, z: p.z }); }
+    return;
+  }
+  for (const p of run.projectiles) {
+    if (p.kind !== 'spear' || p.left <= 1e-8) continue;
+    const travel = Math.min(step, p.left), heightAt = d => p.y + p.slope * d;
+    let wall = groundOf(run).raycast(p.x, p.z, p.fx, p.fz, travel, run.gates);
+    for (const c of run.solids) wall = Math.min(wall, rayDisc(p.x, p.z, p.fx, p.fz, travel, c, c.r));
+    const contacts = [];
+    for (const e of run.enemies) {
+      if (!hittable(e) || p.touched.includes(e.id)) continue;
+      const d = rayDisc(p.x, p.z, p.fx, p.fz, wall, e, e.radius);
+      if (!(d <= wall)) continue;
+      if (typeof e.y === 'number' && Math.abs(heightAt(d) - e.y) > e.radius + .4) continue;
+      contacts.push({ d, e });
+    }
+    // A thrown block of the guardian (a place's projectile): the spear meets it where its segment comes close.
+    for (const b of run.projectiles) {
+      if (b.kind !== 'block') continue;
+      const d = blockContact(p, travel, b);
+      if (d !== null && d <= wall) contacts.push({ d, block: b });
+    }
+    contacts.sort((a, b) => a.d - b.d || (a.e?.id ?? 0) - (b.e?.id ?? 0));
+    let stop = null;
+    for (const c of contacts) {
+      const at = { x: p.x + p.fx * c.d, z: p.z + p.fz * c.d, y: heightAt(c.d) };
+      if (c.block) {
+        events.push({ type: 'spearBlock', blockId: c.block.id, move: p.move, ...at, fx: p.fx, fz: p.fz });
+        stop = { ...c, at };
+        break;
+      }
+      const e = c.e, pierce = spec.pierce.includes(e.type);
+      p.touched.push(e.id);
+      spearHit(run, p, e, at, p.damage, !pierce, events);
+      if (!pierce) { stop = { ...c, at }; break; }
+    }
+    if (stop) {
+      spearBurst(run, p, stop.at, events);
+      Object.assign(p, stop.at, { left: 0 });
+      continue;
+    }
+    const moved = Math.min(travel, wall);
+    Object.assign(p, { x: p.x + p.fx * moved, z: p.z + p.fz * moved, y: heightAt(moved) });
+    p.left = wall < travel - 1e-9 ? 0 : p.left - travel;
+    if (!p.left) events.push({ type: 'spearEnd', x: p.x, y: p.y, z: p.z, wall: wall < travel - 1e-9 });
+  }
+}
+
+/** How far along this tick's segment the spear passes within reach of a block's centre, or null. */
+function blockContact(p, travel, b) {
+  const reach = (b.r ?? .9) + .4;
+  // In the spear's frame: along the way, across it, and the height the spear has there.
+  const ox = b.x - p.x, oz = b.z - p.z, along = Math.max(0, Math.min(travel, ox * p.fx + oz * p.fz));
+  const cx = p.x + p.fx * along, cz = p.z + p.fz * along, cy = p.y + p.slope * along;
+  return Math.hypot(b.x - cx, b.z - cz, (b.y ?? cy) - cy) <= reach ? along : null;
+}
+
+function spearHit(run, p, e, at, amount, stuck, events) {
+  const fire = arsenal.burning(run) ? { fire: true } : undefined;
+  const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), y: at.y, move: p.move, fx: p.fx, fz: p.fz, stuck, ...fire };
+  events.push(hit);
+  hit.damage = damage(run, e, amount * (fire ? run.tuning.fire.damage : 1), events, fire);
+  hit.killed = !e.hp;
+  if (e.hp && !stuck) flinch(run, e, p.fx, p.fz, events);
+  // One throw is one landed blow for the Dawn, however many spears or foes; each kill adds its own.
+  const count = (p.group.charged ? 0 : 1) + (hit.killed ? 1 : 0);
+  p.group.charged = true;
+  if (arsenal.charge(run, count)) events.push({ type: 'dawnReady' });
+}
+
+/** A spear that stops bursts: husks round the point take a little fire too, never the foe it already struck. */
+function spearBurst(run, p, at, events) {
+  const spec = run.tuning.keeper.throw;
+  events.push({ type: 'spearBurst', ...at, move: p.move });
+  for (const e of run.enemies) {
+    if (!hittable(e) || p.touched.includes(e.id) || !spec.pierce.includes(e.type) ||
+      distance(at, e) > spec.burstReach + e.radius || !clearRay(run, at, e)) continue;
+    p.touched.push(e.id);
+    spearHit(run, p, e, { ...at }, spec.burst, false, events);
+  }
 }
 
 /** A blow whose power was taken ends at once, and its press is forgotten. */
@@ -306,10 +469,13 @@ function moveHero(run, input, events) {
   const x = (input.x ?? 0) / scale, z = (input.z ?? 0) / scale;
   let firstActive = false, next = 0;
   if (hero.state === 'dash' && hero.stateTick >= dashLength(hero, tuning.dash)) endDash(run);
+  if (hero.state === 'strike' && hero.press) holdPress(run, size ? { fx: x / size, fz: z / size } : null, events);
   if (hero.state === 'strike') {
     const move = moveOf(hero);
     const times = move ? [move.times] : run.cards.includes('quick') ? tuning.sword.quick : tuning.sword.times;
     const [windup, active, recovery] = times[move ? 0 : hero.strikeIndex];
+    // A blow whose press is still down waits on the tick before its contact; the throw aims there.
+    if (hero.press && (hero.pending || move?.motion === 'aim' && !hero.press.done)) hero.stateTick = Math.min(hero.stateTick, windup - 1);
     // The hammer from the sky waits in the air for the ground; it lands in `step`.
     if (move?.motion === 'plunge' && hero.air && hero.stateTick <= windup) {
       hero.stateTick = Math.min(hero.stateTick, windup - 1);
@@ -457,7 +623,12 @@ function swordContact(run, firstActive, events) {
 
 /** One of the Keeper's blows touches what is in its mark; each foe once per blow. */
 function moveContact(run, firstActive, events) {
-  const { hero, tuning } = run, move = hero.move, mark = swordShape(run);
+  const { hero, tuning } = run, move = hero.move;
+  if (move.motion === 'aim') {
+    if (firstActive) releaseSpears(run, events);
+    return;
+  }
+  const mark = swordShape(run);
   const fire = arsenal.burning(run) ? { fire: true } : undefined;
   const drawn = mark.kind === 'sector' ? { reach: mark.r, half: mark.half } : mark.kind === 'line' ? { length: move.spec.length, width: mark.width } : { reach: mark.r };
   if (firstActive) {
@@ -523,7 +694,10 @@ function cardContacts(run, events) {
       }
     }
   }
+  // The sim moves only its own projectiles: the wind card's here, the Keeper's spears in `flySpears`; a place's own
+  // (the guardian's blocks) move in its script.
   for (const p of run.projectiles) {
+    if (p.kind !== 'wind') continue;
     const travel = Math.min(spec.windSpeed * DT, p.left);
     let limit = groundOf(run).raycast(p.x, p.z, p.fx, p.fz, travel, run.gates), target;
     for (const c of run.solids) limit = Math.min(limit, rayDisc(p.x, p.z, p.fx, p.fz, travel, c, c.r));
@@ -544,7 +718,8 @@ function cardContacts(run, events) {
     p.z += p.fz * limit;
     p.left = target || wall < travel ? 0 : p.left - travel;
   }
-  run.projectiles = run.projectiles.filter(p => p.left > 1e-8);
+  if (arsenal.arsenalOn(run)) flySpears(run, events);
+  run.projectiles = run.projectiles.filter(p => !OWN_SHOTS.has(p.kind) || p.left > 1e-8);
   for (const e of run.enemies) {
     if (!hittable(e) || !e.burn) continue;
     e.burn = e.burnUntil - run.tick;

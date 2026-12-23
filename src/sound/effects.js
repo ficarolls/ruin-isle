@@ -418,7 +418,8 @@ const thunderNames = ['thunder0', 'thunder1', 'thunder2'];
 // power blow lands with its `power` event, on the same tick as the swing.
 const keeperWindup = { smash: 'hammerSwing', plunge: 'plungeFall', dawn: 'dawnSwell' };
 const keeperSwing = { slash: 'swordSlash', backslash: 'swordBack', whirl: 'spearWhirl', lunge: 'spearLunge', plunge: 'plungeSlam' };
-const keeperHit = { slash: 'swordHit', backslash: 'swordHit', whirl: 'spearHit', lunge: 'spearHit', smash: 'hitBig', plunge: 'hitBig', dawn: 'fireHit' };
+const keeperHit = { slash: 'swordHit', backslash: 'swordHit', whirl: 'spearHit', lunge: 'spearHit', smash: 'hitBig', plunge: 'hitBig', dawn: 'fireHit',
+  throw: 'spearHit', volley: 'spearHit', crack: 'hitBig' };
 const keeperPower = { hammer: 'hammerBoom', dawn: 'dawnBurst' };
 const keeperSwings = Object.fromEntries(['slash', 'backslash', 'whirl', 'lunge', 'smash', 'plunge', 'dawn'].map(move => {
   const blade = keeperSwing[move] ? [keeperSwing[move]] : [];
@@ -478,6 +479,10 @@ export const SOUNDS = {
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.
   windup: sound(e => keeperWindup[e.move] ?? noSound, 2),
+  // The thrown spear: its whoosh on release, the burst where it stops, a knock on a wall; a block it meets speaks
+  // through the burst, the guardian's own sounds through its script.
+  throw: fixed('spearLunge', 2), spearBurst: sound(() => ['spearHit', 'fireHit'], 2),
+  spearEnd: fixed('spearHit', 1), spearBlock: null, crack: null,
   won: null, // The stage handles the ending cue.
   hover: fixed('move', 3, 'menu'), confirm: fixed('confirm', 3, 'menu'),
   light: fixed('light'), start: fixed('start'), grind: fixed('grind'),

@@ -404,6 +404,11 @@ class Hands:
                     continue
                 self.finger(1, self.button(THUMB[name]))
                 self.finger(1, None)
+            # The strike thumb kept down for the segment: the Keeper's hold.
+            if 'hold' in hold and 2 not in self.fingers:
+                self.finger(2, self.button(THUMB['strike']))
+            elif 'hold' not in hold and 2 in self.fingers:
+                self.finger(2, None)
         elif self.pad:
             # The right stick squares its gain. Match the Q/E rate over the segment.
             speed = min(1, abs(turn) * 60 / (3.3 * order['ticks']))
@@ -413,11 +418,14 @@ class Hands:
                 self.pad_input()
                 self.page.evaluate('() => __lab.advance(0)')
             self.pad_running = running
-            self.pad_input(x, z, axis, (*tap, 'run') if running else tap)
+            held = (*tap, *(('run',) if running else ()), *(('strike',) if 'hold' in hold else ()))
+            self.pad_input(x, z, axis, held)
         else:
             want = {MOVE[name] for name in hold if name in MOVE}
             if 'run' in hold:
                 want.add('ShiftLeft')
+            if 'hold' in hold:
+                want.add(TAP['strike'])
             if turn:
                 want.add('KeyE' if turn > 0 else 'KeyQ')
             self.keyboard(want)

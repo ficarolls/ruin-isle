@@ -15,10 +15,11 @@ function hash(text, from = INITIAL) {
 const fingerprint = (run, trail) => hash(JSON.stringify(run), trail).toString(16).padStart(8, '0');
 const number = n => Object.is(n, -0) ? '-0' : String(n);
 
-// Letters in a fixed order: s strike, d dash, j jump, r run, p power. A recording without p is as it always was.
-function pack({ x = 0, z = 0, strike, dash, jump, run, power }) {
+// Letters in a fixed order: s strike, d dash, j jump, r run, p power, h the strike button still down. A recording
+// without p or h is as it always was.
+function pack({ x = 0, z = 0, strike, dash, jump, run, power, hold }) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('Recording needs finite movement numbers');
-  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}${power ? 'p' : ''}`;
+  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}${power ? 'p' : ''}${hold ? 'h' : ''}`;
 }
 
 const piece = (run, calls, time, trail) => ({ start: copy(run), runs: [], calls, time, trail });
@@ -72,7 +73,7 @@ export function createRecorder(start, { rolling = false, engine = 'node' } = {})
   return {
     sync() {
       // Pausing in main.js replaces the buffer outside step(). Keep that change in the recording.
-      if (run.buffer !== buffer && (buffer.strike || buffer.dash || buffer.jump || buffer.power)) add(run, '!', []);
+      if (run.buffer !== buffer && (buffer.strike || buffer.dash || buffer.jump || buffer.power || buffer.pending)) add(run, '!', []);
       else buffer = run.buffer;
     },
     order: (next, order, events) => add(next, pack(order), events),
@@ -103,7 +104,7 @@ function unpack(orders, calls) {
     }
     left -= count;
     return { count, token: token.replace(/^[1-9]\d*\*/, ''), order: { x: +x, z: +z,
-      strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r'), ...(press.includes('p') ? { power: true } : {}) } };
+      strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r'), ...(press.includes('p') ? { power: true } : {}), ...(press.includes('h') ? { hold: true } : {}) } };
   });
   if (left) throw new Error('Recording call count does not match its orders');
   return actions;
