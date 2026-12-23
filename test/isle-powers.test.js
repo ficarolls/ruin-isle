@@ -23,7 +23,7 @@ function place(run, x, z, fx = 0, fz = -1, y = GROUND, on = 0) {
 }
 
 function isle({ powers = [], lit = 0, arts = [], cards = [], seed = 1, tuning = TUNING } = {}) {
-  const run = createRun({ level: 'isle', seed, tuning });
+  const run = createRun({ level: 'yard', seed, tuning });
   place(run, OPEN.x, OPEN.z);
   for (const name of powers) run.powers[name] = true;
   run.lit = ['meadow', 'forest', 'cave', 'shore'].slice(0, lit);

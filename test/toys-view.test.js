@@ -12,7 +12,7 @@ import { apply, indexOf, light, worldOf } from '../src/toys.js';
 function picture() {
   const effects = makeEffects(), rig = { shake() {}, kick() {} };
   effects.place({ ground: () => 2 });
-  const toys = makeToys({ toon, shared, effects, rig, phone: false }, LEVELS.isle, () => 2);
+  const toys = makeToys({ toon, shared, effects, rig, phone: false }, LEVELS.yard, () => 2);
   return { toys, effects };
 }
 
@@ -25,16 +25,16 @@ test('the things of the yard keep to their share of the phone\'s draws: ten at m
   });
   assert.ok(draws <= 10, `${draws} draws`);
   const slots = new Set(things.geometry.getAttribute('aSlot').array);
-  assert.ok(indexOf(LEVELS.isle).things.length < 255);
-  for (const [i, thing] of indexOf(LEVELS.isle).things.entries()) if (thing.kind !== 'smoke') assert.ok(slots.has(i), thing.kind);
+  assert.ok(indexOf(LEVELS.yard).things.length < 255);
+  for (const [i, thing] of indexOf(LEVELS.yard).things.entries()) if (thing.kind !== 'smoke') assert.ok(slots.has(i), thing.kind);
   assert.ok(things.geometry.getAttribute('position').count / 3 < 60000, 'triangles of all the yard\'s things');
 });
 
 test('the picture reads the rules and never writes them: a fire, a fall and a blast drawn change nothing in the run', () => {
   const { toys } = picture();
-  const run = createRun({ level: 'isle', seed: 3 });
+  const run = createRun({ level: 'yard', seed: 3 });
   worldOf(run);
-  const idx = indexOf(LEVELS.isle);
+  const idx = indexOf(LEVELS.yard);
   light(run, idx, 8, -5, { by: 'hero', ox: 17, oz: -10 }, []);
   apply(run, idx.byId.get(9100), 'hammer', { by: 'hero', x: 5, z: 26 }, []);
   apply(run, idx.byId.get(9140), 'sword', { by: 'hero', x: -31, z: 22.5 }, []);

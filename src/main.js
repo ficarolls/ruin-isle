@@ -13,7 +13,7 @@ import { DRAWING, openMap } from './app/mapDrawing.js';
 import { see } from './app/map.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { ALL_CARDS } from './cards.js';
-import { LEVELS, isPrologue } from './levels/index.js';
+import { LEVELS, isIsle, isPrologue } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
 import { surfaceAt } from './view/stages/meadow/land.js';
 import { createFlow, next, playable } from './app/flow.js';
@@ -29,7 +29,9 @@ const quiet = params.get('lab') === 'bench' && params.has('quiet');
 const quality = /^[0-3]$/.test(params.get('quality') ?? '') ? Number(params.get('quality')) : null;
 const pace = createPace({ sharp: quality !== null });
 const fixedSeed = /^\d+$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) >>> 0 : null;
-const requestedLevel = Object.hasOwn(LEVELS, params.get('level')) ? params.get('level') : 'meadow';
+// A level of the lab (the yard) opens on ?lab pages only.
+const requestedLevel = Object.hasOwn(LEVELS, params.get('level')) && (!LEVELS[params.get('level')].lab || params.has('lab'))
+  ? params.get('level') : 'meadow';
 const at = params.has('level') || params.has('step') ? {
   level: requestedLevel, step: LEVELS[requestedLevel].steps.includes(params.get('step')) ? params.get('step') : undefined
 } : null;
@@ -75,7 +77,7 @@ const isleOf = () => isle ??= createIsle({ ui, storage: () => isleTrial ? local(
   cue: e => sound.event(e), report: data => metrics.won(data) });
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // Where the isle stands: part, fire by count, the most common fall, minutes (app/isle.js).
-  isle: () => run?.level === 'isle' ? isleOf().summary(run) : null,
+  isle: () => isIsle(run?.level) ? isleOf().summary(run) : null,
   // How the duel with the Shadow stands: the share of its health left, and whether the hero has beaten it.
   duel() {
     const foe = run?.enemies.find(e => e.type === 'shadow'), beaten = run?.story.end === 'won';
@@ -211,7 +213,7 @@ const OVER = new Set(['paused', 'settings', 'credits', 'confirm']);
 const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'again', 'back', 'resume', 'retry']);
 function help() {
   device = input.device;
-  const onIsle = run?.level === 'isle';
+  const onIsle = isIsle(run?.level);
   screens.showDevice(device, onIsle);
   // The isle's own lessons first, then the old ones (the roll again after two blows in a row) in the isle's words.
   screens.hint(onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }));
@@ -369,7 +371,7 @@ function handCamera() {
 // ---------------------------------------------------------------- run
 function optionsFor(effect) {
   // The isle continues from its own save when it has one.
-  if (effect.level === 'isle' && !effect.step && isleOf().game) return { checkpoint: isleOf().game };
+  if (isIsle(effect.level) && !effect.step && isleOf().game) return { checkpoint: isleOf().game };
   return effect.checkpoint ? { checkpoint: save.checkpoint }
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,
@@ -473,7 +475,7 @@ function startRun(effect) {
   taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
   if (run.teach) teacher.newGame();
   lessons = !effect.checkpoint && (!effect.step || effect.step === 'grass');
-  if (run.level === 'isle') isleOf().start(run);
+  if (isIsle(run.level)) isleOf().start(run);
   owned();
   scene = null;
   document.body.classList.remove('scene');
@@ -493,7 +495,7 @@ function resultScreen() {
 }
 
 function happen(events) {
-  if (run.level === 'isle') isleOf().events(events, run);
+  if (isIsle(run.level)) isleOf().events(events, run);
   for (const e of events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
@@ -511,8 +513,8 @@ function happen(events) {
       case 'roar': announce('The Shadow rages.'); break;
       case 'kneel': announce('The Shadow is on its knees. Strike.'); break;
       case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
-      case 'down': if (run.level === 'isle') metrics.fell(); break;
-      case 'retry': if (run.level !== 'isle') metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
+      case 'down': if (isIsle(run.level)) metrics.fell(); break;
+      case 'retry': if (!isIsle(run.level)) metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
       case 'won': if (isPrologue(run.level)) send({ type: 'won', level: run.level }); else play('ending'); break;
     }
@@ -621,7 +623,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => isle?.flush());
 // The lab build lets a check hear a line, see the card of a fall and fill the journal without playing to it.
 if (LAB) window.__isle = {
-  events: list => { if (run?.level === 'isle') isleOf().events(list, run); },
+  events: list => { if (isIsle(run?.level)) isleOf().events(list, run); },
   say: id => isleOf().talk.say(id, performance.now() / 1000),
   notice: name => isleOf().talk.notice(name, performance.now() / 1000),
   get save() { return structuredClone(isleOf().save); },
@@ -723,7 +725,7 @@ export function advance(ms, draw = true) {
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
       happen(tick(order));
       teacher.tick(run);
-      if (run.level === 'isle') isleOf().tick(run, DT);
+      if (isIsle(run.level)) isleOf().tick(run, DT);
       taught.move += Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz);
     }
     if (run.freeze) dt = 0;

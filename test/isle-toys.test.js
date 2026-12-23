@@ -11,14 +11,14 @@ import { brokenSets, roadHolds } from '../src/lab/road.js';
 
 // The world's things are proved in the isle's yard, where one of every kind stands (src/levels/isle/yard/toys.js).
 const byId = id => THINGS.find(t => t.id === id);
-const index = () => indexOf(LEVELS.isle);
+const index = () => indexOf(LEVELS.yard);
 
 function place(run, x, z, fx = 0, fz = -1, y = floor(run, x, z, 99)?.y ?? GROUND) {
   Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx, fz, on: floor(run, x, z, y)?.id ?? 0, top: y, safe: { x, z, y, support: 0 } });
 }
 
 function yard({ powers = [], seed = 1 } = {}) {
-  const run = createRun({ level: 'isle', seed });
+  const run = createRun({ level: 'yard', seed });
   for (const name of powers) run.powers[name] = true;
   worldOf(run);
   // Out of the way of every thing, unless a test puts him somewhere.
@@ -433,15 +433,15 @@ test('the save keeps falls and lasting breaks; a fall half done is done; crates 
 test('things a fight needs stand again when that fight starts', () => {
   const run = yard();
   const fight = { ...byId(9110), id: 9110, fight: 'watcher' };
-  const level = { ...LEVELS.isle, toys: { yard: { ...LEVELS.isle.toys.yard, things: THINGS.map(t => t.id === 9110 ? fight : t) } } };
-  run.level = 'isle';
+  const level = { ...LEVELS.yard, toys: { yard: { ...LEVELS.yard.toys.yard, things: THINGS.map(t => t.id === 9110 ? fight : t) } } };
+  run.level = 'yard';
   tool(run, 9110, 'hammer', 2);
   play(run, 80);
   assert.ok(9110 in run.world.fallen);
   // The guardian's lane calls this as its fight begins.
-  const saved = LEVELS.isle;
-  LEVELS.isle = level;
-  try { standAgain(run, 'watcher'); } finally { LEVELS.isle = saved; }
+  const saved = LEVELS.yard;
+  LEVELS.yard = level;
+  try { standAgain(run, 'watcher'); } finally { LEVELS.yard = saved; }
   assert.ok(!(9110 in run.world.fallen));
 });
 
@@ -473,7 +473,7 @@ test('the road of the story holds over many mixed sets of broken things', () => 
   const run = yard();
   assert.deepEqual(roadHolds(run, ROAD).missing, []);
   // All of them at once in four ways, and eight seeded mixes; `node tools/road.mjs` walks each alone in all 16 too.
-  const sets = brokenSets(LEVELS.isle, 'yard', 8, 7, { alone: false });
+  const sets = brokenSets(LEVELS.yard, 'yard', 8, 7, { alone: false });
   assert.equal(sets.length, 12);
   for (const set of sets) {
     const r = yard();

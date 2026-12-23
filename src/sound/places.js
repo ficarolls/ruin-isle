@@ -21,6 +21,8 @@ export const PLACES = {
     // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
     'voice*', 'slap', 'page']
 };
+// The lab's yard plays with the isle's sounds.
+PLACES.yard = PLACES.isle;
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')
   ? { place, test: sound => sound.startsWith(name.slice(0, -1)) }

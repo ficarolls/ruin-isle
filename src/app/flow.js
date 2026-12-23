@@ -1,4 +1,4 @@
-import { isPrologue } from '../levels/index.js';
+import { isIsle, isPrologue } from '../levels/index.js';
 
 // The place of the first launch: its prologue. Saves and the resume mark keep this word.
 export const FIRST = 'temple';
@@ -142,7 +142,7 @@ export function next(flow, event) {
       break;
     case 'confirm-yes':
       // The isle asks from its pause: yes erases its save whole and starts it again (island-save spec).
-      if (state === 'confirm' && flow.level === 'isle') return enter(flow, 'playing', [{ type: 'isle-new' }, { type: 'start', level: 'isle' }]);
+      if (state === 'confirm' && isIsle(flow.level)) return enter(flow, 'playing', [{ type: 'isle-new' }, { type: 'start', level: flow.level }]);
       if (state === 'confirm') return newRun(flow);
       break;
     case 'confirm-no':
@@ -178,8 +178,8 @@ export function next(flow, event) {
         if (event.choice === 'settings') return open(flow, 'settings');
         if (event.choice === 'skip' && inPrologue(flow)) return skip(flow);
         // The isle's pause holds Tavi's map and his Book of Falls, and a New Game that asks first.
-        if (flow.level === 'isle' && (event.choice === 'book' || event.choice === 'map')) return open(flow, event.choice);
-        if (flow.level === 'isle' && event.choice === 'new') return open(flow, 'confirm');
+        if (isIsle(flow.level) && (event.choice === 'book' || event.choice === 'map')) return open(flow, event.choice);
+        if (isIsle(flow.level) && event.choice === 'new') return open(flow, 'confirm');
         // The menu is not play: a reload from it must open the menu again.
         if (event.choice === 'main' && !inPrologue(flow)) {
           const effects = [{ type: 'resume', level: null }];

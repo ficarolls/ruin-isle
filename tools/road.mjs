@@ -10,7 +10,7 @@ const args = process.argv.slice(2), value = (name, fallback) => {
   const i = args.indexOf(name);
   return i < 0 ? fallback : args[i + 1];
 };
-const level = LEVELS[value('--level', 'isle')], part = value('--part', 'yard');
+const level = LEVELS[value('--level', 'yard')], part = value('--part', 'yard');
 const mixed = Number(value('--sets', 40)), seed = Number(value('--seed', 1));
 const data = level?.toys?.[part];
 if (!data?.road) {

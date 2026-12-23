@@ -1,5 +1,6 @@
 import { inPrologue } from './flow.js';
 import { dawnReady } from '../arsenal.js';
+import { isIsle } from '../levels/index.js';
 
 const keys = (...names) => names.map(name => `<kbd>${name}</kbd>`).join('');
 
@@ -89,7 +90,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     hidden(ui['loading-retry'], state !== 'loading' || !failed);
     hidden(ui['skip-intro'], !inPrologue(flow));
     hidden(ui['to-menu'], flow.level !== 'meadow');
-    const isle = flow.level === 'isle';
+    const isle = isIsle(flow.level);
     for (const id of ['to-map', 'to-book', 'to-new']) hidden(ui[id], !isle);
     hidden(ui['flick-field'], !isle);
     hidden(ui['confirm-text'], isle);

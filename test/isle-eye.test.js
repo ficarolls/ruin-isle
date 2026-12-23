@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCamera } from '../src/camera.js';
-import { camera as isleEye } from '../src/view/stages/isle/camera.js';
+import { eyeFor } from '../src/view/stages/isle/camera.js';
+import { yardView } from '../src/view/stages/isle/yard/index.js';
+import { hearthView } from '../src/view/stages/isle/hearth/index.js';
 import { createRun, step } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { GROUND, TOWER, land, over, CLIFF } from '../src/levels/isle/yard/land.js';
+
+const isleEye = eyeFor(LEVELS.yard, [yardView, hearthView]);
 
 /** Flies a run tick by tick with the eye following, as the game does, and checks every picture. */
 function fly(run, orders, size, check) {
@@ -29,7 +33,7 @@ function hidden(camera, h, run) {
     const p = from.clone().lerp(to, s), ground = land(p.x, p.z);
     if (ground !== null && p.y < ground - .05) return true;
     if (p.x > CLIFF.x0 && p.x < CLIFF.x1 && p.z > CLIFF.z0 && p.z < CLIFF.z1 && p.y < CLIFF.top) return true;
-    if (LEVELS.isle.platforms(run.tick).some(q => over(q, p.x, p.z) && p.y > q.low + .05 && p.y < q.top - .05)) return true;
+    if (LEVELS.yard.platforms(run.tick).some(q => over(q, p.x, p.z) && p.y > q.low + .05 && p.y < q.top - .05)) return true;
   }
   return false;
 }
@@ -47,7 +51,7 @@ function inView(camera, h) {
 
 for (const size of [[1280, 720], [390, 844]]) {
   test(`the eye keeps the whole hero through a fall of 40 m, folded out of a glide, ${size.join('x')}`, () => {
-    const run = createRun({ level: 'isle' });
+    const run = createRun({ level: 'yard' });
     Object.assign(run.hero, { x: 0, z: 20, y: GROUND + 40, py: GROUND + 40, air: 1, on: null, top: GROUND + 40, fx: 0, fz: -1 });
     let falling = 0;
     fly(run, [[{ x: 0, z: -1, jumpHeld: true }, 40], [{ x: 0, z: -1 }, 300]], size, (camera, h) => {
@@ -63,7 +67,7 @@ for (const size of [[1280, 720], [390, 844]]) {
   });
 
   test(`the eye of a glide from the tower stays above the hero and sees him, ${size.join('x')}`, () => {
-    const run = createRun({ level: 'isle', from: 'tower' });
+    const run = createRun({ level: 'yard', from: 'tower' });
     let first = 0;
     fly(run, [[{ x: 0, z: -1 }, 20], [{ x: 0, z: -1, jump: true, jumpHeld: true }, 1], [{ x: .4, z: -1, jumpHeld: true }, 240]], size, (camera, h) => {
       if (!h.air) return;
@@ -78,7 +82,7 @@ for (const size of [[1280, 720], [390, 844]]) {
   });
 
   test(`a glide pressed against the tower's face never loses the hero, ${size.join('x')}`, () => {
-    const run = createRun({ level: 'isle' });
+    const run = createRun({ level: 'yard' });
     Object.assign(run.hero, { x: 0, z: TOWER.z + TOWER.half + 6, y: 30, py: 30, air: 1, on: null, top: 30, fx: 0, fz: -1 });
     fly(run, [[{ x: 0, z: -1, jumpHeld: true }, 300]], size, (camera, h) => {
       assert.ok(inView(camera, h), `hero out of the picture at ${h.z.toFixed(2)}, ${h.y.toFixed(2)}`);

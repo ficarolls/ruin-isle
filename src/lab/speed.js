@@ -40,18 +40,18 @@ const HORDE = { v: 'horde-1', parts: [
 // ?lab=bench&route=border: the flight from the yard's tower over the sea to the Hearth, across the border of two parts.
 // The picture streams the Hearth on the way: the longest gap, the draws, the triangles and the memory held are kept.
 const BORDER = { v: 'border-1', parts: [
-  { level: 'isle', from: 'tower', seed: 7, seconds: 40, bot: 'flier', name: 'Border flight', counts: true }
+  { level: 'yard', from: 'tower', seed: 7, seconds: 40, bot: 'flier', name: 'Border flight', counts: true }
 ] };
 // ?lab=bench&route=yard: the worst case of the yard's toys (task 1.6): 48 cells burning, a tree falling, five gourds
 // going off, eight foes awake in the fire. The fire is lit again whenever it runs low, so it lasts the whole part.
 const YARD = { v: 'yard-1', parts: [
-  { level: 'isle', seed: 7, seconds: 20, bot: 'yardFire', prepare: 'yard', name: 'Yard worst case', counts: true }
+  { level: 'yard', seed: 7, seconds: 20, bot: 'yardFire', prepare: 'yard', name: 'Yard worst case', counts: true }
 ] };
 export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER, yard: YARD };
 
 /** Every cell of the yard's east field at once, each from where it stands. */
 function lightField(run) {
-  const index = indexOf(LEVELS.isle);
+  const index = indexOf(LEVELS.yard);
   for (let x = 15; x < 22; x += 2) for (let z = -19; z < 14; z += 2) light(run, index, Math.floor(x / CELL), Math.floor(z / CELL), { by: 'hero', ox: x, oz: z }, []);
 }
 
@@ -59,7 +59,7 @@ function lightField(run) {
 const PREPARE = {
   yard(run) {
     worldOf(run);
-    const index = indexOf(LEVELS.isle), under = floor(run, 24, -6, 99);
+    const index = indexOf(LEVELS.yard), under = floor(run, 24, -6, 99);
     Object.assign(run.hero, { x: 24, z: -6, y: under.y, px: 24, pz: -6, py: under.y, fx: -1, fz: 0, hearts: 999, maxHearts: 999 });
     for (let n = 0; n < 8; n++) addEnemy(run, 'blob', { x: 15 + n % 3 * 2.5, z: -18 + n * 3 }, 'move', []).hp = 1e6;
     lightField(run);

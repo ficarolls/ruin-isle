@@ -1,6 +1,6 @@
 // Tavi's journal on screen: the Book of Falls and the map, drawn as things made by hand in this world (ink, watercolour,
 // gold leaf for sacred fire, Tavi's own lettering), never as web panels. The look lives in style.css (.journal).
-import { LEVELS } from '../levels/index.js';
+import { LEVELS, isIsle } from '../levels/index.js';
 import { PARTS } from '../levels/isle/index.js';
 import { LOOSE, PAGES, pageById } from './book.js';
 import { CELL, REACH, seenAt, shownMarks } from './map.js';
@@ -213,7 +213,7 @@ export function drawDiagram(ui, map, run, marks = []) {
   }
 
   // Tavi: a small red cloak with a dot, the only red on the sheet.
-  if (run?.level === 'isle') {
+  if (run && isIsle(run.level)) {
     const [tx, ty] = toPx(run.hero.x, run.hero.z);
     ctx.fillStyle = '#b3342b';
     ctx.beginPath(); ctx.moveTo(tx, ty - 7 * dpr); ctx.lineTo(tx + 5 * dpr, ty + 5 * dpr); ctx.lineTo(tx - 5 * dpr, ty + 5 * dpr); ctx.closePath(); ctx.fill();

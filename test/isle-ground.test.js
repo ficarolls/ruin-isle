@@ -7,7 +7,7 @@ import { HEARTH, LIFTS, RAVINE, SPOTS, TOWER, WARM, CLOSED, GROUND } from '../sr
 import { addEnemy, flinch } from '../src/enemies.js';
 import { LEVELS } from '../src/levels/index.js';
 
-const isle = (seed = 1) => createRun({ level: 'isle', seed });
+const isle = (seed = 1) => createRun({ level: 'yard', seed });
 const play = (run, order, ticks) => {
   const events = [];
   for (let i = 0; i < ticks; i++) events.push(...step(run, order));
@@ -66,14 +66,14 @@ test('a lift carries the hero, lets him off at the top, and pushes him out of a 
   const ferry = isle();
   put(ferry, RAVINE.x0 + 1.5, 1.5, GROUND, [0, -1]);
   assert.equal(ferry.hero.on, 9022);
-  const solids = LEVELS.isle.solids;
-  LEVELS.isle.solids = r => [...solids(r), { x: RAVINE.x0 + 2.6, z: 1.5, r: .3, name: 'post' }];
+  const solids = LEVELS.yard.solids;
+  LEVELS.yard.solids = r => [...solids(r), { x: RAVINE.x0 + 2.6, z: 1.5, r: .3, name: 'post' }];
   try {
     const events = play(ferry, { x: 0, z: 0 }, LIFTS.ferry.rest + 120);
     assert.ok(events.some(e => e.type === 'pushed'), 'pushed');
     const gap = Math.hypot(ferry.hero.x - (RAVINE.x0 + 2.6), ferry.hero.z - 1.5);
     assert.ok(gap >= .3 + .35 - 1e-6, `never inside the post: ${gap}`);
-  } finally { LEVELS.isle.solids = solids; }
+  } finally { LEVELS.yard.solids = solids; }
 });
 
 test('a landing is swept: a fast fall never passes through a thin deck', () => {
@@ -237,6 +237,7 @@ test('a run of the isle goes on the same after JSON and back, and is not met by 
   assert.deepEqual(JSON.parse(JSON.stringify(b)), JSON.parse(JSON.stringify(a)));
   const { LEVELS, isPrologue } = await import('../src/levels/index.js');
   assert.equal(LEVELS.isle.unfinished, true);
+  assert.equal(LEVELS.yard.lab, true);
   assert.equal(isPrologue('isle'), false);
 });
 

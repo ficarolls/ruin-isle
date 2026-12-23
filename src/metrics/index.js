@@ -6,6 +6,7 @@ import { createCardProbe } from './card.js';
 import { cardGroup, cardModel, cardName, chipOf, deviceOf, hardwareOf, padOf, systemOf } from './device.js';
 import { iphoneOf } from './iphone.js';
 import { ABOUT, EVENTS, cleaned, counts, createSender } from './send.js';
+import { isIsle } from '../levels/index.js';
 
 const SHORTEST = 3;                                        // seconds: a shorter stay says nothing
 const OWN_FILE = /([\w-]+\.js):(\d+):(\d+)/;
@@ -55,7 +56,7 @@ export function createMetrics(game) {
     // How the place was played: blows taken, rolls, seconds at full run, lessons left undone.
     const now = game.tally?.() ?? {}, play = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - (base?.[k] ?? v)]));
     if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...(step === 'shadow' ? game.duel?.() : null),
-      ...(level === 'isle' ? isleWas : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
+      ...(isIsle(level) ? isleWas : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
     level = step = null;
     falls = 0;
     frames.clear();
@@ -78,7 +79,7 @@ export function createMetrics(game) {
     frame(now, draws, started, ended, run) {
       if (!run) { frames.rest(); return; }
       // On the isle a step is a part's: where visits end shows by part and step.
-      const here = run.level === 'isle' ? `${run.part}.${run.stepName}` : run.stepName;
+      const here = isIsle(run.level) ? `${run.part}.${run.stepName}` : run.stepName;
       if (run.level !== level || here !== step) {
         finish('next');
         level = run.level;
@@ -86,7 +87,7 @@ export function createMetrics(game) {
         base = game.tally?.() ?? null;
       }
       // The summary of a part is the part's own, though the hero already stands in the next one.
-      if (run.level === 'isle') isleWas = game.isle?.() ?? null;
+      if (isIsle(run.level)) isleWas = game.isle?.() ?? null;
       const { pace } = game, cpu = ended - started;
       frames.frame(now, draws, cpu, started - now, pace);
       if (draws) probe.drawn(game.view.renderer.getContext(), pace.every * 1000 / pace.rate, cpu);

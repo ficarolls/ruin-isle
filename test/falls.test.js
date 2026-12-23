@@ -7,7 +7,7 @@ import { AGAIN_TICKS, LOOSE, PAGES, createFallWatch, nameFall, newBook, readBook
 import { SIGHT, keepMap, newMap, readMap, see, seenAt, shownMarks } from '../src/app/map.js';
 import { createIsle } from '../src/app/isle.js';
 
-const run = () => createRun({ level: 'isle', seed: 5 });
+const run = () => createRun({ level: 'yard', seed: 5 });
 
 test('the book knows 24 ways to fall, each with a name and a line, and its own picture', async () => {
   const { readdir } = await import('node:fs/promises');

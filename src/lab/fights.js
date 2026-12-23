@@ -96,7 +96,7 @@ export const TRIAL_SPOT = { hero: { x: -10, z: 0 }, guardian: { x: -10, z: -7 } 
  */
 function trial(powers, wide = false) {
   return { setup(options) {
-    const run = createRun({ ...options, level: 'isle' });
+    const run = createRun({ ...options, level: 'yard' });
     placeHero(run, TRIAL_SPOT.hero.x, TRIAL_SPOT.hero.z);
     Object.assign(run.hero, { fx: 0, fz: -1 });
     for (const name of powers) run.powers[name] = true;

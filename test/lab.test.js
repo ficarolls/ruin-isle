@@ -402,15 +402,15 @@ test('input separates one-shot roll presses, pad latch and touch ring hysteresis
 
 // A small test yard, not a place of the game: the Keeper's rules on flat ground, as test/arsenal.test.js has its arena.
 const yardWalk = (x, z) => box(x, z, -20, 20, -20, 20), yardGround = makeGround({ walk: yardWalk, colliders: [] });
-LEVELS.yard = {
-  name: 'yard', steps: ['yard'], rules: { jump: true, hearts: true, fire: true, push: .5, arsenal: true }, ...yardGround, walk: yardWalk,
+LEVELS.arena = {
+  name: 'arena', steps: ['arena'], rules: { jump: true, hearts: true, fire: true, push: .5, arsenal: true }, ...yardGround, walk: yardWalk,
   start: () => ({ x: 0, z: 0, fx: 0, fz: 1 }), height: () => 0, hole: () => false,
   setup(run) { run.story = { wave: 0 }; }, update() {}, kept: () => ({})
 };
-grounds.yard = yardGround;
+grounds.arena = yardGround;
 const yardTuning = { ...TUNING, enemy: { ...TUNING.enemy, notice: 0 } };
 const yard = (charge = 0) => {
-  const run = createRun({ level: 'yard', seed: 9, tuning: yardTuning });
+  const run = createRun({ level: 'arena', seed: 9, tuning: yardTuning });
   run.story.charge = charge;
   return run;
 };
