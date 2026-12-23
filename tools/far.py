@@ -262,7 +262,7 @@ def giant_tree():
 
 # ---------------------------------------------------------------- the mountain with the hole
 MOUNTAIN, MOUNTAIN_K, FACE = (156, -225), .58, 2.36
-HOLE = (-2, 64, 20)                                        # across, height, radius (before MOUNTAIN_K)
+HOLE = (-2, 64, 26.5)                                      # across, height, radius (before MOUNTAIN_K): a full moon of sky
 
 
 def mountain():
@@ -275,7 +275,7 @@ def mountain():
     m.add(lump(*across(0, 8), 80, sx=1.15, sy=.62, sz=.75, rough=.12, detail=3, seed=20, flat=True), 'rock')
     m.add(lump(*across(-26, 44), 44, sx=.9, sy=1.15, sz=.7, rough=.16, detail=2, seed=21), 'rock')
     m.add(lump(*across(30, 40), 40, sx=.9, sy=1.1, sz=.7, rough=.16, detail=2, seed=22), 'rock')
-    m.add(lump(*across(-2, 92), 26, sx=1.7, sy=.62, sz=.7, rough=.18, detail=2, seed=27), 'rock')      # the brow over the hole
+    m.add(lump(*across(-2, 98), 30, sx=1.75, sy=.62, sz=.75, rough=.16, detail=2, seed=27), 'rock')     # the brow over the hole
     m.add(lump(*across(-44, 98), 24, sx=1.1, sy=1.0, sz=.75, rough=.24, seed=23), 'rock')                # the double top
     m.add(lump(*across(38, 92), 21, sx=1.1, sy=.95, sz=.75, rough=.24, seed=24), 'rock')
     m.add(lump(*across(-90, 4), 34, sy=.55, sz=.8, rough=.2, seed=25, flat=True), 'dark')
@@ -287,12 +287,12 @@ def mountain():
     hx, _, hz = across(d, 0)
     bore = bmesh.new()
     rng = random.Random(5)
-    sides = 14
+    sides = 22
     rings = []
     for f in (-60, 60):
-        rings.append([bore.verts.new(game(hx + cos * f + (-sin) * math.cos(t) * hr * (1 + (rng.random() - .5) * .22),
-                                          hy + math.sin(t) * hr * (1 + (rng.random() - .5) * .22),
-                                          hz + sin * f + cos * math.cos(t) * hr * (1 + (rng.random() - .5) * .22)))
+        rings.append([bore.verts.new(game(hx + cos * f + (-sin) * math.cos(t) * hr * (1 + (rng.random() - .5) * .07),
+                                          hy + math.sin(t) * hr * (1 + (rng.random() - .5) * .07),
+                                          hz + sin * f + cos * math.cos(t) * hr * (1 + (rng.random() - .5) * .07)))
                       for t in (k / sides * math.tau for k in range(sides))])
     for k in range(sides):
         bore.faces.new((rings[0][k], rings[0][(k + 1) % sides], rings[1][(k + 1) % sides], rings[1][k]))
