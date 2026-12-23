@@ -2,24 +2,24 @@
 // sky of old gold (story.md: "Цвет тёплый, как старое золото"). Its own hour while the hero is there.
 import * as THREE from 'three';
 import { TERRACE, TOWARD } from '../../../../levels/isle/terrace/index.js';
-import { mood as meadow } from '../../meadow/mood.js';
+import { HOURS } from '../mood.js';
+
+const morning = HOURS[1];
 
 /**
  * The memory's light, old gold: a warm low sun behind Orrin through the columns, long clear shadows with blue in them,
  * dust in the light, the sea far below with a road of gold on it.
  */
 export const MEMORY = {
-  ...meadow,
+  // The clear morning of the isle after its fires: its sky, air and sea; only the light golden.
+  ...morning,
   cut: true,
   // The sun low beyond Orrin, over the island: the terrace looks out to the world as it was.
   sun: [TOWARD.x * .97, .24, TOWARD.z * .97],
   sunlight: [1.0, .72, .4], skylight: [.2, .27, .48], bounce: [.18, .15, .12], side: [.36, .3, .25],
   sunBands: [-.04, .16, .42, .76], sunMix: [.72, .3, .55],
-  horizonAway: [.46, .56, .74], horizonSun: [.95, .66, .36], middleAway: [.22, .36, .66], middleSun: [.62, .52, .46], skyTop: [.06, .14, .42],
   haloColor: [1, .7, .35], halo: [10, .04, 90, .15], aureole: [900, .4, 0, 0],
-  airDensity: [.0007, 1.6, .5, 1],
-  clouds: { ...meadow.clouds, cover: [.42, .32, .24], hot: [.78, .7, .62], hotSun: [1.1, .85, .6], tint: [1.05, .9, .75] },
-  sea: { ...meadow.sea, deep: [.03, .06, .10], glint: [3.2, 2.0, .8] },
+  clouds: { ...morning.clouds, hotSun: [1.3, 1.0, .7], tint: [1.04, .96, .86] },
   moteColor: [2.2, 1.6, .8]
 };
 

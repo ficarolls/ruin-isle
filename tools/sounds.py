@@ -92,18 +92,22 @@ KEEPER = {
 }
 # The speakers' voices under their words (story.md: no voice acting), in the same form as SHADOW. A take is one
 # wordless sound of .3-.5 s; the game plays one of them, never the one just heard, under each line.
-# The meadow's folk on the isle (isle-meadow), laid together the same way from CC0 recordings: the swarm out of the
+# The meadow's folk and the film of the first fire on the isle (isle-meadow), laid together the same way from CC0 recordings: the swarm out of the
 # hive, the hive itself, the goat's bleat and the knock of its head, Nib's hand over the grass and his going, the
 # Hearth's bell in the wind, gulls.
 FOLK = {
-    'bees': (-30, .5, [(788025, 144.0, 1.3, 1.0, 0, 0)]),
+    'bees': (-30, .5, [(788025, 144.0, 1.0, 1.0, 0, 0)]),
     'hive': (-32, .4, [(467223, 16.6, .7, 1.0, 0, 0)]),
     'goatBleat': (-25, .2, [(581240, .2, .75, 1.0, 0, 0)]),
     'goatButt': (-23, .15, [(799644, 57.9, .45, 1.0, 0, 0)]),
-    'bell': (-27, 1.0, [(553299, 4.9, 2.0, 1.0, 0, 0)]),
-    'gulls': (-29, .15, [(263786, 0, .4, 1.0, 0, 0), (263786, 0, .4, .9, -3, .38), (263786, 0, .4, 1.1, -7, .78)]),
+    'bell': (-27, 1.0, [(553299, 4.9, 1.45, 1.0, 0, 0)]),
+    'gulls': (-29, .15, [(263786, 0, .4, 1.0, 0, 0), (263786, 0, .4, .9, -3, .38), (263786, 0, .4, 1.1, -7, .55)]),
     'nibWave': (-33, .2, [(435290, 20.6, .6, 1.0, 0, 0)]),
     'nibGone': (-32, .4, [(521052, 2.0, .55, .8, 0, 0)]),
+    # The film of the first fire: a breath of flame, the column taking (a deep drum under the bell), the wave's wind.
+    'fireBreath': (-28, .4, [(260555, .05, .8, 1.0, 0, 0)]),
+    'fireTake': (-22, 1.0, [(876700, 32.86, 1.25, 1.0, 0, 0), (553299, 4.9, 1.25, 1.0, -6, .05)]),
+    'waveWind': (-27, .8, [(109485, 64.6, 1.25, 1.0, 0, 0)]),
 }
 VOICES = {
     # Flick: an imp's giggle and a creature's chirp sped up over a pop of a real fire.

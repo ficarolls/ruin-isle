@@ -287,8 +287,10 @@ void main() {
   }
 
   function liveFrom(run, dt) {
-    // A memory is the past, before the sickness: nothing there is ash.
-    ash.set(hours && !parts.some(view => view.past?.(run)) ? 1 : 0, 0, 0, 0);
+    // A memory is the past, before the sickness: nothing there is ash, and no smoke closes any part.
+    const past = parts.some(view => view.past?.(run));
+    ash.set(hours && !past ? 1 : 0, 0, 0, 0);
+    if (wall) wall.visible = !past;
     let i = 0;
     for (const view of fired) {
       if (i >= LIVE) break;

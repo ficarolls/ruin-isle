@@ -453,7 +453,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .18, .10) * (.7 + grey * .6),
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .58, .43) * (.9 + grey * .2), vLava * uYoung);
 diffuseColor.rgb *= mix(vec3(1.), vec3(1.05, 1.02, .98), uYoung);
 // His cloak not yet the Keeper's red: a pupil's undyed grey-green wool, cut short at the hips.
-float red = smoothstep(.12, .3, tex.r - max(tex.g, tex.b)) * uYoung;
+float red = smoothstep(.12, .3, tex.r - max(tex.g, tex.b)) * uYoung * (1. - hair);
 if (red > .5 && vAt.y < uHipY) discard;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .40, .31) * (.7 + grey * 1.1), red);
 // The cloak's folds (_fold, 0 off the cloak): a ridge lifts the red toward a warm scarlet, a fold sinks it to deep wine.

@@ -56,7 +56,8 @@ export function makeModelFoe(name, gltf) {
   });
   const props = [];
   model.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) props.push(o); });
-  for (const o of props) o.visible = false;
+  // Props are hidden but for the ones a model always holds (Orrin's sword: the lesson's blade must be seen).
+  for (const o of props) o.visible = o.name === 'OrrinSword';
   const column = props.find(o => o.name === 'WatcherColumn');
   model.rotation.y = -Math.PI / 2;                       // the model looks down +X, the game down +Z
   // A guardian in his fight throws a faint violet light on the floor round him.
