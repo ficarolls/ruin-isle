@@ -68,6 +68,8 @@ const kingStates = {
   catch: ['move', 'tell', 'roar', 'kneel', 'flinch'],
   flinch: ['move', 'tell', 'roar', 'kneel', 'catch', 'still'],
   still: ['move', 'tell', 'roar', 'kneel'],
+  // The sacrifice: the King looms over the two of them, whatever he did when the duel ended.
+  loom: [],
   kneel: ['dying'], dying: []
 };
 // The deadline or a failed last chance cuts the current pose and starts the last blow.
@@ -456,8 +458,10 @@ export function createInspector(run) {
       const king = e.type === 'shadow' && run.level === 'vigil';
       const allowed = king ? kingStates : states[e.type];
       const doom = king && e.state === 'move' && doomFrom.includes(past) && events.some(event => event.id === e.id && event.type === 'doom');
+      const risesAfterDuel = king && run.stepName === 'fall' && past === 'kneel' && e.state === 'still';
+      const looms = king && run.stepName === 'fall' && e.state === 'loom';
       after.set(e.id, e.state);
-      if (!allowed || !Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state) && !doom) {
+      if (!allowed || !Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state) && !doom && !risesAfterDuel && !looms) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);

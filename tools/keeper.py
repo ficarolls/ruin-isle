@@ -3,6 +3,7 @@
 Runs inside Blender 5.1, without a window:
 
   blender -b -P tools/keeper.py -- KEEPER.glb UAL1.glb UAL2.glb public/keeper.glb
+  The export runs tools/slim.py and npx -y @gltf-transform/cli@4.5.1 meshopt --level high (except KEEPER_RAW=1).
 
 - KEEPER.glb: the rigged Keeper from Tripo Studio (rigged model 01a29c93-385b-76ae-9955-07b2fbb258d5, made from our own
   four views of the chosen concept, Mixamo skeleton), exported as GLB and decoded from Meshopt first:
@@ -39,6 +40,7 @@ two-handed weapons the left hand takes the shaft.
 import json
 import math
 import os
+import pathlib
 import struct
 import subprocess
 import sys
@@ -48,6 +50,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from finish_glb import finish_glb
 
 KEEPER, UAL1, UAL2, OUT = sys.argv[sys.argv.index("--") + 1:][:4]
 HEIGHT = 2.2
@@ -1453,5 +1458,7 @@ finish(OUT)
 # KEEPER_RAW=1 skips this for quick looks at the poses.
 for step in [] if os.environ.get('KEEPER_RAW') else (['resample', '--tolerance', '0.0005'], ['quantize'], ['prune']):
     subprocess.run(f'npx --yes @gltf-transform/cli@4 {step[0]} "{OUT}" "{OUT}" ' + ' '.join(step[1:]), shell=True, check=True)
+if not os.environ.get('KEEPER_RAW'):
+    finish_glb(OUT)
 print('BLOWS', json.dumps(TABLE))
 print('WROTE', OUT)

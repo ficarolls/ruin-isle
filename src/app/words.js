@@ -20,7 +20,7 @@ export const SPEAKERS = {
 export const VOICES = { flick: 'flick', tavi: 'tavi', orrin: 'orrin', keeper: 'halden', halden: 'halden', king: 'king', crown: 'king',
   odd: 'odd', pip: 'pip', dorn: 'dorn', mirel: 'mirel' };
 /** The caption of a speaker now: Halden is "The Keeper" until memory 2 is over. */
-export const nameOf = (who, memories = 0) => who === 'halden' && memories < 2 ? SPEAKERS.keeper.name : SPEAKERS[who].name;
+export const nameOf = (who, memories = 0) => who === 'halden' && memories < 2 ? SPEAKERS.keeper.name : SPEAKERS[who]?.name ?? who;
 
 // A story line is `important` in the prologue's words: it may cut in, it is never dropped. `next` answers it.
 const story = (who, text, then) => ({ who: who.toLowerCase(), text, important: true, ...(then ? { next: then[0] } : {}) });

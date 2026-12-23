@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, record } from '../src/arsenal.js';
 import { createRun, step } from '../src/sim.js';
 import { blowPhase, capeOn, glowOf, weaponOf, BLOW_CLIPS, WEAPON_NODES } from '../src/view/arms.js';
@@ -22,7 +23,7 @@ async function load(name) {
   head.writeUInt32LE(0x46546C67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + json.length + rest.length, 8);
   head.writeUInt32LE(json.length, 12); head.writeUInt32LE(0x4E4F534A, 16);
   const all = Buffer.concat([head, json, rest]);
-  return new GLTFLoader().parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
 }
 
 const keeperFile = await load('keeper'), table = keeperFile.scene.userData.keeper;

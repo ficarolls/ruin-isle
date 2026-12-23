@@ -3,11 +3,14 @@ import { take, POWERS } from '../../arsenal.js';
 import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
 import { ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
+import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
 const steps = ['bridge', 'horde', 'colossus', 'king', 'fall'];
 export { POWERS };
 const pose = (enemy, state, ticks) => Object.assign(enemy, { state, stateTick: 0, stateTicks: ticks });
+/** A spoken line of src/app/lines.js, by name; the rules only send it. */
+const say = (run, events, line) => events.push({ type: 'say', line });
 
 /** Every field of the story, full for any step a run may begin at: the parts of the prologue share it. */
 function fresh(step) {
@@ -20,7 +23,9 @@ function fresh(step) {
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
-    lossAt: null, wakeAt: null
+    lossAt: null, wakeAt: null,
+    // Tavi, the Keeper's pupil: plain data the picture follows; never solid, never a foe (src/levels/vigil/pupil.js).
+    pupil: { ...start(step), y: 0, pose: spent ? 'fall' : 'run', since: 0, cloak: spent, shard: spent, said: '' }
   };
 }
 
@@ -36,8 +41,8 @@ function spots(run, count) {
   return out;
 }
 
-function startWave(run, index, events) {
-  const { story, tuning } = run, size = tuning.vigil.waves[index - 1], count = size.husk + size.soldier;
+function startWave(run, index, events, standing = 0) {
+  const { story, tuning } = run, size = tuning.vigil.waves[index - 1], count = Math.max(0, size.husk - standing) + size.soldier;
   Object.assign(story, { wave: index, waveAt: null, waveEnd: run.tick + tuning.vigil.wave });
   // The Dawn is full for the last wave, whatever the shades took before.
   if (index === tuning.vigil.waves.length) story.charge = 1;
@@ -46,6 +51,8 @@ function startWave(run, index, events) {
   const soldiers = new Set(Array.from({ length: size.soldier }, (_, i) => Math.floor((i + .25) * outer / size.soldier)));
   points.forEach((point, i) => addEnemy(run, soldiers.has(i) ? 'soldier' : 'husk', point, 'spawn', events));
   events.push({ type: 'horde', index, count });
+  // The second wave: the Keeper is not afraid. The last: the Dawn is full. (The first shades' line is on the bridge.)
+  if (index > 1) say(run, events, index === 2 ? 'more' : 'dawn');
 }
 
 const crowd = run => run.enemies.filter(e => run.tuning[e.type].crowd);
@@ -54,6 +61,13 @@ const crowd = run => run.enemies.filter(e => run.tuning[e.type].crowd);
 function flare(run, events) {
   events.push({ type: 'flare', index: run.story.wave });
   for (const e of crowd(run)) if (e.hp) damage(run, e, e.hp, events, { fire: true, flare: true });
+}
+
+/** The first shades of the night come up the bridge ahead of the Keeper, a few, while Tavi tells what the King wants. */
+function firstShades(run, events) {
+  const { count, z } = run.tuning.vigil.first;
+  for (let i = 0; i < count; i++) addEnemy(run, 'husk', { x: (i % 3 - 1) * 2.2 + (i > 2 ? 1.1 : 0), z: z - Math.floor(i / 3) * 2.4 }, 'spawn', events);
+  say(run, events, 'fires');
 }
 
 function horde(run, events) {
@@ -80,6 +94,7 @@ function wakeGuardian(run, events) {
   Object.assign(enemy, { rooted: true, fx: Math.sin(GUARDIAN.yaw), fz: Math.cos(GUARDIAN.yaw) });
   run.story.guardian.awake = true;
   events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+  say(run, events, 'moving');
 }
 
 function wakeKing(run, events) {
@@ -126,6 +141,7 @@ function guardianFight(run, events) {
     Object.assign(run.hero, { x, z, px: x, pz: z, y: ground.height(x, z), py: ground.height(x, z), air: 0, vx: 0, vy: 0, vz: 0, safe: { x, z } });
     pose(enemy, 'dead', run.tuning.enemy.corpse);
     events.push({ type: 'felled', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+    say(run, events, 'rest');
     run.hero.still = run.hero.locked = run.tick;
     changeStep(run, 'king', events);
     wakeKing(run, events);
@@ -161,12 +177,16 @@ function endKing(run, enemy, end, at, events) {
   if (end === 'won') events.push({ type: 'slain', id: enemy.id, ...position(enemy) });
   events.push({ type: 'broken', ...position(at) });
   changeStep(run, 'fall', events);
+  sacrifice.begin(run);
 }
 
 function losePower(run, enemy, index, events) {
   const { story } = run, spec = specOf(run);
   take(run, POWERS[index], index, events);
   story.lossAt = run.tick;
+  // The hammer caught: the King's word. The spear: Tavi sees the fires go out. The Dawn: the King was a keeper too.
+  // The sword's fire: the Keeper sends the boy away.
+  say(run, events, ['mine', 'out', 'once', 'run'][index]);
   if (index === POWERS.length - 1) {
     cancel(run, enemy, events);
     pose(enemy, 'still', spec.still);
@@ -201,6 +221,7 @@ function kingFight(run, events) {
     story.wakeAt = run.tick;
     enemy.stateTick = 0;
     events.push({ type: 'door', ...SPOTS.door }, { type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+    say(run, events, 'king');
   }
   const last = events.find(e => e.type === 'strike' && e.id === enemy.id && e.move === 'last');
   if (last) return endKing(run, enemy, 'lost', last, events);
@@ -258,27 +279,38 @@ function setup(run, step, events) {
   if (step === 'horde') startWave(run, 1, events);
   if (step === 'colossus') wakeGuardian(run, events);
   if (step === 'king') wakeKing(run, events);
+  // A run that starts at the end (a debug link, a lab) has the King over them too.
+  if (step === 'fall') { wakeKing(run, events); sacrifice.begin(run); }
 }
 
 function update(run, events) {
   const { tuning, stepName, stepTick, hero } = run, spec = tuning.vigil;
+  // The first live tick of the night: Tavi runs up with the news.
+  if (stepName === 'bridge' && stepTick === 1) say(run, events, 'awake');
+  if (stepName === 'bridge' && stepTick === spec.first.at) firstShades(run, events);
   if (stepName === 'bridge') {
-    // On the square, or when the bridge has waited long enough, the crowd comes.
-    if (distance(hero, SQUARE) < SQUARE.r - spec.enter || stepTick >= spec.bridge) {
+    // On the square, or when the bridge has waited long enough, the crowd comes; first shades still standing are part
+    // of its first wave.
+    if (distance(hero, SQUARE) < SQUARE.r - spec.enter && stepTick > spec.first.at || stepTick >= spec.bridge) {
       changeStep(run, 'horde', events);
-      startWave(run, 1, events);
+      startWave(run, 1, events, crowd(run).filter(e => e.hp).length);
     }
   } else if (stepName === 'horde') horde(run, events);
   else if (stepName === 'colossus') guardianFight(run, events);
   else if (stepName === 'king') kingFight(run, events);
-  else if (stepName === 'fall' && stepTick >= spec.passage && run.status === 'play') {
+  else if (stepName === 'fall') {
+    for (const [at, line] of SACRIFICE.lines) if (stepTick === at) say(run, events, line);
+  }
+  // Tavi follows what the night did this tick.
+  followPupil(run, events);
+  if (stepName === 'fall' && stepTick >= spec.passage && run.status === 'play') {
     run.status = 'won';
     events.push({ type: 'won' });
   }
 }
 
 export const vigil = {
-  name: 'vigil', steps, prologue: true, unfinished: true,
+  name: 'vigil', steps, prologue: true,
   // tells: 'body': the marks of a blow stay in the rules, the picture shows them on the foe and not on the ground.
   rules: { jump: true, hearts: false, fire: true, push: 1.1, tells: 'body', arsenal: true }, ...ground, solids, start, setup, update,
   // No card can be won here, and nothing of it is saved.

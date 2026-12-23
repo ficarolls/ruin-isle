@@ -83,15 +83,13 @@ export const TUNING = {
     pillars: { harm: 'medium', times: [74, 90, 106, 122], reach: 1.5, spread: 3.2, far: 14, weight: 3, phase: 2, open: 54 },
     last: { harm: 'crush', tell: 60, reach: 3, short: 1.9, pace: .35 }
   },
-  temple: {
-    crumble: { trigger: -62, speed: 4.4, lead: 5, safe: 3 },
-    fight: { enter: 8.5, spawnGap: 4, second: 80, gate: 60, sink: 100, teach: 1 / 3 },
-    fires: 300, door: 10, fall: { ticks: 600, push: 70, dark: [150, 220, 290, 360], sea: 430, lift: 1.85, sink: 3 }
-  },
+
   // Waves of the square: their sizes, the soldiers among them, how long the bowls let a wave live, the pause between.
   vigil: {
     waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
-    wave: 2400, pause: 120, spawnGap: 4, bridge: 2400, enter: 3, passage: 180,
+    wave: 2400, pause: 540, spawnGap: 4, bridge: 2400, enter: 3, passage: 780,
+    // The first six shades meet the Keeper on the bridge, a few seconds in.
+    first: { at: 330, count: 6, z: 44 },
     // The bridge behind the hero falls when the guardian is up: `after` ticks into the step, then a metre every `metre`.
     collapse: { after: 60, metre: 2 }
   },
@@ -157,7 +155,7 @@ export const TUNING = {
     warning: 30
   },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },
-  meadow: { heartChance: .33 },
+  meadow: { heartChance: .33, teach: 1 / 3 },
   pickup: { life: 600, reach: .8 },
   cards: {
     edgeReach: .35, edgeArc: 20, windRange: 6, windSpeed: 18, windDamage: 15,

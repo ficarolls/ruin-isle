@@ -15,8 +15,10 @@ import { easePillars, layStatues, makeFightCracks, makeRuin } from './state.js';
 import { guardianLight } from '../../colossus.js';
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
+import { makeTavi } from './tavi.js';
+import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 
-export const files = ['husk', 'vigil', 'guardian', 'shadow'];
+export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
 // The crowd is drawn by view/horde.js: these are the most of each that ever stand on the square at once.
 export const foes = { husk: 24, soldier: 2, colossus: 1, shadow: 1 };
@@ -39,7 +41,7 @@ if (vAt.z > ${(BRIDGE.foot - 2).toFixed(2)} && abs(vAt.x) < ${(LANTERN.x + 2).to
     vec3 to = vec3(float(s) * ${LANTERN.x.toFixed(2)}, 1.0, lz) - vAt; float far = length(to);
     float fallen = step(uBridge.x, lz) * step(lz, uBridge.y - .01);
     float reach = max(1. - far / 5.5, 0.) * step(lz, ${BRIDGE.south.toFixed(1)}) * step(${LANTERN.first.toFixed(3)} - .1, lz) * (1. - fallen);
-    lamp += vec3(1.7, .82, .34) * reach * reach * clamp((dot(n, to / max(far, .01)) + .4) / 1.4, 0., 1.);
+    lamp += vec3(1.7, .82, .34) * uFires * reach * reach * clamp((dot(n, to / max(far, .01)) + .4) / 1.4, 0., 1.);
   }
 }
 // The temple's own fire: the door and the two braziers always warm the court and the face round them.
@@ -47,7 +49,7 @@ for (int t = 0; t < 3; t++) {
   vec3 to = (t == 0 ? vec3(${BRAZIERS[0].x.toFixed(2)}, ${(COURT.y + 3).toFixed(1)}, ${BRAZIERS[0].z.toFixed(2)}) : t == 1 ? vec3(${DOOR.x.toFixed(1)}, ${(COURT.y + 3).toFixed(1)}, ${(DOOR.z + .6).toFixed(2)})
     : vec3(${BRAZIERS[1].x.toFixed(2)}, ${(COURT.y + 3).toFixed(1)}, ${BRAZIERS[1].z.toFixed(2)})) - vAt;
   float far = length(to), reach = max(1. - far / 15., 0.);
-  lamp += vec3(1.5, .7, .26) * (t == 1 ? uDoorLight : 1.) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
+  lamp += vec3(1.5, .7, .26) * uFires * (t == 1 ? uDoorLight : 1.) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
 }
 outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`;
 // Where a blow from the ground is coming the stone cracks and the cracks glow (four at a time, set by the fights).
@@ -89,7 +91,7 @@ if (wetness > .01) {
       if (lz < ${LANTERN.first.toFixed(3)} - .1 || lz > ${BRIDGE.south.toFixed(1)} || (lz >= uBridge.x && lz < uBridge.y - .01)) continue;
       vec3 toM = normalize(vec3(float(s) * ${LANTERN.x.toFixed(2)}, 2. * vAt.y - .95, lz) - cameraPosition), dd = toP - toM;
       float lat = dot(dd, across), ver = dd.y;
-      shine += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - ver * ver * 260.);
+      shine += vec3(1.5, .78, .32) * uFires * exp(-lat * lat * 9000. - ver * ver * 260.);
     }
   }
   // The temple's own fires on the court: the braziers and the door.
@@ -98,14 +100,14 @@ if (wetness > .01) {
       : vec3(${BRAZIERS[1].x.toFixed(2)}, ${(COURT.y + 2.6).toFixed(1)}, ${BRAZIERS[1].z.toFixed(2)});
     vec3 toM = normalize(vec3(L.x, 2. * vAt.y - L.y, L.z) - cameraPosition), dd = toP - toM;
     float lat = dot(dd, across), ver = dd.y;
-    shine += vec3(2., .95, .38) * (t == 1 ? uDoorLight : 1.) * exp(-lat * lat * 5000. - ver * ver * 160.);
+    shine += vec3(2., .95, .38) * uFires * (t == 1 ? uDoorLight : 1.) * exp(-lat * lat * 5000. - ver * ver * 160.);
   }
   vec3 moonDown = vec3(${MOON.x.toFixed(4)}, ${(-MOON.y).toFixed(4)}, ${MOON.z.toFixed(4)}), md = toP - moonDown;
   float ml = dot(md, across);
   shine += vec3(.32, .36, .55) * exp(-ml * ml * 900. - md.y * md.y * 40.);
   outgoingLight += shine * wetness * (.4 + .6 * pow(1. - max(dot(n, -toP), 0.), 2.));
 }`;
-const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight;\n`, after: LAMP };
+const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight, uFires;\n`, after: LAMP };
 // The square's lanterns stand every sixth stone of its parapet (64 round): each lays a warm pool on the wet stone round
 // it, the rim bright and the middle, where the fight is, quiet.
 const POOLS = /* glsl */`
@@ -122,11 +124,11 @@ if (sr < ${(SQUARE.r + 1).toFixed(1)} && vAt.y < 1.) {
     if (abs(la - 3.14159) < .31 || la < .38 || la > 5.9 || abs(la - 1.5708) < .2) continue;
     vec3 L = vec3(sin(la) * ${(SQUARE.r + .55).toFixed(2)}, .9, -cos(la) * ${(SQUARE.r + .55).toFixed(2)});
     float far = length(L - vAt), reach = max(1. - far / 6.5, 0.);
-    outgoingLight += (diffuseColor.rgb + .04) * vec3(1.5, .72, .3) * reach * reach;
+    outgoingLight += (diffuseColor.rgb + .04) * vec3(1.5, .72, .3) * reach * reach * uFires;
     // And its streak on the wet stone, as the bridge's lanterns have.
     vec3 toM = normalize(vec3(L.x, 2. * vAt.y - L.y, L.z) - cameraPosition), dd = toP - toM;
     float lat = dot(dd, across);
-    outgoingLight += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - dd.y * dd.y * 260.) * smoothstep(.86, .97, n.y) * .7;
+    outgoingLight += vec3(1.5, .78, .32) * exp(-lat * lat * 9000. - dd.y * dd.y * 260.) * smoothstep(.86, .97, n.y) * .7 * uFires;
   }
   outgoingLight *= mix(.86, 1., smoothstep(3., 10., sr));
 }`;
@@ -148,11 +150,13 @@ function picture(name, ticks, at, to, lens = 50, prepare = null) {
   return { run, at, to, lens };
 }
 
-export async function build(kit, { vigil: file, guardian: statueFile }, breathe) {
+export async function build(kit, { vigil: file, guardian: statueFile, hero: taviFile, cloak: cloakFile }, breathe) {
   const { renderer, stone } = kit;
   const group = new THREE.Group(), parts = {};
+  const scene = { dark: 0, ribs: 0 };
+  const tavi = await makeTavi(kit, { hero: taviFile, cloak: cloakFile }, (x, z) => land.walk(x, z) <= .6 ? land.height(x, z) : null, breathe);
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
-  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 } };
+  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 }, uFires: { value: 1 } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
   const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 };
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
@@ -307,17 +311,22 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   group.add(sky.dome);
   group.updateMatrixWorld(true);
   group.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
+  // Tavi moves: he joins after the still stone is frozen.
+  group.add(tavi.group);
   const storm = makeStorm(kit.cue, heavens.eye.dir);
   group.add(storm.group);
 
   // Which guardians are near enough for the full shape, and whether the one that wakes still kneels.
-  let laid = '', woke = null;
+  let laid = '', woke = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
-  function placeStatues(at, up) {
+  function placeStatues(at, up, all = false) {
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
-    if (up === woke && at.distanceToSquared(laidAt) < 1) return;
+    if (up === woke && at.distanceToSquared(laidAt) < 1 && all === allNear) return;
     laidAt.copy(at);
-    const { near: close, far: distant } = layStatues(statues, at, up, guardianIndex), key = close.join() + (up ? '+' : '-');
+    allNear = all;
+    // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
+    const split = layStatues(statues, at, up, guardianIndex), close = all ? [...split.near, ...split.far] : split.near, distant = all ? [] : split.far;
+    const key = close.join() + (up ? '+' : '-') + (all ? '!' : '');
     if (key === laid) return;
     laid = key;
     woke = up;
@@ -346,13 +355,15 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     picture('king', 5, [6, 5, -2], [0, 6, -30], 50)
   ];
   return {
-    name: 'vigil', group, mood, camera, shot: vigilShot, views, reach: 26, sea: CLOUDS, floor: land.height,
+    name: 'vigil', group, mood, camera, views,
+    // The sacrifice has its own eye; the duels' shots hold everywhere else.
+    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
     // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
     cracks,
     // The four pillars as shown (0-1), for the lab and the tests.
     pillars: shown.pillars,
     // Where the one that wakes kneels and where its bowl is, for the duel's own picture.
-    heroPose,
+    heroPose: (run, hero, mix, rig) => sacrificePose(run, mix) ?? heroPose(run, hero, mix, rig),
     guardian: { ...GUARDIAN, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
@@ -365,6 +376,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       flare = 0;
       spilled = false;
       bayRail.visible = true; rubble.visible = bayCloud.visible = false;
+      tavi.reset();
       for (let i = 0; i < 4; i++) shown.pillars[i] = run.story?.pillars?.[i] ?? 1;
       fightCracks.reset();
     },
@@ -377,8 +389,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     },
     update(run, frame) {
       lastRun = run;
+      tavi.update(run, frame, sacrificePose(run, frame.mix ?? 1));
       eye.copy(frame.camera.position);
-      placeStatues(eye, awake(run));
+      placeStatues(eye, awake(run), run.stepName === 'fall');
       fightCracks.update(run);
       crackKing.value = run.stepName === 'king' || run.stepName === 'fall' ? 1 : 0;
       bridge.update(run, frame.mix ?? 1);
@@ -445,7 +458,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       flare = Math.max(0, flare - dt / 1.6);
       for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, 1 + flare * 2);
       if (moved) fires.changed();
-      storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus');
+      storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus', run.stepName === 'fall');
       // The nearest fires light the stone round the hero: distances once, then an insertion sort by hand (no garbage).
       const hx = run.hero.x, hz = run.hero.z;
       for (let i = 0; i < sources.length; i++) away[i] = (sources[i].x - hx) ** 2 + (sources[i].z - hz) ** 2;
@@ -458,6 +471,19 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         const s = sources[order[i]], flicker = .88 + .12 * Math.sin(frame.time * (7 + i) + i * 1.7) * Math.sin(frame.time * 3.1 + i);
         const out = s.statue === guardianIndex && woke && life[guardianIndex] <= .01;
         lamps.uLamps.value[i].set(s.x, out ? -999 : s.y, s.z, s.reach * flicker * (s.statue !== undefined ? 1 + flare * .6 : 1));
+      }
+      // Tavi's lantern takes the farthest of the nearest fires' places: it lights the stone round him.
+      if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);
+      // The sacrifice: every fire out, temple and windows dark; one warm light, the fire in the King's ribs.
+      sacrificeLight(run, scene);
+      carve.value = lamps.uFires.value = scene.dark ? 0 : 1;
+      if (scene.dark) {
+        for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].set(0, -999, 0, 0);
+        lamps.uDoorLight.value = 0;
+        halo.uniforms.uPower.value = 0;
+        for (let i = 0; i < life.length; i++) set(i, 0);
+        if (moved) fires.changed();     // the first dark frame only: after it every fire already stands at 0
+        if (king) kit.shared.uFire.value.set(king.x, land.height(king.x, king.z) + 3.4, king.z, scene.ribs);
       }
     }
   };

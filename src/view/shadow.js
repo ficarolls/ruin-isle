@@ -1,6 +1,7 @@
 // The Shadow: our hollow king (tools/shadow.py), burning from inside, and what its powers look like.
 // The game says what it does and when; the picture plays each motion by the game's own ticks, so a claw lands with its blow.
 import { closeCatch } from './stages/vigil/scene.js';
+import { SACRIFICE } from '../levels/vigil/pupil.js';
 import * as THREE from 'three';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
@@ -523,6 +524,11 @@ void main() {
         play('Die', t / 60 / 2.2, .06);
         hot = 2.6 * (1 - smoothstep(60, 130, t)); heart = 3 * (1 - smoothstep(70, 120, t)); mouth = left = right = swell(6, 20, 60, 100, t);
         gone = smoothstep(62, 140, t);
+      } else if (state === 'loom' && pace <= .4) {
+        // The sacrifice: he stands over them with both arms wide, bent low; at the end the claws close.
+        const close = smoothstep(SACRIFICE.claws, SACRIFICE.claws + 50, t);
+        play(close > 0 ? 'Crush' : 'Roar', close > 0 ? .3 + .35 * close : .5, .35);
+        hot = 1.3; heart = 2.4; left = right = 1;
       } else {
         const run_ = pace > 3.6;
         if (pace > .4) {
@@ -558,7 +564,9 @@ void main() {
       const s = smoothstep(0, 1, uniforms.uGone.value);
       spin.position.y = lift;
       spin.rotation.set(-.07 * kick, turn, .03 * kick * (cutSlot % 2 ? 1 : -1));
-      spin.scale.set(TALL * (1 - s * .12), TALL * (1 - s * .1), TALL * (1 + s * (state === 'tell' ? .55 : 0)));
+      // Looming over them he stands a tenth taller: from the close eye his claw stays clear of the Keeper's hair.
+      const grow = state === 'loom' ? 1.1 : 1;
+      spin.scale.set(TALL * grow * (1 - s * .12), TALL * grow * (1 - s * .1), TALL * grow * (1 + s * (state === 'tell' ? .55 : 0)));
       uniforms.uDrag.value.set(-drag * 1.4, drag * .35 - lift * .02, 0);
 
       const rage = e.phase > 1 && state !== 'dying' ? state === 'roar' ? smoothstep(.2, .45, k) : state === 'kneel' ? .35 : 1 : 0;

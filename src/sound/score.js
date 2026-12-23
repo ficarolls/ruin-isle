@@ -100,19 +100,20 @@ export const SCENES = {
   hush: { parts: { hush: 1, drone: .35 }, ambience: { rain: .45, wind: .4, sea: .3 } },
   shadow: { parts: { shadow: 1, drum: .6 }, ambience: { rain: .7, wind: .8, sea: .25 } },
   silence: { parts: {}, ambience: {} },
+  // Tavi wakes to the sea alone; the theme comes in as he stands.
+  dawn: { parts: {}, ambience: { sea: .85, wind: .18 } },
   shore: { parts: { theme: 1 }, ambience: { sea: .7, wind: .25 } },
   meadow: { parts: {}, ambience: { wind: 1, sea: .15 } }
 };
 
-const templeScenes = { climb: 'storm', fight: 'fight', terrace: 'hush', shadow: 'shadow', fall: 'silence' };
-// The vigil plays the temple's loops until its own music comes.
 const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'silence' };
-export function sceneOf({ state, level, step, story }) {
+export function sceneOf({ state, level, step, waking }) {
   if (state === 'loading') return null;
+  if (state === 'shore' && waking) return 'dawn';
   if (state === 'ready' || state === 'menu' || state === 'shore') return 'shore';
-  if (state === 'water' || level === 'temple' && step === 'shadow' && story?.sword === 'broken') return 'silence';
+  if (state === 'water') return 'silence';
   if (level === 'meadow') return 'meadow';
-  return level === 'temple' ? templeScenes[step] ?? null : level === 'vigil' ? vigilScenes[step] ?? null : null;
+  return level === 'vigil' ? vigilScenes[step] ?? null : null;
 }
 
 export function firesOf(story) {

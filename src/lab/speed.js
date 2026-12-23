@@ -13,16 +13,17 @@ const LIMITS = [
   { verdict: 'Almost steady', fps: 24, missed: .05, longest: 100, slow: true },
   { verdict: 'Not steady', fps: 0, missed: Infinity, longest: Infinity, slow: true }
 ];
-// The route is a first launch: the temple, its fall into the water, the shore, then the meadow.
+// The route is a first launch: the vigil, its fall into the water, the shore, then the meadow.
 // A part with `until` ends at a game state or story step. `after: 'water'` goes on from the
 // part before and measures from the end of the dark water: behind the veil the next place is built, and no picture is
 // shown, so that time is reported apart (the veil's bubbles move on the compositor).
-const ROUTE = { v: 4, parts: [
-  { level: 'temple', step: 'climb', seed: 7, seconds: 150, until: { step: 'fight' }, bot: 'walker', name: 'Temple stairs' },
-  { level: 'temple', step: 'fight', seed: 7, seconds: 30, untilClear: true, bot: 'walker', name: 'Temple court' },
-  { level: 'temple', step: 'terrace', seed: 7, seconds: 100, until: { step: 'shadow' }, bot: 'walker', name: 'Temple terrace' },
-  { level: 'temple', step: 'shadow', seed: 23, seconds: 180, until: { step: 'fall' }, bot: 'careful', name: 'The Shadow' },
-  { level: 'temple', step: 'fall', seed: 7, seconds: 60, until: 'water', carry: true, bot: 'idle', name: 'The fall' },
+const ROUTE = { v: 5, parts: [
+  { level: 'vigil', step: 'bridge', seed: 7, seconds: 60, until: { step: 'horde' }, bot: 'walker', name: 'Vigil bridge' },
+  { level: 'vigil', carry: true, seconds: 120, until: { wave: 3 }, bot: 'walker', name: 'Vigil waves 1 and 2' },
+  { level: 'vigil', carry: true, seconds: 60, until: { step: 'colossus' }, bot: 'walker', name: 'Vigil third wave' },
+  { level: 'vigil', carry: true, seconds: 85, until: { step: 'king' }, bot: 'walker', name: 'The guardian' },
+  { level: 'vigil', carry: true, seconds: 140, until: { step: 'fall' }, bot: 'careful', name: 'The King' },
+  { level: 'vigil', carry: true, seconds: 60, until: 'water', bot: 'idle', name: 'The fall' },
   { level: 'meadow', after: 'water', seconds: 60, until: 'menu', bot: 'idle', name: 'The shore' },
   { level: 'meadow', from: 'shore', seed: 7, seconds: 8, bot: 'walker', name: 'Meadow from the cove' },
   { level: 'meadow', step: 'grass', seed: 7, seconds: 11, bot: 'walker', name: 'Meadow grass' },
@@ -30,10 +31,9 @@ const ROUTE = { v: 4, parts: [
   { level: 'meadow', step: 'warden', seed: 7, seconds: 16, bot: 'careful', name: 'The Warden' }
 ] };
 
-// ?lab=bench&route=horde: the vigil's crowd beside the old temple court, the busiest fight before it. The crowd's
+// ?lab=bench&route=horde: the vigil's crowd. The crowd's
 // third wave is measured whole, 24 shades standing: it fails if the waves before it do not lead there in time.
-const HORDE = { v: 'horde-1', parts: [
-  { level: 'temple', step: 'fight', seed: 7, seconds: 30, untilClear: true, bot: 'walker', name: 'Temple court' },
+const HORDE = { v: 'horde-2', parts: [
   { level: 'vigil', step: 'horde', seed: 7, seconds: 120, until: { wave: 3 }, bot: 'walker', name: 'Vigil waves 1 and 2' },
   { level: 'vigil', carry: true, seconds: 20, bot: 'idle', name: 'Vigil third wave' }
 ] };
@@ -95,8 +95,8 @@ export function reachedEnd(until, state, run) {
 export function courtDone(part, run) {
   if (!part.untilClear) return false;
   if (run.stepName !== part.step) return true;
-  // Both courts have a quiet gap between waves; only the last wave counts.
-  const lastWave = part.level === 'meadow' ? run.story.chests.big !== 'hidden' : run.story.wave === 2;
+  // The court has a quiet gap between waves; only the last wave counts.
+  const lastWave = run.story.chests.big !== 'hidden';
   return lastWave && run.enemies.every(enemy => !enemy.hp);
 }
 
@@ -328,7 +328,7 @@ export function createLab(game) {
     chosen = Object.hasOwn(ROUTES, params.get('route') ?? '') ? ROUTES[params.get('route')] : ROUTE;
     route = chosen.parts;
     skipped = [];
-    // ?lab=bench&short is the smoke route: eight seconds on the temple stairs.
+    // ?lab=bench&short is the smoke route: eight seconds on the vigil bridge.
     if (params.has('short')) route = [{ ...route[0], seconds: 8, until: undefined }];
     totalSeconds = route.reduce((sum, part) => sum + part.seconds, 0);
     get('#speed-duration').textContent = cardMode

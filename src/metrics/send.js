@@ -1,7 +1,7 @@
 // The way out. Only the events and fields named here leave the device, each checked; everything else is dropped.
 import { BANDS, bandName } from './frames.js';
 
-const LEVELS = ['temple', 'meadow', 'isle'];
+const LEVELS = ['vigil', 'meadow', 'isle'];
 // The isle: its parts, the pages of the Book of Falls (src/app/book.js) and the guardians, by name only.
 const PARTS = ['meadow', 'hearth', 'forest', 'cave', 'shore', 'summit', 'yard'];
 const FALLS = ['gravity', 'gravityAgain', 'goat', 'timber', 'structural', 'warm', 'gourd', 'chain', 'bees', 'cannonball', 'tide', 'ring',
@@ -18,6 +18,7 @@ export const EVENTS = {
   place_played: {
     level: oneOf(...LEVELS), step: word, end: oneOf('next', 'over', 'hidden'), falls: count, seconds: count,
     hits: count, rolls: count, run_s: count, hints: count, foe_left: number(100), foe_beaten: flag,
+    powers_taken: number(4), fight_end: oneOf('won', 'lost', 'late'),
     fps: number(500), drawn: count, missed: count, missed_share: share, frame_p50: ms, frame_p95: ms, longest_ms: ms,
     ...Object.fromEntries(BANDS.map((_, i) => [bandName(i), count])),
     cpu_avg: ms, cpu_p95: ms, card_p50: ms, card_p95: ms, browser_p50: ms, browser_p95: ms,

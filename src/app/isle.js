@@ -10,11 +10,6 @@ import { LEVELS, isIsle } from '../levels/index.js';
 
 /** How long the card of a fall stays: it lands a quarter second after the fall and is gone before 3 s. */
 export const CARD = { in: .25, out: 2.6 };
-/**
- * Flick's faces (public/flick/<mood>.webp) come from isle-cast; until it sets this true with the files, a warm disc of
- * flame stands in and nothing is asked for that is not there.
- */
-export const FLICK_FACES = true;
 const IDLE = 20, HIGH = 30, SEE_EVERY = 20, WRITE_GAP = 1;
 /** Minutes of play since the game began: the tale counts its ticks, also across reloads. */
 const minutesOf = run => Math.floor((run.tale?.clock ?? 0) / 3600);
@@ -23,13 +18,14 @@ const minutesOf = run => Math.floor((run.tale?.clock ?? 0) / 3600);
  * `storage()`: where the save goes, or null to keep it in memory only (debug links); `settings()`: the player's
  * settings; `ui`: the page's elements by id; `cue(event)`: a sound.
  */
-export function createIsle({ ui, storage, settings, cue = () => {}, report = () => {} }) {
+export function createIsle({ ui, storage, settings, cue = () => {}, report = () => {}, captions = null }) {
   let save = storage() ? readIsleSave(storage()) : emptyIsle();
-  let talk = createTalk({ rate: () => settings().flick, said: save.flick });
+  // The page's captions show what the talk chooses (captions.js is the one place that shows a line).
+  let talk = createTalk({ rate: () => settings().flick, said: save.flick, captions });
   let watch = createFallWatch(), dirty = false, wroteAt = -Infinity, card = null, still = 0, highIn = new Set();
   let pots = 0, cloakAt = null, glided = false, awakeIds = new Set(), quiet = false, preloaded = false, current = null, cardToken = 0;
   // Lessons wait in turn; each goes when its move is done (flame, which has no move of its own, after a while).
-  let pending = [], shownSince = 0;
+  let pending = [], shownSince = 0, lastHeard = '';
   const taught = new Set(save.lessons);
   // The clock of play: lines and the card count only while the game runs, so a pause never eats a story line.
   let clock = 0;
@@ -58,7 +54,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   function notice(name, run) {
     const said = talk.notice(name, now(), context(run));
     // Silent, Flick's lantern trembles instead (fires-story: silence).
-    if (said === 'quiet') ui.say?.closest('main')?.style.setProperty('--tremble', String(now()));
+    if (said === 'quiet') ui.game?.style.setProperty('--tremble', String(now()));
     return said;
   }
 
@@ -113,7 +109,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       save = emptyIsle();
       taught.clear();
       pending = [];
-      talk = createTalk({ rate: () => settings().flick, said: save.flick });
+      talk = createTalk({ rate: () => settings().flick, said: save.flick, captions });
     },
     /** The events of one step of the isle. */
     events(events, run) {
@@ -122,7 +118,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         watch.event(e, run);
         switch (e.type) {
           case 'save': case 'card': case 'hunt': mark(); break;
-          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run) }); break;
+          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run) }); mark(); break;
           case 'down': {
             const id = watch.name(e, run, save.book);
             if (record(save.book, id, run)) cue({ type: 'page' });
@@ -144,7 +140,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
             break;
           case 'foeFall': notice('edge', run); break;
           case 'kindle': notice('kindle', run); break;
-          case 'rest': notice('hearth', run); break;
+          // A rest at a fire or a bench (isle-meadow's `bench`), never the `rest` of a barrel that stopped rolling.
+          case 'bench': notice('hearth', run); break;
           case 'secret': notice('secret', run); break;
           case 'offerHelp': notice('help', run); break;
           case 'fightWon': report({ guard: e.guard, part: run.part, fire: run.lit.length, tries: e.tries, help: e.help, minutes: minutesOf(run) }); break;
@@ -186,27 +183,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       awakeIds = new Set(up.map(e => e.id));
       quiet = silent(run);
       const line = talk.tick(t, { quiet, memories: memoriesDone(run) });
-      const say = ui.say;
-      const shown = line ? `${line.who}|${line.text}` : '';
-      if (say.dataset.line !== shown) {
-        say.dataset.line = shown;
-        say.hidden = !line;
-        if (line) {
-          ui['say-who'].textContent = line.name;
-          ui['say-text'].textContent = line.text;
-          if (line.weight === 'story') announce(`${line.name}: ${line.text}`);
-          say.dataset.who = line.who;
-          // Flick's face in his mood, popping as he speaks; none in his silence, none for the others.
-          const face = line.who === 'flick' && !quiet;
-          say.classList.toggle('face', face);
-          if (face) {
-            // Until isle-cast's faces are there, a warm disc of flame stands in.
-            const img = ui['say-mood'];
-            if (FLICK_FACES) img.src = `./flick/${line.mood}.webp`;
-            say.dataset.mood = line.mood;
-          }
-          cue({ type: 'voice', who: line.voice, words: line.text.split(/\s+/).length });
-        }
+      // The captions show the line (and Flick's face); here only its voice is heard, once per new line.
+      const heard = line ? `${line.who}|${line.text}` : '';
+      if (heard !== lastHeard) {
+        lastHeard = heard;
+        if (line) cue({ type: 'voice', who: line.voice, words: line.text.split(/\s+/).length });
       }
       if (card) {
         const age = t - card.at, el = ui['fall-card'];
@@ -235,7 +216,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       return { part: run.part, fire: run.lit?.length ?? 0, minutes: minutesOf(run), ...(found ? { main_cause: found[0] } : {}) };
     },
     /** The page hides: what waits is written now. */
-    flush() { if (dirty) write(); },
+    // The page hides: what lasts and the lines still owed are written now.
+    flush() { write(); },
     get quiet() { return quiet; },
     get card() { return card; },
     get talk() { return talk; }

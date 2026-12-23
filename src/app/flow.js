@@ -1,14 +1,14 @@
 import { isIsle, isPrologue } from '../levels/index.js';
 
-// The place of the first launch: its prologue. Saves and the resume mark keep this word.
-export const FIRST = 'temple';
+// The place of the first launch: its prologue.
+export const FIRST = 'vigil';
 export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
 
 const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
 const emptyWater = () => ({ ready: false, long: false, failed: false });
 
 export function createFlow({ seen, checkpoint, resume = null, at = null }) {
-  const level = at?.level ?? (resume === 'shore' || resume === 'meadow' && checkpoint ? 'meadow' : resume === FIRST || !seen ? FIRST : 'meadow');
+  const level = at?.level ?? (resume === 'shore' || resume === 'meadow' && checkpoint ? 'meadow' : isPrologue(resume) || !seen ? FIRST : 'meadow');
   return {
     state: 'loading', back: null, stack: [], fresh: false, level, seen: !!seen, checkpoint: !!checkpoint,
     after: 'shore', water: emptyWater(), stage: level, resume, at
@@ -43,8 +43,8 @@ function loaded(flow) {
   const { at, resume, stage, checkpoint } = flow;
   const fields = { at: null, resume: null, water: emptyWater() };
   if (at) return enter(flow, isPrologue(at.level) ? 'prologue' : 'playing', [{ type: 'start', ...at }], fields);
-  if (stage === FIRST) return enter(flow, 'prologue', [
-    { type: 'start', level: FIRST }, { type: 'resume', level: FIRST }
+  if (isPrologue(stage)) return enter(flow, 'prologue', [
+    { type: 'start', level: stage }, { type: 'resume', level: stage }
   ], fields);
   // A reload behind the water or during the shore scene goes on to the shore, as the water would have.
   if (resume === 'shore') return enter(flow, 'shore', [
@@ -211,7 +211,7 @@ export function next(flow, event) {
     case 'lost': {
       // Settings opened from a pause still stand on a run: what lies at the bottom of the stack decides.
       const under = flow.stack[0] ?? state;
-      const level = under === 'loading' ? (flow.stage === FIRST ? FIRST : flow.resume)
+      const level = under === 'loading' ? (isPrologue(flow.stage) ? flow.stage : flow.resume)
         : under === 'water' ? (flow.after === 'shore' ? 'shore' : null) : under === 'shore' ? 'shore'
         : ['playing', 'prologue', 'choosing'].includes(under) ? flow.level : null;
       return enter(flow, 'loading', [{ type: 'resume', level }, { type: 'reload' }]);

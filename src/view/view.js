@@ -337,6 +337,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
     chooseBody(run);
+    hero.dress(stage.shore?.look ?? null);               // a scene's look of the hero (the shore), never the rules'
     // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
     const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
     if (finishing) foes.update(run, mix, dt, real, camera);

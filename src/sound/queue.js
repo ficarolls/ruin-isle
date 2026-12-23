@@ -8,7 +8,7 @@ import { randomFrom, render, runSteps, releaseNoise } from './synth.js';
 const early = ['move', 'confirm', 'swing0', 'swing1', 'swing2', 'hitBlob', 'hitRaider', 'hitStone',
   'hitWarden', 'hitSmall', 'hitBig', 'shadeHit', 'jump', 'land', 'landHard'];
 const core = new Map(early.map((name, i) => [name, i]));
-const temple = /^(tell|strike|shade|shadow|thunder|slam|sweep|last|fire|glint)|^(burn|crumble|door|rise|broken|dark|sea)$/;
+const vigil = /^(tell|strike|shade|shadow|thunder|slam|sweep|last|fire|glint)|^(burn|crumble|door|rise|broken|dark|sea)$/;
 const meadow = new Set(['swingCut', 'bushCut', 'kill', 'hurt', 'down', 'heal', 'heartDrop', 'heartTake', 'ward', 'seeker', 'stone', 'crash', 'mirror', 'fedEye', 'fed',
   'solved', 'gate', 'grind', 'chest', 'card', 'gust', 'waveClear', 'wake', 'tired', 'light', 'start']);
 // The meadow's birds and fish: two small recordings, fetched right after the enemies' warnings (a fight
@@ -24,8 +24,8 @@ export function rank(name, { surface = 'Grass', area = 'meadow', wanted } = {}) 
   if (name === 'dash') return early.length + 1;
   if (SCENES[wanted]?.parts[name]) return 100;
   // A newer place's own sounds (the Keeper's blows in `vigil`) follow the hero's.
-  if (area !== 'meadow' && area !== 'temple' && placesOf(name).includes(area)) return early.length + 2;
-  if (area === 'temple' || area === 'vigil') return temple.test(name) ? 200 : 300;
+  if (area === 'vigil' && placesOf(name).includes(area)) return early.length + 2;
+  if (area === 'vigil') return vigil.test(name) ? 200 : 300;
   if (/^(tell|strike)/.test(name)) return 199;
   if (wild.has(name)) return 199.5;
   if (meadow.has(name)) return 200;
@@ -176,7 +176,7 @@ export function createQueue(engine, onReady, { every = false } = {}) {
       enter(level);
     }
     else if (name === 'meadow' || name === 'shore') area = 'meadow';
-    else if (name && name !== 'silence') area = 'temple';
+    else if (name && name !== 'silence') area = 'vigil';
   }
   function terrain(ground) {
     if (ground) surface = ground;

@@ -11,6 +11,10 @@ import { createIsle } from './app/isle.js';
 import { openBook } from './app/journal.js';
 import { DRAWING, openMap } from './app/mapDrawing.js';
 import { see } from './app/map.js';
+import { createCaptions } from './app/captions.js';
+import { nameOf } from './app/words.js';
+import { memoriesDone } from './story.js';
+import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { ALL_CARDS } from './cards.js';
 import { LEVELS, isIsle, isPrologue } from './levels/index.js';
@@ -74,14 +78,28 @@ let lab = null;                                            // src/lab/ drives an
 const teacher = createLessons();
 let isle = null;                                           // the isle's talk, falls, map and save (app/isle.js)
 const isleOf = () => isle ??= createIsle({ ui, storage: () => isleTrial ? local() : null, settings: () => settings,
-  cue: e => sound.event(e), report: data => metrics.won(data) });
+  cue: e => sound.event(e), report: data => metrics.won(data), captions });
+// One place shows every spoken line: the prologue's by name, the isle's as its talk chooses them. Halden is "The
+// Keeper" until the isle's memory 2 is over.
+const captions = createCaptions({ speaker: who => nameOf(who, run?.level === 'isle' ? memoriesDone(run) : 0) });
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // Where the isle stands: part, fire by count, the most common fall, minutes (app/isle.js).
   isle: () => isIsle(run?.level) ? isleOf().summary(run) : null,
-  // How the duel with the Shadow stands: the share of its health left, and whether the hero has beaten it.
-  duel() {
-    const foe = run?.enemies.find(e => e.type === 'shadow'), beaten = run?.story.end === 'won';
-    return foe ? { foe_left: beaten ? 0 : Math.round(foe.hp / foe.maxHp * 100), foe_beaten: beaten } : null;
+  // How a fight with a boss stands now, written into `out` (metrics keep the last one of each step): the share of its
+  // health left, whether the hero beat it and how it ended (won, lost, or ran out of its time); in the vigil also how
+  // many of the four powers the King took. null when the step has neither.
+  duel(out) {
+    if (!run) return null;
+    const { story } = run, foe = run.enemies.find(e => BOSSES[e.type] !== undefined || e.boss);
+    if (!foe && !story.powers) return null;
+    for (const key of Object.keys(out)) delete out[key];
+    if (story.powers) out.powers_taken = Object.values(story.powers).filter(on => !on).length;
+    if (foe) {
+      const ending = ['won', 'lost', 'late'].includes(story.end) ? story.end : undefined, beaten = ending === 'won' || foe.hp <= 0;
+      Object.assign(out, { foe_left: beaten ? 0 : Math.round(Math.max(0, foe.hp) / foe.maxHp * 100), foe_beaten: beaten });
+      if (ending) out.fight_end = ending;
+    }
+    return out;
   } });
 
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };
@@ -133,6 +151,8 @@ function send(event) {
   flow = result.flow;
   if (flow.state !== before && chosen.has(event.type)) sound.event(confirm);
   if (event.type === 'won' && event.level === 'meadow') meadowWon = true;
+  // A skip ends what is being said: the next place starts in silence.
+  if (flow.state !== before && (event.type === 'skip' || event.type === 'shore-done' || before === 'shore')) captions.reset();
   if (event.type === 'confirm-yes') meadowWon = false;                // a new game forgets the old win too
   if (before === 'menu' && flow.state === 'playing' && !lab) lockWanted = input.device === 'keys';
   if (flow.state !== before) {
@@ -167,7 +187,7 @@ function send(event) {
     if (flow.state === 'map') requestAnimationFrame(() => openMap(ui, isleOf().map, run));
     if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) still = true;
     // The world fades under a pause and its settings; menu sounds stay.
-    sound.paused(['paused', 'settings'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
+    sound.paused(['paused', 'settings', 'book', 'map'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
   }
   for (const effect of result.effects) {
     switch (effect.type) {
@@ -209,7 +229,7 @@ window.addEventListener('storage', event => {
   adoptSave(readSave(local()));
   show();
 });
-const OVER = new Set(['paused', 'settings', 'credits', 'confirm']);
+const OVER = new Set(['paused', 'settings', 'credits', 'confirm', 'book', 'map']);
 const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'again', 'back', 'resume', 'retry']);
 function help() {
   device = input.device;
@@ -223,8 +243,13 @@ function help() {
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
+let heldShown = false;
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
+  // A held scene of the prologue (the guardian's waking, the finish, the catch, the sacrifice): the HUD steps aside.
+  const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick
+    || run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'wake'));
+  if (held !== heldShown) { heldShown = held; document.body.classList.toggle('held', held); }
   if (ui.hearts.hidden !== hideHearts) ui.hearts.hidden = hideHearts;
   const key = `${h.hearts}/${h.maxHearts}`;
   if (key !== hearts) {
@@ -347,12 +372,17 @@ function titleShot() {
 // The shore scene lives in the meadow stage (stages/meadow/shore.js): it writes the shot and walks the hero.
 function startShore() {
   const shore = view.stage.shore;
-  scene = { kind: 'shore', t: 0, long: shore.long, order: null, frame: t => {
+  view.setMood(shore.mood);                                // first light; the day comes back with the player
+  scene = { kind: 'shore', t: 0, long: shore.long, order: null, said: false, frame: t => {
     const calm = motion.matches;
     scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm);
-    // The water clears first; reduced motion keeps the beats and drops the movement.
-    const cut = calm ? Math.max(0, (4.9 - t) / .6, (t - 5.1) / .2) : 1;
-    screens.shoreFade(Math.min(1, Math.max(0, (t - .3) / 1.1), cut));
+    // The water clears slowly; reduced motion keeps the beats and drops the movement.
+    screens.shoreFade(shore.shows(t, calm));
+    // As the dark temple shows above the cliff.
+    if (!scene.said && t >= shore.beats.line) { scene.said = true; captions.say('back'); }
+    // Gulls over the morning sea as the picture clears; the cloak's rush as it goes on.
+    if (!scene.gulls && t >= 2.2) { scene.gulls = true; sound.event({ type: 'birds', x: run.hero.x + 6, z: run.hero.z + 8 }, ear); }
+    if (!scene.cloth && t >= shore.beats.lift + .15) { scene.cloth = true; sound.event({ type: 'cloak', x: run.hero.x, z: run.hero.z }, ear); }
   },
     done: () => send({ type: 'shore-done' }) };
   scene.frame(0);
@@ -377,9 +407,11 @@ function optionsFor(effect) {
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,
       firstVisit: effect.from === 'shore' && !flow.checkpoint && !meadowWon,
-      // A new game from the start of the prologue teaches the dodge in its first fight.
-      teach: effect.level === 'temple' && !effect.step };
+      // A new game teaches the dodge once, at the meadow's first foe's warning.
+      teach: freshMeadow(effect) };
 }
+// The meadow of a new game, taken from the shore: Tavi's lessons start here.
+const freshMeadow = effect => effect.level === 'meadow' && effect.from === 'shore' && !effect.checkpoint && !flow.checkpoint;
 function loadStart(stage) {
   if (flow.at) return { ...flow.at };
   if (isPrologue(stage)) return { level: stage };
@@ -461,6 +493,11 @@ function startRun(effect) {
   if (effect.keep) {
     document.body.classList.remove('scene');
     handCamera();
+    // The player takes Tavi now: what the shore walked him through is not the player's.
+    if (lessons) teacher.newGame();
+    view.stage.shore?.release();
+    captions.reset();
+    if (view.stage.mood) view.setMood(view.stage.mood, 3);      // the sun climbs as the player sets out
     sound.event({ type: 'start' });
     syncSoundScene(true);
     return;
@@ -470,16 +507,25 @@ function startRun(effect) {
     loadedRun = null;
   } else run = createRun(optionsFor(effect));
   pile = pictureDt = pictureReal = 0;
+  captions.reset();
+  heldShown = false;
+  document.body.classList.remove('held');
+  screens.shoreFade(1);                                    // the sacrifice's dark does not outlive it
   hearts = '';
   bossSeen = 1;
   bossFill = bossChip = undefined;
   taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
-  if (run.teach) teacher.newGame();
   lessons = !effect.checkpoint && (!effect.step || effect.step === 'grass');
+  if (run.teach || lessons && run.level === 'meadow' || isPrologue(run.level) && !effect.step && !effect.checkpoint) teacher.newGame();
   if (isIsle(run.level)) isleOf().start(run);
   owned();
   scene = null;
   document.body.classList.remove('scene');
+  // A run that is not the shore's own, taken from the menu after the shore: the day is back, the temple alive.
+  if (loadedStage === effect.level && effect.level === 'meadow' && flow.state !== 'shore') {
+    view.stage.shore?.release();
+    view.setMood(view.stage.mood);
+  }
   if (loadedStage === effect.level) {
     view.reset(run, true);
     hud(0);
@@ -534,6 +580,8 @@ function happen(events) {
       case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
       case 'down': if (isIsle(run.level)) metrics.fell(); break;
       case 'retry': if (!isIsle(run.level)) metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
+      // The isle's lines go through its talk (app/isle.js), which hands each chosen line to the captions.
+      case 'say': if (!isIsle(run.level)) captions.say(e.line); break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
       case 'won': if (isPrologue(run.level)) send({ type: 'won', level: run.level }); else play('ending'); break;
     }
@@ -547,8 +595,6 @@ function tick(order) {
   for (const name in run.gates) gatesWere[name] = run.gates[name];
   const events = step(run, order);
   // A gate that starts to sink sends no event of its own (only when it is open): its stone grinds as it goes.
-  // (The meadow's gate grinds with its puzzle's `solved`; only the temple's needs this.)
-  if (run.level === 'temple') for (const name in run.gates) if (run.gates[name] === 'opening' && gatesWere[name] !== 'opening') sound.event({ type: 'grind' });
   const distance = Math.hypot(run.hero.x - x, run.hero.z - z);
   let walked = distance <= 1 ? distance : 0;
   for (const e of events) if (e.type === 'back' || e.type === 'retry') { walked = 0; break; }
@@ -679,6 +725,7 @@ function syncSoundScene(now = false) {
   soundWhere.level = run?.level;
   soundWhere.step = run?.stepName;
   soundWhere.story = run?.story;
+  soundWhere.waking = !!view?.stage?.shore?.look?.pose;
   const name = sceneOf(soundWhere), fires = firesOf(run?.story);
   if (now || name !== soundScene || fires !== soundFires || soundLevel !== soundWhere.level) {
     soundScene = name;
@@ -706,7 +753,7 @@ function listenToSteps(moving) {
   sound.air(air);
 }
 
-const QUIET = new Set(['paused', 'choosing', 'settings', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
+const QUIET = new Set(['paused', 'choosing', 'settings', 'credits', 'confirm', 'book', 'map']), MOVING = new Set(['menu', 'shore', 'result']);
 const wantsPicture = () => still && flow.state === 'prologue' ? changed || resized : changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
 
 export function advance(ms, draw = true) {
@@ -756,6 +803,16 @@ export function advance(ms, draw = true) {
     scene.frame(Math.min(scene.t, scene.long));
     if (scene.t >= scene.long) endScene();
   }
+  // The spoken lines run on the player's time: on while the game or the shore runs, held in a pause.
+  // The sacrifice ends in the dark: as Tavi falls past the mountain's foot the picture goes out before the water.
+  if (run.level === 'vigil' && flow.state === 'prologue') {
+    const S = SACRIFICE, t = run.stepName === 'fall' ? run.stepTick : 0;
+    screens.shoreFade(1 - Math.min(1, Math.max(0, (t - 684) / 48)));    // cloud over the picture, dark by 12.2 s
+  }
+  const speaking = playable(flow) || flow.state === 'shore';
+  // In Flick's silence after the isle's memory 3 no face is shown either.
+  const line = speaking ? captions.advance(real) : null;
+  screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line);
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.
@@ -849,7 +906,8 @@ async function openLab() {
     start: part => send({ type: 'lab-start', part }), stop: () => { if (playable(flow) || flow.state === 'choosing') send({ type: 'pause' }); },
     unlock: () => quiet || sound.unlock(), settled: () => sound.settled(), get sound() { return settings.music === 0 && settings.effects === 0 ? 'off' : sound.state; },
     get run() { return run; }, get state() { return flow.state; }, get view() { return view; }, get scene() { return scene; }, get focus() { return screens.focusIndex; },
-    get opened() { return opened; }
+    get opened() { return opened; },
+    say: name => captions.say(name)
   });
 }
 (async () => {
