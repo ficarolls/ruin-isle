@@ -25,7 +25,9 @@ export const PLACES = {
     // puzzle, and its foes, who speak with the old meadow's blob, raider and tusker sounds.
     'bushCut', 'swingCut', 'heartDrop', 'heartTake', 'seeker', 'birds', 'splash', 'mirror', 'fed', 'fedEye', 'solved',
     'chest', 'waveClear', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'strikeBlob', 'strikeRaider', 'strikeTusker',
-    'hitBlob', 'hitRaider', 'hitStone']
+    'hitBlob', 'hitRaider', 'hitStone',
+    // Its folk, the Hearth's bell in the wind and the gulls.
+    'bees', 'hive', 'goatBleat', 'goatButt', 'nibWave', 'nibGone', 'bell', 'gulls']
 };
 // The lab's yard plays with the isle's sounds.
 PLACES.yard = PLACES.isle;

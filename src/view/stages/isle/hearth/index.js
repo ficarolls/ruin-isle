@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 import { makeBodyLand } from './land.js';
+import { TOWER } from '../../../../levels/isle/hearth/village.js';
 
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
 export const emptyHearth = (HEARTH, GROUND) => ({
@@ -29,7 +30,7 @@ export const hearthView = {
   name: 'hearth',
   files: ['hearth'],
   shapes: [],
-  build({ toon }, files) {
+  build({ toon, cue }, files) {
     const group = new THREE.Group();
     group.add(makeBodyLand(toon));
     files.hearth.scene.traverse(o => {
@@ -43,6 +44,19 @@ export const hearthView = {
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     });
-    return { group };
+    // The bell in the wind, now and then, and gulls over the shore: sounds the picture asks for (kit.cue).
+    let bellIn = 9, gullsIn = 14, seed = 3;
+    const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    return {
+      group,
+      update(run, { dt }) {
+        if (!(dt > 0) || run.status !== 'play') return;
+        if (run.part === 'hearth' && (bellIn -= dt) <= 0) { bellIn = 16 + next() * 12; cue?.({ type: 'bell', x: TOWER.x, z: TOWER.z }); }
+        if ((run.part === 'hearth' || run.part === 'meadow') && (gullsIn -= dt) <= 0) {
+          gullsIn = 22 + next() * 16;
+          cue?.({ type: 'gulls', x: run.hero.x + (next() - .5) * 40, z: run.hero.z + (next() - .5) * 40 });
+        }
+      }
+    };
   }
 };

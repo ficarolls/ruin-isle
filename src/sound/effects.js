@@ -305,6 +305,46 @@ export const RECIPES = {
   stepGrass0: stepGrass(2860), stepGrass1: stepGrass(3530),
   stepStone0: stepStone(120), stepStone1: stepStone(104),
   stepSand0: stepSand(1240), stepSand1: stepSand(1530),
+  // The meadow's folk (isle-meadow), made here like the rest. The swarm out of a dropped hive: six close saw voices
+  // a little apart in pitch, wavering, through a nasal band, rising then fading as it chases.
+  bees: effect(1.8, function* (_, s) {
+    for (let i = 0; i < 6; i++) {
+      const hz = 205 + i * 9 + s.random() * 6;
+      for (let k = 0, at = 0; k < 9; k++, at += .19) s.tone('sawtooth', hz * (1 + .025 * Math.sin(k * 2.1 + i)), hz * (1 + .025 * Math.sin(k * 2.1 + i + 1)), at, .022 * Math.max(.45, Math.sin(Math.PI * (k + .5) / 9)), .21, .006);
+      yield;
+    }
+    s.hush(620, 520, 3, 0, .07, 1.75, .01);
+  }, 16000),
+  // Taking the hive and setting it home: straw rustle and a small hum from inside.
+  hive: effect(.6, function* (_, s) {
+    s.hush(3200, 1500, .9, 0, .16, .22, .01);
+    yield;
+    s.tone('sawtooth', 210, 214, .08, .03, .45, .08);
+    s.hush(600, 560, 3, .08, .04, .45, .08);
+  }, 16000),
+  // The goat: a bleat, short wobbles of a nasal pulse, then the dull knock of its head.
+  goatBleat: effect(.75, function* (_, s) {
+    for (let k = 0, at = 0; k < 8; k++, at += .075) {
+      const hz = 470 + (k % 2 ? 28 : -18) - k * 6;
+      s.tone('square', hz, hz * .985, at, .11 * (1 - k / 10), .085, .004);
+      if (k % 2) yield;
+    }
+    s.hush(1150, 900, 4, 0, .15, .62, .006);
+  }, 16000),
+  goatButt: effect(.4, function* (_, s) { s.thud(0, 92, .34, .3); yield; s.hush(1400, 600, 1.1, 0, .14, .08, .002); }),
+  // Nib: a hand waving over grass, two soft high notes; gone, a breath of dust.
+  nibWave: effect(.7, function* (_, s) { s.hush(3600, 2400, 1.2, 0, .09, .3, .006); yield* s.ring(1568, .16, .035, .45, [1, 2.01]); yield* s.ring(1976, .3, .03, .4, [1, 2.01]); }, 16000),
+  nibGone: effect(1.1, function* (_, s) { s.hush(900, 260, .8, 0, .16, 1.05, .008, 'lowpass'); yield; s.tone('sine', 660, 330, .05, .03, .9, .2); }, 16000),
+  // The sleeping Hearth's bell in the wind: no hand rings it, the wind knocks its clapper once, softly.
+  bell: low(3.6, function* (_, s) { yield* s.ring(311, 0, .14, 3.5, [1, 2.4, 3.01, 4.2, 5.43]); }),
+  // Gulls over the shore: three calls falling away.
+  gulls: effect(1.6, function* (_, s) {
+    for (const [at, hz, g] of [[0, 1850, .12], [.32, 1720, .1], [.95, 1900, .08]]) {
+      s.tone('triangle', hz, hz * .72, at, g, .26, .006);
+      s.hush(hz * 1.6, hz, 3, at, g * .5, .24, .02);
+      yield;
+    }
+  }, 16000),
   // A flock bursting up: a dozen quick wingbeats that thin out, and two alarm chirps.
   birds: effect(1.3, function* (_, s) {
     for (let i = 0, at = 0; i < 13; i++, at += .045 + i * .007) {
@@ -629,9 +669,12 @@ export const SOUNDS = {
   wallFalls: fixed('guardianShift', 3),
   // The film of the first fire: its beats sound from the music's side (score); the events themselves are quiet.
   film: null, scene: null,
-  // The meadow's folk (levels/isle/meadow/folk.js): the hive, Nib, the goat. Their own CC0 sounds (a swarm, a bleat,
-  // a butt, Nib's small wave) come with the meadow's sound rows; until then the picture and the words carry them.
-  hive: null, nib: null, goat: null,
+  // The meadow's folk (levels/isle/meadow/folk.js): the hive taken and home, its swarm when dropped; Nib's wave and
+  // his going; the goat's bleat and butt. The Hearth's bell in the wind and gulls come from the pictures (cues).
+  hive: sound(e => e.state === 'calm' ? noSound : e.state === 'dropped' ? 'bees' : 'hive', 2),
+  nib: sound(e => e.state === 'gone' ? 'nibGone' : 'nibWave', 1),
+  goat: sound(e => e.state === 'butt' ? 'goatButt' : 'goatBleat', 2),
+  bell: fixed('bell', 1), gulls: fixed('gulls', 1),
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   title: null, // The game's name on the first flight: the wind and the open cloak already speak there.
   memory: null, // A memory begins and ends with its own scene and words (the terrace); the music's side takes it.
