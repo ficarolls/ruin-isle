@@ -167,12 +167,25 @@ export async function build(kit, { vigil: file, guardian: statueFile, hero: tavi
   const carve = { value: 1 };
   // Walls and the sides of steps are the pale cut stone of the temple; only what faces up is the calm dark floor.
   const WALLS = 'diffuseColor.rgb *= mix(1.55, 1., smoothstep(.55, .9, n.y));';
+  // Old cut stone at a mason's scale: big blocks of lighter and darker stone, worn paler where an edge turns.
+  const MASONRY = 'diffuseColor.rgb *= .86 + .26 * vnoise(floor(vAt.xz * .55 + vAt.y * .35) * 1.7 + 3.1) + .08 * vnoise(vAt.xz * 1.9 + vAt.y);';
+  // What glows is fire, not paint. Coals (facing up): a dark crust broken by bright cracks that breathe. Windows and
+  // lantern panes (facing out): bright low in the opening, darker up under the lintel, a little flicker.
+  const EMBERS = `if (vStone.b > .5) {
+  if (n.y > .55) {
+    vec2 q = vAt.xz * 4.2 + vec2(uTime * .15, -uTime * .1);
+    float crack = smoothstep(.18, .02, abs(vnoise(q) - .5)) + smoothstep(.6, .95, vnoise(q * 2.3 + 7.));
+    glow *= .28 + 1.1 * crack * (.8 + .2 * sin(uTime * 3. + vAt.x * 2.));
+  } else glow *= mix(1.15, .55, fract(vAt.y * .32 + .15)) * (.92 + .08 * vnoise(vec2(uTime * 2.1, vAt.x)));
+}`;
   const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
-  const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: lamps });
-  const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, uniforms: lamps });
+  const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, albedo: MASONRY + EMBERS, uniforms: lamps });
+  const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, albedo: MASONRY + EMBERS, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
   const cliff = stone({ tint: 0x6c7196, moss: 0, key: 'vigil-rock', ...LIT, uniforms: lamps,
-    albedo: `diffuseColor.rgb *= mix(.55, 1.2, smoothstep(.4, .9, n.y)) * (.8 + .35 * vnoise(vec2(vAt.y * 1.6, vAt.x * .06 + vAt.z * .06)));
+    // Rock breaks in planes: the facets of its own triangles take the moon, not a smooth blob's gradient.
+    albedo: `n = normalize(mix(n, normalize(cross(dFdx(vAt), dFdy(vAt))), .7));
+diffuseColor.rgb *= mix(.55, 1.2, smoothstep(.4, .9, n.y)) * (.8 + .35 * vnoise(vec2(vAt.y * 1.6, vAt.x * .06 + vAt.z * .06)));
 diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUDS + 18).toFixed(1)}, vAt.y));` });
 
   // Still stone: one draw for each material.
@@ -307,7 +320,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.width + .2, DOOR.tall).translate(0, DOOR.tall / 2, 0), new THREE.ShaderMaterial({
     uniforms: { uTime: kit.shared.uTime, uDoor: lamps.uDoorLight },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 vUv; uniform float uTime, uDoor; void main() { float k = (1. - vUv.y * .35) * smoothstep(0., .15, vUv.x) * smoothstep(1., .85, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(.025, .019, .028) + vec3(2.6, 1.35, .45) * k * uDoor, 1.); }'
+    fragmentShader: 'varying vec2 vUv; uniform float uTime, uDoor; void main() { vec2 e = min(vUv, 1. - vUv); float frame = smoothstep(.0, .09, min(e.x * 1.6, e.y)); float deep = 1. - smoothstep(.0, .55, length((vUv - vec2(.5, .18)) * vec2(1.7, 1.))); float k = (.35 + .65 * (1. - vUv.y * .5)) * frame * (.55 + .65 * deep) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(.025, .019, .028) + vec3(2.6, 1.35, .45) * k * uDoor + vec3(1.2, .9, .5) * deep * deep * frame * .6 * uDoor, 1.); }'
   }));
   portal.position.set(DOOR.x, DOOR.y, DOOR.z - 3.95);  // just before the dark backing of the doorway (tools/vigil.py: face - 2.4)
   // Its blaze spills out over the frames: a soft halo turned to the eye.

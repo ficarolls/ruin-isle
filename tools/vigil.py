@@ -133,10 +133,14 @@ def build_place(out):
     for k in range(12):
         a = math.tau * k / 12
         s.block(math.sin(a) * .39, .15, math.cos(a) * .39, .17, .045, .03, yaw=a, roll=.6 * (1 if k % 2 else -1), bevel=.008, rough=0, tint=.9)
+    first = len(s.bm.verts)
     s.ball(0, .3, 0, .4, detail=2, tint=.1, glow=1)
-    for v in s.bm.verts:
-        if v.co.z > .3:
-            v.co.z = .3 + (v.co.z - .3) * .18
+    s.bm.verts.ensure_lookup_table()
+    for v in s.bm.verts[first:]:
+        # Only a low dome of coals shows over the rim; below, the coals stay inside the bowl's walls.
+        v.co.z = .3 + (v.co.z - .3) * (.18 if v.co.z > .3 else .3)
+        v.co.x *= .92
+        v.co.y *= .92
     s.done()
     s = Stone('k_rock')
     s.rock(0, 0, 0, 1, 1, 1, detail=2, rough=.14)
