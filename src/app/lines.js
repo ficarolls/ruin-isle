@@ -35,7 +35,8 @@ export const LINES = {
   // The duel: he names each fire he takes.
   hammer: { who: 'king', text: 'Your hammer.', voice: true, important: true },
   spear: { who: 'king', text: 'Your spear.', voice: true, cry: true, important: true, next: 'fall' },
-  fall: { who: 'tavi', text: 'He takes a fire each time you fall!', voice: true, cry: true },
+  // Important: it is the one line that says the four fires are his lives.
+  fall: { who: 'tavi', text: 'He takes a fire each time you fall!', voice: true, cry: true, important: true },
   halfway: { who: 'king', text: 'I was a Keeper too, once.', voice: true, important: true, next: 'cannot' },
   cannot: { who: 'keeper', text: 'Then you know I cannot stop.', voice: true },
   yourdawn: { who: 'king', text: 'Your dawn.', voice: true, cry: true, important: true },

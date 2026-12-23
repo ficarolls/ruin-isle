@@ -81,7 +81,7 @@ export function createEngine(makeContext, { limit = PCM_LIMIT } = {}) {
     const duckWorld = gain(master, 1), duckMusic = gain(master, 1), speech = gain(master, effects);
     // A long, dark echo for a voice from far inside the temple's door.
     const echoIn = gain(), echoDelay = context.createDelay(1), echoBack = gain(echoDelay, .38), echoOut = filter('lowpass', 2400, speech);
-    echoIn.connect(echoDelay); echoDelay.delayTime.value = .23; echoBack.connect(echoDelay); echoDelay.connect(echoOut);
+    echoIn.connect(echoDelay); echoDelay.delayTime.value = .23; echoDelay.connect(echoBack); echoDelay.connect(echoOut);
     const effectsVolume = gain(duckWorld, effects), musicVolume = gain(duckMusic, music);
     const worldFade = gain(effectsVolume, isPaused ? 0 : 1), musicFade = gain(musicVolume, isPaused ? .35 : 1);
     const bus = { world: gain(worldFade), menu: gain(effectsVolume), music: gain(musicFade), ambience: gain(worldFade) };

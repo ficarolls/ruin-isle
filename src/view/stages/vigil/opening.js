@@ -5,7 +5,8 @@
 import { smoothstep } from '../../../geometry.js';
 import { PILLARS } from '../../../levels/vigil/land.js';
 
-export const OPENING = { pillars: 4.5, temple: 8.5, bridge: 11.5, long: 15 };
+// long: its five lines need about 17 s on screen (src/app/captions.js lasts), so the flight lasts as long.
+export const OPENING = { pillars: 4.5, temple: 8.5, bridge: 11.5, long: 17.5 };
 const mid = PILLARS.reduce((a, p) => ({ x: a.x + p.x / PILLARS.length, z: a.z + p.z / PILLARS.length }), { x: 0, z: 0 });
 const lerp = (a, b, k) => a + (b - a) * k;
 
@@ -40,8 +41,9 @@ export function openingShot(t, rig, hero, boy, calm = false, from = null) {
     shot.lens = portrait ? 62 : 46;
   } else {
     // The two of them, from in front and a little to the side: the boy looks up at his master.
-    const k = beat(O.bridge, O.long), mx = (hero.x + boy.x) / 2, mz = (hero.z + boy.z) / 2;
-    shot.at.set(mx + lerp(2.6, 2.2, k), 1.6, mz - lerp(4.4, 3.8, k));
+    // A tall screen stands further back and straighter, so both of them fit its narrow width.
+    const k = beat(O.bridge, O.long), mx = (hero.x + boy.x) / 2, mz = (hero.z + boy.z) / 2, far = portrait ? 1.75 : 1;
+    shot.at.set(mx + lerp(2.6, 2.2, k) * (portrait ? .55 : 1), 1.6, mz - lerp(4.4, 3.8, k) * far);
     shot.to.set(mx, 1.35, mz);
     shot.lens = portrait ? 58 : 42;
   }

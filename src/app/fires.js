@@ -39,6 +39,8 @@ export function createFires(root, { now = () => performance.now() } = {}) {
   const memory = {}, slots = FIRES.map(name => root.querySelector(`[data-fire="${name}"]`));
   const ring = root.querySelector('.ring circle:last-child'), life = root.querySelector('.life');
   let shown = '', ringShown = '', lifeShown = '', dawnShown = '';
+  // A one-time animation (lit, refused) leaves its class when it ends, so it never holds over the fire's later states.
+  root.addEventListener('animationend', e => { if (e.animationName === 'dawn-lit') root.classList.remove('lit'); if (e.animationName === 'dawn-refused') root.classList.remove('refused'); });
   return {
     update(input) {
       const t = now(), states = fireStates(input, t, memory), dawn = dawnState(input);

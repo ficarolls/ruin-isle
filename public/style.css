@@ -134,7 +134,7 @@ body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; b
 [data-device="touch"] #caption-who { font-size: 15px; }
 /* The shore is a pale picture: no dark pool, only a soft shadow of the letters. On a tall phone the line stands in the
    sky above the boy. */
-[data-state="shore"] #caption { background: none; color: #3b2638; text-shadow: 0 0 2px #fff6ee, 0 0 14px #fff6eecc; }
+[data-state="shore"] #caption { background: radial-gradient(closest-side, #fff6eee6, #fff6eea8 46%, #fff6ee00); color: #3b2638; text-shadow: 0 0 2px #fff6ee, 0 0 14px #fff6eecc; }
 [data-state="shore"] #caption[data-who="tavi"] { --voice: #13786f; }
 [data-device="touch"][data-state="shore"] #caption { bottom: auto; top: 18%; }
 /* On a wide phone's shore there are no thumbs: the line stands low on the right, clear of the boy on the sand. */
@@ -350,3 +350,7 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 [data-device="touch"] #power .ring circle:first-child { stroke: #ffffff22; }
 [data-device="touch"] #power .ring circle:last-child { stroke: #ffc65e; stroke-dasharray: 1; stroke-dashoffset: var(--dawn-left, 1); transition: stroke-dashoffset 250ms; }
 #power.refused { animation: dawn-refused 320ms ease-out; }
+[data-device="touch"] #power.empty.refused { animation: dawn-refused 320ms ease-out; }
+[data-device="touch"] #power.taken { color: #5d5866; border-color: #3b3644; background: #1d1a26b0; }
+[data-device="touch"] #power.taken::after { content: ''; position: absolute; inset: 14px; background: linear-gradient(118deg, transparent 46%, #120f18 47% 52%, transparent 53%), linear-gradient(64deg, transparent 58%, #120f18 59% 62%, transparent 63%); }
+[data-device="touch"] #power.prompt { animation: dawn-lit 900ms ease-out infinite alternate; }

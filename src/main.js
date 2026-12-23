@@ -367,6 +367,8 @@ function endScene() {
   input.spend();                                           // the press that ends a scene is spent
   if (!done) rig.shot.on = 0;
   rig.shot.scripted = false;
+  // A skipped opening takes its words with it.
+  if (scene?.kind === 'vigil-open') { captions.reset(); sound.hush(); }
   scene = null;
   document.body.classList.remove('scene');
   if (done) done(); else show();
@@ -765,7 +767,11 @@ export function advance(ms, draw = true) {
   let dt = playing || MOVING.has(flow.state) ? real : 0;
   const walking = flow.state === 'shore' && scene?.kind === 'shore';            // the scene walks the hero itself
   // The opening ends at any press of the player.
-  if (scene?.waits && playing && scene.t > 1 && input.pending) { input.spend(); endScene(); }
+  // The opening: the press that began it is spent; a fresh one, after a second, skips it.
+  if (scene?.waits && playing) {
+    if (!scene.armed) { input.spend(); scene.armed = true; }
+    else if (scene.t > 1 && input.pending) { input.spend(); endScene(); }
+  }
   if ((playing || walking) && run.status !== 'won' && !scene?.waits) {
     pile += real * run.pace;
     while (pile >= DT && (playable(flow) || walking && flow.state === 'shore')) {
@@ -778,6 +784,7 @@ export function advance(ms, draw = true) {
       if (order.power && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
         fires.refuse();
         ui.power.classList.remove('refused'); void ui.power.offsetWidth; ui.power.classList.add('refused');
+        ui.power.addEventListener('animationend', () => ui.power.classList.remove('refused'), { once: true });
         sound.event({ type: 'dawnDry' }, ear);
       }
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }

@@ -65,7 +65,7 @@ function toward(p, x, z, pace, carry = null) {
   }
   p.x = nx; p.z = nz;
   p.vx = vx * 60; p.vz = vz * 60;
-  if (Math.hypot(vx, vz) > .004) look(p, p.x + vx, p.z + vz);
+  if (Math.hypot(vx, vz) > .004) look(p, p.x + vx * 60, p.z + vz * 60);
   return d < .3 && Math.hypot(vx, vz) < .01;
 }
 /** Stands still: his speed goes out within ACCEL. */
