@@ -7,6 +7,9 @@ import {
   FIRES, HELP, QUIET, answerHelp, taleOf, endMemory, finish, found, keepIsle, mayLight, silent, talePhase, win
 } from '../src/story.js';
 import { TRIAL, addGuardian, defineGuardian } from '../src/guardian.js';
+import { installTaleIsle } from './tale-isle.js';
+
+installTaleIsle();
 
 const LAST = ['forest', 'cave', 'shore'];
 /** The six orders: the meadow always first, then the three others in any order. */

@@ -2,7 +2,9 @@
 // says all the rules need of it, and its pictures stand in src/view/stages/isle/<part>/.
 
 import { makeIsle, newPart } from './make.js';
-import { yardPart, yardHearth } from './yard/index.js';
+import { meadow } from './meadow/index.js';
+import { hearth } from './hearth/index.js';
+import { cave, forest, shore, summit } from './far/index.js';
 
 export { newPart };
 
@@ -17,4 +19,4 @@ export const IDS = {
 
 export const partOfId = id => PARTS.find(part => id >= IDS[part][0] && id <= IDS[part][1]) ?? null;
 
-export const isle = makeIsle({ name: 'isle', parts: [yardPart, yardHearth], first: 'yard' });
+export const isle = makeIsle({ name: 'isle', parts: [meadow, hearth, forest, cave, shore, summit], first: 'meadow' });

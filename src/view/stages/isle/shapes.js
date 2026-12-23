@@ -14,7 +14,25 @@ export const wallOf = b => block('closed', b.x0, b.x1, -12, 260, b.z0, b.z1);
 /** The geometry of one shape, with its role's colour as the `_tint` of every vertex. */
 function geometryOf(shape, tints) {
   let g;
-  if (shape.disc) {
+  if (shape.geometry) {
+    // A ready geometry (a part's height field): it may bring its own `_tint` per vertex.
+    g = shape.geometry.index ? shape.geometry.toNonIndexed() : shape.geometry;
+    if (g.attributes._tint) {
+      for (const name of Object.keys(g.attributes)) if (!['position', 'normal', '_tint'].includes(name)) g.deleteAttribute(name);
+      return g;
+    }
+  } else if (shape.cone) {
+    // A mountain or a trunk: wider at its foot, `segments` round, a little rough so its outline is not a lathe's.
+    const { x, z, r0, r1, y0, y1, segments = 12 } = shape.cone;
+    g = new THREE.CylinderGeometry(r1, r0, y1 - y0, segments, 4).translate(x, (y0 + y1) / 2, z);
+  } else if (shape.ball) {
+    const { x, y, z, r, sx = 1, sy = 1, sz = 1 } = shape.ball;
+    g = new THREE.IcosahedronGeometry(r, 1).scale(sx, sy, sz).translate(x, y, z);
+  } else if (shape.ring) {
+    // A ring standing up, facing `face` (radians round y): the hole of the cave's mountain.
+    const { x, y, z, r, tube, face = 0 } = shape.ring;
+    g = new THREE.TorusGeometry(r, tube, 8, 20).rotateY(face).translate(x, y, z);
+  } else if (shape.disc) {
     const { x, z, r } = shape.disc;
     g = new THREE.CylinderGeometry(r, r + 1.5, shape.y1 - shape.y0, 64, 1).translate(x, (shape.y0 + shape.y1) / 2, z);
   } else {
@@ -27,7 +45,7 @@ function geometryOf(shape, tints) {
       g.computeVertexNormals();
     }
   }
-  g = g.toNonIndexed();
+  if (g.index) g = g.toNonIndexed();
   const tint = tints[shape.role] ?? tints.ground, count = g.attributes.position.count, data = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) data.set(tint, i * 3);
   g.setAttribute('_tint', new THREE.BufferAttribute(data, 3));

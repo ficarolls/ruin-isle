@@ -238,7 +238,7 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   /** Moves the run's current part to `part`: the one left keeps its record, the new one's comes out of its record. */
   function enter(run, part) {
     const from = run.part;
-    Object.assign(run.parts[from], { step: run.stepName, stepTick: run.stepTick, story: run.story, gates: run.gates, gateTick: run.gateTick });
+    Object.assign(run.parts[from] ??= newPart(), { step: run.stepName, stepTick: run.stepTick, story: run.story, gates: run.gates, gateTick: run.gateTick });
     const next = run.parts[part] ??= { ...newPart(), step: BY[part]?.script?.steps?.[0] ?? null, story: BY[part]?.script?.story?.(run) ?? {} };
     run.part = part;
     run.stepName = next.step ?? 'play';
@@ -280,6 +280,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     anchors: part => ANCHOR_LISTS[part] ?? [],
     contact: (run, shape, events) => scriptOf(run)?.contact?.(run, shape, events),
     onChoose: (run, id, events, from) => scriptOf(run)?.onChoose?.(run, id, events, from),
+    aim: (run, shape) => scriptOf(run)?.aim?.(run, shape),
+    secretChests: parts.flatMap(p => p.script?.secretChests ?? []),
     ...(memory ? { memory } : {}), ...(hunt ? { hunt } : {}),
     // The things of each part that break, burn and fall, and the step's toys phase (toys.js).
     toys: Object.fromEntries(ready.filter(p => p.toys).map(p => [p.name, p.toys])), phases: { toys: toysPhase },
@@ -288,5 +290,7 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     kept: kept ?? (({ cards }) => cards.length ? null : {}),
     ...extra
   };
+  // A part's script reaches its level's ground through this, without importing the list of levels.
+  for (const p of ready) if (p.script) p.script.level = level;
   return level;
 }

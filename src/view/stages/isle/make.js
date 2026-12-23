@@ -21,7 +21,9 @@ const TINT_VERTEX = 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNor
 // Plain: the true shapes in a few flat colours, faces told apart by light alone. Tops a little warmer than sides.
 const PLAIN_TINTS = {
   ground: [.35, .34, .32], floor: [.27, .27, .29], pool: [.23, .26, .28], stair: [.38, .37, .35], deck: [.41, .39, .37],
-  tower: [.43, .42, .39], post: [.37, .36, .34], cliff: [.24, .24, .26], lift: [.26, .34, .36]
+  tower: [.43, .42, .39], post: [.37, .36, .34], cliff: [.24, .24, .26], lift: [.26, .34, .36],
+  // The parts far away: pale and cool, the air does the rest.
+  far: [.36, .37, .4], trunk: [.34, .31, .3], crown: [.42, .44, .42], hole: [.2, .2, .24], wreck: [.3, .27, .25], temple: [.4, .4, .43]
 };
 const PLAIN = /* glsl */`
 float top = smoothstep(.55, .9, vN.y);
@@ -94,8 +96,9 @@ async function build(isle, parts, camera, kit, files, breathe) {
   const tinted = key => toon({ key, head: TINT, vertexHead: TINT_ATTRIBUTE, vertex: TINT_VERTEX, albedo: PLAIN });
   const plain = {};
   for (const view of parts) {
-    if (!view.shapes) continue;
-    const mesh = new THREE.Mesh(partGeometry(view.shapes, PLAIN_TINTS), plainMaterial);
+    const shapes = typeof view.shapes === 'function' ? view.shapes() : view.shapes;
+    if (!shapes) continue;
+    const mesh = new THREE.Mesh(partGeometry(shapes, PLAIN_TINTS), plainMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.name = `plain-${view.name}`;
     plain[view.name] = mesh;
@@ -156,12 +159,19 @@ void main() {
   });
   group.add(toys.group);
   const byName = Object.fromEntries(parts.map(view => [view.name, view]));
+  // A full picture built in play gives up the frame after 4 ms of work, so the game keeps its pace while it streams.
+  let sliceAt = performance.now();
+  const slice = async () => {
+    if (performance.now() - sliceAt < 4) return;
+    await new Promise(done => requestAnimationFrame(done));
+    sliceAt = performance.now();
+  };
   let shown = null;
   const stream = createStream({
     async load(part) {
       const view = byName[part];
       // A part with its own full picture builds it; the others get the grid over their plain shapes.
-      if (view?.load) return { part, own: await view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files) };
+      if (view?.load) return { part, own: await view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, slice) };
       const texture = await fetchGrid(part, renderer);
       renderer.initTexture(texture);                     // uploaded now, not on the frame that first shows it
       return { part, texture };
@@ -185,6 +195,10 @@ void main() {
       }
     }
   });
+
+  // The first part's own full picture is built while the place loads, so the game opens on it.
+  const opening = byName[isle.parts.find(p => p.ready !== false)?.name];
+  if (opening?.load) stream.adopt(opening.name, { part: opening.name, own: await opening.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, breathe) });
 
   // Waiting fog: while the full picture of the hero's own part is on its way, the air closes in a little.
   const air = shared.uAirDensity.value;
