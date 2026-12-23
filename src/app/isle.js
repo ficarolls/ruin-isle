@@ -138,7 +138,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
             break;
           case 'foeFall': notice('edge', run); break;
           case 'kindle': notice('kindle', run); break;
-          case 'rest': notice('hearth', run); break;
+          // A rest at a fire or a bench (isle-meadow's `bench`), never the `rest` of a barrel that stopped rolling.
+          case 'bench': notice('hearth', run); break;
           case 'secret': notice('secret', run); break;
           case 'offerHelp': notice('help', run); break;
           case 'fightWon': report({ guard: e.guard, part: run.part, fire: run.lit.length, tries: e.tries, help: e.help, minutes: minutesOf(run) }); break;

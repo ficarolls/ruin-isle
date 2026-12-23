@@ -141,3 +141,15 @@ test('each new skill is taught once: the hint goes when it is done and does not 
   r.tale = { offer: { guard: 'trial', until: 99 } };
   assert.equal(isle.want(r), 'help');
 });
+
+test('the Hearth line answers a rest at a fire or bench, never a barrel that stopped rolling', () => {
+  const said = [];
+  const isle = createIsle({ ui: { live: {} }, storage: () => null, settings: () => ({ flick: 'often' }) });
+  const r = run();
+  const before = isle.talk.waiting + (isle.talk.current ? 1 : 0);
+  isle.events([{ type: 'rest', id: 9012 }], r);
+  assert.equal(isle.talk.waiting + (isle.talk.current ? 1 : 0), before);
+  isle.events([{ type: 'bench' }], r);
+  assert.ok(isle.talk.current || isle.talk.waiting, 'the bench speaks');
+  assert.ok(Array.isArray(said));
+});
