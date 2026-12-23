@@ -291,6 +291,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const bowlMatrix = (i, show) => new THREE.Matrix4().compose(bowlAt[i].clone().add(new THREE.Vector3(0, -.15 * sizes[i], 0)), new THREE.Quaternion(), new THREE.Vector3().setScalar(show ? 2.6 * sizes[i] : 0));
   const guardianBowl = bowlMatrix(guardianIndex, true);
   statues.forEach((_, i) => bowls.setMatrixAt(i, bowlMatrix(i, true)));
+  // An instanced mesh keeps the sphere it was culled by: after every move of a bowl it is measured again, or the
+  // bowls of the square vanish from its own eye.
+  bowls.computeBoundingSphere();
   group.add(bowls, fallenBowl);
   await breathe();
 
@@ -390,6 +393,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       if (hide >= 0) { bowls.setMatrixAt(hide, ZERO); fires.values[hide] = fires.values[glowAt + hide] = 0; }
       hidden = hide;
       bowls.instanceMatrix.needsUpdate = true;
+      bowls.computeBoundingSphere();
     }
     if (key === laid) return;
     laid = key;
@@ -403,6 +407,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     far.computeBoundingSphere();
     bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up));
     bowls.instanceMatrix.needsUpdate = true;
+    bowls.computeBoundingSphere();
     fallenBowl.visible = up && !spilled;
     fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up ? 0 : 1;
     fires.changed();
