@@ -12,7 +12,7 @@ import { createRun, step } from '../src/sim.js';
 import { FIGHTS } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
-import { specOf } from '../src/shadow.js';
+import { aim, specOf } from '../src/shadow.js';
 import { TUNING } from '../src/tuning.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { makeHero } from '../src/view/hero.js';
@@ -21,6 +21,7 @@ import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { makeColossus } from '../src/view/colossus.js';
 import { makeFoes } from '../src/view/foes.js';
+import { makeEffects } from '../src/view/effects.js';
 import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, ground } from '../src/levels/vigil/land.js';
 import { easePillars, layStatues, makeFightCracks, makeRuin } from '../src/view/stages/vigil/state.js';
 import { createCamera } from '../src/camera.js';
@@ -1062,5 +1063,105 @@ test('the mantle stays together in the two extreme wind-ups', async () => {
       const old = original[a].distanceTo(original[b]), edge = posed[a].distanceTo(posed[b]);
       assert.ok(edge < Math.max(.8, old * 2), move + ': stone edge stretched from ' + old + ' to ' + edge);
     }
+  }
+});
+
+test('the King has one landing shadow growing over his fixed leap mark, only in the vigil', () => {
+  const effects = makeEffects(), run = quietKing(), enemy = foe(run);
+  effects.place({ ground: ground.height });
+  const shadow = effects.group.getObjectByName('King landing shadow');
+  let count = 0;
+  effects.group.traverse(o => { if (o.name === 'King landing shadow') count++; });
+  assert.equal(count, 1);
+  Object.assign(enemy, { x: -2, z: -55, fx: 1, fz: 0, state: 'tell', move: 'leap' });
+  Object.assign(run.hero, { x: 5, z: -55 });
+  const [mark] = aim(run, enemy).marks, start = run.tick;
+  Object.assign(mark, { id: 100, enemyId: enemy.id, due: start + mark.total, t: 0 });
+  run.marks = [mark];
+  enemy.stateTicks = mark.total;
+  const frame = { mix: 0, hero: run.hero, dt: 1 / 60, tall: 1 };
+  const drawn = [];
+  const add = effects.bits.add.bind(effects.bits);
+  effects.bits.add = (kind, x, y, z, options) => { drawn.push({ kind, x, z, t: mark.t }); add(kind, x, y, z, options); };
+  let radius = 0;
+  // The last tick drawn in the warning is the one before impact: at the impact the King is already striking.
+  for (let t = 0; t < mark.total; t++) {
+    run.tick = start + t; mark.t = enemy.stateTick = t;
+    enemy.x += .03; run.hero.x -= .02; // Neither body can drag the reserved landing spot.
+    effects.update(run, frame);
+    // Nothing on the ground while he still stands winding up: the shadow comes with the takeoff.
+    const airborne = t / mark.total > .42;
+    assert.equal(shadow.visible, airborne, `tick ${t}`);
+    if (!airborne) continue;
+    assert.deepEqual([shadow.position.x, shadow.position.z], [mark.x, mark.z]);
+    assert.ok(shadow.scale.x > radius, `tick ${t}: the shadow did not grow`);
+    radius = shadow.scale.x;
+  }
+  assert.equal(shadow.geometry.attributes.position.count, 4);
+  assert.equal(shadow.material.depthWrite, false);
+  assert.equal(shadow.material.polygonOffset, true);
+  assert.equal(shadow.material.blending, THREE.MultiplyBlending);
+  assert.ok(Math.abs(radius - mark.r) < mark.r * .1);
+  assert.ok(drawn.some(p => p.kind === 'crumb') && drawn.some(p => p.kind === 'spark'));
+  assert.ok(drawn.every(p => p.t >= mark.total - 12 && p.t < mark.total && Math.hypot(p.x - mark.x, p.z - mark.z) < mark.r));
+  for (const state of ['strike', 'recover', 'move']) {
+    enemy.state = state;
+    effects.update(run, frame);
+    assert.equal(shadow.visible, false, state);
+  }
+  enemy.state = 'tell'; enemy.move = 'crush';
+  effects.update(run, frame);
+  assert.equal(shadow.visible, false);
+  enemy.move = 'leap';
+  run.marks = [];
+  effects.update(run, frame);
+  assert.equal(shadow.visible, false);
+
+  const temple = createRun({ level: 'temple', step: 'shadow', seed: 7 }), oldKing = foe(temple);
+  Object.assign(oldKing, { state: 'tell', move: 'leap' });
+  temple.marks = [{ ...mark, enemyId: oldKing.id, t: mark.total - 6, due: temple.tick + 6 }];
+  effects.reset(); drawn.length = 0;
+  effects.update(temple, { ...frame, hero: temple.hero });
+  assert.equal(shadow.visible, false);
+  assert.equal(drawn.length, 0);
+  assert.ok(effects.group.children.some(m => m.visible && m.material?.uniforms?.uKind), 'the temple still draws its warning');
+});
+
+test('the guardian raises pebbles and dust at every mark only in the second half before the first blow', () => {
+  for (const move of ['stomp', 'fist', 'sweep']) {
+    const effects = makeEffects(), run = make('colossus'), enemy = foe(run), start = run.tick;
+    effects.place({ ground: () => GUARDIAN.y });
+    Object.assign(enemy, { move, state: 'tell', fx: -1, fz: 0 });
+    run.marks = warning(run, enemy).map((m, id) => ({ ...m, id, enemyId: enemy.id, due: start + m.total, t: 0 }));
+    enemy.stateTicks = run.marks[0].total;
+    const frame = { mix: 0, hero: run.hero, dt: 1 / 60, tall: 1 }, drawn = [];
+    const add = effects.bits.add.bind(effects.bits);
+    effects.bits.add = (kind, x, y, z, options) => { drawn.push({ kind, x, z, tick: run.tick }); add(kind, x, y, z, options); };
+    for (let t = 0; t < enemy.stateTicks; t++) {
+      run.tick = start + t; enemy.stateTick = t;
+      effects.update(run, frame);
+      effects.update(run, frame); // Two pictures of one tick cannot emit twice.
+      if (t < enemy.stateTicks / 2 || move === 'sweep') assert.equal(drawn.length, 0, `${move}, tick ${t}`);
+    }
+    if (move !== 'sweep') {
+      for (const mark of run.marks) {
+        const here = drawn.filter(p => p.x === mark.x && p.z === mark.z);
+        const pebbles = here.filter(p => p.kind === 'crumb'), dust = here.filter(p => p.kind === 'dust');
+        assert.ok(pebbles.length > 1, move);
+        assert.deepEqual(pebbles.map(p => p.tick), dust.map(p => p.tick));
+        for (let i = 1; i < pebbles.length; i++) assert.equal(pebbles[i].tick - pebbles[i - 1].tick, 4);
+      }
+      assert.ok(drawn.every(p => run.marks.some(m => p.x === m.x && p.z === m.z)));
+      assert.ok(drawn.every(p => p.tick >= start + enemy.stateTicks / 2 && p.tick < start + enemy.stateTicks));
+    }
+    // The later stomp mark is still pending after the first impact, but the wind-up is over.
+    enemy.state = 'strike'; run.tick = start + enemy.stateTicks;
+    const count = drawn.length;
+    for (let t = 0; t < 24; t++) { run.tick++; effects.update(run, frame); }
+    assert.equal(drawn.length, count);
+    enemy.state = 'tell'; enemy.stateTick = enemy.stateTicks * .75;
+    run.tick = start + enemy.stateTick; effects.reset(); drawn.length = 0;
+    effects.update({ ...run, level: 'temple' }, frame);
+    assert.equal(drawn.length, 0);
   }
 });
