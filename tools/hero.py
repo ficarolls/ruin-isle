@@ -3,6 +3,7 @@
 Runs inside Blender 5.1, without a window:
 
   blender -b -P tools/hero.py -- HERO.glb UAL1.glb UAL2.glb public/hero.glb
+  The export runs tools/slim.py and npx -y @gltf-transform/cli@4.5.1 meshopt --level high.
 
 - HERO.glb: the rigged temple apprentice from Tripo Studio (model 01a29522-8c4d-7849-8464-e8f9a9d1ecc3,
   Mixamo skeleton), exported as GLB and decoded from Meshopt first:
@@ -17,6 +18,7 @@ first bent into by aiming each of its bones where the hero's bone points.
 """
 import json
 import math
+import pathlib
 import struct
 import subprocess
 import sys
@@ -27,6 +29,9 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from finish_glb import finish_glb
 
 HERO, UAL1, UAL2, OUT = sys.argv[sys.argv.index("--") + 1:][:4]
 
@@ -882,4 +887,5 @@ keep_moving_channels(OUT)
 # Fewer keys where a bone moves in a straight line, positions and turns in fewer bits; prune drops what no channel uses.
 for step in (['resample', '--tolerance', '0.0005'], ['quantize'], ['prune']):
     subprocess.run(f'npx --yes @gltf-transform/cli@4 {step[0]} "{OUT}" "{OUT}" ' + ' '.join(step[1:]), shell=True, check=True)
+finish_glb(OUT)
 print('WROTE', OUT)

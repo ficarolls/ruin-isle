@@ -3,6 +3,8 @@
 Runs inside Blender 5.1, without a window:
 
   blender -b -P tools/cloak.py -- public/keeper.glb public/cloak.glb
+  The source is decoded if Meshopt-packed; the static export runs
+  npx -y @gltf-transform/cli@4.5.1 meshopt --level high (except CLOAK_RAW=1).
 
 It takes from keeper.glb (built by tools/keeper.py) in its bind pose, where the cloak hangs straight down:
 - the cloak `Cape` whole (its front, back and rim, the gold zigzag near the hem, its `_fold` shading attribute),
@@ -23,16 +25,27 @@ lowest point of the hem) and `hem` (the width across the hem), all in metres; th
 """
 import json
 import os
+import pathlib
 import struct
 import subprocess
 import sys
+import tempfile
 
 import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from finish_glb import CLI, finish_glb, read_glb
+
 SRC, OUT = sys.argv[sys.argv.index("--") + 1:][:2]
+# Blender and cape_fold() need uncompressed accessors from the Keeper's file.
+if 'EXT_meshopt_compression' in read_glb(SRC)[0].get('extensionsUsed', []):
+    decoded = tempfile.TemporaryDirectory()
+    source = str(pathlib.Path(decoded.name) / 'keeper.glb')
+    subprocess.run(f'{CLI} copy "{SRC}" "{source}"', shell=True, check=True)
+    SRC = source
 HEIGHT = 2.2              # the Keeper's height; keeper.glb is 1 tall (see its scene extras `keeper.height`)
 ZCUT = .745               # as in tools/keeper.py: the body's red above this is the mantle (and hood roll, clasp)
 TEXTURE = 1024            # the cropped texture's longer side, at most: the mantle's fine folds want the full texels
@@ -148,8 +161,8 @@ def cape_fold():
     kind, scale = {5122: (np.int16, 32767.0), 5120: (np.int8, 127.0), 5126: (np.float32, 1.0)}[acc['componentType']]
     stride = view.get('byteStride', np.dtype(kind).itemsize)
     start = view.get('byteOffset', 0) + acc.get('byteOffset', 0)
-    raw = np.frombuffer(binary, np.uint8, count=stride * acc['count'], offset=start).reshape(acc['count'], stride)
-    return np.maximum(raw[:, :np.dtype(kind).itemsize].copy().view(kind)[:, 0] / scale, -1.0)
+    raw = np.ndarray((acc['count'],), dtype=kind, buffer=binary, offset=start, strides=(stride,))
+    return np.maximum(raw / scale, -1.0)
 
 
 fold = cape_fold()
@@ -254,4 +267,6 @@ open(OUT, 'wb').write(struct.pack('<III', 0x46546C67, 2, 20 + len(text) + len(re
                       + struct.pack('<II', len(text), 0x4E4F534A) + text + rest)
 for step in [] if os.environ.get('CLOAK_RAW') else (['quantize'], ['prune']):
     subprocess.run(f'npx --yes @gltf-transform/cli@4 {step[0]} "{OUT}" "{OUT}" ' + ' '.join(step[1:]), shell=True, check=True)
+if not os.environ.get('CLOAK_RAW'):
+    finish_glb(OUT, animated=False)
 print('WROTE', OUT, os.path.getsize(OUT), 'bytes')

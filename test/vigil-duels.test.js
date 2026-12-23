@@ -504,7 +504,7 @@ test('the rooted guardian waits through its complete wake with no strikes or ins
 
 const loadGuardian = async () => {
   const file = await readFile(new URL('../public/guardian.glb', import.meta.url));
-  return new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
 };
 
 test('the guardian begins in its rig’s actual Kneel pose and each warning has its own outline', async () => {

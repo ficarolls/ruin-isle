@@ -78,7 +78,7 @@ export const sacrifice = {
     Object.assign(story.pupil, { x: -4.2, z: edge.z - 9, y: 0, fx: 0, fz: 1, cloak: false, shard: false });
     // The King, alive in both ends, comes down the stair behind them, looming.
     const king = run.enemies.find(e => e.type === 'shadow'), from = SACRIFICE.king.from;
-    if (king) Object.assign(king, { x: 0, z: from, px: 0, pz: from, fx: 0, fz: 1, state: 'loom', stateTick: 0, stateTicks: 1e6, move: king.move ?? 'rake' });
+    if (king) Object.assign(king, { x: 0, z: from, px: 0, pz: from, fx: 0, fz: 1, state: 'loom', stateTick: 0, stateTicks: 1e6, move: king.move ?? 'rake', leashed: false });
   },
   tick(run) {
     const p = run.story.pupil, s = run.story.sacrifice, t = run.stepTick, S = SACRIFICE;
