@@ -30,14 +30,15 @@ float liveAt(vec2 p) {
 }
 float waveFront(vec2 p) {
   float f = 0.;
-  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.w > 0.) { float d = (length(p - c.xy) - c.z + 3.) / 2.2; f = max(f, exp(-d * d) * c.w); } }
+  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.w > 0.) { float d = (length(p - c.xy) - c.z + 2.) / 1.3; f = max(f, exp(-d * d) * min(1., c.w * 2.)); } }
   return f;
 }
 vec3 ashen(vec3 c, vec3 at) {
   if (uAsh.x <= 0.) return c;
   float lum = dot(c, vec3(.30, .55, .15));
   // Pale and a little cold: most of the colour gone, a breath of violet in it, lifted a little, never black.
-  vec3 ash = mix(vec3(lum), c, .22) * vec3(.92, .93, 1.04) * .96 + vec3(.012, .012, .024);
+  // Never brighter than the living colour beside it: under a bright sun the unlit land stays grey-lilac, not white.
+  vec3 ash = mix(vec3(lum), c, .22) * vec3(.88, .88, 1.02) * .86 + vec3(.012, .012, .026);
   return mix(c, ash, uAsh.x * (1. - liveAt(at.xz)));
 }
 `;
@@ -162,7 +163,7 @@ float ao = 1.; vec3 glow = vec3(0.);
 ao = mix(.30, 1., vStone.r);
 #endif
 ${albedo}
-${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); glow += waveFront(vAt.xz) * vec3(2.4, 1.55, .55) * smoothstep(-1., 1.5, n.y);' : ''}`)
+${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); glow += waveFront(vAt.xz) * vec3(3.2, 2.0, .6) * smoothstep(-1., 1.5, n.y);' : ''}`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
 vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + glow;
 ${after}

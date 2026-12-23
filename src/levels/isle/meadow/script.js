@@ -244,8 +244,28 @@ function update(run, events) {
   bowlSteps(run, events);
 }
 
-// Flick's words at the bowl (story.md, scene 3) take their time; then he jumps in, two seconds of silence, fire.
-const BOWL_WORDS = 7 * 60, BOWL_HUSH = 2 * 60;
+// Flick's words at the bowl (story.md, scene 3) take their time; then the film of the first fire, 16 s, which the
+// rules time (the picture follows): his leap, a breath of silence, the flame, the column, the sun freeing itself from
+// the sea, the ring of colour, the first span of the bridge, back behind Tavi. Holding strike or power skips it.
+const BOWL_WORDS = 7 * 60;
+export const FILM = {
+  long: 16 * 60, leap: 0, flame: 2 * 60, column: Math.round(2.8 * 60), sun: Math.round(3.5 * 60),
+  wave: 7 * 60, north: 12 * 60, bridge: Math.round(12.5 * 60), back: 15 * 60, skip: 60
+};
+const FILM_EVENTS = [['leap', 'leap'], ['flame', 'flame'], ['column', 'column'], ['sun', 'sun'], ['wave', 'wave'], ['bridge', 'bridge']];
+/** Where Tavi stands for the film: in front of the bowl, facing the sun on the sea's edge. */
+// The bowl stands at his left, a step ahead: (right of the sun's way) .61, -.79; the way itself -.79, -.61.
+export const FILM_SPOT = { x: BOWL.x + .61 * 2.4 + .79 * 1.1, z: BOWL.z - .79 * 2.4 + .61 * 1.1 };
+
+/** One beat of the film: what happens at tick `t` of it. */
+function filmBeat(run, t, events) {
+  for (const [name, beat] of FILM_EVENTS) if (FILM[beat] === t) {
+    events.push({ type: 'film', beat: name, part: 'meadow' });
+    // The fire takes as the column goes up: the story controller lights it (src/story.js).
+    if (name === 'column') events.push({ type: 'light', part: 'meadow' }, { type: 'bowl', state: 'lit', ...BOWL });
+  }
+}
+
 /** The bowl on the crag: with the Watcher awake, the power button by it begins the first fire. */
 function bowlSteps(run, events) {
   const story = run.story, { hero } = run;
@@ -257,13 +277,28 @@ function bowlSteps(run, events) {
     story.bowlTick = 0;
     events.push({ type: 'bowl', state: 'words', ...BOWL }, { type: 'say', line: 'bowlOut', always: true });
   } else if (story.bowl === 'words' && ++story.bowlTick >= BOWL_WORDS) {
-    story.bowl = 'hush';
-    story.bowlTick = 0;
-    events.push({ type: 'bowl', state: 'jump', ...BOWL });
-  } else if (story.bowl === 'hush' && ++story.bowlTick >= BOWL_HUSH) {
-    story.bowl = 'lit';
-    // The story controller lights it (src/story.js): the spear's power is Tavi's, memory 1 is owed, the save is made.
-    events.push({ type: 'light', part: 'meadow' }, { type: 'bowl', state: 'lit', ...BOWL });
+    story.bowl = 'film';
+    story.film = 0;
+    story.skipHeld = 0;
+    // Tavi stands still in front of the bowl, safe, looking at the sun; the film begins.
+    const y = BOWL.y;
+    Object.assign(hero, { x: FILM_SPOT.x, z: FILM_SPOT.z, px: FILM_SPOT.x, pz: FILM_SPOT.z, y, py: y, fx: -.79, fz: -.61, state: 'move', stateTick: 0 });
+    // Flick goes into the fire: no word of his over the film (`run.film` keeps the story silent, story.js).
+    run.film = 'sunrise';
+    events.push({ type: 'scene', name: 'sunrise', on: true }, { type: 'bowl', state: 'jump', ...BOWL });
+    filmBeat(run, 0, events);
+  } else if (story.bowl === 'film') {
+    // Safe and still for its length: no foe, no fall, no hurt; held strike or power for a second skips to its end.
+    Object.assign(hero, { x: FILM_SPOT.x, z: FILM_SPOT.z, px: FILM_SPOT.x, pz: FILM_SPOT.z, vx: 0, vz: 0, fx: -.79, fz: -.61 });
+    story.skipHeld = run.buttons?.powerHeld || run.buttons?.strike ? story.skipHeld + 1 : 0;
+    const to = story.skipHeld >= FILM.skip ? FILM.long : story.film + 1, skipped = to - story.film > 1;
+    for (let t = story.film + 1; t <= to; t++) filmBeat(run, t, events);
+    story.film = to;
+    if (story.film >= FILM.long) {
+      story.bowl = 'lit';
+      run.film = null;
+      events.push({ type: 'scene', name: 'sunrise', on: false, skipped });
+    }
   }
   // After the memory, at the crag's edge with the wind: Flick says jump.
   if (story.bowl === 'lit' && !story.jumpTold && !run.tale?.memory && at) {
@@ -271,7 +306,6 @@ function bowlSteps(run, events) {
     events.push({ type: 'say', line: 'jump', always: true });
   }
 }
-
 
 function nearestMirror(run, shape) {
   const reach = { ...shape, r: shape.r + .35 };

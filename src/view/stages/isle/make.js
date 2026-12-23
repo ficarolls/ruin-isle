@@ -86,7 +86,8 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   // The isle's sky follows its fires (hours); the yard keeps its one light.
   const mood = hours ? hours[0] : yardMood;
   const group = new THREE.Group();
-  const sky = makeSky(renderer, mood, kit.phone), sea = makeSea();
+  // The clouds are painted once, in the morning's colours; each hour tints them (the first hour dark and violet).
+  const sky = makeSky(renderer, hours ? { ...mood, clouds: hours[1].clouds, sun: hours[1].sun } : mood, kit.phone), sea = makeSea();
   // The meadow's sea is a ring whose triangles all meet at one point: seen straight along the line through that point,
   // a software rasteriser (SwiftShader) draws the meeting as a 1 px seam over everything. The isle's sea is a plain grid.
   sea.geometry.dispose();
@@ -238,7 +239,15 @@ void main() {
     name: isle.name, group, mood, camera, views, reach: 34, sea: SEA,
     // The isle's first hour has the sun on the sea's edge: its light grazes every slope.
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
-    ...(hours ? { moodOf: run => hours[Math.min(hours.length - 1, run.lit?.length ?? 0)] } : {}),
+    ...(hours ? {
+      // The hour by the fires lit; a part's film may hold the old one a moment (the sun rises at its own beat).
+      moodOf: run => hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))],
+      moodBlend: 5.5
+    } : {}),
+    /** The parts' own shots of their films (view.js calls this each frame). */
+    shot(run, rig, at, real, calm) {
+      for (const view of parts) view.shot?.(run, rig, at, real, calm, shown?.part === view.name ? shown.own : null);
+    },
     ground(x, z) {
       const s = lastRun ? support(lastRun, x, z, lastHeroY + .6) : isle.floor(x, z, lastHeroY + .6, null);
       return s ? s.y : null;
@@ -264,7 +273,8 @@ void main() {
     event(e, run, calm) {
       wind.event(e); toys.event(e, run);
       // A fire just lit: its wave starts from the fire.
-      if (e.type === 'light' && fired.some(view => view.name === e.part)) grown.set(e.part, 0);
+      // A fire just lit: its wave starts from the fire, after the view's own delay (the meadow's film waits 4.2 s).
+      if (e.type === 'light' && fired.some(view => view.name === e.part)) grown.set(e.part, -(byName[e.part].fire.delay ?? 0));
       for (const o of own) o.event?.(e, run, calm);
       if (shown?.own) byName[shown.part].event?.(shown.own, e, run, calm);
     },

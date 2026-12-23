@@ -26,18 +26,24 @@ const stuck = {
   airDensity: [.0058, 2.1, .78, 1], airHeight: [.6, 0, 70, 0], airRay: [.02, .55, .02, 0],
   clouds: {
     hot: [.50, .50, .66], hotSun: [1.15, .68, .50], mid: [.25, .25, .42], midSun: [.50, .36, .46],
-    dark: [.08, .08, .19], darkSun: [.22, .17, .28], cover: [.76, .66, .58], tint: [.95, .95, 1.05], blend: [.06, .22, .16, .03]
+    dark: [.08, .08, .19], darkSun: [.22, .17, .28], cover: [.76, .66, .58], tint: [.40, .38, .56], blend: [.06, .22, .16, .03]
   },
   sea: { deep: [.02, .045, .10], shoal: [.08, .15, .22], clear: [.22, .27, .36], glint: [1.6, .85, .55], foam: [.70, .72, .82] },
   moteColor: [1.2, .8, .7], stormColor: [.42, .36, 1.0]
 };
 
-// One fire: the sun has risen. A clear, young morning over a living island.
+// One fire: the sun has risen. A clear, young morning over a living island: blue sky, low gold light, crisp air,
+// the far land in light blue.
 const morning = {
   ...meadow,
-  sun: [-.70, .34, -.62],
-  // The air clears with the sun: the whole isle is seen for the first time.
-  airDensity: [.0036, 1.7, .72, 1]
+  sun: [-.72, .30, -.62],
+  sunlight: [1.55, 1.18, .80], skylight: [.40, .52, .74], bounce: [.36, .34, .30], side: [.5, .4, .76],
+  horizonAway: [.50, .64, .86], horizonSun: [1.2, .9, .6], horizonCurve: [.6, 1, 3],
+  middleAway: [.36, .55, .84], middleSun: [.62, .70, .82], skyTop: [.12, .30, .62], skyHeights: [0, .2, .1, .8],
+  haloColor: [1, .72, .40], halo: [14, .07, 160, .4], discColor: [3.4, 2.7, 1.8], disc: [.99945, .9997],
+  airDensity: [.0014, 1.7, .5, 1], airHeight: [.5, 0, 70, 0],
+  clouds: { ...meadow.clouds, hot: [1.1, 1.02, .96], hotSun: [1.6, 1.32, 1.0], mid: [.78, .80, .88], dark: [.52, .56, .70], tint: [1, 1, 1] },
+  sea: { deep: [.02, .16, .26], shoal: [.10, .50, .52], clear: [.45, .70, .62], glint: [2.0, 1.6, 1.0], foam: [1.1, 1.08, 1.05] }
 };
 
 export const HOURS = [stuck, morning, morning, morning, morning, morning];

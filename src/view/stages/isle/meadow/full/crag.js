@@ -211,26 +211,42 @@ export function makeBowl(stoneMaterial, kit) {
   step.receiveShadow = true;
   group.add(step, bowl);
   const fireUniforms = { uTime: kit.shared.uTime, uLit: { value: 0 } };
-  const fire = new THREE.Mesh(new THREE.ConeGeometry(1.5, 6, 18, 8, true).translate(0, 4.2, 0), new THREE.ShaderMaterial({
+  // The fire: broad ribbons that turn upwards round each other, orange at their edges and tips, gold inside, white
+  // only in a small heart at the root; one sees through them. Exposure low enough that it keeps its colour.
+  const ribbons = [];
+  for (let i = 0; i < 6; i++) {
+    const g = new THREE.PlaneGeometry(1.7, 5.2, 1, 20).translate(0, 2.6 + 1.1, 0).rotateY(i / 6 * Math.PI);
+    const seed = new Float32Array(g.attributes.position.count).fill(i);
+    g.setAttribute('aRibbon', new THREE.BufferAttribute(seed, 1));
+    ribbons.push(g);
+  }
+  const fire = new THREE.Mesh(mergeGeometries(ribbons), new THREE.ShaderMaterial({
     uniforms: fireUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-uniform float uTime, uLit; varying vec2 vUv; varying float vUp;
+uniform float uTime, uLit; attribute float aRibbon; varying vec2 vUv; varying float vUp; varying float vSeed;
 void main() {
-  vUv = uv; vec3 p = position; vUp = (p.y - 1.2) / 6.;
-  // Tongues that twist and lick upwards; the column grows as the fire takes.
-  float a = atan(p.z, p.x), sway = sin(uTime * 3.1 + vUp * 7. + a * 2.) * .35 * vUp;
-  p.xz *= 1. + .25 * sin(a * 5. + uTime * 4. - vUp * 9.) * vUp;
-  p.x += sway; p.y = 1.2 + (p.y - 1.2) * uLit;
+  vUv = uv; vSeed = aRibbon; vec3 p = position; vUp = uv.y;
+  // Each ribbon twists as it rises and leans with its own sway; the whole grows with the fire.
+  float turn = vUp * (2.2 + .4 * sin(aRibbon * 2.1)) + uTime * (.9 + .15 * aRibbon);
+  float c = cos(turn), s = sin(turn);
+  p.xz = mat2(c, -s, s, c) * p.xz * (1. - .55 * vUp);
+  p.x += sin(uTime * 2.3 + aRibbon * 1.7 + vUp * 4.) * .35 * vUp;
+  p.y = 1.1 + (p.y - 1.1) * uLit * (.8 + .25 * sin(uTime * 3.7 + aRibbon));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`
-uniform float uTime, uLit; varying vec2 vUv; varying float vUp;
+uniform float uTime, uLit; varying vec2 vUv; varying float vUp; varying float vSeed;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  // Tongues, not a cone: bright licks that come and go up the column, gold at the root, orange-gold at the tips.
-  float lick = smoothstep(.35, .9, .5 + .5 * sin(vUv.x * 31.4 + uTime * 5. - vUp * 13.) * sin(vUv.x * 12.6 - uTime * 3.3 + vUp * 5.));
-  float body = (1. - smoothstep(.05, .95, vUp)) * (.25 + .75 * lick) * (1. - smoothstep(.55, 1., vUp) * (1. - lick));
-  vec3 c = mix(vec3(1.5, 1.05, .4), vec3(1.2, .5, .12), vUp);
-  gl_FragColor = vec4(c * body * uLit * .7, 1.);
+  float across = abs(vUv.x - .5) * 2.;
+  // A tongue: thick at its middle, frayed at its edges by noise that runs upwards, thinning to a point at the top.
+  float fray = n(vec2(vUv.x * 4. + vSeed * 3., vUp * 6. - uTime * 2.6)) * .55 + n(vec2(vUv.x * 9., vUp * 13. - uTime * 4.1)) * .45;
+  float tongue = smoothstep(1., .25, across + vUp * .7 - fray * .45) * (1. - smoothstep(.55, 1., vUp));
+  vec3 gold = vec3(1.05, .62, .16), orange = vec3(.95, .32, .06), heart = vec3(1.25, 1.1, .8);
+  vec3 c = mix(gold, orange, smoothstep(.2, .9, across + vUp * .6));
+  c = mix(c, heart, smoothstep(.35, 0., vUp) * smoothstep(.5, 0., across) * .8);
+  gl_FragColor = vec4(c * tongue * uLit * .32, 1.);
 }`
   }));
   fire.renderOrder = 3;

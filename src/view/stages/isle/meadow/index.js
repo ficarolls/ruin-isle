@@ -2,6 +2,8 @@
 import { meadowField } from './plain.js';
 import { buildMeadow } from './full/index.js';
 import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
+import { FILM } from '../../../../levels/isle/meadow/script.js';
+import { filmToRig } from './film.js';
 
 export const meadowView = {
   name: 'meadow',
@@ -9,7 +11,11 @@ export const meadowView = {
   // Its foes at most at once: the second wave and the sleeping blots, the Watcher.
   foes: { blot: 5, slasher: 2, tusk: 1, watcher: 1 },
   // Its fire, and how far its colour wave runs: to its farthest point, the cove in the south.
-  fire: { x: BOWL.x, z: BOWL.z, reach: 165 },
+  // The ring of colour leaves the bowl at 7 s of the film, 4.2 s after the fire takes.
+  fire: { x: BOWL.x, z: BOWL.z, reach: 165, delay: (FILM.wave - FILM.column) / 60 },
+  /** The sun stays on the sea's edge until its beat in the film. */
+  holdsHour: run => run.part === 'meadow' && run.story?.bowl === 'film' && run.story.film < FILM.sun,
+  shot: (run, rig, at, real, calm) => filmToRig(run, rig, calm),
   // Its full picture: the old meadow's drawing on the new land, built in slices; its own group under the stage's.
   async load(kit, files, breathe) {
     const full = await buildMeadow(kit, files, breathe);

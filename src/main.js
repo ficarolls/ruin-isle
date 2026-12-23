@@ -59,7 +59,7 @@ const testing = ['level', 'step', 'seed', 'lab'].some(key => params.has(key));
 const isleTrial = params.get('level') === 'isle' && !labPage;
 let save, settings, flow, run, view, loadedStage = null, loadedRun = null, loading = false, loadId = 0;
 let viewReady;
-let opened = 0, waterAt = null, pile = 0, device = '', lessons = false;
+let opened = 0, waterAt = null, pile = 0, device = '', lessons = false, placeFilm = false;
 let taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
 let scene = null, bossSeen = 1, lockWanted = false, padInput = false;
 // The first press starts the audio, which costs one long frame: until then the opening is a still picture.
@@ -216,7 +216,7 @@ function help() {
   const onIsle = isIsle(run?.level);
   screens.showDevice(device, onIsle);
   // The isle's own lessons first, then the old ones (the roll again after two blows in a row) in the isle's words.
-  screens.hint(onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }));
+  screens.hint(placeFilm ? null : onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }));
   if (device === 'pad') padInput = true;
   // A pad press does not unlock audio everywhere: say what does.
   screens.soundHint(padInput && sound.state === 'waiting');
@@ -502,6 +502,8 @@ function happen(events) {
     view.event(e, run, motion.matches);
     sound.event(e, ear);
     switch (e.type) {
+      // A part's own film (the meadow's first fire): bars, no HUD, no lesson while it runs.
+      case 'scene': placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); break;
       case 'swing': taught.strike++; break;
       case 'dash': taught.dash++; break;
       case 'jump': taught.jump++; break;

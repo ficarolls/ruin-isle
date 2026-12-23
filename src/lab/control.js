@@ -228,7 +228,7 @@ export function createLab(game) {
         // On the crag's top by the cold bowl, the Watcher awake: the fire takes on the next tick (Flick's words done).
         const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
         place(run, { at: { x: bowl.x, z: bowl.z }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
-        Object.assign(run.story, { bowl: 'hush', bowlTick: 1e6 });
+        Object.assign(run.story, { bowl: 'words', bowlTick: 1e6 });
         // Flick is found: the shore's scene is behind (story.js `found`), so the bowl takes his fire.
         if (run.tale) run.tale.phase = 'isle';
         run.stepName = 'free';

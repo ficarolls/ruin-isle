@@ -96,9 +96,10 @@ export async function makeWorldTexture(breathe) {
 export const MEADOW = /* glsl */`
 vec3 meadow(vec2 p) {
   float a = vnoise(p * .055 + 3.), b = vnoise(p * .17 - 8.), c = vnoise(p * .62);
-  vec3 col = mix(vec3(.130, .235, .050), vec3(.250, .330, .055), smoothstep(.25, .75, a));
-  col = mix(col, vec3(.065, .185, .085), smoothstep(.52, .86, b) * .75);
-  col = mix(col, vec3(.46, .38, .085), smoothstep(.60, .92, a * .6 + b * .25 + c * .25) * .7);
+  // Fresh green, cool in its hollows; little of the old meadow's straw.
+  vec3 col = mix(vec3(.105, .245, .060), vec3(.200, .340, .075), smoothstep(.25, .75, a));
+  col = mix(col, vec3(.055, .200, .095), smoothstep(.52, .86, b) * .75);
+  col = mix(col, vec3(.34, .36, .09), smoothstep(.68, .95, a * .6 + b * .25 + c * .25) * .45);
   return col;
 }
 `;

@@ -616,6 +616,8 @@ export const SOUNDS = {
   say: null, // A line to speak: the page's talk plays its voice (app/talk.js), not the events' sounds.
   save: null, // The story's mark that a lasting thing changed (story.js): the game saves, nothing sounds.
   wallFalls: fixed('guardianShift', 3),
+  // The film of the first fire: its beats sound from the music's side (score); the events themselves are quiet.
+  film: null, scene: null,
   bowl: sound(e => e.state === 'words' ? noSound : e.state === 'lit' ? 'guardianWake' : 'guardianShift', 3),
   pushed: null, // A lift's push against a wall is felt in the picture.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),

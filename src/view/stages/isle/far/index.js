@@ -2,6 +2,7 @@
 // peak also carries what the sky of the whole hour turns round: the storm, the bitten moon, a thread of smoke.
 import * as THREE from 'three';
 import { forest, cave, shore, summit } from '../../../../levels/isle/far/index.js';
+import { FILM } from '../../../../levels/isle/meadow/script.js';
 import { crystalsOf, giantTree, holedMountain, templePeak, templeWindows, wrecks } from './models.js';
 
 const mid = b => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
@@ -148,9 +149,13 @@ void main() {
         storm.uniforms.uCalm.value = run.tale?.over ? 1 : 0;
         // A span for each fire: it rises out of the clouds over 8 s, the sky's own time to turn.
         const lit = run.lit?.length ?? 0;
+        // The meadow's film builds its span at its own beat, out of the clouds.
+        const waiting = run.part === 'meadow' && run.story?.bowl === 'film' && run.story.film < FILM.bridge;
+        // The storm draws back to the temple as the fires are lit.
+        storm.storm.scale.setScalar(1 - .16 * Math.min(4, lit));
         bridge.forEach((b, i) => {
-          const want = i < lit ? 1 : 0;
-          b.grown = Math.max(0, Math.min(1, b.grown + Math.sign(want - b.grown) * (frameDt ?? .016) / 8));
+          const want = i < lit - (waiting ? 1 : 0) ? 1 : 0;
+          b.grown = Math.max(0, Math.min(1, b.grown + Math.sign(want - b.grown) * (frameDt ?? .016) / 2.5));
           b.span.visible = b.grown > .001;
           b.span.scale.set(1, b.grown, 1);
         });

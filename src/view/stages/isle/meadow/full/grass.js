@@ -304,6 +304,8 @@ void main() {
   // Sun shining through the upper blade, and silver backs where a gust lays the field over.
   c += tint * (uSunlight * vec3(2.3 / 1.42, 1.75 / 1.06, .45 / .68)) * through * shade * tip * 1.25;
   c += (uSunlight * vec3(.95 / 1.42, .78 / 1.06, .40 / .68)) * vShine * smoothstep(.45, 1., vT) * (.10 + .16 * shade) * (.45 + .55 * through);
+  // The ring of colour runs through the blades as a thin gold edge.
+  c += vec3(2.4, 1.5, .45) * waveFront(vAt.xz) * mix(.4, 1., vT);
   gl_FragColor = vec4(air(c, vAt), 1.);
 }`;
 
