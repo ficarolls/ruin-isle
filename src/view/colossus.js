@@ -14,6 +14,8 @@ const progress = (a, b, t) => smoothstep(a, b, t);
 const turn = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 const MANTLE = 5, LEFT_ARM = new Set([7, 8, 9]);
 export const WAKE_SWAP = 168;
+const MAP_FADE = .6;
+const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
 
 export const guardianLight = {
   head: 'uniform vec4 uGuardian, uBrow; uniform float uGold, uHiddenPiece;\n',
@@ -27,7 +29,7 @@ diffuseColor.rgb *= mix(1., .58, smoothstep(1., 2., uGuardian.w));
   maps: /* glsl */`
 #ifdef USE_NORMALMAP
 n = normalize(mix(normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz), n, .45));
-ao *= .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r;
+ao *= mix(1., .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r, uMapWeight);
 #endif
 `
 };
@@ -57,18 +59,14 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   pose(stand);
   group.updateMatrixWorld(true);
   const body = model.getObjectByName('guardian_body');
-  const normal = body.material.normalMap, occlusion = body.material.map;
-  if (normal) { normal.flipY = false; normal.colorSpace = THREE.NoColorSpace; }
-  if (occlusion) { occlusion.flipY = false; occlusion.colorSpace = THREE.NoColorSpace; }
+  const mapUniforms = { uOcclusion: { value: null }, uMapWeight: { value: 0 } };
   const uniforms = {
     uBrow: { value: new THREE.Vector4() }, uGuardian: { value: new THREE.Vector4() },
-    uGold: { value: 0 }, uHiddenPiece: { value: -1 }, ...(occlusion && normal ? { uOcclusion: { value: occlusion } } : {})
+    uGold: { value: 0 }, uHiddenPiece: { value: -1 }, ...mapUniforms
   };
-  const mapCode = occlusion && normal ? guardianLight.maps : '';
-  const materialCode = { head: guardianLight.head + (mapCode ? 'uniform sampler2D uOcclusion;\n' : ''),
-    albedo: guardianLight.albedo + mapCode, uniforms };
+  const materialCode = { head: guardianLight.head + mapHead,
+    albedo: guardianLight.albedo + guardianLight.maps, uniforms };
   const skin = guardian.skin?.(uniforms, materialCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian', ...materialCode });
-  if (normal) { skin.normalMap = normal; skin.normalScale.set(1, -1); }
   body.material = skin;
   body.castShadow = true; body.receiveShadow = false; body.frustumCulled = false;
   body.geometry = body.geometry.clone();
@@ -298,11 +296,9 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       Array.from({ length: g.attributes.position.count }, () => [1, .22, 0, 1]).flat(), 4));
   }
   stoneColors(rockGeometry);
-  const rockShading = { head: mapCode ? 'uniform sampler2D uOcclusion;\n' : '', albedo: mapCode, uniforms: occlusion && normal ? { uOcclusion: { value: occlusion } } : {} };
+  const rockShading = { head: mapHead, albedo: guardianLight.maps, uniforms: mapUniforms };
   const rockMaterial = guardian.skin?.(rockShading.uniforms, rockShading) ??
     stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-block', ...rockShading });
-  if (normal) { rockMaterial.normalMap = normal; rockMaterial.normalScale.set(1, -1); }
-  if (occlusion) rockMaterial.map = occlusion;
   const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, 2);
   rocks.name = 'Guardian blocks'; rocks.count = 0; rocks.frustumCulled = false;
   function fallenMesh(name, accepts) {
@@ -574,21 +570,37 @@ void main() {
       }
     }
   }
-  let mapsRequested = false, disposed = false;
+  let mapsRequested = false, disposed = false, mapAge = 0;
   return {
     group, world, bones, materials: [skin], uniforms, reset,
-    // Called only after the initial visible picture. The in-file maps remain until each replacement is ready.
+    // Called only after the initial visible picture. The wake can play in plain stone if the line is slow.
     async upgradeMaps(load = path => new THREE.TextureLoader().loadAsync(path)) {
-      if (guardian.phone || mapsRequested || !normal || !occlusion) return;
+      if (mapsRequested || disposed) return;
       mapsRequested = true;
-      const [n, o] = await Promise.all(['normal', 'occlusion'].map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
-      for (const map of [n, o]) if (map) {
-        if (disposed) { map.dispose(); continue; }
-        map.flipY = false; map.colorSpace = THREE.NoColorSpace; map.needsUpdate = true;
+      const normal = guardian.phone ? 'normal-512' : 'normal', occlusion = guardian.phone ? 'occlusion-256' : 'occlusion';
+      const [n, o] = await Promise.all([normal, occlusion].map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
+      if (disposed || !n || !o) {
+        n?.dispose(); o?.dispose();
+        return;
       }
-      if (disposed) return;
-      if (n) { skin.normalMap = rockMaterial.normalMap = n; }
-      if (o) { uniforms.uOcclusion.value = rockShading.uniforms.uOcclusion.value = rockMaterial.map = o; }
+      for (const map of [n, o]) {
+        map.flipY = false; map.colorSpace = THREE.NoColorSpace;
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.needsUpdate = true;
+      }
+      mapUniforms.uOcclusion.value = o;
+      for (const material of [skin, rockMaterial]) {
+        material.normalMap = n;
+        material.normalScale.set(0, 0);
+        material.needsUpdate = true;
+      }
+    },
+    updateMaps(real) {
+      if (!skin.normalMap || mapAge >= MAP_FADE) return;
+      mapAge = Math.min(MAP_FADE, mapAge + real);
+      const weight = smoothstep(0, MAP_FADE, mapAge);
+      mapUniforms.uMapWeight.value = weight;
+      for (const material of [skin, rockMaterial]) material.normalScale.set(weight, -weight);
     },
     dispose() { disposed = true; },
     event(ev, run) {

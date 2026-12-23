@@ -477,13 +477,16 @@ const loadGuardian = () => loadRig('guardian');
 
 test('the thrown stone uses mapped and lit stone from the real guardian material', async () => {
   const source = await loadGuardian();
-  const original = source.scene.getObjectByName('guardian_body').material;
-  // loadRig strips images in Node; supply the same two texture slots as the actual GLB.
-  original.map = new THREE.Texture();
-  original.normalMap = new THREE.Texture();
   const view = makeColossus(source), block = view.world.getObjectByName('Guardian blocks');
-  assert.equal(block.material.map, original.map);
-  assert.equal(block.material.normalMap, original.normalMap);
+  const normal = new THREE.Texture(), occlusion = new THREE.Texture();
+  assert.equal(block.material.normalMap, null);
+  await view.upgradeMaps(async path => path.includes('normal') ? normal : occlusion);
+  assert.equal(block.material.normalMap, view.materials[0].normalMap);
+  assert.equal(block.material.normalMap, normal);
+  assert.equal(block.material.userData.uniforms.uOcclusion.value, occlusion);
+  view.updateMaps(.3);
+  assert.deepEqual(block.material.normalScale.toArray(), view.materials[0].normalScale.toArray());
+  assert.equal(block.material.userData.uniforms.uMapWeight.value, .5);
   assert.ok(block.material.isMeshLambertMaterial);
   assert.ok(block.geometry.attributes.color && block.geometry.attributes.uv);
   assert.ok(block.material.userData.uniforms.uTint.value.r > .5);
@@ -677,20 +680,41 @@ test('the caught-fist shot holds the kneeling Keeper and the falling hand above 
   }
 });
 
-test('desktop detail maps load on request, once; the phone retains its in-file maps', async () => {
-  const source = await loadGuardian(), material = source.scene.getObjectByName('guardian_body').material;
-  material.map = new THREE.Texture(); material.normalMap = new THREE.Texture();
-  const desktop = makeColossus(source, { ...GUARDIAN, phone: false }), phone = makeColossus(source, { ...GUARDIAN, phone: true });
-  const calls = [], textures = [];
-  const load = async path => { calls.push(path); const map = new THREE.Texture(); textures.push(map); return map; };
-  assert.equal(calls.length, 0);
-  await phone.upgradeMaps(load); assert.equal(calls.length, 0);
-  await desktop.upgradeMaps(load); await desktop.upgradeMaps(load);
-  assert.deepEqual(calls, ['./colossus-normal.jpg', './colossus-occlusion.jpg']);
-  assert.equal(desktop.materials[0].normalMap, textures[0]);
-  assert.equal(desktop.uniforms.uOcclusion.value, textures[1]);
-  assert.equal(phone.materials[0].normalMap, material.normalMap);
-  for (const texture of textures) { assert.equal(texture.flipY, false); assert.equal(texture.colorSpace, THREE.NoColorSpace); }
+test('each device loads its colossus maps once on request and fades them in from plain stone', async () => {
+  const source = await loadGuardian();
+  for (const phone of [false, true]) {
+    const view = makeColossus(source, { ...GUARDIAN, phone }), skin = view.materials[0];
+    const calls = [], textures = [];
+    let arrive;
+    const slow = new Promise(resolve => { arrive = resolve; });
+    const load = async path => {
+      calls.push(path);
+      const map = new THREE.Texture(); textures.push(map);
+      await slow;
+      return map;
+    };
+    assert.equal(calls.length, 0);
+    const ready = view.upgradeMaps(load);
+    await view.upgradeMaps(load);
+    assert.deepEqual(calls, phone ? ['./colossus-normal-512.jpg', './colossus-occlusion-256.jpg'] : ['./colossus-normal.jpg', './colossus-occlusion.jpg']);
+    view.updateMaps(.6); // The wake may have started while the maps are still on the wire.
+    assert.equal(skin.normalMap, null);
+    assert.equal(view.uniforms.uMapWeight.value, 0);
+    arrive();
+    await ready;
+    assert.equal(skin.normalMap, textures[0]);
+    assert.equal(view.uniforms.uOcclusion.value, textures[1]);
+    assert.deepEqual(skin.normalScale.toArray(), [0, 0]);
+    assert.equal(view.uniforms.uMapWeight.value, 0);
+    view.updateMaps(.3);
+    assert.deepEqual(skin.normalScale.toArray(), [.5, -.5]);
+    assert.equal(view.uniforms.uMapWeight.value, .5);
+    view.reset(); // A retry does not request or fade the textures again.
+    view.updateMaps(.3);
+    assert.deepEqual(skin.normalScale.toArray(), [1, -1]);
+    assert.equal(view.uniforms.uMapWeight.value, 1);
+    for (const texture of textures) { assert.equal(texture.flipY, false); assert.equal(texture.colorSpace, THREE.NoColorSpace); }
+  }
 });
 
 test('all seven guardian wind-ups have distinct stone silhouettes', async () => {

@@ -96,6 +96,9 @@ compressed alone, then `ship` lays the base's still copies in as their own Mesho
   $X jpeg b.glb c.glb --quality 50 --pattern "colossus_*"
   $X meshopt --level high c.glb m.glb
   blender -b --factory-startup --python-exit-code 1 -P tools/guardian_pieces.py -- ship m.glb <base public/guardian.glb> public/guardian.glb
+  uv run --no-project python -I tools/glb_unmap.py public/guardian.glb public/guardian.glb public
+The last step extracts the 512/256 phone JPEGs to public/colossus-normal-512.jpg and public/colossus-occlusion-256.jpg,
+then removes both images from the GLB without re-encoding any geometry. All colossus maps load after the first picture.
 The full maps for a later load (the computer, after the first picture): the colossus' own colossus_normal (1024) and
 colossus_occlusion (512) at JPEG 80, their bytes as public/colossus-normal.jpg and public/colossus-occlusion.jpg
 (glTF image order: flipY false, like the still maps):

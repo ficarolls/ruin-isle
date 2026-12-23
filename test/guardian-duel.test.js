@@ -379,6 +379,21 @@ test('the vigil charges its shared life from hurt events in the script alone', (
   assert.equal(run.stats.hitsTaken, 0);
 });
 
+test('the first caught fist has both voices, the second only the Keeper and later catches are silent', () => {
+  const { run, e } = duel();
+  const spoken = events => events.filter(ev => ev.type === 'say').map(ev => [e.stateTick, ev.line]);
+  for (const expected of [[[0, 'getup'], [96, 'notyet']], [[96, 'notyet']], [], []]) {
+    run.story.life = .01;
+    const events = [{ type: 'hurt', by: 'colossus', harm: 'crush' }];
+    LEVELS.vigil.update(run, events);
+    assert.equal(e.state, 'caught');
+    const lines = spoken(events);
+    for (let i = 0; i < run.tuning.colossus.caught; i++) lines.push(...spoken(step(run)));
+    assert.equal(e.state, 'move');
+    assert.deepEqual(lines, expected);
+  }
+});
+
 test('kneeling wins on the same tick; the last position and facing survive the finish', () => {
   const { run, e } = duel();
   Object.assign(e, { x: -5, z: 6, fx: 0, fz: 1, hp: 1 });

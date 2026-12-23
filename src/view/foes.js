@@ -490,12 +490,15 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : ground(x, z) ?? f.group.position.y, z);
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
+        f.updateMaps?.(real);
         f.update(e, dt, e.stateTick + mix, run, camera);
         if (e.type === 'shadow' || e.type === 'colossus') { flashOf(f, e, real); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);
         f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
         flashOf(f, e, real);
       }
+      // The guardian's maps can finish fading while he is still offstage.
+      for (const f of spare.colossus ?? []) f.updateMaps(real);
     }
   };
 }

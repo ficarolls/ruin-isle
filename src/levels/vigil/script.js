@@ -27,7 +27,7 @@ function fresh(step) {
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null, shed: false, armLost: false,
-      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, defeated: false },
+      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, defeated: false },
     lossAt: null, wakeAt: null,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
@@ -160,6 +160,7 @@ function caughtGuardian(run, enemy, events) {
   cancel(run, enemy, events);
   const path = colossus.catchPath(run, enemy), { x, z } = path.keeper, y = ground.height(x, z);
   guardian.caught = { ...path, at: run.tick };
+  guardian.catches++;
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false,
     state: 'move', stateTick: 0, ramp: 0, haste: 0, floored: run.tick, still: run.tick, safe: { x, z } });
   pose(enemy, 'caught', tuning.colossus.caught);
@@ -167,7 +168,7 @@ function caughtGuardian(run, enemy, events) {
   holdKeeper(run);
   run.freeze = 0;
   events.push({ type: 'caught', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-  say(run, events, 'master');
+  if (guardian.catches === 1) say(run, events, 'getup');
 }
 
 function guardianFight(run, events) {
@@ -213,6 +214,8 @@ function guardianFight(run, events) {
     holdKeeper(run);
     colossus.caughtTravel(run, enemy);
     colossus.remember(run, enemy);
+    // Tick 96 starts the push that throws the fist off (the caught pose in view/colossus.js).
+    if (enemy.stateTick === 96 && guardian.catches <= 2) say(run, events, 'notyet');
     if (enemy.stateTick < spec.caught) return;
     guardian.caught = null;
     run.hero.spared = run.tick;

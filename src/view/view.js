@@ -537,14 +537,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     post.render(scene, camera, frame.width, frame.tall);
     if (show && !lateMapsStarted) {
       lateMapsStarted = true;
-      if (!phone) {
-        const currentFoes = foes;
-        requestAnimationFrame(async () => {
-          if (foes !== currentFoes) return;
-          await currentFoes.upgradeMaps();
-          if (foes === currentFoes) accountMemory();
-        });
-      }
+      const currentFoes = foes;
+      requestAnimationFrame(async () => {
+        if (foes !== currentFoes) return;
+        await currentFoes.upgradeMaps();
+        if (foes === currentFoes) accountMemory();
+      });
     }
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;

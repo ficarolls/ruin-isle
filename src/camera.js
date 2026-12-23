@@ -70,8 +70,10 @@ export function createCamera() {
         // and the hand has rested 1.5 s: at most 60° a second, easing in and out, until he is back inside. The hand wins
         // at once; the pitch is never pulled.
         const kept = place.keep?.(run);
+        // Turn the follow eye under the guardian's wake shot so it is ready when the shot lets go.
+        const canKeep = kept && (!(shot.on > 0) || kept.type === 'colossus' && kept.state === 'wake');
         let want = 0;
-        if (kept && untouched >= 1.5 && (!(shot.on > 0) || kept.type === 'colossus' && kept.state === 'wake')) {
+        if (canKeep && untouched >= 1.5) {
           // Measured from where the follow eye stands (behind him along the yaw), not from a short shot's eye.
           const half = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect), back = length * Math.cos(pitch);
           const ex = pivot.x - Math.sin(yaw) * back, ez = pivot.z - Math.cos(yaw) * back;
@@ -80,7 +82,7 @@ export function createCamera() {
           else if (Math.abs(side) < half * .45) keeping = false;
           if (keeping) want = Math.sign(side) * 60 * RAD;
         } else keeping = false;
-        keepSpeed = kept && !(shot.on > 0) ? ease(keepSpeed, want, 5, dt) : 0;
+        keepSpeed = canKeep ? ease(keepSpeed, want, 5, dt) : 0;
         yaw = wrap(yaw + keepSpeed * dt);
         if (rest > 0 && h.state === 'move' && pace0 > 1 && !place.fighting?.(run)) rest = Math.max(0, rest - dt);
         if (rest > 0) hand = Math.max(hand, .01);

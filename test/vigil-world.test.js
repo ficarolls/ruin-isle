@@ -131,6 +131,7 @@ test('the vigil\'s models stay light: bytes and triangles', () => {
     return { bytes: statSync(new URL(`../public/${name}.glb`, import.meta.url)).size, triangles, json };
   };
   const place = glb('vigil'), statue = glb('guardian');
+  assert.ok(!statue.json.images?.length && !statue.json.textures?.length, 'guardian maps ship apart');
   assert.ok(place.bytes < 3.2e6, `vigil.glb is ${place.bytes} bytes`);
   assert.ok(statue.bytes < 1.7e6, `guardian.glb is ${statue.bytes} bytes`);
   assert.ok(place.triangles < 130000, `vigil.glb has ${place.triangles} triangles`);
