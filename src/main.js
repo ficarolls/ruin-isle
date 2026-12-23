@@ -233,6 +233,9 @@ function feedFires() {
   fireShown = true;
   fireInput.dawn = run.story.charge ?? 0;
   fireInput.life = typeof run.story.life === 'number' ? run.story.life : null;
+  // While the Keeper aims a throw, the spear's fire swells with the hold: three spears at the volley's hold.
+  const h = run.hero, aiming = h.state === 'strike' && h.move?.motion === 'aim' && h.press && !h.press.done;
+  fireInput.aim = aiming ? Math.min(1, h.press.held / run.tuning.keeper.throw.volley) : 0;
   fires.update(fireInput);
 }
 let fireShown = false;
@@ -775,6 +778,8 @@ export function advance(ms, draw = true) {
       const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
         strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
         hold: input.holding() && !held };
+      // Holding, where the eye looks on the ground: the throw aims there unless the stick points elsewhere.
+      if (order.hold) Object.assign(order, { ax: fx, az: fz });
       // A press of the Dawn while it is not full gets a short dry answer, never nothing.
       if (order.power && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
         fires.refuse();

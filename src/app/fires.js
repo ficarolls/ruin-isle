@@ -38,7 +38,8 @@ export function dawnState(input) {
 export function createFires(root, { now = () => performance.now() } = {}) {
   const memory = {}, slots = FIRES.map(name => root.querySelector(`[data-fire="${name}"]`));
   const ring = root.querySelector('.ring circle:last-child'), life = root.querySelector('.life');
-  let shown = '', ringShown = '', lifeShown = '', dawnShown = '';
+  let shown = '', ringShown = '', lifeShown = '', dawnShown = '', aimShown = '';
+  const spear = slots[FIRES.indexOf('spear')];
   return {
     update(input) {
       const t = now(), states = fireStates(input, t, memory), dawn = dawnState(input);
@@ -52,6 +53,9 @@ export function createFires(root, { now = () => performance.now() } = {}) {
       }
       const fill = String(Math.round(Math.max(0, Math.min(1, input.dawn ?? 0)) * 100) / 100);
       if (ring && fill !== ringShown) { ringShown = fill; ring.style.strokeDashoffset = String(1 - Number(fill)); }
+      // The spear's fire swells while a throw is held (`aim`, 0 to 1: full at the volley's hold).
+      const aim = String(Math.round(Math.max(0, Math.min(1, input.aim ?? 0)) * 20) / 20);
+      if (spear && aim !== aimShown) { aimShown = aim; spear.style.setProperty('--aim', aim); spear.toggleAttribute('data-aim', aim !== '0'); }
       const bar = input.life === null || input.life === undefined ? 'none' : String(Math.round(Math.max(0, Math.min(1, input.life)) * 1000) / 1000);
       if (life && bar !== lifeShown) {
         lifeShown = bar;
@@ -65,7 +69,7 @@ export function createFires(root, { now = () => performance.now() } = {}) {
       void root.offsetWidth;
       root.classList.add('refused');
     },
-    reset() { memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = ''; root.classList.remove('lit', 'refused'); }
+    reset() { memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = aimShown = ''; root.classList.remove('lit', 'refused'); }
   };
 }
 

@@ -269,3 +269,21 @@ test('a blow that meets several foes holds the frame longer', () => {
   for (let t = 0; t < 20; t++) { step(many, {}); f3 = Math.max(f3, many.freeze); }
   assert.ok(f3 > f1, `${f3} > ${f1}`);
 });
+
+test('a recording keeps the held button and where the eye looks, and replays a throw', async () => {
+  const { createRecorder, replay } = await import('../src/lab/record.js');
+  globalThis.window = {};
+  try {
+    const run = newRun();
+    foe(run, 6, 6, 'raider', 500);
+    const recorder = createRecorder(run);
+    for (let t = 0; t < 90; t++) {
+      const order = { strike: t === 0, hold: t < 20, ...(t < 20 ? { ax: .7071, az: .7071 } : {}) };
+      recorder.order(run, order, step(run, order));
+    }
+    const saved = JSON.parse(JSON.stringify(recorder.take()));
+    assert.match(saved.orders, /h,0\.7071,0\.7071/);
+    assert.equal(replay(saved).same, true);
+    assert.ok(run.enemies[0].hp < 500, 'the throw went where the eye looked');
+  } finally { delete globalThis.window; }
+});

@@ -159,9 +159,7 @@ function fight(run, enemy, memory, style) {
   const attack = open.includes(enemy.state) && gap < reach + .15 && clearRay(run, hero, enemy);
   const approach = marks.some(mark => !mark.low && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
   // The careful ones strike from their feet: a blow pressed in the last one's recovery would start at once.
-  // Right after a roll a tap is the low sweep, which stands its ground: the careful ones let that moment pass.
-  const swept = hero.rolled != null && run.tick - hero.rolled <= tuning.keeper.lunge.after;
-  if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air && hero.state !== 'strike' && !swept };
+  if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
   return gap < reach - .48 ? {} : approach;
 }

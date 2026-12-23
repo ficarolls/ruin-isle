@@ -502,7 +502,10 @@ function moveHero(run, input, events) {
   const x = (input.x ?? 0) / scale, z = (input.z ?? 0) / scale;
   let firstActive = false, next = 0;
   if (hero.state === 'dash' && hero.stateTick >= dashLength(hero, tuning.dash)) endDash(run);
-  if (hero.state === 'strike' && hero.press) holdPress(run, size ? { fx: x / size, fz: z / size } : null, events);
+  // Aiming, the stick points the throw; without it, where the eye looks (the order's ax, az); else where he faces.
+  const look = Number.isFinite(input.ax) && Number.isFinite(input.az) && Math.hypot(input.ax, input.az) > 1e-6
+    ? { fx: input.ax / Math.hypot(input.ax, input.az), fz: input.az / Math.hypot(input.ax, input.az) } : null;
+  if (hero.state === 'strike' && hero.press) holdPress(run, size ? { fx: x / size, fz: z / size } : look, events);
   if (hero.state === 'strike') {
     const move = moveOf(hero);
     const times = move ? [move.times] : run.cards.includes('quick') ? tuning.sword.quick : tuning.sword.times;
