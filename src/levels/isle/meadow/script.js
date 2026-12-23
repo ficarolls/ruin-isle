@@ -5,6 +5,7 @@ import { addEnemy, body, clearRay, distance, position, touches } from '../../../
 import { doors } from '../make.js';
 import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../../toys.js';
 import { CLUBS } from './watcher.js';
+import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
 import { BOWL, PLACES, SECRET_CHESTS } from './land.js';
 import { initialMirrors, trace } from './puzzle.js';
@@ -300,8 +301,12 @@ function bowlSteps(run, events) {
       events.push({ type: 'scene', name: 'sunrise', on: false, skipped });
     }
   }
+  // The film over, memory 1 is owed: Halden on the terrace (terrace/index.js), and back here after it.
+  if (story.bowl === 'lit' && run.tale?.memory === 1 && !run.memoryBack) {
+    beginMemory(run, events);
+  }
   // After the memory, at the crag's edge with the wind: Flick says jump.
-  if (story.bowl === 'lit' && !story.jumpTold && !run.tale?.memory && at) {
+  if (story.bowl === 'lit' && !story.jumpTold && run.lit?.includes('meadow') && run.arts?.counter && !run.tale?.memory && at) {
     story.jumpTold = true;
     events.push({ type: 'say', line: 'jump', always: true });
   }

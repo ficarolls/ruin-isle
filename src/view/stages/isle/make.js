@@ -241,7 +241,8 @@ void main() {
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? {
       // The hour by the fires lit; a part's film may hold the old one a moment (the sun rises at its own beat).
-      moodOf: run => hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))],
+      moodOf: run => parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ??
+        hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))],
       moodBlend: 5.5
     } : {}),
     /** The parts' own shots of their films (view.js calls this each frame). */

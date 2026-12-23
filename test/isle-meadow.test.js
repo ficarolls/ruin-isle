@@ -148,3 +148,45 @@ test('the spear rises out of the court after the second wave; drawn, the Watcher
   assert.equal(run.stepName, 'watcher');
   assert.ok(run.enemies.some(e => e.guard === 'watcher'));
 });
+
+test('the first fire: Flick\'s words, the film, memory 1 with Orrin, the counter learned, back at the bowl, "Jump."', () => {
+  const run = createRun({ level: 'isle', seed: 4 });
+  run.tale.phase = 'isle';
+  run.stepName = 'free';
+  const top = SPOTS.top;
+  Object.assign(run.hero, { x: top.x, z: top.z, y: top.y, px: top.x, pz: top.z, py: top.y });
+  const memory = newMemory(), seen = [];
+  let t = 0;
+  // Press the power button by the bowl, then let a careful player play on.
+  for (; t < 60 * 60 && !seen.some(e => e.type === 'say' && e.line === 'jump'); t++) {
+    const input = t < 3 ? { x: 0, z: 0, powerHeld: t === 1 } : run.part === 'terrace' ? BOTS.careful(run, memory) : { x: 0, z: 0 };
+    seen.push(...step(run, input));
+  }
+  assert.deepEqual(run.lit, ['meadow']);
+  assert.equal(run.powers.spear, true);
+  for (const beat of ['leap', 'flame', 'column', 'sun', 'wave', 'bridge']) assert.ok(seen.some(e => e.type === 'film' && e.beat === beat), beat);
+  assert.ok(seen.some(e => e.type === 'memory' && e.begun));
+  assert.ok(seen.some(e => e.type === 'say' && e.line === 'm1Meet'));
+  assert.ok(seen.some(e => e.type === 'say' && e.line === 'm1Again'), 'Again. But prettier. is said once whatever he does');
+  assert.ok(seen.some(e => e.type === 'memory' && e.over));
+  assert.equal(run.arts.counter, true);
+  assert.equal(run.part, 'meadow');
+  assert.ok(Math.hypot(run.hero.x - top.x, run.hero.z - top.z) < 6, 'back by the bowl');
+  assert.ok(seen.some(e => e.type === 'say' && e.line === 'jump'));
+  assert.equal(run.film ?? null, null);
+});
+
+test('the film and memory 1 skipped by holding give the same: lit, counter learned, back at the bowl', () => {
+  const run = createRun({ level: 'isle', seed: 4 });
+  run.tale.phase = 'isle';
+  run.stepName = 'free';
+  const top = SPOTS.top;
+  Object.assign(run.hero, { x: top.x, z: top.z, y: top.y, px: top.x, pz: top.z, py: top.y });
+  const seen = [];
+  for (let t = 0; t < 30 * 60 && !seen.some(e => e.type === 'say' && e.line === 'jump'); t++) seen.push(...step(run, { x: 0, z: 0, powerHeld: t === 1 || t > 430 }));
+  assert.deepEqual(run.lit, ['meadow']);
+  assert.ok(seen.some(e => e.type === 'scene' && !e.on && e.skipped));
+  assert.ok(seen.some(e => e.type === 'memory' && e.over && e.skipped));
+  assert.equal(run.arts.counter, true);
+  assert.equal(run.part, 'meadow');
+});

@@ -37,6 +37,7 @@ const states = {
   blot: { ...light, sleep: ['move', 'tell', 'flinch', 'dead'] },
   slasher: light,
   tusk: light,
+  orrin: light,
   soldier: light,
   tusker: { spawn: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'recover', 'dizzy', 'dead'],
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },

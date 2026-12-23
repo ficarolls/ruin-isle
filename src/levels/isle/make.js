@@ -279,7 +279,7 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   }
 
   const ANCHOR_LISTS = Object.fromEntries(ready.filter(p => p.anchor).map(p => [p.name, p.anchors ?? [p.anchor]]));
-  const memory = parts.find(p => p.memory)?.memory, hunt = parts.find(p => p.hunt)?.hunt;
+  const memory = ready.find(p => p.memory)?.memory, hunt = ready.find(p => p.hunt)?.hunt;
 
   const level = {
     name, steps: ['play'], isle: true, lab, unfinished: true,

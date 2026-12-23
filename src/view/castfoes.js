@@ -33,6 +33,7 @@ const BURN_ALBEDO = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08, .05, .04
 export const FOES = {
   blot: { file: 'blot', tall: .8, walk: 'Hop', rest: 'Idle', moves: { bite: 'Bite', slam: 'Slam' } },
   slasher: { file: 'slasher', tall: 1.9, walk: 'Walk', rest: 'Idle', moves: { slash: 'Slash', bash: 'Bash' } },
+  orrin: { file: 'orrin', tall: 1.8, walk: 'Idle', rest: 'Idle', moves: { teach: 'Teach' } },
   tusk: { file: 'tusker', tall: 1.6, glow: GLOW_VIOLET, walk: 'Walk', fast: 'Run', rest: 'Idle', moves: { gore: 'Gore', charge: 'Charge' } },
   watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true, moves: {
     fist: 'Fist', sweep: 'Sweep', stones: 'Stones', club: 'ClubLeft', smash: 'ClubRight', charge: 'Charge', quake: 'Sweep'

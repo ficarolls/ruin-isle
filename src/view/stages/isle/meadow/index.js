@@ -25,9 +25,10 @@ export const meadowView = {
   },
   show: (full, on) => full.show(on),
   drop: full => { full.group.removeFromParent(); full.dispose(); },
-  reset: (full, run, fresh) => full.reset(run, fresh),
-  event: (full, e, run, calm) => full.event(e, run, calm),
-  update: (full, run, frame) => full.update(run, frame),
+  // Its pictures read the meadow's own story: while the hero is in another part (a memory, the Hearth) they wait.
+  reset: (full, run, fresh) => run.part === 'meadow' && full.reset(run, fresh),
+  event: (full, e, run, calm) => run.part === 'meadow' && full.event(e, run, calm),
+  update: (full, run, frame) => run.part === 'meadow' && full.update(run, frame),
   shapes: () => [{ role: 'ground', geometry: meadowField() }],
   /** On the tower's top and on the crag's the eye stands back and looks north, over the isle to the temple. */
   vista(run) {

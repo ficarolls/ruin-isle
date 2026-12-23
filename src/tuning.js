@@ -40,6 +40,10 @@ export const TUNING = {
     gore: { near: 0, far: 2.6, times: [54], kind: 'sector', reach: 2.4, arc: 80, harm: 'medium', glint: 'white' },
     charge: { near: 3.5, far: 10, times: [64], kind: 'line', reach: 9, width: 1, step: 6.5, lunge: 16, harm: 'heavy', glint: 'violet', rest: 220 }
   } },
+  // Orrin in memory 1: the teacher. One blow, white, slow enough to learn to meet it; nothing hurts him.
+  orrin: { hp: 1e6, radius: .45, speed: 2.2, recover: 70, crowd: true, ring: [2, 2.8], attacks: {
+    teach: { near: 0, far: 2.6, times: [66], kind: 'sector', reach: 2.2, arc: 110, harm: 'light', glint: 'white' }
+  } },
   // What a blow with a harm does where nobody dies: how far it throws the hero, how long he cannot walk (`still`) or
   // act at all (`down`), and how many fourteenths of the Dawn's charge he loses.
   harm: {

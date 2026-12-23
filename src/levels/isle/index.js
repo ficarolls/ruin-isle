@@ -5,18 +5,19 @@ import { makeIsle, newPart } from './make.js';
 import { meadow } from './meadow/index.js';
 import { hearth } from './hearth/index.js';
 import { cave, forest, shore, summit } from './far/index.js';
+import { terrace } from './terrace/index.js';
 
 export { newPart };
 
 /** The parts in the order of the story; the yard is a grey playground for tests and the lab, never met by players. */
-export const PARTS = ['meadow', 'hearth', 'forest', 'cave', 'shore', 'summit', 'yard'];
+export const PARTS = ['meadow', 'hearth', 'forest', 'cave', 'shore', 'summit', 'yard', 'terrace'];
 
 /** Ids of things in each part, so a kept id never moves from one part to another. */
 export const IDS = {
   meadow: [1, 999], hearth: [1000, 1999], forest: [2000, 2999], cave: [3000, 3999],
-  shore: [4000, 4999], summit: [5000, 5999], yard: [9000, 9999]
+  shore: [4000, 4999], summit: [5000, 5999], yard: [9000, 9999], terrace: [6000, 6999]
 };
 
 export const partOfId = id => PARTS.find(part => id >= IDS[part][0] && id <= IDS[part][1]) ?? null;
 
-export const isle = makeIsle({ name: 'isle', parts: [meadow, hearth, forest, cave, shore, summit], first: 'meadow' });
+export const isle = makeIsle({ name: 'isle', parts: [meadow, hearth, forest, cave, shore, summit, terrace], first: 'meadow' });

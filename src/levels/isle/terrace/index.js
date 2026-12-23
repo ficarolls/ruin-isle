@@ -1,0 +1,80 @@
+// The terrace of the memories (story.md, M1-M3): a small round terrace of the old temple, far out over the sea in
+// gold light, high in the sky in the corner of the world (inside its 400 m), where the hero plays Halden. Memory 1: Orrin teaches him to meet a blow. One cannot die here; holding
+// strike or power skips it, and a skipped memory gives what a played one gives (src/story.js endMemory).
+import { doors } from '../make.js';
+import { FLOOR } from '../meadow/land.js';
+
+export const TERRACE = { x: 330, z: 330, y: 240, r: 9 };
+const ORRIN = { x: TERRACE.x, z: TERRACE.z - 3.4 };
+const SKIP = 60, ENOUGH = 2, AFTER = 150;
+
+/** Its land: the round floor, a low balustrade round it, nothing beyond (it stands in the sky). */
+function land(x, z) {
+  const d = Math.hypot(x - TERRACE.x, z - TERRACE.z);
+  if (d < TERRACE.r) return TERRACE.y;
+  if (d < TERRACE.r + .8) return TERRACE.y + 1.2;
+  return null;
+}
+
+function story() { return { phase: 'none', met: 0, missed: false, after: 0, held: 0, back: null }; }
+
+/** The memory begins: Halden on the terrace, Orrin before him; the lesson's first words. */
+export function beginMemory(run, events) {
+  const back = run.hero.safe ? { ...run.hero.safe, fx: run.hero.fx, fz: run.hero.fz } : { x: run.hero.x, z: run.hero.z, y: run.hero.y };
+  run.memoryBack = back;
+  run.arts.counter = true;                            // the lesson is the counter: it works while he learns it
+  const at = { x: TERRACE.x, z: TERRACE.z + 3, y: TERRACE.y };
+  Object.assign(run.hero, { x: at.x, z: at.z, y: at.y, px: at.x, pz: at.z, py: at.y, top: at.y, vy: 0, air: 0, fx: 0, fz: -1,
+    safe: { ...at, support: 0 }, state: 'move', stateTick: 0 });
+  // A memory is a scene of its own: bars, no lesson, no banter (story.js `silent` reads run.film).
+  run.film = 'memory';
+  events.push({ type: 'memory', n: 1, begun: true }, { type: 'scene', name: 'memory', on: true });
+}
+
+function finish(run, events, skipped) {
+  doors.endMemory(run, events, { skipped });
+  const back = run.memoryBack;
+  run.memoryBack = null;
+  run.enemies = [];
+  if (back) Object.assign(run.hero, { x: back.x, z: back.z, y: back.y, px: back.x, pz: back.z, py: back.y, top: back.y, vy: 0, air: 0,
+    fx: back.fx ?? -.79, fz: back.fz ?? -.61, safe: { x: back.x, z: back.z, y: back.y, support: 0 }, state: 'move', stateTick: 0 });
+  run.film = null;
+  events.push({ type: 'memory', n: 1, over: true, skipped }, { type: 'scene', name: 'memory', on: false }, { type: 'say', line: 'm1Who', always: true });
+}
+
+export const terrace = {
+  name: 'terrace',
+  bounds: { x0: 270, x1: 395, z0: 270, z1: 395 },
+  land, anchor: { x: TERRACE.x, z: TERRACE.z + 3, y: TERRACE.y, fx: 0, fz: -1 },
+  // A scene of the story controller (story.js waits for it instead of skipping the memory).
+  memory: true,
+  script: {
+    steps: ['memory'], story,
+    enter(run, events) {
+      run.story = story();
+      run.story.phase = 'lesson';
+      doors.addEnemy(run, 'orrin', { ...ORRIN, y: TERRACE.y }, 'move', events);
+      events.push({ type: 'say', line: 'm1Meet', always: true });
+    },
+    update(run, events) {
+      const s = run.story;
+      if (s.phase === 'none' || !run.tale?.memory) return;
+      // Nobody dies in a memory: a blow that lands only teaches.
+      if (run.hero.hearts < run.hero.maxHearts) run.hero.hearts = run.hero.maxHearts;
+      for (const e of events) {
+        if (e.type === 'hurt' && !s.missed) { s.missed = true; events.push({ type: 'say', line: 'm1Again', always: true }); }
+        if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1 && !s.missed) events.push({ type: 'say', line: 'm1Again', always: true });
+      }
+      if (s.phase === 'lesson' && s.met >= ENOUGH) {
+        s.phase = 'done';
+        s.after = 0;
+        events.push({ type: 'say', line: 'm1There', always: true });
+      }
+      if (s.phase === 'done' && ++s.after >= AFTER) return finish(run, events, false);
+      s.held = run.buttons?.powerHeld || run.buttons?.strike ? s.held + 1 : 0;
+      if (s.held >= SKIP) finish(run, events, true);
+    }
+  }
+};
+
+export { FLOOR };

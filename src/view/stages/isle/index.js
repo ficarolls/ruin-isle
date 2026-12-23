@@ -6,7 +6,8 @@ import { yardHearthView, yardView } from './yard/index.js';
 import { hearthView } from './hearth/index.js';
 import { meadowView } from './meadow/index.js';
 import { caveView, forestView, shoreView, summitView } from './far/index.js';
+import { terraceView } from './terrace/index.js';
 
 // Eight blobs: the worst case of the yard's toys has eight foes awake in the fire (lab route `yard`).
-export const isle = makeIsleStage(LEVELS.isle, [meadowView, hearthView, forestView, caveView, shoreView, summitView], { foes: { blob: 8 }, hours: HOURS });
+export const isle = makeIsleStage(LEVELS.isle, [meadowView, hearthView, forestView, caveView, shoreView, summitView, terraceView], { foes: { blob: 8 }, hours: HOURS });
 export const yard = makeIsleStage(LEVELS.yard, [yardView, yardHearthView], { foes: { blob: 8 } });

@@ -224,6 +224,20 @@ export function createLab(game) {
       run.enemies = [];
       run.marks = [];
       for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+      if (kind === 'memory') {
+        // The fire lit and its film over: memory 1 begins on the next tick (the terrace, Orrin).
+        const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+        place(run, { at: { x: bowl.x, z: bowl.z }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 1 });
+        run.lit = ['meadow'];
+        Object.assign(run.story, { bowl: 'lit' });
+        run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
       if (kind === 'bowl') {
         // On the crag's top by the cold bowl, the Watcher awake: the fire takes on the next tick (Flick's words done).
         const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
