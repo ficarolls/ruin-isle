@@ -208,7 +208,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     want(run) {
       if (run?.tale?.offer) return 'help';
       if (pending.length) return pending[0];
-      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air) return 'glide';
+      // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.".
+      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.story?.jumpTold && run.hero.y > 40) return 'glide';
       // Granny Odd's hive in his arms, the first time: three words, while he carries it.
       if (run && run.hero.burden < 1 && !taught.has('hive')) return 'hive';
       return '';

@@ -122,6 +122,11 @@ test('each new skill is taught once: the hint goes when it is done and does not 
   const isle = createIsle({ ui, storage: () => null, settings: () => ({ flick: 'often' }) });
   const r = run();
   r.lit = ['meadow'];
+  // The cloak's hint shows only at the crag's edge once Flick has said "Jump.", never by Odd on the path.
+  assert.equal(isle.want(r), '');
+  Object.assign(r, { part: 'meadow' });
+  r.story = { ...(r.story ?? {}), jumpTold: true };
+  r.hero.y = 46;
   assert.equal(isle.want(r), 'glide');
   isle.events([{ type: 'cloak', open: true }], r);
   assert.equal(isle.want(r), '');

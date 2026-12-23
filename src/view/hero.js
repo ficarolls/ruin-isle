@@ -1000,9 +1000,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         for (let i = 0; i < 2; i++) {
           const bone = posedBones[i];
           saved[i].copy(bone.quaternion);
-          turnIn(bone, inner, v1.set(0, 0, 1), i ? -1.15 : 1.15);
-          turnIn(bone, inner, v1.set(1, 0, 0), -1.05);
-          turnIn(bone, inner, v1.set(0, 1, 0), i ? .55 : -.55);
+          // Down from the side to under it, forward, and in round it: both hands under and round the hive.
+          turnIn(bone, inner, v1.set(0, 0, 1), i ? -.35 : .35);
+          turnIn(bone, inner, v1.set(1, 0, 0), -.9);
+          turnIn(bone, inner, v1.set(0, 1, 0), i ? .45 : -.45);
         }
         for (let i = 2; i < posedBones.length; i++) saved[i].copy(posedBones[i].quaternion);
       } else if (posed && !fallen && !held) {
