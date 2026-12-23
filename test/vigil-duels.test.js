@@ -1333,3 +1333,28 @@ test('the life bar: blows take by their harm, the crowd never empties it, it com
   assert.equal(guardian.story.life, 0);
   assert.ok(!update(guardian, [{ type: 'hurt', by: 'colossus', harm: 'heavy' }]).some(e => e.type === 'lifeOut'));
 });
+
+test('on the square the eye never turns by itself while he stands or fights, and the hand\'s pitch holds everywhere', () => {
+  const run = make('horde'), rig = createCamera();
+  rig.place(vigilCamera, ground.height); rig.body(2.2); rig.resize(1280, 720);
+  // A foe near: he fights. Round the whole rim, standing, and walking along it.
+  // Every 30° but the stair's foot (0°), where the stair itself rises behind him.
+  for (let a = 30; a < 360; a += 30) {
+    const r = SQUARE.r - .8, x = Math.sin(a * Math.PI / 180) * r, z = -Math.cos(a * Math.PI / 180) * r, y = ground.height(x, z);
+    Object.assign(run.hero, { x, z, px: x, pz: z, y, vx: 0, vz: 0, fx: -x / r, fz: -z / r });
+    run.enemies = [{ ...run.hero, id: 99, type: 'husk', hp: 20, maxHp: 20, state: 'move', x: x * .8, z: z * .8 }];
+    rig.reset(run.hero);
+    for (let i = 0; i < 30; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+    const yaw = rig.yaw;
+    for (let i = 0; i < 180; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+    assert.ok(Math.abs(Math.atan2(Math.sin(rig.yaw - yaw), Math.cos(rig.yaw - yaw))) < 1e-9, `the eye turned by itself at ${a}°`);
+    // The hand looks low: the eye goes there within .2 s and stays.
+    rig.turn(0, -5 * Math.PI / 180 - rig.pitch);
+    for (let i = 0; i < 12; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+    // From the eye's pivot, his chest (the 2.2 m Keeper's): where the hand's pitch is measured.
+    const eye = rig.camera.position, height = Math.atan2(eye.y - (y + 1.35 * 2.2 / 1.65), Math.hypot(eye.x - x, eye.z - z));
+    assert.ok(height < 2 * Math.PI / 180, `at ${a}° the eye stands ${(height * 180 / Math.PI).toFixed(1)}° high, the hand asked -5°`);
+    for (let i = 0; i < 240; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+    assert.ok(Math.abs(rig.pitch - -5 * Math.PI / 180) < 1e-6, `at ${a}° the hand's pitch was pulled back while he fought`);
+  }
+});

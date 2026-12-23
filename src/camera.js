@@ -14,6 +14,7 @@ export function createCamera() {
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
+  let rest = 0;
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
@@ -49,6 +50,8 @@ export function createCamera() {
       yaw = wrap(yaw - dx);
       pitch = clamp(pitch + dy, -6 * RAD, 62 * RAD);
       hand = 2;
+      // A stage that keeps the hand's view (place.still) holds it until that much plain running has passed.
+      rest = place?.still?.hold ?? 0;
     },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
@@ -56,6 +59,13 @@ export function createCamera() {
       const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false } = place.frame(run, calm);
       clock += dt;
       hand = Math.max(0, hand - dt);
+      // place.still: the eye never turns by itself. What the hand set (yaw and pitch) stays while he fights or stands;
+      // only plain running wears it off, and then the eye swings slowly behind his run.
+      const still = place.still, pace0 = Math.hypot(h.vx, h.vz);
+      if (still) {
+        if (rest > 0 && h.state === 'move' && pace0 > 1 && !place.fighting?.(run)) rest = Math.max(0, rest - dt);
+        if (rest > 0) hand = Math.max(hand, .01);
+      }
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
       // A high place with a view: the eye stands back, a little higher, with a wider lens.
       vista = ease(vista, far ? 1 : 0, 1.1, dt);
@@ -68,13 +78,13 @@ export function createCamera() {
       if (!hand) {
         // Swings behind your run, most when you run across the picture, not at all when you run at it.
         const pace = Math.hypot(h.vx, h.vz);
-        if (pace > 1 && h.state === 'move') {
+        if (pace > 1 && h.state === 'move' && !(still && place.fighting?.(run))) {
           const side = wrap(Math.atan2(h.vx, h.vz) - yaw);
           yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95) * Math.min(1, pace / 5.5));
         }
         // A stage can name the way to look where its own shapes would close the picture in.
-        if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
-        if (!aimOnly && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
+        if (aim !== null && !still) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
+        if (!aimOnly && !still && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - .30);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
@@ -87,8 +97,9 @@ export function createCamera() {
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
-      const climb = back < length * Math.cos(pitch) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
-      if (back < length * .75 && !hand && wide) {
+      // place.still: only a real wall lifts it (more than .3 m short), never the free room's own margin, so a low hand stays low.
+      const climb = back < length * Math.cos(pitch) - (still ? .3 : 0) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
+      if (back < length * .75 && !hand && wide && !still) {
         // Still tight: swing to the side where there is more room.
         const left = place.room(pivot.x, pivot.z, -Math.sin(yaw + .5), -Math.cos(yaw + .5), length + .4, run);
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);

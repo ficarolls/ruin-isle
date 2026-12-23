@@ -9,7 +9,9 @@ const HIDE = { x: -10.6, z: -7.6 }, STAIR_HEAD = { x: -3.6, z: STAIR.to + .6 }, 
 // A boy's run, in metres a tick: his top speed is below his master's full run (11 m/s), so at a long sprint he falls
 // behind and catches up when the Keeper slows. He never jumps to a speed: ACCEL is how much it may change in a tick.
 const RUN = 8.6 / 60, WALK = 2.6 / 60, ACCEL = 16 / 3600;
-const SQUARE_EDGE = BRIDGE.foot - 4, LEAD = 3.5;               // he waits for the Keeper just on the square                 // metres a tick
+const SQUARE_EDGE = BRIDGE.foot - 4, LEAD = 2.8;
+// The bridge's first parapet lantern (src/view/stages/vigil/bridge.js LANTERN: every 6 m from the foot, 3.5 m in).
+const LANTERN_FIRST = BRIDGE.foot + 3.5;               // he waits for the Keeper just on the square                 // metres a tick
 // The sacrifice, in ticks of the step `fall` (12 s): he comes to the Keeper, the cloak and the fragment change hands,
 // the push, the fall. The lines are said at these ticks.
 export const SACRIFICE = {
@@ -29,9 +31,13 @@ function look(p, x, z) {
  * ACCEL, easing in as he arrives, never stepping off the stone. His speed (p.vx, p.vz, metres a second) is what the
  * picture's step cycle follows. True once there and still.
  */
-function toward(p, x, z, pace) {
+function toward(p, x, z, pace, carry = null) {
   const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
-  const want = Math.min(pace, d * .09), wx = d > 1e-6 ? dx / d * want : 0, wz = d > 1e-6 ? dz / d * want : 0;
+  // `carry`: the speed of the place he keeps to (his master's, metres a tick), so he holds it instead of trailing.
+  const want = Math.min(pace, d * .09), cx = carry?.x ?? 0, cz = carry?.z ?? 0;
+  let wx = (d > 1e-6 ? dx / d * want : 0) + cx, wz = (d > 1e-6 ? dz / d * want : 0) + cz;
+  const top = Math.hypot(wx, wz);
+  if (top > pace) { wx *= pace / top; wz *= pace / top; }
   let vx = (p.vx ?? 0) / 60, vz = (p.vz ?? 0) / 60, ax = wx - vx, az = wz - vz;
   const a = Math.hypot(ax, az);
   if (a > ACCEL) { ax *= ACCEL / a; az *= ACCEL / a; }
@@ -61,19 +67,34 @@ export function followPupil(run, events) {
     if (!toward(p, tx, tz, RUN)) setPose(p, 'run', tick);
     else { look(p, hero.x, hero.z); setPose(p, 'cheer', tick); }
   } else if (step === 'bridge') {
-    // Ahead of the Keeper and by a parapet, his own way: 3.5 m in front along the bridge, on the side away from the one
-    // the Keeper keeps to, so never between him and the eye behind him. He sets off a moment after his master, falls
-    // behind at a long sprint and catches up when the Keeper slows; waiting, he looks back at him.
+    // Near his master, where the eye finds him: 2.8 m ahead and 1.5 m to the side of the Keeper's line, on the side away
+    // from the parapet the Keeper keeps to. When the Keeper stops he comes to stand beside him and looks at him. Fallen
+    // behind at a long sprint, he runs by the parapet, out of the eye's way. When shades are near he runs back behind
+    // his master to a lantern of the parapet, crouches and peeks.
     if (Math.abs(hero.x) > 1.2) p.side = -Math.sign(hero.x);
     p.side ??= -1;
-    const tx = p.side * (BRIDGE.half - .6), tz = Math.max(SQUARE_EDGE, hero.z - LEAD);
-    const far = Math.hypot(tx - p.x, tz - p.z), keeperRuns = Math.hypot(hero.vx ?? 0, hero.vz ?? 0) > 1;
-    const there = toward(p, tx, tz, far > 1 ? RUN : WALK);
+    const keeperRuns = Math.hypot(hero.vx ?? 0, hero.vz ?? 0) > .5;
+    p.still = keeperRuns ? 0 : (p.still ?? 0) + 1;
+    const shades = run.enemies.some(e => e.hp > 0 && e.state !== 'dead' && Math.hypot(e.x - hero.x, e.z - hero.z) < 14);
+    let tx, tz, pose = 'run';
+    if (shades) {
+      // The lantern of the parapet nearest behind the Keeper (the bridge's lanterns, every 6 m from the foot).
+      const k = Math.ceil((hero.z + 2 - LANTERN_FIRST) / 6);
+      tx = p.side * (BRIDGE.half - .7); tz = Math.min(BRIDGE.south - 2, LANTERN_FIRST + Math.max(0, k) * 6 + .9);
+      pose = 'hide';
+    } else if (p.still > 24) { tx = hero.x + p.side * 1.4; tz = hero.z - .3; pose = 'idle'; }
+    else {
+      const behind = p.z > hero.z + .5;
+      tx = behind ? p.side * (BRIDGE.half - .35) : hero.x + p.side * 1.5;
+      tz = Math.max(SQUARE_EDGE, hero.z - LEAD);
+    }
+    tx = Math.max(-(BRIDGE.half - .35), Math.min(BRIDGE.half - .35, tx));
+    const carry = pose === 'run' ? { x: (hero.vx ?? 0) / 60, z: (hero.vz ?? 0) / 60 } : null;
+    const far = Math.hypot(tx - p.x, tz - p.z), there = toward(p, tx, tz, far > 1 || carry ? RUN : WALK, carry);
     if (!there && Math.hypot(p.vx, p.vz) > .5) setPose(p, 'run', tick);
     else {
       look(p, hero.x, hero.z);
-      // Waiting ahead for a Keeper who stands: a wave to come on.
-      setPose(p, !keeperRuns && tick - p.since > 90 && p.pose === 'idle' ? 'cheer' : p.pose === 'cheer' && tick - p.since < 100 ? 'cheer' : 'idle', tick);
+      setPose(p, pose === 'run' ? 'idle' : pose, tick);
     }
   } else if (step === 'horde' || step === 'colossus') {
     const guardian = run.enemies.find(e => e.type === 'colossus');
@@ -84,6 +105,7 @@ export function followPupil(run, events) {
     else if (cheer) setPose(p, 'cheer', tick);
     else if (duck) setPose(p, 'duck', tick);
     else if (p.pose === 'cheer' && tick - p.since < 100 || p.pose === 'duck' && tick - p.since < 60) { /* holds */ }
+    else if (p.pose === 'hide' && tick - p.since > 420) setPose(p, 'cheer', tick);   // a wave now and then: here I am
     else {
       // Hidden by the lamp, watching the Keeper.
       look(p, hero.x, hero.z);

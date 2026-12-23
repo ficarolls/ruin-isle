@@ -2,6 +2,8 @@
 // bowls of fire, a round square, the temple on its mountain in the eye of a storm, a bitten moon, four pillars of light.
 // Sizes come from levels/vigil/land.js; the stone from public/vigil.glb and the guardians from public/guardian.glb.
 import * as THREE from 'three';
+
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 import { createRun, step } from '../../../sim.js';
 import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
@@ -322,17 +324,38 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // Which guardians are near enough for the full shape, and whether the one that wakes still kneels.
   let laid = '', woke = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
-  function placeStatues(at, up, all = false) {
+  /** The guardian that stands between the eye and the Keeper, if any: it steps out of the picture (the eye may go out over
+   * the square's parapet, src/view/stages/vigil/camera.js room). */
+  function between(at, hero) {
+    if (!hero) return -1;
+    const hx = hero.x - at.x, hz = hero.z - at.z, d = Math.hypot(hx, hz) || 1;
+    return statues.findIndex((g, i) => {
+      if (i === guardianIndex) return false;
+      const gx = g.x - at.x, gz = g.z - at.z, along = (gx * hx + gz * hz) / d;
+      return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 2.8 * (g.size ?? 1);
+    });
+  }
+  let hidden = -1;
+  function placeStatues(at, up, all = false, hero = null) {
+    const hide = all ? -1 : between(at, hero);
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
-    if (up === woke && at.distanceToSquared(laidAt) < 1 && all === allNear) return;
+    if (up === woke && at.distanceToSquared(laidAt) < 1 && all === allNear && hide === hidden) return;
     laidAt.copy(at);
     allNear = all;
     // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
     // The sacrifice's eye stands south of the stub and looks north: the guardians further out on the bridge are behind it
     // and stay the cheap copies.
     const split = layStatues(statues, at, up, guardianIndex), every = [...split.near, ...split.far];
-    const close = all ? every.filter(i => statues[i].z < at.z + 4) : split.near, distant = all ? every.filter(i => statues[i].z >= at.z + 4) : split.far;
-    const key = close.join() + (up ? '+' : '-') + (all ? '!' : '');
+    const keep = i => i !== hide;
+    const close = (all ? every.filter(i => statues[i].z < at.z + 4) : split.near).filter(keep), distant = (all ? every.filter(i => statues[i].z >= at.z + 4) : split.far).filter(keep);
+    const key = close.join() + (up ? '+' : '-') + (all ? '!' : '') + hide;
+    if (hide !== hidden) {
+      // Its bowl and fire go with it, and come back when the eye has passed.
+      if (hidden >= 0) { bowls.setMatrixAt(hidden, bowlMatrix(hidden, !(up && hidden === guardianIndex))); fires.values[hidden] = fires.values[glowAt + hidden] = 1; }
+      if (hide >= 0) { bowls.setMatrixAt(hide, ZERO); fires.values[hide] = fires.values[glowAt + hide] = 0; }
+      hidden = hide;
+      bowls.instanceMatrix.needsUpdate = true;
+    }
     if (key === laid) return;
     laid = key;
     woke = up;
@@ -397,7 +420,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       lastRun = run;
       tavi.update(run, frame, sacrificePose(run, frame.mix ?? 1));
       eye.copy(frame.camera.position);
-      placeStatues(eye, awake(run), run.stepName === 'fall');
+      placeStatues(eye, awake(run), run.stepName === 'fall', run.hero);
       fightCracks.update(run);
       crackKing.value = run.stepName === 'king' || run.stepName === 'fall' ? 1 : 0;
       bridge.update(run, frame.mix ?? 1);
@@ -462,7 +485,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         set(beaconAt + i, shown.pillars[i]);
       }
       flare = Math.max(0, flare - dt / 1.6);
-      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, 1 + flare * 2);
+      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex) && i !== hidden) set(glowAt + i, 1 + flare * 2);
       if (moved) fires.changed();
       storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus', run.stepName === 'fall');
       // The nearest fires light the stone round the hero: distances once, then an insertion sort by hand (no garbage).

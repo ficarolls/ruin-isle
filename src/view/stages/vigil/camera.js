@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
-import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, STAIR, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, ground as land } from '../../../levels/vigil/land.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -29,8 +29,16 @@ export const camera = {
   ...BRIDGE_VIEW, portrait: { ...BRIDGE_VIEW.portrait },
   // The Keeper's full run: the lens opens 5 degrees and the eye stands .8 m further back.
   sprint: { lens: 5, back: .8 },
+  // The eye never turns by itself here; the hand's view holds until 4 s of plain running (src/camera.js).
+  still: { hold: 4 },
+  // He fights when a foe stands within 14 m and is up.
+  fighting: run => run.enemies.some(e => e.hp > 0 && !['dead', 'dying'].includes(e.state) && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < 14),
   frame(run, calm = false) {
-    const k = onBridge(run);
+    // From the bridge's view to the square's in about 1.5 s of play, whatever his pace: it never turns the eye.
+    const want = onBridge(run), dt = Math.max(0, Math.min(.1, (run.tick - (frame.at ?? run.tick)) / 60));
+    frame.at = run.tick;
+    frame.k = frame.k === undefined || dt === 0 && Math.abs(frame.k - want) > .5 ? want : frame.k + (want - frame.k) * (1 - Math.exp(-dt * 3));
+    const k = frame.k;
     this.pitch = SQUARE_VIEW.pitch + (BRIDGE_VIEW.pitch - SQUARE_VIEW.pitch) * k;
     this.length = SQUARE_VIEW.length + (BRIDGE_VIEW.length - SQUARE_VIEW.length) * k;
     this.lens = SQUARE_VIEW.lens + (BRIDGE_VIEW.lens - SQUARE_VIEW.lens) * k;
@@ -131,11 +139,15 @@ export const camera = {
   // The bowls and door posts of the court are walls to it too, so it climbs and swings away from them as from a rail.
   // In the King's duel on the court the eye may go out past the east, west and south rails, over the air: from its
   // height it sees over a rail, and only the temple's face, the door posts and the bowls stop it there.
+  // On the square as on the court the eye goes out over the parapet: there is only air there. A guardian on its plinth
+  // between the eye and the Keeper steps out of the picture (index.js between()).
   room(x, z, dx, dz, far, run) {
-    const margin = inCourtFurniture(x, COURT.y, z, .3) ? 0 : .3, open = run?.stepName === 'king' && z <= COURT.south;
+    const margin = inCourtFurniture(x, COURT.y, z, .3) ? 0 : .3, court = run?.stepName === 'king' && z <= COURT.south;
+    const square = !!run && Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r - .2;
     for (let s = .3; s < far; s += .3) {
       const px = x + dx * s, pz = z + dz * s;
-      if (inCourtFurniture(px, COURT.y, pz, margin) || (open ? pz < COURT.north : land.walk(px, pz) > 0)) return s;
+      if (inCourtFurniture(px, COURT.y, pz, margin)) return s;
+      if (court ? pz < COURT.north : square ? false : land.walk(px, pz) > 0) return s;
     }
     return far;
   },
@@ -149,7 +161,8 @@ export const camera = {
       if (inTemple(px, py, pz)) return Math.max(.3, at - .45);
       // Nor inside a brazier on the court or a post of the door.
       if (inCourtFurniture(px, py, pz, margin)) return Math.min(length, Math.max(1.2, at - .45));
-      if (py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
+      // The stone's height counts only where there is stone (and its parapet): out over the air there is no floor.
+      if (land.walk(px, pz) < .8 && py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
     }
     return length;
   }
