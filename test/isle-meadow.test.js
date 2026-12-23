@@ -308,3 +308,39 @@ test('a save made in memory 1 reloads whole: in the meadow, the memory owed agai
   for (let i = 0; i < 10; i++) step(run, { jump: i === 0, jumpHeld: true });
   assert.equal(run.hero.cloak ?? 0, 0);
 });
+
+test('a reload before the fire took makes the bowl cold again; one after it passes the film', async () => {
+  const { keepIsle } = await import('../src/story.js');
+  for (const [lit, bowl] of [[false, 'cold'], [true, 'lit']]) {
+    const run = createRun({ level: 'isle', seed: 7 });
+    run.stepName = 'free';
+    run.lit = lit ? ['meadow'] : [];
+    // As the fire's light leaves a run: the spear held, the meadow done, its memory owed (a valid save).
+    if (lit) { run.powers.spear = true; run.tale.phase = 'isle'; run.tale.memory = 1; run.parts.meadow = { ...(run.parts.meadow ?? {}), done: true }; }
+    Object.assign(run.story, { bowl: 'film', film: 80 });
+    const back = createRun({ level: 'isle', seed: 7, checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
+    assert.equal(back.part, 'meadow');
+    assert.equal(back.stepName, 'free', 'the save is read back, not dropped');
+    assert.equal(back.story.bowl, bowl);
+    assert.equal(back.film ?? null, null);
+  }
+});
+
+test('a reload in the Watcher\'s fight puts a hero kept in the breach back in the court', async () => {
+  const { keepIsle } = await import('../src/story.js');
+  const run = FIGHTS.watcher.setup({ seed: 7 });
+  run.gates.breach = 'open';
+  Object.assign(run.hero, { x: -14.25, z: -23, px: -14.25, pz: -23, y: 1.6, py: 1.6 });
+  for (let i = 0; i < 5; i++) step(run, {});
+  const back = createRun({ level: 'isle', seed: 7, checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
+  assert.equal(back.stepName, 'watcher');
+  assert.equal(back.gates.breach, 'shut');
+  assert.ok(back.hero.x > -11.4, `hero at ${back.hero.x}`);
+});
+
+test('the eye of memory 1 turns the walk with it (the camera takes a stage\'s yaw)', async () => {
+  const { createCamera } = await import('../src/camera.js');
+  const rig = createCamera();
+  rig.yaw = Math.PI * 3;
+  assert.ok(Math.abs(Math.abs(rig.yaw) - Math.PI) < 1e-9);
+});

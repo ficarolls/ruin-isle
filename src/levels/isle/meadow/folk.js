@@ -40,9 +40,11 @@ function homeToPool(hero, hive) {
 
 /** A start or a reload in the meadow: a hive in his arms or a swarm out (times of another run) is back by the pool. */
 export function folkSetup(run) {
-  const hive = run.story.hive;
+  const hive = run.story.hive, goat = run.story.goat;
   delete run.hero.burden;
   if (hive && (hive.state === 'carried' || hive.state === 'angry')) homeToPool(null, hive);
+  // A butt begun before the save is not finished unseen after it: the goat pauses, its warning comes anew.
+  if (goat && goat.tell) Object.assign(goat, { tell: 0, angry: false, cool: Math.max(goat.cool ?? 0, 60) });
 }
 
 /** Leaving the meadow (a glide to the Hearth, a memory): the hive does not go with him. */

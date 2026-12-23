@@ -121,7 +121,12 @@ export function makeModelFoe(name, gltf) {
         case 'awake': {
           // His first deed (levels/isle/meadow/script.js): he walks to the breach and sweeps the heap away, then sits.
           const d = e.deedTick ?? 0;
-          if (e.deed === 'walk' || e.deed === 'aside') { walk = (walk + 3 * dt / (info.tall * 1.1)) % 1; return pose(info.walk, walk); }
+          if (e.deed === 'walk' || e.deed === 'aside') {
+            // He walks as far as the rules moved him: waiting for the hero to step out of his way, he stands.
+            const speed = Math.hypot(e.x - (e.px ?? e.x), e.z - (e.pz ?? e.z)) * 60;
+            walk = (walk + speed * dt / (info.tall * 1.1)) % 1;
+            return speed > .2 ? pose(info.walk, walk) : pose(info.rest, (t / 180) % 1);
+          }
           if (e.deed === 'sweep') return pose('Sweep', Math.min(1, d / 54 * .95));
           if (e.deed === 'done') return pose('Sitting', (t / 200) % 1);
           return pose(t < 120 ? 'Healed' : 'Sitting', t < 120 ? t / 120 : (t / 200) % 1);
@@ -147,6 +152,8 @@ export function makeModelFoe(name, gltf) {
  * The Blot's bite reads from afar: through its wind-up it rises on its toes and its mouth gapes wide, a dark maw
  * rimmed with pale ash teeth that stands against the light behind it; it shuts as the lunge ends.
  */
+// One maw for every Blot: its geometry and colours are made once and shared.
+const MAW = {};
 function makeBite(model) {
   const body = model.getObjectByName('Body'), legs = ['LegL', 'LegR'].map(n => model.getObjectByName(n));
   if (!body || !legs[0] || !legs[1]) return null;
@@ -154,8 +161,9 @@ function makeBite(model) {
   const bodyY = body.position.y, bodyS = body.scale.y, legY = legs.map(leg => leg.scale.y);
   let stretched = false;
   const maw = new THREE.Group();
-  const inside = new THREE.Mesh(new THREE.CircleGeometry(.5, 20).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1e0c22 }));
-  const teeth = new THREE.Mesh(new THREE.RingGeometry(.5, .56, 20, 1).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd8d0da }));
+  MAW.inside ??= [new THREE.CircleGeometry(.5, 20).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1e0c22 })];
+  MAW.teeth ??= [new THREE.RingGeometry(.5, .56, 20, 1).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd8d0da })];
+  const inside = new THREE.Mesh(...MAW.inside), teeth = new THREE.Mesh(...MAW.teeth);
   teeth.position.x = -.004;
   maw.add(teeth, inside);
   // In the Body bone's frame (it has no turn of its own): on the ball's front, a little above its middle.

@@ -15,6 +15,7 @@ import { stone } from '../../../../light.js';
 import { makeFallen } from './fallen.js';
 import { makeFolk } from './folk.js';
 import { GRANNY, NIB } from '../../../../../levels/isle/meadow/folk.js';
+import { ASIDE } from '../../../../../levels/isle/meadow/land.js';
 
 /** The Watcher asleep in the court's far end, as a statue: his own model in its sleeping pose, until he wakes. */
 function makeStatue(file) {
@@ -99,11 +100,12 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
     },
     reset(run, fresh) { wall.reset(run); bowl.reset(run); if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); life.reset(run, fresh); },
     dispose() {
-      // All it made: geometries (not the stage files' own, which the statue and the ruins clone), materials and their
-      // textures, instance buffers, the grass's cut texture; the world texture let go if the toons still read it.
+      // All it made: geometries (not the loaded files' own, which the statue and the ruins clone and a later build
+      // clones again; the bakes made of them are its own), materials and their textures, instance buffers, the grass's
+      // cut texture; the world texture let go if the toons still read it.
       if (shared.uWorld.value === texture) { shared.uWorld.value = EMPTY_WORLD; shared.uArea.value.set(0, 0, 1, 1); }
       const kept = new Set();
-      for (const root of [statue.group, ruins.group]) root.traverse(o => { if (o.geometry) kept.add(o.geometry); });
+      for (const root of [file.scene, watcher.scene]) root.traverse(o => { if (o.geometry) kept.add(o.geometry); });
       const seen = new Set();
       group.traverse(o => {
         if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose();
@@ -139,6 +141,10 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       // He sleeps until the spear is drawn; then the rules' guardian is drawn in his place.
       const woke = run.stepName === 'free' && !run.enemies.some(e => e.guardian);
       statue.group.visible = ['grass', 'puzzle', 'court'].includes(run.stepName) || woke;
+      // Awake he sits where his first deed left him, by the court's wall south of the breach (script.js ASIDE).
+      const seat = woke ? ASIDE : PLACES.statue;
+      statue.group.position.set(seat.x, FLOOR, seat.z);
+      statue.group.rotation.y = woke ? Math.atan2(ASIDE.fx, ASIDE.fz) : 0;
       if (statue.group.visible) statue.update(dt, woke);
       light.update(run, frame);
       bushes.update(run, frame);

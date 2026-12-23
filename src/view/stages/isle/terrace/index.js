@@ -58,7 +58,7 @@ export const terraceView = {
     shot.to.lerp(lookAt, k);
     shot.lens = 42;
     // The walk follows the eye shown: forward is where this eye looks (main.js moves by rig.yaw).
-    if (typeof rig.yaw === 'number') rig.yaw = Math.atan2(shot.to.x - shot.at.x, shot.to.z - shot.at.z);
+    rig.yaw = Math.atan2(shot.to.x - shot.at.x, shot.to.z - shot.at.z);
     shot.on = 1;
     shot.free = true;
     shot.memory = true;

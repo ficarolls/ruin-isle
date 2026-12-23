@@ -24,6 +24,8 @@ export function createCamera() {
     camera, shot,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
     get yaw() { return yaw; },
+    /** A stage's own shot may turn it: the walk then goes where that shot looks (the isle's memory, main.js). */
+    set yaw(value) { yaw = wrap(value); },
     get pitch() { return pitch; },
     /** The limits of a stage, and the floor under a point of it (null over a hole). */
     place(camera, floor) { place = camera; ground = floor; },

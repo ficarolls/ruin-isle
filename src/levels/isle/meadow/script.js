@@ -1,13 +1,13 @@
 // The meadow's own story on the isle: the old meadow's way (grass, the mirrors' puzzle, the court and its waves), its
 // bushes and secret chests, on the part's land. Steps of the part: grass, puzzle, court, watcher, free; the spear rises in the court and the Watcher wakes.
 import { CHESTS, deal, seeded } from '../../../cards.js';
-import { addEnemy, body, clearRay, distance, position, touches } from '../../../enemies.js';
+import { addEnemy, body, clearRay, distance, position, separateHero, touches } from '../../../enemies.js';
 import { doors } from '../make.js';
 import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../../toys.js';
 import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
-import { ASIDE, BOWL, FLOOR, HEAP, PLACES, SECRET_CHESTS, SWEEP } from './land.js';
+import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SWEEP } from './land.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
 
@@ -23,14 +23,17 @@ function solids(run) {
   if (!story.chests) return [];
   const statue = !reached(run.stepName, 'watcher');
   const big = ['rising', 'standing'].includes(story.spear);
+  // Awake and gone from the rules (a reload, a part change), he still sits by the wall: the picture's seat is solid.
+  const seated = run.stepName === 'free' && !run.enemies.some(e => e.guard === 'watcher');
   const { cut } = story;
   const old = solidCache.get(run);
-  if (old && old.statue === statue && old.big === big && old.cut === cut && old.count === cut.length) return old.solids;
+  if (old && old.statue === statue && old.seated === seated && old.big === big && old.cut === cut && old.count === cut.length) return old.solids;
   const list = [];
   if (statue) list.push({ ...PLACES.statue, r: 1, name: 'statue' });
+  if (seated) list.push({ x: ASIDE.x, z: ASIDE.z, r: 1.3, name: 'watcher' });
   if (big) list.push({ ...PLACES.bigChest, r: .45, name: 'spear' });
   list.push(...PLACES.bushes.filter(bush => !cut.includes(bush.id)));
-  solidCache.set(run, { statue, big, cut, count: cut.length, solids: list });
+  solidCache.set(run, { statue, seated, big, cut, count: cut.length, solids: list });
   return list;
 }
 
@@ -73,11 +76,13 @@ function setup(run, events) {
   run.story.stageAt = null;
   run.story.wave = 0;
   run.story.beam = trace(run.story.mirrors, run.gates);
-  // Loaded in the middle of the film of the first fire: its fire is lit already (saved at the column); the rest of
-  // it is passed over, as a skip would.
-  if (run.story.bowl === 'film' || run.story.bowl === 'words' && run.lit?.includes('meadow')) {
-    run.story.bowl = 'lit';
-    run.story.film = FILM.long;
+  // Loaded in the middle of Flick's words or the film of the first fire: once the fire took (the column, saved there)
+  // the rest is passed over, as a skip would; before it took, the bowl is cold again and the power button begins it anew.
+  if (run.story.bowl === 'film' || run.story.bowl === 'words') {
+    const lit = !!run.lit?.includes('meadow');
+    run.story.bowl = lit ? 'lit' : 'cold';
+    run.story.film = lit ? FILM.long : null;
+    run.story.bowlTick = 0;
     run.film = null;
   }
   folkSetup(run);
@@ -90,7 +95,14 @@ function setup(run, events) {
     gate(run, 'court', 'shut', events);
     spawnWave(run, 1, events);
   } else if (step === 'watcher') {
-    // A retry: his fight begins again at its beginning, its columns stand again, he is awake at once.
+    // A retry or a reload: his fight begins again at its beginning, its columns and the west wall stand again, he is
+    // awake at once. A hero kept in the wall's breach or beyond it stands in the court again, on the fight's side.
+    const { hero } = run;
+    if (hero.x < BREACH.x1 + run.tuning.hero.radius && hero.z > BREACH.z0 - 4 && hero.z < BREACH.z1 + 4 && Math.abs(hero.y - FLOOR) < 2) {
+      const x = BREACH.x1 + 2.5, z = (BREACH.z0 + BREACH.z1) / 2;
+      Object.assign(hero, { x, z, px: x, pz: z, y: FLOOR, py: FLOOR, vx: 0, vz: 0, vy: 0, air: 0, fx: 1, fz: 0 });
+      hero.safe = { x, z, y: FLOOR, support: 0 };
+    }
     wakeWatcher(run, events);
   }
 }
@@ -151,8 +163,10 @@ function sweepHeap(run, events) {
       Object.assign(e, { x: SWEEP.x, z: SWEEP.z, fx: -1, fz: 0, deed: 'sweep', deedTick: 0 });
     } else {
       // He sits facing the breach he opened: the way the hero goes.
-      Object.assign(e, { x: ASIDE.x, z: ASIDE.z, fx: -.6, fz: .8, deed: 'done', deedTick: 0 });
+      Object.assign(e, { x: ASIDE.x, z: ASIDE.z, fx: ASIDE.fx, fz: ASIDE.fz, deed: 'done', deedTick: 0 });
     }
+    // A hero in his way is shouldered aside at once, as the bodies are each tick (never into a wall of land).
+    separateHero(run);
   } else if (e.deed === 'sweep' && e.deedTick === DEED.hit) {
     run.gates.heap = 'open';
     events.push({ type: 'heapSwept', x: (HEAP.x0 + HEAP.x1) / 2, z: (HEAP.z0 + HEAP.z1) / 2 });
@@ -345,6 +359,8 @@ function bowlSteps(run, events) {
   if (story.bowl === 'cold' && run.stepName === 'free' && at && press && !run.lit?.includes('meadow')) {
     story.bowl = 'words';
     story.bowlTick = 0;
+    // Held from this very tick: a roll or blow begun with the press ends now (sim.js ends what a lock finds in flight).
+    hero.still = hero.locked = run.tick + 2;
     events.push({ type: 'bowl', state: 'words', ...BOWL }, { type: 'say', line: 'bowlOut', always: true });
   } else if (story.bowl === 'words' && ++story.bowlTick < BOWL_WORDS) {
     // Flick's words: Tavi stands by the bowl and listens (hero.locked holds his presses; the stage poses him).

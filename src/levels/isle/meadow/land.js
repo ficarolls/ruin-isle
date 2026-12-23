@@ -96,7 +96,7 @@ export const BREACH = { x0: -14.4, x1: -11.4, z0: -24.6, z1: -21.4 };
 export const HEAP = { x0: -17.6, x1: -14.6, z0: -25, z1: -21, high: FLOOR + 2.8 };
 export const SWEEP = { x: -12.6, z: -23 };
 // Where he steps after the sweep, out of the breach and its way: by the court's wall, south of it.
-export const ASIDE = { x: -9, z: -28.6 };
+export const ASIDE = { x: -9, z: -28.6, fx: -.6, fz: .8 };
 function court(x, z, drawn = false) {
   const inside = Math.min(
     box(x, z, -4.6, 4.6, -10.6, 1.4), box(x, z, -3.2, 3.2, -13, -9), circle(x, z, COURT.x, COURT.z, COURT.r),
