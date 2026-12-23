@@ -213,7 +213,16 @@ function losePower(run, enemy, index, events) {
     events.push({ type: 'still', id: enemy.id });
     return;
   }
-  if (index !== 0) return;
+  // The row of fires shows the loss: no blow lands on the Keeper meanwhile, and the King lets go to begin again.
+  run.hero.immune = Math.max(run.hero.immune, spec.spare);
+  if (index !== 0) {
+    const swinging = enemy.state === 'tell' || enemy.state === 'strike';
+    cancel(run, enemy, events);
+    if (swinging) pose(enemy, 'recover', spec.spare);
+    enemy.think = spec.spare;
+    events.push({ type: 'spare', id: enemy.id });
+    return;
+  }
   cancel(run, enemy, events);
   pose(enemy, 'catch', spec.catch);
   holdKeeper(run);

@@ -135,6 +135,8 @@ body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; b
 /* The shore is a pale picture: no dark pool, only a soft shadow of the letters. On a tall phone the line stands in the
    sky above the boy. */
 [data-state="shore"] #caption { background: radial-gradient(closest-side, #fff6eee6, #fff6eea8 46%, #fff6ee00); color: #3b2638; text-shadow: 0 0 2px #fff6ee, 0 0 14px #fff6eecc; }
+/* On a computer too: over the desktop's dark pool, and up in the sky, clear of the boy. */
+body[data-state="shore"]:not([data-device="touch"]) #caption { top: 9vh; bottom: auto; background: radial-gradient(closest-side, #fff6eee6, #fff6eea8 46%, #fff6ee00); }
 [data-state="shore"] #caption[data-who="tavi"] { --voice: #13786f; }
 [data-device="touch"][data-state="shore"] #caption { bottom: auto; top: 18%; }
 /* On a wide phone's shore there are no thumbs: the line stands low on the right, clear of the boy on the sand. */
@@ -358,17 +360,22 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 [data-device="touch"] #power.taken { color: #5d5866; border-color: #3b3644; background: #1d1a26b0; }
 [data-device="touch"] #power.taken::after { content: ''; position: absolute; inset: 14px; background: linear-gradient(118deg, transparent 46%, #120f18 47% 52%, transparent 53%), linear-gradient(64deg, transparent 58%, #120f18 59% 62%, transparent 63%); }
 [data-device="touch"] #power.prompt { animation: dawn-lit 900ms ease-out infinite alternate; }
-/* Four fires, four lives: at the King's entrance and at each loss the row steps to the lower middle and back. */
+/* Four fires, four lives: at the King's entrance the row steps to the lower middle and back; at a loss, to the upper
+   middle, and the taken fire is torn down toward the King. */
 #fires { transition: left 420ms cubic-bezier(.3, .8, .3, 1), bottom 420ms cubic-bezier(.3, .8, .3, 1), top 420ms cubic-bezier(.3, .8, .3, 1), transform 420ms cubic-bezier(.3, .8, .3, 1), opacity 300ms; }
 #fires.show { left: 50%; bottom: 22vh; transform: translateX(-50%) scale(1.6); z-index: 4; opacity: 1 !important; }
 [data-device="touch"] #fires.show { top: auto; bottom: 34vh; transform: translateX(-50%) scale(1.45); }
+/* A loss comes in the fight: the row stands in the upper middle, above the King's head and below a caption at the top,
+   so the fight under it stays in sight. */
+#fires.show.loss { bottom: calc(100vh - var(--top) - 236px); transform: translateX(-50%) scale(1.35); }
+[data-device="touch"] #fires.show.loss { bottom: calc(100vh - var(--top) - 250px); transform: translateX(-50%) scale(1.3); }
 #fires.intro .fire { animation: fire-intro 560ms ease-out both; }
 #fires.intro .fire[data-fire="spear"] { animation-delay: 250ms; } #fires.intro .fire[data-fire="flame"] { animation-delay: 650ms; }
 #fires.intro .fire[data-fire="hammer"] { animation-delay: 1050ms; } #fires.intro .fire[data-fire="dawn"] { animation-delay: 1450ms; }
 @keyframes fire-intro { 0% { opacity: .25; transform: scale(.8); box-shadow: none; } 55% { opacity: 1; transform: scale(1.25); box-shadow: 0 0 30px #ffd98f; } 100% { transform: none; } }
 #fires.loss[data-torn="0"] .fire[data-fire="spear"], #fires.loss[data-torn="1"] .fire[data-fire="flame"], #fires.loss[data-torn="2"] .fire[data-fire="hammer"], #fires.loss[data-torn="3"] .fire[data-fire="dawn"] { animation: fire-torn 1100ms cubic-bezier(.4, 0, .6, 1) both; }
-@keyframes fire-torn { 0% { transform: none; } 30% { transform: translate(0, -26px) scale(1.25); color: #fff4d6; box-shadow: 0 0 30px #ffcf7a; } 60% { transform: translate(40px, -60px) scale(.9) rotate(18deg); } 100% { transform: translate(0, 0); color: #5d5866; background: #1d1a26b0; box-shadow: none; } }
-@media (prefers-reduced-motion: reduce) { #fires, #fires.show { transition: none; } #fires.show { left: var(--left); bottom: var(--bottom); transform: none; } #fires.intro .fire, #fires.loss .fire { animation: none !important; } }
+@keyframes fire-torn { 0% { transform: none; } 30% { transform: translate(0, 26px) scale(1.25); color: #fff4d6; box-shadow: 0 0 30px #ffcf7a; } 60% { transform: translate(28px, 70px) scale(.9) rotate(18deg); } 100% { transform: translate(0, 0); color: #5d5866; background: #1d1a26b0; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { #fires, #fires.show { transition: none; } #fires.show, #fires.show.loss, [data-device="touch"] #fires.show, [data-device="touch"] #fires.show.loss { left: var(--left); bottom: var(--bottom); transform: none; } #fires.intro .fire, #fires.loss .fire { animation: none !important; } }
 /* Play begins: the HUD comes back with a clear stroke. */
 body.fight-in #hud > :not(#pause) { animation: hud-in 700ms cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes hud-in { 0% { opacity: 0; transform: translateY(10px) scale(.96); filter: brightness(2); } 60% { opacity: 1; filter: brightness(1.4); } 100% { transform: none; filter: none; } }

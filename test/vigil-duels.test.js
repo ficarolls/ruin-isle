@@ -375,6 +375,23 @@ test('starting on the guardian step wakes exactly one guardian', () => {
   assert.equal(run.story.guardian.awake, true);
 });
 
+test('while the row of fires shows a middle loss no blow of the King lands', () => {
+  let spared = 0;
+  for (const seed of [3, 7, 11]) {
+    const run = createRun({ level: 'vigil', step: 'king', seed }), spare = run.tuning.king.spare;
+    let lostAt = null, taken = 0;
+    for (let i = 0; i < 200 * 60 && run.stepName === 'king'; i++) {
+      const events = step(run);
+      for (const e of events) if (e.type === 'lost') { taken++; lostAt = taken > 1 && taken < POWERS.length ? run.tick : null; }
+      if (lostAt !== null && run.tick > lostAt && run.tick - lostAt <= spare) {   // the blow that took the fire is on its own tick
+        assert.ok(!events.some(e => e.type === 'hurt'), `seed ${seed}: hurt ${run.tick - lostAt} ticks after a loss`);
+        if (run.tick - lostAt === spare) spared++;
+      }
+    }
+  }
+  assert.ok(spared >= 3, `middle losses seen: ${spared}`);
+});
+
 test('idle passes both duels and a won King has the same next step', () => {
   const idle = make('colossus');
   for (let i = 0; i < 200 * 60 && idle.stepName !== 'fall'; i++) step(idle);

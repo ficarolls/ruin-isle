@@ -48,6 +48,8 @@ export const TUNING = {
     hp: 2500, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
     // He comes down himself after `come` ticks if the Keeper has not climbed; a deep step from the door every `stepEvery`.
     come: 1500, stepEvery: 75, catch: 70, fade: 60, still: 60, wake: 120,
+    // While the row of fires shows a loss (1.6 s) none of his blows lands and he waits before the next.
+    spare: 96,
     lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
     breath: { harm: 'medium', tell: 60, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 }
   },
