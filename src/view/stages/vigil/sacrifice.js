@@ -1,4 +1,4 @@
-// The sacrifice (scene-5-sacrifice.png), the heart of the prologue, about 23 s of the step `fall`, at the south edge of the
+// The sacrifice (scene-5-sacrifice.png), the heart of the prologue, about 34 s of the step `fall`, at the south edge of the
 // square where the bridge broke off. Every fire is out; a cold moon behind, and one warm light: the fire in the King's
 // ribs, growing as he comes. Three shots:
 //   (a) wide, 2.5 s: the broken edge, the Keeper on one knee, the boy running to him, the King coming down the stair;
@@ -92,14 +92,22 @@ export function sacrificeShot(run, rig, calm = false) {
     // A tall screen keeps the two of them in its narrow width: it looks toward them, the King above.
     shot.to.set(portrait ? k.x * .6 : 0, 2.6, portrait ? k.z - 2.5 : (k.z + king.z) / 2);
     shot.lens = portrait ? 62 : 46;
-  } else if (t >= S.given && t < S.push) {
-    // (b2) From the cloak on the eye is Tavi's: behind his shoulder, at his height, looking up at his master's face;
-    // the King waits behind, then runs.
+  } else if (t >= S.hands && t < S.push) {
+    // (b3) From the side, low: the Keeper's open hands on the boy's chest, both faces, and behind them the King running
+    // at them: it is the Keeper who will push, to save him.
     const dx = k.x - s.boy.x, dz = k.z - s.boy.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
-    const up = calm ? 1 : smoothstep(S.rise, S.rise + 45, t);
-    shot.at.set(s.boy.x - ux * (portrait ? 1.3 : .95) + uz * .42, 1.28, s.boy.z - uz * (portrait ? 1.3 : .95) - ux * .42);
-    shot.to.set(k.x, 1.3 + .55 * up, k.z);
-    shot.lens = portrait ? 60 : 44;
+    const mx = (k.x + s.boy.x) / 2, mz = (k.z + s.boy.z) / 2, side = portrait ? 4.2 : 3.3;
+    shot.at.set(mx - uz * side + ux * .6, 1.2, mz + ux * side + uz * .6);   // out over the edge, the King beyond them
+    shot.to.set(mx, 1.25, mz - .6);
+    shot.lens = portrait ? 58 : 42;
+  } else if (t >= S.given && t < S.push) {
+    // (b2) From the cloak on the eye is Tavi's: over his shoulder, a little above it, looking up at his master's face;
+    // the King waits behind him.
+    const dx = k.x - s.boy.x, dz = k.z - s.boy.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+    const up = calm ? 1 : smoothstep(S.rise, S.rise + 45, t), back = portrait ? 1.6 : .85, side = portrait ? 1.25 : 1.15;
+    shot.at.set(s.boy.x - ux * back + uz * side, 1.52, s.boy.z - uz * back - ux * side);
+    shot.to.set(k.x, 1.15 + .7 * up, k.z);
+    shot.lens = portrait ? 60 : 46;
   } else if (t < S.push) {
     // (b) Close, outside the edge at the boy's eye: both faces; the King's dark shape fills the picture behind them.
     const g = calm ? .5 : smoothstep(S.come, S.given, t), bx = calm ? s.boy.x : p.x;

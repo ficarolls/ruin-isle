@@ -40,7 +40,7 @@ test('the Keeper on the edge stays large as the eye falls away: a quarter of the
 test('with reduced motion each beat of the sacrifice is one still frame: no glide, no fall with the boy', async () => {
   const run = createRun({ level: 'vigil', step: 'fall', seed: 7 }), camera = new THREE.PerspectiveCamera(50, 16 / 9);
   const rig = { camera, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
-  const beats = [[5, S.come - 5], [S.come + 5, S.given - 5], [S.given + 5, S.push - 5], [S.push + 5, S.near - 5], [S.near + 5, S.long]];
+  const beats = [[5, S.come - 5], [S.come + 5, S.given - 5], [S.given + 5, S.rise - 5], [S.hands + 5, S.push - 5], [S.push + 5, S.near - 5], [S.near + 5, S.long]];
   for (const [from, to] of beats) {
     while (run.stepTick < from) step(run);
     sacrificeShot(run, rig, true);

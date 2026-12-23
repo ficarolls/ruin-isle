@@ -12,18 +12,19 @@ const RUN = 8.6 / 60, WALK = 2.6 / 60, ACCEL = 16 / 3600;
 const SQUARE_EDGE = BRIDGE.foot - 4, LEAD = 2.8;
 // The bridge's first parapet lantern (src/view/stages/vigil/bridge.js LANTERN: every 6 m from the foot, 3.5 m in).
 const LANTERN_FIRST = BRIDGE.foot + 3.5;               // he waits for the Keeper just on the square                 // metres a tick
-// The sacrifice, in ticks of the step `fall` (about 23 s), slow and clearly placed: the boy runs to the Keeper; the King
+// The sacrifice, in ticks of the step `fall` (about 34 s), slow and clearly placed: the boy runs to the Keeper; the King
 // comes down and stops ten steps away, sure of himself; the Keeper on one knee, face to face with the boy, gives him
 // the broken sword, then his cloak (from here the eye is Tavi's); stands; only then the King runs, and the Keeper, his
 // hands on the boy's chest, says his last word and pushes him over the edge, turns and holds the King. The lines are
 // said at these ticks. `hands`: his hands come to the boy's chest; `rise`: he stands up.
 export const SACRIFICE = {
-  come: 150, shard: 480, cloak: 600, given: 690, rise: 900, hands: 990, push: 1050,
-  over: 1086, near: 1128, stand: 1136, turn: 1188, claws: 1228, dark: 1272, long: 1368,
+  // Timed to the lines as they are said (each on screen for its voice and .4 s, or its reading time if longer).
+  come: 150, shard: 760, cloak: 950, given: 1040, rise: 1380, hands: 1520, push: 1704,
+  over: 1740, near: 1782, stand: 1790, turn: 1842, claws: 1882, dark: 1926, long: 2022,
   // The King comes down the stair from `from`, stops at `at` (z, ten steps from them) by `stop`; at `run` he runs at
   // them, to `near` (z) by `reach`, and stands over the edge.
-  king: { from: -22, at: 6.2, stop: 220, run: 960, near: 11.2, reach: 1046 },
-  lines: [[200, 'over'], [330, 'look'], [470, 'blade'], [640, 'keeper'], [780, 'cant'], [860, 'can'], [975, 'live'], [1062, 'master']]
+  king: { from: -22, at: 6.2, stop: 220, run: 1500, near: 11.2, reach: 1700 },
+  lines: [[200, 'over'], [510, 'look'], [740, 'blade'], [1008, 'keeper'], [1200, 'cant'], [1362, 'can'], [1554, 'live'], [1716, 'master']]
 };
 
 /** Turns him toward (x, z). */
