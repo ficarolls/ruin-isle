@@ -14,7 +14,7 @@ import { cragOwns, makeBowl, makeBreachWall, makeCrag, makeWater } from './crag.
 import { stone } from '../../../../light.js';
 import { makeFallen } from './fallen.js';
 import { makeFolk } from './folk.js';
-import { NIB } from '../../../../../levels/isle/meadow/folk.js';
+import { GRANNY, NIB } from '../../../../../levels/isle/meadow/folk.js';
 
 /** The Watcher asleep in the court's far end, as a statue: his own model in its sleeping pose, until he wakes. */
 function makeStatue(file) {
@@ -48,7 +48,9 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   const secrets = makeSecrets(kit, ruins.secrets);
   const folk = makeFolk(kit, files);
   // Nib's little nest in the thicket's lee: the grass flattened round him, so one sees him crouched there.
-  grass.keep(NIB.x, NIB.z, 1.05);
+  grass.keep(NIB.x, NIB.z, 1.6);
+  // Granny's trodden place round her stand, so one finds her from the path.
+  grass.keep(GRANNY.x - .3, GRANNY.z, 2.5);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
   group.add(bowl.group, wall.group, water.group, floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group, folk.group);
   group.updateMatrixWorld(true);

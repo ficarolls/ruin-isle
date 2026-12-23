@@ -988,8 +988,20 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       mixer.update(dt);
       // Back to the shape the model was made with: the cloth springs toward it, then turns the bones again.
       for (const [bone, turn, place] of capeRest) { bone.quaternion.copy(turn); bone.position.copy(place); }
-      posed = fallen || held || wing > .01;
-      if (posed && !fallen && !held) {
+      // Something carried in both arms (the meadow's hive: the rules' hero.burden): arms round it, a lean back.
+      const carrying = !keeper && h.burden !== undefined && h.burden < 1 && wing <= .01 && !fallen && !held;
+      posed = fallen || held || wing > .01 || carrying;
+      if (carrying) {
+        model.updateMatrixWorld(true);
+        for (let i = 0; i < 2; i++) {
+          const bone = posedBones[i];
+          saved[i].copy(bone.quaternion);
+          turnIn(bone, inner, v1.set(0, 0, 1), i ? -1.15 : 1.15);
+          turnIn(bone, inner, v1.set(1, 0, 0), -1.05);
+          turnIn(bone, inner, v1.set(0, 1, 0), i ? .55 : -.55);
+        }
+        for (let i = 2; i < posedBones.length; i++) saved[i].copy(posedBones[i].quaternion);
+      } else if (posed && !fallen && !held) {
         // The glide: arms out to the sides and a little back, holding the cloak's edges; legs trail behind.
         model.updateMatrixWorld(true);
         for (let i = 0; i < posedBones.length; i++) {
@@ -1022,7 +1034,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         }
       }
       const drop = held ? Math.max(0, age - HELD_PUSH) : 0;
-      const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean;
+      const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean - (h.burden !== undefined && h.burden < 1 ? .12 : 0);
       inner.position.y = scenePlaying ? .012 : .012 - squash * .25 - Math.sin(Math.PI * Math.min(1, (.45 - caught) / .45)) * (caught > 0 ? .14 : 0);
       // Young Halden of the memories (run.story.young) stands 6 % smaller.
       const tall = height * (keeper && run.story?.young ? .94 : 1);

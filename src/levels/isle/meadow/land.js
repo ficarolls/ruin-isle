@@ -12,6 +12,8 @@ export const { SEA, FLOOR, COURT, PLACES, PATH, STONES, TOWER, TOWER_WAY, SECRET
 
 /** The box this part owns (make.js): from the shore in the south to the Hearth's passage in the north. */
 // West to -140: room for the rock of the isle-crag lane, wider and lower into the sea west and south-west.
+/** Crag floors lower than this are drawn by the land's mesh, higher ones (stack tops, ramps) by the crag's. */
+export const CRAG_FLOOR = 3;
 export const BOUNDS = { x0: -140, x1: 66, z0: -158, z1: 160 };
 
 // ---------------------------------------------------------------- the crag (crag.js), its ledge
@@ -118,7 +120,14 @@ function meadowLand(x, z) {
 /** The land as it is drawn: the same pieces, under the sea too, the holes of the gorge as deep water. */
 export function surface(x, z) {
   let y = (z < OLD_SOUTH ? court(x, z, true) : meadowLand(x, z)) ?? old.height(x, z);
-  // The crag draws its own meshes (stages/isle/meadow/full/crag.js): the land under it is the sea's floor.
+  // The crag draws its stacks and ramps itself (stages/isle/meadow/full/crag.js): the land under them is the sea's floor.
+  // Its low floors (the grotto, the pool's rim, the ledge's end) are the land's own mesh, at their height.
+  if (nearCrag(x, z)) {
+    const c = crag(x, z);
+    if (c !== null && c < CRAG_FLOOR && c > y) y = c;
+    // Round the rock's foot the old meadow's low shore is water now: deep, so the sea shows no shelf of foam there.
+    else if (c === null && y < 1) y = Math.min(y, -2.4);
+  }
   if (z < -40) {
     const r = ridge(x, z);
     if (r !== null && r > y) y = r;
@@ -148,6 +157,7 @@ export function land(x, z) {
   if (nearCrag(x, z)) {
     const c = crag(x, z);
     if (c !== null && (y === null || c > y)) y = c;
+    else if (c === null && y !== null && y < 1) y = null;
   }
   if (z < -40) {
     const r = ridge(x, z);

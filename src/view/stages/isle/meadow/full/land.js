@@ -38,7 +38,10 @@ export async function makeWorldTexture(breathe) {
       const x = AREA.x0 + (i + .5) * STEP, z = AREA.z0 + (j + .5) * STEP, k = (j * w + i) * 4;
       const a = j * row + i, on = cragTop(x, z);
       // On the crag the grass grows on its tops and ramps at their own height, flat.
-      const y = on ?? (heights[a] + heights[a + 1] + heights[a + row] + heights[a + row + 1]) / 4;
+      // Under the crag's own rock the land's mesh lies at the sea floor; the sea there reads it as deep water, so its foam
+      // is only the thin lace the swell makes, not a white shelf round the rock's foot.
+      const flat = (heights[a] + heights[a + 1] + heights[a + row] + heights[a + row + 1]) / 4;
+      const y = on ?? (nearCrag(x, z) ? Math.min(flat, -1.6) : flat);
       // The slope of the cell, from its corners: steep rock carries no grass.
       const sx = (heights[a + 1] + heights[a + row + 1] - heights[a] - heights[a + row]) / (2 * STEP);
       const sz = (heights[a + row] + heights[a + row + 1] - heights[a] - heights[a + 1]) / (2 * STEP);

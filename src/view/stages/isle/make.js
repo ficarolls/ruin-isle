@@ -115,6 +115,8 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   const group = new THREE.Group();
   // The clouds are painted once, in the morning's colours; each hour tints them (the first hour dark and violet).
   const sky = makeSky(renderer, hours ? { ...mood, clouds: hours[1].clouds, sun: hours[1].sun } : mood, kit.phone), sea = makeSea();
+  // The isle's foam is a thin broken lace, not a white band.
+  sea.material.uniforms.uFoam.value = .1;
   // The meadow's sea is a ring whose triangles all meet at one point: seen straight along the line through that point,
   // a software rasteriser (SwiftShader) draws the meeting as a 1 px seam over everything. The isle's sea is a plain grid.
   sea.geometry.dispose();

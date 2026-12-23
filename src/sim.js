@@ -418,7 +418,8 @@ function moveHero(run, input, events) {
   } else if (moveOf(hero)?.motion === 'lunge' && hero.strikePhase !== 'recovery') {
     lungeStride(run);
   } else if (hero.state === 'move' || recovering && hero.state === 'strike') {
-    const speed = (tuning.hero.speed + (tuning.hero.sprint - tuning.hero.speed) * hero.haste) * DT * Math.min((hero.ramp + .5) / tuning.hero.ramp, 1);
+    // A burden (the meadow's hive in both arms) slows the walk; nothing else on the isle sets it.
+    const speed = (tuning.hero.speed + (tuning.hero.sprint - tuning.hero.speed) * hero.haste) * DT * Math.min((hero.ramp + .5) / tuning.hero.ramp, 1) * (hero.burden ?? 1);
     hero.ramp = size ? Math.min(hero.ramp + 1, tuning.hero.ramp) : 0;
     groundOf(run).slide(hero, x * speed, z * speed, tuning.hero.radius, run.gates, run.solids);
   }

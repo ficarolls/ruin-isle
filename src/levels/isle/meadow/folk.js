@@ -34,6 +34,7 @@ const awake = run => run.lit?.includes('meadow');
 
 function dropHive(run, hive, why, events) {
   const { hero } = run;
+  delete hero.burden;
   // Where it falls: at his feet on land; in the sea or the air it goes back to the pool's edge.
   const here = !hero.air && hero.y > -.5;
   Object.assign(hive, here ? { x: hero.x + hero.fx * .6, z: hero.z + hero.fz * .6, y: hero.y } : { x: HIVE.x, z: HIVE.z, y: HIVE.y });
@@ -49,6 +50,7 @@ function hiveStep(run, events) {
   if (!hive || hive.state === 'home') return;
   if (hive.state === 'lying' && awake(run) && run.friends?.odd === 'awake' && !hero.air && Math.abs(hero.y - hive.y) < 1.2 && distance(hero, hive) < t.take && hero.state === 'move') {
     hive.state = 'carried';
+    hero.burden = .7;
     events.push({ type: 'hive', state: 'taken', ...position(hive) });
   }
   if (hive.state === 'carried') {
@@ -62,6 +64,7 @@ function hiveStep(run, events) {
     }
     if (distance(hero, HIVE_HOME) < t.give || distance(hero, GRANNY) < t.give) {
       Object.assign(hive, { state: 'home', x: HIVE_HOME.x, z: HIVE_HOME.z, y: GRANNY.y });
+      delete hero.burden;
       run.friends.odd = 'helped';
       events.push({ type: 'hive', state: 'home', ...position(hive) }, { type: 'say', line: 'oddHome', always: true }, { type: 'save', why: 'help' });
     }

@@ -87,7 +87,7 @@ export function writeResume(storage, level) {
 
 export const ISLE_KEY = 'ruin-isle.isle-trial';
 /** The lessons the isle teaches once; a name not in this list makes the lessons part empty. */
-export const ISLE_LESSONS = ['glide', 'spear', 'flame', 'hammer', 'dawn', 'counter', 'plunge', 'finish', 'help'];
+export const ISLE_LESSONS = ['glide', 'spear', 'flame', 'hammer', 'dawn', 'counter', 'plunge', 'finish', 'help', 'hive'];
 
 export const emptyIsle = () => ({ seen: false, game: null, book: newBook(), map: newMap(), lessons: [], flick: {}, owed: [] });
 

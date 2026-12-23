@@ -147,6 +147,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           case 'fightWon': report({ guard: e.guard, part: run.part, fire: run.lit.length, tries: e.tries, help: e.help, minutes: minutesOf(run) }); break;
           case 'cloak': cloakAt = e.open ? now() : null; glided = false; if (e.open) learn('glide'); break;
           case 'art': teach(e.name); mark(); break;
+          case 'hive': if (e.state === 'home' || e.state === 'dropped') learn('hive'); break;
           case 'power':
             if (e.won) { teach(e.name); mark(); }
             else if (e.name === 'dawn') learn('dawn');
@@ -208,6 +209,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (run?.tale?.offer) return 'help';
       if (pending.length) return pending[0];
       if (run && run.lit?.length && !taught.has('glide') && !run.hero.air) return 'glide';
+      // Granny Odd's hive in his arms, the first time: three words, while he carries it.
+      if (run && run.hero.burden < 1 && !taught.has('hive')) return 'hive';
       return '';
     },
     /** What the players' numbers say of the isle: never a place in metres. */

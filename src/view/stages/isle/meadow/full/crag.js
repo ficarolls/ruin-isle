@@ -4,12 +4,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALL, POOL, RAMPS, STACKS, crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
-import { BOWL, BREACH } from '../../../../../levels/isle/meadow/land.js';
+import { BOWL, BREACH, CRAG_FLOOR } from '../../../../../levels/isle/meadow/land.js';
 import { AIR, ASH, NOISE } from '../../../../light.js';
 import { air } from '../../../../mood.js';
 
 /** Whether the land's own mesh leaves (x, z) to the crag's meshes. */
-export const cragOwns = (x, z) => nearCrag(x, z) && crag(x, z) !== null;
+export const cragOwns = (x, z) => { if (!nearCrag(x, z)) return false; const c = crag(x, z); return c !== null && c >= CRAG_FLOOR; };
 
 const BOTTOM = -6;
 

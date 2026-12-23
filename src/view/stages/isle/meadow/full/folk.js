@@ -10,13 +10,14 @@ import { ground } from './land.js';
 const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11)) * .55 + .3), uStill);`;
 
 /** A model of the cast, skinned and posed by clip: `play(name, rate)` cross-fades to it; `still` turns it to stone. */
-function body(toon, gltf, name) {
+function body(toon, gltf, name, glow = null) {
   const tall = gltf.scene.userData?.[name]?.tall ?? 1, uniforms = { uStill: { value: 0 } };
   const model = clone(gltf.scene), group = new THREE.Group(), turn = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
     o.material = toon({ key: `folk-${name}-${o.material.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      fade: true, uniforms, head: 'uniform float uStill;\n', albedo: STILL });
+      fade: true, uniforms, head: 'uniform float uStill;\n' + (glow?.head ?? ''), vertexHead: glow?.vertexHead ?? '', vertex: glow?.vertex ?? '',
+      albedo: STILL + (glow?.albedo ?? '') });
     o.castShadow = true;
     o.frustumCulled = false;
   });
@@ -93,14 +94,34 @@ void main() {
 export function makeFolk(kit, files) {
   const { toon } = kit, group = new THREE.Group();
   const granny = files.granny && body(toon, files.granny, 'granny');
-  const nib = files.nib && body(toon, files.nib, 'nib');
+  // Nib's big eyes glow lilac from inside (as src/lab/cast.js shows him): the first thing one sees of him.
+  const nib = files.nib && body(toon, files.nib, 'nib', {
+    head: 'varying float vEyes;\n', vertexHead: 'attribute float _eyes;\n', vertex: 'vEyes = _eyes;\n',
+    albedo: 'glow += vEyes * smoothstep(.04, .14, diffuseColor.b - diffuseColor.g) * vec3(.9, .5, 1.6) * 1.4;'
+  });
   const goat = files.goat && body(toon, files.goat, 'goat');
   const hive = skep(toon), bees = swarm();
   // Her garden: the empty stand where the hive belongs.
   const stand = new THREE.Mesh(new THREE.CylinderGeometry(.34, .4, .5, 8), toon({ key: 'folk-stand', albedo: 'diffuseColor.rgb = vec3(.42, .32, .22) * (.85 + .2 * vnoise(vAt.xz * 9.));' }));
   stand.position.set(HIVE_HOME.x, GRANNY.y + .25, HIVE_HOME.z);
   stand.castShadow = true;
-  group.add(hive, bees.points, stand);
+  // A stool beside her, and the root that leans over Nib's clearing.
+  const wood = toon({ key: 'folk-wood', albedo: 'diffuseColor.rgb = vec3(.36, .25, .16) * (.8 + .3 * vnoise(vAt.xz * 7. + vAt.y * 3.));' });
+  const stool = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .07, 10), wood);
+  seat.position.y = .42;
+  stool.add(seat);
+  for (let i = 0; i < 3; i++) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(.03, .035, .42, 5), wood), a = i / 3 * Math.PI * 2;
+    leg.position.set(Math.cos(a) * .15, .21, Math.sin(a) * .15);
+    stool.add(leg);
+  }
+  stool.position.set(GRANNY.x - 1.1, GRANNY.y, GRANNY.z + .5);
+  stool.traverse(o => { o.castShadow = true; });
+  const rootCurve = new THREE.CatmullRomCurve3([[-1.6, -.2, .9], [-.9, .7, .5], [0, 1.25, 0], [.9, .9, -.6], [1.7, -.1, -1]].map(([x, y, z]) => new THREE.Vector3(NIB.x + x, (ground(NIB.x, NIB.z) ?? 4.7) + y, NIB.z + z)));
+  const root = new THREE.Mesh(new THREE.TubeGeometry(rootCurve, 24, .16, 7), toon({ key: 'folk-root', albedo: 'diffuseColor.rgb = mix(vec3(.18, .13, .10), vec3(.34, .26, .18), vnoise(vAt.xz * 5. + vAt.y * 8.));' }));
+  root.castShadow = true;
+  group.add(hive, bees.points, stand, stool, root);
   if (granny) { granny.group.position.set(GRANNY.x, GRANNY.y, GRANNY.z); granny.group.rotation.y = Math.atan2(GRANNY.fx, GRANNY.fz); group.add(granny.group); }
   if (nib) { nib.group.position.set(NIB.x, ground(NIB.x, NIB.z) ?? 4.7, NIB.z); group.add(nib.group); }
   if (goat) group.add(goat.group);
@@ -141,8 +162,10 @@ export function makeFolk(kit, files) {
         else {
           const dx = hero.x - NIB.x, dz = hero.z - NIB.z;
           nib.group.rotation.y = Math.atan2(dx, dz);
+          // From afar he watches, eyes first; closer he hides; one who comes to him and leaves him be is waved at.
+          const d = Math.hypot(dx, dz);
           if (waveAt >= 0) { waveAt += dt; nib.play('Wave', 1, true); if (waveAt > 2.4) waveAt = -1; }
-          else nib.play(story.nib?.waved ? 'Peek' : 'Hide');
+          else nib.play(story.nib?.waved || d > 7 ? 'Peek' : 'Hide');
         }
         nib.update(dt);
       }

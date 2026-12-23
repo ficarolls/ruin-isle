@@ -44,7 +44,8 @@ const morning = {
   // Full colour near and in the middle distance; the air begins at about 150 m and gathers far off.
   airDensity: [.0016, 2.6, .55, 1], airHeight: [.5, 0, 70, 0],
   clouds: { ...meadow.clouds, hot: [.96, .94, .94], hotSun: [1.6, 1.3, .96], mid: [.62, .68, .84], dark: [.40, .47, .66], cover: [.50, .38, .30], tint: [1, 1, 1] },
-  sea: { deep: [.01, .07, .18], shoal: [.06, .34, .44], clear: [.32, .58, .58], glint: [2.4, 1.8, .9], foam: [1.1, 1.08, 1.05] }
+  // Foam a little green-blue, never paper white.
+  sea: { deep: [.01, .07, .18], shoal: [.06, .34, .44], clear: [.32, .58, .58], glint: [2.4, 1.8, .9], foam: [.80, .92, .92] }
 };
 
 export const HOURS = [stuck, morning, morning, morning, morning, morning];
