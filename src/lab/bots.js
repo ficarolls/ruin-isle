@@ -70,7 +70,9 @@ function dodge(run, marks, memory, wise = false) {
     return null;
   }
   const rolling = hero.state === 'dash' && (hero.stateTick < dashLength(hero, tuning.dash) || hero.dashCooldown > 1);
-  if (rolling || hero.state === 'strike' && hero.strikePhase !== 'recovery') return memory.dodge?.order ?? {};
+  // The Keeper may roll out of a blow from the tick after its first contact (design decision 18).
+  const rollOut = hero.state === 'strike' && hero.move && hero.contactAt != null && run.tick > hero.contactAt && !hero.pending;
+  if (rolling || hero.state === 'strike' && hero.strikePhase !== 'recovery' && !rollOut) return memory.dodge?.order ?? {};
   if (danger.every(mark => mark.low)) {
     const left = Math.min(...danger.map(mark => mark.total - mark.t));
     return { jump: !hero.air && left <= Math.floor(tuning.jump.air * .4) };
@@ -156,7 +158,10 @@ function fight(run, enemy, memory, style) {
   const gap = distance(hero, enemy), reach = tuning.sword.reach + enemy.radius + (run.cards.includes('edge') ? tuning.cards.edgeReach : 0);
   const attack = open.includes(enemy.state) && gap < reach + .15 && clearRay(run, hero, enemy);
   const approach = marks.some(mark => !mark.low && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
-  if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
+  // The careful ones strike from their feet: a blow pressed in the last one's recovery would start at once.
+  // Right after a roll a tap is the low sweep, which stands its ground: the careful ones let that moment pass.
+  const swept = hero.rolled != null && run.tick - hero.rolled <= tuning.keeper.lunge.after;
+  if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air && hero.state !== 'strike' && !swept };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
   return gap < reach - .48 ? {} : approach;
 }

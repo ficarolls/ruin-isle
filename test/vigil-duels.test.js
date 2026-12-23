@@ -399,7 +399,9 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['dasher', 3], ['clumsy', 14]]) {
+  // Runs of the rougher players until one drops a power in a hit-stop (which run does it moves with the Keeper's rules).
+  for (const [bot, seed] of ['dasher', 'clumsy'].flatMap(bot => Array.from({ length: 12 }, (_, i) => [bot, i + 1]))) {
+    if (dropped) break;
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;

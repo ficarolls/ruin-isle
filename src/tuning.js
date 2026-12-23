@@ -38,7 +38,7 @@ export const TUNING = {
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   colossus: {
-    hp: 850, radius: 2.8, speed: 0, wake: 270, open: 95, vulnerable: 1.25, range: 8, reaction: 26,
+    hp: 1150, radius: 2.8, speed: 0, wake: 270, open: 95, vulnerable: 1.25, range: 8, reaction: 26,
     kneel: 240, finish: 150, deadline: 4200,
     fist: { tell: 64, reach: 3, ahead: 6.5, far: 8.2, harm: 'crush' },
     sweep: { tell: 64, reach: 7.5, far: 7.5, harm: 'crush' },
@@ -93,7 +93,7 @@ export const TUNING = {
     plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
     // hits: landed blows and kills that fill it (about once a wave); burns: the foes it ends, the whole crowd in its
     // reach at once; stagger: how long the others reel; freeze: the stillness before its sound.
-    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 28, burns: ['husk', 'soldier', 'shade'], stagger: 50 },
+    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 34, burns: ['husk', 'soldier', 'shade'], stagger: 50 },
     // hold: ticks the strike button is kept down before a press is a hold, not a tap (design decision 18).
     hold: 13,
     // The thrown spear. aim: the half-cone it searches, soft: the wider one if nothing is there; near: a foe this close
@@ -104,6 +104,8 @@ export const TUNING = {
     // The longer chain and the finishers. knock: ticks a small foe stays down; lift: ticks a foe hangs in the air;
     // route: a chain begun this soon after the last one goes the other way.
     route: 90,
+    // A tap cancels a blow's recovery into the next blow once this share of the recovery has passed.
+    cancel: .7,
     thrust: { times: [6, 5, 12], damage: 12, length: 3.2, width: .6, freeze: 3 },
     rise: { times: [6, 5, 12], damage: 12, reach: 2.6, arc: 120, freeze: 3 },
     sweep: { times: [6, 5, 14], damage: 10, reach: 2.6, freeze: 4, knock: 45 },

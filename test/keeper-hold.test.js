@@ -183,13 +183,17 @@ test('the hammer of a hold meets a thrown block under it and says so; a block hi
   assert.ok(Number.isFinite(cracks[0].fx) && Number.isFinite(cracks[0].fz));
 });
 
+/** One tap, then the ticks until that tap's own blow has begun and reached its recovery. */
+function tapBlow(run) {
+  const events = step(run, { strike: true }), began = () => of(events, 'windup').length;
+  for (let t = 0; t < 60 && !(began() && run.hero.strikePhase === 'recovery'); t++) events.push(...step(run, {}));
+  return events;
+}
+
 /** Taps `taps` times (each tap waits for its blow's recovery), then holds the next press `held` ticks. */
 function tapsThenHold(run, taps, held = 14, after = 120, extra = {}) {
   const events = [];
-  for (let n = 0; n < taps; n++) {
-    events.push(...step(run, { strike: true }));
-    for (let t = 0; t < 40 && run.hero.strikePhase !== 'recovery'; t++) events.push(...step(run, {}));
-  }
+  for (let n = 0; n < taps; n++) events.push(...tapBlow(run));
   events.push(...press(run, held, after, extra));
   return events;
 }
@@ -204,10 +208,7 @@ test('tap, hold: the rising cut takes him and the foes up; in the air taps are t
   assert.ok(of(events, 'windup').some(w => w.move === 'launch'));
   assert.ok(run.hero.air > 0, 'he is in the air');
   assert.ok(e.juggle > run.tick, 'the husk hangs');
-  for (let n = 0; n < 3; n++) {
-    events.push(...step(run, { strike: true }));
-    for (let t = 0; t < 30 && run.hero.strikePhase !== 'recovery'; t++) events.push(...step(run, {}));
-  }
+  for (let n = 0; n < 3; n++) events.push(...tapBlow(run));
   const air = of(events, 'windup').map(w => w.move).filter(m => /^air/.test(m));
   assert.deepEqual(air, ['air1', 'air2', 'air3']);
   events.push(...press(run, 14, 80));
@@ -242,7 +243,7 @@ test('a roll leaves a blow from the tick after its first contact, not before', (
   const tryRoll = after => {
     const run = newRun();
     step(run, { strike: true });
-    for (let t = 0; t < 30 && run.hero.contactAt === undefined; t++) step(run, {});
+    for (let t = 0; t < 30 && run.hero.contactAt == null; t++) step(run, {});
     const at = run.hero.contactAt;
     for (let t = 0; t < after; t++) step(run, {});
     step(run, { dash: true });

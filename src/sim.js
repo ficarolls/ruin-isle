@@ -109,6 +109,8 @@ function readButtons(run, input) {
   if (!arsenal.arsenalOn(run)) return;
   // The strike button still down (design decision 18): a press held past `keeper.hold` ticks is a hold.
   run.buttons.hold = Boolean(input.hold);
+  // A hold counts from the press, also while the press waits for its blow to start.
+  if (accepting && input.strike && run.buffer.strike) run.buffer.pressedAt ??= run.tick + 1;   // the tick it acts on
   const power = Boolean(input.power);
   if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
   // A press kept while the Dawn was full is forgotten once a blow takes some of it.
@@ -136,7 +138,7 @@ function swordShape(run) {
 function pickMove(run, index, air = false) {
   if (!arsenal.arsenalOn(run)) return null;
   const { hero } = run;
-  const rolled = hero.rolled !== undefined && run.tick - hero.rolled <= run.tuning.keeper.lunge.after;
+  const rolled = hero.rolled != null && run.tick - hero.rolled <= run.tuning.keeper.lunge.after;
   // A chain begun soon after the last one ended goes the other way.
   if (index === 0 && !air) hero.route = hero.chainEnd !== undefined && run.tick - hero.chainEnd <= run.tuning.keeper.route && hero.route === 'A' ? 'B' : 'A';
   const juggling = air && hero.juggle > run.tick;
@@ -177,14 +179,14 @@ function startStrike(run, index, events, move = pickMove(run, index)) {
 
 function startMove(run, move, index, events) {
   const { hero, tuning } = run;
-  Object.assign(hero, { move, from: position(hero), lungeSafe: position(hero), lungeBlocked: false, charged: false, contactAt: undefined, carry: false });
-  if (move.name === 'sweep') hero.rolled = undefined;
+  Object.assign(hero, { move, from: position(hero), lungeSafe: position(hero), lungeBlocked: false, charged: false, contactAt: null, carry: false });
+  if (move.name === 'sweep') hero.rolled = null;   // null, never undefined: a snapshot keeps every key in its place
   if (move.motion === 'hang') hero.airCount = (hero.airCount ?? 0) + 1;
   // A press that is still down makes a tap blow wait at its contact until the choice is clear: released, it strikes
   // at once; held on, its wind-up becomes the finisher's. A finisher keeps the press: the throw aims while it is down.
   if (move.finisher) hero.pending = false;
   else if ((move.motion === 'step' || move.motion === 'hang') && run.buttons.hold && run.buffer.strike) {
-    Object.assign(hero, { pending: true, press: { held: 1 } });
+    Object.assign(hero, { pending: true, press: { held: run.tick - (run.buffer.pressedAt ?? run.tick) + 1 } });
     run.buffer.pending = true;
   } else Object.assign(hero, { pending: false, press: null });
   if (move.motion === 'plunge') hero.vy = Math.max(0, hero.vy);
@@ -208,7 +210,10 @@ function startMove(run, move, index, events) {
   if (move.name === 'dawn') {
     // The charge is spent when the light breaks out: a Dawn cut short in its wind-up keeps it.
     run.buffer.power = false;
-  } else run.buffer.strike = false;
+  } else {
+    run.buffer.strike = false;
+    if ('pressedAt' in run.buffer) run.buffer.pressedAt = null;
+  }
   events.push({ type: 'windup', index, move: move.name, weapon: move.weapon });
 }
 
@@ -263,11 +268,12 @@ function releaseSpears(run, events) {
   // The spear pitches to arrive at the foe's height: a foe that flies says its own `y`.
   const gap = target ? Math.max(1, distance(hero, target)) : spec.range;
   const aimY = target ? (typeof target.y === 'number' ? target.y : hero.y + 1.2) : from.y;
-  const slope = (aimY - from.y) / gap, move = volley ? 'volley' : 'throw', group = { charged: false };
+  // The spears of one throw share a number: one throw is one landed blow for the Dawn. Plain data, as the run must be.
+  const slope = (aimY - from.y) / gap, move = volley ? 'volley' : 'throw', group = run.nextId;
   const ways = volley ? [-spec.spread, 0, spec.spread] : [0];
   for (const turn of ways) {
     const a = radians(turn), fx = hero.fx * Math.cos(a) - hero.fz * Math.sin(a), fz = hero.fx * Math.sin(a) + hero.fz * Math.cos(a);
-    run.projectiles.push({ id: run.nextId++, kind: 'spear', move, ...from, fx, fz, slope, left: spec.range, touched: [], group,
+    run.projectiles.push({ id: run.nextId++, kind: 'spear', move, ...from, fx, fz, slope, left: spec.range, touched: [], group, charged: false,
       damage: volley ? spec.volleyDamage : spec.damage });
   }
   run.story.throwHint = false;
@@ -347,8 +353,8 @@ function spearHit(run, p, e, at, amount, stuck, events) {
   hit.killed = !e.hp;
   if (e.hp && !stuck) flinch(run, e, p.fx, p.fz, events);
   // One throw is one landed blow for the Dawn, however many spears or foes; each kill adds its own.
-  const count = (p.group.charged ? 0 : 1) + (hit.killed ? 1 : 0);
-  p.group.charged = true;
+  const count = (p.charged ? 0 : 1) + (hit.killed ? 1 : 0);
+  for (const other of run.projectiles) if (other.kind === 'spear' && other.group === p.group) other.charged = true;
   if (arsenal.charge(run, count)) events.push({ type: 'dawnReady' });
 }
 
@@ -535,7 +541,7 @@ function moveHero(run, input, events) {
   const recovering = hero.state === 'strike' && hero.strikePhase === 'recovery';
   const ready = hero.state === 'move' || recovering;
   // The Keeper leaves any blow by a roll from the tick after its first contact.
-  const struckBy = moveOf(hero), rollOut = Boolean(struckBy) && hero.contactAt !== undefined && run.tick > hero.contactAt && !hero.pending;
+  const struckBy = moveOf(hero), rollOut = Boolean(struckBy) && hero.contactAt != null && run.tick > hero.contactAt && !hero.pending;
   const grace = !hero.leap && hero.air <= tuning.jump.grace;
   if (ready && buffer.jump && (!hero.air || grace)) {
     if (recovering) Object.assign(hero, { state: 'move', stateTick: 0 });
@@ -554,7 +560,8 @@ function moveHero(run, input, events) {
     if (recovering) Object.assign(hero, { state: 'move', stateTick: 0 });
     startStrike(run, next, events, arsenal.record(run, 'dawn'));
   } else if (hero.state === 'move' && !hero.air && buffer.strike) startStrike(run, next, events);
-  else if (recovering && struckBy && buffer.strike && !hero.pending && !(struckBy.motion === 'lunge' || hero.carry)) {
+  else if (recovering && struckBy && buffer.strike && !hero.pending && !(struckBy.motion === 'lunge' || hero.carry) &&
+    hero.stateTick >= struckBy.times[0] + struckBy.times[1] + Math.ceil(struckBy.times[2] * tuning.keeper.cancel)) {
     // A tap in a blow's recovery starts the next blow at once: blows flow into each other.
     const after = struckBy.last ? 0 : hero.strikeIndex + 1;
     if (!hero.air) startStrike(run, after, events);
