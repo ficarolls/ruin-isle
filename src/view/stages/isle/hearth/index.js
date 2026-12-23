@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 import { makeBodyLand } from './land.js';
-import { makeVillage } from './village.js';
 
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
 export const emptyHearth = (HEARTH, GROUND) => ({
@@ -23,12 +22,26 @@ export const emptyHearth = (HEARTH, GROUND) => ({
 
 // The isle's Hearth asleep, as the first flight finds it: the body of the isle in the meadow's own ground (pale in
 // the ash hour), and the sleeping village on its square. Its own lane wakes it.
+// The village is public/hearth.glb (tools/hearth.py, from the rules' village.js): the square, the houses on their
+// plinths, the tower, the cold fire place, the five grey people; its things of wood and clay are their own meshes
+// (`breakable-<what>-<n>`), so the rules can make them break.
 export const hearthView = {
   name: 'hearth',
+  files: ['hearth'],
   shapes: [],
-  build({ toon }) {
+  build({ toon }, files) {
     const group = new THREE.Group();
-    group.add(makeBodyLand(toon), makeVillage(toon));
+    group.add(makeBodyLand(toon));
+    files.hearth.scene.traverse(o => {
+      if (!o.isMesh || o.name === 'HearthPlain') return;
+      const mesh = new THREE.Mesh(o.geometry, toon({ key: 'hearth', map: o.material.map, color: 0xffffff }));
+      o.updateWorldMatrix(true, false);
+      mesh.matrix.copy(o.matrixWorld);
+      mesh.matrixAutoUpdate = false;
+      mesh.name = o.name;
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    });
     return { group };
   }
 };

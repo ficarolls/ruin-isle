@@ -1,36 +1,50 @@
 // The Hearth asleep, as the first flight finds it (four-fires, the end of the meadow's release): a round square of
 // old paving round a cold fire place, houses with shut shutters round it, a bell tower, five grey figures round the
 // ashes and a bench by the fire to rest on. No talk, no quests: the Hearth's own lane wakes it. Plane x/z, y up.
+// tools/hearth.py builds public/hearth.glb from these numbers: the rules and the picture stand in the same places.
 import { GROUND, HEARTH } from './land.js';
 
 const { x: X, z: Z } = HEARTH;
-const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 
-/** The square: paved to `r`, the fire place in the middle (`ring` its stone rim), the bench by it facing the fire. */
-export const SQUARE = { x: X, z: Z, r: 13 };
-export const FIRE_PLACE = { x: X, z: Z, r: 1.7, high: GROUND + .55 };
-export const BENCH = { x: X + 3.6, z: Z + 2.4, w: 2.2, d: .6, yaw: Math.atan2(-3.6, -2.4) };
-/** Five figures of grey ash round the fire, each turned to it. */
-export const FIGURES = [0, 1, 2, 3, 4].map(i => {
-  const a = -2.2 + i * 1.12 + (i % 2 ? .12 : -.08), d = 3.1 + (i % 3) * .35;
-  return { x: X + Math.cos(a) * d, z: Z + Math.sin(a) * d, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)), tall: 1.55 + (i % 3) * .12, r: .34 };
-});
+/** Where a thing stands round the square: `turn` 0 is north (-z), a quarter east, clockwise from above; `dist` metres. */
+const at = (turn, dist) => ({ x: X + Math.cos(turn * Math.PI * 2 - Math.PI / 2) * dist, z: Z + Math.sin(turn * Math.PI * 2 - Math.PI / 2) * dist });
+/** The yaw (as the colliders read it: the front along cos/−sin of it) of a thing at (x, z) turned to the fire. */
+const toFire = (x, z) => Math.atan2(-(x - X), -(z - Z));
+/** Higher toward the north: the circle opens like a theatre to him who comes flying from the south. */
+export const plinth = turn => 1.5 * (1 + Math.cos(turn * Math.PI * 2)) / 2;
+
+/** The square: paved to `r`, the fire place in the middle (`r` its stone rim), the bench by it facing the fire. */
+export const SQUARE = { x: X, z: Z, r: 15 };
+export const FIRE_PLACE = { x: X, z: Z, r: 2.6, high: GROUND + .55 };
+const benchAt = at(.78, 7.6);
+export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt.z) };
+/**
+ * Five grey people of stone round the ashes (tools/hearth_people.py poses them): warming hands, an old woman with
+ * her hands to the ashes, one turned away, one with a hand at her heart, and the child on the north side on tiptoe,
+ * looking south over the fire for someone. The square's south half stays clear: there the first flight lands.
+ */
+export const FIGURES = [['warmer', .7, 4.2, 1.82], ['old', .84, 4.1, 1.5], ['child', .0, 4.3, 1.08], ['heart', .16, 4.2, 1.62], ['away', .3, 4.4, 1.7]]
+  .map(([name, turn, dist, tall]) => {
+    const p = at(turn, dist);
+    return { name, turn, ...p, yaw: toFire(p.x, p.z), tall, r: .34 };
+  });
 
 /**
- * The houses round the square, each turned to the fire: `{ x, z, yaw, w, d, h }` (w along its front). The south
- * side, where the flight comes in from the meadow, stays open: one lands on the square.
+ * The eleven houses round the square, each turned to the fire, of three kinds: `{ kind, turn, x, z, yaw, w, d, h,
+ * plinth }` (w along its front, h to the eaves, plinth the stone it stands on). Gaps: the south for the landing, and
+ * the three roads (east at a quarter, west at three quarters, north beside the tower).
  */
-export const HOUSES = (() => {
-  const next = rand(29), out = [];
-  for (let i = 0; i < 12; i++) {
-    const a = -Math.PI / 2 + (i - 5.5) / 12 * Math.PI * 1.55 + (next() - .5) * .12;
-    const w = 6 + next() * 2.5, d = 5 + next() * 1.8, h = 3.6 + next() * 1.6, dist = SQUARE.r + 2.4 + d / 2 + next() * 2.2;
-    out.push({ x: X + Math.cos(a) * dist, z: Z + Math.sin(a) * dist, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)), w, d, h });
-  }
-  return out;
-})();
-/** The bell tower, north-east behind the houses: a square shaft and its roof. */
-export const TOWER = { x: X + 16, z: Z - 27, half: 2.4, h: 15 };
+const KINDS = { cottage: { w: 6, d: 5, h: 3.4 }, tall: { w: 5.5, d: 5.5, h: 6.2 }, long: { w: 9, d: 5, h: 3.6 } };
+export const HOUSES = [[.13, 'tall', 21], [.2, 'cottage', 20], [.32, 'long', 22], [.39, 'cottage', 20.5], [.45, 'tall', 21],
+  [.56, 'cottage', 20], [.62, 'long', 22], [.68, 'tall', 21], [.8, 'cottage', 20.5], [.87, 'long', 22.5], [.92, 'cottage', 20]]
+  .map(([turn, kind, dist]) => {
+    const p = at(turn, dist);
+    return { kind, turn, ...p, yaw: toFire(p.x, p.z), ...KINDS[kind], plinth: plinth(turn) };
+  });
+/** The bell tower, a little east of the axis from the landing over the fire, so the temple's outline stays free. */
+export const TOWER = { ...at(.06, 25), half: 1.85, h: 15, plinth: plinth(.06) };
+/** The well, the low wall with the stone cat, the flags' poles: on the square's edge, off the roads. */
+export const WELL = { ...at(.4, 10), r: 1.25 };
 /** Where every road out of the Hearth ends: at the smoke of a place not yet woken. */
 export const ROADS = [
   { to: 'forest', points: [[X - 12, Z - 4], [X - 40, Z - 14], [X - 68, Z - 26]] },
@@ -43,9 +57,10 @@ export function villageColliders() {
   const out = [];
   for (const [i, h] of HOUSES.entries()) {
     const ax = Math.cos(h.yaw), az = -Math.sin(h.yaw), r = h.d / 2, off = Math.max(0, h.w / 2 - r);
-    for (const s of [-1, 1]) out.push({ name: `house-${i}`, x: h.x + ax * off * s, z: h.z + az * off * s, r, low: GROUND - 2, high: GROUND + h.h + 1.4 });
+    for (const s of [-1, 1]) out.push({ name: `house-${i}`, x: h.x + ax * off * s, z: h.z + az * off * s, r, low: GROUND - 2, high: GROUND + h.plinth + h.h + 2.4 });
   }
-  out.push({ name: 'bell-tower', box: true, x: TOWER.x, z: TOWER.z, hx: TOWER.half, hz: TOWER.half, low: GROUND - 2, high: GROUND + TOWER.h + 4 });
+  out.push({ name: 'bell-tower', box: true, x: TOWER.x, z: TOWER.z, hx: TOWER.half, hz: TOWER.half, low: GROUND - 2, high: GROUND + TOWER.plinth + TOWER.h + 4 });
+  out.push({ name: 'well', x: WELL.x, z: WELL.z, r: WELL.r, low: GROUND - 1, high: GROUND + .9 });
   for (const [i, f] of FIGURES.entries()) out.push({ name: `figure-${i}`, x: f.x, z: f.z, r: f.r, low: GROUND - 1, high: GROUND + f.tall });
   out.push({ name: 'fire-place', x: FIRE_PLACE.x, z: FIRE_PLACE.z, r: FIRE_PLACE.r, low: GROUND - 1, high: FIRE_PLACE.high });
   return out;
