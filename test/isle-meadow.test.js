@@ -258,3 +258,15 @@ test('the rock\'s slopes over 45° slide the hero down slowly; walls and flat to
     assert.ok(run.hero.air > 0, 'he jumps off a slope');
   } finally { isle.steep = old; }
 });
+
+test('a teaching line comes at once: Orrin\'s new word replaces his line on screen and any of his waiting', async () => {
+  const { createCaptions } = await import('../src/app/captions.js');
+  const c = createCaptions();
+  const line = (name, text) => ({ name, who: 'orrin', text, important: true });
+  c.say(line('m1Meet', "Don't run from it. Meet it."));
+  c.say(line('m1Again', 'Again. But prettier.'));
+  c.say(line('m1Early', 'Too soon. Let it come to you.'), { replace: true });
+  assert.equal(c.line?.name, 'm1Early');
+  c.advance(20);
+  assert.notEqual(c.line?.name, 'm1Again', 'the late line does not come after');
+});

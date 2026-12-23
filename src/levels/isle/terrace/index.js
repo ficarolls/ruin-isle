@@ -73,11 +73,11 @@ export const terrace = {
       if (run.hero.hearts < run.hero.maxHearts) run.hero.hearts = run.hero.maxHearts;
       const orrinId = run.enemies.find(e => e.type === 'orrin')?.id;
       for (const e of events) {
-        if (e.type === 'hurt' && !s.missed) { s.missed = true; events.push({ type: 'say', line: 'm1Again', always: true }); }
+        if (e.type === 'hurt' && !s.missed) { s.missed = true; events.push({ type: 'say', line: 'm1Again', always: true, replace: true }); }
         // He says what was wrong, once each: too soon (struck before the light), or away (rolled off from the blow).
-        if (e.type === 'hit' && e.id === orrinId && s.phase === 'lesson' && !s.early && !events.some(x => x.type === 'counter')) { s.early = true; events.push({ type: 'say', line: 'm1Early', always: true }); }
-        if (e.type === 'dash' && s.phase === 'lesson' && !s.ran && run.enemies.some(x => x.id === orrinId && x.state === 'tell')) { s.ran = true; events.push({ type: 'say', line: 'm1Ran', always: true }); }
-        if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1) events.push({ type: 'say', line: 'm1Once', always: true });
+        if (e.type === 'hit' && e.id === orrinId && s.phase === 'lesson' && !s.early && !events.some(x => x.type === 'counter')) { s.early = true; events.push({ type: 'say', line: 'm1Early', always: true, replace: true }); }
+        if (e.type === 'dash' && s.phase === 'lesson' && !s.ran && run.enemies.some(x => x.id === orrinId && x.state === 'tell')) { s.ran = true; events.push({ type: 'say', line: 'm1Ran', always: true, replace: true }); }
+        if (e.type === 'counter' && e.enemyType === 'orrin' && ++s.met === 1) events.push({ type: 'say', line: 'm1Once', always: true, replace: true });
       }
       const orrin = run.enemies.find(e => e.type === 'orrin');
       // While Halden first looks out over the island Orrin waits.
@@ -88,7 +88,7 @@ export const terrace = {
       if (s.phase === 'lesson' && s.met >= ENOUGH) {
         s.phase = 'done';
         s.after = 0;
-        events.push({ type: 'say', line: 'm1There', always: true });
+        events.push({ type: 'say', line: 'm1There', always: true, replace: true });
         if (orrin) Object.assign(orrin, { mood: 'laugh', moodAt: run.tick });
       }
       // The lesson learned, he laughs and swings no more, and stands off 2.5 m to hold out the bread.

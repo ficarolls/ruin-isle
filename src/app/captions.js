@@ -41,8 +41,14 @@ export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.
 
   return {
     /** A script says a line by its name, or the isle's talk hands over a line `{ name, who, text, important, next, mood }`. */
-    say(what) {
+    say(what, { replace = false } = {}) {
       const line = lineOf(what);
+      // A teaching line comes at once in place of its speaker's line on screen or waiting: late, it would teach wrong.
+      if (replace) {
+        waiting = waiting.filter(w => w.line.who !== line.who);
+        open(line);
+        return;
+      }
       if (!shown || line.important && !shown.important) open(line);
       else if (line.important) {
         // Behind the important lines already waiting, before the plain ones.
