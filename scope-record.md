@@ -12,3 +12,6 @@ Scope record
 - amendment 2026-12-22 (author): "Согласен с твоим предложениями" = Keeper B, world A, Tripo credits, merge #46; "Разрешаю тратить кредиты". #46 merged. Lanes may start.
 - amendment 2026-12-22 (author, during the build): no strike zones drawn on the ground, the wind-up delay is fine; each foe has its own attacks, animations and harm. Applied to the new prologue (design decision 17, tasks 1.6 and 4.5). The meadow's foes: a separate change after the prologue.
 - amendment 2026-12-23 (author, first play): "Бег по ощущениям медленоватый" -> the Keeper gets his own faster numbers in the vigil; the meadow unchanged.
+- amendment 2026-12-23 (author, first play, 2): the guardian stands in one place, strikes only near, cannot finish him, no way to shoot at it, strange camera, strange feel -> new lane guardian-duel (walks, throws, phases, life bar, pieced body, new eye).
+- amendment 2026-12-23 (author, first play, 3): F is asked for many times on the square; unclear when the power is there or locked -> story: Dawn sign always visible and filling, asks once, rarer and bigger.
+- amendment 2026-12-23 (author, first play, 4): too few combinations, wants different ones -> new lane keeper-combos (hold = second meaning, six finishers, spear throw, longer chain).
