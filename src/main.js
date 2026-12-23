@@ -247,6 +247,7 @@ function help() {
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
+const GUARDIAN_NAMES = { watcher: 'The Stone Watcher' };
 let heldShown = false;
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
@@ -264,15 +265,20 @@ function hud(real) {
     if (h.hearts < was) ui.hearts.children[h.hearts]?.classList.add('lost');
     ui.hearts.classList.toggle('low', h.hearts === 1);
   }
-  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName)), on = !!boss && boss.state !== 'wake' && !scene;
+  // The isle's guardians (the Stone Watcher) in their fight: asleep or awake again, they have no bar.
+  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName) ||
+    e.guardian && isIsle(run.level) && !['sleep', 'awake'].includes(e.state)), on = !!boss && boss.state !== 'wake' && !scene;
   if (ui.boss.hidden === on) ui.boss.hidden = !on;
   if (on) {
-    const name = boss.type === 'shadow' && run.level === 'vigil' ? 'The Hollow King' : BOSSES[boss.type];
+    const name = boss.type === 'shadow' && run.level === 'vigil' ? 'The Hollow King' : boss.guardian ? GUARDIAN_NAMES[boss.guard] ?? 'The Guardian' : BOSSES[boss.type];
+    // A guardian's fight has parts: the bar shows where each next one begins.
+    if (ui.boss.classList.contains('parts') !== !!boss.guardian) ui.boss.classList.toggle('parts', !!boss.guardian);
     if (ui['boss-name'].textContent !== name) ui['boss-name'].textContent = name;
     // The Shadow falls to its knees with nothing left to lose: its bar is empty then.
     const part = boss.state === 'kneel' ? 0 : Math.max(0, boss.hp / boss.maxHp);
     bossSeen = part > bossSeen ? part : bossSeen + (part - bossSeen) * (1 - .95 ** (real * 60));
-    const fill = `scaleX(${part})`, chip = `scaleX(${bossSeen.toFixed(3)})`, open = boss.state === 'tired' || boss.state === 'kneel';
+    // Open: tired, on its knees, or a guardian felled by a column or left open after his blows: strike now.
+    const fill = `scaleX(${part})`, chip = `scaleX(${bossSeen.toFixed(3)})`, open = boss.state === 'tired' || boss.state === 'kneel' || !!boss.guardian && ['stun', 'open'].includes(boss.state);
     if (bossFill !== fill) ui['boss-fill'].style.transform = bossFill = fill;
     if (bossChip !== chip) ui['boss-chip'].style.transform = bossChip = chip;
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
@@ -489,8 +495,11 @@ async function loadStage(stage) {
     if (active()) { loadDeadline = null; stalled = false; }
   }
 }
+// The weapons won on the isle stand first by the gifts, in gold: what the hero holds is seen, not only on his back.
+const WEAPONS = [['spear', 'Spear: the third strike']];
 function owned() {
-  const value = run.cards.map(id => `<span title="${cardOf.get(id).name}">${art(id)}</span>`).join('');
+  const weapons = isIsle(run.level) ? WEAPONS.filter(([name]) => run.powers?.[name]).map(([name, title]) => `<span class="weapon" title="${title}">${art(name)}</span>`) : [];
+  const value = weapons.join('') + run.cards.map(id => `<span title="${cardOf.get(id).name}">${art(id)}</span>`).join('');
   if (ui.owned.innerHTML !== value) ui.owned.innerHTML = value;
 }
 function startRun(effect) {
@@ -574,6 +583,8 @@ function happen(events) {
         placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); document.body.classList.toggle('film', placeFilm); break;
       // The first flight off the meadow's crag: the name of the game once more, small, over the open island.
       case 'title': showFlightTitle(); break;
+      // A weapon won (the spear drawn in the court): it stands by the hearts at once.
+      case 'power': owned(); break;
       case 'swing': taught.strike++; break;
       case 'dash': taught.dash++; break;
       case 'jump': taught.jump++; break;

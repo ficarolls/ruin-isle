@@ -72,6 +72,7 @@ body.held:not([data-device="touch"]):not([data-state="shore"]) #caption { bottom
 .sign { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linejoin: round; stroke-linecap: round; }
 #owned span { width: 34px; height: 34px; padding: 5px; color: var(--stone); background: #2b2638b8; border-radius: 50%; display: grid; }
 #owned .sign { width: 24px; height: 24px; stroke-width: 4.6; }
+#owned .weapon { color: var(--amber); box-shadow: 0 0 0 1.5px var(--amber) inset; }
 #pause { position: absolute; top: calc(var(--top) - 7px); right: calc(var(--right) - 8px); width: 46px; height: 46px; display: none; place-items: center; color: #fff4dc; filter: drop-shadow(0 1px 3px #1d162a99); }
 #pause svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
 /* Keys and pads pause with Esc and Start; only a finger needs the button, and only while the game runs. */
@@ -83,6 +84,9 @@ body.held:not([data-device="touch"]):not([data-state="shore"]) #caption { bottom
 #boss-chip { background: #fff1cf; }
 #boss-fill { background: #cf5a34; transition: background 200ms; }
 #boss.open #boss-fill { background: var(--amber); }
+/* A guardian's parts: two thin marks where the next part of his fight begins. */
+.track .notch { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #2b2638; display: none; }
+#boss.parts .notch { display: block; }
 [data-device="touch"] #boss { bottom: auto; top: calc(var(--top) + 84px); }
 .hint { display: flex; align-items: center; justify-content: center; gap: 6px; }
 kbd { font: 700 14px/1 Alegreya, system-ui, sans-serif; min-width: 25px; padding: 6px 7px 7px; text-align: center; color: var(--ink); background: var(--stone); border-radius: 4px; box-shadow: inset 0 -2px 0 var(--stone-low); }

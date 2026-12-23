@@ -94,7 +94,9 @@ export function createCamera() {
         if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
         if (!aimOnly && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
-          const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - .30);
+          // How far to the side he may stand before the eye turns: a tall screen sees less to the sides.
+          const sides = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect), edge = Math.min(.30, sides * .55);
+          const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - edge);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
         }
         pitch = ease(pitch, base() + (spread * 13 - foe * 9 + vista * 6 + glide * 7) * RAD, .9 + glide * 2, dt);

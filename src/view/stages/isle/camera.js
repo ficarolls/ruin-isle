@@ -36,6 +36,8 @@ export function eyeFor(level, views = []) {
       for (const view of views) if ((seen = view.vista?.(run))) break;
       frame.vista = seen ? 1 : 0;
       frame.aim = seen ? seen.aim : null;
+      // A guardian in his fight (the Stone Watcher): the eye keeps him in the picture, slowly, as the old bosses.
+      frame.foe = run.enemies.find(e => e.guardian && !['sleep', 'awake'].includes(e.state)) ?? null;
       return frame;
     },
     room,
