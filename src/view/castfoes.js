@@ -64,7 +64,7 @@ export function makeModelFoe(name, gltf) {
   const pool = info.guardian ? new THREE.Mesh(new THREE.CircleGeometry(info.tall * .75, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 vP; uniform float uFight, uSick; void main() { float d = length(vP) / ${(5.4 * .75).toFixed(2)}; gl_FragColor = vec4(vec3(.32, .12, .62) * (1. - smoothstep(.2, 1., d)) * uFight * uSick * .55, 1.); }`
+    fragmentShader: `varying vec2 vP; uniform float uFight, uSick; void main() { float d = length(vP) / ${(5.4 * .75).toFixed(2)}; gl_FragColor = vec4(vec3(.32, .12, .62) * (1. - smoothstep(.2, 1., d)) * uFight * uSick * .25, 1.); }`
   })) : null;
   if (pool) { pool.position.y = .06; pool.renderOrder = 2; group.add(pool); }
   spin.add(model);
