@@ -56,9 +56,14 @@ function toward(p, x, z, pace, carry = null) {
   if (a > ACCEL) { ax *= ACCEL / a; az *= ACCEL / a; }
   vx += ax; vz += az;
   p.px = p.x; p.pz = p.z;
-  const nx = p.x + vx, nz = p.z + vz;
-  if (ground.walk(nx, nz) < -.25) { p.x = nx; p.z = nz; }
-  else vx = vz = 0;                                    // the parapet: he stops at it rather than step over
+  // At the parapet itself he brakes within his limit; only a speed below it stops at once.
+  let nx = p.x + vx, nz = p.z + vz;
+  if (ground.walk(nx, nz) > -.05) {
+    const v1 = Math.hypot(vx, vz), keep = Math.max(0, v1 - ACCEL) / (v1 || 1);
+    vx *= keep; vz *= keep; nx = p.x + vx; nz = p.z + vz;
+    if (ground.walk(nx, nz) > -.05) { vx = vz = 0; nx = p.x; nz = p.z; }
+  }
+  p.x = nx; p.z = nz;
   p.vx = vx * 60; p.vz = vz * 60;
   if (Math.hypot(vx, vz) > .004) look(p, p.x + vx, p.z + vz);
   return d < .3 && Math.hypot(vx, vz) < .01;
@@ -91,8 +96,10 @@ export function followPupil(run, events) {
     const shades = run.enemies.some(e => e.hp > 0 && e.state !== 'dead' && Math.hypot(e.x - hero.x, e.z - hero.z) < 14);
     let tx, tz, pose = 'run';
     if (shades) {
-      // The lantern of the parapet nearest behind the Keeper (the bridge's lanterns, every 6 m from the foot).
-      const k = Math.ceil((hero.z + 2 - LANTERN_FIRST) / 6);
+      // A lantern of the parapet just behind the Keeper (the bridge's lanterns, every 6 m from the foot): near him,
+      // never back where the eye stands.
+      let k = Math.round((hero.z + 2.5 - LANTERN_FIRST) / 6);
+      if (LANTERN_FIRST + k * 6 + .9 > hero.z + 4.5) k--;
       tx = p.side * (BRIDGE.half - .7); tz = Math.min(BRIDGE.south - 2, LANTERN_FIRST + Math.max(0, k) * 6 + .9);
       pose = 'hide';
     } else if (p.still > 24) { tx = hero.x + p.side * 1.4; tz = hero.z - .3; pose = 'idle'; }
