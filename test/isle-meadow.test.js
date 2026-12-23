@@ -6,7 +6,7 @@ import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
 import { TUNING } from '../src/tuning.js';
 import { IDS } from '../src/levels/isle/index.js';
-import { PLACES, LEDGE, SPOTS, land } from '../src/levels/isle/meadow/land.js';
+import { PLACES, LEDGE, SPOTS, land, ASIDE, HEAP } from '../src/levels/isle/meadow/land.js';
 import { GOAT_PATH, RAMPS, STACKS } from '../src/levels/isle/meadow/crag.js';
 import { THINGS, ROAD } from '../src/levels/isle/meadow/toys.js';
 import { WATCHER } from '../src/levels/isle/meadow/watcher.js';
@@ -89,29 +89,42 @@ test('each foe of the meadow has two blows of its own shape, wind-up and glint, 
 });
 
 /** Plays a fight scenario with a bot to its end, or `limit` ticks; gives the run and every event. */
-function play(name, bot = 'careful', seed = 3, limit = 8 * 60 * 60) {
-  const fight = FIGHTS[name], run = fight.setup({ seed }), memory = newMemory(), events = [];
-  for (let t = 0; t < limit; t++) {
-    const ev = step(run, BOTS[bot](run, memory));
-    events.push(...ev);
-    if (fight.win(run, ev) || run.status === 'down' && run.downTick > 200) break;
-  }
-  return { run, events };
-}
-
 test('the Stone Watcher: five blows and more, three parts, he tears out a column, throws the wall down and wakes', () => {
   assert.ok(Object.keys(WATCHER.moves).length >= 5);
   assert.equal(WATCHER.parts.length, 3);
-  const { run, events } = play('watcher');
+  // The fallen wall heaps its blocks on the ledge: no way up past him; awake, he sweeps them away.
+  const fight = FIGHTS.watcher, run = fight.setup({ seed: 3 }), memory = newMemory(), events = [];
+  let shutWhile = null, swept = null;
+  for (let t = 0; t < 8 * 60 * 60 && !(swept && run.enemies.some(f => f.deed === 'done')); t++) {
+    const ev = step(run, BOTS.careful(run, memory));
+    events.push(...ev);
+    if (ev.some(e => e.type === 'wallFalls')) shutWhile = run.gates.heap;
+    swept ??= ev.find(e => e.type === 'heapSwept') ?? null;
+    if (run.gates.heap === 'shut') assert.ok(run.hero.x > HEAP.x1 - .2 || run.hero.y > HEAP.high, `hero past the heap at tick ${t}`);
+    if (run.status === 'down' && run.downTick > 200) break;
+  }
   const parts = events.filter(e => e.type === 'guardianPart' && !e.begun).map(e => e.enter);
   assert.deepEqual(parts, ['column', 'wall']);
   assert.ok(events.some(e => e.type === 'torn'));
-  assert.ok(events.some(e => e.type === 'wallFalls'));
+  assert.equal(shutWhile, 'shut');
   assert.equal(run.gates.breach, 'open');
   assert.ok(events.some(e => e.type === 'awake' && e.name === 'watcher'));
   assert.equal(run.stepName, 'free');
-  // He is not dead: he kneels where he woke.
-  assert.ok(run.enemies.some(e => e.guard === 'watcher' && e.state === 'awake'));
+  assert.ok(swept, 'he sweeps the heap');
+  assert.equal(run.gates.heap, 'open');
+  // He is not dead: he sits awake by the wall, out of the breach his arm cleared.
+  const e = run.enemies.find(f => f.guard === 'watcher' && f.state === 'awake');
+  assert.ok(e && Math.hypot(e.x - ASIDE.x, e.z - ASIDE.z) < .1, 'he steps out of the way');
+});
+
+test('a save made while the heap still stood reads back with the way up open', async () => {
+  const { keepIsle } = await import('../src/story.js');
+  const run = createRun({ level: 'isle', seed: 7 });
+  run.stepName = 'free';
+  run.gates.heap = 'shut';
+  const saved = JSON.parse(JSON.stringify(keepIsle(run)));
+  const back = createRun({ level: 'isle', seed: 7, checkpoint: saved });
+  assert.equal(back.gates.heap, 'open');
 });
 
 test('his club knocks a column\'s foot away and it falls on him: one heavy blow, he kneels', () => {

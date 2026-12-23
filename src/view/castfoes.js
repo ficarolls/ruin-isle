@@ -85,10 +85,15 @@ export function makeModelFoe(name, gltf) {
     mixer.update(0);
   };
   let walk = 0, moodT = 0, moodFrom = null;
+  const bite = name === 'blot' ? makeBite(model) : null;
   return {
     group, materials, uniforms,
     reset() { walk = 0; uniforms.uSick.value = 1; },
     update(e, dt, t) {
+      this.posed(e, dt, t);
+      bite?.(e, t);
+    },
+    posed(e, dt, t) {
       // Gone as the rules' dead fade says (view/foes.js sets uGone): through the toon's own dust.
       for (const m of materials) if (m.userData.uniforms.uFade) m.userData.uniforms.uFade.value = 1 - uniforms.uGone.value;
       const ticks = Math.max(1, e.stateTicks ?? 1), k = Math.min(1, t / ticks);
@@ -113,7 +118,14 @@ export function makeModelFoe(name, gltf) {
         case 'flinch': case 'dizzy': return pose(info.guardian ? 'Knee' : name === 'orrin' ? 'Welcome' : 'Hurt', name === 'orrin' ? .35 + k * .3 : k);
         case 'stun': return pose('Kneel', Math.min(1, k * 2));
         case 'shift': return pose(e.part === 0 && e.club === undefined ? 'TearColumn' : 'Knee', k);
-        case 'awake': return pose(t < 120 ? 'Healed' : 'Sitting', t < 120 ? t / 120 : (t / 200) % 1);
+        case 'awake': {
+          // His first deed (levels/isle/meadow/script.js): he walks to the breach and sweeps the heap away, then sits.
+          const d = e.deedTick ?? 0;
+          if (e.deed === 'walk' || e.deed === 'aside') { walk = (walk + 3 * dt / (info.tall * 1.1)) % 1; return pose(info.walk, walk); }
+          if (e.deed === 'sweep') return pose('Sweep', Math.min(1, d / 54 * .95));
+          if (e.deed === 'done') return pose('Sitting', (t / 200) % 1);
+          return pose(t < 120 ? 'Healed' : 'Sitting', t < 120 ? t / 120 : (t / 200) % 1);
+        }
         case 'sleep': return pose(info.guardian ? 'Sleep' : info.rest, 0);
         case 'fall': return pose('Thrown', Math.min(1, k));
         case 'dead': return pose('Death', Math.min(1, k * 1.4));
@@ -128,5 +140,48 @@ export function makeModelFoe(name, gltf) {
         }
       }
     }
+  };
+}
+
+/**
+ * The Blot's bite reads from afar: through its wind-up it rises on its toes and its mouth gapes wide, a dark maw
+ * rimmed with pale ash teeth that stands against the light behind it; it shuts as the lunge ends.
+ */
+function makeBite(model) {
+  const body = model.getObjectByName('Body'), legs = ['LegL', 'LegR'].map(n => model.getObjectByName(n));
+  if (!body || !legs[0] || !legs[1]) return null;
+  // The legs' length and the ball's height have no track in its clips: they are set from their rest every frame.
+  const bodyY = body.position.y, bodyS = body.scale.y, legY = legs.map(leg => leg.scale.y);
+  let stretched = false;
+  const maw = new THREE.Group();
+  const inside = new THREE.Mesh(new THREE.CircleGeometry(.5, 20).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1e0c22 }));
+  const teeth = new THREE.Mesh(new THREE.RingGeometry(.5, .56, 20, 1).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd8d0da }));
+  teeth.position.x = -.004;
+  maw.add(teeth, inside);
+  // In the Body bone's frame (it has no turn of its own): on the ball's front, a little above its middle.
+  maw.position.set(.27, .24, 0);
+  maw.scale.set(1, 0, .62);
+  maw.visible = false;
+  body.add(maw);
+  return (e, t) => {
+    let open = 0, toes = 0;
+    if (e.move === 'bite' && e.state === 'tell') {
+      // As the rules time it (view: the wind-up runs to the contact at .72 of the tell).
+      const ticks = Math.max(1, e.stateTicks ?? 1), k = Math.min(1, t / (ticks * .72));
+      open = Math.min(1, k * 1.4);
+      toes = Math.sin(Math.min(1, k * 1.2) * Math.PI / 2);
+      // The ball stretched tall (the bite's clip keeps its own scale whole).
+      body.scale.y = bodyS * (1 + .12 * toes);
+      stretched = true;
+    } else if (stretched) {
+      body.scale.y = bodyS;
+      stretched = false;
+    }
+    if (e.move === 'bite' && e.state === 'strike') open = Math.max(0, 1 - Math.min(1, t / Math.max(1, e.stateTicks ?? 1)) * 1.3);
+    // Its little legs stretch to their tips and the ball rises on them.
+    legs.forEach((leg, i) => { leg.scale.y = legY[i] * (1 + .5 * toes); });
+    body.position.y = bodyY + .17 * .5 * toes;
+    maw.visible = open > .02;
+    maw.scale.set(1, .28 * open, .62);
   };
 }

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALL, POOL, RAMPS, STACKS, crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
-import { BOWL, BREACH, CRAG_FLOOR } from '../../../../../levels/isle/meadow/land.js';
+import { BOWL, BREACH, CRAG_FLOOR, FLOOR, HEAP } from '../../../../../levels/isle/meadow/land.js';
 import { AIR, ASH, NOISE } from '../../../../light.js';
 import { air } from '../../../../mood.js';
 
@@ -164,16 +164,28 @@ export function makeBreachWall(stoneMaterial, effects, rig) {
   for (const m of blocks) m.position.x += 1.3;
   group.add(pivot);
   group.position.set((B.x0 + B.x1) / 2 - .2, 1.6, (B.z0 + B.z1) / 2);
+  const heap = makeHeap(stoneMaterial), root = new THREE.Group();
+  group.name = 'breach-wall';
+  heap.group.name = 'heap';
+  root.add(group, heap.group);
   let fallen = null;
   return {
-    group,
+    group: root,
     reset(run) {
       fallen = null;
       const open = run.gates?.breach === 'open';
       group.visible = !open;
       pivot.rotation.z = 0; pivot.position.y = 0;
+      heap.reset(run);
     },
     event(e) {
+      if (e.type === 'heapSwept') {
+        heap.sweep();
+        rig?.shake?.(.6);
+        effects.dust(e.x, 1.8, e.z, 30, 3.4, 1.2);
+        effects.stones(e.x, 2.4, e.z, 16);
+        return;
+      }
       if (e.type !== 'wallFalls' || fallen !== null) return;
       fallen = 0;
       rig?.shake?.(.9);
@@ -182,6 +194,7 @@ export function makeBreachWall(stoneMaterial, effects, rig) {
       effects.stones(x - 1, 3.5, z, 22);
     },
     update(run, { dt }) {
+      heap.update(run, dt || 0, fallen);
       if (fallen === null) {
         group.visible = run.gates?.breach !== 'open';
         return;
@@ -193,6 +206,67 @@ export function makeBreachWall(stoneMaterial, effects, rig) {
       pivot.position.y = -drop * drop * 14;
       if (fallen > .9 && fallen - (dt || 0) <= .9) effects.dust(group.position.x - 2.4, 1.2, group.position.z, 26, 4.4, 1.3);
       group.visible = fallen < 3;
+    }
+  };
+}
+
+
+/**
+ * The wall's great blocks heaped on the ledge before the breach (levels/isle/meadow/land.js HEAP): they come down in
+ * the wall's dust and shut the way up; the awake Watcher's arm throws them out over the cliff into the sea.
+ */
+function makeHeap(stoneMaterial) {
+  const group = new THREE.Group(), blocks = [];
+  const cx = (HEAP.x0 + HEAP.x1) / 2, cz = (HEAP.z0 + HEAP.z1) / 2;
+  // Fixed places, a slope of blocks leaning on one another: lowest on the sea side, highest by the breach.
+  const LAY = [
+    [-.75, 0, -1.25, 1.5, 1, .95, .3], [-.7, 0, .05, 1.4, 1, 1.15, -.2], [-.65, 0, 1.3, 1.5, .95, .9, .5],
+    [.6, 0, -1.15, 1.6, 1.05, 1, -.1], [.65, 0, .25, 1.5, 1, 1.2, .25], [.55, 0, 1.4, 1.4, 1, .9, -.4],
+    [-.15, .95, -.6, 1.6, 1, 1, .15], [.1, .95, .8, 1.5, 1, 1.1, -.3], [.55, 1.9, .1, 1.4, .9, 1.3, .6]
+  ];
+  for (const [x, y, z, w, h, d, turn] of LAY) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMaterial);
+    m.castShadow = m.receiveShadow = true;
+    // Thrown down, not laid: each sunk a little into the ledge and tipped its own way on the ones under it.
+    m.userData.home = { x: cx + x, y: FLOOR + y + h / 2 - (y ? .14 : .22), z: cz + z, turn, tilt: Math.sin(turn * 9 + x) * .32, roll: Math.cos(turn * 7 + z) * .26 };
+    group.add(m);
+    blocks.push(m);
+  }
+  let swept = null;
+  const home = () => {
+    for (const m of blocks) {
+      const h = m.userData.home;
+      m.position.set(h.x, h.y, h.z);
+      m.rotation.set(h.tilt, h.turn, h.roll);
+      m.visible = true;
+      m.userData.v = null;
+    }
+  };
+  home();
+  return {
+    group,
+    reset(run) { swept = null; home(); group.visible = run.gates?.heap === 'shut'; },
+    sweep() {
+      if (swept !== null) return;
+      swept = 0;
+      // Out over the cliff: west and down to the sea, each a little its own way.
+      blocks.forEach((m, i) => { m.userData.v = { x: -9 - (i % 3) * 2.2, y: 3 + (i % 4), z: Math.sin(i * 2.3) * 2.4, spin: 2 + i % 3 }; });
+    },
+    update(run, dt, fallen) {
+      if (swept === null) {
+        // Shut by the rules as the wall falls: the blocks are down by the time its dust stands on the ledge.
+        group.visible = run.gates?.heap === 'shut' && (fallen === null || fallen > .9);
+        return;
+      }
+      swept += dt;
+      for (const m of blocks) {
+        const v = m.userData.v;
+        v.y -= 22 * dt;
+        m.position.x += v.x * dt; m.position.y += v.y * dt; m.position.z += v.z * dt;
+        m.rotation.z += v.spin * dt;
+        m.visible = m.position.y > -12;
+      }
+      group.visible = swept < 3;
     }
   };
 }

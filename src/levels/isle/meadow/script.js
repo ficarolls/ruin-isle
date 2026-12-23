@@ -7,7 +7,7 @@ import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../..
 import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
-import { BOWL, FLOOR, PLACES, SECRET_CHESTS } from './land.js';
+import { ASIDE, BOWL, FLOOR, HEAP, PLACES, SECRET_CHESTS, SWEEP } from './land.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
 
@@ -66,6 +66,8 @@ function setup(run, events) {
   run.gates.court ??= 'shut';
   run.gates.far ??= 'shut';
   run.gates.breach ??= 'shut';
+  // The heap stands only in a live fight after the wall fell: a retry stands the wall again, a save after it is past.
+  run.gates.heap = 'open';
   for (const key of Object.keys(run.gates)) run.gateTick[key] ??= 0;
   run.story.cut = [];
   run.story.stageAt = null;
@@ -97,6 +99,7 @@ function setup(run, events) {
 function wakeWatcher(run, events) {
   standAgain(run, 'watcher');
   run.gates.breach = 'shut';
+  run.gates.heap = 'open';
   // On the court's floor, wherever the hero stands (a retry from the crag's top would raise him otherwise).
   const e = doors.addGuardian(run, 'watcher', { x: PLACES.statue.x, z: PLACES.statue.z, y: FLOOR }, events);
   e.fx = 0; e.fz = 1;
@@ -122,6 +125,43 @@ function clubColumns(run, e, events, reach = 7.8) {
   return felled;
 }
 
+// His first deed as a friend: he rises from his knee, walks to the breach and sweeps the heap into the sea with one
+// arm; it shows the hero the way up. Then he steps out of the breach and sits by the wall. The picture poses him by `deed` (view/castfoes.js).
+const DEED = { kneel: 120, speed: 3 / 60, sweep: 54, hit: 30 };
+function sweepHeap(run, events) {
+  const e = run.enemies.find(foe => foe.id === run.story.watcher && foe.state === 'awake');
+  if (!e) {
+    run.gates.heap = 'open';
+    return;
+  }
+  e.deedTick = (e.deedTick ?? 0) + 1;
+  e.px = e.x; e.pz = e.z;
+  if (!e.deed) {
+    if (run.gates.heap !== 'shut') e.deed = 'done';
+    else if (e.deedTick >= DEED.kneel) { e.deed = 'walk'; e.deedTick = 0; }
+    return;
+  }
+  if (e.deed === 'walk' || e.deed === 'aside') {
+    const to = e.deed === 'walk' ? SWEEP : ASIDE;
+    const dx = to.x - e.x, dz = to.z - e.z, d = Math.hypot(dx, dz);
+    if (d > .05) { e.fx = dx / d; e.fz = dz / d; }
+    if (d > DEED.speed) {
+      e.x += e.fx * DEED.speed; e.z += e.fz * DEED.speed;
+    } else if (e.deed === 'walk') {
+      Object.assign(e, { x: SWEEP.x, z: SWEEP.z, fx: -1, fz: 0, deed: 'sweep', deedTick: 0 });
+    } else {
+      // He sits facing the breach he opened: the way the hero goes.
+      Object.assign(e, { x: ASIDE.x, z: ASIDE.z, fx: -.6, fz: .8, deed: 'done', deedTick: 0 });
+    }
+  } else if (e.deed === 'sweep' && e.deedTick === DEED.hit) {
+    run.gates.heap = 'open';
+    events.push({ type: 'heapSwept', x: (HEAP.x0 + HEAP.x1) / 2, z: (HEAP.z0 + HEAP.z1) / 2 });
+  } else if (e.deed === 'sweep' && e.deedTick >= DEED.sweep) {
+    e.deed = 'aside';
+    e.deedTick = 0;
+  }
+}
+
 /** The changes of his field between the parts of his fight. */
 function enterPart(run, e, enter, events) {
   if (enter === 'column') {
@@ -132,7 +172,10 @@ function enterPart(run, e, enter, events) {
     events.push({ type: 'torn', id: near?.id ?? null, x: e.x, z: e.z });
   } else if (enter === 'wall') {
     // He throws the court's west wall down: behind it the cliff, the sea and the dawn. The way to the crag is open.
+    // Its blocks fall on the ledge before it: the sea and the dawn are open, the way up is shut (HEAP).
     gate(run, 'breach', 'open', events);
+    run.gates.heap = 'shut';
+    run.gateTick.heap = 0;
     events.push({ type: 'wallFalls', x: -13, z: -23 });
   }
 }
@@ -260,6 +303,8 @@ function update(run, events) {
       gate(run, 'breach', 'open', events);
       changeStep(run, 'free', events);
     }
+  } else if (run.stepName === 'free') {
+    sweepHeap(run, events);
   }
   bowlSteps(run, events);
 }

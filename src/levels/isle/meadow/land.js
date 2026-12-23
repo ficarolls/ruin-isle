@@ -91,6 +91,12 @@ function ridge(x, z) {
 // a breach that stays shut (a gate of the court's wall) until the Stone Watcher throws the wall down.
 const WALL_TOP = FLOOR + 4.2;
 export const BREACH = { x0: -14.4, x1: -11.4, z0: -24.6, z1: -21.4 };
+// The wall's great blocks, fallen on the ledge before the breach: they shut the way up until the Watcher, awake and
+// knowing the hero, sweeps them into the sea from the court (`SWEEP`). Higher than any jump (tuning: apex 1.25 m).
+export const HEAP = { x0: -17.6, x1: -14.6, z0: -25, z1: -21, high: FLOOR + 2.8 };
+export const SWEEP = { x: -12.6, z: -23 };
+// Where he steps after the sweep, out of the breach and its way: by the court's wall, south of it.
+export const ASIDE = { x: -9, z: -28.6 };
 function court(x, z, drawn = false) {
   const inside = Math.min(
     box(x, z, -4.6, 4.6, -10.6, 1.4), box(x, z, -3.2, 3.2, -13, -9), circle(x, z, COURT.x, COURT.z, COURT.r),
@@ -176,7 +182,9 @@ export const EDGES = [
   // The court's pillars are things of the Watcher's fight now (toys.js): not walls of the land.
   ...old.COLLIDERS.filter(c => c.name !== 'pillar').map(c => ({ ...c, low: (c.box ? FLOOR : meadowLand(c.x, c.z) ?? FLOOR) - 1, high: (c.box ? FLOOR + 4 : (meadowLand(c.x, c.z) ?? FLOOR) + (TALL[c.name] ?? 3)) })),
   // The breach in the court's west wall: shut until the Watcher throws the wall down.
-  wallBox(BREACH.x0, BREACH.x1, BREACH.z0, BREACH.z1, { gate: 'breach', low: FLOOR - 1, high: WALL_TOP, name: 'breach' })
+  wallBox(BREACH.x0, BREACH.x1, BREACH.z0, BREACH.z1, { gate: 'breach', low: FLOOR - 1, high: WALL_TOP, name: 'breach' }),
+  // Its heap on the ledge: open (no heap) until the wall falls, shut until the Watcher sweeps it away.
+  wallBox(HEAP.x0, HEAP.x1, HEAP.z0, HEAP.z1, { gate: 'heap', low: FLOOR - 1, high: HEAP.high, name: 'heap' })
 ];
 
 /** Warm air over the lit bowl: its own foot is the crag's top (it blows only once the fire burns: script.js). */

@@ -8,7 +8,7 @@
 // (docs/testing.md): `skilled` should win 45-70 % of fights, `careful` all, `masher` 1 in 20 at most.
 
 /** All his wind-ups times this: the one number to tune him by (see test/isle-meadow-fight.test.js and fights). */
-export const WIND = 1.15;
+export const WIND = 1.17;
 const at = n => Math.round(n * WIND);
 
 // Plain data: the engine registers it (make.js `bindIsle`), so this file needs nothing of the rules.

@@ -173,6 +173,9 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     return !under || y - under.y > STEP_UP + 1e-9;
   }
 
+  /** Whether a point stands inside a wall of land, higher than a step over `y`: a body shoved there would sink in it. */
+  const inWall = (p, y) => { const g = land(p.x, p.z); return g !== null && g > y + STEP_UP + 1e-9; };
+
   /** A foe walks by its own will until a blow throws it. */
   const willOf = p => !!p.type && p.state !== 'flinch' && !p.thrown;
 
@@ -203,7 +206,7 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
 
   const ground = {
     height, walk, hole, colliders, floor, partAt, platforms, slide, carryOf,
-    settle, raycast,
+    settle, raycast, inWall,
     bind(run) { current = run; }
   };
 

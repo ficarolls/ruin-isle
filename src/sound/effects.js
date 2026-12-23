@@ -672,9 +672,10 @@ export const SOUNDS = {
   // throwing the court's wall down. Their own sounds come with the meadow's sound rows; until then the engine's.
   spear: sound(e => e.state === 'taken' ? 'guardianWake' : 'guardianShift', 2),
   torn: fixed('guardianShift', 3),
-  say: null, // A line to speak: the page's talk plays its voice (app/talk.js), not the events' sounds.
   save: null, // The story's mark that a lasting thing changed (story.js): the game saves, nothing sounds.
   wallFalls: fixed('guardianShift', 3),
+  // The awake Watcher sweeps the wall's heap off the ledge: its blocks roll over the cliff.
+  heapSwept: fixed('guardianShift', 2),
   // The film of the first fire: its music from the score (sceneOf); its beats (`film`) sound below, `scene` is quiet.
   // Its beats: a breath at the leap, the flame, the sun and the span; the column taking with a low drum and a bell;
   // the wave's rush of wind.

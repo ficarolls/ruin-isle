@@ -610,7 +610,9 @@ export function separateBodies(run) {
 }
 
 export function separateHero(run) {
-  const { settle } = groundOf(run);
+  const { settle, inWall } = groundOf(run);
+  // On the isle a wall of land is no collider: a shove must not put the hero inside one (he would sink through it).
+  const walled = p => !!inWall?.(p, hero.y);
   const { hero, tuning } = run;
   if (!['dash', 'held', 'fallen'].includes(hero.state)) {
     // Height is real: a foe on the deck above does not shoulder the hero below it.
@@ -622,17 +624,18 @@ export function separateHero(run) {
     // The point keeps the hero's height: on the isle a solid stops only what shares its height.
     const staticPoint = settle({ ...position(hero), y: hero.y }, radius, run.gates, run.solids);
     const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
-    if (!pressed) Object.assign(hero, position(staticPoint));
+    if (!pressed && !walled(staticPoint)) Object.assign(hero, position(staticPoint));
+    else if (!pressed) Object.assign(hero, start);
     else {
       // A charge can wedge the hero between its body and a pillar. Find the nearest clear shoulder.
       let best = Infinity;
-      Object.assign(hero, position(staticPoint));
+      Object.assign(hero, position(walled(staticPoint) ? start : staticPoint));
       for (let i = 0; i < 16; i++) {
         const angle = i * Math.PI / 8, gap = pressed.r + radius;
         const point = { x: pressed.x + Math.cos(angle) * gap, z: pressed.z + Math.sin(angle) * gap };
         const legal = settle({ ...position(point), y: hero.y }, radius, run.gates, run.solids);
         const travel = distance(start, point);
-        if (travel >= best || distance(point, legal) > 1e-6 ||
+        if (travel >= best || distance(point, legal) > 1e-6 || walled(point) ||
           discs.some(disc => distance(point, disc) < disc.r + radius - 1e-6)) continue;
         best = travel;
         Object.assign(hero, point);
