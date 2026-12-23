@@ -64,17 +64,22 @@ function strikes(run, count, rest = true) {
   return moves;
 }
 
-test('four presses give two sword cuts, the spear whirl and the hammer', () => {
+test('six presses go through the three weapons without a repeat; a chain soon after goes the other way', () => {
   const run = newRun();
-  assert.deepEqual(strikes(run, 4), ['slash', 'backslash', 'whirl', 'smash']);
-  assert.deepEqual(strikes(run, 1), ['slash'], 'after the hammer the chain starts again');
+  assert.deepEqual(strikes(run, 6, false), ['slash', 'backslash', 'whirl', 'thrust', 'rise', 'smash']);
+  idle(run, 30);
+  assert.deepEqual(strikes(run, 6, false), ['backslash', 'thrust', 'slash', 'whirl', 'rise', 'smash'], 'route B');
+  idle(run, 30);
+  assert.deepEqual(strikes(run, 1, false), ['slash'], 'then A again');
+  idle(run, TUNING.keeper.route + 40);
+  assert.deepEqual(strikes(run, 1), ['slash'], 'after a long rest the chain starts on A');
 });
 
 test('each blow of the table has its weapon, shape and reach', () => {
   const swings = {};
   const record = events => { for (const e of of(events, 'swing')) swings[e.move] = e; };
   let run = newRun();
-  for (let n = 0; n < 4; n++) record(blow(run));
+  for (let n = 0; n < 6; n++) record(blow(run));
   run = newRun();
   record(play(run, (r, i) => ({ z: 1, run: true, strike: i === 30 }), (all) => of(all, 'swing').length > 0, 200));
   run = newRun();
@@ -88,13 +93,14 @@ test('each blow of the table has its weapon, shape and reach', () => {
   assert.deepEqual(table, {
     slash: ['sword', 'sector', 2.6, 140], backslash: ['sword', 'sector', 2.6, 140], whirl: ['spear', 'circle', 3.4, undefined],
     smash: ['hammer', 'circle', 3, undefined], lunge: ['spear', 'line', 7, undefined], plunge: ['hammer', 'circle', 3.5, undefined],
+    thrust: ['spear', 'line', 3.2, undefined], rise: ['sword', 'sector', 2.6, 120],
     dawn: ['dawn', 'circle', 12, undefined]
   });
 });
 
 test('reach: a foe just inside each mark is hit, just outside is not', () => {
   // [blow, blows before it, foe across and ahead of the Keeper after his step in, how far the mark reaches]
-  const cases = [['slash', 0, 0, 1, 2.6], ['whirl', 2, -1, 0, 3.4], ['smash', 3, 0, 1, 1.2 + 3]];
+  const cases = [['slash', 0, 0, 1, 2.6], ['whirl', 2, -1, 0, 3.4], ['smash', 5, 0, 1, 1.2 + 3]];
   for (const [name, before, ax, az, reach] of cases) for (const [gap, hit] of [[-.06, true], [.06, false]]) {
     const run = newRun();
     strikes(run, before, false);
@@ -111,7 +117,7 @@ test('the chain keeps what the King has left: every set of lost powers', () => {
   for (let mask = 0; mask < 16; mask++) {
     const powers = Object.fromEntries(POWERS.map((name, i) => [name, !(mask & 1 << i)]));
     const run = newRun(powers);
-    const want = ['slash', 'backslash', ...powers.spear ? ['whirl'] : [], ...powers.hammer ? ['smash'] : []];
+    const want = ['slash', 'backslash', ...powers.spear ? ['whirl', 'thrust'] : [], 'rise', ...powers.hammer ? ['smash'] : []];
     assert.deepEqual(chain(run), want, JSON.stringify(powers));
     assert.deepEqual(strikes(run, want.length + 1), [...want, 'slash'], JSON.stringify(powers));
     // At a run: the spear lunges, or the sword cuts without it.
@@ -135,7 +141,7 @@ test('the chain keeps what the King has left: every set of lost powers', () => {
 });
 
 test('a power taken in the wind-up, the contact or the recovery ends its blow and forgets the press', () => {
-  for (const [name, start] of [['hammer', run => { strikes(run, 3, false); return tap(run, 'strike'); }],
+  for (const [name, start] of [['hammer', run => { strikes(run, 5, false); return tap(run, 'strike'); }],
     ['spear', run => { strikes(run, 2, false); return tap(run, 'strike'); }],
     ['dawn', run => { run.story.charge = 1; return tap(run, 'power'); }]]) {
     for (const phase of ['windup', 'active', 'recovery']) {
@@ -143,8 +149,8 @@ test('a power taken in the wind-up, the contact or the recovery ends its blow an
       const begun = start(run);
       play(run, {}, (all, r) => of(begun.concat(all), 'windup').length && r.hero.strikePhase === phase, 80);
       assert.equal(run.hero.strikePhase, phase);
-      // The press for the next blow is already waiting.
-      step(run, { strike: true });
+      // The press for the next blow is already waiting (in the recovery a press would start it at once).
+      if (phase !== 'recovery') step(run, { strike: true });
       const events = [];
       take(run, name, 0, events);
       events.push(...step(run, {}));
@@ -179,12 +185,16 @@ test('the lunge stops at the edge of the bridge and at a wall', () => {
   assert.ok(Math.abs(run.hero.x) <= EDGE, `still on the bridge at x ${run.hero.x}`);
   idle(run, 60);
   assert.equal(run.hero.state, 'move');
-  // From a roll toward the wall.
+  // At a full run toward the wall.
   run = newRun();
-  run.hero.z = WALL - 4;
-  const events = play(run, (r, i) => ({ z: 1, dash: i === 0, strike: i === 31 }), (all, r) => r.hero.strikePhase === 'recovery', 200);
-  assert.equal(of(events, 'windup')[0].move, 'lunge', 'a strike right after a roll lunges');
+  run.hero.z = WALL - 6;
+  const events = play(run, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && !r.hero.move }), (all, r) => r.hero.strikePhase === 'recovery', 200);
+  assert.equal(of(events, 'windup')[0].move, 'lunge');
   assert.ok(run.hero.z <= WALL - TUNING.hero.radius + 1e-6, `stopped at the wall, z ${run.hero.z}`);
+  // Right after a roll a tap is the low sweep (design decision 18), not the lunge.
+  const rolled = newRun();
+  const swept = play(rolled, (r, i) => ({ z: 1, dash: i === 0, strike: i === 31 }), all => of(all, 'windup').length > 0, 200);
+  assert.equal(of(swept, 'windup')[0].move, 'sweep');
 });
 
 test('the lunge never ends inside a foe', () => {
@@ -273,7 +283,7 @@ test('hits and kills fill the Dawn; by the third wave it is full anyway', () => 
 });
 
 test('each blow that lands holds the frame for its hit-stop', () => {
-  for (const [count, name] of [[0, 'slash'], [2, 'whirl'], [3, 'smash']]) {
+  for (const [count, name] of [[0, 'slash'], [2, 'whirl'], [5, 'smash']]) {
     const run = newRun();
     strikes(run, count, false);
     const e = foe(run, run.hero.x, run.hero.z + 1.6);
@@ -314,9 +324,9 @@ test('a power taken in the middle of a hit-stop ends its blow at once', () => {
 
 test('the lunge does not cut through the wall that stopped it', () => {
   const run = newRun();
-  run.hero.z = WALL - 3;
+  run.hero.z = WALL - 5;
   const behind = foe(run, 0, WALL + 1.6);
-  play(run, (r, i) => ({ z: 1, dash: i === 0, strike: i === 31 }), (all, r) => r.hero.strikePhase === 'recovery', 200);
+  play(run, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && !r.hero.move }), (all, r) => r.hero.strikePhase === 'recovery', 200);
   assert.equal(behind.hp, behind.maxHp);
 });
 

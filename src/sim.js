@@ -137,7 +137,10 @@ function pickMove(run, index, air = false) {
   if (!arsenal.arsenalOn(run)) return null;
   const { hero } = run;
   const rolled = hero.rolled !== undefined && run.tick - hero.rolled <= run.tuning.keeper.lunge.after;
-  return arsenal.choose(run, { index, air, running: hero.haste >= 1, rolled });
+  // A chain begun soon after the last one ended goes the other way.
+  if (index === 0 && !air) hero.route = hero.chainEnd !== undefined && run.tick - hero.chainEnd <= run.tuning.keeper.route && hero.route === 'A' ? 'B' : 'A';
+  const juggling = air && hero.juggle > run.tick;
+  return arsenal.choose(run, { index: air ? hero.airCount ?? 0 : index, air, running: hero.haste >= 1, rolled, route: hero.route ?? 'A', juggling });
 }
 
 function startStrike(run, index, events, move = pickMove(run, index)) {
@@ -174,11 +177,13 @@ function startStrike(run, index, events, move = pickMove(run, index)) {
 
 function startMove(run, move, index, events) {
   const { hero, tuning } = run;
-  Object.assign(hero, { move, from: position(hero), lungeSafe: position(hero), lungeBlocked: false, charged: false });
+  Object.assign(hero, { move, from: position(hero), lungeSafe: position(hero), lungeBlocked: false, charged: false, contactAt: undefined, carry: false });
+  if (move.name === 'sweep') hero.rolled = undefined;
+  if (move.motion === 'hang') hero.airCount = (hero.airCount ?? 0) + 1;
   // A press that is still down makes a tap blow wait at its contact until the choice is clear: released, it strikes
   // at once; held on, its wind-up becomes the finisher's. A finisher keeps the press: the throw aims while it is down.
   if (move.finisher) hero.pending = false;
-  else if (move.motion === 'step' && run.buttons.hold && run.buffer.strike) {
+  else if ((move.motion === 'step' || move.motion === 'hang') && run.buttons.hold && run.buffer.strike) {
     Object.assign(hero, { pending: true, press: { held: 1 } });
     run.buffer.pending = true;
   } else Object.assign(hero, { pending: false, press: null });
@@ -227,7 +232,7 @@ function holdPress(run, way, events) {
       Object.assign(hero, { pending: false, press: null });
       run.buffer.pending = false;
     } else if (press.held >= spec.hold) {
-      const finish = arsenal.finisher(run, hero.strikeIndex);
+      const finish = arsenal.finisher(run, hero.strikeIndex, hero.air > 0);
       if (finish) {
         startStrike(run, hero.strikeIndex, events, finish);
         // Only the throw goes on reading the button; any other finisher is decided.
@@ -267,6 +272,7 @@ function releaseSpears(run, events) {
   }
   run.story.throwHint = false;
   hero.press = null;
+  hero.contactAt = run.tick;
   events.push({ type: 'throw', move, ...from, ...facing(hero), count: ways.length, ...(target ? { target: target.id } : {}) });
   events.push({ type: 'power', name: 'spear' });
   run.stats.strikes++;
@@ -383,6 +389,27 @@ function leaveBodies(run) {
   if (inside(hero)) separateHero(run);
 }
 
+/** The storm's last thrust carries him `carry` m over its ticks, the lunge's way: edges and walls stop it. */
+function carryStride(run) {
+  const { hero, tuning } = run, { spec, times } = hero.move;
+  const ticks = times[1] - spec.windows * spec.window, stride = spec.carry / ticks;
+  if (!hero.lungeBlocked) hero.lungeBlocked = groundDashStride(run, hero, hero.fx * stride, hero.fz * stride, stride);
+  if (run.enemies.every(e => !body(e) || distance(hero, e) >= e.radius + tuning.hero.radius)) hero.lungeSafe = position(hero);
+}
+
+/** The fire wheel draws the small foes round it in, each a step a tick, never through a wall or over an edge. */
+function pullIn(run, move) {
+  const { hero, tuning } = run, { pull, pullSpeed } = move.spec;
+  for (const e of run.enemies) {
+    if (!hittable(e) || !tuning[e.type]?.crowd) continue;
+    const gap = distance(hero, e);
+    if (gap > pull || gap < e.radius + tuning.hero.radius + .3 || !clearRay(run, e, hero)) continue;
+    const { fx, fz } = facingToward(e, hero), start = position(e);
+    groundOf(run).slide(e, fx * pullSpeed, fz * pullSpeed, e.radius, run.gates, run.solids);
+    if (levelOf(run).hole(e.x, e.z, run)) Object.assign(e, start);
+  }
+}
+
 function lungeStride(run) {
   const { hero, tuning } = run, move = hero.move, { spec } = move, [windup, active] = move.times;
   if (hero.stateTick < windup || hero.stateTick >= windup + active || hero.lungeBlocked) return;
@@ -485,8 +512,17 @@ function moveHero(run, input, events) {
     firstActive = hero.stateTick === windup;
     hero.strikePhase = hero.stateTick < windup ? 'windup' : hero.stateTick < windup + active ? 'active' : 'recovery';
     if (move?.motion === 'lunge' && hero.stateTick === windup + active) leaveBodies(run);
+    // An air blow holds him up while it swings, as long as the air chain lasts.
+    if (move?.motion === 'hang' && hero.juggle > run.tick && hero.stateTick < windup + active) hero.vy = 0;
+    if (move?.motion === 'storm') {
+      const t = hero.stateTick - windup, carrying = t >= move.spec.windows * move.spec.window && t < active;
+      if (hero.carry && !carrying) leaveBodies(run);
+      hero.carry = carrying;
+    }
+    if (move?.motion === 'wheel' && hero.strikePhase === 'active') pullIn(run, move);
     if (hero.stateTick >= windup + active + recovery) {
       next = move ? (move.last ? 0 : hero.strikeIndex + 1) : (hero.strikeIndex + 1) % 3;
+      if (move) hero.chainEnd = run.tick;
       Object.assign(hero, { state: 'move', stateTick: 0 });
     }
   }
@@ -498,11 +534,15 @@ function moveHero(run, input, events) {
   }
   const recovering = hero.state === 'strike' && hero.strikePhase === 'recovery';
   const ready = hero.state === 'move' || recovering;
+  // The Keeper leaves any blow by a roll from the tick after its first contact.
+  const struckBy = moveOf(hero), rollOut = Boolean(struckBy) && hero.contactAt !== undefined && run.tick > hero.contactAt && !hero.pending;
   const grace = !hero.leap && hero.air <= tuning.jump.grace;
   if (ready && buffer.jump && (!hero.air || grace)) {
     if (recovering) Object.assign(hero, { state: 'move', stateTick: 0 });
     startJump(run, events);
-  } else if (ready && buffer.dash && !hero.dashCooldown && (!hero.air || hero.leap && !hero.airDash)) {
+  } else if ((ready || rollOut) && buffer.dash && !hero.dashCooldown && (!hero.air || hero.leap && !hero.airDash)) {
+    if (struckBy && (struckBy.motion === 'lunge' || hero.carry)) leaveBodies(run);
+    hero.carry = false;
     if (size) Object.assign(hero, { fx: x / Math.min(1, size), fz: z / Math.min(1, size) });
     Object.assign(hero, { state: 'dash', stateTick: 0, dashCooldown: dashCooldown(run), ramp: 0,
       dashSafe: position(hero), dashBlocked: false, roll: !hero.air });
@@ -514,6 +554,15 @@ function moveHero(run, input, events) {
     if (recovering) Object.assign(hero, { state: 'move', stateTick: 0 });
     startStrike(run, next, events, arsenal.record(run, 'dawn'));
   } else if (hero.state === 'move' && !hero.air && buffer.strike) startStrike(run, next, events);
+  else if (recovering && struckBy && buffer.strike && !hero.pending && !(struckBy.motion === 'lunge' || hero.carry)) {
+    // A tap in a blow's recovery starts the next blow at once: blows flow into each other.
+    const after = struckBy.last ? 0 : hero.strikeIndex + 1;
+    if (!hero.air) startStrike(run, after, events);
+    else {
+      const move = pickMove(run, 0, true);
+      if (move) startStrike(run, 0, events, move);
+    }
+  }
   else if (hero.state === 'move' && hero.air && buffer.strike) {
     const move = pickMove(run, 0, true);
     if (move) startStrike(run, 0, events, move);
@@ -522,6 +571,12 @@ function moveHero(run, input, events) {
     dashStride(run);
   } else if (moveOf(hero)?.motion === 'lunge' && hero.strikePhase !== 'recovery') {
     lungeStride(run);
+  } else if (hero.carry) {
+    carryStride(run);
+  } else if (moveOf(hero)?.motion === 'wheel' && hero.strikePhase === 'active') {
+    // The fire wheel walks where the stick points, slower than a walk.
+    const speed = tuning.hero.speed * moveOf(hero).spec.walk * DT;
+    groundOf(run).slide(hero, x * speed, z * speed, tuning.hero.radius, run.gates, run.solids);
   } else if (hero.state === 'move' || recovering && hero.state === 'strike') {
     const gait = arsenal.gaitOf(run), speed = (gait.speed + (gait.sprint - gait.speed) * hero.haste) * DT * Math.min((hero.ramp + .5) / gait.ramp, 1);
     hero.ramp = size ? Math.min(hero.ramp + 1, gait.ramp) : 0;
@@ -628,10 +683,26 @@ function moveContact(run, firstActive, events) {
     if (firstActive) releaseSpears(run, events);
     return;
   }
+  // A blow that strikes again within its contact (the storm's thrusts, the wheel's turns) opens a new window: who was
+  // struck may be struck again, and the window swings as a blow of its own.
+  const window = blowWindow(hero, move);
+  if (window.fresh) {
+    hero.touched = [];
+    if (window.carry) hero.from = position(hero);
+  }
   const mark = swordShape(run);
   const fire = arsenal.burning(run) ? { fire: true } : undefined;
   const drawn = mark.kind === 'sector' ? { reach: mark.r, half: mark.half } : mark.kind === 'line' ? { length: move.spec.length, width: mark.width } : { reach: mark.r };
+  if (window.fresh && !firstActive) {
+    events.push({ type: 'swing', index: hero.strikeIndex, move: move.name, weapon: move.weapon, shape: mark.kind, window: window.index,
+      ...position(mark), ...facing(hero), ...drawn, ...fire });
+  }
   if (firstActive) {
+    hero.contactAt = run.tick;
+    if (move.motion === 'launch') {
+      // The rising cut carries the Keeper up with the foes: in the air his taps are the air chain.
+      Object.assign(hero, { vy: move.spec.jump, air: Math.max(hero.air, 1), leap: true, juggle: run.tick + move.spec.air, airCount: 0 });
+    }
     events.push({ type: 'swing', index: hero.strikeIndex, move: move.name, weapon: move.weapon, shape: mark.kind,
       ...position(move.motion === 'lunge' ? hero.from : mark), ...facing(hero), ...drawn, ...fire });
     if (move.power) events.push({ type: 'power', name: move.power });
@@ -648,7 +719,7 @@ function moveContact(run, firstActive, events) {
   const light = move.name === 'dawn', burns = move.spec.burns ?? [];
   // The hammer from the sky strikes once, on the tick it lands.
   if (move.motion === 'plunge' && !firstActive) return;
-  let landed = 0;
+  let landed = 0, struck = 0;
   for (const e of run.enemies) {
     // The Dawn's light goes through stone and finds the foes still rising; a lunge cuts what its way could reach.
     // The light finds foes in a leap too, and those still rising.
@@ -657,11 +728,13 @@ function moveContact(run, firstActive, events) {
     hero.touched.push(e.id);
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: hero.strikeIndex, move: move.name, ...facing(hero), ...fire };
     events.push(hit);
-    const amount = light ? (burns.includes(e.type) ? e.hp : move.damage) : move.damage * (fire ? tuning.fire.damage : 1);
+    const base = window.carry ? move.spec.carryDamage : move.damage;
+    const amount = light ? (burns.includes(e.type) ? e.hp : move.damage) : base * (fire ? tuning.fire.damage : 1);
     // The Dawn's own burst speaks for its kills: they come without the sword's fire.
     hit.damage = damage(run, e, amount, events, light ? undefined : fire);
     hit.killed = !e.hp;
-    run.freeze = Math.max(run.freeze, move.freeze);
+    // A blow that meets several foes holds the frame a little longer.
+    run.freeze = Math.max(run.freeze, move.freeze + Math.min(4, struck++));
     if (light) {
       if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
@@ -673,11 +746,46 @@ function moveContact(run, firstActive, events) {
     }
     landed += (hero.charged ? 0 : 1) + (hit.killed ? 1 : 0);
     hero.charged = true;
-    // The lunge parts the crowd to both sides; other blows drive foes back.
+    if (!e.hp) continue;
+    // The lunge parts the crowd to both sides; other blows throw foes away from where they struck, each its own way.
     const side = Math.sign((e.x - mark.x) * hero.fz - (e.z - mark.z) * hero.fx) || 1;
-    if (e.hp) flinch(run, e, ...(mark.kind === 'line' ? [hero.fz * side, -hero.fx * side] : [hero.fx, hero.fz]), events);
+    const away = mark.kind === 'line' ? { fx: hero.fz * side, fz: -hero.fx * side } : facingToward({ ...mark, ...facing(hero) }, e);
+    const crowd = Boolean(tuning[e.type]?.crowd);
+    if (crowd && move.knock) throwFoe(run, e, move.spec.knock, away, tuning.enemy.push, events);
+    else if (crowd && (move.motion === 'launch' || move.motion === 'hang')) {
+      throwFoe(run, e, move.spec.lift, away, 0, events);
+      e.juggle = run.tick + move.spec.lift;
+    } else if (crowd && window.last && move.motion === 'wheel') throwFoe(run, e, 30, away, move.spec.fling, events);
+    else flinch(run, e, away.fx, away.fz, events);
   }
   if (arsenal.charge(run, landed)) events.push({ type: 'dawnReady' });
+}
+
+/** Where in its contact a blow is: a storm's thrust or carry, a wheel's turn. `fresh`: this tick opens one. */
+function blowWindow(hero, move) {
+  const spec = move.spec, t = hero.stateTick - move.times[0];
+  if (move.motion === 'storm') {
+    const stabs = spec.windows * spec.window;
+    if (t < stabs) return { index: Math.floor(t / spec.window), fresh: t % spec.window === 0 && t > 0, carry: false };
+    return { index: spec.windows, fresh: t === stabs, carry: true, last: true };
+  }
+  if (move.motion === 'wheel') {
+    const turns = Math.ceil(move.times[1] / spec.turn), index = Math.floor(t / spec.turn);
+    return { index, fresh: t % spec.turn === 0 && t > 0, last: index === turns - 1 };
+  }
+  return { index: 0, fresh: false };
+}
+
+/** A small foe of the crowd thrown by a heavy blow: its own blow is gone, it is down for `ticks`, slid `push` m away. */
+function throwFoe(run, e, ticks, away, push, events) {
+  release(run, e);
+  Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: ticks, request: null });
+  if (push) {
+    const start = position(e);
+    groundOf(run).slide(e, away.fx * push, away.fz * push, e.radius, run.gates, run.solids);
+    if (levelOf(run).hole(e.x, e.z, run)) Object.assign(e, start);
+  }
+  events.push({ type: 'flinch', id: e.id, thrown: ticks });
 }
 
 function cardContacts(run, events) {
@@ -739,7 +847,7 @@ function cardContacts(run, events) {
 function hurt(run, e, mark, events) {
   const { hero, tuning } = run;
   if (!mark.forced && (hero.immune || ['held', 'fallen'].includes(hero.state) || hero.state === 'dash' && dashProtected(hero, tuning.dash) ||
-    moveOf(hero)?.motion === 'lunge' && hero.strikePhase === 'active' || run.status !== 'play')) return false;
+    moveOf(hero)?.motion === 'lunge' && hero.strikePhase === 'active' || hero.state === 'strike' && hero.carry || run.status !== 'play')) return false;
   const push = facingToward({ ...mark, ...facing(e) }, hero);
   const { rules } = levelOf(run);
   const ward = rules.hearts && run.cards.includes('ward') && hero.ward <= run.tick;
@@ -783,7 +891,7 @@ function hurt(run, e, mark, events) {
 
 /** Bodies push each other and the hero, but a lunge goes through them. */
 function passBodies(run) {
-  const { hero } = run, through = moveOf(hero)?.motion === 'lunge' && hero.strikePhase === 'active';
+  const { hero } = run, through = moveOf(hero)?.motion === 'lunge' && hero.strikePhase === 'active' || hero.state === 'strike' && hero.carry;
   const kept = through && position(hero);
   separateBodies(run);
   // Back where the lunge put it, still kept on the land and out of walls.

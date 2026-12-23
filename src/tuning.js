@@ -100,7 +100,20 @@ export const TUNING = {
     // in front makes a hold the hammer instead; volley: hold ticks for three spears; longest: the throw goes by itself.
     throw: { times: [10, 1, 14], damage: 18, volleyDamage: 12, burst: 10, burstReach: 2, speed: 26, range: 22, height: 1.5,
       aim: 14, soft: 40, near: 3.2, volley: 36, longest: 48, spread: 10, pierce: ['husk'], freeze: 0 },
-    crack: { times: [12, 4, 22], damage: 26, reach: 2.8, ahead: 1.6, freeze: 8, blocks: 4 }
+    crack: { times: [12, 4, 22], damage: 26, reach: 2.8, ahead: 1.6, freeze: 8, blocks: 4, knock: 40 },
+    // The longer chain and the finishers. knock: ticks a small foe stays down; lift: ticks a foe hangs in the air;
+    // route: a chain begun this soon after the last one goes the other way.
+    route: 90,
+    thrust: { times: [6, 5, 12], damage: 12, length: 3.2, width: .6, freeze: 3 },
+    rise: { times: [6, 5, 12], damage: 12, reach: 2.6, arc: 120, freeze: 3 },
+    sweep: { times: [6, 5, 14], damage: 10, reach: 2.6, freeze: 4, knock: 45 },
+    // jump: how fast he rises with the foes (m/s); air: how long the air chain may last.
+    launch: { times: [8, 4, 16], damage: 14, reach: 2.6, arc: 150, freeze: 4, lift: 60, jump: 9, air: 80 },
+    air: { times: [5, 5, 8], damage: 9, reach: 2.4, arc: 140, freeze: 3, lift: 40 },
+    // Four thrusts on the spot, `window` ticks each, then a carry of `carry` m with the last.
+    storm: { times: [8, 34, 16], damage: 8, carryDamage: 16, length: 3.4, width: .7, windows: 4, window: 6, carry: 4, tip: 1.2, freeze: 2 },
+    // A turn every `turn` ticks; he walks at `walk` of his speed; husks within `pull` m come in; the last turn throws them `fling` m.
+    wheel: { times: [8, 72, 14], damage: 7, reach: 2.6, freeze: 2, turn: 12, walk: .55, pull: 4.5, pullSpeed: .05, fling: 2 }
   },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },

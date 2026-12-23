@@ -16,11 +16,28 @@ const KINDS = {
   plunge: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'plunge' },
   dawn: { weapon: 'dawn', power: 'dawn', shape: 'circle', motion: 'stand' },
   // Holds (design decision 18). The throw aims while the button stays down and lets the spear go on release.
+  // The longer chain (design decision 18): a thrust of the spear and a rising cut of the sword.
+  thrust: { weapon: 'spear', power: 'spear', shape: 'line', motion: 'step' },
+  rise: { weapon: 'sword', shape: 'sector', motion: 'step' },
+  // A tap right after a roll: a low sweep that knocks the small ones down.
+  sweep: { weapon: 'sword', shape: 'circle', motion: 'step', knock: true },
   throw: { weapon: 'spear', power: 'spear', shape: 'none', motion: 'aim', finisher: true },
-  crack: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'step', finisher: true }
+  crack: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'step', finisher: true, knock: true },
+  launch: { weapon: 'sword', shape: 'sector', motion: 'launch', finisher: true },
+  air1: { weapon: 'sword', shape: 'sector', motion: 'hang' },
+  air2: { weapon: 'sword', shape: 'sector', motion: 'hang' },
+  air3: { weapon: 'sword', shape: 'sector', motion: 'hang' },
+  storm: { weapon: 'spear', power: 'spear', shape: 'line', motion: 'storm', finisher: true },
+  wheel: { weapon: 'sword', shape: 'circle', motion: 'wheel', finisher: true }
 };
-const CHAIN = ['slash', 'backslash', 'whirl', 'smash'];
-const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash', lunge: 'lunge', plunge: 'plunge', dawn: 'dawn', throw: 'throw', crack: 'crack' };
+// Two routes through the three weapons; a second chain soon after the first goes the other way (no movement twice).
+export const ROUTES = {
+  A: ['slash', 'backslash', 'whirl', 'thrust', 'rise', 'smash'],
+  B: ['backslash', 'thrust', 'slash', 'whirl', 'rise', 'smash']
+};
+const AIR = ['air1', 'air2', 'air3'];
+const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash', lunge: 'lunge', plunge: 'plunge', dawn: 'dawn', throw: 'throw', crack: 'crack',
+  thrust: 'thrust', rise: 'rise', sweep: 'sweep', launch: 'launch', air1: 'air', air2: 'air', air3: 'air', storm: 'storm', wheel: 'wheel' };
 
 export const arsenalOn = run => Boolean(levelOf(run).rules.arsenal);
 
@@ -36,13 +53,13 @@ export function arm(run) {
 
 export const has = (run, power) => !power || Boolean(run.story.powers?.[power]);
 
-/** The blows of the chain that the powers still allow, in order. */
-export const chain = run => CHAIN.filter(name => has(run, KINDS[name].power));
+/** The blows of a route that the powers still allow, in order. */
+export const chain = (run, route = 'A') => ROUTES[route].filter(name => has(run, KINDS[name].power));
 
 /** The whole record of one blow: name, weapon, ticks, shape, damage, hit-stop, motion and whether it ends the chain. */
-export function record(run, name, index = 0) {
+export function record(run, name, index = 0, route = 'A') {
   const kind = KINDS[name], spec = run.tuning.keeper[SPEC[name]];
-  const links = chain(run);
+  const links = AIR.includes(name) ? AIR : chain(run, route);
   return {
     name, ...kind, times: spec.times, damage: spec.damage, freeze: spec.freeze,
     last: kind.motion === 'step' && !kind.finisher ? index >= links.length - 1 : true, spec
@@ -53,17 +70,28 @@ export function record(run, name, index = 0) {
  * Which blow a press of strike gives now. `index` is the place in the chain; `air`, `running` and `rolled`
  * say how the hero stands. Null in the air without the hammer: the press waits for the ground, as on the meadow.
  */
-export function choose(run, { index = 0, air = false, running = false, rolled = false } = {}) {
+export function choose(run, { index = 0, air = false, running = false, rolled = false, route = 'A', juggling = false } = {}) {
+  if (air && juggling) return record(run, AIR[Math.min(index, AIR.length - 1)], index);
   if (air) return has(run, 'hammer') ? record(run, 'plunge') : null;
-  if ((running || rolled) && has(run, 'spear')) return record(run, 'lunge');
-  const links = chain(run), at = index % links.length;
-  return record(run, links[at], at);
+  if (rolled) return record(run, 'sweep');
+  if (running && has(run, 'spear')) return record(run, 'lunge');
+  const links = chain(run, route), at = index % links.length;
+  return record(run, links[at], at, route);
 }
 
 /** The mark a blow leaves this tick. `from` is where a lunge began. */
 export function shape(run, move, hero, from) {
   const { spec } = move, { fx, fz } = hero;
   if (move.shape === 'sector') return { kind: 'sector', ...position(hero), fx, fz, r: spec.reach, half: radians(spec.arc / 2) };
+  if (move.motion === 'storm' && hero.carry) {
+    // The storm's last thrust carries him: it cuts along the way, as the lunge does.
+    const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
+    return { kind: 'line', ...position(from), fx, fz, length: travelled + (hero.lungeBlocked ? 0 : spec.tip), width: spec.width };
+  }
+  if (move.shape === 'line' && move.name !== 'lunge') {
+    // A thrust of the spear reaches straight ahead of him.
+    return { kind: 'line', ...position(hero), fx, fz, length: spec.length, width: spec.width };
+  }
   if (move.name === 'lunge') {
     // Stopped by an edge or a wall, the spear reaches no farther than the body went.
     const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
@@ -87,13 +115,16 @@ export function foeNear(run) {
  * What a hold gives, by the taps before it (`index`, the place in the chain where the held press began). Null: no
  * finisher fits the powers left, and the press stays the tap it began as.
  */
-export function finisher(run, index) {
+export function finisher(run, index, air = false) {
+  if (air) return has(run, 'hammer') ? record(run, 'plunge') : null;
   if (index === 0) {
     if (foeNear(run) && has(run, 'hammer')) return record(run, 'crack');
     if (has(run, 'spear')) return record(run, 'throw');
     return has(run, 'hammer') ? record(run, 'crack') : null;
   }
-  return null;
+  if (index === 1) return record(run, 'launch');
+  if (index === 2 && has(run, 'spear')) return record(run, 'storm');
+  return record(run, 'wheel');
 }
 
 /**

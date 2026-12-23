@@ -384,7 +384,7 @@ export function createInspector(run) {
         persistent(`${e.id}:${other.id}`, overlap - CROWD, Infinity, e.id, `Overlaps enemy ${other.id}`, grace);
       }
       // A dash and the Keeper's lunge go through bodies; the lunge comes out clear of them.
-      const passing = hero.state === 'dash' || hero.state === 'strike' && hero.move?.motion === 'lunge' && hero.strikePhase === 'active';
+      const passing = hero.state === 'dash' || hero.state === 'strike' && (hero.move?.motion === 'lunge' && hero.strikePhase === 'active' || hero.carry);
       const overlap = heroSolid && !passing ? e.radius + tuning.hero.radius - distance(e, hero) : 0;
       persistent(`hero:${e.id}`, overlap, Infinity, e.id, 'Overlaps hero', PLACE_GRACE);
     }

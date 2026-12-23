@@ -18,6 +18,8 @@ LEVELS.yard = {
   start: () => ({ x: 0, z: 0, fx: 0, fz: 1 }), height: () => 0, hole: () => false,
   setup(run) { run.story = { wave: 0 }; }, update() {}, kept: () => ({})
 };
+// The crowd's rules ask the ground itself about holes, as the vigil's does.
+ground.hole = () => false;
 grounds.yard = ground;
 
 // Foes that never wake stand where they are put; the small blob stands in for the husk the spear goes through.
@@ -179,4 +181,90 @@ test('the hammer of a hold meets a thrown block under it and says so; a block hi
   const cracks = of(events, 'crack');
   assert.deepEqual(cracks.map(c => c.blockId), [501]);
   assert.ok(Number.isFinite(cracks[0].fx) && Number.isFinite(cracks[0].fz));
+});
+
+/** Taps `taps` times (each tap waits for its blow's recovery), then holds the next press `held` ticks. */
+function tapsThenHold(run, taps, held = 14, after = 120, extra = {}) {
+  const events = [];
+  for (let n = 0; n < taps; n++) {
+    events.push(...step(run, { strike: true }));
+    for (let t = 0; t < 40 && run.hero.strikePhase !== 'recovery'; t++) events.push(...step(run, {}));
+  }
+  events.push(...press(run, held, after, extra));
+  return events;
+}
+const crowdTuning = { ...tuning, husk: { ...TUNING.husk } };
+
+test('tap, hold: the rising cut takes him and the foes up; in the air taps are the air chain, a hold the hammer', () => {
+  const run = newRun();
+  const e = foe(run, 0, 1.8, 'husk', 400);
+  const events = [];
+  events.push(...tapsThenHold(run, 1, 14, 0));
+  for (let t = 0; t < 30 && !run.hero.air; t++) events.push(...step(run, {}));
+  assert.ok(of(events, 'windup').some(w => w.move === 'launch'));
+  assert.ok(run.hero.air > 0, 'he is in the air');
+  assert.ok(e.juggle > run.tick, 'the husk hangs');
+  for (let n = 0; n < 3; n++) {
+    events.push(...step(run, { strike: true }));
+    for (let t = 0; t < 30 && run.hero.strikePhase !== 'recovery'; t++) events.push(...step(run, {}));
+  }
+  const air = of(events, 'windup').map(w => w.move).filter(m => /^air/.test(m));
+  assert.deepEqual(air, ['air1', 'air2', 'air3']);
+  events.push(...press(run, 14, 80));
+  assert.ok(of(events, 'windup').some(w => w.move === 'plunge'), 'the hold in the air is the hammer from the sky');
+});
+
+test('tap, tap, hold: the spear storm strikes four times on the spot and carries him on with the last', () => {
+  const run = newRun();
+  const e = foe(run, 0, 3, 'raider', 1000);
+  const events = tapsThenHold(run, 2, 14, 120);
+  assert.ok(of(events, 'windup').some(w => w.move === 'storm'));
+  const stormHits = of(events, 'hit').filter(h => h.move === 'storm' && h.id === e.id);
+  assert.equal(stormHits.length, 5, 'four thrusts and the carry');
+  assert.ok(run.hero.z > 3, `carried past the foe, z ${run.hero.z}`);
+});
+
+test('tap, tap, tap, hold: the fire wheel turns, walks, draws husks in and throws them out at the end', () => {
+  const run = newRun();
+  const near = foe(run, 0, 4, 'husk', 1000);
+  near.state = 'move';
+  near.avoidUntil = Infinity;
+  const start = { x: near.x, z: near.z };
+  const events = tapsThenHold(run, 3, 14, 140, {});
+  assert.ok(of(events, 'windup').some(w => w.move === 'wheel'));
+  const turns = of(events, 'swing').filter(s => s.move === 'wheel').length;
+  assert.ok(turns >= 5, `${turns} turns`);
+  assert.ok(of(events, 'hit').filter(h => h.move === 'wheel').length >= 3);
+  assert.ok(Math.hypot(near.x - start.x, near.z - start.z) > .1, 'the husk moved');
+});
+
+test('a roll leaves a blow from the tick after its first contact, not before', () => {
+  const tryRoll = after => {
+    const run = newRun();
+    step(run, { strike: true });
+    for (let t = 0; t < 30 && run.hero.contactAt === undefined; t++) step(run, {});
+    const at = run.hero.contactAt;
+    for (let t = 0; t < after; t++) step(run, {});
+    step(run, { dash: true });
+    return { state: run.hero.state, at };
+  };
+  assert.equal(tryRoll(1).state, 'dash');
+  const before = newRun();
+  step(before, { strike: true });
+  step(before, { dash: true });
+  assert.equal(before.hero.state, 'strike', 'in the wind-up the roll waits');
+});
+
+test('a blow that meets several foes holds the frame longer', () => {
+  const one = newRun();
+  foe(one, 0, 1.6, 'raider', 1000);
+  press(one, 1, 0);
+  let f1 = 0;
+  for (let t = 0; t < 20; t++) { step(one, {}); f1 = Math.max(f1, one.freeze); }
+  const many = newRun();
+  for (const x of [-.8, 0, .8]) foe(many, x, 1.7, 'raider', 1000);
+  press(many, 1, 0);
+  let f3 = 0;
+  for (let t = 0; t < 20; t++) { step(many, {}); f3 = Math.max(f3, many.freeze); }
+  assert.ok(f3 > f1, `${f3} > ${f1}`);
 });
