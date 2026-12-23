@@ -17,7 +17,8 @@ function land(x, z) {
   return null;
 }
 
-function story() { return { phase: 'none', met: 0, missed: false, after: 0, held: 0, back: null }; }
+// Halden is young here and nobody's keeper yet: no cloak on him (it hangs on the balustrade), no fire in him.
+function story() { return { phase: 'none', met: 0, missed: false, after: 0, held: 0, back: null, young: true, cape: false }; }
 
 /** The memory begins: Halden on the terrace, Orrin before him; the lesson's first words. */
 export function beginMemory(run, events) {
