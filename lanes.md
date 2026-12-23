@@ -62,3 +62,5 @@ Notes
 - story 4189920: sacrifice shot (b) accepted, (c) one more push; all models packed (first launch 5.97 MB); then restack onto duels' final head and all gates. four-fires has the head.
 - story 8d14cb7 on f54979a: gates of half two running; sacrifice 13 s.
 - vigil-duels CLOSED at e441aa5, PR #52, CI green. story: restack onto it with c2, then live test and close. Then Final Review of origin/main...game/last-keeper-story.
+- story CLOSED at a6bc728 on e441aa5, PR #58, CI green, receipt comment 7978902448. Driver looks at the whole launch before the Final Review. Open: King's entrance behind the fallen guardian ~8 s (pc), square shows no goal, whole-blade shadow of the broken sword, AGENTS.md names --fight temple.
+- Driver's film of the first launch on a6bc728 (.local/look/.local/film): back to story with four faults: old loading poster; 9 s dead pauses between waves (spec lower bound 180 -> 140 s, driver's decision, not a scope change); King's duel moves to the stair with an overhead eye -> he waits for the Keeper on the court, fire closes the stair, leaps to the square after 25 s; eye inside a brazier. Then Final Review.
