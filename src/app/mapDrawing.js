@@ -68,7 +68,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 /** Opens the map: the drawing where it has the part, else the plain diagram. Gives a promise when it is drawn. */
 export async function openMap(ui, map, run, marks = []) {
-  const level = LEVELS.isle, ticket = ++drawing;
+  const level = run && isIsle(run.level) ? LEVELS[run.level] : LEVELS.isle, ticket = ++drawing;
   if (run && isIsle(run.level) && !placeOf(run.part, level)) return drawDiagram(ui, map, run, marks);
   let colour, pencil;
   try { [colour, pencil] = await Promise.all([image('map-colour'), image('map-pencil')]); } catch { return ticket === drawing && !ui.map.hidden ? drawDiagram(ui, map, run, marks) : undefined; }

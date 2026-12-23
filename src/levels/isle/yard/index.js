@@ -3,7 +3,6 @@
 // the trial guardian, the bench route `yard` and play.py stand on them.
 
 import { makeIsle } from '../make.js';
-import { hearth } from '../hearth/index.js';
 import { CLIFF, CLOSED, EDGES, FIXED, SPOTS, TOWER, WARM, YARD, land as yardLand, moving, movingAt } from './land.js';
 import { yard as toys } from './toys.js';
 
@@ -22,8 +21,13 @@ export const yardPart = {
   toys
 };
 
-/** The yard's own Hearth: everything north of the open sea at z -100. */
-export const yardHearth = { ...hearth, bounds: { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: -100 } };
+/** The yard's own empty Hearth: everything north of the open sea at z -100. */
+export const yardHearth = {
+  name: 'hearth',
+  bounds: { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: -100 },
+  land: (x, z) => inYard(x, z) ? null : yardLand(x, z),
+  warm: [WARM[1]], anchor: SPOTS.hearth
+};
 
 export const yard = makeIsle({
   name: 'yard', parts: [yardPart, yardHearth], first: 'yard', lab: true,

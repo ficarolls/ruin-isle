@@ -371,7 +371,8 @@ function handCamera() {
 // ---------------------------------------------------------------- run
 function optionsFor(effect) {
   // The isle continues from its own save when it has one.
-  if (isIsle(effect.level) && !effect.step && isleOf().game) return { checkpoint: isleOf().game };
+  // A level of the lab (the yard) never continues a save.
+  if (isIsle(effect.level) && !LEVELS[effect.level].lab && !effect.step && isleOf().game) return { checkpoint: isleOf().game };
   return effect.checkpoint ? { checkpoint: save.checkpoint }
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,

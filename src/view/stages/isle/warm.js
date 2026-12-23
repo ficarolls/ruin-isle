@@ -5,6 +5,8 @@ const MOTES = 90;
 
 export function makeWarm(columns, ground, { shared, phone }) {
   const group = new THREE.Group();
+  // A column may stand on a crag: it starts at its own `y0`, else on the ground of the yard.
+  if (!columns.length) return { group, resize() {}, dispose() {} };
   // Motes: each has its column, its place round the middle, its speed and its phase; the shader lifts and loops them.
   const per = phone ? 50 : MOTES, count = per * columns.length;
   const seed = new Float32Array(count * 4), column = new Float32Array(count * 4);
@@ -14,7 +16,7 @@ export function makeWarm(columns, ground, { shared, phone }) {
     for (let i = 0; i < per; i++) {
       const k = (n * per + i) * 4;
       seed.set([random() * Math.PI * 2, Math.sqrt(random()) * c.r * .9, .25 + random() * .6, random()], k);
-      column.set([c.x, c.z, ground, c.top], k);
+      column.set([c.x, c.z, c.y0 ?? ground, c.top], k);
     }
   });
   const points = new THREE.BufferGeometry();
@@ -44,7 +46,7 @@ void main() {
   motes.frustumCulled = false;
   motes.renderOrder = 3;
   // Shimmer: one open cylinder per column in one geometry, a breath of warm light at the rim, moving slowly up.
-  const shells = columns.map(c => new THREE.CylinderGeometry(c.r, c.r * .8, c.top - ground, 32, 1, true).translate(c.x, (c.top + ground) / 2, c.z));
+  const shells = columns.map(c => new THREE.CylinderGeometry(c.r, c.r * .8, c.top - (c.y0 ?? ground), 32, 1, true).translate(c.x, (c.top + (c.y0 ?? ground)) / 2, c.z));
   const shell = new THREE.Mesh(mergeShells(shells), new THREE.ShaderMaterial({
     uniforms: { uTime: shared.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: 'varying vec3 vAt; varying vec3 vN; varying float vU; void main() { vU = uv.y; vAt = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',

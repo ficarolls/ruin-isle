@@ -11,7 +11,7 @@ import { fixedToy, rest, toyFloor, toySolids, toysPhase } from '../../toys.js';
  * step and stepTick: where its story stands; story: its own notes (`run.story` is the current part's);
  * gates: its gates; anchor: its last safe place `{ x, z, y, support }`; done: its fire is lit.
  */
-export const newPart = () => ({ step: null, stepTick: 0, story: {}, gates: {}, anchor: null, done: false });
+export const newPart = () => ({ step: null, stepTick: 0, story: {}, gates: {}, gateTick: {}, anchor: null, done: false });
 
 /** Whether (x, z) is inside the box of a platform. */
 export const over = (p, x, z) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1;
@@ -32,10 +32,14 @@ const none = () => [];
  *   closed                    boxes of black wall at every height it adds itself (a ready part's own closed edge)
  *   fixed, moving(t), movingAt(t)   platforms: `{ id, x0, x1, z0, z1, top, low }`
  *   warm                      warm air: `[{ x, z, r, top, rise }]`
- *   anchor                    `{ x, z, y, fx, fz }`: where one stands again in it; anchors: more, for passing
- *   from                      named starts of the lab: `{ tower: { x, z, y, fx, fz } }`
+ *   anchor                    `{ x, z, y, fx, fz }`: where one stands again in it; anchors: all of them, for passing
+ *   from                      named starts of the lab: `{ tower: { x, z, y, fx, fz } }`, in this part
  *   toys                      its things that break, burn and fall, with its road (src/toys.js)
- *   chests, fights, passages  what the story and the lab read of it
+ *   script                    its own story, all optional: `steps` (its first is where it begins), `story(run)` (its
+ *                             notes), `setup(run, events)` (a start or a retry in it), `enter(run, events)`,
+ *                             `update(run, events)` (each tick in it), `solids(run)`, `contact(run, shape, events)`
+ *                             (a blow of the hero), `onChoose(run, id, events, from)`
+ *   memory, hunt              a scene the story controller asks for (src/story.js)
  * `first` names the part a new run starts in; `lab` marks a level for ?lab pages only, which keeps nothing.
  */
 export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) {
@@ -53,8 +57,11 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     ...unready.map(p => wall(p.bounds.x0, p.bounds.x1, p.bounds.z0, p.bounds.z1, { name: 'closed' }))
   ];
   const ANCHORS = Object.fromEntries(ready.filter(p => p.anchor).map(p => [p.name, p.anchor]));
-  const FROM = Object.assign({}, ...ready.map(p => p.from ?? {}));
+  const FROM = Object.assign({}, ...ready.map(p => Object.fromEntries(Object.entries(p.from ?? {}).map(([k, v]) => [k, { ...v, part: p.name }]))));
+  const BY = Object.fromEntries(parts.map(p => [p.name, p]));
+  const scriptOf = run => BY[run.part]?.script ?? null;
   const lands = ready.filter(p => p.land);
+  const READY = new Set(ready.map(p => p.name));
 
   /** The land itself, without platforms: its height, or null over the sea. The highest part counts. */
   function land(x, z) {
@@ -189,7 +196,11 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   };
 
   function start(_step, from, run) {
-    if (from && FROM[from]) return { ...FROM[from] };
+    if (from && FROM[from]) {
+      const { part, ...place } = FROM[from];
+      if (run && run.part !== part) enter(run, part);
+      return place;
+    }
     const part = run?.part ?? first;
     // After a defeat: the fight's entrance or the last anchor passed, which the story keeps (src/story.js).
     const back = run?.tale?.back?.part === part ? run.tale.back : null;
@@ -204,17 +215,38 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   // run copied through JSON shares nothing that the live run shares.
   function story(run) {
     run.part = first;
-    run.parts = Object.fromEntries(ready.map(p => [p.name, newPart()]));
-    Object.assign(run.parts[first], { story: null, gates: null });
-    return {};
+    run.parts = Object.fromEntries(ready.map(p => [p.name, { ...newPart(), step: p.script?.steps?.[0] ?? null, story: p.script?.story?.(run) ?? {} }]));
+    const own = run.parts[first];
+    run.stepName = own.step ?? 'play';
+    const notes = own.story;
+    Object.assign(own, { story: null, gates: null, gateTick: null });
+    return notes;
   }
 
-  // A new start or a retry: what grows grows again, fires are out; what lasts stays (toys.js).
-  function setup(run) { if (run.world) rest(run); }
+  // A new start or a retry: what grows grows again, fires are out; what lasts stays (toys.js). Then the part's own.
+  function setup(run, _step, events = []) {
+    if (run.world) rest(run);
+    scriptOf(run)?.setup?.(run, events);
+  }
 
-  /** The moving platforms are walls too, in their place this tick. */
+  /** The moving platforms are walls too, in their place this tick; and what the current part's story puts there. */
   function solids(run) {
-    return [...moving(run.tick).map(side), ...toySolids(run)];
+    const own = scriptOf(run)?.solids?.(run);
+    return own?.length ? [...moving(run.tick).map(side), ...toySolids(run), ...own] : [...moving(run.tick).map(side), ...toySolids(run)];
+  }
+
+  /** Moves the run's current part to `part`: the one left keeps its record, the new one's comes out of its record. */
+  function enter(run, part) {
+    const from = run.part;
+    Object.assign(run.parts[from], { step: run.stepName, stepTick: run.stepTick, story: run.story, gates: run.gates, gateTick: run.gateTick });
+    const next = run.parts[part] ??= { ...newPart(), step: BY[part]?.script?.steps?.[0] ?? null, story: BY[part]?.script?.story?.(run) ?? {} };
+    run.part = part;
+    run.stepName = next.step ?? 'play';
+    run.stepTick = next.stepTick;
+    run.story = next.story ?? {};
+    run.gates = next.gates ?? {};
+    run.gateTick = next.gateTick ?? {};
+    Object.assign(next, { story: null, gates: null, gateTick: null });
   }
 
   /** Leaving a part: what is won stays in its record; foes never follow into another part. */
@@ -223,20 +255,20 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     // The part's anchor follows the hero's safe place in it.
     const safe = hero.safe;
     if (safe && partAt(safe.x, safe.z) === from) run.parts[from].anchor = { ...safe };
-    if (part === from) return;
-    Object.assign(run.parts[from], { step: run.stepName, stepTick: run.stepTick, story: run.story, gates: run.gates });
-    // A fight not finished is forgotten: its foes and their warnings stay behind and are gone.
-    run.enemies = run.enemies.filter(e => partAt(e.x, e.z) === part);
-    run.marks = run.marks.filter(mark => mark.enemyId === undefined || run.enemies.some(e => e.id === mark.enemyId));
-    const next = run.parts[part] ??= newPart();
-    run.part = part;
-    run.stepName = next.step ?? 'play';
-    run.stepTick = next.stepTick;
-    run.story = next.story ?? {};
-    run.gates = next.gates ?? {};
-    Object.assign(next, { story: null, gates: null });
-    events.push({ type: 'part', from, to: part });
+    // A closed part is never entered, also by a flier outside its wall: the hero stays in the part he came from.
+    if (part !== from && READY.has(part)) {
+      // A fight not finished is forgotten: its foes and their warnings stay behind and are gone.
+      run.enemies = run.enemies.filter(e => partAt(e.x, e.z) === part);
+      run.marks = run.marks.filter(mark => mark.enemyId === undefined || run.enemies.some(e => e.id === mark.enemyId));
+      enter(run, part);
+      events.push({ type: 'part', from, to: part });
+      scriptOf(run)?.enter?.(run, events);
+    }
+    scriptOf(run)?.update?.(run, events);
   }
+
+  const ANCHOR_LISTS = Object.fromEntries(ready.filter(p => p.anchor).map(p => [p.name, p.anchors ?? [p.anchor]]));
+  const memory = parts.find(p => p.memory)?.memory, hunt = parts.find(p => p.hunt)?.hunt;
 
   const level = {
     name, steps: ['play'], isle: true, lab, unfinished: true,
@@ -245,6 +277,10 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     warm: () => WARM,
     closedGap,
     anchor: part => ANCHORS[part],
+    anchors: part => ANCHOR_LISTS[part] ?? [],
+    contact: (run, shape, events) => scriptOf(run)?.contact?.(run, shape, events),
+    onChoose: (run, id, events, from) => scriptOf(run)?.onChoose?.(run, id, events, from),
+    ...(memory ? { memory } : {}), ...(hunt ? { hunt } : {}),
     // The things of each part that break, burn and fall, and the step's toys phase (toys.js).
     toys: Object.fromEntries(ready.filter(p => p.toys).map(p => [p.name, p.toys])), phases: { toys: toysPhase },
     // What the pictures and the lab read: the parts as given, their land, the moving platforms between two ticks.

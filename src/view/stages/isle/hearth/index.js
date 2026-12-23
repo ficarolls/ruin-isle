@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 
-export const hearthView = {
+/** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
+export const emptyHearth = (HEARTH, GROUND) => ({
   name: 'hearth', grid: true,
   shapes: [{ role: 'ground', disc: { x: HEARTH.x, z: HEARTH.z, r: HEARTH.r }, y0: BASE, y1: GROUND }],
   build({ toon }) {
@@ -16,4 +17,6 @@ export const hearthView = {
     group.add(ring, embers);
     return { group };
   }
-};
+});
+
+export const hearthView = emptyHearth(HEARTH, GROUND);

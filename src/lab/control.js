@@ -187,7 +187,7 @@ export function createLab(game) {
     trial() {
       // The plain test guardian of three parts, 7 m in front of Tavi: for pictures and hands-on tries of the fight.
       const run = game.run;
-      if (!run || !taviOn(run)) throw new Error('The trial stands on the isle only (?level=yard&lab, or ?level=isle).');
+      if (!run || run.level !== 'yard') throw new Error('The trial stands in the yard only (?level=yard&lab).');
       const { hero } = run, e = addGuardian(run, 'trial', { x: hero.x + hero.fx * 7, z: hero.z + hero.fz * 7, y: hero.y }, []);
       recorder = null;
       recordingFor(run);
@@ -199,7 +199,7 @@ export function createLab(game) {
       // `at` {x, z} facing `face` {fx, fz} with `powers`; `foes` [[type, x, z, state]] wait there. For pictures and films;
       // the recording starts again from here.
       const run = game.run;
-      if (!run || !taviOn(run)) throw new Error('The yard is on the isle only (?level=yard&lab, or ?level=isle).');
+      if (!run || run.level !== 'yard') throw new Error('The playground is the yard (?level=yard&lab).');
       arm(run);
       for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
       const { hero } = run;

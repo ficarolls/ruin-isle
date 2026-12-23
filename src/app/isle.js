@@ -6,7 +6,7 @@ import { LOOSE, PAGES, createFallWatch, pageById, record } from './book.js';
 import { keepMap, see } from './map.js';
 import { createTalk } from './talk.js';
 import { ISLE_LESSONS, clearIsleSave, emptyIsle, readIsleSave, writeIsleSave } from './save.js';
-import { isIsle } from '../levels/index.js';
+import { LEVELS, isIsle } from '../levels/index.js';
 
 /** How long the card of a fall stays: it lands a quarter second after the fall and is gone before 3 s. */
 export const CARD = { in: .25, out: 2.6 };
@@ -39,7 +39,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     dirty = false;
     wroteAt = now();
     // What lasts now, not at the last mark: a gift chosen a moment ago is in it.
-    if (current && isIsle(current.level)) save.game = keepIsle(current);
+    // The lab's yard keeps nothing.
+    if (current && isIsle(current.level) && !LEVELS[current.level].lab) save.game = keepIsle(current);
     const where = storage();
     if (!where) return;
     writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said, owed: talk.owed() });

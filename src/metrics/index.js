@@ -6,7 +6,7 @@ import { createCardProbe } from './card.js';
 import { cardGroup, cardModel, cardName, chipOf, deviceOf, hardwareOf, padOf, systemOf } from './device.js';
 import { iphoneOf } from './iphone.js';
 import { ABOUT, EVENTS, cleaned, counts, createSender } from './send.js';
-import { isIsle } from '../levels/index.js';
+import { LEVELS, isIsle } from '../levels/index.js';
 
 const SHORTEST = 3;                                        // seconds: a shorter stay says nothing
 const OWN_FILE = /([\w-]+\.js):(\d+):(\d+)/;
@@ -41,6 +41,8 @@ export function createMetrics(game) {
     };
   }
   function tell(name, data, leaving) {
+    // A level of the lab (the yard) is never told, whatever the page.
+    if (LEVELS[data.level]?.lab) return;
     const { pace, input, view, settings } = game;
     if (!about || view && !seen) about = describe(view);
     seen ||= !!view;

@@ -18,7 +18,9 @@ export const GLIDE = {
 };
 
 /** The column of warm air the hero is in, if any. */
-const columnAt = (run, level) => level.warm?.(run).find(w => Math.hypot(run.hero.x - w.x, run.hero.z - w.z) < w.r && run.hero.y < w.top + 2);
+// A column on a crag begins at its foot `y0`: under it there is no warm air.
+const columnAt = (run, level) => level.warm?.(run).find(w => Math.hypot(run.hero.x - w.x, run.hero.z - w.z) < w.r && run.hero.y < w.top + 2 &&
+  run.hero.y > (w.y0 ?? -Infinity) - 2);
 
 const turnToward = (hero, x, z, most) => {
   const now = Math.atan2(hero.fx, hero.fz), want = Math.atan2(x, z);

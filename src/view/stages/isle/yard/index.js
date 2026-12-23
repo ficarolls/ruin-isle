@@ -1,6 +1,7 @@
 // The yard's pictures: its grey shapes, the pool's face, the moving platforms, and the vista from the tower's top.
 import * as THREE from 'three';
-import { POOL, TOWER, moving, movingAt } from '../../../../levels/isle/yard/land.js';
+import { GROUND, HEARTH, POOL, TOWER, moving, movingAt } from '../../../../levels/isle/yard/land.js';
+import { emptyHearth } from '../hearth/index.js';
 import { shapeGeometry } from '../shapes.js';
 import { SHAPES } from './shapes.js';
 
@@ -47,3 +48,6 @@ export const yardView = {
     };
   }
 };
+
+/** The yard's own empty Hearth, which never changes. */
+export const yardHearthView = emptyHearth(HEARTH, GROUND);

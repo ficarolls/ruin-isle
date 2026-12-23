@@ -60,13 +60,24 @@ async function fetchGrid(name, renderer) {
   return texture;
 }
 
-/** The stage of a level made of parts (src/levels/isle/make.js), with the picture record of each part. */
+/**
+ * The stage of a level made of parts (src/levels/isle/make.js), with the picture record of each part:
+ *   name, shapes             its plain picture: true shapes in a few flat colours, always drawn
+ *   files, foes              the files of the stage it needs at once, its foes' pool (the most of all parts is kept)
+ *   build(kit, files)        what it draws of its own all the time: `{ group, update, reset, event, dispose }`
+ *   load(kit), show(full, on), drop(full)   its full picture, streamed in when the hero comes near; without them a
+ *                            grid texture `isle-<name>.png` dresses its plain shapes
+ *   shots, vista             the lab's look, and where the eye stands back
+ */
 export function makeIsleStage(isle, parts, { files = [], foes = {} } = {}) {
   const camera = eyeFor(isle, parts);
-  return { files, foes, build: (kit, stageFiles, breathe) => build(isle, parts, camera, kit, stageFiles, breathe) };
+  const all = [...new Set([...files, ...parts.flatMap(view => view.files ?? [])])];
+  const pool = { ...foes };
+  for (const view of parts) for (const [type, n] of Object.entries(view.foes ?? {})) pool[type] = Math.max(pool[type] ?? 0, n);
+  return { files: all, foes: pool, build: (kit, stageFiles, breathe) => build(isle, parts, camera, kit, stageFiles, breathe) };
 }
 
-async function build(isle, parts, camera, kit, _files, breathe) {
+async function build(isle, parts, camera, kit, files, breathe) {
   const { renderer, toon, shared } = kit;
   const group = new THREE.Group();
   const sky = makeSky(renderer, mood, kit.phone), sea = makeSea();
@@ -111,7 +122,8 @@ void main() {
   if (wall) { wall.renderOrder = 4; group.add(wall); }
 
   // What each part draws of its own: the yard's pool and lifts, the Hearth's fire ring.
-  const own = parts.filter(view => view.build).map(view => view.build({ ...kit, tinted, tints: PLAIN_TINTS }));
+  const own = [];
+  for (const view of parts) if (view.build) own.push(await view.build({ ...kit, tinted, tints: PLAIN_TINTS }, files, breathe));
   for (const o of own) group.add(o.group);
 
   // Warm air: rising motes and a faint shimmer.
@@ -143,20 +155,34 @@ void main() {
     return s ? s.y : null;
   });
   group.add(toys.group);
+  const byName = Object.fromEntries(parts.map(view => [view.name, view]));
+  let shown = null;
   const stream = createStream({
     async load(part) {
+      const view = byName[part];
+      // A part with its own full picture builds it; the others get the grid over their plain shapes.
+      if (view?.load) return { part, own: await view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files) };
       const texture = await fetchGrid(part, renderer);
       renderer.initTexture(texture);                     // uploaded now, not on the frame that first shows it
       return { part, texture };
     },
-    drop({ texture }) {
+    drop(picture) {
+      if (picture.own) return byName[picture.part].drop?.(picture.own);
+      const { texture } = picture;
       if (grid.value === texture) grid.value = blank;
       texture.dispose();
       texture.image?.close?.();                          // the decoded picture outlives its texture
     },
     show(part, picture) {
+      if (shown?.own) byName[shown.part].show?.(shown.own, false);
+      shown = picture ?? null;
       grid.value = picture?.texture ?? blank;
-      for (const [name, mesh] of Object.entries(plain)) mesh.material = name === part ? fullMaterial : plainMaterial;
+      if (picture?.own) byName[part].show?.(picture.own, true);
+      for (const [name, mesh] of Object.entries(plain)) {
+        mesh.material = name === part && picture?.texture ? fullMaterial : plainMaterial;
+        // A part's own full picture stands in for its plain one.
+        mesh.visible = !(name === part && picture?.own);
+      }
     }
   });
 
@@ -174,7 +200,11 @@ void main() {
       return s ? s.y : null;
     },
     floor: (x, z) => isle.floor(x, z, Infinity, null)?.y ?? SEA - 6,
-    reset(run) { lastRun = run; lastHeroY = run.hero.y; toys.reset(run); },
+    reset(run, fresh) {
+      lastRun = run; lastHeroY = run.hero.y; toys.reset(run);
+      for (const o of own) o.reset?.(run, fresh);
+      if (shown?.own) byName[shown.part].reset?.(shown.own, run, fresh);
+    },
     dispose() {
       stream.dispose();
       blank.dispose();
@@ -184,12 +214,17 @@ void main() {
       toys.dispose();
       for (const o of own) o.dispose?.();
     },
-    event(e, run) { wind.event(e); toys.event(e, run); },
+    event(e, run, calm) {
+      wind.event(e); toys.event(e, run);
+      for (const o of own) o.event?.(e, run, calm);
+      if (shown?.own) byName[shown.part].event?.(shown.own, e, run, calm);
+    },
     update(run, frame) {
       const { time, dt } = frame;
       lastRun = run;
       lastHeroY = run.hero.y;
       for (const o of own) o.update?.(run, frame);
+      if (shown?.own) byName[shown.part].update?.(shown.own, run, frame);
       const part = isle.partAt(run.hero.x, run.hero.z);
       stream.want(part, time * 1000);
       stream.update(time * 1000);

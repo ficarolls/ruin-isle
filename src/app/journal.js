@@ -71,17 +71,18 @@ const WASH = {
 const NAMES = { meadow: 'Meadow', hearth: 'Hearth', forest: 'Forest', cave: 'Cave', shore: 'Shore', summit: 'Temple', yard: 'Yard' };
 const INK = 'rgba(58, 40, 28, ';
 
-let bounds = null;
-/** Where the isle has land, once: the frame of the map. */
+const framed = new Map();
+/** Where a level of parts has land, once per level: the frame of the map. */
 function landBounds(level) {
-  if (bounds) return bounds;
+  if (framed.has(level)) return framed.get(level);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let z = -REACH; z <= REACH; z += 8) for (let x = -REACH; x <= REACH; x += 8) {
     if (level.hole(x, z)) continue;
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
   }
   const m = 36;
-  bounds = { x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m };
+  const bounds = { x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m };
+  framed.set(level, bounds);
   return bounds;
 }
 
@@ -93,7 +94,7 @@ const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
  * rules, blank paper where Tavi has not been, ink and wash where he has.
  */
 export function drawDiagram(ui, map, run, marks = []) {
-  const level = LEVELS.isle, canvas = ui['map-art'], b = landBounds(level);
+  const level = run && isIsle(run.level) ? LEVELS[run.level] : LEVELS.isle, canvas = ui['map-art'], b = landBounds(level);
   const sheet = canvas.parentElement.getBoundingClientRect();
   const ratio = (b.x1 - b.x0) / (b.z1 - b.z0), dpr = Math.min(2, devicePixelRatio || 1);
   // North is up: -z at the top of the sheet.

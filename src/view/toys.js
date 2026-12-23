@@ -629,7 +629,8 @@ export function makeToys(kit, level, ground) {
       pieces.push(g);
     }
   }
-  const geometry = mergeGeometries(pieces);
+  // A level without things still gets an empty mesh, so its picture is built the same way.
+  const geometry = pieces.length ? mergeGeometries(pieces) : new THREE.BufferGeometry();
   for (const g of pieces) g.dispose();
   const uniforms = { uToys: { value: texture } };
   const material = toon({ key: 'toys', head: 'varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;\n',
@@ -643,7 +644,7 @@ export function makeToys(kit, level, ground) {
 
   const flames = makeFlames(128);
   const fields = Object.values(level.toys).flatMap(part => part.fields ?? []);
-  const bounds = Object.values(level.toys)[0].bounds;
+  const bounds = Object.values(level.toys)[0]?.bounds ?? { x0: -40, x1: 40, z0: -40, z1: 40 };
   const memory = makeMemory(bounds);
   const grass = makeGrass(fields, memory, kit.phone, (x, z) => ground(x, z));
   const fireballs = makeFireballs(8), scorch = makeScorch(12);

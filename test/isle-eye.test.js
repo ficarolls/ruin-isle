@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
-import { yardView } from '../src/view/stages/isle/yard/index.js';
-import { hearthView } from '../src/view/stages/isle/hearth/index.js';
+import { yardHearthView, yardView } from '../src/view/stages/isle/yard/index.js';
+
 import { createRun, step } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { GROUND, TOWER, land, over, CLIFF } from '../src/levels/isle/yard/land.js';
 
-const isleEye = eyeFor(LEVELS.yard, [yardView, hearthView]);
+const isleEye = eyeFor(LEVELS.yard, [yardView, yardHearthView]);
 
 /** Flies a run tick by tick with the eye following, as the game does, and checks every picture. */
 function fly(run, orders, size, check) {

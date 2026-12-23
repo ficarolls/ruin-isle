@@ -73,7 +73,8 @@ export function readCheckpoint(value) {
       needs: Object.fromEntries(POWER_CARDS.map(card => [card.id, card.needs])) });
   }
   const { v, level, seed, step, cards } = value;
-  if (v !== 1 || typeof level !== 'string' || !Object.hasOwn(LEVELS, level) ||
+  // A level of the lab (the yard) is never restored from a save.
+  if (v !== 1 || typeof level !== 'string' || !Object.hasOwn(LEVELS, level) || LEVELS[level].lab ||
     !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !Array.isArray(cards)) return null;
   const { steps, kept } = LEVELS[level];
   if (!steps.includes(step) || new Set(cards).size !== cards.length ||

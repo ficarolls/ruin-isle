@@ -22,7 +22,7 @@ test('an old place has one support, its land, at every height', () => {
 test('every part has its own ids and a record of the same shape', () => {
   for (const part of PARTS) assert.equal(partOfId(IDS[part][0]), part);
   assert.equal(partOfId(1000), 'hearth');
-  assert.deepEqual(Object.keys(newPart()), ['step', 'stepTick', 'story', 'gates', 'anchor', 'done']);
+  assert.deepEqual(Object.keys(newPart()), ['step', 'stepTick', 'story', 'gates', 'gateTick', 'anchor', 'done']);
 });
 
 test('the step of the isle names a function for each phase in order', () => {
