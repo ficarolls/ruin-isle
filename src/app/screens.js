@@ -174,6 +174,9 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     toggle(ui.caption, 'on', !!line);
     if (!line) return;
     attr(ui.caption, 'data-who', line.who);
+    // Flick's face beside his words, in the mood of the line (the isle): he lives in a lantern nobody sees into.
+    toggle(ui.caption, 'face', !!line.mood);
+    if (line.mood) ui['caption-mood'].src = `./flick/${line.mood}.webp`;
     text(ui['caption-who'], line.speaker);
     text(ui['caption-said'], line.text);
     // The entrance plays again for every new line, also one by the same speaker.

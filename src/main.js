@@ -12,6 +12,8 @@ import { openBook } from './app/journal.js';
 import { DRAWING, openMap } from './app/mapDrawing.js';
 import { see } from './app/map.js';
 import { createCaptions } from './app/captions.js';
+import { nameOf } from './app/words.js';
+import { memoriesDone } from './story.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { ALL_CARDS } from './cards.js';
@@ -74,8 +76,10 @@ let lab = null;                                            // src/lab/ drives an
 const teacher = createLessons();
 let isle = null;                                           // the isle's talk, falls, map and save (app/isle.js)
 const isleOf = () => isle ??= createIsle({ ui, storage: () => isleTrial ? local() : null, settings: () => settings,
-  cue: e => sound.event(e), report: data => metrics.won(data) });
-const captions = createCaptions();
+  cue: e => sound.event(e), report: data => metrics.won(data), captions });
+// One place shows every spoken line: the prologue's by name, the isle's as its talk chooses them. Halden is "The
+// Keeper" until the isle's memory 2 is over.
+const captions = createCaptions({ speaker: who => nameOf(who, run?.level === 'isle' ? memoriesDone(run) : 0) });
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // Where the isle stands: part, fire by count, the most common fall, minutes (app/isle.js).
   isle: () => run?.level === 'isle' ? isleOf().summary(run) : null,
@@ -789,7 +793,9 @@ export function advance(ms, draw = true) {
     screens.shoreFade(1 - Math.min(1, Math.max(0, (t - 684) / 48)));    // cloud over the picture, dark by 12.2 s
   }
   const speaking = playable(flow) || flow.state === 'shore';
-  screens.caption(speaking ? captions.advance(real) : null);
+  // In Flick's silence after the isle's memory 3 no face is shown either.
+  const line = speaking ? captions.advance(real) : null;
+  screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line);
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.

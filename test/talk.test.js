@@ -41,7 +41,7 @@ test('a line shows for 1.2 s and .25 s a word, one at a time; an exchange keeps 
   assert.ok(Math.abs(first.seconds - (SHOW.base + SHOW.word * 7)) < 1e-9);
   const order = [];
   for (let t = 0; t < 30; t += .05) { const now = talk.tick(t); if (now && order.at(-1) !== now.id) order.push(now.id); }
-  assert.deepEqual(order, exchangeOf('shoreSpark').map(l => l.id));
+  assert.deepEqual(order, exchangeOf('shoreSpark').map(l => l.name));
 });
 
 test('three fires set by hand give three different lines, none again until all were said', () => {
@@ -87,7 +87,7 @@ test('story lines are never lost: they wait for each other and push banter off; 
   assert.equal(talk.tick(.5).id, 'spearFell', 'a story line takes the screen from banter');
   const heard = [];
   for (let t = .5; t < 40; t += .05) { const now = talk.tick(t); if (now && heard.at(-1) !== now.id) heard.push(now.id); }
-  assert.deepEqual(heard, [...exchangeOf('spearFell'), ...exchangeOf('bowlOut')].map(l => l.id));
+  assert.deepEqual(heard, [...exchangeOf('spearFell'), ...exchangeOf('bowlOut')].map(l => l.name));
   // Banter that cannot be shown within 3 s is dropped.
   const busy = createTalk();
   busy.say('m2Rule', 0);
@@ -167,5 +167,6 @@ test('story lines not heard to their end are owed, and said again alone', () => 
   assert.deepEqual(talk.owed(), ['m3Tavi', 'm3Know', 'm3Quiet']);
   const again = createTalk();
   for (const id of talk.owed()) again.say(id, 0, { only: true });
-  assert.equal(again.waiting, 3);
+  assert.equal(again.tick(0).id, 'm3Tavi');
+  assert.equal(again.waiting, 2);
 });

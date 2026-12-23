@@ -297,29 +297,21 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 @font-face { font-family: Caveat; src: url("./caveat-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 :root { --paper: #eee2c8; --ink-brown: #3a281c; --leaf: #c8932e; }
 
-/* One line at a time, bottom centre, above the lessons, with the speaker's name: never in the way of play. */
-#say { position: absolute; left: 50%; bottom: calc(var(--bottom) + 64px); z-index: 3; transform: translateX(-50%); width: max-content; max-width: min(620px, 86vw);
-  display: grid; justify-items: center; gap: 1px; padding: 7px 18px 9px; text-align: center; pointer-events: none;
-  color: #fff6e2; text-shadow: 0 1px 2px #120c18, 0 0 10px #120c18c0, 0 0 22px #120c1880; animation: say-in 220ms cubic-bezier(.16, 1, .3, 1) both; }
 /* A soft shadow under the words, no box: it fades out on every side. */
-#say::before { content: ""; position: absolute; inset: -6px -28px; z-index: -1; border-radius: 50%; background: #1c1524; opacity: .5; filter: blur(14px); }
-body:not([data-state="playing"]) #say, body:not([data-state="playing"]) #fall-card { display: none; }
-/* Flick's face beside his words: he lives in a lantern on the belt where nobody sees him. */
-#say-face { display: none; }
-#say.face { grid-template-columns: auto 1fr; grid-template-areas: "face who" "face text"; justify-items: start; text-align: left; column-gap: 12px; }
-#say.face #say-face { grid-area: face; display: block; align-self: center; width: 72px; height: 72px; border-radius: 50%;
-  background: radial-gradient(circle at 50% 42%, #7a3d17 0%, #3d1a0a 70%, #24100a 100%); box-shadow: 0 0 0 2px #f2c46d99, 0 0 18px #f2a33a88;
-  overflow: hidden; animation: face-pop 260ms cubic-bezier(.2, 1.7, .4, 1) both; }
-#say.face #say-face img { width: 100%; height: 100%; object-fit: cover; }
-#say.face #say-face img:not([src]), #say.face #say-face img[src=""] { visibility: hidden; }
-#say.face b { grid-area: who; } #say.face span#say-text { grid-area: text; }
+body:not([data-state="playing"]) #fall-card { display: none; }
+/* Flick's face beside his words in the captions: he lives in a lantern on the belt where nobody sees him. */
+#caption-face { display: none; }
+#caption.face { grid-template-columns: auto 1fr; grid-template-areas: "face who" "face said"; justify-items: start; text-align: left; column-gap: 14px; padding-left: 28px; }
+#caption.face #caption-face { grid-area: face; display: block; align-self: center; width: 72px; height: 72px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #7a3d17 0%, #3d1a0a 70%, #24100a 100%); box-shadow: 0 0 0 2px #f2c46d99, 0 0 18px #f2a33a88; overflow: hidden; }
+#caption.face.said #caption-face { animation: face-pop 260ms cubic-bezier(.2, 1.7, .4, 1) both; }
+#caption.face #caption-face img { width: 100%; height: 100%; object-fit: cover; }
+#caption.face #caption-who { grid-area: who; } #caption.face #caption-said { grid-area: said; }
+#caption.face #caption-who::before { display: none; }
+#caption[data-who="flick"] { --voice: #f2c46d; }
+#caption[data-who="halden"] { --voice: #f7c063; }
+#caption[data-who="orrin"] { --voice: #f0a368; }
 @keyframes face-pop { from { transform: scale(.6); } 60% { transform: scale(1.08); } }
-#say b { font: 600 18px/1 Caveat, cursive; letter-spacing: .02em; color: #f2c46d; }
-#say[data-who="tavi"] b { color: #9fd8d2; }
-#say[data-who="orrin"] b, #say[data-who="king"] b, #say[data-who="crown"] b { color: #f0a368; }
-#say[data-who="halden"] b { color: #e9dcc4; }
-#say span { font: 500 21px/1.25 Alegreya, sans-serif; text-wrap: balance; }
-@keyframes say-in { from { opacity: 0; translate: 0 6px; } }
 
 /* The card of a fall: one torn journal card slapped over the dimmed game, gone by itself, never over the way back in. */
 #fall-card { position: absolute; z-index: 4; left: max(var(--left), 6vw); top: 50%; width: min(440px, 40vw); padding: 14px 14px 12px;
@@ -357,24 +349,19 @@ body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; 
 #map canvas { position: static; width: auto; height: auto; touch-action: auto; transition: none; }
 
 @media (max-width: 640px) and (orientation: portrait) {
-  #say { bottom: calc(var(--bottom) + 150px); }
-  #say span { font-size: 19px; }
-  #say.face #say-face { width: 56px; height: 56px; }
-  #say.face { max-width: 94vw; }
+  #caption.face #caption-face { width: 56px; height: 56px; }
   /* The card fills the width at the top, so the hero coming back below is never covered. */
   #fall-card { left: 4vw; right: 4vw; width: auto; top: calc(var(--top) + 46px); transform: translate(0, -24px) rotate(calc(var(--tilt) * .6deg)) scale(1.1); }
   #fall-card.in { transform: translate(0, 0) rotate(calc(var(--tilt) * .6deg)) scale(1); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  #say { bottom: calc(var(--bottom) + 8px); max-width: 62vw; }
-  #say.face #say-face { width: 56px; height: 56px; }
+  #caption.face #caption-face { width: 56px; height: 56px; }
   #fall-card { width: min(320px, 38vw); }
   #map .sheet { height: calc(100dvh - 84px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #say.face #say-face { animation: none; }
+  #caption.face.said #caption-face { animation: none; }
   #fall-card, #fall-card.in { transition: opacity 300ms; transform: translate(0, -50%) rotate(calc(var(--tilt) * 1deg)); }
-  #say { animation: none; }
 }
 
 /* The Book of Falls: the journal itself is a picture (public/journal/book.webp, made with the vignettes): leather,

@@ -1,35 +1,50 @@
-// Who speaks now (talk spec, build.md 25-26): one line on screen at a time, bottom centre, with the speaker's name.
-// It is shown for 1.2 s and .25 s a word (the prologue's rule, last-keeper design 8). Story lines are always delivered,
-// in order: they wait for each other and push banter off the screen. Banter waits at most 3 s, keeps a pause after
-// the last banter (25 s, or 60 s when Flick is set to "rarely"), is silent in a fight unless it belongs there, and
-// never repeats a variant of its occasion until all were said. While Flick keeps silent after M3, his lines are not
-// said at all, waiting ones too: `quiet` tells the page so the lantern can tremble instead.
-//
-// The core (`queue`, `show`, the timing) is the prologue's `lines.js` rule; when that file lands it replaces this core
-// and keeps the isle's additions: occasions, variants, pause, said, silence.
+// Who speaks on the isle (talk spec, build.md 25-26). The captions (captions.js) show one line at a time for 1.2 s
+// and .25 s a word, an important line before plain ones; this is the isle's choice in front of them: story lines are
+// important and always delivered; Flick's banter keeps a pause after the last (25 s, or 60 s when he is set to
+// "rarely"), is silent in a fight unless it belongs there, waits at most 3 s, and never repeats a variant of its occasion
+// until all were said. While Flick keeps silent after M3, his banter is not said at all, waiting lines too; a story line
+// queued before the silence still is (his revelation).
+import { createCaptions } from './captions.js';
 import { LINES, OCCASIONS, SPARK, VOICES, moodOf, nameOf, wordsOf } from './words.js';
 
 export const SHOW = { base: 1.2, word: .25, wait: 3 };
 export const PAUSE = { often: 25, rarely: 60 };
 
-/** A line ready to show: `{ id, who, voice, text, weight, seconds }`; its caption comes from `nameOf` when shown. */
-function lineOf(id, who, text, weight) {
-  return { id, who, voice: VOICES[who], text, weight, seconds: SHOW.base + SHOW.word * wordsOf(text), ...(who === 'flick' ? { mood: moodOf(id) } : {}) };
+/** A line as the captions take it: `{ name, who, text, important, mood?, next? }`. */
+function lineOf(name, who, text, important) {
+  return { name, who, text, important, ...(who === 'flick' ? { mood: moodOf(name) } : {}) };
+}
+/** Lines joined into one exchange: each says the next when it ends. */
+function chain(lines) {
+  for (let i = lines.length - 2; i >= 0; i--) lines[i].next = lines[i + 1];
+  return lines[0] ?? null;
 }
 
 /** The lines a story line brings: itself and every answer after it (`next`). */
 export function exchangeOf(id) {
   const out = [];
-  for (let key = id, n = 0; LINES[key] && n < 20; key = LINES[key].next, n++) out.push(lineOf(key, LINES[key].who, LINES[key].text, 'story'));
+  for (let key = id, n = 0; LINES[key] && n < 20; key = LINES[key].next, n++) out.push(lineOf(key, LINES[key].who, LINES[key].text, true));
   return out;
 }
 
-/**
- * The talk of one game. `rate()` gives 'often' or 'rarely' (the setting); all times are seconds of the game clock.
- * `said` keeps which variants of each occasion were heard, so a reload may carry it.
- */
-export function createTalk({ rate = () => 'often', said = {} } = {}) {
-  let queue = [], current = null, lastBanter = -Infinity;
+/** What the page shows: the captions' line with the isle's voice, its seconds and Halden's name by memories. */
+function shown(line, memories) {
+  if (!line) return null;
+  return { ...line, id: line.name, name: nameOf(line.who, memories), voice: VOICES[line.who], weight: line.important ? 'story' : 'banter',
+    seconds: SHOW.base + SHOW.word * wordsOf(line.text) };
+}
+
+export function createTalk({ rate = () => 'often', said = {}, captions = null } = {}) {
+  // Without the page's captions the talk keeps its own and advances it by the times `tick` is given (tests).
+  const own = !captions;
+  captions ??= createCaptions();
+  let lastBanter = -Infinity, clock = null;
+  // Its own captions follow the times it is given; the page's are advanced by the page.
+  const sync = now => {
+    if (!own) return;
+    captions.advance(clock === null ? 0 : Math.max(0, now - clock));
+    clock = clock === null ? now : Math.max(clock, now);
+  };
   const lastOf = {};
   const count = {};
 
@@ -62,10 +77,6 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
     return occasion.lines[i];
   }
 
-  function drop(filter) {
-    queue = queue.filter(entry => !filter(entry));
-  }
-
   return {
     said,
     /**
@@ -73,9 +84,10 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
      * his own lines are left out; the others are said. Story lines once queued are always said.
      */
     say(id, now, { quiet = false, only = false } = {}) {
+      sync(now);
       const lines = (only ? exchangeOf(id).slice(0, 1) : exchangeOf(id)).filter(line => !quiet || line.who !== 'flick');
       if (!lines.length) return false;
-      queue.push(...lines.map(line => ({ ...line, at: now })));
+      captions.say(chain(lines));
       return true;
     },
     /**
@@ -84,12 +96,13 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
      * (queued), 'quiet' (silent: the lantern trembles instead), 'busy' (dropped by a pause, a fight or another line).
      */
     notice(name, now, { fight = false, quiet = false, memories = 0, mended = false, over = false } = {}) {
+      sync(now);
       const occasion = OCCASIONS[name];
       if (!occasion) return 'busy';
       if (quiet) return 'quiet';
       if (over) {
-        if (name !== 'death' || current || queue.length) return 'busy';
-        queue.push(...SPARK.map(([who, text]) => ({ ...lineOf('spark', who, text, 'banter'), at: now, occasion: name })));
+        if (name !== 'death' || captions.line || captions.waiting) return 'busy';
+        captions.say(chain(SPARK.map(([who, text]) => lineOf('spark', who, text, false))));
         return 'said';
       }
       // The clues stop for good at M3; once reconciled, he speaks of the same things as one who knows.
@@ -99,43 +112,29 @@ export function createTalk({ rate = () => 'often', said = {} } = {}) {
         if (fight && !occasion.fight) return 'busy';
         if (now - lastBanter < PAUSE[rate()] && name !== 'death') return 'busy';
         if (now - (lastOf[name] ?? -Infinity) < occasion.pause) return 'busy';
-        if (current || queue.length) return 'busy';
+        if (captions.line || captions.waiting) return 'busy';
       }
-      const variant = pick(name, occasion.clue && mended), weight = story ? 'story' : 'banter';
-      const lines = Array.isArray(variant) ? variant.map(([who, text]) => lineOf(name, who, text, weight)) : [lineOf(name, 'flick', variant, weight)];
-      queue.push(...lines.map(line => ({ ...line, at: now, occasion: name })));
+      const variant = pick(name, occasion.clue && mended);
+      const lines = Array.isArray(variant) ? variant.map(([who, text]) => lineOf(name, who, text, story)) : [lineOf(name, 'flick', variant, story)];
+      captions.say(chain(lines));
       lastOf[name] = now;
       if (!story) lastBanter = now;
       return 'said';
     },
-    /** After each frame: what shows now, or null. `quiet`: Flick's banter that waits is not said; `memories` done. */
+    /** After each frame: what shows now, or null. `quiet`: Flick's banter is not said; `memories` done. */
     tick(now, { quiet = false, memories = 0 } = {}) {
-      // Silent, Flick's banter is not said; a story line queued before the silence still is (his revelation).
-      if (quiet) {
-        drop(entry => entry.who === 'flick' && entry.weight === 'banter');
-        if (current?.who === 'flick' && current.weight === 'banter') current = null;
-      }
-      // Banter that waited too long is gone; a story line takes the screen from banter.
-      drop(entry => entry.weight === 'banter' && now - entry.at > SHOW.wait);
-      if (current && current.weight === 'banter' && queue.some(entry => entry.weight === 'story')) current = null;
-      if (current && now >= current.until) current = null;
-      if (!current && queue.length) {
-        // Story first, in the order it came; banter only when no story waits.
-        const i = queue.findIndex(entry => entry.weight === 'story');
-        const [next] = queue.splice(i >= 0 ? i : 0, 1);
-        current = { ...next, from: now, until: now + next.seconds };
-      }
-      if (current) current.name = nameOf(current.who, memories);
-      return current;
+      sync(now);
+      if (quiet) captions.drop(line => line.who === 'flick' && !line.important);
+      return shown(captions.line, memories);
     },
-    /** A new place or a reload: nothing waits, nothing shows. Story lines that waited are kept. */
+    /** A new place or a reload: nothing waits, nothing shows; with `story`, story lines waiting are kept. */
     clear({ story = true } = {}) {
-      current = null;
-      drop(entry => !story || entry.weight === 'banter');
+      if (!story) captions.reset();
+      else captions.drop(line => !line.important);
     },
     /** The story lines not yet heard to their end, in order: what a save keeps so a reload says them. */
-    owed() { return [...(current?.weight === 'story' ? [current] : []), ...queue.filter(e => e.weight === 'story')].map(e => e.id); },
-    get current() { return current; },
-    get waiting() { return queue.length; }
+    owed() { return captions.pending(); },
+    get current() { return shown(captions.line, 0); },
+    get waiting() { return captions.waiting; }
   };
 }

@@ -1,38 +1,50 @@
 // The spoken lines on screen: one at a time, for 1.2 s and a quarter second a word (design decision 8).
 // An important line takes the place of a plain one at once; a plain line that waited longer than 3 s is dropped.
 // Time is the player's: main.js advances it while the game runs, slow time included, never in a pause.
+// This is the one place that shows a line: the prologue's scripts say lines of lines.js by name; the isle's talk
+// (talk.js) chooses its lines and hands each over as a line itself, with its answer and Flick's mood.
 import { LINES, SPEAKERS, words } from './lines.js';
 
 const BASE = 1.2, PER_WORD = .25, STALE = 3;
 
-export const lasts = name => BASE + PER_WORD * words(LINES[name].text);
+/** How long a line stays: by its name in lines.js, or a line itself. */
+export const lasts = line => BASE + PER_WORD * words((typeof line === 'string' ? LINES[line] : line).text);
 
-export function createCaptions() {
+/**
+ * `lines`: the lines a name may say (lines.js by default); `speaker(who)`: the name shown for a speaker, so one man
+ * can be the Keeper before Tavi learns his name and Halden after.
+ */
+export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.name ?? who } = {}) {
   let now = 0, shown = null, until = 0, waiting = [];
+  const lineOf = what => {
+    if (typeof what !== 'string') return what;
+    const line = lines[what];
+    if (!line) throw new Error(`No line "${what}" in src/app/lines.js.`);
+    return { name: what, ...line };
+  };
 
-  function open(name) {
-    shown = name;
-    until = now + lasts(name);
+  function open(line) {
+    shown = line;
+    until = now + lasts(line);
   }
   function next() {
-    const after = shown && LINES[shown].next;
+    const after = shown?.next;
     shown = null;
-    waiting = waiting.filter(w => LINES[w.name].important || now - w.at <= STALE);
-    if (after) open(after);
-    else if (waiting.length) open(waiting.shift().name);
+    waiting = waiting.filter(w => w.line.important || now - w.at <= STALE);
+    if (after) open(lineOf(after));
+    else if (waiting.length) open(waiting.shift().line);
   }
 
   return {
-    /** A script says a line by its name. */
-    say(name) {
-      const line = LINES[name];
-      if (!line) throw new Error(`No line "${name}" in src/app/lines.js.`);
-      if (!shown || line.important && !LINES[shown].important) open(name);
+    /** A script says a line by its name, or the isle's talk hands over a line `{ name, who, text, important, next, mood }`. */
+    say(what) {
+      const line = lineOf(what);
+      if (!shown || line.important && !shown.important) open(line);
       else if (line.important) {
         // Behind the important lines already waiting, before the plain ones.
-        const plain = waiting.findIndex(w => !LINES[w.name].important);
-        waiting.splice(plain < 0 ? waiting.length : plain, 0, { name, at: now });
-      } else waiting.push({ name, at: now });
+        const plain = waiting.findIndex(w => !w.line.important);
+        waiting.splice(plain < 0 ? waiting.length : plain, 0, { line, at: now });
+      } else waiting.push({ line, at: now });
     },
     /** The player's seconds go by; gives the line on screen now, or null. */
     advance(seconds) {
@@ -41,13 +53,27 @@ export function createCaptions() {
       if (!shown && waiting.length) next();
       return this.line;
     },
+    /** Lines that are not to be said after all (Flick's banter in his silence): gone from the screen and the queue. */
+    drop(filter) {
+      waiting = waiting.filter(w => !filter(w.line));
+      if (shown && filter(shown)) { shown = null; next(); }
+    },
+    /** The important lines on screen or waiting, by name, in order: what a save keeps so a reload says them. */
+    pending() {
+      const out = [];
+      for (let line = shown; line?.important; line = line.next && lineOf(line.next)) out.push(line.name);
+      for (const w of waiting) if (w.line.important) out.push(w.line.name);
+      return out;
+    },
+    /** How many lines wait behind the one on screen. */
+    get waiting() { return waiting.length; },
     /** A skip, a new game or the end of the place: nothing is said any more. */
     reset() { shown = null; waiting = []; },
-    /** What is on screen: { name, who, speaker, text } or null. */
+    /** What is on screen: { name, who, speaker, text, important, mood } or null. */
     get line() {
       if (!shown) return null;
-      const { who, text } = LINES[shown];
-      return { name: shown, who, speaker: SPEAKERS[who].name, text };
+      const { name, who, text, important = false, mood } = shown;
+      return { name, who, speaker: speaker(who), text, important, ...(mood ? { mood } : {}) };
     }
   };
 }
