@@ -48,6 +48,10 @@ h1, h2 { font: 700 1em/1 Almendra, serif; letter-spacing: -.01em; text-wrap: bal
 #bars::after { bottom: 0; transform: translateY(101%); }
 .scene #bars::before, .scene #bars::after { transform: none; }
 .scene #hud > * { opacity: 0; }
+/* A held scene of the prologue: hints, thumbs, the Dawn and the boss bar fade; the pause stays. */
+.held #hud > :not(#pause) { opacity: 0; pointer-events: none; }
+/* In a held scene the figures stand low in the frame: the line goes to the top, on the dark of the night. */
+body.held:not([data-state="shore"]) #caption { bottom: auto; top: calc(var(--top) + 14px); }
 
 /* ---- in play: almost nothing */
 #hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -86,7 +90,7 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 [data-device="touch"] #hint { bottom: auto; top: 22%; width: max-content; max-width: calc(100vw - 24px); white-space: normal; text-align: center; }
 /* ---- the spoken line: who speaks in their own colour, what they say beneath. No box: a soft dark pool under the words
    keeps them readable over fire and over the night. It stands clear of the hint, the Dawn, the boss bar and the thumbs. */
-#caption { --voice: #fff4dc; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 108px); translate: -50% 0; width: max-content; max-width: min(720px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 5px; padding: 18px 56px 20px; text-align: center; color: #fff4dc; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 420ms ease-in, visibility 0s 420ms;
+#caption { --voice: #fff4dc; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; width: max-content; max-width: min(720px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 5px; padding: 18px 56px 20px; text-align: center; color: #fff4dc; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 420ms ease-in, visibility 0s 420ms;
   background: radial-gradient(closest-side, #0a0912c0, #0a091294 38%, #0a091247 72%, #0a091200); text-shadow: 0 1px 2px #0a0912, 0 0 16px #0a0912d9; }
 #caption.on { opacity: 1; visibility: visible; transition: opacity 260ms ease-out, visibility 0s; }
 #caption-who { display: flex; align-items: center; gap: 11px; font: 700 15px/1 Almendra, serif; letter-spacing: .2em; text-transform: uppercase; color: var(--voice); }
@@ -103,6 +107,8 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 #caption.said #caption-said { animation: voice 640ms 90ms cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes voice { from { opacity: 0; translate: 0 7px; } }
 @media (prefers-reduced-motion: reduce) { @keyframes voice { from { opacity: 0; } } }
+/* While the Dawn's key cap shows, the line stands above it. */
+body:not([data-device="touch"]):has(#hud:not([hidden]) #power:not([hidden])) #caption { bottom: calc(var(--bottom) + 108px); }
 /* With a boss bar the line sits right on it, under the hero's feet; a lesson gives way and waits, the Dawn stands above. */
 body:not([data-device="touch"]):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 42px); }
 body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #hint { visibility: hidden; }
@@ -110,7 +116,11 @@ body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { 
 /* A scene's bars: the line sits low, over the lower bar. */
 .scene #caption { bottom: max(4px, calc(9vh - 52px)); }
 /* A tall phone: above the thumbs, across the screen. */
-[data-device="touch"] #caption { bottom: calc(var(--bottom) + 190px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
+/* A tall phone: the line stands high, under the corner buttons, over the far end of the place and not on the Keeper;
+   under the boss bar when there is one. A lesson gives way while a line is up. */
+[data-device="touch"] #caption { bottom: auto; top: calc(var(--top) + 58px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
+[data-device="touch"]:has(#hud:not([hidden]) #boss:not([hidden])) #caption { top: calc(var(--top) + 136px); }
+@media (orientation: portrait) { [data-device="touch"]:has(#caption.on) #hint { visibility: hidden; } }
 [data-device="touch"] #caption-said { font-size: 22px; }
 [data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }
 [data-device="touch"] #caption-who { font-size: 15px; }
@@ -125,6 +135,7 @@ body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { 
 @media (orientation: landscape) { [data-device="touch"] #boss:not([hidden]) ~ #hint { top: calc(var(--top) + 140px); } }
 /* A wide phone: low, in the room left of the thumbs. */
 @media (orientation: landscape) {
+  [data-device="touch"] #caption, [data-device="touch"]:has(#hud:not([hidden]) #boss:not([hidden])) #caption { top: auto; }
   [data-device="touch"] #caption { left: calc((100vw - 236px) / 2 + var(--left) / 2); bottom: max(6px, calc(var(--bottom) - 10px)); max-width: calc(100vw - 236px - var(--left) - 12px); padding: 12px 30px 12px; }
   [data-device="touch"] #caption-said { font-size: 19px; }
 }

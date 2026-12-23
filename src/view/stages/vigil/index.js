@@ -15,8 +15,10 @@ import { easePillars, layStatues, makeFightCracks, makeRuin } from './state.js';
 import { guardianLight } from '../../colossus.js';
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
+import { makeTavi } from './tavi.js';
+import { sacrificePose, sacrificeShot } from './sacrifice.js';
 
-export const files = ['husk', 'vigil', 'guardian', 'shadow'];
+export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
 // The crowd is drawn by view/horde.js: these are the most of each that ever stand on the square at once.
 export const foes = { husk: 24, soldier: 2, colossus: 1, shadow: 1 };
@@ -148,9 +150,10 @@ function picture(name, ticks, at, to, lens = 50, prepare = null) {
   return { run, at, to, lens };
 }
 
-export async function build(kit, { vigil: file, guardian: statueFile }, breathe) {
+export async function build(kit, { vigil: file, guardian: statueFile, hero: taviFile, cloak: cloakFile }, breathe) {
   const { renderer, stone } = kit;
   const group = new THREE.Group(), parts = {};
+  const tavi = await makeTavi(kit, { hero: taviFile, cloak: cloakFile }, (x, z) => land.walk(x, z) <= .6 ? land.height(x, z) : null, breathe);
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
@@ -307,6 +310,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   group.add(sky.dome);
   group.updateMatrixWorld(true);
   group.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
+  // Tavi moves: he joins after the still stone is frozen.
+  group.add(tavi.group);
   const storm = makeStorm(kit.cue, heavens.eye.dir);
   group.add(storm.group);
 
@@ -346,13 +351,15 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     picture('king', 5, [6, 5, -2], [0, 6, -30], 50)
   ];
   return {
-    name: 'vigil', group, mood, camera, shot: vigilShot, views, reach: 26, sea: CLOUDS, floor: land.height,
+    name: 'vigil', group, mood, camera, views,
+    // The sacrifice has its own eye; the duels' shots hold everywhere else.
+    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig, real) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
     // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
     cracks,
     // The four pillars as shown (0-1), for the lab and the tests.
     pillars: shown.pillars,
     // Where the one that wakes kneels and where its bowl is, for the duel's own picture.
-    heroPose,
+    heroPose: (run, hero, mix, rig) => sacrificePose(run, mix) ?? heroPose(run, hero, mix, rig),
     guardian: { ...GUARDIAN, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
@@ -365,6 +372,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       flare = 0;
       spilled = false;
       bayRail.visible = true; rubble.visible = bayCloud.visible = false;
+      tavi.reset();
       for (let i = 0; i < 4; i++) shown.pillars[i] = run.story?.pillars?.[i] ?? 1;
       fightCracks.reset();
     },
@@ -377,6 +385,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     },
     update(run, frame) {
       lastRun = run;
+      tavi.update(run, frame, sacrificePose(run, frame.mix ?? 1));
       eye.copy(frame.camera.position);
       placeStatues(eye, awake(run));
       fightCracks.update(run);
@@ -459,6 +468,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         const out = s.statue === guardianIndex && woke && life[guardianIndex] <= .01;
         lamps.uLamps.value[i].set(s.x, out ? -999 : s.y, s.z, s.reach * flicker * (s.statue !== undefined ? 1 + flare * .6 : 1));
       }
+      // Tavi's lantern takes the farthest of the nearest fires' places: it lights the stone round him.
+      if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);
     }
   };
 }

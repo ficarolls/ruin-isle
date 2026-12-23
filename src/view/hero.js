@@ -12,6 +12,8 @@ import { levelOf } from '../levels/index.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 export const HERO_SCALE = 1.65;
+// A held hero (thrown by the King's last blow) hangs this many ticks before he drops.
+const HELD_PUSH = 70;
 const SIDES = ['l', 'r'];
 // The hero's skeleton is Mixamo's; the glTF loader drops the colon from its names.
 const BONE = { hand: 'mixamorigRightHand', chest: 'mixamorigSpine2', hips: 'mixamorigHips', head: 'mixamorigHead',
@@ -901,7 +903,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           } else turnIn(bone, inner, v1.set(1, 0, 0), i % 2 ? .60 : -.32);
         }
       }
-      const drop = held ? Math.max(0, age - run.tuning.temple.fall.push) : 0;
+      const drop = held ? Math.max(0, age - HELD_PUSH) : 0;
       const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean;
       inner.position.y = scenePlaying ? .012 : .012 - squash * .25;                // the soles a hair below the hips' zero
       if (scenePlaying) inner.scale.setScalar(height);
@@ -932,6 +934,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         steelBlade.value = g.steel ? 1 : 0;
         burns = burning(run) && shown === 'sword';
       } else {
+        sword.visible = swordTold !== 'none';                          // a scene's boy may carry no sword (Tavi's lantern)
         broken.value = swordTold === 'broken' ? 1 : 0;                // the temple's fall, and the shore's fragment
         fracture.visible = !!broken.value;
         sword.castShadow = !broken.value;

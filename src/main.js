@@ -8,6 +8,7 @@ import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
 import { createCaptions } from './app/captions.js';
+import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
 import { LEVELS, isPrologue } from './levels/index.js';
@@ -217,8 +218,12 @@ function help() {
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
+let heldShown = false;
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
+  // A held scene of the prologue (the guardian's waking, the finish, the catch, the sacrifice): the HUD steps aside.
+  const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick || rig.shot.on > .5);
+  if (held !== heldShown) { heldShown = held; document.body.classList.toggle('held', held); }
   if (ui.hearts.hidden !== hideHearts) ui.hearts.hidden = hideHearts;
   const key = `${h.hearts}/${h.maxHearts}`;
   if (key !== hearts) {
@@ -373,8 +378,8 @@ function optionsFor(effect) {
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,
       firstVisit: effect.from === 'shore' && !flow.checkpoint && !meadowWon,
-      // A new game teaches the dodge once: the old temple in its first fight, the meadow at its first foe's warning.
-      teach: effect.level === 'temple' && !effect.step || freshMeadow(effect) };
+      // A new game teaches the dodge once, at the meadow's first foe's warning.
+      teach: freshMeadow(effect) };
 }
 // The meadow of a new game, taken from the shore: Tavi's lessons start here.
 const freshMeadow = effect => effect.level === 'meadow' && effect.from === 'shore' && !effect.checkpoint && !flow.checkpoint;
@@ -474,6 +479,9 @@ function startRun(effect) {
   } else run = createRun(optionsFor(effect));
   pile = pictureDt = pictureReal = 0;
   captions.reset();
+  heldShown = false;
+  document.body.classList.remove('held');
+  screens.shoreFade(1);                                    // the sacrifice's dark does not outlive it
   hearts = '';
   bossSeen = 1;
   bossFill = bossChip = undefined;
@@ -540,8 +548,6 @@ function tick(order) {
   for (const name in run.gates) gatesWere[name] = run.gates[name];
   const events = step(run, order);
   // A gate that starts to sink sends no event of its own (only when it is open): its stone grinds as it goes.
-  // (The meadow's gate grinds with its puzzle's `solved`; only the temple's needs this.)
-  if (run.level === 'temple') for (const name in run.gates) if (run.gates[name] === 'opening' && gatesWere[name] !== 'opening') sound.event({ type: 'grind' });
   const distance = Math.hypot(run.hero.x - x, run.hero.z - z);
   let walked = distance <= 1 ? distance : 0;
   for (const e of events) if (e.type === 'back' || e.type === 'retry') { walked = 0; break; }
@@ -733,6 +739,11 @@ export function advance(ms, draw = true) {
     if (scene.t >= scene.long) endScene();
   }
   // The spoken lines run on the player's time: on while the game or the shore runs, held in a pause.
+  // The sacrifice ends in the dark: as Tavi falls past the mountain's foot the picture goes out before the water.
+  if (run.level === 'vigil' && flow.state === 'prologue') {
+    const S = SACRIFICE, t = run.stepName === 'fall' ? run.stepTick : 0;
+    screens.shoreFade(1 - Math.min(1, Math.max(0, (t - S.over - 55) / 95)));
+  }
   const speaking = playable(flow) || flow.state === 'shore';
   screens.caption(speaking ? captions.advance(real) : null);
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
