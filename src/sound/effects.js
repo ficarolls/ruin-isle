@@ -78,6 +78,13 @@ export const RECIPES = {
     s.tone('triangle', 420, 110, 0, .12, .30);
   }),
   dash: effect(.26, function* (_, s) { s.hush(500, 1900, .7, 0, .33, .24, .025); }),
+  // The cloak catches the air: a snap of cloth over a soft low push; folding is the same cloth, short and dull.
+  cloakOpen: effect(.4, function* (_, s) {
+    s.hush(320, 1500, .9, 0, .30, .30, .012);
+    yield;
+    s.thud(0, 74, .16, .16);
+  }),
+  cloakFold: effect(.2, function* (_, s) { s.hush(900, 360, .8, 0, .18, .16, .006); }),
   hurt: effect(.34, function* (_, s) {
     s.thud(0, 110, .5, .32);
     yield;
@@ -417,6 +424,9 @@ const fixed = (name, priority, bus) => sound(() => name, priority, bus);
 export const SOUNDS = {
   back: fixed('back'), bolt: fixed('thunder0', 3), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
+  cloak: sound(e => e.open ? 'cloakOpen' : 'cloakFold', 2),
+  part: null, // The isle goes on without a seam: only the picture changes.
+  pushed: null, // A lift's push against a wall is felt in the picture.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.
   crumble: { ...fixed('crumble'), hold: .3 },

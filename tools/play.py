@@ -258,7 +258,7 @@ def event_words(event):
     enemy = f"{name} #{event.get('id', '?')}"
     what = {
         'windup': 'Readied a strike', 'swing': 'Swung sword', 'jump': 'Jumped', 'land': 'Landed',
-        'dash': 'Dashed', 'hurt': f'Hit by {name}', 'kill': f'Defeated {enemy}',
+        'dash': 'Dashed', 'hurt': f"Hurt by a fall of {event.get('amount', 1)} hearts" if event.get('way') == 'fall' else f'Hit by {name}', 'kill': f'Defeated {enemy}',
         'tell': f"{enemy} warns of {event.get('move', 'an attack')}", 'strike': f'{enemy} attacked',
         'spawn': f'{enemy} appeared', 'step': f"Reached {event.get('name')}",
         'heal': f"Restored {event.get('amount')} hearts", 'down': 'Hero went down',
@@ -392,6 +392,8 @@ class Hands:
                 self.finger(0, None)
             if turn:
                 self.drag(turn)
+            # Glide: a third finger keeps the jump thumb down for the whole segment, after any tap of it.
+            gliding = 'glide' in hold
             # A full tap is buffered by input.js while the stick finger stays down.
             for name in tap:
                 # A hidden thumb cannot be pressed: like an early F or RB, the press is lost.
@@ -399,32 +401,46 @@ class Hands:
                     continue
                 self.finger(1, self.button(THUMB[name]))
                 self.finger(1, None)
+            if gliding and 2 not in self.fingers:
+                self.finger(2, self.button(THUMB['jump']))
+            elif not gliding and 2 in self.fingers:
+                self.finger(2, None)
         elif self.pad:
             # The right stick squares its gain. Match the Q/E rate over the segment.
             speed = min(1, abs(turn) * 60 / (3.3 * order['ticks']))
             axis = math.copysign(.18 + .78 * math.sqrt(speed), turn) if turn else 0
             running = 'run' in hold and bool(x or z)
             if self.pad_running and not running:
-                self.pad_input()
+                self.pad_input(taps=('jump',) if 'glide' in hold else ())
                 self.page.evaluate('() => __lab.advance(0)')
             self.pad_running = running
-            self.pad_input(x, z, axis, (*tap, 'run') if running else tap)
+            held = (*tap, 'run') if running else tuple(tap)
+            if 'glide' in hold and 'jump' not in held:
+                held = (*held, 'jump')
+            self.pad_input(x, z, axis, held)
         else:
             want = {MOVE[name] for name in hold if name in MOVE}
             if 'run' in hold:
                 want.add('ShiftLeft')
             if turn:
                 want.add('KeyE' if turn > 0 else 'KeyQ')
+            # Glide holds Space; its first press is the jump of a `jump+glide` segment.
+            glide = 'glide' in hold
+            if glide:
+                want.add('Space')
             self.keyboard(want)
             for name in tap:
+                if glide and name == 'jump':
+                    continue
                 self.page.keyboard.press(TAP[name])
 
-    def release_taps(self):
+    def release_taps(self, keep=()):
         if self.pad:
-            self.page.evaluate("""() => {
-              __pad.buttons = __pad.buttons.map(() => ({ pressed: false, value: 0 }));
+            # A held glide keeps the jump button (A) down past the first frame of its segment.
+            self.page.evaluate("""(keep) => {
+              __pad.buttons = __pad.buttons.map((_, i) => ({ pressed: keep.includes(i), value: +keep.includes(i) }));
               __lab.advance(0);
-            }""")
+            }""", [PAD_BUTTONS[k] for k in keep])
 
     def tap_at(self, x, y):
         if self.touch:
@@ -583,7 +599,7 @@ class Session:
                     result = self.lab('advance', count, {'stop': True, 'waiting': waiting})
                     spent += result['frames']
                     if j == 0:
-                        self.hands.release_taps()
+                        self.hands.release_taps(('jump',) if 'glide' in order['hold'] else ())
                     if result['reason'] and result['reason'] != waiting:
                         return f"Stopped at segment {i}: {result['reason']}."
         finally:

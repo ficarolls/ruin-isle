@@ -1,3 +1,4 @@
+import { stops } from '../geometry.js';
 import { body, clearRay, distance, facingToward, position, rayDisc, touches } from '../enemies.js';
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
@@ -165,6 +166,8 @@ function wallDepth(ground, run, point, radius) {
   let depth = 0;
   for (const list of [ground.colliders, run.solids]) for (const c of list) {
     if (c.gate && run.gates[c.gate] === 'open') continue;
+    // A solid with heights stops only what shares them (the isle's platforms): the rules' own test.
+    if (!stops(c, point)) continue;
     const x = Math.abs(point.x - c.x), z = Math.abs(point.z - c.z);
     if (c.box) {
       const dx = x - c.hx, dz = z - c.hz;
@@ -257,6 +260,8 @@ export function createInspector(run) {
 
     for (const event of events) {
       if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
+      // A fall hurts by its height, with no tell (the isle).
+      if (event.type === 'hurt' && event.way === 'fall') continue;
       // A blow the Ward Stone takes is still a blow: it must land where and when its cast said.
       const blow = event.type === 'hurt' || event.type === 'ward';
       const cast = casts.get(event.cast);
@@ -353,7 +358,8 @@ export function createInspector(run) {
     for (let i = 0; i < bodies.length; i++) {
       const e = bodies[i];
       check(e, e.radius, e.id, PLACE_GRACE);
-      if (ground.hole(e.x, e.z, run)) fault('place', e.id, 'Enemy in a hole');
+      // On the isle a foe thrown over an edge falls by the rules; elsewhere a hole is a fault.
+      if (ground.hole(e.x, e.z, run) && !(ground.isle && e.vy)) fault('place', e.id, 'Enemy in a hole');
       for (let j = i + 1; j < bodies.length; j++) {
         const other = bodies[j], overlap = e.radius + other.radius - distance(e, other);
         const grace = Math.ceil((e.radius + other.radius) / SEPARATION) + PLACE_GRACE;
@@ -373,7 +379,7 @@ export function createInspector(run) {
     }
     hitsTaken = run.stats.hitsTaken;
     // A heart may go only by a hurt, or by a fall where the level says so (event `back`).
-    const lost = hearts - run.hero.hearts, paid = events.filter(e => e.type === 'hurt' || e.type === 'back').length;
+    const lost = hearts - run.hero.hearts, paid = events.filter(e => e.type === 'hurt' || e.type === 'back').reduce((sum, e) => sum + (e.amount ?? 1), 0);
     if (lost > 0 && lost > paid && run.status !== 'down' && !events.some(e => e.type === 'retry')) {
       fault('hit', null, 'a heart lost without a hurt or a fall');
     }
@@ -381,7 +387,7 @@ export function createInspector(run) {
     if (run.tick === tick && !events.length) return;
     tick = run.tick;
     const cleared = status === 'down' || run.status === 'down' ||
-      events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
+      events.some(e => e.type === 'retry' || e.type === 'part' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
       const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel'].includes(e.type)).map(e => e.id));

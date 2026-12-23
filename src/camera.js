@@ -12,6 +12,9 @@ export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
+  // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
+  // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
+  let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   let portrait = false, place, ground, foot = 0, tall = 1;
   return {
@@ -34,7 +37,9 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
-      spread = foe = squeeze = vista = 0;
+      spread = foe = squeeze = vista = glide = aloft = rise = roll = 0;
+      risen = false;
+      turnAt = null;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
       shot.on = 0;
@@ -54,19 +59,30 @@ export function createCamera() {
       hand = Math.max(0, hand - dt);
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
       // A high place with a view: the eye stands back, a little higher, with a wider lens.
-      vista = ease(vista, far ? 1 : 0, 1.1, dt);
+      vista = ease(vista, far ? 1 : 0, h.cloak > 0 ? 5 : 1.1, dt);
       foe = ease(foe, boss ? 1 : 0, 1.4, dt);
       pivot.x = ease(pivot.x, x + h.vx * .10, 11, dt);
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
       // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.
       foot = h.state === 'fallen' || h.state === 'held' ? Math.max(y, place.surface ?? -Infinity) : Math.min(y, ground(x, z) ?? foot);
-      pivot.y = ease(pivot.y, foot + (y - foot) * .2 + EYE * tall + spread * .1, 7, dt);
+      // In the glide, and on the isle in any fall from a height, the eye follows the hero, not the land far below him.
+      glide = ease(glide, h.cloak > 0 ? 1 : 0, 6, dt);                // settles in about half a second
+      // Leaving an edge high over the land the eye goes with him at once: easing in would let it sink under him first.
+      aloft = h.cloak > 0 || h.cloak !== undefined && y - foot > 2.5 ? 1 : ease(aloft, 0, 6, dt);
+      // In a fall the eye keeps up with him, so he never slips out below.
+      // The lead is what the easing would lag at that speed: the eye stays level with him at any speed of fall.
+      const follow = 7 + aloft * 18, lead = aloft * Math.min(0, h.vy) / follow;
+      pivot.y = ease(pivot.y, foot + (y - foot) * (.2 + .8 * aloft) + EYE * tall + spread * .1 + lead, follow, dt);
+      // The eye leans into a glider's turn, a little; never with reduced motion.
+      const heading = Math.atan2(h.fx, h.fz), turning = turnAt === null || !(dt > 0) ? 0 : wrap(heading - turnAt) / dt;
+      turnAt = heading;
+      roll = calm ? 0 : ease(roll, clamp(-turning * .05, -.09, .09) * glide, 4, dt);
       if (!hand) {
         // Swings behind your run, most when you run across the picture, not at all when you run at it.
         const pace = Math.hypot(h.vx, h.vz);
         if (pace > 1 && h.state === 'move') {
           const side = wrap(Math.atan2(h.vx, h.vz) - yaw);
-          yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95) * Math.min(1, pace / 5.5));
+          yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95 + glide * .9) * Math.min(1, pace / 5.5));
         }
         // A stage can name the way to look where its own shapes would close the picture in.
         if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-2.5 * dt)));
@@ -75,9 +91,11 @@ export function createCamera() {
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - .30);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
         }
-        pitch = ease(pitch, place.pitch + (spread * 13 - foe * 9 + vista * 6) * RAD, .9, dt);
+        pitch = ease(pitch, place.pitch + (spread * 13 - foe * 9 + vista * 6 + glide * 7) * RAD, .9 + glide * 2, dt);
       }
-      const want = (portrait ? place.portrait.length : place.length) + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7);
+      // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one.
+      const base = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
+      const want = base + (flying - base) * glide + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
@@ -89,7 +107,11 @@ export function createCamera() {
         yaw = wrap(yaw + Math.sign(left - right) * (1 - back / (length * .75)) * 2.2 * dt);
       }
       squeeze = ease(squeeze, Math.max(0, climb - pitch), 5, dt);
-      const high = pitch + squeeze;
+      // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.
+      // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
+      risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
+      rise = ease(rise, risen ? 1 : 0, 4, dt);
+      const high = Math.min(75 * RAD, (aloft > 0 ? Math.max(pitch + squeeze, aloft * 10 * RAD) : pitch + squeeze) + rise * 30 * RAD);
       const cp = Math.cos(high), dx = -Math.sin(yaw) * cp, dy = Math.sin(high), dz = -Math.cos(yaw) * cp;
       offset.set(dx, dy, dz);
       const limit = place.clip(pivot, offset, length, run);
@@ -103,8 +125,9 @@ export function createCamera() {
       camera.position.copy(pivot).add(offset);
       // The hero stands a little below the middle so that the land ahead has the picture.
       look.copy(pivot);
-      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6;
-      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10;
+      // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
+      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
+      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2;
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);
@@ -122,6 +145,7 @@ export function createCamera() {
       camera.position.add(shake);
       if (Math.abs(camera.fov - lens) > .01) { camera.fov = lens; camera.updateProjectionMatrix(); }
       camera.lookAt(look);
+      if (roll) camera.rotateZ(roll);
       camera.updateMatrixWorld();
     }
   };
