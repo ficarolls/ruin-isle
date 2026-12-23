@@ -17,6 +17,16 @@ export const meadowView = {
   /** The sun stays on the sea's edge until its beat in the film. */
   holdsHour: run => run.part === 'meadow' && run.story?.bowl === 'film' && run.story.film < FILM.sun,
   shot: (run, rig, at, real, calm) => filmToRig(run, rig, calm),
+  /** Tavi posed by the meadow's scenes: still by the bowl through Flick's words and the film, the spear drawn. */
+  heroPose(run, at, mix) {
+    if (run.part !== 'meadow') return null;
+    const story = run.story;
+    if (story?.bowl === 'words' || story?.bowl === 'film') return { yaw: Math.atan2(-.79, -.61), clip: 'Idle', moment: ((run.tick + mix) / 180) % 1, weapon: 'spear' };
+    if (story?.spear === 'taken' && story.spearAt !== undefined && run.tick - story.spearAt < 45) {
+      return { clip: 'Cheer', moment: Math.min(.999, (run.tick - story.spearAt + mix) / 45), weapon: 'spear' };
+    }
+    return null;
+  },
   // Its full picture: the old meadow's drawing on the new land, built in slices; its own group under the stage's.
   async load(kit, files, breathe) {
     const full = await buildMeadow(kit, files, breathe);

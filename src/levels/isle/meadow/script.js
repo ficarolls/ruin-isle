@@ -218,6 +218,9 @@ function update(run, events) {
     if (run.story.spear === 'standing' && distance(hero, PLACES.bigChest) <= stage.chestReach) {
       // He draws it out; the statue behind him opens its eyes.
       run.story.spear = 'taken';
+      // Drawing it out takes a moment: held while the stage poses the pull.
+      run.story.spearAt = run.tick;
+      hero.locked = run.tick + 45;
       // As story.js `win` does (not imported here: the list of levels would come round to itself).
       if (run.powers && !run.powers.spear) {
         run.powers.spear = true;
@@ -286,7 +289,10 @@ function bowlSteps(run, events) {
     story.bowl = 'words';
     story.bowlTick = 0;
     events.push({ type: 'bowl', state: 'words', ...BOWL }, { type: 'say', line: 'bowlOut', always: true });
-  } else if (story.bowl === 'words' && ++story.bowlTick >= BOWL_WORDS) {
+  } else if (story.bowl === 'words' && ++story.bowlTick < BOWL_WORDS) {
+    // Flick's words: Tavi stands by the bowl and listens (hero.locked holds his presses; the stage poses him).
+    hero.locked = run.tick + 2;
+  } else if (story.bowl === 'words') {
     story.bowl = 'film';
     story.film = 0;
     story.skipHeld = 0;
@@ -299,7 +305,8 @@ function bowlSteps(run, events) {
     filmBeat(run, 0, events);
   } else if (story.bowl === 'film') {
     // Safe and still for its length: no foe, no fall, no hurt; held strike or power for a second skips to its end.
-    Object.assign(hero, { x: FILM_SPOT.x, z: FILM_SPOT.z, px: FILM_SPOT.x, pz: FILM_SPOT.z, vx: 0, vz: 0, fx: -.79, fz: -.61 });
+    // The rules hold him (hero.locked); the stage poses him for the picture (meadow view heroPose).
+    hero.locked = run.tick + 2;
     story.skipHeld = run.buttons?.powerHeld || run.buttons?.strike ? story.skipHeld + 1 : 0;
     const to = story.skipHeld >= FILM.skip ? FILM.long : story.film + 1, skipped = to - story.film > 1;
     for (let t = story.film + 1; t <= to; t++) filmBeat(run, t, events);

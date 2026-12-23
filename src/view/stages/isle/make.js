@@ -329,6 +329,8 @@ void main() {
       moodBlend: 5.5
     } : {}),
     bodyOf: run => parts.reduce((own, view) => own ?? view.body?.(run) ?? null, null),
+    /** A scene's pose of the hero, picture only (view.js reads it): the first part's that gives one. */
+    heroPose: (run, at, mix) => parts.reduce((own, view) => own ?? view.heroPose?.(run, at, mix) ?? null, null),
     /** The parts' own shots of their films (view.js calls this each frame). */
     shot(run, rig, at, real, calm) {
       for (const view of parts) view.shot?.(run, rig, at, real, calm, shown?.part === view.name ? shown.own : null);
