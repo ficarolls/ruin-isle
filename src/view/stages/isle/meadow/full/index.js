@@ -10,7 +10,7 @@ import { makeShore } from './shore.js';
 import { makeBushes } from './bushes.js';
 import { makeSecrets } from './secrets.js';
 import { makeLife } from './life.js';
-import { cragOwns, makeCrag } from './crag.js';
+import { cragOwns, makeCrag, makeWater } from './crag.js';
 
 function makeStatue(stones) {
   const statue = makeWarden(stones);
@@ -40,13 +40,14 @@ export async function buildMeadow(kit, { ruins: file }, breathe = async () => {}
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
   const floor = await makeGround(heights, grass.uCut, breathe, kit.phone, cragOwns);
   floor.group.add(makeCrag(floor.material));
+  const water = makeWater(shared);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(stones), shore = makeShore(kit);
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
   const secrets = makeSecrets(kit, ruins.secrets);
   statue.group.position.set(PLACES.statue.x, FLOOR, PLACES.statue.z);
-  group.add(floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group);
+  group.add(water.group, floor.group, grass.group, flowers, trees, ruins.group, statue.group, light.group, shore.group, bushes.group, secrets.group, life.group);
   group.updateMatrixWorld(true);
   for (const root of [floor.group, grass.group, flowers, trees]) root.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
 

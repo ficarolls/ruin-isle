@@ -217,7 +217,7 @@ export function village(x, z, r) {
 
 /** The plain land of the isle's body (src/levels/isle/body.js) as one coarse field, coloured by height and slope:
  *  sand by the sea, grass on the plateau, rock on the steep, the forest's high land darker. Cells under the sea go. */
-export function bodyField(height, { x0 = -264, x1 = 264, z0 = -484, z1 = -144, step = 8 } = {}) {
+export function bodyField(height, { x0 = -264, x1 = 264, z0 = -484, z1 = -4, step = 8 } = {}) {
   const w = Math.round((x1 - x0) / step), d = Math.round((z1 - z0) / step), pos = [], tint = [];
   const at = (i, j) => { const x = x0 + i * step, z = z0 + j * step; return [x, height(x, z) ?? -7, z]; };
   const colour = (y, up, x) => y < 1.4 ? C.sand : up < .8 ? C.rock : x < -90 && y > 8 ? [.29, .32, .3] : C.land;

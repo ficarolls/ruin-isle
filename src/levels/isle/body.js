@@ -16,7 +16,9 @@ export const HEARTH_FLAT = { x: 0, z: -180, r: 30, y: 2 };
 
 /** The height of the isle's body at (x, z), or null over the sea. */
 export function body(x, z) {
-  if (z > -140 || z < -480 || x < -260 || x > 260) return null;
+  if (z > -8 || z < -480 || x < -260 || x > 260) return null;
+  // Nothing of the body comes near the meadow itself: its arms keep an inlet of 25 to 40 m from it.
+  if (z > -150 && x > -84 && x < 52) return null;
   // Land: the plateau, the forest, the foothills, a northern rim round the bay; its coast ragged.
   // The coast wanders: every shape below is read through a slow warp, so no rim is a circle.
   const wx = x + (fbm(x * .006 + 7, z * .006) - .5) * 90, wz = z + (fbm(x * .006, z * .006 + 4) - .5) * 90;
@@ -27,14 +29,18 @@ export function body(x, z) {
   const forest = Math.max(blob(wx, wz, -150, -232, 84, 92), blob(wx, wz, -196, -190, 46, 52), blob(wx, wz, -112, -292, 60, 44));
   const hills = Math.max(blob(wx, wz, 150, -236, 80, 90), blob(wx, wz, 200, -200, 44, 48), blob(wx, wz, 118, -292, 58, 42));
   const north = Math.max(blob(wx, wz, -120, -340, 80, 52), blob(wx, wz, 120, -340, 80, 52), blob(wx, wz, 0, -318, 70, 34));
-  let land = Math.max(plateau, forest, hills, north, necks) + rag;
+  // Two arms embrace the meadow (map.png): foothills in the east down to z -20, forest land behind the crag in the
+  // west down to z -60. Low and green-grey; one sees them over narrow inlets, and reaches them only by the cloak.
+  const east = Math.max(blob(wx, wz, 112, -110, 62, 58), blob(wx, wz, 118, -48, 56, 44), blob(wx, wz, 150, -150, 60, 50));
+  const west = Math.max(blob(wx, wz, -138, -128, 56, 56), blob(wx, wz, -128, -78, 44, 34), blob(wx, wz, -160, -168, 50, 46));
+  let land = Math.max(plateau, forest, hills, north, necks, east, west) + rag;
   // The bay of the shore, cut into the north: its water reaches in between the forest and the foothills.
   const bay = Math.max(blob(wx, wz, 0, -380, 110, 56), blob(wx, wz, -40, -350, 38, 26) * .8);
   land -= bay * 1.6;
   if (land < .05) return null;
   // Heights: the plateau low and green, the forest high, the foothills climbing to the mountain.
   const coast = smoothstep(.05, .32, land);
-  let y = 2 + plateau * 2 + forest * 12 * smoothstep(.2, .8, forest) + hills * 16 * smoothstep(.3, 1, hills) + north * 3;
+  let y = 2 + plateau * 2 + forest * 12 * smoothstep(.2, .8, forest) + hills * 16 * smoothstep(.3, 1, hills) + north * 3 + east * 7 + west * 6;
   y += (fbm(x * .03, z * .03) - .5) * 5 * (1 - plateau * .8);
   // The Hearth's own ground is flat round its fire.
   const near = Math.hypot(x - HEARTH_FLAT.x, z - HEARTH_FLAT.z);
