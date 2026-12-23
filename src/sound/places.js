@@ -19,7 +19,12 @@ export const PLACES = {
   isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
     'guardianShift', 'guardianWake', 'grow', 'toy*',
     // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
-    'voice*', 'slap', 'page']
+    'voice*', 'slap', 'page',
+    // The meadow as the isle's first part (isle-meadow): its bushes, hearts, chest and secrets, birds and water, its
+    // puzzle, and its foes, who speak with the old meadow's blob, raider and tusker sounds.
+    'bushCut', 'swingCut', 'heartDrop', 'heartTake', 'seeker', 'birds', 'splash', 'mirror', 'fed', 'fedEye', 'solved',
+    'chest', 'waveClear', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'strikeBlob', 'strikeRaider', 'strikeTusker',
+    'hitBlob', 'hitRaider', 'hitStone']
 };
 // The lab's yard plays with the isle's sounds.
 PLACES.yard = PLACES.isle;
