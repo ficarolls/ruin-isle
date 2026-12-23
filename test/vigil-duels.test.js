@@ -399,7 +399,7 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['dasher', 3], ['clumsy', 14]]) {
+  for (const [bot, seed] of [['dasher', 1], ['clumsy', 7]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;

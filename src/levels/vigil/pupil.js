@@ -132,7 +132,15 @@ export function followPupil(run, events) {
       setPose(p, 'hide', tick);
     }
   } else if (step === 'king') {
-    // Across the square to the stair's mouth first, then up it: never through the air beside the stair.
+    // The way up: while the King waits and the Keeper is still below, Tavi runs to the stair's foot, turns and waves his
+    // lantern ("Up there, Master!"). Once the Keeper climbs, he follows: never through the air beside the stair.
+    const keeperBelow = hero.z > STAIR.from - 1 && run.story.wakeAt === null;
+    if (keeperBelow) {
+      if (!toward(p, STAIR_MOUTH.x, STAIR_MOUTH.z + .4, RUN)) setPose(p, 'run', tick);
+      else { look(p, hero.x, hero.z); setPose(p, 'cheer', tick); }
+      p.y = ground.height(p.x, p.z);
+      return;
+    }
     const below = p.z > STAIR_MOUTH.z + .3, tx = below ? STAIR_MOUTH.x : STAIR_HEAD.x, tz = below ? STAIR_MOUTH.z : STAIR_HEAD.z;
     if (!toward(p, tx, tz, RUN) || below) setPose(p, 'run', tick);
     else if (duck) setPose(p, 'duck', tick);

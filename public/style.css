@@ -189,6 +189,10 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 
 /* ---- the dark water between the temple and the shore: only transform and opacity move */
 #water { position: absolute; inset: 0; z-index: 7; overflow: hidden; background: radial-gradient(120% 80% at 50% 0%, #10303a, #071118 55%, #03080c); animation: fade 1200ms ease-out; }
+/* The water waits 2.5 s; if the meadow still loads after 3 s, a slow light breathes up from the deep so the screen shows it lives. */
+#water::before { content: ''; position: absolute; left: 50%; bottom: -30%; width: 120vmax; height: 90vmax; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, #5fb3b84d, #2a6d7a1f 55%, transparent); opacity: 0; pointer-events: none; animation: deep-light 5.5s ease-in-out 3s infinite; }
+@keyframes deep-light { 0%, 100% { opacity: 0; transform: translateX(-50%) translateY(8%); } 50% { opacity: 1; transform: translateX(-50%) translateY(0); } }
+@media (prefers-reduced-motion: reduce) { #water::before { animation: deep-still 1.5s ease-out 3s forwards; } @keyframes deep-still { to { opacity: .6; transform: translateX(-50%); } } }
 #water.leaving { opacity: 0; transition: opacity 1400ms cubic-bezier(.4, 0, .2, 1); }
 #water i { position: absolute; bottom: -24px; left: calc(8% + var(--n) * 10%); width: calc(5px + var(--n) * 1.4px); aspect-ratio: 1; border-radius: 50%; border: 1px solid #9fd2d866; background: #9fd2d81a; animation: bubble calc(4.2s + var(--n) * .37s) linear infinite; animation-delay: calc(var(--n) * -.83s); will-change: transform, opacity; }
 #water i:nth-child(1) { --n: 0; } #water i:nth-child(2) { --n: 5; } #water i:nth-child(3) { --n: 2; } #water i:nth-child(4) { --n: 7; } #water i:nth-child(5) { --n: 1; }
@@ -354,3 +358,20 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 [data-device="touch"] #power.taken { color: #5d5866; border-color: #3b3644; background: #1d1a26b0; }
 [data-device="touch"] #power.taken::after { content: ''; position: absolute; inset: 14px; background: linear-gradient(118deg, transparent 46%, #120f18 47% 52%, transparent 53%), linear-gradient(64deg, transparent 58%, #120f18 59% 62%, transparent 63%); }
 [data-device="touch"] #power.prompt { animation: dawn-lit 900ms ease-out infinite alternate; }
+/* Four fires, four lives: at the King's entrance and at each loss the row steps to the lower middle and back. */
+#fires { transition: left 420ms cubic-bezier(.3, .8, .3, 1), bottom 420ms cubic-bezier(.3, .8, .3, 1), top 420ms cubic-bezier(.3, .8, .3, 1), transform 420ms cubic-bezier(.3, .8, .3, 1), opacity 300ms; }
+#fires.show { left: 50%; bottom: 22vh; transform: translateX(-50%) scale(1.6); z-index: 4; opacity: 1 !important; }
+[data-device="touch"] #fires.show { top: auto; bottom: 34vh; transform: translateX(-50%) scale(1.45); }
+#fires.intro .fire { animation: fire-intro 560ms ease-out both; }
+#fires.intro .fire[data-fire="spear"] { animation-delay: 250ms; } #fires.intro .fire[data-fire="flame"] { animation-delay: 650ms; }
+#fires.intro .fire[data-fire="hammer"] { animation-delay: 1050ms; } #fires.intro .fire[data-fire="dawn"] { animation-delay: 1450ms; }
+@keyframes fire-intro { 0% { opacity: .25; transform: scale(.8); box-shadow: none; } 55% { opacity: 1; transform: scale(1.25); box-shadow: 0 0 30px #ffd98f; } 100% { transform: none; } }
+#fires.loss[data-torn="0"] .fire[data-fire="spear"], #fires.loss[data-torn="1"] .fire[data-fire="flame"], #fires.loss[data-torn="2"] .fire[data-fire="hammer"], #fires.loss[data-torn="3"] .fire[data-fire="dawn"] { animation: fire-torn 1100ms cubic-bezier(.4, 0, .6, 1) both; }
+@keyframes fire-torn { 0% { transform: none; } 30% { transform: translate(0, -26px) scale(1.25); color: #fff4d6; box-shadow: 0 0 30px #ffcf7a; } 60% { transform: translate(40px, -60px) scale(.9) rotate(18deg); } 100% { transform: translate(0, 0); color: #5d5866; background: #1d1a26b0; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { #fires, #fires.show { transition: none; } #fires.show { left: var(--left); bottom: var(--bottom); transform: none; } #fires.intro .fire, #fires.loss .fire { animation: none !important; } }
+/* Play begins: the HUD comes back with a clear stroke. */
+body.fight-in #hud > :not(#pause) { animation: hud-in 700ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes hud-in { 0% { opacity: 0; transform: translateY(10px) scale(.96); filter: brightness(2); } 60% { opacity: 1; filter: brightness(1.4); } 100% { transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { body.fight-in #hud > :not(#pause) { animation: none; } }
+/* In play, past its first seconds, "Skip intro" steps aside: the pause menu keeps it. */
+body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 600ms, visibility 0s 600ms; }

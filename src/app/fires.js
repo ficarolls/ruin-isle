@@ -38,7 +38,7 @@ export function dawnState(input) {
 export function createFires(root, { now = () => performance.now() } = {}) {
   const memory = {}, slots = FIRES.map(name => root.querySelector(`[data-fire="${name}"]`));
   const ring = root.querySelector('.ring circle:last-child'), life = root.querySelector('.life');
-  let shown = '', ringShown = '', lifeShown = '', dawnShown = '';
+  let shown = '', ringShown = '', lifeShown = '', dawnShown = '', presenting = 0;
   // A one-time animation (lit, refused) leaves its class when it ends, so it never holds over the fire's later states.
   root.addEventListener('animationend', e => { if (e.animationName === 'dawn-lit') root.classList.remove('lit'); if (e.animationName === 'dawn-refused') root.classList.remove('refused'); });
   return {
@@ -67,7 +67,20 @@ export function createFires(root, { now = () => performance.now() } = {}) {
       void root.offsetWidth;
       root.classList.add('refused');
     },
-    reset() { memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = ''; root.classList.remove('lit', 'refused'); }
+    /**
+     * The four fires step out of their corner to the lower middle of the picture and back: 'intro' (2.4 s: they light up
+     * one after another, at the King's entrance: four fires, four lives), 'loss' (1.6 s: the fire `index` is torn out
+     * and breaks, the bar fills under the ones left). Reduced motion: no flight, the row shows in place.
+     */
+    present(kind, index = -1) {
+      clearTimeout(presenting);
+      root.classList.remove('show', 'intro', 'loss');
+      void root.offsetWidth;
+      root.dataset.torn = String(index);
+      root.classList.add('show', kind);
+      presenting = setTimeout(() => root.classList.remove('show', 'intro', 'loss'), kind === 'intro' ? 2400 : 1600);
+    },
+    reset() { clearTimeout(presenting); root.classList.remove('show', 'intro', 'loss'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = ''; root.classList.remove('lit', 'refused'); }
   };
 }
 

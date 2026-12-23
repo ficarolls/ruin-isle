@@ -39,8 +39,8 @@ test('an important line takes the place of a plain one at once', () => {
   c.advance(.5);
   c.say('hammer');
   assert.equal(c.line.name, 'hammer');
-  // The answer of the line cut off is not said.
-  assert.equal(c.advance(lasts('hammer')), null);
+  // The answer of the line cut off is not said; the important line's own answer is.
+  assert.equal(c.advance(lasts('hammer')).name, 'fall');
 });
 
 test('an important line does not cut another important one: it waits, before the plain ones', () => {
