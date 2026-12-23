@@ -39,7 +39,8 @@ export const newShadow = () => ({ move: 'rake', next: null, last: null, phase: 1
 /** How long each mark of a blow warns: shorter once it rages. */
 export function warningTimes(spec, move, phase) {
   const { tell, times = [tell] } = spec[move];
-  return phase > 1 && move !== 'last' ? times.map(t => Math.round(t * spec.rage.tell)) : times;
+  // Raging (phase 2) his wind-ups shorten; with every fire eaten (phase 3) shorter still.
+  return phase > 1 && move !== 'last' ? times.map(t => Math.round(t * spec.rage.tell * (phase > 2 ? .85 : 1))) : times;
 }
 
 /** How far it can go ahead, up to `far`: not over the edge, not past its leash. */
@@ -133,6 +134,8 @@ export function travel(run, e) {
 function able(run, e, name, gap) {
   const { near = 0, far, short, claw, reach, step } = specOf(run)[name];
   if (gap < near || gap > far) return false;
+  // A claw blow steps in first: against an edge it must still reach (the step is cut short there).
+  if (name === 'rake' || name === 'back') return room(run, e, Math.max(0, Math.min(gap - 1.9, step))) + reach - .2 > gap;
   return !AIRY.includes(name) || room(run, e, Math.min(gap - short, step)) + (claw ?? short + reach) > gap;
 }
 

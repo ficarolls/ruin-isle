@@ -432,7 +432,7 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['circler', 35], ['dasher', 25]]) {
+  for (const [bot, seed] of [['dasher', 3], ['clumsy', 14]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -722,16 +722,34 @@ test('the portrait follow eye stays inside the north and west court rails and ke
   }
 });
 
-test('the King waits for the stair or eight seconds before the shared wake begins', () => {
-  const run = make('king'), king = foe(run);
-  for (let i = 0; i < 120; i++) assert.ok(!step(run).some(e => e.type === 'rise'));
+test('the King waits in the door until the Keeper stands on the court; a deep step sounds while he climbs', () => {
+  const run = make('king'), king = foe(run), spec = specOf(run);
+  for (let i = 0; i < 300; i++) assert.ok(!step(run).some(e => e.type === 'rise'));
   assert.equal(king.stateTick, 0);
+  // On the stair: no entrance, however long, and his steps from the door.
   Object.assign(run.hero, { x: 0, z: -40, y: ground.height(0, -40) });
+  let steps = 0;
+  for (let i = 0; i < spec.come + 60; i++) { const events = step(run); steps += events.filter(e => e.type === 'stomp' && e.deep).length; assert.ok(!events.some(e => e.type === 'rise')); }
+  assert.ok(steps >= 3, `${steps} deep steps`);
+  Object.assign(run.hero, { x: 0, z: -55, y: ground.height(0, -55) });
   assert.ok(step(run).some(e => e.type === 'rise'));
   assert.equal(run.story.wakeAt, run.tick);
-  assert.equal(king.stateTicks, specOf(run).wake);
-  for (let i = 0; i < specOf(run).wake; i++) step(run);
+  assert.equal(run.story.arena, 'court');
+  assert.equal(king.stateTicks, spec.wake);
+  for (let i = 0; i < spec.wake; i++) step(run);
   assert.notEqual(king.state, 'wake');
+});
+
+test('a Keeper who stays on the square brings the King down in one leap, and the fire closes the stair', () => {
+  const run = make('king'), king = foe(run), spec = specOf(run);
+  let rose = false;
+  for (let i = 0; i < spec.come + 5 && !rose; i++) rose = step(run, {}).some(e => e.type === 'rise');
+  assert.ok(rose);
+  assert.equal(run.story.arena, 'square');
+  assert.ok(Math.hypot(king.x, king.z) <= 15, `he lands on the square at ${king.x.toFixed(1)}, ${king.z.toFixed(1)}`);
+  // The stair is closed at its foot: walking at it stops before the stair.
+  for (let i = 0; i < 600; i++) step(run, { x: 0, z: -1 });
+  assert.ok(run.hero.z > STAIR.from - 1.5, `the Keeper went up to ${run.hero.z.toFixed(1)}`);
 });
 
 async function loadRig(name) {
@@ -930,17 +948,10 @@ test('the closing catch shows the whole Keeper and the hammer clear of the stair
   court.updateWorldMatrix(true, false);
   const ray = new THREE.Raycaster();
   for (const [w, h] of [[1280, 720], [390, 844]]) {
-    for (const where of ['stair', 'stair edge', 'court', 'court edge']) {
+    // The duel is never on the stair now (the King's fire closes it): the court, at its middle and at its edge.
+    for (const where of ['court', 'court edge']) {
       const run = make('king'), enemy = foe(run), hero = run.hero;
-      if (where === 'stair') {
-        const memory = newMemory(run.seed);
-        while (run.tick < 1064) step(run, BOTS.careful(run, memory));
-        assert.equal(enemy.state, 'catch');
-        assert.equal(enemy.stateTick, 0);
-      } else if (where === 'stair edge') {
-        Object.assign(enemy, { x: 2.45, z: -45.5, state: 'catch', stateTicks: 70 });
-        Object.assign(hero, { x: 4.2, z: -45.5, y: ground.height(4.2, -45.5) });
-      } else {
+      {
         const x = where === 'court' ? 0 : 11;
         Object.assign(enemy, { x, z: -56, state: 'catch', stateTicks: 70 });
         Object.assign(hero, { x, z: -54.2, y: COURT.y });

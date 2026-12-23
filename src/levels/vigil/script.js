@@ -2,7 +2,7 @@ import { addEnemy, damage, distance, position, release } from '../../enemies.js'
 import { take, POWERS } from '../../arsenal.js';
 import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
-import { ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
+import { COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
 import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
@@ -24,6 +24,9 @@ function fresh(step) {
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
     lossAt: null, wakeAt: null,
+    // Where the King's duel is fought: 'court' when the Keeper climbed to him, 'square' when he came down; a wall of his
+    // fire closes the stair from there on.
+    arena: null,
     // Tavi, the Keeper's pupil: plain data the picture follows; never solid, never a foe (src/levels/vigil/pupil.js).
     pupil: { ...start(step), y: 0, pose: spent ? 'fall' : 'run', since: 0, cloak: spent, shard: spent, said: '' }
   };
@@ -188,6 +191,8 @@ function losePower(run, enemy, index, events) {
   // The sword's fire: the Keeper sends the boy away.
   say(run, events, ['mine', 'out', 'once', 'run'][index]);
   if (index === POWERS.length - 1) {
+    // Every fire eaten: he rages harder (shorter wind-ups), if he raged already.
+    if (enemy.phase > 1) enemy.phase = 3;
     cancel(run, enemy, events);
     pose(enemy, 'still', spec.still);
     holdKeeper(run);
@@ -210,13 +215,32 @@ function finalBlow(run, enemy, events) {
   events.push({ type: 'doom', id: enemy.id });
 }
 
+/** Ticks since the King's entrance: his 110 s run from there, not from the felling of the guardian. */
+const fought = run => run.story.wakeAt === null ? run.stepTick : run.tick - run.story.wakeAt;   // a King set awake by hand counts from the step
+
 function kingFight(run, events) {
   const { story } = run, spec = specOf(run), enemy = run.enemies.find(e => e.type === 'shadow');
   if (!enemy) return;
   if (enemy.state === 'wake' && story.wakeAt === null) {
-    if (distance(run.hero, SPOTS.door) > 25 && run.stepTick < 480) {
+    // He waits in the dark door until the Keeper stands on the court: the court was built for this duel. While the
+    // Keeper climbs, a deep step sounds from the door. If he does not climb, the King comes himself: one leap onto the
+    // square, and the duel stays there. Never on the stair.
+    const hero = run.hero, onCourt = hero.z <= COURT.south - .6 && hero.y > COURT.y - 1.5, onSquare = hero.z > STAIR.from - .3;
+    const waited = run.stepTick >= spec.come;
+    if (!onCourt && !(waited && onSquare)) {
       enemy.stateTick = 0;
+      if (!onSquare && run.stepTick % spec.stepEvery === 0) events.push({ type: 'stomp', x: SPOTS.door.x, z: SPOTS.door.z, foot: (run.stepTick / spec.stepEvery) % 2, deep: true });
       return;
+    }
+    if (onCourt) story.arena = 'court';
+    else {
+      // The leap down: he lands on the square a few steps from the Keeper, between him and the stair.
+      story.arena = 'square';
+      const dx = hero.x - SQUARE.x, dz = hero.z - SQUARE.z, d = Math.hypot(dx, dz) || 1;
+      const r = Math.max(0, Math.min(SQUARE.r - 3, d - 6));
+      const at = { x: SQUARE.x + dx / d * r, z: SQUARE.z + dz / d * r };
+      Object.assign(enemy, { x: at.x, z: at.z, px: at.x, pz: at.z, home: { ...at } });
+      events.push({ type: 'stomp', ...at, foot: 0, deep: true, landed: true });
     }
     story.wakeAt = run.tick;
     enemy.stateTick = 0;
@@ -247,16 +271,16 @@ function kingFight(run, events) {
   if (enemy.state === 'kneel' && hit) return endKing(run, enemy, 'won', enemy, events);
   if (index !== -1 && (story.lossAt === null || run.tick - story.lossAt >= spec.gap)) {
     const reached = enemy.hp <= enemy.maxHp * spec.thresholds[index];
-    const due = (story.lossAt === null ? story.wakeAt === null ? run.stepTick : run.tick - story.wakeAt : run.tick - story.lossAt) >= spec.loss;
+    const due = (story.lossAt === null ? fought(run) : run.tick - story.lossAt) >= spec.loss;
     // Damage has already run, then the King's impacts. A passed threshold remains due after the gap.
     if (reached || hurt || due) losePower(run, enemy, index, events);
   }
   if (enemy.state === 'kneel') {
     // Past the deadline he kneels only a short while, so the duel still ends within its time.
-    if (enemy.stateTick >= (run.stepTick >= spec.deadline ? spec.lateKneel : spec.kneel)) finalBlow(run, enemy, events);
+    if (enemy.stateTick >= (fought(run) >= spec.deadline ? spec.lateKneel : spec.kneel)) finalBlow(run, enemy, events);
     return;
   }
-  if (run.stepTick >= spec.deadline || index === -1 && hurt) {
+  if (fought(run) >= spec.deadline || index === -1 && hurt) {
     finalBlow(run, enemy, events);
     return;
   }

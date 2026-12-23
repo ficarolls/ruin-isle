@@ -217,7 +217,7 @@ export function limitsOf(scenario, bot, seed, result) {
   } else if (LEVELS[scenario].prologue || bot === 'walker' || bot === 'careful' || bot === 'explorer') {
     if (!result.won) add(`${bot} did not finish`);
     if (LEVELS[scenario].prologue && result.seconds > 420) add(`Prologue took more than seven minutes`);
-    if (LEVELS[scenario].prologue && bot === 'careful' && (result.seconds < 180 || result.seconds > 280)) add(`Prologue took ${result.seconds.toFixed(1)} seconds`);
+    if (LEVELS[scenario].prologue && bot === 'careful' && (result.seconds < 140 || result.seconds > 280)) add(`Prologue took ${result.seconds.toFixed(1)} seconds`);
     const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
     if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
   }

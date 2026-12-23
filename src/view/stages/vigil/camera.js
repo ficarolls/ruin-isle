@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
-import { BRAZIERS, BRIDGE, COURT, GUARDIAN, PILLARS, STAIR, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, STAIR, ground as land } from '../../../levels/vigil/land.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -124,6 +124,8 @@ export const camera = {
       const at = Math.min(s, length), px = pivot.x + direction.x * at, pz = pivot.z + direction.z * at, py = pivot.y + direction.y * at;
       // Against the temple the eye stops short of the stone, however close that is: frame() turns it away from there.
       if (inTemple(px, py, pz)) return Math.max(.3, at - .45);
+      // Nor inside a brazier on the court or a post of the door.
+      if (inCourtFurniture(px, py, pz)) return Math.max(.3, at - .45);
       if (py < land.height(px, pz) + .4) return Math.max(2.4, at - .45);
     }
     return length;
@@ -132,6 +134,14 @@ export const camera = {
 
 export { finishPose } from './scene.js';
 import { closeCatch, finishPose, setHammerOffset } from './scene.js';
+
+const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
+function inCourtFurniture(x, y, z) {
+  if (y > COURT.y + DOOR.tall || z > COURT.south + 1) return false;
+  for (const b of BRAZIERS) if (y < COURT.y + 3.2 && Math.hypot(x - b.x, z - b.z) < b.r + .6) return true;
+  for (const p of POSTS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
+  return false;
+}
 
 export function heroPose(run, hero, mix = 0, rig) {
   setHammerOffset(run, rig?.hammerImpactOffset);
