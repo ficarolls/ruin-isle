@@ -84,3 +84,11 @@ Notes
 - author's link: e31efbd + vigil-picture e7ad0e8f joined locally (index.js conflict: hide + 48 m reach; picture lane must rebase).
 - keeper-combos aeb33e11: all 11 blows play with stand-in clips; own poses next push, restack onto e31efbd, King hp base 2400.
 - voices done: 33 lines in C:/projects/my/ruin-isle/.local/voice/lines, given to story; colossus Tripo try 1 good (duels). story 44f34ba: keep rule.
+- author's link: keeper-combos cb2fb81d + story 44f34ba + vigil-picture e7ad0e8f (341 tests, all blows tried with keys). King hp 2900, deadline 110 s, skilled band 10-45.
+- colossus body accepted (19.8k tris, 25 pieces, 710 KB); jaw cut, shoulders, seams to fix; then first playable.
+- guardian-duel 1aedc539+ on combos cb2fb81d + picture ea66d120; body in guardian.glb; view run g5; clumsy 8/100 -> aim 80.
+- vigil-picture done 1662cef5 (PR #60), bench at the end; story bad716db/98107c44: opening, voices, sacrifice in; check.py ftue+power red there -> story.
+- author's link: combos 8615d755 + story 45bdb9f (picture merged): voices, opening, sacrifice, combos; 345 tests; 33 voices load. Story: Keeper's face in Tavi's shots, codex + tester answers open.
+- guardian-duel first playable aa68874f, PR #62; g7 list sent (wake, blocks, sweep/smash bend, hunting pace, caught fist, weight). Author gets it after g7.
+- story d862fae: codex fixed, tester 5/6 (lives not understood); list of six sent (four lives show, way up, skip button, shore eye...). Extra lines climb/getup/notyet recording.
+- keeper-combos done 1230f085 (PR #61, CI green, tester 14 blows, receipt 8007221906); extra: Moves page in the pause. Extra voices climb/getup/notyet delivered.
