@@ -3,9 +3,9 @@
 blender -b --factory-startup --python-exit-code 1 -P tools/guardian_anim.py -- COLOSSUS.glb OUT_DIR [none|rows|render [smash]|quick [CLIP]|debug CLIP]
 COLOSSUS.glb is the colossus as tools/guardian_pieces.py `colossus` writes it (rig, body, clips Kneel and Stand, the
 colossus_* maps; before quantize). Meshopt input is decoded first (npx @gltf-transform/cli copy, OUT_DIR/source.glb).
-`none` keys and writes; `rows` renders the rows and the impact still, `render` also the films (the Smash from the side
-and 3/4 front, WalkLoop-WalkLook-WalkLoop from 3/4 front), `quick` the rows at half size, `debug` prints hips, reach
-and fists per frame. Renders take the shared GPU lock, .local/gpu.lock of the main checkout or RUIN_ISLE_LOCAL (they wait while another job holds it).
+`none` keys and writes; `rows` renders the rows (v4-<Clip>.jpg) and the Smash's impact still, `render` also the films
+(v4-smash-side.mp4; every blow in sequence, v4-blows-side.mp4 and v4-blows-34.mp4), `quick` the rows at half size,
+`debug` prints hips, reach, fists and knees per frame of one clip. Renders take the shared GPU lock, .local/gpu.lock of the main checkout or RUIN_ISLE_LOCAL (they wait while another job holds it).
 
 What it writes to OUT_DIR:
 - guardian-colossus-anim.glb: the colossus with ape arms and split shoulder plates (reshape(): upper arm x1.10, forearm
@@ -15,16 +15,23 @@ What it writes to OUT_DIR:
   starting with the middle of its feet at the origin: IdleBreath; WalkStart, WalkLoop (6.0 m of travel in the hips,
   two slightly different steps of 3.0 m in 66 frames, plants at frames 0 and 33), WalkLook (WalkLoop with head and
   upper chest dipping to look down ahead), WalkStop (from WalkLoop frame 0), WalkStopR (its mirror, from frame 33);
-  Turn90L/R (40 frames), Turn45L/R (26), in place; Smash (185 frames, impact at 54).
-- report.json (the checks): foot slip of every planted heel and ball, in the clip and again on the baked bones in the
-  world; each foot's contact intervals; leg reach (knee never straight); the largest change of speed per frame of
+  Turn90L/R (40 frames), Turn45L/R (26), in place; the blows and reactions (every one starts in IdleBreath's pose):
+  Smash (186, impact 54, a 3 m step in its last 15 frames, ends 1.5 m on), Fist (58, impact 33), Sweep (66, the arc
+  passes the front at 31), Stamp (64, slam 29), Backhand (61, swing 36, ends 2.85 m on), Throw (54, release 24),
+  ThrowTwice (69, releases 24 and 39, the second block from the left hand), ThrowOne, StampOne (the left arm lost),
+  Charge (116, three strides, leap, both feet land at 86 after 17.7 m), Caught (72, stopped dead at 27), Stagger (90,
+  ends 1.6 m back), FlinchL/R (10, additive), KneeCrashL/R (50, fists down at 36), DownedBreathL/R (60, cyclic),
+  RiseL/R (30), LimpLoopL/R (66, cyclic, 4.2 m, the broken foot drags), Collapse (207, hits the stone at 159).
+- report.json (the checks): foot slip of every planted heel and ball (per foot), in the clip and again on the baked
+  bones in the world; each foot's contact intervals; for every blow the impact frame and the fists, feet and pelvis
+  there relative to the root (game axes: x his left, y up, z forward); leg reach (knee never straight); the largest change of speed per frame of
   hips, chest, head and fists outside the strike frames; the loop's seam; fist to thigh/shin clearance; where the
   stops start against the loop's plants; the Smash's impact frame and fists, and how deep and still they are stuck. anim.blend, frames/, the films and rows (v2-*).
 
 Build of public/guardian.glb and public/guardian-body.glb (after guardian_pieces.py `colossus`, instead of its plain ship order):
   C=<guardian_pieces colossus output>; O=.local/guardian/v2; X="npx -y @gltf-transform/cli@4.5.1"
   blender -b --factory-startup --python-exit-code 1 -P tools/guardian_anim.py -- $C $O none
-  uv run --no-project python -I tools/guardian_thin.py $O/guardian-colossus-anim.glb $O/thin.glb IdleBreath,WalkStart,WalkLoop,WalkLook,WalkStop,WalkStopR,Turn90L,Turn90R,Turn45L,Turn45R,Smash
+  uv run --no-project python -I tools/guardian_thin.py $O/guardian-colossus-anim.glb $O/thin.glb <every clip of report.json but playblast, comma-separated>
      (drops the new clips' constant translation and scale channels)
   $X quantize $O/thin.glb q.glb; $X resize q.glb a.glb --width 512 --height 512 --pattern colossus_normal
   $X resize a.glb b.glb --width 256 --height 256 --pattern colossus_occlusion; $X jpeg b.glb c.glb --quality 50 --pattern "colossus_*"
@@ -57,7 +64,19 @@ import sys
 import bpy
 
 # Shared work files: the main checkout's .local, or RUIN_ISLE_LOCAL when a worktree should use another.
-SHARED = pathlib.Path(os.environ.get('RUIN_ISLE_LOCAL') or pathlib.Path(__file__).resolve().parent.parent / '.local')
+def _shared():
+    if os.environ.get('RUIN_ISLE_LOCAL'):
+        return pathlib.Path(os.environ['RUIN_ISLE_LOCAL'])
+    here = pathlib.Path(__file__).resolve().parent.parent
+    try:
+        common = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=here,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        return pathlib.Path(common).parent / '.local'          # the main checkout's, shared by every worktree
+    except (OSError, subprocess.CalledProcessError):
+        return here / '.local'
+
+
+SHARED = _shared()
 from mathutils import Matrix, Quaternion, Vector
 
 ARGS = sys.argv[sys.argv.index('--') + 1:]
@@ -120,8 +139,10 @@ class Curve:
                     out.append(v0[c] + (v1[c] - v0[c]) * (1 - (1 - u) ** 2.2))
                 else:
                     m0, m1 = self._tangent(i, c) * h, self._tangent(i + 1, c) * h
-                    if k[i - 1][2] == 'i' and i > 0:
-                        m0 = 0.0
+                    if i > 0 and k[i - 1][2] in ('i', 'o'):
+                        m0 = 0.0        # after an impact or an ease-out the key is reached at rest
+                    if i + 1 < len(k) - 1 and k[i + 1][2] == 'i':
+                        m1 = 0.0        # an accelerating segment starts from rest
                     u2, u3 = u * u, u * u * u
                     out.append((2 * u3 - 3 * u2 + 1) * v0[c] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * v1[c] + (u3 - u2) * m1)
             v = tuple(out)
@@ -220,25 +241,28 @@ class Foot:
 
     def __init__(self, at, yaw, side):
         self.side, self.at, self.yaw, self.steps = side, Vector((at[0], at[1], 0)), yaw, []
+        self.roll0 = 0.0      # the roll it stands with before its first step (a kneeling foot stands on its toes)
 
-    def step(self, peel, lift, land, flat, to, yaw, high=.5, roll_off=D(30), roll_on=D(-13), arc=.12):
+    def step(self, peel, lift, land, flat, to, yaw, high=.5, roll_off=D(30), roll_on=D(-13), arc=.12, keep=None):
         last = self.steps[-1] if self.steps else None
         p0 = last['p1'] if last else self.at
         y0 = last['y1'] if last else self.yaw
+        r0 = (last.get('keep') or 0.0) if last else self.roll0
         self.steps.append(dict(t=(peel, lift, land, flat), p0=p0, p1=Vector((to[0], to[1], 0)), y0=y0, y1=yaw,
-                               high=high, off=roll_off, on=roll_on, arc=arc))
+                               high=high, off=roll_off, on=roll_on, arc=arc, keep=keep, r0=r0))
         return self
 
     def __call__(self, t):
         """Ground point, facing, roll, and which point carries it: 'flat', 'ball', 'heel' or None (in the air)."""
-        p, yaw = self.at, self.yaw
+        p, yaw, held = self.at, self.yaw, self.roll0
         for s in self.steps:
             peel, lift, land, flat = s['t']
+            r0 = s.get('r0', 0.0)
             if t < peel:
-                return s['p0'], s['y0'], 0.0, 'flat'
+                return s['p0'], s['y0'], r0, 'ball' if r0 > 0 else 'flat'
             if t < lift:
                 u = (t - peel) / (lift - peel)
-                return s['p0'], s['y0'], s['off'] * u ** 1.6, 'ball'
+                return s['p0'], s['y0'], r0 + (s['off'] - r0) * u ** 1.6, 'ball'
             if t < land:
                 u = (t - lift) / (land - lift)
                 # Out of the toe-off slowly, fast through the middle, still moving as the heel reaches the stone.
@@ -253,9 +277,11 @@ class Foot:
                 return p, s['y0'] + (s['y1'] - s['y0']) * smooth(u * 1.3), r, None
             if t < flat:
                 u = (t - land) / (flat - land)
+                if s.get('keep') is not None:
+                    return s['p1'], s['y1'], s['on'] + (s['keep'] - s['on']) * smooth(u), 'ball'
                 return s['p1'], s['y1'], s['on'] * (1 - u ** 2.2), 'heel'
-            p, yaw = s['p1'], s['y1']
-        return p, yaw, 0.0, 'flat'
+            p, yaw, held = s['p1'], s['y1'], s.get('keep') or 0.0
+        return p, yaw, held, 'ball' if held > 0 else 'flat'
 
 
 class Clip:
@@ -274,6 +300,7 @@ class Clip:
             poleL=Curve([(0, (1, .7, -.1))]), poleR=Curve([(0, (-1, .7, -.1))]),
             wristL=const(0), wristR=const(0),
             armout=const(0),                          # both arms swung out to the sides (a turn throws them out)
+            kneedownL=const(0), kneedownR=const(0),   # 1: that knee points down (kneeling)
         )
         self.feet = [Foot((1.1, .15), D(6), 1), Foot((-1.1, .15), D(-6), -1)]
         self.strike = []          # frames where speed may jump (contact of a blow)
@@ -438,6 +465,9 @@ class Solver:
             ankle, Rf, Rt = self.foot_pose(side, g, fyaw, roll)
             pole = rot((0, 0, 1), fyaw) @ Vector((0, -1, 0))
             pole = (pole + Rb @ Vector((0, -1, 0))).normalized()
+            down = c['kneedown' + side[0]](t)      # a kneeling knee points down to the stone
+            if down:
+                pole = (pole + Vector((0, 0, -3 * down))).normalized()
             reach = self.ik(rots, M, P + side + 'UpLeg', ankle, pole)
             rots[P + side + 'Foot'] = Rf
             rots[P + side + 'ToeBase'] = Rt
@@ -668,71 +698,581 @@ def turn(angle=90, n=40):
     return c
 
 
+def rest_keys(c, *frames):
+    """Key every control at these frames to IdleBreath's first pose, so a blow starts and ends where the idle is."""
+    base = idle()
+    for name, cur in base.c.items():
+        v = cur(0)
+        for t in frames:
+            c[name].key(t, v)
+
+
 def smash():
-    """Smash, the whole body as the hammer: a long step in with the left foot, the weight back on the right leg, the
-    chest open, both fists high behind the head, held .15 s; then he falls forward onto them: the hips go first, the
-    right foot leaves the floor, the fists strike three frames after the hips start, together, well in front of the
-    front foot, arms nearly straight, sunk a quarter metre into the stone; the hips stay high (a wide sumo lunge, not a
-    squat), the chest pitched about 55 degrees, the head up on the fists. The chest bounces, the fists are stuck. He
-    sets the right foot beside the left, heaves twice (shoulders up, hips down), tears free and staggers back three
-    steps to the stance."""
-    n = 185
+    """Smash, the whole body as the hammer (round 4): from the idle, the weight back on the right leg, the chest open,
+    both fists high behind the head, a moving hold; then, in the last 15 frames, a 3 m step in with the left foot and
+    the fall: the hips go first, the right heel comes off the floor and the rear leg stretches long behind, the chest
+    pitches to about 78 degrees (nearly level), the head stays up on the prey, the mantle rides up; the fists strike
+    together at frame 54, well in front of the front foot, sunk a quarter metre. The chest bounces, the fists are
+    stuck. The right foot comes up beside the left, two heaves, he tears free and staggers back three steps."""
+    n = 186
     c = Clip('Smash', n)
+    rest_keys(c, 0)
     left, right = c.feet
-    left.step(6, 10, 26, 29, (1.35, -1.65), D(12), high=.4, roll_off=D(20), arc=.05)
-    right.step(50, 53, 68, 71, (-1.1, 1.0), D(-10), high=.7, roll_off=D(32), arc=.0)
-    right.step(76, 79, 92, 95, (-1.3, -1.4), D(-14), high=.35, roll_off=D(18), arc=.0)
-    right.step(115, 118, 130, 133, (-1.15, .6), D(-6), high=.35, roll_off=D(16), arc=.0)
-    left.step(132, 135, 150, 153, (1.1, .15), D(6), high=.4, roll_off=D(20), arc=.0)
-    right.step(152, 155, 166, 169, (-1.1, .15), D(-6), high=.25, roll_off=D(12), arc=.0)
-    hit, free = 54, 112
-    c.strike = list(range(hit - 4, hit + 4)) + list(range(free - 2, free + 3))
+    left.step(38, 41, 51, 53, (1.3, -3.35), D(10), high=.5, roll_off=D(22), arc=.05)
+    right.step(42, 88, 100, 103, (-1.25, -2.95), D(-12), high=.35, roll_off=D(45), arc=.0)    # heel up long, then beside
+    right.steps[0]['weight'] = .6
+    right.step(126, 129, 140, 143, (-1.15, -.95), D(-6), high=.3, roll_off=D(18), arc=.0)
+    left.step(142, 145, 157, 160, (1.15, -1.35), D(6), high=.35, roll_off=D(18), arc=.0)
+    right.step(158, 161, 170, 173, (-1.1, -1.35), D(-6), high=.2, roll_off=D(12), arc=.0)
+    hit, free = 54, 120
+    c.strike = list(range(41, hit + 4)) + list(range(free - 2, free + 3))     # the whole fall is the blow
     c.hits = [(hit, 1.0), (free, .6)]
     hips = c['hips']
-    hips.key(0, (0, 0, ZS)).key(7, (.03, 0, ZS - .07)).key(16, (.18, -.35, ZS - .08)).key(28, (.45, -.95, ZS - .3))
-    hips.key(38, (-.05, -.35, ZS - .12)).key(46, (-.22, -.1, ZS - .02))
-    hips.key(51, (-.24, -.06, ZS), 'i').key(hit, (.25, -.5, 3.54), 'o')
-    hips.key(hit + 4, (.28, -.6, 3.44)).key(hit + 9, (.27, -.56, 3.5)).key(hit + 20, (.24, -.55, 3.48))
-    hips.key(84, (.22, -.58, 3.48)).key(92, (.2, -.58, 3.48))
-    hips.key(98, (.2, -.56, 3.38)).key(103, (.2, -.58, 3.46)).key(109, (.2, -.55, 3.34)).key(free, (.16, -.52, 3.4))
-    hips.key(122, (.05, -.2, ZS - .2)).key(132, (-.2, .3, ZS - .26)).key(148, (.12, .08, ZS - .15))
-    hips.key(162, (-.05, .08, ZS - .1)).key(174, (0, 0, ZS + .02)).key(n, (0, 0, ZS))
-    c['lean'] = Curve([(0, 0), (8, D(2)), (26, D(8)), (44, D(-7)), (51, D(-8), 'i'), (hit, D(25), 'o'), (hit + 5, D(28)),
-                       (92, D(27)), (98, D(25)), (103, D(27)), (109, D(24)), (free, D(24)), (122, D(6)), (132, D(-6)),
-                       (146, D(3)), (164, D(-1)), (n, 0)])
-    c['roll'] = Curve([(0, 0), (26, D(3)), (44, D(-4)), (hit, D(2)), (free, D(-1)), (132, D(-3)), (154, D(1)), (n, 0)])
-    c['twist'] = Curve([(0, 0), (26, D(-5)), (44, D(-8)), (hit, D(2)), (free, D(1)), (132, D(4)), (154, D(-1)), (n, 0)])
-    c['chest'] = Curve([(0, (0, 0, 0)), (26, (D(4), 0, D(-4))), (44, (D(-20), D(-2), D(-6))), (51, (D(-21), D(-2), D(-6)), 'i'),
-                        (hit, (D(26), D(1), D(0)), 'o'), (hit + 3, (D(30), D(1), D(0))), (hit + 6, (D(23), 0, 0)),
-                        (hit + 10, (D(27), 0, 0)), (hit + 18, (D(26), 0, 0)), (92, (D(26), 0, 0)), (98, (D(24.5), 0, D(-3))),
-                        (103, (D(26), 0, 0)), (109, (D(24), 0, D(3))), (free, (D(22), 0, 0)), (122, (D(-4), D(1), D(3))),
-                        (132, (D(-10), 0, 0)), (146, (D(4), 0, D(-1))), (164, (D(-1), 0, 0)), (n, (0, 0, 0))])
-    c['neck'] = Curve([(0, (0, 0, 0)), (44, (D(-6), 0, 0)), (hit, (D(14), 0, 0)), (hit + 4, (D(20), 0, 0)),
-                       (free, (D(14), 0, 0)), (132, (D(-6), 0, 0)), (154, (D(2), 0, 0)), (n, (0, 0, 0))])
+    hips.key(8, (.0, .0, ZS - .06)).key(22, (-.24, .24, ZS)).key(34, (-.3, .36, ZS + .08))
+    hips.key(41, (-.3, .38, ZS + .1), 'i').key(hit, (.15, -2.85, 3.02), 'o')
+    hips.key(hit + 4, (.18, -2.96, 2.9)).key(hit + 9, (.17, -2.92, 2.96)).key(hit + 20, (.16, -2.9, 2.95))
+    hips.key(98, (.16, -2.9, 2.95)).key(104, (.12, -2.85, 2.86)).key(109, (.13, -2.9, 2.96))
+    hips.key(114, (.1, -2.84, 2.84)).key(free, (.08, -2.8, 2.95))
+    hips.key(130, (.05, -2.2, ZS - .25)).key(140, (-.15, -1.1, ZS - .28)).key(156, (.1, -1.45, ZS - .15))
+    hips.key(170, (-.04, -1.5, ZS - .1)).key(178, (0, -1.5, ZS + .02)).key(n, (0, -1.5, ZS))
+    c['lean'] = Curve([(0, 0), (10, D(2)), (34, D(-7)), (41, D(-8), 'i'), (hit, D(34), 'o'), (hit + 5, D(37)),
+                       (98, D(36)), (104, D(33)), (109, D(36)), (114, D(32)), (free, D(30)), (130, D(8)), (140, D(-6)),
+                       (152, D(3)), (170, D(-1)), (n, 0)])
+    c['roll'] = Curve([(0, D(.8)), (24, D(-4)), (40, D(-4)), (hit, D(2)), (free, D(-1)), (140, D(-3)), (160, D(1)), (n, 0)])
+    c['twist'] = Curve([(0, 0), (24, D(-6)), (40, D(-8)), (hit, D(1)), (free, D(1)), (140, D(4)), (160, D(-1)), (n, 0)])
+    c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (20, (D(-14), D(-2), D(-5))), (34, (D(-20), D(-2), D(-6))),
+                        (41, (D(-21), D(-2), D(-6)), 'i'), (hit, (D(33), D(1), 0), 'o'), (hit + 3, (D(37), D(1), 0)),
+                        (hit + 6, (D(30), 0, 0)), (hit + 10, (D(34), 0, 0)), (hit + 18, (D(33), 0, 0)), (98, (D(33), 0, 0)),
+                        (104, (D(30), 0, D(-3))), (109, (D(33), 0, 0)), (114, (D(29), 0, D(3))), (free, (D(28), 0, 0)),
+                        (130, (D(-4), D(1), D(3))), (140, (D(-10), 0, 0)), (152, (D(4), 0, D(-1))), (170, (D(-1), 0, 0)),
+                        (n, (D(.8), D(.4), 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (34, (D(-6), 0, 0)), (hit, (D(-14), 0, 0)), (hit + 4, (D(-10), 0, 0)),
+                       (free, (D(-8), 0, 0)), (140, (D(-6), 0, 0)), (160, (D(2), 0, 0)), (n, (D(.6), 0, D(-1.5)))])
     for k, sign, late in (('L', 1, 0), ('R', -1, 1)):
-        c['clav' + k] = Curve([(0, (0, 0)), (26, (D(3), 0)), (44 + late, (D(18), D(-12))), (51, (D(19), D(-12)), 'i'),
-                               (hit, (D(-6), D(34)), 'o'), (hit + 4, (D(-8), D(37))), (hit + 20, (D(-7), D(35))),
-                               (92, (D(-7), D(35))), (98, (D(-5), D(34))), (103, (D(-7), D(35))), (109, (D(-5), D(34))),
-                               (free + 4, (D(-6), D(8))), (132, (D(4), D(-4))), (154, (D(-1), 0)), (n, (0, 0))])
+        c['clav' + k] = Curve([(0, (0, 0)), (20, (D(10), D(-6))), (34 + late, (D(18), D(-12))), (41, (D(19), D(-12)), 'i'),
+                               (hit, (D(8), D(30)), 'o'), (hit + 4, (D(6), D(33))), (hit + 20, (D(7), D(31))),
+                               (98, (D(7), D(31))), (104, (D(10), D(29))), (109, (D(7), D(31))), (114, (D(10), D(29))),
+                               (free + 4, (D(2), D(8))), (140, (D(4), D(-4))), (160, (D(-1), 0)), (n, (0, 0))])
         up = (sign * 1.7, .5 + .1 * late, 8.3 - .1 * late)
-        stuck = (.25 + sign * .7, -2.66 + .12 * late, STUCK_Z - .14 * late)
-        c['world' + k] = Curve([(0, 0), (18, 0), (36, 1), (free + 1, 1), (134, 0)])
-        c['hand' + k] = Curve([(0, (sign * 2.6, .2, 3.8)), (18, (sign * 2.7, -.3, 4.0)), (30, (sign * 2.1, .2, 6.6)),
-                               (40 + late, up), (51 + late, (up[0], up[1] + .1, up[2] + .15), 'i'),
+        stuck = (SM_X + sign * SM_W, SM_Y + .12 * late, SM_Z + .14 * (1 - late) - .16 * late)
+        c['world' + k] = Curve([(0, 0), (12, 0), (30, 1), (free + 1, 1), (136, 0)])
+        c['hand' + k] = Curve([(0, (sign * 2.6, .2, 3.8)), (12, (sign * 2.7, -.3, 4.0)), (24, (sign * 2.1, .2, 6.6)),
+                               (33 + late, up), (41 + late, (up[0], up[1] + .1, up[2] + .15), 'i'),
                                (hit, stuck, 'h'), (free - 3, stuck, 'l'),
                                (free, (stuck[0], stuck[1] + .1, stuck[2] + .3)),
-                               (122, (sign * 1.6, -1.8, 3.1)), (130, (sign * 2.2, -.8, 3.7))])
-        c['pole' + k] = Curve([(0, (sign, .7, -.1)), (28, (sign, -.2, -.3)), (40, (sign, -.8, .3)),
-                               (hit, (sign, .6, .2)), (free, (sign, .5, .1)), (130, (sign, .7, -.1))])
-        c['swing' + k] = Curve([(0, 0), (free + 10, D(12)), (138, D(-6)), (154, D(2)), (n, 0)])
-        c['bend' + k] = Curve([(0, .15), (free + 10, .4), (154, .15)])
-        c['wrist' + k] = Curve([(0, 0), (30, D(-25)), (50, D(-35)), (hit, D(14)), (free - 3, D(14)), (124, 0)])
+                               (128, (sign * 1.6, -3.4, 3.1)), (136, (sign * 2.2, -2.4, 3.7))])
+        c['pole' + k] = Curve([(0, (sign, .7, -.1)), (22, (sign, -.2, -.3)), (34, (sign, -.8, .3)),
+                               (hit, (sign * 1.3, .2, .4)), (free, (sign, .5, .1)), (136, (sign, .7, -.1))])
+        c['swing' + k] = Curve([(0, 0), (free + 10, D(12)), (146, D(-6)), (160, D(2)), (n, 0)])
+        c['bend' + k] = Curve([(0, .15), (free + 10, .4), (160, .15)])
+        c['wrist' + k] = Curve([(0, 0), (24, D(-25)), (40, D(-35)), (hit, D(14)), (free - 3, D(14)), (130, 0)])
     c.lock = (hit + 12, free - 3)
-    c.marks = dict(hit=hit, free=free)
+    c.marks = dict(hit=hit, free=free, end_root=(0, -1.5))
     return c
 
 
-STUCK_Z = 1.5     # the wrists' height while the fists are sunk in the stone
+SM_X, SM_W, SM_Y, SM_Z = .15, .9, -5.62, 1.13     # the stuck wrists: middle, half width, forward (Blender -Y), height
+
+
+def fist():
+    """Fist (right): 33 frames of wind-up (the weight back over the right leg, the chest turned away, the right fist
+    drawn back by the ear, the left arm out in front), the left foot steps in, the hips drive, the shoulder follows,
+    the fist lands at frame 33 about 3.1 m in front of the root at a metre's height; 25 frames back to the stance."""
+    n = 58
+    c = Clip('Fist', n)
+    rest_keys(c, 0, n)
+    left, right = c.feet
+    left.step(22, 24, 31, 33, (1.2, -1.8), D(10), high=.35, roll_off=D(18), arc=.05)
+    left.step(40, 43, 52, 54, (1.1, .15), D(6), high=.3, roll_off=D(16), arc=0)
+    hit = 33
+    c.strike = list(range(hit - 4, hit + 6))     # the late arms take the impact's snap after it
+    c.hits = [(hit, .7)]
+    c['hips'] = Curve([(0, (.03, 0, ZS)), (8, (-.1, .05, ZS - .08)), (20, (-.34, .26, ZS - .05)), (24, (-.34, .26, ZS - .06), 'i'),
+                       (hit, (.1, -1.55, ZS - .45), 'o'), (hit + 4, (.12, -1.62, ZS - .5)), (hit + 9, (.1, -1.58, ZS - .45)),
+                       (47, (.02, -1.1, ZS - .25)), (54, (.04, -.25, ZS - .12)), (n, (.03, 0, ZS))])
+    c['twist'] = Curve([(0, 0), (20, D(-22)), (24, D(-23), 'i'), (hit, D(22), 'o'), (hit + 5, D(23)), (46, D(4)), (n, 0)])
+    c['lean'] = Curve([(0, 0), (20, D(-3)), (24, D(-3), 'i'), (hit, D(19), 'o'), (hit + 5, D(20)), (48, D(4)), (n, 0)])
+    c['roll'] = Curve([(0, D(.8)), (20, D(-4)), (hit, D(3)), (48, D(-1)), (n, D(.8))])
+    c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (20, (D(-4), D(-2), D(-18))), (25, (D(-4), D(-2), D(-19)), 'i'),
+                        (hit, (D(10), D(2), D(14)), 'o'), (hit + 4, (D(13), D(2), D(18))), (hit + 9, (D(10), D(1), D(12))),
+                        (48, (D(2), 0, D(-2))), (n, (D(.8), D(.4), 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (20, (D(-2), 0, D(20))), (hit, (D(-4), 0, D(-14))), (48, (0, 0, D(2))),
+                       (n, (D(.6), 0, D(-1.5)))])
+    c['clavR'] = Curve([(0, (0, 0)), (20, (D(6), D(-14))), (26, (D(6), D(-15)), 'i'), (hit, (D(-3), D(28)), 'o'),
+                        (hit + 5, (D(-3), D(29))), (48, (0, D(2))), (n, (0, 0))])
+    c['clavL'] = Curve([(0, (0, 0)), (20, (D(2), D(8))), (hit, (D(2), D(-10))), (48, (0, 0)), (n, (0, 0))])
+    c['worldR'] = Curve([(0, 0), (6, 0), (16, 1), (hit + 8, 1), (52, 0), (n, 0)])
+    c['handR'] = Curve([(0, (-2.6, .2, 3.8)), (16, (-2.1, 1.3, 5.6)), (22, (-1.9, 1.6, 5.9)), (26, (-1.9, 1.55, 5.85), 'i'),
+                        (hit, (FI_X, FI_Y, FI_Z), 'o'), (hit + 4, (FI_X, FI_Y - .1, FI_Z)), (hit + 10, (-1.2, -2.2, 2.6)),
+                        (52, (-2.4, -.3, 3.6))])
+    c['poleR'] = Curve([(0, (-1, .7, -.1)), (16, (-1, .5, -.6)), (hit, (-.7, .4, -.8)), (52, (-1, .7, -.1))])
+    c['wristR'] = Curve([(0, 0), (20, D(-20)), (hit, D(5)), (50, 0)])
+    c['swingL'] = Curve([(0, 0), (20, D(-4)), (hit, D(12)), (hit + 6, D(16)), (50, D(2)), (n, 0)])
+    c['bendL'] = Curve([(0, .15), (20, .5), (hit, .2), (n, .15)])
+    c['poleL'] = Curve([(0, (1, .7, -.1)), (22, (1, .2, -.3)), (hit, (1, -.1, -.5)), (50, (1, .7, -.1))])
+    c.arm_lag = 2
+    c.marks = dict(hit=hit)
+    return c
+
+
+FI_X, FI_Y, FI_Z = -.5, -2.8, 2.0     # the right wrist at the Fist's impact
+
+
+def sweep():
+    """Sweep (right): the body sinks and winds to his left, the right fist low across by the left knee; the arc runs
+    from his left to his right through the front at frame 31, low (under .35 m) at 4-5.5 m from the root, 10 frames of
+    follow-through out to his right, then 25 frames back to the stance."""
+    n = 66
+    c = Clip('Sweep', n)
+    rest_keys(c, 0, n)
+    left, right = c.feet
+    left.step(14, 17, 26, 28, (1.45, -1.1), D(18), high=.35, roll_off=D(18), arc=.05)
+    left.step(46, 49, 58, 60, (1.1, .15), D(6), high=.3, roll_off=D(16), arc=0)
+    hit = 31
+    c.strike = list(range(hit - 6, hit + 8))
+    c.hits = [(hit, .5)]
+    c['hips'] = Curve([(0, (.03, 0, ZS)), (10, (.15, .1, ZS - .2)), (24, (.3, -.5, ZS - 1.05)), (hit, (.15, -.8, ZS - 1.3)),
+                       (hit + 6, (-.15, -.75, ZS - 1.25)), (41, (-.25, -.6, ZS - 1.0)), (50, (-.05, -.2, ZS - .3)),
+                       (58, (.03, -.02, ZS - .1)), (n, (.03, 0, ZS))])
+    c['twist'] = Curve([(0, 0), (20, D(30)), (25, D(32)), (hit, D(0)), (hit + 5, D(-28)), (41, D(-36)), (52, D(-6)), (n, 0)])
+    c['lean'] = Curve([(0, 0), (20, D(32)), (hit, D(50)), (41, D(44)), (52, D(8)), (n, 0)])
+    c['roll'] = Curve([(0, D(.8)), (20, D(6)), (hit, 0), (41, D(-8)), (52, D(-1)), (n, D(.8))])
+    c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (20, (D(14), D(4), D(22))), (25, (D(16), D(4), D(24))), (hit, (D(22), 0, D(0))),
+                        (hit + 5, (D(20), D(-4), D(-22))), (41, (D(16), D(-5), D(-30))), (52, (D(4), 0, D(-4))),
+                        (n, (D(.8), D(.4), 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (20, (D(-8), 0, D(-20))), (hit, (D(-14), 0, 0)), (41, (D(-8), 0, D(18))),
+                       (54, (0, 0, D(2))), (n, (D(.6), 0, D(-1.5)))])
+    c['clavR'] = Curve([(0, (0, 0)), (20, (D(-8), D(24))), (hit, (D(-10), D(20))), (41, (D(-2), D(-6))), (54, (0, 0)), (n, (0, 0))])
+    c['clavL'] = Curve([(0, (0, 0)), (20, (D(4), D(-10))), (41, (D(2), D(12))), (54, (0, 0)), (n, (0, 0))])
+    # the wrist's path: low across from his left, through the front at 31, out to his right
+    arc = [(12, (-.6, -1.7, 1.6)), (20, (.9, -2.3, 1.4)), (25, (1.2, -3.0, SW_Z)), (28, (.7, -3.6, SW_Z)),
+           (31, (-.35, -SW_R, SW_Z)), (34, (-1.3, -3.2, 1.5)), (37, (-1.9, -2.4, 2.0)), (41, (-2.2, -1.6, 2.6))]
+    c['worldR'] = Curve([(0, 0), (8, 0), (20, 1), (42, 1), (60, 0), (n, 0)])
+    c['handR'] = Curve([(0, (-2.6, .2, 3.8)), (8, (-1.0, -1.4, 2.6))] + arc + [(52, (-3.0, .2, 3.4))])
+    c['poleR'] = Curve([(0, (-1, .7, -.1)), (20, (-.2, 1, .6)), (hit, (-1, .4, .5)), (41, (-1, -.4, .5)), (54, (-1, .7, -.1))])
+    c['swingL'] = Curve([(0, 0), (20, D(-14)), (hit, D(8)), (41, D(18)), (54, D(-3)), (n, 0)])
+    c['armout'] = Curve([(0, 0), (hit, D(4)), (41, D(10)), (56, 0), (n, 0)])
+    c.marks = dict(hit=hit)
+    return c
+
+
+SW_R, SW_Z = 3.85, 1.2     # the right wrist's arc: radius about the root, height
+
+
+def stamp():
+    """Stamp (right): the weight onto the left leg, the right knee comes up to the chest by frame 22, arms out for
+    balance; the foot slams at frame 29, the body drives down with it and holds the shock to 39; 25 frames back."""
+    n = 64
+    c = Clip('Stamp', n)
+    rest_keys(c, 0, n)
+    left, right = c.feet
+    right.step(6, 10, 29, 31, (-1.05, -.85), D(-8), high=2.9, roll_off=D(20), roll_on=D(-4), arc=-.15)
+    right.step(42, 45, 54, 56, (-1.1, .15), D(-6), high=.3, roll_off=D(14), arc=0)
+    right.steps[0]['weight'] = .6
+    hit = 29
+    c.strike = list(range(hit - 6, hit + 4))
+    c['hips'] = Curve([(0, (.03, 0, ZS)), (6, (.34, .05, ZS - .1)), (18, (.42, .12, ZS + .05)), (22, (.42, .12, ZS + .06), 'i'),
+                       (hit, (.12, -.3, ZS - .55), 'o'), (hit + 4, (.1, -.32, ZS - .65)), (39, (.08, -.3, ZS - .6)),
+                       (46, (.15, -.15, ZS - .3)), (56, (.03, 0, ZS - .1)), (n, (.03, 0, ZS))])
+    c['lean'] = Curve([(0, 0), (18, D(-8)), (22, D(-8), 'i'), (hit, D(16), 'o'), (hit + 5, D(18)), (39, D(14)), (52, D(3)), (n, 0)])
+    c['roll'] = Curve([(0, D(.8)), (16, D(-7)), (22, D(-6)), (hit, D(3)), (39, D(2)), (54, D(-1)), (n, D(.8))])
+    c['twist'] = Curve([(0, 0), (18, D(6)), (hit, D(-4)), (44, D(1)), (n, 0)])
+    c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (18, (D(-8), D(3), D(4))), (23, (D(-8), D(3), D(4)), 'i'),
+                        (hit, (D(14), D(-2), D(-3)), 'o'), (hit + 4, (D(18), D(-2), D(-3))), (39, (D(12), 0, 0)),
+                        (52, (D(2), 0, 0)), (n, (D(.8), D(.4), 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (18, (D(-4), 0, 0)), (hit + 2, (D(14), 0, 0)), (40, (D(10), 0, 0)),
+                       (54, (0, 0, 0)), (n, (D(.6), 0, D(-1.5)))])
+    c['armout'] = Curve([(0, 0), (16, D(34)), (24, D(38)), (hit, D(20)), (hit + 4, D(26)), (40, D(18)), (54, D(3)), (n, 0)])
+    for k, sign in (('L', 1), ('R', -1)):
+        c['swing' + k] = Curve([(0, 0), (16, D(12 * sign)), (hit, D(-6)), (hit + 8, D(4)), (46, D(-2)), (n, 0)])
+        c['bend' + k] = Curve([(0, .15), (16, .3), (hit, .1), (40, .3), (n, .15)])
+        c['clav' + k] = Curve([(0, (0, 0)), (16, (D(12), 0)), (hit, (D(-10), D(4))), (hit + 4, (D(-12), D(4))), (40, (D(-4), 0)),
+                               (54, (0, 0)), (n, (0, 0))])
+    c.marks = dict(hit=hit)
+    return c
+
+
+def flinch(side):
+    """FlinchL/R: struck on that side, the chest and head snap away 7 degrees, that shoulder drops; back by frame 10.
+    Frames 0 and 10 are IdleBreath's first pose (additive-friendly)."""
+    s = 1 if side == 'L' else -1
+    n = 10
+    c = Clip('Flinch' + side, n)
+    rest_keys(c, 0, n)
+    base = idle()
+    ch0, nk0, h0 = base['chest'](0), base['neck'](0), base['hips'](0)
+    c['chest'] = Curve([(0, tuple(ch0)), (3, (ch0[0] - D(2), ch0[1] - s * D(7), ch0[2] - s * D(6))), (6, (ch0[0], ch0[1] - s * D(3), ch0[2] - s * D(2))),
+                        (n, tuple(ch0))])
+    c['neck'] = Curve([(0, tuple(nk0)), (4, (nk0[0] - D(3), nk0[1] - s * D(4), nk0[2] - s * D(8))), (7, (nk0[0], nk0[1], nk0[2] - s * D(3))),
+                       (n, tuple(nk0))])
+    c['clav' + side] = Curve([(0, (0, 0)), (3, (D(-8), D(-3))), (6, (D(-4), 0)), (n, (0, 0))])
+    c['hips'] = Curve([(0, tuple(h0)), (3, (h0[0] - s * .06, h0[1] + .03, h0[2] - .04)), (n, tuple(h0))])
+    c.strike = list(range(0, n + 1))
+    return c
+
+
+def backhand():
+    """Backhand (right arm only, for after the left arm is lost): the right fist cocked high to his right, the chest
+    turned away; in the last 14 frames of the 36-frame wind-up a 3 m step in with the left foot, and the swing from his
+    right to his left at frame 36, at a metre's height; the right foot comes up; 25 frames of recovery (he ends 3 m on)."""
+    n = 61
+    c = Clip('Backhand', n)
+    rest_keys(c, 0)
+    left, right = c.feet
+    left.step(22, 24, 34, 36, (1.25, -2.85), D(12), high=.45, roll_off=D(22), arc=.05)
+    right.step(40, 43, 54, 56, (-1.1, -2.85), D(-6), high=.35, roll_off=D(20), arc=0)
+    hit = 36
+    c.strike = list(range(hit - 5, hit + 5))
+    c.hits = [(hit, .6)]
+    c['hips'] = Curve([(0, (.03, 0, ZS)), (10, (-.25, .2, ZS - .05)), (22, (-.3, .25, ZS - .06), 'i'), (hit, (.25, -2.1, ZS - .4), 'o'),
+                       (hit + 5, (.2, -2.3, ZS - .45)), (48, (.0, -2.6, ZS - .25)), (56, (.0, -2.85, ZS - .1)), (n, (.03, -2.85, ZS))])
+    c['twist'] = Curve([(0, 0), (20, D(-32)), (24, D(-33), 'i'), (hit, D(18), 'o'), (hit + 5, D(30)), (50, D(4)), (n, 0)])
+    c['lean'] = Curve([(0, 0), (20, D(-4)), (hit, D(14)), (50, D(4)), (n, 0)])
+    c['roll'] = Curve([(0, D(.8)), (20, D(-5)), (hit, D(4)), (50, D(-1)), (n, D(.8))])
+    c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (20, (D(-4), D(-3), D(-24))), (25, (D(-4), D(-3), D(-25)), 'i'),
+                        (hit, (D(8), D(3), D(16)), 'o'), (hit + 5, (D(10), D(3), D(28))), (50, (D(2), 0, D(2))), (n, (D(.8), D(.4), 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (20, (D(-2), 0, D(28))), (hit, (D(-4), 0, D(-12))), (50, (0, 0, D(-4))),
+                       (n, (D(.6), 0, D(-1.5)))])
+    c['clavR'] = Curve([(0, (0, 0)), (20, (D(14), D(-16))), (25, (D(14), D(-17)), 'i'), (hit, (D(-2), D(22)), 'o'),
+                        (hit + 5, (D(-3), D(30))), (50, (0, D(2))), (n, (0, 0))])
+    c['worldR'] = Curve([(0, 0), (6, 0), (16, 1), (hit + 6, 1), (58, 0), (n, 0)])
+    c['handR'] = Curve([(0, (-2.6, .2, 3.8)), (16, (-3.0, .9, 5.8)), (22, (-3.1, 1.0, 6.0)), (26, (-3.1, .7, 5.7), 'i'),
+                        (hit - 3, (-2.3, -2.2, 2.6)), (hit, (-.4, -3.9, 2.0)), (hit + 4, (.9, -3.6, 2.2), 'o'),
+                        (hit + 9, (.6, -3.2, 2.9)), (56, (-2.4, -2.6, 3.6))])
+    c['poleR'] = Curve([(0, (-1, .7, -.1)), (16, (-1, .3, -.6)), (hit, (-.5, 1, -.2)), (56, (-1, .7, -.1))])
+    c['swingL'] = Curve([(0, 0), (20, D(10)), (hit, D(-10)), (50, D(2)), (n, 0)])
+    c.marks = dict(hit=hit)
+    return c
+
+
+def throw(twice=False, one=False):
+    """Throw (right): scoop a block out of the floor in front (0-12), haul it behind the head (12-24), release at frame
+    24 with the hips driving and the chest whipping after; ThrowTwice tears a second and lets it go 15 frames later;
+    ThrowOne keeps the lost left arm's stump still. 25 frames of recovery."""
+    rel = [24, 39] if twice else [24]
+    n = rel[-1] + 30
+    c = Clip('ThrowTwice' if twice else ('ThrowOne' if one else 'Throw'), n)
+    rest_keys(c, 0, n)
+    left, right = c.feet
+    left.step(14, 16, 23, 25, (1.2, -.95), D(10), high=.3, roll_off=D(16), arc=.05)
+    left.step(n - 22, n - 19, n - 10, n - 8, (1.1, .15), D(6), high=.25, roll_off=D(14), arc=0)
+    c.strike = [t for r in rel for t in range(r - 3, r + 8)]      # the late arms whip after each release
+    c.hits = [(2 + 0, .3)] + [(r, .4) for r in rel]
+    hips = [(0, (.03, 0, ZS)), (8, (-.15, -.35, ZS - 1.35)), (12, (-.2, -.3, ZS - 1.38)), (16, (-.26, -.05, ZS - .75)), (20, (-.3, .25, ZS - .15)),
+            (24, (.1, -.6, ZS - .3)), (28, (.12, -.7, ZS - .35))]
+    lean = [(0, 0), (8, D(48)), (12, D(48)), (16, D(24)), (20, D(-6)), (24, D(16)), (28, D(18))]
+    chest = [(0, (D(.8), D(.4), 0)), (8, (D(18), 0, D(-10))), (12, (D(20), 0, D(-12))), (20, (D(-14), D(-3), D(-22))),
+             (24, (D(12), D(3), D(18))), (28, (D(14), D(3), D(22)))]
+    hand = [(0, (-3.5, -.5, 3.9)), (8, (-1.1, -2.3, 2.0)), (12, (-1.1, -2.2, 2.1)), (18, (-1.6, .3, 6.4)), (21, (-1.6, 1.0, 7.3)),
+            (24, (-.6, -2.6, 6.2)), (28, (-.3, -3.4, 4.2))]
+    twist = [(0, 0), (12, D(-10)), (20, D(-30)), (24, D(18)), (28, D(22))]
+    if twice:
+        # the left hand tore a block out too: it hauls it up behind the left ear while the right throws, and lets it go
+        hips += [(31, (.1, -.2, ZS - .15)), (35, (.25, .15, ZS - .1)), (39, (-.1, -.7, ZS - .3)), (43, (-.12, -.8, ZS - .35))]
+        lean += [(31, D(4)), (35, D(-6)), (39, D(16)), (43, D(18))]
+        chest += [(31, (D(-6), D(2), D(12))), (35, (D(-12), D(3), D(20))), (39, (D(12), D(-3), D(-18))), (43, (D(14), D(-3), D(-22)))]
+        hand += [(31, (-2.4, -1.4, 3.6)), (39, (-2.8, -.6, 3.8)), (43, (-3.0, -.5, 3.8))]
+        twist += [(31, D(10)), (35, D(28)), (39, D(-18)), (43, D(-22))]
+    last = rel[-1]
+    hips += [(last + 14, (.0, -.4, ZS - .2)), (n - 8, (.03, -.05, ZS - .1)), (n, (.03, 0, ZS))]
+    lean += [(last + 14, D(6)), (n, 0)]
+    chest += [(last + 14, (D(3), 0, D(4))), (n, (D(.8), D(.4), 0))]
+    hand += [(last + 16, (-2.4, -1.2, 3.4)), (n, (-2.6, .2, 3.8))]
+    twist += [(last + 14, D(4)), (n, 0)]
+    c['hips'], c['lean'], c['chest'], c['twist'] = Curve(hips), Curve(lean), Curve(chest), Curve(twist)
+    c['handR'] = Curve(hand)
+    c['worldR'] = Curve([(0, 0), (8, 1), (rel[0] + 10, 1), (rel[0] + 24, 0), (n, 0)])
+    c['poleR'] = Curve([(0, (-1, .7, -.1)), (6, (-1, .5, .3)), (18, (-1, -.6, .4)), (24, (-.8, .3, -.4)), (last + 14, (-1, .7, -.1))])
+    c['clavR'] = Curve([(0, (0, 0)), (6, (D(-10), D(14))), (20, (D(16), D(-14))), (24, (D(-2), D(22)))] +
+                       ([(31, (D(-2), D(6))), (39, (D(4), D(-6)))] if twice else []) +
+                       [(last + 14, (0, D(2))), (n, (0, 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (6, (D(10), 0, 0)), (20, (D(-6), 0, D(12))), (24, (D(-4), 0, D(-8))),
+                       (last + 14, (0, 0, 0)), (n, (D(.6), 0, D(-1.5)))])
+    if twice:
+        c['worldL'] = Curve([(0, 0), (8, 1), (49, 1), (62, 0), (n, 0)])
+        c['handL'] = Curve([(0, (3.5, -.5, 3.9)), (8, (.5, -2.4, 2.0)), (12, (.4, -2.3, 2.1)), (20, (1.8, .2, 6.0)), (26, (1.7, 1.0, 7.0)),
+                            (33, (1.6, 1.0, 7.2)), (36, (1.5, .9, 7.1)), (39, (.6, -2.6, 6.2)), (43, (.3, -3.4, 4.2)), (55, (2.6, -1.2, 3.6))])
+        c['poleL'] = Curve([(0, (1, .7, -.1)), (8, (1, .5, .3)), (20, (1, -.6, .4)), (39, (.8, .3, -.4)), (55, (1, .7, -.1))])
+        c['clavL'] = Curve([(0, (0, 0)), (8, (D(-10), D(14))), (26, (D(16), D(-14))), (36, (D(16), D(-14))), (39, (D(-2), D(22))),
+                            (55, (0, D(2))), (n, (0, 0))])
+    elif not one:
+        c['worldL'] = Curve([(0, 0), (8, 1), (12, 1), (30, 0), (n, 0)])     # the left hand helps tear the block out
+        c['handL'] = Curve([(0, (3.5, -.5, 3.9)), (8, (.5, -2.4, 2.0)), (12, (.4, -2.3, 2.1)), (22, (2.6, -.8, 4.2)), (30, (3.4, -.5, 3.9))])
+        c['swingL'] = Curve([(0, 0), (20, D(10)), (24, D(-12)), (last + 10, D(4)), (n, 0)])
+    else:
+        c['swingL'] = const(0)
+        c['bendL'] = const(.1)
+    c.marks = dict(hit=rel[0], releases=rel)
+    return c
+
+
+def stamp_one():
+    """StampOne: the stamp with the left arm lost: only the right arm goes out for balance, the stump stays still."""
+    c = stamp()
+    c.name = 'StampOne'
+    c['swingL'], c['bendL'] = const(0), const(.1)
+    c['clavL'] = Curve([(0, (0, 0)), (29, (D(-4), 0)), (40, (D(-2), 0)), (64, (0, 0))])
+    c['armout'] = Curve([(0, 0), (16, D(20)), (24, D(24)), (29, D(14)), (40, D(12)), (54, D(2)), (64, 0)])
+    return c
+
+
+def caught():
+    """Caught (72 frames): the right fist drives down 0-27 and stops dead at 27 on the Keeper's braced spear (a jolt back
+    up the arm), pushes 27-48, is shoved back 48-55, steps back and recovers 55-72."""
+    n = 72
+    c = Clip('Caught', n)
+    rest_keys(c, 0)
+    left, right = c.feet
+    left.step(8, 10, 20, 22, (1.2, -1.2), D(10), high=.3, roll_off=D(16), arc=.05)
+    left.step(54, 56, 64, 66, (1.15, .2), D(6), high=.3, roll_off=D(16), arc=0)
+    right.step(58, 60, 69, 71, (-1.1, .3), D(-6), high=.25, roll_off=D(14), arc=0)
+    hit = 27
+    c.strike = list(range(hit - 2, hit + 4)) + list(range(47, 56))
+    c.hits = [(hit, 1.0), (48, .6)]
+    c['hips'] = Curve([(0, (.03, 0, ZS)), (12, (-.1, .1, ZS + .05)), (22, (.05, -.6, ZS - .25)), (hit, (.1, -.85, ZS - .35)),
+                       (hit + 3, (.08, -.8, ZS - .3)), (40, (.1, -.95, ZS - .45)), (48, (.1, -1.0, ZS - .5)),
+                       (55, (-.05, -.2, ZS - .2)), (62, (-.05, .2, ZS - .15)), (n, (.03, .15, ZS))])
+    c['lean'] = Curve([(0, 0), (12, D(-6)), (hit, D(22)), (hit + 3, D(17)), (48, D(26)), (55, D(-8)), (64, D(2)), (n, 0)])
+    c['twist'] = Curve([(0, 0), (12, D(-14)), (hit, D(10)), (48, D(12)), (55, D(-6)), (n, 0)])
+    c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (12, (D(-14), D(-2), D(-12))), (hit, (D(18), D(2), D(10))),
+                        (hit + 3, (D(10), D(2), D(8))), (48, (D(22), D(1), D(10))), (55, (D(-12), D(-3), D(-6))),
+                        (64, (D(3), 0, 0)), (n, (D(.8), D(.4), 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (12, (D(-8), 0, 0)), (hit, (D(16), 0, 0)), (48, (D(18), 0, 0)),
+                       (55, (D(-12), 0, 0)), (66, (D(2), 0, 0)), (n, (D(.6), 0, D(-1.5)))])
+    stop = (-.6, -3.3, 2.6)
+    c['worldR'] = Curve([(0, 0), (2, 0), (14, 1), (50, 1), (64, 0), (n, 0)])
+    c['handR'] = Curve([(0, (-3.5, -.5, 3.9)), (12, (-1.7, .5, 8.0)), (16, (-1.6, .3, 8.1), 'i'), (hit, stop, 'h'),
+                        (hit + 2, (stop[0], stop[1] + .05, stop[2] + .25)), (hit + 5, stop), (48, (stop[0], stop[1] + .1, stop[2] - .1)),
+                        (52, (-1.6, -1.6, 6.0)), (58, (-2.6, -.2, 5.0))])
+    c['poleR'] = Curve([(0, (-1, .7, -.1)), (12, (-1, -.6, .3)), (hit, (-1, .4, .2)), (58, (-1, .7, -.1))])
+    c['clavR'] = Curve([(0, (0, 0)), (12, (D(18), D(-6))), (hit, (D(-6), D(18))), (hit + 3, (D(4), D(10))), (48, (D(-8), D(20))),
+                        (55, (D(12), D(-10))), (66, (0, 0)), (n, (0, 0))])
+    c['swingL'] = Curve([(0, 0), (12, D(14)), (hit, D(-8)), (55, D(14)), (66, D(-3)), (n, 0)])
+    c['armout'] = Curve([(0, 0), (50, 0), (59, D(14)), (68, D(3)), (n, 0)])
+    c.marks = dict(hit=hit)
+    return c
+
+
+def stagger():
+    """Stagger (90 frames, his own block came back and hit him): a big recoil back 0-15, two stumbling steps back,
+    arms flailing for balance, a slow recovery to the stance by 90 (he ends about 1.6 m back)."""
+    n = 90
+    c = Clip('Stagger', n)
+    rest_keys(c, 0)
+    left, right = c.feet
+    right.step(10, 13, 26, 29, (-1.25, 1.2), D(-14), high=.35, roll_off=D(18), arc=0)
+    left.step(28, 31, 44, 47, (1.3, 1.75), D(16), high=.35, roll_off=D(18), arc=0)
+    right.step(56, 59, 70, 73, (-1.1, 1.75), D(-6), high=.25, roll_off=D(14), arc=0)
+    c.strike = list(range(0, 16))       # the recoil is the blow coming back
+    c.hits = [(0, 1.0)]
+    c['hips'] = Curve([(0, (.03, 0, ZS)), (6, (.05, .35, ZS - .1)), (15, (-.25, .85, ZS - .35)), (28, (.15, 1.35, ZS - .45)),
+                       (44, (.3, 1.75, ZS - .3)), (58, (-.1, 1.7, ZS - .25)), (74, (.02, 1.62, ZS - .08)), (n, (.03, 1.6, ZS))])
+    c['lean'] = Curve([(0, 0), (6, D(-16)), (15, D(-20)), (28, D(-6)), (44, D(10)), (58, D(4)), (74, D(-1)), (n, 0)])
+    c['roll'] = Curve([(0, D(.8)), (8, D(6)), (22, D(-7)), (40, D(6)), (58, D(-3)), (74, D(1)), (n, D(.8))])
+    c['twist'] = Curve([(0, 0), (8, D(10)), (22, D(-12)), (40, D(8)), (58, D(-3)), (n, 0)])
+    c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (5, (D(-18), D(6), D(10))), (15, (D(-22), D(-4), D(-6))), (28, (D(-6), D(6), D(8))),
+                        (44, (D(12), D(-5), D(-6))), (58, (D(2), D(2), D(2))), (74, (D(-1), 0, 0)), (n, (D(.8), D(.4), 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (6, (D(-16), 0, D(6))), (18, (D(-10), 0, D(-8))), (34, (D(4), 0, D(6))),
+                       (50, (D(8), 0, D(-3))), (70, (0, 0, 0)), (n, (D(.6), 0, D(-1.5)))])
+    c['armout'] = Curve([(0, 0), (6, D(28)), (15, D(36)), (30, D(20)), (44, D(30)), (60, D(8)), (78, D(1)), (n, 0)])
+    for k, sign in (('L', 1), ('R', -1)):
+        c['swing' + k] = Curve([(0, 0), (6, D(30)), (14, D(-18 + 8 * sign)), (24, D(26 * sign)), (36, D(-20 * sign)), (48, D(14)),
+                                (62, D(-6)), (76, D(2)), (n, 0)])
+        c['bend' + k] = Curve([(0, .15), (6, .5), (24, .3), (44, .5), (66, .2), (n, .15)])
+        c['clav' + k] = Curve([(0, (0, 0)), (6, (D(16), D(-10))), (20, (D(6 * sign), D(6))), (40, (D(-6 * sign), D(-4))),
+                               (60, (D(2), 0)), (n, (0, 0))])
+    return c
+
+
+KNEEL_HIPS = (.25, .5, 2.85)         # hips when down on the left knee (Blender: x his left, -y forward)
+KNEEL_FIST = ((1.4, -2.0, 1.45), (-1.45, -2.25, 1.45))     # wrists of the fists on the floor (left, right)
+
+
+def down_pose(c, t, breathe=0.0):
+    """Key the downed pose (left knee on the stone, right foot planted forward, both fists on the floor) at frame t."""
+    x, y, z = KNEEL_HIPS
+    c['kneedownL'].key(t, 1.0)
+    c['hips'].key(t, (x, y, z - .03 * breathe))
+    c['lean'].key(t, D(40))
+    c['roll'].key(t, D(-6))
+    c['twist'].key(t, D(6))
+    c['chest'].key(t, (D(20 + 1.5 * breathe), D(2), D(-4)))
+    c['neck'].key(t, (D(-12), 0, D(-4)))
+    for k, side in (('L', 0), ('R', 1)):
+        c['world' + k].key(t, 1)
+        c['hand' + k].key(t, KNEEL_FIST[side])
+        c['clav' + k].key(t, (D(4 + 2 * breathe), D(10)))
+
+
+def knee_crash():
+    """KneeCrashL: the left shin gives: the left knee crashes to the stone (the foot slides back under it), the right
+    foot stays, both fists come down on the floor by frame 36; a heavy settle to 50."""
+    n = 50
+    c = Clip('KneeCrashL', n)
+    rest_keys(c, 0)
+    left, right = c.feet
+    left.step(2, 4, 16, 18, (1.2, 2.7), D(10), high=.25, roll_off=D(30), roll_on=D(45), arc=0, keep=D(50))    # the shin lies back
+    left.steps[0]['weight'] = 1.0
+    right.step(8, 11, 22, 25, (-1.25, -.9), D(-10), high=.3, roll_off=D(16), arc=0)
+    c.strike = list(range(12, 22)) + list(range(32, 40))
+    c.hits = [(16, 1.0), (36, .8)]
+    c['kneedownL'].key(4, 0).key(16, 1.0)
+    c['hips'].key(6, (.3, .2, ZS - .4)).key(16, (.35, .5, 3.3)).key(20, (.3, .48, 2.45)).key(28, (.25, .45, 2.62))
+    c['lean'].key(6, D(8)).key(16, D(14)).key(26, D(20))
+    c['roll'].key(6, D(8)).key(16, D(-10)).key(26, D(-5))
+    c['chest'].key(8, (D(-6), D(4), 0)).key(18, (D(16), D(-3), D(-2))).key(28, (D(8), D(2), D(-4)))
+    c['neck'].key(8, (D(-10), 0, 0)).key(20, (D(10), 0, 0))
+    for k, sign in (('L', 1), ('R', -1)):
+        c['world' + k].key(10, 0).key(24, 1)
+        c['hand' + k].key(10, (sign * 3.2, -.8, 3.8)).key(24, (KNEEL_FIST[0 if k == 'L' else 1][0], KNEEL_FIST[0 if k == 'L' else 1][1] - .2, 3.0))
+        c['hand' + k].key(36, KNEEL_FIST[0 if k == 'L' else 1], 'h')
+        c['swing' + k].key(10, D(20))
+    down_pose(c, 36)
+    c['hips'].key(36, (KNEEL_HIPS[0], KNEEL_HIPS[1] - .1, KNEEL_HIPS[2] - .15)).key(42, (KNEEL_HIPS[0], KNEEL_HIPS[1] + .02, KNEEL_HIPS[2] + .04))
+    down_pose(c, n)
+    c.marks = dict(hit=36)
+    return c
+
+
+def downed_breath():
+    """DownedBreath: 60 frames in the downed pose, a slow heavy breath; cyclic."""
+    n = 60
+    c = Clip('DownedBreathL', n, cyclic=True)
+    left, right = c.feet
+    left.at, left.yaw, left.roll0 = Vector((1.2, 2.7, 0)), D(10), D(50)
+    right.at, right.yaw = Vector((-1.25, -.9, 0)), D(-10)
+    for o in (-n, 0, n):
+        down_pose(c, o + 0)
+        down_pose(c, o + 28, 1.0)
+    return c
+
+
+def rise():
+    """RiseL: from the downed pose: push up on both fists, get the right (good) leg under, stand crooked over the
+    broken left leg by frame 30."""
+    n = 30
+    c = Clip('RiseL', n)
+    left, right = c.feet
+    left.at, left.yaw, left.roll0 = Vector((1.2, 2.7, 0)), D(10), D(50)
+    right.at, right.yaw = Vector((-1.25, -.9, 0)), D(-10)
+    right.step(4, 6, 14, 16, (-1.15, .05), D(-6), high=.35, roll_off=D(16), arc=0)
+    left.step(14, 17, 26, 28, (1.25, .35), D(10), high=.2, roll_off=D(30), roll_on=D(-2), arc=0)
+    down_pose(c, 0)
+    c['kneedownL'].key(10, 1.0).key(18, 0)
+    c['hips'].key(6, (.15, .3, 2.75)).key(16, (-.2, .2, 3.6)).key(24, (-.35, .15, ZS - .35)).key(n, (-.32, .1, ZS - .3))
+    c['lean'].key(8, D(34)).key(18, D(16)).key(n, D(8))
+    c['roll'].key(10, D(-8)).key(20, D(-10)).key(n, D(-9))
+    c['chest'].key(8, (D(18), D(2), D(-2))).key(18, (D(8), D(-3), D(4))).key(n, (D(4), D(-3), D(3)))
+    c['neck'].key(12, (D(-8), 0, 0)).key(n, (D(-2), 0, 0))
+    for k, sign in (('L', 1), ('R', -1)):
+        c['world' + k].key(8, 1).key(26, 0)
+        c['hand' + k].key(8, KNEEL_FIST[0 if k == 'L' else 1]).key(18, (sign * 2.4, -1.6, 3.0))
+        c['clav' + k].key(8, (D(14), D(8))).key(18, (D(2), 0)).key(n, (D(-2 * sign), 0))
+        c['swing' + k].key(18, D(-8)).key(n, D(2))
+    c.strike = list(range(0, 10))
+    return c
+
+
+def collapse():
+    """Collapse (207 frames, the end): down on the knee and breathing to 114, then he topples forward and to his left
+    (114-159), hits the stone at 159, settles to 180, still to 207."""
+    n = 207
+    c = Clip('Collapse', n)
+    left, right = c.feet
+    left.at, left.yaw, left.roll0 = Vector((1.2, 2.7, 0)), D(10), D(50)
+    right.at, right.yaw = Vector((-1.25, -.9, 0)), D(-10)
+    for t, b in ((0, 0), (28, 1), (56, 0), (84, 1), (114, 0)):
+        down_pose(c, t, b)
+    c['hips'].key(134, (.5, .2, 2.3)).key(150, (1.1, -.4, 1.6), 'i').key(159, (1.5, -.8, 1.25), 'o').key(166, (1.55, -.85, 1.3)).key(180, (1.55, -.85, 1.25))
+    c['lean'].key(134, D(36)).key(150, D(55), 'i').key(159, D(72), 'o').key(166, D(70)).key(180, D(72))
+    c['roll'].key(134, D(8)).key(150, D(24), 'i').key(159, D(42), 'o').key(166, D(39)).key(180, D(41))
+    c['chest'].key(134, (D(16), D(2), 0)).key(150, (D(20), D(4), 0), 'i').key(159, (D(14), D(6), 0), 'o').key(166, (D(18), D(5), 0)).key(180, (D(16), D(5), 0))
+    c['neck'].key(134, (D(-6), 0, 0)).key(159, (D(10), D(-10), D(-20))).key(180, (D(14), D(-12), D(-24)))
+    for k, sign in (('L', 1), ('R', -1)):
+        c['world' + k].key(120, 1).key(140, 0)
+        c['swing' + k].key(140, D(30)).key(159, D(60 if k == 'L' else 20)).key(180, D(62 if k == 'L' else 18))
+        c['bend' + k].key(140, .3).key(159, .6).key(180, .6)
+        c['armout'].key(140, D(10)).key(159, D(30)).key(180, D(32))
+    c.strike = list(range(150, 170))
+    c.hits = [(159, 1.0)]
+    c.marks = dict(hit=159)
+    return c
+
+
+def charge():
+    """Charge: 52 frames of wind-up: he lowers and digs in (0-18), then three running strides (18-52) and a leap from
+    the left foot (lift 60), airborne, both feet land together at frame 86 at the end of the travel (18 m, the game
+    scales it), a landing crouch, 30 frames of recovery to the stance."""
+    n = 116
+    c = Clip('Charge', n)
+    rest_keys(c, 0)
+    left, right = c.feet
+    left.step(16, 19, 29, 31, (1.15, -3.2), D(6), high=.6, roll_off=D(30), arc=.05)
+    right.step(28, 31, 41, 43, (-1.15, -7.4), D(-6), high=.7, roll_off=D(32), arc=.05)
+    left.step(40, 43, 52, 54, (1.15, -11.6), D(6), high=.7, roll_off=D(32), arc=.05)
+    right.step(50, 54, 86, 89, (-1.15, -17.85), D(-6), high=1.6, roll_off=D(36), roll_on=D(-6), arc=0)
+    left.step(58, 62, 86, 89, (1.15, -17.85), D(6), high=1.5, roll_off=D(40), roll_on=D(-6), arc=0)
+    right.steps[-1]['weight'] = left.steps[-1]['weight'] = 1.0
+    hit = 86
+    c.strike = list(range(hit - 3, hit + 9))
+    c.hits = [(hit, .6)]
+    c['hips'] = Curve([(0, (.03, 0, ZS)), (10, (-.15, .25, ZS - .45)), (18, (-.2, .1, ZS - .5)), (30, (.15, -2.2, ZS - .45)),
+                       (42, (-.15, -6.0, ZS - .35)), (54, (.1, -10.4, ZS - .3)), (62, (.05, -12.5, ZS + .2)),
+                       (72, (0, -14.9, ZS + 1.1)), (80, (0, -16.6, ZS + .5)), (hit, (0, -17.5, ZS - .5)), (hit + 5, (0, -17.65, ZS - 1.05)),
+                       (hit + 12, (0, -17.7, ZS - .8)), (104, (0, -17.7, ZS - .15)), (n, (0, -17.7, ZS))])
+    c['lean'] = Curve([(0, 0), (10, D(14)), (18, D(18)), (30, D(20)), (54, D(22)), (62, D(10)), (74, D(4)), (hit, D(16)),
+                       (hit + 5, D(26)), (104, D(6)), (n, 0)])
+    c['roll'] = Curve([(0, D(.8)), (30, D(-4)), (42, D(4)), (54, D(-4)), (70, 0), (hit + 6, D(1)), (n, D(.8))])
+    c['twist'] = Curve([(0, 0), (30, D(8)), (42, D(-8)), (54, D(8)), (70, 0), (n, 0)])
+    c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (18, (D(12), 0, 0)), (30, (D(10), D(-2), D(-10))), (42, (D(10), D(2), D(10))),
+                        (54, (D(10), D(-2), D(-10))), (64, (D(-6), 0, 0)), (hit, (D(10), 0, 0)), (hit + 5, (D(18), 0, 0)),
+                        (104, (D(3), 0, 0)), (n, (D(.8), D(.4), 0))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (18, (D(-14), 0, 0)), (60, (D(-12), 0, 0)), (hit + 4, (D(4), 0, 0)),
+                       (104, (0, 0, 0)), (n, (D(.6), 0, D(-1.5)))])
+    c['swingL'] = Curve([(0, 0), (18, D(-10)), (30, D(-30)), (42, D(30)), (54, D(-28)), (66, D(40)), (hit, D(20)),
+                         (hit + 6, D(28)), (104, D(2)), (n, 0)])
+    c['swingR'] = Curve([(0, 0), (18, D(-10)), (30, D(30)), (42, D(-30)), (54, D(28)), (66, D(40)), (hit, D(20)),
+                         (hit + 6, D(28)), (104, D(2)), (n, 0)])
+    c['armout'] = Curve([(0, 0), (18, D(6)), (60, D(10)), (72, D(26)), (hit, D(18)), (hit + 6, D(22)), (104, D(3)), (n, 0)])
+    for k in ('L', 'R'):
+        c['bend' + k] = Curve([(0, .15), (30, .45), (60, .4), (hit, .3), (104, .15)])
+    c.marks = dict(hit=hit, travel=17.7)
+    return c
+
+
+LIMP = 4.2      # metres a limp cycle (66 frames): 1.9 m/s, 0.7 of the walk
+
+
+def limp(cycles=3):
+    """LimpLoopL (left shin broken): one cycle of 66 frames, cut from the middle of three. The broken left foot drags
+    forward along the stone, slowly (frames 4-40, it slides, it does not plant); the good right foot takes a short
+    quick step (44-60) and plants firm. The body hangs over the broken leg, drops hard while the good foot is in the
+    air and the bad leg holds it, and moves on fast over the good leg."""
+    n = 66 * cycles
+    c = Clip('LimpLoopL', n)
+    left, right = c.feet
+    left.at, right.at = Vector((1.1, Y0, 0)), Vector((-1.1, Y0 - LIMP / 2, 0))
+    hips, lean, roll, twist, chest = c['hips'], c['lean'], c['roll'], c['twist'], c['chest']
+    for k in range(cycles + 1):
+        o, d = 66 * k, -LIMP * k
+        if k < cycles:
+            left.step(o + 4, o + 5, o + 40, o + 41, (1.1, Y0 + d - LIMP), D(14), high=.05, roll_off=D(4), roll_on=D(2), arc=.15)
+            right.step(o + 41, o + 44, o + 60, o + 63, (-1.1, Y0 + d - LIMP * 1.5), D(-6), high=.4, roll_off=D(26), arc=.05)
+        for t, f, z in ((0, -1.25, -.25), (20, -1.85, -.18), (40, -2.6, -.12), (46, -3.2, -.3), (52, -3.9, -.5),
+                        (60, -4.95, -.32), (66, -5.45, -.25)):
+            hips.key(o + t, (.28 + (.06 if 44 <= t <= 56 else 0), f + d + 1.25 - 1.25, ZS + z))
+        lean.key(o + 10, D(10)).key(o + 50, D(14))
+        roll.key(o + 10, D(-4)).key(o + 50, D(-8))
+        twist.key(o + 20, D(-6)).key(o + 52, D(5))
+        chest.key(o + 14, (D(6), D(3), D(4))).key(o + 54, (D(9), D(5), D(-5)))
+        c['neck'].key(o + 16, (D(-2), D(-2), D(-3))).key(o + 56, (D(3), D(-3), D(3)))
+        c['swingL'].key(o + 20, D(-10)).key(o + 52, D(16))
+        c['swingR'].key(o + 22, D(14)).key(o + 54, D(-12))
+        c['clavL'].key(o + 14, (D(4), D(-4))).key(o + 54, (D(-6), D(8)))
+        c['clavR'].key(o + 16, (D(-2), D(4))).key(o + 56, (D(2), D(-4)))
+    c.head_follow, c.arm_lag = .12, 6
+    c.drag = 'Left'
+    return c
 
 
 def mirrored(clip, name):
@@ -751,13 +1291,14 @@ def mirrored(clip, name):
     m['neck'] = flip(c['neck'], lambda v: (v[0], -v[1], -v[2]))
     for a, b in (('L', 'R'), ('R', 'L')):
         m['clav' + a] = c['clav' + b]
-        for k in ('swing', 'bend', 'world', 'wrist'):
+        for k in ('swing', 'bend', 'world', 'wrist', 'kneedown'):
             m[k + a] = c[k + b]
         m['hand' + a] = flip(c['hand' + b], lambda v: (-v[0], v[1], v[2]))
         m['pole' + a] = flip(c['pole' + b], lambda v: (-v[0], v[1], v[2]))
     for i in range(2):
         src = clip.feet[1 - i]
         f = Foot((-src.at.x, src.at.y), -src.yaw, 1 if i == 0 else -1)
+        f.roll0 = src.roll0
         for s in src.steps:
             f.steps.append(dict(s, p0=Vector((-s['p0'].x, s['p0'].y, 0)), p1=Vector((-s['p1'].x, s['p1'].y, 0)),
                                 y0=-s['y0'], y1=-s['y1']))
@@ -807,10 +1348,12 @@ def bake(solver, clip, frames):
 def check(solver, clip, poses, infos, frames):
     """Foot slip of planted feet, leg reach, the largest change of speed per frame outside the strike."""
     out = {}
-    slip = 0.0
+    slip, by_foot = 0.0, {}
     for i, side in enumerate(('Left', 'Right')):
         f = solver.foot[side]
         span_start = {}
+        before = slip
+        slip = 0.0
         for j, (t, M) in enumerate(zip(frames, poses)):
             g, yaw, roll, carry = clip.feet[i](t)
             foot = M[P + side + 'Foot']
@@ -828,7 +1371,10 @@ def check(solver, clip, poses, infos, frames):
                     slip = max(slip, d)
                 else:
                     span_start.pop(nm, None)
+        by_foot[side] = round(slip * 100, 2)
+        slip = max(slip, before)
     out['slip_cm'] = round(slip * 100, 2)
+    out['slip_cm_by_foot'] = by_foot
     out['leg_reach_max'] = round(max(max(x['Left']['reach'], x['Right']['reach']) for x in infos), 3)
     out['arm_reach_max'] = round(max(max(x['LeftArm'], x['RightArm']) for x in infos), 3)
     out['drop_max'] = round(max(x['drop'] for x in infos), 3)
@@ -1121,6 +1667,22 @@ def main():
         ('Turn45R', mirrored(t45, 'Turn45R'), list(range(0, t45.length + 1))),
         ('Smash', sm, list(range(0, sm.length + 1))),
     ]
+    for make in (fist, sweep, stamp, backhand, throw, lambda: throw(twice=True), caught, stagger,
+                 lambda: flinch('L'), lambda: flinch('R'), stamp_one, lambda: throw(one=True)):
+        b = make()
+        takes.append((b.name, b, list(range(0, b.length + 1))))
+    for make in (knee_crash, downed_breath, rise):
+        b = make()
+        takes.append((b.name, b, list(range(0, b.length + 1))))
+        r = mirrored(b, b.name[:-1] + 'R')
+        takes.append((r.name, r, list(range(0, b.length + 1))))
+    lp = limp()
+    takes.append(('LimpLoopL', lp, list(range(66, 133))))
+    lr = mirrored(lp, 'LimpLoopR')
+    takes.append(('LimpLoopR', lr, list(range(66, 133))))
+    for make in (collapse, charge):
+        b = make()
+        takes.append((b.name, b, list(range(0, b.length + 1))))
     if MODE == 'debug':
         name, clip, frames = next(t for t in takes if t[0] == ARGS[3])
         poses, infos = bake(solver, clip, frames)
@@ -1133,7 +1695,7 @@ def main():
             print(f"FIST {t:4d} L {fl[0].x:5.2f} {fl[0].y:5.2f} {fl[0].z:5.2f} low {fl[1]:5.2f} R {fr[0].x:5.2f} {fr[0].y:5.2f} {fr[0].z:5.2f} low {fr[1]:5.2f}")
             print(f"DBG {t:4d} hips {hp.x:6.2f} {hp.y:6.2f} {hp.z:5.2f} legs {info['Left']['reach']:.3f} {info['Right']['reach']:.3f} "
                   f"arms {info['LeftArm']:.2f} {info['RightArm']:.2f} shL {sh.x:5.2f} {sh.y:5.2f} {sh.z:5.2f} "
-                  f"handL {hd.x:5.2f} {hd.y:5.2f} {hd.z:5.2f} handR {hr.z:5.2f} drop {info['drop']:.3f}")
+                  f"handL {hd.x:5.2f} {hd.y:5.2f} {hd.z:5.2f} handR {hr.z:5.2f} drop {info['drop']:.3f} R {hr.x:5.2f} {hr.y:5.2f} kneeLz {M[P + 'LeftLeg'].translation.z:5.2f} kneeRz {M[P + 'RightLeg'].translation.z:5.2f}")
         return
     baked = {}
     for name, clip, frames in takes:
@@ -1141,7 +1703,7 @@ def main():
         baked[name] = poses
         report[name] = dict(frames=len(frames) - 1, seconds=round((len(frames) - 1) / FPS, 2),
                             **check(solver, clip, poses, infos, frames))
-        if name == 'WalkLoop':
+        if name in ('WalkLoop', 'LimpLoopL', 'LimpLoopR'):
             a, b = poses[0], poses[-1]
             off = b[P + 'Hips'].translation - a[P + 'Hips'].translation
             worst = max(((a[n].translation + off) - b[n].translation).length for n in a)
@@ -1167,28 +1729,29 @@ def main():
                                                                  for n in a if 'Hand' not in n or n.endswith('Hand')) * 100, 1)
             diffs = sorted(((((a[n].translation + off) - b[n].translation).length, n) for n in a if not any(k in n for k in ('HandThumb', 'HandIndex', 'HandMiddle', 'HandRing', 'HandPinky', 'Toe', 'HeadTop'))), reverse=True)[:8]
             print('STOPR', [(round(d * 100, 1), n[10:]) for d, n in diffs])
-        if name == 'Smash':
+        if getattr(clip, 'marks', None) and 'hit' in clip.marks and name.startswith(('Smash', 'Fist', 'Sweep', 'Stamp', 'Backhand', 'Throw', 'Charge', 'Caught')):
             hit = clip.marks['hit']
             M = poses[hit]
             mid = (poses[0][P + 'LeftFoot'].translation + poses[0][P + 'RightFoot'].translation) / 2
             root = Vector((mid.x, mid.y, 0))
+            game = lambda v: [round(v.x, 3), round(v.z, 3), round(-v.y, 3)]     # x his left, y up, z forward
             imp = {}
             for side in ('Left', 'Right'):
                 centre, low = solver.fist_at(M, side)
-                c_ = centre - root
-                # glTF/game axes: x the giant's left, y up, z forward (Blender -Y)
-                imp[side] = dict(centre_blender=[round(v, 3) for v in c_], centre_game=[round(c_.x, 3), round(c_.z, 3), round(-c_.y, 3)],
-                                 lowest_m=round(low, 3))
-            pelvis = M[P + 'Hips'].translation
-            report[name]['impact'] = dict(frame=hit, seconds=round(hit / FPS, 3), fists=imp,
-                                          pelvis_to_fists_m=round((Vector(((imp['Left']['centre_blender'][0] + imp['Right']['centre_blender'][0]) / 2,
-                                                                          (imp['Left']['centre_blender'][1] + imp['Right']['centre_blender'][1]) / 2, 0))
-                                                                  - Vector((pelvis.x - root.x, pelvis.y - root.y, 0))).length, 2))
-            lows = [min(solver.fist_at(poses[t], s_)[1] for s_ in ('Left', 'Right')) for t in range(hit + 12, clip.marks['free'] - 3)]
-            report[name]['stuck'] = dict(frames=[hit + 12, clip.marks['free'] - 3], fist_lowest_m=round(min(lows), 3),
-                                         fist_sunk_m=round(-sum(lows) / len(lows), 3),
-                                         arm_stretch_max=round(max(max(infos[t]['LeftArm'], infos[t]['RightArm'])
-                                                                   for t in range(hit + 12, clip.marks['free'] - 3)), 3))
+                imp['fist' + side] = dict(centre=game(centre - root), lowest_m=round(low, 3))
+            for side in ('Left', 'Right'):
+                imp['foot' + side] = game(M[P + side + 'Foot'].translation - root)
+            pelvis = M[P + 'Hips'].translation - root
+            imp['pelvis'] = game(pelvis)
+            report[name]['impact'] = dict(frame=hit, seconds=round(hit / FPS, 3), **imp)
+            if name == 'Smash':
+                lows = [min(solver.fist_at(poses[t], s_)[1] for s_ in ('Left', 'Right')) for t in range(hit + 12, clip.marks['free'] - 3)]
+                report[name]['stuck'] = dict(frames=[hit + 12, clip.marks['free'] - 3], fist_lowest_m=round(min(lows), 3),
+                                             fist_sunk_m=round(-sum(lows) / len(lows), 3),
+                                             arm_stretch_max=round(max(max(infos[t]['LeftArm'], infos[t]['RightArm'])
+                                                                       for t in range(hit + 12, clip.marks['free'] - 3)), 3))
+                end = poses[-1][P + 'Hips'].translation - root
+                report[name]['end_root_travel_game'] = game(Vector((end.x, end.y, 0)))
         print('CHECK', name, json.dumps(report[name]))
 
     def feet_mid(M):
@@ -1196,6 +1759,8 @@ def main():
         return Vector((m.x, m.y, 0))
     # Each clip starts with the middle of its feet at the origin (the idle stays where the stance stands).
     for name, poses in baked.items():
+        if name in DRAFTS:      # reported and filmed, not shipped yet
+            continue
         mid = feet_mid(poses[0]) if name != 'IdleBreath' else Vector()
         key_poses(body, name, [(M, Matrix.Translation((-mid.x, -mid.y, 0))) for M in poses])
     rig.animation_data.action = None
@@ -1203,12 +1768,9 @@ def main():
     export_colossus(rig, OUT / 'guardian-colossus-anim.glb')
     # The takes to film: WalkLoop three times, the Smash, then each other clip on its own (rows only).
     seq, marks = [], {}
-    marks['walk'] = 0
-    for k, name in enumerate(('WalkLoop', 'WalkLook', 'WalkLoop')):
-        seq += [(M, Matrix.Translation((0, -2 * L * k, 0))) for M in baked[name][:-1]]
-    marks['smash'] = len(seq)
+    marks['smash'] = 0
     seq += [(M, Matrix()) for M in baked['Smash']]
-    for name in ('IdleBreath', 'WalkStart', 'WalkStop', 'WalkStopR', 'Turn90L', 'Turn90R', 'Turn45L', 'Turn45R'):
+    for name in [b for b in BLOWS if b in baked]:
         marks[name] = len(seq)
         seq += [(M, Matrix()) for M in baked[name]]
     marks['end'] = len(seq)
@@ -1233,7 +1795,7 @@ def stage(rig):
             break
         except TypeError:
             pass
-    scene.eevee.taa_render_samples = 24
+    scene.eevee.taa_render_samples = 14
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
     scene.render.fps = FPS
     scene.view_settings.view_transform = 'AgX'
@@ -1347,7 +1909,7 @@ def place_camera(cam, seq, marks, f, view):
         ys = [(seq[min(max(a, j), b - 1)][1] @ seq[min(max(a, j), b - 1)][0][hips]).translation.y for j in range(f - 24, f + 25)]
         y = sum(ys) / len(ys) - .8
     else:
-        y = -1.0 if name == 'smash' else 0.0
+        y = -2.6 if name == 'smash' else -.6
     if view == 'side':
         cam.location = (19.0, y, 2.1)
         aim = Vector((0, y - .2, 4.3))
@@ -1357,26 +1919,31 @@ def place_camera(cam, seq, marks, f, view):
     cam.rotation_euler = (aim - cam.location).to_track_quat('-Z', 'Y').to_euler()
 
 
+DRAFTS = set()     # clips filmed and reported but kept out of the file
+BLOWS = ['Fist', 'Sweep', 'Stamp', 'Backhand', 'Throw', 'ThrowTwice', 'Charge', 'Caught', 'Stagger', 'FlinchL', 'FlinchR',
+         'KneeCrashL', 'KneeCrashR', 'DownedBreath', 'RiseL', 'RiseR', 'LimpLoopL', 'LimpLoopR', 'Collapse', 'StampOne', 'ThrowOne']
+
+
 def shoot(rig, seq, marks):
-    """v3 films: the Smash from the side and 3/4 front, WalkLoop-WalkLook-WalkLoop from 3/4 front, a low frontal still
-    at the Smash's impact, and rows of the Smash, the loop, the new turns and WalkStopR."""
+    """v4 films: the Smash from the side and a low frontal still at its impact; every blow in sequence from the side and
+    3/4 front; a row of each."""
     scene = bpy.context.scene
     cam = stage(rig)
     scene.render.image_settings.file_format = 'PNG'
     root = OUT / 'frames'
     for view in ('side', '34', 'front'):
         (root / view).mkdir(parents=True, exist_ok=True)
-    s = marks['smash']
-    hit = s + 54
-    rows = {'Smash': ('side', [s + k for k in (8, 28, 46, 52, 54, 57, 66, 92, 98, 109, 118, 150)]),
-            'WalkLoop': ('34', [round(i * 65 / 9) for i in range(10)])}
-    for name in ('Turn90L', 'Turn45L', 'WalkStopR'):
+    hit = marks['smash'] + 54
+    names = [n for n in BLOWS if n in marks]
+    first = marks[names[0]] if names else marks['end']
+    rows = {'Smash': ('side', [marks['smash'] + k for k in (10, 30, 40, 46, 50, 54, 57, 70, 104, 114, 124, 160)])}
+    for name in names:
         a, b = marks[name], segment(marks, marks[name])[2]
         rows[name] = ('side', [a + round(i * (b - 1 - a) / 9) for i in range(10)])
     jobs = {(f, v) for v, pick in rows.values() for f in pick} | {(hit, 'front')}
     if MODE == 'render':
-        jobs |= {(f, v) for f in range(s, marks['IdleBreath']) for v in ('side', '34')}
-        jobs |= {(f, '34') for f in range(0, s)}
+        jobs |= {(f, 'side') for f in range(marks['smash'], first)}
+        jobs |= {(f, v) for f in range(first, marks['end']) for v in ('side', '34')}
     if MODE == 'quick':
         scene.render.resolution_percentage = 50
         scene.eevee.taa_render_samples = 8
@@ -1389,34 +1956,40 @@ def shoot(rig, seq, marks):
         except FileExistsError:
             print('WAITING gpu.lock', flush=True)
             time.sleep(20)
-    (lock / 'owner').write_text('guardian-motion v3 playblast (claude)')
+    (lock / 'owner').write_text('guardian-motion v4 playblast (claude)')
     try:
         for f, view in sorted(jobs):
             scene.frame_set(f)
             if view == 'front':     # low, in front of him, a little to his left: the fists under the chest
-                cam.location = (2.2, -13.5, 1.0)
-                cam.rotation_euler = (Vector((.1, -2.6, 2.6)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+                cam.location = (2.4, -15.5, 1.0)
+                cam.rotation_euler = (Vector((.1, -4.6, 2.6)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
             else:
                 place_camera(cam, seq, marks, f, view)
             scene.render.filepath = str(root / view / f'{f:04d}.png')
             bpy.ops.render.render(write_still=True)
     finally:
-        (lock / 'owner').unlink()
-        lock.rmdir()
+        (lock / 'owner').unlink(missing_ok=True)
+        try:
+            lock.rmdir()
+        except OSError:
+            pass
     ff = 'ffmpeg -y -loglevel error'
     dest = MOTION if MODE != 'quick' else OUT
     if MODE == 'render':
-        for take, a, b, views in (('walk', 0, s, ('34',)), ('smash', s, marks['IdleBreath'], ('side', '34'))):
+        films = [('smash', marks['smash'], first, ('side',))]
+        if names:
+            films.append(('blows', first, marks['end'], ('side', '34')))
+        for take, a, b, views in films:
             for view in views:
                 subprocess.run(f'{ff} -framerate 30 -start_number {a} -i "{root / view}/%04d.png" -vf "trim=end_frame={b - a}" '
-                               f'-c:v libx264 -pix_fmt yuv420p -crf 17 "{dest}/v3-{take}-{view}.mp4"', shell=True, check=True)
-    subprocess.run(f'{ff} -i "{root / "front"}/{hit:04d}.png" -q:v 2 "{dest}/v3-smash-impact.jpg"', shell=True, check=True)
+                               f'-c:v libx264 -pix_fmt yuv420p -crf 17 "{dest}/v4-{take}-{view}.mp4"', shell=True, check=True)
+    subprocess.run(f'{ff} -i "{root / "front"}/{hit:04d}.png" -q:v 2 "{dest}/v4-smash-impact.jpg"', shell=True, check=True)
     for n, (view, pick) in rows.items():
         listing = OUT / f'row-{n}.txt'
         listing.write_text(''.join(f"file '{(root / view / f'{f:04d}.png').as_posix()}'\nduration 1\n" for f in pick))
         tile = '6x2' if len(pick) == 12 else '5x2'
         subprocess.run(f'{ff} -f concat -safe 0 -i "{listing}" -vf "scale=512:-1,tile={tile}" -frames:v 1 -q:v 3 '
-                       f'"{dest}/v3-{n}.jpg"', shell=True, check=True)
+                       f'"{dest}/v4-{n}.jpg"', shell=True, check=True)
     print('SHOT', marks, flush=True)
 
 
