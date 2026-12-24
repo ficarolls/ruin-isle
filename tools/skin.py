@@ -1,6 +1,6 @@
 """Paints the old painted face out of a hero's skin texture and puts the new texture into its GLB.
 
-uv run --no-project --with numpy --with opencv-python-headless python -I tools/skin.py <in.glb> <face.npz> <out.glb>
+uv run --no-project --with numpy --with opencv-python-headless python -I tools/skin.py <in.glb> <face.npz> <out.glb> [jpeg quality, 92]
 
 face.npz (tools/faces.py mask) gives, for each texel of the face's skin, where it lies on the face (y, z) and whether
 it lies under a painted eye, brow or mouth that public/faces.glb covers. Those are filled on the face itself, from the
@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 source, face_path, out = sys.argv[1:4]
+quality = int(sys.argv[4]) if len(sys.argv) > 4 else 92
 data = pathlib.Path(source).read_bytes()
 size = struct.unpack('<I', data[12:16])[0]
 gltf = json.loads(data[20:20 + size])
@@ -58,7 +59,7 @@ for by, bz, br, k in blush:
     texel = painted[ty, tx].astype(np.float32)
     rosy = texel * np.array([.90, .92, 1.10])                # BGR: a touch of red, a little less yellow
     painted[ty, tx] = np.clip(texel * (1 - w) + rosy * w, 0, 255).astype(np.uint8)
-ok, jpeg = cv2.imencode('.jpg', painted, [cv2.IMWRITE_JPEG_QUALITY, 92])
+ok, jpeg = cv2.imencode('.jpg', painted, [cv2.IMWRITE_JPEG_QUALITY, quality])
 jpeg = jpeg.tobytes()
 pad = (-len(jpeg)) % 4
 jpeg += b'\0' * pad

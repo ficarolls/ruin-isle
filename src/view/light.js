@@ -92,7 +92,7 @@ vAt = worldPosition.xyz;
  * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
  * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too),
  * skinMask (a GLSL expression, 0 to 1, that takes the place of the skin's hue test: for a skin the test cuts up),
- * retone (false: the skin keeps its own light but is not toned by day or night, its own colours and modelling stay).
+ * retone (false: an old weathered skin: no day toning, and by night an even grey tone that keeps its own values, not the boy's).
  */
 export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, skin = false, skinMask = '', retone = true, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
