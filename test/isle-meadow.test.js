@@ -475,3 +475,19 @@ test('the way back: before the first fire every place one reaches on foot leads 
   for (let i = 1; i < CHASM_STEPS.length; i++) assert.ok(CHASM_STEPS[i].y - CHASM_STEPS[i - 1].y <= 1, 'a jump climbs each');
   for (const s of CHASM_STEPS) assert.equal(land(s.x, s.z), s.y);
 });
+
+test('the chasm can be leapt early (full haste, a jump at the rim, an air dash late in the fall), so its way back matters', async () => {
+  const { GORGE } = await import('../src/levels/isle/meadow/land.js');
+  const floorAt = (x, z) => LEVELS.isle.floor(x, z, 200, null)?.y ?? null;
+  const run = createRun({ level: 'isle', seed: 1 });
+  run.tale.phase = 'isle';
+  Object.assign(run.hero, { x: -5, z: -86, px: -5, pz: -86, y: floorAt(-5, -86), py: floorAt(-5, -86), vy: 0, air: 0, fx: 0, fz: -1 });
+  let jumped = -1;
+  for (let t = 0; t < 240; t++) {
+    const h = run.hero, jump = jumped < 0 && !h.air && floorAt(h.x, h.z - .6) === null;
+    if (jump) jumped = t;
+    step(run, { x: 0, z: -1, run: true, jump, jumpHeld: jumped >= 0, dash: jumped >= 0 && t === jumped + 28 });
+    if (jumped >= 0 && t > jumped + 3 && !run.hero.air) break;
+  }
+  assert.ok(run.hero.z < GORGE.chasm.z0 && run.hero.state !== 'fallen', `landed at ${run.hero.z.toFixed(1)}`);
+});
