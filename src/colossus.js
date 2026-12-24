@@ -21,7 +21,7 @@ export const newColossus = () => ({ move: 'fist', next: null, last: null, picks:
 // The forearms move to the ground in a stuck smash, the torso comes down in a knee crash.
 export const PIECE_NAMES = ['head', 'chest', 'belly', 'hips', 'mantle_back', 'mantle_l', 'mantle_r', 'arm_l', 'forearm_l', 'hand_l',
   'arm_r', 'forearm_r', 'hand_r', 'robe_front_l', 'robe_side_l', 'robe_back_l', 'robe_front_r', 'robe_side_r', 'robe_back_r',
-  'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r'];
+  'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r', 'mantle_out_l', 'mantle_out_r'];
 export const PARTS = {
   shin_l: { pieces: [20], at: [1, 1.1, .35], r: .9, hp: 52 },
   shin_r: { pieces: [23], at: [-1, 1.1, .35], r: .9, hp: 52 },
@@ -31,8 +31,8 @@ export const PARTS = {
   mantle_lower_r: { pieces: [18], at: [-1, 2.1, -.95], r: 1.0, hp: 40 },
   forearm_l: { pieces: [8], at: [2.05, 3.8, .4], r: 1.1, hp: 45 },
   forearm_r: { pieces: [11], at: [-2.05, 3.8, .4], r: 1.1, hp: 45 },
-  shoulder_l: { pieces: [5], at: [1.65, 6.65, .4], r: 1.1, hp: 50 },
-  shoulder_r: { pieces: [6], at: [-1.65, 6.65, .4], r: 1.1, hp: 50 },
+  shoulder_l: { pieces: [5, 25], at: [1.65, 6.65, .4], r: 1.1, hp: 50 },
+  shoulder_r: { pieces: [6, 26], at: [-1.65, 6.65, .4], r: 1.1, hp: 50 },
   mantle_back: { pieces: [4], at: [0, 5.8, -1.15], r: 1.15, hp: 50 },
   chest: { pieces: [1], at: [0, 5.8, 1], r: 1.1, hp: 55 },
   head: { pieces: [0], at: [0, 7.8, .5], r: .9, hp: 50 }
@@ -487,7 +487,7 @@ export function remember(run, e) {
 export const END = { strike: 60, slowUntil: 72, gold: 108, look: 180, out: 192, fall: 228, fallUntil: 318, dust: 324, head: 334, total: 414 };
 export const SLOW_PACE = .4;
 // Light travels first; small stones drop before the weight-bearing hips and feet.
-const FALL = [[0, [0, 5, 6]], [19, [4, 7, 10, 8, 11, 9, 12]], [41, [1, 2]],
+const FALL = [[0, [0, 5, 6, 25, 26]], [19, [4, 7, 10, 8, 11, 9, 12]], [41, [1, 2]],
   [61, [13, 14, 15, 16, 17, 18]], [75, [19, 22, 20, 23]], [90, [3, 21, 24]]].map(([t, pieces]) => [END.fall + t, pieces]);
 const piecePart = Object.fromEntries(Object.entries(PARTS).flatMap(([name, part]) => part.pieces.map(id => [id, name])));
 const endPoints = { 2: [0, 2.1, .6], 3: [0, 1.45, -.2], 7: [1.6, 2.4, .8], 9: [1.4, .7, 2.9],

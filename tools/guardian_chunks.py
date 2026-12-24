@@ -5,34 +5,44 @@ OUT: one glb (no skin, no textures, no animation) under one root node `guardian_
   holds the mesh (named like the chunk) with one material `guardian_stone` (no images: the game puts the colossus maps
   it already loads on it). The child exists because Meshopt's quantization writes its own scale and offset on the node
   that holds a mesh: the chunk node's matrix stays exactly the bone's.
-- each chunk node's matrix is its bone's REST world matrix in the guardian file (rig scale .9 included), and its points
-  are in that bone's space (the skin's inverse bind matrix times the body's points). So `chunk.matrix = bone.matrixWorld`
-  puts the chunk exactly where its piece is drawn in any pose; then throw it.
+- each chunk node's matrix is its bone's REST world matrix in the guardian file (rig scale included), and its points
+  are in that bone's space (the skin's inverse bind matrix times the body's points; with KHR_mesh_quantization the
+  dequantization sits in the inverse bind matrices, so this still holds). `chunk.matrix = bone.matrixWorld` puts the
+  chunk exactly where its piece is drawn in any pose; then throw it.
+- 27 pieces (_PIECE order of the motion body): the 25 old ones, then mantle_out_l (25, the outer left shoulder plate on
+  LeftArm) and mantle_out_r (26, on RightArm), group "break", 2 chunks each. Their open rims (where the motion lane split
+  each mantle plate in two overlapping parts) are closed with dark cut caps before cutting.
 - extras: {piece, piece_index, bone (glTF joint name, e.g. mixamorig:LeftLeg), chunk (n), chunks (count in the piece),
   group ("break": a breakable plate, shown off in the fight; "end": only for the end scene), centre (chunk centroid,
   bone space), outward (unit vector, bone space: from the piece's centroid to the chunk's, pushed away from the bone
   line; throw it this way), volume (bone-space units^3), triangles}.
-- attributes: POSITION, NORMAL, TEXCOORD_0, COLOR_0 (vec4, the body's contract): outer faces keep the body's UVs, normals
-  and colours; inner (cut) faces are rough, flat-shaded, R .35 dark stone, G .12, B 0, with a thin lip B 1 along the
-  edge where they meet the outer skin; their UVs point at the body's own flat cap texel. A = piece index / 32.
+- attributes: POSITION, NORMAL, TEXCOORD_0, COLOR_0 (vec4): outer faces keep the body's UVs and colours (RGB of the
+  body's nearest point); inner (cut) faces are rough dark stone, R .35, G .12, B 0, with a thin lip B 1 along the edge
+  where they meet the outer skin; their UVs point at the body's own flat cap texel. A = piece index / 32.
+  Normals are split like carved stone, not smoothed: around each point faces share a normal only within a smoothing
+  group (skin facets meeting under SHARP degrees, cut facets under INNER_SHARP), never across the skin/cut seam.
 The head is cut first above the brow: its crown chunks are group "break", the face below is one "end" chunk.
 
 HOW: Blender 5.1 has no Cell Fracture (no add-on in 5.1), so: the piece is voxel-remeshed (VOXEL; the source pieces
 cross themselves and overlap their joint balls, which no boolean reads), thinned back to PRE of its triangles, its
 colours, normals and UVs carried over from the nearest point of the body; then cut by jagged closed half-space cutters
-(a noisy grid, its skirt and floor) with Manifold booleans (Exact if that fails), the largest chunk again until the
-count is met; touching fragments stay one chunk, under SLIVER of the piece they join their nearest chunk. Each chunk is
-thinned by the first of RATIOS that meets TRI_GOAL, its seam simplified, the lip inset; a step that would open the
-chunk is skipped. Every chunk is checked closed and manifold (the build prints any that is not).
-The build takes about 5 minutes; it writes guardian-chunks-raw.json beside the glb (every chunk's extras and checks).
+(a noisy grid, cells CUT_SCALE larger than the first build, its skirt and floor) with Manifold booleans (Exact if that
+fails), the largest chunk again until the count is met; touching fragments stay one chunk, under SLIVER of the piece
+they join their nearest chunk. Each chunk is thinned by the first of RATIOS whose estimated packed size meets SIZE_GOAL,
+its seam simplified, the lip inset; a step that would open the chunk is skipped. Every chunk is checked closed and
+manifold (the build prints any that is not). The build takes 6-8 minutes; it writes guardian-chunks-raw.json beside
+the glb (every chunk's extras and checks).
 
-Rebuild (absolute folders; source = .local/guardian/guardian-colossus-16k.glb, the same body as public/guardian.glb):
-  W=C:/Users/ficac/.t3/worktrees/ruin-isle/game-vigil-duels-fd4e51afe527e4eb
-  "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P $W/tools/guardian_chunks.py -- build $W/.local/guardian/guardian-colossus-16k.glb $W/.local/guardian/chunks/guardian-chunks-raw.glb
-  npx -y @gltf-transform/cli@4.5.1 meshopt --level high $W/.local/guardian/chunks/guardian-chunks-raw.glb $W/public/guardian-chunks.glb
-  "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P $W/tools/guardian_chunks.py -- sheet $W/.local/guardian/chunks/guardian-chunks-raw.glb $W/.local/guardian/guardian-colossus-16k.glb $W/.local/guardian/chunks
-The sheet (chunks-sheet.png, 1280x720): left the body whole from its chunks, front; middle and right exploded (each
-chunk pushed along `outward`), front three-quarter and back three-quarter.
+Rebuild (absolute folders). --source defaults to public/guardian-body.glb when it exists, else public/guardian.glb; a
+Meshopt-packed source is decoded first (gltf-transform copy, `<out>-source.glb`). The 2026-12-24 cut used
+.local/guardian/guardian-motion-50c564.glb (the motion lane's body at 50c56425):
+  W=C:/Users/ficac/.t3/worktrees/ruin-isle/game-vigil-duels-fd4e51afe527e4eb; B="C:/Program Files/Blender Foundation/Blender 5.1/blender.exe"
+  $B -b --factory-startup --python-exit-code 1 -P $W/tools/guardian_chunks.py -- build $W/.local/guardian/chunks2/guardian-chunks-raw.glb --source $W/.local/guardian/guardian-motion-50c564.glb
+  npx -y @gltf-transform/cli@4.5.1 meshopt --level high $W/.local/guardian/chunks2/guardian-chunks-raw.glb $W/public/guardian-chunks.glb
+  $B -b --factory-startup --python-exit-code 1 -P $W/tools/guardian_chunks.py -- sheet $W/.local/guardian/chunks2/guardian-chunks-raw.glb $W/.local/guardian/chunks2/guardian-chunks-raw-source.glb $W/.local/guardian/chunks2 $W/.local/guardian/guardian-colossus-16k.glb
+  (sheet: chunks, body glb, folder, and a glb holding the colossus maps when the body has none; the UVs are the same)
+The sheet (chunks-sheet.png, 1280x720): the body itself (its glb imported, rest pose), the chunks whole in the same
+shot, then exploded (each chunk pushed along `outward`) front three-quarter and back three-quarter.
 """
 import json
 from collections import Counter
@@ -51,14 +61,16 @@ ARGS = sys.argv[sys.argv.index('--') + 1:]
 T0 = time.time()
 PIECES = ['head', 'chest', 'belly', 'hips', 'mantle_back', 'mantle_l', 'mantle_r', 'arm_l', 'forearm_l', 'hand_l',
           'arm_r', 'forearm_r', 'hand_r', 'robe_front_l', 'robe_side_l', 'robe_back_l', 'robe_front_r', 'robe_side_r',
-          'robe_back_r', 'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r']
+          'robe_back_r', 'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r', 'mantle_out_l', 'mantle_out_r']
 BREAK = {'shin_l', 'shin_r', 'thigh_l', 'thigh_r', 'forearm_l', 'forearm_r', 'mantle_l', 'mantle_r', 'mantle_back',
-         'chest', 'head'}
+         'chest', 'head', 'mantle_out_l', 'mantle_out_r'}
+TWO = {'mantle_out_l', 'mantle_out_r'}     # the outer shoulder plates on the upper arms: two chunks each
 DARK, TINT = .35, .12
 SLIVER = .04          # islands under this share of the piece's volume join a neighbour
 TRI_LIMIT = 25000
-TRI_GOAL = 17000      # what the file aims at: under 350 KB after Meshopt
-INNER_SMOOTH = 50    # degrees: cut facets closer than this share a normal
+SIZE_GOAL = int(__import__('os').environ.get('SIZE_GOAL', 325000))   # bytes the packed file aims under (limit 360 KB)
+CUT_SCALE = float(__import__('os').environ.get('CUT_SCALE', 1.6))     # cutter cells this much larger: fewer cut facets
+SHARP = float(__import__('os').environ.get('SHARP', 40))   # degrees: skin facets further apart than this get a hard edge
 LIP = .035            # width of the glowing lip on a cut face (bone-space units, ~3 cm in the game)
 
 
@@ -135,12 +147,18 @@ def load_body(path):
     get = lambda k: accessor(gltf, binary, at[k])
     pos, nor, uv, col, piece, joints = get('POSITION'), get('NORMAL'), get('TEXCOORD_0'), get('COLOR_0'), \
         get('_PIECE')[:, 0], get('JOINTS_0')[:, 0]
+    if col.shape[1] == 3:                         # the motion body's colours are RGB only
+        col = np.c_[col, np.ones(len(col))]
     idx = accessor(gltf, binary, prim['indices'])[:, 0].astype(np.int64).reshape(-1, 3)
     skin = gltf['skins'][body['skin']]
     ibm = accessor(gltf, binary, skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
     worlds = world_matrices(gltf)
-    err = max(np.abs(worlds[j] @ ibm[k] - np.eye(4)).max() for k, j in enumerate(skin['joints']))
-    say(f'body {len(pos)} points {len(idx)} triangles; bind = rest within {err:.2e}')
+    # bind = rest: every joint's rest world times its inverse bind is the same matrix (identity, or the dequantization
+    # of KHR_mesh_quantization, which gltf-transform puts into the inverse bind matrices of a skinned mesh)
+    prods = [worlds[j] @ ibm[k] for k, j in enumerate(skin['joints'])]
+    err = max(np.abs(p - prods[0]).max() for p in prods)
+    say(f'body {len(pos)} points {len(idx)} triangles; bind = rest within {err:.2e} (scale {np.linalg.norm(prods[0][:3, 0]):.4f})')
+    assert err < 1e-3, 'bind pose is not the rest pose'
     # the flat texel the body's own caps use (corners with B = 1)
     lip = col[:, 2] > .3
     flat_uv = tuple(np.median(uv[lip], axis=0)) if lip.any() else (0.0, 0.0)
@@ -199,12 +217,37 @@ def piece_mesh(name, d):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     edges = [e for e in bm.edges if e.is_boundary]
     if edges:
-        new = bmesh.ops.holes_fill(bm, edges=edges, sides=0)['faces']
+        # every open rim (the motion lane's split shoulder plates are open where the two parts overlap) gets a fan
+        # cap around its middle, wound against the rim's face so the shell closes outward
         inner = bm.faces.layers.int.get('inner')
+        left, new = set(edges), []
+        while left:
+            rim, stack = [], [left.pop()]
+            while stack:
+                e = stack.pop()
+                rim.append(e)
+                for v in e.verts:
+                    for x in v.link_edges:
+                        if x in left:
+                            left.remove(x)
+                            stack.append(x)
+            ends = {v for e in rim for v in e.verts}
+            mid = bm.verts.new(sum((v.co for v in ends), Vector()) / len(ends))
+            for e in rim:
+                l = e.link_loops[0]
+                a, b = l.vert, l.link_loop_next.vert
+                f = bm.faces.new((b, a, mid))
+                f[inner] = 1
+                new.append(f)
+        uvl, col, onl = bm.loops.layers.uv.get('UVMap'), bm.loops.layers.float_color.get('Color'), \
+            bm.loops.layers.float_vector.get('onorm')
         for f in new:
-            f[inner] = 1
-        bmesh.ops.triangulate(bm, faces=new)
-        say(f'  {name}: filled {len(edges)} open edges with {len(new)} faces')
+            f.normal_update()
+            for l in f.loops:          # a cap is cut stone: dark, the body's flat texel
+                l[uvl].uv = FLAT_UV
+                l[col] = (DARK, TINT, 0, 1)
+                l[onl] = f.normal
+        say(f'  {name}: closed {len(edges)} open edges with {len(new)} faces')
     bm.to_mesh(me)
     bm.free()
     return me
@@ -682,7 +725,7 @@ def fracture(name, me, count, rng, flat_uv, head_cut=None, scale=1.0, share=1.0)
 
 # ---------------------------------------------------------------- inner faces: lip and shading
 
-SEAM = .14            # edges of the seam between skin and cut shorter than this are collapsed (fewer lip triangles)
+SEAM = .22            # edges of the seam between skin and cut shorter than this are collapsed (fewer lip triangles)
 
 
 def simplify_seam(bm, inner, passes=6):
@@ -711,6 +754,47 @@ def simplify_seam(bm, inner, passes=6):
 
 def bm_bad(bm):
     return sum(1 for e in bm.edges if not e.is_manifold)
+
+
+INNER_SHARP = 30     # degrees: cut facets further apart than this get a hard edge (the game draws every cut facet flat)
+
+
+def corner_normals(bm, inner):
+    """Split normals like the body's: around each point the faces fall into smoothing groups, joined across an edge
+    only if both are skin (or both cut) and meet at less than SHARP (INNER_SHARP for the cut); never across the seam.
+    A corner's normal is its group's area-weighted face normal. Returns {(face index, point index): normal}."""
+    bm.faces.index_update()
+    bm.verts.index_update()
+    cs, ci = math.cos(math.radians(SHARP)), math.cos(math.radians(INNER_SHARP))
+
+    def smooth(e):
+        if len(e.link_faces) != 2:
+            return False
+        a, b = e.link_faces
+        if (a[inner] == 0) != (b[inner] == 0):
+            return False
+        return a.normal.dot(b.normal) > (cs if a[inner] == 0 else ci)
+    out = {}
+    for v in bm.verts:
+        faces = list(v.link_faces)
+        group = {f: f for f in faces}
+
+        def root(f):
+            while group[f] is not f:
+                f = group[f]
+            return f
+        for e in v.link_edges:
+            if smooth(e):
+                a, b = e.link_faces
+                group[root(a)] = root(b)
+        total = {}
+        for f in faces:
+            r = root(f)
+            total[r] = total.get(r, Vector()) + f.normal * f.calc_area()
+        for l in v.link_loops:
+            n = total[root(l.face)]
+            out[l.face.index, v.index] = n.normalized() if n.length > 1e-12 else l.face.normal.copy()
+    return out
 
 
 def finish(me, piece, ratio=1.0):
@@ -757,31 +841,17 @@ def finish(me, piece, ratio=1.0):
                 seam.update(e.verts)
     P, N, U, C = [], [], [], []
     alpha = piece / 32
-    smooth_n, smooth_c = {}, {}                        # skin: one normal and colour per point
-    for f in bm.faces:
-        if f[inner] == 0:
-            for l in f.loops:
-                smooth_n[l.vert] = smooth_n.get(l.vert, Vector()) + Vector(l[onorm])
-                smooth_c[l.vert] = smooth_c.get(l.vert, Vector((0, 0, 0, 0))) + Vector(l[colour])
-    crease = math.cos(math.radians(INNER_SMOOTH))
+    normals = corner_normals(bm, inner)
     for f in bm.faces:
         kind = f[inner]
         for l in f.loops:
             P.append(l.vert.co[:])
             U.append(l[uvl].uv[:])
+            N.append(normals[f.index, l.vert.index][:])
             if kind == 0:
-                n = smooth_n[l.vert]
-                N.append((n.normalized() if n.length > 1e-6 else f.normal)[:])
-                c = smooth_c[l.vert]
-                c = c / c.w * alpha if c.w > 1e-6 else Vector((1, TINT, 0, alpha))
-                C.append(tuple(c))
+                c = l[colour]
+                C.append((c[0], c[1], c[2], alpha))
             else:
-                # rough stone: smooth across gentle folds of the cut, a hard edge on the sharp ones
-                n = Vector()
-                for g in l.vert.link_faces:
-                    if g[inner] == kind and g.normal.dot(f.normal) > crease:
-                        n += g.normal * g.calc_area()
-                N.append((n.normalized() if n.length > 1e-9 else f.normal)[:])
                 glow = 1.0 if kind == 2 or l.vert in seam else 0.0
                 C.append((DARK, TINT, glow, alpha))
     ntri = len(bm.faces)
@@ -795,6 +865,15 @@ def finish(me, piece, ratio=1.0):
 
 
 # ---------------------------------------------------------------- glb out
+
+def corner_key(g):
+    """Corners that agree within a quarter texel, a degree and a colour step share one point."""
+    return np.c_[np.round(g['pos'], 5), np.round(g['nor'] * 60), np.round(g['uv'] * 4096), np.round(g['col'] * 255)]
+
+
+def corner_points(g):
+    return len(np.unique(corner_key(g), axis=0))
+
 
 def write_glb(path, chunks):
     bin_parts, views, accs, meshes, nodes = [], [], [], [], []
@@ -816,8 +895,7 @@ def write_glb(path, chunks):
 
     for ch in chunks:
         g = ch['geo']
-        # corners that agree within a quarter texel, a degree and a colour step share one point
-        key = np.c_[np.round(g['pos'], 5), np.round(g['nor'] * 60), np.round(g['uv'] * 4096), np.round(g['col'] * 255)]
+        key = corner_key(g)
         uniq, inv = np.unique(key, axis=0, return_inverse=True)
         first = np.zeros(len(uniq), dtype=np.int64)
         first[inv[::-1]] = np.arange(len(inv))[::-1]
@@ -860,6 +938,8 @@ def count_for(name, span):
     """2-4 chunks: the breakable plates 3 (the wide back slabs 4, the head a face and two crown pieces), the rest 2."""
     if name == 'head':
         return 3
+    if name in TWO:
+        return 2
     if name in BREAK:
         return 4 if float(span.max()) > 4.5 else 3
     return 2
@@ -883,14 +963,17 @@ def head_plane(d):
 
 
 RULES_HEAD = .62
+FLAT_UV = (0.0, 0.0)
 
 
 PRE = float(__import__("os").environ.get("PRE", .75))             # the piece is first thinned to this share of its triangles (fewer splits along each cut)
-RATIOS = (1.0, .9, .8, .72, .66, .6, .55, .5, .44, .38)    # then every chunk, the first that meets TRI_GOAL
+RATIOS = (1.0, .9, .8, .72, .66, .6, .55, .5, .44, .38, .34, .3, .27, .24, .21, .18)    # then every chunk, the first that meets SIZE_GOAL
 
 
 def build(src, out, only=None):
+    global FLAT_UV
     pieces, flat_uv, _, _ = load_body(src)
+    FLAT_UV = flat_uv
     say('flat cap texel', flat_uv)
     rng = random.Random(1717)
     cut = []
@@ -904,7 +987,7 @@ def build(src, out, only=None):
         _, _, span = extent(me)
         count = count_for(name, span)
         head = head_plane(d) if name == 'head' else None
-        parts = fracture(name, me, count, rng, flat_uv, head, share=PRE)
+        parts = fracture(name, me, count, rng, flat_uv, head, scale=CUT_SCALE, share=PRE)
         cut.append((name, d, parts, vol, cen))
         say(f'{name:13s} source {d["ntri"]:5d} tris, open edges {bad}, span {span.max():.2f} -> {len(parts)} chunks',
             [round(abs(volume_centre(m)[0]) / abs(vol), 2) for m in parts])
@@ -932,12 +1015,15 @@ def build(src, out, only=None):
                     centre=[round(x, 4) for x in c], outward=[round(x, 4) for x in o], volume=round(abs(v), 5),
                     triangles=g['ntri'])))
         total = sum(c['geo']['ntri'] for c in chunks)
+        points = sum(corner_points(c['geo']) for c in chunks)
+        size = 10.6 * points + 14 * total             # packed bytes, measured on this file's Meshopt output
         kinds = Counter()
         for c in chunks:
             kinds.update(c['geo']['kinds'])
         say('  by kind (0 outer, 1 inner, 2 lip):', dict(kinds))
-        say(f'chunk ratio {ratio}: {len(chunks)} chunks {total} triangles (limit {TRI_LIMIT})')
-        if total <= TRI_GOAL:
+        say(f'chunk ratio {ratio}: {len(chunks)} chunks {total} triangles (limit {TRI_LIMIT}), {points} points, '
+            f'about {size / 1000:.0f} KB packed')
+        if size <= SIZE_GOAL and total <= TRI_LIMIT:
             break
     for c in chunks:
         e = c['extras']
@@ -1000,19 +1086,36 @@ def sheet_material(maps):
     return mat
 
 
-def sheet(chunks_glb, body_glb, folder):
-    """Three panels: whole (front), exploded front three-quarter, exploded back three-quarter."""
+def sheet(chunks_glb, body_glb, folder, maps_glb=None):
+    """Four panels: the body itself (its glb imported, rest pose), the chunks whole in the same shot, exploded front
+    three-quarter, exploded back three-quarter. maps_glb: where the colossus maps are when the body has none."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    gltf, binary = read_glb(body_glb)
+    gltf, binary = read_glb(maps_glb or body_glb)
     maps = {}
     for im in gltf['images']:
         bv = gltf['bufferViews'][im['bufferView']]
         path = f"{folder}/{im['name']}.jpg"
         open(path, 'wb').write(binary[bv.get('byteOffset', 0):bv.get('byteOffset', 0) + bv['byteLength']])
         maps[im['name']] = bpy.data.images.load(path)
-    bpy.ops.import_scene.gltf(filepath=chunks_glb)
+    bpy.ops.import_scene.gltf(filepath=body_glb)
     scene = bpy.context.scene
     mat = sheet_material(maps)
+    body_obs = list(scene.objects)
+    for o in body_obs:
+        if o.type == 'ARMATURE' and o.animation_data:
+            o.animation_data.action = None
+            for pb in o.pose.bones:
+                pb.matrix_basis = Matrix()
+        if o.type == 'MESH':
+            if o.name.startswith('guardian_body') or (o.data and o.data.name.startswith('guardian_body')):
+                o.data.materials.clear()
+                o.data.materials.append(mat)
+            else:
+                o.hide_render = True
+    bpy.ops.import_scene.gltf(filepath=chunks_glb)
+    for o in scene.objects:
+        if o not in body_obs:
+            o.select_set(False)
     obs = [o for o in scene.objects if 'piece' in o.keys()]
     say(len(obs), 'chunk nodes')
     for o in obs:
@@ -1037,7 +1140,7 @@ def sheet(chunks_glb, body_glb, folder):
         bpy.context.view_layer.update()
 
     scene.render.engine = 'BLENDER_EEVEE'
-    scene.render.resolution_x, scene.render.resolution_y = 427, 720
+    scene.render.resolution_x, scene.render.resolution_y = 320, 720
     scene.eevee.taa_render_samples = 48
     for key in ('use_shadows', 'use_raytracing'):
         if hasattr(scene.eevee, key):
@@ -1068,10 +1171,17 @@ def sheet(chunks_glb, body_glb, folder):
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     scene.collection.objects.link(cam)
     scene.camera = cam
-    cam.data.lens = 50
-    shots = [('whole', 0.0, (0, -27, 5.0)), ('front', 1.1, (15, -24, 7.5)), ('back', 1.1, (-15, 24, 7.5))]
+    cam.data.lens = 36
+    shots = [('body', 0.0, (0, -27, 5.0)), ('whole', 0.0, (0, -27, 5.0)), ('front', 1.1, (15, -24, 7.5)),
+             ('back', 1.1, (-15, 24, 7.5))]
     paths = []
     for name, amount, frm in shots:
+        for o in body_obs:
+            if o.type == 'MESH' and o.name.startswith('guardian_body'):
+                o.hide_render = name != 'body'
+        for o in obs:
+            for c in o.children:
+                c.hide_render = name == 'body'
         explode(amount)
         cam.location = frm
         cam.rotation_euler = (Vector((0, 0, 4.7)) - Vector(frm)).to_track_quat('-Z', 'Y').to_euler()
@@ -1094,9 +1204,35 @@ def sheet(chunks_glb, body_glb, folder):
     say('wrote', img.filepath_raw)
 
 
+def default_source():
+    """public/guardian-body.glb (rig and body) when it exists, else public/guardian.glb."""
+    import os
+    pub = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'public')
+    body = os.path.join(pub, 'guardian-body.glb')
+    return body if os.path.exists(body) else os.path.join(pub, 'guardian.glb')
+
+
+def readable(src, out):
+    """A Meshopt-packed source is decoded first (gltf-transform copy) to a file beside the output."""
+    import subprocess
+    gltf, _ = read_glb(src)
+    if 'EXT_meshopt_compression' not in gltf.get('extensionsUsed', []):
+        return src
+    plain = out.replace('.glb', '-source.glb')
+    say('decoding Meshopt source to', plain)
+    subprocess.run(f'npx -y @gltf-transform/cli@4.5.1 copy "{src}" "{plain}"', shell=True, check=True)
+    return plain
+
+
 if __name__ == '__main__':
+    import argparse
     mode = ARGS[0]
     if mode == 'build':
-        build(ARGS[1], ARGS[2], ARGS[3].split(',') if len(ARGS) > 3 else None)
+        ap = argparse.ArgumentParser(prog='guardian_chunks.py -- build')
+        ap.add_argument('out')
+        ap.add_argument('--source', default=default_source())
+        ap.add_argument('--only', default=None, help='comma-separated pieces (a test build)')
+        a = ap.parse_args(ARGS[1:])
+        build(readable(a.source, a.out), a.out, a.only.split(',') if a.only else None)
     elif mode == 'sheet':
-        sheet(ARGS[1], ARGS[2], ARGS[3])
+        sheet(ARGS[1], ARGS[2], ARGS[3], ARGS[4] if len(ARGS) > 4 else None)

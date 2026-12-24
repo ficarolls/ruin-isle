@@ -38,10 +38,10 @@ export const heartbeat = t => {
 const WAKE_HAND = 148;
 const MAP_FADE = .6;
 const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
-const pieceDither = 'if (uHiddenPieces[int(clamp(floor(vStone.a * 32. + .5), 0., 24.))] > .5 && hash1(floor(gl_FragCoord.xy)) > .25) discard;';
+const pieceDither = 'if (uHiddenPieces[int(clamp(floor(vStone.a * 32. + .5), 0., 26.))] > .5 && hash1(floor(gl_FragCoord.xy)) > .25) discard;';
 
 export const guardianLight = {
-  head: 'varying vec3 vGuardianLocal; uniform vec4 uGuardian, uBrow, uStrikeAt; uniform float uGold, uGoldReach, uHiddenPieces[25], uPieceDamage[25], uStruckPiece;\n',
+  head: 'varying vec3 vGuardianLocal; uniform vec4 uGuardian, uBrow, uStrikeAt; uniform float uGold, uGoldReach, uHiddenPieces[27], uPieceDamage[27], uStruckPiece;\n',
   albedo: /* glsl */`
 ${pieceDither}
 diffuseColor.rgb *= mix(.65, 1., smoothstep(.35, 1., vStone.r));
@@ -49,7 +49,7 @@ float alive = smoothstep(uGuardian.z - .3, uGuardian.z + .3, vAt.y);
 glow = vec3(.48, .15, 1.35) * vStone.b * uGuardian.x * alive;
 float gold = uGold * (1. - smoothstep(uGoldReach - .6, uGoldReach + .3, distance(vAt, uBrow.xyz)));
 glow += vec3(1.9, .82, .08) * vStone.b * gold;
-float plateDamage = uPieceDamage[int(clamp(floor(vStone.a * 32. + .5), 0., 24.))];
+float plateDamage = uPieceDamage[int(clamp(floor(vStone.a * 32. + .5), 0., 26.))];
 float seam = sin(dot(vGuardianLocal, vec3(7., 4., 5.)) + sin(vGuardianLocal.y * 10.) * .7);
 float branch = sin(dot(vGuardianLocal, vec3(-5., 6., 3.)) + sin(vGuardianLocal.z * 8.) * .6);
 float fracture = max((1. - smoothstep(.035, .14, abs(seam))) * smoothstep(-.65, -.15, branch),
@@ -100,8 +100,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const noPowerFire = { value: new THREE.Vector4(0, 0, 0, 0) };
   const uniforms = {
     uFire: noPowerFire, uBrow: { value: new THREE.Vector4() }, uGuardian: { value: new THREE.Vector4(0, 0, -100, 0) },
-    uGold: { value: 0 }, uGoldReach: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(25) },
-    uPieceDamage: { value: new Float32Array(25) },
+    uGold: { value: 0 }, uGoldReach: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(27) },
+    uPieceDamage: { value: new Float32Array(27) },
     uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, ...mapUniforms
   };
   const materialCode = { head: guardianLight.head + mapHead, vertex: 'vGuardianLocal = position;',
@@ -453,7 +453,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     shape.setIndex(indices);
     shape.translate(-center.x, -center.y, -center.z);
     for (const box of pieceBounds.values()) box.translate(center.clone().negate());
-    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', head: 'uniform float uHiddenPieces[25];\n',
+    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', head: 'uniform float uHiddenPieces[27];\n',
       uniforms: { uHiddenPiece: uniforms.uHiddenPiece, uHiddenPieces: uniforms.uHiddenPieces, uFire: noPowerFire }, albedo: pieceDither + '\ndiffuseColor.rgb *= .76;' });
     const mesh = new THREE.Mesh(shape, material);
     mesh.userData.pieceBounds = pieceBounds;
@@ -568,7 +568,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     const story = run.story.guardian, broken = new Map(), ending = new Set(), endRecords = new Map();
     const still = [];
     for (const [name, part] of Object.entries(story.parts ?? {})) if (part.stage === 'broken' && part.break) {
-      for (const id of PARTS[name].pieces) broken.set(id, part.break);
+      for (const id of PARTS[name].pieces) if (bounds.has(id)) broken.set(id, part.break);
     }
     if (story.collapse?.coreRemoved && !broken.has(1)) broken.set(1, story.collapse.coreRemoved);
     for (const record of story.collapse?.detached ?? []) {

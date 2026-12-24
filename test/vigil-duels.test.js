@@ -1063,7 +1063,7 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
   arrive(source); await ready;
   view.update(enemy, 0, 0, run);
   const { mesh, entries } = view.chunks;
-  assert.equal(entries.length, 62);
+  assert.equal(entries.length, 66);
   assert.equal(mesh.material.normalMap, maps[0]);
   assert.equal(mesh.material.userData.uniforms.uOcclusion.value, maps[1]);
   assert.deepEqual(mesh.material.normalScale.toArray(), [1, -1]);
@@ -1094,13 +1094,14 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
   story.collapse = { at: run.tick, detached: Array.from({ length: 25 }, (_, id) => ({ id, tick: run.tick, final: true, yaw: 0 })) };
   Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish, stateTick: END.fall });
   view.update(enemy, 0, END.fall, run);
-  assert.ok(entries.every(entry => entry.flight));
+  // This body is the older 25-plate cut: chunks of the outer arm plates (25, 26) have no bone in it and stay out.
+  assert.ok(entries.every(entry => entry.piece_index > 24 ? !entry.flight : entry.flight));
   run.tick += 180; view.update(enemy, 0, END.fall, run);
   assert.ok(entries.every(entry => !entry.moving));
-  const kept = entries.filter(entry => !entry.gone), keeper = story.landing ?? run.hero;
+  const kept = entries.filter(entry => entry.flight && !entry.gone), keeper = story.landing ?? run.hero;
   assert.equal(mesh.geometry.drawRange.count, kept.reduce((sum, entry) => sum + entry.geometry.index.count, 0));
   // What went to gravel lay near the Keeper; what stays lies low but for the end's big pieces.
-  for (const entry of entries) {
+  for (const entry of entries.filter(entry => entry.flight)) {
     const { rest, height, big, face, keep } = entry.flight;
     assert.equal(keep, face ? 1 : rubbleKeep(rest, keeper, height, big), entry.node.name);
     assert.equal(!!entry.gone, keep === 0, entry.node.name);

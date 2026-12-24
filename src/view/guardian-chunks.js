@@ -216,11 +216,14 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
       dirty = false;
       const visible = [];
       for (const entry of entries) {
-        const id = entry.piece_index, bone = bones.get(id).bone;
+        const id = entry.piece_index;
         const face = entry.piece === 'head' && entry.group === 'end';
         const record = face ? endRecords.get(id) : records.get(id);
         const attachedFace = face && !record && records.has(id);
         if (!record && !attachedFace) continue;
+        // A body without this plate (older cut) has no bone for it: skip its chunks.
+        const bone = bones.get(id)?.bone;
+        if (!bone) continue;
         if (attachedFace) {
           visible.push(entry);
           write(entry, bone.matrixWorld);
@@ -242,7 +245,9 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
         const faceFlight = faceEntry?.flight;
         const head = !face && faceFlight ? { x: faceFlight.rest.x, z: faceFlight.rest.z, r: faceFlight.radius + .25 } : null;
         // A Keeper walking into resting rubble pushes it aside: it slides to the nearest clear spot.
-        const to = rubbleRestSpot(spot, radius, keeper, clearOf, head);
+        // Stone that goes wholly to gravel crumbles where it fell.
+        if (flight.keep === 0) { spot.x = rest.x; spot.z = rest.z; }
+        const to = flight.keep === 0 ? spot : rubbleRestSpot(spot, radius, keeper, clearOf, head);
         spot.x = to.x; spot.z = to.z;
         const gap = Math.hypot(spot.x - rest.x, spot.z - rest.z), shifted = gap > 1e-6;
         if (shifted) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE } from '../src/colossus.js';
+import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE, PIECE_NAMES } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { playFight } from '../src/lab/fights.js';
@@ -213,7 +213,7 @@ test('the finish from every fighting state sheds the whole body top to bottom an
       const events = []; LEVELS.vigil.update(run, events); seen.push(...events);
     }
     assert.equal(run.stepName, 'king', state);
-    assert.equal(story.collapse.detached.length, 25, state);
+    assert.equal(story.collapse.detached.length, PIECE_NAMES.length, state);
     assert.equal(story.coreOpen, true);
     assert.equal(story.collapse.detached[0].id, 0);
     assert.equal(story.collapse.detached.at(-1).id, 24);
