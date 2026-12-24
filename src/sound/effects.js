@@ -689,6 +689,8 @@ export const SOUNDS = {
   heapSwept: fixed('guardianShift', 2),
   // The shore: the broken sword trembles (the cloak's rustle stands in), the spark leaps into the lantern (the fire's breath).
   shard: sound(e => e.state === 'leap' ? 'fireBreath' : 'nibWave', 2),
+  // A socket of the four fires comes to the isle's screen: a soft sound of ash (the fire's going out, kept low).
+  socket: fixed('fireOut', 1, 'menu'),
   // The film of the first fire: its music from the score (sceneOf); its beats (`film`) sound below, `scene` is quiet.
   // Its beats: a breath at the leap, the flame, the sun and the span; the column taking with a low drum and a bell;
   // the wave's rush of wind.

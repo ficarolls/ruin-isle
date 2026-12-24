@@ -2,7 +2,8 @@
 // it knows nothing of the King, the vigil or run.story; the place that shows it translates (src/main.js).
 //
 // Input, each frame: { burning: [4 booleans], dawn: 0..1, life: 0..1 or null (no life bar), lost: index or null (a fire
-// lost this frame), won: index or null (a fire won this frame) }, in the order of FIRES. A press of the Dawn while it is
+// lost this frame), won: index or null (a fire won this frame), ready: [4 booleans] usable now (optional), quiet: after
+// the end, they glow calmly (optional) }, in the order of FIRES. A press of the Dawn while it is
 // not full is answered by refuse().
 
 /** The row, the same everywhere: spear, flame, hammer, Dawn. */
@@ -60,7 +61,7 @@ export function ringLoss(svg, from, to) {
 export function createFires(root, { now = () => performance.now() } = {}) {
   const memory = {}, slots = FIRES.map(name => root.querySelector(`[data-fire="${name}"]`));
   const ring = root.querySelector('.ring circle:last-child'), life = root.querySelector('.life');
-  let shown = '', ringShown = '', lifeShown = '', dawnShown = '', presentUntil = 0;
+  let shown = '', ringShown = '', lifeShown = '', dawnShown = '', readyShown = '', presentUntil = 0;
   // A one-time animation (lit, refused) leaves its class when it ends, so it never holds over the fire's later states.
   root.addEventListener('animationend', e => { if (e.animationName === 'dawn-lit') root.classList.remove('lit'); if (e.animationName === 'dawn-refused') root.classList.remove('refused'); });
   return {
@@ -70,6 +71,9 @@ export function createFires(root, { now = () => performance.now() } = {}) {
       if (presentUntil && t >= presentUntil) { presentUntil = 0; root.classList.remove('show', 'intro', 'loss', 'inplace'); }
       const key = states.join();
       if (key !== shown) { shown = key; states.forEach((s, i) => { if (slots[i]) slots[i].dataset.state = s; }); }
+      const ready = (input.ready ?? []).map(Boolean).join();
+      if (ready !== readyShown) { readyShown = ready; slots.forEach((slot, i) => slot?.toggleAttribute('data-ready', Boolean(input.ready?.[i]))); }
+      if (root.classList.contains('quiet') !== Boolean(input.quiet)) root.classList.toggle('quiet', Boolean(input.quiet));
       if (dawn !== dawnShown) {
         // Full: the sun lights up once (the .lit animation), then glows calmly.
         if (dawn === 'full' && dawnShown && dawnShown !== 'full') root.classList.remove('lit'), void root.offsetWidth, root.classList.add('lit');
@@ -104,7 +108,7 @@ export function createFires(root, { now = () => performance.now() } = {}) {
       root.classList.toggle('inplace', inPlace);   // a film's last shot frames the King: the row breaks where it stands
       presentUntil = now() + (kind === 'intro' ? 2400 : 1600);
     },
-    reset() { presentUntil = 0; root.classList.remove('show', 'intro', 'loss', 'inplace'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = ''; root.classList.remove('lit', 'refused'); }
+    reset() { presentUntil = 0; root.classList.remove('show', 'intro', 'loss', 'inplace'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = readyShown = ''; root.classList.remove('lit', 'refused'); }
   };
 }
 

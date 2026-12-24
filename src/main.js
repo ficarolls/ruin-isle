@@ -30,7 +30,7 @@ import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/s
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens } from './app/screens.js';
 import { createDawnPrompt, createFires, FIRES, ringLoss } from './app/fires.js';
-import { arsenalOn, dawnReady, has } from './arsenal.js';
+import { arsenalOn, dawnReady, firesOf, has } from './arsenal.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
@@ -254,29 +254,32 @@ function help() {
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
 const GUARDIAN_NAMES = { watcher: 'The Stone Watcher' };
-let heldShown = false;
-// The four fires (src/app/fires.js), fed from the vigil's story: the row is spear, flame, hammer, Dawn.
-const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')], FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
+let heldShown = false, rowOnShore = false;
+// The four fires (src/app/fires.js): the Keeper's in the vigil, Tavi's on the isle; the row is spear, flame, hammer, Dawn.
+const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')];
 const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
 // The big Dawn prompt in the middle comes once in the prologue (src/app/fires.js).
 const dawnPrompt = createDawnPrompt();
 function feedFires() {
-  const powers = run.story.powers;
+  // The same row for the Keeper and for Tavi (arsenal.js firesOf): owned, usable now, the Dawn's charge, his life.
+  const now = firesOf(run);
   fireInput.lost = fireInput.won = null;
   FIRES.forEach((name, i) => {
     // The hammer's film shows its fire lit until the row comes back at the cut ('unveil'); it breaks there.
-    const on = Boolean(powers?.[FIRE_OF[name]]) || name === 'hammer' && filming();
+    const on = now.burning[i] || name === 'hammer' && filming();
     if (fireInput.burning[i] && !on) fireInput.lost = i;
     if (!fireInput.burning[i] && on && fireShown) fireInput.won = i;
     fireInput.burning[i] = on;
   });
   fireShown = true;
   // A hit that took Dawn charge flashes the part it lost on the sign's ring (both: the fourth fire and the touch thumb).
-  const charge = run.story.charge ?? 0;
+  const charge = now.dawn;
   if (hurtSeen && charge < fireInput.dawn - .004) for (const ring of dawnRings) ringLoss(ring, fireInput.dawn, charge);
   hurtSeen = false;
   fireInput.dawn = charge;
-  fireInput.life = typeof run.story.life === 'number' ? run.story.life : null;
+  fireInput.life = now.life;
+  fireInput.ready = now.ready;
+  fireInput.quiet = now.quiet;
   fires.update(fireInput);
 }
 // playMs: the player's time, which a pause stops (the presentations, the slowed moment and the skip's 5 s count it).
@@ -309,6 +312,8 @@ function hud(real) {
     ui.hearts.setAttribute('aria-label', `${h.hearts} of ${h.maxHearts} hearts`);
     if (h.hearts < was) ui.hearts.children[h.hearts]?.classList.add('lost');
     ui.hearts.classList.toggle('low', h.hearts === 1);
+    // Thirteen hearts take two rows on a phone: the isle's fires stand under them, wherever they end.
+    document.documentElement.style.setProperty('--hearts-h', `${ui.hearts.offsetHeight || 30}px`);
   }
   // The isle's guardians (the Stone Watcher) in their fight: asleep or awake again, they have no bar.
   const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName) ||
@@ -328,8 +333,19 @@ function hud(real) {
     if (bossChip !== chip) ui['boss-chip'].style.transform = bossChip = chip;
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
   }
-  const keeper = arsenalOn(run);
-  if (ui.fires.hidden === keeper) ui.fires.hidden = !keeper;
+  const keeper = arsenalOn(run), isleRow = isIsle(run.level), onShore = isleRow && run.tale?.phase === 'shore';
+  // On the isle the row comes with Flick's first line, not before: dark sockets, one after another, each with a soft
+  // sound of ash, so the eye looks there once. Under the hearts, small, all gold (hud-fires.md); hearts stay the life.
+  const row = keeper && !onShore;
+  if (ui.fires.classList.contains('isle') !== isleRow) ui.fires.classList.toggle('isle', isleRow);
+  if (ui.fires.hidden === row) {
+    ui.fires.hidden = !row;
+    if (row && rowOnShore) {
+      ui.fires.classList.remove('arrive'); void ui.fires.offsetWidth; ui.fires.classList.add('arrive');
+      FIRES.forEach((_, i) => setTimeout(() => sound.event({ type: 'socket' }, ear), 300 + i * 220));
+    }
+  }
+  rowOnShore = onShore;
   // "Skip intro" shows in the prologue's scenes (the opening, the sacrifice, the water) and for the first 5 s of play;
   // then it goes, and the pause menu keeps its entry (a hold of its key still skips).
   const quiet = flow.state === 'prologue' && !scene && !heldShown && run.stepName !== 'fall' && playMs - playSince > 5000;
@@ -1078,7 +1094,7 @@ function reload() {
   setTimeout(() => location.reload(), 100);
 }
 
-window.addEventListener('resize', () => { resized = true; });
+window.addEventListener('resize', () => { resized = true; hearts = ''; });   // the hearts may wrap otherwise
 for (const name of ['error', 'unhandledrejection']) window.addEventListener(name, e => {
   const error = e.error ?? e.reason, where = errorPlace(error, e);
   if (where) metrics.trouble('script', { where, error: error?.name });

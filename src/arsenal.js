@@ -204,6 +204,22 @@ export function fill(run, events) {
 export const spend = run => setCharge(run, 0);
 export const dawnReady = run => arsenalOn(run) && has(run, 'dawn') && chargeOf(run) >= 1;
 
+/** The row of four fires on the screen (src/app/fires.js), always spear, flame, hammer, Dawn. */
+export const FIRE_ROW = ['spear', 'flame', 'hammer', 'dawn'];
+/**
+ * The four fires as the screen shows them, for the Keeper and for Tavi alike (openspec four-fires hud-fires.md):
+ * `burning` owned now (a fire not won yet, or taken, is cold), `ready` usable at this moment (a burning blade, a full
+ * Dawn), `dawn` its charge 0..1, `life` the Keeper's strength in the King's duel (null elsewhere: on the isle hearts are
+ * the life), `quiet` after the hour's end (the powers are lent back and work, they glow calmly).
+ */
+export function firesOf(run) {
+  const tavi = taviOn(run), name = n => !tavi && n === 'flame' ? 'fire' : n;
+  const owned = FIRE_ROW.map(n => has(run, name(n)));
+  const ready = FIRE_ROW.map((n, i) => owned[i] && (n === 'flame' ? burning(run) : n === 'dawn' ? dawnReady(run) : false));
+  return { burning: owned, ready, dawn: chargeOf(run) ?? 0, life: !tavi && typeof run.story?.life === 'number' ? run.story.life : null,
+    quiet: tavi && !!run.tale?.over };
+}
+
 /** By the third wave the Dawn is always full, however the first two went. */
 export function keepPromise(run, events) {
   const { story } = run;
