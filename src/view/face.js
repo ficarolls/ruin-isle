@@ -104,6 +104,9 @@ if (vPart > .5 && vPart < 1.5) {
   vec2 l2 = q - vec2(-uIris * .30, -uIris * .42);
   spark += uWet * .8 * (1. - smoothstep(uIris * .11 - fw, uIris * .11 + fw, length(l2)));
   diffuseColor.rgb = eye;
+  // At night the white stays the lightest thing in the eye: a little of its own light (the lid's shade kept in it),
+  // so the moon's dim blue does not sink it to the iris's value.
+  glow += white * (1. - iris) * .34 * clamp(1.25 - dot(uSunlight, vec3(.3, .55, .15)), 0., 1.);
   glow += vec3(.85, .88, .95) * spark * iris + vec3(.5, .55, .6) * uWet * .25 * (1. - smoothstep(-uIris * 1.3, -uIris * .6, vFace.y));
 } else if (vPart > 1.5 && vPart < 2.5) {
   // The mouth: a dark inside, deeper at the middle; the upper teeth and the tongue only when it is open.

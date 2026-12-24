@@ -193,6 +193,10 @@ if (uShard.w > 0.) {
 // It is the night's help: under a bright sun the face needs little of it, or it burns out to flat colour.
 float needs = clamp(1.25 - dot(uSunlight, vec3(.3, .55, .15)), .12, 1.);
 float moonSide = clamp(dot(n, uSun) * .6 + .4, 0., 1.);
+#ifdef SKIN_KEEP
+// An old man's weathered skin needs less of it: its own form and wrinkles carry it.
+needs *= .55;
+#endif
 outgoingLight += vSkin * skinTone * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide) * needs;
 outgoingLight += vSkin * skinTone * (diffuseColor.rgb * .5 + .05) * uSunlight * pow(1. - max(dot(n, v), 0.), 3.) * .35 * needs;
 // By day a warm sun and the grade push skin to mustard: skin only, its light goes warm peach and a little less
@@ -206,6 +210,7 @@ if (day > 0.) {
   vec3 toned = mix(lumS * vec3(.96, .92, 1.02), lumS * vec3(1.22, .93, .80), litS);
   outgoingLight = mix(outgoingLight, toned, vSkin * skinTone * .55 * day);
 }
+#endif
 // By night the same boy, lit by night: the side toward the fire (or the shard, or the moon) stays warm but less
 // saturated, the side away from it goes cool violet-grey, a soft edge between, so nose, cheek and eye socket have form.
 // Warm light may colour him; it must not repaint him.
@@ -228,13 +233,22 @@ if (night > 0.) {
   }
   float litN = smoothstep(-.2, .45, dot(n, key));
   float lumN = dot(outgoingLight, vec3(.3, .55, .15));
+#ifdef SKIN_KEEP
+  // The old Keeper by night: grey-violet and weathered. Half his colour goes, evenly; the side away from the light
+  // is a little darker and cooler; warm light keeps its colour only at the lit edge. Each texel keeps its own value,
+  // so cheekbone, jaw and wrinkles stay.
+  vec3 kGrey = mix(outgoingLight, lumN * vec3(.94, .9, 1.06), .5);
+  kGrey *= mix(vec3(.8, .82, .94), vec3(1.), litN);
+  kGrey = mix(kGrey, outgoingLight, warmKey * smoothstep(.8, 1., litN) * .4);
+  outgoingLight = mix(outgoingLight, kGrey, vSkin * skinTone * night);
+#else
   // Under the moon alone he stays the fair boy of the day seen in blue light: lighter, no brown, violet-grey.
   vec3 litTone = mix(lumN * 1.7 * vec3(1.2, .94, .84), lumN * 1.22 * vec3(1.16, .95, .84), warmKey);
   vec3 shadeTone = mix(lumN * 1.15 * vec3(1.0, .86, .9), lumN * .95 * vec3(.88, .84, .96), warmKey);
   vec3 tonedN = mix(shadeTone, litTone, litN);
   outgoingLight = mix(outgoingLight, tonedN, vSkin * skinTone * mix(.85, .7, warmKey) * night);
-}
 #endif
+}
 #endif
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
