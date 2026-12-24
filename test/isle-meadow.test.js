@@ -402,5 +402,6 @@ test('the rock\'s narrow ways are 2.7 m across, and walking along one keeps a ha
     }
     const at = rampAt(run.hero.x, run.hero.z);
     if (pulled) assert.ok(at && at.half - at.gap >= EDGE.keep - .05, `kept ${(at?.half - at?.gap).toFixed(2)} m from the edge`);
+    else assert.ok(!at || run.hero.air || at.half - at.gap < EDGE.keep - .05, 'one who steers out is let go');
   }
 });

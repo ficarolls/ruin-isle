@@ -234,9 +234,9 @@ function onChoose(run, id, events, chest) {
   }
 }
 
-// On a narrow way the hero keeps a hand's breadth from the edge while he walks along it: a soft pull, never a wall,
-// off as soon as the stick points out of the way.
-export const EDGE = { keep: .3, along: .85, out: .2, pull: 1.2 };
+// On a narrow way the hero keeps a hand's breadth from the edge while he walks along it: a soft pull, never a wall.
+// Walking straight on where the way bends is still along it; it lets go once he heads out more than about 27°.
+export const EDGE = { keep: .3, along: .7, out: .45, pull: 2 };
 function keepOnWay(run) {
   const h = run.hero;
   if (h.air || h.state !== 'move' || h.cloak > 0) return;

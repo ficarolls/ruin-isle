@@ -6,7 +6,7 @@
 import { box, circle, clamp, fbm, mix, noise, smoothstep } from '../../../geometry.js';
 import { STEP_UP } from '../../../space.js';
 import * as old from './old.js';
-import { BOWL, CRAG, HIGH, LEDGE_WEST, crag, nearCrag, rampGap } from './crag.js';
+import { BOWL, CRAG, HIGH, LEDGE_WEST, STACKS, crag, nearCrag, rampGap } from './crag.js';
 
 export const { SEA, FLOOR, COURT, PLACES, PATH, STONES, TOWER, TOWER_WAY, SECRET_CHESTS, pathDistance } = old;
 
@@ -197,6 +197,9 @@ export const SPOTS = {
   court: { ...PLACES.court, y: FLOOR },
   ledge: { x: LEDGE.x0 + .6, z: (LEDGE.z0 + LEDGE.z1) / 2, y: FLOOR, fx: -1, fz: 0 },
   top: { x: BOWL.x, z: BOWL.z + 2.6, y: HIGH.top, fx: 0, fz: -1 },
+  // The rests on the way up the rock: a fall that costs the last heart begins again on the last one passed, not at
+  // the foot of the rock.
+  ...Object.fromEntries(STACKS.filter(s => s !== HIGH).map(s => [`rest-${s.name}`, { x: s.x, z: s.z, y: s.top, fx: 0, fz: -1 }])),
   gorge: { x: gorgeX(-56), z: -56, y: gorgeFloor(-56), fx: 0, fz: -1 }
 };
 
