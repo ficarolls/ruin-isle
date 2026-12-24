@@ -940,7 +940,7 @@ export function advance(ms, draw = true) {
       pile -= DT;
       const held = scene?.bars;
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash), keep = input.holds();
-      const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
+      const order = walking ? { ...scene.order, led: true } : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
         strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
         ...(keep.jumpHeld && !held ? { jumpHeld: true } : {}), ...(keep.powerHeld && !held ? { powerHeld: true } : {}) };
       // A press of the Dawn while it is not full gets a short dry answer, never nothing (the vigil; on the isle the same key

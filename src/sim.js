@@ -814,6 +814,9 @@ export const ISLE_PHASES = {
     run.buttons.jumpHeld = Boolean(at.input.jumpHeld);
     // Held, for the story's choices that are a hold (help): recorded with the input like the jump.
     run.buttons.powerHeld = Boolean(at.input.powerHeld);
+    // A scene leads the hero (the shore's cinematic): the story waits for the player's own time. Written only while it
+    // holds, so a run and a recording without it stay as they were.
+    if (at.input.led) run.buttons.led = true; else delete run.buttons.led;
     if (run.status === 'play') readButtons(run, at.input);
     if (arsenal.taviOn(run)) blows.stampPress(run, run.status === 'play' ? at.input : {});
     if (run.status === 'play') dropMove(run, at.events);

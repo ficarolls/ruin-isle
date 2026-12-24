@@ -699,7 +699,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   // How he carries the sword when he does not strike: blade out to his right, a little back and down, the tip clear of
   // the cloak (the hero's frame: +Z ahead, +X to his left), so its growth reads from the camera behind him.
   const gripTurn = hand.quaternion.clone(), carryWay = new THREE.Vector3(-.78, -.3, -.55).normalize();
-  const raiseWay = new THREE.Vector3(-.15, .95, .3).normalize();
+  const raiseWay = new THREE.Vector3(-.15, .95, .3).normalize(), liftWay = new THREE.Vector3(-.42, .78, .48).normalize();
   let raised = 0;
   const carryTurn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   let carry = 0;
@@ -760,7 +760,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
     { clip: 'Strike2', hit: .45, end: .75 },
     { clip: 'Strike3', hit: .22, end: .55 }
   ];
-  const v1 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
+  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
   // The hammer's head goes a hand's breadth into the stone it breaks: at contact the clip's hammer is turned about the
   // grip (the hand keeps it) until the bottom of its head is SINK below the ground, and eased back as it rises.
   const SINK = .1, hammerRest = keeper && arms.hammer ? arms.hammer.node.quaternion.clone() : null;
@@ -1232,8 +1232,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         sink(h, mix);
       }
       if (!keeper) {
-        // Tavi carries his sword out to the side between blows; in a blow, a roll or the air the clip's grip holds.
-        const carrying = taviOn(run) && (h.state === 'move' || h.state === 'down') && !air && wing < .05 && !kitHeld;
+        // Tavi carries his sword out to the side between blows; in a blow, a roll, the air or a scene's pose the clip's grip holds.
+        const carrying = taviOn(run) && !dressed?.pose && (h.state === 'move' || h.state === 'down') && !air && wing < .05 && !kitHeld;
         carry = ease(carry, carrying ? 1 : 0, carrying ? 10 : 22, real);
         if (carry > .001) {
           palm.getWorldQuaternion(q1).invert();
@@ -1244,13 +1244,36 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
           q2.copy(q1).multiply(carryTurn);
           hand.quaternion.copy(gripTurn).slerp(q2, carry);
         } else hand.quaternion.copy(gripTurn);
+        // A scene's lifted blade (the shore's shard): forward and out from the right shoulder, standing up before his
+        // face but clear of it; while its light stands he looks up at it.
+        const lift = dressed?.raise ?? 0;
+        if (lift > .001) {
+          palm.getWorldQuaternion(q1).invert();
+          carryTurn.setFromUnitVectors(up, v1.copy(liftWay).applyQuaternion(group.quaternion));
+          hand.quaternion.slerp(q2.copy(q1).multiply(carryTurn), lift);
+          const gaze = Math.min(1, (dressed.blade ?? 0) * 1.2) * lift;
+          if (gaze > .001) {
+            if (!neckTurned) { neckSaved.copy(neck.quaternion); neckTurned = true; }
+            turnIn(neck, inner, v2.set(1, 0, 0), -.42 * gaze);
+            turnIn(neck, inner, v2.set(0, 1, 0), -.25 * gaze);
+          }
+        }
         hand.updateMatrixWorld(true);
       }
       if (shard) {
         const plan = shardPlan;
+        // A scene (the shore) stands the light up out of the break by a share of the shard's own: the same blade, length
+        // and colour as his first cut, the scene only says how far.
+        const told = dressed?.blade > .01 ? dressed.blade : 0;
+        if (told && !plan.on) {
+          const steel = shardMetres;
+          Object.assign(plan, { on: true, steel, light: bladeLight(run.tuning.tavi.reach[0], 0, steel), reach: run.tuning.tavi.reach[0],
+            swinging: false, glint: 0, climbing: 0, sheathed: false, cut: false, flare: false, width: .085 * TAVI_BLADES[0].width });
+        }
         let light = plan.on ? plan.light : 0;
         tipOut.on = false;
-        if (plan.on && plan.swinging && light > .01) {
+        if (told) { light *= told; swingLight = light; }          // it sinks back into the break at the length it has
+        else if (plan.on && plan.swinging && light > .01) {
           // In the swing the light ends on the circle the cut fills: the forward crossing of the blade's line with it,
           // wherever the clip holds the hand; a blade nearly upright or off the circle keeps its own length.
           hand.localToWorld(v1.set(0, plan.steel / handUnit, 0));
@@ -1265,7 +1288,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
           swingLight = light;
         } else if (plan.on && !plan.swinging && swingLight > 0 && shard.shown > 0) light = swingLight;    // it fades at the length it had
         else swingLight = 0;
-        shard.update({ steel: plan.on ? plan.steel : 0, light, swinging: plan.on && (plan.swinging || plan.climbing > 0 || plan.flare),
+        shard.update({ steel: plan.on ? plan.steel : 0, light, swinging: plan.on && (plan.swinging || plan.climbing > 0 || plan.flare || told > 0),
           glint: plan.on ? plan.glint : 0, pale: plan.on && plan.climbing > 0 ? 1 : 0, flare: plan.on && plan.flare, idle: h.state === 'move' && !air,
           visible: plan.on && !kitHeld && !plan.sheathed && group.visible && !fallen, real, time: shared.uTime.value, width: plan.width ?? .05, fade: fade.value });
         // Where the light's tip is, for the arc of Tavi's cut to begin there; nothing for any other body or blow.
@@ -1297,7 +1320,6 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       } else if (!keeper && swordTold === 'broken' && group.visible) {
         // After the night, on the shore: a tiny gold glimmer is left at the break, alive but weak.
         hand.localToWorld(pose.light.set(0, .35, 0));
-        if (dressed) dressed.hand = hand.matrixWorld;      // the shore's blade of light stands on this hand
         const t = shared.uTime.value;
         const breath = .5 + .3 * Math.sin(t * 2.3) + .2 * Math.sin(t * 7.1);
         uFire.set(pose.light.x, pose.light.y, pose.light.z, .05 * breath);

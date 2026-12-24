@@ -6,6 +6,7 @@ import { defaultWorld, shared, stone, toon } from './light.js';
 import { makeMood } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
+import { lightGlow } from './shard.js';
 import { makeFoes } from './foes.js';
 import { makeEffects } from './effects.js';
 import { makePost } from './post.js';
@@ -122,6 +123,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   function setTier(row) {
     tier = row;
     post.resize(row.w, row.h, row);
+    lightGlow(post.grade.uGlow.value);                    // the light blade carries its look in colour without the glow
     sun.shadow.mapSize.set(row.shadow, row.shadow);
   }
 

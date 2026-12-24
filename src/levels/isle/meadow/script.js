@@ -256,6 +256,9 @@ function keepOnWay(run) {
 export const SHORE = { tremble: 3.5 * 60, walk: 3, leap: 70, hold: 100, temple: 9 * 60, rest: 16 * 60 };
 function shoreScene(run, events) {
   const story = run.story, hero = run.hero;
+  // Scene 1 belongs to the player: while a cinematic leads him (or the menu stands over him, where no step comes) neither
+  // ticks nor metres count, and its lines never wait behind Flick's.
+  if (run.buttons.led) { if (story.shoreFrom) story.shoreFrom = { x: hero.x, z: hero.z }; return; }
   if (run.tale?.phase === 'shore' && !story.shard) {
     // Away from the cove (a lab's court, a fight): no scene; he is found where he stands, so the fire can take.
     if (Math.hypot(hero.x - SPOTS.shore.x, hero.z - SPOTS.shore.z) > 30) {
