@@ -98,7 +98,6 @@ export const GRIP_AHEAD = .45;
  * whole and has none. Only the picture: the rules' reach does not change.
  */
 export function bladeLight(reach, stage, steel) {
-  const shard = reach - GRIP_AHEAD, whole = TAVI_BLADES[4].metres;
-  const total = shard + (whole - shard) * Math.min(1, stage / 4);
-  return Math.max(0, total - steel);
+  // Up to the third fire the light reaches the cut itself; the last sword is whole.
+  return stage >= 4 ? 0 : Math.max(0, reach - GRIP_AHEAD - steel);
 }

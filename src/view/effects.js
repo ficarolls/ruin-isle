@@ -9,6 +9,8 @@ import { tossed } from './horde.js';
 /** Of a low wave's warning, the share before the wave leaves the body: the Shadow's whirl. */
 export const WHIRL = .4;
 export const heroCues = new WeakMap(), fireCuts = new WeakMap(), bladePoses = new WeakMap();
+/** Where the tip of Tavi's blade of light is this picture (hero.js), for the swing's arc to join it. */
+export const lightTips = new WeakMap();
 /** Where the Shadow burns and how strongly: it lights the stone round it. */
 export const shadowGlow = { x: 0, y: 0, z: 0, power: 0, smoky: false };
 
@@ -978,7 +980,10 @@ export function makeEffects() {
           u.uHalf.value = mark.half * 1.12; u.uReach.value = mark.r * .96; u.uTilt.value = move.name === 'slash' ? .5 : -.18;
           u.uWidth.value = .8; u.uRise.value = 0; u.uUpright.value = 0; u.uFlame.value = 0;
           u.uColor.value.setRGB(1.35, .82, .28); u.uRim.value.setRGB(2.5, 1.9, 1.0);
-          arc.mesh.scale.set(move.name === 'backslash' ? -1 : 1, tall, 1);
+          // The second cut swings back the other way: the Keeper's backslash, Tavi's second cut.
+          trail.back = move.name === 'backslash' || move.name === 'cut' && move.spec.cut === 1;
+          arc.mesh.scale.set(trail.back ? -1 : 1, tall, 1);
+          trail.head = 0;
           trail.lead = 1.5; trail.fade = 9;
         } else if (move.name === 'whirl') {
           trail.arc = heavy;
@@ -1009,8 +1014,21 @@ export function makeEffects() {
         const [windup, active] = trail.move.times, start = windup - trail.lead, span = trail.lead + active;
         const f = trail.f - start, t = f < span ? .476 * Math.max(0, f) / span : .476 + .524 * (f - span) / trail.fade;
         const a = trail.arc;
-        a.uniforms.uT.value = t;
-        a.mesh.visible = f > 0 && t < 1;
+        // Tavi's blade of light: the arc's leading edge is where the light's tip is, so blade and arc are one thing.
+        const lit = trail.move.weapon === 'sword' && f < span ? lightTips.get(h) : null;
+        if (lit && 'on' in lit) {
+          // It begins where the light's tip is, and only once the light is out; it never runs ahead of the blade.
+          if (lit.on) {
+            const dx = lit.x - hero.x, dz = lit.z - hero.z, side = trail.back ? -1 : 1;
+            const ang = Math.atan2(dx * trail.fz - dz * trail.fx, dx * trail.fx + dz * trail.fz) * side;
+            trail.head = Math.max(trail.head ?? 0, Math.min(1, Math.max(0, ang / (2 * a.uniforms.uHalf.value) + .5)));
+          }
+          a.uniforms.uT.value = trail.head / 2.1;
+          a.mesh.visible = trail.head > 0 && f > 0;
+        } else {
+          a.uniforms.uT.value = t;
+          a.mesh.visible = f > 0 && t < 1;
+        }
         a.mesh.position.copy(hero);
         a.mesh.rotation.y = Math.atan2(trail.fx, trail.fz);
         if (t >= 1) trail.arc = null;

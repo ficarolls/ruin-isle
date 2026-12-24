@@ -29,8 +29,9 @@ void main() {
   vB = uv;
   vec4 at = modelViewMatrix * vec4(0., mix(uFrom, uTo, position.y), 0., 1.);
   vec3 axis = normalize((modelViewMatrix * vec4(0., 1., 0., 0.)).xyz);
-  vec3 side = cross(axis, normalize(at.xyz));
-  side = dot(side, side) < 1e-6 ? vec3(1., 0., 0.) : normalize(side);
+  // Safe when the eye is on the ribbon: the cross of the axis with the raw view vector, checked before it is normalised.
+  vec3 side = cross(axis, at.xyz);
+  side = dot(side, side) < 1e-10 ? normalize(cross(axis, abs(axis.x) < .9 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))) : normalize(side);
   // A blade's shape: full width along it, to a point at its tip.
   float taper = 1. - smoothstep(.82, 1., position.y);
   at.xyz += side * uv.x * uWidth * (.15 + .85 * taper);
@@ -83,7 +84,9 @@ export function makeShard(hand, unit) {
   return {
     meshes: [blade.mesh, spark.mesh],
     get shown() { return show; },
-    update({ steel, light, swinging, flare, idle, visible, real, time, width = .045 }) {
+    /** Back to nothing shown: a new run, a retry, a place. */
+    reset() { show = 0; after = 1; blade.uniforms.uWhite.value = 0; blade.mesh.visible = spark.mesh.visible = false; },
+    update({ steel, light, swinging, flare, idle, visible, real, time, width = .045, glint = 0, pale = 0, fade = 1 }) {
       // On from the first active tick; after the blow it fades over about 8 ticks (.13 s).
       if (swinging || flare) { show = 1; after = 0; } else { after += real; show = Math.max(0, 1 - after / (8 / 60)); }
       const on = visible && light > .01 && show > .002;
@@ -91,12 +94,14 @@ export function makeShard(hand, unit) {
       blade.uniforms.uFrom.value = steel / unit;
       blade.uniforms.uTo.value = (steel + light) / unit;
       blade.uniforms.uWidth.value = width;
-      blade.uniforms.uShow.value = show;
+      // As steel grows into it, what is left of the light is paler than the new steel.
+      blade.uniforms.uShow.value = show * (1 - .75 * pale) * fade;
       blade.uniforms.uWhite.value = blade.uniforms.uWhite.value + ((flare ? 1 : 0) - blade.uniforms.uWhite.value) * (1 - Math.exp(-30 * real));
-      // Between blows: the living glow at the break.
-      spark.mesh.visible = visible && idle && light > .01 && show < .5;
+      // Between blows: the living glow at the break. While the steel grows it is the glint that runs up the edge with it.
+      spark.mesh.visible = visible && (glint > 0 || idle && light > .01 && show < .5);
       spark.mesh.position.set(0, steel / unit, 0);
-      spark.uniforms.uShow.value = 1 - show;
+      spark.mesh.scale.setScalar(1 + glint * 4);
+      spark.uniforms.uShow.value = (glint > 0 ? 1 + glint * 1.5 : 1 - show) * fade;
       spark.uniforms.uTime.value = time;
     }
   };
