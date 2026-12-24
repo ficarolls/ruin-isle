@@ -61,7 +61,7 @@ export function judge(eye, aim, lens, aspect, subjects, size, blockers, stone = 
   camera.aspect = aspect; camera.fov = lens; camera.position.copy(eye); camera.up.copy(up); camera.lookAt(aim);
   camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   right.setFromMatrixColumn(camera.matrixWorld, 0); camUp.setFromMatrixColumn(camera.matrixWorld, 1);
-  let inside = true, share = Infinity, rays = 0, freeRays = 0, kept = true, apart = 1;
+  let inside = true, share = Infinity, rays = 0, freeRays = 0, kept = true, apart = 1, eyes = true;
   const [lo, hi] = SIZES[size] ?? SIZES.any;
   for (const subject of subjects) {
     for (const point of subject.points) {
@@ -75,6 +75,8 @@ export function judge(eye, aim, lens, aspect, subjects, size, blockers, stone = 
       const b = box([subject.head], subject.r);
       if (b[0] < -.98 || b[1] < -.98 || b[2] > .98 || b[3] > .98) inside = false;
       p.copy(subject.head).project(camera); if (p.z > 1) inside = false;
+      // A close face has its eyes at 30-60 % of the height from the top, never sunk to the bottom under empty sky.
+      if (size === 'close' && ((1 - p.y) / 2 < .3 || (1 - p.y) / 2 > .6)) eyes = false;
       p.copy(subject.head).addScaledVector(up, subject.r).project(camera);
       q.copy(subject.head).addScaledVector(up, -subject.r).project(camera);
       // Of the frame's shorter side: in a tall frame (a phone held upright) a head is measured against the width.
@@ -98,9 +100,9 @@ export function judge(eye, aim, lens, aspect, subjects, size, blockers, stone = 
   const free = rays ? freeRays / rays : 1;
   const clear = blockers.every(c => toSegment(eye, c.a, c.b) - c.r >= .8);
   const sized = share >= lo && share <= hi;
-  const ok = inside && sized && free >= .8 && clear && kept && apart >= .75;
-  const score = (inside ? 2 : 0) + (clear ? 1 : 0) + (kept ? 1 : 0) + free * 2 + Math.min(apart, .75) * 2 - Math.max(0, lo - share, share - hi) * 6;
-  return { ok, inside, share, free, clear, sized, kept, apart, score };
+  const ok = inside && sized && free >= .8 && clear && kept && apart >= .75 && eyes;
+  const score = (inside ? 2 : 0) + (clear ? 1 : 0) + (kept ? 1 : 0) + (eyes ? 1 : 0) + free * 2 + Math.min(apart, .75) * 2 - Math.max(0, lo - share, share - hi) * 6;
+  return { ok, inside, share, free, clear, sized, kept, apart, eyes, score };
 }
 
 const tryEye = new THREE.Vector3(), best = new THREE.Vector3(), axis = new THREE.Vector3();
@@ -115,7 +117,7 @@ export function solve(want, aspect, subjects, size, blockers, stone, caption = n
   let bestScore = -Infinity, bestJudge = null, okFar = Infinity, okJudge = null;
   const okEye = new THREE.Vector3(), okAim = new THREE.Vector3(), bestAim = new THREE.Vector3();
   // Last, the eye tilts up a little (the aim rises): a close head sits lower, out of a caption's band.
-  for (const lift of [0, .1, .2, .3]) for (const mirror of [false, true]) for (const deg of offsets) for (const scale of [1, .85, 1.15]) {
+  for (let lift = 0; lift <= .3001; lift += .025) for (const mirror of [false, true]) for (const deg of offsets) for (const scale of [1, .85, 1.15]) {
     aim.copy(baseAim);
     tryEye.copy(base).sub(aim);
     if (mirror) {
