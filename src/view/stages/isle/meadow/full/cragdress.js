@@ -3,8 +3,9 @@
 // Each kind is one draw (instanced, or merged), so the phone pays four draws for all of it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOWL, RAMPS, RESTS, crag } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, FALL, RAMPS, RESTS, crag } from '../../../../../levels/isle/meadow/crag.js';
 import { makeRandom } from './grass.js';
+import { SHORE } from './cragshore.js';
 
 /** A rough stone: a box with its corners pulled in, a little uneven. */
 function roughStone(random) {
@@ -78,6 +79,61 @@ export function makeCragDress(stoneMaterial, toon, shared) {
   spots.forEach(([x, y, z], k) => { const s = .9 + random() * .5; place(pines, k, x, y - .1, z, s, s, s, random() * Math.PI * 2); });
   pines.castShadow = true;
   pines.name = 'crag-pines';
-  group.add(stones, pines);
+  // Bushes on the shelves beside the way, on its inner side where the rock stands level with it: low, round, no shadow.
+  const bushAt = [];
+  for (const r of RAMPS) {
+    if (r.half < 1) continue;
+    for (let i = 1; i < r.points.length; i += 2) {
+      const [ax, az] = r.points[i - 1], [bx, bz, by] = r.points[i], l = Math.hypot(bx - ax, bz - az) || 1;
+      for (const side of [1, -1]) {
+        const x = bx - (bz - az) / l * side * (r.half + .9), z = bz + (bx - ax) / l * side * (r.half + .9), y = crag(x, z);
+        if (y !== null && Math.abs(y - by) < .5 && random() > .35) bushAt.push([x, y, z]);
+      }
+    }
+  }
+  const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), toon({
+    key: 'crag-bush', albedo: 'diffuseColor.rgb = mix(vec3(.07, .15, .05), vec3(.17, .29, .09), vnoise(vAt.xz * 1.7 + vAt.y) * .7 + n.y * .3);'
+  }), bushAt.length);
+  bushAt.forEach(([x, y, z], k) => { const s = .5 + random() * .45; place(bushes, k, x, y + s * .3, z, s * 1.3, s * .7, s * 1.1, random() * 6.3); });
+  bushes.castShadow = false; bushes.receiveShadow = true;
+  bushes.name = 'crag-bushes';
+  // Mist where the falls meet the water and along the rock's waterline: soft puffs that always face the eye, drifting,
+  // all of it one draw.
+  const feet = [[FALL.x, FALL.z, 2.6, 6], [-101.5, 3.1, 3.2, 7], ...SHORE.map(([x, z]) => [x, z, 1.6, 2])];
+  const at = [], corner = [], size = [];
+  for (const [x, z, r, many] of feet) for (let i = 0; i < many; i++) {
+    const a = random() * 6.3, d = random() * r, c = [x + Math.cos(a) * d, .6 + random() * r * .6, z + Math.sin(a) * d], s = r * (.8 + random() * .7);
+    for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { at.push(...c); corner.push(cx, cy); size.push(s); }
+  }
+  const index = [];
+  for (let i = 0; i < at.length / 12; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  const puffs = new THREE.BufferGeometry();
+  puffs.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  puffs.setAttribute('aCorner', new THREE.Float32BufferAttribute(corner, 2));
+  puffs.setAttribute('aSize', new THREE.Float32BufferAttribute(size, 1));
+  puffs.setIndex(index);
+  const mist = new THREE.Mesh(puffs, new THREE.ShaderMaterial({
+    uniforms: { uTime: shared.uTime }, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */`
+uniform float uTime; attribute vec2 aCorner; attribute float aSize; varying vec2 vC; varying float vSeed;
+void main() {
+  vC = aCorner; vSeed = position.x * .37 + position.z * .91;
+  vec3 c = position + vec3(sin(uTime * .3 + vSeed) * .6, .25 * sin(uTime * .21 + vSeed * 2.), cos(uTime * .27 + vSeed) * .6);
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vec3 p = c + (right * aCorner.x + up * aCorner.y * .6) * aSize;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}`,
+    fragmentShader: /* glsl */`
+uniform float uTime; varying vec2 vC; varying float vSeed;
+void main() {
+  float r = dot(vC, vC);
+  float a = smoothstep(1., .15, r) * (.16 + .06 * sin(uTime * .5 + vSeed));
+  gl_FragColor = vec4(vec3(.86, .9, .96), a);
+}`
+  }));
+  mist.frustumCulled = false;
+  mist.renderOrder = 4;
+  mist.name = 'crag-mist';
+  group.add(stones, pines, bushes, mist);
   return { group };
 }
