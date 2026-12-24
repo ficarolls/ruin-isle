@@ -186,7 +186,8 @@ def touch_run(page, url, extra_context):
 
 
 def chest(page, url, _extra_context):
-    load(page, url, step='puzzle')
+    # The mirror puzzle of the old meadow: since the isle is home, it is reached by its own link.
+    load(page, url, step='puzzle', level='meadow')
     start(page)
     player = Player(page)
     assert player.game()['step'] == 'puzzle'
