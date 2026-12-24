@@ -20,8 +20,8 @@ What it writes to OUT_DIR:
   passes the front at 31), Stamp (64, slam 29), Backhand (61, swing 36, ends 2.85 m on), Throw (54, release 24),
   ThrowTwice (69, releases 24 and 39, the second block from the left hand), ThrowOne, StampOne (the left arm lost),
   Charge (116, three strides, leap, both feet land at 86 after 17.7 m), Caught (72, stopped dead at 27), Stagger (90,
-  ends 1.6 m back), FlinchL/R (10, additive), KneeCrashL/R (50, fists down at 36), DownedBreathL/R (60, cyclic),
-  RiseL/R (30), LimpLoopL/R (66, cyclic, 4.2 m, the broken foot drags), Collapse (207, hits the stone at 159).
+  ends 1.6 m back), FlinchL/R (10, additive), KneeCrashL/R (56: the leg gives, a beat, the knee lands at 30, the hand catches at 37), DownedBreathL/R (60, cyclic),
+  RiseL/R (30), LimpLoopL/R (66, cyclic, 4.2 m: the broken leg swings out stiff and scrapes 0.5 m on its toe, that fist touches the stone once), Collapse (207, hits the stone at 159).
 - report.json (the checks): foot slip of every planted heel and ball (per foot), in the clip and again on the baked
   bones in the world; each foot's contact intervals; for every blow the impact frame and the fists, feet and pelvis
   there relative to the root (game axes: x his left, y up, z forward); leg reach (knee never straight); the largest change of speed per frame of
@@ -273,7 +273,10 @@ class Foot:
                     side = Vector((-way.y, way.x, 0)).normalized() * self.side
                     p = p + side * s['arc'] * math.sin(math.pi * e)
                 p.z = s['high'] * Curve([(0, 0), (.14, .35), (.5, 1), (.72, .75), (.9, .15), (1, 0)])(u)
-                r = Curve([(0, s['off']), (.45, D(-4)), (.82, s['on']), (1, s['on'])])(u)
+                if s['high'] == 0:      # a dragged foot: it slides on its toe, the roll eases across
+                    r = s['off'] + (s['on'] - s['off']) * smooth(u)
+                else:
+                    r = Curve([(0, s['off']), (.45, D(-4)), (.82, s['on']), (1, s['on'])])(u)
                 return p, s['y0'] + (s['y1'] - s['y0']) * smooth(u * 1.3), r, None
             if t < flat:
                 u = (t - land) / (flat - land)
@@ -718,9 +721,10 @@ def smash():
     c = Clip('Smash', n)
     rest_keys(c, 0)
     left, right = c.feet
-    left.step(38, 41, 51, 53, (1.3, -3.35), D(10), high=.5, roll_off=D(22), arc=.05)
-    right.step(42, 88, 100, 103, (-1.25, -2.95), D(-12), high=.35, roll_off=D(45), arc=.0)    # heel up long, then beside
+    left.step(38, 41, 51, 53, (1.3, -3.6), D(10), high=.5, roll_off=D(22), arc=.05)
+    right.step(40, 44, 66, 69, (-1.15, .1), D(-8), high=SM_HEEL, roll_off=D(40), roll_on=D(-6), arc=.0)   # flung up behind
     right.steps[0]['weight'] = .6
+    right.step(74, 77, 92, 95, (-1.25, -2.95), D(-12), high=.35, roll_off=D(20), arc=.0)     # then set beside
     right.step(126, 129, 140, 143, (-1.15, -.95), D(-6), high=.3, roll_off=D(18), arc=.0)
     left.step(142, 145, 157, 160, (1.15, -1.35), D(6), high=.35, roll_off=D(18), arc=.0)
     right.step(158, 161, 170, 173, (-1.1, -1.35), D(-6), high=.2, roll_off=D(12), arc=.0)
@@ -729,29 +733,31 @@ def smash():
     c.hits = [(hit, 1.0), (free, .6)]
     hips = c['hips']
     hips.key(8, (.0, .0, ZS - .06)).key(22, (-.24, .24, ZS)).key(34, (-.3, .36, ZS + .08))
-    hips.key(41, (-.3, .38, ZS + .1), 'i').key(hit, (.15, -2.85, 3.02), 'o')
-    hips.key(hit + 4, (.18, -2.96, 2.9)).key(hit + 9, (.17, -2.92, 2.96)).key(hit + 20, (.16, -2.9, 2.95))
-    hips.key(98, (.16, -2.9, 2.95)).key(104, (.12, -2.85, 2.86)).key(109, (.13, -2.9, 2.96))
-    hips.key(114, (.1, -2.84, 2.84)).key(free, (.08, -2.8, 2.95))
+    hips.key(41, (-.3, .38, ZS + .1), 'i').key(hit, (.15, -3.2, SM_HIP), 'o')
+    hips.key(hit + 4, (.18, -3.31, SM_HIP - .12)).key(hit + 9, (.17, -3.27, SM_HIP - .06)).key(hit + 20, (.16, -3.25, SM_HIP - .07))
+    hips.key(98, (.16, -3.25, SM_HIP - .1)).key(104, (.12, -3.2, SM_HIP - .2)).key(109, (.13, -3.25, SM_HIP - .1))
+    hips.key(114, (.1, -3.19, SM_HIP - .22)).key(free, (.08, -3.1, SM_HIP - .12))
     hips.key(130, (.05, -2.2, ZS - .25)).key(140, (-.15, -1.1, ZS - .28)).key(156, (.1, -1.45, ZS - .15))
     hips.key(170, (-.04, -1.5, ZS - .1)).key(178, (0, -1.5, ZS + .02)).key(n, (0, -1.5, ZS))
-    c['lean'] = Curve([(0, 0), (10, D(2)), (34, D(-7)), (41, D(-8), 'i'), (hit, D(34), 'o'), (hit + 5, D(37)),
-                       (98, D(36)), (104, D(33)), (109, D(36)), (114, D(32)), (free, D(30)), (130, D(8)), (140, D(-6)),
+    c['lean'] = Curve([(0, 0), (10, D(2)), (34, D(-7)), (41, D(-8), 'i'), (hit, D(SM_LEAN), 'o'), (hit + 5, D(SM_LEAN + 3)),
+                       (98, D(SM_LEAN + 2)), (104, D(SM_LEAN - 1)), (109, D(SM_LEAN + 2)), (114, D(SM_LEAN - 2)), (free, D(SM_LEAN - 4)), (130, D(8)), (140, D(-6)),
                        (152, D(3)), (170, D(-1)), (n, 0)])
     c['roll'] = Curve([(0, D(.8)), (24, D(-4)), (40, D(-4)), (hit, D(2)), (free, D(-1)), (140, D(-3)), (160, D(1)), (n, 0)])
     c['twist'] = Curve([(0, 0), (24, D(-6)), (40, D(-8)), (hit, D(1)), (free, D(1)), (140, D(4)), (160, D(-1)), (n, 0)])
     c['chest'] = Curve([(0, (D(.8), D(.4), 0)), (20, (D(-14), D(-2), D(-5))), (34, (D(-20), D(-2), D(-6))),
-                        (41, (D(-21), D(-2), D(-6)), 'i'), (hit, (D(33), D(1), 0), 'o'), (hit + 3, (D(37), D(1), 0)),
-                        (hit + 6, (D(30), 0, 0)), (hit + 10, (D(34), 0, 0)), (hit + 18, (D(33), 0, 0)), (98, (D(33), 0, 0)),
-                        (104, (D(30), 0, D(-3))), (109, (D(33), 0, 0)), (114, (D(29), 0, D(3))), (free, (D(28), 0, 0)),
+                        (41, (D(-21), D(-2), D(-6)), 'i'), (hit, (D(SM_CHEST), D(1), 0), 'o'), (hit + 3, (D(SM_CHEST + 4), D(1), 0)),
+                        (hit + 6, (D(SM_CHEST - 3), 0, 0)), (hit + 10, (D(SM_CHEST + 1), 0, 0)), (hit + 18, (D(SM_CHEST), 0, 0)),
+                        (98, (D(SM_CHEST), 0, 0)), (104, (D(SM_CHEST - 3), 0, D(-3))), (109, (D(SM_CHEST), 0, 0)),
+                        (114, (D(SM_CHEST - 4), 0, D(3))), (free, (D(SM_CHEST - 5), 0, 0)),
                         (130, (D(-4), D(1), D(3))), (140, (D(-10), 0, 0)), (152, (D(4), 0, D(-1))), (170, (D(-1), 0, 0)),
                         (n, (D(.8), D(.4), 0))])
-    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (34, (D(-6), 0, 0)), (hit, (D(-14), 0, 0)), (hit + 4, (D(-10), 0, 0)),
-                       (free, (D(-8), 0, 0)), (140, (D(-6), 0, 0)), (160, (D(2), 0, 0)), (n, (D(.6), 0, D(-1.5)))])
+    c['neck'] = Curve([(0, (D(.6), 0, D(-1.5))), (34, (D(-6), 0, 0)), (hit, (D(SM_NECK), 0, 0)), (hit + 4, (D(SM_NECK + 4), 0, 0)),
+                       (free, (D(SM_NECK + 6), 0, 0)), (140, (D(-6), 0, 0)), (160, (D(2), 0, 0)), (n, (D(.6), 0, D(-1.5)))])
     for k, sign, late in (('L', 1, 0), ('R', -1, 1)):
         c['clav' + k] = Curve([(0, (0, 0)), (20, (D(10), D(-6))), (34 + late, (D(18), D(-12))), (41, (D(19), D(-12)), 'i'),
-                               (hit, (D(8), D(30)), 'o'), (hit + 4, (D(6), D(33))), (hit + 20, (D(7), D(31))),
-                               (98, (D(7), D(31))), (104, (D(10), D(29))), (109, (D(7), D(31))), (114, (D(10), D(29))),
+                               (hit, (D(SM_CLAV), D(32)), 'o'), (hit + 4, (D(SM_CLAV - 2), D(35))), (hit + 20, (D(SM_CLAV - 1), D(33))),
+                               (98, (D(SM_CLAV - 1), D(33))), (104, (D(SM_CLAV + 3), D(31))), (109, (D(SM_CLAV - 1), D(33))),
+                               (114, (D(SM_CLAV + 3), D(31))),
                                (free + 4, (D(2), D(8))), (140, (D(4), D(-4))), (160, (D(-1), 0)), (n, (0, 0))])
         up = (sign * 1.7, .5 + .1 * late, 8.3 - .1 * late)
         stuck = (SM_X + sign * SM_W, SM_Y + .12 * late, SM_Z + .14 * (1 - late) - .16 * late)
@@ -771,7 +777,11 @@ def smash():
     return c
 
 
-SM_X, SM_W, SM_Y, SM_Z = .15, .9, -5.62, 1.13     # the stuck wrists: middle, half width, forward (Blender -Y), height
+SM_X, SM_W, SM_Y, SM_Z = .15, .9, -6.52, 1.12 
+SM_CLAV = 26
+
+SM_HIP, SM_LEAN, SM_CHEST, SM_NECK, SM_HEEL = 3.4, 45, 50, -30, 3.2   # the falling line at impact
+    # the stuck wrists: middle, half width, forward (Blender -Y), height
 
 
 def fist():
@@ -1084,53 +1094,65 @@ def stagger():
     return c
 
 
-KNEEL_HIPS = (.25, .5, 2.85)         # hips when down on the left knee (Blender: x his left, -y forward)
-KNEEL_FIST = ((1.4, -2.0, 1.45), (-1.45, -2.25, 1.45))     # wrists of the fists on the floor (left, right)
+KNEEL_HIPS = (.15, .5, 3.0)          # hips when down on the left knee (Blender: x his left, -y forward)
+KNEEL_FIST = ((1.75, .35, 1.35), (-2.6, -.7, 1.3))      # wrists: the left hand holds the broken shin, the right arm braced
+DOWN_LEAN, DOWN_CHEST = 6, -8
 
 
 def down_pose(c, t, breathe=0.0):
-    """Key the downed pose (left knee on the stone, right foot planted forward, both fists on the floor) at frame t."""
+    """Key the downed pose at frame t: the left knee and the right fist on the stone, the right arm braced straight,
+    the left hand on the broken shin; the chest open to the front, the head up looking ahead; `breathe` 0..1."""
     x, y, z = KNEEL_HIPS
     c['kneedownL'].key(t, 1.0)
-    c['hips'].key(t, (x, y, z - .03 * breathe))
-    c['lean'].key(t, D(40))
-    c['roll'].key(t, D(-6))
-    c['twist'].key(t, D(6))
-    c['chest'].key(t, (D(20 + 1.5 * breathe), D(2), D(-4)))
-    c['neck'].key(t, (D(-12), 0, D(-4)))
-    for k, side in (('L', 0), ('R', 1)):
-        c['world' + k].key(t, 1)
-        c['hand' + k].key(t, KNEEL_FIST[side])
-        c['clav' + k].key(t, (D(4 + 2 * breathe), D(10)))
+    c['hips'].key(t, (x, y, z - .06 * breathe))
+    c['lean'].key(t, D(DOWN_LEAN))
+    c['roll'].key(t, D(10))
+    c['twist'].key(t, D(-6))
+    c['chest'].key(t, (D(DOWN_CHEST - 3.5 * breathe), D(-2), D(-4)))     # chest up and open
+    c['neck'].key(t, (D(-12 + 2 * breathe), 0, D(-2)))                     # head up, on the Keeper
+    c['poleR'].key(t, (-1, .5, 0))
+    c['poleL'].key(t, (1, -.2, -.6))
+    c['worldR'].key(t, 1)
+    c['handR'].key(t, KNEEL_FIST[1])
+    c['worldL'].key(t, .9)
+    c['handL'].key(t, KNEEL_FIST[0])
+    c['clavR'].key(t, (D(-14 + 4 * breathe), D(2)))
+    c['clavL'].key(t, (D(2 + 4 * breathe), D(-4)))
 
 
 def knee_crash():
-    """KneeCrashL: the left shin gives: the left knee crashes to the stone (the foot slides back under it), the right
-    foot stays, both fists come down on the floor by frame 36; a heavy settle to 50."""
-    n = 50
+    """KneeCrashL (56 frames): the left leg gives way first (0-8), a beat of disbelief, the head down at the leg and up
+    again (8-18), then the weight falls onto the knee (18-30, the dust frame 30), the right hand catches late (37),
+    and he settles heavy into the downed pose."""
+    n = 56
     c = Clip('KneeCrashL', n)
     rest_keys(c, 0)
     left, right = c.feet
-    left.step(2, 4, 16, 18, (1.2, 2.7), D(10), high=.25, roll_off=D(30), roll_on=D(45), arc=0, keep=D(50))    # the shin lies back
-    left.steps[0]['weight'] = 1.0
-    right.step(8, 11, 22, 25, (-1.25, -.9), D(-10), high=.3, roll_off=D(16), arc=0)
-    c.strike = list(range(12, 22)) + list(range(32, 40))
-    c.hits = [(16, 1.0), (36, .8)]
-    c['kneedownL'].key(4, 0).key(16, 1.0)
-    c['hips'].key(6, (.3, .2, ZS - .4)).key(16, (.35, .5, 3.3)).key(20, (.3, .48, 2.45)).key(28, (.25, .45, 2.62))
-    c['lean'].key(6, D(8)).key(16, D(14)).key(26, D(20))
-    c['roll'].key(6, D(8)).key(16, D(-10)).key(26, D(-5))
-    c['chest'].key(8, (D(-6), D(4), 0)).key(18, (D(16), D(-3), D(-2))).key(28, (D(8), D(2), D(-4)))
-    c['neck'].key(8, (D(-10), 0, 0)).key(20, (D(10), 0, 0))
-    for k, sign in (('L', 1), ('R', -1)):
-        c['world' + k].key(10, 0).key(24, 1)
-        c['hand' + k].key(10, (sign * 3.2, -.8, 3.8)).key(24, (KNEEL_FIST[0 if k == 'L' else 1][0], KNEEL_FIST[0 if k == 'L' else 1][1] - .2, 3.0))
-        c['hand' + k].key(36, KNEEL_FIST[0 if k == 'L' else 1], 'h')
-        c['swing' + k].key(10, D(20))
-    down_pose(c, 36)
-    c['hips'].key(36, (KNEEL_HIPS[0], KNEEL_HIPS[1] - .1, KNEEL_HIPS[2] - .15)).key(42, (KNEEL_HIPS[0], KNEEL_HIPS[1] + .02, KNEEL_HIPS[2] + .04))
-    down_pose(c, n)
-    c.marks = dict(hit=36)
+    left.step(1, 3, 8, 10, (1.15, .8), D(8), high=.06, roll_off=D(14), roll_on=D(20), arc=0, keep=D(20))      # the leg gives
+    left.step(17, 19, 28, 30, (1.2, 2.7), D(10), high=.15, roll_off=D(30), roll_on=D(45), arc=0, keep=D(50))  # the shin lies back
+    left.steps[1]['weight'] = 1.0
+    right.step(12, 15, 25, 27, (-1.25, -.9), D(-10), high=.3, roll_off=D(16), arc=0)
+    c.strike = list(range(2, 10)) + list(range(26, 40))
+    c.hits = [(30, 1.0), (37, .6)]
+    c['kneedownL'].key(2, 0).key(9, .5).key(18, .5).key(28, 1.0)
+    c['hips'].key(3, (.12, .02, ZS - .1)).key(9, (.34, .25, ZS - .7)).key(18, (.32, .3, ZS - .75))
+    c['hips'].key(26, (.2, .45, 3.3), 'i').key(30, (.15, .5, 2.72), 'o').key(34, (.15, .5, 2.82))
+    c['lean'].key(9, D(14)).key(18, D(16)).key(30, D(22)).key(40, D(10))
+    c['roll'].key(9, D(-8)).key(18, D(-7)).key(30, D(4)).key(40, D(8))
+    c['twist'].key(9, D(6)).key(18, D(8)).key(30, D(-4))
+    c['chest'].key(9, (D(10), D(-4), D(4))).key(18, (D(14), D(-3), D(6))).key(30, (D(18), D(2), D(-2))).key(40, (D(-2), D(-2), D(-4)))
+    c['neck'].key(6, (D(10), 0, D(6))).key(12, (D(26), 0, D(16))).key(17, (D(24), 0, D(14))).key(21, (D(-10), 0, 0)).key(31, (D(14), 0, 0)).key(40, (D(-6), 0, 0))
+    c['swingL'].key(9, D(16)).key(20, D(-6)).key(30, D(20))
+    c['swingR'].key(9, D(-10)).key(20, D(8)).key(28, D(26))
+    c['armout'].key(9, D(14)).key(20, D(10)).key(30, D(22)).key(40, 0)
+    c['worldR'].key(29, 0).key(36, 1)
+    c['handR'].key(29, (-3.0, -1.6, 3.2)).key(37, KNEEL_FIST[1], 'h')
+    c['worldL'].key(36, 0).key(48, .9)
+    c['handL'].key(36, (2.6, .2, 3.4))
+    down_pose(c, 46)
+    c['hips'].key(40, (KNEEL_HIPS[0], KNEEL_HIPS[1] + .02, KNEEL_HIPS[2] + .05))
+    down_pose(c, n, .5)
+    c.marks = dict(hit=30, catch=37)
     return c
 
 
@@ -1142,8 +1164,9 @@ def downed_breath():
     left.at, left.yaw, left.roll0 = Vector((1.2, 2.7, 0)), D(10), D(50)
     right.at, right.yaw = Vector((-1.25, -.9, 0)), D(-10)
     for o in (-n, 0, n):
-        down_pose(c, o + 0)
-        down_pose(c, o + 28, 1.0)
+        down_pose(c, o + 0, .5)
+        down_pose(c, o + 26, 1.0)
+        down_pose(c, o + 44, 0.0)
     return c
 
 
@@ -1244,10 +1267,11 @@ LIMP = 4.2      # metres a limp cycle (66 frames): 1.9 m/s, 0.7 of the walk
 
 
 def limp(cycles=3):
-    """LimpLoopL (left shin broken): one cycle of 66 frames, cut from the middle of three. The broken left foot drags
-    forward along the stone, slowly (frames 4-40, it slides, it does not plant); the good right foot takes a short
-    quick step (44-60) and plants firm. The body hangs over the broken leg, drops hard while the good foot is in the
-    air and the bad leg holds it, and moves on fast over the good leg."""
+    """LimpLoopL (left shin broken): one cycle of 66 frames, cut from the middle of three. The broken left foot comes
+    up on its toe and swings low (4-30), touches down toe first half a metre short and drags the rest on the toe
+    (30-40), then takes the weight: a hard dip while the good right foot takes a short quick step (44-60) and plants
+    firm. While the bad leg swings the whole body leans 12 degrees over the good leg; the arm on the bad side hangs
+    and swings little."""
     n = 66 * cycles
     c = Clip('LimpLoopL', n)
     left, right = c.feet
@@ -1256,23 +1280,33 @@ def limp(cycles=3):
     for k in range(cycles + 1):
         o, d = 66 * k, -LIMP * k
         if k < cycles:
-            left.step(o + 4, o + 5, o + 40, o + 41, (1.1, Y0 + d - LIMP), D(14), high=.05, roll_off=D(4), roll_on=D(2), arc=.15)
-            right.step(o + 41, o + 44, o + 60, o + 63, (-1.1, Y0 + d - LIMP * 1.5), D(-6), high=.4, roll_off=D(26), arc=.05)
-        for t, f, z in ((0, -1.25, -.25), (20, -1.85, -.18), (40, -2.6, -.12), (46, -3.2, -.3), (52, -3.9, -.5),
-                        (60, -4.95, -.32), (66, -5.45, -.25)):
-            hips.key(o + t, (.28 + (.06 if 44 <= t <= 56 else 0), f + d + 1.25 - 1.25, ZS + z))
-        lean.key(o + 10, D(10)).key(o + 50, D(14))
-        roll.key(o + 10, D(-4)).key(o + 50, D(-8))
+            left.step(o + 4, o + 8, o + 30, o + 31, (1.1, Y0 + d - LIMP + DRAG), D(14), high=.1, roll_off=D(26),
+                      roll_on=D(24), arc=.6, keep=D(24))      # stiff, swung out wide, low
+            left.step(o + 31, o + 31.5, o + 40, o + 43, (1.1, Y0 + d - LIMP), D(14), high=0, roll_off=D(24), roll_on=D(10), arc=0)
+            right.step(o + 43, o + 45, o + 60, o + 63, (-1.1, Y0 + d - LIMP * 1.5), D(-6), high=.4, roll_off=D(26), arc=.05)
+        for t, x, f, z in ((0, -.05, -1.25, -.22), (10, -.3, -1.55, -.16), (24, -.36, -1.95, -.12), (40, -.2, -2.6, -.15),
+                           (45, .12, -3.1, -.38), (50, .22, -3.75, -.6), (56, .16, -4.4, -.42), (62, .02, -5.1, -.26),
+                           (66, -.05, -5.45, -.22)):
+            hips.key(o + t, (x, f + d, ZS + z))
+        roll.key(o + 6, D(4)).key(o + 22, D(11)).key(o + 38, D(7)).key(o + 50, D(-9)).key(o + 60, D(0))
+        lean.key(o + 10, D(8)).key(o + 30, D(10)).key(o + 50, D(24)).key(o + 60, D(11))
+        # on the bad leg's plant the bad side dips and that fist touches the stone for support
+        c['worldL'].key(o + 39, 0).key(o + 48, 1).key(o + 53, 1).key(o + 63, 0)
+        c['handL'].key(o + 48, (1.9, -3.75 + d - 1.4, 1.4)).key(o + 53, (1.9, -3.75 + d - 1.4, 1.4))
         twist.key(o + 20, D(-6)).key(o + 52, D(5))
-        chest.key(o + 14, (D(6), D(3), D(4))).key(o + 54, (D(9), D(5), D(-5)))
-        c['neck'].key(o + 16, (D(-2), D(-2), D(-3))).key(o + 56, (D(3), D(-3), D(3)))
-        c['swingL'].key(o + 20, D(-10)).key(o + 52, D(16))
-        c['swingR'].key(o + 22, D(14)).key(o + 54, D(-12))
-        c['clavL'].key(o + 14, (D(4), D(-4))).key(o + 54, (D(-6), D(8)))
+        chest.key(o + 22, (D(6), D(5), D(4))).key(o + 52, (D(10), D(-3), D(-5)))
+        c['neck'].key(o + 22, (D(-2), D(-5), D(-3))).key(o + 54, (D(4), D(2), D(3)))
+        c['swingL'].key(o + 22, D(-3)).key(o + 52, D(5))
+        c['bendL'].key(o + 22, .05).key(o + 52, .08)
+        c['swingR'].key(o + 22, D(16)).key(o + 54, D(-14))
+        c['clavL'].key(o + 14, (D(-2), D(-2))).key(o + 50, (D(-12), D(6))).key(o + 58, (D(-4), D(2)))
         c['clavR'].key(o + 16, (D(-2), D(4))).key(o + 56, (D(2), D(-4)))
     c.head_follow, c.arm_lag = .12, 6
     c.drag = 'Left'
     return c
+
+
+DRAG = .5      # how far the broken foot slides on its toe before it takes the weight
 
 
 def mirrored(clip, name):
@@ -1695,7 +1729,7 @@ def main():
             print(f"FIST {t:4d} L {fl[0].x:5.2f} {fl[0].y:5.2f} {fl[0].z:5.2f} low {fl[1]:5.2f} R {fr[0].x:5.2f} {fr[0].y:5.2f} {fr[0].z:5.2f} low {fr[1]:5.2f}")
             print(f"DBG {t:4d} hips {hp.x:6.2f} {hp.y:6.2f} {hp.z:5.2f} legs {info['Left']['reach']:.3f} {info['Right']['reach']:.3f} "
                   f"arms {info['LeftArm']:.2f} {info['RightArm']:.2f} shL {sh.x:5.2f} {sh.y:5.2f} {sh.z:5.2f} "
-                  f"handL {hd.x:5.2f} {hd.y:5.2f} {hd.z:5.2f} handR {hr.z:5.2f} drop {info['drop']:.3f} R {hr.x:5.2f} {hr.y:5.2f} kneeLz {M[P + 'LeftLeg'].translation.z:5.2f} kneeRz {M[P + 'RightLeg'].translation.z:5.2f}")
+                  f"handL {hd.x:5.2f} {hd.y:5.2f} {hd.z:5.2f} handR {hr.z:5.2f} drop {info['drop']:.3f} R {hr.x:5.2f} {hr.y:5.2f} kneeLz {M[P + 'LeftLeg'].translation.z:5.2f} kneeRz {M[P + 'RightLeg'].translation.z:5.2f} footR {M[P + 'RightFoot'].translation.y:5.2f} {M[P + 'RightFoot'].translation.z:5.2f}")
         return
     baked = {}
     for name, clip, frames in takes:
@@ -1767,6 +1801,22 @@ def main():
     (OUT / 'report.json').write_text(json.dumps(report, indent=1))
     export_colossus(rig, OUT / 'guardian-colossus-anim.glb')
     # The takes to film: WalkLoop three times, the Smash, then each other clip on its own (rows only).
+    if MODE in ('v5', 'v6'):
+        # The driver's playblast: the Smash; KneeCrashL, one DownedBreathL, RiseL; three LimpLoopL.
+        seq, marks = [], {'smash': 0}
+        seq += [(M, Matrix()) for M in baked['Smash']]
+        marks['knee'] = len(seq)
+        for name in ('KneeCrashL', 'DownedBreathL', 'RiseL'):
+            marks['row' + name] = len(seq)
+            seq += [(M, Matrix()) for M in baked[name][:-1]]
+        marks['limp'] = len(seq)
+        for k in range(3):
+            seq += [(M, Matrix.Translation((0, -LIMP * k, 0))) for M in baked['LimpLoopL'][:-1]]
+        marks['end'] = len(seq)
+        bpy.context.scene.render.fps = FPS
+        key_poses(body, 'Playblast', seq)
+        shoot5(rig, seq, marks)
+        return
     seq, marks = [], {}
     marks['smash'] = 0
     seq += [(M, Matrix()) for M in baked['Smash']]
@@ -1922,6 +1972,80 @@ def place_camera(cam, seq, marks, f, view):
 DRAFTS = set()     # clips filmed and reported but kept out of the file
 BLOWS = ['Fist', 'Sweep', 'Stamp', 'Backhand', 'Throw', 'ThrowTwice', 'Charge', 'Caught', 'Stagger', 'FlinchL', 'FlinchR',
          'KneeCrashL', 'KneeCrashR', 'DownedBreath', 'RiseL', 'RiseR', 'LimpLoopL', 'LimpLoopR', 'Collapse', 'StampOne', 'ThrowOne']
+
+
+def shoot5(rig, seq, marks):
+    """v5 films: the Smash, KneeCrashL-DownedBreathL-RiseL and three LimpLoopL, each from the side and 3/4 front
+    (the Smash also at half speed), and a row of each clip."""
+    scene = bpy.context.scene
+    cam = stage(rig)
+    scene.render.image_settings.file_format = 'PNG'
+    root = OUT / 'frames'
+    for view in ('side', '34'):
+        (root / view).mkdir(parents=True, exist_ok=True)
+    takes = [('smash', marks['smash'], marks['knee']), ('knee', marks['knee'], marks['limp']), ('limp', marks['limp'], marks['end'])]
+    hips = P + 'Hips'
+
+    def aim(f, view):
+        name = next(t for t, a, b in takes if a <= f < b)
+        a, b = next((a, b) for t, a, b in takes if t == name)
+        if name == 'limp':
+            ys = [(seq[min(max(a, j), b - 1)][1] @ seq[min(max(a, j), b - 1)][0][hips]).translation.y for j in range(f - 24, f + 25)]
+            y = sum(ys) / len(ys) - .8
+        else:
+            y = -2.6 if name == 'smash' else -.6
+        if view == 'side':
+            cam.location, at = (19.0, y, 2.1), Vector((0, y - .2, 4.0 if name != 'knee' else 3.2))
+        else:
+            cam.location, at = (12.5, y - 14.5, 2.1), Vector((0, y - .6, 4.0 if name != 'knee' else 3.2))
+        cam.rotation_euler = (at - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    lock = SHARED / 'gpu.lock'
+    import time
+    for take, a0, b0 in takes:        # one take per hold of the lock: the machine is shared
+        jobs = sorted((f, v) for f in range(a0, b0) for v in ('side', '34')
+                      if not (root / v / f'{f:04d}.png').exists())      # a stopped take resumes where it was
+        if not jobs:
+            continue
+        while True:
+            try:
+                lock.mkdir()
+                break
+            except FileExistsError:
+                time.sleep(3)          # look often, so a free lock is not always taken by someone else first
+        (lock / 'owner').write_text(f'guardian-motion {MODE} playblast {take} (claude)')
+        try:
+            for f, view in jobs:
+                scene.frame_set(f)
+                aim(f, view)
+                scene.render.filepath = str(root / view / f'{f:04d}.png')
+                bpy.ops.render.render(write_still=True)
+        finally:
+            (lock / 'owner').unlink(missing_ok=True)
+            try:
+                lock.rmdir()
+            except OSError:
+                pass
+        time.sleep(30)                # leave a gap for another job to take the lock
+    ff = 'ffmpeg -y -loglevel error'
+    for take, a, b in takes:
+        for view in ('side', '34'):
+            subprocess.run(f'{ff} -framerate 30 -start_number {a} -i "{root / view}/%04d.png" -vf "trim=end_frame={b - a}" '
+                           f'-c:v libx264 -pix_fmt yuv420p -crf 17 "{MOTION}/{MODE}-{take}-{view}.mp4"', shell=True, check=True)
+    a, b = marks['smash'], marks['knee']
+    subprocess.run(f'{ff} -framerate 30 -start_number {a} -i "{root / "side"}/%04d.png" -vf "trim=end_frame={b - a},setpts=2*PTS" '
+                   f'-r 30 -c:v libx264 -pix_fmt yuv420p -crf 17 "{MOTION}/{MODE}-smash-side-half.mp4"', shell=True, check=True)
+    rows = {'Smash': [marks['smash'] + k for k in (10, 30, 40, 46, 50, 54, 57, 70, 104, 114, 124, 160)]}
+    for name, nxt in (('KneeCrashL', 'rowDownedBreathL'), ('DownedBreathL', 'rowRiseL'), ('RiseL', 'limp')):
+        a, b = marks['row' + name], marks[nxt]
+        rows[name] = [a + round(i * (b - 1 - a) / 9) for i in range(10)]
+    rows['LimpLoopL'] = [marks['limp'] + round(i * 65 / 9) for i in range(10)]
+    for n, pick in rows.items():
+        listing = OUT / f'row5-{n}.txt'
+        listing.write_text(''.join(f"file '{(root / 'side' / f'{f:04d}.png').as_posix()}'\nduration 1\n" for f in pick))
+        tile = '6x2' if len(pick) == 12 else '5x2'
+        subprocess.run(f'{ff} -f concat -safe 0 -i "{listing}" -vf "scale=512:-1,tile={tile}" -frames:v 1 -q:v 3 '
+                       f'"{MOTION}/{MODE}-{n}.jpg"', shell=True, check=True)
+    print('SHOT5', marks, flush=True)
 
 
 def shoot(rig, seq, marks):
