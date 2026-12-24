@@ -286,6 +286,47 @@ const POSES = {
       }
     };
   },
+  // Between his master and the King: feet planted wide, chest out to the King, the right arm flung wide to shield, the
+  // left hand holding the lantern up and forward; a small tremble in the shoulders (he is twelve, and afraid).
+  BraveBetween(act, s, partner, clock) {
+    const k = ease(clamp01(act.t / .35)), tremble = Math.sin(clock * 23) * .8 * k;
+    const pose = {
+      hips: { at: [0, s.hip * (1 - .05 * k), .02 * k] },
+      spine: [-7 * k + tremble * .3, 0, tremble * .2],
+      legs: {
+        L: { foot: [s.width * 1.05 * k + s.width * .5 * (1 - k), .02, .1 * k], knee: [s.width * 1.4, s.hip, 1] },
+        R: { foot: [-s.width * 1.05 * k - s.width * .5 * (1 - k), .02, -.08 * k], knee: [-s.width * 1.4, s.hip, 1] }
+      },
+      arms: {
+        // Seen small from the front (shot 12), the shape must read: both arms clearly away from the body, a wide Y.
+        R: { hand: [-s.hip * 1.05, s.hip * 1.6, .08], elbow: [-s.hip * .6, s.hip * 1.75, -.25], k },
+        L: { hand: [s.hip * .8, s.hip * 1.8, s.hip * .35], elbow: [s.hip * .7, s.hip * 1.45, -.15], k }
+      },
+      head: [-4 * k, 0]
+    };
+    return pose;
+  },
+  // Falling from the edge (card 17): turned to face the eye below (south), back down but leaning so the head is higher
+  // than the hips (about 35 degrees from flat), the face tipped down toward the eye; the right arm reaches up to his
+  // master on the edge, the left is flung out, the legs trail; a slow tumble. In the rules he faces north (fz -1).
+  FallReach(act, s, partner, clock) {
+    const k = ease(clamp01(act.t / .4)), tumble = Math.sin(clock * 1.7) * 6 * k;
+    const pose = {
+      hips: { at: [0, s.hip, 0], pitch: -55 * k, yaw: 180 * k },
+      spine: [-6 * k, 0, tumble],
+      head: [32 * k, 24 * k],
+      legs: {
+        L: { foot: [s.width * .6, s.hip * .75, -s.hip * .85], knee: [s.width * .9, s.hip * 1.4, -s.hip * .3] },
+        R: { foot: [-s.width * .4, s.hip * .55, -s.hip * .95], knee: [-s.width * .7, s.hip * 1.3, -s.hip * .4] }
+      },
+      arms: { L: { hand: [-s.hip * 1.1, s.hip * 1.15, -.1], elbow: [-s.hip * .7, s.hip * 1.5, .1], k } }
+    };
+    if (partner) {
+      const up = partner.point('head');
+      if (up) pose.arms.R = { hand: up, elbow: local(s.hip * .6, s.hip * 2, .3), k: .85 * k };
+    }
+    return pose;
+  },
   // A step back, weight away, the hands half raised.
   StepBack(act, s) {
     const back = ease(clamp01(act.t / .5));
