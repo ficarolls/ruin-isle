@@ -695,7 +695,10 @@ function happen(events) {
       // A memory keeps its bars but not the film's stillness: it is played, so the controls and its lesson stay.
       case 'scene':
         if (e.name === 'memory') break;
-        placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); document.body.classList.toggle('film', placeFilm); break;
+        placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); document.body.classList.toggle('film', placeFilm);
+        // The first meeting's eye cuts with reduced motion: a short dissolve from dark instead of the travel.
+        if (e.name === 'spark' && motion.matches) { ui.world.classList.remove('dip'); void ui.world.offsetWidth; ui.world.classList.add('dip'); }
+        break;
       // The first flight off the meadow's crag: the name of the game once more, small, over the open island.
       case 'title': showFlightTitle(); break;
       // A weapon won (the spear drawn in the court): it stands by the hearts at once.
@@ -847,7 +850,7 @@ Object.defineProperty(window, '__game', {
     const state = flow?.state ?? 'loading', focus = screens.focusIndex;
     if (!run) return { state };
     const { stepName, status, hero, enemies, marks, gates, cards, offer, stats, tick, seed, lastHit } = run;
-    const { mirrors, beam, chests, solved, wave } = run.story;
+    const { mirrors, beam, chests, solved, wave, crumble } = run.story;
     return structuredClone({
       state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),

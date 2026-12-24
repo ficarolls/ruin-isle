@@ -5,6 +5,7 @@ import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
 import { rampAt } from '../../../../levels/isle/meadow/crag.js';
 import { FILM } from '../../../../levels/isle/meadow/script.js';
 import { filmToRig } from './film.js';
+import { filmYaw, sparkCalm, sparkTime, sparkToRig } from './spark.js';
 
 export const meadowView = {
   name: 'meadow',
@@ -17,15 +18,18 @@ export const meadowView = {
   fire: { x: BOWL.x, z: BOWL.z, reach: 165, delay: (FILM.wave - FILM.column) / 60, even: true, box: { x0: -150, z0: -104, x1: 72, z1: 170 } },
   /** The sun stays on the sea's edge until its beat in the film. */
   holdsHour: run => run.part === 'meadow' && run.story?.bowl === 'film' && run.story.film < FILM.sun,
-  shot: (run, rig, at, real, calm) => filmToRig(run, rig, calm),
+  shot: (run, rig, at, real, calm) => { filmToRig(run, rig, calm); sparkToRig(run, rig, calm); },
   /** Tavi posed by the meadow's scenes: still by the bowl through Flick's words and the film, the spear drawn. */
   heroPose(run, at, mix) {
     if (run.part !== 'meadow') return null;
     const story = run.story;
     if (story?.bowl === 'words' || story?.bowl === 'film') return { yaw: Math.atan2(-.79, -.61), clip: 'Idle', moment: ((run.tick + mix) / 180) % 1, weapon: 'spear' };
     // The shore: he looks at the trembling shard; the spark burns his finger as it leaps (a flinch), then he stands.
-    if (story?.shard === 'trembles') return { clip: 'Idle', moment: ((run.tick + mix) / 90) % 1 };
-    if (story?.shard === 'leapt' && story.shardTick < 40) return { clip: 'Hurt', moment: Math.min(.999, (story.shardTick + mix) / 40) };
+    // The first meeting with Flick (spark.js): the film's time goes to the hero view, which draws the spark on his body.
+    const spark = sparkTime(run, mix), film = spark === null ? {} : { spark: { t: spark, calm: sparkCalm() }, yaw: filmYaw(run, spark) };
+    if (story?.shard === 'trembles') return { clip: 'Idle', moment: ((run.tick + mix) / 90) % 1, ...film };
+    if (story?.shard === 'leapt' && story.shardTick < 40) return { clip: 'Hurt', moment: Math.min(.999, (story.shardTick + mix) / 40), ...film };
+    if (spark !== null) return film;
     if (story?.spear === 'taken' && story.spearAt !== undefined && run.tick >= story.spearAt && run.tick - story.spearAt < 45) {
       return { clip: 'Cheer', moment: Math.min(.999, (run.tick - story.spearAt + mix) / 45), weapon: 'spear' };
     }

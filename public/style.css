@@ -542,3 +542,7 @@ body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; 
   #book .spread { width: min(96vw, calc((100dvh - 70px) * 1.778)); }
   #book .leaf .name { font-size: 14px; }
 }
+
+/* Reduced motion: the first meeting's eye cuts through a short dissolve from dark (src/main.js). */
+#world.dip { animation: dip 320ms ease-out; }
+@keyframes dip { from { opacity: 0; } to { opacity: 1; } }

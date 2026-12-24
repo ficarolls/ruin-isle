@@ -195,14 +195,19 @@ void main() {
       }
     },
     get held() { return held; },
-    /** look: arms.js taviLook(run); call: 1 as a weapon comes into the hand, falling to 0; halo: 0 to 1, eased by the hero. */
-    update(look, call, halo = 0, sheathed = false) {
+    /**
+     * look: arms.js taviLook(run); call: 1 as a weapon comes into the hand, falling to 0; halo: 0 to 1, eased by the hero;
+     * flare: the lantern's flame flaring as Flick goes into it (the first meeting), 1 falling to 0.
+     */
+    update(look, call, halo = 0, sheathed = false, flare = 0) {
+      // The lantern hangs at his hip on the isle, empty until Flick is found.
+      lanternMesh.visible = true;
       items.spear.visible = look.back.spear || held === 'spear';
       items.hammer.visible = look.back.hammer || held === 'hammer';
       uniforms.uCracks.value = look.cracks;
       sunMesh.visible = look.sun > 0;
       uniforms.uDawnSun.value = look.sun;
-      uniforms.uLantern.value = look.lantern;
+      uniforms.uLantern.value = look.lantern + 2.2 * flare;
       heartMesh.visible = look.blade.heart && held === null && !sheathed;
       haloAt.value = look.blade.heart ? halo : 0;
       haloMesh.visible = haloAt.value > .01;

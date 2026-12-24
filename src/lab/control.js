@@ -1,4 +1,5 @@
 import { describe, keeperOf } from './look.js';
+import { SHORE } from '../levels/isle/meadow/script.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
 import { ARTS, arm, arsenalOn, has, heartsOf, taviOn } from '../arsenal.js';
@@ -299,6 +300,20 @@ export function createLab(game) {
       const run = game.run;
       if (!run || !taviOn(run)) throw new Error('Tavi stands on a level of parts only (?level=isle or ?level=yard&lab).');
       return place(run, options);
+    },
+    /**
+     * The isle's shore one tick before the shard trembles (scene 1, the first meeting with Flick): Tavi at `at` {x, z}
+     * facing `face`, Flick not yet found. For pictures and films of the spark from any place of the cove.
+     */
+    shore(options = {}) {
+      const run = game.run;
+      if (!run || run.level !== 'isle' || run.part !== 'meadow') throw new Error('The shore is in the isle\'s meadow (?level=isle).');
+      run.tale.phase = 'shore';
+      const done = place(run, options);
+      for (const key of ['shard', 'shardTick', 'shoreTick', 'shoreFrom', 'skipHeld', 'skipArmed']) delete run.story[key];
+      run.story.shoreTick = SHORE.tremble - 1;
+      game.advance(0);
+      return done;
     },
     yard(options = {}) {
       // A lab shortcut to the toys' playground of the isle's yard (src/levels/isle/yard/toys.js): Tavi stands at

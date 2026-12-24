@@ -9,6 +9,7 @@ import { TAVI_BLADES, bladeLight, blowPhase, capeOn, glowOf, taviLook, weaponOf,
 import { burning, taviOn } from '../arsenal.js';
 import { makeKit } from './kit.js';
 import { makeShard } from './shard.js';
+import { SPARK, makeSpark } from './spark.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { makeTrails } from './trails.js';
@@ -383,6 +384,14 @@ function gripIn(bones, hand) {
 }
 
 /** Turn a bone about an axis given in the hero's own frame (+Z ahead, +X to his left). */
+/** The glow at the shard's break in the film's first beat: it trembles and brightens until the spark leaves. */
+function sparkGlint(scene, time) {
+  const t = scene?.spark?.t;
+  if (t === undefined || t >= SPARK.depart) return 0;
+  const k = Math.min(1, t / SPARK.depart);
+  return k * k * (scene.spark.calm ? 1 : .75 + .25 * Math.sin(time * 41));
+}
+
 function turnIn(bone, frame, axis, angle) {
   axis.applyQuaternion(frame.getWorldQuaternion(q1)).normalize();
   bone.getWorldQuaternion(q2).premultiply(q3.setFromAxisAngle(axis, angle));
@@ -705,6 +714,33 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   let carry = 0;
   const spiral = keeper ? null : makeKeeperFlame(1.2, .09);
   if (spiral) hand.add(spiral.mesh);
+  // The first meeting with Flick: the spark that leaves the break for the lantern (spark.js), and his eyes on it.
+  const sparkFlight = keeper ? null : makeSpark(group);
+  const sparkFrom = new THREE.Vector3(), sparkHang = new THREE.Vector3(), sparkTo = new THREE.Vector3(), sparkHead = new THREE.Vector3();
+  let gazeDown = 0, gazeSide = 0;
+  /** The film's spark, the eyes that follow it and the warm light on him as the lantern takes it. */
+  function meeting(run, scene, real) {
+    const t = scene?.spark && taviOn(run) ? scene.spark.t : null;
+    if (t === null) { sparkFlight.hide(); gazeDown = gazeSide = 0; return; }
+    const calm = !!scene.spark.calm;
+    group.updateMatrixWorld(true);
+    hand.localToWorld(sparkFrom.set(0, shardMetres / handUnit, 0));
+    neck.getWorldPosition(sparkHead);
+    v2.set(0, 0, 1).applyQuaternion(group.quaternion);
+    // It hangs a forearm before his face, a little below his eyes.
+    sparkHang.copy(sparkHead).addScaledVector(v2, .34).lerp(sparkFrom, .35);
+    sparkHang.y = sparkHead.y - .04;
+    kit.lantern.localToWorld(sparkTo.set(0, -.1, 0));
+    sparkFlight.update(t, sparkFrom, sparkHang, sparkTo, shared.uTime.value, calm);
+    // He looks down at the trembling break, up at the spark as it hangs, down after it into the lantern (his right hip).
+    const down = t < SPARK.depart ? .45 : t < SPARK.arc ? -.05 : t < SPARK.flare + .4 ? .55 : .2;
+    const side = t < SPARK.depart ? -.3 : t < SPARK.arc ? 0 : -.4;
+    gazeDown = ease(gazeDown, down, 9, real);
+    gazeSide = ease(gazeSide, side, 9, real);
+    if (!neckTurned) { neckSaved.copy(neck.quaternion); neckTurned = true; }
+    turnIn(neck, inner, v2.set(1, 0, 0), gazeDown);
+    turnIn(neck, inner, v2.set(0, 1, 0), gazeSide);
+  }
   let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0, emberness = 0;
 
   // The cape hangs on five chains of bones; a small cloth of 5 × 5 points swings them.
@@ -1132,7 +1168,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         // Halden's halo shows while he stands still or lets the Dawn go.
         const still = h.state === 'move' && Math.hypot(h.vx, h.vz) < .3 && !air || h.state === 'strike' && h.move?.name === 'dawn';
         kitHalo = ease(kitHalo, still ? 1 : 0, still ? 2.5 : 8, real);
-        kit.update(look, kitCall, kitHalo, wing > .3);
+        // The film of the first meeting (the stage's pose gives its time): the lantern flares as the spark goes in.
+        const filmT = scene?.spark ? scene.spark.t : null;
+        kit.update(look, kitCall, kitHalo, wing > .3, filmT !== null && filmT >= SPARK.flare ? Math.exp(-(filmT - SPARK.flare) * 2.6) : 0);
         armCracks.value = look.cracks;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
         const sheathed = wing > .3;
@@ -1289,7 +1327,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         } else if (plan.on && !plan.swinging && swingLight > 0 && shard.shown > 0) light = swingLight;    // it fades at the length it had
         else swingLight = 0;
         shard.update({ steel: plan.on ? plan.steel : 0, light, swinging: plan.on && (plan.swinging || plan.climbing > 0 || plan.flare || told > 0),
-          glint: plan.on ? plan.glint : 0, pale: plan.on && plan.climbing > 0 ? 1 : 0, flare: plan.on && plan.flare, idle: h.state === 'move' && !air,
+          glint: plan.on ? Math.max(plan.glint, sparkGlint(scene, shared.uTime.value)) : 0, pale: plan.on && plan.climbing > 0 ? 1 : 0, flare: plan.on && plan.flare, idle: h.state === 'move' && !air,
           visible: plan.on && !kitHeld && !plan.sheathed && group.visible && !fallen, real, time: shared.uTime.value, width: plan.width ?? .05, fade: fade.value });
         // Where the light's tip is, for the arc of Tavi's cut to begin there; nothing for any other body or blow.
         if (plan.on && plan.cut && light > .01) {
@@ -1298,6 +1336,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
           lightTips.set(h, tipOut);
         } else lightTips.delete(h);
         plan.on = false;
+        if (sparkFlight) meeting(run, scene, real);
       } else lightTips.delete(h);
       const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
       const length = keeper ? arms.sword.length / 1.2 : 1;
