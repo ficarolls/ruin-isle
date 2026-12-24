@@ -57,9 +57,9 @@ void main() {
 
 /** The tiny living glow at the break between blows: a soft point that breathes. */
 function makeSpark() {
-  const uniforms = { uShow: { value: 0 }, uTime: { value: 0 } };
+  const uniforms = { uShow: { value: 0 }, uTime: { value: 0 }, uSize: { value: 1 } };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ ...glass, uniforms,
-    vertexShader: 'uniform float uTime; varying vec2 vP; void main() { vP = position.xy * 2.; vec4 at = modelViewMatrix * vec4(0., 0., 0., 1.); at.xy += position.xy * (.07 + .012 * sin(uTime * 5.3)); gl_Position = projectionMatrix * at; }',
+    vertexShader: 'uniform float uTime, uSize; varying vec2 vP; void main() { vP = position.xy * 2.; vec4 at = modelViewMatrix * vec4(0., 0., 0., 1.); at.xy += position.xy * (.07 + .012 * sin(uTime * 5.3)) * uSize; gl_Position = projectionMatrix * at; }',
     fragmentShader: /* glsl */`
 uniform float uShow, uTime; varying vec2 vP;
 void main() {
@@ -95,12 +95,12 @@ export function makeShard(hand, unit) {
       blade.uniforms.uTo.value = (steel + light) / unit;
       blade.uniforms.uWidth.value = width;
       // As steel grows into it, what is left of the light is paler than the new steel.
-      blade.uniforms.uShow.value = show * (1 - .75 * pale) * fade;
+      blade.uniforms.uShow.value = show * (1 - .82 * pale) * fade;
       blade.uniforms.uWhite.value = blade.uniforms.uWhite.value + ((flare ? 1 : 0) - blade.uniforms.uWhite.value) * (1 - Math.exp(-30 * real));
       // Between blows: the living glow at the break. While the steel grows it is the glint that runs up the edge with it.
       spark.mesh.visible = visible && (glint > 0 || idle && light > .01 && show < .5);
       spark.mesh.position.set(0, steel / unit, 0);
-      spark.mesh.scale.setScalar(1 + glint * 4);
+      spark.uniforms.uSize.value = 1 + glint * .8;
       spark.uniforms.uShow.value = (glint > 0 ? 1 + glint * 1.5 : 1 - show) * fade;
       spark.uniforms.uTime.value = time;
     }

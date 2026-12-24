@@ -61,10 +61,11 @@ export const capeOn = story => story?.cape !== false;
 export const TAVI_BLADES = [
   // metres: the blade from the grip, so the five read apart from behind at phone size: a stub, a forearm, a leg,
   // hip-high, almost his height.
-  { name: 'shard', length: .34, metres: .18, width: .78, glow: 0, guard: false, heart: false, broken: true },
-  { name: 'short', length: .55, metres: .38, width: .85, glow: .15, guard: false, heart: false, broken: false },
-  { name: 'long', length: .74, metres: .68, width: .92, glow: .55, guard: true, heart: false, broken: false },
-  { name: 'full', length: .9, metres: .95, width: 1, glow: .8, guard: true, heart: false, broken: false },
+  { name: 'shard', length: .34, metres: .19, width: .78, glow: 0, guard: false, heart: false, broken: true },
+  // Each fire adds at least a quarter metre of steel, so its growth is seen from the fight's camera.
+  { name: 'short', length: .55, metres: .55, width: .85, glow: .15, guard: false, heart: false, broken: false },
+  { name: 'long', length: .74, metres: .8, width: .92, glow: .55, guard: true, heart: false, broken: false },
+  { name: 'full', length: .9, metres: 1.05, width: 1, glow: .8, guard: true, heart: false, broken: false },
   { name: 'halden', length: 1, metres: 1.3, width: 1.12, glow: 1, guard: true, heart: true, broken: false }
 ];
 

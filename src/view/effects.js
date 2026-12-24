@@ -274,7 +274,7 @@ function makeArc() {
   geometry.setIndex(index);
   // uWidth: how thin the crescent is at its ends; uRise: a spiral, it climbs this much from end to end; uUpright: the
   // cut goes over the head and down in front (the hammer), about uCentre, from the shoulder at uLift.
-  const uniforms = { uT: { value: 1 }, uHalf: { value: 1 }, uReach: { value: 2.2 }, uTilt: { value: 0 }, uColor: { value: new THREE.Color() }, uFlame: { value: 0 },
+  const uniforms = { uT: { value: 1 }, uHeadMax: { value: 1 }, uHalf: { value: 1 }, uReach: { value: 2.2 }, uTilt: { value: 0 }, uColor: { value: new THREE.Color() }, uFlame: { value: 0 },
     uWidth: { value: .58 }, uRise: { value: 0 }, uUpright: { value: 0 }, uCentre: { value: 0 }, uLift: { value: 1.4 }, uRim: { value: new THREE.Color(2.4, 2.2, 1.8) } };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     ...glowing, uniforms, side: THREE.DoubleSide,
@@ -289,12 +289,13 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`
-uniform float uT, uFlame; uniform vec3 uColor, uRim; varying vec2 vP;
+uniform float uT, uHeadMax, uFlame; uniform vec3 uColor, uRim; varying vec2 vP;
 ${NOISE}
 void main() {
-  float side = clamp(vP.y, 0., 1.), head = min(1., uT * 2.1), behind = head - vP.x; if (behind < 0.) discard;
+  // uHeadMax: how far the leading edge got, when it followed a blade of light; the tail still fades by uT.
+  float side = clamp(vP.y, 0., 1.), head = min(uHeadMax, uT * 2.1), behind = head - vP.x; if (behind < 0.) discard;
   float tail = pow(max(1. - behind / .85, 0.), 1.5) * (1. - smoothstep(.45, 1., uT));
-  float rim = smoothstep(.55, .95, side) * smoothstep(1., .97, side), body = pow(side, 2.2) * smoothstep(1., .96, side);
+  float rim = smoothstep(.55, .95, side) * (1. - smoothstep(.97, 1., side)), body = pow(side, 2.2) * (1. - smoothstep(.96, 1., side));
   float streak = .7 + .3 * step(.5, fract(side * 5.3 + .2));
   if (uFlame > .5) {
     float noise = vnoise(vec2(vP.x * 24. - uT * 5., side * 7.));
@@ -977,13 +978,16 @@ export function makeEffects() {
         const u = (move.name === 'whirl' || move.name === 'smash' ? heavy : arc).uniforms;
         if (move.weapon === 'sword') {
           trail.arc = arc;
-          u.uHalf.value = mark.half * 1.12; u.uReach.value = mark.r * .96; u.uTilt.value = move.name === 'slash' ? .5 : -.18;
+          // A sword blow with a round mark (a dive, a finish) has no half of its own: it draws a broad arc.
+          u.uHalf.value = (mark.half ?? 1.2) * 1.12; u.uReach.value = mark.r * .96; u.uTilt.value = move.name === 'slash' ? .5 : -.18;
+          u.uHeadMax.value = 1;
           u.uWidth.value = .8; u.uRise.value = 0; u.uUpright.value = 0; u.uFlame.value = 0;
           u.uColor.value.setRGB(1.35, .82, .28); u.uRim.value.setRGB(2.5, 1.9, 1.0);
           // The second cut swings back the other way: the Keeper's backslash, Tavi's second cut.
           trail.back = move.name === 'backslash' || move.name === 'cut' && move.spec.cut === 1;
           arc.mesh.scale.set(trail.back ? -1 : 1, tall, 1);
           trail.head = 0;
+          trail.lit = false;
           trail.lead = 1.5; trail.fade = 9;
         } else if (move.name === 'whirl') {
           trail.arc = heavy;
@@ -1017,17 +1021,25 @@ export function makeEffects() {
         // Tavi's blade of light: the arc's leading edge is where the light's tip is, so blade and arc are one thing.
         const lit = trail.move.weapon === 'sword' && f < span ? lightTips.get(h) : null;
         if (lit && 'on' in lit) {
+          trail.lit = true;
           // It begins where the light's tip is, and only once the light is out; it never runs ahead of the blade.
           if (lit.on) {
             const dx = lit.x - hero.x, dz = lit.z - hero.z, side = trail.back ? -1 : 1;
             const ang = Math.atan2(dx * trail.fz - dz * trail.fx, dx * trail.fx + dz * trail.fz) * side;
-            trail.head = Math.max(trail.head ?? 0, Math.min(1, Math.max(0, ang / (2 * a.uniforms.uHalf.value) + .5)));
+            // A tip behind him (the clip's wind-up and follow-through swing the hand round the back) is no place on the
+            // arc: only angles within 30 degrees of its span move its leading edge.
+            if (Math.abs(ang) <= a.uniforms.uHalf.value + .52) {
+              trail.head = Math.max(trail.head ?? 0, Math.min(1, Math.max(0, ang / (2 * a.uniforms.uHalf.value) + .5)));
+            }
           }
           a.uniforms.uT.value = trail.head / 2.1;
+          a.uniforms.uHeadMax.value = 1;
           a.mesh.visible = trail.head > 0 && f > 0;
         } else {
           a.uniforms.uT.value = t;
-          a.mesh.visible = f > 0 && t < 1;
+          // After a blade of light it fades from where its edge got, not from a full arc.
+          a.uniforms.uHeadMax.value = trail.head !== undefined && trail.head > 0 && trail.lit ? trail.head : 1;
+          a.mesh.visible = f > 0 && t < 1 && a.uniforms.uHeadMax.value > 0;
         }
         a.mesh.position.copy(hero);
         a.mesh.rotation.y = Math.atan2(trail.fx, trail.fz);
