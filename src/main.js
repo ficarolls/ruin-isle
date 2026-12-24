@@ -16,7 +16,7 @@ import { see } from './app/map.js';
 import { createCaptions } from './app/captions.js';
 import { nameOf } from './app/words.js';
 import { memoriesDone } from './story.js';
-import { FIRST_VOICES, LINES } from './app/lines.js';
+import { FIRST_VOICES, LINES, SHORE_VOICES } from './app/lines.js';
 import { OPENING, openingShot } from './view/stages/vigil/opening.js';
 import { HAMMER } from './levels/vigil/takings.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
@@ -97,7 +97,8 @@ const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who ==
 // Keeper" until the isle's memory 2 is over.
 const captions = createCaptions({ speaker: who => nameOf(who, isIsle(run?.level) ? memoriesDone(run) : 0),
   speak: (name, line) => sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }) });
-let voicesAsked = false;
+let voicesAsked = '';
+const PROLOGUE_VOICES = [...FIRST_VOICES, ...Object.keys(LINES).filter(name => LINES[name].voice && !FIRST_VOICES.includes(name))];
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // Where the isle stands: part, fire by count, the most common fall, minutes (app/isle.js).
   isle: () => isIsle(run?.level) ? isleOf().summary(run) : null,
@@ -1007,10 +1008,12 @@ export function advance(ms, draw = true) {
     const S = SACRIFICE, t = run.stepName === 'fall' ? run.stepTick : 0;
     screens.shoreFade(1 - Math.min(1, Math.max(0, (t - S.dark) / 48)));    // cloud over the picture, dark .8 s after the fire
   }
-  // The voices: the opening's first, then the rest one after another while he plays (after the first picture).
-  if (!voicesAsked && sound.state === 'running') {
-    voicesAsked = true;
-    sound.loadVoices([...FIRST_VOICES, ...Object.keys(LINES).filter(name => LINES[name].voice && !FIRST_VOICES.includes(name))]);
+  // The voices live with their place: the prologue's all while it plays, the opening's first; from the dark water only
+  // the shore's few, until the last of them has ended; none after. A New Game loads them again.
+  const voicesNow = sound.state !== 'running' ? '' : flow.state === 'water' || flow.state === 'shore' ? 'shore' : isPrologue(flow.level) ? 'prologue' : 'none';
+  if (voicesNow && voicesNow !== voicesAsked) {
+    voicesAsked = voicesNow;
+    sound.keepVoices(voicesNow === 'prologue' ? PROLOGUE_VOICES : voicesNow === 'shore' ? SHORE_VOICES : []);
   }
   const speaking = playable(flow) || flow.state === 'shore';
   // In Flick's silence after the isle's memory 3 no face is shown either.

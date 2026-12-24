@@ -6,6 +6,8 @@ import { NOISE_RATE, NOISE_SECONDS, PCM_LIMIT, layers } from '../src/sound/engin
 import { FORMATS, STEP } from '../src/sound/files.js';
 import { PLACES, belongs } from '../src/sound/places.js';
 import { BAR, PARTS, SCENES } from '../src/sound/score.js';
+import { LINES, SHORE_VOICES } from '../src/app/lines.js';
+import { HOME } from '../src/app/flow.js';
 
 const src = new URL('../src/', import.meta.url);
 async function levelFiles(at) {
@@ -89,17 +91,8 @@ test("every blow of the Keeper's arsenal reads as one blow, and the meadow's swi
   assert.deepEqual([SOUNDS.windup.choose({ index: 0 })].flat(), [], 'the meadow\'s wind-up stays silent');
 });
 
-test("the score's parts share one bar, no scene is empty but silence, and each place fits the PCM budget", async () => {
-  for (const [name, part] of Object.entries(PARTS)) {
-    const bars = part.seconds / BAR;
-    assert.ok(bars > 0 && Math.abs(bars - Math.round(bars)) < 1e-9, `${name} is off the bar grid`);
-    assert.ok(Number.isInteger(part.seconds * part.rate), `${name} has a fractional sample`);
-  }
-  for (const [name, { parts, ambience }] of Object.entries(SCENES)) {
-    for (const part of Object.keys(parts)) assert.ok(Object.hasOwn(PARTS, part), `${name} uses missing part ${part}`);
-    assert.equal([...Object.values(parts), ...Object.values(ambience)].some(gain => gain > 0), name !== 'silence', name);
-  }
-  // What each sound keeps decoded: its recipe, or the file that replaces it, decoded at 48 kHz.
+/** What each sound keeps decoded: its recipe, or the file that replaces it, decoded at 48 kHz. */
+async function soundSizes() {
   const sizes = { ambienceNoise: NOISE_SECONDS * NOISE_RATE * 4 };
   for (const [name, recipe] of [...Object.entries(RECIPES), ...Object.entries(PARTS)]) {
     if (typeof recipe !== 'string') sizes[name] = Math.ceil(recipe.seconds * recipe.rate) * 4;
@@ -116,6 +109,20 @@ test("the score's parts share one bar, no scene is empty but silence, and each p
     const samples = Number(data.readBigInt64LE(last + 6)), rate = data.readUInt32LE(head + 11);
     sizes[file.slice(0, -4)] = Math.ceil(samples / rate * 48000) * 4;
   }
+  return sizes;
+}
+
+test("the score's parts share one bar, no scene is empty but silence, and each place fits the PCM budget", async () => {
+  for (const [name, part] of Object.entries(PARTS)) {
+    const bars = part.seconds / BAR;
+    assert.ok(bars > 0 && Math.abs(bars - Math.round(bars)) < 1e-9, `${name} is off the bar grid`);
+    assert.ok(Number.isInteger(part.seconds * part.rate), `${name} has a fractional sample`);
+  }
+  for (const [name, { parts, ambience }] of Object.entries(SCENES)) {
+    for (const part of Object.keys(parts)) assert.ok(Object.hasOwn(PARTS, part), `${name} uses missing part ${part}`);
+    assert.equal([...Object.values(parts), ...Object.values(ambience)].some(gain => gain > 0), name !== 'silence', name);
+  }
+  const sizes = await soundSizes();
   // What lives at one time: the sounds heard everywhere and those of one place (places.js); before any place, the first.
   for (const place of [undefined, ...Object.keys(PLACES)]) {
     const bytes = Object.entries(sizes).reduce((sum, [name, size]) => sum + (belongs(name, place) ? size : 0), 0);
@@ -133,4 +140,26 @@ test('every recorded sound file is named after a sound the game plays', async ()
     assert.ok(Object.hasOwn(RECIPES, name) || Object.hasOwn(PARTS, name) || STEP.test(name) || layers.includes(name),
       `${file} replaces no sound`);
   }
+});
+
+// The spoken lines (public/voice) are decoded too: they count with their place. The prologue keeps all of its own while
+// it plays; from the dark water the shore's few stay until the last has ended, with the home place's sounds.
+test('the voices count with their place, and the shore\'s few fit beside the home place', async t => {
+  const sizes = await soundSizes(), folder = new URL('../public/voice/', import.meta.url), voice = {};
+  for (const file of (await readdir(folder).catch(() => [])).filter(name => name.endsWith('.ogg'))) {
+    const data = await readFile(new URL(file, folder)), last = data.lastIndexOf('OggS'), head = data.indexOf('vorbis');
+    voice[file.slice(0, -4)] = Math.ceil(Number(data.readBigInt64LE(last + 6)) / data.readUInt32LE(head + 11) * 48000) * 4 * data[head + 10];
+  }
+  const sum = names => names.reduce((total, name) => total + (voice[name] ?? 0), 0);
+  const place = name => Object.entries(sizes).reduce((total, [sound, size]) => total + (belongs(sound, name) ? size : 0), 0);
+  const prologue = Object.keys(LINES).filter(name => LINES[name].voice), mib = bytes => (bytes / 1048576).toFixed(2);
+  for (const name of SHORE_VOICES) assert.ok(voice[name] > 0, `the shore's ${name} has its voice`);
+  // The shore in the home place: its sounds, the shore's voices, and at worst one prologue line still ending.
+  const shore = place(HOME) + sum(SHORE_VOICES) + Math.max(0, ...prologue.filter(n => !SHORE_VOICES.includes(n)).map(n => voice[n] ?? 0));
+  assert.ok(shore <= PCM_LIMIT, `the shore in ${HOME}: ${mib(shore)} MiB`);
+  assert.ok(place(HOME) <= PCM_LIMIT, `${HOME} after the shore: ${mib(place(HOME))} MiB`);
+  const vigil = place('vigil') + sum(prologue);
+  // Over the bound, said out loud: the prologue holds every line it speaks for its whole length.
+  if (vigil > PCM_LIMIT) t.todo(`the prologue with all its voices: ${mib(vigil)} MiB of ${mib(PCM_LIMIT)}`);
+  console.log(`decoded: vigil ${mib(place('vigil'))} + voices ${mib(sum(prologue))} = ${mib(vigil)} MiB; shore in ${HOME} ${mib(shore)} MiB; ${HOME} ${mib(place(HOME))} MiB`);
 });

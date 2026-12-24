@@ -154,15 +154,35 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   }
   /** Loads these lines' voices in order, one after another (so the first are ready first). */
   async function loadVoices(names) { for (const name of names) await loadVoice(name); }
+  // The spoken lines live with their place: what is not wanted any more leaves memory, but never while it still sounds.
+  const sounding = new Map();
+  let wanted = new Set();
+  function release(name) {
+    if (wanted.has(name)) return;
+    const left = (sounding.get(name) ?? 0) - performance.now();
+    if (left > 0) { setTimeout(() => release(name), left + 50); return; }
+    sounding.delete(name);
+    voices.delete(name);
+  }
+  /** Keeps exactly these voices: loads the missing ones in order, lets the others go once they have ended. */
+  function keepVoices(names) {
+    wanted = new Set(names);
+    for (const name of [...voices.keys()]) release(name);
+    return loadVoices(names);
+  }
+  /** Decoded bytes of the voices in memory (all channels, 4 bytes a sample). */
+  const voiceBytes = () => [...voices.values()].reduce((sum, b) => sum + (b ? b.length * b.numberOfChannels * 4 : 0), 0);
   /**
    * Says a line's voice if it is loaded: `at` ({ x, z }) places a cry in a fight; `echo` sends it into a long echo.
    * True when it plays: the caption then lasts as long as the voice.
    */
   function say(name, { at = null, ear = null, echo = 0 } = {}) {
     const buffer = voices.get(name);
-    if (!buffer) { loadVoice(name); return 0; }
+    if (!buffer) { if (wanted.has(name)) loadVoice(name); return 0; }
     if (at && ear) place(at, ear, placed);
-    return engine.speak(buffer, { pan: at && ear ? placed.pan : 0, echo }) ? buffer.duration : 0;
+    if (!engine.speak(buffer, { pan: at && ear ? placed.pan : 0, echo })) return 0;
+    sounding.set(name, performance.now() + buffer.duration * 1000 * (echo ? 2 : 1));
+    return buffer.duration;
   }
   function reset() {
     engine.drop();
@@ -177,7 +197,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     engine.hidden(on);
     if (!on) score.apply(true);
   }
-  return { unlock, probe, scene, event, air, hidden, reset, say, loadVoices, hush: () => engine.hush(), voiced: name => !!voices.get(name),
+  return { unlock, probe, scene, event, air, hidden, reset, say, loadVoices, keepVoices, voiceBytes, hush: () => engine.hush(), voiced: name => !!voices.get(name),
     get speaking() { return engine.speaking; },
     get state() { return engine.state; },
     music: () => score.music?.state() ?? {}, slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,
