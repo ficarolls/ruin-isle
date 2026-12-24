@@ -7,7 +7,7 @@ import { END, insideSquare, PARTS, PIECE_NAMES } from '../colossus.js';
 import { GAIT } from '../levels/vigil/gait.js';
 import { GUARDIAN } from '../levels/vigil/land.js';
 import { stone, NOISE, shared } from './light.js';
-import { makeGuardianChunks, rubbleRestSpot } from './guardian-chunks.js';
+import { makeChunkSet, makeGuardianChunks, rubbleRestSpot } from './guardian-chunks.js';
 import { braceKneePoint, finishPose, headRest, setBrow, setFallenHead, spearCatchPoint } from './stages/vigil/scene.js';
 
 const GOLD = [2.6, 1.5, .45], VIOLET = [.55, .22, 1.9];
@@ -856,18 +856,20 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   // A fractured block in the plate's bone space. Normalize its irregular
   // shape so each instance follows the plate's measured three-axis bounds.
   // A column of cracked rock shaped like the limb: a rounded square section, a little waisted, broken facets.
-  const rawShape = new THREE.CylinderGeometry(.5, .5, 1, 9, 6).toNonIndexed();
+  // RAW_ROWS rows along its length; the stones it breaks into at the end are runs of whole rows.
+  const RAW_ROWS = 6;
+  function rawRock(p) {
+    const a = Math.atan2(p.z, p.x), r = Math.hypot(p.x, p.z);
+    const square = r / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)), .001) ** .35;
+    const waist = 1 - .12 * Math.cos(p.y * Math.PI * 2) * (r > .01 ? 1 : 0);
+    const jag = 1 + .07 * Math.sin(11 * p.y + 3 * a) + .05 * Math.sin(17 * a - 5 * p.y);
+    const k = r > 1e-4 ? Math.min(.62, square * waist * jag) / r : 0;
+    return p.set(p.x * k, p.y + .03 * Math.sin(9 * a), p.z * k);
+  }
+  const rawShape = new THREE.CylinderGeometry(.5, .5, 1, 9, RAW_ROWS).toNonIndexed();
   {
     const at = rawShape.attributes.position, p = vec();
-    for (let i = 0; i < at.count; i++) {
-      p.fromBufferAttribute(at, i);
-      const a = Math.atan2(p.z, p.x), r = Math.hypot(p.x, p.z);
-      const square = r / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)), .001) ** .35;
-      const waist = 1 - .12 * Math.cos(p.y * Math.PI * 2) * (r > .01 ? 1 : 0);
-      const jag = 1 + .07 * Math.sin(11 * p.y + 3 * a) + .05 * Math.sin(17 * a - 5 * p.y);
-      const k = r > 1e-4 ? Math.min(.62, square * waist * jag) / r : 0;
-      at.setXYZ(i, p.x * k, p.y + .03 * Math.sin(9 * a), p.z * k);
-    }
+    for (let i = 0; i < at.count; i++) at.setXYZ(i, ...rawRock(p.fromBufferAttribute(at, i)).toArray());
     rawShape.computeVertexNormals();
     stoneColors(rawShape);
   }
@@ -876,24 +878,110 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   rawShape.translate(-rawCenter.x, -rawCenter.y, -rawCenter.z);
   rawShape.scale(1 / rawSize.x, 1 / rawSize.y, 1 / rawSize.z);
   rawShape.computeBoundingBox();
+  // Stone `part` of `of` along the raw column: the same rows and the same surface, so the stones stacked make the column
+  // to the vertex. Each is closed; where it broke from its neighbour its face is a low ragged cone (alpha 0 in the
+  // colour: the end's gold burns there). In the unit column's space, as rawShape.
+  function rawPart(part, of) {
+    const from = Math.round(RAW_ROWS * part / of), to = Math.round(RAW_ROWS * (part + 1) / of);
+    const y0 = -.5 + from / RAW_ROWS, y1 = -.5 + to / RAW_ROWS;
+    const shape = new THREE.CylinderGeometry(.5, .5, y1 - y0, 9, to - from).translate(0, (y0 + y1) / 2, 0).toNonIndexed();
+    const at = shape.attributes.position, p = vec(), colors = [];
+    const tip = [Math.sin(part * 2.3 + of) * .13, Math.cos(part * 1.7 + of * 2) * .13];
+    for (let t = 0; t < at.count; t += 3) {
+      const ys = [0, 1, 2].map(k => at.getY(t + k));
+      const cap = Math.abs(ys[0] - ys[1]) < 1e-6 && Math.abs(ys[1] - ys[2]) < 1e-6;
+      const side = cap ? Math.sign(ys[0] - (y0 + y1) / 2) : 0, broken = side > 0 && part < of - 1 || side < 0 && part > 0;
+      for (let k = 0; k < 3; k++) {
+        rawRock(p.fromBufferAttribute(at, t + k));
+        // The cone's tip: off the middle, and into the neighbour (it never shows while they are one).
+        if (broken && Math.hypot(at.getX(t + k), at.getZ(t + k)) < 1e-6) p.set(tip[0], p.y + side * (.07 + .04 * (part % 2)), tip[1]);
+        at.setXYZ(t + k, p.x, p.y, p.z);
+        colors.push(1, .22, 0, broken ? 0 : 1);
+      }
+    }
+    shape.computeVertexNormals();
+    shape.translate(-rawCenter.x, -rawCenter.y, -rawCenter.z);
+    shape.scale(1 / rawSize.x, 1 / rawSize.y, 1 / rawSize.z);
+    shape.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    return shape;
+  }
   const coreMatrix = new THREE.Matrix4(), coreLocal = new THREE.Matrix4();
   const corePulse = { value: .7 };
   // The raw stone under broken plates takes the end's gold too, measured in the world from the wound (uBrow).
-  const coreShading = { head: 'varying vec3 vRaw; uniform float uCorePulse; uniform vec4 uStrikeAt, uBrow;\n' + GOLD_VEINS, vertex: 'vRaw = position * 2.;',
-    albedo: /* glsl */`
+  const RAW_CRACKS = /* glsl */`
       float seam = sin(dot(vRaw, vec3(7., 4., 5.)) + vnoise(vRaw.xy * 4.) * 2.);
       float branch = sin(dot(vRaw, vec3(-5., 6., 3.)) + vnoise(vRaw.zy * 5.) * 2.);
       float crack = max((1. - smoothstep(.04, .15, abs(seam))) * smoothstep(-.6, -.15, branch),
         (1. - smoothstep(.04, .15, abs(branch))) * (1. - smoothstep(.2, .7, abs(seam))));
       diffuseColor.rgb *= vec3(.27, .25, .35) * (1. - .65 * crack);
       float hit = uStrikeAt.w * (1. - smoothstep(.15, 1.5, distance(vAt, uStrikeAt.xyz)));
-      glow += vec3(.38, .09, 1.1) * crack * (uCorePulse + 1.6 * hit) * (1. - uGold);
+      glow += vec3(.38, .09, 1.1) * crack * (uCorePulse + 1.6 * hit) * (1. - uGold);`;
+  const coreShading = { head: 'varying vec3 vRaw; uniform float uCorePulse; uniform vec4 uStrikeAt, uBrow;\n' + GOLD_VEINS, vertex: 'vRaw = position * 2.;',
+    albedo: RAW_CRACKS + /* glsl */`
       if (uGold > 0.) glow += goldNet(vAt, distance(vAt, uBrow.xyz), length(fwidth(vAt)) * .7);`,
     uniforms: { uCorePulse: corePulse, uStrikeAt: uniforms.uStrikeAt, uFire: noPowerFire, uBrow: uniforms.uBrow,
       uGold: uniforms.uGold, uGoldReach: uniforms.uGoldReach, uWound: uniforms.uWound, uLocalMetres: uniforms.uLocalMetres } };
   const rawStone = guardian.skin?.(coreShading.uniforms, coreShading) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-core', ...coreShading });
   const cores = new THREE.InstancedMesh(rawShape, rawStone, 25);
   cores.name = 'Guardian exposed stone'; cores.count = 0; cores.frustumCulled = false;
+  // In the end the raw stone breaks too: each column under a broken plate is one to three closed stones (by its length)
+  // that stay on its bone, the same surface to the vertex, until its piece falls; then they fall with the chunks' flight,
+  // the end's gold in the body's own space on them and burning in the faces they broke on.
+  const coreStoneShading = { head: 'varying vec3 vRaw; varying vec4 vGold; uniform float uCorePulse; uniform vec4 uStrikeAt;\n' + GOLD_VEINS,
+    vertexHead: 'attribute vec3 aRaw; attribute vec4 aGold;\n', vertex: 'vRaw = aRaw * 2.; vGold = aGold;',
+    albedo: RAW_CRACKS + /* glsl */`
+      float broken = 1. - vStone.a, px = length(fwidth(vAt)) * .7;
+      vec3 veins = goldVeins(vGold.xyz, px);
+      diffuseColor.rgb *= (1. - .5 * min(1., dot(veins, vec3(.3)))) * (1. - .45 * broken);
+      glow += veins * (1. - broken);
+      // The face it broke on: dark rough stone split by a close web of hot fissures, a little warmth deep between them;
+      // it goes out with the rest of the gold as he falls.
+      if (broken > .5 && uGold > 0.) {
+        vec3 q = vGold.xyz * uLocalMetres;
+        vec2 wide = goldEdge(q * 2.6 + 3.1), close = goldEdge(q * 6.5 + 9.7);
+        float fissure = goldLine(abs(wide.x) / 2.6, .016, px) + .7 * goldLine(abs(close.x) / 6.5, .006, px) * step(.35, close.y);
+        float deep = exp(-abs(wide.x) * 9.) * (.5 + .5 * wide.y);
+        glow += uGold * (vec3(2.4, 1.3, .36) * fissure + vec3(.55, .2, .04) * deep);
+      }`,
+    uniforms: { uCorePulse: corePulse, uStrikeAt: uniforms.uStrikeAt, uFire: noPowerFire,
+      uGold: uniforms.uGold, uGoldReach: uniforms.uGoldReach, uWound: uniforms.uWound, uLocalMetres: uniforms.uLocalMetres,
+      uEyeL: uniforms.uEyeL, uEyeR: uniforms.uEyeR, uEyeGlow: uniforms.uEyeGlow } };
+  const coreStoneMaterial = guardian.skin?.(coreStoneShading.uniforms, coreStoneShading) ??
+    stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-core-stones', ...coreStoneShading });
+  let coreStones = null;
+  // Built at the first end, when the bones stand at their true size (coreSize() measures the hand in metres).
+  function makeCoreStones() {
+    const entries = [], toBone = new THREE.Matrix4(), chest = bounds.get(1);
+    const middle = chest ? chest.bone.localToWorld(chest.box.getCenter(vec())) : group.getWorldPosition(vec());
+    for (const [id, { bone, box }] of bounds) {
+      const scale = bone.getWorldScale(vec()), size = coreSize(box.getSize(vec()), scale);
+      const length = size.y * scale.y, of = length > 3 ? 3 : length > 1.6 ? 2 : 1;
+      const local = new THREE.Matrix4().makeScale(size.x, size.y, size.z).setPosition(box.getCenter(vec()));
+      const normalLocal = new THREE.Matrix3().getNormalMatrix(local);
+      toBone.copy(bone.matrixWorld).invert();
+      for (let part = 0; part < of; part++) {
+        const shape = rawPart(part, of), at = shape.attributes.position, normal = shape.attributes.normal;
+        const points = [], normals = [], center = vec(), p = vec();
+        for (let i = 0; i < at.count; i++) {
+          p.fromBufferAttribute(at, i).applyMatrix4(local);
+          points.push(p.x, p.y, p.z); center.add(p);
+          normals.push(...p.fromBufferAttribute(normal, i).applyNormalMatrix(normalLocal).toArray());
+        }
+        center.divideScalar(at.count);
+        shape.setAttribute('aRaw', at.clone());
+        shape.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(at.count * 2), 2));
+        shape.setIndex(Array.from({ length: at.count }, (_, i) => i));
+        const outward = bone.localToWorld(center.clone()).sub(middle).transformDirection(toBone);
+        entries.push({ piece_index: id, piece: PIECE_NAMES[id], group: 'core', chunk: part, node: { name: `core_${PIECE_NAMES[id]}_${part}` },
+          geometry: shape, points, normals, center, centre: center.toArray(), outward: outward.toArray(),
+          volume: size.x * size.y * size.z / of * .7, position: vec(), matrix: new THREE.Matrix4(), moving: false });
+      }
+    }
+    const set = makeChunkSet(entries, coreStoneMaterial, guardian.y, { name: 'Guardian core stones', local: entry => toBody(entry.piece_index),
+      crumble: (p, r) => chips(vec(p.x, guardian.y + .2, p.z), 6 + Math.round(r * 6)) });
+    world.add(set.mesh);
+    return set;
+  }
   const held = new THREE.InstancedMesh(rockGeometry, rawStone, HELD.length * 4);
   held.name = 'Guardian held stones'; held.count = 0; held.frustumCulled = false;
   const chains = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), new THREE.MeshBasicMaterial({
@@ -957,6 +1045,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       for (const id of PARTS[name].pieces) if (bounds.has(id)) broken.set(id, part.break);
     }
     if (story.collapse?.coreRemoved && !broken.has(1)) broken.set(1, story.collapse.coreRemoved);
+    // The pieces broken before the end: raw stone shows under them (not the plates that only leave in the end).
+    const fought = new Set(broken.keys()), corePieces = new Set();
     for (const record of story.collapse?.detached ?? []) {
       if (!broken.has(record.id)) broken.set(record.id, record);
       ending.add(record.id);
@@ -971,8 +1061,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     for (const [id, record] of realRecords) chunkPose(id, record, run);
     if (endRecords.has(0)) chunkPose(0, endRecords.get(0), run);
     cores.count = shards.count = 0;
-    // The exposed joints fall in with the body once the final plates leave.
-    const collapsing = (story.collapse?.detached?.length ?? 0) > 0;
+    // In the end the raw stone is drawn as stones of its own that fall with their pieces (coreStones).
+    const ended = !!story.collapse && (e.state === 'finish' || e.state === 'dead');
     let movedRest = false;
     for (const [id, record] of broken) {
       // The existing phase rubble owns the mantle and lost arm when already detached by that phase.
@@ -980,7 +1070,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         if (detached.has(id)) detached.get(id).mesh.visible = false;
         continue;
       }
-      if (!collapsing && !ending.has(id) && e.state !== 'dead' && !(story.armLost && armPieces(story).has(id))) {
+      if (fought.has(id) && !(story.armLost && armPieces(story).has(id))) corePieces.add(id);
+      if (corePieces.has(id) && !ended && e.state !== 'dead') {
         const { bone, box } = bounds.get(id), center = box.getCenter(vec());
         const size = coreSize(box.getSize(vec()), bone.getWorldScale(vec()));
         coreLocal.makeScale(size.x, size.y, size.z).setPosition(center);
@@ -1026,20 +1117,25 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     corePulse.value = .2 + .7 * heartbeat(run.tick + mix);
     // He holds by will: floating stones in a chain of light where nothing is left between two broken parts.
     held.count = chains.count = 0;
-    if (!collapsing && e.state !== 'dead') for (const [a, b] of heldJoints(story)) {
+    if (e.state !== 'dead') for (const [a, b] of heldJoints(story)) {
       const [from, to] = [a, b].map(name => {
         const { bone, box } = bounds.get(PARTS[name].pieces[0]);
         return bone.localToWorld(box.getCenter(vec()));
       });
+      // In the end the will lets go when either side falls: the light goes out and the stones drop to the paving.
+      const gone = Math.min(...[a, b].flatMap(name => PARTS[name].pieces).map(id => endRecords.get(id)?.tick ?? Infinity));
+      const age = Math.max(0, (run.tick + mix - gone) / 60), hold = 1 - Math.min(1, age / .2);
       const length = from.distanceTo(to), mid = from.clone().lerp(to, .5), axis = to.clone().sub(from).normalize();
-      chainTurn.setFromUnitVectors(up, axis);
-      chainMatrix.compose(mid, chainTurn, vec(.045, length, .045));
-      chains.setMatrixAt(chains.count++, chainMatrix);
+      if (hold > 0) {
+        chainTurn.setFromUnitVectors(up, axis);
+        chainMatrix.compose(mid, chainTurn, vec(.045 * hold, length, .045 * hold));
+        chains.setMatrixAt(chains.count++, chainMatrix);
+      }
       for (let i = 1; i <= 4; i++) {
-        const f = i / 5, bob = .09 * Math.sin((run.tick + mix) * .05 + i * 1.7), size = .1 + .05 * ((i + a.length) % 3);
+        const f = i / 5, bob = .09 * Math.sin((run.tick + mix) * .05 + i * 1.7) * hold, size = .1 + .05 * ((i + a.length) % 3);
         const p = from.clone().lerp(to, f);
-        instance(held, held.count++, p.x + bob * axis.z, p.y + bob, p.z - bob * axis.x, size, size * .8, size,
-          (run.tick + mix) * .02 * i, i * 1.3, (run.tick + mix) * .015);
+        instance(held, held.count++, p.x + bob * axis.z, Math.max(guardian.y + size * .8, p.y + bob - 4.9 * age * age), p.z - bob * axis.x,
+          size, size * .8, size, (run.tick + mix) * .02 * i * hold, i * 1.3, (run.tick + mix) * .015 * hold);
       }
     }
     held.visible = held.count > 0; chains.visible = chains.count > 0;
@@ -1054,6 +1150,16 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         // The calm face's patch is kept clear while the end is shown; after it the ruin is ordinary rubble.
         e.state === 'finish' && story.collapse ? headRest(run) : null, !!calmFace);
     }
+    if (ended) {
+      coreStones ??= makeCoreStones();
+      const keeper = e.state === 'finish' && story.landing ? story.landing : run.hero, attached = new Set(), falling = new Map();
+      for (const id of corePieces) {
+        if (endRecords.has(id)) falling.set(id, endRecords.get(id));
+        else if (e.state === 'finish') attached.add(id);
+      }
+      coreStones.update(falling, new Map(), bounds, (id, record) => chunkPose(id, record, run), run.tick + mix, run.seed, keeper, story.landing, eyeAt,
+        e.state === 'finish' ? headRest(run) : null, false, attached);
+    } else if (coreStones) coreStones.mesh.visible = false;
     if (calmFace) calmFace.visible = faceShade.visible = false;
     if (endRecords.has(0)) {
       const face = chunks?.entries.find(entry => entry.piece === 'head' && entry.group === 'end' && entry.flight);
@@ -1076,9 +1182,11 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         } else faceWarm.value.w = 0;
       }
     }
-    heart.visible = story.coreOpen && !collapsing && !ending.has(1) && e.state !== 'dead';
+    // The open heart goes with the chest: it dims to nothing as its stone leaves.
+    const heartGone = endRecords.has(1) ? 1 - Math.min(1, (run.tick + mix - endRecords.get(1).tick) / 9) : 1;
+    heart.visible = story.coreOpen && heartGone > 0 && e.state !== 'dead';
     if (heart.visible) {
-      const { bone, box } = bounds.get(1), pulse = 1 + .16 * Math.sin((run.tick + mix) * .2);
+      const { bone, box } = bounds.get(1), pulse = (1 + .16 * Math.sin((run.tick + mix) * .2)) * heartGone;
       heart.position.copy(bone.localToWorld(box.getCenter(vec()))).add(worldDirection(vec(0, 0, .32)));
       heart.scale.set(.27 * pulse, .43 * pulse, .27 * pulse);
       const gold = e.state === 'finish' ? smoothstep(60, 78, e.stateTick + mix) : 0;
@@ -1339,7 +1447,7 @@ void main() {
     for (const mesh of world.children) mesh.visible = false;
     for (const fall of detached.values()) { world.remove(fall.mesh); fall.mesh.geometry.dispose(); fall.mesh.material.dispose(); }
     detached.clear();
-    chunkPoses.clear(); phaseRecords.clear(); chunks?.reset();
+    chunkPoses.clear(); phaseRecords.clear(); chunks?.reset(); coreStones?.reset();
     settled.geometry.dispose(); settled.geometry = new THREE.BufferGeometry(); settledKey = '';
     model.position.set(0, 0, 0);
     pose(kneel); showPieces({ shed: false, armLost: false });
@@ -1713,6 +1821,9 @@ void main() {
       scenery(run, dt, THREE.MathUtils.clamp(t - e.stateTick, 0, 1), e);
       hideBetween(camera, run, state);
       const finishing = state === 'finish';
+      // In the end the Keeper stands whole in the dust of the fall: none of it veils him.
+      const keeperDrawn = finishing ? finishPose(run, run.hero, mix) : null;
+      if (keeperDrawn) effects?.keepClear?.({ x: keeperDrawn.x, y: keeperDrawn.y, z: keeperDrawn.z });
       ribbon.visible = finishing && t > 12 && t < 80;
       flash.visible = finishing && t >= END.strike && t < END.strike + 18;
       // A gold spark at the blow through the stillness, then the gold cracks run over the whole body.

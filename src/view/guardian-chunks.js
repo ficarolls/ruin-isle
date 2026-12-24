@@ -91,21 +91,33 @@ function readChunks(source) {
 // `crumble(at, radius)` is called once when a stone turns to gravel (the view throws the gravel and dust).
 // `local(entry)`, when given, is the matrix from a chunk's bone space to the body's own space: each vertex keeps that
 // point in `aGold` (xyz), and w = 1 while the chunk is part of the body's end (its gold veins follow it as it falls).
-export function makeGuardianChunks(source, material, floor, { crumble, local } = {}) {
-  const entries = readChunks(source), geometry = new THREE.BufferGeometry();
+export function makeGuardianChunks(source, material, floor, options) {
+  return makeChunkSet(readChunks(source), material, floor, options);
+}
+
+// The same flight for any set of closed stones on the guardian's bones: `entries` as readChunks() gives them (bone-space
+// `points`, `normals`, `center`, a `geometry` with color, uv and any own `a…` attributes, `piece_index`, `piece`, `group`,
+// `chunk`, `outward`, `volume`, `node.name`). The view's own core stones fly with it too.
+export function makeChunkSet(entries, material, floor, { crumble, local, name = 'Guardian real chunks' } = {}) {
+  const geometry = new THREE.BufferGeometry();
   const vertices = entries.reduce((n, entry) => n + entry.geometry.attributes.position.count, 0);
   const elements = entries.reduce((n, entry) => n + entry.geometry.index.count, 0);
   const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3);
   const colors = new Float32Array(vertices * 4), uvs = new Float32Array(vertices * 2), indices = new Uint32Array(elements);
+  // Attributes of the stones' own (`aRaw`, …) are carried over as they are.
+  const own = Object.entries(entries[0]?.geometry.attributes ?? {}).filter(([key]) => /^a[A-Z]/.test(key) && key !== 'aGold')
+    .map(([key, attribute]) => [key, attribute.itemSize, new Float32Array(vertices * attribute.itemSize)]);
   let offset = 0;
   for (const entry of entries) {
     const { color, uv, position } = entry.geometry.attributes;
     entry.offset = offset;
+    for (const [key, size, values] of own) values.set(entry.geometry.attributes[key].array.subarray(0, position.count * size), offset * size);
     for (let i = 0; i < position.count; i++, offset++) {
       colors.set([color.getX(i), color.getY(i), color.getZ(i), color.getW(i)], offset * 4);
       uvs.set([uv.getX(i), uv.getY(i)], offset * 2);
     }
   }
+  for (const [key, size, values] of own) geometry.setAttribute(key, new THREE.BufferAttribute(values, size));
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
@@ -126,7 +138,7 @@ export function makeGuardianChunks(source, material, floor, { crumble, local } =
   }
   geometry.setDrawRange(0, 0);
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'Guardian real chunks'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false;
+  mesh.name = name; mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false;
   const p = vec(), n = vec(), normalMatrix = new THREE.Matrix3(), transform = new THREE.Matrix4();
   let visibleKey = '', dirty = false;
 
@@ -237,7 +249,8 @@ export function makeGuardianChunks(source, material, floor, { crumble, local } =
   return {
     mesh, entries,
     // `swapFace`: the view lays its own sculpted face where this one comes to rest, so this one goes once at rest.
-    update(records, endRecords, bones, poseAt, tick, seed, keeper, landing, eye, faceRest, swapFace = false) {
+    // `attached`: pieces whose stones are still drawn on their bones (no record yet), as the face is before the fall.
+    update(records, endRecords, bones, poseAt, tick, seed, keeper, landing, eye, faceRest, swapFace = false, attached = null) {
       const faceEntry = entries.find(entry => entry.piece === 'head' && entry.group === 'end');
       const clearOf = landing && { x: landing.x, z: landing.z, r: RUBBLE.crumble + .2 };
       dirty = false;
@@ -246,7 +259,7 @@ export function makeGuardianChunks(source, material, floor, { crumble, local } =
         const id = entry.piece_index;
         const face = entry.piece === 'head' && entry.group === 'end';
         const record = face ? endRecords.get(id) : records.get(id);
-        const attachedFace = face && !record && records.has(id);
+        const attachedFace = face && !record && records.has(id) || !record && !!attached?.has(id);
         if (!record && !attachedFace) continue;
         // A body without this plate (older cut) has no bone for it: skip its chunks.
         const bone = bones.get(id)?.bone;

@@ -30,21 +30,42 @@ class Bits {
     geometry.setAttribute('aPlace', this.place);
     geometry.setAttribute('aPaint', this.paint);
     geometry.setAttribute('aShape', this.shape);
+    // `uClear`: where the Keeper stands (xyz, his feet) and w 1 while no dust may veil him: dust nearer the eye than he is
+    // leaves a soft gap where it would lie over him, so he stays whole and solid inside a cloud (dust behind him the
+    // depth test already hides).
+    this.clear = new THREE.Vector4();
     this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
       ...glowing,
+      uniforms: { uClear: { value: this.clear } },
       vertexShader: /* glsl */`
 attribute vec4 aPlace; attribute vec4 aPaint; attribute vec4 aShape; varying vec2 vP; varying vec4 vPaint; varying float vKind;
+uniform vec4 uClear; varying vec3 vView, vFeet, vHead;
 void main() {
   vP = position.xy * 2.; vPaint = aPaint; vKind = aShape.x;
   vec4 c = viewMatrix * vec4(aPlace.xyz, 1.);
   vec2 q = position.xy * vec2(aShape.w, 1.); float s = sin(aShape.y), k = cos(aShape.y);
   if (aShape.z > 0.) { q.x *= abs(cos(aShape.z)) * .8 + .2; }
   c.xy += vec2(q.x * k - q.y * s, q.x * s + q.y * k) * aPlace.w;
+  vView = c.xyz;
+  vFeet = (viewMatrix * vec4(uClear.xyz + vec3(0., .1, 0.), 1.)).xyz; vHead = (viewMatrix * vec4(uClear.xyz + vec3(0., 1.8, 0.), 1.)).xyz;
   gl_Position = projectionMatrix * c;
 }`,
       fragmentShader: /* glsl */`
 varying vec2 vP; varying vec4 vPaint; varying float vKind;
+uniform vec4 uClear; varying vec3 vView, vFeet, vHead;
 ${NOISE}
+// How much of this dust stays: none where it lies before the Keeper over his figure (a capsule from feet to head).
+float keeperGap() {
+  if (uClear.w <= 0. || !(vKind > 1.5 && vKind < 2.5 || vKind > 4.5)) return 1.;
+  float depth = .5 * (vFeet.z + vHead.z);
+  // Where the eye's ray through this point passes at his depth, and how far that is from his axis, in metres.
+  vec2 at = vView.xy * (depth / min(vView.z, -.01)), axis = vHead.xy - vFeet.xy;
+  float d = length(at - vFeet.xy - axis * clamp(dot(at - vFeet.xy, axis) / max(dot(axis, axis), 1e-4), 0., 1.));
+  // A billow is a flat card at its middle's depth: one whose middle is level with him (or a little behind his axis)
+  // still lies over his near side, so only dust well behind him keeps its own (the depth test hides it there).
+  float before = smoothstep(-.9, -.1, vView.z - depth);
+  return 1. - before * (1. - smoothstep(.5, 1.05, d)) * uClear.w;
+}
 void main() {
   float a; vec3 c = vPaint.rgb;
   if (vKind < .5) { a = step(abs(vP.x), (1. - vP.y * vP.y) * .85); c *= .8 + .4 * step(0., vP.x); gl_FragColor = vec4(c * a, a) * vPaint.a; }
@@ -62,6 +83,7 @@ void main() {
     c *= light * (.78 + .32 * grain);
     gl_FragColor = vec4(c * a, a) * vPaint.a;
   }
+  gl_FragColor *= keeperGap();
 }`
     }));
     this.mesh.frustumCulled = false;
@@ -607,6 +629,7 @@ void main() {
 
 export function makeEffects() {
   const group = new THREE.Group(), bits = new Bits(), motes = makeMotes();
+  let clearLease = 0;
   const marks = Array.from({ length: 7 }, makeMark), winds = [makeCrescent(), makeCrescent(), makeCrescent()], arc = makeArc();
   const landing = makeLandingShadow();
   const slash = makeSlash();
@@ -732,8 +755,12 @@ export function makeEffects() {
   const effects = {
     group, bits, sparks, dust, dustRing, motes, slash, makeShaft,
     place(place) { stage = place; },
+    /** No dust veils the Keeper standing at `p` ({ x, y, z }) while it is given; null lets dust over him again. */
+    // It holds for the picture it is given in: a picture without a call lets the dust back.
+    keepClear(p) { if (p) { bits.clear.set(p.x, p.y, p.z, 1); clearLease = 2; } else { bits.clear.w = 0; clearLease = 0; } },
     reset() {
       bits.reset();
+      bits.clear.w = 0; clearLease = 0;
       shadowGlow.smoky = false;
       ember = 0;
       landing.visible = false; landingId = null; trembleTick = -Infinity;
@@ -1413,6 +1440,7 @@ export function makeEffects() {
       burst(n, a => { const s = rand(1.4, 4.6); bits.add('leaf', x + Math.cos(a) * .6, y + .1, z + Math.sin(a) * .6, { vx: Math.cos(a) * s, vy: rand(2.4, 6.4), vz: Math.sin(a) * s, size: rand(.12, .32), long: .85, life: rand(.7, 1.2), color: [.50, .42, .36], fall: 15, drag: .6, spin: rand(-9, 9), floor: y + .05 }); });
     },
     update(run, { mix, hero, dt, tall: height, calm }) {
+      if (clearLease > 0 && --clearLease === 0) bits.clear.w = 0;
       this.keeperTrails(run, hero, dt, calm, mix);
       // A place whose blows are read from the foes' bodies (`rules.tells: 'body'`) draws no warning on the ground.
       const onGround = levelOf(run)?.rules.tells !== 'body';
