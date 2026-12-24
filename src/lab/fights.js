@@ -255,7 +255,11 @@ export function limitsOf(scenario, bot, seed, result) {
   } else if (LEVELS[scenario].prologue || bot === 'walker' || bot === 'careful' || bot === 'explorer') {
     if (!result.won) add(`${bot} did not finish`);
     if (LEVELS[scenario].prologue && result.seconds > 420) add(`Prologue took more than seven minutes`);
-    if (LEVELS[scenario].prologue && bot === 'careful' && (result.seconds < 140 || result.seconds > 280)) add(`Prologue took ${result.seconds.toFixed(1)} seconds`);
+    // The careful pace counts play: the ending (step `fall`) is cinema with its own bound, so neither hides in the other.
+    // 106..246 s is the old 140..280 s less the old ending's 33.7 s.
+    const cinema = result.beats?.fall ?? 0, play = result.seconds - cinema;
+    if (LEVELS[scenario].prologue && bot === 'careful' && (play < 106 || play > 246)) add(`Prologue took ${play.toFixed(1)} s of play (${result.seconds.toFixed(1)} s in all)`);
+    if (LEVELS[scenario].prologue && bot === 'careful' && result.won && (cinema < 40 || cinema > 52)) add(`The ending took ${cinema.toFixed(1)} s (${result.seconds.toFixed(1)} s in all)`);
     const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
     if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
   }

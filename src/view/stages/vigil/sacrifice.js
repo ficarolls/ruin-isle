@@ -9,8 +9,35 @@
 // The rules hold the times and places (src/levels/vigil/pupil.js); this is the picture's part.
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../../geometry.js';
-import { solve } from '../../framing.js';
+import { captionBand, solve } from '../../framing.js';
 import { SACRIFICE as S } from '../../../levels/vigil/pupil.js';
+import { BRIDGE, ground } from '../../../levels/vigil/land.js';
+import { lasts } from '../../../app/captions.js';
+
+// The ending's voices in seconds (public/voice/NAME.ogg): how long each line's caption stays (src/app/captions.js).
+const VOICE = { over: 4.61, look: 2.78, blade: 3.91, keeper: 1.81, cant: 2.06, can: 2.38, live: 2.47, master: 1.31 };
+/** Is a line's caption on screen at tick t of the step? */
+export const captionAt = t => S.lines.some(([at, name]) => t >= at && t < at + lasts(name, VOICE[name]) * 60);
+
+/**
+ * Stone between two points, from the rules' own ground (for the framing check only, never the game's eye): the
+ * square's rock under its floor, the bridge's deck while it stands, the balustrades along their edges. Cheap: a sample
+ * every 25 cm.
+ */
+export function stoneOf(run) {
+  const solid = (x, y, z) => {
+    const w = ground.walk(x, z), h = ground.height(x, z), gone = ground.hole(Math.max(-BRIDGE.half, Math.min(BRIDGE.half, x)), z, run);
+    if (gone) return false;
+    if (w <= 0) return y < h - .02 && y > h - (z < BRIDGE.foot ? 30 : 1.6);
+    return w < .45 && y < h + 1.05 && y > h - 1.6;
+  };
+  const at = new THREE.Vector3();
+  return (eye, to) => {
+    const n = Math.ceil(eye.distanceTo(to) / .25);
+    for (let i = 1; i < n - 1; i++) { at.copy(eye).lerp(to, i / n); if (solid(at.x, at.y, at.z)) return true; }
+    return false;
+  };
+}
 
 const keeperPose = {};
 const turn = (from, to, k) => {
@@ -131,15 +158,17 @@ export function sacrificePose(run, mix = 0) {
 const lineAt = name => S.lines.find(([, n]) => n === name)[0];
 const LOOK = lineAt('look'), BLADE = lineAt('blade'), KEEPER = lineAt('keeper'), CANT = lineAt('cant'), CAN = lineAt('can');
 const V = () => new THREE.Vector3();
-const want = { eye: V(), aim: V(), lens: 40 }, solved = { key: '', eye: V() };
+const want = { eye: V(), aim: V(), lens: 40 }, solved = { key: '', eye: V() }, shown = { beat: '', t: -1, eye: V() };
 const bodies = { keeper: { a: V(), b: V(), r: .32 }, tavi: { a: V(), b: V(), r: .25 }, king: { a: V(), b: V(), r: .95 } };
 const heads = { keeper: V(), tavi: V(), king: V() };
 
 /** The bodies and heads at t, as the picture has them (kneeling, standing, falling), for the framing tool. */
 function cast(run, t, k, b, p, king) {
   const standing = smoothstep(S.rise, S.rise + 45, t), ky = 1.15 + .4 * standing;   // standing he leans to the boy
-  heads.keeper.set(k.x, ky, k.z);
-  bodies.keeper.a.set(k.x, .25, k.z); bodies.keeper.b.set(k.x, ky - .25, k.z);
+  // Where the picture draws him (his lean over the edge included), else his mark.
+  const drawn = sacrificePose(run, 0), kx = drawn?.x ?? k.x, kz = drawn?.z ?? k.z;
+  heads.keeper.set(kx, ky, kz);
+  bodies.keeper.a.set(kx, .25, kz); bodies.keeper.b.set(kx, ky - .25, kz);
   const ty = (p.y ?? 0) + 1.33;
   heads.tavi.set(p.x, ty, p.z);
   bodies.tavi.a.set(p.x, (p.y ?? 0) + .25, p.z); bodies.tavi.b.set(p.x, ty - .22, p.z);
@@ -148,7 +177,7 @@ function cast(run, t, k, b, p, king) {
 }
 const face = (who, r) => ({ head: heads[who], r, body: bodies[who], points: [heads[who],
   heads[who].clone().add(new THREE.Vector3(r, 0, 0)), heads[who].clone().add(new THREE.Vector3(-r, 0, 0)), heads[who].clone().add(new THREE.Vector3(0, r, 0))] });
-const thing = (at, r) => ({ points: [at, at.clone().add(new THREE.Vector3(r, 0, 0)), at.clone().add(new THREE.Vector3(-r, 0, 0)), at.clone().add(new THREE.Vector3(0, 0, r))] });
+const thing = (at, r, body = null) => ({ body, points: [at, at.clone().add(new THREE.Vector3(r, 0, 0)), at.clone().add(new THREE.Vector3(-r, 0, 0)), at.clone().add(new THREE.Vector3(0, 0, r))] });
 
 export function sacrificeShot(run, rig, calm = false) {
   const s = run.story.sacrifice, p = run.story.pupil;
@@ -158,7 +187,7 @@ export function sacrificeShot(run, rig, calm = false) {
   const k = { x: b.x + (s.keeper.x - b.x) * .76, z: b.z + (s.keeper.z - b.z) * .76 };
   const king = calm ? { x: 0, z: S.king.at } : run.enemies.find(f => f.type === 'shadow') ?? { x: 0, z: 10 };
   // Reduced motion holds the boy still where each of his beats leaves him.
-  const tavi = !calm ? p : t >= S.run && t < S.back ? { x: .15, y: 0, z: s.keeper.z - 4.2 } : t >= S.over ? { x: b.x, y: -.6, z: b.z + 1.3 } : p;
+  const tavi = !calm ? p : t >= S.run && t < S.back ? { x: .1, y: 0, z: s.keeper.z - 5.2 } : t >= S.over ? { x: b.x, y: -.6, z: b.z + 1.3 } : p;
   cast(run, t, k, b, tavi, king);
   const mx = (k.x + b.x) / 2, mz = (k.z + b.z) / 2, lens = (wide, tall) => portrait ? tall : wide;
   let subjects = null, size = 'any', beat = '', through = null;
@@ -179,8 +208,7 @@ export function sacrificeShot(run, rig, calm = false) {
     const cz = portrait ? (tavi.z + k.z) / 2 - .6 : k.z - 4.6;      // wide: the boy's mark in the middle      // tall: the two of them, the King above
     // Wide: low, behind the King's left foot, so he looms over the frame's left; the boy in the middle faces him, his
     // master beyond on the ground at the right.
-    if (portrait) set(-13, .8, cz, .2, 2.6, cz, lens(46, 64));
-    else set(-5.5, .8, king.z - 3, .4, 2.1, k.z - 4.6, lens(44, 64));
+    set(-5.5, .8, king.z - 3, .4, portrait ? 2.6 : 2.1, k.z - 4.6, lens(44, 70));
     beat = '12';
     // (He runs into the picture: he is its subject once he has come.)
     // The boy running across is the shot's action, not something in the way of it.
@@ -195,7 +223,8 @@ export function sacrificeShot(run, rig, calm = false) {
   } else if (t < S.cloak) {
     // 14: four hands and the broken blade from above at 45 degrees; its small glow lights the palms.
     const hands = new THREE.Vector3(mx, .95, mz);
-    beat = '14'; set(mx - .25, 1.85, mz - .9, mx, .95, mz, lens(30, 44)); subjects = [thing(hands, .12)]; size = 'any';
+    beat = '14'; set(mx - .8, 2.5, mz - 1.4, mx, .95, mz, lens(40, 52));      // from above at 45 degrees, the heads out of the picture
+    subjects = [thing(hands, .12)]; size = 'any';
   } else if (t < KEEPER) {
     // 15a: from the side as 13a: he lays the cloak round him, both faces seen.
     beat = '15a'; set(mx, 1.2, mz - 2.7, mx, 1.15, mz, lens(32, 48)); subjects = [face('keeper', .16), face('tavi', .14)]; size = portrait ? 'medium' : 'two';
@@ -214,21 +243,26 @@ export function sacrificeShot(run, rig, calm = false) {
     beat = '16a'; set(k.x - 1.9, 1.35, k.z - .7, k.x, 1.55, k.z, lens(26, 26)); subjects = [face('keeper', .16)]; size = 'close';
   } else if (t < S.push - 4) {
     // 16b: his palms on the boy's chest.
-    const chest = new THREE.Vector3(mx, 1.0, mz);
-    beat = '16b'; set(mx - .3, 1.55, mz - 1.7, mx, 1.0, mz, lens(36, 50)); subjects = [thing(chest, .12)]; size = 'any';
+    // On the boy's chest, toward his master: the palms lie there.
+    const toK = Math.atan2(k.x - tavi.x, k.z - tavi.z), chest = new THREE.Vector3(tavi.x + Math.sin(toK) * .2, 1.0, tavi.z + Math.cos(toK) * .2);
+    beat = '16b'; if (portrait) set(mx - .8, 1.5, mz - 1.4, mx, 1.2, mz, 46); else set(mx - .4, 1.2, mz - 1.4, mx, 1.4, mz, 38);   // both faces whole, the palms below
+    subjects = [thing(chest, .1, bodies.tavi)]; size = 'any';
   } else if (t < S.over) {
-    // 16c: the push from the side, both in full figure at the edge, the void at the left.
-    // Low, east and out past the edge: the edge runs in from the left, the void under it, the King's fire at the right.
-    beat = '16c'; set(4.2, .6, mz + 2.2, mx, 1.0, mz - .2, lens(44, 74));
-    subjects = t < S.push + 10 ? [face('keeper', .16), face('tavi', .14)] : [face('keeper', .16)]; size = 'wide';     // then he is gone over
+    // 16c: the push from the side, both in full figure at the edge: from out in the air east of the stub, high enough
+    // to see over its balustrade, the edge a vertical line; the deck and the Keeper at the right, sky between them, the
+    // boy out over the dark at the left.
+    beat = '16c'; set(5, 1.4, e.z + 2.5, 0, 1.1, e.z - .6, lens(40, 70));
+    subjects = [face('keeper', .16), face('tavi', .14)]; size = 'wide';
   } else if (t < S.lights) {
     // 17: we fall WITH Tavi: he is near us, back down, the cloak flying up round him, his hand up; above, against the
     // moon and the King's fire, the Keeper holds the claws. This is the picture the author asked for.
     const f = calm ? .5 : clamp((t - S.over) / (S.lights - S.over), 0, 1);
     const deep = Math.max(0, -(tavi.y ?? 0));            // out in the void as we fall, clear of the rock under the edge
     // Out as deep as it sinks, so the line to the Keeper clears the broken edge.
-    beat = '17'; set(tavi.x + 1.2, (tavi.y ?? 0) - .7 - f * .3, e.z + 4.4 + deep * .9, k.x * .7 + king.x * .3, 2.2, e.z - .8, lens(44, 62));
-    subjects = [face('keeper', .16)]; size = 'any';
+    beat = '17'; set(tavi.x + 1.2, (tavi.y ?? 0) - .7 - f * .3, e.z + 4.4 + deep * .9,
+      // The edge above, and the boy kept whole in the picture: the aim leans a third toward him.
+      (k.x * .7 + king.x * .3) * .67 + tavi.x * .33, 2.2 * .67 + ((tavi.y ?? 0) + 1) * .33, (e.z - .8) * .67 + tavi.z * .33, lens(50, 72));
+    subjects = [face('tavi', .14), face('keeper', .16)]; size = 'any';
   } else if (t < S.sparks + 150) {
     // 18: from below through the cloud, a slow push: the temple's lights die row by row; then the four sparks burst
     // out of the dome, large, in this shot.
@@ -242,15 +276,21 @@ export function sacrificeShot(run, rig, calm = false) {
     beat = '20'; set(5.5, 1.2, 27, king.x, 3.2, king.z, lens(40, 56));
   }
   const blockers = Object.values(bodies).filter(b => b !== through);
+  // Framed for a line a little before it shows, so the eye has eased there when it does.
+  const spoken = { band: captionAt(t) || captionAt(t + 14) ? captionBand(aspect) : null, faces: ['keeper', 'tavi', 'king'].map(who => ({ head: heads[who], r: who === 'king' ? .45 : .16 })) };
   if (subjects) {
     // Solved once per beat and every 6 ticks in it (the scene moves slowly), the same for both shoulders' tries.
-    const key = `${beat}:${calm ? '' : Math.floor(t / 6)}:${aspect.toFixed(2)}`;
+    const key = `${beat}:${calm ? '' : Math.floor(t / (beat === '17' ? 2 : 6))}:${aspect.toFixed(2)}:${spoken.band ? 'line' : ''}`;      // a caption coming on frames anew
     if (solved.key !== key) {
-      solve(want, aspect, subjects, size, blockers);
-      solved.key = key; solved.eye.copy(want.eye);
+      const last = solved.beat === beat ? solved.eye.clone() : null;
+      solve(want, aspect, subjects, size, blockers, undefined, spoken, last);
+      solved.key = key; solved.beat = beat; solved.eye.copy(want.eye);
     } else want.eye.copy(solved.eye);
+    // Within a shot the eye eases to a new solution (a third of the way in about 3 ticks), never jumps.
+    if (!calm && shown.beat === beat && t > shown.t) want.eye.copy(shown.eye.lerp(want.eye, 1 - .88 ** (t - shown.t)));
+    if (t !== shown.t || shown.beat !== beat) { shown.beat = beat; shown.t = t; shown.eye.copy(want.eye); }
   }
-  lastSubjects = subjects ? { subjects, size, bodies: blockers } : null;
+  lastSubjects = subjects ? { subjects, size, bodies: blockers, caption: { ...spoken, band: captionAt(t) ? spoken.band : null }, stone: stoneOf(run) } : null;
   shot.at.copy(want.eye); shot.to.copy(want.aim); shot.lens = want.lens;
   shot.on = 1;
   shot.free = true;

@@ -248,9 +248,10 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
           facing.set(p.fx, 0, p.fz).normalize();
           // The collar goes where his neck is in this picture: a step back takes the cloak with him, never through him.
           const neck = hero.bones.mixamorigNeck?.getWorldPosition(new THREE.Vector3());
-          const cx = neck && !falling ? neck.x : p.x, cz = neck && !falling ? neck.z : p.z;
-          Object.assign(tavi, { x: cx, y: p.y, z: cz, fx: p.fx, fz: p.fz, blow: falling, time: frame.time,
-            shoulder: 1.21 - .5 * falling + .75 * (1 - k), long: .55 + .45 * k });
+          // Falling too: he lies flat in the air, so the collar stays on his shoulders and only the free edge blows up.
+          const shoulder = 1.21 - .5 * falling + .75 * (1 - k);
+          const cx = neck ? neck.x : p.x, cz = neck ? neck.z : p.z, cy = neck && falling ? p.y + (neck.y - p.y - shoulder) * falling : p.y;
+          Object.assign(tavi, { x: cx, y: cy, z: cz, fx: p.fx, fz: p.fz, blow: falling, time: frame.time, shoulder, long: .55 + .45 * k });
           // The cloth moves only when time does: a still callback costs nothing. Falling, the air blows it up past him.
           const key = st + frame.time;
           if (key !== woreAt) {
