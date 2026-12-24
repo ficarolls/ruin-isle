@@ -9,7 +9,7 @@ import { SQUARE } from '../../../../levels/isle/hearth/village.js';
 
 const AREA = { x0: -264, x1: 264, z0: -484, z1: -8 }, STEP = 4;
 // What an eye is too far to see is not drawn (the crag's top looks over all of it): tufts only within TUFT_NEAR metres
-// of the eye, trees past TREE_NEAR in a plainer crown, trees and rocks throw shadows only when one stands near the
+// of the eye, trees past TREE_NEAR as one plain crown, trees and rocks throw shadows only when one stands near the
 // hero (the sun's shadow box is about 30 m round him). The lists change when the eye has moved MOVE metres.
 const TUFT_NEAR = 75, TREE_NEAR = 100, SHADOW_NEAR = 60, MOVE = 6;
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
@@ -82,15 +82,14 @@ function tuft() {
   return g;
 }
 
-/** A tree of the forest side: a dark trunk and three round crowns, as one shape in two colours. `detail` 0 is the far
- * one: crowns of 20 faces instead of 80. */
-function treeShape(detail = 1) {
+/** A tree of the forest side: a dark trunk and three round crowns, as one shape in two colours. */
+function treeShape() {
   const parts = [], tint = [];
   const add = (g, c) => { g = g.index ? g.toNonIndexed() : g; parts.push(g); for (let i = 0; i < g.attributes.position.count; i++) tint.push(...c); };
   add(new THREE.CylinderGeometry(.22, .34, 3.4, 6).translate(0, 1.7, 0), [.20, .15, .12]);
-  add(new THREE.IcosahedronGeometry(2.1, detail).translate(0, 4.6, 0), [.10, .22, .10]);
-  add(new THREE.IcosahedronGeometry(1.6, detail).translate(1.1, 3.9, .5), [.08, .19, .09]);
-  add(new THREE.IcosahedronGeometry(1.5, detail).translate(-.9, 4.0, -.7), [.12, .24, .11]);
+  add(new THREE.IcosahedronGeometry(2.1, 1).translate(0, 4.6, 0), [.10, .22, .10]);
+  add(new THREE.IcosahedronGeometry(1.6, 1).translate(1.1, 3.9, .5), [.08, .19, .09]);
+  add(new THREE.IcosahedronGeometry(1.5, 1).translate(-.9, 4.0, -.7), [.12, .24, .11]);
   const g = new THREE.BufferGeometry(), pos = [];
   for (const p of parts) pos.push(...p.attributes.position.array);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -116,6 +115,20 @@ function writeSome(mesh, kept, pick) {
   return n;
 }
 const distance = (kept, i, p) => Math.hypot(kept.at[i * 3] - p.x, kept.at[i * 3 + 1] - p.y, kept.at[i * 3 + 2] - p.z);
+
+/** The far tree: one crown round the three and an open trunk, 30 triangles, the same two colours. */
+function plainTree() {
+  const parts = [], tint = [];
+  const add = (g, c) => { g = g.index ? g.toNonIndexed() : g; parts.push(g); for (let i = 0; i < g.attributes.position.count; i++) tint.push(...c); };
+  add(new THREE.CylinderGeometry(.22, .34, 3.4, 5, 1, true).translate(0, 1.7, 0), [.20, .15, .12]);
+  add(new THREE.IcosahedronGeometry(2.45, 0).scale(1.15, .9, 1.1).translate(.1, 4.35, -.05), [.10, .22, .10]);
+  const g = new THREE.BufferGeometry(), pos = [];
+  for (const p of parts) pos.push(...p.attributes.position.array);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
+  g.computeVertexNormals();
+  return g;
+}
 
 /** Everything of the body's land, for the Hearth's view to add to its group; `update(eye, hero)` each picture. */
 export function makeBodyLand(toon) {
@@ -167,8 +180,8 @@ export function makeBodyLand(toon) {
   trees.castShadow = true;
   trees.frustumCulled = false;
   group.add(trees);
-  // The same trees far off: the plainer crown, no shadow (none of them is in the sun's box round the hero).
-  const farTrees = new THREE.InstancedMesh(treeShape(0), trees.material, TREES);
+  // The same trees far off: one plain crown, no shadow (none of them is in the sun's box round the hero).
+  const farTrees = new THREE.InstancedMesh(plainTree(), trees.material, TREES);
   farTrees.count = 0;
   farTrees.frustumCulled = false;
   group.add(farTrees);

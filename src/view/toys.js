@@ -330,8 +330,26 @@ function makeGrass(fields, memory, phone, ground) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', blade.attributes.position);
   geometry.setAttribute('aTip', blade.attributes.aTip);
-  geometry.setAttribute('aSpot', new THREE.InstancedBufferAttribute(new Float32Array(spots), 4));
+  const all = new Float32Array(spots), shown = new THREE.InstancedBufferAttribute(new Float32Array(spots), 4);
+  geometry.setAttribute('aSpot', shown);
   geometry.instanceCount = spots.length / 4;
+  // Tufts a hand high are drawn only within NEAR metres of the eye: farther they are a pixel, and the ground's own
+  // green carries the field. The list is written again when the eye has moved MOVE metres.
+  const NEAR = 60, MOVE = 6, seen = new THREE.Vector3(Infinity, 0, 0);
+  const near = eye => {
+    if (!eye || eye.distanceTo(seen) < MOVE) return;
+    seen.copy(eye);
+    const out = shown.array;
+    let n = 0;
+    for (let k = 0; k < all.length; k += 4) {
+      if (Math.hypot(all[k] - eye.x, all[k + 1] - eye.y, all[k + 2] - eye.z) >= NEAR) continue;
+      out[n * 4] = all[k]; out[n * 4 + 1] = all[k + 1]; out[n * 4 + 2] = all[k + 2]; out[n * 4 + 3] = all[k + 3];
+      n++;
+    }
+    geometry.instanceCount = n;
+    shown.clearUpdateRanges();
+    shown.needsUpdate = true;
+  };
   const { bounds } = memory;
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -369,7 +387,7 @@ void main() {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.name = 'toys-grass';
-  return { mesh, material, geometry };
+  return { mesh, material, geometry, near };
 }
 
 // ---------------------------------------------------------------- debris: one pool of chunks
@@ -1042,6 +1060,7 @@ export function makeToys(kit, level, ground) {
     flames.at.needsUpdate = true;
     flames.material.uniforms.uTime.value += dt;
     grass.material.uniforms.uTime.value = shared.uTime.value;
+    grass.near(frame.camera?.position);
 
     // The fire lights what is near it: the strongest heat warms the world's one fire light, with the blasts' flash.
     flash = Math.max(0, flash - dt * 4);
