@@ -704,6 +704,18 @@ def check_begin(browser, url, out):
     still_until_first_press(page, 'Click to begin')
     if out:
         page.screenshot(path=str(out / 'begin-pc.png'))
+    # A minute of waiting: the eye drifts toward the temple and comes to rest within 3 m, the two heroes still near.
+    # (AUDIO_LOCK unlocks only on a trusted press, so reading the game here does not start the sound.)
+    first = page.evaluate('() => __game')
+    page.wait_for_timeout(60000)
+    last = page.evaluate('() => __game')
+    a, b = first['camera'], last['camera']
+    moved = math.dist((a['x'], a['y'], a['z']), (b['x'], b['y'], b['z']))
+    near = math.dist((b['x'], b['z']), (last['hero']['x'], last['hero']['z']))
+    assert last['waiting'] and moved <= 3.05, f'the waiting eye went {moved:.2f} m'
+    assert near < 25, f'the waiting eye stands {near:.1f} m from the Keeper'
+    if out:
+        page.screenshot(path=str(out / 'begin-pc-60s.png'))
     begins_on(page, lambda: page.locator('#begin').click(), 'a click on the line')
     page.context.close()
     for size, name in (((390, 844), 'phone'), ((844, 390), 'phone-wide')):
@@ -731,7 +743,7 @@ def check_begin(browser, url, out):
     g = page.evaluate('() => __game')
     assert not g['waiting'] and g['sceneT'] > 0 and g['sound'] == 'running', f'sound free, the opening did not begin: {g["waiting"]} {g["sceneT"]} {g["sound"]}'
     assert not page.locator('#begin').is_visible(), 'a begin line with sound free'
-    done(page, 'begin', pad=text)
+    done(page, 'begin', pad=text, drift=round(moved, 2))
 
 
 def check_skip(browser, url, out):

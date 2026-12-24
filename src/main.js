@@ -371,20 +371,21 @@ function play(kind) {
     const from = { at: rig.camera.position.clone(), to: rig.camera.position.clone().add(rig.camera.getWorldDirection(new rig.camera.position.constructor()).multiplyScalar(30)), lens: rig.camera.fov };
     let base = null, ahead = null, waited = 0;
     scene = { kind, t: 0, long: OPENING.long, bars: true, waits: true, spoken: false,
-      // Before the first press: .1 m a second toward the temple, 2 m at most; none with less motion.
+      // Before the first press: the eye drifts toward the temple, .1 m a second at first, easing to a halt by 3 m (both
+      // heroes stay in the picture); none with less motion. It starts after a second, from the picture the follow
+      // camera has set by then.
       wait: (real, calm) => {
         if (calm) return;
-        // The drift starts from the picture on screen (the eye the follow camera set), which the flight then rises from.
+        waited += real;
+        if (waited < 1) return;
         if (!base) {
           from.at.copy(rig.camera.position);
           from.to.copy(rig.camera.position).add(rig.camera.getWorldDirection(from.to.clone()).multiplyScalar(30));
           from.lens = rig.camera.fov;
           base = { at: from.at.clone(), to: from.to.clone() };
           ahead = from.to.clone().sub(from.at).setY(0).normalize();
-          return;
         }
-        waited += real;
-        const d = Math.min(2, waited * .1);
+        const d = 3 * (1 - Math.exp(-(waited - 1) * .1 / 3));
         from.at.copy(base.at).addScaledVector(ahead, d);
         from.to.copy(base.to).addScaledVector(ahead, d);
         openingShot(0, rig, run.hero, run.story.pupil, false, from);
