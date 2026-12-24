@@ -540,7 +540,11 @@ export async function makeHero(gltf, blade, ground, breathe, effects) {
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 }, hideMantle = { value: 0 };
   const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 }, cool = { value: 0 };
   const material = keeper
-    ? toon({ key: 'keeper', map: null, fade: true, skin: 'attribute', side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare, uCool; varying float vHair, vLava, vFold;\n',
+    // His weathered grey-pink skin is not one hue: a hue test takes some texels and leaves others, in blotches. So all
+    // of his head, neck and hands is skin alike, but for the hair (white: its value), the lava and what is cold-coloured (the scarf); and
+    // it keeps its own colours: no day or night toning, which would flatten his modelling.
+    ? toon({ key: 'keeper', map: null, fade: true, skin: 'attribute', side: THREE.DoubleSide,
+      skinMask: '(1. - smoothstep(.2, .6, vHair)) * (1. - smoothstep(.2, .6, vLava)) * smoothstep(-.6, -.1, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, .001)) * (1. - smoothstep(.42, .62, dot(diffuseColor.rgb, vec3(.3, .55, .15))))', retone: false, head: 'uniform float uHair, uLava, uWard, uBare, uCool; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
       uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare, uCool: cool }, albedo: KEEPER_GLOW + KEEPER_BARE + KEEPER_COLD, after: KEEPER_WARD })
     : toon({ key: 'hero', map: null, fade: true, skin: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain, uHideMantle; varying float vMantle;\n',
