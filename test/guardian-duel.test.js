@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE, PIECE_NAMES } from '../src/colossus.js';
+import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE, PIECE_NAMES } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
 import { newGait } from '../src/gait.js';
-import { FIGHTS, playFight } from '../src/lab/fights.js';
+import { FIGHTS, guardianBlows, playFight } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
 import { createCaptions } from '../src/app/captions.js';
@@ -58,13 +58,63 @@ test('the guardian closes at its declared walking pace while waiting to cast', (
 
 test('distance bands and permanent phases choose their own blows', () => {
   const { run, e } = duel();
-  assert.deepEqual(choices(run, e, 4.5), ['fist', 'sweep', 'stamp']);
+  // The smash and the backhand are struck from close too: there his step shrinks to nothing.
+  assert.deepEqual(choices(run, e, 3.4), ['fist', 'sweep', 'stamp', 'smash']);
+  assert.deepEqual(choices(run, e, 4.5), ['fist', 'sweep', 'stamp', 'smash']);
   assert.deepEqual(choices(run, e, 7), ['smash']);
   assert.deepEqual(choices(run, e, 10), ['throw']);
   Object.assign(run.story.guardian, { shed: true });
   assert.deepEqual(choices(run, e, 10), ['throw', 'charge']);
   run.story.guardian.armLost = true;
   assert.deepEqual(choices(run, e, 7), ['backhand']);
+  assert.deepEqual(choices(run, e, 3.4), ['fist', 'sweep', 'stamp', 'backhand']);
+});
+
+test('a close smash or backhand lands on the Keeper in front, barely steps, and can be escaped', () => {
+  for (const move of ['smash', 'backhand']) {
+    const { run, e } = duel(), stop = e.radius + run.tuning.hero.radius + .25;
+    if (move === 'backhand') Object.assign(run.story.guardian, { shed: true, armLost: true });
+    place(run, stop, 0);
+    e.move = move;
+    const [mark] = warning(run, e), spec = run.tuning.colossus[move];
+    assert.ok(Math.hypot(mark.to.x - e.x, mark.to.z - e.z) <= Math.max(0, stop - spec.short) + .1, `${move}: the step shrinks`);
+    assert.ok(touches(mark, run.hero, run.tuning.hero.radius), `${move}: the mark covers the Keeper`);
+    // Fairly: he stands well inside it, not on its rim.
+    assert.ok(Math.hypot(mark.x - run.hero.x, mark.z - run.hero.z) <= mark.r - 1, `${move}: inside, not on the rim`);
+    assert.equal(escape(run, e, [mark], mark.to), true, `${move}: a Keeper who reacts gets out`);
+  }
+});
+
+test('the pick never tells one blow three times running and prefers one unused in his last told blows', () => {
+  const { run, e } = duel(), close = ['fist', 'sweep', 'stamp', 'smash'];
+  // A blow told twice waits while a whole walk can bring him to another; only with no walk left is it told a third time.
+  Object.assign(e, { recent: ['fist', 'smash', 'smash'], last: 'smash' });
+  place(run, 8, 0);
+  assert.equal(pick(run, e, ['smash']), null);
+  place(run, 5, 0);
+  assert.equal(pick(run, e, ['smash']), 'smash');
+  for (let i = 0; i < 20; i++) assert.notEqual(pick(run, e, close), 'smash');
+  // Such a third one is dropped as soon as the Keeper steps in where another blow reaches him.
+  e.next = 'smash';
+  assert.equal(keeps(e, ['smash']), true);
+  assert.equal(keeps(e, close), false);
+  e.recent = ['smash', 'fist', 'smash'];
+  assert.equal(keeps(e, close), true);
+  // One left unused in the last VARIETY told blows is taken before the others.
+  Object.assign(e, { recent: ['fist', 'sweep', 'stamp'].slice(-VARIETY), last: 'stamp' });
+  for (let i = 0; i < 20; i++) assert.equal(pick(run, e, close), 'smash');
+  // Never the one just told or just refused while another is open.
+  Object.assign(e, { recent: ['fist', 'sweep', 'stamp', 'smash'], last: 'fist' });
+  for (let i = 0; i < 20; i++) assert.ok(!['smash', 'fist'].includes(pick(run, e, close)));
+});
+
+test('in a whole duel every close blow of his phase is told and none three times running', () => {
+  const rows = [{ name: 'colossus', bot: 'careful', runs: [1, 2, 3].map(seed => playFight('colossus', 'careful', seed)) }];
+  const [row] = guardianBlows(rows);
+  assert.ok(row.told > 20);
+  assert.ok(row.longest <= 2, `longest run ${row.longest}`);
+  for (const move of ['fist', 'sweep', 'stamp', 'smash', 'backhand']) assert.ok(row.moves[move].share >= .08, `${move} ${row.moves[move].share}`);
+  assert.equal(row.moves.smash.landed + row.moves.backhand.landed, 0, 'the careful one dodges them all');
 });
 
 test('a second block requires two committed non-throw moves, and the guardian walks when a cast is unavailable', () => {

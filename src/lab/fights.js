@@ -183,6 +183,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   const player = fight.answer && ['careful', 'skilled'].includes(bot) ? run => drillInput(run, fight.answer) : fight.travel ? travel(bot) : BOTS[bot];
   let seconds = 0, duel = 0, given = 0, threat = 0, won = false;
   const blows = new Map();                                 // each blow of the Shadow: did it land
+  const told = new Map();                                  // each blow the guardian tells, in order: its move, did it land
   for (let i = 0; i < (fight.limit ?? FIGHT_LIMIT) && run.status !== 'down'; i++) {
     const input = player(run, memory);
     let events;
@@ -201,6 +202,11 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       if (event.type === 'strike' && event.enemyType === 'shadow') {
         blows.set(event.cast, blows.get(event.cast) || events.some(e => e.type === 'hurt' && e.cast === event.cast));
       }
+      if (event.type === 'tell' && event.enemyType === 'colossus') {
+        const phase = event.guardianPhase?.armLost ? 'armless' : event.guardianPhase?.shed ? 'shed' : 'whole';
+        told.set(event.cast, { move: event.move, phase, landed: false });
+      }
+      if (event.type === 'hurt' && event.by === 'colossus' && told.has(event.cast)) told.get(event.cast).landed = true;
     }
     if (fight.win(run, events)) {
       won = true;
@@ -210,6 +216,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   }
   const guardian = name === 'colossus' ? run.story.guardian : null;
   return { won, seconds, duel, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
+    ...(told.size ? { guardianBlows: [...told.values()] } : {}),
     ...(guardian ? { partsBroken: Object.values(guardian.parts).filter(p => p.stage === 'broken').length, catches: guardian.catches } : {}),
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
@@ -233,6 +240,27 @@ export function playLevel(level, bot, seed) {
   }
   return { won: win(run), seconds, beats, taken: run.stats.hitsTaken, deaths: run.stats.deaths, faults: inspector.faults, tick: run.tick,
     found: [...run.story.found ?? []] };
+}
+
+export const GUARDIAN_MOVES = ['fist', 'sweep', 'stamp', 'smash', 'backhand', 'throw', 'charge'];
+
+/** The guardian's blows per bot: the share of every blow told, how many of each landed, and the longest run of one blow. */
+export function guardianBlows(rows) {
+  return rows.filter(row => row.runs.some(r => r.guardianBlows)).map(row => {
+    const all = row.runs.flatMap(r => r.guardianBlows ?? []), moves = {};
+    for (const name of GUARDIAN_MOVES) {
+      const of = all.filter(b => b.move === name);
+      moves[name] = { told: of.length, landed: of.filter(b => b.landed).length, share: all.length ? of.length / all.length : 0 };
+    }
+    let longest = 0;
+    for (const r of row.runs) {
+      let run = 0, last = null;
+      for (const { move } of r.guardianBlows ?? []) { run = move === last ? run + 1 : 1; last = move; longest = Math.max(longest, run); }
+    }
+    const phases = {};
+    for (const b of all) (phases[b.phase] ??= {})[b.move] = ((phases[b.phase] ??= {})[b.move] ?? 0) + 1;
+    return { name: row.name, bot: row.bot, told: all.length, landed: all.filter(b => b.landed).length, moves, longest, phases };
+  });
 }
 
 export function limitsOf(scenario, bot, seed, result) {

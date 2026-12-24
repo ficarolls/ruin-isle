@@ -43,8 +43,8 @@ export const TUNING = {
     fist: { tell: 66, reach: 2.5, ahead: 3.1, near: 0, far: 4.5, harm: 'crush' },
     sweep: { tell: 62, reach: 5.5, near: 0, far: 4.5, harm: 'heavy' },
     stamp: { times: [58, 68, 78], radii: [2, 3.9, 5.8, 7.7], near: 0, far: 4.5, harm: 'heavy' },
-    smash: { tell: 75, reach: 3, ahead: 2.7, step: 3, short: 3.2, travel: 30, near: 4.5, far: 8.5, harm: 'crush' },
-    backhand: { tell: 72, reach: 3, ahead: 2.6, step: 3, short: 3.2, travel: 28, near: 4.5, far: 8.5, harm: 'heavy' },
+    smash: { tell: 75, reach: 3, ahead: 2.7, step: 3, short: 3.2, travel: 30, near: 0, far: 8.5, harm: 'crush' },
+    backhand: { tell: 72, reach: 3, ahead: 2.6, step: 3, short: 3.2, travel: 28, near: 0, far: 8.5, harm: 'heavy' },
     throw: { tell: 48, flight: 54, interval: 30, reach: 1.8, near: 8.5, far: 90, harm: 'crush' },
     charge: { tell: 104, reach: 3.2, ahead: 2.5, step: 18, short: 3, travel: 68, near: 8.5, far: 21, harm: 'crush' },
     // Legacy pose fixture, superseded by smash and stamp in the moving duel.
