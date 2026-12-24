@@ -147,10 +147,25 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
   };
   // Falling, the cloth is blown up past him: it has no back then, and the check rests.
   (globalThis.__clothChecks ??= {}).vigil = { mesh: cloth.mesh, points: underPoints, facing, get on() { return !(tavi.blow > .02); } };
+  // His master's hands on his shoulder or chest lie under the cloak too: the cloth goes over them, never through.
+  const masterCaps = ['Left', 'Right'].map(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), r: .05 }));
+  const masterHands = () => {
+    const keeper = globalThis.__actors?.keeper;
+    if (!keeper?.bones) return [];
+    const out = [];
+    ['Left', 'Right'].forEach((side, i) => {
+      const wrist = keeper.bones[`mixamorig${side}Hand`], tip = keeper.bones[`mixamorig${side}HandMiddle3`] ?? keeper.bones[`mixamorig${side}HandMiddle2`];
+      if (!wrist || !tip) return;
+      const c = masterCaps[i];
+      wrist.getWorldPosition(c.a); tip.getWorldPosition(c.b);
+      if (c.a.distanceTo(lantern.position) < 3) out.push(c);
+    });
+    return out;
+  };
   const capsulesNow = () => {
     const c = under.update();
     lanternBall.a.copy(lantern.position); lanternBall.b.copy(lantern.position).y -= .12;
-    const out = [...c, lanternBall], sword = hero.sword;
+    const out = [...c, lanternBall, ...masterHands()], sword = hero.sword;
     if (sword?.visible && sword.geometry) {
       sword.updateWorldMatrix(true, false);              // this frame's hand, not the last picture's
       if (!sword.geometry.boundingBox) sword.geometry.computeBoundingBox();
