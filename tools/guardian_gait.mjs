@@ -81,7 +81,9 @@ export function bake(source) {
       yaw = yaw.map(v => (most = Math.max(most, v * sign)));
       yaw = yaw.map(v => round(sign * end * v / (most || 1), 1e4));
     } else yaw = null;
-    const floor = Math.min(...rows.flatMap(r => r.feet.map(f => f.y)));
+    // The floor is where the feet stand at the clip's start (every clip starts on its feet); a foot that sinks lower
+    // in a blow is still on it.
+    const floor = Math.min(...rows[0].feet.map(f => f.y));
     const contacts = [0, 1].map(i => {
       const spans = [];
       let from = null;
@@ -135,7 +137,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const text = write(bake(await loadBody()));
   if (process.argv.includes('--check')) {
     const now = await readFile(OUT, 'utf8').catch(() => '');
-    if (now !== text) { console.error('src/levels/vigil/gait.js is not what the clips give: run node tools/guardian_gait.mjs'); process.exit(1); }
+    // A Windows checkout may carry the file with CRLF line ends: the table, not the line ends, must match.
+    if (now.replace(/\r\n/g, '\n') !== text) { console.error('src/levels/vigil/gait.js is not what the clips give: run node tools/guardian_gait.mjs'); process.exit(1); }
     console.log('gait table matches the clips');
   } else {
     await writeFile(OUT, text);
