@@ -16,18 +16,22 @@ export const cragOwns = (x, z) => { if (!nearCrag(x, z)) return false; const c =
 
 /** Fine stone grain along the three axes, stretched along the dip of the slabs; paler where a facet edge turns out. */
 const ROCK = /* glsl */`
-// Three tones by the plane's own direction, as a painter lays them: what looks up is light and cool like the sky, the
-// side toward the meadow (whence the player looks) mid, the side away dark; the sun only adds on top in paint().
+// Each plane's own normal, from the position's derivative: the rock is drawn flat, its vertices shared in the file.
+n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+if (dot(n, v) < 0.) n = -n;
+// Three tones by the plane's own direction, as a painter lays them: what looks up is light, the side toward the meadow
+// (whence the player looks) mid, the side away darker; grey with a little violet; the warm sun adds on top in paint().
 vec3 bw = pow(abs(n), vec3(4.)); bw /= dot(bw, vec3(1.));
 float grain = bw.x * rockGrain(DIP * vAt.zy) + bw.y * rockGrain(vAt.xz * .7) + bw.z * rockGrain(DIP * vAt.xy);
 float close = smoothstep(70., 15., length(cameraPosition - vAt));
 float toward = dot(normalize(n.xz + 1e-4), vec2(.48, .88)) * length(n.xz);
-vec3 tone = mix(vec3(.17, .165, .24), vec3(.34, .33, .43), smoothstep(-.45, .55, toward));
-tone = mix(tone, vec3(.55, .56, .66), smoothstep(.5, .85, n.y));
-diffuseColor.rgb = tone * (.92 + (.06 + .12 * close) * (grain - .5) * 2.);
-// Long edges a little lighter, clefts and the cave darker (the baked occlusion, harder than the shared one).
+vec3 tone = mix(vec3(.27, .26, .30), vec3(.37, .36, .40), smoothstep(-.45, .55, toward));
+tone = mix(tone, vec3(.50, .49, .53), smoothstep(.5, .85, n.y));
+diffuseColor.rgb = tone * (.94 + (.05 + .10 * close) * (grain - .5) * 2.);
+// Long edges a little lighter; the baked occlusion only deep in clefts and under overhangs, gently.
 float curve = length(fwidth(n)) / max(length(fwidth(vAt)), 1e-4);
-diffuseColor.rgb *= (1. + .3 * smoothstep(1.2, 5., curve)) * mix(.5, 1., smoothstep(.25, .9, vStone.r));
+diffuseColor.rgb *= 1. + .25 * smoothstep(1.2, 5., curve);
+ao = mix(.8, 1., smoothstep(.05, .35, vStone.r));
 `;
 const ROCK_HEAD = /* glsl */`
 const mat2 DIP = mat2(.64, -.77, .77, .64);
