@@ -7,7 +7,11 @@ it lies under a painted eye, brow or mouth that public/faces.glb covers. Those a
 skin round them (OpenCV inpainting on a picture of the face seen from the front): the texture cuts a face into many
 islands, and filling in the texture would pull in the colours of the hair and the cloak beside them. Only the image
 changes: every other byte of the file is kept; the views after the image move by the change in its size.
+
+It records the new image's SHA-256 under the out file's name in tools/skin.json: npm test (test/faces.test.js) checks
+public/hero.glb and public/keeper.glb against it, so a merge that brings back an unfilled texture is caught.
 """
+import hashlib
 import json
 import pathlib
 import struct
@@ -82,6 +86,10 @@ binary += b'\0' * ((-len(binary)) % 4)
 whole = 12 + 8 + len(text) + 8 + len(binary)
 pathlib.Path(out).write_bytes(struct.pack('<III', 0x46546C67, 2, whole) + struct.pack('<I', len(text)) + b'JSON' + text
                               + struct.pack('<I', len(binary)) + b'BIN\0' + bytes(binary))
+marks = pathlib.Path(__file__).with_name('skin.json')
+known_marks = json.loads(marks.read_text()) if marks.exists() else {}
+known_marks[pathlib.Path(out).name] = hashlib.sha256(jpeg[:len(jpeg) - pad]).hexdigest()
+marks.write_text(json.dumps(known_marks, indent=2, sort_keys=True) + '\n')
 cv2.imwrite(out + '.skin.png', painted)
 cv2.imwrite(out + '.face.png', filled)
 print(out, 'image', length, '->', len(jpeg), 'bytes; repainted', int(inside.sum()), 'texels')

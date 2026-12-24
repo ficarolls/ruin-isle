@@ -49,6 +49,11 @@ HEROES = {
         mid=.0010, eye=dict(z=.8995, apart=.0160, w=.0189, up=.0084, down=.0065, tilt=-.0008, rest=.74, lower=.70,
                             lash=(.0011, .0021), lower_line=.0006, ridge=.80),
         brow=dict(z=.9125, inner=.0050, length=.0215, thick=(.0064, .0046), arch=.0012),
+        # His painted brow arched higher than the new one at its outer end: that much more is filled (y from the middle,
+        # z, half width, half height), or a violet patch stays behind the modelled brow's end.
+        old_brow=(.0245, .9245, .0115, .0090),
+        # Its strokes are cut a few millimetres into his brow: texels that deep under the head's envelope are still skin.
+        deep=.012,
         mouth=dict(z=.8655, w=.0092, open=.0095, smile=.0028, lip=.0011),
         creases=[
             # Crow's feet at the outer corner of each eye: two light lines, deeper when he smiles or squints.
@@ -482,6 +487,9 @@ def mask(name, path, out):
     for side in (1, -1):
         regions.append((cfg['mid'] + side * (e['apart'] + e['w'] * .08), e['z'] + (e['up'] - e['down']) * .45, e['w'] * 1.02, (e['up'] + e['down']) * 1.05))
         regions.append((cfg['mid'] + side * (b['inner'] + b['length'] / 2), b['z'] + .001, b['length'] * .72, .0085))
+        if 'old_brow' in cfg:
+            oy, oz, ow, oh = cfg['old_brow']
+            regions.append((cfg['mid'] + side * oy, oz, ow, oh))
     regions.append((cfg['mid'], m['z'] - .001, m['w'] * 1.7, .0065))
     y0, y1 = cfg['mid'] - .07, cfg['mid'] + .07
     z0, z1 = m['z'] - .035, b['z'] + .03
@@ -513,7 +521,7 @@ def mask(name, path, out):
                     p = P[0] * l0 + P[1] * l1 + P[2] * l2
                     # A strand of hair in front of the face is no skin to repaint.
                     hit = head.land(p.y, p.z)
-                    if hit is None or abs(hit[0].x - p.x) > .002:
+                    if hit is None or abs(hit[0].x - p.x) > cfg.get('deep', .002):
                         continue
                     tx.append(px)
                     ty.append(h - 1 - py)          # Blender's rows run up: the picture's run down

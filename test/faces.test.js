@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -61,4 +62,20 @@ test('the faces of Tavi, the Keeper and the King live together: feel, look, spea
   for (let i = 0; i < 120; i++) for (const face of all) { face.update(1 / 60); face.pose?.(); }
   kingFace.want.crack = 0;
   for (const face of all) { face.update(1 / 60); face.dispose(); }
+});
+
+// The texture of a hero's head whose old painted face tools/skin.py filled, by its SHA-256 (tools/skin.json): a merge
+// that brings back the unfilled model shows the old brows and eyes beside the new face again.
+function imageHash(path) {
+  const data = readFileSync(path), size = data.readUInt32LE(12), gltf = JSON.parse(data.subarray(20, 20 + size).toString());
+  const view = gltf.bufferViews[gltf.images[0].bufferView], start = 28 + size + (view.byteOffset ?? 0);
+  return createHash('sha256').update(data.subarray(start, start + view.byteLength)).digest('hex');
+}
+
+test('the heroes\' heads carry the textures tools/skin.py filled', () => {
+  const marks = JSON.parse(readFileSync(new URL('../tools/skin.json', import.meta.url)));
+  for (const name of ['hero.glb', 'keeper.glb']) {
+    assert.equal(imageHash(new URL(`../public/${name}`, import.meta.url)), marks[name],
+      `public/${name}: its texture is not the one tools/skin.py made (did a merge bring back the old model?). Run tools/skin.py on it again`);
+  }
 });
