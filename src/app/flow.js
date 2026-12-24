@@ -2,13 +2,18 @@ import { isIsle, isPrologue } from '../levels/index.js';
 
 // The place of the first launch: its prologue.
 export const FIRST = 'vigil';
+// Where the water leads after it, and where Continue goes: the isle (the old meadow's players come here too).
+export const HOME = 'isle';
+/** A resume word of the old game ('meadow') means the isle now. */
+const homeWord = resume => resume === 'meadow' ? HOME : resume;
 export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
 
 const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
 const emptyWater = () => ({ ready: false, long: false, failed: false });
 
-export function createFlow({ seen, checkpoint, resume = null, at = null }) {
-  const level = at?.level ?? (resume === 'shore' || resume === 'meadow' && checkpoint ? 'meadow' : isPrologue(resume) || !seen ? FIRST : 'meadow');
+export function createFlow({ seen, checkpoint, resume: said = null, at = null }) {
+  const resume = homeWord(said);
+  const level = at?.level ?? (resume === 'shore' || resume === HOME && checkpoint ? HOME : isPrologue(resume) || !seen ? FIRST : HOME);
   return {
     state: 'loading', back: null, stack: [], fresh: false, level, seen: !!seen, checkpoint: !!checkpoint,
     after: 'shore', water: emptyWater(), stage: level, resume, at
@@ -48,18 +53,18 @@ function loaded(flow) {
   ], fields);
   // A reload behind the water or during the shore scene goes on to the shore, as the water would have.
   if (resume === 'shore') return enter(flow, 'shore', [
-    { type: 'start', level: 'meadow', from: 'shore' }, { type: 'scene', name: 'shore' }
+    { type: 'start', level: HOME, from: 'shore' }, { type: 'scene', name: 'shore' }
   ], { ...fields, resume: 'shore', fresh: true });
-  if (resume === 'meadow' && checkpoint) return enter(flow, 'playing', [
-    { type: 'start', level: 'meadow', checkpoint: true }, { type: 'resume', level: 'meadow' }
+  if (resume === HOME && checkpoint) return enter(flow, 'playing', [
+    { type: 'start', level: HOME, checkpoint: true }, { type: 'resume', level: HOME }
   ], fields);
-  return enter(flow, 'menu', [{ type: 'start', level: 'meadow', from: 'shore' }], { ...fields, fresh: true });
+  return enter(flow, 'menu', [{ type: 'start', level: HOME, from: 'shore' }], { ...fields, fresh: true });
 }
 
 function crossWater(flow, after) {
   return enter(flow, 'water', [
-    { type: 'save', seen: true }, { type: 'resume', level: after === 'shore' ? 'shore' : null }, { type: 'veil', on: true }, { type: 'load', stage: 'meadow' }
-  ], { seen: true, after, stage: 'meadow', level: 'meadow', water: emptyWater() });
+    { type: 'save', seen: true }, { type: 'resume', level: after === 'shore' ? 'shore' : null }, { type: 'veil', on: true }, { type: 'load', stage: HOME }
+  ], { seen: true, after, stage: HOME, level: HOME, water: emptyWater() });
 }
 
 function waterReady(flow, field) {
@@ -68,7 +73,7 @@ function waterReady(flow, field) {
   flow = { ...flow, water };
   // The stage and the scene must both finish before the veil comes off.
   if (!water.ready || !water.long) return { flow, effects: [] };
-  const effects = [{ type: 'veil', on: false }, { type: 'start', level: 'meadow', from: 'shore' }];
+  const effects = [{ type: 'veil', on: false }, { type: 'start', level: HOME, from: 'shore' }];
   if (flow.after === 'shore') effects.push({ type: 'scene', name: 'shore' });
   return enter(flow, flow.after, effects, { fresh: true });
 }
@@ -89,9 +94,9 @@ function menuChoice(flow, choice) {
   switch (choice) {
     case 'continue': {
       // A run left through the pause menu is not continued as it stood: only its checkpoint counts.
-      const start = flow.checkpoint ? { type: 'start', level: 'meadow', checkpoint: true }
-        : flow.fresh ? { type: 'start', level: 'meadow', from: 'shore', keep: true } : { type: 'start', level: 'meadow', from: 'shore' };
-      return enter(flow, 'playing', [start, { type: 'resume', level: 'meadow' }], { level: 'meadow' });
+      const start = flow.checkpoint ? { type: 'start', level: HOME, checkpoint: true }
+        : flow.fresh ? { type: 'start', level: HOME, from: 'shore', keep: true } : { type: 'start', level: HOME, from: 'shore' };
+      return enter(flow, 'playing', [start, { type: 'resume', level: HOME }], { level: HOME });
     }
     case 'new': return flow.checkpoint || flow.seen ? open(flow, 'confirm') : newRun(flow);
     case 'settings': return open(flow, 'settings');
@@ -127,7 +132,7 @@ export function next(flow, event) {
     case 'skip': return skip(flow);
     case 'won':
       if (state === 'prologue' && isPrologue(event.level) && event.level === flow.level) return crossWater(flow, 'shore');
-      if (state === 'playing' && flow.level === 'meadow' && event.level === 'meadow') return enter(flow, 'result', [
+      if (state === 'playing' && flow.level === HOME && event.level === HOME) return enter(flow, 'result', [
         { type: 'save', checkpoint: null }, { type: 'resume', level: null }
       ], { checkpoint: false });
       break;
@@ -137,19 +142,23 @@ export function next(flow, event) {
     case 'menu':
       if (state === 'menu') return menuChoice(flow, event.choice);
       if (state === 'result' && event.choice === 'main') return enter(flow, 'menu', [
-        { type: 'start', level: 'meadow', from: 'shore' }
+        { type: 'start', level: HOME, from: 'shore' }
       ], { fresh: true });
       break;
     case 'confirm-yes':
       // The isle asks from its pause: yes erases its save whole and starts it again (island-save spec).
-      if (state === 'confirm' && isIsle(flow.level)) return enter(flow, 'playing', [{ type: 'isle-new' }, { type: 'start', level: flow.level }]);
-      if (state === 'confirm') return newRun(flow);
+      if (state === 'confirm' && isIsle(flow.level) && flow.back === 'paused') return enter(flow, 'playing', [{ type: 'isle-new' }, { type: 'start', level: flow.level }]);
+      // From the main menu a New Game is the whole game again: the isle's save goes, the prologue opens.
+      if (state === 'confirm') {
+        const fresh = newRun(flow);
+        return { ...fresh, effects: [{ type: 'isle-new' }, ...fresh.effects] };
+      }
       break;
     case 'confirm-no':
       if (state === 'confirm') return returnTo(flow);
       break;
     case 'checkpoint':
-      if (flow.level === 'meadow' && ['playing', 'choosing'].includes(state)) return {
+      if (flow.level === HOME && ['playing', 'choosing'].includes(state)) return {
         flow: { ...flow, checkpoint: true }, effects: [{ type: 'save', checkpoint: event.value }]
       };
       break;
@@ -183,7 +192,7 @@ export function next(flow, event) {
         // The menu is not play: a reload from it must open the menu again.
         if (event.choice === 'main' && !inPrologue(flow)) {
           const effects = [{ type: 'resume', level: null }];
-          if (event.down) effects.push({ type: 'start', level: 'meadow', from: 'shore' });
+          if (event.down) effects.push({ type: 'start', level: HOME, from: 'shore' });
           return enter(flow, 'menu', effects, { fresh: !!event.down });
         }
       }
@@ -193,7 +202,7 @@ export function next(flow, event) {
       break;
     case 'again':
       if (state === 'result') return enter(flow, 'playing', [
-        { type: 'start', level: 'meadow', from: 'shore' }, { type: 'resume', level: 'meadow' }
+        { type: 'start', level: HOME, from: 'shore' }, { type: 'resume', level: HOME }
       ]);
       break;
     // The speed lab restarts its measured route without going through the player's menu.

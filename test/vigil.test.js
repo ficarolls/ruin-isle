@@ -30,10 +30,10 @@ test('the first launch opens the vigil, and its link and skip go to the same pro
   let { flow, effects } = next(next(createFlow({ seen: false, checkpoint: null, at }), { type: 'boot' }).flow, { type: 'loaded' });
   assert.equal(flow.state, 'prologue');
   assert.deepEqual(effects, [{ type: 'start', ...at }]);
-  // The vigil is a prologue: it can be skipped, and the skip goes to the water and on to the meadow.
+  // The vigil is a prologue: it can be skipped, and the skip goes to the water and on to the isle.
   ({ flow, effects } = next(flow, { type: 'skip' }));
   assert.equal(flow.state, 'water');
-  assert.ok(effects.some(e => e.type === 'load' && e.stage === 'meadow'));
+  assert.ok(effects.some(e => e.type === 'load' && e.stage === 'isle'));
   // Its end crosses the water to the shore; an unrelated win does not end it.
   const playing = next(next(createFlow({ seen: true, checkpoint: null, at }), { type: 'boot' }).flow, { type: 'loaded' }).flow;
   assert.equal(next(playing, { type: 'won', level: 'meadow' }).flow.state, 'prologue');

@@ -20,7 +20,7 @@ import { ALL_CARDS } from './cards.js';
 import { LEVELS, isIsle, isPrologue } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
 import { surfaceAt } from './view/stages/meadow/land.js';
-import { createFlow, next, playable } from './app/flow.js';
+import { HOME, createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens } from './app/screens.js';
@@ -35,7 +35,7 @@ const pace = createPace({ sharp: quality !== null });
 const fixedSeed = /^\d+$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) >>> 0 : null;
 // A level of the lab (the yard) opens on ?lab pages only.
 const requestedLevel = Object.hasOwn(LEVELS, params.get('level')) && (!LEVELS[params.get('level')].lab || params.has('lab'))
-  ? params.get('level') : 'meadow';
+  ? params.get('level') : HOME;
 const at = params.has('level') || params.has('step') ? {
   level: requestedLevel, step: LEVELS[requestedLevel].steps.includes(params.get('step')) ? params.get('step') : undefined
 } : null;
@@ -61,6 +61,8 @@ const testing = ['level', 'step', 'seed', 'lab'].some(key => params.has(key));
 // The one exception: until the isle meets players, ?level=isle without ?lab keeps its own save under its own key
 // (app/save.js ISLE_KEY), never the player's; isle-meadow removes this when it switches players to the isle.
 const isleTrial = params.get('level') === 'isle' && !labPage;
+// The isle is the players' place now: its save is theirs, on every link that is not a test's.
+const isleStore = () => isleTrial || !testing ? local() : null;
 let save, settings, flow, run, view, loadedStage = null, loadedRun = null, loading = false, loadId = 0;
 let viewReady;
 let opened = 0, waterAt = null, pile = 0, device = '', lessons = false, placeFilm = false;
@@ -77,7 +79,7 @@ let lab = null;                                            // src/lab/ drives an
 // How the game runs for its players (src/metrics/): off on debug links, in tests and for a player who said no.
 const teacher = createLessons();
 let isle = null;                                           // the isle's talk, falls, map and save (app/isle.js)
-const isleOf = () => isle ??= createIsle({ ui, storage: () => isleTrial ? local() : null, settings: () => settings,
+const isleOf = () => isle ??= createIsle({ ui, storage: isleStore, settings: () => settings,
   cue: e => sound.event(e), report: data => metrics.won(data), captions });
 // One place shows every spoken line: the prologue's by name, the isle's as its talk chooses them. Halden is "The
 // Keeper" until the isle's memory 2 is over.
@@ -184,7 +186,7 @@ function send(event) {
     }
     if (before === 'shore') finishShore();
     if (flow.state === 'menu' && scene) { scene = null; document.body.classList.remove('scene'); }
-    if (flow.state === 'menu' && before !== 'shore' && !rig.shot.on && run?.level === 'meadow') titleShot();
+    if (flow.state === 'menu' && before !== 'shore' && !rig.shot.on && run?.level === HOME) titleShot();
     if (flow.state === 'result') resultScreen();
     if (flow.state === 'book') openBook(ui, isleOf().book);
     // The sheet has its size only once shown.
@@ -421,11 +423,11 @@ function optionsFor(effect) {
       teach: freshMeadow(effect) };
 }
 // The meadow of a new game, taken from the shore: Tavi's lessons start here.
-const freshMeadow = effect => effect.level === 'meadow' && effect.from === 'shore' && !effect.checkpoint && !flow.checkpoint;
+const freshMeadow = effect => effect.level === HOME && effect.from === 'shore' && !effect.checkpoint && !flow.checkpoint;
 function loadStart(stage) {
   if (flow.at) return { ...flow.at };
   if (isPrologue(stage)) return { level: stage };
-  if (flow.resume === 'meadow' && flow.checkpoint) return { level: stage, checkpoint: true };
+  if (flow.resume === HOME && flow.checkpoint) return { level: stage, checkpoint: true };
   return { level: stage, from: 'shore' };
 }
 async function loadStage(stage) {
@@ -540,7 +542,7 @@ function startRun(effect) {
   scene = null;
   document.body.classList.remove('scene');
   // A run that is not the shore's own, taken from the menu after the shore: the day is back, the temple alive.
-  if (loadedStage === effect.level && effect.level === 'meadow' && flow.state !== 'shore') {
+  if (loadedStage === effect.level && effect.level === HOME && flow.state !== 'shore') {
     view.stage.shore?.release();
     view.setMood(view.stage.mood);
   }
@@ -949,8 +951,10 @@ async function openLab() {
   }
   const resume = labPage ? null : readResume(session());
   // Back on the shore or in the meadow after a reload, the first launch was seen, even if storage refused to say so.
-  if (resume === 'shore' || resume === 'meadow') save = { ...save, seen: true };
-  flow = createFlow({ ...save, resume, at });
+  if (resume === 'shore' || resume === 'meadow' || resume === HOME) save = { ...save, seen: true };
+  // The isle keeps its own save (app/isle.js): Continue goes on from it. An old meadow checkpoint is not carried over:
+  // its player wakes on the isle's shore, the first launch already seen.
+  flow = createFlow({ ...save, checkpoint: !!isleOf().game, resume, at });
   show();
   requestAnimationFrame(frame);                          // the pace learns the screen's rate while the place loads
   send({ type: 'boot' });
