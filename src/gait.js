@@ -20,7 +20,7 @@ export const SHORTEST = START + STOP;
 // He may turn the body on planted feet this far; past it he steps round. A walk bends at most this much a second.
 const TWIST = 30 * DEG, BEND = 14 * DEG / 60, LEAVE = 50 * DEG, RATE = .006;
 
-export const newGait = e => ({ clip: null, t: 0, rate: 1, scale: 1, feet: yawOf(e), blocked: 0, wall: false, at: -1 });
+export const newGait = e => ({ clip: null, t: 0, rate: 1, scale: 1, feet: yawOf(e), blocked: 0, wall: false, at: -1, loops: 0, pt: 0, pclip: null, pyaw: yawOf(e) });
 
 function sample(list, t) {
   const i = Math.min(list.length - 2, Math.floor(t)), k = t - i;
@@ -47,6 +47,8 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
   // Anything else he did since the last tick (a blow, a stagger, a scene) ends the walk: he stands in his stance again.
   if (g.at !== tick - 1) g = e.gait = newGait(e);
   g.at = tick;
+  // Where this tick starts, so that a picture between two ticks can play the clip and the facing in between.
+  Object.assign(g, { pt: g.t, pclip: g.clip, pyaw: yawOf(e) });
   const cap = turn * DEG / 60;
   g.rate += Math.max(-RATE, Math.min(RATE, pace / WALK - g.rate));
   const yaw = yawOf(e), apart = to ? distance(e, to) : 0, travel = !!to && apart - stop >= SHORTEST;
@@ -55,8 +57,10 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
     const off = wrap(goal - yaw), fromFeet = wrap(goal - g.feet);
     if (travel && Math.abs(fromFeet) <= TWIST && Math.abs(off) <= TWIST) begin(g, 'WalkStart');
     else if (Math.abs(fromFeet) > TWIST) {
-      // A turn steps its own whole angle, as its clip does; what is left over the body takes on planted feet.
-      begin(g, turnClip(fromFeet));
+      // The feet step the turn's whole angle, as its clip does. The body, which may already lean that way on planted
+      // feet, ends square over them: it turns only what is left between it and its new feet.
+      const clip = turnClip(fromFeet), whole = GAIT[clip].yaw.at(-1);
+      begin(g, clip, Math.max(0, Math.min(1.5, wrap(g.feet + whole - yaw) / whole)));
     } else {
       // A small turn of the body over feet that stay where they are.
       face(e, yaw + Math.max(-cap, Math.min(cap, off)));
@@ -68,7 +72,7 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
   let rate = g.rate;
   if (c.yaw) {
     // A slow turn clip plays faster, up to the rules' turning speed on average.
-    const whole = Math.abs(c.yaw.at(-1)) * g.scale;
+    const whole = Math.abs(c.yaw.at(-1));
     rate = Math.max(1, c.ticks * cap / (whole || 1));
     const ahead = Math.abs(sample(c.yaw, Math.min(c.ticks, t0 + rate)) - sample(c.yaw, t0)) * g.scale;
     if (ahead > cap) rate *= cap / ahead;
@@ -76,7 +80,9 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
   const t1 = Math.min(c.ticks, t0 + rate);
   if (c.yaw) face(e, yaw + Math.max(-cap, Math.min(cap, (sample(c.yaw, t1) - sample(c.yaw, t0)) * g.scale)));
   const walk = dz => {
-    if (dz <= 0) return;
+    if (!dz) return;
+    // The end of a stop settles the pelvis back over the feet: the body goes back with it, as the clip does.
+    if (dz < 0) { move(e.fx * dz, e.fz * dz); return; }
     if (to && g.clip !== 'WalkStart') {
       const yawNow = yawOf(e), off = wrap(direction(e, to) - yawNow);
       face(e, yawNow + Math.max(-BEND, Math.min(BEND, off)));
@@ -108,11 +114,11 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
     const end = t1 >= LOOP;
     if (end && leave()) carry('WalkStop');
     else if (!end && GAIT.WalkStopR && leave()) { begin(g, 'WalkStopR'); g.t = t1 - HALF; }
-    else if (end) { g.t = over; walk(sample(c.z, over)); }
+    else if (end) { g.t = over; g.loops++; walk(sample(c.z, over)); }
   } else if (t1 >= c.ticks) {
     g.clip = null;
     g.t = 0;
-    g.feet = yawOf(e);
+    g.feet = c.yaw ? wrap(g.feet + c.yaw.at(-1)) : yawOf(e);
   }
   return g;
 }

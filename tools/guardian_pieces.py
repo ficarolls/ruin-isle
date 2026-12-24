@@ -54,7 +54,7 @@ rest built for standing: lofted chest and belly with carved pecs, a carved belt 
 the thighs, thighs, shins with greaves, heavy boots, dark stone balls in every joint, a little floating rubble.
 
 Rebuild (decode the rig first: Blender's importer does not read Meshopt):
-npx -y @gltf-transform/cli@4.5.1 copy public/guardian.glb .local/guardian/guardian-raw.glb
+npx -y @gltf-transform/cli@4.5.1 copy public/guardian-body.glb .local/guardian/guardian-raw.glb
 blender -b --factory-startup --python-exit-code 1 -P tools/guardian_pieces.py -- build C:/projects/my/ruin-isle/.local/concepts/keeper/guardian/sculpt/statue-kneel.glb .local/guardian/guardian-raw.glb .local/guardian/guardian-standing.glb [rules.json]
 blender -b --factory-startup --python-exit-code 1 -P tools/guardian_pieces.py -- render .local/guardian/guardian-standing.glb <absolute folder> [stand,walk,throw,armless,kneel]
 npx -y @gltf-transform/cli@4.5.1 meshopt --level high .local/guardian/guardian-standing.glb .local/guardian/guardian-standing-meshopt.glb
@@ -97,6 +97,7 @@ compressed alone, then `ship` lays the base's still copies in as their own Mesho
   $X meshopt --level high c.glb m.glb
   blender -b --factory-startup --python-exit-code 1 -P tools/guardian_pieces.py -- ship m.glb <base public/guardian.glb> public/guardian.glb
   uv run --no-project python -I tools/glb_unmap.py public/guardian.glb public/guardian.glb public
+  then split it: the body with its clips into public/guardian-body.glb, the still copies stay (tools/glb_split.py)
 The last step extracts the 512/256 phone JPEGs to public/colossus-normal-512.jpg and public/colossus-occlusion-256.jpg,
 then removes both images from the GLB without re-encoding any geometry. All colossus maps load after the first picture.
 The full maps for a later load (the computer, after the first picture): the colossus' own colossus_normal (1024) and

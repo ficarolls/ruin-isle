@@ -114,17 +114,17 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (!capeBone.parent) return;
     const chest = capeBone.parent.getWorldQuaternion(new THREE.Quaternion());
     const hipsY = bones.Hips.getWorldPosition(vec()).y;
-    if (!capeReady || dt <= 0) {
-      if (!capeReady) { capeQ.copy(chest); capeHips = hipsY; capeReady = true; }
-      capeBone.quaternion.copy(chest.clone().invert().multiply(capeQ));
-      return;
+    if (!capeReady) { capeQ.copy(chest); capeHips = hipsY; capeSwing = 0; capeReady = true; }
+    if (dt > 0) {
+      // A drop of the pelvis lifts the slab's hem a little, late; then it follows the chest with a seventh of a second's lag.
+      const fall = (hipsY - capeHips) / dt;
+      capeHips = hipsY;
+      capeSwing += (THREE.MathUtils.clamp(-fall * .05, -.25, .25) - capeSwing) * (1 - Math.exp(-dt / .1));
+      capeQ.slerp(chest, 1 - Math.exp(-dt / .12));
+      // Never more than a quarter turn behind: pulled along the way to the chest, not snapped onto it.
+      const behind = capeQ.angleTo(chest);
+      if (behind > .45) capeQ.slerp(chest, 1 - .45 / behind);
     }
-    // A drop of the pelvis lifts the slab's hem a little, late; then it follows the chest with a seventh of a second's lag.
-    const fall = (hipsY - capeHips) / dt;
-    capeHips = hipsY;
-    capeSwing += (THREE.MathUtils.clamp(-fall * .05, -.25, .25) - capeSwing) * (1 - Math.exp(-dt / .1));
-    capeQ.slerp(chest, 1 - Math.exp(-dt / .12));
-    if (capeQ.angleTo(chest) > .45) capeQ.copy(chest).slerp(capeQ, .45 / capeQ.angleTo(chest));
     const local = chest.clone().invert().multiply(capeQ);
     capeBone.quaternion.copy(local).multiply(new THREE.Quaternion().setFromAxisAngle(vec(1, 0, 0), capeSwing));
     capeBone.updateMatrixWorld(true);
@@ -391,8 +391,16 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       if (stance) play(stance, ((run.tick + mix) / 60) % clips.get(stance).duration);
       return null;
     }
-    const ticks = Math.max(0, g.t - g.rate * (1 - mix));
-    play(clips.has(g.clip) ? g.clip : table.mirror, ticks / 60);
+    // The clip's moment between the last two ticks; a loop that wrapped counts on from its end.
+    let ticks = g.t * mix;
+    if (g.pclip === g.clip) {
+      const from = g.t < g.pt ? g.pt - table.ticks : g.pt;
+      ticks = from + (g.t - from) * mix;
+      if (ticks < 0) ticks += table.ticks;
+    }
+    // Now and then a loop of the walk looks down at the ground ahead: the same steps, so the same table.
+    const name = g.clip === 'WalkLoop' && g.loops % 3 === 2 && clips.has('WalkLook') ? 'WalkLook' : g.clip;
+    play(clips.has(name) ? name : table.mirror, ticks / 60);
     model.position.z = -sampleList(table.z, ticks);
     if (table.yaw) model.rotation.y = -sampleList(table.yaw, ticks);
     return { table, ticks };
@@ -877,6 +885,9 @@ void main() {
       if (state !== previous && state === 'caught') catchBits = false;
       if (state !== previous && (state === 'kneel' || state === 'finish')) {
         joints.forEach((b, i) => { entry[i][0].copy(b.position); entry[i][1].copy(b.quaternion); });
+        // The last picture stood on a rig moved back by its clip: carry it to the kneel's rig at the body's own place.
+        rebase(entry, lastModel, { z: 0, yaw: 0 });
+        Object.assign(lastModel, { z: 0, yaw: 0 });
       }
       const oldState = previous, mix = THREE.MathUtils.clamp(t - e.stateTick, 0, 1);
       previous = state;

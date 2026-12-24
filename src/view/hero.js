@@ -807,7 +807,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
   let stretch = 1, dustIn = 0, dustFoot = 0;
   const legRest = LEGS.map(name => bones[BONE[name]]).filter(Boolean).map(bone => ({ bone, rest: bone.quaternion.clone() }));
-  let bite = 0, hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
+  let bite = 0, biteAt = null, holding = false, hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
   // The Keeper's blow clip and where it stood, the weapon in his hand and how long an empty chain keeps it there.
@@ -886,7 +886,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     reset() {
       cape.fresh = true;
       harmed = null; yaw = null; state = ''; cheer = hit = landing = squash = returning = haste = rollTick = 0;
-      blowClip = null; linger = 0; empty = 0;
+      blowClip = null; linger = 0; empty = 0; bite = 0; biteAt = null; holding = false;
       if (keeper && shown !== 'sword') { for (const a of Object.values(arms)) a.node.visible = false; arms.sword.node.visible = true; shown = 'sword'; }
       call.value = 0;
       shared.uFire.value.w = 0;
@@ -945,7 +945,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         // The rules own the timing; the blow's clip is bent so that its contact falls on the record's active ticks.
         const f = h.stateTick - 1 + mix, phase = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup'), clip = phase.clip;
         // Biting into a giant, his swing holds where it struck while the world goes on, then runs on.
-        const at = bite > 0 && blowClip === clip ? blowAt : phase.at;
+        let at = phase.at;
+        if (bite > 0 && blowClip === clip) { biteAt ??= phase.at; at = biteAt; holding = true; } else biteAt = null;
         if (blowClip !== clip || state !== 'strike' || at < blowAt - .3) play(clip, clip === 'PlungeLand' ? .03 : .06, 0, true, true);
         blowClip = clip; blowAt = at;
         actions[clip].time = at * actions[clip].getClip().duration;
@@ -1006,8 +1007,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         spear.node.position.copy(spearRest[0]); spear.node.quaternion.copy(spearRest[1]);
       }
       // A bite on a giant holds his own swing a moment; the world goes on.
-      const biting = bite > 0;
+      const biting = holding;
+      holding = false;
       bite = Math.max(0, bite - real);
+      if (!bite) biteAt = null;
       mixer.update(biting ? 0 : dt);
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {

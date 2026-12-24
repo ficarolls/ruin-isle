@@ -539,6 +539,8 @@ async function loadStage(stage) {
     loadedStage = stage;
     if (watched) metrics.loaded(stage, performance.now() - since);        // a tab in the background loads slowly: that says nothing
     loadedRun = createRun(optionsFor(loadStart(stage)));
+    await view.ready(loadedRun);
+    if (!active()) return;
     run = loadedRun;
     view.show(stage, run);
     loading = false;

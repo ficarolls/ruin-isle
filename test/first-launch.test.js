@@ -15,10 +15,12 @@ test('the first launch loads less than 6.35 MB of models and sounds', async () =
   // view.js fetchStage: the stage hero, common kit and every file requested by the stage.
   const models = [...new Set([stage.hero ?? 'hero', 'kit', ...stage.files])].map(name => `${name}.glb`);
   // view.js starts the colossus maps after the first picture, at either desktop or phone size.
-  const late = ['colossus-normal.jpg', 'colossus-occlusion.jpg', 'colossus-normal-512.jpg', 'colossus-occlusion-256.jpg'];
+  // The stage's later files (the moving guardian) come behind the first picture too.
+  const late = ['colossus-normal.jpg', 'colossus-occlusion.jpg', 'colossus-normal-512.jpg', 'colossus-occlusion-256.jpg',
+    ...(stage.later ?? []).map(name => `${name}.glb`)];
   const first = [...models, ...(stage.pictures ?? [])];
   assert.ok(late.every(name => !first.includes(name)));
-  await bytes(late); // All four must ship, but none counts toward first launch.
+  await bytes(late); // All must ship, but none counts toward first launch.
   const sounds = (await readdir(publicFile('sound/'))).flatMap(file => {
     const format = FORMATS.find(ending => file.endsWith(ending));
     return format && belongs(file.slice(0, -format.length), FIRST) ? [`sound/${file}`] : [];
