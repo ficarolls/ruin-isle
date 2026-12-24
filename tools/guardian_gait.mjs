@@ -36,8 +36,8 @@ export async function loadBody() {
 // rules never change speed by more than a little a tick. The difference stays in the clip, on top of the travel.
 // A clip is smoothed together with the walk it joins (the start runs into the loop, a stop out of it).
 const speeds = z => Array.from({ length: z.length - 1 }, (_, i) => z[i + 1] - z[i]);
-function travel(z, before = [], after = []) {
-  const v = [...before, ...speeds(z), ...after], from = before.length, n = z.length - 1, w = 6, smooth = [];
+function travel(z, before = [], after = [], w = 6) {
+  const v = [...before, ...speeds(z), ...after], from = before.length, n = z.length - 1, smooth = [];
   for (let i = from; i < from + n; i++) {
     let sum = 0, weight = 0;
     for (let k = -2 * w; k <= 2 * w; k++) {
@@ -112,7 +112,8 @@ export function bake(source) {
     if (IMPACT[name]) { table[name].z = raw[name].map(v => round(v)); continue; }
     if (/^Limp/.test(name)) {
       const own = speeds(raw[name]);
-      table[name].z = travel(raw[name], own.slice(-pad), own.slice(0, pad));
+      // The limp lurches harder than the walk: its travel is smoothed over a third of a second.
+      table[name].z = travel(raw[name], own.slice(-pad), own.slice(0, pad), 10);
       continue;
     }
     if (!loop) { table[name].z = travel(raw[name]); continue; }

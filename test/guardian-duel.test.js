@@ -670,7 +670,8 @@ test('the roll, break and return drills use ordinary player inputs', () => {
 });
 
 test('the guardian walks in whole steps of his clips: smooth speed, decisions at a planted foot, a stop before a blow', () => {
-  for (const [bot, seed] of [['careful', 2], ['clumsy', 3], ['circler', 7]]) {
+  // Bots and seeds that once caught the gait out: the fallen arm in the way, a limp ending in a stop.
+  for (const [bot, seed] of [['careful', 2], ['clumsy', 3], ['circler', 7], ['clumsy', 15], ['clumsy', 24], ['clumsy', 36], ['circler', 25], ['circler', 27]]) {
     const run = FIGHTS.colossus.setup({ seed }), memory = newMemory(seed);
     let last = null, speed = 0, clip = null, walk = [], tick = -1;
     for (let i = 0; i < 5000 && run.stepName === 'colossus'; i++) {
@@ -683,7 +684,7 @@ test('the guardian walks in whole steps of his clips: smooth speed, decisions at
       const now = e.state === 'move' ? e.gait?.clip ?? null : null;
       if (now !== clip) {
         // A walk starts with its start and ends with a stop; a blow never begins mid-step.
-        if (now && /^Walk/.test(now)) walk.push(now);
+        if (now && /^(Walk|Limp)/.test(now)) walk.push(now);
         if (!now && walk.length) {
           assert.equal(walk[0], 'WalkStart', `${bot} ${seed}: a walk began with ${walk[0]}`);
           assert.match(walk.at(-1), /^WalkStop/, `${bot} ${seed}: a walk ended with ${walk.at(-1)}`);
@@ -692,12 +693,12 @@ test('the guardian walks in whole steps of his clips: smooth speed, decisions at
         if (clip && /^Walk(Start|Loop)/.test(clip) && e.state !== 'move') assert.fail(`${bot} ${seed}: ${e.state} began mid-step at tick ${run.tick}`);
         clip = now;
       }
-      if (last && now && /^Walk/.test(now)) {
+      if (last && now && /^(Walk|Limp)/.test(now)) {
         const v = Math.hypot(e.x - last.x, e.z - last.z) * 60;
         assert.ok(Math.abs(v - speed) <= .25, `${bot} ${seed}: speed jumped ${speed.toFixed(2)} → ${v.toFixed(2)} at tick ${run.tick}`);
         speed = v;
       } else speed = 0;
-      last = now && /^Walk/.test(now) ? { x: e.x, z: e.z } : null;
+      last = now && /^(Walk|Limp)/.test(now) ? { x: e.x, z: e.z } : null;
     }
   }
 });

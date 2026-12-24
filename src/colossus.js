@@ -131,12 +131,38 @@ export function wake(run, e, events) {
   events.push(event(e, 'stride', { foot: e.foot++ % 2 }));
 }
 
+/** Where to steer on the way to `to`: past the first solid (the fallen arm, the King's fire) that the straight line
+ * would bring his body into, on the side the line already passes; null when the way is clear. */
+function around(run, e, to) {
+  if (!to) return null;
+  const dx = to.x - e.x, dz = to.z - e.z, length = Math.hypot(dx, dz);
+  if (length < 1e-6) return null;
+  for (const solid of run.solids) {
+    const clear = solid.r + e.radius + .4;
+    const k = clamp(((solid.x - e.x) * dx + (solid.z - e.z) * dz) / length ** 2, 0, 1);
+    if (k <= 0 || distance({ x: e.x + dx * k, z: e.z + dz * k }, solid) >= clear) continue;
+    const side = dx * (solid.z - e.z) - dz * (solid.x - e.x) >= 0 ? -1 : 1;
+    return { x: solid.x - dz / length * side * (clear + .3), z: solid.z + dx / length * side * (clear + .3) };
+  }
+  return null;
+}
+
+/** Whether his body can go `length` metres along his facing without touching a solid. */
+function clearAhead(run, e, length) {
+  return run.solids.every(solid => {
+    const along = (solid.x - e.x) * e.fx + (solid.z - e.z) * e.fz;
+    if (along <= 0) return true;
+    const k = Math.min(along, length);
+    return distance({ x: e.x + e.fx * k, z: e.z + e.fz * k }, solid) >= solid.r + e.radius + .05;
+  });
+}
+
 /** The feet's orders for one tick: the gait moves him only by whole steps of his own clips. */
 function feet(run, e, orders) {
   const spec = run.tuning.colossus, story = run.story.guardian;
   return {
     // Limping (both shins broken, then risen) he drags the shin that broke last; his tuned speed is already LIMP_SPEED of his pace.
-    ...orders, tick: run.tick, turn: spec.turn, limp: story.limp ? story.limpLeg ?? 'r' : null,
+    ...orders, tick: run.tick, via: around(run, e, orders.to), clear: length => clearAhead(run, e, length), turn: spec.turn, limp: story.limp ? story.limpLeg ?? 'r' : null,
     pace: (story.shed ? spec.rageSpeed : spec.speed),
     event: (type, extra) => event(e, type, extra),
     move(dx, dz) {
