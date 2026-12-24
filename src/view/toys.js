@@ -375,11 +375,12 @@ void main() {
 // ---------------------------------------------------------------- debris: one pool of chunks
 
 const DEBRIS = 256;
-function makeDebris(material) {
+/** A pool of chunks that fly, fall, bounce and lie (or fade at `life`): the toys' and the Watcher's broken stone. */
+export function makeDebris(material, size = DEBRIS) {
   const geometry = new THREE.DodecahedronGeometry(.5, 0);
-  const mesh = new THREE.InstancedMesh(geometry, material, DEBRIS);
+  const mesh = new THREE.InstancedMesh(geometry, material, size);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DEBRIS * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.castShadow = true;
@@ -388,7 +389,7 @@ function makeDebris(material) {
   return {
     mesh,
     add(x, y, z, o) {
-      if (all.length >= DEBRIS) all.shift();
+      if (all.length >= size) all.shift();
       all.push({ x, y, z, vx: 0, vy: 0, vz: 0, rx: rand(6), ry: rand(6), rz: rand(6), sx: rand(-8, 8), sy: rand(-8, 8), size: [.12, .12, .12], life: 2.4, t: 0, color: WOOD, floor: y - 5, ...o });
     },
     reset() { all.length = 0; mesh.count = 0; },

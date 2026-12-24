@@ -5,20 +5,10 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { toon } from './light.js';
+import { makeDebris } from './toys.js';
+import { GLOW_DARK } from './glows.js';
 
-// As src/lab/cast.js: the Watcher's eyes and seams glow violet while he is sick, his eyes gold once he wakes; the
-// Tusker's violet eyes glow.
-const GLOW_DARK = {
-  head: 'varying float vEyes; varying float vSeams; uniform float uSick; uniform float uFight;\n',
-  vertexHead: 'attribute float _eyes; attribute float _seams;\n',
-  vertex: 'vEyes = _eyes; vSeams = _seams;\n',
-  albedo: `
-float dark = 1. - smoothstep(.1, .2, dot(diffuseColor.rgb, vec3(.3, .59, .11)));
-vec3 violet = vec3(.75, .32, 1.6), gold = vec3(2.2, 1.45, .45);
-// In his fight the sickness burns twice as strong: he comes forward out of the ruin's stone.
-glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * .9) * (1. + uFight);
-`
-};
+// The Watcher's glow and his broken pieces: src/view/glows.js (the lab's cast page draws him with the same).
 const GLOW_VIOLET = { albedo: `
 float violet = smoothstep(.1, .22, diffuseColor.b - diffuseColor.g) * smoothstep(.0, .06, diffuseColor.r - diffuseColor.g);
 glow += violet * vec3(.8, .35, 1.6) * 1.3;
@@ -42,7 +32,7 @@ export const FOES = {
 
 /** One foe's picture: `{ group, materials, uniforms, update(e, dt, t, run), reset }` as view/foes.js wants it. */
 export function makeModelFoe(name, gltf) {
-  const info = FOES[name], uniforms = { uBurn: { value: 0 }, uGone: { value: 0 }, uSick: { value: 1 }, uFight: { value: 0 } };
+  const info = FOES[name], uniforms = { uBurn: { value: 0 }, uGone: { value: 0 }, uSick: { value: 1 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 } };
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group(), materials = [];
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -86,12 +76,34 @@ export function makeModelFoe(name, gltf) {
   };
   let walk = 0, moodT = 0, moodFrom = null;
   const bite = name === 'blot' ? makeBite(model) : null;
+  const pieces = gltf.scene.userData?.[info.file]?.pieces ? makePieces(model, gltf.scene.userData[info.file].pieces, uniforms, info.tall) : null;
+  /** A clip held under the one that plays, at `weight` (the hurt stance after his second border). */
+  let under = null;
+  const hold = (clip, share, weight) => {
+    const c = clips[clip];
+    if (!c || weight <= 0) { if (under) { under.stop(); under = null; } return; }
+    let action = actions.get(c.name);
+    if (!action) { action = mixer.clipAction(c); actions.set(c.name, action); }
+    if (under !== action) { under?.stop(); under = action; action.play(); }
+    if (action === playing) return;
+    action.time = share * c.duration;
+    action.weight = weight;
+    playing.weight = 1 - weight;
+    mixer.update(0);
+  };
   return {
     group, materials, uniforms,
-    reset() { walk = 0; uniforms.uSick.value = 1; },
+    reset() { walk = 0; uniforms.uSick.value = 1; pieces?.reset(); },
     update(e, dt, t) {
+      if (playing) playing.weight = 1;
       this.posed(e, dt, t);
       bite?.(e, t);
+      if (pieces) {
+        pieces.update(e, dt, group);
+        // After his second border he holds himself as one hurt: a share of his tired stance under his walk and rest.
+        const plain = !['tell', 'strike', 'recover', 'open', 'flinch', 'dizzy', 'stun', 'shift', 'awake', 'sleep', 'fall', 'dead'].includes(e.state);
+        hold('Tired', .55, plain && (e.part ?? 0) >= 2 ? .35 : 0);
+      }
     },
     posed(e, dt, t) {
       // Gone as the rules' dead fade says (view/foes.js sets uGone): through the toon's own dust.
@@ -191,5 +203,65 @@ function makeBite(model) {
     body.position.y = bodyY + .17 * .5 * toes;
     maw.visible = open > .02;
     maw.scale.set(1, .28 * open, .62);
+  };
+}
+
+/**
+ * The Watcher's pieces break away at the borders of his fight (tools/watcher.py marks them): the shader hides each
+ * broken piece and shows its inside, and real stones fly from where it was, fall with weight, bounce and lie on the
+ * floor until the fight is over. Only picture: the rules and the recordings know nothing of it. A retry brings him back
+ * whole; a reload in the fight shows him as his part says, his stones already lying.
+ */
+function makePieces(model, info, uniforms, tall) {
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const debris = makeDebris(toon({ key: 'foe-watcher-stones', albedo: 'diffuseColor.rgb *= .82 + .3 * vnoise(vAt.xz * 7.);' }), 64);
+  debris.mesh.name = 'watcher-stones';
+  const bones = Object.fromEntries(Object.entries(info.bones).map(([k, n]) => [k, model.getObjectByName(n.replace(/[:.]/g, ''))]));
+  const STONES = { 1: 8, 2: 12, 3: 6, 4: 14 };
+  const at = new THREE.Vector3(), from = new THREE.Vector3();
+  let part = null, lost = 0, hp = null, fade = 1;
+  const broken = parts => info.breaks.slice(0, parts).flat();
+  const show = list => { const v = uniforms.uBroken.value; v.set(0, 0, 0, 0); for (const k of list) v.setComponent(k - 1, 1); };
+  const fly = (k, e, resting) => {
+    const bone = bones[k];
+    if (!bone) return;
+    bone.getWorldPosition(at);
+    from.set(e.x, at.y, e.z);
+    const n = Math.round(STONES[k] * (calm ? .5 : 1));
+    for (let i = 0; i < n; i++) {
+      const out = Math.atan2(at.z - from.z, at.x - from.x) + (Math.random() - .5) * 1.8, speed = 2 + Math.random() * 4;
+      const size = tall * (.04 + Math.random() * .05), tone = .5 + Math.random() * .16;
+      const where = resting ? { x: at.x + Math.cos(out) * (1 + Math.random() * 3), y: (e.y ?? 0) + size * .4, z: at.z + Math.sin(out) * (1 + Math.random() * 3) } : at;
+      debris.add(where.x, where.y + (resting ? 0 : (Math.random() - .5) * .6), where.z, {
+        vx: resting ? 0 : Math.cos(out) * speed, vy: resting ? 0 : 2 + Math.random() * 4, vz: resting ? 0 : Math.sin(out) * speed,
+        size: [size * 1.2, size, size], color: [tone, tone, tone + .02], life: 1e9, floor: e.y ?? 0,
+        sx: calm ? 0 : (Math.random() - .5) * 10, sy: calm ? 0 : (Math.random() - .5) * 10
+      });
+    }
+  };
+  return {
+    reset() { part = null; lost = 0; hp = null; fade = 1; show([]); uniforms.uWound.value = 0; debris.reset(); debris.mesh.removeFromParent(); },
+    update(e, dt, group) {
+      const now = e.part ?? 0;
+      if (part === null) {
+        // His first frame here: as his part says, the stones of what has gone already on the floor.
+        show(broken(now));
+        for (const k of broken(now)) fly(k, e, true);
+        lost = e.maxHp && e.hp !== undefined ? Math.max(0, e.maxHp - e.hp) : 0;
+      } else if (now > part) {
+        for (const k of info.breaks[now - 1] ?? []) fly(k, e, false);
+        show(broken(now));
+      }
+      part = now;
+      // Only open blows (and what falls on him) leave their mark; a blow on his guard does not.
+      if (hp !== null && e.hp < hp && ['open', 'stun'].includes(e.state)) lost += hp - e.hp;
+      hp = e.hp;
+      uniforms.uWound.value = Math.min(1, lost / Math.max(1, e.maxHp ?? 1));
+      // The stones lie until the fight is over, then sink away with his sickness.
+      fade = e.state === 'awake' ? Math.max(0, fade - dt / 3) : 1;
+      if (group.parent && debris.mesh.parent !== group.parent) group.parent.add(debris.mesh);
+      debris.update(dt, () => (e.y ?? 0) - (1 - fade) * 2);
+      if (fade <= 0) debris.reset();
+    }
   };
 }

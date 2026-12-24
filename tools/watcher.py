@@ -15,6 +15,10 @@ What the file holds, for the game (src/view):
   (1 in the dark gaps between his stones: neck, shoulders, elbows, wrists, waist, knees). The texture is dark there, so a
   shader glows `smoothstep(dark) * _eyes` violet while he is sick and gold when he wakes, and `_seams` violet only while
   he is sick.
+- A vertex attribute `_piece`: the four pieces that break away at the borders of his fight (1 the moss dome, 2 the left
+  shoulder's blocks, 3 the left forearm's shell, 4 the right shoulder's blocks), each its own skin; its inside (a rough
+  broken face under it and the walls round it) carries the same number negative. The extras' `pieces` name them, the
+  bone each hangs on, and which go at each border.
 - `WatcherColumn`: a broken column under the right hand bone, hidden by default. Its origin is the grip, +Y runs to the
   broken top along its shaft. It is made here and drawn with its own small stone material.
 - The scene's extras `watcher` say, for each blow clip, where in the clip its parts fall as shares of its length: `hit`
@@ -175,6 +179,88 @@ def glow_attributes():
 
 
 glow_attributes()
+
+
+# ---------------------------------------------------------------- the pieces that break away
+# Four pieces of his stone that break away at the borders of his fight (src/view/castfoes.js): the right shoulder's
+# blocks and the moss dome on his head at the first, the left shoulder's blocks and the left forearm's shell at the
+# second. Each is its own skin (its edge split from its neighbours), marked `_piece` = its number; under each lies its
+# inside, marked with the number negative: a rough broken face sunk into him and the walls round it, shown only once
+# the piece has gone, so no hole looks into an empty body.
+PIECES = {1: 'dome', 2: 'left shoulder', 3: 'left forearm', 4: 'right shoulder'}
+PIECE_BONES = {1: 'Head', 2: 'LeftArm', 3: 'LeftForeArm', 4: 'RightArm'}
+BREAKS = [[4, 1], [3, 2]]                  # which pieces go at the first border and at the second
+DEPTH = .014                               # how deep the broken face lies under the piece, in model units (7.5 cm)
+
+
+def make_pieces():
+    head, la, ra = head_of('Head'), head_of('LeftArm'), head_of('RightArm')
+    groups = body.vertex_groups
+
+    def piece_of(v):
+        p = body.matrix_world @ v.co
+        if weights_of(v, {M + 'Head', M + 'HeadTop_End'}) > .5 and p.z > head.z + .05:
+            return 1
+        if weights_of(v, {M + 'LeftShoulder', M + 'LeftArm'}) > .5 and p.z > la.z - .03:
+            return 2
+        if weights_of(v, {M + 'LeftForeArm'}) > .5:
+            return 3
+        if weights_of(v, {M + 'RightShoulder', M + 'RightArm'}) > .5 and p.z > ra.z - .03:
+            return 4
+        return 0
+    marks = [piece_of(v) for v in body.data.vertices]
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    kind = {}
+    for f in bm.faces:
+        ks = {marks[v.index] for v in f.verts}
+        kind[f] = ks.pop() if len(ks) == 1 else 0
+    # Each piece its own skin: its edge split from what stays.
+    edges = [e for e in bm.edges if len({kind[f] for f in e.link_faces}) > 1]
+    bmesh.ops.split_edges(bm, edges=edges)
+    layer = bm.verts.layers.float.new('_piece')
+    rng = np.random.default_rng(4)
+    for k in PIECES:
+        faces = [f for f in bm.faces if kind.get(f) == k]
+        if not faces:
+            continue
+        for f in faces:
+            for v in f.verts:
+                v[layer] = k
+        region = set(faces)
+        boundary = [e for e in {e for f in faces for e in f.edges} if sum(1 for lf in e.link_faces if lf in region) == 1]
+        dup = bmesh.ops.duplicate(bm, geom=list(region) + list({e for f in faces for e in f.edges}) + list({v for f in faces for v in f.verts}))
+        made = set(dup['geom'])
+        inner_faces = [g for g in made if isinstance(g, bmesh.types.BMFace)]
+        vmap = {}
+        for a, b in dup['vert_map'].items():
+            old, new = (b, a) if a in made else (a, b)        # the map's way round is not promised: the copy is the made one
+            if isinstance(old, bmesh.types.BMVert):
+                vmap[old] = new
+        for old, new in vmap.items():
+            new.co = old.co - old.normal * DEPTH * (.7 + .6 * rng.random())
+            new[layer] = -k
+        # The walls round the broken face, from the edge of what stays down to it.
+        walls = []
+        for e in boundary:
+            face = next(lf for lf in e.link_faces if lf in region)
+            a, b = e.verts
+            for loop in face.loops:                      # the edge's way round its face, so the walls face inward
+                if loop.vert is b and loop.link_loop_next.vert is a:
+                    a, b = b, a
+                    break
+            aw, bw = bm.verts.new(a.co, a), bm.verts.new(b.co, b)
+            aw[layer] = bw[layer] = -k
+            walls.append(bm.faces.new((aw, bw, vmap[b], vmap[a]), face))
+        print('PIECE', k, PIECES[k], len(faces), 'faces, walls', len(walls), 'inner', len(inner_faces))
+    bm.to_mesh(body.data)
+    bm.free()
+    body.data.update()
+
+
+make_pieces()
 
 
 def ruin_stone():
@@ -685,7 +771,7 @@ def bake_and_write():
             for c in keep:
                 c['sampler'] = used.index(c['sampler'])
             animation['channels'] = keep
-        gltf['scenes'][0]['extras'] = {'watcher': {'tall': TALL, 'blows': TABLE}}
+        gltf['scenes'][0]['extras'] = {'watcher': {'tall': TALL, 'blows': TABLE, 'pieces': {'names': PIECES, 'bones': {k: M + b for k, b in PIECE_BONES.items()}, 'breaks': BREAKS}}}
         text = json.dumps(gltf, separators=(',', ':')).encode()
         text += b' ' * (-len(text) % 4)
         tail = data[20 + size:]
@@ -695,6 +781,10 @@ def bake_and_write():
     finish(OUT)
     for step, *more in (['weld'], ['resample', '--tolerance', '0.0006'], ['prune', '--keep-attributes', 'true', '--keep-leaves', 'true']):
         subprocess.run(f'npx --yes @gltf-transform/cli@4 {step} "{OUT}" "{OUT}" ' + ' '.join(more), shell=True, check=True)
+    # Packed as the vigil packs its models: thinner clips, Meshopt high, its few moves and scales kept lossless.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from finish_glb import finish_glb
+    finish_glb(OUT, animated=True, preserve_linear=True)
     print('WROTE', OUT)
 
 

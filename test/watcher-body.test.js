@@ -65,19 +65,36 @@ function fist(side) {
   return { low, middle, off: Math.hypot(middle.x - spine.x, middle.z - spine.z) };
 }
 
-test('the file is light: at most 1.6 MB and 15 000 triangles, one material for the body', async () => {
+test('the file is light: at most 1.6 MB; 15 000 triangles one sees whole, 12 000 more under the pieces; one material', async () => {
   const bytes = (await stat(FILE)).size;
-  let triangles = 0;
+  let whole = 0, under = 0;
   const materials = new Set();
   root.traverse(o => {
     if (!o.isMesh) return;
-    triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
+    const piece = o.geometry.attributes._piece, index = o.geometry.index;
+    const count = (index?.count ?? o.geometry.attributes.position.count) / 3;
+    for (let t = 0; t < count; t++) {
+      const v = index ? index.getX(t * 3) : t * 3;
+      if (piece && piece.getX(v) < -.5) under++; else whole++;
+    }
     materials.add(o.material.name);
   });
-  console.log(`watcher.glb: ${(bytes / 1e6).toFixed(2)} MB, ${triangles} triangles, materials ${[...materials]}`);
+  console.log(`watcher.glb: ${(bytes / 1e6).toFixed(2)} MB, ${whole} triangles whole, ${under} under the pieces, materials ${[...materials]}`);
   assert.ok(bytes <= 1.6e6, `${bytes} bytes`);
-  assert.ok(triangles <= 15000, `${triangles} triangles`);
+  assert.ok(whole <= 15000, `${whole} triangles`);
+  assert.ok(under <= 12000, `${under} triangles under the pieces`);
   assert.equal(materials.size, 1);
+});
+
+test('four pieces break away, two at each border, each with an inside under it', () => {
+  const piece = body.geometry.attributes._piece, info = gltf.scene.userData.watcher.pieces;
+  assert.deepEqual(info.breaks.flat().sort(), [1, 2, 3, 4]);
+  for (const k of [1, 2, 3, 4]) {
+    let outside = 0, inside = 0;
+    for (let i = 0; i < piece.count; i++) { if (Math.round(piece.getX(i)) === k) outside++; if (Math.round(piece.getX(i)) === -k) inside++; }
+    assert.ok(outside > 100 && inside > 100, `piece ${k}: ${outside} outside, ${inside} inside`);
+    assert.ok(root.getObjectByName(info.bones[k].replace(/[:.]/g, '')), `piece ${k} hangs on ${info.bones[k]}`);
+  }
 });
 
 test('the parts the game addresses are there: body, column in the right hand, glow marks, height', () => {
