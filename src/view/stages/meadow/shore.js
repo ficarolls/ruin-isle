@@ -36,9 +36,9 @@ const WIDE = .86, DEEP = .85, SHOULDER = 1.21;
 
 /** How the scene shows Tavi and the temple: never in the run, so recordings and saves do not see it. */
 export function makeLook() {
-  return { pose: null, cape: true, mantle: '', sword: '', dead: false, blade: 0, hand: null };
+  return { pose: null, cape: true, mantle: '', sword: '', dead: false, blade: 0, raise: 0, hand: null };
 }
-function plainLook(look) { look.pose = null; look.cape = true; look.mantle = look.sword = ''; look.blade = 0; }
+function plainLook(look) { look.pose = null; look.cape = true; look.mantle = look.sword = ''; look.blade = 0; look.raise = 0; }
 
 /** `file`: public/cloak.glb, the Keeper's own cloak (tools/cloak.py) in its collar frame: +Y up, its back toward +Z. */
 export function makeShore({ toon }, file, look = makeLook()) {
@@ -95,7 +95,8 @@ void main() {
   if (along > uLength) discard;
   float core = smoothstep(.0, .7, edge), shimmer = .85 + .15 * sin(along * 40. - uTime * 6.);
   float a = core * (.35 + .65 * (1. - smoothstep(uLength - .15, uLength, along))) * shimmer;
-  gl_FragColor = vec4(vec3(1., .86, .55) * a * 2.1, a);
+  // Gold of its own (a phone's tier draws no glow: white light would come out grey).
+  gl_FragColor = vec4(vec3(1., .78, .36) * a * 2.1, a);
 }` }));
   lightBlade.matrixAutoUpdate = false;
   // Its place comes from the hand of the picture being drawn (the hero is posed after the scene's step).
@@ -235,8 +236,10 @@ void main() {
         if (!SWORD_RESTORED) look.sword = 'broken';
       }
       // Up from the foam; then the fragment lifted before his eyes (a sword's wind-up held, his look on the blade).
-      look.pose = k < B.stood ? { clip: 'GetUp', at: part(k, B.up, B.stood) }
-        : k < B.take - .5 ? { clip: 'Cheer', at: .3 * part(k, B.stood, B.shard + .3) * (1 - part(k, B.take - 1.1, B.take - .5)) } : null;
+      const lifted = part(k, B.stood, B.shard + .3) * (1 - part(k, B.take - 1.1, B.take - .5));
+      look.pose = k < B.stood ? { clip: 'GetUp', at: part(k, B.up, B.stood) } : k < B.take - .5 ? { clip: 'Cheer', at: .3 * lifted } : null;
+      // The blade held forward and out from his shoulder, free of his hair; his eyes go up to the light (the hero view).
+      look.raise = k < B.stood ? 0 : lifted;
       // The blade of light: up out of the break for a second, then back down into the glow; with the switch it comes
       // once more after the cloak and the plain sword is there when it goes.
       const rise = part(k, B.shard + .2, B.shard + .55) * (1 - part(k, B.shard + 1.6, B.shard + 2.4));
@@ -264,11 +267,13 @@ void main() {
       } else if (k < B.take) {
         // The fragment: from the sea side at the height of his hands, the sand and the cliff behind (against the low sun
         // the pale light would vanish); the light stands up out of the break.
-        const lean = part(k, B.stood, B.take);
-        eye.set(h.x + (tall ? .9 : 1.4), y + 1.15, h.z + (tall ? 2.9 : 2.3));
+        // Far enough back to hold the light whole; tall, further and centred between the boy and the blade held out to
+        // his right (the hero's frame: +X his left), the tip clear of a two-line caption too.
+        const lean = part(k, B.stood, B.take), out = tall ? .55 * look.raise : 0;
+        eye.set(h.x + (tall ? 1.5 : 1.7), y + 1.25, h.z + (tall ? 4.9 : 2.9));
         eye.y = Math.max(eye.y, height(eye.x, eye.z) + .6);
-        aim.set(h.x + h.fx * .25, y + 1.0 + lean * .05, h.z + h.fz * .25);
-        s.lens = tall ? 52 : 36;
+        aim.set(h.x + h.fx * .25 - h.fz * out, y + 1.3 + lean * .05 + out * .3, h.z + h.fz * .25 + h.fx * out);
+        s.lens = tall ? 58 : 42;
       } else if (k < B.face) {
         // From the land side, looking out: behind him the sea, the low sun and the wide sky. He takes the cloak and
         // swings it on, then turns back toward the eye: the clasp at his throat, the hem on the sand. Head and hem in frame.

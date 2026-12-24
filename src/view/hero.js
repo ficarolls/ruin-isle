@@ -645,6 +645,8 @@ diffuseColor.rgb = vStone.b > .5 ? vec3(.80, .84, .82) : mix(vec3(.28, .17, .12)
 if (uBroken > .5 && vSword.y > breakAt - .045) diffuseColor.rgb = vec3(.36, .37, .43);
 glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` });
   const hand = new THREE.Group(), palm = bones[BONE.hand];
+  // A scene's lifted blade (the shore's shard): forward and out from the right shoulder, before his face but clear of it.
+  const gripTurn = new THREE.Quaternion(), liftWay = new THREE.Vector3(-.42, .78, .48).normalize(), liftTurn = new THREE.Quaternion(), upY = new THREE.Vector3(0, 1, 0);
   const fracture = new THREE.Mesh(new THREE.BufferGeometry(), steel);
   let flame, keeperFlame = null, bladeFrame = null;
   let blaze = 1;
@@ -682,6 +684,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     hand.add(flame);
     gripIn(bones, hand);
     palm.add(hand);
+    gripTurn.copy(hand.quaternion);
     group.updateMatrixWorld(true);
     hand.scale.multiplyScalar(SWORD_SIZE / palm.getWorldScale(new THREE.Vector3()).x);
   }
@@ -1049,6 +1052,18 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       bite = Math.max(0, bite - real);
       if (!bite) biteAt = null;
       mixer.update(biting ? 0 : dt);
+      if (!keeper && dressed) {
+        // The shore's lifted fragment: the hand turned forward and out; while its light stands his eyes go up to it.
+        hand.quaternion.copy(gripTurn);
+        const lift = dressed.raise ?? 0;
+        if (lift > .001) {
+          palm.getWorldQuaternion(q1).invert();
+          liftTurn.setFromUnitVectors(upY, v1.copy(liftWay).applyQuaternion(group.quaternion));
+          hand.quaternion.slerp(q2.copy(q1).multiply(liftTurn), lift);
+          const gaze = Math.min(1, (dressed.blade ?? 0) * 1.2) * lift, neck = bones[BONE.head];
+          if (gaze > .001 && neck) { turnIn(neck, inner, v1.set(1, 0, 0), -.42 * gaze); turnIn(neck, inner, v1.set(0, 1, 0), -.25 * gaze); }
+        }
+      }
       actor.apply(scene?.act ?? null, dt);
       if (face) { face.update(dt); face.pose(); }
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
