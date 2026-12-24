@@ -20,6 +20,7 @@ import { stone, shared, toon } from '../src/view/light.js';
 import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
+import { GAIT } from '../src/levels/vigil/gait.js';
 import { makeFoes } from '../src/view/foes.js';
 import { makeEffects } from '../src/view/effects.js';
 import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, ground } from '../src/levels/vigil/land.js';
@@ -894,23 +895,30 @@ test('all seven guardian wind-ups have distinct stone silhouettes', async () => 
   }
 });
 
-test('the supporting foot stays on the same world point through each stride', async () => {
+test('each planted foot holds its world point through the rules\' own walks and turns', async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
-  Object.assign(enemy, { state: 'move', move: 'fist', x: 0, z: 0, px: 0, pz: -.045, fx: 0, fz: 1, foot: 1 });
-  const supports = ['LeftFoot', 'RightFoot', 'LeftFoot'];
-  for (let stride = 0; stride < supports.length; stride++) {
-    let planted;
-    for (let t = 0; t < 54; t++) {
-      enemy.foot = stride + 1;
-      enemy.pz = enemy.z; enemy.z += .045;
-      run.tick++;
-      view.group.position.set(enemy.x, 0, enemy.z);
-      view.update(enemy, 1 / 60, t, run);
-      const at = view.bones[supports[stride]].getWorldPosition(new THREE.Vector3());
-      if (!planted) planted = at;
-      assert.ok(at.distanceTo(planted) < .05, supports[stride] + ' slides at ' + t + ': ' + at.distanceTo(planted));
+  // The Keeper far behind: he turns round by whole steps, walks, stops and stands. He never casts here.
+  Object.assign(enemy, { state: 'move', x: 0, z: 4, px: 0, pz: 4, fx: 0, fz: 1, avoidUntil: Infinity, middle: null });
+  Object.assign(run.hero, { x: 0, z: -9, px: 0, pz: -9 });
+  const held = [null, null], seen = new Set();
+  let worst = 0;
+  for (let i = 0; i < 900; i++) {
+    step(run);
+    view.group.position.set(enemy.x, 0, enemy.z);
+    view.group.rotation.y = Math.atan2(enemy.fx, enemy.fz);
+    view.update(enemy, 1 / 60, enemy.stateTick + 1, run);
+    const g = enemy.gait, table = g?.clip ? GAIT[g.clip] : null;
+    if (g?.clip) seen.add(g.clip.replace(/[LR]$/, ''));
+    for (let foot = 0; foot < 2; foot++) {
+      const at = view.bones[['LeftFoot', 'RightFoot'][foot]].getWorldPosition(new THREE.Vector3());
+      const down = !table || table.contacts[foot].some(([a, z]) => g.t >= a + 1 && g.t <= z);
+      if (!down) { held[foot] = null; continue; }
+      held[foot] ??= at;
+      worst = Math.max(worst, at.distanceTo(held[foot]));
     }
   }
+  for (const clip of ['Turn90', 'WalkStart', 'WalkLoop', 'WalkStop']) assert.ok(seen.has(clip), 'he played ' + clip);
+  assert.ok(worst < .02, 'a planted foot slid ' + worst.toFixed(3) + ' m');
 });
 
 test('shed mantle and lost arm leave the actual guardian index and persist with the moving ruin', async () => {
@@ -919,20 +927,21 @@ test('shed mantle and lost arm leave the actual guardian index and persist with 
   view.update(enemy, 0, 0, run);
   const shell = view.group.getObjectByName('guardian_body'), g = shell.geometry;
   const ids = () => new Set(Array.from(g.index.array, i => g.attributes._piece.getX(i)));
-  assert.equal(ids().size, 25);
+  assert.equal(ids().size, 27);
   run.story.guardian.shed = true;
   view.update(enemy, 0, 0, run);
-  assert.ok(!ids().has(5)); assert.equal(ids().size, 24);
+  // The shed plate takes both its parts, the shoulder's and the upper arm's.
+  assert.ok(!ids().has(5) && !ids().has(25)); assert.equal(ids().size, 25);
   Object.assign(run.story.guardian, { armLost: true, arm: { x: 5, z: 3, yaw: .8 }, x: 1, z: 2 });
   view.update(enemy, 0, 0, run);
-  for (const id of [5, 7, 8, 9]) assert.ok(!ids().has(id));
-  assert.equal(ids().size, 21);
+  for (const id of [5, 25, 7, 8, 9]) assert.ok(!ids().has(id));
+  assert.equal(ids().size, 22);
   assert.equal(view.world.getObjectByName('Guardian fallen arm').position.x, 5);
   run.enemies = [];
   const ruin = makeRuin()(run);
   assert.deepEqual([ruin.x, ruin.z, ruin.px, ruin.pz], [1, 2, 1, 2]);
   view.reset(); view.update(ruin, 0, 0, run);
-  assert.equal(ids().size, 21);
+  assert.equal(ids().size, 22);
 });
 
 test('the eye keeps the guardian and Keeper in frame in the three screen shapes', () => {
@@ -1927,4 +1936,9 @@ test('the eye goes out over the bridge parapet but never into its lanterns', () 
   assert.ok(reach < length - .5, `the eye reaches ${reach.toFixed(2)} of ${length.toFixed(2)} m, into the lantern`);
   const over = new THREE.Vector3(6.5, 3.2, 46).sub(pivot), far = over.length();
   assert.equal(vigilCamera.clip(pivot, over.normalize(), far), far);
+});
+
+test('the guardian\'s travel table is what his clips give', async () => {
+  const { bake, loadBody } = await import('../tools/guardian_gait.mjs');
+  assert.deepEqual(bake(await loadBody()), GAIT, 'run node tools/guardian_gait.mjs after a change to the clips');
 });

@@ -5,7 +5,9 @@ import { damage, touches, enemyImpacts } from '../src/enemies.js';
 import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, commit } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
-import { playFight } from '../src/lab/fights.js';
+import { GAIT } from '../src/levels/vigil/gait.js';
+import { FIGHTS, playFight } from '../src/lab/fights.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
 import { createCaptions } from '../src/app/captions.js';
 
@@ -41,11 +43,15 @@ test('the guardian closes at its declared walking pace while waiting to cast', (
   for (const shed of [false, true]) {
     const { run, e } = duel();
     run.story.guardian.shed = shed;
-    place(run, 11, 0);
-    e.avoidUntil = run.tick + 61;
+    place(run, 13, 0);
+    e.avoidUntil = run.tick + 600;
+    // A walk is whole steps of his own clip; its loop plays at the rules' pace.
+    while (e.gait?.clip !== 'WalkLoop') step(run);
     const start = e.x;
-    for (let i = 0; i < 60; i++) step(run);
-    assert.ok(Math.abs(e.x - start - (shed ? 3.2 : 2.7)) < 1e-6);
+    let ticks = 0;
+    while (e.gait.t < GAIT.WalkLoop.ticks / 2) { step(run); ticks++; }
+    const pace = (e.x - start) / ticks * 60;
+    assert.ok(Math.abs(pace - (shed ? 3.2 : 2.7)) < .1, `${shed ? 'raging' : 'calm'} walk at ${pace.toFixed(2)} m/s`);
   }
 });
 
@@ -69,9 +75,8 @@ test('a second block requires two committed non-throw moves, and the guardian wa
   commit(run, e, { to: { x: e.x, z: e.z } });
   for (const name of ['fist', 'sweep']) {
     e.next = 'throw'; e.last = 'throw';
-    const before = e.x;
     assert.equal(stalk(run, e, []), false);
-    assert.ok(Math.abs(e.x - before - 2.7 / 60) < 1e-6);
+    assert.equal(e.gait.clip, 'WalkStart');
     e.move = name;
     commit(run, e, { to: { x: e.x, z: e.z } });
   }
@@ -453,4 +458,45 @@ test('the roll, break and return drills use ordinary player inputs', () => {
     assert.equal(result.seen[`colossus:${kind}`], 1);
     if (answer === 'return') assert.equal(result.seen['colossus:stagger'], 1);
   }
+});
+
+test('the guardian walks in whole steps of his clips: smooth speed, decisions at a planted foot, a stop before a blow', () => {
+  for (const [bot, seed] of [['careful', 2], ['clumsy', 3], ['circler', 7]]) {
+    const run = FIGHTS.colossus.setup({ seed }), memory = newMemory(seed);
+    let last = null, speed = 0, clip = null, walk = [];
+    for (let i = 0; i < 5000 && run.stepName === 'colossus'; i++) {
+      step(run, BOTS[bot](run, memory));
+      const e = run.enemies.find(x => x.type === 'colossus');
+      if (!e) break;
+      const now = e.state === 'move' ? e.gait?.clip ?? null : null;
+      if (now !== clip) {
+        // A walk starts with its start and ends with a stop; a blow never begins mid-step.
+        if (now && /^Walk/.test(now)) walk.push(now);
+        if (!now && walk.length) {
+          assert.equal(walk[0], 'WalkStart', `${bot} ${seed}: a walk began with ${walk[0]}`);
+          assert.match(walk.at(-1), /^WalkStop/, `${bot} ${seed}: a walk ended with ${walk.at(-1)}`);
+          walk = [];
+        }
+        if (clip && /^Walk(Start|Loop)/.test(clip) && e.state !== 'move') assert.fail(`${bot} ${seed}: ${e.state} began mid-step at tick ${run.tick}`);
+        clip = now;
+      }
+      if (last && now && /^Walk/.test(now)) {
+        const v = Math.hypot(e.x - last.x, e.z - last.z) * 60;
+        assert.ok(Math.abs(v - speed) <= .25, `${bot} ${seed}: speed jumped ${speed.toFixed(2)} → ${v.toFixed(2)} at tick ${run.tick}`);
+        speed = v;
+      } else speed = 0;
+      last = now && /^Walk/.test(now) ? { x: e.x, z: e.z } : null;
+    }
+  }
+});
+
+test('a run in the middle of a guardian step goes through JSON and on tick for tick', () => {
+  const { run, e } = duel();
+  place(run, 13, 0);
+  e.avoidUntil = run.tick + 600;
+  while (e.gait?.clip !== 'WalkLoop') step(run);
+  for (let i = 0; i < 20; i++) step(run);
+  const copy = JSON.parse(JSON.stringify(run));
+  for (let i = 0; i < 200; i++) { step(run); step(copy); }
+  assert.deepEqual(copy.enemies[0], run.enemies[0]);
 });

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { smoothstep } from '../geometry.js';
 import { insideSquare } from '../colossus.js';
+import { GAIT } from '../levels/vigil/gait.js';
 import { GUARDIAN } from '../levels/vigil/land.js';
 import { stone, NOISE, shared } from './light.js';
 import { braceKneePoint, finishPose, setBrow, spearCatchPoint } from './stages/vigil/scene.js';
@@ -12,15 +13,16 @@ const vec = (...xyz) => new THREE.Vector3(...xyz);
 const sides = ['Left', 'Right'];
 const progress = (a, b, t) => smoothstep(a, b, t);
 const turn = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
-const MANTLE = 5, LEFT_ARM = new Set([7, 8, 9]);
+// Each shoulder plate is two rigid parts: the inner on the shoulder, the outer (25 left, 26 right) on the upper arm.
+const MANTLE = new Set([5, 25]), LEFT_ARM = new Set([7, 8, 9]), PIECES = 27;
 export const WAKE_SWAP = 134, WAKE_BURST = 168;
 const WAKE_HAND = 148;
 const MAP_FADE = .6;
 const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
-const pieceDither = 'if (uHiddenPieces[int(clamp(floor(vStone.a * 32. + .5), 0., 24.))] > .5 && hash1(floor(gl_FragCoord.xy)) > .25) discard;';
+const pieceDither = 'if (uHiddenPieces[int(clamp(floor(vStone.a * 32. + .5), 0., 26.))] > .5 && hash1(floor(gl_FragCoord.xy)) > .25) discard;';
 
 export const guardianLight = {
-  head: 'uniform vec4 uGuardian, uBrow, uStrikeAt; uniform float uGold, uHiddenPieces[25], uStruckPiece;\n',
+  head: 'uniform vec4 uGuardian, uBrow, uStrikeAt; uniform float uGold, uHiddenPieces[27], uStruckPiece;\n',
   albedo: /* glsl */`
 ${pieceDither}
 diffuseColor.rgb *= mix(.65, 1., smoothstep(.35, 1., vStone.r));
@@ -68,7 +70,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const mapUniforms = { uOcclusion: { value: null }, uMapWeight: { value: 0 } };
   const uniforms = {
     uBrow: { value: new THREE.Vector4() }, uGuardian: { value: new THREE.Vector4() },
-    uGold: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(25) },
+    uGold: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(PIECES) },
     uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, ...mapUniforms
   };
   const materialCode = { head: guardianLight.head + mapHead,
@@ -88,6 +90,45 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     bounds.get(id).box.expandByPoint(bone.worldToLocal(vertex));
   }
   const sight = new THREE.Ray(), hit = vec(), eye = vec(), keeper = vec();
+  // The back mantle hangs from the shoulders on a spring of its own: a bone the view adds under the chest, so the
+  // slab answers the body's sway and each step's jolt a few frames late. Still one rigid piece on one bone.
+  const MANTLE_BACK = 4, capeBone = new THREE.Bone(), capeQ = new THREE.Quaternion();
+  let capeReady = false, capeSwing = 0, capeHips = null;
+  {
+    const chest = bones.Spine2, box = bounds.get(MANTLE_BACK)?.box;
+    if (box && chest) {
+      const pivot = box.getCenter(vec());
+      pivot.y = box.max.y;
+      capeBone.name = 'mantle_back_spring';
+      capeBone.position.copy(pivot);
+      chest.add(capeBone);
+      const skeleton = body.skeleton, at = skeleton.bones.indexOf(chest);
+      const inverse = new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z).multiply(skeleton.boneInverses[at]);
+      body.bind(new THREE.Skeleton([...skeleton.bones, capeBone], [...skeleton.boneInverses, inverse]), body.bindMatrix);
+      const index = skeleton.bones.length;
+      for (let i = 0; i < piece.count; i++) if (piece.getX(i) === MANTLE_BACK) weights.setX(i, index);
+      weights.needsUpdate = true;
+    }
+  }
+  function swingCape(dt) {
+    if (!capeBone.parent) return;
+    const chest = capeBone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const hipsY = bones.Hips.getWorldPosition(vec()).y;
+    if (!capeReady || dt <= 0) {
+      if (!capeReady) { capeQ.copy(chest); capeHips = hipsY; capeReady = true; }
+      capeBone.quaternion.copy(chest.clone().invert().multiply(capeQ));
+      return;
+    }
+    // A drop of the pelvis lifts the slab's hem a little, late; then it follows the chest with a seventh of a second's lag.
+    const fall = (hipsY - capeHips) / dt;
+    capeHips = hipsY;
+    capeSwing += (THREE.MathUtils.clamp(-fall * .05, -.25, .25) - capeSwing) * (1 - Math.exp(-dt / .1));
+    capeQ.slerp(chest, 1 - Math.exp(-dt / .12));
+    if (capeQ.angleTo(chest) > .45) capeQ.copy(chest).slerp(capeQ, .45 / capeQ.angleTo(chest));
+    const local = chest.clone().invert().multiply(capeQ);
+    capeBone.quaternion.copy(local).multiply(new THREE.Quaternion().setFromAxisAngle(vec(1, 0, 0), capeSwing));
+    capeBone.updateMatrixWorld(true);
+  }
   function hideBetween(camera, run, state) {
     uniforms.uHiddenPiece.value = -1;
     const hidden = uniforms.uHiddenPieces.value;
@@ -109,7 +150,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     for (const y of [.55, 1.15, 1.8]) {
       target.set(run.hero.x, run.hero.y + y, run.hero.z);
       if (from.distanceTo(group.position) <= 24) for (const [id, { bone, box }] of bounds) {
-        if (mask & 1 && id === MANTLE || mask & 2 && LEFT_ARM.has(id)) continue;
+        if (mask & 1 && MANTLE.has(id) || mask & 2 && LEFT_ARM.has(id)) continue;
         consider(id, bone, box);
       }
       for (const mesh of [fallenMantle, fallenArm]) if (mesh.visible) {
@@ -123,7 +164,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (!pendingHit) return;
     let distance = Infinity, struck = -1;
     for (const [id, { bone, box }] of bounds) {
-      if (mask & 1 && id === MANTLE || mask & 2 && LEFT_ARM.has(id)) continue;
+      if (mask & 1 && MANTLE.has(id) || mask & 2 && LEFT_ARM.has(id)) continue;
       bone.worldToLocal(hit.copy(pendingHit));
       box.clampPoint(hit, hit);
       bone.localToWorld(hit);
@@ -149,7 +190,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     const target = new original.constructor(original.length);
     for (let i = 0; i < original.length; i += 3) {
       const id = piece.getX(original[i]);
-      if (want & 1 && id === MANTLE || want & 2 && LEFT_ARM.has(id)) continue;
+      if (want & 1 && MANTLE.has(id) || want & 2 && LEFT_ARM.has(id)) continue;
       target[count++] = original[i]; target[count++] = original[i + 1]; target[count++] = original[i + 2];
     }
     // Both the main pass and the shadow use the compacted index.
@@ -218,7 +259,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     fromYaw = footYaws[stepping];
     toYaw = group.rotation.y;
   }
-  const pathFeet = sides.map(() => vec()), pathYaws = [0, 0];
+  const pathFeet = sides.map(() => vec()), pathYaws = [0, 0], stampFrom = vec();
+  let stampReady = false;
   let lastPath = null;
   // Longer moves reserve their destinations before they start. Plant each running or
   // lunging foot against that path, with both feet free only in the charge's leap.
@@ -293,9 +335,12 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (e.move === 'stamp' && e.state === 'tell') {
       const duration = run.tuning.colossus.stamp.times[0] * (run.story.guardian.shed ? .85 : 1);
       const k = Math.min(1, t / duration);
-      planted[0].copy(footTarget(0, 1.0));
-      planted[0].y += 2.1 * progress(0, .35, k) * (1 - progress(.78, 1, k));
+      // The stamping foot rises from where it stood, not from a rest pose.
+      if (!stampReady) { stampFrom.copy(planted[0]); stampReady = true; }
+      planted[0].copy(stampFrom).lerp(footTarget(0, 1.0), progress(0, .3, k));
+      planted[0].y = stampFrom.y + 2.1 * progress(0, .35, k) * (1 - progress(.78, 1, k));
     }
+    else stampReady = false;
     applyFeet();
   }
   function applyFeet() {
@@ -318,6 +363,115 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(yaw.multiply(footRotation[i])));
     }
   }
+
+  // The guardian's travel clips. The rules move him by the same table (src/gait.js), so the view plays the clip in
+  // place: the rig steps back by the distance the clip carries the pelvis, and each planted foot holds its world point.
+  const clips = new Map(source.animations.map(c => [c.name, c]));
+  const stance = clips.has('IdleBreath') ? 'IdleBreath' : null;
+  const locks = sides.map(() => ({ on: false, at: vec(), q: new THREE.Quaternion(), from: vec(), fromQ: new THREE.Quaternion(), out: 1 }));
+  const UP = vec(0, 1, 0), BLEND = .2, RELEASE = .12;
+  const blendFrom = save(), finalPose = save(), lastModel = { z: 0, yaw: 0 };
+  let blendKey = null, blendAge = BLEND, feetGap = 0;
+  const sampleList = (list, t) => {
+    const i = Math.min(list.length - 2, Math.max(0, Math.floor(t))), k = Math.min(1, Math.max(0, t - i));
+    return list[i] + (list[i + 1] - list[i]) * k;
+  };
+  function play(name, time) {
+    const c = clips.get(name);
+    mixer.stopAllAction();
+    const action = mixer.clipAction(c).play();
+    action.time = Math.min(c.duration, Math.max(0, time));
+    mixer.update(0);
+  }
+  /** The stance or the travel clip at this picture's moment. Returns the clip's table and tick, or null. */
+  function gaitPose(e, run, mix) {
+    const g = e.gait, table = g?.clip ? GAIT[g.clip] : null;
+    pose(stand);
+    if (!table) {
+      if (stance) play(stance, ((run.tick + mix) / 60) % clips.get(stance).duration);
+      return null;
+    }
+    const ticks = Math.max(0, g.t - g.rate * (1 - mix));
+    play(clips.has(g.clip) ? g.clip : table.mirror, ticks / 60);
+    model.position.z = -sampleList(table.z, ticks);
+    if (table.yaw) model.rotation.y = -sampleList(table.yaw, ticks);
+    return { table, ticks };
+  }
+  /** Carry a saved pose into the rig's new place so that the body stays where it was in the world. */
+  function rebase(saved, from, to) {
+    const hips = joints.indexOf(bones.Hips), s = model.scale.y;
+    const [p, q] = saved[hips];
+    p.multiplyScalar(s).applyAxisAngle(UP, from.yaw);
+    p.z += from.z - to.z;
+    p.applyAxisAngle(UP, -to.yaw).multiplyScalar(1 / s);
+    q.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, from.yaw - to.yaw));
+  }
+  /** Ease from the last picture into a new clip or state over a fifth of a second. */
+  function blendInto(key, real) {
+    const now = { z: model.position.z, yaw: model.rotation.y };
+    if (key !== blendKey) {
+      if (blendKey !== null) {
+        joints.forEach((_, i) => { blendFrom[i][0].copy(finalPose[i][0]); blendFrom[i][1].copy(finalPose[i][1]); });
+        rebase(blendFrom, lastModel, now);
+        blendAge = 0;
+      }
+      blendKey = key;
+    }
+    Object.assign(lastModel, now);
+    if (blendAge >= BLEND) return;
+    blendAge = Math.min(BLEND, blendAge + real);
+    const k = smoothstep(0, BLEND, blendAge), target = save();
+    pose(blendFrom, target, k);
+  }
+  /** Planted feet keep their world point and turn; a lifted foot follows its clip again over a few frames. */
+  function lockFeet(table, ticks, real) {
+    group.updateMatrixWorld(true);
+    const want = [], turns = [];
+    for (let i = 0; i < 2; i++) {
+      const b = bones[sides[i] + 'Foot'], lock = locks[i];
+      const clipAt = b.getWorldPosition(vec()), clipQ = b.getWorldQuaternion(new THREE.Quaternion());
+      const down = !table || table.contacts[i].some(([a, z]) => ticks >= a && ticks <= z);
+      if (down && !lock.on) {
+        lock.on = true;
+        lock.at.copy(clipAt);
+        lock.q.copy(clipQ);
+      } else if (!down && lock.on) {
+        lock.on = false;
+        lock.from.copy(lock.at); lock.fromQ.copy(lock.q);
+        lock.out = 0;
+      }
+      if (lock.on) {
+        // How far the foot's own clip has gone from its hold: the correction the legs make (tests read it).
+        feetGap = Math.max(feetGap, Math.hypot(clipAt.x - lock.at.x, clipAt.z - lock.at.z));
+        want.push(lock.at.clone()); turns.push(lock.q.clone());
+        continue;
+      }
+      lock.out = Math.min(1, lock.out + real / RELEASE);
+      const k = smoothstep(0, 1, lock.out);
+      want.push(lock.from.clone().lerp(clipAt, k));
+      turns.push(lock.fromQ.clone().slerp(clipQ, k));
+    }
+    // Lower the pelvis only as much as a stretched leg needs, then bend each leg to its foot.
+    let drop = 0;
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i], hip = bones[s + 'UpLeg'].getWorldPosition(vec());
+      const length = (bones[s + 'Leg'].position.length() + bones[s + 'Foot'].position.length()) * model.scale.y - .02;
+      const reach = hip.distanceTo(want[i]);
+      if (reach > length) drop = Math.max(drop, reach - length);
+    }
+    if (drop) {
+      bones.Hips.position.y -= drop / model.scale.y;
+      bones.Hips.updateWorldMatrix(true, true);
+    }
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i], knee = bones[s + 'Leg'].getWorldPosition(vec()).sub(bones[s + 'UpLeg'].getWorldPosition(vec()));
+      bend(s + 'UpLeg', s + 'Leg', s + 'Foot', want[i], knee.normalize());
+      const b = bones[s + 'Foot'];
+      b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turns[i]));
+      b.updateWorldMatrix(false, true);
+    }
+  }
+  function freeFeet() { for (const lock of locks) { lock.on = false; lock.out = 1; } }
 
   const world = new THREE.Group();
   // The torn paving shares the moon, lamps and baked stone grain of the guardian.
@@ -378,14 +532,14 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     shape.setIndex(indices);
     shape.translate(-center.x, -center.y, -center.z);
     for (const box of pieceBounds.values()) box.translate(center.clone().negate());
-    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', head: 'uniform float uHiddenPieces[25];\n',
+    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', head: 'uniform float uHiddenPieces[27];\n',
       uniforms: { uHiddenPiece: uniforms.uHiddenPiece, uHiddenPieces: uniforms.uHiddenPieces }, albedo: pieceDither + '\ndiffuseColor.rgb *= .76;' });
     const mesh = new THREE.Mesh(shape, material);
     mesh.userData.pieceBounds = pieceBounds;
     mesh.name = name; mesh.visible = false; mesh.castShadow = true;
     return mesh;
   }
-  const fallenMantle = fallenMesh('Guardian shed mantle', id => id === MANTLE);
+  const fallenMantle = fallenMesh('Guardian shed mantle', id => MANTLE.has(id));
   const fallenArm = fallenMesh('Guardian fallen arm', id => LEFT_ARM.has(id));
   const holeGeometry = new THREE.BufferGeometry(), rim = [], holeColors = [];
   const edge = (i, r, y) => vec(Math.cos(i * Math.PI / 6) * r, y, Math.sin(i * Math.PI / 6) * r);
@@ -596,7 +750,7 @@ void main() {
     }
   }
   function reset() {
-    previous = null; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
+    previous = null; capeReady = false; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
     shedAt = -Infinity;
     pendingHit = struckBone = null; uniforms.uStrikeAt.value.w = 0; uniforms.uStruckPiece.value = -1;
     for (const mesh of world.children) mesh.visible = false;
@@ -656,6 +810,8 @@ void main() {
   let mapsRequested = false, disposed = false, mapAge = 0;
   return {
     group, world, bones, materials: [skin], uniforms, reset,
+    /** The largest gap so far between a planted foot's hold and its clip, in metres; reading it starts a new count. */
+    feetGap() { const gap = feetGap; feetGap = 0; return gap; },
     // Called only after the initial visible picture. The wake can play in plain stone if the line is slow.
     async upgradeMaps(load = path => new THREE.TextureLoader().loadAsync(path)) {
       if (mapsRequested || disposed) return;
@@ -710,9 +866,9 @@ void main() {
       } else if (ev.type === 'stride') {
         const i = ev.foot % 2;
         if (footReady) {
-          const p = planted[i];
-          effects?.dust(p.x, group.position.y + .12, p.z, 12, 2.5, .65);
-          chips(vec(p.x, group.position.y + .12, p.z), 5);
+          const p = bones[sides[i] + 'Foot'].getWorldPosition(vec());
+          effects?.dust(p.x, group.position.y + .12, p.z, ev.turning ? 7 : 12, 2.5, .65);
+          chips(vec(p.x, group.position.y + .12, p.z), ev.turning ? 2 : 5);
         }
       }
     },
@@ -722,9 +878,10 @@ void main() {
       if (state !== previous && (state === 'kneel' || state === 'finish')) {
         joints.forEach((b, i) => { entry[i][0].copy(b.position); entry[i][1].copy(b.quaternion); });
       }
-      const oldState = previous;
+      const oldState = previous, mix = THREE.MathUtils.clamp(t - e.stateTick, 0, 1);
       previous = state;
       model.position.set(0, 0, 0);
+      model.rotation.set(0, 0, 0);
       model.visible = state !== 'wake' || t >= (guardian.stillUntil ?? WAKE_SWAP);
       showPieces(story);
       let power = story.shed ? 1.8 : .85, cracks = 1;
@@ -737,7 +894,7 @@ void main() {
           hips((1 + 2.05 * plant) * (1 - rise), (.20 + .34 * plant) * (1 - rise));
           for (let i = 0; i < 2; i++) { planted[i].copy(footTarget(i)); footYaws[i] = group.rotation.y; }
           applyFeet();
-          if (rise < .65) hand('Left', 3.6, 2.08 + 2.1 * (1 - plant) + 4 * progress(.15, .65, rise), 2.5);
+          if (rise < .65) hand('Left', 3.6, 2.36 + 2.1 * (1 - plant) + 4 * progress(.15, .65, rise), 2.5);
           if (dt > 0 && t >= WAKE_HAND && !(wakeBits & 1)) {
             wakeBits |= 1;
             bones.LeftHand.getWorldPosition(at);
@@ -783,9 +940,28 @@ void main() {
         power = state === 'dead' ? 0 : state === 'kneel' ? .45 : .9 * (1 - progress(.39, .52, k));
         cracks = 1 + ending;
         footReady = false;
+      } else if (state === 'move' || state === 'tired' && e.gait?.clip && e.gait.at >= run.tick - 1) {
+        // He stands in his stance or walks and turns by whole steps of his clips, his head on the Keeper.
+        if (oldState === 'wake') freeFeet();
+        const step = gaitPose(e, run, mix);
+        const delta = Math.atan2(run.hero.x - e.x, run.hero.z - e.z) - group.rotation.y;
+        // A Keeper behind him is left to the next turn: the look fades out before it could flip sides.
+        const look = Math.atan2(Math.sin(delta), Math.cos(delta)), keen = 1 - smoothstep(1.3, 2.1, Math.abs(look));
+        const headTurn = THREE.MathUtils.clamp(look, -Math.PI / 7.2, Math.PI / 7.2) * keen;
+        turnInBody('Spine', vec(0, 1, 0), THREE.MathUtils.clamp(look - headTurn, -.27, .27) * (step ? .5 : 1) * keen);
+        turnInBody('Head', vec(0, 1, 0), headTurn);
+        blendInto('gait:' + (e.gait?.clip ?? 'stance'), dt);
+        lockFeet(step?.table ?? null, step?.ticks ?? 0, dt);
+        // Hand the planted feet to the blows' older footwork, so a blow starts from where he stands.
+        for (let i = 0; i < 2; i++) {
+          bones[sides[i] + 'Foot'].getWorldPosition(planted[i]);
+          footYaws[i] = group.rotation.y + model.rotation.y;
+        }
+        footReady = true; footSerial = e.foot ?? 0; strideAt = -Infinity;
       } else {
         pose(stand);
         if (oldState === 'wake') footReady = false;
+        freeFeet();
         const attack = ['tell', 'strike', 'stuck', 'tired'].includes(state);
         const travelling = (state === 'tell' && ['smash', 'backhand', 'charge'].includes(move)) || state === 'caught';
         if (attack) {
@@ -840,10 +1016,13 @@ void main() {
             arm(s, [i ? -.42 : .42, -.9, a * .28], [0, -.85, .25 + a * .22]);
           }
         }
+        blendInto('act', dt);
         group.updateMatrixWorld(true);
         feet(e, run, t, travelling);
       }
       group.updateMatrixWorld(true);
+      joints.forEach((b, i) => { finalPose[i][0].copy(b.position); finalPose[i][1].copy(b.quaternion); });
+      swingCape(dt);
       body.visible = model.visible;
       lightHit();
       uniforms.uStrikeAt.value.w = Math.max(0, 1 - (e.flash + t - e.stateTick) / 9);

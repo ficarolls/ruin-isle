@@ -485,7 +485,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         }
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix);
         const goal = Math.atan2(e.fx, e.fz), d = Math.atan2(Math.sin(goal - f.yaw), Math.cos(goal - f.yaw));
-        if (e.type === 'colossus' && e.state === 'dead') f.yaw = goal;
+        // The guardian's turns are whole steps of his clips: the picture takes the rules' facing as it is.
+        if (e.type === 'colossus') f.yaw = goal;
         else f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
         f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : ground(x, z) ?? f.group.position.y, z);
         f.group.rotation.y = f.yaw;

@@ -4,6 +4,7 @@ import { clamp, mix, smoothstep } from './geometry.js';
 import { SQUARE, STAIR, GUARDIAN, ground } from './levels/vigil/land.js';
 import { touches, release } from './enemies.js';
 import { shape } from './arsenal.js';
+import { SHORTEST, stride } from './gait.js';
 
 const MOVES = ['fist', 'sweep', 'stamp', 'smash', 'backhand', 'throw', 'charge'];
 const SALT = 0x749af35b;
@@ -45,22 +46,29 @@ export function wake(run, e, events) {
   events.push(event(e, 'stride', { foot: e.foot++ % 2 }));
 }
 
+/** The feet's orders for one tick: the gait moves him only by whole steps of his own clips. */
+function feet(run, e, orders) {
+  const spec = run.tuning.colossus, story = run.story.guardian;
+  return {
+    ...orders, tick: run.tick, turn: spec.turn, pace: story.shed ? spec.rageSpeed : spec.speed,
+    event: (type, extra) => event(e, type, extra),
+    move(dx, dz) {
+      const before = point(e), length = Math.hypot(dx, dz);
+      move(run, e, dx, dz);
+      // Pressed against the fallen arm, he steps round it.
+      if (distance(before, e) < length / 4 && story.arm) {
+        const arm = story.arm, side = dx * (arm.z - e.z) - dz * (arm.x - e.x) >= 0 ? -1 : 1;
+        move(run, e, -dz * side, dx * side);
+      }
+      return distance(before, e);
+    }
+  };
+}
+
 // The guardian makes room for the duel before choosing another blow.
 function walkMiddle(run, e, events) {
-  const remaining = distance(e, SQUARE) - e.middle;
-  if (remaining <= .08) { e.middle = null; return false; }
-  const angle = direction(e, SQUARE), pace = run.tuning.colossus.speed;
-  turn(run, e, SQUARE);
-  const before = point(e), speed = Math.min(remaining, pace / 60);
-  move(run, e, Math.sin(angle) * speed, Math.cos(angle) * speed);
-  const gone = distance(before, e);
-  if (gone < speed / 4) { e.middle = null; return false; }
-  e.stride += gone;
-  if (!e.middleStarted || e.stride >= pace * .9) {
-    e.middleStarted = true;
-    e.stride = 0;
-    events.push(event(e, 'stride', { foot: e.foot++ % 2 }));
-  }
+  const g = stride(e, events, feet(run, e, { to: SQUARE, stop: e.middle, exact: true, face: SQUARE }));
+  if (!g.clip && (g.wall || distance(e, SQUARE) - e.middle < SHORTEST)) { e.middle = null; return false; }
   return true;
 }
 
@@ -77,43 +85,29 @@ function turn(run, e, target) {
   return Math.abs(delta) <= .16;
 }
 
+function facing(e, target) {
+  const yaw = Math.atan2(e.fx, e.fz), goal = direction(e, target);
+  return Math.abs(Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw))) <= .16;
+}
+
 /** Walk even after a refused cast. The stair is a mouth to guard, the bridge a place to throw into. */
 export function stalk(run, e, events) {
-  const { hero } = run, spec = run.tuning.colossus, story = run.story.guardian;
+  const { hero } = run;
   if (e.middle != null && walkMiddle(run, e, events)) return false;
   const target = hero.z < STAIR.from ? { x: 0, z: -SQUARE.r + e.radius + .15 } : hero;
-  const aligned = turn(run, e, hero);
   const names = choices(run, e).filter(name => name !== 'throw' || e.sinceThrow >= 2);
   if (!names.includes(e.next)) e.next = null;
   if (!e.next && names.length) {
     const fresh = names.filter(name => name !== e.last), pool = fresh.length ? fresh : names;
     e.next = pool[Math.floor(seeded(run.seed, SALT + e.picks++)() * pool.length)];
   }
-  const ready = aligned && e.next !== null && run.tick >= e.avoidUntil && (target === hero || distance(e, target) < .4);
-  const apart = distance(e, target), stop = target === hero ? e.radius + run.tuning.hero.radius + .25 : .15;
+  // He casts only standing in his stance, facing the Keeper: a walk ends with its stop first.
+  const set = e.next !== null && run.tick >= e.avoidUntil && (target === hero || distance(e, target) < .4);
+  const stop = target === hero ? e.radius + run.tuning.hero.radius + .25 : .15;
   const openingRoom = e.reposition && run.tick < e.avoidUntil && distance(hero, SQUARE) > SQUARE.r - 3 && distance(e, hero) < 4.2;
-  if (openingRoom || apart > stop && (!ready || e.next === 'throw' || e.next === 'charge')) {
-    const before = point(e), angle = direction(e, openingRoom ? SQUARE : target);
-    const pace = (story.shed ? spec.rageSpeed : spec.speed) / 60, speed = openingRoom ? pace : Math.min(apart - stop, pace);
-    move(run, e, Math.sin(angle) * speed, Math.cos(angle) * speed);
-    if (distance(before, e) < speed / 4 && run.story.guardian.arm) {
-      const arm = run.story.guardian.arm, side = Math.sin(angle) * (arm.z - e.z) - Math.cos(angle) * (arm.x - e.x) >= 0 ? -1 : 1;
-      const around = angle + side * Math.PI / 2;
-      move(run, e, Math.sin(around) * speed, Math.cos(around) * speed);
-    }
-    const gone = distance(before, e);
-    e.stride += gone;
-    if (e.stride >= (story.shed ? spec.rageSpeed : spec.speed) * .9) {
-      e.stride = 0;
-      events.push(event(e, 'stride', { foot: e.foot++ % 2 }));
-    }
-  }
-  // Turning in place is a step too, even while a close Keeper circles the feet.
-  if (!aligned && (!e.turning || run.tick >= e.turnAt + 54)) {
-    e.turnAt = run.tick;
-    events.push(event(e, 'stride', { foot: e.foot++ % 2, turning: true }));
-  }
-  e.turning = !aligned;
+  const to = openingRoom ? SQUARE : set ? null : target;
+  const g = stride(e, events, feet(run, e, { to, stop: openingRoom ? 0 : stop, exact: target !== hero, face: hero }));
+  const ready = set && !g.clip && facing(e, hero);
   if (ready) { e.move = e.next; e.reposition = false; }
   return ready;
 }
@@ -192,7 +186,7 @@ export function refused(e) {
 
 export function recover(run, e, events) {
   if (e.state !== 'tired' || e.stateTick < 25) return;
-  if (!turn(run, e, run.hero) && e.stateTick % 40 === 0) events.push(event(e, 'stride', { foot: e.foot++ % 2, turning: true }));
+  stride(e, events, feet(run, e, { face: run.hero }));
 }
 
 export function afterBlow(run, e, events) {

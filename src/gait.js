@@ -1,0 +1,120 @@
+// One travel master for the guardian. The rules move the body only by the table baked from its clips
+// (tools/guardian_gait.mjs), so the view can play the same clips with planted feet. A walk is whole steps:
+// a start, at least the loop's first step or the stop's, and a stop. Decisions fall only where a foot plants.
+// Everything here is plain numbers on the enemy, so a run stays JSON and replays tick for tick.
+import { GAIT } from './levels/vigil/gait.js';
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const direction = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const yawOf = e => Math.atan2(e.fx, e.fz);
+const face = (e, angle) => Object.assign(e, { fx: Math.sin(angle), fz: Math.cos(angle) });
+const DEG = Math.PI / 180;
+
+/** The walk loop's own speed, m/s; the rules' pace plays it faster or slower. */
+export const WALK = GAIT.WalkLoop.z.at(-1) / GAIT.WalkLoop.ticks * 60;
+const LOOP = GAIT.WalkLoop.ticks, HALF = LOOP / 2, STEP = GAIT.WalkLoop.z[HALF];
+const START = GAIT.WalkStart.z.at(-1), STOP = GAIT.WalkStop.z.at(-1);
+/** The shortest walk: a start and a stop, one step each. Nearer than this he turns on his feet instead. */
+export const SHORTEST = START + STOP;
+// He may turn the body on planted feet this far; past it he steps round. A walk bends at most this much a second.
+const TWIST = 30 * DEG, BEND = 14 * DEG / 60, LEAVE = 50 * DEG, RATE = .006;
+
+export const newGait = e => ({ clip: null, t: 0, rate: 1, scale: 1, feet: yawOf(e), blocked: 0, wall: false, at: -1 });
+
+function sample(list, t) {
+  const i = Math.min(list.length - 2, Math.floor(t)), k = t - i;
+  return list[i] + (list[i + 1] - list[i]) * k;
+}
+
+function begin(g, clip, scale = 1) {
+  Object.assign(g, { clip, t: 0, scale, blocked: 0 });
+  if (clip === 'WalkStart') g.wall = false;
+}
+
+function turnClip(off) {
+  const side = off > 0 ? 'L' : 'R', small = GAIT['Turn45' + side];
+  return Math.abs(off) <= 67.5 * DEG && small ? 'Turn45' + side : 'Turn90' + side;
+}
+
+/**
+ * Advance the guardian's feet one tick. `to` is where to walk (or null), `stop` how near to stop,
+ * `exact` whether to stop nearest to the place rather than short of it, `face` what to look at when standing, `pace` m/s, `turn` the most °/s, `move(dx, dz)` the arena's slide.
+ * Returns the gait, whose `clip` is null when he stands in his stance.
+ */
+export function stride(e, events, { to = null, stop = 0, exact = false, face: look = null, pace, turn, move, event, tick }) {
+  let g = e.gait ??= newGait(e);
+  // Anything else he did since the last tick (a blow, a stagger, a scene) ends the walk: he stands in his stance again.
+  if (g.at !== tick - 1) g = e.gait = newGait(e);
+  g.at = tick;
+  const cap = turn * DEG / 60;
+  g.rate += Math.max(-RATE, Math.min(RATE, pace / WALK - g.rate));
+  const yaw = yawOf(e), apart = to ? distance(e, to) : 0, travel = !!to && apart - stop >= SHORTEST;
+  if (!g.clip) {
+    const goal = travel ? direction(e, to) : look ? direction(e, look) : yaw;
+    const off = wrap(goal - yaw), fromFeet = wrap(goal - g.feet);
+    if (travel && Math.abs(fromFeet) <= TWIST && Math.abs(off) <= TWIST) begin(g, 'WalkStart');
+    else if (Math.abs(fromFeet) > TWIST) {
+      // A turn steps its own whole angle, as its clip does; what is left over the body takes on planted feet.
+      begin(g, turnClip(fromFeet));
+    } else {
+      // A small turn of the body over feet that stay where they are.
+      face(e, yaw + Math.max(-cap, Math.min(cap, off)));
+      return g;
+    }
+  }
+  const c = GAIT[g.clip], t0 = g.t;
+  // A turn never outruns the rules' turning speed; it plays slower instead.
+  let rate = g.rate;
+  if (c.yaw) {
+    // A slow turn clip plays faster, up to the rules' turning speed on average.
+    const whole = Math.abs(c.yaw.at(-1)) * g.scale;
+    rate = Math.max(1, c.ticks * cap / (whole || 1));
+    const ahead = Math.abs(sample(c.yaw, Math.min(c.ticks, t0 + rate)) - sample(c.yaw, t0)) * g.scale;
+    if (ahead > cap) rate *= cap / ahead;
+  }
+  const t1 = Math.min(c.ticks, t0 + rate);
+  if (c.yaw) face(e, yaw + Math.max(-cap, Math.min(cap, (sample(c.yaw, t1) - sample(c.yaw, t0)) * g.scale)));
+  const walk = dz => {
+    if (dz <= 0) return;
+    if (to && g.clip !== 'WalkStart') {
+      const yawNow = yawOf(e), off = wrap(direction(e, to) - yawNow);
+      face(e, yawNow + Math.max(-BEND, Math.min(BEND, off)));
+    }
+    const gone = move(e.fx * dz, e.fz * dz);
+    g.blocked = gone < dz / 4 ? g.blocked + 1 : 0;
+  };
+  walk(sample(c.z, t1) - sample(c.z, t0));
+  for (let i = 0; i < 2; i++) for (const [s] of c.contacts[i]) {
+    if (s > t0 && s <= t1) events.push(event('stride', { foot: i, ...(c.yaw ? { turning: true } : {}) }));
+  }
+  g.t = t1;
+  const passed = mark => t0 < mark && t1 >= mark;
+  // Another step goes STEP further; stop now if that would leave him short of room for the stop.
+  const leave = () => {
+    const wall = g.blocked > 6;
+    if (wall) g.wall = true;
+    // Toward a body he stops a step short rather than walk into it; toward a place he stops nearest to it.
+    return !travel || wall || Math.abs(wrap(direction(e, to) - yawOf(e))) > LEAVE || apart - stop < (exact ? STEP / 2 : STEP) + STOP;
+  };
+  // The steps of a walk run on without a seam: the tick's time left over is spent in the next clip.
+  const over = t0 + rate - t1, carry = next => {
+    begin(g, next);
+    g.t = over;
+    walk(sample(GAIT[next].z, over));
+  };
+  if (g.clip === 'WalkStart' && t1 >= c.ticks) carry(leave() ? 'WalkStop' : 'WalkLoop');
+  else if (g.clip === 'WalkLoop' && (passed(HALF) || t1 >= LOOP)) {
+    const end = t1 >= LOOP;
+    if (end && leave()) carry('WalkStop');
+    else if (!end && GAIT.WalkStopR && leave()) { begin(g, 'WalkStopR'); g.t = t1 - HALF; }
+    else if (end) { g.t = over; walk(sample(c.z, over)); }
+  } else if (t1 >= c.ticks) {
+    g.clip = null;
+    g.t = 0;
+    g.feet = yawOf(e);
+  }
+  return g;
+}
+
+export { yawOf, wrap };
