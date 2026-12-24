@@ -705,6 +705,7 @@ export const SOUNDS = {
   bowl: sound(e => e.state === 'words' ? noSound : e.state === 'lit' ? 'guardianWake' : 'guardianShift', 3),
   pushed: null, // A lift's push against a wall is felt in the picture.
   lifeOut: null, // The guardian's catch that follows has its own sounds.
+  unveil: null, // The hammer's film hands the screen back: the row of fires speaks with its own break.
   spare: null, // The King lets go while the row of fires shows a loss: the loss has its own sound.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.

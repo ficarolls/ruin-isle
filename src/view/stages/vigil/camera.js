@@ -204,23 +204,34 @@ export function heroPose(run, hero, mix = 0, rig) {
   if (!king || run.stepName !== 'king') return null;
   const dx = king.x - hero.x, dz = king.z - hero.z, d = Math.hypot(dx, dz) || 1;
   const t = king.stateTick + mix, H = HAMMER, long = run.tuning.king.catch;
-  const near = closeCatch(run, king);
-  // The hammer's film (takings.js), the Keeper's half: near, he swings it down from above and hangs on it in the claw,
-  // straining, until it bursts; he drops, staggers back, and steps in again to his stance. From afar he hurls it.
-  const recoil = .7 * swell(H.burst, H.burst + 14, H.back, long, t);
+  // Near until the cut (then the rules have put him in the far staging); from afar from the start.
+  const near = closeCatch(run, king) && t < H.squeeze;
+  // The hammer's film (takings.js), the Keeper's half: near, he swings it down from above and hangs on it in the claw;
+  // from afar (and after the cut) he has hurled it and stands braced, his hand still raised; at the burst he flinches,
+  // then sets himself (shock, then resolve), and steps back to his stance.
+  const recoil = .5 * swell(H.burst, H.burst + 10, H.back, long, t);
   caughtPose.x = hero.x - dx / d * recoil;
   caughtPose.z = hero.z - dz / d * recoil;
-  caughtPose.y = near ? hero.y + .55 * smoothstep(0, 16, t) * (1 - smoothstep(H.burst, H.burst + 9, t)) : undefined;
+  caughtPose.y = near ? hero.y + .55 * smoothstep(0, 16, t) : undefined;
   caughtPose.yaw = Math.atan2(dx, dz);
   caughtPose.clip = 'Smash';
-  const strain = smoothstep(H.squeeze, H.burst, t) * .02 * Math.sin(t * 1.9);
-  caughtPose.moment = near
-    ? (t < H.burst ? .08 + .14 * smoothstep(2, H.caught, t) + strain : .22 + .3 * smoothstep(H.burst, H.burst + 18, t) + .46 * smoothstep(H.back, long, t))
-    : .10 + .14 * smoothstep(0, 12, t);
-  caughtPose.weapon = t < (near ? H.burst : 8) ? 'hammer' : null;
+  caughtPose.moment = near ? .08 + .14 * smoothstep(2, H.caught, t)
+    : t < H.burst ? .10 + .14 * smoothstep(0, 12, t) : .24 + .06 * smoothstep(H.burst, H.burst + 8, t) + .5 * smoothstep(H.back, long, t);
+  // His half second (keeper .. again): up from the recoil, the empty hand still closed round a handle that is gone,
+  // held before his chest: the Dawn's gathering pose, early, its light not lit.
+  if (t >= H.keeper && t < H.again) { caughtPose.clip = 'Dawn'; caughtPose.moment = .07 + .03 * smoothstep(H.keeper, H.again, t); caughtPose.weapon = null; }
+  caughtPose.weapon = near || t < H.release ? 'hammer' : null;
   caughtPose.weaponScale = 1;
-  caughtPose.weaponCooling = near ? smoothstep(H.squeeze, H.burst, t) : 0;
+  caughtPose.weaponCooling = near ? smoothstep(H.caught, H.squeeze, t) * .5 : 0;
   return caughtPose;
+}
+
+/** A film's shot where the stone and the court's bowls and posts let it stand (true); else the shot before it stays. */
+function framed(shot, eye, aim, lens) {
+  let free = !blockedByStone(eye, aim.x, aim.y, aim.z) && eye.y > land.height(eye.x, eye.z) + .5 && land.walk(eye.x, eye.z) < .5;
+  for (let s = 0; free && s <= 1; s += .1) free = !inCourtFurniture(eye.x + (aim.x - eye.x) * s, eye.y + (aim.y - eye.y) * s, eye.z + (aim.z - eye.z) * s, s ? 0 : .3);
+  if (free) { shot.at.copy(eye); shot.to.copy(aim); shot.lens = lens; }
+  return free;
 }
 
 const cuts = new WeakMap();
@@ -393,26 +404,35 @@ export function vigilShot(run, rig, hero, real, calm) {
       want = smoothstep(0, catching ? 12 : 16, t) * (1 - smoothstep(catching ? 57 : foe.stateTicks - 12, foe.stateTicks, t));
       key = catching ? 'catch' : 'last';
       if (catching) {
-        // The hammer's film (takings.js): a wide two-shot that slowly pushes in, a cut on the squeeze to the King close
-        // over the Keeper's shoulder, then a cut back to the play's eye, which turns to the dying pillar (frame()).
-        // Reduced motion: no push.
+        // The hammer's film (takings.js): a wide two-shot that slowly pushes in; a cut on the squeeze to the King close,
+        // the claw, the hammer head and his eyes in one frame; the Keeper's face for half a second at the burst; the
+        // King again as the fire runs into him; then back over the Keeper's shoulder, the King clear beside him, and
+        // into the play's eye. Reduced motion: no push.
         const cut = shotAt(HAMMER, t);
-        want = cut < 2 ? smoothstep(0, 8, t) : 0;
+        // A clean cut into the film on the start of the reach, never a swoop from the play's eye.
+        want = cut === 0 ? (t >= HAMMER.reach ? 1 : 0) : cut < 4 ? 1 : 1 - smoothstep(HAMMER.back, foe.stateTicks, t);
+        // From the side away from his catching hand: the claw stands beside his face, never before it.
+        const side = -1;
         if (cut === 0) {
           const push = calm ? 0 : .06 * smoothstep(0, HAMMER.squeeze, t);
           shot.at.lerp(shot.to, push);
-        } else if (cut >= 1) {
-          // Over the Keeper's shoulder, low, onto the King's head and the claw that holds the hammer.
-          // From the side away from his catching hand: the claw stands out beside his face, never before it.
-          const side = -1;
-          // Measured from the King, not the Keeper: near or far, the eye stands 4.8 m out on the Keeper's side.
+        } else if (cut === 1 || cut === 3) {
           closeEye.set(foe.x + fx * 4.6 - fz * side * 2.8, y + 2.7, foe.z + fz * 4.6 + fx * side * 2.8);
           closeAim.set(foe.x * .7 + hx * .3, y + 4.2, foe.z * .7 + hz * .3);
-          if (!blockedByStone(closeEye, closeAim.x, closeAim.y, closeAim.z) && closeEye.y > land.height(closeEye.x, closeEye.z) + .5) {
-            shot.at.copy(closeEye);
-            shot.to.copy(closeAim);
-            shot.lens = portrait ? 60 : 40;
-          } else shot.lens = portrait ? 64 : 44;
+          framed(shot, closeEye, closeAim, portrait ? 60 : 40);
+        } else if (cut === 2) {
+          // The Keeper's face and raised hands as the stone bursts: from between them, a little to the side.
+          // Chest to hair, a little below his eyes, from the burst's side (front left of him).
+          closeEye.set(hero.x - fx * 2.1 + fz * side * .9, hero.y + 1.35, hero.z - fz * 2.1 - fx * side * .9);
+          closeAim.set(hero.x, hero.y + 1.62, hero.z);
+          framed(shot, closeEye, closeAim, portrait ? 50 : 32);
+        } else {
+          // Over the Keeper's shoulder, wide enough that the King stands clear beside him, 5-6 m apart.
+          closeAim.set(hero.x * .45 + foe.x * .55, y + 2.1, hero.z * .45 + foe.z * .55);
+          for (const s of [side, -side]) {
+            closeEye.set(hero.x + fx * 3.6 + fz * s * 1.5, hero.y + 2.1, hero.z + fz * 3.6 - fx * s * 1.5);
+            if (framed(shot, closeEye, closeAim, portrait ? 66 : 46)) break;
+          }
         }
       }
     }

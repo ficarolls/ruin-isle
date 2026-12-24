@@ -17,6 +17,7 @@ import { nameOf } from './app/words.js';
 import { memoriesDone } from './story.js';
 import { FIRST_VOICES, LINES } from './app/lines.js';
 import { OPENING, openingShot } from './view/stages/vigil/opening.js';
+import { HAMMER } from './levels/vigil/takings.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { ALL_CARDS } from './cards.js';
@@ -261,7 +262,8 @@ function feedFires() {
   const powers = run.story.powers;
   fireInput.lost = fireInput.won = null;
   FIRES.forEach((name, i) => {
-    const on = Boolean(powers?.[FIRE_OF[name]]);
+    // The hammer's film shows its fire lit until the row comes back at the cut ('unveil'); it breaks there.
+    const on = Boolean(powers?.[FIRE_OF[name]]) || name === 'hammer' && filming();
     if (fireInput.burning[i] && !on) fireInput.lost = i;
     if (!fireInput.burning[i] && on && fireShown) fireInput.won = i;
     fireInput.burning[i] = on;
@@ -287,6 +289,9 @@ function hud(real) {
   // A held scene of the prologue (the finish, the catch, the sacrifice): the HUD steps aside only while the rules hold the
   // Keeper, so the touch buttons never stand dead while a keyboard could still act.
   const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
+  // A taking's film: bars as in a scene, nothing over the picture, until it cuts back to play.
+  const film = filming();
+  if (document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
   if (held !== heldShown) {
     heldShown = held;
     document.body.classList.toggle('held', held);
@@ -673,8 +678,14 @@ function showFlightTitle() {
   showFlightTitle.timer = setTimeout(() => { title.hidden = true; title.classList.remove('on'); }, 6200);
 }
 
+/** The hammer's film before its row comes back. */
+function filming() {
+  const king = run?.level === 'vigil' && run.stepName === 'king' ? run.enemies.find(e => e.type === 'shadow') : null;
+  return king?.state === 'catch' && run.tick - (run.story.lossAt ?? run.tick) < HAMMER.out;
+}
 function happen(events) {
   if (isIsle(run.level)) isleOf().events(events, run);
+  const film = events.some(e => e.type === 'catch');
   for (const e of events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
@@ -684,11 +695,14 @@ function happen(events) {
     // Four fires, four lives: the row steps forward as the King comes, and at each fire he takes (a moment slowed).
     if (run.level === 'vigil' && e.type === 'rise' && e.enemyType === 'shadow') fires.present('intro');
     // The hammer's film breaks its fire on the screen with the burst in the King's hand, in its own slow time.
-    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king' && e.name !== 'hammer') {
+    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king' && !(e.name === 'hammer' && film)) {
       fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
       slowUntil = playMs + 500;
     }
-    if (run.level === 'vigil' && e.type === 'burst') fires.present('loss', FIRES.indexOf('hammer'));
+    // The hammer's film: it ends every line at once; the row of fires comes back at the cut back to play, and the
+    // taken fire breaks there.
+    if (run.level === 'vigil' && e.type === 'catch') { captions.reset(); sound.hush(); }
+    if (run.level === 'vigil' && e.type === 'unveil') fires.present('loss', FIRES.indexOf('hammer'), true);
     if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
       // A part's own film (the meadow's first fire): bars, no HUD, no lesson while it runs.

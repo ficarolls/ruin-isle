@@ -41,7 +41,7 @@ export function makeSparks(targets) {
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
     vertexShader: 'attribute float size; varying vec3 vColor; void main() { vColor = color; vec4 v = modelViewMatrix * vec4(position, 1.); gl_PointSize = size * 900. / -v.z; gl_Position = projectionMatrix * v; }',
-    fragmentShader: 'varying vec3 vColor; void main() { float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .0, d); gl_FragColor = vec4(vColor * a, a); }'
+    fragmentShader: 'varying vec3 vColor; void main() { float d = length(gl_PointCoord - .5) * 2.; float a = 1. - smoothstep(0., 1., d); gl_FragColor = vec4(vColor * a, a); }'
   });
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
@@ -55,7 +55,7 @@ export function makeSparks(targets) {
       fragmentShader: `varying vec2 vUv; uniform vec3 uColor; uniform float uAge, uRing;
 void main() {
   float d = length(vUv - .5) * 2.;
-  float disc = smoothstep(1., .0, d), ring = smoothstep(.12, .0, abs(d - uAge)) ;
+  float disc = 1. - smoothstep(0., 1., d), ring = 1. - smoothstep(0., .12, abs(d - uAge));
   float a = mix(disc, ring, uRing) * (1. - smoothstep(.4, 1., uAge));
   gl_FragColor = vec4(uColor * a, a);
 }` }));

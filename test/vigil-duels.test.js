@@ -434,7 +434,9 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['dasher', 3], ['clumsy', 7]]) {
+  // A power dropped in hit-stop is rare: play seeds until one shows it (any change of the duel moves which one).
+  for (const [bot, seed] of [['clumsy', 7], ...Array.from({ length: 40 }, (_, i) => ['dasher', i + 1])]) {
+    if (dropped && bot === 'dasher') break;
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -1433,16 +1435,43 @@ test('the hammer is taken as a small film on one clock: grip, burst, its name, i
   const seen = {};
   for (let t = 0; t <= run.tuning.king.catch + 4 && (t < 2 || run.story.lossAt == null || run.tick - run.story.lossAt <= run.tuning.king.catch + 2); t++) {
     const events = step(run);
-    for (const e of events) if (['catch', 'grip', 'burst', 'lost'].includes(e.type) || e.type === 'say') seen[e.type === 'say' ? e.line : e.type] ??= run.tick - (run.story.lossAt ?? run.tick);
+    for (const e of events) if (['catch', 'grip', 'burst', 'lost', 'unveil'].includes(e.type) || e.type === 'say') seen[e.type === 'say' ? e.line : e.type] ??= run.tick - (run.story.lossAt ?? run.tick);
     if (run.story.lossAt != null && run.tick - run.story.lossAt === HAMMER.out - 1) assert.equal(run.story.pillars[0], 1, 'the pillar lives until the eye turns to it');
+    if (run.story.lossAt != null && run.tick - run.story.lossAt === HAMMER.squeeze + 1 && run.story.staged) {
+      const king = foe(run);
+      assert.ok(Math.abs(Math.hypot(run.hero.x - king.x, run.hero.z - king.z) - HAMMER.gap) < .05, 'at the cut both stand in the far staging');
+    }
   }
   assert.equal(seen.lost, 0);
   assert.equal(seen.grip, HAMMER.caught);
   assert.equal(seen.burst, HAMMER.burst);
   assert.equal(seen.hammer, HAMMER.line);
+  assert.ok(HAMMER.line - HAMMER.burst <= 18, 'he names it within .3 s of the burst');
+  assert.equal(seen.unveil, HAMMER.out);
+  assert.ok(run.story.staged);
   assert.ok(run.story.pillars[0] < 1);
   const king = foe(run);
   assert.notEqual(king.state, 'catch');
   assert.ok(king.think > run.tuning.king.spare - 10 && !king.next, 'both stand off a breath after the film');
   assert.ok(HAMMER.reach < HAMMER.caught && HAMMER.caught < HAMMER.squeeze && HAMMER.squeeze < HAMMER.burst && HAMMER.burst < HAMMER.out && HAMMER.back < run.tuning.king.catch);
+});
+
+test('a film can stage the Keeper some metres from the King from every spot of the court and the square', async () => {
+  const { stage } = await import('../src/levels/vigil/takings.js');
+  const clear = (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2);
+  let spots = 0;
+  for (const [x0, z0, x1, z1, floor] of [[-COURT.half + 1.5, COURT.north + 1.5, COURT.half - 1.5, COURT.south - .8, COURT.y], [-SQUARE.r + 2, -SQUARE.r + 2, SQUARE.r - 2, SQUARE.r - 2, 0]]) {
+    for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) {
+      if (ground.walk(x, z) > -1 || Math.abs(ground.height(x, z) - floor) > .1 || !clear(x, z)) continue;
+      for (const a of [0, 1.6, 3.1, 4.7]) {
+        const king = { x, z }, hero = { x: x + Math.sin(a) * 2, z: z + Math.cos(a) * 2 };
+        const spot = stage(king, hero, HAMMER.gap, { walk: ground.walk, height: ground.height, clear });
+        assert.ok(spot, `no place for the Keeper with the King at ${x}, ${z}`);
+        assert.ok(Math.abs(Math.hypot(spot.x - x, spot.z - z) - HAMMER.gap) < 1e-9);
+        assert.ok(ground.walk(spot.x, spot.z) <= -.8 && clear(spot.x, spot.z));
+        spots++;
+      }
+    }
+  }
+  assert.ok(spots > 100, `${spots}`);
 });

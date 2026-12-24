@@ -2,9 +2,9 @@ import { addEnemy, damage, distance, position, release } from '../../enemies.js'
 import { take, POWERS } from '../../arsenal.js';
 import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
-import { BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
+import { BRAZIERS, BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
 import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
-import { HAMMER } from './takings.js';
+import { HAMMER, stage } from './takings.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
 const steps = ['bridge', 'horde', 'colossus', 'king', 'fall'];
@@ -27,7 +27,7 @@ function fresh(step) {
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
-    lossAt: null, wakeAt: null, stance: null, hammerAt: null,
+    lossAt: null, wakeAt: null, stance: null, hammerAt: null, staged: false,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
     // The duel ran out of its time: the King's last blow came from the deadline (metrics: fight_end late).
@@ -206,7 +206,8 @@ function losePower(run, enemy, index, events) {
   if (index !== 0) say(run, events, FIRE_LINES[index]);
   // The row of fires shows the loss: no blow lands on the Keeper meanwhile (the fourth's still second included); after
   // the hammer's film as long again.
-  run.hero.immune = Math.max(run.hero.immune, spec.spare + (index === 0 ? spec.catch : 0));
+  // (The hammer's film holds both itself; its spare begins at its end, so no ward light runs on him in the film.)
+  if (index !== 0) run.hero.immune = Math.max(run.hero.immune, spec.spare);
   if (index === POWERS.length - 1) {
     // Every fire eaten: he rages harder (shorter wind-ups), if he raged already.
     if (enemy.phase > 1) enemy.phase = 3;
@@ -324,11 +325,24 @@ function kingFight(run, events) {
       if (enemy.state === 'catch') {
         const t = run.tick - story.lossAt;
         if (t === HAMMER.caught) events.push({ type: 'grip', id: enemy.id, ...position(enemy) });
+        // At the cut to the King close both stand in the far staging: the Keeper some metres off, unseen as he moves.
+        if (t === HAMMER.squeeze) {
+          const hero = run.hero, spot = stage(enemy, hero, HAMMER.gap, { walk: ground.walk, height: ground.height,
+            // Clear of the bowls, and with whole stone under his feet (the bridge may be gone just past the stub).
+            clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2)
+              && [[0, 0], [.7, 0], [-.7, 0], [0, .7], [0, -.7]].every(([dx, dz]) => !ground.hole(x + dx, z + dz, run)) });
+          if (spot) Object.assign(hero, { x: spot.x, z: spot.z, px: spot.x, pz: spot.z, vx: 0, vz: 0, fx: (enemy.x - spot.x) / HAMMER.gap, fz: (enemy.z - spot.z) / HAMMER.gap });
+          story.staged = !!spot;
+        }
+        if (t === HAMMER.out) events.push({ type: 'unveil', index: 0 });
         if (t === HAMMER.burst) events.push({ type: 'burst', id: enemy.id, index: 0, ...position(enemy) });
         if (t === HAMMER.line) say(run, events, FIRE_LINES[0]);
         // Its last tick (the catch then ends by itself, before the next update): both stand off a breath; he waits as
         // long as the Keeper is spared, and only then chooses his next blow.
-        if (t === spec.catch - 1) Object.assign(enemy, { think: Math.max(enemy.think ?? 0, spec.spare), next: null });
+        if (t === spec.catch - 1) {
+          Object.assign(enemy, { think: Math.max(enemy.think ?? 0, spec.spare), next: null });
+          run.hero.immune = Math.max(run.hero.immune, spec.spare);
+        }
       }
       // The still second holds him even in the air.
       if (enemy.state === 'still') run.hero.hover = run.tick + 2;
@@ -354,7 +368,7 @@ function kingFight(run, events) {
   }
   // With every fire gone an empty bar brings his last blow; so does his time.
   // (A fire just taken: the row shows it first, and the time's last blow waits until it is gone.)
-  const sparing = story.lossAt !== null && run.tick - story.lossAt < spec.spare;
+  const sparing = story.lossAt !== null && run.tick - story.lossAt < spec.spare + (story.hammerAt === story.lossAt ? spec.catch : 0);
   if (fought(run) >= spec.deadline && !sparing || index === -1 && spent) {
     finalBlow(run, enemy, events, fought(run) >= spec.deadline && !(index === -1 && spent));
     return;
