@@ -5,6 +5,9 @@
 // frame: +Z ahead, +X to his left, +Y up, the origin between his feet.
 import * as THREE from 'three';
 
+/** Acts that need their own clip under them, not the scene's: [clip, moment]. A fall acted upright, not head-first. */
+export const ACT_CLIPS = { FallReach: ['JumpIdle', .5] };
+
 /** The heroes who can act, by name, for each other's hands (one registry for the game and the lab). */
 export const actors = globalThis.__actors ??= {};
 
@@ -123,8 +126,10 @@ export function makeActor(name, bones, frame) {
         hips.parent.worldToLocal(h);
         hips.position.copy(h);
         hips.updateMatrixWorld(true);
-        if (pose.hips.pitch) turnWorld(hips, axis(1, 0, 0), pose.hips.pitch * D * w);
-        if (pose.hips.yaw) turnWorld(hips, axis(0, 1, 0), pose.hips.yaw * D * w);
+        // The turn first, then the lean about his own side as turned: a lean back stays a lean back after a half turn.
+        const yaw = (pose.hips.yaw ?? 0) * D * w;
+        if (yaw) turnWorld(hips, axis(0, 1, 0), yaw);
+        if (pose.hips.pitch) turnWorld(hips, axis(...new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).toArray()), pose.hips.pitch * D * w);
       }
       // The spine: the bend and the turn spread over its three bones; breath in the chest.
       const breath = Math.sin(clock * (pose.breath ?? 1.3) * Math.PI * 2 / 4) * (pose.breathDepth ?? 1.2);
@@ -175,7 +180,9 @@ const POSES = {
     };
     if (partner && act.hands?.L !== 'give') {
       const touch = act.hands?.L ?? 'shoulderR';
-      const at = touch === 'cheek' ? partner.point('head').add(v4.set(0, -.04, 0)) : partner.point(touch);
+      // The cheek: the palm under the boy's ear at the side of his head, the thumb on his cheekbone; mouth and eyes free.
+      const side = touch === 'cheek' ? partner.point('shoulderR').sub(partner.point('shoulderL')).setY(0).normalize() : null;
+      const at = touch === 'cheek' ? partner.point('head').addScaledVector(side, .075).add(v4.set(0, -.055, 0)) : partner.point(touch);
       if (at) pose.arms.L = { hand: at.clone().add(v5.set(0, .03, 0)), elbow: local(.7, hipY * 1.1, .1), k: ease(clamp01((act.t - .2) / .6)) };
     }
     if (partner) {
