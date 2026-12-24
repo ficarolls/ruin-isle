@@ -8,7 +8,7 @@ import { filmToRig } from './film.js';
 
 export const meadowView = {
   name: 'meadow',
-  files: ['ruins', 'blot', 'slasher', 'tusker', 'watcher', 'granny', 'nib', 'goat', 'cloak'],
+  files: ['ruins', 'blot', 'slasher', 'tusker', 'watcher', 'granny', 'nib', 'goat', 'cloak', 'crag'],
   // Its foes at most at once: the second wave and the sleeping blots, the Watcher.
   foes: { blot: 5, slasher: 2, tusk: 1, watcher: 1 },
   // Its fire, and how far its colour wave runs: to its farthest point, the cove in the south.
