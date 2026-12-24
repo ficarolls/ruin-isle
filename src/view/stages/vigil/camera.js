@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
-import { END } from '../../../colossus.js';
+import { END, RISING } from '../../../colossus.js';
 import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
 import { LANTERN } from './bridge.js';
 
@@ -22,6 +22,16 @@ const behind = new THREE.Vector3();
 // A conservative sphere around the kneeling and bowing stone rig, including the mantle.
 const finishBounds = new THREE.Sphere(new THREE.Vector3(GUARDIAN.x, GUARDIAN.y + 4.5, GUARDIAN.z), 8.2);
 const fightFoe = run => run.enemies.find(e => e.type === (run.stepName === 'colossus' ? 'colossus' : 'shadow')) ?? null;
+// The guardian down on one knee (state downed): the eye draws back and up over .8 s until the whole kneeling giant, his
+// head and both planted fists, stands in the picture with the Keeper, holds there while he is down and comes back in over
+// the second he rises in (RISING). Seconds in, the eye's distance behind the Keeper and its height in metres, the lens
+// limits and margin, and how far round from his front toward the broken leg the resting eye comes (guardianCoverYaw).
+// A quintic step: no jump in the eye's speed nor in its pull at either end.
+const glide = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * t * (t * (t * 6 - 15) + 10); };
+const DOWN = { in: .8, back: 13, height: 4.2, lens: [50, 68], margin: 1.45, side: 42 * Math.PI / 180 };
+// The kneeling giant in his own frame (side, height, front in metres, as the rules' bodyPoint): the crown over his bowed head
+// (it comes down from 8 m in the crash), both planted fists and the far shoulder line, so the picture holds them all.
+const KNEELING = [[0, 7.6, .6], [2.9, 1, 1.3], [-2.9, 1, 1.3], [2.4, 5.2, -.4], [-2.4, 5.2, -.4], [0, 3.6, -1.9]];
 const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 8.6, lens: 64, pitch: -4 * RAD } };
 const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70, pitch: 24 * RAD } };
 // How far along the bridge the hero is: 1 on the bridge, 0 once on the square.
@@ -62,6 +72,18 @@ function guardianCoverYaw(run, yaw) {
     return yaw;
   }
   const angle = Math.atan2(giant.x - hero.x, giant.z - hero.z);
+  // Down on his knee, the resting eye comes round before him on the side of the leg he broke (DOWN.side from his front):
+  // from there his bowed head shows its burning eyes, the broken shin lies toward the picture and the Keeper stands
+  // between. Only while that side is clear; the hand's turn wins as ever (src/camera.js keeps this for a resting hand).
+  // Reduced motion: no swing round him, the eye only stands back.
+  const limp = run.story.guardian?.limpLeg;
+  if (giant.state === 'downed' && limp && !frame.calm) {
+    const side = limp === 'l' ? 1 : -1, c = Math.cos(DOWN.side), s = Math.sin(DOWN.side) * side;
+    const dx = giant.fx * c + giant.fz * s, dz = giant.fz * c - giant.fx * s;
+    const a = Math.atan2((hero.x + giant.x) / 2 - giant.x - dx * 15, (hero.z + giant.z) / 2 - giant.z - dz * 15);
+    scratch.set(hero.x - Math.sin(a) * DOWN.back, hero.y + DOWN.height, hero.z - Math.cos(a) * DOWN.back);
+    if (!cover(run, scratch)) return a;
+  }
   // Keep the nearest good shoulder of the Keeper. A window of yaw avoids chasing every step.
   const delta = wrap(yaw - angle), preferred = angle + Math.max(-.60, Math.min(.60, delta));
   for (const a of [preferred, angle, angle - .8, angle + .8, angle - 1.15, angle + 1.15].sort((a, b) => Math.abs(wrap(a - yaw)) - Math.abs(wrap(b - yaw)))) {
@@ -79,6 +101,27 @@ function guardianAim(at, hero, foe, half, aspect, shot = false) {
   const side = Math.max(-limit, Math.min(limit, wrap(giantAngle - azimuth)));
   const tilt = elevation + Math.atan(half * .46);
   viewDir.set(Math.sin(azimuth + side) * Math.cos(tilt), Math.sin(tilt), Math.cos(azimuth + side) * Math.cos(tilt));
+}
+
+// The picture of the kneeling giant: the middle of the angles of his crown, fists and shoulders and of the Keeper whole
+// (on a tall screen a little room under his feet, over the thumbs), with a lens that holds them all with a margin. Blended
+// into the duel's own aim (viewDir) by `down`.
+function downLook(at, hero, foe, lens, portrait, aspect, down) {
+  const base = Math.atan2(viewDir.x, viewDir.z), baseUp = Math.asin(Math.max(-1, Math.min(1, viewDir.y)));
+  let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+  const take = (x, y, z) => {
+    const a = wrap(Math.atan2(x - at.x, z - at.z) - base), v = Math.atan2(y - at.y, Math.hypot(x - at.x, z - at.z));
+    left = Math.min(left, a); right = Math.max(right, a); low = Math.min(low, v); high = Math.max(high, v);
+  };
+  const floor = land.height(foe.x, foe.z);
+  for (const [side, y, front] of KNEELING) take(foe.x + foe.fz * side + foe.fx * front, floor + y, foe.z - foe.fx * side + foe.fz * front);
+  take(hero.x, hero.y + 2.1, hero.z);
+  take(hero.x, hero.y - (portrait ? 1.1 : .2), hero.z);
+  const across = 2 * Math.atan(Math.tan((right - left) / 2) / aspect);
+  const want = Math.max(DOWN.lens[0], Math.min(portrait ? 84 : DOWN.lens[1], Math.max(high - low, across) / RAD * DOWN.margin));
+  const yaw = base + (left + right) / 2 * down, pitch = baseUp + ((low + high) / 2 - baseUp) * down;
+  viewDir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  return lens + (want - lens) * down;
 }
 
 // It starts as on the bridge, where the prologue begins: the rig reads these before it first asks frame().
@@ -121,7 +164,8 @@ export const camera = {
     const hero = run.hero, foe = frame.foe;
     frame.aim = foe ? Math.atan2(foe.x - hero.x, foe.z - hero.z)
       : hero.z < COURT.north + 3 ? Math.PI : null;
-    frame.pan = frame.lossView = 0;
+    frame.pan = frame.lossView = frame.down = 0;
+    frame.calm = calm;
     if (type === 'shadow' && foe) {
       this.lens = 66;
       this.portrait.lens = 102;
@@ -168,8 +212,16 @@ export const camera = {
       blend.guardianPull ??= pull;
       const change = Math.max(-1, Math.min(1, (pull - blend.guardianPull) * 3));
       blend.guardianPull = Math.max(0, Math.min(1, blend.guardianPull + change * dt * .45));
-      const back = 8.4 + 5.6 * blend.guardianPull;
-      const height = 3.25 + 2.75 * blend.guardianPull;
+      // Down on his knee: the eye goes back and up by a quintic step of his state's time (no jump in its speed), so it is
+      // the same in play and in the lab's stepped clock; between two ticks it runs on with the picture's own time. Reduced
+      // motion: half the way and slower in. Only its distance and height change: the yaw stays the hand's and the keep rules'.
+      if (blend.downTick !== run.tick) { blend.downTick = run.tick; blend.downSub = 0; }
+      else blend.downSub = Math.min(1, blend.downSub + dt * 60);
+      const t = (foe.stateTick ?? 0) + blend.downSub;
+      const down = frame.down = (foe.state === 'downed' ? glide(0, DOWN.in * 60 * (frame.calm ? 1.6 : 1), t)
+        : foe.state === 'rising' ? 1 - glide(0, RISING, t) : 0) * (frame.calm ? .5 : 1);
+      const back = THREE.MathUtils.lerp(8.4 + 5.6 * blend.guardianPull, Math.max(DOWN.back, 8.4 + 5.6 * blend.guardianPull), down);
+      const height = THREE.MathUtils.lerp(3.25 + 2.75 * blend.guardianPull, Math.max(DOWN.height, 3.25 + 2.75 * blend.guardianPull), down);
       scratch.set(hero.x - fx * back, hero.y + height, hero.z - fz * back);
       at.lerp(scratch, blend.guardian);
       const lead = Math.min(portrait ? 3 : 6, gap * .35);
@@ -224,6 +276,7 @@ export const camera = {
     // Keep the Keeper's chest in the lower third, leaving the upper area for the giant. During play the eye
     // stays on the walking direction; a short story shot may also pan within the Keeper's framing margin.
     guardianAim(at, h, foe, half, aspect, shot > .001);
+    if (frame.down > .001 && !(shot > .001)) lens = downLook(at, h, foe, lens, portrait, aspect, frame.down);
     to.copy(at).addScaledVector(viewDir, 10);
     return lens;
   },

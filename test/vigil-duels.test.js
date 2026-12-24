@@ -20,7 +20,7 @@ import { makeHero } from '../src/view/hero.js';
 import { stone, shared, toon } from '../src/view/light.js';
 import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
-import { CORE_HAND, coreSize, guardianLight, heartbeat, heldJoints, makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
+import { CORE_HAND, coreSize, downedLight, guardianLight, heartbeat, heldJoints, makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
 import { RUBBLE, rubbleKeep, rubbleRestSpot } from '../src/view/guardian-chunks.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
 import { makeFoes } from '../src/view/foes.js';
@@ -2343,5 +2343,141 @@ test('a cast plays one timeline: the frame never runs back from tell to strike t
       assert.ok(frame >= last - 1e-9, `${move} ${state} ${t}: frame ${frame} after ${last}`);
       last = frame;
     }
+  }
+});
+
+// Down on one knee (downed) the eye stands back and up until the whole kneeling giant and the Keeper are in the picture.
+// Over bots and seeds, at 16:9 and on a tall phone: his head (the Head bone and a crown over it) in the picture for at
+// least 90 % of the downed time, the Keeper always, never covered by the giant and never a piece of the standing giant
+// in the cover dither; his broken shin is the one lit wound and his eyes burn brighter.
+test('down on his knee the eye holds the whole kneeling giant and the Keeper, and the wound and the eyes speak', async () => {
+  const source = await loadGuardian(), RAD = Math.PI / 180, DT = 1 / 60;
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const inside = (p, eye) => { const q = p.clone().project(eye); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && q.z < 1; };
+  const screens = [[1280, 720, 68], [390, 844, 84]], rows = screens.map(() => ({ n: 0, head: 0, keeper: 0, cover: 0, dither: 0, lens: 0 }));
+  let wounds = 0, lit = 0;
+  for (const bot of ['clumsy', 'masher', 'careful', 'skilled']) for (const seed of [3, 7, 11]) {
+    const run = createRun({ level: 'vigil', step: 'colossus', seed }), memory = newMemory(seed), hero = run.hero;
+    const rigs = screens.map(([w, h]) => {
+      const rig = createCamera();
+      vigilCamera.frame(run); rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.body(2.2); rig.reset(hero);
+      return rig;
+    });
+    const views = screens.map(() => makeColossus(source));
+    let seen = false, eyesUp = 0;
+    for (let i = 0; i < 9000 && run.stepName === 'colossus'; i++) {
+      step(run, BOTS[bot](run, memory));
+      const e = run.enemies.find(e => e.type === 'colossus');
+      if (!e || seen && !['downed', 'rising'].includes(e.state)) break;
+      for (let j = 0; j < screens.length; j++) {
+        vigilShot(run, rigs[j], hero, DT, false);
+        rigs[j].update(run, hero.x, hero.y, hero.z, DT, false);
+      }
+      const near = Math.hypot(e.x - hero.x, e.z - hero.z) < 12;
+      if (e.state === 'move' && run.story.guardian.parts.shin_l.stage === 'broken' !== (run.story.guardian.parts.shin_r.stage === 'broken') && near) {
+        // His eyes before he goes down, with one shin broken, for the comparison.
+        const view = views[0];
+        view.group.position.set(e.x, 0, e.z); view.group.rotation.y = Math.atan2(e.fx, e.fz);
+        view.update(e, DT, e.stateTick, run, rigs[0].camera);
+        eyesUp = view.uniforms.uEyeGlow.value;
+      }
+      if (e.state !== 'downed') continue;
+      seen = true;
+      const off = new Set(Object.entries(run.story.guardian.parts).filter(([, p]) => p.stage === 'broken').flatMap(([name]) => PARTS[name].pieces));
+      for (let j = 0; j < screens.length; j++) {
+        const eye = rigs[j].camera, view = views[j], row = rows[j];
+        view.group.position.set(e.x, 0, e.z); view.group.rotation.y = Math.atan2(e.fx, e.fz);
+        view.update(e, DT, e.stateTick, run, eye);
+        const head = view.bones.Head.getWorldPosition(new THREE.Vector3());
+        row.n++;
+        row.head += inside(head, eye) && inside(head.clone().add(new THREE.Vector3(0, .7, 0)), eye);
+        row.keeper += [.12, 1.1, 2.08].every(y => inside(new THREE.Vector3(hero.x, hero.y + y, hero.z), eye));
+        const at = eye.position, hx = hero.x - at.x, hz = hero.z - at.z, gx = e.x - at.x, gz = e.z - at.z;
+        row.cover += Math.hypot(gx, gz) < Math.hypot(hx, hz) && Math.abs(wrap(Math.atan2(gx, gz) - Math.atan2(hx, hz))) < 14 * RAD;
+        // Broken pieces lie as rubble (chunks in the game); a dithered piece of the giant himself is what must not happen.
+        row.dither += [...view.uniforms.uHiddenPieces.value].some((v, id) => v && !off.has(id));
+        row.lens = Math.max(row.lens, eye.fov);
+        if (j === 0 && e.stateTick === 120) {
+          const stone = view.world.getObjectByName('Guardian exposed stone'), wound = stone.geometry.attributes.aWound.array;
+          const burning = [...wound.slice(0, stone.count)].filter(v => v > .99), other = [...wound.slice(0, stone.count)].filter(v => v > 0 && v <= .99);
+          assert.equal(burning.length, 1, `${bot} ${seed}: one burning column, the broken shin`);
+          assert.equal(other.length, 0);
+          wounds++;
+          assert.ok(eyesUp > 0 && view.uniforms.uEyeGlow.value >= eyesUp * 1.8, `${bot} ${seed}: eyes ${view.uniforms.uEyeGlow.value} against ${eyesUp}`);
+          // The wound's own light (the third quad of the halos, the same draw) burns in the middle of the broken shin.
+          const halos = view.world.getObjectByName('Guardian eye halos'), at = halos.geometry.attributes.position;
+          const shin = PARTS[run.story.guardian.limpLeg === 'l' ? 'shin_l' : 'shin_r'].pieces[0], m = new THREE.Matrix4();
+          const columns = [...Array(stone.count).keys()].map(k => { stone.getMatrixAt(k, m); return new THREE.Vector3().setFromMatrixPosition(m); });
+          const hot = columns[[...wound.slice(0, stone.count)].findIndex(v => v > .99)];
+          assert.ok(halos.visible && halos.material.uniforms.uWoundHalo.value.y > 1, `${bot} ${seed}: the wound's light`);
+          assert.ok(new THREE.Vector3().fromBufferAttribute(at, 8).distanceTo(hot) < .6, `${bot} ${seed}: the wound's light on the burning column (piece ${shin})`);
+          lit++;
+        }
+      }
+    }
+    assert.ok(seen, `${bot} ${seed} went down`);
+  }
+  for (let j = 0; j < screens.length; j++) {
+    const row = rows[j], label = screens[j].slice(0, 2).join('x');
+    console.log(`downed eye ${label}: head ${(100 * row.head / row.n).toFixed(1)} %, Keeper ${(100 * row.keeper / row.n).toFixed(1)} %, cover ${row.cover}, dither ${row.dither}, lens ${row.lens.toFixed(1)}° over ${row.n} ticks`);
+    assert.ok(row.head / row.n >= .9, label + ' head in the picture');
+    assert.equal(row.keeper, row.n, label + ' Keeper in the picture');
+    assert.equal(row.cover, 0, label + ' cover');
+    assert.equal(row.dither, 0, label + ' dither');
+    assert.ok(row.lens <= screens[j][2] + .01, label + ' lens');
+  }
+  assert.equal(wounds, 12);
+  assert.equal(lit, 12);
+  // Rising, the light settles: nothing burns once he is up.
+  assert.equal(downedLight({ state: 'move', stateTick: 0 }), 0);
+  assert.equal(downedLight({ state: 'rising', stateTick: 60 }), 0);
+});
+
+test('the downed eye eases back and up without a jump in its speed, half the way with reduced motion, and the hand wins', () => {
+  for (const [w, h] of [[1280, 720], [390, 844]]) {
+    const travel = [];
+    for (const calm of [false, true]) {
+      const run = make('colossus'), hero = run.hero, e = foe(run);
+      Object.assign(hero, { x: 0, y: 0, z: 0, px: 0, pz: 0, fx: 0, fz: -1 });
+      Object.assign(e, { x: 0, z: -4, px: 0, pz: -4, fx: 0, fz: 1, state: 'move', stateTick: 0 });
+      const rig = createCamera();
+      vigilCamera.frame(run, calm); rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.body(2.2); rig.reset(hero);
+      const tick = () => { run.tick++; e.stateTick++; rig.update(run, hero.x, hero.y, hero.z, 1 / 60, calm); return rig.camera.position.clone(); };
+      for (let i = 0; i < 240; i++) tick();
+      const start = rig.camera.position.clone();
+      let last = start, speed = null, pull = null, worst = 0, jerk = 0, far = 0;
+      for (let i = 0; i < 520; i++) {
+        if (i === 0) Object.assign(e, { state: 'downed', stateTick: 0 });
+        if (i === 240) Object.assign(e, { state: 'rising', stateTick: 0 });
+        if (i === 300) Object.assign(e, { state: 'move', stateTick: 0 });
+        const p = tick(), v = p.clone().sub(last).multiplyScalar(60);
+        const change = speed ? v.clone().sub(speed) : null;
+        if (change) worst = Math.max(worst, change.length());
+        if (change && pull) jerk = Math.max(jerk, change.clone().sub(pull).length());
+        speed = v; pull = change; last = p;
+        far = Math.max(far, p.distanceTo(start));
+        if (i === 200) {
+          // Held: the whole of him and the Keeper in the picture, the eye well back and up.
+          assert.ok(Math.hypot(p.x - hero.x, p.z - hero.z) > (calm ? 9.5 : 12) && p.y > (calm ? 3.6 : 4.1), `${w}x${h} ${calm}: eye at ${p.toArray()}`);
+          for (const point of [[0, 7.3, -4], [2.9, 1, -2.7], [-2.9, 1, -2.7], [0, .1, 0], [0, 2.1, 0]])
+            assert.ok(Math.abs(new THREE.Vector3(...point).project(rig.camera).x) < 1 && Math.abs(new THREE.Vector3(...point).project(rig.camera).y) < 1, `${w}x${h} ${calm}: ${point}`);
+        }
+      }
+      // The eye glides from rest to rest: its speed changes by at most .8 m/s in a tick (48 m/s²), and that change itself
+      // by at most .16 m/s from one tick to the next (it starts and ends at nothing): no jump in its speed nor in its pull.
+      assert.ok(worst <= .8, `${w}x${h} ${calm}: the eye's speed jumps by ${worst.toFixed(3)} m/s in a tick`);
+      assert.ok(jerk <= .16, `${w}x${h} ${calm}: the eye's pull jumps by ${jerk.toFixed(3)} m/s a tick`);
+      console.log(`downed eye ${w}x${h}${calm ? ' calm' : ''}: travel ${far.toFixed(2)} m, speed change ≤ ${worst.toFixed(3)} m/s a tick, its change ≤ ${jerk.toFixed(3)}`);
+      assert.ok(last.distanceTo(start) < .05, `${w}x${h} ${calm}: back in the close band`);
+      travel.push(far);
+      // The hand wins at once, also while he is down.
+      Object.assign(e, { state: 'downed', stateTick: 0 });
+      for (let i = 0; i < 60; i++) tick();
+      const before = rig.yaw;
+      rig.turn(.6, 0);
+      tick();
+      assert.ok(Math.abs(Math.atan2(Math.sin(rig.yaw - before + .6), Math.cos(rig.yaw - before + .6))) < 1e-6, 'the hand turns the eye at once');
+    }
+    assert.ok(travel[1] < travel[0] * .65, `${w}x${h}: reduced motion travels ${travel[1].toFixed(2)} m against ${travel[0].toFixed(2)} m`);
   }
 });

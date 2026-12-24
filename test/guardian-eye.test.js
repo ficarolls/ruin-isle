@@ -74,7 +74,8 @@ test('guardian eye holds the Keeper over five bots and seeds in all three screen
           const cover = hidden(rig.camera.position, heroPose(run, h) ?? h, giant);
           result.n++;
           const gap = Math.hypot(h.x - giant.x, h.z - giant.z);
-          if (!rig.shot.on && !rig.coverSwing && !['wake', 'finish', 'caught', 'dead'].includes(giant.state)) {
+          // Down on his knee the eye stands back on purpose (its own test in vigil-duels.test.js): not the near band.
+          if (!rig.shot.on && !rig.coverSwing && !['wake', 'finish', 'caught', 'dead', 'downed', 'rising'].includes(giant.state)) {
             const at = rig.camera.position, distance = Math.hypot(at.x - h.x, at.z - h.z), lift = at.y - h.y;
             if (gap <= 6) {
               result.heights.push(giantHeight(rig, giant));
