@@ -3,6 +3,7 @@
 // the thicket's lee; the goat on the crag's path. Models of isle-cast (granny.glb, nib.glb, goat.glb).
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GRANNY, HIVE_HOME, NIB, goatAt } from '../../../../../levels/isle/meadow/folk.js';
 import { ground } from './land.js';
 
@@ -113,17 +114,16 @@ export function makeFolk(kit, files) {
   stand.castShadow = true;
   // A stool beside her, and the root that leans over Nib's clearing.
   const wood = toon({ key: 'folk-wood', albedo: 'diffuseColor.rgb = vec3(.36, .25, .16) * (.8 + .3 * vnoise(vAt.xz * 7. + vAt.y * 3.));' });
-  const stool = new THREE.Group();
-  const seat = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .07, 10), wood);
-  seat.position.y = .42;
-  stool.add(seat);
+  // Its seat and three legs are one mesh: four draws, and four more for their shadows, were one each.
+  const parts = [new THREE.CylinderGeometry(.24, .24, .07, 10).translate(0, .42, 0)];
   for (let i = 0; i < 3; i++) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(.03, .035, .42, 5), wood), a = i / 3 * Math.PI * 2;
-    leg.position.set(Math.cos(a) * .15, .21, Math.sin(a) * .15);
-    stool.add(leg);
+    const a = i / 3 * Math.PI * 2;
+    parts.push(new THREE.CylinderGeometry(.03, .035, .42, 5).translate(Math.cos(a) * .15, .21, Math.sin(a) * .15));
   }
+  const stool = new THREE.Mesh(mergeGeometries(parts), wood);
+  for (const g of parts) g.dispose();
   stool.position.set(GRANNY.x - 1.1, GRANNY.y, GRANNY.z + .5);
-  stool.traverse(o => { o.castShadow = true; });
+  stool.castShadow = true;
   const rootCurve = new THREE.CatmullRomCurve3([[-1.6, -.2, .9], [-.9, .7, .5], [0, 1.25, 0], [.9, .9, -.6], [1.7, -.1, -1]].map(([x, y, z]) => new THREE.Vector3(NIB.x + x, (ground(NIB.x, NIB.z) ?? 4.7) + y, NIB.z + z)));
   const root = new THREE.Mesh(new THREE.TubeGeometry(rootCurve, 24, .16, 7), toon({ key: 'folk-root', albedo: 'diffuseColor.rgb = mix(vec3(.18, .13, .10), vec3(.34, .26, .18), vnoise(vAt.xz * 5. + vAt.y * 8.));' }));
   root.castShadow = true;
