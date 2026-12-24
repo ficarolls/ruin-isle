@@ -167,6 +167,11 @@ def wait_for_checks():
         time.sleep(min(2, left))
 
 
+TRACE_CATEGORIES = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
+                    'v8', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'disabled-by-default-v8.gc', 'blink', 'loading',
+                    'gpu', 'toplevel']
+
+
 def run_browser(playwright, url, device, flags, result):
     kind = device['browser']
     # A cold card on every run: Chrome keeps compiled shaders in a disk cache; without it each launch compiles all of
@@ -190,6 +195,11 @@ def run_browser(playwright, url, device, flags, result):
         # (see local_runs), `fail` refuses them.
         if ROUTE['stream'] == 'fail':
             page.route('**/isle-*.png', lambda route: route.abort())
+        # --trace FILE: a Chrome trace of the whole run, from before the page loads (JS with its call stacks, collection,
+        # decoding, the card's work), for chrome://tracing or the Performance panel. It costs time of its own.
+        tracing = kind == 'chrome' and ROUTE.get('trace')
+        if tracing:
+            browser.start_tracing(page=page, path=ROUTE['trace'], categories=TRACE_CATEGORIES)
         page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']) + ('&why' if ROUTE.get('why') else '') + ('&fresh' if ROUTE.get('fresh') else ''),
                   wait_until='commit')
         page.wait_for_function("window.__speed?.state === 'ready'", timeout=60000)
@@ -197,6 +207,9 @@ def run_browser(playwright, url, device, flags, result):
         page.wait_for_function("window.__speed?.state === 'done'", polling=500, timeout=DEVICE_TIMEOUT * 1000)
         result.update(page.evaluate('window.__speed.result'))
         result['browser'] = kind
+        if tracing:
+            browser.stop_tracing()
+            tracing = False
     finally:
         browser.close()
 
@@ -346,11 +359,14 @@ def main():
     parser.add_argument('--why', action='store_true', help='also say why pictures were missed (as /?lab=bench&why)')
     parser.add_argument('--cold-card', action='store_true',
                         help='Chrome without its shader disk cache: every run compiles every shader, as a first launch')
+    parser.add_argument('--trace', type=Path, metavar='FILE',
+                        help='write a Chrome trace of the run (one device, Chrome only) to FILE')
     parser.add_argument('--fresh', action='store_true',
                         help='every shader new to the graphics driver too (as /?lab=bench&fresh): its own cache '
                              'outlives the browser, so --cold-card alone measures a warm driver after the first run')
     args = parser.parse_args()
     ROUTE['fresh'] = args.fresh
+    ROUTE['trace'] = str(args.trace) if args.trace else None
     ROUTE['name'] = args.route
     ROUTE['why'] = args.why
     ROUTE['cold_card'] = args.cold_card
