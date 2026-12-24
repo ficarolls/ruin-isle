@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
-import { bladePoses, heroCues } from './effects.js';
-import { blowPhase, capeOn, glowOf, taviLook, weaponOf, WEAPON_NODES } from './arms.js';
+import { bladePoses, heroCues, lightTips } from './effects.js';
+import { TAVI_BLADES, bladeLight, blowPhase, capeOn, glowOf, taviLook, weaponOf, WEAPON_NODES } from './arms.js';
 import { burning, taviOn } from '../arsenal.js';
 import { makeKit } from './kit.js';
+import { makeShard } from './shard.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { makeTrails } from './trails.js';
@@ -537,7 +538,7 @@ function forge(weapon, material) {
 export async function makeHero(gltf, blade, ground, breathe, effects) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
-  const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 }, armCracks = { value: 0 };
+  const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, forged = { value: 0 }, night = { value: 0 }, armCracks = { value: 0 };
   const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 }, young = { value: 0 }, headY = { value: 1e5 }, hipY = { value: -1e5 };
   const material = keeper
     ? toon({ key: 'keeper', ash: false, map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare, uYoung, uHeadY, uHipY; varying float vHair, vLava, vFold;\n',
@@ -619,13 +620,15 @@ if (uArmCracks > 0.) {
 
   // The apprentice holds the kit's blade; the Keeper his own weapons, which his model put in his hand.
   const sword = keeper ? arms.sword.mesh : blade.clone(), steel = keeper ? armsMaterial : stone({ moss: 0, carve: { value: 0 }, fade: true,
-    head: 'uniform float uHot, uBroken, uBladeCut; varying vec2 vSword;\n', vertex: 'vSword = position.xy;',
-    uniforms: { uHot: hot, uBroken: broken, uFade: fade, uBladeCut: bladeCut }, albedo: /* glsl */`
+    head: 'uniform float uHot, uBroken, uBladeCut, uForged; varying vec2 vSword;\n', vertex: 'vSword = position.xy;',
+    uniforms: { uHot: hot, uBroken: broken, uFade: fade, uBladeCut: bladeCut, uForged: forged }, albedo: /* glsl */`
 float breakAt = uBladeCut + .67 * abs(vSword.x - .023);
 if (uBroken > .5 && vSword.y > breakAt) discard;
 diffuseColor.rgb = vStone.b > .5 ? vec3(.80, .84, .82) : mix(vec3(.28, .17, .12), vec3(.86, .60, .26), vStone.g);
+// Steel being forged out of light reads as a clear grey against the pale light round it.
+if (vStone.b > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.38, .42, .47), uForged);
 if (uBroken > .5 && vSword.y > breakAt - .045) diffuseColor.rgb = vec3(.36, .37, .43);
-glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` });
+glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (1. - uForged);` });
   const hand = new THREE.Group(), palm = bones[BONE.hand];
   const fracture = new THREE.Mesh(new THREE.BufferGeometry(), steel);
   let flame, keeperFlame = null, bladeFrame = null;
@@ -677,14 +680,28 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   // From the grip: the blade's tip lies at its offset plus its scaled top; the offset does not scale with the blade.
   const handUnit = hand.getWorldScale(new THREE.Vector3()).x, gripOffset = sword.position.y * handUnit;
   const bladeTop = sword.geometry.boundingBox.max.y * sword.scale.y * handUnit, bladeMetres = gripOffset + bladeTop;
+  // The rest of the blade as light (shard.js); the broken shard's steel ends at its break, .255 up the hand's frame.
+  const shard = keeper ? null : makeShard(hand, handUnit), shardMetres = .255 * handUnit;
+  // A fire lit: the light along the blade becomes steel. `growing` holds the steel's length before, and how far in.
+  let shownStage = null, growing = null, shownRun = null, swingLight = 0;
+  // A burning blade that grows: its fire sinks to embers at the guard while the steel climbs, then catches to the new
+  // tip (presentation only). `smother` is the time since the fire was lit; null when the fire is not held back.
+  let smother = null;
+  // What the Tavi branch leaves for the light blade once the hand has its final pose this picture.
+  const shardPlan = { on: false }, tipOut = { on: false, x: 0, y: 0, z: 0 };
+  // The steel's length of a blade in metres: the shard ends at its break.
+  const steelOf = blade => blade.broken ? shardMetres : blade.metres;
+  const lightTipAt = new THREE.Vector3();
   // How he carries the sword when he does not strike: blade out to his right, a little back and down, the tip clear of
   // the cloak (the hero's frame: +Z ahead, +X to his left), so its growth reads from the camera behind him.
   const gripTurn = hand.quaternion.clone(), carryWay = new THREE.Vector3(-.78, -.3, -.55).normalize();
+  const raiseWay = new THREE.Vector3(-.15, .95, .3).normalize();
+  let raised = 0;
   const carryTurn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   let carry = 0;
   const spiral = keeper ? null : makeKeeperFlame(1.2, .09);
   if (spiral) hand.add(spiral.mesh);
-  let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0;
+  let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0, emberness = 0;
 
   // The cape hangs on five chains of bones; a small cloth of 5 × 5 points swings them.
   const chains = CAPE.map(side => Array.from({ length: CAPE_ROWS }, (_, i) => bones[`Cape${side}${i}`]));
@@ -867,6 +884,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (keeper && shown !== 'sword') { for (const a of Object.values(arms)) a.node.visible = false; arms.sword.node.visible = true; shown = 'sword'; }
       call.value = 0;
       shared.uFire.value.w = 0;
+      // The light blade starts from nothing: no growth is carried over from another run or picture.
+      shownStage = null; growing = null; raised = 0; shownRun = null; swingLight = 0; smother = null;
+      shard?.reset();
     },
     /** where the sword tip is, for sparks */
     tip(out) {
@@ -1091,18 +1111,64 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         kitHalo = ease(kitHalo, still ? 1 : 0, still ? 2.5 : 8, real);
         kit.update(look, kitCall, kitHalo, wing > .3);
         armCracks.value = look.cracks;
-        broken.value = b.broken ? 1 : 0;
-        fracture.visible = !!broken.value && !kitHeld && wing <= .3;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
         const sheathed = wing > .3;
         sword.visible = !kitHeld && !sheathed;
-        sword.scale.set(swordScale.x * b.width, swordScale.y * (b.broken ? 1 : (b.metres - gripOffset) / bladeTop), swordScale.z * b.width);
+        // A fire just lit: hold the light, then let the steel grow into it (about 1.4 s). Only one fire more, in the
+        // same run, after the first picture of it: a loaded save or a new run shows its sword as it is; any other jump
+        // ends a growth under way.
+        if (shownRun === run && shownStage !== null && look.stage === shownStage + 1) {
+          const from = TAVI_BLADES[shownStage];
+          growing = { from: steelOf(from), broken: from.broken, light: bladeLight(run.tuning.tavi.reach[shownStage], shownStage, steelOf(from)), t: 0 };
+          smother = look.burning ? 0 : null;
+        } else if (shownRun !== run || shownStage !== null && look.stage !== shownStage) { growing = null; raised = 0; smother = null; }
+        shownStage = look.stage;
+        shownRun = run;
+        let steel = steelOf(b), whole = !b.broken, s = 1;
+        if (growing) {
+          growing.t += real;
+          const k = Math.min(1, Math.max(0, (growing.t - .45) / .8));
+          s = k * k * (3 - 2 * k);
+          steel = growing.from + (steel - growing.from) * s;
+          // The broken shard stays broken while the light is held, and turns to growing steel when the climb begins.
+          whole = !(growing.broken && k <= 0);
+        }
+        broken.value = whole ? 0 : 1;
+        fracture.visible = !whole && !kitHeld && wing <= .3;
+        sword.scale.set(swordScale.x * b.width, swordScale.y * (whole ? Math.max(.05, (steel - gripOffset) / bladeTop) : 1), swordScale.z * b.width);
+        const blow = h.state === 'strike' ? h.move : null;
+        // Active, or just after: a picture that comes after a short active phase still shows the blade, then its fade.
+        const swinging = blow?.weapon === 'sword' && blow.name !== 'counter' &&
+          (h.strikePhase === 'active' || h.strikePhase === 'recovery' && h.stateTick - blow.times[0] - blow.times[1] < 2);
+        const reach = run.tuning.tavi.reach[look.stage] + (run.cards.includes('edge') ? run.tuning.cards.edgeReach : 0);
+        // The light as the rules' reach gives it; growing, the old light shrinks away as the steel climbs into it.
+        let light = bladeLight(reach, look.stage, steel);
+        if (growing) light = growing.light * (1 - s) + light * s;
+        const climbing = growing ? Math.min(1, Math.max(0, (growing.t - .45) / .8)) : 0;
+        // The glint rides the tip of the climbing steel; the light left over is paler meanwhile.
+        const glint = growing && climbing > 0 && climbing < 1 ? 1 : growing && climbing >= 1 ? Math.max(0, 1 - (growing.t - 1.25) / .15) : 0;
+        // The new steel is grey while it climbs and for a moment after, so it stands out from the light.
+        forged.value = ease(forged.value, growing ? 1 : 0, growing ? 12 : 3, real);
+        if (growing && growing.t > 1.4) growing = null;
+        // The light's length in the swing and its tip are worked out after the hand's final pose (below).
+        Object.assign(shardPlan, { on: true, steel, light, reach, swinging, glint, climbing, sheathed,
+          cut: blow?.name === 'cut', width: .085 * b.width, flare: blow?.name === 'counter' || Boolean(growing && growing.t < .5) });
         sword.castShadow = !broken.value;
         burns = look.burning && !kitHeld && !sheathed;
-        flameLength = b.broken ? .45 : b.metres / bladeMetres;
+        // The fire and the spiral follow the steel as it is shown, also while it grows.
+        // The fire follows the steel as it is shown: on the shard it ends at the break, not in the light.
+        flameLength = (whole ? steel : shardMetres) / bladeMetres;
+        // A burning blade never looks cold while it burns something: a blow or a hit brings its fire back at once.
+        if (smother !== null) {
+          smother += real;
+          if (!burns || h.state === 'strike' || hit > 0 || smother > 1.45) smother = null;
+        }
+        // Down to embers as he raises it (.3 s), held while the steel climbs, then caught from the guard to the new tip
+        // in .2 s once the glint stops at the new break (1.25 s).
+        emberness = smother === null ? 0 : smother < .3 ? smother / .3 : smother < 1.25 ? 1 : 1 - (smother - 1.25) / .2;
         // The gold spiral of the growing sword: faint at the second fire, bright on Halden's; a burning blade has its fire.
         spiral.mesh.visible = b.glow > .3 && !burns && !kitHeld && !sheathed && group.visible && !fallen;
-        spiral.uniforms.uLength.value = 1.2 * b.metres / bladeMetres;
+        spiral.uniforms.uLength.value = 1.2 * steel / bladeMetres;
         spiral.uniforms.uBlaze.value = .35 + .5 * b.glow;
         spiral.uniforms.uHeat.value = heat;
       } else {
@@ -1118,8 +1184,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (keeperFlame) keeperFlame.uniforms.uBlaze.value = blaze;
       else {
         // Tavi's fire is as long as his blade: a flicker on the shard, a torch on Halden's sword.
-        const long = taviOn(run) ? flameLength : 1;
-        flame.scale.set((.55 + .45 * blaze) * Math.min(1, .7 + .3 * long), (.16 + .84 * blaze) * long, (.55 + .45 * blaze) * Math.min(1, .7 + .3 * long));
+        const ember = taviOn(run) ? emberness * emberness * (3 - 2 * emberness) : 0;
+        const long = (taviOn(run) ? flameLength : 1) * (1 - .88 * ember);
+        const wide = Math.min(1, .7 + .3 * long) * (1 - .45 * ember);
+        flame.scale.set((.55 + .45 * blaze) * wide, (.16 + .84 * blaze) * long, (.55 + .45 * blaze) * wide);
         flame.position.y = .17 * (1 - flame.scale.y);
       }
       flame.visible = burns && group.visible && !fallen && blaze > .03;
@@ -1146,12 +1214,45 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         carry = ease(carry, carrying ? 1 : 0, carrying ? 10 : 22, real);
         if (carry > .001) {
           palm.getWorldQuaternion(q1).invert();
-          carryTurn.setFromUnitVectors(up, v1.copy(carryWay).applyQuaternion(group.quaternion));
+          // While a fire's light becomes steel he raises the blade before him, so the change is seen.
+          raised = ease(raised, growing ? 1 : 0, growing ? 9 : 6, real);
+          v1.copy(carryWay).lerp(raiseWay, raised).normalize();
+          carryTurn.setFromUnitVectors(up, v1.applyQuaternion(group.quaternion));
           q2.copy(q1).multiply(carryTurn);
           hand.quaternion.copy(gripTurn).slerp(q2, carry);
         } else hand.quaternion.copy(gripTurn);
         hand.updateMatrixWorld(true);
       }
+      if (shard) {
+        const plan = shardPlan;
+        let light = plan.on ? plan.light : 0;
+        tipOut.on = false;
+        if (plan.on && plan.swinging && light > .01) {
+          // In the swing the light ends on the circle the cut fills: the forward crossing of the blade's line with it,
+          // wherever the clip holds the hand; a blade nearly upright or off the circle keeps its own length.
+          hand.localToWorld(v1.set(0, plan.steel / handUnit, 0));
+          hand.localToWorld(lightTipAt.set(0, plan.steel / handUnit + 1, 0)).sub(v1);
+          const metre = lightTipAt.length(), px = v1.x - group.position.x, pz = v1.z - group.position.z;
+          const dx = lightTipAt.x / metre, dz = lightTipAt.z / metre, R = plan.reach * .96;
+          const a = dx * dx + dz * dz, bq = px * dx + pz * dz, c = px * px + pz * pz - R * R, disc = bq * bq - a * c;
+          if (a > .15 && disc >= 0) {
+            const t = (-bq + Math.sqrt(disc)) / a;
+            if (t > .05) light = Math.min(R, t);
+          }
+          swingLight = light;
+        } else if (plan.on && !plan.swinging && swingLight > 0 && shard.shown > 0) light = swingLight;    // it fades at the length it had
+        else swingLight = 0;
+        shard.update({ steel: plan.on ? plan.steel : 0, light, swinging: plan.on && (plan.swinging || plan.climbing > 0 || plan.flare),
+          glint: plan.on ? plan.glint : 0, pale: plan.on && plan.climbing > 0 ? 1 : 0, flare: plan.on && plan.flare, idle: h.state === 'move' && !air,
+          visible: plan.on && !kitHeld && !plan.sheathed && group.visible && !fallen, real, time: shared.uTime.value, width: plan.width ?? .05, fade: fade.value });
+        // Where the light's tip is, for the arc of Tavi's cut to begin there; nothing for any other body or blow.
+        if (plan.on && plan.cut && light > .01) {
+          tipOut.on = plan.swinging;
+          if (tipOut.on) { hand.localToWorld(lightTipAt.set(0, (plan.steel + light) / handUnit, 0)); tipOut.x = lightTipAt.x; tipOut.y = lightTipAt.y; tipOut.z = lightTipAt.z; }
+          lightTips.set(h, tipOut);
+        } else lightTips.delete(h);
+        plan.on = false;
+      } else lightTips.delete(h);
       const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
       const length = keeper ? arms.sword.length / 1.2 : 1;
       pose.lit = keeper && flame.visible;

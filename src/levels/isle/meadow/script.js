@@ -253,7 +253,7 @@ function keepOnWay(run) {
 
 // Scene 1 (story.md, the shore): Tavi takes a few steps up the sand; the broken sword trembles; a spark leaps out of
 // it, burns his finger and drops into the empty lantern: Flick. Then, his first words done, Tavi looks to the temple.
-export const SHORE = { tremble: 3.5 * 60, walk: 3, leap: 70, hold: 100, temple: 9 * 60 };
+export const SHORE = { tremble: 3.5 * 60, walk: 3, leap: 70, hold: 100, temple: 9 * 60, rest: 16 * 60 };
 function shoreScene(run, events) {
   const story = run.story, hero = run.hero;
   if (run.tale?.phase === 'shore' && !story.shard) {
@@ -285,7 +285,9 @@ function shoreScene(run, events) {
   } else if (story.shard === 'leapt') {
     if (story.shardTick < SHORE.hold) hero.still = hero.locked = run.tick + 2;
     if (++story.shardTick === SHORE.temple) events.push({ type: 'say', line: 'shoreTemple', always: true });
-    if (story.shardTick >= SHORE.temple) story.shard = 'done';
+    // After the butter: the light on the shard is his part of every blow.
+    if (story.shardTick === SHORE.rest) events.push({ type: 'say', line: 'shoreRest', always: true });
+    if (story.shardTick >= SHORE.rest) story.shard = 'done';
   }
 }
 

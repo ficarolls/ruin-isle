@@ -411,13 +411,14 @@ test('the shore: the shard trembles, a spark leaps into the lantern, Flick is fo
   const run = createRun({ level: 'isle', seed: 3, from: 'shore' });
   assert.equal(run.tale.phase, 'shore');
   const seen = [];
-  for (let t = 0; t < SHORE.tremble + SHORE.leap + SHORE.temple + 30; t++) seen.push(...step(run, {}).map(e => ({ ...e, t })));
+  for (let t = 0; t < SHORE.tremble + SHORE.leap + SHORE.rest + 30; t++) seen.push(...step(run, {}).map(e => ({ ...e, t })));
   const leap = seen.find(e => e.type === 'shard' && e.state === 'leap');
   assert.ok(seen.some(e => e.type === 'shard' && e.state === 'trembles'));
   assert.ok(leap, 'the spark leaps');
   assert.equal(run.tale.phase, 'isle', 'Flick is found');
   assert.ok(seen.some(e => e.type === 'say' && e.line === 'shoreSpark' && e.t === leap.t));
   assert.ok(seen.some(e => e.type === 'say' && e.line === 'shoreTemple' && e.t > leap.t));
+  assert.ok(seen.some(e => e.type === 'say' && e.line === 'shoreRest'));
   // A start away from the cove (a fight, the lab's court) finds him at once, without the scene.
   const away = FIGHTS.watcher.setup({ seed: 3 });
   step(away, {});
