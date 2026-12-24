@@ -204,6 +204,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shared.uWorld.value = defaultWorld;
     shared.uArea.value.set(0, 0, 1, 1);
     shared.uFire.value.set(0, 0, 0, 0);
+    shared.uShard.value.set(0, 0, 0, 0);
     shared.uStorm.value = 0;
     defaultWorld.dispose();
     dispose([...roots, effects.group], uploaded);

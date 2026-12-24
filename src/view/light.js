@@ -11,7 +11,9 @@ export const world = {
 export const shared = {
   ...air, ...world,
   uTime: { value: 0 },
-  uFire: { value: new THREE.Vector4() }
+  uFire: { value: new THREE.Vector4() },
+  // A small warm light on skin only (SKIN_LIGHT): the glowing shard in Tavi's hand, x, y, z and strength.
+  uShard: { value: new THREE.Vector4() }
 };
 
 // ---------------------------------------------------------------- GLSL shared by everything
@@ -136,7 +138,7 @@ varying vec4 vStone;
 #ifdef SKIN_LIGHT
 varying float vSkin;
 #endif
-uniform float uTime; uniform float uFlash; ${fade ? 'uniform float uFade;' : ''}
+uniform float uTime; uniform float uFlash; uniform vec4 uShard; ${fade ? 'uniform float uFade;' : ''}
 ${NOISE}${AIR}${PAINT}${WORLD}${head}`)
       .replace('#include <bumpmap_pars_fragment>', '#include <shadowmask_pars_fragment>\n#include <bumpmap_pars_fragment>')
       .replace('#include <lights_lambert_fragment>', '')
@@ -173,6 +175,13 @@ if (uFire.w > 0.) {
   outgoingLight += (diffuseColor.rgb + .08) * fireColour * fire;
 }
 #ifdef SKIN_LIGHT
+if (uShard.w > 0.) {
+  // The shard's glow from below, warm and small: where the warmth of the farewell comes from.
+  vec3 toShard = uShard.xyz - vAt;
+  float sd = length(toShard), near = max(0., 1. - sd / 1.6);
+  float sw = clamp((dot(n, toShard / max(sd, .001)) + .4) / 1.4, 0., 1.);
+  outgoingLight += vSkin * (diffuseColor.rgb + .03) * vec3(1.5, .82, .42) * near * near * sw * uShard.w;
+}
 // Its own light: a soft cool fill from the moon's side and a thin rim, so eyes, brows and mouth read in any light.
 float moonSide = clamp(dot(n, uSun) * .6 + .4, 0., 1.);
 outgoingLight += vSkin * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide);

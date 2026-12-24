@@ -24,6 +24,40 @@ const turn = (from, to, k) => {
   return from + d * k;
 };
 
+// The bodies' acts through the farewell (src/view/acting.js), by tick: [from, act, hands]. The lines fall at look 510,
+// blade 740, keeper 1008, cant 1200, can 1362, live 1554, master 1716 (SACRIFICE.lines).
+const KEEPER_ACTS = [
+  [S.come, 'KneelTalk', { L: 'shoulderR' }],
+  [500, 'KneelTalk', { L: 'cheek' }],                    // "Look at me, Tavi. Not at him.": his hand turns the boy's chin
+  [S.shard - 20, 'KneelTalk', { L: 'give', R: 'give' }], // the broken blade across the boy's palms, his hands on the boy's
+  [S.cloak, 'KneelCloak', {}],                           // the clasp at the boy's throat, then his hands on his shoulders
+  [S.given + 10, 'KneelTalk', { L: 'shoulderR' }],
+  [1340, 'KneelTalk', { L: 'cheek' }],                   // "You can. Light them again.": his palm on the boy's cheek
+  [S.rise, 'StandUp', {}],
+  [S.hands, 'HandsChest', {}],                           // his palms come to the boy's chest, and stay
+  [S.push, 'Push', {}],
+  [S.stand, 'HoldKing', {}]
+];
+const TAVI_ACTS = [
+  [480, 'ListenLook', {}], [S.shard - 10, 'TakeBlade', {}], [S.cloak, 'ListenLook', {}], [1200, 'ShakeHead', {}],
+  [1330, 'ListenLook', {}], [S.push, null, {}]
+];
+const actOf = (list, t, who, partner) => {
+  let row = null;
+  for (const r of list) if (t >= r[0]) row = r;
+  if (!row || !row[1]) return null;
+  const act = (acts[who] ??= {});
+  act.name = row[1]; act.t = (t - row[0]) / 60; act.partner = partner; act.hands = row[2];
+  return act;
+};
+const acts = {};
+
+/** Tavi's act in the farewell, or null. */
+export function taviAct(run, mix = 0) {
+  if (run.stepName !== 'fall' || !run.story.sacrifice) return null;
+  return actOf(TAVI_ACTS, run.stepTick + mix, 'tavi', 'keeper');
+}
+
 /** The Keeper's pose in the scene, or null outside it (the hero view's scene pose, see src/view/stages/index.js). */
 export function sacrificePose(run, mix = 0) {
   const s = run.story.sacrifice, p = run.story.pupil;
@@ -33,28 +67,38 @@ export function sacrificePose(run, mix = 0) {
   keeperPose.x = k.x; keeperPose.y = 0; keeperPose.z = k.z;
   // Toward the boy, turned half to us (the close shot's eye stands outside the edge, to the south): face, hair, the sun.
   const toBoy = Math.atan2(p.x - k.x, p.z - k.z), toUs = 0;
+  keeperPose.act = actOf(KEEPER_ACTS, t, 'keeper', 'tavi');
+  // Close enough to touch: kneeling his hand reaches the boy's shoulder and cheek; standing, his palms the boy's chest.
+  const near = (gap, k) => {
+    const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz) || 1, move = Math.max(0, d - gap);
+    return [dx / d * move, dz / d * move];
+  };
   if (t < S.rise) {
-    // On one knee, face to face with the boy (a little turned to the eye at the boy's side, so his face is seen).
+    // On one knee, face to face with the boy (a little turned to the eye at the boy's side, so his face is seen): the
+    // act kneels him; the idle under it breathes.
     keeperPose.yaw = turn(toBoy, toUs, t < S.come ? 0 : .22);
-    keeperPose.clip = 'GetUp';
-    keeperPose.moment = .56 + .06 * smoothstep(0, 40, t);    // the get-up held on one knee
+    const [cx, cz] = near(.82, k), c = smoothstep(S.come, S.come + 60, t);
+    keeperPose.x = k.x + cx * c; keeperPose.z = k.z + cz * c;
+    keeperPose.clip = t < S.come ? 'GetUp' : 'Idle';
+    keeperPose.moment = t < S.come ? .56 + .06 * smoothstep(0, 40, t) : (t / 60 / 3) % 1;
     keeperPose.shoulder = 1.18;
     keeperPose.weapon = t < S.shard ? 'sword' : null;
   } else if (t < S.hands) {
     // He stands, bare, before the boy.
+    const [cx, cz] = near(.82, k);
+    keeperPose.x = k.x + cx; keeperPose.z = k.z + cz;
     keeperPose.yaw = turn(toBoy, toUs, .22);
-    keeperPose.clip = 'GetUp';
-    keeperPose.moment = .62 + .33 * smoothstep(S.rise, S.rise + 45, t);
+    keeperPose.clip = 'Idle';
+    keeperPose.moment = (t / 60 / 3) % 1;
     keeperPose.shoulder = 1.18 + .44 * smoothstep(S.rise, S.rise + 45, t);
     keeperPose.weapon = null;
   } else if (t < S.push - 6) {
     // His open hands come to the boy's chest, and stay there a moment: it is he who will push, and why.
-    const reach = smoothstep(S.hands, S.hands + 24, t);
-    keeperPose.z = k.z + (p.z - k.z) * .22 * reach;
-    keeperPose.x = k.x + (p.x - k.x) * .22 * reach;
+    const reach = smoothstep(S.hands, S.hands + 24, t), [cx, cz] = near(.82 - .2 * reach, k);
+    keeperPose.x = k.x + cx; keeperPose.z = k.z + cz;
     keeperPose.yaw = toBoy;
-    keeperPose.clip = 'Lunge';
-    keeperPose.moment = .06 + .12 * reach;
+    keeperPose.clip = 'Idle';
+    keeperPose.moment = (t / 60 / 3) % 1;
     keeperPose.shoulder = 1.5;
     keeperPose.weapon = null;
   } else if (t < S.stand) {

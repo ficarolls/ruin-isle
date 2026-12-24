@@ -67,9 +67,10 @@ export function speakLine(name, who) {
 
 // The mouth of each recorded shape (Rhubarb's A..H and X).
 const SHAPES = {
-  A: { mouth_press: .9 }, B: { jaw: .12, mouth_wide: .45 }, C: { jaw: .35, mouth_wide: .25 }, D: { jaw: .85, mouth_wide: .1 },
-  E: { jaw: .4, mouth_round: .65 }, F: { jaw: .1, mouth_round: 1 }, G: { jaw: .08, mouth_press: .35, sneer: .2 },
-  H: { jaw: .45, mouth_wide: .1 }, X: {}
+  // Consonants barely part the lips; the open vowels carry the jaw.
+  A: { mouth_press: .9 }, B: { jaw: .05, mouth_wide: .28 }, C: { jaw: .26, mouth_wide: .2 }, D: { jaw: .75, mouth_wide: .1 },
+  E: { jaw: .32, mouth_round: .6 }, F: { jaw: .06, mouth_round: .9 }, G: { jaw: .04, mouth_press: .4, sneer: .15 },
+  H: { jaw: .28, mouth_wide: .08 }, X: {}
 };
 
 // Sizes in metres of the model at rest (1 m tall), as tools/faces.py lays the face out.

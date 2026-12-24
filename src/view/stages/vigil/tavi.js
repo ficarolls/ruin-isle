@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { makeHero } from '../../hero.js';
 import { bodyCapsules, makeDrape } from '../../cloth.js';
+import { taviAct } from './sacrifice.js';
 import { clamp, smoothstep } from '../../../geometry.js';
 import { SACRIFICE } from '../../../levels/vigil/pupil.js';
 
@@ -127,7 +128,24 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
   const under = bodyCapsules(hero.bones, .8), fallWind = new THREE.Vector3();
   // The lantern in his fist is under the cloak too.
   const lanternBall = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: .1 };
-  const capsulesNow = () => { const c = under.update(); lanternBall.a.copy(lantern.position); lanternBall.b.copy(lantern.position).y -= .12; return [...c, lanternBall]; };
+  // So is the broken blade in his hand, hilt and pommel.
+  const blade = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: .05 }, bladeBox = new THREE.Box3();
+  const capsulesNow = () => {
+    const c = under.update();
+    lanternBall.a.copy(lantern.position); lanternBall.b.copy(lantern.position).y -= .12;
+    const out = [...c, lanternBall], sword = hero.sword;
+    if (sword?.visible && sword.geometry) {
+      if (!sword.geometry.boundingBox) sword.geometry.computeBoundingBox();
+      bladeBox.copy(sword.geometry.boundingBox);
+      const size = bladeBox.getSize(new THREE.Vector3()), mid = bladeBox.getCenter(new THREE.Vector3());
+      const k = size.x > size.y ? (size.x > size.z ? 'x' : 'z') : (size.y > size.z ? 'y' : 'z');
+      const a = mid.clone(), b = mid.clone();
+      a[k] = bladeBox.min[k]; b[k] = bladeBox.max[k];
+      blade.a.copy(sword.localToWorld(a)); blade.b.copy(sword.localToWorld(b));
+      out.push(blade);
+    }
+    return out;
+  };
   group.add(cloth.mesh);
 
   // The look the hero view takes from a scene: no red, no sword, a lantern; later the cloak and the fragment.
@@ -162,7 +180,7 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
     update(run, frame, keeper) {
       const p = run.story.pupil;
       group.visible = !!p && run.level === 'vigil';
-      if (!group.visible) { this.lamp.set(0, -999, 0, 0); return; }
+      if (!group.visible) { this.lamp.set(0, -999, 0, 0); kit.shared.uShard.value.w = 0; return; }
       boy.tuning = run.tuning;
       boy.tick = run.tick;
       // His own speed (the rules keep it in metres a second) sets his step cycle: a step that fits his true speed, so his
@@ -174,8 +192,17 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       const t = run.tick - p.since;
       // The fire light is the Keeper's (and in the sacrifice the King's): the boy's view must not change it.
       fireWas.copy(kit.shared.uFire.value);
-      hero.update(boy, at.x, p.y, at.z, frame.dt, frame.real, 1, poseOf(p, t, frame.time));
+      // In the farewell his body acts too (src/view/acting.js): listens, takes the blade, shakes his head.
+      let scenePose = poseOf(p, t, frame.time);
+      const act = taviAct(run, frame.mix ?? 1);
+      if (act || scenePose) { scenePose ??= set(null, 0); scenePose.act = act; }
+      hero.update(boy, at.x, p.y, at.z, frame.dt, frame.real, 1, scenePose);
       kit.shared.uFire.value.copy(fireWas);
+      // The shard in his hand lights the two faces a little, warm, from below (skin only: light.js uShard).
+      if (p.shard && hero.sword?.visible) {
+        const at = hero.sword.getWorldPosition(new THREE.Vector3());
+        kit.shared.uShard.value.set(at.x, at.y, at.z, .55 + .08 * Math.sin(frame.time * 5.3));
+      } else kit.shared.uShard.value.w = 0;
       if (hand) { hand.getWorldPosition(fist); lantern.position.set(fist.x, fist.y - .2, fist.z); lantern.rotation.y = Math.atan2(p.fx, p.fz); }
       // The lantern lights him and the stone round him; it goes down with him into the clouds.
       core.getWorldPosition(light);
@@ -191,6 +218,7 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
         // never a cloth stretched between two men.
         const k = smoothstep(SACRIFICE.given - 50, SACRIFICE.given, st);
         cloth.mesh.visible = st >= SACRIFICE.given - 50;
+        look.mantle = k > .3 ? 'hidden' : 'plain';
         if (cloth.mesh.visible) {
           // Falling: the cloth sits at his chest as he lies back in the air, and blows up past him.
           const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push, SACRIFICE.push + 20, st) : 0;
@@ -204,7 +232,7 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
             cloth.wear(tavi, tavi, 0, 0, capsulesNow(), Math.max(0, frame.dt ?? 1 / 60), fallWind);
           }
         }
-      } else if (cloth.mesh.visible) { cloth.mesh.visible = false; cloth.reset(); }
+      } else if (cloth.mesh.visible) { cloth.mesh.visible = false; cloth.reset(); look.mantle = 'plain'; }
     }
   };
 }
