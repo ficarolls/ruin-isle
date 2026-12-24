@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, greatMoment, record } from '../src/arsenal.js';
 import { damage, distance, enemyImpacts, GLINT, hittable, moveEnemies, position } from '../src/enemies.js';
-import { PARTS, warning } from '../src/colossus.js';
+import { END, PARTS, SLOW_PACE, warning } from '../src/colossus.js';
 import { guardianMoments } from '../src/levels/vigil/script.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, step } from '../src/sim.js';
@@ -20,7 +20,8 @@ import { makeHero } from '../src/view/hero.js';
 import { stone, shared, toon } from '../src/view/light.js';
 import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
-import { guardianLight, makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
+import { CORE_HAND, coreSize, guardianLight, heartbeat, heldJoints, makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
+import { RUBBLE, rubbleKeep, rubbleRestSpot } from '../src/view/guardian-chunks.js';
 import { makeFoes } from '../src/view/foes.js';
 import { makeEffects } from '../src/view/effects.js';
 import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, ground } from '../src/levels/vigil/land.js';
@@ -954,8 +955,7 @@ test('a cracked plate lights, then leaves the index and rests as stone through t
   const cores = view.world.getObjectByName('Guardian exposed stone');
   assert.equal(cores.count, 1);
   // A core follows the actual plate bounds in bone space, including its
-  // orientation. The irregular block is normalized to unit bounds.
-  assert.equal(cores.geometry.type, 'BoxGeometry');
+  // orientation: a column of rock shaped like the limb, normalized to unit bounds.
   const bone = view.bones.LeftLeg, box = new THREE.Box3();
   for (let i = 0; i < geometry.attributes._piece.count; i++) if (geometry.attributes._piece.getX(i) === 20) {
     const p = shell.localToWorld(shell.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, i)));
@@ -966,7 +966,28 @@ test('a cracked plate lights, then leaves the index and rests as stone through t
   coreMatrix.premultiply(bone.matrixWorld.clone().invert());
   const coreBox = cores.geometry.boundingBox.clone().applyMatrix4(coreMatrix);
   assert.ok(coreBox.getCenter(new THREE.Vector3()).distanceTo(box.getCenter(new THREE.Vector3())) < 1e-5);
-  assert.ok(coreBox.getSize(new THREE.Vector3()).distanceTo(box.getSize(new THREE.Vector3()).multiplyScalar(.62)) < 1e-5);
+  const plateSize = box.getSize(new THREE.Vector3()), coreBoxSize = coreBox.getSize(new THREE.Vector3()), scale = bone.getWorldScale(new THREE.Vector3());
+  const wanted = coreSize(plateSize, scale);
+  assert.ok(coreBoxSize.distanceTo(new THREE.Vector3(wanted.x, wanted.y, wanted.z)) < 1e-5);
+  // A hand narrower than the plate on each side (or a third of it at least), nearly as long.
+  for (const axis of ['x', 'z']) {
+    const metres = (plateSize[axis] - coreBoxSize[axis]) * scale[axis];
+    assert.ok(metres >= 2 * CORE_HAND - 1e-6 || coreBoxSize[axis] >= plateSize[axis] * .35 - 1e-6, axis);
+    assert.ok(coreBoxSize[axis] < plateSize[axis], axis + ' narrower than the plate');
+  }
+  assert.ok(Math.abs(coreBoxSize.y - plateSize.y * .9) < 1e-5);
+  // The seams beat like a pulse: two close beats, then rest.
+  const beats = Array.from({ length: 57 }, (_, t) => heartbeat(t));
+  assert.ok(Math.max(...beats) > .9 && Math.min(...beats) < .05);
+  // Nothing left between shin and thigh: floating stones in a chain of light.
+  assert.equal(view.world.getObjectByName('Guardian held stones').visible, false);
+  Object.assign(story.parts.thigh_l, { stage: 'broken', hp: 0, break: { x: 1, y: 2.7, z: 0, tick: run.tick, fx: 0, fz: 1 } });
+  assert.deepEqual(heldJoints(story), [['shin_l', 'thigh_l']]);
+  view.update(enemy, 0, 0, run);
+  assert.equal(view.world.getObjectByName('Guardian held stones').count, 4);
+  assert.equal(view.world.getObjectByName('Guardian chains of light').count, 1);
+  Object.assign(story.parts.thigh_l, { stage: 'whole', hp: 65, break: undefined });
+  view.update(enemy, 0, 0, run);
   assert.equal(cores.material.userData.uniforms.uStrikeAt, view.uniforms.uStrikeAt);
   assert.notEqual(view.uniforms.uFire, shared.uFire);
   assert.equal(view.uniforms.uFire.value.w, 0);
@@ -1055,6 +1076,8 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
     assert.ok(entry.moving);
   }
   const from = shin.map(entry => entry.position.clone());
+  // Broken plates fly well clear of the Keeper: 3.5 m and more.
+  for (const entry of shin) assert.ok(Math.hypot(entry.flight.spot.x - run.hero.x, entry.flight.spot.z - run.hero.z) >= RUBBLE.near + entry.flight.radius - 1e-6);
   run.tick += 15; view.update(enemy, 0, 0, run);
   assert.ok(shin.every((entry, i) => entry.position.distanceTo(from[i]) > .1));
   assert.ok(shin.every((entry, i) => entry.position.z > from[i].z));
@@ -1069,16 +1092,24 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
   assert.ok(face.matrix.equals(view.bones.Head.matrixWorld));
   assert.ok(entries.filter(entry => entry.piece === 'head' && entry.group === 'break').every(entry => entry.flight));
   story.collapse = { at: run.tick, detached: Array.from({ length: 25 }, (_, id) => ({ id, tick: run.tick, final: true, yaw: 0 })) };
-  Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish, stateTick: 225 });
-  view.update(enemy, 0, 225, run);
+  Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish, stateTick: END.fall });
+  view.update(enemy, 0, END.fall, run);
   assert.ok(entries.every(entry => entry.flight));
-  run.tick += 180; view.update(enemy, 0, 225, run);
+  run.tick += 180; view.update(enemy, 0, END.fall, run);
   assert.ok(entries.every(entry => !entry.moving));
-  assert.equal(mesh.geometry.drawRange.count, entries.reduce((sum, entry) => sum + entry.geometry.index.count, 0));
+  const kept = entries.filter(entry => !entry.gone), keeper = story.landing ?? run.hero;
+  assert.equal(mesh.geometry.drawRange.count, kept.reduce((sum, entry) => sum + entry.geometry.index.count, 0));
+  // What went to gravel lay near the Keeper; what stays lies low but for the end's big pieces.
+  for (const entry of entries) {
+    const { rest, height, big, face, keep } = entry.flight;
+    assert.equal(keep, face ? 1 : rubbleKeep(rest, keeper, height, big), entry.node.name);
+    assert.equal(!!entry.gone, keep === 0, entry.node.name);
+    if (!entry.gone && !big) assert.ok(height * keep <= RUBBLE.low + 1e-6, entry.node.name + ' lies low');
+  }
   const front = new THREE.Vector3(0, 0, 1).transformDirection(face.restBone.clone().invert()).transformDirection(face.matrix);
   assert.ok(front.y > .999, 'the calm face looks up from the floor');
   const positions = mesh.geometry.attributes.position;
-  for (const entry of entries) {
+  for (const entry of kept) {
     let bottom = Infinity;
     for (let i = 0; i < entry.geometry.attributes.position.count; i++) bottom = Math.min(bottom, positions.getY(entry.offset + i));
     assert.ok(Math.abs(bottom - .015) < 1e-4, entry.node.name + ' rests on the paving');
@@ -1087,7 +1118,7 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
   for (const [width, height] of [[1280, 720], [390, 844]]) {
     const rig = createCamera();
     rig.place(vigilCamera, ground.height); rig.resize(width, height); rig.reset(run.hero);
-    for (const t of [118, 150, 190]) {
+    for (const t of [END.head + 16, END.head + 40, END.total - 30]) {
       enemy.stateTick = t;
       vigilShot(run, rig, run.hero, 1 / 60, false);
       rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
@@ -1100,22 +1131,40 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
       assert.ok(Math.abs(projected.x) < .1 && Math.abs(projected.y) < .1);
       assert.ok(upper.y > projected.y, 'face is upright in the shot');
     }
-    enemy.stateTick = 225;
+    enemy.stateTick = END.fall;
     vigilShot(run, rig, run.hero, 1 / 60, false);
     assert.ok(rig.shot.at.distanceTo(face.position) > 5, 'returns to the wide collapse shot');
   }
   // Resting pieces give the Keeper and the north stair approach room,
   // including after he steps into a former rubble spot.
-  Object.assign(run.hero, { x: shin[0].position.x, z: shin[0].position.z });
-  view.update(enemy, 0, 225, run);
-  for (const entry of entries) {
-    const { rest, radius } = entry.flight;
-    assert.ok(Math.hypot(rest.x - run.hero.x, rest.z - run.hero.z) >= 1 + radius - 1e-6, entry.node.name);
+  enemy.state = 'move';
+  const stay = shin.find(entry => !entry.gone) ?? kept.find(entry => !entry.flight.big);
+  Object.assign(run.hero, { x: stay.position.x, z: stay.position.z });
+  // He walks into a pile and pushes it aside over a few frames; nothing stays in him.
+  for (let i = 0; i < 40; i++) view.update(enemy, 0, 0, run);
+  for (const entry of kept) {
+    const { rest } = entry.flight, radius = entry.flight.radius * entry.flight.keep;
+    assert.ok(Math.hypot(rest.x - run.hero.x, rest.z - run.hero.z) >= 1 + radius - 1e-3, entry.node.name);
     assert.ok(Math.abs(rest.x) >= 2.7 + radius - 1e-6 || rest.z >= -5 + radius - 1e-6, entry.node.name);
     assert.ok(Math.hypot(rest.x, rest.z) + radius <= 15, entry.node.name);
-    assert.ok(entry.position.distanceTo(rest) < 1e-5);
+    assert.ok(Math.hypot(entry.position.x - rest.x, entry.position.z - rest.z) < 1e-5);
   }
   view.reset(); assert.ok(!mesh.visible);
+});
+
+test('rubble rests clear of the Keeper and off the eye line; near him it goes to gravel, tall stone to a low remnant', () => {
+  const keeper = { x: 4, z: 4, r: RUBBLE.near }, eye = { x: 12, z: 4 };
+  const sight = { a: eye, b: keeper, r: RUBBLE.sight };
+  // A spot on the line between the eye and the Keeper moves off it, and stays 3.5 m from him.
+  const spot = rubbleRestSpot({ x: 9, z: 4 }, .5, keeper, null, null, sight);
+  assert.ok(Math.abs(spot.z - 4) >= .5 + RUBBLE.sight - 1e-6 || spot.x > eye.x);
+  assert.ok(Math.hypot(spot.x - keeper.x, spot.z - keeper.z) >= RUBBLE.near + .5 - 1e-6);
+  assert.deepEqual(rubbleRestSpot({ x: 9, z: 9 }, .5, keeper, null, null, sight), { x: 9, z: 9 });
+  assert.equal(rubbleKeep({ x: 5, z: 5 }, keeper, .3), 0, 'within 2.5 m: gravel');
+  assert.equal(rubbleKeep({ x: 9, z: 9 }, keeper, .3), 1);
+  assert.ok(Math.abs(rubbleKeep({ x: 9, z: 9 }, keeper, 1.2) * 1.2 - RUBBLE.low * .9) < 1e-9, 'a low remnant');
+  assert.equal(rubbleKeep({ x: 9, z: 9 }, keeper, 1.2, true), 1, 'the end and the arm keep their big pieces');
+  assert.ok(RUBBLE.crumbleTime <= .6);
 });
 
 test('the eye keeps the guardian and Keeper in frame in the three screen shapes', () => {
@@ -1232,7 +1281,10 @@ test('the finish leaps with the forged hammer and lands inside the square', () =
 
 test('the guardian finishes in four to five seconds and the same dark slumped pose survives as the ruin', async () => {
   const source = await loadGuardian(), view = makeColossus(source), run = make('colossus'), enemy = foe(run);
-  assert.ok(run.tuning.colossus.finish >= 240 && run.tuning.colossus.finish <= 300);
+  // From the strike to the dust 4-5 s of play (the slow half second included), then the near shot of the head.
+  assert.equal(run.tuning.colossus.finish, END.total);
+  const slow = END.slowUntil - END.strike, played = (END.dust - END.strike - slow) / 60 + slow / 60 / SLOW_PACE;
+  assert.ok(played >= 4 && played <= 5, `${played} s`);
   Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish });
   view.update(enemy, 0, 0, run);
   const head = () => view.bones.Head.getWorldPosition(new THREE.Vector3());

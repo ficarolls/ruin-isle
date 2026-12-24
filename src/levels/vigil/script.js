@@ -28,7 +28,7 @@ function fresh(step) {
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), wakeSpoken: false, kneelAt: null, facing: null, shed: false, armLost: false,
       x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false,
-      parts: colossus.newParts(), limp: false, coreOpen: false, armSide: null, collapse: null },
+      parts: colossus.newParts(), limp: false, limpLeg: null, coreOpen: false, armSide: null, collapse: null },
     lossAt: null, wakeAt: null, stance: null,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
@@ -242,7 +242,7 @@ function guardianFight(run, events) {
     pose(enemy, 'move', 0);
     enemy.avoidUntil = run.tick + 61;
     events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy), caught: true });
-  } else if (enemy.state !== 'downed' && run.story.life <= 0) caughtGuardian(run, enemy, events);
+  } else if (enemy.state !== 'downed' && enemy.state !== 'rising' && run.story.life <= 0) caughtGuardian(run, enemy, events);
 }
 
 // The duel reports its special moments as events. Several can happen on one tick;

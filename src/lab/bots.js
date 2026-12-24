@@ -9,7 +9,7 @@ import { directions, REACTION } from './dodge.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
-const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel', 'stuck', 'stagger', 'downed'];
+const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel', 'stuck', 'stagger', 'downed', 'rising'];
 
 export function newMemory(seed = 1) {
   return { random: seed >>> 0, calls: 0, noticed: {}, misses: 0, inGap: false, look: 0 };

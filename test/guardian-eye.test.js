@@ -69,7 +69,8 @@ test('guardian eye holds the Keeper over five bots and seeds in all three screen
           const rig = eyes[j], result = summary[j];
           vigilShot(run, rig, h, DT, false);
           rig.update(run, h.x, h.y, h.z, DT, false);
-          const cover = hidden(rig.camera.position, h, giant);
+          // The Keeper as drawn: in the finish the picture flies him to the brow while the rules hold him.
+          const cover = hidden(rig.camera.position, heroPose(run, h) ?? h, giant);
           result.n++;
           const gap = Math.hypot(h.x - giant.x, h.z - giant.z);
           if (!rig.shot.on && !rig.coverSwing && !['wake', 'finish', 'caught', 'dead'].includes(giant.state)) {

@@ -56,6 +56,18 @@ for (int t = 0; t < 3; t++) {
   lamp += vec3(1.5, .7, .26) * uFires * (t == 1 ? uDoorLight : 1.) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
 }
 outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`;
+// On the awake guardian warm light is capped as skin's is (lane faces, SKIN_LIGHT): the Keeper's fire and the bowls
+// warm the stone but never wash it cream.
+const GIANT_LAMP = LAMP.replace('outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;', /* glsl */`
+if (uKeeperFire.w > 0.) {
+  vec3 toFire = uKeeperFire.xyz - vAt; float d = length(toFire), falloff = max(0., 1. - d / 7.);
+  float wrap = clamp((dot(n, toFire / max(d, .001)) + .35) / 1.35, 0., 1.);
+  float fire = falloff * falloff * wrap * uKeeperFire.w;
+  lamp += vec3(1.45, .92, .62) * (.42 * fire / (.42 + fire));
+}
+lamp *= .7 / (.7 + max(max(lamp.r, lamp.g), lamp.b));
+lamp = mix(lamp, vec3(dot(lamp, vec3(.3, .4, .3))), .3);
+outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`);
 // Where a blow from the ground is coming the stone cracks and the cracks glow (four at a time, set by the fights).
 const CRACKS = /* glsl */`
 for (int i = 0; i < 4; i++) {
@@ -293,7 +305,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     statueStone.normalScale.copy(sculpted.normalScale);
   }
   const guardianSkin = (uniforms, shading) => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
-    head: LIT.head + shading.head, vertex: shading.vertex, after: LAMP, albedo: STATUE + shading.albedo, uniforms: { ...lamps, ...uniforms } });
+    head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertex: shading.vertex, after: GIANT_LAMP, albedo: STATUE + shading.albedo,
+    uniforms: { ...lamps, uKeeperFire: kit.shared.uFire, ...uniforms } });
   const wakeCracks = { value: 0 };
   const wakeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-waking-sculpt', ...LIT,
     head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks;\n',

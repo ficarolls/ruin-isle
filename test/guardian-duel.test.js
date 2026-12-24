@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, commit, PARTS } from '../src/colossus.js';
+import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { playFight } from '../src/lab/fights.js';
@@ -142,9 +142,43 @@ test('plates crack and break where struck, both shins bring the guardian down an
   e.stateTick = e.stateTicks - 1; LEVELS.vigil.update(run, []);
   assert.equal(e.state, 'downed');
   e.stateTick = e.stateTicks; events.length = 0; LEVELS.vigil.update(run, events);
+  assert.equal(e.state, 'rising');
+  assert.equal(e.stateTicks, RISING);
+  assert.ok(story.limp && events.some(ev => ev.type === 'rise' && ev.leg === 'r'));
+  assert.equal(story.limpLeg, 'r', 'the shin that broke last');
+  e.stateTick = e.stateTicks; LEVELS.vigil.update(run, []);
   assert.equal(e.state, 'move');
-  assert.ok(story.limp && events.some(ev => ev.type === 'rise'));
   assert.ok(run.tuning.colossus.speed < spec.speed && run.tuning.colossus.fist.tell > spec.fist.tell);
+});
+
+test('after the knee crash he rises for a second, neither walking nor striking but hittable, then limps', () => {
+  const { run, e } = duel(), spec = run.tuning.colossus, story = run.story.guardian;
+  assert.equal(spec.downed, 240);
+  assert.equal(LIMP_SPEED, .7);
+  assert.equal(LIMP_WINDUP, 1.15);
+  place(run, 4.2, 0);
+  for (const name of ['shin_r', 'shin_l']) Object.assign(story.parts[name], { hp: 0, stage: 'broken', break: { tick: name === 'shin_l' ? 5 : 3 } });
+  let events = step(run);
+  assert.equal(e.state, 'downed');
+  assert.equal(story.limpLeg, 'l');
+  let rose = -1;
+  for (let i = 0; i < spec.downed + 40 && rose < 0; i++) if (step(run).some(ev => ev.type === 'rise')) rose = run.tick;
+  assert.ok(rose > 0 && e.state === 'rising', `${rose} ${e.state}`);
+  const from = { x: e.x, z: e.z };
+  for (let i = 1; i < RISING; i++) {
+    events = step(run, i === 20 ? { strike: true } : {});
+    assert.equal(e.state, 'rising', `tick ${i}`);
+    assert.ok(!events.some(ev => ev.type === 'tell' && ev.id === e.id), 'no blow starts');
+    assert.equal(e.x, from.x); assert.equal(e.z, from.z);
+  }
+  const hp = e.hp, hit = { type: 'hit', id: e.id, move: 'slash', x: 4, y: 1.1, z: 0 };
+  assert.ok(damage(run, e, 10, [hit]) > 0 && e.hp < hp, 'hittable while rising');
+  for (let i = 0; i < 3; i++) step(run);
+  assert.equal(e.state === 'rising', false);
+  assert.ok(Math.abs(run.tuning.colossus.speed - spec.speed * LIMP_SPEED) < 1e-9);
+  assert.ok(Math.abs(run.tuning.colossus.rageSpeed - spec.rageSpeed * LIMP_SPEED) < 1e-9);
+  assert.equal(run.tuning.colossus.fist.tell, Math.round(spec.fist.tell * LIMP_WINDUP));
+  assert.deepEqual(run.tuning.colossus.stamp.times, spec.stamp.times.map(t => Math.round(t * LIMP_WINDUP)));
 });
 
 test('breaking a forearm weakens a fist and a broken shoulder drops the arm', () => {
@@ -166,7 +200,7 @@ test('breaking a forearm weakens a fist and a broken shoulder drops the arm', ()
 });
 
 test('the finish from every fighting state sheds the whole body top to bottom and opens the way to the King', () => {
-  for (const state of ['wake', 'move', 'tell', 'strike', 'tired', 'stuck', 'stagger', 'flinch', 'downed', 'caught']) {
+  for (const state of ['wake', 'move', 'tell', 'strike', 'tired', 'stuck', 'stagger', 'flinch', 'downed', 'rising', 'caught']) {
     const { run, e } = duel(), story = run.story.guardian;
     Object.assign(e, { state, hp: 1 });
     LEVELS.vigil.update(run, []);
@@ -186,6 +220,42 @@ test('the finish from every fighting state sheds the whole body top to bottom an
     for (const type of ['coreStrike', 'goldCracks', 'dustWave', 'felled']) assert.ok(seen.some(e => e.type === type), type);
     assert.ok(seen.some(e => e.type === 'say' && e.line === 'rest'));
   }
+});
+
+test('the end keeps its beats: strike and slow time, stillness, gold, the look down, the fall top-down, dust, the head', () => {
+  const { run, e } = duel(), story = run.story.guardian;
+  Object.assign(e, { hp: 1 });
+  LEVELS.vigil.update(run, []);
+  LEVELS.vigil.update(run, [{ type: 'hit', id: e.id }]);
+  assert.equal(e.state, 'finish');
+  assert.equal(e.stateTicks, END.total);
+  const at = {}, paces = [];
+  for (let i = 1; i <= e.stateTicks && run.stepName === 'colossus'; i++) {
+    e.stateTick = i; run.tick++;
+    const events = []; LEVELS.vigil.update(run, events);
+    paces[i] = run.pace;
+    for (const ev of events) (at[ev.type] ??= []).push(i);
+  }
+  assert.deepEqual(at.coreStrike, [END.strike]);
+  assert.deepEqual(at.goldCracks, [END.gold]);
+  assert.deepEqual(at.lookDown, [END.look]);
+  assert.deepEqual(at.dustWave, [END.dust]);
+  assert.equal(at.pieceFall[0], END.fall);
+  assert.equal(at.pieceFall.at(-1), END.fallUntil);
+  assert.ok(at.felled[0] >= END.total);
+  for (let i = END.strike; i < END.slowUntil; i++) assert.equal(paces[i], SLOW_PACE, `tick ${i}`);
+  assert.ok(paces.slice(END.slowUntil).every(pace => pace === 1));
+  assert.equal(run.pace, 1);
+  // Top-down: the head and shoulders first, the feet last; the mound falls behind him, away from the Keeper's landing.
+  const order = story.collapse.detached.map(p => p.id);
+  assert.ok(order.indexOf(0) < order.indexOf(21) && order.indexOf(1) < order.indexOf(19));
+  for (const p of story.collapse.detached) assert.ok(p.fx * e.fx + p.fz * e.fz < 0, `piece ${p.id} falls back`);
+  // Beats in order and the play from strike to dust within 4-5 s, the head shot after it.
+  const beats = [END.strike, END.slowUntil, END.gold, END.look, END.out, END.fall, END.fallUntil, END.dust, END.head, END.total];
+  assert.ok(beats.every((t, i) => !i || t > beats[i - 1]));
+  assert.equal(END.gold - END.slowUntil, 36, 'stillness .6 s');
+  assert.equal(END.look - END.gold, 72, 'gold cracks 1.2 s');
+  assert.equal(END.fallUntil - END.fall, 90, 'the fall 1.5 s');
 });
 
 test('the stamp is three continuous annuli with a jump clearance', () => {

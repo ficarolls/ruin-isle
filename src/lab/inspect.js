@@ -27,7 +27,7 @@ const light = {
 const guardian = { wake: ['move', 'tell', 'kneel'], move: ['tell', 'flinch', 'kneel', 'caught', 'stagger'], tell: ['strike', 'flinch', 'kneel', 'caught', 'stagger'],
   strike: ['tired', 'stuck', 'flinch', 'kneel', 'caught', 'stagger'], tired: ['move', 'tell', 'flinch', 'kneel', 'caught', 'stagger'],
   stuck: ['move', 'tell', 'flinch', 'kneel', 'caught', 'stagger'], stagger: ['move', 'tell', 'flinch', 'kneel', 'caught'], caught: ['move', 'kneel'], flinch: ['move', 'tell', 'kneel', 'finish', 'caught', 'stagger'],
-  kneel: ['finish'], downed: ['move', 'kneel', 'caught'], finish: ['dead'], dead: [] };
+  kneel: ['finish'], downed: ['rising', 'kneel', 'caught'], rising: ['move', 'kneel', 'finish'], finish: ['dead'], dead: [] };
 for (const name of ['move', 'tell', 'strike', 'tired', 'stuck', 'stagger', 'flinch', 'caught']) guardian[name].push('downed');
 const states = {
   blob: { ...light, sleep: ['move', 'tell', 'flinch', 'dead'] },
@@ -492,7 +492,7 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'downed', 'dying', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'downed', 'rising', 'dying', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }

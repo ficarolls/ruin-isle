@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
+import { END } from '../../../colossus.js';
 import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
 import { LANTERN } from './bridge.js';
 
@@ -17,7 +18,9 @@ const RAD = Math.PI / 180;
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null, aim: null };
 const caughtPose = {}, guardianCaughtPose = {}, finishShotPose = {};
-const headShot = t => smoothstep(105, 118, t) * (1 - smoothstep(190, 208, t));
+// The near shot of the calm head comes last, after the dust, and holds to the end of the finish.
+const headShot = t => smoothstep(END.head, END.head + 14, t) * (1 - smoothstep(END.total - 14, END.total, t));
+const behind = new THREE.Vector3();
 // A conservative sphere around the kneeling and bowing stone rig, including the mantle.
 const finishBounds = new THREE.Sphere(new THREE.Vector3(GUARDIAN.x, GUARDIAN.y + 4.5, GUARDIAN.z), 8.2);
 const fightFoe = run => run.enemies.find(e => e.type === (run.stepName === 'colossus' ? 'colossus' : 'shadow')) ?? null;
@@ -469,13 +472,23 @@ export function vigilShot(run, rig, hero, real, calm) {
       shot.lens = (portrait ? 61 : 42) + (portrait ? 24 : 12) * (1 - smoothstep(30, 48, t)) + pull;
       want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(62, 92, t));
       if (run.story.guardian.collapse) {
-        const reveal = smoothstep(90, 145, t);
-        shot.at.y += reveal * 4;
-        shot.at.x += (shot.at.x - foe.x) * reveal * .45;
-        shot.at.z += (shot.at.z - foe.z) * reveal * .45;
-        shot.to.lerp(scratch.set(foe.x, 2.1, foe.z), reveal);
-        shot.lens += reveal * 12;
-        want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(240, 270, t));
+        // After the stillness the eye stands beyond the Keeper on his landing: he in front, the giant and his mound behind.
+        const reveal = smoothstep(END.slowUntil + 6, END.gold + 18, t), landing = run.story.guardian.landing ?? pose;
+        const dx = landing.x - foe.x, dz = landing.z - foe.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+        const back = portrait ? 9.5 : 8, lift = portrait ? 4.4 : 3.6;
+        let best = null;
+        for (const sign of [1, -1]) {
+          behind.set(landing.x + ux * back - uz * sign * 3.4, 0, landing.z + uz * back + ux * sign * 3.4);
+          const r = Math.hypot(behind.x - SQUARE.x, behind.z - SQUARE.z), room = SQUARE.r - 1.2;
+          if (r > room) { behind.x = SQUARE.x + (behind.x - SQUARE.x) * room / r; behind.z = SQUARE.z + (behind.z - SQUARE.z) * room / r; }
+          behind.y = land.height(behind.x, behind.z) + lift + Math.max(0, r - room) * .5;
+          if (!best || !cover(run, behind)) best = behind.clone();
+          if (!cover(run, behind)) break;
+        }
+        shot.at.lerp(best, reveal);
+        shot.to.lerp(scratch.set(landing.x * .35 + foe.x * .65, 2.6, landing.z * .35 + foe.z * .65), reveal);
+        shot.lens += reveal * 10;
+        want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(END.total - 24, END.total, t));
         const close = headShot(t), head = fallenHead(run);
         if (head && close > 0) {
           // The calm face fills the shot from above as the chunk settles.

@@ -786,7 +786,7 @@ function moveContact(run, firstActive, events) {
     if (arsenal.BIG_FOES.has(e.type)) hit.bite = move.freeze + Math.min(4, struck++);
     else run.freeze = Math.max(run.freeze, move.freeze + Math.min(4, struck++));
     if (light) {
-      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel', 'downed'].includes(e.state)) {
+      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel', 'downed', 'rising'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
         release(run, e);
         Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null, airy: false });

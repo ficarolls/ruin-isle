@@ -53,10 +53,13 @@ void main() {
   else if (vKind < 3.5) { float d = length(vP); a = smoothstep(1., 0., d) * .35 + smoothstep(.16, .0, abs(vP.x) * (1. + 3. * abs(vP.y))) * smoothstep(1., .2, abs(vP.y)) + smoothstep(.16, .0, abs(vP.y) * (1. + 3. * abs(vP.x))) * smoothstep(1., .2, abs(vP.x)); gl_FragColor = vec4(c * a * 1.6, a * .2) * vPaint.a; }
   else if (vKind < 4.5) { a = step(abs(vP.x + vP.y * .28) + .45 * abs(vP.y), .83) * step(vP.y, .76); gl_FragColor = vec4(c * (.65 + .55 * step(vP.x, vP.y)), 1.) * a * vPaint.a; }
   else {
+    // Stone dust as a soft lit volume: a billow, thick in its middle, lit from above on the moon's side.
     float grain = .65 * vnoise(vP * 3.4 + 4.) + .35 * vnoise(vP * 9.0);
-    float d = length(vP) + (grain - .5) * .25;
-    a = smoothstep(1., .12, d) * (.30 + .65 * grain);
-    c *= .62 + .55 * grain + .12 * vP.y;
+    float d = length(vP) + (grain - .5) * .25, body = clamp(1. - d * d, 0., 1.);
+    vec3 bulge = normalize(vec3(vP * .85 + (grain - .5) * .5, sqrt(body) + .2));
+    float light = .5 + .6 * max(dot(bulge, vec3(-.42, .72, .55)), 0.);
+    a = smoothstep(1., .1, d) * (.32 + .6 * grain) * (.5 + .5 * body);
+    c *= light * (.78 + .32 * grain);
     gl_FragColor = vec4(c * a, a) * vPaint.a;
   }
 }`

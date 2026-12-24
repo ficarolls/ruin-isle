@@ -13,6 +13,8 @@ const direction = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 const face = (e, angle) => Object.assign(e, { fx: Math.sin(angle), fz: Math.cos(angle) });
 const pose = (e, state, stateTicks) => Object.assign(e, { state, stateTick: 0, stateTicks });
 const event = (e, type, extra = {}) => ({ type, id: e.id, enemyType: e.type, ...point(e), ...extra });
+// After the knee crash he rises (RISING ticks: no travel, no blow) and limps: slower, with longer wind-ups.
+export const RISING = 60, LIMP_SPEED = .7, LIMP_WINDUP = 1.15;
 export const newColossus = () => ({ move: 'fist', next: null, last: null, picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
 
 // Centres and radii of the rigid plates in the guardian's body frame, in metres.
@@ -46,7 +48,7 @@ function partAt(e, name) {
   const part = PARTS[name];
   let [side, y, front] = part.at;
   if (e.state === 'stuck' && name.startsWith('forearm')) [side, y, front] = [Math.sign(side) * 1.4, .7, 2.7];
-  if (['downed', 'kneel', 'finish'].includes(e.state)) {
+  if (['downed', 'kneel', 'finish'].includes(e.state) || e.state === 'rising' && e.stateTick < RISING / 2) {
     if (name.startsWith('forearm')) [side, y, front] = [Math.sign(side) * 1.4, .7, 2.7];
     else if (name === 'head') [y, front] = [2.2, 2.5];
     else if (y > 4) [y, front] = [1.65 + (y - 5.8) * .25, front + 1.6];
@@ -429,7 +431,7 @@ export function blocks(run, e, hurt, events) {
     events.push(event(e, 'blockLand', { blockId: p.id, markId: mark.id, x: mark.x, y: mark.y, z: mark.z }));
   }
   run.projectiles = run.projectiles.filter(p => !removed.has(p.id));
-  if (arrived.length && !['kneel', 'downed', 'finish', 'caught', 'dead'].includes(e.state)) {
+  if (arrived.length && !['kneel', 'downed', 'rising', 'finish', 'caught', 'dead'].includes(e.state)) {
     release(run, e);
     cancelBlocks(run, e, events, true);
     pose(e, 'stagger', run.tuning.colossus.stagger);
@@ -480,30 +482,38 @@ export function remember(run, e) {
   Object.assign(run.story.guardian, { x: e.x, z: e.z, facing: { fx: e.fx, fz: e.fz } });
 }
 
+// The end's beats, in ticks of the finish: the strike (time slows, SLOW_PACE), stillness, gold cracks run over him,
+// he looks down at the Keeper, the violet goes out from the feet up, he falls apart top-down, dust, the near shot of the head.
+export const END = { strike: 60, slowUntil: 72, gold: 108, look: 180, out: 192, fall: 228, fallUntil: 318, dust: 324, head: 334, total: 414 };
+export const SLOW_PACE = .4;
 // Light travels first; small stones drop before the weight-bearing hips and feet.
-const FALL = [[105, [0, 5, 6]], [126, [4, 7, 10, 8, 11, 9, 12]], [151, [1, 2]],
-  [174, [13, 14, 15, 16, 17, 18]], [190, [19, 22, 20, 23]], [207, [3, 21, 24]]];
+const FALL = [[0, [0, 5, 6]], [19, [4, 7, 10, 8, 11, 9, 12]], [41, [1, 2]],
+  [61, [13, 14, 15, 16, 17, 18]], [75, [19, 22, 20, 23]], [90, [3, 21, 24]]].map(([t, pieces]) => [END.fall + t, pieces]);
 const piecePart = Object.fromEntries(Object.entries(PARTS).flatMap(([name, part]) => part.pieces.map(id => [id, name])));
 const endPoints = { 2: [0, 2.1, .6], 3: [0, 1.45, -.2], 7: [1.6, 2.4, .8], 9: [1.4, .7, 2.9],
   10: [-1.6, 2.4, .8], 12: [-1.4, .7, 2.9], 21: [1, .35, .3], 24: [-1, .35, .3] };
 export function collapse(run, e, events) {
   const story = run.story.guardian, scene = story.collapse;
   if (!scene) return;
-  if (e.stateTick === 60) {
+  run.pace = e.stateTick >= END.strike && e.stateTick < END.slowUntil ? SLOW_PACE : 1;
+  if (e.stateTick === END.strike) {
     if (!story.coreOpen) {
       scene.coreRemoved = { id: 1, ...partAt(e, 'chest'), tick: run.tick, yaw: Math.atan2(e.fx, e.fz), fx: -e.fx, fz: -e.fz };
       story.coreOpen = true;
     }
     events.push(event(e, 'coreStrike'));
   }
-  if (e.stateTick === 90) events.push(event(e, 'goldCracks'));
+  if (e.stateTick === END.gold) events.push(event(e, 'goldCracks'));
+  if (e.stateTick === END.look) events.push(event(e, 'lookDown'));
   for (const [tick, pieces] of FALL) if (e.stateTick >= tick) for (const id of pieces) {
     if (scene.detached.some(p => p.id === id)) continue;
     const at = piecePart[id] ? partAt(e, piecePart[id]) : bodyPoint(e, ...endPoints[id]);
-    scene.detached.push({ id, ...at, tick: scene.at + tick, yaw: Math.atan2(e.fx, e.fz), final: true });
+    // The mound falls behind him, away from the Keeper in front, each piece a little to its own side.
+    const a = Math.atan2(-e.fx, -e.fz) + ((id * .618) % 1 - .5) * 1.7;
+    scene.detached.push({ id, ...at, tick: scene.at + tick, yaw: Math.atan2(e.fx, e.fz), fx: Math.sin(a), fz: Math.cos(a), final: true });
     events.push(event(e, 'pieceFall', { piece: id }));
   }
-  if (e.stateTick === 213) events.push(event(e, 'dustWave'));
+  if (e.stateTick === END.dust) events.push(event(e, 'dustWave'));
 }
 
 export function phases(run, e, events) {
@@ -511,6 +521,8 @@ export function phases(run, e, events) {
   const parts = story.parts ??= newParts();
   if (!story.limp && parts.shin_l.stage === 'broken' && parts.shin_r.stage === 'broken' && e.state !== 'caught' && e.state !== 'wake') {
     story.limp = true;
+    // He drags the leg whose shin broke last.
+    story.limpLeg = (parts.shin_l.break?.tick ?? 0) > (parts.shin_r.break?.tick ?? 0) ? 'l' : 'r';
     release(run, e);
     cancelBlocks(run, e, events);
     Object.assign(e, { next: null, request: null, from: null, to: null });
@@ -520,16 +532,20 @@ export function phases(run, e, events) {
   }
   if (e.state === 'downed' && e.stateTick >= e.stateTicks) {
     // The motion lane reads ordinary speed and tell settings. Change this run's copy.
-    const spec = run.tuning.colossus, slow = { ...spec, speed: spec.speed * .8, rageSpeed: spec.rageSpeed * .8 };
+    const spec = run.tuning.colossus, slow = { ...spec, speed: spec.speed * LIMP_SPEED, rageSpeed: spec.rageSpeed * LIMP_SPEED };
     for (const name of MOVES) {
       const move = spec[name];
-      slow[name] = { ...move, ...(move.times ? { times: move.times.map(t => Math.round(t * 1.15)) } : { tell: Math.round(move.tell * 1.15) }) };
+      slow[name] = { ...move, ...(move.times ? { times: move.times.map(t => Math.round(t * LIMP_WINDUP)) } : { tell: Math.round(move.tell * LIMP_WINDUP) }) };
     }
     run.tuning = { ...run.tuning, colossus: slow };
+    // He pushes up on both fists and stands crooked: hittable, but he neither walks nor strikes yet.
+    pose(e, 'rising', RISING);
+    events.push(event(e, 'rise', { limp: true, leg: story.limpLeg }));
+  }
+  if (e.state === 'rising' && e.stateTick >= e.stateTicks) {
     pose(e, 'move', 0);
     e.spearAimY = 5.8;
     e.avoidUntil = run.tick + 12;
-    events.push(event(e, 'rise', { limp: true }));
   }
   if (!story.shed && e.hp <= e.maxHp * .6) {
     story.shed = true;
