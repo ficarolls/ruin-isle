@@ -130,16 +130,19 @@ test('the vigil\'s models stay light: bytes and triangles', () => {
     for (const mesh of json.meshes) for (const p of mesh.primitives) triangles += json.accessors[p.indices].count / 3;
     return { bytes: statSync(new URL(`../public/${name}.glb`, import.meta.url)).size, triangles, json };
   };
-  const place = glb('vigil'), statue = glb('guardian');
+  const place = glb('vigil'), statue = glb('guardian'), body = glb('guardian-body');
+  assert.ok(!statue.json.images?.length && !statue.json.textures?.length, 'guardian maps ship apart');
   assert.ok(place.bytes < 3.2e6, `vigil.glb is ${place.bytes} bytes`);
   assert.ok(statue.bytes < 1.7e6, `guardian.glb is ${statue.bytes} bytes`);
   assert.ok(place.triangles < 130000, `vigil.glb has ${place.triangles} triangles`);
-  // The guardian: a rigged body with its kneel, a near and a far still copy, and where its bowl sits.
-  const names = statue.json.nodes.map(n => n.name);
+  // The guardian: a near and a far still copy and where its bowl sits in guardian.glb (the first picture); the rigged
+  // body with its kneel and every clip in guardian-body.glb, which comes behind the first picture.
+  const names = statue.json.nodes.map(n => n.name), bodyNames = body.json.nodes.map(n => n.name);
   for (const name of ['statue_near', 'statue_far', 'bowl']) assert.ok(names.includes(name), `guardian.glb has ${name}`);
-  assert.ok(statue.json.skins?.length >= 1 && statue.json.animations?.some(a => a.name === 'Kneel'));
-  for (const name of ['guardian_body', 'guardian_legs', 'guardian_rig']) assert.ok(names.includes(name), `guardian.glb has ${name}`);
-  assert.ok(statue.triangles < 45000, `guardian.glb has ${statue.triangles} triangles`);
+  assert.ok(!names.includes('guardian_rig') && !statue.json.animations, 'the moving guardian is not in the first picture');
+  assert.ok(body.json.skins?.length >= 1 && body.json.animations?.some(a => a.name === 'Kneel'));
+  for (const name of ['guardian_body', 'guardian_rig']) assert.ok(bodyNames.includes(name), `guardian-body.glb has ${name}`);
+  assert.ok(statue.triangles + body.triangles < 45000, `the guardian has ${statue.triangles + body.triangles} triangles`);
   // What the prologue loads besides the hero and the kit: within the 6.5 MB of every model it fetches.
   const files = [...[vigilHero, 'kit', ...vigilFiles].map(name => `${name}.glb`), ...vigilPictures];
   const total = files.reduce((sum, name) => sum + statSync(new URL(`../public/${name}`, import.meta.url)).size, 0);

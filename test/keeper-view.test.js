@@ -40,6 +40,7 @@ test('the stage of the vigil gives the Keeper his own size: 2.2 m, a third talle
 
 test('the weapon in hand is the one of the blow record, the sword otherwise', () => {
   for (const name of Object.keys(BLOW_CLIPS)) {
+    assert.ok(table.blows[BLOW_CLIPS[name]], `${name}: the model has its own clip ${BLOW_CLIPS[name]}`);
     const move = record(run, name);
     assert.equal(weaponOf({ state: 'strike', move }), move.weapon, name);
     assert.ok(move.weapon === 'dawn' || WEAPON_NODES[move.weapon], `${name}: ${move.weapon} has a model`);

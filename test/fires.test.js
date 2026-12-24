@@ -42,7 +42,14 @@ test('the Dawn fills about once a wave: two to four times on the square, at most
     const run = createRun({ level: 'vigil', seed }), memory = newMemory(seed), bot = travel(name);
     let square = 0, guardian = 0;
     for (let i = 0; i < 60 * 400 && !['king', 'fall'].includes(run.stepName); i++) {
-      for (const e of step(run, bot(run, memory))) if (e.type === 'dawnReady') run.stepName === 'colossus' ? guardian++ : square++;
+      const full = run.story.charge >= 1;
+      const events = step(run, bot(run, memory));
+      for (const e of events) if (e.type === 'dawnReady') {
+        // The last wave repeats the ready cue even when the bar was already full.
+        if (full) assert.ok(events.some(e => e.type === 'horde' && e.index === 3), 'only the last wave repeats a full-bar cue');
+        else if (run.stepName === 'colossus') guardian++;
+        else square++;
+      }
     }
     assert.ok(square >= (name === 'masher' ? 1 : 2) && square <= 4, `${name} seed ${seed}: ${square} on the square`);
     assert.ok(guardian <= 2, `${name} seed ${seed}: ${guardian} against the guardian`);

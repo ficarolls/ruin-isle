@@ -15,10 +15,12 @@ function hash(text, from = INITIAL) {
 const fingerprint = (run, trail) => hash(JSON.stringify(run), trail).toString(16).padStart(8, '0');
 const number = n => Object.is(n, -0) ? '-0' : String(n);
 
-// Letters in a fixed order: s strike, d dash, j jump, r run, p power. A recording without p is as it always was.
-function pack({ x = 0, z = 0, strike, dash, jump, run, power }) {
+// Letters in a fixed order: s strike, d dash, j jump, r run, p power, h the strike button still down; with h, where the
+// eye looks (`ax`, `az`), for the throw's aim. A recording without p or h is as it always was.
+function pack({ x = 0, z = 0, strike, dash, jump, run, power, hold, ax, az }) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('Recording needs finite movement numbers');
-  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}${power ? 'p' : ''}`;
+  const look = Number.isFinite(ax) && Number.isFinite(az) ? `,${number(ax)},${number(az)}` : '';
+  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}${power ? 'p' : ''}${hold ? 'h' : ''}${look}`;
 }
 
 const piece = (run, calls, time, trail) => ({ start: copy(run), runs: [], calls, time, trail });
@@ -72,7 +74,8 @@ export function createRecorder(start, { rolling = false, engine = 'node' } = {})
   return {
     sync() {
       // Pausing in main.js replaces the buffer outside step(). Keep that change in the recording.
-      if (run.buffer !== buffer && (buffer.strike || buffer.dash || buffer.jump || buffer.power)) add(run, '!', []);
+      // Any press or its time that the new buffer forgot is a drop the replay must make too.
+      if (run.buffer !== buffer && JSON.stringify(buffer) !== JSON.stringify(run.buffer)) add(run, '!', []);
       else buffer = run.buffer;
     },
     order: (next, order, events) => add(next, pack(order), events),
@@ -85,7 +88,7 @@ export function createRecorder(start, { rolling = false, engine = 'node' } = {})
 }
 
 const decimal = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
-const orderPattern = new RegExp(`^(?:([1-9]\\d*)\\*)?(${decimal}),(${decimal}),(s?d?j?r?p?)$`);
+const orderPattern = new RegExp(`^(?:([1-9]\\d*)\\*)?(${decimal}),(${decimal}),(s?d?j?r?p?h?)(?:,(${decimal}),(${decimal}))?$`);
 const choicePattern = /^#([0-2])$/;
 const validHash = value => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value);
 
@@ -97,13 +100,14 @@ function unpack(orders, calls) {
     if (card) return { choice: +card[1], token };
     const match = token.match(orderPattern);
     if (!match) throw new Error(`Malformed recording order ${token}`);
-    const [, countText = '1', x, z, press] = match, count = +countText;
+    const [, countText = '1', x, z, press, ax, az] = match, count = +countText;
     if (!Number.isSafeInteger(count) || count > left || !Number.isFinite(+x) || !Number.isFinite(+z)) {
       throw new Error(`Malformed recording order ${token}`);
     }
     left -= count;
     return { count, token: token.replace(/^[1-9]\d*\*/, ''), order: { x: +x, z: +z,
-      strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r'), ...(press.includes('p') ? { power: true } : {}) } };
+      strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r'), ...(press.includes('p') ? { power: true } : {}), ...(press.includes('h') ? { hold: true } : {}),
+      ...(ax !== undefined ? { ax: +ax, az: +az } : {}) } };
   });
   if (left) throw new Error('Recording call count does not match its orders');
   return actions;

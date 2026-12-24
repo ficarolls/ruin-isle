@@ -78,7 +78,7 @@ export function followPupil(run, events) {
   // Where he stood last tick: the picture moves him between the two.
   if (p) { p.px = p.x; p.pz = p.z; }
   if (!p || step === 'fall') { if (p && step === 'fall') sacrifice.tick(run); return; }
-  const cheer = events.some(e => e.type === 'waveClear' || e.type === 'felled'), duck = events.some(e => e.type === 'flare' || e.type === 'roar' || e.type === 'catch');
+  const cheer = events.some(e => e.type === 'waveClear' || e.type === 'felled'), duck = events.some(e => e.type === 'flare' || e.type === 'roar' || e.type === 'catch' || e.type === 'caught');
   if (step === 'bridge' && run.stepTick > run.tuning.vigil.first.at + 60 && !run.enemies.some(e => e.hp > 0)) {
     // The first shades are gone: he runs ahead toward the square, turns and waves the Keeper on.
     const tx = hero.x * .5, tz = Math.max(SQUARE_EDGE, hero.z - 8);

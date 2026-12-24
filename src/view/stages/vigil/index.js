@@ -13,14 +13,18 @@ import { LANTERN, kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
 import { makeStorm } from './storm.js';
 import { camera, heroPose, vigilShot } from './camera.js';
-import { easePillars, layStatues, makeFightCracks, makeRuin } from './state.js';
-import { guardianLight } from '../../colossus.js';
+import { closeStatues, easePillars, layStatues, makeFightCracks, makeRuin } from './state.js';
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
 import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
+import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
+// The moving guardian (rig, body and clips) loads behind the first picture, while the Keeper crosses the bridge.
+export const later = ['guardian-body'];
+/** Whether a run must wait for the later files before its first picture: every step from the guardian on. */
+export const waitsFor = run => run.stepName !== 'bridge' && run.stepName !== 'horde';
 // Pictures the stage loads beside its models (the guardians' baked maps).
 export const pictures = ['guardian-normal.jpg', 'guardian-occlusion.jpg'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
@@ -225,6 +229,16 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const bayRail = new THREE.Mesh(railShape, floor);
   bayRail.receiveShadow = true;
   group.add(bayRail);
+  // The larger waking statue overhangs the original bay's narrow slab. Keep a visible
+  // stone apron under the whole folded silhouette, level with the square.
+  const ledgeShape = new THREE.BoxGeometry(7.6, 1.65, 8.4);
+  ledgeShape.setAttribute('color', new THREE.Float32BufferAttribute(
+    Array.from({ length: ledgeShape.attributes.position.count }, () => [1, .22, 0, 1]).flat(), 4));
+  const ledge = new THREE.Mesh(ledgeShape, rock);
+  ledge.name = 'Guardian bay plinth';
+  ledge.position.set(GUARDIAN.x + .25, -.85, GUARDIAN.z);
+  ledge.receiveShadow = true;
+  group.add(ledge);
   await breathe();
 
   // The bridge: one baked mesh whose metres fall in its shader once the guardian is up.
@@ -267,15 +281,40 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // otherwise break into ragged patches where the moon falls full on the cloak.
   const SCULPT = (occlusion ? 'ao *= .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r;' : '') +
     (sculpted.normalMap ? 'n = normalize(mix(normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz), n, .45));' : '');
-  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : ''),
-    albedo: STATUE + SCULPT, uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
+  const statueCover = { value: new THREE.Vector4() };
+  // Only stone in the sight line to the Keeper's silhouette gives way, leaving the sculpture standing.
+  const STATUE_COVER = `if (uStatueCover.w > .5) {
+    vec3 towardKeeper = uStatueCover.xyz - cameraPosition, towardStone = vAt - cameraPosition;
+    float depth = length(towardStone);
+    vec3 ray = towardStone / max(depth, .01);
+    float along = dot(towardKeeper, ray);
+    if (along > depth && length((towardKeeper - ray * along) * vec3(1., .6, 1.)) < .85 && hash1(floor(gl_FragCoord.xy)) > .25) discard;
+  }`;
+  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + 'uniform vec4 uStatueCover;\n' + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : ''),
+    albedo: STATUE + SCULPT + STATUE_COVER, uniforms: { ...lamps, uStatueCover: statueCover, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
   if (sculpted.normalMap) {
     statueStone.normalMap = sculpted.normalMap;
     statueStone.normalScale.copy(sculpted.normalScale);
   }
-  const guardianSkin = uniforms => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue', side: THREE.DoubleSide,
-    head: LIT.head + guardianLight.head, vertexHead: guardianLight.vertexHead, vertex: guardianLight.vertex, after: LAMP + guardianLight.after,
-    albedo: STATUE + guardianLight.albedo, uniforms: { ...lamps, ...uniforms } });
+  const guardianSkin = (uniforms, shading) => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
+    head: LIT.head + shading.head, after: LAMP, albedo: STATUE + shading.albedo, uniforms: { ...lamps, ...uniforms } });
+  const wakeCracks = { value: 0 };
+  const wakeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-waking-sculpt', ...LIT,
+    head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks;\n',
+    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks },
+    albedo: STATUE + SCULPT + /* glsl */`
+      vec2 crackAt = vec2(vAt.y * 1.3, (vAt.x + vAt.z) * .8);
+      float branch = vnoise(crackAt * 1.7) + .4 * vnoise(crackAt * 5.3);
+      float crack = 1. - smoothstep(.013, .045, abs(branch - .67));
+      float light = crack * uWakeCracks * smoothstep(.3, .9, vAt.y / 9. + vnoise(crackAt) * .4);
+      diffuseColor.rgb *= 1. - crack * uWakeCracks * .42;
+      glow += vec3(1.3, .32, 3.4) * light;
+    ` });
+  if (sculpted.normalMap) { wakeStone.normalMap = sculpted.normalMap; wakeStone.normalScale.copy(sculpted.normalScale); }
+  const wakingSculpt = new THREE.Mesh(kneel.near, wakeStone);
+  wakingSculpt.name = 'Waking kneeling guardian';
+  wakingSculpt.castShadow = true; wakingSculpt.receiveShadow = false; wakingSculpt.visible = false;
+  group.add(wakingSculpt);
   const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
   // Only the near ones cast shadows: the far ones stand beyond the shadow's reach anyway.
   near.castShadow = true;
@@ -286,6 +325,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     group.add(mesh);
   }
   const placed = statues.map(s => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw), new THREE.Vector3(s.size, s.size, s.size)));
+  placed[guardianIndex].decompose(wakingSculpt.position, wakingSculpt.quaternion, wakingSculpt.scale);
   const bowlAt = placed.map(m => bowlLocal.clone().applyMatrix4(m));
   const sizes = statues.map(s => s.size);
   // Their bowls: the kit's bowl, one draw.
@@ -390,7 +430,8 @@ void main() {
   group.add(storm.group);
 
   // Which guardians are near enough for the full shape, and whether the one that wakes still kneels.
-  let laid = '', woke = null, allNear = false;
+  const stillUntil = WAKE_SWAP;
+  let laid = '', woke = null, bodyUp = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
   /** The guardian that stands between the eye and the Keeper, if any: it steps out of the picture (the eye may go out over
    * the square's parapet, src/view/stages/vigil/camera.js room). */
@@ -403,32 +444,44 @@ void main() {
       return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 2.8 * (g.size ?? 1);
     });
   }
-  let hidden = -1;
-  function placeStatues(at, up, all = false, hero = null) {
-    const hide = all ? -1 : between(at, hero);
+  let hidden = new Set(), hiddenKey = '', bodyHere = true;
+  function placeStatues(at, up, all = false, hero = null, moving = up) {
+    const hide = closeStatues(statues, at, guardianIndex);
+    const betweenIndex = all || statueCover.value.w > .5 ? -1 : between(at, hero);
+    if (betweenIndex >= 0) hide.add(betweenIndex);
+    const hideKey = [...hide].sort((a, b) => a - b).join();
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
-    if (up === woke && at.distanceToSquared(laidAt) < 1 && all === allNear && hide === hidden) return;
+    if (up === woke && moving === bodyUp && at.distanceToSquared(laidAt) < 1 && all === allNear && hideKey === hiddenKey) return;
     laidAt.copy(at);
     allNear = all;
     // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
     // The sacrifice's eye stands south of the stub and looks north: the guardians further out on the bridge are behind it
     // and stay the cheap copies.
     // A computer draws the full sculpture out to the square's far rim; a phone keeps the light shape beyond 26 m.
-    const split = layStatues(statues, at, up, guardianIndex, kit.phone ? 26 : 48), every = [...split.near, ...split.far];
-    const keep = i => i !== hide;
-    const close = (all ? every.filter(i => statues[i].z < at.z + 4) : split.near).filter(keep), distant = (all ? every.filter(i => statues[i].z >= at.z + 4) : split.far).filter(keep);
-    const key = close.join() + (up ? '+' : '-') + (all ? '!' : '') + hide;
-    if (hide !== hidden) {
-      // Its bowl and fire go with it, and come back when the eye has passed.
-      if (hidden >= 0) { bowls.setMatrixAt(hidden, bowlMatrix(hidden, !(up && hidden === guardianIndex))); fires.values[hidden] = fires.values[glowAt + hidden] = 1; }
-      if (hide >= 0) { bowls.setMatrixAt(hide, ZERO); fires.values[hide] = fires.values[glowAt + hide] = 0; }
+    const split = layStatues(statues, at, up, guardianIndex, kit.phone ? 26 : 48, hide), every = [...split.near, ...split.far];
+    const close = all ? every.filter(i => statues[i].z < at.z + 4) : split.near;
+    const distant = all ? every.filter(i => statues[i].z >= at.z + 4) : split.far;
+    const key = close.join() + (up ? '+' : '-') + (moving ? 'm' : 's') + (all ? '!' : '') + hideKey;
+    if (hideKey !== hiddenKey) {
+      // Hide each whole nearby sculpture, its bowl, flame and glow before the eye reaches it.
+      for (const i of hidden) if (!hide.has(i)) {
+        bowls.setMatrixAt(i, bowlMatrix(i, true));
+        fires.values[i] = fires.values[glowAt + i] = 1;
+      }
+      for (const i of hide) if (!hidden.has(i)) {
+        bowls.setMatrixAt(i, ZERO);
+        fires.values[i] = fires.values[glowAt + i] = 0;
+      }
       hidden = hide;
+      hiddenKey = hideKey;
       bowls.instanceMatrix.needsUpdate = true;
       bowls.computeBoundingSphere();
     }
     if (key === laid) return;
     laid = key;
     woke = up;
+    bodyUp = moving;
+    wakingSculpt.visible = up && !moving;
     close.forEach((i, k) => near.setMatrixAt(k, placed[i]));
     distant.forEach((i, k) => far.setMatrixAt(k, placed[i]));
     near.count = close.length;
@@ -447,7 +500,7 @@ void main() {
   const shown = { pillars: [1, 1, 1, 1] };
   const bowlEuler = new THREE.Euler();
   const falling = new THREE.Matrix4(), bowlPos = new THREE.Vector3(), bowlRotation = new THREE.Quaternion(), bowlScale = new THREE.Vector3().setScalar(2.6 * GUARDIAN.size);
-  let flare = 0, lastRun = null, spilled = false;
+  let flare = 0, lastRun = null, spilled = false, strideAt = -Infinity;
   const goneNow = [1e4, 1e4];
   const views = [
     picture('bridge', 2, [0, 4.6, 75], [0, 5, 40], 50),
@@ -465,7 +518,9 @@ void main() {
     pillars: shown.pillars,
     // Where the one that wakes kneels and where its bowl is, for the duel's own picture.
     heroPose: (run, hero, mix, rig) => sacrificePose(run, mix) ?? heroPose(run, hero, mix, rig),
-    guardian: { ...GUARDIAN, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
+    /** Whether the moving guardian's file has come (view.js); until then the still one keeps the bay. */
+    guardianBody(here) { bodyHere = here; },
+    guardian: { ...GUARDIAN, phone: kit.phone, stillUntil, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
       lastRun = run;
@@ -474,8 +529,10 @@ void main() {
       laid = '';
       laidAt.set(1e9, 0, 0);
       woke = null;
-      flare = 0;
+      bodyUp = null;
+      flare = 0; strideAt = -Infinity;
       spilled = false;
+      wakingSculpt.visible = false; wakeCracks.value = 0;
       bayRail.visible = true; rubble.visible = bayCloud.visible = false;
       tavi.reset();
       for (let i = 0; i < 4; i++) shown.pillars[i] = run.story?.pillars?.[i] ?? 1;
@@ -485,6 +542,7 @@ void main() {
     event(e, run) {
       // The bowls flare and burn what is left of a wave.
       if (e.type === 'flare') flare = 1;
+      if (e.type === 'stride' && e.enemyType === 'colossus') strideAt = run.tick;
       if (e.type === 'rise' && e.enemyType === 'colossus' || e.type === 'retry') spilled = false;
       fightCracks.event(e, run);
     },
@@ -492,7 +550,12 @@ void main() {
       lastRun = run;
       tavi.update(run, frame, sacrificePose(run, frame.mix ?? 1));
       eye.copy(frame.camera.position);
-      placeStatues(eye, awake(run), run.stepName === 'fall', run.hero);
+      statueCover.value.set(run.hero.x, run.hero.y + 1.15, run.hero.z, Number(camera.coverActive(run)));
+      const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');
+      const wakeAge = waking ? waking.stateTick + (frame.mix ?? 1) : 0;
+      wakeCracks.value = smoothstep(22, 132, wakeAge);
+      placeStatues(eye, awake(run), run.stepName === 'fall', run.hero,
+        awake(run) && bodyHere && (!waking || waking.stateTick + (frame.mix ?? 1) >= stillUntil));
       fightCracks.update(run);
       crackKing.value = run.stepName === 'king' || run.stepName === 'fall' ? 1 : 0;
       bridge.update(run, frame.mix ?? 1);
@@ -508,7 +571,6 @@ void main() {
       halo.uniforms.uPower.value = 1.1 * (1 - .995 * dark);
       let moved = false;
       const life = fires.values, set = (i, value) => { if (life[i] !== value) { life[i] = value; moved = true; } };
-      const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');
       if (woke && (waking || !spilled)) {
         const t = waking ? waking.stateTick + frame.mix : 270;
         const drop = Math.max(0, Math.min(1, (t - 96) / 56));
@@ -540,8 +602,10 @@ void main() {
               size: .22 + i % 4 * .15, life: 1.65, color: [.42, .40, .52], fall: 10, spin: a });
           }
         }
-        bayRail.visible = t < 168;
-        rubble.visible = bayCloud.visible = !bayRail.visible;
+        // The braced hand is visible in the burst just before the rail breaks under it.
+        bayRail.visible = t < WAKE_BURST;
+        rubble.visible = !bayRail.visible;
+        bayCloud.visible = t >= WAKE_BURST && t < 198;
         if (!waking) spilled = true;
       } else if (!woke) {
         fallenBowl.visible = false;
@@ -557,7 +621,7 @@ void main() {
         set(beaconAt + i, shown.pillars[i]);
       }
       flare = Math.max(0, flare - dt / 1.6);
-      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex) && i !== hidden) set(glowAt + i, 1 + flare * 2);
+      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex) && !hidden.has(i)) set(glowAt + i, 1 + flare * 2);
       if (moved) fires.changed();
       storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus', run.stepName === 'fall');
       // The nearest fires light the stone round the hero: distances once, then an insertion sort by hand (no garbage).
@@ -570,8 +634,9 @@ void main() {
       }
       for (let i = 0; i < LAMPS; i++) {
         const s = sources[order[i]], flicker = .88 + .12 * Math.sin(frame.time * (7 + i) + i * 1.7) * Math.sin(frame.time * 3.1 + i);
-        const out = s.statue === guardianIndex && woke && life[guardianIndex] <= .01;
-        lamps.uLamps.value[i].set(s.x, out ? -999 : s.y, s.z, s.reach * flicker * (s.statue !== undefined ? 1 + flare * .6 : 1));
+        const tremble = frame.calm ? 0 : Math.max(0, 1 - (run.tick - strideAt) / 18) * Math.sin(frame.time * 32);
+        const out = hidden.has(s.statue) || s.statue === guardianIndex && woke && life[guardianIndex] <= .01;
+        lamps.uLamps.value[i].set(s.x, out ? -999 : s.y, s.z, s.reach * (flicker + .12 * tremble) * (s.statue !== undefined ? 1 + flare * .6 : 1));
       }
       // While the Keeper climbs to him the door is dark and the bowls gutter; then his fire closes the stair.
       const waiting = run.stepName === 'king' && run.story.wakeAt === null, arena = run.stepName === 'king' && run.story.arena;
@@ -583,7 +648,7 @@ void main() {
         // The door stands dark, but a red-gold light falls from it down the court toward the Keeper, breathing with him.
         lamps.uDoorLight.value = .34 + .06 * Math.sin(frame.time * 1.7);
         halo.uniforms.uPower.value = .05;
-        for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, .3 + .18 * Math.sin(frame.time * (3.1 + i * .37) + i));
+        for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex) && !hidden.has(i)) set(glowAt + i, .3 + .18 * Math.sin(frame.time * (3.1 + i * .37) + i));
         if (moved) fires.changed();
       }
       wall.forEach((f, i) => {

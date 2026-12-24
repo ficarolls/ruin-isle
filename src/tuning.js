@@ -38,14 +38,20 @@ export const TUNING = {
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   colossus: {
-    hp: 850, radius: 2.8, speed: 0, wake: 270, open: 95, vulnerable: 1.25, range: 8, reaction: 26,
-    kneel: 240, finish: 150, deadline: 4200,
-    fist: { tell: 64, reach: 3, ahead: 6.5, far: 8.2, harm: 'crush' },
-    sweep: { tell: 64, reach: 7.5, far: 7.5, harm: 'crush' },
+    hp: 1940, radius: 2.8, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .01, vulnerable: 2.6, weakSpot: 3.5,
+    reaction: 26, kneel: 240, finish: 150, caught: 145, deadline: 6600,
+    fist: { tell: 66, reach: 2.5, ahead: 3.1, near: 0, far: 4.5, harm: 'crush' },
+    sweep: { tell: 62, reach: 5.5, near: 0, far: 4.5, harm: 'heavy' },
+    stamp: { times: [58, 68, 78], radii: [2, 3.9, 5.8, 7.7], near: 0, far: 4.5, harm: 'heavy' },
+    smash: { tell: 75, reach: 3, ahead: 2.7, step: 3, short: 3.2, travel: 30, near: 4.5, far: 8.5, harm: 'crush' },
+    backhand: { tell: 72, reach: 3, ahead: 2.6, step: 3, short: 3.2, travel: 28, near: 4.5, far: 8.5, harm: 'heavy' },
+    throw: { tell: 48, flight: 54, interval: 30, reach: 1.8, near: 8.5, far: 90, harm: 'crush' },
+    charge: { tell: 104, reach: 3.2, ahead: 2.5, step: 18, short: 3, travel: 68, near: 8.5, far: 21, harm: 'crush' },
+    // Legacy pose fixture, superseded by smash and stamp in the moving duel.
     stomp: { times: [60, 84], reach: [2.7, 3], ahead: [4, 6.5], far: 8, harm: 'crush' }
   },
   king: {
-    hp: 2500, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
+    hp: 2915, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
     // He comes down himself after `come` ticks if the Keeper has not climbed; a deep step from the door every `stepEvery`.
     // catch: the hammer's taking, a small film of 4.2 s (its beats: src/levels/vigil/takings.js).
     come: 1500, stepEvery: 75, catch: 252, fade: 60, still: 60, wake: 120,
@@ -53,7 +59,7 @@ export const TUNING = {
     spare: 96,
     // Risen, he stands where he rose this long before he moves or strikes.
     stance: 48,
-    lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
+    lateKneel: 90, rage: { speed: 1.25, tell: .95, link: .85 },
     breath: { harm: 'medium', tell: 60, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 }
   },
   shadow: {
@@ -98,7 +104,29 @@ export const TUNING = {
     plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
     // hits: landed blows and kills that fill it (about once a wave); burns: the foes it ends, the whole crowd in its
     // reach at once; stagger: how long the others reel; freeze: the stillness before its sound.
-    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 28, burns: ['husk', 'soldier', 'shade'], stagger: 50 }
+    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 34, burns: ['husk', 'soldier', 'shade'], stagger: 50 },
+    // hold: ticks the strike button is kept down before a press is a hold, not a tap (design decision 18).
+    hold: 13,
+    // The thrown spear. aim: the half-cone it searches, soft: the wider one if nothing is there; near: a foe this close
+    // in front makes a hold the hammer instead; volley: hold ticks for three spears; longest: the throw goes by itself.
+    throw: { times: [10, 1, 14], damage: 18, volleyDamage: 12, burst: 10, burstReach: 2, speed: 26, range: 22, height: 1.5,
+      aim: 14, soft: 40, near: 3.2, volley: 36, longest: 48, spread: 10, pierce: ['husk'], freeze: 0 },
+    crack: { times: [12, 4, 22], damage: 26, reach: 2.8, ahead: 1.6, freeze: 8, blocks: 4, knock: 40 },
+    // The longer chain and the finishers. knock: ticks a small foe stays down; lift: ticks a foe hangs in the air;
+    // route: a chain begun this soon after the last one goes the other way.
+    route: 90,
+    // A tap cancels a blow's recovery into the next blow once this share of the recovery has passed.
+    cancel: .7,
+    thrust: { times: [6, 5, 12], damage: 12, length: 3.2, width: .6, freeze: 3 },
+    rise: { times: [6, 5, 12], damage: 12, reach: 2.6, arc: 120, freeze: 3 },
+    sweep: { times: [6, 5, 14], damage: 10, reach: 2.6, freeze: 4, knock: 45 },
+    // jump: how fast he rises with the foes (m/s); air: how long the air chain may last.
+    launch: { times: [8, 4, 16], damage: 14, reach: 2.6, arc: 150, freeze: 4, lift: 60, jump: 9, air: 80 },
+    air: { times: [5, 5, 8], damage: 9, reach: 2.4, arc: 140, freeze: 3, lift: 40 },
+    // Four thrusts on the spot, `window` ticks each, then a carry of `carry` m with the last.
+    storm: { times: [8, 34, 16], damage: 8, carryDamage: 16, length: 3.4, width: .7, windows: 4, window: 6, carry: 4, tip: 1.2, freeze: 2 },
+    // A turn every `turn` ticks; he walks at `walk` of his speed; husks within `pull` m come in; the last turn throws them `fling` m.
+    wheel: { times: [8, 72, 14], damage: 7, reach: 2.6, freeze: 2, turn: 12, walk: .55, pull: 4.5, pullSpeed: .05, fling: 2 }
   },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },

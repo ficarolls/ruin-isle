@@ -1,10 +1,11 @@
 // Light and motion that belongs to no body: warnings, sparks, leaves, dust and drifting seeds.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { levelOf } from '../levels/index.js';
 import { clamp } from '../geometry.js';
 import { NOISE, WORLD, defaultWorld, shared, stone, world } from './light.js';
 import { shape as markOf } from '../arsenal.js';
-import { tossed } from './horde.js';
+import { lifted, tossed } from './horde.js';
 
 /** Of a low wave's warning, the share before the wave leaves the body: the Shadow's whirl. */
 export const WHIRL = .4;
@@ -315,12 +316,14 @@ function makeStreak() {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
-  const uniforms = { uHead: { value: 0 }, uAge: { value: 0 }, uTime: shared.uTime };
+  // uBody, uCore: its colours, the weapon's (the spear white-gold, the sword gold).
+  // uTaper: how wide it is at its far end (1 a straight band; the spear's quick thrust narrows to a point).
+  const uniforms = { uHead: { value: 0 }, uAge: { value: 0 }, uTime: shared.uTime, uBody: { value: new THREE.Vector3(1.5, .82, .26) }, uCore: { value: new THREE.Vector3(2.6, 2.2, 1.5) }, uTaper: { value: 1 } };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     ...glowing, uniforms, side: THREE.DoubleSide,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    vertexShader: 'uniform float uTaper; varying vec2 vUv; void main() { vUv = uv; vec3 p = position; p.xy *= mix(1., uTaper, uv.y * uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }',
     fragmentShader: /* glsl */`
-uniform float uHead, uAge, uTime; varying vec2 vUv;
+uniform float uHead, uAge, uTime; uniform vec3 uBody, uCore; varying vec2 vUv;
 ${NOISE}
 void main() {
   float behind = uHead - vUv.y; if (behind < 0.) discard;
@@ -328,7 +331,7 @@ void main() {
   float tail = smoothstep(0., .25, vUv.y) * (1. - smoothstep(0., .06, -behind + .0));
   float grain = .75 + .25 * vnoise(vec2(vUv.y * 30. - uTime * 20., across * 4.));
   float k = (core * 1.6 + body * .55 * grain) * tail * (1. - uAge) * (1. - uAge);
-  gl_FragColor = vec4(mix(vec3(1.5, .82, .26), vec3(2.6, 2.2, 1.5), core) * k, k * .5);
+  gl_FragColor = vec4(mix(uBody, uCore, core) * k, k * .5);
 }`
   }));
   mesh.frustumCulled = mesh.visible = false;
@@ -337,15 +340,104 @@ void main() {
   return { mesh, uniforms, age: 1, life: .3, live: false };
 }
 
+// ---------------------------------------------------------------- the thrown spear: one draw for every spear there is
+// Built along +Z with its point at 0: a bronze shaft, a collar, the white-gold flame of its head, a soft glow round
+// the head that faces the eye, and a trail of fire behind (two crossed ribbons, as long as `aTail`).
+export const SPEARS = 6;
+const SPEAR_LENGTH = 2.1, SPEAR_HEAD = .5;
+function spearGeometry() {
+  const parts = [];
+  const tag = (geometry, part) => {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry, n = g.attributes.position.count;
+    g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1));
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'aPart'].includes(name)) g.deleteAttribute(name);
+    parts.push(g);
+  };
+  // The head: a leaf of flame, widest a third of the way back from its point.
+  const leaf = [[0, -SPEAR_HEAD], [.075, -SPEAR_HEAD + .06], [.105, -SPEAR_HEAD * .62], [.06, -SPEAR_HEAD * .25], [0, 0]].map(([r, z]) => new THREE.Vector2(r, z));
+  tag(new THREE.LatheGeometry(leaf, 6).rotateX(Math.PI / 2).scale(1, 1, -1), 1);
+  tag(new THREE.CylinderGeometry(.05, .05, .07, 6).rotateX(Math.PI / 2).translate(0, 0, -SPEAR_HEAD - .03), 0);
+  tag(new THREE.CylinderGeometry(.026, .03, SPEAR_LENGTH - SPEAR_HEAD - .06, 5).rotateX(Math.PI / 2).translate(0, 0, -(SPEAR_LENGTH + SPEAR_HEAD + .06) / 2), 0);
+  tag(new THREE.SphereGeometry(.045, 6, 3).translate(0, 0, -SPEAR_LENGTH), 0);
+  // The trail: uv.x across (-1..1), uv.y along (0 at the head, 1 at its end); the shader stretches it.
+  const ribbon = new THREE.BufferGeometry(), at = [], uv = [];
+  for (const [x, y] of [[1, 0], [0, 1]]) for (const [u, v] of [[-1, 0], [1, 0], [-1, 1], [-1, 1], [1, 0], [1, 1]]) { at.push(u * x * .22, u * y * .22, -v); uv.push(u, v); }
+  ribbon.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  ribbon.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  ribbon.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(at.length), 3));
+  tag(ribbon, 2);
+  // The glow round the head: a quad the vertex shader turns to the eye.
+  const halo = new THREE.BufferGeometry(), corners = [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]];
+  halo.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap(() => [0, 0, -SPEAR_HEAD * .55]), 3));
+  halo.setAttribute('uv', new THREE.Float32BufferAttribute(corners.flat(), 2));
+  halo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(corners.length * 3), 3));
+  tag(halo, 3);
+  return mergeGeometries(parts);
+}
+function makeSpears() {
+  const geometry = spearGeometry();
+  // aLook: x light (1 a spear of the volley: light more than bronze), y how much is left of it (1 whole, 0 gone),
+  // z the trail's length in metres, w its heat (1 in flight, falling to 0 as a stuck spear cools).
+  const look = new THREE.InstancedBufferAttribute(new Float32Array(SPEARS * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('aLook', look);
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.ShaderMaterial({
+    ...glowing, uniforms: { uTime: shared.uTime },
+    vertexShader: /* glsl */`
+attribute float aPart; attribute vec4 aLook; varying float vPart; varying vec2 vUv; varying vec4 vLook; varying vec3 vN, vEye;
+void main() {
+  vPart = aPart; vUv = uv; vLook = aLook;
+  vec3 p = position;
+  if (aPart > 1.5 && aPart < 2.5) p.z = -${(SPEAR_HEAD * .4).toFixed(2)} - uv.y * aLook.z;
+  vec4 m = modelViewMatrix * instanceMatrix * vec4(p, 1.);
+  if (aPart > 2.5) m.xy += uv * mix(.55, .8, aLook.x) * (.5 + .5 * aLook.w);
+  vN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal); vEye = -m.xyz;
+  gl_Position = projectionMatrix * m;
+}`,
+    fragmentShader: /* glsl */`
+uniform float uTime; varying float vPart; varying vec2 vUv; varying vec4 vLook; varying vec3 vN, vEye;
+void main() {
+  float light = vLook.x, left = vLook.y, heat = vLook.w, flick = .88 + .12 * sin(uTime * 37. + vLook.z * 3.);
+  vec4 c;
+  if (vPart < .5) {
+    // Bronze, lit from above; a spear of light is a pale gold rod you see through.
+    float sun = .45 + .55 * max(0., normalize(vN).y) + .25 * pow(1. - abs(dot(normalize(vN), normalize(vEye))), 2.);
+    vec3 bronze = vec3(.66, .40, .19) * sun + vec3(1., .55, .2) * heat * .25;
+    c = mix(vec4(bronze, 1.), vec4(vec3(1.7, 1.35, .8) * .55, .12), light);
+  } else if (vPart < 1.5) {
+    float rim = pow(1. - abs(dot(normalize(vN), normalize(vEye))), 1.5);
+    vec3 hot = mix(vec3(2.7, 2.45, 1.85), vec3(2.2, 1.25, .38), rim) * flick;
+    c = vec4(mix(vec3(.22, .12, .06), hot, heat), mix(1., .25, light) * mix(.3, 1., heat));
+  } else if (vPart < 2.5) {
+    // The trail: hot white-gold at the head, cooling to gold and gone at its end.
+    float along = vUv.y, core = 1. - smoothstep(0., .5, abs(vUv.x)), body = 1. - smoothstep(.2, 1., abs(vUv.x));
+    float k = (core * 1.2 + body * .45) * pow(1. - along, 1.6) * smoothstep(0., .04, along) * heat;
+    c = vec4(mix(vec3(1.5, .72, .22), vec3(2.4, 2.1, 1.5), core * (1. - along)) * k * (1. + light * .6), k * .3);
+  } else {
+    float d = length(vUv), k = pow(max(0., 1. - d), 2.2) * heat * flick * (.55 + .45 * light);
+    c = vec4(vec3(1.6, 1.15, .55) * k, 0.);
+  }
+  gl_FragColor = c * left;
+}`
+  }), SPEARS);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 8;
+  mesh.name = 'Keeper spears';
+  return { mesh, look };
+}
+
 // Rings of gold light that run out over the ground: the hammer's and the fall's shock (one crest and dust), the Dawn's
 // sun (three rings and its rays out to its whole reach). Unit radius; scaled to the blow's reach.
 function makeRing() {
-  const uniforms = { uAge: { value: 1 }, uSun: { value: 0 }, uTime: shared.uTime };
+  const uniforms = { uAge: { value: 1 }, uSun: { value: 0 }, uTime: shared.uTime, uColor: { value: new THREE.Vector3(1.55, 1.02, .38) } };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     ...glowing, uniforms, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: /* glsl */`
-uniform float uAge, uSun, uTime; varying vec2 vP;
+uniform float uAge, uSun, uTime; uniform vec3 uColor; varying vec2 vP;
 ${NOISE}
 void main() {
   float r = length(vP), a = 0., t = uAge;
@@ -365,7 +457,7 @@ void main() {
     a = (1. - smoothstep(.02, .09, abs(r - front))) * (1. - t) * 1.2;
     a += (1. - smoothstep(.0, .35, r)) * (1. - smoothstep(.0, .25, t)) * 1.3;
   }
-  gl_FragColor = vec4(vec3(1.55, 1.02, .38) * a, a * .55);
+  gl_FragColor = vec4(uColor * a, a * .55);
 }`
   }));
   mesh.frustumCulled = mesh.visible = false;
@@ -376,12 +468,13 @@ void main() {
 
 // Cracks in the stone where the hammer fell: gold first, then they cool to dark and go. Unit radius.
 function makeCracks() {
-  const uniforms = { uAge: { value: 1 }, uSeed: { value: 0 } };
+  // uHot: the colour of the fresh cracks (the hammer's gold; the crack of a hold burns orange).
+  const uniforms = { uAge: { value: 1 }, uSeed: { value: 0 }, uHot: { value: new THREE.Vector3(2.2, 1.35, .45) } };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     ...glowing, uniforms, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: /* glsl */`
-uniform float uAge, uSeed; varying vec2 vP;
+uniform float uAge, uSeed; uniform vec3 uHot; varying vec2 vP;
 ${NOISE}
 void main() {
   float r = length(vP); if (r > 1.) discard;
@@ -394,7 +487,7 @@ void main() {
   float ring = (1. - smoothstep(.0, .012, abs(r - .32 - bend * .06))) * step(.5, vnoise(vec2(a * 3. + uSeed, 1.)));
   float k = max(crack, ring * .8) * (1. - smoothstep(.6, 1., r));
   float heat = 1. - smoothstep(.0, .45, uAge), gone = 1. - smoothstep(.55, 1., uAge);
-  vec3 c = mix(vec3(.05, .04, .05), vec3(2.2, 1.35, .45), heat * (1. - r * .6));
+  vec3 c = mix(vec3(.05, .04, .05), uHot, heat * (1. - r * .6));
   float bowl = (1. - smoothstep(.0, .5, r)) * .35 * gone;
   gl_FragColor = vec4(c * k * gone, max(k * gone * .9, bowl));
 }`
@@ -431,6 +524,14 @@ const ASH = [.36, .2, .55], CROWD = ['husk', 'soldier'];
 const VIOLET = [.62, .38, 1.25];
 // Chips of the vigil's floor, light and dark stone.
 const CHIP = [[.50, .53, .58], [.38, .41, .47], [.62, .64, .68]];
+// Each weapon's light: the sword gold, the spear white-gold, the hammer orange-gold.
+const SPEAR = [1, .92, .68], EMBER = [1, .52, .16];
+export const WEAPON_COLOR = { sword: GOLD, spear: SPEAR, hammer: EMBER, dawn: PALE };
+const SPEAR_MOVES = ['whirl', 'lunge', 'thrust', 'storm', 'throw', 'volley'], HAMMER_MOVES = ['smash', 'plunge', 'crack'];
+export const weaponOfMove = move => SPEAR_MOVES.includes(move) ? 'spear' : HAMMER_MOVES.includes(move) ? 'hammer' : move === 'dawn' ? 'dawn' : 'sword';
+// How a blow throws the small foes it strikes (a toss of horde.js: how high, how long): the sweep knocks them off their
+// feet, the crack and the wheel's last turn throw them. The launch's foes hang instead (horde.js `juggleLift`).
+const THROWN = { sweep: { h: .45, life: .34 }, crack: { h: 1.6, life: .66 }, wheel: { h: 1, life: .5 } };
 const SLATE = [.33, .39, .46], FOAM = [.68, .91, 1.17], SMOKE = [.30, .26, .43], SWING_TILT = [.55, -.12, 0];
 
 function makeSeaSplash() {
@@ -503,13 +604,31 @@ export function makeEffects() {
   // cracks in the stone and the warm breath of the Dawn. All hidden but while a blow lives.
   const heavy = makeArc(), lungeStreak = makeStreak(), fallStreak = makeStreak(), shock = makeRing(), sun = makeRing();
   const cracks = [makeCracks(), makeCracks()], warm = makeWarm();
+  // The holds and the longer chain: the thrown spears (one draw for all), the ring where one bursts, the spear's quick
+  // thrusts (three at once for the storm) and the launch's rising streak.
+  const spears = makeSpears(), burstRing = makeRing(), stabs = [makeStreak(), makeStreak(), makeStreak()], upStreak = makeStreak();
+  // The rings that age out on their own: the shock of a heavy blow, the Dawn's sun, the spear's burst.
+  const rings = [shock, sun, burstRing];
   sun.uniforms.uSun.value = 1;
-  const keeperParts = [heavy.mesh, lungeStreak.mesh, fallStreak.mesh, shock.mesh, sun.mesh, ...cracks.map(c => c.mesh), warm.mesh];
+  lungeStreak.uniforms.uBody.value.set(1.5, 1.08, .52); lungeStreak.uniforms.uCore.value.set(2.7, 2.45, 1.95);
+  burstRing.uniforms.uColor.value.set(1.7, 1.45, .95);
+  for (const s of stabs) { s.uniforms.uBody.value.set(1.45, 1.1, .6); s.uniforms.uCore.value.set(2.9, 2.6, 2.1); s.uniforms.uTaper.value = .22; s.t = 9; }
+  upStreak.t = 9;
+  const keeperParts = [heavy.mesh, lungeStreak.mesh, fallStreak.mesh, shock.mesh, sun.mesh, ...cracks.map(c => c.mesh), warm.mesh,
+    spears.mesh, burstRing.mesh, ...stabs.map(s => s.mesh), upStreak.mesh];
   group.add(arc.mesh, bits.mesh, motes, slash.mesh, sea.group, blade, ward, landing, ...marks.map(m => m.mesh), ...winds, ...keeperParts);
   let stage, ember = 0, bladeAge = 0, wardAge = 0, tall = 1, crackNext = 0, gathered = 0;
   let landingId = null, trembleTick = -Infinity;
   // The blow whose trail is drawn now, and how far (in ticks, with the fraction) it has come.
-  const trail = { move: null, f: 0, arc: null, from: { x: 0, z: 0 }, fx: 0, fz: 1 };
+  const trail = { move: null, f: 0, arc: null, from: { x: 0, z: 0 }, fx: 0, fz: 1, dy: 0, spin: 0, hold: false };
+  // Spears in flight by projectile id (where they were and are, for the frame mix), and spears that stuck in a foe or a
+  // wall: they stay a moment where they struck, then go to embers.
+  const flying = new Map(), stuck = [], spearAt = new THREE.Vector3(), spearTurn = new THREE.Quaternion(), spearWay = new THREE.Vector3();
+  const spearScale = new THREE.Vector3(1, 1, 1), spearMatrix = new THREE.Matrix4(), FORWARD = new THREE.Vector3(0, 0, 1);
+  // The last blow that struck each foe: its throw (the rules' `flinch` with `thrown`) is drawn by that blow.
+  const struckBy = new Map();
+  // The foe a thrown spear stuck in, from its `hit` until the `spearBurst` that follows it.
+  let pendingStuck = null, frames = 0;
   // A blow through a crowd: the first foes it meets throw the full spray, the rest a little, so the shared particles last.
   const CROWD_SPRAY = 6;
   let blowHits = 0;
@@ -606,6 +725,8 @@ export function makeEffects() {
       trail.move = trail.arc = null;
       blowHits = 0;
       keeperKills.clear();
+      flying.clear(); stuck.length = 0; struckBy.clear(); spears.mesh.count = 0; pendingStuck = null;
+      for (const s of [...stabs, upStreak]) s.t = 9;
       for (const m of marks) { m.mesh.visible = false; m.id = null; }
       for (const w of winds) w.visible = false;
       slash.reset();
@@ -659,13 +780,29 @@ export function makeEffects() {
           break;
         }
         case 'hit': {
+          if (e.stuck) pendingStuck = e;
+          // The guardian's rigid rig finds the actual surface of the struck piece and emits its own chips and sparks.
+          if (e.enemyType === 'colossus') break;
           if (e.move) {
-            // Foes glow cold violet where gold strikes them; the hammer and the fall throw them up.
-            const high = y + .9, crowd = ++blowHits > CROWD_SPRAY;
-            sparks(e.x, high, e.z, crowd ? 3 : 6, VIOLET, 4.5, e.fx, e.fz);
+            // Foes glow cold violet where gold strikes them; the hammer and the fall throw them up. A launched foe is
+            // struck where it hangs; the spear's touch, at the spear's height.
+            // A blow that strikes again and again (the storm's thrusts, the wheel's turns) sprays less each time.
+            const again = e.move === 'wheel' || e.move === 'storm', crowd = ++blowHits > (again ? 3 : CROWD_SPRAY), small = CROWD.includes(e.enemyType);
+            const high = (typeof e.y === 'number' && !small ? e.y : y + .9) + (lifted.get(e.id) ?? 0);
+            sparks(e.x, high, e.z, crowd ? again ? 1 : 3 : again ? 3 : 6, VIOLET, 4.5, e.fx, e.fz);
+            struckBy.set(e.id, e.move);
             if (e.killed) keeperKills.set(e.id, e.move);
+            // A foe killed by a blow that throws flies as the living ones do (they fly by the rules' `flinch`).
+            if (e.killed && small && THROWN[e.move]) tossed.set(e.id, { t: 0, ...THROWN[e.move] });
             // Thrown up only when the blow ends or breaks it: a soldier that stands its ground keeps its feet for its own blow.
             if ((e.move === 'smash' || e.move === 'plunge') && (e.killed || e.enemyType !== 'soldier')) tossed.set(e.id, { t: 0, h: e.move === 'plunge' ? 1.5 : 1.1, life: .55 });
+            if (!crowd && small && e.move !== 'dawn') {
+              // The weapon's own colour off the body, and a little flash: many foes struck at once read as many.
+              const color = WEAPON_COLOR[weaponOfMove(e.move)];
+              sparks(e.x, high, e.z, again ? 5 : 8, color, 5.5, e.fx, e.fz);
+              bits.add('star', e.x, high, e.z, { size: blowHits === 1 ? 1.5 : 1, life: .1, color, turn: rand(1.5) });
+              break;
+            }
             if (e.move === 'dawn') {
               if (e.killed && crowd) embers(e.x, y + .5, e.z, 3, 1.5);
               else if (e.killed) {
@@ -678,25 +815,40 @@ export function makeEffects() {
             if (crowd) break;
           }
           if (CROWD.includes(e.enemyType)) { sparks(e.x, y + .8, e.z, e.index === 2 ? 9 : 6, e.fire ? GOLD : PALE, 5, e.fx, e.fz); break; }
-          const big = e.move ? !/slash/.test(e.move) : e.index === 2, high = y + (e.enemyType === 'warden' ? 1.6 : e.enemyType === 'blob' ? .45 : e.enemyType === 'shadow' ? 1.3 : .9);
+          const big = e.move ? !/slash/.test(e.move) : e.index === 2;
+          const high = typeof e.y === 'number' && e.move ? e.y : y + (e.enemyType === 'warden' ? 1.6 : e.enemyType === 'blob' ? .45 : e.enemyType === 'shadow' ? 1.3 : .9);
           if (e.fire && (e.enemyType === 'shade' || e.enemyType === 'shadow')) {
             for (const foe of run.enemies) if (foe.id === e.id) { fireCuts.set(foe, e); break; }
             sparks(e.x, high, e.z, big ? 14 : 8, GOLD, 5.4, e.fx, e.fz);
             break;
           }
-          sparks(e.x, high, e.z, big ? 18 : 10, PALE, big ? 8 : 5.5, e.fx, e.fz);
+          sparks(e.x, high, e.z, big ? 18 : 10, e.move ? WEAPON_COLOR[weaponOfMove(e.move)] : PALE, big ? 8 : 5.5, e.fx, e.fz);
           bits.add('star', e.x, high, e.z, { size: big ? 2.1 : 1.35, life: .13, color: PALE, turn: rand(1.5) });
           if (e.enemyType === 'blob') burst(7, a => bits.add('dust', e.x, high, e.z, { vx: Math.cos(a) * 2.2 + e.fx * 2, vy: rand(1, 3), vz: Math.sin(a) * 2.2 + e.fz * 2, size: rand(.10, .22), life: .5, color: [.40, .13, .42], alpha: .95, fall: 10, drag: 1 }));
           else if (e.enemyType !== 'raider') burst(6, a => bits.add('leaf', e.x, high, e.z, { vx: Math.cos(a) * 2.6, vy: rand(1, 3.4), vz: Math.sin(a) * 2.6, size: rand(.08, .2), long: .9, life: .7, color: [.46, .40, .34], fall: 12, spin: rand(-9, 9), floor: y + .04 }));
           break;
         }
+        case 'flinch': {
+          // A small foe thrown by a heavy blow: the rules slide it away, the picture lifts it, each blow its own way.
+          const by = e.thrown && struckBy.get(e.id);
+          if (by && THROWN[by] && !tossed.has(e.id)) {
+            tossed.set(e.id, { t: 0, ...THROWN[by], h: THROWN[by].h * rand(.8, 1.15) });
+            const foe = run.enemies.find(f => f.id === e.id);
+            if (foe && by === 'sweep') dust(foe.x, (ground(foe.x, foe.z) ?? y) + .05, foe.z, 2, .9, .35, SLATE);
+          }
+          break;
+        }
+        case 'throw': this.thrown(e, run); break;
+        case 'spearBurst': this.spearBurst(e, run); break;
+        case 'spearEnd': this.spearEnd(e, run); break;
+        case 'spearBlock': sparks(e.x, e.y, e.z, 10, SPEAR, 6, -e.fx, -e.fz); break;
         case 'kill':
           if (keeperKills.has(e.id)) {
             // The Dawn's ash is its kills' end; a crowd blow past its first foes leaves a small puff.
             const by = keeperKills.get(e.id);
             keeperKills.delete(e.id);
             if (by === 'dawn') break;
-            if (blowHits > CROWD_SPRAY) { dust(e.x, y + .3, e.z, 3, 2, .5, DUST); break; }
+            if (blowHits > CROWD_SPRAY || by === 'wheel' || by === 'storm') { dust(e.x, y + .3, e.z, 3, 2, .5, DUST); break; }
           }
           if (CROWD.includes(e.enemyType)) {
             dust(e.x, y + .6, e.z, 6, 1.5, .45, ASH);
@@ -726,11 +878,28 @@ export function makeEffects() {
           else if (e.enemyType === 'blob') dust(e.x, y, e.z, 7, 2.4, .35);
           else if (e.enemyType === 'shadow') this.blow(e, y);
           else if (e.enemyType === 'colossus') {
-            const floor = stage.floor(e.x, e.z);
+            const floor = stage.floor?.(e.x, e.z) ?? y;
             dust(e.x, floor, e.z, 26, 7, 1.05, SLATE);
             this.stones(e.x, floor, e.z, 20);
             sparks(e.x, floor + .2, e.z, 12, [.80, .36, 1.9], 6);
           }
+          break;
+        case 'blockLand':
+          dust(e.x, y + .12, e.z, 24, 5.5, .9, SLATE);
+          this.stones(e.x, y, e.z, 18);
+          break;
+        case 'blockBreak':
+          if (e.cancelled) break;
+          for (let i = 0; i < 18; i++) {
+            const a = i * 2.4;
+            bits.add('crumb', e.x, e.y ?? y, e.z, { vx: Math.cos(a) * 4, vy: rand(1, 5), vz: Math.sin(a) * 4,
+              size: rand(.14, .36), life: .95, color: SLATE, fall: 12, spin: a, floor: y });
+          }
+          sparks(e.x, e.y ?? y, e.z, 10, [.8, .36, 1.9], 4);
+          break;
+        case 'block':
+          dust(e.x, y, e.z, 16, 3.2, .7, SLATE);
+          this.stones(e.x, y, e.z, 10);
           break;
         case 'roar': case 'slain':
           dust(e.x, y, e.z, 26, 11, 1.4, SMOKE);
@@ -816,6 +985,7 @@ export function makeEffects() {
           burst(22, a => bits.add('spark', e.x + Math.cos(a) * e.reach * .97, y + 1.1 * tall, e.z + Math.sin(a) * e.reach * .97, { vx: Math.cos(a) * 4, vy: rand(.2, 1.6), vz: Math.sin(a) * 4, size: rand(.08, .18), life: rand(.2, .4), color: GOLD, fall: 6, drag: 3 }));
           dust(e.x, y, e.z, 8, e.reach * .9, .45, SLATE);
           ring(shock, 0, e.x, y, e.z, e.reach);
+          shock.uniforms.uColor.value.set(1.55, 1.02, .38);
           shock.life = .32;
           break;
         case 'smash': case 'plunge': {
@@ -823,11 +993,13 @@ export function makeEffects() {
           const c = cracks[crackNext++ % cracks.length];
           c.age = 0;
           c.uniforms.uSeed.value = rand(10);
+          c.uniforms.uHot.value.set(2.2, 1.35, .45);
           c.mesh.position.set(e.x, y + .03, e.z);
           c.mesh.rotation.y = rand(6.28);
           c.mesh.scale.setScalar(e.reach * (e.move === 'plunge' ? .95 : .8));
           c.mesh.visible = true;
           ring(shock, 0, e.x, y, e.z, e.reach);
+          shock.uniforms.uColor.value.set(1.55, 1.02, .38);
           shock.life = e.move === 'plunge' ? .55 : .45;
           burst(e.move === 'plunge' ? 26 : 18, a => bits.add('dust', e.x + Math.cos(a) * .5, y + .1, e.z + Math.sin(a) * .5, {
             vx: Math.cos(a) * e.reach * 2.4, vz: Math.sin(a) * e.reach * 2.4, vy: rand(.2, .9), size: rand(.3, .55), grow: 1.4, life: rand(.45, .7), color: SLATE, alpha: .7, drag: 3.4 }));
@@ -843,6 +1015,70 @@ export function makeEffects() {
         case 'lunge':
           dust(e.x, y, e.z, 7, 1.6, .45, SLATE);
           break;
+        case 'thrust': this.stab(e, run, 0, 1); break;
+        case 'storm':
+          // Four quick thrusts, each a little off the last; the carry draws its own streak (keeperTrails).
+          if (!(e.window >= run.tuning.keeper.storm.windows)) this.stab(e, run, e.window ? (e.window % 2 ? 1 : -1) * rand(.1, .26) : 0, rand(.75, .95));
+          else dust(e.x, y, e.z, 6, 1.8, .45, SLATE);
+          break;
+        case 'rise': case 'air1': case 'air2': case 'air3': {
+          const pose = bladePoses.get(run.hero);
+          if (pose) sparks(pose.tip.x, pose.tip.y, pose.tip.z, 6, GOLD, 3.6, fx, fz);
+          break;
+        }
+        case 'launch': {
+          // A streak of light up from the stone in front of him, as high as the foes go; dust kicked from under them.
+          const ux = e.x + fx * 1.2, uz = e.z + fz * 1.2, uy = ground(ux, uz) ?? y;
+          upStreak.t = 0; upStreak.mesh.visible = true;
+          upStreak.mesh.position.set(ux, uy, uz);
+          upStreak.mesh.rotation.set(-Math.PI / 2, 0, 0);
+          upStreak.mesh.scale.set(.8, .8, 3.3);
+          upStreak.uniforms.uHead.value = 0; upStreak.uniforms.uAge.value = 0;
+          dust(ux, uy, uz, 10, 2.4, .55, SLATE);
+          bits.add('star', ux, uy + .8, uz, { size: 2.4, life: .12, color: PALE, turn: rand(1.5) });
+          break;
+        }
+        case 'sweep':
+          // Dust thrown along the ground round him where the low cut passes.
+          burst(12, a => bits.add('dust', e.x + Math.cos(a) * e.reach * .8, y + .08, e.z + Math.sin(a) * e.reach * .8, {
+            vx: -Math.sin(a) * 3 + Math.cos(a), vz: Math.cos(a) * 3 + Math.sin(a), vy: rand(.1, .5), size: rand(.22, .4), grow: .9, life: rand(.35, .6), color: SLATE, alpha: .6, drag: 3.4 }));
+          break;
+        case 'wheel': {
+          const spec = run.tuning.keeper.wheel, turns = Math.ceil(spec.times[1] / spec.turn);
+          if (e.window !== turns - 1) break;
+          // The last turn throws them: fire flung out all round, a ring of shock, dust.
+          burst(26, a => bits.add('spark', e.x + Math.cos(a) * e.reach * .9, y + rand(.5, 1.3) * tall, e.z + Math.sin(a) * e.reach * .9, { vx: Math.cos(a) * rand(5, 8), vy: rand(.5, 2.4), vz: Math.sin(a) * rand(5, 8), size: rand(.09, .2), life: rand(.3, .55), color: a % 2 < 1 ? EMBER : GOLD, fall: 5, drag: 2.4 }));
+          ring(shock, 0, e.x, y, e.z, e.reach * 1.4);
+          shock.uniforms.uColor.value.set(1.7, .8, .25);
+          shock.life = .4;
+          dust(e.x, y, e.z, 10, e.reach * 1.2, .5, SLATE);
+          break;
+        }
+        case 'crack': {
+          // Bigger than the smash: the stone splits wide and burns orange, a second ring of cracks inside the first,
+          // more chips and stones, the small foes thrown up (`flinch` with `thrown`).
+          for (const [i, c] of cracks.entries()) {
+            c.age = 0;
+            c.uniforms.uSeed.value = rand(10);
+            c.uniforms.uHot.value.set(2.4, .78, .12);
+            c.mesh.position.set(e.x, y + .03 + i * .005, e.z);
+            c.mesh.rotation.y = rand(6.28);
+            c.mesh.scale.setScalar(e.reach * (i ? .7 : 1.3));
+            c.mesh.visible = true;
+          }
+          ring(shock, 0, e.x, y, e.z, e.reach * 1.5);
+          shock.uniforms.uColor.value.set(1.8, .85, .25);
+          shock.life = .5;
+          burst(22, a => bits.add('dust', e.x + Math.cos(a) * .5, y + .1, e.z + Math.sin(a) * .5, {
+            vx: Math.cos(a) * e.reach * 2.8, vz: Math.sin(a) * e.reach * 2.8, vy: rand(.2, 1.1), size: rand(.32, .6), grow: 1.5, life: rand(.5, .8), color: SLATE, alpha: .7, drag: 3.4 }));
+          burst(16, a => { const v = rand(1.5, 4.6); bits.add('crumb', e.x + Math.cos(a) * .3, y + .12, e.z + Math.sin(a) * .3, {
+            vx: Math.cos(a) * v, vy: rand(3, 6.6), vz: Math.sin(a) * v, size: rand(.1, .24), life: rand(1.1, 1.7), color: CHIP[Math.floor(rand(CHIP.length))],
+            fall: 16, drag: .4, spin: rand(-12, 12), floor: y + .04, bounce: .38 }); });
+          this.stones(e.x, y, e.z, 8);
+          embers(e.x, y + .2, e.z, 18, 6);
+          bits.add('star', e.x, y + .4, e.z, { size: 4.2, life: .13, color: [1, .7, .35], turn: rand(1.5) });
+          break;
+        }
         case 'dawn':
           ring(sun, 0, e.x, y, e.z, e.reach);
           sun.life = 1.25;
@@ -854,6 +1090,127 @@ export function makeEffects() {
           break;
       }
     },
+    /** One quick thrust of the spear: a white-gold streak straight ahead from his chest, sparks at its point. */
+    stab(e, run, turn, size) {
+      let st = stabs[0];
+      for (const o of stabs) if (o.t > st.t) st = o;
+      st.t = 0;
+      const yaw = Math.atan2(e.fx, e.fz) + turn, wx = Math.sin(yaw), wz = Math.cos(yaw), length = (e.length ?? 3.2) * 1.05 * size;
+      const sy = run.hero.y + (1.05 + (turn ? rand(-.14, .14) : 0)) * tall;
+      st.mesh.position.set(e.x + wx * .35, sy, e.z + wz * .35);
+      st.mesh.rotation.set(0, yaw, 0);
+      st.mesh.scale.set(.62, .46, length);
+      st.uniforms.uHead.value = 0; st.uniforms.uAge.value = 0;
+      st.mesh.visible = true;
+      sparks(e.x + wx * (length + .35), sy, e.z + wz * (length + .35), 4, SPEAR, 4, wx, wz);
+    },
+    /** The spear leaves his hand: a white flash there, sparks along its way, dust from under his feet. */
+    thrown(e, run) {
+      blowHits = 0;
+      const many = e.count > 1;
+      bits.add('star', e.x, e.y, e.z, { size: many ? 2.8 : 2, life: .12, color: PALE, turn: rand(1.5) });
+      sparks(e.x, e.y, e.z, many ? 14 : 9, SPEAR, 5, e.fx, e.fz);
+      dust(run.hero.x, ground(run.hero.x, run.hero.z) ?? run.hero.y, run.hero.z, 4, 1.4, .4, SLATE);
+    },
+    /** The spear in flight nearest a point: its way, height and look are the view's own, from the frames before. */
+    nearestSpear(x, z) {
+      let best = null, gap = Infinity;
+      for (const sp of flying.values()) { const d = Math.hypot(sp.x - x, sp.z - z); if (d < gap) { gap = d; best = sp; } }
+      return best;
+    },
+    /** A spear stays where it struck a big foe or a wall, moving with the foe, then goes to embers. */
+    stick(sp, e, run, foeId, life) {
+      const way = spearWay.set(sp.fx, sp.slope, sp.fz).normalize();
+      const foe = foeId == null ? null : run.enemies.find(f => f.id === foeId);
+      const at = { x: e.x + way.x * .45, y: e.y + way.y * .45, z: e.z + way.z * .45 };
+      if (stuck.length >= SPEARS - 3) stuck.shift();
+      stuck.push({ foe, dx: at.x - (foe?.x ?? 0), dz: at.z - (foe?.z ?? 0), dy: at.y - (typeof foe?.y === 'number' ? foe.y : 0), x: at.x, y: at.y, z: at.z,
+        fx: sp.fx, fz: sp.fz, slope: sp.slope, light: sp.light, age: 0, life });
+    },
+    spearBurst(e, run) {
+      const sp = this.nearestSpear(e.x, e.z), light = e.move === 'volley', floor = ground(e.x, e.z) ?? run.hero.y;
+      // A gold ring on the stone under it (or at its height, high on a big foe), a white flash, sparks and embers.
+      ring(burstRing, 0, e.x, e.y - floor > 2.5 ? e.y - .4 : floor, e.z, run.tuning.keeper.throw.burstReach * (light ? .85 : 1.1));
+      burstRing.life = .42;
+      bits.add('star', e.x, e.y, e.z, { size: light ? 2.6 : 3.4, life: .14, color: PALE, turn: rand(1.5) });
+      sparks(e.x, e.y, e.z, light ? 10 : 16, SPEAR, 7);
+      embers(e.x, e.y - .4, e.z, light ? 4 : 8, 3);
+      if (sp && pendingStuck && Math.hypot(pendingStuck.x - e.x, pendingStuck.z - e.z) < 6) this.stick(sp, e, run, pendingStuck.id, light ? .3 : .85);
+      pendingStuck = null;
+    },
+    spearEnd(e, run) {
+      const sp = this.nearestSpear(e.x, e.z), floor = ground(e.x, e.z) ?? run.hero.y;
+      if (!e.wall) { embers(e.x, e.y - .3, e.z, 6, 1.4); return; }
+      // Against a wall: a knock, chips of stone, sparks back the way it came; it stands in the stone a moment.
+      bits.add('star', e.x, e.y, e.z, { size: 2.2, life: .1, color: PALE, turn: rand(1.5) });
+      if (sp) sparks(e.x, e.y, e.z, 10, SPEAR, 5.5, -sp.fx, -sp.fz);
+      burst(9, a => { const v = rand(1.2, 3.4); bits.add('crumb', e.x, e.y, e.z, {
+        vx: Math.cos(a) * v - (sp?.fx ?? 0) * 2, vy: rand(1, 3.5), vz: Math.sin(a) * v - (sp?.fz ?? 0) * 2, size: rand(.07, .16), life: rand(.8, 1.3),
+        color: CHIP[Math.floor(rand(CHIP.length))], fall: 16, drag: .4, spin: rand(-12, 12), floor: floor + .04, bounce: .38 }); });
+      dust(e.x, e.y - .2, e.z, 4, 1.2, .4, SLATE);
+      if (sp) this.stick(sp, e, run, null, sp.light ? .25 : .7);
+    },
+    /** Every spear the rules fly, drawn between its last two ticks, and the stuck ones; their trails of fire. */
+    flyingSpears(run, mix, dt) {
+      const spec = run.tuning.keeper.throw, step = spec.speed / 60;
+      frames++;
+      for (const p of run.projectiles) {
+        if (p.kind !== 'spear' || p.left <= 1e-8) continue;
+        let sp = flying.get(p.id);
+        if (!sp) {
+          const flown = spec.range - p.left, back = Math.min(step, flown);
+          sp = { ox: p.x - p.fx * flown, oz: p.z - p.fz * flown, px: p.x - p.fx * back, py: p.y - p.slope * back, pz: p.z - p.fz * back, x: p.x, y: p.y, z: p.z, tick: run.tick, embers: 0 };
+          flying.set(p.id, sp);
+        } else if (sp.tick !== run.tick) {
+          sp.px = sp.x; sp.py = sp.y; sp.pz = sp.z; sp.x = p.x; sp.y = p.y; sp.z = p.z; sp.tick = run.tick;
+        }
+        sp.fx = p.fx; sp.fz = p.fz; sp.slope = p.slope; sp.light = p.move === 'volley'; sp.seen = frames;
+      }
+      for (const [id, sp] of flying) if (sp.seen !== frames) flying.delete(id);
+      let n = 0;
+      const put = (x, y, z, fx, slope, fz, light, left, tail, heat) => {
+        spearWay.set(fx, slope, fz).normalize();
+        spearTurn.setFromUnitVectors(FORWARD, spearWay);
+        spearMatrix.compose(spearAt.set(x, y, z), spearTurn, spearScale);
+        spears.mesh.setMatrixAt(n, spearMatrix);
+        spears.look.setXYZW(n++, light ? 1 : 0, left, tail, heat);
+      };
+      for (const sp of flying.values()) {
+        if (n >= SPEARS) break;
+        // The point leads the rules' point a little: what it pierces it is seen to go into.
+        const x = sp.px + (sp.x - sp.px) * mix, y = sp.py + (sp.y - sp.py) * mix, z = sp.pz + (sp.z - sp.pz) * mix;
+        const way = spearWay.set(sp.fx, sp.slope, sp.fz).normalize(), tx = x + way.x * .5, ty = y + way.y * .5, tz = z + way.z * .5;
+        const flown = Math.hypot(tx - sp.ox, tz - sp.oz);
+        if (dt > 0) {
+          sp.embers += dt * (sp.light ? 40 : 55);
+          for (; sp.embers >= 1; sp.embers--) {
+            const k = rand(.4, 1.6);
+            bits.add('spark', tx - way.x * k, ty - way.y * k + rand(-.05, .05), tz - way.z * k, { vx: rand(-.6, .6), vy: rand(.2, 1.3), vz: rand(-.6, .6), size: rand(.06, .14), life: rand(.16, .32), color: sp.light ? SPEAR : GOLD, drag: 2.5, fall: 2 });
+          }
+        }
+        put(tx, ty, tz, sp.fx, sp.slope, sp.fz, sp.light, 1, Math.max(0, Math.min(sp.light ? 3.6 : 2.8, flown - .6)), 1);
+      }
+      for (let i = stuck.length - 1; i >= 0; i--) {
+        const k = stuck[i];
+        k.age += dt;
+        if (k.age >= k.life) {
+          embers(k.x, k.y, k.z, k.light ? 3 : 7, 1.6);
+          stuck.splice(i, 1);
+          continue;
+        }
+        const alive = k.foe && run.enemies.includes(k.foe) && k.foe.state !== 'dead';
+        if (alive) {
+          k.x = k.foe.px + (k.foe.x - k.foe.px) * mix + k.dx; k.z = k.foe.pz + (k.foe.z - k.foe.pz) * mix + k.dz;
+          k.y = k.dy + (typeof k.foe.y === 'number' ? k.foe.y : 0);
+        }
+        const u = k.age / k.life;
+        if (n < SPEARS) put(k.x, k.y, k.z, k.fx, k.slope, k.fz, k.light, u > .75 ? (1 - u) / .25 : 1, 0, Math.max(0, 1 - u * 1.4));
+        if (dt > 0 && Math.random() < .3) bits.add('spark', k.x, k.y, k.z, { vy: rand(.6, 1.4), size: rand(.05, .1), life: .3, color: GOLD, drag: 1.5 });
+      }
+      spears.mesh.count = n;
+      spears.mesh.visible = n > 0;
+      if (n) { spears.mesh.instanceMatrix.needsUpdate = true; spears.look.needsUpdate = true; }
+    },
     /** The trails of the Keeper's blow, from the hero's own state: they sweep with the blow and stand still in its hit-stop. */
     keeperTrails(run, hero, dt, calm, mix) {
       const h = run.hero, move = h.state === 'strike' ? h.move : null;
@@ -863,29 +1220,64 @@ export function makeEffects() {
         trail.arc = null;
         trail.fx = h.fx; trail.fz = h.fz;
         const mark = markOf(run, move, h, h.from ?? h);
-        const u = (move.name === 'whirl' || move.name === 'smash' ? heavy : arc).uniforms;
-        if (move.weapon === 'sword') {
-          trail.arc = arc;
-          u.uHalf.value = mark.half * 1.12; u.uReach.value = mark.r * .96; u.uTilt.value = move.name === 'slash' ? .5 : -.18;
-          u.uWidth.value = .8; u.uRise.value = 0; u.uUpright.value = 0; u.uFlame.value = 0;
-          u.uColor.value.setRGB(1.35, .82, .28); u.uRim.value.setRGB(2.5, 1.9, 1.0);
-          arc.mesh.scale.set(move.name === 'backslash' ? -1 : 1, tall, 1);
-          trail.lead = 1.5; trail.fade = 9;
-        } else if (move.name === 'whirl') {
-          trail.arc = heavy;
-          // The fire runs out to what the rule hits, past the spear's head.
-          u.uHalf.value = Math.PI * 1.04; u.uReach.value = mark.r * 1.03; u.uTilt.value = 0; u.uRise.value = .8;
-          u.uWidth.value = .84; u.uUpright.value = 0; u.uFlame.value = 0;
-          u.uColor.value.setRGB(1.3, .68, .2); u.uRim.value.setRGB(2.3, 1.55, .6);
-          heavy.mesh.scale.set(1, tall, 1);
-          trail.lead = 2; trail.fade = 12;
-        } else if (move.name === 'smash') {
-          trail.arc = heavy;
-          u.uHalf.value = 1.3; u.uCentre.value = .72; u.uReach.value = .8 * 1.65 * tall; u.uLift.value = .7 * 1.65 * tall;
-          u.uWidth.value = 1.3; u.uRise.value = 0; u.uUpright.value = 1; u.uTilt.value = 0; u.uFlame.value = 0;
-          u.uColor.value.setRGB(1.5, .78, .2); u.uRim.value.setRGB(2.6, 1.7, .7);
-          heavy.mesh.scale.set(1, 1, 1);
-          trail.lead = 5; trail.fade = 14;
+        const big = ['whirl', 'smash', 'crack', 'wheel'].includes(move.name), u = (big ? heavy : arc).uniforms, a = big ? heavy : arc;
+        trail.dy = 0; trail.spin = 0; trail.roll = 0; trail.hold = false; trail.carried = false;
+        u.uCentre.value = 0; u.uLift.value = 1.4; u.uRise.value = 0; u.uUpright.value = 0; u.uTilt.value = 0; u.uFlame.value = 0;
+        u.uColor.value.setRGB(1.35, .82, .28); u.uRim.value.setRGB(2.5, 1.9, 1.0);
+        a.mesh.scale.set(1, tall, 1);
+        trail.arc = a; trail.lead = 1.5; trail.fade = 9;
+        // Each blow its own silhouette: flat cuts round him, rising cuts in front of him, the hammer over his head.
+        const upright = (half, centre, reach, lift, width) => {
+          u.uUpright.value = 1; u.uHalf.value = half; u.uCentre.value = centre; u.uReach.value = reach * tall; u.uLift.value = lift * tall; u.uWidth.value = width;
+          a.mesh.scale.set(1, 1, 1);
+        };
+        switch (move.name) {
+          case 'rise':
+            // From low in front up over the shoulder: the half runs backwards, so the cut climbs.
+            upright(-1.25, .95, 1.55, .9, 1.0);
+            trail.roll = .32;
+            break;
+          case 'launch':
+            upright(-1.35, .9, 1.95, .95, 1.3);
+            u.uColor.value.setRGB(1.5, .95, .34); u.uRim.value.setRGB(2.8, 2.2, 1.2);
+            trail.lead = 2; trail.fade = 12;
+            break;
+          case 'sweep':
+            // Low and flat all round him, at the shins.
+            u.uHalf.value = Math.PI * .98; u.uReach.value = mark.r * .98; u.uWidth.value = .45;
+            trail.dy = -.62 * tall; trail.fade = 10;
+            break;
+          case 'air1': case 'air2':
+            u.uHalf.value = mark.half * 1.1; u.uReach.value = mark.r * .95; u.uTilt.value = move.name === 'air1' ? .35 : -.3; u.uWidth.value = .62;
+            a.mesh.scale.set(move.name === 'air2' ? -1 : 1, tall, 1);
+            trail.dy = .2 * tall;
+            break;
+          case 'air3':
+            upright(1.25, .72, 1.5, .8, 1.15);
+            trail.fade = 10;
+            break;
+          case 'whirl':
+            // The fire runs out to what the rule hits, past the spear's head.
+            u.uHalf.value = Math.PI * 1.04; u.uReach.value = mark.r * 1.03; u.uRise.value = .8; u.uWidth.value = .84;
+            u.uColor.value.setRGB(1.3, .68, .2); u.uRim.value.setRGB(2.3, 1.55, .6);
+            trail.lead = 2; trail.fade = 12;
+            break;
+          case 'smash': case 'crack':
+            upright(1.3, .72, .8 * 1.65 * (move.name === 'crack' ? 1.15 : 1), .7 * 1.65, move.name === 'crack' ? 1.5 : 1.3);
+            if (move.name === 'crack') { u.uColor.value.setRGB(1.6, .58, .12); u.uRim.value.setRGB(2.7, 1.45, .45); }
+            else { u.uColor.value.setRGB(1.5, .78, .2); u.uRim.value.setRGB(2.6, 1.7, .7); }
+            trail.lead = 5; trail.fade = 14;
+            break;
+          case 'wheel':
+            // A wheel of the sword's fire round him for the whole of its contact: it turns as the rule's turns do.
+            u.uFlame.value = 1; u.uHalf.value = Math.PI * .92; u.uReach.value = mark.r * .96; u.uWidth.value = .62;
+            trail.dy = -.3 * tall; trail.hold = true; trail.lead = move.times[0]; trail.fade = 12; trail.spin = move.spec.turn;
+            break;
+          default:
+            if (move.weapon === 'sword' && mark.half) {
+              u.uHalf.value = mark.half * 1.12; u.uReach.value = mark.r * .96; u.uTilt.value = move.name === 'slash' ? .5 : -.18; u.uWidth.value = .8;
+              a.mesh.scale.set(move.name === 'backslash' ? -1 : 1, tall, 1);
+            } else trail.arc = null;
         }
         if (move.name === 'lunge') {
           lungeStreak.mesh.position.set(h.from.x, h.y + .95 * tall, h.from.z);
@@ -898,18 +1290,40 @@ export function makeEffects() {
       else if (move) trail.f = h.stateTick - 1 + mix;
       if (trail.arc && trail.move) {
         const [windup, active] = trail.move.times, start = windup - trail.lead, span = trail.lead + active;
-        const f = trail.f - start, t = f < span ? .476 * Math.max(0, f) / span : .476 + .524 * (f - span) / trail.fade;
+        const f = trail.f - start;
+        // A held trail (the wheel) comes round once in the wind-up and stays whole while the blow lasts.
+        const t = trail.hold ? (f < trail.lead ? .476 * Math.max(0, f) / trail.lead : f < span ? .476 : .476 + .524 * (f - span) / trail.fade)
+          : f < span ? .476 * Math.max(0, f) / span : .476 + .524 * (f - span) / trail.fade;
         const a = trail.arc;
         a.uniforms.uT.value = t;
         a.mesh.visible = f > 0 && t < 1;
         a.mesh.position.copy(hero);
-        a.mesh.rotation.y = Math.atan2(trail.fx, trail.fz);
+        a.mesh.position.y += trail.dy;
+        const turned = trail.spin ? Math.max(0, f - trail.lead) / trail.spin * 6.2832 : 0;
+        a.mesh.rotation.set(0, Math.atan2(trail.fx, trail.fz) + turned, trail.roll);
+        if (trail.spin && dt > 0 && f > trail.lead && f < span) {
+          // Fire thrown off the head of the wheel as it turns.
+          const head = Math.atan2(trail.fx, trail.fz) + turned + a.uniforms.uHalf.value, r = a.uniforms.uReach.value;
+          for (let i = 0; i < 2; i++) {
+            const k = head - rand(.1, .5), ox = Math.sin(k), oz = Math.cos(k);
+            bits.add('spark', hero.x + ox * r, hero.y + trail.dy + rand(.75, 1.1) * tall, hero.z + oz * r, { vx: ox * rand(2, 4) + oz * 2, vy: rand(.3, 1.6), vz: oz * rand(2, 4) - ox * 2, size: rand(.07, .15), life: rand(.2, .38), color: i ? EMBER : GOLD, drag: 2.6, fall: 3 });
+          }
+        }
         if (t >= 1) trail.arc = null;
       }
+      // The storm's last thrust carries him: the lunge's streak along the way he goes.
+      const carrying = move?.name === 'storm' && h.carry;
+      if (carrying && !trail.carried) {
+        trail.carried = true;
+        lungeStreak.mesh.position.set(h.from.x, h.y + .95 * tall, h.from.z);
+        lungeStreak.mesh.rotation.set(0, Math.atan2(h.fx, h.fz), 0);
+        lungeStreak.mesh.scale.set(move.spec.width * .9, move.spec.width * .7, move.spec.carry + move.spec.tip);
+        lungeStreak.age = 0; lungeStreak.mesh.visible = true;
+      }
       if (lungeStreak.mesh.visible) {
-        if (move?.name === 'lunge' && h.strikePhase !== 'recovery') {
+        if (carrying || move?.name === 'lunge' && h.strikePhase !== 'recovery') {
           const drawn = markOf(run, move, h, h.from);
-          lungeStreak.uniforms.uHead.value = h.strikePhase === 'windup' ? 0 : drawn.length / move.spec.length;
+          lungeStreak.uniforms.uHead.value = carrying ? Math.min(1, drawn.length / (move.spec.carry + move.spec.tip)) : h.strikePhase === 'windup' ? 0 : drawn.length / move.spec.length;
           // Embers torn off the spear's flame along the way.
           if (h.strikePhase === 'active' && dt > 0) for (let i = 0; i < 3; i++) bits.add('spark', hero.x + rand(-.3, .3), hero.y + rand(.7, 1.3) * tall, hero.z + rand(-.3, .3), { vx: -h.fx * rand(2, 5) + rand(-1, 1), vy: rand(0, 1.5), vz: -h.fz * rand(2, 5) + rand(-1, 1), size: rand(.07, .15), life: rand(.2, .4), color: GOLD, drag: 2.5, fall: 3 });
         } else lungeStreak.age += dt / .3;
@@ -930,7 +1344,22 @@ export function makeEffects() {
         fallStreak.mesh.visible = fallStreak.age < 1;
       }
       fallStreak.uniforms.uAge.value = Math.min(1, fallStreak.age);
-      for (const r of [shock, sun]) if (r.mesh.visible) {
+      // The spear's quick thrusts and the launch's rising streak: each runs out in a few frames, then fades.
+      for (const st of stabs) if (st.mesh.visible) {
+        st.t += dt;
+        st.uniforms.uHead.value = Math.min(1, st.t / .05);
+        st.uniforms.uAge.value = Math.min(1, Math.max(0, (st.t - .04) / .2));
+        st.mesh.visible = st.t < .24;
+      }
+      if (upStreak.mesh.visible) {
+        upStreak.t += dt;
+        upStreak.uniforms.uHead.value = Math.min(1, upStreak.t / .12);
+        upStreak.uniforms.uAge.value = Math.min(1, Math.max(0, (upStreak.t - .08) / .2));
+        upStreak.mesh.visible = upStreak.t < .28;
+        if (dt > 0 && upStreak.t < .25) bits.add('spark', upStreak.mesh.position.x + rand(-.3, .3), upStreak.mesh.position.y + rand(0, 3.5) * upStreak.uniforms.uHead.value, upStreak.mesh.position.z + rand(-.3, .3), { vy: rand(2, 5), size: rand(.07, .14), life: rand(.2, .4), color: GOLD, drag: 2, fall: 2 });
+      }
+      this.flyingSpears(run, mix, dt);
+      for (const r of rings) if (r.mesh.visible) {
         const age = r.uniforms.uAge.value += dt / r.life;
         r.mesh.visible = age < 1;
       }
@@ -993,8 +1422,11 @@ export function makeEffects() {
           placeMark(m, stage, mark, x, z);
         }
       }
+      // The wind card's crescents: the projectiles of that kind only (a spear or a thrown block has its own picture).
+      let wind = 0;
       for (let i = 0; i < winds.length; i++) {
-        const w = winds[i], p = run.projectiles[i];
+        while (wind < run.projectiles.length && run.projectiles[wind].kind !== 'wind') wind++;
+        const w = winds[i], p = run.projectiles[wind++];
         w.visible = !!p;
         if (!p) continue;
         w.position.set(p.x, (ground(p.x, p.z) ?? hero.y) + .85, p.z);

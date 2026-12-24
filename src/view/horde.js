@@ -32,6 +32,26 @@ const FACE = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
 /** Bodies a blow throws up, by id: { t: seconds since, h: how high, life: seconds in the air }. The Keeper's hammer
  * (effects.js) writes them; the crowd only draws the arc. */
 export const tossed = new Map();
+/** How high each launched body hangs now, by id, in metres: written here from `e.juggle` (the tick until which the
+ * rules keep it in the air), read by the effects so a blow's sparks meet the body where it is drawn. */
+export const lifted = new Map();
+// A launched body rises to hang about where the Keeper's air blows pass (he hangs low while they swing), each new air blow bumps it a little higher,
+// and when the air chain ends it falls back.
+export const JUGGLE = { height: 1.05, rise: 11, bump: .2, most: 1.6, gravity: 22 };
+/** The lift of one body after `dt` seconds: `s` keeps its height and fall speed between pictures. */
+export function juggleLift(s, until, tick, dead, dt) {
+  const up = until > tick && !dead;
+  if (up) {
+    if (s.until !== until && s.lift > .3) s.lift = Math.min(JUGGLE.most, s.lift + JUGGLE.bump);
+    s.until = until;
+    s.lift += (JUGGLE.height - s.lift) * (1 - Math.exp(-JUGGLE.rise * dt));
+    s.fall = 0;
+  } else if (s.lift > 0) {
+    s.fall += JUGGLE.gravity * dt;
+    s.lift = Math.max(0, s.lift - s.fall * dt);
+  }
+  return s.lift;
+}
 
 /** Every frame of every clip, each bone as three rows of a matrix: one texel a row, one texture row a frame. */
 export function bake(file) {
@@ -219,14 +239,14 @@ export function makeHorde(file, count, ground) {
   }
   return {
     mesh, texture: baked.texture, clips,
-    reset() { shown.clear(); tossed.clear(); mesh.count = 0; },
+    reset() { shown.clear(); tossed.clear(); lifted.clear(); mesh.count = 0; },
     update(run, mix, dt) {
       let n = 0;
       for (const e of run.enemies) {
         if (!CROWD.includes(e.type) || n >= count) continue;
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix), goal = Math.atan2(e.fx, e.fz);
         let s = shown.get(e.id);
-        if (!s) shown.set(e.id, s = { yaw: goal, flash: 0, loop: (e.id * .37) % 1, clip: null, from: -1, row: 0, fade: 0, tick: 0, phase: (e.id * .618034) % 1 });
+        if (!s) shown.set(e.id, s = { yaw: goal, flash: 0, loop: (e.id * .37) % 1, clip: null, from: -1, row: 0, fade: 0, tick: 0, phase: (e.id * .618034) % 1, lift: 0, fall: 0, until: 0 });
         s.tick = run.tick;
         s.yaw += Math.atan2(Math.sin(goal - s.yaw), Math.cos(goal - s.yaw)) * (1 - Math.exp(-13 * dt));
         s.flash = ease(s.flash, e.flash < 4 ? .9 : 0, e.flash < 4 ? 60 : 20, dt);
@@ -254,7 +274,9 @@ export function makeHorde(file, count, ground) {
           toss.t += dt;
           if (toss.t >= toss.life) tossed.delete(e.id);
         }
-        at.set(x, (ground(x, z) ?? 0) + lift, z);
+        const hang = juggleLift(s, e.juggle ?? 0, run.tick + mix, e.state === 'dead', dt);
+        if (hang > 0) lifted.set(e.id, hang); else lifted.delete(e.id);
+        at.set(x, (ground(x, z) ?? 0) + lift + hang, z);
         matrix.compose(at, turn.setFromAxisAngle(up, s.yaw), scale.set(size, size, size));
         mesh.setMatrixAt(n, matrix);
         life[n * 4] = e.state === 'dead' ? smoothstep(.35, 1, k) * 1.05 : 0;
@@ -267,7 +289,7 @@ export function makeHorde(file, count, ground) {
         look[n * 4 + 3] = cue.glint;
         n++;
       }
-      for (const [id, s] of shown) if (s.tick !== run.tick) shown.delete(id);
+      for (const [id, s] of shown) if (s.tick !== run.tick) { shown.delete(id); lifted.delete(id); }
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
       for (const attribute of attributes) attribute.needsUpdate = true;

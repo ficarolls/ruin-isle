@@ -120,6 +120,9 @@ body:not([data-device="touch"]) #caption-who { font-size: clamp(15px, 1.05vw, 20
 /* A quiet entrance: the name first, the words a breath later, rising a few pixels. Only opacity and position move. */
 #caption.said #caption-who { animation: voice 520ms cubic-bezier(.2, .7, .2, 1) both; }
 #caption.said #caption-said { animation: voice 640ms 90ms cubic-bezier(.2, .7, .2, 1) both; }
+/* The caught fist is thrown off on the Keeper's very first word. */
+#caption.on[data-line="notyet"] { transition: none; }
+#caption.said[data-line="notyet"] #caption-who, #caption.said[data-line="notyet"] #caption-said { animation: none; }
 @keyframes voice { from { opacity: 0; translate: 0 7px; } }
 @media (prefers-reduced-motion: reduce) { @keyframes voice { from { opacity: 0; } } }
 /* While the Dawn's key cap shows, the line stands above it. */
@@ -176,6 +179,22 @@ body[data-state="shore"]:not([data-device="touch"]) #caption { top: 9vh; bottom:
 [data-device="keys"] #power kbd[data-for="keys"], [data-device="pad"] #power kbd[data-for="pad"], :is([data-device="keys"], [data-device="pad"]) #power span { display: block; }
 body:not([data-device="touch"]) #boss:not([hidden]) ~ #power { bottom: calc(var(--bottom) + 118px); }
 @keyframes dawn { 50% { box-shadow: 0 0 22px #ffce79d0; } }
+/* The one hint of the prologue, "Hold" with the spear, until the first throw: the Dawn's cap for keys and pads (beside
+   it when both show), a small spear badge on the strike thumb for touch. */
+#throw-hint { position: absolute; margin: 0; color: #fff1cf; border: 2px solid #ffce79; pointer-events: none; animation: dawn 1600ms ease-in-out infinite; box-shadow: 0 0 14px #ffce7999; }
+#throw-hint[hidden] { display: none; }
+#throw-hint svg { fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linejoin: round; stroke-linecap: round; }
+#throw-hint [data-for] { display: none; }
+:is([data-device="keys"], [data-device="pad"]) #throw-hint { display: flex; align-items: center; gap: 8px; left: 50%; transform: translateX(-50%); bottom: calc(var(--bottom) + 56px); padding: 6px 14px 6px 8px; border-radius: 6px; font-weight: 700; background: #2b2638c2; }
+:is([data-device="keys"], [data-device="pad"]) #throw-hint svg { width: 30px; height: 30px; }
+[data-device="keys"] #throw-hint [data-for="keys"], [data-device="pad"] #throw-hint [data-for="pad"] { display: block; }
+body:not([data-device="touch"]) #boss:not([hidden]) ~ #throw-hint { bottom: calc(var(--bottom) + 118px); }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #throw-hint { visibility: hidden; }
+body:not([data-device="touch"]) #power:not([hidden]) ~ #throw-hint { transform: translateX(12px); }
+body:not([data-device="touch"]) #hud:has(#throw-hint:not([hidden])) #power { transform: translateX(calc(-100% - 12px)); }
+body:not([data-device="touch"]):has(#hud:not([hidden]) #throw-hint:not([hidden])) #caption { bottom: calc(var(--bottom) + 108px); }
+[data-device="touch"] #throw-hint { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; right: calc(var(--right) + 68px); bottom: calc(var(--bottom) + 64px); background: radial-gradient(circle, #f2b35b8c, #2b2638d0 72%); }
+[data-device="touch"] #throw-hint svg { width: 22px; height: 22px; }
 #stick { position: absolute; z-index: 3; left: 0; top: 0; pointer-events: none; }
 #stick::before, #stick span { content: ""; position: absolute; border-radius: 50%; }
 #stick::before { width: 116px; height: 116px; left: -58px; top: -58px; border: 2px solid #fff4dc80; background: #2b26383d; }
@@ -281,6 +300,31 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 #result-cards span { display: flex; gap: 8px; align-items: center; }
 #result-cards .sign { width: 26px; height: 26px; flex: none; color: var(--amber); }
 
+/* The Moves of the pause (src/app/moves.js): a still pose, two words and the press in the device's own keys. */
+#to-moves kbd { display: none; margin-left: 12px; vertical-align: 4px; font-size: 13px; padding: 4px 6px 5px; min-width: 22px; }
+[data-device="keys"] #to-moves kbd[data-for="keys"], [data-device="pad"] #to-moves kbd[data-for="pad"] { display: inline-block; }
+#moves { --pose: 72px; gap: 10px; }
+#moves h2 { font-size: clamp(36px, 4.4vw, 56px); margin-bottom: 0; }
+#moves-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 470px)); gap: 6px 30px; }
+#moves-list li { display: grid; grid-template-columns: var(--pose) 8.4em minmax(0, 1fr); align-items: center; gap: 12px; min-height: var(--pose); padding-right: 12px; border-radius: 8px; background: linear-gradient(90deg, #1d162aa6, #1d162a40 70%, #1d162a00); }
+#moves-list .pose { width: var(--pose); height: var(--pose); background: var(--sprite) no-repeat; background-size: calc(var(--cells) * var(--pose)) var(--pose); background-position: calc(var(--cell) * var(--pose) * -1) 0; }
+#moves-list .name { font: 700 22px/1.1 Almendra, serif; color: #fff4dc; text-shadow: 0 1px 3px #1d162a80; }
+#moves-list .press { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+#moves-list kbd { font-size: 13px; padding: 5px 6px 6px; min-width: 24px; margin: 0; }
+#moves-list .press b { flex: none; height: 9px; border-radius: 5px; background: var(--amber); box-shadow: 0 0 8px #f2b35b80; }
+#moves-list .press .tap { width: 9px; }
+#moves-list .press .hold { width: 28px; }
+#moves-list .press .long { width: 50px; }
+#moves-list .sign { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff4dc; background: #2b263873; border: 2px solid #fff4dc9c; }
+#moves-list .sign svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+#moves-list .sign[aria-label="foe close"] { border-color: transparent; background: none; color: #f6a089; }
+#moves-list .sign[aria-label="foe close"] svg { width: 100%; height: 100%; stroke-width: 6; }
+#moves-list [data-move="dawn"] .pose { background-image: var(--sprite), radial-gradient(closest-side, #ffce7966, #ffce7900); background-size: calc(var(--cells) * var(--pose)) var(--pose), 100% 100%; background-position: calc(var(--cell) * var(--pose) * -1) 0, 0 0; }
+#moves-list .taken { background: none; }
+#moves-list .taken .pose { filter: grayscale(1) brightness(.55); opacity: .7; }
+#moves-list .taken .name { color: #8c8794; text-shadow: none; }
+#moves-list .taken .press { filter: grayscale(1); opacity: .4; }
+
 @media (max-width: 640px) {
   :root { --left: max(16px, env(safe-area-inset-left)); --right: max(16px, env(safe-area-inset-right)); }
   .pill { bottom: auto; top: calc(var(--top) + 46px); }          /* a narrow screen keeps the bottom for the hint */
@@ -302,6 +346,10 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
   #result { align-items: center; text-align: center; }
   #result-cards { justify-content: center; }
   .list.row { grid-auto-flow: row; justify-items: center; }
+  #moves { --pose: 58px; gap: 8px; }
+  #moves-list { grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; }
+  #moves-list li { grid-template-columns: var(--pose) 6.6em minmax(0, 1fr); gap: 8px; }
+  #moves-list .name { font-size: 19px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .card { min-height: 196px; padding: 14px 18px; }
@@ -310,6 +358,13 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
   #menu h1 { font-size: 84px; margin-bottom: 12px; }
   #menu-hint { margin-top: 10px; }
   .cover { justify-content: flex-start; }
+  #moves { --pose: 46px; gap: 4px; padding-top: 10px; padding-bottom: 6px; }
+  #moves h2 { font-size: 30px; }
+  #moves-list { gap: 3px 22px; }
+  #moves-list li { grid-template-columns: var(--pose) 6.4em minmax(0, 1fr); gap: 8px; }
+  #moves-list .name { font-size: 18px; }
+  #moves-list .sign { width: 28px; height: 28px; }
+  #moves .list button { min-height: 44px; padding-top: 2px; padding-bottom: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -327,6 +382,9 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 #fires .fire[data-fire="flame"]::before { animation-delay: -300ms; } #fires .fire[data-fire="hammer"]::before { animation-delay: -700ms; animation-duration: 1300ms; } #fires .fire[data-fire="dawn"]::before { animation-delay: -500ms; }
 @keyframes fire-live { 0% { transform: scale(.92, .86) skewX(-3deg); opacity: .45; } 50% { transform: scale(1, 1.04) skewX(2deg); opacity: .62; } 100% { transform: scale(.96, .94) skewX(-1deg); opacity: .5; } }
 #fires .fire:is([data-state="dark"], [data-state="breaking"])::before { display: none; }
+/* A held throw: the spear's fire grows taller and whiter with the hold, and glows round its sign. */
+#fires .fire[data-fire="spear"][data-aim]::before { height: calc(72% + 70% * var(--aim)); left: calc(22% - 10% * var(--aim)); right: calc(22% - 10% * var(--aim)); filter: blur(1.5px) brightness(calc(1 + .8 * var(--aim))); }
+#fires .fire[data-fire="spear"][data-aim] { box-shadow: 0 0 calc(22px * var(--aim)) #ffe7a0; }
 #fires .fire > svg { position: relative; width: 58%; height: 62%; fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
 #fires .fire[data-state="dark"] { color: #5d5866; background: #1d1a26b0; box-shadow: none; }
 #fires .fire[data-state="dark"]::after { content: ''; position: absolute; inset: 9px; background: linear-gradient(118deg, transparent 46%, #120f18 47% 52%, transparent 53%), linear-gradient(64deg, transparent 58%, #120f18 59% 62%, transparent 63%); }

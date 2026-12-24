@@ -1236,6 +1236,9 @@ def pose(lib, src, p, out=None):
         turn_world(now, M + name, Quaternion(ahead, math.radians(p.get('tilt', 0)) * share))
     if p.get('look'):
         turn_world(now, M + 'Neck', Quaternion(left, math.radians(p['look'])))
+    if p.get('gaze'):
+        # The head turns back against a body turned side-on, so the eyes stay on the mark (degrees, to his left).
+        turn_world(now, M + 'Neck', Quaternion(Vector((0, 0, 1)), math.radians(p['gaze'])))
     # The feet: where they stood, turned with the body when it spins.
     spin = p.get('spin_feet', True)
     for s in ('Left', 'Right'):
@@ -1403,6 +1406,216 @@ blow('Dawn', (24, 3, 30), [
     (45, dict(hand=(.08, -.29, .07), left=(.08, .29, .07), lean=-6, drop=.04, look=-8), 'both'),
     (57, dict(READY), 'both'),
 ], ('ual1', 'Idle_Loop'), None)
+
+
+# ---------------------------------------------------------------- the holds and the longer chain (design decision 18)
+# Each clip is one frame a rule tick, as the blows above: wind-up, contact, recovery. Angles turn to his left; a weapon's
+# `way` is in the body's frame turned by `yaw`, so a body turned side-on aims ahead with a `way` turned back by as much.
+
+def turned(way, deg):
+    """A way given in the world ahead, put into the frame of a body turned `deg` to his left."""
+    a = math.radians(-deg)
+    x, y, z = way
+    return (x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a), z)
+
+
+# Throw: the spear drawn back over the right shoulder as the body turns side-on, the weight sinks onto the back foot and
+# the left arm points at the mark. The rules hold the tick before release while the button stays down (up to .8 s): the
+# last frames of the wind-up are one aim pose that barely breathes. On release the hips open first, the chest follows,
+# the arm whips through last and the rear foot steps through after it. 10 wind-up, 1 contact, 14 recovery.
+AIM_YAW = -42
+THROW_AIM = dict(yaw=AIM_YAW, twist=-26, lean=-10, drop=.07, shift=(-.06, -.01), lstep=(.13, .05, 0, 12), rstep=(-.01, -.01, 0, -20),
+                 hand=(-.14, -.09, .16), elbow=(-.1, -1, -.3), way=turned((1, 0, .3), AIM_YAW), face=(0, 0, 1),
+                 left=(.10, .27, .03), lelbow=(0, .4, -1), look=-2, gaze=46)
+blow('Throw', (10, 1, 14), [
+    (0, dict(READY, **SHOULDER, gaze=0)),
+    (4, dict(yaw=-22, twist=-14, lean=-3, drop=.04, shift=(-.03, 0), lstep=(.07, .03, .02, 6), hand=(-.06, -.10, .10), elbow=(-.1, -1, -.3),
+             way=turned((.9, 0, .4), -22), face=(0, 0, 1), left=(.14, .2, -.06), lelbow=(0, .6, -1), gaze=24), 'out'),
+    (7, dict(THROW_AIM), 'out'),                                                     # the aim: coiled, still readable
+    (9, dict(THROW_AIM, hand=(-.15, -.09, .165), lean=-11, drop=.075, twist=-27), 'both'),   # held here while the button is down
+    (10, dict(yaw=-6, twist=6, lean=10, drop=.07, shift=(.03, 0), hand=(.22, -.06, .16), elbow=(0, -1, -.4), way=turned((1, 0, .12), -6),
+              left=(-.02, .2, -.18), lelbow=(0, .3, -1), look=4, gaze=8, rstep=(-.01, -.01, .03, -10)), 'in'),   # the release: hips open, the arm whips
+    (11, dict(yaw=12, twist=22, lean=24, drop=.08, shift=(.08, 0), hand=(.30, .04, -.02), way=(1, .12, -.04), face=(0, -1, 0),
+              left=(-.08, .16, -.22), gaze=-6, rstep=(.02, -.02, .07, 0)), 'out'),
+    (14, dict(yaw=16, twist=30, lean=26, drop=.09, shift=(.11, 0), hand=(.22, .12, -.14), way=(.85, .35, .1), lstep=(.13, .05, 0, 12),
+              rstep=(.20, -.03, 0, 10), gaze=-10), 'out'),                              # the rear foot steps through
+    (19, dict(yaw=8, twist=12, lean=14, drop=.05, shift=(.07, 0), hand=(.12, .04, -.18), way=(.7, .1, .4), face=(1, 0, 0),
+              left=(.06, .14, -.22), lstep=(.08, .03, 0, 6), rstep=(.10, -.02, 0, 6), gaze=-2), 'both'),
+    (25, dict(SHOULDER, yaw=0, gaze=0, left=None), 'both'),
+], STANCE, 'KeeperSpear')
+
+# Crack: heavier than the smash and another shape. The hammer starts low in front, goes round the right side and up in
+# one great circle; at its top he leaves the ground arched back; he comes down with a long stride and throws the whole
+# body after it, the head into the stone 1.6 m ahead, the hips sunk low over the front knee. 12 wind-up, 4, 22.
+blow('Crack', (12, 4, 22), [
+    (0, dict(READY, hand=(.12, -.04, -.20), elbow=(-.3, -1, -.4), way=(.7, .15, -.6), face=(1, 0, 0), left=-.2, lelbow=(0, 1, -.4), lean=12, drop=.06, gaze=0)),
+    (3, dict(yaw=-28, twist=-34, hand=(.02, -.24, -.02), elbow=(0, -1, -.5), way=(-.1, -.75, .65), face=(0, -.3, 1), lean=4, drop=.09,
+             shift=(-.02, -.02), lelbow=(0, 1, -.2)), 'out'),                          # round the right side
+    (6, dict(yaw=-18, twist=-28, hand=(-.02, -.10, .26), elbow=(0, -1, .3), way=(-.5, -.3, .8), face=(0, 0, 1), lean=-14, drop=-.02,
+             shift=(-.03, -.01), lstep=(.05, .02, .03), rstep=(0, 0, .02), lelbow=(0, 1, .2), look=-6), 'both'),
+    (9, dict(yaw=-6, twist=-12, hand=(-.06, .06, .30), elbow=(0, -1, .4), way=(-.85, 0, .5), lean=-27, drop=-.06, shift=(-.04, 0),
+             lstep=(.12, .03, .08), rstep=(-.03, 0, .07), look=-12), 'out'),          # the top: off the ground, arched
+    (10, dict(hand=(-.06, .07, .31), lean=-28, drop=-.06, lstep=(.15, .03, .07)), 'both'),
+    (11, dict(yaw=0, twist=-2, hand=(.22, -.05, .24), elbow=(-.2, -1, .2), way=(.6, -.2, .8), face=(0, 0, -1), lean=14, drop=.05,
+              shift=(.04, 0), lstep=(.22, .03, .02), rstep=(-.07, -.01, 0), look=6, lelbow=(-.2, 1, 0)), 'in'),
+    (12, dict(head=(.73, .0, .09), way=(.9, 0, -.45), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=54, twist=4, drop=.12, shift=(.18, 0),
+              lstep=(.24, .03, 0), rstep=(-.17, -.01, 0), look=18, lelbow=(.25, 1, -.3)), 'in'),   # into the stone
+    (16, dict(head=(.74, .0, .06), lean=57, drop=.14, shift=(.19, 0), look=14), 'out'),
+    (21, dict(head=(.72, .0, .14), lean=50, drop=.11, shift=(.17, 0), look=10), 'both'),                    # the rebound
+    (27, dict(head=(.62, .0, .12), lean=36, drop=.09, shift=(.13, 0), lstep=(.17, .02, 0), rstep=(-.10, 0, 0), twist=-4, look=4), 'both'),
+    (32, dict(head=(.45, .0, .32), way=(.55, -.1, -.1), lean=18, drop=.07, shift=(.04, 0), lstep=(.07, .01, 0), rstep=(-.01, 0, 0), twist=-10, lelbow=(.5, 1, -.3), look=0), 'both'),
+    (38, dict(SMASH_READY, lstep=(0, 0, 0), rstep=(0, 0, 0), shift=(0, 0), drop=.02), 'both'),
+], STANCE, 'KeeperHammer')
+
+# Thrust: the spear chambered at the right hip in both hands, the rear shoulder drawn back; the hips snap round, and the
+# rear hand drives the shaft straight out through the front one. The feet stay: no lunge, the rear heel lifts. 6, 5, 12.
+SPEAR_HIP = dict(hand=(-.10, -.07, -.21), elbow=(-.2, -1, -.4), way=(1, .06, .06), face=(0, 0, -1), left=.27, lelbow=(0, 1, -.6))
+blow('Thrust', (6, 5, 12), [
+    (0, dict(LUNGE_READY, gaze=0)),
+    (4, dict(SPEAR_HIP, yaw=-26, twist=-22, lean=4, drop=.07, shift=(-.04, 0), lstep=(.09, .03, 0, 8), way=turned((1, .02, .06), -26), gaze=20), 'out'),
+    (6, dict(hand=(-.10, -.10, -.20), twist=-27, yaw=-28, drop=.08, way=turned((1, .02, .05), -28), gaze=22), 'both'),   # coiled
+    (7, dict(hand=(.18, -.02, -.15), yaw=-6, twist=6, lean=14, shift=(.04, 0), way=turned((1, 0, .03), -6), gaze=4), 'in'),
+    (8, dict(hand=(.35, .05, -.12), yaw=6, twist=20, lean=21, drop=.08, shift=(.08, 0), rstep=(0, 0, .02, 0), way=(1, 0, .02), gaze=-6), 'out'),
+    (11, dict(hand=(.37, .06, -.12), yaw=8, twist=24, lean=23, shift=(.09, 0), rstep=(0, 0, .03, 0)), 'line'),   # the rear hand pushes on
+    (15, dict(hand=(.16, -.02, -.18), yaw=0, twist=8, lean=12, shift=(.04, 0), rstep=(0, 0, 0, 0), gaze=0), 'out'),
+    (23, dict(LUNGE_READY, gaze=0, yaw=0, twist=0, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
+], STANCE, 'KeeperSpear')
+
+# Rise: from low at his left, crouched and wound to the left, the blade rises across him to high at his right as the
+# legs push him up onto the toes: hips first, then the chest, then the arm. 6, 5, 12.
+blow('Rise', (6, 5, 12), [
+    (0, dict(SWORD_READY, gaze=0)),
+    (5, dict(yaw=22, twist=34, lean=22, drop=.13, shift=(0, .03), lstep=(.05, .02, 0), hand=(.10, .22, -.25), elbow=(0, -.3, -1),
+             way=(-.2, .7, -.65), face=(.2, -.4, .8), gaze=-14), 'out'),               # low at the left, coiled
+    (6, dict(drop=.14, hand=(.12, .23, -.25), lean=24), 'both'),
+    (7, dict(yaw=4, twist=6, lean=10, drop=.06, shift=(.02, 0), hand=(.28, .02, -.06), elbow=(-.2, -.5, -1), way=(.85, -.2, .5), face=(0, -.7, .7), gaze=-2), 'in'),
+    (9, dict(yaw=-16, twist=-22, lean=-8, drop=-.02, shift=(.02, -.01), hand=(.14, -.18, .24), elbow=(0, -1, -.2), way=(.2, -.6, .8),
+             face=(-.3, -.6, .5), rstep=(0, 0, .03), look=-8, gaze=10), 'line'),
+    (11, dict(yaw=-22, twist=-30, lean=-13, drop=-.03, hand=(.05, -.20, .30), way=(-.15, -.5, .85), face=(-.6, -.5, 0), rstep=(0, 0, .04), look=-12, gaze=14), 'out'),
+    (15, dict(yaw=-18, twist=-24, lean=-6, drop=0, hand=(.02, -.18, .26), rstep=(0, 0, .01), look=-6, gaze=8), 'out'),
+    (23, dict(SWORD_READY, gaze=0, yaw=0, twist=0, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
+], STANCE, 'KeeperSword')
+
+# Sweep: out of the roll he stays down, wound to his right, and turns once round to his left with the blade at shin height,
+# low on wide knees; it runs on a little past the turn and he rises. 6, 5 (the whole turn: 72 degrees a tick), 14.
+LOW_OUT = dict(hand=(.04, -.20, -.26), elbow=(0, -.4, -1), way=(.25, -1, -.32), face=(1, 0, 0))
+blow('Sweep', (6, 5, 14), [
+    (0, dict(READY, hand=(.06, -.16, -.24), way=(.6, -.6, -.2), face=(1, 0, 0), lean=22, drop=.11, lstep=(.08, .02, 0), rstep=(-.08, -.02, 0), gaze=0)),
+    (5, dict(LOW_OUT, yaw=-46, twist=-30, lean=36, drop=.15, shift=(-.02, -.02), lstep=(.15, .03, 0), rstep=(-.14, -.03, 0), left=(.10, .2, -.2), lelbow=(0, 1, -.6), gaze=20), 'out'),
+    (6, dict(yaw=-40, drop=.16), 'both'),
+    (7, dict(yaw=40, twist=-26, drop=.16, lean=34, shift=(0, 0)), 'line'),
+    (8, dict(yaw=125, twist=-24), 'line'),
+    (9, dict(yaw=210, twist=-22), 'line'),
+    (10, dict(yaw=290, twist=-20), 'line'),
+    (11, dict(yaw=340, twist=-14, drop=.15), 'line'),
+    (14, dict(yaw=372, twist=8, drop=.13, lean=26, hand=(.10, -.12, -.24), way=(.3, -1, -.1), left=(.12, .24, -.10), gaze=-6), 'out'),   # runs past
+    (19, dict(yaw=364, twist=2, drop=.12, lean=18, hand=(.10, -.04, -.22), way=(.8, -.4, .2), lstep=(.05, .03, 0), rstep=(-.03, -.02, 0), gaze=0), 'both'),
+    (25, dict(SWORD_READY, yaw=360, twist=0, gaze=0, left=None, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
+], STANCE, 'KeeperSword')
+
+# Launch: he sinks deep with the blade low at his right, then the legs fire and the blade rises before him to straight up,
+# carrying him off the ground (the rules make him jump on the first tick of contact); in the air the knees tuck and the
+# blade comes down to the air guard. 8, 4, 16.
+AIR_READY = dict(hand=(.12, -.04, -.05), elbow=(-.3, -1, -.4), way=(1, -.2, .3), face=(0, 1, 0), lean=8, drop=0, yaw=0, twist=0,
+                 lstep=(.06, .0, .12), rstep=(-.02, .0, .15), left=None, gaze=0, look=0)
+blow('Launch', (8, 4, 16), [
+    (0, dict(SWORD_READY, gaze=0)),
+    (6, dict(yaw=-18, twist=-30, lean=26, drop=.16, shift=(-.02, -.01), lstep=(.07, .03, 0), hand=(.04, -.20, -.24), elbow=(0, -.5, -1),
+             way=(.25, -.75, -.6), face=(0, 0, 1), gaze=16), 'out'),
+    (8, dict(drop=.18, lean=28, hand=(.06, -.20, -.25)), 'both'),
+    (9, dict(yaw=0, twist=0, lean=6, drop=-.02, shift=(.03, 0), hand=(.30, -.05, .04), elbow=(-.2, -1, -.4), way=(.9, 0, .4), face=(0, 0, 1),
+             rstep=(0, 0, .05), lstep=(.07, .03, .02), gaze=0), 'in'),
+    (10, dict(lean=-8, drop=-.04, hand=(.20, .0, .25), way=(.35, 0, .95), face=(-1, 0, .2), lstep=(.07, .02, .07), rstep=(-.02, 0, .11), look=-10), 'out'),
+    (12, dict(lean=-14, drop=-.04, hand=(.08, .0, .32), way=(-.1, 0, 1), lstep=(.06, 0, .13), rstep=(-.04, 0, .17), look=-14), 'out'),   # straight up, tucked
+    (18, dict(lean=0, hand=(.10, -.05, .18), way=(.6, -.2, .7), face=(0, 1, 0), lstep=(.07, 0, .14), rstep=(-.02, 0, .18), look=-4), 'both'),
+    (28, dict(AIR_READY), 'both'),
+], STANCE, 'KeeperSword')
+
+# The air chain: three cuts while the rules hold him up, the knees tucked and swinging against the cut so the hips lead.
+# Air1 flat from his right to his left, Air2 back from the left rising to the right, Air3 overhead straight down. 5, 5, 8.
+AIR = ('ual1', 'Jump_Loop')
+blow('Air1', (5, 5, 8), [
+    (0, dict(AIR_READY, frame=0)),
+    (4, dict(yaw=-26, twist=-40, lean=2, hand=(-.03, -.26, .08), elbow=(-.2, -.4, -1), way=(-.4, -1, .15), face=(1, .2, 0),
+             lstep=(.10, .02, .10), rstep=(.02, -.02, .13), gaze=14), 'out'),
+    (5, dict(twist=-42, hand=(-.04, -.27, .08)), 'both'),
+    (7, dict(yaw=4, twist=0, lean=12, hand=(.30, -.04, .02), elbow=(-.2, -1, -.6), way=(.95, -.1, 0), face=(0, 1, 0),
+             lstep=(.04, 0, .13), rstep=(-.04, 0, .15), gaze=0), 'in'),
+    (10, dict(yaw=26, twist=38, lean=14, hand=(.12, .26, -.02), elbow=(0, -.6, -1), way=(-.3, 1, -.05), face=(-1, .2, 0),
+              lstep=(.0, .02, .14), rstep=(-.08, -.02, .12), gaze=-14), 'out'),
+    (14, dict(yaw=22, twist=40, lean=10, hand=(.08, .27, .04), way=(-.45, .9, .12), gaze=-12), 'out'),
+    (18, dict(AIR_READY, yaw=10, twist=24, hand=(.10, .2, .06), way=(-.2, 1, .3), face=(1, -.2, 0), gaze=-6), 'both'),
+], AIR, 'KeeperSword')
+blow('Air2', (5, 5, 8), [
+    (0, dict(AIR_READY, yaw=10, twist=24, hand=(.10, .2, .06), way=(-.2, 1, .3), face=(1, -.2, 0), gaze=-6, frame=0)),
+    (4, dict(yaw=28, twist=46, lean=4, hand=(.05, .27, .02), elbow=(0, -.6, -1), way=(-.4, .9, -.25), face=(1, -.2, .4),
+             lstep=(-.02, .03, .14), rstep=(-.06, -.01, .10), gaze=-16), 'out'),
+    (5, dict(twist=48, hand=(.05, .28, .01)), 'both'),
+    (7, dict(yaw=0, twist=6, lean=12, hand=(.30, .06, .06), elbow=(-.2, -.6, -1), way=(.85, .3, .3), face=(0, -.8, .5),
+             lstep=(.06, 0, .12), rstep=(-.02, 0, .15), gaze=0), 'in'),
+    (10, dict(yaw=-28, twist=-38, lean=4, hand=(.06, -.25, .16), elbow=(-.2, -1, -.2), way=(-.2, -.8, .6), face=(-.5, -.3, .6),
+              lstep=(.10, .02, .10), rstep=(.04, -.02, .14), gaze=16), 'out'),
+    (14, dict(yaw=-24, twist=-36, lean=2, hand=(.02, -.24, .20), way=(-.35, -.6, .7), gaze=14), 'out'),
+    (18, dict(AIR_READY, yaw=-8, twist=-12, hand=(.06, -.10, .20), way=(-.3, -.3, .9), face=(1, 0, 0), gaze=6), 'both'),
+], AIR, 'KeeperSword')
+blow('Air3', (5, 5, 8), [
+    (0, dict(AIR_READY, yaw=-8, twist=-12, hand=(.06, -.10, .20), way=(-.3, -.3, .9), face=(1, 0, 0), gaze=6, frame=0)),
+    (4, dict(yaw=0, twist=-6, lean=-24, hand=(.0, -.05, .32), elbow=(0, -1, .3), way=(-.65, -.05, .75), face=(.75, 0, .65),
+             lstep=(.10, .02, .10), rstep=(.06, -.02, .12), look=-10, gaze=0), 'out'),      # high over the head, arched
+    (5, dict(lean=-26, hand=(-.01, -.05, .32)), 'both'),
+    (7, dict(lean=18, twist=0, hand=(.30, -.02, .14), elbow=(-.2, -1, 0), way=(1, 0, .15), face=(0, 0, -1), lstep=(.04, 0, .08),
+             rstep=(-.04, 0, .10), look=6), 'in'),
+    (10, dict(lean=36, hand=(.24, .0, -.20), elbow=(-.3, -1, -.4), way=(.45, 0, -.88), face=(-.88, 0, -.45), lstep=(-.04, 0, .03),
+              rstep=(-.10, 0, .07), look=14), 'out'),                                    # folded over it, the legs thrown back
+    (14, dict(lean=30, hand=(.22, .0, -.20), way=(.5, -.1, -.85), look=10), 'out'),
+    (18, dict(AIR_READY, lean=14, hand=(.14, -.04, -.12), way=(1, -.2, -.1)), 'both'),
+], AIR, 'KeeperSword')
+
+# Storm: four stabs of the spear from the hip on the spot, one to each window of the rules (6 ticks: out, held, back),
+# each to a slightly other height so the four read apart, the hips pumping with each; then the last thrust carries him
+# 4 m in the lunge's long stride, and a step catches him. 8 wind-up, 34 contact (4 x 6 stabs, 10 carry), 16 recovery.
+STAB_AT = [(.36, .0, -.12, .02), (.35, -.03, -.04, .14), (.35, .04, -.18, -.10), (.37, -.03, -.09, .04)]
+storm = [
+    (0, dict(LUNGE_READY, gaze=0)),
+    (6, dict(SPEAR_HIP, yaw=-26, twist=-22, lean=6, drop=.08, shift=(-.04, 0), lstep=(.10, .03, 0, 8), rstep=(-.02, -.01, 0), way=turned((1, .02, .06), -26), gaze=20), 'out'),
+    (8, dict(hand=(-.10, -.10, -.20), twist=-26, yaw=-28, way=turned((1, .02, .05), -28), gaze=22), 'both'),
+]
+for k, (x, y, z, rise) in enumerate(STAB_AT):
+    s = 8 + 6 * k
+    storm += [
+        (s + 1, dict(hand=(x, y, z), yaw=4, twist=16 + 2 * k, lean=18, drop=.08, shift=(.06, 0), way=(1, 0, rise), rstep=(-.02, -.01, .02), gaze=-4), 'out'),
+        (s + 2, dict(hand=(x + .02, y, z), lean=20, shift=(.07, 0)), 'line'),
+        (s + 4, dict(hand=(-.03, -.05, -.18), yaw=-18, twist=-14, lean=10, shift=(0, 0), way=turned((1, .02, .05), -18), rstep=(-.02, -.01, 0), gaze=14), 'out'),
+    ]
+storm += [
+    (33, dict(hand=(.36, .06, -.10), yaw=0, twist=18, lean=26, drop=.09, way=(1, 0, .02), shift=(.06, 0), lstep=(.12, 0, 0), rstep=(-.08, 0, 0), gaze=0), 'in'),
+    (37, dict(hand=(.38, .06, -.10), lean=30, drop=.10, twist=22, rstep=(-.12, 0, .05)), 'line'),
+    (42, dict(hand=(.39, .06, -.11), lean=32, drop=.10, twist=24, rstep=(-.13, 0, .08)), 'line'),
+    (46, dict(hand=(.30, .04, -.14), lean=20, drop=.06, twist=10, shift=(.03, 0), lstep=(.08, 0, 0), rstep=(.0, 0, .03)), 'out'),   # the step catches him
+    (58, dict(LUNGE_READY, gaze=0, yaw=0, twist=0, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
+]
+blow('Storm', (8, 34, 16), storm, STANCE, 'KeeperSpear')
+
+# Wheel: the fire wheel. The blade held out flat at his right, the left arm out at the other side, he turns to his left
+# a full turn every 12 ticks, six turns over the 72 of contact, stepping foot after foot so he can walk as he turns; the
+# chest leads the hips a little. It ends facing where it began (6 x 360 degrees): the game owns the yaw. 8, 72, 14.
+WHEEL_OUT = dict(hand=(.03, -.30, -.04), elbow=(0, -.2, -1), way=(-.2, -1, .04), face=(1, 0, 0), left=(.02, .27, -.03), lelbow=(0, .2, -1))
+wheel = [
+    (0, dict(SWORD_READY, gaze=0)),
+    (6, dict(WHEEL_OUT, yaw=-50, twist=-30, lean=10, drop=.10, shift=(0, -.02), lstep=(.03, .02, 0), rstep=(-.02, -.02, 0), gaze=26), 'out'),
+    (8, dict(yaw=0, twist=-8, drop=.09, gaze=0), 'in'),
+]
+for t in range(11, 81, 3):
+    phase = (t - 8) % 12
+    wheel.append((t, dict(yaw=(t - 8) * 30, twist=12 if t < 80 else 4, lean=9, drop=.09 if phase in (0, 6) else .07,
+                          lstep=(.03, .02, .05 if phase == 3 else 0), rstep=(-.02, -.02, .05 if phase == 9 else 0),
+                          shift=(0, .02 if phase == 9 else -.02 if phase == 3 else 0)), 'line'))
+wheel += [
+    (85, dict(yaw=2180, twist=10, drop=.10, lean=12, hand=(.08, -.24, -.10), way=(.3, -1, -.1), lstep=(.05, .03, 0), rstep=(-.03, -.02, 0), shift=(0, 0)), 'out'),
+    (89, dict(yaw=2166, twist=4, drop=.06, lean=8, hand=(.10, -.10, -.18), way=(.8, -.4, .2), left=(.08, .18, -.2)), 'both'),
+    (94, dict(SWORD_READY, yaw=2160, twist=0, gaze=0, left=None, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
+]
+blow('Wheel', (8, 72, 14), wheel, STANCE, 'KeeperSword')
 
 
 # ---------------------------------------------------------------- write

@@ -3,6 +3,8 @@ import { MUSIC } from './files.js';
 // Recorded music: each scene plays one loop from public/music/ (tools/music.py makes them from the Suno songs).
 // A scene with a loop leaves its parts in score.js silent; one without, or whose loop fails to load, keeps them.
 export const SCENE_TRACKS = { shore: 'theme', meadow: 'meadow', storm: 'climb', fight: 'climb', shadow: 'shadow' };
+// The meadow is a separate place, reached long after the prologue's first picture.
+export const primeTracks = (names, place) => names.filter(name => place !== 'vigil' || name !== SCENE_TRACKS.meadow);
 // Every loop is -16 LUFS. These put each scene where it was with the parts, near -20 LUFS (tools/listen.py).
 // The vigil's climb and shadow loops stand 2.6 dB higher since its rain went: the scenes keep their loudness.
 export const TRACK_GAIN = { theme: .63, meadow: .5, climb: .73, shadow: .72 };
@@ -42,7 +44,8 @@ export function fetchPieces(engine) {
  */
 export function createMusic(engine, { piece = fetchPieces(engine), onFail } = {}) {
   const tracks = new Map(), failed = new Set();
-  let wanted = null, level = 0, primed = false;
+  let wanted = null, level = 0;
+  const primed = new Set();
 
   function open(name) {
     if (tracks.has(name)) return tracks.get(name);
@@ -155,11 +158,12 @@ export function createMusic(engine, { piece = fetchPieces(engine), onFail } = {}
       fade(item, on ? value : 0, now || name === 'silence' ? CUT : on ? (moved ? IN : .6) : OUT);
     }
   }
-  /** The first piece of every loop, fetched early: a new scene then waits only for its decode. */
-  function prime() {
-    if (primed || !piece.prefetch) return;
-    primed = true;
-    for (const name of Object.keys(MUSIC)) piece.prefetch(name);
+  /** The first piece of each upcoming loop, fetched before its scene. */
+  function prime(place) {
+    if (!piece.prefetch) return;
+    for (const name of primeTracks(Object.keys(MUSIC), place)) if (!primed.has(name)) {
+      primed.add(name); piece.prefetch(name);
+    }
   }
   return { scene, prime, has: name => !!trackOf(name, failed), get wanted() { return wanted; },
     state: () => Object.fromEntries([...tracks].map(([name, t]) => [name,

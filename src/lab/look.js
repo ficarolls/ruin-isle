@@ -17,10 +17,10 @@ const where = (a, b, yaw) => distance(a, b) < .05 ? 'under you' : `${clock(beari
 const behavior = {
   sleep: 'asleep', wake: 'waking', spawn: 'appearing', move: 'moving into range', tell: 'winding up',
   strike: 'attacking now', recover: 'recovering', flinch: 'staggered', tired: 'tired, open to attack', dizzy: 'dizzy after a crash',
-  roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten', catch: 'catching the hammer, cannot be hurt', finish: 'being finished'
+  roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten', caught: 'caught fist scene', stuck: 'fists stuck in stone', stagger: 'staggered by returned block', catch: 'catching the hammer, cannot be hurt', finish: 'being finished'
 };
 const moves = { blob: 'hop', raider: 'slash', shade: 'slash', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow',
-  fist: 'fist', stomp: 'both hands, twice', rake: 'right claw', back: 'left claw', crush: 'both fists', leap: 'leap', rush: 'rush as smoke', breath: 'fire breath', pillars: 'four pillars of fire' };
+  fist: 'fist', stamp: 'stamp and spreading ring', smash: 'overhead smash', backhand: 'one-handed reach', throw: 'throwing stone', charge: 'running leap', stomp: 'both hands, twice', rake: 'right claw', back: 'left claw', crush: 'both fists', leap: 'leap', rush: 'rush as smoke', breath: 'fire breath', pillars: 'four pillars of fire' };
 
 function freeWay(run, yaw, h, far = 8) {
   const { hero, tuning, gates, solids } = run, ground = levelOf(run);
@@ -34,7 +34,7 @@ function freeWay(run, yaw, h, far = 8) {
     if (d < limit) { limit = d; reason = solid.name ?? (Object.hasOwn(solid, 'id') ? 'bush (the sword cuts it)' : 'obstacle'); }
   }
   // The vigil's crowd stands in the way as the sim's exit check sees it.
-  for (const e of run.enemies) if (e.ring !== undefined && body(e) && (e.x - hero.x) * dx + (e.z - hero.z) * dz > 0) {
+  for (const e of run.enemies) if ((e.ring !== undefined || e.type === 'colossus') && body(e) && (e.x - hero.x) * dx + (e.z - hero.z) * dz > 0) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, e, e.radius + r);
     if (d < limit) { limit = d; reason = `${e.type} #${e.id}`; }
   }
@@ -160,11 +160,19 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
     if (tusker) return [{ ...m, x: tusker.x, z: tusker.z, length: Math.max(0, m.length - tusker.chargeTravel), charging: true }];
     return m.due >= tick ? [m] : [];
   }).sort((a, b) => a.due - b.due || a.id - b.id);
+  if (run.stepName === 'colossus') {
+    lines.push('Life: ' + Math.round(run.story.life * 100) + '%.');
+    const guardian = run.story.guardian;
+    if (guardian.arm) lines.push('Fallen arm (solid): ' + where(hero, guardian.arm, yaw));
+    if (guardian.holes?.length) lines.push('Pavement cracks: ' + guardian.holes.length + '.');
+    for (const block of run.projectiles.filter(p => p.kind === 'block')) lines.push(
+      'Block #' + block.id + ': ' + where(hero, block, yaw) + ', ' + gap(block.y) + ' high, ' + (block.returning ? 'returning' : 'landing in ' + time(block.born + block.flight - tick)));
+  }
   const enemies = run.enemies.filter(e => e.state !== 'dead').sort((a, b) => distance(hero, a) - distance(hero, b) || a.id - b.id);
   const foes = enemies.map(e => {
     const warnings = marks.filter(m => m.enemyId === e.id).map(m => {
       const inside = touches(m, hero, run.tuning.hero.radius);
-      const shape = m.kind === 'sector' ? 'fan' : m.kind;
+      const shape = m.kind === 'sector' ? 'fan' : m.kind === 'ring' ? 'ring ' + gap(m.inner) + '–' + gap(m.r) : m.kind;
       const at = e.type === 'blob' ? 'where it lands' : 'at';
       const when = m.charging ? 'charging now' : `lands in ${time(m.due - tick)}`;
       return `${shape} ${at} ${where(hero, m, yaw)} ${when}: ${inside ? 'YOU ARE IN IT; ' + escape(run, m, yaw, ways, marks) : 'you are outside'}`;

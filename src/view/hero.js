@@ -602,6 +602,29 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
       capeMesh.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(capeMesh.geometry.attributes.position.count), 1));
     }
   }
+  // A narrow warm silhouette stays readable through intervening stone, without drawing the Keeper's full body twice.
+  const coverMeshes = [];
+  let coverMaterial;
+  function covered(on) {
+    if (!keeper) return;
+    if (on && !coverMaterial) {
+      coverMaterial = toon({ key: 'keeper-cover-rim', side: THREE.FrontSide, transparent: true,
+        albedo: 'float edge = 1. - smoothstep(.04, .38, abs(dot(n, v))); if (edge < .05) discard; diffuseColor.a = edge * .88;',
+        after: 'outgoingLight = vec3(2.1, 1.05, .32);' });
+      coverMaterial.depthTest = false; coverMaterial.depthWrite = false;
+      const sources = [];
+      model.traverse(o => { if (o.isSkinnedMesh && o.material === material) sources.push(o); });
+      for (const source of sources) {
+        const rim = source.clone(false);
+        rim.name = 'Keeper sight rim'; rim.material = coverMaterial;
+        rim.castShadow = rim.receiveShadow = false;
+        rim.renderOrder = 20;
+        source.parent.add(rim);
+        coverMeshes.push({ source, rim });
+      }
+    }
+    for (const { source, rim } of coverMeshes) rim.visible = on && source.visible;
+  }
   model.rotation.y = -Math.PI / 2;                     // the model looks down +X; the game's hero looks down +Z
   inner.add(model);
   inner.scale.setScalar(height);
@@ -698,7 +721,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const hammerImpactOffset = keeper && arms.hammer ? new THREE.Vector3() : null;
   if (hammerImpactOffset) {
     play('Smash', 0, 0, true);
-    actions.Smash.time = .32 * actions.Smash.getClip().duration;
+    actions.Smash.time = .29 * actions.Smash.getClip().duration;
     mixer.update(0);
     inner.position.y = .012;
     group.updateMatrixWorld(true);
@@ -758,16 +781,74 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       node.updateMatrixWorld(true);
     }
   }
+  // Both hands brace the spear across the Keeper's head in the guardian's catch.
+  const spear = arms.spear, spearRest = spear && [spear.node.position.clone(), spear.node.quaternion.clone()];
+  const braceBones = ['LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg']
+    .map(name => bones['mixamorig' + name]);
+  const braceRest = braceBones.map(b => b?.quaternion.clone());
+  let braced = false;
+  function reachLimb(side, names, goal, pole, weight) {
+    const [upper, lower, palm] = names.map(name => bones['mixamorig' + side + name]);
+    const start = upper.getWorldPosition(new THREE.Vector3()), elbow = lower.getWorldPosition(new THREE.Vector3());
+    const end = palm.getWorldPosition(new THREE.Vector3());
+    const a = start.distanceTo(elbow), b = elbow.distanceTo(end);
+    const line = goal.clone().sub(start), d = THREE.MathUtils.clamp(line.length(), Math.abs(a - b) + .001, a + b - .001);
+    line.normalize();
+    const along = (a * a - b * b + d * d) / (2 * d);
+    const outward = pole.applyQuaternion(group.quaternion);
+    outward.addScaledVector(line, -outward.dot(line)).normalize();
+    const mid = start.clone().addScaledVector(line, along).addScaledVector(outward, Math.sqrt(Math.max(0, a * a - along * along)));
+    const hand = start.clone().addScaledVector(line, d);
+    function aim(bone, old, target) {
+      const inverse = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+      old.applyQuaternion(inverse).normalize();
+      target.applyQuaternion(inverse).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(old, target).multiply(bone.quaternion);
+      bone.quaternion.slerp(q, weight);
+      bone.updateWorldMatrix(true, true);
+    }
+    aim(upper, elbow.sub(start), mid.sub(start));
+    const joint = lower.getWorldPosition(new THREE.Vector3());
+    aim(lower, palm.getWorldPosition(new THREE.Vector3()).sub(joint), hand.sub(joint));
+  }
+  function braceSpear(weight) {
+    group.updateMatrixWorld(true);
+    const head = bones[BONE.head].getWorldPosition(new THREE.Vector3());
+    const across = new THREE.Vector3(1, 0, 0).applyQuaternion(group.quaternion);
+    const front = new THREE.Vector3(0, .26, .16).applyQuaternion(group.quaternion);
+    const center = head.add(front);
+    const arm = ['Arm', 'ForeArm', 'Hand'], leg = ['UpLeg', 'Leg', 'Foot'];
+    // One knee takes the weight under the shield of the spear, the other foot braces in front.
+    reachLimb('Left', leg, group.localToWorld(new THREE.Vector3(.24, .14, -.55)), new THREE.Vector3(0, -1, 1), weight);
+    reachLimb('Right', leg, group.localToWorld(new THREE.Vector3(-.23, .14, .48)), new THREE.Vector3(0, 0, 1), weight);
+    reachLimb('Right', arm, center.clone().addScaledVector(across, -.28), new THREE.Vector3(-1, -.4, 0), weight);
+    reachLimb('Left', arm, center.clone().addScaledVector(across, .28), new THREE.Vector3(1, -.4, 0), weight);
+    const right = bones.mixamorigRightHand.getWorldPosition(new THREE.Vector3());
+    const left = bones.mixamorigLeftHand.getWorldPosition(new THREE.Vector3());
+    const axis = left.clone().sub(right);
+    axis.y = 0;
+    axis.normalize();
+    const { node } = spear;
+    const target = axis.clone().applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    const wanted = new THREE.Quaternion().setFromUnitVectors(spear.axis, target);
+    node.quaternion.copy(spearRest[1]).slerp(wanted, weight);
+    // Center the shaft on the grips. Its node normally sits inside the right palm for a one-handed thrust.
+    const grip = right.clone().lerp(left, .5).addScaledVector(axis, -.16);
+    node.position.copy(spearRest[0]).lerp(node.parent.worldToLocal(grip), weight);
+    node.updateMatrixWorld(true);
+  }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
   let stretch = 1, dustIn = 0, dustFoot = 0;
   const legRest = LEGS.map(name => bones[BONE[name]]).filter(Boolean).map(bone => ({ bone, rest: bone.quaternion.clone() }));
-  let hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
+  let bite = 0, biteAt = null, holding = false, hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   let fx, fz, time;
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
   // The Keeper's blow clip and where it stood, the weapon in his hand and how long an empty chain keeps it there.
   const glint = { size: .1, life: .06, color: [1.6, 1.1, .45] };
   let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true, dressed = null;
+  // A thrown spear has left the hand: for `empty` seconds the hand is empty, then a new spear flashes into it.
+  let empty = 0;
   const glow = { hair: 1, arms: 1 };
   if (keeper) arms.sword.node.visible = true;
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
@@ -812,6 +893,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     hammer: arms.hammer, hammerImpactOffset,
     // And of the spear, for the spear's taking.
     spear: arms.spear ?? null,
+    covered,
     /** The weapon in the Keeper's hand now (null for the apprentice). */
     get weapon() { return shown; },
     /** A scene's look of the hero, outside the rules (the shore: { pose, cape, mantle, sword }), or null. */
@@ -827,13 +909,21 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     face, sword,
     get glow() { return { hair: hairGlow.value, arms: lavaGlow.value, steel: steelBlade.value > .5 }; },
     /** harm: the weight of the crowd's blow (design decision 17): light staggers, medium throws back, heavy knocks down. */
+    /** A hit on a giant: the Keeper's own swing bites for `ticks` while the world goes on. */
+    bite(ticks) { bite = Math.max(bite, ticks / 60); },
     hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; hitFrom = hit; },
     cheer() { cheer = 2.2; },
+    /** The spear leaves his hand (the rules' `throw`): the hand is empty a moment, then a new one kindles in it. */
+    thrown() {
+      if (!arms.spear) return;
+      empty = .07;
+      arms.spear.node.visible = false;
+    },
     stopCheer() { cheer = 0; },
     reset() {
       cape.fresh = true;
       harmed = null; yaw = null; state = ''; cheer = hit = landing = squash = returning = haste = rollTick = 0;
-      blowClip = null; linger = 0;
+      blowClip = null; linger = 0; empty = 0; bite = 0; biteAt = null; holding = false;
       if (keeper && shown !== 'sword') { for (const a of Object.values(arms)) a.node.visible = false; arms.sword.node.visible = true; shown = 'sword'; }
       call.value = 0;
       shared.uFire.value.w = 0;
@@ -890,7 +980,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         actions[scene.clip].time = (scene.moment ?? 0) * actions[scene.clip].getClip().duration;
       } else if (h.state === 'strike' && keeper && h.move) {
         // The rules own the timing; the blow's clip is bent so that its contact falls on the record's active ticks.
-        const f = h.stateTick - 1 + mix, { clip, at } = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup');
+        const f = h.stateTick - 1 + mix, phase = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup'), clip = phase.clip;
+        // Biting into a giant, his swing holds where it struck while the world goes on, then runs on.
+        let at = phase.at;
+        if (bite > 0 && blowClip === clip) { biteAt ??= phase.at; at = biteAt; holding = true; } else biteAt = null;
         if (blowClip !== clip || state !== 'strike' || at < blowAt - .3) play(clip, clip === 'PlungeLand' ? .03 : .06, 0, true, true);
         blowClip = clip; blowAt = at;
         actions[clip].time = at * actions[clip].getClip().duration;
@@ -946,7 +1039,16 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
       // The legs as the clip left them, before the last stride stretch (a mixer that samples nothing new keeps them).
       for (const leg of legRest) if (leg.stretched) { leg.bone.quaternion.copy(leg.clip); leg.stretched = false; }
-      mixer.update(dt);
+      if (braced) {
+        braceBones.forEach((bone, i) => bone.quaternion.copy(braceRest[i]));
+        spear.node.position.copy(spearRest[0]); spear.node.quaternion.copy(spearRest[1]);
+      }
+      // A bite on a giant holds his own swing a moment; the world goes on.
+      const biting = holding;
+      holding = false;
+      bite = Math.max(0, bite - real);
+      if (!bite) biteAt = null;
+      mixer.update(biting ? 0 : dt);
       actor.apply(scene?.act ?? null, dt);
       if (face) { face.update(dt); face.pose(); }
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
@@ -1003,6 +1105,17 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
           if (scene || linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
+        if (scene?.brace > 0) { empty = 0; spear.node.visible = true; }
+        if (empty > 0) {
+          empty -= real;
+          const spear = arms.spear;
+          if (empty > 0) spear.node.visible = false;
+          else if (shown === 'spear') {
+            spear.node.visible = true;
+            call.value = 1;
+            if (effects) { group.updateMatrixWorld(true); spear.node.localToWorld(v1.copy(spear.head)); effects.kindle(v1.x, v1.y, v1.z, 14); }
+          }
+        }
         call.value = scene?.weaponCooling ?? Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
         const g = glowOf(run.story.powers);
@@ -1041,6 +1154,11 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       } else {
         const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
         flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
+      }
+      braced = !!(spear && scene?.brace > 0);
+      if (braced) {
+        braceBones.forEach((bone, i) => braceRest[i].copy(bone.quaternion));
+        braceSpear(scene.brace);
       }
       group.updateMatrixWorld(true);
       if (keeper && arms.hammer) {

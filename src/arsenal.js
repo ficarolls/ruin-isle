@@ -1,23 +1,43 @@
 // The Keeper's blows: one record per blow, read by the rules, the hero on screen, trails, sound, bots and `look`.
 // A place turns it on with `rules.arsenal`; elsewhere the old three sword strikes (0, 1, 2) stay as they were.
 import { levelOf } from './levels/index.js';
-import { position, radians } from './enemies.js';
+import { clearRay, distance, facingToward, hittable, position, radians } from './enemies.js';
 
 /** The four powers the Hollow King takes, in the order he takes them. */
 export const POWERS = ['hammer', 'spear', 'dawn', 'fire'];
 
 // weapon: what is in the hands; power: the power the blow needs; shape: how its mark is drawn; motion: how the body moves.
-const KINDS = {
+export const KINDS = {
   slash: { weapon: 'sword', shape: 'sector', motion: 'step' },
   backslash: { weapon: 'sword', shape: 'sector', motion: 'step' },
   whirl: { weapon: 'spear', power: 'spear', shape: 'circle', motion: 'step' },
   smash: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'step' },
   lunge: { weapon: 'spear', power: 'spear', shape: 'line', motion: 'lunge' },
   plunge: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'plunge' },
-  dawn: { weapon: 'dawn', power: 'dawn', shape: 'circle', motion: 'stand' }
+  dawn: { weapon: 'dawn', power: 'dawn', shape: 'circle', motion: 'stand' },
+  // Holds (design decision 18). The throw aims while the button stays down and lets the spear go on release.
+  // The longer chain (design decision 18): a thrust of the spear and a rising cut of the sword.
+  thrust: { weapon: 'spear', power: 'spear', shape: 'line', motion: 'step' },
+  rise: { weapon: 'sword', shape: 'sector', motion: 'step' },
+  // A tap right after a roll: a low sweep that knocks the small ones down.
+  sweep: { weapon: 'sword', shape: 'circle', motion: 'step', knock: true },
+  throw: { weapon: 'spear', power: 'spear', shape: 'none', motion: 'aim', finisher: true },
+  crack: { weapon: 'hammer', power: 'hammer', shape: 'circle', motion: 'step', finisher: true, knock: true },
+  launch: { weapon: 'sword', shape: 'sector', motion: 'launch', finisher: true },
+  air1: { weapon: 'sword', shape: 'sector', motion: 'hang' },
+  air2: { weapon: 'sword', shape: 'sector', motion: 'hang' },
+  air3: { weapon: 'sword', shape: 'sector', motion: 'hang' },
+  storm: { weapon: 'spear', power: 'spear', shape: 'line', motion: 'storm', finisher: true },
+  wheel: { weapon: 'sword', shape: 'circle', motion: 'wheel', finisher: true }
 };
-const CHAIN = ['slash', 'backslash', 'whirl', 'smash'];
-const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash', lunge: 'lunge', plunge: 'plunge', dawn: 'dawn' };
+// Two routes through the three weapons; a second chain soon after the first goes the other way (no movement twice).
+export const ROUTES = {
+  A: ['slash', 'backslash', 'whirl', 'thrust', 'rise', 'smash'],
+  B: ['backslash', 'thrust', 'slash', 'whirl', 'rise', 'smash']
+};
+const AIR = ['air1', 'air2', 'air3'];
+const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash', lunge: 'lunge', plunge: 'plunge', dawn: 'dawn', throw: 'throw', crack: 'crack',
+  thrust: 'thrust', rise: 'rise', sweep: 'sweep', launch: 'launch', air1: 'air', air2: 'air', air3: 'air', storm: 'storm', wheel: 'wheel' };
 
 export const arsenalOn = run => Boolean(levelOf(run).rules.arsenal);
 
@@ -33,16 +53,18 @@ export function arm(run) {
 
 export const has = (run, power) => !power || Boolean(run.story.powers?.[power]);
 
-/** The blows of the chain that the powers still allow, in order. */
-export const chain = run => CHAIN.filter(name => has(run, KINDS[name].power));
+/** The blows of a route that the powers still allow, in order. */
+export const chain = (run, route = 'A') => ROUTES[route].filter(name => has(run, KINDS[name].power));
 
 /** The whole record of one blow: name, weapon, ticks, shape, damage, hit-stop, motion and whether it ends the chain. */
-export function record(run, name, index = 0) {
+export function record(run, name, index = 0, route = 'A') {
   const kind = KINDS[name], spec = run.tuning.keeper[SPEC[name]];
-  const links = chain(run);
+  // `index` is the place in the whole route; the blow ends the chain when no blow the powers allow comes after it.
+  const links = AIR.includes(name) ? AIR : ROUTES[route];
+  const later = links.slice(index + 1).some(next => has(run, KINDS[next].power));
   return {
-    name, ...kind, times: spec.times, damage: spec.damage, freeze: spec.freeze,
-    last: kind.motion === 'step' ? index >= links.length - 1 : true, spec
+    name, ...kind, times: spec.times, damage: spec.damage, freeze: spec.freeze, at: index,
+    last: (kind.motion === 'step' || kind.motion === 'hang') && !kind.finisher ? !later : true, spec
   };
 }
 
@@ -50,17 +72,40 @@ export function record(run, name, index = 0) {
  * Which blow a press of strike gives now. `index` is the place in the chain; `air`, `running` and `rolled`
  * say how the hero stands. Null in the air without the hammer: the press waits for the ground, as on the meadow.
  */
-export function choose(run, { index = 0, air = false, running = false, rolled = false } = {}) {
+export function choose(run, { index = 0, air = false, running = false, rolled = false, route = 'A', juggling = false } = {}) {
+  // Three blows in the air, then the press after them is the hammer from the sky (or waits for the ground without it).
+  if (air && juggling && index < AIR.length) return record(run, AIR[index], index);
   if (air) return has(run, 'hammer') ? record(run, 'plunge') : null;
-  if ((running || rolled) && has(run, 'spear')) return record(run, 'lunge');
-  const links = chain(run), at = index % links.length;
-  return record(run, links[at], at);
+  if (rolled) return record(run, 'sweep');
+  if (running && has(run, 'spear')) return record(run, 'lunge');
+  // The next blow of the route the powers still allow, from this place on; after the last, the route begins again.
+  const names = ROUTES[route], from = index % names.length;
+  for (const at of [...names.keys()].slice(from).concat([...names.keys()])) {
+    if (has(run, KINDS[names[at]].power)) return record(run, names[at], at, route);
+  }
+  return null;
+}
+
+/** Whether a chain blow ends its chain now, with the powers left at this moment (one may have gone since it began). */
+export function endsChain(run, move, route = 'A') {
+  if (move.finisher || !(move.motion === 'step' || move.motion === 'hang')) return true;
+  const links = AIR.includes(move.name) ? AIR : ROUTES[route];
+  return !links.slice(move.at + 1).some(next => has(run, KINDS[next].power));
 }
 
 /** The mark a blow leaves this tick. `from` is where a lunge began. */
 export function shape(run, move, hero, from) {
   const { spec } = move, { fx, fz } = hero;
   if (move.shape === 'sector') return { kind: 'sector', ...position(hero), fx, fz, r: spec.reach, half: radians(spec.arc / 2) };
+  if (move.motion === 'storm' && hero.carry) {
+    // The storm's last thrust carries him: it cuts along the way, as the lunge does.
+    const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
+    return { kind: 'line', ...position(from), fx, fz, length: travelled + (hero.lungeBlocked ? 0 : spec.tip), width: spec.width };
+  }
+  if (move.shape === 'line' && move.name !== 'lunge') {
+    // A thrust of the spear reaches straight ahead of him.
+    return { kind: 'line', ...position(hero), fx, fz, length: spec.length, width: spec.width };
+  }
   if (move.name === 'lunge') {
     // Stopped by an edge or a wall, the spear reaches no farther than the body went.
     const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
@@ -68,6 +113,72 @@ export function shape(run, move, hero, from) {
   }
   const ahead = spec.ahead ?? 0;
   return { kind: 'circle', x: hero.x + fx * ahead, z: hero.z + fz * ahead, fx, fz, r: spec.reach };
+}
+
+/** A foe close in front, by its edge: a hold then swings the hammer instead of throwing. */
+export function foeNear(run) {
+  const { hero } = run, near = run.tuning.keeper.throw.near;
+  const close = e => {
+    const gap = distance(hero, e), { fx, fz } = facingToward(hero, e), r = e.radius ?? e.r ?? .9;
+    return gap - r < near && (gap < r + .5 || fx * hero.fx + fz * hero.fz > Math.cos(radians(60)));
+  };
+  // A thrown block of the guardian coming in low counts too: the hammer sends it back.
+  return run.enemies.some(e => hittable(e) && close(e)) ||
+    run.projectiles.some(b => b.kind === 'block' && (b.y ?? 0) <= run.tuning.keeper.crack.blocks && close(b));
+}
+
+/**
+ * What a hold gives, by the taps before it (`index`, the place in the chain where the held press began). Null: no
+ * finisher fits the powers left, and the press stays the tap it began as.
+ */
+export function finisher(run, index, air = false) {
+  if (air) return has(run, 'hammer') ? record(run, 'plunge') : null;
+  if (index === 0) {
+    if (foeNear(run) && has(run, 'hammer')) return record(run, 'crack');
+    if (has(run, 'spear')) return record(run, 'throw');
+    return has(run, 'hammer') ? record(run, 'crack') : null;
+  }
+  if (index === 1) return record(run, 'launch');
+  if (index === 2) return has(run, 'spear') ? record(run, 'storm') : null;
+  return record(run, 'wheel');
+}
+
+/**
+ * Where the spear goes: the biggest foe, then the nearest, in a narrow cone round `way` (a softer one if that is
+ * empty), in reach and in sight. Gives the foe or null.
+ */
+export function aimAt(run, from, way) {
+  const spec = run.tuning.keeper.throw;
+  for (const cone of [spec.aim, spec.soft]) {
+    let best = null;
+    for (const e of run.enemies) {
+      if (!hittable(e)) continue;
+      const gap = distance(from, e), { fx, fz } = facingToward(from, e);
+      if (gap > spec.range + e.radius || fx * way.fx + fz * way.fz < Math.cos(radians(cone)) || !clearRay(run, from, e, undefined, e.radius)) continue;
+      if (!best || e.maxHp > best.e.maxHp || e.maxHp === best.e.maxHp && (gap < best.gap - 1e-9 || Math.abs(gap - best.gap) <= 1e-9 && e.id < best.e.id)) best = { e, gap };
+    }
+    if (best) return best.e;
+  }
+  return null;
+}
+
+/** The place's script asks for the one hint of the prologue: "Hold" with the spear, until the first throw. */
+export function throwHint(run, on = true) {
+  run.story.throwHint = Boolean(on);
+}
+
+/** Giants: a common hit on them does not stop the world (design decision 22); only great moments do. */
+export const BIG_FOES = new Set(['colossus', 'shadow']);
+
+/**
+ * A great moment against a giant (a block sent back, a stagger, a part broken off, the finish) stops the world for
+ * `ticks` (5 to 8), never twice within `gap` ticks (1.5 s). The place's script calls it. Gives whether it stopped.
+ */
+export function greatMoment(run, ticks = 6, gap = 90) {
+  if (run.story.momentAt != null && run.tick - run.story.momentAt < gap) return false;
+  run.story.momentAt = run.tick;
+  run.freeze = Math.max(run.freeze, Math.max(5, Math.min(8, ticks)));
+  return true;
 }
 
 /** A sword that has lost its fire still cuts, but weaker; only a place with fire has it at all. */

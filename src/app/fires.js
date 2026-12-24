@@ -60,7 +60,8 @@ export function ringLoss(svg, from, to) {
 export function createFires(root, { now = () => performance.now() } = {}) {
   const memory = {}, slots = FIRES.map(name => root.querySelector(`[data-fire="${name}"]`));
   const ring = root.querySelector('.ring circle:last-child'), life = root.querySelector('.life');
-  let shown = '', ringShown = '', lifeShown = '', dawnShown = '', presentUntil = 0;
+  let shown = '', ringShown = '', lifeShown = '', dawnShown = '', aimShown = '', presentUntil = 0;
+  const spear = slots[FIRES.indexOf('spear')];
   // A one-time animation (lit, refused) leaves its class when it ends, so it never holds over the fire's later states.
   root.addEventListener('animationend', e => { if (e.animationName === 'dawn-lit') root.classList.remove('lit'); if (e.animationName === 'dawn-refused') root.classList.remove('refused'); });
   return {
@@ -78,6 +79,9 @@ export function createFires(root, { now = () => performance.now() } = {}) {
       }
       const fill = String(Math.round(Math.max(0, Math.min(1, input.dawn ?? 0)) * 100) / 100);
       if (ring && fill !== ringShown) { ringShown = fill; ring.style.strokeDashoffset = String(1 - Number(fill)); }
+      // The spear's fire swells while a throw is held (`aim`, 0 to 1: full at the volley's hold).
+      const aim = String(Math.round(Math.max(0, Math.min(1, input.aim ?? 0)) * 20) / 20);
+      if (spear && aim !== aimShown) { aimShown = aim; spear.style.setProperty('--aim', aim); spear.toggleAttribute('data-aim', aim !== '0'); }
       const bar = input.life === null || input.life === undefined ? 'none' : String(Math.round(Math.max(0, Math.min(1, input.life)) * 1000) / 1000);
       if (life && bar !== lifeShown) {
         lifeShown = bar;
@@ -92,9 +96,9 @@ export function createFires(root, { now = () => performance.now() } = {}) {
       root.classList.add('refused');
     },
     /**
-     * The four fires step out of their corner to the lower middle of the picture and back: 'intro' (2.4 s: they light up
-     * one after another, at the King's entrance: four fires, four lives), 'loss' (1.6 s: the fire `index` is torn out
-     * and breaks, the bar fills under the ones left). Reduced motion: no flight, the row shows in place.
+     * The four fires step out of their corner and back: 'intro' (2.4 s, lower middle: they light up one after another,
+     * at the King's entrance: four fires, four lives), 'loss' (1.6 s, upper middle: the fire `index` is torn out and
+     * breaks, the bar fills under the ones left). Reduced motion: no flight, the row shows in place.
      */
     present(kind, index = -1, inPlace = false) {
       root.classList.remove('show', 'intro', 'loss', 'inplace');
@@ -104,7 +108,7 @@ export function createFires(root, { now = () => performance.now() } = {}) {
       root.classList.toggle('inplace', inPlace);   // a film's last shot frames the King: the row breaks where it stands
       presentUntil = now() + (kind === 'intro' ? 2400 : 1600);
     },
-    reset() { presentUntil = 0; root.classList.remove('show', 'intro', 'loss', 'inplace'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = ''; root.classList.remove('lit', 'refused'); }
+    reset() { presentUntil = 0; root.classList.remove('show', 'intro', 'loss', 'inplace'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = aimShown = ''; root.classList.remove('lit', 'refused'); }
   };
 }
 

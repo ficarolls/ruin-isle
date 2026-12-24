@@ -28,7 +28,9 @@ export function createCaptions({ speak = () => 0 } = {}) {
     say(name) {
       const line = LINES[name];
       if (!line) throw new Error(`No line "${name}" in src/app/lines.js.`);
-      if (!shown || line.important && !LINES[shown].important) open(name);
+      // The Keeper answers Tavi on the exact beat of the fist's throw-off.
+      if (name === 'notyet' && shown === 'getup') open(name);
+      else if (!shown || line.important && !LINES[shown].important) open(name);
       else if (line.important) {
         // Behind the important lines already waiting, before the plain ones.
         const plain = waiting.findIndex(w => !LINES[w.name].important);

@@ -5,6 +5,7 @@ import { changeStep, dropPresses } from '../../script.js';
 import { BRAZIERS, BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
 import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
 import { TAKINGS, stage } from './takings.js';
+import * as colossus from '../../colossus.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
 const steps = ['bridge', 'horde', 'colossus', 'king', 'fall'];
@@ -26,7 +27,8 @@ function fresh(step) {
     charge: 0, pillars: POWERS.map(() => spent ? 0 : 1),
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
-    guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
+    guardian: { awake: ['colossus', 'king', 'fall'].includes(step), wakeSpoken: false, kneelAt: null, facing: null, shed: false, armLost: false,
+      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false },
     lossAt: null, wakeAt: null, stance: null, takeAt: null, taking: null, takeIndex: -1, staged: false, pressed: false, filmed: 0,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
@@ -105,8 +107,8 @@ function wakeGuardian(run, events) {
   const enemy = addEnemy(run, 'colossus', GUARDIAN, 'wake', events);
   Object.assign(enemy, { rooted: true, fx: Math.sin(GUARDIAN.yaw), fz: Math.cos(GUARDIAN.yaw) });
   run.story.guardian.awake = true;
+  run.story.life = 1;
   events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-  say(run, events, 'moving');
 }
 
 function wakeKing(run, events) {
@@ -119,6 +121,7 @@ function wakeKing(run, events) {
 /** Takes back the blow in flight, with the glint it may have given this very tick. */
 function cancel(run, enemy, events) {
   release(run, enemy);
+  if (enemy.type === 'colossus') colossus.cancelBlocks(run, enemy, events);
   for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'glint' && events[i].id === enemy.id) events.splice(i, 1);
   Object.assign(enemy, { request: null, next: null });
   if (enemy.type === 'shadow') Object.assign(enemy, { from: null, to: null, airy: false, chained: false, think: 0 });
@@ -138,23 +141,58 @@ function finishGuardian(run, enemy, events, auto) {
     const { x, z } = hero.safe ?? { x: 0, z: BRIDGE.foot - 2 }, y = ground.height(x, z);
     Object.assign(hero, { x, z, px: x, pz: z, y, py: y, air: 0, vx: 0, vy: 0, vz: 0, state: 'move', stateTick: 0 });
   }
+  if (distance(hero, enemy) < enemy.radius + run.tuning.hero.radius) {
+    const safe = colossus.safeKeeper(run, enemy, hero);
+    Object.assign(hero, safe, { px: safe.x, pz: safe.z });
+  }
   pose(enemy, 'finish', run.tuning.colossus.finish);
   run.story.guardian.from = { ...position(run.hero), y: run.hero.y };
-  run.story.guardian.landing = { x: SQUARE.x + (GUARDIAN.x - SQUARE.x) * (SQUARE.r - 1.4) / distance(GUARDIAN, SQUARE),
-    z: SQUARE.z + (GUARDIAN.z - SQUARE.z) * (SQUARE.r - 1.4) / distance(GUARDIAN, SQUARE) };
+  colossus.remember(run, enemy);
+  const landing = { x: enemy.x + enemy.fx * 3.2, z: enemy.z + enemy.fz * 3.2 };
+  run.story.guardian.landing = colossus.safeKeeper(run, enemy, landing, 2.5);
   holdKeeper(run);
   run.freeze = 0;
   events.push({ type: 'finish', id: enemy.id, enemyType: enemy.type, ...position(enemy), ...(auto ? { auto: true } : {}) });
 }
 
+function caughtGuardian(run, enemy, events) {
+  const { hero, story, tuning } = run, guardian = story.guardian;
+  cancel(run, enemy, events);
+  const path = colossus.catchPath(run, enemy), { x, z } = path.keeper, y = ground.height(x, z);
+  guardian.caught = { ...path, at: run.tick };
+  guardian.catches++;
+  Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false,
+    state: 'move', stateTick: 0, ramp: 0, haste: 0, floored: run.tick, still: run.tick, safe: { x, z } });
+  pose(enemy, 'caught', tuning.colossus.caught);
+  hero.spared = run.tick + tuning.colossus.caught + 1;
+  holdKeeper(run);
+  run.freeze = 0;
+  events.push({ type: 'caught', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+  if (guardian.catches === 1) say(run, events, 'getup');
+}
+
 function guardianFight(run, events) {
   const enemy = run.enemies.find(e => e.type === 'colossus'), spec = run.tuning.colossus, guardian = run.story.guardian;
   if (!enemy) return;
+  if (enemy.state === 'wake' && !guardian.wakeSpoken) {
+    guardian.wakeSpoken = true;
+    say(run, events, 'moving');
+  }
+  colossus.remember(run, enemy);
+  if (enemy.state !== 'wake' && distance(run.hero, SQUARE) >= SQUARE.r - 3 &&
+      distance(enemy, SQUARE) >= SQUARE.r - 3 - enemy.radius && distance(run.hero, enemy) <= 8.5) {
+    guardian.rim = (guardian.rim ?? 0) + 1;
+    if (guardian.rim >= 300 && enemy.middle == null) {
+      enemy.middle = Math.max(0, distance(enemy, SQUARE) - 6);
+      enemy.middleStarted = false;
+      guardian.rim = 0;
+    }
+  } else guardian.rim = 0;
   if (enemy.state === 'finish') {
     holdKeeper(run);
     if (enemy.stateTick < spec.finish) return;
     enemy.hp = 0;
-    guardian.facing = { fx: enemy.fx, fz: enemy.fz };
+    run.story.life = 1;
     const { x, z } = guardian.landing;
     Object.assign(run.hero, { x, z, px: x, pz: z, y: ground.height(x, z), py: ground.height(x, z), air: 0, vx: 0, vy: 0, vz: 0, safe: { x, z } });
     pose(enemy, 'dead', run.tuning.enemy.corpse);
@@ -170,13 +208,37 @@ function guardianFight(run, events) {
     if (hit || run.tick - guardian.kneelAt >= spec.kneel) finishGuardian(run, enemy, events, !hit);
     return;
   }
+  colossus.phases(run, enemy, events);
   if (enemy.hp <= 1 || run.stepTick >= spec.deadline) {
     cancel(run, enemy, events);
+    guardian.defeated = enemy.hp <= 1;
+    guardian.caught = null;
+    run.hero.spared = run.tick;
+    run.hero.still = run.hero.locked = run.tick;
+    if (enemy.rooted) colossus.wake(run, enemy, events);
     enemy.hp = 1;
     guardian.kneelAt = run.tick;
     pose(enemy, 'kneel', spec.kneel);
     events.push({ type: 'kneel', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
+    colossus.remember(run, enemy);
+    return;
   }
+  if (enemy.state === 'caught') {
+    holdKeeper(run);
+    colossus.caughtTravel(run, enemy);
+    colossus.remember(run, enemy);
+    // Tick 96 starts the push that throws the fist off (the caught pose in view/colossus.js).
+    if (enemy.stateTick === 96 && guardian.catches <= 2) say(run, events, 'notyet');
+    if (enemy.stateTick < spec.caught) return;
+    guardian.caught = null;
+    run.hero.spared = run.tick;
+    run.story.life = .5;
+    enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * .08);
+    run.hero.still = run.hero.locked = run.tick;
+    pose(enemy, 'move', 0);
+    enemy.avoidUntil = run.tick + 61;
+    events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy), caught: true });
+  } else if (events.some(e => e.type === 'lifeOut')) caughtGuardian(run, enemy, events);
 }
 
 function endKing(run, enemy, end, at, events) {
@@ -427,6 +489,7 @@ function wound(run, events) {
   if (typeof story.life !== 'number') story.life = 1;
   const was = story.life;
   for (const e of events) if (e.type === 'hurt') story.life = Math.max(0, story.life - (spec[e.harm] ?? spec.light) * (e.by === 'shadow' ? spec.king : 1));
+  if (story.life < 1e-9) story.life = 0;
   if (stepName === 'bridge' || stepName === 'horde') story.life = Math.max(spec.floor, story.life);
   // Against the guardian an empty bar is his catch (its own scene): the rules say so once.
   if (stepName === 'colossus' && was > 0 && story.life <= 0) events.push({ type: 'lifeOut' });

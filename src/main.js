@@ -124,7 +124,7 @@ function apply(value) {
   }
 }
 function show() {
-  screens.show(flow, { hasCheckpoint: flow.checkpoint, ending: scene?.kind === 'ending' });
+  screens.show(flow, { hasCheckpoint: flow.checkpoint, ending: scene?.kind === 'ending', run });
   if (lab?.speed && !ui.menu.hidden) ui.menu.hidden = true;     // the speed page's panel stands where the menu would
 }
 function send(event) {
@@ -172,7 +172,7 @@ function send(event) {
       sound.probe().then(free => { if (!still) return; if (free) autoAt = clock.now() + 600; else beginAsked = true; }, () => { beginAsked = true; });
     }
     // The world fades under a pause and its settings; menu sounds stay.
-    sound.paused(['paused', 'settings'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
+    sound.paused(['paused', 'settings', 'moves'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
   }
   for (const effect of result.effects) {
     switch (effect.type) {
@@ -213,7 +213,7 @@ window.addEventListener('storage', event => {
   adoptSave(readSave(local()));
   show();
 });
-const OVER = new Set(['paused', 'settings', 'credits', 'confirm']);
+const OVER = new Set(['paused', 'settings', 'moves', 'credits', 'confirm']);
 const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'again', 'back', 'resume', 'retry']);
 function help() {
   device = input.device;
@@ -248,6 +248,9 @@ function feedFires() {
   hurtSeen = false;
   fireInput.dawn = charge;
   fireInput.life = typeof run.story.life === 'number' ? run.story.life : null;
+  // While the Keeper aims a throw, the spear's fire swells with the hold: three spears at the volley's hold.
+  const h = run.hero, aiming = h.state === 'strike' && h.move?.motion === 'aim' && h.press && !h.press.done;
+  fireInput.aim = aiming ? Math.min(1, h.press.held / run.tuning.keeper.throw.volley) : 0;
   fires.update(fireInput);
 }
 // playMs: the player's time, which a pause stops (the presentations, the slowed moment and the skip's 5 s count it).
@@ -544,6 +547,8 @@ async function loadStage(stage) {
     loadedStage = stage;
     if (watched) metrics.loaded(stage, performance.now() - since);        // a tab in the background loads slowly: that says nothing
     loadedRun = createRun(optionsFor(loadStart(stage)));
+    await view.ready(loadedRun);
+    if (!active()) return;
     run = loadedRun;
     view.show(stage, run);
     loading = false;
@@ -746,6 +751,12 @@ input.onMenu((action, e) => {
     return;
   }
   if (!guard()) return;
+  // One press opens the Moves from the pause (M, the pad's Y) and closes them again.
+  if (action === 'moves') {
+    if (flow.state === 'paused' && screens.hasMoves) send({ type: 'pause-menu', choice: 'moves' });
+    else if (flow.state === 'moves') send({ type: 'back' });
+    return;
+  }
   if (action === 'confirm') screens.confirm();
   else if (['up', 'down', 'left', 'right'].includes(action)) screens.move(action);
   else if (flow.state === 'choosing') pick(['one', 'two', 'three'].indexOf(action));
@@ -824,7 +835,7 @@ function listenToSteps(moving) {
   sound.air(air);
 }
 
-const QUIET = new Set(['paused', 'choosing', 'settings', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
+const QUIET = new Set(['paused', 'choosing', 'settings', 'moves', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
 const wantsPicture = () => changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
 
 export function advance(ms, draw = true) {
@@ -870,7 +881,10 @@ export function advance(ms, draw = true) {
       const held = scene?.bars;
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash);
       const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
-        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held };
+        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
+        hold: input.holding() && !held };
+      // Holding, where the eye looks on the ground: the throw aims there unless the stick points elsewhere.
+      if (order.hold) Object.assign(order, { ax: fx, az: fz });
       // A press of the Dawn while it is not full gets a short dry answer, never nothing.
       if (order.power && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
         fires.refuse();

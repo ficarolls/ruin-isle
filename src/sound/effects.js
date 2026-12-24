@@ -416,9 +416,13 @@ const killFire = ['kill', 'fireHit'], shadeKillFire = ['shadeKill', 'fireHit'];
 const thunderNames = ['thunder0', 'thunder1', 'thunder2'];
 // The Keeper's blows (src/arsenal.js) by move: its wind-up, its swing and what a hit sounds like. The weight of a
 // power blow lands with its `power` event, on the same tick as the swing.
-const keeperWindup = { smash: 'hammerSwing', plunge: 'plungeFall', dawn: 'dawnSwell' };
-const keeperSwing = { slash: 'swordSlash', backslash: 'swordBack', whirl: 'spearWhirl', lunge: 'spearLunge', plunge: 'plungeSlam' };
-const keeperHit = { slash: 'swordHit', backslash: 'swordHit', whirl: 'spearHit', lunge: 'spearHit', smash: 'hitBig', plunge: 'hitBig', dawn: 'fireHit' };
+const keeperWindup = { smash: 'hammerSwing', crack: 'hammerSwing', plunge: 'plungeFall', dawn: 'dawnSwell' };
+const keeperSwing = { slash: 'swordSlash', backslash: 'swordBack', whirl: 'spearWhirl', lunge: 'spearLunge', plunge: 'plungeSlam',
+  thrust: 'spearLunge', rise: 'swordBack', sweep: 'swordSlash', launch: 'swordSlash', air1: 'swordSlash', air2: 'swordBack', air3: 'swordSlash',
+  storm: 'spearLunge', wheel: 'spearWhirl' };
+const keeperHit = { slash: 'swordHit', backslash: 'swordHit', whirl: 'spearHit', lunge: 'spearHit', smash: 'hitBig', plunge: 'hitBig', dawn: 'fireHit',
+  throw: 'spearHit', volley: 'spearHit', crack: 'hitBig', thrust: 'spearHit', rise: 'swordHit', sweep: 'swordHit', launch: 'swordHit',
+  air1: 'swordHit', air2: 'swordHit', air3: 'swordHit', storm: 'spearHit', wheel: 'swordHit' };
 const keeperPower = { hammer: 'hammerBoom', dawn: 'dawnBurst' };
 const keeperSwings = Object.fromEntries(['slash', 'backslash', 'whirl', 'lunge', 'smash', 'plunge', 'dawn'].map(move => {
   const blade = keeperSwing[move] ? [keeperSwing[move]] : [];
@@ -461,6 +465,10 @@ export const SOUNDS = {
   still: null,
   doom: null, // The last blow's glint speaks.
   kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
+  stride: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1),
+  caught: fixed('tired'), stuck: fixed('stone'), stagger: fixed('tired'),
+  block: fixed('stone'), blockLand: fixed('stone'), blockBreak: fixed('stone'), blockReturn: fixed('stone'),
+  shed: fixed('stone'), armLost: fixed('stone'),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
   step: null, // This marks a level change. Feet are driven by movement.
@@ -481,6 +489,10 @@ export const SOUNDS = {
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.
   windup: sound(e => keeperWindup[e.move] ?? noSound, 2),
+  // The thrown spear: its whoosh on release, the burst where it stops, a knock on a wall; a block it meets speaks
+  // through the burst, the guardian's own sounds through its script.
+  throw: fixed('spearLunge', 2), spearBurst: sound(() => ['spearHit', 'fireHit'], 2),
+  spearEnd: fixed('spearHit', 1), spearBlock: null, crack: null,
   won: null, // The stage handles the ending cue.
   hover: fixed('move', 3, 'menu'), confirm: fixed('confirm', 3, 'menu'),
   light: fixed('light'), start: fixed('start'), grind: fixed('grind'),

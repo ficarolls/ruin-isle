@@ -35,7 +35,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     const built = engine.open;
     engine.unlock(trusted);
     if (!built && engine.open) score.apply(true);
-    if (trusted) score.music?.prime();
+    if (trusted) score.music?.prime(level ?? 'vigil');
     queue.start();
   }
   /**
@@ -59,6 +59,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     if (opts?.level && level !== opts.level) {
       level = opts.level;
       flashes.clear();
+      if (engine.open) score.music?.prime(level);
     }
     queue.prioritize(name, opts?.level);
     // A cut (skip, reset, retry) or the silence leaves no thunder on its way to play into it.

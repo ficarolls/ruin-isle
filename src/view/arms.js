@@ -4,7 +4,12 @@
 import { POWERS } from '../arsenal.js';
 
 /** The clip of each blow, by the record's name. A plunge has two: the rise holds through the fall, the landing plays from the ground. */
-export const BLOW_CLIPS = { slash: 'Slash', backslash: 'Backslash', whirl: 'Whirl', smash: 'Smash', lunge: 'Lunge', plunge: 'PlungeLand', dawn: 'Dawn' };
+export const BLOW_CLIPS = { slash: 'Slash', backslash: 'Backslash', whirl: 'Whirl', smash: 'Smash', lunge: 'Lunge', plunge: 'PlungeLand', dawn: 'Dawn',
+  throw: 'Throw', crack: 'Crack', thrust: 'Thrust', rise: 'Rise', sweep: 'Sweep', launch: 'Launch',
+  air1: 'Air1', air2: 'Air2', air3: 'Air3', storm: 'Storm', wheel: 'Wheel' };
+/** Until a blow has its own clip in the model, it plays the nearest of the old ones. */
+const STAND_IN = { Throw: 'Lunge', Crack: 'Smash', Thrust: 'Lunge', Rise: 'Slash', Sweep: 'Whirl', Launch: 'Slash',
+  Air1: 'Slash', Air2: 'Backslash', Air3: 'Slash', Storm: 'Lunge', Wheel: 'Whirl' };
 /** The record's weapon names and the model's weapon nodes. The Dawn is the light of his empty hands. */
 export const WEAPON_NODES = { sword: 'KeeperSword', spear: 'KeeperSpear', hammer: 'KeeperHammer', dawn: null };
 
@@ -26,7 +31,9 @@ export function blowPhase(blows, move, f, rising = f < move.times[0]) {
     const rise = blows.PlungeRise;
     return { clip: 'PlungeRise', at: rise.end * Math.min(1, Math.max(0, f) / Math.max(1, windup - 1)) };
   }
-  const clip = BLOW_CLIPS[move.name], b = blows[clip];
+  let clip = BLOW_CLIPS[move.name];
+  if (!blows[clip]) clip = STAND_IN[clip] ?? 'Slash';
+  const b = blows[clip];
   if (move.motion === 'plunge') f = Math.max(f, windup);
   if (f < windup) {
     const x = Math.max(0, f) / windup;

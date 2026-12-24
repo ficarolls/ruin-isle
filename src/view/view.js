@@ -107,6 +107,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   scene.add(sun, sun.target, effects.group);
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
   let stage, hero, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
+  let later = null, stageDepth = null;
   const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
   let memory = { shadows: 0, textures: 0, buffers: 0 };
@@ -198,6 +199,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   function drop(name) {
     if (!stage || stage.name !== name) return;
+    foes.dispose?.();
     scene.remove(stage.group, foes.group, hero.group, hero.world);
     effects.place(null);
     effects.reset();
@@ -216,10 +218,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     renderer.renderLists.dispose();
     if (show) rig.place(null);
     stage = hero = foes = roots = uploaded = null;
+    later = stageDepth = null;
     lastRun = null;
     costs = [];
     memory = { shadows: 0, textures: 0, buffers: 0 };
     show = false;
+    lateMapsStarted = false;
   }
 
   function clearBodies() { foes.reset(); effects.reset(); hero.reset(); }
@@ -286,7 +290,40 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       depth.dispose();
       throw error;
     }
+    stageDepth = depth;
+    // Until the later files come, the stage keeps its still guardian; they are asked for after the first picture.
+    if (STAGES[name].later?.length) stage.guardianBody?.(false);
     report(1);
+  }
+
+  /** The stage's later files (the moving guardian) load behind the first picture and join its bodies when they come. */
+  function fetchLater(tries = 0) {
+    const files = STAGES[stage?.name]?.later ?? [];
+    if (!files.length || later) return later;
+    const owner = stage, ownFoes = foes;
+    later = Promise.all(files.map(async name => {
+      const data = await asset(name).ready;
+      if (stage !== owner) return;
+      const file = await loader.parseAsync(data, './');
+      const made = stage === owner ? await ownFoes.attach?.(name, file, yieldTask) ?? [] : [];
+      if (stage !== owner || !made.length) { dispose([file.scene]); return; }
+      roots.push(file.scene);
+      for (const f of made) f.group.traverse(o => { if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth; });
+      await renderer.compileAsync(foes.group, eye, scene);
+      if (stage !== owner) return;
+      owner.guardianBody?.(true);
+      // The first picture may already have asked for the maps, before these bodies were here.
+      if (lateMapsStarted) ownFoes.upgradeMaps().then(() => { if (foes === ownFoes) accountMemory(); });
+    })).catch(error => {
+      if (stage !== owner) return;
+      later = null;
+      console.error(error);
+      // Ask again a little later; a run that waits for the body (view.ready) asks at once.
+      if (tries < 4) setTimeout(() => { if (stage === owner && !later) fetchLater(tries + 1); }, 2000 * 2 ** tries);
+      throw error;
+    });
+    later.catch(() => {});
+    return later;
   }
 
   const at = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), center = new THREE.Vector3();
@@ -318,6 +355,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     if (finishing) foes.update(run, mix, dt, real, camera);
     hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
     if (!finishing) foes.update(run, mix, dt, real, camera);
+    hero.covered?.(!!(stage.camera?.coverActive?.(run) && stage.camera.cover(run, camera.position) ||
+      [...foes.live.values()].some(f => f.type === 'colossus' && f.uniforms.uHiddenPiece.value >= 0)));
     const last = run.level === 'vigil' && run.enemies.find(e => e.type === 'shadow' && e.move === 'last' && e.state === 'tell');
     post.grade.uDoom.value = last ? Math.min(1, (last.stateTick + mix) / 22) : 0;
     const side = Math.sqrt(scale);
@@ -527,6 +566,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     return line;
   })() : null;
   let statsAt = 0;
+  let lateMapsStarted = false;
   function present(run, mix, dt, real, calm, live = false) {
     const camera = rig.camera, scale = Math.max(pace.scale, floorScale());
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
@@ -535,6 +575,16 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
+    if (show && !lateMapsStarted) {
+      lateMapsStarted = true;
+      fetchLater();
+      const currentFoes = foes;
+      requestAnimationFrame(async () => {
+        if (foes !== currentFoes) return;
+        await currentFoes.upgradeMaps();
+        if (foes === currentFoes) accountMemory();
+      });
+    }
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
     pixels = Math.sqrt(frame.width * frame.tall / (width * tall));
@@ -551,6 +601,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     /** The hero's bones by full name: what a cloak on him lies on (src/view/cloth.js). */
     get heroBones() { return hero?.bones ?? null; },
     fetch(name) { return fetchStage(name).then(() => undefined); },
+    /** Resolves when the run can be drawn: a run that starts at the guardian waits for his body. */
+    ready(run) {
+      return STAGES[stage?.name]?.waitsFor?.(run) ? fetchLater() ?? Promise.resolve() : Promise.resolve();
+    },
     load(name, progress = () => {}) {
       const next = pending.then(() => load(name, progress));
       pending = next.catch(() => {});
@@ -726,11 +780,14 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - run.hero.x, e.z - run.hero.z) / 16);
       switch (e.type) {
         case 'hit':
+          if (e.bite) hero.bite?.(e.bite);
           if (e.move) kick(run, e, .5);
           else { rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); }
           break;
         // A blow on the ground (whirl, hammer, fall, Dawn) kicks the eye when it lands, hit or not; a cut when it hits.
         case 'swing': if (e.move && e.shape === 'circle') kick(run, e, 1); break;
+        // The spear leaves the Keeper's hand; a new one kindles in it.
+        case 'throw': hero.thrown?.(); break;
         case 'hurt': hero.hurt(e.harm); rig.shake(e.harm === 'heavy' ? .9 : e.harm === 'light' ? .35 : .6); break;
         case 'ward': if (e.ended) hero.hurt(); break;
         case 'strike':
@@ -738,6 +795,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
           else if (e.enemyType === 'shadow') rig.shake(SHADOW_SHAKE[e.move] * near);
           else if (e.enemyType === 'colossus') rig.shake((e.move === 'sweep' ? .65 : 1) * near);
           break;
+        case 'stride': if (e.enemyType === 'colossus') rig.shake(.2 * near); break;
         case 'felled': rig.shake(.8); break;
         case 'roar': rig.shake(1.1); break;
         case 'kneel': rig.shake(.7); break;
