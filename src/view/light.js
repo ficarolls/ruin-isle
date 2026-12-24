@@ -90,9 +90,12 @@ vAt = worldPosition.xyz;
  * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
  * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, skin = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
+  // Skin (SKIN_LIGHT): a face keeps its own light. `skin: true` for all of it, 'attribute' for the share `_skin` gives
+  // (the head, neck and hands of a body).
+  if (skin) material.defines = { ...material.defines, SKIN_LIGHT: skin === 'attribute' ? 2 : 1 };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
   material.userData.uniforms = own;
   material.onBeforeCompile = shader => {
@@ -103,6 +106,12 @@ varying vec3 vAt;
 #ifdef STONE
 attribute vec4 color; varying vec4 vStone;
 #endif
+#if SKIN_LIGHT == 2
+attribute float _skin;
+#endif
+#ifdef SKIN_LIGHT
+varying float vSkin;
+#endif
 uniform float uTime;
 ${NOISE}${WORLD}${head}${vertexHead}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -111,6 +120,11 @@ ${normal}`)
 #ifdef STONE
 vStone = color;
 #endif
+#if SKIN_LIGHT == 2
+vSkin = _skin;
+#elif defined(SKIN_LIGHT)
+vSkin = 1.;
+#endif
 ${vertex}`)
       .replace('#include <worldpos_vertex>', LIT_VERTEX);
     shader.fragmentShader = shader.fragmentShader
@@ -118,6 +132,9 @@ ${vertex}`)
 varying vec3 vAt;
 #ifdef STONE
 varying vec4 vStone;
+#endif
+#ifdef SKIN_LIGHT
+varying float vSkin;
 #endif
 uniform float uTime; uniform float uFlash; ${fade ? 'uniform float uFade;' : ''}
 ${NOISE}${AIR}${PAINT}${WORLD}${head}`)
@@ -141,8 +158,21 @@ if (uFire.w > 0.) {
   vec3 toFire = uFire.xyz - vAt;
   float d = length(toFire), falloff = max(0., 1. - d / 7.);
   float wrap = clamp((dot(n, toFire / max(d, .001)) + .35) / 1.35, 0., 1.);
-  outgoingLight += (diffuseColor.rgb + .08) * vec3(2.4, .85, .22) * (falloff * falloff * wrap * uFire.w);
+  float fire = falloff * falloff * wrap * uFire.w;
+  vec3 fireColour = vec3(2.4, .85, .22);
+#ifdef SKIN_LIGHT
+  // Warm light on skin is capped and stays the colour of skin, so a face never drowns in a fire close by.
+  fire = mix(fire, .42 * fire / (.42 + fire), vSkin);
+  fireColour = mix(fireColour, vec3(1.45, .92, .62), vSkin);
+#endif
+  outgoingLight += (diffuseColor.rgb + .08) * fireColour * fire;
 }
+#ifdef SKIN_LIGHT
+// Its own light: a soft cool fill from the moon's side and a thin rim, so eyes, brows and mouth read in any light.
+float moonSide = clamp(dot(n, uSun) * .6 + .4, 0., 1.);
+outgoingLight += vSkin * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide);
+outgoingLight += vSkin * (diffuseColor.rgb * .5 + .05) * uSunlight * pow(1. - max(dot(n, v), 0.), 3.) * .35;
+#endif
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
 outgoingLight = air(outgoingLight, vAt);`)

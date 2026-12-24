@@ -521,10 +521,10 @@ export async function makeHero(gltf, blade, ground, breathe, effects) {
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
   const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 };
   const material = keeper
-    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare; varying float vHair, vLava, vFold;\n',
+    ? toon({ key: 'keeper', map: null, fade: true, skin: 'attribute', side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
       uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare }, albedo: KEEPER_GLOW + KEEPER_BARE, after: KEEPER_WARD })
-    : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain; varying float vMantle;\n',
+    : toon({ key: 'hero', map: null, fade: true, skin: 'attribute', side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain; varying float vMantle;\n',
       vertexHead: 'attribute float _mantle;\n', vertex: 'vMantle = _mantle;',
       uniforms: { uFade: fade, uHeroNight: night, uPlain: plain },
       albedo: `vec3 dye = diffuseColor.rgb;
@@ -546,6 +546,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
   if (arms.sword) { const a = arms.sword; cut.value.set(a.axis.x, a.axis.y, a.axis.z, a.start + a.length * .34); }
   const meshes = [], originals = new Set();
   model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+  // How much of each point is head, neck or hand: there the skin keeps its own light (light.js SKIN_LIGHT).
+  const skinBone = /Head|Neck|Hand|Thumb|Index|Middle|Ring|Pinky/;
+  for (const o of meshes) {
+    const bones = o.skeleton.bones.map(b => skinBone.test(b.name) && !/HeadTop/.test(b.name)), si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    const share = new Float32Array(si.count);
+    for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (bones[si.getComponent(i, k)]) share[i] += sw.getComponent(i, k);
+    o.geometry.setAttribute('_skin', new THREE.BufferAttribute(share, 1));
+  }
   for (const o of meshes) {
     material.map ??= o.material.map;
     originals.add(o.material);
@@ -914,6 +922,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       // The legs as the clip left them, before the last stride stretch (a mixer that samples nothing new keeps them).
       for (const leg of legRest) if (leg.stretched) { leg.bone.quaternion.copy(leg.clip); leg.stretched = false; }
       mixer.update(dt);
+      face?.pose();
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {
         dustIn = .11;

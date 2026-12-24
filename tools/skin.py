@@ -1,10 +1,12 @@
 """Paints the old painted face out of a hero's skin texture and puts the new texture into its GLB.
 
-uv run --no-project --with numpy --with opencv-python-headless python -I tools/skin.py <in.glb> <mask.png> <out.glb>
+uv run --no-project --with numpy --with opencv-python-headless python -I tools/skin.py <in.glb> <face.npz> <out.glb>
 
-mask.png (tools/faces.py mask) marks the texels of the painted eyes, brows and mouth that public/faces.glb covers;
-they are filled from the skin round them (OpenCV inpainting). Only the image changes: every other byte of the file is
-kept, the views after the image move by the change in its size.
+face.npz (tools/faces.py mask) gives, for each texel of the face's skin, where it lies on the face (y, z) and whether
+it lies under a painted eye, brow or mouth that public/faces.glb covers. Those are filled on the face itself, from the
+skin round them (OpenCV inpainting on a picture of the face seen from the front): the texture cuts a face into many
+islands, and filling in the texture would pull in the colours of the hair and the cloak beside them. Only the image
+changes: every other byte of the file is kept; the views after the image move by the change in its size.
 """
 import json
 import pathlib
@@ -14,7 +16,7 @@ import sys
 import cv2
 import numpy as np
 
-source, mask_path, out = sys.argv[1:4]
+source, face_path, out = sys.argv[1:4]
 data = pathlib.Path(source).read_bytes()
 size = struct.unpack('<I', data[12:16])[0]
 gltf = json.loads(data[20:20 + size])
@@ -23,15 +25,31 @@ image = gltf['images'][0]
 view = gltf['bufferViews'][image['bufferView']]
 start, length = view.get('byteOffset', 0), view['byteLength']
 picture = cv2.imdecode(np.frombuffer(binary[start:start + length], np.uint8), cv2.IMREAD_COLOR)
-marks = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
-marks = cv2.resize(marks, (picture.shape[1], picture.shape[0]), interpolation=cv2.INTER_NEAREST)
-marks = cv2.morphologyEx(marks, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
-marks = cv2.dilate(marks, np.ones((3, 3), np.uint8), iterations=2)
-painted = cv2.inpaint(picture, marks, 5, cv2.INPAINT_TELEA)
-# A soft blend at the edge, so no ring shows where the old paint was.
-soft = cv2.GaussianBlur(marks.astype(np.float32) / 255, (7, 7), 0)[..., None]
-filled = cv2.GaussianBlur(painted, (5, 5), 0)
-painted = (picture * (1 - soft) + filled * soft).astype(np.uint8)
+face = np.load(face_path)
+tx, ty, fy, fz, inside = face['tx'], face['ty'], face['fy'], face['fz'], face['inside'].astype(bool)
+scale = picture.shape[1] / face['size'][0]
+tx, ty = np.clip((tx * scale).astype(int), 0, picture.shape[1] - 1), np.clip((ty * scale).astype(int), 0, picture.shape[0] - 1)
+
+# The face seen from the front, a texel's colour at its place; the holes where the paint was are filled there.
+step = .00035
+gx = ((fy - fy.min()) / step).astype(int)
+gz = ((fz.max() - fz) / step).astype(int)
+canvas = np.zeros((gz.max() + 1, gx.max() + 1, 3), np.float32)
+weight = np.zeros(canvas.shape[:2], np.float32)
+# Only skin feeds the fill: not the hair, the scarf or the cloak beside the face.
+colour = picture[ty, tx].astype(np.float32)
+light = colour.mean(axis=1)
+skinlike = (colour[:, 2] > colour[:, 1] * 1.08) & (colour[:, 1] > colour[:, 0] * 1.15) & (light > np.median(light[~inside]) * .82)
+keep = ~inside & skinlike
+np.add.at(canvas, (gz[keep], gx[keep]), picture[ty[keep], tx[keep]].astype(np.float32))
+np.add.at(weight, (gz[keep], gx[keep]), 1)
+known = weight > 0
+canvas[known] /= weight[known][:, None]
+holes = (~known).astype(np.uint8) * 255
+filled = cv2.inpaint(np.clip(canvas, 0, 255).astype(np.uint8), holes, 9, cv2.INPAINT_TELEA)
+filled = cv2.GaussianBlur(filled, (0, 0), 2.2)
+painted = picture.copy()
+painted[ty[inside], tx[inside]] = filled[gz[inside], gx[inside]]
 ok, jpeg = cv2.imencode('.jpg', painted, [cv2.IMWRITE_JPEG_QUALITY, 92])
 jpeg = jpeg.tobytes()
 pad = (-len(jpeg)) % 4
@@ -56,4 +74,5 @@ whole = 12 + 8 + len(text) + 8 + len(binary)
 pathlib.Path(out).write_bytes(struct.pack('<III', 0x46546C67, 2, whole) + struct.pack('<I', len(text)) + b'JSON' + text
                               + struct.pack('<I', len(binary)) + b'BIN\0' + bytes(binary))
 cv2.imwrite(out + '.skin.png', painted)
-print(out, 'image', length, '->', len(jpeg), 'bytes; marked', int((marks > 0).sum()))
+cv2.imwrite(out + '.face.png', filled)
+print(out, 'image', length, '->', len(jpeg), 'bytes; repainted', int(inside.sum()), 'texels')

@@ -8,7 +8,20 @@ import { toon } from './light.js';
 export const faces = globalThis.__faces ??= { source: null, live: {} };
 
 export const MORPHS = ['blink_L', 'blink_R', 'squint', 'wide', 'brow_up', 'brow_down', 'brow_sad', 'brow_angry', 'smile',
-  'frown', 'jaw', 'mouth_wide', 'mouth_round', 'mouth_press'];
+  'frown', 'jaw', 'mouth_wide', 'mouth_round', 'mouth_press', 'sneer', 'chin'];
+
+// Feelings: the face's morphs, where the eyes go, and how the head (pitch down +, yaw to his left +, roll to his right
+// shoulder +) and the chest (pitch forward +) carry it, in degrees. A body says the feeling before the face does.
+export const FEELINGS = {
+  rest: { w: { brow_up: .12 }, head: [0, 0, 0], chest: 0 },
+  joy: { w: { smile: 1, jaw: .5, squint: .5, brow_up: .35 }, head: [-5, 0, 6], chest: -3 },
+  fear: { w: { wide: 1, brow_up: .8, brow_sad: .8, jaw: .55, mouth_wide: .35 }, gaze: [.35, .2], head: [6, -8, 0], chest: -5 },
+  grief: { w: { brow_sad: 1, frown: 1, squint: .5, chin: .8, blink_L: .25, blink_R: .25, mouth_press: .3 }, gaze: [0, -.8],
+    head: [13, 0, -5], chest: 7 },
+  anger: { w: { brow_angry: 1, squint: .55, sneer: .8, mouth_wide: .6, jaw: .2, frown: .4 }, head: [7, 0, 0], chest: 5 },
+  tender: { w: { smile: .55, brow_sad: .45, squint: .35 }, gaze: [0, -.2], head: [6, 0, 9], chest: 2 },
+  resolve: { w: { brow_down: .6, mouth_press: .7, chin: .5, squint: .25 }, head: [-3, 0, 0], chest: -4 }
+};
 
 // Sizes in metres of the model at rest (1 m tall), as tools/faces.py lays the face out.
 const LOOKS = {
@@ -57,7 +70,7 @@ export function makeFace(scene, model, body, who) {
     uLook: { value: new THREE.Vector2() }, uIris: { value: look.iris }, uPupil: { value: look.pupil },
     uIrisColour: { value: new THREE.Color().fromArray(look.colour) }, uOpen: { value: 0 }
   };
-  const material = toon({ key: 'face',
+  const material = toon({ key: 'face', skin: true,
     head: 'uniform vec2 uLook; uniform float uIris, uPupil, uOpen; uniform vec3 uIrisColour; varying float vPart; varying vec2 vFace; varying vec3 vTint;\n',
     vertexHead: 'attribute float _part; attribute vec2 _face; attribute vec4 _tint;\n', vertex: 'vPart = _part; vFace = _face; vTint = _tint.rgb;',
     uniforms, albedo: FACE });
@@ -97,15 +110,33 @@ export function makeFace(scene, model, body, who) {
   head.add(mesh);
 
   const weights = Object.fromEntries(MORPHS.map(n => [n, 0]));
+  const carry = { head: [0, 0, 0], chest: 0 }, euler = new THREE.Euler(), carried = new THREE.Quaternion();
+  const D = Math.PI / 180, neck = skeleton.bones.find(b => /Neck$/.test(b.name)), chest = skeleton.bones.find(b => /Spine2$/.test(b.name));
   return faces.live[who] = {
-    mesh, uniforms, weights, look,
+    mesh, uniforms, weights, look, carry,
+    /** A named feeling (FEELINGS) at a strength 0..1. */
+    feel(name, strength = 1) {
+      const f = FEELINGS[name] ?? FEELINGS.rest;
+      this.set(Object.fromEntries(Object.entries(f.w).map(([k, v]) => [k, v * strength])), (f.gaze ?? [0, 0]).map(v => v * strength));
+      carry.head = f.head.map(v => v * strength);
+      carry.chest = f.chest * strength;
+    },
+    /** After the clip has posed the body: the head, neck and chest carry the feeling on top of it. */
+    pose() {
+      const [pitch, yaw, roll] = carry.head;
+      if (!pitch && !yaw && !roll && !carry.chest) return;
+      carried.setFromEuler(euler.set(pitch * .6 * D, yaw * .6 * D, -roll * .6 * D));
+      head.quaternion.multiply(carried);
+      if (neck) neck.quaternion.multiply(carried.setFromEuler(euler.set(pitch * .4 * D, yaw * .4 * D, -roll * .4 * D)));
+      if (chest) chest.quaternion.multiply(carried.setFromEuler(euler.set(carry.chest * D, 0, 0)));
+    },
     /** weights: morph name → 0..1; gaze: where the eyes look, -1..1 across and up. */
     set(next, gaze = null) {
       for (const n of MORPHS) {
         const i = mesh.morphTargetDictionary[n];
         if (i !== undefined) mesh.morphTargetInfluences[i] = next[n] ?? 0;
       }
-      uniforms.uOpen.value = Math.min(1, (next.jaw ?? 0) * 2.5 + (next.mouth_wide ?? 0) * 1.5 + (next.mouth_round ?? 0) * .8);
+      uniforms.uOpen.value = Math.min(1, (next.jaw ?? 0) * 2.5 + (next.mouth_wide ?? 0) * 1.5 + (next.mouth_round ?? 0) * .8 + (next.sneer ?? 0) * 1.5);
       if (gaze) uniforms.uLook.value.set(gaze[0] * look.reach[0], gaze[1] * look.reach[1]);
     },
     dispose() { head.remove(mesh); geometry.dispose(); material.dispose(); }

@@ -15,8 +15,10 @@ a hair's breadth over it, in the model's space at rest; the game hangs it on the
 - brows as real shapes in the hair's colour;
 - the mouth (`_part` 2): rows between the upper and the lower lip; its UV runs across (-1..1) and down (0 upper lip,
   1 lower lip), so the game draws the dark inside, the upper teeth and the tongue.
-Morph targets, at most 14 a face: blink_L, blink_R, squint, wide, brow_up, brow_down, brow_sad, brow_angry, smile,
-frown, jaw, mouth_wide, mouth_round, mouth_press. A morph moves the face's parts only, never the head.
+- creases as thin lines of darker skin: the Keeper's crow's feet and the folds beside his mouth, and the wrinkles at the
+  side of the nose that only `sneer` opens; a shade under the brow ridge.
+Morph targets, 16 a face: blink_L, blink_R, squint, wide, brow_up, brow_down, brow_sad, brow_angry, smile, frown, jaw,
+mouth_wide, mouth_round, mouth_press, sneer, chin. A morph moves the face's parts only, never the head.
 """
 import math
 import sys
@@ -27,23 +29,38 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 MORPHS = ['blink_L', 'blink_R', 'squint', 'wide', 'brow_up', 'brow_down', 'brow_sad', 'brow_angry', 'smile', 'frown',
-          'jaw', 'mouth_wide', 'mouth_round', 'mouth_press']
+          'jaw', 'mouth_wide', 'mouth_round', 'mouth_press', 'sneer', 'chin']
 
 # Per hero, in metres of the model at rest (1 m tall: the game scales it). The face looks down +X, up is +Z, the
 # hero's left is +Y. `mid` is the face's middle line (y); each feature is at a height z.
 HEROES = {
     'tavi': dict(
-        mid=-.003, eye=dict(z=.840, apart=.033, w=.027, up=.017, down=.013, tilt=.0012, rest=.80, lower=.90,
-                            lash=(.0016, .0030), lower_line=.0005),
+        mid=-.0003, eye=dict(z=.840, apart=.033, w=.027, up=.017, down=.013, tilt=.0012, rest=.70, lower=.60,
+                             lash=(.0016, .0030), lower_line=.0002),
         brow=dict(z=.8715, inner=.0105, length=.031, thick=(.0080, .0046), arch=.0038),
-        mouth=dict(z=.788, w=.0145, open=.0170, smile=.0050),
+        mouth=dict(z=.7885, w=.0165, open=.0175, smile=.0050, lip=.0016),
+        creases=[
+            # Wrinkles beside the nose: only anger and disgust (sneer) open them.
+            dict(points=[(.0085, .8105), (.0100, .8060), (.0118, .8020)], width=.0007, rest=0, sneer=1, tone=.80),
+            dict(points=[(.0070, .8150), (.0092, .8120)], width=.0005, rest=0, sneer=1, tone=.82),
+        ],
         hair=(.38, .19, .10), skin_ref=(.0, .815), lash=(.10, .055, .045)),
     'keeper': dict(
-        mid=.0018, eye=dict(z=.8995, apart=.0158, w=.0140, up=.0062, down=.0048, tilt=-.0008, rest=.62, lower=.74,
-                            lash=(.0009, .0017), lower_line=.0007),
-        brow=dict(z=.9105, inner=.0050, length=.0195, thick=(.0058, .0042), arch=.0010),
-        mouth=dict(z=.8655, w=.0084, open=.0085, smile=.0026),
-        hair=(.66, .61, .56), skin_ref=(.0, .885), lash=(.16, .09, .07)),
+        mid=.0010, eye=dict(z=.8995, apart=.0160, w=.0189, up=.0084, down=.0065, tilt=-.0008, rest=.74, lower=.70,
+                            lash=(.0011, .0021), lower_line=.0006, ridge=.80),
+        brow=dict(z=.9125, inner=.0050, length=.0215, thick=(.0064, .0046), arch=.0012),
+        mouth=dict(z=.8655, w=.0092, open=.0095, smile=.0028, lip=.0011),
+        creases=[
+            # Crow's feet at the outer corner of each eye: two light lines, deeper when he smiles or squints.
+            dict(points=[(.0262, .9010), (.0290, .9030), (.0312, .9055)], width=.0005, rest=.7, smile=1, squint=1, tone=.80),
+            dict(points=[(.0262, .8975), (.0292, .8962), (.0315, .8945)], width=.0005, rest=.7, smile=1, squint=1, tone=.80),
+            # The folds from the nose's wing to beside the mouth.
+            dict(points=[(.0085, .8790), (.0108, .8740), (.0122, .8685), (.0126, .8630)], width=.0007, rest=.85, smile=1.2,
+                 sneer=1.2, tone=.80),
+            # Wrinkles beside the nose, opened by anger and disgust.
+            dict(points=[(.0055, .8830), (.0068, .8800), (.0080, .8775)], width=.0005, rest=0, sneer=1, tone=.80),
+        ],
+        hair=(.50, .47, .44), skin_ref=(.0, .885), lash=(.16, .09, .07)),
 }
 LAYER = dict(eye=.0011, mouth=.0011, lid=.0019, lash=.0021, brow=.0022)
 
@@ -182,7 +199,7 @@ def eye_parts(e, side, state):
         rest = lower(a) + (upper(a) - lower(a)) * e['rest']
         open_ = rest + (upper(a) * 1.04 - rest) * wide
         shut = lower(a) * .82 + (upper(a) - lower(a)) * .04
-        squeezed = open_ + (shut - open_) * min(1, squint * .35)
+        squeezed = open_ + (shut - open_) * min(1, squint * .45)
         return squeezed + (shut - squeezed) * blink
 
     def lower_edge(a):
@@ -196,7 +213,10 @@ def eye_parts(e, side, state):
     for a in span:
         edge, top = lid_edge(a), upper(a) * 1.04 + up * .6
         top = max(top, edge + .001)
-        lid += [(a, edge - .0002 + (top - edge + .0002) * r, 'lid', 'skin', 0, (0, 0)) for r in lid_rows]
+        # Under a heavy brow (the Keeper's `ridge`) the lid darkens toward its middle; its far row lies on the skin itself.
+        shade = lambda r: 1 - (1 - e.get('ridge', 1)) * math.sin(math.pi * r) ** 1.4
+        lid += [(a, edge - .0002 + (top - edge + .0002) * r, 'lid', f'skin:{shade(r):.3f}' if r < 1 else 'edge', 0, (0, 0))
+                for r in lid_rows]
         u = (a + w / 2 * 1.12) / (w * 1.12)
         thick = (lash_in + (lash_out - lash_in) * u ** 1.4) * math.sin(math.pi * min(1, .12 + u * .88)) ** .35
         flick = .0018 * smooth_step(.80, 1, u)
@@ -205,7 +225,7 @@ def eye_parts(e, side, state):
                  (a + flick * .3, edge + thick * .45 + flick * .4, 'lash', 'lash', 0, (0, 0))]
         ledge, bottom = lower_edge(a), lower(a) * 1.05 - down * .7
         bottom = min(bottom, ledge - .001)
-        low += [(a, ledge + .0002 + (bottom - ledge - .0002) * r, 'lid', 'skin', 0, (0, 0)) for r in lid_rows[:5] + (1,)]
+        low += [(a, ledge + .0002 + (bottom - ledge - .0002) * r, 'lid', 'skin' if r < 1 else 'edge', 0, (0, 0)) for r in lid_rows]
         lt = e['lower_line'] * math.sin(math.pi * min(1, max(0, u)))
         line += [(a, ledge + lt * .3, 'lash', 'line', 0, (0, 0)), (a, ledge - lt, 'lash', 'line', 0, (0, 0))]
     return white, [(lid, cols, 6), (lash, cols, 3), (low, cols, 6), (line, cols, 2)]
@@ -217,9 +237,9 @@ def brow_part(b, side, state):
     cols, points = 15, []
     for k in range(cols):
         u = k / (cols - 1)                                   # 0 at the inner end, 1 at the outer
-        along = b['inner'] + b['length'] * u - (down * .0025 + angry * .0022) * (1 - u)
+        along = b['inner'] + b['length'] * u - (down * .0030 + angry * .0030 + sad * .0026) * (1 - u) ** 1.2
         z = b['arch'] * math.sin(math.pi * min(1, u * 1.1)) * (1 + up * .5 - down * .4)
-        z += up * .0055 + down * -.0030 + sad * (.0060 * (1 - u) ** 1.4 - .0018 * u) + angry * (-.0050 * (1 - u) ** 1.2 + .0016 * u)
+        z += up * .0073 + down * -.0042 + sad * (.0080 * (1 - u) ** 1.4 - .0024 * u) + angry * (-.0072 * (1 - u) ** 1.1 - .0012 + .0018 * u)
         t = b['thick'][0] + (b['thick'][1] - b['thick'][0]) * u ** 1.3
         t *= (.35 + .65 * math.sin(math.pi / 2 * min(1, u / .18))) * (.25 + .75 * math.cos(math.pi / 2 * max(0, (u - .7) / .3)))
         points += [(along, z - t * .45, 'brow', 'hair0', 0, (0, 0)), (along, z + t * .05, 'brow', 'hair1', 0, (0, 0)),
@@ -227,19 +247,27 @@ def brow_part(b, side, state):
     return points
 
 
+def mouth_lines(m, state, a):
+    """Where the mouth's upper and lower lip lines lie at `a` (-1..1 across): x, top, bottom."""
+    smile, frown, jaw, wide, rnd, press, sneer, chin = (state.get(k, 0) for k in
+        ('smile', 'frown', 'jaw', 'mouth_wide', 'mouth_round', 'mouth_press', 'sneer', 'chin'))
+    half = m['w'] * (1 + .50 * wide + .28 * smile - .45 * rnd - .10 * press + .12 * sneer)
+    bulge = max(0, 1 - a * a)
+    corner = (m['smile'] * 1.3 * smile - m['smile'] * 1.2 * frown - m['smile'] * .5 * chin) * a * a
+    top = corner + .0005 * bulge * (1 - press) + rnd * m['open'] * .22 * bulge ** .5
+    top += sneer * m['open'] * .30 * bulge ** .4 * (.4 + .6 * abs(a))      # the upper lip lifts off the teeth
+    drop = (m['open'] * jaw + m['open'] * .30 * wide + m['open'] * .62 * rnd) * bulge ** (.55 if rnd else .7)
+    line = .0011 * (1 - .55 * press) * (.35 + .65 * bulge ** .3)
+    bottom = top - line - drop + frown * .0014 * bulge + chin * .0012 * bulge
+    x = a * half * (1 - .25 * rnd * (1 - bulge))
+    return x, top, bottom
+
+
 def mouth_part(m, state):
-    smile, frown, jaw, wide, rnd, press = (state.get(k, 0) for k in ('smile', 'frown', 'jaw', 'mouth_wide', 'mouth_round', 'mouth_press'))
     cols, rows, points = 15, 5, []
-    half = m['w'] * (1 + .45 * wide + .25 * smile - .45 * rnd - .10 * press)
     for k in range(cols):
         a = -1 + 2 * k / (cols - 1)
-        bulge = max(0, 1 - a * a)
-        corner = (m['smile'] * smile - m['smile'] * .9 * frown) * a * a
-        top = corner + .0005 * bulge * (1 - press) + rnd * m['open'] * .22 * bulge ** .5
-        drop = (m['open'] * jaw + m['open'] * .28 * wide + m['open'] * .62 * rnd) * bulge ** (.55 if rnd else .7)
-        line = .0011 * (1 - .55 * press) * (.35 + .65 * bulge ** .3)
-        bottom = top - line - drop + frown * .0012 * bulge
-        x = a * half * (1 - .25 * rnd * (1 - bulge))
+        x, top, bottom = mouth_lines(m, state, a)
         for r in range(rows):
             t = r / (rows - 1)
             points.append((x, top + (bottom - top) * t, 'mouth', 'mouth', 2, (a, t)))
@@ -247,17 +275,47 @@ def mouth_part(m, state):
 
 
 def lip_part(m, state):
-    """A soft shade under the lower lip, which follows the mouth as it opens."""
-    smile, frown, jaw, wide, rnd = (state.get(k, 0) for k in ('smile', 'frown', 'jaw', 'mouth_wide', 'mouth_round'))
-    points, half = [], m['w'] * .75 * (1 + .35 * wide - .3 * rnd)
-    for k in range(11):
-        a = -1 + 2 * k / 10
-        bulge = max(0, 1 - a * a)
-        drop = (m['open'] * jaw + m['open'] * .28 * wide + m['open'] * .62 * rnd) * bulge ** .7
-        y = (m['smile'] * smile - m['smile'] * .9 * frown) * a * a * .6 - .0016 - drop
-        t = .0012 * bulge ** .8
-        points += [(a * half, y - t * .2, 'lash', 'shade', 0, (0, 0)), (a * half, y - t * 1.6, 'lash', 'shade', 0, (0, 0))]
-    return points
+    """The lips round the mouth: a soft upper lip with its bow, a shade under the lower lip, shadows at the corners."""
+    chin = state.get('chin', 0)
+    upper, lower, corners = [], [], []
+    for k in range(13):
+        a = -1.06 + 2.12 * k / 12
+        x, top, bottom = mouth_lines(m, state, max(-1, min(1, a)))
+        bow = m['lip'] * (.55 + .45 * math.cos(math.pi * min(1, abs(a) / .5)) ** 2 * (1 - .35 * math.exp(-(a / .12) ** 2)))
+        bow *= max(0, 1 - a * a) ** .5
+        upper += [(x, top + .0002, 'lash', 'lip0', 0, (0, 0)), (x, top + .0002 + bow, 'lash', 'lip1', 0, (0, 0))]
+        t = .0013 * max(0, 1 - a * a) ** .8 * (1 + .6 * chin)
+        lower += [(x * .8, bottom - .0010 - t * .2, 'lash', 'shade', 0, (0, 0)), (x * .8, bottom - .0010 - t * 1.6, 'lash', 'edge', 0, (0, 0))]
+    for side in (1, -1):
+        x, top, bottom = mouth_lines(m, state, side)
+        mid = (top + bottom) / 2
+        for k in range(5):
+            u = k / 4
+            w = .0007 * math.sin(math.pi * min(1, .15 + u * .85))
+            px = x + side * u * .0024
+            corners += [(px, mid - u * .0010 + w, 'lash', 'corner', 0, (0, 0)), (px, mid - u * .0010 - w, 'lash', 'corner', 0, (0, 0))]
+    return upper, lower, corners
+
+
+def crease_part(c, side, state, mid):
+    """A crease: a thin line of darker skin along a few points, as deep as its rest and the morphs that open it say."""
+    depth = c.get('rest', 0) + sum(c.get(k, 0) * state.get(k, 0) for k in ('smile', 'squint', 'sneer', 'frown', 'chin'))
+    pts, out = c['points'], []
+    n = 9
+    for k in range(n):
+        u = k / (n - 1)
+        f = u * (len(pts) - 1)
+        i = min(len(pts) - 2, int(f))
+        t = f - i
+        y = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t
+        z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t
+        dy, dz = pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]
+        length = math.hypot(dy, dz) or 1
+        ny, nz = -dz / length, dy / length
+        w = c['width'] * min(1.6, depth) * math.sin(math.pi * u) ** .7 / 2
+        tone = f"crease:{c['tone']:.3f}"
+        out += [(y + ny * w, z + nz * w, 'lash', tone, 0, (0, 0)), (y - ny * w, z - nz * w, 'lash', tone, 0, (0, 0))]
+    return [(side * y, z, layer, kind, part, uv) for y, z, layer, kind, part, uv in out]
 
 
 def strips(base, cols):
@@ -313,7 +371,13 @@ def build(name, path, cfg):
         for side in (1, -1):
             add(brow_part(b, side, state), lambda base: grid(base, 15, 3), side, (0, b['z']))
         add(mouth_part(cfg['mouth'], state), lambda base: grid(base, 15, 5), None, (0, cfg['mouth']['z']))
-        add(lip_part(cfg['mouth'], state), lambda base: grid(base, 11, 2), None, (0, cfg['mouth']['z']))
+        upper, lower, corners = lip_part(cfg['mouth'], state)
+        add(upper, lambda base: grid(base, 13, 2), None, (0, cfg['mouth']['z']))
+        add(lower, lambda base: grid(base, 13, 2), None, (0, cfg['mouth']['z']))
+        add(corners, lambda base: grid(base, 5, 2) + grid(base + 10, 5, 2), None, (0, cfg['mouth']['z']))
+        for c in cfg.get('creases', []):
+            for side in (1, -1):
+                add(crease_part(c, side, state, cfg['mid']), lambda base: grid(base, 9, 2), None, (0, 0))
         return pts, faces
 
     # The eyes stand `apart` from the middle: shift each eye's points outward after the layout.
@@ -323,19 +387,38 @@ def build(name, path, cfg):
         for i, (y, z, layer, kind, part, uv) in enumerate(pts):
             hit = head.land(y, z)
             face = hit[2] if hit else None
-            p, n = envelope.at(y, z)
-            out.append(p + n * LAYER[layer])
+            if kind in ('edge',) or kind.startswith('crease'):
+                # The far row of a lid and the creases lie on the skin itself: no step where they meet it.
+                if hit is not None:
+                    p, n = hit[0], hit[1]
+                else:
+                    p, n = envelope.at(y, z)
+                out.append(p + n * (.0004 if kind == 'edge' else .0007))
+            else:
+                p, n = envelope.at(y, z)
+                out.append(p + n * LAYER[layer])
             normals.append(n)
-            if kind == 'skin':
-                c = head.colour(face, hit[0]) if face is not None else skin
-                c = c if sum(c) > .55 * sum(skin) else skin   # the old painted eye under a lid: the skin, not its paint
+            under = head.colour(face, hit[0]) if face is not None else skin
+            under = under if sum(under) > .55 * sum(skin) else skin   # an old painted feature: the skin, not its paint
+            if kind == 'skin' or kind == 'edge':
+                c = under
+            elif kind.startswith('skin:') or kind.startswith('crease:'):
+                c = tuple(v * float(kind.split(':')[1]) for v in under)
             elif kind.startswith('hair'):
                 # Darker where the brow meets the lid, lighter along its top: hair, not a sticker.
                 c = tuple(v * (.62, 1, 1.15)[int(kind[-1])] for v in cfg['hair'])
-            elif kind in ('lash', 'line'):
-                c = cfg['lash'] if kind == 'lash' else tuple(v * .78 for v in skin)
+            elif kind == 'lash':
+                c = cfg['lash']
+            elif kind == 'line':
+                c = tuple(v * .86 for v in under)
             elif kind == 'shade':
-                c = tuple(v * .84 for v in (head.colour(face, hit[0]) if face is not None else skin))
+                c = tuple(v * .84 for v in under)
+            elif kind == 'corner':
+                c = tuple(v * .66 for v in under)
+            elif kind == 'lip0':
+                c = tuple(v * k for v, k in zip(under, (.86, .70, .68)))   # the lip's edge, rosy and a little dark
+            elif kind == 'lip1':
+                c = under
             else:
                 c = (1, 1, 1)
             colours.append(linear(c) if kind != 'eye' and kind != 'mouth' else tuple(c))
@@ -385,38 +468,57 @@ def make(name, data):
 
 
 def mask(name, path, out):
-    """Marks, in the skin texture, the painted eyes, brows and mouth the new face covers: tools/skin.py paints them out."""
+    """Where each texel of the face's skin lies on the face (y, z), and which lie under the painted eyes, brows and mouth
+    that the new face covers: tools/skin.py repaints those from the skin round them, on the face, not in the texture
+    (Tripo cuts a face into many islands of the texture)."""
     cfg, head = HEROES[name], Head(path)
-    from mathutils.geometry import barycentric_transform
     h, w = head.pixels.shape[:2]
-    marks = np.zeros((h, w), np.uint8)
     e, b, m = cfg['eye'], cfg['brow'], cfg['mouth']
+    # Ellipses round the painted features: (y, z, half width, half height).
     regions = []
     for side in (1, -1):
-        y = cfg['mid'] + side * e['apart']
-        regions.append((y - e['w'] * .85, y + e['w'] * .85, e['z'] - e['down'] * 1.9, e['z'] + e['up'] * 1.7))
-        y0, y1 = cfg['mid'] + side * (b['inner'] - .004), cfg['mid'] + side * (b['inner'] + b['length'] + .005)
-        regions.append((min(y0, y1), max(y0, y1), b['z'] - .007, b['z'] + .009))
-    regions.append((cfg['mid'] - m['w'] * 1.6, cfg['mid'] + m['w'] * 1.6, m['z'] - .006, m['z'] + .004))
-    for y0, y1, z0, z1 in regions:
-        for yi in np.arange(y0, y1, .0004):
-            for zi in np.arange(z0, z1, .0004):
-                hit = head.land(float(yi), float(zi))
-                if hit is None:
-                    continue
-                p, n, face = hit
-                poly, corners = head.polys[face], head.corners[face]
-                a_, b_, c_ = (head.verts[k] for k in poly[:3])
-                bw = barycentric_transform(p, a_, b_, c_, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
-                uv = corners[0] * bw.x + corners[1] * bw.y + corners[2] * bw.z
-                marks[min(h - 1, max(0, int(uv.y * h))), min(w - 1, max(0, int(uv.x * w)))] = 255
-    # Blender's image rows run up from the bottom: the PNG's run down.
-    import struct, zlib
-    rows = b''.join(b'\x00' + marks[h - 1 - r].tobytes() for r in range(h))
-    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-    png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b'')
-    open(out, 'wb').write(png)
-    print(name, 'marked', int((marks > 0).sum()), 'texels')
+        regions.append((cfg['mid'] + side * (e['apart'] + e['w'] * .08), e['z'] + (e['up'] - e['down']) * .45, e['w'] * 1.02, (e['up'] + e['down']) * 1.05))
+        regions.append((cfg['mid'] + side * (b['inner'] + b['length'] / 2), b['z'] + .001, b['length'] * .72, .0085))
+    regions.append((cfg['mid'], m['z'] - .001, m['w'] * 1.7, .0065))
+    y0, y1 = cfg['mid'] - .07, cfg['mid'] + .07
+    z0, z1 = m['z'] - .035, b['z'] + .03
+    tx, ty, fy, fz, inside = [], [], [], [], []
+    seen = np.zeros((h, w), bool)
+    for poly, corners in zip(head.polys, head.corners):
+        pts = [head.verts[k] for k in poly]
+        if len(pts) < 3:
+            continue
+        normal = (pts[1] - pts[0]).cross(pts[2] - pts[0])
+        if normal.x <= 0 or not any(y0 < p.y < y1 and z0 < p.z < z1 for p in pts):
+            continue
+        for tri in ((0, k, k + 1) for k in range(1, len(pts) - 1)):
+            P = [pts[i] for i in tri]
+            U = [(corners[i].x * w, corners[i].y * h) for i in tri]
+            xs, ys = [u[0] for u in U], [u[1] for u in U]
+            det = (U[1][1] - U[2][1]) * (U[0][0] - U[2][0]) + (U[2][0] - U[1][0]) * (U[0][1] - U[2][1])
+            if abs(det) < 1e-9:
+                continue
+            for py in range(max(0, int(min(ys)) - 1), min(h, int(max(ys)) + 2)):
+                for px in range(max(0, int(min(xs)) - 1), min(w, int(max(xs)) + 2)):
+                    cx, cy = px + .5, py + .5
+                    l0 = ((U[1][1] - U[2][1]) * (cx - U[2][0]) + (U[2][0] - U[1][0]) * (cy - U[2][1])) / det
+                    l1 = ((U[2][1] - U[0][1]) * (cx - U[2][0]) + (U[0][0] - U[2][0]) * (cy - U[2][1])) / det
+                    l2 = 1 - l0 - l1
+                    if min(l0, l1, l2) < -.02 or seen[py, px]:
+                        continue
+                    seen[py, px] = True
+                    p = P[0] * l0 + P[1] * l1 + P[2] * l2
+                    # A strand of hair in front of the face is no skin to repaint.
+                    hit = head.land(p.y, p.z)
+                    if hit is None or abs(hit[0].x - p.x) > .002:
+                        continue
+                    tx.append(px)
+                    ty.append(h - 1 - py)          # Blender's rows run up: the picture's run down
+                    fy.append(p.y)
+                    fz.append(p.z)
+                    inside.append(any(((p.y - ry) / rw) ** 2 + ((p.z - rz) / rh) ** 2 < 1 for ry, rz, rw, rh in regions))
+    np.savez(out, tx=np.array(tx), ty=np.array(ty), fy=np.array(fy), fz=np.array(fz), inside=np.array(inside), size=np.array([w, h]))
+    print(name, 'face texels', len(tx), 'to repaint', int(np.sum(inside)))
 
 
 if __name__ == '__main__':
