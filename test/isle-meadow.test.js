@@ -445,3 +445,21 @@ test('a blow on the Watcher\'s guard is told apart: the hit says guarded, its so
   assert.equal(SOUNDS.hit.choose(hit), 'ward');
   assert.notEqual(SOUNDS.hit.choose(open), 'ward');
 });
+
+test('mashing his guard: the second blow braces him (seams flare, Flick once), and no shove comes within 20 ticks of it', async () => {
+  const { BRACE } = await import('../src/guardian.js');
+  const run = FIGHTS.watcher.setup({ seed: 3 });
+  const e = run.enemies.find(f => f.guard === 'watcher');
+  Object.assign(run.hero, { x: e.x, z: e.z + 2.2, px: e.x, pz: e.z + 2.2, fx: 0, fz: -1 });
+  const seen = [];
+  for (let t = 0; t < 100; t++) {
+    e.state = 'move'; e.calm = run.tick + 10;                       // held still and guarded: only the guard is tested
+    seen.push(...step(run, { strike: t % 14 === 0 }).map(ev => ({ ...ev, t: run.tick })));
+  }
+  const brace = seen.find(ev => ev.type === 'brace'), shove = seen.find(ev => ev.type === 'shrug');
+  assert.ok(brace, 'he braces');
+  assert.ok(seen.some(ev => ev.type === 'say' && ev.line === 'guardAngry'));
+  assert.equal(seen.filter(ev => ev.type === 'say' && ev.line === 'guardAngry').length, 1);
+  assert.ok(shove, 'mashing on, he shoves');
+  assert.ok(shove.t - brace.t >= BRACE, `shove ${shove.t - brace.t} ticks after the brace`);
+});

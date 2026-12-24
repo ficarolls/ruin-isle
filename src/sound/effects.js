@@ -678,6 +678,8 @@ export const SOUNDS = {
   wallFalls: fixed('guardianShift', 3),
   // The awake Watcher sweeps the wall's heap off the ledge: its blocks roll over the cliff.
   heapSwept: fixed('guardianShift', 2),
+  // A guardian braces against blows on his guard: the warning before his shove, a low grind of stone.
+  brace: fixed('guardianShift', 2),
   // The shore: the broken sword trembles (the cloak's rustle stands in), the spark leaps into the lantern (the fire's breath).
   shard: sound(e => e.state === 'leap' ? 'fireBreath' : 'nibWave', 2),
   // The film of the first fire: its music from the score (sceneOf); its beats (`film`) sound below, `scene` is quiet.

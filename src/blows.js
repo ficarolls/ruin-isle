@@ -153,7 +153,9 @@ export function counter(run, e, mark, events) {
   const move = arsenal.record(run, 'counter');
   Object.assign(hero, { state: 'strike', stateTick: 0, strikePhase: 'windup', strikeIndex: 0, move, from: position(hero), touched: [e.id], ...facingToward(hero, e) });
   run.buffer.strike = false;
-  run.freeze = Math.max(run.freeze, spec.freeze);
+  // A counter that lands on a giant is one of his great moments; on the others the white stop as before.
+  if (arsenal.BIG_FOES.has(e.type)) arsenal.greatMoment(run, spec.freeze);
+  else run.freeze = Math.max(run.freeze, spec.freeze);
   run.stats.counters = (run.stats.counters ?? 0) + 1;
   events.push({ type: 'counter', id: e.id, enemyType: e.type, ...position(hero), ...facing(hero), at: position(e), cast: mark.cast });
   return true;
@@ -345,7 +347,11 @@ export function strike(run, actor, move, blow, events, targets = run.enemies) {
     hit.killed = !e.hp;
     // A finish that lands gives the Dawn back.
     if (move.name === 'finish' && actor === run.hero) arsenal.fill(run, events);
-    run.freeze = Math.max(run.freeze, move.freeze);
+    // A giant never stops the world for a common hit (the swing bites in the picture); his finish is a great moment.
+    if (arsenal.BIG_FOES.has(e.type)) {
+      if (move.name === 'finish') arsenal.greatMoment(run, move.freeze);
+      else hit.bite = move.freeze;
+    } else run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {
       if (e.hp && !e.guardian) {
         release(run, e);

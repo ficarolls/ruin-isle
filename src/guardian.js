@@ -174,6 +174,8 @@ function after(run, e, spec, events) {
   }
   if (tired) {
     set(e, 'open', spec.rest);
+    // An opening won: one of the giant's great moments, the only stops of the world in his fight (arsenal.greatMoment).
+    arsenal.greatMoment(run, 6);
     events.push({ type: 'tired', id: e.id, enemyType: 'guardian' });
   } else if (move.open) set(e, 'open', move.open);
   else if (arsenal.stage(run) >= 2 && random(run, e) < spec.link) set(e, 'move');
@@ -204,6 +206,9 @@ export function guardianImpacts(run, meet, events) {
  * Hurt to a guardian, from `harm`. A thing that falls on it is one heavy hit, the same whatever it was, and brings it
  * to its knee; Stonebreaker doubles it. Open, it takes more. Hurt stops at the border of the part.
  */
+/** Ticks between his brace (the warning) and the earliest shove. */
+export const BRACE = 20;
+
 export function hurtGuardian(run, e, hit, events) {
   if (['shift', 'awake', 'sleep'].includes(e.state)) return false;
   const spec = guardianSpec(e);
@@ -224,7 +229,15 @@ export function hurtGuardian(run, e, hit, events) {
     const fresh = run.tick - (e.guardedAt ?? -1e9) <= 120;
     e.guarded = open ? 0 : (fresh ? e.guarded ?? 0 : 0) + 1;
     e.guardedAt = run.tick;
-    if (e.guarded >= spec.shrug && e.hp - amount > borderOf(run, e)) {
+    // The blow before the shove is warned: his seams flare and he braces, and no shove comes for BRACE ticks after.
+    if (e.guarded === spec.shrug - 1) {
+      e.braceAt = run.tick;
+      events.push({ type: 'brace', id: e.id, x: e.x, z: e.z, first: !run.story.braced });
+      run.story.braced = true;
+    }
+    const warned = run.tick - (e.braceAt ?? -1e9) >= BRACE;
+    if (e.guarded >= spec.shrug && !warned) e.guarded = spec.shrug - 1;
+    else if (e.guarded >= spec.shrug && e.hp - amount > borderOf(run, e)) {
       e.guarded = 0;
       e.shrugAt = run.tick;
       events.push({ type: 'shrug', id: e.id, x: e.x, z: e.z });
@@ -242,6 +255,7 @@ export function hurtGuardian(run, e, hit, events) {
   if (hit.way === 'fall' && e.hp > border) {
     drop(run, e);
     set(e, 'stun', spec.stun);
+    arsenal.greatMoment(run, 7);
     events.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
   }
   if (e.hp <= border) {
@@ -249,6 +263,8 @@ export function hurtGuardian(run, e, hit, events) {
     e.guarded = 0;
     if (e.part + 1 < spec.parts.length) {
       set(e, 'shift', spec.shift);
+      // A border of his bar: a great moment.
+      arsenal.greatMoment(run, 8);
       events.push({ type: 'guardianPart', name: e.guard, id: e.id, part: e.part + 1, enter: spec.parts[e.part + 1].enter ?? null });
     } else {
       set(e, 'awake');

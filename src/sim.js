@@ -498,7 +498,9 @@ function swordContact(run, firstActive, events) {
     events.push(hit);
     hit.damage = damage(run, e, tuning.sword.damage[index] * (fire ? tuning.fire.damage : 1), events, fire);
     hit.killed = !e.hp;
-    run.freeze = Math.max(run.freeze, tuning.sword.freeze[index]);
+    // A giant never stops the world for a common hit: only the hero's own swing bites in the picture.
+    if (arsenal.BIG_FOES.has(e.type)) hit.bite = tuning.sword.freeze[index];
+    else run.freeze = Math.max(run.freeze, tuning.sword.freeze[index]);
     if (e.hp) {
       flinch(run, e, hero.fx, hero.fz, events);
       if (run.cards.includes('ember')) {
@@ -548,7 +550,9 @@ function moveContact(run, firstActive, events) {
     // The Dawn's own burst speaks for its kills: they come without the sword's fire.
     hit.damage = damage(run, e, amount, events, light ? undefined : fire);
     hit.killed = !e.hp;
-    run.freeze = Math.max(run.freeze, move.freeze);
+    // A giant never stops the world for a common hit: only the Keeper's own swing bites in the picture.
+    if (arsenal.BIG_FOES.has(e.type)) hit.bite = move.freeze;
+    else run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {
       if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
