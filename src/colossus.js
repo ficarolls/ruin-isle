@@ -4,7 +4,8 @@ import { clamp, mix, smoothstep } from './geometry.js';
 import { SQUARE, STAIR, GUARDIAN, ground } from './levels/vigil/land.js';
 import { touches, release } from './enemies.js';
 import { shape } from './arsenal.js';
-import { SHORTEST, stride } from './gait.js';
+import { SHORTEST, sample, stride } from './gait.js';
+import { GAIT } from './levels/vigil/gait.js';
 
 const MOVES = ['fist', 'sweep', 'stamp', 'smash', 'backhand', 'throw', 'charge'];
 const SALT = 0x749af35b;
@@ -134,7 +135,9 @@ export function wake(run, e, events) {
 function feet(run, e, orders) {
   const spec = run.tuning.colossus, story = run.story.guardian;
   return {
-    ...orders, tick: run.tick, turn: spec.turn, pace: story.shed ? spec.rageSpeed : spec.speed,
+    // Limping (both shins broken, then risen) he drags the shin that broke last; his tuned speed is already LIMP_SPEED of his pace.
+    ...orders, tick: run.tick, turn: spec.turn, limp: story.limp ? story.limpLeg ?? 'r' : null,
+    pace: (story.shed ? spec.rageSpeed : spec.speed),
     event: (type, extra) => event(e, type, extra),
     move(dx, dz) {
       const before = point(e), length = Math.hypot(dx, dz);
@@ -255,8 +258,20 @@ export function commit(run, e, blow) {
   e.sinceThrow = e.move === 'throw' ? 0 : Math.min(2, e.sinceThrow + 1);
 }
 
-function bodyAt(e, to, age, total, span) {
-  const k = smoothstep(0, 1, (age - total + span) / span);
+// How fast a limping guardian walks, of his pace (the guardian lane's rules own the limp itself).
+
+// The blows that carry him take the body along their clip's own travel, which lands with the blow.
+const CARRY = { smash: 'Smash', backhand: 'Backhand', charge: 'Charge' };
+
+/** How far along its travel a carrying blow has the body `age` ticks into a tell of `total`, 0-1; null without a clip. */
+export function carried(move, age, total) {
+  const c = GAIT[CARRY[move]];
+  if (!c?.impact) return null;
+  return clamp(sample(c.z, c.impact * clamp(age / Math.max(1, total), 0, 1)) / c.z[c.impact], 0, 1);
+}
+
+function bodyAt(e, to, age, total, span, move = e.move) {
+  const k = carried(move, age, total) ?? smoothstep(0, 1, (age - total + span) / span);
   return { x: mix(e.x, to.x, k), z: mix(e.z, to.z, k), r: e.radius };
 }
 
@@ -264,7 +279,7 @@ export function travel(run, e) {
   if (!e.to || !e.from) return;
   const spec = run.tuning.colossus[e.move];
   if (!spec?.step) return;
-  const p = bodyAt({ ...e.from, radius: e.radius }, e.to, e.stateTick, e.stateTicks, spec.travel);
+  const p = bodyAt({ ...e.from, radius: e.radius }, e.to, e.stateTick, e.stateTicks, spec.travel, e.move);
   move(run, e, p.x - e.x, p.z - e.z);
 }
 

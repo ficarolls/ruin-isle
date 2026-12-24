@@ -464,6 +464,80 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (table.yaw) model.rotation.y = -sampleList(table.yaw, ticks);
     return { table, ticks };
   }
+  // The blows and the states between them play their own clips (tools/guardian_anim.py), each wind-up bent onto the
+  // rules' tell so that its impact frame lands on the rules' impact. [clip, impact frame, frame he is free (stuck)].
+  const BLOW_CLIPS = { fist: ['Fist', 33], sweep: ['Sweep', 31], stamp: ['Stamp', 29], smash: ['Smash', 54, 112],
+    backhand: ['Backhand', 36], throw: ['Throw', 24], charge: ['Charge', 86] };
+  const frames = name => clips.get(name).duration * 30;
+  // Rule ticks onto clip frames by pieces: [tick, frame] pairs.
+  const warp = (t, pairs) => {
+    for (let i = 1; i < pairs.length; i++) if (t <= pairs[i][0] || i === pairs.length - 1) {
+      const [a, fa] = pairs[i - 1], [b, fb] = pairs[i];
+      return fa + (fb - fa) * THREE.MathUtils.clamp((t - a) / (b - a), 0, 1);
+    }
+    return 0;
+  };
+  let carryLength = 0, flinch = null;
+  const flinchRest = new Map(), UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand/;
+  /** A hit makes the chest and head snap away from the side it came from, on top of whatever he is doing. */
+  function addFlinch(dt) {
+    if (!flinch || !clips.has(flinch.name)) return;
+    const frame = flinch.age * 30;
+    if (frame >= frames(flinch.name)) { flinch = null; return; }
+    const now = save();
+    if (!flinchRest.has(flinch.name)) { pose(stand); play(flinch.name, 0); flinchRest.set(flinch.name, save()); }
+    pose(stand); play(flinch.name, frame / 30);
+    const snap = save(), rest = flinchRest.get(flinch.name), q = new THREE.Quaternion();
+    pose(now);
+    joints.forEach((b, i) => {
+      if (UPPER.test(b.name)) b.quaternion.multiply(q.copy(rest[i][1]).invert().multiply(snap[i][1]));
+    });
+    flinch.age += dt;
+  }
+  /** The clip and frame the guardian's state plays now, or null where the older posed footwork still serves. */
+  function actionClip(e, run, t) {
+    const { state, move } = e, story = run.story.guardian, spec = run.tuning.colossus, rage = story.shed ? .85 : 1;
+    const has = name => clips.has(name) && name;
+    if (state === 'stagger' && has('Stagger')) return { name: 'Stagger', frame: t / 2 };
+    // The fist meets the braced spear at tick 79, is shoved off at 110 and he has recovered by 145.
+    if (state === 'caught' && has('Caught')) return { name: 'Caught', frame: warp(t, [[0, 0], [79, 27], [110, 55], [145, 72]]) };
+    const leg = story.limpLeg === 'l' ? 'L' : 'R';
+    if (state === 'downed' && has('KneeCrash' + leg)) {
+      const crash = frames('KneeCrash' + leg);
+      return t / 2 < crash || !has('DownedBreath' + leg) ? { name: 'KneeCrash' + leg, frame: Math.min(crash, t / 2) }
+        : { name: 'DownedBreath' + leg, frame: (t / 2 - crash) % frames('DownedBreath' + leg) };
+    }
+    if (state === 'rising' && has('Rise' + leg)) return { name: 'Rise' + leg, frame: Math.min(frames('Rise' + leg), t / 2) };
+    const blow = BLOW_CLIPS[move];
+    if (!blow || !['tell', 'strike', 'stuck', 'tired'].includes(state)) return null;
+    let [name, impact, freed] = blow;
+    if (story.armLost && has(name + 'One')) name += 'One';
+    if (move === 'throw' && story.shed && !story.armLost && has('ThrowTwice')) name = 'ThrowTwice';
+    if (!has(name)) return null;
+    const end = frames(name);
+    let frame;
+    if (state === 'tell') {
+      const windup = move === 'throw' ? Math.round(spec.throw.tell * rage) : move === 'stamp' ? Math.round(spec.stamp.times[0] * rage) : e.stateTicks;
+      if (t <= windup) frame = impact * t / Math.max(1, windup);
+      // The second block leaves the other hand an interval after the first.
+      else if (name === 'ThrowTwice') frame = warp(t - windup, [[0, impact], [spec.throw.interval, 39], [spec.throw.interval + 60, end]]);
+      else frame = impact + (t - windup) / 2;
+    } else if (state === 'strike') frame = impact + t / 2;
+    else if (state === 'stuck') frame = impact + ((freed ?? end) - impact) * Math.min(1, t / Math.max(1, e.stateTicks));
+    else frame = impact + (end - impact) * Math.min(1, t / Math.max(1, e.stateTicks));
+    return { name, frame: THREE.MathUtils.clamp(frame, 0, end), table: GAIT[name], impact, tell: state === 'tell' };
+  }
+  /** Play the action's clip in place; a blow that carries him keeps the rig where he set off, as its feet do. */
+  function actionPose(e, act) {
+    pose(stand);
+    play(act.name, act.frame / 30);
+    const table = act.table, ticks = act.frame * 2;
+    if (!table?.impact) return;
+    if (act.tell && e.from && e.to) carryLength = Math.hypot(e.to.x - e.from.x, e.to.z - e.from.z);
+    const landed = table.z[table.impact], along = sampleList(table.z, ticks);
+    model.position.z = act.tell && ticks < table.impact ? -THREE.MathUtils.clamp(along / landed, 0, 1) * carryLength
+      : -carryLength - along + landed;
+  }
   /** Carry a saved pose into the rig's new place so that the body stays where it was in the world. */
   function rebase(saved, from, to) {
     const hips = joints.indexOf(bones.Hips), s = model.scale.y;
@@ -1064,9 +1138,9 @@ void main() {
     }
   }
   function reset() {
-    previous = null; capeReady = false; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
+    previous = null; capeReady = false; blendKey = null; blendAge = BLEND; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
     shedAt = -Infinity;
-    pendingHit = pendingPart = struckBone = null; uniforms.uStrikeAt.value.w = 0; uniforms.uStruckPiece.value = -1;
+    pendingHit = pendingPart = struckBone = flinch = null; uniforms.uStrikeAt.value.w = 0; uniforms.uStruckPiece.value = -1;
     for (const mesh of world.children) mesh.visible = false;
     for (const fall of detached.values()) { world.remove(fall.mesh); fall.mesh.geometry.dispose(); fall.mesh.material.dispose(); }
     detached.clear();
@@ -1074,6 +1148,23 @@ void main() {
     settled.geometry.dispose(); settled.geometry = new THREE.BufferGeometry(); settledKey = '';
     model.position.set(0, 0, 0);
     pose(kneel); showPieces({ shed: false, armLost: false });
+  }
+  /** The caught fist: the knuckles meet the braced spear (the clip's own fist, or the older pose's), sparks at tick 79. */
+  function caughtFist(e, run, t, dt, fall = 1, push = progress(96, 110, t)) {
+    if (t < 55 || t >= 119) return false;
+    const h = run.hero, grasp = spearCatchPoint(run) ?? vec(h.x, h.y + 1.65, h.z);
+    const target = group.worldToLocal(grasp.clone());
+    target.y += .65 + 2.6 * (1 - fall) + 2.4 * push;
+    hand('Right', target.x, target.y, target.z);
+    if (t >= 79 && dt > 0 && !catchBits) {
+      catchBits = true;
+      effects?.sparks(grasp.x, grasp.y, grasp.z, 36, GOLD, 8);
+      effects?.bits.add('star', grasp.x, grasp.y, grasp.z, { size: 3.2, life: .3, color: [4, 3, 1.5] });
+      const knee = braceKneePoint(run) ?? h;
+      effects?.dust(knee.x, h.y, knee.z, 26, 3.4, .48);
+      leaveImpact(run, { x: knee.x, y: h.y, z: knee.z }, run.story.guardian.caught?.at ?? run.tick, true);
+    }
+    return true;
   }
   function attackPose(move, k, impact, t, e, run) {
     const wind = progress(0, .44, k), strike = impact ? 1 : progress(.76, 1, k);
@@ -1185,6 +1276,9 @@ void main() {
         }
         pendingHit = contact;
         pendingPart = ev.part ?? null;
+        // The side it came from, against his facing: the flinch turns him away from it.
+        const side = e.fx * (contact.z - e.z) - e.fz * (contact.x - e.x);
+        flinch = { name: side > 0 ? 'FlinchR' : 'FlinchL', age: 0 };
       } else if (ev.type === 'partCracked' || ev.type === 'partBroken') {
         chips(vec(ev.x, ev.y, ev.z), ev.type === 'partBroken' ? 14 : 5);
       } else if (ev.type === 'dustWave') {
@@ -1224,7 +1318,7 @@ void main() {
       model.rotation.set(0, 0, 0);
       model.visible = state !== 'wake' || t >= (guardian.stillUntil ?? WAKE_SWAP);
       showPieces(story);
-      let power = story.shed ? 1.8 : .85, cracks = 1;
+      let power = story.shed ? 1.8 : .85, cracks = 1, action = null;
       if (state === 'wake') {
         pose(stand);
         body.visible = model.visible;
@@ -1297,6 +1391,7 @@ void main() {
         const headTurn = THREE.MathUtils.clamp(look, -Math.PI / 7.2, Math.PI / 7.2) * keen;
         turnInBody('Spine', vec(0, 1, 0), THREE.MathUtils.clamp(look - headTurn, -.27, .27) * (step ? .5 : 1) * keen);
         turnInBody('Head', vec(0, 1, 0), headTurn);
+        addFlinch(dt);
         blendInto('gait:' + (e.gait?.clip ?? 'stance'), dt);
         lockFeet(step?.table ?? null, step?.ticks ?? 0, dt);
         // Hand the planted feet to the blows' older footwork, so a blow starts from where he stands.
@@ -1305,6 +1400,20 @@ void main() {
           footYaws[i] = group.rotation.y + model.rotation.y;
         }
         footReady = true; footSerial = e.foot ?? 0; strideAt = -Infinity;
+      } else if ((action = actionClip(e, run, t))) {
+        // A blow, a stagger, the caught fist, the knee crash and the rise: their own clips, planted feet held.
+        if (oldState === 'wake') freeFeet();
+        actionPose(e, action);
+        if (state === 'caught') caughtFist(e, run, t, dt);
+        addFlinch(dt);
+        blendInto('act:' + action.name, dt);
+        lockFeet(action.table, action.frame * 2, dt);
+        for (let i = 0; i < 2; i++) {
+          bones[sides[i] + 'Foot'].getWorldPosition(planted[i]);
+          footYaws[i] = group.rotation.y;
+        }
+        footReady = true; strideAt = -Infinity;
+        power += state === 'tell' ? .8 + 1.5 * Math.min(1, action.frame / action.impact) : state === 'caught' ? .6 : .4;
       } else {
         pose(stand);
         if (oldState === 'wake') footReady = false;
@@ -1327,21 +1436,7 @@ void main() {
           const lift = progress(24, 55, t), fall = progress(55, 79, t);
           const push = progress(96, 110, t), recover = progress(110, 145, t);
           hips((.35 + 1.70 * fall) * (1 - recover), (.12 + .48 * fall - .72 * push) * (1 - recover));
-          const h = run.hero, grasp = spearCatchPoint(run) ?? vec(h.x, h.y + 1.65, h.z);
-          if (t >= 55 && t < 119) {
-            // The knuckles, rather than the wrist, meet the braced spear.
-            const target = group.worldToLocal(grasp.clone());
-            target.y += .65 + 2.6 * (1 - fall) + 2.4 * push;
-            hand('Right', target.x, target.y, target.z);
-            if (t >= 79 && dt > 0 && !catchBits) {
-              catchBits = true;
-              effects?.sparks(grasp.x, grasp.y, grasp.z, 36, GOLD, 8);
-              effects?.bits.add('star', grasp.x, grasp.y, grasp.z, { size: 3.2, life: .3, color: [4, 3, 1.5] });
-              const knee = braceKneePoint(run) ?? h;
-              effects?.dust(knee.x, h.y, knee.z, 26, 3.4, .48);
-              leaveImpact(run, { x: knee.x, y: h.y, z: knee.z }, run.story.guardian.caught?.at ?? run.tick, true);
-            }
-          } else arm('Right', [-.60, -.75 + 1.65 * lift * (1 - recover), -.40], [.15, -.7 + 1.6 * lift * (1 - recover), .2]);
+          if (!caughtFist(e, run, t, dt, fall, push)) arm('Right', [-.60, -.75 + 1.65 * lift * (1 - recover), -.40], [.15, -.7 + 1.6 * lift * (1 - recover), .2]);
           power += lift;
         } else if (state === 'stagger' || state === 'flinch') {
           const recoil = Math.sin(Math.PI * Math.min(1, k)) * .7;

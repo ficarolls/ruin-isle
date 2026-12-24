@@ -22,7 +22,7 @@ const TWIST = 30 * DEG, BEND = 14 * DEG / 60, LEAVE = 50 * DEG, RATE = .006;
 
 export const newGait = e => ({ clip: null, t: 0, rate: 1, scale: 1, feet: yawOf(e), blocked: 0, wall: false, at: -1, loops: 0, pt: 0, pclip: null, pyaw: yawOf(e) });
 
-function sample(list, t) {
+export function sample(list, t) {
   const i = Math.min(list.length - 2, Math.floor(t)), k = t - i;
   return list[i] + (list[i + 1] - list[i]) * k;
 }
@@ -42,7 +42,7 @@ function turnClip(off) {
  * `exact` whether to stop nearest to the place rather than short of it, `face` what to look at when standing, `pace` m/s, `turn` the most °/s, `move(dx, dz)` the arena's slide.
  * Returns the gait, whose `clip` is null when he stands in his stance.
  */
-export function stride(e, events, { to = null, stop = 0, exact = false, face: look = null, pace, turn, move, event, tick }) {
+export function stride(e, events, { to = null, stop = 0, exact = false, face: look = null, pace, turn, move, event, tick, limp = null }) {
   let g = e.gait ??= newGait(e);
   // Anything else he did since the last tick (a blow, a stagger, a scene) ends the walk: he stands in his stance again.
   if (g.at !== tick - 1) g = e.gait = newGait(e);
@@ -50,7 +50,10 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
   // Where this tick starts, so that a picture between two ticks can play the clip and the facing in between.
   Object.assign(g, { pt: g.t, pclip: g.clip, pyaw: yawOf(e) });
   const cap = turn * DEG / 60;
-  g.rate += Math.max(-RATE, Math.min(RATE, pace / WALK - g.rate));
+  // A limping guardian walks his limp's own loop (the dragged leg's), started and stopped by the walk's own steps.
+  const loop = limp && GAIT['LimpLoop' + limp.toUpperCase()] ? 'LimpLoop' + limp.toUpperCase() : 'WalkLoop';
+  const own = GAIT[g.clip ?? ''], speed = own?.z && /Loop/.test(g.clip) ? own.z.at(-1) / own.ticks * 60 : WALK;
+  g.rate += Math.max(-RATE, Math.min(RATE, pace / speed - g.rate));
   const yaw = yawOf(e), apart = to ? distance(e, to) : 0, travel = !!to && apart - stop >= SHORTEST;
   if (!g.clip) {
     const goal = travel ? direction(e, to) : look ? direction(e, look) : yaw;
@@ -109,11 +112,15 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
     g.t = over;
     walk(sample(GAIT[next].z, over));
   };
-  if (g.clip === 'WalkStart' && t1 >= c.ticks) carry(leave() ? 'WalkStop' : 'WalkLoop');
-  else if (g.clip === 'WalkLoop' && (passed(HALF) || t1 >= LOOP)) {
+  if (g.clip === 'WalkStart' && t1 >= c.ticks) carry(leave() ? 'WalkStop' : loop);
+  else if (/^LimpLoop/.test(g.clip) && t1 >= c.ticks) {
+    // A limp stops only at the end of its loop, on the good foot.
+    if (leave() || g.clip !== loop) carry('WalkStop');
+    else { g.t = over; g.loops++; walk(sample(c.z, over)); }
+  } else if (g.clip === 'WalkLoop' && (passed(HALF) || t1 >= LOOP)) {
     const end = t1 >= LOOP;
-    if (end && leave()) carry('WalkStop');
-    else if (!end && GAIT.WalkStopR && leave()) { begin(g, 'WalkStopR'); g.t = t1 - HALF; }
+    if (end && (leave() || loop !== 'WalkLoop')) carry('WalkStop');
+    else if (!end && GAIT.WalkStopR && (leave() || loop !== 'WalkLoop')) { begin(g, 'WalkStopR'); g.t = t1 - HALF; }
     else if (end) { g.t = over; g.loops++; walk(sample(c.z, over)); }
   } else if (t1 >= c.ticks) {
     g.clip = null;

@@ -691,6 +691,7 @@ test('the guardian piece rig stays hidden until the hand comes down and each war
   assert.ok(view.bones.Hips.getWorldPosition(new THREE.Vector3()).y > crouch + 1);
   const poses = [];
   for (const move of ['fist', 'sweep', 'stomp']) {
+    view.reset();
     Object.assign(enemy, { move, state: 'tell', stateTicks: 64, stateTick: 32 });
     view.update(enemy, 1 / 60, 32, run);
     assert.equal(view.group.getObjectByName('guardian_body').visible, true, move);
@@ -701,7 +702,7 @@ test('the guardian piece rig stays hidden until the hand comes down and each war
   }
 });
 
-test('sweep and smash keep an upright chest, extended sweep and both fists above the head at the smash peak', async () => {
+test('the sweep reaches low and long; the smash opens upright with both fists over the head, then falls forward as one hammer', async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
   Object.assign(enemy, { x: 0, z: 0, fx: 0, fz: 1 });
   const at = name => view.bones[name].getWorldPosition(new THREE.Vector3());
@@ -711,7 +712,8 @@ test('sweep and smash keep an upright chest, extended sweep and both fists above
     enemy.stateTick = k * enemy.stateTicks;
     view.update(enemy, 0, enemy.stateTick, run);
     const chest = at('Spine2').sub(at('Hips')).normalize();
-    assert.ok(chest.y >= Math.SQRT1_2, `${move} at ${k}: chest ${chest.toArray()}`);
+    // The smash's whole body is the hammer: open and upright at the top, pitched far forward when the fists land.
+    if (move === 'smash') assert.ok(k < 1 ? chest.y >= Math.SQRT1_2 : chest.y <= .8, `${move} at ${k}: chest ${chest.toArray()}`);
     if (move === 'sweep') {
       const shoulder = at('RightArm'), elbow = at('RightForeArm'), fist = at('RightHand');
       assert.ok(shoulder.distanceTo(fist) >= .92 * (shoulder.distanceTo(elbow) + elbow.distanceTo(fist)), `sweep at ${k}: reach`);
