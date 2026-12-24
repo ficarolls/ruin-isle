@@ -488,7 +488,10 @@ export const SOUNDS = {
   dropped: null, // A blow cut short by a lost power: the King's grab speaks for it.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.
-  windup: sound(e => keeperWindup[e.move] ?? noSound, 2),
+  // A switch blow (keeper-weapons) is heard at once: the new weapon comes in with fire.
+  windup: sound(e => e.swap ? ['spearLunge', 'fireHit'] : keeperWindup[e.move] ?? noSound, 2),
+  // A weapon taken into the hand: a short swish.
+  weapon: fixed('swing0', 2),
   // The thrown spear: its whoosh on release, the burst where it stops, a knock on a wall; a block it meets speaks
   // through the burst, the guardian's own sounds through its script.
   throw: fixed('spearLunge', 2), spearBurst: sound(() => ['spearHit', 'fireHit'], 2),

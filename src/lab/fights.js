@@ -4,6 +4,7 @@ import { BRIDGE, SQUARE, COURT } from '../levels/vigil/land.js';
 import { LEVELS } from '../levels/index.js';
 import { choose, createRun, step } from '../sim.js';
 import { TUNING } from '../tuning.js';
+import { picksWeapon } from '../arsenal.js';
 import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
 
@@ -93,6 +94,9 @@ function drillInput(run, answer) {
   const mark = run.marks.find(m => m.block && !m.done), { hero } = run;
   if (answer === 'roll') return { z: mark && mark.due - run.tick <= 12 ? 1 : 0, dash: !!mark && mark.due - run.tick <= 12 && !run.hero.dashCooldown && !run.buttons.dash };
   if (hero.state === 'strike' && hero.press) return { x: -.01, hold: hero.press.held < run.tuning.keeper.hold + 1 };
+  // The answer's weapon in hand first (keeper-weapons): the spear breaks the stone in flight, the hammer sends it back.
+  const weapon = answer === 'return' ? 'hammer' : 'spear';
+  if (picksWeapon(run) && hero.weapon !== weapon) return { weapon };
   if (!mark || hero.state !== 'move') return {};
   if (answer === 'return' && hero.x - run.enemies[0].x > 5.1) return { x: -1, run: true };
   // The press becomes a throw at range, or a crack close to the guardian as the descending stone enters the mark.

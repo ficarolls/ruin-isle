@@ -14,7 +14,8 @@ const STAND_IN = { Throw: 'Lunge', Crack: 'Smash', Thrust: 'Lunge', Rise: 'Slash
 export const WEAPON_NODES = { sword: 'KeeperSword', spear: 'KeeperSpear', hammer: 'KeeperHammer', dawn: null };
 
 /** The weapon in the hand now: the current blow's while he strikes, the sword otherwise. */
-export const weaponOf = hero => hero.state === 'strike' && hero.move ? hero.move.weapon : 'sword';
+// A blow's own weapon while it strikes; between blows the weapon the player holds (keeper-weapons), else the sword.
+export const weaponOf = hero => hero.state === 'strike' && hero.move ? hero.move.weapon : hero.weapon ?? 'sword';
 
 /**
  * Where in its clip a blow stands, `f` ticks (with the fraction between ticks) after it began. The clip is bent so that

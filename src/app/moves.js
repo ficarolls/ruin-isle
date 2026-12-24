@@ -5,15 +5,16 @@
 // chain, its first blow; `air` the blows in the air after it); `power` the power it needs; `pose` the picture.
 const ROWS = {
   keeper: [
-    { id: 'chain', name: 'Blade Chain', press: ['tap', 'tap', 'tap', 'tap', 'tap', 'tap'], blow: 'slash', power: null },
-    { id: 'throw', name: 'Spear Throw', press: ['hold'], blow: 'throw', power: 'spear' },
-    { id: 'volley', name: 'Light Volley', press: ['long'], blow: 'throw', power: 'spear' },
-    { id: 'crack', name: 'Stone Crack', press: ['near', 'hold'], blow: 'crack', power: 'hammer' },
-    { id: 'launch', name: 'Sky Chain', press: ['tap', 'hold', 'tap', 'tap', 'tap'], blow: 'launch', air: ['air1', 'air2', 'air3'], power: null },
-    { id: 'storm', name: 'Spear Storm', press: ['tap', 'tap', 'hold'], blow: 'storm', power: 'spear' },
-    { id: 'wheel', name: 'Fire Wheel', press: ['tap', 'tap', 'tap', 'hold'], blow: 'wheel', power: null },
-    { id: 'sweep', name: 'Low Sweep', press: ['roll', 'tap'], blow: 'sweep', power: null },
-    { id: 'lunge', name: 'Spear Lunge', press: ['run', 'tap'], blow: 'lunge', power: 'spear' },
+    // keeper-weapons: the weapon in hand (`weapon`, keys 1 2 3) decides; one grammar for all three.
+    { id: 'chain', name: 'Blade Chain', press: ['tap', 'tap', 'tap'], blow: 'slash', power: null, weapon: 'sword' },
+    { id: 'launch', name: 'Sky Chain', press: ['hold', 'tap', 'tap', 'tap'], blow: 'launch', air: ['air1', 'air2', 'air3'], power: null, weapon: 'sword' },
+    { id: 'wheel', name: 'Fire Wheel', press: ['tap', 'tap', 'hold'], blow: 'wheel', power: null, weapon: 'sword' },
+    { id: 'sweep', name: 'Low Sweep', press: ['roll', 'tap'], blow: 'sweep', power: null, weapon: 'sword' },
+    { id: 'throw', name: 'Spear Throw', press: ['hold'], blow: 'throw', power: 'spear', weapon: 'spear' },
+    { id: 'volley', name: 'Light Volley', press: ['long'], blow: 'throw', power: 'spear', weapon: 'spear' },
+    { id: 'storm', name: 'Spear Storm', press: ['tap', 'tap', 'hold'], blow: 'storm', power: 'spear', weapon: 'spear' },
+    { id: 'lunge', name: 'Spear Lunge', press: ['run', 'tap'], blow: 'lunge', power: 'spear', weapon: 'spear' },
+    { id: 'crack', name: 'Stone Crack', press: ['hold'], blow: 'crack', power: 'hammer', weapon: 'hammer' },
     { id: 'dawn', name: 'Dawn Light', press: ['power'], blow: 'dawn', power: 'dawn' }
   ]
 };

@@ -15,6 +15,10 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   let menu = () => {}, lost = () => {};
   let holdEnabled = false, holdSource = null, holdStarted = 0, holdDone = false, enterHold = false, onHold = () => {};
   let strike = false, dash = false, jump = false, power = false, turnX = 0, turnY = 0, armed = false;
+  // A weapon taken into the hand (keeper-weapons): 'sword', 'spear', 'hammer', 'next' or 'prev'; the sim decides.
+  let weaponPress = null, wheelAt = -Infinity;
+  const DIGIT_WEAPON = { Digit1: 'sword', Digit2: 'spear', Digit3: 'hammer' };
+  const pickWeapon = name => { if (armed) weaponPress = name; };
   // The strike button still down (the Keeper's holds): the mouse button, the pad's X, the strike thumb; keys are in `held`.
   let mouseStrike = false, padStrike = false, thumbStrike = false;       // armed: presses count for the game
   let previousDash = false, padRun = false, padMoved = false, touchRun = false;
@@ -80,6 +84,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (e.code === 'KeyK') fresh('dash');
     if (powerKeys.has(e.code)) fresh('power');
     if (e.code === 'Space') fresh('jump');
+    // 1 2 3 pick a card while cards are offered (the menu) and a weapon in play (armed): never both at once.
+    if (DIGIT_WEAPON[e.code]) pickWeapon(DIGIT_WEAPON[e.code]);
     if (menuKeys[e.code]) menu(menuKeys[e.code], e);
   });
   window.addEventListener('keyup', e => {
@@ -91,6 +97,17 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     }
   });
   window.addEventListener('pointerdown', e => { useDevice(e.pointerType === 'mouse' ? 'keys' : 'touch'); }, true);
+
+  // The wheel goes round the weapons he owns, one step a notch (a fast spin is not three switches at once).
+  surface.addEventListener('wheel', e => {
+    if (!armed || !e.deltaY) return;
+    e.preventDefault();
+    const now = clock.now();
+    if (now - wheelAt < 140) return;
+    wheelAt = now;
+    useDevice('keys');
+    pickWeapon(e.deltaY > 0 ? 'next' : 'prev');
+  }, { passive: false });
 
   // ---- mouse: locked it turns freely and a press strikes at once; unlocked a drag turns and only a still click strikes
   surface.addEventListener('pointerdown', e => {
@@ -207,7 +224,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   window.addEventListener('gamepaddisconnected', padLost);
   window.addEventListener('blur', () => clear());
 
-  function spend() { strike = dash = jump = power = false; }
+  function spend() { strike = dash = jump = power = false; weaponPress = null; }
   const strikeDown = () => [...strikeKeys].some(code => held.has(code)) || mouseStrike || padStrike || thumbStrike;
 
   function poll(dt) {
@@ -228,7 +245,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       const x = now.axes[a] || 0, y = now.axes[b] || 0, l = Math.hypot(x, y), gain = l > .18 ? Math.min(1, (l - .18) / .78) / l : 0;
       return [x * gain, y * gain];
     };
-    const is = i => !!now.buttons[i]?.pressed, b = { a: is(0), b: is(1), x: is(2), y: is(3), rb: is(5), start: is(9), l3: is(10), up: is(12), down: is(13), left: is(14), right: is(15) };
+    const is = i => !!now.buttons[i]?.pressed, b = { a: is(0), b: is(1), x: is(2), y: is(3), lb: is(4), rb: is(5), start: is(9), l3: is(10), up: is(12), down: is(13), left: is(14), right: is(15) };
     const was = padWas ?? b, hit = k => b[k] && !was[k];
     [pad.x, pad.z] = axis(0, 1);
     [pad.cx, pad.cy] = axis(2, 3);
@@ -247,6 +264,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (hit('a')) fresh('jump');
     if (hit('b')) fresh('dash');
     if (hit('rb')) fresh('power');
+    if (hit('lb')) pickWeapon('next');
     if (armed && hit('l3')) { padRun = true; padMoved = false; }
     if (padRun) {
       if (pad.x || pad.z) padMoved = true;
@@ -299,8 +317,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     },
     presses(simDash = previousDash) {
       // Give the sim a release step between successive roll presses.
-      const p = { strike, dash: dash && !simDash, jump, power };
+      const p = { strike, dash: dash && !simDash, jump, power, ...weaponPress ? { weapon: weaponPress } : {} };
       strike = jump = power = false;
+      weaponPress = null;
       if (p.dash) dash = false;
       previousDash = p.dash;
       return p;
@@ -308,7 +327,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     /** The strike button is still down: a held press is the Keeper's hold. Off in menus. */
     holding() { return armed && strikeDown(); },
     /** A press waits for the next step: a pad's X or B counts as the first input too. */
-    get pending() { return strike || dash || jump || power; },
+    get pending() { return strike || dash || jump || power || Boolean(weaponPress); },
+    /** A weapon icon touched on the screen (src/app/weapons.js). */
+    weapon(name) { pickWeapon(name); },
     turn() { const t = { x: turnX, y: turnY }; turnX = turnY = 0; return t; }
   };
 }

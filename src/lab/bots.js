@@ -1,5 +1,5 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
-import { aimAt, arsenalOn, dawnReady, gaitOf, has } from '../arsenal.js';
+import { aimAt, arsenalOn, dawnReady, gaitOf, has, picksWeapon, weaponsOf } from '../arsenal.js';
 import { seeded } from '../cards.js';
 import { body, clearRay, distance, facing, hittable, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
@@ -144,11 +144,23 @@ function rush(run, enemy, memory, style) {
   return { ...move, strike: pulse && gap < reach && canStrike };
 }
 
-/** The first press of a hold, kept until the finisher has been chosen. A spear is released just after that. */
+/** Where the player picks the weapon (keeper-weapons), the order that takes `weapon` into the hand first, or null. */
+function takeWeapon(run, weapon) {
+  if (!picksWeapon(run) || run.hero.weapon === weapon || !weaponsOf(run).includes(weapon)) return null;
+  return run.hero.state === 'move' ? { weapon } : null;
+}
+
+/**
+ * The first press of a hold, kept until the finisher has been chosen. A spear is released just after that. Where the
+ * player picks the weapon, the hammer comes into the hand for a foe close in front (the crack), else the spear.
+ */
 function heldStrike(run, enemy) {
   const { hero } = run;
   const aim = toward(hero, enemy, .01);
   if (hero.state === 'strike' && hero.press) return { ...aim, hold: hero.press.held < run.tuning.keeper.hold + 1 };
+  const close = distance(hero, enemy) - (enemy.radius ?? 0) < run.tuning.keeper.throw.near;
+  const take = takeWeapon(run, close ? 'hammer' : 'spear');
+  if (take) return { ...aim, ...take };
   return { ...aim, strike: !run.buttons.strike, hold: true };
 }
 
@@ -191,8 +203,10 @@ function keeperHold(run, memory) {
   };
   if (hero.state === 'move' && !near.length && has(run, 'spear') && !run.buttons.strike) {
     const target = aimAt(run, hero, facing(hero)) ?? run.enemies.find(e => hittable(e) && distance(hero, e) > 6 && distance(hero, e) < 20);
-    if (target && distance(hero, target) > 6) return start(16, toward(hero, target));
+    if (target && distance(hero, target) > 6) return takeWeapon(run, 'spear') ?? start(16, toward(hero, target));
   }
+  // In a crowd the sword's fire wheel: two taps and a hold.
+  if (near.length >= 4 && hero.state === 'move' && takeWeapon(run, 'sword')) return takeWeapon(run, 'sword');
   if (near.length >= 4 && hero.state === 'strike' && hero.move && !hero.move.finisher && hero.strikePhase === 'recovery' &&
     hero.strikeIndex >= 1 && !run.buttons.strike) return start(15);
   return null;
@@ -381,8 +395,8 @@ function player(style, walks, explorer = false) {
       if (enemy) order = fight(run, enemy, memory, style);
       else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);
     }
-    const { x = 0, z = 0, strike = false, dash = false, jump = false, run: running = false, hold = false } = order;
-    return { x, z, strike, dash, jump, run: running, ...hold ? { hold: true } : {}, ...dawn(run, style) ? { power: true } : {} };
+    const { x = 0, z = 0, strike = false, dash = false, jump = false, run: running = false, hold = false, weapon } = order;
+    return { x, z, strike, dash, jump, run: running, ...hold ? { hold: true } : {}, ...weapon ? { weapon } : {}, ...dawn(run, style) ? { power: true } : {} };
   };
 }
 

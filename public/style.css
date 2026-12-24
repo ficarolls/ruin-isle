@@ -456,3 +456,17 @@ body.fight-in #hud > :not(#pause) { animation: hud-in 700ms cubic-bezier(.2, .8,
 @media (prefers-reduced-motion: reduce) { body.fight-in #hud > :not(#pause) { animation: none; } }
 /* In play, past its first seconds, "Skip intro" steps aside: the pause menu keeps it. */
 body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 600ms, visibility 0s 600ms; }
+
+/* The weapon switcher (keeper-weapons): the weapon in hand large and lit, the two others small with their key. */
+#weapons { position: absolute; left: 50%; bottom: var(--bottom); transform: translateX(-50%); display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
+#weapons .weapon { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: #e9e3f5;
+  background: #2b2638b0; opacity: .7; transition: width 150ms, height 150ms, opacity 150ms, box-shadow 150ms; pointer-events: auto; }
+#weapons .weapon svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
+#weapons .weapon[data-state="held"] { width: 66px; height: 66px; opacity: 1; color: #fff3d6;
+  background: radial-gradient(circle at 50% 60%, #ffb35a99, #2b2638d0 72%); box-shadow: 0 0 18px #ffb35a88; }
+#weapons .weapon[data-state="gone"] { opacity: .18; }
+#weapons .weapon kbd { display: none; position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); padding: 0 6px; border-radius: 4px;
+  font: 700 12px/16px var(--sans, sans-serif); color: #fff1cf; background: #2b2638d9; }
+[data-device="keys"] #weapons .weapon kbd[data-for="keys"] { display: block; }
+#weapons .name { position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 700 18px/1 var(--serif, serif); color: #fff3d6; text-shadow: 0 2px 8px #000a; }
+[data-device="touch"] #weapons { left: auto; right: 14px; transform: none; bottom: calc(var(--bottom) + 190px); flex-direction: column; align-items: flex-end; }

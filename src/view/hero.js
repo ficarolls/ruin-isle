@@ -1061,8 +1061,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         const want = scene && 'weapon' in scene ? scene.weapon : weaponOf(h);
         if (want !== shown) {
           // A weapon the King took leaves the hand at once.
+          // The weapon in hand is the player's (keeper-weapons): a switch flicks it into the hands at once. Elsewhere a
+          // hammer or spear waits a moment between two blows rather than flicker back to the sword.
           const taken = shown !== 'sword' && !run.story.powers?.[shown];
-          linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
+          linger = taken || h.weapon ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
           if (scene || linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
         if (scene?.brace > 0) { empty = 0; spear.node.visible = true; }

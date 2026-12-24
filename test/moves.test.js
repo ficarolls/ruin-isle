@@ -4,7 +4,7 @@ import { box, makeGround } from '../src/geometry.js';
 import { addEnemy } from '../src/enemies.js';
 import { LEVELS } from '../src/levels/index.js';
 import { grounds } from '../src/levels/ground.js';
-import { KINDS, POWERS, ROUTES, finisher, record } from '../src/arsenal.js';
+import { KINDS, POWERS, SETS, finisher, record } from '../src/arsenal.js';
 import { HEROES, movesFor } from '../src/app/moves.js';
 import { createFlow, next } from '../src/app/flow.js';
 import { createRun, step } from '../src/sim.js';
@@ -29,6 +29,7 @@ const STRIKES = new Set(['tap', 'hold', 'long']);
  */
 function play(row) {
   const run = createRun({ level: 'movesYard', tuning, seed: 7 });
+  run.hero.weapon = row.weapon ?? 'sword';
   // A foe close in front for `near`; far ahead otherwise, so a held press throws at it.
   addEnemy(run, 'raider', { x: 0, z: row.press.includes('near') ? 2.2 : 14 }, 'sleep', []).hp = 1e6;
   if (row.press.includes('power')) run.story.charge = 1;
@@ -98,8 +99,8 @@ test('every row of the Keeper names a blow of the arsenal, and needs the power t
     if (row.id !== 'chain') assert.equal(row.power, KINDS[row.blow].power ?? null, `${row.id}: power`);
   }
   const chain = movesFor('keeper').find(r => r.id === 'chain');
-  assert.equal(chain.press.length, ROUTES.A.length, 'the chain row has one tap per blow of the route');
-  assert.equal(chain.blow, ROUTES.A[0]);
+  assert.equal(chain.press.length, SETS.sword.chain.length, 'the chain row has one tap per blow of the sword chain');
+  assert.equal(chain.blow, SETS.sword.chain[0]);
 });
 
 test('a finisher row has as many taps before its hold as the index that gives its blow', () => {
@@ -112,9 +113,9 @@ test('a finisher row has as many taps before its hold as the index that gives it
     // `near` rows need a foe close in front: crack; the others are what a hold gives with nobody there.
     if (row.press.includes('near')) {
       addEnemy(run, 'raider', { x: 0, z: 2 }, 'sleep', []);
-      assert.equal(finisher(run, taps).name, row.blow, row.id);
+      assert.equal(finisher(run, taps, false, row.weapon).name, row.blow, row.id);
       run.enemies.length = 0;
-    } else assert.equal(finisher(run, taps).name, row.blow, row.id);
+    } else assert.equal(finisher(run, taps, false, row.weapon).name, row.blow, row.id);
   }
 });
 
@@ -122,7 +123,7 @@ test('each row pressed as its signs say gives its blow in the rules', () => {
   for (const row of movesFor('keeper')) {
     const { blows, events } = play(row);
     if (row.id === 'chain') {
-      assert.deepEqual(blows, ROUTES.A, 'six taps are the six blows of the first route');
+      assert.deepEqual(blows, ['slash', 'backslash', 'rise'], 'three taps are the sword chain');
       continue;
     }
     const expected = [row.blow, ...row.air ?? []];

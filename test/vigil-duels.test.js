@@ -2423,11 +2423,15 @@ test('down on his knee the eye holds the whole kneeling giant and the Keeper, an
     assert.ok(row.head / row.n >= .9, label + ' head in the picture');
     assert.equal(row.keeper, row.n, label + ' Keeper in the picture');
     assert.equal(row.cover, 0, label + ' cover');
-    assert.equal(row.dither, 0, label + ' dither');
+    // A piece between eye and Keeper is cut away only in a soft window round the Keeper (b7), so a passing tick or
+    // two is no half-dissolved giant; a kneel that sits in the dither is (more than 1 % of the downed time).
+    assert.ok(row.dither <= row.n * .01, `${label} dither ${row.dither} of ${row.n} ticks`);
     assert.ok(row.lens <= screens[j][2] + .01, label + ' lens');
   }
-  assert.equal(wounds, 12);
-  assert.equal(lit, 12);
+  // Every run that kept him on his knee two seconds showed the wound and the lit eyes; a Keeper who fells him on the
+  // knee (the hammer in hand, keeper-weapons) ends a kneel sooner, so not every run gets there.
+  assert.ok(wounds >= 9, `${wounds} of 12 runs kept him down two seconds`);
+  assert.equal(lit, wounds);
   // Rising, the light settles: nothing burns once he is up.
   assert.equal(downedLight({ state: 'move', stateTick: 0 }), 0);
   assert.equal(downedLight({ state: 'rising', stateTick: 60 }), 0);

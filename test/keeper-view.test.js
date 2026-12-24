@@ -73,28 +73,31 @@ test('the clip of each blow is bent so that its contact is exactly the active ti
   assert.equal(blowPhase(table.blows, plunge, 40, true).at, table.blows.PlungeRise.end);
 });
 
-test('in play the hand holds the sword, the spear and hammer come for their blows and go after', () => {
+test('in play the hand holds the weapon the player picks: a switch brings it in, its blows use it, and it stays', () => {
   look(0);
   assert.equal(keeper.weapon, 'sword');
   assert.deepEqual(shown(), { KeeperSword: true, KeeperSpear: false, KeeperHammer: false });
   const seen = new Set();
-  for (let i = 0; i < 260; i++) {
-    const press = i % 6 === 0;
-    step(run, { strike: press });
-    look();
-    const h = run.hero;
-    if (h.state === 'strike' && h.move) {
-      seen.add(h.move.name);
-      assert.equal(keeper.weapon, h.move.weapon === 'dawn' ? null : h.move.weapon, h.move.name);
-      const visible = Object.entries(shown()).filter(([, on]) => on).map(([n]) => n);
-      assert.deepEqual(visible, h.move.weapon === 'dawn' ? [] : [WEAPON_NODES[h.move.weapon]], h.move.name);
+  for (const weapon of ['sword', 'spear', 'hammer', 'sword']) {
+    step(run, { weapon });
+    for (let i = 0; i < 90; i++) {
+      step(run, { strike: i % 6 === 0 && i < 60 });
+      look();
+      const h = run.hero;
+      if (h.state === 'strike' && h.move) {
+        seen.add(h.move.name);
+        assert.equal(keeper.weapon, h.move.weapon, h.move.name);
+        assert.deepEqual(Object.entries(shown()).filter(([, on]) => on).map(([n]) => n), [WEAPON_NODES[h.move.weapon]], h.move.name);
+      }
     }
+    // Standing again, the weapon he picked is still in hand.
+    assert.equal(keeper.weapon, weapon);
+    assert.deepEqual(Object.entries(shown()).filter(([, on]) => on).map(([n]) => n), [WEAPON_NODES[weapon]]);
   }
-  for (const name of ['slash', 'backslash', 'whirl', 'smash']) assert.ok(seen.has(name), `${name} came in the chain`);
-  for (let i = 0; i < 90; i++) { step(run, {}); look(); }
-  assert.equal(keeper.weapon, 'sword');
+  for (const name of ['slash', 'backslash', 'thrust', 'smash']) assert.ok(seen.has(name), `${name} came`);
   assert.ok(effects.puffs > 0, 'a weapon that left the hand left embers');
 });
+
 
 test('the cape comes off when the story takes it, and on again', () => {
   const cape = keeperFile.scene.getObjectByName('Cape');

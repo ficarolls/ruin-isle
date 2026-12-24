@@ -152,6 +152,7 @@ test('a blow against closed stone chips it but fills the Dawn only when the guar
     const { run, e } = duel();
     Object.assign(e, { state, stateTicks: 999 });
     place(run, 3.5, 0);
+    run.hero.weapon = 'hammer';
     let hit;
     for (let i = 0; i < 60 && !hit; i++) {
       hit = step(run, { x: -1, strike: i === 0 }).find(ev => ev.type === 'hit' && ev.id === e.id);
@@ -495,6 +496,7 @@ test('the hammer breaks exposed low cracks only during the guardian’s recovery
     const { run, e } = duel();
     Object.assign(e, { state, stateTicks: 999 });
     place(run, 3.5, 0);
+    run.hero.weapon = 'hammer';
     let hit;
     for (let i = 0; i < 100 && !hit; i++) {
       hit = step(run, { x: -.01, strike: i === 0, hold: i < 14 }).find(ev => ev.type === 'hit' && ev.id === e.id);
@@ -511,6 +513,7 @@ test('an ordinary held spear hits the guardian surface at crack height and does 
   for (const side of [1, -1]) {
     const { run, e } = duel();
     place(run, side * 11, 0);
+    run.hero.weapon = 'spear';
     Object.assign(e, { state: 'stuck', stateTicks: 999 });
     for (let i = 0; i < 100; i++) {
       const events = step(run, { x: -.01 * side, strike: i === 0, hold: i < 14 });

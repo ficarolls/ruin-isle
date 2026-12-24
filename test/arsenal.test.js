@@ -4,7 +4,7 @@ import { box, makeGround } from '../src/geometry.js';
 import { addEnemy, distance } from '../src/enemies.js';
 import { LEVELS } from '../src/levels/index.js';
 import { grounds } from '../src/levels/ground.js';
-import { POWERS, chain, charge, take } from '../src/arsenal.js';
+import { POWERS, chain, charge, take, weaponsOf } from '../src/arsenal.js';
 import { createRun, dropPresses, step } from '../src/sim.js';
 import { TUNING } from '../src/tuning.js';
 
@@ -28,9 +28,10 @@ grounds.arena = ground;
 
 // Foes that never wake stand where they are put; the Dawn burns the small blob here as it burns the husk in the prologue.
 const tuning = { ...TUNING, enemy: { ...TUNING.enemy, notice: 0 }, keeper: { ...TUNING.keeper, dawn: { ...TUNING.keeper.dawn, burns: ['blob'] } } };
-function newRun(powers = {}) {
+function newRun(powers = {}, weapon = 'sword') {
   const run = createRun({ level: 'arena', tuning });
   Object.assign(run.story.powers, powers);
+  run.hero.weapon = weapon;
   return run;
 }
 const foe = (run, x, z, type = 'raider') => addEnemy(run, type, { x, z }, 'sleep', []);
@@ -64,25 +65,59 @@ function strikes(run, count, rest = true) {
   return moves;
 }
 
-test('six presses go through the three weapons without a repeat; a chain soon after goes the other way', () => {
+test('each weapon taps its own chain of three; a hold gives its strong blow, tap tap hold its great finisher', () => {
+  const chains = { sword: ['slash', 'backslash', 'rise'], spear: ['thrust', 'thrust', 'whirl'], hammer: ['smash', 'smash', 'smash'] };
+  for (const [weapon, want] of Object.entries(chains)) {
+    const run = newRun({}, weapon);
+    assert.deepEqual(strikes(run, 3), want, weapon);
+    assert.deepEqual(strikes(run, 1), [want[0]], `${weapon} begins again`);
+  }
+  const held = (weapon, taps) => {
+    const run = newRun({}, weapon);
+    strikes(run, taps, false);
+    return of(play(run, (r, i) => ({ strike: i === 0, hold: i < 40 }), all => of(all, 'windup').length > 1 || of(all, 'windup').some(e => e.move !== chains[weapon][taps % 3]), 80), 'windup').at(-1).move;
+  };
+  assert.deepEqual(['sword', 'spear', 'hammer'].map(w => held(w, 0)), ['launch', 'throw', 'crack']);
+  assert.deepEqual(['sword', 'spear', 'hammer'].map(w => held(w, 2)), ['wheel', 'storm', 'smash']);
+});
+
+test('a switch in the middle of a chain opens the new weapon with its switch blow, and the chain goes on', () => {
   const run = newRun();
-  assert.deepEqual(strikes(run, 6, false), ['slash', 'backslash', 'whirl', 'thrust', 'rise', 'smash']);
-  idle(run, 30);
-  assert.deepEqual(strikes(run, 6, false), ['backslash', 'thrust', 'slash', 'whirl', 'rise', 'smash'], 'route B');
-  idle(run, 30);
-  assert.deepEqual(strikes(run, 1, false), ['slash'], 'then A again');
-  idle(run, TUNING.keeper.route + 40);
-  assert.deepEqual(strikes(run, 1), ['slash'], 'after a long rest the chain starts on A');
+  assert.deepEqual(strikes(run, 2, false), ['slash', 'backslash']);
+  const changed = step(run, { weapon: 'hammer' });
+  assert.deepEqual(of(changed, 'weapon').map(e => [e.weapon, e.swap]), [['hammer', true]]);
+  const opened = of(blow(run), 'windup')[0];
+  assert.equal(opened.move, 'crack');
+  assert.equal(opened.swap, true);
+  assert.deepEqual(strikes(run, 1, false), ['smash'], 'the hammer chain goes on from its second blow');
+  step(run, { weapon: 'spear' });
+  assert.equal(of(blow(run), 'windup')[0].move, 'lunge', 'switch chains: sword, hammer, spear');
+  // A weapon he does not own, or the one in hand, changes nothing; the wheel's next and prev go round the owned ones.
+  const plain = newRun({ hammer: false });
+  assert.equal(of(step(plain, { weapon: 'hammer' }), 'weapon').length, 0);
+  step(plain, { weapon: 'next' });
+  assert.equal(plain.hero.weapon, 'spear');
+  step(plain, { weapon: 'next' });
+  assert.equal(plain.hero.weapon, 'sword');
+});
+
+test('a place without its own arsenal ignores a weapon order', () => {
+  const run = createRun({ level: 'meadow' });
+  assert.equal(of(step(run, { weapon: 'spear' }), 'weapon').length, 0);
+  assert.equal(run.hero.weapon, undefined);
 });
 
 test('each blow of the table has its weapon, shape and reach', () => {
   const swings = {};
   const record = events => { for (const e of of(events, 'swing')) swings[e.move] = e; };
-  let run = newRun();
-  for (let n = 0; n < 6; n++) record(blow(run));
-  run = newRun();
+  let run;
+  for (const weapon of ['sword', 'spear', 'hammer']) {
+    run = newRun({}, weapon);
+    for (let n = 0; n < 3; n++) record(blow(run));
+  }
+  run = newRun({}, 'spear');
   record(play(run, (r, i) => ({ z: 1, run: true, strike: i === 30 }), (all) => of(all, 'swing').length > 0, 200));
-  run = newRun();
+  run = newRun({}, 'hammer');
   tap(run, 'jump');
   idle(run, 8);
   record(play(run, (r, i) => ({ strike: i === 0 }), all => of(all, 'swing').length > 0, 200));
@@ -100,9 +135,9 @@ test('each blow of the table has its weapon, shape and reach', () => {
 
 test('reach: a foe just inside each mark is hit, just outside is not', () => {
   // [blow, blows before it, foe across and ahead of the Keeper after his step in, how far the mark reaches]
-  const cases = [['slash', 0, 0, 1, 2.6], ['whirl', 2, -1, 0, 3.4], ['smash', 5, 0, 1, 1.2 + 3]];
-  for (const [name, before, ax, az, reach] of cases) for (const [gap, hit] of [[-.06, true], [.06, false]]) {
-    const run = newRun();
+  const cases = [['slash', 0, 0, 1, 2.6, 'sword'], ['whirl', 2, -1, 0, 3.4, 'spear'], ['smash', 0, 0, 1, 1.2 + 3, 'hammer']];
+  for (const [name, before, ax, az, reach, weapon] of cases) for (const [gap, hit] of [[-.06, true], [.06, false]]) {
+    const run = newRun({}, weapon);
     strikes(run, before, false);
     const step = TUNING.sword.advance, { x, z } = run.hero, d = reach + .45 + gap;
     const e = foe(run, x + ax * d, z + step + az * d);
@@ -113,20 +148,19 @@ test('reach: a foe just inside each mark is hit, just outside is not', () => {
   }
 });
 
-test('the chain keeps what the King has left: every set of lost powers', () => {
+test('the weapons and blows keep what the King has left: every set of lost powers', () => {
   for (let mask = 0; mask < 16; mask++) {
     const powers = Object.fromEntries(POWERS.map((name, i) => [name, !(mask & 1 << i)]));
+    const owned = ['sword', ...powers.spear ? ['spear'] : [], ...powers.hammer ? ['hammer'] : []];
     const run = newRun(powers);
-    const want = ['slash', 'backslash', ...powers.spear ? ['whirl', 'thrust'] : [], 'rise', ...powers.hammer ? ['smash'] : []];
-    assert.deepEqual(chain(run), want, JSON.stringify(powers));
-    // A chain right after the last goes route B: its first blow the powers allow.
-    assert.deepEqual(strikes(run, want.length + 1), [...want, 'backslash'], JSON.stringify(powers));
-    // At a run: the spear lunges, or the sword cuts without it.
-    const sprint = newRun(powers);
+    assert.deepEqual(weaponsOf(run), owned, JSON.stringify(powers));
+    assert.deepEqual(chain(run), ['slash', 'backslash', 'rise']);
+    // At a run: the spear lunges, the sword rises.
+    const sprint = newRun(powers, powers.spear ? 'spear' : 'sword');
     const ran = play(sprint, (r, i) => ({ z: 1, run: true, strike: i === 30 }), all => of(all, 'windup').length > 0, 200);
-    assert.equal(of(ran, 'windup')[0].move, powers.spear ? 'lunge' : 'slash', JSON.stringify(powers));
-    // In the air: the hammer falls from the sky, or the press waits for the ground.
-    const leap = newRun(powers);
+    assert.equal(of(ran, 'windup')[0].move, powers.spear ? 'lunge' : 'rise', JSON.stringify(powers));
+    // In the air: the hammer falls from the sky, the sword waits for the ground.
+    const leap = newRun(powers, powers.hammer ? 'hammer' : 'sword');
     tap(leap, 'jump');
     idle(leap, 6);
     const air = play(leap, (r, i) => ({ strike: i === 0 }), all => of(all, 'windup').length > 0, 200);
@@ -142,8 +176,8 @@ test('the chain keeps what the King has left: every set of lost powers', () => {
 });
 
 test('a power taken in the wind-up, the contact or the recovery ends its blow and forgets the press', () => {
-  for (const [name, start] of [['hammer', run => { strikes(run, 5, false); return tap(run, 'strike'); }],
-    ['spear', run => { strikes(run, 2, false); return tap(run, 'strike'); }],
+  for (const [name, start] of [['hammer', run => { run.hero.weapon = 'hammer'; return tap(run, 'strike'); }],
+    ['spear', run => { run.hero.weapon = 'spear'; strikes(run, 2, false); return tap(run, 'strike'); }],
     ['dawn', run => { run.story.charge = 1; return tap(run, 'power'); }]]) {
     for (const phase of ['windup', 'active', 'recovery']) {
       const run = newRun();
@@ -157,6 +191,7 @@ test('a power taken in the wind-up, the contact or the recovery ends its blow an
       events.push(...step(run, {}));
       assert.deepEqual(of(events, 'lost').map(e => e.name), [name]);
       assert.equal(of(events, 'dropped').length, 1, `${name} in ${phase}`);
+      if (name !== 'dawn') assert.equal(run.hero.weapon, 'sword', 'the next weapon he owns comes into the hand');
       assert.equal(run.hero.state, 'move');
       assert.equal(run.buffer.strike, false);
       assert.equal(of(idle(run, 40), 'windup').length, 0, 'the press is forgotten');
@@ -165,7 +200,7 @@ test('a power taken in the wind-up, the contact or the recovery ends its blow an
 });
 
 test('the lunge goes through five foes in a row and comes out behind them', () => {
-  const run = newRun();
+  const run = newRun({}, 'spear');
   const row = [2.5, 3.5, 4.5, 5.5, 6.5].map(z => foe(run, 0, z + 1.2));
   for (const e of row) e.hp = e.maxHp = 1000;
   // Run up to full speed, then strike.
@@ -179,7 +214,7 @@ test('the lunge goes through five foes in a row and comes out behind them', () =
 
 test('the lunge stops at the edge of the bridge and at a wall', () => {
   // Toward the edge: across the bridge.
-  let run = newRun();
+  let run = newRun({}, 'spear');
   run.hero.fx = 1;
   run.hero.fz = 0;
   play(run, (r, i) => ({ x: 1, run: true, strike: i === 4 }), (all, r) => r.hero.strikePhase === 'recovery', 200);
@@ -187,7 +222,7 @@ test('the lunge stops at the edge of the bridge and at a wall', () => {
   idle(run, 60);
   assert.equal(run.hero.state, 'move');
   // At a full run toward the wall.
-  run = newRun();
+  run = newRun({}, 'spear');
   run.hero.z = WALL - 6;
   const events = play(run, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && !r.hero.move }), (all, r) => r.hero.strikePhase === 'recovery', 200);
   assert.equal(of(events, 'windup')[0].move, 'lunge');
@@ -284,8 +319,8 @@ test('hits and kills fill the Dawn; by the third wave it is full anyway', () => 
 });
 
 test('each blow that lands holds the frame for its hit-stop', () => {
-  for (const [count, name] of [[0, 'slash'], [2, 'whirl'], [5, 'smash']]) {
-    const run = newRun();
+  for (const [count, name, weapon] of [[0, 'slash', 'sword'], [2, 'whirl', 'spear'], [0, 'smash', 'hammer']]) {
+    const run = newRun({}, weapon);
     strikes(run, count, false);
     const e = foe(run, run.hero.x, run.hero.z + 1.6);
     e.hp = e.maxHp = 1000;
@@ -309,7 +344,7 @@ test('fourteen landed blows fill the Dawn exactly', () => {
 });
 
 test('a power taken in the middle of a hit-stop ends its blow at once', () => {
-  const run = newRun();
+  const run = newRun({}, 'spear');
   strikes(run, 2, false);
   const e = foe(run, run.hero.x, run.hero.z + 1.6);
   e.hp = e.maxHp = 1000;
@@ -324,7 +359,7 @@ test('a power taken in the middle of a hit-stop ends its blow at once', () => {
 });
 
 test('the lunge does not cut through the wall that stopped it', () => {
-  const run = newRun();
+  const run = newRun({}, 'spear');
   run.hero.z = WALL - 5;
   const behind = foe(run, 0, WALL + 1.6);
   play(run, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && !r.hero.move }), (all, r) => r.hero.strikePhase === 'recovery', 200);
@@ -368,4 +403,18 @@ test('the player picks the weapon only where the place itself turns the arsenal 
   assert.deepEqual(weaponsOf(vigil), ['sword', 'spear']);
   vigil.story.powers.spear = false;
   assert.deepEqual(weaponsOf(vigil), ['sword']);
+});
+
+test('a recording keeps each weapon taken into the hand and replays it tick for tick', async () => {
+  const { createRecorder, replay } = await import('../src/lab/record.js');
+  const run = newRun(), recorder = createRecorder(run);
+  const orders = [{ weapon: 'spear' }, { strike: true }, {}, {}, { weapon: 'next' }, { strike: true }, { weapon: 'sword' }, { strike: true }];
+  for (let i = 0; i < 120; i++) {
+    const order = orders[i] ?? {};
+    recorder.order(run, order, step(run, order));
+  }
+  const taken = recorder.take();
+  assert.ok(JSON.stringify(taken).includes('w2') && JSON.stringify(taken).includes('wn'));
+  const result = replay(taken);
+  assert.equal(result.same, true, JSON.stringify(result.first ?? result));
 });

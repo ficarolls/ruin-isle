@@ -7,7 +7,7 @@ import { makeMood } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
 import { makeFoes } from './foes.js';
-import { makeEffects } from './effects.js';
+import { makeEffects, WEAPON_COLOR } from './effects.js';
 import { makePost } from './post.js';
 import { createPace } from './pace.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
@@ -783,6 +783,15 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'swing': if (e.move && e.shape === 'circle') kick(run, e, 1); break;
         // The spear leaves the Keeper's hand; a new one kindles in it.
         case 'throw': hero.thrown?.(); break;
+        // A switch blow (keeper-weapons) bursts in the new weapon's colour, so one sees it is not a plain first tap.
+        case 'windup':
+          if (e.swap) {
+            const h = run.hero, color = WEAPON_COLOR[e.weapon] ?? WEAPON_COLOR.sword;
+            effects.sparks(h.x, h.y + 1.2, h.z, 26, color, 6.5);
+            effects.bits.add('star', h.x, h.y + 1.3, h.z, { size: 2.6, life: .22, color: color.map(c => c * 1.6) });
+            rig.kick(.5);
+          }
+          break;
         case 'hurt': hero.hurt(e.harm); rig.shake(e.harm === 'heavy' ? .9 : e.harm === 'light' ? .35 : .6); break;
         case 'ward': if (e.ended) hero.hurt(); break;
         case 'strike':
