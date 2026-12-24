@@ -781,8 +781,10 @@ function moveContact(run, firstActive, events) {
     // The Dawn's own burst speaks for its kills: they come without the sword's fire.
     hit.damage = damage(run, e, amount, events, light ? undefined : fire);
     hit.killed = !e.hp;
-    // A blow that meets several foes holds the frame a little longer.
-    run.freeze = Math.max(run.freeze, move.freeze + Math.min(4, struck++));
+    // A blow that meets several foes holds the frame a little longer. A giant (the guardian, the King) never stops the
+    // world for a common hit: only the Keeper's own swing bites in the picture (`bite`, ticks), and the giant goes on.
+    if (arsenal.BIG_FOES.has(e.type)) hit.bite = move.freeze + Math.min(4, struck++);
+    else run.freeze = Math.max(run.freeze, move.freeze + Math.min(4, struck++));
     if (light) {
       if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel', 'downed'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.

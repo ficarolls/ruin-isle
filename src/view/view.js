@@ -735,6 +735,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - run.hero.x, e.z - run.hero.z) / 16);
       switch (e.type) {
         case 'hit':
+          if (e.bite) hero.bite?.(e.bite);
           if (e.move) kick(run, e, .5);
           else { rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); }
           break;

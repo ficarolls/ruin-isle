@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { POWERS, record } from '../src/arsenal.js';
+import { POWERS, greatMoment, record } from '../src/arsenal.js';
 import { damage, distance, enemyImpacts, GLINT, hittable, moveEnemies, position } from '../src/enemies.js';
 import { warning } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
@@ -466,6 +466,10 @@ test('the inspector handles a spent King cast when a power drops during hit-stop
   assert.ok(events.some(e => e.type === 'hurt'));
   assert.deepEqual(lost(events), ['spear']);
   assert.ok(events.some(e => e.type === 'spare'));
+  // A common hit on a giant does not stop the world (design decision 22); a great moment does.
+  assert.equal(run.freeze, 0);
+  assert.ok(events.some(e => e.type === 'hit' && e.bite > 0));
+  assert.ok(greatMoment(run, 6));
   assert.ok(run.freeze > 0);
   const tick = run.tick, frozen = step(run);
   inspector.look(frozen);
