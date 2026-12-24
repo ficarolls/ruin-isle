@@ -452,7 +452,8 @@ const joined = (foe, key) => (skinParts(foe.group, foe.materials[0], key), foe);
 
 // The larger the body, the weaker its flash: a white giant would light the whole screen.
 const FLASH = { warden: .42, shadow: .012, guardian: .35, colossus: .08 };
-function flashOf(f, e, real) {
+function flashOf(f, e, real, run) {
+  if (f.flash) return f.flash(e, run, real);
   const flash = e.flash < 4 ? FLASH[e.type] ?? .9 : 0;
   for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
 }
@@ -547,10 +548,10 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
         f.update(e, dt, e.stateTick + mix, run, camera);
-        if (e.type === 'shadow' || e.type === 'colossus') { flashOf(f, e, real); continue; }
+        if (e.type === 'shadow' || e.type === 'colossus') { flashOf(f, e, real, run); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);
         f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' || e.type === 'guardian' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
-        flashOf(f, e, real);
+        flashOf(f, e, real, run);
       }
     }
   };

@@ -15,6 +15,13 @@ What the file holds, for the game (src/view):
   (1 in the dark gaps between his stones: neck, shoulders, elbows, wrists, waist, knees). The texture is dark there, so a
   shader glows `smoothstep(dark) * _eyes` violet while he is sick and gold when he wakes, and `_seams` violet only while
   he is sick.
+- A vertex attribute `_piece`: the four places that break away at the borders of his fight (1 the top of the dome,
+  2 the left shoulder's blocks, 3 the whole left arm, 4 the right shoulder's blocks), each its own skin, with `_rest`,
+  its rest-pose place: the game hides the skin above each place's cut (extras `pieces.cuts`, `pieces.wave`).
+  `WatcherStumps`: closed flat-faced rocks under the places (`_piece` negative, one `_gold` seam each); `WatcherDome`:
+  the top of the dome as one closed rock under the head bone, hidden. The extras' `pieces` name the places, the bone
+  stones fly from, and which go at each border. `WATCHER_OUTLINE=out.npy` saves his filled outline whole and after each
+  border, to check that he reads differently from afar.
 - `WatcherColumn`: a broken column under the right hand bone, hidden by default. Its origin is the grip, +Y runs to the
   broken top along its shaft. It is made here and drawn with its own small stone material.
 - The scene's extras `watcher` say, for each blow clip, where in the clip its parts fall as shares of its length: `hit`
@@ -34,6 +41,7 @@ import sys
 
 import bmesh
 import bpy
+import mathutils
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
@@ -177,6 +185,554 @@ def glow_attributes():
 glow_attributes()
 
 
+# ---------------------------------------------------------------- the pieces that break away
+# Four places of his stone break away at the borders of his fight (src/view/castfoes.js): the right shoulder's blocks
+# and the top of his dome at the first, the left shoulder's blocks and the whole left arm's shell at the second.
+# - The skin of each place is marked `_piece` = its number (its edge split from its neighbours) and carries `_rest`, its
+#   rest-pose place: the game hides what lies above the place's cut plane (`cuts` in the extras, a plane in the rest
+#   pose made a little wavy by CUT_WAVE), per fragment, along a clean line; no vertex moves. The arm's cut hides all of it.
+# - Under each place sits a closed rock, `WatcherStumps` (one skinned mesh, each rock rigid on one bone, `_piece` the
+#   place's number negative): a stump for the dome and for each shoulder, three rough blocks for the left arm (upper
+#   arm, forearm, fist) that nearly touch. Each is a little larger than its hole at the rim, so no gap opens; it is shown
+#   once its place has gone. `_gold` marks one thin seam on each, where two of its flat faces meet.
+PIECES = {1: 'dome', 2: 'left shoulder', 3: 'left arm', 4: 'right shoulder'}
+PIECE_BONES = {1: 'Head', 2: 'LeftArm', 3: 'LeftForeArm', 4: 'RightArm'}
+BREAKS = [[4, 1], [3, 2]]                  # which pieces go at the first border and at the second
+# Where each place breaks, in the body's frame (he looks down +X, his left is +Y): a point on the plane and its normal.
+# The dome loses its top half, each shoulder goes down to a slope; the arm (3) goes whole.
+PLANES = {1: ((0, 0, .79), (0, 0, 1)), 2: ((0, .15, .615), (0, .55, .835)), 4: ((0, -.15, .615), (0, -.55, .835))}
+CUT_WAVE = .008                            # how far the cut line wanders off its plane (5 cm), as the game draws it
+ZONE = .035                                # how far under its plane a place's skin reaches (more than the wave)
+STUMP_BONES = {1: 'Head', 2: 'LeftShoulder', 4: 'RightShoulder'}
+ARM = [('LeftArm', 'LeftForeArm'), ('LeftForeArm', 'LeftHand'), ('LeftHand', None)]   # the arm's three blocks
+CORE_KEEP = .42                            # how much of the arm's girth its blocks keep
+
+
+def plane_of(k):
+    n = Vector(PLANES[k][1]).normalized()
+    return n, Vector(PLANES[k][0]).dot(n)
+
+
+def wave_cut(points, k):
+    """How far rest-pose points lie above place k's cut, the wave as the game draws it (src/view/glows.js PIECE_CUT)."""
+    if k not in PLANES:
+        return np.full(len(points), 1.0)
+    n, level = plane_of(k)
+    wave = CUT_WAVE * (np.sin(points @ np.array([23., 17., 29.])) * .6 + np.sin(points @ np.array([-41., 37., 13.])) * .4)
+    return points @ np.array(n) - level + wave
+
+
+def make_pieces():
+    head, la = head_of('Head'), head_of('LeftArm')
+    trunk = {M + n for n in ('Head', 'HeadTop_End', 'Neck', 'Spine', 'Spine1', 'Spine2')}
+    arm_names = {M + 'LeftArm', M + 'LeftForeArm'} | {g.name for g in body.vertex_groups if g.name.startswith(M + 'LeftHand')}
+
+    def piece_of(v):
+        p = body.matrix_world @ v.co
+        above = lambda k: p.dot(plane_of(k)[0]) > plane_of(k)[1] - ZONE
+        if weights_of(v, {M + 'Head', M + 'HeadTop_End'}) > .3 and p.z > head.z and above(1):
+            return 1
+        for k, side, names in ((2, 1, {M + 'LeftShoulder', M + 'LeftArm'}), (4, -1, {M + 'RightShoulder', M + 'RightArm'})):
+            # Never the head's, the neck's or the chest's skin: a shoulder's cut takes the shoulder only.
+            if p.y * side > .08 and p.z > la.z - .09 and above(k) and (weights_of(v, names) > .3 or p.y * side > .15) \
+                    and weights_of(v, trunk) < .3:
+                return k
+        if weights_of(v, arm_names) > .5:
+            return 3
+        return 0
+    marks = [piece_of(v) for v in body.data.vertices]
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.verts.ensure_lookup_table()
+    # The scan is many small loose bits (stones, moss, flowers). One that lies partly in a place belongs to it whole,
+    # so no part of it is left standing as a tooth beside the cut; never a bit of the head, neck or chest.
+    seen = set()
+    groups = body.vertex_groups
+    for start in bm.verts:
+        if start.index in seen:
+            continue
+        island, todo = [], [start]
+        seen.add(start.index)
+        while todo:
+            v = todo.pop()
+            island.append(v)
+            for e in v.link_edges:
+                o = e.other_vert(v)
+                if o.index not in seen:
+                    seen.add(o.index)
+                    todo.append(o)
+        if len(island) > 150:
+            continue
+        ks = {marks[v.index] for v in island} - {0}
+        if len(ks) != 1:
+            continue
+        k = ks.pop()
+        source = body.data.vertices
+        if max(weights_of(source[v.index], trunk) for v in island) < .3:
+            for v in island:
+                marks[v.index] = k
+    kind = {}
+    for f in bm.faces:
+        ks = {marks[v.index] for v in f.verts}
+        kind[f] = ks.pop() if len(ks) == 1 else 0
+    # Each place its own skin: its edge split from what stays, so no triangle reaches across.
+    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len({kind[f] for f in e.link_faces}) > 1])
+    layer = bm.verts.layers.float.new('_piece')
+    for f in bm.faces:
+        if kind.get(f):
+            for v in f.verts:
+                v[layer] = kind[f]
+    bm.to_mesh(body.data)
+    bm.free()
+    rest = body.data.attributes.new('_rest', 'FLOAT_VECTOR', 'POINT')
+    for i, v in enumerate(body.data.vertices):
+        rest.data[i].vector = body.matrix_world @ v.co
+    body.data.update()
+    for k in PIECES:
+        print('PIECE', k, PIECES[k], sum(1 for m in marks if m == k), 'points')
+
+
+make_pieces()
+
+
+def hull(points):
+    """The convex hull of 2D points, counter-clockwise (Andrew's monotone chain)."""
+    pts = sorted(set((round(p[0], 6), round(p[1], 6)) for p in points))
+    if len(pts) < 3:
+        return pts
+    cross = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) > 1 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) > 1 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def ring_of(points2d, count, rng, rough=.06):
+    """`count` points round a hull, evenly by angle from its middle, each pushed in or out a little."""
+    h = hull(points2d)
+    c = np.mean(np.array(h), 0)
+    ring = []
+    for i in range(count):
+        a = 2 * math.pi * i / count
+        d = np.array([math.cos(a), math.sin(a)])
+        best = 0
+        for p, q in zip(h, h[1:] + h[:1]):           # the ray from the middle meets the hull's edges
+            p, q = np.array(p) - c, np.array(q) - c
+            e = q - p
+            den = d[0] * e[1] - d[1] * e[0]
+            if abs(den) < 1e-12:
+                continue
+            t = (p[0] * e[1] - p[1] * e[0]) / den
+            s = (p[0] * d[1] - p[1] * d[0]) / den
+            if t > 0 and -1e-9 <= s <= 1 + 1e-9:
+                best = max(best, t)
+        ring.append(c + d * best * (1 + rough * (rng.random() - .5)))
+    return ring
+
+
+def basis(n):
+    u = (Vector((1, 0, 0)) if abs(n.x) < .9 else Vector((0, 1, 0))).cross(n).normalized()
+    return u, n.cross(u)
+
+
+def flower_of():
+    """One of the small white flowers on his dome, as points (rest place) and faces with their UVs: the brightest
+    small loose bit of the skin over his head."""
+    image = next(n for n in body.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE').image
+    w, h = image.size
+    pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., :3]
+    mesh = body.data
+    uvs = mesh.uv_layers.active.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.verts.ensure_lookup_table()
+    seen, best = set(), None
+    head_z = head_of('Head').z
+    for start in bm.verts:
+        if start.index in seen:
+            continue
+        island, todo = [], [start]
+        seen.add(start.index)
+        while todo:
+            v = todo.pop()
+            island.append(v)
+            for e in v.link_edges:
+                o = e.other_vert(v)
+                if o.index not in seen:
+                    seen.add(o.index)
+                    todo.append(o)
+        if not 8 <= len(island) <= 60 or min((body.matrix_world @ v.co).z for v in island) < head_z:
+            continue
+        faces = {f for v in island for f in v.link_faces}
+        bright = []
+        for f in faces:
+            for loop in f.loops:
+                x, y = uvs[loop.index].uv
+                bright.append(pixels[min(h - 1, int(y * h)), min(w - 1, int(x * w))].min())
+        score = float(np.mean(bright))
+        if score > .7 and (best is None or score > best[0]):
+            best = (score, island, faces)
+    if best is None:
+        bm.free()
+        print('FLOWER none found')
+        return None
+    _, island, faces = best
+    index = {v.index: i for i, v in enumerate(island)}
+    out = {'points': [(body.matrix_world @ v.co, v.index) for v in island],
+           'faces': [([index[v.index] for v in f.verts], [tuple(uvs[l.index].uv) for l in f.loops]) for f in faces]}
+    bm.free()
+    print('FLOWER', len(island), 'points, brightness', round(best[0], 2))
+    return out
+
+
+def make_stumps():
+    """The closed rocks under the places that break (see above): one skinned mesh, flat-shaded facets. What shows is
+    what was inside him: a stump's rim ends at the skin's edge (no overhang), its top is knocked into uneven facets in
+    a few steps, a bent gold crack runs along its lowest valley; the arm is three boulders turned against each other,
+    the gold glowing in the gaps between them."""
+    (stone, half), _ = stone_patches()
+    rng = np.random.default_rng(11)
+    bm = bmesh.new()
+    piece, gold = bm.verts.layers.float.new('_piece'), bm.verts.layers.float.new('_gold')
+    shade, bloom = bm.verts.layers.float.new('_shade'), bm.verts.layers.float.new('_bloom')
+    uv = bm.loops.layers.uv.new('UVMap')
+    deform = bm.verts.layers.deform.verify()
+    names = []
+    made = []                                       # the faces of the rock being made, to round its edges
+
+    def group(name):
+        if name not in names:
+            names.append(name)
+        return names.index(name)
+    world = body.matrix_world
+    co = [world @ v.co for v in body.data.vertices]
+    marks = [int(round(d.value)) for d in body.data.attributes['_piece'].data]
+
+    def vert(p, k, bone, glow=0.0, dark=1.0):
+        v = bm.verts.new(p)
+        v[piece], v[gold], v[shade], v[deform][group(M + bone)] = -k, glow, dark, 1.0
+        return v
+
+    def face(vs):
+        f = bm.faces.new(vs)
+        made.append(f)
+        for loop in f.loops:
+            p = loop.vert.co
+            loop[uv].uv = (stone[0] + (p.x + p.y) * half * .8, stone[1] + p.z * half * .8)
+        return f
+
+    def crack(points, k, bone, n):
+        """A thin glowing strip along a bent line just over the faces: between its corners it wanders a little, its width
+        changes, it fades and breaks off toward its ends."""
+        line = []
+        for a, b in zip(points, points[1:]):
+            side = n.cross(b - a).normalized()
+            for t in (0, .33, .66):
+                line.append(a.lerp(b, t) + side * ((rng.random() - .5) * .006 if t else 0))
+        line.append(points[-1])
+        m = len(line)
+        left, right = [], []
+        for i, p in enumerate(line):
+            ahead = (line[min(i + 1, m - 1)] - line[max(i - 1, 0)]).normalized()
+            across = n.cross(ahead).normalized() * (.0006 + .003 * rng.random() * math.sin(math.pi * i / (m - 1)))
+            fade = .04 + .96 * math.sin(math.pi * i / (m - 1)) ** 1.5
+            left.append(vert(p - across + n * .003, k, bone, fade))
+            right.append(vert(p + across + n * .003, k, bone, fade))
+        for i in range(m - 1):
+            # Broken off: near its ends a piece of it is missing here and there.
+            if min(i, m - 2 - i) < m * .25 and rng.random() < .35:
+                continue
+            f = bm.faces.new((left[i], left[i + 1], right[i + 1], right[i]))
+            for loop in f.loops:
+                loop[uv].uv = stone
+
+    tops = {}
+    # A stump under each plane.
+    for k in (1, 2, 4):
+        n, level = plane_of(k)
+        u, w = basis(n)
+        cut = []
+        for f in body.data.polygons:
+            ids = list(f.vertices)
+            if not all(marks[i] == k for i in ids):
+                continue
+            for i, j in zip(ids, ids[1:] + ids[:1]):
+                hi, hj = co[i].dot(n) - level, co[j].dot(n) - level
+                if hi * hj < 0:
+                    p = co[i] + (co[j] - co[i]) * (hi / (hi - hj))
+                    cut.append((p.dot(u), p.dot(w)))
+        cut += [(p.dot(u), p.dot(w)) for p, m in zip(co, marks) if m == k and abs(p.dot(n) - level) < .004]
+        # The rim: as many points as keep its edges short, each moved a little out or in off the hole's edge (chipped).
+        h = hull(cut)
+        perimeter = sum(math.dist(a, b) for a, b in zip(h, h[1:] + h[:1]))
+        count = 12                                      # each step has half the points of the one under it: few, large planes
+        # Evenly along the hole's edge (by its length, so no corner of it is cut off).
+        edges = list(zip(h, h[1:] + h[:1]))
+        ring, walked, e = [], 0.0, 0
+        for i in range(count):
+            goal = perimeter * i / count
+            while walked + math.dist(*edges[e]) < goal:
+                walked += math.dist(*edges[e])
+                e += 1
+            (x0, y0), (x1, y1) = edges[e]
+            t = (goal - walked) / max(math.dist(*edges[e]), 1e-9)
+            ring.append(np.array((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)))
+        # Its sharp corners are kept: each takes the place of the nearest point on the way round.
+        for i, c in enumerate(h):
+            a_, b_ = np.array(h[i - 1]), np.array(h[(i + 1) % len(h)])
+            d0, d1 = np.array(c) - a_, b_ - np.array(c)
+            turn = math.acos(max(-1, min(1, d0 @ d1 / max(np.linalg.norm(d0) * np.linalg.norm(d1), 1e-12))))
+            if turn > .5:
+                nearest = min(range(count), key=lambda j: np.linalg.norm(ring[j] - c))
+                ring[nearest] = np.array(c)
+        middle = np.mean(np.array(ring), 0)
+        chip = lambda q, s: middle + (q - middle) * s
+        place = lambda q, rise: n * (level + rise) + u * q[0] + w * q[1]
+        rim = []
+        for q in ring:
+            r = np.linalg.norm(q - middle)
+            off = .004 + (.003 + .004 * rng.random() if rng.random() < .5 else -.002 - .003 * rng.random())   # out 2-4 cm, in 1-3 cm, past the rounding
+            rim.append(chip(q, 1 + off / max(r, 1e-6)))
+        # The top: knocked into steps of 5 to 15 cm (two rings and a crown), each point its own height.
+        mid = [chip(rim[i], .62 + .1 * rng.random()) for i in range(0, count, 2)]
+        inner = [chip(mid[i], .45 + .1 * rng.random()) for i in range(0, len(mid), 2)]
+        top = [place(q, (rng.random() - .5) * .004) for q in rim]
+        # Each point of a step its own height: a corner knocked off here, a ledge there.
+        mids = [place(q, .008 + .018 * rng.random()) for q in mid]
+        inns = [place(q, .016 + .022 * rng.random()) for q in inner]
+        crown = place(middle + (rng.random(2) - .5) * .03, .03 + .01 * rng.random())
+        bone = STUMP_BONES[k]
+        made.clear()
+        T = [vert(p, k, bone, dark=.72) for p in top]
+        Mv = [vert(p, k, bone, dark=.9) for p in mids]
+        I = [vert(p, k, bone, dark=.97) for p in inns]
+        C = vert(crown, k, bone)
+        # Rim to the first step: each step point sits over two rim points.
+        for j in range(len(Mv)):
+            a, b, c = 2 * j, (2 * j + 1) % count, (2 * j + 2) % count
+            face((T[a], T[b], Mv[j]))
+            face((T[b], T[c], Mv[(j + 1) % len(Mv)], Mv[j]))
+        for j in range(len(I)):
+            a, b, c = 2 * j, (2 * j + 1) % len(Mv), (2 * j + 2) % len(Mv)
+            face((Mv[a], Mv[b], I[j]))
+            face((Mv[b], Mv[c], I[(j + 1) % len(I)], I[j]))
+        for j in range(len(I)):
+            face((I[j], I[(j + 1) % len(I)], C))
+        top_faces = list(made)
+        # The sides go straight down from the rim a little, then narrow deep into him; a bottom closes it.
+        edge = [vert(place(chip(q, .97), -.03), k, bone, dark=.55) for q in rim]
+        low = [vert(place(chip(q, .55 + .1 * rng.random()), -(.09 if k == 1 else .07)), k, bone, dark=.45) for q in rim]
+        for hi, lo in ((T, edge), (edge, low)):
+            for i in range(count):
+                face((lo[i], lo[(i + 1) % count], hi[(i + 1) % count], hi[i]))
+        face(list(reversed(low)))
+        # His language: its edges rounded, as his own carved stone is.
+        rim_edges = list({e for f in top_faces for e in f.edges})   # what shows: its top and the rim; the sides are in him
+        bmesh.ops.bevel(bm, geom=rim_edges, offset=.004, offset_type='OFFSET', segments=1, profile=.5, affect='EDGES', clamp_overlap=True)
+        tops[k] = (top, n, bone)
+        # The crack: from a rim point across the lowest step points to the far side.
+        start = int(rng.integers(count))
+        path = [top[start]]
+        far = (start + count // 2) % count
+        for ring_pts in (mids, inns):
+            lowest = min(range(len(ring_pts)), key=lambda i: ring_pts[i].dot(n) + (ring_pts[i] - top[start]).length * .02)
+            path.append(ring_pts[lowest])
+        path += [crown, mids[min(range(len(mids)), key=lambda i: (mids[i] - top[far]).length)], top[far]]
+        crack([p.copy() for p in path], k, bone, n)
+        print('STUMP', k, 'rim points', count, 'across', round(max((a - b).length for a in top for b in top) * TALL, 2), 'm')
+    # The arm: three boulders, thick in the middle, each turned its own way, small gaps glowing gold between them.
+    local = rig.matrix_world
+    joints = []
+    for bone, nxt in ARM:
+        a = local @ bones[M + bone].head_local
+        b = local @ bones[M + nxt].head_local if nxt else a + (a - local @ bones[M + 'LeftForeArm'].head_local) * .6
+        axis = (b - a).normalized()
+        u, w = basis(axis)
+        near = [p for p, m in zip(co, marks) if m == 3 and .15 < (p - a).dot(axis) / (b - a).length < .85]
+        assert len(near) > 10, (bone, len(near))
+        girth = np.array([((p - a).dot(u), (p - a).dot(w)) for p in near])
+        cu, cw = girth.mean(0)
+        ru, rw = (np.abs(girth - girth.mean(0)).max(0) * CORE_KEEP * 1.3)
+        middle = a + (b - a) * .5 + u * cu * .5 + w * cw * .5
+        length = (b - a).length * .5
+        spin = Matrix.Rotation(rng.uniform(-.6, .6), 3, axis)
+        ico = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)['verts']
+        for v in ico:
+            d = v.co.copy()
+            along = d.z * (.86 + .14 * rng.random())
+            r = (1 - .22 * along ** 2) * (.85 + .3 * rng.random())      # thick in the middle
+            p = middle + axis * along * length + spin @ (u * d.x * ru * r + w * d.y * rw * r)
+            v.co = p
+            v[piece], v[gold], v[shade], v[deform][group(M + bone)] = -3, 0.0, 1 - .4 * abs(along) ** 3, 1.0
+        for f in {f for v in ico for f in v.link_faces}:
+            for loop in f.loops:
+                p = loop.vert.co
+                loop[uv].uv = (stone[0] + (p.x + p.y) * half * .8, stone[1] + p.z * half * .8)
+        joints.append((b, bone))
+        print('BOULDER', bone, 'length', round(length * 2 * TALL, 2), 'm, girth', round(ru * 2 * TALL, 2), round(rw * 2 * TALL, 2), 'm')
+    # A small glowing ember in each gap, held by the boulder before it.
+    for p, bone in joints[:-1]:
+        ember = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=.012)['verts']
+        for v in ember:
+            v.co = p + v.co
+            v[piece], v[gold], v[shade], v[deform][group(M + bone)] = -3, 1.0, 1.0, 1.0
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # Healed, a few of the flowers that already grow on his dome bloom on his breaks: copies of the dome's own flower,
+    # one on each stump's rim and one on the arm, shown only once he wakes (`_bloom`).
+    flower = flower_of()
+    if flower:
+        spots = [(k, top[int(rng.integers(len(top)))] + n * .004, bone) for k, (top, n, bone) in tops.items()]
+        spots.append((3, joints[0][0] + Vector((0, 0, .02)), joints[0][1]))
+        for k, at, bone in spots:
+            centre = sum((c for c, _ in flower['points']), Vector()) / len(flower['points'])
+            vs = {}
+            for i, (c, _) in enumerate(flower['points']):
+                v = bm.verts.new(at + (c - centre) * 1.1)
+                v[piece], v[gold], v[shade], v[bloom], v[deform][group(M + bone)] = -k, 0.0, 1.0, 1.0, 1.0
+                vs[i] = v
+            for poly, uvs in flower['faces']:
+                try:
+                    f = bm.faces.new([vs[i] for i in poly])
+                except ValueError:
+                    continue
+                for loop, t in zip(f.loops, uvs):
+                    loop[uv].uv = t
+        print('FLOWERS', len(spots), 'of', len(flower['points']), 'points')
+    # A stump under the skin moves as the skin round it does (a shoulder's skin follows the arm as well as the
+    # shoulder): each of its corners takes the weights of the nearest points of its place's skin, blended by nearness,
+    # so its rim stays on the skin's edge in every pose. The arm's blocks stay rigid on their own bones.
+    from mathutils.kdtree import KDTree
+    groups = body.vertex_groups
+    for k in (1, 2, 4):
+        ids = [i for i, m in enumerate(marks) if m == k]
+        tree = KDTree(len(ids))
+        for j, i in enumerate(ids):
+            tree.insert(co[i], j)
+        tree.balance()
+        for v in bm.verts:
+            if int(round(v[piece])) != -k:
+                continue
+            blend = {}
+            found = tree.find_n(v.co, 6)
+            total = sum(1 / max(d, 1e-4) for _, _, d in found)
+            for _, j, d in found:
+                for e in body.data.vertices[ids[j]].groups:
+                    blend[e.group] = blend.get(e.group, 0) + e.weight / max(d, 1e-4) / total
+            v[deform].clear()
+            for g, wt in sorted(blend.items(), key=lambda x: -x[1])[:4]:
+                if wt > .01:
+                    v[deform][group(groups[g].name)] = wt
+    mesh = bpy.data.meshes.new('WatcherStumps')
+    bm.to_mesh(mesh)
+    bm.free()
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    mesh.materials.append(body.data.materials[0])
+    stumps = bpy.data.objects.new('WatcherStumps', mesh)
+    scene.collection.objects.link(stumps)
+    for name in names:
+        stumps.vertex_groups.new(name=name)
+    stumps.parent = rig
+    stumps.matrix_world = Matrix.Identity(4)
+    stumps.modifiers.new('Armature', 'ARMATURE').object = rig
+    for name in ('_eyes', '_seams'):
+        mesh.attributes.new(name, 'FLOAT', 'POINT')
+    rest = mesh.attributes.new('_rest', 'FLOAT_VECTOR', 'POINT')
+    for i, v in enumerate(mesh.vertices):
+        rest.data[i].vector = v.co
+    print('STUMPS', len(mesh.polygons), 'faces')
+    return stumps
+
+
+def make_dome_rock():
+    """The top of the dome as one closed rock, `WatcherDome` under the head bone, hidden: at the first border it falls
+    from his head whole, moss and all, and lies by him. Its outside is the dome's skin above the cut, its underside the
+    cut itself (marked as the dome's break, so it is drawn as one); its origin at its middle."""
+    n, level = plane_of(1)
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    layer = bm.verts.layers.float.get('_piece')
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if any(int(round(v[layer])) != 1 for v in f.verts)], context='FACES')
+    world = body.matrix_world
+    for v in bm.verts:
+        v.co = world @ v.co
+    cut = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=n * level, plane_no=n, clear_inner=True)
+    edges = [e for e in cut['geom_cut'] if isinstance(e, bmesh.types.BMEdge) and e.is_boundary]
+    # The cut's loops are not all simple, so each open edge on it is closed by a flat triangle to the cut's middle:
+    # one flat face across the plane, every edge shared by two.
+    centre = bm.verts.new(sum((v.co for e in edges for v in e.verts), Vector()) / (2 * max(len(edges), 1)))
+    filled = []
+    for e in edges:
+        face = e.link_faces[0]
+        a, b = e.verts
+        for loop in face.loops:
+            if loop.vert is a and loop.link_loop_next.vert is b:
+                a, b = b, a                                    # the new face runs the edge the other way
+                break
+        filled.append(bm.faces.new((a, b, centre)))
+    left = [e for e in bm.edges if e.is_boundary and all(abs(v.co.dot(n) - level) < 1e-4 for v in e.verts)]
+    print('DOME ROCK open edges on its cut', len(left))
+    for f in filled:
+        for v in f.verts:
+            v[layer] = -1.0
+    for v in bm.verts:
+        if v[layer] > 0:
+            v[layer] = 0.0
+    # Under it a rough core of rock, 30 cm deep and smaller toward its foot: seen from below as it falls or lies,
+    # the dome is a thick broken stone, not a shell.
+    rng = np.random.default_rng(5)
+    u, w = basis(n)
+    ring = [np.array(q) for q in hull([(v.co.dot(u), v.co.dot(w)) for e in edges for v in e.verts])]
+    mid2 = np.mean(np.array(ring), 0)
+    at = lambda q, s, d: n * (level - d) + u * (mid2[0] + (q[0] - mid2[0]) * s) + w * (mid2[1] + (q[1] - mid2[1]) * s)
+    rows = [[bm.verts.new(at(q, .97, .002)) for q in ring],
+            [bm.verts.new(at(q, .8 + .12 * rng.random(), .022 + .01 * rng.random())) for q in ring],
+            [bm.verts.new(at(q, .42 + .15 * rng.random(), .045 + .01 * rng.random())) for q in ring]]
+    tip = bm.verts.new(at(mid2 + (rng.random(2) - .5) * .02, 0, .052))
+    core = []
+    for hi, lo in zip(rows, rows[1:]):
+        for i in range(len(ring)):
+            core.append(bm.faces.new((hi[i], lo[i], lo[(i + 1) % len(ring)], hi[(i + 1) % len(ring)])))
+    for i in range(len(ring)):
+        core.append(bm.faces.new((rows[-1][i], tip, rows[-1][(i + 1) % len(ring)])))
+    core.append(bm.faces.new(rows[0]))
+    bmesh.ops.recalc_face_normals(bm, faces=core)
+    for f in core:
+        for v in f.verts:
+            v[layer] = -1.0
+    deform = bm.verts.layers.deform.active
+    if deform:
+        bm.verts.layers.deform.remove(deform)
+    middle = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+    for v in bm.verts:
+        v.co -= middle
+    mesh = bpy.data.meshes.new('WatcherDome')
+    bm.to_mesh(mesh)
+    bm.free()
+    for name in ('_rest',):
+        if name in mesh.attributes:
+            mesh.attributes.remove(mesh.attributes[name])
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    mesh.materials.clear()
+    mesh.materials.append(body.data.materials[0])
+    rock = bpy.data.objects.new('WatcherDome', mesh)
+    scene.collection.objects.link(rock)
+    rock.parent, rock.parent_type, rock.parent_bone = rig, 'BONE', M + 'Head'
+    rock.matrix_world = Matrix.Translation(middle)
+    print('DOME ROCK', len(mesh.polygons), 'faces')
+    return rock
+
+
+dome_rock = make_dome_rock()
+
+
 def ruin_stone():
     """His stone is the pale cool stone of the ruins he was built from, not the warm pink Tripo gave it: every stone
     pixel keeps its light and shade and loses its colour. Moss, the banner, its gold, the nest and the eggs keep theirs."""
@@ -283,6 +839,7 @@ def make_column():
 
 
 column = make_column()
+stumps = make_stumps()
 COLUMN_REST = column.matrix_world.copy()          # where it sits in the fist in the rest pose
 
 
@@ -619,6 +1176,133 @@ clip('Sit', 3, [
 clip('Sitting', 3.4, [(0, SIT), (.5, but(SIT, lean=12, neck=10, drop=.192))], loop=True)
 
 # ---------------------------------------------------------------- bake and write
+def outline(path, frame=20):
+    """His filled outline from the front in his rest clip: whole, after the first border and after the second, saved
+    as one numpy array (`WATCHER_OUTLINE=out.npy`): a check that the breaks change how he reads from afar."""
+    rig.animation_data.action = bpy.data.actions['Idle']
+    scene.frame_set(frame)
+    mesh = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    mesh.calc_loop_triangles()
+    co = np.array([body.matrix_world @ v.co for v in mesh.vertices])
+    piece = np.array([d.value for d in body.data.attributes['_piece'].data])
+    tris = np.array([list(t.vertices) for t in mesh.loop_triangles])
+    u, v = co[:, 1], co[:, 2]                         # he looks down +X: the front shows Y across and Z up
+    size = 600
+    scale = (size - 20) / max(np.ptp(u), np.ptp(v))
+    px, py = (u - (u.min() + u.max()) / 2) * scale + size / 2, size / 2 - (v - (v.min() + v.max()) / 2) * scale
+    ys, xs = np.mgrid[0:size, 0:size] + .5
+    shots = []
+    k = piece[tris]
+    rest = np.array([d.vector for d in body.data.attributes['_rest'].data])[tris].mean(1)
+    above = {kk: wave_cut(rest, kk) > 0 for kk in PIECES}
+    st = stumps.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    st.calc_loop_triangles()
+    sco = np.array([v.co for v in st.vertices])
+    sk = np.array([d.value for d in stumps.data.attributes['_piece'].data])
+    stris = np.array([list(t.vertices) for t in st.loop_triangles])
+    masks = []
+    for gone in ([], BREAKS[0], BREAKS[0] + BREAKS[1]):
+        hide = np.zeros(len(tris), bool)
+        for kk in gone:
+            hide |= (k[:, 0] == kk) & above[kk]
+        masks.append((~hide, np.isin(-sk[stris[:, 0]], gone)))
+    spx = (sco[:, 1] - (u.min() + u.max()) / 2) * scale + size / 2
+    spy = size / 2 - (sco[:, 2] - (v.min() + v.max()) / 2) * scale
+    for show, shown in masks:
+        img = np.zeros((size, size), bool)
+        for t in tris[show]:
+            fill(img, px, py, *t, xs, ys)
+        for t in stris[shown]:
+            fill(img, spx, spy, *t, xs, ys)
+        shots.append(img)
+    np.save(path, np.array(shots))
+    body.to_mesh_clear()
+    stumps.to_mesh_clear()
+    print('OUTLINE', path, [int(s.sum()) for s in shots])
+
+
+def fill(img, px, py, a, b, c, xs, ys):
+    """Fills one triangle of screen points into a boolean picture."""
+    size = img.shape[0]
+    x0, x1 = int(max(0, min(px[a], px[b], px[c]))), int(min(size - 1, max(px[a], px[b], px[c]) + 1))
+    y0, y1 = int(max(0, min(py[a], py[b], py[c]))), int(min(size - 1, max(py[a], py[b], py[c]) + 1))
+    d = (py[b] - py[c]) * (px[a] - px[c]) + (px[c] - px[b]) * (py[a] - py[c])
+    if x1 < x0 or y1 < y0 or abs(d) < 1e-9:
+        return
+    X, Y = xs[y0:y1 + 1, x0:x1 + 1], ys[y0:y1 + 1, x0:x1 + 1]
+    l1 = ((py[b] - py[c]) * (X - px[c]) + (px[c] - px[b]) * (Y - py[c])) / d
+    l2 = ((py[c] - py[a]) * (X - px[c]) + (px[a] - px[c]) * (Y - py[c])) / d
+    img[y0:y1 + 1, x0:x1 + 1] |= (l1 >= 0) & (l2 >= 0) & (l1 + l2 <= 1)
+
+
+def clay(folder, frame=20):
+    """Plain clay stills of his breaks from near, as the play camera sees them when he kneels or stands open
+    (`WATCHER_CLAY=folder`): after the first border and after the second, from his right and from his left. Workbench,
+    one thread: a look at the rocks' shapes without a browser."""
+    rig.animation_data.action = bpy.data.actions['Idle']
+    scene.frame_set(frame)
+    graph = bpy.context.evaluated_depsgraph_get()
+    rest = np.array([d.vector for d in body.data.attributes['_rest'].data])
+    piece = np.array([int(round(d.value)) for d in body.data.attributes['_piece'].data])
+    sk = np.array([int(round(d.value)) for d in stumps.data.attributes['_piece'].data])
+    shown = []
+    for gone in (BREAKS[0], BREAKS[0] + BREAKS[1]):
+        bm = bmesh.new()
+        bm.from_mesh(body.evaluated_get(graph).to_mesh())
+        bm.verts.ensure_lookup_table()
+        drop = [f for f in bm.faces if piece[f.verts[0].index] in gone and wave_cut(rest[[v.index for v in f.verts]].mean(0)[None], piece[f.verts[0].index])[0] > 0]
+        bmesh.ops.delete(bm, geom=drop, context='FACES')
+        part = bmesh.new()
+        part.from_mesh(stumps.evaluated_get(graph).to_mesh())
+        part.verts.ensure_lookup_table()
+        bmesh.ops.delete(part, geom=[f for f in part.faces if -sk[f.verts[0].index] not in gone], context='FACES')
+        mesh = bpy.data.meshes.new('clay')
+        bm.to_mesh(mesh)
+        rocks = bpy.data.meshes.new('clay-rocks')
+        part.to_mesh(rocks)
+        bm.free(); part.free()
+        for m in (mesh, rocks):
+            for poly in m.polygons:
+                poly.use_smooth = True
+        objs = [bpy.data.objects.new(n, m) for n, m in (('clay', mesh), ('clay-rocks', rocks))]
+        for o in objs:
+            o.matrix_world = body.matrix_world if o.data is mesh else Matrix.Identity(4)
+            scene.collection.objects.link(o)
+        shown.append(objs)
+    for o in (body, stumps, column, dome_rock):
+        o.hide_render = True
+    scene.render.engine = 'BLENDER_WORKBENCH'
+    shading = scene.display.shading
+    shading.light, shading.color_type, shading.show_cavity, shading.show_shadows = 'STUDIO', 'SINGLE', True, True
+    shading.single_color = (.62, .6, .58)
+    scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 640, 360, 100
+    cam = bpy.data.objects.new('clay-eye', bpy.data.cameras.new('clay-eye'))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    cam.data.lens = 32
+    scene.world = scene.world or bpy.data.worlds.new('clay')
+    scene.world.color = (.35, .37, .42)
+    shading.background_type = 'WORLD'
+    os.makedirs(folder, exist_ok=True)
+    for i, objs in enumerate(shown):
+        for j, other in enumerate(shown):
+            for o in other:
+                o.hide_render = i != j
+        for side, at, to in (('right', (.95, -.65, 1.02), (0, 0, .64)), ('left', (.95, .65, 1.02), (0, 0, .64)), ('arm', (.7, 1.1, .7), (0, .3, .42))):
+            cam.location = Vector(at)
+            cam.rotation_euler = (Vector(to) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+            scene.render.filepath = os.path.join(folder, f'border{i + 1}-{side}.png')
+            bpy.ops.render.render(write_still=True)
+    # Nothing of the stills goes into the file.
+    for objs in shown:
+        for o in objs:
+            bpy.data.meshes.remove(o.data)
+    bpy.data.objects.remove(cam)
+    for o in (body, stumps, column, dome_rock):
+        o.hide_render = False
+    print('CLAY', folder)
+
+
 def bake_and_write():
     order = []
 
@@ -660,6 +1344,10 @@ def bake_and_write():
                     pose[b.name].location = basis.translation
                     pose[b.name].keyframe_insert('location', frame=f)
         action.use_fake_user = True
+    if os.environ.get('WATCHER_OUTLINE'):
+        outline(os.environ['WATCHER_OUTLINE'])
+    if os.environ.get('WATCHER_CLAY'):
+        clay(os.environ['WATCHER_CLAY'])
     rig.animation_data.action = None
     for pb in pose:
         pb.rotation_quaternion, pb.location = Quaternion(), Vector()
@@ -685,7 +1373,8 @@ def bake_and_write():
             for c in keep:
                 c['sampler'] = used.index(c['sampler'])
             animation['channels'] = keep
-        gltf['scenes'][0]['extras'] = {'watcher': {'tall': TALL, 'blows': TABLE}}
+        gltf['scenes'][0]['extras'] = {'watcher': {'tall': TALL, 'blows': TABLE, 'pieces': {'names': PIECES, 'bones': {k: M + b for k, b in PIECE_BONES.items()}, 'breaks': BREAKS,
+            'cuts': {k: [*plane_of(k)[0], plane_of(k)[1]] if k in PLANES else [0, 0, 0, -1] for k in PIECES}, 'wave': CUT_WAVE}}}
         text = json.dumps(gltf, separators=(',', ':')).encode()
         text += b' ' * (-len(text) % 4)
         tail = data[20 + size:]
@@ -695,6 +1384,10 @@ def bake_and_write():
     finish(OUT)
     for step, *more in (['weld'], ['resample', '--tolerance', '0.0006'], ['prune', '--keep-attributes', 'true', '--keep-leaves', 'true']):
         subprocess.run(f'npx --yes @gltf-transform/cli@4 {step} "{OUT}" "{OUT}" ' + ' '.join(more), shell=True, check=True)
+    # Packed as the vigil packs its models: thinner clips, Meshopt high, its few moves and scales kept lossless.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from finish_glb import finish_glb
+    finish_glb(OUT, animated=True, preserve_linear=True)
     print('WROTE', OUT)
 
 

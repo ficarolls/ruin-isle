@@ -393,11 +393,11 @@ void main() {
 // ---------------------------------------------------------------- debris: one pool of chunks
 
 const DEBRIS = 256;
-function makeDebris(material) {
-  const geometry = new THREE.DodecahedronGeometry(.5, 0);
-  const mesh = new THREE.InstancedMesh(geometry, material, DEBRIS);
+/** A pool of chunks that fly, fall, bounce and lie (or fade at `life`): the toys' and the Watcher's broken stone. */
+export function makeDebris(material, size = DEBRIS, geometry = new THREE.DodecahedronGeometry(.5, 0)) {
+  const mesh = new THREE.InstancedMesh(geometry, material, size);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DEBRIS * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.castShadow = true;
@@ -406,12 +406,14 @@ function makeDebris(material) {
   return {
     mesh,
     add(x, y, z, o) {
-      if (all.length >= DEBRIS) all.shift();
-      all.push({ x, y, z, vx: 0, vy: 0, vz: 0, rx: rand(6), ry: rand(6), rz: rand(6), sx: rand(-8, 8), sy: rand(-8, 8), size: [.12, .12, .12], life: 2.4, t: 0, color: WOOD, floor: y - 5, ...o });
+      if (all.length >= size) all.shift();
+      const p = { x, y, z, vx: 0, vy: 0, vz: 0, rx: rand(6), ry: rand(6), rz: rand(6), sx: rand(-8, 8), sy: rand(-8, 8), size: [.12, .12, .12], life: 2.4, t: 0, color: WOOD, floor: y - 5, ...o };
+      all.push(p);
+      return p;
     },
     reset() { all.length = 0; mesh.count = 0; },
     update(dt, ground) {
-      let i = 0;
+      let i = 0, moved = all.length !== mesh.count;
       for (const p of all) {
         p.t += dt;
         if (p.t >= p.life) continue;
@@ -425,6 +427,12 @@ function makeDebris(material) {
         }
         p.rx += p.sx * dt; p.rz += p.sy * dt;
         const fade = Math.min(1, (p.life - p.t) * 2.5);
+        // A chunk that lies still and does not fade needs no new upload (the Watcher's stones lie for minutes).
+        const still = p.vy === 0 && Math.abs(p.vx) + Math.abs(p.vz) + Math.abs(p.sx) + Math.abs(p.sy) < .02 && fade >= 1;
+        if (still && p.rested && p.slot === i) { i++; continue; }
+        p.rested = still;
+        p.slot = i;
+        moved = true;
         q.setFromEuler(e.set(p.rx, p.ry, p.rz));
         m.compose(v.set(p.x, p.y, p.z), q, s.set(p.size[0] * fade, p.size[1] * fade, p.size[2] * fade));
         mesh.setMatrixAt(i, m);
@@ -433,7 +441,7 @@ function makeDebris(material) {
       }
       all.length = i;
       mesh.count = i;
-      if (i) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
+      if (i && moved) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
     }
   };
 }
