@@ -2481,3 +2481,21 @@ test('the downed eye eases back and up without a jump in its speed, half the way
     assert.ok(travel[1] < travel[0] * .65, `${w}x${h}: reduced motion travels ${travel[1].toFixed(2)} m against ${travel[0].toFixed(2)} m`);
   }
 });
+
+test('out of a short stuck smash he straightens over half a second, never in a snap', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  const head = () => view.bones.Head.getWorldPosition(new THREE.Vector3()).y;
+  const plan = [['tell', 75], ['strike', 2], ['stuck', 55], ['move', 40]];
+  let last = null, worst = 0;
+  for (const [state, ticks] of plan) for (let t = 0; t < ticks; t++) {
+    Object.assign(enemy, { move: 'smash', state, stateTick: t, stateTicks: ticks, cast: 9, castPhase: { shed: false, armLost: false },
+      from: { x: 0, z: 0 }, to: { x: 0, z: .2 }, x: 0, z: .2, fx: 0, fz: 1, avoidUntil: Infinity });
+    if (state === 'move') delete enemy.gait;
+    view.update(enemy, 1 / 60, t, run);
+    const y = head();
+    // From the last heave of the stuck time into his stance: the blow itself may be fast.
+    if (last !== null && (state === 'move' || state === 'stuck' && t >= 45)) worst = Math.max(worst, Math.abs(y - last));
+    last = y;
+  }
+  assert.ok(worst < .35, `the head moved ${worst.toFixed(2)} m in one tick`);
+});

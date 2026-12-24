@@ -652,6 +652,9 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     q.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, from.yaw - to.yaw));
   }
   /** Ease from the last picture into a new clip or state over a fifth of a second. */
+  // Out of a pose far from his stance (the smash's dive, however short its stuck time) he straightens over half a second.
+  const SLOW_OUT = /^act:(Smash|Stagger|KneeCrash|DownedBreath)/, SLOW_BLEND = .5;
+  let blendLength = BLEND;
   function blendInto(key, real) {
     const now = { z: model.position.z, yaw: model.rotation.y };
     if (key !== blendKey) {
@@ -659,13 +662,14 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         joints.forEach((_, i) => { blendFrom[i][0].copy(finalPose[i][0]); blendFrom[i][1].copy(finalPose[i][1]); });
         rebase(blendFrom, lastModel, now);
         blendAge = 0;
+        blendLength = SLOW_OUT.test(blendKey) && !key.startsWith('act:') ? SLOW_BLEND : BLEND;
       }
       blendKey = key;
     }
     Object.assign(lastModel, now);
-    if (blendAge >= BLEND) return;
-    blendAge = Math.min(BLEND, blendAge + real);
-    const k = smoothstep(0, BLEND, blendAge), target = save();
+    if (blendAge >= blendLength) return;
+    blendAge = Math.min(blendLength, blendAge + real);
+    const k = smoothstep(0, blendLength, blendAge), target = save();
     pose(blendFrom, target, k);
   }
   /** Planted feet keep their world point and turn; a lifted foot follows its clip again over a few frames. */
@@ -1481,7 +1485,7 @@ void main() {
     }
   }
   function reset() {
-    previous = null; capeReady = false; blendKey = null; blendAge = BLEND; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
+    previous = null; capeReady = false; blendKey = null; blendAge = blendLength = BLEND; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
     shedAt = -Infinity; faceLaid = null;
     if (calmFace) calmFace.visible = faceShade.visible = false;
     pendingHit = pendingPart = struckBone = flinch = null; uniforms.uStrikeAt.value.w = 0; uniforms.uStruckPiece.value = -1;
