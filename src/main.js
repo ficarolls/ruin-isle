@@ -1,4 +1,5 @@
 import { createInput } from './input.js';
+import { talk as flickTalk } from './view/flick.js';
 import { createCamera } from './camera.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
@@ -244,7 +245,8 @@ function help() {
   const onIsle = isIsle(run?.level);
   screens.showDevice(device, onIsle);
   // The isle's own lessons first, then the old ones (the roll again after two blows in a row) in the isle's words.
-  screens.hint(placeFilm ? (onIsle ? 'skip' : null) : onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }));
+  // The first meeting's film is short: its skip stays (held power) without a hint over the picture.
+  screens.hint(placeFilm ? (onIsle && placeFilm !== 'spark' ? 'skip' : null) : onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }));
   if (device === 'pad') padInput = true;
   // A pad press does not unlock audio everywhere: say what does.
   screens.soundHint(padInput && sound.state === 'waiting');
@@ -709,7 +711,7 @@ function happen(events) {
       // A memory keeps its bars but not the film's stillness: it is played, so the controls and its lesson stay.
       case 'scene':
         if (e.name === 'memory') break;
-        placeFilm = !!e.on; document.body.classList.toggle('scene', placeFilm); document.body.classList.toggle('film', placeFilm);
+        placeFilm = e.on ? e.name ?? true : false; document.body.classList.toggle('scene', !!placeFilm); document.body.classList.toggle('film', !!placeFilm);
         // The first meeting's eye cuts with reduced motion: a short dissolve from dark instead of the travel.
         if (e.name === 'spark' && motion.matches) { ui.world.classList.remove('dip'); void ui.world.offsetWidth; ui.world.classList.add('dip'); }
         break;
@@ -998,6 +1000,9 @@ export function advance(ms, draw = true) {
   // In Flick's silence after the isle's memory 3 no face is shown either.
   const line = speaking ? captions.advance(real) : null;
   screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line);
+  // Flick in his lantern speaks with his line's mood (view/flick.js).
+  flickTalk.speaking = line?.who === 'flick';
+  flickTalk.mood = line?.who === 'flick' ? line.mood ?? 'idle' : 'idle';
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.

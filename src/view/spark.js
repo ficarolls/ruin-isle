@@ -4,32 +4,32 @@
 // It is drawn over his body: the lantern hangs at his hip under his hand, and the light going into it must be seen.
 // The path is a function of the film's time, so a slow device or a skip never changes what is seen.
 import * as THREE from 'three';
+import { SHORE } from '../levels/isle/meadow/script.js';
 
-/** The film's beats in seconds, from the rules (levels/isle/meadow/script.js SHORE): depart, arc, flare, end. */
-export const SPARK = { depart: 55 / 60, arc: 95 / 60, flare: 2, end: (120 + 42) / 60 };
-const TRAIL = 14, STEP = .009, FLARE = .9;
+/** The film's beats in seconds, from the rules (levels/isle/meadow/script.js SHORE). */
+export const SPARK = Object.fromEntries(['depart', 'open', 'see', 'shrink', 'arc'].map(k => [k, SHORE[k] / 60]));
+SPARK.flare = SHORE.leap / 60;
+SPARK.end = (SHORE.leap + SHORE.hold) / 60;
+const TRAIL = 14, STEP = .009, FLARE = .9, RISE = .22;
 const ease = t => t * t * (3 - 2 * t);
 const clamp01 = t => Math.min(1, Math.max(0, t));
+/** How big Flick is in the air (0..1): he opens out of the spark, and folds back into it before the dive. */
+export const flickOpen = t => t < SPARK.open || t >= SPARK.arc ? 0 : Math.min(ease(clamp01((t - SPARK.open) / .2)), ease(clamp01((SPARK.arc - t) / (SPARK.arc - SPARK.shrink))));
 
 /**
- * Where the spark is at film time `t` (seconds), from the break to the hanging point to the lantern; null before it
- * leaves and after the flare. `out` receives it. from, hang, to: world points.
+ * Where the spark is at film time `t` (seconds): trembling at the break, up to the hanging point beside his face,
+ * there while Flick is out of it, then in an arc down into the lantern; null after the flare. `out` receives it.
  */
 export function sparkAt(t, from, hang, to, out, wobble = 1) {
   const { depart, arc, flare } = SPARK;
-  if (t < depart || t >= flare) return null;
-  if (t < depart + .22) return out.copy(from).lerp(hang, 1 - (1 - (t - depart) / .22) ** 3);
-  if (t < arc) {
-    // It hangs and breathes; twice it leans a little to one side and back, as a head tilts to look.
-    const k = t - depart - .22;
-    out.copy(hang);
-    out.y += Math.sin(k * 7.5) * .012 * wobble;
-    const lean = Math.sin(Math.min(1, k / (arc - depart - .22)) * Math.PI * 2) * .025 * wobble;
-    return out.set(out.x + lean * .7, out.y, out.z + lean * .7);
-  }
+  if (t >= flare) return null;
+  // The glow at the break swells and trembles before it leaves.
+  if (t < depart) return out.set(from.x + Math.sin(t * 61) * .004 * wobble, from.y + Math.sin(t * 47) * .004 * wobble, from.z + Math.cos(t * 53) * .004 * wobble);
+  if (t < depart + RISE) return out.copy(from).lerp(hang, 1 - (1 - (t - depart) / RISE) ** 3);
+  if (t < arc) return out.copy(hang);
   // The arc: up a little and over, then down into the lantern.
   const k = ease(clamp01((t - arc) / (flare - arc))), a = (1 - k) * (1 - k), b = 2 * k * (1 - k), c = k * k;
-  const mx = (hang.x + to.x) / 2, my = Math.max(hang.y, to.y) + .22, mz = (hang.z + to.z) / 2;
+  const mx = (hang.x + to.x) / 2, my = Math.max(hang.y, to.y) + .18, mz = (hang.z + to.z) / 2;
   return out.set(a * hang.x + b * mx + c * to.x, a * hang.y + b * my + c * to.y, a * hang.z + b * mz + c * to.z);
 }
 
@@ -94,14 +94,16 @@ void main() {
         return;
       }
       const head = sparkAt(t, from, hang, to, p, calm ? 0 : 1);
-      mesh.visible = !!head;
-      if (!head) return;
-      const flying = t < SPARK.depart + .22 || t >= SPARK.arc;
+      // Hidden while Flick himself stands out of it in the air.
+      const open = flickOpen(t);
+      mesh.visible = !!head && open < .95;
+      if (!mesh.visible) return;
+      const flying = t >= SPARK.depart && t < SPARK.depart + RISE || t >= SPARK.arc;
       uniforms.uTrail.value = flying && !calm ? 1 : 0;
-      uniforms.uShow.value = 1;
+      uniforms.uShow.value = t < SPARK.depart ? .35 + .65 * ease(clamp01(t / SPARK.depart)) : 1;
       uniforms.uTime.value = time;
-      // Bigger for a breath as it comes out, as if it opened its eyes.
-      uniforms.uSize.value = 1 + .5 * Math.exp(-Math.max(0, t - SPARK.depart - .22) * 6) * (t > SPARK.depart + .22 ? 1 : 0);
+      // At the break it swells from a glint to a bright drop before it leaves; out of the air it grows as he opens.
+      uniforms.uSize.value = t < SPARK.depart ? .35 + 1.15 * ease(clamp01(t / SPARK.depart)) : (1 - open) * 1.1 + open * 2.2;
       for (let i = 0; i < points.length; i++) {
         const back = sparkAt(Math.max(SPARK.depart, t - i * STEP), from, hang, to, points[i], calm ? 0 : 1) ?? points[i].copy(head);
         parent.worldToLocal(back);

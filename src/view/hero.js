@@ -9,7 +9,8 @@ import { TAVI_BLADES, bladeLight, blowPhase, capeOn, glowOf, taviLook, weaponOf,
 import { burning, taviOn } from '../arsenal.js';
 import { makeKit } from './kit.js';
 import { makeShard } from './shard.js';
-import { SPARK, makeSpark } from './spark.js';
+import { SPARK, flickOpen, makeSpark } from './spark.js';
+import { SIZES, talk } from './flick.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { makeTrails } from './trails.js';
@@ -384,12 +385,25 @@ function gripIn(bones, hand) {
 }
 
 /** Turn a bone about an axis given in the hero's own frame (+Z ahead, +X to his left). */
+/** The lantern's door in the leap's film: it opens as Flick sees the lantern, and shuts behind him on the flare. */
+function doorOf(t) {
+  if (t === null) return 0;
+  const e = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+  return t < SPARK.flare + .12 ? e((t - SPARK.see - .1) / .25) : 1 - e((t - SPARK.flare - .12) / .28);
+}
+/** The shard lifted before his face from the tremble until the spark dives (the hand turns the blade up and out). */
+function filmLift(scene) {
+  const t = scene?.spark?.t;
+  if (t === undefined || t >= SPARK.arc) return 0;
+  const e = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+  return e(t / .5) * (1 - e((t - SPARK.shrink) / (SPARK.arc - SPARK.shrink)));
+}
 /** The glow at the shard's break in the film's first beat: it trembles and brightens until the spark leaves. */
 function sparkGlint(scene, time) {
   const t = scene?.spark?.t;
   if (t === undefined || t >= SPARK.depart) return 0;
   const k = Math.min(1, t / SPARK.depart);
-  return k * k * (scene.spark.calm ? 1 : .75 + .25 * Math.sin(time * 41));
+  return k * k * 2.2 * (scene.spark.calm ? 1 : .75 + .25 * Math.sin(time * 41));
 }
 
 function turnIn(bone, frame, axis, angle) {
@@ -548,7 +562,7 @@ function forge(weapon, material) {
  * table of his blows and his weapons). blade: the kit's blade the apprentice holds. effects: for the embers and flashes
  * of the Keeper's weapons.
  */
-export async function makeHero(gltf, blade, ground, breathe, effects) {
+export async function makeHero(gltf, blade, ground, breathe, effects, files = {}) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
   const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, forged = { value: 0 }, night = { value: 0 }, armCracks = { value: 0 };
@@ -685,7 +699,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   }
 
   // Tavi on the isle: what he wins back hangs on him (kit.js), his sword grows with the fires, a gold spiral round it.
-  const kit = keeper ? null : makeKit({ group, bones, hand, fade, height });
+  const kit = keeper ? null : makeKit({ group, bones, hand, fade, height, files });
   const swordScale = sword.scale.clone();
   // The blade's own length in metres at its kit size, from the grip: Tavi's swords are scaled to theirs from it.
   sword.geometry.computeBoundingBox();
@@ -719,27 +733,55 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   const sparkFrom = new THREE.Vector3(), sparkHang = new THREE.Vector3(), sparkTo = new THREE.Vector3(), sparkHead = new THREE.Vector3();
   let gazeDown = 0, gazeSide = 0;
   /** The film's spark, the eyes that follow it and the warm light on him as the lantern takes it. */
+  // Flick in the air for the leap's film: a holder in the hero's group, so he can stand beside Tavi's face.
+  const flickAir = new THREE.Group(), sparkLight = new THREE.Vector4();
+  flickAir.name = 'Flick in the air';
+  group.add(flickAir);
   function meeting(run, scene, real) {
     const t = scene?.spark && taviOn(run) ? scene.spark.t : null;
-    if (t === null) { sparkFlight.hide(); gazeDown = gazeSide = 0; return; }
+    sparkLight.w = 0;
+    if (t === null) {
+      sparkFlight.hide(); gazeDown = gazeSide = 0;
+      if (kit.flick?.parent === flickAir) kit.reseat();
+      return;
+    }
     const calm = !!scene.spark.calm;
     group.updateMatrixWorld(true);
     hand.localToWorld(sparkFrom.set(0, shardMetres / handUnit, 0));
     neck.getWorldPosition(sparkHead);
-    v2.set(0, 0, 1).applyQuaternion(group.quaternion);
-    // It hangs a forearm before his face, a little below his eyes.
-    sparkHang.copy(sparkHead).addScaledVector(v2, .34).lerp(sparkFrom, .35);
-    sparkHang.y = sparkHead.y - .04;
-    kit.lantern.localToWorld(sparkTo.set(0, -.1, 0));
+    sparkHead.y += .07;                                  // his eyes, a little above the head bone
+    const fwd = v2.set(0, 0, 1).applyQuaternion(group.quaternion), rx = -fwd.z, rz = fwd.x;
+    // It hangs in free air beside his face at eye height, half a metre out on his right (the break's side and the
+    // low sun's: the film turns him so), a little ahead: the two can look at each other.
+    sparkHang.set(sparkHead.x + rx * .5 + fwd.x * .14, sparkHead.y, sparkHead.z + rz * .5 + fwd.z * .14);
+    kit.lantern.localToWorld(sparkTo.set(0, -.13, 0));
     sparkFlight.update(t, sparkFrom, sparkHang, sparkTo, shared.uTime.value, calm);
-    // He looks down at the trembling break, up at the spark as it hangs, down after it into the lantern (his right hip).
-    const down = t < SPARK.depart ? .45 : t < SPARK.arc ? -.05 : t < SPARK.flare + .4 ? .55 : .2;
-    const side = t < SPARK.depart ? -.3 : t < SPARK.arc ? 0 : -.4;
-    gazeDown = ease(gazeDown, down, 9, real);
-    gazeSide = ease(gazeSide, side, 9, real);
+    // Flick himself, out of the spark: 19 cm tall in the air, looking at Tavi; one tilt of his head; then at the empty
+    // lantern; he folds back into the spark before the dive.
+    const open = flickOpen(t), fl = kit.flick;
+    if (fl && open > .001) {
+      if (fl.parent !== flickAir) flickAir.add(fl);
+      fl.visible = true;
+      fl.position.copy(flickAir.worldToLocal(v1.copy(sparkHang)));
+      fl.position.y += Math.sin(t * 5.2) * .012 * (calm ? 0 : 1);
+      fl.scale.setScalar(open * .19 / SIZES.flick / group.getWorldScale(v1).x);
+      fl.rotation.set(0, 0, 0);
+      fl.lookAt(t < SPARK.see ? sparkHead : sparkTo);
+      const k = (t - SPARK.open - .3) / .5;
+      if (k > 0 && k < 1 && !calm) fl.rotateZ(Math.sin(k * Math.PI) * .38);
+    } else if (fl?.parent === flickAir) kit.reseat();
+    // He looks down at the swelling break, then at Flick beside him, then down after the spark into the lantern.
+    const down = t < SPARK.depart ? .3 : t < SPARK.see ? -.06 : t < SPARK.flare + .4 ? .5 : .2;
+    const side = t < SPARK.depart ? -.15 : t < SPARK.see ? -.7 : -.35;
+    gazeDown = ease(gazeDown, down, calm ? 60 : 8, real);
+    gazeSide = ease(gazeSide, side, calm ? 60 : 8, real);
     if (!neckTurned) { neckSaved.copy(neck.quaternion); neckTurned = true; }
     turnIn(neck, inner, v2.set(1, 0, 0), gazeDown);
     turnIn(neck, inner, v2.set(0, 1, 0), gazeSide);
+    // Warm light on his face from Flick beside him, then from the lantern's flare: the one fire light the hero moves.
+    if (open > .05) sparkLight.set(sparkHang.x, sparkHang.y, sparkHang.z, .32 * open);
+    else if (t >= SPARK.flare) sparkLight.set(sparkTo.x, sparkTo.y + .15, sparkTo.z, .8 * Math.exp(-(t - SPARK.flare) * 2.2));
+    else if (t >= SPARK.arc) sparkLight.set(sparkHang.x, sparkHang.y, sparkHang.z, .12);
   }
   let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0, emberness = 0;
 
@@ -1170,7 +1212,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         kitHalo = ease(kitHalo, still ? 1 : 0, still ? 2.5 : 8, real);
         // The film of the first meeting (the stage's pose gives its time): the lantern flares as the spark goes in.
         const filmT = scene?.spark ? scene.spark.t : null;
-        kit.update(look, kitCall, kitHalo, wing > .3, filmT !== null && filmT >= SPARK.flare ? Math.exp(-(filmT - SPARK.flare) * 2.6) : 0);
+        kit.update(look, kitCall, kitHalo, wing > .3, filmT !== null && filmT >= SPARK.flare ? Math.exp(-(filmT - SPARK.flare) * 2.6) : 0, {
+          dt: real, home: look.lantern > 0 || filmT !== null && flickOpen(filmT) > 0, door: doorOf(filmT),
+          speaking: talk.speaking, mood: talk.mood, posed: filmT !== null && filmT < SPARK.flare ? 'Idle' : null });
         armCracks.value = look.cracks;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
         const sheathed = wing > .3;
@@ -1284,7 +1328,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         } else hand.quaternion.copy(gripTurn);
         // A scene's lifted blade (the shore's shard): forward and out from the right shoulder, standing up before his
         // face but clear of it; while its light stands he looks up at it.
-        const lift = dressed?.raise ?? 0;
+        const lift = Math.max(dressed?.raise ?? 0, filmLift(scene));
         if (lift > .001) {
           palm.getWorldQuaternion(q1).invert();
           carryTurn.setFromUnitVectors(up, v1.copy(liftWay).applyQuaternion(group.quaternion));
@@ -1366,6 +1410,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         glint.size = .09 + .05 * breath;
         if (effects && dt > 0) effects.bits.add('star', pose.light.x, pose.light.y, pose.light.z, glint);
       } else uFire.w = 0;
+      if (sparkLight.w > 0) uFire.copy(sparkLight);
       if (keeper && h.state === 'strike' && h.move?.name === 'dawn' && h.strikePhase !== 'recovery') {
         // The Dawn gathers between his raised hands: its light warms everything round him.
         const k = Math.min(1, (h.stateTick + mix) / h.move.times[0]);

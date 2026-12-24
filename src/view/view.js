@@ -267,7 +267,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
-      nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects);
+      // Tavi's lantern and Flick come with the places that load them (the isle), not with the prologue's first screen.
+      nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects, { lantern: files.lantern, flick: files.flick });
       nextBodies = { main: nextHero };
       for (const file of bodyFiles(name)) {
         nextBodies[file] = await makeHero(files[file], parts.h_blade, nextStage.ground, breathe, effects);

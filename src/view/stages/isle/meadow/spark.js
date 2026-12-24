@@ -23,16 +23,16 @@ export function sparkTime(run, mix = 0) {
   return null;
 }
 /**
- * Which way he faces in the film (picture only, the rules keep his own): across the low sun, so it lights the side of
- * his face and the eye in front of him never has it at its back; of the two ways across, the nearer to his own.
+ * Which way he faces in the film (picture only, the rules keep his own): across the low sun with the sun on his right,
+ * the break's side, so it lights that side of his face and Flick beside it, and the eye in front never has it behind.
  */
-export function filmFacing(h) {
-  const a = { x: -SUN.z, z: SUN.x }, b = { x: SUN.z, z: -SUN.x };
-  return a.x * h.fx + a.z * h.fz >= b.x * h.fx + b.z * h.fz ? a : b;
+export function filmFacing() {
+  // His right (-fz, fx) toward the sun: Flick hangs on that side, lit, against the sea under it.
+  return { x: SUN.z, z: -SUN.x };
 }
 /** His body's yaw in the film: from his own to the film's in the eye's .4 s, and back as the eye goes back. */
 export function filmYaw(run, t) {
-  const h = run.hero, f = filmFacing(h), own = Math.atan2(h.fx, h.fz), film = Math.atan2(f.x, f.z);
+  const h = run.hero, f = filmFacing(), own = Math.atan2(h.fx, h.fz), film = Math.atan2(f.x, f.z);
   const long = (SHORE.leap + SHORE.hold) / 60, k = ease(Math.min(1, t / IN, Math.max(0, (long - t) / OUT)));
   let d = film - own;
   d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -54,14 +54,15 @@ function clear(x, y, z, ax, ay, az) {
 
 /** The best free eye round the hero for the film, or null: chosen once when the film begins and kept to its end. */
 function pick(h, tall) {
-  const y = h.y ?? 0, ay = y + 1.0, back = tall ? 4.0 : 3.3, f = filmFacing(h);
+  // From the belt up, his head near the upper third, Flick in the air on his right: a little to that side.
+  const y = h.y ?? 0, ay = y + 1.3, back = tall ? 2.75 : 2.15, f = filmFacing(h), out = tall ? .3 : .18;
   // From his front (as the film turns him), then further round, the nearest free side first.
   for (const side of SIDES) {
     const a = side * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
     // His right is (-fz, fx) in the rules' frame: turning toward it from his front.
     const dx = f.x * c - f.z * s, dz = f.z * c + f.x * s;
-    const x = h.x + dx * back, z = h.z + dz * back, ey = y + 1.12;
-    if (clear(x, ey, z, h.x, ay, h.z)) return { x, y: ey, z, ax: h.x - f.z * .06, ay, az: h.z + f.x * .06 };
+    const x = h.x + dx * back - f.z * out, z = h.z + dz * back + f.x * out, ey = y + 1.42;
+    if (clear(x, ey, z, h.x, ay, h.z)) return { x, y: ey, z, ax: h.x - f.z * out, ay, az: h.z + f.x * out };
   }
   return null;
 }
@@ -92,7 +93,7 @@ export function sparkToRig(run, rig, calm) {
     from.aim.copy(c).addScaledVector(fwd, Math.max(1, from.far));
   }
   if (!chosen) return;                                         // no free side: the camera stays, the light plays
-  const long = (SHORE.leap + SHORE.hold) / 60, lens = rig.camera.aspect < 1 ? 50 : 34;
+  const long = (SHORE.leap + SHORE.hold) / 60, lens = rig.camera.aspect < 1 ? 50 : 36;
   const k = calm ? 1 : ease(Math.min(1, t / IN, Math.max(0, (long - t) / OUT)));
   const to = around(chosen.x, chosen.y, chosen.z, h.x, cy, h.z);
   let d = to.yaw - from.yaw;
