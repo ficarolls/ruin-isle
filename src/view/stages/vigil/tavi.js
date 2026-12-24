@@ -129,12 +129,30 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
   // The lantern in his fist is under the cloak too.
   const lanternBall = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: .1 };
   // So is the broken blade in his hand, hilt and pommel.
-  const blade = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: .05 }, bladeBox = new THREE.Box3();
+  const blade = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: .075 }, bladeBox = new THREE.Box3();
+  // For the lab's check that nothing comes through the cloak's back: the points that must stay under it, and his way.
+  const facing = new THREE.Vector3(0, 0, 1);
+  const underPoints = () => {
+    const out = [];
+    for (const side of ['Left', 'Right']) {
+      const arm = hero.bones[`mixamorig${side}Arm`], fore = hero.bones[`mixamorig${side}ForeArm`], hand = hero.bones[`mixamorig${side}Hand`];
+      if (!arm || !fore || !hand) continue;
+      const a = arm.getWorldPosition(new THREE.Vector3()), b = fore.getWorldPosition(new THREE.Vector3()), c = hand.getWorldPosition(new THREE.Vector3());
+      for (const k of [.5, 1]) out.push({ name: `${side} upper arm ${k}`, at: a.clone().lerp(b, k) });
+      for (const k of [.33, .66, 1]) out.push({ name: `${side} forearm ${k}`, at: b.clone().lerp(c, k) });
+    }
+    if (blade.a.lengthSq()) out.push({ name: 'hilt end', at: blade.a.clone() }, { name: 'blade end', at: blade.b.clone() });
+    out.push({ name: 'lantern', at: lantern.position.clone() });
+    return out;
+  };
+  // Falling, the cloth is blown up past him: it has no back then, and the check rests.
+  (globalThis.__clothChecks ??= {}).vigil = { mesh: cloth.mesh, points: underPoints, facing, get on() { return !(tavi.blow > .02); } };
   const capsulesNow = () => {
     const c = under.update();
     lanternBall.a.copy(lantern.position); lanternBall.b.copy(lantern.position).y -= .12;
     const out = [...c, lanternBall], sword = hero.sword;
     if (sword?.visible && sword.geometry) {
+      sword.updateWorldMatrix(true, false);              // this frame's hand, not the last picture's
       if (!sword.geometry.boundingBox) sword.geometry.computeBoundingBox();
       bladeBox.copy(sword.geometry.boundingBox);
       const size = bladeBox.getSize(new THREE.Vector3()), mid = bladeBox.getCenter(new THREE.Vector3());
@@ -201,7 +219,9 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       // The shard in his hand lights the two faces a little, warm, from below (skin only: light.js uShard).
       if (p.shard && hero.sword?.visible) {
         const at = hero.sword.getWorldPosition(new THREE.Vector3());
-        kit.shared.uShard.value.set(at.x, at.y, at.z, .55 + .08 * Math.sin(frame.time * 5.3));
+        // Stronger from "The blade is broken" on: the Keeper's face is lit by it, not lost in the dark.
+        const strength = run.stepName === 'fall' && run.stepTick >= SACRIFICE.lines[2][0] ? .85 : .55;
+        kit.shared.uShard.value.set(at.x, at.y, at.z, strength + .08 * Math.sin(frame.time * 5.3));
       } else kit.shared.uShard.value.w = 0;
       if (hand) { hand.getWorldPosition(fist); lantern.position.set(fist.x, fist.y - .2, fist.z); lantern.rotation.y = Math.atan2(p.fx, p.fz); }
       // The lantern lights him and the stone round him; it goes down with him into the clouds.
@@ -222,7 +242,11 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
         if (cloth.mesh.visible) {
           // Falling: the cloth sits at his chest as he lies back in the air, and blows up past him.
           const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push, SACRIFICE.push + 20, st) : 0;
-          Object.assign(tavi, { x: p.x, y: p.y, z: p.z, fx: p.fx, fz: p.fz, blow: falling, time: frame.time,
+          facing.set(p.fx, 0, p.fz).normalize();
+          // The collar goes where his neck is in this picture: a step back takes the cloak with him, never through him.
+          const neck = hero.bones.mixamorigNeck?.getWorldPosition(new THREE.Vector3());
+          const cx = neck && !falling ? neck.x : p.x, cz = neck && !falling ? neck.z : p.z;
+          Object.assign(tavi, { x: cx, y: p.y, z: cz, fx: p.fx, fz: p.fz, blow: falling, time: frame.time,
             shoulder: 1.21 - .5 * falling + .75 * (1 - k), long: .55 + .45 * k });
           // The cloth moves only when time does: a still callback costs nothing. Falling, the air blows it up past him.
           const key = st + frame.time;

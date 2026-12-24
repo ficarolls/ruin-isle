@@ -108,6 +108,21 @@ void main() {
   // The worn cloth hangs from the shape found here and stays out of him (src/view/cloth.js).
   const at = new Float32Array(rest.length), drape = makeDrape(geometry, rest, top, low);
   let capsules = null, bonesNow = null, clothAt = -1;
+  // For the lab's check that nothing comes through the cloak's back: his arms and hands, and his way.
+  const facing = new THREE.Vector3(0, 0, 1);
+  let wornNow = 0;
+  (globalThis.__clothChecks ??= {}).shore = { mesh: cloak, facing, get on() { return wornNow > .999; }, points() {
+    const out = [];
+    if (!bonesNow) return out;
+    for (const side of ['Left', 'Right']) {
+      const [arm, fore, hand] = ['Arm', 'ForeArm', 'Hand'].map(n => bonesNow[`mixamorig${side}${n}`]);
+      if (!arm || !fore || !hand) continue;
+      const a = arm.getWorldPosition(new THREE.Vector3()), b = fore.getWorldPosition(new THREE.Vector3()), c = hand.getWorldPosition(new THREE.Vector3());
+      for (const k of [.5, 1]) out.push({ name: `${side} upper arm ${k}`, at: a.clone().lerp(b, k) });
+      for (const k of [.33, .66, 1]) out.push({ name: `${side} forearm ${k}`, at: b.clone().lerp(c, k) });
+    }
+    return out;
+  } };
   const lc = Math.cos(CLOAK.turn), ls = Math.sin(CLOAK.turn), restTo = new THREE.Vector3();
   let posedAt = -1, posedTime = -1, posedTurn = 0;
 
@@ -141,6 +156,7 @@ void main() {
       }
       at[k * 3] = x; at[k * 3 + 1] = y; at[k * 3 + 2] = z;
     }
+    wornNow = wear;
     // Worn (or going on), the cloth hangs and keeps out of him; lying or in his fist it is the shape itself.
     if (wear > 0 && bonesNow) {
       capsules ??= bodyCapsules(bonesNow, .8);
@@ -194,6 +210,7 @@ void main() {
      */
     frame(t, time, run, rig, calm, bones = null) {
       if (bones !== bonesNow) { bonesNow = bones; capsules = null; }
+      facing.set(run.hero.fx, 0, run.hero.fz).normalize();
       const h = run.hero, s = rig.shot, tall = rig.camera.aspect < 1;
       // Reduced motion: every beat its own still picture: up, the light, the glow, the cloak, (the sword), the far eye.
       const k = calm ? (t < B.up ? 0 : t < B.shard ? B.stood : t < B.shard + 1.6 ? B.shard + .6 : t < B.take ? B.shard + 2.6 : t < B.wear ? B.take

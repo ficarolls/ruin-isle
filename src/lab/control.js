@@ -158,6 +158,25 @@ export function createLab(game) {
       game.advance(0);
       return Object.fromEntries(Object.entries(weights));
     },
+    // Does anything come through a cloak's back? For each cloak shown, the points that must stay under it (arms, hilt,
+    // lantern) that lie behind it: a ray straight back from the point misses the cloth, one straight ahead hits it.
+    clothCheck() {
+      const faults = [];
+      for (const [place, c] of Object.entries(globalThis.__clothChecks ?? {})) {
+        if (!c.mesh.visible || c.on === false) continue;          // a cloak not worn yet (lying, in a fist) is not checked
+        c.mesh.geometry.computeBoundingSphere();
+        c.mesh.geometry.computeBoundingBox();
+        c.mesh.updateWorldMatrix(true, false);
+        const ray = new THREE.Raycaster(), back = c.facing.clone().negate();
+        for (const { name, at } of c.points()) {
+          ray.set(at, back); ray.far = 1.2;
+          if (ray.intersectObject(c.mesh, false).length) continue;
+          ray.set(at, c.facing); ray.far = 1.2;
+          if (ray.intersectObject(c.mesh, false).length) faults.push(`${place}: ${name}`);
+        }
+      }
+      return faults;
+    },
     // A held camera: from `at` toward `to` (world [x, y, z]) with a lens in degrees; null lets the game's camera back.
     shot(at = null, to = null, lens = 30) {
       const hold = game.rig.hold;

@@ -251,9 +251,10 @@ const POSES = {
       arms: { L: { hand: [.08, s.hip * 1.35, .42], elbow: [.6, s.hip * 1.2, .1] }, R: { hand: [-.08, s.hip * 1.3, .45], elbow: [-.6, s.hip * 1.2, .1] } }
     };
   },
-  // Tavi: standing, looking up at his master; his weight back a little.
+  // Tavi: standing, looking up at his master; his weight back a little; his hands before him (under the cloak, never
+  // behind him through it).
   ListenLook(act, s) {
-    return { spine: [-6, 0, 0], hips: { at: [0, s.hip, -.02] } };
+    return { spine: [-6, 0, 0], hips: { at: [0, s.hip, -.02] }, arms: handsBefore(s) };
   },
   // "No! I can't!": the head shakes, he steps back.
   ShakeHead(act, s) {
@@ -262,7 +263,8 @@ const POSES = {
     return {
       spine: [-8 * back, 0, 0], head: [0, shake],
       hips: { at: [0, s.hip * (1 - .03 * back), -.18 * back] },
-      legs: { R: { foot: [-s.width * .5, .02, -.28 * back], knee: [-s.width * .5, s.hip, 1] }, L: { foot: [s.width * .5, .02, -.05 * back], knee: [s.width * .5, s.hip, 1] } }
+      legs: { R: { foot: [-s.width * .5, .02, -.28 * back], knee: [-s.width * .5, s.hip, 1] }, L: { foot: [s.width * .5, .02, -.05 * back], knee: [s.width * .5, s.hip, 1] } },
+      arms: handsBefore(s, -.18 * back, .1 * back)
     };
   },
   // Both hands under the blade, held out before his chest.
@@ -282,10 +284,19 @@ const POSES = {
     return {
       spine: [-10 * back, 0, 0],
       hips: { at: [0, s.hip * (1 - .04 * back), -.22 * back] },
-      legs: { R: { foot: [-s.width * .5, .02, -.32 * back], knee: [-s.width * .5, s.hip, 1] }, L: { foot: [s.width * .5, .02, -.06 * back], knee: [s.width * .5, s.hip, 1] } }
+      legs: { R: { foot: [-s.width * .5, .02, -.32 * back], knee: [-s.width * .5, s.hip, 1] }, L: { foot: [s.width * .5, .02, -.06 * back], knee: [s.width * .5, s.hip, 1] } },
+      arms: handsBefore(s, -.22 * back, .15 * back)
     };
   }
 };
+
+/** Both hands before his body, a little apart, at his belt (or raised by `up` metres), moved with his hips (`z`). */
+function handsBefore(s, z = 0, up = 0) {
+  return {
+    L: { hand: [s.width * .5, s.hip * 1.02 + up, z + .28], elbow: [s.width * 1.5, s.hip * 1.0, z + .08] },
+    R: { hand: [-s.width * .5, s.hip * 1.02 + up, z + .28], elbow: [-s.width * 1.5, s.hip * 1.0, z + .08] }
+  };
+}
 
 /** A point beside the partner's chest middle, `x` metres to his left, in the world. */
 function axis3(partner, x) {

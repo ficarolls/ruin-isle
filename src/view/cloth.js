@@ -44,9 +44,11 @@ export function makeDrape(geometry, rest, top, low) {
   const pin = new Uint8Array(nodes), shape = new Float32Array(nodes), heavy = new Float32Array(nodes);
   for (let n = 0; n < nodes; n++) {
     const v = Math.floor(n / COLUMNS) / (ROWS - 1);                     // 0 at the collar, 1 at the hem
-    pin[n] = v < .001 ? 1 : 0;                                           // the collar row holds
+    const across = Math.abs((n % COLUMNS) / (COLUMNS - 1) - .5) * 2;     // 0 at the middle, 1 at the sides
+    // The collar holds at the neck; over the shoulders the top keeps its shape but yields to an arm under it.
+    pin[n] = v < .001 && across < .35 ? 1 : 0;
     // The mantle over the shoulders keeps its shape strongly but yields to an arm under it; below, the cloth hangs.
-    shape[n] = v < .25 ? THREE.MathUtils.lerp(.6, .12, v / .25) : THREE.MathUtils.lerp(.12, .015, (v - .25) / .75);
+    shape[n] = v < .001 ? .85 : v < .25 ? THREE.MathUtils.lerp(.6, .12, v / .25) : THREE.MathUtils.lerp(.12, .015, (v - .25) / .75);
     heavy[n] = 1 + .7 * v * v;
   }
   const ties = [];
