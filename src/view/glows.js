@@ -50,8 +50,9 @@ vec3 violet = vec3(.75, .32, 1.6), gold = vec3(2.2, 1.45, .45);
 // In his fight the sickness burns twice as strong: he comes forward out of the ruin's stone.
 glow += dark * (1. - inside) * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * (.9 + 1.6 * late)) * (1. + uFight);
 glow += violet * uSick * crack * (wound * .9 + uBlaze * 2.2) * (1. - inside);
-// One bent crack on each rock along its lowest valley, and the gaps of his arm: the old fire still in him, faint.
-glow += gold * inside * vGold * .2;
+// One bent crack on each rock along its lowest valley, and the gaps of his arm: the old fire still in him, faint;
+// once he is healed it glows warm and holds him together.
+glow += gold * inside * vGold * (.2 + 1.6 * (1. - uSick));
 // Healed, his breaks grow moss in patches one sees from afar (the flowers are geometry: _bloom).
 float healed = (1. - uSick) * max(inside, lip);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3, .4, .18), healed * smoothstep(.42, .5, vnoise(vAt.xz * 1.3 + vAt.y * 1.1)));

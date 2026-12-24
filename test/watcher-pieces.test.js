@@ -141,3 +141,11 @@ test('pieces: seated, his head turns after Tavi once, not again on every still f
   for (let i = 0; i < 30; i++) f.update(seated, 0, 119, run);       // the same frame drawn again: no time passes
   assert.ok(head.quaternion.angleTo(turned) < .01, `the head turned on by ${head.quaternion.angleTo(turned).toFixed(3)} rad on still frames`);
 });
+
+test('pieces: the seated statue after his fight (asleep, then at once healed) shows him broken, with no border', () => {
+  const f = foe();
+  step(f, { ...base, state: 'sleep', part: undefined, hp: undefined }, 1);
+  step(f, { ...base, state: 'awake', deed: 'done', part: 2, hp: 0, maxHp: 1 }, 1);
+  assert.deepEqual(broken(f), [1, 1, 1, 1], 'both borders passed: all four places gone at once');
+  assert.equal(f.uniforms.uBlaze.value, 0, 'no blaze: no border is crossed here');
+});

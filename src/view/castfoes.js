@@ -31,7 +31,7 @@ export const FOES = {
 };
 
 const WAY = 2.6;                                          // how near his healed walk a big stone may lie
-const UP = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), turn = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), turn = new THREE.Quaternion(), spinTo = new THREE.Quaternion();
 
 /** The cut planes of a body with pieces (tools/watcher.py `cuts`, in his rest pose), as glows.js PIECE_CUT reads them. */
 export function cutUniforms(pieces) {
@@ -92,7 +92,7 @@ export function makeModelFoe(name, gltf) {
   };
   let walk = 0, moodT = 0, moodFrom = null, brace = 0, braceSeen = undefined, look = 0;
   const head = info.guardian ? model.getObjectByName('mixamorigHead') : null, posedHead = new THREE.Quaternion();
-  let looked = null;
+  let looked = null, lastHero = null, still = 0, nodT = 0, nodded = false;
   const bite = name === 'blot' ? makeBite(model) : null;
   const pieces = gltf.scene.userData?.[info.file]?.pieces ? makePieces(model, gltf.scene.userData[info.file].pieces, uniforms, info.tall) : null;
   /** A clip held under the one that plays, at `weight` (the hurt stance after his second border). */
@@ -135,21 +135,35 @@ export function makeModelFoe(name, gltf) {
         // After his second border he holds himself as one hurt: a share of his tired stance under his walk and rest.
         const plain = !['tell', 'strike', 'recover', 'open', 'flinch', 'dizzy', 'stun', 'shift', 'awake', 'sleep', 'fall', 'dead'].includes(e.state);
         hold('Tired', .55, plain && (e.part ?? 0) >= 2 ? .35 : 0);
-        // Healed and sitting by his gate, he turns his head after Tavi as he passes.
+        // Healed and sitting by his gate, he turns his head after Tavi as he passes, a beat late (up to 46 degrees
+        // each way); when Tavi stops near him he nods once, slowly.
         const hero = run?.hero, seated = e.state === 'awake' && e.deed === 'done';
         let want = 0;
-        if (seated && hero && Math.hypot(hero.x - e.x, hero.z - e.z) < 16) {
+        const near = seated && hero ? Math.hypot(hero.x - e.x, hero.z - e.z) : 99;
+        if (near < 16) {
           const to = Math.atan2(hero.x - e.x, hero.z - e.z) - Math.atan2(e.fx, e.fz);
-          want = Math.max(-1, Math.min(1, Math.atan2(Math.sin(to), Math.cos(to))));
+          want = Math.max(-.8, Math.min(.8, Math.atan2(Math.sin(to), Math.cos(to))));
         }
-        look += (want - look) * (1 - Math.exp(-2.5 * dt));
+        look += (want - look) * (1 - Math.exp(-1.4 * dt));
+        const moved = hero && lastHero ? Math.hypot(hero.x - lastHero.x, hero.z - lastHero.z) : 1;
+        if (hero) lastHero = { x: hero.x, z: hero.z };
+        if (near < 7 && moved < .01 && dt > 0) still += dt; else if (moved > .03) { still = 0; nodded = false; }
+        if (still > .5 && !nodded) nodT += dt;
+        if (nodT > 1.6) { nodT = 0; nodded = true; }
+        const nod = nodT > 0 ? Math.sin(Math.min(1, nodT / 1.6) * Math.PI) * .24 : 0;
         // The mixer does not write a bone again while its sample stays the same (a still frame): start from the pose,
         // never from last frame's turned head.
         if (head && looked && head.quaternion.equals(looked)) head.quaternion.copy(posedHead);
         if (head) posedHead.copy(head.quaternion);
-        if (head && Math.abs(look) > .001) {
-          // About the world's up, in the head's parent's frame (a bone's parents turn).
-          head.quaternion.premultiply(turn.setFromAxisAngle(axis.copy(UP).applyQuaternion(head.parent.getWorldQuaternion(turn).invert()), look));
+        if (head && (Math.abs(look) > .001 || nod)) {
+          // About the world's up, in the head's parent's frame (a bone's parents turn); the nod about the level line
+          // across the way he looks.
+          const into = head.parent.getWorldQuaternion(turn).invert();
+          head.quaternion.premultiply(spinTo.setFromAxisAngle(axis.copy(UP).applyQuaternion(into), look));
+          if (nod) {
+            const a = Math.atan2(e.fx, e.fz) + look;
+            head.quaternion.premultiply(spinTo.setFromAxisAngle(axis.set(Math.cos(a), 0, -Math.sin(a)).applyQuaternion(into), nod));
+          }
           head.updateMatrixWorld(true);
         }
         if (head) (looked ??= new THREE.Quaternion()).copy(head.quaternion);
@@ -389,8 +403,9 @@ function makePieces(model, info, uniforms, tall) {
       // The border is reached when he goes into his shift (the rules raise his part only when it ends): that frame is
       // the world's stop. A reload in the shift finds the border already passed.
       const now = (e.part ?? 0) + (e.state === 'shift' ? 1 : 0);
-      // A retry (his part back to an earlier one): whole again, as a fresh fight.
-      if (part !== null && now < part) this.reset();
+      // A retry (his part back to an earlier one) brings him back whole; a jump over more than one border at once (a
+      // reload, the seated statue after his fight) shows him as he is, his stones already lying.
+      if (part !== null && (now < part || now > part + 1)) this.reset();
       if (part === null) {
         // His first frame here: as his part says, the stones of what has gone already on the floor.
         show(broken(now));

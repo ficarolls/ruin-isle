@@ -21,12 +21,13 @@ import { ASIDE } from '../../../../../levels/isle/meadow/land.js';
 /** The Watcher asleep in the court's far end, as a statue: his own model in its sleeping pose, until he wakes. */
 function makeStatue(file) {
   const statue = makeModelFoe('watcher', file), asleep = { state: 'sleep', stateTick: 0, stateTicks: 1, x: 0, z: 0, px: 0, pz: 0 };
-  const awake = { ...asleep, state: 'awake' };
+  // Awake after his fight: healed, his breaks off (both borders passed, view/castfoes.js), sitting where his deed left him.
+  const awake = { ...asleep, state: 'awake', deed: 'done', part: 2, hp: 0, maxHp: 1, x: ASIDE.x, z: ASIDE.z, px: ASIDE.x, pz: ASIDE.z, y: FLOOR, fx: ASIDE.fx, fz: ASIDE.fz };
   statue.update(asleep, 0, 0);
   statue.group.rotation.y = 0;
   // Asleep until the spear is drawn; once his fight is won and he is gone from the rules (a part change, a reload),
   // he sits awake where he knelt.
-  return { group: statue.group, update: (dt, woke) => statue.update(woke ? awake : asleep, dt, woke ? 400 : 0) };
+  return { group: statue.group, update: (dt, woke, run) => statue.update(woke ? awake : asleep, dt, woke ? 400 : 0, run) };
 }
 
 /** What the toons read of the world once the meadow's own is let go: nothing there (one deep-water texel). */
@@ -148,7 +149,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       const seat = woke ? ASIDE : PLACES.statue;
       statue.group.position.set(seat.x, FLOOR, seat.z);
       statue.group.rotation.y = woke ? Math.atan2(ASIDE.fx, ASIDE.fz) : 0;
-      if (statue.group.visible) statue.update(dt, woke);
+      if (statue.group.visible) statue.update(dt, woke, run);
       light.update(run, frame);
       bushes.update(run, frame);
       secrets.update(run, frame);
