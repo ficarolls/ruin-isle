@@ -544,6 +544,7 @@ export function phases(run, e, events) {
   const brokenShoulder = ['l', 'r'].find(side => parts[`shoulder_${side}`].stage === 'broken');
   if (!story.armLost && (brokenShoulder || e.hp <= e.maxHp * .25)) {
     story.armLost = true;
+    story.armAt = run.tick;
     story.armSide = brokenShoulder ?? 'l';
     // Leave the middle path to the stair and the final sacrifice free. Pick stone clear of both actors and the edge.
     for (let i = 0; i < 16; i++) {

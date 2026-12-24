@@ -6,6 +6,7 @@ import { smoothstep } from '../geometry.js';
 import { insideSquare, PARTS, PIECE_NAMES } from '../colossus.js';
 import { GUARDIAN, SQUARE } from '../levels/vigil/land.js';
 import { stone, NOISE, shared } from './light.js';
+import { makeGuardianChunks } from './guardian-chunks.js';
 import { braceKneePoint, finishPose, setBrow, spearCatchPoint } from './stages/vigil/scene.js';
 
 const GOLD = [2.6, 1.5, .45], VIOLET = [.55, .22, 1.9];
@@ -37,8 +38,8 @@ diffuseColor.rgb *= 1. - .75 * fracture * plateDamage;
 glow += vec3(.5, .12, 1.4) * fracture * plateDamage * uGuardian.x;
 glow += vec3(2.5, 1.2, .16) * fracture * gold;
 if (abs(floor(vStone.a * 32. + .5) - uStruckPiece) < .5) {
-  float lit = (1. - smoothstep(.18, 1.8, distance(vAt, uStrikeAt.xyz))) * uStrikeAt.w;
-  glow += vec3(1.9, 1.05, .27) * lit;
+  float lit = (1. - smoothstep(.12, .85, distance(vAt, uStrikeAt.xyz))) * uStrikeAt.w;
+  glow += vec3(1.5, .72, .18) * lit * max(fracture, vStone.b);
 }
 diffuseColor.rgb *= mix(1., .58, smoothstep(1., 2., uGuardian.w));
 `,
@@ -89,6 +90,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   body.castShadow = true; body.receiveShadow = false; body.frustumCulled = false;
   body.geometry = body.geometry.clone();
   const geometry = body.geometry, piece = geometry.getAttribute('_piece'), original = geometry.index.array.slice();
+  let chunks = null;
   // The rigid pieces do not deform. Cache the bounds in their joint's space once.
   const bounds = new Map(), vertex = vec(), weights = geometry.attributes.skinIndex;
   for (let i = 0; i < piece.count; i++) {
@@ -129,7 +131,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
           consider(id, mesh, box);
         }
       }
-      for (const [id, fall] of detached) {
+      for (const [id, fall] of chunks ? [] : detached) {
         if (!fall.mesh.visible && !settledKey.split(',').includes(String(id))) continue;
         fall.mesh.updateWorldMatrix(true, false);
         consider(id, fall.mesh, fall.mesh.userData.pieceBounds.get(id));
@@ -378,6 +380,12 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const rockShading = { head: mapHead, albedo: guardianLight.maps, uniforms: mapUniforms };
   const rockMaterial = guardian.skin?.(rockShading.uniforms, rockShading) ??
     stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-block', ...rockShading });
+  const chunkShading = { head: 'uniform vec4 uGuardian;\n' + mapHead,
+    albedo: 'diffuseColor.rgb *= mix(.52, 1., smoothstep(.35, 1., vStone.r));\nglow += vec3(.25, .06, .7) * vStone.b * min(1., uGuardian.x);\n' + guardianLight.maps,
+    uniforms: { ...mapUniforms, uGuardian: uniforms.uGuardian } };
+  const chunkMaterial = guardian.skin?.(chunkShading.uniforms, chunkShading) ??
+    stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-chunk', ...chunkShading });
+  const mappedMaterials = [skin, rockMaterial, chunkMaterial];
   const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, 2);
   rocks.name = 'Guardian blocks'; rocks.count = 0; rocks.frustumCulled = false;
   function fallenMesh(name, accepts) {
@@ -427,11 +435,21 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const fallenArm = fallenMesh('Guardian fallen arm', id => LEFT_ARM.has(id));
   const fallenRightArm = fallenMesh('Guardian fallen right arm', id => RIGHT_ARM.has(id));
   const detached = new Map();
+  const chunkPoses = new Map(), phaseRecords = new Map();
   const settled = new THREE.Mesh(new THREE.BufferGeometry(), fallenMantle.material);
   settled.name = 'Guardian settled ruin'; settled.castShadow = true;
   let settledKey = '';
   const rawShape = new THREE.IcosahedronGeometry(1, 1);
-  const rawStone = new THREE.MeshStandardMaterial({ color: 0x231e30, emissive: 0x482092, emissiveIntensity: .7, roughness: .92 });
+  stoneColors(rawShape);
+  const corePulse = { value: .7 };
+  const coreShading = { head: 'varying vec3 vRaw; uniform float uCorePulse;\n', vertex: 'vRaw = position;',
+    albedo: /* glsl */`
+      float seam = sin(dot(vRaw, vec3(12., 7., 9.)) + sin(vRaw.y * 14.) * .9);
+      float branch = sin(dot(vRaw, vec3(-8., 11., 6.)) + sin(vRaw.z * 11.) * .8);
+      float crack = (1. - smoothstep(.035, .14, abs(seam))) * smoothstep(-.6, -.15, branch);
+      diffuseColor.rgb *= vec3(.13, .11, .19) * (1. - .5 * crack);
+      glow += vec3(.42, .09, 1.15) * crack * uCorePulse;`, uniforms: { uCorePulse: corePulse } };
+  const rawStone = guardian.skin?.(coreShading.uniforms, coreShading) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-core', ...coreShading });
   const cores = new THREE.InstancedMesh(rawShape, rawStone, 25);
   cores.name = 'Guardian exposed stone'; cores.count = 0; cores.frustumCulled = false;
   const heart = new THREE.Mesh(rawShape, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, .45, 3.4) }));
@@ -461,8 +479,31 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     return fall;
   }
 
+  function chunkPose(id, record, run) {
+    const key = `${id}:${record.tick}`;
+    if (!chunkPoses.has(key)) {
+      const { bone, box } = bounds.get(id), matrix = bone.matrixWorld.clone();
+      if (run.tick - record.tick > 3 && Number.isFinite(record.x) && !record.arm) {
+        const center = box.getCenter(vec()).applyMatrix4(matrix);
+        matrix.setPosition(vec().setFromMatrixPosition(matrix).add(vec(record.x, record.y, record.z).sub(center)));
+      }
+      chunkPoses.set(key, matrix);
+    }
+    return chunkPoses.get(key);
+  }
+
+  function phaseRecord(id, story, tick) {
+    if (!phaseRecords.has(id)) {
+      const { bone, box } = bounds.get(id), p = bone.localToWorld(box.getCenter(vec()));
+      const arm = id === MANTLE ? null : story.arm;
+      phaseRecords.set(id, { x: p.x, y: p.y, z: p.z, tick: id === MANTLE ? (Number.isFinite(shedAt) ? shedAt : tick) : story.armAt ?? tick,
+        yaw: group.rotation.y, arm });
+    }
+    return phaseRecords.get(id);
+  }
+
   function ruins(run, e, mix) {
-    const story = run.story.guardian, broken = new Map(), ending = new Set();
+    const story = run.story.guardian, broken = new Map(), ending = new Set(), endRecords = new Map();
     const still = [];
     for (const [name, part] of Object.entries(story.parts ?? {})) if (part.stage === 'broken' && part.break) {
       for (const id of PARTS[name].pieces) broken.set(id, part.break);
@@ -471,7 +512,16 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     for (const record of story.collapse?.detached ?? []) {
       if (!broken.has(record.id)) broken.set(record.id, record);
       ending.add(record.id);
+      endRecords.set(record.id, record);
     }
+    const realRecords = new Map(broken);
+    if (story.shed && (!realRecords.has(MANTLE) || realRecords.get(MANTLE).final)) realRecords.set(MANTLE, phaseRecord(MANTLE, story, run.tick));
+    if (story.armLost) for (const id of armPieces(story)) {
+      if (!realRecords.has(id) || realRecords.get(id).final) realRecords.set(id, phaseRecord(id, story, run.tick));
+    }
+    // Preserve the exact pose even when the chunk file is still being fetched.
+    for (const [id, record] of realRecords) chunkPose(id, record, run);
+    if (endRecords.has(0)) chunkPose(0, endRecords.get(0), run);
     cores.count = shards.count = 0;
     for (const [id, record] of broken) {
       // The existing phase rubble owns the mantle and lost arm when already detached by that phase.
@@ -479,6 +529,12 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         if (detached.has(id)) detached.get(id).mesh.visible = false;
         continue;
       }
+      if (!ending.has(id) && e.state !== 'dead' && !(story.armLost && armPieces(story).has(id))) {
+        const { bone, box } = bounds.get(id), center = bone.localToWorld(box.getCenter(vec()));
+        const size = box.getSize(vec()).multiply(bone.getWorldScale(vec())).multiplyScalar(.28);
+        instance(cores, cores.count++, center.x, center.y, center.z, Math.max(.16, size.x), Math.max(.16, size.y), Math.max(.16, size.z));
+      }
+      if (chunks) continue;
       const fall = detach(id, record, record.final || ending.has(id) && record.x === undefined, run);
       const age = Math.max(0, (run.tick + mix - fall.at) / 60);
       const landing = (2.4 + Math.sqrt(2.4 ** 2 + 36 * Math.max(0, fall.from.y - fall.radius))) / 18;
@@ -493,13 +549,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         const a = fall.angle + j * 2.4, spread = k * (.4 + j * .27), s = .14 + .06 * ((id + j) % 3);
         instance(shards, shards.count++, p.x + Math.sin(a) * spread, Math.max(s, p.y * (1 - k) + s), p.z + Math.cos(a) * spread, s * 1.6, s, s * 1.2, k * a, a * k, k * j);
       }
-      if (!ending.has(id) && e.state !== 'dead' && !(story.armLost && armPieces(story).has(id))) {
-        const { bone, box } = bounds.get(id), center = bone.localToWorld(box.getCenter(vec()));
-        const size = box.getSize(vec()).multiply(bone.getWorldScale(vec())).multiplyScalar(.28);
-        instance(cores, cores.count++, center.x, center.y, center.z, Math.max(.16, size.x), Math.max(.16, size.y), Math.max(.16, size.z));
-      }
     }
-    for (const [id, fall] of detached) if (!broken.has(id)) fall.mesh.visible = false;
+    for (const [id, fall] of detached) if (chunks || !broken.has(id)) fall.mesh.visible = false;
     const key = still.join(',');
     if (settledKey !== key) {
       settledKey = key;
@@ -514,7 +565,11 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     }
     settled.visible = still.length > 0;
     cores.visible = cores.count > 0; shards.visible = shards.count > 0;
-    rawStone.emissiveIntensity = .55 + .25 * Math.sin((run.tick + mix) * .13);
+    corePulse.value = .55 + .25 * Math.sin((run.tick + mix) * .13);
+    if (chunks) {
+      fallenMantle.visible = fallenArm.visible = fallenRightArm.visible = false;
+      chunks.update(realRecords, endRecords, bounds, (id, record) => chunkPose(id, record, run), run.tick + mix, run.seed);
+    }
     heart.visible = story.coreOpen && !ending.has(1) && e.state !== 'dead';
     if (heart.visible) {
       const { bone, box } = bounds.get(1), pulse = 1 + .16 * Math.sin((run.tick + mix) * .2);
@@ -752,6 +807,7 @@ void main() {
     for (const mesh of world.children) mesh.visible = false;
     for (const fall of detached.values()) { world.remove(fall.mesh); fall.mesh.geometry.dispose(); fall.mesh.material.dispose(); }
     detached.clear();
+    chunkPoses.clear(); phaseRecords.clear(); chunks?.reset();
     settled.geometry.dispose(); settled.geometry = new THREE.BufferGeometry(); settledKey = '';
     model.position.set(0, 0, 0);
     pose(kneel); showPieces({ shed: false, armLost: false });
@@ -806,9 +862,18 @@ void main() {
       }
     }
   }
-  let mapsRequested = false, disposed = false, mapAge = 0;
+  let mapsRequested = false, chunksRequested = false, disposed = false, mapAge = 0;
   return {
     group, world, bones, materials: [skin], uniforms, reset,
+    get chunks() { return chunks; },
+    async upgradeChunks(load) {
+      if (chunksRequested || disposed) return;
+      chunksRequested = true;
+      const source = await load('./guardian-chunks.glb').catch(() => null);
+      if (!source || disposed) return;
+      chunks = makeGuardianChunks(source, chunkMaterial, guardian.y);
+      world.add(chunks.mesh);
+    },
     // Called only after the initial visible picture. The wake can play in plain stone if the line is slow.
     async upgradeMaps(load = path => new THREE.TextureLoader().loadAsync(path)) {
       if (mapsRequested || disposed) return;
@@ -825,7 +890,7 @@ void main() {
         map.needsUpdate = true;
       }
       mapUniforms.uOcclusion.value = o;
-      for (const material of [skin, rockMaterial]) {
+      for (const material of mappedMaterials) {
         material.normalMap = n;
         material.normalScale.set(0, 0);
         material.needsUpdate = true;
@@ -836,7 +901,7 @@ void main() {
       mapAge = Math.min(MAP_FADE, mapAge + real);
       const weight = smoothstep(0, MAP_FADE, mapAge);
       mapUniforms.uMapWeight.value = weight;
-      for (const material of [skin, rockMaterial]) material.normalScale.set(weight, -weight);
+      for (const material of mappedMaterials) material.normalScale.set(weight, -weight);
     },
     dispose() { disposed = true; },
     event(ev, run) {
@@ -1017,7 +1082,6 @@ void main() {
         brow.add(worldDirection(vec(0, .35, 1.1)));
       }
       setBrow(run, brow);
-      if (state !== 'dead' && e.flash < 7) power += (1 - e.flash / 7) * 1.7;
       if (state === 'finish' && story.collapse) power = .9 * (1 - progress(225, 270, t));
       uniforms.uBrow.value.set(brow.x, brow.y, brow.z, power);
       uniforms.uGuardian.value.set(power, 1, 0, cracks);

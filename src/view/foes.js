@@ -457,6 +457,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   return {
     group, live,
     upgradeMaps() { return Promise.all([...(spare.colossus ?? []), ...live.values()].map(f => f.upgradeMaps?.())); },
+    upgradeChunks(load) { return Promise.all([...(spare.colossus ?? []), ...live.values()].map(f => f.upgradeChunks?.(load))); },
     dispose() { for (const f of [...(spare.colossus ?? []), ...live.values()]) f.dispose?.(); },
     reset() {
       for (const [id, f] of live) park(id, f);

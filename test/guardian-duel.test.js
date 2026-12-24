@@ -497,7 +497,8 @@ test('kneeling wins on the same tick; the last position and facing survive the f
   assert.ok(events.some(ev => ev.type === 'kneel'));
   assert.ok(!events.some(ev => ev.type === 'caught'));
   assert.equal(run.story.guardian.defeated, true);
-  for (let i = 0; i < run.tuning.colossus.kneel + run.tuning.colossus.finish; i++) step(run);
+  const end = run.tick + run.tuning.colossus.kneel + run.tuning.colossus.finish;
+  while (run.tick < end && run.stepName === 'colossus') step(run);
   assert.equal(run.stepName, 'king');
   assert.equal(run.story.guardian.x, -5);
   assert.equal(run.story.guardian.z, 6);
@@ -519,8 +520,9 @@ test('the stamp and finish keep the Keeper outside the two metre stone body', ()
   e.hp = 1;
   step(run);
   // The end may arrive while the player is pressing into the stone.
-  for (let i = 0; i < run.tuning.colossus.kneel + run.tuning.colossus.finish && run.stepName === 'colossus'; i++) {
-    step(run, { x: -1, strike: true, dash: i % 60 === 0 });
+  const start = run.tick, end = start + run.tuning.colossus.kneel + run.tuning.colossus.finish;
+  while (run.tick < end && run.stepName === 'colossus') {
+    step(run, { x: -1, strike: true, dash: (run.tick - start) % 60 === 0 });
     clear();
   }
   assert.equal(run.stepName, 'king');

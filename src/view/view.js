@@ -542,7 +542,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const currentFoes = foes;
       requestAnimationFrame(async () => {
         if (foes !== currentFoes) return;
-        await currentFoes.upgradeMaps();
+        await Promise.all([currentFoes.upgradeMaps(), currentFoes.upgradeChunks(path => loader.loadAsync(path))]);
         if (foes === currentFoes) accountMemory();
       });
     }

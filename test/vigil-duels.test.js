@@ -6,7 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, greatMoment, record } from '../src/arsenal.js';
 import { damage, distance, enemyImpacts, GLINT, hittable, moveEnemies, position } from '../src/enemies.js';
-import { warning } from '../src/colossus.js';
+import { PARTS, warning } from '../src/colossus.js';
+import { guardianMoments } from '../src/levels/vigil/script.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, step } from '../src/sim.js';
 import { FIGHTS } from '../src/lab/fights.js';
@@ -19,7 +20,7 @@ import { makeHero } from '../src/view/hero.js';
 import { stone, shared, toon } from '../src/view/light.js';
 import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
-import { makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
+import { guardianLight, makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
 import { makeFoes } from '../src/view/foes.js';
 import { makeEffects } from '../src/view/effects.js';
 import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, ground } from '../src/levels/vigil/land.js';
@@ -318,15 +319,15 @@ test('the guardian kneels instead of dying and finishes itself after four second
   assert.equal(enemy.hp, 1);
   assert.ok(update(run).some(e => e.type === 'kneel'));
   assert.equal(enemy.state, 'kneel');
-  for (let i = 0; i < 239; i++) assert.ok(!step(run).some(e => e.type === 'finish'));
+  while (run.tick - run.story.guardian.kneelAt < 239) assert.ok(!step(run).some(e => e.type === 'finish'));
   assert.ok(step(run).some(e => e.type === 'finish' && e.auto));
   assert.equal(enemy.state, 'finish');
   assert.equal(run.hero.state, 'move');
   assert.deepEqual(run.marks, []);
   assert.equal(enemy.stateTicks, run.tuning.colossus.finish);
   const at = position(run.hero);
-  for (let i = 0; i < enemy.stateTicks - 1; i++) {
-    const pressed = i % 2 === 0;
+  while (enemy.stateTick < enemy.stateTicks - 1) {
+    const pressed = enemy.stateTick % 2 === 0;
     assert.ok(!step(run, { strike: pressed, dash: pressed, jump: pressed, power: pressed, x: 1 }).some(e => ['windup', 'dash', 'jump'].includes(e.type)));
     assert.deepEqual(position(run.hero), at);
   }
@@ -351,6 +352,7 @@ test('the guardian finish interrupts an air dash and the Keeper lands during the
   const run = make('colossus'), enemy = foe(run), spec = run.tuning.colossus;
   enemy.hp = 1;
   update(run);
+  while (run.freeze) step(run);
   advance(run, spec.kneel - 5);
   step(run, { jump: true });
   step(run, { dash: true });
@@ -361,7 +363,8 @@ test('the guardian finish interrupts an air dash and the Keeper lands during the
   assert.ok(run.hero.air > 0);
   assert.equal(run.hero.state, 'move');
   let landed = false;
-  for (let i = 0; i < spec.finish; i++) if (step(run).some(e => e.type === 'land')) landed = true;
+  const end = run.tick + spec.finish;
+  while (run.tick < end) if (step(run).some(e => e.type === 'land')) landed = true;
   assert.ok(landed);
   assert.equal(run.hero.air, 0);
   assert.equal(run.hero.y, LEVELS.vigil.height(run.hero.x, run.hero.z));
@@ -805,7 +808,8 @@ test('a guardian hit lights its nearest rigid piece and flares the cracks for a 
   view.update(enemy, 1 / 60, 0, run);
   assert.ok(view.uniforms.uStruckPiece.value >= 0 && view.uniforms.uStruckPiece.value <= 24);
   assert.ok(view.uniforms.uStrikeAt.value.w > .9);
-  assert.ok(view.uniforms.uGuardian.value.x > idleCracks);
+  assert.equal(view.uniforms.uGuardian.value.x, idleCracks);
+  assert.match(guardianLight.albedo, /glow \+= .* \* lit \* max\(fracture, vStone\.b\)/);
   assert.equal(view.materials[0].userData.uniforms.uFlash.value, 0);
   enemy.flash = 12;
   view.update(enemy, 1 / 60, 0, run);
@@ -964,6 +968,92 @@ test('a cracked plate lights, then leaves the index and rests as stone through t
   assert.ok(view.world.getObjectByName('Guardian broken piece 0').visible);
   assert.equal(view.world.getObjectByName('Guardian exposed stone').count, 0);
   assert.ok(view.world.getObjectByName('Guardian scattered stone').count <= 75);
+});
+
+test('the guardian asks for each great moment and leaves the shared cooldown in charge', () => {
+  const run = make('colossus'), spy = test.mock.fn();
+  const types = ['blockReturn', 'stagger', 'partBroken', 'downed', 'coreStrike'];
+  guardianMoments(run, [...types.map(type => ({ type, enemyType: 'colossus' })),
+    { type: 'hit', enemyType: 'colossus' }, { type: 'stagger', enemyType: 'shadow' }], spy);
+  assert.equal(spy.mock.callCount(), 5);
+  assert.ok(spy.mock.calls.every(call => call.arguments[0] === run));
+  for (const type of types) {
+    run.freeze = 0;
+    run.tick += 90;
+    guardianMoments(run, [{ type, enemyType: 'colossus' }]);
+    assert.equal(run.freeze, 6, type);
+    run.tick++; run.freeze = 0;
+    guardianMoments(run, [{ type, enemyType: 'colossus' }]);
+    assert.equal(run.freeze, 0, type + ' cooldown');
+  }
+});
+
+test('the late real chunks replace the fallback at the struck bone, throw, settle and leave the face until the end', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run), story = run.story.guardian;
+  Object.assign(enemy, { state: 'move', x: 0, z: 0, fx: 0, fz: 1 });
+  const source = await loadRig('guardian-chunks');
+  const calls = [], maps = [];
+  await view.upgradeMaps(async () => { const map = new THREE.Texture(); maps.push(map); return map; });
+  view.updateMaps(.6);
+  let arrive;
+  const ready = view.upgradeChunks(path => { calls.push(path); return new Promise(resolve => { arrive = resolve; }); });
+  await view.upgradeChunks(() => assert.fail('chunks requested twice'));
+  assert.deepEqual(calls, ['./guardian-chunks.glb']);
+  assert.ok(!view.chunks);
+  function breakPart(name) {
+    const [x, y, z] = PARTS[name].at;
+    Object.assign(story.parts[name], { stage: 'broken', hp: 0, break: { x, y, z, tick: run.tick, yaw: 0, fx: 0, fz: 1 } });
+  }
+  breakPart('shin_l'); view.update(enemy, 0, 0, run);
+  const bone = view.bones.LeftLeg.matrixWorld.clone();
+  const fallback = view.world.getObjectByName('Guardian broken piece 20');
+  assert.ok(fallback.visible);
+  arrive(source); await ready;
+  view.update(enemy, 0, 0, run);
+  const { mesh, entries } = view.chunks;
+  assert.equal(entries.length, 62);
+  assert.equal(mesh.material.normalMap, maps[0]);
+  assert.equal(mesh.material.userData.uniforms.uOcclusion.value, maps[1]);
+  assert.deepEqual(mesh.material.normalScale.toArray(), [1, -1]);
+  assert.ok(!fallback.visible);
+  const shin = entries.filter(entry => entry.piece === 'shin_l');
+  assert.ok(shin.length >= 2 && shin.length <= 4);
+  for (const entry of shin) {
+    const at = new THREE.Vector3(...entry.centre).applyMatrix4(bone);
+    assert.ok(entry.position.distanceTo(at) < 1e-4, `${entry.node.name} starts at its posed bone`);
+    assert.ok(entry.moving);
+  }
+  const from = shin.map(entry => entry.position.clone());
+  run.tick += 15; view.update(enemy, 0, 0, run);
+  assert.ok(shin.every((entry, i) => entry.position.distanceTo(from[i]) > .1));
+  assert.ok(shin.every((entry, i) => entry.position.z > from[i].z));
+  run.tick += 165; view.update(enemy, 0, 0, run);
+  assert.ok(shin.every(entry => !entry.moving));
+  const rest = shin.map(entry => entry.position.clone());
+  run.tick += 120; view.group.position.x += 4; view.update(enemy, 0, 0, run);
+  assert.ok(shin.every((entry, i) => entry.position.equals(rest[i])));
+  breakPart('head'); view.update(enemy, 0, 0, run);
+  const face = entries.find(entry => entry.piece === 'head' && entry.group === 'end');
+  assert.ok(face.written && !face.flight);
+  assert.ok(face.matrix.equals(view.bones.Head.matrixWorld));
+  assert.ok(entries.filter(entry => entry.piece === 'head' && entry.group === 'break').every(entry => entry.flight));
+  story.collapse = { at: run.tick, detached: Array.from({ length: 25 }, (_, id) => ({ id, tick: run.tick, final: true, yaw: 0 })) };
+  Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish, stateTick: 225 });
+  view.update(enemy, 0, 225, run);
+  assert.ok(entries.every(entry => entry.flight));
+  run.tick += 180; view.update(enemy, 0, 225, run);
+  assert.ok(entries.every(entry => !entry.moving));
+  assert.equal(mesh.geometry.drawRange.count, entries.reduce((sum, entry) => sum + entry.geometry.index.count, 0));
+  const front = new THREE.Vector3(0, 0, 1).transformDirection(face.restBone.clone().invert()).transformDirection(face.matrix);
+  assert.ok(front.y > .999, 'the calm face looks up from the floor');
+  const positions = mesh.geometry.attributes.position;
+  for (const entry of entries) {
+    let bottom = Infinity;
+    for (let i = 0; i < entry.geometry.attributes.position.count; i++) bottom = Math.min(bottom, positions.getY(entry.offset + i));
+    assert.ok(Math.abs(bottom - .015) < 1e-4, entry.node.name + ' rests on the paving');
+  }
+  assert.ok(shin.every((entry, i) => entry.position.equals(rest[i])));
+  view.reset(); assert.ok(!mesh.visible);
 });
 
 test('the eye keeps the guardian and Keeper in frame in the three screen shapes', () => {
@@ -1854,17 +1944,33 @@ test('the guardian phone picture fits the draw and triangle budget with two bloc
   assert.equal(view.world.getObjectByName('Guardian blocks').count, 2);
   assert.ok(view.world.getObjectByName('Guardian stamp wave').count > 0);
   const groups = [stage.group, view.group, view.world, keeper.group, effects.group];
-  const triangles = groups.reduce((n, g) => n + frameTriangles(g), 0);
-  let draws = 0;
-  for (const group of groups) group.traverseVisible(o => {
-    if (!o.geometry || !(o.isMesh || o.isPoints || o.isLine)) return;
-    const g = o.geometry, count = o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1;
-    if (!count || !g.drawRange.count) return;
-    draws += Math.max(1, Array.isArray(o.material) ? g.groups.length : 1) * (o.castShadow ? 2 : 1);
-  });
-  console.log('guardian phone picture', draws, 'draws,', triangles, 'triangles');
-  assert.ok(draws <= 120, draws + ' draws');
-  assert.ok(triangles <= 450000, triangles + ' triangles');
+  function budget(label) {
+    const triangles = groups.reduce((n, g) => n + frameTriangles(g), 0);
+    let draws = 0;
+    for (const group of groups) group.traverseVisible(o => {
+      if (!o.geometry || !(o.isMesh || o.isPoints || o.isLine)) return;
+      const g = o.geometry, count = o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1;
+      if (!count || !g.drawRange.count) return;
+      draws += Math.max(1, Array.isArray(o.material) ? g.groups.length : 1) * (o.castShadow ? 2 : 1);
+    });
+    console.log(label, draws, 'draws,', triangles, 'triangles');
+    assert.ok(draws <= 120, draws + ' draws');
+    assert.ok(triangles <= 450000, triangles + ' triangles');
+  }
+  budget('guardian phone picture');
+  await view.upgradeChunks(() => loadRig('guardian-chunks'));
+  for (const [name, part] of Object.entries(run.story.guardian.parts)) {
+    const [x, y, z] = PARTS[name].at;
+    Object.assign(part, { stage: 'broken', hp: 0, break: { x, y, z, tick: run.tick, fx: 0, fz: 1 } });
+  }
+  view.update(enemy, 1 / 60, 5, run);
+  budget('guardian phone picture with broken plates');
+  run.story.guardian.collapse = { at: run.tick, detached: Array.from({ length: 25 }, (_, id) => ({ id, tick: run.tick, final: true })) };
+  Object.assign(enemy, { state: 'finish', stateTicks: 270, stateTick: 225 });
+  view.update(enemy, 1 / 60, 225, run);
+  budget('guardian phone picture with all chunks falling');
+  run.tick += 180; view.update(enemy, 1 / 60, 225, run);
+  budget('guardian phone picture with all chunks settled');
 });
 
 test('a Keeper who waits on the stair sees his four fires go one by one, then the last blow lands at the arena\'s brink, late', () => {

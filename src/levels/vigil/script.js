@@ -1,5 +1,5 @@
 import { addEnemy, damage, distance, position, release } from '../../enemies.js';
-import { take, POWERS } from '../../arsenal.js';
+import { take, POWERS, greatMoment } from '../../arsenal.js';
 import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
 import { BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
@@ -245,6 +245,13 @@ function guardianFight(run, events) {
   } else if (enemy.state !== 'downed' && run.story.life <= 0) caughtGuardian(run, enemy, events);
 }
 
+// The duel reports its special moments as events. Several can happen on one tick;
+// greatMoment owns the cooldown and will stop the world only once.
+const guardianMomentTypes = new Set(['blockReturn', 'stagger', 'partBroken', 'downed', 'coreStrike']);
+export function guardianMoments(run, events, moment = greatMoment) {
+  for (const event of events) if (event.enemyType === 'colossus' && guardianMomentTypes.has(event.type)) moment(run);
+}
+
 function endKing(run, enemy, end, at, events) {
   cancel(run, enemy, events);
   const { story, hero } = run;
@@ -469,6 +476,7 @@ function update(run, events) {
     const fall = spec.collapse, metres = Math.ceil(BRIDGE.south - BRIDGE.foot - BRIDGE.stub), t = stepTick - fall.after;
     if (t >= 0 && t < metres * fall.metre && t % 15 === 0) events.push({ type: 'crumble', x: 0, z: BRIDGE.foot + BRIDGE.stub + t / fall.metre });
     guardianFight(run, events);
+    guardianMoments(run, events);
   }
   else if (stepName === 'king') {
     // Tavi calls the way up from the stair's foot, if the Keeper has not set off.
