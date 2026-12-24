@@ -14,9 +14,10 @@ export const KING_FACE = {
   // bone's space (the head region is about .16 tall). The model is made bowed: this frame is the model's own forward
   // and up, carried into the head bone at bind.
   eyes: [[.026, .012, -.03], [-.026, .012, -.03]],
-  eyeSize: .006,
+  eyeSize: .0042,                                       // small and deep: the socket's rim hides them from the side
+  depth: .004,                                          // how far behind the socket's opening they sit
   mouth: { y: -.052, back: .08, depth: .06 },          // the jaw line's height, how far back it reaches, how far it drops
-  crack: { from: [.004, .06, -.02], to: [-.012, -.02, -.012] }
+  crack: { from: [.004, .07, -.016], to: [.03, -.006, -.024] }      // down the mask and through his left eye
 };
 
 /** The jaw for the vertex shader: points under the mouth line, ahead of the head, drop with uJaw. */
@@ -41,19 +42,30 @@ if (vPart < .5) {
 } else if (vPart < 1.5) {
   // The crack: a jagged line of ember through the mask, wider where it is open.
   if (uCrack < .02) discard;
-  float width = uCrack * .55 * (.25 + .75 * (1. - abs(vFace.y)));
+  float width = uCrack * .7 * (.3 + .7 * smoothstep(.6, -1., vFace.y));   // widest where it breaks through his eye
   float line = abs(vFace.x + .18 * sin(vFace.y * 11.) + .08 * sin(vFace.y * 27.)) ;
   if (line > width + .02) discard;
   diffuseColor.rgb = vec3(.02, .01, .01);
   glow += vec3(2.2, .6, .1) * smoothstep(width + .02, width * .4, line) * (1. - smoothstep(0., width * .6, line)) * .8;
 } else {
-  // Behind the crack: an old human eye, grey-blue, wet, tired.
-  float iris = 1. - smoothstep(.36, .42, r), pupil = 1. - smoothstep(.14, .18, r);
-  vec3 eye = mix(vec3(.80, .78, .74), vec3(.38, .46, .52), iris);
-  eye = mix(eye, vec3(.03), pupil);
-  diffuseColor.rgb = eye;
-  glow += vec3(.9) * (1. - smoothstep(.06, .1, length(vFace - vec2(.14, .16)))) * iris;
-  if (r > 1. || uCrack < .3) discard;
+  // Behind the crack: one old human eye, deep in the socket. A heavy upper lid down to the pupil, a tired lower one,
+  // a dark reddish white, a wet light; it looks at the Keeper, then down at the boy's lantern, and closes.
+  vec2 e = vFace;
+  float lidTop = mix(.3, -.75, uLid), lidLow = -.6;
+  // An almond: both lids meet at the corners.
+  float edgeIn = min(min(lidTop - .55 * e.x * e.x - e.y, e.y - lidLow - .5 * e.x * e.x), 1. - length(e * vec2(.9, 1.)));
+  if (edgeIn < 0.) discard;
+  diffuseColor.a = smoothstep(0., .22, edgeIn);           // it fades into the socket's shadow, no cut edge
+  vec2 q = e - uGaze;
+  float rr = length(q), iris = 1. - smoothstep(.40, .46, rr), pupil = 1. - smoothstep(.15, .19, rr);
+  vec3 white = vec3(.36, .22, .2) * (.65 + .35 * smoothstep(-.6, .2, e.y));
+  vec3 eye = mix(white, vec3(.20, .24, .28), iris);
+  eye = mix(eye, vec3(.02), pupil);
+  float shade = smoothstep(lidTop - .35, lidTop, e.y) * .7 + (1. - smoothstep(.55, 1., length(e))) * 0.;
+  eye *= 1. - shade;                                     // the lid's shadow on the eye
+  eye *= .35 + .65 * (1. - smoothstep(.6, 1., length(e * vec2(.8, 1.))));   // the folds round it in shadow
+  diffuseColor.rgb = eye * uCrack;
+  glow += vec3(.55, .6, .7) * (1. - smoothstep(.05, .09, length(q - vec2(.15, .12)))) * iris * uCrack * .8;
 }`;
 
 /** A quad as two triangles, in a plane facing +z (the head's ahead), at `c` with half sizes w, h; uv −1..1; part. */
@@ -114,18 +126,28 @@ export function makeKingFace(body, bones, material) {
 
   // Eyes and crack: one small mesh on the head bone.
   const out = { pos: [], uv: [], part: [], index: [] }, s = KING_FACE.eyeSize;
-  for (const at of KING_FACE.eyes) quad(out, at, s * 2.2, s * 2.2, 0);
+  for (const at of KING_FACE.eyes) quad(out, [at[0], at[1], at[2] - KING_FACE.depth], s * 2.2, s * 2.2, 0);
   const { from, to } = KING_FACE.crack, mid = from.map((v, i) => (v + to[i]) / 2), len = Math.hypot(from[0] - to[0], from[1] - to[1]);
-  quad(out, [mid[0], mid[1], mid[2] + .004], .02, len / 2, 1);
-  for (const at of KING_FACE.eyes) quad(out, [at[0] * .95, at[1], at[2] + .006], s * 1.1, s * .8, 2);
+  {
+    const base = out.pos.length / 3;
+    quad(out, [0, 0, 0], .009, len / 2, 1);
+    // Turned to run from `from` to `to`, a little in front of the mask.
+    const angle = Math.atan2(to[0] - from[0], from[1] - to[1]), c = Math.cos(angle), sn = Math.sin(angle);
+    for (let i = base; i < base + 4; i++) {
+      const x = out.pos[i * 3], y = out.pos[i * 3 + 1];
+      out.pos[i * 3] = mid[0] + x * c + y * sn; out.pos[i * 3 + 1] = mid[1] - x * sn + y * c; out.pos[i * 3 + 2] = mid[2] + .004;
+    }
+  }
+  // One eye tells more than two. The socket is painted, not a hole: the eye lies on it and its dark folds make it deep.
+  { const at = KING_FACE.eyes[0]; quad(out, [at[0], at[1], at[2] + .004], .0085, .0065, 2); }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3));
   geometry.applyMatrix4(basis);                                   // from the face frame into the head bone
   geometry.setAttribute('_face', new THREE.Float32BufferAttribute(out.uv, 2));
   geometry.setAttribute('_part', new THREE.Float32BufferAttribute(out.part, 1));
   geometry.setIndex(out.index);
-  const uniforms = { uBurn: { value: 1 }, uCrack: { value: 0 } };
-  const eyesMaterial = toon({ key: 'king-eyes', transparent: true, head: 'uniform float uBurn, uCrack; varying float vPart; varying vec2 vFace;\n',
+  const uniforms = { uBurn: { value: 1 }, uCrack: { value: 0 }, uLid: { value: 0 }, uGaze: { value: new THREE.Vector2() } };
+  const eyesMaterial = toon({ key: 'king-eyes', transparent: true, head: 'uniform float uBurn, uCrack, uLid; uniform vec2 uGaze; varying float vPart; varying vec2 vFace;\n',
     vertexHead: 'attribute float _part; attribute vec2 _face;\n', vertex: 'vPart = _part; vFace = _face;', uniforms, albedo: EYES });
   eyesMaterial.depthWrite = false;
   const mesh = new THREE.Mesh(geometry, eyesMaterial);
@@ -134,8 +156,8 @@ export function makeKingFace(body, bones, material) {
   mesh.renderOrder = 4;
   head.add(mesh);
 
-  const want = { burn: 1, tilt: 0, crack: 0 };
-  let speech = null, open = 0, burn = 1, tilt = 0, crack = 0, clock = 0, held = null;
+  const want = { burn: 1, tilt: 0, crack: 0, crackSeconds: 1.33 };
+  let speech = null, open = 0, burn = 1, tilt = 0, crack = 0, clock = 0, held = null, crackTime = 0;
   const euler = new THREE.Euler(), turn = new THREE.Quaternion();
   const king = {
     mesh, want,
@@ -164,6 +186,13 @@ export function makeKingFace(body, bones, material) {
       uniforms.uBurn.value = burn * (.9 + .1 * Math.sin(clock * 2.3));
       crack += (want.crack - crack) * Math.min(1, dt * 2.5);
       uniforms.uCrack.value = crack;
+      // The old eye: it looks at the Keeper, then down at the boy's lantern; it closes before the crack does.
+      crackTime = want.crack > .5 ? crackTime + dt : 0;
+      // Within the crack's time (want.crackSeconds, the story's beat): the Keeper for its first half, the lantern, then
+      // the lid comes down over its last fifth.
+      const beat = crackTime / (want.crackSeconds ?? 1.33);
+      uniforms.uGaze.value.set(beat < .5 ? .12 : -.1, beat < .5 ? .05 : -.28);
+      uniforms.uLid.value = Math.max(0, Math.min(1, (beat - .8) / .2));
       tilt += (want.tilt - tilt) * Math.min(1, dt * 4);
       if (tilt) head.quaternion.multiply(turn.setFromEuler(euler.set(0, 0, tilt * Math.PI / 180)));
     },

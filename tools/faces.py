@@ -517,7 +517,11 @@ def mask(name, path, out):
                     fy.append(p.y)
                     fz.append(p.z)
                     inside.append(any(((p.y - ry) / rw) ** 2 + ((p.z - rz) / rh) ** 2 < 1 for ry, rz, rw, rh in regions))
-    np.savez(out, tx=np.array(tx), ty=np.array(ty), fy=np.array(fy), fz=np.array(fz), inside=np.array(inside), size=np.array([w, h]))
+    # Where the face blushes: the cheeks below the eyes and the tip of the nose.
+    blush = [(cfg['mid'] + side * e['apart'] * 1.15, e['z'] - (e['down'] + .018), .022, .55) for side in (1, -1)]
+    blush.append((cfg['mid'], e['z'] - .03, .009, .35))
+    np.savez(out, tx=np.array(tx), ty=np.array(ty), fy=np.array(fy), fz=np.array(fz), inside=np.array(inside), size=np.array([w, h]),
+             blush=np.array(blush))
     print(name, 'face texels', len(tx), 'to repaint', int(np.sum(inside)))
 
 

@@ -155,7 +155,11 @@ ao = mix(.30, 1., vStone.r);
 ${albedo}
 #ifdef SKIN_LIGHT
 // Skin a touch lighter and rosier, where the colour is skin's.
-float skinTone = smoothstep(.35, .6, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, .001)) * smoothstep(.12, .3, diffuseColor.r);
+float gr = diffuseColor.g / max(diffuseColor.r, .001);
+// Skin's hue only (linear colour): warm, its green between a sixth and two thirds of its red; scarlet cloth has
+// almost no green, and dark brown hair is too dark.
+float skinTone = smoothstep(.35, .6, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, .001)) * smoothstep(.15, .3, diffuseColor.r)
+  * smoothstep(.12, .2, gr) * (1. - smoothstep(.62, .75, gr));
 diffuseColor.rgb *= mix(vec3(1.), vec3(1.08, 1.01, .98), skinTone * vSkin);
 #endif`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
@@ -188,6 +192,16 @@ float needs = clamp(1.25 - dot(uSunlight, vec3(.3, .55, .15)), .12, 1.);
 float moonSide = clamp(dot(n, uSun) * .6 + .4, 0., 1.);
 outgoingLight += vSkin * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide) * needs;
 outgoingLight += vSkin * (diffuseColor.rgb * .5 + .05) * uSunlight * pow(1. - max(dot(n, v), 0.), 3.) * .35 * needs;
+// By day a warm sun and the grade push skin to mustard: skin only, its light goes warm peach and a little less
+// saturated, its shade a little cooler, and the edge between them softer.
+float day = clamp(dot(uSunlight, vec3(.3, .55, .15)) - .5, 0., 1.);
+if (day > 0.) {
+  float nlS = dot(n, uSun), litS = smoothstep(-.1, .3, nlS) * getShadowMask();
+  outgoingLight += vSkin * skinTone * diffuseColor.rgb * uSunlight * (smoothstep(-.35, .12, nlS) - smoothstep(-.05, .2, nlS)) * .45 * day;
+  float lumS = dot(outgoingLight, vec3(.3, .55, .15));
+  vec3 toned = mix(lumS * vec3(.96, .92, 1.02), lumS * vec3(1.22, .93, .80), litS);
+  outgoingLight = mix(outgoingLight, toned, vSkin * skinTone * .55 * day);
+}
 #endif
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
