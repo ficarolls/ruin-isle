@@ -82,11 +82,15 @@ export function makeModelFoe(name, gltf) {
   let under = null;
   const hold = (clip, share, weight) => {
     const c = clips[clip];
-    if (!c || weight <= 0) { if (under) { under.stop(); under = null; } return; }
-    let action = actions.get(c.name);
-    if (!action) { action = mixer.clipAction(c); actions.set(c.name, action); }
-    if (under !== action) { under?.stop(); under = action; action.play(); }
-    if (action === playing) return;
+    let action = c && actions.get(c.name);
+    if (c && !action) { action = mixer.clipAction(c); actions.set(c.name, action); }
+    // Never under itself, and never stop the clip that plays on top (it may be the same one, e.g. Tired when open).
+    if (!c || weight <= 0 || action === playing) {
+      if (under && under !== playing) under.stop();
+      under = null;
+      return;
+    }
+    if (under !== action) { if (under && under !== playing) under.stop(); under = action; action.play(); }
     action.time = share * c.duration;
     action.weight = weight;
     playing.weight = 1 - weight;
@@ -243,11 +247,14 @@ function makePieces(model, info, uniforms, tall) {
       });
     }
   };
-  let waiting = null;
+  let waiting = null, seen = null;
   return {
-    reset() { part = null; lost = 0; hp = null; fade = 1; waiting = null; show([]); uniforms.uWound.value = 0; uniforms.uBlaze.value = 0; debris.reset(); debris.mesh.removeFromParent(); },
+    // The pool stays where it hangs (empty), so the stage's teardown still finds and frees it.
+    reset() { part = null; lost = 0; hp = null; fade = 1; waiting = null; seen = null; show([]); uniforms.uWound.value = 0; uniforms.uBlaze.value = 0; debris.reset(); },
     update(e, dt, group, t = 0) {
-      const now = e.part ?? 0;
+      // The border is reached when he goes into his shift (the rules raise his part only when it ends): that frame is
+      // the world's stop. A reload in the shift finds the border already passed.
+      const now = (e.part ?? 0) + (e.state === 'shift' ? 1 : 0);
       // A retry (his part back to an earlier one): whole again, as a fresh fight.
       if (part !== null && now < part) this.reset();
       if (part === null) {
@@ -272,8 +279,10 @@ function makePieces(model, info, uniforms, tall) {
         }
       } else uniforms.uBlaze.value = Math.max(0, uniforms.uBlaze.value - dt * 2.5);
       // Only open blows (and what falls on him) leave their mark; a blow on his guard does not.
-      if (hp !== null && e.hp < hp && ['open', 'stun'].includes(e.state)) lost += hp - e.hp;
+      // The blow that ends a part already finds him in his shift: the state before it counts.
+      if (hp !== null && e.hp < hp && (['open', 'stun'].includes(e.state) || (['open', 'stun'].includes(seen) && e.state === 'shift'))) lost += hp - e.hp;
       hp = e.hp;
+      seen = e.state;
       uniforms.uWound.value = Math.min(1, lost / Math.max(1, e.maxHp ?? 1));
       // The stones lie until the fight is over, then go with his sickness.
       fade = e.state === 'awake' ? Math.max(0, fade - dt / 3) : 1;

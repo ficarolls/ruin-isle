@@ -394,7 +394,7 @@ export function makeDebris(material, size = DEBRIS) {
     },
     reset() { all.length = 0; mesh.count = 0; },
     update(dt, ground) {
-      let i = 0;
+      let i = 0, moved = all.length !== mesh.count;
       for (const p of all) {
         p.t += dt;
         if (p.t >= p.life) continue;
@@ -408,6 +408,12 @@ export function makeDebris(material, size = DEBRIS) {
         }
         p.rx += p.sx * dt; p.rz += p.sy * dt;
         const fade = Math.min(1, (p.life - p.t) * 2.5);
+        // A chunk that lies still and does not fade needs no new upload (the Watcher's stones lie for minutes).
+        const still = p.vy === 0 && Math.abs(p.vx) + Math.abs(p.vz) + Math.abs(p.sx) + Math.abs(p.sy) < .02 && fade >= 1;
+        if (still && p.rested && p.slot === i) { i++; continue; }
+        p.rested = still;
+        p.slot = i;
+        moved = true;
         q.setFromEuler(e.set(p.rx, p.ry, p.rz));
         m.compose(v.set(p.x, p.y, p.z), q, s.set(p.size[0] * fade, p.size[1] * fade, p.size[2] * fade));
         mesh.setMatrixAt(i, m);
@@ -416,7 +422,7 @@ export function makeDebris(material, size = DEBRIS) {
       }
       all.length = i;
       mesh.count = i;
-      if (i) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
+      if (i && moved) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
     }
   };
 }

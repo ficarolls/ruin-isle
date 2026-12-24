@@ -38,16 +38,16 @@ test('pieces: whole in his first part, two gone at each border, the right two', 
   const f = foe();
   step(f, { ...base, part: 0, hp: 1560 });
   assert.deepEqual(broken(f), [0, 0, 0, 0]);
-  step(f, { ...base, part: 1, hp: 1040, state: 'shift' });
+  step(f, { ...base, part: 0, hp: 1040, state: 'shift' });
   assert.deepEqual(broken(f), [1, 0, 0, 1], 'the dome and the right shoulder at the first border');
-  step(f, { ...base, part: 2, hp: 520, state: 'shift' });
+  step(f, { ...base, part: 1, hp: 520, state: 'shift' });
   assert.deepEqual(broken(f), [1, 1, 1, 1], 'the left shoulder and the forearm at the second');
 });
 
 test('pieces: stones fly at a border and lie; a reload lies them at once; a retry brings him back whole', () => {
   const f = foe();
   step(f, { ...base, part: 0, hp: 1560 });
-  step(f, { ...base, part: 1, hp: 1040, state: 'shift' }, 3);
+  step(f, { ...base, part: 0, hp: 1040, state: 'shift' }, 3);
   const stones = f.group.parent.getObjectByName('watcher-stones');
   assert.ok(stones && stones.count > 10, 'stones fly from what broke');
   step(f, { ...base, part: 1, hp: 1040 }, 400);
@@ -78,12 +78,35 @@ test('pieces: a retry without a fresh picture still brings him back whole', () =
   assert.equal(f.uniforms.uWound.value, 0);
 });
 
-test('pieces: at a border the cracks blaze while the world stands still, the pieces go when it moves again', () => {
+test('pieces: the real border: the hit puts him in his shift with his old part, the world stops, then the pieces go', () => {
   const f = foe();
   step(f, { ...base, part: 0, hp: 1560 });
-  step(f, { ...base, part: 1, hp: 1040, state: 'shift' }, 6, true);
-  assert.deepEqual(broken(f), [0, 0, 0, 0], 'still whole through the stop');
-  assert.ok(f.uniforms.uBlaze.value > .5, 'the cracks blaze');
-  step(f, { ...base, part: 1, hp: 1040, state: 'shift' }, 2);
+  // guardian.js: hurtGuardian sets 'shift' at the border; his part rises only when the shift ends.
+  step(f, { ...base, part: 0, hp: 1040, state: 'shift' }, 6, true);
+  assert.deepEqual(broken(f), [0, 0, 0, 0], 'whole through the stop');
+  assert.ok(f.uniforms.uBlaze.value > .5, 'the cracks blaze in the stop');
+  step(f, { ...base, part: 0, hp: 1040, state: 'shift' }, 2);
   assert.deepEqual(broken(f), [1, 0, 0, 1], 'gone when the world moves');
+  step(f, { ...base, part: 1, hp: 1040, state: 'idle' }, 3);
+  assert.deepEqual(broken(f), [1, 0, 0, 1], 'and not twice when his part rises');
+  const g = foe();
+  step(g, { ...base, part: 1, hp: 520, state: 'shift' }, 1);
+  assert.deepEqual(broken(g), [1, 1, 1, 1], 'a reload in his second shift finds the second border passed');
+});
+
+test('pieces: the blow that ends a part counts as an open one', () => {
+  const f = foe();
+  step(f, { ...base, part: 0, hp: 1200, state: 'open' });
+  step(f, { ...base, part: 0, hp: 1040, state: 'shift' }, 1, true);
+  assert.ok(f.uniforms.uWound.value > (1560 - 1040) / 1560 - .01);
+});
+
+test('pieces: his tired stance never stops the clip that plays on top', () => {
+  const f = foe();
+  step(f, { ...base, part: 2, hp: 400, state: 'idle' }, 2);
+  step(f, { ...base, part: 2, hp: 400, state: 'open', stateTicks: 30 }, 3);
+  // The open pose plays Tired itself: the stance under it must not stop it.
+  let moving = false;
+  f.group.traverse(o => { if (o.isBone && o.quaternion.w < .9999) moving = true; });
+  assert.ok(moving, 'he is posed, not left in his bind pose');
 });

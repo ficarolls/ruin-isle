@@ -239,9 +239,26 @@ def make_pieces():
             old, new = (b, a) if a in made else (a, b)        # the map's way round is not promised: the copy is the made one
             if isinstance(old, bmesh.types.BMVert):
                 vmap[old] = new
+        depth = {}
         for old, new in vmap.items():
-            new.co = old.co - old.normal * DEPTH * (.7 + .6 * rng.random())
+            depth[new] = DEPTH * (.9 + .2 * rng.random())
+            new.co = old.co - old.normal * depth[new]
             new[layer] = -k
+        # Where the stone is bumpy, sinking along the normals folds a face over; those sink less until none is folded.
+        fmap = {}
+        for a, b in dup['face_map'].items():
+            old, new = (b, a) if a in made else (a, b)
+            if isinstance(old, bmesh.types.BMFace):
+                fmap[new] = old
+        back = {new: old for old, new in vmap.items()}
+        for _ in range(6):
+            folded = [f for f in inner_faces if (f.normal_update() or True) and f.normal.dot(fmap[f].normal) < .1]
+            if not folded:
+                break
+            for f in folded:
+                for v in f.verts:
+                    depth[v] *= .5
+                    v.co = back[v].co - back[v].normal * depth[v]
         # The walls round the broken face, from the edge of what stays down to it.
         walls = []
         for e in boundary:
@@ -253,7 +270,13 @@ def make_pieces():
                     break
             aw, bw = bm.verts.new(a.co, a), bm.verts.new(b.co, b)
             aw[layer] = bw[layer] = -k
-            walls.append(bm.faces.new((aw, bw, vmap[b], vmap[a]), face))
+            wall = bm.faces.new((aw, bw, vmap[b], vmap[a]), face)
+            # A wall faces into the hole (toward the piece's own face beside it), whatever way the loop ran.
+            wall.normal_update()
+            if wall.normal.dot(face.calc_center_median() - (a.co + b.co) / 2) < 0:
+                wall.normal_flip()
+            wall.smooth = False                            # a cut face: flat, its own normal
+            walls.append(wall)
         print('PIECE', k, PIECES[k], len(faces), 'faces, walls', len(walls), 'inner', len(inner_faces))
     bm.to_mesh(body.data)
     bm.free()

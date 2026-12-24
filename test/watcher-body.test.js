@@ -184,3 +184,20 @@ test('the credits name the Watcher and the tool that makes him', async () => {
   assert.match(credits, /public\/watcher\.glb.*Tripo Studio/);
   assert.match(credits, /public\/watcher\.glb.*tools\/watcher\.py/);
 });
+
+test('the insides under the pieces shade from the side one sees: no normal against its face', () => {
+  const g = body.geometry, p = g.attributes.position, n = g.attributes.normal, piece = g.attributes._piece, index = g.index;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), face = new THREE.Vector3(), normal = new THREE.Vector3();
+  let wrong = 0, inside = 0;
+  for (let t = 0; t < index.count / 3; t++) {
+    const [i, j, k] = [0, 1, 2].map(o => index.getX(t * 3 + o));
+    if (piece.getX(i) > -.5) continue;
+    inside++;
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, j); c.fromBufferAttribute(p, k);
+    face.subVectors(c, b).cross(a.clone().sub(b)).normalize();
+    if ([i, j, k].every(v => normal.fromBufferAttribute(n, v).normalize().dot(face) < 0)) wrong++;
+  }
+  assert.ok(inside > 1000);
+  // A few slivers in the bumpy moss and flowers stay folded (the outside itself has some): at most one in 200.
+  assert.ok(wrong <= inside * .005, `${wrong} of ${inside} inside triangles shade from behind`);
+});
