@@ -407,7 +407,7 @@ function flashOf(f, e, real) {
   for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
 }
 
-export async function makeFoes({ kinds, parts, files, ground, cue, stage, effects, hammer }, breathe) {
+export async function makeFoes({ kinds, parts, files, ground, cue, stage, effects, hammer, spear }, breathe) {
   const group = new THREE.Group(), live = new Map(), spare = {};
   let source;
   if (kinds.raider || kinds.shade) {
@@ -423,7 +423,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   const meshes = { ...parts };
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
-    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects),
+    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects, spear),
     colossus: () => makeColossus(files.guardian, stage.guardian, effects, hammer) };
   function makeBody(type) {
     const f = make[type]();

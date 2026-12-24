@@ -4,7 +4,7 @@ import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
 import { BRAZIERS, BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
 import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
-import { HAMMER, stage } from './takings.js';
+import { TAKINGS, stage } from './takings.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
 const steps = ['bridge', 'horde', 'colossus', 'king', 'fall'];
@@ -27,7 +27,7 @@ function fresh(step) {
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), kneelAt: null, facing: null },
-    lossAt: null, wakeAt: null, stance: null, hammerAt: null, staged: false,
+    lossAt: null, wakeAt: null, stance: null, takeAt: null, taking: null, takeIndex: -1, staged: false, pressed: false, filmed: 0,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
     // The duel ran out of its time: the King's last blow came from the deadline (metrics: fight_end late).
@@ -202,12 +202,12 @@ function losePower(run, enemy, index, events) {
   const { story } = run, spec = specOf(run);
   take(run, POWERS[index], index, events);
   story.lossAt = run.tick;
-  // He names each fire he takes (the hammer's film names it after the burst).
-  if (index !== 0) say(run, events, FIRE_LINES[index]);
-  // The row of fires shows the loss: no blow lands on the Keeper meanwhile (the fourth's still second included); after
-  // the hammer's film as long again.
-  // (The hammer's film holds both itself; its spare begins at its end, so no ward light runs on him in the film.)
-  if (index !== 0) run.hero.immune = Math.max(run.hero.immune, spec.spare);
+  // A taking that is a film (takings.js) names its fire in the film; the others at once.
+  const film = TAKINGS[POWERS[index]];
+  if (!film) say(run, events, FIRE_LINES[index]);
+  // The row of fires shows the loss: no blow lands on the Keeper meanwhile (the fourth's still second included). A film
+  // holds both itself; its spare begins at its end, so no ward light runs on him in the film.
+  if (!film) run.hero.immune = Math.max(run.hero.immune, spec.spare);
   if (index === POWERS.length - 1) {
     // Every fire eaten: he rages harder (shorter wind-ups), if he raged already.
     if (enemy.phase > 1) enemy.phase = 3;
@@ -218,7 +218,7 @@ function losePower(run, enemy, index, events) {
     events.push({ type: 'still', id: enemy.id });
     return;
   }
-  if (index !== 0) {
+  if (!film) {
     // The King lets go and waits as long as the row shows: one wait, a recover if he swung, else a pause to think.
     const swinging = enemy.state === 'tell' || enemy.state === 'strike';
     cancel(run, enemy, events);
@@ -227,11 +227,54 @@ function losePower(run, enemy, index, events) {
     events.push({ type: 'spare', id: enemy.id });
     return;
   }
+  // The film: the King holds the 'catch' state for its length; which film it is, and since when, the story keeps.
   cancel(run, enemy, events);
   pose(enemy, 'catch', spec.catch);
-  story.hammerAt = run.tick;
+  Object.assign(story, { takeAt: run.tick, taking: POWERS[index], takeIndex: index, pressed: true });
   holdKeeper(run);
-  events.push({ type: 'catch', id: enemy.id, ...position(enemy) });
+  events.push({ type: 'catch', id: enemy.id, power: POWERS[index], ...position(enemy) });
+}
+
+/** One tick of a taking's film: beats by the story's `taking`, ticks from its loss. */
+function takingStep(run, enemy, events, spec) {
+  const { story } = run, beats = TAKINGS[story.taking], index = story.takeIndex;
+  story.filmed = (story.filmed ?? 0) + 1;
+  let t = run.tick - story.takeAt;
+  // From the second taking on, a fresh press after a second jumps to the cut back (the line is said if not yet).
+  const down = Object.values(run.buttons).some(Boolean);
+  if (index > 0 && down && !story.pressed && t > 60 && t < beats.out - 1) {
+    if (t < beats.line) say(run, events, FIRE_LINES[index]);
+    story.takeAt = story.lossAt = run.tick - (beats.out - 1);
+    enemy.stateTick = beats.out - 1;
+    t = beats.out - 1;
+  }
+  story.pressed = down;
+  if (story.taking === 'hammer') {
+    if (t === beats.caught) events.push({ type: 'grip', id: enemy.id, ...position(enemy) });
+    if (t === beats.burst) events.push({ type: 'burst', id: enemy.id, index, ...position(enemy) });
+  } else if (story.taking === 'spear') {
+    if (t === beats.stick) events.push({ type: 'pierce', id: enemy.id, ...position(enemy) });
+    if (t === beats.snap) events.push({ type: 'snap', id: enemy.id, index, ...position(enemy) });
+  }
+  // At the cut to the King close both stand in the staging: the Keeper some metres off, unseen as he moves.
+  if (t === beats.stage) {
+    const hero = run.hero, spot = stage(enemy, hero, beats.gap, { walk: ground.walk, height: ground.height,
+      // Clear of the bowls, and with whole stone under his feet (the bridge may be gone just past the stub).
+      // Inside the King's arena too: never on the stair behind the fire that closes it.
+      clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2)
+        && [[0, 0], [.7, 0], [-.7, 0], [0, .7], [0, -.7]].every(([dx, dz]) => !ground.hole(x + dx, z + dz, run))
+        && (story.arena === 'court' ? z <= COURT.south - 1.2 : story.arena === 'square' ? Math.hypot(x - SQUARE.x, z - SQUARE.z) <= SQUARE.r - 1.5 : true) });
+    if (spot) Object.assign(hero, { x: spot.x, z: spot.z, px: spot.x, pz: spot.z, vx: 0, vz: 0, fx: (enemy.x - spot.x) / beats.gap, fz: (enemy.z - spot.z) / beats.gap });
+    story.staged = !!spot;
+  }
+  if (t === beats.line) say(run, events, FIRE_LINES[index]);
+  if (t === beats.out) events.push({ type: 'unveil', index });
+  // Its last tick (the catch then ends by itself, before the next update): both stand off a breath; he waits as long
+  // as the Keeper is spared, and only then chooses his next blow.
+  if (t === spec.catch - 1) {
+    Object.assign(enemy, { think: Math.max(enemy.think ?? 0, spec.spare), next: null });
+    run.hero.immune = Math.max(run.hero.immune, spec.spare);
+  }
 }
 
 /** Queues the King's last blow; `late` when his time ran out (metrics: fight_end late), kept from the moment it is queued. */
@@ -245,7 +288,8 @@ function finalBlow(run, enemy, events, late = false) {
 }
 
 /** Ticks since the King's entrance: his 110 s run from there, not from the felling of the guardian. */
-const fought = run => run.story.wakeAt === null ? run.stepTick : run.tick - run.story.wakeAt;   // a King set awake by hand counts from the step
+// The duel's clock: from his entrance (a King set awake by hand counts from the step), without the takings' films.
+const fought = run => (run.story.wakeAt === null ? run.stepTick : run.tick - run.story.wakeAt) - (run.story.filmed ?? 0);
 
 function kingFight(run, events) {
   const { story } = run, spec = specOf(run), enemy = run.enemies.find(e => e.type === 'shadow');
@@ -315,35 +359,14 @@ function kingFight(run, events) {
   for (const [i, name] of POWERS.entries()) {
     // The first pillar sinks after the catch shot.
     // The hammer's pillar dies as the film hands the eye back, turned to it.
-    if (!story.powers[name] && !(i === 0 && run.tick - (story.hammerAt ?? -1e9) < HAMMER.out)) story.pillars[i] = Math.max(0, story.pillars[i] - 1 / spec.fade);
+    if (!story.powers[name] && !(i === story.takeIndex && run.tick - story.takeAt < TAKINGS[story.taking].out)) story.pillars[i] = Math.max(0, story.pillars[i] - 1 / spec.fade);
   }
   if (enemy.state === 'catch' || enemy.state === 'still') {
     const duration = enemy.state === 'catch' ? spec.catch : spec.still;
     if (story.lossAt === null || run.tick - story.lossAt < duration) {
       holdKeeper(run);
-      // The hammer's film: the claw closes round it, the stone bursts, the fire on the screen breaks, he names it.
-      if (enemy.state === 'catch') {
-        const t = run.tick - story.lossAt;
-        if (t === HAMMER.caught) events.push({ type: 'grip', id: enemy.id, ...position(enemy) });
-        // At the cut to the King close both stand in the far staging: the Keeper some metres off, unseen as he moves.
-        if (t === HAMMER.squeeze) {
-          const hero = run.hero, spot = stage(enemy, hero, HAMMER.gap, { walk: ground.walk, height: ground.height,
-            // Clear of the bowls, and with whole stone under his feet (the bridge may be gone just past the stub).
-            clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2)
-              && [[0, 0], [.7, 0], [-.7, 0], [0, .7], [0, -.7]].every(([dx, dz]) => !ground.hole(x + dx, z + dz, run)) });
-          if (spot) Object.assign(hero, { x: spot.x, z: spot.z, px: spot.x, pz: spot.z, vx: 0, vz: 0, fx: (enemy.x - spot.x) / HAMMER.gap, fz: (enemy.z - spot.z) / HAMMER.gap });
-          story.staged = !!spot;
-        }
-        if (t === HAMMER.out) events.push({ type: 'unveil', index: 0 });
-        if (t === HAMMER.burst) events.push({ type: 'burst', id: enemy.id, index: 0, ...position(enemy) });
-        if (t === HAMMER.line) say(run, events, FIRE_LINES[0]);
-        // Its last tick (the catch then ends by itself, before the next update): both stand off a breath; he waits as
-        // long as the Keeper is spared, and only then chooses his next blow.
-        if (t === spec.catch - 1) {
-          Object.assign(enemy, { think: Math.max(enemy.think ?? 0, spec.spare), next: null });
-          run.hero.immune = Math.max(run.hero.immune, spec.spare);
-        }
-      }
+      // A taking's film (takings.js): its beats, the staging at its cut, the line, the row's return, the wait after.
+      if (enemy.state === 'catch' && story.taking) takingStep(run, enemy, events, spec);
       // The still second holds him even in the air.
       if (enemy.state === 'still') run.hero.hover = run.tick + 2;
       return;
@@ -368,7 +391,7 @@ function kingFight(run, events) {
   }
   // With every fire gone an empty bar brings his last blow; so does his time.
   // (A fire just taken: the row shows it first, and the time's last blow waits until it is gone.)
-  const sparing = story.lossAt !== null && run.tick - story.lossAt < spec.spare + (story.hammerAt === story.lossAt ? spec.catch : 0);
+  const sparing = story.lossAt !== null && run.tick - story.lossAt < spec.spare + (story.takeAt === story.lossAt ? spec.catch : 0);
   if (fought(run) >= spec.deadline && !sparing || index === -1 && spent) {
     finalBlow(run, enemy, events, fought(run) >= spec.deadline && !(index === -1 && spent));
     return;

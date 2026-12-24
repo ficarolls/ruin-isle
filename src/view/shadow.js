@@ -2,7 +2,7 @@
 // The game says what it does and when; the picture plays each motion by the game's own ticks, so a claw lands with its blow.
 import { closeCatch } from './stages/vigil/scene.js';
 import { SACRIFICE } from '../levels/vigil/pupil.js';
-import { HAMMER } from '../levels/vigil/takings.js';
+import { HAMMER, SPEAR } from '../levels/vigil/takings.js';
 import * as THREE from 'three';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
@@ -309,7 +309,7 @@ void main() {
 }
 
 /** `source` is the loaded shadow.glb. `world` holds what stays on the ground while the body moves on. */
-export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
+export function makeShadow(source, ground, cue = () => {}, hammer, effects, spear = null) {
   const group = new THREE.Group(), spin = new THREE.Group(), model = source.scene, world = new THREE.Group();
   const cuts = Array.from({ length: 3 }, () => new THREE.Vector4());
   const uniforms = { uBurn: { value: 0 }, uGone: { value: 1 }, uHeat: { value: 0 }, uRage: { value: 0 }, uTall: { value: TALL }, uLast: { value: 0 },
@@ -352,6 +352,19 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects) {
   caught?.geometry.computeBoundingBox();
   const caughtScale = caught ? 3.2 / caught.geometry.boundingBox.getSize(new THREE.Vector3()).length() : 1;
   if (caught) { caught.frustumCulled = false; caught.visible = false; caught.name = 'Caught hammer'; world.add(caught); }
+  // The spear's film: a copy of the Keeper's spear flies into his chest, stays, is drawn out and snapped.
+  const spearFire = { value: 1 };
+  const stuck = spear && new THREE.Mesh(spear.mesh.geometry, toon({
+    key: 'stuck-spear', head: 'uniform float uSpearFire; varying vec3 vTint; varying float vGlow;',
+    vertexHead: 'attribute vec3 aTint; attribute float aGlow;', vertex: 'vTint = aTint; vGlow = aGlow;',
+    uniforms: { uSpearFire: spearFire },
+    albedo: 'diffuseColor.rgb = vTint; glow += step(.5, vGlow) * vTint * 3. * uSpearFire;'
+  }));
+  stuck?.geometry.computeBoundingBox();
+  // A King's size of it, and thicker than true, so the shaft reads in his chest from the close eye.
+  const stuckScale = stuck ? 4.2 / stuck.geometry.boundingBox.getSize(new THREE.Vector3()).length() : 1;
+  if (stuck) { stuck.frustumCulled = false; stuck.visible = false; stuck.name = 'Stuck spear'; world.add(stuck); }
+  const spearDir = new THREE.Vector3(), spearTip = new THREE.Vector3(), spearFrom = new THREE.Vector3(), spearAxis = new THREE.Vector3();
   // A continuous tube of light follows the power from the Keeper to the hand and ribs.
   const RIBBON = 32, SIDES = 6;
   const ribbonAt = new Float32Array((RIBBON + 1) * SIDES * 3), ribbonColor = new Float32Array(ribbonAt.length), ribbonIndices = [];
@@ -467,6 +480,7 @@ void main() {
       crushed = false;
     },
     update(e, dt, t, run, camera) {
+      const taking = e.state === 'catch' ? run.story.taking ?? 'hammer' : null, hammerFilm = taking === 'hammer', spearFilm = taking === 'spear';
       const { state, move } = e, spec = run.tuning.shadow, k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
       const pace = Math.hypot(e.x - e.px, e.z - e.pz) * 60, blow = state === 'tell' || state === 'strike' || state === 'recover' || state === 'tired';
       const clip = actions[CLIPS[move]], long = clip.getClip().duration;
@@ -516,6 +530,15 @@ void main() {
         play('Roar', k, .1);
         hot = .3 + swell(.2, .3, .86, 1, k) * 2.2; heart = hot * 1.2; mouth = swell(.22, .3, .8, .95, k);
         left = right = swell(.24, .34, .8, 1, k);
+      } else if (spearFilm) {
+        // The spear's film (takings.js): the blow of it in his chest, a step back, his silent laugh (the shoulders), the
+        // slow draw, the snap; then the fire he drinks from the break grows in him.
+        const S = SPEAR, laugh = swell(S.look, S.look + 8, S.draw - 6, S.draw, t);
+        play('Back', .18 + .24 * swell(S.stick, S.stick + 6, S.look, S.look + 18, t) + .04 * laugh * Math.sin(t * .9), .08);
+        right = smoothstep(S.draw - 10, S.draw, t) * .6 + smoothstep(S.draw, S.snap, t) * 1.4 * (1 - smoothstep(S.snap, S.drunk, t));
+        hot = .5 + 1.2 * swell(S.snap, S.snap + 10, S.drunk, S.back, t);
+        heart = .8 + 1.6 * swell(S.snap + 30, S.drunk, S.back, e.stateTicks, t);
+        mouth = swell(S.snap + 8, S.snap + 20, S.drunk - 10, S.drunk, t) * 1.6;
       } else if (state === 'catch') {
         // The hammer's film (takings.js): reach, hold still, squeeze, burst, then his fire grows in him.
         play('Back', .25 + .20 * smoothstep(HAMMER.reach, HAMMER.caught, t), .08);
@@ -588,7 +611,41 @@ void main() {
       // What burns on it follows its bones.
       if (state === 'catch') group.rotation.y = Math.atan2(run.hero.x - e.x, run.hero.z - e.z);
       group.updateMatrixWorld(true);
-      if (state === 'catch') {
+      if (spearFilm && stuck) {
+        const S = SPEAR;
+        bones.Spine2.getWorldPosition(core);
+        // Where it stands in him: the chest, a little before the ribs; the shaft points back the way it came.
+        core.addScaledVector(spearDir.set(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y)), .55);
+        spearDir.set(run.hero.x - core.x, run.hero.y + 1.4 - core.y, run.hero.z - core.z).normalize().negate();
+        if (spear.node) spear.node.localToWorld(spearFrom.copy(spear.tip)); else spearFrom.set(run.hero.x, run.hero.y + 1.5, run.hero.z);
+        const fly = smoothstep(S.release, S.stick, t), drawn = 1.5 * smoothstep(S.draw + 8, S.snap - 4, t);
+        spearTip.lerpVectors(spearFrom, core, fly).addScaledVector(spearDir, .3 * fly - drawn);
+        stuck.visible = t >= S.release && t < S.snap;
+        if (stuck.visible) {
+          stuck.scale.set(stuckScale * 2.4, stuckScale, stuckScale * 2.4);
+          stuck.quaternion.setFromUnitVectors(spearAxis.copy(spear.axis).normalize(), fly < 1 ? flow.copy(core).sub(spearFrom).normalize() : spearDir);
+          stuck.position.copy(spearTip).sub(flow.copy(spear.tip).multiplyScalar(stuckScale).applyQuaternion(stuck.quaternion));
+        }
+        // His hand closes on the shaft and draws it out; after the snap it brings the break to his mouth.
+        const grip = smoothstep(S.draw - 14, S.draw, t), drink = swell(S.snap + 6, S.snap + 18, S.drunk - 12, S.drunk, t);
+        if (grip > 0 && t < S.snap) {
+          catchHand(palm.copy(spearTip).addScaledVector(spearDir, -.9), grip);
+          for (const { bone, rest } of fingers) { bone.quaternion.copy(rest); bone.rotateZ(.75 * grip); }
+          group.updateMatrixWorld(true);
+        } else if (drink > 0) {
+          bones.Head.getWorldPosition(palm);
+          palm.addScaledVector(spearDir.set(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y)), .5).y -= .35;
+          catchHand(palm, drink);
+          group.updateMatrixWorld(true);
+        }
+        if (t < S.snap) crushed = false;
+        else if (!crushed && dt > 0) {
+          crushed = true;
+          bones.RightHandMiddle1.getWorldPosition(spot);
+          effects?.sparks(spot.x, spot.y, spot.z, 26, [2.4, 2.0, 1.3], 5);
+        }
+      }
+      if (hammerFilm) {
         // Near, the claw holds the hammer in the Keeper's hands until the cut; from the cut on, the far staging: the
         // hammer in the claw before his eyes (the rules moved the Keeper off then).
         const near = closeCatch(run, e) && t < HAMMER.squeeze;
@@ -609,10 +666,10 @@ void main() {
         }
       }
       if (caught) {
-        const far = state === 'catch' && !(closeCatch(run, e) && t < HAMMER.squeeze);
+        const far = hammerFilm && !(closeCatch(run, e) && t < HAMMER.squeeze);
         // From afar the Keeper hurls the hammer: it flies to the claw and stays in it until the burst (near: from the cut).
-        caught.visible = state === 'catch' && far && t >= HAMMER.release && t < HAMMER.burst;
-        if (state === 'catch' && !far) {
+        caught.visible = far && t >= HAMMER.release && t < HAMMER.burst;
+        if (hammerFilm && !far) {
           if (t < HAMMER.burst) crushed = false;
           else if (!crushed && dt > 0) {
             crushed = true;
@@ -636,7 +693,7 @@ void main() {
           caught.position.sub(flow.copy(hammer.head).multiplyScalar(scale).applyQuaternion(caught.quaternion));
           cooling.value = smoothstep(HAMMER.squeeze, HAMMER.burst, t);
         }
-        if (state === 'catch' && far) {
+        if (hammerFilm && far) {
           if (t < HAMMER.burst) crushed = false;
           else if (!crushed && dt > 0) {
             crushed = true;
@@ -648,13 +705,15 @@ void main() {
       }
       // The fire he takes runs into him: from the Keeper to his hand and his ribs; in the hammer's film from the burst in
       // his hand up the arm (then the arc rises from the hand to the shoulder).
-      const film = state === 'catch', age = film ? t - HAMMER.burst : run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
+      // In the spear's film from the break in his hand into his mouth and down to the ribs.
+      const film = !!taking, age = film ? t - (spearFilm ? SPEAR.snap : HAMMER.burst) : run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
       ribbon.visible = run.level === 'vigil' && age >= 0 && age < 68;
       if (ribbon.visible) {
         bones.RightHand.getWorldPosition(palm);
         bones.Spine2.getWorldPosition(core);
         start.set(run.hero.x, run.hero.y + 1.35, run.hero.z);
-        if (film) { start.copy(palm); bones.RightArm.getWorldPosition(palm); }
+        if (hammerFilm) { start.copy(palm); bones.RightArm.getWorldPosition(palm); }
+        if (spearFilm) { start.copy(palm); bones.Head.getWorldPosition(palm); }
         const head = smoothstep(0, 40, age), tail = smoothstep(24, 68, age);
         ribbonSide.copy(palm).sub(start).cross(up).normalize();
         if (ribbonSide.lengthSq() < .1) ribbonSide.set(1, 0, 0);
@@ -685,7 +744,7 @@ void main() {
       const solid = 1 - uniforms.uGone.value * .55;
       flames.mesh.visible = true;
       const taken = (run.level === 'vigil' ? Number(!run.story.powers.hammer) + Number(!run.story.powers.spear) + Number(!run.story.powers.dawn) + Number(!run.story.powers.fire) : 4)
-        - (state === 'catch' && t < HAMMER.drunk - 20 ? 1 : 0);
+        - (taking && t < (spearFilm ? SPEAR : HAMMER).drunk - 20 ? 1 : 0);
       for (let i = 0; i < FLAMES.length; i++) {
         const [bone, , , , size, by] = FLAMES[i];
         spot.copy(seats[i]).applyMatrix4(bones[bone].matrixWorld);

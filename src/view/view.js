@@ -250,7 +250,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       nextStage = await spec.build(kit, stageFiles, breathe);
       nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects);
       nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue,
-        stage: nextStage, effects, hammer: nextHero.hammer }, breathe);
+        stage: nextStage, effects, hammer: nextHero.hammer, spear: nextHero.spear }, breathe);
     } catch (error) {
       const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));

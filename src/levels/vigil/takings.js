@@ -11,15 +11,29 @@
  * ribs and his crown grows (drunk); the row of fires comes back and the taken one breaks with the cut back over the
  * Keeper's shoulder (out), where the hammer's pillar dies; both step back to their stance (back .. the end).
  */
-export const HAMMER = { release: 8, reach: 6, caught: 34, squeeze: 76, burst: 112, line: 128, keeper: 118, again: 150, drunk: 180, out: 196, back: 204, gap: 5.5,
+export const HAMMER = { stage: 76, release: 8, reach: 6, caught: 34, squeeze: 76, burst: 112, line: 128, keeper: 118, again: 150, drunk: 180, out: 196, back: 204, gap: 5.5,
   cuts: [0, 76, 118, 150, 196] };
 
-/** The taking on screen now: { name, t } with t in ticks since the loss (with the picture's fraction), or null. */
+/**
+ * The spear, the second fire. He takes the thrown spear in the chest (stick); a step back; he looks down at it and
+ * laughs without a sound (look .. draw); his hand closes on the shaft and draws it out slowly (draw .. snap) while the
+ * eye is close on him; he snaps it in one hand (snap) and names it at once (line); the Keeper's face (keeper .. again);
+ * he drinks the fire from the break, his crown grows (again .. drunk); the row comes back over the Keeper's shoulder
+ * (out); both stand off (back .. the end). From the second taking on, a press after a second jumps to the cut back.
+ */
+export const SPEAR = { release: 10, stick: 22, look: 40, draw: 74, snap: 118, line: 132, keeper: 124, again: 152, drunk: 186, out: 196, back: 204, gap: 5.5,
+  stage: 40, cuts: [0, 40, 124, 152, 196] };
+
+/** Every taking that is a film, by the power's name (POWERS). */
+export const TAKINGS = { hammer: HAMMER, spear: SPEAR };
+
+/** The taking on screen now: { name, beats, t, long } with t in ticks since the loss (with the picture's fraction), or null. */
 export function takingNow(run, mix = 0) {
   if (run.stepName !== 'king' || run.story.lossAt == null) return null;
   const king = run.enemies.find(e => e.type === 'shadow');
   if (king?.state !== 'catch') return null;
-  return { name: 'hammer', beats: HAMMER, t: run.tick - run.story.lossAt + mix, long: run.tuning.king.catch };
+  const name = run.story.taking ?? 'hammer';
+  return { name, beats: TAKINGS[name], t: run.tick - run.story.lossAt + mix, long: run.tuning.king.catch };
 }
 
 /** Which shot of the film's cuts stands at t: 0, 1, 2 ... */

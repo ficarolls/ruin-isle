@@ -5,7 +5,7 @@ import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
 import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, ground as land } from '../../../levels/vigil/land.js';
 import { LANTERN } from './bridge.js';
-import { HAMMER, shotAt } from '../../../levels/vigil/takings.js';
+import { HAMMER, TAKINGS, shotAt } from '../../../levels/vigil/takings.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -66,7 +66,7 @@ export const camera = {
       this.portrait.lens = 102;
       this.portrait.length = 12;
       const dying = run.story.powers ? POWERS.findLastIndex(name => !run.story.powers[name]) : -1;
-      const age = run.tick - (run.story.lossAt ?? -1000) - (dying === 0 ? HAMMER.out : 0);
+      const age = run.tick - (run.story.lossAt ?? -1000) - (TAKINGS[POWERS[dying]] ? TAKINGS[POWERS[dying]].out : 0);
       // Reduced motion: no turn toward the pillar that goes out, no zoom; the caption and the pillar itself tell it. Nor
       // for a Keeper who stays off the King's arena: his fires go from afar while he can walk, and a turn of the picture
       // alone would set it against the controls.
@@ -204,6 +204,7 @@ export function heroPose(run, hero, mix = 0, rig) {
   if (!king || run.stepName !== 'king') return null;
   const dx = king.x - hero.x, dz = king.z - hero.z, d = Math.hypot(dx, dz) || 1;
   const t = king.stateTick + mix, H = HAMMER, long = run.tuning.king.catch;
+  if (run.story.taking === 'spear') return spearPose(run, hero, king, t, long, dx / d, dz / d);
   // Near until the cut (then the rules have put him in the far staging); from afar from the start.
   const near = closeCatch(run, king) && t < H.squeeze;
   // The hammer's film (takings.js), the Keeper's half: near, he swings it down from above and hangs on it in the claw;
@@ -223,6 +224,25 @@ export function heroPose(run, hero, mix = 0, rig) {
   caughtPose.weapon = near || t < H.release ? 'hammer' : null;
   caughtPose.weaponScale = 1;
   caughtPose.weaponCooling = near ? smoothstep(H.caught, H.squeeze, t) * .5 : 0;
+  return caughtPose;
+}
+
+/**
+ * The spear's film, the Keeper's half: he hurls the spear (the lunge's thrust, early), stands braced after it; his half
+ * second at the snap (empty hands before his chest); he steps back to his stance.
+ */
+function spearPose(run, hero, king, t, long, fx, fz) {
+  const S = TAKINGS.spear, recoil = .5 * swell(S.snap, S.snap + 10, S.back, long, t);
+  caughtPose.x = hero.x - fx * recoil;
+  caughtPose.z = hero.z - fz * recoil;
+  caughtPose.y = undefined;
+  caughtPose.yaw = Math.atan2(fx, fz);
+  caughtPose.clip = 'Lunge';
+  caughtPose.moment = t < S.stick ? .18 + .3 * smoothstep(0, S.release, t) : .48 + .5 * smoothstep(S.back, long, t);
+  if (t >= S.keeper && t < S.again) { caughtPose.clip = 'Dawn'; caughtPose.moment = .07 + .03 * smoothstep(S.keeper, S.again, t); }
+  caughtPose.weapon = t < S.release ? 'spear' : null;
+  caughtPose.weaponScale = 1;
+  caughtPose.weaponCooling = 0;
   return caughtPose;
 }
 
@@ -408,18 +428,20 @@ export function vigilShot(run, rig, hero, real, calm) {
         // the claw, the hammer head and his eyes in one frame; the Keeper's face for half a second at the burst; the
         // King again as the fire runs into him; then back over the Keeper's shoulder, the King clear beside him, and
         // into the play's eye. Reduced motion: no push.
-        const cut = shotAt(HAMMER, t);
+        const B = TAKINGS[run.story.taking ?? 'hammer'], cut = shotAt(B, t);
         // A clean cut into the film on the start of the reach, never a swoop from the play's eye.
-        want = cut === 0 ? (t >= HAMMER.reach ? 1 : 0) : cut < 4 ? 1 : 1 - smoothstep(HAMMER.back, foe.stateTicks, t);
+        want = cut === 0 ? (t >= (B.reach ?? 0) ? 1 : 0) : cut < 4 ? 1 : 1 - smoothstep(B.back, foe.stateTicks, t);
         // From the side away from his catching hand: the claw stands beside his face, never before it.
         const side = -1;
         if (cut === 0) {
-          const push = calm ? 0 : .06 * smoothstep(0, HAMMER.squeeze, t);
+          const push = calm ? 0 : .06 * smoothstep(0, B.cuts[1], t);
           shot.at.lerp(shot.to, push);
         } else if (cut === 1 || cut === 3) {
           closeEye.set(foe.x + fx * 4.6 - fz * side * 2.8, y + 2.7, foe.z + fz * 4.6 + fx * side * 2.8);
-          closeAim.set(foe.x * .7 + hx * .3, y + 4.2, foe.z * .7 + hz * .3);
-          framed(shot, closeEye, closeAim, portrait ? 60 : 40);
+          // (The spear stands in his chest: the eye takes the chest and the face.)
+          if (run.story.taking === 'spear') closeAim.set(foe.x, y + 3.5, foe.z);
+          else closeAim.set(foe.x * .7 + hx * .3, y + 4.2, foe.z * .7 + hz * .3);
+          framed(shot, closeEye, closeAim, portrait ? 60 : run.story.taking === 'spear' ? 46 : 40);
         } else if (cut === 2) {
           // The Keeper's face and raised hands as the stone bursts: from between them, a little to the side.
           // Chest to hair, a little below his eyes, from the burst's side (front left of him).

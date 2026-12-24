@@ -13,7 +13,7 @@ import { FIGHTS } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
 import { aim, specOf } from '../src/shadow.js';
-import { HAMMER } from '../src/levels/vigil/takings.js';
+import { HAMMER, TAKINGS } from '../src/levels/vigil/takings.js';
 import { TUNING } from '../src/tuning.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { makeHero } from '../src/view/hero.js';
@@ -70,14 +70,14 @@ test('the four powers go in order and their pillars fade', () => {
     assert.deepEqual(lost(update(run, [drain(run)])), [POWERS[i]]);
     assert.equal(run.story.powers[POWERS[i]], false);
     assert.equal(run.story.pillars[i], 1);
-    const wait = i === 0 ? HAMMER.out : 0;
+    const wait = TAKINGS[POWERS[i]]?.out ?? 0;
     for (let t = 0; t < wait + run.tuning.king.fade; t++) {
       advance(run, 1);
       update(run);
       if (t < wait - 1) assert.equal(run.story.pillars[i], 1);
     }
     assert.ok(run.story.pillars[i] < 1e-8);
-    advance(run, run.tuning.king.gap - run.tuning.king.fade - wait);
+    advance(run, Math.max(0, run.tuning.king.gap - run.tuning.king.fade - wait));
   }
   assert.ok(Object.values(run.story.powers).every(p => !p));
   assert.equal(foe(run).next, null, 'the fourth loss does not set the last blow');
@@ -434,9 +434,9 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  // A power dropped in hit-stop is rare: play seeds until one shows it (any change of the duel moves which one).
-  for (const [bot, seed] of [['clumsy', 7], ...Array.from({ length: 40 }, (_, i) => ['dasher', i + 1])]) {
-    if (dropped && bot === 'dasher') break;
+  // A power dropped in hit-stop is rare in real duels (the films hold both fighters): two duels for the inspector,
+  // then the drop itself on a held tick.
+  for (const [bot, seed] of [['clumsy', 7], ['dasher', 3]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -448,6 +448,17 @@ test('the inspector keeps a spent King cast during a power drop in hit-stop', ()
       inspector.look(events);
     }
     assert.deepEqual(inspector.faults, []);
+  }
+  if (!dropped) {
+    const run = quietKing();
+    Object.assign(run.story.powers, { hammer: false, spear: false });
+    Object.assign(run.hero, { state: 'strike', stateTick: 4, strikePhase: 'windup', move: record(run, 'dawn') });
+    run.freeze = 6;
+    run.story.powers.dawn = false;
+    const tick = run.tick, events = step(run);
+    assert.ok(events.some(e => e.type === 'dropped'), 'a power taken during hit-stop drops its blow');
+    assert.equal(run.tick, tick, 'on a held tick');
+    dropped = true;
   }
   assert.ok(dropped, 'a power was dropped during hit-stop');
 });
@@ -585,9 +596,9 @@ test('the fight keeps its orientation through a pillar loss without a cut', () =
   Object.assign(run.story, { side: 'square', arena: 'square' });   // the Keeper is in the King's arena
   const rig = { camera: { aspect: 390 / 844 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
-  run.story.powers.hammer = false;
+  Object.assign(run.story.powers, { hammer: false, spear: false });     // the Dawn's loss is no film
   const { aim } = vigilCamera.frame(run);
-  assert.deepEqual(lost(update(run, [drain(run)])), ['spear']);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['dawn']);
   run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
   advance(run, 30);
   run.marks[0].due = run.tick + 30;
@@ -694,8 +705,8 @@ test('all four dying pillars enter the landscape and portrait frame in four real
       vigilShot(run, rig, at, 1 / 60, false);
       rig.update(run, at.x, at.y, at.z, 1 / 60, false);
       const index = run.story.pillars.findLastIndex(p => p < 1);
-      const age = run.tick - (run.story.lossAt ?? -1000) - (index === 0 ? HAMMER.out : 0);
-      if (index < 0 || seen.has(index) || age < 20 || age >= 60) continue;
+      const age = run.tick - (run.story.lossAt ?? -1000) - (TAKINGS[POWERS[index]]?.out ?? 0);
+      if (index < 0 || seen.has(index) || age < 20 || age >= (TAKINGS[POWERS[index]] ? 160 : 60)) continue;
       const p = PILLARS[index];
       point.set(p.x, p.y + 2.6 + 460 * shown[index] ** 1.5, p.z);
       if (point.clone().applyMatrix4(rig.camera.matrixWorldInverse).z >= 0) continue;

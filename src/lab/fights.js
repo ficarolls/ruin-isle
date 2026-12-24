@@ -166,7 +166,8 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       const elapsed = timeOf(run);
       seconds += elapsed;
       // The King's duel runs from his entrance (run.story.wakeAt), not from the felling of the guardian.
-      if (run.story?.wakeAt != null) duel += elapsed;
+      // (The takings' films are the story's time, not the duel's.)
+      if (run.story?.wakeAt != null && !(run.stepName === 'king' && run.enemies.some(e => e.type === 'shadow' && e.state === 'catch' && run.story.taking))) duel += elapsed;
       if (threatOf(run)) threat += elapsed;
       events = step(run, input);
     }

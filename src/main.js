@@ -11,7 +11,7 @@ import { createLessons } from './app/lessons.js';
 import { createCaptions } from './app/captions.js';
 import { FIRST_VOICES, LINES } from './app/lines.js';
 import { OPENING, openingShot } from './view/stages/vigil/opening.js';
-import { HAMMER } from './levels/vigil/takings.js';
+import { takingNow } from './levels/vigil/takings.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
@@ -23,7 +23,7 @@ import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/s
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens } from './app/screens.js';
 import { createDawnPrompt, createFires, FIRES, ringLoss } from './app/fires.js';
-import { arsenalOn, dawnReady, has } from './arsenal.js';
+import { arsenalOn, dawnReady, has, POWERS } from './arsenal.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
@@ -233,8 +233,8 @@ function feedFires() {
   const powers = run.story.powers;
   fireInput.lost = fireInput.won = null;
   FIRES.forEach((name, i) => {
-    // The hammer's film shows its fire lit until the row comes back at the cut ('unveil'); it breaks there.
-    const on = Boolean(powers?.[FIRE_OF[name]]) || name === 'hammer' && filming();
+    // A taking's film shows its fire lit until the row comes back at the cut ('unveil'); it breaks there.
+    const on = Boolean(powers?.[FIRE_OF[name]]) || FIRE_OF[name] === filming();
     if (fireInput.burning[i] && !on) fireInput.lost = i;
     if (!fireInput.burning[i] && on && fireShown) fireInput.won = i;
     fireInput.burning[i] = on;
@@ -261,7 +261,7 @@ function hud(real) {
   // Keeper, so the touch buttons never stand dead while a keyboard could still act.
   const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
   // A taking's film: bars as in a scene, nothing over the picture, until it cuts back to play.
-  const film = filming();
+  const film = !!filming();
   if (document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
   if (held !== heldShown) {
     heldShown = held;
@@ -622,10 +622,10 @@ function resultScreen() {
   announce('One fire of four. The temple waits.');
 }
 
-/** The hammer's film before its row comes back. */
+/** The power whose taking's film runs before its row comes back, or null. */
 function filming() {
-  const king = run?.level === 'vigil' && run.stepName === 'king' ? run.enemies.find(e => e.type === 'shadow') : null;
-  return king?.state === 'catch' && run.tick - (run.story.lossAt ?? run.tick) < HAMMER.out;
+  const now = run?.level === 'vigil' ? takingNow(run) : null;
+  return now && now.t < now.beats.out ? now.name : null;
 }
 function happen(events) {
   const film = events.some(e => e.type === 'catch');
@@ -638,14 +638,14 @@ function happen(events) {
     // Four fires, four lives: the row steps forward as the King comes, and at each fire he takes (a moment slowed).
     if (run.level === 'vigil' && e.type === 'rise' && e.enemyType === 'shadow') fires.present('intro');
     // The hammer's film breaks its fire on the screen with the burst in the King's hand, in its own slow time.
-    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king' && !(e.name === 'hammer' && film)) {
+    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king' && !film) {
       fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
       slowUntil = playMs + 500;
     }
     // The hammer's film: it ends every line at once; the row of fires comes back at the cut back to play, and the
     // taken fire breaks there.
     if (run.level === 'vigil' && e.type === 'catch') { captions.reset(); sound.hush(); }
-    if (run.level === 'vigil' && e.type === 'unveil') fires.present('loss', FIRES.indexOf('hammer'), true);
+    if (run.level === 'vigil' && e.type === 'unveil') fires.present('loss', FIRES.indexOf(POWERS[e.index] === 'fire' ? 'flame' : POWERS[e.index]), true);
     if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
       case 'swing': taught.strike++; break;

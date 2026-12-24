@@ -776,6 +776,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     group, world, bones, height, keeper: Boolean(keeper),
     // The King catches a copy of the same forged hammer, with his own material.
     hammer: arms.hammer, hammerImpactOffset,
+    // And of the spear, for the spear's taking.
+    spear: arms.spear ?? null,
     /** The weapon in the Keeper's hand now (null for the apprentice). */
     get weapon() { return shown; },
     /** A scene's look of the hero, outside the rules (the shore: { pose, cape, mantle, sword }), or null. */
