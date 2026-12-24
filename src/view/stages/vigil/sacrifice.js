@@ -172,13 +172,14 @@ const heads = { keeper: V(), tavi: V(), king: V() };
 
 /** The bodies and heads at t, as the picture has them (kneeling, standing, falling), for the framing tool. */
 function cast(run, t, k, b, p, king, calm = false) {
-  const standing = smoothstep(S.rise, S.rise + 45, t), ky = 1.15 + .4 * standing;   // standing he leans to the boy
+  // Measured in the lab (head bones): kneeling his face is at 1.4 m, risen only 1.47 m (he stays bent over the boy).
+  const standing = smoothstep(S.rise, S.rise + 45, t), ky = 1.4 + .07 * standing;
   // Where the picture draws him (his lean over the edge included), else his mark.
   const drawn = sacrificePose(run, 0), kx = drawn?.x ?? k.x, kz = drawn?.z ?? k.z;
   heads.keeper.set(kx, ky, kz);
   bodies.keeper.a.set(kx, .25, kz); bodies.keeper.b.set(kx, ky - .25, kz);
   // Falling (FallReach) he lies back-down in the air, his head a little above his hips and toward his master.
-  const lying = smoothstep(S.push + 10, S.push + 34, t), ty = (p.y ?? 0) + 1.33 - .73 * lying;
+  const lying = smoothstep(S.push + 10, S.push + 34, t), ty = (p.y ?? 0) + 1.39 - .79 * lying;
   heads.tavi.set(p.x, ty, p.z - .5 * lying);
   bodies.tavi.a.set(p.x, (p.y ?? 0) + .25, p.z); bodies.tavi.b.set(p.x, ty - .22, p.z);
   // Measured in the lab: his head bone at y 4.62, .55 m behind his centre (the model is made bowed); the mask's face
@@ -215,15 +216,17 @@ export function sacrificeShot(run, rig, calm = false) {
     // a slow push in. "It is over, old man."
     const g = calm ? 0 : smoothstep(S.come, S.crack, t);
     const far = 1;
-    const T = globalThis.__e10 ?? [3, .8, -.6, 50];
-    beat = '10'; set(mx + (T[0] - .4 * g) * far, T[1], mz + T[2] * far, mx, 2.2, mz - 2, lens(T[3], 84));      // east, a little north, low: his face in profile under the King
+    // West of him, low: the King huge against the temple and the moon, the Keeper's face in profile at the right.
+    const T = [-1.9, 1.05, .75, 50];
+    const Q = [.3, 2.0, -4];
+    beat = '10'; set(mx + (T[0] - .4 * g) * far, T[1], mz + T[2] * far, mx + Q[0], Q[1], mz + Q[2], lens(T[3], 84));      // east, a little north, low: his face in profile under the King
     subjects = [face('keeper', .16)]; size = 'any';
   } else if (t < S.run) {
     // 11: level with his mask: for one breath it cracks (lane faces' king.js), everything dark but the crack.
     // The mask alone fills half the frame; round him so the dark stands behind, not the lit stair.
-    // From near where the Keeper kneels, 38 degrees to the King's left (dark rock behind, not the statue), level with his lowered mask: into the mask from the
+    // From near where the Keeper kneels, 46 degrees to the King's left (dark behind, no statue), level with his lowered mask: into the mask from the
     // front, a long lens.
-    const A = [38, -.2, 9, 6.8], a = A[0] * Math.PI / 180, h = heads.king;
+    const A = [46, -.2, 9, 6.8], a = A[0] * Math.PI / 180, h = heads.king;
     beat = '11'; set(h.x + Math.sin(a) * A[2], h.y + A[1], h.z + Math.cos(a) * A[2], h.x, h.y, h.z, lens(A[3], 18));
     subjects = [face('king', .3)]; size = 'mask';
   } else if (t < HOME) {
@@ -255,7 +258,7 @@ export function sacrificeShot(run, rig, calm = false) {
     const hands = new THREE.Vector3(mx, .95, mz);
     // A true insert: low at the hands, square to the line between them from the north (the void dark behind), close:
     // four hands and the broken blade fill half the picture, the heads out of it above (chins at most).
-    const H = globalThis.__e14 ?? [0, .95, -1.1, 30];      // (x, y, z off the pair's middle; lens)
+    const H = [0, 1.25, -1.3, 32];      // (x, y, z off the pair's middle; lens)
     beat = '14'; set(mx + H[0], H[1], mz + H[2], mx, .95, mz, lens(H[3], 44)); insert = true;
     subjects = [thing(hands, .12)]; size = 'any';
   } else if (t < KEEPER + 16) {      // (15b a little after his line starts: his forearm leaves his own mouth first)
@@ -263,7 +266,7 @@ export function sacrificeShot(run, rig, calm = false) {
     beat = '15a'; set(mx, 1.2, mz - 2.7, mx, 1.15, mz, lens(32, 48)); subjects = [face('keeper', .16), face('tavi', .14)]; size = portrait ? 'medium' : 'two';
   } else if (t < CANT - 10) {
     // 15b: over Tavi's shoulder onto the Keeper's face. "You are the Keeper now."
-    beat = '15b'; set(b.x - .85, 1.45, b.z - .7, k.x, 1.15, k.z, lens(26, 26)); subjects = [face('keeper', .16)]; size = 'close';
+    beat = '15b'; set(b.x - .85, 1.45, b.z - .7, k.x, heads.keeper.y - .1, k.z, lens(28, 28)); subjects = [face('keeper', .16)]; size = 'close';
   } else if (t < CAN - 12) {
     // 15c: as 13b, onto Tavi's face. "No! I can't!"
     beat = '15c'; set(k.x + .85, 1.5, k.z + .7, b.x, 1.33, b.z, lens(26, 26));      // as 13b: over his other shoulder
@@ -273,7 +276,7 @@ export function sacrificeShot(run, rig, calm = false) {
     const up = calm ? 0 : smoothstep(S.rise, S.rise + 45, t);
     // His most important line: his face whole all the time (chin to hair), a slow push in as he speaks.
     const near = calm ? 0 : smoothstep(CAN - 12, S.hands, t) * .1;
-    beat = '15d'; set(b.x - .6 * (1 - near), 1.25 + .3 * up, b.z - .5 * (1 - near), k.x, heads.keeper.y - .12, k.z, lens(globalThis.__e15 ?? 34, 44));      // the aim on his face as he rises: eyes in the upper third
+    beat = '15d'; set(b.x - .6 * (1 - near), 1.25 + .3 * up, b.z - .5 * (1 - near), k.x, heads.keeper.y - .12, k.z, lens(34, 44));      // the aim on his face as he rises: eyes in the upper third
     subjects = [face('keeper', .16)]; size = 'any';
   } else if (t < S.push - 44) {
     // 16a: the Keeper's face nearly frontal, close; the King's light growing on his edge. "Forgive me, boy. Live."
