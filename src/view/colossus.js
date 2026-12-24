@@ -41,6 +41,7 @@ const WAKE_HAND = 148;
 // settle back over the second he rises in.
 export const downedLight = (e, t = e.stateTick) => e.state === 'downed' ? progress(0, 36, t) : e.state === 'rising' ? 1 - progress(0, 60, t) : 0;
 // The two eye sockets in the Head bone's space, and the halos' places a little in front of them.
+export const EYE_HALO = .13;
 const EYES = [vec(-.985, .713, .007), vec(-.923, .713, -.343)], EYE_HALOS = [vec(-1.071, .728, -.008), vec(-1.009, .728, -.359)];
 const MAP_FADE = .6;
 const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
@@ -1446,7 +1447,7 @@ void main() {
   haloShape.setAttribute('corner', new THREE.Float32BufferAttribute(haloCorner, 2));
   haloShape.setAttribute('kind', new THREE.Float32BufferAttribute(haloKind, 1));
   haloShape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]);
-  const eyeGlow = { value: 0 }, haloSize = { value: .34 }, woundHalo = { value: new THREE.Vector2(0, 0) };
+  const eyeGlow = { value: 0 }, haloSize = { value: EYE_HALO }, woundHalo = { value: new THREE.Vector2(0, 0) };
   const halos = new THREE.Mesh(haloShape, new THREE.ShaderMaterial({
     uniforms: { uGlow: eyeGlow, uSize: haloSize, uWoundHalo: woundHalo },
     vertexShader: /* glsl */`attribute vec2 corner; attribute float kind; uniform float uSize; uniform vec2 uWoundHalo;
@@ -1859,10 +1860,11 @@ void main() {
       // A broken head still has its stone face on him (a chunk, once they are loaded) until the fall.
       const eyes = state === 'dead' || pieceHidden(0) && !chunks || !model.visible ? 0
         : THREE.MathUtils.clamp(power, .3, 1.6) * .95 * (last < .55 ? flare : 1 - smoothstep(.55, 1, last));
-      // Down on his knee his eyes burn brighter and their halos open wide, so his bowed head is found at once from afar.
+      // Down on his knee his eyes burn brighter, so his bowed head is found at once from afar. The eyes stand .32 m
+      // apart: each halo stays inside half of that, so two eyes read at fight distance, not one violet blob.
       const down = downedLight(e, t);
       uniforms.uEyeGlow.value = eyeGlow.value = eyes * (1 + .9 * down);
-      haloSize.value = .34 * (1 + 1.1 * down);
+      haloSize.value = EYE_HALO * (1 + .2 * down);
       // The broken shin's light, in the middle of its raw stone (drawn while the shin is broken and he is up from the end).
       const shin = PARTS[story.limpLeg === 'l' ? 'shin_l' : 'shin_r'].pieces[0], wound = down > .01 && pieceHidden(shin) && bounds.has(shin);
       woundHalo.value.set(wound ? .95 : 0, wound ? 1.5 * down * (.75 + .25 * corePulse.value) : 0);
