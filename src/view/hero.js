@@ -2,7 +2,7 @@
 // The same code draws the Keeper of the prologue (public/keeper.glb): his size, clips, weapons and glow come from his model.
 import * as THREE from 'three';
 import { faces, makeFace } from './face.js';
-import { makeActor } from './acting.js';
+import { ACT_CLIPS, makeActor } from './acting.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
@@ -977,6 +977,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       lean = roll ? 0 : ease(lean, flight ? .42 : run_ * (.13 + haste * .17), 12, dt);
       hit = Math.max(0, hit - dt);
       cheer = Math.max(0, cheer - dt);
+      // An act may ask for its own clip under it (acting.js ACT_CLIPS).
+      const actClip = scene?.act ? ACT_CLIPS[scene.act.name] : null;
+      if (actClip && actions[actClip[0]]) { scene.clip = actClip[0]; scene.moment = actClip[1]; }
       const scenePlaying = !!(scene?.clip && actions[scene.clip]);
       if (scenePlaying) {
         play(scene.clip, .08, 0, true, !sceneClip);

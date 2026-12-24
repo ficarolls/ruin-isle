@@ -21,7 +21,8 @@ const BROWS = new Set(['brow_up', 'brow_down', 'brow_sad', 'brow_angry']);
 // A body says the feeling before the face does.
 export const FEELINGS = {
   rest: { w: { brow_up: .12 }, head: [0, 0, 0], chest: 0 },
-  joy: { w: { smile: 1, jaw: .5, squint: .5, brow_up: .35 }, head: [-5, 0, 6], chest: -3 },
+  // Real joy: the cheeks push the lower lids up (smile does), the upper lids stay open, the brows lift a little.
+  joy: { w: { smile: 1, jaw: .5, wide: .15, brow_up: .45 }, head: [-5, 0, 6], chest: -3 },
   fear: { w: { wide: 1, brow_up: .75, brow_sad: .85, frown: .75, mouth_round: .45, jaw: .4 }, head: [6, -8, 0], chest: -5 },
   grief: { w: { brow_sad: 1, brow_up: .25, frown: 1, squint: .2, chin: .8, mouth_press: .2, blink_L: .1, blink_R: .1 },
     wet: 1, gaze: [0, -.15], head: [11, 0, -5], chest: 7 },
