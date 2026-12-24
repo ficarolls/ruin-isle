@@ -1151,9 +1151,9 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
       enemy.stateTick = t;
       vigilShot(run, rig, run.hero, 1 / 60, false);
       rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
-      const focus = face.position.clone().add(new THREE.Vector3(0, .2, 0));
+      const focus = face.position.clone().add(new THREE.Vector3(0, .1, 0));
       assert.ok(rig.shot.to.distanceTo(focus) < 1e-5);
-      assert.ok(rig.camera.position.distanceTo(focus) < 5);
+      assert.ok(rig.camera.position.distanceTo(focus) < 7.5);
       const top = new THREE.Vector3(0, 1, 0).transformDirection(face.restBone.clone().invert()).transformDirection(face.matrix);
       const upper = focus.clone().addScaledVector(top, .3).project(rig.camera);
       const projected = focus.project(rig.camera);

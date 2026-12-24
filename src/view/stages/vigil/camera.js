@@ -491,11 +491,12 @@ export function vigilShot(run, rig, hero, real, calm) {
         want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(END.total - 24, END.total, t));
         const close = headShot(t), head = fallenHead(run);
         if (head && close > 0) {
-          // The calm face fills the shot from above as the chunk settles.
-          // Look from its foot side so the face reads upright on screen.
-          shot.at.lerp(scratch.set(head.x + foe.fx * 1.3, head.y + (portrait ? 4.7 : 3.6), head.z + foe.fz * 1.3), close);
-          shot.to.lerp(scratch.set(head.x, head.y + .2, head.z), close);
-          shot.lens = THREE.MathUtils.lerp(shot.lens, portrait ? 49 : 41, close);
+          // The calm face lies among the rubble, seen from its foot side and a step aside so it reads upright,
+          // far enough back that the mound around it frames it instead of walling it in.
+          const side = .45;
+          shot.at.lerp(scratch.set(head.x + (foe.fx - foe.fz * side) * 3.4, head.y + (portrait ? 5.6 : 4.4), head.z + (foe.fz + foe.fx * side) * 3.4), close);
+          shot.to.lerp(scratch.set(head.x, head.y + .1, head.z), close);
+          shot.lens = THREE.MathUtils.lerp(shot.lens, portrait ? 52 : 44, close);
         }
       }
       key = 'finish';
