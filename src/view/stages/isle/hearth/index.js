@@ -5,6 +5,9 @@ import { BASE } from '../shapes.js';
 import { makeBodyLand } from './land.js';
 import { TOWER } from '../../../../levels/isle/hearth/village.js';
 
+// Past this many metres from the square the village is drawn plain: the crag's top (about 160 m) still sees its tower.
+const PLAIN = 205;
+
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
 export const emptyHearth = (HEARTH, GROUND) => ({
   name: 'hearth', grid: true,
@@ -32,24 +35,42 @@ export const hearthView = {
   shapes: [],
   build({ toon, cue }, files) {
     const group = new THREE.Group();
-    group.add(makeBodyLand(toon));
+    const land = makeBodyLand(toon);
+    group.add(land.group);
+    // Far off (the meadow's grass, 220 m and more) the village is HearthPlain: the square and the houses as blocks, 1 500
+    // triangles instead of some 23 000 with its people. The change lies at PLAIN metres, with 10 m of room both ways.
+    const near = [], far = [];
     files.hearth.scene.traverse(o => {
       // Its things that break are the rules' toys: the toys' picture draws them where they stand and as they fall.
-      if (!o.isMesh || o.name === 'HearthPlain' || /^breakable-/.test(o.name) || /^breakable-/.test(o.parent?.name ?? '')) return;
+      if (!o.isMesh || /^breakable-/.test(o.name) || /^breakable-/.test(o.parent?.name ?? '')) return;
       const mesh = new THREE.Mesh(o.geometry, toon({ key: 'hearth', map: o.material.map, color: 0xffffff }));
       o.updateWorldMatrix(true, false);
       mesh.matrix.copy(o.matrixWorld);
       mesh.matrixAutoUpdate = false;
       mesh.name = o.name;
       mesh.castShadow = mesh.receiveShadow = true;
+      (o.name === 'HearthPlain' ? far : near).push(mesh);
       group.add(mesh);
     });
+    let plain = null;
+    const showPlain = on => {
+      if (plain === on) return;
+      plain = on;
+      for (const m of near) m.visible = !on;
+      for (const m of far) m.visible = on;
+    };
+    showPlain(false);
     // The bell in the wind, now and then, and gulls over the shore: sounds the picture asks for (kit.cue).
     let bellIn = 9, gullsIn = 14, seed = 3;
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     return {
       group,
-      update(run, { dt }) {
+      update(run, { dt, camera }) {
+        if (camera && run.hero) land.update(camera.position, run.hero);
+        if (camera && far.length) {
+          const d = Math.hypot(camera.position.x - HEARTH.x, camera.position.z - HEARTH.z);
+          if (d > PLAIN + 10) showPlain(true); else if (d < PLAIN - 10) showPlain(false);
+        }
         if (!(dt > 0) || run.status !== 'play') return;
         if (run.part === 'hearth' && (bellIn -= dt) <= 0) { bellIn = 16 + next() * 12; cue?.({ type: 'bell', x: TOWER.x, z: TOWER.z }); }
         if ((run.part === 'hearth' || run.part === 'meadow') && (gullsIn -= dt) <= 0) {
