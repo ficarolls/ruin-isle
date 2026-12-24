@@ -13,13 +13,15 @@ export function createCamera() {
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
+  // A held shot (the lab's close look at a face) wins over every place's own shots until it is let go.
+  const hold = { on: false, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 24 };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let rest = 0, untouched = 0, keepSpeed = 0, keeping = false;
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
   return {
-    camera, shot,
+    camera, shot, hold,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
     get yaw() { return yaw; },
     get pitch() { return pitch; },
@@ -164,6 +166,10 @@ export function createCamera() {
         }
       }
       if (place.look) lens = place.look(run, camera.position, look, portrait, lens, camera.aspect);
+      if (hold.on) {
+        shot.on = 1; shot.free = true; shot.lens = hold.lens;
+        shot.at.copy(hold.at); shot.to.copy(hold.to);
+      }
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);

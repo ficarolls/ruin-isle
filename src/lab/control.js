@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { faces } from '../view/face.js';
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
@@ -147,6 +149,29 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
+    face(who, weights = {}, gaze = [0, 0]) {
+      const face = faces.live[who];
+      if (!face) throw new Error(`No face of ${who} here. Faces: ${Object.keys(faces.live).join(', ') || 'none'}.`);
+      face.set(weights, gaze);
+      game.advance(0);
+      return Object.fromEntries(Object.entries(weights));
+    },
+    // The eye close to a face: yaw in degrees round it from straight ahead, dist in metres, lens in degrees.
+    closeup(who, { yaw = 15, dist = 1.1, lens = 24, lift = .02 } = {}) {
+      const hold = game.rig.hold;
+      if (!who) { hold.on = false; game.advance(0); return null; }
+      const face = faces.live[who];
+      if (!face) throw new Error(`No face of ${who} here.`);
+      const head = face.mesh.parent, box = new THREE.Box3().setFromObject(face.mesh), centre = box.getCenter(new THREE.Vector3());
+      const forward = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(head.matrixWorld)).setY(0).normalize();
+      forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw * Math.PI / 180);
+      hold.on = true; hold.lens = lens;
+      hold.to.copy(centre);
+      hold.at.copy(centre).addScaledVector(forward, dist).add(new THREE.Vector3(0, lift, 0));
+      game.advance(0);
+      return { at: hold.at.toArray(), to: hold.to.toArray() };
+    },
     // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
     say(name) { game.say(name); game.advance(0); return name; },
     fillDawn() {
