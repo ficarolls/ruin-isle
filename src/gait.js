@@ -20,7 +20,7 @@ export const SHORTEST = START + STOP;
 // He may turn the body on planted feet this far; past it he steps round. A walk bends at most this much a second.
 const TWIST = 30 * DEG, BEND = 14 * DEG / 60, LEAVE = 50 * DEG, RATE = .006;
 
-export const newGait = e => ({ clip: null, t: 0, rate: 1, scale: 1, feet: yawOf(e), blocked: 0, wall: false, at: -1 });
+export const newGait = e => ({ clip: null, t: 0, rate: 1, scale: 1, feet: yawOf(e), blocked: 0, wall: false, at: -1, loops: 0 });
 
 function sample(list, t) {
   const i = Math.min(list.length - 2, Math.floor(t)), k = t - i;
@@ -108,7 +108,7 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
     const end = t1 >= LOOP;
     if (end && leave()) carry('WalkStop');
     else if (!end && GAIT.WalkStopR && leave()) { begin(g, 'WalkStopR'); g.t = t1 - HALF; }
-    else if (end) { g.t = over; walk(sample(c.z, over)); }
+    else if (end) { g.t = over; g.loops++; walk(sample(c.z, over)); }
   } else if (t1 >= c.ticks) {
     g.clip = null;
     g.t = 0;

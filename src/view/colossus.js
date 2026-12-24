@@ -392,7 +392,9 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       return null;
     }
     const ticks = Math.max(0, g.t - g.rate * (1 - mix));
-    play(clips.has(g.clip) ? g.clip : table.mirror, ticks / 60);
+    // Now and then a loop of the walk looks down at the ground ahead: the same steps, so the same table.
+    const name = g.clip === 'WalkLoop' && g.loops % 3 === 2 && clips.has('WalkLook') ? 'WalkLook' : g.clip;
+    play(clips.has(name) ? name : table.mirror, ticks / 60);
     model.position.z = -sampleList(table.z, ticks);
     if (table.yaw) model.rotation.y = -sampleList(table.yaw, ticks);
     return { table, ticks };
