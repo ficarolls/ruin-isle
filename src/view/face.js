@@ -311,7 +311,7 @@ export function makeFace(scene, model, body, who) {
       // Unless told otherwise, two faces near each other look at each other.
       let target = want.look;
       if (!target) for (const [id, other] of Object.entries(faces.live)) {
-        if (id === who || !other.mesh.parent) continue;
+        if (id === who || !other.mesh?.isMesh || !other.mesh.parent) continue;   // a hero's face, not the King's head bone
         const there = other.mesh.getWorldPosition(new THREE.Vector3()), here = mesh.getWorldPosition(new THREE.Vector3());
         if (there.distanceTo(here) < 4.5) target = other.mesh;
       }
