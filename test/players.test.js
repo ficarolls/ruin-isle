@@ -1,6 +1,6 @@
-// The three kinds of players who come to the joined game, each right: a new one (the vigil, the shore, today's meadow
-// until isle-meadow switches players), one with an old save of the meadow (the menu, no prologue), and one who opened
-// the isle's trial (?level=isle keeps its own key and never the player's).
+// The kinds of players who come to the game since it switched to the isle, each right: a new one (the vigil, the
+// shore of the isle), one with an old save of the meadow (the menu, no prologue, Continue to the isle's shore), one
+// with an isle save (Continue goes on from it), and those with a broken save or a prologue left half way.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFlow, next } from '../src/app/flow.js';
@@ -53,3 +53,65 @@ test('three players: a new one, one with an old meadow save, one with an isle sa
   assert.ok(goes.effects.some(e => e.type === 'start' && e.level === 'isle' && e.checkpoint));
 });
 
+
+test('no player reaches the old meadow: every way the flow can go starts the prologue or the isle', () => {
+  const choices = ['continue', 'new', 'settings', 'credits', 'main'];
+  const events = [
+    { type: 'boot' }, { type: 'loaded' }, { type: 'water-long' }, { type: 'skip' }, { type: 'won', level: 'vigil' },
+    { type: 'won', level: 'isle' }, { type: 'shore-done' }, { type: 'confirm-yes' }, { type: 'confirm-no' }, { type: 'again' },
+    { type: 'pause' }, { type: 'resume' }, { type: 'back' }, { type: 'lost' }, { type: 'hidden' },
+    ...choices.map(choice => ({ type: 'menu', choice })),
+    ...['resume', 'main', 'new', 'map', 'book'].map(choice => ({ type: 'pause-menu', choice })),
+    { type: 'pause-menu', choice: 'main', down: true }
+  ];
+  const starts = new Set();
+  const seen = new Set();
+  // Every player a browser can hold: new, first launch seen, an old meadow save, an isle save, resume words old and new.
+  const players = [
+    { seen: false, checkpoint: null, resume: null }, { seen: true, checkpoint: null, resume: null },
+    { seen: true, checkpoint: { v: 1, level: 'meadow' }, resume: 'meadow' }, { seen: true, checkpoint: true, resume: 'isle' },
+    { seen: true, checkpoint: null, resume: 'shore' }, { seen: true, checkpoint: null, resume: 'temple' }
+  ];
+  const queue = players.map(p => createFlow({ ...p, at: null }));
+  while (queue.length && seen.size < 4000) {
+    const flow = queue.shift(), key = JSON.stringify(flow);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const event of events) {
+      const { flow: after, effects } = next(flow, event);
+      for (const effect of effects) {
+        if (effect.type === 'start' || effect.type === 'load') starts.add(effect.level ?? effect.stage);
+      }
+      queue.push(after);
+    }
+  }
+  assert.ok(seen.size > 20, `walked ${seen.size} states`);
+  assert.ok(!starts.has('meadow'), `a way leads to the old meadow: ${[...starts].join(', ')}`);
+  assert.deepEqual([...starts].sort(), ['isle', 'vigil']);
+});
+
+test('a broken save, a prologue left half way, a prologue finished but no isle yet: each goes where it should', () => {
+  const at = null;
+  // A broken save reads as none: a new player, the prologue.
+  const broken = memoryStorage();
+  broken.setItem(SAVE_KEY, '{not json');
+  broken.setItem(ISLE_KEY, '{"v": 2, "game": {"part": 7}}');
+  assert.equal(readIsleSave(broken).game, null);
+  const fresh = opened(createFlow({ ...readSave(broken), checkpoint: !!readIsleSave(broken).game, resume: null, at }));
+  assert.equal(fresh.flow.state, 'prologue');
+  // The old save is never thrown away by reading it.
+  assert.equal(broken.getItem(SAVE_KEY), '{not json');
+  // A prologue left half way (its resume word, the first launch not yet seen): the night again.
+  const half = opened(createFlow({ seen: false, checkpoint: false, resume: 'temple', at }));
+  assert.equal(half.flow.state, 'prologue');
+  assert.ok(half.effects.some(e => e.type === 'start' && e.level === 'vigil'));
+  // A prologue finished, the isle not yet begun (the first launch seen, no isle save): the menu, then the shore.
+  const done = opened(createFlow({ seen: true, checkpoint: false, resume: null, at }));
+  assert.equal(done.flow.state, 'menu');
+  const shore = next(done.flow, { type: 'menu', choice: 'continue' });
+  assert.ok(shore.effects.some(e => e.type === 'start' && e.level === 'isle' && e.from === 'shore'));
+  // Reloaded behind the water or on the shore scene itself: the shore of the isle.
+  const reload = opened(createFlow({ seen: true, checkpoint: false, resume: 'shore', at }));
+  assert.equal(reload.flow.state, 'shore');
+  assert.ok(reload.effects.some(e => e.type === 'start' && e.level === 'isle' && e.from === 'shore'));
+});

@@ -639,7 +639,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         const count = Math.min(index, geometry.drawRange.count) * (object.isInstancedMesh ? object.count : geometry.isInstancedBufferGeometry ? geometry.instanceCount : 1);
         list.push({ name: object.name || object.parent?.name || '', kind: object.type, material: material.type + (material.name ? ` ${material.name}` : ''),
           pass: target === post.scene ? 'world' : target === null ? 'screen' : target === sun.shadow.map ? 'shadow' : 'post',
-          triangles: Math.round(count / 3), parent: object.parent?.name || object.parent?.type || '', path: (() => { const names = []; for (let o = object; o && names.length < 6; o = o.parent) names.push(o.name || o.type); return names.join('<'); })(), materialId: material.id, static: !object.isSkinnedMesh && object.matrixAutoUpdate === false });
+          triangles: Math.round(count / 3), parent: object.parent?.name || object.parent?.type || '', path: (() => { const names = []; for (let o = object; o && names.length < 6; o = o.parent) names.push(o.name || o.type); return names.join('<'); })(), materialId: material.id, static: !object.isSkinnedMesh && object.matrixAutoUpdate === false,
+          instances: object.isInstancedMesh ? object.count : geometry.isInstancedBufferGeometry ? geometry.instanceCount : 1,
+          // Where it stands and how big, so an unnamed mesh can be found: its bounding sphere in the world, metres.
+          at: (() => { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); const s = geometry.boundingSphere.clone().applyMatrix4(object.matrixWorld); return [s.center.x, s.center.y, s.center.z, s.radius].map(v => Math.round(v * 10) / 10); })() });
         return direct.apply(this, arguments);
       };
       try {
@@ -760,6 +763,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - run.hero.x, e.z - run.hero.z) / 16);
       switch (e.type) {
         case 'hit':
+          if (e.bite) hero.bite?.(e.bite);
           if (e.move) kick(run, e, .5);
           else { rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); }
           break;

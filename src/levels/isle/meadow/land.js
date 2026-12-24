@@ -30,6 +30,9 @@ export const RIDGE = { x0: -24, x1: 24, z0: -158, z1: -46, top: 26 };
 export const GORGE = { gap: { z0: -76, z1: -70 }, chasm: { z0: -110, z1: -98 } };
 /** Where the gorge's floor runs, its middle by z. */
 export const gorgeX = z => 5.5 * Math.sin((z + 50) * .045);
+// Blocks fallen into the chasm along the gorge's floor, each a step higher toward the meadow: the way back for one who
+// crossed early to the far side (a jump and an air dash carry over it), climbed with a jump at each.
+export const CHASM_STEPS = [[-108.8, 3.8], [-105.6, 4.6], [-102.4, 5.4], [-99.2, 6.2]].map(([z, y]) => ({ x: gorgeX(z) + .8, z, y, r: 1.5 }));
 function gorgeFloor(z) {
   if (z > -50) return FLOOR;
   if (z > GORGE.gap.z1) return mix(FLOOR, 4, smoothstep(-50, -68, z));
@@ -76,8 +79,11 @@ function ridge(x, z) {
   // Its rim rounds off a little before the cliff: a shoulder of a metre, then the fall.
   const out = Math.max(0, edge), fall = out * 1.1 + Math.max(0, out - 1.1) * 2.6;
   const top = Math.max(rise, (floor ?? 0) + 3) - fall - 2 * smoothstep(-140, -158, z);
-  // The gap and the chasm cut across the whole ridge: no way round them along its top.
-  if (inCut(x, z, side)) return null;
+  // The gap and the chasm cut across the whole ridge: no way round them along its top; only the fallen blocks stand in it.
+  if (inCut(x, z, side)) {
+    for (const step of CHASM_STEPS) if (Math.hypot(x - step.x, z - step.z) < step.r) return step.y;
+    return null;
+  }
   if (side < half) {
     if (floor === null) return null;
     return floor + (noise(x * .6, z * .6) - .5) * .06;

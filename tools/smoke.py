@@ -73,7 +73,8 @@ def ftue(page, url, _extra_context):
 
 
 def keys(page, url, _extra_context):
-    load(page, url)
+    # On the old meadow's flat start: the isle's cove has the sea a few steps away, where the walking checks fall in.
+    load(page, url, level='meadow', step='grass')
     start(page)
     player = Player(page)
     x, z = (player.game()['hero'][axis] for axis in ('x', 'z'))
@@ -180,14 +181,13 @@ def walk(player, x, z, radius=.65):
 
 def touch_run(page, url, extra_context):
     tab = extra_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True).new_page()
-    load(tab, url, step='grass')
+    load(tab, url, level='meadow', step='grass')
     start(tab)
     touch_ring(tab, Player(tab, 'touch'))
 
 
 def chest(page, url, _extra_context):
-    # The mirror puzzle of the old meadow: since the isle is home, it is reached by its own link.
-    load(page, url, step='puzzle', level='meadow')
+    load(page, url, level='meadow', step='puzzle')
     start(page)
     player = Player(page)
     assert player.game()['step'] == 'puzzle'
@@ -197,17 +197,32 @@ def chest(page, url, _extra_context):
         # Returning players get a seeded puzzle rather than the first-visit layout.
         turns = (target - player.game()['mirrors'][name]) % 8
         for _ in range(turns):
-            # A strike moves the hero. Face the mirror again before the next one.
-            game = player.game()
-            hero = game['hero']
-            player.go(game, x - hero['x'], 11.5 - hero['z'])
-            try:
-                wait(page, 'n => __game.tick >= n', game['tick'] + 4)
-            finally:
-                player.halt()
+            # A strike moves the hero. Face the mirror again before the next one. The keys walk where the camera looks,
+            # and the camera turns on its own while he walks: read on a slow machine, its yaw can be a frame or two old,
+            # so a four-tick step may leave him facing past the mirror and the strike misses. Aim until he faces it.
             before = player.game()['mirrors'][name]
-            player.press('strike')
-            wait(page, '([key, before]) => __game.mirrors[key] !== before', [name, before])
+            for attempt in range(6):
+                for _ in range(4):
+                    game = player.game()
+                    hero = game['hero']
+                    dx, dz = x - hero['x'], 11.5 - hero['z']
+                    d = math.hypot(dx, dz) or 1
+                    if attempt and (hero['fx'] * dx + hero['fz'] * dz) / d > .9:
+                        break
+                    player.go(game, dx, dz)
+                    try:
+                        wait(page, 'n => __game.tick >= n', game['tick'] + 4)
+                    finally:
+                        player.halt()
+                player.press('strike')
+                try:
+                    wait(page, '([key, before]) => __game.mirrors[key] !== before', [name, before], timeout=3000)
+                    break
+                except Error:
+                    hero = player.game()['hero']
+                    print(f'chest: strike {attempt + 1} missed mirror {name}, facing {hero["fx"]:.2f},{hero["fz"]:.2f} at {hero["x"]:.2f},{hero["z"]:.2f}', flush=True)
+            else:
+                raise AssertionError(f'mirror {name} never turned')
             wait(page, "() => __game.hero.state === 'move'")
     wait(page, '() => __game.gates.front === "open"')
     walk(player, 0, 4.2)
@@ -281,7 +296,7 @@ def lab():
         run([sys.executable, 'tools/play.py', 'start', '--no-build', '--url-extra', 'quality=0', '--json'], 120)
         started = True
         look = play('look')
-        assert look['look'].startswith('meadow / grass') and Path(look['picture']).stat().st_size > 0, look
+        assert look['look'].startswith('isle / grass') and Path(look['picture']).stat().st_size > 0, look
         before = play('state', 'hero.y')['state']
         moved = play('do', 'forward 0.5, jump, strike', timeout=120)
         assert moved['message'] == 'Advanced 42 frames (0.70 s).' and 'Jumped' in moved['happened'], moved

@@ -134,7 +134,7 @@ export function next(flow, event) {
     case 'skip': return skip(flow);
     case 'won':
       if (state === 'prologue' && isPrologue(event.level) && event.level === flow.level) return crossWater(flow, 'shore');
-      if (state === 'playing' && flow.level === HOME && event.level === HOME) return enter(flow, 'result', [
+      if (state === 'playing' && !isPrologue(event.level) && event.level === flow.level) return enter(flow, 'result', [
         { type: 'save', checkpoint: null }, { type: 'resume', level: null }
       ], { checkpoint: false });
       break;

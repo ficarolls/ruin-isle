@@ -384,6 +384,8 @@ function update(run, events) {
   } else if (run.stepName === 'watcher') {
     const e = run.enemies.find(foe => foe.id === run.story.watcher);
     for (const ev of [...events]) {
+      // The first time he braces against mashing, Flick says what it means.
+      if (ev.type === 'brace' && ev.first) events.push({ type: 'say', line: 'guardAngry', always: true });
       if (ev.type === 'guardianPart' && !ev.begun && ev.id === e?.id && ev.enter) enterPart(run, e, ev.enter, events);
       if (ev.type === 'strike' && ev.guard === 'watcher' && e?.club && CLUBS.has(ev.move)) clubColumns(run, e, events);
       // Once, early: his fist meets a column the hero stands behind, and it comes down on him. A player sees it once.

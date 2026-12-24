@@ -8,6 +8,10 @@ import { HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { SQUARE } from '../../../../levels/isle/hearth/village.js';
 
 const AREA = { x0: -264, x1: 264, z0: -484, z1: -8 }, STEP = 4;
+// What an eye is too far to see is not drawn (the crag's top looks over all of it): tufts only within TUFT_NEAR metres
+// of the eye, trees past TREE_NEAR as one plain crown, trees and rocks throw shadows only when one stands near the
+// hero (the sun's shadow box is about 30 m round him). The lists change when the eye has moved MOVE metres.
+const TUFT_NEAR = 75, TREE_NEAR = 100, SHADOW_NEAR = 60, MOVE = 6;
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const heightAt = (x, z) => body(x, z) ?? -7;
 
@@ -94,7 +98,39 @@ function treeShape() {
   return g;
 }
 
-/** Everything of the body's land, for the Hearth's view to add to its group. */
+/** An instanced mesh's matrices kept aside, with where each stands, so a nearer list can be written from them. */
+function keepAll(mesh) {
+  const all = mesh.instanceMatrix.array.slice(0, mesh.count * 16), at = [];
+  for (let i = 0; i < mesh.count; i++) at.push(all[i * 16 + 12], all[i * 16 + 13], all[i * 16 + 14]);
+  return { all, at, n: mesh.count };
+}
+/** Writes into `mesh` the kept instances `pick(i)` chooses; returns how many. */
+function writeSome(mesh, kept, pick) {
+  const out = mesh.instanceMatrix.array;
+  let n = 0;
+  for (let i = 0; i < kept.n; i++) if (pick(i)) out.set(kept.all.subarray(i * 16, i * 16 + 16), n++ * 16);
+  mesh.count = n;
+  mesh.instanceMatrix.clearUpdateRanges?.();
+  mesh.instanceMatrix.needsUpdate = true;
+  return n;
+}
+const distance = (kept, i, p) => Math.hypot(kept.at[i * 3] - p.x, kept.at[i * 3 + 1] - p.y, kept.at[i * 3 + 2] - p.z);
+
+/** The far tree: one crown round the three and an open trunk, 30 triangles, the same two colours. */
+function plainTree() {
+  const parts = [], tint = [];
+  const add = (g, c) => { g = g.index ? g.toNonIndexed() : g; parts.push(g); for (let i = 0; i < g.attributes.position.count; i++) tint.push(...c); };
+  add(new THREE.CylinderGeometry(.22, .34, 3.4, 5, 1, true).translate(0, 1.7, 0), [.20, .15, .12]);
+  add(new THREE.IcosahedronGeometry(2.45, 0).scale(1.15, .9, 1.1).translate(.1, 4.35, -.05), [.10, .22, .10]);
+  const g = new THREE.BufferGeometry(), pos = [];
+  for (const p of parts) pos.push(...p.attributes.position.array);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Everything of the body's land, for the Hearth's view to add to its group; `update(eye, hero)` each picture. */
 export function makeBodyLand(toon) {
   const group = new THREE.Group();
   const ground = new THREE.Mesh(groundGeometry(), toon({ key: 'isle-body', head: MEADOW, albedo: GROUND }));
@@ -144,6 +180,11 @@ export function makeBodyLand(toon) {
   trees.castShadow = true;
   trees.frustumCulled = false;
   group.add(trees);
+  // The same trees far off: one plain crown, no shadow (none of them is in the sun's box round the hero).
+  const farTrees = new THREE.InstancedMesh(plainTree(), trees.material, TREES);
+  farTrees.count = 0;
+  farTrees.frustumCulled = false;
+  group.add(farTrees);
 
   // Foothill rock east of the plateau, up towards the mountain: broken blocks half sunk in the slope.
   const ROCKS = 150, rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), toon({
@@ -161,5 +202,21 @@ export function makeBodyLand(toon) {
   rocks.castShadow = true;
   rocks.frustumCulled = false;
   group.add(rocks);
-  return group;
+
+  const keptTufts = keepAll(tufts), keptTrees = keepAll(trees), keptRocks = keepAll(rocks);
+  const seen = new THREE.Vector3(Infinity, 0, 0);
+  const near = (kept, p, r) => { for (let i = 0; i < kept.n; i++) if (distance(kept, i, p) < r) return true; return false; };
+  return {
+    group,
+    update(eye, hero) {
+      if (eye.distanceTo(seen) < MOVE) return;
+      seen.copy(eye);
+      tufts.visible = writeSome(tufts, keptTufts, i => distance(keptTufts, i, eye) < TUFT_NEAR) > 0;
+      trees.visible = writeSome(trees, keptTrees, i => distance(keptTrees, i, eye) < TREE_NEAR) > 0;
+      farTrees.visible = writeSome(farTrees, keptTrees, i => distance(keptTrees, i, eye) >= TREE_NEAR) > 0;
+      const at = { x: hero.x, y: hero.y, z: hero.z };
+      trees.castShadow = trees.visible && near(keptTrees, at, SHADOW_NEAR);
+      rocks.castShadow = near(keptRocks, at, SHADOW_NEAR);
+    }
+  };
 }

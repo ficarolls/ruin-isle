@@ -3,7 +3,7 @@
 // lean). One draw.
 import * as THREE from 'three';
 import { AREA, height } from './land.js';
-import { GORGE, RIDGE, gorgeX, inCut } from '../../../../../levels/isle/meadow/land.js';
+import { CHASM_STEPS, GORGE, RIDGE, gorgeX, inCut } from '../../../../../levels/isle/meadow/land.js';
 
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 
@@ -40,6 +40,15 @@ diffuseColor.rgb = c;
     // Half sunk: its middle under the water, so a top shows a little and leans.
     rocks.setMatrixAt(i, m.compose(p.set(x, -k * .45, z), q, s.set(k * (.8 + next() * .5), k * (.55 + next() * .4), k * (.8 + next() * .5))));
   });
+  // The blocks one climbs back up the chasm on: big, upright, their flat tops where the rules stand him (CHASM_STEPS).
+  const steps = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1.15, 1, 7).translate(0, -.5, 0), rocks.material, CHASM_STEPS.length);
+  CHASM_STEPS.forEach((step, i) => {
+    q.setFromEuler(e.set((next() - .5) * .08, next() * 6.28, (next() - .5) * .08));
+    steps.setMatrixAt(i, m.compose(p.set(step.x, step.y, step.z), q, s.set(step.r * 1.02, step.y + 6, step.r * 1.02)));
+  });
+  steps.castShadow = steps.receiveShadow = true;
+  const group = new THREE.Group();
   rocks.castShadow = rocks.receiveShadow = true;
-  return rocks;
+  group.add(rocks, steps);
+  return group;
 }

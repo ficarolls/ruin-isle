@@ -19,7 +19,13 @@ function body(toon, gltf, name, glow = null) {
       fade: true, uniforms, head: 'uniform float uStill;\n' + (glow?.head ?? ''), vertexHead: glow?.vertexHead ?? '', vertex: glow?.vertex ?? '',
       albedo: STILL + (glow?.albedo ?? '') });
     o.castShadow = true;
-    o.frustumCulled = false;
+    // Culled by a sphere wide enough for every clip it plays: far off (Granny 125 m below the crag's top) it is drawn
+    // neither in the picture nor in the sun's shadow box, which only reaches some 30 m round Tavi.
+    if (o.isSkinnedMesh) {
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      o.boundingSphere = o.geometry.boundingSphere.clone();
+      o.boundingSphere.radius = o.boundingSphere.radius * 1.6 + .5;
+    } else o.frustumCulled = false;
   });
   model.rotation.y = -Math.PI / 2;                       // the models look down +X, the game down +Z
   turn.add(model);

@@ -578,3 +578,5 @@ body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; 
 @media (prefers-reduced-motion: reduce) { #fires.isle.arrive .fire { animation: none; } }
 /* The gifts' row steps one row down under the fires. */
 #hud:has(#fires.isle:not([hidden])) #owned { top: calc(var(--top) + var(--hearts-h, 30px) + 50px); }
+/* Flick's offer of help: its key stands with his line, whatever else the screen holds (screens.js hint). */
+#hud > #hint[data-want="help"]:not([hidden]) { visibility: visible !important; }

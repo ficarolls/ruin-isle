@@ -84,7 +84,7 @@ export function makeModelFoe(name, gltf) {
     action.time = Math.max(0, Math.min(.9999, share)) * c.duration;
     mixer.update(0);
   };
-  let walk = 0, moodT = 0, moodFrom = null;
+  let walk = 0, moodT = 0, moodFrom = null, brace = 0, braceSeen = undefined;
   const bite = name === 'blot' ? makeBite(model) : null;
   return {
     group, materials, uniforms,
@@ -100,7 +100,10 @@ export function makeModelFoe(name, gltf) {
       const clip = info.moves[e.move], meta = blows[clip] ?? { hit: .55, end: .85 };
       if (column) column.visible = !!e.club;
       uniforms.uSick.value = e.state === 'awake' ? Math.max(0, uniforms.uSick.value - dt * .5) : 1;
-      uniforms.uFight.value = e.state === 'sleep' || e.state === 'awake' ? Math.max(0, uniforms.uFight.value - dt) : Math.min(1, uniforms.uFight.value + dt * .8);
+      // Braced against blows on his guard (guardian.js BRACE): his seams flare for a moment, the warning before the shove.
+      if (e.braceAt !== undefined && e.braceAt !== braceSeen) { braceSeen = e.braceAt; brace = .75; }
+      brace = Math.max(0, brace - dt);
+      uniforms.uFight.value = e.state === 'sleep' || e.state === 'awake' ? Math.max(0, uniforms.uFight.value - dt) : Math.min(1, uniforms.uFight.value + dt * .8) + brace * 2.5;
       // Orrin's laugh after the lesson stands over any wind-up he still begins.
       if (e.mood === 'laugh' && info.moods?.laugh && clips[info.moods.laugh]) {
         moodT = e.moodAt === moodFrom ? moodT + dt : 0; moodFrom = e.moodAt;

@@ -687,6 +687,8 @@ export const SOUNDS = {
   wallFalls: fixed('guardianShift', 3),
   // The awake Watcher sweeps the wall's heap off the ledge: its blocks roll over the cliff.
   heapSwept: fixed('guardianShift', 2),
+  // A guardian braces against blows on his guard: the warning before his shove, a low grind of stone.
+  brace: fixed('guardianShift', 2),
   // The shore: the broken sword trembles (the cloak's rustle stands in), the spark leaps into the lantern (the fire's breath).
   shard: sound(e => e.state === 'leap' ? 'fireBreath' : 'nibWave', 2),
   // A socket of the four fires comes to the isle's screen: a soft sound of ash (the fire's going out, kept low).
@@ -717,7 +719,8 @@ export const SOUNDS = {
   flinch: null, // The sword hit already sounds.
   say: null, // A spoken line is text; its scene carries the sound.
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
-  hit: sound(e => keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
+  // A blow on a guardian's guard: a dull clang of stone, not the cut's ring (it takes only a share of the blow).
+  hit: sound(e => e.guarded ? 'ward' : keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
   hurt: fixed('hurt', 3), jump: fixed('jump', 2),
   kill: sound(e => ['shade', 'husk', 'soldier'].includes(e.enemyType) ? (e.fire ? shadeKillFire : 'shadeKill') : (e.fire ? killFire : 'kill'), 2),
   land: sound(e => e.hard ? 'landHard' : 'land', 2), mirror: fixed('mirror'),

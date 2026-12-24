@@ -11,6 +11,7 @@
     "listen": "uv run --no-project --with playwright==1.66.0 python tools/listen.py",
     "bench": "uv run --no-project --with playwright==1.66.0 python tools/bench.py",
     "metrics": "uv run --no-project --with playwright==1.66.0 python tools/metrics.py",
+    "views": "node build.mjs --lab && uv run --no-project --with playwright==1.66.0 python tools/views.py",
     "play": "uv run tools/play.py"
   },
   "dependencies": {
