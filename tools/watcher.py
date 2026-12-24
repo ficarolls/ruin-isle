@@ -224,6 +224,7 @@ def wave_cut(points, k):
 
 def make_pieces():
     head, la = head_of('Head'), head_of('LeftArm')
+    trunk = {M + n for n in ('Head', 'HeadTop_End', 'Neck', 'Spine', 'Spine1', 'Spine2')}
     arm_names = {M + 'LeftArm', M + 'LeftForeArm'} | {g.name for g in body.vertex_groups if g.name.startswith(M + 'LeftHand')}
 
     def piece_of(v):
@@ -232,7 +233,9 @@ def make_pieces():
         if weights_of(v, {M + 'Head', M + 'HeadTop_End'}) > .3 and p.z > head.z and above(1):
             return 1
         for k, side, names in ((2, 1, {M + 'LeftShoulder', M + 'LeftArm'}), (4, -1, {M + 'RightShoulder', M + 'RightArm'})):
-            if p.y * side > .05 and p.z > la.z - .09 and above(k) and (weights_of(v, names) > .3 or p.y * side > .15):
+            # Never the head's, the neck's or the chest's skin: a shoulder's cut takes the shoulder only.
+            if p.y * side > .05 and p.z > la.z - .09 and above(k) and (weights_of(v, names) > .3 or p.y * side > .15) \
+                    and weights_of(v, trunk) < .3:
                 return k
         if weights_of(v, arm_names) > .5:
             return 3
@@ -240,6 +243,34 @@ def make_pieces():
     marks = [piece_of(v) for v in body.data.vertices]
     bm = bmesh.new()
     bm.from_mesh(body.data)
+    bm.verts.ensure_lookup_table()
+    # The scan is many small loose bits (stones, moss, flowers). One that lies partly in a place belongs to it whole,
+    # so no part of it is left standing as a tooth beside the cut; never a bit of the head, neck or chest.
+    seen = set()
+    groups = body.vertex_groups
+    for start in bm.verts:
+        if start.index in seen:
+            continue
+        island, todo = [], [start]
+        seen.add(start.index)
+        while todo:
+            v = todo.pop()
+            island.append(v)
+            for e in v.link_edges:
+                o = e.other_vert(v)
+                if o.index not in seen:
+                    seen.add(o.index)
+                    todo.append(o)
+        if len(island) > 150:
+            continue
+        ks = {marks[v.index] for v in island} - {0}
+        if len(ks) != 1:
+            continue
+        k = ks.pop()
+        source = body.data.vertices
+        if max(weights_of(source[v.index], trunk) for v in island) < .3:
+            for v in island:
+                marks[v.index] = k
     kind = {}
     for f in bm.faces:
         ks = {marks[v.index] for v in f.verts}

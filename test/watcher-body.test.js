@@ -281,3 +281,25 @@ test('each stump fills its hole: its rim ends at the skin\'s edge, neither short
   }
 });
 
+
+test('a cut takes only its own place: no skin of the head, neck or chest goes with a shoulder', () => {
+  const info = gltf.scene.userData.watcher.pieces, g = body.geometry;
+  const rest = g.attributes._rest, piece = g.attributes._piece, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const trunk = new Set(body.skeleton.bones.map((b, i) => [b.name, i]).filter(([n]) => /Head|Neck|Spine/.test(n)).map(([, i]) => i));
+  const p = new THREE.Vector3();
+  for (const k of [2, 4]) {
+    const [nx, ny, nz, level] = info.cuts[k], n = new THREE.Vector3(nx, ny, nz);
+    let hidden = 0, foreign = 0;
+    for (let i = 0; i < piece.count; i++) {
+      if (Math.round(piece.getX(i)) !== k) continue;
+      p.fromBufferAttribute(rest, i);
+      if (p.dot(n) - level + info.wave <= 0) continue;     // stays, whatever the wave
+      hidden++;
+      let w = 0;
+      for (let c = 0; c < 4; c++) if (trunk.has(si.getComponent(i, c))) w += sw.getComponent(i, c);
+      if (w >= .3) foreign++;
+    }
+    assert.ok(hidden > 50, `place ${k} hides ${hidden} points`);
+    assert.equal(foreign, 0, `place ${k} hides ${foreign} points of the head, neck or chest`);
+  }
+});
