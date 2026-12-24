@@ -589,7 +589,9 @@ void main() {
       if (state === 'catch') group.rotation.y = Math.atan2(run.hero.x - e.x, run.hero.z - e.z);
       group.updateMatrixWorld(true);
       if (state === 'catch') {
-        const near = closeCatch(run, e);
+        // Near, the claw holds the hammer in the Keeper's hands until the cut; from the cut on, the far staging: the
+        // hammer in the claw before his eyes (the rules moved the Keeper off then).
+        const near = closeCatch(run, e) && t < HAMMER.squeeze;
         const raise = smoothstep(HAMMER.reach, HAMMER.caught - 8, t);
         const fx = Math.sin(group.rotation.y), fz = Math.cos(group.rotation.y);
         palm.set(group.position.x + fx * 2.1 - fz * .9, group.position.y + 3.45, group.position.z + fz * 2.1 + fx * .9);
@@ -607,8 +609,8 @@ void main() {
         }
       }
       if (caught) {
-        const far = state === 'catch' && !closeCatch(run, e);
-        // From afar the Keeper hurls the hammer: it flies to the claw and stays in it until the burst.
+        const far = state === 'catch' && !(closeCatch(run, e) && t < HAMMER.squeeze);
+        // From afar the Keeper hurls the hammer: it flies to the claw and stays in it until the burst (near: from the cut).
         caught.visible = state === 'catch' && far && t > 4 && t < HAMMER.burst;
         if (state === 'catch' && !far) {
           if (t < HAMMER.burst) crushed = false;

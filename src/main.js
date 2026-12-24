@@ -11,6 +11,7 @@ import { createLessons } from './app/lessons.js';
 import { createCaptions } from './app/captions.js';
 import { FIRST_VOICES, LINES } from './app/lines.js';
 import { OPENING, openingShot } from './view/stages/vigil/opening.js';
+import { HAMMER } from './levels/vigil/takings.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
@@ -258,6 +259,10 @@ function hud(real) {
   // A held scene of the prologue (the finish, the catch, the sacrifice): the HUD steps aside only while the rules hold the
   // Keeper, so the touch buttons never stand dead while a keyboard could still act.
   const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
+  // A taking's film: bars as in a scene, nothing over the picture, until it cuts back to play.
+  const king = run.level === 'vigil' && run.stepName === 'king' ? run.enemies.find(e => e.type === 'shadow') : null;
+  const film = king?.state === 'catch' && run.tick - (run.story.lossAt ?? run.tick) < HAMMER.out;
+  if (document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
   if (held !== heldShown) {
     heldShown = held;
     document.body.classList.toggle('held', held);
@@ -631,7 +636,10 @@ function happen(events) {
       fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
       slowUntil = playMs + 500;
     }
-    if (run.level === 'vigil' && e.type === 'burst') fires.present('loss', FIRES.indexOf('hammer'));
+    // The hammer's film: it ends every line at once; the row of fires comes back at the cut back to play, and the
+    // taken fire breaks there.
+    if (run.level === 'vigil' && e.type === 'catch') { captions.reset(); sound.hush(); }
+    if (run.level === 'vigil' && e.type === 'unveil') fires.present('loss', FIRES.indexOf('hammer'), true);
     if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
       case 'swing': taught.strike++; break;
