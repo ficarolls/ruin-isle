@@ -21,6 +21,10 @@ import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
+// The moving guardian (rig, body and clips) loads behind the first picture, while the Keeper crosses the bridge.
+export const later = ['guardian-body'];
+/** Whether a run must wait for the later files before its first picture: every step from the guardian on. */
+export const waitsFor = run => run.stepName !== 'bridge' && run.stepName !== 'horde';
 // Pictures the stage loads beside its models (the guardians' baked maps).
 export const pictures = ['guardian-normal.jpg', 'guardian-occlusion.jpg'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
@@ -453,7 +457,7 @@ void main() {
       return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 3.2 * (g.size ?? 1) ? [i] : [];
     });
   }
-  let hidden = new Set(), hiddenKey = '';
+  let hidden = new Set(), hiddenKey = '', bodyHere = true;
   function placeStatues(at, up, all = false, hero = null, moving = up) {
     const hide = closeStatues(statues, at, moving ? guardianIndex : -1);
     if (!all && statueCover.value.w <= .5) for (const index of between(at, hero)) hide.add(index);
@@ -526,6 +530,8 @@ void main() {
     pillars: shown.pillars,
     // Where the one that wakes kneels and where its bowl is, for the duel's own picture.
     heroPose: (run, hero, mix, rig) => sacrificePose(run, mix) ?? heroPose(run, hero, mix, rig),
+    /** Whether the moving guardian's file has come (view.js); until then the still one keeps the bay. */
+    guardianBody(here) { bodyHere = here; },
     guardian: { ...GUARDIAN, phone: kit.phone, stillUntil, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
@@ -561,7 +567,7 @@ void main() {
       const wakeAge = waking ? waking.stateTick + (frame.mix ?? 1) : 0;
       wakeCracks.value = smoothstep(22, 132, wakeAge);
       placeStatues(eye, awake(run), run.stepName === 'fall', run.hero,
-        awake(run) && (!waking || waking.stateTick + (frame.mix ?? 1) >= stillUntil));
+        awake(run) && bodyHere && (!waking || waking.stateTick + (frame.mix ?? 1) >= stillUntil));
       fightCracks.update(run);
       crackKing.value = run.stepName === 'king' || run.stepName === 'fall' ? 1 : 0;
       bridge.update(run, frame.mix ?? 1);

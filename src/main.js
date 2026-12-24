@@ -61,6 +61,8 @@ let taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
 let scene = null, bossSeen = 1, lockWanted = false, padInput = false;
 // The first press starts the audio, which costs one long frame: until then the opening is a still picture.
 let still = false, meadowWon = false;
+// A first launch: if the browser lets sound play, the opening begins by itself (autoAt); else one calm line says how.
+let autoAt = 0, beginAsked = false, keySeen = false;
 // A load past its deadline may still finish; Retry of such a load reloads the page instead of queueing behind it.
 let loadDeadline = null, stalled = false;
 let pictureDt = 0, pictureReal = 0, changed = true, resized = false, lost = false;
@@ -160,7 +162,12 @@ function send(event) {
     if (flow.state === 'menu' && scene) { scene = null; document.body.classList.remove('scene'); }
     if (flow.state === 'menu' && before !== 'shore' && !rig.shot.on && run?.level === 'meadow') titleShot();
     if (flow.state === 'result') resultScreen();
-    if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) still = true;
+    if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) {
+      still = true;
+      autoAt = 0;
+      beginAsked = false;
+      sound.probe().then(free => { if (!still) return; if (free) autoAt = clock.now() + 600; else beginAsked = true; }, () => { beginAsked = true; });
+    }
     // The world fades under a pause and its settings; menu sounds stay.
     sound.paused(['paused', 'settings', 'moves'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
   }
@@ -365,7 +372,27 @@ function play(kind) {
     // picture stands still until then, as the loading poster), and its first line waits for its voice (the press is
     // what lets the sound play) a moment at most; a later press skips it.
     const from = { at: rig.camera.position.clone(), to: rig.camera.position.clone().add(rig.camera.getWorldDirection(new rig.camera.position.constructor()).multiplyScalar(30)), lens: rig.camera.fov };
+    let base = null, ahead = null, waited = 0;
     scene = { kind, t: 0, long: OPENING.long, bars: true, waits: true, spoken: false,
+      // Before the first press: the eye drifts toward the temple, .1 m a second at first, easing to a halt by 3 m (both
+      // heroes stay in the picture); none with less motion. It starts after a second, from the picture the follow
+      // camera has set by then.
+      wait: (real, calm) => {
+        if (calm) return;
+        waited += real;
+        if (waited < 1) return;
+        if (!base) {
+          from.at.copy(rig.camera.position);
+          from.to.copy(rig.camera.position).add(rig.camera.getWorldDirection(from.to.clone()).multiplyScalar(30));
+          from.lens = rig.camera.fov;
+          base = { at: from.at.clone(), to: from.to.clone() };
+          ahead = from.to.clone().sub(from.at).setY(0).normalize();
+        }
+        const d = 3 * (1 - Math.exp(-(waited - 1) * .1 / 3));
+        from.at.copy(base.at).addScaledVector(ahead, d);
+        from.to.copy(base.to).addScaledVector(ahead, d);
+        openingShot(0, rig, run.hero, run.story.pupil, false, from);
+      },
       frame: t => {
         if (!scene.spoken && (sound.voiced('open1') || t > 1.2)) { scene.spoken = true; captions.say('open1'); }
         openingShot(t, rig, run.hero, run.story.pupil, calm, from);
@@ -373,6 +400,17 @@ function play(kind) {
   }
   document.body.classList.toggle('scene', !!scene?.bars);
   show();
+}
+// The first launch's one line while the opening waits for a press: by the device in use, in the caption's place.
+function begin(waiting) {
+  const shown = waiting && beginAsked;
+  document.body.classList.toggle('waiting', waiting);
+  if (!shown) { if (!ui.begin.hidden) ui.begin.hidden = true; return; }
+  // A pad counts as in use once it is connected: its button is named before its first press.
+  const pad = input.device === 'pad' || [...(navigator.getGamepads?.() ?? [])].some(p => p?.connected);
+  const text = input.device === 'touch' ? 'Tap to begin' : pad ? 'Press A to begin' : keySeen ? 'Press any key' : 'Click to begin';
+  if (ui.begin.textContent !== text) ui.begin.textContent = text;
+  if (ui.begin.hidden) ui.begin.hidden = false;
 }
 // A skipped scene sets its music at once.
 function skipScene() {
@@ -501,6 +539,8 @@ async function loadStage(stage) {
     loadedStage = stage;
     if (watched) metrics.loaded(stage, performance.now() - since);        // a tab in the background loads slowly: that says nothing
     loadedRun = createRun(optionsFor(loadStart(stage)));
+    await view.ready(loadedRun);
+    if (!active()) return;
     run = loadedRun;
     view.show(stage, run);
     loading = false;
@@ -674,6 +714,7 @@ for (const name of ['keydown', 'pointerup', 'touchend', 'pointerdown']) window.a
   const finishSkip = skipOnLift && starts;
   if (finishSkip) skipOnLift = false;
   if (starts) still = false;
+  if (name === 'keydown') keySeen = true;
   if (name === 'keydown' && (e.key === 'Escape' || e.ctrlKey || e.metaKey || e.altKey)) return;
   if (starts && !quiet && (!navigator.userActivation || navigator.userActivation.isActive)) sound.unlock(true);
   if (finishSkip) send({ type: 'skip' });
@@ -732,7 +773,7 @@ Object.defineProperty(window, '__game', {
     const { stepName, status, hero, enemies, marks, gates, cards, offer, stats, tick, seed, lastHit } = run;
     const { mirrors, beam, chests, solved, wave, crumble } = run.story;
     return structuredClone({
-      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, locked: input.locked,
+      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
       taught, learned: teacher.done, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
@@ -776,7 +817,7 @@ function listenToSteps(moving) {
 }
 
 const QUIET = new Set(['paused', 'choosing', 'settings', 'moves', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
-const wantsPicture = () => still && flow.state === 'prologue' ? changed || resized : changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
+const wantsPicture = () => changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
 
 export function advance(ms, draw = true) {
   if (lost || !flow) return;
@@ -798,9 +839,15 @@ export function advance(ms, draw = true) {
     const m = input.move();
     if (m.x || m.z || turn.x || turn.y || input.pending) still = false;
   }
-  const playing = playable(flow) && !(still && flow.state === 'prologue');
+  if (still && autoAt && now >= autoAt) still = false;
+  const waiting = still && flow.state === 'prologue';
+  begin(waiting);
+  // While it waits the picture lives (flames, cloth, clouds) and the eye drifts very slowly toward the temple; the run
+  // does not tick. The flight then starts from where the eye stands.
+  if (waiting && scene?.kind === 'vigil-open') scene.wait(real, calm);
+  const playing = playable(flow) && !waiting;
   if (playing && !scene?.bars) rig.turn(turn.x * settings.camera, turn.y * settings.camera);
-  let dt = playing || MOVING.has(flow.state) ? real : 0;
+  let dt = playing || waiting || MOVING.has(flow.state) ? real : 0;
   const walking = flow.state === 'shore' && scene?.kind === 'shore';            // the scene walks the hero itself
   // The opening ends at any press of the player.
   // The opening: the press that began it is spent; a fresh one, after a second, skips it.

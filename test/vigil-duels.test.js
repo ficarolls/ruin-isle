@@ -22,6 +22,7 @@ import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
 import { CORE_HAND, coreSize, guardianLight, heartbeat, heldJoints, makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
 import { RUBBLE, rubbleKeep, rubbleRestSpot } from '../src/view/guardian-chunks.js';
+import { GAIT } from '../src/levels/vigil/gait.js';
 import { makeFoes } from '../src/view/foes.js';
 import { makeEffects } from '../src/view/effects.js';
 import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, ground } from '../src/levels/vigil/land.js';
@@ -539,7 +540,7 @@ test('the guardian waits through its wake, then steps onto the square with no ea
   assert.deepEqual(inspector.faults, []);
 });
 
-const loadGuardian = () => loadRig('guardian');
+const loadGuardian = () => loadRig('guardian-body');
 
 test('the thrown stone uses mapped and lit stone from the real guardian material', async () => {
   const source = await loadGuardian();
@@ -899,23 +900,51 @@ test('all seven guardian wind-ups have distinct stone silhouettes', async () => 
   }
 });
 
-test('the supporting foot stays on the same world point through each stride', async () => {
+test('each planted foot holds its world point through the rules\' own walks and turns', async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
-  Object.assign(enemy, { state: 'move', move: 'fist', x: 0, z: 0, px: 0, pz: -.045, fx: 0, fz: 1, foot: 1 });
-  const supports = ['LeftFoot', 'RightFoot', 'LeftFoot'];
-  for (let stride = 0; stride < supports.length; stride++) {
-    let planted;
-    for (let t = 0; t < 54; t++) {
-      enemy.foot = stride + 1;
-      enemy.pz = enemy.z; enemy.z += .045;
-      run.tick++;
-      view.group.position.set(enemy.x, 0, enemy.z);
-      view.update(enemy, 1 / 60, t, run);
-      const at = view.bones[supports[stride]].getWorldPosition(new THREE.Vector3());
-      if (!planted) planted = at;
-      assert.ok(at.distanceTo(planted) < .05, supports[stride] + ' slides at ' + t + ': ' + at.distanceTo(planted));
+  // The Keeper far behind: he turns round by whole steps, walks, stops and stands. He never casts here.
+  Object.assign(enemy, { state: 'move', x: 0, z: 4, px: 0, pz: 4, fx: 0, fz: 1, avoidUntil: Infinity, middle: null });
+  Object.assign(run.hero, { x: 0, z: -9, px: 0, pz: -9 });
+  const held = [null, null], seen = new Set();
+  let worst = 0;
+  for (let i = 0; i < 900; i++) {
+    step(run);
+    const g = enemy.gait, table = g?.clip ? GAIT[g.clip] : null;
+    if (g?.clip) seen.add(g.clip.replace(/[LR]$/, ''));
+    // Four pictures between two ticks, placed and turned as foes.js does.
+    for (const mix of [.25, .5, .75, 1]) {
+      const goal = Math.atan2(enemy.fx, enemy.fz);
+      view.group.position.set(enemy.px + (enemy.x - enemy.px) * mix, 0, enemy.pz + (enemy.z - enemy.pz) * mix);
+      view.group.rotation.y = g.pyaw + Math.atan2(Math.sin(goal - g.pyaw), Math.cos(goal - g.pyaw)) * mix;
+      view.update(enemy, 1 / 240, enemy.stateTick + mix, run);
+      for (let foot = 0; foot < 2; foot++) {
+        const at = view.bones[['LeftFoot', 'RightFoot'][foot]].getWorldPosition(new THREE.Vector3());
+        const down = !table || table.contacts[foot].some(([a, z]) => g.pt >= a + 1 && g.t <= z && g.pclip === g.clip);
+        if (!down) { held[foot] = null; continue; }
+        held[foot] ??= at;
+        worst = Math.max(worst, at.distanceTo(held[foot]));
+      }
     }
   }
+  for (const clip of ['Turn90', 'WalkStart', 'WalkLoop', 'WalkStop']) assert.ok(seen.has(clip), 'he played ' + clip);
+  assert.ok(worst < .02, 'a planted foot slid ' + worst.toFixed(3) + ' m');
+});
+
+test('a guardian who kneels in the middle of a step does not jump: the walk pose is carried to the kneel', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  Object.assign(enemy, { state: 'move', x: 0, z: 0, px: 0, pz: 0, fx: 0, fz: 1, avoidUntil: Infinity, middle: null });
+  Object.assign(run.hero, { x: 0, z: 13, px: 0, pz: 13 });
+  while (!(enemy.gait?.clip === 'WalkLoop' && enemy.gait.t > 80)) {
+    step(run);
+    view.group.position.set(enemy.x, 0, enemy.z);
+    view.group.rotation.y = Math.atan2(enemy.fx, enemy.fz);
+    view.update(enemy, 1 / 60, enemy.stateTick + 1, run);
+  }
+  const before = view.bones.Hips.getWorldPosition(new THREE.Vector3());
+  Object.assign(enemy, { state: 'kneel', stateTick: 0, stateTicks: 240 });
+  view.update(enemy, 1 / 60, 1, run);
+  const after = view.bones.Hips.getWorldPosition(new THREE.Vector3());
+  assert.ok(Math.hypot(after.x - before.x, after.z - before.z) < .3, 'the hips jumped ' + after.distanceTo(before).toFixed(2) + ' m');
 });
 
 test('shed mantle and lost arm leave the actual guardian index and persist with the moving ruin', async () => {
@@ -924,20 +953,20 @@ test('shed mantle and lost arm leave the actual guardian index and persist with 
   view.update(enemy, 0, 0, run);
   const shell = view.group.getObjectByName('guardian_body'), g = shell.geometry;
   const ids = () => new Set(Array.from(g.index.array, i => g.attributes._piece.getX(i)));
-  assert.equal(ids().size, 25);
+  assert.equal(ids().size, 27);
   run.story.guardian.shed = true;
   view.update(enemy, 0, 0, run);
-  assert.ok(!ids().has(4)); assert.equal(ids().size, 24);
+  assert.ok(!ids().has(4)); assert.equal(ids().size, 26);
   Object.assign(run.story.guardian, { armLost: true, arm: { x: 5, z: 3, yaw: .8 }, x: 1, z: 2 });
   view.update(enemy, 0, 0, run);
   for (const id of [4, 7, 8, 9]) assert.ok(!ids().has(id));
-  assert.equal(ids().size, 21);
+  assert.equal(ids().size, 23);
   assert.equal(view.world.getObjectByName('Guardian fallen arm').position.x, 5);
   run.enemies = [];
   const ruin = makeRuin()(run);
   assert.deepEqual([ruin.x, ruin.z, ruin.px, ruin.pz], [1, 2, 1, 2]);
   view.reset(); view.update(ruin, 0, 0, run);
-  assert.equal(ids().size, 21);
+  assert.equal(ids().size, 23);
 });
 
 test('a cracked plate lights, then leaves the index and rests as stone through the final collapse', async () => {
@@ -1000,13 +1029,13 @@ test('a cracked plate lights, then leaves the index and rests as stone through t
   assert.ok(plate.position.distanceTo(rest) < 1e-5);
   view.reset(); view.update(enemy, 0, 0, run);
   assert.ok(view.world.getObjectByName('Guardian broken piece 20').position.distanceTo(rest) < 1e-5);
-  story.collapse = { at: run.tick, detached: Array.from({ length: 25 }, (_, id) => ({ id, tick: run.tick })) };
+  story.collapse = { at: run.tick, detached: Array.from({ length: 27 }, (_, id) => ({ id, tick: run.tick })) };
   Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish, stateTick: 225 });
   view.update(enemy, 0, 225, run);
   assert.equal(ids().size, 0);
   assert.ok(view.world.getObjectByName('Guardian broken piece 0').visible);
   assert.equal(view.world.getObjectByName('Guardian exposed stone').count, 0);
-  assert.ok(view.world.getObjectByName('Guardian scattered stone').count <= 75);
+  assert.ok(view.world.getObjectByName('Guardian scattered stone').count <= 81);
 });
 
 test('the guardian collapse dust expands in a soft textured particle ring', () => {
@@ -1091,11 +1120,10 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
   assert.ok(face.written && !face.flight);
   assert.ok(face.matrix.equals(view.bones.Head.matrixWorld));
   assert.ok(entries.filter(entry => entry.piece === 'head' && entry.group === 'break').every(entry => entry.flight));
-  story.collapse = { at: run.tick, detached: Array.from({ length: 25 }, (_, id) => ({ id, tick: run.tick, final: true, yaw: 0 })) };
+  story.collapse = { at: run.tick, detached: Array.from({ length: 27 }, (_, id) => ({ id, tick: run.tick, final: true, yaw: 0 })) };
   Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish, stateTick: END.fall });
   view.update(enemy, 0, END.fall, run);
-  // This body is the older 25-plate cut: chunks of the outer arm plates (25, 26) have no bone in it and stay out.
-  assert.ok(entries.every(entry => entry.piece_index > 24 ? !entry.flight : entry.flight));
+  assert.ok(entries.every(entry => entry.flight));
   run.tick += 180; view.update(enemy, 0, END.fall, run);
   assert.ok(entries.every(entry => !entry.moving));
   const kept = entries.filter(entry => entry.flight && !entry.gone), keeper = story.landing ?? run.hero;
@@ -1190,7 +1218,7 @@ test('the eye keeps the guardian and Keeper in frame in the three screen shapes'
 
 test('the still guardian gives its place to just one moving statue and the ruin remains after the body is removed', async () => {
   const guardian = await loadGuardian();
-  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: { guardian }, ground: () => 0,
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: { 'guardian-body': guardian }, ground: () => 0,
     stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
   const statues = [...STATUES, GUARDIAN], eye = { x: 0, z: 0 }, index = statues.length - 1;
   for (const name of ['horde', 'colossus', 'king', 'fall', 'horde']) {
@@ -1202,6 +1230,22 @@ test('the still guardian gives its place to just one moving statue and the ruin 
     const moving = view.group.children.filter(o => o.visible && o.getObjectByName('guardian_rig')).length;
     assert.equal(still + moving, 1, name);
   }
+});
+
+test('the moving guardian joins the pool when his body file comes after the first picture', async () => {
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: {}, ground: () => 0,
+    stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
+  const run = make('colossus');
+  run.enemies = run.enemies.filter(e => e.type === 'colossus');
+  // Before the file: the rules go on and nothing is drawn, nothing throws.
+  view.update(run, 1, 1 / 60, 1 / 60);
+  assert.equal(view.live.size, 0);
+  const made = await view.attach('guardian-body', await loadGuardian());
+  assert.equal(made.length, 1);
+  assert.deepEqual(await view.attach('guardian-body', await loadGuardian()), [], 'a second copy of the file adds nothing');
+  view.update(run, 1, 1 / 60, 1 / 60);
+  assert.equal(view.live.size, 1);
+  assert.ok([...view.live.values()][0].group.visible);
 });
 
 test('stomp cracks rise before both impacts, fade afterwards and disappear after cancellation', () => {
@@ -1723,7 +1767,7 @@ test('a shattered bowl cannot reappear as nearby statues change', async () => {
   const parts = {}, kit = await loadRig('kit');
   kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, phone: true, cue() {} },
-    { vigil: await loadRig('vigil'), guardian: await loadGuardian(), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+    { vigil: await loadRig('vigil'), guardian: await loadRig('guardian'), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
   const run = make('colossus'), guardian = foe(run), bowl = stage.group.getObjectByName('Falling bowl');
   const sculpt = stage.group.getObjectByName('Waking kneeling guardian');
   const frame = { camera: new THREE.PerspectiveCamera(), mix: 0, dt: 1 / 60, real: 1 / 60, time: 0, calm: true };
@@ -2024,7 +2068,7 @@ test('the sacrifice draws only the stub of the bridge and the guardians the eye 
   const parts = {}, kit = await loadRig('kit');
   kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, phone: true, cue() {} },
-    { vigil: await loadRig('vigil'), guardian: await loadGuardian(), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+    { vigil: await loadRig('vigil'), guardian: await loadRig('guardian'), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
   const run = make('fall');
   for (let i = 0; i < 234; i++) step(run);
   const camera = new THREE.PerspectiveCamera();
@@ -2042,7 +2086,7 @@ test('the guardian phone picture fits the draw and triangle budget with two bloc
   const parts = {}, kit = await loadRig('kit'), source = await loadGuardian(), effects = makeEffects();
   kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, effects, phone: true, cue() {} },
-    { vigil: await loadRig('vigil'), guardian: source, hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+    { vigil: await loadRig('vigil'), guardian: await loadRig('guardian'), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
   const keeper = await makeHero(await loadRig('keeper'), effects, () => 0, async () => {});
   const view = makeColossus(source, stage.guardian, effects), run = make('colossus'), enemy = foe(run);
   Object.assign(enemy, { state: 'strike', move: 'stamp', stateTicks: 20, stateTick: 5, x: 0, z: 0, px: 0, pz: 0 });
@@ -2082,7 +2126,7 @@ test('the guardian phone picture fits the draw and triangle budget with two bloc
   }
   view.update(enemy, 1 / 60, 5, run);
   budget('guardian phone picture with broken plates');
-  run.story.guardian.collapse = { at: run.tick, detached: Array.from({ length: 25 }, (_, id) => ({ id, tick: run.tick, final: true })) };
+  run.story.guardian.collapse = { at: run.tick, detached: Array.from({ length: 27 }, (_, id) => ({ id, tick: run.tick, final: true })) };
   Object.assign(enemy, { state: 'finish', stateTicks: 270, stateTick: 225 });
   view.update(enemy, 1 / 60, 225, run);
   budget('guardian phone picture with all chunks falling');
@@ -2181,4 +2225,9 @@ test('the eye goes out over the bridge parapet but never into its lanterns', () 
   assert.ok(reach < length - .5, `the eye reaches ${reach.toFixed(2)} of ${length.toFixed(2)} m, into the lantern`);
   const over = new THREE.Vector3(6.5, 3.2, 46).sub(pivot), far = over.length();
   assert.equal(vigilCamera.clip(pivot, over.normalize(), far), far);
+});
+
+test('the guardian\'s travel table is what his clips give', async () => {
+  const { bake, loadBody } = await import('../tools/guardian_gait.mjs');
+  assert.deepEqual(bake(await loadBody()), GAIT, 'run node tools/guardian_gait.mjs after a change to the clips');
 });

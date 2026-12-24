@@ -168,7 +168,8 @@ test('the guardian walks six metres from its waking bay before reserving a blow'
   while (giant.state === 'wake') step(run);
   const start = Math.hypot(giant.x - SQUARE.x, giant.z - SQUARE.z);
   let tell = false;
-  for (let i = 0; i < 300 && !tell; i++) tell = step(run).some(e => e.type === 'tell' && e.id === giant.id);
+  // Whole steps: a start, a step of the loop and a stop, then a turn to the Keeper.
+  for (let i = 0; i < 420 && !tell; i++) tell = step(run).some(e => e.type === 'tell' && e.id === giant.id);
   assert.ok(tell);
   assert.ok(start - Math.hypot(giant.x - SQUARE.x, giant.z - SQUARE.z) >= 5.8);
 });
@@ -182,8 +183,10 @@ test('five continuous seconds by the rim reserve a stride toward the middle', ()
   step(run);
   assert.ok(giant.middle < 5);
   giant.state = 'move';
-  const events = step(run);
-  assert.ok(giant.x < 10.7 && events.some(e => e.type === 'stride' && e.id === giant.id));
+  // He turns and sets off with whole steps: the weight shifts first, then a foot lands.
+  let landed = false;
+  for (let i = 0; i < 300 && !(landed && giant.x < 10); i++) landed ||= step(run).some(e => e.type === 'stride' && e.id === giant.id);
+  assert.ok(landed && giant.x < 10);
 });
 
 test('the Keeper can turn into cover by hand and the eye leaves that view alone', () => {

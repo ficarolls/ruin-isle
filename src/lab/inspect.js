@@ -481,6 +481,8 @@ export function createInspector(run) {
     const after = new Map();
     for (const e of run.enemies) {
       if (e.type === 'colossus' && events.some(event => ['stride', 'tired', 'stuck'].includes(event.type) && event.id === e.id)) busy.delete(e.id);
+      // A guardian stepping round on the spot is busy too: his turn is whole steps of a clip.
+      if (e.type === 'colossus' && /^Turn/.test(e.gait?.clip ?? '')) busy.delete(e.id);
       const past = statesBefore.get(e.id);
       const king = e.type === 'shadow' && run.level === 'vigil';
       const allowed = king ? kingStates : states[e.type];

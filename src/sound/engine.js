@@ -504,7 +504,7 @@ export function createEngine(makeContext, { limit = PCM_LIMIT } = {}) {
 
   return { unlock, play, musicPart, track, drop, paused, hidden, volume, air, swell, under, meter, keep, forget, now, speak, hush,
     get speaking() { return !!speaking; },
-    get state() { return state; }, get open() { return !!graph; }, get quiet() { return isPaused || isHidden; },
+    get state() { return state; }, get open() { return !!graph; }, settling: () => resuming ?? Promise.resolve(), get quiet() { return isPaused || isHidden; },
     decode: data => context.decodeAudioData(data), memory: () => bytes, ready: name => buffers.has(name),
     buffer: name => buffers.get(name), heard: () => ({ ...heard }) };
 }
