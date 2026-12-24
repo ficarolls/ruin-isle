@@ -7,7 +7,7 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 import { createRun, step } from '../../../sim.js';
 import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
-import { makeShaft } from '../../effects.js';
+import { glowing, makeShaft } from '../../effects.js';
 import { makeFires } from './fire.js';
 import { LANTERN, kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
@@ -369,7 +369,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
 
   // The four pillars of light, one over each beacon, in the order the King takes the powers.
   const pillars = PILLARS.map(p => {
-    const beam = makeShaft(0xffc070, 5.5, 460, .7);
+    const beam = makeBeacon(0xffc070, 24, 460, kit.shared.uTime);
     beam.mesh.position.set(p.x, p.y + 2.6, p.z);
     group.add(beam.mesh);
     return beam;
@@ -714,3 +714,30 @@ void main() {
   };
 }
 
+
+
+/**
+ * A beacon's beam as the square sees it: a far light rising from behind the rock. A thin bright core with soft edges
+ * inside a wide faint halo, fading out as it climbs; at its foot a broad glow in the haze, which the rock in front
+ * partly hides, so its source reads as behind it. One billboard turned to the eye (as makeShaft), the same uniforms
+ * (uPower, uSize), so nothing else changes; its width in metres, so far away it is thin.
+ */
+function makeBeacon(color, width, tall, uTime) {
+  const uniforms = { uPower: { value: 0 }, uColor: { value: new THREE.Color(color) }, uTime, uSize: { value: new THREE.Vector2(width, tall) } };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), new THREE.ShaderMaterial({
+    ...glowing, uniforms, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; uniform vec2 uSize; void main() { vUv = uv; vec3 p = (modelMatrix * vec4(0., 0., 0., 1.)).xyz; vec3 e = cameraPosition - p; vec3 s = normalize(vec3(e.z, 0., -e.x)); gl_Position = projectionMatrix * viewMatrix * vec4(p + s * position.x * uSize.x + vec3(0., position.y * uSize.y - 12., 0.), 1.); }',
+    fragmentShader: `varying vec2 vUv; uniform float uPower; uniform vec3 uColor; uniform float uTime; uniform vec2 uSize;
+void main() {
+  float xm = abs(vUv.x - .5) * uSize.x, ym = vUv.y * uSize.y;            // metres from the axis, metres up from 12 m below the fire
+  float up = smoothstep(4., 16., ym) * pow(max(1. - vUv.y, 0.), 1.8);    // fades in above its foot, out as it climbs
+  float core = exp(-xm * xm / .3) * (.7 + .3 * sin(uTime * 1.3 + ym * .05)), halo = exp(-xm * xm / 12.) * .14;
+  float foot = exp(-xm * xm / 60.) * exp(-abs(ym - 22.) / 14.) * .5;       // the haze lit round its source, up over the rock's edge
+  float k = (core + halo) * up + foot;
+  gl_FragColor = vec4(uColor * k * uPower * .6, 0.);
+}`
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
+  return { mesh, uniforms };
+}

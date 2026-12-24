@@ -215,7 +215,7 @@ export function sacrificeShot(run, rig, calm = false) {
     // 10 (kept): low at the Keeper's side, his face in profile under the King who stands over him before the moon,
     // a slow push in. "It is over, old man."
     const g = calm ? 0 : smoothstep(S.come, S.crack, t);
-    const far = 1;
+    const far = portrait ? 1.7 : 1;      // a phone held upright: further west, so his cloak does not fill half of it
     // West of him, low: the King huge against the temple and the moon, the Keeper's face in profile at the right.
     const T = [-1.9, 1.05, .75, 50];
     const Q = [.3, 2.0, -4];
