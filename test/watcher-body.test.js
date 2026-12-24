@@ -106,7 +106,8 @@ test('four places break away, two at each border: each skin has its cut, and clo
   const gold = stumps.geometry.attributes._gold;
   for (let t = 0; t < index.count / 3; t++) {
     const v = [0, 1, 2].map(o => index.getX(t * 3 + o));
-    if (gold.getX(v[0]) > .01) continue;                  // the crack's thin strip and the embers close nothing
+    const bloom = stumps.geometry.attributes._bloom;
+    if (gold.getX(v[0]) > .01 || bloom.getX(v[0]) > .5) continue;   // the crack's strip, the embers and the flowers close nothing
     for (let e = 0; e < 3; e++) {
       const a = key(v[e]), b = key(v[(e + 1) % 3]), id = a < b ? a + '|' + b : b + '|' + a;
       edges.set(id, (edges.get(id) ?? 0) + 1);
@@ -236,6 +237,7 @@ test('each stump fills its hole: its rim ends at the skin\'s edge, neither short
     for (let i = 0; i < srest.count; i++) {
       if (Math.round(sp.getX(i)) !== -k) continue;
       p.fromBufferAttribute(srest, i);
+      if (stumps.geometry.attributes._bloom.getX(i) > .5) continue;
       if (gold.getX(i) > .01) crack++;
       else if (Math.abs(p.dot(n) - level) < .003) rim.push(flat(p));
     }

@@ -200,7 +200,7 @@ PIECE_BONES = {1: 'Head', 2: 'LeftArm', 3: 'LeftForeArm', 4: 'RightArm'}
 BREAKS = [[4, 1], [3, 2]]                  # which pieces go at the first border and at the second
 # Where each place breaks, in the body's frame (he looks down +X, his left is +Y): a point on the plane and its normal.
 # The dome loses its top half, each shoulder goes down to a slope; the arm (3) goes whole.
-PLANES = {1: ((0, 0, .79), (0, 0, 1)), 2: ((0, .15, .635), (0, .55, .835)), 4: ((0, -.15, .635), (0, -.55, .835))}
+PLANES = {1: ((0, 0, .79), (0, 0, 1)), 2: ((0, .15, .615), (0, .55, .835)), 4: ((0, -.15, .615), (0, -.55, .835))}
 CUT_WAVE = .008                            # how far the cut line wanders off its plane (5 cm), as the game draws it
 ZONE = .035                                # how far under its plane a place's skin reaches (more than the wave)
 STUMP_BONES = {1: 'Head', 2: 'LeftShoulder', 4: 'RightShoulder'}
@@ -234,7 +234,7 @@ def make_pieces():
             return 1
         for k, side, names in ((2, 1, {M + 'LeftShoulder', M + 'LeftArm'}), (4, -1, {M + 'RightShoulder', M + 'RightArm'})):
             # Never the head's, the neck's or the chest's skin: a shoulder's cut takes the shoulder only.
-            if p.y * side > .05 and p.z > la.z - .09 and above(k) and (weights_of(v, names) > .3 or p.y * side > .15) \
+            if p.y * side > .08 and p.z > la.z - .09 and above(k) and (weights_of(v, names) > .3 or p.y * side > .15) \
                     and weights_of(v, trunk) < .3:
                 return k
         if weights_of(v, arm_names) > .5:
@@ -341,6 +341,56 @@ def basis(n):
     return u, n.cross(u)
 
 
+def flower_of():
+    """One of the small white flowers on his dome, as points (rest place) and faces with their UVs: the brightest
+    small loose bit of the skin over his head."""
+    image = next(n for n in body.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE').image
+    w, h = image.size
+    pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., :3]
+    mesh = body.data
+    uvs = mesh.uv_layers.active.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.verts.ensure_lookup_table()
+    seen, best = set(), None
+    head_z = head_of('Head').z
+    for start in bm.verts:
+        if start.index in seen:
+            continue
+        island, todo = [], [start]
+        seen.add(start.index)
+        while todo:
+            v = todo.pop()
+            island.append(v)
+            for e in v.link_edges:
+                o = e.other_vert(v)
+                if o.index not in seen:
+                    seen.add(o.index)
+                    todo.append(o)
+        if not 8 <= len(island) <= 60 or min((body.matrix_world @ v.co).z for v in island) < head_z:
+            continue
+        faces = {f for v in island for f in v.link_faces}
+        bright = []
+        for f in faces:
+            for loop in f.loops:
+                x, y = uvs[loop.index].uv
+                bright.append(pixels[min(h - 1, int(y * h)), min(w - 1, int(x * w))].min())
+        score = float(np.mean(bright))
+        if score > .7 and (best is None or score > best[0]):
+            best = (score, island, faces)
+    if best is None:
+        bm.free()
+        print('FLOWER none found')
+        return None
+    _, island, faces = best
+    index = {v.index: i for i, v in enumerate(island)}
+    out = {'points': [(body.matrix_world @ v.co, v.index) for v in island],
+           'faces': [([index[v.index] for v in f.verts], [tuple(uvs[l.index].uv) for l in f.loops]) for f in faces]}
+    bm.free()
+    print('FLOWER', len(island), 'points, brightness', round(best[0], 2))
+    return out
+
+
 def make_stumps():
     """The closed rocks under the places that break (see above): one skinned mesh, flat-shaded facets. What shows is
     what was inside him: a stump's rim ends at the skin's edge (no overhang), its top is knocked into uneven facets in
@@ -350,9 +400,11 @@ def make_stumps():
     rng = np.random.default_rng(11)
     bm = bmesh.new()
     piece, gold = bm.verts.layers.float.new('_piece'), bm.verts.layers.float.new('_gold')
+    shade, bloom = bm.verts.layers.float.new('_shade'), bm.verts.layers.float.new('_bloom')
     uv = bm.loops.layers.uv.new('UVMap')
     deform = bm.verts.layers.deform.verify()
     names = []
+    made = []                                       # the faces of the rock being made, to round its edges
 
     def group(name):
         if name not in names:
@@ -362,31 +414,45 @@ def make_stumps():
     co = [world @ v.co for v in body.data.vertices]
     marks = [int(round(d.value)) for d in body.data.attributes['_piece'].data]
 
-    def vert(p, k, bone, glow=0.0):
+    def vert(p, k, bone, glow=0.0, dark=1.0):
         v = bm.verts.new(p)
-        v[piece], v[gold], v[deform][group(M + bone)] = -k, glow, 1.0
+        v[piece], v[gold], v[shade], v[deform][group(M + bone)] = -k, glow, dark, 1.0
         return v
 
     def face(vs):
         f = bm.faces.new(vs)
+        made.append(f)
         for loop in f.loops:
             p = loop.vert.co
             loop[uv].uv = (stone[0] + (p.x + p.y) * half * .8, stone[1] + p.z * half * .8)
         return f
 
     def crack(points, k, bone, n):
-        """A thin glowing strip along a bent line of points just over the faces, uneven in width, fading at its ends."""
-        m = len(points)
+        """A thin glowing strip along a bent line just over the faces: between its corners it wanders a little, its width
+        changes, it fades and breaks off toward its ends."""
+        line = []
+        for a, b in zip(points, points[1:]):
+            side = n.cross(b - a).normalized()
+            for t in (0, .33, .66):
+                line.append(a.lerp(b, t) + side * ((rng.random() - .5) * .006 if t else 0))
+        line.append(points[-1])
+        m = len(line)
         left, right = [], []
-        for i, p in enumerate(points):
-            ahead = (points[min(i + 1, m - 1)] - points[max(i - 1, 0)]).normalized()
-            across = n.cross(ahead).normalized() * (.0012 + .0022 * rng.random())
-            fade = .06 + .94 * math.sin(math.pi * i / (m - 1))
-            left.append(vert(p - across + n * .0012, k, bone, fade))
-            right.append(vert(p + across + n * .0012, k, bone, fade))
+        for i, p in enumerate(line):
+            ahead = (line[min(i + 1, m - 1)] - line[max(i - 1, 0)]).normalized()
+            across = n.cross(ahead).normalized() * (.0006 + .003 * rng.random() * math.sin(math.pi * i / (m - 1)))
+            fade = .04 + .96 * math.sin(math.pi * i / (m - 1)) ** 1.5
+            left.append(vert(p - across + n * .003, k, bone, fade))
+            right.append(vert(p + across + n * .003, k, bone, fade))
         for i in range(m - 1):
-            face((left[i], left[i + 1], right[i + 1], right[i]))
+            # Broken off: near its ends a piece of it is missing here and there.
+            if min(i, m - 2 - i) < m * .25 and rng.random() < .35:
+                continue
+            f = bm.faces.new((left[i], left[i + 1], right[i + 1], right[i]))
+            for loop in f.loops:
+                loop[uv].uv = stone
 
+    tops = {}
     # A stump under each plane.
     for k in (1, 2, 4):
         n, level = plane_of(k)
@@ -405,7 +471,7 @@ def make_stumps():
         # The rim: as many points as keep its edges short, each moved a little out or in off the hole's edge (chipped).
         h = hull(cut)
         perimeter = sum(math.dist(a, b) for a, b in zip(h, h[1:] + h[:1]))
-        count = 16 if perimeter > .3 else 12             # a multiple of four: each step has half the points of the one under it
+        count = 12                                      # each step has half the points of the one under it: few, large planes
         # Evenly along the hole's edge (by its length, so no corner of it is cut off).
         edges = list(zip(h, h[1:] + h[:1]))
         ring, walked, e = [], 0.0, 0
@@ -431,7 +497,7 @@ def make_stumps():
         rim = []
         for q in ring:
             r = np.linalg.norm(q - middle)
-            off = .003 + .004 * rng.random() if rng.random() < .5 else -.002 - .003 * rng.random()   # out 2-4 cm, in 1-3 cm
+            off = .004 + (.003 + .004 * rng.random() if rng.random() < .5 else -.002 - .003 * rng.random())   # out 2-4 cm, in 1-3 cm, past the rounding
             rim.append(chip(q, 1 + off / max(r, 1e-6)))
         # The top: knocked into steps of 5 to 15 cm (two rings and a crown), each point its own height.
         mid = [chip(rim[i], .62 + .1 * rng.random()) for i in range(0, count, 2)]
@@ -442,9 +508,10 @@ def make_stumps():
         inns = [place(q, .016 + .022 * rng.random()) for q in inner]
         crown = place(middle + (rng.random(2) - .5) * .03, .03 + .01 * rng.random())
         bone = STUMP_BONES[k]
-        T = [vert(p, k, bone) for p in top]
-        Mv = [vert(p, k, bone) for p in mids]
-        I = [vert(p, k, bone) for p in inns]
+        made.clear()
+        T = [vert(p, k, bone, dark=.72) for p in top]
+        Mv = [vert(p, k, bone, dark=.9) for p in mids]
+        I = [vert(p, k, bone, dark=.97) for p in inns]
         C = vert(crown, k, bone)
         # Rim to the first step: each step point sits over two rim points.
         for j in range(len(Mv)):
@@ -457,13 +524,18 @@ def make_stumps():
             face((Mv[b], Mv[c], I[(j + 1) % len(I)], I[j]))
         for j in range(len(I)):
             face((I[j], I[(j + 1) % len(I)], C))
+        top_faces = list(made)
         # The sides go straight down from the rim a little, then narrow deep into him; a bottom closes it.
-        edge = [vert(place(chip(q, .97), -.03), k, bone) for q in rim]
-        low = [vert(place(chip(q, .55 + .1 * rng.random()), -(.09 if k == 1 else .07)), k, bone) for q in rim]
+        edge = [vert(place(chip(q, .97), -.03), k, bone, dark=.55) for q in rim]
+        low = [vert(place(chip(q, .55 + .1 * rng.random()), -(.09 if k == 1 else .07)), k, bone, dark=.45) for q in rim]
         for hi, lo in ((T, edge), (edge, low)):
             for i in range(count):
                 face((lo[i], lo[(i + 1) % count], hi[(i + 1) % count], hi[i]))
         face(list(reversed(low)))
+        # His language: its edges rounded, as his own carved stone is.
+        rim_edges = list({e for f in top_faces for e in f.edges})   # what shows: its top and the rim; the sides are in him
+        bmesh.ops.bevel(bm, geom=rim_edges, offset=.004, offset_type='OFFSET', segments=1, profile=.5, affect='EDGES', clamp_overlap=True)
+        tops[k] = (top, n, bone)
         # The crack: from a rim point across the lowest step points to the far side.
         start = int(rng.integers(count))
         path = [top[start]]
@@ -497,7 +569,7 @@ def make_stumps():
             r = (1 - .22 * along ** 2) * (.85 + .3 * rng.random())      # thick in the middle
             p = middle + axis * along * length + spin @ (u * d.x * ru * r + w * d.y * rw * r)
             v.co = p
-            v[piece], v[gold], v[deform][group(M + bone)] = -3, 0.0, 1.0
+            v[piece], v[gold], v[shade], v[deform][group(M + bone)] = -3, 0.0, 1 - .4 * abs(along) ** 3, 1.0
         for f in {f for v in ico for f in v.link_faces}:
             for loop in f.loops:
                 p = loop.vert.co
@@ -509,8 +581,29 @@ def make_stumps():
         ember = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=.012)['verts']
         for v in ember:
             v.co = p + v.co
-            v[piece], v[gold], v[deform][group(M + bone)] = -3, 1.0, 1.0
+            v[piece], v[gold], v[shade], v[deform][group(M + bone)] = -3, 1.0, 1.0, 1.0
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # Healed, a few of the flowers that already grow on his dome bloom on his breaks: copies of the dome's own flower,
+    # one on each stump's rim and one on the arm, shown only once he wakes (`_bloom`).
+    flower = flower_of()
+    if flower:
+        spots = [(k, top[int(rng.integers(len(top)))] + n * .004, bone) for k, (top, n, bone) in tops.items()]
+        spots.append((3, joints[0][0] + Vector((0, 0, .02)), joints[0][1]))
+        for k, at, bone in spots:
+            centre = sum((c for c, _ in flower['points']), Vector()) / len(flower['points'])
+            vs = {}
+            for i, (c, _) in enumerate(flower['points']):
+                v = bm.verts.new(at + (c - centre) * 1.1)
+                v[piece], v[gold], v[shade], v[bloom], v[deform][group(M + bone)] = -k, 0.0, 1.0, 1.0, 1.0
+                vs[i] = v
+            for poly, uvs in flower['faces']:
+                try:
+                    f = bm.faces.new([vs[i] for i in poly])
+                except ValueError:
+                    continue
+                for loop, t in zip(f.loops, uvs):
+                    loop[uv].uv = t
+        print('FLOWERS', len(spots), 'of', len(flower['points']), 'points')
     # A stump under the skin moves as the skin round it does (a shoulder's skin follows the arm as well as the
     # shoulder): each of its corners takes the weights of the nearest points of its place's skin, blended by nearness,
     # so its rim stays on the skin's edge in every pose. The arm's blocks stay rigid on their own bones.
@@ -539,7 +632,7 @@ def make_stumps():
     bm.to_mesh(mesh)
     bm.free()
     for poly in mesh.polygons:
-        poly.use_smooth = False
+        poly.use_smooth = True
     mesh.materials.append(body.data.materials[0])
     stumps = bpy.data.objects.new('WatcherStumps', mesh)
     scene.collection.objects.link(stumps)
@@ -591,6 +684,28 @@ def make_dome_rock():
     for v in bm.verts:
         if v[layer] > 0:
             v[layer] = 0.0
+    # Under it a rough core of rock, 30 cm deep and smaller toward its foot: seen from below as it falls or lies,
+    # the dome is a thick broken stone, not a shell.
+    rng = np.random.default_rng(5)
+    u, w = basis(n)
+    ring = [np.array(q) for q in hull([(v.co.dot(u), v.co.dot(w)) for e in edges for v in e.verts])]
+    mid2 = np.mean(np.array(ring), 0)
+    at = lambda q, s, d: n * (level - d) + u * (mid2[0] + (q[0] - mid2[0]) * s) + w * (mid2[1] + (q[1] - mid2[1]) * s)
+    rows = [[bm.verts.new(at(q, .97, .002)) for q in ring],
+            [bm.verts.new(at(q, .8 + .12 * rng.random(), .022 + .01 * rng.random())) for q in ring],
+            [bm.verts.new(at(q, .42 + .15 * rng.random(), .045 + .01 * rng.random())) for q in ring]]
+    tip = bm.verts.new(at(mid2 + (rng.random(2) - .5) * .02, 0, .052))
+    core = []
+    for hi, lo in zip(rows, rows[1:]):
+        for i in range(len(ring)):
+            core.append(bm.faces.new((hi[i], lo[i], lo[(i + 1) % len(ring)], hi[(i + 1) % len(ring)])))
+    for i in range(len(ring)):
+        core.append(bm.faces.new((rows[-1][i], tip, rows[-1][(i + 1) % len(ring)])))
+    core.append(bm.faces.new(rows[0]))
+    bmesh.ops.recalc_face_normals(bm, faces=core)
+    for f in core:
+        for v in f.verts:
+            v[layer] = -1.0
     deform = bm.verts.layers.deform.active
     if deform:
         bm.verts.layers.deform.remove(deform)
@@ -1148,7 +1263,7 @@ def clay(folder, frame=20):
         bm.free(); part.free()
         for m in (mesh, rocks):
             for poly in m.polygons:
-                poly.use_smooth = m is mesh
+                poly.use_smooth = True
         objs = [bpy.data.objects.new(n, m) for n, m in (('clay', mesh), ('clay-rocks', rocks))]
         for o in objs:
             o.matrix_world = body.matrix_world if o.data is mesh else Matrix.Identity(4)
