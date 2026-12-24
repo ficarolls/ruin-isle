@@ -131,3 +131,13 @@ test('pieces: healed, the small stones go; the big ones and the dome lie on but 
   }
   assert.equal(near.length, 0, 'no big stone lies where he stands');
 });
+
+test('pieces: seated, his head turns after Tavi once, not again on every still frame', () => {
+  const f = foe(), head = f.group.getObjectByName('mixamorigHead');
+  const seated = { ...base, part: 2, hp: 0, state: 'awake', deed: 'done', x: 0, z: 0, fx: 0, fz: 1 };
+  const run = { hero: { x: 6, z: 4, y: 0 } };
+  for (let i = 0; i < 120; i++) f.update(seated, 1 / 60, i, run);
+  const turned = head.quaternion.clone();
+  for (let i = 0; i < 30; i++) f.update(seated, 0, 119, run);       // the same frame drawn again: no time passes
+  assert.ok(head.quaternion.angleTo(turned) < .01, `the head turned on by ${head.quaternion.angleTo(turned).toFixed(3)} rad on still frames`);
+});

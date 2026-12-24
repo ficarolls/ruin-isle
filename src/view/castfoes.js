@@ -91,7 +91,8 @@ export function makeModelFoe(name, gltf) {
     mixer.update(0);
   };
   let walk = 0, moodT = 0, moodFrom = null, brace = 0, braceSeen = undefined, look = 0;
-  const head = info.guardian ? model.getObjectByName('mixamorigHead') : null;
+  const head = info.guardian ? model.getObjectByName('mixamorigHead') : null, posedHead = new THREE.Quaternion();
+  let looked = null;
   const bite = name === 'blot' ? makeBite(model) : null;
   const pieces = gltf.scene.userData?.[info.file]?.pieces ? makePieces(model, gltf.scene.userData[info.file].pieces, uniforms, info.tall) : null;
   /** A clip held under the one that plays, at `weight` (the hurt stance after his second border). */
@@ -142,11 +143,16 @@ export function makeModelFoe(name, gltf) {
           want = Math.max(-1, Math.min(1, Math.atan2(Math.sin(to), Math.cos(to))));
         }
         look += (want - look) * (1 - Math.exp(-2.5 * dt));
+        // The mixer does not write a bone again while its sample stays the same (a still frame): start from the pose,
+        // never from last frame's turned head.
+        if (head && looked && head.quaternion.equals(looked)) head.quaternion.copy(posedHead);
+        if (head) posedHead.copy(head.quaternion);
         if (head && Math.abs(look) > .001) {
           // About the world's up, in the head's parent's frame (a bone's parents turn).
           head.quaternion.premultiply(turn.setFromAxisAngle(axis.copy(UP).applyQuaternion(head.parent.getWorldQuaternion(turn).invert()), look));
           head.updateMatrixWorld(true);
         }
+        if (head) (looked ??= new THREE.Quaternion()).copy(head.quaternion);
       }
     },
     posed(e, dt, t) {
