@@ -205,7 +205,16 @@ export function makeKingFace(body, bones, material) {
       // Within the crack's time (want.crackSeconds, the story's beat): the Keeper for its first half, the lantern, then
       // the lid comes down over its last fifth.
       const beat = crackTime / (want.crackSeconds ?? 1.33);
-      uniforms.uKGaze.value.set(beat < .5 ? .3 : -.2, beat < .5 ? .1 : -.25);
+      // The old eye looks at the real Keeper, then at the boy's lantern (his left hand): each target is carried into
+      // the face's own frame and seen from the eye's middle.
+      const actorsNow = globalThis.__actors ?? {};
+      const lookAt = beat < .5 ? actorsNow.keeper?.point('head') : (actorsNow.tavi?.point('handL') ?? actorsNow.keeper?.point('head'));
+      if (lookAt && crack > .02) {
+        head.updateWorldMatrix(true, false);
+        const inFace = head.worldToLocal(lookAt).applyMatrix4(toFace);
+        const e = KING_FACE.eyes[0], dx = inFace.x - e[0], dy = inFace.y - e[1], dz = Math.max(.05, inFace.z);
+        uniforms.uKGaze.value.set(Math.max(-1, Math.min(1, dx / dz * 1.6)), Math.max(-1, Math.min(1, dy / dz * 1.6)));
+      } else uniforms.uKGaze.value.set(beat < .5 ? .3 : -.2, beat < .5 ? .1 : -.25);
       uniforms.uKLid.value = Math.max(0, Math.min(1, (beat - .8) / .2));
       tilt += (want.tilt - tilt) * Math.min(1, dt * 4);
       if (tilt && !Math.abs(want.bow ?? 0)) head.quaternion.multiply(turn.setFromEuler(euler.set(0, 0, tilt * Math.PI / 180)));
