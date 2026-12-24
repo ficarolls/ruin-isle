@@ -297,7 +297,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const wakeCracks = { value: 0 };
   const wakeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-waking-sculpt', ...LIT,
     head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks;\n',
-    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks },
+    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } },
     albedo: STATUE + SCULPT + /* glsl */`
       vec2 crackAt = vec2(vAt.y * 1.3, (vAt.x + vAt.z) * .8);
       float branch = vnoise(crackAt * 1.7) + .4 * vnoise(crackAt * 5.3);

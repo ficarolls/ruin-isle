@@ -17,7 +17,7 @@ export const rand = (a = 1, b) => b === undefined ? Math.random() * a : a + Math
 export const glowing = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 
 // ---------------------------------------------------------------- particles: one draw for all
-const MOST = 420, SHAPE = { leaf: 0, spark: 1, dust: 2, star: 3, crumb: 4 };
+const MOST = 420, SHAPE = { leaf: 0, spark: 1, dust: 2, star: 3, crumb: 4, stoneDust: 5 };
 const PARTICLE = { vx: 0, vy: 0, vz: 0, size: .1, grow: 0, life: .5, t: 0, color: [1, 1, 1], alpha: 1, spin: 0, flip: 0, long: 1, fall: 0, drag: 1, floor: -99, bounce: 0 };
 class Bits {
   constructor() {
@@ -44,13 +44,21 @@ void main() {
 }`,
       fragmentShader: /* glsl */`
 varying vec2 vP; varying vec4 vPaint; varying float vKind;
+${NOISE}
 void main() {
   float a; vec3 c = vPaint.rgb;
   if (vKind < .5) { a = step(abs(vP.x), (1. - vP.y * vP.y) * .85); c *= .8 + .4 * step(0., vP.x); gl_FragColor = vec4(c * a, a) * vPaint.a; }
   else if (vKind < 1.5) { a = smoothstep(1., .0, length(vP * vec2(1., 1.))); a *= a; gl_FragColor = vec4(c * a * 2. + vec3(1.) * a * a * a * 1.4, a * .3) * vPaint.a; }
   else if (vKind < 2.5) { float d = length(vP); a = smoothstep(1., .55, d) * .75; c *= .82 + .28 * smoothstep(-.5, .8, vP.y - vP.x * .5); gl_FragColor = vec4(c * a, a) * vPaint.a; }
   else if (vKind < 3.5) { float d = length(vP); a = smoothstep(1., 0., d) * .35 + smoothstep(.16, .0, abs(vP.x) * (1. + 3. * abs(vP.y))) * smoothstep(1., .2, abs(vP.y)) + smoothstep(.16, .0, abs(vP.y) * (1. + 3. * abs(vP.x))) * smoothstep(1., .2, abs(vP.x)); gl_FragColor = vec4(c * a * 1.6, a * .2) * vPaint.a; }
-  else { a = step(abs(vP.x + vP.y * .28) + .45 * abs(vP.y), .83) * step(vP.y, .76); gl_FragColor = vec4(c * (.65 + .55 * step(vP.x, vP.y)), 1.) * a * vPaint.a; }
+  else if (vKind < 4.5) { a = step(abs(vP.x + vP.y * .28) + .45 * abs(vP.y), .83) * step(vP.y, .76); gl_FragColor = vec4(c * (.65 + .55 * step(vP.x, vP.y)), 1.) * a * vPaint.a; }
+  else {
+    float grain = .65 * vnoise(vP * 3.4 + 4.) + .35 * vnoise(vP * 9.0);
+    float d = length(vP) + (grain - .5) * .25;
+    a = smoothstep(1., .12, d) * (.30 + .65 * grain);
+    c *= .62 + .55 * grain + .12 * vP.y;
+    gl_FragColor = vec4(c * a, a) * vPaint.a;
+  }
 }`
     }));
     this.mesh.frustumCulled = false;
@@ -84,7 +92,7 @@ void main() {
       }
       p.turn += p.spin * dt;
       this.place.setXYZW(i, p.x, p.y, p.z, (p.size + p.grow * Math.sqrt(k)) * (p.kind === 1 || p.kind === 3 ? 1 - k * k : 1));
-      this.paint.setXYZW(i, p.color[0], p.color[1], p.color[2], p.alpha * (p.kind === 2 ? (1 - k) ** 1.4 : Math.min(1, (1 - k) * 3)));
+      this.paint.setXYZW(i, p.color[0], p.color[1], p.color[2], p.alpha * ((p.kind === 2 || p.kind === 5) ? (1 - k) ** 1.4 : Math.min(1, (1 - k) * 3)));
       this.shape.setXYZW(i, p.kind, p.turn, p.flip ? p.t * p.flip + .01 : 0, p.long);
       i++;
     }
@@ -648,6 +656,14 @@ export function makeEffects() {
     const s = rand(.5, 1) * spread;
     bits.add('dust', x + Math.cos(a) * spread * .12, y + rand(.05, .25), z + Math.sin(a) * spread * .12, { vx: Math.cos(a) * s, vy: rand(.3, 1.1), vz: Math.sin(a) * s, size: size * rand(.5, 1), grow: size * 1.1, life: rand(.45, .95), color, alpha: .55, drag: 3.2 });
   });
+  // A low rolling ring of overlapping stone dust, with soft textured edges.
+  const dustRing = (x, y, z, n, radius, speed) => burst(n, a => {
+    const r = radius * rand(.8, 1.15), s = speed * rand(.75, 1.1);
+    bits.add('stoneDust', x + Math.cos(a) * r, y + rand(.06, .35), z + Math.sin(a) * r, {
+      vx: Math.cos(a) * s, vy: rand(.2, .8), vz: Math.sin(a) * s, size: rand(.8, 1.5),
+      grow: rand(1.4, 2.4), life: rand(1.1, 1.65), color: SLATE, alpha: .75, drag: .7, spin: rand(-1, 1), long: 1.4
+    });
+  });
   // Sparks that rise and hang: what is left of the fires it swallowed.
   const embers = (x, y, z, n, fast) => burst(n, a => {
     const s = rand(.2, 1) * fast;
@@ -711,7 +727,7 @@ export function makeEffects() {
     if (!landing.visible) landingId = null;
   }
   const effects = {
-    group, bits, sparks, dust, motes, slash, makeShaft,
+    group, bits, sparks, dust, dustRing, motes, slash, makeShaft,
     place(place) { stage = place; },
     reset() {
       bits.reset();

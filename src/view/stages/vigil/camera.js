@@ -17,6 +17,7 @@ const RAD = Math.PI / 180;
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null, aim: null };
 const caughtPose = {}, guardianCaughtPose = {}, finishShotPose = {};
+const headShot = t => smoothstep(105, 118, t) * (1 - smoothstep(190, 208, t));
 // A conservative sphere around the kneeling and bowing stone rig, including the mantle.
 const finishBounds = new THREE.Sphere(new THREE.Vector3(GUARDIAN.x, GUARDIAN.y + 4.5, GUARDIAN.z), 8.2);
 const fightFoe = run => run.enemies.find(e => e.type === (run.stepName === 'colossus' ? 'colossus' : 'shadow')) ?? null;
@@ -209,6 +210,7 @@ export const camera = {
     if (run.stepName !== 'colossus' || !frame.foe) return lens;
     lens = Math.min(portrait ? 84 : 68, lens);
     const hero = run.hero, foe = frame.foe;
+    if (foe.state === 'finish' && shot > .001 && headShot(foe.stateTick) > 0 && fallenHead(run)) return lens;
     const pose = foe.state === 'finish' ? finishPose(run, hero, 0, finishShotPose) : null;
     const h = pose ?? hero;
     heroDir.set(h.x, h.y + 1.1, h.z).sub(at).normalize();
@@ -271,7 +273,7 @@ function inParapet(x, y, z) {
   const lantern = Math.abs(z - (LANTERN.first + Math.round((z - LANTERN.first) / LANTERN.every) * LANTERN.every)) < .7;
   return y < land.height(x, z) + (lantern ? 1.9 : 1.2);
 }
-import { closeCatch, finishPose, setHammerOffset, setCatchRig } from './scene.js';
+import { closeCatch, fallenHead, finishPose, setHammerOffset, setCatchRig } from './scene.js';
 
 const OUT_PAST_RAIL = 2.4;   // metres the eye may go out past a court rail in the King's duel
 const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
@@ -324,7 +326,7 @@ function allowCut(run, key, want) {
   if (last && run.tick < last.tick) last = null;
   if (!want) return 0;
   if (last?.key === key) return want;
-  if (last && run.tick - last.tick < 900 && !['entrance', 'catch', 'last'].includes(key)) return 0;
+  if (last && run.tick - last.tick < 900 && !['entrance', 'catch', 'last', 'finish'].includes(key)) return 0;
   cuts.set(run, { key, tick: run.tick });
   return want;
 }
@@ -474,6 +476,14 @@ export function vigilShot(run, rig, hero, real, calm) {
         shot.to.lerp(scratch.set(foe.x, 2.1, foe.z), reveal);
         shot.lens += reveal * 12;
         want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(240, 270, t));
+        const close = headShot(t), head = fallenHead(run);
+        if (head && close > 0) {
+          // The calm face fills the shot from above as the chunk settles.
+          // Look from its foot side so the face reads upright on screen.
+          shot.at.lerp(scratch.set(head.x + foe.fx * 1.3, head.y + (portrait ? 4.7 : 3.6), head.z + foe.fz * 1.3), close);
+          shot.to.lerp(scratch.set(head.x, head.y + .2, head.z), close);
+          shot.lens = THREE.MathUtils.lerp(shot.lens, portrait ? 49 : 41, close);
+        }
       }
       key = 'finish';
     }

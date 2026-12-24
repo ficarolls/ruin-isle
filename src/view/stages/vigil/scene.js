@@ -5,6 +5,7 @@ import { GUARDIAN, SQUARE, ground } from '../../../levels/vigil/land.js';
 
 const brows = new WeakMap(), offsets = new WeakMap(), catches = new WeakMap(), catchRigs = new WeakMap();
 const scratchPose = {};
+const fallenHeads = new WeakMap();
 const defaultLanding = { x: SQUARE.r - 1.4, z: SQUARE.z };
 const defaultOffset = { x: 0, y: 1.6, z: .8 };
 export function closeCatch(run, king) {
@@ -19,6 +20,13 @@ export function closeCatch(run, king) {
 }
 export function setHammerOffset(run, offset) { if (offset) offsets.set(run, offset); }
 export function setBrow(run, brow) { brows.set(run, brow); }
+export function setFallenHead(run, head) {
+  fallenHeads.set(run, { scene: run.story.guardian.collapse, head });
+}
+export function fallenHead(run) {
+  const record = fallenHeads.get(run);
+  return record?.scene === run.story.guardian.collapse ? record?.head : null;
+}
 export function setCatchRig(run, rig) { if (rig) catchRigs.set(run, rig); }
 export function spearCatchPoint(run) {
   const rig = catchRigs.get(run), spear = rig?.group.getObjectByName('KeeperSpear');

@@ -951,7 +951,25 @@ test('a cracked plate lights, then leaves the index and rests as stone through t
   Object.assign(story.parts.shin_l, { stage: 'broken', hp: 0, break: { x: 1, y: 1.1, z: 0, tick: run.tick, fx: 0, fz: 1 } });
   view.update(enemy, 0, 0, run);
   assert.ok(!ids().has(20));
-  assert.equal(view.world.getObjectByName('Guardian exposed stone').count, 1);
+  const cores = view.world.getObjectByName('Guardian exposed stone');
+  assert.equal(cores.count, 1);
+  // A core follows the actual plate bounds in bone space, including its
+  // orientation. The irregular block is normalized to unit bounds.
+  assert.equal(cores.geometry.type, 'BoxGeometry');
+  const bone = view.bones.LeftLeg, box = new THREE.Box3();
+  for (let i = 0; i < geometry.attributes._piece.count; i++) if (geometry.attributes._piece.getX(i) === 20) {
+    const p = shell.localToWorld(shell.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, i)));
+    box.expandByPoint(bone.worldToLocal(p));
+  }
+  const coreMatrix = new THREE.Matrix4();
+  cores.getMatrixAt(0, coreMatrix);
+  coreMatrix.premultiply(bone.matrixWorld.clone().invert());
+  const coreBox = cores.geometry.boundingBox.clone().applyMatrix4(coreMatrix);
+  assert.ok(coreBox.getCenter(new THREE.Vector3()).distanceTo(box.getCenter(new THREE.Vector3())) < 1e-5);
+  assert.ok(coreBox.getSize(new THREE.Vector3()).distanceTo(box.getSize(new THREE.Vector3()).multiplyScalar(.62)) < 1e-5);
+  assert.equal(cores.material.userData.uniforms.uStrikeAt, view.uniforms.uStrikeAt);
+  assert.notEqual(view.uniforms.uFire, shared.uFire);
+  assert.equal(view.uniforms.uFire.value.w, 0);
   const plate = view.world.getObjectByName('Guardian broken piece 20');
   assert.ok(plate.visible);
   run.tick += 120; view.update(enemy, 0, 0, run);
@@ -968,6 +986,19 @@ test('a cracked plate lights, then leaves the index and rests as stone through t
   assert.ok(view.world.getObjectByName('Guardian broken piece 0').visible);
   assert.equal(view.world.getObjectByName('Guardian exposed stone').count, 0);
   assert.ok(view.world.getObjectByName('Guardian scattered stone').count <= 75);
+});
+
+test('the guardian collapse dust expands in a soft textured particle ring', () => {
+  const effects = makeEffects(), bits = effects.bits;
+  effects.dustRing(0, .2, 0, 48, 1.8, 8);
+  assert.equal(bits.all.length, 48);
+  assert.ok(bits.all.every(p => p.kind === 5 && p.life > 1 && p.grow > 1));
+  const before = bits.all.map(p => Math.hypot(p.x, p.z));
+  bits.update(.3);
+  assert.ok(bits.all.every((p, i) => Math.hypot(p.x, p.z) > before[i]));
+  assert.match(bits.mesh.material.fragmentShader, /vnoise\(vP \* 3\.4/);
+  bits.update(1.5);
+  assert.equal(bits.all.length, 0);
 });
 
 test('the guardian asks for each great moment and leaves the shared cooldown in charge', () => {
@@ -1052,7 +1083,38 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
     for (let i = 0; i < entry.geometry.attributes.position.count; i++) bottom = Math.min(bottom, positions.getY(entry.offset + i));
     assert.ok(Math.abs(bottom - .015) < 1e-4, entry.node.name + ' rests on the paving');
   }
-  assert.ok(shin.every((entry, i) => entry.position.equals(rest[i])));
+  // The last shot uses the real face position and holds for 72 ticks.
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    const rig = createCamera();
+    rig.place(vigilCamera, ground.height); rig.resize(width, height); rig.reset(run.hero);
+    for (const t of [118, 150, 190]) {
+      enemy.stateTick = t;
+      vigilShot(run, rig, run.hero, 1 / 60, false);
+      rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
+      const focus = face.position.clone().add(new THREE.Vector3(0, .2, 0));
+      assert.ok(rig.shot.to.distanceTo(focus) < 1e-5);
+      assert.ok(rig.camera.position.distanceTo(focus) < 5);
+      const top = new THREE.Vector3(0, 1, 0).transformDirection(face.restBone.clone().invert()).transformDirection(face.matrix);
+      const upper = focus.clone().addScaledVector(top, .3).project(rig.camera);
+      const projected = focus.project(rig.camera);
+      assert.ok(Math.abs(projected.x) < .1 && Math.abs(projected.y) < .1);
+      assert.ok(upper.y > projected.y, 'face is upright in the shot');
+    }
+    enemy.stateTick = 225;
+    vigilShot(run, rig, run.hero, 1 / 60, false);
+    assert.ok(rig.shot.at.distanceTo(face.position) > 5, 'returns to the wide collapse shot');
+  }
+  // Resting pieces give the Keeper and the north stair approach room,
+  // including after he steps into a former rubble spot.
+  Object.assign(run.hero, { x: shin[0].position.x, z: shin[0].position.z });
+  view.update(enemy, 0, 225, run);
+  for (const entry of entries) {
+    const { rest, radius } = entry.flight;
+    assert.ok(Math.hypot(rest.x - run.hero.x, rest.z - run.hero.z) >= 1 + radius - 1e-6, entry.node.name);
+    assert.ok(Math.abs(rest.x) >= 2.7 + radius - 1e-6 || rest.z >= -5 + radius - 1e-6, entry.node.name);
+    assert.ok(Math.hypot(rest.x, rest.z) + radius <= 15, entry.node.name);
+    assert.ok(entry.position.distanceTo(rest) < 1e-5);
+  }
   view.reset(); assert.ok(!mesh.visible);
 });
 
@@ -1617,6 +1679,8 @@ test('a shattered bowl cannot reappear as nearby statues change', async () => {
   stage.update(run, frame);
   assert.equal(sculpt.visible, true);
   assert.equal(sculpt.material.userData.uniforms.uWakeCracks.value, 0);
+  assert.notEqual(sculpt.material.userData.uniforms.uFire, shared.uFire);
+  assert.equal(sculpt.material.userData.uniforms.uFire.value.w, 0);
   guardian.stateTick = 130;
   stage.update(run, frame);
   assert.equal(bowl.visible, true);

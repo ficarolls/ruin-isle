@@ -6,6 +6,25 @@ const vec = (...xyz) => new THREE.Vector3(...xyz);
 const up = vec(0, 1, 0), right = vec(1, 0, 0);
 const clamp = THREE.MathUtils.clamp;
 
+// The stair's central approach and the Keeper's capsule stay clear, even
+// when he moves into an old pile. Search only when a rest spot is blocked.
+export function rubbleRestSpot(dest, radius, keeper, landing, head) {
+  const margin = radius + .2, lane = 2.7 + radius;
+  const start = insideSquare(dest, margin);
+  const clear = p => (Math.abs(p.x - SQUARE.x) >= lane || p.z >= SQUARE.z - 5 + radius) &&
+    [keeper, landing, head].every(obstacle => !obstacle ||
+      Math.hypot(p.x - obstacle.x, p.z - obstacle.z) >= radius + (obstacle.r ?? 1));
+  if (clear(start)) return start;
+  for (let d = .25; d <= 2 * SQUARE.r; d += .25) {
+    for (let i = 0; i < 32; i++) {
+      const a = i * Math.PI / 16;
+      const p = insideSquare({ x: start.x + Math.sin(a) * d, z: start.z + Math.cos(a) * d }, margin);
+      if (clear(p)) return p;
+    }
+  }
+  return start;
+}
+
 // The GLB's mesh child contains Meshopt's quantization transform. Bake that
 // once into floating-point vertex data, leaving its parent in bone space.
 function readChunks(source) {
@@ -67,7 +86,7 @@ export function makeGuardianChunks(source, material, floor) {
     dirty = true;
   }
 
-  function start(entry, record, matrix, seed) {
+  function start(entry, record, matrix, seed, keeper, landing) {
     const from = entry.center.clone().applyMatrix4(matrix), rotation = new THREE.Quaternion(), scale = vec();
     matrix.decompose(vec(), rotation, scale);
     const angle = (entry.piece_index * 7 + entry.chunk * 13 + seed * .17) * 2.39996;
@@ -77,15 +96,9 @@ export function makeGuardianChunks(source, material, floor) {
     direction.y = 0;
     if (direction.lengthSq() < .01) direction.copy(blow);
     direction.normalize();
-    const radius = clamp(Math.cbrt(entry.volume) * Math.max(scale.x, scale.y, scale.z), .15, 1.4);
+    const volumeRadius = clamp(Math.cbrt(entry.volume) * Math.max(scale.x, scale.y, scale.z), .15, 1.4);
     const distance = 1.3 + .65 * (1 + Math.sin(angle));
-    const dest = record.arm ? vec(record.arm.x, 0, record.arm.z).addScaledVector(direction, .35 + radius) : from.clone().addScaledVector(direction, distance);
-    const margin = radius + .2, lane = 2.7 + radius;
-    const to = insideSquare(dest, margin);
-    if (Math.abs(to.x - SQUARE.x) < lane && to.z < SQUARE.z - 5) {
-      to.x = SQUARE.x + Math.sign(to.x - SQUARE.x || direction.x || 1) * lane;
-      to.z = Math.max(to.z, SQUARE.z - Math.sqrt((SQUARE.r - margin) ** 2 - lane ** 2));
-    }
+    const dest = record.arm ? vec(record.arm.x, 0, record.arm.z).addScaledVector(direction, .35 + volumeRadius) : from.clone().addScaledVector(direction, distance);
     const face = entry.piece === 'head' && entry.group === 'end';
     const axis = vec(Math.cos(angle), .4, Math.sin(angle)).normalize();
     const endRotation = new THREE.Quaternion().setFromAxisAngle(axis, 1.5 + entry.chunk * .7).multiply(rotation);
@@ -95,15 +108,17 @@ export function makeGuardianChunks(source, material, floor) {
       endRotation.premultiply(new THREE.Quaternion().setFromAxisAngle(right, -Math.PI / 2));
       endRotation.premultiply(new THREE.Quaternion().setFromAxisAngle(up, record.yaw ?? 0));
     }
-    let low = Infinity;
+    let low = Infinity, radius = .15;
     for (let i = 0; i < entry.points.length; i += 3) {
       p.fromArray(entry.points, i).sub(entry.center).multiply(scale).applyQuaternion(endRotation);
       low = Math.min(low, p.y);
+      radius = Math.max(radius, Math.hypot(p.x, p.z));
     }
+    const to = rubbleRestSpot(dest, radius, keeper, landing);
     const rest = vec(to.x, floor - low + .015, to.z);
     const lift = 2.1 + clamp(outward.y, -.45, .65);
-    const landing = Math.max(.2, (lift + Math.sqrt(lift ** 2 + 36 * Math.max(0, from.y - rest.y))) / 18);
-    return { from, rest, scale, rotation, endRotation, axis, landing, duration: landing + .55,
+    const airTime = Math.max(.2, (lift + Math.sqrt(lift ** 2 + 36 * Math.max(0, from.y - rest.y))) / 18);
+    return { from, rest, radius, scale, rotation, endRotation, axis, landing: airTime, duration: airTime + .55,
       spin: 1 + entry.chunk % 3 };
   }
 
@@ -130,7 +145,8 @@ export function makeGuardianChunks(source, material, floor) {
 
   return {
     mesh, entries,
-    update(records, endRecords, bones, poseAt, tick, seed) {
+    update(records, endRecords, bones, poseAt, tick, seed, keeper, landing) {
+      const faceEntry = entries.find(entry => entry.piece === 'head' && entry.group === 'end');
       dirty = false;
       const visible = [];
       for (const entry of entries) {
@@ -145,10 +161,16 @@ export function makeGuardianChunks(source, material, floor) {
           continue;
         }
         if (!entry.flight) {
-          entry.flight = start(entry, record, poseAt(id, record, bone), seed);
+          entry.flight = start(entry, record, poseAt(id, record, bone), seed, keeper, landing);
           entry.moving = true;
         }
-        if (entry.moving) fly(entry, Math.max(0, (tick - record.tick) / 60));
+        const { rest, radius } = entry.flight;
+        const faceFlight = faceEntry?.flight;
+        const head = !face && faceFlight ? { x: faceFlight.rest.x, z: faceFlight.rest.z, r: faceFlight.radius + .25 } : null;
+        const to = rubbleRestSpot(rest, radius, keeper, landing, head);
+        const shifted = to.x !== rest.x || to.z !== rest.z;
+        rest.x = to.x; rest.z = to.z;
+        if (entry.moving || shifted) fly(entry, Math.max(0, (tick - record.tick) / 60));
       }
       const key = visible.map(entry => entry.node.name).join(',');
       if (key !== visibleKey) {
