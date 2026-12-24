@@ -90,14 +90,16 @@ vAt = worldPosition.xyz;
 /**
  * options: vertex (extra code after begin_vertex), head (declarations for both), albedo (code that may change `diffuseColor.rgb`, `n`, `ao`),
  * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
- * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too).
+ * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too),
+ * skinMask (a GLSL expression, 0 to 1, that takes the place of the skin's hue test: for a skin the test cuts up),
+ * retone (false: the skin keeps its own light but is not toned by day or night, its own colours and modelling stay).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, skin = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, skin = false, skinMask = '', retone = true, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
   // Skin (SKIN_LIGHT): a face keeps its own light. `skin: true` for all of it, 'attribute' for the share `_skin` gives
   // (the head, neck and hands of a body).
-  if (skin) material.defines = { ...material.defines, SKIN_LIGHT: 1, ...(skin === 'attribute' ? { SKIN_ATTRIBUTE: 1 } : {}) };
+  if (skin) material.defines = { ...material.defines, SKIN_LIGHT: 1, ...(retone ? {} : { SKIN_KEEP: 1 }), ...(skin === 'attribute' ? { SKIN_ATTRIBUTE: 1 } : {}) };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
   material.userData.uniforms = own;
   material.onBeforeCompile = shader => {
@@ -160,6 +162,7 @@ float gr = diffuseColor.g / max(diffuseColor.r, .001);
 // almost no green, and dark brown hair is too dark.
 float skinTone = smoothstep(.35, .6, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, .001)) * smoothstep(.15, .3, diffuseColor.r)
   * smoothstep(.12, .2, gr) * (1. - smoothstep(.62, .75, gr));
+${skinMask ? `skinTone = ${skinMask};` : ''}
 diffuseColor.rgb *= mix(vec3(1.), vec3(1.08, 1.01, .98), skinTone * vSkin);
 #endif`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
@@ -195,6 +198,7 @@ outgoingLight += vSkin * skinTone * (diffuseColor.rgb * .5 + .05) * uSunlight * 
 // By day a warm sun and the grade push skin to mustard: skin only, its light goes warm peach and a little less
 // saturated, its shade a little cooler, and the edge between them softer.
 float day = clamp(dot(uSunlight, vec3(.3, .55, .15)) - .5, 0., 1.);
+#ifndef SKIN_KEEP
 if (day > 0.) {
   float nlS = dot(n, uSun), litS = smoothstep(-.1, .3, nlS) * getShadowMask();
   outgoingLight += vSkin * skinTone * diffuseColor.rgb * uSunlight * (smoothstep(-.35, .12, nlS) - smoothstep(-.05, .2, nlS)) * .45 * day;
@@ -230,6 +234,7 @@ if (night > 0.) {
   vec3 tonedN = mix(shadeTone, litTone, litN);
   outgoingLight = mix(outgoingLight, tonedN, vSkin * skinTone * mix(.85, .7, warmKey) * night);
 }
+#endif
 #endif
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);

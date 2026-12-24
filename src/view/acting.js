@@ -25,6 +25,9 @@ const D = Math.PI / 180;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
 const ease = t => t * t * (3 - 2 * t);
+const X = new THREE.Vector3(1, 0, 0);
+// How far each joint bends in a closed hand, degrees, from the knuckle out (the last bone of a finger is its tip).
+const CURL = { finger: [72, 92, 60], thumb: [15, 32, 26] };
 // The acting hero's frame, for the poses: a point given in his frame, in the world.
 let local = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = t => Math.max(0, Math.min(1, t));
@@ -86,7 +89,7 @@ export function makeActor(name, bones, frame) {
   // What this actor changed last frame: a posed scene may not set those bones again, so the change is taken off first.
   // The fingers as the model was made (open): a hand that touches opens to them.
   const fingers = side => Object.entries(bones).filter(([n]) => n.startsWith(`mixamorig${side}Hand`) && n !== `mixamorig${side}Hand`)
-    .map(([, b]) => ({ bone: b, open: b.quaternion.clone() }));
+    .map(([n, b]) => ({ bone: b, open: b.quaternion.clone(), bend: CURL[/Thumb/.test(n) ? 'thumb' : 'finger'][+n.slice(-1) - 1] ?? 0 }));
   const open = { L: fingers('Left'), R: fingers('Right') };
   const touched = [...open.L.map(f => f.bone), ...open.R.map(f => f.bone), hips, ...spine, neck, head, ...leg('Left'), ...leg('Right'), ...arm('Left'), ...arm('Right')].filter(Boolean)
     .map(bone => ({ bone, base: new THREE.Quaternion(), applied: null, at: new THREE.Vector3(), placed: null }));
@@ -170,6 +173,9 @@ export function makeActor(name, bones, frame) {
           reach(...arm(s), a.hand.isVector3 ? a.hand : local(...a.hand), a.elbow.isVector3 ? a.elbow : local(...a.elbow), w * (a.k ?? 1));
           // An open hand, a little curled: it lies on a shoulder, a cheek, the back of a hand.
           for (const f of open[side]) f.bone.quaternion.slerp(f.open, .8 * w * (a.k ?? 1));
+          // A hand that holds: each joint bends about its own x (the rig's fingers point along +y, the palm at -z).
+          const curl = (a.curl ?? 0) * w * (a.k ?? 1);
+          if (curl > .001) for (const f of open[side]) if (f.bend) f.bone.quaternion.multiply(q3.setFromAxisAngle(X, -f.bend * D * curl));
         }
       }
       if (pose.head && head) turnWorld(head, axis(0, 1, 0), pose.head[1] * D * w), turnWorld(head, axis(1, 0, 0), pose.head[0] * D * w);
@@ -198,8 +204,10 @@ const POSES = {
         R: { hand: [-s.width * .2, hipY * .95, s.thigh * .85], elbow: [-.6, hipY, -.2] }
       }
     };
-    if (partner && act.hands?.L !== 'give') {
-      const touch = act.hands?.L ?? 'shoulderR';
+    // No touch named: the left hand rests on his own raised knee, low, the boy's face clean.
+    if (!act.hands?.L) pose.arms.L = { hand: [s.width * .5, s.shin * 1.05, s.thigh * .8], elbow: [.6, hipY, -.2] };
+    else if (partner && act.hands.L !== 'give') {
+      const touch = act.hands.L;
       // The cheek: the IK takes the wrist, and the fingers reach a hand's length past it. So the wrist goes behind and
       // under the boy's ear: the palm lies there, the fingers along his jaw to the cheekbone; mouth and eyes free.
       const side = touch === 'cheek' ? partner.point('shoulderR').sub(partner.point('shoulderL')).setY(0).normalize() : null;
@@ -210,10 +218,13 @@ const POSES = {
       if (at) pose.arms.L = { hand: at.clone().add(v5.set(0, .03, 0)), elbow: low, k: ease(clamp01((act.t - .2) / .6)) };
     }
     if (partner) {
-      // Giving the blade: his hands come over the backs of the boy's hands, which hold it.
-      for (const [side, part, x] of [['L', 'handR', .7], ['R', 'handL', -.7]]) {
+      // Giving the blade: his hands come over the backs of the boy's hands, which hold it; elbows low and in, so the
+      // four hands and the blade read in the middle and his forearms do not fill the picture.
+      for (const [side, part, x] of [['L', 'handR', .3], ['R', 'handL', -.3]]) {
         if (act.hands?.[side] !== 'give') continue;
-        pose.arms[side] = { hand: partner.point(part).add(v5.set(0, .045, 0)), elbow: local(x, hipY * .9, -.1), k: ease(clamp01((act.t - .2) / .7)) };
+        // Once there his fingers fold round the boy's, a little, as the boy's close round the hilt.
+        pose.arms[side] = { hand: partner.point(part).add(v5.set(0, .045, 0)), elbow: local(x, hipY * .45, .05), k: ease(clamp01((act.t - .2) / .7)),
+          curl: .45 * ease(clamp01((act.t - .9) / 1)) };
       }
     }
     return pose;
@@ -308,13 +319,14 @@ const POSES = {
     };
   },
   // Both hands under the blade, held out before his chest.
+  // His fingers close round the hilt over a second as the Keeper's hands close over them (card 14), then hold.
   TakeBlade(act, s, partner) {
-    const k = ease(clamp01(act.t / .6));
+    const k = ease(clamp01(act.t / .6)), curl = ease(clamp01((act.t - .75) / 1));
     return {
       spine: [6, 0, 0],
       arms: {
-        L: { hand: [.07, s.hip * 1.18, .24], elbow: [.4, s.hip * .9, -.1], k },
-        R: { hand: [-.07, s.hip * 1.18, .24], elbow: [-.4, s.hip * .9, -.1], k }
+        L: { hand: [.06, s.hip * 1.05, .22], elbow: [.35, s.hip * .85, -.1], k, curl },
+        R: { hand: [-.06, s.hip * 1.05, .22], elbow: [-.35, s.hip * .85, -.1], k, curl }
       }
     };
   },
