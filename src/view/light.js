@@ -202,6 +202,19 @@ if (day > 0.) {
   vec3 toned = mix(lumS * vec3(.96, .92, 1.02), lumS * vec3(1.22, .93, .80), litS);
   outgoingLight = mix(outgoingLight, toned, vSkin * skinTone * .55 * day);
 }
+// By night the same boy, lit by night: the side toward the fire (or the shard, or the moon) stays warm but less
+// saturated, the side away from it goes cool violet-grey, a soft edge between, so nose, cheek and eye socket have form.
+// Warm light may colour him; it must not repaint him.
+float night = 1. - smoothstep(.0, .25, day);
+if (night > 0.) {
+  vec3 key = uSun;
+  if (uShard.w > 0.) key = normalize(uShard.xyz - vAt);
+  if (uFire.w > 0. && length(uFire.xyz - vAt) < 7.) key = normalize(uFire.xyz - vAt);
+  float litN = smoothstep(-.2, .45, dot(n, key));
+  float lumN = dot(outgoingLight, vec3(.3, .55, .15));
+  vec3 tonedN = mix(lumN * .8 * vec3(.84, .79, .94), lumN * 1.08 * vec3(1.26, .92, .74), litN);
+  outgoingLight = mix(outgoingLight, tonedN, vSkin * skinTone * .55 * night);
+}
 #endif
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);

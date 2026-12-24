@@ -39,7 +39,12 @@ if (smoke < eaten - .04) discard;
 float bone = smoothstep(.20, .34, ink.b) * smoothstep(.30, .45, ink.g), hot = smoothstep(.30, .62, ink.r - ink.b) * (1. - bone);
 diffuseColor.rgb = mix(ink * vec3(.22, .22, .38), ink * vec3(1.15, 1.2, 1.4) + vec3(.03, .04, .07), bone);
 float beat = .82 + .18 * sin(uTime * 3.1 + q.y * 1.3) * vnoise(q.xy * 2. - uTime);
-glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHeat * beat)) * hot * uHeat * beat;
+// The painted embers in the mask (under the eyes, in the mouth) die with his fires (the face's want.burn).
+float hotHead = 1.;
+#ifdef KING_JAW
+hotHead = mix(1., clamp(uKBurn, 0., 1.), smoothstep(.3, .6, vHeadW));
+#endif
+glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHeat * beat)) * hot * uHeat * beat * hotHead;
 // In its rage the skin splits: ember seams that crawl over the body.
 float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .10)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .07) - .5) * .5;
 glow += vec3(2.1, .42, .05) * smoothstep(.10, .015, seam) * uRage * (1. - bone) * (.55 + .45 * beat);
@@ -58,7 +63,12 @@ outgoingLight += vec3(.10, .13, .27) * pow(edge, 2.6) * (1. - uGone);
 vec3 toCore = uCore - vAt;
 float near = max(0., 1. - length(toCore) / 2.6);
 outgoingLight += bone * diffuseColor.rgb * vec3(.20, .23, .32) * (1. - uGone);   // the mask is what the eye finds first
-outgoingLight += (diffuseColor.rgb + .012) * vec3(3.4, 1.0, .20) * uHeat * near * near * clamp(dot(n, normalize(toCore)) + .25, 0., 1.);`;
+// When his fires die (the face's want.burn), his head loses their light: the mask is moonlit stone.
+float headLit = 1.;
+#ifdef KING_JAW
+headLit = mix(1., clamp(uKBurn, 0., 1.), smoothstep(.3, .6, vHeadW));
+#endif
+outgoingLight += (diffuseColor.rgb + .012) * vec3(3.4, 1.0, .20) * uHeat * near * near * clamp(dot(n, normalize(toCore)) + .25, 0., 1.) * headLit;`;
 
 // ---------------------------------------------------------------- flames on the body, all in one draw
 const BURNING = /* glsl */`
