@@ -167,6 +167,20 @@ export function throwHint(run, on = true) {
   run.story.throwHint = Boolean(on);
 }
 
+/** Giants: a common hit on them does not stop the world (design decision 22); only great moments do. */
+export const BIG_FOES = new Set(['colossus', 'shadow']);
+
+/**
+ * A great moment against a giant (a block sent back, a stagger, a part broken off, the finish) stops the world for
+ * `ticks` (5 to 8), never twice within `gap` ticks (1.5 s). The place's script calls it. Gives whether it stopped.
+ */
+export function greatMoment(run, ticks = 6, gap = 90) {
+  if (run.story.momentAt != null && run.tick - run.story.momentAt < gap) return false;
+  run.story.momentAt = run.tick;
+  run.freeze = Math.max(run.freeze, Math.max(5, Math.min(8, ticks)));
+  return true;
+}
+
 /** A sword that has lost its fire still cuts, but weaker; only a place with fire has it at all. */
 export const burning = run => Boolean(levelOf(run).rules.fire) && (!arsenalOn(run) || has(run, 'fire'));
 
