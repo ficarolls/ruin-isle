@@ -1040,6 +1040,33 @@ test('a cracked plate lights, then leaves the index and rests as stone through t
   assert.ok(view.world.getObjectByName('Guardian scattered stone').count <= 81);
 });
 
+test('the end\'s low eye stands square on to the giant\'s face and holds his head, chest and sky and the Keeper on both screens', () => {
+  // Where fights end: the middle of the square, near the east rim (the Keeper's back to the parapet), near the west.
+  for (const [gx, gz, lx, lz] of [[0, 0, 3.2, 0], [7.67, 1.74, 10.87, 1.63], [4.4, .09, 7.6, .03], [-7, 3, -9.8, 4.5], [2, -8, 2.5, -11.1]]) {
+    for (const [width, height] of [[1280, 720], [390, 844]]) {
+      const run = make('colossus'), enemy = foe(run), d = Math.hypot(lx - gx, lz - gz);
+      Object.assign(enemy, { x: gx, z: gz, fx: (lx - gx) / d, fz: (lz - gz) / d, state: 'finish', stateTicks: END.total, stateTick: END.gold + 40 });
+      Object.assign(run.story.guardian, { landing: { x: lx, y: 0, z: lz }, from: { x: lx, y: 0, z: lz }, collapse: { at: run.tick, detached: [] } });
+      Object.assign(run.hero, { x: lx, z: lz });
+      const rig = createCamera();
+      rig.place(vigilCamera, ground.height); rig.resize(width, height); rig.reset(run.hero);
+      vigilShot(run, rig, run.hero, 1 / 60, false);
+      const { at, to, lens: fov } = rig.shot, where = `${width} at ${gx},${gz}`;
+      assert.ok(Math.abs(at.y - 1.7) < .05 && Math.hypot(at.x - gx, at.z - gz) >= 7, where + ': low and back');
+      const angle = Math.atan2(at.z - gz, at.x - gx) - Math.atan2(lz - gz, lx - gx);
+      assert.ok(Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) <= .56, where + ': before his face, behind the Keeper');
+      const lens = new THREE.PerspectiveCamera(fov, width / height, .1, 200);
+      lens.position.copy(at); lens.lookAt(to); lens.updateMatrixWorld(true);
+      const chest = { x: gx + (lx - gx) / d * 1.2, z: gz + (lz - gz) / d * 1.2 };
+      for (const [x, y, z, what] of [[chest.x, 6.9, chest.z, 'sky over his crown'], [chest.x, 2.6, chest.z, 'his chest'],
+        [lx, 0, lz, 'the Keeper\'s feet'], [lx, 1.9, lz, 'the Keeper\'s head']]) {
+        const p = new THREE.Vector3(x, y, z).project(lens);
+        assert.ok(Math.abs(p.x) < .95 && Math.abs(p.y) < .95 && p.z < 1, `${where}: ${what} in the picture ${p.toArray()}`);
+      }
+    }
+  }
+});
+
 test('the guardian collapse dust expands in a soft textured particle ring', () => {
   const effects = makeEffects(), bits = effects.bits;
   effects.dustRing(0, .2, 0, 48, 1.8, 8);
@@ -1192,9 +1219,9 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
     }
     enemy.stateTick = END.fall;
     vigilShot(run, rig, run.hero, 1 / 60, false);
-    // The fall is seen from the low eye: 1.7 m up, eight and a half metres and more from the giant.
+    // The fall is seen from the low eye: 1.7 m up, seven metres and more from the giant.
     const low = rig.shot.at;
-    assert.ok(Math.abs(low.y - 1.7) < .05 && Math.hypot(low.x - enemy.x, low.z - enemy.z) >= 8.5, 'returns to the low eye of the fall');
+    assert.ok(Math.abs(low.y - 1.7) < .05 && Math.hypot(low.x - enemy.x, low.z - enemy.z) >= 7, 'returns to the low eye of the fall');
   }
   // Resting pieces give the Keeper and the north stair approach room,
   // including after he steps into a former rubble spot.

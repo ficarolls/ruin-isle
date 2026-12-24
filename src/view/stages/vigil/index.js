@@ -314,14 +314,25 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // The calm face the guardian ends with: the sculpture's own head (the young face, eyes closed, its hair), cut from
   // the kneeling statue's mesh in a ball round the head, in the statue's units round the ball's middle. It looks
   // forward and a little down at its bowl (front); its crown leans back (top). The end lays it on its cheek.
+  // It is held close in the end's last shots, so a phone too cuts it from the full sculpture (a few thousand triangles)
+  // and keeps only the head's own points.
   const fallenFace = (() => {
-    const cut = FACE_CUT, at = kneel.near.attributes.position, index = kneel.near.index, v = new THREE.Vector3(), keep = [];
+    const whole = kit.phone && nodes.statue_near_phone ? kitGeometry(nodes.statue_near) : kneel.near;
+    const cut = FACE_CUT, at = whole.attributes.position, index = whole.index, v = new THREE.Vector3(), keep = [], remap = new Map();
     const inside = i => v.fromBufferAttribute(at, i).distanceTo(cut.middle) < cut.r;
     for (let t = 0; t < index.count; t += 3) {
       const a = index.getX(t), b = index.getX(t + 1), c = index.getX(t + 2);
-      if (inside(a) && inside(b) && inside(c)) keep.push(a, b, c);
+      if (inside(a) && inside(b) && inside(c)) for (const i of [a, b, c]) {
+        if (!remap.has(i)) remap.set(i, remap.size);
+        keep.push(remap.get(i));
+      }
     }
-    const geometry = kneel.near.clone();
+    const geometry = new THREE.BufferGeometry(), from = [...remap.keys()];
+    for (const [name, attribute] of Object.entries(whole.attributes)) {
+      const size = attribute.itemSize, values = new Float32Array(from.length * size);
+      from.forEach((i, k) => { for (let j = 0; j < size; j++) values[k * size + j] = attribute.array[i * size + j]; });
+      geometry.setAttribute(name, new THREE.BufferAttribute(values, size));
+    }
     geometry.setIndex(keep);
     geometry.translate(-cut.middle.x, -cut.middle.y, -cut.middle.z);
     geometry.computeBoundingSphere();
@@ -330,6 +341,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     const material = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-fallen-face', ...LIT,
       head: LIT.head + 'uniform vec4 uFaceWarm;\n' + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : ''),
       albedo: STATUE + SCULPT + /* glsl */`
+        // Laid on the stone, it darkens toward where it touches: the floor shades its underside.
+        diffuseColor.rgb *= mix(.38, 1., smoothstep(${(GUARDIAN.y - .05).toFixed(2)}, ${(GUARDIAN.y + .4).toFixed(2)}, vAt.y));
         vec3 toWarm = uFaceWarm.xyz - vAt; float warmFar = length(toWarm), warmFall = max(0., 1. - warmFar / 3.4);
         glow += diffuseColor.rgb * vec3(1.6, .74, .26) * uFaceWarm.w * warmFall * warmFall * clamp((dot(n, toWarm / max(warmFar, .001)) + .1) / 1.1, 0., 1.);`,
       uniforms: { ...lamps, uFaceWarm: warm, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });

@@ -417,11 +417,32 @@ function chooseCatchEye(shot, hero, fx, fz, mx, mz, height, back, side, along, h
   }
 }
 
-// The end's low eye: 1.7 m over the stone, behind the Keeper's landing and aside, about ten metres from the giant,
-// framing his kneeling head and chest whole with the Keeper on the ground before him. The side and angle that keep the
-// eye on the square and off the stone are chosen once per end.
 const lowEyes = new WeakMap(), lowShot = { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 };
 const GIANT_TOP = 6.5;
+// The low eye frames by measure: the giant's head and chest (from his chest to a band of sky over his crown, as wide as
+// his shoulders) and the Keeper whole on his landing, each seen at its angle from the eye. The middle of those angles is
+// where it looks; the lens holds them all with a margin.
+function fitLow(eye, foe, landing, aspect) {
+  const floor = land.height(foe.x, foe.z), y = floor + 1.7;
+  let ux = landing.x - foe.x, uz = landing.z - foe.z;
+  const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  // Kneeling, his head and chest lean over his knees toward the Keeper.
+  const cx = foe.x + ux * 1.2, cz = foe.z + uz * 1.2, ref = Math.atan2(cx - eye.x, cz - eye.z);
+  const sx = Math.cos(ref), sz = -Math.sin(ref);
+  const points = [];
+  for (const s of [-1.5, 1.5]) for (const h of [2.4, GIANT_TOP + 1.1]) points.push([cx + sx * s, floor + h, cz + sz * s]);
+  for (const s of [-.55, .55]) for (const h of [-.05, 2]) points.push([landing.x + sx * s, floor + h, landing.z + sz * s]);
+  let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+  for (const [x, py, z] of points) {
+    const a = wrap(Math.atan2(x - eye.x, z - eye.z) - ref), v = Math.atan2(py - y, Math.hypot(x - eye.x, z - eye.z));
+    left = Math.min(left, a); right = Math.max(right, a); low = Math.min(low, v); high = Math.max(high, v);
+  }
+  const across = 2 * Math.atan(Math.tan((right - left) / 2) / aspect);
+  return { yaw: ref + (left + right) / 2, pitch: (low + high) / 2, lens: Math.max(high - low, across) / RAD * 1.1 };
+}
+// The end's low eye: 1.7 m over the stone, behind the Keeper's landing, in front of the giant's face and a little aside,
+// framing his kneeling head and chest whole with the Keeper on the ground before him. Where the square's rim is near
+// behind the Keeper it comes nearer with a wider lens rather than round to his side. Chosen once per end and screen shape.
 function lowEye(run, foe, landing, portrait, aspect) {
   const scene = run.story.guardian.collapse;
   if (!lowEyes.has(scene)) lowEyes.set(scene, []);
@@ -429,41 +450,34 @@ function lowEye(run, foe, landing, portrait, aspect) {
   let eye = kept[shape];
   if (!eye) {
     const ux0 = landing.x - foe.x, uz0 = landing.z - foe.z, d = Math.hypot(ux0, uz0) || 1, ux = ux0 / d, uz = uz0 / d;
-    // A narrow screen stands nearly behind him, so he and the giant share its width. Distance first: from nearer than
-    // nine metres the kneeling giant no longer fits. The eye may stand a little out over the parapet, never far.
-    const angles = portrait ? [.22, -.22, .3, -.3, .4, -.4, .55, -.55, .7, -.7, .95, -.95, 1.25, -1.25, 1.6, -1.6]
-      : [.32, -.32, .45, -.45, .6, -.6, .8, -.8, 1, -1, 1.25, -1.25, 1.6, -1.6];
-    search: for (const [reach, room] of [[10, 1.2], [9.4, 1.2], [10, -1.2], [9.4, -1.2], [8.6, 1.2], [8.6, -1.2]]) for (const angle of angles) {
+    const widest = portrait ? 86 : 70;
+    let best = Infinity;
+    for (const reach of [7.2, 7.8, 8.4, 9, 9.6, 10.4, 11.2, 12]) for (const angle of [.12, -.12, .25, -.25, .4, -.4, .55, -.55, .75, -.75, 1, -1, 1.3, -1.3]) {
       const dx = ux * Math.cos(angle) - uz * Math.sin(angle), dz = uz * Math.cos(angle) + ux * Math.sin(angle);
       const x = foe.x + dx * reach, z = foe.z + dz * reach;
-      if (Math.hypot(x - SQUARE.x, z - SQUARE.z) > SQUARE.r - room) continue;
-      if (Math.hypot(x - landing.x, z - landing.z) < 4) continue;
+      // The eye may stand a little out over the parapet, never far.
+      const out = Math.hypot(x - SQUARE.x, z - SQUARE.z) - SQUARE.r;
+      if (out > 1.2 || Math.hypot(x - landing.x, z - landing.z) < 4) continue;
       // The Keeper as drawn stands on his landing, wherever the rules hold him meanwhile.
       scratch.set(x, land.height(foe.x, foe.z) + 1.7, z);
       if (cover(run, scratch, { x: landing.x, y: land.height(landing.x, landing.z), z: landing.z })) continue;
-      eye = { x, z };
-      break search;
+      const fit = fitLow({ x, z }, foe, landing, aspect);
+      if (fit.lens > widest) continue;
+      // Square on to his face first; then the narrower lens; out over the rim only if it must.
+      // From too near he towers: a tall screen would rather step aside than stand under him.
+      const cost = Math.abs(angle) * 40 + fit.lens * (portrait ? .4 : .8) + Math.max(0, out + 1.2) * 6 + Math.max(0, 9.5 - reach) * (portrait ? 9 : 3);
+      if (cost < best) { best = cost; eye = { x, z, fit }; }
     }
-    eye ??= { x: foe.x + ux * 9, z: foe.z + uz * 9 };
+    if (!eye) {
+      const x = foe.x + ux * 9, z = foe.z + uz * 9;
+      eye = { x, z, fit: fitLow({ x, z }, foe, landing, aspect) };
+    }
     kept[shape] = eye;
   }
-  const floor = land.height(foe.x, foe.z);
-  lowShot.at.set(eye.x, floor + 1.7, eye.z);
-  // Aim between the giant's crown and the Keeper's feet, the picture's middle a little toward the Keeper.
-  const h = Math.hypot(foe.x - eye.x, foe.z - eye.z), hk = Math.hypot(landing.x - eye.x, landing.z - eye.z);
-  const top = Math.atan2(floor + GIANT_TOP - lowShot.at.y, h), bottom = Math.atan2(floor - .1 - lowShot.at.y, hk);
-  // A narrow screen gets more room above the crown: its picture is tall but every degree of it counts.
-  const pitch = portrait ? top * .56 + bottom * .44 : (top + bottom) / 2, span = (top - bottom) / RAD;
-  const lens = Math.min(portrait ? 84 : 66, span * (portrait ? 1.45 : 1.18));
-  // Across: mostly on the giant, turned toward the Keeper as far as it takes to keep him well inside the picture.
-  const toGiant = Math.atan2(foe.x - eye.x, foe.z - eye.z), toKeeper = Math.atan2(landing.x - eye.x, landing.z - eye.z);
-  const gap = Math.atan2(Math.sin(toKeeper - toGiant), Math.cos(toKeeper - toGiant));
-  const room = Math.atan(Math.tan(lens * RAD / 2) * aspect) * .72;
-  let yaw = toGiant + gap * .25;
-  const off = Math.atan2(Math.sin(toKeeper - yaw), Math.cos(toKeeper - yaw));
-  if (Math.abs(off) > room) yaw += off - Math.sign(off) * room;
+  const { yaw, pitch, lens } = eye.fit;
+  lowShot.at.set(eye.x, land.height(foe.x, foe.z) + 1.7, eye.z);
   lowShot.to.set(eye.x + Math.sin(yaw) * 10, lowShot.at.y + Math.tan(pitch) * 10, eye.z + Math.cos(yaw) * 10);
-  lowShot.lens = lens;
+  lowShot.lens = Math.min(portrait ? 86 : 70, lens);
   return lowShot;
 }
 
@@ -527,10 +541,11 @@ export function vigilShot(run, rig, hero, real, calm) {
         const reveal = smoothstep(END.slowUntil + 6, END.gold + 10, t), landing = run.story.guardian.landing ?? pose;
         const low = lowEye(run, foe, landing, portrait, rig.camera.aspect);
         const drift = smoothstep(END.gold, END.dust + 30, t);
-        scratch.copy(low.at).lerp(low.to, drift * .07);
+        // The picture is measured to hold him: it drifts only a little nearer.
+        scratch.copy(low.at).lerp(low.to, drift * .03);
         shot.at.lerp(scratch, reveal);
         shot.to.lerp(low.to, reveal);
-        shot.lens = THREE.MathUtils.lerp(shot.lens, low.lens - drift * 2, reveal);
+        shot.lens = THREE.MathUtils.lerp(shot.lens, low.lens - drift * .5, reveal);
         want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(END.total - 24, END.total, t));
         const head = fallenHead(run), rest = headRest(run);
         if (head && rest && t >= END.head) {

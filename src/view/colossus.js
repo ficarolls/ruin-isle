@@ -37,6 +37,8 @@ export const heartbeat = t => {
   return Math.exp(-(((p - .04) * 16) ** 2)) + .65 * Math.exp(-(((p - .22) * 16) ** 2));
 };
 const WAKE_HAND = 148;
+// The two eye sockets in the Head bone's space, and the halos' places a little in front of them.
+const EYES = [vec(-.985, .713, .007), vec(-.923, .713, -.343)], EYE_HALOS = [vec(-1.071, .728, -.008), vec(-1.009, .728, -.359)];
 const MAP_FADE = .6;
 const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
 const pieceDither = 'if (uHiddenPieces[int(clamp(floor(vStone.a * 32. + .5), 0., 26.))] > .5 && hash1(floor(gl_FragCoord.xy)) > .25) discard;';
@@ -82,6 +84,12 @@ vec3 goldNet(vec3 p, float far, float px) {
   vec3 gold = vec3(2.3, 1.2, .32), white = vec3(3.2, 2.5, 1.4);
   return uGold * (mix(gold, white, hot) * line * (1. + 1.2 * hot) + vec3(1., .4, .07) * halo * (1. + hot));
 }
+// His eyes, in the body's own space: violet light in the two sockets, the last of it to go out. The gold keeps off them.
+uniform vec3 uEyeL, uEyeR; uniform float uEyeGlow;
+float eyeFar(vec3 local) { return min(distance(local, uEyeL), distance(local, uEyeR)) * uLocalMetres; }
+vec3 eyeLight(float far) {
+  return mix(vec3(.9, .28, 2.6), vec3(2.4, 1.7, 3.4), 1. - smoothstep(.0, .07, far)) * uEyeGlow * (1. - smoothstep(.05, .15, far));
+}
 vec3 goldVeins(vec3 local, float px) {
   if (uGold <= 0.) return vec3(0.);
   return goldNet(local * uLocalMetres, distance(local, uWound) * uLocalMetres, px);
@@ -94,7 +102,10 @@ ${pieceDither}
 diffuseColor.rgb *= mix(.65, 1., smoothstep(.35, 1., vStone.r));
 float alive = smoothstep(uGuardian.z - .3, uGuardian.z + .3, vAt.y);
 glow = vec3(.48, .15, 1.35) * vStone.b * uGuardian.x * alive;
-vec3 veins = goldVeins(vGuardianLocal, length(fwidth(vAt)) * .7);
+float eyes = eyeFar(vGuardianLocal);
+diffuseColor.rgb *= 1. - .6 * min(1., uEyeGlow) * (1. - smoothstep(.1, .24, eyes));
+glow += eyeLight(eyes);
+vec3 veins = goldVeins(vGuardianLocal, length(fwidth(vAt)) * .7) * smoothstep(.14, .3, eyes);
 diffuseColor.rgb *= 1. - .55 * min(1., dot(veins, vec3(.3)));
 glow += veins;
 float plateDamage = uPieceDamage[int(clamp(floor(vStone.a * 32. + .5), 0., 26.))];
@@ -147,7 +158,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const noPowerFire = { value: new THREE.Vector4(0, 0, 0, 0) };
   const uniforms = {
     uFire: noPowerFire, uBrow: { value: new THREE.Vector4() }, uGuardian: { value: new THREE.Vector4(0, 0, -100, 0) },
-    uGold: { value: 0 }, uGoldReach: { value: 0 }, uWound: { value: vec() }, uLocalMetres: { value: 1 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(27) },
+    uGold: { value: 0 }, uGoldReach: { value: 0 }, uWound: { value: vec() }, uLocalMetres: { value: 1 },
+    uEyeL: { value: vec(0, -100, 0) }, uEyeR: { value: vec(0, -100, 0) }, uEyeGlow: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(27) },
     uPieceDamage: { value: new Float32Array(27) },
     uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, ...mapUniforms
   };
@@ -182,6 +194,14 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     // The wound: the middle of the chest plate, where the blow opened the core.
     const chest = bounds.get(1);
     if (chest) uniforms.uWound.value.copy(chest.box.getCenter(vec())).applyMatrix4(toBody(1));
+    // The eyes: the middles of the two sockets on the face, in the Head bone's space (measured on guardian-body.glb),
+    // into the body's own space for the skin; the halo stands a hand in front of each.
+    const head = body.skeleton.bones.indexOf(bones.Head);
+    if (head >= 0) {
+      const toHead = bindInverse.clone().multiply(body.skeleton.boneInverses[head].clone().invert());
+      uniforms.uEyeL.value.copy(EYES[0]).applyMatrix4(toHead);
+      uniforms.uEyeR.value.copy(EYES[1]).applyMatrix4(toHead);
+    }
   }
   const sight = new THREE.Ray(), hit = vec(), eye = vec(), keeper = vec();
   // The back mantle hangs from the shoulders on a spring of its own: a bone the view adds under the chest, so the
@@ -702,7 +722,18 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   // The sculpted face of the end (the stage's statue head, guardian.face), laid where the stone face came to rest.
   const calmFace = guardian.face ? new THREE.Mesh(guardian.face.geometry, guardian.face.material) : null;
   if (calmFace) { calmFace.name = 'Guardian calm face'; calmFace.visible = false; calmFace.castShadow = true; calmFace.receiveShadow = true; }
-  const FACE_SCALE = .6;
+  const FACE_SCALE = .6, FACE_SINK = .15;
+  // Under the laid face a contact shadow: dark where its cheek and hair touch the stone, a soft shade round it, so it
+  // lies with its weight on the floor. An ellipse fitted to the face's lowest points, on the paving.
+  const faceShade = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`varying vec2 vP;
+      void main() {
+        float r = length(vP), core = 1. - smoothstep(.12, .5, r), soft = 1. - smoothstep(.25, 1., r);
+        gl_FragColor = vec4(vec3(.02, .015, .04), min(.9, .7 * core + .42 * soft * soft));
+      }`,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  faceShade.name = 'Guardian calm face shade'; faceShade.visible = false; faceShade.renderOrder = 1;
   let faceLaid = null;
   function layFace(run, rest) {
     const scene = run.story.guardian.collapse, lie = headRest(run);
@@ -716,17 +747,39 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     let low = Infinity;
     const p = vec(), at = geometry.attributes.position, index = geometry.index;
     for (let i = 0; i < index.count; i++) low = Math.min(low, p.fromBufferAttribute(at, index.getX(i)).multiplyScalar(FACE_SCALE).applyQuaternion(calmFace.quaternion).y);
-    // It settles a hand's breadth into the grit, so it lies with its weight instead of resting on the tips of its hair.
-    calmFace.position.set(lie.x, guardian.y - low - .09, lie.z);
+    // It settles into the grit, so it lies with its weight on its cheek instead of resting on the tips of its hair.
+    calmFace.position.set(lie.x, guardian.y - low - FACE_SINK, lie.z);
     calmFace.updateMatrixWorld(true);
+    // The shade: the spread of the points within a few centimetres of the floor, and wider round them.
+    let n = 0, mx = 0, mz = 0, xx = 0, zz = 0, xz = 0;
+    const seen = new Set();
+    for (let k = 0; k < index.count; k++) {
+      const i = index.getX(k);
+      if (seen.has(i)) continue;
+      seen.add(i);
+      p.fromBufferAttribute(at, i).applyMatrix4(calmFace.matrixWorld);
+      if (p.y > guardian.y + .2) continue;
+      n++; mx += p.x; mz += p.z; xx += p.x * p.x; zz += p.z * p.z; xz += p.x * p.z;
+    }
+    if (n > 2) {
+      mx /= n; mz /= n; xx = xx / n - mx * mx; zz = zz / n - mz * mz; xz = xz / n - mx * mz;
+      const mid = (xx + zz) / 2, spread = Math.sqrt(Math.max(0, ((xx - zz) / 2) ** 2 + xz * xz));
+      const angle = .5 * Math.atan2(2 * xz, xx - zz);
+      faceShade.position.set(mx, guardian.y + .012, mz);
+      faceShade.rotation.set(0, -angle, 0);
+      faceShade.scale.set(Math.sqrt(mid + spread) * 2.6 + .3, 1, Math.sqrt(Math.max(0, mid - spread)) * 2.6 + .3);
+      faceShade.updateMatrixWorld(true);
+    }
   }
   // The chunks are the body's stone: no pale worn touch on their cut edges, the cut itself dark and rough.
   const chunkShading = { head: '#define NO_WORN\nuniform vec4 uGuardian, uFaceLight, uFaceWarm;\nvarying vec4 vGold;\n' + GOLD_VEINS + mapHead,
     vertexHead: 'attribute vec4 aGold;\n', vertex: 'vGold = aGold;',
     albedo: /* glsl */`
-      vec3 veins = goldVeins(vGold.xyz, length(fwidth(vAt)) * .7) * step(.5, vGold.w);
-      diffuseColor.rgb *= 1. - .55 * min(1., dot(veins, vec3(.3)));
-      glow += veins;
+      // A broken head's stone face keeps his eyes while it stays on him.
+      float eyes = vGold.w > .5 ? eyeFar(vGold.xyz) : 9.;
+      vec3 veins = goldVeins(vGold.xyz, length(fwidth(vAt)) * .7) * step(.5, vGold.w) * smoothstep(.14, .3, eyes);
+      diffuseColor.rgb *= (1. - .55 * min(1., dot(veins, vec3(.3)))) * (1. - .6 * min(1., uEyeGlow) * (1. - smoothstep(.1, .24, eyes)));
+      glow += veins + eyeLight(eyes);
       float cut = 1. - smoothstep(.4, .6, vStone.r);
       vec3 rough = vec3(vnoise(vAt.xy * 7.), vnoise(vAt.yz * 7. + 3.), vnoise(vAt.zx * 7. + 7.)) - .5;
       n = normalize(n + rough * .6 * cut);
@@ -742,7 +795,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       glow += diffuseColor.rgb * vec3(1.75, .82, .3) * uFaceWarm.w * warmFall * warmFall * clamp((dot(n, toWarm / max(warmFar, .001)) + .15) / 1.15, 0., 1.);
 ` + guardianLight.maps,
     uniforms: { ...mapUniforms, uGuardian: uniforms.uGuardian, uFire: noPowerFire, uFaceLight: faceLight, uFaceWarm: faceWarm,
-      uGold: uniforms.uGold, uGoldReach: uniforms.uGoldReach, uWound: uniforms.uWound, uLocalMetres: uniforms.uLocalMetres } };
+      uGold: uniforms.uGold, uGoldReach: uniforms.uGoldReach, uWound: uniforms.uWound, uLocalMetres: uniforms.uLocalMetres,
+      uEyeL: uniforms.uEyeL, uEyeR: uniforms.uEyeR, uEyeGlow: uniforms.uEyeGlow } };
   const chunkMaterial = guardian.skin?.(chunkShading.uniforms, chunkShading) ??
     stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-chunk', ...chunkShading });
   const mappedMaterials = [skin, rockMaterial, chunkMaterial];
@@ -1000,14 +1054,14 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         // The calm face's patch is kept clear while the end is shown; after it the ruin is ordinary rubble.
         e.state === 'finish' && story.collapse ? headRest(run) : null, !!calmFace);
     }
-    if (calmFace) calmFace.visible = false;
+    if (calmFace) calmFace.visible = faceShade.visible = false;
     if (endRecords.has(0)) {
       const face = chunks?.entries.find(entry => entry.piece === 'head' && entry.group === 'end' && entry.flight);
       let head = face?.position ?? detached.get(0)?.mesh.position;
       // At rest the stone head gives way to the sculpture's own: the calm young face, on its cheek where it fell.
       if (calmFace && face && (run.tick + mix - endRecords.get(0).tick) / 60 >= face.flight.duration) {
         layFace(run, face.flight.rest);
-        calmFace.visible = true;
+        calmFace.visible = faceShade.visible = true;
         head = calmFace.position;
       }
       if (head) {
@@ -1238,8 +1292,34 @@ void main() {
   }));
   ribbon.frustumCulled = false;
   const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4, 2.6), transparent: true, depthWrite: false }));
-  world.add(ribbon, flash, rocks, fallenMantle, fallenArm, fallenRightArm, settled, cores, held, chains, heart, shards, holes, chipsWave, crackWave, crater, debris, braceCrack);
-  if (calmFace) world.add(calmFace);
+  // A soft halo round each eye: camera-facing quads, drawn a little toward the eye so the face never cuts them, added
+  // light over the gold. Their size is in metres, so they read the same at any distance the shots take.
+  const haloShape = new THREE.BufferGeometry(), haloAt = new Float32Array(24), haloCorner = [];
+  for (let i = 0; i < 2; i++) haloCorner.push(-1, -1, 1, -1, 1, 1, -1, 1);
+  haloShape.setAttribute('position', new THREE.BufferAttribute(haloAt, 3));
+  haloShape.setAttribute('corner', new THREE.Float32BufferAttribute(haloCorner, 2));
+  haloShape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  const eyeGlow = { value: 0 };
+  const halos = new THREE.Mesh(haloShape, new THREE.ShaderMaterial({
+    uniforms: { uGlow: eyeGlow },
+    vertexShader: /* glsl */`attribute vec2 corner; varying vec2 vCorner;
+      void main() {
+        vCorner = corner;
+        vec4 at = modelViewMatrix * vec4(position, 1.);
+        at.xy += corner * .34;
+        at.xyz *= 1. - .3 / max(.5, -at.z);
+        gl_Position = projectionMatrix * at;
+      }`,
+    fragmentShader: /* glsl */`uniform float uGlow; varying vec2 vCorner;
+      void main() {
+        float r = dot(vCorner, vCorner);
+        float core = exp(-r * 40.), halo = exp(-r * 6.) * (1. - smoothstep(.6, 1., r));
+        gl_FragColor = vec4((vec3(1.6, 1.2, 2.4) * core + vec3(.5, .15, 1.25) * halo * .55) * uGlow, 1.);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halos.name = 'Guardian eye halos'; halos.frustumCulled = false; halos.renderOrder = 2;
+  world.add(ribbon, flash, halos, rocks, fallenMantle, fallenArm, fallenRightArm, settled, cores, held, chains, heart, shards, holes, chipsWave, crackWave, crater, debris, braceCrack);
+  if (calmFace) world.add(calmFace, faceShade);
   for (const mesh of world.children) mesh.visible = false;
 
 
@@ -1254,7 +1334,7 @@ void main() {
   function reset() {
     previous = null; capeReady = false; blendKey = null; blendAge = BLEND; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
     shedAt = -Infinity; faceLaid = null;
-    if (calmFace) calmFace.visible = false;
+    if (calmFace) calmFace.visible = faceShade.visible = false;
     pendingHit = pendingPart = struckBone = flinch = null; uniforms.uStrikeAt.value.w = 0; uniforms.uStruckPiece.value = -1;
     for (const mesh of world.children) mesh.visible = false;
     for (const fall of detached.values()) { world.remove(fall.mesh); fall.mesh.geometry.dispose(); fall.mesh.material.dispose(); }
@@ -1335,6 +1415,8 @@ void main() {
   return {
     group, world, bones, materials: [skin], uniforms, reset,
     get chunks() { return chunks; },
+    // Each rigid piece's box in its bone's own space (the same in any pose) and that bone: { bone, box } by piece id.
+    get pieceBounds() { return bounds; },
     async upgradeChunks(load) {
       if (chunksRequested || disposed) return;
       chunksRequested = true;
@@ -1494,13 +1576,17 @@ void main() {
           // Present the brow in front of the stone body for the airborne blow.
           turnInBody('Spine', vec(1, 0, 0), .36 * (1 - ending));
         }
-        aim('Head', ending * -.3, .5, .8);
+        // After the blow, in the stillness, he lifts his head a little; at the look he bows it to the Keeper.
+        const lift = state === 'finish' && story.collapse ? .3 * progress(END.slowUntil, END.gold, t) : 0;
+        aim('Head', ending * -.3, .5 + lift, .8 - lift);
         // Before he falls he looks down at the Keeper who struck him.
         const look = state === 'finish' ? progress(END.look, END.look + 24, t) * (1 - progress(END.fall, END.fall + 30, t)) : 0;
         if (look > 0) {
+          // aim() points the crown; the face looks across it. So the crown goes up, square to the line to the Keeper.
           const to = group.worldToLocal(vec(story.landing?.x ?? run.hero.x, run.hero.y + 1.2, story.landing?.z ?? run.hero.z))
             .sub(group.worldToLocal(bones.Head.getWorldPosition(vec()))).normalize();
-          aim('Head', THREE.MathUtils.lerp(ending * -.3, to.x, look), THREE.MathUtils.lerp(.5, to.y, look), THREE.MathUtils.lerp(.8, to.z, look));
+          const crown = vec(0, 1, 0).addScaledVector(to, -to.y).normalize();
+          aim('Head', THREE.MathUtils.lerp(ending * -.3, crown.x, look), THREE.MathUtils.lerp(.5 + lift, crown.y, look), THREE.MathUtils.lerp(.8 - lift, crown.z, look));
         }
         const settled = save();
         if (state === 'kneel') pose(entry, settled, .12 + .88 * progress(0, 46, t));
@@ -1610,9 +1696,20 @@ void main() {
       const out = state === 'finish' ? progress(END.out, END.fall, t) : 0;
       if (state === 'finish' && story.collapse) power = .9 * (1 - progress(END.fall, END.fallUntil, t));
       uniforms.uBrow.value.set(brow.x, brow.y, brow.z, power);
-      // The line rises from below his knees and passes his eyes last, just as the fall begins.
-      const eyes = out > 0 ? bones.Head.getWorldPosition(at).y + .3 : 0, below = group.position.y - .5;
-      uniforms.uGuardian.value.set(power, 1, out > 0 ? below + out * (eyes + .4 - below) : -100, cracks);
+      // The line rises from below his knees over his crown by three fifths of the way; then only his eyes burn, flare
+      // once and go out last, just as the fall begins.
+      const crown = out > 0 ? bones.Head.getWorldPosition(at).y + 1.4 : 0, below = group.position.y - .5;
+      uniforms.uGuardian.value.set(power, 1, out > 0 ? below + Math.min(1, out / .6) * (crown - below) : -100, cracks);
+      const last = progress(.6, 1, out), flare = 1 + 1.1 * Math.sin(Math.PI * Math.min(1, last / .55));
+      // A broken head still has its stone face on him (a chunk, once they are loaded) until the fall.
+      const eyes = state === 'dead' || pieceHidden(0) && !chunks || !model.visible ? 0
+        : THREE.MathUtils.clamp(power, .3, 1.6) * .95 * (last < .55 ? flare : 1 - smoothstep(.55, 1, last));
+      uniforms.uEyeGlow.value = eyeGlow.value = eyes;
+      halos.visible = eyes > .01;
+      if (halos.visible) {
+        for (let i = 0; i < 2; i++) for (let k = 0; k < 4; k++) bones.Head.localToWorld(at.copy(EYE_HALOS[i])).toArray(haloAt, (i * 4 + k) * 3);
+        haloShape.attributes.position.needsUpdate = true;
+      }
       scenery(run, dt, THREE.MathUtils.clamp(t - e.stateTick, 0, 1), e);
       hideBetween(camera, run, state);
       const finishing = state === 'finish';
