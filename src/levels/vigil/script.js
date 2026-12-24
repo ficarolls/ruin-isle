@@ -328,7 +328,9 @@ function kingFight(run, events) {
         // At the cut to the King close both stand in the far staging: the Keeper some metres off, unseen as he moves.
         if (t === HAMMER.squeeze) {
           const hero = run.hero, spot = stage(enemy, hero, HAMMER.gap, { walk: ground.walk, height: ground.height,
-            clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2) });
+            // Clear of the bowls, and with whole stone under his feet (the bridge may be gone just past the stub).
+            clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2)
+              && [[0, 0], [.7, 0], [-.7, 0], [0, .7], [0, -.7]].every(([dx, dz]) => !ground.hole(x + dx, z + dz, run)) });
           if (spot) Object.assign(hero, { x: spot.x, z: spot.z, px: spot.x, pz: spot.z, vx: 0, vz: 0, fx: (enemy.x - spot.x) / HAMMER.gap, fz: (enemy.z - spot.z) / HAMMER.gap });
           story.staged = !!spot;
         }
@@ -366,7 +368,7 @@ function kingFight(run, events) {
   }
   // With every fire gone an empty bar brings his last blow; so does his time.
   // (A fire just taken: the row shows it first, and the time's last blow waits until it is gone.)
-  const sparing = story.lossAt !== null && run.tick - story.lossAt < spec.spare;
+  const sparing = story.lossAt !== null && run.tick - story.lossAt < spec.spare + (story.hammerAt === story.lossAt ? spec.catch : 0);
   if (fought(run) >= spec.deadline && !sparing || index === -1 && spent) {
     finalBlow(run, enemy, events, fought(run) >= spec.deadline && !(index === -1 && spent));
     return;

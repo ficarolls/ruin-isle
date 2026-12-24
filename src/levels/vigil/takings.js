@@ -11,7 +11,7 @@
  * ribs and his crown grows (drunk); the row of fires comes back and the taken one breaks with the cut back over the
  * Keeper's shoulder (out), where the hammer's pillar dies; both step back to their stance (back .. the end).
  */
-export const HAMMER = { reach: 6, caught: 34, squeeze: 76, burst: 112, line: 128, keeper: 118, again: 150, drunk: 180, out: 196, back: 204, gap: 5.5,
+export const HAMMER = { release: 8, reach: 6, caught: 34, squeeze: 76, burst: 112, line: 128, keeper: 118, again: 150, drunk: 180, out: 196, back: 204, gap: 5.5,
   cuts: [0, 76, 118, 150, 196] };
 
 /** The taking on screen now: { name, t } with t in ticks since the loss (with the picture's fraction), or null. */

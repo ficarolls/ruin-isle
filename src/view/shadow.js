@@ -43,7 +43,7 @@ glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHea
 float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .10)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .07) - .5) * .5;
 glow += vec3(2.1, .42, .05) * smoothstep(.10, .015, seam) * uRage * (1. - bone) * (.55 + .45 * beat);
 // The last blow: thin seams only; the claws and the ribs carry its fire, the body stays dark.
-glow += vec3(2.8, .63, .055) * uLast * smoothstep(.08, .015, seam) * .6 * (1. - bone);
+glow += vec3(2.8, .63, .055) * uLast * (1. - smoothstep(.015, .08, seam)) * .6 * (1. - bone);
 glow += vec3(2.4, .66, .10) * smoothstep(.10, .0, smoke - eaten + .04) * step(.02, uGone) * min(1., uGone * 3.);
 for (int i = 0; i < 3; ++i) {
   vec4 cut = uCuts[i];
@@ -611,7 +611,7 @@ void main() {
       if (caught) {
         const far = state === 'catch' && !(closeCatch(run, e) && t < HAMMER.squeeze);
         // From afar the Keeper hurls the hammer: it flies to the claw and stays in it until the burst (near: from the cut).
-        caught.visible = state === 'catch' && far && t > 4 && t < HAMMER.burst;
+        caught.visible = state === 'catch' && far && t >= HAMMER.release && t < HAMMER.burst;
         if (state === 'catch' && !far) {
           if (t < HAMMER.burst) crushed = false;
           else if (!crushed && dt > 0) {
@@ -622,7 +622,7 @@ void main() {
           }
         }
         if (caught.visible) {
-          const fly = smoothstep(4, HAMMER.caught, t), palm = bones.RightHandMiddle1.getWorldPosition(spot);
+          const fly = smoothstep(HAMMER.release, HAMMER.caught, t), palm = bones.RightHandMiddle1.getWorldPosition(spot);
           if (hammer.node) hammer.node.localToWorld(start.copy(hammer.head));
           else start.set(run.hero.x, run.hero.y + 2.3, run.hero.z);
           caught.position.lerpVectors(start, palm, fly);

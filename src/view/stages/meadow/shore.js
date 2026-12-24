@@ -93,10 +93,12 @@ void main() {
   float along = vUv.y, edge = 1. - abs(vUv.x - .5) * 2.;
   if (along > uLength) discard;
   float core = smoothstep(.0, .7, edge), shimmer = .85 + .15 * sin(along * 40. - uTime * 6.);
-  float a = core * (.35 + .65 * smoothstep(uLength, uLength - .15, along)) * shimmer;
+  float a = core * (.35 + .65 * (1. - smoothstep(uLength - .15, uLength, along))) * shimmer;
   gl_FragColor = vec4(vec3(1., .86, .55) * a * 2.1, a);
 }` }));
   lightBlade.matrixAutoUpdate = false;
+  // Its place comes from the hand of the picture being drawn (the hero is posed after the scene's step).
+  lightBlade.onBeforeRender = () => { if (look.hand) lightBlade.matrixWorld.copy(look.hand); };
   lightBlade.frustumCulled = false;
   lightBlade.visible = false;
   group.add(lightBlade);
@@ -179,7 +181,9 @@ void main() {
      */
     frame(t, time, run, rig, calm) {
       const h = run.hero, s = rig.shot, tall = rig.camera.aspect < 1;
-      const k = calm ? (t < B.up ? 0 : t < B.take ? B.shard + 1 : t < B.wear ? B.take : t < B.face ? B.worn : t < B.back ? B.line : B.long) : t;
+      // Reduced motion: every beat its own still picture: up, the light, the glow, the cloak, (the sword), the far eye.
+      const k = calm ? (t < B.up ? 0 : t < B.shard ? B.stood : t < B.shard + 1.6 ? B.shard + .6 : t < B.take ? B.shard + 2.6 : t < B.wear ? B.take
+        : t < B.whole ? B.worn : t < B.face ? (SWORD_RESTORED ? B.whole + .4 : B.worn) : t < B.back ? B.line : B.long) : t;
       const y = h.y ?? ground;
       // His own look comes back while the eye is far out over the sea; the temple stays dead until the player takes him.
       look.dead = true;
@@ -196,6 +200,8 @@ void main() {
       } else {
         plainLook(look);
         cloak.visible = false;
+        // Switched off, the shard stays his to the end of the scene (what the meadow then gives him is the island's).
+        if (!SWORD_RESTORED) look.sword = 'broken';
       }
       // Up from the foam; then the fragment lifted before his eyes (a sword's wind-up held, his look on the blade).
       look.pose = k < B.stood ? { clip: 'GetUp', at: part(k, B.up, B.stood) }

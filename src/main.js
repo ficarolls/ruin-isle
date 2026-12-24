@@ -233,7 +233,8 @@ function feedFires() {
   const powers = run.story.powers;
   fireInput.lost = fireInput.won = null;
   FIRES.forEach((name, i) => {
-    const on = Boolean(powers?.[FIRE_OF[name]]);
+    // The hammer's film shows its fire lit until the row comes back at the cut ('unveil'); it breaks there.
+    const on = Boolean(powers?.[FIRE_OF[name]]) || name === 'hammer' && filming();
     if (fireInput.burning[i] && !on) fireInput.lost = i;
     if (!fireInput.burning[i] && on && fireShown) fireInput.won = i;
     fireInput.burning[i] = on;
@@ -260,8 +261,7 @@ function hud(real) {
   // Keeper, so the touch buttons never stand dead while a keyboard could still act.
   const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
   // A taking's film: bars as in a scene, nothing over the picture, until it cuts back to play.
-  const king = run.level === 'vigil' && run.stepName === 'king' ? run.enemies.find(e => e.type === 'shadow') : null;
-  const film = king?.state === 'catch' && run.tick - (run.story.lossAt ?? run.tick) < HAMMER.out;
+  const film = filming();
   if (document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
   if (held !== heldShown) {
     heldShown = held;
@@ -622,7 +622,13 @@ function resultScreen() {
   announce('One fire of four. The temple waits.');
 }
 
+/** The hammer's film before its row comes back. */
+function filming() {
+  const king = run?.level === 'vigil' && run.stepName === 'king' ? run.enemies.find(e => e.type === 'shadow') : null;
+  return king?.state === 'catch' && run.tick - (run.story.lossAt ?? run.tick) < HAMMER.out;
+}
 function happen(events) {
+  const film = events.some(e => e.type === 'catch');
   for (const e of events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
@@ -632,7 +638,7 @@ function happen(events) {
     // Four fires, four lives: the row steps forward as the King comes, and at each fire he takes (a moment slowed).
     if (run.level === 'vigil' && e.type === 'rise' && e.enemyType === 'shadow') fires.present('intro');
     // The hammer's film breaks its fire on the screen with the burst in the King's hand, in its own slow time.
-    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king' && e.name !== 'hammer') {
+    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king' && !(e.name === 'hammer' && film)) {
       fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
       slowUntil = playMs + 500;
     }

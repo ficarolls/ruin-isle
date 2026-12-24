@@ -220,17 +220,18 @@ export function heroPose(run, hero, mix = 0, rig) {
   // His half second (keeper .. again): up from the recoil, the empty hand still closed round a handle that is gone,
   // held before his chest: the Dawn's gathering pose, early, its light not lit.
   if (t >= H.keeper && t < H.again) { caughtPose.clip = 'Dawn'; caughtPose.moment = .07 + .03 * smoothstep(H.keeper, H.again, t); caughtPose.weapon = null; }
-  caughtPose.weapon = near || t < 8 ? 'hammer' : null;
+  caughtPose.weapon = near || t < H.release ? 'hammer' : null;
   caughtPose.weaponScale = 1;
   caughtPose.weaponCooling = near ? smoothstep(H.caught, H.squeeze, t) * .5 : 0;
   return caughtPose;
 }
 
-/** A film's shot where the stone lets it stand; else the shot before it stays, a little tighter. */
+/** A film's shot where the stone and the court's bowls and posts let it stand (true); else the shot before it stays. */
 function framed(shot, eye, aim, lens) {
-  if (!blockedByStone(eye, aim.x, aim.y, aim.z) && eye.y > land.height(eye.x, eye.z) + .5 && land.walk(eye.x, eye.z) < .5) {
-    shot.at.copy(eye); shot.to.copy(aim); shot.lens = lens;
-  } else shot.lens = Math.min(shot.lens, lens + 8);
+  let free = !blockedByStone(eye, aim.x, aim.y, aim.z) && eye.y > land.height(eye.x, eye.z) + .5 && land.walk(eye.x, eye.z) < .5;
+  for (let s = 0; free && s <= 1; s += .1) free = !inCourtFurniture(eye.x + (aim.x - eye.x) * s, eye.y + (aim.y - eye.y) * s, eye.z + (aim.z - eye.z) * s, s ? 0 : .3);
+  if (free) { shot.at.copy(eye); shot.to.copy(aim); shot.lens = lens; }
+  return free;
 }
 
 const cuts = new WeakMap();
@@ -427,9 +428,11 @@ export function vigilShot(run, rig, hero, real, calm) {
           framed(shot, closeEye, closeAim, portrait ? 50 : 32);
         } else {
           // Over the Keeper's shoulder, wide enough that the King stands clear beside him, 5-6 m apart.
-          closeEye.set(hero.x + fx * 3.6 + fz * side * 1.5, hero.y + 2.1, hero.z + fz * 3.6 - fx * side * 1.5);
           closeAim.set(hero.x * .45 + foe.x * .55, y + 2.1, hero.z * .45 + foe.z * .55);
-          framed(shot, closeEye, closeAim, portrait ? 66 : 46);
+          for (const s of [side, -side]) {
+            closeEye.set(hero.x + fx * 3.6 + fz * s * 1.5, hero.y + 2.1, hero.z + fz * 3.6 - fx * s * 1.5);
+            if (framed(shot, closeEye, closeAim, portrait ? 66 : 46)) break;
+          }
         }
       }
     }
