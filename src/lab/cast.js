@@ -108,7 +108,7 @@ export async function makeCast(name, { plain = false } = {}) {
   const gltf = await load(name), info = CAST[name];
   const { clone } = await import('three/addons/utils/SkeletonUtils.js');
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group();
-  const uniforms = { uSick: { value: 1 }, uCool: { value: 0 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 } };
+  const uniforms = { uSick: { value: 1 }, uCool: { value: 0 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 }, uBlaze: { value: 0 } };
   model.traverse(o => {
     if (!o.isMesh) return;
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
@@ -158,7 +158,7 @@ function borrowLight(view) {
 }
 
 /** Stands `model` `ahead` metres in front of the camera, turned `turn` degrees from facing it, at `share` of `clip`. */
-export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open', broken = [], wound = 0, fight = 0 } = {}) {
+export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open', broken = [], wound = 0, fight = 0, blaze = 0 } = {}) {
   const scene = game.view.scene, run = game.run, yaw = game.rig.yaw;
   if (shown) scene.remove(shown.group);
   borrowLight(game.view);
@@ -171,6 +171,7 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
   for (const k of broken) shown.uniforms.uBroken.value.setComponent(k - 1, 1);
   shown.uniforms.uWound.value = wound;
   shown.uniforms.uFight.value = fight;
+  shown.uniforms.uBlaze.value = blaze;
   shown.uniforms.uCool.value = shown.extras[model]?.cool?.[clip] ?? 0;
   if (inside) {
     // A model in the lantern (Flick): it sits on the lantern's seat, 8.5 cm tall, looking out of the door.

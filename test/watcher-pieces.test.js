@@ -30,7 +30,8 @@ const foe = () => {
   return f;
 };
 const base = { guardian: true, guard: 'watcher', state: 'idle', stateTicks: 60, x: 0, z: 0, px: 0, pz: 0, y: 0, maxHp: 1560 };
-const step = (f, e, n = 3) => { for (let i = 0; i < n; i++) f.update(e, 1 / 60, i); };
+// Each frame a tick of the world (t moves), unless `still`: the world's stop at a great moment.
+const step = (f, e, n = 3, still = false) => { for (let i = 0; i < n; i++) f.update(e, 1 / 60, still ? 0 : i); };
 const broken = f => f.uniforms.uBroken.value.toArray();
 
 test('pieces: whole in his first part, two gone at each border, the right two', () => {
@@ -46,7 +47,7 @@ test('pieces: whole in his first part, two gone at each border, the right two', 
 test('pieces: stones fly at a border and lie; a reload lies them at once; a retry brings him back whole', () => {
   const f = foe();
   step(f, { ...base, part: 0, hp: 1560 });
-  step(f, { ...base, part: 1, hp: 1040, state: 'shift' }, 1);
+  step(f, { ...base, part: 1, hp: 1040, state: 'shift' }, 3);
   const stones = f.group.parent.getObjectByName('watcher-stones');
   assert.ok(stones && stones.count > 10, 'stones fly from what broke');
   step(f, { ...base, part: 1, hp: 1040 }, 400);
@@ -75,4 +76,14 @@ test('pieces: a retry without a fresh picture still brings him back whole', () =
   step(f, { ...base, part: 0, hp: 1560 }, 2);
   assert.deepEqual(broken(f), [0, 0, 0, 0]);
   assert.equal(f.uniforms.uWound.value, 0);
+});
+
+test('pieces: at a border the cracks blaze while the world stands still, the pieces go when it moves again', () => {
+  const f = foe();
+  step(f, { ...base, part: 0, hp: 1560 });
+  step(f, { ...base, part: 1, hp: 1040, state: 'shift' }, 6, true);
+  assert.deepEqual(broken(f), [0, 0, 0, 0], 'still whole through the stop');
+  assert.ok(f.uniforms.uBlaze.value > .5, 'the cracks blaze');
+  step(f, { ...base, part: 1, hp: 1040, state: 'shift' }, 2);
+  assert.deepEqual(broken(f), [1, 0, 0, 1], 'gone when the world moves');
 });

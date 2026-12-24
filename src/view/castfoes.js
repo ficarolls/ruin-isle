@@ -32,7 +32,7 @@ export const FOES = {
 
 /** One foe's picture: `{ group, materials, uniforms, update(e, dt, t, run), reset }` as view/foes.js wants it. */
 export function makeModelFoe(name, gltf) {
-  const info = FOES[name], uniforms = { uBurn: { value: 0 }, uGone: { value: 0 }, uSick: { value: 1 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 } };
+  const info = FOES[name], uniforms = { uBurn: { value: 0 }, uGone: { value: 0 }, uSick: { value: 1 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 }, uBlaze: { value: 0 } };
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group(), materials = [];
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -100,7 +100,7 @@ export function makeModelFoe(name, gltf) {
       this.posed(e, dt, t);
       bite?.(e, t);
       if (pieces) {
-        pieces.update(e, dt, group);
+        pieces.update(e, dt, group, t);
         // After his second border he holds himself as one hurt: a share of his tired stance under his walk and rest.
         const plain = !['tell', 'strike', 'recover', 'open', 'flinch', 'dizzy', 'stun', 'shift', 'awake', 'sleep', 'fall', 'dead'].includes(e.state);
         hold('Tired', .55, plain && (e.part ?? 0) >= 2 ? .35 : 0);
@@ -243,9 +243,10 @@ function makePieces(model, info, uniforms, tall) {
       });
     }
   };
+  let waiting = null;
   return {
-    reset() { part = null; lost = 0; hp = null; fade = 1; show([]); uniforms.uWound.value = 0; debris.reset(); debris.mesh.removeFromParent(); },
-    update(e, dt, group) {
+    reset() { part = null; lost = 0; hp = null; fade = 1; waiting = null; show([]); uniforms.uWound.value = 0; uniforms.uBlaze.value = 0; debris.reset(); debris.mesh.removeFromParent(); },
+    update(e, dt, group, t = 0) {
       const now = e.part ?? 0;
       // A retry (his part back to an earlier one): whole again, as a fresh fight.
       if (part !== null && now < part) this.reset();
@@ -255,18 +256,29 @@ function makePieces(model, info, uniforms, tall) {
         for (const k of broken(now)) fly(k, e, true);
         lost = e.maxHp && e.hp !== undefined ? Math.max(0, e.maxHp - e.hp) : 0;
       } else if (now > part) {
-        for (const k of info.breaks[now - 1] ?? []) fly(k, e, false);
-        show(broken(now));
+        // A border: the world stops a few ticks (a great moment); through the stop his cracks blaze, and the pieces
+        // go when the world moves again (or after 40 frames, if it never stood).
+        waiting = { part: now, t, since: 0 };
       }
       part = now;
+      if (waiting) {
+        // The world's stop gives the view no time (dt is 0 while it stands): frames count instead.
+        waiting.since++;
+        uniforms.uBlaze.value = 1;
+        if (t !== waiting.t || waiting.since > 40) {
+          for (const k of info.breaks[waiting.part - 1] ?? []) fly(k, e, false);
+          show(broken(waiting.part));
+          waiting = null;
+        }
+      } else uniforms.uBlaze.value = Math.max(0, uniforms.uBlaze.value - dt * 2.5);
       // Only open blows (and what falls on him) leave their mark; a blow on his guard does not.
       if (hp !== null && e.hp < hp && ['open', 'stun'].includes(e.state)) lost += hp - e.hp;
       hp = e.hp;
       uniforms.uWound.value = Math.min(1, lost / Math.max(1, e.maxHp ?? 1));
-      // The stones lie until the fight is over, then sink away with his sickness.
+      // The stones lie until the fight is over, then go with his sickness.
       fade = e.state === 'awake' ? Math.max(0, fade - dt / 3) : 1;
       if (group.parent && debris.mesh.parent !== group.parent) group.parent.add(debris.mesh);
-      debris.update(dt, () => (e.y ?? 0) - (1 - fade) * 2);
+      debris.update(dt, () => e.y ?? 0);
       if (fade <= 0) debris.reset();
     }
   };
