@@ -352,7 +352,7 @@ function play(kind) {
         rig.shot.lens = 48 - 17 * e;
         if (!lit && t > 2.0) { lit = true; sound.event({ type: 'light' }); }
       },
-      done: () => send({ type: 'won', level: 'meadow' })
+      done: () => send({ type: 'won', level: run.level })
     };
   }
   document.body.classList.toggle('scene', !!scene?.bars);

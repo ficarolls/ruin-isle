@@ -707,6 +707,8 @@ export function makeEffects() {
           if (e.move) {
             // Foes glow cold violet where gold strikes them; the hammer and the fall throw them up.
             const high = y + .9, crowd = ++blowHits > CROWD_SPRAY;
+            // On a guardian's guard: grey stone chips, no glow; his opening takes the cold violet of a real wound.
+            if (e.guarded) { sparks(e.x, high, e.z, 4, SLATE, 3.2, e.fx, e.fz); break; }
             sparks(e.x, high, e.z, crowd ? 3 : 6, VIOLET, 4.5, e.fx, e.fz);
             if (e.killed) keeperKills.set(e.id, e.move);
             // Thrown up only when the blow ends or breaks it: a soldier that stands its ground keeps its feet for its own blow.

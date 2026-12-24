@@ -66,14 +66,14 @@ export function readResume(storage) {
   try {
     const level = storage.getItem(RESUME_KEY);
     // Keep the stored word readable by the earlier build on rollback.
-    return level === 'temple' ? FIRST : level === 'meadow' || level === 'shore' ? level : null;
+    return level === 'temple' ? FIRST : level === 'meadow' || level === 'shore' || level === 'isle' ? level : null;
   } catch { return null; }
 }
 
 export function writeResume(storage, level) {
   try {
     if (isPrologue(level)) storage.setItem(RESUME_KEY, 'temple');
-    else if (level === 'meadow' || level === 'shore') storage.setItem(RESUME_KEY, level);
+    else if (level === 'meadow' || level === 'shore' || level === 'isle') storage.setItem(RESUME_KEY, level);
     else storage.removeItem(RESUME_KEY);
     return true;
   } catch { return false; }
