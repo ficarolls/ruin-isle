@@ -38,6 +38,23 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     if (trusted) score.music?.prime();
     queue.start();
   }
+  /**
+   * Whether the browser lets sound play before any press (a first launch may then begin by itself). Where the browser
+   * says its policy, that answers; else the context is made now and its state tells: a locked one waits, suspended, for
+   * the press that resumes it.
+   */
+  async function probe() {
+    try {
+      const policy = globalThis.navigator?.getAutoplayPolicy?.('audiocontext');
+      if (policy && policy !== 'allowed') return false;
+    } catch { /* No policy to read: the context answers. */ }
+    engine.unlock(true);
+    // A locked browser may hold the resume unanswered until a press: a moment is enough to tell.
+    await Promise.race([engine.settling(), new Promise(done => setTimeout(done, 250))]);
+    if (engine.state !== 'running') return false;
+    unlock(true);
+    return true;
+  }
   function scene(name, opts) {
     if (opts?.level && level !== opts.level) {
       level = opts.level;
@@ -54,7 +71,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     finally { took(performance.now() - since); }
   }
   function playEvent(e, ear) {
-    if (e.type === 'broken') scene('silence', immediate);
+    if (e.type === 'broken') scene('fallen', immediate);
     if (e.type === 'sea') engine.under(500);
     if (engine.state !== 'running') return;
     const sound = SOUNDS[e.type];
@@ -125,8 +142,31 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     const voice = engine.play(names[take], options);
     if (voice) stepUntil = Math.min(voice.end, options.at + STEP_GAP);
   }
+  // The spoken lines (public/voice/NAME.ogg): fetched and decoded on asking, first ones first (load()), then kept.
+  const voices = new Map(), loading = new Map();
+  function loadVoice(name) {
+    if (voices.has(name) || loading.has(name) || !engine.open) return loading.get(name);
+    const job = fetch(`./voice/${name}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
+      .then(data => engine.decode(data)).then(buffer => { voices.set(name, buffer); loading.delete(name); return buffer; })
+      .catch(() => { loading.delete(name); voices.set(name, null); return null; });
+    loading.set(name, job);
+    return job;
+  }
+  /** Loads these lines' voices in order, one after another (so the first are ready first). */
+  async function loadVoices(names) { for (const name of names) await loadVoice(name); }
+  /**
+   * Says a line's voice if it is loaded: `at` ({ x, z }) places a cry in a fight; `echo` sends it into a long echo.
+   * True when it plays: the caption then lasts as long as the voice.
+   */
+  function say(name, { at = null, ear = null, echo = 0 } = {}) {
+    const buffer = voices.get(name);
+    if (!buffer) { loadVoice(name); return 0; }
+    if (at && ear) place(at, ear, placed);
+    return engine.speak(buffer, { pan: at && ear ? placed.pan : 0, echo }) ? buffer.duration : 0;
+  }
   function reset() {
     engine.drop();
+    engine.hush();
     engine.under(20000);
     total = 0;
     stepUntil = lastHit = -Infinity;
@@ -137,7 +177,8 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     engine.hidden(on);
     if (!on) score.apply(true);
   }
-  return { unlock, scene, event, air, hidden, reset,
+  return { unlock, probe, scene, event, air, hidden, reset, say, loadVoices, hush: () => engine.hush(), voiced: name => !!voices.get(name),
+    get speaking() { return engine.speaking; },
     get state() { return engine.state; },
     music: () => score.music?.state() ?? {}, slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,
     volume: engine.volume, paused: engine.paused, meter: engine.meter, memory: engine.memory, slowest: queue.slowest, settled: queue.settled };

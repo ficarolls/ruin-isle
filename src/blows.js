@@ -307,7 +307,8 @@ function announce(run, move, blow, events) {
   }
   if (move.name === 'finish') {
     const e = run.enemies.find(foe => foe.id === hero.finishId);
-    events.push({ type: 'finish', id: hero.finishId, ...e ? { at: position(e) } : {} });
+    // `tavi`: the isle's finish, which sounds its own ring (sound/effects.js); the vigil's booms.
+    events.push({ type: 'finish', id: hero.finishId, ...e ? { at: position(e) } : {}, ...arsenal.taviOn(run) ? { tavi: true } : {} });
   }
   // Aftershock: a second ring follows a hammer's blow.
   if (move.weapon === 'hammer' && run.cards.includes('aftershock')) {

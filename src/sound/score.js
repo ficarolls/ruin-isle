@@ -102,6 +102,8 @@ export const SCENES = {
   fight: { parts: { drone: 1, drum: 1, pulse: .8 }, ambience: { wind: .6, sea: .25 } },
   shadow: { parts: { shadow: 1, drum: .6 }, ambience: { wind: .8, sea: .25 } },
   silence: { parts: {}, ambience: {} },
+  // After the sword breaks: all sound falls into a held breath, and the wind.
+  fallen: { parts: {}, ambience: { wind: .45 } },
   // Tavi wakes to the sea alone; the theme comes in as he stands.
   dawn: { parts: {}, ambience: { sea: .85, wind: .18 } },
   shore: { parts: { theme: 1 }, ambience: { sea: .7, wind: .25 } },
@@ -112,7 +114,7 @@ export const SCENES = {
   memory: { parts: { isleHush: .25 }, ambience: { wind: .15 } }
 };
 
-const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'silence' };
+const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'fallen' };
 export function sceneOf({ state, level, step, waking, part, lit = 0, film, story }) {
   if (state === 'loading') return null;
   if (state === 'shore' && waking) return 'dawn';

@@ -34,6 +34,11 @@ export const ARTS = ['counter', 'plunge', 'finish'];
 export const taviOn = run => Boolean(levelOf(run).isle);
 export const arsenalOn = run => Boolean(levelOf(run).rules.arsenal) || taviOn(run);
 
+/** How the hero moves here: walk and sprint speed (m/s), ticks to full haste and to full stride. The Keeper has his
+ * own (the vigil); Tavi on the isle and everywhere else the hero's (tuning.hero). The rules, the bots and the inspector
+ * read only this. */
+export const gaitOf = run => arsenalOn(run) && !taviOn(run) && run.tuning.keeper?.gait || run.tuning.hero;
+
 /**
  * The Keeper's powers and Dawn charge live in `run.story`, whole where a place has none yet.
  * Tavi's live in the run itself (`run.powers`, `run.lit`, `run.arts`, `run.charge`): he wins them back one by one.

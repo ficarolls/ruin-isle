@@ -1,6 +1,6 @@
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { levelOf } from '../levels/index.js';
-import { POWERS, arsenalOn, dawnReady } from '../arsenal.js';
+import { POWERS, arsenalOn, dawnReady, gaitOf } from '../arsenal.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { body, distance, lowBlow, rayDisc, touches } from '../enemies.js';
 import { goalOf } from './places.js';
@@ -90,7 +90,7 @@ function escape(run, mark, yaw, ways, marks) {
   }
   if (!hour) return 'no clear walk within 8 m';
   // The walk starts after the lock, in seconds, since `do` counts seconds.
-  const walk = best / tuning.hero.speed + .1;
+  const walk = best / gaitOf(run).speed + .1;
   const late = locked + walk > left / 60;
   const rollLeft = hero.state === 'dash' && hero.roll ? dashLength(hero, dash) - hero.stateTick : 0;
   const dashLate = Math.max(hero.dashCooldown, rollLeft) > left;

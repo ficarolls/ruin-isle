@@ -305,3 +305,57 @@ test('Tavi stands on stone for the whole night but the fall, from a full run', a
     assert.equal(run.stepName, 'fall');
   }
 });
+
+test('Tavi runs by himself: his speed is his true step, it changes within his limit, and the eye never comes near him', async () => {
+  const { travel, newMemory } = await import('../src/lab/bots.js');
+  const { createCamera } = await import('../src/camera.js');
+  const { camera: vigilCamera } = await import('../src/view/stages/vigil/camera.js');
+  const { ground: land } = await import('../src/levels/vigil/land.js');
+  // The walker's own run, a long sprint along the bridge, and a stop-and-go run.
+  const sprint = run => ({ x: 0, z: -1, run: true });
+  const stopGo = run => run.stepTick % 120 < 50 ? { x: 0, z: -1, run: run.stepTick % 240 < 120 } : {};
+  for (const [name, player] of [['walker', null], ['sprint', sprint], ['stop and go', stopGo]]) {
+    const run = createRun({ level: 'vigil', step: 'bridge', seed: 7 }), memory = newMemory(7), bot = player ?? travel('walker');
+    const rig = createCamera();
+    rig.place(vigilCamera, land.height); rig.body(2.2); rig.resize(1280, 720); rig.reset(run.hero);
+    let before = null, nearest = Infinity;
+    for (let i = 0; i < 60 * 25 && run.stepName === 'bridge'; i++) {
+      step(run, player ? player(run) : bot(run, memory));
+      vigilCamera.frame(run);
+      rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, true);
+      const p = run.story.pupil, moved = Math.hypot(p.x - p.px, p.z - p.pz) * 60, speed = Math.hypot(p.vx ?? 0, p.vz ?? 0);
+      assert.ok(Math.abs(moved - speed) < 1e-6, `${name}: speed ${speed.toFixed(2)} but moved ${moved.toFixed(2)} m/s at tick ${run.tick}`);
+      if (before) assert.ok(Math.hypot(p.vx - before.vx, p.vz - before.vz) <= 16 / 60 + 1e-6, `${name}: a jump of speed at tick ${run.tick}`);
+      before = { vx: p.vx ?? 0, vz: p.vz ?? 0 };
+      if (i > 60) nearest = Math.min(nearest, Math.hypot(p.x - rig.camera.position.x, p.z - rig.camera.position.z));
+    }
+    assert.ok(nearest >= 3, `${name}: Tavi came ${nearest.toFixed(2)} m from the eye`);
+  }
+});
+
+test('on the bridge Tavi stays in the middle half of the picture while the Keeper walks, and beside him when he stops', async () => {
+  const THREE = await import('three');
+  const { createCamera } = await import('../src/camera.js');
+  const { camera: vigilCamera } = await import('../src/view/stages/vigil/camera.js');
+  const { ground: land } = await import('../src/levels/vigil/land.js');
+  for (const [w, h] of [[1280, 720], [390, 844]]) {
+    const run = createRun({ level: 'vigil', step: 'bridge', seed: 7 }), rig = createCamera();
+    rig.place(vigilCamera, land.height); rig.body(2.2); rig.resize(w, h); rig.reset(run.hero);
+    let inside = 0, counted = 0;
+    // Walking, then a stop, before the first shades come (they rise at 5.5 s).
+    for (let i = 0; i < 200; i++) {
+      step(run, { x: 0, z: -1 });
+      vigilCamera.frame(run); rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, true);
+      rig.camera.updateMatrixWorld();
+      if (i < 120) continue;                                 // he has come up beside and ahead of him
+      const p = run.story.pupil, q = new THREE.Vector3(p.x, p.y + .8, p.z).project(rig.camera);
+      counted++;
+      if (Math.abs(q.x) < .5 && Math.abs(q.y) < 1 && q.z < 1) inside++;
+    }
+    assert.ok(inside / counted > .9, `${w}x${h}: Tavi in the middle half ${(100 * inside / counted).toFixed(0)}% of the walk`);
+    for (let i = 0; i < 100; i++) step(run, {});
+    assert.ok(run.tick < run.tuning.vigil.first.at);
+    const p = run.story.pupil;
+    assert.ok(Math.hypot(p.x - run.hero.x, p.z - run.hero.z) < 2.2, `${w}x${h}: beside him at the stop`);
+  }
+});

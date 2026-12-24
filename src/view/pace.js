@@ -340,6 +340,8 @@ export function createPace({ sharp = false } = {}) {
   return {
     tick, restart, place,
     get scale() { return LADDER[rung][0] / 100; },
+    /** Which step of the ladder the pictures stand on (0: all pixels and all detail). */
+    get step() { return rung; },
     /** Share of the scene's detail (grass, rain) the pictures can afford. */
     get detail() { return LADDER[rung][1]; },
     get every() { return every; },

@@ -8,7 +8,9 @@ import { BRIDGE, awake, fallsAt } from '../../../levels/vigil/land.js';
 export function kitGeometry(mesh) {
   mesh.updateMatrix();
   const source = mesh.geometry, geometry = new THREE.BufferGeometry(), v = new THREE.Vector3();
-  const { position, normal, color } = source.attributes, normals = new THREE.Matrix3().getNormalMatrix(mesh.matrix);
+  const { position, normal } = source.attributes, normals = new THREE.Matrix3().getNormalMatrix(mesh.matrix);
+  // A piece without colours (the sculpted statue) is plain stone: full light, a cool tint, no glow.
+  const color = source.attributes.color ?? { itemSize: 4, count: position.count, getComponent: (i, k) => [1, .12, 0, 1][k] };
   const at = new Float32Array(position.count * 3), facing = new Float32Array(normal.count * 3), tint = new Float32Array(color.count * 4);
   for (let i = 0; i < position.count; i++) {
     v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix).toArray(at, i * 3);
@@ -19,6 +21,12 @@ export function kitGeometry(mesh) {
   geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(facing, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(tint, 4));
+  // A sculpted piece keeps its UVs: its normal and occlusion maps hang on them.
+  if (source.attributes.uv) {
+    const { uv } = source.attributes, flat = new Float32Array(uv.count * 2);
+    for (let i = 0; i < uv.count; i++) { flat[i * 2] = uv.getX(i); flat[i * 2 + 1] = uv.getY(i); }
+    geometry.setAttribute('uv', new THREE.BufferAttribute(flat, 2));
+  }
   geometry.setIndex(source.index);
   geometry.computeBoundingSphere();
   return geometry;

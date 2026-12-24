@@ -27,12 +27,10 @@ export function specOf(run) {
   return kingSpecs.get(run.tuning);
 }
 
-// The King stops at half health for the roar and at one health for the knees, and at each power threshold.
+// The King stops at half health for the roar and at one health for the knees. His health takes no fire: the Keeper's
+// own empty life bar does (src/levels/vigil/script.js).
 export function floor(run, e) {
-  const phase = e.phase > 1 ? 1 : e.maxHp / 2;
-  if (run.level !== 'vigil') return phase;
-  const threshold = specOf(run).thresholds[TAKES.findIndex(name => run.story.powers[name])] ?? 0;
-  return Math.max(phase, e.maxHp * threshold);
+  return e.phase > 1 ? 1 : e.maxHp / 2;
 }
 
 export const newShadow = () => ({ move: 'rake', next: null, last: null, phase: 1, picks: 0, think: 0, chained: false, refusals: 0, airy: false, from: null, to: null });

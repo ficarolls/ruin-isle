@@ -1,5 +1,5 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
-import { chain, dawnReady, knows } from '../arsenal.js';
+import { chain, dawnReady, gaitOf, knows } from '../arsenal.js';
 import { seeded } from '../cards.js';
 import { body, clearRay, distance, lowBlow, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
@@ -83,7 +83,7 @@ function dodge(run, marks, memory, wise = false) {
   const key = danger.map(mark => mark.id).join(',');
   if (memory.dodge?.key === key && memory.dodge.until >= run.tick) return memory.dodge.order;
   const dashReady = hero.dashCooldown <= 1 && !hero.air && !run.buttons.dash;
-  const speed = tuning.hero.speed / 60, roll = { roll: true }, length = dashLength(roll, tuning.dash);
+  const gait = gaitOf(run), speed = gait.speed / 60, roll = { roll: true }, length = dashLength(roll, tuning.dash);
   let best = null, steps = Infinity;
   for (const dash of dashReady ? [false, true] : [false]) {
     for (const direction of directions) {
@@ -92,7 +92,7 @@ function dodge(run, marks, memory, wise = false) {
       for (let t = 1; t <= last; t++) {
         const rolling = dash && t <= length;
         const stride = rolling ? dashPath(roll, tuning.dash, t) - dashPath(roll, tuning.dash, t - 1)
-          : speed * Math.min((ramp + .5) / tuning.hero.ramp, 1);
+          : speed * Math.min((ramp + .5) / gait.ramp, 1);
         ramp = rolling ? 0 : ramp + 1;
         // Once walking has cleared the marks, the bot can stand there; a roll must finish its path.
         if (rolling) {

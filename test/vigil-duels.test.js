@@ -13,6 +13,7 @@ import { FIGHTS } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
 import { aim, specOf } from '../src/shadow.js';
+import { HAMMER } from '../src/levels/vigil/takings.js';
 import { TUNING } from '../src/tuning.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { makeHero } from '../src/view/hero.js';
@@ -32,6 +33,8 @@ const update = (run, events = []) => { LEVELS.vigil.update(run, events); return 
 const foe = run => run.enemies[0];
 const lost = events => events.filter(e => e.type === 'lost').map(e => e.name);
 const hurt = () => ({ type: 'hurt', by: 'shadow' });
+// A blow that empties the Keeper's life bar: four fires, four lives.
+const drain = run => { run.story.life = .01; return hurt(); };
 const hit = run => ({ type: 'hit', id: foe(run).id });
 
 function advance(run, ticks) {
@@ -64,10 +67,10 @@ test('the King refuses pillars when his body closes the only walk out', () => {
 test('the four powers go in order and their pillars fade', () => {
   const run = quietKing();
   for (let i = 0; i < POWERS.length; i++) {
-    assert.deepEqual(lost(update(run, [hurt()])), [POWERS[i]]);
+    assert.deepEqual(lost(update(run, [drain(run)])), [POWERS[i]]);
     assert.equal(run.story.powers[POWERS[i]], false);
     assert.equal(run.story.pillars[i], 1);
-    const wait = i === 0 ? run.tuning.king.catch : 0;
+    const wait = i === 0 ? HAMMER.out : 0;
     for (let t = 0; t < wait + run.tuning.king.fade; t++) {
       advance(run, 1);
       update(run);
@@ -78,7 +81,7 @@ test('the four powers go in order and their pillars fade', () => {
   }
   assert.ok(Object.values(run.story.powers).every(p => !p));
   assert.equal(foe(run).next, null, 'the fourth loss does not set the last blow');
-  update(run, [hurt()]);
+  update(run, [drain(run)]);
   assert.equal(foe(run).next, 'last');
 });
 
@@ -90,7 +93,7 @@ test('the fourth loss holds both fighters for sixty story ticks even without fre
   for (let i = 0; i < 8; i++) step(run);
   const start = position(run.hero), { y, vy } = run.hero, tick = run.tick;
   assert.ok(y > 0 && vy > 0);
-  assert.deepEqual(lost(update(run, [hurt()])), ['fire']);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['fire']);
   assert.equal(enemy.state, 'still');
   for (let i = 0; i < spec.still - 1; i++) {
     run.freeze = 0; // Reduced motion drains hit-stop before stepping.
@@ -106,64 +109,28 @@ test('the fourth loss holds both fighters for sixty story ticks even without fre
   assert.notEqual(enemy.state, 'still');
 });
 
-test('two hits within the four second gap take one power', () => {
-  const run = quietKing();
-  assert.deepEqual(lost(update(run, [hurt()])), ['hammer']);
-  advance(run, 239);
-  assert.deepEqual(lost(update(run, [hurt()])), []);
-  advance(run, 1);
-  assert.deepEqual(lost(update(run, [hurt()])), ['spear']);
+test('an empty life bar costs one fire and the bar is full again; a hit that leaves life costs none', () => {
+  const run = quietKing(), spec = run.tuning.vigil.life;
+  // The King's light blow takes `king` times its harm: it leaves life, and no fire goes.
+  assert.deepEqual(lost(update(run, [{ ...hurt(), harm: 'light' }])), []);
+  assert.ok(Math.abs(run.story.life - (1 - spec.light * spec.king)) < 1e-9);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['hammer']);
+  assert.equal(run.story.life, 1);
+  advance(run, 300);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['spear']);
 });
 
-test('every threshold holds health until its power goes, even inside the gap', () => {
+test('the King\'s health takes no fire: only the Keeper\'s empty bar does', () => {
   const run = quietKing(), enemy = foe(run);
-  for (const [index, threshold] of run.tuning.king.thresholds.entries()) {
-    if (index === 2) {
-      damage(run, enemy, enemy.maxHp, []);
-      assert.equal(enemy.hp, enemy.maxHp / 2);
-      update(run);
-      assert.equal(enemy.phase, 2);
-      for (let t = 0; t < specOf(run).roar; t++) step(run);
-      assert.notEqual(enemy.state, 'roar');
-    }
-    damage(run, enemy, enemy.maxHp, []);
-    assert.equal(enemy.hp, enemy.maxHp * threshold);
-    if (index) {
-      assert.deepEqual(lost(update(run)), []);
-      advance(run, 240 - (run.tick - run.story.lossAt));
-    }
-    assert.deepEqual(lost(update(run)), [POWERS[index]]);
-    if (index === 0) {
-      for (let t = 0; t < run.tuning.king.catch; t++) step(run);
-      assert.notEqual(enemy.state, 'catch');
-    }
-    if (index === 3) for (let t = 0; t < run.tuning.king.still; t++) step(run);
-    damage(run, enemy, 1, []);
-    assert.ok(enemy.hp < enemy.maxHp * threshold || index === 1 && enemy.hp === enemy.maxHp / 2);
-  }
-  damage(run, enemy, enemy.maxHp, []);
-  assert.equal(enemy.hp, 1);
-});
-
-test('the loss deadline starts at the wake and restarts after the last loss', () => {
-  const run = quietKing();
-  advance(run, 1499);
+  damage(run, enemy, enemy.maxHp * .45, []);
   assert.deepEqual(lost(update(run)), []);
-  advance(run, 1);
-  assert.deepEqual(lost(update(run)), ['hammer']);
-  advance(run, 1499);
-  assert.deepEqual(lost(update(run)), []);
-  advance(run, 1);
-  assert.deepEqual(lost(update(run)), ['spear']);
+  assert.ok(Object.values(run.story.powers).every(Boolean));
+  advance(run, 3000);
+  assert.deepEqual(lost(update(run)), [], 'no fire goes by time alone while the Keeper fights in the arena');
 });
-
 test('110 seconds queues the last blow even without a King hit', () => {
   const run = quietKing();
-  for (let i = 0; i < 4; i++) {
-    advance(run, 1500);
-    update(run);
-  }
-  advance(run, 599);
+  advance(run, 6599);
   update(run);
   assert.equal(foe(run).next, null);
   advance(run, 1);
@@ -264,9 +231,10 @@ test('a Dawn stagger brings the leaping King to the ground', () => {
   assert.equal(hittable(enemy), true);
 });
 
-test('a real sword hit and a King impact on the same tick take one power at the threshold', () => {
+test('a real sword hit and a King impact that empties the bar on the same tick take one power', () => {
   const run = quietKing(), enemy = foe(run);
   enemy.hp = enemy.maxHp * .8 + 1;
+  run.story.life = .05;
   step(run, { strike: true });
   for (let i = 1; i < run.tuning.keeper.slash.times[0]; i++) step(run);
   Object.assign(enemy, { state: 'tell', move: 'breath', impact: run.tick + 1, stateTicks: 50, stateTick: 49 });
@@ -276,7 +244,7 @@ test('a real sword hit and a King impact on the same tick take one power at the 
   assert.ok(events.findIndex(e => e.type === 'hit') >= 0);
   assert.ok(events.findIndex(e => e.type === 'hurt') > events.findIndex(e => e.type === 'hit'));
   assert.deepEqual(lost(events), ['hammer']);
-  assert.equal(enemy.hp, enemy.maxHp * .8);
+  assert.ok(enemy.hp < enemy.maxHp * .8 + 1, 'the hit landed');
   assert.equal(enemy.state, 'catch');
 });
 
@@ -284,7 +252,7 @@ test('the hammer catch happens even during a sword wind-up', () => {
   const run = quietKing(), enemy = foe(run);
   step(run, { strike: true });
   assert.equal(run.hero.move.name, 'slash');
-  const events = update(run, [hurt()]);
+  const events = update(run, [drain(run)]);
   assert.ok(events.some(e => e.type === 'catch'));
   assert.equal(enemy.state, 'catch');
   assert.equal(hittable(enemy), false);
@@ -297,13 +265,13 @@ test('catching the hammer cuts an ongoing smash and forgets its next press', () 
   Object.assign(run.hero, { state: 'strike', stateTick: 2, strikePhase: 'windup', move: record(run, 'smash', 3) });
   run.buffer.strike = true;
   run.buttons.strike = true;
-  const events = update(run, [hurt()]);
+  const events = update(run, [drain(run)]);
   assert.ok(events.some(e => e.type === 'catch'));
   assert.equal(enemy.state, 'catch');
   assert.ok(step(run).some(e => e.type === 'dropped' && e.move === 'smash'));
   assert.equal(run.hero.state, 'move');
   assert.equal(run.buffer.strike, false);
-  for (let i = 0; i < 69; i++) step(run);
+  for (let i = 0; i < run.tuning.king.catch - 1; i++) step(run);
   assert.notEqual(enemy.state, 'catch');
 });
 
@@ -408,6 +376,40 @@ test('starting on the guardian step wakes exactly one guardian', () => {
   assert.equal(run.story.guardian.awake, true);
 });
 
+test('while the row of fires shows a loss after the catch no blow of the King lands, the fourth included', () => {
+  let spared = 0;
+  for (const seed of [3, 7, 11]) {
+    const run = createRun({ level: 'vigil', step: 'king', seed }), spare = run.tuning.king.spare;
+    let lostAt = null, taken = 0;
+    for (let i = 0; i < 200 * 60 && run.stepName === 'king'; i++) {
+      const events = step(run);
+      for (const e of events) if (e.type === 'lost') { taken++; lostAt = taken > 1 ? run.tick : null; }
+      if (lostAt !== null && run.tick > lostAt && run.tick - lostAt <= spare) {   // the blow that took the fire is on its own tick
+        assert.ok(!events.some(e => e.type === 'hurt'), `seed ${seed}: hurt ${run.tick - lostAt} ticks after a loss`);
+        if (run.tick - lostAt === spare) spared++;
+      }
+    }
+  }
+  assert.ok(spared >= 3, `middle losses seen: ${spared}`);
+});
+
+test('risen, the King stands .8 s where he rose before he moves or warns', () => {
+  for (const seed of [3, 7]) {
+    const run = createRun({ level: 'vigil', step: 'king', seed }), stance = run.tuning.king.stance;
+    let at = null;
+    for (let i = 0; i < 120 * 60 && run.stepName === 'king'; i++) {
+      const events = step(run), king = run.enemies.find(e => e.type === 'shadow');
+      if (!at && run.story.stance) at = { x: king.x, z: king.z, tick: run.tick };
+      if (at && run.tick < at.tick + stance) {
+        assert.ok(Math.hypot(king.x - at.x, king.z - at.z) < 1e-9, `seed ${seed}: moved ${run.tick - at.tick} ticks into his stance`);
+        assert.ok(!events.some(e => e.type === 'glint' || e.type === 'tell'), `seed ${seed}: warned in his stance`);
+      }
+      if (at && run.tick > at.tick + stance) break;
+    }
+    assert.ok(at, `seed ${seed}: no stance`);
+  }
+});
+
 test('idle passes both duels and a won King has the same next step', () => {
   const idle = make('colossus');
   for (let i = 0; i < 200 * 60 && idle.stepName !== 'fall'; i++) step(idle);
@@ -432,7 +434,7 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['dasher', 3], ['clumsy', 14]]) {
+  for (const [bot, seed] of [['dasher', 3], ['clumsy', 7]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -476,7 +478,7 @@ test('the King lights one rib fire per power taken', async () => {
   king.update(enemy, 1 / 60, 30, run);
   assert.equal(caught.visible, true);
   assert.ok(caught.position.toArray().every(Number.isFinite));
-  king.update(enemy, 1 / 60, 65, run);
+  king.update(enemy, 1 / 60, HAMMER.burst + 2, run);
   assert.equal(caught.visible, false);
   Object.assign(enemy, { state: 'tell', move: 'last', stateTicks: 60 });
   king.update(enemy, 1 / 60, 30, run);
@@ -583,7 +585,7 @@ test('the fight keeps its orientation through a pillar loss without a cut', () =
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
   run.story.powers.hammer = false;
   const { aim } = vigilCamera.frame(run);
-  assert.deepEqual(lost(update(run, [hurt()])), ['spear']);
+  assert.deepEqual(lost(update(run, [drain(run)])), ['spear']);
   run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
   advance(run, 30);
   run.marks[0].due = run.tick + 30;
@@ -682,13 +684,15 @@ test('all four dying pillars enter the landscape and portrait frame in four real
     const rig = createCamera(), seen = new Set(), at = new THREE.Vector3(), point = new THREE.Vector3(), shown = [1, 1, 1, 1];
     rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.reset(run.hero);
     for (let i = 0; i < 7200 && !run.story.end; i++) {
+      // Four fires, four lives: the careful bot is hardly hit, so its bar is emptied four times along the duel.
+      if (i && i % 700 === 0 && i <= 2800) run.story.life = 0;
       step(run, BOTS.careful(run, memory));
       easePillars(shown, run, 1 / 60, 1);
       at.set(run.hero.x, run.hero.y, run.hero.z);
       vigilShot(run, rig, at, 1 / 60, false);
       rig.update(run, at.x, at.y, at.z, 1 / 60, false);
       const index = run.story.pillars.findLastIndex(p => p < 1);
-      const age = run.tick - (run.story.lossAt ?? -1000) - (index === 0 ? run.tuning.king.catch : 0);
+      const age = run.tick - (run.story.lossAt ?? -1000) - (index === 0 ? HAMMER.out : 0);
       if (index < 0 || seen.has(index) || age < 20 || age >= 60) continue;
       const p = PILLARS[index];
       point.set(p.x, p.y + 2.6 + 460 * shown[index] ** 1.5, p.z);
@@ -894,8 +898,8 @@ test('the King closes on the real hammer head both in reach and when it flies in
     assert.equal(caught.visible, distance > 2.05);
     assert.ok(p.distanceTo(middle) <= .3, distance + ': ' + p.distanceTo(middle));
     if (distance === 4) {
-      run.story.lossAt = 0; run.tick = 30;
-      king.update(enemy, 1 / 60, 38, run);
+      run.story.lossAt = 0; run.tick = HAMMER.burst + 20;
+      king.update(enemy, 1 / 60, HAMMER.burst + 20, run);
       const ribbon = king.world.getObjectByName('Taken power');
       assert.equal(ribbon.visible, true);
       const positions = ribbon.geometry.attributes.position, indices = ribbon.geometry.index;
@@ -1347,4 +1351,98 @@ test('a Keeper who waits on the stair sees his four fires go one by one, then th
     assert.equal(run.stepName, 'fall');
     assert.ok(struck, 'the last blow fell');
   }
+});
+
+test('the life bar: blows take by their harm, the crowd never empties it, it comes back between fights, the guardian says so once', () => {
+  const spec = TUNING.vigil.life;
+  const crowd = make('horde');
+  for (let i = 0; i < 20; i++) update(crowd, [{ type: 'hurt', by: 'husk', harm: 'heavy' }]);
+  assert.equal(crowd.story.life, spec.floor, 'the crowd never takes the last of it');
+  crowd.enemies = [];
+  for (let i = 0; i < 60; i++) update(crowd);
+  assert.ok(Math.abs(crowd.story.life - Math.min(1, spec.floor + spec.back)) < 1e-6, 'a second without a fight gives back its share');
+  const guardian = make('colossus');
+  guardian.story.life = .1;
+  foe(guardian).state = 'move';                                     // awake and fighting: no life comes back
+  assert.ok(update(guardian, [{ type: 'hurt', by: 'colossus', harm: 'heavy' }]).some(e => e.type === 'lifeOut'));
+  assert.equal(guardian.story.life, 0);
+  assert.ok(!update(guardian, [{ type: 'hurt', by: 'colossus', harm: 'heavy' }]).some(e => e.type === 'lifeOut'));
+});
+
+test('on the square the eye never turns by itself while he stands or fights, and the hand\'s pitch holds everywhere', () => {
+  const run = make('horde'), rig = createCamera();
+  rig.place(vigilCamera, ground.height); rig.body(2.2); rig.resize(1280, 720);
+  // A foe near: he fights. Round the whole rim, standing, and walking along it.
+  // Every 30° but the stair's foot (0°), where the stair itself rises behind him.
+  for (let a = 30; a < 360; a += 30) {
+    const r = SQUARE.r - .8, x = Math.sin(a * Math.PI / 180) * r, z = -Math.cos(a * Math.PI / 180) * r, y = ground.height(x, z);
+    Object.assign(run.hero, { x, z, px: x, pz: z, y, vx: 0, vz: 0, fx: -x / r, fz: -z / r });
+    run.enemies = [{ ...run.hero, id: 99, type: 'husk', hp: 20, maxHp: 20, state: 'move', x: x * .8, z: z * .8 }];
+    rig.reset(run.hero);
+    for (let i = 0; i < 30; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+    const yaw = rig.yaw;
+    for (let i = 0; i < 180; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+    assert.ok(Math.abs(Math.atan2(Math.sin(rig.yaw - yaw), Math.cos(rig.yaw - yaw))) < 1e-9, `the eye turned by itself at ${a}°`);
+    // The hand looks low: the eye goes there within .2 s and stays.
+    rig.turn(0, -5 * Math.PI / 180 - rig.pitch);
+    for (let i = 0; i < 12; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+    // From the eye's pivot, his chest (the 2.2 m Keeper's): where the hand's pitch is measured.
+    const eye = rig.camera.position, height = Math.atan2(eye.y - (y + 1.35 * 2.2 / 1.65), Math.hypot(eye.x - x, eye.z - z));
+    assert.ok(height < 2 * Math.PI / 180, `at ${a}° the eye stands ${(height * 180 / Math.PI).toFixed(1)}° high, the hand asked -5°`);
+    for (let i = 0; i < 240; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+    assert.ok(Math.abs(rig.pitch - -5 * Math.PI / 180) < 1e-6, `at ${a}° the hand's pitch was pulled back while he fought`);
+  }
+});
+
+test('in a duel the eye brings the foe back slowly after the hand has rested 1.5 s, never faster than 60° a second', () => {
+  const run = make('king'), king = foe(run), rig = createCamera();
+  Object.assign(run.story, { wakeAt: run.tick, arena: 'court', side: 'court' });
+  const x = 0, z = -56, y = ground.height(x, z);
+  Object.assign(run.hero, { x, z, px: x, pz: z, y, fx: 0, fz: 1 });
+  // The King far to the right of the picture.
+  Object.assign(king, { x: 9, z: -58, state: 'move', stateTick: 0 });
+  rig.place(vigilCamera, ground.height); rig.body(2.2); rig.resize(390, 844); rig.reset(run.hero);
+  rig.turn(0, 0.0001);                                         // the hand has just been on the camera
+  const pitch = rig.pitch, yaws = [];
+  for (let i = 0; i < 300; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); yaws.push(rig.yaw); }
+  const turn = i => Math.atan2(Math.sin(yaws[i] - yaws[i - 1]), Math.cos(yaws[i] - yaws[i - 1]));
+  for (let i = 1; i < 88; i++) assert.equal(turn(i), 0, 'no keeping before the hand has rested 1.5 s');
+  for (let i = 1; i < yaws.length; i++) assert.ok(Math.abs(turn(i)) <= 60 * Math.PI / 180 / 60 + 1e-9, `${(turn(i) * 3600 / Math.PI * 180 / 60).toFixed(1)}°/s`);
+  assert.ok(Math.abs(Math.atan2(Math.sin(yaws.at(-1) - yaws[0]), Math.cos(yaws.at(-1) - yaws[0]))) > .2, 'the eye turned toward him');
+  assert.equal(rig.pitch, pitch, 'the pitch is never pulled');
+  rig.turn(.05, 0);
+  const held = rig.yaw;
+  for (let i = 0; i < 60; i++) { vigilCamera.frame(run); rig.update(run, x, y, z, 1 / 60, true); }
+  assert.equal(rig.yaw, held, 'the hand wins at once');
+});
+
+test('the eye goes out over the bridge parapet but never into its lanterns', () => {
+  const pivot = new THREE.Vector3(-3.6, 1.4, 45.4), eye = new THREE.Vector3(4.213, .943, 47.738);
+  const direction = eye.clone().sub(pivot), length = direction.length();
+  direction.normalize();
+  const reach = vigilCamera.clip(pivot, direction, length);
+  assert.ok(reach < length - .5, `the eye reaches ${reach.toFixed(2)} of ${length.toFixed(2)} m, into the lantern`);
+  const over = new THREE.Vector3(6.5, 3.2, 46).sub(pivot), far = over.length();
+  assert.equal(vigilCamera.clip(pivot, over.normalize(), far), far);
+});
+
+test('the hammer is taken as a small film on one clock: grip, burst, its name, its pillar, then a breath before the next blow', () => {
+  const run = make('king');
+  for (let i = 0; i < 3000 && (!run.story.arena || foe(run).state === 'wake'); i++) step(run);
+  run.story.life = 0;
+  const seen = {};
+  for (let t = 0; t <= run.tuning.king.catch + 4 && (t < 2 || run.story.lossAt == null || run.tick - run.story.lossAt <= run.tuning.king.catch + 2); t++) {
+    const events = step(run);
+    for (const e of events) if (['catch', 'grip', 'burst', 'lost'].includes(e.type) || e.type === 'say') seen[e.type === 'say' ? e.line : e.type] ??= run.tick - (run.story.lossAt ?? run.tick);
+    if (run.story.lossAt != null && run.tick - run.story.lossAt === HAMMER.out - 1) assert.equal(run.story.pillars[0], 1, 'the pillar lives until the eye turns to it');
+  }
+  assert.equal(seen.lost, 0);
+  assert.equal(seen.grip, HAMMER.caught);
+  assert.equal(seen.burst, HAMMER.burst);
+  assert.equal(seen.hammer, HAMMER.line);
+  assert.ok(run.story.pillars[0] < 1);
+  const king = foe(run);
+  assert.notEqual(king.state, 'catch');
+  assert.ok(king.think > run.tuning.king.spare - 10 && !king.next, 'both stand off a breath after the film');
+  assert.ok(HAMMER.reach < HAMMER.caught && HAMMER.caught < HAMMER.squeeze && HAMMER.squeeze < HAMMER.burst && HAMMER.burst < HAMMER.out && HAMMER.back < run.tuning.king.catch);
 });
