@@ -448,6 +448,7 @@ function startShore() {
     // As the dark temple shows above the cliff.
     // Waking: what happened, in his own words; at the sea: his promise.
     if (!scene.woke && t >= shore.beats.up + .4) { scene.woke = true; captions.say('gave'); }
+    if (!scene.shard && t >= shore.beats.said) { scene.shard = true; captions.say('shard'); }
     if (!scene.said && t >= shore.beats.line) { scene.said = true; captions.say('light'); }
     // Gulls over the morning sea as the picture clears; the cloak's rush as it goes on.
     if (!scene.gulls && t >= 2.2) { scene.gulls = true; sound.event({ type: 'birds', x: run.hero.x + 6, z: run.hero.z + 8 }, ear); }

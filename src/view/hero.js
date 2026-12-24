@@ -1023,6 +1023,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       } else if (!keeper && swordTold === 'broken' && group.visible) {
         // After the night, on the shore: a tiny gold glimmer is left at the break, alive but weak.
         hand.localToWorld(pose.light.set(0, .35, 0));
+        if (dressed) dressed.hand = hand.matrixWorld;      // the shore's blade of light stands on this hand
         const t = shared.uTime.value;
         const breath = .5 + .3 * Math.sin(t * 2.3) + .2 * Math.sin(t * 7.1);
         uFire.set(pose.light.x, pose.light.y, pose.light.z, .05 * breath);
