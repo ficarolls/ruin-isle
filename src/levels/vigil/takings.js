@@ -24,8 +24,19 @@ export const HAMMER = { stage: 76, release: 8, reach: 6, caught: 34, squeeze: 76
 export const SPEAR = { release: 10, stick: 22, look: 40, draw: 74, snap: 118, line: 132, keeper: 124, again: 152, drunk: 186, out: 196, back: 204, gap: 5.5,
   stage: 40, cuts: [0, 40, 124, 152, 196] };
 
+/**
+ * The Dawn, the third fire. At bay, the Keeper casts the Dawn at him (cast .. fly): it strikes and for a breath it seems
+ * to work, he is pressed back and his fires pale (hope .. open); then his rib cage opens like a furnace door and the
+ * Dawn bends into it, a sunrise sinking into a pit, and the whole night goes rose from below (open .. shut, rose the
+ * swell); the ribs close (shut) and he names it (line); the Keeper's face: the light drained out of his raised hand,
+ * he goes down on one knee (keeper .. again); the King again as his crown grows a rose-gold flame (drunk); the row
+ * comes back over the Keeper's shoulder (out) and the third pillar sinks; both stand off (back .. the end).
+ */
+export const DAWN = { cast: 0, fly: 20, hope: 30, open: 50, rose: 70, shut: 118, line: 132, keeper: 124, again: 152, drunk: 186, out: 196, back: 204, gap: 6,
+  stage: 40, cuts: [0, 40, 124, 152, 196] };
+
 /** Every taking that is a film, by the power's name (POWERS). */
-export const TAKINGS = { hammer: HAMMER, spear: SPEAR };
+export const TAKINGS = { hammer: HAMMER, spear: SPEAR, dawn: DAWN };
 
 /** The taking on screen now: { name, beats, t, long } with t in ticks since the loss (with the picture's fraction), or null. */
 export function takingNow(run, mix = 0) {

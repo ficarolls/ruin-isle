@@ -1077,19 +1077,22 @@ test('stomp cracks rise before both impacts, fade afterwards and disappear after
   assert.ok(cracks.every(c => c.w === 0));
 });
 
-test('the fight keeps its orientation through a pillar loss without a cut', () => {
+test('the fight keeps its orientation through a pillar loss: after the Dawn\'s film it is the same fight', () => {
   const guardian = make('colossus');
   assert.equal(vigilCamera.frame(guardian).foe, foe(guardian));
   const run = quietKing(), king = foe(run);
   Object.assign(run.story, { side: 'square', arena: 'square' });   // the Keeper is in the King's arena
   const rig = { camera: { aspect: 390 / 844 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
-  Object.assign(run.story.powers, { hammer: false, spear: false });     // the Dawn's loss is no film
+  Object.assign(run.story.powers, { hammer: false, spear: false });
   const { aim } = vigilCamera.frame(run);
   assert.deepEqual(lost(update(run, [drain(run)])), ['dawn']);
-  run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
-  advance(run, 30);
-  run.marks[0].due = run.tick + 30;
+  // The Dawn's loss is a film now (takings.js); once it is over the play's eye takes the same fight, turned a little
+  // to the dying pillar.
+  assert.equal(king.state, 'catch');
+  advance(run, run.tuning.king.catch + 2);
+  Object.assign(king, { state: 'move', stateTick: 0 });          // its end, as the rules close the film
+  run.marks = [{ enemyId: king.id, due: run.tick + 30 }];
   vigilShot(run, rig, hero, 1 / 60, false);
   assert.equal(rig.shot.on, 0);
   assert.equal(vigilCamera.frame(run).aim, aim);

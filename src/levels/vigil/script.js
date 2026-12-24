@@ -317,6 +317,15 @@ function takingStep(run, enemy, events, spec) {
   } else if (story.taking === 'spear') {
     if (t === beats.stick) events.push({ type: 'pierce', id: enemy.id, ...position(enemy) });
     if (t === beats.snap) events.push({ type: 'snap', id: enemy.id, index, ...position(enemy) });
+  } else if (story.taking === 'dawn') {
+    // The Keeper casts it (the Dawn's own burst from his hand), it strikes the King, then the ribs open and eat it.
+    if (t === beats.fly) {
+      const h = run.hero, dx = enemy.x - h.x, dz = enemy.z - h.z, d = Math.hypot(dx, dz) || 1;
+      events.push({ type: 'cast', x: h.x, z: h.z, fx: dx / d, fz: dz / d });
+    }
+    if (t === beats.hope) events.push({ type: 'dawnHit', id: enemy.id, ...position(enemy) });
+    if (t === beats.open) events.push({ type: 'ribs', id: enemy.id, ...position(enemy) });
+    if (t === beats.shut) events.push({ type: 'eaten', id: enemy.id, index, ...position(enemy) });
   }
   // At the cut to the King close both stand in the staging: the Keeper some metres off, unseen as he moves.
   if (t === beats.stage) {
