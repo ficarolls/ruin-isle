@@ -205,7 +205,7 @@ def eye_parts(e, side, state):
     def lower_edge(a):
         rest = lower(a) * e['lower']
         raised = lower(a) * .25 + upper(a) * .05
-        return rest + (raised - rest) * min(1, squint * .9 + smile * .45)
+        return rest + (raised - rest) * min(1, squint * .9 + smile * .85)
 
     lid, lash, low, line = [], [], [], []
     lash_in, lash_out = e['lash']
@@ -225,7 +225,8 @@ def eye_parts(e, side, state):
                  (a + flick * .3, edge + thick * .45 + flick * .4, 'lash', 'lash', 0, (0, 0))]
         ledge, bottom = lower_edge(a), lower(a) * 1.05 - down * .7
         bottom = min(bottom, ledge - .001)
-        low += [(a, ledge + .0002 + (bottom - ledge - .0002) * r, 'lid', 'skin' if r < 1 else 'edge', 0, (0, 0)) for r in lid_rows]
+        # The lower lid in the face's own skin: sampled under the old painted eye it came out grey, a bag that made him old.
+        low += [(a, ledge + .0002 + (bottom - ledge - .0002) * r, 'lid', 'skinref' if r < 1 else 'edge', 0, (0, 0)) for r in lid_rows]
         lt = e['lower_line'] * math.sin(math.pi * min(1, max(0, u)))
         line += [(a, ledge + lt * .3, 'lash', 'line', 0, (0, 0)), (a, ledge - lt, 'lash', 'line', 0, (0, 0))]
     return white, [(lid, cols, 6), (lash, cols, 3), (low, cols, 6), (line, cols, 2)]
@@ -400,7 +401,9 @@ def build(name, path, cfg):
             normals.append(n)
             under = head.colour(face, hit[0]) if face is not None else skin
             under = under if sum(under) > .55 * sum(skin) else skin   # an old painted feature: the skin, not its paint
-            if kind == 'skin' or kind == 'edge':
+            if kind == 'skinref':
+                c = skin
+            elif kind == 'skin' or kind == 'edge':
                 c = under
             elif kind.startswith('skin:') or kind.startswith('crease:'):
                 c = tuple(v * float(kind.split(':')[1]) for v in under)
