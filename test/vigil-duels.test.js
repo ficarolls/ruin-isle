@@ -1981,3 +1981,22 @@ test('the guardian\'s travel table is what his clips give', async () => {
   const { bake, loadBody } = await import('../tools/guardian_gait.mjs');
   assert.deepEqual(bake(await loadBody()), GAIT, 'run node tools/guardian_gait.mjs after a change to the clips');
 });
+
+test('the back slab swings only so far off the chest that no gap opens under its shell', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  const cape = view.group.getObjectByName('mantle_back_spring');
+  assert.ok(cape, 'the spring bone is there');
+  let worst = 0;
+  // A walk, then a knee crash: the chest moves fast and far.
+  Object.assign(enemy, { state: 'move', x: 0, z: 0, px: 0, pz: 0, fx: 0, fz: 1, avoidUntil: Infinity, middle: null });
+  Object.assign(run.hero, { x: 0, z: 13, px: 0, pz: 13 });
+  for (let i = 0; i < 400; i++) {
+    if (i === 250) Object.assign(enemy, { state: 'downed', stateTick: 0, stateTicks: 240 });
+    if (i < 250) step(run); else enemy.stateTick++;
+    view.group.position.set(enemy.x, 0, enemy.z);
+    view.group.rotation.y = Math.atan2(enemy.fx, enemy.fz);
+    view.update(enemy, 1 / 60, enemy.stateTick + 1, run);
+    worst = Math.max(worst, 2 * Math.acos(Math.min(1, Math.abs(cape.quaternion.w))));
+  }
+  assert.ok(worst <= .055, `the slab swung ${worst.toFixed(3)} rad off the chest`);
+});

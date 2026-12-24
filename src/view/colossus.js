@@ -92,7 +92,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const sight = new THREE.Ray(), hit = vec(), eye = vec(), keeper = vec();
   // The back mantle hangs from the shoulders on a spring of its own: a bone the view adds under the chest, so the
   // slab answers the body's sway and each step's jolt a few frames late. Still one rigid piece on one bone.
-  const MANTLE_BACK = 4, capeBone = new THREE.Bone(), capeQ = new THREE.Quaternion();
+  // How far (radians) the back slab may swing off the chest: past it its single-sided shell would show a gap.
+  const MANTLE_BACK = 4, CAPE_LIFT = .05, capeBone = new THREE.Bone(), capeQ = new THREE.Quaternion();
   let capeReady = false, capeSwing = 0, capeHips = null;
   {
     const chest = bones.Spine2, box = bounds.get(MANTLE_BACK)?.box;
@@ -119,11 +120,12 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       // A drop of the pelvis lifts the slab's hem a little, late; then it follows the chest with a seventh of a second's lag.
       const fall = (hipsY - capeHips) / dt;
       capeHips = hipsY;
-      capeSwing += (THREE.MathUtils.clamp(-fall * .05, -.25, .25) - capeSwing) * (1 - Math.exp(-dt / .1));
+      capeSwing += (THREE.MathUtils.clamp(-fall * .02, -CAPE_LIFT * .4, CAPE_LIFT * .4) - capeSwing) * (1 - Math.exp(-dt / .1));
       capeQ.slerp(chest, 1 - Math.exp(-dt / .12));
-      // Never more than a quarter turn behind: pulled along the way to the chest, not snapped onto it.
+      // The slab is a shell without thickness: it may lag only so far that no gap opens under it, pulled along the way
+      // to the chest, not snapped onto it.
       const behind = capeQ.angleTo(chest);
-      if (behind > .45) capeQ.slerp(chest, 1 - .45 / behind);
+      if (behind > CAPE_LIFT * .6) capeQ.slerp(chest, 1 - CAPE_LIFT * .6 / behind);
     }
     const local = chest.clone().invert().multiply(capeQ);
     capeBone.quaternion.copy(local).multiply(new THREE.Quaternion().setFromAxisAngle(vec(1, 0, 0), capeSwing));
