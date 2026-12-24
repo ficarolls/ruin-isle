@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createRun, step } from '../src/sim.js';
-import { sacrificePose, sacrificeShot } from '../src/view/stages/vigil/sacrifice.js';
+import { sacrificeBeats, sacrificePose, sacrificeShot, sacrificeSubjects } from '../src/view/stages/vigil/sacrifice.js';
+import { judge } from '../src/view/framing.js';
 import { SACRIFICE as S } from '../src/levels/vigil/pupil.js';
 
 // The last sight of the Keeper (shot c2 of the sacrifice) by numbers: how large he stands in the frame.
@@ -25,12 +26,20 @@ function frameAt(seconds, aspect) {
   return { share, far, up, inside: Math.abs(head.x) < 1 && Math.abs(head.y) < 1 && Math.abs(feet.y) < 1 };
 }
 
-test('falling with Tavi the eye looks up at the Keeper on the edge, small against the King, and keeps him in the frame', () => {
+test('every shot of the ending frames what it names: inside, at its size, 80 % seen, nothing within .8 m of the lens', () => {
   for (const aspect of [16 / 9, 390 / 844]) {
-    const early = frameAt(S.over / 60 + .6, aspect), late = frameAt(S.claws / 60 + .5, aspect);
-    assert.ok(early.inside && late.inside, `the Keeper is in the frame (${aspect.toFixed(2)})`);
-    assert.ok(late.share > .04 && late.share < .4, `small against the sky: ${late.share.toFixed(3)} of the frame high (${aspect.toFixed(2)})`);
-    assert.ok(early.up > 15 && late.up > 15 && late.up < 75, `looking up ${early.up.toFixed(0)}°, ${late.up.toFixed(0)}°`);
+    const run = createRun({ level: 'vigil', step: 'fall', seed: 7 });
+    const rig = { camera: { aspect }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
+    for (const [from, to, name] of sacrificeBeats()) {
+      while (run.stepTick < from) step(run);
+      for (; run.stepTick < to && run.stepName === 'fall'; step(run), step(run)) {
+        sacrificeShot(run, rig);
+        const shot = sacrificeSubjects();
+        if (!shot) continue;
+        const j = judge(rig.shot.at, rig.shot.to, rig.shot.lens, aspect, shot.subjects, shot.size, shot.bodies);
+        assert.ok(j.ok, `${name} at ${run.stepTick} (${aspect.toFixed(2)}): ${JSON.stringify(j)}`);
+      }
+    }
   }
 });
 
@@ -38,7 +47,7 @@ test('with reduced motion each beat of the sacrifice is one still frame: no glid
   const run = createRun({ level: 'vigil', step: 'fall', seed: 7 }), camera = new THREE.PerspectiveCamera(50, 16 / 9);
   const rig = { camera, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
   const beats = [[5, S.come - 5], [S.come + 5, S.crack - 5], [S.crack + 5, S.run - 5], [S.run + 5, S.back - 5], [S.cloak + 5, S.lines.find(([, n]) => n === 'keeper')[0] - 5],
-    [S.push - 40, S.push - 8], [S.over + 5, S.lights - 5], [S.lights + 5, S.sparks + 115], [S.sparks + 125, S.alone - 5], [S.alone + 5, S.long]];
+    [S.push - 40, S.push - 8], [S.over + 5, S.lights - 5], [S.lights + 5, S.sparks + 145], [S.sparks + 155, S.alone - 5], [S.alone + 5, S.long]];
   for (const [from, to] of beats) {
     while (run.stepTick < from) step(run);
     sacrificeShot(run, rig, true);

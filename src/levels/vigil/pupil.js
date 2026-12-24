@@ -185,14 +185,14 @@ export const sacrifice = {
       king.z = z;
       king.fx = 0; king.fz = 1;
     }
-    const between = { x: .15, z: s.keeper.z - 1.7 };
+    const between = { x: .1, z: s.keeper.z - 5.2 };            // the middle between the King's claws and his master
     if (t < S.run) {
       // Frozen on the square, he watches the King stand over his master.
       look(p, 0, king?.z ?? 0); setPose(p, 'stand', run.tick);
       p.y = 0;
     } else if (t < S.back) {
       // His bravest moment: he runs in between them and stands, arms wide, his little lantern before that huge shape.
-      if (t < S.between && !toward(p, between.x, between.z, RUN * 1.2)) setPose(p, 'run', run.tick);
+      if (t < S.between && !toward(p, between.x, between.z, RUN * 1.5)) setPose(p, 'run', run.tick);
       else { p.vx = p.vz = 0; look(p, 0, king?.z ?? 0); setPose(p, 'cheer', run.tick); }
       p.y = 0;
     } else if (t < S.push) {
@@ -205,8 +205,10 @@ export const sacrifice = {
       setPose(p, 'fall', run.tick);
       p.vx = p.vz = 0;
       const k = t - S.push;
-      p.z = s.boy.z + Math.min(3.2, k * .06);
-      p.y = Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .0014;
+      // Slow, as in a dream: the shot falls with him and the edge stays above, against the moon (card 17).
+      p.z = s.boy.z + Math.min(4.2, k * .05);
+      // About 4 m in the shot itself; out of it he drops fast into the cloud.
+      p.y = Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .00009 - Math.max(0, t - S.lights) ** 2 * .003;
       p.fx = 0; p.fz = -1;
     }
     // The Keeper takes off his cloak: from here it is on its way to the boy, then his.

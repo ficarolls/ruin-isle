@@ -19,6 +19,7 @@ import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
 import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 import { makeSparks } from './sparks.js';
+import { ISLE, makeIsle } from './isle.js';
 import { SACRIFICE } from '../../../levels/vigil/pupil.js';
 import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
 
@@ -438,8 +439,9 @@ void main() {
   // The four sparks at the end (sparks.js): out of the dome, to the mountain in the east, the forest in the west, the
   // meadow far south and the bay near below; seen from the temple looking south.
   const DOME = new THREE.Vector3(0, 52, -78);
-  const sparks = makeSparks({ hammer: new THREE.Vector3(450, 40, 350), flame: new THREE.Vector3(-450, 0, 350),
-    spear: new THREE.Vector3(0, -20, 900), dawn: new THREE.Vector3(60, -160, 140) });
+  const isle = makeIsle();
+  group.add(isle.group);
+  const sparks = makeSparks({ hammer: ISLE.mountain, flame: ISLE.forest, spear: ISLE.meadow, dawn: ISLE.bay });
   sparks.group.visible = false;
   group.add(sparks.group);
   /** The guardian that stands between the eye and the Keeper, if any: it steps out of the picture (the eye may go out over
@@ -683,8 +685,9 @@ void main() {
         const face = globalThis.__faces?.live?.king;
         if (face?.want) face.want.crack = st >= S.crack && st < S.run ? 1 : 0;
         sparks.group.visible = st >= S.sparks && st < S.alone;
+        isle.group.visible = st >= S.sparks + 150 && st < S.alone;          // the high shot only
         if (sparks.group.visible) sparks.update((st - S.sparks) / 60, DOME, eye);
-      } else sparks.group.visible = false;
+      } else sparks.group.visible = isle.group.visible = false;
       // The sacrifice puts every fire out; the temple's windows (the carved glow) burn on until the lights die.
       lamps.uFires.value = scene.dark ? 0 : 1;
       carve.value = scene.dark ? scene.windows ?? 0 : 1;
