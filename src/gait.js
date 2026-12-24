@@ -39,10 +39,10 @@ function turnClip(off) {
 
 /**
  * Advance the guardian's feet one tick. `to` is where to walk (or null), `stop` how near to stop,
- * `exact` whether to stop nearest to the place rather than short of it, `face` what to look at when standing, `pace` m/s, `turn` the most °/s, `move(dx, dz)` the arena's slide.
+ * `via` a point to steer by on the way (round a solid), `exact` whether to stop nearest to the place rather than short of it, `face` what to look at when standing, `pace` m/s, `turn` the most °/s, `move(dx, dz)` the arena's slide.
  * Returns the gait, whose `clip` is null when he stands in his stance.
  */
-export function stride(e, events, { to = null, stop = 0, exact = false, face: look = null, pace, turn, move, event, tick, limp = null }) {
+export function stride(e, events, { to = null, via = null, stop = 0, exact = false, face: look = null, pace, turn, move, event, tick, limp = null }) {
   let g = e.gait ??= newGait(e);
   // Anything else he did since the last tick (a blow, a stagger, a scene) ends the walk: he stands in his stance again.
   if (g.at !== tick - 1) g = e.gait = newGait(e);
@@ -56,7 +56,7 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
   g.rate += Math.max(-RATE, Math.min(RATE, pace / speed - g.rate));
   const yaw = yawOf(e), apart = to ? distance(e, to) : 0, travel = !!to && apart - stop >= SHORTEST;
   if (!g.clip) {
-    const goal = travel ? direction(e, to) : look ? direction(e, look) : yaw;
+    const goal = travel ? direction(e, via ?? to) : look ? direction(e, look) : yaw;
     const off = wrap(goal - yaw), fromFeet = wrap(goal - g.feet);
     if (travel && Math.abs(fromFeet) <= TWIST && Math.abs(off) <= TWIST) begin(g, 'WalkStart');
     else if (Math.abs(fromFeet) > TWIST) {
@@ -87,7 +87,7 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
     // The end of a stop settles the pelvis back over the feet: the body goes back with it, as the clip does.
     if (dz < 0) { move(e.fx * dz, e.fz * dz); return; }
     if (to && g.clip !== 'WalkStart') {
-      const yawNow = yawOf(e), off = wrap(direction(e, to) - yawNow);
+      const yawNow = yawOf(e), off = wrap(direction(e, via ?? to) - yawNow);
       face(e, yawNow + Math.max(-BEND, Math.min(BEND, off)));
     }
     const gone = move(e.fx * dz, e.fz * dz);
@@ -105,13 +105,20 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
     const wall = g.blocked > 6;
     if (wall) g.wall = true;
     // Toward a body he stops a step short rather than walk into it; toward a place he stops nearest to it.
-    return !travel || wall || Math.abs(wrap(direction(e, to) - yawOf(e))) > LEAVE || apart - stop < (exact ? ahead / 2 : ahead) + STOP;
+    return !travel || wall || Math.abs(wrap(direction(e, via ?? to) - yawOf(e))) > LEAVE || apart - stop < (exact ? ahead / 2 : ahead) + STOP;
   };
   // The steps of a walk run on without a seam: the tick's time left over is spent in the next clip.
+  // A clip that follows another carries its speed over: its playback starts as fast as the last one ended, then eases
+  // to its own pace (a limp's slow end into the walk's stop would otherwise leap).
+  const keepSpeed = next => {
+    const end = c.z ? (c.z[c.ticks] - c.z[c.ticks - 1]) * rate : 0, first = GAIT[next].z[1] - GAIT[next].z[0];
+    if (end > 1e-4 && first > 1e-4) g.rate = Math.max(.3, Math.min(2, end / first));
+  };
   const over = t0 + rate - t1, carry = next => {
+    keepSpeed(next);
     begin(g, next);
     g.t = over;
-    walk(sample(GAIT[next].z, over));
+    walk(sample(GAIT[next].z, over) * g.rate / Math.max(1e-6, rate));
   };
   if (g.clip === 'WalkStart' && t1 >= c.ticks) carry(leave(GAIT[loop].z.at(-1) / (loop === 'WalkLoop' ? 2 : 1)) ? 'WalkStop' : loop);
   else if (/^LimpLoop/.test(g.clip) && t1 >= c.ticks) {
