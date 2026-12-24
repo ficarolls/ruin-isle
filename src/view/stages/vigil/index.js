@@ -731,9 +731,11 @@ function makeBeacon(color, width, tall, uTime) {
 void main() {
   float xm = abs(vUv.x - .5) * uSize.x, ym = vUv.y * uSize.y;            // metres from the axis, metres up from 12 m below the fire
   float up = smoothstep(4., 16., ym) * pow(max(1. - vUv.y, 0.), 1.8);    // fades in above its foot, out as it climbs
-  float core = exp(-xm * xm / .3) * (.7 + .3 * sin(uTime * 1.3 + ym * .05)), halo = exp(-xm * xm / 12.) * .14;
-  float foot = exp(-xm * xm / 60.) * exp(-abs(ym - 22.) / 14.) * .5;       // the haze lit round its source, up over the rock's edge
-  float k = (core + halo) * up + foot;
+  // The core never thinner than 1.5 px on any screen (far away, on a phone), so it never breaks into a dotted hairline.
+  float px = fwidth(xm), cw = max(.55, 1.5 * px);
+  float core = exp(-xm * xm / (cw * cw)) * (.55 / cw) * (.7 + .3 * sin(uTime * 1.3 + ym * .05)), halo = exp(-xm * xm / 12.) * .14;
+  float foot = exp(-xm * xm / 60.) * exp(-abs(ym - 22.) / 14.) * .5 * smoothstep(0., 8., ym);       // the haze lit round its source, up over the rock's edge
+  float k = ((core + halo) * up + foot) * (1. - smoothstep(.6, .95, xm / (uSize.x * .5)));      // zero before the quad's edge
   gl_FragColor = vec4(uColor * k * uPower * .6, 0.);
 }`
   }));
