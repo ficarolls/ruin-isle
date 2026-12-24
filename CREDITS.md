@@ -50,6 +50,7 @@
 | Music: main theme, meadow, storm climb, the Shadow | `public/music/` | Made by the author with [Suno](https://suno.com) on a paid (Pro) plan, which gives the author the songs | The author's |
 | Voices of the prologue's lines | `public/voice/` | Voices: made with Qwen3-TTS (1.7B VoiceDesign and Base, Apache-2.0, Alibaba Qwen team), designed voices, no real person's voice; processed with FFmpeg | Apache-2.0 tool; the voices are the game's |
 | three.js | bundled | [threejs.org](https://threejs.org) | MIT |
+| meshoptimizer (its simplifier: the lighter shadow bodies) | bundled in `shadow-worker.js` | [meshoptimizer](https://github.com/zeux/meshoptimizer), Arseny Kapoulkine | MIT |
 
 `tools/shadow.py` poses every motion of the Shadow. `tools/hero.py` moves the Quaternius motions onto the hero's skeleton and gives the cape its own bones and its own mesh; `tools/husk.py` moves them onto the husk's; `tools/keeper.py` does the same for the Keeper, poses his blows and models his sword, spear and hammer; `tools/characters.py` trims and recolours the raider. The game swings the cape, changes the raider's proportions and adds the blade and the mask.
 

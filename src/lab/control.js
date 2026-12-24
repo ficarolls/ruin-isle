@@ -175,6 +175,8 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
+    shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
     cast: async spec => (await import('./cast.js')).showCast(game, spec),
     // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
