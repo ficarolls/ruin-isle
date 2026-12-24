@@ -183,9 +183,11 @@ if (uShard.w > 0.) {
   outgoingLight += vSkin * (diffuseColor.rgb + .03) * vec3(1.5, .82, .42) * near * near * sw * uShard.w;
 }
 // Its own light: a soft cool fill from the moon's side and a thin rim, so eyes, brows and mouth read in any light.
+// It is the night's help: under a bright sun the face needs little of it, or it burns out to flat colour.
+float needs = clamp(1.25 - dot(uSunlight, vec3(.3, .55, .15)), .12, 1.);
 float moonSide = clamp(dot(n, uSun) * .6 + .4, 0., 1.);
-outgoingLight += vSkin * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide);
-outgoingLight += vSkin * (diffuseColor.rgb * .5 + .05) * uSunlight * pow(1. - max(dot(n, v), 0.), 3.) * .35;
+outgoingLight += vSkin * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide) * needs;
+outgoingLight += vSkin * (diffuseColor.rgb * .5 + .05) * uSunlight * pow(1. - max(dot(n, v), 0.), 3.) * .35 * needs;
 #endif
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
