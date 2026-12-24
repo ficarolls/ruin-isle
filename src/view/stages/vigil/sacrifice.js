@@ -255,13 +255,13 @@ export function sacrificeShot(run, rig, calm = false) {
     beat = '13b'; set(k.x + U[1], U[0], k.z + U[2], b.x, 1.33, b.z, lens(26, 26)); subjects = [face('tavi', .14)]; size = 'close';
   } else if (t < S.cloak) {
     // 14: four hands and the broken blade from above at 45 degrees; its small glow lights the palms.
-    const hands = new THREE.Vector3(mx, .95, mz);
+    const hands = new THREE.Vector3(mx - .185, .856, mz + .053);      // the boy's fist round the grip (measured by lane faces)
     // A true insert: low at the hands, square to the line between them from the north (the void dark behind), close:
     // four hands and the broken blade fill half the picture, the heads out of it above (chins at most).
     // Measured by lane faces with the Keeper in the scene (tick 1060): low, under his forearm, to the boy's front-left;
     // the boy's fist closes round the grip, the Keeper's forearm over the top, the void and the King's feet behind.
-    beat = '14'; set(mx + .317, .796, mz + .382, mx - .185, .856, mz + .053, lens(35, 48)); insert = true;
-    subjects = [thing(hands, .12)]; size = 'any';
+    beat = '14'; set(mx + .317, .796, mz + .382, mx - .185, .856, mz + .053, lens(35, 70)); insert = true;
+    subjects = [thing(hands, .12, bodies.tavi)]; size = 'any';
   } else if (t < KEEPER + 16) {      // (15b a little after his line starts: his forearm leaves his own mouth first)
     // 15a: from the side as 13a: he lays the cloak round him, both faces seen.
     beat = '15a'; set(mx, 1.2, mz - 2.7, mx, 1.15, mz, lens(32, 48)); subjects = [face('keeper', .16), face('tavi', .14)]; size = portrait ? 'medium' : 'two';
@@ -342,7 +342,7 @@ export function sacrificeShot(run, rig, calm = false) {
     }
     if (t !== shown.t || shown.beat !== beat) { shown.beat = beat; shown.t = t; shown.eye.copy(want.eye); shown.aim.copy(want.aim); }
   }
-  lastSubjects = subjects ? { subjects, size, bodies: blockers, caption: { ...spoken, band: captionAt(t) ? spoken.band : null }, stone: stoneOf(run) } : null;
+  lastSubjects = subjects ? { subjects, size, bodies: blockers, caption: { ...spoken, band: captionAt(t) ? spoken.band : null }, stone: stoneOf(run), insert } : null;
   shot.at.copy(want.eye); shot.to.copy(want.aim); shot.lens = want.lens;
   shot.on = 1;
   shot.free = true;
