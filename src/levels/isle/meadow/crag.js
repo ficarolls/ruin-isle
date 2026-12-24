@@ -152,8 +152,9 @@ export function crag(x, z, rock = true) {
 export const GOAT_PATH = RAMPS.filter((_, i) => i !== 1).flatMap(r => r.points);
 /** Where the path rests: the tops of the three lower stacks, and the bowl's. */
 export const RESTS = STACKS.map(s => ({ x: s.x, z: s.z, y: s.top, name: s.name }));
-/** The fire bowl on the high stack's north rim; what stands on the top in front of it. */
-export const BOWL = { x: HIGH.x - .6, z: HIGH.z - 4.4, y: HIGH.top, r: 1.6 };
+/** The fire bowl on the high top's rim toward the meadow. */
+// On the high top's front rim, toward the meadow: from the path its outline stands against the sky over the lip's edge.
+export const BOWL = { x: HIGH.x + .48 * 4.4, z: HIGH.z + .88 * 4.4, y: HIGH.top, r: 1.6 };
 /** How far the nearest ramp is (for the path's paint). */
 export function rampGap(x, z) {
   if (!nearCrag(x, z)) return Infinity;

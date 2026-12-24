@@ -4,9 +4,18 @@ import * as THREE from 'three';
 import { clamp, fbm, noise, smoothstep } from '../../../../../geometry.js';
 import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, hole, land, onSecretStone, COLLIDERS, PLACES, walk, raycast } from '../../../../../levels/isle/meadow/old.js';
 import { land as rulesLand, surface, trail } from '../../../../../levels/isle/meadow/land.js';
-import { crag, nearCrag, shelves } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, crag, nearCrag, rampAt, rockTop, shelves } from '../../../../../levels/isle/meadow/crag.js';
 /** The crag's own top where it stands (its meshes draw it), else nothing. */
-const cragTop = (x, z) => nearCrag(x, z) ? crag(x, z, false) : null;
+function cragTop(x, z) {
+  if (!nearCrag(x, z)) return null;
+  const c = crag(x, z, false);
+  if (c === null) return null;
+  // Not where the picture has no rock at that height (an overhang, a rest's disc past the edge), not on the way's
+  // paving, not on the bowl's round: a blade there would stand in the air or hide the way.
+  const r = rockTop(x, z);
+  if (c > 3 && (r === null || Math.abs(r - c) > .15 || rampAt(x, z) || Math.hypot(x - BOWL.x, z - BOWL.z) < 4.6)) return null;
+  return c;
+}
 import { NOISE, world } from '../../../../light.js';
 
 /** The drawn height: what the rules stand on, the sea floor under the water. */

@@ -202,7 +202,8 @@ export const SPOTS = {
   shore: { ...PLACES.shore },
   court: { ...PLACES.court, y: FLOOR },
   ledge: { x: LEDGE.x0 + .6, z: (LEDGE.z0 + LEDGE.z1) / 2, y: FLOOR, fx: -1, fz: 0 },
-  top: { x: BOWL.x, z: BOWL.z + 2.6, y: HIGH.top, fx: 0, fz: -1 },
+  // Behind the bowl on the high top, facing it and the meadow beyond.
+  top: { x: BOWL.x - .48 * 2.6, z: BOWL.z - .88 * 2.6, y: HIGH.top, fx: .48, fz: .88 },
   // The rests on the way up the rock: a fall that costs the last heart begins again on the last one passed, not at
   // the foot of the rock.
   ...Object.fromEntries(STACKS.filter(s => s !== HIGH).map(s => [`rest-${s.name}`, { x: s.x, z: s.z, y: s.top, fx: 0, fz: -1 }])),

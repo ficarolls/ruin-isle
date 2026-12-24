@@ -50,10 +50,10 @@ export function makeCragDress(stoneMaterial, toon, shared) {
   // The bowl's ring wall: broken, a few stones missing, the rest of uneven height.
   const ring = [];
   for (let i = 0; i < 18; i++) if (random() > .22) ring.push(i);
-  const edges = deepEdges().filter(() => random() > .3);
+  const edges = deepEdges(1.2, 1.9).filter(() => random() > .28);
   const stones = new THREE.InstancedMesh(roughStone(random), stoneMaterial, ring.length + edges.length);
   ring.forEach((i, k) => {
-    const a = i / 18 * Math.PI * 2, r = 3.7;
+    const a = i / 18 * Math.PI * 2, r = 4.4;
     place(stones, k, BOWL.x + Math.cos(a) * r, BOWL.y + .25, BOWL.z + Math.sin(a) * r, 1.1 + random() * .4, .5 + random() * .9, .55, -a, (random() - .5) * .15);
   });
   edges.forEach((p, k) => place(stones, ring.length + k, p.x, p.y + .15, p.z, .7 + random() * .5, .35 + random() * .45, .45, Math.atan2(p.nx, p.nz), (random() - .5) * .25));
@@ -63,14 +63,13 @@ export function makeCragDress(stoneMaterial, toon, shared) {
   // needles held out to the side, one merged shape for all.
   const bend = new THREE.CatmullRomCurve3([[0, 0, 0], [.25, 1.3, .05], [.15, 2.4, -.1], [.75, 3.3, .1], [1.3, 3.8, .05]].map(p => new THREE.Vector3(...p)));
   const trunk = new THREE.TubeGeometry(bend, 10, .14, 6).toNonIndexed();
-  const clouds = [[1.4, 3.9, .1, 1.5], [.2, 3.1, -.3, 1.1], [.9, 2.6, .5, .9], [1.9, 3.5, -.4, .8]].map(([x, y, z, r]) => {
-    const g = new THREE.IcosahedronGeometry(r, 1).scale(1.25, .38, 1.05).translate(x, y, z).toNonIndexed(), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + Math.sin(p.getX(i) * 3.1 + p.getZ(i) * 2.3) * .06);
-    g.computeVertexNormals();
-    return g;
-  });
-  for (const g of [trunk, ...clouds]) g.deleteAttribute('uv');
-  const pine = mergeGeometries([trunk, ...clouds]);
+  // The crown: pads of needles in clumps held out sideways at a few heights, rounded, as the painting draws them.
+  const clouds = [[1.3, 3.95, .1, 1.05], [2.0, 3.75, -.5, .8], [1.6, 3.6, .7, .75], [.5, 3.45, -.4, .8], [.7, 2.7, .55, .7], [2.3, 3.25, .3, .55]]
+    .map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 2).scale(1.35, .42, 1.15).translate(x, y, z));
+  for (const g of clouds) g.computeVertexNormals();
+  const trunkN = trunk;
+  for (const g of [trunkN, ...clouds]) g.deleteAttribute('uv');
+  const pine = mergeGeometries([trunkN, ...clouds.map(g => g.toNonIndexed())]);
   const shades = new Float32Array(pine.attributes.position.count);
   shades.fill(1, trunk.attributes.position.count);
   pine.setAttribute('aCrown', new THREE.BufferAttribute(shades, 1));
@@ -78,7 +77,8 @@ export function makeCragDress(stoneMaterial, toon, shared) {
   for (const s of RESTS) for (let k = 0; k < (s.name === 'high' ? 2 : 1); k++) {
     const a = random() * Math.PI * 2, r = 3.5 + random() * 2;
     const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, y = crag(x, z);
-    if (y !== null && Math.abs(y - s.y) < .6) spots.push([x, y, z]);
+    // none on the bowl's top: the bowl is what one sees there
+    if (y !== null && Math.abs(y - s.y) < .6 && Math.hypot(x - BOWL.x, z - BOWL.z) > 9) spots.push([x, y, z]);
   }
   const pines = new THREE.InstancedMesh(pine, toon({
     key: 'crag-pine', vertexHead: 'attribute float aCrown;', head: 'varying float vCrown;\n', vertex: 'vCrown = aCrown;',
@@ -142,6 +142,36 @@ void main() {
   mist.frustumCulled = false;
   mist.renderOrder = 4;
   mist.name = 'crag-mist';
-  group.add(stones, pines, bushes, mist);
+  // The way's paving: pale flat stones laid along every ramp but the grotto's, a step's edge every 0.9 m where it climbs,
+  // and the bowl's paved round. One draw, lighter than the rock, so the eye follows the way from the meadow to the bowl.
+  const pave = [], shade = [];
+  const quad = (a, b, c, d, t) => { pave.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < 6; i++) shade.push(t); };
+  for (const r of RAMPS) {
+    if (r.half < 1) continue;
+    for (let i = 1; i < r.points.length; i++) {
+      const [ax, az, ay] = r.points[i - 1], [bx, bz, by] = r.points[i], l = Math.hypot(bx - ax, bz - az) || 1;
+      const nx = -(bz - az) / l * (r.half - .2), nz = (bx - ax) / l * (r.half - .2), steps = Math.max(1, Math.round(l / .9));
+      const climbs = Math.abs(by - ay) / l > .12;
+      for (let k = 0; k < steps; k++) {
+        const t0 = k / steps, t1 = (k + 1) / steps, x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+        const y0 = ay + (by - ay) * t0 + .05, y1 = climbs ? y0 : ay + (by - ay) * t1 + .05, tone = .85 + random() * .3;
+        quad([x0 - nx, y0, z0 - nz], [x1 - nx, y1, z1 - nz], [x1 + nx, y1, z1 + nz], [x0 + nx, y0, z0 + nz], tone);
+        if (climbs) { const yn = ay + (by - ay) * t1 + .05; quad([x1 - nx, y1, z1 - nz], [x1 - nx, yn, z1 - nz], [x1 + nx, yn, z1 + nz], [x1 + nx, y1, z1 + nz], tone * .7); }
+      }
+    }
+  }
+  for (let i = 0; i < 20; i++) {
+    const a0 = i / 20 * Math.PI * 2, a1 = (i + 1) / 20 * Math.PI * 2, y = BOWL.y + .04, R = 4.3;
+    quad([BOWL.x, y, BOWL.z], [BOWL.x, y, BOWL.z], [BOWL.x + Math.cos(a1) * R, y, BOWL.z + Math.sin(a1) * R], [BOWL.x + Math.cos(a0) * R, y, BOWL.z + Math.sin(a0) * R], .9 + random() * .2);
+  }
+  const paving = new THREE.BufferGeometry();
+  paving.setAttribute('position', new THREE.Float32BufferAttribute(pave, 3));
+  paving.setAttribute('aTone', new THREE.Float32BufferAttribute(shade, 1));
+  paving.computeVertexNormals();
+  const way = new THREE.Mesh(paving, toon({ key: 'crag-paving', side: THREE.DoubleSide, vertexHead: 'attribute float aTone;', head: 'varying float vTone;\n', vertex: 'vTone = aTone;',
+    albedo: 'float joint = smoothstep(.06, 0., abs(fract(vAt.x * .7 + vAt.z * .45) - .5) - .44) + smoothstep(.06, 0., abs(fract(vAt.z * .8 - vAt.x * .3) - .5) - .45); diffuseColor.rgb = vec3(.62, .60, .63) * vTone * (1. - .35 * min(1., joint)) * (.9 + .2 * vnoise(vAt.xz * 2.));' }));
+  way.receiveShadow = true;
+  way.name = 'crag-paving';
+  group.add(stones, pines, bushes, mist, way);
   return { group };
 }

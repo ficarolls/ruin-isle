@@ -16,12 +16,18 @@ export const cragOwns = (x, z) => { if (!nearCrag(x, z)) return false; const c =
 
 /** Fine stone grain along the three axes, stretched along the dip of the slabs; paler where a facet edge turns out. */
 const ROCK = /* glsl */`
+// Three tones by the plane's own direction, as a painter lays them: what looks up is light and cool like the sky, the
+// side toward the meadow (whence the player looks) mid, the side away dark; the sun only adds on top in paint().
 vec3 bw = pow(abs(n), vec3(4.)); bw /= dot(bw, vec3(1.));
 float grain = bw.x * rockGrain(DIP * vAt.zy) + bw.y * rockGrain(vAt.xz * .7) + bw.z * rockGrain(DIP * vAt.xy);
 float close = smoothstep(70., 15., length(cameraPosition - vAt));
-diffuseColor.rgb = vec3(.37, .36, .45) * (.9 + (.07 + .13 * close) * (grain - .5) * 2.);
+float toward = dot(normalize(n.xz + 1e-4), vec2(.48, .88)) * length(n.xz);
+vec3 tone = mix(vec3(.17, .165, .24), vec3(.34, .33, .43), smoothstep(-.45, .55, toward));
+tone = mix(tone, vec3(.55, .56, .66), smoothstep(.5, .85, n.y));
+diffuseColor.rgb = tone * (.92 + (.06 + .12 * close) * (grain - .5) * 2.);
+// Long edges a little lighter, clefts and the cave darker (the baked occlusion, harder than the shared one).
 float curve = length(fwidth(n)) / max(length(fwidth(vAt)), 1e-4);
-diffuseColor.rgb *= 1. + .32 * smoothstep(1.2, 5., curve);
+diffuseColor.rgb *= (1. + .3 * smoothstep(1.2, 5., curve)) * mix(.5, 1., smoothstep(.25, .9, vStone.r));
 `;
 const ROCK_HEAD = /* glsl */`
 const mat2 DIP = mat2(.64, -.77, .77, .64);
@@ -32,6 +38,8 @@ ao = 1.;
 vec3 g0 = vec3(.10, .21, .05), g1 = vec3(.18, .31, .07), g2 = vec3(.27, .38, .10);
 diffuseColor.rgb = vStone.r < .25 ? g0 : vStone.r < .75 ? g1 : g2;
 diffuseColor.rgb *= .88 + .24 * vnoise(vAt.xz * 1.3 + vAt.y);
+// The goal of the first hour keeps a muted green in the pale hour: the least grey thing in the picture, not a bright one.
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))), .5 * uAsh.x);
 `;
 
 export function makeCrag(file, phone) {
@@ -40,8 +48,8 @@ export function makeCrag(file, phone) {
   const parts = {};
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const rock = new THREE.Mesh(parts[phone ? 'crag_phone' : 'crag_near'].geometry,
-    toon({ vertexColors: true, key: 'crag-rock', head: ROCK_HEAD, albedo: ROCK }));
-  const grass = new THREE.Mesh(parts.crag_grass.geometry, toon({ vertexColors: true, key: 'crag-grass', albedo: GRASS }));
+    toon({ vertexColors: true, key: 'crag-rock', head: ROCK_HEAD, albedo: ROCK, air: .7 }));
+  const grass = new THREE.Mesh(parts.crag_grass.geometry, toon({ vertexColors: true, key: 'crag-grass', albedo: GRASS, ash: false, air: .7 }));
   // The packed file keeps its positions quantized under each node's own scale and offset: take those along.
   file.scene.updateMatrixWorld(true);
   for (const [mesh, part] of [[rock, parts[phone ? 'crag_phone' : 'crag_near']], [grass, parts.crag_grass]]) {
