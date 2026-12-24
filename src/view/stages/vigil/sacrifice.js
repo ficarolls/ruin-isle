@@ -65,7 +65,9 @@ const KEEPER_ACTS = [
 const TAVI_ACTS = [
   [S.between, 'BraveBetween', {}, 'king'],             // between them, arms wide, his lantern before the King (lane faces)
   [S.lines.find(([, n]) => n === 'look')[0] - 30, 'ListenLook', {}], [S.shard - 10, 'TakeBlade', {}], [S.cloak, 'ListenLook', {}], [S.lines.find(([, n]) => n === 'cant')[0], 'ShakeHead', {}],
-  [S.lines.find(([, n]) => n === 'can')[0] - 32, 'ListenLook', {}], [S.push, null, {}]
+  [S.lines.find(([, n]) => n === 'can')[0] - 32, 'ListenLook', {}],
+  [S.push, 'FallReach', {}, 'keeper'],                  // turned to the eye below, head above his hips, reaching up (lane faces)
+  [S.lights, null, {}]
 ];
 const actOf = (list, t, who, partner, as = null) => {
   let row = null;
@@ -209,11 +211,13 @@ export function sacrificeShot(run, rig, calm = false) {
     const cz = portrait ? (tavi.z + k.z) / 2 - .6 : k.z - 4.6;      // wide: the boy's mark in the middle      // tall: the two of them, the King above
     // Wide: low, behind the King's left foot, so he looms over the frame's left; the boy in the middle faces him, his
     // master beyond on the ground at the right.
-    set(-5.5, .8, king.z - 3, .4, portrait ? 2.6 : 2.1, k.z - 4.6, lens(44, 70));
+    // Low behind the King's right leg, a long lens: his leg huge at the left, the boy between, his master beyond.
+    set(king.x + .65, .7, king.z - 3, .1, 1.0, s.keeper.z - 5.2, lens(19, 40));    // on his mark: he runs into the picture
     beat = '12';
     // (He runs into the picture: he is its subject once he has come.)
     // The boy running across is the shot's action, not something in the way of it.
-    if (t < S.between - 20) through = bodies.tavi;
+    // The King's leg is the shot's frame, not something in the way.
+    through = t < S.between - 20 ? [bodies.tavi, bodies.king] : [bodies.king];
     subjects = t < S.between - 20 ? [face('keeper', .16)] : [face('tavi', .14), face('keeper', .16)]; size = 'wide';
   } else if (t < LOOK + 100) {
     // 13a (kept): profile two-shot from the north at their eyes: his hand on the boy's cheek.
@@ -278,7 +282,7 @@ export function sacrificeShot(run, rig, calm = false) {
     // 20 (kept): the dark temple, only the King's ribs on the edge, alone; then the cloud closes.
     beat = '20'; set(5.5, 1.2, 27, king.x, 3.2, king.z, lens(40, 56));
   }
-  const blockers = Object.values(bodies).filter(b => b !== through);
+  const blockers = Object.values(bodies).filter(b => !(Array.isArray(through) ? through.includes(b) : b === through));
   // Framed for a line a little before it shows, so the eye has eased there when it does.
   const spoken = { band: captionAt(t) || captionAt(t + 14) ? captionBand(aspect) : null, faces: ['keeper', 'tavi', 'king'].map(who => ({ head: heads[who], r: who === 'king' ? .45 : .16 })) };
   if (subjects) {
