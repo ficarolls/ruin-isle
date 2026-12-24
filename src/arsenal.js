@@ -132,6 +132,21 @@ export function shape(run, move, hero, from) {
   return { kind: 'circle', x: hero.x + fx * ahead, z: hero.z + fz * ahead, fx, fz, r: spec.reach };
 }
 
+/** Giants: a common hit on them does not stop the world (design decision 22); only great moments do. The isle's
+ * guardians (the Stone Watcher) are giants too. */
+export const BIG_FOES = new Set(['colossus', 'shadow', 'guardian']);
+
+/**
+ * A great moment against a giant (a block sent back, a stagger, a part broken off, the finish) stops the world for
+ * `ticks` (5 to 8), never twice within `gap` ticks (1.5 s). The place's script calls it. Gives whether it stopped.
+ */
+export function greatMoment(run, ticks = 6, gap = 90) {
+  if (run.story.momentAt != null && run.tick - run.story.momentAt < gap) return false;
+  run.story.momentAt = run.tick;
+  run.freeze = Math.max(run.freeze, Math.max(5, Math.min(8, ticks)));
+  return true;
+}
+
 /**
  * A sword that has lost its fire still cuts, but weaker; only a place with fire has it at all.
  * Tavi's blade burns with the flame power, and for a while after it touched any open flame (`kindle`).

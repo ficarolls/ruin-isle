@@ -436,3 +436,5 @@ body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; 
   #book .spread { width: min(96vw, calc((100dvh - 70px) * 1.778)); }
   #book .leaf .name { font-size: 14px; }
 }
+/* Flick's offer of help: its key stands with his line, whatever else the screen holds (screens.js hint). */
+#hud > #hint[data-want="help"]:not([hidden]) { visibility: visible !important; }

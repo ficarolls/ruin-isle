@@ -424,3 +424,54 @@ test('the shore: the shard trembles, a spark leaps into the lantern, Flick is fo
   step(away, {});
   assert.equal(away.tale.phase, 'isle');
 });
+
+test('a blow on the Watcher\'s guard is told apart: the hit says guarded, its sound is the stone clang; open he takes it whole', async () => {
+  const { SOUNDS } = await import('../src/sound/effects.js');
+  const run = FIGHTS.watcher.setup({ seed: 3 });
+  const e = run.enemies.find(f => f.guard === 'watcher');
+  // Beside him, facing him, his calm still on: a plain cut lands on his guard.
+  Object.assign(run.hero, { x: e.x, z: e.z + 2.2, px: e.x, pz: e.z + 2.2, fx: 0, fz: -1 });
+  let hit = null;
+  for (let t = 0; t < 40 && !hit; t++) hit = step(run, { strike: t === 0 }).find(ev => ev.type === 'hit') ?? null;
+  assert.ok(hit, 'the cut lands');
+  assert.equal(hit.guarded, true);
+  assert.ok(hit.damage > 0 && hit.damage < 3, `on his guard a cut takes ${hit.damage}`);
+  // Open (after his blow): no guard, the whole blow and more.
+  Object.assign(e, { state: 'open', stateTick: 0, stateTicks: 60 });
+  run.hero.touched = [];
+  let open = null;
+  for (let t = 0; t < 60 && !open; t++) open = step(run, { strike: t % 20 === 0 }).find(ev => ev.type === 'hit') ?? null;
+  assert.ok(open && !open.guarded && open.damage > 10, `open he takes ${open?.damage}`);
+  assert.equal(SOUNDS.hit.choose(hit), 'ward');
+  assert.notEqual(SOUNDS.hit.choose(open), 'ward');
+});
+
+test('mashing his guard: the second blow braces him (seams flare, Flick once), and no shove comes within 20 ticks of it', async () => {
+  const { BRACE } = await import('../src/guardian.js');
+  const run = FIGHTS.watcher.setup({ seed: 3 });
+  const e = run.enemies.find(f => f.guard === 'watcher');
+  Object.assign(run.hero, { x: e.x, z: e.z + 2.2, px: e.x, pz: e.z + 2.2, fx: 0, fz: -1 });
+  const seen = [];
+  for (let t = 0; t < 100; t++) {
+    e.state = 'move'; e.calm = run.tick + 10;                       // held still and guarded: only the guard is tested
+    seen.push(...step(run, { strike: t % 14 === 0 }).map(ev => ({ ...ev, t: run.tick })));
+  }
+  const brace = seen.find(ev => ev.type === 'brace'), shove = seen.find(ev => ev.type === 'shrug');
+  assert.ok(brace, 'he braces');
+  assert.ok(seen.some(ev => ev.type === 'say' && ev.line === 'guardAngry'));
+  assert.equal(seen.filter(ev => ev.type === 'say' && ev.line === 'guardAngry').length, 1);
+  assert.ok(shove, 'mashing on, he shoves');
+  assert.ok(shove.t - brace.t >= BRACE, `shove ${shove.t - brace.t} ticks after the brace`);
+});
+
+test('the way back: before the first fire every place one reaches on foot leads back to the court (2 m grid)', async () => {
+  const { wayBack } = await import('../src/lab/reach.js');
+  const { CHASM_STEPS } = await import('../src/levels/isle/meadow/land.js');
+  const result = wayBack({ step: 2 });
+  assert.ok(result.courtFromStart, 'the shore reaches the court');
+  assert.ok(result.reachable > 1000, `${result.reachable} places`);
+  assert.deepEqual(result.trapped, []);
+  // The fallen blocks in the chasm stand, each a jump above the last.
+  for (let i = 1; i < CHASM_STEPS.length; i++) assert.ok(CHASM_STEPS[i].y - CHASM_STEPS[i - 1].y <= 1, 'a jump climbs each');
+  for (const s of CHASM_STEPS) assert.equal(land(s.x, s.z), s.y);
+});

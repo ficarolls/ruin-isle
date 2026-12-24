@@ -180,13 +180,13 @@ def walk(player, x, z, radius=.65):
 
 def touch_run(page, url, extra_context):
     tab = extra_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True).new_page()
-    load(tab, url, step='grass')
+    load(tab, url, level='meadow', step='grass')
     start(tab)
     touch_ring(tab, Player(tab, 'touch'))
 
 
 def chest(page, url, _extra_context):
-    load(page, url, step='puzzle')
+    load(page, url, level='meadow', step='puzzle')
     start(page)
     player = Player(page)
     assert player.game()['step'] == 'puzzle'
@@ -280,7 +280,7 @@ def lab():
         run([sys.executable, 'tools/play.py', 'start', '--no-build', '--url-extra', 'quality=0', '--json'], 120)
         started = True
         look = play('look')
-        assert look['look'].startswith('meadow / grass') and Path(look['picture']).stat().st_size > 0, look
+        assert look['look'].startswith('isle / grass') and Path(look['picture']).stat().st_size > 0, look
         before = play('state', 'hero.y')['state']
         moved = play('do', 'forward 0.5, jump, strike', timeout=120)
         assert moved['message'] == 'Advanced 42 frames (0.70 s).' and 'Jumped' in moved['happened'], moved

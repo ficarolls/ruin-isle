@@ -803,7 +803,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
-  let hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
+  let bite = 0, hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   // wing: the cloak open in a glide, 0 to 1 (the isle). The arms go out, the cloth spans between hands and back.
   // caught: what is left of the dip and kick when the cloak catches the air; look: the head into the turn.
   let wing = 0, caught = 0, lookTurn = 0, neckTurned = false, cloakWas = 0;
@@ -873,6 +873,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
     /** How brightly hair and arms burn now, 0 to 1 each. */
     get glow() { return { hair: hairGlow.value, arms: lavaGlow.value, steel: steelBlade.value > .5 }; },
     /** harm: the weight of the crowd's blow (design decision 17): light staggers, medium throws back, heavy knocks down. */
+    /** A hit on a giant: the hero's own swing bites for `ticks` while the world goes on. */
+    bite(ticks) { bite = Math.max(bite, ticks / 60); },
     hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; hitFrom = hit; },
     cheer() { cheer = 2.2; },
     stopCheer() { cheer = 0; },
@@ -949,7 +951,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         actions[scene.clip].time = (scene.moment ?? 0) * actions[scene.clip].getClip().duration;
       } else if (h.state === 'strike' && keeper && h.move) {
         // The rules own the timing; the blow's clip is bent so that its contact falls on the record's active ticks.
-        const f = h.stateTick - 1 + mix, { clip, at } = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup');
+        const f = h.stateTick - 1 + mix, phase = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup'), clip = phase.clip;
+        // Biting into a giant, his swing holds where it struck while the world goes on, then runs on.
+        const at = bite > 0 && blowClip === clip ? blowAt : phase.at;
         if (blowClip !== clip || state !== 'strike' || at < blowAt - .3) play(clip, clip === 'PlungeLand' ? .03 : .06, 0, true, true);
         blowClip = clip; blowAt = at;
         actions[clip].time = at * actions[clip].getClip().duration;
@@ -1009,7 +1013,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       if (posed) for (let i = 0; i < posedBones.length; i++) posedBones[i].quaternion.copy(saved[i]);
       if (neckTurned) neck.quaternion.copy(neckSaved);
       neckTurned = false;
-      mixer.update(dt);
+      // A bite on a giant holds his own swing a moment; the world goes on.
+      const biting = bite > 0;
+      bite = Math.max(0, bite - real);
+      mixer.update(biting ? 0 : dt);
       // Back to the shape the model was made with: the cloth springs toward it, then turns the bones again.
       for (const [bone, turn, place] of capeRest) { bone.quaternion.copy(turn); bone.position.copy(place); }
       // Something carried in both arms (the meadow's hive: the rules' hero.burden): arms round it, a lean back.

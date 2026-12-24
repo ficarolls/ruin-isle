@@ -6,7 +6,7 @@ import * as arsenal from '../src/arsenal.js';
 import { ALL_CARDS, CARDS, POWER_CARDS, deal, giftsFor } from '../src/cards.js';
 import { addEnemy, touches } from '../src/enemies.js';
 import { blowSpan } from '../src/space.js';
-import { addGuardian, borderOf } from '../src/guardian.js';
+import { BRACE, addGuardian, borderOf } from '../src/guardian.js';
 import { harm } from '../src/harm.js';
 import { offer } from '../src/script.js';
 import { createRun, step } from '../src/sim.js';
@@ -517,6 +517,9 @@ test('a guardian throws off a hero who only mashes: the third guarded blow in a 
   const hearts = run.hero.hearts;
   hit(); hit();
   assert.equal(run.hero.hearts, hearts);
+  // The second blow braced him: the shove waits its warning out (guardian.js BRACE).
+  assert.ok(!hit().some(e => e.type === 'shrug'), 'no shove inside the warning');
+  run.tick += BRACE;
   const events = hit();
   assert.ok(events.some(e => e.type === 'shrug'));
   assert.equal(run.hero.hearts, hearts - 1, 'not even the Ward Stone takes it');
@@ -553,6 +556,7 @@ test('the shrug throws the hero back, keeps his guard, never comes on the blow t
   {
     const { run, hit } = setup(), before = { x: run.hero.x, z: run.hero.z };
     hit(); hit();
+    run.tick += BRACE;
     assert.ok(hit().some(e => e.type === 'shrug'));
     assert.ok(Math.hypot(run.hero.x - before.x, run.hero.z - before.z) > 1, 'thrown back');
     assert.equal(run.hero.immune, 0, 'his guard is as it was');
@@ -563,6 +567,7 @@ test('the shrug throws the hero back, keeps his guard, never comes on the blow t
     g.hp = 1;
     run.hero.hearts = 1;
     hit(); hit();
+    run.tick += BRACE;
     const events = hit(1e6);
     assert.ok(events.some(e => e.type === 'awake'));
     assert.ok(!events.some(e => e.type === 'shrug'), 'the winning blow is not shrugged off');
