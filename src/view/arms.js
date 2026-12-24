@@ -86,7 +86,8 @@ export function taviLook(run) {
     back: { spear: Boolean(powers.spear) && holding !== 'spear', hammer: Boolean(powers.hammer) && holding !== 'hammer' },
     cracks: powers.hammer ? .6 + .4 * Math.min(1, stage / 4) : 0,
     sun: powers.dawn ? .35 + .65 * (run.charge ?? 0) : 0,
-    lantern: LANTERN[stage]
+    // Empty until Flick goes into it (the shore, story.js `found`).
+    lantern: run.tale?.phase === 'shore' ? 0 : LANTERN[stage]
   };
 }
 

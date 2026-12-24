@@ -15,11 +15,11 @@ function hash(text, from = INITIAL) {
 const fingerprint = (run, trail) => hash(JSON.stringify(run), trail).toString(16).padStart(8, '0');
 const number = n => Object.is(n, -0) ? '-0' : String(n);
 
-// Letters in a fixed order: s strike, d dash, j jump, r run, p power, J jump held, P power held.
-// A recording without p, J or P is as it always was.
-function pack({ x = 0, z = 0, strike, dash, jump, run, power, jumpHeld, powerHeld }) {
+// Letters in a fixed order: s strike, d dash, j jump, r run, p power, J jump held, P power held, L led by a scene.
+// A recording without p, J, P or L is as it always was.
+function pack({ x = 0, z = 0, strike, dash, jump, run, power, jumpHeld, powerHeld, led }) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('Recording needs finite movement numbers');
-  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}${power ? 'p' : ''}${jumpHeld ? 'J' : ''}${powerHeld ? 'P' : ''}`;
+  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}${power ? 'p' : ''}${jumpHeld ? 'J' : ''}${powerHeld ? 'P' : ''}${led ? 'L' : ''}`;
 }
 
 const piece = (run, calls, time, trail) => ({ start: copy(run), runs: [], calls, time, trail });
@@ -86,7 +86,7 @@ export function createRecorder(start, { rolling = false, engine = 'node' } = {})
 }
 
 const decimal = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
-const orderPattern = new RegExp(`^(?:([1-9]\\d*)\\*)?(${decimal}),(${decimal}),(s?d?j?r?p?J?P?)$`);
+const orderPattern = new RegExp(`^(?:([1-9]\\d*)\\*)?(${decimal}),(${decimal}),(s?d?j?r?p?J?P?L?)$`);
 const choicePattern = /^#([0-2])$/;
 const validHash = value => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value);
 
@@ -105,7 +105,7 @@ function unpack(orders, calls) {
     left -= count;
     return { count, token: token.replace(/^[1-9]\d*\*/, ''), order: { x: +x, z: +z,
       strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r'), ...(press.includes('p') ? { power: true } : {}),
-      ...(press.includes('J') ? { jumpHeld: true } : {}), ...(press.includes('P') ? { powerHeld: true } : {}) } };
+      ...(press.includes('J') ? { jumpHeld: true } : {}), ...(press.includes('P') ? { powerHeld: true } : {}), ...(press.includes('L') ? { led: true } : {}) } };
   });
   if (left) throw new Error('Recording call count does not match its orders');
   return actions;

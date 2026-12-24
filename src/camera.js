@@ -11,12 +11,13 @@ const HERO = 1.65, EYE = 1.35;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
-  let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0;
+  let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
+  let rest = 0, untouched = 0, keepSpeed = 0, keeping = false;
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
@@ -42,9 +43,10 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
-      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = 0;
+      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = 0;
       risen = false;
       turnAt = null;
+      untouched = keepSpeed = 0; keeping = false; rest = 0;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
       blend.king = blend.guardian = 0;
@@ -56,6 +58,9 @@ export function createCamera() {
       yaw = wrap(yaw - dx);
       pitch = clamp(pitch + dy, -6 * RAD, 62 * RAD);
       hand = 2;
+      // A stage that keeps the hand's view (place.still) holds it until that much plain running has passed.
+      rest = place?.still?.hold ?? 0;
+      untouched = 0; keepSpeed = 0; keeping = false;
     },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
@@ -63,6 +68,30 @@ export function createCamera() {
       const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false, steady = false } = place.frame(run, calm);
       clock += dt;
       hand = Math.max(0, hand - dt);
+      // place.still: the eye never turns by itself. What the hand set (yaw and pitch) stays while he fights or stands;
+      // only plain running wears it off, and then the eye swings slowly behind his run.
+      const still = place.still, pace0 = Math.hypot(h.vx, h.vz);
+      if (still) {
+        untouched += dt;
+        // In a duel (place.keep names the foe) the eye follows him slowly when he leaves the middle 60 % of the picture
+        // and the hand has rested 1.5 s: at most 60° a second, easing in and out, until he is back inside. The hand wins
+        // at once; the pitch is never pulled.
+        const kept = place.keep?.(run);
+        let want = 0;
+        if (kept && untouched >= 1.5 && !(shot.on > 0)) {
+          // Measured from where the follow eye stands (behind him along the yaw), not from a short shot's eye.
+          const half = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect), back = length * Math.cos(pitch);
+          const ex = pivot.x - Math.sin(yaw) * back, ez = pivot.z - Math.cos(yaw) * back;
+          const side = wrap(Math.atan2(kept.x - ex, kept.z - ez) - yaw);
+          if (Math.abs(side) > half * .6) keeping = true;
+          else if (Math.abs(side) < half * .45) keeping = false;
+          if (keeping) want = Math.sign(side) * 60 * RAD;
+        } else keeping = false;
+        keepSpeed = kept && !(shot.on > 0) ? ease(keepSpeed, want, 5, dt) : 0;
+        yaw = wrap(yaw + keepSpeed * dt);
+        if (rest > 0 && h.state === 'move' && pace0 > 1 && !place.fighting?.(run)) rest = Math.max(0, rest - dt);
+        if (rest > 0) hand = Math.max(hand, .01);
+      }
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
       // A high place with a view: the eye stands back, a little higher, with a wider lens.
       vista = ease(vista, far ? 1 : 0, h.cloak > 0 ? 5 : 1.1, dt);
@@ -89,14 +118,14 @@ export function createCamera() {
       if (!hand) {
         // Swings behind your run, most when you run across the picture, not at all when you run at it.
         const pace = Math.hypot(h.vx, h.vz);
-        // A place's narrow way (`steady`): the eye keeps along it and does not swing behind each step.
-        if (pace > 1 && h.state === 'move' && !steady) {
+        // A place's narrow way (`steady`, the isle) or a still fight (`still`, the vigil): the eye does not swing behind each step.
+        if (pace > 1 && h.state === 'move' && !steady && !(still && place.fighting?.(run))) {
           const side = wrap(Math.atan2(h.vx, h.vz) - yaw);
           yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95 + glide * .9) * Math.min(1, pace / 5.5));
         }
         // A stage can name the way to look where its own shapes would close the picture in.
-        if (aim !== null) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
-        if (!aimOnly && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
+        if (aim !== null && !still) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
+        if (!aimOnly && !still && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           // How far to the side he may stand before the eye turns: a tall screen sees less to the sides.
           const sides = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect), edge = Math.min(.30, sides * .55);
@@ -105,14 +134,17 @@ export function createCamera() {
         }
         pitch = ease(pitch, base() + (spread * 13 - foe * 9 + vista * 6 + glide * 7) * RAD, .9 + glide * 2, dt);
       }
-      // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one.
+      // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one; a stage may
+      // open the lens and draw the eye back a little at the full run (place.sprint); never with reduced motion.
+      fast = ease(fast, place.sprint && !calm && h.state === 'move' && !h.air ? h.haste : 0, 3, dt);
       const resting = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
-      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7) - rush * .5;
+      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
-      const climb = back < length * Math.cos(pitch) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
-      if (back < length * .75 && !hand && wide && !steady) {
+      // place.still: only a real wall lifts it (more than .3 m short), never the free room's own margin, so a low hand stays low.
+      const climb = back < length * Math.cos(pitch) - (still ? .3 : 0) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
+      if (back < length * .75 && !hand && wide && !steady && !still) {
         // Still tight: swing to the side where there is more room.
         const left = place.room(pivot.x, pivot.z, -Math.sin(yaw + .5), -Math.cos(yaw + .5), length + .4, run);
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);
@@ -139,7 +171,7 @@ export function createCamera() {
       look.copy(pivot);
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
-      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7;
+      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7 + fast * (place.sprint?.lens ?? 0);
       if (place.follow) {
         heroAt.set(x, y, z);
         place.followTarget?.(run, heroAt, target);

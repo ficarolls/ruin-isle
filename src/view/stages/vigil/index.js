@@ -2,8 +2,10 @@
 // bowls of fire, a round square, the temple on its mountain in the eye of a storm, a bitten moon, four pillars of light.
 // Sizes come from levels/vigil/land.js; the stone from public/vigil.glb and the guardians from public/guardian.glb.
 import * as THREE from 'three';
+
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 import { createRun, step } from '../../../sim.js';
-import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
 import { makeShaft } from '../../effects.js';
 import { makeFires } from './fire.js';
@@ -19,6 +21,8 @@ import { makeTavi } from './tavi.js';
 import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
+// Pictures the stage loads beside its models (the guardians' baked maps).
+export const pictures = ['guardian-normal.jpg', 'guardian-occlusion.jpg'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
 // The crowd is drawn by view/horde.js: these are the most of each that ever stand on the square at once.
 export const foes = { husk: 24, soldier: 2, colossus: 1, shadow: 1 };
@@ -107,7 +111,7 @@ if (wetness > .01) {
   shine += vec3(.32, .36, .55) * exp(-ml * ml * 900. - md.y * md.y * 40.);
   outgoingLight += shine * wetness * (.4 + .6 * pow(1. - max(dot(n, -toP), 0.), 2.));
 }`;
-const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight, uFires;\n`, after: LAMP };
+const LIT = { head: `uniform vec4 uLamps[${LAMPS}]; uniform vec2 uBridge; uniform float uDoorLight, uFires, uStairWave;\n`, after: LAMP };
 // The square's lanterns stand every sixth stone of its parapet (64 round): each lays a warm pool on the wet stone round
 // it, the rim bright and the middle, where the fight is, quiet.
 const POOLS = /* glsl */`
@@ -156,19 +160,43 @@ export async function build(kit, { vigil: file, guardian: statueFile, hero: tavi
   const scene = { dark: 0, ribs: 0 };
   const tavi = await makeTavi(kit, { hero: taviFile, cloak: cloakFile }, (x, z) => land.walk(x, z) <= .6 ? land.height(x, z) : null, breathe);
   file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
-  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 }, uFires: { value: 1 } };
+  const lamps = { uLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uBridge: { value: new THREE.Vector2(1e4, 1e4) }, uDoorLight: { value: 1 }, uFires: { value: 1 }, uStairWave: { value: 1e3 } };
   const cracks = Array.from({ length: 4 }, () => new THREE.Vector4());
   const fightCracks = makeFightCracks(cracks), crackKing = { value: 0 };
   // Carvings that glow: lantern windows, coals, the temple's windows. They always burn here.
   const carve = { value: 1 };
   // Walls and the sides of steps are the pale cut stone of the temple; only what faces up is the calm dark floor.
   const WALLS = 'diffuseColor.rgb *= mix(1.55, 1., smoothstep(.55, .9, n.y));';
-  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
-  const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, uniforms: lamps });
-  const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, uniforms: lamps });
+  // Old cut stone at a mason's scale: big blocks of lighter and darker stone, worn paler where an edge turns.
+  const MASONRY = 'diffuseColor.rgb *= .86 + .26 * vnoise(floor(vAt.xz * .55 + vAt.y * .35) * 1.7 + 3.1) + .08 * vnoise(vAt.xz * 1.9 + vAt.y);';
+  // What glows is fire, not paint. Coals (facing up): a dark crust broken by bright cracks that breathe. Windows and
+  // lantern panes (facing out): bright low in the opening, darker up under the lintel, a little flicker.
+  const EMBERS = `if (vStone.b > .5) {
+  if (n.y > .55) {
+    vec2 q = vAt.xz * 4.2 + vec2(uTime * .15, -uTime * .1);
+    float crack = (1. - smoothstep(.02, .18, abs(vnoise(q) - .5))) + smoothstep(.6, .95, vnoise(q * 2.3 + 7.));
+    glow *= .28 + 1.1 * crack * (.8 + .2 * sin(uTime * 3. + vAt.x * 2.));
+  } else glow *= mix(1.15, .55, fract(vAt.y * .32 + .15)) * (.92 + .08 * vnoise(vec2(uTime * 2.1, vAt.x)));
+}`;
+  // The way up: the stair's lanterns (in the court's stone) light one after another from its foot to the door.
+  const STAIR_WAVE = `if (vStone.b > .5) {
+  if (abs(abs(vAt.x) - ${(STAIR.half + .35).toFixed(2)}) < .6 && vAt.z < ${(STAIR.from + 1).toFixed(1)} && vAt.z > ${(STAIR.to - 1).toFixed(1)}) {
+    // They burn low while the King waits; each flares as the wave reaches it and stays lit, then all sink before the next.
+    if (uStairWave < 100.) {
+      float sw = uStairWave - (${STAIR.from.toFixed(1)} - vAt.z) / 16.;
+      float lit = smoothstep(0., .12, sw) * (1. - smoothstep(4., 5.6, uStairWave));
+      glow *= .22 + 1.3 * lit + 2.4 * exp(-sw * sw * 30.) * step(0., sw);
+    }
+  }
+}`;
+  const floor = stone({ tint: FLOOR_TINT, moss: 0, carve, key: 'vigil-floor', ...FLOOR, albedo: WALLS + STAIR_WAVE, uniforms: { ...lamps, uCracks: { value: cracks }, uCrackKing: crackKing } });
+  const rock = stone({ tint: NIGHT, moss: 0, carve, key: 'vigil-stone', ...LIT, albedo: MASONRY + EMBERS, uniforms: lamps });
+  const temple = stone({ tint: TEMPLE_TINT, moss: 0, carve, key: 'vigil-temple', head: LIT.head, after: LAMP + TEMPLE, albedo: MASONRY + EMBERS, uniforms: lamps });
   // The rock under everything: darker than the cut stone, its tops catching the moon, its feet lost in the clouds.
   const cliff = stone({ tint: 0x6c7196, moss: 0, key: 'vigil-rock', ...LIT, uniforms: lamps,
-    albedo: `diffuseColor.rgb *= mix(.55, 1.2, smoothstep(.4, .9, n.y)) * (.8 + .35 * vnoise(vec2(vAt.y * 1.6, vAt.x * .06 + vAt.z * .06)));
+    // Rock breaks in planes: the facets of its own triangles take the moon, not a smooth blob's gradient.
+    albedo: `n = normalize(mix(n, normalize(cross(dFdx(vAt), dFdy(vAt))), .7));
+diffuseColor.rgb *= mix(.55, 1.2, smoothstep(.4, .9, n.y)) * (.8 + .35 * vnoise(vec2(vAt.y * 1.6, vAt.x * .06 + vAt.z * .06)));
 diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUDS + 18).toFixed(1)}, vAt.y));` });
 
   // Still stone: one draw for each material.
@@ -222,19 +250,38 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // The guardians: one kneeling shape, near ones full and far ones light, each a slot in two instanced draws.
   const nodes = {};
   statueFile.scene.traverse(o => { nodes[o.name] = o; });
-  const kneel = { near: kitGeometry(nodes.statue_near), far: kitGeometry(nodes.statue_far) };
+  // A phone draws the lighter near shape; both wear the same baked maps, so the form is the same.
+  const kneel = { near: kitGeometry(kit.phone && nodes.statue_near_phone ? nodes.statue_near_phone : nodes.statue_near), far: kitGeometry(nodes.statue_far) };
   const bowlLocal = nodes.bowl.position.clone();
   const statues = [...STATUES, GUARDIAN];
   const guardianIndex = statues.length - 1;
-  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, albedo: STATUE, uniforms: lamps });
+  // The sculpture's maps: the form in the normal map, the deep folds in the occlusion map (stored as its base colour).
+  // They ship as two pictures beside guardian.glb (tools/vigil.py sculpt), loaded with the place.
+  const maps = nodes.statue_near.geometry.attributes.uv ? await Promise.all(['normal', 'occlusion'].map(kind => new THREE.TextureLoader().loadAsync(`./${pictures[kind === 'normal' ? 0 : 1]}`).catch(() => null))) : [null, null];
+  for (const map of maps) if (map) { map.colorSpace = THREE.NoColorSpace; map.flipY = false; }
+  // The map is baked in Blender's tangent space; without tangents three.js builds its own from screen derivatives, whose
+  // green runs the other way (as GLTFLoader does for such maps).
+  // The occlusion is read at the normal map's UV, which exists only with a normal map.
+  const sculpted = { normalMap: maps[0], normalScale: new THREE.Vector2(1, -1) }, occlusion = maps[0] && maps[1];
+  // The baked normal gives the carving, the mesh's own smooth normal the light: the toon light's hard bands would
+  // otherwise break into ragged patches where the moon falls full on the cloak.
+  const SCULPT = (occlusion ? 'ao *= .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r;' : '') +
+    (sculpted.normalMap ? 'n = normalize(mix(normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz), n, .45));' : '');
+  const statueStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-statue', ...LIT, head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : ''),
+    albedo: STATUE + SCULPT, uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
+  if (sculpted.normalMap) {
+    statueStone.normalMap = sculpted.normalMap;
+    statueStone.normalScale.copy(sculpted.normalScale);
+  }
   const guardianSkin = uniforms => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue', side: THREE.DoubleSide,
     head: LIT.head + guardianLight.head, vertexHead: guardianLight.vertexHead, vertex: guardianLight.vertex, after: LAMP + guardianLight.after,
     albedo: STATUE + guardianLight.albedo, uniforms: { ...lamps, ...uniforms } });
   const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
   // Only the near ones cast shadows: the far ones stand beyond the shadow's reach anyway.
   near.castShadow = true;
+  // They take no shadows: the shadow map is too coarse for their folds, its self-shadow edges tore the moonlit cloaks.
   for (const mesh of [near, far]) {
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = false;
     mesh.count = 0;
     group.add(mesh);
   }
@@ -255,6 +302,9 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const bowlMatrix = (i, show) => new THREE.Matrix4().compose(bowlAt[i].clone().add(new THREE.Vector3(0, -.15 * sizes[i], 0)), new THREE.Quaternion(), new THREE.Vector3().setScalar(show ? 2.6 * sizes[i] : 0));
   const guardianBowl = bowlMatrix(guardianIndex, true);
   statues.forEach((_, i) => bowls.setMatrixAt(i, bowlMatrix(i, true)));
+  // An instanced mesh keeps the sphere it was culled by: after every move of a bowl it is measured again, or the
+  // bowls of the square vanish from its own eye.
+  bowls.computeBoundingSphere();
   group.add(bowls, fallenBowl);
   await breathe();
 
@@ -283,9 +333,29 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   });
   // The door: a deep warm glow behind its frames, the one light the whole way looks up to.
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.width + .2, DOOR.tall).translate(0, DOOR.tall / 2, 0), new THREE.ShaderMaterial({
-    uniforms: { uTime: kit.shared.uTime, uDoor: lamps.uDoorLight },
+    uniforms: { uTime: kit.shared.uTime, uDoor: { value: 1 }, uWatch: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 vUv; uniform float uTime, uDoor; void main() { float k = (1. - vUv.y * .35) * smoothstep(0., .15, vUv.x) * smoothstep(1., .85, vUv.x) * (.93 + .07 * sin(uTime * 2.1)); gl_FragColor = vec4(vec3(.025, .019, .028) + vec3(2.6, 1.35, .45) * k * uDoor, 1.); }'
+    // While he waits in the dark door, the King is only two burning eyes and the glow of his ribs (uWatch): the goal of
+    // the climb, seen from the stair. The plane is 5.2 x 8.4 m: the eyes stand 6.1 m up, .3 m apart, the ribs below.
+    fragmentShader: `varying vec2 vUv; uniform float uTime, uDoor, uWatch;
+void main() {
+  vec2 e = min(vUv, 1. - vUv); float frame = smoothstep(.0, .09, min(e.x * 1.6, e.y));
+  float deep = 1. - smoothstep(.0, .55, length((vUv - vec2(.5, .18)) * vec2(1.7, 1.)));
+  float k = (.35 + .65 * (1. - vUv.y * .5)) * frame * (.55 + .65 * deep) * (.93 + .07 * sin(uTime * 2.1));
+  vec3 c = vec3(.025, .019, .028) + vec3(2.6, 1.35, .45) * k * uDoor + vec3(1.2, .9, .5) * deep * deep * frame * .6 * uDoor;
+  if (uWatch > 0.) {
+    vec2 m = (vUv - vec2(.5, 0.)) * vec2(5.2, 8.4);                       // metres from the door's foot, in its middle
+    float blink = smoothstep(.0, .06, abs(fract(uTime * .23) - .5) - .02);  // a slow lid now and then
+    vec2 l = vec2(abs(m.x) - .3, m.y - 6.1); l = vec2(l.x * .94 + l.y * .34 * sign(m.x), l.y * .94 - l.x * .34 * sign(m.x));
+    float eye = exp(-(l.x * l.x / .012 + l.y * l.y / (.0016 * blink + 1e-5)));
+    float halo = exp(-dot(l, l) / .09) * .35;
+    float ribs = 0.;
+    for (int i = 0; i < 4; i++) { float y = 4.95 - float(i) * .3 + .45 * m.x * m.x; ribs += exp(-pow((m.y - y) / .045, 2.)) * smoothstep(.75, .1, abs(m.x)) * step(.08, abs(m.x)); }
+    float breath = .7 + .3 * sin(uTime * 1.7);
+    c += uWatch * (vec3(3.2, 1.1, .3) * eye + vec3(1.6, .45, .12) * halo + vec3(1.5, .42, .1) * ribs * breath * .8);
+  }
+  gl_FragColor = vec4(c, 1.);
+}`
   }));
   portal.position.set(DOOR.x, DOOR.y, DOOR.z - 3.95);  // just before the dark backing of the doorway (tools/vigil.py: face - 2.4)
   // Its blaze spills out over the frames: a soft halo turned to the eye.
@@ -322,17 +392,40 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   // Which guardians are near enough for the full shape, and whether the one that wakes still kneels.
   let laid = '', woke = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
-  function placeStatues(at, up, all = false) {
+  /** The guardian that stands between the eye and the Keeper, if any: it steps out of the picture (the eye may go out over
+   * the square's parapet, src/view/stages/vigil/camera.js room). */
+  function between(at, hero) {
+    if (!hero) return -1;
+    const hx = hero.x - at.x, hz = hero.z - at.z, d = Math.hypot(hx, hz) || 1;
+    return statues.findIndex((g, i) => {
+      if (i === guardianIndex) return false;
+      const gx = g.x - at.x, gz = g.z - at.z, along = (gx * hx + gz * hz) / d;
+      return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 2.8 * (g.size ?? 1);
+    });
+  }
+  let hidden = -1;
+  function placeStatues(at, up, all = false, hero = null) {
+    const hide = all ? -1 : between(at, hero);
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
-    if (up === woke && at.distanceToSquared(laidAt) < 1 && all === allNear) return;
+    if (up === woke && at.distanceToSquared(laidAt) < 1 && all === allNear && hide === hidden) return;
     laidAt.copy(at);
     allNear = all;
     // In the sacrifice every guardian behind them shows its full shape: the far copies read as crumpled from close by.
     // The sacrifice's eye stands south of the stub and looks north: the guardians further out on the bridge are behind it
     // and stay the cheap copies.
-    const split = layStatues(statues, at, up, guardianIndex), every = [...split.near, ...split.far];
-    const close = all ? every.filter(i => statues[i].z < at.z + 4) : split.near, distant = all ? every.filter(i => statues[i].z >= at.z + 4) : split.far;
-    const key = close.join() + (up ? '+' : '-') + (all ? '!' : '');
+    // A computer draws the full sculpture out to the square's far rim; a phone keeps the light shape beyond 26 m.
+    const split = layStatues(statues, at, up, guardianIndex, kit.phone ? 26 : 48), every = [...split.near, ...split.far];
+    const keep = i => i !== hide;
+    const close = (all ? every.filter(i => statues[i].z < at.z + 4) : split.near).filter(keep), distant = (all ? every.filter(i => statues[i].z >= at.z + 4) : split.far).filter(keep);
+    const key = close.join() + (up ? '+' : '-') + (all ? '!' : '') + hide;
+    if (hide !== hidden) {
+      // Its bowl and fire go with it, and come back when the eye has passed.
+      if (hidden >= 0) { bowls.setMatrixAt(hidden, bowlMatrix(hidden, !(up && hidden === guardianIndex))); fires.values[hidden] = fires.values[glowAt + hidden] = 1; }
+      if (hide >= 0) { bowls.setMatrixAt(hide, ZERO); fires.values[hide] = fires.values[glowAt + hide] = 0; }
+      hidden = hide;
+      bowls.instanceMatrix.needsUpdate = true;
+      bowls.computeBoundingSphere();
+    }
     if (key === laid) return;
     laid = key;
     woke = up;
@@ -345,6 +438,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     far.computeBoundingSphere();
     bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up));
     bowls.instanceMatrix.needsUpdate = true;
+    bowls.computeBoundingSphere();
     fallenBowl.visible = up && !spilled;
     fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up ? 0 : 1;
     fires.changed();
@@ -363,7 +457,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   return {
     name: 'vigil', group, mood, camera, views,
     // The sacrifice has its own eye; the duels' shots hold everywhere else.
-    shot: (run, rig, hero, real, calm) => sacrificeShot(run, rig, calm) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
+    // A scripted scene of the page (the opening, src/main.js) owns the eye while it plays (rig.shot.scripted).
+    shot: (run, rig, hero, real, calm) => rig.shot.scripted || sacrificeShot(run, rig, calm) || vigilShot(run, rig, hero, real, calm), reach: 26, sea: CLOUDS, floor: land.height,
     // The fights write here where the stone cracks before a blow from the ground: (x, z, radius, glow 0-1).
     cracks,
     // The four pillars as shown (0-1), for the lab and the tests.
@@ -397,7 +492,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       lastRun = run;
       tavi.update(run, frame, sacrificePose(run, frame.mix ?? 1));
       eye.copy(frame.camera.position);
-      placeStatues(eye, awake(run), run.stepName === 'fall');
+      placeStatues(eye, awake(run), run.stepName === 'fall', run.hero);
       fightCracks.update(run);
       crackKing.value = run.stepName === 'king' || run.stepName === 'fall' ? 1 : 0;
       bridge.update(run, frame.mix ?? 1);
@@ -462,7 +557,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         set(beaconAt + i, shown.pillars[i]);
       }
       flare = Math.max(0, flare - dt / 1.6);
-      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, 1 + flare * 2);
+      for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex) && i !== hidden) set(glowAt + i, 1 + flare * 2);
       if (moved) fires.changed();
       storm.update(frame, frame.calm, frame.camera, run.stepName === 'colossus', run.stepName === 'fall');
       // The nearest fires light the stone round the hero: distances once, then an insertion sort by hand (no garbage).
@@ -480,8 +575,13 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
       }
       // While the Keeper climbs to him the door is dark and the bowls gutter; then his fire closes the stair.
       const waiting = run.stepName === 'king' && run.story.wakeAt === null, arena = run.stepName === 'king' && run.story.arena;
+      // The way up: while the King waits and the Keeper is not on the stair, its lanterns light from the foot to the door
+      // with Tavi's call (2.5 s into the step), and again every 6 s.
+      const below = run.hero.z > STAIR.from - 1, since = (run.stepTick - 150) / 60;
+      lamps.uStairWave.value = waiting && below && since >= 0 ? since % 6 : 1e3;
       if (waiting) {
-        lamps.uDoorLight.value = .06;
+        // The door stands dark, but a red-gold light falls from it down the court toward the Keeper, breathing with him.
+        lamps.uDoorLight.value = .34 + .06 * Math.sin(frame.time * 1.7);
         halo.uniforms.uPower.value = .05;
         for (let i = 0; i < bowlAt.length; i++) if (!(woke && i === guardianIndex)) set(glowAt + i, .3 + .18 * Math.sin(frame.time * (3.1 + i * .37) + i));
         if (moved) fires.changed();
@@ -512,6 +612,10 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         if (moved) fires.changed();     // the first dark frame only: after it every fire already stands at 0
         if (king) kit.shared.uFire.value.set(king.x, land.height(king.x, king.z) + 3.4, king.z, scene.ribs);
       }
+      // The door's own face: dark while he waits in it (only his eyes and ribs burn), else as bright as its light.
+      portal.material.uniforms.uDoor.value = waiting ? .025 : lamps.uDoorLight.value;
+      const watch = portal.material.uniforms.uWatch;
+      watch.value = waiting && !scene.dark ? 1 : Math.max(0, watch.value - frame.dt * 2.5);
     }
   };
 }

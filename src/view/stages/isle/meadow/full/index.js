@@ -128,13 +128,8 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       secrets.event(e, run);
       life.event(e, run);
       folk.event(e);
-      // The shore (story.md scene 1): the broken sword trembles, then a spark leaps from it into the lantern.
-      if (e.type === 'shard') {
-        const h = run.hero, hx = h.x + h.fx * .35 - h.fz * .25, hz = h.z + h.fz * .35 + h.fx * .25;
-        if (e.state === 'trembles') kit.effects.puff(hx, h.y + 1.3, hz, 4);
-        else { kit.effects.puff(hx, h.y + 1.3, hz, 8); kit.effects.kindle(h.x - h.fz * .2, h.y + .85, h.z + h.fx * .2, 14); }
-        return;
-      }
+      // The shore (story.md scene 1): the spark's flight is drawn on Tavi himself (view/spark.js), no smoke here.
+      if (e.type === 'shard') return;
       if (e.type !== 'swing') return;
       e.cut = surfaceAt(e.x, e.z) === 'grass' && grassAt(e.x + (e.fx ?? 0), e.z + (e.fz ?? 0)) > .4;
       kit.effects.leaves(grass.cut(e.x, e.z, e.fx ?? 0, e.fz ?? 0, (e.reach ?? 2) + .1, e.half ?? 1, grassAt), e.fx ?? 0, e.fz ?? 0);

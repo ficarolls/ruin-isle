@@ -247,17 +247,24 @@ export const RECIPES = {
     yield;
     s.hush(230, 96, 1.5, .04, .42, .61, .08);
   }),
-  lastBlow: effect(1.13, function* (_, s) {
-    s.thud(0, 68, .65, .77);
+  // The King's last blow: a low, heavy blow, no ring of its own (the sword's breaking follows it).
+  lastBlow: low(1.2, function* (_, s) {
+    s.thud(0, 52, .78, 1.05);
     yield;
-    s.crack(0, .33);
-    yield* s.ring(212, .025, .23, 1.08);
-  }, 16000),
-  broken: effect(1.82, function* (_, s) {
-    s.crack(0, .51);
-    yield* s.ring(693, .003, .22, 1.8, [1, 1.91, 3.31, 6.17, 9.24]);
-    s.hush(3300, 410, .82, .022, .35, 1.32, .024);
-  }, 16000),
+    s.hush(620, 80, .6, 0, .46, 1.0, .008, 'lowpass');
+    yield;
+    s.crack(0, .18);
+  }),
+  // The sword breaks and the night is lost: a deep blow, the ring of steel that breaks and dies away (low, near
+  // harmonic, long; no thin bright partials: the "tin can" the author heard, 23 December 2026), then a held breath.
+  broken: effect(3.4, function* (_, s) {
+    s.thud(0, 44, .7, 1.3);
+    yield;
+    s.hush(520, 70, .55, 0, .38, 1.1, .01, 'lowpass');
+    yield;
+    yield* s.ring(262, .05, .14, 3.1, [1, 2.01, 2.99, 4.03]);
+    s.hush(240, 55, .5, .5, .14, 2.8, .9, 'lowpass');
+  }, 12000),
   dark: low(.9, function* (_, s) {
     s.thud(0, 64, .30, .87);
     yield;
@@ -442,7 +449,9 @@ Object.assign(RECIPES, {
     yield* s.chime([2, 4, 6], 0, .03, .08, 1.2);
     s.thud(0, 90, .3, .5);
   }, 24000),
-  dawnReady: chime([4, 6], .09, .7)
+  dawnReady: chime([4, 6], .09, .7),
+  // A press of the Dawn before it is full: a dull, dry knock, short.
+  dawnDry: low(.22, function* (_, s) { s.thud(0, 120, .18, .2); yield; s.hush(900, 300, .8, 0, .06, .12, .004); })
 });
 
 // Tavi's fight on the isle (src/blows.js, src/guardian.js). The two glints differ by ear as much as by eye: white is
@@ -682,6 +691,8 @@ export const SOUNDS = {
   brace: fixed('guardianShift', 2),
   // The shore: the broken sword trembles (the cloak's rustle stands in), the spark leaps into the lantern (the fire's breath).
   shard: sound(e => e.state === 'leap' ? 'fireBreath' : 'nibWave', 2),
+  // A socket of the four fires comes to the isle's screen: a soft sound of ash (the fire's going out, kept low).
+  socket: fixed('fireOut', 1, 'menu'),
   // The film of the first fire: its music from the score (sceneOf); its beats (`film`) sound below, `scene` is quiet.
   // Its beats: a breath at the leap, the flame, the sun and the span; the column taking with a low drum and a bell;
   // the wave's rush of wind.
@@ -697,6 +708,9 @@ export const SOUNDS = {
   memory: null, // A memory begins and ends with its own scene and words (the terrace); the music's side takes it.
   bowl: sound(e => e.state === 'words' ? noSound : e.state === 'lit' ? 'guardianWake' : 'guardianShift', 3),
   pushed: null, // A lift's push against a wall is felt in the picture.
+  lifeOut: null, // The guardian's catch that follows has its own sounds.
+  unveil: null, // The hammer's film hands the screen back: the row of fires speaks with its own break.
+  spare: null, // The King lets go while the row of fires shows a loss: the loss has its own sound.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.
   crumble: { ...fixed('crumble'), hold: .3 },
@@ -715,8 +729,9 @@ export const SOUNDS = {
   retry: null, // A retry clears old sounds.
   rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
   // The vigil's duels: the King catches the hammer; the guardian is finished on its knee and falls as stone.
-  catch: sound(() => ['slam', 'shadowRoar'], 3), // The vigil's finish of its colossus (with its enemyType) booms; Tavi's and the Keeper's finishing blow rings.
-  finish: sound(e => e.enemyType === 'colossus' ? ['hammerBoom', 'thunder0'] : 'finishBlow', 3), felled: sound(() => ['slam', 'stone'], 3),
+  // The hammer's film (the vigil): the swing, the claw closing round its head, the stone bursting in his hand.
+  catch: sound(() => ['hammerSwing'], 3), grip: sound(() => ['slam'], 3), burst: sound(() => ['hammerBoom', 'crumble', 'shadowRoar'], 3), finish: sound(e => e.tavi ? 'finishBlow' : ['hammerBoom', 'thunder0'], 3), felled: sound(() => ['slam', 'stone'], 3),
+  // Tavi's finishing blow on the isle rings (blows.js marks it `tavi`); every finish of the vigil booms.
   still: null,
   doom: null, // The last blow's glint speaks.
   kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
@@ -745,7 +760,7 @@ export const SOUNDS = {
   guardianPart: sound(e => e.begun ? noSound : 'guardianShift', 3), awake: fixed('guardianWake', 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
   // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.
-  power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), lost: fixed('fireOut', 3),
+  power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), dawnDry: fixed('dawnDry', 1, 'menu'), lost: fixed('fireOut', 3),
   dropped: null, // A blow cut short by a lost power: the King's grab speaks for it.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.

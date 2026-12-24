@@ -1,8 +1,9 @@
-// The isle's meadow plays the one shore scene of the game (src/view/stages/meadow/shore.js, shared with the prologue's
-// stage): only what differs comes from here, the isle's own first hour as its light.
-import { makeLook, makeShore as shore } from '../../../meadow/shore.js';
+// The shore after the night in the isle's meadow: the prologue's own scene (view/stages/meadow/shore.js), one scene
+// for both, in the isle's ground, its temple and its first hour (the stuck dawn the player then walks in).
+import { height } from './land.js';
+import { PLACES } from '../../../../../levels/isle/meadow/land.js';
 import { HOURS } from '../../mood.js';
+import { makeLook, makeShore as shoreOf } from '../../../meadow/shore.js';
 
-export { SHORE_LONG } from '../../../meadow/shore.js';
-
-export const makeShore = (kit, file) => shore(kit, file, makeLook(), { mood: HOURS[0] });
+export { SHORE_LONG, makeLook } from '../../../meadow/shore.js';
+export const makeShore = (kit, file, look = makeLook()) => shoreOf(kit, file, look, { height, temple: PLACES.temple, mood: HOURS[0] });

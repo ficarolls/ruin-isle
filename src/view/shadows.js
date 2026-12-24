@@ -13,6 +13,25 @@ const triangles = mesh => (mesh.geometry.index?.count ?? mesh.geometry.attribute
 const wanted = o => o.isMesh && !o.isInstancedMesh && o.castShadow && !o.userData.shadowTwin && !o.userData.isShadowTwin &&
   triangles(o) >= MOST && !(Array.isArray(o.material) ? o.material : [o.material]).some(m => m.alphaTest > 0 || m.alphaMap);
 
+/**
+ * A value per vertex that tells apart what must not be welded: every custom attribute of the model (glTF names them
+ * with a leading `_`, as the Watcher's `_piece`, which his depth material reads) and those a mesh names in
+ * `userData.shadowSeams`. Null when there are none.
+ */
+function seams(geometry, named = []) {
+  const names = [...new Set([...Object.keys(geometry.attributes).filter(name => name.startsWith('_')), ...named])]
+    .filter(name => geometry.attributes[name]);
+  if (!names.length) return null;
+  const count = geometry.attributes.position.count, keys = new Float64Array(count), seen = new Map();
+  for (let v = 0; v < count; v++) {
+    let name = '';
+    for (const attribute of names.map(n => geometry.attributes[n])) for (let k = 0; k < attribute.itemSize; k++) name += `${attribute.getComponent(v, k)},`;
+    if (!seen.has(name)) seen.set(name, seen.size);
+    keys[v] = seen.get(name);
+  }
+  return keys;
+}
+
 /** `sun`: the shadow-casting light; `depth`: the depth material the view gives every caster. */
 export function makeShadowTwins(sun, depth) {
   sun.shadow.camera.layers.enable(0);
@@ -94,10 +113,11 @@ export function makeShadowTwins(sun, depth) {
         }
         const indices = o.geometry.index ? Uint32Array.from(o.geometry.index.array.subarray(0, o.geometry.index.count))
           : Uint32Array.from({ length: position.count }, (_, i) => i);
-        const id = next++;
+        const keys = seams(o.geometry, o.userData.shadowSeams), id = next++;
         o.userData.shadowTwin = 'asked';
         waiting.set(id, o);
-        worker.postMessage({ id, positions, indices, share: SHARE, error: ERROR }, [positions.buffer, indices.buffer]);
+        worker.postMessage({ id, positions, indices, share: SHARE, error: ERROR, keys },
+          [positions.buffer, indices.buffer, ...(keys ? [keys.buffer] : [])]);
       });
     },
     /** Lab: every twin, with the triangles of its body and its own. */

@@ -235,3 +235,16 @@ test('a lost graphics context reloads into the checkpoint', () => {
   assert.deepEqual(shore.send('loaded'), [{ type: 'start', level: 'isle', from: 'shore' }, { type: 'scene', name: 'shore' }]);
   assert.equal(shore.flow.state, 'shore');
 });
+
+test('a skip in the dark water after the prologue leaves the shore out and ends in the menu', () => {
+  const game = drive(make());
+  game.send('boot'); game.send('loaded');
+  game.send('won', { level: 'vigil' });
+  assert.equal(game.flow.after, 'shore');
+  assert.deepEqual(game.send('skip'), [{ type: 'resume', level: null }]);
+  assert.equal(game.flow.state, 'water');
+  game.send('water-long');
+  const effects = game.send('loaded');
+  assert.ok(!effects.some(e => e.type === 'scene'));
+  assert.equal(game.flow.state, 'menu');
+});

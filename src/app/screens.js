@@ -1,5 +1,5 @@
 import { inPrologue } from './flow.js';
-import { dawnReady } from '../arsenal.js';
+import { arsenalOn, dawnReady, has } from '../arsenal.js';
 import { isIsle } from '../levels/index.js';
 import { BOWL } from '../levels/isle/meadow/land.js';
 
@@ -106,7 +106,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     inert(ui.hud, !playing || ending);
     inert(ui.world, !playing && state !== 'shore');
     if (!playing) hidden(ui.label, true);
-    const skip = state === 'prologue' || state === 'shore' || ending && state === 'playing';
+    const skip = state === 'prologue' || state === 'shore' || state === 'water' && flow.after === 'shore' || ending && state === 'playing';
     hidden(ui.skip, !skip);
     inert(ui.skip, !skip);
     text(ui['skip-text'], state === 'prologue' ? 'Skip intro' : 'Skip');
@@ -194,15 +194,33 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     void ui.caption.offsetWidth;
     ui.caption.classList.add('said');
   }
-  // The Keeper's power: its thumb (touch) or key cap (keys, pads) shows only while the Dawn is full. Called each frame.
-  function power(run) {
-    // While Flick offers help, the same key takes it: on touch its thumb shows for that too.
-    // A film of a place or a memory: held, the same button skips it. Keys and pads read it in the hint's words; on touch
-    // the thumb itself must be there to hold.
-    const skippable = device === 'touch' && (!!run?.film || run?.part === 'terrace');
-    const ready = Boolean(run) && (dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable);
-    hidden(ui.power, !ready);
-    inert(ui.power, !ready);
+  // The power thumb or key cap, called each frame. On the isle (isle-meadow): it shows while the Dawn is full, while
+  // Flick offers help (the same key takes it), at the cold bowl, and on touch to hold a film or memory skipped. In the
+  // vigil (the prologue): on touch the Dawn's sign is always there while he owns it, dim until full, its ring filling;
+  // with keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt shows only when `prompt` says.
+  function power(run, prompt = false) {
+    if (run && isIsle(run.level)) {
+      const skippable = device === 'touch' && (!!run.film || run.part === 'terrace');
+      const ready = dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable;
+      hidden(ui.power, !ready);
+      inert(ui.power, !ready);
+      // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.
+      for (const name of ['taken', 'empty', 'prompt']) ui.power.classList.remove(name);
+      if (ui.power.style.getPropertyValue('--dawn-left')) ui.power.style.removeProperty('--dawn-left');
+      return;
+    }
+    const touch = document.body.dataset.device === 'touch', keeper = Boolean(run) && arsenalOn(run), owned = keeper && has(run, 'dawn');
+    const ready = owned && dawnReady(run), shown = touch ? keeper : ready && prompt;
+    hidden(ui.power, !shown);
+    inert(ui.power, !(touch ? owned : shown));
+    if (touch && keeper) {
+      // A Dawn the King took stays as a dark, cracked sign; the once-prompt makes the full thumb pulse.
+      ui.power.classList.toggle('taken', !owned);
+      ui.power.classList.toggle('empty', !ready);
+      ui.power.classList.toggle('prompt', ready && prompt);
+      const left = String(1 - Math.round(Math.min(1, run.story.charge ?? 0) * 100) / 100);
+      if (ui.power.style.getPropertyValue('--dawn-left') !== left) ui.power.style.setProperty('--dawn-left', left);
+    }
   }
 
   function fill(value) {

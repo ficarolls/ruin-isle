@@ -1,4 +1,5 @@
 import { seeded } from './cards.js';
+import { gaitOf } from './arsenal.js';
 import { dropHeart } from './script.js';
 import { clamp } from './geometry.js';
 import { groundOf } from './levels/ground.js';
@@ -253,7 +254,7 @@ function hasEscape(run, marks, reaction = 34, roll = false, bodies = []) {
     const point = position(hero), angle = i * Math.PI / 8;
     let clear = true;
     for (let tick = 0; tick < ticks; tick++) {
-      const speed = tuning.hero.speed / 60 * Math.min((tick + .5) / tuning.hero.ramp, 1);
+      const gait = gaitOf(run), speed = gait.speed / 60 * Math.min((tick + .5) / gait.ramp, 1);
       ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
       // No way out over the void: in the vigil the broken bridge is a hole for every blow (the meadow keeps its old rule).
       if (bodies.length && inside(point) || (bodies.length || run.level === 'vigil') && ground.hole(point.x, point.z, run)) { clear = false; break; }
@@ -286,7 +287,7 @@ export function crowdEscape(run, marks, reaction = 34) {
     let clear = true;
     for (let tick = 0; tick <= last && clear; tick++) {
       if (tick) {
-        const speed = tuning.hero.speed / 60 * Math.min((tick - .5) / tuning.hero.ramp, 1);
+        const gait = gaitOf(run), speed = gait.speed / 60 * Math.min((tick - .5) / gait.ramp, 1);
         ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
         if (ground.hole(point.x, point.z, run) || inside(point)) clear = false;
       }

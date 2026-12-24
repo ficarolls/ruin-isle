@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { shared, toon } from '../view/light.js';
 import { GLOW_DARK, pieceDepth } from '../view/glows.js';
+import { BRONZE, GLOW_FLAME, GLOW_INSIDE, GLOW_PANE, auraMaterial } from '../view/flick.js';
 
 /** The models of the cast, their height in metres in the game, and the clip each one rests in. */
 export const CAST = {
@@ -31,68 +32,7 @@ float lilac = smoothstep(.04, .14, diffuseColor.b - diffuseColor.g);
 glow += vEyes * lilac * vec3(.55, .3, 1.) * .5;
 `
 };
-// Flick is fire, unlit by the sun: white-gold at his heart (`_heat` 1), deep orange at his ends, a slow swirl along his
-// bands, tips (`_flame`) that lick upward; his face's own pieces (`_heat` -1) keep the light of the world.
-// uCool (Sad) cools his edges toward blue.
-const GLOW_FLAME = {
-  head: 'varying float vFlame; varying float vHeat; uniform float uCool;\n',
-  vertexHead: 'attribute float _flame; attribute float _heat;\n',
-  vertex: `vFlame = _flame; vHeat = _heat;
-transformed += vec3(sin(uTime * 9. + position.y * 40.) * .012, abs(sin(uTime * 6. + position.x * 50.)) * .03 + .01, cos(uTime * 7. + position.y * 31.) * .012) * _flame;
-`,
-  after: `
-if (vHeat >= 0.) {
-  float h = vHeat, band = .5 + .5 * sin(vAt.y * 26. - uTime * 2.2 + dot(diffuseColor.rgb, vec3(6.)));
-  vec3 deep = vec3(1., .32, .04), gold = vec3(1., .72, .22), core = vec3(1., .96, .78);
-  vec3 c = mix(deep, gold, smoothstep(.0, .45, h));
-  c = mix(c, core, smoothstep(.5, .95, h));
-  c *= (1.25 + .9 * h) * (.82 + .18 * band) * (.85 + .3 * dot(diffuseColor.rgb, vec3(.3, .59, .11)));
-  c *= 1. - .3 * uCool;                                    // Sad: dimmer, still amber
-  c = mix(c, vec3(.35, .6, 1.4) * 1.1, uCool * (1. - smoothstep(.04, .2, h)));   // only the very rim cools
-  outgoingLight = c;
-} else {
-  outgoingLight = outgoingLight * .6 + diffuseColor.rgb * .55;
-}
-`
-};
-// His aura: the body a little larger, added on top: bright at the rim, gone where it faces us, licking upward; and
-// three sparks (`_spark`) that rise from him, fade and start again.
-function auraMaterial(uniforms) {
-  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff });
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uTime: shared.uTime, uCool: uniforms.uCool });
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-attribute float _flame; attribute float _spark; uniform float uTime; varying float vRim; varying float vSpark; varying float vUp;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-float life = fract(uTime * .45 + _spark);
-vSpark = _spark > 0. ? 1. - life : -1.;
-if (_spark > 0.) transformed += vec3(sin(_spark * 40. + uTime) * .05 * life, life * .55, cos(_spark * 30.) * .05 * life);
-transformed += vec3(0., abs(sin(uTime * 5. + position.x * 40.)) * .03 * _flame, 0.);
-vUp = position.y;`)
-      .replace('#include <project_vertex>', `#include <project_vertex>
-vec3 wn = normalize(normalMatrix * objectNormal);
-vRim = 1. - abs(dot(wn, normalize(-mvPosition.xyz)));`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uCool; varying float vRim; varying float vSpark; varying float vUp;')
-      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
-float flick = .8 + .2 * sin(uTime * 11. + vUp * 30.);
-vec3 hot = mix(vec3(1., .45, .08), vec3(.4, .6, 1.2), uCool * .5) * (1. - .45 * uCool);
-vec4 diffuseColor = vSpark >= 0. ? vec4(vec3(1., .8, .4) * 2.2 * vSpark, 1.) : vec4(hot * pow(vRim, 2.2) * 1.4 * flick, 1.);`);
-  };
-  material.customProgramCacheKey = () => 'flick-aura';
-  return material;
-}
-// The lantern's pane is lit from inside while Flick is home.
-// The lantern's inside, warmed by him while he is home (the game's one fire light is the hero's to move).
-const GLOW_INSIDE = { albedo: 'glow += diffuseColor.rgb * vec3(5., 3.2, 1.4) * (.8 + .2 * sin(uTime * 2.4));\n' };
-const GLOW_PANE = { albedo: 'glow += vec3(1.6, 1., .4) * (1. + .45 * sin(uTime * 2.4) + .08 * sin(uTime * 13.));\n' };
-// Bronze: a little sheen where the sun glances off it and a warm rim; the game's toon light has no shine of its own.
-const BRONZE = { after: `
-vec3 half_ = normalize(uSun + v);
-outgoingLight += diffuseColor.rgb * vec3(1.5, 1.2, .8) * pow(max(dot(n, half_), 0.), 18.) * 1.4 * getShadowMask();
-outgoingLight += vec3(.5, .3, .12) * pow(1. - max(dot(n, v), 0.), 3.) * .35;
-` };
+// Flick's fire and aura, the lantern's pane, inside and bronze: the game's own (view/flick.js).
 // The Tusker's eyes: the only violet of his texture (tools/tusker.py keeps it so), glowing; no marks needed.
 const GLOW_VIOLET = { albedo: `
 float violet = smoothstep(.1, .22, diffuseColor.b - diffuseColor.g) * smoothstep(.0, .06, diffuseColor.r - diffuseColor.g);

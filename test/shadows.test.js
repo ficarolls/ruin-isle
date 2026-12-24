@@ -16,3 +16,20 @@ test('a shadow body keeps a quarter of the triangles, names only vertices that e
   // Every vertex it uses lies on the sphere: the shadow is the body's own outline.
   for (const i of list) assert.ok(Math.abs(Math.hypot(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]) - 1) < 1e-5);
 });
+
+test('a shadow body never joins two vertices that differ in a seam key (the Watcher\'s _piece)', async () => {
+  // A sphere whose top half is place 0 and bottom half place 4, split along the equator: the halves share positions
+  // there but not keys.
+  const sphere = new THREE.SphereGeometry(1, 48, 32).toNonIndexed(), position = sphere.attributes.position;
+  const keys = new Float64Array(position.count), indices = new Uint32Array(position.count);
+  for (let t = 0; t < position.count; t += 3) {
+    const up = (position.getY(t) + position.getY(t + 1) + position.getY(t + 2)) / 3 > 0;
+    for (let k = 0; k < 3; k++) { keys[t + k] = up ? 0 : 4; indices[t + k] = t + k; }
+  }
+  const { indices: list } = await lighter(new Float32Array(position.array), indices, .25, .01, keys);
+  assert.ok(list.length > 0 && list.length < indices.length * .4, `${indices.length / 3} -> ${list.length / 3}`);
+  for (let t = 0; t < list.length; t += 3) {
+    assert.equal(keys[list[t]], keys[list[t + 1]]);
+    assert.equal(keys[list[t]], keys[list[t + 2]]);
+  }
+});
