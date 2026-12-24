@@ -4,6 +4,8 @@
 
 import { over } from '../../../levels/isle/make.js';
 
+const NEAR = [[.5, 0], [-.5, 0], [0, .5], [0, -.5]];
+
 /** The eye of a level, with the part pictures that may give a vista: `vista(run) -> { aim } | null`. */
 export function eyeFor(level, views = []) {
   const rocks = level.colliders.filter(c => c.box && c.name !== 'closed' && !c.name?.startsWith('platform-') && c.high !== undefined);
@@ -14,6 +16,8 @@ export function eyeFor(level, views = []) {
   function inside(x, y, z, t, run) {
     const ground = level.land(x, z);
     if (ground !== null && y < ground + .3) return true;
+    // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it.
+    for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
     for (const b of level.closed) if (x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 && z < b.z1) return true;
     for (const r of rocks) {
       // An open gate is no wall to the eye either.
