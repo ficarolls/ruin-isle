@@ -92,6 +92,11 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
    keeps them readable over fire and over the night. It stands clear of the hint, the Dawn, the boss bar and the thumbs. */
 #caption { --voice: #fff4dc; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; width: max-content; max-width: min(720px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 5px; padding: 18px 56px 20px; text-align: center; color: #fff4dc; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 420ms ease-in, visibility 0s 420ms;
   background: radial-gradient(closest-side, #0a0912c0, #0a091294 38%, #0a091247 72%, #0a091200); text-shadow: 0 1px 2px #0a0912, 0 0 16px #0a0912d9; }
+/* The first launch's one line while the opening waits for a press (main.js begin): the caption's place and letters, breathing. */
+#begin { position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; margin: 0; padding: 18px 56px 20px; font: 500 clamp(23px, 2vw, 34px)/1.28 Alegreya, system-ui, sans-serif; color: #fff4dc; letter-spacing: .02em; white-space: nowrap; pointer-events: auto; cursor: pointer; background: radial-gradient(closest-side, #0a0912c0, #0a091266 60%, #0a091200); text-shadow: 0 1px 12px #000c; animation: begin 2600ms ease-in-out infinite; }
+@keyframes begin { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
+[data-device="touch"] #begin { bottom: calc(var(--bottom) + 176px); font-size: 22px; }
+body.waiting #skip, body.waiting #hint { visibility: hidden; }
 #caption.on { opacity: 1; visibility: visible; transition: opacity 260ms ease-out, visibility 0s; }
 #caption-who { display: flex; align-items: center; gap: 11px; font: 700 15px/1 Almendra, serif; letter-spacing: .2em; text-transform: uppercase; color: var(--voice); }
 #caption-who::before, #caption-who::after { content: ""; width: 26px; height: 1.5px; background: linear-gradient(to right, #0000, var(--voice)); }

@@ -80,7 +80,7 @@ packed; caps and cores point at a corner painted flat and light. Normal (`normal
 (`occlusion_size`) maps are baked in Cycles from the high mesh, the light one hidden from every ray; then each piece is
 carried by its bone into the rest pose and bound. The budget (`triangles`) is met by shrinking the decimation target.
 Rebuild (absolute folders):
-G=C:/Users/ficac/.t3/worktrees/ruin-isle/game-vigil-duels-fd4e51afe527e4eb/.local/guardian
+G=<absolute path of the folder with the guardian sources>
 S=C:/projects/my/ruin-isle/.local/concepts/keeper/guardian/colossus/tripo/colossus-standing.glb
 blender -b --factory-startup --python-exit-code 1 -P tools/guardian_pieces.py -- raw $S $G tools/guardian_pieces.colossus.json
 blender -b --factory-startup --python-exit-code 1 -P tools/guardian_pieces.py -- colossus $S $G/guardian-raw.glb $G/guardian-colossus.glb tools/guardian_pieces.colossus.json
