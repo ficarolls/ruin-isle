@@ -143,5 +143,13 @@ export function makeKingFace(body, bones, material) {
     dispose() { head.remove(mesh); geometry.dispose(); eyesMaterial.dispose(); }
   };
   (globalThis.__faces ??= { source: null, live: {} }).live.king = king;
+  // His hands, for the Keeper who holds them (src/view/acting.js HoldKing).
+  (globalThis.__actors ??= {}).king = {
+    name: 'king',
+    point(part) {
+      const b = { handL: bones.LeftHand, handR: bones.RightHand, head, chest: bones.Spine2 }[part];
+      return b ? b.getWorldPosition(new THREE.Vector3()) : null;
+    }
+  };
   return king;
 }

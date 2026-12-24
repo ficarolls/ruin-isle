@@ -36,18 +36,18 @@ const KEEPER_ACTS = [
   [S.rise, 'StandUp', {}],
   [S.hands, 'HandsChest', {}],                           // his palms come to the boy's chest, and stay
   [S.push, 'Push', {}],
-  [S.stand, 'HoldKing', {}]
+  [S.stand, 'HoldKing', {}, 'king']
 ];
 const TAVI_ACTS = [
   [480, 'ListenLook', {}], [S.shard - 10, 'TakeBlade', {}], [S.cloak, 'ListenLook', {}], [1200, 'ShakeHead', {}],
   [1330, 'ListenLook', {}], [S.push, null, {}]
 ];
-const actOf = (list, t, who, partner) => {
+const actOf = (list, t, who, partner, as = null) => {
   let row = null;
   for (const r of list) if (t >= r[0]) row = r;
   if (!row || !row[1]) return null;
   const act = (acts[who] ??= {});
-  act.name = row[1]; act.t = (t - row[0]) / 60; act.partner = partner; act.hands = row[2];
+  act.name = row[1]; act.t = (t - row[0]) / 60; act.partner = row[3] ?? partner; act.hands = row[2];
   return act;
 };
 const acts = {};
