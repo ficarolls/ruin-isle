@@ -547,6 +547,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   const view = {
     renderer, scene, resize,
     get stage() { return stage; },
+    /** The hero's bones by full name: what a cloak on him lies on (src/view/cloth.js). */
+    get heroBones() { return hero?.bones ?? null; },
     fetch(name) { return fetchStage(name).then(() => undefined); },
     load(name, progress = () => {}) {
       const next = pending.then(() => load(name, progress));

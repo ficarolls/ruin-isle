@@ -61,6 +61,17 @@ export function makeDrape(geometry, rest, top, low) {
   let ready = false, clock = 0;
   const seg = new THREE.Vector3(), rel = new THREE.Vector3(), q = new THREE.Vector3();
 
+  // The cloth's own lengths: the cloak's true size at rest. On a smaller wearer it has slack, and folds.
+  let measured = false;
+  function measure() {
+    aim(rest);
+    for (let e = 0; e < lengths.length; e++) {
+      const a = pairs[2 * e] * 3, b = pairs[2 * e + 1] * 3;
+      lengths[e] = Math.hypot(goal[a] - goal[b], goal[a + 1] - goal[b + 1], goal[a + 2] - goal[b + 2]);
+    }
+    measured = true;
+  }
+
   /** Where each grid node should be: the weighted middle of the cloth's targets round it. */
   function aim(target) {
     goal.fill(0);
@@ -129,13 +140,10 @@ export function makeDrape(geometry, rest, top, low) {
      */
     step(target, capsules = [], dt = STEP, wind = null) {
       if (clothSwitch.off) { at.set(target); geometry.attributes.position.needsUpdate = true; geometry.computeVertexNormals(); return; }
+      if (!measured) measure();
       aim(target);
       if (!ready) {
         p.set(goal); prev.set(goal); ready = true;
-        for (let e = 0; e < lengths.length; e++) {
-          const a = pairs[2 * e] * 3, b = pairs[2 * e + 1] * 3;
-          lengths[e] = Math.hypot(goal[a] - goal[b], goal[a + 1] - goal[b + 1], goal[a + 2] - goal[b + 2]);
-        }
         for (let i = 0; i < 50; i++) substep(capsules, null, STEP);
       } else {
         const n = Math.max(1, Math.min(3, Math.round(dt / STEP)));

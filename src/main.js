@@ -449,7 +449,7 @@ function startShore() {
   view.setMood(shore.mood);                                // first light; the day comes back with the player
   scene = { kind: 'shore', t: 0, long: shore.long, order: null, said: false, frame: t => {
     const calm = motion.matches;
-    scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm);
+    scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm, view.heroBones);
     // The water clears slowly; reduced motion keeps the beats and drops the movement.
     screens.shoreFade(shore.shows(t, calm));
     // As the dark temple shows above the cliff.
@@ -465,7 +465,7 @@ function startShore() {
   scene.frame(0);
 }
 function finishShore() {
-  view.stage.shore.frame(view.stage.shore.long, clock.now() / 1000, run, rig, true);
+  view.stage.shore.frame(view.stage.shore.long, clock.now() / 1000, run, rig, true, view.heroBones);
   screens.shoreFade(1);
   scene = null;
 }
@@ -908,7 +908,7 @@ export function advance(ms, draw = true) {
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.
-    if (run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true); else if (!rig.shot.on) titleShot();
+    if (run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true, view.heroBones); else if (!rig.shot.on) titleShot();
     if (!calm) {
       if (run.hero.z <= 90) titleShot();
       rig.shot.at.x += Math.sin(now * .00011) * .7;
