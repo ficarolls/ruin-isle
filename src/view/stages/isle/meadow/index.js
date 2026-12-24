@@ -5,7 +5,7 @@ import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
 import { rampAt } from '../../../../levels/isle/meadow/crag.js';
 import { FILM, SHORE } from '../../../../levels/isle/meadow/script.js';
 import { filmToRig } from './film.js';
-import { filmYaw, sparkCalm, sparkTime, sparkToRig } from './spark.js';
+import { filmYaw, sparkCalm, sparkEye, sparkTime, sparkToRig } from './spark.js';
 
 export const meadowView = {
   name: 'meadow',
@@ -26,7 +26,7 @@ export const meadowView = {
     if (story?.bowl === 'words' || story?.bowl === 'film') return { yaw: Math.atan2(-.79, -.61), clip: 'Idle', moment: ((run.tick + mix) / 180) % 1, weapon: 'spear' };
     // The shore: he looks at the trembling shard; the spark burns his finger as it leaps (a flinch), then he stands.
     // The first meeting with Flick (spark.js): the film's time goes to the hero view, which draws the spark on his body.
-    const spark = sparkTime(run, mix), film = spark === null ? {} : { spark: { t: spark, calm: sparkCalm() }, yaw: filmYaw(run, spark) };
+    const spark = sparkTime(run, mix), film = spark === null ? {} : { spark: { t: spark, calm: sparkCalm(), eye: sparkEye() }, yaw: filmYaw(run, spark) };
     // The shard lifted before his face (the shore's own lift, Cheer held low) until the spark dives for the lantern.
     if (story?.shard === 'trembles' && story.shardTick < SHORE.arc) return { clip: 'Cheer', moment: .3 * Math.min(1, (story.shardTick + mix) / 30), ...film };
     if (story?.shard === 'trembles') return { clip: 'Idle', moment: ((run.tick + mix) / 90) % 1, ...film };

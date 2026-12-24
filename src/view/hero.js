@@ -389,7 +389,8 @@ function gripIn(bones, hand) {
 function doorOf(t) {
   if (t === null) return 0;
   const e = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
-  return t < SPARK.flare + .12 ? e((t - SPARK.see - .1) / .25) : 1 - e((t - SPARK.flare - .12) / .28);
+  // Open long enough after the flare to see him sit down in it, then shut.
+  return t < SPARK.flare + .5 ? e((t - SPARK.see - .1) / .25) : 1 - e((t - SPARK.flare - .5) / .3);
 }
 /** The shard lifted before his face from the tremble until the spark dives (the hand turns the blade up and out). */
 function filmLift(scene) {
@@ -764,14 +765,18 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       fl.visible = true;
       fl.position.copy(flickAir.worldToLocal(v1.copy(sparkHang)));
       fl.position.y += Math.sin(t * 5.2) * .012 * (calm ? 0 : 1);
-      fl.scale.setScalar(open * .19 / SIZES.flick / group.getWorldScale(v1).x);
+      fl.scale.setScalar(open * .25 / SIZES.flick / group.getWorldScale(v1).x);
       fl.rotation.set(0, 0, 0);
-      fl.lookAt(t < SPARK.see ? sparkHead : sparkTo);
+      // He looks at Tavi, his face turned half to the eye so the player sees it; then at the lantern.
+      const seen = scene.spark.eye;
+      if (t >= SPARK.see) fl.lookAt(sparkTo);
+      else if (seen) fl.lookAt(v1.copy(sparkHead).lerp(v2.set(seen.x, seen.y, seen.z), .55));
+      else fl.lookAt(sparkHead);
       const k = (t - SPARK.open - .3) / .5;
       if (k > 0 && k < 1 && !calm) fl.rotateZ(Math.sin(k * Math.PI) * .38);
     } else if (fl?.parent === flickAir) kit.reseat();
     // He looks down at the swelling break, then at Flick beside him, then down after the spark into the lantern.
-    const down = t < SPARK.depart ? .3 : t < SPARK.see ? -.06 : t < SPARK.flare + .4 ? .5 : .2;
+    const down = t < SPARK.depart ? .18 : t < SPARK.see ? -.1 : t < SPARK.flare + .6 ? .5 : .2;
     const side = t < SPARK.depart ? -.15 : t < SPARK.see ? -.7 : -.35;
     gazeDown = ease(gazeDown, down, calm ? 60 : 8, real);
     gazeSide = ease(gazeSide, side, calm ? 60 : 8, real);
@@ -1214,7 +1219,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         const filmT = scene?.spark ? scene.spark.t : null;
         kit.update(look, kitCall, kitHalo, wing > .3, filmT !== null && filmT >= SPARK.flare ? Math.exp(-(filmT - SPARK.flare) * 2.6) : 0, {
           dt: real, home: look.lantern > 0 || filmT !== null && flickOpen(filmT) > 0, door: doorOf(filmT),
-          speaking: talk.speaking, mood: talk.mood, posed: filmT !== null && filmT < SPARK.flare ? 'Idle' : null });
+          speaking: talk.speaking, mood: talk.mood, posed: filmT !== null && filmT < SPARK.flare ? 'Idle' : null, near: filmT !== null && flickOpen(filmT) > 0 ? 1 : 0 });
         armCracks.value = look.cracks;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
         const sheathed = wing > .3;

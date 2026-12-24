@@ -89,7 +89,7 @@ void main() {
         uniforms.uTrail.value = 0;
         uniforms.uShow.value = 1 - k * k;
         uniforms.uTime.value = time;
-        uniforms.uSize.value = 1 + 1.8 * Math.sin(Math.min(1, k * 3) * Math.PI / 2) * (1 - k * .6);
+        uniforms.uSize.value = 1 + .9 * Math.sin(Math.min(1, k * 3) * Math.PI / 2) * (1 - k * .6);
         for (const point of points) parent.worldToLocal(point.copy(to));
         return;
       }

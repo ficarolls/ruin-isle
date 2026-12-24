@@ -23,16 +23,33 @@ export function sparkTime(run, mix = 0) {
   return null;
 }
 /**
- * Which way he faces in the film (picture only, the rules keep his own): across the low sun with the sun on his right,
- * the break's side, so it lights that side of his face and Flick beside it, and the eye in front never has it behind.
+ * Which way he faces in the film (picture only, the rules keep his own), chosen once as it begins: of eight ways, the
+ * one whose eye in front of him is free and sees open sea or sky behind him and Flick (low ground far behind), with the
+ * sun beside him rather than at the eye's back.
  */
-export function filmFacing() {
-  // His right (-fz, fx) toward the sun: Flick hangs on that side, lit, against the sea under it.
-  return { x: SUN.z, z: -SUN.x };
+let facing = null, facingFor = null;
+export function filmFacing(h, story = null) {
+  if (facing && (!story || story === facingFor)) return facing;
+  const y = h.y ?? 0;
+  let best = { x: SUN.z, z: -SUN.x }, score = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, f = { x: Math.sin(a), z: Math.cos(a) };
+    const ex = h.x + f.x * 2.2, ez = h.z + f.z * 2.2;
+    if (!clear(ex, y + 1.42, ez, h.x, y + 1.3, h.z)) continue;
+    // Behind him as the eye looks (along -f), 10 to 30 m out: the lower, the more sky and sea.
+    let open = 0;
+    for (const d of [10, 18, 30]) open -= Math.max(0, height(h.x - f.x * d, h.z - f.z * d) - y);
+    const across = 1 - Math.abs(f.x * SUN.x + f.z * SUN.z);              // the sun beside him
+    const value = open * 2 + across + (-f.z * SUN.x + f.x * SUN.z > 0 ? .3 : 0);
+    if (value > score) { score = value; best = f; }
+  }
+  facing = best;
+  facingFor = story;
+  return best;
 }
 /** His body's yaw in the film: from his own to the film's in the eye's .4 s, and back as the eye goes back. */
 export function filmYaw(run, t) {
-  const h = run.hero, f = filmFacing(), own = Math.atan2(h.fx, h.fz), film = Math.atan2(f.x, f.z);
+  const h = run.hero, f = filmFacing(h, run.story), own = Math.atan2(h.fx, h.fz), film = Math.atan2(f.x, f.z);
   const long = (SHORE.leap + SHORE.hold) / 60, k = ease(Math.min(1, t / IN, Math.max(0, (long - t) / OUT)));
   let d = film - own;
   d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -40,6 +57,8 @@ export function filmYaw(run, t) {
 }
 /** Whether the last picture asked for reduced motion: the spark's path then has no wobble and no trail. */
 export const sparkCalm = () => calmNow;
+/** Where the film's eye stands (null without one): Flick turns his face between Tavi and it, so the player sees it. */
+export const sparkEye = () => chosen ? { x: chosen.x, y: chosen.y, z: chosen.z } : null;
 
 const eye = new THREE.Vector3(), aim = new THREE.Vector3();
 /** Whether the eye at (x, y, z) sees the point (ax, ay, az) over the ground, and stands in clear air itself. */
@@ -55,13 +74,13 @@ function clear(x, y, z, ax, ay, az) {
 /** The best free eye round the hero for the film, or null: chosen once when the film begins and kept to its end. */
 function pick(h, tall) {
   // From the belt up, his head near the upper third, Flick in the air on his right: a little to that side.
-  const y = h.y ?? 0, ay = y + 1.3, back = tall ? 2.75 : 2.15, f = filmFacing(h), out = tall ? .3 : .18;
+  const y = h.y ?? 0, ay = y + 1.3, back = tall ? 2.75 : 2.15, f = facing ?? filmFacing(h), out = tall ? .3 : .18;
   // From his front (as the film turns him), then further round, the nearest free side first.
   for (const side of SIDES) {
     const a = side * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
     // His right is (-fz, fx) in the rules' frame: turning toward it from his front.
     const dx = f.x * c - f.z * s, dz = f.z * c + f.x * s;
-    const x = h.x + dx * back - f.z * out, z = h.z + dz * back + f.x * out, ey = y + 1.42;
+    const x = h.x + dx * back - f.z * out, z = h.z + dz * back + f.x * out, ey = y + 1.32;
     if (clear(x, ey, z, h.x, ay, h.z)) return { x, y: ey, z, ax: h.x - f.z * out, ay, az: h.z + f.x * out };
   }
   return null;
@@ -95,12 +114,20 @@ export function sparkToRig(run, rig, calm) {
   if (!chosen) return;                                         // no free side: the camera stays, the light plays
   const long = (SHORE.leap + SHORE.hold) / 60, lens = rig.camera.aspect < 1 ? 50 : 36;
   const k = calm ? 1 : ease(Math.min(1, t / IN, Math.max(0, (long - t) / OUT)));
-  const to = around(chosen.x, chosen.y, chosen.z, h.x, cy, h.z);
+  // The dive: the eye sinks with the spark to his hip and stays on the lantern until he sits in it and speaks.
+  const f = facing ?? filmFacing(h), y = h.y ?? 0, rx = -f.z, rz = f.x;
+  const hip = { x: h.x + f.x * 1.3 + rx * .45, y: y + .85, z: h.z + f.z * 1.3 + rz * .45 };
+  const dive = !clear(hip.x, hip.y, hip.z, h.x + rx * .3, y + .68, h.z + rz * .3) ? 0
+    : calm ? (t >= SHORE.arc / 60 ? 1 : 0) : ease(Math.min(1, Math.max(0, (t - SHORE.arc / 60) / ((SHORE.leap - SHORE.arc) / 60))));
+  const to = around(chosen.x + (hip.x - chosen.x) * dive, chosen.y + (hip.y - chosen.y) * dive, chosen.z + (hip.z - chosen.z) * dive, h.x, cy, h.z);
   let d = to.yaw - from.yaw;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   const yaw = from.yaw + d * k, far = from.far + (to.far - from.far) * k, up = from.up + (to.up - from.up) * k;
   eye.set(h.x + Math.sin(yaw) * far, cy + up, h.z + Math.cos(yaw) * far);
-  aim.set(chosen.ax, chosen.ay, chosen.az).sub(from.aim).multiplyScalar(k).add(from.aim);
+  // Tall, the caption sits low over the picture: the lantern stands higher in the frame, above it.
+  const low = rig.camera.aspect < 1 ? .5 : .68;
+  aim.set(chosen.ax + (h.x + rx * .3 - chosen.ax) * dive, chosen.ay + (y + low - chosen.ay) * dive, chosen.az + (h.z + rz * .3 - chosen.az) * dive)
+    .sub(from.aim).multiplyScalar(k).add(from.aim);
   s.at.copy(eye);
   s.to.copy(aim);
   s.lens = from.lens + (lens - from.lens) * k;

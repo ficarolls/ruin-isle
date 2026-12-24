@@ -143,6 +143,9 @@ export function makeKit({ group, bones, hand, fade, height, files = {} }) {
   // isle-cast's lantern with Flick in it (view/flick.js) where the isle loads its files; the stand-in elsewhere.
   const made = files.lantern && files.flick ? makeLantern(files.lantern, files.flick, fade) : null;
   const lanternMesh = made ? made.group : mesh(lantern(), 'Tavi lantern');
+  // The real lantern is larger than the stand-in: it hangs a hand further out and forward, clear of the thigh and the
+  // tunic, where the eye sees it from the front (the hero's frame: +X his left, +Z ahead).
+  if (made) made.group.position.set(-.1, .02, .06);
   belt.add(lanternMesh);
   // Halden's sword brings his halo: soft sunlight behind head and shoulders, a broad faint disc with a warm rim, seen
   // from the fight camera behind him too. Only while he stands or lets the Dawn go.
@@ -215,7 +218,7 @@ void main() {
       uniforms.uDawnSun.value = look.sun;
       uniforms.uLantern.value = look.lantern + 2.2 * flare;
       made?.update(lantern.dt ?? 0, { lit: look.lantern * 1.6 + 2.6 * flare, home: lantern.home, door: lantern.door ?? 0,
-        speaking: lantern.speaking, mood: lantern.mood, posed: lantern.posed });
+        speaking: lantern.speaking, mood: lantern.mood, posed: lantern.posed, near: lantern.near ?? 0 });
       heartMesh.visible = look.blade.heart && held === null && !sheathed;
       haloAt.value = look.blade.heart ? halo : 0;
       haloMesh.visible = haloAt.value > .01;

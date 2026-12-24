@@ -15,9 +15,9 @@ export const SIZES = { lantern: .28, flick: .17, seated: .085 };
 // bands, tips (`_flame`) that lick upward; his face's own pieces (`_heat` -1) keep the light of the world.
 // uCool (Sad) cools his edges toward blue.
 export const GLOW_FLAME = {
-  head: 'varying float vFlame; varying float vHeat; uniform float uCool;\n',
+  head: 'varying float vFlame; varying float vHeat; varying float vUp; uniform float uCool; uniform float uNear;\n',
   vertexHead: 'attribute float _flame; attribute float _heat;\n',
-  vertex: `vFlame = _flame; vHeat = _heat;
+  vertex: `vFlame = _flame; vHeat = _heat; vUp = position.y;
 transformed += vec3(sin(uTime * 9. + position.y * 40.) * .012, abs(sin(uTime * 6. + position.x * 50.)) * .03 + .01, cos(uTime * 7. + position.y * 31.) * .012) * _flame;
 `,
   after: `
@@ -29,9 +29,12 @@ if (vHeat >= 0.) {
   c *= (1.25 + .9 * h) * (.82 + .18 * band) * (.85 + .3 * dot(diffuseColor.rgb, vec3(.3, .59, .11)));
   c *= 1. - .3 * uCool;                                    // Sad: dimmer, still amber
   c = mix(c, vec3(.35, .6, 1.4) * 1.1, uCool * (1. - smoothstep(.04, .2, h)));   // only the very rim cools
+  // Near the eye (the first meeting, out of the lantern): his white heart stays in chest and belly, his head is gold,
+  // and he glows half as much, so his face reads at a phone's size.
+  c = mix(c, mix(c, gold * (1.1 + .5 * h), smoothstep(.42, .55, vUp)) * .55, uNear);
   outgoingLight = c;
 } else {
-  outgoingLight = outgoingLight * .6 + diffuseColor.rgb * .55;
+  outgoingLight = mix(outgoingLight * .6 + diffuseColor.rgb * .55, diffuseColor.rgb * .3, uNear);   // brows, eyes, mouth: dark and clear
 }
 `
 };
@@ -174,7 +177,7 @@ export function makeLantern(lanternFile, flickFile, fade) {
   seat.position.copy(seatAt);
 
   // Flick: skinned body and aura, in fire's own colours.
-  const fu = { uCool: { value: 0 }, uAura: { value: 1 } };
+  const fu = { uCool: { value: 0 }, uAura: { value: 1 }, uNear: { value: 0 } };
   const model = clone(flickFile.scene), flick = new THREE.Group(), spin = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -210,7 +213,9 @@ export function makeLantern(lanternFile, flickFile, fade) {
     group: lantern, flick, seatNode: seat,
     /** Flick back on his seat in the lantern (after the leap's film held him in the air). */
     reseat: seated,
-    update(dt, { lit = 0, home = false, door = 0, speaking = false, mood = 'idle', posed = null } = {}) {
+    update(dt, { lit = 0, home = false, door = 0, speaking = false, mood = 'idle', posed = null, near = 0 } = {}) {
+      fu.uNear.value = near;
+      fu.uAura.value = 1 - .5 * near;
       flick.visible = home;
       const want = posed ?? (speaking ? MOOD_CLIPS[mood] ?? 'Idle' : 'Idle');
       play(want);
