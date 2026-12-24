@@ -55,13 +55,13 @@ vec3 lit(vec3 albedo, vec3 n, vec3 toEye, float far) {
   vec3 c = albedo * (vec3(.09, .11, .21) * sky + vec3(.95, .98, 1.1) * moonLit * 1.6) + vec3(.5, .58, .85) * rim * .8;
   return mix(c, uHaze, haze(far));
 }`;
-  const landMaterial = (color) => new THREE.ShaderMaterial({
+  const landMaterial = (color, instanced = false) => new THREE.ShaderMaterial({
     uniforms, vertexColors: !color,
     vertexShader: `varying vec3 vColor, vAt; varying vec3 vNormal;
 void main() {
   vColor = ${color ? `vec3(${color.r.toFixed(3)}, ${color.g.toFixed(3)}, ${color.b.toFixed(3)})` : 'color'};
-  vec4 w = modelMatrix * ${color ? 'instanceMatrix * ' : ''}vec4(position, 1.);
-  vAt = w.xyz; vNormal = normalize(mat3(modelMatrix) * ${color ? 'mat3(instanceMatrix) * ' : ''}normal);
+  vec4 w = modelMatrix * ${instanced ? 'instanceMatrix * ' : ''}vec4(position, 1.);
+  vAt = w.xyz; vNormal = normalize(mat3(modelMatrix) * ${instanced ? 'mat3(instanceMatrix) * ' : ''}normal);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
     fragmentShader: `${shared}
@@ -125,7 +125,7 @@ void main() {
 }` }));
   sea.position.set(ISLE.centre.x, SEA, ISLE.centre.z);
   // The forest: dark cones on the western hills, their tops taking the moon's rim.
-  const cones = new THREE.InstancedMesh(new THREE.ConeGeometry(6, 20, 6), landMaterial(new THREE.Color(0x1c3a26)), 150);
+  const cones = new THREE.InstancedMesh(new THREE.ConeGeometry(6, 20, 6), landMaterial(new THREE.Color(0x1c3a26), true), 150);
   const m = new THREE.Matrix4();
   for (let i = 0; i < 150; i++) {
     const a = i * 2.399, r = 6 + Math.sqrt(i) * 6.4, x = ISLE.forest.x + Math.cos(a) * r, z = ISLE.forest.z + Math.sin(a) * r * .85;

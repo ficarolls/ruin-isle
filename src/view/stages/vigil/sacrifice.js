@@ -176,7 +176,9 @@ function cast(run, t, k, b, p, king) {
   const lying = smoothstep(S.push + 10, S.push + 34, t), ty = (p.y ?? 0) + 1.33 - .73 * lying;
   heads.tavi.set(p.x, ty, p.z - .5 * lying);
   bodies.tavi.a.set(p.x, (p.y ?? 0) + .25, p.z); bodies.tavi.b.set(p.x, ty - .22, p.z);
-  heads.king.set(king.x, 4.45, king.z);
+  // Measured in the lab: his head bone at y 4.62, .55 m behind his centre (the model is made bowed); the mask's face
+  // about .35 m above that bone.
+  heads.king.set(king.x, 4.97, king.z - .5);
   bodies.king.a.set(king.x, .6, king.z); bodies.king.b.set(king.x, 3.9, king.z);
 }
 const face = (who, r) => ({ head: heads[who], r, body: bodies[who], points: [heads[who],
@@ -208,7 +210,7 @@ export function sacrificeShot(run, rig, calm = false) {
     subjects = [face('keeper', .16)]; size = 'any';
   } else if (t < S.run) {
     // 11: level with his mask: for one breath it cracks (lane faces' king.js), everything dark but the crack.
-    beat = '11'; set(king.x + .2, 4.45, king.z + 3.0, king.x, 4.45, king.z, lens(30, 40)); subjects = [face('king', .45)]; size = 'close';
+    beat = '11'; set(king.x + .2, 4.97, king.z + 2.4, king.x, 4.97, king.z - .5, lens(30, 40)); subjects = [face('king', .45)]; size = 'close';
   } else if (t < S.back) {
     // 12: from the side: the King at the left, huge; the boy runs through the picture into the middle and stands, arms
     // wide, his lantern up; the Keeper at the right on the ground, reaching for him. The void lies behind us.
