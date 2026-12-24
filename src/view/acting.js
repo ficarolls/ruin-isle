@@ -185,7 +185,9 @@ const POSES = {
       const side = touch === 'cheek' ? partner.point('shoulderR').sub(partner.point('shoulderL')).setY(0).normalize() : null;
       const at = touch === 'cheek' ? partner.point('head').addScaledVector(side, .085).addScaledVector(ahead(partner), -.07).add(v4.set(0, -.075, 0))
         : partner.point(touch);
-      if (at) pose.arms.L = { hand: at.clone().add(v5.set(0, .03, 0)), elbow: local(.7, hipY * 1.1, .1), k: ease(clamp01((act.t - .2) / .6)) };
+      // The elbow low and out: the forearm rises from below at the side of his face, never across his chin.
+      const low = touch === 'cheek' ? local(.75, hipY * .5, .25) : local(.7, hipY * 1.1, .1);
+      if (at) pose.arms.L = { hand: at.clone().add(v5.set(0, .03, 0)), elbow: low, k: ease(clamp01((act.t - .2) / .6)) };
     }
     if (partner) {
       // Giving the blade: his hands come over the backs of the boy's hands, which hold it.
