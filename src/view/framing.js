@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 
 /** Shares of the frame's height (its width in a tall frame) for a subject's head (the driver's sizes). */
-export const SIZES = { close: [.35, .5], two: [.2, .3], medium: [.1, .2], wide: [.012, .12], any: [0, 1] };
+export const SIZES = { mask: [.45, .5], close: [.35, .5], two: [.2, .3], medium: [.1, .2], wide: [.012, .12], any: [0, 1] };
 
 /**
  * The caption's band in the frame (x0, y0, x1, y1 in -1..1, measured in the browser with the longest lines): at the top

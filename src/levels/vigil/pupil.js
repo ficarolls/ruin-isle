@@ -22,7 +22,7 @@ export const SACRIFICE = {
   // The ending (storyboard cards 9-20): the King over him ("over"); his mask cracks (crack); Tavi runs in between them
   // (run .. between), arms wide before that huge shape, and is led back (back); the farewell; the push; the fall; the
   // temple's lights die from below (lights); four sparks leave the dome (sparks); the dark temple, his ribs alone (alone).
-  come: 150, crack: 480, run: 560, between: 650, back: 700, shard: 980, cloak: 1170, given: 1260, rise: 1600, hands: 1740, push: 1924,
+  come: 150, crack: 432, run: 560, between: 650, back: 700, shard: 980, cloak: 1170, given: 1260, rise: 1600, hands: 1740, push: 1924,
   over: 1960, near: 2002, stand: 2010, turn: 2062, claws: 2102, lights: 2146, sparks: 2400, alone: 2730, dark: 2760, long: 2822,
   // The King comes down the stair from `from`, stops at `at` (z, ten steps from them) by `stop`; at `run` he runs at
   // them, to `near` (z) by `reach`, and stands over the edge.

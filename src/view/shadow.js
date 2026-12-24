@@ -2,6 +2,7 @@
 // The game says what it does and when; the picture plays each motion by the game's own ticks, so a claw lands with its blow.
 import { closeCatch } from './stages/vigil/scene.js';
 import { SACRIFICE } from '../levels/vigil/pupil.js';
+import { kingCrack } from './stages/vigil/sacrifice.js';
 import { HAMMER, SPEAR } from '../levels/vigil/takings.js';
 import * as THREE from 'three';
 import { JAW_VERTEX, KING_EYES, KING_FACE_HEAD, makeKingFace } from './king.js';
@@ -748,7 +749,7 @@ void main() {
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;
       // While his mask cracks (the ending's card 11) his fire sinks to a third: the dark holds, the crack reads.
-      const st = run.stepName === 'fall' ? run.stepTick : -1, hush = 1 - .67 * smoothstep(SACRIFICE.crack - 12, SACRIFICE.crack, st) * (1 - smoothstep(SACRIFICE.run - 12, SACRIFICE.run, st));
+      const hush = run.stepName === 'fall' ? 1 - .93 * kingCrack(run.stepTick).sink : 1;
       flames.mesh.visible = true;
       const taken = (run.level === 'vigil' ? Number(!run.story.powers.hammer) + Number(!run.story.powers.spear) + Number(!run.story.powers.dawn) + Number(!run.story.powers.fire) : 4)
         - (taking && t < (spearFilm ? SPEAR : HAMMER).drunk - 20 ? 1 : 0);

@@ -210,7 +210,10 @@ export function sacrificeShot(run, rig, calm = false) {
     subjects = [face('keeper', .16)]; size = 'any';
   } else if (t < S.run) {
     // 11: level with his mask: for one breath it cracks (lane faces' king.js), everything dark but the crack.
-    beat = '11'; set(king.x + .2, 4.97, king.z + 2.4, king.x, 4.97, king.z - .5, lens(30, 40)); subjects = [face('king', .45)]; size = 'close';
+    // The mask alone fills half the frame; round him so the dark stands behind, not the lit stair.
+    const A = [-40, -.9, 2.6, 32], a = A[0] * Math.PI / 180, h = heads.king;      // 40 degrees to his right, a little below: dark sky behind
+    beat = '11'; set(h.x + Math.sin(a) * A[2], h.y + A[1], h.z + Math.cos(a) * A[2], h.x, h.y, h.z, lens(A[3], 40));
+    subjects = [face('king', .3)]; size = 'mask';
   } else if (t < S.back) {
     // 12: from the side: the King at the left, huge; the boy runs through the picture into the middle and stands, arms
     // wide, his lantern up; the Keeper at the right on the ground, reaching for him. The void lies behind us.
@@ -230,7 +233,9 @@ export function sacrificeShot(run, rig, calm = false) {
     beat = '13a'; set(mx, 1.15, mz - 2.6, mx, 1.15, mz, lens(32, 48));
   } else if (t < BLADE) {
     // 13b: over the Keeper's shoulder, higher and further out: Tavi's face, the shoulder a quarter at most.
-    beat = '13b'; set(k.x + .85, 1.5, k.z - .7, b.x, 1.33, b.z, lens(26, 26)); subjects = [face('tavi', .14)]; size = 'close';
+    // Over the Keeper's other shoulder (the side away from his arm): the boy's free cheek, both eyes and his mouth to us.
+    const U = globalThis.__e13 ?? [1.5, .85, .7];
+    beat = '13b'; set(k.x + U[1], U[0], k.z + U[2], b.x, 1.33, b.z, lens(26, 26)); subjects = [face('tavi', .14)]; size = 'close';
   } else if (t < S.cloak) {
     // 14: four hands and the broken blade from above at 45 degrees; its small glow lights the palms.
     const hands = new THREE.Vector3(mx, .95, mz);
@@ -252,12 +257,12 @@ export function sacrificeShot(run, rig, calm = false) {
   } else if (t < S.push - 44) {
     // 16a: the Keeper's face nearly frontal, close; the King's light growing on his edge. "Forgive me, boy. Live."
     beat = '16a'; set(k.x - 1.9, 1.35, k.z - .7, k.x, 1.55, k.z, lens(26, 26)); subjects = [face('keeper', .16)]; size = 'close';
-  } else if (t < S.push - 4) {
+  } else if (t < S.push - 8) {
     // 16b: his palms on the boy's chest.
     // On the boy's chest, toward his master: the palms lie there.
     const toK = Math.atan2(k.x - tavi.x, k.z - tavi.z), chest = new THREE.Vector3(tavi.x + Math.sin(toK) * .2, 1.0, tavi.z + Math.cos(toK) * .2);
-    beat = '16b'; if (portrait) set(mx - .8, 1.5, mz - 1.4, mx, 1.2, mz, 46); else set(mx - .4, 1.2, mz - 1.4, mx, 1.4, mz, 38);   // both faces: the best picture of the ending (the palms are 16c's)
-    subjects = [thing(chest, .1, bodies.tavi)]; size = 'any';
+    beat = '16b'; if (portrait) set(mx - 1.1, 1.4, mz - 2.4, mx, 1.4, mz, 46); else set(mx - .4, 1.2, mz - 1.4, mx, 1.55, mz, 31);   // both faces: the best picture of the ending (the palms are 16c's)
+    subjects = [face('keeper', .16), face('tavi', .14)]; size = 'any';          // the two faces (the palms are 16c's)
   } else if (t < S.over) {
     // 16c: the push from the side, both in full figure at the edge: from out in the air east of the stub, high enough
     // to see over its balustrade, the edge a vertical line; the deck and the Keeper at the right, sky between them, the
@@ -317,11 +322,26 @@ export function sacrificeShot(run, rig, calm = false) {
   return true;
 }
 
+/**
+ * Card 11, the King's most important picture, over S.crack..S.run: (a) his fires sink, crown to embers, ribs nearly
+ * out, his ember eyes die; (b) in the dark moonlit mask the crack runs; (c) the old eye opens, looks at the Keeper,
+ * then at the lantern, and closes (lane faces' king.js, inside want.crackSeconds); (d) his fires jolt back.
+ */
+export const CRACK = { sink: 28, open: 28, close: 116, back: 124 };
+export function kingCrack(t) {
+  const k = t - S.crack;
+  return {
+    // 0: his fires as they were; 1: sunk to embers.
+    sink: smoothstep(0, CRACK.sink, k) * (1 - smoothstep(CRACK.close, CRACK.close + 8, k)),
+    crack: k >= CRACK.open && k < CRACK.close ? 1 : 0, seconds: (CRACK.close - CRACK.open) / 60
+  };
+}
+
 /** The ending's beats and what each must show, for the framing test: [from, to, name]. */
 export function sacrificeBeats() {
   return [[0, S.come, '9'], [S.come, S.crack, '10'], [S.crack, S.run, '11'], [S.run, S.back, '12'], [LOOK + 100, BLADE, '13b'], [BLADE, S.cloak, '14'],
     [S.cloak, KEEPER, '15a'], [KEEPER, CANT - 10, '15b'], [CANT - 10, CAN - 12, '15c'], [S.hands, S.push - 44, '16a'],
-    [S.push - 44, S.push - 4, '16b'], [S.push - 4, S.over, '16c'], [S.over, S.lights, '17']];
+    [S.push - 44, S.push - 8, '16b'], [S.push - 8, S.over, '16c'], [S.over, S.lights, '17']];
 }
 /** The subjects of the beat at t and its size, as sacrificeShot frames them (for the framing test). */
 export function sacrificeSubjects() { return lastSubjects; }
@@ -332,8 +352,8 @@ export function sacrificeLight(run, out = {}) {
   out.dark = on ? 1 : 0;
   // The King's fire is the last light: it grows as he comes and runs, closes with the claws and is out at S.dark.
   // Low while his mask speaks and cracks, so his own fire does not wash out his face; then it grows as he comes.
-  const crack = smoothstep(S.crack - 12, S.crack, t) * (1 - smoothstep(S.run - 12, S.run, t));      // a third while his mask cracks
-  out.ribs = on ? (.35 + 1.1 * smoothstep(S.run, S.king.reach, t)) * (1 - .67 * crack) * (1 - smoothstep(S.claws, S.lights, t))
+  // Nearly out while his mask cracks (card 11).
+  out.ribs = on ? (.35 + 1.1 * smoothstep(S.run, S.king.reach, t)) * (1 - .94 * kingCrack(t).sink) * (1 - smoothstep(S.claws, S.lights, t))
     + .9 * smoothstep(S.alone - 30, S.alone, t) * (1 - smoothstep(S.dark, S.long, t)) : 0;
   // The temple's windows burn through the farewell and die after the fall, seen from below.
   out.windows = on ? 1 - smoothstep(S.lights + 30, S.sparks - 30, t) : 1;

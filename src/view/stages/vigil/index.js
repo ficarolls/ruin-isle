@@ -17,7 +17,7 @@ import { closeStatues, easePillars, layStatues, makeFightCracks, makeRuin } from
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
-import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
+import { kingCrack, sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 import { makeSparks } from './sparks.js';
 import { ISLE, makeIsle } from './isle.js';
 import { SACRIFICE } from '../../../levels/vigil/pupil.js';
@@ -683,7 +683,10 @@ void main() {
         const st = run.stepTick + frame.mix, S = SACRIFICE;
         // One breath of his mask cracking (lane faces' king.js shows the old eyes).
         const face = globalThis.__faces?.live?.king;
-        if (face?.want) face.want.crack = st >= S.crack && st < S.run ? 1 : 0;
+        if (face?.want) {
+          const c = kingCrack(st);
+          face.want.crack = c.crack; face.want.crackSeconds = c.seconds; face.want.burn = 1 - c.sink;
+        }
         sparks.group.visible = st >= S.sparks && st < S.alone;
         isle.group.visible = st >= S.sparks + 150 && st < S.alone;          // the high shot only
         if (sparks.group.visible) sparks.update((st - S.sparks) / 60, DOME, eye);
