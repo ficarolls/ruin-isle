@@ -201,6 +201,7 @@ export function makeFace(scene, model, body, who) {
 
   const D = Math.PI / 180, neck = skeleton.bones.find(b => /Neck$/.test(b.name)), chest = skeleton.bones.find(b => /Spine2$/.test(b.name));
   const euler = new THREE.Euler(), carried = new THREE.Quaternion(), point = new THREE.Vector3(), inModel = new THREE.Matrix4();
+  const carriers = [{ bone: headBone }, { bone: neck }, { bone: chest }];
   // What drives the face: a feeling and its strength, what it looks at, the line it says, whether it listens.
   const want = { feeling: 'rest', strength: 1, look: null, listen: false };
   const morph = Object.fromEntries(MORPHS.map(n => [n, { x: 0, v: 0 }]));
@@ -348,11 +349,19 @@ export function makeFace(scene, model, body, who) {
     },
     /** After the clip has posed the body: the head, neck and chest carry the feeling and the look on top of it. */
     pose() {
-      const pitch = carryNow.pitch.x * D - followNow.pitch.x * 1, yaw = carryNow.yaw.x * D + followNow.yaw.x, roll = carryNow.roll.x * D;
-      carried.setFromEuler(euler.set(pitch * .6, yaw * .6, -roll * .6));
-      headBone.quaternion.multiply(carried);
-      if (neck) neck.quaternion.multiply(carried.setFromEuler(euler.set(pitch * .4, yaw * .4, -roll * .4)));
-      if (chest && carryNow.chest.x) chest.quaternion.multiply(carried.setFromEuler(euler.set(carryNow.chest.x * D, 0, 0)));
+      // A posed scene may leave a bone as the last frame left it, carry and all: take last frame's carry off first, so
+      // it never piles up.
+      for (const c of carriers) {
+        if (c.bone && c.applied && c.bone.quaternion.equals(c.applied)) c.bone.quaternion.copy(c.base);
+      }
+      const pitch = carryNow.pitch.x * D - followNow.pitch.x, yaw = carryNow.yaw.x * D + followNow.yaw.x, roll = carryNow.roll.x * D;
+      const turns = [[pitch * .6, yaw * .6, -roll * .6], [pitch * .4, yaw * .4, -roll * .4], [carryNow.chest.x * D, 0, 0]];
+      carriers.forEach((c, i) => {
+        if (!c.bone) return;
+        (c.base ??= new THREE.Quaternion()).copy(c.bone.quaternion);
+        c.bone.quaternion.multiply(carried.setFromEuler(euler.set(...turns[i])));
+        (c.applied ??= new THREE.Quaternion()).copy(c.bone.quaternion);
+      });
     },
     /** For the lab: morph weights at once, and the gaze (-1..1 across and up); no feeling moves them after. */
     set(next, gaze = null) {

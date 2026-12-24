@@ -158,6 +158,22 @@ export function createLab(game) {
       game.advance(0);
       return Object.fromEntries(Object.entries(weights));
     },
+    // A held camera: from `at` toward `to` (world [x, y, z]) with a lens in degrees; null lets the game's camera back.
+    shot(at = null, to = null, lens = 30) {
+      const hold = game.rig.hold;
+      if (!at) { hold.on = false; return null; }
+      hold.on = true; hold.lens = lens; hold.at.fromArray(at); hold.to.fromArray(to);
+      return true;
+    },
+    // Where a face is now: its middle and the way it looks, in the world.
+    faceAt(who) {
+      const face = faces.live[who];
+      if (!face) return null;
+      const box = new THREE.Box3().setFromObject(face.mesh), centre = box.getCenter(new THREE.Vector3());
+      const forward = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld)).setY(0).normalize();
+      const look = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld)).normalize();
+      return { at: centre.toArray(), forward: forward.toArray(), look: look.toArray(), speaking: face.speaking };
+    },
     // The eye close to a face: yaw in degrees round it from straight ahead, dist in metres, lens in degrees.
     closeup(who, { yaw = 15, dist = 1.1, lens = 24, lift = .02, drop = 0 } = {}) {
       const hold = game.rig.hold;
