@@ -50,6 +50,14 @@ filled = cv2.inpaint(np.clip(canvas, 0, 255).astype(np.uint8), holes, 9, cv2.INP
 filled = cv2.GaussianBlur(filled, (0, 0), 2.2)
 painted = picture.copy()
 painted[ty[inside], tx[inside]] = filled[gz[inside], gx[inside]]
+# A little red on the cheeks and the nose, in the face's own place (blush: y across, z up, radius, strength).
+blush = [b for b in (face['blush'] if 'blush' in face.files else [])]
+for by, bz, br, k in blush:
+    d = np.sqrt((fy - by) ** 2 + (fz - bz) ** 2)
+    w = (np.clip(1 - d / br, 0, 1) ** 1.6 * k)[:, None]
+    texel = painted[ty, tx].astype(np.float32)
+    rosy = texel * np.array([.90, .92, 1.10])                # BGR: a touch of red, a little less yellow
+    painted[ty, tx] = np.clip(texel * (1 - w) + rosy * w, 0, 255).astype(np.uint8)
 ok, jpeg = cv2.imencode('.jpg', painted, [cv2.IMWRITE_JPEG_QUALITY, 92])
 jpeg = jpeg.tobytes()
 pad = (-len(jpeg)) % 4
