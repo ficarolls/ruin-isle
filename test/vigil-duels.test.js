@@ -536,7 +536,7 @@ test('the guardian waits through its wake, then steps onto the square with no ea
   assert.deepEqual(inspector.faults, []);
 });
 
-const loadGuardian = () => loadRig('guardian');
+const loadGuardian = () => loadRig('guardian-body');
 
 test('the thrown stone uses mapped and lit stone from the real guardian material', async () => {
   const source = await loadGuardian();
@@ -966,7 +966,7 @@ test('the eye keeps the guardian and Keeper in frame in the three screen shapes'
 
 test('the still guardian gives its place to just one moving statue and the ruin remains after the body is removed', async () => {
   const guardian = await loadGuardian();
-  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: { guardian }, ground: () => 0,
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: { 'guardian-body': guardian }, ground: () => 0,
     stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
   const statues = [...STATUES, GUARDIAN], eye = { x: 0, z: 0 }, index = statues.length - 1;
   for (const name of ['horde', 'colossus', 'king', 'fall', 'horde']) {
@@ -978,6 +978,22 @@ test('the still guardian gives its place to just one moving statue and the ruin 
     const moving = view.group.children.filter(o => o.visible && o.getObjectByName('guardian_rig')).length;
     assert.equal(still + moving, 1, name);
   }
+});
+
+test('the moving guardian joins the pool when his body file comes after the first picture', async () => {
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: {}, ground: () => 0,
+    stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
+  const run = make('colossus');
+  run.enemies = run.enemies.filter(e => e.type === 'colossus');
+  // Before the file: the rules go on and nothing is drawn, nothing throws.
+  view.update(run, 1, 1 / 60, 1 / 60);
+  assert.equal(view.live.size, 0);
+  const made = await view.attach('guardian-body', await loadGuardian());
+  assert.equal(made.length, 1);
+  assert.deepEqual(await view.attach('guardian-body', await loadGuardian()), [], 'a second copy of the file adds nothing');
+  view.update(run, 1, 1 / 60, 1 / 60);
+  assert.equal(view.live.size, 1);
+  assert.ok([...view.live.values()][0].group.visible);
 });
 
 test('stomp cracks rise before both impacts, fade afterwards and disappear after cancellation', () => {
@@ -1496,7 +1512,7 @@ test('a shattered bowl cannot reappear as nearby statues change', async () => {
   const parts = {}, kit = await loadRig('kit');
   kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, phone: true, cue() {} },
-    { vigil: await loadRig('vigil'), guardian: await loadGuardian(), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+    { vigil: await loadRig('vigil'), guardian: await loadRig('guardian'), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
   const run = make('colossus'), guardian = foe(run), bowl = stage.group.getObjectByName('Falling bowl');
   const sculpt = stage.group.getObjectByName('Waking kneeling guardian');
   const frame = { camera: new THREE.PerspectiveCamera(), mix: 0, dt: 1 / 60, real: 1 / 60, time: 0, calm: true };
@@ -1795,7 +1811,7 @@ test('the sacrifice draws only the stub of the bridge and the guardians the eye 
   const parts = {}, kit = await loadRig('kit');
   kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, phone: true, cue() {} },
-    { vigil: await loadRig('vigil'), guardian: await loadGuardian(), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+    { vigil: await loadRig('vigil'), guardian: await loadRig('guardian'), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
   const run = make('fall');
   for (let i = 0; i < 234; i++) step(run);
   const camera = new THREE.PerspectiveCamera();
@@ -1813,7 +1829,7 @@ test('the guardian phone picture fits the draw and triangle budget with two bloc
   const parts = {}, kit = await loadRig('kit'), source = await loadGuardian(), effects = makeEffects();
   kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
   const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, effects, phone: true, cue() {} },
-    { vigil: await loadRig('vigil'), guardian: source, hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+    { vigil: await loadRig('vigil'), guardian: await loadRig('guardian'), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
   const keeper = await makeHero(await loadRig('keeper'), effects, () => 0, async () => {});
   const view = makeColossus(source, stage.guardian, effects), run = make('colossus'), enemy = foe(run);
   Object.assign(enemy, { state: 'strike', move: 'stamp', stateTicks: 20, stateTick: 5, x: 0, z: 0, px: 0, pz: 0 });

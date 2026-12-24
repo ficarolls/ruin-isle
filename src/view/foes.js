@@ -424,7 +424,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
     shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects),
-    colossus: () => makeColossus(files.guardian, stage.guardian, effects, hammer) };
+    colossus: () => makeColossus(files['guardian-body'], stage.guardian, effects, hammer) };
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
@@ -438,6 +438,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   for (const [type, count] of Object.entries(kinds)) {
     if (CROWD.includes(type)) continue;
     spare[type] = [];
+    // The guardian's body ships in its own file, after the first picture; its bodies join the pool with it (attach).
+    if (type === 'colossus' && !files['guardian-body']) continue;
     for (let i = 0; i < count; i++) {
       await breathe();
       const f = makeBody(type);
@@ -456,6 +458,21 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   }
   return {
     group, live,
+    /** A file that came after the first picture: the bodies made from it join the pool, hidden. */
+    async attach(name, file, wait = async () => {}) {
+      if (name !== 'guardian-body' || !kinds.colossus || files['guardian-body']) return [];
+      files['guardian-body'] = file;
+      const made = [];
+      for (let i = 0; i < kinds.colossus; i++) {
+        await wait();
+        const f = makeBody('colossus');
+        f.group.visible = false;
+        if (f.world) f.world.visible = false;
+        spare.colossus.push(f);
+        made.push(f);
+      }
+      return made;
+    },
     upgradeMaps() { return Promise.all([...(spare.colossus ?? []), ...live.values()].map(f => f.upgradeMaps?.())); },
     dispose() { for (const f of [...(spare.colossus ?? []), ...live.values()]) f.dispose?.(); },
     reset() {
@@ -477,6 +494,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         let f = live.get(e.id);
         if (!f) {
           f = spare[e.type].pop();
+          // A guardian whose body file has not come yet stays unseen for those frames; the rules go on.
+          if (!f && e.type === 'colossus' && !files['guardian-body']) continue;
           if (!f) throw new Error(`Foe pool ran out of ${e.type}`);
           f.group.visible = true;
           if (f.world) f.world.visible = true;

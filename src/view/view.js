@@ -106,6 +106,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   scene.add(sun, sun.target, effects.group);
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
   let stage, hero, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
+  let later = null, stageDepth = null;
   const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
   let memory = { shadows: 0, textures: 0, buffers: 0 };
@@ -215,6 +216,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     renderer.renderLists.dispose();
     if (show) rig.place(null);
     stage = hero = foes = roots = uploaded = null;
+    later = stageDepth = null;
     lastRun = null;
     costs = [];
     memory = { shadows: 0, textures: 0, buffers: 0 };
@@ -285,7 +287,32 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       depth.dispose();
       throw error;
     }
+    stageDepth = depth;
     report(1);
+    fetchLater();
+  }
+
+  /** The stage's later files (the moving guardian) load behind the first picture and join its bodies when they come. */
+  function fetchLater() {
+    const files = STAGES[stage?.name]?.later ?? [];
+    if (!files.length || later) return later;
+    const owner = stage;
+    later = Promise.all(files.map(async name => {
+      const data = await asset(name).ready;
+      if (stage !== owner) return;
+      const file = await loader.parseAsync(data, './');
+      if (stage !== owner) { dispose([file.scene]); return; }
+      const made = await foes.attach?.(name, file, yieldTask) ?? [];
+      if (stage !== owner) return;
+      roots.push(file.scene);
+      for (const f of made) f.group.traverse(o => { if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth; });
+      if (made.length) await renderer.compileAsync(foes.group, eye, scene);
+    })).catch(error => {
+      if (stage === owner) later = null;
+      throw error;
+    });
+    later.catch(error => console.error(error));
+    return later;
   }
 
   const at = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), center = new THREE.Vector3();
@@ -560,6 +587,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     renderer, scene, resize,
     get stage() { return stage; },
     fetch(name) { return fetchStage(name).then(() => undefined); },
+    /** Resolves when the run can be drawn: a run that starts at the guardian waits for his body. */
+    ready(run) {
+      return STAGES[stage?.name]?.waitsFor?.(run) ? fetchLater() ?? Promise.resolve() : Promise.resolve();
+    },
     load(name, progress = () => {}) {
       const next = pending.then(() => load(name, progress));
       pending = next.catch(() => {});

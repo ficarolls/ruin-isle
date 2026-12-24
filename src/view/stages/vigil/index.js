@@ -21,6 +21,10 @@ import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
+// The moving guardian (rig, body and clips) loads behind the first picture, while the Keeper crosses the bridge.
+export const later = ['guardian-body'];
+/** Whether a run must wait for the later files before its first picture: every step from the guardian on. */
+export const waitsFor = run => run.stepName !== 'bridge' && run.stepName !== 'horde';
 // Pictures the stage loads beside its models (the guardians' baked maps).
 export const pictures = ['guardian-normal.jpg', 'guardian-occlusion.jpg'];
 export const hero = 'keeper';                     // the Keeper, not the apprentice (view.js loads keeper.glb)
