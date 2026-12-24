@@ -1,4 +1,11 @@
-"""Check the public build and the Chromium play lab."""
+"""Check the public build and the Chromium play lab.
+
+Chromium draws with the graphics card where there is one (Chrome with check.py's flags, as tools/play.py does), and in
+software (SwiftShader) only on CI or off Windows: in software every core of the machine draws, and the cases time out.
+Playwright WebKit has no card on Windows and always draws in software, so its cases run alone. Each browser waits until
+no other browser check (bench.py, check.py, smoke.py) runs on this machine; on a machine shared by several agents, also
+run it under the graphics card lock your setup uses.
+"""
 import argparse
 from contextlib import suppress
 import json
@@ -18,7 +25,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import Player, SECOND_LAUNCH, sprint_keys, touch_ring, right_rolls
 
-FLAGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+from check import FLAGS
+from bench import wait_for_checks
+
+# In software only where no card can be had: CI (bundled Chromium) or off Windows.
+CI = os.environ.get('CI') == 'true'
+SOFTWARE = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+# The sound case listens to the game's own level: the browser's sound stays on, as before.
+CARD = [flag for flag in FLAGS if flag != '--mute-audio']
 NO_GL = 'no WebGL2 here: nothing was proven'
 PROBE = """() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -363,6 +377,22 @@ def probe(page, _url, _extra_context):
     assert page.evaluate(PROBE), NO_GL
 
 
+def launch(p, kind):
+    if kind == 'webkit':
+        print('webkit: draws in software (Playwright WebKit has no graphics card here)', flush=True)
+        return p.webkit.launch(headless=True)
+    if not CI:
+        try:
+            browser = p.chromium.launch(channel='chrome', headless=True, args=CARD, timeout=15000)
+            print('chromium: Chrome on the graphics card', flush=True)
+            return browser
+        except Error as error:
+            print(f'chromium: Chrome did not start ({error}); bundled Chromium instead', flush=True)
+    software = CI or os.name != 'nt'
+    print(f"chromium: bundled Chromium{', in software' if software else ''}", flush=True)
+    return p.chromium.launch(headless=True, args=SOFTWARE if software else [])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--browser', choices=('chromium', 'webkit'))
@@ -374,8 +404,9 @@ def main():
     with site(ROOT / 'dist') as url, sync_playwright() as p:
         for kind in (args.browser,) if args.browser else ('chromium', 'webkit'):
             try:
-                browser = getattr(p, kind).launch(headless=True, args=FLAGS if kind == 'chromium' else None)
-            except Error as error:
+                wait_for_checks()
+                browser = launch(p, kind)
+            except (Error, RuntimeError) as error:
                 args.out.mkdir(parents=True, exist_ok=True)
                 (args.out / f'{kind}-launch.log').write_text(str(error), encoding='utf-8')
                 print(f'{kind}: {error}', file=sys.stderr)
