@@ -12,7 +12,7 @@ a hair's breadth over it, in the model's space at rest; the game hangs it on the
 - two eye patches (`_part` 1): the white of the eye; the iris, pupil and light are drawn by the game's shader from the
   patch's UV (metres from the eye's centre), so the look can slide without leaving the eye;
 - upper and lower lids in the skin's own colour with a dark lash line, which close and narrow the eyes;
-- brows as real shapes in the hair's colour;
+- brows as real shapes in the hair's colour (`_part` 3: the game may draw Tavi's over his fringe);
 - the mouth (`_part` 2): rows between the upper and the lower lip; its UV runs across (-1..1) and down (0 upper lip,
   1 lower lip), so the game draws the dark inside, the upper teeth and the tongue.
 - creases as thin lines of darker skin: the Keeper's crow's feet and the folds beside his mouth, and the wrinkles at the
@@ -242,8 +242,8 @@ def brow_part(b, side, state):
         z += up * .0073 + down * -.0042 + sad * (.0080 * (1 - u) ** 1.4 - .0024 * u) + angry * (-.0072 * (1 - u) ** 1.1 - .0012 + .0018 * u)
         t = b['thick'][0] + (b['thick'][1] - b['thick'][0]) * u ** 1.3
         t *= (.35 + .65 * math.sin(math.pi / 2 * min(1, u / .18))) * (.25 + .75 * math.cos(math.pi / 2 * max(0, (u - .7) / .3)))
-        points += [(along, z - t * .45, 'brow', 'hair0', 0, (0, 0)), (along, z + t * .05, 'brow', 'hair1', 0, (0, 0)),
-                   (along, z + t * .55, 'brow', 'hair2', 0, (0, 0))]
+        points += [(along, z - t * .45, 'brow', 'hair0', 3, (0, 0)), (along, z + t * .05, 'brow', 'hair1', 3, (0, 0)),
+                   (along, z + t * .55, 'brow', 'hair2', 3, (0, 0))]
     return points
 
 

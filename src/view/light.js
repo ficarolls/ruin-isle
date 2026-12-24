@@ -95,7 +95,7 @@ export function toon({ color = 0xffffff, map = null, vertexColors = false, side 
   if (vertexColors) material.defines = { STONE: 1 };
   // Skin (SKIN_LIGHT): a face keeps its own light. `skin: true` for all of it, 'attribute' for the share `_skin` gives
   // (the head, neck and hands of a body).
-  if (skin) material.defines = { ...material.defines, SKIN_LIGHT: skin === 'attribute' ? 2 : 1 };
+  if (skin) material.defines = { ...material.defines, SKIN_LIGHT: 1, ...(skin === 'attribute' ? { SKIN_ATTRIBUTE: 1 } : {}) };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
   material.userData.uniforms = own;
   material.onBeforeCompile = shader => {
@@ -106,7 +106,7 @@ varying vec3 vAt;
 #ifdef STONE
 attribute vec4 color; varying vec4 vStone;
 #endif
-#if SKIN_LIGHT == 2
+#ifdef SKIN_ATTRIBUTE
 attribute float _skin;
 #endif
 #ifdef SKIN_LIGHT
@@ -120,7 +120,7 @@ ${normal}`)
 #ifdef STONE
 vStone = color;
 #endif
-#if SKIN_LIGHT == 2
+#ifdef SKIN_ATTRIBUTE
 vSkin = _skin;
 #elif defined(SKIN_LIGHT)
 vSkin = 1.;
@@ -150,7 +150,12 @@ float ao = 1.; vec3 glow = vec3(0.);
 #ifdef STONE
 ao = mix(.30, 1., vStone.r);
 #endif
-${albedo}`)
+${albedo}
+#ifdef SKIN_LIGHT
+// Skin a touch lighter and rosier, where the colour is skin's.
+float skinTone = smoothstep(.35, .6, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, .001)) * smoothstep(.12, .3, diffuseColor.r);
+diffuseColor.rgb *= mix(vec3(1.), vec3(1.08, 1.01, .98), skinTone * vSkin);
+#endif`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
 vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + glow;
 ${after}

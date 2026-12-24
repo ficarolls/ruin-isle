@@ -153,8 +153,8 @@ export function createLab(game) {
     face(who, weights = {}, gaze = [0, 0]) {
       const face = faces.live[who];
       if (!face) throw new Error(`No face of ${who} here. Faces: ${Object.keys(faces.live).join(', ') || 'none'}.`);
-      if (typeof weights === 'string') face.feel(weights, gaze?.[0] ?? 1);
-      else { face.set(weights, gaze); face.carry.head = [0, 0, 0]; face.carry.chest = 0; }
+      if (typeof weights === 'string') face.feel(weights, gaze?.[0] ?? 1, { snapNow: true });
+      else face.set(weights, gaze);
       game.advance(0);
       return Object.fromEntries(Object.entries(weights));
     },

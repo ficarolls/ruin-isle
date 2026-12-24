@@ -1,5 +1,6 @@
 import { createInput } from './input.js';
 import { createCamera } from './camera.js';
+import { speakLine } from './view/face.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
 import { sceneOf } from './sound/score.js';
@@ -75,7 +76,8 @@ const teacher = createLessons();
 // A line's voice plays as its caption comes (src/app/lines.js voice): a cry in a fight from where its speaker stands,
 // the door's voice with its echo, narration and still moments from the middle.
 const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who === 'king' ? run.enemies.find(e => e.type === 'shadow') : run.hero;
-const captions = createCaptions({ speak: (name, line) => sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }) });
+// The faces (src/view/face.js) say the line with it: the speaker's mouth and feeling, the listener's look.
+const captions = createCaptions({ speak: (name, line) => { sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who); } });
 let voicesAsked = false;
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // How a fight with a boss stands now (src/metrics/duel.js); metrics keep the last reading of each step, read for that step.

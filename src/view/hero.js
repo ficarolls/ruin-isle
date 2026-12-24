@@ -524,7 +524,7 @@ export async function makeHero(gltf, blade, ground, breathe, effects) {
     ? toon({ key: 'keeper', map: null, fade: true, skin: 'attribute', side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
       uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare }, albedo: KEEPER_GLOW + KEEPER_BARE, after: KEEPER_WARD })
-    : toon({ key: 'hero', map: null, fade: true, skin: 'attribute', side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain; varying float vMantle;\n',
+    : toon({ key: 'hero', map: null, fade: true, skin: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain; varying float vMantle;\n',
       vertexHead: 'attribute float _mantle;\n', vertex: 'vMantle = _mantle;',
       uniforms: { uFade: fade, uHeroNight: night, uPlain: plain },
       albedo: `vec3 dye = diffuseColor.rgb;
@@ -922,7 +922,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       // The legs as the clip left them, before the last stride stretch (a mixer that samples nothing new keeps them).
       for (const leg of legRest) if (leg.stretched) { leg.bone.quaternion.copy(leg.clip); leg.stretched = false; }
       mixer.update(dt);
-      face?.pose();
+      if (face) { face.update(dt); face.pose(); }
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {
         dustIn = .11;
