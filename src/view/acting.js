@@ -180,9 +180,11 @@ const POSES = {
     };
     if (partner && act.hands?.L !== 'give') {
       const touch = act.hands?.L ?? 'shoulderR';
-      // The cheek: the palm under the boy's ear at the side of his head, the thumb on his cheekbone; mouth and eyes free.
+      // The cheek: the IK takes the wrist, and the fingers reach a hand's length past it. So the wrist goes behind and
+      // under the boy's ear: the palm lies there, the fingers along his jaw to the cheekbone; mouth and eyes free.
       const side = touch === 'cheek' ? partner.point('shoulderR').sub(partner.point('shoulderL')).setY(0).normalize() : null;
-      const at = touch === 'cheek' ? partner.point('head').addScaledVector(side, .075).add(v4.set(0, -.055, 0)) : partner.point(touch);
+      const at = touch === 'cheek' ? partner.point('head').addScaledVector(side, .085).addScaledVector(ahead(partner), -.07).add(v4.set(0, -.075, 0))
+        : partner.point(touch);
       if (at) pose.arms.L = { hand: at.clone().add(v5.set(0, .03, 0)), elbow: local(.7, hipY * 1.1, .1), k: ease(clamp01((act.t - .2) / .6)) };
     }
     if (partner) {
@@ -243,8 +245,9 @@ const POSES = {
     };
     if (partner) {
       const chest = partner.point('chest');
+      // The wrists a hand's length before his chest: the palms and fingers lie on it, never in it or through his back.
       for (const [side, x] of [['L', .09], ['R', -.09]]) {
-        const hand = chest.clone().add(axis3(partner, x));
+        const hand = chest.clone().add(axis3(partner, x)).addScaledVector(ahead(partner), .11);
         pose.arms[side] = { hand, elbow: local(side === 'L' ? .5 : -.5, s.hip * 1.1, 0), k: 1 };
       }
     }
@@ -318,10 +321,13 @@ const POSES = {
   // master on the edge, the left is flung out, the legs trail; a slow tumble. In the rules he faces north (fz -1).
   FallReach(act, s, partner, clock) {
     const k = ease(clamp01(act.t / .4)), tumble = Math.sin(clock * 1.7) * 6 * k;
+    // A slow roll (story lane, card 17): from .67 s to 2 s his chest and face turn down toward the eye below and south,
+    // his eyes up on his master past his own reaching hand; from 2.5 s he rolls back to back-down as he drops away.
+    const roll = ease(clamp01((act.t - .67) / 1.33)) * (1 - ease(clamp01((act.t - 2.5) / .7)));
     const pose = {
-      hips: { at: [0, s.hip, 0], pitch: -55 * k, yaw: 180 * k },
-      spine: [-6 * k, 0, tumble],
-      head: [32 * k, 24 * k],
+      hips: { at: [0, s.hip, 0], pitch: (-55 + 95 * roll) * k, yaw: 180 * k },
+      spine: [(-6 + 10 * roll) * k, 0, tumble],
+      head: [(32 - 62 * roll) * k, 24 * (1 - roll) * k],
       legs: {
         L: { foot: [s.width * .6, s.hip * .75, -s.hip * .85], knee: [s.width * .9, s.hip * 1.4, -s.hip * .3] },
         R: { foot: [-s.width * .4, s.hip * .55, -s.hip * .95], knee: [-s.width * .7, s.hip * 1.3, -s.hip * .4] }
@@ -352,6 +358,12 @@ function handsBefore(s, z = 0, up = 0) {
     L: { hand: [s.width * .5, s.hip * 1.02 + up, z + .28], elbow: [s.width * 1.5, s.hip * 1.0, z + .08] },
     R: { hand: [-s.width * .5, s.hip * 1.02 + up, z + .28], elbow: [-s.width * 1.5, s.hip * 1.0, z + .08] }
   };
+}
+
+/** The way the partner faces, level, in the world. */
+function ahead(partner) {
+  const across = partner.point('shoulderR').sub(partner.point('shoulderL')).setY(0).normalize();
+  return new THREE.Vector3(0, 1, 0).cross(across).normalize();
 }
 
 /** A point beside the partner's chest middle, `x` metres to his left, in the world. */

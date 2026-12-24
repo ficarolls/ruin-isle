@@ -17,7 +17,7 @@ export const KING_FACE = {
   eyes: [[.026, .012], [-.026, .012]],
   almond: [.0125, .0052, 16],                           // half length, half height (m), slant (degrees, inner corner low)
   mouth: { y: -.052, back: .08, depth: .06 },          // the jaw line's height, how far back it reaches, how far it drops
-  crack: { from: [.004, .07], to: [.023, .019] }       // down the mask and through his left eye
+  crack: { from: [.004, .07], to: [.024, .018] }       // down the mask and through his left eye
 };
 
 /** The jaw for the vertex shader: points under the mouth line, ahead of the head, drop with uJaw. */
@@ -65,7 +65,7 @@ if (vHeadW > .5 && vHead.z > -.05) {
     // His left eye, when the mask cracks: one old human eye in the same almond.
     if (i == 0 && uKCrack > .02) {
       // A larger almond than the ember's (one old eye must read at head-and-shoulders), its own opening.
-      vec2 e = uv / vec2(${f(EYE_A * 1.35)}, ${f(EYE_B * 1.5)});    // -1..1 across the almond
+      vec2 e = uv / vec2(${f(EYE_A * 1.15)}, ${f(EYE_B * 1.15)});   // -1..1 across the almond: the ember's, a little larger
       float hk = clamp(abs(e.x), 0., 1.);
       float hin = min(1. - abs(e.x), (1. - hk * hk) - abs(e.y));
       float hw = max(fwidth(hin), 1e-4);
@@ -77,14 +77,16 @@ if (vHeadW > .5 && vHead.z > -.05) {
       float opened = hshape * smoothstep(-.06, .06, lid - e.y);
       // The look moves the iris, kept so that seven tenths of it stay in the opening.
       vec2 g = clamp(uKGaze, vec2(-.45, -.25), vec2(.45, .25));
-      vec2 q = (e - g) * vec2(${f(EYE_A * 1.35 / (EYE_B * 1.5))}, 1.);   // round in metres, not in almond units
-      float rr = length(q), ir = .78;
+      vec2 q = (e - g) * vec2(${f(EYE_A / EYE_B)}, 1.);               // round in metres, not in almond units
+      float rr = length(q), ir = .68;
       float iris = 1. - smoothstep(ir - .06, ir + .02, rr), pupil = 1. - smoothstep(.28, .34, rr);
-      vec3 white = vec3(.90, .78, .72) * (.8 + .2 * smoothstep(-.8, .4, e.y));
+      // The white greyer toward the corners, darker under the upper lid.
+      vec3 white = mix(vec3(.82, .74, .70), vec3(.46, .43, .44), smoothstep(.35, .95, abs(e.x)));
       vec3 col = mix(white, vec3(.30, .38, .45), iris);
       col = mix(col, col * .5, smoothstep(ir - .2, ir, rr) * iris);        // the iris's dark ring
       col = mix(col, vec3(.02), pupil);
-      col *= 1. - .4 * smoothstep(lid - .45, lid, e.y);                      // the lid's shadow on the eye
+      col *= 1. - .5 * smoothstep(lid - .62, lid - .05, e.y);               // the lid's soft shadow over the top third
+      col *= 1. - .7 * (1. - smoothstep(.0, .14, lid - e.y));                // the upper lid's edge, a thin darker line
       float glint = (1. - smoothstep(.1, .16, length(q - vec2(.28, .3)))) * iris;
       diffuseColor.rgb = mix(diffuseColor.rgb, col, opened * uKCrack);
       glow *= 1. - uKCrack * max(hshape, rim);                              // no ember in or round the human eye
@@ -97,7 +99,7 @@ if (vHeadW > .5 && vHead.z > -.05) {
     vec2 ab = cb - ca;
     float t = dot(fp - ca, ab) / dot(ab, ab);
     vec2 nrm = normalize(vec2(-ab.y, ab.x));
-    float off = dot(fp - ca, nrm) + .0024 * sin(t * 17.) + .001 * sin(t * 43.);
+    float off = dot(fp - ca, nrm) + (.0024 * sin(t * 17.) + .001 * sin(t * 43.)) * (1. - smoothstep(.75, 1., t));
     float width = uKCrack * (.0007 + .0016 * clamp(t, 0., 1.));
     float line = abs(off), fl = max(fwidth(line), 1e-5);
     float inCrack = (1. - smoothstep(width - fl, width + fl, line)) * step(0., t) * step(t, 1.);
@@ -161,6 +163,8 @@ export function makeKingFace(body, bones, material) {
   const euler = new THREE.Euler(), turn = new THREE.Quaternion();
   const king = {
     want,
+    // No mesh of its own (the eyes are painted): his head bone is where eyes look to find him.
+    mesh: head,
     feel() {}, listen() {},
     get speaking() { return !!speech; },
     /** Says a recorded line: the jaw opens with its shapes (slowly: a heavy jaw). */
