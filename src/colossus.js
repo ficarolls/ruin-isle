@@ -165,7 +165,9 @@ export function prepare(run, e) {
 }
 
 export function commit(run, e, blow) {
-  Object.assign(e, { from: point(e), to: blow.to, next: null });
+  // The picture plays the cast as committed: its phase now, even if a plate or an arm falls before it lands.
+  const { shed = false, armLost = false } = run.story.guardian;
+  Object.assign(e, { from: point(e), to: blow.to, next: null, castPhase: { shed, armLost } });
   e.sinceThrow = e.move === 'throw' ? 0 : Math.min(2, e.sinceThrow + 1);
 }
 

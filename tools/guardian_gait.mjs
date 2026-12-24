@@ -81,7 +81,9 @@ export function bake(source) {
       yaw = yaw.map(v => (most = Math.max(most, v * sign)));
       yaw = yaw.map(v => round(sign * end * v / (most || 1), 1e4));
     } else yaw = null;
-    const floor = Math.min(...rows.flatMap(r => r.feet.map(f => f.y)));
+    // The floor is where the feet stand at the clip's start (every clip starts on its feet); a foot that sinks lower
+    // in a blow is still on it.
+    const floor = Math.min(...rows[0].feet.map(f => f.y));
     const contacts = [0, 1].map(i => {
       const spans = [];
       let from = null;

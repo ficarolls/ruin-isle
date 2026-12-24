@@ -100,11 +100,12 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
   g.t = t1;
   const passed = mark => t0 < mark && t1 >= mark;
   // Another step goes STEP further; stop now if that would leave him short of room for the stop.
-  const leave = () => {
+  // `ahead` is how far going on takes him before the next chance to stop: a walk's step, or a whole limp loop.
+  const leave = (ahead = STEP) => {
     const wall = g.blocked > 6;
     if (wall) g.wall = true;
     // Toward a body he stops a step short rather than walk into it; toward a place he stops nearest to it.
-    return !travel || wall || Math.abs(wrap(direction(e, to) - yawOf(e))) > LEAVE || apart - stop < (exact ? STEP / 2 : STEP) + STOP;
+    return !travel || wall || Math.abs(wrap(direction(e, to) - yawOf(e))) > LEAVE || apart - stop < (exact ? ahead / 2 : ahead) + STOP;
   };
   // The steps of a walk run on without a seam: the tick's time left over is spent in the next clip.
   const over = t0 + rate - t1, carry = next => {
@@ -112,10 +113,10 @@ export function stride(e, events, { to = null, stop = 0, exact = false, face: lo
     g.t = over;
     walk(sample(GAIT[next].z, over));
   };
-  if (g.clip === 'WalkStart' && t1 >= c.ticks) carry(leave() ? 'WalkStop' : loop);
+  if (g.clip === 'WalkStart' && t1 >= c.ticks) carry(leave(GAIT[loop].z.at(-1) / (loop === 'WalkLoop' ? 2 : 1)) ? 'WalkStop' : loop);
   else if (/^LimpLoop/.test(g.clip) && t1 >= c.ticks) {
     // A limp stops only at the end of its loop, on the good foot.
-    if (leave() || g.clip !== loop) carry('WalkStop');
+    if (leave(c.z.at(-1)) || g.clip !== loop) carry('WalkStop');
     else { g.t = over; g.loops++; walk(sample(c.z, over)); }
   } else if (g.clip === 'WalkLoop' && (passed(HALF) || t1 >= LOOP)) {
     const end = t1 >= LOOP;

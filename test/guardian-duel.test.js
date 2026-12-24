@@ -527,22 +527,30 @@ test('a target just past the twist turns the feet once, never back again', () =>
   assert.deepEqual(turns, ['Turn45L']);
 });
 
-test('limping he walks his dragging loop at seven tenths of his pace, started and stopped by whole steps', () => {
+test('limping he walks his dragging loop at seven tenths of his pace, and stops with whole steps short of the Keeper', () => {
   const loop = GAIT.LimpLoopL, walk = GAIT.WalkLoop;
   assert.ok(Math.abs(loop.z.at(-1) / loop.ticks / (walk.z.at(-1) / walk.ticks) - .7) < .03, 'the limp clip is .7 of the walk');
   const { run, e } = duel();
   Object.assign(run.story.guardian, { limp: true, limpLeg: 'l' });
-  place(run, 14, 0);
+  Object.assign(e, { x: -11, px: -11 });
+  place(run, 12, 0);
   e.avoidUntil = run.tick + 900;
   let seen = false;
   for (let i = 0; i < 600 && !seen; i++) { step(run); seen = e.gait?.clip === 'LimpLoopL'; }
   assert.ok(seen, 'he limps');
   // One whole loop, after the pace has settled from the walk's start.
   const first = e.gait.loops;
-  while (e.gait.loops === first) step(run);
+  for (let i = 0; i < 400 && e.gait.loops === first; i++) step(run);
   const start = e.x, loops = e.gait.loops;
   let ticks = 0;
-  while (e.gait.clip === 'LimpLoopL' && e.gait.loops === loops) { step(run); ticks++; }
+  for (; ticks < 400 && e.gait.clip === 'LimpLoopL' && e.gait.loops === loops; ticks++) step(run);
   const pace = (e.x - start) / ticks * 60;
   assert.ok(Math.abs(pace - 2.7 * .7) < .2, `limp at ${pace.toFixed(2)} m/s`);
+  // He goes on until a stop, never past the Keeper's reach: a limp loop is budgeted whole at its end.
+  let stopped = false;
+  for (let i = 0; i < 1200 && !stopped; i++) { step(run); stopped = e.gait?.clip == null || /^WalkStop/.test(e.gait.clip); }
+  assert.ok(stopped, 'he stops');
+  for (let i = 0; i < 300 && e.gait?.clip; i++) step(run);
+  const gap = Math.hypot(run.hero.x - e.x, run.hero.z - e.z), reach = e.radius + run.tuning.hero.radius + .25;
+  assert.ok(gap >= reach - .05, `he limped to ${gap.toFixed(2)} m, inside his stop distance ${reach.toFixed(2)}`);
 });

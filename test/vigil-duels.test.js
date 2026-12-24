@@ -1982,7 +1982,7 @@ test('the guardian\'s travel table is what his clips give', async () => {
   assert.deepEqual(bake(await loadBody()), GAIT, 'run node tools/guardian_gait.mjs after a change to the clips');
 });
 
-test('the back slab swings only so far off the chest that no gap opens under its shell', async () => {
+test('the back slab never swings more than .055 rad off the chest, through a walk and a knee crash', async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
   const cape = view.group.getObjectByName('mantle_back_spring');
   assert.ok(cape, 'the spring bone is there');
@@ -1999,4 +1999,40 @@ test('the back slab swings only so far off the chest that no gap opens under its
     worst = Math.max(worst, 2 * Math.acos(Math.min(1, Math.abs(cape.quaternion.w))));
   }
   assert.ok(worst <= .055, `the slab swung ${worst.toFixed(3)} rad off the chest`);
+});
+
+test('a carrying blow keeps his pelvis on the rules\' body, however short the rules made it, even in a fresh picture', async () => {
+  const { carried } = await import('../src/colossus.js');
+  const run = make('colossus'), enemy = foe(run), total = 104, from = { x: 0, z: 0 }, to = { x: 0, z: 6 };
+  for (const fresh of [false, true]) {
+    let view = makeColossus(await loadGuardian());
+    for (let t = 0; t <= total + 30; t += 4) {
+      const state = t <= total ? 'tell' : 'strike', k = carried('charge', Math.min(t, total), total);
+      Object.assign(enemy, { move: 'charge', state, stateTick: state === 'tell' ? t : t - total, stateTicks: state === 'tell' ? total : 30,
+        from, to, x: 0, z: to.z * k, fx: 0, fz: 1, cast: 7 });
+      if (fresh && t === total + 4) view = makeColossus(await loadGuardian());
+      if (fresh && t < total + 4) continue;
+      view.group.position.set(enemy.x, 0, enemy.z);
+      view.update(enemy, 1 / 60, enemy.stateTick, run);
+      const hips = view.bones.Hips.getWorldPosition(new THREE.Vector3());
+      assert.ok(Math.abs(hips.z - enemy.z) < 1.5, `${fresh ? 'fresh ' : ''}tick ${t}: pelvis at ${hips.z.toFixed(2)}, body at ${enemy.z.toFixed(2)}`);
+    }
+  }
+});
+
+test('a cast plays one timeline: the frame never runs back from tell to strike to tired', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  Object.assign(run.story.guardian, { shed: true });
+  for (const move of ['throw', 'stamp', 'fist']) {
+    view.reset();
+    let last = -1;
+    const plan = [['tell', 140], ['strike', 6], ['tired', 50]];
+    for (const [state, ticks] of plan) for (let t = 0; t < ticks; t += 2) {
+      Object.assign(enemy, { move, state, stateTick: t, stateTicks: ticks, cast: 3, castPhase: { shed: true, armLost: false }, x: 0, z: 0, fx: 0, fz: 1 });
+      view.update(enemy, 1 / 60, t, run);
+      const frame = view.action()?.frame ?? -1;
+      assert.ok(frame >= last - 1e-9, `${move} ${state} ${t}: frame ${frame} after ${last}`);
+      last = frame;
+    }
+  }
 });
