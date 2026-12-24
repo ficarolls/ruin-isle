@@ -388,24 +388,38 @@ def renderer(browser):
         page.close()
 
 
+# Which Chrome to start; another name (SMOKE_CHROME_CHANNEL=nothing) shows the fallback and its check once.
+CHANNEL = os.environ.get('SMOKE_CHROME_CHANNEL', 'chrome')
+
+
+def on_card(browser, label):
+    """`browser` if it draws with the graphics card; closed, and an error, if it draws in software or not at all."""
+    try:
+        card = renderer(browser)
+    except Exception:
+        browser.close()
+        raise
+    if 'swiftshader' in card.lower() or card == 'no WebGL':
+        browser.close()
+        raise RuntimeError(f'{label} drew in software ({card}); smoke refuses to run on the CPU here')
+    print(f'chromium: {label} on the graphics card ({card})', flush=True)
+    return browser
+
+
 def launch(p, kind):
     if kind == 'webkit':
         print('webkit: draws in software (Playwright WebKit has no graphics card here)', flush=True)
         return p.webkit.launch(headless=True)
-    if not CI:
-        try:
-            browser = p.chromium.launch(channel='chrome', headless=True, args=CARD, timeout=15000)
-            card = renderer(browser)
-            if 'swiftshader' in card.lower():
-                browser.close()
-                raise RuntimeError(f'Chrome drew in software ({card}); smoke refuses to run on the CPU here')
-            print(f'chromium: Chrome on the graphics card ({card})', flush=True)
-            return browser
-        except Error as error:
-            print(f'chromium: Chrome did not start ({error}); bundled Chromium instead', flush=True)
-    software = CI or os.name != 'nt'
-    print(f"chromium: bundled Chromium{', in software' if software else ''}", flush=True)
-    return p.chromium.launch(headless=True, args=SOFTWARE if software else [])
+    if CI or os.name != 'nt':
+        print('chromium: bundled Chromium, in software (CI or not Windows)', flush=True)
+        return p.chromium.launch(headless=True, args=SOFTWARE)
+    # A loaded machine starts Chrome slowly: a minute before the bundled Chromium is tried, with the same card flags
+    # and the same check of what draws.
+    try:
+        return on_card(p.chromium.launch(channel=CHANNEL, headless=True, args=CARD, timeout=60000), 'Chrome')
+    except Error as error:
+        print(f"chromium: Chrome did not start ({str(error).splitlines()[0]}); bundled Chromium with the card flags instead", flush=True)
+    return on_card(p.chromium.launch(headless=True, args=CARD, timeout=60000), 'bundled Chromium')
 
 
 def main():
