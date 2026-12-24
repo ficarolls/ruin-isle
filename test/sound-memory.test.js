@@ -105,7 +105,9 @@ test('every place of the table holds sounds the game has, and loops stay out of 
       assert.ok(matches.length, `${place}: ${entry} names no sound`);
     }
   }
-  for (const name of [AMBIENCE_NOISE, 'wind', 'rain', 'sea', ...Object.keys(PARTS)]) assert.deepEqual(placesOf(name), [], name);
+  for (const name of [AMBIENCE_NOISE, 'wind', 'sea', ...Object.keys(PARTS)]) assert.deepEqual(placesOf(name), [], name);
+  // Rain is a loop only the places that ask for it load (places.js ASKED); none does now.
+  assert.equal(belongs('rain', undefined), false);
 });
 
 test('memory goes prologue, meadow, New Game: each place loads, leaves and loads again', async () => {

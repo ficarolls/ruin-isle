@@ -163,3 +163,11 @@ test('the voices count with their place, and the shore\'s few fit beside the hom
   if (vigil > PCM_LIMIT) t.todo(`the prologue with all its voices: ${mib(vigil)} MiB of ${mib(PCM_LIMIT)}`);
   console.log(`decoded: vigil ${mib(place('vigil'))} + voices ${mib(sum(prologue))} = ${mib(vigil)} MiB; shore in ${HOME} ${mib(shore)} MiB; ${HOME} ${mib(place(HOME))} MiB`);
 });
+
+test('rain loads only where a scene asks for it, and no scene does now', async () => {
+  const { ASKED } = await import('../src/sound/places.js');
+  const asking = Object.entries(SCENES).filter(([, scene]) => (scene.rain ?? 0) > 0 || (scene.ambience?.rain ?? 0) > 0).map(([name]) => name);
+  assert.deepEqual(asking, [], 'a scene that asks for rain names its place in places.js ASKED.rain');
+  assert.equal(belongs('rain', 'isle'), ASKED.rain.includes('isle'));
+  assert.equal(belongs('rain', 'vigil'), false);
+});
