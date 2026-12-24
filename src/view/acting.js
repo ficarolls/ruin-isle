@@ -243,13 +243,21 @@ const POSES = {
     }
     return pose;
   },
-  // Arms round the King's claws, bare, holding.
-  HoldKing(act, s) {
-    return {
+  // Arms round the King's claws, bare, holding: his forearms reach for the King's hands as they come down.
+  HoldKing(act, s, partner) {
+    const pose = {
       spine: [14, 0, 0],
       hips: { at: [0, s.hip * .96, 0] },
       arms: { L: { hand: [.08, s.hip * 1.35, .42], elbow: [.6, s.hip * 1.2, .1] }, R: { hand: [-.08, s.hip * 1.3, .45], elbow: [-.6, s.hip * 1.2, .1] } }
     };
+    if (partner) {
+      const k = ease(clamp01((act.t - .3) / .8));
+      for (const [side, part, x] of [['L', 'handR', .6], ['R', 'handL', -.6]]) {
+        const at = partner.point(part);
+        if (at) pose.arms[side] = { hand: at, elbow: local(x, s.hip * 1.1, .1), k };
+      }
+    }
+    return pose;
   },
   // Tavi: standing, looking up at his master; his weight back a little; his hands before him (under the cloak, never
   // behind him through it).

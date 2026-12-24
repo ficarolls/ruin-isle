@@ -213,6 +213,9 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       // In the farewell his body acts too (src/view/acting.js): listens, takes the blade, shakes his head.
       let scenePose = poseOf(p, t, frame.time);
       const act = taviAct(run, frame.mix ?? 1);
+      // "Look at me, Tavi. Not at him.": until his master's hand turns his chin (tick 560) he looks at the King.
+      const king = run.stepName === 'fall' && run.stepTick < 560 ? globalThis.__faces?.live?.king?.mesh : null;
+      hero.face?.lookAt(king ?? null);
       if (act || scenePose) { scenePose ??= set(null, 0); scenePose.act = act; }
       hero.update(boy, at.x, p.y, at.z, frame.dt, frame.real, 1, scenePose);
       kit.shared.uFire.value.copy(fireWas);

@@ -4,6 +4,7 @@ import { closeCatch } from './stages/vigil/scene.js';
 import { SACRIFICE } from '../levels/vigil/pupil.js';
 import { HAMMER, SPEAR } from '../levels/vigil/takings.js';
 import * as THREE from 'three';
+import { JAW_VERTEX, makeKingFace } from './king.js';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
 import { GLINT } from '../enemies.js';
@@ -323,8 +324,9 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects, spea
     body.geometry.setAttribute('aLoose', new THREE.BufferAttribute(loose, 1));
     body.geometry.deleteAttribute('color');
   }
-  const skin = toon({ key: 'shadow-king', map: body.material.map, head: HEAD, vertexHead: 'attribute float aLoose; uniform vec3 uDrag;\n', uniforms,
-    vertex: VERTEX, albedo: ALBEDO, after: AFTER });
+  const skin = toon({ key: 'shadow-king', map: body.material.map, head: HEAD,
+    vertexHead: 'attribute float aLoose; uniform vec3 uDrag;\n#ifdef KING_JAW\nattribute vec3 aHead; attribute float aHeadWeight; uniform float uJaw; uniform vec2 uJawLine; uniform vec3 uJawDrop;\n#endif\n', uniforms,
+    vertex: VERTEX + JAW_VERTEX, albedo: ALBEDO, after: AFTER });
   body.material = skin;
   body.castShadow = body.receiveShadow = true;
   body.frustumCulled = false;
@@ -334,6 +336,8 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects, spea
   group.add(spin);
   const bones = {};
   model.traverse(o => { if (o.isBone) bones[o.name.replace('mixamorig', '')] = o; });
+  // His face: a jaw that opens with his voice, eyes that burn, the crack of card 11 (src/view/king.js).
+  const face = makeKingFace(body, bones, skin);
   // Each flame keeps its place against its bone, however the body turns: taken once, in the pose the model was made in.
   group.updateMatrixWorld(true);
   const seats = FLAMES.map(([bone, ahead, side, up]) => {
@@ -582,6 +586,7 @@ void main() {
       // The hand can keep its curl for several pictures even when a clip does not animate the fingers.
       if (state === 'catch') for (const { bone, rest } of fingers) bone.quaternion.copy(rest);
       mixer.update(dt);
+      face?.update(dt);
 
       // Hits: the burning cut on the body, and the body gives way to it a little.
       for (const cut of cuts) cut.w = Math.max(0, cut.w - dt / .7);
