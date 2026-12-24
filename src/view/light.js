@@ -208,12 +208,27 @@ if (day > 0.) {
 float night = 1. - smoothstep(.0, .25, day);
 if (night > 0.) {
   vec3 key = uSun;
-  if (uShard.w > 0.) key = normalize(uShard.xyz - vAt);
-  if (uFire.w > 0. && length(uFire.xyz - vAt) < 7.) key = normalize(uFire.xyz - vAt);
+  // How much warm light really reaches him: 1 near a fire or the shard, 0 under the moon alone.
+  float warmKey = 0.;
+  if (uShard.w > 0.) {
+    float sd = length(uShard.xyz - vAt);
+    float sAmt = pow(max(0., 1. - sd / 1.6), 2.) * uShard.w;
+    if (sAmt > .02) key = normalize(uShard.xyz - vAt);
+    warmKey = smoothstep(.04, .3, sAmt);
+  }
+  if (uFire.w > 0.) {
+    float fd = length(uFire.xyz - vAt);
+    float fAmt = pow(max(0., 1. - fd / 7.), 2.) * uFire.w;
+    if (fAmt > warmKey * .3) key = normalize(uFire.xyz - vAt);
+    warmKey = max(warmKey, smoothstep(.06, .4, fAmt));
+  }
   float litN = smoothstep(-.2, .45, dot(n, key));
   float lumN = dot(outgoingLight, vec3(.3, .55, .15));
-  vec3 tonedN = mix(lumN * .8 * vec3(.84, .79, .94), lumN * 1.08 * vec3(1.26, .92, .74), litN);
-  outgoingLight = mix(outgoingLight, tonedN, vSkin * skinTone * .55 * night);
+  // Under the moon alone he stays the fair boy of the day seen in blue light: lighter, no brown, violet-grey.
+  vec3 litTone = mix(lumN * 1.7 * vec3(1.2, .94, .84), lumN * 1.22 * vec3(1.16, .95, .84), warmKey);
+  vec3 shadeTone = mix(lumN * 1.15 * vec3(1.0, .86, .9), lumN * .95 * vec3(.88, .84, .96), warmKey);
+  vec3 tonedN = mix(shadeTone, litTone, litN);
+  outgoingLight = mix(outgoingLight, tonedN, vSkin * skinTone * mix(.85, .7, warmKey) * night);
 }
 #endif
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));

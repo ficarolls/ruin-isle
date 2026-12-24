@@ -1067,7 +1067,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
           if (gaze > .001 && neck) { turnIn(neck, inner, v1.set(1, 0, 0), -.42 * gaze); turnIn(neck, inner, v1.set(0, 1, 0), -.25 * gaze); }
         }
       }
-      actor.apply(scene?.act ?? null, dt);
+      // A scene's act, else a line's gesture while he stands free (not in a fight, a roll or a run).
+      const free = !scene?.clip && (h.state === 'move' || h.state === 'idle') && Math.hypot(h.vx ?? 0, h.vz ?? 0) < .4 && !(h.air > 0);
+      actor.apply(scene?.act ?? actor.gestureAct(dt, free), dt);
       if (face) { face.update(dt); face.pose(); }
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {

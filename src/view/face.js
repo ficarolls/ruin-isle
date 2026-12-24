@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { toon } from './light.js';
 import { visemesOf } from '../app/visemes.js';
+import { actors, LINE_GESTURES } from './acting.js';
 
 /** faces.glb's scene, set by the view when it loads; the faces made last, by name, for the lab and the story. */
 // One registry for the game and the lab, which is bundled apart.
@@ -55,6 +56,9 @@ export const LINE_FEELINGS = {
 /** A recorded line begins: its speaker's face says it with its feeling, the other face listens and looks at the speaker. */
 export function speakLine(name, who) {
   const feelings = LINE_FEELINGS[name] ?? {};
+  // The speaker's body says it too, for about as long as his voice (src/view/acting.js LINE_GESTURES).
+  const kind = LINE_GESTURES[name], cues = visemesOf(name);
+  if (kind) actors[who]?.gesture(kind, cues?.length ? cues[cues.length - 1][0] : 2.5, who === 'tavi' ? 'keeper' : 'tavi');
   for (const [id, face] of Object.entries(faces.live)) {
     if (id === who) {
       face.feel(...(feelings.say ?? ['rest', 1]));
