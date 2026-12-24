@@ -190,7 +190,7 @@ def run_browser(playwright, url, device, flags, result):
         # (see local_runs), `fail` refuses them.
         if ROUTE['stream'] == 'fail':
             page.route('**/isle-*.png', lambda route: route.abort())
-        page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']) + ('&why' if ROUTE.get('why') else ''),
+        page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']) + ('&why' if ROUTE.get('why') else '') + ('&fresh' if ROUTE.get('fresh') else ''),
                   wait_until='commit')
         page.wait_for_function("window.__speed?.state === 'ready'", timeout=60000)
         page.get_by_role('button', name='Measure speed', exact=True).click()
@@ -323,6 +323,11 @@ def print_table(results, stream):
             if part.get('calls'):
                 print(f"{r['device']} · {part['name']}: most {part['calls']} draws, {part['triangles']} triangles, "
                       f"{part['megabytes']} MB; longest {part['longest']} ms", file=stream)
+            for gap in part.get('long') or []:
+                print(f"{r['device']} · {part['name']}: {gap['ms']} ms at {gap['at']} s ({gap['why']}, game {gap['game']} ms)", file=stream)
+        if r.get('fresh'):
+            print(f"{r['device']} · fresh shaders (seed {r['fresh']['seed']}): {r['fresh']['fresh']} new to the driver, "
+                  f"{r['fresh']['same']} left as they were", file=stream)
     print('; '.join(NOTES) + '.', file=stream)
 
 
@@ -331,16 +336,21 @@ def main():
     parser.add_argument('--device', help='Comma-separated device names from tools/devices.json')
     parser.add_argument('--json', type=Path, metavar='FILE', help='Write JSON to FILE, or use - for stdout')
     parser.add_argument('--keep', action='store_true', help='Save the measured devices as a local baseline')
-    parser.add_argument('--route', choices=('first', 'horde', 'border', 'yard'), default='first',
+    parser.add_argument('--route', choices=('first', 'horde', 'border', 'yard', 'strike'), default='first',
                         help='first: the whole first launch; horde: the vigil crowd; '
                              'border: the glide from the yard\'s tower to the Hearth, over the border of two parts; '
-                             'yard: the worst case of the yard\'s toys, 48 cells, a falling tree, five gourds, eight foes')
+                             'yard: the worst case of the yard\'s toys, 48 cells, a falling tree, five gourds, eight foes; '
+                             'strike: a chain of three strikes every second in the meadow\'s bowl, blade of light then plain steel')
     parser.add_argument('--stream', choices=('cold', 'slow', 'fail'), default='cold',
                         help='the files the isle streams: cold (fresh, as fast as they come), slow (4 s late), fail (refused)')
     parser.add_argument('--why', action='store_true', help='also say why pictures were missed (as /?lab=bench&why)')
     parser.add_argument('--cold-card', action='store_true',
                         help='Chrome without its shader disk cache: every run compiles every shader, as a first launch')
+    parser.add_argument('--fresh', action='store_true',
+                        help='every shader new to the graphics driver too (as /?lab=bench&fresh): its own cache '
+                             'outlives the browser, so --cold-card alone measures a warm driver after the first run')
     args = parser.parse_args()
+    ROUTE['fresh'] = args.fresh
     ROUTE['name'] = args.route
     ROUTE['why'] = args.why
     ROUTE['cold_card'] = args.cold_card
