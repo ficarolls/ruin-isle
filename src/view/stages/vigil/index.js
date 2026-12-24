@@ -686,6 +686,9 @@ void main() {
         if (face?.want) {
           const c = kingCrack(st);
           face.want.crack = c.crack; face.want.crackSeconds = c.seconds; face.want.burn = 1 - c.sink;
+          // As his fires sink he lowers his head toward the Keeper, as if something inside had heard him; at the jolt it
+          // snaps back up (lane faces' want.bow eases down slowly, back fast).
+          face.want.bow = c.bow;
         }
         sparks.group.visible = st >= S.sparks && st < S.alone;
         isle.group.visible = st >= S.sparks + 150 && st < S.alone;          // the high shot only

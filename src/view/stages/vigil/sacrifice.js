@@ -167,7 +167,7 @@ const bodies = { keeper: { a: V(), b: V(), r: .32 }, tavi: { a: V(), b: V(), r: 
 const heads = { keeper: V(), tavi: V(), king: V() };
 
 /** The bodies and heads at t, as the picture has them (kneeling, standing, falling), for the framing tool. */
-function cast(run, t, k, b, p, king) {
+function cast(run, t, k, b, p, king, calm = false) {
   const standing = smoothstep(S.rise, S.rise + 45, t), ky = 1.15 + .4 * standing;   // standing he leans to the boy
   // Where the picture draws him (his lean over the edge included), else his mark.
   const drawn = sacrificePose(run, 0), kx = drawn?.x ?? k.x, kz = drawn?.z ?? k.z;
@@ -179,7 +179,9 @@ function cast(run, t, k, b, p, king) {
   bodies.tavi.a.set(p.x, (p.y ?? 0) + .25, p.z); bodies.tavi.b.set(p.x, ty - .22, p.z);
   // Measured in the lab: his head bone at y 4.62, .55 m behind his centre (the model is made bowed); the mask's face
   // about .35 m above that bone.
-  heads.king.set(king.x, 4.97, king.z - .5);
+  // Bowed toward the Keeper in card 11 (want.bow 40): the mask comes down and forward.
+  const bowed = calm ? (t >= S.crack && t < S.run ? 1 : 0) : smoothstep(S.crack, S.crack + 30, t) * (1 - smoothstep(S.crack + CRACK.close, S.crack + CRACK.close + 5, t));
+  heads.king.set(king.x, 4.97 - .45 * bowed, king.z - .5 + .4 * bowed);
   bodies.king.a.set(king.x, .6, king.z); bodies.king.b.set(king.x, 3.9, king.z);
 }
 const face = (who, r) => ({ head: heads[who], r, body: bodies[who], points: [heads[who],
@@ -195,7 +197,7 @@ export function sacrificeShot(run, rig, calm = false) {
   const king = calm ? { x: 0, z: S.king.at } : run.enemies.find(f => f.type === 'shadow') ?? { x: 0, z: 10 };
   // Reduced motion holds the boy still where each of his beats leaves him.
   const tavi = !calm ? p : t >= S.run && t < S.back ? { x: .1, y: 0, z: s.keeper.z - 5.2 } : t >= S.over ? { x: b.x, y: -.6, z: b.z + 1.3 } : p;
-  cast(run, t, k, b, tavi, king);
+  cast(run, t, k, b, tavi, king, calm);
   const mx = (k.x + b.x) / 2, mz = (k.z + b.z) / 2, lens = (wide, tall) => portrait ? tall : wide;
   let subjects = null, size = 'any', beat = '', through = null;
   const set = (ax, ay, az, tx, ty, tz, l) => { want.eye.set(ax, ay, az); want.aim.set(tx, ty, tz); want.lens = l; };
@@ -212,8 +214,10 @@ export function sacrificeShot(run, rig, calm = false) {
   } else if (t < S.run) {
     // 11: level with his mask: for one breath it cracks (lane faces' king.js), everything dark but the crack.
     // The mask alone fills half the frame; round him so the dark stands behind, not the lit stair.
-    const A = [-40, -.9, 2.6, 32], a = A[0] * Math.PI / 180, h = heads.king;      // 40 degrees to his right, a little below: dark sky behind
-    beat = '11'; set(h.x + Math.sin(a) * A[2], h.y + A[1], h.z + Math.cos(a) * A[2], h.x, h.y, h.z, lens(A[3], 40));
+    // From where the Keeper kneels, 25 degrees to the King's left, level with his lowered mask: into the mask from the
+    // front, a long lens.
+    const A = [25, -.2, 9, 8], a = A[0] * Math.PI / 180, h = heads.king;
+    beat = '11'; set(h.x + Math.sin(a) * A[2], h.y + A[1], h.z + Math.cos(a) * A[2], h.x, h.y, h.z, lens(A[3], 18));
     subjects = [face('king', .3)]; size = 'mask';
   } else if (t < S.back) {
     // 12: from the side: the King at the left, huge; the boy runs through the picture into the middle and stands, arms
@@ -235,7 +239,7 @@ export function sacrificeShot(run, rig, calm = false) {
   } else if (t < BLADE) {
     // 13b: over the Keeper's shoulder, higher and further out: Tavi's face, the shoulder a quarter at most.
     // Over the Keeper's other shoulder (the side away from his arm): the boy's free cheek, both eyes and his mouth to us.
-    const U = globalThis.__e13 ?? [1.5, .85, .7];
+    const U = [1.5, .85, .7];
     beat = '13b'; set(k.x + U[1], U[0], k.z + U[2], b.x, 1.33, b.z, lens(26, 26)); subjects = [face('tavi', .14)]; size = 'close';
   } else if (t < S.cloak) {
     // 14: four hands and the broken blade from above at 45 degrees; its small glow lights the palms.
@@ -300,7 +304,7 @@ export function sacrificeShot(run, rig, calm = false) {
     faces: ['keeper', 'tavi', 'king'].map(who => ({ head: heads[who].clone().setY(heads[who].y + (who === 'king' ? 0 : .05)), r: who === 'king' ? .5 : .25 })) };
   if (subjects) {
     // Solved once per beat and every 6 ticks in it (the scene moves slowly), the same for both shoulders' tries.
-    const key = `${beat}:${calm ? '' : Math.floor(t / (beat === '17' ? 2 : 6))}:${aspect.toFixed(2)}:${spoken.band && !calm ? 'line' : ''}`;      // a caption coming on frames anew
+    const key = `${beat}:${calm ? '' : Math.floor(t / (beat === '17' || beat === '11' ? 2 : 6))}:${aspect.toFixed(2)}:${spoken.band && !calm ? 'line' : ''}`;      // a caption coming on frames anew
     if (solved.key !== key) {
       const last = solved.beat === beat ? solved.eye.clone() : null;
       const aimed = want.aim.y;
@@ -310,7 +314,8 @@ export function sacrificeShot(run, rig, calm = false) {
       solved.key = key; solved.beat = beat; solved.eye.copy(want.eye); solved.lift = want.aim.y - aimed;
     } else { want.eye.copy(solved.eye); want.aim.y += solved.lift; }
     // Within a shot the eye eases to a new solution (a third of the way in about 3 ticks), never jumps.
-    if (!calm && shown.beat === beat && t > shown.t) {
+    // (Card 11 pans with his bowing head: its eye stands still and the aim follows him at once.)
+    if (!calm && beat !== '11' && shown.beat === beat && t > shown.t) {
       const k = 1 - .88 ** (t - shown.t);
       want.eye.copy(shown.eye.lerp(want.eye, k)); want.aim.copy(shown.aim.lerp(want.aim, k));
     }
@@ -334,7 +339,8 @@ export function kingCrack(t) {
   return {
     // 0: his fires as they were; 1: sunk to embers.
     sink: smoothstep(0, CRACK.sink, k) * (1 - smoothstep(CRACK.close, CRACK.close + 8, k)),
-    crack: k >= CRACK.open && k < CRACK.close ? 1 : 0, seconds: (CRACK.close - CRACK.open) / 60
+    crack: k >= CRACK.open && k < CRACK.close ? 1 : 0, seconds: (CRACK.close - CRACK.open) / 60,
+    bow: k >= 0 && k < CRACK.close ? 40 : 0
   };
 }
 
