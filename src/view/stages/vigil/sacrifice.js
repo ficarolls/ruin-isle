@@ -258,8 +258,9 @@ export function sacrificeShot(run, rig, calm = false) {
     const hands = new THREE.Vector3(mx, .95, mz);
     // A true insert: low at the hands, square to the line between them from the north (the void dark behind), close:
     // four hands and the broken blade fill half the picture, the heads out of it above (chins at most).
-    const H = [0, 1.25, -1.3, 32];      // (x, y, z off the pair's middle; lens)
-    beat = '14'; set(mx + H[0], H[1], mz + H[2], mx, .95, mz, lens(H[3], 44)); insert = true;
+    // Measured by lane faces with the Keeper in the scene (tick 1060): low, under his forearm, to the boy's front-left;
+    // the boy's fist closes round the grip, the Keeper's forearm over the top, the void and the King's feet behind.
+    beat = '14'; set(mx + .317, .796, mz + .382, mx - .185, .856, mz + .053, lens(35, 48)); insert = true;
     subjects = [thing(hands, .12)]; size = 'any';
   } else if (t < KEEPER + 16) {      // (15b a little after his line starts: his forearm leaves his own mouth first)
     // 15a: from the side as 13a: he lays the cloak round him, both faces seen.

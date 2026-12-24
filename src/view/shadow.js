@@ -350,6 +350,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects, spea
   model.traverse(o => { if (o.isBone) bones[o.name.replace('mixamorig', '')] = o; });
   // His face: a jaw that opens with his voice, eyes that burn, the crack of card 11 (src/view/king.js).
   const face = makeKingFace(body, bones, skin);
+  let laughing = false;
   // Each flame keeps its place against its bone, however the body turns: taken once, in the pose the model was made in.
   group.updateMatrixWorld(true);
   const seats = FLAMES.map(([bone, ahead, side, up]) => {
@@ -497,6 +498,8 @@ void main() {
     },
     update(e, dt, t, run, camera) {
       const taking = e.state === 'catch' ? run.story.taking ?? 'hammer' : null, hammerFilm = taking === 'hammer', spearFilm = taking === 'spear';
+      // Out of the spear's laugh: his head and jaw are his own again.
+      if (laughing && !spearFilm && face) { face.want.bow = 0; face.holdJaw(null); laughing = false; }
       const { state, move } = e, spec = run.tuning.shadow, k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
       const pace = Math.hypot(e.x - e.px, e.z - e.pz) * 60, blow = state === 'tell' || state === 'strike' || state === 'recover' || state === 'tired';
       const clip = actions[CLIPS[move]], long = clip.getClip().duration;
@@ -549,8 +552,17 @@ void main() {
       } else if (spearFilm) {
         // The spear's film (takings.js): the blow of it in his chest, a step back, his silent laugh (the shoulders), the
         // slow draw, the snap; then the fire he drinks from the break grows in him.
-        const S = SPEAR, laugh = swell(S.look, S.look + 8, S.draw - 6, S.draw, t);
-        play('Back', .18 + .24 * swell(S.stick, S.stick + 6, S.look, S.look + 18, t) + .04 * laugh * Math.sin(t * .9), .08);
+        // He looks down at the shaft in his chest, and laughs: the head sinks to it (8 ticks), a pause, the shoulders shake
+        // twice, then the head comes up at the Keeper with the jaw open (lane faces' want.bow and holdJaw), and shuts as
+        // he draws.
+        const S = SPEAR, k = t - S.look;
+        const down = smoothstep(0, 8, k) * (1 - smoothstep(26, 32, k)), shake = k > 14 && k < 26 ? Math.sin((k - 14) / 12 * Math.PI * 4) : 0;
+        play('Back', .18 + .24 * swell(S.stick, S.stick + 6, S.look, S.look + 18, t) + .05 * Math.max(0, shake), .08);
+        if (face) {
+          face.want.bow = 75 * down;      // asked high: want.bow eases down over 0.5 s, so he is about 40 degrees down by the shakes
+          face.holdJaw(k > 26 && t < S.draw ? .8 * smoothstep(26, 32, k) : null);
+          laughing = true;
+        }
         right = smoothstep(S.draw - 10, S.draw, t) * .6 + smoothstep(S.draw, S.snap, t) * 1.4 * (1 - smoothstep(S.snap, S.drunk, t));
         hot = .5 + 1.2 * swell(S.snap, S.snap + 10, S.drunk, S.back, t);
         heart = .8 + 1.6 * swell(S.snap + 30, S.drunk, S.back, e.stateTicks, t);
@@ -654,8 +666,10 @@ void main() {
           for (const { bone, rest } of fingers) { bone.quaternion.copy(rest); bone.rotateZ(.75 * grip); }
           group.updateMatrixWorld(true);
         } else if (drink > 0) {
+          // Beside his mouth, at his right: the face stays seen, the fire flows in from the side.
           bones.Head.getWorldPosition(palm);
-          palm.addScaledVector(spearDir.set(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y)), .5).y -= .35;
+          const yaw = group.rotation.y;
+          palm.addScaledVector(spearDir.set(Math.sin(yaw), 0, Math.cos(yaw)), .28).addScaledVector(flow.set(-Math.cos(yaw), 0, Math.sin(yaw)), .42).y -= .3;
           catchHand(palm, drink);
           group.updateMatrixWorld(true);
         }
