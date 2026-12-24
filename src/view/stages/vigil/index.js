@@ -293,7 +293,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     statueStone.normalScale.copy(sculpted.normalScale);
   }
   const guardianSkin = (uniforms, shading) => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
-    head: LIT.head + shading.head, after: LAMP, albedo: STATUE + shading.albedo, uniforms: { ...lamps, ...uniforms } });
+    head: LIT.head + shading.head, vertex: shading.vertex, after: LAMP, albedo: STATUE + shading.albedo, uniforms: { ...lamps, ...uniforms } });
   const wakeCracks = { value: 0 };
   const wakeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-waking-sculpt', ...LIT,
     head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks;\n',
@@ -429,22 +429,21 @@ void main() {
   const stillUntil = WAKE_SWAP;
   let laid = '', woke = null, bodyUp = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
-  /** The guardian that stands between the eye and the Keeper, if any: it steps out of the picture (the eye may go out over
+  /** All guardians between the eye and the Keeper step out of the picture (the eye may go out over
    * the square's parapet, src/view/stages/vigil/camera.js room). */
   function between(at, hero) {
-    if (!hero) return -1;
+    if (!hero) return [];
     const hx = hero.x - at.x, hz = hero.z - at.z, d = Math.hypot(hx, hz) || 1;
-    return statues.findIndex((g, i) => {
-      if (i === guardianIndex) return false;
+    return statues.flatMap((g, i) => {
+      if (i === guardianIndex) return [];
       const gx = g.x - at.x, gz = g.z - at.z, along = (gx * hx + gz * hz) / d;
-      return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 2.8 * (g.size ?? 1);
+      return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 3.2 * (g.size ?? 1) ? [i] : [];
     });
   }
   let hidden = new Set(), hiddenKey = '';
   function placeStatues(at, up, all = false, hero = null, moving = up) {
-    const hide = closeStatues(statues, at, guardianIndex);
-    const betweenIndex = all || statueCover.value.w > .5 ? -1 : between(at, hero);
-    if (betweenIndex >= 0) hide.add(betweenIndex);
+    const hide = closeStatues(statues, at, moving ? guardianIndex : -1);
+    if (!all && statueCover.value.w <= .5) for (const index of between(at, hero)) hide.add(index);
     const hideKey = [...hide].sort((a, b) => a - b).join();
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
     if (up === woke && moving === bodyUp && at.distanceToSquared(laidAt) < 1 && all === allNear && hideKey === hiddenKey) return;
@@ -477,7 +476,7 @@ void main() {
     laid = key;
     woke = up;
     bodyUp = moving;
-    wakingSculpt.visible = up && !moving;
+    wakingSculpt.visible = up && !moving && !hide.has(guardianIndex);
     close.forEach((i, k) => near.setMatrixAt(k, placed[i]));
     distant.forEach((i, k) => far.setMatrixAt(k, placed[i]));
     near.count = close.length;
@@ -485,11 +484,11 @@ void main() {
     near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
     near.computeBoundingSphere();
     far.computeBoundingSphere();
-    bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up));
+    bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up && !hide.has(guardianIndex)));
     bowls.instanceMatrix.needsUpdate = true;
     bowls.computeBoundingSphere();
-    fallenBowl.visible = up && !spilled;
-    fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up ? 0 : 1;
+    fallenBowl.visible = up && !spilled && !hide.has(guardianIndex);
+    fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up || hide.has(guardianIndex) ? 0 : 1;
     fires.changed();
   }
 

@@ -15,6 +15,88 @@ const pose = (e, state, stateTicks) => Object.assign(e, { state, stateTick: 0, s
 const event = (e, type, extra = {}) => ({ type, id: e.id, enemyType: e.type, ...point(e), ...extra });
 export const newColossus = () => ({ move: 'fist', next: null, last: null, picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
 
+// Centres and radii of the rigid plates in the guardian's body frame, in metres.
+// The forearms move to the ground in a stuck smash, the torso comes down in a knee crash.
+export const PIECE_NAMES = ['head', 'chest', 'belly', 'hips', 'mantle_back', 'mantle_l', 'mantle_r', 'arm_l', 'forearm_l', 'hand_l',
+  'arm_r', 'forearm_r', 'hand_r', 'robe_front_l', 'robe_side_l', 'robe_back_l', 'robe_front_r', 'robe_side_r', 'robe_back_r',
+  'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r'];
+export const PARTS = {
+  shin_l: { pieces: [20], at: [1, 1.1, .35], r: .9, hp: 52 },
+  shin_r: { pieces: [23], at: [-1, 1.1, .35], r: .9, hp: 52 },
+  thigh_l: { pieces: [19, 13, 14], at: [1, 2.7, .35], r: 1.15, hp: 65 },
+  thigh_r: { pieces: [22, 16, 17], at: [-1, 2.7, .35], r: 1.15, hp: 65 },
+  mantle_lower_l: { pieces: [15], at: [1, 2.1, -.95], r: 1.0, hp: 40 },
+  mantle_lower_r: { pieces: [18], at: [-1, 2.1, -.95], r: 1.0, hp: 40 },
+  forearm_l: { pieces: [8], at: [2.05, 3.8, .4], r: 1.1, hp: 45 },
+  forearm_r: { pieces: [11], at: [-2.05, 3.8, .4], r: 1.1, hp: 45 },
+  shoulder_l: { pieces: [5], at: [1.65, 6.65, .4], r: 1.1, hp: 50 },
+  shoulder_r: { pieces: [6], at: [-1.65, 6.65, .4], r: 1.1, hp: 50 },
+  mantle_back: { pieces: [4], at: [0, 5.8, -1.15], r: 1.15, hp: 50 },
+  chest: { pieces: [1], at: [0, 5.8, 1], r: 1.1, hp: 55 },
+  head: { pieces: [0], at: [0, 7.8, .5], r: .9, hp: 50 }
+};
+
+export const newParts = () => Object.fromEntries(Object.entries(PARTS).map(([name, part]) => [name, { hp: part.hp, stage: 'whole' }]));
+
+const bodyPoint = (e, side, y, front) => ({ x: e.x + e.fz * side + e.fx * front, y, z: e.z - e.fx * side + e.fz * front });
+
+// One shared approximation of the rigid body's pose for the rules. A direct spear contact
+// has a height; melee uses the actual swing and the height of its weapon above the Keeper.
+function partAt(e, name) {
+  const part = PARTS[name];
+  let [side, y, front] = part.at;
+  if (e.state === 'stuck' && name.startsWith('forearm')) [side, y, front] = [Math.sign(side) * 1.4, .7, 2.7];
+  if (['downed', 'kneel', 'finish'].includes(e.state)) {
+    if (name.startsWith('forearm')) [side, y, front] = [Math.sign(side) * 1.4, .7, 2.7];
+    else if (name === 'head') [y, front] = [2.2, 2.5];
+    else if (y > 4) [y, front] = [1.65 + (y - 5.8) * .25, front + 1.6];
+    else if (name.startsWith('thigh')) [y, front] = [1.6, -.8];
+  }
+  return bodyPoint(e, side, y, front);
+}
+
+function struckPart(run, e, hit) {
+  const h = run.hero, story = run.story.guardian, direct = Number.isFinite(hit.y);
+  const mark = !direct && h.move ? shape(run, h.move, h, h.from) : null;
+  const dx = h.x - e.x, dz = h.z - e.z, gap = Math.hypot(dx, dz) || 1;
+  const height = ({ smash: 2.4, crack: 2.35, storm: 2.15, whirl: 1.85, launch: 2.6, plunge: 2.6, dawn: 3.4 })[hit.move] ?? 1.35;
+  const contact = direct ? hit : { x: e.x + dx / gap * 1.55, y: h.y + height, z: e.z + dz / gap * 1.55 };
+  let best = Infinity, picked;
+  for (const [name, part] of Object.entries(PARTS)) {
+    const side = name.endsWith('_l') ? 'l' : 'r';
+    if (story.armLost && (story.armSide ?? 'l') === side && name.startsWith('forearm')) continue;
+    const at = partAt(e, name);
+    const score = Math.hypot(contact.x - at.x, (contact.y - at.y) * 1.35, contact.z - at.z) / part.r;
+    const reachable = !mark || touches(mark, at, part.r);
+    const planted = !direct && e.state === 'stuck' && name.startsWith('forearm') && reachable && contact.y < 3;
+    const rank = score + (reachable ? 0 : 4) - (planted ? 1.8 : 0);
+    if (rank < best) { best = rank; picked = name; }
+  }
+  return { name: picked, at: partAt(e, picked) };
+}
+
+export function hitPart(run, e, hit, amount, events) {
+  if (!hit || e.state === 'finish') return 1;
+  const story = run.story.guardian, parts = story.parts ??= newParts();
+  const { name, at } = struckPart(run, e, hit), part = parts[name], spec = PARTS[name];
+  hit.part = name;
+  hit.partAt = at;
+  const bare = part.stage === 'broken';
+  if (bare) return 1.18;
+  part.hp = Math.max(0, part.hp - amount);
+  const stage = part.hp === 0 ? 'broken' : part.hp <= spec.hp * .55 ? 'cracked' : 'whole';
+  if (stage !== part.stage) {
+    part.stage = stage;
+    const type = stage === 'broken' ? 'partBroken' : 'partCracked';
+    if (stage === 'broken') {
+      part.break = { ...at, tick: run.tick, yaw: Math.atan2(e.fx, e.fz), fx: hit.fx ?? run.hero.fx, fz: hit.fz ?? run.hero.fz };
+      if (name === 'chest') story.coreOpen = true;
+    }
+    events.push(event(e, type, { ...at, part: name, fx: hit.fx ?? run.hero.fx, fz: hit.fz ?? run.hero.fz }));
+  }
+  return 1;
+}
+
 export function inArena(p, radius) {
   return distance(p, SQUARE) <= SQUARE.r - radius + 1e-6;
 }
@@ -140,7 +222,12 @@ function advance(run, e, max) {
 
 export function warning(run, e) {
   const spec = run.tuning.colossus[e.move], times = warningTimes(run, e), { x, z, fx, fz } = e;
-  const circle = (at, r, total) => ({ kind: 'circle', ...point(at), r, total, harm: spec.harm });
+  const story = run.story.guardian, parts = story.parts;
+  const side = story.armLost && story.armSide === 'r' ? 'l' : 'r';
+  const weakened = ['fist', 'smash', 'backhand'].includes(e.move) &&
+    (parts?.[`forearm_${side}`].stage === 'broken' || e.move === 'smash' && parts?.forearm_l.stage === 'broken');
+  const harm = weakened ? (spec.harm === 'crush' ? 'heavy' : 'medium') : spec.harm;
+  const circle = (at, r, total) => ({ kind: 'circle', ...point(at), r, total, harm });
   const ahead = (d, from = e) => ({ x: from.x + fx * d, z: from.z + fz * d });
   if (e.move === 'fist') return [circle(ahead(spec.ahead), spec.reach, times[0])];
   if (e.move === 'sweep') return [{ ...circle(e, spec.reach, times[0]), low: true }];
@@ -342,7 +429,7 @@ export function blocks(run, e, hurt, events) {
     events.push(event(e, 'blockLand', { blockId: p.id, markId: mark.id, x: mark.x, y: mark.y, z: mark.z }));
   }
   run.projectiles = run.projectiles.filter(p => !removed.has(p.id));
-  if (arrived.length && !['kneel', 'finish', 'caught', 'dead'].includes(e.state)) {
+  if (arrived.length && !['kneel', 'downed', 'finish', 'caught', 'dead'].includes(e.state)) {
     release(run, e);
     cancelBlocks(run, e, events, true);
     pose(e, 'stagger', run.tuning.colossus.stagger);
@@ -357,13 +444,17 @@ export function blocks(run, e, hurt, events) {
 
 export function vulnerability(run, e, events) {
   const spec = run.tuning.colossus;
-  if (e.state === 'stagger') return spec.weakSpot;
   const hit = events.findLast(h => h.type === 'hit' && h.id === e.id && h.damage === undefined);
+  // A held hammer crack is a deliberate answer to a long opening. Its extra force
+  // reaches the exposed low stone, rewarding the Keeper who waited out the warning.
+  const weak = hit?.move === 'crack' ? spec.crackSpot : spec.weakSpot;
+  if (['stagger', 'downed', 'kneel'].includes(e.state)) return weak;
   if (!hit) return 1;
   if (['throw', 'volley'].includes(hit.move) && hit.stuck !== false && Number.isFinite(hit.y)) {
     const dx = hit.x - e.x, dz = hit.z - e.z, side = dx * e.fz - dz * e.fx, front = dx * e.fx + dz * e.fz;
     const chest = Math.abs(side) <= 1.1 && hit.y >= 5 && hit.y <= 6.6 && front >= .45 && front <= e.radius + .1;
-    const shoulder = Math.abs(side) >= .9 && Math.abs(side) <= 2.1 && hit.y >= 6 && hit.y <= 7.2 && front >= -.25 && front <= 1.2 && !(run.story.guardian.armLost && side < 0);
+    const story = run.story.guardian, lostSide = story.armLost && (story.armSide === 'r' ? side < 0 : side > 0);
+    const shoulder = Math.abs(side) >= .9 && Math.abs(side) <= 2.1 && hit.y >= 6 && hit.y <= 7.2 && front >= -.25 && front <= 1.2 && !lostSide;
     if (chest || shoulder) return spec.weakSpot;
   }
   if (e.state === 'stuck' && !['throw', 'volley'].includes(hit.move)) {
@@ -371,16 +462,16 @@ export function vulnerability(run, e, events) {
     // Both fists are planted in front of the body. Test the actual swing against either low hand.
     const hands = [-1.4, 1.4].map(side => ({ x: e.x + e.fx * 2.7 + e.fz * side, z: e.z + e.fz * 2.7 - e.fx * side }));
     const mark = h.move && shape(run, h.move, h, h.from);
-    if (hands.some(hand => Number.isFinite(hit.y) ? distance(hit, hand) <= 1 : mark && touches(mark, hand, 1))) return spec.weakSpot;
+    if (hands.some(hand => Number.isFinite(hit.y) ? distance(hit, hand) <= 1 : mark && touches(mark, hand, 1))) return weak;
   }
   // The closed stone guard yields while the guardian recovers from a blow. Spears can reach its cracks at any time.
-  if (['move', 'tell', 'strike'].includes(e.state) && !['throw', 'volley', 'dawn'].includes(hit.move)) {
+  if (['move', 'tell', 'strike'].includes(e.state) && hit.move !== 'dawn') {
     hit.guarded = true;
     return spec.guard;
   }
   if (e.state === 'tired') {
     // A ground hammer blow can break the low cracks in the exposed stone during recovery.
-    return ['smash', 'plunge', 'crack'].includes(hit.move) ? spec.weakSpot : spec.vulnerable;
+    return ['smash', 'plunge', 'crack'].includes(hit.move) ? weak : spec.vulnerable;
   }
   return 1;
 }
@@ -389,11 +480,71 @@ export function remember(run, e) {
   Object.assign(run.story.guardian, { x: e.x, z: e.z, facing: { fx: e.fx, fz: e.fz } });
 }
 
+// Light travels first; small stones drop before the weight-bearing hips and feet.
+const FALL = [[105, [0, 5, 6]], [126, [4, 7, 10, 8, 11, 9, 12]], [151, [1, 2]],
+  [174, [13, 14, 15, 16, 17, 18]], [190, [19, 22, 20, 23]], [207, [3, 21, 24]]];
+const piecePart = Object.fromEntries(Object.entries(PARTS).flatMap(([name, part]) => part.pieces.map(id => [id, name])));
+const endPoints = { 2: [0, 2.1, .6], 3: [0, 1.45, -.2], 7: [1.6, 2.4, .8], 9: [1.4, .7, 2.9],
+  10: [-1.6, 2.4, .8], 12: [-1.4, .7, 2.9], 21: [1, .35, .3], 24: [-1, .35, .3] };
+export function collapse(run, e, events) {
+  const story = run.story.guardian, scene = story.collapse;
+  if (!scene) return;
+  if (e.stateTick === 60) {
+    if (!story.coreOpen) {
+      scene.coreRemoved = { id: 1, ...partAt(e, 'chest'), tick: run.tick, yaw: Math.atan2(e.fx, e.fz), fx: -e.fx, fz: -e.fz };
+      story.coreOpen = true;
+    }
+    events.push(event(e, 'coreStrike'));
+  }
+  if (e.stateTick === 90) events.push(event(e, 'goldCracks'));
+  for (const [tick, pieces] of FALL) if (e.stateTick >= tick) for (const id of pieces) {
+    if (scene.detached.some(p => p.id === id)) continue;
+    const at = piecePart[id] ? partAt(e, piecePart[id]) : bodyPoint(e, ...endPoints[id]);
+    scene.detached.push({ id, ...at, tick: scene.at + tick, yaw: Math.atan2(e.fx, e.fz), final: true });
+    events.push(event(e, 'pieceFall', { piece: id }));
+  }
+  if (e.stateTick === 213) events.push(event(e, 'dustWave'));
+}
+
 export function phases(run, e, events) {
   const story = run.story.guardian;
-  if (!story.shed && e.hp <= e.maxHp * .6) { story.shed = true; events.push(event(e, 'shed')); }
-  if (!story.armLost && e.hp <= e.maxHp * .25) {
+  const parts = story.parts ??= newParts();
+  if (!story.limp && parts.shin_l.stage === 'broken' && parts.shin_r.stage === 'broken' && e.state !== 'caught' && e.state !== 'wake') {
+    story.limp = true;
+    release(run, e);
+    cancelBlocks(run, e, events);
+    Object.assign(e, { next: null, request: null, from: null, to: null });
+    e.spearAimY = 2;
+    pose(e, 'downed', run.tuning.colossus.downed);
+    events.push(event(e, 'downed'));
+  }
+  if (e.state === 'downed' && e.stateTick >= e.stateTicks) {
+    // The motion lane reads ordinary speed and tell settings. Change this run's copy.
+    const spec = run.tuning.colossus, slow = { ...spec, speed: spec.speed * .8, rageSpeed: spec.rageSpeed * .8 };
+    for (const name of MOVES) {
+      const move = spec[name];
+      slow[name] = { ...move, ...(move.times ? { times: move.times.map(t => Math.round(t * 1.15)) } : { tell: Math.round(move.tell * 1.15) }) };
+    }
+    run.tuning = { ...run.tuning, colossus: slow };
+    pose(e, 'move', 0);
+    e.spearAimY = 5.8;
+    e.avoidUntil = run.tick + 12;
+    events.push(event(e, 'rise', { limp: true }));
+  }
+  if (!story.shed && e.hp <= e.maxHp * .6) {
+    story.shed = true;
+    const part = parts.mantle_back;
+    if (part.stage !== 'broken') {
+      const at = partAt(e, 'mantle_back');
+      Object.assign(part, { hp: 0, stage: 'broken', break: { ...at, tick: run.tick, yaw: Math.atan2(e.fx, e.fz), fx: -e.fx, fz: -e.fz } });
+      events.push(event(e, 'partBroken', { ...at, part: 'mantle_back', fx: -e.fx, fz: -e.fz }));
+    }
+    events.push(event(e, 'shed'));
+  }
+  const brokenShoulder = ['l', 'r'].find(side => parts[`shoulder_${side}`].stage === 'broken');
+  if (!story.armLost && (brokenShoulder || e.hp <= e.maxHp * .25)) {
     story.armLost = true;
+    story.armSide = brokenShoulder ?? 'l';
     // Leave the middle path to the stair and the final sacrifice free. Pick stone clear of both actors and the edge.
     for (let i = 0; i < 16; i++) {
       const a = direction(e, run.hero) + Math.PI / 2 + i * Math.PI / 8;
@@ -402,7 +553,7 @@ export function phases(run, e, events) {
       story.arm = { ...p, r: 1.6, height: 1.8, name: 'fallen arm', id: 'guardian-arm', yaw: a };
       break;
     }
-    events.push(event(e, 'armLost', { arm: story.arm }));
+    events.push(event(e, 'armLost', { arm: story.arm, side: story.armSide }));
   }
 }
 

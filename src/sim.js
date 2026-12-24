@@ -784,7 +784,7 @@ function moveContact(run, firstActive, events) {
     // A blow that meets several foes holds the frame a little longer.
     run.freeze = Math.max(run.freeze, move.freeze + Math.min(4, struck++));
     if (light) {
-      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel'].includes(e.state)) {
+      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel', 'downed'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
         release(run, e);
         Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null, airy: false });

@@ -467,6 +467,8 @@ export const SOUNDS = {
   caught: fixed('tired'), stuck: fixed('stone'), stagger: fixed('tired'),
   block: fixed('stone'), blockLand: fixed('stone'), blockBreak: fixed('stone'), blockReturn: fixed('stone'),
   shed: fixed('stone'), armLost: fixed('stone'),
+  partCracked: fixed('stone'), partBroken: fixed('stone', 2), downed: sound(() => ['slam', 'stone'], 3),
+  coreStrike: fixed('hammerBoom', 3), goldCracks: fixed('stone'), pieceFall: fixed('stone'), dustWave: fixed('slam', 3),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),
   spawn: null, // Room for the first warning.
   step: null, // This marks a level change. Feet are driven by movement.

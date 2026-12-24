@@ -466,6 +466,15 @@ export function vigilShot(run, rig, hero, real, calm) {
       shot.to.set((pose.x + brow.x) * .5, (pose.y + 1.25 + brow.y) * .5, (pose.z + brow.z) * .5);
       shot.lens = (portrait ? 61 : 42) + (portrait ? 24 : 12) * (1 - smoothstep(30, 48, t)) + pull;
       want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(62, 92, t));
+      if (run.story.guardian.collapse) {
+        const reveal = smoothstep(90, 145, t);
+        shot.at.y += reveal * 4;
+        shot.at.x += (shot.at.x - foe.x) * reveal * .45;
+        shot.at.z += (shot.at.z - foe.z) * reveal * .45;
+        shot.to.lerp(scratch.set(foe.x, 2.1, foe.z), reveal);
+        shot.lens += reveal * 12;
+        want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(240, 270, t));
+      }
       key = 'finish';
     }
   } else if (foe?.type === 'shadow') {

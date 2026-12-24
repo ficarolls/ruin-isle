@@ -208,7 +208,9 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     }
     if (name.startsWith('vigil-king') && run.story.end || name === 'colossus' && run.stepName === 'king') break;
   }
+  const guardian = name === 'colossus' ? run.story.guardian : null;
   return { won, seconds, duel, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
+    ...(guardian ? { partsBroken: Object.values(guardian.parts).filter(p => p.stage === 'broken').length, catches: guardian.catches } : {}),
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
 

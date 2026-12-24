@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, commit } from '../src/colossus.js';
+import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, commit, PARTS } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { playFight } from '../src/lab/fights.js';
@@ -103,6 +103,88 @@ test('a blow against closed stone chips it but fills the Dawn only when the guar
     assert.ok(hit?.damage > 0);
     assert.equal(Boolean(hit.guarded), state === 'tell');
     assert.equal(run.story.charge, state === 'tell' ? 0 : 1 / run.tuning.keeper.dawn.hits);
+  }
+});
+
+test('every fighting pose takes damage and closed stone takes forty percent', () => {
+  for (const state of ['move', 'tell', 'strike', 'tired', 'stuck', 'stagger', 'flinch', 'downed', 'kneel']) {
+    const { run, e } = duel();
+    e.state = state;
+    const hit = { type: 'hit', id: e.id, move: 'slash', x: .35, y: 1.1, z: -1 };
+    const hp = e.hp, dealt = damage(run, e, 10, [hit]);
+    assert.ok(dealt > 0 && hp > e.hp, state);
+    assert.ok(PARTS[hit.part], state);
+    if (['move', 'tell', 'strike'].includes(state)) assert.equal(dealt, 4);
+  }
+});
+
+test('plates crack and break where struck, both shins bring the guardian down and it rises slower', () => {
+  const { run, e } = duel(), spec = run.tuning.colossus, story = run.story.guardian;
+  const strike = (x, y, z, amount) => {
+    const hit = { type: 'hit', id: e.id, move: 'slash', x, y, z }, events = [hit];
+    const dealt = damage(run, e, amount, events);
+    return { hit, events, dealt };
+  };
+  const left = strike(.35, 1.1, -1, 30);
+  assert.equal(left.hit.part, 'shin_l');
+  assert.equal(story.parts.shin_l.stage, 'cracked');
+  assert.equal(story.parts.shin_r.stage, 'whole');
+  assert.equal(left.events.at(-1).type, 'partCracked');
+  assert.equal(strike(.35, 1.1, -1, 30).events.at(-1).type, 'partBroken');
+  assert.ok(strike(.35, 1.1, -1, 10).dealt > 10 * spec.guard);
+  assert.equal(strike(.35, 1.1, 1, 60).hit.part, 'shin_r');
+  const events = [];
+  LEVELS.vigil.update(run, events);
+  assert.equal(e.state, 'downed');
+  assert.equal(e.stateTicks, 240);
+  assert.ok(events.some(ev => ev.type === 'downed'));
+  assert.equal(JSON.parse(JSON.stringify(story.parts)).shin_l.stage, 'broken');
+  e.stateTick = e.stateTicks - 1; LEVELS.vigil.update(run, []);
+  assert.equal(e.state, 'downed');
+  e.stateTick = e.stateTicks; events.length = 0; LEVELS.vigil.update(run, events);
+  assert.equal(e.state, 'move');
+  assert.ok(story.limp && events.some(ev => ev.type === 'rise'));
+  assert.ok(run.tuning.colossus.speed < spec.speed && run.tuning.colossus.fist.tell > spec.fist.tell);
+});
+
+test('breaking a forearm weakens a fist and a broken shoulder drops the arm', () => {
+  const { run, e } = duel(), story = run.story.guardian;
+  e.state = 'stuck';
+  const hit = { type: 'hit', id: e.id, move: 'slash', x: 2.7, y: .7, z: 1.4 };
+  damage(run, e, 70, [hit]);
+  assert.equal(hit.part, 'forearm_r');
+  assert.equal(story.parts.forearm_r.stage, 'broken');
+  e.move = 'fist';
+  assert.equal(warning(run, e)[0].harm, 'heavy');
+  e.state = 'move';
+  const shoulder = { type: 'hit', id: e.id, move: 'throw', x: .4, y: 6.65, z: 1.65 };
+  damage(run, e, 70, [shoulder]);
+  LEVELS.vigil.update(run, []);
+  assert.equal(shoulder.part, 'shoulder_r');
+  assert.equal(story.armSide, 'r');
+  assert.equal(story.armLost, true);
+});
+
+test('the finish from every fighting state sheds the whole body top to bottom and opens the way to the King', () => {
+  for (const state of ['wake', 'move', 'tell', 'strike', 'tired', 'stuck', 'stagger', 'flinch', 'downed', 'caught']) {
+    const { run, e } = duel(), story = run.story.guardian;
+    Object.assign(e, { state, hp: 1 });
+    LEVELS.vigil.update(run, []);
+    assert.equal(e.state, 'kneel', state);
+    LEVELS.vigil.update(run, [{ type: 'hit', id: e.id }]);
+    assert.equal(e.state, 'finish', state);
+    const seen = [];
+    for (let i = 1; i <= e.stateTicks && run.stepName === 'colossus'; i++) {
+      e.stateTick = i; run.tick++;
+      const events = []; LEVELS.vigil.update(run, events); seen.push(...events);
+    }
+    assert.equal(run.stepName, 'king', state);
+    assert.equal(story.collapse.detached.length, 25, state);
+    assert.equal(story.coreOpen, true);
+    assert.equal(story.collapse.detached[0].id, 0);
+    assert.equal(story.collapse.detached.at(-1).id, 24);
+    for (const type of ['coreStrike', 'goldCracks', 'dustWave', 'felled']) assert.ok(seen.some(e => e.type === type), type);
+    assert.ok(seen.some(e => e.type === 'say' && e.line === 'rest'));
   }
 });
 
@@ -254,7 +336,7 @@ test('both phase flags and the solid arm survive healing; spear cracks and stuck
   const contact = (x, y, z, move = 'throw') => [{ type: 'hit', id: e.id, move, x, y, z }];
   const weak = 10 * run.tuning.colossus.weakSpot;
   assert.equal(damage(run, e, 10, contact(1, 5.8, 0)), weak);
-  assert.equal(damage(run, e, 10, contact(-1, 5.8, 0)), 10);
+  assert.equal(damage(run, e, 10, contact(-1, 5.8, 0)), 10 * run.tuning.colossus.guard * 1.18);
   e.state = 'stuck';
   assert.equal(damage(run, e, 10, contact(2.7, .5, -1.4, 'slash')), weak);
   assert.equal(damage(run, e, 10, contact(2.7, .5, 1.4, 'slash')), weak);
@@ -289,8 +371,8 @@ test('the hammer breaks exposed low cracks only during the guardian’s recovery
     }
     assert.equal(hit?.move, 'crack');
     assert.equal(Boolean(hit.guarded), state === 'tell');
-    const { guard, weakSpot } = run.tuning.colossus;
-    assert.equal(hit.damage, run.tuning.keeper.crack.damage * run.tuning.fire.damage * (state === 'tell' ? guard : weakSpot));
+    const { guard, crackSpot } = run.tuning.colossus;
+    assert.equal(hit.damage, run.tuning.keeper.crack.damage * run.tuning.fire.damage * (state === 'tell' ? guard : crackSpot));
   }
 });
 
@@ -320,7 +402,7 @@ function impact(run, e, harm) {
 test('only accepted hurts charge life; zero life catches the fist and restores life and HP once', () => {
   for (const harm of ['light', 'medium', 'heavy', 'crush']) {
     const { run, e } = duel();
-    const cost = run.tuning.vigil.life[harm];
+    const cost = run.tuning.vigil.life[harm] * run.tuning.vigil.life.guardian;
     assert.ok(impact(run, e, harm).some(ev => ev.type === 'hurt'));
     assert.ok(Math.abs(run.story.life - (1 - cost)) < 1e-9);
     assert.ok(!impact(run, e, harm).some(ev => ev.type === 'hurt'));
@@ -357,7 +439,7 @@ test('only accepted hurts charge life; zero life catches the fist and restores l
   assert.equal(rise.length, 1);
   assert.equal(run.story.life, .5);
   assert.ok(run.hero.spared <= run.tick);
-  assert.ok(Math.abs(e.hp - e.maxHp * .58) < 1e-9);
+  assert.ok(Math.abs(e.hp - e.maxHp * (.5 + run.tuning.colossus.catchHeal)) < 1e-9);
   assert.ok(run.story.guardian.shed);
   assert.ok(inArena(e, e.radius));
   // Continue through the rest of the one-second breathing room with the Keeper close.
@@ -374,9 +456,9 @@ test('the vigil charges its shared life from hurt events in the script alone', (
   LEVELS.vigil.update(run, [{ type: 'ward', by: 'colossus', harm: 'crush' }]);
   assert.equal(run.story.life, 1);
   LEVELS.vigil.update(run, [{ type: 'hurt', by: 'colossus', harm: 'crush' }]);
-  assert.equal(run.story.life, 1 - run.tuning.vigil.life.crush);
+  assert.equal(run.story.life, 1 - run.tuning.vigil.life.crush * run.tuning.vigil.life.guardian);
   LEVELS.vigil.update(run, [{ type: 'hurt', by: 'raider', harm: 'light' }]);
-  assert.equal(run.story.life, 1 - run.tuning.vigil.life.crush - run.tuning.vigil.life.light);
+  assert.equal(run.story.life, 1 - run.tuning.vigil.life.crush * run.tuning.vigil.life.guardian - run.tuning.vigil.life.light);
   assert.equal(run.stats.hitsTaken, 0);
 });
 

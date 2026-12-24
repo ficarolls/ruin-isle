@@ -38,8 +38,8 @@ export const TUNING = {
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   colossus: {
-    hp: 1940, radius: 2.8, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .01, vulnerable: 2.6, weakSpot: 3.5,
-    reaction: 26, kneel: 240, finish: 150, caught: 145, deadline: 6600,
+    hp: 4550, radius: 2.8, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .4, vulnerable: 2.9, weakSpot: 3.5, crackSpot: 4.5,
+    reaction: 26, kneel: 240, downed: 240, finish: 270, caught: 145, catchHeal: .045, catchHealLoss: .015, deadline: 6600,
     fist: { tell: 66, reach: 2.5, ahead: 3.1, near: 0, far: 4.5, harm: 'crush' },
     sweep: { tell: 62, reach: 5.5, near: 0, far: 4.5, harm: 'heavy' },
     stamp: { times: [58, 68, 78], radii: [2, 3.9, 5.8, 7.7], near: 0, far: 4.5, harm: 'heavy' },
@@ -86,7 +86,7 @@ export const TUNING = {
     // The Keeper's life (run.story.life, 0 to 1): what a blow takes by its harm; in the crowd it stops at `floor`; between
     // fights it comes back at `back` a second. In the King's duel an empty bar costs one of the four fires.
     // king: how much harder the King's blows take it than the crowd's.
-    life: { light: .06, medium: .12, heavy: .2, crush: .3, floor: .15, back: .5, king: 10 },
+    life: { light: .06, medium: .12, heavy: .2, crush: .3, floor: .15, back: .5, king: 10, guardian: 1.55 },
     // The bridge behind the hero falls when the guardian is up: `after` ticks into the step, then a metre every `metre`.
     collapse: { after: 60, metre: 2 }
   },

@@ -27,7 +27,8 @@ function fresh(step) {
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), wakeSpoken: false, kneelAt: null, facing: null, shed: false, armLost: false,
-      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false },
+      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false,
+      parts: colossus.newParts(), limp: false, coreOpen: false, armSide: null, collapse: null },
     lossAt: null, wakeAt: null, stance: null,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
@@ -146,6 +147,7 @@ function finishGuardian(run, enemy, events, auto) {
   }
   pose(enemy, 'finish', run.tuning.colossus.finish);
   run.story.guardian.from = { ...position(run.hero), y: run.hero.y };
+  run.story.guardian.collapse = { at: run.tick, detached: [] };
   colossus.remember(run, enemy);
   const landing = { x: enemy.x + enemy.fx * 3.2, z: enemy.z + enemy.fz * 3.2 };
   run.story.guardian.landing = colossus.safeKeeper(run, enemy, landing, 2.5);
@@ -189,6 +191,7 @@ function guardianFight(run, events) {
   } else guardian.rim = 0;
   if (enemy.state === 'finish') {
     holdKeeper(run);
+    colossus.collapse(run, enemy, events);
     if (enemy.stateTick < spec.finish) return;
     enemy.hp = 0;
     run.story.life = 1;
@@ -232,12 +235,14 @@ function guardianFight(run, events) {
     guardian.caught = null;
     run.hero.spared = run.tick;
     run.story.life = .5;
-    enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * .08);
+    // Each catch restores less of the ruined stone than the last. Broken plates never return.
+    const heal = Math.max(0, spec.catchHeal - (guardian.catches - 1) * spec.catchHealLoss);
+    enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * heal);
     run.hero.still = run.hero.locked = run.tick;
     pose(enemy, 'move', 0);
     enemy.avoidUntil = run.tick + 61;
     events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy), caught: true });
-  } else if (events.some(e => e.type === 'lifeOut')) caughtGuardian(run, enemy, events);
+  } else if (enemy.state !== 'downed' && run.story.life <= 0) caughtGuardian(run, enemy, events);
 }
 
 function endKing(run, enemy, end, at, events) {
@@ -437,7 +442,7 @@ function wound(run, events) {
   const { story, stepName } = run, spec = run.tuning.vigil.life;
   if (typeof story.life !== 'number') story.life = 1;
   const was = story.life;
-  for (const e of events) if (e.type === 'hurt') story.life = Math.max(0, story.life - (spec[e.harm] ?? spec.light) * (e.by === 'shadow' ? spec.king : 1));
+  for (const e of events) if (e.type === 'hurt') story.life = Math.max(0, story.life - (spec[e.harm] ?? spec.light) * (e.by === 'shadow' ? spec.king : e.by === 'colossus' ? (spec.guardian ?? 1) : 1));
   if (story.life < 1e-9) story.life = 0;
   if (stepName === 'bridge' || stepName === 'horde') story.life = Math.max(spec.floor, story.life);
   // Against the guardian an empty bar is his catch (its own scene): the rules say so once.

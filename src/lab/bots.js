@@ -9,7 +9,7 @@ import { directions, REACTION } from './dodge.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
-const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel', 'stuck', 'stagger'];
+const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel', 'stuck', 'stagger', 'downed'];
 
 export function newMemory(seed = 1) {
   return { random: seed >>> 0, calls: 0, noticed: {}, misses: 0, inGap: false, look: 0 };
@@ -227,6 +227,9 @@ function fight(run, enemy, memory, style) {
   // At the guardian use the Keeper's own sword range when answering an opening.
   const attackReach = enemy.type === 'colossus' ? tuning.keeper.slash.reach + enemy.radius : reach;
   const attack = open.includes(enemy.state) && gap < attackReach + .15 && clearRay(run, hero, enemy);
+  // A long exposed guardian opening allows a deliberate heavy hit, or a spear if it is out of reach.
+  if (enemy.type === 'colossus' && attack && ['downed', 'stuck', 'stagger', 'tired'].includes(enemy.state) &&
+      enemy.stateTicks - enemy.stateTick > 30 && hero.state === 'move' && !hero.air) return heldStrike(run, enemy);
   if (enemy.type === 'colossus' && hero.state === 'move' && !hero.air && open.includes(enemy.state) &&
     gap > enemy.radius + tuning.keeper.throw.near + .7 && gap < tuning.keeper.throw.range && clearRay(run, hero, enemy)) {
     return heldStrike(run, enemy);
@@ -238,6 +241,9 @@ function fight(run, enemy, memory, style) {
   }
   // A blow pressed in the last one's recovery starts at once.
   if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
+  if (enemy.type === 'colossus' && !marks.length && (enemy.state === 'move' || enemy.state === 'tell' && enemy.stateTicks - enemy.stateTick >= 38) &&
+      gap < attackReach && clearRay(run, hero, enemy))
+    return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
   return gap < reach - .48 ? {} : approach;
 }

@@ -918,10 +918,10 @@ test('shed mantle and lost arm leave the actual guardian index and persist with 
   assert.equal(ids().size, 25);
   run.story.guardian.shed = true;
   view.update(enemy, 0, 0, run);
-  assert.ok(!ids().has(5)); assert.equal(ids().size, 24);
+  assert.ok(!ids().has(4)); assert.equal(ids().size, 24);
   Object.assign(run.story.guardian, { armLost: true, arm: { x: 5, z: 3, yaw: .8 }, x: 1, z: 2 });
   view.update(enemy, 0, 0, run);
-  for (const id of [5, 7, 8, 9]) assert.ok(!ids().has(id));
+  for (const id of [4, 7, 8, 9]) assert.ok(!ids().has(id));
   assert.equal(ids().size, 21);
   assert.equal(view.world.getObjectByName('Guardian fallen arm').position.x, 5);
   run.enemies = [];
@@ -929,6 +929,37 @@ test('shed mantle and lost arm leave the actual guardian index and persist with 
   assert.deepEqual([ruin.x, ruin.z, ruin.px, ruin.pz], [1, 2, 1, 2]);
   view.reset(); view.update(ruin, 0, 0, run);
   assert.equal(ids().size, 21);
+});
+
+test('a cracked plate lights, then leaves the index and rests as stone through the final collapse', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run), story = run.story.guardian;
+  Object.assign(enemy, { state: 'move', x: 0, z: 0, fx: 0, fz: 1 });
+  const shell = view.group.getObjectByName('guardian_body'), geometry = shell.geometry;
+  const ids = () => new Set(Array.from(geometry.index.array, i => geometry.attributes._piece.getX(i)));
+  story.parts.shin_l.stage = 'cracked';
+  view.update(enemy, 0, 0, run);
+  assert.ok(ids().has(20));
+  assert.equal(view.uniforms.uPieceDamage.value[20], 1);
+  Object.assign(story.parts.shin_l, { stage: 'broken', hp: 0, break: { x: 1, y: 1.1, z: 0, tick: run.tick, fx: 0, fz: 1 } });
+  view.update(enemy, 0, 0, run);
+  assert.ok(!ids().has(20));
+  assert.equal(view.world.getObjectByName('Guardian exposed stone').count, 1);
+  const plate = view.world.getObjectByName('Guardian broken piece 20');
+  assert.ok(plate.visible);
+  run.tick += 120; view.update(enemy, 0, 0, run);
+  const rest = plate.position.clone();
+  assert.ok(view.world.getObjectByName('Guardian settled ruin').visible);
+  run.tick += 120; view.update(enemy, 0, 0, run);
+  assert.ok(plate.position.distanceTo(rest) < 1e-5);
+  view.reset(); view.update(enemy, 0, 0, run);
+  assert.ok(view.world.getObjectByName('Guardian broken piece 20').position.distanceTo(rest) < 1e-5);
+  story.collapse = { at: run.tick, detached: Array.from({ length: 25 }, (_, id) => ({ id, tick: run.tick })) };
+  Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish, stateTick: 225 });
+  view.update(enemy, 0, 225, run);
+  assert.equal(ids().size, 0);
+  assert.ok(view.world.getObjectByName('Guardian broken piece 0').visible);
+  assert.equal(view.world.getObjectByName('Guardian exposed stone').count, 0);
+  assert.ok(view.world.getObjectByName('Guardian scattered stone').count <= 75);
 });
 
 test('the eye keeps the guardian and Keeper in frame in the three screen shapes', () => {
@@ -1043,16 +1074,16 @@ test('the finish leaps with the forged hammer and lands inside the square', () =
   assert.equal(land.weapon, 'sword');
 });
 
-test('the guardian finishes in 150 ticks and the same dark slumped pose survives as the ruin', async () => {
+test('the guardian finishes in four to five seconds and the same dark slumped pose survives as the ruin', async () => {
   const source = await loadGuardian(), view = makeColossus(source), run = make('colossus'), enemy = foe(run);
-  assert.ok(run.tuning.colossus.finish <= 150);
+  assert.ok(run.tuning.colossus.finish >= 240 && run.tuning.colossus.finish <= 300);
   Object.assign(enemy, { state: 'finish', stateTicks: run.tuning.colossus.finish });
   view.update(enemy, 0, 0, run);
   const head = () => view.bones.Head.getWorldPosition(new THREE.Vector3());
   const kneel = head();
   view.update(enemy, 0, 42, run);
   assert.ok(view.world.children.some(mesh => mesh.visible));
-  view.update(enemy, 0, 150, run);
+  view.update(enemy, 0, run.tuning.colossus.finish, run);
   const finish = head();
   assert.ok(finish.y < kneel.y - 1, `${kneel.y} -> ${finish.y}`);
   Object.assign(enemy, { state: 'dead', stateTicks: 20 });
