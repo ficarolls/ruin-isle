@@ -37,11 +37,17 @@ const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name 
   : { place, test: sound => sound === name }));
 // Loops (ambience, its noise, the score's parts) stay: they are heard across places, and a pattern must not catch them.
 const loops = new Set([AMBIENCE_NOISE, ...layers, ...Object.keys(PARTS)]);
+/**
+ * A loop only some places ask for (a scene with `rain` above 0): it loads there and nowhere else. No place asks for
+ * rain now (the vigil's night is dry, the isle's hours too), so its recording waits in the repository for a stormy one.
+ */
+export const ASKED = { rain: [] };
 const cache = new Map();
 
 /** The places a sound belongs to; empty for a sound heard everywhere. */
 export function placesOf(name) {
-  if (!cache.has(name)) cache.set(name, loops.has(name) ? [] : [...new Set(rules.filter(rule => rule.test(name)).map(rule => rule.place))]);
+  if (!cache.has(name)) cache.set(name, Object.hasOwn(ASKED, name) ? (ASKED[name].length ? ASKED[name] : ['nowhere'])
+    : loops.has(name) ? [] : [...new Set(rules.filter(rule => rule.test(name)).map(rule => rule.place))]);
   return cache.get(name);
 }
 

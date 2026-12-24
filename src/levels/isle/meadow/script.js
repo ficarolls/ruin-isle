@@ -9,6 +9,7 @@ import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
 import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SPOTS, SWEEP, land } from './land.js';
 import { rampAt } from './crag.js';
+import { SHORE } from './shore.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
 
@@ -252,10 +253,16 @@ function keepOnWay(run) {
 }
 
 // Scene 1 (story.md, the shore): Tavi takes a few steps up the sand; the broken sword trembles; a spark leaps out of
-// it, burns his finger and drops into the empty lantern: Flick. Then, his first words done, Tavi looks to the temple.
-export const SHORE = { tremble: 3.5 * 60, walk: 3, leap: 70, hold: 100, temple: 9 * 60, rest: 16 * 60 };
+// it, hangs before his face as if it looked at him, and arcs into the empty lantern: Flick. Then, his first words done,
+// Tavi looks to the temple. The meeting is a short film of the place (`scene` 'spark', 3.9 s, beats in SHORE): he is
+// found and speaks on the flare (`leap`), and the film ends `hold` later. Held power skips it (`skip` ticks), a hold begun before `arm` does not.
+// The beats of scene 1 live in shore.js (the picture reads them too).
+export { SHORE };
 function shoreScene(run, events) {
   const story = run.story, hero = run.hero;
+  // Scene 1 belongs to the player: while a cinematic leads him (or the menu stands over him, where no step comes) neither
+  // ticks nor metres count, and its lines never wait behind Flick's.
+  if (run.buttons.led) { if (story.shoreFrom) story.shoreFrom = { x: hero.x, z: hero.z }; return; }
   if (run.tale?.phase === 'shore' && !story.shard) {
     // Away from the cove (a lab's court, a fight): no scene; he is found where he stands, so the fire can take.
     if (Math.hypot(hero.x - SPOTS.shore.x, hero.z - SPOTS.shore.z) > 30) {
@@ -269,21 +276,35 @@ function shoreScene(run, events) {
     if (story.shoreTick >= SHORE.tremble || walked >= SHORE.walk && story.shoreTick > 60) {
       story.shard = 'trembles';
       story.shardTick = 0;
-      events.push({ type: 'shard', state: 'trembles', ...position(hero) });
+      story.skipHeld = 0;
+      // A hold of power already down when the film begins is not a skip: it must be let go first.
+      story.skipArmed = !run.buttons?.powerHeld;
+      // Held from this very tick: a roll or blow begun before ends now (sim.js ends what a lock finds in flight).
+      hero.still = hero.locked = run.tick + 2;
+      events.push({ type: 'shard', state: 'trembles', ...position(hero) }, { type: 'scene', name: 'spark', on: true });
     }
     return;
   }
-  if (story.shard === 'trembles') {
+  if (story.shard === 'trembles' || story.shard === 'leapt' && story.shardTick < SHORE.hold) {
     hero.still = hero.locked = run.tick + 2;
-    if (++story.shardTick >= SHORE.leap) {
-      // Out of the shard, into the lantern: he is found (the isle opens), and he speaks.
+    if (!run.buttons?.powerHeld) story.skipArmed = true;
+    const at = story.shard === 'trembles' ? story.shardTick : SHORE.leap + story.shardTick;
+    story.skipHeld = story.skipArmed && at >= SHORE.arm && run.buttons?.powerHeld ? story.skipHeld + 1 : 0;
+    const skipped = story.skipHeld >= SHORE.skip;
+    if (story.shard === 'trembles' && (++story.shardTick >= SHORE.leap || skipped)) {
+      // Into the lantern: he is found (the isle opens), and he speaks on the flare.
       story.shard = 'leapt';
       story.shardTick = 0;
       events.push({ type: 'shard', state: 'leap', ...position(hero) }, { type: 'say', line: 'shoreSpark', always: true });
       doors.found?.(run, events);
+    } else if (story.shard === 'leapt') story.shardTick++;
+    if (skipped || story.shard === 'leapt' && story.shardTick >= SHORE.hold) {
+      if (story.shard === 'leapt' && story.shardTick < SHORE.hold) story.shardTick = SHORE.hold;
+      events.push({ type: 'scene', name: 'spark', on: false, skipped });
     }
-  } else if (story.shard === 'leapt') {
-    if (story.shardTick < SHORE.hold) hero.still = hero.locked = run.tick + 2;
+    return;
+  }
+  if (story.shard === 'leapt') {
     if (++story.shardTick === SHORE.temple) events.push({ type: 'say', line: 'shoreTemple', always: true });
     // After the butter: the light on the shard is his part of every blow.
     if (story.shardTick === SHORE.rest) events.push({ type: 'say', line: 'shoreRest', always: true });

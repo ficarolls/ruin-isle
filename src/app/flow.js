@@ -87,6 +87,8 @@ function skip(flow) {
   if (flow.state === 'prologue' || ['paused', 'settings'].includes(flow.state) && flow.stack[0] === 'prologue') {
     return crossWater(flow, 'menu');
   }
+  // In the dark water after the prologue a skip leaves the shore out: the water ends straight in the menu.
+  if (flow.state === 'water' && flow.after === 'shore') return { flow: { ...flow, after: 'menu' }, effects: [{ type: 'resume', level: null }] };
   return unchanged(flow);
 }
 

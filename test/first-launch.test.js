@@ -20,6 +20,6 @@ test('the first launch loads less than 6.5 MB of models and sounds', async () =>
   // music.js primes the first piece of every track when the player first presses a key.
   const tracks = await readdir(publicFile('music/'), { withFileTypes: true });
   const music = tracks.filter(track => track.isDirectory()).map(track => `music/${track.name}/0.ogg`);
-  const modelBytes = await bytes(models), soundBytes = await bytes([...sounds, ...music]);
-  assert.ok(modelBytes + soundBytes < 6.5e6, `${modelBytes} bytes of models + ${soundBytes} bytes of recorded audio`);
+  const modelBytes = await bytes([...models, ...(stage.pictures ?? [])]), soundBytes = await bytes([...sounds, ...music]);
+  assert.ok(modelBytes + soundBytes < 6.5e6, `${modelBytes} bytes of models and pictures + ${soundBytes} bytes of recorded audio`);
 });

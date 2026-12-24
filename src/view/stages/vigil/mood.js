@@ -10,7 +10,7 @@ export const mood = {
   middleAway: [.008, .012, .034], middleSun: [.012, .017, .046], skyTop: [.003, .005, .016], skyHeights: [0, .22, .14, .85],
   haloColor: [.5, .55, .9], halo: [6, .015, 50, .03],
   aureoleColor: [.6, .65, 1], aureole: [320, 0, 0, 0], discColor: [0, 0, 0], disc: [.99999, 1],
-  airDensity: [.0016, 1.3, .6, 1], airHeight: [.6, -20, 60, 0], airRay: [.02, .55, .015, 0],
+  airDensity: [.0024, 1.3, .62, 1], airHeight: [.6, -20, 60, 0], airRay: [.02, .55, .015, 0],
   // Heavy banks round the horizon, their edges lit cold.
   clouds: {
     hot: [.022, .026, .052], hotSun: [.08, .095, .17], mid: [.012, .015, .034], midSun: [.03, .036, .07],

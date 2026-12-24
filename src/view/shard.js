@@ -6,7 +6,11 @@
 import * as THREE from 'three';
 
 // The look: pale gold, a hard bright edge, a thin see-through body.
-const PALE = 'vec3(1.55, 1.3, .78)', EDGE = 'vec3(2.1, 1.85, 1.25)';
+const PALE = 'vec3(1.55, 1.3, .78)', EDGE = 'vec3(2.1, 1.85, 1.25)', DEEP = 'vec3(1.6, 1.08, .34)', HOT = 'vec3(2.2, 1.7, .75)';
+// Whether the picture has its glow (tiers.js): without it (a phone's tier) the gold and the see-through body are carried
+// by the colour itself, so the light does not burn to a flat grey-white; no pass is added.
+const glowing = { value: 1 };
+export const lightGlow = on => { glowing.value = on ? 1 : 0; };
 const glass = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending,
   blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 
@@ -21,7 +25,7 @@ function makeBlade() {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
-  const uniforms = { uFrom: { value: 0 }, uTo: { value: 1 }, uWidth: { value: .04 }, uShow: { value: 0 }, uWhite: { value: 0 } };
+  const uniforms = { uFrom: { value: 0 }, uTo: { value: 1 }, uWidth: { value: .04 }, uShow: { value: 0 }, uWhite: { value: 0 }, uGlow: glowing };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ ...glass, uniforms,
     vertexShader: /* glsl */`
 uniform float uFrom, uTo, uWidth; varying vec2 vB;
@@ -38,16 +42,18 @@ void main() {
   gl_Position = projectionMatrix * at;
 }`,
     fragmentShader: /* glsl */`
-uniform float uShow, uWhite; varying vec2 vB;
+uniform float uShow, uWhite, uGlow; varying vec2 vB;
 void main() {
   float x = abs(vB.x), edge = smoothstep(.72, .9, x) * (1. - smoothstep(.93, 1., x));
-  float body = (1. - smoothstep(.9, 1., x)) * .42;
+  float body = (1. - smoothstep(.9, 1., x)) * mix(.2, .42, uGlow);
   // Born at the break: it grows out of the steel, faint at the very break so the seam reads as light leaving metal.
   float root = smoothstep(.0, .06, vB.y);
   float a = (edge + body) * root * uShow;
   if (a < .004) discard;
-  vec3 c = mix(${PALE} * (body * 1.2 + edge * 1.6), ${EDGE} * (edge + body), uWhite);
-  gl_FragColor = vec4(c * a, a * .5);
+  // Without the glow: a deeper gold in the body, which lets what is behind it show, and a hot gold edge.
+  vec3 pale = mix(${DEEP} * body * 2.2 + ${HOT} * edge * 1.9, ${PALE} * (body * 1.2 + edge * 1.6), uGlow);
+  vec3 c = mix(pale, ${EDGE} * (edge + body), uWhite);
+  gl_FragColor = vec4(c * a, a * mix(.22, .5, uGlow));
 }` }));
   mesh.frustumCulled = mesh.visible = false;
   mesh.renderOrder = 8;

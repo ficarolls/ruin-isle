@@ -218,6 +218,11 @@ vec3 warm = vec3(.60, .51, .42), cold = vec3(.42, .415, .42);
 diffuseColor.rgb = mix(cold, warm, smoothstep(.15, .85, vStone.g * .75 + grain * .35)) * (.80 + .34 * grain) * uTint;
 // Worn edges catch light: where the surface turns quickly the stone is paler, as a painter would touch it.
 float curve = length(fwidth(n)) / max(length(fwidth(vAt)), 1e-4);
+// A sculpture with baked maps (NO_WORN) has its form in them: the touch would break on the map's creases and on the
+// flat triangles of its light mesh into ragged pale patches.
+#ifdef NO_WORN
+curve = 0.;
+#endif
 diffuseColor.rgb *= 1. + .42 * smoothstep(1.6, 6.5, curve) * smoothstep(.2, .8, grain + .2) * smoothstep(60., 22., length(cameraPosition - vAt));
 float damp = fbm(vAt.xz * .55 + vAt.y * .35) + (grain - .5) * .30 + (vnoise(vAt.xz * 9.) - .5) * .14;
 float moss = smoothstep(.42, .66, n.y + (damp - .5) * 1.5 - .12) * smoothstep(.47, .56, damp + (1. - vStone.r) * .34 - (1. - min(uMoss, 1.)) * .13) * min(1., .7 + uMoss * .3) * step(.01, uMoss);

@@ -6,7 +6,9 @@ import { BRIDGE } from '../src/levels/vigil/land.js';
 import { createRun, step } from '../src/sim.js';
 import { TUNING } from '../src/tuning.js';
 
-const { jump, dash, hero: runner } = TUNING;
+const { jump, dash } = TUNING;
+// The vigil is a place of the Keeper: he runs with his own gait (src/arsenal.js gaitOf).
+const runner = TUNING.keeper.gait, boy = TUNING.hero;   // the meadow's hero keeps his
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} ≠ ${expected}`);
 const advance = (run, ticks, input) => Array.from({ length: ticks }, () => step(run, input)).flat();
 
@@ -18,7 +20,7 @@ function flat() {
 }
 
 test('a jump rises 1.25 m, lasts 40 ticks, carries 3.67 m at a run, and early and late presses count', () => {
-  for (const ramp of [0, runner.ramp]) {
+  for (const ramp of [0, boy.ramp]) {
     const run = flat(), { hero } = run;
     advance(run, ramp, { x: 1 });
     const { x, y } = hero;
@@ -32,7 +34,7 @@ test('a jump rises 1.25 m, lasts 40 ticks, carries 3.67 m at a run, and early an
     }
     near(peak - y, 1.25);
     near(hero.y, y);
-    near(hero.x - x, (jump.air - (ramp ? 0 : runner.ramp / 2)) * runner.speed / 60);
+    near(hero.x - x, (jump.air - (ramp ? 0 : boy.ramp / 2)) * boy.speed / 60);
     if (ramp) assert.equal((hero.x - x).toFixed(2), '3.67');
     assert.ok(!advance(run, jump.air, { jump: true }).some(e => e.type === 'jump'));
     assert.equal(hero.air, 0);
@@ -62,7 +64,7 @@ test('a jump rises 1.25 m, lasts 40 ticks, carries 3.67 m at a run, and early an
   assert.deepEqual(advance(both, 4).map(e => e.type), ['land', 'jump']);
 });
 
-test('a sprint jump covers 5.33 m and haste freezes in flight for release and press', () => {
+test('a Keeper\'s sprint jump covers 7.33 m and haste freezes in flight for release and press', () => {
   for (const running of [true, false]) {
     const run = createRun({ level: 'vigil' }), { hero } = run;
     Object.assign(hero, { x: 0, z: 45, y: 0 });
@@ -74,11 +76,11 @@ test('a sprint jump covers 5.33 m and haste freezes in flight for release and pr
     assert.equal(hero.haste, Number(running));
     near(z - hero.z, jump.air * (running ? runner.sprint : runner.speed) / 60);
     step(run, { z: -1, run: !running });
-    near(hero.haste, running ? 11 / 12 : 1 / 12);
+    near(hero.haste, running ? (runner.haste - 1) / runner.haste : 1 / runner.haste);
   }
 });
 
-test('air dash keeps haste, travels 3.6 m in 12 ticks and restores ramp in five ticks', () => {
+test('air dash keeps haste, travels 3.6 m in 12 ticks and restores ramp in the Keeper\'s ramp', () => {
   const run = createRun({ level: 'vigil' }), { hero } = run;
   Object.assign(hero, { x: 0, z: 45, y: 0 });
   advance(run, 12, { z: -1, run: true });
@@ -95,11 +97,11 @@ test('air dash keeps haste, travels 3.6 m in 12 ticks and restores ramp in five 
   assert.equal(hero.ramp, runner.ramp);
   assert.equal(hero.haste, 1);
   step(run, { z: -1 });
-  near(hero.vz, -8);
+  near(hero.vz, -runner.sprint);
   // A dash at jump tick 19 adds 3.6 m, minus the cost of re-accelerating.
   while (hero.air) step(run, { z: -1 });
-  near(start - hero.z, jump.air * 8 / 60 + dash.distance - runner.ramp / 2 * 8 / 60);
-  assert.ok(start - hero.z < 8.9);
+  near(start - hero.z, jump.air * runner.sprint / 60 + dash.distance - runner.ramp / 2 * runner.sprint / 60);
+  assert.ok(start - hero.z < 11.2);
 });
 
 test('the longest flat sprint jump and air dash is measured across all takeoff timings', () => {
@@ -118,7 +120,7 @@ test('the longest flat sprint jump and air dash is measured across all takeoff t
     farthest = Math.max(farthest, start - hero.z);
   }
   // The unchanged air dash suspends gravity and resets vertical speed, extending a late jump.
-  near(farthest, 9.8);
+  assert.ok(Math.abs(farthest - 12.3083) < 1e-3, `${farthest}`);   // the Keeper's gait: 9.8 m for the meadow's hero
 });
 
 test('one dash in the air keeps the height and a second one waits for the ground', () => {

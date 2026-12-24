@@ -32,7 +32,7 @@ export function createMetrics(game) {
   let boss = null;                                          // the id of the boss on the last frame
   const fightBox = {};
   // A copy, so the next reading never changes the one kept.
-  const read = () => { const out = game.duel?.(fightBox); return out ? { ...out } : null; };
+  const read = at => { const out = game.duel?.(fightBox, at); return out ? { ...out } : null; };
 
   /** What does not change while the page is open. Without a view, when 3D did not start, the card stays unknown. */
   function describe(view) {
@@ -90,7 +90,7 @@ export function createMetrics(game) {
       if (run.level !== level || here !== step) {
         // The fight's end and the next step come in one tick: read how it ended before the summary goes, but only if
         // the same boss stood there on the frame before (the guardian that wakes with the next step is not the crowd's).
-        if (level === run.level && (game.boss?.() ?? null) === boss) fight = read() ?? fight;
+        if (level === run.level && (game.boss?.() ?? null) === boss) fight = read(step) ?? fight;
         finish('next');
         level = run.level;
         step = here;
@@ -99,7 +99,7 @@ export function createMetrics(game) {
       }
       // Read while the step is still this one: at its end the run already stands in the next; the isle's summary
       // is the part's own, though the hero already stands in the next one.
-      fight = read() ?? fight;
+      fight = read(step) ?? fight;
       boss = game.boss?.() ?? null;
       if (isIsle(run.level)) isleWas = game.isle?.() ?? null;
       const { pace } = game, cpu = ended - started;
