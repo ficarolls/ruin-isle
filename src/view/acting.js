@@ -8,6 +8,16 @@ import * as THREE from 'three';
 /** Acts that need their own clip under them, not the scene's: [clip, moment]. A fall acted upright, not head-first. */
 export const ACT_CLIPS = { FallReach: ['JumpIdle', .5] };
 
+// The gesture of each voiced line for its speaker (lane story's table of feelings; the farewell's lines are acted by
+// the scene itself, sacrifice.js). A gesture plays over the idle while the hero stands, never over a fight or a run.
+// The King has no body acts: his face says it (king.js).
+export const LINE_GESTURES = {
+  open1: 'Breath', open2: 'Point', open3: 'HandShoulder', afraid: 'Clench', close: 'HandShoulder', shades: 'Point',
+  breath: 'Breath', more: 'Point', dawn: 'Breath', moving: 'Point', stolen: 'Clench', rest: 'Breath', getup: 'Clench',
+  notyet: 'ShakeHead', climb: 'Point', never: 'Clench', fall: 'Plead', cannot: 'Clench', gave: 'Breath', shard: 'Breath',
+  light: 'LookBack', bring: 'Clench'
+};
+
 /** The heroes who can act, by name, for each other's hands (one registry for the game and the lab). */
 export const actors = globalThis.__actors ??= {};
 
@@ -88,8 +98,18 @@ export function makeActor(name, bones, frame) {
     size = { hip: at(hips).y, thigh: at(up).distanceTo(at(knee)), shin: at(knee).distanceTo(at(foot)), width: Math.abs(at(leg('Left')[0]).x - at(leg('Right')[0]).x) };
   }
 
+  let gestureNow = null;
   const actor = actors[name] = {
     name, bones,
+    /** A line's gesture for about `seconds` (LINE_GESTURES), with whom he speaks. */
+    gesture(kind, seconds = 2.5, partner = null) { gestureNow = kind ? { name: kind, t: 0, until: seconds + .4, partner, hands: {} } : null; },
+    /** The gesture's act this frame, or null: only while he stands free (no scene, no fight, no run). */
+    gestureAct(dt, free) {
+      if (!gestureNow) return null;
+      gestureNow.t += dt;
+      if (gestureNow.t > gestureNow.until) { gestureNow = null; return null; }
+      return free ? gestureNow : null;
+    },
     /** Where a part of this hero is now, in the world: 'head', 'chest', 'shoulderL', 'shoulderR', 'handL', 'handR'. */
     point(part) {
       const b = { head, chest: spine[2], shoulderL: pick('LeftArm'), shoulderR: pick('RightArm'), handL: pick('LeftHand'), handR: pick('RightHand'), neck }[part];
@@ -341,6 +361,44 @@ const POSES = {
       if (up) pose.arms.R = { hand: up, elbow: local(s.hip * .6, s.hip * 2, .3), k: .85 * k };
     }
     return pose;
+  },
+  // Gestures for the lines (LINE_GESTURES): short, over the idle, readable in the play camera.
+  // The right arm points ahead and a little up: there, that way.
+  Point(act, s, partner) {
+    const k = ease(clamp01(act.t / .3)) * (1 - ease(clamp01((act.t - act.until + .5) / .5)));
+    const hand = partner ? partner.point('head') : null;
+    return { spine: [-3 * k, -6 * k, 0], arms: { R: { hand: hand ?? [-s.hip * .25, s.hip * 1.55, s.hip * .9], elbow: [-s.hip * .7, s.hip * 1.2, 0], k: .9 * k } } };
+  },
+  // Both open hands before his chest, the body leaning in: please.
+  Plead(act, s) {
+    const k = ease(clamp01(act.t / .35)) * (1 - ease(clamp01((act.t - act.until + .5) / .5)));
+    return { spine: [9 * k, 0, 0], arms: {
+      L: { hand: [s.width * .55, s.hip * 1.25, s.hip * .45], elbow: [s.width * 1.6, s.hip * .95, 0], k },
+      R: { hand: [-s.width * .55, s.hip * 1.25, s.hip * .45], elbow: [-s.width * 1.6, s.hip * .95, 0], k } } };
+  },
+  // Fists at his sides, shoulders up, a little forward: holding it in.
+  Clench(act, s) {
+    const k = ease(clamp01(act.t / .25)) * (1 - ease(clamp01((act.t - act.until + .5) / .5)));
+    return { spine: [5 * k, 0, 0], arms: {
+      L: { hand: [s.width * 1.1, s.hip * .95, .06], elbow: [s.width * 1.8, s.hip * 1.2, -.2], k: .8 * k },
+      R: { hand: [-s.width * 1.1, s.hip * .95, .06], elbow: [-s.width * 1.8, s.hip * 1.2, -.2], k: .8 * k } } };
+  },
+  // A look over the shoulder, back where he came from.
+  LookBack(act, s) {
+    const k = ease(clamp01(act.t / .4)) * (1 - ease(clamp01((act.t - act.until + .6) / .6)));
+    return { spine: [0, 18 * k, 0], head: [-4 * k, 45 * k] };
+  },
+  // A deep breath: the chest rises and settles.
+  Breath(act, s) {
+    const k = Math.sin(Math.PI * clamp01(act.t / Math.min(2.2, act.until)));
+    return { spine: [-6 * k, 0, 0], breathDepth: 2.5 };
+  },
+  // A hand on the other's shoulder, standing.
+  HandShoulder(act, s, partner) {
+    const k = ease(clamp01(act.t / .4)) * (1 - ease(clamp01((act.t - act.until + .5) / .5)));
+    if (!partner) return POSES.Breath(act, s);
+    const at = partner.point('shoulderR');
+    return { spine: [4 * k, 0, 0], arms: { L: { hand: at ? at.add(v5.set(0, .04, 0)) : [s.width, s.hip * 1.4, .4], elbow: [s.hip * .7, s.hip * 1.1, .1], k: at ? k : 0 } } };
   },
   // A step back, weight away, the hands half raised.
   StepBack(act, s) {

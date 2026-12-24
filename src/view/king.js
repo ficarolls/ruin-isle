@@ -158,8 +158,18 @@ export function makeKingFace(body, bones, material) {
   const uniforms = { uKBurn: { value: 1 }, uKCrack: { value: 0 }, uKLid: { value: 0 }, uKGaze: { value: new THREE.Vector2() } };
   Object.assign(material.userData.uniforms, uniforms);
 
-  const want = { burn: 1, tilt: 0, crack: 0, crackSeconds: 1.33 };
-  let speech = null, open = 0, burn = 1, tilt = 0, crack = 0, clock = 0, held = null, crackTime = 0;
+  // bow: degrees his head and neck lower toward where he faces (40: toward the kneeling Keeper); 0 is his pose.
+  const want = { burn: 1, tilt: 0, crack: 0, crackSeconds: 1.33, bow: 0 };
+  let speech = null, open = 0, burn = 1, tilt = 0, crack = 0, clock = 0, held = null, crackTime = 0, bow = 0;
+  const bowed = [bones.Neck, bones.Head].filter(Boolean).map(bone => ({ bone, base: new THREE.Quaternion(), applied: null }));
+  const neck = bones.Neck, bowFwd = new THREE.Vector3(), bowSide = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
+  // A turn about a world axis, kept by the bone's children.
+  const turnWorld = (bone, axis, angle) => {
+    bone.getWorldQuaternion(q2).premultiply(q3.setFromAxisAngle(axis, angle));
+    bone.parent.getWorldQuaternion(q1).invert();
+    bone.quaternion.copy(q1.multiply(q2));
+    bone.updateMatrixWorld(true);
+  };
   const euler = new THREE.Euler(), turn = new THREE.Quaternion();
   const king = {
     want,
@@ -198,7 +208,23 @@ export function makeKingFace(body, bones, material) {
       uniforms.uKGaze.value.set(beat < .5 ? .3 : -.2, beat < .5 ? .1 : -.25);
       uniforms.uKLid.value = Math.max(0, Math.min(1, (beat - .8) / .2));
       tilt += (want.tilt - tilt) * Math.min(1, dt * 4);
-      if (tilt) head.quaternion.multiply(turn.setFromEuler(euler.set(0, 0, tilt * Math.PI / 180)));
+      if (tilt && !Math.abs(want.bow ?? 0)) head.quaternion.multiply(turn.setFromEuler(euler.set(0, 0, tilt * Math.PI / 180)));
+      // The bow: slow down (about .5 s), a snap back up (about .08 s). About the model's own side, in the world: the
+      // head bone is turned 45 degrees in the model, so its own axes would roll, not nod.
+      // A clip may not move his neck and head every frame: last frame's bow comes off first, so it never piles up.
+      for (const c of bowed) if (c.applied && c.bone.quaternion.equals(c.applied)) c.bone.quaternion.copy(c.base);
+      for (const c of bowed) c.applied = null;
+      const goal = want.bow ?? 0;
+      bow += (goal - bow) * Math.min(1, dt / (goal > bow ? .5 : .08));
+      if (Math.abs(bow) > .01) {
+        for (const c of bowed) c.base.copy(c.bone.quaternion);
+        body.parent.updateWorldMatrix(true, false);
+        bowFwd.set(1, 0, 0).transformDirection(body.parent.matrixWorld).setY(0).normalize();  // the model looks down +X
+        bowSide.crossVectors(new THREE.Vector3(0, 1, 0), bowFwd).normalize();               // turning about it lowers the face
+        if (neck) turnWorld(neck, bowSide, bow * .45 * Math.PI / 180);   // about up x forward: forward turns toward down
+        turnWorld(head, bowSide, bow * .55 * Math.PI / 180);
+        for (const c of bowed) c.applied = c.bone.quaternion.clone();
+      }
     },
     dispose() {}
   };
