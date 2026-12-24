@@ -617,6 +617,10 @@ void main() {
       uniforms.uDrag.value.set(-drag * 1.4, drag * .35 - lift * .02, 0);
 
       const rage = e.phase > 1 && state !== 'dying' ? state === 'roar' ? smoothstep(.2, .45, k) : state === 'kneel' ? .35 : 1 : 0;
+      // Card 11: his whole body's fire sinks with the rest, ribs and mouth to dull embers, so the crack and the old eye are
+      // the only bright things in the picture; it comes back with the jolt.
+      const sunk = run.stepName === 'fall' ? kingCrack(run.stepTick).sink : 0;
+      if (sunk) { hot *= 1 - .9 * sunk; heart *= 1 - .9 * sunk; mouth *= 1 - sunk; left *= 1 - sunk; right *= 1 - sunk; }
       heat = ease(heat, hot, 12, dt);
       uniforms.uHeat.value = heat * (e.phase > 1 ? 1.25 : 1);
       uniforms.uGone.value = ease(uniforms.uGone.value, gone, blow ? 34 : 12, dt);

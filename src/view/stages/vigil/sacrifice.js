@@ -203,7 +203,9 @@ export function sacrificeShot(run, rig, calm = false) {
   const set = (ax, ay, az, tx, ty, tz, l) => { want.eye.set(ax, ay, az); want.aim.set(tx, ty, tz); want.lens = l; };
   if (t < S.come) {
     // 9: the Keeper fallen by his broken blade, a third of the height; the King small on the stair, coming.
-    beat = '9'; set(k.x - 2.6, 1.3, e.z + 3.4, k.x * .4, 1.3, k.z - 2.5, lens(40, 58)); subjects = [face('keeper', .16)]; size = 'wide';
+    // A slow push in over the shot: the one move in the stillness before the King speaks.
+    const push = calm ? 0 : smoothstep(0, S.come, t) * .12;
+    beat = '9'; set(k.x - 2.6 * (1 - push), 1.3, e.z + 3.4 - (e.z + 3.4 - k.z) * push, k.x * .4, 1.3, k.z - 2.5, lens(40, 58)); subjects = [face('keeper', .16)]; size = 'wide';
   } else if (t < S.crack) {
     // 10 (kept): low at the Keeper's side, his face in profile under the King who stands over him before the moon,
     // a slow push in. "It is over, old man."
@@ -214,9 +216,9 @@ export function sacrificeShot(run, rig, calm = false) {
   } else if (t < S.run) {
     // 11: level with his mask: for one breath it cracks (lane faces' king.js), everything dark but the crack.
     // The mask alone fills half the frame; round him so the dark stands behind, not the lit stair.
-    // From where the Keeper kneels, 25 degrees to the King's left, level with his lowered mask: into the mask from the
+    // From near where the Keeper kneels, 38 degrees to the King's left (dark rock behind, not the statue), level with his lowered mask: into the mask from the
     // front, a long lens.
-    const A = [25, -.2, 9, 8], a = A[0] * Math.PI / 180, h = heads.king;
+    const A = [38, -.2, 9, 6.8], a = A[0] * Math.PI / 180, h = heads.king;
     beat = '11'; set(h.x + Math.sin(a) * A[2], h.y + A[1], h.z + Math.cos(a) * A[2], h.x, h.y, h.z, lens(A[3], 18));
     subjects = [face('king', .3)]; size = 'mask';
   } else if (t < S.back) {
@@ -226,7 +228,7 @@ export function sacrificeShot(run, rig, calm = false) {
     // Wide: low, behind the King's left foot, so he looms over the frame's left; the boy in the middle faces him, his
     // master beyond on the ground at the right.
     // Low behind the King's left leg, a long lens: his leg huge at the right, the boy between, his master beside him.
-    set(king.x - 1.1, .7, king.z - 2.95, .1, 1.0, s.keeper.z - 5.2, lens(19, 40));    // on his mark: he runs into the picture
+    set(king.x - 1.1, .7, king.z - 2.95, .1, 1.0, s.keeper.z - 5.2, lens(19, 33));    // on his mark: he runs into the picture
     beat = '12';
     // (He runs into the picture: he is its subject once he has come.)
     // The boy running across is the shot's action, not something in the way of it.
@@ -244,7 +246,8 @@ export function sacrificeShot(run, rig, calm = false) {
   } else if (t < S.cloak) {
     // 14: four hands and the broken blade from above at 45 degrees; its small glow lights the palms.
     const hands = new THREE.Vector3(mx, .95, mz);
-    beat = '14'; set(mx - .8, 2.5, mz - 1.4, mx, .95, mz, lens(40, 52));      // from above at 45 degrees, the heads out of the picture
+    // Close from above: the four hands and the blade below, both heads whole under the line's caption.
+    beat = '14'; set(mx - .5, 2.5, mz - 1, mx, 1.4, mz, lens(28, 44));
     subjects = [thing(hands, .12)]; size = 'any';
   } else if (t < KEEPER) {
     // 15a: from the side as 13a: he lays the cloak round him, both faces seen.
@@ -254,7 +257,7 @@ export function sacrificeShot(run, rig, calm = false) {
     beat = '15b'; set(b.x - .85, 1.45, b.z - .7, k.x, 1.15, k.z, lens(26, 26)); subjects = [face('keeper', .16)]; size = 'close';
   } else if (t < CAN - 12) {
     // 15c: as 13b, onto Tavi's face. "No! I can't!"
-    beat = '15c'; set(k.x + .85, 1.5, k.z - .7, b.x, 1.33, b.z, lens(26, 26)); subjects = [face('tavi', .14)]; size = 'close';
+    beat = '15c'; set(k.x + .85, 1.5, k.z + .7, b.x, 1.33, b.z, lens(26, 26));      // as 13b: over his other shoulder subjects = [face('tavi', .14)]; size = 'close';
   } else if (t < S.hands) {
     // 15d (kept): the Keeper's face, his palm on the boy's cheek, "You can. Light them again."; he rises.
     const up = calm ? 0 : smoothstep(S.rise, S.rise + 45, t);
@@ -333,7 +336,7 @@ export function sacrificeShot(run, rig, calm = false) {
  * out, his ember eyes die; (b) in the dark moonlit mask the crack runs; (c) the old eye opens, looks at the Keeper,
  * then at the lantern, and closes (lane faces' king.js, inside want.crackSeconds); (d) his fires jolt back.
  */
-export const CRACK = { sink: 28, open: 28, close: 116, back: 124 };
+export const CRACK = { sink: 20, open: 20, close: 116, back: 124 };      // the crack window 1.6 s: crack .3, eye on the Keeper .6, on the lantern .5, lid .2
 export function kingCrack(t) {
   const k = t - S.crack;
   return {

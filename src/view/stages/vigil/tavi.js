@@ -238,7 +238,9 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       if (p.shard && hero.sword?.visible) {
         const at = hero.sword.getWorldPosition(new THREE.Vector3());
         // Stronger from "The blade is broken" on: the Keeper's face is lit by it, not lost in the dark.
-        const strength = run.stepName === 'fall' && run.stepTick >= SACRIFICE.lines[2][0] ? .85 : .55;
+        // While it lies across their four hands (card 14) it lights the palms and both faces from below.
+        const inHands = run.stepName === 'fall' && run.stepTick >= SACRIFICE.lines[2][0] && run.stepTick < SACRIFICE.cloak;
+        const strength = inHands ? 1.4 : run.stepName === 'fall' && run.stepTick >= SACRIFICE.lines[2][0] ? .85 : .55;
         kit.shared.uShard.value.set(at.x, at.y, at.z, strength + .08 * Math.sin(frame.time * 5.3));
       } else kit.shared.uShard.value.w = 0;
       if (hand) { hand.getWorldPosition(fist); lantern.position.set(fist.x, fist.y - .2, fist.z); lantern.rotation.y = Math.atan2(p.fx, p.fz); }
