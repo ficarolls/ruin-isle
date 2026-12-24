@@ -156,7 +156,7 @@ export function makeKingFace(body, bones, material) {
   mesh.renderOrder = 4;
   head.add(mesh);
 
-  const want = { burn: 1, tilt: 0, crack: 0 };
+  const want = { burn: 1, tilt: 0, crack: 0, crackSeconds: 1.33 };
   let speech = null, open = 0, burn = 1, tilt = 0, crack = 0, clock = 0, held = null, crackTime = 0;
   const euler = new THREE.Euler(), turn = new THREE.Quaternion();
   const king = {
@@ -188,8 +188,11 @@ export function makeKingFace(body, bones, material) {
       uniforms.uCrack.value = crack;
       // The old eye: it looks at the Keeper, then down at the boy's lantern; it closes before the crack does.
       crackTime = want.crack > .5 ? crackTime + dt : 0;
-      uniforms.uGaze.value.set(crackTime < 1.4 ? .12 : -.1, crackTime < 1.4 ? .05 : -.28);
-      uniforms.uLid.value = Math.max(0, Math.min(1, (crackTime - 2.4) / .5));
+      // Within the crack's time (want.crackSeconds, the story's beat): the Keeper for its first half, the lantern, then
+      // the lid comes down over its last fifth.
+      const beat = crackTime / (want.crackSeconds ?? 1.33);
+      uniforms.uGaze.value.set(beat < .5 ? .12 : -.1, beat < .5 ? .05 : -.28);
+      uniforms.uLid.value = Math.max(0, Math.min(1, (beat - .8) / .2));
       tilt += (want.tilt - tilt) * Math.min(1, dt * 4);
       if (tilt) head.quaternion.multiply(turn.setFromEuler(euler.set(0, 0, tilt * Math.PI / 180)));
     },
