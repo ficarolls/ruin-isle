@@ -199,9 +199,12 @@ export function sacrificeShot(run, rig, calm = false) {
     // 9: the Keeper fallen by his broken blade, a third of the height; the King small on the stair, coming.
     beat = '9'; set(k.x - 2.6, 1.3, e.z + 3.4, k.x * .4, 1.3, k.z - 2.5, lens(40, 58)); subjects = [face('keeper', .16)]; size = 'wide';
   } else if (t < S.crack) {
-    // 10 (kept): low behind the Keeper: the King over him before the moon. "It is over, old man."
+    // 10 (kept): low at the Keeper's side, his face in profile under the King who stands over him before the moon,
+    // a slow push in. "It is over, old man."
     const g = calm ? 0 : smoothstep(S.come, S.crack, t);
-    beat = '10'; set(k.x + 1.1, .55, k.z + 2.1 - g * .4, king.x, 3.9, king.z, lens(40, 58));
+    const far = portrait ? 2.2 : 1;      // a phone held upright: further out, so he and the King both fit its width
+    beat = '10'; set(k.x + (1.7 - g * .4) * far, .7, k.z + (.9 - g * .5) * far, king.x, 3.4, king.z, lens(42, 66));
+    subjects = [face('keeper', .16)]; size = 'any';
   } else if (t < S.run) {
     // 11: level with his mask: for one breath it cracks (lane faces' king.js), everything dark but the crack.
     beat = '11'; set(king.x + .2, 4.45, king.z + 3.0, king.x, 4.45, king.z, lens(30, 40)); subjects = [face('king', .45)]; size = 'close';
@@ -211,8 +214,8 @@ export function sacrificeShot(run, rig, calm = false) {
     const cz = portrait ? (tavi.z + k.z) / 2 - .6 : k.z - 4.6;      // wide: the boy's mark in the middle      // tall: the two of them, the King above
     // Wide: low, behind the King's left foot, so he looms over the frame's left; the boy in the middle faces him, his
     // master beyond on the ground at the right.
-    // Low behind the King's right leg, a long lens: his leg huge at the left, the boy between, his master beyond.
-    set(king.x + .65, .7, king.z - 3, .1, 1.0, s.keeper.z - 5.2, lens(19, 40));    // on his mark: he runs into the picture
+    // Low behind the King's left leg, a long lens: his leg huge at the right, the boy between, his master beside him.
+    set(king.x - 1.1, .7, king.z - 2.95, .1, 1.0, s.keeper.z - 5.2, lens(19, 40));    // on his mark: he runs into the picture
     beat = '12';
     // (He runs into the picture: he is its subject once he has come.)
     // The boy running across is the shot's action, not something in the way of it.
@@ -250,7 +253,7 @@ export function sacrificeShot(run, rig, calm = false) {
     // 16b: his palms on the boy's chest.
     // On the boy's chest, toward his master: the palms lie there.
     const toK = Math.atan2(k.x - tavi.x, k.z - tavi.z), chest = new THREE.Vector3(tavi.x + Math.sin(toK) * .2, 1.0, tavi.z + Math.cos(toK) * .2);
-    beat = '16b'; if (portrait) set(mx - .8, 1.5, mz - 1.4, mx, 1.2, mz, 46); else set(mx - .4, 1.2, mz - 1.4, mx, 1.4, mz, 38);   // both faces whole, the palms below
+    beat = '16b'; if (portrait) set(mx - .8, 1.5, mz - 1.4, mx, 1.2, mz, 46); else set(mx - .4, 1.2, mz - 1.4, mx, 1.4, mz, 38);   // both faces: the best picture of the ending (the palms are 16c's)
     subjects = [thing(chest, .1, bodies.tavi)]; size = 'any';
   } else if (t < S.over) {
     // 16c: the push from the side, both in full figure at the edge: from out in the air east of the stub, high enough
@@ -306,7 +309,7 @@ export function sacrificeShot(run, rig, calm = false) {
 
 /** The ending's beats and what each must show, for the framing test: [from, to, name]. */
 export function sacrificeBeats() {
-  return [[0, S.come, '9'], [S.crack, S.run, '11'], [S.run, S.back, '12'], [LOOK + 100, BLADE, '13b'], [BLADE, S.cloak, '14'],
+  return [[0, S.come, '9'], [S.come, S.crack, '10'], [S.crack, S.run, '11'], [S.run, S.back, '12'], [LOOK + 100, BLADE, '13b'], [BLADE, S.cloak, '14'],
     [S.cloak, KEEPER, '15a'], [KEEPER, CANT - 10, '15b'], [CANT - 10, CAN - 12, '15c'], [S.hands, S.push - 44, '16a'],
     [S.push - 44, S.push - 4, '16b'], [S.push - 4, S.over, '16c'], [S.over, S.lights, '17']];
 }
@@ -318,7 +321,9 @@ export function sacrificeLight(run, out = {}) {
   const on = run.stepName === 'fall' && !!run.story.sacrifice, t = on ? run.stepTick : 0;
   out.dark = on ? 1 : 0;
   // The King's fire is the last light: it grows as he comes and runs, closes with the claws and is out at S.dark.
-  out.ribs = on ? (.35 + 1.1 * smoothstep(0, S.king.reach, t)) * (1 - smoothstep(S.claws, S.lights, t))
+  // Low while his mask speaks and cracks, so his own fire does not wash out his face; then it grows as he comes.
+  const crack = smoothstep(S.crack - 12, S.crack, t) * (1 - smoothstep(S.run - 12, S.run, t));      // a third while his mask cracks
+  out.ribs = on ? (.35 + 1.1 * smoothstep(S.run, S.king.reach, t)) * (1 - .67 * crack) * (1 - smoothstep(S.claws, S.lights, t))
     + .9 * smoothstep(S.alone - 30, S.alone, t) * (1 - smoothstep(S.dark, S.long, t)) : 0;
   // The temple's windows burn through the farewell and die after the fall, seen from below.
   out.windows = on ? 1 - smoothstep(S.lights + 30, S.sparks - 30, t) : 1;

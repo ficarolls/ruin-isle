@@ -747,6 +747,8 @@ void main() {
       }
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;
+      // While his mask cracks (the ending's card 11) his fire sinks to a third: the dark holds, the crack reads.
+      const st = run.stepName === 'fall' ? run.stepTick : -1, hush = 1 - .67 * smoothstep(SACRIFICE.crack - 12, SACRIFICE.crack, st) * (1 - smoothstep(SACRIFICE.run - 12, SACRIFICE.run, st));
       flames.mesh.visible = true;
       const taken = (run.level === 'vigil' ? Number(!run.story.powers.hammer) + Number(!run.story.powers.spear) + Number(!run.story.powers.dawn) + Number(!run.story.powers.fire) : 4)
         - (taking && t < (spearFilm ? SPEAR : HAMMER).drunk - 20 ? 1 : 0);
@@ -759,7 +761,7 @@ void main() {
         array[i * 4] = spot.x;
         array[i * 4 + 1] = spot.y;
         array[i * 4 + 2] = spot.z;
-        array[i * 4 + 3] = power < .04 ? 0 : size * Math.sqrt(power) * solid;
+        array[i * 4 + 3] = power < .04 ? 0 : size * Math.sqrt(power * hush) * solid;
       }
       flames.at.needsUpdate = true;
       flames.lean.set(-(e.x - e.px) * 5, 0, -(e.z - e.pz) * 5);
