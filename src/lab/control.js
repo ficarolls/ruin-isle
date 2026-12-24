@@ -1,5 +1,7 @@
-import * as THREE from 'three';
-import { faces } from '../view/face.js';
+// three.js and the faces come from the game's own bundle (createLab's `three`, globalThis.__faces): importing them here
+// would put a second three.js in the page.
+let THREE = null;
+const faces = globalThis.__faces ??= { source: null, live: {} };
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
@@ -59,6 +61,7 @@ function condition(text) {
 }
 
 export function createLab(game) {
+  THREE = game.three;
   let held = true, driving = null, eventId = 0;
   let recorder, recordingRun;
   const log = [];

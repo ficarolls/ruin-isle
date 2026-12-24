@@ -1,4 +1,5 @@
 import { createInput } from './input.js';
+import * as THREE from 'three';
 import { createCamera } from './camera.js';
 import { speakLine } from './view/face.js';
 import { createSound } from './sound/index.js';
@@ -1008,6 +1009,7 @@ async function openLab() {
   if (!file) return;
   const { createLab } = await import(file);
   lab = createLab({
+    three: THREE,
     rig, pace, input, advance, pick, canPick, motion, now: clock.now,
     start: part => send({ type: 'lab-start', part }), stop: () => { if (playable(flow) || flow.state === 'choosing') send({ type: 'pause' }); },
     unlock: () => quiet || sound.unlock(), settled: () => sound.settled(), get sound() { return settings.music === 0 && settings.effects === 0 ? 'off' : sound.state; },
