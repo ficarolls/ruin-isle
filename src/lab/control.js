@@ -1,6 +1,7 @@
-import { describe } from './look.js';
+import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
+import { POWERS, arm, arsenalOn, has, take } from '../arsenal.js';
 
 const FRAME = 1000 / 60;
 const LIMIT = 3600;
@@ -71,8 +72,10 @@ export function createLab(game) {
     for (const event of events) log.push({ ...event, tick: run.tick, seq: ++eventId });
     if (log.length > EVENT_LIMIT) log.splice(0, log.length - EVENT_LIMIT);
   }
+  // In a place of the Keeper, state hero also tells the blow, the weapon, the Dawn and the powers left (hero.keeper).
+  const heroOf = run => { const keeper = keeperOf(run); return keeper ? { hero: { ...run.hero, keeper } } : {}; };
   const snapshot = () => ({
-    ...game.run, state: game.state, step: game.run?.stepName, scene: game.scene?.kind ?? null,
+    ...game.run, ...game.run && heroOf(game.run), state: game.state, step: game.run?.stepName, scene: game.scene?.kind ?? null,
     camera: {
       yaw: game.rig.yaw, pitch: game.rig.pitch,
       x: game.rig.camera.position.x, y: game.rig.camera.position.y, z: game.rig.camera.position.z
@@ -144,6 +147,34 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
+    say(name) { game.say(name); game.advance(0); return name; },
+    fillDawn() {
+      // A lab shortcut to a full Dawn, as the third wave of the vigil gives it. The recording starts again from here,
+      // so a replay never meets a charge its orders did not earn.
+      const run = game.run;
+      if (!run || !arsenalOn(run)) throw new Error('No place of the Keeper here: the Dawn lives in the vigil (?level=vigil).');
+      arm(run);
+      if (!has(run, 'dawn')) throw new Error('The Dawn was taken in this run.');
+      run.story.charge = 1;
+      recorder = null;
+      recordingFor(run);
+      game.advance(0);
+      return run.story.charge;
+    },
+    takePower(name) {
+      // A lab shortcut to a power the Hollow King took, as his fight does: its blows drop out, the Moves grey its rows.
+      // The recording starts again from here, as after fillDawn.
+      const run = game.run;
+      if (!run || !arsenalOn(run)) throw new Error('No place of the Keeper here: the powers live in the vigil (?level=vigil).');
+      if (!POWERS.includes(name)) throw new Error(`Unknown power "${name}". Known powers: ${POWERS.join(', ')}.`);
+      arm(run);
+      take(run, name, POWERS.indexOf(name), []);
+      recorder = null;
+      recordingFor(run);
+      game.advance(0);
+      return POWERS.filter(power => !has(run, power));
+    },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.
       if (game.state === 'playing' || game.state === 'prologue') return;

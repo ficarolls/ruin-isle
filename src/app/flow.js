@@ -1,10 +1,14 @@
-export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result'];
+import { isPrologue } from '../levels/index.js';
 
-const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result'];
+// The place of the first launch: its prologue.
+export const FIRST = 'vigil';
+export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'moves', 'result'];
+
+const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'moves', 'result'];
 const emptyWater = () => ({ ready: false, long: false, failed: false });
 
 export function createFlow({ seen, checkpoint, resume = null, at = null }) {
-  const level = at?.level ?? (resume === 'shore' || resume === 'meadow' && checkpoint ? 'meadow' : resume === 'temple' || !seen ? 'temple' : 'meadow');
+  const level = at?.level ?? (resume === 'shore' || resume === 'meadow' && checkpoint ? 'meadow' : isPrologue(resume) || !seen ? FIRST : 'meadow');
   return {
     state: 'loading', back: null, stack: [], fresh: false, level, seen: !!seen, checkpoint: !!checkpoint,
     after: 'shore', water: emptyWater(), stage: level, resume, at
@@ -12,7 +16,7 @@ export function createFlow({ seen, checkpoint, resume = null, at = null }) {
 }
 
 export const playable = flow => flow.state === 'playing' || flow.state === 'prologue';
-export const inTemple = flow => flow.level === 'temple';
+export const inPrologue = flow => isPrologue(flow.level);
 export const screenOf = flow => playable(flow) || flow.state === 'shore' ? null : flow.state;
 
 const unchanged = flow => ({ flow, effects: [] });
@@ -38,9 +42,9 @@ function returnTo(flow) {
 function loaded(flow) {
   const { at, resume, stage, checkpoint } = flow;
   const fields = { at: null, resume: null, water: emptyWater() };
-  if (at) return enter(flow, at.level === 'temple' ? 'prologue' : 'playing', [{ type: 'start', ...at }], fields);
-  if (stage === 'temple') return enter(flow, 'prologue', [
-    { type: 'start', level: 'temple' }, { type: 'resume', level: 'temple' }
+  if (at) return enter(flow, isPrologue(at.level) ? 'prologue' : 'playing', [{ type: 'start', ...at }], fields);
+  if (isPrologue(stage)) return enter(flow, 'prologue', [
+    { type: 'start', level: stage }, { type: 'resume', level: stage }
   ], fields);
   // A reload behind the water or during the shore scene goes on to the shore, as the water would have.
   if (resume === 'shore') return enter(flow, 'shore', [
@@ -70,14 +74,16 @@ function waterReady(flow, field) {
 }
 
 function newRun(flow) {
-  return enter(flow, 'loading', [{ type: 'save', checkpoint: null }, { type: 'resume', level: 'temple' }, { type: 'load', stage: 'temple' }],
-    { level: 'temple', stage: 'temple', checkpoint: false, at: null, resume: 'temple', water: emptyWater() });
+  return enter(flow, 'loading', [{ type: 'save', checkpoint: null }, { type: 'resume', level: FIRST }, { type: 'load', stage: FIRST }],
+    { level: FIRST, stage: FIRST, checkpoint: false, at: null, resume: FIRST, water: emptyWater() });
 }
 
 function skip(flow) {
-  if (flow.state === 'prologue' || ['paused', 'settings'].includes(flow.state) && flow.stack[0] === 'prologue') {
+  if (flow.state === 'prologue' || ['paused', 'settings', 'moves'].includes(flow.state) && flow.stack[0] === 'prologue') {
     return crossWater(flow, 'menu');
   }
+  // In the dark water after the prologue a skip leaves the shore out: the water ends straight in the menu.
+  if (flow.state === 'water' && flow.after === 'shore') return { flow: { ...flow, after: 'menu' }, effects: [{ type: 'resume', level: null }] };
   return unchanged(flow);
 }
 
@@ -122,7 +128,7 @@ export function next(flow, event) {
       break;
     case 'skip': return skip(flow);
     case 'won':
-      if (state === 'prologue' && event.level === 'temple') return crossWater(flow, 'shore');
+      if (state === 'prologue' && isPrologue(event.level) && event.level === flow.level) return crossWater(flow, 'shore');
       if (state === 'playing' && flow.level === 'meadow' && event.level === 'meadow') return enter(flow, 'result', [
         { type: 'save', checkpoint: null }, { type: 'resume', level: null }
       ], { checkpoint: false });
@@ -158,7 +164,7 @@ export function next(flow, event) {
     case 'pause':
       if (pausable) return open(flow, 'paused');
       if (state === 'shore') return enter(flow, 'menu', [{ type: 'resume', level: null }]);
-      if (['paused', 'settings', 'credits', 'confirm'].includes(state)) return returnTo(flow);
+      if (['paused', 'settings', 'moves', 'credits', 'confirm'].includes(state)) return returnTo(flow);
       break;
     case 'hidden':
       if (pausable) return open(flow, 'paused');
@@ -170,9 +176,10 @@ export function next(flow, event) {
       if (state === 'paused') {
         if (event.choice === 'resume') return returnTo(flow);
         if (event.choice === 'settings') return open(flow, 'settings');
-        if (event.choice === 'skip' && inTemple(flow)) return skip(flow);
+        if (event.choice === 'moves') return open(flow, 'moves');
+        if (event.choice === 'skip' && inPrologue(flow)) return skip(flow);
         // The menu is not play: a reload from it must open the menu again.
-        if (event.choice === 'main' && !inTemple(flow)) {
+        if (event.choice === 'main' && !inPrologue(flow)) {
           const effects = [{ type: 'resume', level: null }];
           if (event.down) effects.push({ type: 'start', level: 'meadow', from: 'shore' });
           return enter(flow, 'menu', effects, { fresh: !!event.down });
@@ -180,7 +187,7 @@ export function next(flow, event) {
       }
       break;
     case 'back':
-      if (['settings', 'credits', 'confirm'].includes(state)) return returnTo(flow);
+      if (['settings', 'moves', 'credits', 'confirm'].includes(state)) return returnTo(flow);
       break;
     case 'again':
       if (state === 'result') return enter(flow, 'playing', [
@@ -189,7 +196,7 @@ export function next(flow, event) {
       break;
     // The speed lab restarts its measured route without going through the player's menu.
     case 'lab-start':
-      if (event.part?.level === flow.stage) return enter(flow, flow.stage === 'temple' ? 'prologue' : 'playing', [
+      if (event.part?.level === flow.stage) return enter(flow, isPrologue(flow.stage) ? 'prologue' : 'playing', [
         { type: 'start', ...event.part }
       ], { level: flow.stage });
       // Another place: load it first, then start there.
@@ -202,7 +209,7 @@ export function next(flow, event) {
     case 'lost': {
       // Settings opened from a pause still stand on a run: what lies at the bottom of the stack decides.
       const under = flow.stack[0] ?? state;
-      const level = under === 'loading' ? (flow.stage === 'temple' ? 'temple' : flow.resume)
+      const level = under === 'loading' ? (isPrologue(flow.stage) ? flow.stage : flow.resume)
         : under === 'water' ? (flow.after === 'shore' ? 'shore' : null) : under === 'shore' ? 'shore'
         : ['playing', 'prologue', 'choosing'].includes(under) ? flow.level : null;
       return enter(flow, 'loading', [{ type: 'resume', level }, { type: 'reload' }]);

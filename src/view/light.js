@@ -87,9 +87,10 @@ vAt = worldPosition.xyz;
 
 /**
  * options: vertex (extra code after begin_vertex), head (declarations for both), albedo (code that may change `diffuseColor.rgb`, `n`, `ao`),
- * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards).
+ * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
+ * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
@@ -104,6 +105,8 @@ attribute vec4 color; varying vec4 vStone;
 #endif
 uniform float uTime;
 ${NOISE}${WORLD}${head}${vertexHead}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+${normal}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef STONE
 vStone = color;
@@ -145,7 +148,24 @@ outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
 outgoingLight = air(outgoingLight, vAt);`)
       .replace('#include <envmap_fragment>', '');
   };
-  material.customProgramCacheKey = () => [key, fade, head, vertexHead, vertex, albedo, after].join('|');
+  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after].join('|');
+  return material;
+}
+
+/**
+ * The sun's shadow of a body that a toon material poses in its shader: the same `vertexHead` and `vertex` code with the
+ * same `uniforms`, so the shadow on the ground takes the same pose. `uTime` is shared with every toon material.
+ */
+export function depth({ vertexHead = '', vertex = '', uniforms = {}, key = '' } = {}) {
+  const material = new THREE.MeshDepthMaterial();
+  material.userData.uniforms = uniforms;
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uTime: shared.uTime }, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform float uTime;\n${vertexHead}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`);
+  };
+  material.customProgramCacheKey = () => ['depth', key, vertexHead, vertex].join('|');
   return material;
 }
 
@@ -157,6 +177,11 @@ vec3 warm = vec3(.60, .51, .42), cold = vec3(.42, .415, .42);
 diffuseColor.rgb = mix(cold, warm, smoothstep(.15, .85, vStone.g * .75 + grain * .35)) * (.80 + .34 * grain) * uTint;
 // Worn edges catch light: where the surface turns quickly the stone is paler, as a painter would touch it.
 float curve = length(fwidth(n)) / max(length(fwidth(vAt)), 1e-4);
+// A sculpture with baked maps (NO_WORN) has its form in them: the touch would break on the map's creases and on the
+// flat triangles of its light mesh into ragged pale patches.
+#ifdef NO_WORN
+curve = 0.;
+#endif
 diffuseColor.rgb *= 1. + .42 * smoothstep(1.6, 6.5, curve) * smoothstep(.2, .8, grain + .2) * smoothstep(60., 22., length(cameraPosition - vAt));
 float damp = fbm(vAt.xz * .55 + vAt.y * .35) + (grain - .5) * .30 + (vnoise(vAt.xz * 9.) - .5) * .14;
 float moss = smoothstep(.42, .66, n.y + (damp - .5) * 1.5 - .12) * smoothstep(.47, .56, damp + (1. - vStone.r) * .34 - (1. - min(uMoss, 1.)) * .13) * min(1., .7 + uMoss * .3) * step(.01, uMoss);

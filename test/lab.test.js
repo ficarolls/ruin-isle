@@ -9,6 +9,11 @@ import { createInspector } from '../src/lab/inspect.js';
 import { createRecorder, replay } from '../src/lab/record.js';
 import { offer } from '../src/script.js';
 import { choose, createRun, dropPresses, step } from '../src/sim.js';
+import { box, makeGround } from '../src/geometry.js';
+import { LEVELS } from '../src/levels/index.js';
+import { grounds } from '../src/levels/ground.js';
+import { describe } from '../src/lab/look.js';
+import { TUNING } from '../src/tuning.js';
 
 const json = value => JSON.parse(JSON.stringify(value));
 
@@ -49,8 +54,7 @@ test('the inspector catches seven planted faults', () => {
   };
   const expected = { ward: 'warning' };
   for (const [rule, plant] of Object.entries(cases)) {
-    const fixture = rule === 'busy' ? 'shade-cut' : 'blob-hop';
-    const clean = FIGHTS[fixture].setup({ seed: 1 });
+    const clean = FIGHTS['blob-hop'].setup({ seed: 1 });
     if (rule === 'turns') {
       addEnemy(clean, 'blob', { x: 1.4, z: clean.hero.z }, 'move', []);
       addEnemy(clean, 'blob', { x: 0, z: clean.hero.z + 9 }, 'move', []);
@@ -95,15 +99,15 @@ test('the escape rule sees height and dash immunity', () => {
 test('a recording replays tick for tick', t => {
   globalThis.window = {};
   t.after(() => { delete globalThis.window; });
-  for (const level of ['meadow', 'temple']) {
+  for (const level of ['meadow', 'vigil']) {
     const run = createRun({ level, seed: 3 });
-    // The temple has no chest, so start its recording with a real offer already open.
-    if (level === 'temple') offer(run, [], 'small');
+    // The vigil has no chest, so start its recording with a real offer already open.
+    if (level === 'vigil') offer(run, [], 'small');
     const full = createRecorder(run), rolling = createRecorder(run, { rolling: true });
     const game = { run }, lab = createLab(game);
     const events = [], memory = newMemory(run.seed);
     let calls = 0, seconds = 0, froze = false;
-    while (calls < 12000) {
+    while (calls < 18000) {
       const order = BOTS.walker(run, memory);
       lab.stepping(run);
       if (run.status === 'choosing') {
@@ -131,7 +135,7 @@ test('a recording replays tick for tick', t => {
     assert.equal(saved.engine, 'node');
     assert.ok(Math.abs(saved.seconds - seconds) < 1e-8);
     assert.equal(saved.calls, calls);
-    // The rolling one keeps 60 to 90 s: all of a short run, the last part of a long one (the temple takes about 170 s).
+    // The rolling one keeps 60 to 90 s: all of a short run, the last part of a long one (the vigil takes several minutes).
     const trimmed = tail.calls < calls && tail.seconds >= 60 && tail.seconds <= 90 + 1e-8;
     if (seconds < 60) assert.equal(tail.calls, calls);
     else if (seconds > 90) assert.ok(trimmed, `${tail.seconds}`);
@@ -245,6 +249,12 @@ test('the order language of play.py parses and times right', async () => {
   assert.deepEqual(plan('forward+run 1'), [{ ticks: 60, hold: ['forward', 'run'], tap: [], turn: 0 }]);
   assert.deepEqual(plan('forward+left+run 1'), [{ ticks: 60, hold: ['forward', 'left', 'run'], tap: [], turn: 0 }]);
   assert.deepEqual(plan('run'), [{ ticks: 18, hold: ['run'], tap: [], turn: 0 }]);
+  // power is a tap like strike: alone it lasts .1 s, joined to a direction it takes the segment's time.
+  assert.deepEqual(plan('power, left+power 0.5, forward+strike+power'), [
+    { ticks: 6, hold: [], tap: ['power'], turn: 0 },
+    { ticks: 30, hold: ['left'], tap: ['power'], turn: 0 },
+    { ticks: 18, hold: ['forward'], tap: ['strike', 'power'], turn: 0 }
+  ]);
   for (const bad of ['fly 1', 'forward -1', 'forward 1 2', 'turn up 30', 'wait+jump', 'forward+back+left', 'wait 61', Array(101).fill('jump').join(',')]) {
     assert.throws(() => plan(bad), Error, bad.slice(0, 20));
   }
@@ -297,7 +307,8 @@ test('input separates one-shot roll presses, pad latch and touch ring hysteresis
     t.after(() => original[key] ? Object.defineProperty(globalThis, key, original[key]) : delete globalThis[key]);
   }
   const { createInput } = await import('../src/input.js');
-  const input = createInput({ surface, stick, strikeButton: target(), dashButton: target(), jumpButton: target() });
+  const powerButton = target();
+  const input = createInput({ surface, stick, strikeButton: target(), dashButton: target(), jumpButton: target(), powerButton });
   const fire = (el, type, details) => el.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), details));
   const key = (code, type = 'keydown') => fire(win, type, { code });
   input.arm(true);
@@ -320,7 +331,7 @@ test('input separates one-shot roll presses, pad latch and touch ring hysteresis
   key('KeyK', 'keyup'); key('KeyK'); key('KeyJ'); key('Space');
   input.spend(); assert.equal(input.pending, false);
   key('KeyK', 'keyup'); key('KeyK');
-  assert.deepEqual(input.presses(), { strike: false, dash: false, jump: false });
+  assert.deepEqual(input.presses(), { strike: false, dash: false, jump: false, power: false });
   assert.equal(input.presses().dash, true);
   input.presses(); // The input layer last sent a release, but a bot then held dash.
   const botRun = createRun({ step: 'puzzle' });
@@ -338,7 +349,7 @@ test('input separates one-shot roll presses, pad latch and touch ring hysteresis
   assert.ok(step(reset, input.presses(reset.buttons.dash)).some(e => e.type === 'dash'));
   const mouse = (type, button, buttons, x = 0) => fire(surface, type, { button, buttons, clientX: x, clientY: 0, pointerType: 'mouse' });
   mouse('mousedown', 2, 2); mouse('mousedown', 0, 3); mouse('pointermove', -1, 2); mouse('mouseup', 0, 2);
-  assert.deepEqual(input.presses(), { strike: true, dash: false, jump: false });
+  assert.deepEqual(input.presses(), { strike: true, dash: false, jump: false, power: false });
   assert.equal(input.presses().dash, true);
   mouse('mousedown', 0, 1); mouse('pointermove', -1, 1, 10); mouse('mouseup', 0, 0, 10);
   assert.equal(input.presses().strike, false); assert.ok(input.turn().x > 0);
@@ -375,4 +386,87 @@ test('input separates one-shot roll presses, pad latch and touch ring hysteresis
   fire(win, 'pointerdown', { pointerType: 'touch' });
   finger('pointermove', 150); assert.equal(input.run(), false);
   finger('pointerup', 120); assert.equal(input.run(), false);
+  // power: F, RB (standard button 5) and the Dawn thumb each give one fresh press; a pause (arm off) and clear drop it.
+  key('KeyF'); assert.equal(input.pending, true);
+  assert.equal(input.presses().power, true); assert.equal(input.presses().power, false);
+  key('KeyF', 'keyup'); key('KeyF'); input.arm(false); input.arm(true); assert.equal(input.presses().power, false);
+  key('KeyF', 'keyup'); key('KeyF'); input.clear(); assert.equal(input.presses().power, false);
+  pads = [pad]; pad.buttons[5].pressed = true; input.poll(0);
+  assert.equal(input.device, 'pad'); assert.equal(input.presses().power, true);
+  input.poll(0); assert.equal(input.presses().power, false, 'a held RB is one press');
+  pad.buttons[5].pressed = false; input.poll(0);
+  fire(powerButton, 'pointerdown', { button: 0 }); assert.equal(input.presses().power, true);
+  assert.ok(Object.hasOwn(powerButton.dataset, 'down'));
+});
+
+// A small test yard, not a place of the game: the Keeper's rules on flat ground, as test/arsenal.test.js has its arena.
+const yardWalk = (x, z) => box(x, z, -20, 20, -20, 20), yardGround = makeGround({ walk: yardWalk, colliders: [] });
+LEVELS.yard = {
+  name: 'yard', steps: ['yard'], rules: { jump: true, hearts: true, fire: true, push: .5, arsenal: true }, ...yardGround, walk: yardWalk,
+  start: () => ({ x: 0, z: 0, fx: 0, fz: 1 }), height: () => 0, hole: () => false,
+  setup(run) { run.story = { wave: 0 }; }, update() {}, kept: () => ({})
+};
+grounds.yard = yardGround;
+const yardTuning = { ...TUNING, enemy: { ...TUNING.enemy, notice: 0 } };
+const yard = (charge = 0) => {
+  const run = createRun({ level: 'yard', seed: 9, tuning: yardTuning });
+  run.story.charge = charge;
+  return run;
+};
+
+test('the power press of the Keeper is recorded and replays, early presses too', () => {
+  const run = yard(1 - .5 / TUNING.keeper.dawn.hits);
+  const foe = addEnemy(run, 'raider', { x: 0, z: 1.8 }, 'sleep', []);
+  foe.hp = foe.maxHp = 500;
+  const recorder = createRecorder(run), events = [];
+  // An early press (forgotten), a strike that fills the Dawn, then the Dawn itself, a walk and a held press.
+  const orders = i => ({ power: i === 2 || i === 60 || i >= 150 && i < 160, strike: i === 10, z: i > 120 && i < 140 ? -1 : 0, run: i > 130 && i < 140 });
+  for (let i = 0; i < 220; i++) {
+    const order = orders(i), result = step(run, order);
+    events.push(...result);
+    recorder.order(run, order, result);
+  }
+  assert.deepEqual(events.filter(e => e.type === 'windup').map(e => e.move), ['slash', 'dawn'], 'the early press did nothing, the late one let the Dawn go');
+  assert.ok(events.some(e => e.type === 'dawnReady'));
+  const saved = json(recorder.take()), played = replay(saved);
+  assert.match(saved.orders, /,p\b/);
+  assert.equal(played.same, true);
+  assert.deepEqual(played.run, run);
+  assert.deepEqual(played.events.filter(e => e.type === 'windup').map(e => e.move), ['slash', 'dawn']);
+  // A recording without p is read as before: no press of power at all.
+  const old = createRecorder(yard(1));
+  const quiet = yard(1), order = { x: 0, z: -1 };
+  old.order(quiet, order, step(quiet, order));
+  assert.doesNotMatch(old.take().orders, /p/);
+});
+
+test('bots that strike let the Dawn go when it is full and foes are near; idle never does', () => {
+  for (const name of ['walker', 'careful', 'skilled', 'masher', 'chaser', 'circler', 'dasher', 'clumsy', 'idle']) {
+    const run = yard(1), memory = newMemory(run.seed), bot = name === 'walker' ? BOTS.walker : BOTS[name];
+    addEnemy(run, 'raider', { x: 0, z: 3.5 }, 'move', []);
+    let dawn = false;
+    for (let i = 0; i < 90 && !dawn; i++) dawn = step(run, bot(run, memory)).some(e => e.type === 'windup' && e.move === 'dawn');
+    assert.equal(dawn, name !== 'idle', name);
+  }
+  // Not full, or nobody near: the bot keeps the press.
+  const empty = yard(.5), memory = newMemory(1);
+  addEnemy(empty, 'raider', { x: 0, z: 3.5 }, 'move', []);
+  assert.equal(BOTS.walker(empty, memory).power, undefined);
+  const alone = yard(1);
+  assert.equal(BOTS.walker(alone, newMemory(1)).power, undefined);
+});
+
+test('look tells the Keeper\'s blow, weapon, Dawn charge and the powers left', () => {
+  const run = yard(.5);
+  assert.match(describe(run), /Keeper: sword in hand\. Dawn 50%\. Powers left: hammer, spear, dawn, fire\./);
+  run.story.charge = 1;
+  assert.match(describe(run), /Dawn 100%\. Dawn ready: press power/);
+  step(run, { power: true });
+  step(run, {});
+  // The wind-up has not spent the Dawn yet: the light spends it.
+  assert.match(describe(run), /Keeper: dawn \(windup\), dawn in hand\. Dawn 100%/);
+  run.story.powers.dawn = false;
+  run.story.powers.hammer = false;
+  assert.match(describe(run), /Dawn taken\. Powers left: spear, fire; taken: hammer, dawn\./);
+  assert.doesNotMatch(describe(createRun({ step: 'puzzle' })), /Keeper/);
 });

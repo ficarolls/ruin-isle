@@ -62,11 +62,14 @@ def ftue(page, url, _extra_context):
     # The lowest tier keeps a software card quick; ?quality alone still writes the save (it does not change the run).
     page.goto(url + '?quality=0', wait_until='commit')
     state(page, 'prologue', 90000)
+    assert page.evaluate('() => __game.step') == 'bridge'
     page.keyboard.down('Enter')
     wait(page, '() => __game.state !== "prologue"', timeout=30000)   # the hold runs on game time; a software card is slow
     page.keyboard.up('Enter')
     state(page, 'menu', 90000)
-    assert page.evaluate("() => JSON.parse(localStorage.getItem('ruin-isle.save')).ftue") == 'seen'
+    assert page.evaluate("() => JSON.parse(localStorage.getItem('ruin-isle.save'))") == {'v': 1, 'ftue': 'seen'}
+    page.reload()
+    state(page, 'menu', 90000)
 
 
 def keys(page, url, _extra_context):

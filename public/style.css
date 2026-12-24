@@ -48,6 +48,10 @@ h1, h2 { font: 700 1em/1 Almendra, serif; letter-spacing: -.01em; text-wrap: bal
 #bars::after { bottom: 0; transform: translateY(101%); }
 .scene #bars::before, .scene #bars::after { transform: none; }
 .scene #hud > * { opacity: 0; }
+/* A held scene of the prologue: hints, thumbs, the Dawn and the boss bar fade; the pause stays. */
+.held #hud > :not(#pause) { opacity: 0; pointer-events: none; }
+/* In a held scene the figures stand low in the frame: the line goes to the top, on the dark of the night. */
+body.held:not([data-device="touch"]):not([data-state="shore"]) #caption { bottom: auto; top: calc(var(--top) + 14px); }
 
 /* ---- in play: almost nothing */
 #hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -84,6 +88,75 @@ kbd:last-of-type { margin-right: 3px; }
 /* While a boss's bar is up, a lesson stands above it. */
 body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(--bottom) + 66px); }
 [data-device="touch"] #hint { bottom: auto; top: 22%; width: max-content; max-width: calc(100vw - 24px); white-space: normal; text-align: center; }
+/* ---- the spoken line: who speaks in their own colour, what they say beneath. No box: a soft dark pool under the words
+   keeps them readable over fire and over the night. It stands clear of the hint, the Dawn, the boss bar and the thumbs. */
+#caption { --voice: #fff4dc; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; width: max-content; max-width: min(720px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 5px; padding: 18px 56px 20px; text-align: center; color: #fff4dc; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 420ms ease-in, visibility 0s 420ms;
+  background: radial-gradient(closest-side, #0a0912c0, #0a091294 38%, #0a091247 72%, #0a091200); text-shadow: 0 1px 2px #0a0912, 0 0 16px #0a0912d9; }
+/* The first launch's one line while the opening waits for a press (main.js begin): the caption's place and letters, breathing. */
+#begin { position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; margin: 0; padding: 18px 56px 20px; font: 500 clamp(23px, 2vw, 34px)/1.28 Alegreya, system-ui, sans-serif; color: #fff4dc; letter-spacing: .02em; white-space: nowrap; pointer-events: auto; cursor: pointer; background: radial-gradient(closest-side, #0a0912c0, #0a091266 60%, #0a091200); text-shadow: 0 1px 12px #000c; animation: begin 2600ms ease-in-out infinite; }
+@keyframes begin { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
+[data-device="touch"] #begin { bottom: calc(var(--bottom) + 176px); font-size: 22px; }
+body.waiting #skip, body.waiting #hint { visibility: hidden; }
+#caption.on { opacity: 1; visibility: visible; transition: opacity 260ms ease-out, visibility 0s; }
+#caption-who { display: flex; align-items: center; gap: 11px; font: 700 15px/1 Almendra, serif; letter-spacing: .2em; text-transform: uppercase; color: var(--voice); }
+#caption-who::before, #caption-who::after { content: ""; width: 26px; height: 1.5px; background: linear-gradient(to right, #0000, var(--voice)); }
+#caption-who::after { background: linear-gradient(to left, #0000, var(--voice)); }
+#caption-said { font: 500 23px/1.28 Alegreya, system-ui, sans-serif; letter-spacing: .005em; text-wrap: balance; }
+#caption[data-who="keeper"] { --voice: #f7c063; }
+#caption[data-who="tavi"] { --voice: #6fdccd; }
+/* The King speaks in the old hand of the title, warm with the fires he ate. */
+#caption[data-who="king"] { --voice: #ff7a45; }
+#caption[data-who="king"] #caption-said { font: 700 24px/1.22 Almendra, serif; color: #ffe2cf; }
+/* Larger, for a player who does not read in a fight: about 30 px on a 1512 px wide window, growing with the picture,
+   on a soft dark band; the name in its speaker's colour (the author, 23 December 2026: "не вижу никаких слов"). */
+body:not([data-device="touch"]) #caption { max-width: min(980px, calc(100vw - 32px)); padding: 20px 72px 22px; background: radial-gradient(closest-side, #0a0912e0, #0a0912b8 42%, #0a091266 74%, #0a091200); }
+body:not([data-device="touch"]) #caption-said { font-size: clamp(23px, 2vw, 36px); }
+body:not([data-device="touch"]) #caption[data-who="king"] #caption-said { font-size: clamp(24px, 2.1vw, 38px); }
+body:not([data-device="touch"]) #caption-who { font-size: clamp(15px, 1.05vw, 20px); }
+/* A quiet entrance: the name first, the words a breath later, rising a few pixels. Only opacity and position move. */
+#caption.said #caption-who { animation: voice 520ms cubic-bezier(.2, .7, .2, 1) both; }
+#caption.said #caption-said { animation: voice 640ms 90ms cubic-bezier(.2, .7, .2, 1) both; }
+/* The caught fist is thrown off on the Keeper's very first word. */
+#caption.on[data-line="notyet"] { transition: none; }
+#caption.said[data-line="notyet"] #caption-who, #caption.said[data-line="notyet"] #caption-said { animation: none; }
+@keyframes voice { from { opacity: 0; translate: 0 7px; } }
+@media (prefers-reduced-motion: reduce) { @keyframes voice { from { opacity: 0; } } }
+/* While the Dawn's key cap shows, the line stands above it. */
+body:not([data-device="touch"]):has(#hud:not([hidden]) #power:not([hidden])) #caption { bottom: calc(var(--bottom) + 108px); }
+/* With a boss bar the line sits right on it, under the hero's feet; a lesson gives way and waits, the Dawn stands above. */
+body:not([data-device="touch"]):not(.held):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 42px); }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #hint { visibility: hidden; }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { visibility: hidden; }
+/* A scene's bars: the line sits low, over the lower bar. */
+.scene #caption { bottom: max(4px, calc(9vh - 52px)); }
+/* A tall phone: above the thumbs, across the screen. */
+/* A tall phone: the line stands high, under the corner buttons, over the far end of the place and not on the Keeper;
+   under the boss bar when there is one. A lesson gives way while a line is up. */
+/* A tall phone: the line stands low, just over the thumbs, below the Keeper; under the boss bar when there is one.
+   In a held scene (no thumbs) it sits at the bottom, clear of the corner buttons. A lesson gives way while a line is up. */
+[data-device="touch"] #caption { bottom: calc(var(--bottom) + 176px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
+body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; bottom: calc(var(--bottom) + 8px); }
+@media (orientation: portrait) { [data-device="touch"]:has(#caption.on) #hint { visibility: hidden; } }
+[data-device="touch"] #caption-said { font-size: 22px; }
+[data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }
+[data-device="touch"] #caption-who { font-size: 15px; }
+/* The shore is a pale picture: no dark pool, only a soft shadow of the letters. On a tall phone the line stands in the
+   sky above the boy. */
+[data-state="shore"] #caption { background: radial-gradient(closest-side, #fff6eee6, #fff6eea8 46%, #fff6ee00); color: #3b2638; text-shadow: 0 0 2px #fff6ee, 0 0 14px #fff6eecc; }
+/* On a computer too: over the desktop's dark pool, and up in the sky, clear of the boy. */
+body[data-state="shore"]:not([data-device="touch"]) #caption { top: 9vh; bottom: auto; background: radial-gradient(closest-side, #fff6eee6, #fff6eea8 46%, #fff6ee00); }
+[data-state="shore"] #caption[data-who="tavi"] { --voice: #13786f; }
+[data-device="touch"][data-state="shore"] #caption { bottom: auto; top: 18%; }
+/* On a wide phone's shore there are no thumbs: the line stands low on the right, clear of the boy on the sand. */
+@media (orientation: landscape) { [data-device="touch"][data-state="shore"] #caption { left: auto; right: var(--right); translate: 0 0; max-width: 46vw; top: auto; bottom: max(8px, calc(var(--bottom) - 8px)); } }
+/* A wide phone has no room for the lesson between the top and the boss bar: it stands under the bar. */
+@media (orientation: landscape) { [data-device="touch"] #boss:not([hidden]) ~ #hint { top: calc(var(--top) + 140px); } }
+/* A wide phone: low, in the room left of the thumbs. */
+@media (orientation: landscape) {
+  [data-device="touch"] #caption, [data-device="touch"]:has(#hud:not([hidden]) #boss:not([hidden])) #caption { top: auto; }
+  [data-device="touch"] #caption { left: calc((100vw - 236px) / 2 + var(--left) / 2); bottom: max(6px, calc(var(--bottom) - 10px)); max-width: calc(100vw - 236px - var(--left) - 12px); padding: 12px 30px 12px; }
+  [data-device="touch"] #caption-said { font-size: 19px; }
+}
 #label { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 13px 7px; color: #fff4dc; background: #2b2638d1; border-radius: 6px; white-space: nowrap; pointer-events: none; font-weight: 700; }
 .thumb { display: none; position: absolute; border-radius: 50%; place-items: center; color: #fff4dc; background: #2b263873; border: 2px solid #fff4dc9c; }
 [data-device="touch"] .thumb { display: grid; }
@@ -92,6 +165,32 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 #strike { width: 92px; height: 92px; right: calc(var(--right) + 4px); bottom: var(--bottom); }
 #dash { width: 68px; height: 68px; right: calc(var(--right) + 104px); bottom: calc(var(--bottom) + 20px); opacity: calc(1 - var(--wait, 0) * .6); }
 #jump { width: 64px; height: 64px; right: calc(var(--right) + 26px); bottom: calc(var(--bottom) + 100px); }
+/* The Dawn shows only while it is full: a warm thumb between roll and jump on touch, a key cap above the hint line for keys and pads (the corner holds Skip). */
+#power { color: #fff1cf; border-color: #ffce79; background: radial-gradient(circle, #f2b35b66, #2b263880 70%); box-shadow: 0 0 14px #ffce7999; animation: dawn 1600ms ease-in-out infinite; }
+#power svg { width: 60%; height: 60%; stroke-width: 4.6; }
+#power kbd, #power span { display: none; }
+[data-device="touch"] #power { width: 64px; height: 64px; right: calc(var(--right) + 108px); bottom: calc(var(--bottom) + 108px); }
+:is([data-device="keys"], [data-device="pad"]) #power { display: flex; align-items: center; gap: 8px; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(var(--bottom) + 56px); padding: 6px 14px 6px 8px; border-radius: 6px; font-weight: 700; background: #2b2638c2; pointer-events: none; }
+:is([data-device="keys"], [data-device="pad"]) #power svg { width: 30px; height: 30px; }
+[data-device="keys"] #power kbd[data-for="keys"], [data-device="pad"] #power kbd[data-for="pad"], :is([data-device="keys"], [data-device="pad"]) #power span { display: block; }
+body:not([data-device="touch"]) #boss:not([hidden]) ~ #power { bottom: calc(var(--bottom) + 118px); }
+@keyframes dawn { 50% { box-shadow: 0 0 22px #ffce79d0; } }
+/* The one hint of the prologue, "Hold" with the spear, until the first throw: the Dawn's cap for keys and pads (beside
+   it when both show), a small spear badge on the strike thumb for touch. */
+#throw-hint { position: absolute; margin: 0; color: #fff1cf; border: 2px solid #ffce79; pointer-events: none; animation: dawn 1600ms ease-in-out infinite; box-shadow: 0 0 14px #ffce7999; }
+#throw-hint[hidden] { display: none; }
+#throw-hint svg { fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linejoin: round; stroke-linecap: round; }
+#throw-hint [data-for] { display: none; }
+:is([data-device="keys"], [data-device="pad"]) #throw-hint { display: flex; align-items: center; gap: 8px; left: 50%; transform: translateX(-50%); bottom: calc(var(--bottom) + 56px); padding: 6px 14px 6px 8px; border-radius: 6px; font-weight: 700; background: #2b2638c2; }
+:is([data-device="keys"], [data-device="pad"]) #throw-hint svg { width: 30px; height: 30px; }
+[data-device="keys"] #throw-hint [data-for="keys"], [data-device="pad"] #throw-hint [data-for="pad"] { display: block; }
+body:not([data-device="touch"]) #boss:not([hidden]) ~ #throw-hint { bottom: calc(var(--bottom) + 118px); }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #throw-hint { visibility: hidden; }
+body:not([data-device="touch"]) #power:not([hidden]) ~ #throw-hint { transform: translateX(12px); }
+body:not([data-device="touch"]) #hud:has(#throw-hint:not([hidden])) #power { transform: translateX(calc(-100% - 12px)); }
+body:not([data-device="touch"]):has(#hud:not([hidden]) #throw-hint:not([hidden])) #caption { bottom: calc(var(--bottom) + 108px); }
+[data-device="touch"] #throw-hint { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; right: calc(var(--right) + 68px); bottom: calc(var(--bottom) + 64px); background: radial-gradient(circle, #f2b35b8c, #2b2638d0 72%); }
+[data-device="touch"] #throw-hint svg { width: 22px; height: 22px; }
 #stick { position: absolute; z-index: 3; left: 0; top: 0; pointer-events: none; }
 #stick::before, #stick span { content: ""; position: absolute; border-radius: 50%; }
 #stick::before { width: 116px; height: 116px; left: -58px; top: -58px; border: 2px solid #fff4dc80; background: #2b26383d; }
@@ -101,7 +200,7 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 
 /* ---- first paint: the night temple, a thin bar */
 #loading-screen { position: absolute; inset: 0; z-index: 6; display: grid; align-content: end; justify-items: center; padding: var(--top) var(--right) max(9vh, var(--bottom)) var(--left); color: #e8eef2; background: #0e1420; transition: opacity 900ms cubic-bezier(.16, 1, .3, 1), visibility 0s 900ms; }
-#poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 24% 38%; }   /* a tall screen keeps the hero, who stands left of the middle */
+#poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }   /* one picture for each shape of screen (tools/poster.py): what is cut off is the edge */
 #loading-screen::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(#0e142000, #0e1420d9); }
 #loading { position: relative; z-index: 1; display: grid; gap: 12px; justify-items: center; font-size: 17px; letter-spacing: .04em; color: #cfdbe3; }
 #loading.progress::after { content: ""; width: min(56vw, 220px); height: 2px; background: linear-gradient(to right, #f2b35b calc(var(--done, 0) * 100%), #e8eef22e 0); }
@@ -116,6 +215,11 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 
 /* ---- the dark water between the temple and the shore: only transform and opacity move */
 #water { position: absolute; inset: 0; z-index: 7; overflow: hidden; background: radial-gradient(120% 80% at 50% 0%, #10303a, #071118 55%, #03080c); animation: fade 1200ms ease-out; }
+/* The water waits 2.5 s; if the meadow still loads after 3 s, a slow light breathes up from the deep so the screen shows it lives. */
+#water::before { content: ''; position: absolute; left: 50%; bottom: -30%; width: 120vmax; height: 90vmax; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, #5fb3b84d, #2a6d7a1f 55%, transparent); opacity: 0; pointer-events: none; animation: deep-light 5.5s ease-in-out 3s infinite; }
+@keyframes deep-light { 0%, 100% { opacity: 0; transform: translateX(-50%) translateY(8%); } 50% { opacity: 1; transform: translateX(-50%) translateY(0); } }
+/* With less motion every animation is off: the deep light stands still and faint from the start. */
+@media (prefers-reduced-motion: reduce) { #water::before { opacity: .4; transform: translateX(-50%); } }
 #water.leaving { opacity: 0; transition: opacity 1400ms cubic-bezier(.4, 0, .2, 1); }
 #water i { position: absolute; bottom: -24px; left: calc(8% + var(--n) * 10%); width: calc(5px + var(--n) * 1.4px); aspect-ratio: 1; border-radius: 50%; border: 1px solid #9fd2d866; background: #9fd2d81a; animation: bubble calc(4.2s + var(--n) * .37s) linear infinite; animation-delay: calc(var(--n) * -.83s); will-change: transform, opacity; }
 #water i:nth-child(1) { --n: 0; } #water i:nth-child(2) { --n: 5; } #water i:nth-child(3) { --n: 2; } #water i:nth-child(4) { --n: 7; } #water i:nth-child(5) { --n: 1; }
@@ -192,6 +296,31 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 #result-cards span { display: flex; gap: 8px; align-items: center; }
 #result-cards .sign { width: 26px; height: 26px; flex: none; color: var(--amber); }
 
+/* The Moves of the pause (src/app/moves.js): a still pose, two words and the press in the device's own keys. */
+#to-moves kbd { display: none; margin-left: 12px; vertical-align: 4px; font-size: 13px; padding: 4px 6px 5px; min-width: 22px; }
+[data-device="keys"] #to-moves kbd[data-for="keys"], [data-device="pad"] #to-moves kbd[data-for="pad"] { display: inline-block; }
+#moves { --pose: 72px; gap: 10px; }
+#moves h2 { font-size: clamp(36px, 4.4vw, 56px); margin-bottom: 0; }
+#moves-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 470px)); gap: 6px 30px; }
+#moves-list li { display: grid; grid-template-columns: var(--pose) 8.4em minmax(0, 1fr); align-items: center; gap: 12px; min-height: var(--pose); padding-right: 12px; border-radius: 8px; background: linear-gradient(90deg, #1d162aa6, #1d162a40 70%, #1d162a00); }
+#moves-list .pose { width: var(--pose); height: var(--pose); background: var(--sprite) no-repeat; background-size: calc(var(--cells) * var(--pose)) var(--pose); background-position: calc(var(--cell) * var(--pose) * -1) 0; }
+#moves-list .name { font: 700 22px/1.1 Almendra, serif; color: #fff4dc; text-shadow: 0 1px 3px #1d162a80; }
+#moves-list .press { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+#moves-list kbd { font-size: 13px; padding: 5px 6px 6px; min-width: 24px; margin: 0; }
+#moves-list .press b { flex: none; height: 9px; border-radius: 5px; background: var(--amber); box-shadow: 0 0 8px #f2b35b80; }
+#moves-list .press .tap { width: 9px; }
+#moves-list .press .hold { width: 28px; }
+#moves-list .press .long { width: 50px; }
+#moves-list .sign { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff4dc; background: #2b263873; border: 2px solid #fff4dc9c; }
+#moves-list .sign svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+#moves-list .sign[aria-label="foe close"] { border-color: transparent; background: none; color: #f6a089; }
+#moves-list .sign[aria-label="foe close"] svg { width: 100%; height: 100%; stroke-width: 6; }
+#moves-list [data-move="dawn"] .pose { background-image: var(--sprite), radial-gradient(closest-side, #ffce7966, #ffce7900); background-size: calc(var(--cells) * var(--pose)) var(--pose), 100% 100%; background-position: calc(var(--cell) * var(--pose) * -1) 0, 0 0; }
+#moves-list .taken { background: none; }
+#moves-list .taken .pose { filter: grayscale(1) brightness(.55); opacity: .7; }
+#moves-list .taken .name { color: #8c8794; text-shadow: none; }
+#moves-list .taken .press { filter: grayscale(1); opacity: .4; }
+
 @media (max-width: 640px) {
   :root { --left: max(16px, env(safe-area-inset-left)); --right: max(16px, env(safe-area-inset-right)); }
   .pill { bottom: auto; top: calc(var(--top) + 46px); }          /* a narrow screen keeps the bottom for the hint */
@@ -213,6 +342,10 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
   #result { align-items: center; text-align: center; }
   #result-cards { justify-content: center; }
   .list.row { grid-auto-flow: row; justify-items: center; }
+  #moves { --pose: 58px; gap: 8px; }
+  #moves-list { grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; }
+  #moves-list li { grid-template-columns: var(--pose) 6.6em minmax(0, 1fr); gap: 8px; }
+  #moves-list .name { font-size: 19px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .card { min-height: 196px; padding: 14px 18px; }
@@ -221,7 +354,105 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
   #menu h1 { font-size: 84px; margin-bottom: 12px; }
   #menu-hint { margin-top: 10px; }
   .cover { justify-content: flex-start; }
+  #moves { --pose: 46px; gap: 4px; padding-top: 10px; padding-bottom: 6px; }
+  #moves h2 { font-size: 30px; }
+  #moves-list { gap: 3px 22px; }
+  #moves-list li { grid-template-columns: var(--pose) 6.4em minmax(0, 1fr); gap: 8px; }
+  #moves-list .name { font-size: 18px; }
+  #moves-list .sign { width: 28px; height: 28px; }
+  #moves .list button { min-height: 44px; padding-top: 2px; padding-bottom: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The Keeper's four fires (src/app/fires.js): bottom left on a desk or a pad, top left on touch, clear of the thumbs. */
+#fires { position: absolute; left: var(--left); bottom: var(--bottom); display: grid; gap: 7px; pointer-events: none; transition: opacity 300ms; }
+#fires .row { display: flex; gap: 8px; align-items: flex-end; }
+#fires .fire { --warm: #ffd98f; position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; color: #fff3d6;
+  background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--warm) 55%, transparent), #2b2638c8 74%); box-shadow: 0 0 14px color-mix(in srgb, var(--warm) 45%, transparent); transition: color 300ms, background 300ms, box-shadow 300ms, opacity 300ms; }
+/* Each burning fire has its own warm colour and a small living flame behind its sign: four fires, not four buttons. */
+#fires .fire[data-fire="spear"] { --warm: #ffe7a0; } #fires .fire[data-fire="flame"] { --warm: #ff9d3c; } #fires .fire[data-fire="hammer"] { --warm: #ff7f45; } #fires .fire[data-fire="dawn"] { --warm: #ffc65e; }
+#fires .fire::before { content: ''; position: absolute; left: 22%; right: 22%; bottom: 14%; height: 72%; border-radius: 50% 50% 46% 46% / 62% 62% 38% 38%;
+  background: radial-gradient(ellipse at 50% 78%, #fff6d8 0 14%, var(--warm) 38%, transparent 72%); filter: blur(1.5px); opacity: .55; transform-origin: 50% 90%; animation: fire-live 1100ms ease-in-out infinite alternate; }
+#fires .fire[data-fire="flame"]::before { animation-delay: -300ms; } #fires .fire[data-fire="hammer"]::before { animation-delay: -700ms; animation-duration: 1300ms; } #fires .fire[data-fire="dawn"]::before { animation-delay: -500ms; }
+@keyframes fire-live { 0% { transform: scale(.92, .86) skewX(-3deg); opacity: .45; } 50% { transform: scale(1, 1.04) skewX(2deg); opacity: .62; } 100% { transform: scale(.96, .94) skewX(-1deg); opacity: .5; } }
+#fires .fire:is([data-state="dark"], [data-state="breaking"])::before { display: none; }
+/* A held throw: the spear's fire grows taller and whiter with the hold, and glows round its sign. */
+#fires .fire[data-fire="spear"][data-aim]::before { height: calc(72% + 70% * var(--aim)); left: calc(22% - 10% * var(--aim)); right: calc(22% - 10% * var(--aim)); filter: blur(1.5px) brightness(calc(1 + .8 * var(--aim))); }
+#fires .fire[data-fire="spear"][data-aim] { box-shadow: 0 0 calc(22px * var(--aim)) #ffe7a0; }
+#fires .fire > svg { position: relative; width: 58%; height: 62%; fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
+#fires .fire[data-state="dark"] { color: #5d5866; background: #1d1a26b0; box-shadow: none; }
+#fires .fire[data-state="dark"]::after { content: ''; position: absolute; inset: 9px; background: linear-gradient(118deg, transparent 46%, #120f18 47% 52%, transparent 53%), linear-gradient(64deg, transparent 58%, #120f18 59% 62%, transparent 63%); }
+#fires .fire[data-state="breaking"] { animation: fire-break 900ms ease-out both; }
+#fires .fire[data-state="lighting"] { animation: fire-light 900ms ease-out both; }
+@keyframes fire-break { 0% { color: #fff4d6; transform: scale(1.35); box-shadow: 0 0 26px #ffcf7a; } 18% { transform: scale(1.35) rotate(-8deg); } 30% { transform: scale(1.2) rotate(7deg); } 100% { color: #5d5866; background: #1d1a26b0; box-shadow: none; transform: none; } }
+@keyframes fire-light { 0% { color: #5d5866; transform: scale(.8); } 45% { color: #fff4d6; transform: scale(1.3); box-shadow: 0 0 26px #ffcf7a; } 100% { transform: none; } }
+/* The Dawn: a sun in a ring that fills with every blow; grey when empty, gold as it fills, lit once and glowing when full. */
+#fires .fire[data-fire="dawn"] { width: 70px; height: 70px; }
+#fires .fire[data-fire="dawn"] .ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 3.4; }
+#fires .fire[data-fire="dawn"] .ring circle:first-child { stroke: #ffffff22; }
+#fires .fire[data-fire="dawn"] .ring circle:last-child { stroke: #ffc65e; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 250ms; }
+#fires .fire[data-fire="dawn"] .sun { position: relative; width: 52%; height: 58%; fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linecap: round; }
+#fires:is([data-dawn="empty"], [data-dawn="filling"]) .fire[data-fire="dawn"] { color: #8c8794; background: #1d1a26b0; box-shadow: none; }
+#fires:is([data-dawn="empty"], [data-dawn="filling"]) .fire[data-fire="dawn"]::before { display: none; }
+#fires[data-dawn="full"] .fire[data-fire="dawn"] { color: #fff1cf; background: radial-gradient(circle, #f2b35b88, #2b2638b8 72%); animation: dawn 2400ms ease-in-out infinite; }
+#fires.lit .fire[data-fire="dawn"] { animation: dawn-lit 900ms ease-out, dawn 2400ms ease-in-out 900ms infinite; }
+#fires.refused .fire[data-fire="dawn"] { animation: dawn-refused 320ms ease-out; }
+@keyframes dawn-lit { 0% { transform: scale(1); } 35% { transform: scale(1.4); box-shadow: 0 0 40px #ffd98f; } 100% { transform: none; } }
+@keyframes dawn-refused { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+#fires .fire kbd { display: none; position: absolute; bottom: -19px; left: 50%; transform: translateX(-50%); padding: 0 6px; border-radius: 4px; font: 700 12px/16px var(--sans, sans-serif); color: #fff1cf; background: #2b2638d9; }
+[data-device="keys"] #fires .fire kbd[data-for="keys"], [data-device="pad"] #fires .fire kbd[data-for="pad"] { display: block; }
+#fires:has(kbd) { padding-bottom: 0; }
+:is([data-device="keys"], [data-device="pad"]) #fires .life { margin-top: 16px; }
+/* The life bar under the fires: his strength in the fight. */
+#fires .life { width: 254px; height: 7px; border-radius: 4px; background: #1d1a26c0; box-shadow: 0 0 0 1px #ffffff1c; overflow: hidden; }
+#fires .life i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(var(--life, 1)); background: linear-gradient(90deg, #d8892e, #ffd98f); transition: transform 180ms; }
+/* Touch: top left under the bars; the Dawn has its thumb, so the row shows the other three and the life. */
+[data-device="touch"] #fires { top: calc(var(--top) + 6px); bottom: auto; }
+[data-device="touch"] #fires .fire { width: 43px; height: 43px; }
+[data-device="touch"] #fires .fire[data-fire="dawn"] { display: none; }
+[data-device="touch"] #fires .life { width: 150px; }
+/* The Dawn's thumb on touch is the sign itself, always there while he owns it: dim until full. */
+[data-device="touch"] #power.empty { color: #8c8794; border-color: #5d5866; background: #1d1a26b0; box-shadow: none; animation: none; }
+#power .ring { display: none; }
+[data-device="touch"] #power .ring { display: block; position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); transform: rotate(-90deg); fill: none; stroke-width: 3; pointer-events: none; }
+[data-device="touch"] #power .ring circle:first-child { stroke: #ffffff22; }
+[data-device="touch"] #power .ring circle:last-child { stroke: #ffc65e; stroke-dasharray: 1; stroke-dashoffset: var(--dawn-left, 1); transition: stroke-dashoffset 250ms; }
+/* A hit took Dawn charge: the arc it lost flashes red-violet for .3 s (fires.js ringLoss), on the fourth fire and the thumb. */
+.ring circle.loss { stroke: #e0479a; stroke-width: 4.6; opacity: 0; transition: none; }
+.ring circle.loss.flash { animation: ring-loss 300ms ease-out; }
+@keyframes ring-loss { 0% { opacity: 1; filter: drop-shadow(0 0 3px #ff5fb0); } 100% { opacity: 0; } }
+#power.refused { animation: dawn-refused 320ms ease-out; }
+[data-device="touch"] #power.empty.refused { animation: dawn-refused 320ms ease-out; }
+[data-device="touch"] #power.taken { color: #5d5866; border-color: #3b3644; background: #1d1a26b0; }
+[data-device="touch"] #power.taken::after { content: ''; position: absolute; inset: 14px; background: linear-gradient(118deg, transparent 46%, #120f18 47% 52%, transparent 53%), linear-gradient(64deg, transparent 58%, #120f18 59% 62%, transparent 63%); }
+[data-device="touch"] #power.prompt { animation: dawn-lit 900ms ease-out infinite alternate; }
+/* Four fires, four lives: at the King's entrance the row steps to the lower middle and back; at a loss, to the upper
+   middle, and the taken fire is torn down toward the King. */
+#fires { transition: left 420ms cubic-bezier(.3, .8, .3, 1), bottom 420ms cubic-bezier(.3, .8, .3, 1), top 420ms cubic-bezier(.3, .8, .3, 1), transform 420ms cubic-bezier(.3, .8, .3, 1), opacity 300ms; }
+#fires.show { left: 50%; bottom: 22vh; transform: translateX(-50%) scale(1.6); z-index: 4; opacity: 1 !important; }
+[data-device="touch"] #fires.show { top: auto; bottom: 34vh; transform: translateX(-50%) scale(1.45); }
+/* A loss comes in the fight: the row stands in the upper middle, above the King's head and below a caption at the top,
+   so the fight under it stays in sight. */
+#fires.show.loss { bottom: calc(100vh - var(--top) - 236px); transform: translateX(-50%) scale(1.35); }
+[data-device="touch"] #fires.show.loss { bottom: calc(100vh - var(--top) - 250px); transform: translateX(-50%) scale(1.3); }
+#fires.intro .fire { animation: fire-intro 560ms ease-out both; }
+#fires.intro .fire[data-fire="spear"] { animation-delay: 250ms; } #fires.intro .fire[data-fire="flame"] { animation-delay: 650ms; }
+#fires.intro .fire[data-fire="hammer"] { animation-delay: 1050ms; }
+/* A pause holds the row where it is, as it holds the player's time that ends it (fires.js). */
+[data-state="paused"] #fires .fire { animation-play-state: paused; }
+/* The Dawn's own breathing (when full) gives way to the entrance; on touch its slot comes into the row while it is shown. */
+#fires.intro .fire[data-fire="dawn"] { animation: fire-intro 560ms ease-out 1450ms both; }
+[data-device="touch"] #fires.show .fire[data-fire="dawn"] { display: grid; }
+@keyframes fire-intro { 0% { opacity: .25; transform: scale(.8); box-shadow: none; } 55% { opacity: 1; transform: scale(1.25); box-shadow: 0 0 30px #ffd98f; } 100% { transform: none; } }
+#fires.loss[data-torn="0"] .fire[data-fire="spear"], #fires.loss[data-torn="1"] .fire[data-fire="flame"], #fires.loss[data-torn="2"] .fire[data-fire="hammer"], #fires.loss[data-torn="3"] .fire[data-fire="dawn"] { animation: fire-torn 1100ms cubic-bezier(.4, 0, .6, 1) both; }
+@keyframes fire-torn { 0% { transform: none; } 30% { transform: translate(0, 26px) scale(1.25); color: #fff4d6; box-shadow: 0 0 30px #ffcf7a; } 60% { transform: translate(28px, 70px) scale(.9) rotate(18deg); } 100% { transform: translate(0, 0); color: #5d5866; background: #1d1a26b0; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { #fires, #fires.show { transition: none; } #fires.show, #fires.show.loss { left: var(--left); bottom: var(--bottom); transform: none; } [data-device="touch"] #fires.show, [data-device="touch"] #fires.show.loss { left: var(--left); top: calc(var(--top) + 6px); bottom: auto; transform: none; } #fires.intro .fire, #fires.loss .fire { animation: none !important; } }
+/* Play begins: the HUD comes back with a clear stroke. */
+body.fight-in #hud > :not(#pause) { animation: hud-in 700ms cubic-bezier(.2, .8, .2, 1) both; }
+/* Only light and opacity: the HUD's own transforms (the boss bar's centring, the row of fires) stay theirs. */
+@keyframes hud-in { 0% { opacity: 0; filter: brightness(2.2); } 45% { opacity: 1; filter: brightness(1.6); } 100% { filter: none; } }
+@media (prefers-reduced-motion: reduce) { body.fight-in #hud > :not(#pause) { animation: none; } }
+/* In play, past its first seconds, "Skip intro" steps aside: the pause menu keeps it. */
+body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 600ms, visibility 0s 600ms; }

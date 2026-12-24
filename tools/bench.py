@@ -21,9 +21,11 @@ DEVICES = HERE / 'tools' / 'devices.json'
 BASELINE = HERE / 'tools' / 'bench-baseline.json'
 PIN = '1.66.0'
 CHECK_WAIT = 600
-ROUTE_SECONDS = 480  # speed.js route v4 is a whole first launch: about 270 s on a steady card, more on a slow one.
+ROUTE_SECONDS = 650  # speed.js route v5 is a whole first launch: about 270 s on a steady card, more on a slow one.
 DEVICE_TIMEOUT = ROUTE_SECONDS + 180  # Load and card measurement before the route; slow on WebKit and slowed CPUs.
 NOTES = ('emulated size, not a phone', 'Playwright WebKit is not Safari', 'no iPhone was measured')
+# `--route horde` measures the vigil's crowd instead of the whole first launch.
+ROUTE = {'name': 'first'}
 PYTHON = re.compile(r'pythonw?(?:\d+(?:\.\d+)*)?', re.I)
 
 
@@ -180,7 +182,7 @@ def run_browser(playwright, url, device, flags, result):
         label = 'Chrome' if kind == 'chrome' else 'Playwright WebKit'
         info = dict(emulated=True, webkit=kind == 'webkit', browser=f'{label} {browser.version}')
         page.add_init_script(f'window.__speedDevice = {json.dumps(info)};')
-        page.goto(url + '?lab=bench', wait_until='commit')
+        page.goto(url + '?lab=bench' + ('' if ROUTE['name'] == 'first' else '&route=' + ROUTE['name']), wait_until='commit')
         page.wait_for_function("window.__speed?.state === 'ready'", timeout=60000)
         page.get_by_role('button', name='Measure speed', exact=True).click()
         page.wait_for_function("window.__speed?.state === 'done'", polling=500, timeout=DEVICE_TIMEOUT * 1000)
@@ -228,7 +230,7 @@ def mac_runs(devices):
     names = ','.join(d['name'] for d in devices)
     remote = (f'cd {run_dir} && tar -xzf - && '
               f'RUIN_BENCH_REMOTE=1 uv run --no-project --with playwright=={PIN} '
-              f'python tools/bench.py --device {shlex.quote(names)} --json -')
+              f'python tools/bench.py --device {shlex.quote(names)} --route {ROUTE["name"]} --json -')
     with tempfile.TemporaryFile() as stream:
         with tarfile.open(fileobj=stream, mode='w:gz') as archive:
             for item in ('dist', 'check.py', 'tools'):
@@ -261,6 +263,11 @@ def archive_file(info):
     return info
 
 
+def baseline_key(device):
+    """Each route keeps its own baselines: a horde run never replaces the first launch's."""
+    return device if ROUTE['name'] == 'first' else f"{device}@{ROUTE['name']}"
+
+
 def compare(result, previous):
     if not result.get('valid'):
         return False, ''
@@ -286,7 +293,7 @@ def keep(results, previous):
               'longest', 'screenHz', 'coldMs', 'picture', 'slow')
     date = datetime.now(timezone.utc).date().isoformat()
     for result in results:
-        previous[result['device']] = dict(date=date, head=head, **{name: result[name] for name in fields})
+        previous[baseline_key(result['device'])] = dict(date=date, head=head, **{name: result[name] for name in fields})
     temporary = BASELINE.with_suffix('.tmp')
     temporary.write_text(json.dumps(previous, indent=2) + '\n', encoding='utf-8')
     temporary.replace(BASELINE)
@@ -309,7 +316,10 @@ def main():
     parser.add_argument('--device', help='Comma-separated device names from tools/devices.json')
     parser.add_argument('--json', type=Path, metavar='FILE', help='Write JSON to FILE, or use - for stdout')
     parser.add_argument('--keep', action='store_true', help='Save the measured devices as a local baseline')
+    parser.add_argument('--route', choices=('first', 'horde'), default='first',
+                        help='first: the whole first launch; horde: the vigil crowd')
     args = parser.parse_args()
+    ROUTE['name'] = args.route
     remote = os.environ.get('RUIN_BENCH_REMOTE') == '1'
     devices = json.loads(DEVICES.read_text(encoding='utf-8'))
     by_name = {d['name']: d for d in devices}
@@ -334,7 +344,7 @@ def main():
         if not remote:
             previous = json.loads(BASELINE.read_text(encoding='utf-8')) if BASELINE.exists() else {}
             for result in results:
-                bad, result['baseline'] = compare(result, previous.get(result['device']))
+                bad, result['baseline'] = compare(result, previous.get(baseline_key(result['device'])))
                 failed |= bad
             if args.keep and all(result.get('valid') for result in results):
                 keep(results, previous)

@@ -1,7 +1,7 @@
 // The way out. Only the events and fields named here leave the device, each checked; everything else is dropped.
 import { BANDS, bandName } from './frames.js';
 
-const LEVELS = ['temple', 'meadow'];
+const LEVELS = ['vigil', 'meadow'];
 const oneOf = (...values) => value => values.includes(value);
 const word = value => typeof value === 'string' && /^[\w.-]{1,24}$/.test(value);
 const name = value => typeof value === 'string' && /^[\w .+()-]{1,40}$/.test(value);          // a model's name
@@ -14,6 +14,7 @@ export const EVENTS = {
   place_played: {
     level: oneOf(...LEVELS), step: word, end: oneOf('next', 'over', 'hidden'), falls: count, seconds: count,
     hits: count, rolls: count, run_s: count, hints: count, foe_left: number(100), foe_beaten: flag,
+    powers_taken: number(4), fight_end: oneOf('won', 'lost', 'late'),
     fps: number(500), drawn: count, missed: count, missed_share: share, frame_p50: ms, frame_p95: ms, longest_ms: ms,
     ...Object.fromEntries(BANDS.map((_, i) => [bandName(i), count])),
     cpu_avg: ms, cpu_p95: ms, card_p50: ms, card_p95: ms, browser_p50: ms, browser_p95: ms,

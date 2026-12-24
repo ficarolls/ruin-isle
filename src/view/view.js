@@ -1,6 +1,7 @@
 // Puts the picture together: reads the state of the sim, never changes it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon } from './light.js';
 import { makeMood } from './mood.js';
 import { STAGES } from './stages/index.js';
@@ -11,7 +12,9 @@ import { makePost } from './post.js';
 import { createPace } from './pace.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
 
-const COMMON = ['hero', 'kit'];
+// Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
+const COMMON = ['kit'];
+const heroFile = name => STAGES[name].hero ?? 'hero';
 
 function textures(material, add) {
   for (const value of Object.values(material)) if (value?.isTexture) add(value);
@@ -53,6 +56,19 @@ function dispose(roots, uploaded) {
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
+/** A Keeper's blow kicks the eye as hard as it stops the world: by its hit-stop, from the arsenal record. */
+function kicker(rig) {
+  // One kick for one blow, however many foes it meets: the weight is the blow's, not the crowd's.
+  let kicked = null;
+  return (run, e, share) => {
+    const move = run.hero.move;
+    if (!move || move.name !== e.move || kicked === run.hero.from) return;
+    kicked = run.hero.from;
+    const power = Math.min(1, move.freeze / 10);
+    rig.kick((.2 + power * 1.1) * share);
+    rig.shake(power * power * 1.2 * share);
+  };
+}
 const SHADOW_SHAKE = { rake: .3, back: .3, crush: .8, leap: 1.1, rush: .5, sweep: .45, breath: .6, pillars: .45, last: 1.2 };
 // A message, not a timer: timers of a page in the background run once a second.
 const channel = new MessageChannel(), waiting = [];
@@ -78,6 +94,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const loader = new GLTFLoader(), cache = new Map(), mood = makeMood();
+  // shadow.glb is Meshopt-packed (EXT_meshopt_compression) to keep the vigil's models in budget.
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const scene = new THREE.Scene(), post = makePost(renderer), effects = makeEffects();
   const sun = new THREE.DirectionalLight(0xffffff, 1);
   sun.castShadow = true;
@@ -88,6 +106,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   scene.add(sun, sun.target, effects.group);
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
   let stage, hero, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
+  let later = null, stageDepth = null;
+  const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
   let memory = { shadows: 0, textures: 0, buffers: 0 };
   const readSize = () => {
@@ -154,7 +174,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   }
 
   async function fetchStage(name, progress) {
-    const names = [...COMMON, ...STAGES[name].files], files = names.map(asset);
+    const names = [heroFile(name), ...COMMON, ...STAGES[name].files], files = names.map(asset);
     let last = 0;
     const report = () => {
       const totals = files.every(f => f.total > 0);
@@ -178,6 +198,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   function drop(name) {
     if (!stage || stage.name !== name) return;
+    foes.dispose?.();
     scene.remove(stage.group, foes.group, hero.group, hero.world);
     effects.place(null);
     effects.reset();
@@ -195,10 +216,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     renderer.renderLists.dispose();
     if (show) rig.place(null);
     stage = hero = foes = roots = uploaded = null;
+    later = stageDepth = null;
     lastRun = null;
     costs = [];
     memory = { shadows: 0, textures: 0, buffers: 0 };
     show = false;
+    lateMapsStarted = false;
   }
 
   function clearBodies() { foes.reset(); effects.reset(); hero.reset(); }
@@ -229,8 +252,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
-      nextHero = await makeHero(files.hero, parts.h_blade, nextStage.ground, breathe);
-      nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue }, breathe);
+      nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects);
+      nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue,
+        stage: nextStage, effects, hammer: nextHero.hammer }, breathe);
     } catch (error) {
       const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
@@ -263,7 +287,40 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       depth.dispose();
       throw error;
     }
+    stageDepth = depth;
+    // Until the later files come, the stage keeps its still guardian; they are asked for after the first picture.
+    if (STAGES[name].later?.length) stage.guardianBody?.(false);
     report(1);
+  }
+
+  /** The stage's later files (the moving guardian) load behind the first picture and join its bodies when they come. */
+  function fetchLater(tries = 0) {
+    const files = STAGES[stage?.name]?.later ?? [];
+    if (!files.length || later) return later;
+    const owner = stage, ownFoes = foes;
+    later = Promise.all(files.map(async name => {
+      const data = await asset(name).ready;
+      if (stage !== owner) return;
+      const file = await loader.parseAsync(data, './');
+      const made = stage === owner ? await ownFoes.attach?.(name, file, yieldTask) ?? [] : [];
+      if (stage !== owner || !made.length) { dispose([file.scene]); return; }
+      roots.push(file.scene);
+      for (const f of made) f.group.traverse(o => { if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth; });
+      await renderer.compileAsync(foes.group, eye, scene);
+      if (stage !== owner) return;
+      owner.guardianBody?.(true);
+      // The first picture may already have asked for the maps, before these bodies were here.
+      if (lateMapsStarted) ownFoes.upgradeMaps().then(() => { if (foes === ownFoes) accountMemory(); });
+    })).catch(error => {
+      if (stage !== owner) return;
+      later = null;
+      console.error(error);
+      // Ask again a little later; a run that waits for the body (view.ready) asks at once.
+      if (tries < 4) setTimeout(() => { if (stage === owner && !later) fetchLater(tries + 1); }, 2000 * 2 ** tries);
+      throw error;
+    });
+    later.catch(() => {});
+    return later;
   }
 
   const at = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), center = new THREE.Vector3();
@@ -289,8 +346,16 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
-    hero.update(run, at.x, at.y, at.z, dt, real, mix);
-    foes.update(run, mix, dt, real, camera);
+    hero.dress(stage.shore?.look ?? null);               // a scene's look of the hero (the shore), never the rules'
+    // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
+    const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
+    if (finishing) foes.update(run, mix, dt, real, camera);
+    hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
+    if (!finishing) foes.update(run, mix, dt, real, camera);
+    hero.covered?.(!!(stage.camera?.coverActive?.(run) && stage.camera.cover(run, camera.position) ||
+      [...foes.live.values()].some(f => f.type === 'colossus' && f.uniforms.uHiddenPiece.value >= 0)));
+    const last = run.level === 'vigil' && run.enemies.find(e => e.type === 'shadow' && e.move === 'last' && e.state === 'tell');
+    post.grade.uDoom.value = last ? Math.min(1, (last.stateTick + mix) / 22) : 0;
     const side = Math.sqrt(scale);
     frame.width = Math.max(1, Math.floor(tier.w * side));
     frame.tall = Math.max(1, Math.floor(tier.h * side));
@@ -464,7 +529,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         }
         report(.99);
         return worst;
-      }, top);
+      }, top, fits);
       readSize();
       const now = rows();
       if (now[chosen.index].w !== chosen.w || now[chosen.index].h !== chosen.h) {
@@ -486,21 +551,55 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
   }
 
+  // On a retina computer screen (a fine pointer: not a phone, not a tablet) the pictures hold 1.5 pixels to the CSS
+  // pixel while the ladder gives up detail; once detail is at its least, the pixels go too, so a slow card keeps its rhythm.
+  const fine = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+  const floorScale = () => phone || !fine || devicePixelRatio < 1.5 || !tier || pace.detail <= .4 ? 0 : Math.min(1, 2.25 * width * tall / (tier.w * tier.h));
+  // ?stats: one line in a corner (tier, pixels drawn of the screen's, ladder step, draws, triangles), for the author to read out.
+  const statsLine = typeof location !== 'undefined' && new URLSearchParams(location.search).has('stats') ? (() => {
+    const line = document.createElement('div');
+    line.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99;font:12px/1.3 monospace;color:#fff;background:#0009;padding:3px 6px;pointer-events:none';
+    document.body.append(line);
+    return line;
+  })() : null;
+  let statsAt = 0;
+  let lateMapsStarted = false;
   function present(run, mix, dt, real, calm, live = false) {
-    const camera = rig.camera, scale = pace.scale;
+    const camera = rig.camera, scale = Math.max(pace.scale, floorScale());
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
+    // Drawn under the screen's own size the picture gets a light sharpening in the grade.
+    post.grade.uSharp.value = fine && !phone && frame.width < width * devicePixelRatio * .95 ? .32 : 0;
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
+    if (show && !lateMapsStarted) {
+      lateMapsStarted = true;
+      fetchLater();
+      const currentFoes = foes;
+      requestAnimationFrame(async () => {
+        if (foes !== currentFoes) return;
+        await currentFoes.upgradeMaps();
+        if (foes === currentFoes) accountMemory();
+      });
+    }
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
     pixels = Math.sqrt(frame.width * frame.tall / (width * tall));
+    const now = performance.now();
+    if (statsLine && now - statsAt > 500) {
+      statsAt = now;
+      statsLine.textContent = `tier ${tier.index} · ${frame.width}x${frame.tall} of ${Math.round(width * devicePixelRatio)}x${Math.round(tall * devicePixelRatio)} (${pixels.toFixed(2)}x) · step ${pace.step} · detail ${pace.detail} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tri${pace.slow ? ' · slow' : ''}`;
+    }
   }
 
   const view = {
     renderer, scene, resize,
     get stage() { return stage; },
     fetch(name) { return fetchStage(name).then(() => undefined); },
+    /** Resolves when the run can be drawn: a run that starts at the guardian waits for his body. */
+    ready(run) {
+      return STAGES[stage?.name]?.waitsFor?.(run) ? fetchLater() ?? Promise.resolve() : Promise.resolve();
+    },
     load(name, progress = () => {}) {
       const next = pending.then(() => load(name, progress));
       pending = next.catch(() => {});
@@ -515,6 +614,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       if (stage?.name !== name) throw new Error(`Stage ${name} is not loaded`);
       view.setMood(stage.mood);
       rig.place(stage.camera, stage.ground);
+      rig.body?.(hero.height);                            // the eye follows a man of the model's own height
+      effects.body(hero.height);
       effects.place(stage);
       show = true;
       resize();
@@ -673,20 +774,30 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       stage.event(e, run, calmly);
       const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - run.hero.x, e.z - run.hero.z) / 16);
       switch (e.type) {
-        case 'hit': rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); break;
-        case 'hurt': hero.hurt(); rig.shake(.6); break;
+        case 'hit':
+          if (e.bite) hero.bite?.(e.bite);
+          if (e.move) kick(run, e, .5);
+          else { rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); }
+          break;
+        // A blow on the ground (whirl, hammer, fall, Dawn) kicks the eye when it lands, hit or not; a cut when it hits.
+        case 'swing': if (e.move && e.shape === 'circle') kick(run, e, 1); break;
+        // The spear leaves the Keeper's hand; a new one kindles in it.
+        case 'throw': hero.thrown?.(); break;
+        case 'hurt': hero.hurt(e.harm); rig.shake(e.harm === 'heavy' ? .9 : e.harm === 'light' ? .35 : .6); break;
         case 'ward': if (e.ended) hero.hurt(); break;
         case 'strike':
           if (e.enemyType === 'warden') rig.shake(e.move === 'stones' ? .4 : .75 * near);
           else if (e.enemyType === 'shadow') rig.shake(SHADOW_SHAKE[e.move] * near);
+          else if (e.enemyType === 'colossus') rig.shake((e.move === 'sweep' ? .65 : 1) * near);
           break;
+        case 'stride': if (e.enemyType === 'colossus') rig.shake(.2 * near); break;
+        case 'felled': rig.shake(.8); break;
         case 'roar': rig.shake(1.1); break;
         case 'kneel': rig.shake(.7); break;
         case 'slain': rig.shake(1.4); break;
         case 'stone': rig.shake(.4 * near); break;
         case 'crash': rig.shake(.5 * near); break;
-        case 'bolt': rig.shake(.9); break;
-        // While the stairs break behind the hero, the ground trembles.
+        // While the bridge falls behind the hero, the ground trembles.
         case 'crumble': rig.shake(.12 * near); break;
       }
     },

@@ -1,0 +1,1098 @@
+// Rigid stone pieces on the guardian's own rig. The rules own travel, strikes and phase changes.
+import * as THREE from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { smoothstep } from '../geometry.js';
+import { insideSquare } from '../colossus.js';
+import { GAIT } from '../levels/vigil/gait.js';
+import { GUARDIAN } from '../levels/vigil/land.js';
+import { stone, NOISE, shared } from './light.js';
+import { braceKneePoint, finishPose, setBrow, spearCatchPoint } from './stages/vigil/scene.js';
+
+const GOLD = [2.6, 1.5, .45], VIOLET = [.55, .22, 1.9];
+const vec = (...xyz) => new THREE.Vector3(...xyz);
+const sides = ['Left', 'Right'];
+const progress = (a, b, t) => smoothstep(a, b, t);
+const turn = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+// Each shoulder plate is two rigid parts: the inner on the shoulder, the outer (25 left, 26 right) on the upper arm.
+const MANTLE = new Set([5, 25]), LEFT_ARM = new Set([7, 8, 9]), PIECES = 27;
+export const WAKE_SWAP = 134, WAKE_BURST = 168;
+const WAKE_HAND = 148;
+const MAP_FADE = .6;
+const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
+const pieceDither = 'if (uHiddenPieces[int(clamp(floor(vStone.a * 32. + .5), 0., 26.))] > .5 && hash1(floor(gl_FragCoord.xy)) > .25) discard;';
+
+export const guardianLight = {
+  head: 'uniform vec4 uGuardian, uBrow, uStrikeAt; uniform float uGold, uHiddenPieces[27], uStruckPiece;\n',
+  albedo: /* glsl */`
+${pieceDither}
+diffuseColor.rgb *= mix(.65, 1., smoothstep(.35, 1., vStone.r));
+glow = vec3(.48, .15, 1.35) * vStone.b * uGuardian.x;
+glow += vec3(1.9, .82, .08) * vStone.b * uGold;
+if (abs(floor(vStone.a * 32. + .5) - uStruckPiece) < .5) {
+  float lit = (1. - smoothstep(.18, 1.8, distance(vAt, uStrikeAt.xyz))) * uStrikeAt.w;
+  glow += vec3(1.9, 1.05, .27) * lit;
+}
+diffuseColor.rgb *= mix(1., .58, smoothstep(1., 2., uGuardian.w));
+`,
+  maps: /* glsl */`
+#ifdef USE_NORMALMAP
+n = normalize(mix(normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz), n, .45));
+ao *= mix(1., .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r, uMapWeight);
+#endif
+`
+};
+
+export function makeColossus(source, guardian = GUARDIAN, effects) {
+  const group = new THREE.Group(), model = clone(source.scene.getObjectByName('guardian_rig'));
+  group.add(model);
+  const bones = {};
+  model.traverse(o => { if (o.isBone) bones[o.name.replace(/^mixamorig[:]?/, '')] = o; });
+  const joints = Object.values(bones);
+  const save = () => joints.map(b => [b.position.clone(), b.quaternion.clone()]);
+  const pose = (a, b = a, k = 0) => joints.forEach((joint, i) => {
+    joint.position.lerpVectors(a[i][0], b[i][0], k);
+    joint.quaternion.copy(a[i][1]).slerp(b[i][1], k);
+  });
+  const mixer = new THREE.AnimationMixer(model);
+  function clip(name) {
+    mixer.stopAllAction();
+    mixer.clipAction(source.animations.find(c => c.name === name)).play();
+    mixer.update(0);
+    return save();
+  }
+  const kneel = clip('Kneel'), stand = clip('Stand');
+  mixer.stopAllAction();
+  pose(kneel);
+  group.updateMatrixWorld(true);
+  pose(stand);
+  group.updateMatrixWorld(true);
+  const body = model.getObjectByName('guardian_body');
+  const mapUniforms = { uOcclusion: { value: null }, uMapWeight: { value: 0 } };
+  const uniforms = {
+    uBrow: { value: new THREE.Vector4() }, uGuardian: { value: new THREE.Vector4() },
+    uGold: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(PIECES) },
+    uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, ...mapUniforms
+  };
+  const materialCode = { head: guardianLight.head + mapHead,
+    albedo: guardianLight.albedo + guardianLight.maps, uniforms };
+  const skin = guardian.skin?.(uniforms, materialCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian', ...materialCode });
+  body.material = skin;
+  body.castShadow = true; body.receiveShadow = false; body.frustumCulled = false;
+  body.geometry = body.geometry.clone();
+  const geometry = body.geometry, piece = geometry.getAttribute('_piece'), original = geometry.index.array.slice();
+  // The rigid pieces do not deform. Cache the bounds in their joint's space once.
+  const bounds = new Map(), vertex = vec(), weights = geometry.attributes.skinIndex;
+  for (let i = 0; i < piece.count; i++) {
+    const id = piece.getX(i), bone = body.skeleton.bones[weights.getX(i)];
+    if (!bounds.has(id)) bounds.set(id, { bone, box: new THREE.Box3() });
+    vertex.fromBufferAttribute(geometry.attributes.position, i);
+    body.localToWorld(body.applyBoneTransform(i, vertex));
+    bounds.get(id).box.expandByPoint(bone.worldToLocal(vertex));
+  }
+  const sight = new THREE.Ray(), hit = vec(), eye = vec(), keeper = vec();
+  // The back mantle hangs from the shoulders on a spring of its own: a bone the view adds under the chest, so the
+  // slab answers the body's sway and each step's jolt a few frames late. Still one rigid piece on one bone.
+  const MANTLE_BACK = 4, capeBone = new THREE.Bone(), capeQ = new THREE.Quaternion();
+  let capeReady = false, capeSwing = 0, capeHips = null;
+  {
+    const chest = bones.Spine2, box = bounds.get(MANTLE_BACK)?.box;
+    if (box && chest) {
+      const pivot = box.getCenter(vec());
+      pivot.y = box.max.y;
+      capeBone.name = 'mantle_back_spring';
+      capeBone.position.copy(pivot);
+      chest.add(capeBone);
+      const skeleton = body.skeleton, at = skeleton.bones.indexOf(chest);
+      const inverse = new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z).multiply(skeleton.boneInverses[at]);
+      body.bind(new THREE.Skeleton([...skeleton.bones, capeBone], [...skeleton.boneInverses, inverse]), body.bindMatrix);
+      const index = skeleton.bones.length;
+      for (let i = 0; i < piece.count; i++) if (piece.getX(i) === MANTLE_BACK) weights.setX(i, index);
+      weights.needsUpdate = true;
+    }
+  }
+  function swingCape(dt) {
+    if (!capeBone.parent) return;
+    const chest = capeBone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const hipsY = bones.Hips.getWorldPosition(vec()).y;
+    if (!capeReady) { capeQ.copy(chest); capeHips = hipsY; capeSwing = 0; capeReady = true; }
+    if (dt > 0) {
+      // A drop of the pelvis lifts the slab's hem a little, late; then it follows the chest with a seventh of a second's lag.
+      const fall = (hipsY - capeHips) / dt;
+      capeHips = hipsY;
+      capeSwing += (THREE.MathUtils.clamp(-fall * .05, -.25, .25) - capeSwing) * (1 - Math.exp(-dt / .1));
+      capeQ.slerp(chest, 1 - Math.exp(-dt / .12));
+      // Never more than a quarter turn behind: pulled along the way to the chest, not snapped onto it.
+      const behind = capeQ.angleTo(chest);
+      if (behind > .45) capeQ.slerp(chest, 1 - .45 / behind);
+    }
+    const local = chest.clone().invert().multiply(capeQ);
+    capeBone.quaternion.copy(local).multiply(new THREE.Quaternion().setFromAxisAngle(vec(1, 0, 0), capeSwing));
+    capeBone.updateMatrixWorld(true);
+  }
+  function hideBetween(camera, run, state) {
+    uniforms.uHiddenPiece.value = -1;
+    const hidden = uniforms.uHiddenPieces.value;
+    hidden.fill(0);
+    if (!camera || ['wake', 'caught', 'finish'].includes(state)) return;
+    const target = keeper, from = camera.position;
+    let shortest = Infinity;
+    function consider(id, node, box) {
+      node.worldToLocal(eye.copy(from));
+      node.worldToLocal(hit.copy(target));
+      sight.set(eye, hit.sub(eye).normalize());
+      if (!sight.intersectBox(box, hit)) return;
+      const distance = node.localToWorld(hit).distanceTo(from);
+      if (distance < from.distanceTo(target)) {
+        hidden[id] = 1;
+        if (distance < shortest) { shortest = distance; uniforms.uHiddenPiece.value = id; }
+      }
+    }
+    for (const y of [.55, 1.15, 1.8]) {
+      target.set(run.hero.x, run.hero.y + y, run.hero.z);
+      if (from.distanceTo(group.position) <= 24) for (const [id, { bone, box }] of bounds) {
+        if (mask & 1 && MANTLE.has(id) || mask & 2 && LEFT_ARM.has(id)) continue;
+        consider(id, bone, box);
+      }
+      for (const mesh of [fallenMantle, fallenArm]) if (mesh.visible) {
+        for (const [id, box] of mesh.userData.pieceBounds) consider(id, mesh, box);
+      }
+    }
+  }
+  let pendingHit = null, struckBone = null;
+  const contact = vec(), nearest = vec(), strikeLocal = vec();
+  function lightHit() {
+    if (!pendingHit) return;
+    let distance = Infinity, struck = -1;
+    for (const [id, { bone, box }] of bounds) {
+      if (mask & 1 && MANTLE.has(id) || mask & 2 && LEFT_ARM.has(id)) continue;
+      bone.worldToLocal(hit.copy(pendingHit));
+      box.clampPoint(hit, hit);
+      bone.localToWorld(hit);
+      const d = hit.distanceToSquared(pendingHit);
+      if (d < distance) { distance = d; struck = id; nearest.copy(hit); }
+    }
+    uniforms.uStruckPiece.value = struck;
+    uniforms.uStrikeAt.value.set(nearest.x, nearest.y, nearest.z, 1);
+    if (struck >= 0) {
+      struckBone = bounds.get(struck).bone;
+      struckBone.worldToLocal(strikeLocal.copy(nearest));
+      chips(nearest, 5);
+      effects?.sparks(nearest.x, nearest.y, nearest.z, 9, GOLD, 5.5);
+    }
+    pendingHit = null;
+  }
+  let mask = -1;
+  function showPieces(story) {
+    const want = Number(story.shed) | Number(story.armLost) << 1;
+    if (want === mask) return;
+    mask = want;
+    let count = 0;
+    const target = new original.constructor(original.length);
+    for (let i = 0; i < original.length; i += 3) {
+      const id = piece.getX(original[i]);
+      if (want & 1 && MANTLE.has(id) || want & 2 && LEFT_ARM.has(id)) continue;
+      target[count++] = original[i]; target[count++] = original[i + 1]; target[count++] = original[i + 2];
+    }
+    // Both the main pass and the shadow use the compacted index.
+    geometry.setIndex(new THREE.BufferAttribute(target.slice(0, count), 1));
+    geometry.setDrawRange(0, count);
+  }
+
+  // Work in metres. An aim is first expressed in the body's frame, then carried into the bone's parent.
+  const worldDirection = direction => direction.applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion()));
+  const at = vec(), brow = vec();
+  function aimWorld(name, direction) {
+    const b = bones[name];
+    const target = direction.clone().normalize().applyQuaternion(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    const from = vec(0, 1, 0).applyQuaternion(b.quaternion);
+    b.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(from, target));
+    b.updateWorldMatrix(true, false);
+  }
+  const aim = (name, x, y, z) => aimWorld(name, worldDirection(vec(x, y, z)));
+  function turnInBody(name, axis, angle) {
+    const bone = bones[name];
+    const local = worldDirection(axis).applyQuaternion(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(local, angle));
+    bone.updateWorldMatrix(true, true);
+  }
+  function bend(upper, lower, end, goal, toward) {
+    const start = bones[upper].getWorldPosition(vec()), along = goal.clone().sub(start);
+    const scale = model.getWorldScale(vec()).y;
+    const a = bones[lower].position.length() * scale, b = bones[end].position.length() * scale;
+    const d = THREE.MathUtils.clamp(along.length(), Math.abs(a - b) + .005, a + b - .005);
+    along.normalize();
+    const knee = (a * a - b * b + d * d) / (2 * d);
+    const out = toward.clone().addScaledVector(along, -toward.dot(along)).normalize();
+    const mid = start.clone().addScaledVector(along, knee).addScaledVector(out, Math.sqrt(Math.max(0, a * a - knee * knee)));
+    const target = start.clone().addScaledVector(along, d);
+    aimWorld(upper, mid.sub(start));
+    aimWorld(lower, target.sub(bones[lower].getWorldPosition(vec())));
+  }
+  const arm = (side, a, b) => { aim(side + 'Arm', ...a); aim(side + 'ForeArm', ...b); };
+  function hand(side, x, y, z) {
+    bend(side + 'Arm', side + 'ForeArm', side + 'Hand', group.localToWorld(vec(x, y, z)),
+      worldDirection(vec(side === 'Left' ? 1 : -1, .1, -.3)));
+  }
+  function hips(drop, lean = 0, twist = 0, roll = 0) {
+    bones.Hips.position.y -= drop / model.scale.y;
+    bones.Hips.quaternion.premultiply(turn(lean, twist, roll));
+    bones.Hips.updateWorldMatrix(true, true);
+  }
+  const footRest = sides.map(s => group.worldToLocal(bones[s + 'Foot'].getWorldPosition(vec())));
+  const footRotation = sides.map(s => bones[s + 'Foot'].getWorldQuaternion(new THREE.Quaternion()));
+  const planted = sides.map(() => vec());
+  const stepFrom = vec(), stepTo = vec(), footYaws = [0, 0];
+  let stepping = 0, strideAt = -Infinity, fromYaw = 0, toYaw = 0, footReady = false, footSerial = -1;
+  let previous = null, wakeBits = 0, finishBits = 0, catchBits = false, trailAt = -1;
+  const entry = save(), ribbonPose = {};
+  function footTarget(i, ahead = 0) {
+    const p = footRest[i].clone();
+    p.z += ahead;
+    return group.localToWorld(p);
+  }
+  function startStep(e, run, foot, turning = false) {
+    stepping = foot;
+    strideAt = run.tick;
+    stepFrom.copy(planted[stepping]);
+    const speed = run.story.guardian.shed ? run.tuning.colossus.rageSpeed : run.tuning.colossus.speed;
+    stepTo.copy(footTarget(stepping, turning ? .35 : speed * .9 + .85));
+    fromYaw = footYaws[stepping];
+    toYaw = group.rotation.y;
+  }
+  const pathFeet = sides.map(() => vec()), pathYaws = [0, 0], stampFrom = vec();
+  let stampReady = false;
+  let lastPath = null;
+  // Longer moves reserve their destinations before they start. Plant each running or
+  // lunging foot against that path, with both feet free only in the charge's leap.
+  function travelFeet(e, run, t) {
+    const caught = e.state === 'caught', scene = run.story.guardian.caught;
+    const retreat = caught && t >= 108 && scene?.back;
+    const path = retreat ? { from: scene.to, to: scene.back } : caught ? scene : e;
+    if (!path?.from || !path.to) return false;
+    const span = retreat ? 33 : caught ? 55 : run.tuning.colossus[e.move].travel;
+    const age = THREE.MathUtils.clamp((t - (retreat ? 108 : caught ? 0 : e.stateTicks - span)) / span, 0, 1);
+    const charge = !caught && e.move === 'charge', steps = charge ? 3 : 2, running = charge ? .67 : 1;
+    const f = Math.min(steps, age / running * steps), active = Math.min(steps - 1, Math.floor(f));
+    if (path.from !== lastPath) {
+      lastPath = path.from;
+      for (let i = 0; i < 2; i++) { pathFeet[i].copy(planted[i]); pathYaws[i] = footYaws[i]; }
+    }
+    const yaw = retreat ? group.rotation.y : Math.atan2(path.to.x - path.from.x, path.to.z - path.from.z);
+    const orientation = new THREE.Quaternion().setFromAxisAngle(vec(0, 1, 0), yaw);
+    function anchor(i, step) {
+      if (step < 0) return pathFeet[i].clone();
+      const k = progress(0, 1, Math.min(1, (step + 1.45) / steps * running));
+      const p = footRest[i].clone().applyQuaternion(orientation);
+      p.x += THREE.MathUtils.lerp(path.from.x, path.to.x, k);
+      p.z += THREE.MathUtils.lerp(path.from.z, path.to.z, k);
+      p.y += group.position.y;
+      return p;
+    }
+    for (let i = 0; i < 2; i++) {
+      let last = active - 1;
+      if (last % 2 !== i) last--;
+      const before = anchor(i, last);
+      planted[i].copy(before);
+      footYaws[i] = last < 0 ? pathYaws[i] : yaw;
+      if (active % 2 === i) {
+        const k = progress(0, 1, f - active);
+        planted[i].lerp(anchor(i, active), k);
+        planted[i].y += Math.sin(Math.PI * k) * .65;
+      }
+      if (charge && age > running) {
+        const air = footTarget(i, i === 0 ? .4 : -.4);
+        air.y += model.position.y;
+        planted[i].lerp(air, progress(running, .82, age));
+        footYaws[i] = group.rotation.y;
+      }
+    }
+    strideAt = -Infinity;
+    return true;
+  }
+  function feet(e, run, t, attack) {
+    const serial = e.foot ?? 0;
+    const walking = e.state === 'move' && (Math.hypot(e.x - (e.px ?? e.x), e.z - (e.pz ?? e.z)) > .001 || e.turning);
+    if (!footReady) {
+      for (let i = 0; i < 2; i++) { planted[i].copy(footTarget(i)); footYaws[i] = group.rotation.y; }
+      footSerial = serial; footReady = true;
+      if (walking) startStep(e, run, serial % 2, e.turning);
+    }
+    if (serial !== footSerial || walking && run.tick - strideAt >= 54) {
+      // A new stride sets one foot in world space. Only the other moves until the next stride.
+      const next = serial !== footSerial ? serial % 2 : 1 - stepping;
+      footSerial = serial;
+      if (Number.isFinite(strideAt)) { planted[stepping].copy(stepTo); footYaws[stepping] = toYaw; }
+      startStep(e, run, next, e.turning);
+    }
+    const age = THREE.MathUtils.clamp((run.tick - strideAt) / 54, 0, 1);
+    if (Number.isFinite(strideAt)) {
+      planted[stepping].lerpVectors(stepFrom, stepTo, progress(0, .92, age));
+      planted[stepping].y = group.position.y + footRest[stepping].y + Math.sin(Math.PI * age) * .42;
+      const angle = Math.atan2(Math.sin(toYaw - fromYaw), Math.cos(toYaw - fromYaw));
+      footYaws[stepping] = fromYaw + angle * progress(0, .92, age);
+    }
+    if (attack && travelFeet(e, run, t)) { applyFeet(); return; }
+    if (e.move === 'stamp' && e.state === 'tell') {
+      const duration = run.tuning.colossus.stamp.times[0] * (run.story.guardian.shed ? .85 : 1);
+      const k = Math.min(1, t / duration);
+      // The stamping foot rises from where it stood, not from a rest pose.
+      if (!stampReady) { stampFrom.copy(planted[0]); stampReady = true; }
+      planted[0].copy(stampFrom).lerp(footTarget(0, 1.0), progress(0, .3, k));
+      planted[0].y = stampFrom.y + 2.1 * progress(0, .35, k) * (1 - progress(.78, 1, k));
+    }
+    else stampReady = false;
+    applyFeet();
+  }
+  function applyFeet() {
+    // Give the support knee room to bend while the hip goes forward, keeping the foot at its world target.
+    let drop = 0;
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i], hip = bones[s + 'UpLeg'].getWorldPosition(vec());
+      const horizontal = Math.hypot(hip.x - planted[i].x, hip.z - planted[i].z);
+      const length = (bones[s + 'Leg'].position.length() + bones[s + 'Foot'].position.length()) * model.scale.y - .025;
+      const height = Math.sqrt(Math.max(.15, length * length - horizontal * horizontal));
+      drop = Math.max(drop, hip.y - planted[i].y - height);
+    }
+    bones.Hips.position.y -= drop / model.scale.y;
+    bones.Hips.updateWorldMatrix(true, true);
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i];
+      bend(s + 'UpLeg', s + 'Leg', s + 'Foot', planted[i], worldDirection(vec(0, 0, 1)));
+      const b = bones[s + 'Foot'];
+      const yaw = new THREE.Quaternion().setFromAxisAngle(vec(0, 1, 0), footYaws[i]);
+      b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(yaw.multiply(footRotation[i])));
+    }
+  }
+
+  // The guardian's travel clips. The rules move him by the same table (src/gait.js), so the view plays the clip in
+  // place: the rig steps back by the distance the clip carries the pelvis, and each planted foot holds its world point.
+  const clips = new Map(source.animations.map(c => [c.name, c]));
+  const stance = clips.has('IdleBreath') ? 'IdleBreath' : null;
+  const locks = sides.map(() => ({ on: false, at: vec(), q: new THREE.Quaternion(), from: vec(), fromQ: new THREE.Quaternion(), out: 1 }));
+  const UP = vec(0, 1, 0), BLEND = .2, RELEASE = .12;
+  const blendFrom = save(), finalPose = save(), lastModel = { z: 0, yaw: 0 };
+  let blendKey = null, blendAge = BLEND, feetGap = 0;
+  const sampleList = (list, t) => {
+    const i = Math.min(list.length - 2, Math.max(0, Math.floor(t))), k = Math.min(1, Math.max(0, t - i));
+    return list[i] + (list[i + 1] - list[i]) * k;
+  };
+  function play(name, time) {
+    const c = clips.get(name);
+    mixer.stopAllAction();
+    const action = mixer.clipAction(c).play();
+    action.time = Math.min(c.duration, Math.max(0, time));
+    mixer.update(0);
+  }
+  /** The stance or the travel clip at this picture's moment. Returns the clip's table and tick, or null. */
+  function gaitPose(e, run, mix) {
+    const g = e.gait, table = g?.clip ? GAIT[g.clip] : null;
+    pose(stand);
+    if (!table) {
+      if (stance) play(stance, ((run.tick + mix) / 60) % clips.get(stance).duration);
+      return null;
+    }
+    // The clip's moment between the last two ticks; a loop that wrapped counts on from its end.
+    let ticks = g.t * mix;
+    if (g.pclip === g.clip) {
+      const from = g.t < g.pt ? g.pt - table.ticks : g.pt;
+      ticks = from + (g.t - from) * mix;
+      if (ticks < 0) ticks += table.ticks;
+    }
+    // Now and then a loop of the walk looks down at the ground ahead: the same steps, so the same table.
+    const name = g.clip === 'WalkLoop' && g.loops % 3 === 2 && clips.has('WalkLook') ? 'WalkLook' : g.clip;
+    play(clips.has(name) ? name : table.mirror, ticks / 60);
+    model.position.z = -sampleList(table.z, ticks);
+    if (table.yaw) model.rotation.y = -sampleList(table.yaw, ticks);
+    return { table, ticks };
+  }
+  /** Carry a saved pose into the rig's new place so that the body stays where it was in the world. */
+  function rebase(saved, from, to) {
+    const hips = joints.indexOf(bones.Hips), s = model.scale.y;
+    const [p, q] = saved[hips];
+    p.multiplyScalar(s).applyAxisAngle(UP, from.yaw);
+    p.z += from.z - to.z;
+    p.applyAxisAngle(UP, -to.yaw).multiplyScalar(1 / s);
+    q.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, from.yaw - to.yaw));
+  }
+  /** Ease from the last picture into a new clip or state over a fifth of a second. */
+  function blendInto(key, real) {
+    const now = { z: model.position.z, yaw: model.rotation.y };
+    if (key !== blendKey) {
+      if (blendKey !== null) {
+        joints.forEach((_, i) => { blendFrom[i][0].copy(finalPose[i][0]); blendFrom[i][1].copy(finalPose[i][1]); });
+        rebase(blendFrom, lastModel, now);
+        blendAge = 0;
+      }
+      blendKey = key;
+    }
+    Object.assign(lastModel, now);
+    if (blendAge >= BLEND) return;
+    blendAge = Math.min(BLEND, blendAge + real);
+    const k = smoothstep(0, BLEND, blendAge), target = save();
+    pose(blendFrom, target, k);
+  }
+  /** Planted feet keep their world point and turn; a lifted foot follows its clip again over a few frames. */
+  function lockFeet(table, ticks, real) {
+    group.updateMatrixWorld(true);
+    const want = [], turns = [];
+    for (let i = 0; i < 2; i++) {
+      const b = bones[sides[i] + 'Foot'], lock = locks[i];
+      const clipAt = b.getWorldPosition(vec()), clipQ = b.getWorldQuaternion(new THREE.Quaternion());
+      const down = !table || table.contacts[i].some(([a, z]) => ticks >= a && ticks <= z);
+      if (down && !lock.on) {
+        lock.on = true;
+        lock.at.copy(clipAt);
+        lock.q.copy(clipQ);
+      } else if (!down && lock.on) {
+        lock.on = false;
+        lock.from.copy(lock.at); lock.fromQ.copy(lock.q);
+        lock.out = 0;
+      }
+      if (lock.on) {
+        // How far the foot's own clip has gone from its hold: the correction the legs make (tests read it).
+        feetGap = Math.max(feetGap, Math.hypot(clipAt.x - lock.at.x, clipAt.z - lock.at.z));
+        want.push(lock.at.clone()); turns.push(lock.q.clone());
+        continue;
+      }
+      lock.out = Math.min(1, lock.out + real / RELEASE);
+      const k = smoothstep(0, 1, lock.out);
+      want.push(lock.from.clone().lerp(clipAt, k));
+      turns.push(lock.fromQ.clone().slerp(clipQ, k));
+    }
+    // Lower the pelvis only as much as a stretched leg needs, then bend each leg to its foot.
+    let drop = 0;
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i], hip = bones[s + 'UpLeg'].getWorldPosition(vec());
+      const length = (bones[s + 'Leg'].position.length() + bones[s + 'Foot'].position.length()) * model.scale.y - .02;
+      const reach = hip.distanceTo(want[i]);
+      if (reach > length) drop = Math.max(drop, reach - length);
+    }
+    if (drop) {
+      bones.Hips.position.y -= drop / model.scale.y;
+      bones.Hips.updateWorldMatrix(true, true);
+    }
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i], knee = bones[s + 'Leg'].getWorldPosition(vec()).sub(bones[s + 'UpLeg'].getWorldPosition(vec()));
+      bend(s + 'UpLeg', s + 'Leg', s + 'Foot', want[i], knee.normalize());
+      const b = bones[s + 'Foot'];
+      b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turns[i]));
+      b.updateWorldMatrix(false, true);
+    }
+  }
+  function freeFeet() { for (const lock of locks) { lock.on = false; lock.out = 1; } }
+
+  const world = new THREE.Group();
+  // The torn paving shares the moon, lamps and baked stone grain of the guardian.
+  const rockGeometry = new THREE.BoxGeometry(1.6, 1.6, 1.6, 2, 2, 2);
+  const points = rockGeometry.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const p = vec().fromBufferAttribute(points, i);
+    p.clampScalar(-.74, .74);
+    const cut = Math.max(.74, (Math.abs(p.x) + Math.abs(p.y) + Math.abs(p.z)) / 1.65);
+    p.multiplyScalar(.74 / cut);
+    p.x += .11 * Math.sin(7 * p.y + 4 * p.z);
+    p.y += .09 * Math.sin(5 * p.x - 3 * p.z);
+    p.z += .10 * Math.cos(8 * p.x + 5 * p.y);
+    points.setXYZ(i, p.x, p.y, p.z);
+  }
+  rockGeometry.computeVertexNormals();
+  function stoneColors(g) {
+    g.setAttribute('color', new THREE.Float32BufferAttribute(
+      Array.from({ length: g.attributes.position.count }, () => [1, .22, 0, 1]).flat(), 4));
+  }
+  stoneColors(rockGeometry);
+  const rockShading = { head: mapHead, albedo: guardianLight.maps, uniforms: mapUniforms };
+  const rockMaterial = guardian.skin?.(rockShading.uniforms, rockShading) ??
+    stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-block', ...rockShading });
+  const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, 2);
+  rocks.name = 'Guardian blocks'; rocks.count = 0; rocks.frustumCulled = false;
+  function fallenMesh(name, accepts) {
+    const attributes = { position: [], normal: [], color: [], uv: [] };
+    const point = vec(), normalPoint = vec(), center = vec();
+    const indices = [];
+    const remapped = new Map(), pieceBounds = new Map();
+    for (let i = 0; i < original.length; i++) {
+      const id = original[i];
+      if (!accepts(piece.getX(id))) continue;
+      if (!remapped.has(id)) {
+        remapped.set(id, remapped.size);
+        point.fromBufferAttribute(geometry.attributes.position, id);
+        normalPoint.fromBufferAttribute(geometry.attributes.normal, id).add(point);
+        body.applyBoneTransform(id, point);
+        body.applyBoneTransform(id, normalPoint);
+        body.localToWorld(point); body.localToWorld(normalPoint);
+        group.worldToLocal(point); group.worldToLocal(normalPoint);
+        const rigid = piece.getX(id);
+        if (!pieceBounds.has(rigid)) pieceBounds.set(rigid, new THREE.Box3());
+        pieceBounds.get(rigid).expandByPoint(point);
+        normalPoint.sub(point).normalize();
+        attributes.position.push(...point.toArray()); attributes.normal.push(...normalPoint.toArray());
+        const col = geometry.attributes.color, uv = geometry.attributes.uv;
+        attributes.color.push(col.getX(id), col.getY(id), col.getZ(id), col.getW(id));
+        attributes.uv.push(uv.getX(id), uv.getY(id));
+        center.add(point);
+      }
+      indices.push(remapped.get(id));
+    }
+    center.divideScalar(remapped.size);
+    const shape = new THREE.BufferGeometry();
+    for (const [key, values] of Object.entries(attributes)) shape.setAttribute(key, new THREE.Float32BufferAttribute(values, key === 'uv' ? 2 : key === 'color' ? 4 : 3));
+    shape.setIndex(indices);
+    shape.translate(-center.x, -center.y, -center.z);
+    for (const box of pieceBounds.values()) box.translate(center.clone().negate());
+    const material = stone({ tint: 0xbbbad0, moss: 0, key: 'guardian-fallen', head: 'uniform float uHiddenPieces[27];\n',
+      uniforms: { uHiddenPiece: uniforms.uHiddenPiece, uHiddenPieces: uniforms.uHiddenPieces }, albedo: pieceDither + '\ndiffuseColor.rgb *= .76;' });
+    const mesh = new THREE.Mesh(shape, material);
+    mesh.userData.pieceBounds = pieceBounds;
+    mesh.name = name; mesh.visible = false; mesh.castShadow = true;
+    return mesh;
+  }
+  const fallenMantle = fallenMesh('Guardian shed mantle', id => MANTLE.has(id));
+  const fallenArm = fallenMesh('Guardian fallen arm', id => LEFT_ARM.has(id));
+  const holeGeometry = new THREE.BufferGeometry(), rim = [], holeColors = [];
+  const edge = (i, r, y) => vec(Math.cos(i * Math.PI / 6) * r, y, Math.sin(i * Math.PI / 6) * r);
+  for (let i = 0; i < 12; i++) {
+    const a = edge(i, .66 + .06 * (i % 3), 0), b = edge(i + 1, .66 + .06 * ((i + 1) % 3), 0);
+    const c = edge(i, 1 + .08 * (i % 3), .035), d = edge(i + 1, 1 + .08 * ((i + 1) % 3), .035);
+    for (const [spot, color] of [[vec(), .05], [a, .13], [b, .13], [a, .13], [c, .33], [b, .13], [b, .13], [c, .33], [d, .30]]) {
+      rim.push(...spot.toArray()); holeColors.push(color * .87, color * .86, color);
+    }
+  }
+  // Jagged fractures radiate out of the broken paving and remain under the rubble.
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4, r = 1.35 + .18 * (i % 4);
+    const start = vec(Math.cos(a) * .6, .045, Math.sin(a) * .6);
+    const corner = vec(Math.cos(a + .16) * 1.02, .045, Math.sin(a + .16) * 1.02);
+    const end = vec(Math.cos(a - .08) * r, .045, Math.sin(a - .08) * r);
+    const offset = vec(-Math.sin(a) * .05, 0, Math.cos(a) * .05);
+    const points = [start, start.clone().add(offset), corner, corner, corner.clone().add(offset), end];
+    for (const p of points) { rim.push(...p.toArray()); holeColors.push(.08, .075, .10); }
+  }
+  holeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rim, 3));
+  holeGeometry.setAttribute('color', new THREE.Float32BufferAttribute(holeColors, 3));
+  const holes = new THREE.InstancedMesh(holeGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 16);
+  holes.name = 'Guardian pavement holes'; holes.count = 0; holes.frustumCulled = false;
+  const tooth = new THREE.IcosahedronGeometry(1, 0);
+  stoneColors(tooth);
+  const chipsWave = new THREE.InstancedMesh(tooth, rockMaterial, 36);
+  chipsWave.name = 'Guardian stamp wave'; chipsWave.count = 0; chipsWave.frustumCulled = false;
+  const crackGeometry = new THREE.BufferGeometry();
+  const crackVertices = new Float32Array(36 * 18);
+  crackGeometry.setAttribute('position', new THREE.BufferAttribute(crackVertices, 3));
+  const crackWave = new THREE.Mesh(crackGeometry, new THREE.MeshBasicMaterial({ color: 0x211f35, side: THREE.DoubleSide }));
+  crackWave.name = 'Guardian stamp cracks'; crackWave.frustumCulled = false; crackWave.visible = false;
+  const transform = new THREE.Object3D(), violet = new THREE.Color(1.4, .45, 2.5), rockColor = new THREE.Color(1, 1, 1);
+  const crater = new THREE.InstancedMesh(holeGeometry, holes.material, 8);
+  const debris = new THREE.InstancedMesh(rockGeometry, rockMaterial, 8 * 7);
+  crater.name = 'Guardian impact craters'; debris.name = 'Guardian impact rubble';
+  crater.count = debris.count = 0; crater.frustumCulled = debris.frustumCulled = false;
+  // The Keeper's knee splits the paving in long, forked radial fractures, lit from within by the clash.
+  const braceCrackShape = new THREE.BufferGeometry(), braceAt = [], braceColors = [];
+  function crackSegment(a, b, width, y, color) {
+    const side = b.clone().sub(a).normalize().cross(vec(0, 1, 0)).multiplyScalar(width);
+    const corners = [a.clone().sub(side), a.clone().add(side), b.clone().sub(side), b.clone().add(side)];
+    for (const i of [0, 1, 2, 1, 3, 2]) {
+      braceAt.push(corners[i].x, y, corners[i].z); braceColors.push(...color);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4 + .1 * Math.sin(i * 2.3), length = 1.45 + .3 * (i % 3);
+    const point = (r, a) => vec(Math.sin(a) * r, 0, Math.cos(a) * r);
+    const start = point(.08, angle), bend = point(length * .43, angle + .16), end = point(length, angle - .05);
+    for (const [a, b, width] of [[start, bend, .065], [bend, end, .035], [bend, point(length * .84, angle + .48), .025]]) {
+      crackSegment(a, b, width, .035, [.075, .035, .095]);
+      crackSegment(a, b, width * .37, .041, i % 3 === 0 ? [2.1, 1.05, .28] : [1.25, .48, 2.7]);
+    }
+  }
+  braceCrackShape.setAttribute('position', new THREE.Float32BufferAttribute(braceAt, 3));
+  braceCrackShape.setAttribute('color', new THREE.Float32BufferAttribute(braceColors, 3));
+  const braceCrack = new THREE.Mesh(braceCrackShape, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false }));
+  braceCrack.name = 'Keeper knee cracks';
+  const impactRuns = new WeakMap();
+  function impactsOf(run) {
+    const story = run.story.guardian;
+    if (!impactRuns.has(story)) impactRuns.set(story, []);
+    return impactRuns.get(story);
+  }
+  function leaveImpact(run, p, id, caught = false) {
+    const impacts = impactsOf(run);
+    if (impacts.some(impact => impact.id === id && impact.caught === caught)) return;
+    impacts.push({ x: p.x, y: p.y ?? guardian.y, z: p.z, id, caught, at: run.tick });
+    if (impacts.length > 8) impacts.shift();
+  }
+  const sheds = new WeakMap();
+  let shedAt = -Infinity, shedFrom = vec(), shedEnd = vec();
+  function instance(mesh, index, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
+    transform.position.set(x, y, z); transform.scale.set(sx, sy, sz); transform.rotation.set(rx, ry, rz);
+    transform.updateMatrix(); mesh.setMatrixAt(index, transform.matrix);
+  }
+  function scenery(run, dt, mix, e) {
+    const story = run.story.guardian;
+    rocks.count = 0;
+    for (const p of run.projectiles) if (p.kind === 'block' && rocks.count < 2) {
+      const k = run.tick - p.born + mix, x = THREE.MathUtils.lerp(p.px ?? p.x, p.x, mix),
+        y = THREE.MathUtils.lerp(p.py ?? p.y, p.y, mix), z = THREE.MathUtils.lerp(p.pz ?? p.z, p.z, mix);
+      instance(rocks, rocks.count, x, y, z, .88, .74, .92, k * .08, k * .11, p.id);
+      rocks.setColorAt(rocks.count++, p.returning ? violet : rockColor);
+      if (dt > 0 && run.tick !== trailAt && run.tick % 4 === 0) {
+        effects?.bits.add('crumb', x, y, z, { life: .45, size: .12, color: [.42, .40, .52], vx: 0, vy: -.5, vz: 0, fall: 10, spin: k });
+        effects?.dust(x, y, z, 2, .75, .45);
+      }
+      if (p.returning && dt > 0) effects?.bits.add('spark', x, y, z, { life: .3, size: .18, color: VIOLET, vx: 0, vy: .3, vz: 0 });
+    }
+    trailAt = run.tick;
+    const held = e.state === 'tell' && e.move === 'throw' &&
+      run.marks.find(m => m.enemyId === e.id && m.block && m.due - m.flight > run.tick && m.due - m.flight - run.tick < 35);
+    if (held && rocks.count < 2) {
+      bones.RightHand.getWorldPosition(at);
+      instance(rocks, rocks.count, at.x, at.y + .36, at.z, .88, .74, .92, .35, e.stateTick * .018, .32);
+      rocks.setColorAt(rocks.count++, rockColor);
+    }
+    rocks.instanceMatrix.needsUpdate = true;
+    if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
+    fallenMantle.visible = !!story.shed; fallenArm.visible = !!story.arm;
+    if (story.shed) {
+      const stored = sheds.get(run);
+      if (stored) { shedAt = stored.at; shedFrom.copy(stored.from); shedEnd.copy(stored.to); }
+      else if (!Number.isFinite(shedAt)) {
+        shedAt = run.tick - 60;
+        shedEnd.set((story.x ?? GUARDIAN.x) + 1.8, .65, story.z ?? GUARDIAN.z);
+        sheds.set(run, { at: shedAt, from: shedFrom.clone(), to: shedEnd.clone() });
+      }
+      const k = Math.min(1, (run.tick + mix - shedAt) / 42);
+      at.copy(shedFrom).lerp(shedEnd, k); at.y = THREE.MathUtils.lerp(shedFrom.y, shedEnd.y, k * k);
+      fallenMantle.position.copy(at); fallenMantle.rotation.set(k * 1.7, k * 1.3, k * .9);
+    }
+    if (story.arm) {
+      fallenArm.position.set(story.arm.x, .85, story.arm.z);
+      fallenArm.rotation.set(Math.PI / 2, 0, story.arm.yaw);
+    }
+    holes.count = 0;
+    for (const h of story.holes ?? []) instance(holes, holes.count++, h.x, .018, h.z, 1.08, 1, .86, 0, holes.count * 2.4);
+    holes.instanceMatrix.needsUpdate = true;
+    crater.count = debris.count = 0;
+    braceCrack.visible = false;
+    for (const impact of impactsOf(run)) {
+      if (impact.caught) {
+        const age = run.tick + mix - impact.at;
+        if (age < 210) {
+          braceCrack.visible = true;
+          braceCrack.position.set(impact.x, impact.y, impact.z);
+          braceCrack.rotation.y = impact.id * 2.4;
+          braceCrack.material.opacity = 1 - progress(75, 210, age);
+        }
+        continue;
+      }
+      const scale = 1.25;
+      instance(crater, crater.count++, impact.x, impact.y + .025, impact.z, scale, 1, scale, 0, impact.id * 2.4);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4 + impact.id, r = .70 + .22 * (i % 4), size = .18 + .065 * (i % 3);
+        instance(debris, debris.count++, impact.x + Math.cos(a) * r, impact.y + size * .45, impact.z + Math.sin(a) * r,
+          size * 1.5, size, size * 1.2, .3 * i, a, i * .45);
+      }
+    }
+    crater.instanceMatrix.needsUpdate = debris.instanceMatrix.needsUpdate = true;
+    chipsWave.count = 0; crackWave.visible = false;
+    const rings = run.marks.filter(m => m.kind === 'ring' && m.move === 'stamp');
+    const mark = rings.find(m => !m.done && m.due - run.tick <= 10) ?? rings.findLast(m => m.done && run.tick - m.due < 10);
+    if (mark) {
+      const k = THREE.MathUtils.clamp(1 - (mark.due - run.tick - mix) / 10, 0, 1);
+      const r = THREE.MathUtils.lerp(mark.inner, mark.r, k);
+      let n = 0;
+      for (let i = 0; i < 36; i++) {
+        const a = i * Math.PI / 18, x = mark.x + Math.sin(a) * r, z = mark.z + Math.cos(a) * r;
+        if (Math.hypot(x, z) > 15) continue;
+        const h = .23 + .45 * Math.sin(Math.PI * k);
+        instance(chipsWave, chipsWave.count++, x, h * .45, z, .22 + .17 * (i % 3), h, .25, a, i, k);
+        const b = a + .14, inner = r - .11, outer = r + .12, jag = (i % 3 - 1) * .17;
+        const a0 = vec(mark.x + Math.sin(a) * inner, .03, mark.z + Math.cos(a) * inner);
+        const a1 = vec(mark.x + Math.sin(a) * outer, .03, mark.z + Math.cos(a) * outer);
+        const b0 = vec(mark.x + Math.sin(b) * (inner + jag), .03, mark.z + Math.cos(b) * (inner + jag));
+        const b1 = vec(mark.x + Math.sin(b) * (outer + jag), .03, mark.z + Math.cos(b) * (outer + jag));
+        for (const point of [a0, a1, b0, a1, b1, b0]) { point.toArray(crackVertices, n); n += 3; }
+      }
+      crackGeometry.setDrawRange(0, n / 3);
+      crackGeometry.attributes.position.needsUpdate = true;
+      crackWave.visible = n > 0;
+    }
+    chipsWave.instanceMatrix.needsUpdate = true;
+    for (const mesh of [rocks, holes, chipsWave, crater, debris]) mesh.visible = mesh.count > 0;
+  }
+  // One golden ribbon follows the Keeper's leap, from the square to the brow.
+  const segments = 24, ribbonAt = new Float32Array((segments + 1) * 6);
+  const ribbonShape = new THREE.BufferGeometry();
+  ribbonShape.setAttribute('position', new THREE.BufferAttribute(ribbonAt, 3));
+  ribbonShape.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: segments + 1 }, (_, i) =>
+    [0, i / segments, 1, i / segments]).flat(), 2));
+  ribbonShape.setIndex(Array.from({ length: segments }, (_, i) =>
+    [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2]).flat());
+  const ribbon = new THREE.Mesh(ribbonShape, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: shared.uTime, uFade: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`${NOISE}
+varying vec2 vUv; uniform float uTime, uFade;
+void main() {
+  float turbulence = fbm(vec2(vUv.x * 4., vUv.y * 12. - uTime * 5.));
+  float flame = 1. - abs(vUv.x * 2. - 1. + (turbulence - .5) * .8) + (turbulence - .5) * 1.4;
+  float a = smoothstep(.04, .42, flame) * smoothstep(0., .18, vUv.y) * (1. - smoothstep(.88, 1., vUv.y)) * uFade;
+  vec3 c = mix(vec3(1.4, .21, .025), vec3(2.5, 1.25, .20), smoothstep(.24, .88, flame));
+  gl_FragColor = vec4(c, a);
+}`
+  }));
+  ribbon.frustumCulled = false;
+  const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4, 2.6), transparent: true, depthWrite: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.80, 1, 64), new THREE.MeshBasicMaterial({ color: 0xe8c8a5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  world.add(ribbon, flash, ring, rocks, fallenMantle, fallenArm, holes, chipsWave, crackWave, crater, debris, braceCrack);
+  for (const mesh of world.children) mesh.visible = false;
+
+
+  function chips(p, count) {
+    if (!effects) return;
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.39996;
+      effects.bits.add('crumb', p.x, p.y, p.z, { vx: Math.cos(a) * 2.2, vy: 1.1 + i % 3, vz: Math.sin(a) * 2.2,
+        size: .25 + (i % 4) * .14, life: 1.45, color: [.42, .40, .52], fall: 12, spin: a });
+    }
+  }
+  function reset() {
+    previous = null; capeReady = false; wakeBits = finishBits = 0; catchBits = false; trailAt = -1; footReady = false; strideAt = -Infinity; footSerial = -1; lastPath = null;
+    shedAt = -Infinity;
+    pendingHit = struckBone = null; uniforms.uStrikeAt.value.w = 0; uniforms.uStruckPiece.value = -1;
+    for (const mesh of world.children) mesh.visible = false;
+    model.position.set(0, 0, 0);
+    pose(kneel); showPieces({ shed: false, armLost: false });
+  }
+  function attackPose(move, k, impact, t, e, run) {
+    const wind = progress(0, .44, k), strike = impact ? 1 : progress(.76, 1, k);
+    const w = wind * (1 - strike);
+    if (move === 'fist') {
+      hips(.35 + .7 * strike, .05 + .55 * strike, -.28 * w + .22 * strike);
+      arm('Right', [-.25 - .55 * w, -.55 + 1.2 * w, -.6 * w + strike], [.15, -.65 + 1.65 * w, -.45 * w + strike]);
+    } else if (move === 'sweep') {
+      hips(.85 * wind, .06, -.42 * w + .48 * strike);
+      const angle = -.28 + 1.18 * strike;
+      const x = -Math.cos(angle), z = Math.sin(angle);
+      arm('Right', [x, -.72, z], [x, -.72, z]);
+    } else if (move === 'stamp') {
+      hips(.35 * wind + .35 * strike, -.18 * w - .12 * strike, 0, -.06 * w);
+      arm('Right', [-.7, -.8 + .5 * w, -.35], [.2, -.8, .2]);
+      arm('Left', [.7, -.8 + .5 * w, -.35], [-.2, -.8, .2]);
+    } else if (move === 'smash' || move === 'stomp') {
+      hips(.4 + 2.15 * strike, .06 + .33 * strike);
+      if (strike > 0) {
+        for (const side of sides) {
+          const sign = side === 'Left' ? 1 : -1;
+          hand(side, sign * 1.55, THREE.MathUtils.lerp(10.5, .85, strike), THREE.MathUtils.lerp(.6, move === 'stomp' ? 4 : 2.7, strike));
+        }
+      } else for (const side of sides) {
+        const sign = side === 'Left' ? 1 : -1;
+        hand(side, sign * (3.3 - 1.6 * wind), 3.6 + 6.9 * wind, .2 + .4 * wind);
+      }
+    } else if (move === 'backhand') {
+      hips(.4 + .4 * strike, .24, .30 * w - .30 * strike);
+      arm('Right', [.65 * w - .9 * strike, -.3, .7], [.8 * w - .9 * strike, .1, .4]);
+    } else if (move === 'throw') {
+      // Tear low, haul the block behind the head, then let it go along the rule's fixed arc.
+      const scoop = progress(0, .26, k) * (1 - progress(.5, .79, k));
+      hips(.35 + 1.7 * scoop, .58 * scoop, -.20 * w);
+      if (scoop > .4) {
+        hand('Right', -.8, .9 + progress(.25, .53, k) * .9, 2.2);
+        arm('Left', [.5, -.65, .55], [-.15, -.45, .8]);
+      } else arm('Right', [-.5, -.5 + 1.4 * wind, -.7 * (1 - strike) + strike], [.15, -.5 + 1.4 * wind, -.35 + strike]);
+    } else if (move === 'charge') {
+      const span = run.tuning.colossus.charge.travel;
+      const travel = THREE.MathUtils.clamp((t - e.stateTicks + span) / span, 0, 1);
+      const leap = impact ? 0 : Math.sin(Math.PI * progress(.67, 1, travel));
+      model.position.y = leap * 1.8;
+      hips(.55 + .6 * strike, .42 + .25 * strike);
+      for (const side of sides) {
+        const sign = side === 'Left' ? 1 : -1;
+        const swing = Math.sin(Math.min(1, travel / .67) * Math.PI * 3) * sign;
+        arm(side, [sign * .38, -.8 + leap, .8 * swing], [-sign * .2, -.2 + leap, .9]);
+      }
+    }
+  }
+  let mapsRequested = false, disposed = false, mapAge = 0;
+  return {
+    group, world, bones, materials: [skin], uniforms, reset,
+    /** The largest gap so far between a planted foot's hold and its clip, in metres; reading it starts a new count. */
+    feetGap() { const gap = feetGap; feetGap = 0; return gap; },
+    // Called only after the initial visible picture. The wake can play in plain stone if the line is slow.
+    async upgradeMaps(load = path => new THREE.TextureLoader().loadAsync(path)) {
+      if (mapsRequested || disposed) return;
+      mapsRequested = true;
+      const normal = guardian.phone ? 'normal-512' : 'normal', occlusion = guardian.phone ? 'occlusion-256' : 'occlusion';
+      const [n, o] = await Promise.all([normal, occlusion].map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
+      if (disposed || !n || !o) {
+        n?.dispose(); o?.dispose();
+        return;
+      }
+      for (const map of [n, o]) {
+        map.flipY = false; map.colorSpace = THREE.NoColorSpace;
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.needsUpdate = true;
+      }
+      mapUniforms.uOcclusion.value = o;
+      for (const material of [skin, rockMaterial]) {
+        material.normalMap = n;
+        material.normalScale.set(0, 0);
+        material.needsUpdate = true;
+      }
+    },
+    updateMaps(real) {
+      if (!skin.normalMap || mapAge >= MAP_FADE) return;
+      mapAge = Math.min(MAP_FADE, mapAge + real);
+      const weight = smoothstep(0, MAP_FADE, mapAge);
+      mapUniforms.uMapWeight.value = weight;
+      for (const material of [skin, rockMaterial]) material.normalScale.set(weight, -weight);
+    },
+    dispose() { disposed = true; },
+    event(ev, run) {
+      if (ev.enemyType !== 'colossus') return;
+      if (ev.type === 'hit') {
+        const e = run.enemies.find(e => e.id === ev.id), h = run.hero;
+        if (!e) return;
+        if (Number.isFinite(ev.y)) contact.set(ev.x, ev.y, ev.z);
+        else {
+          const dx = h.x - e.x, dz = h.z - e.z, gap = Math.hypot(dx, dz) || 1;
+          contact.set(e.x + dx / gap * e.radius, h.y + (ev.move === 'plunge' ? .6 : 1.2), e.z + dz / gap * e.radius);
+        }
+        pendingHit = contact;
+      } else if (ev.type === 'blockLand') {
+        leaveImpact(run, ev, ev.blockId);
+      } else if (ev.type === 'shed') {
+        shedAt = run.tick;
+        bones.LeftShoulder.getWorldPosition(shedFrom);
+        shedEnd.copy(shedFrom).add(worldDirection(vec(1.7, 0, -.5))); shedEnd.y = .62;
+        sheds.set(run, { at: shedAt, from: shedFrom.clone(), to: shedEnd.clone() });
+        chips(shedFrom, 12);
+      } else if (ev.type === 'armLost') {
+        chips(bones.LeftArm.getWorldPosition(at), 20);
+      } else if (ev.type === 'stride') {
+        const i = ev.foot % 2;
+        if (footReady) {
+          const p = bones[sides[i] + 'Foot'].getWorldPosition(vec());
+          effects?.dust(p.x, group.position.y + .12, p.z, ev.turning ? 7 : 12, 2.5, .65);
+          chips(vec(p.x, group.position.y + .12, p.z), ev.turning ? 2 : 5);
+        }
+      }
+    },
+    update(e, dt, t, run, camera) {
+      const { state, move } = e, story = run.story.guardian, k = Math.min(1, t / Math.max(1, e.stateTicks));
+      if (state !== previous && state === 'caught') catchBits = false;
+      if (state !== previous && (state === 'kneel' || state === 'finish')) {
+        joints.forEach((b, i) => { entry[i][0].copy(b.position); entry[i][1].copy(b.quaternion); });
+        // The last picture stood on a rig moved back by its clip: carry it to the kneel's rig at the body's own place.
+        rebase(entry, lastModel, { z: 0, yaw: 0 });
+        Object.assign(lastModel, { z: 0, yaw: 0 });
+      }
+      const oldState = previous, mix = THREE.MathUtils.clamp(t - e.stateTick, 0, 1);
+      previous = state;
+      model.position.set(0, 0, 0);
+      model.rotation.set(0, 0, 0);
+      model.visible = state !== 'wake' || t >= (guardian.stillUntil ?? WAKE_SWAP);
+      showPieces(story);
+      let power = story.shed ? 1.8 : .85, cracks = 1;
+      if (state === 'wake') {
+        pose(stand);
+        body.visible = model.visible;
+        if (t >= (guardian.stillUntil ?? WAKE_SWAP) && t < 224) {
+          // The near hand bears the stone's weight on the coping before it breaks and the guardian rises.
+          const rise = progress(WAKE_BURST, 224, t), plant = progress(WAKE_SWAP, WAKE_HAND, t);
+          hips((1 + 2.05 * plant) * (1 - rise), (.20 + .34 * plant) * (1 - rise));
+          for (let i = 0; i < 2; i++) { planted[i].copy(footTarget(i)); footYaws[i] = group.rotation.y; }
+          applyFeet();
+          if (rise < .65) hand('Left', 3.6, 2.36 + 2.1 * (1 - plant) + 4 * progress(.15, .65, rise), 2.5);
+          if (dt > 0 && t >= WAKE_HAND && !(wakeBits & 1)) {
+            wakeBits |= 1;
+            bones.LeftHand.getWorldPosition(at);
+            effects?.dust(at.x, .98, at.z, 18, 2.8, .55);
+            chips(vec(at.x, .98, at.z), 5);
+          }
+        }
+        // Until the rules transfer the body to the square, visually take the last step into it.
+        const destination = insideSquare(GUARDIAN, e.radius + .6);
+        const travel = Math.hypot(destination.x - GUARDIAN.x, destination.z - GUARDIAN.z);
+        model.position.z = travel * progress(222, 270, t);
+        if (t >= 224) {
+          for (let i = 0; i < 2; i++) {
+            const step = progress(224 + i * 23, 247 + i * 23, t);
+            planted[i].copy(footTarget(i, travel * step));
+            planted[i].y += .65 * Math.sin(Math.PI * step);
+            footYaws[i] = group.rotation.y;
+          }
+          group.updateMatrixWorld(true);
+          applyFeet();
+        }
+        power *= progress(45, 130, t);
+        power += 1.6 * (1 - progress(WAKE_BURST, WAKE_BURST + 14, t));
+        if (dt > 0 && t >= WAKE_BURST && !(wakeBits & 2)) {
+          wakeBits |= 2;
+          for (const name of ['LeftHand', 'Hips', 'LeftUpLeg']) {
+            bones[name].getWorldPosition(at); chips(at, 12);
+            effects?.dust(at.x, at.y, at.z, 24, 4.5, 1.3);
+          }
+        }
+      } else if (state === 'kneel' || state === 'finish' || state === 'dead') {
+        const ending = state === 'dead' ? 1 : state === 'finish' ? progress(.48, .94, k) : 0;
+        pose(stand, kneel, 1);
+        bones.Hips.position.y -= (1.6 + 1.15 * ending) / model.scale.y;
+        if (state === 'finish') {
+          // Present the brow in front of the stone body for the airborne blow.
+          turnInBody('Spine', vec(1, 0, 0), .36 * (1 - ending));
+        }
+        aim('Head', ending * -.3, .5, .8);
+        const settled = save();
+        if (state === 'kneel') pose(entry, settled, .12 + .88 * progress(0, 46, t));
+        else if (state === 'finish') pose(entry, settled, progress(0, 25, t));
+        power = state === 'dead' ? 0 : state === 'kneel' ? .45 : .9 * (1 - progress(.39, .52, k));
+        cracks = 1 + ending;
+        footReady = false;
+      } else if (state === 'move' || state === 'tired' && e.gait?.clip && e.gait.at >= run.tick - 1) {
+        // He stands in his stance or walks and turns by whole steps of his clips, his head on the Keeper.
+        if (oldState === 'wake') freeFeet();
+        const step = gaitPose(e, run, mix);
+        const delta = Math.atan2(run.hero.x - e.x, run.hero.z - e.z) - group.rotation.y;
+        // A Keeper behind him is left to the next turn: the look fades out before it could flip sides.
+        const look = Math.atan2(Math.sin(delta), Math.cos(delta)), keen = 1 - smoothstep(1.3, 2.1, Math.abs(look));
+        const headTurn = THREE.MathUtils.clamp(look, -Math.PI / 7.2, Math.PI / 7.2) * keen;
+        turnInBody('Spine', vec(0, 1, 0), THREE.MathUtils.clamp(look - headTurn, -.27, .27) * (step ? .5 : 1) * keen);
+        turnInBody('Head', vec(0, 1, 0), headTurn);
+        blendInto('gait:' + (e.gait?.clip ?? 'stance'), dt);
+        lockFeet(step?.table ?? null, step?.ticks ?? 0, dt);
+        // Hand the planted feet to the blows' older footwork, so a blow starts from where he stands.
+        for (let i = 0; i < 2; i++) {
+          bones[sides[i] + 'Foot'].getWorldPosition(planted[i]);
+          footYaws[i] = group.rotation.y + model.rotation.y;
+        }
+        footReady = true; footSerial = e.foot ?? 0; strideAt = -Infinity;
+      } else {
+        pose(stand);
+        if (oldState === 'wake') footReady = false;
+        freeFeet();
+        const attack = ['tell', 'strike', 'stuck', 'tired'].includes(state);
+        const travelling = (state === 'tell' && ['smash', 'backhand', 'charge'].includes(move)) || state === 'caught';
+        if (attack) {
+          const time = move === 'throw' ? Math.round(run.tuning.colossus.throw.tell * (story.shed ? .85 : 1)) : e.stateTicks;
+          const nextRelease = move === 'throw' ? run.marks.find(m => m.enemyId === e.id && m.block && m.due - m.flight >= run.tick) : null;
+          const poseFraction = state === 'tell' ? nextRelease && t > time
+            ? THREE.MathUtils.clamp(1 - (nextRelease.due - nextRelease.flight - run.tick) / run.tuning.colossus.throw.interval, 0, 1)
+            : Math.min(1, t / Math.max(1, time)) : 1;
+          attackPose(move, poseFraction, state !== 'tell', t, e, run);
+          if (state === 'tired') {
+            const end = save();
+            pose(end, stand, progress(5, Math.min(47, e.stateTicks), t));
+          }
+          power += state === 'tell' ? .8 + 1.5 * poseFraction : .4;
+        } else if (state === 'caught') {
+          const lift = progress(24, 55, t), fall = progress(55, 79, t);
+          const push = progress(96, 110, t), recover = progress(110, 145, t);
+          hips((.35 + 1.70 * fall) * (1 - recover), (.12 + .48 * fall - .72 * push) * (1 - recover));
+          const h = run.hero, grasp = spearCatchPoint(run) ?? vec(h.x, h.y + 1.65, h.z);
+          if (t >= 55 && t < 119) {
+            // The knuckles, rather than the wrist, meet the braced spear.
+            const target = group.worldToLocal(grasp.clone());
+            target.y += .65 + 2.6 * (1 - fall) + 2.4 * push;
+            hand('Right', target.x, target.y, target.z);
+            if (t >= 79 && dt > 0 && !catchBits) {
+              catchBits = true;
+              effects?.sparks(grasp.x, grasp.y, grasp.z, 36, GOLD, 8);
+              effects?.bits.add('star', grasp.x, grasp.y, grasp.z, { size: 3.2, life: .3, color: [4, 3, 1.5] });
+              const knee = braceKneePoint(run) ?? h;
+              effects?.dust(knee.x, h.y, knee.z, 26, 3.4, .48);
+              leaveImpact(run, { x: knee.x, y: h.y, z: knee.z }, run.story.guardian.caught?.at ?? run.tick, true);
+            }
+          } else arm('Right', [-.60, -.75 + 1.65 * lift * (1 - recover), -.40], [.15, -.7 + 1.6 * lift * (1 - recover), .2]);
+          power += lift;
+        } else if (state === 'stagger' || state === 'flinch') {
+          const recoil = Math.sin(Math.PI * Math.min(1, k)) * .7;
+          hips(.75 * recoil, -.9 * recoil, .35 * recoil, -.4 * recoil);
+          for (const side of sides) arm(side, [side === 'Left' ? .8 : -.8, -.4, -.5], [0, -.8, -.4]);
+          power += recoil * 2;
+        } else {
+          const sway = Math.sin((run.tick - strideAt) / 54 * Math.PI) || 0;
+          hips(.35 + .14 * Math.abs(sway), .08);
+          const delta = Math.atan2(run.hero.x - e.x, run.hero.z - e.z) - group.rotation.y;
+          const look = Math.atan2(Math.sin(delta), Math.cos(delta));
+          const headTurn = THREE.MathUtils.clamp(look, -Math.PI / 7.2, Math.PI / 7.2);
+          const chestTurn = THREE.MathUtils.clamp(look - headTurn, -.27, .27);
+          // Rotate the chest and everything attached to it; the neck has only 25 degrees.
+          turnInBody('Spine', vec(0, 1, 0), chestTurn);
+          turnInBody('Head', vec(0, 1, 0), headTurn);
+          if (Number.isFinite(strideAt)) for (let i = 0; i < 2; i++) {
+            const s = sides[i], a = i ? -sway : sway;
+            arm(s, [i ? -.42 : .42, -.9, a * .28], [0, -.85, .25 + a * .22]);
+          }
+        }
+        blendInto('act', dt);
+        group.updateMatrixWorld(true);
+        feet(e, run, t, travelling);
+      }
+      group.updateMatrixWorld(true);
+      joints.forEach((b, i) => { finalPose[i][0].copy(b.position); finalPose[i][1].copy(b.quaternion); });
+      swingCape(dt);
+      body.visible = model.visible;
+      lightHit();
+      uniforms.uStrikeAt.value.w = Math.max(0, 1 - (e.flash + t - e.stateTick) / 9);
+      if (struckBone && uniforms.uStrikeAt.value.w > 0) {
+        struckBone.localToWorld(nearest.copy(strikeLocal));
+        uniforms.uStrikeAt.value.set(nearest.x, nearest.y, nearest.z, uniforms.uStrikeAt.value.w);
+      }
+      bones.Head.getWorldPosition(brow);
+      brow.add(worldDirection(vec(0, .45, .54)));
+      setBrow(run, brow);
+      if (state !== 'dead' && e.flash < 7) power += (1 - e.flash / 7) * 1.7;
+      uniforms.uBrow.value.set(brow.x, brow.y, brow.z, power);
+      uniforms.uGuardian.value.set(power, 1, 0, cracks);
+      scenery(run, dt, THREE.MathUtils.clamp(t - e.stateTick, 0, 1), e);
+      hideBetween(camera, run, state);
+      const finishing = state === 'finish';
+      ribbon.visible = finishing && t > 12 && t < 80;
+      flash.visible = finishing && k >= .40 && k < .49;
+      ring.visible = finishing && k >= .40 && k < .82;
+      uniforms.uGold.value = finishing ? smoothstep(58, 62, t) * (1 - smoothstep(67, 87, t)) : 0;
+      if (ribbon.visible) {
+        const tail = Math.max(0, t - 54);
+        for (let i = 0; i <= segments; i++) {
+          const f = i / segments, age = tail + (Math.min(60, t) - tail) * f;
+          const p = finishPose(run, run.hero, age - e.stateTick, ribbonPose);
+          const w = .35 * Math.sin(Math.PI * f);
+          const j = i * 6;
+          ribbonAt[j] = ribbonAt[j + 3] = p.x;
+          ribbonAt[j + 1] = p.y + .9 - w; ribbonAt[j + 4] = p.y + .9 + w;
+          ribbonAt[j + 2] = ribbonAt[j + 5] = p.z;
+        }
+        ribbonShape.attributes.position.needsUpdate = true;
+        ribbon.material.uniforms.uFade.value = .9 * (1 - smoothstep(61, 80, t));
+      }
+      if (flash.visible) {
+        const fade = 1 - smoothstep(.40, .49, k);
+        flash.position.copy(brow);
+        flash.scale.setScalar(.10 + .40 * fade);
+        flash.material.opacity = fade;
+      }
+      if (ring.visible) {
+        const spread = smoothstep(.40, .82, k);
+        ring.position.set(brow.x, group.position.y + .12, brow.z);
+        ring.scale.setScalar(1 + 8 * spread);
+        ring.material.opacity = .60 * (1 - spread);
+      }
+      if (finishing && dt > 0 && k >= .40 && finishBits === 0) {
+        finishBits = 1;
+        effects?.sparks(brow.x, brow.y, brow.z, 45, GOLD, 11);
+        effects?.bits.add('star', brow.x, brow.y, brow.z, { size: 5.5, life: .28, color: [4, 3.5, 2.5] });
+        chips(brow, 14);
+        effects?.dust(brow.x, guardian.y + .4, brow.z, 35, 7, 1.3);
+      }
+      if (finishing && dt > 0 && k >= .65 && finishBits === 1) {
+        finishBits = 2;
+        for (const key of ['LeftShoulder', 'RightShoulder', 'Spine', 'LeftLeg']) chips(bones[key].getWorldPosition(at), 10);
+        effects?.dust(group.position.x - 1.8, guardian.y + .2, group.position.z, 20, 2.8, .9);
+      }
+
+    }
+  };
+}

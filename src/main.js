@@ -2,20 +2,27 @@ import { createInput } from './input.js';
 import { createCamera } from './camera.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
-import { sceneOf, firesOf } from './sound/score.js';
+import { sceneOf } from './sound/score.js';
+import { bossOf, duelOf } from './metrics/duel.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
+import { createCaptions } from './app/captions.js';
+import { FIRST_VOICES, LINES } from './app/lines.js';
+import { OPENING, openingShot } from './view/stages/vigil/opening.js';
+import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
-import { LEVELS } from './levels/index.js';
+import { LEVELS, isPrologue } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
 import { surfaceAt } from './view/stages/meadow/land.js';
 import { createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens } from './app/screens.js';
+import { createDawnPrompt, createFires, FIRES, ringLoss } from './app/fires.js';
+import { arsenalOn, dawnReady, has } from './arsenal.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
@@ -38,7 +45,7 @@ const input = createInput({ surface: ui.world, stick: ui.stick, strikeButton: ui
 const sound = createSound(), rig = createCamera();
 const ear = { x: 0, z: 0, rx: 1, rz: 0 }, air = { moving: 0, ground: false, surface: 'grass', time: 0 };
 const soundWhere = {}, hover = { type: 'hover' }, confirm = { type: 'confirm' };
-let soundScene = null, soundFires = 0, soundLevel;
+let soundScene = null, soundLevel;
 const storage = name => { try { return window[name]; } catch { return null; } };
 // Storage is asked for again at each use: blocked at startup, it may open later.
 const local = () => storage('localStorage'), session = () => storage('sessionStorage');
@@ -54,6 +61,8 @@ let taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
 let scene = null, bossSeen = 1, lockWanted = false, padInput = false;
 // The first press starts the audio, which costs one long frame: until then the opening is a still picture.
 let still = false, meadowWon = false;
+// A first launch: if the browser lets sound play, the opening begins by itself (autoAt); else one calm line says how.
+let autoAt = 0, beginAsked = false, keySeen = false;
 // A load past its deadline may still finish; Retry of such a load reloads the page instead of queueing behind it.
 let loadDeadline = null, stalled = false;
 let pictureDt = 0, pictureReal = 0, changed = true, resized = false, lost = false;
@@ -62,12 +71,16 @@ let lab = null;                                            // src/lab/ drives an
 
 // How the game runs for its players (src/metrics/): off on debug links, in tests and for a player who said no.
 const teacher = createLessons();
+// A line's voice plays as its caption comes (src/app/lines.js voice): a cry in a fight from where its speaker stands,
+// the door's voice with its echo, narration and still moments from the middle.
+const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who === 'king' ? run.enemies.find(e => e.type === 'shadow') : run.hero;
+const captions = createCaptions({ speak: (name, line) => sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }) });
+let voicesAsked = false;
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
-  // How the duel with the Shadow stands: the share of its health left, and whether the hero has beaten it.
-  duel() {
-    const foe = run?.enemies.find(e => e.type === 'shadow'), beaten = run?.story.end === 'won';
-    return foe ? { foe_left: beaten ? 0 : Math.round(foe.hp / foe.maxHp * 100), foe_beaten: beaten } : null;
-  } });
+  // How a fight with a boss stands now (src/metrics/duel.js); metrics keep the last reading of each step, read for that step.
+  duel: (out, step) => duelOf(run, out, BOSSES, step),
+  /** Which boss stands now (its id), null for none: a step's last reading counts only for the boss it began with. */
+  boss: () => bossOf(run, BOSSES)?.id ?? null });
 
 const announce = text => { if (ui.live.textContent !== text) ui.live.textContent = text; };
 const guard = () => clock.now() - opened >= 350;
@@ -108,7 +121,7 @@ function apply(value) {
   }
 }
 function show() {
-  screens.show(flow, { hasCheckpoint: flow.checkpoint, ending: scene?.kind === 'ending' });
+  screens.show(flow, { hasCheckpoint: flow.checkpoint, ending: scene?.kind === 'ending', run });
   if (lab?.speed && !ui.menu.hidden) ui.menu.hidden = true;     // the speed page's panel stands where the menu would
 }
 function send(event) {
@@ -118,6 +131,8 @@ function send(event) {
   flow = result.flow;
   if (flow.state !== before && chosen.has(event.type)) sound.event(confirm);
   if (event.type === 'won' && event.level === 'meadow') meadowWon = true;
+  // A skip ends what is being said: the next place starts in silence.
+  if (flow.state !== before && (event.type === 'skip' || event.type === 'shore-done' || before === 'shore')) (captions.reset(), sound.hush());
   if (event.type === 'confirm-yes') meadowWon = false;                // a new game forgets the old win too
   if (before === 'menu' && flow.state === 'playing' && !lab) lockWanted = input.device === 'keys';
   if (flow.state !== before) {
@@ -147,9 +162,14 @@ function send(event) {
     if (flow.state === 'menu' && scene) { scene = null; document.body.classList.remove('scene'); }
     if (flow.state === 'menu' && before !== 'shore' && !rig.shot.on && run?.level === 'meadow') titleShot();
     if (flow.state === 'result') resultScreen();
-    if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) still = true;
+    if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) {
+      still = true;
+      autoAt = 0;
+      beginAsked = false;
+      sound.probe().then(free => { if (!still) return; if (free) autoAt = clock.now() + 600; else beginAsked = true; }, () => { beginAsked = true; });
+    }
     // The world fades under a pause and its settings; menu sounds stay.
-    sound.paused(['paused', 'settings'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
+    sound.paused(['paused', 'settings', 'moves'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
   }
   for (const effect of result.effects) {
     switch (effect.type) {
@@ -190,7 +210,7 @@ window.addEventListener('storage', event => {
   adoptSave(readSave(local()));
   show();
 });
-const OVER = new Set(['paused', 'settings', 'credits', 'confirm']);
+const OVER = new Set(['paused', 'settings', 'moves', 'credits', 'confirm']);
 const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'again', 'back', 'resume', 'retry']);
 function help() {
   device = input.device;
@@ -201,9 +221,52 @@ function help() {
   screens.soundHint(padInput && sound.state === 'waiting');
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
-const BOSSES = { warden: 'The Warden', shadow: 'The Shadow' };
+const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
+let heldShown = false;
+// The four fires (src/app/fires.js), fed from the vigil's story: the row is spear, flame, hammer, Dawn.
+const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')], FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
+const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
+// The big Dawn prompt in the middle comes once in the prologue (src/app/fires.js).
+const dawnPrompt = createDawnPrompt();
+function feedFires() {
+  const powers = run.story.powers;
+  fireInput.lost = fireInput.won = null;
+  FIRES.forEach((name, i) => {
+    const on = Boolean(powers?.[FIRE_OF[name]]);
+    if (fireInput.burning[i] && !on) fireInput.lost = i;
+    if (!fireInput.burning[i] && on && fireShown) fireInput.won = i;
+    fireInput.burning[i] = on;
+  });
+  fireShown = true;
+  // A hit that took Dawn charge flashes the part it lost on the sign's ring (both: the fourth fire and the touch thumb).
+  const charge = run.story.charge ?? 0;
+  if (hurtSeen && charge < fireInput.dawn - .004) for (const ring of dawnRings) ringLoss(ring, fireInput.dawn, charge);
+  hurtSeen = false;
+  fireInput.dawn = charge;
+  fireInput.life = typeof run.story.life === 'number' ? run.story.life : null;
+  // While the Keeper aims a throw, the spear's fire swells with the hold: three spears at the volley's hold.
+  const h = run.hero, aiming = h.state === 'strike' && h.move?.motion === 'aim' && h.press && !h.press.done;
+  fireInput.aim = aiming ? Math.min(1, h.press.held / run.tuning.keeper.throw.volley) : 0;
+  fires.update(fireInput);
+}
+// playMs: the player's time, which a pause stops (the presentations, the slowed moment and the skip's 5 s count it).
+let fireShown = false, slowUntil = 0, playSince = 0, playMs = 0, hurtSeen = false;
+function promptNow() {
+  const h = run.hero, reach = run.tuning.keeper.dawn.reach;
+  const near = run.enemies.filter(e => e.hp > 0 && e.state !== 'dead' && Math.hypot(e.x - h.x, e.z - h.z) < reach).length;
+  return dawnPrompt.want({ ready: dawnReady(run), near, now: clock.now() });
+}
 function hud(real) {
   const h = run.hero, hideHearts = !LEVELS[run.level].rules.hearts;
+  // A held scene of the prologue (the finish, the catch, the sacrifice): the HUD steps aside only while the rules hold the
+  // Keeper, so the touch buttons never stand dead while a keyboard could still act.
+  const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
+  if (held !== heldShown) {
+    heldShown = held;
+    document.body.classList.toggle('held', held);
+    // Play begins again: the HUD comes back with a clear stroke, so that one feels "now I fight".
+    if (!held) { document.body.classList.remove('fight-in'); void document.body.offsetWidth; document.body.classList.add('fight-in'); setTimeout(() => document.body.classList.remove('fight-in'), 900); }
+  }
   if (ui.hearts.hidden !== hideHearts) ui.hearts.hidden = hideHearts;
   const key = `${h.hearts}/${h.maxHearts}`;
   if (key !== hearts) {
@@ -214,10 +277,10 @@ function hud(real) {
     if (h.hearts < was) ui.hearts.children[h.hearts]?.classList.add('lost');
     ui.hearts.classList.toggle('low', h.hearts === 1);
   }
-  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'shadow' && run.stepName === 'shadow'), on = !!boss && boss.state !== 'wake' && !scene;
+  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName)), on = !!boss && boss.state !== 'wake' && !scene;
   if (ui.boss.hidden === on) ui.boss.hidden = !on;
   if (on) {
-    const name = BOSSES[boss.type];
+    const name = boss.type === 'shadow' && run.level === 'vigil' ? 'The Hollow King' : BOSSES[boss.type];
     if (ui['boss-name'].textContent !== name) ui['boss-name'].textContent = name;
     // The Shadow falls to its knees with nothing left to lose: its bar is empty then.
     const part = boss.state === 'kneel' ? 0 : Math.max(0, boss.hp / boss.maxHp);
@@ -227,6 +290,14 @@ function hud(real) {
     if (bossChip !== chip) ui['boss-chip'].style.transform = bossChip = chip;
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
   }
+  const keeper = arsenalOn(run);
+  if (ui.fires.hidden === keeper) ui.fires.hidden = !keeper;
+  // "Skip intro" shows in the prologue's scenes (the opening, the sacrifice, the water) and for the first 5 s of play;
+  // then it goes, and the pause menu keeps its entry (a hold of its key still skips).
+  const quiet = flow.state === 'prologue' && !scene && !heldShown && run.stepName !== 'fall' && playMs - playSince > 5000;
+  if (document.body.classList.contains('skip-quiet') !== quiet) document.body.classList.toggle('skip-quiet', quiet);
+  if (keeper) feedFires();
+  screens.power(run, keeper && promptNow());
   if (device === 'touch') {
     const wait = String(Math.min(1, h.dashCooldown / dashCooldown(run)));
     if (ui.dash.style.getPropertyValue('--wait') !== wait) ui.dash.style.setProperty('--wait', wait);
@@ -296,8 +367,50 @@ function play(kind) {
       done: () => send({ type: 'won', level: 'meadow' })
     };
   }
+  if (kind === 'vigil-open') {
+    // The prologue's opening: the run waits (no tick) while the eye flies. It begins with the player's first press (the
+    // picture stands still until then, as the loading poster), and its first line waits for its voice (the press is
+    // what lets the sound play) a moment at most; a later press skips it.
+    const from = { at: rig.camera.position.clone(), to: rig.camera.position.clone().add(rig.camera.getWorldDirection(new rig.camera.position.constructor()).multiplyScalar(30)), lens: rig.camera.fov };
+    let base = null, ahead = null, waited = 0;
+    scene = { kind, t: 0, long: OPENING.long, bars: true, waits: true, spoken: false,
+      // Before the first press: the eye drifts toward the temple, .1 m a second at first, easing to a halt by 3 m (both
+      // heroes stay in the picture); none with less motion. It starts after a second, from the picture the follow
+      // camera has set by then.
+      wait: (real, calm) => {
+        if (calm) return;
+        waited += real;
+        if (waited < 1) return;
+        if (!base) {
+          from.at.copy(rig.camera.position);
+          from.to.copy(rig.camera.position).add(rig.camera.getWorldDirection(from.to.clone()).multiplyScalar(30));
+          from.lens = rig.camera.fov;
+          base = { at: from.at.clone(), to: from.to.clone() };
+          ahead = from.to.clone().sub(from.at).setY(0).normalize();
+        }
+        const d = 3 * (1 - Math.exp(-(waited - 1) * .1 / 3));
+        from.at.copy(base.at).addScaledVector(ahead, d);
+        from.to.copy(base.to).addScaledVector(ahead, d);
+        openingShot(0, rig, run.hero, run.story.pupil, false, from);
+      },
+      frame: t => {
+        if (!scene.spoken && (sound.voiced('open1') || t > 1.2)) { scene.spoken = true; captions.say('open1'); }
+        openingShot(t, rig, run.hero, run.story.pupil, calm, from);
+      } };
+  }
   document.body.classList.toggle('scene', !!scene?.bars);
   show();
+}
+// The first launch's one line while the opening waits for a press: by the device in use, in the caption's place.
+function begin(waiting) {
+  const shown = waiting && beginAsked;
+  document.body.classList.toggle('waiting', waiting);
+  if (!shown) { if (!ui.begin.hidden) ui.begin.hidden = true; return; }
+  // A pad counts as in use once it is connected: its button is named before its first press.
+  const pad = input.device === 'pad' || [...(navigator.getGamepads?.() ?? [])].some(p => p?.connected);
+  const text = input.device === 'touch' ? 'Tap to begin' : pad ? 'Press A to begin' : keySeen ? 'Press any key' : 'Click to begin';
+  if (ui.begin.textContent !== text) ui.begin.textContent = text;
+  if (ui.begin.hidden) ui.begin.hidden = false;
 }
 // A skipped scene sets its music at once.
 function skipScene() {
@@ -308,6 +421,10 @@ function endScene() {
   const done = scene?.done;
   input.spend();                                           // the press that ends a scene is spent
   if (!done) rig.shot.on = 0;
+  rig.shot.scripted = false;
+  // A skipped opening takes its words with it; play begins now.
+  if (scene?.kind === 'vigil-open') { captions.reset(); sound.hush(); }
+  playSince = playMs;
   scene = null;
   document.body.classList.remove('scene');
   if (done) done(); else show();
@@ -325,12 +442,19 @@ function titleShot() {
 // The shore scene lives in the meadow stage (stages/meadow/shore.js): it writes the shot and walks the hero.
 function startShore() {
   const shore = view.stage.shore;
-  scene = { kind: 'shore', t: 0, long: shore.long, order: null, frame: t => {
+  view.setMood(shore.mood);                                // first light; the day comes back with the player
+  scene = { kind: 'shore', t: 0, long: shore.long, order: null, said: false, frame: t => {
     const calm = motion.matches;
     scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm);
-    // The water clears first; reduced motion keeps the beats and drops the movement.
-    const cut = calm ? Math.max(0, (4.9 - t) / .6, (t - 5.1) / .2) : 1;
-    screens.shoreFade(Math.min(1, Math.max(0, (t - .3) / 1.1), cut));
+    // The water clears slowly; reduced motion keeps the beats and drops the movement.
+    screens.shoreFade(shore.shows(t, calm));
+    // As the dark temple shows above the cliff.
+    // Waking: what happened, in his own words; at the sea: his promise.
+    if (!scene.woke && t >= shore.beats.up + .4) { scene.woke = true; captions.say('gave'); }
+    if (!scene.said && t >= shore.beats.line) { scene.said = true; captions.say('light'); }
+    // Gulls over the morning sea as the picture clears; the cloak's rush as it goes on.
+    if (!scene.gulls && t >= 2.2) { scene.gulls = true; sound.event({ type: 'birds', x: run.hero.x + 6, z: run.hero.z + 8 }, ear); }
+    if (!scene.cloth && t >= shore.beats.lift + .15) { scene.cloth = true; sound.event({ type: 'cloak', x: run.hero.x, z: run.hero.z }, ear); }
   },
     done: () => send({ type: 'shore-done' }) };
   scene.frame(0);
@@ -352,12 +476,14 @@ function optionsFor(effect) {
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,
       firstVisit: effect.from === 'shore' && !flow.checkpoint && !meadowWon,
-      // A new game from the start of the prologue teaches the dodge in its first fight.
-      teach: effect.level === 'temple' && !effect.step };
+      // A new game teaches the dodge once, at the meadow's first foe's warning.
+      teach: freshMeadow(effect) };
 }
+// The meadow of a new game, taken from the shore: Tavi's lessons start here.
+const freshMeadow = effect => effect.level === 'meadow' && effect.from === 'shore' && !effect.checkpoint && !flow.checkpoint;
 function loadStart(stage) {
   if (flow.at) return { ...flow.at };
-  if (stage === 'temple') return { level: stage };
+  if (isPrologue(stage)) return { level: stage };
   if (flow.resume === 'meadow' && flow.checkpoint) return { level: stage, checkpoint: true };
   return { level: stage, from: 'shore' };
 }
@@ -413,6 +539,8 @@ async function loadStage(stage) {
     loadedStage = stage;
     if (watched) metrics.loaded(stage, performance.now() - since);        // a tab in the background loads slowly: that says nothing
     loadedRun = createRun(optionsFor(loadStart(stage)));
+    await view.ready(loadedRun);
+    if (!active()) return;
     run = loadedRun;
     view.show(stage, run);
     loading = false;
@@ -436,6 +564,11 @@ function startRun(effect) {
   if (effect.keep) {
     document.body.classList.remove('scene');
     handCamera();
+    // The player takes Tavi now: what the shore walked him through is not the player's.
+    if (lessons) teacher.newGame();
+    view.stage.shore?.release();
+    (captions.reset(), sound.hush());
+    if (view.stage.mood) view.setMood(view.stage.mood, 3);      // the sun climbs as the player sets out
     sound.event({ type: 'start' });
     syncSoundScene(true);
     return;
@@ -445,15 +578,34 @@ function startRun(effect) {
     loadedRun = null;
   } else run = createRun(optionsFor(effect));
   pile = pictureDt = pictureReal = 0;
+  (captions.reset(), sound.hush());
+  heldShown = false;
+  document.body.classList.remove('held');
+  screens.shoreFade(1);                                    // the sacrifice's dark does not outlive it
   hearts = '';
   bossSeen = 1;
   bossFill = bossChip = undefined;
   taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
-  if (run.teach) teacher.newGame();
   lessons = !effect.checkpoint && (!effect.step || effect.step === 'grass');
+  if (run.teach || lessons && run.level === 'meadow' || isPrologue(run.level) && !effect.step && !effect.checkpoint) teacher.newGame();
+  // A new prologue may show the big Dawn prompt once again; every run starts its fires from what it has.
+  if (isPrologue(run.level) && !effect.checkpoint) dawnPrompt.reset();
+  const opens = run.level === 'vigil' && run.stepName === 'bridge' && !effect.step && !effect.checkpoint && !lab;
+  fireShown = false;
+  fires.reset();
+  playSince = playMs;
+  slowUntil = 0;
+  document.body.classList.remove('fight-in');
   owned();
   scene = null;
+  rig.shot.scripted = false;
   document.body.classList.remove('scene');
+  if (opens) play('vigil-open');
+  // A run that is not the shore's own, taken from the menu after the shore: the day is back, the temple alive.
+  if (loadedStage === effect.level && effect.level === 'meadow' && flow.state !== 'shore') {
+    view.stage.shore?.release();
+    view.setMood(view.stage.mood);
+  }
   if (loadedStage === effect.level) {
     view.reset(run, true);
     hud(0);
@@ -474,6 +626,15 @@ function happen(events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
     sound.event(e, ear);
+    // The Dawn used: the big prompt has done its work for the whole prologue.
+    if (e.type === 'power' && e.name === 'dawn') dawnPrompt.used();
+    // Four fires, four lives: the row steps forward as the King comes, and at each fire he takes (a moment slowed).
+    if (run.level === 'vigil' && e.type === 'rise' && e.enemyType === 'shadow') fires.present('intro');
+    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king') {
+      fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
+      slowUntil = playMs + 500;
+    }
+    if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
       case 'swing': taught.strike++; break;
       case 'dash': taught.dash++; break;
@@ -483,13 +644,17 @@ function happen(events) {
       case 'offer': openCards(); break;
       case 'wave': announce(e.index === 1 ? 'The court closes.' : 'More come.'); break;
       case 'wake': play('warden'); announce('The Warden wakes.'); break;
-      case 'tired': announce(run.level === 'meadow' ? 'The Warden is tired.' : 'The Shadow opens.'); break;
-      case 'roar': announce('The Shadow rages.'); break;
-      case 'kneel': announce('The Shadow is on its knees. Strike.'); break;
-      case 'dim': announce(e.left ? `The sword's fire burns lower: ${e.left} of ${run.tuning.shadow.flame}.` : "The sword's fire is out."); break;
+      case 'tired': announce(e.enemyType === 'colossus' ? 'The Guardian is tired.' : run.level === 'vigil' ? 'The Hollow King opens.' : run.level === 'meadow' ? 'The Warden is tired.' : 'The Shadow opens.'); break;
+      case 'roar': announce(run.level === 'vigil' ? 'The Hollow King rages.' : 'The Shadow rages.'); break;
+      case 'kneel': announce(e.enemyType === 'colossus' ? 'The Guardian is on its knees. Strike.' : run.level === 'vigil' ? 'The Hollow King falls to his knees.' : 'The Shadow is on its knees. Strike.'); break;
+      case 'catch': announce('The King catches the hammer.'); break;
+      case 'finish': announce('The Keeper finishes the Guardian.'); break;
+      case 'felled': announce('The Guardian falls.'); break;
+      case 'lost': announce(`The ${e.name} is gone.`); break;
       case 'retry': metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
+      case 'say': captions.say(e.line); break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
-      case 'won': if (run.level === 'temple') send({ type: 'won', level: 'temple' }); else play('ending'); break;
+      case 'won': if (isPrologue(run.level)) send({ type: 'won', level: run.level }); else play('ending'); break;
     }
   }
 }
@@ -501,8 +666,6 @@ function tick(order) {
   for (const name in run.gates) gatesWere[name] = run.gates[name];
   const events = step(run, order);
   // A gate that starts to sink sends no event of its own (only when it is open): its stone grinds as it goes.
-  // (The meadow's gate grinds with its puzzle's `solved`; only the temple's needs this.)
-  if (run.level === 'temple') for (const name in run.gates) if (run.gates[name] === 'opening' && gatesWere[name] !== 'opening') sound.event({ type: 'grind' });
   const distance = Math.hypot(run.hero.x - x, run.hero.z - z);
   let walked = distance <= 1 ? distance : 0;
   for (const e of events) if (e.type === 'back' || e.type === 'retry') { walked = 0; break; }
@@ -528,6 +691,7 @@ function hidden(keepRun = false) {
 ui.pause.addEventListener('click', pause);
 ui.skip.addEventListener('click', () => {
   if (flow?.state === 'shore') send({ type: 'shore-done' });
+  else if (flow?.state === 'water') send({ type: 'skip' });
   else if (scene?.kind === 'ending' && scene.t > .4) skipScene();
 });
 // On touch a full hold skips when the finger lifts (the audio starts there), or at once if the browser cancels it.
@@ -550,6 +714,7 @@ for (const name of ['keydown', 'pointerup', 'touchend', 'pointerdown']) window.a
   const finishSkip = skipOnLift && starts;
   if (finishSkip) skipOnLift = false;
   if (starts) still = false;
+  if (name === 'keydown') keySeen = true;
   if (name === 'keydown' && (e.key === 'Escape' || e.ctrlKey || e.metaKey || e.altKey)) return;
   if (starts && !quiet && (!navigator.userActivation || navigator.userActivation.isActive)) sound.unlock(true);
   if (finishSkip) send({ type: 'skip' });
@@ -567,6 +732,12 @@ input.onMenu((action, e) => {
     return;
   }
   if (!guard()) return;
+  // One press opens the Moves from the pause (M, the pad's Y) and closes them again.
+  if (action === 'moves') {
+    if (flow.state === 'paused' && screens.hasMoves) send({ type: 'pause-menu', choice: 'moves' });
+    else if (flow.state === 'moves') send({ type: 'back' });
+    return;
+  }
   if (action === 'confirm') screens.confirm();
   else if (['up', 'down', 'left', 'right'].includes(action)) screens.move(action);
   else if (flow.state === 'choosing') pick(['one', 'two', 'three'].indexOf(action));
@@ -602,27 +773,28 @@ Object.defineProperty(window, '__game', {
     const { stepName, status, hero, enemies, marks, gates, cards, offer, stats, tick, seed, lastHit } = run;
     const { mirrors, beam, chests, solved, wave, crumble } = run.story;
     return structuredClone({
-      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, locked: input.locked,
+      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
       taught, learned: teacher.done, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });
 
-Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, memory: sound.memory(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, fires: soundFires, level: sound.meter }) });
+Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, memory: sound.memory(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, level: sound.meter }) });
 function syncSoundScene(now = false) {
   if (!flow) return;
   // A screen over the play or over the menu keeps the music of what lies under it.
   soundWhere.state = OVER.has(flow.state) ? flow.stack[0] ?? flow.state : flow.state;
-  soundWhere.level = run?.level;
+  // Over the water (after a skip too) the sounds already follow the place the flow goes to, not the run left behind.
+  soundWhere.level = ['water', 'loading'].includes(flow.state) && flow.level ? flow.level : run?.level;
   soundWhere.step = run?.stepName;
   soundWhere.story = run?.story;
-  const name = sceneOf(soundWhere), fires = firesOf(run?.story);
-  if (now || name !== soundScene || fires !== soundFires || soundLevel !== soundWhere.level) {
+  soundWhere.waking = !!view?.stage?.shore?.look?.pose;
+  const name = sceneOf(soundWhere);
+  if (now || name !== soundScene || soundLevel !== soundWhere.level) {
     soundScene = name;
-    soundFires = fires;
     soundLevel = soundWhere.level;
-    sound.scene(name, { fires, now, level: soundWhere.level });
+    sound.scene(name, { now, level: soundWhere.level });
   }
 }
 function listenFromCamera() {
@@ -644,12 +816,13 @@ function listenToSteps(moving) {
   sound.air(air);
 }
 
-const QUIET = new Set(['paused', 'choosing', 'settings', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
-const wantsPicture = () => still && flow.state === 'prologue' ? changed || resized : changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
+const QUIET = new Set(['paused', 'choosing', 'settings', 'moves', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
+const wantsPicture = () => changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
 
 export function advance(ms, draw = true) {
   if (lost || !flow) return;
   clock.advance(ms);
+  if (!QUIET.has(flow.state)) playMs += ms;
   const now = clock.now(), real = ms / 1000, calm = motion.matches;
   input.poll(real);
   screens.hold(input.hold().part);
@@ -666,18 +839,40 @@ export function advance(ms, draw = true) {
     const m = input.move();
     if (m.x || m.z || turn.x || turn.y || input.pending) still = false;
   }
-  const playing = playable(flow) && !(still && flow.state === 'prologue');
+  if (still && autoAt && now >= autoAt) still = false;
+  const waiting = still && flow.state === 'prologue';
+  begin(waiting);
+  // While it waits the picture lives (flames, cloth, clouds) and the eye drifts very slowly toward the temple; the run
+  // does not tick. The flight then starts from where the eye stands.
+  if (waiting && scene?.kind === 'vigil-open') scene.wait(real, calm);
+  const playing = playable(flow) && !waiting;
   if (playing && !scene?.bars) rig.turn(turn.x * settings.camera, turn.y * settings.camera);
-  let dt = playing || MOVING.has(flow.state) ? real : 0;
+  let dt = playing || waiting || MOVING.has(flow.state) ? real : 0;
   const walking = flow.state === 'shore' && scene?.kind === 'shore';            // the scene walks the hero itself
-  if ((playing || walking) && run.status !== 'won') {
-    pile += real * run.pace;
+  // The opening ends at any press of the player.
+  // The opening: the press that began it is spent; a fresh one, after a second, skips it.
+  if (scene?.waits && playing) {
+    if (!scene.armed) { input.spend(); scene.armed = true; }
+    else if (scene.t > 1 && input.pending) { input.spend(); endScene(); }
+  }
+  if ((playing || walking) && run.status !== 'won' && !scene?.waits) {
+    pile += real * run.pace * (playMs < slowUntil && !calm ? .35 : 1);
     while (pile >= DT && (playable(flow) || walking && flow.state === 'shore')) {
       pile -= DT;
       const held = scene?.bars;
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash);
       const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
-        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held };
+        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
+        hold: input.holding() && !held };
+      // Holding, where the eye looks on the ground: the throw aims there unless the stick points elsewhere.
+      if (order.hold) Object.assign(order, { ax: fx, az: fz });
+      // A press of the Dawn while it is not full gets a short dry answer, never nothing.
+      if (order.power && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
+        fires.refuse();
+        ui.power.classList.remove('refused'); void ui.power.offsetWidth; ui.power.classList.add('refused');
+        ui.power.addEventListener('animationend', () => ui.power.classList.remove('refused'), { once: true });
+        sound.event({ type: 'dawnDry' }, ear);
+      }
       if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
       happen(tick(order));
       teacher.tick(run);
@@ -686,12 +881,25 @@ export function advance(ms, draw = true) {
     if (run.freeze) dt = 0;
   }
   if (loading || loadedStage !== run.level) return;
-  if (scene && (playable(flow) || flow.state === 'shore')) {
+  if (scene && (playable(flow) || flow.state === 'shore') && !(scene.waits && !playing)) {
     scene.t += real;
     rig.shot.free = true;
     scene.frame(Math.min(scene.t, scene.long));
     if (scene.t >= scene.long) endScene();
   }
+  // The spoken lines run on the player's time: on while the game or the shore runs, held in a pause.
+  // The sacrifice ends in the dark: as Tavi falls past the mountain's foot the picture goes out before the water.
+  if (run.level === 'vigil' && flow.state === 'prologue') {
+    const S = SACRIFICE, t = run.stepName === 'fall' ? run.stepTick : 0;
+    screens.shoreFade(1 - Math.min(1, Math.max(0, (t - S.dark) / 48)));    // cloud over the picture, dark .8 s after the fire
+  }
+  // The voices: the opening's first, then the rest one after another while he plays (after the first picture).
+  if (!voicesAsked && sound.state === 'running') {
+    voicesAsked = true;
+    sound.loadVoices([...FIRST_VOICES, ...Object.keys(LINES).filter(name => LINES[name].voice && !FIRST_VOICES.includes(name))]);
+  }
+  const speaking = playable(flow) || flow.state === 'shore';
+  screens.caption(speaking ? captions.advance(real) : null);
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.
@@ -785,7 +993,8 @@ async function openLab() {
     start: part => send({ type: 'lab-start', part }), stop: () => { if (playable(flow) || flow.state === 'choosing') send({ type: 'pause' }); },
     unlock: () => quiet || sound.unlock(), settled: () => sound.settled(), get sound() { return settings.music === 0 && settings.effects === 0 ? 'off' : sound.state; },
     get run() { return run; }, get state() { return flow.state; }, get view() { return view; }, get scene() { return scene; }, get focus() { return screens.focusIndex; },
-    get opened() { return opened; }
+    get opened() { return opened; },
+    say: name => captions.say(name)
   });
 }
 (async () => {

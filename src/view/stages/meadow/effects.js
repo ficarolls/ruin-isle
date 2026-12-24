@@ -60,7 +60,7 @@ void main() {
   };
 }
 
-export function makeMeadowEffects({ effects, shared, rig }, ruins) {
+export function makeMeadowEffects({ effects, shared, rig }, ruins, look) {
   const { bits, dust, sparks, stones, leaves, makeShaft } = effects, beam = makeBeam(shared), group = new THREE.Group();
   const temple = makeShaft(0xffb45e, 13, 95), chest = makeShaft(0xffc46a, 2.4, 4.6), first = makeShaft(0xffa838, 13, 150, .7);
   temple.mesh.position.set(PLACES.temple.x, PLACES.temple.y + 14, PLACES.temple.z);
@@ -98,6 +98,8 @@ export function makeMeadowEffects({ effects, shared, rig }, ruins) {
       if (dt > 0 && front && t > .2 && Math.random() < dt * 60) dust(rand(-2, 2), FLOOR, 2.5, 1, 1, .6);
       power += (.75 - power) * (1 - Math.exp(-.9 * dt));
       temple.uniforms.uPower.value = power * (.9 + .1 * Math.sin(time * .8));
+      // On the shore the temple is dead: no light stands over it until the player takes Tavi.
+      temple.mesh.visible = !look.dead;
       chestGlow = Math.max(0, chestGlow - real * (run.status === 'choosing' ? 0 : .9));
       chest.uniforms.uPower.value = chestGlow * 1.5;
       chest.mesh.visible = chestGlow > 0;

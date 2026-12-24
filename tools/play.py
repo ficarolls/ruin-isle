@@ -12,7 +12,7 @@
   uv run tools/play.py press KEY [times] | tap X,Y | tap "Button name"
   uv run tools/play.py hold KEY seconds | menu up|down|left|right|confirm|pause
   uv run tools/play.py state [path] | events [n] | sound | errors
-  uv run tools/play.py run BOT [--until step=fight] [--for 20]
+  uv run tools/play.py run BOT [--until step=horde] [--for 20]
   uv run tools/play.py save-recording NAME [--force]
   node tools/replay.mjs FILE
   uv run tools/play.py stop
@@ -56,12 +56,14 @@ MAX_LINE = 16384
 TIMEOUT = 180
 DEVICES = ('pc', 'phone', 'phone-wide', 'webkit', 'pad')
 MOVE = dict(forward='KeyW', back='KeyS', left='KeyA', right='KeyD')
-TAP = dict(strike='KeyJ', dash='KeyK', jump='Space')
+TAP = dict(strike='KeyJ', dash='KeyK', jump='Space', power='KeyF')
+# The thumb of each tap on a touch screen. The power thumb shows only while the Dawn is full.
+THUMB = dict(strike='Strike', dash='Dash', jump='Jump', power='Dawn')
 MENU = dict(up='ArrowUp', down='ArrowDown', left='ArrowLeft', right='ArrowRight',
             confirm='Enter', pause='Escape')
-PAD_BUTTONS = dict(strike=2, dash=1, run=10, jump=0, confirm=0, pause=9, up=12, down=13, left=14, right=15)
+PAD_BUTTONS = dict(strike=2, dash=1, power=5, run=10, jump=0, confirm=0, pause=9, up=12, down=13, left=14, right=15)
 ALIASES = {'enter': 'confirm', 'escape': 'pause', 'space': 'jump', 'keyj': 'strike',
-           'keyk': 'dash',
+           'keyk': 'dash', 'keyf': 'power',
            **{f'arrow{name}': name for name in ('up', 'down', 'left', 'right')}}
 GPU = """() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -254,10 +256,12 @@ def event_words(event):
     kind = event['type']
     name = event.get('enemyType', event.get('by', 'enemy'))
     enemy = f"{name} #{event.get('id', '?')}"
+    boss = 'Guardian' if name == 'colossus' else 'Shadow'
+    move = 'both hands' if name == 'colossus' and event.get('move') == 'stomp' else event.get('move')
     what = {
         'windup': 'Readied a strike', 'swing': 'Swung sword', 'jump': 'Jumped', 'land': 'Landed',
         'dash': 'Dashed', 'hurt': f'Hit by {name}', 'kill': f'Defeated {enemy}',
-        'tell': f"{enemy} warns of {event.get('move', 'an attack')}", 'strike': f'{enemy} attacked',
+        'tell': f"{enemy} warns of {move or 'an attack'}", 'strike': f'{enemy} attacked with both hands' if move == 'both hands' else f'{enemy} attacked',
         'spawn': f'{enemy} appeared', 'step': f"Reached {event.get('name')}",
         'heal': f"Restored {event.get('amount')} hearts", 'down': 'Hero went down',
         'fell': 'Fell off the ground', 'back': 'Returned to safe ground', 'retry': 'Retry began',
@@ -266,13 +270,21 @@ def event_words(event):
         'offer': 'Choose a gift', 'card': f"Picked {event.get('id')}", 'won': 'Cleared the level',
         'gate': f"{event.get('name', 'Gate').capitalize()} gate {'opened' if event.get('open') else 'shut'}",
         'wave': f"Wave {event.get('index')} began", 'waveClear': f"Wave {event.get('index')} cleared",
-        'out': f"Fire {event.get('index', 0) + 1} went out", 'crumble': 'Stairs crumbled',
+        'out': f"Fire {event.get('index', 0) + 1} went out", 'crumble': 'The bridge crumbled',
         'broken': 'Sword broke', 'tired': 'Enemy is open to attack', 'wake': 'Warden woke',
         'hit': f"Struck enemy #{event.get('id', '?')}", 'burn': f"Burned enemy #{event.get('id', '?')}",
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
-        'crash': 'Charge crashed', 'door': 'Door opened', 'rise': 'Shadow rose', 'roar': 'Shadow raged', 'kneel': 'Shadow fell to its knees: strike it', 'slain': 'Shadow was beaten',
+        'crash': 'Charge crashed', 'door': 'Door opened', 'rise': f'{boss} rose', 'roar': 'Shadow raged', 'kneel': f'{boss} fell to its knees: strike it', 'slain': 'Shadow was beaten',
+        'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian', 'felled': 'The Guardian fell',
+        'glint': f"{enemy} glinted before {move or 'its attack'}" if name in ('colossus', 'shadow') else None,
+        'doom': 'The Hollow King begins the last blow',
         'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
+        'dawnReady': 'The Dawn is full: press power', 
+        'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",
     }
+    # The Keeper's blows name themselves; the power event repeats the swing, so it is not told twice.
+    if kind in ('windup', 'swing') and event.get('move'):
+        return f"{'Readied' if kind == 'windup' else 'Swung'} the {event['move']} ({event.get('weapon')})"
     return what.get(kind)
 
 
@@ -329,6 +341,9 @@ class Hands:
             raise PlayError(f'Button "{name}" disappeared.')
         return box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
 
+    def thumb_shown(self, name):
+        return self.page.get_by_role('button', name=THUMB[name], exact=True).filter(visible=True).count() == 1
+
     def pad_input(self, x=0, z=0, turn=0, taps=()):
         self.page.evaluate("""([x, z, turn, taps]) => {
             __pad.axes = [x, z, turn, 0];
@@ -384,8 +399,16 @@ class Hands:
                 self.drag(turn)
             # A full tap is buffered by input.js while the stick finger stays down.
             for name in tap:
-                self.finger(1, self.button(name.capitalize()))
+                # A hidden thumb cannot be pressed: like an early F or RB, the press is lost.
+                if name == 'power' and not self.thumb_shown('power'):
+                    continue
+                self.finger(1, self.button(THUMB[name]))
                 self.finger(1, None)
+            # The strike thumb kept down for the segment: the Keeper's hold.
+            if 'hold' in hold and 2 not in self.fingers:
+                self.finger(2, self.button(THUMB['strike']))
+            elif 'hold' not in hold and 2 in self.fingers:
+                self.finger(2, None)
         elif self.pad:
             # The right stick squares its gain. Match the Q/E rate over the segment.
             speed = min(1, abs(turn) * 60 / (3.3 * order['ticks']))
@@ -395,11 +418,14 @@ class Hands:
                 self.pad_input()
                 self.page.evaluate('() => __lab.advance(0)')
             self.pad_running = running
-            self.pad_input(x, z, axis, (*tap, 'run') if running else tap)
+            held = (*tap, *(('run',) if running else ()), *(('strike',) if 'hold' in hold else ()))
+            self.pad_input(x, z, axis, held)
         else:
             want = {MOVE[name] for name in hold if name in MOVE}
             if 'run' in hold:
                 want.add('ShiftLeft')
+            if 'hold' in hold:
+                want.add(TAP['strike'])
             if turn:
                 want.add('KeyE' if turn > 0 else 'KeyQ')
             self.keyboard(want)
@@ -460,7 +486,9 @@ class Hands:
             self.tap_at(*target)
         elif self.touch and action in TAP:
             self.touch_mode()
-            self.finger(1, self.button(action.capitalize()))
+            if action == 'power' and not self.thumb_shown('power'):
+                raise PlayError('The Dawn thumb shows only while the Dawn is full. Use look for the charge.')
+            self.finger(1, self.button(THUMB[action]))
         else:
             if self.touch or self.pad:
                 self.mode = 'simulated keyboard'

@@ -1,13 +1,14 @@
 import { RECIPES } from './effects.js';
 import { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS, layers } from './engine.js';
 import { FILES } from './files.js';
+import { belongs, placesOf } from './places.js';
 import { PARTS, SCENES } from './score.js';
 import { randomFrom, render, runSteps, releaseNoise } from './synth.js';
 
 const early = ['move', 'confirm', 'swing0', 'swing1', 'swing2', 'hitBlob', 'hitRaider', 'hitStone',
   'hitWarden', 'hitSmall', 'hitBig', 'shadeHit', 'jump', 'land', 'landHard'];
 const core = new Map(early.map((name, i) => [name, i]));
-const temple = /^(tell|strike|shade|shadow|thunder|slam|sweep|last|fire)|^(burn|crumble|door|rise|broken|dark|sea)$/;
+const vigil = /^(tell|strike|shade|shadow|thunder|slam|sweep|last|fire|glint)|^(burn|crumble|door|rise|broken|dark|sea)$/;
 const meadow = new Set(['swingCut', 'bushCut', 'kill', 'hurt', 'down', 'heal', 'heartDrop', 'heartTake', 'ward', 'seeker', 'stone', 'crash', 'mirror', 'fedEye', 'fed',
   'solved', 'gate', 'grind', 'chest', 'card', 'gust', 'waveClear', 'wake', 'tired', 'light', 'start']);
 // The meadow's birds and fish: two small recordings, fetched right after the enemies' warnings (a fight
@@ -22,7 +23,9 @@ export function rank(name, { surface = 'Grass', area = 'meadow', wanted } = {}) 
   if (layers.includes(name)) return early.length + .5;   // a recorded layer, heard as soon as it is ready
   if (name === 'dash') return early.length + 1;
   if (SCENES[wanted]?.parts[name]) return 100;
-  if (area === 'temple') return temple.test(name) ? 200 : 300;
+  // A newer place's own sounds (the Keeper's blows in `vigil`) follow the hero's.
+  if (area === 'vigil' && placesOf(name).includes(area)) return early.length + 2;
+  if (area === 'vigil') return vigil.test(name) ? 200 : 300;
   if (/^(tell|strike)/.test(name)) return 199;
   if (wild.has(name)) return 199.5;
   if (meadow.has(name)) return 200;
@@ -57,8 +60,9 @@ async function noise(pace, measure) {
   return buffer;
 }
 
-// Every file is asked for at once, when the queue is made: one after another, a phone waited on each in turn and
-// heard its sounds many seconds late. The queue still decodes them in its order.
+// Every file the game may play now is asked for at once: one after another, a phone waited on each in turn and
+// heard its sounds many seconds late. The queue still decodes them in its order. A place's files are asked for
+// when the game enters it (places.js).
 const fetched = new Map();
 function fetchFile(file) {
   if (!fetched.has(file)) {
@@ -90,11 +94,20 @@ async function renderJob(engine, name, recipe, pace, measure) {
   return load(engine, recipe);
 }
 
-export function createQueue(engine, onReady) {
-  for (const file of Object.values(FILES)) fetchFile(file);
-  const jobs = new Map([[AMBIENCE_NOISE, null], ...Object.entries(RECIPES), ...Object.entries(PARTS)]);
-  for (const name of Object.keys(FILES)) if (!jobs.has(name)) jobs.set(name, null);
-  let running = false, wanted, surface = 'Grass', area = 'meadow', longest = 0, waiters = [];
+/** `every`: make every sound of every place (listen.js); the game makes those of the place it is in. */
+export function createQueue(engine, onReady, { every = false } = {}) {
+  const all = new Map([[AMBIENCE_NOISE, null], ...Object.entries(RECIPES), ...Object.entries(PARTS)]);
+  for (const name of Object.keys(FILES)) if (!all.has(name)) all.set(name, null);
+  // place: the level whose sounds may live now, undefined until the game names one; making: the sound being made now.
+  let running = false, wanted, surface = 'Grass', area = 'meadow', longest = 0, waiters = [], place, making;
+  const allowed = name => every || belongs(name, place);
+  const jobs = new Map();
+  function want(name) {
+    if (jobs.has(name) || name === making || engine.ready(name)) return;
+    jobs.set(name, all.get(name));
+    if (FILES[name]) fetchFile(FILES[name]);
+  }
+  for (const name of all.keys()) if (allowed(name)) want(name);
   async function work(pace) {
     let name, best = Infinity;
     const where = { surface, area, wanted };
@@ -104,15 +117,33 @@ export function createQueue(engine, onReady) {
     }
     const recipe = jobs.get(name);
     jobs.delete(name);
+    making = name;
     let slice = 0, buffer;
     const measure = elapsed => { slice = Math.max(slice, elapsed); };
     try {
       buffer = await (name === AMBIENCE_NOISE ? noise(pace, measure) : renderJob(engine, name, recipe, pace, measure));
     } finally {
       longest = Math.max(longest, slice);
+      making = undefined;
     }
+    // The game left this sound's place while it was being made: it never enters memory, and loads again on return.
+    if (!allowed(name)) return;
     engine.keep(name, buffer);
     onReady?.(name);
+  }
+  // The game is in another place: the last one's sounds fall silent and leave memory before this one's load.
+  function enter(level) {
+    if (every || level === place) return;
+    place = level;
+    for (const name of all.keys()) {
+      if (allowed(name)) want(name);
+      else {
+        jobs.delete(name);
+        if (FILES[name]) fetched.delete(FILES[name]);
+        engine.forget(name);
+      }
+    }
+    start();
   }
   async function idleWork(deadline) {
     const pace = async () => { deadline = await nextIdle(); };
@@ -140,9 +171,12 @@ export function createQueue(engine, onReady) {
   }
   function prioritize(name, level) {
     wanted = name;
-    if (level) area = level;
+    if (level) {
+      area = level;
+      enter(level);
+    }
     else if (name === 'meadow' || name === 'shore') area = 'meadow';
-    else if (name && name !== 'silence') area = 'temple';
+    else if (name && name !== 'silence') area = 'vigil';
   }
   function terrain(ground) {
     if (ground) surface = ground;
@@ -157,5 +191,6 @@ export function createQueue(engine, onReady) {
       start();
     });
   }
-  return { start, drain, prioritize, terrain, settled, done: () => !jobs.size && !running, slowest: () => longest };
+  return { start, drain, prioritize, terrain, settled, done: () => !jobs.size && !running, slowest: () => longest,
+    place: () => place, pending: () => [...jobs.keys()] };
 }

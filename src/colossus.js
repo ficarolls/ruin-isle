@@ -1,0 +1,445 @@
+// The guardian's rules. The square owns its story; the view reads the positions, marks and events.
+import { seeded } from './cards.js';
+import { clamp, mix, smoothstep } from './geometry.js';
+import { SQUARE, STAIR, GUARDIAN, ground } from './levels/vigil/land.js';
+import { touches, release } from './enemies.js';
+import { shape } from './arsenal.js';
+import { SHORTEST, stride } from './gait.js';
+
+const MOVES = ['fist', 'sweep', 'stamp', 'smash', 'backhand', 'throw', 'charge'];
+const SALT = 0x749af35b;
+const point = ({ x, z }) => ({ x, z });
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const direction = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+const face = (e, angle) => Object.assign(e, { fx: Math.sin(angle), fz: Math.cos(angle) });
+const pose = (e, state, stateTicks) => Object.assign(e, { state, stateTick: 0, stateTicks });
+const event = (e, type, extra = {}) => ({ type, id: e.id, enemyType: e.type, ...point(e), ...extra });
+export const newColossus = () => ({ move: 'fist', next: null, last: null, picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
+
+export function inArena(p, radius) {
+  return distance(p, SQUARE) <= SQUARE.r - radius + 1e-6;
+}
+
+export function insideSquare(p, radius) {
+  const r = SQUARE.r - radius, d = distance(p, SQUARE);
+  return d <= r ? point(p) : { x: SQUARE.x + (p.x - SQUARE.x) * r / d, z: SQUARE.z + (p.z - SQUARE.z) * r / d };
+}
+
+function legal(run, p, radius) {
+  return inArena(p, radius) && !ground.hole(p.x, p.z, run) && !ground.settle(point(p), radius, run.gates, run.solids).hit;
+}
+
+/** The arena is smaller than the walkable world. Slide along the solid arm and the circle of the square. */
+export function move(run, e, dx, dz) {
+  const from = point(e);
+  const p = insideSquare({ x: e.x + dx, z: e.z + dz }, e.radius);
+  ground.slide(e, p.x - e.x, p.z - e.z, e.radius, run.gates, run.solids);
+  const bound = insideSquare(e, e.radius);
+  Object.assign(e, legal(run, bound, e.radius) ? bound : from);
+}
+
+export function wake(run, e, events) {
+  const p = insideSquare(GUARDIAN, e.radius + .6);
+  Object.assign(e, p, { px: p.x, pz: p.z, rooted: false, avoidUntil: run.tick + 20 });
+  e.middle = Math.max(0, distance(p, SQUARE) - 6);
+  e.middleStarted = true;
+  events.push(event(e, 'stride', { foot: e.foot++ % 2 }));
+}
+
+/** The feet's orders for one tick: the gait moves him only by whole steps of his own clips. */
+function feet(run, e, orders) {
+  const spec = run.tuning.colossus, story = run.story.guardian;
+  return {
+    ...orders, tick: run.tick, turn: spec.turn, pace: story.shed ? spec.rageSpeed : spec.speed,
+    event: (type, extra) => event(e, type, extra),
+    move(dx, dz) {
+      const before = point(e), length = Math.hypot(dx, dz);
+      move(run, e, dx, dz);
+      // Pressed against the fallen arm, he steps round it.
+      if (distance(before, e) < length / 4 && story.arm) {
+        const arm = story.arm, side = dx * (arm.z - e.z) - dz * (arm.x - e.x) >= 0 ? -1 : 1;
+        move(run, e, -dz * side, dx * side);
+      }
+      return distance(before, e);
+    }
+  };
+}
+
+// The guardian makes room for the duel before choosing another blow.
+function walkMiddle(run, e, events) {
+  const g = stride(e, events, feet(run, e, { to: SQUARE, stop: e.middle, exact: true, face: SQUARE }));
+  if (!g.clip && (g.wall || distance(e, SQUARE) - e.middle < SHORTEST)) { e.middle = null; return false; }
+  return true;
+}
+
+export function choices(run, e, gap = distance(e, run.hero)) {
+  const story = run.story.guardian, spec = run.tuning.colossus;
+  return MOVES.filter(name => (spec[name].near === 0 || gap > spec[name].near) && gap <= spec[name].far &&
+    (name !== 'charge' || story.shed) && (name !== 'smash' || !story.armLost) && (name !== 'backhand' || story.armLost));
+}
+
+function turn(run, e, target) {
+  const yaw = Math.atan2(e.fx, e.fz), goal = direction(e, target);
+  const delta = Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw)), cap = run.tuning.colossus.turn * Math.PI / 180 / 60;
+  face(e, yaw + clamp(delta, -cap, cap));
+  return Math.abs(delta) <= .16;
+}
+
+function facing(e, target) {
+  const yaw = Math.atan2(e.fx, e.fz), goal = direction(e, target);
+  return Math.abs(Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw))) <= .16;
+}
+
+/** Walk even after a refused cast. The stair is a mouth to guard, the bridge a place to throw into. */
+export function stalk(run, e, events) {
+  const { hero } = run;
+  if (e.middle != null && walkMiddle(run, e, events)) return false;
+  const target = hero.z < STAIR.from ? { x: 0, z: -SQUARE.r + e.radius + .15 } : hero;
+  const names = choices(run, e).filter(name => name !== 'throw' || e.sinceThrow >= 2);
+  if (!names.includes(e.next)) e.next = null;
+  if (!e.next && names.length) {
+    const fresh = names.filter(name => name !== e.last), pool = fresh.length ? fresh : names;
+    e.next = pool[Math.floor(seeded(run.seed, SALT + e.picks++)() * pool.length)];
+  }
+  // He casts only standing in his stance, facing the Keeper: a walk ends with its stop first.
+  // At the stair mouth he is there once no whole walk would bring him nearer.
+  const set = e.next !== null && run.tick >= e.avoidUntil && (target === hero || distance(e, target) - .15 < SHORTEST);
+  const stop = target === hero ? e.radius + run.tuning.hero.radius + .25 : .15;
+  const openingRoom = e.reposition && run.tick < e.avoidUntil && distance(hero, SQUARE) > SQUARE.r - 3 && distance(e, hero) < 4.2;
+  const to = openingRoom ? SQUARE : set ? null : target;
+  const g = stride(e, events, feet(run, e, { to, stop: openingRoom ? 0 : stop, exact: target !== hero, face: hero }));
+  const ready = set && !g.clip && facing(e, hero);
+  if (ready) { e.move = e.next; e.reposition = false; }
+  return ready;
+}
+
+export function warningTimes(run, e, name = e.move, phase = run.story.guardian) {
+  const spec = run.tuning.colossus[name];
+  if (name === 'throw') {
+    const first = Math.round(spec.tell * (phase.shed ? .85 : 1)) + spec.flight;
+    return phase.shed && !phase.armLost ? [first, first + spec.interval] : [first];
+  }
+  return (spec.times ?? [spec.tell]).map(t => Math.round(t * (phase.shed ? .85 : 1)));
+}
+
+/** Follow the attack's facing; stop at the first obstruction, keeping the destination within the square. */
+function advance(run, e, max) {
+  let p = point(e);
+  for (let d = .1; d <= max + 1e-6; d += .1) {
+    const next = { x: e.x + e.fx * d, z: e.z + e.fz * d };
+    if (!legal(run, next, e.radius)) break;
+    p = next;
+  }
+  return p;
+}
+
+export function warning(run, e) {
+  const spec = run.tuning.colossus[e.move], times = warningTimes(run, e), { x, z, fx, fz } = e;
+  const circle = (at, r, total) => ({ kind: 'circle', ...point(at), r, total, harm: spec.harm });
+  const ahead = (d, from = e) => ({ x: from.x + fx * d, z: from.z + fz * d });
+  if (e.move === 'fist') return [circle(ahead(spec.ahead), spec.reach, times[0])];
+  if (e.move === 'sweep') return [{ ...circle(e, spec.reach, times[0]), low: true }];
+  // The old double blow is still used by the existing body pose tests until the body lane replaces it.
+  if (e.move === 'stomp') return times.map((total, i) => circle(ahead(spec.ahead[i]), spec.reach[i], total));
+  if (e.move === 'stamp') return times.map((total, i) => ({ kind: 'ring', x, z, inner: spec.radii[i], r: spec.radii[i + 1], total, low: true, harm: spec.harm }));
+  if (e.move === 'smash' || e.move === 'backhand' || e.move === 'charge') {
+    const to = advance(run, e, clamp(distance(e, run.hero) - spec.short, 0, spec.step));
+    return [{ ...circle(ahead(spec.ahead, to), spec.reach, times[0]), to }];
+  }
+  const from = { ...ahead(1.4), y: 5.8 }, hero = run.hero;
+  // The two landing points fixed now are offset along the attack line, so the same sidestep clears both.
+  return times.map((total, i) => {
+    const at = i ? ground.settle({ x: hero.x + fx * 1.6, z: hero.z + fz * 1.6 }, .2, run.gates, run.solids) : hero;
+    const target = ground.hole(at.x, at.z, run) ? hero : at;
+    return { ...circle(target, spec.reach, total), block: true, flight: spec.flight, from, y: ground.height(target.x, target.z) };
+  });
+}
+
+export function prepare(run, e) {
+  if (!choices(run, e).includes(e.move)) return null;
+  const marks = warning(run, e), to = marks[0].to ?? point(e);
+  return { marks, to };
+}
+
+export function commit(run, e, blow) {
+  Object.assign(e, { from: point(e), to: blow.to, next: null });
+  e.sinceThrow = e.move === 'throw' ? 0 : Math.min(2, e.sinceThrow + 1);
+}
+
+function bodyAt(e, to, age, total, span) {
+  const k = smoothstep(0, 1, (age - total + span) / span);
+  return { x: mix(e.x, to.x, k), z: mix(e.z, to.z, k), r: e.radius };
+}
+
+export function travel(run, e) {
+  if (!e.to || !e.from) return;
+  const spec = run.tuning.colossus[e.move];
+  if (!spec?.step) return;
+  const p = bodyAt({ ...e.from, radius: e.radius }, e.to, e.stateTick, e.stateTicks, spec.travel);
+  move(run, e, p.x - e.x, p.z - e.z);
+}
+
+export function refused(e) {
+  e.last = e.move;
+  e.next = null;
+  e.reposition = true;
+}
+
+export function recover(run, e, events) {
+  if (e.state !== 'tired' || e.stateTick < 25) return;
+  stride(e, events, feet(run, e, { face: run.hero }));
+}
+
+export function afterBlow(run, e, events) {
+  const spec = run.tuning.colossus;
+  Object.assign(e, { last: e.move, next: null, from: null, to: null });
+  // A missed swing leaves the stone open for a counter. A landed swing can recover while the Keeper reels.
+  const open = e.castHit ? spec.hitOpen : spec.open;
+  const rest = e.move === 'smash' ? spec.stuck : open;
+  e.avoidUntil = run.tick + rest + (e.move === 'smash' ? 18 : 25);
+  pose(e, e.move === 'smash' ? 'stuck' : 'tired', rest);
+  events.push(event(e, e.state));
+}
+
+/** A fixed parabola; interpolation and collision use the same points. */
+export function blockPoint(from, to, k, landingRadius = 0) {
+  const y = mix(from.y, to.y - landingRadius, k) + 4 * 1.8 * k * (1 - k);
+  // Keep the incoming arc (and its mid-air answers) intact; the last few ticks
+  // descend to the block's own radius above the paving.
+  return { x: mix(from.x, to.x, k), z: mix(from.z, to.z, k),
+    y: landingRadius ? Math.max(y, to.y + .04 * (1 - k)) : y };
+}
+
+/** Swept spheres in relative 3D space, so two fast projectiles cannot cross between ticks unseen. */
+export function swept(a, b, c, d, radius) {
+  const v = [a.x - c.x, a.y - c.y, a.z - c.z], w = [b.x - d.x - v[0], b.y - d.y - v[1], b.z - d.z - v[2]];
+  const length = w.reduce((sum, n) => sum + n * n, 0);
+  const t = length ? clamp(-v.reduce((sum, n, i) => sum + n * w[i], 0) / length, 0, 1) : 0;
+  return Math.hypot(...v.map((n, i) => n + w[i] * t)) <= radius;
+}
+
+/** Try a delayed human response against every outstanding impact, including the moving body. */
+export function escape(run, e, marks, to = point(e)) {
+  const { hero, tuning, tick } = run, radius = tuning.hero.radius, spec = tuning.colossus;
+  if (run.marks.some(m => !m.done && m.due === tick && touches(m, hero, radius) &&
+    !(m.low && hero.y - ground.height(hero.x, hero.z) > tuning.jump.low) &&
+    !(hero.state === 'dash' && (!hero.roll || hero.stateTick < tuning.dash.guard)))) return false;
+  const all = [...run.marks.filter(m => !m.done && m.due > tick).map(m => ({ ...m, at: m.due - tick })), ...marks.map(m => ({ ...m, at: m.total }))];
+  if (!all.length) return true;
+  const last = Math.max(...all.map(m => m.at)), low = all.filter(m => m.low).map(m => m.at);
+  const strike = hero.state === 'strike' ? Math.max(0, (hero.move?.times ?? tuning.sword.times[hero.strikeIndex]).slice(0, 2).reduce((a, b) => a + b) - hero.stateTick) : 0;
+  const rolling = hero.state === 'dash' ? (hero.roll ? tuning.dash.time : tuning.dash.airTime) - hero.stateTick : 0;
+  const wait = Math.max(spec.reaction, (hero.still ?? 0) - tick, (hero.floored ?? 0) - tick, (hero.locked ?? 0) - tick, strike, rolling);
+  const approaches = [{ jump: 0, dash: 0 }];
+  if (!marks.some(m => m.block)) {
+    for (const at of low) approaches.push({ jump: Math.max(wait, at - Math.floor(tuning.jump.air / 2)), dash: 0 });
+    for (const mark of all) approaches.push({ jump: 0, dash: Math.max(wait, hero.dashCooldown, hero.air ? tuning.jump.air - hero.air : 0, mark.at - 10) });
+  }
+  for (const { jump, dash } of approaches) for (let i = 0; i <= 16; i++) {
+    const angle = i * Math.PI / 8, dx = i === 16 ? 0 : Math.sin(angle), dz = i === 16 ? 0 : Math.cos(angle);
+    const p = { ...point(hero), y: hero.y }, length = tuning.dash.time;
+    let safe = true, ramp = 0, vy = hero.vy / 60, airborne = !!hero.air, blocked = hero.state === 'dash' && hero.dashBlocked;
+    for (let t = 1; t <= last; t++) {
+      const body = bodyAt(e, to, t, marks[0]?.total ?? 1, spec[e.move]?.travel ?? 1);
+      const solids = [...run.solids, body];
+      const inDash = t <= rolling, roll = inDash || dash && t >= dash && t < dash + length;
+      if (dash && t === dash && !inDash) blocked = false;
+      const age = inDash ? hero.stateTick + t - 1 : t - dash, rollLength = inDash && !hero.roll ? tuning.dash.airTime : length;
+      if (inDash || t >= wait) {
+        const speed = roll ? inDash && !hero.roll ? tuning.dash.distance / rollLength
+          : tuning.dash.distance * ((1 - age / rollLength) ** 2 - (1 - (age + 1) / rollLength) ** 2)
+          : tuning.hero.speed / 60 * Math.min((ramp++ + .5) / tuning.hero.ramp, 1);
+        if (!roll || !blocked) {
+          const before = point(p);
+          ground.slide(p, (inDash ? hero.fx : dx) * speed, (inDash ? hero.fz : dz) * speed, radius, run.gates, solids);
+          if (roll && ground.hole(p.x, p.z, run)) { Object.assign(p, before); blocked = true; }
+        }
+      }
+      ground.settle(p, radius, run.gates, solids);
+      if (ground.hole(p.x, p.z, run) || distance(p, body) < body.r + radius - 1e-5) { safe = false; break; }
+      const floor = ground.height(p.x, p.z), gravity = 8 * tuning.jump.apex / tuning.jump.air ** 2;
+      if (t === jump && !airborne) { vy = gravity * (tuning.jump.air - 1) / 2; airborne = true; }
+      if (airborne && !(inDash && !hero.roll)) {
+        p.y += vy; vy -= gravity;
+        if (p.y <= floor) airborne = false;
+      }
+      if (!airborne) p.y = floor;
+      const protectedTick = roll && (inDash && !hero.roll || age < tuning.dash.guard);
+      for (const mark of all) {
+        const hit = mark.at === t && touches(mark, p, radius) && !(mark.low && p.y - floor > tuning.jump.low);
+        if (hit && !protectedTick) { safe = false; break; }
+      }
+      if (!safe) break;
+    }
+    if (safe) return true;
+  }
+  return false;
+}
+
+function launch(run, e, mark, events) {
+  const r = .8;
+  const p = { id: run.nextId++, kind: 'block', enemyId: e.id, markId: mark.id, cast: mark.cast,
+    // The flight's endpoint is the centre of the stone at ground contact.
+    from: { ...mark.from }, to: { x: mark.x, y: mark.y + r, z: mark.z }, born: run.tick, flight: mark.flight, r, ...mark.from };
+  Object.assign(p, { px: p.x, py: p.y, pz: p.z });
+  run.projectiles.push(p);
+  const holes = run.story.guardian.holes ??= [], side = run.projectiles.filter(block => block.kind === 'block' && block.cast === p.cast).length - 1;
+  holes.push(insideSquare({ x: e.x + e.fx * 2 + e.fz * side, z: e.z + e.fz * 2 - e.fx * side }, .3));
+  if (holes.length > 16) holes.shift();
+  events.push(event(e, 'block', { blockId: p.id, markId: mark.id, x: p.x, y: p.y, z: p.z, to: p.to }));
+}
+
+export function cancelBlocks(run, e, events, keepReturning = false) {
+  for (const p of run.projectiles) if (p.kind === 'block' && p.enemyId === e.id) {
+    if (!p.returning) events.push(event(e, 'blockBreak', { blockId: p.id, markId: p.markId, cancelled: true }));
+  }
+  run.projectiles = run.projectiles.filter(p => p.kind !== 'block' || p.enemyId !== e.id || keepReturning && p.returning);
+}
+
+function answerBlock(run, p, e, mark, events) {
+  // The sim already tested the spear's segment and the hammer's first contact, against the block's current position.
+  const answer = events.find(ev => ev.blockId === p.id && (ev.type === 'crack' || ev.type === 'spearBlock'));
+  if (!answer) return false;
+  mark.done = true;
+  if (answer.type === 'spearBlock') {
+    events.push(event(e, 'blockBreak', { blockId: p.id, markId: p.markId, x: answer.x ?? p.x, y: answer.y ?? p.y, z: answer.z ?? p.z }));
+    return true;
+  }
+  Object.assign(p, { returning: true, from: { x: p.x, y: p.y, z: p.z }, to: { ...point(e), y: 5.6 }, born: run.tick, flight: 36 });
+  events.push(event(e, 'blockReturn', { blockId: p.id, markId: p.markId, x: p.x, y: p.y, z: p.z, to: p.to, flight: p.flight }));
+  return false;
+}
+
+/** Called beside enemy impacts, after the Keeper's hit and crack events have arrived. */
+export function blocks(run, e, hurt, events) {
+  const marks = run.marks.filter(m => m.enemyId === e.id && m.block && !m.done);
+  for (const mark of marks) if (run.tick === mark.due - mark.flight) launch(run, e, mark, events);
+  const removed = new Set(), arrived = [];
+  for (const p of run.projectiles) {
+    if (p.kind !== 'block' || p.enemyId !== e.id) continue;
+    const mark = marks.find(m => m.id === p.markId);
+    if (!p.returning && mark && answerBlock(run, p, e, mark, events)) { removed.add(p.id); continue; }
+    Object.assign(p, { px: p.x, py: p.y, pz: p.z },
+      blockPoint(p.from, p.to, Math.min(1, (run.tick - p.born) / p.flight), p.returning ? 0 : p.r));
+    if (p.returning) {
+      if (run.tick < p.born + p.flight) continue;
+      removed.add(p.id);
+      arrived.push(p);
+      continue;
+    }
+    if (!mark) {
+      removed.add(p.id);
+      events.push(event(e, 'blockBreak', { blockId: p.id, markId: p.markId, cancelled: true }));
+      continue;
+    }
+    if (run.tick !== mark.due) continue;
+    removed.add(p.id);
+    events.push(event(e, 'blockLand', { blockId: p.id, markId: mark.id, x: mark.x, y: mark.y, z: mark.z }));
+  }
+  run.projectiles = run.projectiles.filter(p => !removed.has(p.id));
+  if (arrived.length && !['kneel', 'finish', 'caught', 'dead'].includes(e.state)) {
+    release(run, e);
+    cancelBlocks(run, e, events, true);
+    pose(e, 'stagger', run.tuning.colossus.stagger);
+    for (const p of arrived) events.push(event(e, 'stagger', { blockId: p.id }));
+  }
+  if (e.move === 'throw' && e.impact !== null && marks.length && marks.every(m => m.done)) {
+    e.impact = null;
+    delete e.cast;
+    pose(e, 'strike', 1);
+  }
+}
+
+export function vulnerability(run, e, events) {
+  const spec = run.tuning.colossus;
+  if (e.state === 'stagger') return spec.weakSpot;
+  const hit = events.findLast(h => h.type === 'hit' && h.id === e.id && h.damage === undefined);
+  if (!hit) return 1;
+  if (['throw', 'volley'].includes(hit.move) && hit.stuck !== false && Number.isFinite(hit.y)) {
+    const dx = hit.x - e.x, dz = hit.z - e.z, side = dx * e.fz - dz * e.fx, front = dx * e.fx + dz * e.fz;
+    const chest = Math.abs(side) <= 1.1 && hit.y >= 5 && hit.y <= 6.6 && front >= .45 && front <= e.radius + .1;
+    const shoulder = Math.abs(side) >= .9 && Math.abs(side) <= 2.1 && hit.y >= 6 && hit.y <= 7.2 && front >= -.25 && front <= 1.2 && !(run.story.guardian.armLost && side < 0);
+    if (chest || shoulder) return spec.weakSpot;
+  }
+  if (e.state === 'stuck' && !['throw', 'volley'].includes(hit.move)) {
+    const h = run.hero;
+    // Both fists are planted in front of the body. Test the actual swing against either low hand.
+    const hands = [-1.4, 1.4].map(side => ({ x: e.x + e.fx * 2.7 + e.fz * side, z: e.z + e.fz * 2.7 - e.fx * side }));
+    const mark = h.move && shape(run, h.move, h, h.from);
+    if (hands.some(hand => Number.isFinite(hit.y) ? distance(hit, hand) <= 1 : mark && touches(mark, hand, 1))) return spec.weakSpot;
+  }
+  // The closed stone guard yields while the guardian recovers from a blow. Spears can reach its cracks at any time.
+  if (['move', 'tell', 'strike'].includes(e.state) && !['throw', 'volley', 'dawn'].includes(hit.move)) {
+    hit.guarded = true;
+    return spec.guard;
+  }
+  if (e.state === 'tired') {
+    // A ground hammer blow can break the low cracks in the exposed stone during recovery.
+    return ['smash', 'plunge', 'crack'].includes(hit.move) ? spec.weakSpot : spec.vulnerable;
+  }
+  return 1;
+}
+
+export function remember(run, e) {
+  Object.assign(run.story.guardian, { x: e.x, z: e.z, facing: { fx: e.fx, fz: e.fz } });
+}
+
+export function phases(run, e, events) {
+  const story = run.story.guardian;
+  if (!story.shed && e.hp <= e.maxHp * .6) { story.shed = true; events.push(event(e, 'shed')); }
+  if (!story.armLost && e.hp <= e.maxHp * .25) {
+    story.armLost = true;
+    // Leave the middle path to the stair and the final sacrifice free. Pick stone clear of both actors and the edge.
+    for (let i = 0; i < 16; i++) {
+      const a = direction(e, run.hero) + Math.PI / 2 + i * Math.PI / 8;
+      const p = { x: e.x + Math.sin(a) * 4.6, z: e.z + Math.cos(a) * 4.6 };
+      if (Math.abs(p.x - SQUARE.x) < 3.2 || !legal(run, p, 2.3) || distance(p, run.hero) < 3 || distance(p, e) < e.radius + 1.8) continue;
+      story.arm = { ...p, r: 1.6, height: 1.8, name: 'fallen arm', id: 'guardian-arm', yaw: a };
+      break;
+    }
+    events.push(event(e, 'armLost', { arm: story.arm }));
+  }
+}
+
+export function safeKeeper(run, e, preferred, away = e.radius + run.tuning.hero.radius + .05) {
+  const start = insideSquare(preferred, run.tuning.hero.radius + .15), radius = run.tuning.hero.radius;
+  if (legal(run, start, radius) && distance(start, e) >= away) return start;
+  const angle = direction(e, start);
+  for (let i = 0; i < 16; i++) {
+    const a = angle + i * Math.PI / 8, p = { x: e.x + Math.sin(a) * away, z: e.z + Math.cos(a) * away };
+    if (legal(run, p, radius)) return p;
+  }
+  return { x: 0, z: 0 };
+}
+
+/** A short, validated approach for the caught fist; both actors end on firm stone. */
+export function catchPath(run, e) {
+  const keeper = safeKeeper(run, e, run.hero);
+  const gap = e.radius + run.tuning.hero.radius + .45, angle = direction(keeper, e);
+  for (let i = 0; i < 16; i++) {
+    const a = angle + i * Math.PI / 8, to = { x: keeper.x + Math.sin(a) * gap, z: keeper.z + Math.cos(a) * gap };
+    if (!legal(run, to, e.radius)) continue;
+    // The approach cannot cross the Keeper's body even if both endpoints are clear.
+    const dx = to.x - e.x, dz = to.z - e.z, length = Math.hypot(dx, dz);
+    const k = length ? clamp(((keeper.x - e.x) * dx + (keeper.z - e.z) * dz) / length ** 2, 0, 1) : 0;
+    if (distance({ x: e.x + dx * k, z: e.z + dz * k }, keeper) < e.radius + run.tuning.hero.radius + .02) continue;
+    const steps = Math.max(1, Math.ceil(length / .12));
+    const clear = Array.from({ length: steps }, (_, j) => ({ x: mix(e.x, to.x, (j + 1) / steps), z: mix(e.z, to.z, (j + 1) / steps) })).every(p => legal(run, p, e.radius));
+    if (!clear) continue;
+    const back = insideSquare({ x: to.x + Math.sin(a) * 1.35, z: to.z + Math.cos(a) * 1.35 }, e.radius);
+    const retreat = Array.from({ length: 12 }, (_, j) => ({
+      x: mix(to.x, back.x, (j + 1) / 12), z: mix(to.z, back.z, (j + 1) / 12)
+    })).every(p => legal(run, p, e.radius) && distance(p, keeper) >= e.radius + run.tuning.hero.radius);
+    return { keeper, from: point(e), to, back: retreat ? back : to };
+  }
+  return { keeper: safeKeeper(run, e, { x: e.x + e.fx * gap, z: e.z + e.fz * gap }, gap), from: point(e), to: point(e) };
+}
+
+export function caughtTravel(run, e) {
+  const scene = run.story.guardian.caught, retreating = e.stateTick >= 108;
+  const from = retreating ? scene.to : scene.from, to = retreating ? scene.back ?? scene.to : scene.to;
+  const k = retreating ? smoothstep(108, 141, e.stateTick) : smoothstep(0, 55, e.stateTick);
+  move(run, e, mix(from.x, to.x, k) - e.x, mix(from.z, to.z, k) - e.z);
+  turn(run, e, run.hero);
+  face(run.hero, direction(run.hero, e));
+}

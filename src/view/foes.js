@@ -7,6 +7,8 @@ import { bonesOf, shape, soften } from './hero.js';
 import { smoothstep } from '../geometry.js';
 import { fireCuts } from './effects.js';
 import { makeShadow } from './shadow.js';
+import { makeColossus } from './colossus.js';
+import { CROWD, makeHorde } from './horde.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -405,7 +407,7 @@ function flashOf(f, e, real) {
   for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
 }
 
-export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
+export async function makeFoes({ kinds, parts, files, ground, cue, stage, effects, hammer }, breathe) {
   const group = new THREE.Group(), live = new Map(), spare = {};
   let source;
   if (kinds.raider || kinds.shade) {
@@ -421,7 +423,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
   const meshes = { ...parts };
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
-    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue) };
+    shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects),
+    colossus: (body = files['guardian-body']) => makeColossus(body, stage.guardian, effects, hammer) };
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
@@ -429,8 +432,15 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
     if (f.world) group.add(f.world);
     return f;
   }
+  let disposed = false, attaching = null;
+  // The crowd is not a pool of bodies: it is one mesh of instances.
+  const horde = CROWD.some(type => kinds[type]) ? makeHorde(files.husk, CROWD.reduce((sum, type) => sum + (kinds[type] ?? 0), 0), ground) : null;
+  if (horde) group.add(horde.mesh);
   for (const [type, count] of Object.entries(kinds)) {
+    if (CROWD.includes(type)) continue;
     spare[type] = [];
+    // The guardian's body ships in its own file, after the first picture; its bodies join the pool with it (attach).
+    if (type === 'colossus' && !files['guardian-body']) continue;
     for (let i = 0; i < count; i++) {
       await breathe();
       const f = makeBody(type);
@@ -449,16 +459,57 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
   }
   return {
     group, live,
-    reset() { for (const [id, f] of live) park(id, f); },
+    /** A file that came after the first picture: the bodies made from it join the pool, hidden. */
+    // The bodies are built aside and join the pool all at once, so a picture in between never finds half a pool;
+    // a pool disposed meanwhile takes none of them.
+    attach(name, file, wait = async () => {}) {
+      if (name !== 'guardian-body' || !kinds.colossus || files['guardian-body']) return Promise.resolve([]);
+      return attaching ??= (async () => {
+        const made = [];
+        try {
+          for (let i = 0; i < kinds.colossus; i++) {
+            await wait();
+            if (disposed) break;
+            const f = make.colossus(file);
+            f.type = 'colossus';
+            f.group.visible = false;
+            if (f.world) f.world.visible = false;
+            made.push(f);
+          }
+        } catch (error) {
+          for (const f of made) f.dispose?.();
+          attaching = null;
+          throw error;
+        }
+        if (disposed) { for (const f of made) f.dispose?.(); return []; }
+        for (const f of made) { group.add(f.group); if (f.world) group.add(f.world); spare.colossus.push(f); }
+        files['guardian-body'] = file;
+        return made;
+      })();
+    },
+    upgradeMaps() { return Promise.all([...(spare.colossus ?? []), ...live.values()].map(f => f.upgradeMaps?.())); },
+    dispose() { disposed = true; for (const f of [...(spare.colossus ?? []), ...live.values()]) f.dispose?.(); },
+    reset() {
+      for (const [id, f] of live) park(id, f);
+      horde?.reset();
+    },
     event(e, run) { for (const f of live.values()) f.event?.(e, run); },
     update(run, mix, dt, real, camera) {
       seen.clear();
+      // The finished statue is stone scenery even after the rules have removed its corpse.
+      const ruin = stage.guardian?.ruin?.(run);
       for (const e of run.enemies) seen.add(e.id);
+      if (ruin) seen.add(ruin.id);
       for (const [id, f] of live) if (!seen.has(id)) park(id, f);
-      for (const e of run.enemies) {
+      horde?.update(run, mix, dt);
+      for (let i = 0; i < run.enemies.length + Number(!!ruin); i++) {
+        const e = run.enemies[i] ?? ruin;
+        if (horde && CROWD.includes(e.type)) continue;
         let f = live.get(e.id);
         if (!f) {
           f = spare[e.type].pop();
+          // A guardian whose body file has not come yet stays unseen for those frames; the rules go on.
+          if (!f && e.type === 'colossus' && !files['guardian-body']) continue;
           if (!f) throw new Error(`Foe pool ran out of ${e.type}`);
           f.group.visible = true;
           if (f.world) f.world.visible = true;
@@ -467,16 +518,25 @@ export async function makeFoes({ kinds, parts, files, ground, cue }, breathe) {
         }
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix);
         const goal = Math.atan2(e.fx, e.fz), d = Math.atan2(Math.sin(goal - f.yaw), Math.cos(goal - f.yaw));
-        f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
-        f.group.position.set(x, ground(x, z) ?? f.group.position.y, z);
+        // The guardian's turns are whole steps of his clips: the picture takes the rules' facing as it is.
+        if (e.type === 'colossus') {
+          const g = e.gait?.at >= run.tick - 1 ? e.gait : null;
+          f.yaw = g ? g.pyaw + Math.atan2(Math.sin(goal - g.pyaw), Math.cos(goal - g.pyaw)) * mix : goal;
+        }
+        else f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
+        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : ground(x, z) ?? f.group.position.y, z);
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
+        f.updateMaps?.(real);
         f.update(e, dt, e.stateTick + mix, run, camera);
+        if (e.type === 'colossus') continue; // its own struck piece lights, never the shared stone
         if (e.type === 'shadow') { flashOf(f, e, real); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);
         f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
         flashOf(f, e, real);
       }
+      // The guardian's maps can finish fading while he is still offstage.
+      for (const f of spare.colossus ?? []) f.updateMaps(real);
     }
   };
 }

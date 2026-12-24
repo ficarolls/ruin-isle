@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addEnemy, clearRay, touches } from '../src/enemies.js';
 import { LEVELS } from '../src/levels/index.js';
-import { STAIRS } from '../src/levels/temple/land.js';
+import { BRIDGE } from '../src/levels/vigil/land.js';
 import { createRun, step } from '../src/sim.js';
 import { TUNING } from '../src/tuning.js';
 
-const { jump, dash, hero: runner } = TUNING;
+const { jump, dash } = TUNING;
+// The vigil is a place of the Keeper: he runs with his own gait (src/arsenal.js gaitOf).
+const runner = TUNING.keeper.gait, boy = TUNING.hero;   // the meadow's hero keeps his
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} ≠ ${expected}`);
 const advance = (run, ticks, input) => Array.from({ length: ticks }, () => step(run, input)).flat();
 
@@ -18,7 +20,7 @@ function flat() {
 }
 
 test('a jump rises 1.25 m, lasts 40 ticks, carries 3.67 m at a run, and early and late presses count', () => {
-  for (const ramp of [0, runner.ramp]) {
+  for (const ramp of [0, boy.ramp]) {
     const run = flat(), { hero } = run;
     advance(run, ramp, { x: 1 });
     const { x, y } = hero;
@@ -32,7 +34,7 @@ test('a jump rises 1.25 m, lasts 40 ticks, carries 3.67 m at a run, and early an
     }
     near(peak - y, 1.25);
     near(hero.y, y);
-    near(hero.x - x, (jump.air - (ramp ? 0 : runner.ramp / 2)) * runner.speed / 60);
+    near(hero.x - x, (jump.air - (ramp ? 0 : boy.ramp / 2)) * boy.speed / 60);
     if (ramp) assert.equal((hero.x - x).toFixed(2), '3.67');
     assert.ok(!advance(run, jump.air, { jump: true }).some(e => e.type === 'jump'));
     assert.equal(hero.air, 0);
@@ -62,10 +64,10 @@ test('a jump rises 1.25 m, lasts 40 ticks, carries 3.67 m at a run, and early an
   assert.deepEqual(advance(both, 4).map(e => e.type), ['land', 'jump']);
 });
 
-test('a sprint jump covers 5.33 m and haste freezes in flight for release and press', () => {
+test('a Keeper\'s sprint jump covers 7.33 m and haste freezes in flight for release and press', () => {
   for (const running of [true, false]) {
-    const run = createRun({ level: 'temple' }), { hero } = run;
-    Object.assign(hero, { x: 0, z: 7, y: 0 });
+    const run = createRun({ level: 'vigil' }), { hero } = run;
+    Object.assign(hero, { x: 0, z: 45, y: 0 });
     advance(run, 12, { z: -1, run: running });
     const z = hero.z;
     step(run, { z: -1, run: running, jump: true });
@@ -74,13 +76,13 @@ test('a sprint jump covers 5.33 m and haste freezes in flight for release and pr
     assert.equal(hero.haste, Number(running));
     near(z - hero.z, jump.air * (running ? runner.sprint : runner.speed) / 60);
     step(run, { z: -1, run: !running });
-    near(hero.haste, running ? 11 / 12 : 1 / 12);
+    near(hero.haste, running ? (runner.haste - 1) / runner.haste : 1 / runner.haste);
   }
 });
 
-test('air dash keeps haste, travels 3.6 m in 12 ticks and restores ramp in five ticks', () => {
-  const run = createRun({ level: 'temple' }), { hero } = run;
-  Object.assign(hero, { x: 0, z: 7, y: 0 });
+test('air dash keeps haste, travels 3.6 m in 12 ticks and restores ramp in the Keeper\'s ramp', () => {
+  const run = createRun({ level: 'vigil' }), { hero } = run;
+  Object.assign(hero, { x: 0, z: 45, y: 0 });
   advance(run, 12, { z: -1, run: true });
   const start = hero.z;
   step(run, { z: -1, run: true, jump: true });
@@ -95,18 +97,18 @@ test('air dash keeps haste, travels 3.6 m in 12 ticks and restores ramp in five 
   assert.equal(hero.ramp, runner.ramp);
   assert.equal(hero.haste, 1);
   step(run, { z: -1 });
-  near(hero.vz, -8);
+  near(hero.vz, -runner.sprint);
   // A dash at jump tick 19 adds 3.6 m, minus the cost of re-accelerating.
   while (hero.air) step(run, { z: -1 });
-  near(start - hero.z, jump.air * 8 / 60 + dash.distance - runner.ramp / 2 * 8 / 60);
-  assert.ok(start - hero.z < 8.9);
+  near(start - hero.z, jump.air * runner.sprint / 60 + dash.distance - runner.ramp / 2 * runner.sprint / 60);
+  assert.ok(start - hero.z < 11.2);
 });
 
 test('the longest flat sprint jump and air dash is measured across all takeoff timings', () => {
   let farthest = 0;
   for (let moment = 1; moment < jump.air; moment++) {
-    const run = createRun({ level: 'temple' }), { hero } = run;
-    Object.assign(hero, { x: 0, z: 7, y: 0 });
+    const run = createRun({ level: 'vigil' }), { hero } = run;
+    Object.assign(hero, { x: 0, z: 45, y: 0 });
     advance(run, 12, { z: -1, run: true });
     const start = hero.z;
     step(run, { z: -1, jump: true, run: true });
@@ -118,7 +120,7 @@ test('the longest flat sprint jump and air dash is measured across all takeoff t
     farthest = Math.max(farthest, start - hero.z);
   }
   // The unchanged air dash suspends gravity and resets vertical speed, extending a late jump.
-  near(farthest, 9.8);
+  assert.ok(Math.abs(farthest - 12.3083) < 1e-3, `${farthest}`);   // the Keeper's gait: 9.8 m for the meadow's hero
 });
 
 test('one dash in the air keeps the height and a second one waits for the ground', () => {
@@ -143,76 +145,6 @@ test('one dash in the air keeps the height and a second one waits for the ground
   assert.ok(land >= 0 && events.findIndex(e => e.type === 'dash') > land);
 });
 
-test('the hole takes a walker and gives him back at the edge, a jumper crosses it with reach to spare', () => {
-  const { temple } = LEVELS, { lip, north: far } = STAIRS;
-  function approach(z) {
-    const run = createRun({ level: 'temple' });
-    for (let i = 0; run.hero.z > z; i++) {
-      assert.ok(i < 3000, `stuck at ${run.hero.z}`);
-      step(run, { z: -1 });
-    }
-    return run;
-  }
-  function dropsAndReturns(run) {
-    const hearts = run.hero.hearts, events = [];
-    for (let i = 0; i < 200 && events.length < 2 && run.hero.z > far; i++) {
-      events.push(...step(run, { z: -1 }).filter(e => e.type === 'fell' || e.type === 'back'));
-    }
-    assert.deepEqual(events.map(e => e.type), ['fell', 'back']);
-    assert.ok(run.hero.z >= lip && run.hero.z <= lip + 2);
-    assert.ok(!temple.hole(run.hero.x, run.hero.z, run));
-    assert.equal(run.hero.hearts, hearts);
-  }
-  dropsAndReturns(approach(lip + 2));
-
-  for (const [lead, rest] of [[1, false], [.3, true]]) {
-    const run = approach(lip + lead);
-    if (rest) step(run);
-    const before = run.hero.z;
-    const events = step(run, { z: -1, jump: true }).concat(advance(run, jump.air - 1, { z: -1 }));
-    assert.deepEqual(events.filter(e => ['jump', 'land', 'fell'].includes(e.type)).map(e => e.type), ['jump', 'land']);
-    assert.ok(run.hero.z < far);
-    if (rest) assert.ok(lip - far <= .65 * (before - run.hero.z));
-  }
-
-  // Who walked over the edge has the six ticks of grace for a jump, but no dash to save him.
-  for (const [late, saved] of [[2, true], [12, false]]) {
-    const run = approach(lip);
-    advance(run, late, { z: -1 });
-    const events = step(run, { z: -1, jump: true, dash: !saved }).concat(advance(run, 60, { z: -1 }));
-    assert.equal(events.some(e => e.type === 'jump'), saved);
-    assert.equal(events.some(e => e.type === 'fell'), !saved);
-    assert.ok(!events.some(e => e.type === 'dash'));
-  }
-
-  // Over a wide gap the moment of the dash decides; too low it meets the side of the far lip instead of climbing it.
-  const ends = new Set();
-  for (const runFast of [false, true]) for (let moment = 1; moment < 60; moment++) {
-    const run = createRun({ level: 'temple' }), { hero } = run;
-    Object.assign(run.story, { crumble: -60 });
-    Object.assign(hero, { z: -55.8, y: temple.height(0, -55.8), haste: Number(runFast), ramp: runFast ? runner.ramp : 0 });
-    const events = [];
-    for (let i = 0; i < 80 && !events.some(e => e.type === 'land' || e.type === 'fell'); i++) {
-      const { y } = hero;
-      events.push(...step(run, { z: -1, run: runFast, jump: i === 0, dash: i === moment }));
-      if (events.some(e => e.type === 'land')) assert.ok(hero.y - y <= TUNING.fall.depth, `lifted ${hero.y - y} at ${moment}`);
-    }
-    ends.add(events.at(-1).type);
-  }
-  assert.deepEqual(ends, new Set(['land', 'fell']));
-
-  for (const [x, z] of [[0, -1], [0, 1], [1, 0]]) {
-    const run = approach(lip + .3), start = run.hero.z;
-    advance(run, dash.time, { x, z, dash: true });
-    if (z < 0) {
-      assert.ok(run.hero.z >= lip && run.hero.z < lip + .12);
-      dropsAndReturns(run);
-    } else {
-      near(Math.hypot(run.hero.x, run.hero.z - start), dash.distance);
-    }
-  }
-});
-
 test('a low mark misses a jumper and hits a walker', () => {
   for (const jumping of [false, true]) {
     const run = flat(), { hero } = run;
@@ -232,24 +164,23 @@ test('a low mark misses a jumper and hits a walker', () => {
 });
 
 test('grace-tick takeoff preserves partial haste', () => {
-  const run = createRun({ level: 'temple' }), { hero } = run;
-  const z = STAIRS.lip + .05, y = LEVELS.temple.height(0, z);
+  const run = createRun({ level: 'vigil', step: 'king' }), { hero } = run;
+  run.enemies = [];
+  const z = BRIDGE.foot + BRIDGE.stub - .05, y = LEVELS.vigil.height(0, z);
   Object.assign(hero, { x: 0, z, y, ramp: runner.ramp, haste: .5 });
-  step(run, { z: -1, run: true });
+  step(run, { z: 1, run: true });
   assert.ok(hero.air);
   const haste = hero.haste;
-  assert.ok(step(run, { z: -1, jump: true }).some(e => e.type === 'jump'));
+  assert.ok(step(run, { z: 1, jump: true }).some(e => e.type === 'jump'));
   assert.equal(hero.haste, haste);
 });
 
 test('air dash lands on rising ground and keeps its 12-tick length through a hole edge', () => {
-  const run = createRun({ level: 'temple' }), { hero } = run, ground = LEVELS.temple;
-  Object.assign(run.story, { crumble: -58 });
-  const z = -55, y = ground.height(0, z);
-  // Air dash just above rising land; the crumble is a hole after z=-56.
+  const run = createRun({ level: 'vigil' }), { hero } = run, ground = LEVELS.vigil;
+  const z = -30, y = ground.height(0, z);
+  // Air dash just above rising land.
   Object.assign(hero, { x: 0, z, y: y + .01, air: 2, leap: true, vy: 0, fx: 0, fz: -1 });
   // First verify a landing on rising stairs on an intact section.
-  Object.assign(hero, { z: -89, y: ground.height(0, -89) + .01 });
   const events = advance(run, dash.airTime, { z: -1, dash: true });
   assert.ok(events.some(e => e.type === 'land'));
   assert.equal(hero.roll, false);
@@ -257,23 +188,25 @@ test('air dash lands on rising ground and keeps its 12-tick length through a hol
   step(run);
   assert.equal(hero.state, 'move');
 
-  // Air dash lands just before the upper stair hole; grounded strides must stop at its lip.
-  Object.assign(hero, { x: 0, z: STAIRS.lip + .4, y: ground.height(0, STAIRS.lip + .4), air: 1, leap: true, dashCooldown: 0, fx: 0, fz: -1 });
-  step(run, { z: -1, dash: true });
+  // Air dash lands on the bridge stub; grounded strides must stop at its lip.
+  run.stepName = 'king';
+  const lip = BRIDGE.foot + BRIDGE.stub;
+  Object.assign(hero, { x: 0, z: lip - .4, y: 0, air: 1, leap: true, dashCooldown: 0, fx: 0, fz: 1 });
+  step(run, { z: 1, dash: true });
   advance(run, dash.airTime - 1);
   assert.equal(hero.roll, false);
   assert.equal(hero.stateTick, dash.airTime);
-  assert.ok(hero.z >= STAIRS.lip);
+  assert.ok(hero.z < lip);
   step(run);
   assert.equal(hero.state, 'move');
 });
 
 test('air dash protects its first and last tick, even if it lands early', () => {
   for (const lands of [false, true]) for (const age of [1, dash.airTime]) {
-    const run = lands ? createRun({ level: 'temple' }) : flat(), { hero } = run;
+    const run = lands ? createRun({ level: 'vigil' }) : flat(), { hero } = run;
     if (lands) {
-      const z = -89;
-      Object.assign(hero, { x: 0, z, y: LEVELS.temple.height(0, z) + .01, air: 2, leap: true, vy: 0 });
+      const z = -30;
+      Object.assign(hero, { x: 0, z, y: LEVELS.vigil.height(0, z) + .01, air: 2, leap: true, vy: 0 });
     } else step(run, { jump: true });
     const enemy = addEnemy(run, 'raider', { x: hero.x + 1, z: hero.z }, 'recover', []);
     enemy.stateTicks = 10000;

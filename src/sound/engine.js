@@ -1,7 +1,7 @@
 import { db } from './synth.js';
 import { PARTS } from './score.js';
 
-// Every sound stays decoded, as 32-bit samples. Recorded files decode at the device rate (48 kHz), twice a recipe's.
+// Every sound stays decoded, as 32-bit samples, while its place is loaded (places.js). Recorded files decode at the device rate (48 kHz), twice a recipe's.
 // Recorded rain, wind and sea loops take most of it: about 3.5 MiB each.
 export const PCM_LIMIT = 24 * 1024 * 1024;
 export const NOISE_RATE = 24000;
@@ -19,7 +19,10 @@ function stop(source, at) {
   try { source?.stop(at); } catch { /* Already finished. */ }
 }
 function ended() {
-  this.voice?.shots.delete(this);
+  const voice = this.voice;
+  voice?.shots.delete(this);
+  // A voice that has played out lets its buffer go, so a sound unloaded with its place leaves memory for real.
+  if (voice?.source === this) voice.source = null;
   this.disconnect();
 }
 function set(param, value, at) {
@@ -42,7 +45,8 @@ function fade(param, value, at, length) {
   ramp(param, value, at + length);
 }
 
-export function createEngine(makeContext) {
+/** `limit`: the PCM budget; tools that hold every place at once (listen.js) raise it. */
+export function createEngine(makeContext, { limit = PCM_LIMIT } = {}) {
   const buffers = new Map(), voices = [], ambience = {}, swells = {};
   const partVoices = new Map(Object.keys(PARTS).map(name => [name, new Array(VOICES).fill(null)]));
   let context, graph, offline, state = 'waiting', bytes = 0, analyser, samples;
@@ -73,7 +77,12 @@ export function createEngine(makeContext) {
     limiter.connect(context.destination);
     const under = filter('lowpass', 20000, limiter, 0);
     const master = gain(under, isHidden ? 0 : 1);
-    const effectsVolume = gain(master, effects), musicVolume = gain(master, music);
+    // Speech: one voice at a time, at the Sound volume; music and the world dip under it (duck).
+    const duckWorld = gain(master, 1), duckMusic = gain(master, 1), speech = gain(master, effects);
+    // A long, dark echo for a voice from far inside the temple's door.
+    const echoIn = gain(), echoDelay = context.createDelay(1), echoBack = gain(echoDelay, .38), echoOut = filter('lowpass', 2400, speech);
+    echoIn.connect(echoDelay); echoDelay.delayTime.value = .23; echoDelay.connect(echoBack); echoDelay.connect(echoOut);
+    const effectsVolume = gain(duckWorld, effects), musicVolume = gain(duckMusic, music);
     const worldFade = gain(effectsVolume, isPaused ? 0 : 1), musicFade = gain(musicVolume, isPaused ? .35 : 1);
     const bus = { world: gain(worldFade), menu: gain(effectsVolume), music: gain(musicFade), ambience: gain(worldFade) };
     for (let i = 0; i < VOICES; i++) {
@@ -109,7 +118,7 @@ export function createEngine(makeContext) {
         }
       }
     }
-    return { master, under, limiter, effectsVolume, musicVolume, worldFade, musicFade, bus };
+    return { master, under, limiter, effectsVolume, musicVolume, worldFade, musicFade, bus, duckWorld, duckMusic, speech, echoIn };
   }
 
   function updateState() {
@@ -326,8 +335,46 @@ export function createEngine(makeContext) {
       if (!voice.loop) voice.end = last;
     }
   }
+  // Speech: a line's voice. One at a time: a new one ends the last (60 ms). Music and the world dip 6 dB under it, .15 s
+  // down and .5 s back up. `pan` places a cry in a fight; `echo` (0 to 1) sends it into the door's echo.
+  let speaking = null;
+  function duck(on, at) {
+    for (const node of [graph.duckWorld, graph.duckMusic]) {
+      node.gain.cancelScheduledValues(at);
+      node.gain.setValueAtTime(node.gain.value, at);
+      node.gain.linearRampToValueAtTime(on ? .5 : 1, at + (on ? .15 : .5));
+    }
+  }
+  function speak(buffer, { pan = 0, echo = 0 } = empty) {
+    if (!graph || !buffer || isHidden || isPaused || state !== 'running') return null;
+    hush(.06);
+    const at = now(), source = context.createBufferSource(), amp = context.createGain(), panner = context.createStereoPanner();
+    source.buffer = buffer;
+    panner.pan.value = Math.max(-.85, Math.min(.85, pan));
+    source.connect(amp);
+    amp.connect(panner);
+    panner.connect(graph.speech);
+    if (echo > 0) { const send = context.createGain(); send.gain.value = echo; panner.connect(send); send.connect(graph.echoIn); }
+    source.start(at);
+    const line = { source, amp, end: at + buffer.duration };
+    speaking = line;
+    duck(true, at);
+    source.onended = () => { if (speaking === line) { speaking = null; duck(false, now()); } };
+    return line;
+  }
+  /** Ends the voice that speaks, with a short fade (pause, mute, skip, the end of a place). */
+  function hush(length = .06) {
+    if (!speaking || !graph) return;
+    const at = now(), { source, amp } = speaking;
+    speaking = null;
+    amp.gain.setValueAtTime(amp.gain.value, at);
+    amp.gain.linearRampToValueAtTime(0, at + length);
+    try { source.stop(at + length + .01); } catch { /* already ended */ }
+    duck(false, at);
+  }
   function paused(on) {
     isPaused = on;
+    if (on) hush();
     if (!graph) return;
     target(graph.worldFade.gain, on ? 0 : 1, now(), .08);
     target(graph.musicFade.gain, on ? .35 : 1, now(), .08);
@@ -336,6 +383,7 @@ export function createEngine(makeContext) {
     isHidden = on;
     clearTimeout(timer);
     if (!graph || offline) return;
+    if (on) hush();
     if (!on) {
       drop(true);
       fade(graph.master.gain, 1, now(), .15);
@@ -356,6 +404,7 @@ export function createEngine(makeContext) {
     if (!graph) return;
     target(graph.musicVolume.gain, music, now(), .03);
     target(graph.effectsVolume.gain, effects, now(), .03);
+    target(graph.speech.gain, effects, now(), .03);            // speech follows the Sound volume
   }
   function air(name, gain, ease) {
     if (graph) target(ambience[name], gain, now(), ease);
@@ -384,7 +433,7 @@ export function createEngine(makeContext) {
   function keep(name, buffer) {
     const size = buffer.length * 4;
     if (buffers.has(name)) return;
-    if (bytes + size > PCM_LIMIT) throw new Error(`PCM budget exceeded by ${name}`);
+    if (bytes + size > limit) throw new Error(`PCM budget exceeded by ${name}`);
     if (buffer.numberOfChannels > 1) {
       const mono = context.createBuffer(1, buffer.length, buffer.sampleRate);
       const data = mono.getChannelData(0);
@@ -411,6 +460,29 @@ export function createEngine(makeContext) {
     }
   }
 
+  // A sound of a place the game has left: what still rings of it stops, waiting cues too, and its samples leave the count.
+  function forget(name) {
+    const buffer = buffers.get(name);
+    if (!buffer) return false;
+    const time = now();
+    for (let i = layers.length; i < voices.length; i++) {
+      const voice = voices[i];
+      let last = time;
+      for (const source of voice.shots) {
+        if (source.end <= time) continue;
+        if (source.buffer === buffer) {
+          stop(source, time);
+          source.end = time;
+        }
+        last = Math.max(last, source.end);
+      }
+      if (!voice.loop) voice.end = last;
+    }
+    buffers.delete(name);
+    bytes -= buffer.length * 4;
+    return true;
+  }
+
   // A recorded music track: its own level into the music bus, silent at first, and its decoded pieces played end to
   // end at exact times (music.js). They stay out of the PCM budget: music.js keeps two pieces of each track.
   function track() {
@@ -430,8 +502,9 @@ export function createEngine(makeContext) {
     };
   }
 
-  return { unlock, play, musicPart, track, drop, paused, hidden, volume, air, swell, under, meter, keep, now,
-    get state() { return state; }, get open() { return !!graph; }, get quiet() { return isPaused || isHidden; },
+  return { unlock, play, musicPart, track, drop, paused, hidden, volume, air, swell, under, meter, keep, forget, now, speak, hush,
+    get speaking() { return !!speaking; },
+    get state() { return state; }, get open() { return !!graph; }, settling: () => resuming ?? Promise.resolve(), get quiet() { return isPaused || isHidden; },
     decode: data => context.decodeAudioData(data), memory: () => bytes, ready: name => buffers.has(name),
     buffer: name => buffers.get(name), heard: () => ({ ...heard }) };
 }

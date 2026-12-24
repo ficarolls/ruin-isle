@@ -1,3 +1,7 @@
+import { inPrologue } from './flow.js';
+import { arsenalOn, dawnReady, has } from '../arsenal.js';
+import { movesFor, sprite } from './moves.js';
+
 const keys = (...names) => names.map(name => `<kbd>${name}</kbd>`).join('');
 
 // Shared by the controls list and the lessons.
@@ -18,6 +22,37 @@ const LESSON = {
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
 
+// The Moves page draws each sign of a press in the device's own look: a key cap, a pad button or the thumb's icon.
+const icon = (name, label) => `<i class="sign" role="img" aria-label="${label}"><svg aria-hidden="true"><use href="#i-${name}"/></svg></i>`;
+const cap = (name, label) => `<kbd aria-label="${label}">${name}</kbd>`;
+const SIGNS = {
+  keys: { strike: cap('J', 'strike'), roll: cap('K', 'roll'), jump: cap('Space', 'jump'), run: cap('Shift', 'run'), power: cap('F', 'power') },
+  pad: { strike: cap('X', 'strike'), roll: cap('B', 'roll'), jump: cap('A', 'jump'), run: cap('L3', 'run'), power: cap('RB', 'power') },
+  touch: { strike: icon('blade', 'strike'), roll: icon('dash', 'roll'), jump: icon('jump', 'jump'), run: icon('stick', 'run'), power: icon('dawn', 'Dawn') }
+};
+const MARKS = { tap: 'tap', hold: 'hold', long: 'long hold' };
+/** One row's press as signs: a strike cap once before each run of taps and holds, a dot for a tap, a bar for a hold. */
+function pressSigns(press, device) {
+  const signs = SIGNS[device] ?? SIGNS.keys;
+  let out = '', striking = false;
+  for (const sign of press) {
+    if (MARKS[sign]) {
+      if (!striking) out += signs.strike;
+      striking = true;
+      out += `<b class="${sign}" role="img" aria-label="${MARKS[sign]}"></b>`;
+      continue;
+    }
+    striking = false;
+    out += sign === 'near' ? icon('near', 'foe close') : signs[sign];
+  }
+  return out;
+}
+// The hero whose moves the page shows: the Keeper in a place of his arsenal; elsewhere none yet.
+const heroOf = run => run && arsenalOn(run) ? 'keeper' : null;
+
+/** The throw's hint shows while the place's script asks for it (`story.throwHint`) and the Keeper still has the spear. */
+export const throwHintOn = run => Boolean(run) && arsenalOn(run) && Boolean(run.story?.throwHint) && has(run, 'spear');
+
 const hidden = (el, value) => { if (el.hidden !== value) el.hidden = value; };
 const inert = (el, value) => { if (el.inert !== value) el.inert = value; };
 const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -27,10 +62,10 @@ const toggle = (el, name, on) => { if (el.classList.contains(name) !== on) el.cl
 const items = 'button:not([disabled]), input:not([disabled]), a[href]';
 
 export function createScreens(ui, { send, pick, guard, onHover, changeSettings, now }) {
-  const panels = ['menu', 'confirm', 'credits', 'settings', 'choosing', 'paused', 'result'];
+  const panels = ['menu', 'confirm', 'credits', 'settings', 'moves', 'choosing', 'paused', 'result'];
   const form = ui['settings-form'];
   let top = null, pendingFocus = null, marked = null, device = '', lesson = null, veil = false, leavingAt = null;
-  let settings, holdPart = -1;
+  let settings, holdPart = -1, captionName = '', movesDrawn = '', hasMoves = false, movesRun = null;
   const openers = new Map();                     // the button each panel was opened from, to give focus back to
 
   function controls() {
@@ -53,8 +88,27 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     mark(el);
   }
   function focus(state) { pendingFocus = state; }
-  function show(flow, { hasCheckpoint = flow.checkpoint, ending = false } = {}) {
+  // The Moves: its entry shows where the hero has a table; its rows are drawn when it opens, and again when the device or
+  // the powers change. The picture loads only then.
+  function moves(run, open) {
+    const hero = heroOf(run);
+    movesRun = run;
+    hasMoves = Boolean(hero) && movesFor(hero).length > 0;
+    hidden(ui['to-moves'], !hasMoves);
+    if (!open || !hasMoves) return;
+    const rows = movesFor(hero, run.story?.powers), key = `${hero} ${device} ${rows.map(r => r.taken ? 0 : 1).join('')}`;
+    if (key === movesDrawn) return;
+    movesDrawn = key;
+    const { src, cells } = sprite(hero);
+    ui['moves-list'].style.setProperty('--sprite', `url("${src}")`);
+    ui['moves-list'].style.setProperty('--cells', String(cells));
+    html(ui['moves-list'], rows.map(row => `<li data-move="${row.id}"${row.taken ? ' class="taken"' : ''}>` +
+      `<i class="pose" style="--cell: ${row.cell}" aria-hidden="true"></i><span class="name">${row.name}</span>` +
+      `<span class="press">${pressSigns(row.press, device)}</span>${row.taken ? '<span class="away">taken</span>' : ''}</li>`).join(''));
+  }
+  function show(flow, { hasCheckpoint = flow.checkpoint, ending = false, run = null } = {}) {
     const { state } = flow, playing = state === 'playing' || state === 'prologue';
+    moves(run, state === 'moves');
     if (document.body.dataset.state !== state) document.body.dataset.state = state;
     inert(ui['loading-screen'], state !== 'loading');
     for (const name of panels) {
@@ -70,13 +124,13 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       text(ui.loading, failed ? 'The island could not be loaded.' : 'The night is coming…');
     }
     hidden(ui['loading-retry'], state !== 'loading' || !failed);
-    hidden(ui['skip-intro'], flow.level !== 'temple');
+    hidden(ui['skip-intro'], !inPrologue(flow));
     hidden(ui['to-menu'], flow.level !== 'meadow');
     hidden(ui.hud, !playing && !flow.stack.some(s => ['playing', 'prologue', 'choosing'].includes(s)) && state !== 'choosing');
     inert(ui.hud, !playing || ending);
     inert(ui.world, !playing && state !== 'shore');
     if (!playing) hidden(ui.label, true);
-    const skip = state === 'prologue' || state === 'shore' || ending && state === 'playing';
+    const skip = state === 'prologue' || state === 'shore' || state === 'water' && flow.after === 'shore' || ending && state === 'playing';
     hidden(ui.skip, !skip);
     inert(ui.skip, !skip);
     text(ui['skip-text'], state === 'prologue' ? 'Skip intro' : 'Skip');
@@ -129,6 +183,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     document.body.dataset.device = value;
     html(ui.controls, [...Object.values(HELP[value]).map(t => `<li>${t}</li>`), ...TIPS.map(t => `<li class="tip">${t}</li>`)].join(''));
     lesson = null;
+    moves(movesRun, !ui.moves.hidden);
   }
   function hint(want) {
     const message = LESSON[device]?.[want] ?? HELP[device]?.[want] ?? '';
@@ -138,6 +193,41 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     if (message) html(ui.hint, message);
   }
   function soundHint(on) { hidden(ui['sound-hint'], !on); }
+  // The spoken line: the speaker's name in their colour over what they say. It comes in quietly and fades out;
+  // the words stay while it fades, so nothing jumps. A screen reader hears each new line once.
+  function caption(line) {
+    const name = line?.name ?? '';
+    if (name === captionName) return;
+    captionName = name;
+    toggle(ui.caption, 'on', !!line);
+    attr(ui.caption, 'data-line', name);
+    if (!line) return;
+    attr(ui.caption, 'data-who', line.who);
+    text(ui['caption-who'], line.speaker);
+    text(ui['caption-said'], line.text);
+    // The entrance plays again for every new line, also one by the same speaker.
+    ui.caption.classList.remove('said');
+    void ui.caption.offsetWidth;
+    ui.caption.classList.add('said');
+  }
+  // The Keeper's power. On touch its thumb is the Dawn's sign, always there while he owns it: dim until full, its ring
+  // filling. With keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt in the middle shows
+  // only when `prompt` says (once in the prologue, src/main.js). Called each frame.
+  function power(run, prompt = false) {
+    const touch = document.body.dataset.device === 'touch', keeper = Boolean(run) && arsenalOn(run), owned = keeper && has(run, 'dawn');
+    const ready = owned && dawnReady(run), shown = touch ? keeper : ready && prompt;
+    hidden(ui.power, !shown);
+    inert(ui.power, !(touch ? owned : shown));
+    if (touch && keeper) {
+      // A Dawn the King took stays as a dark, cracked sign; the once-prompt makes the full thumb pulse.
+      ui.power.classList.toggle('taken', !owned);
+      ui.power.classList.toggle('empty', !ready);
+      ui.power.classList.toggle('prompt', ready && prompt);
+      const left = String(1 - Math.round(Math.min(1, run.story.charge ?? 0) * 100) / 100);
+      if (ui.power.style.getPropertyValue('--dawn-left') !== left) ui.power.style.setProperty('--dawn-left', left);
+    }
+    if (ui['throw-hint']) hidden(ui['throw-hint'], !throwHintOn(run));
+  }
 
   function fill(value) {
     settings = value;
@@ -205,8 +295,8 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   for (const el of ui.menu.querySelectorAll('[data-choice]')) click(el, { type: 'menu', choice: el.dataset.choice });
   for (const [id, type] of [['confirm-yes', 'confirm-yes'], ['confirm-no', 'confirm-no'], ['again', 'again'],
     ['water-retry', 'retry'], ['loading-retry', 'retry']]) click(ui[id], { type });
-  for (const el of [ui.credits, ui.settings]) click(el.querySelector('.back'), { type: 'back' });
-  for (const [id, choice] of [['resume', 'resume'], ['to-settings', 'settings'], ['skip-intro', 'skip'], ['to-menu', 'main']]) {
+  for (const el of [ui.credits, ui.settings, ui.moves]) click(el.querySelector('.back'), { type: 'back' });
+  for (const [id, choice] of [['resume', 'resume'], ['to-moves', 'moves'], ['to-settings', 'settings'], ['skip-intro', 'skip'], ['to-menu', 'main']]) {
     click(ui[id], { type: 'pause-menu', choice });
   }
   click(ui['result-menu'], { type: 'menu', choice: 'main' });
@@ -214,6 +304,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const card = e.target.closest('[data-index]');
     if (card) pick(Number(card.dataset.index));
   });
-  return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, fill,
+  return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, caption, power, fill,
+    get hasMoves() { return hasMoves; },
     get focusIndex() { return Number(ui.choices.querySelector('[data-on]')?.dataset.index ?? 0); } };
 }

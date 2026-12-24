@@ -1,0 +1,38 @@
+import { AMBIENCE_NOISE, layers } from './engine.js';
+import { PARTS } from './score.js';
+
+// Which sounds belong to one place: they load with it and leave memory when the game goes to another place
+// (they fall silent, leave the memory count, and load again when the place comes back). A sound named in no
+// place is heard everywhere and stays: steps, the hero, the menu, common hits, fire, ambience loops, music parts.
+// A name may stand in two places; it stays while the game is in either. `name*` takes every sound starting so.
+// The key is the level id, as `sound.scene(name, { level })` gets it. A new place or sound is one more line.
+export const PLACES = {
+  meadow: ['bushCut', 'swingCut', 'heartDrop', 'heartTake', 'seeker', 'birds', 'splash', 'mirror', 'fed', 'fedEye', 'solved',
+    'chest', 'waveClear', 'wake', 'tired', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'tellWarden', 'strikeBlob',
+    'strikeRaider', 'strikeTusker', 'strikeWarden', 'hitBlob', 'hitRaider', 'hitWarden', 'cloak'],
+  // The Keeper's arsenal (src/arsenal.js).
+  // Its crowd speaks with shade sounds; its waves end as the meadow's do.
+  // The guardian speaks with the meadow Warden's stone voice; the King has the Shadow's voice.
+  vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear', 'shadow*', 'thunder*', 'door', 'rise',
+    'broken', 'slam', 'sweep', 'sweepTell', 'lastTell', 'lastBlow', 'stone', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
+    'glint*', 'crumble', 'dark']
+};
+
+const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')
+  ? { place, test: sound => sound.startsWith(name.slice(0, -1)) }
+  : { place, test: sound => sound === name }));
+// Loops (ambience, its noise, the score's parts) stay: they are heard across places, and a pattern must not catch them.
+const loops = new Set([AMBIENCE_NOISE, ...layers, ...Object.keys(PARTS)]);
+const cache = new Map();
+
+/** The places a sound belongs to; empty for a sound heard everywhere. */
+export function placesOf(name) {
+  if (!cache.has(name)) cache.set(name, loops.has(name) ? [] : [...new Set(rules.filter(rule => rule.test(name)).map(rule => rule.place))]);
+  return cache.get(name);
+}
+
+/** Whether a sound may live in memory while the game is in `place` (undefined: no place yet). */
+export function belongs(name, place) {
+  const places = placesOf(name);
+  return !places.length || places.includes(place);
+}
