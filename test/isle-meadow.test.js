@@ -61,7 +61,10 @@ test('the crag: four stacks, the way round them climbs to the bowl, its ledge me
     // No stretch of the way climbs more than half a step in a stride of the hero.
     assert.ok(Math.abs(by - ay) / Math.max(.01, Math.hypot(bx - ax, bz - az)) < .5 / .12 * .12 * 4.2, `slope at ${bx},${bz}`);
   }
-  assert.ok(GOAT_PATH.length > 60);
+  // The whole way from the court's ledge to the bowl is long: well over a hundred metres of climbing.
+  let long = 0;
+  for (let i = 1; i < GOAT_PATH.length; i++) long += Math.hypot(GOAT_PATH[i][0] - GOAT_PATH[i - 1][0], GOAT_PATH[i][1] - GOAT_PATH[i - 1][1]);
+  assert.ok(long > 140, `the goat's way is ${long.toFixed(0)} m`);
   assert.equal(SPOTS.top.y, 46);
 });
 
@@ -490,4 +493,80 @@ test('the chasm can be leapt early (full haste, a jump at the rim, an air dash l
     if (jumped >= 0 && t > jumped + 3 && !run.hero.air) break;
   }
   assert.ok(run.hero.z < GORGE.chasm.z0 && run.hero.state !== 'fallen', `landed at ${run.hero.z.toFixed(1)}`);
+});
+
+/** A careful walker along a polyline [x, z]: keeps to its middle, looks 1.5 m ahead. How far he got, and his falls. */
+function walkAlong(run, way, ticks) {
+  const len = [0];
+  for (let i = 1; i < way.length; i++) len.push(len[i - 1] + Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]));
+  const ahead = s => {
+    let i = 1;
+    while (i < way.length - 1 && len[i] < s) i++;
+    const f = Math.min(1, Math.max(0, (s - len[i - 1]) / (len[i] - len[i - 1] || 1)));
+    return [way[i - 1][0] + (way[i][0] - way[i - 1][0]) * f, way[i - 1][1] + (way[i][1] - way[i - 1][1]) * f];
+  };
+  let done = 0, k = 1, fell = 0;
+  for (let t = 0; t < ticks && done < len.at(-1) - .5; t++) {
+    const h = run.hero;
+    let best = Infinity, bd = done, bk = k;
+    for (let i = k; i < Math.min(way.length, k + 4); i++) {
+      const [ax, az] = way[i - 1], [bx, bz] = way[i], ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1;
+      const f = Math.min(1, Math.max(0, ((h.x - ax) * ex + (h.z - az) * ez) / l2)), d = Math.hypot(h.x - ax - ex * f, h.z - az - ez * f);
+      if (d < best - 1e-6) { best = d; bd = len[i - 1] + f * Math.sqrt(l2); bk = i; }
+    }
+    if (bd >= done) { done = bd; k = bk; }
+    const [wx, wz] = ahead(done + 1.5), dx = wx - h.x, dz = wz - h.z, d = Math.hypot(dx, dz) || 1;
+    step(run, { x: dx / d, z: dz / d });
+    if (h.state === 'fallen') fell++;
+  }
+  return { done, length: len.at(-1), fell };
+}
+
+test('the grotto\'s way at the sea: from the ledge north of the low stack into the cleft under the lip, no fall', async () => {
+  const { GROTTO } = await import('../src/levels/isle/meadow/crag.js');
+  const run = createRun({ level: 'isle', seed: 2 });
+  run.tale.phase = 'isle'; run.stepName = 'free'; run.gates.breach = 'open'; run.gates.heap = 'open';
+  const start = { x: -20, z: -23 }, y0 = land(start.x, start.z);
+  Object.assign(run.hero, { x: start.x, z: start.z, px: start.x, pz: start.z, y: y0, py: y0, vy: 0, air: 0 });
+  const r = walkAlong(run, [[start.x, start.z], ...RAMPS[1].points.map(([x, z]) => [x, z])], 60 * 40);
+  assert.ok(r.done >= r.length - .5, `stopped ${r.done.toFixed(0)} m along ${r.length.toFixed(0)} m`);
+  assert.equal(r.fell, 0);
+  assert.ok(Math.hypot(run.hero.x - GROTTO.x, run.hero.z - GROTTO.z) < 1.5 && run.hero.y < 2, 'in the grotto');
+});
+
+test('a walker climbs the crag by the rules alone: from the court along the ledge and every ramp up to the bowl', () => {
+  const run = createRun({ level: 'isle', seed: 2 });
+  run.tale.phase = 'isle'; run.stepName = 'free';
+  // The Watcher has thrown the court's west wall down and swept its heap away.
+  run.gates.breach = 'open'; run.gates.heap = 'open';
+  const start = { x: -2, z: -23 }, y0 = land(start.x, start.z);
+  Object.assign(run.hero, { x: start.x, z: start.z, px: start.x, pz: start.z, y: y0, py: y0, vy: 0, air: 0, fx: -1, fz: 0 });
+  // The ledge to the low stack's ramp, then the goat's way: every ramp but the grotto's, end to end. He keeps to the
+  // middle of the way and looks 1.5 m ahead along it (a careful walker, not one who cuts corners).
+  const way = [[start.x, start.z], [-24.6, -23], ...GOAT_PATH.map(([x, z]) => [x, z])], top = SPOTS.top;
+  const len = [0];
+  for (let i = 1; i < way.length; i++) len.push(len[i - 1] + Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]));
+  const ahead = s => {
+    let i = 1;
+    while (i < way.length - 1 && len[i] < s) i++;
+    const f = Math.min(1, Math.max(0, (s - len[i - 1]) / (len[i] - len[i - 1] || 1)));
+    return [way[i - 1][0] + (way[i][0] - way[i - 1][0]) * f, way[i - 1][1] + (way[i][1] - way[i - 1][1]) * f];
+  };
+  let done = 0, k = 1, fell = 0;
+  for (let t = 0; t < 60 * 150 && done < len.at(-1) - .5; t++) {
+    const h = run.hero;
+    let best = Infinity, bd = done, bk = k;
+    for (let i = k; i < Math.min(way.length, k + 4); i++) {
+      const [ax, az] = way[i - 1], [bx, bz] = way[i], ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1;
+      const f = Math.min(1, Math.max(0, ((h.x - ax) * ex + (h.z - az) * ez) / l2)), d = Math.hypot(h.x - ax - ex * f, h.z - az - ez * f);
+      if (d < best - 1e-6) { best = d; bd = len[i - 1] + f * Math.sqrt(l2); bk = i; }
+    }
+    if (bd >= done) { done = bd; k = bk; }
+    const [wx, wz] = ahead(done + 1.5), dx = wx - h.x, dz = wz - h.z, d = Math.hypot(dx, dz) || 1;
+    step(run, { x: dx / d, z: dz / d });
+    if (h.state === 'fallen') fell++;
+  }
+  assert.ok(done >= len.at(-1) - .5, `stopped ${done.toFixed(0)} m along a way of ${len.at(-1).toFixed(0)} m`);
+  assert.equal(fell, 0, 'never fell');
+  assert.ok(Math.abs(run.hero.y - top.y) < .6 && Math.hypot(run.hero.x - top.x, run.hero.z - top.z) < 8, `ends at ${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}, ${run.hero.y.toFixed(1)}`);
 });
