@@ -1,23 +1,27 @@
 // Before the first fire every standable place one can reach on foot, from the shore where a game begins or from the
 // court (walk, jump, a run-jump with an air dash, any drop), leads back to the court: no place on the isle's
-// meadow has death as its only exit. A grid search over the land's floor: npm test samples it at 2 m, the fights tool
-// runs it at 1 m.
+// meadow, nor on the Hearth's land one walks on into after an early leap of the chasm, has death as its only exit.
+// A grid search over the land's floor, up to the closed parts' black walls: npm test samples it at 2 m, the fights
+// tool runs it at 1 m.
 import { LEVELS } from '../levels/index.js';
 
 const RISE = 1.1, WALK = .55;
 
 /**
- * `{ reachable, trapped: [[x, z, y]] }` for the meadow on a grid of `step` metres. Where one may get to is reckoned
+ * `{ reachable, trapped: [[x, z, y]], byPart }` for the meadow and the Hearth (`parts`) on a grid of `step` metres. Where one may get to is reckoned
  * generously (`out`: the farthest leap and how much each metre of drop adds), the way back strictly (`home`), so a
  * trap is never hidden by the grid's rounding. Measured by bots (a run at full haste, a jump at the rim, an air dash
  * late in the fall): 12.1 m across the chasm from 6.8 m down to 3.2 m.
  */
-export function wayBack({ step = 2, out = { jump: 10.5, drop: 1 }, home = { jump: 9, drop: .5 }, box = { x0: -140, x1: 66, z0: -158, z1: 160 }, start = { x: -12, z: 86 }, court = { x: 0, z: -23 } } = {}) {
+export function wayBack({ step = 2, out = { jump: 10.5, drop: 1 }, home = { jump: 9, drop: .5 }, box = { x0: -140, x1: 72, z0: -334, z1: 160 }, parts = ['meadow', 'hearth'], start = { x: -12, z: 86 }, court = { x: 0, z: -23 } } = {}) {
   const isle = LEVELS.isle;
   const cols = Math.round((box.x1 - box.x0) / step) + 1, rows = Math.round((box.z1 - box.z0) / step) + 1;
   const H = new Float32Array(cols * rows).fill(NaN);
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const s = isle.floor(box.x0 + i * step, box.z0 + j * step, 200, null);
+    const x = box.x0 + i * step, z = box.z0 + j * step;
+    // A closed part is a wall at every height: nothing behind it is a place.
+    if (!parts.includes(isle.partAt(x, z))) continue;
+    const s = isle.floor(x, z, 200, null);
     if (s && s.y > .3) H[j * cols + i] = s.y;
   }
   const id = (i, j) => j * cols + i;
@@ -57,10 +61,13 @@ export function wayBack({ step = 2, out = { jump: 10.5, drop: 1 }, home = { jump
     i + a >= 0 && i + a < cols && j + b >= 0 && j + b < rows && Math.abs(H[id(i + a, j + b)] - H[k]) <= WALK); };
   const trapped = [];
   let reachable = 0;
+  const byPart = {};
   for (let k = 0; k < H.length; k++) {
     if (!(there[k] || fromCourt[k])) continue;
     reachable++;
+    const part = isle.partAt(box.x0 + (k % cols) * step, box.z0 + Math.floor(k / cols) * step);
+    byPart[part] = (byPart[part] ?? 0) + 1;
     if (!back[k] && flat(k)) trapped.push([box.x0 + (k % cols) * step, box.z0 + Math.floor(k / cols) * step, +H[k].toFixed(1)]);
   }
-  return { reachable, trapped, courtFromStart: !!there[cell(court)] };
+  return { reachable, trapped, courtFromStart: !!there[cell(court)], byPart };
 }

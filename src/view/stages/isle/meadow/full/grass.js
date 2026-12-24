@@ -13,7 +13,11 @@ const RING = 3, ROOM = 1024;
 const CUT = 4;                                            // cut marks per metre
 const NEAR = 10, FAR = 26, MIN_DETAIL = .65;
 const keepAt = d => (1 - .94 * smoothstep(5, 46, d)) * (1 - .5 * smoothstep(46, 90, d));
-const squareDistance = (eye, x, z, half) => Math.hypot(Math.max(0, Math.abs(eye.x - x) - half), Math.max(0, Math.abs(eye.z - z) - half));
+// An eye high over the grass (on the crag's top, 40 m up) sees it as far as it is: the height over what the camera
+// has in normal play (ABOVE) counts as distance, so a field under a cliff is drawn as thin as a field that far off.
+const ABOVE = 6;
+const lift = (eye, ground) => Math.max(0, eye.y - ground - ABOVE);
+const squareDistance = (eye, x, z, half, ground = Infinity) => Math.hypot(Math.max(0, Math.abs(eye.x - x) - half), Math.max(0, Math.abs(eye.z - z) - half), lift(eye, ground));
 /** Every kind of plant has its own luck: a change of the coast does not move the trees. */
 export function makeRandom(seed) {
   return () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1) + 0x6d2b79f5 | 0; return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };
@@ -229,7 +233,7 @@ void main() {
   vec2 root = aPatch.xy + local;
   vec4 w = world(root);
   vec2 uv = worldUv(root);
-  float far = length(root - cameraPosition.xz);
+  float far = length(vec3(root - cameraPosition.xz, max(0., cameraPosition.y - w.r - ${ABOVE}.)));
   // Fewer, wider blades with distance: each one shrinks away smoothly, nothing pops.
   float keep = uDensity * mix(1., .060, smoothstep(5., 46., far)) * mix(1., .5, smoothstep(46., 90., far));
   float alive = (1. - smoothstep(keep * .82, keep, aMore.x * (65535. / ${MOST}.))) * step(aMore.y * .85 + .04, w.g);
@@ -361,7 +365,7 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
       const bounds = phone ? new THREE.Box3(new THREE.Vector3(x - 3.5, low - .6, z - 3.5), new THREE.Vector3(x + 3.5, high + 2.4, z + 3.5)) : null;
       patches.push({ x, z, bounds, first, end: ids.length });
     }
-    if (patches.length) chunks.push({ sphere, c, s, patches });
+    if (patches.length) chunks.push({ sphere, c, s, patches, top: high });
   }
   const list = new Uint16Array(ids);
   uniforms.uSeeds = { value: table(seeds, THREE.RGBAIntegerFormat, 4) };
@@ -403,17 +407,17 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
       const mid = (phone ? 4 : NEAR + fine * 13) * detail;
       const far = (phone ? 10 : FAR + fine * 20) * detail, eye = camera.position;
       for (const batch of batches) batch.count = 0;
-      for (const { sphere, c, s, patches } of chunks) {
+      for (const { sphere, c, s, patches, top } of chunks) {
         if (!frustum.intersectsSphere(sphere)) continue;
         const { x, z } = sphere.center;
-        const near = squareDistance(eye, x, z, 4);
+        const near = squareDistance(eye, x, z, 4, top);
         const shape = near < mid ? 0 : near < far ? 1 : 2, batch = batches[shape];
         // In steps of 1/32: a list that does not change is not sent to the card again.
         const bend = Math.round((shape === 0 ? smoothstep(mid - 3, mid, near) : smoothstep(far - 5, far, near)) * 32) / 32;
         const corners = shapes[shape].length * 2 + 1;
         for (const patch of patches) {
           if (patch.bounds && !frustum.intersectsBox(patch.bounds)) continue;
-          const distance = squareDistance(eye, patch.x, patch.z, half);
+          const distance = squareDistance(eye, patch.x, patch.z, half, top);
           const count = bladeCount(list, patch.first, patch.end, Math.ceil(MOST * density * keepAt(distance)));
           for (let i = 0; i < count; i += block) {
             const k = batch.count++ * 8;

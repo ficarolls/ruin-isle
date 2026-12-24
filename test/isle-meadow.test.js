@@ -467,12 +467,15 @@ test('mashing his guard: the second blow braces him (seams flare, Flick once), a
   assert.ok(shove.t - brace.t >= BRACE, `shove ${shove.t - brace.t} ticks after the brace`);
 });
 
-test('the way back: before the first fire every place one reaches on foot leads back to the court (2 m grid)', async () => {
+test('the way back: before the first fire every place one reaches on foot, on the meadow and on the Hearth up to the closed parts\' walls, leads back to the court (2 m grid)', async () => {
   const { wayBack } = await import('../src/lab/reach.js');
   const { CHASM_STEPS } = await import('../src/levels/isle/meadow/land.js');
   const result = wayBack({ step: 2 });
   assert.ok(result.courtFromStart, 'the shore reaches the court');
   assert.ok(result.reachable > 1000, `${result.reachable} places`);
+  // One who leaps the chasm early walks on into the Hearth: its land is searched too.
+  assert.ok(result.byPart.hearth > 1000 && result.byPart.meadow > 1000, JSON.stringify(result.byPart));
+  assert.deepEqual(Object.keys(result.byPart).sort(), ['hearth', 'meadow']);
   assert.deepEqual(result.trapped, []);
   // The fallen blocks in the chasm stand, each a jump above the last.
   for (let i = 1; i < CHASM_STEPS.length; i++) assert.ok(CHASM_STEPS[i].y - CHASM_STEPS[i - 1].y <= 1, 'a jump climbs each');
@@ -569,4 +572,47 @@ test('a walker climbs the crag by the rules alone: from the court along the ledg
   assert.ok(done >= len.at(-1) - .5, `stopped ${done.toFixed(0)} m along a way of ${len.at(-1).toFixed(0)} m`);
   assert.equal(fell, 0, 'never fell');
   assert.ok(Math.abs(run.hero.y - top.y) < .6 && Math.hypot(run.hero.x - top.x, run.hero.z - top.z) < 8, `ends at ${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}, ${run.hero.y.toFixed(1)}`);
+});
+
+test('the Hearth before the meadow\'s fire (one who leapt the chasm): nobody, no story, no clue; the bench still heals and keeps the day', async () => {
+  const { SPOT } = await import('../src/levels/isle/hearth/land.js');
+  const { BENCH, FIRE_PLACE } = await import('../src/levels/isle/hearth/village.js');
+  const visit = lit => {
+    const run = createRun({ level: 'isle', seed: 2 });
+    run.tale.phase = 'isle';
+    run.lit = lit;
+    const put = p => Object.assign(run.hero, { x: p.x, z: p.z, px: p.x, pz: p.z, y: isle.floor(p.x, p.z, 200, null).y, py: isle.floor(p.x, p.z, 200, null).y, vy: 0, air: 0 });
+    put(SPOT);
+    const seen = [];
+    const walkTo = (p, near) => {
+      for (let t = 0; t < 60 * 20; t++) {
+        const dx = p.x - run.hero.x, dz = p.z - run.hero.z, d = Math.hypot(dx, dz);
+        if (d < near) return true;
+        seen.push(...step(run, { x: dx / d, z: dz / d, camera: 0 }));
+      }
+      return false;
+    };
+    assert.ok(walkTo({ x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 1 }, .5), 'walks to the cold fire');
+    run.hero.hearts = 1;
+    const by = { x: BENCH.x + (FIRE_PLACE.x - BENCH.x) * .3, z: BENCH.z + (FIRE_PLACE.z - BENCH.z) * .3 };
+    put(by);
+    assert.ok(walkTo(BENCH, 1.2), 'walks to the bench');
+    for (let t = 0; t < 30; t++) seen.push(...step(run, { x: 0, z: 0, camera: 0 }));
+    assert.equal(run.part, 'hearth');
+    assert.equal(run.status, 'play');
+    return { run, seen };
+  };
+  const cold = visit([]);
+  const lines = cold.seen.filter(e => e.type === 'say').map(e => e.line);
+  assert.deepEqual(lines.filter(l => l !== 'closed'), [], 'Flick keeps the Hearth\'s clues while the meadow is cold');
+  assert.ok(!cold.seen.some(e => e.type === 'bench'), 'no word for a warm fire');
+  assert.ok(cold.seen.some(e => e.type === 'save' && e.why === 'rest'), 'the bench keeps the day');
+  assert.equal(cold.run.hero.hearts, cold.run.hero.maxHearts, 'the bench heals');
+  assert.ok(!cold.seen.some(e => ['spawn', 'fightStart', 'title', 'film', 'kindle', 'ignite'].includes(e.type)), 'nothing starts');
+  assert.ok(!cold.run.enemies.some(e => e.hp > 0 && isle.partAt(e.x, e.z) === 'hearth'), 'nobody is there');
+  // After the fire the same walk brings the clues and the bench's word.
+  const warm = visit(['meadow']);
+  const warmLines = warm.seen.filter(e => e.type === 'say').map(e => e.line);
+  assert.ok(warmLines.includes('clueRoad') && warmLines.includes('clueFlame'), warmLines.join());
+  assert.ok(warm.seen.some(e => e.type === 'bench'));
 });

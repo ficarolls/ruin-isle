@@ -5,6 +5,8 @@ import { WHY, reason } from '../metrics/frames.js';
 import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
+import { FIRES } from '../story.js';
+import { freshShaders } from './fresh.js';
 import { CELL, apply, indexOf, light, rest, worldOf } from '../toys.js';
 
 // Limits apply after the first second of each place, where the new picture settles.
@@ -47,7 +49,28 @@ const BORDER = { v: 'border-1', parts: [
 const YARD = { v: 'yard-1', parts: [
   { level: 'yard', seed: 7, seconds: 20, bot: 'yardFire', prepare: 'yard', name: 'Yard worst case', counts: true }
 ] };
-export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER, yard: YARD };
+// ?lab=bench&route=strike: what a chain of strikes costs the picture. Tavi stands in the meadow's bowl on the crag's
+// top and strikes a chain of three every second for 20 s: first with the shard and its blade of light, then with
+// Halden's whole sword of plain steel (all four fires), so the light's own cost shows as the difference.
+const STRIKE = { v: 'strike-1', parts: [
+  { level: 'isle', seed: 7, seconds: 20, bot: 'chain', prepare: 'bowlLight', name: 'Chain, blade of light', counts: true },
+  { level: 'isle', seed: 7, seconds: 20, bot: 'chain', prepare: 'bowlSteel', name: 'Chain, plain steel', counts: true }
+] };
+export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER, yard: YARD, strike: STRIKE };
+
+/** In the meadow's bowl on the crag's top, facing north, nothing awake: the fires lit are `lit`. */
+function inBowl(run, lit) {
+  const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+  const under = floor(run, bowl.x, bowl.z, 99), y = under?.y ?? bowl.y;
+  run.enemies = [];
+  run.lit = lit;
+  if (run.tale) run.tale.phase = 'isle';
+  Object.assign(run.story, { bowl: lit.length ? 'lit' : 'cold', jumpTold: true, flown: true });
+  run.stepName = 'free';
+  Object.assign(run.hero, { x: bowl.x, z: bowl.z, y, px: bowl.x, pz: bowl.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
+    fx: 0, fz: -1, hearts: 999, maxHearts: 999, state: 'move', stateTick: 0, move: null,
+    safe: { x: bowl.x, z: bowl.z, y, support: under?.id ?? 0 } });
+}
 
 /** Every cell of the yard's east field at once, each from where it stands. */
 function lightField(run) {
@@ -57,6 +80,8 @@ function lightField(run) {
 
 /** Set-ups a part names with `prepare`, run once its run starts. */
 const PREPARE = {
+  bowlLight: run => inBowl(run, []),
+  bowlSteel: run => inBowl(run, [...FIRES]),
   yard(run) {
     worldOf(run);
     const index = indexOf(LEVELS.yard), under = floor(run, 24, -6, 99);
@@ -77,6 +102,11 @@ const DRIVERS = {
       lightField(run);
     }
     return { x: 0, z: 0, choose: 0 };
+  },
+  // A chain of three strikes every second, standing still: a press on ticks 0, 18 and 36 of each 60.
+  chain(run) {
+    const t = run.tick % 60;
+    return { x: 0, z: 0, strike: t === 0 || t === 18 || t === 36, choose: 0 };
   },
   flier(run) {
     const { hero } = run, over = Math.hypot(hero.x, hero.z + 180) < 12;
@@ -217,6 +247,8 @@ export function readPart(record) {
     change.longest = Math.max(change.longest, gap - after);
   }
   let last = NaN, debt = 0, lastSlot = 0, lastCpu = 0, lastRender = 0, lastCard = 0, passed = 0;
+  // The long pictures themselves: when in the part (s from its start), how long (ms) and why; the five longest.
+  const long = [];
   for (let i = 0; i < record.count; i++) {
     const stamp = record.stamps[i], slot = record.slots[i];
     const bucket = stamp < boundary ? change : steady;
@@ -235,6 +267,7 @@ export function readPart(record) {
       (last < boundary ? change : steady).gaps.push(gap);
       const why = reason(lastSlot, record.screenHz || 60, passed, lastCpu, record.wait[i], lastRender, lastCard, slot);
       gapAt(last, stamp, missed, why);
+      if (gap > 50) long.push({ at: Math.round(last - record.start) / 1000, ms: Math.round(gap * 10) / 10, why: WHY[why], game: Math.round(lastCpu * 10) / 10 });
     } else {
       gapAt(record.start, stamp, Math.max(0, Math.round((stamp - record.start) / slot) - 1));
     }
@@ -249,7 +282,7 @@ export function readPart(record) {
   const start = Number.isFinite(last) ? last : record.start;
   const tail = (record.end - start) / (lastSlot || record.startSlot);
   gapAt(start, record.end, Math.max(0, Math.floor(tail + debt)));
-  return { change, steady };
+  return { change, steady, long: long.sort((a, b) => b.ms - a.ms).slice(0, 5) };
 }
 
 function browserName(ua, automated) {
@@ -264,6 +297,9 @@ function browserName(ua, automated) {
 export function createLab(game) {
   const params = new URLSearchParams(location.search);
   const api = window.__speed = { state: 'loading', result: null };
+  // ?lab=bench&fresh: every shader new to the graphics driver's cache too, as on a new build's first launch. The lab
+  // opens before the first place loads, so this comes before the renderer compiles anything.
+  const fresh = params.has('fresh') ? freshShaders() : null;
   const canvas = document.getElementById('world');
   const title = document.getElementById('menu');       // the main menu, hidden under the panel
   const style = document.createElement('style');
@@ -467,8 +503,17 @@ export function createLab(game) {
 
   function restartPart() {
     memory = newMemory(current.part.seed);
+    current.prepared = null;
     if (!current.part.after && !current.part.carry) game.start(current.part);
-    if (current.part.prepare) PREPARE[current.part.prepare](game.run);
+    prepare();
+  }
+
+  // A part's set-up runs on its own run: at once in the same place, after the load in another.
+  function prepare() {
+    if (!current.part.prepare || current.prepared === game.run || game.state !== 'playing' || game.run?.level !== current.part.level) return;
+    current.prepared = game.run;
+    PREPARE[current.part.prepare](game.run);
+    game.view?.reset?.(game.run);
   }
 
   function startPart(now) {
@@ -506,6 +551,7 @@ export function createLab(game) {
       return;
     }
     if (game.state !== 'playing' && game.state !== 'prologue' && !offer && !won && !crossing) return finish('The game was paused during the test.');
+    prepare();
     if (current.count === current.stamps.length) return finish('The frame sample buffer filled up.');
     const i = current.count++;
     // Main registers its next callback first, so both observers share this stamp.
@@ -622,7 +668,7 @@ export function createLab(game) {
       const part = { ...record.part, ...summarize(data.steady), afterChange: summarize(data.change),
         elapsedSeconds: round((record.end - record.start) / 1000),
         picture: record.picture, screenHz: record.screenHz, slow: record.slow, firstPictureMs: record.firstPictureMs,
-        scale: round(record.scale), detail: round(record.detail),
+        scale: round(record.scale), detail: round(record.detail), long: data.long,
         ...(record.most ? { calls: record.most.calls, triangles: record.most.triangles, megabytes: round(record.most.bytes / 2 ** 20) } : {}) };
       return { ...part, verdict: LIMITS[rating(part)].verdict };
     });
@@ -649,6 +695,8 @@ export function createLab(game) {
       ratio: devicePixelRatio, automated: !!navigator.webdriver || !!device, emulated: !!device?.emulated,
       gameVersion: document.querySelector('meta[name="game-version"]')?.content ?? null, routeVersion: chosen.v,
       water: { seconds: round(water.seconds), longest: round(water.longest) },
+      // ?lab=bench&fresh: how many shaders were made new to the driver, and how many it could not change.
+      fresh: fresh ? { ...fresh } : null,
       skipped: (skipped ?? []).map(part => part.name) };
     api.result = result;
     api.state = 'done';

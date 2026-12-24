@@ -32,7 +32,8 @@ export const hearthView = {
   shapes: [],
   build({ toon, cue }, files) {
     const group = new THREE.Group();
-    group.add(makeBodyLand(toon));
+    const land = makeBodyLand(toon);
+    group.add(land.group);
     files.hearth.scene.traverse(o => {
       // Its things that break are the rules' toys: the toys' picture draws them where they stand and as they fall.
       if (!o.isMesh || o.name === 'HearthPlain' || /^breakable-/.test(o.name) || /^breakable-/.test(o.parent?.name ?? '')) return;
@@ -49,7 +50,8 @@ export const hearthView = {
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     return {
       group,
-      update(run, { dt }) {
+      update(run, { dt, camera }) {
+        if (camera && run.hero) land.update(camera.position, run.hero);
         if (!(dt > 0) || run.status !== 'play') return;
         if (run.part === 'hearth' && (bellIn -= dt) <= 0) { bellIn = 16 + next() * 12; cue?.({ type: 'bell', x: TOWER.x, z: TOWER.z }); }
         if ((run.part === 'hearth' || run.part === 'meadow') && (gullsIn -= dt) <= 0) {
