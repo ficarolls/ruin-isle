@@ -7,7 +7,7 @@ import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../..
 import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
-import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SWEEP, land } from './land.js';
+import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SPOTS, SWEEP, land } from './land.js';
 import { rampAt } from './crag.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
@@ -251,15 +251,51 @@ function keepOnWay(run) {
   script.level.slide(h, -way.nx * push, -way.nz * push, run.tuning.hero.radius, run.gates, run.solids);
 }
 
+// Scene 1 (story.md, the shore): Tavi takes a few steps up the sand; the broken sword trembles; a spark leaps out of
+// it, burns his finger and drops into the empty lantern: Flick. Then, his first words done, Tavi looks to the temple.
+export const SHORE = { tremble: 3.5 * 60, walk: 3, leap: 70, hold: 100, temple: 9 * 60 };
+function shoreScene(run, events) {
+  const story = run.story, hero = run.hero;
+  if (run.tale?.phase === 'shore' && !story.shard) {
+    // Away from the cove (a lab's court, a fight): no scene; he is found where he stands, so the fire can take.
+    if (Math.hypot(hero.x - SPOTS.shore.x, hero.z - SPOTS.shore.z) > 30) {
+      story.shard = 'done';
+      doors.found?.(run, events);
+      return;
+    }
+    story.shoreTick = (story.shoreTick ?? 0) + 1;
+    story.shoreFrom ??= { x: hero.x, z: hero.z };
+    const walked = Math.hypot(hero.x - story.shoreFrom.x, hero.z - story.shoreFrom.z);
+    if (story.shoreTick >= SHORE.tremble || walked >= SHORE.walk && story.shoreTick > 60) {
+      story.shard = 'trembles';
+      story.shardTick = 0;
+      events.push({ type: 'shard', state: 'trembles', ...position(hero) });
+    }
+    return;
+  }
+  if (story.shard === 'trembles') {
+    hero.still = hero.locked = run.tick + 2;
+    if (++story.shardTick >= SHORE.leap) {
+      // Out of the shard, into the lantern: he is found (the isle opens), and he speaks.
+      story.shard = 'leapt';
+      story.shardTick = 0;
+      events.push({ type: 'shard', state: 'leap', ...position(hero) }, { type: 'say', line: 'shoreSpark', always: true });
+      doors.found?.(run, events);
+    }
+  } else if (story.shard === 'leapt') {
+    if (story.shardTick < SHORE.hold) hero.still = hero.locked = run.tick + 2;
+    if (++story.shardTick === SHORE.temple) events.push({ type: 'say', line: 'shoreTemple', always: true });
+    if (story.shardTick >= SHORE.temple) story.shard = 'done';
+  }
+}
+
 function update(run, events) {
   keepOnWay(run);
   const { mirrorTick, chestTick } = run.story;
   const turned = events.find(e => e.type === 'mirror')?.name;
   for (const key of Object.keys(mirrorTick)) if (key !== turned) mirrorTick[key]++;
   for (const key of Object.keys(chestTick)) chestTick[key]++;
-  // Flick is found on the shore (its scene comes with lane E); until then the meadow itself finds him, so the first
-  // fire can take.
-  if (run.tale?.phase === 'shore') doors.found?.(run, events);
+  shoreScene(run, events);
   // The folk live on whatever the hero does (also while he is down: the bees go home).
   folkStep(run, events, script.level);
   if (run.status !== 'play') return;

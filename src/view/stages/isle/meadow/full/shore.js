@@ -1,108 +1,203 @@
-// The shore scene after the night: a red cloak in the foam, a new hero takes it, the temple waits far away.
+// The shore after the night, at first light: Tavi wakes in the foam with the broken sword, the Keeper's cloak lies
+// wet beside him. He gets up, takes it, puts it on (far too long for him) and stands at the water's edge with the dead
+// temple in one line with him: "I'll bring you back." The eye draws back to the menu's picture. Hope and loss, no hurry.
 // A shot is a function of the scene's own time, so a skip or a slow device never changes what is seen.
+// The scene tells the view what to show through its `look`, never through the run (recordings stay true): `pose` (a
+// clip held at a share), `cape` (his own short cape hidden), `mantle` ('plain': undyed), `sword` ('broken': the
+// fragment), `dead` (the temple dark, no beam). Tavi's own look comes back while the eye is far away.
 import * as THREE from 'three';
-import { clamp, smoothstep } from '../../../../../geometry.js';
+import { clamp } from '../../../../../geometry.js';
 import { height } from './land.js';
+import { PLACES } from '../../../../../levels/isle/meadow/land.js';
+import { HOURS } from '../../mood.js';
 
-const COLUMNS = 9, ROWS = 9;
-const CLOAK = { x: -10.7, z: 109.35 };            // where the last wave left it, in the foam
+// Where he wakes: on the wet sand above the foam. The cloak lies a step away, half in the foam.
+const WAKE = { x: -11.35, z: 107.95 };
+const CLOAK = { x: -12.5, z: 108.75, turn: .9 };
 // The menu's picture: out over the sea, the hero small in the cove, the path up the cliff, the far temple above it.
 const REST = { at: new THREE.Vector3(-14, 10.5, 131), to: new THREE.Vector3(-14, 5, 80), lens: 38 };
-export const SHORE_LONG = 9.2;                   // seconds; reduced motion keeps the same beats
+// The beats, in seconds: the water clears on him lying; he gets up; he takes the cloak; it goes on; he turns to the
+// temple and the eye stands far out over the sea behind him; the line; the eye draws back; his own look comes back.
+const B = { up: 4.6, stood: 7.1, take: 7.6, lift: 8.5, wear: 9.0, worn: 10.2, face: 12.4, far: 12.4, line: 13.2, back: 16.0, own: 17.2, long: 19.0 };
+export const SHORE_LONG = B.long;                // seconds; reduced motion keeps the same beats
 const ease = t => t * t * (3 - 2 * t);
 const part = (t, a, b) => ease(clamp((t - a) / (b - a), 0, 1));
+// The Keeper's cloak on a boy: narrower than on the Keeper, as long as his, so its hem lies on the sand behind Tavi.
+const WIDE = .86, DEEP = .85, SHOULDER = 1.21;
 
-export function makeShore({ toon }) {
-  const n = COLUMNS * ROWS, at = new Float32Array(n * 3), uv = new Float32Array(n * 2), index = [];
-  for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLUMNS; i++) {
-    const k = j * COLUMNS + i;
-    uv[k * 2] = i / (COLUMNS - 1);
-    uv[k * 2 + 1] = j / (ROWS - 1);
-    if (i && j) index.push(k - COLUMNS - 1, k - 1, k - COLUMNS, k - COLUMNS, k - 1, k);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(at, 3).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  const cloak = new THREE.Mesh(geometry, toon({ key: 'shore-cloak', color: 0x9e3524, side: THREE.DoubleSide }));
+/** How the scene shows Tavi and the temple: never in the run, so recordings and saves do not see it. */
+export function makeLook() {
+  return { pose: null, cape: true, mantle: '', sword: '', dead: false };
+}
+function plainLook(look) { look.pose = null; look.cape = true; look.mantle = look.sword = ''; }
+
+/** `file`: public/cloak.glb, the Keeper's own cloak (tools/cloak.py) in its collar frame: +Y up, its back toward +Z. */
+export function makeShore({ toon }, file, look = makeLook()) {
+  const group = new THREE.Group();
+  const source = [];
+  file.scene.updateMatrixWorld(true);
+  file.scene.traverse(o => { if (o.isMesh) source.push(o); });
+  const found = source[0];
+  // The file is quantized: plain floats here, in the collar frame, so the scene can move every point each frame.
+  const geometry = new THREE.BufferGeometry(), plainOf = (a, n) => {
+    const out = new Float32Array(a.count * n);
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) out[i * n + c] = a.getComponent(i, c);
+    return new THREE.BufferAttribute(out, n);
+  };
+  geometry.setAttribute('position', plainOf(found.geometry.attributes.position, 3));
+  geometry.setAttribute('uv', plainOf(found.geometry.attributes.uv, 2));
+  geometry.setIndex(found.geometry.index.clone());
+  geometry.applyMatrix4(found.matrixWorld);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  const rest = geometry.attributes.position.array.slice(), count = rest.length / 3, top = geometry.boundingBox.max.y, low = geometry.boundingBox.min.y;
+  geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const wet = { value: 1 };
+  const cloak = new THREE.Mesh(geometry, toon({ key: 'shore-cloak', map: found.material.map, side: THREE.DoubleSide, head: 'uniform float uWet;\n',
+    uniforms: { uWet: wet },
+    // Soaked: darker, a little colder, until it has hung in the air a while.
+    albedo: 'diffuseColor.rgb *= mix(vec3(1.), vec3(.52, .46, .5), uWet);' }));
   cloak.frustumCulled = false;
   cloak.castShadow = cloak.receiveShadow = true;
-  const group = new THREE.Group();
+  cloak.visible = false;
   group.add(cloak);
-  const sand = Math.max(.05, height(CLOAK.x, CLOAK.z)),        // floats where the sand goes under
-    hand = new THREE.Vector3(), side = new THREE.Vector3();
-  // The low eye at the waterline and where it looks along the sand.
-  const low = new THREE.Vector3(CLOAK.x + .55, sand + .62, CLOAK.z + 1.5);     // high enough to see the sand under his boots
-  const rest = new THREE.Vector3();
-  const forward = new THREE.Vector3(CLOAK.x - .25 - low.x, 0, CLOAK.z - 1.6 - low.z).normalize();
+  const sand = Math.max(.05, height(CLOAK.x, CLOAK.z)), ground = Math.max(.05, height(WAKE.x, WAKE.z));
+  const hand = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3(), far = new THREE.Vector3();
+  const at = geometry.attributes.position.array;
+  const lc = Math.cos(CLOAK.turn), ls = Math.sin(CLOAK.turn), restTo = new THREE.Vector3();
+  let posedAt = -1, posedTime = -1, posedTurn = 0;
 
-  // Three authored poses blended by the scene: lying in the foam, hanging from a hand, spread over the lens.
-  function pose(t, time, eye, forward) {
-    const lift = part(t, 3.3, 4.3), sweep = part(t, 4.3, 5.0);
-    side.set(forward.z, 0, -forward.x).normalize();
-    for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLUMNS; i++) {
-      const k = (j * COLUMNS + i) * 3, u = i / (COLUMNS - 1) - .5, v = j / (ROWS - 1);
-      // Lying: a loose fold that the foam lifts and lets go.
-      const wave = Math.sin(time * 1.7 - v * 3.1 + u * 1.3) * .045 + Math.sin(time * 2.9 + u * 5) * .015;
-      // Crumpled: two folds across it and a corner turned under.
-      const fold = Math.max(0, Math.sin(u * 7.5 + v * 2.2)) * .07 + Math.max(0, Math.sin(v * 6.3 - u * 1.4 + 1)) * .05;
-      let x = CLOAK.x + u * .9 + Math.sin(v * 3) * .08 - fold * .3, y = sand + .02 + (fold + wave) * (1 - lift), z = CLOAK.z + (v - .5) * 1.0 + u * u * .12;
-      // Hanging: from the hand, falling straight with a slow swing.
-      const hx = hand.x + u * .85 * (1 - v * .25) + Math.sin(time * 2 + v * 2) * .04 * v, hy = hand.y - v * .95, hz = hand.z + Math.sin(v * 2.4 + time * 1.3) * .06;
+  // Three shapes of the same cloth, blended by the scene: lying wet in the foam, hanging from his fist, worn.
+  function pose(t, time, h) {
+    const lift = part(t, B.take, B.lift), wear = part(t, B.lift, B.worn);
+    const toss = Math.sin(Math.PI * clamp((t - B.lift) / (B.worn - B.lift), 0, 1));
+    const fx = h.fx, fz = h.fz, y0 = h.y ?? ground;
+    const rx = -fz, rz = fx, bx = -fx, bz = -fz;         // his right, his back
+    for (let k = 0; k < count; k++) {
+      const X = rest[k * 3], Y = rest[k * 3 + 1] - top, Z = rest[k * 3 + 2], v = -Y / (top - low);
+      // Lying: spread on the sand along its length, a few slow folds, the foam lifting its far end.
+      const fold = Math.sin(X * 7 + Y * 2.3) * .035 + Math.max(0, Math.sin(Y * 4.1 - X * 2)) * .05;
+      const wash = Math.sin(time * 1.6 - v * 3) * .03 * v;
+      const ax = X * 1.1, az = -Y * .85;
+      let x = CLOAK.x + ax * lc - az * ls, z = CLOAK.z + ax * ls + az * lc, y = sand + .03 + Z * .1 + fold + wash;
+      // Hanging from the fist: gathered at the top, open below; what is longer than his arm is high pools on the sand.
+      const gather = .2 + .8 * Math.min(1, v * 2.2), drop = -Y * .95;
+      const hy = Math.max(sand + .02, hand.y - drop), pool = Math.max(0, drop - hand.y + sand) * .6;
+      const hx = hand.x + rx * X * WIDE * gather + bx * (Z * DEEP * .5 + pool), hz = hand.z + rz * X * WIDE * gather + bz * (Z * DEEP * .5 + pool);
       x += (hx - x) * lift; y += (hy - y) * lift; z += (hz - z) * lift;
-      // Spread: thrown at the eye, wide enough to hide the cut behind it.
-      if (sweep > 0) {
-        const d = .14 + (1 - sweep) * 1.6, w = 1.4 + sweep * 2.2;
-        const sx = eye.x + forward.x * d + side.x * (u * w + (1 - sweep) * 1.2), sy = eye.y + (.5 - v) * w * .9 + (1 - sweep) * 1.2 + Math.sin(u * 6 + time * 3) * .05, sz = eye.z + forward.z * d + side.z * (u * w + (1 - sweep) * 1.2);
-        x += (sx - x) * sweep; y += (sy - y) * sweep; z += (sz - z) * sweep;
+      if (wear > 0) {
+        // Worn: the Keeper's mantle and clasp on his shoulders, the cloak down his back; the hem trails on the sand.
+        let wy = y0 + SHOULDER + Y, back = -.02 + Z * DEEP;
+        const under = y0 + .025 - wy;
+        if (under > 0) { wy = y0 + .025 + Math.min(.02, under * .05); back += under * .95; }
+        back += Math.sin(time * 1.2 + Y * 2.2) * .035 * v;
+        const up = toss * .25 * (1 - v);
+        const wx = h.x + rx * X * WIDE + bx * back, wz = h.z + rz * X * WIDE + bz * back;
+        x += (wx - x) * wear; y += (wy + up - y) * wear; z += (wz - z) * wear;
       }
-      at[k] = x; at[k + 1] = y; at[k + 2] = z;
+      at[k * 3] = x; at[k * 3 + 1] = y; at[k * 3 + 2] = z;
     }
     geometry.attributes.position.needsUpdate = true;
     geometry.computeVertexNormals();
+    wet.value = 1 - .6 * part(t, B.lift, B.back);
   }
 
+  /** The way to a point, as an order: straight on, slowing over its last half metre; null once there. */
+  function toward(h, x, z, stop = .05) {
+    const gx = x - h.x, gz = z - h.z, d = Math.hypot(gx, gz);
+    if (d <= stop) return null;
+    const pace = Math.min(1, .25 + d);
+    return { x: gx / d * pace, z: gz / d * pace };
+  }
+  /** A small step that only turns him to face (x, z). */
+  function face(h, x, z) {
+    const gx = x - h.x, gz = z - h.z, d = Math.hypot(gx, gz);
+    return gx / d * h.fx + gz / d * h.fz > .995 ? null : { x: gx / d * .08, z: gz / d * .08 };
+  }
+  const temple = PLACES.temple;
+
   return {
-    group, long: SHORE_LONG,
-    reset() { cloak.visible = false; },
+    // The isle's own first hour: the stuck dawn, the same light the player then walks in.
+    group, long: SHORE_LONG, beats: B, mood: HOURS[0], look,
+    reset() { cloak.visible = false; posedAt = -1; },
+    /** The player takes Tavi: his own cape, mantle and sword, a living temple; the scene's cloak goes. */
+    release() {
+      cloak.visible = false;
+      plainLook(look);
+      look.dead = false;
+    },
+    /** How much of the picture shows: the dawn comes slowly out of the dark water; reduced motion dips at each cut. */
+    shows(t, calm) {
+      const dawn = clamp((t - .5) / 1.8, 0, 1);
+      if (!calm) return dawn;
+      const dip = c => clamp(Math.abs(t - c) / .3 - .2, 0, 1);
+      return Math.min(dawn, dip(B.up), dip(B.wear), dip(B.face), dip(B.back));
+    },
     /**
-     * One step of the scene at time t (seconds). Writes the shot into rig.shot and gives the order the hero walks by,
-     * or null. `time` is the picture's clock for the foam.
+     * One step of the scene at time t (seconds). Writes the shot into rig.shot and the look, and gives
+     * the order the hero walks by, or null. `time` is the picture's clock for the foam and the cloth.
+     * Reduced motion (calm) keeps the beats and drops the movement: each beat is held still.
      */
     frame(t, time, run, rig, calm) {
-      const h = run.hero, s = rig.shot;
-      hand.set(h.x + h.fx * .35, (h.y ?? sand) + 1.0, h.z + h.fz * .35);
-      // Reduced motion: the cloak lies still in the foam and is gone after the calm fade (main dips the picture).
-      cloak.visible = calm ? t < 4.95 : t < 5.0;           // calm: gone only while the picture is dark
-      if (cloak.visible) pose(calm ? 0 : t, calm ? 0 : time, low, forward);
-      s.free = true;
-      let order = null;
-      if (t < 5.0) {
-        // Low at the waterline, looking down the sand: the cloak in the foam, then two boots come to it.
-        // The eye never rises above the knees: the cloak goes up out of the picture and comes back over the lens.
-        s.on = 1;
-        s.lens = rig.camera.aspect < 1 ? 48 : 34;          // a tall screen is narrow: its lens opens up
-        s.at.copy(low);
-        s.to.set(CLOAK.x - .3, sand + .08, CLOAK.z - 2.2);
-        const gx = CLOAK.x - h.x, gz = CLOAK.z - .8 - h.z, far = Math.hypot(gx, gz);
-        if (t > 1.1 && far > .15) order = { x: gx / far * .38, z: gz / far * .38 };
+      const h = run.hero, s = rig.shot, tall = rig.camera.aspect < 1;
+      const k = calm ? (t < B.up ? 0 : t < B.wear ? B.stood : t < B.face ? B.worn : t < B.back ? B.line : B.long) : t;
+      const y = h.y ?? ground;
+      // His own look comes back while the eye is far out over the sea; the temple stays dead until the player takes him.
+      look.dead = true;
+      if (k < B.own) {
+        look.sword = 'broken';
+        look.cape = false;
+        look.mantle = 'plain';
+        cloak.visible = true;
+        hand.set(h.x + h.fx * .3 - h.fz * .2, y + .9, h.z + h.fz * .3 + h.fx * .2);
+        // The cloth moves only when the scene or the foam's clock does: a still callback costs nothing.
+        const turned = h.fx * 7 + h.fz;
+        if (k !== posedAt || turned !== posedTurn || !calm && time !== posedTime) { pose(k, calm ? 0 : time, h); posedAt = k; posedTime = time; posedTurn = turned; }
       } else {
-        // Behind the cloth the hero has turned to the land; the eye draws back over the sea to the menu's picture.
-        if (t < 5.3) order = { x: 0, z: -.12 };
-        const rise = calm ? 1 : part(t, 5.0, SHORE_LONG);
-        s.on = 1;
-        // A tall screen looks lower and wider, so the hero stays clear of its bottom edge.
-        const tall = rig.camera.aspect < 1;
-        rest.copy(REST.to);
-        if (tall) rest.y -= 8;
-        s.at.set(h.x + .6, (h.y ?? sand) + 1.3, h.z + 2.6).lerp(REST.at, rise);
-        s.to.set(h.x - 1, (h.y ?? sand) + 1.6, h.z - 6).lerp(rest, rise);
-        const from = tall ? 62 : 44;
-        s.lens = from + ((tall ? 60 : REST.lens) - from) * rise;
+        plainLook(look);
+        cloak.visible = false;
       }
+      look.pose = k < B.stood ? (look.pose ?? { clip: 'GetUp', at: 0 }) : null;
+      if (look.pose) look.pose.at = part(k, B.up, B.stood);
+      s.free = true;
+      s.on = 1;
+      // Where he is led: down to the foam in the dark, lying toward the sea; to the cloak; then to face the temple.
+      let order = null;
+      if (t < B.up) order = toward(h, WAKE.x, WAKE.z) ?? face(h, WAKE.x, WAKE.z + 5);
+      else if (t >= B.stood && t < B.take) order = toward(h, CLOAK.x + .45, CLOAK.z - .35, .08);
+      else if (t >= B.worn && t < B.far) order = face(h, temple.x, temple.z);
+      if (k < B.stood) {
+        // Low at the water's edge, from the side: his profile on the wet sand, the hand round the hilt with the glimmer
+        // at the break, the cloak beyond him. A slow push in; as he gets up the eye rises and steps back with him.
+        const push = part(k, 0, B.up), rise = part(k, B.up, B.stood), away = (tall ? 1.55 : 1) + rise * 1.5;
+        eye.set(WAKE.x + (1.3 - push * .15) * away, ground + .16 + rise * .7, WAKE.z - .3 - rise * .2);
+        aim.set(WAKE.x, ground + .12 + rise * .7, WAKE.z - (tall ? .3 : .15));
+        s.lens = tall ? 56 : 38;
+      } else if (k < B.face) {
+        // From the land side, looking out: behind him the sea, the low sun and the wide sky. He takes the cloak and
+        // swings it on, then turns back toward the eye: the clasp at his throat, the hem on the sand. Head and hem in frame.
+        const g = part(k, B.stood, B.face), away = tall ? 1.35 : 1;
+        eye.set(h.x + .4, y + .8 + g * .15, h.z - (2.9 + g * .3) * away);
+        aim.set(h.x, y + .72 + g * .05, h.z + .4);
+        s.lens = tall ? 58 : 40;
+      } else {
+        // Far out over the sea behind him, a long lens: the boy in the too-long cloak at the water's edge, the cliff, and
+        // the dead temple on its hill in one line. Then the eye draws back to the menu's picture.
+        // A cut to the far eye; it only drifts in a little until the line, then draws back home.
+        const out = 1, home = part(k, B.back, B.long), drift = part(k, B.face, B.back);
+        far.set(h.x + (tall ? 3 : 13), 9, 190 - drift * 6);
+        eye.copy(far);
+        aim.set(h.x + (temple.x - h.x) * (tall ? .05 : .12), tall ? 6.6 : 7.4, h.z - 60);
+        restTo.copy(REST.to);
+        if (tall) restTo.y -= 8;
+        eye.lerp(REST.at, home);
+        aim.lerp(restTo, home);
+        const near = tall ? 54 : 40, long = tall ? 28 : 15, rest = tall ? 60 : REST.lens;
+        s.lens = (near + (long - near) * out) * (1 - home) + rest * home;
+      }
+      s.at.copy(eye);
+      s.to.copy(aim);
       return order;
     }
   };
 }
-

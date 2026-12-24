@@ -341,6 +341,8 @@ void main() {
       moodOf: hourOf,
       moodBlend: 5.5
     } : {}),
+    /** The shore scene of the morning after the night, when the part that holds it (the meadow) is drawn whole. */
+    get shore() { return shown?.own?.shore ?? null; },
     bodyOf: run => parts.reduce((own, view) => own ?? view.body?.(run) ?? null, null),
     /** A scene's pose of the hero, picture only (view.js reads it): the first part's that gives one. */
     heroPose: (run, at, mix) => parts.reduce((own, view) => own ?? view.heroPose?.(run, at, mix) ?? null, null),

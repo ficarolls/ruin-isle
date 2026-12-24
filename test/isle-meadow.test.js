@@ -405,3 +405,21 @@ test('the rock\'s narrow ways are 2.7 m across, and walking along one keeps a ha
     else assert.ok(!at || run.hero.air || at.half - at.gap < EDGE.keep - .05, 'one who steers out is let go');
   }
 });
+
+test('the shore: the shard trembles, a spark leaps into the lantern, Flick is found and speaks, then Tavi looks to the temple', async () => {
+  const { SHORE } = await import('../src/levels/isle/meadow/script.js');
+  const run = createRun({ level: 'isle', seed: 3, from: 'shore' });
+  assert.equal(run.tale.phase, 'shore');
+  const seen = [];
+  for (let t = 0; t < SHORE.tremble + SHORE.leap + SHORE.temple + 30; t++) seen.push(...step(run, {}).map(e => ({ ...e, t })));
+  const leap = seen.find(e => e.type === 'shard' && e.state === 'leap');
+  assert.ok(seen.some(e => e.type === 'shard' && e.state === 'trembles'));
+  assert.ok(leap, 'the spark leaps');
+  assert.equal(run.tale.phase, 'isle', 'Flick is found');
+  assert.ok(seen.some(e => e.type === 'say' && e.line === 'shoreSpark' && e.t === leap.t));
+  assert.ok(seen.some(e => e.type === 'say' && e.line === 'shoreTemple' && e.t > leap.t));
+  // A start away from the cove (a fight, the lab's court) finds him at once, without the scene.
+  const away = FIGHTS.watcher.setup({ seed: 3 });
+  step(away, {});
+  assert.equal(away.tale.phase, 'isle');
+});

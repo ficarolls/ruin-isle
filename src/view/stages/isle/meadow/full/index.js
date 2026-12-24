@@ -58,7 +58,7 @@ function makeSpear(toon) {
 
 /** Builds the full meadow into a group of its own; `breathe` lets frames pass while it builds. */
 export async function buildMeadow(kit, files, breathe = async () => {}) {
-  const { ruins: file, watcher } = files;
+  const { ruins: file, watcher, cloak: cloakFile } = files;
   const { shared, renderer } = kit;
   const group = new THREE.Group(), landscape = await makeWorldTexture(breathe);
   const { texture, heights, grassAt } = landscape;
@@ -74,7 +74,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   floor.group.add(makeCrag(floor.material), makeFallen(kit.toon));
   const water = makeWater(shared), wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
-  const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit);
+  const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit, cloakFile);
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
   const secrets = makeSecrets(kit, ruins.secrets);
@@ -105,7 +105,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       // cut texture; the world texture let go if the toons still read it.
       if (shared.uWorld.value === texture) { shared.uWorld.value = EMPTY_WORLD; shared.uArea.value.set(0, 0, 1, 1); }
       const kept = new Set();
-      for (const root of [file.scene, watcher.scene]) root.traverse(o => { if (o.geometry) kept.add(o.geometry); });
+      for (const root of [file.scene, watcher.scene, cloakFile.scene]) root.traverse(o => { if (o.geometry) kept.add(o.geometry); });
       const seen = new Set();
       group.traverse(o => {
         if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose();
@@ -127,6 +127,13 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       secrets.event(e, run);
       life.event(e, run);
       folk.event(e);
+      // The shore (story.md scene 1): the broken sword trembles, then a spark leaps from it into the lantern.
+      if (e.type === 'shard') {
+        const h = run.hero, hx = h.x + h.fx * .35 - h.fz * .25, hz = h.z + h.fz * .35 + h.fx * .25;
+        if (e.state === 'trembles') kit.effects.puff(hx, h.y + 1.3, hz, 4);
+        else { kit.effects.puff(hx, h.y + 1.3, hz, 8); kit.effects.kindle(h.x - h.fz * .2, h.y + .85, h.z + h.fx * .2, 14); }
+        return;
+      }
       if (e.type !== 'swing') return;
       e.cut = surfaceAt(e.x, e.z) === 'grass' && grassAt(e.x + (e.fx ?? 0), e.z + (e.fz ?? 0)) > .4;
       kit.effects.leaves(grass.cut(e.x, e.z, e.fx ?? 0, e.fz ?? 0, (e.reach ?? 2) + .1, e.half ?? 1, grassAt), e.fx ?? 0, e.fz ?? 0);
