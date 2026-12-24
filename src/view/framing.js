@@ -107,14 +107,16 @@ const tryEye = new THREE.Vector3(), best = new THREE.Vector3(), axis = new THREE
 /**
  * The eye for a shot: `want` = { eye, aim, lens }; tries it, the mirror across the aim's vertical plane through the
  * subjects' line, arcs of 12 and 24 degrees round the aim, and nearer/farther by 15 %; writes the chosen eye into
- * want.eye and gives the judgement. A size that does not fit moves the eye along its line until it does.
+ * want.eye (and a raised aim into want.aim) and gives the judgement. A size that does not fit moves the eye along its line until it does.
  */
 export function solve(want, aspect, subjects, size, blockers, stone, caption = null, near = null) {
   const { eye, aim, lens } = want;
-  const base = eye.clone(), offsets = [0, 12, -12, 24, -24, 36, -36];
+  const base = eye.clone(), baseAim = aim.clone(), offsets = [0, 12, -12, 24, -24, 36, -36];
   let bestScore = -Infinity, bestJudge = null, okFar = Infinity, okJudge = null;
-  const okEye = new THREE.Vector3();
-  for (const mirror of [false, true]) for (const deg of offsets) for (const scale of [1, .85, 1.15]) {
+  const okEye = new THREE.Vector3(), okAim = new THREE.Vector3(), bestAim = new THREE.Vector3();
+  // Last, the eye tilts up a little (the aim rises): a close head sits lower, out of a caption's band.
+  for (const lift of [0, .1, .2, .3]) for (const mirror of [false, true]) for (const deg of offsets) for (const scale of [1, .85, 1.15]) {
+    aim.copy(baseAim);
     tryEye.copy(base).sub(aim);
     if (mirror) {
       // The other shoulder: mirrored across the vertical plane through the aim along the first subject's line.
@@ -125,24 +127,25 @@ export function solve(want, aspect, subjects, size, blockers, stone, caption = n
       tryEye.addScaledVector(axis, -2 * along).negate().setY(base.y - aim.y);
     }
     tryEye.applyAxisAngle(up, deg * Math.PI / 180).multiplyScalar(scale).add(aim);
+    aim.y += lift;
     let j = judge(tryEye, aim, lens, aspect, subjects, size, blockers, stone, caption);
     // A size that does not fit: along the same line, to where the head is as large as wanted (a head's share goes as
     // one over the distance).
     const [lo, hi] = SIZES[size] ?? SIZES.any;
     if (!j.sized && j.share > 0 && j.share < 1) {
-      tryEye.sub(aim).multiplyScalar(Math.max(.3, Math.min(3, j.share / ((lo + hi) / 2)))).add(aim);
+      tryEye.sub(baseAim).multiplyScalar(Math.max(.3, Math.min(3, j.share / ((lo + hi) / 2)))).add(baseAim);
       j = judge(tryEye, aim, lens, aspect, subjects, size, blockers, stone, caption);
     }
     if (j.ok) {
       // With no last eye the first good one; else the good one nearest the last eye, so the picture does not jump
       // within a shot.
       if (!near) { eye.copy(tryEye); return j; }
-      const far = tryEye.distanceTo(near);
-      if (far < okFar) { okFar = far; okJudge = j; okEye.copy(tryEye); }
+      const far = tryEye.distanceTo(near) + lift * 4;
+      if (far < okFar) { okFar = far; okJudge = j; okEye.copy(tryEye); okAim.copy(aim); }
     }
-    if (j.score > bestScore) { bestScore = j.score; bestJudge = j; best.copy(tryEye); }
+    if (j.score > bestScore) { bestScore = j.score; bestJudge = j; best.copy(tryEye); bestAim.copy(aim); }
   }
-  if (okJudge) { eye.copy(okEye); return okJudge; }
-  eye.copy(best);
+  if (okJudge) { eye.copy(okEye); aim.copy(okAim); return okJudge; }
+  eye.copy(best); aim.copy(bestAim);
   return bestJudge;
 }

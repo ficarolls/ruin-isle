@@ -244,7 +244,8 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
         look.mantle = k > .3 ? 'hidden' : 'plain';
         if (cloth.mesh.visible) {
           // Falling: the cloth sits at his chest as he lies back in the air, and blows up past him.
-          const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push, SACRIFICE.push + 20, st) : 0;
+          // The blow starts once he is off his feet and grows slowly: at the throw itself the cloth must not ball up.
+          const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push + 10, SACRIFICE.push + 40, st) : 0;
           facing.set(p.fx, 0, p.fz).normalize();
           // The collar goes where his neck is in this picture: a step back takes the cloak with him, never through him.
           const neck = hero.bones.mixamorigNeck?.getWorldPosition(new THREE.Vector3());
@@ -256,7 +257,7 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
           const key = st + frame.time;
           if (key !== woreAt) {
             woreAt = key;
-            fallWind.set(0, 14 * falling, 0);
+            fallWind.set(0, 14 * falling * falling, 0);
             cloth.wear(tavi, tavi, 0, 0, capsulesNow(), Math.max(0, frame.dt ?? 1 / 60), fallWind);
           }
         }

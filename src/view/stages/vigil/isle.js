@@ -79,7 +79,7 @@ void main() {
   const size = 640, n = 160;
   const field = new THREE.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2).translate(ISLE.centre.x, 0, ISLE.centre.z);
   const pos = field.attributes.position, colors = new Float32Array(pos.count * 3);
-  const foam = new THREE.Color(.62, .66, .74), sand = new THREE.Color(0x8d8a7c), grass = new THREE.Color(0x2f4a3e), meadow = new THREE.Color(0x5f8259);
+  const foam = new THREE.Color(.62, .66, .74), sand = new THREE.Color(0x8d8a7c), grass = new THREE.Color(0x2e443d), meadow = new THREE.Color(0x5a7059);
   const rock = new THREE.Color(0x5a5866), floor = new THREE.Color(0x1d2c45), c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), { h } = isleHeight(x, z);
@@ -110,7 +110,9 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 void main() {
   vec3 toEye = normalize(cameraPosition - vAt);
   vec2 q = vAt.xz;
-  vec3 n = normalize(vec3(.025 * wave(q * .7 + wave(q.yx * .13)), 1., .025 * wave(q.yx * .8 + 17.)));
+  // The waves' lines fade near the eye and where it looks steeply down: up close they would read as stripes.
+  float near = smoothstep(120., 420., distance(cameraPosition, vAt)) * smoothstep(.95, .6, toEye.y);
+  vec3 n = normalize(vec3(.025 * near * wave(q * .7 + wave(q.yx * .13)), 1., .025 * near * wave(q.yx * .8 + 17.)));
   vec3 r = reflect(-toEye, n);
   // The moon's path: a soft sheen toward the moon, and in it sparse glints that come and go, never a pattern.
   float toward = max(dot(r, uMoon), 0.), path = pow(toward, 40.);

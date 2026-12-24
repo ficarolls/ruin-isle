@@ -161,7 +161,7 @@ export function sacrificePose(run, mix = 0) {
 const lineAt = name => S.lines.find(([, n]) => n === name)[0];
 const LOOK = lineAt('look'), BLADE = lineAt('blade'), KEEPER = lineAt('keeper'), CANT = lineAt('cant'), CAN = lineAt('can');
 const V = () => new THREE.Vector3();
-const want = { eye: V(), aim: V(), lens: 40 }, solved = { key: '', eye: V() }, shown = { beat: '', t: -1, eye: V() };
+const want = { eye: V(), aim: V(), lens: 40 }, solved = { key: '', eye: V(), lift: 0 }, shown = { beat: '', t: -1, eye: V(), aim: V() };
 const bodies = { keeper: { a: V(), b: V(), r: .32 }, tavi: { a: V(), b: V(), r: .25 }, king: { a: V(), b: V(), r: .95 } };
 const heads = { keeper: V(), tavi: V(), king: V() };
 
@@ -172,8 +172,9 @@ function cast(run, t, k, b, p, king) {
   const drawn = sacrificePose(run, 0), kx = drawn?.x ?? k.x, kz = drawn?.z ?? k.z;
   heads.keeper.set(kx, ky, kz);
   bodies.keeper.a.set(kx, .25, kz); bodies.keeper.b.set(kx, ky - .25, kz);
-  const ty = (p.y ?? 0) + 1.33;
-  heads.tavi.set(p.x, ty, p.z);
+  // Falling (FallReach) he lies back-down in the air, his head a little above his hips and toward his master.
+  const lying = smoothstep(S.push + 10, S.push + 34, t), ty = (p.y ?? 0) + 1.33 - .73 * lying;
+  heads.tavi.set(p.x, ty, p.z - .5 * lying);
   bodies.tavi.a.set(p.x, (p.y ?? 0) + .25, p.z); bodies.tavi.b.set(p.x, ty - .22, p.z);
   heads.king.set(king.x, 4.45, king.z);
   bodies.king.a.set(king.x, .6, king.z); bodies.king.b.set(king.x, 3.9, king.z);
@@ -287,18 +288,25 @@ export function sacrificeShot(run, rig, calm = false) {
   }
   const blockers = Object.values(bodies).filter(b => !(Array.isArray(through) ? through.includes(b) : b === through));
   // Framed for a line a little before it shows, so the eye has eased there when it does.
-  const spoken = { band: captionAt(t) || captionAt(t + 14) ? captionBand(aspect) : null, faces: ['keeper', 'tavi', 'king'].map(who => ({ head: heads[who], r: who === 'king' ? .45 : .16 })) };
+  const spoken = { band: captionAt(t) || captionAt(t + 24) ? captionBand(aspect) : null, // Whole heads with their hair (the Keeper's white mane, the boy's mop), not only the face.
+    faces: ['keeper', 'tavi', 'king'].map(who => ({ head: heads[who].clone().setY(heads[who].y + (who === 'king' ? 0 : .05)), r: who === 'king' ? .5 : .25 })) };
   if (subjects) {
     // Solved once per beat and every 6 ticks in it (the scene moves slowly), the same for both shoulders' tries.
     const key = `${beat}:${calm ? '' : Math.floor(t / (beat === '17' ? 2 : 6))}:${aspect.toFixed(2)}:${spoken.band ? 'line' : ''}`;      // a caption coming on frames anew
     if (solved.key !== key) {
       const last = solved.beat === beat ? solved.eye.clone() : null;
-      solve(want, aspect, subjects, size, blockers, undefined, spoken, last);
-      solved.key = key; solved.beat = beat; solved.eye.copy(want.eye);
-    } else want.eye.copy(solved.eye);
+      const aimed = want.aim.y;
+      // Solved with a margin round each head: people move between two solutions.
+      const margin = { band: spoken.band, faces: spoken.faces.map(f => ({ head: f.head, r: f.r * (size === 'close' ? 1.2 : 1) })) };
+      solve(want, aspect, subjects, size, blockers, undefined, margin, last);
+      solved.key = key; solved.beat = beat; solved.eye.copy(want.eye); solved.lift = want.aim.y - aimed;
+    } else { want.eye.copy(solved.eye); want.aim.y += solved.lift; }
     // Within a shot the eye eases to a new solution (a third of the way in about 3 ticks), never jumps.
-    if (!calm && shown.beat === beat && t > shown.t) want.eye.copy(shown.eye.lerp(want.eye, 1 - .88 ** (t - shown.t)));
-    if (t !== shown.t || shown.beat !== beat) { shown.beat = beat; shown.t = t; shown.eye.copy(want.eye); }
+    if (!calm && shown.beat === beat && t > shown.t) {
+      const k = 1 - .88 ** (t - shown.t);
+      want.eye.copy(shown.eye.lerp(want.eye, k)); want.aim.copy(shown.aim.lerp(want.aim, k));
+    }
+    if (t !== shown.t || shown.beat !== beat) { shown.beat = beat; shown.t = t; shown.eye.copy(want.eye); shown.aim.copy(want.aim); }
   }
   lastSubjects = subjects ? { subjects, size, bodies: blockers, caption: { ...spoken, band: captionAt(t) ? spoken.band : null }, stone: stoneOf(run) } : null;
   shot.at.copy(want.eye); shot.to.copy(want.aim); shot.lens = want.lens;

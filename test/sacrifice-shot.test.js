@@ -27,7 +27,7 @@ function frameAt(seconds, aspect) {
 }
 
 // A shot still waiting for its acting: at most a tenth of its samples may fail, and the reason is written here.
-const OPEN = { 17: 'Tavi\'s falling act (lane faces): the head-first clip puts his head away from where the rules have it' };
+const OPEN = { 17: 'Tavi\'s fall (lane faces): his tumble toward the eye below is still to come, so the tool\'s head for him is a guess' };
 
 test('every shot of the ending frames what it names: whole heads inside, at its size, 80 % seen past bodies and stone, nothing within .8 m of the lens, no face under a caption, two people apart', () => {
   for (const aspect of [16 / 9, 390 / 844]) {
