@@ -1,5 +1,6 @@
 import { createInput } from './input.js';
 import { createCamera } from './camera.js';
+import { speakLine } from './view/face.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
 import { sceneOf } from './sound/score.js';
@@ -75,7 +76,8 @@ const teacher = createLessons();
 // A line's voice plays as its caption comes (src/app/lines.js voice): a cry in a fight from where its speaker stands,
 // the door's voice with its echo, narration and still moments from the middle.
 const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who === 'king' ? run.enemies.find(e => e.type === 'shadow') : run.hero;
-const captions = createCaptions({ speak: (name, line) => sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }) });
+// The faces (src/view/face.js) say the line with it: the speaker's mouth and feeling, the listener's look.
+const captions = createCaptions({ speak: (name, line) => { sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who); } });
 let voicesAsked = false;
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // How a fight with a boss stands now (src/metrics/duel.js); metrics keep the last reading of each step, read for that step.
@@ -447,7 +449,7 @@ function startShore() {
   view.setMood(shore.mood);                                // first light; the day comes back with the player
   scene = { kind: 'shore', t: 0, long: shore.long, order: null, said: false, frame: t => {
     const calm = motion.matches;
-    scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm);
+    scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm, view.heroBones);
     // The water clears slowly; reduced motion keeps the beats and drops the movement.
     screens.shoreFade(shore.shows(t, calm));
     // As the dark temple shows above the cliff.
@@ -463,7 +465,7 @@ function startShore() {
   scene.frame(0);
 }
 function finishShore() {
-  view.stage.shore.frame(view.stage.shore.long, clock.now() / 1000, run, rig, true);
+  view.stage.shore.frame(view.stage.shore.long, clock.now() / 1000, run, rig, true, view.heroBones);
   screens.shoreFade(1);
   scene = null;
 }
@@ -906,7 +908,7 @@ export function advance(ms, draw = true) {
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.
-    if (run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true); else if (!rig.shot.on) titleShot();
+    if (run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true, view.heroBones); else if (!rig.shot.on) titleShot();
     if (!calm) {
       if (run.hero.z <= 90) titleShot();
       rig.shot.at.x += Math.sin(now * .00011) * .7;

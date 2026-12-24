@@ -10,10 +10,11 @@ import { makeFoes } from './foes.js';
 import { makeEffects } from './effects.js';
 import { makePost } from './post.js';
 import { createPace } from './pace.js';
+import { faces } from './face.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
 
 // Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
-const COMMON = ['kit'];
+const COMMON = ['kit', 'faces'];
 const heroFile = name => STAGES[name].hero ?? 'hero';
 
 function textures(material, add) {
@@ -203,6 +204,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shared.uWorld.value = defaultWorld;
     shared.uArea.value.set(0, 0, 1, 1);
     shared.uFire.value.set(0, 0, 0, 0);
+    shared.uShard.value.set(0, 0, 0, 0);
     shared.uStorm.value = 0;
     defaultWorld.dispose();
     dispose([...roots, effects.group], uploaded);
@@ -244,6 +246,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       }
       const parts = {};
       files.kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
+      faces.source = files.faces.scene;
       const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, cue: e => { if (show && !selecting) onCue?.(e); } };
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
@@ -545,6 +548,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   const view = {
     renderer, scene, resize,
     get stage() { return stage; },
+    /** The hero's bones by full name: what a cloak on him lies on (src/view/cloth.js). */
+    get heroBones() { return hero?.bones ?? null; },
     fetch(name) { return fetchStage(name).then(() => undefined); },
     load(name, progress = () => {}) {
       const next = pending.then(() => load(name, progress));

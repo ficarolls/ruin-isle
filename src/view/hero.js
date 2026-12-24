@@ -1,6 +1,8 @@
 // The hero: our temple apprentice (Tripo model, Quaternius motions), a cape that swings on cloth, and a blade that leaves light.
 // The same code draws the Keeper of the prologue (public/keeper.glb): his size, clips, weapons and glow come from his model.
 import * as THREE from 'three';
+import { faces, makeFace } from './face.js';
+import { makeActor } from './acting.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
@@ -231,7 +233,7 @@ const c1 = new THREE.Vector3(), c2 = new THREE.Vector3(), c3 = new THREE.Vector3
 
 /** Moves p out of a rod: to the nearest side, or, with `way`, always out on that side, also from the far side of the
  * rod. So an arm that swings back in one frame takes the cape along and never ends up on the wrong side of it. */
-function clear(p, rod, way) {
+function clear(p, rod, way, reach = Infinity) {
   const mx = p.x - (rod.a.x + rod.b.x) / 2, my = p.y - (rod.a.y + rod.b.y) / 2, mz = p.z - (rod.a.z + rod.b.z) / 2;
   if (mx * mx + my * my + mz * mz > rod.far * rod.far) return false;
   c1.subVectors(rod.b, rod.a);
@@ -248,6 +250,13 @@ function clear(p, rod, way) {
   if (aside >= r2) return false;
   const need = Math.sqrt(r2 - aside) - along;
   if (need <= 0) return false;
+  if (need > reach) {
+    // Far round the rod that way (a shin flat on the floor behind a kneeling man): the cloth goes over it, the short way.
+    const d = Math.sqrt(c1.lengthSq());
+    if (d < 1e-5) return false;
+    p.addScaledVector(c1, (rod.r - d) / d);
+    return true;
+  }
   p.addScaledVector(way, need);
   return true;
 }
@@ -334,13 +343,17 @@ class Cloth {
       }
     }
     for (let i = 0; i < columns; i++) pins[i].toArray(at, i * 3);
+    // Only an arm at his back lifts the cape: one that reaches forward or out to the side (to a boy's chin, kneeling)
+    // passes in front of it and must not throw it up like a wing.
+    const trunk = rods[0], flat = Math.hypot(rear.x, rear.z) || 1, bx = rear.x / flat, bz = rear.z / flat;
+    arms = arms.filter(rod => ((rod.a.x + rod.b.x - trunk.a.x - trunk.b.x) * bx + (rod.a.z + rod.b.z - trunk.a.z - trunk.b.z) * bz) / 2 > .02);
     for (let pass = 0; pass < 5; pass++) {
       for (const [a, b, length] of stays) this.tie(a, b, length, true);
       for (const [a, b, length] of ties) this.tie(a, b, length);
       for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
         const k = (j * columns + i) * 3, edge = !this.hang.wings && (!i || i === columns - 1);
         c3.fromArray(at, k);
-        for (const rod of rods) clear(c3, rod, edge ? null : rear);
+        for (let r = 0; r < rods.length; r++) clear(c3, rods[r], edge ? null : rear, r ? rods[r].r * 1.5 : Infinity);
         // A front edge hangs inside the arm, between it and the trunk; the rest of the cape hangs behind it.
         for (const rod of arms) clear(c3, rod, edge ? c4.subVectors(rods[0].a, rod.b).setY(0).normalize() : rear);
         if (floor !== null && c3.y < floor) c3.y = floor;
@@ -414,6 +427,13 @@ function hang(chains, cloth) {
 // it is gold (_hair). uLava and uHair are the share of his powers left; with none the cracks cool and the flames go white.
 // The Keeper without his cloak: the red of his mantle goes the dark of his tunic, so he stands bare and dark, his white
 // hair and the sun on his breast still his.
+// Without his flame his skin goes paler and colder: the warmth of his face was his fire's.
+const KEEPER_COLD = /* glsl */`
+if (uCool > 0.) {
+  vec3 c = diffuseColor.rgb;
+  float pale = dot(c, vec3(.3, .55, .15));
+  diffuseColor.rgb = mix(c, vec3(pale) * vec3(1.04, 1., 1.06) * 1.12, .55 * uCool * vSkin);
+}`;
 const KEEPER_BARE = /* glsl */`
 if (uBare > .5) {
   vec3 c = diffuseColor.rgb;
@@ -517,16 +537,18 @@ function forge(weapon, material) {
 export async function makeHero(gltf, blade, ground, breathe, effects) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
-  const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 };
-  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 };
+  const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, night = { value: 0 }, hideMantle = { value: 0 };
+  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 }, cool = { value: 0 };
   const material = keeper
-    ? toon({ key: 'keeper', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare; varying float vHair, vLava, vFold;\n',
+    ? toon({ key: 'keeper', map: null, fade: true, skin: 'attribute', side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare, uCool; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
-      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare }, albedo: KEEPER_GLOW + KEEPER_BARE, after: KEEPER_WARD })
-    : toon({ key: 'hero', map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain; varying float vMantle;\n',
+      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare, uCool: cool }, albedo: KEEPER_GLOW + KEEPER_BARE + KEEPER_COLD, after: KEEPER_WARD })
+    : toon({ key: 'hero', map: null, fade: true, skin: true, side: THREE.DoubleSide, head: 'uniform float uHeroNight, uPlain, uHideMantle; varying float vMantle;\n',
       vertexHead: 'attribute float _mantle;\n', vertex: 'vMantle = _mantle;',
-      uniforms: { uFade: fade, uHeroNight: night, uPlain: plain },
-      albedo: `vec3 dye = diffuseColor.rgb;
+      uniforms: { uFade: fade, uHeroNight: night, uPlain: plain, uHideMantle: hideMantle },
+      // Under the Keeper's cloak his own mantle is not there: no grey shows through along the cloak's collar.
+      albedo: `if (uHideMantle > .5 && vMantle > .5) discard;
+vec3 dye = diffuseColor.rgb;
 float rust = smoothstep(.055, .27, dye.r - dye.g) * (1. - smoothstep(.45, .75, dye.g));
 diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055), rust * uHeroNight);
 // Before the Keeper's cloak is his, Tavi's mantle is an apprentice's undyed grey-green wool, its folds kept.
@@ -545,6 +567,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
   if (arms.sword) { const a = arms.sword; cut.value.set(a.axis.x, a.axis.y, a.axis.z, a.start + a.length * .34); }
   const meshes = [], originals = new Set();
   model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+  // How much of each point is head, neck or hand: there the skin keeps its own light (light.js SKIN_LIGHT).
+  const skinBone = /Head|Neck|Hand|Thumb|Index|Middle|Ring|Pinky/;
+  for (const o of meshes) {
+    const bones = o.skeleton.bones.map(b => skinBone.test(b.name) && !/HeadTop/.test(b.name)), si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    const share = new Float32Array(si.count);
+    for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (bones[si.getComponent(i, k)]) share[i] += sw.getComponent(i, k);
+    o.geometry.setAttribute('_skin', new THREE.BufferAttribute(share, 1));
+  }
   for (const o of meshes) {
     material.map ??= o.material.map;
     originals.add(o.material);
@@ -552,6 +582,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   }
+  // The face that acts (public/faces.glb): hung on the head bone before the body's parts are joined.
+  const face = makeFace(faces.source, model, meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a)), keeper ? 'keeper' : 'tavi');
   // The cloth has an inside; its shadow stays the one of the far side, or the hero would shade himself in stripes.
   material.shadowSide = THREE.BackSide;
   for (const m of originals) m.dispose();
@@ -577,6 +609,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
   // By full name: the loader drops the colon of mixamorig:, and the digits matter (Spine2, CapeB3).
   const bones = {}, flash = material.userData.uniforms.uFlash;
   model.traverse(o => { if (o.isBone) bones[o.name] = o; });
+  // The scenes' acts (src/view/acting.js): hips, spine, a knee down, hands that touch the other hero.
+  const actor = makeActor(keeper ? 'keeper' : 'tavi', bones, group);
 
   // The apprentice holds the kit's blade; the Keeper his own weapons, which his model put in his hand.
   const sword = keeper ? arms.sword.mesh : blade.clone(), steel = keeper ? armsMaterial : stone({ moss: 0, carve: { value: 0 }, fade: true,
@@ -790,6 +824,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       cape.fresh = true;
     },
     /** How brightly hair and arms burn now, 0 to 1 each. */
+    face, sword,
     get glow() { return { hair: hairGlow.value, arms: lavaGlow.value, steel: steelBlade.value > .5 }; },
     /** harm: the weight of the crowd's blow (design decision 17): light staggers, medium throws back, heavy knocks down. */
     hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; hitFrom = hit; },
@@ -912,6 +947,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       // The legs as the clip left them, before the last stride stretch (a mixer that samples nothing new keeps them).
       for (const leg of legRest) if (leg.stretched) { leg.bone.quaternion.copy(leg.clip); leg.stretched = false; }
       mixer.update(dt);
+      actor.apply(scene?.act ?? null, dt);
+      if (face) { face.update(dt); face.pose(); }
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {
         dustIn = .11;
@@ -952,7 +989,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       sceneClip = scenePlaying;
       hero.cape(capeOn(dressed?.cape === false ? dressed : run.story));
       bare.value = keeper && run.story.cape === false ? 1 : 0;
-      plain.value = dressed?.mantle === 'plain' ? 1 : 0;            // a scene's Tavi before the cloak is his
+      plain.value = dressed?.mantle === 'plain' || dressed?.mantle === 'hidden' ? 1 : 0;
+      hideMantle.value = dressed?.mantle === 'hidden' ? 1 : 0;            // a scene's Tavi before the cloak is his
       const swordTold = dressed?.sword || run.story.sword;           // the sword's story: 'burning', 'broken'…
       let burns;
       if (keeper) {
@@ -968,9 +1006,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         call.value = scene?.weaponCooling ?? Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
         const g = glowOf(run.story.powers);
+        // A hero just made (a run begun at a later step) starts as the story already stands.
+        if (!glow.seen) { glow.hair = g.hair; glow.arms = g.arms; cool.value = g.steel ? 1 : 0; glow.seen = true; }
         glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);
         hairGlow.value = glow.hair; lavaGlow.value = glow.arms;
         steelBlade.value = g.steel ? 1 : 0;
+        cool.value = ease(cool.value, g.steel ? 1 : 0, 1.5, real);
         burns = burning(run) && shown === 'sword';
         brokenArm.value = run.story.sword === 'broken' && run.stepName === 'fall' ? 1 : 0;
       } else {

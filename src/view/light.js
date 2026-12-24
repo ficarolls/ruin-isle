@@ -11,7 +11,9 @@ export const world = {
 export const shared = {
   ...air, ...world,
   uTime: { value: 0 },
-  uFire: { value: new THREE.Vector4() }
+  uFire: { value: new THREE.Vector4() },
+  // A small warm light on skin only (SKIN_LIGHT): the glowing shard in Tavi's hand, x, y, z and strength.
+  uShard: { value: new THREE.Vector4() }
 };
 
 // ---------------------------------------------------------------- GLSL shared by everything
@@ -90,9 +92,12 @@ vAt = worldPosition.xyz;
  * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
  * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, skin = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
+  // Skin (SKIN_LIGHT): a face keeps its own light. `skin: true` for all of it, 'attribute' for the share `_skin` gives
+  // (the head, neck and hands of a body).
+  if (skin) material.defines = { ...material.defines, SKIN_LIGHT: 1, ...(skin === 'attribute' ? { SKIN_ATTRIBUTE: 1 } : {}) };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
   material.userData.uniforms = own;
   material.onBeforeCompile = shader => {
@@ -103,6 +108,12 @@ varying vec3 vAt;
 #ifdef STONE
 attribute vec4 color; varying vec4 vStone;
 #endif
+#ifdef SKIN_ATTRIBUTE
+attribute float _skin;
+#endif
+#ifdef SKIN_LIGHT
+varying float vSkin;
+#endif
 uniform float uTime;
 ${NOISE}${WORLD}${head}${vertexHead}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -110,6 +121,11 @@ ${normal}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef STONE
 vStone = color;
+#endif
+#ifdef SKIN_ATTRIBUTE
+vSkin = _skin;
+#elif defined(SKIN_LIGHT)
+vSkin = 1.;
 #endif
 ${vertex}`)
       .replace('#include <worldpos_vertex>', LIT_VERTEX);
@@ -119,7 +135,10 @@ varying vec3 vAt;
 #ifdef STONE
 varying vec4 vStone;
 #endif
-uniform float uTime; uniform float uFlash; ${fade ? 'uniform float uFade;' : ''}
+#ifdef SKIN_LIGHT
+varying float vSkin;
+#endif
+uniform float uTime; uniform float uFlash; uniform vec4 uShard; ${fade ? 'uniform float uFade;' : ''}
 ${NOISE}${AIR}${PAINT}${WORLD}${head}`)
       .replace('#include <bumpmap_pars_fragment>', '#include <shadowmask_pars_fragment>\n#include <bumpmap_pars_fragment>')
       .replace('#include <lights_lambert_fragment>', '')
@@ -133,7 +152,12 @@ float ao = 1.; vec3 glow = vec3(0.);
 #ifdef STONE
 ao = mix(.30, 1., vStone.r);
 #endif
-${albedo}`)
+${albedo}
+#ifdef SKIN_LIGHT
+// Skin a touch lighter and rosier, where the colour is skin's.
+float skinTone = smoothstep(.35, .6, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, .001)) * smoothstep(.12, .3, diffuseColor.r);
+diffuseColor.rgb *= mix(vec3(1.), vec3(1.08, 1.01, .98), skinTone * vSkin);
+#endif`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
 vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + glow;
 ${after}
@@ -141,8 +165,28 @@ if (uFire.w > 0.) {
   vec3 toFire = uFire.xyz - vAt;
   float d = length(toFire), falloff = max(0., 1. - d / 7.);
   float wrap = clamp((dot(n, toFire / max(d, .001)) + .35) / 1.35, 0., 1.);
-  outgoingLight += (diffuseColor.rgb + .08) * vec3(2.4, .85, .22) * (falloff * falloff * wrap * uFire.w);
+  float fire = falloff * falloff * wrap * uFire.w;
+  vec3 fireColour = vec3(2.4, .85, .22);
+#ifdef SKIN_LIGHT
+  // Warm light on skin is capped and stays the colour of skin, so a face never drowns in a fire close by.
+  fire = mix(fire, .42 * fire / (.42 + fire), vSkin);
+  fireColour = mix(fireColour, vec3(1.45, .92, .62), vSkin);
+#endif
+  outgoingLight += (diffuseColor.rgb + .08) * fireColour * fire;
 }
+#ifdef SKIN_LIGHT
+if (uShard.w > 0.) {
+  // The shard's glow from below, warm and small: where the warmth of the farewell comes from.
+  vec3 toShard = uShard.xyz - vAt;
+  float sd = length(toShard), near = max(0., 1. - sd / 1.6);
+  float sw = clamp((dot(n, toShard / max(sd, .001)) + .4) / 1.4, 0., 1.);
+  outgoingLight += vSkin * (diffuseColor.rgb + .03) * vec3(1.5, .82, .42) * near * near * sw * uShard.w;
+}
+// Its own light: a soft cool fill from the moon's side and a thin rim, so eyes, brows and mouth read in any light.
+float moonSide = clamp(dot(n, uSun) * .6 + .4, 0., 1.);
+outgoingLight += vSkin * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide);
+outgoingLight += vSkin * (diffuseColor.rgb * .5 + .05) * uSunlight * pow(1. - max(dot(n, v), 0.), 3.) * .35;
+#endif
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
 outgoingLight = air(outgoingLight, vAt);`)
