@@ -108,7 +108,11 @@ export async function makeCast(name, { plain = false } = {}) {
   const gltf = await load(name), info = CAST[name];
   const { clone } = await import('three/addons/utils/SkeletonUtils.js');
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group();
-  const uniforms = { uSick: { value: 1 }, uCool: { value: 0 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 }, uBlaze: { value: 0 } };
+  const uniforms = { uSick: { value: 1 }, uCool: { value: 0 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 }, uBlaze: { value: 0 }, uHit: { value: 0 }, uHitAt: { value: new THREE.Vector3() } };
+  // The cut planes of his places (tools/watcher.py `cuts`), as glows.js PIECE_CUT reads them.
+  const pieces = gltf.scene.userData?.[name]?.pieces;
+  uniforms.uCut = { value: [1, 2, 3, 4].map(k => new THREE.Vector4(...(pieces?.cuts?.[k] ?? [0, 0, 0, 1e9]))) };
+  uniforms.uWave = { value: pieces?.wave ?? 0 };
   model.traverse(o => {
     if (!o.isMesh) return;
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;

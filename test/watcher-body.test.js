@@ -65,9 +65,9 @@ function fist(side) {
   return { low, middle, off: Math.hypot(middle.x - spine.x, middle.z - spine.z) };
 }
 
-test('the file is light: at most 1.6 MB; 15 000 triangles one sees whole, 12 000 more under the pieces; one material', async () => {
+test('the file is light: at most 1.6 MB; 15 000 triangles one sees whole, 20 000 more for the breaks (insides and the dome rock); one material', async () => {
   const bytes = (await stat(FILE)).size;
-  let whole = 0, under = 0;
+  let whole = 0, under = 0, rock = 0;
   const materials = new Set();
   root.traverse(o => {
     if (!o.isMesh) return;
@@ -75,26 +75,45 @@ test('the file is light: at most 1.6 MB; 15 000 triangles one sees whole, 12 000
     const count = (index?.count ?? o.geometry.attributes.position.count) / 3;
     for (let t = 0; t < count; t++) {
       const v = index ? index.getX(t * 3) : t * 3;
-      if (piece && piece.getX(v) < -.5) under++; else whole++;
+      if (o.name === 'WatcherDome') rock++; else if (piece && piece.getX(v) < -.5) under++; else whole++;
     }
     materials.add(o.material.name);
   });
-  console.log(`watcher.glb: ${(bytes / 1e6).toFixed(2)} MB, ${whole} triangles whole, ${under} under the pieces, materials ${[...materials]}`);
+  console.log(`watcher.glb: ${(bytes / 1e6).toFixed(2)} MB, ${whole} triangles whole, ${under} under the pieces, ${rock} in the dome rock, materials ${[...materials]}`);
   assert.ok(bytes <= 1.6e6, `${bytes} bytes`);
   assert.ok(whole <= 15000, `${whole} triangles`);
-  assert.ok(under <= 12000, `${under} triangles under the pieces`);
+  assert.ok(under + rock <= 20000, `${under} + ${rock} triangles for the breaks`);
   assert.equal(materials.size, 1);
 });
 
-test('four pieces break away, two at each border, each with an inside under it', () => {
+test('four places break away, two at each border: each skin has its cut, and closed rocks lie under it', () => {
   const piece = body.geometry.attributes._piece, info = gltf.scene.userData.watcher.pieces;
+  const stumps = root.getObjectByName('WatcherStumps'), sp = stumps.geometry.attributes._piece;
   assert.deepEqual(info.breaks.flat().sort(), [1, 2, 3, 4]);
   for (const k of [1, 2, 3, 4]) {
-    let outside = 0, inside = 0;
-    for (let i = 0; i < piece.count; i++) { if (Math.round(piece.getX(i)) === k) outside++; if (Math.round(piece.getX(i)) === -k) inside++; }
-    assert.ok(outside > 100 && inside > 100, `piece ${k}: ${outside} outside, ${inside} inside`);
-    assert.ok(root.getObjectByName(info.bones[k].replace(/[:.]/g, '')), `piece ${k} hangs on ${info.bones[k]}`);
+    let skin = 0, rock = 0;
+    for (let i = 0; i < piece.count; i++) if (Math.round(piece.getX(i)) === k) skin++;
+    for (let i = 0; i < sp.count; i++) if (Math.round(sp.getX(i)) === -k) rock++;
+    assert.ok(skin > 100 && rock >= 20, `place ${k}: ${skin} points of skin, ${rock} of rock`);
+    assert.equal(info.cuts[k].length, 4, `place ${k} has its cut`);
+    assert.ok(root.getObjectByName(info.bones[k].replace(/[:.]/g, '')), `place ${k} hangs on ${info.bones[k]}`);
   }
+  // Closed: every edge (corners welded by place) has two triangles.
+  const w = stumps.geometry.attributes.skinWeight, pos = stumps.geometry.attributes.position, index = stumps.geometry.index;
+  // The arm's blocks are rigid; the stumps under the skin move with the skin round them.
+  for (let i = 0; i < w.count; i++) if (Math.round(sp.getX(i)) === -3) assert.ok(Math.max(w.getX(i), w.getY(i), w.getZ(i), w.getW(i)) > .99, `corner ${i} of an arm block hangs on more than one bone`);
+  const key = i => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`, edges = new Map();
+  const gold = stumps.geometry.attributes._gold;
+  for (let t = 0; t < index.count / 3; t++) {
+    const v = [0, 1, 2].map(o => index.getX(t * 3 + o));
+    if (gold.getX(v[0]) > .5) continue;                   // the seam's thin strip lies on a face, it closes nothing
+    for (let e = 0; e < 3; e++) {
+      const a = key(v[e]), b = key(v[(e + 1) % 3]), id = a < b ? a + '|' + b : b + '|' + a;
+      edges.set(id, (edges.get(id) ?? 0) + 1);
+    }
+  }
+  const open = [...edges.values()].filter(n => n !== 2).length;
+  assert.equal(open, 0, `${open} edges of the rocks are open or shared by more than two faces`);
 });
 
 test('the parts the game addresses are there: body, column in the right hand, glow marks, height', () => {
@@ -185,19 +204,36 @@ test('the credits name the Watcher and the tool that makes him', async () => {
   assert.match(credits, /public\/watcher\.glb.*tools\/watcher\.py/);
 });
 
-test('the insides under the pieces shade from the side one sees: no normal against its face', () => {
-  const g = body.geometry, p = g.attributes.position, n = g.attributes.normal, piece = g.attributes._piece, index = g.index;
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), face = new THREE.Vector3(), normal = new THREE.Vector3();
-  let wrong = 0, inside = 0;
-  for (let t = 0; t < index.count / 3; t++) {
-    const [i, j, k] = [0, 1, 2].map(o => index.getX(t * 3 + o));
-    if (piece.getX(i) > -.5) continue;
-    inside++;
-    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, j); c.fromBufferAttribute(p, k);
-    face.subVectors(c, b).cross(a.clone().sub(b)).normalize();
-    if ([i, j, k].every(v => normal.fromBufferAttribute(n, v).normalize().dot(face) < 0)) wrong++;
+test('each rock is larger than its hole at the cut, and carries one gold seam', () => {
+  // In the rest pose (`_rest`): every point of the skin that lies on a cut is inside the top of the rock under it.
+  const info = gltf.scene.userData.watcher.pieces, stumps = root.getObjectByName('WatcherStumps');
+  const rest = body.geometry.attributes._rest, piece = body.geometry.attributes._piece;
+  const srest = stumps.geometry.attributes._rest, sp = stumps.geometry.attributes._piece, gold = stumps.geometry.attributes._gold;
+  for (const k of [1, 2, 4]) {
+    const [nx, ny, nz, level] = info.cuts[k], n = new THREE.Vector3(nx, ny, nz);
+    const u = new THREE.Vector3(1, 0, 0).cross(n).normalize(), v = n.clone().cross(u), p = new THREE.Vector3();
+    const flat = q => [q.dot(u), q.dot(v)];
+    const top = [];
+    let seam = 0;
+    for (let i = 0; i < srest.count; i++) {
+      if (Math.round(sp.getX(i)) !== -k) continue;
+      p.fromBufferAttribute(srest, i);
+      if (gold.getX(i) > .5) seam++;
+      else if (p.dot(n) > level - .004) top.push(flat(p));
+    }
+    assert.ok(seam > 0, `the rock of place ${k} has its seam`);
+    const mid = top.reduce((a, b) => [a[0] + b[0] / top.length, a[1] + b[1] / top.length], [0, 0]);
+    const reach = a => Math.max(...top.map(t => { const d = [t[0] - mid[0], t[1] - mid[1]], r = Math.hypot(...d); return r * Math.cos(Math.atan2(d[1], d[0]) - a); }));
+    let outside = 0, on = 0;
+    for (let i = 0; i < rest.count; i++) {
+      if (Math.round(piece.getX(i)) !== k) continue;
+      p.fromBufferAttribute(rest, i);
+      if (Math.abs(p.dot(n) - level) > .004) continue;
+      on++;
+      const [x, y] = flat(p), a = Math.atan2(y - mid[1], x - mid[0]);
+      if (Math.hypot(x - mid[0], y - mid[1]) > reach(a)) outside++;
+    }
+    assert.ok(on > 10, `place ${k}: ${on} points on its cut`);
+    assert.ok(outside <= on * .03, `place ${k}: ${outside} of ${on} points of its cut lie outside its rock`);
   }
-  assert.ok(inside > 1000);
-  // A few slivers in the bumpy moss and flowers stay folded (the outside itself has some): at most one in 200.
-  assert.ok(wrong <= inside * .005, `${wrong} of ${inside} inside triangles shade from behind`);
 });

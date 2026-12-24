@@ -110,3 +110,24 @@ test('pieces: his tired stance never stops the clip that plays on top', () => {
   f.group.traverse(o => { if (o.isBone && o.quaternion.w < .9999) moving = true; });
   assert.ok(moving, 'he is posed, not left in his bind pose');
 });
+
+test('pieces: healed, the small stones go; the big ones and the dome lie on but where he walks', () => {
+  const f = foe();
+  step(f, { ...base, part: 2, hp: 400 }, 1);
+  const stones = f.group.parent.getObjectByName('watcher-stones'), dome = f.group.parent.getObjectByName('WatcherDome');
+  const all = stones.count;
+  assert.ok(dome?.visible, 'the dome lies by him');
+  // He wakes far from where he fought: nothing is in his way.
+  step(f, { ...base, part: 2, hp: 0, state: 'awake', x: 40, z: 40, px: 40, pz: 40 }, 240);
+  assert.ok(stones.count > 0 && stones.count < all, `the small ones went, the big ones stay (${stones.count} of ${all})`);
+  assert.ok(dome.visible, 'the dome stays');
+  // He walks across where they lie: those in his way crumble away before him.
+  step(f, { ...base, part: 2, hp: 0, state: 'awake', x: 0, z: 0, px: 0, pz: 0 }, 60);
+  const near = [];
+  for (let i = 0; i < stones.count; i++) {
+    const m = new THREE.Matrix4(); stones.getMatrixAt(i, m);
+    const p = new THREE.Vector3().setFromMatrixPosition(m);
+    if (Math.hypot(p.x, p.z) < 2.4) near.push(p);
+  }
+  assert.equal(near.length, 0, 'no big stone lies where he stands');
+});
