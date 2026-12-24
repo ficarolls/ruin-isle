@@ -393,6 +393,17 @@ def probe(page, _url, _extra_context):
     assert page.evaluate(PROBE), NO_GL
 
 
+def renderer(browser):
+    """What draws WebGL in this browser, as the page sees it."""
+    page = browser.new_page()
+    try:
+        return page.evaluate("""() => { const gl = document.createElement('canvas').getContext('webgl2');
+          const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+          return gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no WebGL'; }""")
+    finally:
+        page.close()
+
+
 def launch(p, kind):
     if kind == 'webkit':
         print('webkit: draws in software (Playwright WebKit has no graphics card here)', flush=True)
@@ -400,7 +411,11 @@ def launch(p, kind):
     if not CI:
         try:
             browser = p.chromium.launch(channel='chrome', headless=True, args=CARD, timeout=15000)
-            print('chromium: Chrome on the graphics card', flush=True)
+            card = renderer(browser)
+            if 'swiftshader' in card.lower():
+                browser.close()
+                raise RuntimeError(f'Chrome drew in software ({card}); smoke refuses to run on the CPU here')
+            print(f'chromium: Chrome on the graphics card ({card})', flush=True)
             return browser
         except Error as error:
             print(f'chromium: Chrome did not start ({error}); bundled Chromium instead', flush=True)
