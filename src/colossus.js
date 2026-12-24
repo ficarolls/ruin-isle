@@ -17,7 +17,7 @@ const pose = (e, state, stateTicks) => Object.assign(e, { state, stateTick: 0, s
 const event = (e, type, extra = {}) => ({ type, id: e.id, enemyType: e.type, ...point(e), ...extra });
 // After the knee crash he rises (RISING ticks: no travel, no blow) and limps: slower, with longer wind-ups.
 export const RISING = 60, LIMP_SPEED = .7, LIMP_WINDUP = 1.15;
-export const newColossus = () => ({ move: 'fist', next: null, last: null, picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
+export const newColossus = () => ({ move: 'fist', next: null, last: null, recent: [], picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
 
 // Centres and radii of the rigid plates in the guardian's body frame, in metres.
 // The forearms move to the ground in a stuck smash, the torso comes down in a knee crash.
@@ -177,17 +177,46 @@ function facing(e, target) {
   return Math.abs(Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw))) <= .16;
 }
 
+// How many of his last told blows a new pick looks back on.
+export const VARIETY = 4;
+
+const twiceTold = e => { const recent = e.recent ?? []; return recent.length >= 2 && recent.at(-1) === recent.at(-2) ? recent.at(-1) : null; };
+
+/** Whether the blow he has chosen still stands: in his band, and not a third one running once another is open. */
+export function keeps(e, names) {
+  return names.includes(e.next) && !(e.next === twiceTold(e) && names.some(name => name !== e.next));
+}
+
+/**
+ * The next blow among those his band allows: never the one just refused or just told while another is open, and one
+ * unused in his last VARIETY told blows before any he used. So no blow is told three times running, and the slow
+ * smash or backhand gets its turn among the quick close blows.
+ */
+export function pick(run, e, names) {
+  const recent = e.recent ?? [], twice = twiceTold(e);
+  // A blow told twice running waits: with nothing else in his band he walks a whole walk nearer, where another is.
+  // Only where no whole walk is left (the Keeper stands just outside the close blows) does he tell it a third time.
+  const open = names.filter(name => name !== twice);
+  if (!open.length) return walkable(run, e) ? null : twice;
+  const allowed = open.filter(name => name !== e.last && name !== recent.at(-1));
+  const fresh = allowed.filter(name => !recent.slice(-VARIETY).includes(name));
+  const pool = fresh.length ? fresh : allowed.length ? allowed : open;
+  return pool[Math.floor(seeded(run.seed, SALT + e.picks++)() * pool.length)];
+}
+
+// Where he walks to: the Keeper, or the stair mouth while the Keeper is on the stair; and how near he stops.
+const goal = (run, e) => run.hero.z < STAIR.from ? { to: { x: 0, z: -SQUARE.r + e.radius + .15 }, stop: .15 }
+  : { to: run.hero, stop: e.radius + run.tuning.hero.radius + .25 };
+const walkable = (run, e) => { const { to, stop } = goal(run, e); return distance(e, to) - stop >= SHORTEST; };
+
 /** Walk even after a refused cast. The stair is a mouth to guard, the bridge a place to throw into. */
 export function stalk(run, e, events) {
   const { hero } = run;
   if (e.middle != null && walkMiddle(run, e, events)) return false;
   const target = hero.z < STAIR.from ? { x: 0, z: -SQUARE.r + e.radius + .15 } : hero;
   const names = choices(run, e).filter(name => name !== 'throw' || e.sinceThrow >= 2);
-  if (!names.includes(e.next)) e.next = null;
-  if (!e.next && names.length) {
-    const fresh = names.filter(name => name !== e.last), pool = fresh.length ? fresh : names;
-    e.next = pool[Math.floor(seeded(run.seed, SALT + e.picks++)() * pool.length)];
-  }
+  if (!keeps(e, names)) e.next = null;
+  if (!e.next && names.length) e.next = pick(run, e, names);
   // He casts only standing in his stance, facing the Keeper: a walk ends with its stop first.
   // At the stair mouth he is there once no whole walk would bring him nearer.
   const set = e.next !== null && run.tick >= e.avoidUntil && (target === hero || distance(e, target) - .15 < SHORTEST);
@@ -257,6 +286,7 @@ export function commit(run, e, blow) {
   // The picture plays the cast as committed: its phase now, even if a plate or an arm falls before it lands.
   const { shed = false, armLost = false } = run.story.guardian;
   Object.assign(e, { from: point(e), to: blow.to, next: null, castPhase: { shed, armLost } });
+  e.recent = [...(e.recent ?? []), e.move].slice(-VARIETY);
   e.sinceThrow = e.move === 'throw' ? 0 : Math.min(2, e.sinceThrow + 1);
 }
 
