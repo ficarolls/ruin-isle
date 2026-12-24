@@ -57,6 +57,7 @@ const KEEPER_ACTS = [
   [S.shard - 20, 'KneelTalk', { L: 'give', R: 'give' }], // the broken blade across the boy's palms, his hands on the boy's
   [S.cloak, 'KneelCloak', {}],                           // the clasp at the boy's throat, then his hands on his shoulders
   [S.given + 10, 'KneelTalk', { L: 'shoulderR' }],
+  [S.lines.find(([, n]) => n === 'cant')[0] - 10, 'KneelTalk', {}],                  // "No! I can't!": his hands down, the boy's face clean
   [S.lines.find(([, n]) => n === 'can')[0] - 22, 'KneelTalk', { L: 'cheek' }],                   // "You can. Light them again.": his palm on the boy's cheek
   [S.rise, 'StandUp', {}],
   [S.hands, 'HandsChest', {}],                           // his palms come to the boy's chest, and stay
@@ -160,6 +161,9 @@ export function sacrificePose(run, mix = 0) {
 // the frame at that size, at least 80 % visible, nothing within .8 m of the lens. The marks: the edge at e.z (open air
 // to the south, +z); the Keeper 0.82 m from the boy in the picture (the acts move him); the King from the north.
 const lineAt = name => S.lines.find(([, n]) => n === name)[0];
+// 12 holds until the boy has come back round to his mark (measured: tick 762), so 13a never starts on an empty
+// square or his back.
+const HOME = S.back + 62;
 const LOOK = lineAt('look'), BLADE = lineAt('blade'), KEEPER = lineAt('keeper'), CANT = lineAt('cant'), CAN = lineAt('can');
 const V = () => new THREE.Vector3();
 const want = { eye: V(), aim: V(), lens: 40 }, solved = { key: '', eye: V(), lift: 0 }, shown = { beat: '', t: -1, eye: V(), aim: V() };
@@ -199,7 +203,7 @@ export function sacrificeShot(run, rig, calm = false) {
   const tavi = !calm ? p : t >= S.run && t < S.back ? { x: .1, y: 0, z: s.keeper.z - 5.2 } : t >= S.over ? { x: b.x, y: -.6, z: b.z + 1.3 } : p;
   cast(run, t, k, b, tavi, king, calm);
   const mx = (k.x + b.x) / 2, mz = (k.z + b.z) / 2, lens = (wide, tall) => portrait ? tall : wide;
-  let subjects = null, size = 'any', beat = '', through = null;
+  let subjects = null, size = 'any', beat = '', through = null, insert = false;
   const set = (ax, ay, az, tx, ty, tz, l) => { want.eye.set(ax, ay, az); want.aim.set(tx, ty, tz); want.lens = l; };
   if (t < S.come) {
     // 9: the Keeper fallen by his broken blade, a third of the height; the King small on the stair, coming.
@@ -210,8 +214,9 @@ export function sacrificeShot(run, rig, calm = false) {
     // 10 (kept): low at the Keeper's side, his face in profile under the King who stands over him before the moon,
     // a slow push in. "It is over, old man."
     const g = calm ? 0 : smoothstep(S.come, S.crack, t);
-    const far = portrait ? 2.2 : 1;      // a phone held upright: further out, so he and the King both fit its width
-    beat = '10'; set(k.x + (1.7 - g * .4) * far, .7, k.z + (.9 - g * .5) * far, king.x, 3.4, king.z, lens(42, 66));
+    const far = 1;
+    const T = globalThis.__e10 ?? [3, .8, -.6, 50];
+    beat = '10'; set(mx + (T[0] - .4 * g) * far, T[1], mz + T[2] * far, mx, 2.2, mz - 2, lens(T[3], 84));      // east, a little north, low: his face in profile under the King
     subjects = [face('keeper', .16)]; size = 'any';
   } else if (t < S.run) {
     // 11: level with his mask: for one breath it cracks (lane faces' king.js), everything dark but the crack.
@@ -221,7 +226,7 @@ export function sacrificeShot(run, rig, calm = false) {
     const A = [38, -.2, 9, 6.8], a = A[0] * Math.PI / 180, h = heads.king;
     beat = '11'; set(h.x + Math.sin(a) * A[2], h.y + A[1], h.z + Math.cos(a) * A[2], h.x, h.y, h.z, lens(A[3], 18));
     subjects = [face('king', .3)]; size = 'mask';
-  } else if (t < S.back) {
+  } else if (t < HOME) {
     // 12: from the side: the King at the left, huge; the boy runs through the picture into the middle and stands, arms
     // wide, his lantern up; the Keeper at the right on the ground, reaching for him. The void lies behind us.
     const cz = portrait ? (tavi.z + k.z) / 2 - .6 : k.z - 4.6;      // wide: the boy's mark in the middle      // tall: the two of them, the King above
@@ -233,11 +238,13 @@ export function sacrificeShot(run, rig, calm = false) {
     // (He runs into the picture: he is its subject once he has come.)
     // The boy running across is the shot's action, not something in the way of it.
     // The King's leg is the shot's frame, not something in the way.
-    through = t < S.between - 20 ? [bodies.tavi, bodies.king] : [bodies.king];
-    subjects = t < S.between - 20 ? [face('keeper', .16)] : [face('tavi', .14), face('keeper', .16)]; size = 'wide';
+    // Running in and walking back to his master the boy is the action, not something in the way.
+    const moving = t < S.between - 20 || t >= S.back;
+    through = moving ? [bodies.tavi, bodies.king] : [bodies.king];
+    subjects = moving ? [face('keeper', .16)] : [face('tavi', .14), face('keeper', .16)]; size = 'wide';
   } else if (t < LOOK + 100) {
     // 13a (kept): profile two-shot from the north at their eyes: his hand on the boy's cheek.
-    beat = '13a'; set(mx, 1.15, mz - 2.6, mx, 1.15, mz, lens(32, 48));
+    beat = '13a'; set(mx, 1.15, mz - 2.6, mx, 1.15, mz, lens(32, 48)); subjects = [face('keeper', .16), face('tavi', .14)]; size = 'any';
   } else if (t < BLADE) {
     // 13b: over the Keeper's shoulder, higher and further out: Tavi's face, the shoulder a quarter at most.
     // Over the Keeper's other shoulder (the side away from his arm): the boy's free cheek, both eyes and his mouth to us.
@@ -246,10 +253,12 @@ export function sacrificeShot(run, rig, calm = false) {
   } else if (t < S.cloak) {
     // 14: four hands and the broken blade from above at 45 degrees; its small glow lights the palms.
     const hands = new THREE.Vector3(mx, .95, mz);
-    // Close from above: the four hands and the blade below, both heads whole under the line's caption.
-    beat = '14'; set(mx - .5, 2.5, mz - 1, mx, 1.4, mz, lens(28, 44));
+    // A true insert: low at the hands, square to the line between them from the north (the void dark behind), close:
+    // four hands and the broken blade fill half the picture, the heads out of it above (chins at most).
+    const H = globalThis.__e14 ?? [0, .95, -1.1, 30];      // (x, y, z off the pair's middle; lens)
+    beat = '14'; set(mx + H[0], H[1], mz + H[2], mx, .95, mz, lens(H[3], 44)); insert = true;
     subjects = [thing(hands, .12)]; size = 'any';
-  } else if (t < KEEPER) {
+  } else if (t < KEEPER + 16) {      // (15b a little after his line starts: his forearm leaves his own mouth first)
     // 15a: from the side as 13a: he lays the cloak round him, both faces seen.
     beat = '15a'; set(mx, 1.2, mz - 2.7, mx, 1.15, mz, lens(32, 48)); subjects = [face('keeper', .16), face('tavi', .14)]; size = portrait ? 'medium' : 'two';
   } else if (t < CANT - 10) {
@@ -257,11 +266,15 @@ export function sacrificeShot(run, rig, calm = false) {
     beat = '15b'; set(b.x - .85, 1.45, b.z - .7, k.x, 1.15, k.z, lens(26, 26)); subjects = [face('keeper', .16)]; size = 'close';
   } else if (t < CAN - 12) {
     // 15c: as 13b, onto Tavi's face. "No! I can't!"
-    beat = '15c'; set(k.x + .85, 1.5, k.z + .7, b.x, 1.33, b.z, lens(26, 26));      // as 13b: over his other shoulder subjects = [face('tavi', .14)]; size = 'close';
+    beat = '15c'; set(k.x + .85, 1.5, k.z + .7, b.x, 1.33, b.z, lens(26, 26));      // as 13b: over his other shoulder
+    subjects = [face('tavi', .14)]; size = 'close';
   } else if (t < S.hands) {
     // 15d (kept): the Keeper's face, his palm on the boy's cheek, "You can. Light them again."; he rises.
     const up = calm ? 0 : smoothstep(S.rise, S.rise + 45, t);
-    beat = '15d'; set(b.x - .6, 1.25 + .3 * up, b.z - .5, k.x, 1.05 + .55 * up, k.z, lens(26 + 8 * up, 40 + 8 * up));
+    // His most important line: his face whole all the time (chin to hair), a slow push in as he speaks.
+    const near = calm ? 0 : smoothstep(CAN - 12, S.hands, t) * .1;
+    beat = '15d'; set(b.x - .6 * (1 - near), 1.25 + .3 * up, b.z - .5 * (1 - near), k.x, heads.keeper.y - .12, k.z, lens(globalThis.__e15 ?? 34, 44));      // the aim on his face as he rises: eyes in the upper third
+    subjects = [face('keeper', .16)]; size = 'any';
   } else if (t < S.push - 44) {
     // 16a: the Keeper's face nearly frontal, close; the King's light growing on his edge. "Forgive me, boy. Live."
     beat = '16a'; set(k.x - 1.9, 1.35, k.z - .7, k.x, 1.55, k.z, lens(26, 26)); subjects = [face('keeper', .16)]; size = 'close';
@@ -303,7 +316,8 @@ export function sacrificeShot(run, rig, calm = false) {
   }
   const blockers = Object.values(bodies).filter(b => !(Array.isArray(through) ? through.includes(b) : b === through));
   // Framed for a line a little before it shows, so the eye has eased there when it does.
-  const spoken = { band: captionAt(t) || captionAt(t + 24) ? captionBand(aspect) : null, // Whole heads with their hair (the Keeper's white mane, the boy's mop), not only the face.
+  // An insert (14: the hands) shows no faces by design: its heads are cut on purpose, so the faces rule rests there.
+  const spoken = insert ? { band: null, faces: [] } : { band: captionAt(t) || captionAt(t + 24) ? captionBand(aspect) : null, // Whole heads with their hair (the Keeper's white mane, the boy's mop), not only the face.
     faces: ['keeper', 'tavi', 'king'].map(who => ({ head: heads[who].clone().setY(heads[who].y + (who === 'king' ? 0 : .05)), r: who === 'king' ? .5 : .25 })) };
   if (subjects) {
     // Solved once per beat and every 6 ticks in it (the scene moves slowly), the same for both shoulders' tries.
@@ -349,8 +363,8 @@ export function kingCrack(t) {
 
 /** The ending's beats and what each must show, for the framing test: [from, to, name]. */
 export function sacrificeBeats() {
-  return [[0, S.come, '9'], [S.come, S.crack, '10'], [S.crack, S.run, '11'], [S.run, S.back, '12'], [LOOK + 100, BLADE, '13b'], [BLADE, S.cloak, '14'],
-    [S.cloak, KEEPER, '15a'], [KEEPER, CANT - 10, '15b'], [CANT - 10, CAN - 12, '15c'], [S.hands, S.push - 44, '16a'],
+  return [[0, S.come, '9'], [S.come, S.crack, '10'], [S.crack, S.run, '11'], [S.run, HOME, '12'], [HOME, LOOK + 100, '13a'], [LOOK + 100, BLADE, '13b'], [BLADE, S.cloak, '14'],
+    [S.cloak, KEEPER + 16, '15a'], [KEEPER + 16, CANT - 10, '15b'], [CANT - 10, CAN - 12, '15c'], [CAN - 12, S.hands, '15d'], [S.hands, S.push - 44, '16a'],
     [S.push - 44, S.push - 8, '16b'], [S.push - 8, S.over, '16c'], [S.over, S.lights, '17']];
 }
 /** The subjects of the beat at t and its size, as sacrificeShot frames them (for the framing test). */
