@@ -10,21 +10,20 @@ import { visemesOf } from '../app/visemes.js';
 
 /** Where the King's face is, in the head bone's space of public/shadow.glb (metres of the model, 2 tall at rest). */
 export const KING_FACE = {
-  // In the face's own frame: x to his left, y up, z ahead, from the mask's most forward point; metres of the head
-  // bone's space (the head region is about .16 tall). The model is made bowed: this frame is the model's own forward
-  // and up, carried into the head bone at bind.
-  eyes: [[.026, .012, -.03], [-.026, .012, -.03]],
-  eyeSize: .006,
-  mouth: { y: -.052, back: .08, depth: .06 },          // the jaw line's height, how far back it reaches, how far it drops
-  crack: { from: [.004, .06, -.02], to: [-.012, -.02, -.012] }
+  // Measured: the head bone's region of the mask runs y -.03..13, its front at z .13 near y .05, its middle at x -.015.
+  // First guesses from that; looked at in the game's light before they are kept.
+  eyes: [[.02, .075, .118], [-.05, .075, .118]],     // the sockets: x across (his left +), y up, z ahead
+  eyeSize: .014,
+  mouth: { y: .022, z: .11, depth: .035 },             // the jaw line, how far ahead the mask is there, how far it drops
+  crack: { from: [.0, .13, .12], to: [-.03, .0, .125] }
 };
 
 /** The jaw for the vertex shader: points under the mouth line, ahead of the head, drop with uJaw. */
 export const JAW_VERTEX = /* glsl */`
 #ifdef KING_JAW
 {
-  float under = (1. - smoothstep(uJawLine.x - .006, uJawLine.x + .004, aHead.y)) * smoothstep(-uJawLine.y, -uJawLine.y * .6, aHead.z);
-  transformed += uJawDrop * under * uJaw * smoothstep(.1, .35, aHeadWeight);
+  float under = smoothstep(uJawLine.x + .015, uJawLine.x - .02, aHead.y) * smoothstep(uJawLine.y - .05, uJawLine.y, aHead.z);
+  transformed += uJawDrop * under * uJaw * aHeadWeight;
 }
 #endif`;
 
@@ -34,14 +33,11 @@ float r = length(vFace);
 if (vPart < .5) {
   float core = 1. - smoothstep(.15, .55, r), halo = 1. - smoothstep(.3, 1., r);
   diffuseColor.rgb = vec3(0.);
-  // When the mask cracks the embers go down: the old eyes behind them look out.
-  float ember = uBurn * (1. - smoothstep(.2, .7, uCrack));
-  glow += vec3(2.6, .85, .16) * (core * 1.4 + halo * .35) * ember;
-  if (halo * ember < .02) discard;
+  glow += vec3(2.6, .85, .16) * (core * 1.4 + halo * .35) * uBurn;
+  if (halo * uBurn < .02) discard;
 } else if (vPart < 1.5) {
   // The crack: a jagged line of ember through the mask, wider where it is open.
-  if (uCrack < .02) discard;
-  float width = uCrack * .55 * (.25 + .75 * (1. - abs(vFace.y)));
+  float width = uCrack * (.25 + .75 * (1. - abs(vFace.y)));
   float line = abs(vFace.x + .18 * sin(vFace.y * 11.) + .08 * sin(vFace.y * 27.)) ;
   if (line > width + .02) discard;
   diffuseColor.rgb = vec3(.02, .01, .01);
@@ -84,30 +80,10 @@ export function makeKingFace(body, bones, material) {
     p.fromBufferAttribute(g.attributes.position, i).applyMatrix4(toHead).toArray(inHead, i * 3);
     for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === headIndex) weight[i] += sw.getComponent(i, k);
   }
-  // The face's frame: the model's forward (+X), up (+Y) and his left (-Z), at bind, carried into the head's space.
-  const rel = new THREE.Matrix4().copy(body.matrix);
-  for (let o = body.parent; o && o.parent && !o.isScene; o = o.parent) rel.premultiply(o.matrix);
-  const meshToModel = rel, modelToHead = new THREE.Matrix4().copy(toHead).multiply(new THREE.Matrix4().copy(meshToModel).invert());
-  const dir = v => v.transformDirection(modelToHead);
-  const fwd = dir(new THREE.Vector3(1, 0, 0)), up0 = dir(new THREE.Vector3(0, 1, 0));
-  const left = new THREE.Vector3().crossVectors(up0, fwd).normalize(), up = new THREE.Vector3().crossVectors(fwd, left).normalize();
-  let front = -Infinity, origin = new THREE.Vector3();
-  for (let i = 0; i < count; i++) if (weight[i] > .6) {
-    p.fromArray(inHead, i * 3);
-    const f = p.dot(fwd);
-    if (f > front) { front = f; origin.copy(p); }
-  }
-  const basis = new THREE.Matrix4().makeBasis(left, up, fwd).setPosition(origin), toFace = basis.clone().invert();
-  // Each point in the face frame, for the jaw.
-  for (let i = 0; i < count; i++) p.fromArray(inHead, i * 3).applyMatrix4(toFace).toArray(inHead, i * 3);
   g.setAttribute('aHead', new THREE.BufferAttribute(inHead, 3));
   g.setAttribute('aHeadWeight', new THREE.BufferAttribute(weight, 1));
   const { mouth } = KING_FACE;
-  // The jaw drops in the mesh's own space: down and a little back, in the model's frame.
-  const modelToMesh = new THREE.Matrix4().copy(meshToModel).invert();
-  const drop = new THREE.Vector3(-mouth.depth * .3, -mouth.depth, 0).applyMatrix4(modelToHead).sub(new THREE.Vector3().applyMatrix4(modelToHead));
-  const headToMesh = new THREE.Matrix4().copy(toHead).invert(), dropMesh = drop.clone().applyMatrix4(headToMesh).sub(new THREE.Vector3().applyMatrix4(headToMesh));
-  const jaw = { uJaw: { value: 0 }, uJawLine: { value: new THREE.Vector2(mouth.y, mouth.back) }, uJawDrop: { value: dropMesh } };
+  const jaw = { uJaw: { value: 0 }, uJawLine: { value: new THREE.Vector2(mouth.y, mouth.z * .5) }, uJawDrop: { value: new THREE.Vector3(0, -mouth.depth, -mouth.depth * .3) } };
   Object.assign(material.userData.uniforms, jaw);
   material.defines = { ...material.defines, KING_JAW: 1 };
   material.needsUpdate = true;
@@ -117,10 +93,9 @@ export function makeKingFace(body, bones, material) {
   for (const at of KING_FACE.eyes) quad(out, at, s * 2.2, s * 2.2, 0);
   const { from, to } = KING_FACE.crack, mid = from.map((v, i) => (v + to[i]) / 2), len = Math.hypot(from[0] - to[0], from[1] - to[1]);
   quad(out, [mid[0], mid[1], mid[2] + .004], .02, len / 2, 1);
-  for (const at of KING_FACE.eyes) quad(out, [at[0] * .95, at[1], at[2] + .006], s * 1.1, s * .8, 2);
+  for (const at of KING_FACE.eyes) quad(out, [at[0] * .9, at[1], at[2] - .004], s * .9, s * .9, 2);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3));
-  geometry.applyMatrix4(basis);                                   // from the face frame into the head bone
   geometry.setAttribute('_face', new THREE.Float32BufferAttribute(out.uv, 2));
   geometry.setAttribute('_part', new THREE.Float32BufferAttribute(out.part, 1));
   geometry.setIndex(out.index);
@@ -135,7 +110,7 @@ export function makeKingFace(body, bones, material) {
   head.add(mesh);
 
   const want = { burn: 1, tilt: 0, crack: 0 };
-  let speech = null, open = 0, burn = 1, tilt = 0, crack = 0, clock = 0, held = null;
+  let speech = null, open = 0, burn = 1, tilt = 0, crack = 0, clock = 0;
   const euler = new THREE.Euler(), turn = new THREE.Quaternion();
   const king = {
     mesh, want,
@@ -143,8 +118,6 @@ export function makeKingFace(body, bones, material) {
     get speaking() { return !!speech; },
     /** Says a recorded line: the jaw opens with its shapes (slowly: a heavy jaw). */
     say(name) { speech = { shapes: visemesOf(name) ?? [], t: 0 }; },
-    /** For a still picture: the jaw held open this much (null lets his voice drive it again). */
-    holdJaw(k = null) { held = k; },
     /** After the mixer: jaw, eyes, the tilt of his head, the crack. */
     update(dt) {
       clock += dt;
@@ -157,7 +130,7 @@ export function makeKingFace(body, bones, material) {
         if (!cues.length || speech.t > cues[cues.length - 1][0] + .15) speech = null;
         else target = { A: 0, B: .25, C: .6, D: 1, E: .7, F: .35, G: .15, H: .5, X: 0 }[cues[i][1]] ?? 0;
       }
-      open += ((held ?? target) - open) * Math.min(1, dt * 9);
+      open += (target - open) * Math.min(1, dt * 9);
       jaw.uJaw.value = open;
       // The eyes flare with his voice and with what he wants; they breathe a little always.
       burn += (want.burn + open * .5 - burn) * Math.min(1, dt * 5);
@@ -170,13 +143,5 @@ export function makeKingFace(body, bones, material) {
     dispose() { head.remove(mesh); geometry.dispose(); eyesMaterial.dispose(); }
   };
   (globalThis.__faces ??= { source: null, live: {} }).live.king = king;
-  // His hands, for the Keeper who holds them (src/view/acting.js HoldKing).
-  (globalThis.__actors ??= {}).king = {
-    name: 'king',
-    point(part) {
-      const b = { handL: bones.LeftHand, handR: bones.RightHand, head, chest: bones.Spine2 }[part];
-      return b ? b.getWorldPosition(new THREE.Vector3()) : null;
-    }
-  };
   return king;
 }
