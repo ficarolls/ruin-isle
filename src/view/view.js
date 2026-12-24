@@ -251,6 +251,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const parts = {};
       files.kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
       faces.source = files.faces.scene;
+      // The faces, actors and cloth checks of the place before are gone with it: none may be looked at or acted on.
+      for (const key of Object.keys(faces.live)) delete faces.live[key];
+      for (const key of Object.keys(globalThis.__actors ?? {})) delete globalThis.__actors[key];
+      for (const key of Object.keys(globalThis.__clothChecks ?? {})) delete globalThis.__clothChecks[key];
       const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, cue: e => { if (show && !selecting) onCue?.(e); } };
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);

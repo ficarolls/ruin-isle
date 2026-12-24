@@ -44,4 +44,6 @@ print('frames checked', frames, 'faults', len(faults))
 from collections import Counter
 print(Counter(x for _, x in faults).most_common(12))
 print([f for f in faults][:20])
-sys.exit(1 if faults else 0)
+if shore == 0:
+    print('the shore was never reached: nothing there was checked')
+sys.exit(1 if faults or shore == 0 else 0)

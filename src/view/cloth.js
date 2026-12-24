@@ -60,7 +60,7 @@ export function makeDrape(geometry, rest, top, low) {
   }
   const pairs = new Uint16Array(ties), lengths = new Float32Array(pairs.length / 2);
   const goal = new Float32Array(nodes * 3), p = new Float32Array(nodes * 3), prev = new Float32Array(nodes * 3);
-  let ready = false, clock = 0;
+  let ready = false, clock = 0, owed = 0;
   const seg = new THREE.Vector3(), rel = new THREE.Vector3(), q = new THREE.Vector3();
 
   // The cloth's own lengths: the cloak's true size at rest. On a smaller wearer it has slack, and folds.
@@ -135,7 +135,7 @@ export function makeDrape(geometry, rest, top, low) {
 
   return {
     /** Forget the cloth's motion: the next step starts it on its target, settled. */
-    reset() { ready = false; },
+    reset() { ready = false; owed = 0; },
     /**
      * target: where every point of the cloak should be this frame (Float32Array, world). capsules: [{ a, b, r }] round
      * the wearer (world Vector3, metres). dt: seconds. wind: a world Vector3 of air on the free cloth (m/s²).
@@ -148,8 +148,9 @@ export function makeDrape(geometry, rest, top, low) {
         p.set(goal); prev.set(goal); ready = true;
         for (let i = 0; i < 50; i++) substep(capsules, null, STEP);
       } else {
-        const n = Math.max(1, Math.min(3, Math.round(dt / STEP)));
-        for (let i = 0; i < n; i++) substep(capsules, wind, STEP);
+        // Fixed steps of 1/60 s against real time: a 120 or 144 Hz screen steps every second or third picture.
+        owed = Math.min(owed + Math.max(0, dt), STEP * 3);
+        while (owed >= STEP) { substep(capsules, wind, STEP); owed -= STEP; }
       }
       // Each point of the cloak moves as the grid moved round it.
       for (let i = 0; i < count; i++) {

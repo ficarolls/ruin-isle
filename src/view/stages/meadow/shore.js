@@ -160,7 +160,7 @@ void main() {
     wornNow = wear;
     // Worn (or going on), the cloth hangs and keeps out of him; lying or in his fist it is the shape itself.
     if (wear > 0 && bonesNow) {
-      capsules ??= bodyCapsules(bonesNow, .8);
+      capsules ??= bodyCapsules(bonesNow, 1);   // full size: his arm lifting the fragment stays under the cloth
       const dt = clothAt < 0 ? 1 / 60 : Math.max(0, Math.min(.05, time - clothAt));
       clothAt = time;
       drape.step(at, capsules.update(), dt || 1 / 60);

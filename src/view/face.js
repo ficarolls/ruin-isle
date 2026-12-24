@@ -58,7 +58,7 @@ export function speakLine(name, who) {
   const feelings = LINE_FEELINGS[name] ?? {};
   // The speaker's body says it too, for about as long as his voice (src/view/acting.js LINE_GESTURES).
   const kind = LINE_GESTURES[name], cues = visemesOf(name);
-  if (kind) actors[who]?.gesture(kind, cues?.length ? cues[cues.length - 1][0] : 2.5, who === 'tavi' ? 'keeper' : 'tavi');
+  if (kind) actors[who]?.gesture?.(kind, cues?.length ? cues[cues.length - 1][0] : 2.5, who === 'tavi' ? 'keeper' : 'tavi');
   for (const [id, face] of Object.entries(faces.live)) {
     if (id === who) {
       face.feel(...(feelings.say ?? ['rest', 1]));
@@ -95,8 +95,8 @@ if (vPart > .5 && vPart < 1.5) {
   vec3 ic = uIrisColour * mix(.55, 1.35, smoothstep(-uIris, uIris * .9, -q.y));
   ic *= mix(1., .45, smoothstep(uIris * .72, uIris, r));
   // The upper lid shades the top of the white; wet eyes shine along the lower rim.
-  vec3 white = vec3(.86, .83, .79) * mix(.58, 1., smoothstep(uIris * 1.25, uIris * .1, vFace.y));
-  white += uWet * .35 * smoothstep(-uIris * .5, -uIris * 1.3, vFace.y);
+  vec3 white = vec3(.86, .83, .79) * mix(.58, 1., (1. - smoothstep(uIris * .1, uIris * 1.25, vFace.y)));
+  white += uWet * .35 * (1. - smoothstep(-uIris * 1.3, -uIris * .5, vFace.y));
   vec3 eye = mix(white, ic, iris);
   eye = mix(eye, vec3(.035, .03, .03), pupil);
   vec2 l = q - vec2(uIris * .32, uIris * .38);
@@ -104,7 +104,7 @@ if (vPart > .5 && vPart < 1.5) {
   vec2 l2 = q - vec2(-uIris * .30, -uIris * .42);
   spark += uWet * .8 * (1. - smoothstep(uIris * .11 - fw, uIris * .11 + fw, length(l2)));
   diffuseColor.rgb = eye;
-  glow += vec3(.85, .88, .95) * spark * iris + vec3(.5, .55, .6) * uWet * .25 * smoothstep(-uIris * .6, -uIris * 1.3, vFace.y);
+  glow += vec3(.85, .88, .95) * spark * iris + vec3(.5, .55, .6) * uWet * .25 * (1. - smoothstep(-uIris * 1.3, -uIris * .6, vFace.y));
 } else if (vPart > 1.5 && vPart < 2.5) {
   // The mouth: a dark inside, deeper at the middle; the upper teeth and the tongue only when it is open.
   float a = abs(vFace.x), t = vFace.y;
@@ -125,9 +125,14 @@ if (diffuseColor.a < .01) discard;
 
 /** A spring that overshoots a little: x moves to the target with speed `w` (1/s) and damping `z`. */
 function spring(state, target, w, z, dt) {
-  const k = Math.min(dt, .05);
-  state.v += (w * w * (target - state.x) - 2 * z * w * state.v) * k;
-  state.x += state.v * k;
+  // Semi-implicit steps of at most 1/240 s: stable for the stiffest spring here (w 45) at 30 fps or below.
+  let left = Math.min(dt, .1);
+  while (left > 1e-6) {
+    const k = Math.min(left, 1 / 240);
+    state.v += (w * w * (target - state.x) - 2 * z * w * state.v) * k;
+    state.x += state.v * k;
+    left -= k;
+  }
   return state.x;
 }
 
@@ -215,7 +220,7 @@ export function makeFace(scene, model, body, who) {
   const gazeNow = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 } }, followNow = { yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 } };
   let clock = 0, blinkAt = 1.5 + Math.random() * 2, blinkT = -1, doubleBlink = false;
   let dartAt = 0, dart = [0, 0], beatAt = 2 + Math.random() * 2, beat = null;
-  let speech = null, emphasis = 0, lastShape = 'X', snap = false, held = false;
+  let speech = null, emphasis = 0, lastShape = 'X', snap = false, held = false, settle = 0;
   const out = Object.fromEntries(MORPHS.map(n => [n, 0]));
   const random = (a, b) => a + Math.random() * (b - a);
 
@@ -253,6 +258,7 @@ export function makeFace(scene, model, body, who) {
       else if (name !== want.feeling && Math.random() < .5) blink();
       want.feeling = FEELINGS[name] ? name : 'rest';
       want.strength = strength;
+      settle = 0;
       snap = snapNow;
       held = false;
     },
@@ -263,8 +269,8 @@ export function makeFace(scene, model, body, who) {
       if (before && after && Math.hypot(before[0] - after[0], before[1] - after[1]) > .35) blink();
     },
     /** Says a recorded line: its shapes from src/app/visemes.js, from now. */
-    say(name) { speech = { shapes: visemesOf(name) ?? [], t: 0 }; want.listen = false; },
-    listen(on = true) { want.listen = on; },
+    say(name) { speech = { shapes: visemesOf(name) ?? [], t: 0 }; want.listen = false; settle = 0; },
+    listen(on = true) { want.listen = on; settle = 0; },
     get speaking() { return !!speech; },
     /** One frame of life. dt: seconds. */
     update(dt) {
@@ -289,6 +295,11 @@ export function makeFace(scene, model, body, who) {
         }
       }
       emphasis = Math.max(0, emphasis - dt * 3);
+      // Some seconds after the last line the face rests again and stops listening.
+      if (!speech) {
+        settle += dt;
+        if (settle > 4 && (want.feeling !== 'rest' || want.listen)) { want.feeling = 'rest'; want.strength = 1; want.listen = false; }
+      }
       // The listener acts between the words: a glance down, a swallow, a small nod, then back to the eyes.
       if (want.listen && !speech && clock > beatAt) {
         beat = { kind: ['glance', 'swallow', 'nod'][Math.floor(Math.random() * 3)], t: 0 };
