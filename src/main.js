@@ -625,10 +625,12 @@ function happen(events) {
     if (e.type === 'power' && e.name === 'dawn') dawnPrompt.used();
     // Four fires, four lives: the row steps forward as the King comes, and at each fire he takes (a moment slowed).
     if (run.level === 'vigil' && e.type === 'rise' && e.enemyType === 'shadow') fires.present('intro');
-    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king') {
+    // The hammer's film breaks its fire on the screen with the burst in the King's hand, in its own slow time.
+    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king' && e.name !== 'hammer') {
       fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
       slowUntil = playMs + 500;
     }
+    if (run.level === 'vigil' && e.type === 'burst') fires.present('loss', FIRES.indexOf('hammer'));
     if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
       case 'swing': taught.strike++; break;

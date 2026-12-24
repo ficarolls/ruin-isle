@@ -5,6 +5,7 @@ import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
 import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, ground as land } from '../../../levels/vigil/land.js';
 import { LANTERN } from './bridge.js';
+import { HAMMER, shotAt } from '../../../levels/vigil/takings.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -17,6 +18,7 @@ const RAD = Math.PI / 180;
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null, aim: null };
 const caughtPose = {}, finishShotPose = {};
+const swell = (a, b, c, d, t) => smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
 // A conservative sphere around the kneeling and bowing stone rig, including the mantle.
 const finishBounds = new THREE.Sphere(new THREE.Vector3(GUARDIAN.x, GUARDIAN.y + 4.5, GUARDIAN.z), 8.2);
 const fightFoe = run => run.enemies.find(e => e.type === (run.stepName === 'colossus' ? 'colossus' : 'shadow')) ?? null;
@@ -64,11 +66,11 @@ export const camera = {
       this.portrait.lens = 102;
       this.portrait.length = 12;
       const dying = run.story.powers ? POWERS.findLastIndex(name => !run.story.powers[name]) : -1;
-      const age = run.tick - (run.story.lossAt ?? -1000) - (dying === 0 ? run.tuning.king.catch : 0);
+      const age = run.tick - (run.story.lossAt ?? -1000) - (dying === 0 ? HAMMER.out : 0);
       // Reduced motion: no turn toward the pillar that goes out, no zoom; the caption and the pillar itself tell it. Nor
       // for a Keeper who stays off the King's arena: his fires go from afar while he can walk, and a turn of the picture
       // alone would set it against the controls.
-      const showing = !calm && !!run.story.arena && dying >= 0 && age >= 0 && age < 120;
+            const showing = !calm && !!run.story.arena && dying >= 0 && age >= 0 && age < 120;
       if (showing) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
       this.lens += frame.lossView * 16;
       this.portrait.lens += frame.lossView * 28;
@@ -201,17 +203,23 @@ export function heroPose(run, hero, mix = 0, rig) {
   const king = run.enemies.find(e => e.type === 'shadow' && e.state === 'catch');
   if (!king || run.stepName !== 'king') return null;
   const dx = king.x - hero.x, dz = king.z - hero.z, d = Math.hypot(dx, dz) || 1;
-  const t = king.stateTick + mix;
-  const recoil = .52 * smoothstep(18, 34, t) * (1 - smoothstep(52, 70, t));
+  const t = king.stateTick + mix, H = HAMMER, long = run.tuning.king.catch;
   const near = closeCatch(run, king);
+  // The hammer's film (takings.js), the Keeper's half: near, he swings it down from above and hangs on it in the claw,
+  // straining, until it bursts; he drops, staggers back, and steps in again to his stance. From afar he hurls it.
+  const recoil = .7 * swell(H.burst, H.burst + 14, H.back, long, t);
   caughtPose.x = hero.x - dx / d * recoil;
   caughtPose.z = hero.z - dz / d * recoil;
+  caughtPose.y = near ? hero.y + .55 * smoothstep(0, 16, t) * (1 - smoothstep(H.burst, H.burst + 9, t)) : undefined;
   caughtPose.yaw = Math.atan2(dx, dz);
   caughtPose.clip = 'Smash';
-  caughtPose.moment = .10 + .13 * smoothstep(43, 65, t);
-  caughtPose.weapon = t < (near ? 46 : 12) ? 'hammer' : null;
-  caughtPose.weaponScale = near ? 1 - smoothstep(38, 46, t) : 1;
-  caughtPose.weaponCooling = near ? smoothstep(12, 35, t) : 0;
+  const strain = smoothstep(H.squeeze, H.burst, t) * .02 * Math.sin(t * 1.9);
+  caughtPose.moment = near
+    ? (t < H.burst ? .08 + .14 * smoothstep(2, H.caught, t) + strain : .22 + .3 * smoothstep(H.burst, H.burst + 18, t) + .46 * smoothstep(H.back, long, t))
+    : .10 + .14 * smoothstep(0, 12, t);
+  caughtPose.weapon = t < (near ? H.burst : 8) ? 'hammer' : null;
+  caughtPose.weaponScale = 1;
+  caughtPose.weaponCooling = near ? smoothstep(H.squeeze, H.burst, t) : 0;
   return caughtPose;
 }
 
@@ -274,6 +282,7 @@ function railBox(x, y, z, w, h, d) {
 }
 
 const catchEye = new THREE.Vector3(), catchPoint = new THREE.Vector3(), catchRay = new THREE.Ray();
+const closeEye = new THREE.Vector3(), closeAim = new THREE.Vector3();
 function blockedByStone(eye, x, y, z) {
   catchPoint.set(x, y, z).sub(eye);
   const distance = catchPoint.length();
@@ -383,6 +392,29 @@ export function vigilShot(run, rig, hero, real, calm) {
       shot.lens = portrait ? 78 : 57;
       want = smoothstep(0, catching ? 12 : 16, t) * (1 - smoothstep(catching ? 57 : foe.stateTicks - 12, foe.stateTicks, t));
       key = catching ? 'catch' : 'last';
+      if (catching) {
+        // The hammer's film (takings.js): a wide two-shot that slowly pushes in, a cut on the squeeze to the King close
+        // over the Keeper's shoulder, then a cut back to the play's eye, which turns to the dying pillar (frame()).
+        // Reduced motion: no push.
+        const cut = shotAt(HAMMER, t);
+        want = cut < 2 ? smoothstep(0, 8, t) : 0;
+        if (cut === 0) {
+          const push = calm ? 0 : .06 * smoothstep(0, HAMMER.squeeze, t);
+          shot.at.lerp(shot.to, push);
+        } else if (cut >= 1) {
+          // Over the Keeper's shoulder, low, onto the King's head and the claw that holds the hammer.
+          // From the side away from his catching hand: the claw stands out beside his face, never before it.
+          const side = -1;
+          // Measured from the King, not the Keeper: near or far, the eye stands 4.8 m out on the Keeper's side.
+          closeEye.set(foe.x + fx * 4.6 - fz * side * 2.8, y + 2.7, foe.z + fz * 4.6 + fx * side * 2.8);
+          closeAim.set(foe.x * .7 + hx * .3, y + 4.2, foe.z * .7 + hz * .3);
+          if (!blockedByStone(closeEye, closeAim.x, closeAim.y, closeAim.z) && closeEye.y > land.height(closeEye.x, closeEye.z) + .5) {
+            shot.at.copy(closeEye);
+            shot.to.copy(closeAim);
+            shot.lens = portrait ? 60 : 40;
+          } else shot.lens = portrait ? 64 : 44;
+        }
+      }
     }
   }
   // Reduced motion: a shot is cut to and from, never blended.

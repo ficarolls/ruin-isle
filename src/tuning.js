@@ -47,7 +47,8 @@ export const TUNING = {
   king: {
     hp: 2500, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
     // He comes down himself after `come` ticks if the Keeper has not climbed; a deep step from the door every `stepEvery`.
-    come: 1500, stepEvery: 75, catch: 70, fade: 60, still: 60, wake: 120,
+    // catch: the hammer's taking, a small film of 3.8 s (its beats: src/levels/vigil/takings.js).
+    come: 1500, stepEvery: 75, catch: 228, fade: 60, still: 60, wake: 120,
     // While the row of fires shows a loss (1.6 s) none of his blows lands and he waits before the next.
     spare: 96,
     // Risen, he stands where he rose this long before he moves or strikes.

@@ -13,6 +13,7 @@ import { FIGHTS } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
 import { aim, specOf } from '../src/shadow.js';
+import { HAMMER } from '../src/levels/vigil/takings.js';
 import { TUNING } from '../src/tuning.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { makeHero } from '../src/view/hero.js';
@@ -69,7 +70,7 @@ test('the four powers go in order and their pillars fade', () => {
     assert.deepEqual(lost(update(run, [drain(run)])), [POWERS[i]]);
     assert.equal(run.story.powers[POWERS[i]], false);
     assert.equal(run.story.pillars[i], 1);
-    const wait = i === 0 ? run.tuning.king.catch : 0;
+    const wait = i === 0 ? HAMMER.out : 0;
     for (let t = 0; t < wait + run.tuning.king.fade; t++) {
       advance(run, 1);
       update(run);
@@ -270,7 +271,7 @@ test('catching the hammer cuts an ongoing smash and forgets its next press', () 
   assert.ok(step(run).some(e => e.type === 'dropped' && e.move === 'smash'));
   assert.equal(run.hero.state, 'move');
   assert.equal(run.buffer.strike, false);
-  for (let i = 0; i < 69; i++) step(run);
+  for (let i = 0; i < run.tuning.king.catch - 1; i++) step(run);
   assert.notEqual(enemy.state, 'catch');
 });
 
@@ -433,7 +434,7 @@ test('idle passes both duels and a won King has the same next step', () => {
 
 test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
   let dropped = false;
-  for (const [bot, seed] of [['dasher', 19], ['clumsy', 7]]) {
+  for (const [bot, seed] of [['dasher', 3], ['clumsy', 7]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
     for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
       const frozen = run.freeze > 0, tick = run.tick;
@@ -477,7 +478,7 @@ test('the King lights one rib fire per power taken', async () => {
   king.update(enemy, 1 / 60, 30, run);
   assert.equal(caught.visible, true);
   assert.ok(caught.position.toArray().every(Number.isFinite));
-  king.update(enemy, 1 / 60, 65, run);
+  king.update(enemy, 1 / 60, HAMMER.burst + 2, run);
   assert.equal(caught.visible, false);
   Object.assign(enemy, { state: 'tell', move: 'last', stateTicks: 60 });
   king.update(enemy, 1 / 60, 30, run);
@@ -691,7 +692,7 @@ test('all four dying pillars enter the landscape and portrait frame in four real
       vigilShot(run, rig, at, 1 / 60, false);
       rig.update(run, at.x, at.y, at.z, 1 / 60, false);
       const index = run.story.pillars.findLastIndex(p => p < 1);
-      const age = run.tick - (run.story.lossAt ?? -1000) - (index === 0 ? run.tuning.king.catch : 0);
+      const age = run.tick - (run.story.lossAt ?? -1000) - (index === 0 ? HAMMER.out : 0);
       if (index < 0 || seen.has(index) || age < 20 || age >= 60) continue;
       const p = PILLARS[index];
       point.set(p.x, p.y + 2.6 + 460 * shown[index] ** 1.5, p.z);
@@ -897,8 +898,8 @@ test('the King closes on the real hammer head both in reach and when it flies in
     assert.equal(caught.visible, distance > 2.05);
     assert.ok(p.distanceTo(middle) <= .3, distance + ': ' + p.distanceTo(middle));
     if (distance === 4) {
-      run.story.lossAt = 0; run.tick = 30;
-      king.update(enemy, 1 / 60, 38, run);
+      run.story.lossAt = 0; run.tick = HAMMER.burst + 20;
+      king.update(enemy, 1 / 60, HAMMER.burst + 20, run);
       const ribbon = king.world.getObjectByName('Taken power');
       assert.equal(ribbon.visible, true);
       const positions = ribbon.geometry.attributes.position, indices = ribbon.geometry.index;
@@ -1423,4 +1424,25 @@ test('the eye goes out over the bridge parapet but never into its lanterns', () 
   assert.ok(reach < length - .5, `the eye reaches ${reach.toFixed(2)} of ${length.toFixed(2)} m, into the lantern`);
   const over = new THREE.Vector3(6.5, 3.2, 46).sub(pivot), far = over.length();
   assert.equal(vigilCamera.clip(pivot, over.normalize(), far), far);
+});
+
+test('the hammer is taken as a small film on one clock: grip, burst, its name, its pillar, then a breath before the next blow', () => {
+  const run = make('king');
+  for (let i = 0; i < 3000 && (!run.story.arena || foe(run).state === 'wake'); i++) step(run);
+  run.story.life = 0;
+  const seen = {};
+  for (let t = 0; t <= run.tuning.king.catch + 4 && (t < 2 || run.story.lossAt == null || run.tick - run.story.lossAt <= run.tuning.king.catch + 2); t++) {
+    const events = step(run);
+    for (const e of events) if (['catch', 'grip', 'burst', 'lost'].includes(e.type) || e.type === 'say') seen[e.type === 'say' ? e.line : e.type] ??= run.tick - (run.story.lossAt ?? run.tick);
+    if (run.story.lossAt != null && run.tick - run.story.lossAt === HAMMER.out - 1) assert.equal(run.story.pillars[0], 1, 'the pillar lives until the eye turns to it');
+  }
+  assert.equal(seen.lost, 0);
+  assert.equal(seen.grip, HAMMER.caught);
+  assert.equal(seen.burst, HAMMER.burst);
+  assert.equal(seen.hammer, HAMMER.line);
+  assert.ok(run.story.pillars[0] < 1);
+  const king = foe(run);
+  assert.notEqual(king.state, 'catch');
+  assert.ok(king.think > run.tuning.king.spare - 10 && !king.next, 'both stand off a breath after the film');
+  assert.ok(HAMMER.reach < HAMMER.caught && HAMMER.caught < HAMMER.squeeze && HAMMER.squeeze < HAMMER.burst && HAMMER.burst < HAMMER.out && HAMMER.back < run.tuning.king.catch);
 });
