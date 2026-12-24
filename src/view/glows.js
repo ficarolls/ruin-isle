@@ -3,16 +3,23 @@
 // The Watcher (public/watcher.glb): his eyes and seams glow violet while he is sick, his eyes gold once he wakes.
 // His four pieces (`_piece`, tools/watcher.py) break away by `uBroken` (one component each) and their insides show;
 // `uWound` (0 to 1, his life lost to open blows) spreads the glow over his dark stone and opens cracks on him.
+
+/** Which of the four pieces this fragment belongs to has gone: the outside of a broken piece and the inside of a whole
+ *  one are not drawn (in the light and in the shadow alike). */
+export const PIECE_CUT = `
+float pk = abs(vPiece);
+float gone = pk < .5 ? 0. : pk < 1.5 ? uBroken.x : pk < 2.5 ? uBroken.y : pk < 3.5 ? uBroken.z : uBroken.w;
+if (vPiece > .5 && gone > .5) discard;
+if (vPiece < -.5 && gone < .5) discard;
+`;
+
 export const GLOW_DARK = {
   head: 'varying float vEyes; varying float vSeams; varying float vPiece; uniform float uSick; uniform float uFight; uniform vec4 uBroken; uniform float uWound;\n',
   vertexHead: 'attribute float _eyes; attribute float _seams; attribute float _piece;\n',
   vertex: 'vEyes = _eyes; vSeams = _seams; vPiece = _piece;\n',
   albedo: `
 // His pieces (tools/watcher.py's _piece): a piece that has broken away is gone, and its inside shows where it was.
-float pk = abs(vPiece);
-float gone = pk < .5 ? 0. : pk < 1.5 ? uBroken.x : pk < 2.5 ? uBroken.y : pk < 3.5 ? uBroken.z : uBroken.w;
-if (vPiece > .5 && gone > .5) discard;
-if (vPiece < -.5 && gone < .5) discard;
+${PIECE_CUT}
 float inside = step(vPiece, -.5);
 float grain = vnoise(vAt.xz * 5.3 + vAt.y * 3.1) * .6 + vnoise(vAt.xz * 13. - vAt.y * 7.) * .4;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .19, .22) * (.65 + .55 * grain), inside);
@@ -26,3 +33,20 @@ glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick
 glow += violet * uSick * (crack * wound * (1. - inside) * .9 + inside * (1. - smoothstep(.0, .08, abs(grain - .5))) * 1.8);
 `
 };
+
+/** The shadow of a body with pieces: what has gone casts none, the insides cast theirs once shown. `THREE` is the
+ *  caller's own (the lab has its own copy). */
+export function pieceDepth(THREE, uniforms) {
+  const material = new THREE.MeshDepthMaterial();
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uBroken = uniforms.uBroken;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float _piece; varying float vPiece;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPiece = _piece;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vPiece; uniform vec4 uBroken;')
+      .replace('void main() {', `void main() {\n${PIECE_CUT}`);
+  };
+  material.customProgramCacheKey = () => 'piece-depth';
+  return material;
+}

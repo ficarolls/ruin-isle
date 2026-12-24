@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { readFile } from 'node:fs/promises';
+import { makeModelFoe } from '../src/view/castfoes.js';
+
+const FILE = new URL('../public/watcher.glb', import.meta.url);
+/** The file without its picture: Node has nothing to decode one with. */
+async function load() {
+  const file = await readFile(FILE), size = file.readUInt32LE(12);
+  const gltf = JSON.parse(file.toString('utf8', 20, 20 + size));
+  delete gltf.images; delete gltf.textures; delete gltf.samplers;
+  gltf.materials = gltf.materials.map(({ name }) => ({ name }));
+  let text = JSON.stringify(gltf);
+  text += ' '.repeat((4 - Buffer.byteLength(text) % 4) % 4);
+  const json = Buffer.from(text), rest = file.subarray(20 + size), head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546C67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + json.length + rest.length, 8);
+  head.writeUInt32LE(json.length, 12); head.writeUInt32LE(0x4E4F534A, 16);
+  const all = Buffer.concat([head, json, rest]);
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), '');
+}
+
+// The Watcher's pieces as the view keeps them (src/view/castfoes.js): only picture, from his state in the rules.
+const gltf = await load();
+const foe = () => {
+  const f = makeModelFoe('watcher', gltf), scene = new THREE.Group();
+  scene.add(f.group);
+  return f;
+};
+const base = { guardian: true, guard: 'watcher', state: 'idle', stateTicks: 60, x: 0, z: 0, px: 0, pz: 0, y: 0, maxHp: 1560 };
+const step = (f, e, n = 3) => { for (let i = 0; i < n; i++) f.update(e, 1 / 60, i); };
+const broken = f => f.uniforms.uBroken.value.toArray();
+
+test('pieces: whole in his first part, two gone at each border, the right two', () => {
+  const f = foe();
+  step(f, { ...base, part: 0, hp: 1560 });
+  assert.deepEqual(broken(f), [0, 0, 0, 0]);
+  step(f, { ...base, part: 1, hp: 1040, state: 'shift' });
+  assert.deepEqual(broken(f), [1, 0, 0, 1], 'the dome and the right shoulder at the first border');
+  step(f, { ...base, part: 2, hp: 520, state: 'shift' });
+  assert.deepEqual(broken(f), [1, 1, 1, 1], 'the left shoulder and the forearm at the second');
+});
+
+test('pieces: stones fly at a border and lie; a reload lies them at once; a retry brings him back whole', () => {
+  const f = foe();
+  step(f, { ...base, part: 0, hp: 1560 });
+  step(f, { ...base, part: 1, hp: 1040, state: 'shift' }, 1);
+  const stones = f.group.parent.getObjectByName('watcher-stones');
+  assert.ok(stones && stones.count > 10, 'stones fly from what broke');
+  step(f, { ...base, part: 1, hp: 1040 }, 400);
+  assert.ok(stones.count > 10, 'and they still lie there later');
+  f.reset();
+  assert.deepEqual(broken(f), [0, 0, 0, 0]);
+  const g = foe();
+  step(g, { ...base, part: 2, hp: 400 }, 1);
+  assert.deepEqual(broken(g), [1, 1, 1, 1], 'a reload in his last part shows all four gone');
+  assert.ok(g.group.parent.getObjectByName('watcher-stones').count > 10, 'with their stones already on the floor');
+});
+
+test('pieces: only open blows leave wounds, a blow on his guard does not', () => {
+  const f = foe();
+  step(f, { ...base, part: 0, hp: 1560 });
+  step(f, { ...base, part: 0, hp: 1500, state: 'tell' });
+  assert.equal(f.uniforms.uWound.value, 0, 'a blow on his guard');
+  step(f, { ...base, part: 0, hp: 1500, state: 'open' });
+  step(f, { ...base, part: 0, hp: 1300, state: 'open' });
+  assert.ok(f.uniforms.uWound.value > .1, 'an open blow');
+});
+
+test('pieces: a retry without a fresh picture still brings him back whole', () => {
+  const f = foe();
+  step(f, { ...base, part: 2, hp: 400 }, 2);
+  step(f, { ...base, part: 0, hp: 1560 }, 2);
+  assert.deepEqual(broken(f), [0, 0, 0, 0]);
+  assert.equal(f.uniforms.uWound.value, 0);
+});

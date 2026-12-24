@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { shared, toon } from '../view/light.js';
-import { GLOW_DARK } from '../view/glows.js';
+import { GLOW_DARK, pieceDepth } from '../view/glows.js';
 
 /** The models of the cast, their height in metres in the game, and the clip each one rests in. */
 export const CAST = {
@@ -115,6 +115,7 @@ export async function makeCast(name, { plain = false } = {}) {
     const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : o.material.name === 'BronzeIn' ? GLOW_INSIDE : marked || info.glow === 'violet' ? GLOWS[info.glow] ?? {} : {};
     if (o.material.name === 'Aura') { o.material = auraMaterial(uniforms); o.castShadow = false; o.frustumCulled = false; return; }
     o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...glow });
+    if (o.geometry.attributes._piece) o.customDepthMaterial = pieceDepth(THREE, uniforms);
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });

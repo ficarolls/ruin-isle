@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { toon } from './light.js';
 import { makeDebris } from './toys.js';
-import { GLOW_DARK } from './glows.js';
+import { GLOW_DARK, pieceDepth } from './glows.js';
 
 // The Watcher's glow and his broken pieces: src/view/glows.js (the lab's cast page draws him with the same).
 const GLOW_VIOLET = { albedo: `
@@ -41,6 +41,7 @@ export function makeModelFoe(name, gltf) {
       fade: true, uniforms, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
       albedo: (glow.albedo ?? '') + BURN_ALBEDO });
     materials.push(o.material);
+    if (o.geometry.attributes._piece) o.customDepthMaterial = pieceDepth(THREE, uniforms);
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });
@@ -243,6 +244,8 @@ function makePieces(model, info, uniforms, tall) {
     reset() { part = null; lost = 0; hp = null; fade = 1; show([]); uniforms.uWound.value = 0; debris.reset(); debris.mesh.removeFromParent(); },
     update(e, dt, group) {
       const now = e.part ?? 0;
+      // A retry (his part back to an earlier one): whole again, as a fresh fight.
+      if (part !== null && now < part) this.reset();
       if (part === null) {
         // His first frame here: as his part says, the stones of what has gone already on the floor.
         show(broken(now));
