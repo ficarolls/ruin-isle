@@ -6,7 +6,7 @@ import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, hole, land,
 import { land as rulesLand, surface, trail } from '../../../../../levels/isle/meadow/land.js';
 import { crag, nearCrag, shelves } from '../../../../../levels/isle/meadow/crag.js';
 /** The crag's own top where it stands (its meshes draw it), else nothing. */
-const cragTop = (x, z) => nearCrag(x, z) ? crag(x, z) : null;
+const cragTop = (x, z) => nearCrag(x, z) ? crag(x, z, false) : null;
 import { NOISE, world } from '../../../../light.js';
 
 /** The drawn height: what the rules stand on, the sea floor under the water. */

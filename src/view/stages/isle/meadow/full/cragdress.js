@@ -59,12 +59,20 @@ export function makeCragDress(stoneMaterial, toon, shared) {
   edges.forEach((p, k) => place(stones, ring.length + k, p.x, p.y + .15, p.z, .7 + random() * .5, .35 + random() * .45, .45, Math.atan2(p.nx, p.nz), (random() - .5) * .25));
   stones.castShadow = false; stones.receiveShadow = true;
   stones.name = 'crag-stones';
-  // Crooked pines on the shelves: a leaning trunk and three flat crowns, one merged shape, many places.
-  const trunk = new THREE.CylinderGeometry(.09, .22, 3.4, 6).translate(0, 1.7, 0).rotateZ(.25);
-  const crowns = [[1.9, .5, 2.9], [1.4, .45, 3.5], [.9, .4, 4.0]].map(([r, h, y], i) => new THREE.CylinderGeometry(r * .7, r, h, 7).translate(.55 + i * .18, y, 0));
-  const pine = mergeGeometries([trunk.toNonIndexed(), ...crowns.map(c => c.toNonIndexed())]);
+  // Crooked pines on the shelves, as the painting has them: a leaning, bent trunk and three or four flat clouds of
+  // needles held out to the side, one merged shape for all.
+  const bend = new THREE.CatmullRomCurve3([[0, 0, 0], [.25, 1.3, .05], [.15, 2.4, -.1], [.75, 3.3, .1], [1.3, 3.8, .05]].map(p => new THREE.Vector3(...p)));
+  const trunk = new THREE.TubeGeometry(bend, 10, .14, 6).toNonIndexed();
+  const clouds = [[1.4, 3.9, .1, 1.5], [.2, 3.1, -.3, 1.1], [.9, 2.6, .5, .9], [1.9, 3.5, -.4, .8]].map(([x, y, z, r]) => {
+    const g = new THREE.IcosahedronGeometry(r, 1).scale(1.25, .38, 1.05).translate(x, y, z).toNonIndexed(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + Math.sin(p.getX(i) * 3.1 + p.getZ(i) * 2.3) * .06);
+    g.computeVertexNormals();
+    return g;
+  });
+  for (const g of [trunk, ...clouds]) g.deleteAttribute('uv');
+  const pine = mergeGeometries([trunk, ...clouds]);
   const shades = new Float32Array(pine.attributes.position.count);
-  shades.fill(1, trunk.toNonIndexed().attributes.position.count);
+  shades.fill(1, trunk.attributes.position.count);
   pine.setAttribute('aCrown', new THREE.BufferAttribute(shades, 1));
   const spots = [];
   for (const s of RESTS) for (let k = 0; k < (s.name === 'high' ? 2 : 1); k++) {
