@@ -783,7 +783,7 @@ function moveContact(run, firstActive, events) {
     hit.killed = !e.hp;
     // A blow that meets several foes holds the frame a little longer. A giant (the guardian, the King) never stops the
     // world for a common hit: only the Keeper's own swing bites in the picture (`bite`, ticks), and the giant goes on.
-    if (arsenal.BIG_FOES.has(e.type)) hit.bite = move.freeze + Math.min(4, struck++);
+    if (arsenal.BIG_FOES.has(e.type)) hit.bite = Math.min(3, 2 + struck++);   // 2-3 pictures of his own swing, never the world
     else run.freeze = Math.max(run.freeze, move.freeze + Math.min(4, struck++));
     if (light) {
       if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel'].includes(e.state)) {

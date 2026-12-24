@@ -288,30 +288,38 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       throw error;
     }
     stageDepth = depth;
+    // Until the later files come, the stage keeps its still guardian; they are asked for after the first picture.
+    if (STAGES[name].later?.length) stage.guardianBody?.(false);
     report(1);
-    fetchLater();
   }
 
   /** The stage's later files (the moving guardian) load behind the first picture and join its bodies when they come. */
-  function fetchLater() {
+  function fetchLater(tries = 0) {
     const files = STAGES[stage?.name]?.later ?? [];
     if (!files.length || later) return later;
-    const owner = stage;
+    const owner = stage, ownFoes = foes;
     later = Promise.all(files.map(async name => {
       const data = await asset(name).ready;
       if (stage !== owner) return;
       const file = await loader.parseAsync(data, './');
-      if (stage !== owner) { dispose([file.scene]); return; }
-      const made = await foes.attach?.(name, file, yieldTask) ?? [];
-      if (stage !== owner) return;
+      const made = stage === owner ? await ownFoes.attach?.(name, file, yieldTask) ?? [] : [];
+      if (stage !== owner || !made.length) { dispose([file.scene]); return; }
       roots.push(file.scene);
       for (const f of made) f.group.traverse(o => { if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth; });
-      if (made.length) await renderer.compileAsync(foes.group, eye, scene);
+      await renderer.compileAsync(foes.group, eye, scene);
+      if (stage !== owner) return;
+      owner.guardianBody?.(true);
+      // The first picture may already have asked for the maps, before these bodies were here.
+      if (lateMapsStarted) ownFoes.upgradeMaps().then(() => { if (foes === ownFoes) accountMemory(); });
     })).catch(error => {
-      if (stage === owner) later = null;
+      if (stage !== owner) return;
+      later = null;
+      console.error(error);
+      // Ask again a little later; a run that waits for the body (view.ready) asks at once.
+      if (tries < 4) setTimeout(() => { if (stage === owner && !later) fetchLater(tries + 1); }, 2000 * 2 ** tries);
       throw error;
     });
-    later.catch(error => console.error(error));
+    later.catch(() => {});
     return later;
   }
 
@@ -566,6 +574,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     post.render(scene, camera, frame.width, frame.tall);
     if (show && !lateMapsStarted) {
       lateMapsStarted = true;
+      fetchLater();
       const currentFoes = foes;
       requestAnimationFrame(async () => {
         if (foes !== currentFoes) return;

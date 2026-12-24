@@ -904,21 +904,42 @@ test('each planted foot holds its world point through the rules\' own walks and 
   let worst = 0;
   for (let i = 0; i < 900; i++) {
     step(run);
-    view.group.position.set(enemy.x, 0, enemy.z);
-    view.group.rotation.y = Math.atan2(enemy.fx, enemy.fz);
-    view.update(enemy, 1 / 60, enemy.stateTick + 1, run);
     const g = enemy.gait, table = g?.clip ? GAIT[g.clip] : null;
     if (g?.clip) seen.add(g.clip.replace(/[LR]$/, ''));
-    for (let foot = 0; foot < 2; foot++) {
-      const at = view.bones[['LeftFoot', 'RightFoot'][foot]].getWorldPosition(new THREE.Vector3());
-      const down = !table || table.contacts[foot].some(([a, z]) => g.t >= a + 1 && g.t <= z);
-      if (!down) { held[foot] = null; continue; }
-      held[foot] ??= at;
-      worst = Math.max(worst, at.distanceTo(held[foot]));
+    // Four pictures between two ticks, placed and turned as foes.js does.
+    for (const mix of [.25, .5, .75, 1]) {
+      const goal = Math.atan2(enemy.fx, enemy.fz);
+      view.group.position.set(enemy.px + (enemy.x - enemy.px) * mix, 0, enemy.pz + (enemy.z - enemy.pz) * mix);
+      view.group.rotation.y = g.pyaw + Math.atan2(Math.sin(goal - g.pyaw), Math.cos(goal - g.pyaw)) * mix;
+      view.update(enemy, 1 / 240, enemy.stateTick + mix, run);
+      for (let foot = 0; foot < 2; foot++) {
+        const at = view.bones[['LeftFoot', 'RightFoot'][foot]].getWorldPosition(new THREE.Vector3());
+        const down = !table || table.contacts[foot].some(([a, z]) => g.pt >= a + 1 && g.t <= z && g.pclip === g.clip);
+        if (!down) { held[foot] = null; continue; }
+        held[foot] ??= at;
+        worst = Math.max(worst, at.distanceTo(held[foot]));
+      }
     }
   }
   for (const clip of ['Turn90', 'WalkStart', 'WalkLoop', 'WalkStop']) assert.ok(seen.has(clip), 'he played ' + clip);
   assert.ok(worst < .02, 'a planted foot slid ' + worst.toFixed(3) + ' m');
+});
+
+test('a guardian who kneels in the middle of a step does not jump: the walk pose is carried to the kneel', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  Object.assign(enemy, { state: 'move', x: 0, z: 0, px: 0, pz: 0, fx: 0, fz: 1, avoidUntil: Infinity, middle: null });
+  Object.assign(run.hero, { x: 0, z: 13, px: 0, pz: 13 });
+  while (!(enemy.gait?.clip === 'WalkLoop' && enemy.gait.t > 80)) {
+    step(run);
+    view.group.position.set(enemy.x, 0, enemy.z);
+    view.group.rotation.y = Math.atan2(enemy.fx, enemy.fz);
+    view.update(enemy, 1 / 60, enemy.stateTick + 1, run);
+  }
+  const before = view.bones.Hips.getWorldPosition(new THREE.Vector3());
+  Object.assign(enemy, { state: 'kneel', stateTick: 0, stateTicks: 240 });
+  view.update(enemy, 1 / 60, 1, run);
+  const after = view.bones.Hips.getWorldPosition(new THREE.Vector3());
+  assert.ok(Math.hypot(after.x - before.x, after.z - before.z) < .3, 'the hips jumped ' + after.distanceTo(before).toFixed(2) + ' m');
 });
 
 test('shed mantle and lost arm leave the actual guardian index and persist with the moving ruin', async () => {

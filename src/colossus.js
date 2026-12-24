@@ -102,7 +102,8 @@ export function stalk(run, e, events) {
     e.next = pool[Math.floor(seeded(run.seed, SALT + e.picks++)() * pool.length)];
   }
   // He casts only standing in his stance, facing the Keeper: a walk ends with its stop first.
-  const set = e.next !== null && run.tick >= e.avoidUntil && (target === hero || distance(e, target) < .4);
+  // At the stair mouth he is there once no whole walk would bring him nearer.
+  const set = e.next !== null && run.tick >= e.avoidUntil && (target === hero || distance(e, target) - .15 < SHORTEST);
   const stop = target === hero ? e.radius + run.tuning.hero.radius + .25 : .15;
   const openingRoom = e.reposition && run.tick < e.avoidUntil && distance(hero, SQUARE) > SQUARE.r - 3 && distance(e, hero) < 4.2;
   const to = openingRoom ? SQUARE : set ? null : target;

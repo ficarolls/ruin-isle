@@ -424,7 +424,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
     shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects),
-    colossus: () => makeColossus(files['guardian-body'], stage.guardian, effects, hammer) };
+    colossus: (body = files['guardian-body']) => makeColossus(body, stage.guardian, effects, hammer) };
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
@@ -432,6 +432,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
     if (f.world) group.add(f.world);
     return f;
   }
+  let disposed = false, attaching = null;
   // The crowd is not a pool of bodies: it is one mesh of instances.
   const horde = CROWD.some(type => kinds[type]) ? makeHorde(files.husk, CROWD.reduce((sum, type) => sum + (kinds[type] ?? 0), 0), ground) : null;
   if (horde) group.add(horde.mesh);
@@ -459,22 +460,35 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   return {
     group, live,
     /** A file that came after the first picture: the bodies made from it join the pool, hidden. */
-    async attach(name, file, wait = async () => {}) {
-      if (name !== 'guardian-body' || !kinds.colossus || files['guardian-body']) return [];
-      files['guardian-body'] = file;
-      const made = [];
-      for (let i = 0; i < kinds.colossus; i++) {
-        await wait();
-        const f = makeBody('colossus');
-        f.group.visible = false;
-        if (f.world) f.world.visible = false;
-        spare.colossus.push(f);
-        made.push(f);
-      }
-      return made;
+    // The bodies are built aside and join the pool all at once, so a picture in between never finds half a pool;
+    // a pool disposed meanwhile takes none of them.
+    attach(name, file, wait = async () => {}) {
+      if (name !== 'guardian-body' || !kinds.colossus || files['guardian-body']) return Promise.resolve([]);
+      return attaching ??= (async () => {
+        const made = [];
+        try {
+          for (let i = 0; i < kinds.colossus; i++) {
+            await wait();
+            if (disposed) break;
+            const f = make.colossus(file);
+            f.type = 'colossus';
+            f.group.visible = false;
+            if (f.world) f.world.visible = false;
+            made.push(f);
+          }
+        } catch (error) {
+          for (const f of made) f.dispose?.();
+          attaching = null;
+          throw error;
+        }
+        if (disposed) { for (const f of made) f.dispose?.(); return []; }
+        for (const f of made) { group.add(f.group); if (f.world) group.add(f.world); spare.colossus.push(f); }
+        files['guardian-body'] = file;
+        return made;
+      })();
     },
     upgradeMaps() { return Promise.all([...(spare.colossus ?? []), ...live.values()].map(f => f.upgradeMaps?.())); },
-    dispose() { for (const f of [...(spare.colossus ?? []), ...live.values()]) f.dispose?.(); },
+    dispose() { disposed = true; for (const f of [...(spare.colossus ?? []), ...live.values()]) f.dispose?.(); },
     reset() {
       for (const [id, f] of live) park(id, f);
       horde?.reset();
@@ -505,7 +519,10 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         const x = lerp(e.px, e.x, mix), z = lerp(e.pz, e.z, mix);
         const goal = Math.atan2(e.fx, e.fz), d = Math.atan2(Math.sin(goal - f.yaw), Math.cos(goal - f.yaw));
         // The guardian's turns are whole steps of his clips: the picture takes the rules' facing as it is.
-        if (e.type === 'colossus') f.yaw = goal;
+        if (e.type === 'colossus') {
+          const g = e.gait?.at >= run.tick - 1 ? e.gait : null;
+          f.yaw = g ? g.pyaw + Math.atan2(Math.sin(goal - g.pyaw), Math.cos(goal - g.pyaw)) * mix : goal;
+        }
         else f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
         f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : ground(x, z) ?? f.group.position.y, z);
         f.group.rotation.y = f.yaw;

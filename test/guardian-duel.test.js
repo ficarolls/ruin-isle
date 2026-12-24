@@ -6,6 +6,7 @@ import { afterBlow, choices, warning, escape, blocks, inArena, swept, stalk, com
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
+import { newGait } from '../src/gait.js';
 import { FIGHTS, playFight } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
@@ -499,4 +500,29 @@ test('a run in the middle of a guardian step goes through JSON and on tick for t
   const copy = JSON.parse(JSON.stringify(run));
   for (let i = 0; i < 200; i++) { step(run); step(copy); }
   assert.deepEqual(copy.enemies[0], run.enemies[0]);
+});
+
+test('short of the stair mouth by less than a whole walk he still casts at a Keeper on the stair', () => {
+  const { run, e } = duel();
+  Object.assign(e, { x: 0, z: -10, px: 0, pz: -10, fx: 0, fz: -1, avoidUntil: 0 });
+  place(run, 0, STAIR.from - 8);
+  let tell = false;
+  for (let i = 0; i < 720 && !tell; i++) tell = step(run).some(ev => ev.type === 'tell' && ev.id === e.id);
+  assert.ok(tell, 'he never cast');
+});
+
+test('a target just past the twist turns the feet once, never back again', () => {
+  const { run, e } = duel();
+  const yaw = 29 * Math.PI / 180;
+  Object.assign(e, { fx: Math.sin(yaw), fz: Math.cos(yaw), avoidUntil: Infinity });
+  e.gait = { ...newGait(e), feet: 0, at: run.tick };
+  const a = 32 * Math.PI / 180;
+  place(run, e.x + Math.sin(a) * 4, e.z + Math.cos(a) * 4);
+  const turns = [];
+  for (let i = 0; i < 240; i++) {
+    step(run);
+    const clip = e.gait?.clip;
+    if (clip && /^Turn/.test(clip) && turns.at(-1) !== clip) turns.push(clip);
+  }
+  assert.deepEqual(turns, ['Turn45L']);
 });
