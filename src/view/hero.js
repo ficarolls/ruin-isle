@@ -684,6 +684,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   const shard = keeper ? null : makeShard(hand, handUnit), shardMetres = .255 * handUnit;
   // A fire lit: the light along the blade becomes steel. `growing` holds the steel's length before, and how far in.
   let shownStage = null, growing = null, shownRun = null, swingLight = 0;
+  // A burning blade that grows: its fire sinks to embers at the guard while the steel climbs, then catches to the new
+  // tip (presentation only). `smother` is the time since the fire was lit; null when the fire is not held back.
+  let smother = null;
   // What the Tavi branch leaves for the light blade once the hand has its final pose this picture.
   const shardPlan = { on: false }, tipOut = { on: false, x: 0, y: 0, z: 0 };
   // The steel's length of a blade in metres: the shard ends at its break.
@@ -698,7 +701,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   let carry = 0;
   const spiral = keeper ? null : makeKeeperFlame(1.2, .09);
   if (spiral) hand.add(spiral.mesh);
-  let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0;
+  let kitCall = 0, kitHeld = null, flameLength = 1, kitHalo = 0, emberness = 0;
 
   // The cape hangs on five chains of bones; a small cloth of 5 × 5 points swings them.
   const chains = CAPE.map(side => Array.from({ length: CAPE_ROWS }, (_, i) => bones[`Cape${side}${i}`]));
@@ -882,7 +885,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       call.value = 0;
       shared.uFire.value.w = 0;
       // The light blade starts from nothing: no growth is carried over from another run or picture.
-      shownStage = null; growing = null; raised = 0; shownRun = null; swingLight = 0;
+      shownStage = null; growing = null; raised = 0; shownRun = null; swingLight = 0; smother = null;
       shard?.reset();
     },
     /** where the sword tip is, for sparks */
@@ -1117,7 +1120,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         if (shownRun === run && shownStage !== null && look.stage === shownStage + 1) {
           const from = TAVI_BLADES[shownStage];
           growing = { from: steelOf(from), broken: from.broken, light: bladeLight(run.tuning.tavi.reach[shownStage], shownStage, steelOf(from)), t: 0 };
-        } else if (shownRun !== run || shownStage !== null && look.stage !== shownStage) { growing = null; raised = 0; }
+          smother = look.burning ? 0 : null;
+        } else if (shownRun !== run || shownStage !== null && look.stage !== shownStage) { growing = null; raised = 0; smother = null; }
         shownStage = look.stage;
         shownRun = run;
         let steel = steelOf(b), whole = !b.broken, s = 1;
@@ -1154,6 +1158,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         // The fire and the spiral follow the steel as it is shown, also while it grows.
         // The fire follows the steel as it is shown: on the shard it ends at the break, not in the light.
         flameLength = (whole ? steel : shardMetres) / bladeMetres;
+        // A burning blade never looks cold while it burns something: a blow or a hit brings its fire back at once.
+        if (smother !== null) {
+          smother += real;
+          if (!burns || h.state === 'strike' || hit > 0 || smother > 1.45) smother = null;
+        }
+        // Down to embers as he raises it (.3 s), held while the steel climbs, then caught from the guard to the new tip
+        // in .2 s once the glint stops at the new break (1.25 s).
+        emberness = smother === null ? 0 : smother < .3 ? smother / .3 : smother < 1.25 ? 1 : 1 - (smother - 1.25) / .2;
         // The gold spiral of the growing sword: faint at the second fire, bright on Halden's; a burning blade has its fire.
         spiral.mesh.visible = b.glow > .3 && !burns && !kitHeld && !sheathed && group.visible && !fallen;
         spiral.uniforms.uLength.value = 1.2 * steel / bladeMetres;
@@ -1172,8 +1184,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       if (keeperFlame) keeperFlame.uniforms.uBlaze.value = blaze;
       else {
         // Tavi's fire is as long as his blade: a flicker on the shard, a torch on Halden's sword.
-        const long = taviOn(run) ? flameLength : 1;
-        flame.scale.set((.55 + .45 * blaze) * Math.min(1, .7 + .3 * long), (.16 + .84 * blaze) * long, (.55 + .45 * blaze) * Math.min(1, .7 + .3 * long));
+        const ember = taviOn(run) ? emberness * emberness * (3 - 2 * emberness) : 0;
+        const long = (taviOn(run) ? flameLength : 1) * (1 - .88 * ember);
+        const wide = Math.min(1, .7 + .3 * long) * (1 - .45 * ember);
+        flame.scale.set((.55 + .45 * blaze) * wide, (.16 + .84 * blaze) * long, (.55 + .45 * blaze) * wide);
         flame.position.y = .17 * (1 - flame.scale.y);
       }
       flame.visible = burns && group.visible && !fallen && blaze > .03;
