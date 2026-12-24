@@ -364,7 +364,7 @@ function dawnPose(run, hero, king, t, long, fx, fz) {
     caughtPose.moment = .08 + .37 * smoothstep(0, D.fly, t) + .2 * smoothstep(D.open + 20, D.shut, t);
   } else {
     caughtPose.clip = 'GetUp';
-    caughtPose.moment = .56 + .02 * smoothstep(D.keeper, D.again, t) + .44 * smoothstep(D.back, long, t);
+    caughtPose.moment = .46 + .02 * smoothstep(D.keeper, D.again, t) + .5 * smoothstep(D.back, long, t);
   }
   caughtPose.weapon = null;
   caughtPose.weaponScale = 1;
@@ -590,6 +590,24 @@ export function vigilShot(run, rig, hero, real, calm) {
         if (cut === 0) {
           const push = calm ? 0 : .06 * smoothstep(0, B.cuts[1], t);
           shot.at.lerp(shot.to, push);
+        } else if (run.story.taking === 'dawn' && cut === 1 && t >= B.wide) {
+          // The Dawn's one picture: wide, side-on and low from the open side, both nearly silhouettes in the rose light
+          // from his ribs, the arc between them, the square and the sky round them; it falls dark at shut.
+          const mx = (hero.x + foe.x) / 2, mz = (hero.z + foe.z) / 2, apart = Math.hypot(foe.x - hero.x, foe.z - hero.z);
+          closeAim.set(mx, y + 2.6, mz);
+          for (const s of [1, -1]) {
+            closeEye.set(mx - fz * s * (apart * 1.5 + 5), y + .9, mz + fx * s * (apart * 1.5 + 5));
+            if (framed(shot, closeEye, closeAim, portrait ? 78 : 46)) break;
+          }
+        } else if (run.story.taking === 'dawn' && (cut === 1 || cut === 3)) {
+          // Close on him with dark sky behind, not the lit door: from his side, the court's parapet and the sky beyond.
+          closeAim.set(foe.x, y + 3.5, foe.z);
+          let ok = false;
+          for (const s of [1, -1]) {
+            closeEye.set(foe.x + s * 4.6, y + 2.6, foe.z + 1.2);
+            if ((ok = framed(shot, closeEye, closeAim, portrait ? 62 : 48))) break;
+          }
+          if (!ok) { closeEye.set(foe.x + fx * 4.6 - fz * side * 2.8, y + 2.7, foe.z + fz * 4.6 + fx * side * 2.8); framed(shot, closeEye, closeAim, portrait ? 60 : 46); }
         } else if (cut === 1 || cut === 3) {
           closeEye.set(foe.x + fx * 4.6 - fz * side * 2.8, y + 2.7, foe.z + fz * 4.6 + fx * side * 2.8);
           // (The spear stands in his chest: the eye takes the chest and the face.)
@@ -600,8 +618,8 @@ export function vigilShot(run, rig, hero, real, calm) {
           // The Keeper's face and raised hands as the stone bursts: from between them, a little to the side.
           // Chest to hair, a little below his eyes, from the burst's side (front left of him).
           // (In the Dawn's film he is down on one knee: the eye goes down with him.)
-          const kneel = run.story.taking === 'dawn' ? .35 : 0;
-          closeEye.set(hero.x - fx * 2.1 + fz * side * .9, hero.y + 1.35 - kneel, hero.z - fz * 2.1 - fx * side * .9);
+          const kneel = run.story.taking === 'dawn' ? .45 : 0, off = run.story.taking === 'dawn' ? 1.5 : 2.1;      // (closer on his face there)
+          closeEye.set(hero.x - fx * off + fz * side * .7, hero.y + 1.3 - kneel, hero.z - fz * off - fx * side * .7);
           closeAim.set(hero.x, hero.y + 1.62 - kneel, hero.z);
           framed(shot, closeEye, closeAim, portrait ? 50 : 32);
         } else {

@@ -32,8 +32,10 @@ export const SPEAR = { release: 10, stick: 22, look: 40, draw: 74, snap: 118, li
  * he goes down on one knee (keeper .. again); the King again as his crown grows a rose-gold flame (drunk); the row
  * comes back over the Keeper's shoulder (out) and the third pillar sinks; both stand off (back .. the end).
  */
-export const DAWN = { cast: 0, fly: 20, hope: 30, open: 50, rose: 70, shut: 118, line: 132, keeper: 124, again: 152, drunk: 186, out: 196, back: 204, gap: 6,
-  stage: 40, cuts: [0, 40, 124, 152, 196] };
+// wide .. keeper: the film's one picture: wide, side-on and low, both nearly silhouettes in the rose light, the arc
+// between them; at shut it falls dark within .2 s, his crown alone; half a second of dark before the line.
+export const DAWN = { cast: 0, fly: 20, hope: 30, open: 50, rose: 70, wide: 80, shut: 118, line: 150, keeper: 150, again: 182, drunk: 204, out: 214, back: 222,
+  gap: 6, stage: 40, cuts: [0, 40, 150, 182, 214] };
 
 /** Every taking that is a film, by the power's name (POWERS). */
 export const TAKINGS = { hammer: HAMMER, spear: SPEAR, dawn: DAWN };

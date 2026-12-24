@@ -19,7 +19,7 @@ const CLIPS = { rake: 'Rake', back: 'Back', crush: 'Crush', leap: 'Leap', rush: 
 const WALK = .29 * 2 / 1.16 * TALL, RUN = .42 * 2 / .70 * TALL;
 
 const HEAD = /* glsl */`
-uniform float uHeat, uGone, uRage, uTall, uLast; uniform vec3 uFoot, uCore; uniform vec4 uCuts[3];
+uniform float uHeat, uGone, uRage, uTall, uLast, uRoseIn; uniform vec3 uFoot, uCore; uniform vec4 uCuts[3];
 varying float vLoose;
 ${KING_FACE_HEAD}`;
 // Before the skin moves: x ahead, y up, the figure is 2 tall. The rags flutter, more the looser they hang.
@@ -46,7 +46,10 @@ float hotHead = 1.;
 #ifdef KING_JAW
 hotHead = mix(mix(.12, 1., clamp(uKBurn, 0., 1.)), clamp(uKBurn, 0., 1.), smoothstep(.3, .6, vHeadW));
 #endif
-glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHeat * beat)) * hot * uHeat * beat * hotHead;
+vec3 ember = mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHeat * beat));
+// The Dawn pouring into him (taking 3): his ribs burn rose, the pit the sun sinks into.
+ember = mix(ember, vec3(2.4, .95, 1.5), uRoseIn);
+glow += ember * hot * uHeat * beat * hotHead;
 // In its rage the skin splits: ember seams that crawl over the body.
 float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .10)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .07) - .5) * .5;
 glow += vec3(2.1, .42, .05) * smoothstep(.10, .015, seam) * uRage * (1. - bone) * (.55 + .45 * beat);
@@ -325,7 +328,7 @@ void main() {
 export function makeShadow(source, ground, cue = () => {}, hammer, effects, spear = null) {
   const group = new THREE.Group(), spin = new THREE.Group(), model = source.scene, world = new THREE.Group();
   const cuts = Array.from({ length: 3 }, () => new THREE.Vector4());
-  const uniforms = { uBurn: { value: 0 }, uGone: { value: 1 }, uHeat: { value: 0 }, uRage: { value: 0 }, uTall: { value: TALL }, uLast: { value: 0 },
+  const uniforms = { uBurn: { value: 0 }, uGone: { value: 1 }, uHeat: { value: 0 }, uRoseIn: { value: 0 }, uRage: { value: 0 }, uTall: { value: TALL }, uLast: { value: 0 },
     uFoot: { value: group.position }, uCuts: { value: cuts }, uDrag: { value: new THREE.Vector3() }, uCore: { value: new THREE.Vector3() } };
   let body;
   model.traverse(o => { if (o.isSkinnedMesh) body = o; });
@@ -575,7 +578,9 @@ void main() {
         if (spread > .01) play('Roar', .25 + .3 * spread, .1);
         else play('Back', .16 + .3 * pressed, .08);
         hot = .5 * (1 - .6 * pressed) + 1.2 * swell(D.shut, D.shut + 10, D.drunk, D.back, t);
-        heart = .8 * (1 - .7 * pressed) + 2.6 * swell(D.open + 6, D.open + 24, D.shut - 8, D.shut + 4, t) + 1.6 * swell(D.shut + 20, D.drunk, D.back, e.stateTicks, t);
+        heart = .8 * (1 - .7 * pressed) + 2.6 * swell(D.open + 6, D.open + 24, D.shut - 2, D.shut + 10, t) + 1.6 * swell(D.shut + 40, D.drunk, D.back, e.stateTicks, t);
+        // In the dark after the shut only his crown burns: the body's fire comes back with the drink.
+        if (t > D.shut + 4 && t < D.shut + 40) hot *= .25;
       } else if (state === 'catch') {
         // The hammer's film (takings.js): reach, hold still, squeeze, burst, then his fire grows in him.
         play('Back', .25 + .20 * smoothstep(HAMMER.reach, HAMMER.caught, t), .08);
@@ -755,7 +760,9 @@ void main() {
       const span = dawnFilm ? DAWN.shut - DAWN.fly + 4 : 68;
       ribbon.visible = run.level === 'vigil' && age >= 0 && age < span;
       // The rose night: one slow swell while it pours into him, weaker with reduced motion; never a flicker.
-      const rose = dawnFilm ? swell(DAWN.open + 8, DAWN.rose + 12, DAWN.shut - 6, DAWN.shut + 16, t) * (viewState.calm ? .5 : 1) : 0;
+      // ... and at the shut it falls dark within .2 s, his crown alone.
+      const rose = dawnFilm ? swell(DAWN.open + 8, DAWN.rose + 12, DAWN.shut - 2, DAWN.shut + 10, t) * (viewState.calm ? .5 : 1) : 0;
+      uniforms.uRoseIn.value = dawnFilm ? swell(DAWN.open, DAWN.open + 12, DAWN.shut - 2, DAWN.shut + 10, t) : 0;
       if (rose > 0) { bones.Spine2.getWorldPosition(core); shared.uRose.value.set(core.x, core.y, core.z, 1.25 * rose); roseOn = true; }
       else if (roseOn) { shared.uRose.value.w = 0; roseOn = false; }
       if (ribbon.visible) {
@@ -783,9 +790,10 @@ void main() {
             ribbonPoint.y += Math.sin(q * Math.PI) * 1.65;
           } else ribbonPoint.lerpVectors(palm, core, (f - .70) / .30);
           const pulse = .75 + .25 * Math.sin(f * 43 - age * .45);
-          const width = (.045 + .15 * Math.sin(Math.PI * i / RIBBON)) * pulse;
+          const width = (.045 + .15 * Math.sin(Math.PI * i / RIBBON)) * pulse * (dawnFilm ? 2.2 : 1);      // (the Dawn reads from the wide)
           ribbonPoint.addScaledVector(ribbonSide, .10 * Math.sin(f * 21 - age * .32)).addScaledVector(ribbonUp, .07 * Math.cos(f * 30 - age * .40));
-          const red = dawnFilm ? 2.2 : 2.1, green = dawnFilm ? .95 : mix(1.35, .32, smoothstep(.65, 1, f)), blue = dawnFilm ? mix(1.3, .9, f) : mix(.20, .025, smoothstep(.65, 1, f));
+          const lit = dawnFilm ? .7 + .9 * f * f : 1;
+          const red = (dawnFilm ? 2.2 : 2.1) * lit, green = dawnFilm ? .95 * lit : mix(1.35, .32, smoothstep(.65, 1, f)), blue = dawnFilm ? mix(1.3, .9, f) * lit : mix(.20, .025, smoothstep(.65, 1, f));
           for (let j = 0; j < SIDES; j++) {
             const a = j / SIDES * TAU, n = (i * SIDES + j) * 3;
             flow.copy(ribbonPoint).addScaledVector(ribbonSide, Math.cos(a) * width).addScaledVector(ribbonUp, Math.sin(a) * width);

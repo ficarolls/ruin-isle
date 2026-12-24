@@ -765,7 +765,7 @@ export function makeEffects() {
           blowHits = 0;
           break;
         // The Dawn cast in the Dawn's film (takings.js): its own burst from his hand, smaller, toward the King.
-        case 'cast': this.keeperBlow({ ...e, move: 'dawn', reach: 2.4 }, y, run); break;
+        case 'cast': this.keeperBlow({ ...e, move: 'dawn', reach: 2.4, film: true }, y, run); break;
         case 'swing': {
           if (e.move) { blowHits = 0; this.keeperBlow(e, y, run); break; }
           const u = arc.uniforms, way = e.index === 1 ? -1 : 1;
@@ -1084,8 +1084,8 @@ export function makeEffects() {
         case 'dawn':
           ring(sun, 0, e.x, y, e.z, e.reach);
           sun.life = 1.25;
-          warm.age = 0;
-          warm.mesh.visible = true;
+          // (Cast in the Dawn's film the burst stays local: no warm veil over the whole picture.)
+          if (!e.film) { warm.age = 0; warm.mesh.visible = true; }
           embers(e.x, y + 1.6 * tall, e.z, 60, 7);
           dust(e.x, y, e.z, 20, e.reach * .5, 1.1, [.62, .5, .32]);
           bits.add('star', e.x, y + 1.6 * tall, e.z, { size: 4, life: .16, color: PALE });
