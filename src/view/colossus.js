@@ -582,6 +582,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const crackWave = new THREE.Mesh(crackGeometry, new THREE.MeshBasicMaterial({ color: 0x211f35, side: THREE.DoubleSide }));
   crackWave.name = 'Guardian stamp cracks'; crackWave.frustumCulled = false; crackWave.visible = false;
   const transform = new THREE.Object3D(), violet = new THREE.Color(1.4, .45, 2.5), rockColor = new THREE.Color(1, 1, 1);
+  // Colours from the start: a colour buffer made at the first throw would be a new program then.
+  for (let i = 0; i < 2; i++) rocks.setColorAt(i, rockColor);
   const crater = new THREE.InstancedMesh(holeGeometry, holes.material, 8);
   const debris = new THREE.InstancedMesh(rockGeometry, rockMaterial, 8 * 7);
   crater.name = 'Guardian impact craters'; debris.name = 'Guardian impact rubble';
@@ -815,33 +817,33 @@ void main() {
       }
     }
   }
-  let mapsRequested = false, disposed = false, mapAge = 0;
+  let maps = null, disposed = false, mapAge = 0;
+  async function bringMaps(load = path => new THREE.TextureLoader().loadAsync(path)) {
+    const normal = guardian.phone ? 'normal-512' : 'normal', occlusion = guardian.phone ? 'occlusion-256' : 'occlusion';
+    const [n, o] = await Promise.all([normal, occlusion].map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
+    if (disposed || !n || !o) {
+      n?.dispose(); o?.dispose();
+      return;
+    }
+    for (const map of [n, o]) {
+      map.flipY = false; map.colorSpace = THREE.NoColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.needsUpdate = true;
+    }
+    mapUniforms.uOcclusion.value = o;
+    for (const material of [skin, rockMaterial]) {
+      material.normalMap = n;
+      material.normalScale.set(0, 0);
+      material.needsUpdate = true;
+    }
+  }
   return {
     group, world, bones, materials: [skin], uniforms, reset,
     /** The largest gap so far between a planted foot's hold and its clip, in metres; reading it starts a new count. */
     feetGap() { const gap = feetGap; feetGap = 0; return gap; },
-    // Called only after the initial visible picture. The wake can play in plain stone if the line is slow.
-    async upgradeMaps(load = path => new THREE.TextureLoader().loadAsync(path)) {
-      if (mapsRequested || disposed) return;
-      mapsRequested = true;
-      const normal = guardian.phone ? 'normal-512' : 'normal', occlusion = guardian.phone ? 'occlusion-256' : 'occlusion';
-      const [n, o] = await Promise.all([normal, occlusion].map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
-      if (disposed || !n || !o) {
-        n?.dispose(); o?.dispose();
-        return;
-      }
-      for (const map of [n, o]) {
-        map.flipY = false; map.colorSpace = THREE.NoColorSpace;
-        map.wrapS = map.wrapT = THREE.RepeatWrapping;
-        map.needsUpdate = true;
-      }
-      mapUniforms.uOcclusion.value = o;
-      for (const material of [skin, rockMaterial]) {
-        material.normalMap = n;
-        material.normalScale.set(0, 0);
-        material.needsUpdate = true;
-      }
-    },
+    // Asked only after the first picture; the moving body waits for them (view.js fetchLater), so the wake never meets
+    // a new program. One promise for every caller: whoever asks second also waits until the maps are on.
+    upgradeMaps(load) { return maps ??= disposed ? Promise.resolve() : bringMaps(load); },
     updateMaps(real) {
       if (!skin.normalMap || mapAge >= MAP_FADE) return;
       mapAge = Math.min(MAP_FADE, mapAge + real);

@@ -856,7 +856,7 @@ test('each device loads its colossus maps once on request and fades them in from
     };
     assert.equal(calls.length, 0);
     const ready = view.upgradeMaps(load);
-    await view.upgradeMaps(load);
+    assert.equal(view.upgradeMaps(load), ready, 'a second ask waits for the same maps');
     assert.deepEqual(calls, phone ? ['./colossus-normal-512.jpg', './colossus-occlusion-256.jpg'] : ['./colossus-normal.jpg', './colossus-occlusion.jpg']);
     view.updateMaps(.6); // The wake may have started while the maps are still on the wire.
     assert.equal(skin.normalMap, null);

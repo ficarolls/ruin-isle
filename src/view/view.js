@@ -305,12 +305,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const made = stage === owner ? await ownFoes.attach?.(name, file, yieldTask) ?? [] : [];
       if (stage !== owner || !made.length) { dispose([file.scene]); return; }
       roots.push(file.scene);
-      for (const f of made) f.group.traverse(o => { if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth; });
-      await renderer.compileAsync(foes.group, eye, scene);
+      const meshes = [];
+      for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => {
+        if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth;
+        if (o.geometry) meshes.push(o);
+      });
+      // The maps change the bodies' programs: they come first, then the bodies are readied in small slices behind
+      // the play; until then the stage keeps its still guardian.
+      await ownFoes.upgradeMaps();
       if (stage !== owner) return;
+      await warmUp(meshes, makeBreathe());
+      if (stage !== owner) return;
+      accountMemory();
       owner.guardianBody?.(true);
-      // The first picture may already have asked for the maps, before these bodies were here.
-      if (lateMapsStarted) ownFoes.upgradeMaps().then(() => { if (foes === ownFoes) accountMemory(); });
     })).catch(error => {
       if (stage !== owner) return;
       later = null;
@@ -416,60 +423,88 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     memory = { textures: Math.round(total), shadows, buffers };
   }
 
-  async function warmDraws(output, breathe, report) {
-    const meshes = [], lights = [], hidden = [];
-    scene.traverse(o => {
-      if (!o.visible) hidden.push(o);
-      if (o.isLight) lights.push(o);
-      if (o.geometry) meshes.push(o);
-      if (o.skeleton && !o.skeleton.boneTexture) o.skeleton.computeBoneTexture();
-    });
-    // Compile materials against the same lights and output format as the scene pass.
-    const batch = new THREE.Group(), compiling = [];
-    renderer.setRenderTarget(post.scene);
-    try {
-      for (let i = 0; i < meshes.length; i += 12) {
-        batch.children = meshes.slice(i, i + 12);
-        compiling.push(renderer.compileAsync(batch, eye, scene));
-        await breathe();
-      }
-      await Promise.all(compiling);
-    } finally {
-      renderer.setRenderTarget(null);
+  /**
+   * Readies meshes for play behind the picture, so that no program, texture or bone texture is first made in play:
+   * every program they need (the scene pass into post.scene, which keys programs on its colour space and tone, and the
+   * sun's depth pass), compiled in parallel and waited for, then one real unseen draw. The spare eye sees one batch at
+   * a time, the sun's shadow pass too (it draws what the eye's layers see). Used behind the loading picture and for
+   * files that come later (fetchLater), in slices between pictures.
+   */
+  async function warmUp(meshes, breathe, report = () => {}) {
+    const lights = [], hidden = new Set();
+    scene.traverse(o => { if (o.isLight) lights.push(o); });
+    for (const mesh of meshes) {
+      if (mesh.skeleton && !mesh.skeleton.boneTexture) mesh.skeleton.computeBoneTexture();
+      for (let o = mesh; o && o !== scene; o = o.parent) if (!o.visible) hidden.add(o);
     }
-    await post.compileOutput();
+    const batch = new THREE.Group(), compiling = [];
+    for (let i = 0; i < meshes.length; i += 12) {
+      batch.children = meshes.slice(i, i + 12);
+      // Programs are made at once, inside the call: the target counts only for it.
+      renderer.setRenderTarget(post.scene);
+      try {
+        compiling.push(renderer.compileAsync(batch, eye, scene));
+      } finally {
+        renderer.setRenderTarget(null);
+      }
+      await breathe();
+    }
+    batch.children = [];
+    await Promise.all(compiling);
     report(.86);
-    // Shadow rendering can replace a depth material's maps after this upload.
-    uploaded = sceneTextures();
-    for (const texture of uploaded) {
-      if (!texture.isRenderTargetTexture) renderer.initTexture(texture);
+    const found = new Set(), checked = new Set();
+    for (const mesh of meshes) {
+      materials(mesh, m => { if (!checked.has(m)) { checked.add(m); textures(m, t => found.add(t)); } });
+      if (mesh.skeleton?.boneTexture) found.add(mesh.skeleton.boneTexture);
+    }
+    for (const texture of found) {
+      if (texture.isRenderTargetTexture) continue;
+      renderer.initTexture(texture);
+      uploaded?.add(texture);
       await breathe();
     }
     report(.90);
-    // The spare eye sees only one batch at a time, including its shadow casters.
-    const warmLayer = 31;
-    for (const o of lights) o.layers.enable(warmLayer);
-    for (const o of hidden) o.visible = true;
-    eye.layers.set(warmLayer);
-    try {
+    // Then the batches are drawn unseen, twice. The first time draws nothing: each draw of the scene pass and of the
+    // sun's depth pass is readied as a parallel compile of the very material and object three would draw, in the
+    // pass's own state (target, colour space, the depth material as the shadow pass set it up). The second time draws
+    // for real, with every program ready: it uploads buffers, bone textures and the rest without a wait.
+    // Between batches the page may draw a real picture: nothing stays shown, moved or uncounted over a pause.
+    const warmLayer = 31, direct = renderer.renderBufferDirect, readying = [];
+    function ready(camera, _scene, geometry, material, object) {
+      const own = object.material, children = object.children;
+      object.material = material;
+      object.children = [];
+      try {
+        readying.push(renderer.compileAsync(object, camera, scene));
+      } finally {
+        object.material = own;
+        object.children = children;
+      }
+    }
+    for (const dry of [true, false]) {
       for (let i = 0; i < meshes.length; i += 16) {
-        const counts = new Map();
-        const batch = meshes.slice(i, i + 16).map(o => {
-          const g = o.geometry, saved = [o, o.layers.mask, o.frustumCulled, o.count];
-          if (!counts.has(g)) counts.set(g, [g.instanceCount, g.drawRange.count]);
-          o.layers.enable(warmLayer);
-          o.frustumCulled = false;
-          if (g.isInstancedBufferGeometry) g.instanceCount = 1;
-          if (o.isInstancedMesh) o.count = 1;
-          if (g.drawRange.count === 0) g.drawRange.count = 3;
-          return saved;
-        });
+        const counts = new Map(), saved = [];
+        for (const o of lights) o.layers.enable(warmLayer);
+        for (const o of hidden) o.visible = true;
+        eye.layers.set(warmLayer);
         try {
+          for (const o of meshes.slice(i, i + 16)) {
+            const g = o.geometry;
+            saved.push([o, o.layers.mask, o.frustumCulled, o.count]);
+            if (!counts.has(g)) counts.set(g, [g.instanceCount, g.drawRange.count]);
+            o.layers.enable(warmLayer);
+            o.frustumCulled = false;
+            if (g.isInstancedBufferGeometry) g.instanceCount = 1;
+            if (o.isInstancedMesh) o.count = 1;
+            if (g.drawRange.count === 0) g.drawRange.count = 3;
+          }
+          if (dry) renderer.renderBufferDirect = ready;
           renderer.setRenderTarget(post.scene);
           renderer.render(scene, eye);
         } finally {
+          renderer.renderBufferDirect = direct;
           renderer.setRenderTarget(null);
-          for (const [o, mask, culled, count] of batch) {
+          for (const [o, mask, culled, count] of saved) {
             o.layers.mask = mask;
             o.frustumCulled = culled;
             if (o.isInstancedMesh) o.count = count;
@@ -478,15 +513,27 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
             if (g.isInstancedBufferGeometry) g.instanceCount = instances;
             g.drawRange.count = draw;
           }
+          eye.layers.set(0);
+          for (const o of lights) o.layers.disable(warmLayer);
+          for (const o of hidden) o.visible = false;
         }
-        report(.90 + .06 * Math.min(1, (i + 16) / meshes.length));
+        if (!dry) report(.90 + .06 * Math.min(1, (i + 16) / meshes.length));
         await breathe();
       }
-    } finally {
-      eye.layers.set(0);
-      for (const o of lights) o.layers.disable(warmLayer);
-      for (const o of hidden) o.visible = false;
+      await Promise.all(readying);
     }
+  }
+
+  async function warmDraws(output, breathe, report) {
+    const meshes = [];
+    scene.traverse(o => { if (o.geometry) meshes.push(o); });
+    uploaded = sceneTextures();
+    for (const texture of uploaded) {
+      if (!texture.isRenderTargetTexture) renderer.initTexture(texture);
+      await breathe();
+    }
+    await warmUp(meshes, breathe, report);
+    await post.compileOutput();
     post.render(scene, eye, tier.w, tier.h, output);
     await waitForCard();
   }
