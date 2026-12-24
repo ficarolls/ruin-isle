@@ -29,8 +29,11 @@ colours, normals and UVs carried over from the nearest point of the body; then c
 (a noisy grid, cells CUT_SCALE larger than the first build, its skirt and floor) with Manifold booleans (Exact if that
 fails), the largest chunk again until the count is met; touching fragments stay one chunk, under SLIVER of the piece
 they join their nearest chunk. Each chunk is thinned by the first of RATIOS whose estimated packed size meets SIZE_GOAL,
-its seam simplified, the lip inset; a step that would open the chunk is skipped. Every chunk is checked closed and
-manifold (the build prints any that is not). The build takes 6-8 minutes; it writes guardian-chunks-raw.json beside
+its seam simplified, the lip inset; a step that would open the chunk, or throw a point off it, is skipped. A triangle
+laid twice back to back where the cut's faces meet at a sliver (a fin: it made chunk_mantle_back_3 a 10 m spike) is
+dropped before thinning. Every chunk is checked closed and manifold (the build prints any that is not), and on its
+stone: a chunk with a point more than REACH outside its source piece's box (bone rest) or an edge longer than that
+box's diagonal stops the build before anything is written. The build takes 6-8 minutes; it writes guardian-chunks-raw.json beside
 the glb (every chunk's extras and checks).
 
 Rebuild (absolute folders). --source defaults to public/guardian-body.glb when it exists, else public/guardian.glb; a
@@ -756,6 +759,36 @@ def bm_bad(bm):
     return sum(1 for e in bm.edges if not e.is_manifold)
 
 
+def drop_twins(bm):
+    """Delete triangles that share all three points with another (a back-to-back pair: a fin of no volume). Splitting a
+    boolean's quads and n-gons can lay the same triangle twice where two faces meet at a sliver; the fin makes its edge
+    non-manifold, and an inset across it shoots points metres away (chunk_mantle_back_3's 10 m spike)."""
+    seen, twins = {}, []
+    for f in bm.faces:
+        k = frozenset(f.verts)
+        if k in seen:
+            twins += [f, seen.pop(k)]
+        else:
+            seen[k] = f
+    if twins:
+        bmesh.ops.delete(bm, geom=twins, context='FACES')
+    return len(twins)
+
+
+def bm_reach(bm):
+    """The bounding box of a bmesh: a step that grows it has thrown points off the stone."""
+    pts = np.array([v.co[:] for v in bm.verts])
+    return pts.min(axis=0), pts.max(axis=0)
+
+
+def tame(trial, reach, slack=.05):
+    """The step kept every point on the chunk: its box grown by under `slack`, no edge longer than the box's diagonal."""
+    lo, hi = bm_reach(trial)
+    edge = max((e.calc_length() for e in trial.edges), default=0.0)
+    return (np.all(lo >= reach[0] - slack) and np.all(hi <= reach[1] + slack)
+            and edge <= np.linalg.norm(reach[1] - reach[0]) + slack)
+
+
 INNER_SHARP = 30     # degrees: cut facets further apart than this get a hard edge (the game draws every cut facet flat)
 
 
@@ -799,16 +832,26 @@ def corner_normals(bm, inner):
 
 def finish(me, piece, ratio=1.0):
     """Thin the chunk by collapse to `ratio`, simplify the seam, split the cut faces into a thin glowing lip and a
-    dark rough core (each step kept only if it leaves the chunk as closed as it was); returns per-corner arrays."""
+    dark rough core (each step kept only if it leaves the chunk as closed as it was and throws no point off it);
+    back-to-back twin triangles are dropped first. Returns per-corner arrays."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    if drop_twins(bm):               # the cut left a fin: thin the chunk without it (a collapse across it opens the stone)
+        me = bpy.data.meshes.new(me.name)
+        bm.to_mesh(me)
+    bm.free()
     thin = decimate(me, ratio)
     bm = bmesh.new()
     bm.from_mesh(thin)
     bmesh.ops.triangulate(bm, faces=bm.faces)
+    drop_twins(bm)
     inner = bm.faces.layers.int.get('inner')
     base = bm_bad(bm)
+    reach = bm_reach(bm)
     trial = bm.copy()
     simplify_seam(trial, trial.faces.layers.int.get('inner'))
-    if bm_bad(trial) <= base:
+    if bm_bad(trial) <= base and tame(trial, reach):
         bm.free()
         bm = trial
     else:
@@ -823,7 +866,7 @@ def finish(me, piece, ratio=1.0):
                                      use_boundary=True)
         for f in res['faces']:
             f[ti] = 2
-        if bm_bad(trial) <= base:
+        if bm_bad(trial) <= base and tame(trial, reach):
             bm.free()
             bm, ring = trial, True
         else:
@@ -833,6 +876,7 @@ def finish(me, piece, ratio=1.0):
     onorm = bm.loops.layers.float_vector.get('onorm')
     uvl = bm.loops.layers.uv.get('UVMap')
     bmesh.ops.triangulate(bm, faces=bm.faces)
+    drop_twins(bm)
     bm.normal_update()
     seam = set()
     if not ring:                        # no lip ring: the cut's corners on the seam glow instead
@@ -934,6 +978,28 @@ def write_glb(path, chunks):
 
 # ---------------------------------------------------------------- build
 
+REACH = .15           # a chunk's point may lie this far outside its piece's box (bone rest), no further
+
+
+def check_reach(chunks):
+    """Every chunk stays on its stone: no point outside its source piece's box (in the bone rest of extras.bone) by more
+    than REACH, no edge longer than that box's diagonal. Returns one line per faulty chunk."""
+    faults = []
+    for c in chunks:
+        lo, hi = c['box']
+        pos = c['geo']['pos']
+        out = np.maximum(lo - REACH - pos, pos - hi - REACH).max(axis=1)
+        tri = pos.reshape(-1, 3, 3)
+        edges = np.linalg.norm(tri - np.roll(tri, 1, axis=1), axis=2)
+        diag = float(np.linalg.norm(hi - lo))
+        far, longest = int((out > 0).sum()), float(edges.max())
+        if far or longest > diag:
+            faults.append(f"{c['name']}: {far} corners outside {c['extras']['piece']}'s box (+{REACH} m, worst "
+                          f"{max(0.0, float(out.max())) + REACH:.2f} m out), longest edge {longest:.2f} m "
+                          f"(box diagonal {diag:.2f} m), {c['geo']['ntri']} triangles")
+    return faults
+
+
 def count_for(name, span):
     """2-4 chunks: the breakable plates 3 (the wide back slabs 4, the head a face and two crown pieces), the rest 2."""
     if name == 'head':
@@ -1010,7 +1076,8 @@ def build(src, out, only=None):
                 group = 'break' if name in BREAK else 'end'
                 if name == 'head':
                     group = 'end' if n == 0 else 'break'
-                chunks.append(dict(name=f'chunk_{name}_{n}', rest=d['rest'], geo=g, extras=dict(
+                chunks.append(dict(name=f'chunk_{name}_{n}', rest=d['rest'], geo=g,
+                                   box=(d['pos'].min(axis=0), d['pos'].max(axis=0)), extras=dict(
                     piece=name, piece_index=d['index'], bone=d['bone'], chunk=n, chunks=len(parts), group=group,
                     centre=[round(x, 4) for x in c], outward=[round(x, 4) for x in o], volume=round(abs(v), 5),
                     triangles=g['ntri'])))
@@ -1028,6 +1095,12 @@ def build(src, out, only=None):
     for c in chunks:
         e = c['extras']
         say(f"  {c['name']:20s} {e['group']:5s} {e['triangles']:5d} tris open {c['geo']['open']} vol {e['volume']}")
+    faults = check_reach(chunks)
+    if faults:
+        for f in faults:
+            say('  OFF THE STONE', f)
+        raise SystemExit(f'{len(faults)} chunks reach off their piece (a spike from the cut); nothing written:\n  '
+                         + '\n  '.join(faults))
     write_glb(out, chunks)
     say('wrote', out)
     report = {c['name']: dict(c['extras'], open=c['geo']['open']) for c in chunks}
