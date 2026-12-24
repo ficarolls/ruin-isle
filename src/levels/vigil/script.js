@@ -206,7 +206,8 @@ function losePower(run, enemy, index, events) {
   if (index !== 0) say(run, events, FIRE_LINES[index]);
   // The row of fires shows the loss: no blow lands on the Keeper meanwhile (the fourth's still second included); after
   // the hammer's film as long again.
-  run.hero.immune = Math.max(run.hero.immune, spec.spare + (index === 0 ? spec.catch : 0));
+  // (The hammer's film holds both itself; its spare begins at its end, so no ward light runs on him in the film.)
+  if (index !== 0) run.hero.immune = Math.max(run.hero.immune, spec.spare);
   if (index === POWERS.length - 1) {
     // Every fire eaten: he rages harder (shorter wind-ups), if he raged already.
     if (enemy.phase > 1) enemy.phase = 3;
@@ -336,7 +337,10 @@ function kingFight(run, events) {
         if (t === HAMMER.line) say(run, events, FIRE_LINES[0]);
         // Its last tick (the catch then ends by itself, before the next update): both stand off a breath; he waits as
         // long as the Keeper is spared, and only then chooses his next blow.
-        if (t === spec.catch - 1) Object.assign(enemy, { think: Math.max(enemy.think ?? 0, spec.spare), next: null });
+        if (t === spec.catch - 1) {
+          Object.assign(enemy, { think: Math.max(enemy.think ?? 0, spec.spare), next: null });
+          run.hero.immune = Math.max(run.hero.immune, spec.spare);
+        }
       }
       // The still second holds him even in the air.
       if (enemy.state === 'still') run.hero.hover = run.tick + 2;
