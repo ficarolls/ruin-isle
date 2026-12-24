@@ -9,7 +9,7 @@ import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
 import { createCaptions } from './app/captions.js';
-import { FIRST_VOICES, LINES } from './app/lines.js';
+import { FIRST_VOICES, LINES, SHORE_VOICES } from './app/lines.js';
 import { OPENING, openingShot } from './view/stages/vigil/opening.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
@@ -75,7 +75,8 @@ const teacher = createLessons();
 // the door's voice with its echo, narration and still moments from the middle.
 const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who === 'king' ? run.enemies.find(e => e.type === 'shadow') : run.hero;
 const captions = createCaptions({ speak: (name, line) => sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }) });
-let voicesAsked = false;
+let voicesAsked = '';
+const PROLOGUE_VOICES = [...FIRST_VOICES, ...Object.keys(LINES).filter(name => LINES[name].voice && !FIRST_VOICES.includes(name))];
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // How a fight with a boss stands now (src/metrics/duel.js); metrics keep the last reading of each step, read for that step.
   duel: (out, step) => duelOf(run, out, BOSSES, step),
@@ -893,10 +894,12 @@ export function advance(ms, draw = true) {
     const S = SACRIFICE, t = run.stepName === 'fall' ? run.stepTick : 0;
     screens.shoreFade(1 - Math.min(1, Math.max(0, (t - S.dark) / 48)));    // cloud over the picture, dark .8 s after the fire
   }
-  // The voices: the opening's first, then the rest one after another while he plays (after the first picture).
-  if (!voicesAsked && sound.state === 'running') {
-    voicesAsked = true;
-    sound.loadVoices([...FIRST_VOICES, ...Object.keys(LINES).filter(name => LINES[name].voice && !FIRST_VOICES.includes(name))]);
+  // The voices live with their place: the prologue's all while it plays, the opening's first; from the dark water only
+  // the shore's few, until the last of them has ended; none after. A New Game loads them again.
+  const voicesNow = sound.state !== 'running' ? '' : flow.state === 'water' || flow.state === 'shore' ? 'shore' : isPrologue(flow.level) ? 'prologue' : 'none';
+  if (voicesNow && voicesNow !== voicesAsked) {
+    voicesAsked = voicesNow;
+    sound.keepVoices(voicesNow === 'prologue' ? PROLOGUE_VOICES : voicesNow === 'shore' ? SHORE_VOICES : []);
   }
   const speaking = playable(flow) || flow.state === 'shore';
   screens.caption(speaking ? captions.advance(real) : null);
