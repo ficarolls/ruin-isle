@@ -357,3 +357,15 @@ test('a run without the arsenal keeps no power key and no roll mark', () => {
   assert.equal('power' in run.buttons, false);
   assert.equal('rolled' in run.hero, false);
 });
+
+test('the player picks the weapon only where the place itself turns the arsenal on; the weapons owned follow the powers', async () => {
+  const { picksWeapon, weaponsOf, WEAPONS } = await import('../src/arsenal.js');
+  const vigil = createRun({ level: 'vigil', step: 'horde', seed: 1 }), meadow = createRun({ level: 'meadow', seed: 1 });
+  assert.equal(picksWeapon(vigil), true);
+  assert.equal(picksWeapon(meadow), false);
+  assert.deepEqual(weaponsOf(vigil), WEAPONS);
+  vigil.story.powers.hammer = false;
+  assert.deepEqual(weaponsOf(vigil), ['sword', 'spear']);
+  vigil.story.powers.spear = false;
+  assert.deepEqual(weaponsOf(vigil), ['sword']);
+});

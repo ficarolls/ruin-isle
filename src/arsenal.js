@@ -53,6 +53,19 @@ export function arm(run) {
 
 export const has = (run, power) => !power || Boolean(run.story.powers?.[power]);
 
+/** The weapons a Keeper can hold, in the order of the keys 1, 2, 3; the power each needs (the sword needs none). */
+export const WEAPONS = ['sword', 'spear', 'hammer'];
+const WEAPON_POWER = { sword: null, spear: 'spear', hammer: 'hammer' };
+
+/**
+ * Whether the player picks the weapon in hand here (decision of keeper-weapons): only where the place itself turns the
+ * arsenal on. Not `arsenalOn`, which other places may widen.
+ */
+export const picksWeapon = run => Boolean(levelOf(run).rules.arsenal);
+
+/** The weapons he owns now, by the powers left: the sword always, then the spear and the hammer while he has them. */
+export const weaponsOf = run => WEAPONS.filter(name => has(run, WEAPON_POWER[name]));
+
 /** The blows of a route that the powers still allow, in order. */
 export const chain = (run, route = 'A') => ROUTES[route].filter(name => has(run, KINDS[name].power));
 
