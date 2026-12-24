@@ -478,8 +478,10 @@ export function remember(run, e) {
 }
 
 // The end's beats, in ticks of the finish: the strike (time slows, SLOW_PACE), stillness, gold cracks run over him,
-// he looks down at the Keeper, the violet goes out from the feet up, he falls apart top-down, dust, the near shot of the head.
-export const END = { strike: 60, slowUntil: 72, gold: 108, look: 180, out: 192, fall: 228, fallUntil: 318, dust: 324, head: 334, total: 414 };
+// he looks down at the Keeper, the violet goes out from the feet up to the eyes, he falls apart top-down, dust, the near
+// shot of the head held two seconds, then the Keeper beside it says his line (rest) and the scene holds until it is said.
+export const END = { strike: 60, slowUntil: 72, gold: 108, look: 180, out: 192, fall: 228, fallUntil: 318, dust: 324, head: 352,
+  keeper: 472, rest: 496, total: 618 };
 export const SLOW_PACE = .4;
 // Light travels first; small stones drop before the weight-bearing hips and feet.
 const FALL = [[0, [0, 5, 6, 25, 26]], [19, [4, 7, 10, 8, 11, 9, 12]], [41, [1, 2]],

@@ -29,7 +29,7 @@ import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, grou
 import { easePillars, layStatues, makeFightCracks, makeRuin } from '../src/view/stages/vigil/state.js';
 import { createCamera } from '../src/camera.js';
 import { camera as vigilCamera, finishPose, heroPose, vigilShot } from '../src/view/stages/vigil/camera.js';
-import { spearCatchPoint } from '../src/view/stages/vigil/scene.js';
+import { HEAD_EYE, HEAD_GAP, headRest, spearCatchPoint } from '../src/view/stages/vigil/scene.js';
 
 const make = name => createRun({ level: 'vigil', step: name, seed: 7 });
 const update = (run, events = []) => { LEVELS.vigil.update(run, events); return events; };
@@ -1135,34 +1135,64 @@ test('the late real chunks replace the fallback at the struck bone, throw, settl
     assert.equal(!!entry.gone, keep === 0, entry.node.name);
     if (!entry.gone && !big) assert.ok(height * keep <= RUBBLE.low + 1e-6, entry.node.name + ' lies low');
   }
-  const front = new THREE.Vector3(0, 0, 1).transformDirection(face.restBone.clone().invert()).transformDirection(face.matrix);
-  assert.ok(front.y > .999, 'the calm face looks up from the floor');
+  // The calm face lies on its cheek beside the Keeper, turned to the near eye, its crown toward him.
+  const drawnKeeper = finishPose(run, run.hero), lie = headRest(run), local = m => new THREE.Vector3(...m).transformDirection(face.restBone.clone().invert()).transformDirection(face.matrix);
+  const front = local([0, 0, 1]), top = local([0, 1, 0]);
+  assert.ok(front.dot(new THREE.Vector3(lie.dx, Math.tan(lie.tilt), lie.dz).normalize()) > .999, 'the calm face looks to the eye');
+  assert.ok(Math.abs(top.y) < 1e-6 && top.x * lie.sx + top.z * lie.sz > .999, 'on its cheek');
+  assert.ok(Math.abs(lie.sx * lie.dx + lie.sz * lie.dz) < 1e-9 && top.x * (drawnKeeper.x - lie.x) + top.z * (drawnKeeper.z - lie.z) > 0, 'the crown to the Keeper');
+  assert.ok(Math.hypot(face.flight.rest.x - lie.x, face.flight.rest.z - lie.z) < 1e-9, 'where its place is');
+  const drawn = finishPose(run, run.hero);
+  assert.ok(Math.abs(Math.hypot(lie.x - drawn.x, lie.z - drawn.z) - HEAD_GAP) < 1e-6, 'a step from the Keeper');
+  // No stone lies in front of the face within 1.5 m, nor on the way to the eyes that see it: older rubble slides off
+  // its patch over a few pictures.
+  for (let i = 0; i < 30; i++) view.update(enemy, 0, END.fall, run);
+  const stones = mesh.geometry.attributes.position;
+  for (const entry of kept) if (entry !== face) {
+    let worst = Infinity;
+    for (let i = 0; i < entry.geometry.attributes.position.count; i++) {
+      const dx = stones.getX(entry.offset + i) - face.flight.rest.x, dz = stones.getZ(entry.offset + i) - face.flight.rest.z;
+      const along = dx * lie.dx + dz * lie.dz, across = Math.abs(dx * lie.dz - dz * lie.dx);
+      if (along > 0 && along < HEAD_EYE + .5) worst = Math.min(worst, across - (along < 2.2 ? 1 : .5));
+    }
+    assert.ok(worst >= 0, entry.node.name + ' clear of the face and the way to the eye');
+  }
   const positions = mesh.geometry.attributes.position;
   for (const entry of kept) {
     let bottom = Infinity;
     for (let i = 0; i < entry.geometry.attributes.position.count; i++) bottom = Math.min(bottom, positions.getY(entry.offset + i));
     assert.ok(Math.abs(bottom - .015) < 1e-4, entry.node.name + ' rests on the paving');
   }
-  // The last shot uses the real face position and holds for 72 ticks.
+  // The near shot cuts to the real face and holds it two seconds, low and close; then the eye draws back until the
+  // Keeper stands whole beside it.
   for (const [width, height] of [[1280, 720], [390, 844]]) {
     const rig = createCamera();
     rig.place(vigilCamera, ground.height); rig.resize(width, height); rig.reset(run.hero);
-    for (const t of [END.head + 16, END.head + 40, END.total - 30]) {
+    for (const t of [END.head, END.head + 40, END.keeper - 1]) {
       enemy.stateTick = t;
       vigilShot(run, rig, run.hero, 1 / 60, false);
       rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
-      const focus = face.position.clone().add(new THREE.Vector3(0, .1, 0));
-      assert.ok(rig.shot.to.distanceTo(focus) < 1e-5);
-      assert.ok(rig.camera.position.distanceTo(focus) < 7.5);
-      const top = new THREE.Vector3(0, 1, 0).transformDirection(face.restBone.clone().invert()).transformDirection(face.matrix);
-      const upper = focus.clone().addScaledVector(top, .3).project(rig.camera);
-      const projected = focus.project(rig.camera);
+      const eye = rig.camera.position, focus = face.position.clone().add(new THREE.Vector3(0, .02, 0));
+      assert.ok(rig.shot.on === 1 && rig.shot.to.distanceTo(focus) < 1e-5, `t ${t}: on the face`);
+      assert.ok(eye.y >= .6 && eye.y <= .9, `t ${t}: eye ${eye.y} m up`);
+      assert.ok(eye.distanceTo(face.position) >= 2.5 && eye.distanceTo(face.position) <= 3, `t ${t}: ${eye.distanceTo(face.position)} m away`);
+      assert.ok(front.dot(eye.clone().sub(face.position).normalize()) > .95, 'the face turned to the eye');
+      const projected = focus.clone().project(rig.camera);
       assert.ok(Math.abs(projected.x) < .1 && Math.abs(projected.y) < .1);
-      assert.ok(upper.y > projected.y, 'face is upright in the shot');
+    }
+    enemy.stateTick = END.rest + 30;
+    vigilShot(run, rig, run.hero, 1 / 60, false);
+    rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false);
+    const keeper = finishPose(run, run.hero);
+    for (const point of [face.position, new THREE.Vector3(keeper.x, keeper.y + .02, keeper.z), new THREE.Vector3(keeper.x, keeper.y + 1.85, keeper.z)]) {
+      const p = point.clone().project(rig.camera);
+      assert.ok(Math.abs(p.x) < .92 && Math.abs(p.y) < .92 && p.z < 1, `${width}: the Keeper whole beside the face ${p.toArray()}`);
     }
     enemy.stateTick = END.fall;
     vigilShot(run, rig, run.hero, 1 / 60, false);
-    assert.ok(rig.shot.at.distanceTo(face.position) > 5, 'returns to the wide collapse shot');
+    // The fall is seen from the low eye: 1.7 m up, eight and a half metres and more from the giant.
+    const low = rig.shot.at;
+    assert.ok(Math.abs(low.y - 1.7) < .05 && Math.hypot(low.x - enemy.x, low.z - enemy.z) >= 8.5, 'returns to the low eye of the fall');
   }
   // Resting pieces give the Keeper and the north stair approach room,
   // including after he steps into a former rubble spot.

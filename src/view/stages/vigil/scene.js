@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { GUARDIAN, SQUARE, ground } from '../../../levels/vigil/land.js';
+import { END } from '../../../colossus.js';
 
 const brows = new WeakMap(), offsets = new WeakMap(), catches = new WeakMap(), catchRigs = new WeakMap();
 const scratchPose = {};
@@ -26,6 +27,50 @@ export function setFallenHead(run, head) {
 export function fallenHead(run) {
   const record = fallenHeads.get(run);
   return record?.scene === run.story.guardian.collapse ? record?.head : null;
+}
+// Where the end's calm face comes to rest: on its cheek on clear stone beside the Keeper's landing, a step from him,
+// looking along (dx, dz) to where the near eye stands (HEAD_EYE metres off, the two-shot eye HEAD_TWO). The crown
+// points to the Keeper. Both eyes stay on the square; no rubble may lie on the way between the face and them (sight).
+export const HEAD_EYE = 2.8, HEAD_TWO = 5.4, HEAD_GAP = 1.45;
+const headRests = new WeakMap();
+export function headRest(run) {
+  const story = run.story.guardian, scene = story.collapse;
+  if (!scene) return null;
+  if (headRests.has(scene)) return headRests.get(scene);
+  const keeper = story.landing ?? defaultLanding, gx = story.x ?? GUARDIAN.x, gz = story.z ?? GUARDIAN.z;
+  let ux = keeper.x - gx, uz = keeper.z - gz;
+  const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  const inside = (x, z, margin) => Math.hypot(x - SQUARE.x, z - SQUARE.z) <= SQUARE.r - margin;
+  // The stair's middle way to the north stays clear, as for all the rubble.
+  const offStair = (x, z) => Math.abs(x - SQUARE.x) >= 3.4 || z >= SQUARE.z - 4.4;
+  let best = null;
+  // Beside him first (a quarter turn from the giant), the eye looking back toward the ruin; on a cramped rim further round.
+  for (const sign of [1, -1]) for (const swing of [0, .4, -.4, .8, -.8, 1.2, -1.2, 1.6, -1.6]) for (const turn of [0, .3, -.3, .6, -.6, .9, -.9, 1.2, -1.2, 1.6, -1.6, 2, -2]) {
+    const a = sign * Math.PI / 2 + swing, sx = ux * Math.cos(a) - uz * Math.sin(a), sz = uz * Math.cos(a) + ux * Math.sin(a);
+    const x = keeper.x + sx * HEAD_GAP, z = keeper.z + sz * HEAD_GAP;
+    // The eye stands away from the giant, so the ruin is behind the face; turned when the square is too small for it.
+    const dx = ux * Math.cos(turn) - uz * Math.sin(turn), dz = uz * Math.cos(turn) + ux * Math.sin(turn);
+    if (!inside(x, z, 1.4) || !offStair(x, z)) continue;
+    const far = Math.max(Math.hypot(x + dx * HEAD_EYE - SQUARE.x, z + dz * HEAD_EYE - SQUARE.z), Math.hypot(x + dx * HEAD_TWO - SQUARE.x, z + dz * HEAD_TWO - SQUARE.z));
+    if (far > SQUARE.r - .7) continue;
+    // The near eye must not stand in the giant's mound.
+    if (Math.hypot(x + dx * HEAD_EYE - gx, z + dz * HEAD_EYE - gz) < 4.5) continue;
+    const cost = Math.abs(turn) * 2 + Math.abs(swing) * 1.5 + (sign > 0 ? 0 : .3) + far * .02;
+    // The crown lies across the eye's line, on the Keeper's side.
+    const side = -sx * -dz + -sz * dx >= 0 ? 1 : -1;
+    if (!best || cost < best.cost) best = { cost, x, z, dx, dz, sx: -dz * side, sz: dx * side, tilt: .2 };
+  }
+  if (!best) {
+    const dx = SQUARE.x - keeper.x, dz = SQUARE.z - keeper.z, l = Math.hypot(dx, dz) || 1;
+    // No room anywhere: toward the middle of the square, looking across it, the crown to the Keeper's side.
+    best = { cost: 0, x: keeper.x + dx / l * HEAD_GAP, z: keeper.z + dz / l * HEAD_GAP, dx: -dz / l, dz: dx / l, sx: -dx / l, sz: -dz / l, tilt: .2 };
+  }
+  delete best.cost;
+  // A wide clear patch in front of the face, a narrower way on to the far eye.
+  const on = k => ({ x: best.x + best.dx * k, z: best.z + best.dz * k });
+  best.sight = [{ a: on(0), b: on(2.2), r: 1.1 }, { a: on(0), b: on(HEAD_TWO), r: .7 }];
+  headRests.set(scene, best);
+  return best;
 }
 export function setCatchRig(run, rig) { if (rig) catchRigs.set(run, rig); }
 export function spearCatchPoint(run) {
@@ -74,6 +119,12 @@ export function finishPose(run, hero, mix = 0, out = scratchPose) {
     out.z = guardian.z + Math.cos(angle) * gap;
   }
   out.yaw = yaw;
+  // When the dust has settled he turns to the calm head that lies beside him.
+  const rest = t >= END.dust ? headRest(run) : null;
+  if (rest) {
+    const toHead = Math.atan2(rest.x - out.x, rest.z - out.z), k = smoothstep(END.dust, END.keeper, t);
+    out.yaw = yaw + Math.atan2(Math.sin(toHead - yaw), Math.cos(toHead - yaw)) * k;
+  }
   out.brow = brow;
   out.clip = t < 120 ? 'Smash' : 'Idle';
   out.moment = t < 60 ? .06 + .23 * smoothstep(4, 60, t) : t < 120 ? .29 + .71 * smoothstep(60, 120, t) : 0;

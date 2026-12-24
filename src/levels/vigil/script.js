@@ -192,6 +192,8 @@ function guardianFight(run, events) {
   if (enemy.state === 'finish') {
     holdKeeper(run);
     colossus.collapse(run, enemy, events);
+    // Beside the calm head, after the dust: the Keeper's farewell.
+    if (enemy.stateTick === colossus.END.rest) say(run, events, 'rest');
     if (enemy.stateTick < spec.finish) return;
     enemy.hp = 0;
     run.story.life = 1;
@@ -199,7 +201,6 @@ function guardianFight(run, events) {
     Object.assign(run.hero, { x, z, px: x, pz: z, y: ground.height(x, z), py: ground.height(x, z), air: 0, vx: 0, vy: 0, vz: 0, safe: { x, z } });
     pose(enemy, 'dead', run.tuning.enemy.corpse);
     events.push({ type: 'felled', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-    say(run, events, 'rest');
     run.hero.still = run.hero.locked = run.tick;
     changeStep(run, 'king', events);
     wakeKing(run, events);

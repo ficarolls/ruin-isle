@@ -10,6 +10,8 @@ const clamp = THREE.MathUtils.clamp;
 // to gravel in `crumbleTime` s; a taller stone crumbles down to a remnant lower than `low` (but the arm's fall and the end).
 export const RUBBLE = { near: 3.5, crumble: 2.5, crumbleTime: .6, low: .5, sight: 1.1, nudge: .3 };
 
+// Round the calm face no stone rests within this many metres (and none on the way to the eyes that see it).
+const FACE_CLEAR = .9;
 const segmentGap = (p, a, b) => {
   const dx = b.x - a.x, dz = b.z - a.z, length = dx * dx + dz * dz;
   const k = length ? clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / length, 0, 1) : 0;
@@ -18,14 +20,14 @@ const segmentGap = (p, a, b) => {
 
 // The stair's central approach and the Keeper's capsule stay clear, even
 // when he moves into an old pile. Search only when a rest spot is blocked.
-// `sight` is the eye's line to the Keeper ({ a, b, r }): no stone rests on it.
+// `sight` is the eye's line to the Keeper ({ a, b, r }), or a list of such lines: no stone rests on them.
 export function rubbleRestSpot(dest, radius, keeper, landing, head, sight) {
   const margin = radius + .2, lane = 2.7 + radius;
   const start = insideSquare(dest, margin);
   const clear = p => (Math.abs(p.x - SQUARE.x) >= lane || p.z >= SQUARE.z - 5 + radius) &&
     [keeper, landing, head].every(obstacle => !obstacle ||
       Math.hypot(p.x - obstacle.x, p.z - obstacle.z) >= radius + (obstacle.r ?? 1)) &&
-    (!sight || segmentGap(p, sight.a, sight.b) >= radius + sight.r);
+    (!sight || [].concat(sight).every(line => !line || segmentGap(p, line.a, line.b) >= radius + line.r));
   if (clear(start)) return start;
   for (let d = .25; d <= 2 * SQUARE.r; d += .25) {
     for (let i = 0; i < 32; i++) {
@@ -87,7 +89,9 @@ function readChunks(source) {
 // One indexed mesh for all the fragments, with a compact visible index. Only
 // the vertices of moving fragments are transformed; resting stones cost no work.
 // `crumble(at, radius)` is called once when a stone turns to gravel (the view throws the gravel and dust).
-export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
+// `local(entry)`, when given, is the matrix from a chunk's bone space to the body's own space: each vertex keeps that
+// point in `aGold` (xyz), and w = 1 while the chunk is part of the body's end (its gold veins follow it as it falls).
+export function makeGuardianChunks(source, material, floor, { crumble, local } = {}) {
   const entries = readChunks(source), geometry = new THREE.BufferGeometry();
   const vertices = entries.reduce((n, entry) => n + entry.geometry.attributes.position.count, 0);
   const elements = entries.reduce((n, entry) => n + entry.geometry.index.count, 0);
@@ -107,6 +111,19 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1).setUsage(THREE.DynamicDrawUsage));
+  const gold = new Float32Array(vertices * 4);
+  geometry.setAttribute('aGold', new THREE.BufferAttribute(gold, 4));
+  if (local) for (const entry of entries) {
+    const matrix = local(entry);
+    if (!matrix) continue;
+    for (let i = 0; i < entry.points.length; i += 3) gold.set(vec().fromArray(entry.points, i).applyMatrix4(matrix).toArray(), (entry.offset + i / 3) * 4);
+  }
+  function golden(entry, on) {
+    if (!!entry.golden === on) return;
+    entry.golden = on;
+    for (let i = 0; i < entry.points.length / 3; i++) gold[(entry.offset + i) * 4 + 3] = on ? 1 : 0;
+    geometry.attributes.aGold.needsUpdate = true;
+  }
   geometry.setDrawRange(0, 0);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'Guardian real chunks'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false;
@@ -142,7 +159,9 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
     return best;
   }
 
-  function start(entry, record, matrix, seed, keeper, landing, eye) {
+  // `faceRest` ({ x, z, dx, dz, sx, sz, tilt }): where the end's face lies, on its cheek, looking along (dx, dz) and a
+  // little up, the crown toward (sx, sz).
+  function start(entry, record, matrix, seed, keeper, landing, eye, faceRest) {
     const from = entry.center.clone().applyMatrix4(matrix), rotation = new THREE.Quaternion(), scale = vec();
     matrix.decompose(vec(), rotation, scale);
     const angle = (entry.piece_index * 7 + entry.chunk * 13 + seed * .17) * 2.39996;
@@ -161,8 +180,14 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
     const face = entry.piece === 'head' && entry.group === 'end';
     const axis = vec(Math.cos(angle), .4, Math.sin(angle)).normalize();
     let endRotation = new THREE.Quaternion().setFromAxisAngle(axis, 1.5 + entry.chunk * .7).multiply(rotation);
-    if (face) {
-      // The sculpted face ends looking up, irrespective of the bow at the blow.
+    if (face && faceRest) {
+      // The calm face ends on its cheek, turned to where the eye will stand, irrespective of the bow at the blow.
+      entry.restBone.decompose(vec(), endRotation, vec());
+      const front = vec(faceRest.dx, Math.tan(faceRest.tilt ?? 0), faceRest.dz).normalize(), top = vec(faceRest.sx, 0, faceRest.sz).normalize();
+      const basis = new THREE.Matrix4().makeBasis(top.clone().cross(front), top, front);
+      endRotation.premultiply(new THREE.Quaternion().setFromRotationMatrix(basis));
+    } else if (face) {
+      // Without a place for it the sculpted face ends looking up, irrespective of the bow at the blow.
       entry.restBone.decompose(vec(), endRotation, vec());
       endRotation.premultiply(new THREE.Quaternion().setFromAxisAngle(right, -Math.PI / 2));
       endRotation.premultiply(new THREE.Quaternion().setFromAxisAngle(up, record.yaw ?? 0));
@@ -173,12 +198,13 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
     // At the break the Keeper keeps a wide ring; the end's mound keeps clear of where he lands.
     const near = { x: keeper.x, z: keeper.z, r: big ? RUBBLE.crumble + .2 : RUBBLE.near };
     const sight = eye && !big ? { a: { x: eye.x, z: eye.z }, b: near, r: RUBBLE.sight } : null;
-    const to = rubbleRestSpot(dest, radius, near, landing, null, sight);
+    const clearFace = !face && faceRest?.sight ? { x: faceRest.sight[0].a.x, z: faceRest.sight[0].a.z, r: FACE_CLEAR } : null;
+    const to = face && faceRest ? faceRest : rubbleRestSpot(dest, radius, near, landing, clearFace, [sight, ...faceRest?.sight ?? []]);
     const rest = vec(to.x, floor - low + .015, to.z);
     const lift = 2.1 + clamp(outward.y, -.45, .65);
     const airTime = Math.max(.2, (lift + Math.sqrt(lift ** 2 + 36 * Math.max(0, from.y - rest.y))) / 18);
     return { from, rest, spot: rest.clone(), radius, height, low, big, face, scale, rotation, endRotation, axis, landing: airTime, duration: airTime + .55,
-      spin: 1 + entry.chunk % 3, crumbleAt: undefined, keep: 1 };
+      spin: face ? .45 : 1 + entry.chunk % 3, crumbleAt: undefined, keep: 1 };
   }
 
   const shrunk = vec();
@@ -210,7 +236,8 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
 
   return {
     mesh, entries,
-    update(records, endRecords, bones, poseAt, tick, seed, keeper, landing, eye) {
+    // `swapFace`: the view lays its own sculpted face where this one comes to rest, so this one goes once at rest.
+    update(records, endRecords, bones, poseAt, tick, seed, keeper, landing, eye, faceRest, swapFace = false) {
       const faceEntry = entries.find(entry => entry.piece === 'head' && entry.group === 'end');
       const clearOf = landing && { x: landing.x, z: landing.z, r: RUBBLE.crumble + .2 };
       dirty = false;
@@ -224,13 +251,14 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
         // A body without this plate (older cut) has no bone for it: skip its chunks.
         const bone = bones.get(id)?.bone;
         if (!bone) continue;
+        golden(entry, attachedFace || !!record.final);
         if (attachedFace) {
           visible.push(entry);
           write(entry, bone.matrixWorld);
           continue;
         }
         if (!entry.flight) {
-          entry.flight = start(entry, record, poseAt(id, record, bone), seed, keeper, clearOf, eye);
+          entry.flight = start(entry, record, poseAt(id, record, bone), seed, keeper, clearOf, eye, face ? faceRest : faceRest && { sight: faceRest.sight });
           entry.moving = true;
         }
         const flight = entry.flight, age = Math.max(0, (tick - record.tick) / 60);
@@ -241,13 +269,19 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
           if (flight.keep < 1) crumble?.(flight.rest, flight.radius);
         }
         if (entry.gone) continue;
+        if (face && swapFace && age >= flight.duration) {
+          if (entry.moving) fly(entry, age);
+          continue;
+        }
         const { rest, spot } = flight, radius = flight.radius * flight.keep;
         const faceFlight = faceEntry?.flight;
-        const head = !face && faceFlight ? { x: faceFlight.rest.x, z: faceFlight.rest.z, r: faceFlight.radius + .25 } : null;
+        const head = !face && faceFlight ? { x: faceFlight.rest.x, z: faceFlight.rest.z, r: faceRest ? Math.max(FACE_CLEAR, faceFlight.radius + .25) : faceFlight.radius + .25 }
+          : !face && faceRest ? { x: faceRest.x, z: faceRest.z, r: FACE_CLEAR } : null;
         // A Keeper walking into resting rubble pushes it aside: it slides to the nearest clear spot.
         // Stone that goes wholly to gravel crumbles where it fell.
         if (flight.keep === 0) { spot.x = rest.x; spot.z = rest.z; }
-        const to = flight.keep === 0 ? spot : rubbleRestSpot(spot, radius, keeper, clearOf, head);
+        // Nor in front of the calm face, on the way to where the eye stands to see it.
+        const to = flight.keep === 0 || face ? spot : rubbleRestSpot(spot, radius, keeper, clearOf, head, faceRest?.sight);
         spot.x = to.x; spot.z = to.z;
         const gap = Math.hypot(spot.x - rest.x, spot.z - rest.z), shifted = gap > 1e-6;
         if (shifted) {
@@ -269,7 +303,7 @@ export function makeGuardianChunks(source, material, floor, { crumble } = {}) {
       mesh.visible = visible.length > 0;
     },
     reset() {
-      for (const entry of entries) { entry.flight = null; entry.written = entry.moving = entry.gone = false; }
+      for (const entry of entries) { entry.flight = null; entry.written = entry.moving = entry.gone = false; golden(entry, false); }
       visibleKey = ''; mesh.visible = false; geometry.setDrawRange(0, 0);
     }
   };

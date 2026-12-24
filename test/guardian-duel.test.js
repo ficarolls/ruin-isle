@@ -246,6 +246,9 @@ test('the end keeps its beats: strike and slow time, stillness, gold, the look d
   assert.deepEqual(at.goldCracks, [END.gold]);
   assert.deepEqual(at.lookDown, [END.look]);
   assert.deepEqual(at.dustWave, [END.dust]);
+  // The Keeper's farewell is said in the finish, beside the head, once; the scene holds while it is heard (1.7 s).
+  assert.deepEqual(at.say, [END.rest]);
+  assert.ok((END.total - END.rest) / 60 >= 1.9);
   assert.equal(at.pieceFall[0], END.fall);
   assert.equal(at.pieceFall.at(-1), END.fallUntil);
   assert.ok(at.felled[0] >= END.total);
@@ -257,11 +260,12 @@ test('the end keeps its beats: strike and slow time, stillness, gold, the look d
   assert.ok(order.indexOf(0) < order.indexOf(21) && order.indexOf(1) < order.indexOf(19));
   for (const p of story.collapse.detached) assert.ok(p.fx * e.fx + p.fz * e.fz < 0, `piece ${p.id} falls back`);
   // Beats in order and the play from strike to dust within 4-5 s, the head shot after it.
-  const beats = [END.strike, END.slowUntil, END.gold, END.look, END.out, END.fall, END.fallUntil, END.dust, END.head, END.total];
+  const beats = [END.strike, END.slowUntil, END.gold, END.look, END.out, END.fall, END.fallUntil, END.dust, END.head, END.keeper, END.rest, END.total];
   assert.ok(beats.every((t, i) => !i || t > beats[i - 1]));
   assert.equal(END.gold - END.slowUntil, 36, 'stillness .6 s');
   assert.equal(END.look - END.gold, 72, 'gold cracks 1.2 s');
   assert.equal(END.fallUntil - END.fall, 90, 'the fall 1.5 s');
+  assert.equal(END.keeper - END.head, 120, 'the calm head held 2 s');
 });
 
 test('the stamp is three continuous annuli with a jump clearance', () => {
