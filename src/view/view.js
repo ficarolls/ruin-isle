@@ -9,6 +9,7 @@ import { makeHero } from './hero.js';
 import { makeFoes } from './foes.js';
 import { makeEffects } from './effects.js';
 import { makePost } from './post.js';
+import { makeShadowTwins } from './shadows.js';
 import { createPace } from './pace.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
 
@@ -108,6 +109,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   sun.shadow.radius = 1.6;
   Object.assign(sun.shadow.camera, { near: 1, far: 150 });
   scene.add(sun, sun.target, effects.group);
+  // Big casters throw their shadow with a lighter twin (shadows.js); new bodies are looked for twice a second.
+  const twins = makeShadowTwins(sun, null);
+  let twinScan = 0;
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
   let stage, hero, bodies = {}, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
   const kick = kicker(rig);
@@ -547,6 +551,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   function present(run, mix, dt, real, calm, live = false) {
     const camera = rig.camera, scale = pace.scale;
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
+    if ((twinScan -= real || dt || 0) <= 0) { twinScan = .5; twins.scan([scene]); }
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
@@ -609,6 +614,11 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return next;
     },
     /** Lab only: every draw of one picture of the place, with what it drew and where. */
+    /** Lab only: the lighter shadow bodies, `[{ name, body, shadow }]`; `twins(false)` gives each body its own back. */
+    twins(on) {
+      if (on !== undefined) twins.use(on, [scene]);
+      return twins.list([scene]);
+    },
     draws() {
       const list = [], direct = renderer.renderBufferDirect;
       renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
