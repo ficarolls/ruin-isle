@@ -202,6 +202,9 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       const ready = dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable;
       hidden(ui.power, !ready);
       inert(ui.power, !ready);
+      // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.
+      for (const name of ['taken', 'empty', 'prompt']) ui.power.classList.remove(name);
+      if (ui.power.style.getPropertyValue('--dawn-left')) ui.power.style.removeProperty('--dawn-left');
       return;
     }
     const touch = document.body.dataset.device === 'touch', keeper = Boolean(run) && arsenalOn(run), owned = keeper && has(run, 'dawn');

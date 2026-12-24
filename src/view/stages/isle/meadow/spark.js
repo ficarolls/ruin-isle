@@ -3,7 +3,7 @@
 // flight and the lantern's flare, and goes back in .5 s. It takes the best free side round him; with none (against
 // the cliff, in the water) it stays where it is and only the light plays. Reduced motion: no travel, a cut.
 import * as THREE from 'three';
-import { SHORE } from '../../../../levels/isle/meadow/script.js';
+import { SHORE } from '../../../../levels/isle/meadow/shore.js';
 import { height } from './full/land.js';
 import { HOURS } from '../mood.js';
 
@@ -72,9 +72,9 @@ function clear(x, y, z, ax, ay, az) {
 }
 
 /** The best free eye round the hero for the film, or null: chosen once when the film begins and kept to its end. */
-function pick(h, tall) {
+function pick(h, tall, story) {
   // From the belt up, his head near the upper third, Flick in the air on his right: a little to that side.
-  const y = h.y ?? 0, ay = y + 1.3, back = tall ? 2.75 : 2.15, f = facing ?? filmFacing(h), out = tall ? .3 : .18;
+  const y = h.y ?? 0, ay = y + 1.3, back = tall ? 2.75 : 2.15, f = filmFacing(h, story), out = tall ? .3 : .18;
   // From his front (as the film turns him), then further round, the nearest free side first.
   for (const side of SIDES) {
     const a = side * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
@@ -105,7 +105,7 @@ export function sparkToRig(run, rig, calm) {
   if (chosenFor !== run.story || Math.hypot(h.x - from.x, h.z - from.z) > 1) {
     chosenFor = run.story;
     from.x = h.x; from.z = h.z;
-    chosen = pick(h, rig.camera.aspect < 1);
+    chosen = pick(h, rig.camera.aspect < 1, run.story);
     const c = rig.camera.position;
     Object.assign(from, around(c.x, c.y, c.z, h.x, cy, h.z), { lens: rig.camera.fov });
     rig.camera.getWorldDirection(fwd);
@@ -115,7 +115,7 @@ export function sparkToRig(run, rig, calm) {
   const long = (SHORE.leap + SHORE.hold) / 60, lens = rig.camera.aspect < 1 ? 50 : 36;
   const k = calm ? 1 : ease(Math.min(1, t / IN, Math.max(0, (long - t) / OUT)));
   // The dive: the eye sinks with the spark to his hip and stays on the lantern until he sits in it and speaks.
-  const f = facing ?? filmFacing(h), y = h.y ?? 0, rx = -f.z, rz = f.x;
+  const f = filmFacing(h, run.story), y = h.y ?? 0, rx = -f.z, rz = f.x;
   const hip = { x: h.x + f.x * 1.3 + rx * .45, y: y + .85, z: h.z + f.z * 1.3 + rz * .45 };
   const dive = !clear(hip.x, hip.y, hip.z, h.x + rx * .3, y + .68, h.z + rz * .3) ? 0
     : calm ? (t >= SHORE.arc / 60 ? 1 : 0) : ease(Math.min(1, Math.max(0, (t - SHORE.arc / 60) / ((SHORE.leap - SHORE.arc) / 60))));

@@ -255,7 +255,7 @@ function help() {
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
 const GUARDIAN_NAMES = { watcher: 'The Stone Watcher' };
-let heldShown = false, rowOnShore = false;
+let heldShown = false, rowOnShore = false, rowArrives = false;
 // The four fires (src/app/fires.js): the Keeper's in the vigil, Tavi's on the isle; the row is spear, flame, hammer, Dawn.
 const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')];
 const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
@@ -296,8 +296,9 @@ function hud(real) {
   // Keeper, so the touch buttons never stand dead while a keyboard could still act.
   const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
   // A taking's film: bars as in a scene, nothing over the picture, until it cuts back to play.
+  // Only the vigil's: on the isle the place's own films ('scene' events, placeFilm) set the class.
   const film = filming();
-  if (document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
+  if (run.level === 'vigil' && document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
   if (held !== heldShown) {
     heldShown = held;
     document.body.classList.toggle('held', held);
@@ -341,12 +342,17 @@ function hud(real) {
   if (ui.fires.classList.contains('isle') !== isleRow) ui.fires.classList.toggle('isle', isleRow);
   if (ui.fires.hidden === row) {
     ui.fires.hidden = !row;
-    if (row && rowOnShore) {
-      ui.fires.classList.remove('arrive'); void ui.fires.offsetWidth; ui.fires.classList.add('arrive');
-      FIRES.forEach((_, i) => setTimeout(() => sound.event({ type: 'socket' }, ear), 300 + i * 220));
-    }
+    if (row && rowOnShore) rowArrives = true;
   }
   rowOnShore = onShore;
+  // The sockets' entrance waits for the end of the film it came in (the HUD is hidden over a film), then plays once.
+  if (rowArrives && !placeFilm) {
+    rowArrives = false;
+    ui.fires.classList.remove('arrive'); void ui.fires.offsetWidth; ui.fires.classList.add('arrive');
+    FIRES.forEach((_, i) => setTimeout(() => sound.event({ type: 'socket' }, ear), 300 + i * 220));
+    // Gone once it has played, so a fire lit later plays its own lighting.
+    setTimeout(() => ui.fires.classList.remove('arrive'), 1400);
+  }
   // "Skip intro" shows in the prologue's scenes (the opening, the sacrifice, the water) and for the first 5 s of play;
   // then it goes, and the pause menu keeps its entry (a hold of its key still skips).
   const quiet = flow.state === 'prologue' && !scene && !heldShown && run.stepName !== 'fall' && playMs - playSince > 5000;

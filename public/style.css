@@ -148,6 +148,8 @@ body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; b
 /* Upright, the hint goes up above the line being said: it is needed most while it is said (the lesson of memory 1). */
 @media (orientation: portrait) {
   [data-device="touch"]:has(#caption.on):not(:has(#boss:not([hidden]))):not([data-state="prologue"]) #hint { top: calc(var(--top) + 58px); }
+  /* On the isle the four fires stand under the hearts: the hint goes below them. */
+  [data-device="touch"]:has(#caption.on):has(#fires.isle:not([hidden])):not(:has(#boss:not([hidden]))):not([data-state="prologue"]) #hint { top: calc(var(--top) + var(--hearts-h, 30px) + 56px); }
   /* With a boss bar or the prologue's skip there, it gives way as before. */
   [data-device="touch"]:has(#caption.on):has(#boss:not([hidden])) #hint, [data-device="touch"][data-state="prologue"]:has(#caption.on) #hint { visibility: hidden; }
 }
@@ -564,6 +566,8 @@ body.isle[data-state="playing"] #game:has(#fall-card.in)::after { opacity: .38; 
 #fires.isle .fire, [data-device="touch"] #fires.isle .fire { --warm: #ffd98f; width: 32px; height: 32px; }
 #fires.isle .fire[data-fire="dawn"], [data-device="touch"] #fires.isle .fire[data-fire="dawn"] { width: 36px; height: 36px; }
 #fires.isle .fire kbd, #fires.isle .life { display: none !important; }
+/* On the isle the Dawn stands in the row on touch too: its thumb shows only when it can be used. */
+[data-device="touch"] #fires.isle .fire[data-fire="dawn"] { display: grid; }
 #fires.isle .fire[data-state="dark"]::after { inset: 6px; }
 #fires.isle .fire[data-ready] { box-shadow: 0 0 0 1.5px #ffd98f inset, 0 0 12px #ffd98f99; }
 #fires.isle.quiet .fire::before { opacity: .62; animation-duration: 2600ms; }

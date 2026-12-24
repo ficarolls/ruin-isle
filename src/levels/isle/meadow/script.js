@@ -9,6 +9,7 @@ import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
 import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SPOTS, SWEEP, land } from './land.js';
 import { rampAt } from './crag.js';
+import { SHORE } from './shore.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
 
@@ -255,11 +256,8 @@ function keepOnWay(run) {
 // it, hangs before his face as if it looked at him, and arcs into the empty lantern: Flick. Then, his first words done,
 // Tavi looks to the temple. The meeting is a short film of the place (`scene` 'spark', 3.9 s, beats in SHORE): he is
 // found and speaks on the flare (`leap`), and the film ends `hold` later. Held power skips it (`skip` ticks), a hold begun before `arm` does not.
-// The film's beats in ticks (the picture reads them): the glow swells to `depart`, the spark rises and opens into Flick
-// at `open`, he looks at Tavi and Tavi at him, at `see` he sees the empty lantern, at `shrink` he folds back into the
-// spark, at `arc` it dives, at `leap` the lantern flares and he speaks; the film ends `hold` later.
-export const SHORE = { tremble: 3.5 * 60, walk: 3, depart: 55, open: 68, see: 140, shrink: 155, arc: 167, leap: 190, hold: 72,
-  temple: 9 * 60, rest: 16 * 60, skip: 60, arm: 18 };
+// The beats of scene 1 live in shore.js (the picture reads them too).
+export { SHORE };
 function shoreScene(run, events) {
   const story = run.story, hero = run.hero;
   // Scene 1 belongs to the player: while a cinematic leads him (or the menu stands over him, where no step comes) neither

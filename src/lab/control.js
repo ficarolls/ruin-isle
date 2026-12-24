@@ -1,5 +1,5 @@
 import { describe, keeperOf } from './look.js';
-import { SHORE } from '../levels/isle/meadow/script.js';
+import { SHORE } from '../levels/isle/meadow/shore.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
 import { ARTS, arm, arsenalOn, has, heartsOf, taviOn } from '../arsenal.js';

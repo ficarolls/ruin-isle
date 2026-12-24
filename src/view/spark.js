@@ -4,7 +4,7 @@
 // It is drawn over his body: the lantern hangs at his hip under his hand, and the light going into it must be seen.
 // The path is a function of the film's time, so a slow device or a skip never changes what is seen.
 import * as THREE from 'three';
-import { SHORE } from '../levels/isle/meadow/script.js';
+import { SHORE } from '../levels/isle/meadow/shore.js';
 
 /** The film's beats in seconds, from the rules (levels/isle/meadow/script.js SHORE). */
 export const SPARK = Object.fromEntries(['depart', 'open', 'see', 'shrink', 'arc'].map(k => [k, SHORE[k] / 60]));
@@ -105,7 +105,8 @@ void main() {
       // At the break it swells from a glint to a bright drop before it leaves; out of the air it grows as he opens.
       uniforms.uSize.value = t < SPARK.depart ? .35 + 1.15 * ease(clamp01(t / SPARK.depart)) : (1 - open) * 1.1 + open * 2.2;
       for (let i = 0; i < points.length; i++) {
-        const back = sparkAt(Math.max(SPARK.depart, t - i * STEP), from, hang, to, points[i], calm ? 0 : 1) ?? points[i].copy(head);
+        // The head where it is (trembling at the break before it leaves); the trail behind it, never before it left.
+        const back = (i === 0 ? points[i].copy(head) : sparkAt(Math.max(SPARK.depart, t - i * STEP), from, hang, to, points[i], calm ? 0 : 1)) ?? points[i].copy(head);
         parent.worldToLocal(back);
       }
     },
