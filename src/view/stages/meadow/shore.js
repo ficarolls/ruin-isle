@@ -32,7 +32,11 @@ export function makeLook() {
 function plainLook(look) { look.pose = null; look.cape = true; look.mantle = look.sword = ''; }
 
 /** `file`: public/cloak.glb, the Keeper's own cloak (tools/cloak.py) in its collar frame: +Y up, its back toward +Z. */
-export function makeShore({ toon }, file, look = makeLook()) {
+/**
+ * The one shore scene, called by the old meadow's stage and the isle's meadow alike: what differs comes in.
+ * `mood`: the light the scene holds (the old meadow's dawn, or the isle's first hour).
+ */
+export function makeShore({ toon }, file, look = makeLook(), { mood = dawn } = {}) {
   const group = new THREE.Group();
   const source = [];
   file.scene.updateMatrixWorld(true);
@@ -117,7 +121,7 @@ export function makeShore({ toon }, file, look = makeLook()) {
   const temple = PLACES.temple;
 
   return {
-    group, long: SHORE_LONG, beats: B, mood: dawn, look,
+    group, long: SHORE_LONG, beats: B, mood, look,
     reset() { cloak.visible = false; posedAt = -1; },
     /** The player takes Tavi: his own cape, mantle and sword, a living temple; the scene's cloak goes. */
     release() {
