@@ -135,7 +135,7 @@ export function surface(x, z) {
   // The crag draws its stacks and ramps itself (stages/isle/meadow/full/crag.js): the land under them is the sea's floor.
   // Its low floors (the grotto, the pool's rim, the ledge's end) are the land's own mesh, at their height.
   if (nearCrag(x, z)) {
-    const c = crag(x, z);
+    const c = crag(x, z, false);
     if (c !== null && c < CRAG_FLOOR && c > y) y = c;
     // Round the rock's foot the old meadow's low shore is water now: deep, so the sea shows no shelf of foam there.
     else if (c === null && y < 1) y = Math.min(y, -2.4);

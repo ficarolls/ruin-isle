@@ -388,8 +388,9 @@ test('the rock\'s narrow ways are 2.7 m across, and walking along one keeps a ha
       assert.notEqual(land(x, z), null, `ramp ${i} has a hole at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
   }
-  // Halfway round the low stack's ramp, a step from its outer edge, walking up along it.
-  const r = RAMPS[0], [ax, az, ay] = r.points[6], [bx, bz, by] = r.points[7];
+  // On the ledge across the lip's face, where it falls away to the sea, a step from its outer edge, walking up along it
+  // (most of the way runs in a cut with a rim of rock outside it; here it does not).
+  const r = RAMPS[4], [ax, az, ay] = r.points[1], [bx, bz, by] = r.points[2];
   const mx = (ax + bx) / 2, mz = (az + bz) / 2, w = rampAt(mx, mz);
   const sea = (sx, sz) => land(sx, sz) === null;
   const out = sea(mx + w.nx * 2, mz + w.nz * 2) ? 1 : -1;

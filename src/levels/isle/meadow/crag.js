@@ -8,6 +8,7 @@
 // Plane x/z, y up; north is -z. Heights are the rules; the pictures draw the same (stages/isle/meadow/full/crag.js).
 
 import { clamp, mix, noise } from '../../../geometry.js';
+import { ROCK_MAP } from './rockmap.js';
 
 const FLOOR = 1.6;
 
@@ -28,7 +29,26 @@ export const STACKS = [
 ];
 export const HIGH = STACKS[3];
 /** The bounds of the crag and its paths, for the pictures and the land. */
-export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: -82, x1: -22, z0: -44, z1: 3 };
+export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: ROCK_MAP.x0, x1: -14, z0: ROCK_MAP.z0, z1: ROCK_MAP.z0 + ROCK_MAP.nz - 1 };
+
+// The rock off the way (rockmap.js): its top every metre, read between the four nearest points. Where any of the four
+// has no rock, the nearest one decides, so a cliff's edge stays a sharp edge and not a ramp into the sea.
+const ROCK = (() => {
+  const raw = typeof atob === 'function' ? Uint8Array.from(atob(ROCK_MAP.data), c => c.charCodeAt(0)) : Buffer.from(ROCK_MAP.data, 'base64');
+  return new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
+})();
+/** The rock's top at (x, z) by the map, or null. */
+export function rockTop(x, z) {
+  const { x0, z0, nx, nz, step } = ROCK_MAP, fx = (x - x0) / step, fz = (z - z0) / step;
+  if (fx < 0 || fz < 0 || fx > nx - 1 || fz > nz - 1) return null;
+  const i = Math.min(nx - 2, Math.floor(fx)), j = Math.min(nz - 2, Math.floor(fz)), u = fx - i, v = fz - j;
+  const a = ROCK[j * nx + i], b = ROCK[j * nx + i + 1], c = ROCK[(j + 1) * nx + i], d = ROCK[(j + 1) * nx + i + 1];
+  if (a === -32768 || b === -32768 || c === -32768 || d === -32768) {
+    const near = ROCK[(j + (v > .5 ? 1 : 0)) * nx + i + (u > .5 ? 1 : 0)];
+    return near === -32768 ? null : near / 10;
+  }
+  return (a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v) / 10;
+}
 
 /** Whether (x, z) is inside a polygon of corners. */
 function inside(corners, x, z) {
@@ -105,8 +125,11 @@ export function rampAt(x, z) {
 /** Whether a point is near the crag at all: the land asks only there. */
 export const nearCrag = (x, z) => x > CRAG.x0 && x < CRAG.x1 && z > CRAG.z0 && z < CRAG.z1;
 
-/** The crag's land at (x, z): a ramp where it runs, a stack's top inside its outline, else null (the sea). */
-export function crag(x, z) {
+/**
+ * The crag's land at (x, z): a ramp where it runs, a stack's top inside its outline, the cleft's grotto, the pool; off
+ * those the rock's own top (rockmap.js) unless `rock` is false; else null (the sea).
+ */
+export function crag(x, z, rock = true) {
   if (!nearCrag(x, z)) return null;
   let best = null;
   // The cleft under the lip's root: the grotto's floor is in it.
@@ -122,7 +145,7 @@ export function crag(x, z) {
   if (best !== null) return best;
   // The pool under the fall is shallow: one wades in it.
   if (Math.hypot(x - POOL.x, z - POOL.z) < POOL.r) return POOL.y;
-  return null;
+  return rock ? rockTop(x, z) : null;
 }
 
 /** The goat's way: every ramp end to end, as x, z, height points. */
