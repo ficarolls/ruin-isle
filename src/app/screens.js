@@ -32,7 +32,7 @@ const SIGNS = {
 };
 const MARKS = { tap: 'tap', hold: 'hold', long: 'long hold' };
 /** One row's press as signs: a strike cap once before each run of taps and holds, a dot for a tap, a bar for a hold. */
-function pressSigns(press, device) {
+export function pressSigns(press, device) {
   const signs = SIGNS[device] ?? SIGNS.keys;
   let out = '', striking = false;
   for (const sign of press) {

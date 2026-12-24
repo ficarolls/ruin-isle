@@ -457,16 +457,48 @@ body.fight-in #hud > :not(#pause) { animation: hud-in 700ms cubic-bezier(.2, .8,
 /* In play, past its first seconds, "Skip intro" steps aside: the pause menu keeps it. */
 body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 600ms, visibility 0s 600ms; }
 
-/* The weapon switcher (keeper-weapons): the weapon in hand large and lit, the two others small with their key. */
-#weapons { position: absolute; left: 50%; bottom: var(--bottom); transform: translateX(-50%); display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
-#weapons .weapon { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: #e9e3f5;
-  background: #2b2638b0; opacity: .7; transition: width 150ms, height 150ms, opacity 150ms, box-shadow 150ms; pointer-events: auto; }
-#weapons .weapon svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
-#weapons .weapon[data-state="held"] { width: 66px; height: 66px; opacity: 1; color: #fff3d6;
-  background: radial-gradient(circle at 50% 60%, #ffb35a99, #2b2638d0 72%); box-shadow: 0 0 18px #ffb35a88; }
-#weapons .weapon[data-state="gone"] { opacity: .18; }
-#weapons .weapon kbd { display: none; position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); padding: 0 6px; border-radius: 4px;
-  font: 700 12px/16px var(--sans, sans-serif); color: #fff1cf; background: #2b2638d9; }
+/* The weapon switcher (keeper-weapons): in the corner right below, away from the hints, captions and boss bar of the
+   middle. The weapon in hand large and lit, the two others small with their key; on a switch a card beside it with the
+   weapon's name and its three signs, the one just played lit. On touch it stands above the thumbs. */
+#weapons { position: absolute; right: var(--right); bottom: var(--bottom); display: flex; gap: 12px; align-items: flex-end; pointer-events: none; transition: bottom 300ms; }
+body:not([data-device="touch"]):not(.skip-quiet):has(#skip:not([hidden])) #weapons { bottom: calc(var(--bottom) + 62px); }
+#weapons .weapon { position: relative; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 2px solid #fff4dc40; border-radius: 50%; color: #e9e3f5;
+  background: #241f30c4; opacity: .82; transition: width 150ms, height 150ms, opacity 150ms, box-shadow 150ms; pointer-events: auto; }
+#weapons .weapon svg { width: 66%; height: 66%; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#weapons .weapon[data-state="held"] { width: 68px; height: 68px; opacity: 1; color: #fff3d6; border-color: #ffd98fcc;
+  background: radial-gradient(circle at 50% 58%, #ffb35aa8, #2b2638e0 74%); box-shadow: 0 0 20px #ffb35a80, inset 0 0 10px #ffd98f40; }
+#weapons .weapon[data-state="held"] svg { filter: drop-shadow(0 0 4px #ffd98fb0); }
+#weapons .weapon[data-state="gone"] { opacity: .2; }
+#weapons .weapon kbd { display: none; position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); min-width: 20px; margin: 0; padding: 0 5px; border-radius: 4px;
+  font: 700 14px/19px var(--sans, sans-serif); text-align: center; color: #fff1cf; background: #1d1828f0; border: 1px solid #fff4dc59; }
 [data-device="keys"] #weapons .weapon kbd[data-for="keys"] { display: block; }
-#weapons .name { position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 700 18px/1 var(--serif, serif); color: #fff3d6; text-shadow: 0 2px 8px #000a; }
-[data-device="touch"] #weapons { left: auto; right: 14px; transform: none; bottom: calc(var(--bottom) + 190px); flex-direction: column; align-items: flex-end; }
+#weapons .loadout { position: absolute; right: calc(100% + 16px); bottom: 0; display: grid; gap: 7px; width: max-content; padding: 11px 16px 13px 14px; border-radius: 8px;
+  color: #fff4dc; background: linear-gradient(270deg, #1d162ae6, #1d162ab8); box-shadow: 0 4px 18px #0006; animation: card-in 220ms ease-out; }
+#weapons .loadout[hidden] { display: none; }
+#weapons .loadout .name { font: 700 26px/1 Almendra, serif; letter-spacing: .04em; color: #ffd98f; text-shadow: 0 1px 6px #000a; }
+#weapons .lines { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+#weapons .lines li { display: grid; grid-template-columns: 5.8em auto; align-items: center; gap: 10px; padding: 2px 8px 2px 4px; border-radius: 5px; font-size: 15px; transition: background 160ms, color 160ms; }
+#weapons .lines li.lit { color: #1d162a; background: #ffd98f; box-shadow: 0 0 14px #ffb35a; }
+#weapons .press { display: flex; align-items: center; gap: 5px; }
+#weapons .press kbd { margin: 0; }
+#weapons .press b { flex: none; height: 8px; border-radius: 4px; background: #ffb35a; box-shadow: 0 0 6px #f2b35b80; }
+#weapons .press .tap { width: 8px; } #weapons .press .hold { width: 24px; } #weapons .press .long { width: 40px; }
+#weapons .lines li.lit .press b { background: #1d162a; box-shadow: none; }
+#weapons .press .sign { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #2b263873; border: 2px solid #fff4dc9c; }
+#weapons .press .sign svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#weapons .flash { position: fixed; left: 50%; top: 38%; translate: -50% 0; font: 700 34px/1 Almendra, serif; letter-spacing: .06em; color: #ffd98f;
+  text-shadow: 0 0 14px #ffb35a, 0 2px 8px #000c; opacity: 0; pointer-events: none; white-space: nowrap; }
+[data-device="touch"] #weapons:has(.lines:not([hidden])) .flash { display: none; }
+#weapons .flash.on { animation: weapon-flash 600ms ease-out both; }
+@keyframes weapon-flash { 0% { opacity: 0; scale: .8; } 18% { opacity: 1; scale: 1.06; } 65% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1; } }
+@media (prefers-reduced-motion: reduce) { #weapons .flash.on { animation: weapon-flash-still 600ms linear both; } }
+@keyframes weapon-flash-still { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes card-in { from { opacity: 0; translate: 10px 0; } }
+[data-device="touch"] #weapons { right: calc(var(--right) + 2px); bottom: calc(var(--bottom) + 190px); flex-direction: column; align-items: flex-end; }
+/* On a tall phone the card stands above the column, clear of the thumbs and the captions below; on a wide one, left
+   of the row and down beside the thumbs, clear of the hint at the top. */
+[data-device="touch"] #weapons .loadout { right: 0; bottom: calc(100% + 14px); }
+@media (max-height: 500px) { [data-device="touch"] #weapons { flex-direction: row; bottom: calc(var(--bottom) + 178px); }
+  [data-device="touch"] #weapons .loadout { right: calc(100% + 16px); bottom: -150px; } }
+/* Where the player picks the weapon, the three weapon fires say nothing new outside the King's duel; the Dawn stays. */
+body.arms-in-hand #fires .fire:is([data-fire="spear"], [data-fire="flame"], [data-fire="hammer"]) { display: none; }

@@ -747,6 +747,37 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       node.updateMatrixWorld(true);
     }
   }
+  // keeper-weapons: between blows the spear and the hammer are carried where the high eye behind sees them, not hidden
+  // along the leg as the sword's rest pose would hold them: the spear upright and slanted out past the right shoulder,
+  // the hammer's shaft leant back over it with the head clear of the hair. A blow takes the clip's own hold back at once.
+  const CARRY = { spear: { up: 1, back: .1, out: .32 }, hammer: { up: .55, back: .3, out: .42 } };
+  const carried = { spear: 0, hammer: 0 }, carryRest = {}, carryTo = new THREE.Vector3(), carryAxis = new THREE.Vector3();
+  const carryQ = new THREE.Quaternion(), parentQ = new THREE.Quaternion(), carryWorld = new THREE.Quaternion();
+  function carry(h, real, scene) {
+    for (const name of ['spear', 'hammer']) {
+      const a = arms[name];
+      if (!a) continue;
+      const want = shown === name && !scene && h.state !== 'strike' && h.state !== 'down' && !braced ? 1 : 0;
+      carried[name] = want ? Math.min(1, carried[name] + real * 7) : Math.max(0, carried[name] - real * 24);
+      const w = carried[name] * carried[name] * (3 - 2 * carried[name]);
+      if (!(w > 0) || !a.node.visible) continue;
+      const shape = CARRY[name], node = a.node;
+      bones.mixamorigRightArm.getWorldPosition(carryTo);
+      node.getWorldPosition(v1);
+      carryAxis.set(-shape.out, shape.up, -shape.back).applyQuaternion(group.quaternion);
+      carryTo.add(carryAxis).sub(v1).normalize();
+      node.getWorldQuaternion(carryWorld);
+      carryAxis.copy(a.axis).applyQuaternion(carryWorld).normalize();
+      carryQ.setFromUnitVectors(carryAxis, carryTo);
+      node.parent.getWorldQuaternion(parentQ);
+      // a turn in the world on the node: local = parent⁻¹ · turn · parent · local
+      carryRest[name] ??= new THREE.Quaternion();
+      carryRest[name].copy(node.quaternion);
+      node.quaternion.premultiply(carryQ.premultiply(parentQ.clone().invert()).multiply(parentQ));
+      if (w < 1) node.quaternion.slerpQuaternions(carryRest[name], node.quaternion.clone(), w);
+      node.updateMatrixWorld(true);
+    }
+  }
   // Both hands brace the spear across the Keeper's head in the guardian's catch.
   const spear = arms.spear, spearRest = spear && [spear.node.position.clone(), spear.node.quaternion.clone()];
   const braceBones = ['LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg']
@@ -1123,6 +1154,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       if (keeper && arms.hammer) {
         arms.hammer.mesh.scale.setScalar(scene?.weaponScale ?? 1);
         sink(h, mix);
+      }
+      if (keeper) {
+        if (spear && !braced) spear.node.quaternion.copy(spearRest[1]);
+        carry(h, real, scene);
       }
       const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
       const length = keeper ? arms.sword.length / 1.2 : 1;

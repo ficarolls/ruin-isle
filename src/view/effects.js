@@ -1036,26 +1036,38 @@ export function makeEffects() {
           break;
         case 'smash': case 'plunge': {
           // Stone breaks under the hammer: gold cracks, a ring of dust and shock out to its reach, stones and embers up.
-          const c = cracks[crackNext++ % cracks.length];
-          c.age = 0;
-          c.uniforms.uSeed.value = rand(10);
-          c.uniforms.uHot.value.set(2.2, 1.35, .45);
-          c.mesh.position.set(e.x, y + .03, e.z);
-          c.mesh.rotation.y = rand(6.28);
-          c.mesh.scale.setScalar(e.reach * (e.move === 'plunge' ? .95 : .8));
-          c.mesh.visible = true;
-          ring(shock, 0, e.x, y, e.z, e.reach);
-          shock.uniforms.uColor.value.set(1.55, 1.02, .38);
-          shock.life = e.move === 'plunge' ? .55 : .45;
-          burst(e.move === 'plunge' ? 26 : 18, a => bits.add('dust', e.x + Math.cos(a) * .5, y + .1, e.z + Math.sin(a) * .5, {
+          // keeper-weapons: the chain grows (`at`, `heavy`): a tap a short crack and no ring, the third a small ring, the
+          // great finisher long cracks, a wide ring and more of everything. Elsewhere (no `at`) the full smash.
+          const plunge = e.move === 'plunge', grade = plunge ? 'plunge' : e.heavy ? 'finish' : e.at === undefined || e.at >= 2 ? 'third' : 'tap';
+          const G = { tap: { crack: .45, ring: 0, dust: 8, crumbs: 5, stones: 1, embers: 6, star: 2 },
+            third: { crack: .8, ring: .7, life: .32, dust: 16, crumbs: 10, stones: 3, embers: 14, star: 3.2 },
+            plunge: { crack: .95, ring: 1, life: .55, dust: 26, crumbs: 14, stones: 8, embers: 26, star: 4.2 },
+            finish: { crack: 1.45, ring: 1.75, life: .6, dust: 30, crumbs: 18, stones: 9, embers: 30, star: 4.8 } }[grade];
+          if (e.at === undefined && !plunge) Object.assign(G, { ring: 1, life: .45, dust: 18, stones: 4, embers: 16 });
+          for (const [i, c] of cracks.slice(0, grade === 'finish' ? 2 : 1).entries()) {
+            const c_ = grade === 'finish' ? c : cracks[crackNext++ % cracks.length];
+            c_.age = 0;
+            c_.uniforms.uSeed.value = rand(10);
+            c_.uniforms.uHot.value.set(2.2, grade === 'finish' ? 1 : 1.35, grade === 'finish' ? .25 : .45);
+            c_.mesh.position.set(e.x, y + .03 + i * .005, e.z);
+            c_.mesh.rotation.y = rand(6.28);
+            c_.mesh.scale.setScalar(e.reach * (i ? .75 : G.crack));
+            c_.mesh.visible = true;
+          }
+          if (G.ring) {
+            ring(shock, 0, e.x, y, e.z, e.reach * G.ring);
+            shock.uniforms.uColor.value.set(1.55, grade === 'finish' ? .85 : 1.02, grade === 'finish' ? .28 : .38);
+            shock.life = G.life;
+          }
+          burst(G.dust, a => bits.add('dust', e.x + Math.cos(a) * .5, y + .1, e.z + Math.sin(a) * .5, {
             vx: Math.cos(a) * e.reach * 2.4, vz: Math.sin(a) * e.reach * 2.4, vy: rand(.2, .9), size: rand(.3, .55), grow: 1.4, life: rand(.45, .7), color: SLATE, alpha: .7, drag: 3.4 }));
           // Chips of the floor thrown up from under the head: grey, they fall, hop and skid.
-          burst(e.move === 'plunge' ? 14 : 10, a => { const s = rand(1.2, 3.8); bits.add('crumb', e.x + Math.cos(a) * .25, y + .12, e.z + Math.sin(a) * .25, {
+          burst(G.crumbs, a => { const s = rand(1.2, 3.8); bits.add('crumb', e.x + Math.cos(a) * .25, y + .12, e.z + Math.sin(a) * .25, {
             vx: Math.cos(a) * s, vy: rand(2.6, 5.6), vz: Math.sin(a) * s, size: rand(.09, .2), life: rand(1.1, 1.6), color: CHIP[Math.floor(rand(CHIP.length))],
             fall: 16, drag: .4, spin: rand(-12, 12), floor: y + .04, bounce: .38 }); });
-          this.stones(e.x, y, e.z, e.move === 'plunge' ? 8 : 4);
-          embers(e.x, y + .2, e.z, e.move === 'plunge' ? 26 : 16, 5.5);
-          bits.add('star', e.x, y + .4, e.z, { size: e.move === 'plunge' ? 4.2 : 3.2, life: .12, color: PALE, turn: rand(1.5) });
+          this.stones(e.x, y, e.z, G.stones);
+          embers(e.x, y + .2, e.z, G.embers, 5.5);
+          bits.add('star', e.x, y + .4, e.z, { size: G.star, life: .12, color: PALE, turn: rand(1.5) });
           break;
         }
         case 'lunge':

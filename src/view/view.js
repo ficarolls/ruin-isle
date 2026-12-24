@@ -780,7 +780,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
           else { rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); }
           break;
         // A blow on the ground (whirl, hammer, fall, Dawn) kicks the eye when it lands, hit or not; a cut when it hits.
-        case 'swing': if (e.move && e.shape === 'circle') kick(run, e, 1); break;
+        case 'swing':
+          // keeper-weapons: the hammer's chain grows to its finisher; a tap kicks lightly, the third more, the great
+          // smash shakes the stone.
+          if (e.move && e.shape === 'circle') kick(run, e, e.move === 'smash' && e.weapon === 'hammer' && !e.heavy ? (e.at >= 2 ? .75 : .4) : 1);
+          if (e.heavy) rig.shake(.8);
+          break;
         // The spear leaves the Keeper's hand; a new one kindles in it.
         case 'throw': hero.thrown?.(); break;
         // A switch blow (keeper-weapons) bursts in the new weapon's colour, so one sees it is not a plain first tap.

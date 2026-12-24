@@ -32,3 +32,40 @@ export const sprite = hero => ({ src: `./moves-${hero}.webp`, cells: ROWS[hero]?
 export function movesFor(hero, powers) {
   return (ROWS[hero] ?? []).map((row, cell) => ({ ...row, press: [...row.press], cell, taken: Boolean(row.power) && powers?.[row.power] === false }));
 }
+
+// keeper-weapons: the three signs of each weapon the switcher shows on a switch (and the page's rows where they are the
+// same move): its chain of three taps, its hold, its great finisher (tap tap hold). `blow` is the record a sign gives;
+// `at` the place in the chain (the chain's third blow lights its line); `heavy` the hammer's great smash.
+const LINES = {
+  sword: [
+    { id: 'chain', row: 'chain', press: ['tap', 'tap', 'tap'], blow: 'rise', at: 2 },
+    { id: 'hold', name: 'Sky Launch', press: ['hold'], blow: 'launch' },
+    { id: 'finish', row: 'wheel', press: ['tap', 'tap', 'hold'], blow: 'wheel' }
+  ],
+  spear: [
+    { id: 'chain', name: 'Spear Chain', press: ['tap', 'tap', 'tap'], blow: 'whirl', at: 2 },
+    { id: 'hold', row: 'throw', press: ['hold'], blow: 'throw' },
+    { id: 'finish', row: 'storm', press: ['tap', 'tap', 'hold'], blow: 'storm' }
+  ],
+  hammer: [
+    { id: 'chain', name: 'Hammer Chain', press: ['tap', 'tap', 'tap'], blow: 'smash', at: 2, heavy: false },
+    { id: 'hold', row: 'crack', press: ['hold'], blow: 'crack' },
+    { id: 'finish', name: 'Earth Breaker', press: ['tap', 'tap', 'hold'], blow: 'smash', heavy: true }
+  ]
+};
+
+/** The weapon's three signs, each with its name (from its row of the page where it has one) and press. */
+export function linesOf(weapon) {
+  return (LINES[weapon] ?? []).map(({ row, ...line }) => ({ ...line, name: line.name ?? ROWS.keeper.find(r => r.id === row).name, press: [...line.press] }));
+}
+
+/**
+ * Which sign of the weapon a blow's wind-up plays (the event of src/sim.js: `move`, `at`, `heavy`, `opens`), or null.
+ * A blow that opens a chain (run, roll, switch) plays none.
+ */
+export function lineOf(weapon, windup) {
+  if (!windup?.move || windup.opens) return null;
+  const line = (LINES[weapon] ?? []).find(l => l.blow === windup.move && (l.at === undefined || l.at === windup.at) &&
+    (l.heavy === undefined || l.heavy === Boolean(windup.heavy)));
+  return line?.id ?? null;
+}

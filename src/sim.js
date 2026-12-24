@@ -251,7 +251,8 @@ function startMove(run, move, index, events) {
     run.buffer.strike = false;
     if ('pressedAt' in run.buffer) run.buffer.pressedAt = null;
   }
-  events.push({ type: 'windup', index, move: move.name, weapon: move.weapon, ...(move.swap ? { swap: true } : {}) });
+  events.push({ type: 'windup', index, move: move.name, weapon: move.weapon, at: move.at ?? 0, ...(move.swap ? { swap: true } : {}),
+    ...(move.opens ? { opens: true } : {}), ...(move.heavy ? { heavy: true } : {}), ...(move.finisher ? { finisher: true } : {}) });
 }
 
 /**
@@ -772,7 +773,7 @@ function moveContact(run, firstActive, events) {
       Object.assign(hero, { vy: move.spec.jump, air: Math.max(hero.air, 1), leap: true, juggle: run.tick + move.spec.air, airCount: 0 });
     }
     events.push({ type: 'swing', index: hero.strikeIndex, move: move.name, weapon: move.weapon, shape: mark.kind,
-      ...position(move.motion === 'lunge' ? hero.from : mark), ...facing(hero), ...drawn, ...fire });
+      ...(arsenal.picksWeapon(run) ? { at: move.at ?? 0 } : {}), ...(move.heavy ? { heavy: true } : {}), ...position(move.motion === 'lunge' ? hero.from : mark), ...facing(hero), ...drawn, ...fire });
     if (move.power) events.push({ type: 'power', name: move.power });
     if (move.name === 'dawn') run.story.charge = 0;
     run.stats.strikes++;

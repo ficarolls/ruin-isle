@@ -20,10 +20,11 @@ import { surfaceAt } from './view/stages/meadow/land.js';
 import { createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
-import { createScreens } from './app/screens.js';
+import { createScreens, pressSigns } from './app/screens.js';
 import { createDawnPrompt, createFires, FIRES, ringLoss } from './app/fires.js';
 import { arsenalOn, dawnReady, has, picksWeapon, weaponsOf } from './arsenal.js';
 import { createWeapons } from './app/weapons.js';
+import { linesOf, lineOf } from './app/moves.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
@@ -225,7 +226,7 @@ const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
 let heldShown = false;
 // The four fires (src/app/fires.js), fed from the vigil's story: the row is spear, flame, hammer, Dawn.
-const weapons = createWeapons(ui.weapons, { now: () => playMs, pick: name => input.weapon(name) });
+const weapons = createWeapons(ui.weapons, { now: () => playMs, pick: name => input.weapon(name), lines: linesOf, signs: pressSigns });
 const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')], FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
 const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
 // The big Dawn prompt in the middle comes once in the prologue (src/app/fires.js).
@@ -297,7 +298,11 @@ function hud(real) {
   // The weapon switcher, only where the player picks the weapon (keeper-weapons).
   const picks = picksWeapon(run) && !scene;
   if (ui.weapons.hidden === picks) ui.weapons.hidden = !picks;
-  if (picks) weapons.update({ owned: weaponsOf(run), held: run.hero.weapon ?? 'sword' });
+  if (picks) weapons.update({ owned: weaponsOf(run), held: run.hero.weapon ?? 'sword', device: document.body.dataset.device });
+  // Where the player picks the weapon, the three weapon fires say nothing new outside the King's duel: they hide there
+  // (style.css), the Dawn stays; in the duel the four stand as lives.
+  const bare = picksWeapon(run) && !['king', 'fall'].includes(run.stepName);
+  if (document.body.classList.contains('arms-in-hand') !== bare) document.body.classList.toggle('arms-in-hand', bare);
   // "Skip intro" shows in the prologue's scenes (the opening, the sacrifice, the water) and for the first 5 s of play;
   // then it goes, and the pause menu keeps its entry (a hold of its key still skips).
   const quiet = flow.state === 'prologue' && !scene && !heldShown && run.stepName !== 'fall' && playMs - playSince > 5000;
@@ -599,6 +604,7 @@ function startRun(effect) {
   const opens = run.level === 'vigil' && run.stepName === 'bridge' && !effect.step && !effect.checkpoint && !lab;
   fireShown = false;
   fires.reset();
+  if (!effect.checkpoint) weapons.reset();
   playSince = playMs;
   slowUntil = 0;
   document.body.classList.remove('fight-in');
@@ -631,6 +637,7 @@ function happen(events) {
   for (const e of events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
+    if (e.type === 'windup' && e.weapon && picksWeapon(run)) weapons.played(lineOf(e.weapon, e));
     sound.event(e, ear);
     // The Dawn used: the big prompt has done its work for the whole prologue.
     if (e.type === 'power' && e.name === 'dawn') dawnPrompt.used();
