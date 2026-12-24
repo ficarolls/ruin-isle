@@ -7,6 +7,8 @@ import { over } from '../../../levels/isle/make.js';
 /** The eye of a level, with the part pictures that may give a vista: `vista(run) -> { aim } | null`. */
 export function eyeFor(level, views = []) {
   const rocks = level.colliders.filter(c => c.box && c.name !== 'closed' && !c.name?.startsWith('platform-') && c.high !== undefined);
+  // The Hearth's houses and its people, round solids with a height: the eye stays out of them too.
+  const discs = level.colliders.filter(c => !c.box && c.r && c.high !== undefined && /^(house|figure)-/.test(c.name ?? ''));
 
   /** Whether a point is inside the land or a platform. `t` is the tick for the moving ones. */
   function inside(x, y, z, t, run) {
@@ -18,6 +20,7 @@ export function eyeFor(level, views = []) {
       if (r.gate && run?.gates?.[r.gate] === 'open') continue;
       if (x > r.x - r.hx && x < r.x + r.hx + .4 && z > r.z - r.hz && z < r.z + r.hz && y < r.high + .3) return true;
     }
+    for (const d of discs) if (y < d.high + .3 && (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + .3) ** 2) return true;
     return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3);
   }
 

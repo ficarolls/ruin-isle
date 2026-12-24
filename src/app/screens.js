@@ -168,6 +168,8 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const message = (onIsle ? ISLE_LESSON[device]?.[want] : LESSON[device]?.[want]) ?? HELP[device]?.[want] ?? '';
     if (message === lesson) return;
     lesson = message;
+    // Flick's offer of help names its key in the same moment as his line, over a boss bar and a caption too.
+    if (want === 'help') ui.hint.dataset.want = 'help'; else delete ui.hint.dataset.want;
     hidden(ui.hint, !message);
     if (message) html(ui.hint, message);
   }
