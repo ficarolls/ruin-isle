@@ -526,7 +526,8 @@ transformed += push_; transformed.y -= length(push_) * .35;`,
 // ---------------------------------------------------------------- wind-bent trees
 const IVY = [[-6.6, 9.6, 3.2, 1.5, 1.0, .5], [-4.4, 7.4, 3.0, .9, 1.3, .4], [4.9, 5.6, 3.5, 1.2, 1.2, .45], [-12.6, 3.8, 2.7, 1.7, .9, .5], [12.6, 3.6, 2.7, 1.3, .9, .5], [-9.3, 2.0, 3.9, 1.0, .7, .8], [8.6, 2.0, 4.0, 1.2, .8, .8], [15.8, 1.9, 4.2, 1.3, .9, .9],
   [-13.2, 3.7, -19.5, .45, 1.1, 1.7], [13.2, 3.5, -21.5, .45, 1.1, 1.8], [-10.2, 3.6, -32.2, 1.3, 1.1, .8], [10.0, 3.7, -32.6, 1.3, 1.2, .8], [-4.9, 4.4, -3.2, .45, 1.1, 1.4]];
-export async function makeTrees(random, breathe) {
+/** The meadow's trees; `extra` [{ x, y, z, tall }] grows more of the same kind elsewhere (the crag's shelves), in the same draws. */
+export async function makeTrees(random, breathe, extra = []) {
   const group = new THREE.Group(), bark = [], leafAt = [], leafN = [], leafUv = [], leafS = [], leafI = [];
   const wood = { p: [], n: [], i: [] };
   const tube = (points, radii, sides) => {
@@ -564,10 +565,10 @@ export async function makeTrees(random, breathe) {
       leafI.push(k, k + 1, k + 2, k, k + 2, k + 3);
     }
   };
-  for (const c of COLLIDERS) {
+  for (const c of [...COLLIDERS, ...extra.map(e => ({ ...e, name: 'tree' }))]) {
     await breathe();
     if (c.name !== 'tree') continue;
-    const y = height(c.x, c.z) - .3, tall = 4.6 + random() * 1.9, lean = new THREE.Vector3(.86, 0, .51).multiplyScalar(1.3 + random() * 1.1);
+    const y = (c.y ?? height(c.x, c.z)) - .3, tall = c.tall ?? 4.6 + random() * 1.9, lean = new THREE.Vector3(.86, 0, .51).multiplyScalar(1.3 + random() * 1.1);
     const trunk = [0, .22, .45, .68, .86, 1].map((t, i) => new THREE.Vector3(c.x + lean.x * t * t + Math.sin(i * 2.1 + c.x) * .16, y + tall * t, c.z + lean.z * t * t + Math.cos(i * 1.7 + c.z) * .16));
     tube(trunk, [.62, .36, .29, .24, .18, .08].map(r => r * (.85 + random() * .2)), 9);
     const crown = trunk[4].clone().add(new THREE.Vector3(.5, .2, .3));

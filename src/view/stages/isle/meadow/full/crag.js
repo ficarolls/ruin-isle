@@ -25,7 +25,7 @@ vec3 bw = pow(abs(n), vec3(4.)); bw /= dot(bw, vec3(1.));
 float grain = bw.x * rockGrain(DIP * vAt.zy) + bw.y * rockGrain(vAt.xz * .7) + bw.z * rockGrain(DIP * vAt.xy);
 float close = smoothstep(70., 15., length(cameraPosition - vAt));
 float toward = dot(normalize(n.xz + 1e-4), vec2(.48, .88)) * length(n.xz);
-vec3 tone = mix(vec3(.27, .26, .30), vec3(.37, .36, .40), smoothstep(-.45, .55, toward));
+vec3 tone = mix(vec3(.245, .235, .275), vec3(.40, .39, .43), smoothstep(-.45, .55, toward));
 tone = mix(tone, vec3(.50, .49, .53), smoothstep(.5, .85, n.y));
 diffuseColor.rgb = tone * (.94 + (.05 + .10 * close) * (grain - .5) * 2.);
 // Long edges a little lighter; the baked occlusion only deep in clefts and under overhangs, gently.
@@ -39,7 +39,7 @@ float rockGrain(vec2 q) { return vnoise(q * vec2(.8, 3.2)) * .6 + vnoise(q * vec
 `;
 const GRASS = /* glsl */`
 ao = 1.;
-vec3 g0 = vec3(.10, .21, .05), g1 = vec3(.18, .31, .07), g2 = vec3(.27, .38, .10);
+vec3 g0 = vec3(.15, .26, .05), g1 = vec3(.24, .36, .07), g2 = vec3(.34, .42, .09);   // the meadow's ground greens
 diffuseColor.rgb = vStone.r < .25 ? g0 : vStone.r < .75 ? g1 : g2;
 diffuseColor.rgb *= .88 + .24 * vnoise(vAt.xz * 1.3 + vAt.y);
 // The goal of the first hour keeps a muted green in the pale hour: the least grey thing in the picture, not a bright one.

@@ -4,12 +4,21 @@ import * as THREE from 'three';
 import { clamp, fbm, noise, smoothstep } from '../../../../../geometry.js';
 import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, hole, land, onSecretStone, COLLIDERS, PLACES, walk, raycast } from '../../../../../levels/isle/meadow/old.js';
 import { land as rulesLand, surface, trail } from '../../../../../levels/isle/meadow/land.js';
-import { BOWL, crag, nearCrag, rampAt, rockTop, shelves } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, crag, nearCrag, rampAt, rampGap, rockTop, shelves } from '../../../../../levels/isle/meadow/crag.js';
 /** The crag's own top where it stands (its meshes draw it), else nothing. */
 function cragTop(x, z) {
   if (!nearCrag(x, z)) return null;
   const c = crag(x, z, false);
-  if (c === null) return null;
+  if (c === null) {
+    // Off the way the meadow's blades grow on the rock's own ledges near it: flat enough (under about 35 degrees), within
+    // 15 m of the way, thinning out with the distance.
+    const r = rockTop(x, z), gap = rampGap(x, z);
+    if (r === null || r < 3 || gap > 15) return null;
+    const e = rockTop(x + .75, z), w = rockTop(x - .75, z), n = rockTop(x, z - .75), s = rockTop(x, z + .75);
+    if ([e, w, n, s].some(q => q === null || Math.abs(q - r) > .52)) return null;
+    const thin = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+    return thin - Math.floor(thin) < 1 - gap / 18 ? r : null;
+  }
   // Not where the picture has no rock at that height (an overhang, a rest's disc past the edge), not on the way's
   // paving, not on the bowl's round: a blade there would stand in the air or hide the way.
   const r = rockTop(x, z);

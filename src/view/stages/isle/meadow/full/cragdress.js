@@ -1,8 +1,7 @@
 // What the painting puts on the crag besides the rock: the bowl's broken ring wall, low broken stones along the way's
-// outer side where it falls away deep, a few crooked pines on the shelves, and mist where the falls meet the sea.
-// Each kind is one draw (instanced, or merged), so the phone pays four draws for all of it.
+// outer side where it falls away, the bowl's paved round on its drum, and mist where the falls meet
+// the sea. The meadow's own trees grow on the crag too (cragTrees, drawn by full/grass.js). Each kind is one draw.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOWL, FALL, RAMPS, RESTS, crag } from '../../../../../levels/isle/meadow/crag.js';
 import { makeRandom } from './grass.js';
 import { SHORE } from './cragshore.js';
@@ -41,6 +40,18 @@ function deepEdges(deep = 6, every = 2.4) {
   return out;
 }
 
+/** Where the meadow's own trees grow on the crag (full/grass.js makeTrees draws them): small and leaning, on the rests
+ *  and the ledges beside the way, none on the bowl's top. */
+export function cragTrees() {
+  const random = makeRandom(5113), out = [];
+  for (const s of RESTS) for (let k = 0; k < 3; k++) {
+    const a = random() * Math.PI * 2, r = 3.2 + random() * 3;
+    const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, y = crag(x, z);
+    if (y !== null && Math.abs(y - s.y) < .6 && Math.hypot(x - BOWL.x, z - BOWL.z) > 9 && out.every(t => Math.hypot(t.x - x, t.z - z) > 4)) out.push({ x, y, z, tall: 2.6 + random() * 1.6 });
+  }
+  return out;
+}
+
 export function makeCragDress(stoneMaterial, toon, shared) {
   const group = new THREE.Group(), random = makeRandom(4021), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const place = (mesh, i, x, y, z, sx, sy, sz, yaw, tilt = 0) => {
@@ -59,52 +70,6 @@ export function makeCragDress(stoneMaterial, toon, shared) {
   edges.forEach((p, k) => place(stones, ring.length + k, p.x, p.y + .15, p.z, .7 + random() * .5, .35 + random() * .45, .45, Math.atan2(p.nx, p.nz), (random() - .5) * .25));
   stones.castShadow = false; stones.receiveShadow = true;
   stones.name = 'crag-stones';
-  // Crooked pines on the shelves, as the painting has them: a leaning, bent trunk and three or four flat clouds of
-  // needles held out to the side, one merged shape for all.
-  const bend = new THREE.CatmullRomCurve3([[0, 0, 0], [.25, 1.3, .05], [.15, 2.4, -.1], [.75, 3.3, .1], [1.3, 3.8, .05]].map(p => new THREE.Vector3(...p)));
-  const trunk = new THREE.TubeGeometry(bend, 10, .14, 6).toNonIndexed();
-  // The crown: pads of needles in clumps held out sideways at a few heights, rounded, as the painting draws them.
-  const clouds = [[1.3, 3.95, .1, 1.05], [2.0, 3.75, -.5, .8], [1.6, 3.6, .7, .75], [.5, 3.45, -.4, .8], [.7, 2.7, .55, .7], [2.3, 3.25, .3, .55]]
-    .map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 2).scale(1.35, .42, 1.15).translate(x, y, z));
-  for (const g of clouds) g.computeVertexNormals();
-  const trunkN = trunk;
-  for (const g of [trunkN, ...clouds]) g.deleteAttribute('uv');
-  const pine = mergeGeometries([trunkN, ...clouds.map(g => g.toNonIndexed())]);
-  const shades = new Float32Array(pine.attributes.position.count);
-  shades.fill(1, trunk.attributes.position.count);
-  pine.setAttribute('aCrown', new THREE.BufferAttribute(shades, 1));
-  const spots = [];
-  for (const s of RESTS) for (let k = 0; k < (s.name === 'high' ? 2 : 1); k++) {
-    const a = random() * Math.PI * 2, r = 3.5 + random() * 2;
-    const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, y = crag(x, z);
-    // none on the bowl's top: the bowl is what one sees there
-    if (y !== null && Math.abs(y - s.y) < .6 && Math.hypot(x - BOWL.x, z - BOWL.z) > 9) spots.push([x, y, z]);
-  }
-  const pines = new THREE.InstancedMesh(pine, toon({
-    key: 'crag-pine', vertexHead: 'attribute float aCrown;', head: 'varying float vCrown;\n', vertex: 'vCrown = aCrown;',
-    albedo: 'diffuseColor.rgb = mix(vec3(.24, .17, .12), mix(vec3(.08, .16, .07), vec3(.16, .27, .10), vnoise(vAt.xz * 2.)), vCrown);'
-  }), spots.length);
-  spots.forEach(([x, y, z], k) => { const s = .9 + random() * .5; place(pines, k, x, y - .1, z, s, s, s, random() * Math.PI * 2); });
-  pines.castShadow = true;
-  pines.name = 'crag-pines';
-  // Bushes on the shelves beside the way, on its inner side where the rock stands level with it: low, round, no shadow.
-  const bushAt = [];
-  for (const r of RAMPS) {
-    if (r.half < 1) continue;
-    for (let i = 1; i < r.points.length; i += 2) {
-      const [ax, az] = r.points[i - 1], [bx, bz, by] = r.points[i], l = Math.hypot(bx - ax, bz - az) || 1;
-      for (const side of [1, -1]) {
-        const x = bx - (bz - az) / l * side * (r.half + .9), z = bz + (bx - ax) / l * side * (r.half + .9), y = crag(x, z);
-        if (y !== null && Math.abs(y - by) < .5 && random() > .35) bushAt.push([x, y, z]);
-      }
-    }
-  }
-  const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), toon({
-    key: 'crag-bush', albedo: 'diffuseColor.rgb = mix(vec3(.07, .15, .05), vec3(.17, .29, .09), vnoise(vAt.xz * 1.7 + vAt.y) * .7 + n.y * .3);'
-  }), bushAt.length);
-  bushAt.forEach(([x, y, z], k) => { const s = .5 + random() * .45; place(bushes, k, x, y + s * .3, z, s * 1.3, s * .7, s * 1.1, random() * 6.3); });
-  bushes.castShadow = false; bushes.receiveShadow = true;
-  bushes.name = 'crag-bushes';
   // Mist where the falls meet the water and along the rock's waterline: soft puffs that always face the eye, drifting,
   // all of it one draw.
   const feet = [[FALL.x, FALL.z, 2.6, 6], [-101.5, 3.1, 3.2, 7], ...SHORE.map(([x, z]) => [x, z, 1.6, 2])];
@@ -142,6 +107,11 @@ void main() {
   mist.frustumCulled = false;
   mist.renderOrder = 4;
   mist.name = 'crag-mist';
+  // The bowl's round stands on a low drum of the court's stone, sunk half a metre into the rock: its foot is seen from
+  // the meadow, where the top's edge would otherwise leave the bowl in the air.
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(4.35, 4.6, 2.2, 20, 1).translate(BOWL.x, BOWL.y - 1.06, BOWL.z), stoneMaterial);
+  drum.receiveShadow = drum.castShadow = true;
+  drum.name = 'crag-bowl-drum';
   // The way's paving: pale flat stones laid along every ramp but the grotto's, a step's edge every 0.9 m where it climbs,
   // and the bowl's paved round. One draw, lighter than the rock, so the eye follows the way from the meadow to the bowl.
   const pave = [], shade = [];
@@ -172,6 +142,6 @@ void main() {
     albedo: 'float joint = smoothstep(.06, 0., abs(fract(vAt.x * .7 + vAt.z * .45) - .5) - .44) + smoothstep(.06, 0., abs(fract(vAt.z * .8 - vAt.x * .3) - .5) - .45); diffuseColor.rgb = vec3(.62, .60, .63) * vTone * (1. - .35 * min(1., joint)) * (.9 + .2 * vnoise(vAt.xz * 2.));' }));
   way.receiveShadow = true;
   way.name = 'crag-paving';
-  group.add(stones, pines, bushes, mist, way);
+  group.add(stones, mist, way, drum);
   return { group };
 }
