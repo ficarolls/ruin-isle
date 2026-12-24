@@ -13,6 +13,7 @@ import { captionBand, solve } from '../../framing.js';
 import { SACRIFICE as S } from '../../../levels/vigil/pupil.js';
 import { BRIDGE, ground } from '../../../levels/vigil/land.js';
 import { lasts } from '../../../app/captions.js';
+import { EYE19 } from './isle.js';
 
 // The ending's voices in seconds (public/voice/NAME.ogg): how long each line's caption stays (src/app/captions.js).
 const VOICE = { over: 4.61, look: 2.78, blade: 3.91, keeper: 1.81, cant: 2.06, can: 2.38, live: 2.47, master: 1.31 };
@@ -264,13 +265,15 @@ export function sacrificeShot(run, rig, calm = false) {
       (k.x * .7 + king.x * .3) * .67 + tavi.x * .33, 2.2 * .67 + ((tavi.y ?? 0) + 1) * .33, (e.z - .8) * .67 + tavi.z * .33, lens(50, 72));
     subjects = [face('tavi', .14), face('keeper', .16)]; size = 'any';
   } else if (t < S.sparks + 150) {
-    // 18: from below through the cloud, a slow push: the temple's lights die row by row; then the four sparks burst
-    // out of the dome, large, in this shot.
+    // 18: from below, a slow push: the temple's lights die row by row; then the four sparks break out of the dome one
+    // after another, four bodies in four colours.
     const g = calm ? 0 : smoothstep(S.lights, S.sparks + 150, t);
-    beat = '18'; set(34 - g * 8, -2 + g * 3, 40 - g * 9, 0, 32, -66, lens(44, 60));
+    // East of the temple's rock and past the statues, low: the dome against the moon, the sky open for the four.
+    beat = '18'; set(60 - g * 6, 4 + g * 3, 10 - g * 8, 0, 46, -62, lens(50, 66));
   } else if (t < S.alone) {
-    // 19: high over the temple looking south: the four fall far apart onto the isle in the moonlight.
-    beat = '19'; set(0, 150, -70, 0, -10, 470, lens(34, 60));
+    // 19: high over the southern sea, looking north at the isle with the moon's path beyond it and the temple far
+    // on the horizon: the four come out of the dark toward us and fall far apart onto the isle, each lighting its place.
+    beat = '19'; set(EYE19.x, EYE19.y, EYE19.z, 0, 10, 330, lens(40, 62));
   } else {
     // 20 (kept): the dark temple, only the King's ribs on the edge, alone; then the cloud closes.
     beat = '20'; set(5.5, 1.2, 27, king.x, 3.2, king.z, lens(40, 56));

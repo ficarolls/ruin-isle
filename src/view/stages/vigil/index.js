@@ -439,7 +439,7 @@ void main() {
   // The four sparks at the end (sparks.js): out of the dome, to the mountain in the east, the forest in the west, the
   // meadow far south and the bay near below; seen from the temple looking south.
   const DOME = new THREE.Vector3(0, 52, -78);
-  const isle = makeIsle();
+  const isle = makeIsle(heavens.moon.dir);
   group.add(isle.group);
   const sparks = makeSparks({ hammer: ISLE.mountain, flame: ISLE.forest, spear: ISLE.meadow, dawn: ISLE.bay });
   sparks.group.visible = false;
@@ -687,6 +687,7 @@ void main() {
         sparks.group.visible = st >= S.sparks && st < S.alone;
         isle.group.visible = st >= S.sparks + 150 && st < S.alone;          // the high shot only
         if (sparks.group.visible) sparks.update((st - S.sparks) / 60, DOME, eye);
+        if (isle.group.visible) isle.update(st / 60);
       } else sparks.group.visible = isle.group.visible = false;
       // The sacrifice puts every fire out; the temple's windows (the carved glow) burn on until the lights die.
       lamps.uFires.value = scene.dark ? 0 : 1;
