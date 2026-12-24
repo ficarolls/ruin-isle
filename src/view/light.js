@@ -173,8 +173,8 @@ if (uFire.w > 0.) {
   vec3 fireColour = vec3(2.4, .85, .22);
 #ifdef SKIN_LIGHT
   // Warm light on skin is capped and stays the colour of skin, so a face never drowns in a fire close by.
-  fire = mix(fire, .42 * fire / (.42 + fire), vSkin);
-  fireColour = mix(fireColour, vec3(1.45, .92, .62), vSkin);
+  fire = mix(fire, .42 * fire / (.42 + fire), vSkin * skinTone);
+  fireColour = mix(fireColour, vec3(1.45, .92, .62), vSkin * skinTone);
 #endif
   outgoingLight += (diffuseColor.rgb + .08) * fireColour * fire;
 }
@@ -184,14 +184,14 @@ if (uShard.w > 0.) {
   vec3 toShard = uShard.xyz - vAt;
   float sd = length(toShard), near = max(0., 1. - sd / 1.6);
   float sw = clamp((dot(n, toShard / max(sd, .001)) + .4) / 1.4, 0., 1.);
-  outgoingLight += vSkin * (diffuseColor.rgb + .03) * vec3(1.5, .82, .42) * near * near * sw * uShard.w;
+  outgoingLight += vSkin * skinTone * (diffuseColor.rgb + .03) * vec3(1.5, .82, .42) * near * near * sw * uShard.w;
 }
 // Its own light: a soft cool fill from the moon's side and a thin rim, so eyes, brows and mouth read in any light.
 // It is the night's help: under a bright sun the face needs little of it, or it burns out to flat colour.
 float needs = clamp(1.25 - dot(uSunlight, vec3(.3, .55, .15)), .12, 1.);
 float moonSide = clamp(dot(n, uSun) * .6 + .4, 0., 1.);
-outgoingLight += vSkin * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide) * needs;
-outgoingLight += vSkin * (diffuseColor.rgb * .5 + .05) * uSunlight * pow(1. - max(dot(n, v), 0.), 3.) * .35 * needs;
+outgoingLight += vSkin * skinTone * diffuseColor.rgb * uSkylight * (.8 + 1.9 * moonSide) * needs;
+outgoingLight += vSkin * skinTone * (diffuseColor.rgb * .5 + .05) * uSunlight * pow(1. - max(dot(n, v), 0.), 3.) * .35 * needs;
 // By day a warm sun and the grade push skin to mustard: skin only, its light goes warm peach and a little less
 // saturated, its shade a little cooler, and the edge between them softer.
 float day = clamp(dot(uSunlight, vec3(.3, .55, .15)) - .5, 0., 1.);

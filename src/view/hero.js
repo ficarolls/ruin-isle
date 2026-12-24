@@ -634,6 +634,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
   model.traverse(o => { if (o.isBone) bones[o.name] = o; });
   // The scenes' acts (src/view/acting.js): hips, spine, a knee down, hands that touch the other hero.
   const actor = makeActor(keeper ? 'keeper' : 'tavi', bones, group);
+  // The bones acts and faces may turn (all but the cape's, which its own cloth sets), and their clip pose this frame.
+  const overClipBones = Object.values(bones).filter(b => !/Cape/.test(b.name));
+  const overClip = { bones: overClipBones, q: overClipBones.map(() => new THREE.Quaternion()), p: overClipBones.map(() => new THREE.Vector3()), saved: false };
 
   // The apprentice holds the kit's blade; the Keeper his own weapons, which his model put in his hand.
   const sword = keeper ? arms.sword.mesh : blade.clone(), steel = keeper ? armsMaterial : stone({ moss: 0, carve: { value: 0 }, fade: true,
@@ -1054,7 +1057,12 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       holding = false;
       bite = Math.max(0, bite - real);
       if (!bite) biteAt = null;
+      // What was laid over the clip last frame (the shore's look, acts, gestures, the face's carry) comes off first:
+      // a clip held at one moment does not write its bones again, and those turns would pile up frame on frame.
+      if (overClip.saved) overClip.bones.forEach((b, i) => { b.quaternion.copy(overClip.q[i]); b.position.copy(overClip.p[i]); });
       mixer.update(biting ? 0 : dt);
+      overClip.bones.forEach((b, i) => { overClip.q[i].copy(b.quaternion); overClip.p[i].copy(b.position); });
+      overClip.saved = true;
       if (!keeper && dressed) {
         // The shore's lifted fragment: the hand turned forward and out; while its light stands his eyes go up to it.
         hand.quaternion.copy(gripTurn);

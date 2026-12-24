@@ -192,7 +192,8 @@ export function createCamera() {
       if (hold.on) {
         shot.on = 1; shot.free = true; shot.lens = hold.lens;
         shot.at.copy(hold.at); shot.to.copy(hold.to);
-      }
+        hold.was = true;
+      } else if (hold.was) { shot.on = 0; shot.free = false; hold.was = false; }
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);
