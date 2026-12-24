@@ -159,7 +159,7 @@ export function createLab(game) {
       return Object.fromEntries(Object.entries(weights));
     },
     // The eye close to a face: yaw in degrees round it from straight ahead, dist in metres, lens in degrees.
-    closeup(who, { yaw = 15, dist = 1.1, lens = 24, lift = .02 } = {}) {
+    closeup(who, { yaw = 15, dist = 1.1, lens = 24, lift = .02, drop = 0 } = {}) {
       const hold = game.rig.hold;
       if (!who) { hold.on = false; game.advance(0); return null; }
       const face = faces.live[who];
@@ -168,8 +168,8 @@ export function createLab(game) {
       const forward = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(head.matrixWorld)).setY(0).normalize();
       forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw * Math.PI / 180);
       hold.on = true; hold.lens = lens;
-      hold.to.copy(centre);
-      hold.at.copy(centre).addScaledVector(forward, dist).add(new THREE.Vector3(0, lift, 0));
+      hold.to.copy(centre).y -= drop;
+      hold.at.copy(hold.to).addScaledVector(forward, dist).add(new THREE.Vector3(0, lift, 0));
       game.advance(0);
       return { at: hold.at.toArray(), to: hold.to.toArray() };
     },

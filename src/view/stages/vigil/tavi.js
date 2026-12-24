@@ -3,6 +3,7 @@
 // no sword until the Keeper puts the fragment into his hand.
 import * as THREE from 'three';
 import { makeHero } from '../../hero.js';
+import { bodyCapsules, makeDrape } from '../../cloth.js';
 import { clamp, smoothstep } from '../../../geometry.js';
 import { SACRIFICE } from '../../../levels/vigil/pupil.js';
 
@@ -69,12 +70,15 @@ function makeCloth(toon, file) {
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.visible = false;
-  const at = geometry.attributes.position.array;
+  const target = new Float32Array(rest.length), at = target;
+  const drape = makeDrape(geometry, rest, top, geometry.boundingBox.min.y);
   /** One wearer: where his collar is, which way he looks, how wide and how high the cloak sits on him. */
   function place(k, w, out) {
     const X = rest[k * 3], Y = rest[k * 3 + 1] - top, Z = rest[k * 3 + 2];
     const rx = -w.fz, rz = w.fx, bx = -w.fx, bz = -w.fz;
-    let y = w.y + w.shoulder + Y * w.long, back = -.02 + Z * w.deep, wide = w.wide;
+    // A boy in a man's cloak: it hangs, it does not stand out in a bell; the hem gathers in toward his heels.
+    const hang = THREE.MathUtils.smoothstep(-Y / 1.5, .4, 1);
+    let y = w.y + w.shoulder + Y * w.long, back = -.02 + Z * w.deep * (1 - .3 * hang), wide = w.wide * (1 - .3 * hang);
     const under = w.y + .025 - y;
     if (under > 0 && !w.blow) { y = w.y + .025; back += under * .95; }
     if (w.blow) {
@@ -89,8 +93,12 @@ function makeCloth(toon, file) {
   const a = {}, b = {};
   return {
     mesh,
-    /** Worn by `from`, then by `to` as k goes 0 to 1; `lift` raises it as it passes from one to the other. */
-    wear(from, to, k, lift = 0) {
+    reset: () => drape.reset(),
+    /**
+     * Worn by `from`, then by `to` as k goes 0 to 1; `lift` raises it as it passes from one to the other. The shape so
+     * found is the target; the cloth below the mantle hangs from it and stays out of the wearer (capsules).
+     */
+    wear(from, to, k, lift = 0, capsules = [], dt = 1 / 60, wind = null) {
       for (let i = 0; i < count; i++) {
         place(i, from, a);
         if (k > 0) {
@@ -99,8 +107,7 @@ function makeCloth(toon, file) {
         }
         at[i * 3] = a.x; at[i * 3 + 1] = a.y; at[i * 3 + 2] = a.z;
       }
-      geometry.attributes.position.needsUpdate = true;
-      geometry.computeVertexNormals();
+      drape.step(target, capsules, dt, wind);
     }
   };
 }
@@ -116,6 +123,11 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
   group.add(lantern);
   const fist = new THREE.Vector3();
   const cloth = makeCloth(kit.toon, cloakFile);
+  // His body under the cloak: capsules round his bones keep the cloth out of him.
+  const under = bodyCapsules(hero.bones, .8), fallWind = new THREE.Vector3();
+  // The lantern in his fist is under the cloak too.
+  const lanternBall = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: .1 };
+  const capsulesNow = () => { const c = under.update(); lanternBall.a.copy(lantern.position); lanternBall.b.copy(lantern.position).y -= .12; return [...c, lanternBall]; };
   group.add(cloth.mesh);
 
   // The look the hero view takes from a scene: no red, no sword, a lantern; later the cloak and the fragment.
@@ -184,11 +196,15 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
           const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push, SACRIFICE.push + 20, st) : 0;
           Object.assign(tavi, { x: p.x, y: p.y, z: p.z, fx: p.fx, fz: p.fz, blow: falling, time: frame.time,
             shoulder: 1.21 - .5 * falling + .75 * (1 - k), long: .55 + .45 * k });
-          // The cloth moves only when the scene does: a still callback costs nothing.
-          const key = st + falling * 1e4 + frame.time * (falling > 0 ? 1 : 0);
-          if (key !== woreAt) { woreAt = key; cloth.wear(tavi, tavi, 0, 0); }
+          // The cloth moves only when time does: a still callback costs nothing. Falling, the air blows it up past him.
+          const key = st + frame.time;
+          if (key !== woreAt) {
+            woreAt = key;
+            fallWind.set(0, 14 * falling, 0);
+            cloth.wear(tavi, tavi, 0, 0, capsulesNow(), Math.max(0, frame.dt ?? 1 / 60), fallWind);
+          }
         }
-      } else cloth.mesh.visible = false;
+      } else if (cloth.mesh.visible) { cloth.mesh.visible = false; cloth.reset(); }
     }
   };
 }

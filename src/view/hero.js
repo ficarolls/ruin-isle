@@ -232,7 +232,7 @@ const c1 = new THREE.Vector3(), c2 = new THREE.Vector3(), c3 = new THREE.Vector3
 
 /** Moves p out of a rod: to the nearest side, or, with `way`, always out on that side, also from the far side of the
  * rod. So an arm that swings back in one frame takes the cape along and never ends up on the wrong side of it. */
-function clear(p, rod, way) {
+function clear(p, rod, way, reach = Infinity) {
   const mx = p.x - (rod.a.x + rod.b.x) / 2, my = p.y - (rod.a.y + rod.b.y) / 2, mz = p.z - (rod.a.z + rod.b.z) / 2;
   if (mx * mx + my * my + mz * mz > rod.far * rod.far) return false;
   c1.subVectors(rod.b, rod.a);
@@ -249,6 +249,13 @@ function clear(p, rod, way) {
   if (aside >= r2) return false;
   const need = Math.sqrt(r2 - aside) - along;
   if (need <= 0) return false;
+  if (need > reach) {
+    // Far round the rod that way (a shin flat on the floor behind a kneeling man): the cloth goes over it, the short way.
+    const d = Math.sqrt(c1.lengthSq());
+    if (d < 1e-5) return false;
+    p.addScaledVector(c1, (rod.r - d) / d);
+    return true;
+  }
   p.addScaledVector(way, need);
   return true;
 }
@@ -335,13 +342,17 @@ class Cloth {
       }
     }
     for (let i = 0; i < columns; i++) pins[i].toArray(at, i * 3);
+    // Only an arm at his back lifts the cape: one that reaches forward or out to the side (to a boy's chin, kneeling)
+    // passes in front of it and must not throw it up like a wing.
+    const trunk = rods[0], flat = Math.hypot(rear.x, rear.z) || 1, bx = rear.x / flat, bz = rear.z / flat;
+    arms = arms.filter(rod => ((rod.a.x + rod.b.x - trunk.a.x - trunk.b.x) * bx + (rod.a.z + rod.b.z - trunk.a.z - trunk.b.z) * bz) / 2 > .02);
     for (let pass = 0; pass < 5; pass++) {
       for (const [a, b, length] of stays) this.tie(a, b, length, true);
       for (const [a, b, length] of ties) this.tie(a, b, length);
       for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
         const k = (j * columns + i) * 3, edge = !this.hang.wings && (!i || i === columns - 1);
         c3.fromArray(at, k);
-        for (const rod of rods) clear(c3, rod, edge ? null : rear);
+        for (let r = 0; r < rods.length; r++) clear(c3, rods[r], edge ? null : rear, r ? rods[r].r * 1.5 : Infinity);
         // A front edge hangs inside the arm, between it and the trunk; the rest of the cape hangs behind it.
         for (const rod of arms) clear(c3, rod, edge ? c4.subVectors(rods[0].a, rod.b).setY(0).normalize() : rear);
         if (floor !== null && c3.y < floor) c3.y = floor;
