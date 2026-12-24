@@ -424,3 +424,24 @@ test('the shore: the shard trembles, a spark leaps into the lantern, Flick is fo
   step(away, {});
   assert.equal(away.tale.phase, 'isle');
 });
+
+test('a blow on the Watcher\'s guard is told apart: the hit says guarded, its sound is the stone clang; open he takes it whole', async () => {
+  const { SOUNDS } = await import('../src/sound/effects.js');
+  const run = FIGHTS.watcher.setup({ seed: 3 });
+  const e = run.enemies.find(f => f.guard === 'watcher');
+  // Beside him, facing him, his calm still on: a plain cut lands on his guard.
+  Object.assign(run.hero, { x: e.x, z: e.z + 2.2, px: e.x, pz: e.z + 2.2, fx: 0, fz: -1 });
+  let hit = null;
+  for (let t = 0; t < 40 && !hit; t++) hit = step(run, { strike: t === 0 }).find(ev => ev.type === 'hit') ?? null;
+  assert.ok(hit, 'the cut lands');
+  assert.equal(hit.guarded, true);
+  assert.ok(hit.damage > 0 && hit.damage < 3, `on his guard a cut takes ${hit.damage}`);
+  // Open (after his blow): no guard, the whole blow and more.
+  Object.assign(e, { state: 'open', stateTick: 0, stateTicks: 60 });
+  run.hero.touched = [];
+  let open = null;
+  for (let t = 0; t < 60 && !open; t++) open = step(run, { strike: t % 20 === 0 }).find(ev => ev.type === 'hit') ?? null;
+  assert.ok(open && !open.guarded && open.damage > 10, `open he takes ${open?.damage}`);
+  assert.equal(SOUNDS.hit.choose(hit), 'ward');
+  assert.notEqual(SOUNDS.hit.choose(open), 'ward');
+});

@@ -53,3 +53,39 @@ test('three players: a new one, one with an old meadow save, one with an isle sa
   assert.ok(goes.effects.some(e => e.type === 'start' && e.level === 'isle' && e.checkpoint));
 });
 
+
+test('no player reaches the old meadow: every way the flow can go starts the prologue or the isle', () => {
+  const choices = ['continue', 'new', 'settings', 'credits', 'main'];
+  const events = [
+    { type: 'boot' }, { type: 'loaded' }, { type: 'water-long' }, { type: 'skip' }, { type: 'won', level: 'vigil' },
+    { type: 'won', level: 'isle' }, { type: 'shore-done' }, { type: 'confirm-yes' }, { type: 'confirm-no' }, { type: 'again' },
+    { type: 'pause' }, { type: 'resume' }, { type: 'back' }, { type: 'lost' }, { type: 'hidden' },
+    ...choices.map(choice => ({ type: 'menu', choice })),
+    ...['resume', 'main', 'new', 'map', 'book'].map(choice => ({ type: 'pause-menu', choice })),
+    { type: 'pause-menu', choice: 'main', down: true }
+  ];
+  const starts = new Set();
+  const seen = new Set();
+  // Every player a browser can hold: new, first launch seen, an old meadow save, an isle save, resume words old and new.
+  const players = [
+    { seen: false, checkpoint: null, resume: null }, { seen: true, checkpoint: null, resume: null },
+    { seen: true, checkpoint: { v: 1, level: 'meadow' }, resume: 'meadow' }, { seen: true, checkpoint: true, resume: 'isle' },
+    { seen: true, checkpoint: null, resume: 'shore' }, { seen: true, checkpoint: null, resume: 'temple' }
+  ];
+  const queue = players.map(p => createFlow({ ...p, at: null }));
+  while (queue.length && seen.size < 4000) {
+    const flow = queue.shift(), key = JSON.stringify(flow);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const event of events) {
+      const { flow: after, effects } = next(flow, event);
+      for (const effect of effects) {
+        if (effect.type === 'start' || effect.type === 'load') starts.add(effect.level ?? effect.stage);
+      }
+      queue.push(after);
+    }
+  }
+  assert.ok(seen.size > 20, `walked ${seen.size} states`);
+  assert.ok(!starts.has('meadow'), `a way leads to the old meadow: ${[...starts].join(', ')}`);
+  assert.deepEqual([...starts].sort(), ['isle', 'vigil']);
+});
