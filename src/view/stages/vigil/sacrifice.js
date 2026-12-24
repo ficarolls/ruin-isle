@@ -53,6 +53,7 @@ const turn = (from, to, k) => {
 const KEEPER_ACTS = [
   [S.come, 'KneelTalk', { L: 'shoulderR' }],
   [S.lines.find(([, n]) => n === 'look')[0] - 10, 'KneelTalk', { L: 'cheek' }],                    // "Look at me, Tavi. Not at him.": his hand turns the boy's chin
+  [S.lines.find(([, n]) => n === 'look')[0] + 100, 'KneelTalk', { L: 'shoulderR' }],              // at the cut to 13b his hand is down on the boy's shoulder: his face clean
   [S.shard - 20, 'KneelTalk', { L: 'give', R: 'give' }], // the broken blade across the boy's palms, his hands on the boy's
   [S.cloak, 'KneelCloak', {}],                           // the clasp at the boy's throat, then his hands on his shoulders
   [S.given + 10, 'KneelTalk', { L: 'shoulderR' }],
@@ -299,7 +300,7 @@ export function sacrificeShot(run, rig, calm = false) {
     faces: ['keeper', 'tavi', 'king'].map(who => ({ head: heads[who].clone().setY(heads[who].y + (who === 'king' ? 0 : .05)), r: who === 'king' ? .5 : .25 })) };
   if (subjects) {
     // Solved once per beat and every 6 ticks in it (the scene moves slowly), the same for both shoulders' tries.
-    const key = `${beat}:${calm ? '' : Math.floor(t / (beat === '17' ? 2 : 6))}:${aspect.toFixed(2)}:${spoken.band ? 'line' : ''}`;      // a caption coming on frames anew
+    const key = `${beat}:${calm ? '' : Math.floor(t / (beat === '17' ? 2 : 6))}:${aspect.toFixed(2)}:${spoken.band && !calm ? 'line' : ''}`;      // a caption coming on frames anew
     if (solved.key !== key) {
       const last = solved.beat === beat ? solved.eye.clone() : null;
       const aimed = want.aim.y;

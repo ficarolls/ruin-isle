@@ -54,7 +54,7 @@ test('with reduced motion each beat of the sacrifice is one still frame: no glid
   const run = createRun({ level: 'vigil', step: 'fall', seed: 7 }), camera = new THREE.PerspectiveCamera(50, 16 / 9);
   const rig = { camera, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
   const beats = [[5, S.come - 5], [S.come + 5, S.crack - 5], [S.crack + 5, S.run - 5], [S.run + 5, S.back - 5], [S.cloak + 5, S.lines.find(([, n]) => n === 'keeper')[0] - 5],
-    [S.push - 40, S.push - 8], [S.over + 5, S.lights - 5], [S.lights + 5, S.sparks + 145], [S.sparks + 155, S.alone - 5], [S.alone + 5, S.long]];
+    [S.push - 40, S.push - 12], [S.over + 5, S.lights - 5], [S.lights + 5, S.sparks + 145], [S.sparks + 155, S.alone - 5], [S.alone + 5, S.long]];
   for (const [from, to] of beats) {
     while (run.stepTick < from) step(run);
     sacrificeShot(run, rig, true);
