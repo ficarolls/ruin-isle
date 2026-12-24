@@ -309,6 +309,7 @@ export function heroPose(run, hero, mix = 0, rig) {
   const t = king.stateTick + mix, H = HAMMER, long = run.tuning.king.catch;
   if (run.story.taking === 'spear') return spearPose(run, hero, king, t, long, dx / d, dz / d);
   if (run.story.taking === 'dawn') return dawnPose(run, hero, king, t, long, dx / d, dz / d);
+  if (run.story.taking === 'fire') return flamePose(run, hero, king, t, run.tuning.king.catch, dx / d, dz / d);
   // Near until the cut (then the rules have put him in the far staging); from afar from the start.
   const near = closeCatch(run, king) && t < H.squeeze;
   // The hammer's film (takings.js), the Keeper's half: near, he swings it down from above and hangs on it in the claw;
@@ -361,12 +362,36 @@ function dawnPose(run, hero, king, t, long, fx, fz) {
   caughtPose.yaw = Math.atan2(fx, fz);
   if (t < D.keeper) {
     caughtPose.clip = 'Dawn';
-    caughtPose.moment = .08 + .37 * smoothstep(0, D.fly, t) + .2 * smoothstep(D.open + 20, D.shut, t);
+    // His arm held out through the pour, against the pull; it empties and falls only at the shut.
+    const held = .3;      // the Dawn clip's arm reaching out at him
+    caughtPose.moment = .08 + (held - .08) * smoothstep(0, D.fly, t) + .2 * smoothstep(D.shut - 6, D.shut + 10, t);
   } else {
     caughtPose.clip = 'GetUp';
     caughtPose.moment = .46 + .02 * smoothstep(D.keeper, D.again, t) + .5 * smoothstep(D.back, long, t);
   }
   caughtPose.weapon = null;
+  caughtPose.weaponScale = 1;
+  caughtPose.weaponCooling = 0;
+  return caughtPose;
+}
+
+/**
+ * The flame's film, the Keeper's half: one burning stroke with everything in it, held where the King's claw catches
+ * the blade; at the snap he is thrown back with the broken blade; on his half second he holds it before him and looks
+ * at the stump, where one ember still breathes.
+ */
+function flamePose(run, hero, king, t, long, fx, fz) {
+  const F = TAKINGS.fire, thrown = .8 * smoothstep(F.snap, F.snap + 10, t);
+  caughtPose.x = hero.x - fx * thrown; caughtPose.z = hero.z - fz * thrown; caughtPose.y = undefined;
+  caughtPose.yaw = Math.atan2(fx, fz);
+  if (t < F.keeper) {
+    caughtPose.clip = 'Slash';
+    caughtPose.moment = .05 + .33 * smoothstep(0, F.catch, t) + .2 * smoothstep(F.snap, F.snap + 14, t);
+  } else {
+    caughtPose.clip = 'Dawn';
+    caughtPose.moment = .07 + .02 * smoothstep(F.keeper, F.again, t);
+  }
+  caughtPose.weapon = 'sword';
   caughtPose.weaponScale = 1;
   caughtPose.weaponCooling = 0;
   return caughtPose;
@@ -590,7 +615,7 @@ export function vigilShot(run, rig, hero, real, calm) {
         if (cut === 0) {
           const push = calm ? 0 : .06 * smoothstep(0, B.cuts[1], t);
           shot.at.lerp(shot.to, push);
-        } else if (run.story.taking === 'dawn' && cut === 1 && t >= B.wide) {
+        } else if (run.story.taking === 'dawn' && cut === 1 && t >= B.wide || run.story.taking === 'fire' && cut === 1 && t >= B.river && t < B.drink) {
           // The Dawn's one picture: wide, side-on and low from the open side, both nearly silhouettes in the rose light
           // from his ribs, the arc between them, the square and the sky round them; it falls dark at shut.
           const mx = (hero.x + foe.x) / 2, mz = (hero.z + foe.z) / 2, apart = Math.hypot(foe.x - hero.x, foe.z - hero.z);
@@ -599,7 +624,7 @@ export function vigilShot(run, rig, hero, real, calm) {
             closeEye.set(mx - fz * s * (apart * 1.5 + 5), y + .9, mz + fx * s * (apart * 1.5 + 5));
             if (framed(shot, closeEye, closeAim, portrait ? 78 : 46)) break;
           }
-        } else if (run.story.taking === 'dawn' && (cut === 1 || cut === 3)) {
+        } else if ((run.story.taking === 'dawn' || run.story.taking === 'fire') && (cut === 1 || cut === 3)) {
           // Close on him with dark sky behind, not the lit door: from his side, the court's parapet and the sky beyond.
           closeAim.set(foe.x, y + 3.5, foe.z);
           let ok = false;
@@ -614,11 +639,16 @@ export function vigilShot(run, rig, hero, real, calm) {
           if (run.story.taking === 'spear' || run.story.taking === 'dawn') closeAim.set(foe.x, y + 3.5, foe.z);      // the chest: the spear, the open ribs
           else closeAim.set(foe.x * .7 + hx * .3, y + 4.2, foe.z * .7 + hz * .3);
           framed(shot, closeEye, closeAim, portrait ? 60 : run.story.taking === 'spear' || run.story.taking === 'dawn' ? 46 : 40);
+        } else if (cut === 2 && run.story.taking === 'fire') {
+          // Close on the broken blade in his hand, its stump and its one ember, his face looking down at it behind.
+          closeEye.set(hero.x + fx * .95 + fz * .55, hero.y + 1.15, hero.z + fz * .95 - fx * .55);
+          closeAim.set(hero.x + fx * .2, hero.y + 1.25, hero.z + fz * .2);
+          framed(shot, closeEye, closeAim, portrait ? 52 : 34);
         } else if (cut === 2) {
           // The Keeper's face and raised hands as the stone bursts: from between them, a little to the side.
           // Chest to hair, a little below his eyes, from the burst's side (front left of him).
           // (In the Dawn's film he is down on one knee: the eye goes down with him.)
-          const kneel = run.story.taking === 'dawn' ? .45 : 0, off = run.story.taking === 'dawn' ? 1.5 : 2.1;      // (closer on his face there)
+          const kneel = run.story.taking === 'dawn' ? .22 : 0, off = run.story.taking === 'dawn' ? 1.5 : 2.1;      // (closer on his face there)
           closeEye.set(hero.x - fx * off + fz * side * .7, hero.y + 1.3 - kneel, hero.z - fz * off - fx * side * .7);
           closeAim.set(hero.x, hero.y + 1.62 - kneel, hero.z);
           framed(shot, closeEye, closeAim, portrait ? 50 : 32);

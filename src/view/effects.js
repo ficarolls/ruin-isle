@@ -1281,6 +1281,13 @@ export function makeEffects() {
               a.mesh.scale.set(move.name === 'backslash' ? -1 : 1, tall, 1);
             } else trail.arc = null;
         }
+        // The broken blade (after the flame's film): at each strike its ember flares into a thin, short-lived edge of pale
+        // gold in the shape of the lost blade, then falls back to the ember. No flame, clearly weaker than the burning
+        // sword: "The blade is broken. The fire in it is not."
+        if (trail.arc && run.story.sword === 'broken' && move.weapon === 'sword') {
+          u.uColor.value.setRGB(.9, .78, .5); u.uRim.value.setRGB(1.5, 1.35, .95); u.uFlame.value = 0;
+          u.uWidth.value *= .45; trail.fade = 16; trail.lead = 1.2;
+        }
         if (move.name === 'lunge') {
           lungeStreak.mesh.position.set(h.from.x, h.y + .95 * tall, h.from.z);
           lungeStreak.mesh.rotation.set(0, Math.atan2(h.fx, h.fz), 0);

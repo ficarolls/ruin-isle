@@ -3,13 +3,13 @@
 import { closeCatch } from './stages/vigil/scene.js';
 import { SACRIFICE } from '../levels/vigil/pupil.js';
 import { kingCrack } from './stages/vigil/sacrifice.js';
-import { DAWN, HAMMER, SPEAR, TAKINGS } from '../levels/vigil/takings.js';
+import { DAWN, FLAME, HAMMER, SPEAR, TAKINGS } from '../levels/vigil/takings.js';
 import * as THREE from 'three';
 import { JAW_VERTEX, KING_EYES, KING_FACE_HEAD, makeKingFace } from './king.js';
 import { NOISE, shared, toon, viewState } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
 import { GLINT } from '../enemies.js';
-import { fireCuts, shadowGlow, WHIRL } from './effects.js';
+import { bladePoses, fireCuts, shadowGlow, WHIRL } from './effects.js';
 
 const TALL = 5.7, STRIKE = .6, TAU = Math.PI * 2;
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -500,7 +500,7 @@ void main() {
       crushed = false;
     },
     update(e, dt, t, run, camera) {
-      const taking = e.state === 'catch' ? run.story.taking ?? 'hammer' : null, hammerFilm = taking === 'hammer', spearFilm = taking === 'spear', dawnFilm = taking === 'dawn';
+      const taking = e.state === 'catch' ? run.story.taking ?? 'hammer' : null, hammerFilm = taking === 'hammer', spearFilm = taking === 'spear', dawnFilm = taking === 'dawn', flameFilm = taking === 'fire';
       // Out of the spear's laugh: his head and jaw are his own again.
       if (laughing && !spearFilm && face) { face.want.bow = 0; face.holdJaw(null); laughing = false; }
       const { state, move } = e, spec = run.tuning.shadow, k = e.stateTicks ? Math.min(1, t / e.stateTicks) : 0;
@@ -570,6 +570,15 @@ void main() {
         hot = .5 + 1.2 * swell(S.snap, S.snap + 10, S.drunk, S.back, t);
         heart = .8 + 1.6 * swell(S.snap + 30, S.drunk, S.back, e.stateTicks, t);
         mouth = swell(S.snap + 8, S.snap + 20, S.drunk - 10, S.drunk, t) * 1.6;
+      } else if (flameFilm) {
+        // The flame's film (takings.js): he catches the burning blade, the river of its fire runs up his arm into his ribs,
+        // his fist closes and the blade snaps; he drinks it, his crown grows; then the stillness of the fourth fire.
+        const F = FLAME;
+        play('Back', .16 + .1 * smoothstep(F.catch - 6, F.catch + 4, t) + .08 * swell(F.snap, F.snap + 4, F.snap + 20, F.drink + 20, t), .08);
+        right = smoothstep(F.catch, F.river, t) * .8 + smoothstep(F.river, F.snap, t) * 1.6 * (1 - smoothstep(F.snap, F.drunk, t));
+        hot = .5 + 1.4 * swell(F.snap, F.snap + 12, F.drunk, F.back, t);
+        heart = .8 + 1.2 * smoothstep(F.river, F.snap, t) + 1.4 * swell(F.drink, F.drunk, F.back, e.stateTicks, t);
+        mouth = swell(F.drink, F.drink + 10, F.drunk - 10, F.drunk, t) * 1.4;
       } else if (dawnFilm) {
         // The Dawn's film (takings.js): it strikes him and for a breath it seems to work, he is pressed back and his fires
         // pale (hope .. open); then he spreads his arms, his ribs open and the Dawn pours into them, a rose blaze inside
@@ -694,6 +703,25 @@ void main() {
           effects?.sparks(spot.x, spot.y, spot.z, 26, [2.4, 2.0, 1.3], 5);
         }
       }
+      if (flameFilm) {
+        // His claw on the burning blade (the Keeper's blade tip), closing; at the snap the fist shuts; then the break's
+        // fire brought to his mouth beside his face, as the spear's.
+        const F = FLAME, grip = smoothstep(F.catch - 12, F.catch, t), drink = swell(F.drink, F.drink + 12, F.drunk - 12, F.drunk, t);
+        const blade = bladePoses.get(run.hero);
+        if (grip > 0 && t < F.snap + 6 && blade?.tip) {
+          catchHand(palm.copy(blade.light).lerp(blade.tip, .6), grip);
+          const close = .55 * grip + .4 * smoothstep(F.snap - 10, F.snap, t), strain = smoothstep(F.river, F.snap, t) * .04 * Math.sin(t * 2.1);
+          for (const { bone, rest } of fingers) { bone.quaternion.copy(rest); bone.rotateZ(close + strain); }
+          group.updateMatrixWorld(true);
+        } else if (drink > 0) {
+          bones.Head.getWorldPosition(palm);
+          const yaw = group.rotation.y;
+          palm.addScaledVector(spearDir.set(Math.sin(yaw), 0, Math.cos(yaw)), .28).addScaledVector(flow.set(-Math.cos(yaw), 0, Math.sin(yaw)), .42).y -= .3;
+          catchHand(palm, drink);
+          for (const { bone, rest } of fingers) { bone.quaternion.copy(rest); bone.rotateZ(.95); }
+          group.updateMatrixWorld(true);
+        }
+      }
       if (hammerFilm) {
         // Near, the claw holds the hammer in the Keeper's hands until the cut; from the cut on, the far staging: the
         // hammer in the claw before his eyes (the rules moved the Keeper off then).
@@ -756,8 +784,8 @@ void main() {
       // his hand up the arm (then the arc rises from the hand to the shoulder).
       // In the spear's film from the break in his hand into his mouth and down to the ribs.
       // In the Dawn's film the Dawn itself: from the Keeper's raised hand in an arc into the King's open ribs.
-      const film = !!taking, age = film ? t - (spearFilm ? SPEAR.snap : dawnFilm ? DAWN.fly : HAMMER.burst) : run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
-      const span = dawnFilm ? DAWN.shut - DAWN.fly + 4 : 68;
+      const film = !!taking, age = film ? t - (spearFilm ? SPEAR.snap : dawnFilm ? DAWN.fly : flameFilm ? FLAME.river : HAMMER.burst) : run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
+      const span = dawnFilm ? DAWN.shut - DAWN.fly + 4 : flameFilm ? FLAME.drunk - FLAME.river : 68;
       ribbon.visible = run.level === 'vigil' && age >= 0 && age < span;
       // The rose night: one slow swell while it pours into him, weaker with reduced motion; never a flicker.
       // ... and at the shut it falls dark within .2 s, his crown alone.
@@ -769,15 +797,16 @@ void main() {
         bones.RightHand.getWorldPosition(palm);
         bones.Spine2.getWorldPosition(core);
         start.set(run.hero.x, run.hero.y + 1.35, run.hero.z);
-        if (hammerFilm) { start.copy(palm); bones.RightArm.getWorldPosition(palm); }
+        if (hammerFilm || flameFilm) { start.copy(palm); bones.RightArm.getWorldPosition(palm); }
         if (spearFilm) { start.copy(palm); bones.Head.getWorldPosition(palm); }
         if (dawnFilm) {
           const h = run.hero, fx = e.x - h.x, fz = e.z - h.z, d = Math.hypot(fx, fz) || 1;
           start.set(h.x + fx / d * .45, h.y + 1.75, h.z + fz / d * .45);
           palm.lerpVectors(start, core, .7).y += .6;
         }
-        const head = dawnFilm ? smoothstep(0, DAWN.hope - DAWN.fly, age) : smoothstep(0, 40, age);
-        const tail = dawnFilm ? smoothstep(DAWN.open - DAWN.fly + 24, span - 4, age) : smoothstep(24, 68, age);
+        const head = dawnFilm ? smoothstep(0, DAWN.hope - DAWN.fly, age) : flameFilm ? smoothstep(0, FLAME.snap - FLAME.river, age) : smoothstep(0, 40, age);
+        // (The Dawn's arc stands whole from his hand to the ribs through the pour, and only goes into him at the shut.)
+        const tail = dawnFilm ? smoothstep(DAWN.shut - DAWN.fly - 12, span - 2, age) : flameFilm ? smoothstep(FLAME.drink - FLAME.river, span, age) : smoothstep(24, 68, age);
         ribbonSide.copy(palm).sub(start).cross(up).normalize();
         if (ribbonSide.lengthSq() < .1) ribbonSide.set(1, 0, 0);
         ribbonUp.copy(ribbonSide).cross(target.copy(palm).sub(start).normalize()).normalize();
@@ -787,10 +816,10 @@ void main() {
           if (f < .70) {
             const q = f / .70;
             ribbonPoint.lerpVectors(start, palm, q);
-            ribbonPoint.y += Math.sin(q * Math.PI) * 1.65;
+            ribbonPoint.y += Math.sin(q * Math.PI) * (dawnFilm ? .45 : 1.65);
           } else ribbonPoint.lerpVectors(palm, core, (f - .70) / .30);
           const pulse = .75 + .25 * Math.sin(f * 43 - age * .45);
-          const width = (.045 + .15 * Math.sin(Math.PI * i / RIBBON)) * pulse * (dawnFilm ? 2.2 : 1);      // (the Dawn reads from the wide)
+          const width = (.045 + .15 * Math.sin(Math.PI * i / RIBBON)) * pulse * (dawnFilm ? 2.8 : 1);      // (the Dawn reads from the wide)
           ribbonPoint.addScaledVector(ribbonSide, .10 * Math.sin(f * 21 - age * .32)).addScaledVector(ribbonUp, .07 * Math.cos(f * 30 - age * .40));
           const lit = dawnFilm ? .7 + .9 * f * f : 1;
           const red = (dawnFilm ? 2.2 : 2.1) * lit, green = dawnFilm ? .95 * lit : mix(1.35, .32, smoothstep(.65, 1, f)), blue = dawnFilm ? mix(1.3, .9, f) * lit : mix(.20, .025, smoothstep(.65, 1, f));
@@ -802,7 +831,7 @@ void main() {
           }
         }
         ribbonGeometry.attributes.position.needsUpdate = ribbonGeometry.attributes.color.needsUpdate = true;
-        ribbon.material.uniforms.uFade.value = swell(0, 8, 52, 68, age);
+        ribbon.material.uniforms.uFade.value = swell(0, 8, span - 16, span, age);      // (each film's own span)
       }
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;

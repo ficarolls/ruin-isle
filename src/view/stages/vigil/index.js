@@ -17,6 +17,7 @@ import { closeStatues, easePillars, layStatues, makeFightCracks, makeRuin } from
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
+import { TAKINGS } from '../../../levels/vigil/takings.js';
 import { kingCrack, sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
 import { makeSparks } from './sparks.js';
 import { ISLE, makeIsle } from './isle.js';
@@ -509,6 +510,7 @@ void main() {
   }
 
   const shown = { pillars: [1, 1, 1, 1] };
+  let drinkBase = null;
   const bowlEuler = new THREE.Euler();
   const falling = new THREE.Matrix4(), bowlPos = new THREE.Vector3(), bowlRotation = new THREE.Quaternion(), bowlScale = new THREE.Vector3().setScalar(2.6 * GUARDIAN.size);
   let flare = 0, lastRun = null, spilled = false, strideAt = -Infinity;
@@ -705,6 +707,28 @@ void main() {
         for (let i = 0; i < life.length; i++) set(i, 0);
         if (moved) fires.changed();     // the first dark frame only: after it every fire already stands at 0
         if (king) kit.shared.uFire.value.set(king.x, land.height(king.x, king.z) + 3.4, king.z, scene.ribs);
+      }
+      // Taking 3: the King drinks ALL light. While the Dawn pours into him the door, the lamps, the bowls and his own fire
+      // wall sink to about 15 %, so the rose arc and his ribs are the only light in the world; at the shut even that goes;
+      // under "Your dawn." the door and the lamps come back slowly. Only the lights' uniforms change, no new draws.
+      const drinking = king?.state === 'catch' && run.story.taking === 'dawn' ? run.tick - run.story.takeAt + frame.mix : -1;
+      if (drinking >= 0) {
+        const D = TAKINGS.dawn, k = 1 - .85 * smoothstep(D.open, D.open + 18, drinking) - .15 * smoothstep(D.shut - 4, D.shut + 4, drinking)
+          + smoothstep(D.line, D.line + 60, drinking);
+        const keep = Math.min(1, Math.max(.0, k));
+        for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].w *= keep;
+        lamps.uDoorLight.value *= keep;
+        halo.uniforms.uPower.value *= keep;
+        lamps.uFires.value = keep;
+        carve.value *= keep;
+        wall.forEach(f => { f.uniforms.uPower.value *= keep; });
+        drinkBase ??= life.slice();
+        for (let i = 0; i < life.length; i++) set(i, drinkBase[i] * keep);
+        if (moved) fires.changed();
+      } else if (drinkBase) {
+        for (let i = 0; i < life.length; i++) set(i, drinkBase[i]);
+        drinkBase = null;
+        if (moved) fires.changed();
       }
       // The door's own face: dark while he waits in it (only his eyes and ribs burn), else as bright as its light.
       portal.material.uniforms.uDoor.value = waiting ? .025 : lamps.uDoorLight.value;

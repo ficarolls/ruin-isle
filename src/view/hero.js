@@ -11,6 +11,10 @@ import { blowPhase, capeOn, glowOf, weaponOf, WEAPON_NODES } from './arms.js';
 import { burning } from '../arsenal.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
+import { FLAME } from '../levels/vigil/takings.js';
+
+/** Ticks into the flame's film (taking 4), or -1: until its snap the Keeper's blade still burns in the King's claws. */
+const flameFilmAt = run => run.story.taking === 'fire' && run.enemies.some(e => e.type === 'shadow' && e.state === 'catch') ? run.tick - run.story.takeAt : -1;
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 export const HERO_SCALE = 1.65;
@@ -1150,15 +1154,16 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         }
         call.value = scene?.weaponCooling ?? Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
-        const g = glowOf(run.story.powers);
+        const g = glowOf(run.story.powers), flaming = flameFilmAt(run), stillBurning = flaming >= 0 && flaming < FLAME.snap;
         // A hero just made (a run begun at a later step) starts as the story already stands.
         if (!glow.seen) { glow.hair = g.hair; glow.arms = g.arms; cool.value = g.steel ? 1 : 0; glow.seen = true; }
         glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);
         hairGlow.value = glow.hair; lavaGlow.value = glow.arms;
-        steelBlade.value = g.steel ? 1 : 0;
-        cool.value = ease(cool.value, g.steel ? 1 : 0, 1.5, real);
-        burns = burning(run) && shown === 'sword';
-        brokenArm.value = run.story.sword === 'broken' && run.stepName === 'fall' ? 1 : 0;
+        steelBlade.value = g.steel && !stillBurning ? 1 : 0;
+        cool.value = ease(cool.value, g.steel && !stillBurning ? 1 : 0, 1.5, real);
+        burns = (burning(run) || stillBurning) && shown === 'sword';
+        // Broken from the flame's snap on (taking 4), or from the end of the duel.
+        brokenArm.value = run.story.sword === 'broken' ? 1 : 0;
       } else {
         sword.visible = swordTold !== 'none';                          // a scene's boy may carry no sword (Tavi's lantern)
         broken.value = swordTold === 'broken' ? 1 : 0;                // the temple's fall, and the shore's fragment
@@ -1167,7 +1172,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         burns = fire && run.story.sword === 'burning';
       }
       // The sword's fire burns whole until the King breaks the blade (story.sword); the old dimming by blows is gone.
-      const left = 1;
+      // In the flame's film the river drains the blade's fire into the King's claws before the snap.
+      const drain = keeper ? flameFilmAt(run) : -1, left = drain >= FLAME.river ? Math.max(.05, 1 - (drain - FLAME.river) / (FLAME.snap - FLAME.river)) : 1;
       blaze = Math.abs(left - blaze) > .9 ? left : ease(blaze, left, 5, dt);
       if (keeperFlame) keeperFlame.uniforms.uBlaze.value = blaze;
       else {
@@ -1209,6 +1215,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         if (bladePoses.get(h) !== pose) bladePoses.set(h, pose);
         const t = shared.uTime.value;
         uFire.set(pose.light.x, pose.light.y, pose.light.z, (1.24 + Math.sin(t * 17) * .105 + Math.sin(t * 29.8) * .055) * (.35 + .65 * blaze));
+      } else if (keeper && run.stepName === 'king' && run.story.sword === 'broken' && group.visible) {
+        // After the flame's snap one ember stays caught in the stump of his blade, breathing as the shard breathes in the
+        // ending: the reason it still glows there.
+        blade_.localToWorld(pose.light.set(0, .3 * length, 0));
+        const t = shared.uTime.value, breath = .72 + .28 * Math.sin(t * 5.3);
+        uFire.set(pose.light.x, pose.light.y, pose.light.z, .22 * breath);
+        glint.size = .07 + .05 * breath;
+        if (effects && dt > 0) effects.bits.add('star', pose.light.x, pose.light.y, pose.light.z, glint);
       } else if (!keeper && run.stepName === 'fall' && run.story.sword === 'broken' && group.visible) {
         // The broken blade still glows in his hand as he falls, and goes out before the sea: the last warm thing.
         hand.localToWorld(pose.light.set(0, .35, 0));

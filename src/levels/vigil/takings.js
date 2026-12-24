@@ -37,8 +37,22 @@ export const SPEAR = { release: 10, stick: 22, look: 40, draw: 74, snap: 118, li
 export const DAWN = { cast: 0, fly: 20, hope: 30, open: 50, rose: 70, wide: 80, shut: 118, line: 150, keeper: 150, again: 182, drunk: 204, out: 214, back: 222,
   gap: 6, stage: 40, cuts: [0, 40, 150, 182, 214] };
 
+/**
+ * The sword's flame, the fourth and last fire: here the sword breaks. The Keeper puts everything into one burning stroke
+ * (swing); the King catches the burning blade in his bare claws (catch); the flame runs out of the blade into his claws
+ * and up his arm, a living river (river); he closes his fist and the blade snaps (snap), a short silence; he drinks the
+ * river (drink) and names it (line); close on the Keeper's broken blade: its stump still glows, one ember breathing as
+ * the shard breathes in the ending, and the Keeper looks at it (keeper .. out); the row with no fire left and the last
+ * pillar (out); the King's stillness follows as after every fourth fire. `long`: this film's own length in ticks.
+ */
+export const FLAME = { swing: 0, catch: 40, river: 50, snap: 140, drink: 150, line: 160, keeper: 215, again: 275, drunk: 210, out: 275, back: 285, gap: 2.2,
+  stage: 40, long: 330, cuts: [0, 40, 215, 275, 275] };
+
 /** Every taking that is a film, by the power's name (POWERS). */
-export const TAKINGS = { hammer: HAMMER, spear: SPEAR, dawn: DAWN };
+export const TAKINGS = { hammer: HAMMER, spear: SPEAR, dawn: DAWN, fire: FLAME };
+
+/** A film's length in ticks: its own, or the King's catch. */
+export const filmLong = (run, name) => TAKINGS[name]?.long ?? run.tuning.king.catch;
 
 /** The taking on screen now: { name, beats, t, long } with t in ticks since the loss (with the picture's fraction), or null. */
 export function takingNow(run, mix = 0) {
@@ -46,7 +60,7 @@ export function takingNow(run, mix = 0) {
   const king = run.enemies.find(e => e.type === 'shadow');
   if (king?.state !== 'catch') return null;
   const name = run.story.taking ?? 'hammer';
-  return { name, beats: TAKINGS[name], t: run.tick - run.story.lossAt + mix, long: run.tuning.king.catch };
+  return { name, beats: TAKINGS[name], t: run.tick - run.story.lossAt + mix, long: filmLong(run, name) };
 }
 
 /** Which shot of the film's cuts stands at t: 0, 1, 2 ... */

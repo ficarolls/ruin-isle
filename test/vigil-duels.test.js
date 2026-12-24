@@ -82,20 +82,23 @@ test('the four powers go in order and their pillars fade', () => {
     advance(run, Math.max(0, run.tuning.king.gap - run.tuning.king.fade - wait));
   }
   assert.ok(Object.values(run.story.powers).every(p => !p));
+  // The fourth fire's film (taking 4) and the stillness after it run out first.
+  for (let i = 0; i < 600 && ['catch', 'still'].includes(foe(run).state); i++) { advance(run, 1); update(run); }
   assert.equal(foe(run).next, null, 'the fourth loss does not set the last blow');
   update(run, [drain(run)]);
   assert.equal(foe(run).next, 'last');
 });
 
-test('the fourth loss holds both fighters for sixty story ticks even without freeze', () => {
+test('the fourth loss: its film, then both fighters held for sixty story ticks even without freeze', () => {
   const run = quietKing();
   Object.assign(run.story.powers, { hammer: false, spear: false, dawn: false });
   const enemy = foe(run), spec = specOf(run);
-  step(run, { jump: true });
-  for (let i = 0; i < 8; i++) step(run);
-  const start = position(run.hero), { y, vy } = run.hero, tick = run.tick;
-  assert.ok(y > 0 && vy > 0);
   assert.deepEqual(lost(update(run, [drain(run)])), ['fire']);
+  // The flame's film (taking 4) first: the sword breaks in it, and the stillness follows its last tick.
+  assert.equal(enemy.state, 'catch');
+  for (let i = 0; i < 400 && enemy.state === 'catch'; i++) step(run);
+  assert.equal(run.story.sword, 'broken');
+  const start = position(run.hero), { y, vy } = run.hero, tick = run.tick;
   assert.equal(enemy.state, 'still');
   for (let i = 0; i < spec.still - 1; i++) {
     run.freeze = 0; // Reduced motion drains hit-stop before stepping.
