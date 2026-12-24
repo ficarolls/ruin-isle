@@ -18,6 +18,8 @@ import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
 import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
+import { makeSparks } from './sparks.js';
+import { SACRIFICE } from '../../../levels/vigil/pupil.js';
 import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
@@ -433,6 +435,13 @@ void main() {
   const stillUntil = WAKE_SWAP;
   let laid = '', woke = null, bodyUp = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
+  // The four sparks at the end (sparks.js): out of the dome, to the mountain in the east, the forest in the west, the
+  // meadow far south and the bay near below; seen from the temple looking south.
+  const DOME = new THREE.Vector3(0, 52, -78);
+  const sparks = makeSparks({ hammer: new THREE.Vector3(450, 40, 350), flame: new THREE.Vector3(-450, 0, 350),
+    spear: new THREE.Vector3(0, -20, 900), dawn: new THREE.Vector3(60, -160, 140) });
+  sparks.group.visible = false;
+  group.add(sparks.group);
   /** The guardian that stands between the eye and the Keeper, if any: it steps out of the picture (the eye may go out over
    * the square's parapet, src/view/stages/vigil/camera.js room). */
   function between(at, hero) {
@@ -668,7 +677,17 @@ void main() {
       if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);
       // The sacrifice: every fire out, temple and windows dark; one warm light, the fire in the King's ribs.
       sacrificeLight(run, scene);
-      carve.value = lamps.uFires.value = scene.dark ? 0 : 1;
+      if (run.stepName === 'fall') {
+        const st = run.stepTick + frame.mix, S = SACRIFICE;
+        // One breath of his mask cracking (lane faces' king.js shows the old eyes).
+        const face = globalThis.__faces?.live?.king;
+        if (face?.want) face.want.crack = st >= S.crack && st < S.run ? 1 : 0;
+        sparks.group.visible = st >= S.sparks && st < S.alone;
+        if (sparks.group.visible) sparks.update((st - S.sparks) / 60, DOME, eye);
+      } else sparks.group.visible = false;
+      // The sacrifice puts every fire out; the temple's windows (the carved glow) burn on until the lights die.
+      lamps.uFires.value = scene.dark ? 0 : 1;
+      carve.value = scene.dark ? scene.windows ?? 0 : 1;
       if (scene.dark) {
         for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].set(0, -999, 0, 0);
         lamps.uDoorLight.value = 0;

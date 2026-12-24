@@ -11,12 +11,6 @@ import { clamp, smoothstep } from '../../../geometry.js';
 import { SACRIFICE as S } from '../../../levels/vigil/pupil.js';
 
 const keeperPose = {};
-// Which side of the boy the eye stands on in his shots: Tavi at the left third, his master at the right.
-const SIDE = -1;
-const tmp = { set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, lerp(b, k) { this.x += (b.x - this.x) * k; this.y += (b.y - this.y) * k; this.z += (b.z - this.z) * k; return this; } };
-const last = { x: 0, y: 0, z: 0, copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } };
-// How far Tavi has fallen k ticks after the push (pupil.js says the same).
-const fallY = k => Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .0014;
 const turn = (from, to, k) => {
   let d = (to - from) % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
@@ -28,19 +22,20 @@ const turn = (from, to, k) => {
 // blade 740, keeper 1008, cant 1200, can 1362, live 1554, master 1716 (SACRIFICE.lines).
 const KEEPER_ACTS = [
   [S.come, 'KneelTalk', { L: 'shoulderR' }],
-  [500, 'KneelTalk', { L: 'cheek' }],                    // "Look at me, Tavi. Not at him.": his hand turns the boy's chin
+  [S.lines.find(([, n]) => n === 'look')[0] - 10, 'KneelTalk', { L: 'cheek' }],                    // "Look at me, Tavi. Not at him.": his hand turns the boy's chin
   [S.shard - 20, 'KneelTalk', { L: 'give', R: 'give' }], // the broken blade across the boy's palms, his hands on the boy's
   [S.cloak, 'KneelCloak', {}],                           // the clasp at the boy's throat, then his hands on his shoulders
   [S.given + 10, 'KneelTalk', { L: 'shoulderR' }],
-  [1340, 'KneelTalk', { L: 'cheek' }],                   // "You can. Light them again.": his palm on the boy's cheek
+  [S.lines.find(([, n]) => n === 'can')[0] - 22, 'KneelTalk', { L: 'cheek' }],                   // "You can. Light them again.": his palm on the boy's cheek
   [S.rise, 'StandUp', {}],
   [S.hands, 'HandsChest', {}],                           // his palms come to the boy's chest, and stay
   [S.push, 'Push', {}],
   [S.stand, 'HoldKing', {}, 'king']
 ];
 const TAVI_ACTS = [
-  [480, 'ListenLook', {}], [S.shard - 10, 'TakeBlade', {}], [S.cloak, 'ListenLook', {}], [1200, 'ShakeHead', {}],
-  [1330, 'ListenLook', {}], [S.push, null, {}]
+  [S.between, 'BraveBetween', {}, 'king'],             // between them, arms wide, his lantern before the King (lane faces)
+  [S.lines.find(([, n]) => n === 'look')[0] - 30, 'ListenLook', {}], [S.shard - 10, 'TakeBlade', {}], [S.cloak, 'ListenLook', {}], [S.lines.find(([, n]) => n === 'cant')[0], 'ShakeHead', {}],
+  [S.lines.find(([, n]) => n === 'can')[0] - 32, 'ListenLook', {}], [S.push, null, {}]
 ];
 const actOf = (list, t, who, partner, as = null) => {
   let row = null;
@@ -125,77 +120,95 @@ export function sacrificePose(run, mix = 0) {
 
 /** The scene's eye; false outside it. */
 /** The sacrifice's eye. Reduced motion (calm) keeps the beats and holds each one still: no glide, no fall with the boy. */
+// The ending as storyboarded (cards 9-20, the driver's notes): each beat its own shot; faces are read in close shots.
+// The marks (pupil.js): the edge at e.z (open air to the south, +z); the Keeper kneels 0.82 m from the boy in the
+// picture (the acts move him), the King comes from the north.
+const lineAt = name => S.lines.find(([, n]) => n === name)[0];
+const LOOK = lineAt('look'), BLADE = lineAt('blade'), KEEPER = lineAt('keeper'), CANT = lineAt('cant'), CAN = lineAt('can');
 export function sacrificeShot(run, rig, calm = false) {
   const s = run.story.sacrifice, p = run.story.pupil;
   if (run.stepName !== 'fall' || !s || !p) return false;
-  const shot = rig.shot, portrait = rig.camera.aspect < 1, t = run.stepTick, k = s.keeper, e = s.edge;
-  // Reduced motion holds the beats still: the King where he comes to stand, the boy where he stands.
+  const shot = rig.shot, portrait = rig.camera.aspect < 1, t = run.stepTick, e = s.edge, b = s.boy;
+  // The Keeper where the picture has him (0.82 m from the boy along their line).
+  const k = { x: b.x + (s.keeper.x - b.x) * .76, z: b.z + (s.keeper.z - b.z) * .76 };
   const king = calm ? { x: 0, z: S.king.at } : run.enemies.find(f => f.type === 'shadow') ?? { x: 0, z: 10 };
+  const mx = (k.x + b.x) / 2, mz = (k.z + b.z) / 2, lens = (wide, tall) => portrait ? tall : wide;
+  const set = (ax, ay, az, tx, ty, tz, l) => { shot.at.set(ax, ay, az); shot.to.set(tx, ty, tz); shot.lens = l; };
   if (t < S.come) {
-    // (a) Wide over the void, from the south-west: the broken edge, the two of them, the stair and the King behind.
+    // 9: wide over the void: the broken edge, the Keeper down on one knee by his broken blade, the King on the stair.
     const g = calm ? .5 : smoothstep(0, S.come, t);
-    shot.at.set(-5.5 + g * .8, 2.6 + g * .3, e.z + (portrait ? 12 : 9));
-    // A tall screen keeps the two of them in its narrow width: it looks toward them, the King above.
-    shot.to.set(portrait ? k.x * .6 : 0, 2.6, portrait ? k.z - 2.5 : (k.z + king.z) / 2);
-    shot.lens = portrait ? 62 : 46;
-  } else if (t >= S.hands && t < S.push) {
-    // (b3) From the side, low: the Keeper's open hands on the boy's chest, both faces, and behind them the King running
-    // at them: it is the Keeper who will push, to save him.
-    const dx = k.x - s.boy.x, dz = k.z - s.boy.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
-    const mx = (k.x + s.boy.x) / 2, mz = (k.z + s.boy.z) / 2, side = portrait ? 4.2 : 3.3;
-    shot.at.set(mx - uz * side + ux * .6, 1.2, mz + ux * side + uz * .6);   // out over the edge, the King beyond them
-    shot.to.set(mx, 1.25, mz - .6);
-    shot.lens = portrait ? 58 : 42;
-  } else if (t >= S.given && t < S.push) {
-    // (b2) From the cloak on the eye is Tavi's: from behind him, back and to the side, so that he stands at the left
-    // third, seen from behind, and his master's face and hands at the right third, looking at him; the King's fire small
-    // and dark between them in the depth.
-    const dx = k.x - s.boy.x, dz = k.z - s.boy.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
-    const up = calm ? 1 : smoothstep(S.rise, S.rise + 45, t), tall = portrait, back = tall ? 3.8 : 2.5, side = tall ? 1.25 : 1.25;
-    shot.at.set(s.boy.x - ux * back + uz * side * SIDE, 1.55, s.boy.z - uz * back - ux * side * SIDE);
-    const f = tall ? .62 : .62;
-    shot.to.set(s.boy.x + dx * f, 1.2 + .45 * up, s.boy.z + dz * f);
-    shot.lens = tall ? 58 : 38;
-  } else if (t < S.push) {
-    // (b) Close, outside the edge at the boy's eye: both faces; the King's dark shape fills the picture behind them.
-    const g = calm ? .5 : smoothstep(S.come, S.given, t), bx = calm ? s.boy.x : p.x;
-    shot.at.set((k.x + bx) / 2 + .15, 1.05, e.z + (portrait ? 3.6 : 2.6) - g * .3);
-    shot.to.set((k.x + bx) / 2, 1.2 + g * .15, k.z - .2);
-    shot.lens = portrait ? 56 : 40;
-  } else if (t < S.near) {
-    // (c1) Close, just below and outside the edge, falling with him: the boy large in the lower third, face and hand up,
-    // the red cloth blowing up past him; right above, the Keeper leaning out with his open hand, the King only dark
-    // and fire behind his back.
-    // Still: where he is a third of the way through his fall, the eye does not follow him down.
-    const b = calm ? { x: s.boy.x, y: -.45, z: s.boy.z + 1.1 } : p;
-    shot.at.set(b.x + .5, b.y - 1.5, b.z + 2.6);
-    shot.to.set((b.x + k.x) / 2, b.y + 1.6 + (1.8 - b.y) * .55, (b.z + e.z) / 2 - .4);
-    shot.lens = portrait ? 62 : 48;
+    set(-5.5 + g * .8, 2.6 + g * .3, e.z + lens(9, 12), portrait ? k.x * .6 : 0, 2.6, portrait ? k.z - 2.5 : (k.z + king.z) / 2, lens(46, 62));
+  } else if (t < S.crack) {
+    // 10: low behind the Keeper: the King over him, orange from below, filling the sky. "It is over, old man."
+    const g = calm ? 0 : smoothstep(S.come, S.crack, t);
+    set(k.x + 1.1, .55, k.z + 2.1 - g * .4, king.x, 3.9, king.z, lens(40, 58));
+  } else if (t < S.run) {
+    // 11: his mask close: for one breath it cracks, old human eyes (lane faces' king.js shows it), then closes.
+    set(king.x + .25, 4.15, king.z + 3.3, king.x, 4.45, king.z, lens(26, 40));
+  } else if (t < S.back) {
+    // 12: low behind the boy as he runs in between them and stands, arms wide: his lantern before the King's shape,
+    // the King fills the sky. His bravest moment.
+    const bx = calm ? .15 : p.x, bz = calm ? s.keeper.z - 1.7 : p.z;     // still: where he comes to stand
+    set(bx - .35, .75, bz + 2.3, king.x * .5 + bx * .5, 3.4, king.z, lens(38, 56));
+  } else if (t < LOOK + 100) {
+    // 13a: profile two-shot from the north at their eyes: the Keeper's hand turns the boy's face from the King to his.
+    set(mx, 1.15, mz - 2.6, mx, 1.15, mz, lens(32, 48));
+  } else if (t < BLADE) {
+    // 13b: over the Keeper's left shoulder onto Tavi's face. "Look at me, Tavi. Not at him."
+    set(k.x + .45, 1.25, k.z - .55, b.x, 1.3, b.z, lens(24, 36));
+  } else if (t < S.cloak) {
+    // 14: a true insert: four hands and the blade at the boy's chest, no face cut through.
+    set(mx, 1.2, mz - .8, mx, .95, mz, lens(26, 38));
+  } else if (t < KEEPER) {
+    // 15a: the cloak round the boy: a medium two-shot from the north-west, both whole from the waist.
+    set(mx - .9, 1.2, mz - 2.3, mx, 1.05, mz, lens(34, 50));
+  } else if (t < CANT - 10) {
+    // 15b: over Tavi's right shoulder onto the Keeper's face. "You are the Keeper now."
+    set(b.x - .5, 1.2, b.z - .45, k.x, 1.05, k.z, lens(24, 36));
+  } else if (t < CAN - 12) {
+    // 15c: the reverse, over the Keeper's shoulder onto Tavi's face. "No! I can't!"
+    set(k.x + .45, 1.2, k.z - .5, b.x, 1.3, b.z, lens(24, 36));
+  } else if (t < S.hands) {
+    // 15d: the Keeper's face, his palm on the boy's cheek, "You can. Light them again."; he rises.
+    const up = calm ? 0 : smoothstep(S.rise, S.rise + 45, t);
+    set(b.x - .6, 1.25 + .3 * up, b.z - .5, k.x, 1.05 + .55 * up, k.z, lens(26 + 8 * up, 40 + 8 * up));
+  } else if (t < S.push - 44) {
+    // 16a: over Tavi's shoulder onto the standing Keeper's face; the King only as light growing on his back.
+    set(b.x - .8, 1.45, b.z + .15, k.x, 1.6, k.z, lens(26, 40));
+  } else if (t < S.push - 4) {
+    // 16b: insert: his palms flat on the boy's chest.
+    set(mx + .2, 1.15, mz - .75, mx, 1.0, mz, lens(26, 38));
+  } else if (t < S.over) {
+    // 16c: the push, wide from the side over the edge.
+    const dx = k.x - b.x, dz = k.z - b.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, side = lens(3.3, 4.2);
+    set(mx - uz * side + ux * .6, 1.2, mz + ux * side + uz * .6, mx, 1.25, mz - .6, lens(42, 58));
+  } else if (t < S.lights) {
+    // 17: we fall with Tavi, looking up: small against the sky the Keeper turns and wraps his bare arms round the
+    // King's claws and holds. The eye goes down slowly; this is the picture we keep.
+    const f = calm ? .4 : clamp((t - S.over) / (S.lights - S.over), 0, 1), y = -1.2 - 4 * smoothstep(0, 1, f);
+    set(b.x - .4, y, e.z + .9 + f * .6, k.x * .8 + king.x * .2, 2.4, e.z - 1.4, lens(34, 52));
+  } else if (t < S.sparks + 120) {
+    // 18: from below, through the cloud: the temple's lights die; then four sparks burst out of its dome.
+    set(34, -2, 40, 0, 30, -62, lens(46, 62));
+  } else if (t < S.alone) {
+    // 19: high over the temple, looking south: the four fall far apart, each its own colour and fall.
+    set(0, 95, -118, 0, -10, 120, lens(56, 70));
   } else {
-    // (c2) The eye draws back and down over the void, out from the edge more than below it (looking up about 25
-    // degrees): the top of the stub, the Keeper's whole figure dark against the King's rib fire and the pale eye of the
-    // storm behind. He stays large (9 m at first, 14 m at the end): a quarter of the frame at 9.4 s, an eighth at 11 s.
-    const f = calm ? .5 : clamp((t - S.near) / (S.long - S.near), 0, 1), d = 8.6 + 5.4 * smoothstep(0, 1, f), up = 25 * Math.PI / 180;
-    const kz = e.z - .45, from = calm ? 1 : clamp((t - S.near) / 20, 0, 1);
-    tmp.set(k.x * .6 + 1.4, 1.1 - Math.sin(up) * d, kz + Math.cos(up) * d);
-    // Out of the falling shot without a jump: the first half second carries the eye from where it fell.
-    if (from < 1) tmp.lerp(last, 1 - from);
-    shot.at.copy(tmp);
-    // A tall screen looks a little higher: the underside of the stub stays out of its lower half.
-    shot.to.set(k.x * .8, portrait ? 2.6 : 1.6, kz - 1.2);
-    shot.lens = 38;
+    // 20: the dark temple, only the King's ribs on the edge, alone; then the cloud closes.
+    set(5.5, 1.2, 27, king.x, 3.2, king.z, lens(40, 56));
   }
-  if (t < S.near) last.copy(shot.at);
   shot.on = 1;
   shot.free = true;
   return true;
 }
 
-/** How the scene lights: whether the fires are out, and how strong the King's rib fire burns on them (0 to ~1.5). */
 export function sacrificeLight(run, out = {}) {
   const on = run.stepName === 'fall' && !!run.story.sacrifice, t = on ? run.stepTick : 0;
   out.dark = on ? 1 : 0;
   // The King's fire is the last light: it grows as he comes and runs, closes with the claws and is out at S.dark.
-  out.ribs = on ? (.35 + 1.1 * smoothstep(0, S.king.reach, t)) * (1 - smoothstep(S.claws, S.dark, t)) : 0;
+  out.ribs = on ? (.35 + 1.1 * smoothstep(0, S.king.reach, t)) * (1 - smoothstep(S.claws, S.lights, t))
+    + .9 * smoothstep(S.alone - 30, S.alone, t) * (1 - smoothstep(S.dark, S.long, t)) : 0;
+  // The temple's windows burn through the farewell and die after the fall, seen from below.
+  out.windows = on ? 1 - smoothstep(S.lights + 30, S.sparks - 30, t) : 1;
   return out;
 }

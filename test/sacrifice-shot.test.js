@@ -25,22 +25,20 @@ function frameAt(seconds, aspect) {
   return { share, far, up, inside: Math.abs(head.x) < 1 && Math.abs(head.y) < 1 && Math.abs(feet.y) < 1 };
 }
 
-test('the Keeper on the edge stays large as the eye falls away: a quarter of the frame 1.6 s after the fall begins, an eighth 3.2 s after', () => {
+test('falling with Tavi the eye looks up at the Keeper on the edge, small against the King, and keeps him in the frame', () => {
   for (const aspect of [16 / 9, 390 / 844]) {
-    // The fall's shot (c2) begins at S.near: 1.6 s and 3.2 s into it (once 9.4 s and 11 s of a 12 s scene).
-    const early = frameAt(S.near / 60 + .4, aspect), late = frameAt(S.near / 60 + 2, aspect);
+    const early = frameAt(S.over / 60 + .6, aspect), late = frameAt(S.claws / 60 + .5, aspect);
     assert.ok(early.inside && late.inside, `the Keeper is in the frame (${aspect.toFixed(2)})`);
-    assert.ok(early.share >= .25, `early: ${early.share.toFixed(3)} of the frame high (${aspect.toFixed(2)})`);
-    assert.ok(late.share >= .125, `late: ${late.share.toFixed(3)} of the frame high (${aspect.toFixed(2)})`);
-    assert.ok(late.far >= 10 && late.far <= 14.5, `the eye ends ${late.far.toFixed(1)} m from him`);
-    assert.ok(early.up > 18 && early.up < 40 && late.up > 18 && late.up < 40, `looking up ${early.up.toFixed(0)}°, ${late.up.toFixed(0)}°`);
+    assert.ok(late.share > .04 && late.share < .4, `small against the sky: ${late.share.toFixed(3)} of the frame high (${aspect.toFixed(2)})`);
+    assert.ok(early.up > 15 && late.up > 15 && late.up < 75, `looking up ${early.up.toFixed(0)}°, ${late.up.toFixed(0)}°`);
   }
 });
 
 test('with reduced motion each beat of the sacrifice is one still frame: no glide, no fall with the boy', async () => {
   const run = createRun({ level: 'vigil', step: 'fall', seed: 7 }), camera = new THREE.PerspectiveCamera(50, 16 / 9);
   const rig = { camera, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
-  const beats = [[5, S.come - 5], [S.come + 5, S.given - 5], [S.given + 5, S.rise - 5], [S.hands + 5, S.push - 5], [S.push + 5, S.near - 5], [S.near + 5, S.long]];
+  const beats = [[5, S.come - 5], [S.come + 5, S.crack - 5], [S.crack + 5, S.run - 5], [S.run + 5, S.back - 5], [S.cloak + 5, S.lines.find(([, n]) => n === 'keeper')[0] - 5],
+    [S.push - 40, S.push - 8], [S.over + 5, S.lights - 5], [S.lights + 5, S.sparks + 115], [S.sparks + 125, S.alone - 5], [S.alone + 5, S.long]];
   for (const [from, to] of beats) {
     while (run.stepTick < from) step(run);
     sacrificeShot(run, rig, true);
