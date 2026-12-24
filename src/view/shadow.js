@@ -41,9 +41,10 @@ float bone = smoothstep(.20, .34, ink.b) * smoothstep(.30, .45, ink.g), hot = sm
 diffuseColor.rgb = mix(ink * vec3(.22, .22, .38), ink * vec3(1.15, 1.2, 1.4) + vec3(.03, .04, .07), bone);
 float beat = .82 + .18 * sin(uTime * 3.1 + q.y * 1.3) * vnoise(q.xy * 2. - uTime);
 // The painted embers in the mask (under the eyes, in the mouth) die with his fires (the face's want.burn).
+// On his body (the ribs) they sink to a last glow; on his head they go out.
 float hotHead = 1.;
 #ifdef KING_JAW
-hotHead = mix(1., clamp(uKBurn, 0., 1.), smoothstep(.3, .6, vHeadW));
+hotHead = mix(mix(.12, 1., clamp(uKBurn, 0., 1.)), clamp(uKBurn, 0., 1.), smoothstep(.3, .6, vHeadW));
 #endif
 glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHeat * beat)) * hot * uHeat * beat * hotHead;
 // In its rage the skin splits: ember seams that crawl over the body.
