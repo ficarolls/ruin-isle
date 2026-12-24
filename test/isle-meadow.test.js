@@ -463,3 +463,15 @@ test('mashing his guard: the second blow braces him (seams flare, Flick once), a
   assert.ok(shove, 'mashing on, he shoves');
   assert.ok(shove.t - brace.t >= BRACE, `shove ${shove.t - brace.t} ticks after the brace`);
 });
+
+test('the way back: before the first fire every place one reaches on foot leads back to the court (2 m grid)', async () => {
+  const { wayBack } = await import('../src/lab/reach.js');
+  const { CHASM_STEPS } = await import('../src/levels/isle/meadow/land.js');
+  const result = wayBack({ step: 2 });
+  assert.ok(result.courtFromStart, 'the shore reaches the court');
+  assert.ok(result.reachable > 1000, `${result.reachable} places`);
+  assert.deepEqual(result.trapped, []);
+  // The fallen blocks in the chasm stand, each a jump above the last.
+  for (let i = 1; i < CHASM_STEPS.length; i++) assert.ok(CHASM_STEPS[i].y - CHASM_STEPS[i - 1].y <= 1, 'a jump climbs each');
+  for (const s of CHASM_STEPS) assert.equal(land(s.x, s.z), s.y);
+});

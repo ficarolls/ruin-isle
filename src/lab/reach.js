@@ -1,0 +1,57 @@
+// Before the first fire every standable place one can reach on foot, from the shore where a game begins or from the
+// court (walk, jump, a run-jump with an air dash up to 9.8 m, any drop), leads back to the court: no place on the isle's
+// meadow has death as its only exit. A grid search over the land's floor: npm test samples it at 2 m, the fights tool
+// runs it at 1 m.
+import { LEVELS } from '../levels/index.js';
+
+const RISE = 1.1, WALK = .55;
+
+/** `{ reachable, trapped: [[x, z, y]] }` for the meadow on a grid of `step` metres; `jump` the farthest leap in metres. */
+export function wayBack({ step = 2, jump = 9.8, box = { x0: -140, x1: 66, z0: -158, z1: 160 }, start = { x: -12, z: 86 }, court = { x: 0, z: -23 } } = {}) {
+  const isle = LEVELS.isle;
+  const cols = Math.round((box.x1 - box.x0) / step) + 1, rows = Math.round((box.z1 - box.z0) / step) + 1;
+  const H = new Float32Array(cols * rows).fill(NaN);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const s = isle.floor(box.x0 + i * step, box.z0 + j * step, 200, null);
+    if (s && s.y > .3) H[j * cols + i] = s.y;
+  }
+  const id = (i, j) => j * cols + i, R = Math.ceil(jump / step);
+  const moves = k => {
+    const out = [], i = k % cols, j = (k - i) / cols, h = H[k];
+    for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+      if (!di && !dj) continue;
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= cols || jj >= rows) continue;
+      const t = id(ii, jj), ht = H[t];
+      if (Number.isNaN(ht)) continue;
+      const near = Math.abs(di) <= 1 && Math.abs(dj) <= 1, d = Math.hypot(di, dj) * step;
+      // A step up a little walks; a jump rises at most RISE; a drop from higher carries further (.6 m a metre down).
+      if (near && ht - h <= WALK || ht - h <= RISE && d <= jump + Math.max(0, h - ht) * .6) out.push(t);
+    }
+    return out;
+  };
+  const edges = [];
+  for (let k = 0; k < H.length; k++) edges[k] = Number.isNaN(H[k]) ? [] : moves(k);
+  const into = Array.from({ length: H.length }, () => []);
+  edges.forEach((list, k) => { for (const t of list) into[t].push(k); });
+  const spread = (from, next) => {
+    const seen = new Uint8Array(H.length), queue = [from];
+    seen[from] = 1;
+    while (queue.length) { const k = queue.pop(); for (const t of next[k]) if (!seen[t]) { seen[t] = 1; queue.push(t); } }
+    return seen;
+  };
+  const cell = p => id(Math.round((p.x - box.x0) / step), Math.round((p.z - box.z0) / step));
+  const there = spread(cell(start), edges), fromCourt = spread(cell(court), edges), back = spread(cell(court), into);
+  // A place one can be kept at (the rules' safe place, flat a little all round). The sea under a cliff face sends the
+  // hero back to the last safe place he stood on, so a cliff face is no trap.
+  const flat = k => { const i = k % cols, j = (k - i) / cols; return [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) =>
+    i + a >= 0 && i + a < cols && j + b >= 0 && j + b < rows && Math.abs(H[id(i + a, j + b)] - H[k]) <= WALK); };
+  const trapped = [];
+  let reachable = 0;
+  for (let k = 0; k < H.length; k++) {
+    if (!(there[k] || fromCourt[k])) continue;
+    reachable++;
+    if (!back[k] && flat(k)) trapped.push([box.x0 + (k % cols) * step, box.z0 + Math.floor(k / cols) * step, +H[k].toFixed(1)]);
+  }
+  return { reachable, trapped, courtFromStart: !!there[cell(court)] };
+}
