@@ -147,16 +147,17 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   function loadVoice(name) {
     if (voices.has(name) || loading.has(name) || !engine.open) return loading.get(name);
     const job = fetch(`./voice/${name}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
-      .then(data => engine.decode(data)).then(buffer => { voices.set(name, buffer); loading.delete(name); return buffer; })
+      // A line no longer wanted when its decode ends (its place was left meanwhile) does not come back into memory.
+      .then(data => engine.decode(data)).then(buffer => { loading.delete(name); if (wanted.has(name)) voices.set(name, buffer); return buffer; })
       .catch(() => { loading.delete(name); voices.set(name, null); return null; });
     loading.set(name, job);
     return job;
   }
   /** Loads these lines' voices in order, one after another (so the first are ready first). */
-  async function loadVoices(names) { for (const name of names) await loadVoice(name); }
+  async function loadVoices(names, round = rounds) { for (const name of names) { if (round !== rounds) return; await loadVoice(name); } }
   // The spoken lines live with their place: what is not wanted any more leaves memory, but never while it still sounds.
   const sounding = new Map();
-  let wanted = new Set();
+  let wanted = new Set(), rounds = 0;
   function release(name) {
     if (wanted.has(name)) return;
     const left = (sounding.get(name) ?? 0) - performance.now();
@@ -167,8 +168,9 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   /** Keeps exactly these voices: loads the missing ones in order, lets the others go once they have ended. */
   function keepVoices(names) {
     wanted = new Set(names);
+    rounds++;                                            // an older list still loading stops at its next line
     for (const name of [...voices.keys()]) release(name);
-    return loadVoices(names);
+    return loadVoices(names, rounds);
   }
   /** Decoded bytes of the voices in memory (all channels, 4 bytes a sample). */
   const voiceBytes = () => [...voices.values()].reduce((sum, b) => sum + (b ? b.length * b.numberOfChannels * 4 : 0), 0);

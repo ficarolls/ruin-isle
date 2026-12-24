@@ -213,3 +213,22 @@ test('voices: the prologue keeps its own, the shore keeps its few until they end
   await wait();
   assert.equal(sound.voiced(prologue[0]), false);
 });
+
+test('voices: a line whose decode ends after its place was left does not come back, nor do the lines queued after it', async () => {
+  const { LINES } = await import('../src/app/lines.js');
+  const folder = new URL('../public/voice/', import.meta.url);
+  for (const file of await readdir(folder)) bytesOf.set(file, await readFile(new URL(file, folder)));
+  const lines = Object.keys(LINES).filter(name => LINES[name].voice).slice(0, 3);
+  const sound = open();
+  let free;
+  decoder.hold = { file: `${lines[0]}.ogg`, promise: new Promise(resolve => { free = resolve; }) };
+  const loading = sound.keepVoices(lines);
+  await wait();
+  sound.keepVoices([]);
+  free();
+  decoder.hold = null;
+  await loading;
+  await wait();
+  for (const name of lines) assert.equal(sound.voiced(name), false, name);
+  assert.equal(sound.voiceBytes(), 0);
+});
