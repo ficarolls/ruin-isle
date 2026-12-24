@@ -587,7 +587,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
     o.frustumCulled = false;
   }
   // The face that acts (public/faces.glb): hung on the head bone before the body's parts are joined.
-  const face = makeFace(faces.source, model, meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a)), keeper ? 'keeper' : 'tavi');
+  const face = makeFace(faces.source, model, meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a)), keeper ? 'keeper' : 'tavi', keeper ? cool : null);
   // The cloth has an inside; its shadow stays the one of the far side, or the hero would shade himself in stripes.
   material.shadowSide = THREE.BackSide;
   for (const m of originals) m.dispose();

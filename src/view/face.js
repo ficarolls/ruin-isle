@@ -119,6 +119,14 @@ if (vPart > .5 && vPart < 1.5) {
 }
 `;
 
+// The Keeper's lids go pale and cold with the skin of his head (hero.js KEEPER_COLD), the same mix.
+const COOL_LIDS = /* glsl */`
+if (uCool > 0. && vPart < .5) {
+  float pale = dot(diffuseColor.rgb, vec3(.3, .55, .15));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(pale) * vec3(1.04, 1., 1.06) * 1.12, .55 * uCool);
+}
+`;
+
 // Brows drawn over the fringe: from the front only, fading out as the head turns away, so they never float.
 const OVER_HAIR = /* glsl */`
 diffuseColor.rgb = vTint;
@@ -141,19 +149,25 @@ function spring(state, target, w, z, dt) {
 
 /**
  * Hangs `who`'s face from faces.glb (`scene`, its parsed scene) on the hero's head bone. `model`: the hero's glTF
- * scene as loaded, before the game turns or scales it; `body`: its skinned body. Returns the face's controls.
+ * scene as loaded, before the game turns or scales it; `body`: its skinned body. `cool`: the Keeper's body's uCool
+ * uniform (his skin pale and cold once his fire is spent), so the skin of his face goes with it. Returns the face's controls.
  */
-export function makeFace(scene, model, body, who) {
+export function makeFace(scene, model, body, who, cool = null) {
   const source = scene?.getObjectByName(`${who}_face`);
   if (!source) return null;
   const look = LOOKS[who];
   const uniforms = {
     uLook: { value: new THREE.Vector2() }, uIris: { value: look.iris }, uPupil: { value: look.pupil },
-    uIrisColour: { value: new THREE.Color().fromArray(look.colour) }, uOpen: { value: 0 }, uWet: { value: 0 }
+    uIrisColour: { value: new THREE.Color().fromArray(look.colour) }, uOpen: { value: 0 }, uWet: { value: 0 },
+    uCool: cool ?? { value: 0 }
   };
-  const head = 'uniform vec2 uLook; uniform float uIris, uPupil, uOpen, uWet; uniform vec3 uIrisColour; varying float vPart; varying vec2 vFace; varying vec3 vTint;\n';
+  const head = 'uniform vec2 uLook; uniform float uIris, uPupil, uOpen, uWet, uCool; uniform vec3 uIrisColour; varying float vPart; varying vec2 vFace; varying vec3 vTint;\n';
   const vertexHead = 'attribute float _part; attribute vec2 _face; attribute vec4 _tint;\n', vertex = 'vPart = _part; vFace = _face; vTint = _tint.rgb;';
-  const material = toon({ key: 'face', skin: true, head, vertexHead, vertex, uniforms, albedo: FACE });
+  // The Keeper's lids and the skin round his eyes take the same light as his head (hero.js): no hue test, no day or
+  // night retoning of their own, so they never stand out as a patch of another tone in his grey face.
+  const material = who === 'keeper'
+    ? toon({ key: 'face-keeper', skin: true, skinMask: '1. - step(.5, vPart)', retone: false, head, vertexHead, vertex, uniforms, albedo: FACE + COOL_LIDS })
+    : toon({ key: 'face', skin: true, head, vertexHead, vertex, uniforms, albedo: FACE });
   const geometry = source.geometry.clone();
   // glTF's UV runs down from the top: the face's own coordinates run up.
   const uv = geometry.attributes.uv, flat = new Float32Array(uv.count * 2);
