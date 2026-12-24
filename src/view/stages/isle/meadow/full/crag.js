@@ -114,7 +114,9 @@ void main() {
   c = ashen(c, vAt);
   float foam = smoothstep(.12, 0., vUv.y);
   c = mix(c, vec3(1.), foam * .7);
-  gl_FragColor = vec4(air(c, vAt), edge * (.45 + .45 * streak + foam * .3));
+  // Close to the eye the falling water thins away: the eye may stand in it without the picture going white.
+  float near = smoothstep(1.2, 4.5, distance(cameraPosition, vAt));
+  gl_FragColor = vec4(air(c, vAt), edge * (.45 + .45 * streak + foam * .3) * near);
 }`
   }));
   // Facing out of the cleft, to the east.

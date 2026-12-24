@@ -132,9 +132,10 @@ export function shape(run, move, hero, from) {
   return { kind: 'circle', x: hero.x + fx * ahead, z: hero.z + fz * ahead, fx, fz, r: spec.reach };
 }
 
-/** Giants: a common hit on them does not stop the world (design decision 22); only great moments do. The isle's
- * guardians (the Stone Watcher) are giants too. */
-export const BIG_FOES = new Set(['colossus', 'shadow', 'guardian']);
+/** Giants: a common hit on them does not stop the world (design decision 22); only great moments do. Here only the
+ * isle's guardians (the Stone Watcher): the prologue's colossus and King come with the rest of guardian-motion's
+ * changes when its branch is joined (alone, the rule lets a clumsy player beat the King). */
+export const BIG_FOES = new Set(['guardian']);
 
 /**
  * A great moment against a giant (a block sent back, a stagger, a part broken off, the finish) stops the world for

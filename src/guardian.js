@@ -251,7 +251,8 @@ export function hurtGuardian(run, e, hit, events) {
   }
   const border = borderOf(run, e);
   e.hp = Math.max(border, e.hp - amount);
-  e.flash = 0;
+  // A wound flashes him white; a blow his guard takes only chips stone (view: grey chips and a dull clang).
+  if (open || hit.way !== 'blow' || hit.finish) e.flash = 0;
   if (hit.way === 'fall' && e.hp > border) {
     drop(run, e);
     set(e, 'stun', spec.stun);

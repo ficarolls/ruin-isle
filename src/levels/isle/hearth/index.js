@@ -37,12 +37,14 @@ const script = {
       story.flame = true;
       events.push({ type: 'say', line: 'clueFlame' });
     }
-    // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away.
+    // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away. Before the
+    // meadow's fire it heals and keeps the day all the same, but Flick's word for a warm fire (the `bench`) waits.
     const d = Math.hypot(hero.x - BENCH.x, hero.z - BENCH.z);
     if (!story.resting && d < NEAR_BENCH && !hero.air && hero.state === 'move') {
       story.resting = true;
       heal(run, hero.maxHearts, events);
-      events.push({ type: 'bench', x: BENCH.x, z: BENCH.z }, { type: 'save', why: 'rest' });
+      if (warm) events.push({ type: 'bench', x: BENCH.x, z: BENCH.z });
+      events.push({ type: 'save', why: 'rest' });
     } else if (story.resting && d > AWAY) story.resting = false;
     // At the smoke where a road ends: not yet.
     if (!story.smoke && smokeGap(run) < SMOKE) {

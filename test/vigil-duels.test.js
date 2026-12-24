@@ -442,9 +442,6 @@ test('the inspector keeps a spent King cast during a power drop in hit-stop', ()
         dropped = true;
       }
       inspector.look(events);
-      // A common hit on a giant no longer stops the world (design decision 22). The inspector must still keep a spent
-      // cast through any stop, so here each bite stands in for the old stop it replaced.
-      for (const e of events) if (e.type === 'hit' && e.bite > 0) run.freeze = Math.max(run.freeze, e.bite);
     }
     assert.deepEqual(inspector.faults, []);
   }

@@ -215,8 +215,8 @@ async function main() {
   if (process.argv.includes('--help')) console.log(usage);
   else {
     const opts = options(process.argv.slice(2)), report = await runMatrix(opts);
-    // The isle's way back, on a 1 m grid, with every whole run: before the first fire no place reached on foot has
-    // death as its only exit (npm test samples it at 2 m).
+    // The isle's way back, on a 1 m grid, with every whole run: before the first fire no place reached on foot, on
+    // the meadow and on the Hearth up to the closed parts' walls, has death as its only exit (npm test samples it at 2 m).
     if (opts.levels.includes('isle')) {
       for (const [x, z, y] of wayBack({ step: 1 }).trapped.slice(0, 5)) {
         report.limits.push({ scenario: 'isle way back', bot: '-', seed: 0, tick: 0, text: `No way back to the court from ${x}, ${z} (${y} m)` });
