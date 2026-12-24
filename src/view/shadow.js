@@ -4,7 +4,7 @@ import { closeCatch } from './stages/vigil/scene.js';
 import { SACRIFICE } from '../levels/vigil/pupil.js';
 import { HAMMER, SPEAR } from '../levels/vigil/takings.js';
 import * as THREE from 'three';
-import { JAW_VERTEX, makeKingFace } from './king.js';
+import { JAW_VERTEX, KING_EYES, KING_FACE_HEAD, makeKingFace } from './king.js';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
 import { GLINT } from '../enemies.js';
@@ -20,7 +20,7 @@ const WALK = .29 * 2 / 1.16 * TALL, RUN = .42 * 2 / .70 * TALL;
 const HEAD = /* glsl */`
 uniform float uHeat, uGone, uRage, uTall, uLast; uniform vec3 uFoot, uCore; uniform vec4 uCuts[3];
 varying float vLoose;
-`;
+${KING_FACE_HEAD}`;
 // Before the skin moves: x ahead, y up, the figure is 2 tall. The rags flutter, more the looser they hang.
 const VERTEX = /* glsl */`
 vLoose = aLoose;
@@ -326,7 +326,7 @@ export function makeShadow(source, ground, cue = () => {}, hammer, effects, spea
   }
   const skin = toon({ key: 'shadow-king', map: body.material.map, head: HEAD,
     vertexHead: 'attribute float aLoose; uniform vec3 uDrag;\n#ifdef KING_JAW\nattribute vec3 aHead; attribute float aHeadWeight; uniform float uJaw; uniform vec2 uJawLine; uniform vec3 uJawDrop;\n#endif\n', uniforms,
-    vertex: VERTEX + JAW_VERTEX, albedo: ALBEDO, after: AFTER });
+    vertex: VERTEX + JAW_VERTEX, albedo: ALBEDO + KING_EYES, after: AFTER });
   body.material = skin;
   body.castShadow = body.receiveShadow = true;
   body.frustumCulled = false;
