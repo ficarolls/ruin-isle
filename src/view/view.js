@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { defaultWorld, shared, stone, toon } from './light.js';
+import { defaultWorld, shared, stone, toon, viewState } from './light.js';
 import { makeMood } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
@@ -207,6 +207,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shared.uArea.value.set(0, 0, 1, 1);
     shared.uFire.value.set(0, 0, 0, 0);
     shared.uShard.value.set(0, 0, 0, 0);
+    shared.uRose.value.set(0, 0, 0, 0);
     shared.uStorm.value = 0;
     defaultWorld.dispose();
     dispose([...roots, effects.group], uploaded);
@@ -356,6 +357,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     hero.dress(stage.shore?.look ?? null);               // a scene's look of the hero (the shore), never the rules'
     // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
     const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
+    viewState.calm = calm;
     if (finishing) foes.update(run, mix, dt, real, camera);
     hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
     if (!finishing) foes.update(run, mix, dt, real, camera);

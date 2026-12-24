@@ -308,6 +308,7 @@ export function heroPose(run, hero, mix = 0, rig) {
   const dx = king.x - hero.x, dz = king.z - hero.z, d = Math.hypot(dx, dz) || 1;
   const t = king.stateTick + mix, H = HAMMER, long = run.tuning.king.catch;
   if (run.story.taking === 'spear') return spearPose(run, hero, king, t, long, dx / d, dz / d);
+  if (run.story.taking === 'dawn') return dawnPose(run, hero, king, t, long, dx / d, dz / d);
   // Near until the cut (then the rules have put him in the far staging); from afar from the start.
   const near = closeCatch(run, king) && t < H.squeeze;
   // The hammer's film (takings.js), the Keeper's half: near, he swings it down from above and hangs on it in the claw;
@@ -344,6 +345,28 @@ function spearPose(run, hero, king, t, long, fx, fz) {
   caughtPose.moment = t < S.stick ? .18 + .3 * smoothstep(0, S.release, t) : .48 + .5 * smoothstep(S.back, long, t);
   if (t >= S.keeper && t < S.again) { caughtPose.clip = 'Dawn'; caughtPose.moment = .07 + .03 * smoothstep(S.keeper, S.again, t); }
   caughtPose.weapon = t < S.release ? 'spear' : null;
+  caughtPose.weaponScale = 1;
+  caughtPose.weaponCooling = 0;
+  return caughtPose;
+}
+
+/**
+ * The Dawn's film, the Keeper's half: he casts it, his hand high and open toward the King (the Dawn's own pose) and
+ * holds it there while it seems to work; as the King's ribs drink it his hand empties and falls; on his half second he
+ * goes down on one knee (the farewell's kneel), and stays down until he gets up to his stance at the end.
+ */
+function dawnPose(run, hero, king, t, long, fx, fz) {
+  const D = TAKINGS.dawn;
+  caughtPose.x = hero.x; caughtPose.z = hero.z; caughtPose.y = undefined;
+  caughtPose.yaw = Math.atan2(fx, fz);
+  if (t < D.keeper) {
+    caughtPose.clip = 'Dawn';
+    caughtPose.moment = .08 + .37 * smoothstep(0, D.fly, t) + .2 * smoothstep(D.open + 20, D.shut, t);
+  } else {
+    caughtPose.clip = 'GetUp';
+    caughtPose.moment = .56 + .02 * smoothstep(D.keeper, D.again, t) + .44 * smoothstep(D.back, long, t);
+  }
+  caughtPose.weapon = null;
   caughtPose.weaponScale = 1;
   caughtPose.weaponCooling = 0;
   return caughtPose;
@@ -570,14 +593,16 @@ export function vigilShot(run, rig, hero, real, calm) {
         } else if (cut === 1 || cut === 3) {
           closeEye.set(foe.x + fx * 4.6 - fz * side * 2.8, y + 2.7, foe.z + fz * 4.6 + fx * side * 2.8);
           // (The spear stands in his chest: the eye takes the chest and the face.)
-          if (run.story.taking === 'spear') closeAim.set(foe.x, y + 3.5, foe.z);
+          if (run.story.taking === 'spear' || run.story.taking === 'dawn') closeAim.set(foe.x, y + 3.5, foe.z);      // the chest: the spear, the open ribs
           else closeAim.set(foe.x * .7 + hx * .3, y + 4.2, foe.z * .7 + hz * .3);
-          framed(shot, closeEye, closeAim, portrait ? 60 : run.story.taking === 'spear' ? 46 : 40);
+          framed(shot, closeEye, closeAim, portrait ? 60 : run.story.taking === 'spear' || run.story.taking === 'dawn' ? 46 : 40);
         } else if (cut === 2) {
           // The Keeper's face and raised hands as the stone bursts: from between them, a little to the side.
           // Chest to hair, a little below his eyes, from the burst's side (front left of him).
-          closeEye.set(hero.x - fx * 2.1 + fz * side * .9, hero.y + 1.35, hero.z - fz * 2.1 - fx * side * .9);
-          closeAim.set(hero.x, hero.y + 1.62, hero.z);
+          // (In the Dawn's film he is down on one knee: the eye goes down with him.)
+          const kneel = run.story.taking === 'dawn' ? .35 : 0;
+          closeEye.set(hero.x - fx * 2.1 + fz * side * .9, hero.y + 1.35 - kneel, hero.z - fz * 2.1 - fx * side * .9);
+          closeAim.set(hero.x, hero.y + 1.62 - kneel, hero.z);
           framed(shot, closeEye, closeAim, portrait ? 50 : 32);
         } else {
           // Over the Keeper's shoulder, wide enough that the King stands clear beside him, 5-6 m apart.

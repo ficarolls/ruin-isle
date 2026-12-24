@@ -13,8 +13,13 @@ export const shared = {
   uTime: { value: 0 },
   uFire: { value: new THREE.Vector4() },
   // A small warm light on skin only (SKIN_LIGHT): the glowing shard in Tavi's hand, x, y, z and strength.
-  uShard: { value: new THREE.Vector4() }
+  uShard: { value: new THREE.Vector4() },
+  // The Dawn swallowed by the King (taking 3): one breath of rose light from his open ribs, far-reaching; x, y, z, strength.
+  uRose: { value: new THREE.Vector4() }
 };
+
+/** Per picture, for the parts that have no frame: reduced motion (view.js sets it before anything updates). */
+export const viewState = { calm: false };
 
 // ---------------------------------------------------------------- GLSL shared by everything
 export const NOISE = /* glsl */`
@@ -56,7 +61,7 @@ export const PAINT = /* glsl */`
 uniform vec3 uSunlight, uSkylight, uBounce, uSide;
 uniform vec4 uSunBands, uFillBand, uRim, uRimShade;
 uniform vec3 uSunMix;
-uniform vec4 uFire;
+uniform vec4 uFire, uRose;
 // Two soft bands of sun, a cool sky fill that still models the form, warm light back from the ground.
 vec3 paint(vec3 albedo, vec3 n, vec3 v, float shade, float ao) {
   float nl = dot(n, uSun);
@@ -181,6 +186,18 @@ if (uFire.w > 0.) {
 #endif
   outgoingLight += (diffuseColor.rgb + .08) * fireColour * fire;
 }
+if (uRose.w > 0.) {
+  // The rose night: the Dawn pouring into his ribs lights the square, the statues and the Keeper from below and afar.
+  vec3 toRose = uRose.xyz - vAt;
+  float d = length(toRose), falloff = max(0., 1. - d / 24.);
+  float wrap = clamp((dot(n, toRose / max(d, .001)) + .45) / 1.45, 0., 1.);
+  float rose = falloff * falloff * wrap * uRose.w;
+  vec3 roseColour = vec3(2.0, .75, 1.15);
+#ifdef SKIN_LIGHT
+  rose = mix(rose, .42 * rose / (.42 + rose), vSkin * skinTone);
+#endif
+  outgoingLight += (diffuseColor.rgb + .06) * roseColour * rose;
+}
 #ifdef SKIN_LIGHT
 if (uShard.w > 0.) {
   // The shard's glow from below, warm and small: where the warmth of the farewell comes from.
@@ -231,6 +248,14 @@ if (night > 0.) {
     if (fAmt > warmKey * .3) key = normalize(uFire.xyz - vAt);
     warmKey = max(warmKey, smoothstep(.06, .4, fAmt));
   }
+  // The rose night (taking 3) reaches faces and hands too: it is a key light, and the night tone gives way to it.
+  float rAmt = 0.;
+  if (uRose.w > 0.) {
+    rAmt = pow(max(0., 1. - length(uRose.xyz - vAt) / 24.), 2.) * uRose.w;
+    if (rAmt > warmKey * .3) key = normalize(uRose.xyz - vAt);
+    warmKey = max(warmKey, smoothstep(.06, .4, rAmt));
+  }
+  float roseKeep = 1. - .6 * smoothstep(.06, .4, rAmt);
   float litN = smoothstep(-.2, .45, dot(n, key));
   float lumN = dot(outgoingLight, vec3(.3, .55, .15));
 #ifdef SKIN_KEEP
@@ -240,13 +265,13 @@ if (night > 0.) {
   vec3 kGrey = mix(outgoingLight, lumN * vec3(.94, .9, 1.06), .5);
   kGrey *= mix(vec3(.8, .82, .94), vec3(1.), litN);
   kGrey = mix(kGrey, outgoingLight, warmKey * smoothstep(.8, 1., litN) * .4);
-  outgoingLight = mix(outgoingLight, kGrey, vSkin * skinTone * night);
+  outgoingLight = mix(outgoingLight, kGrey, vSkin * skinTone * night * roseKeep);
 #else
   // Under the moon alone he stays the fair boy of the day seen in blue light: lighter, no brown, violet-grey.
   vec3 litTone = mix(lumN * 1.7 * vec3(1.2, .94, .84), lumN * 1.22 * vec3(1.16, .95, .84), warmKey);
   vec3 shadeTone = mix(lumN * 1.15 * vec3(1.0, .86, .9), lumN * .95 * vec3(.88, .84, .96), warmKey);
   vec3 tonedN = mix(shadeTone, litTone, litN);
-  outgoingLight = mix(outgoingLight, tonedN, vSkin * skinTone * mix(.85, .7, warmKey) * night);
+  outgoingLight = mix(outgoingLight, tonedN, vSkin * skinTone * mix(.85, .7, warmKey) * night * roseKeep);
 #endif
 }
 #endif

@@ -764,6 +764,8 @@ export function makeEffects() {
           trail.arc = trail.move = null;
           blowHits = 0;
           break;
+        // The Dawn cast in the Dawn's film (takings.js): its own burst from his hand, smaller, toward the King.
+        case 'cast': this.keeperBlow({ ...e, move: 'dawn', reach: 2.4 }, y, run); break;
         case 'swing': {
           if (e.move) { blowHits = 0; this.keeperBlow(e, y, run); break; }
           const u = arc.uniforms, way = e.index === 1 ? -1 : 1;
