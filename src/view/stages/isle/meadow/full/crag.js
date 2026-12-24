@@ -96,6 +96,11 @@ void main() {
   fall.position.set(FALL.x + .6 * .48, 0, FALL.z + .6 * .88);
   fall.rotation.y = Math.atan2(.48, .88);
   fall.renderOrder = 3;
+  // The painting's second fall, picture only: out of the dark cleft left of the peak, from 30 m into the sea.
+  const second = fall.clone();
+  second.scale.set(.75, (30 - POOL.water) / (FALL.top - POOL.water), 1);
+  second.position.set(-101.5, 0, 3.1);
+  group.add(second);
   const pool = new THREE.Mesh(new THREE.CircleGeometry(POOL.r + .3, 32).rotateX(-Math.PI / 2).translate(POOL.x, POOL.water, POOL.z),
     new THREE.ShaderMaterial({
       uniforms, transparent: true, depthWrite: false,
