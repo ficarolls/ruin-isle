@@ -1,13 +1,15 @@
 """What the phone tier draws in the isle's heaviest views: triangles and draws, world and shadow apart.
 
-Builds nothing: run `node build.mjs --lab` first. Opens dist-lab/ at 430x932 @3 with ?quality=0 (the phone tier),
-puts Tavi in each view, and counts every draw that reaches the card (__lab.draws(), at detail 1). A walk or a fight is
-sampled every half second and its worst picture kept. Exit 1 when an isle view is above the hard line.
+Builds nothing: run `node build.mjs --lab` first. Opens dist-lab/ at 430x932 @3 with ?quality=0 (the phone tier) as a
+phone (touch, a coarse pointer: the phone's build of the land and grass), puts Tavi in each view, and counts every draw
+that reaches the card (__lab.draws(), at detail 1). A walk or a fight is sampled every half second; each limit is held
+against its own worst picture. Exit 1 when an isle view is above the line.
 
-The line comes from the one real phone measured: the author's iPhone ran the old meadow at tier 0 steadily, and its
-worst view, a grass walk, draws 598 000 triangles. Draws: hard at 90 (the spec allows 120; that phone was held back by
-drawing, not by its 3 to 4 ms of CPU, and the isle needs a horizon, a giant and folk), aim 74 (the old meadow's worst).
-450 000 triangles stays the aim. An emulated phone size is not a phone; the author's own phone bench decides in the end.
+The line is what the one real phone measured carried: the author's iPhone ran the build of main 911bb9d (2026-12-21)
+steadily at tier 0. Measured alike (`--root` that build's dist-lab, these views), its worst view, the old meadow's
+grass walk, draws 457 788 triangles and 68 draws. Triangles: that and 5 %, 480 000. Draws: 84, the driver's caution of
+16 over the 68 (the spec's own bound is 120; a draw costs a phone more than its pixels). 450 000 and 74 stay the aim.
+An emulated phone size is not a phone; the author's own phone bench decides in the end.
 """
 import argparse
 import functools
@@ -25,11 +27,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import FLAGS, FORCED_ERROR  # noqa: E402
 
-LINE = {'triangles': 598_000, 'draws': 90}
+LINE = {'triangles': 480_000, 'draws': 84}
 # Named deviations, accepted by the run's driver until the author's own phone has run the bench: the view may stand
 # above the line up to these numbers, and is reported so; above them it fails as any other.
-DEVIATION = {'isle grass walk': {'triangles': 599_391, 'draws': 91,
-                                 'why': 'the meadow\'s near grass and ground strips with the mountain in (driver, 2026-12-25)'}}
+DEVIATION = {}
 ERRORS = []  # errors of the pages: a view that throws is no view to count
 AIM = {'triangles': 450_000, 'draws': 74}
 

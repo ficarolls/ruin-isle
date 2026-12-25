@@ -141,13 +141,22 @@ function makeHeap(stoneMaterial) {
     home: { x: cx + x, y: FLOOR + y + h / 2 - (y ? .14 : .22), z: cz + z, turn, tilt: Math.sin(turn * 9 + x) * .32, roll: Math.cos(turn * 7 + z) * .26 },
     at: new THREE.Vector3(), turn: new THREE.Euler(), v: null, gone: false
   }));
-  const mesh = new THREE.InstancedMesh(block(1, 1, 1, .55), stoneMaterial, blocks.length);
+  // What the wall leaves when it falls: low broken stones along both sides of the gap and the ledge, from the court
+  // out to the rock, a line the eye follows out of the breach. Under a quarter metre, off the middle: never in the way.
+  const B = BREACH, side = [B.z0 + .32, B.z1 - .32];
+  const RUBBLE = [[-10.6, 0, .6, .22, .5, .4], [-11.9, 1, .75, .2, .55, -.3], [-13.4, 0, .55, .24, .45, .7], [-14.8, 1, .7, .18, .5, .2],
+    [-16.3, 0, .6, .22, .55, -.5], [-17.9, 1, .5, .2, .4, .9], [-19.4, 0, .7, .18, .5, -.1], [-20.6, 1, .55, .22, .45, .35]];
+  const rubble = RUBBLE.map(([x, s, w, h, d, turn]) => ({
+    size: new THREE.Vector3(w, h, d), rubble: true, at: new THREE.Vector3(x, FLOOR + h / 2 - .05, side[s] + Math.sin(x * 3.1) * .12),
+    turn: new THREE.Euler(Math.sin(turn * 5) * .12, turn, Math.cos(turn * 4) * .1), v: null, gone: false
+  }));
+  const mesh = new THREE.InstancedMesh(block(1, 1, 1, .55), stoneMaterial, blocks.length + rubble.length);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;                   // the blocks fly far over the cliff; there are only nine
   group.add(mesh);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), hidden = new THREE.Vector3();
   const show = () => {
-    blocks.forEach((b, i) => mesh.setMatrixAt(i, m.compose(b.at, q.setFromEuler(b.turn), b.gone ? hidden : b.size)));
+    [...blocks, ...rubble].forEach((b, i) => mesh.setMatrixAt(i, m.compose(b.at, q.setFromEuler(b.turn), b.gone ? hidden : b.size)));
     mesh.instanceMatrix.needsUpdate = true;
   };
   const home = () => {
@@ -164,7 +173,14 @@ function makeHeap(stoneMaterial) {
   let swept = null;
   return {
     group,
-    reset(run) { swept = null; home(); group.visible = run.gates?.heap === 'shut'; },
+    // One draw for the heap and the rubble: shown once the breach is open; the heap's blocks only while it is shut.
+    reset(run) {
+      swept = null;
+      home();
+      for (const b of blocks) b.gone = run.gates?.heap !== 'shut';
+      show();
+      group.visible = run.gates?.breach === 'open';
+    },
     sweep() {
       if (swept !== null) return;
       swept = 0;
@@ -174,7 +190,9 @@ function makeHeap(stoneMaterial) {
     update(run, dt, fallen) {
       if (swept === null) {
         // Shut by the rules as the wall falls: the blocks are down by the time its dust stands on the ledge.
-        group.visible = run.gates?.heap === 'shut' && (fallen === null || fallen > .9);
+        const down = fallen === null || fallen > .9, heaped = run.gates?.heap === 'shut';
+        if (blocks[0].gone === heaped) { for (const b of blocks) b.gone = !heaped; show(); }
+        group.visible = run.gates?.breach === 'open' && down;
         return;
       }
       swept += dt;
@@ -186,7 +204,8 @@ function makeHeap(stoneMaterial) {
         b.gone = b.at.y <= -12;
       }
       show();
-      group.visible = swept < 3;
+      // The blocks are in the sea after 3 s; the rubble stays.
+      if (swept >= 3) swept = null;
     }
   };
 }

@@ -466,6 +466,8 @@ def main():
                 first = run_case(browser, url, kind, probe, args.out)
                 code = max(code, first)
                 if first:
+                    # The rest is not run on a page that failed its first probe: said, and counted as a failure.
+                    print(f'{kind}: FAIL the other cases{" and the lab" if kind == "chromium" else ""} were skipped: the first probe failed', flush=True)
                     continue
                 cases = [boot, ftue, keys, sound, pause, speed]
                 if kind == 'chromium':
