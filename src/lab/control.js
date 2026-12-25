@@ -27,7 +27,10 @@ function nameOf(el) {
 function screenOf(game) {
   const boss = document.getElementById('boss'), fill = boss?.querySelector('#boss-fill');
   const part = fill && Number(fill.style.transform.match(/^scaleX\(([^)]+)\)$/)?.[1]);
+  // The spoken line on screen (screens.js caption): a player reads it; the words must say it too.
+  const caption = document.getElementById('caption'), said = caption?.classList.contains('on') && textOf(caption.querySelector('#caption-said') ?? caption);
   return {
+    spoken: said ? `${textOf(caption.querySelector('#caption-who') ?? caption) || 'Someone'} says: "${said}"` : '',
     scene: game.scene?.kind,
     headings: seen('h1, h2, h3, h4, h5, h6, [role="heading"]').map(nameOf),
     hints: seen('.hint, #label, [role="status"], [role="alert"]').map(textOf).map(s => s.replace(/\bWASD\b/g, 'W A S D')),

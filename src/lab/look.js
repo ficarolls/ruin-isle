@@ -45,6 +45,9 @@ function freeWay(run, yaw, h, far = 8) {
     const p = point(hero, dx, dz, d);
     if (ground.floor && !hero.air) {
       // The isle: supports of every height. An edge is a drop, measured; the walk goes over it.
+      // A kerb or a rock's rise is a wall to a walk (a jump goes over): not the drop that may lie past it.
+      const high = ground.floor(p.x, p.z, hero.y + 3, run);
+      if (high && high.y > hero.y + .3) return { dx, dz, length: d, reason: high.y - hero.y < 1.25 ? `a kerb ${(high.y - hero.y).toFixed(1)} m high (a jump goes over)` : 'rock' };
       const under = ground.floor(p.x, p.z, hero.y, run);
       if (!under) return { dx, dz, length: d, reason: 'edge: a drop to the sea' };
       if (hero.y - under.y > .5) return { dx, dz, length: d, reason: `edge: a drop of ${(hero.y - under.y).toFixed(1)} m` };
@@ -198,7 +201,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   });
   const paths = [...ways].map(([h, w]) => `${clock(h).replace(" o'clock", '')} ${gap(w.length)}${w.length < 8 ? ' to ' + w.reason : '+'}`);
   const story = storyText(run, yaw);
-  const shown = ['Screen:', ...[screen.headings, screen.hints, screen.buttons, screen.boss].flat().filter(Boolean)];
+  const shown = ['Screen:', ...[screen.spoken, screen.headings, screen.hints, screen.buttons, screen.boss].flat().filter(Boolean)];
   const available = Math.max(1, 25 - lines.length - 1 - story.length - shown.length);
   if (foes.length > available) {
     lines.push(...foes.slice(0, available - 1), `${foes.length - available + 1} more enemies. Use state enemies for details.`);
