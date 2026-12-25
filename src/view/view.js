@@ -643,11 +643,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     },
     /** Lab only: every draw of one picture of the place, with what it drew and where. */
     /**
-     * Lab only: the drawn surface under each `[x, z, y]`: the highest of what a ray down from .6 m over y meets within
-     * 1.2 m (stone, decks, the rock) and the land's mesh where its shader lifts it (a stage's `userData.drawnLand`).
-     * Grass, water, smoke, bodies and shadow twins are no surface. null: nothing within reach.
+     * Lab only: the drawn surface under each `[x, z, y]`: the highest of what a ray down from `from` over y meets within
+     * `far` (stone, decks, the rock, a land drawn as it is) and the land's mesh where its shader lifts it (a stage's
+     * `userData.drawnLand`). Grass, water, smoke, bodies and shadow twins are no surface. null: nothing within reach.
+     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead.
      */
-    surfaces(points) {
+    surfaces(points, { from = .6, far = 1.2 } = {}) {
       const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light/i;
       const solid = [], lands = [];
       scene.updateMatrixWorld(true);
@@ -658,13 +659,13 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         if (m?.transparent || m?.depthWrite === false || m?.isShaderMaterial) return;
         solid.push(o);
       });
-      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
-      ray.far = 1.2;
+      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), start = new THREE.Vector3();
+      ray.far = far;
       return points.map(([x, z, y]) => {
-        ray.set(from.set(x, y + .6, z), down);
+        ray.set(start.set(x, y + from, z), down);
         const hit = ray.intersectObjects(solid, false)[0];
         let top = hit ? hit.point.y : -Infinity;
-        for (const land of lands) { const g = land(x, z); if (g <= y + .6 && g > top) top = g; }
+        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) top = g; }
         return Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
       });
     },

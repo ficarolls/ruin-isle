@@ -1185,17 +1185,21 @@ def check_glide(browser, url, out):
 
 
 def check_ground(browser, url, out):
-    """No walk on air: under every place of the isle meadow the rules let one walk and a player is led over (the court,
-    the breach, the ledge to the rock, the meadow's trodden way: tools/ground-points.mjs) the picture draws a surface
-    within 15 cm under the feet (__lab.surfaces: stone, decks and rock as drawn, the land where its shader lifts it).
-    The inverse of test/drawn-walls.test.js; the climb has the rock's own measure."""
+    """No walk on air and no walk through stone: under every place of the isle meadow and the Hearth the rules let one
+    walk and a player is led over (tools/ground-points.mjs: the court, the breach, the ledge, the meadow's trodden way;
+    the Hearth's square, its ways, the glide's landing, its edge to the sea) the picture draws a surface within 15 cm
+    under the feet, and no drawn stone stands at body height (.6 to 1.8 m) over it (__lab.surfaces: stone, decks and rock
+    as drawn, the land where its shader lifts it). test/drawn-walls.test.js holds the ruins' own stone the same way."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
-    made = subprocess.run(['node', 'tools/ground-points.mjs'], cwd=HERE, capture_output=True, text=True, timeout=120)
-    assert made.returncode == 0, made.stderr[-400:]
-    points = json.loads(made.stdout)
+    places = {}
+    for area in ('meadow', 'hearth'):
+        made = subprocess.run(['node', 'tools/ground-points.mjs', area], cwd=HERE, capture_output=True, text=True, timeout=120)
+        assert made.returncode == 0, made.stderr[-400:]
+        places[area] = json.loads(made.stdout)
     sys.path.insert(0, str(HERE / 'tools'))
     from site_server import site
+    found = {}
     with site(HERE / 'dist-lab') as lab:
         page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
         for _ in range(60):
@@ -1208,21 +1212,37 @@ def check_ground(browser, url, out):
         # After the Watcher: the wall down, the heap swept, the breach open, as the course leaves them.
         page.evaluate("() => __lab.court('flight')")
         page.evaluate('() => __lab.advance(30)')
-        drawn = page.evaluate('p => __lab.surfaces(p)', points)
-    air = [(x, z, y, d) for (x, z, y), d in zip(points, drawn) if d is None or d < y - .15]
-    # The ledge beyond the breach's outer face (x < -14.4) is drawn by the rock's lane with its stair foot
-    # (game/isle-stair): named apart until that lands, never let through.
-    ledge = [p for p in air if p[0] < -14.4]
-    other = [p for p in air if p[0] >= -14.4]
-    def report(places):
+        for area, points in places.items():
+            if area == 'hearth':
+                # The Hearth's picture comes with the hero near it.
+                page.evaluate("() => __lab.stand({ at: { x: 0, z: -162 }, face: { fx: 0, fz: -1 } })")
+                page.evaluate('() => __lab.advance(120)')
+                page.wait_for_timeout(2000)
+                page.evaluate('() => __lab.advance(2)')
+            under = page.evaluate('p => __lab.surfaces(p)', points)
+            body = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2 })', points)
+            air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
+            stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
+            found[area] = (len(points), air, stone)
+    def report(places, what):
         where = {}
         for x, z, y, d in places:
-            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append('nothing' if d is None else f'{y - d:.2f} m')
+            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(what(y, d))
         return '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
-    assert not air, (f'{len(air)} of {len(points)} walked places with no drawn surface under the feet. '
-                     f'The ledge (the rock lane, game/isle-stair): {len(ledge)} {report(ledge)}. Elsewhere: {len(other)} {report(other)}')
-    done(page, 'ground', places=len(points))
-
+    lines = []
+    for area, (count, air, stone) in found.items():
+        # The ledge beyond the breach's outer face (x < -14.4) is drawn by the rock's lane with its stair foot
+        # (game/isle-stair): named apart until that lands, never let through.
+        ledge = [p for p in air if area == 'meadow' and p[0] < -14.4 and p[2] < 3]
+        other = [p for p in air if p not in ledge]
+        if ledge:
+            lines.append(f'{area}: {len(ledge)} on the ledge (the rock lane, game/isle-stair): {report(ledge, lambda y, d: "nothing" if d is None else f"{y - d:.2f} m")}')
+        if other:
+            lines.append(f'{area}: {len(other)} of {count} over no drawn surface: {report(other, lambda y, d: "nothing" if d is None else f"{y - d:.2f} m down")}')
+        if stone:
+            lines.append(f'{area}: {len(stone)} of {count} under drawn stone: {report(stone, lambda y, d: f"stone {d - y:.2f} m up")}')
+    assert not lines, ' | '.join(lines)
+    done(page, 'ground', places={a: f[0] for a, f in found.items()})
 
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
