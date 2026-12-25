@@ -711,10 +711,12 @@ void main() {
       // Taking 3: the King drinks ALL light. While the Dawn pours into him the door, the lamps, the bowls and his own fire
       // wall sink to about 15 %, so the rose arc and his ribs are the only light in the world; at the shut even that goes;
       // under "Your dawn." the door and the lamps come back slowly. Only the lights' uniforms change, no new draws.
-      const drinking = king?.state === 'catch' && run.story.taking === 'dawn' ? run.tick - run.story.takeAt + frame.mix : -1;
+      // (A habit of his: as he drinks the sword's flame in taking 4 the lamps sink to about half, then come back.)
+      const drinking = king?.state === 'catch' && (run.story.taking === 'dawn' || run.story.taking === 'fire') ? run.tick - run.story.takeAt + frame.mix : -1;
       if (drinking >= 0) {
-        const D = TAKINGS.dawn, k = 1 - .85 * smoothstep(D.open, D.open + 18, drinking) - .15 * smoothstep(D.shut - 4, D.shut + 4, drinking)
-          + smoothstep(D.line, D.line + 60, drinking);
+        const D = TAKINGS.dawn, F = TAKINGS.fire;
+        const k = run.story.taking === 'fire' ? 1 - .5 * smoothstep(F.river, F.snap, drinking) + .5 * smoothstep(F.drunk, F.out, drinking)
+          : 1 - .85 * smoothstep(D.open, D.open + 18, drinking) - .15 * smoothstep(D.shut - 4, D.shut + 4, drinking) + smoothstep(D.line, D.line + 60, drinking);
         const keep = Math.min(1, Math.max(.0, k));
         for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].w *= keep;
         lamps.uDoorLight.value *= keep;

@@ -936,7 +936,9 @@ export function makeEffects() {
           if (pose) { blade.position.copy(pose.light); blade.quaternion.copy(pose.rotation); }
           else { blade.position.set(h.x, h.y + 1.05, h.z); blade.rotation.set(0, Math.atan2(h.fx, h.fz), -.4); }
           bladeVelocity.set(h.fx * 3.4, 4.8, h.fz * 3.4);
-          sparks(blade.position.x, blade.position.y, blade.position.z, 24, GOLD, 6);
+          sparks(blade.position.x, blade.position.y, blade.position.z, e.film ? 10 : 24, GOLD, e.film ? 3 : 6);
+          // In the flame's film: a white flash as wide as the hand, never the frame.
+          if (e.film) bits.add('star', blade.position.x, blade.position.y, blade.position.z, { size: .9, life: .09, color: [1.8, 1.75, 1.6] });
           shared.uFire.value.w = 0;
           break;
         }

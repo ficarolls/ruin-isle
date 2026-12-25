@@ -384,9 +384,11 @@ function flamePose(run, hero, king, t, long, fx, fz) {
   const F = TAKINGS.fire, thrown = .8 * smoothstep(F.snap, F.snap + 10, t);
   caughtPose.x = hero.x - fx * thrown; caughtPose.z = hero.z - fz * thrown; caughtPose.y = undefined;
   caughtPose.yaw = Math.atan2(fx, fz);
+  // The stroke comes down from above (the hammer's overhead swing, sword in hand), the blade held out high at the King's
+  // chest, where his claw takes it; after the snap he is thrown back; then he holds the stump up before his face.
   if (t < F.keeper) {
-    caughtPose.clip = 'Slash';
-    caughtPose.moment = .05 + .33 * smoothstep(0, F.catch, t) + .2 * smoothstep(F.snap, F.snap + 14, t);
+    caughtPose.clip = 'Smash';
+    caughtPose.moment = t < F.snap ? .06 + .1 * smoothstep(0, F.catch, t) : .16 + .3 * smoothstep(F.snap, F.snap + 16, t);
   } else {
     caughtPose.clip = 'Dawn';
     caughtPose.moment = .07 + .02 * smoothstep(F.keeper, F.again, t);
@@ -615,7 +617,16 @@ export function vigilShot(run, rig, hero, real, calm) {
         if (cut === 0) {
           const push = calm ? 0 : .06 * smoothstep(0, B.cuts[1], t);
           shot.at.lerp(shot.to, push);
-        } else if (run.story.taking === 'dawn' && cut === 1 && t >= B.wide || run.story.taking === 'fire' && cut === 1 && t >= B.river && t < B.drink) {
+        } else if (run.story.taking === 'fire' && cut === 1 && t < B.drink) {
+          // The flame's one staging: the two face to face, the blade between them. A medium shot square to their line,
+          // the burning blade, the claw and both faces in its middle third; at the snap the same eye half a metre nearer.
+          const mx = (hero.x + foe.x) / 2, mz = (hero.z + foe.z) / 2, near = t >= B.snap - 6 ? .5 : 0;
+          closeAim.set(mx, y + 2.7, mz);
+          for (const s of [1, -1]) {
+            closeEye.set(mx - fz * s * (8.5 - near), y + 2.3, mz + fx * s * (8.5 - near));
+            if (framed(shot, closeEye, closeAim, portrait ? 70 : 42)) break;
+          }
+        } else if (run.story.taking === 'dawn' && cut === 1 && t >= B.wide) {
           // The Dawn's one picture: wide, side-on and low from the open side, both nearly silhouettes in the rose light
           // from his ribs, the arc between them, the square and the sky round them; it falls dark at shut.
           const mx = (hero.x + foe.x) / 2, mz = (hero.z + foe.z) / 2, apart = Math.hypot(foe.x - hero.x, foe.z - hero.z);
@@ -640,10 +651,15 @@ export function vigilShot(run, rig, hero, real, calm) {
           else closeAim.set(foe.x * .7 + hx * .3, y + 4.2, foe.z * .7 + hz * .3);
           framed(shot, closeEye, closeAim, portrait ? 60 : run.story.taking === 'spear' || run.story.taking === 'dawn' ? 46 : 40);
         } else if (cut === 2 && run.story.taking === 'fire') {
-          // Close on the broken blade in his hand, its stump and its one ember, his face looking down at it behind.
-          closeEye.set(hero.x + fx * .95 + fz * .55, hero.y + 1.15, hero.z + fz * .95 - fx * .55);
-          closeAim.set(hero.x + fx * .2, hero.y + 1.25, hero.z + fz * .2);
-          framed(shot, closeEye, closeAim, portrait ? 52 : 34);
+          // The stump, from his front at chest height (never from inside him): the broken blade upright before his face,
+          // the ember breathing in its edge, his eyes on it: the sister of the ending's spark between two profiles.
+          // From his side in profile at chest height (the King stands too near for an eye before him): the stump upright
+          // before his face, his eyes on it, the King's dark shape beyond: the sister of the ending's 15a.
+          closeAim.set(hero.x - fx * .1, hero.y + 1.45, hero.z - fz * .1);
+          for (const s of [side, -side]) {
+            closeEye.set(hero.x + fz * s * 2.1 + fx * .9, hero.y + 1.5, hero.z - fx * s * 2.1 + fz * .9);
+            if (framed(shot, closeEye, closeAim, portrait ? 56 : 34)) break;
+          }
         } else if (cut === 2) {
           // The Keeper's face and raised hands as the stone bursts: from between them, a little to the side.
           // Chest to hair, a little below his eyes, from the burst's side (front left of him).
