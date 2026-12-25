@@ -254,6 +254,85 @@ export function disposeMaps(maps) {
   for (const map of [maps?.normal, maps?.occlusion]) { map?.dispose(); map?.image?.close?.(); }
 }
 
+/**
+ * A thick slab of plain chiselled stone standing for a skin of the body (points: that skin in metres, n: its outward
+ * side). Its outside follows the skin, smoothed to a few flat facets; it is `thick` deep; its outline is a few big
+ * straight steps; every face is flat. Returns the geometry about its middle, the middle, the points it may rest on
+ * (hull), its flat axis (to lie on) and its outline (where the dust of its break comes out).
+ */
+function slabFrom(points, n, { thick, seed, colour, metres, nu = 6, nv = 5 }) {
+  const centre = points.reduce((sum, p) => sum.add(p), vec()).divideScalar(points.length);
+  let u = vec(0, 1, 0).cross(n);
+  if (u.lengthSq() < .09) u = vec(0, 0, 1).cross(n);
+  u.normalize();
+  const w = n.clone().cross(u).normalize();
+  const local = points.map(p => p.clone().sub(centre)), U = local.map(p => p.dot(u)), W = local.map(p => p.dot(w)), N = local.map(p => p.dot(n));
+  const share = (list, f) => { const sorted = [...list].sort((x, y) => x - y); return sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))]; };
+  const u0 = share(U, .06), u1 = share(U, .94), w0 = share(W, .06), w1 = share(W, .94);
+  // The outside: over a coarse grid the skin's outer height near each node, holes filled, smoothed twice.
+  const gu = 5, gw = 4, R = Math.max((u1 - u0) / gu, (w1 - w0) / gw) * 1.2;
+  let H = [];
+  for (let j = 0; j <= gw; j++) for (let i = 0; i <= gu; i++) {
+    const cu = u0 + (u1 - u0) * i / gu, cw = w0 + (w1 - w0) * j / gw, near = [];
+    for (let m = 0; m < U.length; m++) if (Math.hypot(U[m] - cu, W[m] - cw) < R) near.push(N[m]);
+    H.push(near.length ? share(near, .8) : NaN);
+  }
+  const at = (h, i, j) => h[THREE.MathUtils.clamp(j, 0, gw) * (gu + 1) + THREE.MathUtils.clamp(i, 0, gu)];
+  for (let pass = 0; pass < 8 && H.some(Number.isNaN); pass++) H = H.map((h, x) => {
+    if (!Number.isNaN(h)) return h;
+    const i = x % (gu + 1), j = Math.floor(x / (gu + 1)), around = [at(H, i - 1, j), at(H, i + 1, j), at(H, i, j - 1), at(H, i, j + 1)].filter(v => !Number.isNaN(v));
+    return around.length ? around.reduce((s, v) => s + v, 0) / around.length : NaN;
+  });
+  H = H.map(h => Number.isNaN(h) ? 0 : h);
+  for (let pass = 0; pass < 2; pass++) H = H.map((h, x) => {
+    const i = x % (gu + 1), j = Math.floor(x / (gu + 1));
+    return (h * 4 + at(H, i - 1, j) + at(H, i + 1, j) + at(H, i, j - 1) + at(H, i, j + 1)) / 8;
+  });
+  const height = (cu, cw) => {
+    const fu = THREE.MathUtils.clamp((cu - u0) / (u1 - u0), 0, 1) * gu, fw = THREE.MathUtils.clamp((cw - w0) / (w1 - w0), 0, 1) * gw;
+    const i = Math.min(gu - 1, Math.floor(fu)), j = Math.min(gw - 1, Math.floor(fw)), a = fu - i, b = fw - j;
+    return (at(H, i, j) * (1 - a) + at(H, i + 1, j) * a) * (1 - b) + (at(H, i, j + 1) * (1 - a) + at(H, i + 1, j + 1) * a) * b;
+  };
+  // The outline: each side broken in two or three big straight steps, never a torn edge.
+  const jag = (x, s) => .5 + .5 * Math.sin(x * 2.3 + s) * Math.sin(x * 1.1 + s * 3.1);
+  const step = (x, s, levels) => Math.round(jag(x, s) * levels) / levels;
+  const left = t => u0 + (u1 - u0) * .07 * step(t * 2.4, seed, 2), right = t => u1 - (u1 - u0) * .07 * step(t * 2.4, seed + 5, 2);
+  const low = s => w0 + (w1 - w0) * .08 * step(s * 2.7, seed + 2, 2), high = s => w1 - (w1 - w0) * .08 * step(s * 2.7, seed + 7, 2);
+  const point = (s, t, inner) => {
+    const cu = THREE.MathUtils.lerp(left(t), right(t), s), cw = THREE.MathUtils.lerp(low(s), high(s), t);
+    return vec().addScaledVector(u, cu).addScaledVector(w, cw).addScaledVector(n, height(cu, cw) + .02 - (inner ? thick : 0));
+  };
+  const corners = [], tags = [], quad = (p, q, r, t, face) => { corners.push(p, q, r, p, r, t); for (let i = 0; i < 6; i++) tags.push(face); };
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const s0 = i / nu, s1 = (i + 1) / nu, t0 = j / nv, t1 = (j + 1) / nv;
+    quad(point(s0, t0, 0), point(s1, t0, 0), point(s1, t1, 0), point(s0, t1, 0), 0);
+    quad(point(s1, t0, 1), point(s0, t0, 1), point(s0, t1, 1), point(s1, t1, 1), 1);
+  }
+  for (let i = 0; i < nu; i++) {
+    const s0 = i / nu, s1 = (i + 1) / nu;
+    quad(point(s0, 1, 0), point(s1, 1, 0), point(s1, 1, 1), point(s0, 1, 1), 1);
+    quad(point(s1, 0, 0), point(s0, 0, 0), point(s0, 0, 1), point(s1, 0, 1), 1);
+  }
+  for (let j = 0; j < nv; j++) {
+    const t0 = j / nv, t1 = (j + 1) / nv;
+    quad(point(0, t1, 0), point(0, t1, 1), point(0, t0, 1), point(0, t0, 0), 1);
+    quad(point(1, t0, 0), point(1, t0, 1), point(1, t1, 1), point(1, t1, 0), 1);
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(corners);
+  geometry.computeVertexNormals();
+  geometry.setAttribute('aRest', new THREE.Float32BufferAttribute(corners.flatMap(p => [(p.x + centre.x) / metres, (p.y + centre.y) / metres, (p.z + centre.z) / metres]), 3));
+  // The skin's own stone outside; the break faces the same stone, fresh (vStone.b), never black.
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(tags.flatMap(face => face ? [Math.max(.7, colour[0]), colour[1], .5, colour[3]] : colour), 4));
+  geometry.setAttribute('_cav', new THREE.Float32BufferAttribute(tags.map(face => face ? .5 : .55), 1));
+  geometry.computeBoundingBox();
+  const hull = [];
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) hull.push(point(i / nu, j / nv, 0), point(i / nu, j / nv, 1));
+  const edge = [];
+  for (let i = 0; i < 8; i++) edge.push(point(i / 7, 0, 0), point(i / 7, 1, 0));
+  for (let j = 1; j < 5; j++) edge.push(point(0, j / 5, 0), point(1, j / 5, 0));
+  return { geometry, centre, hull, flat: n.clone(), edge };
+}
+
 export function makeColossus(source, guardian = GUARDIAN, effects) {
   const group = new THREE.Group(), model = clone(source.scene.getObjectByName('guardian_rig'));
   group.add(model);
@@ -484,6 +563,14 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const breakCode = geometry.getAttribute('_break');
   const pieceHidden = id => (mask & (1 << id)) !== 0;
   const armPieces = story => story.armSide === 'r' ? RIGHT_ARM : LEFT_ARM;
+  /** Whether the triangle at `i` of the original index is drawn: not on a hidden plate, and of a great break its own
+   *  skin until it breaks, what lies under it after; the falling pieces' inner faces never. */
+  function drawnTriangle(i, want = mask) {
+    if (want & (1 << piece.getX(original[i]))) return false;
+    if (!breakCode) return true;
+    const code = breakCode.getX(original[i]);
+    return !(code >= 16 || code >= 8 && !(broken & (1 << (code - 8))) || code > 0 && code < 8 && broken & (1 << code));
+  }
   function showPieces(story) {
     let want = 0;
     const damage = uniforms.uPieceDamage.value;
@@ -503,13 +590,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     let count = 0;
     const target = new original.constructor(original.length);
     for (let i = 0; i < original.length; i += 3) {
-      const id = piece.getX(original[i]);
-      if (want & (1 << id)) continue;
-      // A great break's own skin until it breaks, what lies under it after; the falling pieces' inner faces never.
-      if (breakCode) {
-        const code = breakCode.getX(original[i]);
-        if (code >= 16 || code >= 8 && !(broken & (1 << (code - 8))) || code > 0 && code < 8 && broken & (1 << code)) continue;
-      }
+      if (!drawnTriangle(i, want)) continue;
       target[count++] = original[i]; target[count++] = original[i + 1]; target[count++] = original[i + 2];
     }
     // Both the main pass and the shadow use the compacted index.
@@ -523,14 +604,18 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   // warning of .4 s runs warm light to the place; then its skin of stone comes away in two or three thick pieces with
   // clean faces (built on the body: tools .local/whole dump_body.py), under it the same stone with warm light in the
   // break. The pieces fall with their weight, bounce once, slide a little, lie still as stone of the place.
-  const BREAK_WARN = 24, BREAK_CAPE = 1, breaks = new Map(), breakMeshes = [];
+  const BREAK_WARNS = { 1: 24, 2: 0, 3: 0, 4: 6, 5: 6 }, KNEE_GIVE = 16, BREAK_CAPE = 1, breaks = new Map(), breakMeshes = [];
   const breakWarm = uniforms.uBreakWarm;
   const chunkCode = { head: materialCode.head, vertexHead: 'attribute vec3 aRest; attribute float _cav;\n',
     vertex: 'vGuardianLocal = aRest; vCav = _cav * 2. - 1.; vBreak = 0.;', albedo: materialCode.albedo, after: materialCode.after, uniforms };
   const pieceSkin = whole ? guardian.skin?.(uniforms, chunkCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-break', ...chunkCode }) : null;
+  // The cape (1) and a shin (4, 5) come off as thick slabs of plain chiselled stone (slabFrom below), never as cut
+  // pieces of the skinned body: three shoulder slabs, two shin plates. The forearm (2, 3) stays in the floor where his
+  // planted fist broke off: that one is the body's own stone, held still where it was.
+  const SLAB_BONE = { 1: 'Spine2', 4: 'LeftLeg', 5: 'RightLeg' }, SLAB_THICK = { 1: .4, 4: .3, 5: .3 };
   if (whole) {
     const pos = geometry.attributes.position, nor = geometry.attributes.normal, col = geometry.attributes.color, cav = geometry.getAttribute('_cav');
-    const lists = new Map(), middles = new Map();
+    const lists = new Map(), middles = new Map(), skins = new Map();
     for (let t = 0; t < original.length; t += 3) {
       const code = breakCode.getX(original[t]);
       if (!code) continue;
@@ -539,8 +624,13 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         const m = middles.get(k) ?? { sum: vec(), n: 0 };
         for (let j = 0; j < 3; j++) { m.sum.add(vertex.fromBufferAttribute(pos, original[t + j])); m.n++; }
         middles.set(k, m);
+        if (SLAB_BONE[k]) {
+          const key = k * 8 + c;
+          if (!skins.has(key)) skins.set(key, []);
+          skins.get(key).push(original[t], original[t + 1], original[t + 2]);
+        }
       }
-      if (code >= 8 && code < 16) continue;
+      if (code >= 8 && code < 16 || SLAB_BONE[k]) continue;
       const key = k * 8 + c;
       if (!lists.has(key)) lists.set(key, []);
       lists.get(key).push(original[t], original[t + 1], original[t + 2]);
@@ -567,7 +657,36 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       breakMeshes.push(mesh);
       const bone = body.skeleton.bones[[...votes].sort((a, b) => b[1] - a[1])[0][0]];
       const entry = breaks.get(k) ?? { k, stage: 'whole', at: 0, pieces: [], middle: vec() };
-      entry.pieces.push({ mesh, centre, bone, p: vec(), v: vec(), q: new THREE.Quaternion(), w: vec(), scale: vec(1, 1, 1), bounces: 0, rest: 0, size: shape.boundingBox.getSize(vec()) });
+      const hull = [];
+      for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 240))) hull.push(vec(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]));
+      entry.pieces.push({ mesh, centre, bone, hull, p: vec(), v: vec(), q: new THREE.Quaternion(), w: vec(), scale: vec(1, 1, 1), bounces: 0, rest: 0, size: shape.boundingBox.getSize(vec()) });
+      breaks.set(k, entry);
+    }
+    // The slabs, measured on the skin they stand for in his stance (group space at load: metres), held in their bone.
+    body.updateMatrixWorld(true);
+    const inverseGroup = group.matrixWorld.clone().invert();
+    for (const [key, list] of [...skins].sort((a, b) => a[0] - b[0])) {
+      const k = Math.floor(key / 8), bone = bones[SLAB_BONE[k]], seen = new Set(), points = [], colours = [], normal = vec();
+      const a = vec(), b = vec();
+      for (let t = 0; t < list.length; t += 3) {
+        const [p0, p1, p2] = [0, 1, 2].map(j => body.localToWorld(body.applyBoneTransform(list[t + j], vec().fromBufferAttribute(pos, list[t + j]))).applyMatrix4(inverseGroup));
+        normal.add(a.subVectors(p1, p0).cross(b.subVectors(p2, p0)));
+        for (const [j, p] of [p0, p1, p2].entries()) {
+          if (seen.has(list[t + j])) continue;
+          seen.add(list[t + j]); points.push(p);
+          colours.push([col.getX(list[t + j]), col.getY(list[t + j]), col.getZ(list[t + j]), col.getW(list[t + j])]);
+        }
+      }
+      if (points.length < 12) continue;
+      const colour = colours.reduce((s, x) => s.map((v, i) => v + x[i] / colours.length), [0, 0, 0, 0]);
+      const slab = slabFrom(points, normal.normalize(), { thick: SLAB_THICK[k], seed: key, colour, metres: uniforms.uLocalMetres.value });
+      const mesh = new THREE.Mesh(slab.geometry, pieceSkin);
+      mesh.name = `Guardian break ${k} slab ${key % 8}`; mesh.visible = false; mesh.castShadow = true; mesh.frustumCulled = false;
+      breakMeshes.push(mesh);
+      // Held in its bone: the slab's place in the bone's space at load, carried by the bone at the break.
+      const local = bone.matrixWorld.clone().invert().multiply(group.matrixWorld).multiply(new THREE.Matrix4().makeTranslation(slab.centre.x, slab.centre.y, slab.centre.z));
+      const entry = breaks.get(k) ?? { k, stage: 'whole', at: 0, pieces: [], middle: vec() };
+      entry.pieces.push({ mesh, centre: slab.centre, bone, local, quiet: k !== BREAK_CAPE, hull: slab.hull, flat: slab.flat, edge: slab.edge, p: vec(), v: vec(), q: new THREE.Quaternion(), w: vec(), scale: vec(1, 1, 1), bounces: 0, rest: 0, size: slab.geometry.boundingBox.getSize(vec()) });
       breaks.set(k, entry);
     }
     for (const [k, m] of middles) if (breaks.has(k)) breaks.get(k).middle.copy(m.sum.divideScalar(m.n));
@@ -580,48 +699,104 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     entry.stage = settled ? 'lying' : 'warn';
     entry.at = run.tick;
     entry.target = k === 2 || k === 3 ? run.story.guardian.arm ?? null : null;
-    if (settled) { releaseBreak(entry, run, true); }
+    // The forearm broken off in the floor under his planted fist: it stays standing where it was.
+    entry.planted = (k === 2 || k === 3) && !settled && !!run.story.guardian.armPlanted;
+    if (settled || BREAK_WARNS[k] === 0) releaseBreak(entry, run, settled);
   }
+  const WORLD_UP = vec(0, 1, 0), facing = vec(), across = vec(), tipBack = vec(), tipOut = vec(), groupTurn = new THREE.Quaternion();
   function releaseBreak(entry, run, settled) {
     entry.stage = settled ? 'lying' : 'falling';
     broken |= 1 << entry.k;
     body.updateMatrixWorld(true);
     const middle = vec().copy(entry.middle).applyMatrix4(body.matrixWorld);
+    group.getWorldQuaternion(groupTurn);
+    facing.set(0, 0, 1).applyQuaternion(groupTurn).setY(0).normalize();
+    across.crossVectors(WORLD_UP, facing);
     for (const [i, piece] of entry.pieces.entries()) {
-      const b = body.skeleton.bones.indexOf(piece.bone);
-      boneAt.multiplyMatrices(piece.bone.matrixWorld, body.skeleton.boneInverses[b]);
-      releaseMatrix.copy(body.matrixWorld).multiply(body.bindMatrixInverse).multiply(boneAt).multiply(body.bindMatrix).multiply(new THREE.Matrix4().makeTranslation(piece.centre.x, piece.centre.y, piece.centre.z));
+      if (piece.local) releaseMatrix.multiplyMatrices(piece.bone.matrixWorld, piece.local);
+      else {
+        const b = body.skeleton.bones.indexOf(piece.bone);
+        boneAt.multiplyMatrices(piece.bone.matrixWorld, body.skeleton.boneInverses[b]);
+        releaseMatrix.copy(body.matrixWorld).multiply(body.bindMatrixInverse).multiply(boneAt).multiply(body.bindMatrix).multiply(new THREE.Matrix4().makeTranslation(piece.centre.x, piece.centre.y, piece.centre.z));
+      }
       releaseMatrix.decompose(piece.p, piece.q, piece.scale);
-      // Off the body, a little out and up, turning slowly; a forearm falls toward where the rules laid it.
       const out = vec(piece.p.x - group.position.x, 0, piece.p.z - group.position.z);
       if (out.lengthSq() < 1e-4) out.set(Math.sin(i * 2.4), 0, Math.cos(i * 2.4));
       out.normalize();
       const fall = Math.sqrt(2 * Math.max(.5, piece.p.y - guardian.y) / 9.8) + .1;
-      if (entry.target) {
+      if (entry.planted) {
+        // Held in the cracked floor as it was when the fist broke off: no fall, no turn; it stands there as stone.
+        piece.v.set(0, 0, 0); piece.w.set(0, 0, 0); piece.rest = 1; piece.bounces = 2;
+      } else if (entry.k === BREAK_CAPE) {
+        // The three shoulder slabs slide off the shoulders and back: pushed back (the side ones out too), tipping back.
+        const lateral = (piece.p.x - group.position.x) * across.x + (piece.p.z - group.position.z) * across.z;
+        const side = Math.abs(lateral) > .6 ? Math.sign(lateral) : 0;
+        piece.v.copy(facing).multiplyScalar(-1.1 - .6 * (side === 0)).addScaledVector(across, side * 1.9);
+        piece.v.y = .45;
+        tipBack.crossVectors(facing, WORLD_UP);
+        piece.w.copy(tipBack).multiplyScalar(1.5 + .25 * i).addScaledVector(facing, -side * .7);
+      } else if (piece.local) {
+        // A shin plate falls forward off the shin, its top first.
+        piece.v.copy(facing).multiplyScalar(.9 + .3 * i); piece.v.y = .25;
+        tipOut.crossVectors(WORLD_UP, facing);
+        piece.w.copy(tipOut).multiplyScalar(2.1 - .4 * i);
+      } else if (entry.target) {
         // The forearm and the hand land a body's width apart round where the rules laid the arm.
         const side = (i - (entry.pieces.length - 1) / 2) * 1.6, tx = entry.target.x - out.z * side, tz = entry.target.z + out.x * side;
         piece.v.set((tx - piece.p.x) / (fall + .25), .6, (tz - piece.p.z) / (fall + .25));
+        piece.w.set(Math.sin(i * 1.7 + entry.k), Math.cos(i * 2.3), Math.sin(i * 3.1 + 1)).normalize().multiplyScalar(1.4 + .5 * i);
+      } else {
+        piece.v.set(out.x * (1.8 + .4 * i), .15 + .2 * (i % 2), out.z * (1.8 + .4 * i));
+        piece.w.set(Math.sin(i * 1.7 + entry.k), Math.cos(i * 2.3), Math.sin(i * 3.1 + 1)).normalize().multiplyScalar(1.4 + .5 * i);
       }
-      else piece.v.set(out.x * (1.8 + .4 * i), .15 + .2 * (i % 2), out.z * (1.8 + .4 * i));
-      piece.w.set(Math.sin(i * 1.7 + entry.k), Math.cos(i * 2.3), Math.sin(i * 3.1 + 1)).normalize().multiplyScalar(1.4 + .5 * i);
-      piece.bounces = 0; piece.rest = 0;
+      if (!entry.planted) { piece.bounces = 0; piece.rest = 0; }
       piece.mesh.visible = true;
-      // Lying flat on the stone its shadow is nothing a picture misses: only a falling piece casts one.
+      // Lying flat on the stone its shadow is nothing a picture misses: only a falling (or standing) piece casts one.
       piece.mesh.castShadow = !settled;
       if (settled) for (let s = 0; s < 400 && piece.rest < 1; s++) stepPiece(piece, 1 / 60, null);
       placePiece(piece);
+      if (!settled && piece.edge && effects?.bits) {
+        // The break line goes under a short burst of dust for two or three pictures: the skin is gone, the slab is there.
+        for (const [j, e] of piece.edge.entries()) {
+          if (piece.quiet && j % 3) continue;
+          const f = (j * .618) % 1, w = corner.copy(e).multiply(piece.scale).applyQuaternion(piece.q).add(piece.p);
+          const ox = e.x * .5 + piece.v.x * .25, oz = e.z * .5 + piece.v.z * .25;
+          // Small, his own grey and falling: no pale ball against the sky.
+          effects.bits.add('stoneDust', w.x, w.y, w.z, { vx: ox, vy: -1.2 - .8 * f, vz: oz, size: .45 + .3 * f, grow: .9, life: .26 + .1 * f,
+            color: [.25, .26, .3], alpha: .6, drag: 1.6, spin: f - .5, long: 1.4 });
+        }
+      }
+    }
+    if (entry.planted) {
+      // The fist sits in the cracked floor: never above it, a hand's depth into it (forearm and hand together).
+      const sink = (guardian.y ?? 0) - .12 - Math.min(...entry.pieces.map(lowest));
+      for (const piece of entry.pieces) { piece.p.y += sink; placePiece(piece); }
     }
     if (!settled) {
-      // Grit, low and few: the pieces are the event.
-      for (let i = 0; i < 6; i++) effects?.bits.add('crumb', middle.x, middle.y, middle.z, { vx: Math.cos(i * 2.4) * 1.2, vy: .2, vz: Math.sin(i * 2.4) * 1.2,
-        size: .12 + (i % 3) * .06, life: 1.1, color: [.42, .41, .46], fall: 12, spin: i });
-      effects?.dust(middle.x, middle.y, middle.z, 14, 2.2, .7);
+      if (entry.planted && effects) {
+        // Where the forearm broke from him: grit and a low puff at the elbow, the floor's dust round the fist.
+        const top = entry.pieces.reduce((best, piece) => piece.p.y > best.y ? piece.p : best, entry.pieces[0].p);
+        effects.dust(top.x, top.y + .6, top.z, 16, 2.4, .7);
+        chips(vec(top.x, top.y + .6, top.z), 6);
+        const low = entry.pieces.reduce((best, piece) => piece.p.y < best.y ? piece.p : best, entry.pieces[0].p);
+        effects.dustRing?.(low.x, (guardian.y ?? 0) + .1, low.z, 12, 1, 2.4);
+      } else if (!piece0Slab(entry)) {
+        // Grit, low and few: the pieces are the event.
+        for (let i = 0; i < 6; i++) effects?.bits.add('crumb', middle.x, middle.y, middle.z, { vx: Math.cos(i * 2.4) * 1.2, vy: .2, vz: Math.sin(i * 2.4) * 1.2,
+          size: .12 + (i % 3) * .06, life: 1.1, color: [.30, .30, .34], fall: 22, spin: i });
+        effects?.dust(middle.x, middle.y, middle.z, 14, 2.2, .7);
+      }
     }
   }
-  /** The lowest point of a piece over its box's corners, in the world. */
+  const piece0Slab = entry => !!entry.pieces[0]?.local;
+  /** The lowest point of a piece in the world: over the points it may rest on (a slab), or its box's corners. */
   function lowest(piece) {
-    const b = piece.mesh.geometry.boundingBox;
     let low = Infinity;
+    if (piece.hull) {
+      for (const h of piece.hull) low = Math.min(low, corner.copy(h).multiply(piece.scale).applyQuaternion(piece.q).y);
+      return piece.p.y + low;
+    }
+    const b = piece.mesh.geometry.boundingBox;
     for (let c = 0; c < 8; c++) {
       corner.set(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z).multiply(piece.scale).applyQuaternion(piece.q);
       low = Math.min(low, corner.y);
@@ -642,15 +817,16 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
         piece.p.y += ground - low;
         if (piece.bounces === 0 && piece.v.y < -1.5) {
           // One heavy bounce: most of the fall goes into the stone.
-          piece.v.set(piece.v.x * .5, -piece.v.y * .24, piece.v.z * .5);
-          piece.w.multiplyScalar(.4);
+          piece.v.set(piece.v.x * .5, -piece.v.y * .22, piece.v.z * .5);
+          piece.w.multiplyScalar(.35);
           piece.bounces = 1;
         } else piece.bounces = 2;
-        puff(piece, run, piece.bounces === 1 ? 1 : .7);
+        // A shin plate lands at his knee: little dust there, so the leg is seen to give way.
+        if (piece.bounces === 1 || !piece.quiet) puff(piece, run, (piece.bounces === 1 ? 1 : .7) * (piece.quiet ? .4 : 1));
       }
       if (piece.bounces === 2) {
-        // It settles on its broadest face: the shortest side of its box goes up.
-        const s = piece.size, local = s.x <= s.y && s.x <= s.z ? vec(1, 0, 0) : s.y <= s.z ? vec(0, 1, 0) : vec(0, 0, 1);
+        // It settles on its broadest face: a slab on its outside or inside, whichever is nearer; else the box's shortest side up.
+        const s = piece.size, local = piece.flat ? piece.flat.clone() : s.x <= s.y && s.x <= s.z ? vec(1, 0, 0) : s.y <= s.z ? vec(0, 1, 0) : vec(0, 0, 1);
         const up = local.clone().applyQuaternion(piece.q);
         if (up.y < 0) local.negate(), up.negate();
         flatQ.setFromUnitVectors(up, vec(0, 1, 0)).multiply(piece.q);
@@ -660,8 +836,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       return;
     }
     // A short slide and the turn onto its face, then still.
-    piece.rest = Math.min(1, piece.rest + dt / .35);
-    piece.v.x *= Math.exp(-dt * 7); piece.v.z *= Math.exp(-dt * 7);
+    piece.rest = Math.min(1, piece.rest + dt / .3);
+    piece.v.x *= Math.exp(-dt * 8); piece.v.z *= Math.exp(-dt * 8);
     piece.p.x += piece.v.x * dt; piece.p.z += piece.v.z * dt;
     piece.q.slerpQuaternions(piece.settleFrom, piece.settleTo, smoothstep(0, 1, piece.rest));
     piece.p.y += ground - lowest(piece);
@@ -670,7 +846,6 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (!run) return;
     effects?.dustRing?.(piece.p.x, (guardian.y ?? 0) + .1, piece.p.z, Math.round(10 * size), .9 * size, 2.2 * size);
     effects?.dust(piece.p.x, (guardian.y ?? 0) + .2, piece.p.z, Math.round(10 * size), 2.2, .5);
-
   }
   function placePiece(piece) {
     piece.mesh.position.copy(piece.p); piece.mesh.quaternion.copy(piece.q); piece.mesh.scale.copy(piece.scale);
@@ -687,12 +862,13 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     for (const entry of breaks.values()) {
       if (entry.stage === 'warn') {
         const age = run.tick - entry.at;
-        breakWarm.value.set(entry.k, Math.min(1, age / BREAK_WARN), 0, 0);
+        const span = BREAK_WARNS[entry.k] ?? 24;
+        breakWarm.value.set(entry.k, Math.min(1, age / span), 0, 0);
         warm = 1;
-        if (age >= BREAK_WARN) releaseBreak(entry, run, false);
+        if (age >= span) releaseBreak(entry, run, false);
       } else if (entry.stage === 'falling') {
         if (dt > 0) for (const piece of entry.pieces) { stepPiece(piece, Math.min(dt, 1 / 30), run); placePiece(piece); }
-        if (entry.pieces.every(piece => piece.rest >= 1)) { entry.stage = 'lying'; for (const piece of entry.pieces) piece.mesh.castShadow = false; }
+        if (entry.pieces.every(piece => piece.rest >= 1)) { entry.stage = 'lying'; for (const piece of entry.pieces) piece.mesh.castShadow = !!entry.planted; }
 
       }
     }
@@ -954,8 +1130,10 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     const leg = story.limpLeg === 'l' ? 'L' : 'R';
     if (state === 'downed' && has('KneeCrash' + leg)) {
       const crash = frames('KneeCrash' + leg);
-      return t / 2 < crash || !has('DownedBreath' + leg) ? clip('KneeCrash' + leg, Math.min(crash, t / 2))
-        : clip('DownedBreath' + leg, (t / 2 - crash) % frames('DownedBreath' + leg));
+      // The plates fall off the shin first (the break's short warning), then the knee goes.
+      const g = Math.max(0, t - KNEE_GIVE);
+      return g / 2 < crash || !has('DownedBreath' + leg) ? clip('KneeCrash' + leg, Math.min(crash, g / 2))
+        : clip('DownedBreath' + leg, (g / 2 - crash) % frames('DownedBreath' + leg));
     }
     if (state === 'rising' && has('Rise' + leg)) return clip('Rise' + leg, Math.min(frames('Rise' + leg), t / 2));
     const blow = BLOW_CLIPS[move];
@@ -967,7 +1145,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (move === 'throw' && phase.shed && !phase.armLost && has('ThrowTwice')) name = 'ThrowTwice';
     if (!has(name)) return null;
     const end = frames(name), key = `${e.cast ?? ''}:${move}`;
-    if (key !== cast.key) cast = { key, state: null, from: 0, reached: 0 };
+    // The rules forget the cast's number when the blow lands (finishAttack): its stuck and tired go on with the same cast.
+    if (key !== cast.key && !(key === `:${move}` && cast.key?.endsWith(`:${move}`))) cast = { key, state: null, from: 0, reached: 0 };
     if (state !== cast.state) Object.assign(cast, { state, from: cast.reached });
     let frame;
     if (state === 'tell') {
@@ -1867,10 +2046,11 @@ void main() {
 
   function chips(p, count) {
     if (!effects) return;
-    for (let i = 0; i < count; i++) {
-      const a = i * 2.39996;
-      effects.bits.add('crumb', p.x, p.y, p.z, { vx: Math.cos(a) * 2.2, vy: 1.1 + i % 3, vz: Math.sin(a) * 2.2,
-        size: .25 + (i % 4) * .14, life: 1.45, color: [.42, .40, .52], fall: 12, spin: a });
+    // Splinters of his own stone (his grey, not pale), half as many as the blows once threw, and down fast.
+    for (let i = 0; i < Math.ceil(count / 2); i++) {
+      const a = i * 2.39996 + count;
+      effects.bits.add('crumb', p.x, p.y, p.z, { vx: Math.cos(a) * 1.8, vy: .4 + (i % 3) * .5, vz: Math.sin(a) * 1.8,
+        size: .16 + (i % 4) * .08, life: 1.1, color: [.22, .22, .26], fall: 26, spin: a, floor: (guardian.y ?? 0) + .06, bounce: .15 });
     }
   }
   function reset() {
@@ -2249,6 +2429,16 @@ void main() {
       }
       group.updateMatrixWorld(true);
       joints.forEach((b, i) => { finalPose[i][0].copy(b.position); finalPose[i][1].copy(b.quaternion); });
+      // Torn free of the arm he left in the floor, he rears up with the stump raised, then lets it sink.
+      if (whole && story.armPlanted && Number.isFinite(story.armAt)) {
+        const age = run.tick - story.armAt + mix, w = progress(4, 24, age) * (1 - progress(96, 156, age));
+        if (w > 0 && ['stuck', 'move', 'tired', 'tell'].includes(state)) {
+          const name = (story.armSide === 'r' ? 'Right' : 'Left') + 'Arm', b = bones[name], saved = b.quaternion.clone();
+          aimWorld(name, worldDirection(vec(story.armSide === 'r' ? -.55 : .55, .8, .35)));
+          b.quaternion.copy(saved.slerp(b.quaternion, w));
+          b.updateMatrixWorld(true);
+        }
+      }
       // The struck limb shivers for a third of a second.
       if (whole && struckBone && shiver < .35) {
         shiver += dt;

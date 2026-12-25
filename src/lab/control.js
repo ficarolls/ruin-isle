@@ -231,6 +231,22 @@ export function createLab(game) {
     },
     // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
     say(name) { game.say(name); game.advance(0); return name; },
+    // Where a world point is on the screen, in CSS pixels (the game's camera as last drawn), and whether it is in front.
+    project(x, y, z) {
+      const v = new THREE.Vector3(x, y, z).project(game.rig.camera), box = document.querySelector('canvas').getBoundingClientRect();
+      return [(v.x + 1) / 2 * box.width, (1 - v.y) / 2 * box.height, v.z < 1];
+    },
+    // A lab shortcut into the run's state by a dotted path (enemies.0.hp, story.guardian.parts.shin_l.stage), to film
+    // a phase without fighting to it. The recording starts again from here, as after fillDawn.
+    set(path, value) {
+      const run = game.run, keys = String(path).split('.'), last = keys.pop();
+      const into = keys.reduce((at, key) => at?.[key], run);
+      if (!into || typeof into !== 'object') throw new Error(`No place "${path}" in the run.`);
+      into[last] = value;
+      recorder = null;
+      recordingFor(run);
+      return value;
+    },
     fillDawn() {
       // A lab shortcut to a full Dawn, as the third wave of the vigil gives it. The recording starts again from here,
       // so a replay never meets a charge its orders did not earn.

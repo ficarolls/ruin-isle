@@ -240,7 +240,10 @@ export function stalk(run, e, events) {
   const { hero } = run;
   if (e.middle != null && walkMiddle(run, e, events)) return false;
   const target = hero.z < STAIR.from ? { x: 0, z: -SQUARE.r + e.radius + .15 } : hero;
-  const names = choices(run, e).filter(name => name !== 'throw' || e.sinceThrow >= 2);
+  let names = choices(run, e).filter(name => name !== 'throw' || e.sinceThrow >= 2);
+  // A forearm due to break (phases) for ARM_WAIT ticks without a smash: the smash is his next blow, as soon as his band allows it.
+  const story = run.story.guardian;
+  if (!story.armLost && story.armDue != null && run.tick - story.armDue >= ARM_WAIT && names.includes('smash')) names = ['smash'];
   if (!keeps(e, names)) e.next = null;
   if (!e.next && names.length) e.next = pick(run, e, names);
   // He casts only standing in his stance, facing the Keeper: a walk ends with its stop first.
@@ -636,22 +639,29 @@ export function phases(run, e, events) {
     events.push(event(e, 'shed'));
   }
   const brokenShoulder = ['l', 'r'].find(side => parts[`shoulder_${side}`].stage === 'broken');
-  if (!story.armLost && (brokenShoulder || e.hp <= e.maxHp * .25) && free()) {
+  // The forearm's break is a moment of its own: once it is due he loses it on his next blow that plants his fists in
+  // the floor (a smash, stuck). The forearm stays standing in the cracked floor under the fist; he tears himself back
+  // out of the smash with the stump. A smash is his next blow once ARM_WAIT has gone by without one (stalk).
+  if (!story.armLost && story.armDue == null && (brokenShoulder || e.hp <= e.maxHp * ARM_DUE)) {
+    story.armDue = run.tick;
+    story.armSide = brokenShoulder ?? 'l';
+  }
+  if (!story.armLost && story.armDue != null && e.state === 'stuck' && e.move === 'smash' && e.stateTick >= ARM_PLANT && free()) {
     story.armLost = true;
     story.greatAt = run.tick;
     story.armAt = run.tick;
-    story.armSide = brokenShoulder ?? 'l';
-    // Leave the middle path to the stair and the final sacrifice free. Pick stone clear of both actors and the edge.
-    for (let i = 0; i < 16; i++) {
-      const a = direction(e, run.hero) + Math.PI / 2 + i * Math.PI / 8;
-      const p = { x: e.x + Math.sin(a) * 4.6, z: e.z + Math.cos(a) * 4.6 };
-      if (Math.abs(p.x - SQUARE.x) < 3.2 || !legal(run, p, 2.3) || distance(p, run.hero) < 3 || distance(p, e) < e.radius + 1.8) continue;
-      story.arm = { ...p, r: 1.6, height: 1.8, name: 'fallen arm', id: 'guardian-arm', yaw: a };
-      break;
-    }
-    events.push(event(e, 'armLost', { arm: story.arm, side: story.armSide }));
+    story.armSide ??= 'l';
+    const side = story.armSide === 'r' ? -1.4 : 1.4;
+    story.armPlanted = { ...bodyPoint(e, side, 0, 2.7), yaw: Math.atan2(e.fx, e.fz) };
+    // He tears himself back out of the smash sooner than a stuck smash lets him.
+    e.stateTicks = Math.min(e.stateTicks, e.stateTick + ARM_TEAR);
+    events.push(event(e, 'armLost', { side: story.armSide, planted: story.armPlanted }));
   }
 }
+
+// The forearm's moment (phases): it breaks this many ticks into the stuck smash, he tears free this many after, and a
+// smash is forced as his next blow once it has been due this long.
+export const ARM_PLANT = 6, ARM_TEAR = 42, ARM_WAIT = 360, ARM_DUE = .45;
 
 export function safeKeeper(run, e, preferred, away = e.radius + run.tuning.hero.radius + .05) {
   const start = insideSquare(preferred, run.tuning.hero.radius + .15), radius = run.tuning.hero.radius;

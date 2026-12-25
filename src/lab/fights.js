@@ -222,7 +222,8 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   const guardian = name === 'colossus' ? run.story.guardian : null;
   return { won, seconds, duel, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
     ...(told.size ? { guardianBlows: [...told.values()] } : {}),
-    ...(guardian ? { partsBroken: Object.values(guardian.parts).filter(p => p.stage === 'broken').length, catches: guardian.catches } : {}),
+    ...(guardian ? { partsBroken: Object.values(guardian.parts).filter(p => p.stage === 'broken').length, catches: guardian.catches,
+      armDue: guardian.armDue ?? null, armAt: guardian.armLost ? guardian.armAt ?? null : null, kneelAt: guardian.kneelAt ?? null } : {}),
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
 

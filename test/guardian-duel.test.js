@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE, PIECE_NAMES, GREAT_GAP } from '../src/colossus.js';
+import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE, PIECE_NAMES, GREAT_GAP, ARM_PLANT, ARM_TEAR, ARM_WAIT } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
@@ -109,11 +109,14 @@ test('the pick never tells one blow three times running and prefers one unused i
 });
 
 test('in a whole duel every close blow of his phase is told and none three times running', () => {
-  const rows = [{ name: 'colossus', bot: 'careful', runs: [1, 2, 3].map(seed => playFight('colossus', 'careful', seed)) }];
+  const rows = [{ name: 'colossus', bot: 'careful', runs: [1, 2, 3, 4, 5].map(seed => playFight('colossus', 'careful', seed)) }];
   const [row] = guardianBlows(rows);
-  assert.ok(row.told > 20);
+  assert.ok(row.told > 35);
   assert.ok(row.longest <= 2, `longest run ${row.longest}`);
-  for (const move of ['fist', 'sweep', 'stamp', 'smash', 'backhand']) assert.ok(row.moves[move].share >= .08, `${move} ${row.moves[move].share}`);
+  for (const move of ['fist', 'sweep', 'stamp', 'smash']) assert.ok(row.moves[move].share >= .08, `${move} ${row.moves[move].share}`);
+  // The one-armed backhand belongs to the short end after the forearm's moment (a planted smash): told, but seldom.
+  assert.ok(row.moves.backhand.told >= 1, `backhand ${row.moves.backhand.told}`);
+  for (const r of rows[0].runs) assert.ok(r.armAt !== null && r.armAt < r.kneelAt, `the forearm broke before the end (${r.armAt}, ${r.kneelAt})`);
   assert.equal(row.moves.smash.landed + row.moves.backhand.landed, 0, 'the careful one dodges them all');
 });
 
@@ -253,7 +256,31 @@ test('breaking a forearm weakens a fist and a broken shoulder drops the arm', ()
   LEVELS.vigil.update(run, []);
   assert.equal(shoulder.part, 'shoulder_r');
   assert.equal(story.armSide, 'r');
+  // The arm is due now; it breaks in his next planted smash, its forearm standing in the floor under the fist.
+  assert.equal(story.armLost, false);
+  assert.equal(story.armDue, run.tick);
+  Object.assign(e, { state: 'stuck', move: 'smash', stateTick: ARM_PLANT, stateTicks: run.tuning.colossus.stuck });
+  const events = [];
+  LEVELS.vigil.update(run, events);
   assert.equal(story.armLost, true);
+  const lost = events.find(ev => ev.type === 'armLost');
+  assert.ok(lost?.planted && lost.side === 'r');
+  assert.ok(Math.abs(Math.hypot(story.armPlanted.x - (e.x + e.fx * 2.7), story.armPlanted.z - (e.z + e.fz * 2.7)) - 1.4) < .01, 'under the right fist');
+  assert.ok(e.stateTicks <= e.stateTick + ARM_TEAR, 'he tears himself free soon');
+  assert.ok(!LEVELS.vigil.solids(run).some(s => s.id === 'guardian-arm'), 'the forearm in the floor is no wall');
+});
+
+test('a due forearm makes the smash his next blow once ARM_WAIT has gone by without one', () => {
+  const { run, e } = duel(), story = run.story.guardian;
+  place(run, 3.4, 0);
+  run.tick = 1000;
+  Object.assign(story, { armDue: run.tick - ARM_WAIT + 1, armSide: 'l' });
+  for (let i = 0; i < 6; i++) { e.next = null; e.recent = []; e.last = null; stalk(run, e, []); if (e.next !== 'smash') break; }
+  const early = e.next;
+  story.armDue = run.tick - ARM_WAIT;
+  const seen = new Set();
+  for (let i = 0; i < 12; i++) { e.next = null; e.recent = ['fist']; e.last = 'fist'; stalk(run, e, []); seen.add(e.next); }
+  assert.deepEqual([...seen], ['smash'], `before the wait it was ${early}`);
 });
 
 test('the finish from every fighting state sheds the whole body top to bottom and opens the way to the King', () => {
@@ -456,13 +483,16 @@ test('both phase flags and the solid arm survive healing; spear cracks and stuck
   const events = [];
   e.hp = e.maxHp * .2;
   LEVELS.vigil.update(run, events);
-  // One great break at a time: the arm waits until the cape's has finished.
+  // One great break at a time: the arm waits until the cape's has finished, then for his planted smash.
+  assert.deepEqual(events.filter(ev => ['shed', 'armLost'].includes(ev.type)).map(ev => ev.type), ['shed']);
+  Object.assign(e, { state: 'stuck', move: 'smash', stateTick: ARM_PLANT, stateTicks: 999 });
+  LEVELS.vigil.update(run, events);
   assert.deepEqual(events.filter(ev => ['shed', 'armLost'].includes(ev.type)).map(ev => ev.type), ['shed']);
   run.tick += GREAT_GAP;
   LEVELS.vigil.update(run, events);
   assert.deepEqual(events.filter(ev => ['shed', 'armLost'].includes(ev.type)).map(ev => ev.type), ['shed', 'armLost']);
-  assert.ok(run.story.guardian.arm);
-  assert.ok(LEVELS.vigil.solids(run).some(s => s.id === 'guardian-arm'));
+  assert.ok(run.story.guardian.armPlanted);
+  e.state = 'move';
   e.hp = e.maxHp;
   events.length = 0;
   LEVELS.vigil.update(run, events);
