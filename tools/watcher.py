@@ -535,7 +535,7 @@ def make_stumps():
         # His language: its edges rounded, as his own carved stone is.
         rim_edges = list({e for f in top_faces for e in f.edges})   # what shows: its top and the rim; the sides are in him
         bmesh.ops.bevel(bm, geom=rim_edges, offset=.004, offset_type='OFFSET', segments=1, profile=.5, affect='EDGES', clamp_overlap=True)
-        tops[k] = (top, n, bone)
+        tops[k] = (crown, n, bone)
         # The crack: from a rim point across the lowest step points to the far side.
         start = int(rng.integers(count))
         path = [top[start]]
@@ -576,9 +576,10 @@ def make_stumps():
                 loop[uv].uv = (stone[0] + (p.x + p.y) * half * .8, stone[1] + p.z * half * .8)
         joints.append((b, bone))
         print('BOULDER', bone, 'length', round(length * 2 * TALL, 2), 'm, girth', round(ru * 2 * TALL, 2), round(rw * 2 * TALL, 2), 'm')
-    # A small glowing ember in each gap, held by the boulder before it.
-    for p, bone in joints[:-1]:
-        ember = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=.012)['verts']
+    # A glowing ember in each gap, held by the boulder before it, and one where the arm meets the shoulder: once he
+    # is healed the gold holds his arm together (glows.js).
+    for p, bone in [(local @ bones[M + 'LeftArm'].head_local, 'LeftShoulder')] + joints[:-1]:
+        ember = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=.022)['verts']
         for v in ember:
             v.co = p + v.co
             v[piece], v[gold], v[shade], v[deform][group(M + bone)] = -3, 1.0, 1.0, 1.0
@@ -587,13 +588,17 @@ def make_stumps():
     # one on each stump's rim and one on the arm, shown only once he wakes (`_bloom`).
     flower = flower_of()
     if flower:
-        spots = [(k, top[int(rng.integers(len(top)))] + n * .004, bone) for k, (top, n, bone) in tops.items()]
-        spots.append((3, joints[0][0] + Vector((0, 0, .02)), joints[0][1]))
-        for k, at, bone in spots:
+        # On each stump's crown, where the player's eye falls on it, and on the arm's first gap.
+        spots = [(k, crown + n * .006, bone) for k, (crown, n, bone) in tops.items()]
+        spots.append((3, joints[0][0] + Vector((0, 0, .03)), joints[0][1]))
+        # Three small ones together read better than one big: a cluster at each spot, each turned its own way.
+        spots = [(k, at + Vector(((i - 1) * .012, (rng.random() - .5) * .014, 0)), bone, i) for k, at, bone in spots for i in range(3)]
+        for k, at, bone, i in spots:
             centre = sum((c for c, _ in flower['points']), Vector()) / len(flower['points'])
+            spin = Matrix.Rotation(rng.uniform(0, 6.28), 3, 'Z')
             vs = {}
             for i, (c, _) in enumerate(flower['points']):
-                v = bm.verts.new(at + (c - centre) * 1.1)
+                v = bm.verts.new(at + spin @ (c - centre) * 1.45)
                 v[piece], v[gold], v[shade], v[bloom], v[deform][group(M + bone)] = -k, 0.0, 1.0, 1.0, 1.0
                 vs[i] = v
             for poly, uvs in flower['faces']:
