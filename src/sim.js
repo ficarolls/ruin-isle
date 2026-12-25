@@ -6,6 +6,7 @@ import { CARDS } from './cards.js';
 import { dropPresses, heal } from './script.js';
 import { TUNING } from './tuning.js';
 import * as arsenal from './arsenal.js';
+import { ARMOR, SMALL, guardianReaction } from './reactions.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
   flinch, hittable, moveEnemies, position, radians, rayDisc, release, separateBodies, separateHero, touches
@@ -812,10 +813,25 @@ function moveContact(run, firstActive, events) {
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: hero.strikeIndex, move: move.name, ...facing(hero), ...fire };
     events.push(hit);
     const base = window.carry ? move.spec.carryDamage : move.damage;
-    const amount = light ? (burns.includes(e.type) ? e.hp : move.damage) : base * (fire ? tuning.fire.damage : 1);
+    // keeper-weapons (src/reactions.js): each weapon its own answer; the soldier's armour turns all but the hammer.
+    const picks = !light && arsenal.picksWeapon(run);
+    let armor = 1;
+    if (picks && e.type === 'soldier' && !e.armorBroken) {
+      if (move.weapon === 'hammer') {
+        e.armorBroken = true;
+        hit.armorBreak = true;
+        events.push({ type: 'armorBreak', id: e.id, enemyType: e.type, ...position(e), ...facing(hero) });
+      } else { hit.armor = true; armor = ARMOR; }
+    }
+    if (picks && SMALL[move.weapon] && !arsenal.BIG_FOES.has(e.type)) hit.reaction = SMALL[move.weapon];
+    const amount = light ? (burns.includes(e.type) ? e.hp : move.damage) : base * armor * (fire ? tuning.fire.damage : 1);
     // The Dawn's own burst speaks for its kills: they come without the sword's fire.
     hit.damage = damage(run, e, amount, events, light ? undefined : fire);
     hit.killed = !e.hp;
+    if (picks && e.type === 'colossus' && hit.part) {
+      const reaction = guardianReaction(move.weapon, hit.part);
+      if (reaction) hit.reaction = reaction;
+    }
     // A blow that meets several foes holds the frame a little longer. A giant (the guardian, the King) never stops the
     // world for a common hit: only the Keeper's own swing bites in the picture (`bite`, ticks), and the giant goes on.
     if (arsenal.BIG_FOES.has(e.type)) hit.bite = Math.min(3, 2 + struck++);   // 2-3 pictures of his own swing, never the world
@@ -839,7 +855,9 @@ function moveContact(run, firstActive, events) {
     const side = Math.sign((e.x - mark.x) * hero.fz - (e.z - mark.z) * hero.fx) || 1;
     const away = mark.kind === 'line' ? { fx: hero.fz * side, fz: -hero.fx * side } : facingToward({ ...mark, ...facing(hero) }, e);
     const crowd = Boolean(tuning[e.type]?.crowd);
-    if (crowd && move.knock) throwFoe(run, e, move.spec.knock, away, tuning.enemy.push, events);
+    // The hammer that breaks the soldier's armour throws him down.
+    if (hit.armorBreak) throwFoe(run, e, tuning.keeper.armorKnock, away, tuning.enemy.push, events);
+    else if (crowd && move.knock) throwFoe(run, e, move.spec.knock, away, tuning.enemy.push, events);
     else if (crowd && (move.motion === 'launch' || move.motion === 'hang' || move.tosses)) {
       throwFoe(run, e, move.spec.lift, away, 0, events);
       e.juggle = run.tick + move.spec.lift;

@@ -841,7 +841,16 @@ export function makeEffects() {
             // A foe killed by a blow that throws flies as the living ones do (they fly by the rules' `flinch`).
             if (e.killed && small && THROWN[e.move]) tossed.set(e.id, { t: 0, ...THROWN[e.move] });
             // Thrown up only when the blow ends or breaks it: a soldier that stands its ground keeps its feet for its own blow.
-            if ((e.move === 'smash' || e.move === 'plunge') && (e.killed || e.enemyType !== 'soldier')) tossed.set(e.id, { t: 0, h: e.move === 'plunge' ? 1.5 : 1.1, life: .55 });
+            if ((e.move === 'smash' || e.move === 'plunge' || e.reaction === 'crush' && e.move !== 'ram') && (e.killed || e.enemyType !== 'soldier' || e.armorBreak)) tossed.set(e.id, { t: 0, h: e.move === 'plunge' ? 1.5 : 1.1, life: .55 });
+            // keeper-weapons (src/reactions.js): the soldier's armour throws a blade's sparks back, bright and wide.
+            if (e.armor) {
+              sparks(e.x, high + .2, e.z, 14, PALE, 7, -e.fx, -e.fz);
+              bits.add('star', e.x, high + .2, e.z, { size: 2.2, life: .12, color: PALE, turn: rand(1.5) });
+              break;
+            }
+            // The spear goes through: fire out of the foe's back along the thrust. The hammer crushes: dust at its feet.
+            if (!crowd && e.reaction === 'pierce') sparks(e.x + e.fx * .5, high, e.z + e.fz * .5, 9, WEAPON_COLOR.spear, 7, e.fx, e.fz);
+            if (!crowd && e.reaction === 'crush') dust(e.x, y, e.z, 6, 1.1, .4, SLATE);
             if (!crowd && small && e.move !== 'dawn') {
               // The weapon's own colour off the body, and a little flash: many foes struck at once read as many.
               const color = WEAPON_COLOR[weaponOfMove(e.move)];
@@ -872,6 +881,16 @@ export function makeEffects() {
           bits.add('star', e.x, high, e.z, { size: big ? 2.1 : 1.35, life: .13, color: PALE, turn: rand(1.5) });
           if (e.enemyType === 'blob') burst(7, a => bits.add('dust', e.x, high, e.z, { vx: Math.cos(a) * 2.2 + e.fx * 2, vy: rand(1, 3), vz: Math.sin(a) * 2.2 + e.fz * 2, size: rand(.10, .22), life: .5, color: [.40, .13, .42], alpha: .95, fall: 10, drag: 1 }));
           else if (e.enemyType !== 'raider') burst(6, a => bits.add('leaf', e.x, high, e.z, { vx: Math.cos(a) * 2.6, vy: rand(1, 3.4), vz: Math.sin(a) * 2.6, size: rand(.08, .2), long: .9, life: .7, color: [.46, .40, .34], fall: 12, spin: rand(-9, 9), floor: y + .04 }));
+          break;
+        }
+        case 'armorBreak': {
+          // The hammer bursts the soldier's armour: plates fly off him, a ring of dust, a white flash.
+          burst(14, a => { const v = rand(2, 4.5); bits.add('crumb', e.x + Math.cos(a) * .3, y + rand(.8, 1.5), e.z + Math.sin(a) * .3, {
+            vx: Math.cos(a) * v + e.fx * 1.5, vy: rand(2.5, 5), vz: Math.sin(a) * v + e.fz * 1.5, size: rand(.12, .24), life: rand(1, 1.5), color: [.62, .6, .66],
+            fall: 15, drag: .5, spin: rand(-14, 14), floor: y + .04, bounce: .35 }); });
+          sparks(e.x, y + 1.1, e.z, 16, PALE, 7);
+          bits.add('star', e.x, y + 1.1, e.z, { size: 3, life: .14, color: PALE, turn: rand(1.5) });
+          dust(e.x, y, e.z, 8, 1.6, .45, SLATE);
           break;
         }
         case 'flinch': {

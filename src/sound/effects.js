@@ -387,6 +387,9 @@ Object.assign(RECIPES, {
     yield;
     s.hush(900, 160, .6, .02, .3, .8, .01, 'lowpass');
   }, 16000),
+  // keeper-weapons: the soldier's armour turns a blade (a bright clang), and bursts under the hammer.
+  armorClang: effect(.5, function* (_, s) { s.hush(4600, 2600, 1.8, 0, .2, .05, .001); yield* s.ring(1320, 0, .09, .42, [1, 2.76, 5.4]); }, 16000),
+  armorBreak: effect(.7, function* (_, s) { s.crack(0, .3); yield* s.ring(980, .01, .07, .3, [1, 2.76, 5.4, 8.93]); yield; s.hush(2400, 700, 1, .02, .28, .4, .004); }, 16000),
   plungeFall: effect(.32, function* (_, s) { s.tone('sine', 2400, 900, 0, .07, .3, .04); yield; s.hush(1600, 700, 2, 0, .2, .3, .1); }),
   plungeSlam: low(.5, function* (_, s) { s.thud(0, 74, .6, .48); yield; s.hush(600, 140, .7, 0, .3, .3, .004); }),
   dawnSwell: effect(.44, function* (_, s) { s.hush(500, 3600, 1.5, 0, .3, .42, .38); yield; s.tone('sine', 330, 660, 0, .06, .42, .38); }, 16000),
@@ -451,7 +454,7 @@ export const SOUNDS = {
   flinch: null, // The sword hit already sounds.
   say: null, // A spoken line is text; its scene carries the sound.
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
-  hit: sound(e => keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
+  hit: sound(e => e.armor ? ['armorClang', 'hitSmall'] : keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
   hurt: fixed('hurt', 3), jump: fixed('jump', 2),
   kill: sound(e => ['shade', 'husk', 'soldier'].includes(e.enemyType) ? (e.fire ? shadeKillFire : 'shadeKill') : (e.fire ? killFire : 'kill'), 2),
   land: sound(e => e.hard ? 'landHard' : 'land', 2), mirror: fixed('mirror'),
@@ -467,7 +470,7 @@ export const SOUNDS = {
   stride: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1),
   caught: fixed('tired'), stuck: fixed('stone'), stagger: fixed('tired'),
   block: fixed('stone'), blockLand: fixed('stone'), blockBreak: fixed('stone'), blockReturn: fixed('stone'),
-  shed: fixed('stone'), armLost: fixed('stone'),
+  shed: fixed('stone'), armLost: fixed('stone'), armorBreak: sound(() => ['armorBreak', 'hitBig'], 3),
   partCracked: fixed('stone'), partBroken: fixed('stone', 2), downed: sound(() => ['slam', 'stone'], 3),
   coreStrike: fixed('hammerBoom', 3), goldCracks: fixed('stone'), pieceFall: fixed('stone'), dustWave: fixed('slam', 3),
   stomp: sound(e => e.foot ? 'shadowStep1' : 'shadowStep0', 1), sea: fixed('sea'), seeker: fixed('seeker'), solved: fixed('solved'),

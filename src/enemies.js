@@ -359,6 +359,8 @@ function crowdTravel(run, e) {
     // spot, which no one could take.
     e.airy = left > 0;
     Object.assign(e, { x, z });
+    // A solid that came while it flew (the guardian's knee as he kneels) pushes it out where it lands.
+    if (!left) groundOf(run).settle(e, e.radius, run.gates, run.solids);
   } else {
     // A lunge steps along the ground: it stops at a wall or a body, and never goes farther than its step.
     const others = run.enemies.filter(other => other !== e && body(other)).map(other => ({ ...position(other), r: other.radius }));

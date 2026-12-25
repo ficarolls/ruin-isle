@@ -119,6 +119,8 @@ export const TUNING = {
     cancel: .7,
     // keeper-weapons: ticks after a roll or a run in which a tap is still that roll's or run's blow.
     grace: 15,
+    // keeper-weapons: ticks the soldier lies down after the hammer breaks his armour.
+    armorKnock: 50,
     thrust: { times: [6, 5, 12], damage: 12, length: 3.2, width: .6, freeze: 3 },
     rise: { times: [6, 5, 12], damage: 12, reach: 2.6, arc: 120, freeze: 3 },
     sweep: { times: [6, 5, 14], damage: 10, reach: 2.6, freeze: 4, knock: 45 },
