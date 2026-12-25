@@ -328,17 +328,26 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   function place({ hero: h }, mix) { at.set(lerp(h.px, h.x, mix), lerp(h.py, h.y, mix), lerp(h.pz, h.z, mix)); }
 
+  // A film's wide shot (the first fire's sunrise over the isle) sees far past the box round the hero: for it the box
+  // grows over all the land the shot sees, and the sun's eye stands back to hold it, so no edge of the box and no
+  // shadow of what lies past its far plane shows. Only in that film; play keeps its box.
+  let filmReach = 0;
+  function boxFor(r) {
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r > reach ? 600 : 150 });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
   function shadow(yaw) {
+    const r = filmReach || reach, back = filmReach ? 280 : 75;
     // Move the shadow box in whole texels so its edges stay still.
-    center.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(12).add(at);
+    center.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(filmReach ? 0 : 12).add(at);
     const direction = shared.uSun.value;
     right.set(direction.z, 0, -direction.x).normalize();
     if (!right.lengthSq()) right.x = 1;
     up.copy(direction).cross(right).normalize();
-    const texel = reach * 2 / tier.shadow, a = center.dot(right), b = center.dot(up);
+    const texel = r * 2 / tier.shadow, a = center.dot(right), b = center.dot(up);
     center.addScaledVector(right, Math.round(a / texel) * texel - a).addScaledVector(up, Math.round(b / texel) * texel - b);
     sun.target.position.copy(center);
-    sun.position.copy(center).addScaledVector(direction, 75);
+    sun.position.copy(center).addScaledVector(direction, back);
     sun.target.updateMatrixWorld();
   }
 
@@ -669,6 +678,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) top = g; }
         return Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
       });
+    },
+    /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
+    filmShadow(metres) {
+      if (metres === filmReach) return;
+      filmReach = metres;
+      boxFor(metres || reach);
     },
     /** Lab only: every program the renderer holds, by name and the material it was made for. */
     programs() {

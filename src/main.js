@@ -745,6 +745,8 @@ function happen(events) {
       case 'scene':
         if (e.name === 'memory') break;
         placeFilm = e.on ? e.name ?? true : false; document.body.classList.toggle('scene', !!placeFilm); document.body.classList.toggle('film', !!placeFilm);
+        // The first fire's sunrise flies over the whole isle: the sun's shadow box grows for it (view.filmShadow).
+        view.filmShadow?.(placeFilm === 'sunrise' ? 150 : 0);
         // The first meeting's eye cuts with reduced motion: a short dissolve from dark instead of the travel.
         if (e.name === 'spark' && motion.matches) { ui.world.classList.remove('dip'); void ui.world.offsetWidth; ui.world.classList.add('dip'); }
         break;
