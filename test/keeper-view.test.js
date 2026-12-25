@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, record } from '../src/arsenal.js';
 import { createRun, step } from '../src/sim.js';
-import { blowPhase, capeOn, glowOf, weaponOf, BLOW_CLIPS, WEAPON_NODES } from '../src/view/arms.js';
+import { blowPhase, capeOn, clipOf, glowOf, weaponOf, BLOW_CLIPS, WEAPON_NODES } from '../src/view/arms.js';
 import { makeHero } from '../src/view/hero.js';
 
 /** A model file without its pictures: Node has nothing to decode them with. */
@@ -129,4 +129,18 @@ test('each power taken dims hair and arms; with all four gone they are dark and 
   for (let i = 0; i < 120; i++) keeper.update(spent, 0, 0, 0, 1 / 60, 1 / 60, 1);
   const g = keeper.glow;
   assert.ok(g.hair < .01 && g.arms < .01 && g.steel, JSON.stringify(g));
+});
+
+test('the hammer chain reads right, round, left, and the Earth Breaker has its own body', () => {
+  const smash = record(run, 'smash', 0, 'hammer'), third = record(run, 'smash', 2, 'hammer');
+  assert.equal(clipOf(smash), 'Smash');
+  assert.equal(clipOf(third), 'SmashLeft');
+  assert.equal(clipOf({ ...third, heavy: true, finisher: true }), 'Breaker');
+  assert.equal(clipOf({ ...smash, opens: true }), 'Smash', 'a run or roll smash opens with the plain one');
+  for (const clip of ['SmashLeft', 'Breaker']) {
+    assert.ok(table.blows[clip], `${clip} is in the model`);
+    assert.equal(table.blows[clip].weapon, 'KeeperHammer');
+    // The rules' times stay the smash's: contact at the same share of the clip.
+    assert.equal(table.blows[clip].hit, table.blows.Smash.hit);
+  }
 });

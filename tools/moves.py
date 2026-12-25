@@ -47,7 +47,7 @@ POSES = [
     ('whirl', 'Whirl', .5, 0),
     ('smashes', 'Smash', -.35, 0),
     ('crack', 'Crack', .5, 0),
-    ('breaker', 'Smash', .6, 0),
+    ('breaker', 'Breaker', -.2, 0),
     ('ram', 'Ram', .4, 0),
     ('plunge', 'PlungeLand', .3, 0),
     ('upswing', 'Upswing', .6, 0),

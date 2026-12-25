@@ -120,6 +120,8 @@ export const TUNING = {
     cancel: .7,
     // keeper-weapons: ticks after a roll or a run in which a tap is still that roll's or run's blow.
     grace: 15,
+    // keeper-weapons: ticks the chain stays open after a blow ends; a tap within it is the chain's next blow.
+    chain: 45,
     // keeper-weapons: ticks the soldier lies down after the hammer breaks his armour.
     armorKnock: 50,
     thrust: { times: [6, 5, 12], damage: 12, length: 3.2, width: .6, freeze: 3 },

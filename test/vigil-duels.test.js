@@ -2512,6 +2512,8 @@ test('a cast plays one timeline: the frame never runs back from tell to strike t
 // Over bots and seeds, at 16:9 and on a tall phone: his head (the Head bone and a crown over it) in the picture for at
 // least 90 % of the downed time, the Keeper always, never covered by the giant and never a piece of the standing giant
 // in the cover dither; his broken shin is the one lit wound and his eyes burn brighter.
+// The guardian's right hand piece (mixamorigRightHand in public/guardian-body.glb).
+const RIGHT_HAND = 12;
 test('down on his knee the eye holds the whole kneeling giant and the Keeper, and the wound and the eyes speak', async () => {
   const source = await loadGuardian(), RAD = Math.PI / 180, DT = 1 / 60;
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -2527,6 +2529,7 @@ test('down on his knee the eye holds the whole kneeling giant and the Keeper, an
     });
     const views = screens.map(() => makeColossus(source));
     let seen = false, eyesUp = 0;
+    const hand = screens.map(() => 0);
     for (let i = 0; i < 9000 && run.stepName === 'colossus'; i++) {
       step(run, BOTS[bot](run, memory));
       const e = run.enemies.find(e => e.type === 'colossus');
@@ -2557,7 +2560,14 @@ test('down on his knee the eye holds the whole kneeling giant and the Keeper, an
         const at = eye.position, hx = hero.x - at.x, hz = hero.z - at.z, gx = e.x - at.x, gz = e.z - at.z;
         row.cover += Math.hypot(gx, gz) < Math.hypot(hx, hz) && Math.abs(wrap(Math.atan2(gx, gz) - Math.atan2(hx, hz))) < 14 * RAD;
         // Broken pieces lie as rubble (chunks in the game); a dithered piece of the giant himself is what must not happen.
-        row.dither += [...view.uniforms.uHiddenPieces.value].some((v, id) => v && !off.has(id));
+        // One narrow known case is counted apart (the driver, 25 Dec): a Keeper standing right where the right hand
+        // comes down sees it cut away while it sweeps past him in the first 100 ticks of the kneel (careful seed 3: 56
+        // ticks, the Keeper reads clearly in the stills; a cover rule aware of the hands chased it and did not help). At
+        // most 60 such ticks in a run; every other tick stays under the 1 % below. The whole-body statue must remove
+        // this case (OpenSpec last-keeper, task 8.7), and then this exception goes.
+        const cut = [...view.uniforms.uHiddenPieces.value].flatMap((v, id) => v && !off.has(id) ? [id] : []);
+        if (cut.length === 1 && cut[0] === RIGHT_HAND && e.stateTick < 100) hand[j]++;
+        else row.dither += cut.length > 0;
         row.lens = Math.max(row.lens, eye.fov);
         if (j === 0 && e.stateTick === 120) {
           if (view.whole) {
@@ -2591,6 +2601,7 @@ test('down on his knee the eye holds the whole kneeling giant and the Keeper, an
       }
     }
     assert.ok(seen, `${bot} ${seed} went down`);
+    hand.forEach((n, j) => assert.ok(n <= 60, `${bot} ${seed} ${screens[j].slice(0, 2).join('x')}: the right hand cut away ${n} ticks as it comes down`));
   }
   for (let j = 0; j < screens.length; j++) {
     const row = rows[j], label = screens[j].slice(0, 2).join('x');

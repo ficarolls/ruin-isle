@@ -421,7 +421,9 @@ function player(style, walks, explorer = false) {
       if (enemy) order = fight(run, enemy, memory, style);
       else if (walks) order = (explorer && explore(run, memory)) || follow(run, memory, style);
     }
-    const { x = 0, z = 0, strike = false, dash = false, jump = false, run: running = false, hold = false, weapon } = order;
+    const { x = 0, z = 0, strike: pressed = false, dash = false, jump = false, run: running = false, hold = false, weapon } = order;
+    // keeper-weapons: a player who sees a press still waiting does not type more ahead (the rules keep two).
+    const strike = pressed && !(picksWeapon(run) && run.buffer.presses?.length);
     return { x, z, strike, dash, jump, run: running, ...hold ? { hold: true } : {}, ...weapon ? { weapon } : {}, ...dawn(run, style) ? { power: true } : {} };
   };
 }
