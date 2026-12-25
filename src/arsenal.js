@@ -277,9 +277,12 @@ export function take(run, name, index, events) {
   run.story.powers[name] = false;
   if (name === 'dawn') run.story.charge = 0;
   events.push({ type: 'lost', name, index });
-  // The weapon in hand taken, the next one he still owns comes into the hand.
+  // The weapon in hand taken, the next one he still owns comes into the hand, in the order of the keys (sword, spear,
+  // hammer, round again); a switch blow waiting for it is gone with it. A weapon not in hand changes nothing there.
   if (picksWeapon(run) && run.hero.weapon && !weaponsOf(run).includes(run.hero.weapon)) {
-    run.hero.weapon = weaponsOf(run)[0];
+    const owned = weaponsOf(run), from = WEAPONS.indexOf(run.hero.weapon);
+    run.hero.weapon = [1, 2, 3].map(k => WEAPONS[(from + k) % WEAPONS.length]).find(w => owned.includes(w)) ?? 'sword';
+    if (run.hero.swap) run.hero.swap = false;
     events.push({ type: 'weapon', weapon: run.hero.weapon, taken: name });
   }
 }

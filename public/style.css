@@ -477,6 +477,11 @@ body:not([data-device="touch"]):not(.skip-quiet):has(#skip:not([hidden])) #weapo
   background: radial-gradient(circle at 50% 58%, #ffb35aa8, #2b2638e0 74%); box-shadow: 0 0 20px #ffb35a80, inset 0 0 10px #ffd98f40; }
 #weapons .weapon[data-state="held"] svg { filter: drop-shadow(0 0 4px #ffd98fb0); }
 #weapons .weapon[data-state="gone"] { opacity: .2; }
+/* The King takes it: the icon cracks, flashes and sinks to the gone state. */
+#weapons .weapon.breaking { animation: weapon-break 900ms ease-out both; }
+#weapons .weapon.breaking::after { content: ''; position: absolute; inset: 8px; background: linear-gradient(118deg, transparent 46%, #fff4dc 47% 51%, transparent 52%), linear-gradient(64deg, transparent 58%, #fff4dc 59% 61%, transparent 62%); animation: weapon-crack 900ms ease-out both; pointer-events: none; }
+@keyframes weapon-break { 0% { opacity: 1; transform: scale(1.25); filter: brightness(2.4); } 25% { transform: scale(.92) rotate(-6deg); } 50% { transform: scale(1) rotate(4deg); filter: brightness(1); } 100% { opacity: .2; transform: none; } }
+@keyframes weapon-crack { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
 #weapons .weapon kbd { display: none; position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); min-width: 20px; margin: 0; padding: 0 5px; border-radius: 4px;
   font: 700 14px/19px var(--sans, sans-serif); text-align: center; color: #fff1cf; background: #1d1828f0; border: 1px solid #fff4dc59; }
 [data-device="keys"] #weapons .weapon kbd[data-for="keys"] { display: block; }

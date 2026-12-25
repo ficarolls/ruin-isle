@@ -98,7 +98,16 @@ export function createWeapons(root, { now = () => performance.now(), pick = () =
       const key = [view.states.join(), view.name, view.card, view.lit, input.device].join(' ');
       if (key === shown) return;
       shown = key;
-      buttons.forEach((b, i) => { b.dataset.state = view.states[i]; b.disabled = view.states[i] === 'gone'; });
+      buttons.forEach((b, i) => {
+        // A weapon the King takes breaks in the switcher (once, as it goes).
+        if (view.states[i] === 'gone' && b.dataset.state && b.dataset.state !== 'gone') {
+          b.classList.remove('breaking');
+          void b.offsetWidth;
+          b.classList.add('breaking');
+        }
+        b.dataset.state = view.states[i];
+        b.disabled = view.states[i] === 'gone';
+      });
       card.hidden = !view.name;
       label.textContent = view.name ?? '';
       list.hidden = !view.card;
@@ -111,6 +120,6 @@ export function createWeapons(root, { now = () => performance.now(), pick = () =
       for (const li of list.children) li.classList.toggle('lit', li.dataset.line === view.lit);
     },
     played(id) { played(memory, id, now()); },
-    reset() { memory = {}; shown = ''; flashed = null; flash.classList.remove('on'); }
+    reset() { memory = {}; shown = ''; flashed = null; flash.classList.remove('on'); for (const b of buttons) { b.classList.remove('breaking'); delete b.dataset.state; } }
   };
 }

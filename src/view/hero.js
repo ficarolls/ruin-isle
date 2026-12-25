@@ -753,6 +753,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   const v1 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
   // The hammer's head goes a hand's breadth into the stone it breaks: at contact the clip's hammer is turned about the
   // grip (the hand keeps it) until the bottom of its head is SINK below the ground, and eased back as it rises.
+  const EMPTY_HANDS = .3;
   const SINK = .1, hammerRest = keeper && arms.hammer ? arms.hammer.node.quaternion.clone() : null;
   // Points of the head (all of the hammer from where its glow starts along the shaft) to find its lowest one.
   const corners = [];
@@ -891,7 +892,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
   // The Keeper's blow clip and where it stood, the weapon in his hand and how long an empty chain keeps it there.
   const glint = { size: .1, life: .06, color: [1.6, 1.1, .45] };
-  let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true, dressed = null;
+  let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true, dressed = null, emptyHands = 0;
   // A thrown spear has left the hand: for `empty` seconds the hand is empty, then a new spear flashes into it.
   let empty = 0;
   const glow = { hair: 1, arms: 1 };
@@ -1166,7 +1167,11 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
         // The weapon of the blow comes at its wind-up and goes after its recovery; between two blows of a chain the
         // hammer or spear waits a moment rather than flicker back to the sword.
         const want = scene && 'weapon' in scene ? scene.weapon : weaponOf(h);
-        if (want !== shown) {
+        // keeper-weapons: the weapon the King took out of the hand leaves it at once, and the hands stay empty a moment
+        // (EMPTY_HANDS s) before the next one comes into them; a scene's own weapon is never kept waiting.
+        if (!scene && shown && shown !== 'sword' && run.story.powers?.[shown] === false && h.weapon) { swap(null); emptyHands = EMPTY_HANDS; }
+        if (emptyHands > 0 && !scene) emptyHands -= real;
+        else if (want !== shown) {
           // A weapon the King took leaves the hand at once.
           // The weapon in hand is the player's (keeper-weapons): a switch flicks it into the hands at once. Elsewhere a
           // hammer or spear waits a moment between two blows rather than flicker back to the sword.

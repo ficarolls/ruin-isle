@@ -192,7 +192,7 @@ test('a power taken in the wind-up, the contact or the recovery ends its blow an
       events.push(...step(run, {}));
       assert.deepEqual(of(events, 'lost').map(e => e.name), [name]);
       assert.equal(of(events, 'dropped').length, 1, `${name} in ${phase}`);
-      if (name !== 'dawn') assert.equal(run.hero.weapon, 'sword', 'the next weapon he owns comes into the hand');
+      if (name !== 'dawn') assert.equal(run.hero.weapon, name === 'spear' ? 'hammer' : 'sword', 'the next weapon he owns comes into the hand');
       assert.equal(run.hero.state, 'move');
       assert.equal(run.buffer.strike, false);
       assert.equal(of(idle(run, 40), 'windup').length, 0, 'the press is forgotten');
@@ -522,4 +522,14 @@ test('the switch blow opens a chain only while the chain is alive: a roll wins o
   step(late, { weapon: 'hammer' });
   idle(late, 120);
   assert.deepEqual(strikes(late, 1, false), ['smash']);
+});
+
+test('the King takes the weapon in hand: the next one he still owns comes into it, in the order of the keys', () => {
+  for (const [held, lost, extra, next] of [['hammer', 'hammer', {}, 'sword'], ['spear', 'spear', {}, 'hammer'], ['spear', 'spear', { hammer: false }, 'sword'], ['sword', 'hammer', {}, 'sword']]) {
+    const run = newRun(extra, held);
+    const events = [];
+    take(run, lost, 0, events);
+    assert.equal(run.hero.weapon, next, `${held} in hand, ${lost} taken`);
+    assert.deepEqual(events.filter(e => e.type === 'weapon'), held === lost ? [{ type: 'weapon', weapon: next, taken: lost }] : []);
+  }
 });
