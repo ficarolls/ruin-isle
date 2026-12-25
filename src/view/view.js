@@ -117,6 +117,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   let stage, hero, bodies = {}, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
   const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
+  const hidden = {};
   let memory = { shadows: 0, textures: 0, buffers: 0 };
   const readSize = () => {
     width = canvas.clientWidth || innerWidth;
@@ -661,6 +662,18 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         renderer.renderBufferDirect = direct;
       }
       return list;
+    },
+    /** Lab only: leaves out of every picture the draws whose path (as draws() names it) contains `part`; '' puts all back. */
+    hideDraws(part) {
+      hidden.direct ??= renderer.renderBufferDirect;
+      const direct = hidden.direct;
+      if (!part) { renderer.renderBufferDirect = direct; return; }
+      renderer.renderBufferDirect = function (camera, scene, geometry, material, object) {
+        const names = [];
+        for (let o = object; o && names.length < 6; o = o.parent) names.push(o.name || o.type);
+        if (names.join('<').includes(part) || `#${material.id}` === part) return;
+        return direct.apply(this, arguments);
+      };
     },
     /** Lab only: the ways the card test draws this place. */
     ways: ['empty', 'full', 'drift', 'live-still', 'live-send', 'live-held', 'live', 'post-only', 'twice', 'tier0', 'full-again'],

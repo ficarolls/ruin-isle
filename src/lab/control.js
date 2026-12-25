@@ -175,6 +175,8 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
+    hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
     shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.

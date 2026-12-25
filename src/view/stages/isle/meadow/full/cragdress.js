@@ -2,21 +2,9 @@
 // outer side where it falls away, the bowl's paved round on its drum, and mist where the falls meet
 // the sea. The meadow's own trees grow on the crag too (cragTrees, drawn by full/grass.js). Each kind is one draw.
 import * as THREE from 'three';
-import { BOWL, FALL, RAMPS, RESTS, crag } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, FALL, RAMPS, RESTS, crag, rockTop } from '../../../../../levels/isle/meadow/crag.js';
 import { makeRandom } from './grass.js';
 import { SHORE } from './cragshore.js';
-
-/** A rough stone: a box with its corners pulled in, a little uneven. */
-function roughStone(random) {
-  const g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), corner = Math.abs(x) + Math.abs(y) + Math.abs(z);
-    const k = corner > 1.2 ? .78 : 1;
-    p.setXYZ(i, x * k * (1 + (random() - .5) * .12), y * k, z * k * (1 + (random() - .5) * .12));
-  }
-  g.computeVertexNormals();
-  return g;
-}
 
 /** Where the way's outer side drops more than `deep` metres: the places one could fall to one's death. */
 function deepEdges(deep = 6, every = 2.4) {
@@ -44,30 +32,74 @@ function deepEdges(deep = 6, every = 2.4) {
  *  and the ledges beside the way, none on the bowl's top. */
 export function cragTrees() {
   const random = makeRandom(5113), out = [];
-  for (const s of RESTS) for (let k = 0; k < 3; k++) {
+  for (const s of RESTS) for (let k = 0; k < 14; k++) {
     const a = random() * Math.PI * 2, r = 3.2 + random() * 3;
-    const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, y = crag(x, z);
-    if (y !== null && Math.abs(y - s.y) < .6 && Math.hypot(x - BOWL.x, z - BOWL.z) > 9 && out.every(t => Math.hypot(t.x - x, t.z - z) > 4)) out.push({ x, y, z, tall: 2.6 + random() * 1.6 });
+    const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, y = rockTop(x, z);
+    // only on the picture's own rock, where it is flat round the foot (the trunk stands on it, sunk a little)
+    const flat = y !== null && [[.6, 0], [-.6, 0], [0, .6], [0, -.6]].every(([dx, dz]) => { const q = rockTop(x + dx, z + dz); return q !== null && Math.abs(q - y) < .3; });
+    if (flat && Math.abs(y - s.y) < 1.5 && Math.hypot(x - BOWL.x, z - BOWL.z) > 9 && out.length < 8 && out.every(t => Math.hypot(t.x - x, t.z - z) > 4)) out.push({ x, y: y - .05, z, tall: 2.6 + random() * 1.6 });
   }
   return out;
 }
 
 export function makeCragDress(stoneMaterial, toon, shared) {
   const group = new THREE.Group(), random = makeRandom(4021), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  const place = (mesh, i, x, y, z, sx, sy, sz, yaw, tilt = 0) => {
-    q.setFromEuler(e.set(tilt, yaw, tilt * .6));
-    mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz)));
-  };
-  // The bowl's ring wall: broken, a few stones missing, the rest of uneven height.
-  const ring = [];
-  for (let i = 0; i < 18; i++) if (random() > .22) ring.push(i);
-  const edges = deepEdges(1.2, 1.9).filter(() => random() > .28);
-  const stones = new THREE.InstancedMesh(roughStone(random), stoneMaterial, ring.length + edges.length);
-  ring.forEach((i, k) => {
-    const a = i / 18 * Math.PI * 2, r = 4.4;
-    place(stones, k, BOWL.x + Math.cos(a) * r, BOWL.y + .25, BOWL.z + Math.sin(a) * r, 1.1 + random() * .4, .5 + random() * .9, .55, -a, (random() - .5) * .15);
+  // Everything one stands on or beside is the court's stone, in one draw: flagstones along the way with a step's edge
+  // where it climbs, the bowl's round of flagstones, the drum under it, its broken parapet towards the sea (one gap
+  // towards the Hearth, from which he leaps), and low stones where the way falls away. Each stone's tint and moss is
+  // the court's (stone(), its vertex colour: no carving, a little warmth, a little moss in the joints).
+  const blocks = [];
+  const put = (x, y, z, sx, sy, sz, yaw, tilt = 0) => blocks.push([x, y, z, sx, sy, sz, yaw, tilt]);
+  // the way: flagstones in rows of two or three across, a gap of 6 cm between them
+  for (const r of RAMPS) {
+    if (r.half < 1) continue;
+    for (let i = 1; i < r.points.length; i++) {
+      const [ax, az, ay] = r.points[i - 1], [bx, bz, by] = r.points[i], l = Math.hypot(bx - ax, bz - az) || 1;
+      const tx = (bx - ax) / l, tz = (bz - az) / l, nx = -tz, nz = tx, yaw = Math.atan2(tx, tz), rows = Math.max(1, Math.round(l / .9));
+      const climbs = Math.abs(by - ay) / l > .12, across = 2.4;
+      for (let k = 0; k < rows; k++) {
+        const t = (k + .5) / rows, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+        const y = climbs ? ay + (by - ay) * (k + 1) / rows : ay + (by - ay) * t;
+        const n = 2 + (random() > .5 ? 1 : 0), w = across / n;
+        for (let j = 0; j < n; j++) {
+          const o = -across / 2 + w * (j + .5) + (random() - .5) * .08;
+          put(x + nx * o, y - .1, z + nz * o, w - .06, .24 + random() * .04, l / rows - .06, yaw, (random() - .5) * .02);
+        }
+      }
+    }
+  }
+  // the bowl's round: rings of flagstones, the drum of two courses of blocks under its rim
+  for (let ring = 0; ring < 4; ring++) {
+    const r = .9 + ring * 1.05, many = Math.round(r * 6.283 / 1.1);
+    for (let i = 0; i < many; i++) {
+      const a = (i + ring * .5) / many * Math.PI * 2;
+      put(BOWL.x + Math.cos(a) * r, BOWL.y - .1, BOWL.z + Math.sin(a) * r, 1.0, .24, 1.04 - .1, -a + Math.PI / 2, (random() - .5) * .02);
+    }
+  }
+  for (let course = 0; course < 3; course++) for (let i = 0; i < 22; i++) {
+    const a = (i + course * .5) / 22 * Math.PI * 2, r = 4.45 - course * .12;
+    put(BOWL.x + Math.cos(a) * r, BOWL.y - .5 - course * .62, BOWL.z + Math.sin(a) * r, 1.25, .58, .7, -a + Math.PI / 2);
+  }
+  // the parapet: towards the sea, broken, one gap towards the Hearth (north) for his leap
+  const hearth = Math.atan2(-180 - BOWL.z, 0 - BOWL.x);
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2, off = Math.abs(Math.atan2(Math.sin(a - hearth), Math.cos(a - hearth)));
+    const meadow = Math.abs(Math.atan2(Math.sin(a - Math.atan2(.88, .48)), Math.cos(a - Math.atan2(.88, .48))));
+    if (off < .38 || meadow < .7 || random() < .25) continue;              // the gap, the way in from the meadow, broken stones
+    const tall = .45 + random() * .5;
+    put(BOWL.x + Math.cos(a) * 4.5, BOWL.y + tall / 2 + .1, BOWL.z + Math.sin(a) * 4.5, .95, tall, .5, -a + Math.PI / 2, (random() - .5) * .1);
+  }
+  // low stones where the way falls away, laid flat on its rim
+  for (const p of deepEdges(1.2, 1.7)) if (random() > .3) put(p.x, p.y + .12, p.z, .6 + random() * .4, .3 + random() * .2, .45, Math.atan2(p.nx, p.nz), (random() - .5) * .08);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const tint = new Float32Array(box.attributes.position.count * 4);
+  for (let i = 0; i < box.attributes.position.count; i++) tint.set([1, .45, 0, 1], i * 4);
+  box.setAttribute('color', new THREE.BufferAttribute(tint, 4));
+  const stones = new THREE.InstancedMesh(box, stoneMaterial, blocks.length);
+  blocks.forEach(([x, y, z, sx, sy, sz, yaw, tilt], i) => {
+    q.setFromEuler(e.set(tilt, yaw, tilt * .7));
+    stones.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz)));
   });
-  edges.forEach((p, k) => place(stones, ring.length + k, p.x, p.y + .15, p.z, .7 + random() * .5, .35 + random() * .45, .45, Math.atan2(p.nx, p.nz), (random() - .5) * .25));
   stones.castShadow = false; stones.receiveShadow = true;
   stones.name = 'crag-stones';
   // Mist where the falls meet the water and along the rock's waterline: soft puffs that always face the eye, drifting,
@@ -107,41 +139,6 @@ void main() {
   mist.frustumCulled = false;
   mist.renderOrder = 4;
   mist.name = 'crag-mist';
-  // The bowl's round stands on a low drum of the court's stone, sunk half a metre into the rock: its foot is seen from
-  // the meadow, where the top's edge would otherwise leave the bowl in the air.
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(4.35, 4.6, 2.2, 20, 1).translate(BOWL.x, BOWL.y - 1.06, BOWL.z), stoneMaterial);
-  drum.receiveShadow = drum.castShadow = true;
-  drum.name = 'crag-bowl-drum';
-  // The way's paving: pale flat stones laid along every ramp but the grotto's, a step's edge every 0.9 m where it climbs,
-  // and the bowl's paved round. One draw, lighter than the rock, so the eye follows the way from the meadow to the bowl.
-  const pave = [], shade = [];
-  const quad = (a, b, c, d, t) => { pave.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < 6; i++) shade.push(t); };
-  for (const r of RAMPS) {
-    if (r.half < 1) continue;
-    for (let i = 1; i < r.points.length; i++) {
-      const [ax, az, ay] = r.points[i - 1], [bx, bz, by] = r.points[i], l = Math.hypot(bx - ax, bz - az) || 1;
-      const nx = -(bz - az) / l * (r.half - .2), nz = (bx - ax) / l * (r.half - .2), steps = Math.max(1, Math.round(l / .9));
-      const climbs = Math.abs(by - ay) / l > .12;
-      for (let k = 0; k < steps; k++) {
-        const t0 = k / steps, t1 = (k + 1) / steps, x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
-        const y0 = ay + (by - ay) * t0 + .05, y1 = climbs ? y0 : ay + (by - ay) * t1 + .05, tone = .85 + random() * .3;
-        quad([x0 - nx, y0, z0 - nz], [x1 - nx, y1, z1 - nz], [x1 + nx, y1, z1 + nz], [x0 + nx, y0, z0 + nz], tone);
-        if (climbs) { const yn = ay + (by - ay) * t1 + .05; quad([x1 - nx, y1, z1 - nz], [x1 - nx, yn, z1 - nz], [x1 + nx, yn, z1 + nz], [x1 + nx, y1, z1 + nz], tone * .7); }
-      }
-    }
-  }
-  for (let i = 0; i < 20; i++) {
-    const a0 = i / 20 * Math.PI * 2, a1 = (i + 1) / 20 * Math.PI * 2, y = BOWL.y + .04, R = 4.3;
-    quad([BOWL.x, y, BOWL.z], [BOWL.x, y, BOWL.z], [BOWL.x + Math.cos(a1) * R, y, BOWL.z + Math.sin(a1) * R], [BOWL.x + Math.cos(a0) * R, y, BOWL.z + Math.sin(a0) * R], .9 + random() * .2);
-  }
-  const paving = new THREE.BufferGeometry();
-  paving.setAttribute('position', new THREE.Float32BufferAttribute(pave, 3));
-  paving.setAttribute('aTone', new THREE.Float32BufferAttribute(shade, 1));
-  paving.computeVertexNormals();
-  const way = new THREE.Mesh(paving, toon({ key: 'crag-paving', side: THREE.DoubleSide, vertexHead: 'attribute float aTone;', head: 'varying float vTone;\n', vertex: 'vTone = aTone;',
-    albedo: 'float joint = smoothstep(.06, 0., abs(fract(vAt.x * .7 + vAt.z * .45) - .5) - .44) + smoothstep(.06, 0., abs(fract(vAt.z * .8 - vAt.x * .3) - .5) - .45); diffuseColor.rgb = vec3(.62, .60, .63) * vTone * (1. - .35 * min(1., joint)) * (.9 + .2 * vnoise(vAt.xz * 2.));' }));
-  way.receiveShadow = true;
-  way.name = 'crag-paving';
-  group.add(stones, mist, way, drum);
+  group.add(stones, mist);
   return { group };
 }

@@ -622,3 +622,15 @@ test('the Hearth before the meadow\'s fire (one who leapt the chasm): nobody, no
   assert.ok(warmLines.includes('clueRoad') && warmLines.includes('clueFlame'), warmLines.join());
   assert.ok(warm.seen.some(e => e.type === 'bench'));
 });
+
+test('the meadow\'s trees on the crag stand on its rock: no trunk foot more than 5 cm over the picture\'s surface', async () => {
+  const { cragTrees } = await import('../src/view/stages/isle/meadow/full/cragdress.js');
+  const { rockTop } = await import('../src/levels/isle/meadow/crag.js');
+  const trees = cragTrees();
+  assert.ok(trees.length >= 3, `${trees.length} trees`);
+  // makeTrees sinks each trunk .3 m: its foot is at y - .3; the rock round the foot may not be lower than that by 5 cm
+  for (const t of trees) for (const [dx, dz] of [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]]) {
+    const r = rockTop(t.x + dx, t.z + dz);
+    assert.ok(r !== null && t.y - .3 <= r + .05, `tree at ${t.x.toFixed(1)}, ${t.z.toFixed(1)}: foot ${(t.y - .3).toFixed(2)} over rock ${r}`);
+  }
+});

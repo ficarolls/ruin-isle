@@ -59,6 +59,7 @@ export function makeCrag(file, phone) {
   for (const [mesh, part] of [[rock, parts[phone ? 'crag_phone' : 'crag_near']], [grass, parts.crag_grass]]) {
     part.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
   }
+  rock.name = 'crag-rock'; grass.name = 'crag-turf';
   rock.castShadow = rock.receiveShadow = true;
   grass.receiveShadow = true;
   group.add(rock, grass);
@@ -125,6 +126,7 @@ void main() {
   const second = fall.clone();
   second.scale.set(.75, (30 - POOL.water) / (FALL.top - POOL.water), 1);
   second.position.set(-101.5, 0, 3.1);
+  second.name = 'second-fall';
   group.add(second);
   const pool = new THREE.Mesh(new THREE.CircleGeometry(POOL.r + .3, 32).rotateX(-Math.PI / 2).translate(POOL.x, POOL.water, POOL.z),
     new THREE.ShaderMaterial({
