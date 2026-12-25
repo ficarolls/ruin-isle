@@ -2,7 +2,7 @@
 // north of the meadow's court, with warm air to 40 m over the fire. Its own lane builds the village on it
 // (four-fires, group 3). Plane x/z, y up; north is -z.
 
-import { body } from '../body.js';
+import { body, drawnBody } from '../body.js';
 
 export const GROUND = 2;                  // its ground over the sea
 export const HEARTH = { x: 0, z: -180, r: 24, fire: { x: 0, z: -180, r: 6 } };
@@ -13,6 +13,8 @@ export const WARM = [{ x: HEARTH.fire.x, z: HEARTH.fire.z, r: HEARTH.fire.r, top
 export const BOX = { x0: -70, x1: 70, z0: -334, z1: -156 };
 export function land(x, z) {
   if (x < BOX.x0 || x > BOX.x1 || z < BOX.z0 || z > BOX.z1) return null;
-  const y = body(x, z);
-  return y === null || y < -.3 ? null : y;
+  // Where the body is land, its floor is the drawn grid's (body.js drawnBody): the feet stand on what is drawn.
+  if (body(x, z) === null) return null;
+  const y = drawnBody(x, z);
+  return y < -.3 ? null : y;
 }

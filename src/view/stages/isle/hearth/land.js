@@ -2,25 +2,28 @@
 // body.js, which the ash makes pale until a fire wakes it; soft tufts of grass on the plateau, dark clumps of trees
 // on the forest side, foothill rock on the other. Always drawn, a few draws: it is in every picture of the north.
 import * as THREE from 'three';
-import { body } from '../../../../levels/isle/body.js';
+import { BODY_GRID, body, bodyCorner, drawnBody } from '../../../../levels/isle/body.js';
 import { MEADOW } from '../meadow/full/land.js';
 import { HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { SQUARE } from '../../../../levels/isle/hearth/village.js';
 
-const AREA = { x0: -264, x1: 264, z0: -484, z1: -8 }, STEP = 4;
+// The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
+// it stands on the drawn height.
+const onBody = (x, z) => body(x, z) === null ? null : drawnBody(x, z);
+const AREA = BODY_GRID, STEP = BODY_GRID.step;
 // What an eye is too far to see is not drawn (the crag's top looks over all of it): tufts only within TUFT_NEAR metres
 // of the eye, trees past TREE_NEAR as one plain crown, trees and rocks throw shadows only when one stands near the
 // hero (the sun's shadow box is about 30 m round him). The lists change when the eye has moved MOVE metres.
 const TUFT_NEAR = 75, TREE_NEAR = 100, SHADOW_NEAR = 60, MOVE = 6;
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-const heightAt = (x, z) => body(x, z) ?? -7;
+const heightAt = (x, z) => drawnBody(x, z);
 
 /** The ground: a grid over the body, cells of open sea left out. */
 function groundGeometry() {
   const nx = (AREA.x1 - AREA.x0) / STEP, nz = (AREA.z1 - AREA.z0) / STEP, row = nx + 1, positions = [], index = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = AREA.x0 + i * STEP, z = AREA.z0 + j * STEP;
-    positions.push(x, heightAt(x, z), z);
+    positions.push(x, bodyCorner(i, j), z);
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * row + i, ys = [a, a + 1, a + row, a + row + 1].map(k => positions[k * 3 + 1]);
@@ -151,7 +154,7 @@ export function makeBodyLand(toon) {
   let n = 0;
   for (let guard = 0; n < TUFTS && guard < TUFTS * 6; guard++) {
     const a = next() * Math.PI * 2, d = 6 + Math.pow(next(), 1.6) * 130, x = HEARTH.x + Math.cos(a) * d, z = HEARTH.z + Math.sin(a) * d * .9;
-    const y = body(x, z);
+    const y = onBody(x, z);
     if (y === null || y < 1.6 || slope(x, z) > .45 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < SQUARE.r + .6 || x < -70 || x > 70) continue;
     const k = .7 + next() * .9;
     tufts.setMatrixAt(n++, m.compose(p.set(x, y - .02, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, k * (.8 + next() * .5), k)));
@@ -171,7 +174,7 @@ export function makeBodyLand(toon) {
     // Clumps: a centre, then a few round it.
     const cx = -40 - next() * 200, cz = -130 - next() * 230, many = 3 + Math.floor(next() * 6);
     for (let i = 0; i < many && n < TREES; i++) {
-      const x = cx + (next() - .5) * 18, z = cz + (next() - .5) * 18, y = body(x, z);
+      const x = cx + (next() - .5) * 18, z = cz + (next() - .5) * 18, y = onBody(x, z);
       if (y === null || y < 2.2 || slope(x, z) > .6 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 40) continue;
       if (x > -34 + (next() - .5) * 20) continue;
       const k = .8 + next() * .7;
@@ -196,7 +199,7 @@ export function makeBodyLand(toon) {
   }), ROCKS);
   n = 0;
   for (let guard = 0; n < ROCKS && guard < ROCKS * 30; guard++) {
-    const x = 36 + next() * 200, z = -120 - next() * 240, y = body(x, z);
+    const x = 36 + next() * 200, z = -120 - next() * 240, y = onBody(x, z);
     if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36) continue;
     const k = 1.2 + Math.pow(next(), 2) * 4.5;
     q.setFromEuler(new THREE.Euler(next() * 3, next() * 6.28, next() * 3));

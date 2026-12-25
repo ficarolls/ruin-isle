@@ -51,3 +51,30 @@ export function body(x, z) {
   // Coasts fall in cliffs to the sea.
   return -6 + (y + 6) * coast + (noise(x * .2, z * .2) - .5) * .4 * coast;
 }
+
+/**
+ * The body as it is drawn: a grid of `step` metres over `x0..x1, z0..z1` (view/stages/isle/hearth/land.js lays its
+ * ground on these very corners and triangles), the sea's -7 where the body has none. The rules read the Hearth's floor
+ * from it, so the feet stand on what is drawn (on the shore's slope the smooth body stood up to .6 m over the grid).
+ */
+export const BODY_GRID = { x0: -264, x1: 264, z0: -484, z1: -8, step: 4, sea: -7 };
+let corners = null;
+/** The drawn height of the grid's corner (i, j). */
+export function bodyCorner(i, j) {
+  const G = BODY_GRID, nx = (G.x1 - G.x0) / G.step, nz = (G.z1 - G.z0) / G.step;
+  if (!corners) corners = new Float32Array((nx + 1) * (nz + 1)).fill(NaN);
+  if (i < 0 || j < 0 || i > nx || j > nz) return G.sea;
+  const k = j * (nx + 1) + i;
+  if (Number.isNaN(corners[k])) corners[k] = body(G.x0 + i * G.step, G.z0 + j * G.step) ?? G.sea;
+  return corners[k];
+}
+/** The drawn height at (x, z): the triangle of the grid's cell it lies in (split from (i+1, j) to (i, j+1)). */
+export function drawnBody(x, z) {
+  const G = BODY_GRID, u = (x - G.x0) / G.step, v = (z - G.z0) / G.step, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  if (fu + fv <= 1) {
+    const h = bodyCorner(i, j);
+    return h + (bodyCorner(i + 1, j) - h) * fu + (bodyCorner(i, j + 1) - h) * fv;
+  }
+  const h = bodyCorner(i + 1, j + 1);
+  return h + (bodyCorner(i, j + 1) - h) * (1 - fu) + (bodyCorner(i + 1, j) - h) * (1 - fv);
+}
