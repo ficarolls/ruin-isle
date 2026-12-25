@@ -140,6 +140,35 @@ ao *= mix(1., .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r, uMapWeight);
 `
 };
 
+// Decoded off the main thread (an image element decodes at its first upload, in a frame of play), as data: no flip
+// (the maps are laid out for glTF), no premultiplied alpha, no colour conversion.
+function loadBitmap(path) {
+  if (typeof createImageBitmap !== 'function') return new THREE.TextureLoader().loadAsync(path);
+  const loader = new THREE.ImageBitmapLoader();
+  loader.setOptions({ imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return loader.loadAsync(path).then(bitmap => new THREE.Texture(bitmap));
+}
+
+/** The guardian's normal and occlusion maps for the device, or null when either fails. */
+export async function loadMaps(phone, load = loadBitmap) {
+  const names = phone ? ['normal-512', 'occlusion-256'] : ['normal', 'occlusion'];
+  const [normal, occlusion] = await Promise.all(names.map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
+  if (!normal || !occlusion) {
+    disposeMaps({ normal, occlusion });
+    return null;
+  }
+  for (const map of [normal, occlusion]) {
+    map.flipY = false; map.colorSpace = THREE.NoColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.needsUpdate = true;
+  }
+  return { normal, occlusion };
+}
+
+export function disposeMaps(maps) {
+  for (const map of [maps?.normal, maps?.occlusion]) { map?.dispose(); map?.image?.close?.(); }
+}
+
 export function makeColossus(source, guardian = GUARDIAN, effects) {
   const group = new THREE.Group(), model = clone(source.scene.getObjectByName('guardian_rig'));
   group.add(model);
@@ -1269,6 +1298,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const crackWave = new THREE.Mesh(crackGeometry, new THREE.MeshBasicMaterial({ color: 0x211f35, side: THREE.DoubleSide }));
   crackWave.name = 'Guardian stamp cracks'; crackWave.frustumCulled = false; crackWave.visible = false;
   const transform = new THREE.Object3D(), violet = new THREE.Color(1.4, .45, 2.5), rockColor = new THREE.Color(1, 1, 1);
+  // Colours from the start: a colour buffer made at the first throw would be a new program then.
+  for (let i = 0; i < 2; i++) rocks.setColorAt(i, rockColor);
   const crater = new THREE.InstancedMesh(holeGeometry, holes.material, 8);
   const debris = new THREE.InstancedMesh(rockGeometry, rockMaterial, 8 * 7);
   crater.name = 'Guardian impact craters'; debris.name = 'Guardian impact rubble';
@@ -1568,7 +1599,7 @@ void main() {
       }
     }
   }
-  let mapsRequested = false, chunksRequested = false, disposed = false, mapAge = 0, eyeAt = null;
+  let mapsChosen = false, chunksRequested = false, disposed = false, mapAge = 0, eyeAt = null;
   return {
     group, world, bones, materials: [skin], uniforms, reset,
     get chunks() { return chunks; },
@@ -1589,27 +1620,21 @@ void main() {
     feetGap() { const gap = feetGap; feetGap = 0; return gap; },
     /** The clip and frame of the last action played (tests read it). */
     action: () => lastAction,
-    // Called only after the initial visible picture. The wake can play in plain stone if the line is slow.
-    async upgradeMaps(load = path => new THREE.TextureLoader().loadAsync(path)) {
-      if (mapsRequested || disposed) return;
-      mapsRequested = true;
-      const normal = guardian.phone ? 'normal-512' : 'normal', occlusion = guardian.phone ? 'occlusion-256' : 'occlusion';
-      const [n, o] = await Promise.all([normal, occlusion].map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
-      if (disposed || !n || !o) {
-        n?.dispose(); o?.dispose();
-        return;
-      }
-      for (const map of [n, o]) {
-        map.flipY = false; map.colorSpace = THREE.NoColorSpace;
-        map.wrapS = map.wrapT = THREE.RepeatWrapping;
-        map.needsUpdate = true;
-      }
-      mapUniforms.uOcclusion.value = o;
+    /**
+     * The maps (from loadMaps) or null for plain stone, chosen once before the body is first warmed or drawn: a later
+     * call changes nothing, so no program of a body in play ever changes. True when the maps went on.
+     */
+    useMaps(maps) {
+      if (mapsChosen) return false;
+      mapsChosen = true;
+      if (!maps || disposed) return false;
+      mapUniforms.uOcclusion.value = maps.occlusion;
       for (const material of mappedMaterials) {
-        material.normalMap = n;
+        material.normalMap = maps.normal;
         material.normalScale.set(0, 0);
         material.needsUpdate = true;
       }
+      return true;
     },
     updateMaps(real) {
       if (!skin.normalMap || mapAge >= MAP_FADE) return;
