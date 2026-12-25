@@ -460,3 +460,66 @@ test('in the air the sword cuts its chain, the spear dives down where he lands, 
   const fall = play(switched, (r, i) => ({ strike: i === 0 }), all => of(all, 'windup').length > 0, 60);
   assert.equal(of(fall, 'windup')[0].move, 'plunge', 'the first blow after a switch in the air is the new weapon\'s');
 });
+
+test('a tap during a roll or up to .25 s after it is the roll blow of the weapon in hand, at every tick; also after a switch in the roll', () => {
+  const ROLL = { sword: 'sweep', spear: 'whirl', hammer: 'upswing' }, grace = TUNING.keeper.grace;
+  // The roll's own length, from a roll with no tap.
+  const probe = newRun({}, 'sword');
+  idle(probe, 5);
+  step(probe, { z: 1, dash: true });
+  let length = 0;
+  while (probe.hero.state === 'dash') { step(probe, { z: 1 }); length++; }
+  for (const weapon of ['sword', 'spear', 'hammer']) for (let at = 0; at < length + grace; at++) {
+    for (const switched of weapon === 'sword' ? [null] : [weapon]) {
+      const run = newRun({}, switched ? 'sword' : weapon);
+      idle(run, 5);
+      step(run, { z: 1, dash: true });
+      let move = null;
+      for (let i = 0; i < 120 && !move; i++) {
+        const ev = step(run, { z: 1, strike: i === at, ...switched && i === Math.min(at, 3) ? { weapon: switched } : {} });
+        move = ev.find(e => e.type === 'windup')?.move ?? null;
+      }
+      assert.equal(move, ROLL[weapon], `${weapon}${switched ? ' (switched in the roll)' : ''}, tap ${at} ticks into a roll of ${length}`);
+    }
+  }
+});
+
+test('a tap at a full run or up to .25 s after it is the run blow; a tap at every tick of a jump is the air blow', () => {
+  const RUN = { sword: 'rise', spear: 'lunge', hammer: 'ram' }, AIRS = { sword: 'air1', spear: 'dive', hammer: 'plunge' }, grace = TUNING.keeper.grace;
+  for (const weapon of ['sword', 'spear', 'hammer']) for (const late of [0, 5, grace - 1]) {
+    const run = newRun({}, weapon);
+    play(run, { z: 1, run: true }, (all, r) => r.hero.haste >= 1, 200);
+    idle(run, late);                          // he lets go of the run, and taps a moment later
+    const ev = play(run, (r, i) => ({ strike: i === 0 }), all => of(all, 'windup').length > 0, 60);
+    assert.equal(of(ev, 'windup')[0].move, RUN[weapon], `${weapon}, ${late} ticks after the run`);
+  }
+  for (const weapon of ['sword', 'spear', 'hammer']) {
+    const flight = newRun({}, weapon);
+    tap(flight, 'jump');
+    let air = 0;
+    while (flight.hero.air && air < 200) { step(flight, {}); air++; }
+    for (let at = 1; at < air - 1; at += 2) {
+      const run = newRun({}, weapon);
+      tap(run, 'jump');
+      idle(run, at);
+      const ev = play(run, (r, i) => ({ strike: i === 0 }), all => of(all, 'windup').length > 0, 120);
+      assert.equal(of(ev, 'windup')[0]?.move, AIRS[weapon], `${weapon}, tap ${at} ticks into a jump of ${air}`);
+    }
+  }
+});
+
+test('the switch blow opens a chain only while the chain is alive: a roll wins over it, and it does not wait for ever', () => {
+  // A slash, a switch to the hammer, a roll, a tap: the hammer's roll blow, not its switch blow.
+  const rolled = newRun({}, 'sword');
+  strikes(rolled, 1, false);
+  step(rolled, { weapon: 'hammer' });
+  step(rolled, { z: 1, dash: true });
+  const up = play(rolled, (r, i) => ({ z: 1, strike: i === 4 }), all => of(all, 'windup').length > 0, 120);
+  assert.equal(of(up, 'windup')[0].move, 'upswing');
+  // A slash, a switch, then two seconds of nothing: the next tap begins the hammer's chain.
+  const late = newRun({}, 'sword');
+  strikes(late, 1, false);
+  step(late, { weapon: 'hammer' });
+  idle(late, 120);
+  assert.deepEqual(strikes(late, 1, false), ['smash']);
+});
