@@ -125,7 +125,12 @@ export function makeModelFoe(name, gltf) {
   } : null;
   return {
     group, materials, uniforms, flash,
-    reset() { walk = 0; uniforms.uSick.value = 1; uniforms.uHit.value = 0; pieces?.reset(); },
+    reset() {
+      walk = 0; uniforms.uSick.value = 1; uniforms.uHit.value = 0; pieces?.reset();
+      // His head as the pose gives it: no turn or nod carried over.
+      if (head && looked) head.quaternion.copy(posedHead);
+      look = 0; still = 0; nodT = 0; nodded = false; looked = null; lastHero = null;
+    },
     update(e, dt, t, run) {
       if (playing) playing.weight = 1;
       this.posed(e, dt, t);
@@ -147,7 +152,7 @@ export function makeModelFoe(name, gltf) {
         look += (want - look) * (1 - Math.exp(-1.4 * dt));
         const moved = hero && lastHero ? Math.hypot(hero.x - lastHero.x, hero.z - lastHero.z) : 1;
         if (hero) lastHero = { x: hero.x, z: hero.z };
-        if (near < 7 && moved < .01 && dt > 0) still += dt; else if (moved > .03) { still = 0; nodded = false; }
+        if (near < 7 && moved < .01 && dt > 0) still += dt; else if (moved > .03) { still = 0; nodded = false; nodT = 0; }
         if (still > .5 && !nodded) nodT += dt;
         if (nodT > 1.6) { nodT = 0; nodded = true; }
         const nod = nodT > 0 ? Math.sin(Math.min(1, nodT / 1.6) * Math.PI) * .24 : 0;
@@ -175,7 +180,7 @@ export function makeModelFoe(name, gltf) {
       const ticks = Math.max(1, e.stateTicks ?? 1), k = Math.min(1, t / ticks);
       const clip = info.moves[e.move], meta = blows[clip] ?? { hit: .55, end: .85 };
       if (column) column.visible = !!e.club;
-      uniforms.uSick.value = e.state === 'awake' ? Math.max(0, uniforms.uSick.value - dt * .5) : 1;
+      uniforms.uSick.value = e.settled ? 0 : e.state === 'awake' ? Math.max(0, uniforms.uSick.value - dt * .5) : 1;
       // Braced against blows on his guard (guardian.js BRACE): his seams flare for a moment, the warning before the shove.
       if (e.braceAt !== undefined && e.braceAt !== braceSeen) { braceSeen = e.braceAt; brace = .75; }
       brace = Math.max(0, brace - dt);
@@ -299,6 +304,8 @@ function makeDomeRock(model, calm) {
   const rock = model.getObjectByName('WatcherDome');
   if (!rock) return { drop() {}, update() {}, reset() {} };
   const home = { parent: rock.parent, position: rock.position.clone(), quaternion: rock.quaternion.clone(), scale: rock.scale.clone() };
+  // The dome's skin is the scan's, with open seams between its loose bits: tumbling, it is drawn from both sides.
+  rock.material.side = THREE.DoubleSide;
   rock.geometry.computeBoundingBox();
   const box = rock.geometry.boundingBox, corner = new THREE.Vector3();
   // How high its middle stands when it lies turned by `turn` at `scale`: its lowest corner on the floor.
@@ -322,7 +329,7 @@ function makeDomeRock(model, calm) {
       rest.setFromEuler(new THREE.Euler((Math.random() < .5 ? 1 : -1) * (.25 + Math.random() * .97), Math.random() * 6, 0, 'YXZ'));
       const lie = lieOf(rest, rock.scale);
       if (resting) {
-        rock.position.set(e.x + Math.cos(out) * 3.2, (e.y ?? 0) + lie, e.z + Math.sin(out) * 3.2);
+        rock.position.set(e.x + Math.cos(out) * 3.8, (e.y ?? 0) + lie, e.z + Math.sin(out) * 3.8);
         rock.quaternion.copy(rest);
         state = { rest: true, lie, bounced: true, scale: rock.scale.clone() };
         return;
@@ -377,7 +384,8 @@ function makePieces(model, info, uniforms, tall) {
     if (!bone) return;
     bone.getWorldPosition(at);
     from.set(e.x, at.y, e.z);
-    const [big, small] = STONES[k], n = big + Math.round(small * (calm ? .5 : 1));
+    // Long after his fight (the seated statue) only the big ones still lie there.
+    const [big, small] = STONES[k], n = big + (e.settled ? 0 : Math.round(small * (calm ? .5 : 1)));
     for (let i = 0; i < n; i++) {
       const heavy = i < big, out = Math.atan2(at.z - from.z, at.x - from.x) + (Math.random() - .5) * 1.8;
       const speed = heavy ? 1.5 + Math.random() * 2 : 2 + Math.random() * 4;
@@ -406,15 +414,22 @@ function makePieces(model, info, uniforms, tall) {
       // A retry (his part back to an earlier one) brings him back whole; a jump over more than one border at once (a
       // reload, the seated statue after his fight) shows him as he is, his stones already lying.
       if (part !== null && (now < part || now > part + 1)) this.reset();
+      const release = foe => {
+        for (const k of info.breaks[waiting.part - 1] ?? []) fly(k, foe, false);
+        if ((info.breaks[waiting.part - 1] ?? []).includes(1)) dome.drop(foe, group, false);
+        show(broken(waiting.part));
+        waiting = null;
+      };
       if (part === null) {
         // His first frame here: as his part says, the stones of what has gone already on the floor.
         show(broken(now));
         for (const k of broken(now)) fly(k, e, true);
         if (broken(now).includes(1)) dome.drop(e, group, true);
-        lost = e.maxHp && e.hp !== undefined ? Math.max(0, e.maxHp - e.hp) : 0;
+        lost = e.settled ? 0 : e.maxHp && e.hp !== undefined ? Math.max(0, e.maxHp - e.hp) : 0;
       } else if (now > part) {
         // A border: the world stops a few ticks (a great moment); through the stop his cracks blaze, and the pieces
-        // go when the world moves again (or after 40 frames, if it never stood).
+        // go when the world moves again (or after 40 frames, if it never stood). One still waiting goes at once.
+        if (waiting) release(e);
         waiting = { part: now, t, since: 0 };
       }
       part = now;
@@ -422,12 +437,7 @@ function makePieces(model, info, uniforms, tall) {
         // The world's stop gives the view no time (dt is 0 while it stands): frames count instead.
         waiting.since++;
         uniforms.uBlaze.value = 1;
-        if (t !== waiting.t || waiting.since > 40) {
-          for (const k of info.breaks[waiting.part - 1] ?? []) fly(k, e, false);
-          if ((info.breaks[waiting.part - 1] ?? []).includes(1)) dome.drop(e, group, false);
-          show(broken(waiting.part));
-          waiting = null;
-        }
+        if (t !== waiting.t || waiting.since > 40) release(e);
       } else uniforms.uBlaze.value = Math.max(0, uniforms.uBlaze.value - dt * 2.5);
       // Only open blows (and what falls on him) leave their mark; a blow on his guard does not.
       // The blow that ends a part already finds him in his shift: the state before it counts.
@@ -439,11 +449,12 @@ function makePieces(model, info, uniforms, tall) {
       // those in his way as he walks and sweeps, which crumble away before him.
       if (e.state === 'awake') {
         for (const s of smalls) s.life = Math.min(s.life, s.t + 2.5);
-        for (const s of heavies) if (Math.hypot(s.x - e.x, s.z - e.z) < WAY) s.life = Math.min(s.life, s.t + .4);
+        if (e.deed !== 'done') for (const s of heavies) if (Math.hypot(s.x - e.x, s.z - e.z) < WAY) s.life = Math.min(s.life, s.t + .4);
       }
       if (group.parent && debris.mesh.parent !== group.parent) group.parent.add(debris.mesh);
       debris.update(dt, () => e.y ?? 0);
-      dome.update(dt, e.y ?? 0, e.state === 'awake' ? e : null);
+      // Only while he walks or sweeps do the big stones in his way go; seated he leaves them be.
+      dome.update(dt, e.y ?? 0, e.state === 'awake' && e.deed !== 'done' ? e : null);
     }
   };
 }

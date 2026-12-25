@@ -23,7 +23,7 @@ import { ASIDE } from '../../../../../levels/isle/meadow/land.js';
 function makeStatue(file) {
   const statue = makeModelFoe('watcher', file), asleep = { state: 'sleep', stateTick: 0, stateTicks: 1, x: 0, z: 0, px: 0, pz: 0 };
   // Awake after his fight: healed, his breaks off (both borders passed, view/castfoes.js), sitting where his deed left him.
-  const awake = { ...asleep, state: 'awake', deed: 'done', part: 2, hp: 0, maxHp: 1, x: ASIDE.x, z: ASIDE.z, px: ASIDE.x, pz: ASIDE.z, y: FLOOR, fx: ASIDE.fx, fz: ASIDE.fz };
+  const awake = { ...asleep, state: 'awake', deed: 'done', settled: true, part: 2, hp: 0, maxHp: 1, x: ASIDE.x, z: ASIDE.z, px: ASIDE.x, pz: ASIDE.z, y: FLOOR, fx: ASIDE.fx, fz: ASIDE.fz };
   statue.update(asleep, 0, 0);
   statue.group.rotation.y = 0;
   // Asleep until the spear is drawn; once his fight is won and he is gone from the rules (a part change, a reload),
@@ -115,7 +115,9 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       group.traverse(o => {
         if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose();
         if (o.isInstancedMesh) o.dispose();
-        for (const m of [o.material].flat()) {
+        // A skinned clone's own skeleton (its bone texture) and a body's own shadow material (the Watcher's cuts).
+        if (o.isSkinnedMesh) o.skeleton?.dispose();
+        for (const m of [o.material, o.customDepthMaterial?.userData?.own ? o.customDepthMaterial : null].flat()) {
           if (!m || seen.has(m)) continue;
           seen.add(m);
           for (const u of Object.values(m.userData?.uniforms ?? m.uniforms ?? {})) if (u?.value?.isTexture && u.value !== texture) u.value.dispose();

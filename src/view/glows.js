@@ -71,6 +71,7 @@ glow += vec3(1.6, 1.45, 1.2) * uHit * (1. - smoothstep(.3, 2., distance(vAt, uHi
  *  caller's own (the lab has its own copy). */
 export function pieceDepth(THREE, uniforms) {
   const material = new THREE.MeshDepthMaterial();
+  material.userData.own = true;                 // its body's own: freed with it (not the shared depth)
   material.onBeforeCompile = shader => {
     for (const name of ['uBroken', 'uCut', 'uWave', 'uSick']) shader.uniforms[name] = uniforms[name];
     shader.vertexShader = shader.vertexShader

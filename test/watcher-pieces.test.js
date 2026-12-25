@@ -149,3 +149,39 @@ test('pieces: the seated statue after his fight (asleep, then at once healed) sh
   assert.deepEqual(broken(f), [1, 1, 1, 1], 'both borders passed: all four places gone at once');
   assert.equal(f.uniforms.uBlaze.value, 0, 'no blaze: no border is crossed here');
 });
+
+test('pieces: the settled statue (a reload, a return after his fight) is healed at once, with only big stones, and keeps its dome', () => {
+  const f = foe();
+  const seated = { ...base, state: 'awake', deed: 'done', settled: true, part: 2, hp: 0, maxHp: 1 };
+  step(f, { ...base, state: 'sleep', part: undefined, hp: undefined }, 1);
+  step(f, seated, 1);
+  assert.equal(f.uniforms.uSick.value, 0, 'healed from the first frame: no cure played again');
+  assert.equal(f.uniforms.uWound.value, 0, 'no wounds glow on him');
+  const stones = f.group.parent.getObjectByName('watcher-stones'), dome = f.group.parent.getObjectByName('WatcherDome');
+  assert.ok(stones.count > 0 && stones.count <= 6, `only the big stones lie there (${stones.count})`);
+  for (let i = 0; i < 300; i++) f.update(seated, 1 / 60, i);
+  assert.ok(dome.visible && dome.scale.x > .01, 'seated, he leaves his dome where it lies');
+});
+
+test('pieces: a second border while the first still waits lets the first go at once (dome and all)', () => {
+  const f = foe();
+  step(f, { ...base, part: 0, hp: 1560 });
+  step(f, { ...base, part: 0, hp: 1040, state: 'shift' }, 2, true);    // the first border, the world still
+  step(f, { ...base, part: 1, hp: 520, state: 'shift' }, 1, true);     // the second, before the world moved
+  const dome = f.group.parent.getObjectByName('WatcherDome');
+  assert.ok(dome?.visible, 'the dome of the first border fell');
+  step(f, { ...base, part: 2, hp: 520 }, 3);
+  assert.deepEqual(broken(f), [1, 1, 1, 1]);
+});
+
+test('pieces: a nod broken off ends, and a reset gives the head back to its pose', () => {
+  const f = foe(), head = f.group.getObjectByName('mixamorigHead');
+  const seated = { ...base, part: 2, hp: 0, state: 'awake', deed: 'done', x: 0, z: 0, fx: 0, fz: 1 };
+  for (let i = 0; i < 90; i++) f.update(seated, 1 / 60, i, { hero: { x: 3, z: 3, y: 0 } });   // he stops near: the nod begins
+  for (let i = 0; i < 5; i++) f.update(seated, 1 / 60, 90 + i, { hero: { x: 3 + i, z: 3, y: 0 } }); // he walks on
+  const fresh = foe(), freshHead = fresh.group.getObjectByName('mixamorigHead');
+  fresh.update({ ...base, state: 'sleep' }, 0, 0);
+  f.reset();
+  f.update({ ...base, state: 'sleep' }, 0, 0);
+  assert.ok(head.quaternion.angleTo(freshHead.quaternion) < .01, `after a reset the head is ${head.quaternion.angleTo(freshHead.quaternion).toFixed(3)} rad off its pose`);
+});
