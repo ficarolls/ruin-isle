@@ -1110,18 +1110,22 @@ def check_glide(browser, url, out):
     sys.path.insert(0, str(HERE / 'tools'))
     from site_server import site
     with site(HERE / 'dist-lab') as lab:
-        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
-        for _ in range(60):
-            if page.evaluate('() => __game.state') not in ('water', 'shore'):
-                break
-            page.evaluate('() => __lab.advance(15, { draw: false })')
-        if page.evaluate('() => __game.state') == 'menu':
-            page.keyboard.press('Enter')
-            page.evaluate('() => __lab.advance(5)')
-        page.evaluate("() => __lab.court('flight')")
-        # Its lighter shadow bodies come from a worker: they are there a second after the place shows.
-        page.evaluate('() => __lab.advance(60)')
-        page.wait_for_timeout(2500)
+        def at_bowl():
+            page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+            for _ in range(60):
+                if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                    break
+                page.evaluate('() => __lab.advance(15, { draw: false })')
+            if page.evaluate('() => __game.state') == 'menu':
+                page.keyboard.press('Enter')
+                page.evaluate('() => __lab.advance(5)')
+            page.evaluate("() => __lab.court('flight')")
+            # Its lighter shadow bodies come from a worker: they are there a second after the place shows.
+            page.evaluate('() => __lab.advance(60)')
+            page.wait_for_timeout(2500)
+            return page
+
+        page = at_bowl()
         # The lab's glider flies as a player does: the leap, the cloak held open, steering for the square, letting go
         # over it. Between its steps a picture is drawn, and what the shadow pass drew then is kept.
         opened, shadows, landed = False, set(), None
@@ -1145,8 +1149,8 @@ def check_glide(browser, url, out):
         assert landed, 'he did not land on the Hearth in 40 s'
         # As a player with keys: forward and right held 5 s in the glide bend the flight, they do not circle it (the
         # eye follows a flier slowly, so the held keys keep their way).
-        page.evaluate("() => __lab.court('flight')")
-        page.evaluate('() => __lab.advance(30)')
+        first = page
+        page = at_bowl()
         for _ in range(120):
             page.evaluate("() => __lab.bot('glider', null, 10)")
             if page.evaluate("() => __lab.state('hero')").get('cloak', 0) > 0:
@@ -1154,8 +1158,11 @@ def check_glide(browser, url, out):
         hero = page.evaluate("() => __lab.state('hero')")
         assert hero.get('cloak', 0) > 0, 'the cloak never opened for the keys'
         heading, turned = math.atan2(hero['fx'], hero['fz']), 0.0
+        # The cloak stays open while jump is held: Space with the keys, as a player holds it.
+        page.keyboard.down(' ')
         page.keyboard.down('w')
         page.keyboard.down('d')
+        steps = 0
         try:
             for _ in range(10):
                 page.evaluate('() => __lab.advance(30)')
@@ -1165,11 +1172,15 @@ def check_glide(browser, url, out):
                 now = math.atan2(hero['fx'], hero['fz'])
                 turned += math.atan2(math.sin(now - heading), math.cos(now - heading))
                 heading = now
+                steps += 1
         finally:
             page.keyboard.up('d')
             page.keyboard.up('w')
+            page.keyboard.up(' ')
+        assert steps >= 8, f'the glide with keys ended after {steps / 2} s'
         turned = round(abs(math.degrees(turned)))
         assert 15 < turned < 180, f'held W and D turned the glide {turned} degrees in 5 s (a bend is about 90)'
+        first.close()
         done(page, 'glide', landed=[round(landed['x'], 1), round(landed['z'], 1)], twins=sorted(twins), keys_turned=turned)
 
 
