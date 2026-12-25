@@ -15,6 +15,8 @@ export const { SEA, FLOOR, COURT, PLACES, PATH, STONES, TOWER, TOWER_WAY, SECRET
 /** Crag floors lower than this are drawn by the land's mesh, higher ones (stack tops, ramps) by the crag's. */
 export const CRAG_FLOOR = 3;
 export const BOUNDS = { x0: -140, x1: 66, z0: -158, z1: 160 };
+/** Where the Hearth's part begins, north of the ridge's end. */
+const HEARTH_EDGE = -156;
 
 // ---------------------------------------------------------------- the crag (crag.js), its ledge
 export { BOWL, CLEFT, CRAG, FALL, GOAT_PATH, GROTTO, POOL, RAMPS, RESTS, STACKS, cragSteep, nearCrag, shelves } from './crag.js';
@@ -167,6 +169,9 @@ export const WADE = -.3;
 
 /** The meadow's land at (x, z): its height, or null over deep water. The highest of its pieces counts. */
 export function land(x, z) {
+  // Past z -156 the Hearth's part begins (hearth/land.js BOX): its drawn ground is the floor there, not the ridge's end
+  // (which stood 1.5 m over it in the rules and in the meadow's plain picture).
+  if (z < HEARTH_EDGE) return null;
   let y = meadowLand(x, z);
   if (nearCrag(x, z)) {
     const c = crag(x, z);

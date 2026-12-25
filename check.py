@@ -1228,7 +1228,7 @@ def check_ground(browser, url, out):
     def report(places, what):
         where = {}
         for x, z, y, d in places:
-            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(what(y, d))
+            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(f'{what(y, d)} at {x:g},{z:g}')
         return '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
     lines = []
     for area, (count, air, stone) in found.items():
