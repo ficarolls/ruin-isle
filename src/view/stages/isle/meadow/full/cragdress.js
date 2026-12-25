@@ -55,11 +55,13 @@ export function makeCragDress(stoneMaterial, toon, shared) {
     const P = r.points, halfAt = i => P[i][3] ?? r.half;
     for (let i = 1; i < P.length; i++) {
       const [ax, az, ay] = P[i - 1], [bx, bz, by] = P[i], l = Math.hypot(bx - ax, bz - az) || 1;
-      const tx = (bx - ax) / l, tz = (bz - az) / l, nx = -tz, nz = tx, yaw = Math.atan2(tx, tz), rows = Math.max(1, Math.round(l / .9));
+      // rows of about .9 m, and no step taller than 18 cm: each row lies at the way's height at its own middle, so the
+      // feet stand on it within a hand
+      const tx = (bx - ax) / l, tz = (bz - az) / l, nx = -tz, nz = tx, yaw = Math.atan2(tx, tz), rows = Math.max(1, Math.round(l / .9), Math.ceil(Math.abs(by - ay) / .18));
       const climbs = Math.abs(by - ay) / l > .12;
       for (let row = 0; row < rows; row++) {
         const t = (row + .5) / rows, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-        const y = climbs ? ay + (by - ay) * (row + 1) / rows : ay + (by - ay) * t;
+        const y = ay + (by - ay) * t + (climbs ? Math.abs(by - ay) / rows * .3 : 0);
         const across = 2 * (halfAt(i - 1) + (halfAt(i) - halfAt(i - 1)) * t) - .1, n = Math.max(2, Math.round(across / 1.05 + random() * .4)), w = across / n;
         const first = k === 0 && y > ay - 1e-6 && y < 3.4 && climbs || k === 0 && i === 3 && t > .6;
         // beside a wall the rock's floor runs .6 m past the paving (bright in the light): a gutter of the same stone covers it
@@ -76,7 +78,7 @@ export function makeCragDress(stoneMaterial, toon, shared) {
           if (own.ramp !== k || own.seg !== i || own.at < .02 || own.at > own.long - .02) continue;
           const edge = j === 0 || j === n - 1, side = o > 0 ? 1 : -1, broken = edge && inGap(k, i, side, own.at);
           // a plain ground of the same stone 3 cm under each flagstone, so a joint never opens onto the rock below
-          put(sx, y - .09, sz, w + .02, .16, l / rows + .02, yaw);
+          put(x + nx * (-across / 2 + w * (j + .5)), y - .09, z + nz * (-across / 2 + w * (j + .5)), w + .12, .16, l / rows + .04, yaw);
           // at a gap where the kerb has fallen the paving's edge is broken too: narrower stones, tipped out and down
           const stone = [sx - nx * side * (broken ? w * .2 : 0), y - .1 - (broken ? .05 : 0), sz - nz * side * (broken ? w * .2 : 0),
             (w - .06) * (broken ? .55 + random() * .2 : 1), .24 + random() * .04, l / rows - .06, yaw, broken ? side * .14 : (random() - .5) * .02];
@@ -118,7 +120,7 @@ export function makeCragDress(stoneMaterial, toon, shared) {
     for (let i = 0; i < many; i++) {
       const a = (i + ring * .5) / many * Math.PI * 2;
       put(BOWL.x + Math.cos(a) * r, BOWL.y - .1, BOWL.z + Math.sin(a) * r, 1.0, .24, 1.04 - .1, -a + Math.PI / 2, (random() - .5) * .02);
-      put(BOWL.x + Math.cos(a) * r, BOWL.y - .17, BOWL.z + Math.sin(a) * r, 1.12, .2, 1.1, -a + Math.PI / 2);
+      put(BOWL.x + Math.cos(a) * r, BOWL.y - .13, BOWL.z + Math.sin(a) * r, 1.16, .2, 1.14, -a + Math.PI / 2);
     }
   }
   for (let course = 0; course < 3; course++) for (let i = 0; i < 22; i++) {

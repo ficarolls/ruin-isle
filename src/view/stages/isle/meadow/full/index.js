@@ -90,7 +90,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
     albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + .07, vPale);\n' });
   const cragDress = makeCragDress(cragStone, kit.toon, shared).group;
   floor.group.add(cragRock, cragDress, makeFallen(kit.toon));
-  const water = makeWater(shared), farDress = [cragDress, water.group.getObjectByName('second-fall')], wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
+  const water = makeWater(shared), farDress = [cragDress, water.group.getObjectByName('second-fall')], wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: 0 }), kit);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe, kit.phone), trees = await makeTrees(makeRandom(1595498329), breathe, cragTrees());
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit, cloakFile);
   const bushes = makeBushes(kit);

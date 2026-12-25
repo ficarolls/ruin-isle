@@ -113,20 +113,35 @@ export const RAMPS = [
 ];
 /** A ramp point's half width. */
 const halfOf = (r, p) => p[3] ?? r.half;
-/**
- * The court's stone lamps at the foot of the stair, where the first ramp begins to climb (2.5 m into its round), so the
- * way up is seen from the court: a post on the shore rock outside its outer edge (a solid: its land stands to its top),
- * and one set on the low stack's wall at its inner edge, over the feet (`wall`: drawn only).
- */
-export const LAMPS = (() => {
-  const a = -.45 + 2.5 / 7.15, at = r => [LOW.x + Math.cos(a) * r, LOW.z + Math.sin(a) * r];
-  const [px, pz] = at(7.15 + 1.75), [wx, wz] = at(7.15 - 1.42);
-  return [{ x: px, z: pz, r: .24, top: rockTop(px, pz) + 1.25, a }, { x: wx, z: wz, r: 0, top: FLOOR + 1.9, a, wall: true }];
-})();
 /** How far out a rest is level, as a share of its radius (the picture lays its shelf as far). */
 const REST = .9;
 /** Level places on the way off the rests: where the first ramp ends and the second leaves the low top beside it. */
 export const LANDINGS = [{ x: -36.4, z: -12.6, r: 2, y: LOW.top }];
+/**
+ * The court's stone lamps at the foot of the stair, where the first ramp begins to climb (2.5 m into its round), so the
+ * way up is seen from the court: a post on the shore rock outside its outer edge (a solid: its land stands to its top),
+ * and one set on the low stack's wall at its inner edge, over the feet (`wall`: drawn only); and one where each next
+ * flight leaves a rest.
+ */
+export const LAMPS = (() => {
+  const a = -.45 + 2.5 / 7.15, at = r => [LOW.x + Math.cos(a) * r, LOW.z + Math.sin(a) * r];
+  const [px, pz] = at(7.15 + 1.75), [wx, wz] = at(7.15 - 1.42);
+  const out = [{ x: px, z: pz, r: .24, top: rockTop(px, pz) + 1.25, a }, { x: wx, z: wz, r: 0, top: FLOOR + 1.9, a, wall: true }];
+  // and at each rest where the way turns, a post beside where the next flight begins, on the rest's own floor: who
+  // arrives and looks round sees which way is up
+  for (const k of [2, 3, 4]) {
+    const P = RAMPS[k].points, [ax, az, ay] = P[1], [bx, bz] = P[2], l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l;
+    found: for (const back of [.4, 1.2, 0, 2]) for (const aside of [.8, 1.2, 1.6]) for (const side of [1, -1]) {
+      const x = ax - tz * side * (RAMPS[k].half + aside) - tx * back, z = az + tx * side * (RAMPS[k].half + aside) - tz * back;
+      // on the rest's floor (or the rock's, level with it), not on the way
+      const floor = [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].every(([dx, dz]) => { const q = rockTop(x + dx, z + dz); return q !== null && Math.abs(q - ay) < .35; });
+      if (!floor || RAMPS.some(r => along(r, x, z).gap < r.half + .6)) continue;
+      out.push({ x, z, r: .24, top: ay + 1.25, a: Math.atan2(-tz, tx) });
+      break found;
+    }
+  }
+  return out;
+})();
 
 /**
  * How far (x, z) is from a ramp's line, its height there, its half width there, how steep it is there; the nearest
@@ -159,6 +174,26 @@ export function wayNear(x, z) {
     if (!best || a.gap < best.gap) { const [ax, az] = r.points[a.seg - 1], [bx, bz] = r.points[a.seg]; best = { ramp, ...a, long: Math.hypot(bx - ax, bz - az) }; }
   });
   return best;
+}
+
+/**
+ * The way's clear room at (x, z) for a point at height `at`: the height of the way's floor if (x, z) is on a ramp's band
+ * or within .55 m past its edge (wider above 3 m, as the cut's walls lean back), where the picture's rock is cut back
+ * (tools/rock: .6 m past the edge up to 3 m, then .45 m more a metre), else null. The eye may stand
+ * anywhere in it, even where the rules' coarser rock map says a wall begins.
+ */
+export function wayRoom(x, z, at = -Infinity) {
+  if (!nearCrag(x, z)) return null;
+  // a rest's shelf (laid 1.2 m thick under its top, tools/rock) stands in a lower way's room above 3 m
+  if (STACKS.some(s => at > s.top - 1.5 && at < s.top + .6 && Math.hypot(x - s.x, z - s.z) < s.r * REST + .4)) return null;
+  let y = null;
+  for (const r of RAMPS) {
+    if (r.half < 1) continue;
+    const a = along(r, x, z);
+    // the cut's walls lean back .45 m a metre above 3 m: higher up the room is wider
+    if (a.gap < a.half + .6 && (y === null || a.y > y)) y = a.y;
+  }
+  return y;
 }
 
 /**
