@@ -1220,8 +1220,19 @@ def check_ground(browser, url, out):
                 page.evaluate('() => __lab.advance(120)')
                 page.wait_for_timeout(2000)
                 page.evaluate('() => __lab.advance(2)')
-            under = page.evaluate('p => __lab.surfaces(p)', points)
-            body = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2 })', points)
+            # Judged once the picture stands still: measured again every half second until two measures agree
+            # (a door still sinking, a slice still streaming in, a body still fading), not after a fixed time.
+            seen, settled = None, False
+            for _ in range(20):
+                under = page.evaluate('p => __lab.surfaces(p)', points)
+                body = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2 })', points)
+                now = tuple(None if d is None else round(d / .02) for d in under + body)    # to 2 cm: water may breathe
+                if now == seen:
+                    settled = True
+                    break
+                seen = now
+                page.evaluate('() => __lab.advance(30)')
+            assert settled, f'{area}: the picture never stood still for two measures (10 s)'
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
             found[area] = (len(points), air, stone)
