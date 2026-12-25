@@ -704,6 +704,7 @@ export const SOUNDS = {
   goat: sound(e => e.state === 'butt' ? 'goatButt' : e.state === 'tell' ? 'goatBell' : 'goatBleat', 2),
   bell: fixed('bell', 1), gulls: fixed('gulls', 1),
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
+  chapterEnd: null, // The card at the Hearth: Flick's line and the quiet are its sound.
   firstLook: null, // The eye's glance at the mountain: Flick's line is its sound.
   deedLook: null, // The eye going after the Watcher to the breach: his steps are its sound.
   wayLook: null, // The eye's way from the swept heap to the bowl: the sweep and Flick's line are its sounds.

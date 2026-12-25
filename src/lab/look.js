@@ -170,7 +170,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   const guard = hero.state === 'dash' ? Math.max(0, (hero.roll ? dash.guard : dashLength(hero, dash)) - hero.stateTick) : 0;
   const roll = left > 0 ? ` ${hero.roll ? 'Roll' : 'Air dash'} ${left} ticks left, protection ${guard} ticks, planned path ${gap(dashPath(hero, dash, hero.stateTick))}.` : '';
   const heroLine = `Hero: ${hearts}${hero.air ? 'in the air' : 'on the ground'}, ${action}, body faces ${clock(bearing(hero.fx, hero.fz, yaw))} (forward walks to 12). Dash ${hero.dashCooldown ? 'in ' + time(hero.dashCooldown) : 'ready'}.${hero.immune ? ' Immune for ' + time(hero.immune) + '.' : ''}${roll} Haste ${hero.haste.toFixed(2)}.`;
-  const goal = goalOf(run), lines = [title, heroLine, ...isleText(run), ...keeperText(run), goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : 'Next: no active goal.'];
+  const goal = goalOf(run), lines = [title, heroLine, ...isleText(run), ...keeperText(run), goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : run.level === 'isle' && run.part === 'hearth' && run.story?.ended ? 'Next: nothing more for now: the isle goes this far (the first fire burns, three more wait).' : 'Next: no active goal.'];
   if (run.cards.includes('ward')) lines.push(`Ward Stone: ${hero.ward > tick ? 'ready in ' + time(hero.ward - tick) : 'ready'}.`);
   for (const heart of run.pickups) lines.push(`Heart: ${where(hero, heart, yaw)}, fades in ${time(Math.max(0, heart.until - tick))}.`);
   if (pace !== 1) lines.push(`Slow time: ${Math.round(pace * 100)}% speed. Warning times below use game ticks.`);

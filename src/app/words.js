@@ -150,6 +150,9 @@ export const LINES = {
   nibGone: story('FLICK', 'He wasn\'t fighting, Tavi.'),
   // Clues on the main road (story.md): the scenes of the places say them, at least three before M3, never banter.
   clueWe: story('FLICK', 'We kept these lit. I mean, someone did.'),
+  // New line for the author to read (isle-meadow): on the Hearth's square, the end of what can be played for now.
+  hearthEnd: story('FLICK', 'One fire lit. Three still cold. We\'ll find them.'),
+  // Said only once a bridge stands on a road out of the Hearth (the Hearth's own lane).
   clueRoad: story('FLICK', 'Left at the bridge. How do I know that?'),
   clueFlame: story('FLICK', 'Hello? Nothing. Rude. Flames used to talk.'),
   // A part not built yet stands behind black fog.
@@ -287,7 +290,7 @@ export const MOOD_OF = {
   lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
-  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad'
+  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud'
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';

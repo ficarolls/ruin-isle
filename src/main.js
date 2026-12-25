@@ -692,6 +692,16 @@ function resultScreen() {
   announce('One fire of four. The temple waits.');
 }
 
+function showChapterCard() {
+  const card = document.getElementById('chapter-card');
+  card.hidden = false;
+  card.classList.remove('on');
+  void card.offsetWidth;
+  card.classList.add('on');
+  clearTimeout(showChapterCard.timer);
+  showChapterCard.timer = setTimeout(() => { card.hidden = true; card.classList.remove('on'); }, 11200);
+}
+
 function showFlightTitle() {
   const title = document.getElementById('flight-title');
   title.hidden = false;
@@ -739,6 +749,8 @@ function happen(events) {
         break;
       // The first flight off the meadow's crag: the name of the game once more, small, over the open island.
       case 'title': showFlightTitle(); break;
+      // The end of what can be played for now (the Hearth's square): a quiet card, the game goes on under it.
+      case 'chapterEnd': showChapterCard(); break;
       // A weapon won (the spear drawn in the court): it stands by the hearts at once.
       case 'power': owned(); break;
       case 'swing': taught.strike++; break;

@@ -328,7 +328,7 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 }
 @media (prefers-reduced-motion: reduce) {
   /* No motion at all: the title simply stands for its six seconds. */
-  #flight-title.on { opacity: 1; }
+  #flight-title.on, #chapter-card.on { opacity: 1; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
@@ -435,6 +435,18 @@ body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; tr
 #flight-title.on { animation: flight-title 6s ease-in-out both; }
 @keyframes flight-title { 0% { opacity: 0; translate: 0 8px; } 22% { opacity: 1; translate: 0 0; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -4px; } }
 body:not([data-state="playing"]) #flight-title { display: none; }
+/* The end of what can be played for now, at the Hearth: quiet, over the living picture, in the title's hand. */
+#chapter-card { position: absolute; left: 50%; top: 18%; z-index: 3; transform: translateX(-50%); width: min(86vw, 640px); text-align: center;
+  pointer-events: none; color: #fff4dc; text-shadow: 0 1px 3px #1d162a73, 0 3px 26px #1d162aa6; opacity: 0; }
+#chapter-card p { margin: 0; position: relative; }
+/* A soft dusk behind the words so they read over a bright sky, with no box round them. */
+#chapter-card::before { content: ""; position: absolute; inset: -34px -60px; border-radius: 50%;
+  background: radial-gradient(closest-side, #1d162a8c, #1d162a52 55%, transparent); }
+#chapter-card .chapter-head { font: 700 clamp(30px, 3.9vw, 52px)/1.05 Almendra, serif; letter-spacing: -.02em; }
+#chapter-card .chapter-sub { margin-top: 10px; font: 600 clamp(19px, 2.1vw, 27px)/1.25 Caveat, cursive; color: #f1e2c2; }
+#chapter-card.on { animation: chapter-card 11s ease-in-out both; }
+@keyframes chapter-card { 0% { opacity: 0; translate: 0 8px; } 14% { opacity: 1; translate: 0 0; } 80% { opacity: 1; } 100% { opacity: 0; translate: 0 -4px; } }
+body:not([data-state="playing"]) #chapter-card { display: none; }
 
 /* A soft shadow under the words, no box: it fades out on every side. */
 body:not([data-state="playing"]) #fall-card { display: none; }
