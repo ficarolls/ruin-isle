@@ -886,7 +886,7 @@ export function makeEffects() {
         case 'armorBreak': {
           // The hammer bursts the soldier's armour: plates fly off him, a ring of dust, a white flash.
           burst(14, a => { const v = rand(2, 4.5); bits.add('crumb', e.x + Math.cos(a) * .3, y + rand(.8, 1.5), e.z + Math.sin(a) * .3, {
-            vx: Math.cos(a) * v + e.fx * 1.5, vy: rand(2.5, 5), vz: Math.sin(a) * v + e.fz * 1.5, size: rand(.12, .24), life: rand(1, 1.5), color: [.62, .6, .66],
+            vx: Math.cos(a) * v + e.fx * 1.5, vy: rand(2.5, 5), vz: Math.sin(a) * v + e.fz * 1.5, size: rand(.16, .3), life: rand(1.2, 1.8), color: [.72, .77, .86],
             fall: 15, drag: .5, spin: rand(-14, 14), floor: y + .04, bounce: .35 }); });
           sparks(e.x, y + 1.1, e.z, 16, PALE, 7);
           bits.add('star', e.x, y + 1.1, e.z, { size: 3, life: .14, color: PALE, turn: rand(1.5) });
