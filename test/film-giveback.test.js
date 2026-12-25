@@ -11,7 +11,8 @@ import { camera, vigilShot } from '../src/view/stages/vigil/camera.js';
 // After a taking's film both stand back where they stood (film-place.test.js). The play's eye takes its place there at
 // once (src/camera.js settle): within 6 ticks and for the 60 after the film, wherever they stood (at the door, against
 // a door post, by a bowl, at a parapet, on the square), it looks neither steeply down nor up (outside the turn to the
-// dying pillar, which aims at the pillar by design), stands at least 3.5 m from the Keeper, the King covers the Keeper
+// dying pillar, which aims at the pillar by design), stands at least 3.5 m from the Keeper and (but for a fifth of a
+// second) 2.5 m from the King, the King covers the Keeper
 // at most a fifth of a second and stands in the frame or within 40 degrees of its edge (a tenth of a second excepted:
 // his own leap).
 const FILMS = { hammer: [], spear: ['hammer'], dawn: ['hammer', 'spear'], fire: ['hammer', 'spear', 'dawn'] };
@@ -30,7 +31,7 @@ function afterFilm(arena, kx, kz, hx, hz, name, yaw0) {
   LEVELS.vigil.update(run, [{ type: 'hurt', by: 'shadow' }]);
   for (let t = 0, long = filmLong(run, name); t < long; t++) { drive(); step(run, {}); }
   const faults = [], cam = rig.camera, v = new THREE.Vector3(), dir = new THREE.Vector3();
-  let covered = 0, out = 0;
+  let covered = 0, out = 0, near = 0;
   for (let t = 0; t < 60; t++) {
     drive();
     const h = run.hero, p = cam.position, ky = ground.height(king.x, king.z), pan = camera.frame(run).pan > 0;
@@ -48,6 +49,8 @@ function afterFilm(arena, kx, kz, hx, hz, name, yaw0) {
     if (t < 6) continue;
     if (!pan && (down > 50 || down < -10)) faults.push(`t ${t}: looks ${down.toFixed(0)} degrees down`);
     if (gap < 3.5) faults.push(`t ${t}: the eye ${gap.toFixed(1)} m from him`);
+    if (Math.hypot(p.x - king.x, p.z - king.z) < 2.5) near++;
+    if (near > 12) faults.push(`t ${t}: the King's body at the lens`);
     if (covered > 12) faults.push(`t ${t}: the King covers him`);
     if (!pan && out > 6) faults.push(`t ${t}: the King out of the frame`);
     step(run, {});

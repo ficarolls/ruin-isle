@@ -24,8 +24,8 @@ export function createCamera() {
   const last = { on: false, x: 0, z: 0 };
   /**
    * The eye's place for a hero put somewhere else at once: the yaw it had, if from there the eye has room at its usual
-   * distance (no wall to climb over him) and the foe stands neither before him nor more than 40 degrees outside the
-   * frame; else the nearest such yaw (else the one with the most room). Every eased value then stands at its goal.
+   * distance (no wall to climb over him) and the foe stands neither before him, nor within 3.2 m of the eye, nor more than
+   * 40 degrees outside the frame; else the nearest such yaw (else the one with the most room). Every eased value then stands at its goal.
    */
   function settle(run, x, y, z, boss) {
     pivot.set(x, y + EYE * tall, z);
@@ -45,6 +45,8 @@ export function createCamera() {
         if (Math.abs(wrap(Math.atan2(boss.x - ex, boss.z - ez) - c)) > half + 40 * RAD) ok = false;
         // (His body is wider than the rules' circle: a metre and a half clear of the line.)
         if (Math.hypot(boss.x - ex - sx * k, boss.z - ez - sz * k) < Math.max(1, boss.radius ?? 0) + .5) ok = false;
+        // Nor so near the eye that his arm fills the foreground.
+        if (Math.hypot(boss.x - ex, boss.z - ez) < 3.2) ok = false;
       }
       if (ok) { yaw = c; settling = 6; return; }
       if (room > most) { most = room; best = c; }
