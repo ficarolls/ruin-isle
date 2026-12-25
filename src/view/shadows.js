@@ -32,6 +32,40 @@ function seams(geometry, named = []) {
   return keys;
 }
 
+/** The twin of `mesh` that throws its shadow with the triangle list `indices` (shares everything else). */
+export function makeTwin(mesh, indices, depth = null) {
+  const source = mesh.geometry;
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+  geometry.morphAttributes = source.morphAttributes;
+  geometry.morphTargetsRelative = source.morphTargetsRelative;
+  const count = source.attributes.position.count;
+  geometry.setIndex(new THREE.BufferAttribute(count < 65536 ? Uint16Array.from(indices) : indices, 1));
+  if (source.boundingSphere) geometry.boundingSphere = source.boundingSphere.clone();
+  if (source.boundingBox) geometry.boundingBox = source.boundingBox.clone();
+  source.addEventListener('dispose', () => geometry.dispose());
+  const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  const twin = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material);
+  if (mesh.isSkinnedMesh) {
+    twin.bindMode = mesh.bindMode;
+    twin.bind(mesh.skeleton, mesh.bindMatrix);
+    twin.boundingSphere = mesh.boundingSphere;
+  }
+  twin.morphTargetInfluences = mesh.morphTargetInfluences;
+  twin.morphTargetDictionary = mesh.morphTargetDictionary;
+  twin.name = `${mesh.name || 'mesh'} shadow`;
+  twin.layers.set(SHADOW_LAYER);
+  twin.castShadow = true;
+  twin.receiveShadow = false;
+  twin.frustumCulled = mesh.frustumCulled;
+  // three takes any custom depth material that is not undefined, null too: only a real one is handed on.
+  const custom = mesh.customDepthMaterial ?? depth;
+  if (custom) twin.customDepthMaterial = custom;
+  if (mesh.customDistanceMaterial) twin.customDistanceMaterial = mesh.customDistanceMaterial;
+  twin.userData.isShadowTwin = true;
+  return twin;
+}
+
 /** `sun`: the shadow-casting light; `depth`: the depth material the view gives every caster. */
 export function makeShadowTwins(sun, depth) {
   sun.shadow.camera.layers.enable(0);
@@ -56,34 +90,8 @@ export function makeShadowTwins(sun, depth) {
   };
 
   function attach(mesh, indices) {
-    const source = mesh.geometry;
-    if (!mesh.parent || !source.attributes.position) return;
-    const geometry = new THREE.BufferGeometry();
-    for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
-    geometry.morphAttributes = source.morphAttributes;
-    geometry.morphTargetsRelative = source.morphTargetsRelative;
-    const count = source.attributes.position.count;
-    geometry.setIndex(new THREE.BufferAttribute(count < 65536 ? Uint16Array.from(indices) : indices, 1));
-    if (source.boundingSphere) geometry.boundingSphere = source.boundingSphere.clone();
-    if (source.boundingBox) geometry.boundingBox = source.boundingBox.clone();
-    source.addEventListener('dispose', () => geometry.dispose());
-    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-    const twin = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material);
-    if (mesh.isSkinnedMesh) {
-      twin.bindMode = mesh.bindMode;
-      twin.bind(mesh.skeleton, mesh.bindMatrix);
-      twin.boundingSphere = mesh.boundingSphere;
-    }
-    twin.morphTargetInfluences = mesh.morphTargetInfluences;
-    twin.morphTargetDictionary = mesh.morphTargetDictionary;
-    twin.name = `${mesh.name || 'mesh'} shadow`;
-    twin.layers.set(SHADOW_LAYER);
-    twin.castShadow = true;
-    twin.receiveShadow = false;
-    twin.frustumCulled = mesh.frustumCulled;
-    twin.customDepthMaterial = mesh.customDepthMaterial ?? depth;
-    twin.customDistanceMaterial = mesh.customDistanceMaterial;
-    twin.userData.isShadowTwin = true;
+    if (!mesh.parent || !mesh.geometry.attributes.position) return;
+    const twin = makeTwin(mesh, indices, depth);
     // A child with no transform of its own: its world matrix is the body's, as the skinning needs.
     mesh.add(twin);
     twin.visible = !off;
