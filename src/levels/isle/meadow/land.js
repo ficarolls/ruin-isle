@@ -104,8 +104,10 @@ export const SWEEP = { x: -12.6, z: -23 };
 // Where he steps after the sweep, out of the breach and its way: by the court's wall, south of it.
 export const ASIDE = { x: -9, z: -28.6, fx: -.6, fz: .8 };
 function court(x, z, drawn = false) {
+  // The way in from the front gate to the court's gateway stops .4 m short of its drawn walls (it ran to their face:
+  // there the hero stood 10 cm from the stone and the eye had no room but inside it).
   const inside = Math.min(
-    box(x, z, -4.6, 4.6, -10.6, 1.4), box(x, z, -3.2, 3.2, -13, -9), circle(x, z, COURT.x, COURT.z, COURT.r),
+    box(x, z, -4.2, 4.2, -10.6, 1.4), box(x, z, -3.2, 3.2, -13, -9), circle(x, z, COURT.x, COURT.z, COURT.r),
     box(x, z, -2.5, 2.5, -41, -34), circle(x, z, 0, -44, 7), box(x, z, -3.5, 3.5, -52, -44)
   );
   if (inside < 0) return FLOOR;
