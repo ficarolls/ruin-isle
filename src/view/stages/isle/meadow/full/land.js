@@ -68,21 +68,23 @@ export async function makeWorldTexture(breathe) {
     if (j % 8 === 0) await breathe();
     for (let i = 0; i < w; i++) {
       const x = AREA.x0 + (i + .5) * STEP, z = AREA.z0 + (j + .5) * STEP, k = (j * w + i) * 4;
-      const a = j * row + i, on = cragTop(x, z);
+      // Height and permission apart: the crag's height wherever it has one (so a texel at a top's edge keeps the top's
+      // height), its grass only where cragTop lets it grow; between them the shader never reads a blade off the rock.
+      const a = j * row + i, base = nearCrag(x, z) ? crag(x, z, false) ?? rockTop(x, z) : null, on = cragTop(x, z);
       // On the crag the grass grows on its tops and ramps at their own height, flat.
       // Under the crag's own rock the land's mesh lies at the sea floor; the sea there reads it as deep water, so its foam
       // is only the thin lace the swell makes, not a white shelf round the rock's foot.
       const flat = (heights[a] + heights[a + 1] + heights[a + row] + heights[a + row + 1]) / 4;
-      const y = on ?? (nearCrag(x, z) ? Math.min(flat, -1.6) : flat);
+      const y = base ?? (nearCrag(x, z) ? Math.min(flat, -1.6) : flat);
       // The slope of the cell, from its corners: steep rock carries no grass.
       const sx = (heights[a + 1] + heights[a + row + 1] - heights[a] - heights[a + row]) / (2 * STEP);
       const sz = (heights[a + row] + heights[a + row + 1] - heights[a] - heights[a + 1]) / (2 * STEP);
-      const slope = on !== null ? 0 : Math.hypot(sx, sz);
+      const slope = base !== null ? 0 : Math.hypot(sx, sz);
       const old = land(x, z), path = pathDistance(x, z);
       // Near the old meadow its own shore line; on the new land a line from the height, so sand lies low by the sea.
       const shore = old < 3 ? old : Math.min(3, 1.2 - y);
       const court = Math.hypot(x - COURT.x, z - COURT.z);
-      let grass = old < 3 ? smoothstep(.4, -1.6, old) : smoothstep(1.4, 2.4, y) * smoothstep(1.3, .55, slope) * (on !== null ? .9 : smoothstep(40, 30, y));
+      let grass = old < 3 ? smoothstep(.4, -1.6, old) : smoothstep(1.4, 2.4, y) * smoothstep(1.3, .55, slope) * (on !== null ? .9 : base !== null ? 0 : smoothstep(40, 30, y));
       // The rock may say where its shelves carry grass (crag.js `shelves`); else height and slope decide.
       if (shelves && nearCrag(x, z)) grass *= shelves(x, z);
       grass *= smoothstep(.85, 1.9, path + (noise(x * .9, z * .9) - .5) * .9) * .9 + .1 * smoothstep(.5, 1.1, path);
