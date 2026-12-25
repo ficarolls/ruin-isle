@@ -790,6 +790,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       stage.event(e, run, calmly);
       const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - run.hero.x, e.z - run.hero.z) / 16);
       switch (e.type) {
+        // The isle's first look at its mountain: the eye turns to the bowl's smoke and widens for a moment (calm
+        // players too: it is slow and the keys keep their way).
+        case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
         case 'hit':
           if (e.bite) hero.bite?.(e.bite);
           if (e.move) kick(run, e, .5);

@@ -668,3 +668,22 @@ test('the crag\'s blades stand on its rock: read between the picture\'s texels, 
   assert.ok(blades > 500, `${blades} blades sampled`);
   assert.deepEqual(failures.slice(0, 5), [], `${failures.length} blades hang`);
 });
+
+test('the first look comes once, where the way meets the open meadow, never with a foe near, and names the mountain', () => {
+  const walk = (foe) => {
+    const run = createRun({ level: 'isle', seed: 3 });
+    run.tale.phase = 'isle';
+    run.stepName = 'grass';
+    run.enemies = [];
+    const y = isle.floor(5, 62, 200, null).y;
+    Object.assign(run.hero, { x: 5, z: 62, px: 5, pz: 62, y, py: y, vy: 0, air: 0, fx: 0, fz: -1 });
+    if (foe) { const e = { type: 'blob', hp: 1, x: 5, z: 50, y, state: 'idle', stateTick: 0, id: 99 }; run.enemies.push(e); }
+    const seen = [];
+    for (let t = 0; t < 60 * 4; t++) seen.push(...step(run, { x: 0, z: -1, camera: 0 }));
+    return seen;
+  };
+  const looks = walk(false).filter(e => e.type === 'firstLook');
+  assert.equal(looks.length, 1, 'once');
+  assert.ok(walk(false).some(e => e.type === 'say' && e.line === 'firstLook'));
+  assert.equal(walk(true).filter(e => e.type === 'firstLook').length, 0, 'not with a foe near');
+});

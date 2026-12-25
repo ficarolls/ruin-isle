@@ -8,7 +8,7 @@ import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
 import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SPOTS, SWEEP, land } from './land.js';
-import { rampAt } from './crag.js';
+import { STACKS, rampAt } from './crag.js';
 import { SHORE } from './shore.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
@@ -329,6 +329,19 @@ function update(run, events) {
     offer(run, events, secret.name, giftsFor(run, secret.name));
     return;
   }
+  // The first look: where the way comes out on the open meadow the mountain stands whole for once, its smoke over the
+  // bowl; the eye turns to it for a moment and Flick names it. Once a game; the player keeps his keys.
+  // Never while a foe is near him: the eye looks away from his back for those seconds.
+  if (run.stepName === 'grass' && !run.story.looked && !hero.air && Math.abs(hero.x - LOOK.x) < LOOK.half && hero.z < LOOK.z && hero.z > LOOK.z - LOOK.deep
+    && !run.enemies.some(e => body(e) && distance(e, hero) < LOOK.calm)) {
+    run.story.looked = true;
+    // The foes hold their attacks for the look and a breath after it (2.5 s and its ease in and out).
+    run.calmUntil = run.tick + LOOK.hold;
+    // The eye aims at the mountain's middle, a little under the bowl: the bowl and its smoke in the upper third, the
+    // arch and the way up below them, the mountain's foot near the lower edge.
+    const mid = { x: (BOWL.x + CRAG_MIDDLE.x) / 2, z: (BOWL.z + CRAG_MIDDLE.z) / 2 };
+    events.push({ type: 'firstLook', x: mid.x, y: BOWL.y - LOOK.under, z: mid.z }, { type: 'say', line: 'firstLook', always: true });
+  }
   if (run.stepName === 'grass' && hero.z < PLACES.puzzleLine) changeStep(run, 'puzzle', events);
   if (run.gates.front === 'opening' && run.gateTick.front >= stage.gate) gate(run, 'front', 'open', events);
   if (run.stepName === 'puzzle') {
@@ -414,6 +427,10 @@ function update(run, events) {
 // Flick's words at the bowl (story.md, scene 3) take their time; then the film of the first fire, 16 s, which the
 // rules time (the picture follows): his leap, a breath of silence, the flame, the column, the sun freeing itself from
 // the sea, the ring of colour, the first span of the bridge, back behind Tavi. Holding power skips it.
+// Where the first look comes: the way's stretch out of the trees onto the open meadow (x -4 to 14, z 38 to 55).
+const LOOK = { x: 5, z: 55, half: 9, deep: 17, calm: 16, hold: 4 * 60, under: 13 };
+// The mountain's middle: the mean of its stacks (the bowl stands on its north rim).
+const CRAG_MIDDLE = { x: STACKS.reduce((t, s) => t + s.x, 0) / STACKS.length, z: STACKS.reduce((t, s) => t + s.z, 0) / STACKS.length };
 const BOWL_WORDS = 7 * 60;
 export const FILM = {
   long: 16 * 60, leap: 0, flame: 2 * 60, column: Math.round(2.8 * 60), sun: Math.round(3.5 * 60),

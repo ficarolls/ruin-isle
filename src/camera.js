@@ -16,6 +16,9 @@ export function createCamera() {
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
+  // A glance: the eye turns and widens to show a place for a moment (the isle's first look at its mountain), through
+  // the shot, so the walk keeps its own yaw: the player's keys mean what they meant. It eases in, holds, eases out.
+  let glance = null;
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let rest = 0, untouched = 0, keepSpeed = 0, keeping = false;
   let portrait = false, place, ground, foot = 0, tall = 1;
@@ -52,9 +55,18 @@ export function createCamera() {
       blend.king = blend.guardian = 0;
       shot.on = 0;
       shot.free = false;
+      glance = null;
     },
+    /**
+     * Shows `to` for `long` seconds with a lens of `lens`, from an eye that keeps `back` metres behind the hero (away
+     * from it) and `up` over his chest, so he stays in the picture while he walks; any input of the player ends it.
+     */
+    glance(to, { lens = 58, long = 2.5, back = 6.5, up = 2.6 } = {}) { glance = { t: 0, long, to: to.clone(), lens, back, up }; },
+    endGlance() { if (glance) glance.t = Math.max(glance.t, glance.long); },
+    get glancing() { return !!glance; },
     turn(dx, dy) {
       if (!dx && !dy) return;
+      if (glance) glance.t = Math.max(glance.t, glance.long);     // turning the eye himself ends a glance
       yaw = wrap(yaw - dx);
       pitch = clamp(pitch + dy, -6 * RAD, 62 * RAD);
       hand = 2;
@@ -195,6 +207,16 @@ export function createCamera() {
         }
       }
       if (place.look) lens = place.look(run, camera.position, look, portrait, lens, camera.aspect);
+      if (glance && !shot.free) {
+        glance.t += dt;
+        const IN = .7, OUT = .8, t = glance.t;
+        shot.on = t < IN ? t / IN : t < glance.long ? 1 : 1 - (t - glance.long) / OUT;
+        offset.set(pivot.x - glance.to.x, 0, pivot.z - glance.to.z).normalize();
+        shot.at.copy(pivot).addScaledVector(offset, glance.back);
+        shot.at.y += glance.up;
+        shot.to.copy(glance.to); shot.lens = glance.lens;
+        if (shot.on <= 0) { shot.on = 0; glance = null; }
+      }
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);

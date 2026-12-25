@@ -54,6 +54,7 @@ const duration = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(sec
 
 const input = createInput({ surface: ui.world, stick: ui.stick, strikeButton: ui.strike, dashButton: ui.dash, jumpButton: ui.jump, skipButton: ui.skip });
 const sound = createSound(), rig = createCamera();
+let glanceWay = null;                             // the keys held when a glance began
 const ear = { x: 0, z: 0, rx: 1, rz: 0 }, air = { moving: 0, ground: false, surface: 'grass', time: 0 };
 const soundWhere = {}, hover = { type: 'hover' }, confirm = { type: 'confirm' };
 let soundScene = null, soundLevel;
@@ -982,6 +983,12 @@ export function advance(ms, draw = true) {
       pile -= DT;
       const held = scene?.bars;
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash), keep = input.holds();
+      // A glance of the eye (the first look) lasts until the player does anything new: a key, a stick, a press.
+      if (rig.glancing) {
+        const way = `${m.x},${m.z}`;
+        glanceWay ??= way;
+        if (way !== glanceWay || press.strike || press.dash || press.jump || press.power) rig.endGlance();
+      } else glanceWay = null;
       const order = walking ? { ...scene.order, led: true } : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
         strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
         ...(keep.jumpHeld && !held ? { jumpHeld: true } : {}), ...(keep.powerHeld && !held ? { powerHeld: true } : {}) };
