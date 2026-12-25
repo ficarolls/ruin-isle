@@ -18,7 +18,10 @@ Runs inside Blender 5.1, without a window. Three steps, each its own run:
 - `dump` writes OUT_DIR/*.bin and meta.json for guardian_body.mjs: the body at rest, split where its facets are sharp,
   4 weights a vertex (the shoulders smoothed over a hand's width; a new joint `mantle_back_spring` takes a share of the
   chest on the back cape), `cav`, `piece` (the old plate each point lies in, from PLATES: the rules' parts, hits and
-  the end find their places by it), and the three great breaks built on the body itself (`code`, `chunk`, `glow`).
+  the end find their places by it), and the three great breaks built on the body itself (`code`, `chunk`, `glow`):
+  the body is first cut along their planes (plane_cuts), so a break's edge on the skin is a straight line and what lies
+  under it is flat fresh stone (the cape's and the shins' skin laid flat onto their planes, the forearm's caps filled
+  in the elbow's and the wrist's cuts).
 - `death` writes OUT_DIR/death-L.glb or death-R.glb (the rig with the one clip DeathL or DeathR), death-L.json (marks,
   the head's resting place) and death-L.blend: he topples to that side as one body and settles flat on his back.
 
@@ -42,6 +45,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
+from mathutils.geometry import tessellate_polygon
 from mathutils.kdtree import KDTree
 
 ARGS = sys.argv[sys.argv.index('--') + 1:]
@@ -342,6 +346,132 @@ def build_body(SCULPT, PLATES, OUT, TRIS=26000):
 
 
 # ---------------------------------------------------------------------------------------------------------------- dump
+# The shin plates and the forearm part from the body along PLANES, cut into the body itself (bmesh bisect) before it is
+# written: the skin's edge at a break is a straight line, and what lies under it is one flat face of fresh stone with a
+# few straight chiselled edges, made of the cut's own vertices (skinned as the skin round it: no slit opens). Units are
+# the rig's (0.9 m).
+SHIN_DEPTH = .27 / .9          # how deep the shin plates are, at the front of the shin
+SHIN_CHISEL = math.radians(7)  # the ridge between the two plates' faces turns a little off the level
+ARM_CHISEL = math.radians(9)   # the stump's face leans a little off square to the forearm
+CAPE_DEPTH = .42 / .9          # the cape comes off deeper: his outline is clearly slimmer after
+CAPE_BAND = (5.0, 7.0)         # the cape's lower face from the waist's cut to the ridge across his back; the upper above
+CAPE_SIDE = 2.4                # and between two upright cuts at his sides (the arms and pauldrons stay)
+CAPE_CHISEL = math.radians(4)
+
+
+def plane_cuts(me, rig):
+    """Cuts the body mesh along the breaks' planes (in place) and returns the planes for break_faces()."""
+    head = lambda nm: Vector(rig.data.bones['mixamorig:' + nm].head_local[:])
+    bm = bmesh.new(); bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+
+    def cut(near, co, no):
+        faces = [f for f in bm.faces if near(f.calc_center_median())]
+        geom = list(set(faces) | {e for f in faces for e in f.edges} | {v for f in faces for v in f.verts})
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no, dist=1e-6)
+    planes = {}
+    # the cape: behind two planes across his back (Blender: +y is his back), hinged on a ridge at CAPE_BAND[1]
+    lo, mid = CAPE_BAND
+    torso = lambda c: abs(c.x) < CAPE_SIDE + .4 and c.z > lo - .4 and c.y > 0
+    back = lambda z: max(v.co.y for v in bm.verts if abs(v.co.z - z) < .2 and abs(v.co.x) < .8)
+    ridge = Vector((0, back(mid) - CAPE_DEPTH, mid))
+    along = Vector((math.cos(CAPE_CHISEL), 0, math.sin(CAPE_CHISEL)))
+    ps = []
+    for z in (8.5, lo):
+        n = along.cross(Vector((0, back(z) - CAPE_DEPTH, z)) - ridge).normalized()
+        ps.append((ridge.copy(), n if n.y > 0 else -n))
+    planes[1] = dict(kind='cape', lo=lo, mid=mid, planes=ps)
+    cut(torso, Vector((0, 0, lo)), Vector((0, 0, 1)))
+    for x in (CAPE_SIDE, -CAPE_SIDE):
+        cut(torso, Vector((x, 0, 0)), Vector((1, 0, 0)))
+    for ch, (co_, n) in enumerate(ps):
+        cut(lambda c, ch=ch: torso(c) and abs(c.x) < CAPE_SIDE + .02 and (c.z > mid - .02 if ch == 0 else c.z < mid + .02), co_, n)
+    for k, side, sgn in ((4, 'Left', 1), (5, 'Right', -1)):
+        kn, an = head(side + 'Leg'), head(side + 'Foot')
+        hi, lo = kn.z - .2, an.z + .3
+        mid = (hi + lo) / 2
+        leg = lambda c, kn=kn, an=an: abs(c.x - kn.x) < 1.3 and an.z - .4 < c.z < kn.z + .4
+        # the front of the shin (Blender: -y is his front) at the plates' top, middle and foot
+        def front(z, kn=kn):
+            ys = [v.co.y for v in bm.verts if abs(v.co.z - z) < .15 and abs(v.co.x - kn.x) < .45]
+            return min(ys)
+        ridge = Vector((kn.x, front(mid) + SHIN_DEPTH, mid))
+        along = Vector((math.cos(SHIN_CHISEL * sgn), 0, math.sin(SHIN_CHISEL * sgn)))
+        ps = []
+        for ch, z in ((0, hi), (1, lo)):
+            q = Vector((kn.x, front(z) + SHIN_DEPTH, z)) - ridge
+            n = along.cross(q).normalized()
+            if n.y > 0:
+                n = -n
+            ps.append((ridge.copy(), n))
+        planes[k] = dict(kind='shin', hi=hi, lo=lo, mid=mid, x=kn.x, planes=ps)
+        for z in (hi, mid, lo):
+            cut(leg, Vector((0, 0, z)), Vector((0, 0, 1)))
+        for ch, (co_, n) in enumerate(ps):
+            band = (mid - .02, hi + .02) if ch == 0 else (lo - .02, mid + .02)
+            cut(lambda c, band=band: leg(c) and band[0] < c.z < band[1], co_, n)
+    for k, side, sgn in ((2, 'Left', 1), (3, 'Right', -1)):
+        el, wr = head(side + 'ForeArm'), head(side + 'Hand')
+        d = (wr - el).normalized()
+        across = d.cross(Vector((0, 0, 1))).normalized()
+        elbow_n = (Quaternion(across, ARM_CHISEL * sgn) @ d).normalized()
+        elbow, wrist = el + d * .12, wr - d * .1
+        arm = lambda c, el=el, d=d, sgn=sgn: (c - el).dot(d) > -.4 and (c - el - d * (c - el).dot(d)).length < 1.45 and c.x * sgn > .8
+        cut(arm, elbow, elbow_n)
+        cut(arm, wrist, d)
+        planes[k] = dict(kind='arm', el=el, d=d, elbow=(elbow, elbow_n), wrist=(wrist, d.copy()), sgn=sgn)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.to_mesh(me); me.update(); bm.free()
+    return planes
+
+
+def section(co, adj_edges, plane, keep, band=(-1e9, 1e9)):
+    """The outline where the cut `plane` (point, normal) met the body, among the vertices `keep` (a set of indices)
+    within the heights `band`: one polygon (vertex indices in order), its chains joined end to nearest end."""
+    p0, n = np.array(plane[0][:]), np.array(plane[1][:])
+    on = set(int(i) for i in np.nonzero(np.abs((co - p0) @ n) < 2e-4)[0] if i in keep and band[0] - 1e-4 <= co[i, 2] <= band[1] + 1e-4)
+    nb = {i: [j for j in adj_edges[i] if j in on] for i in on}
+    seen, parts = set(), []
+    for start in sorted(on, key=lambda i: len(nb[i])):
+        if start in seen:
+            continue
+        path, prev, u = [], None, start
+        while u is not None and u not in seen:
+            seen.add(u); path.append(u)
+            nxt = [j for j in nb[u] if j != prev and j not in seen]
+            prev, u = u, (nxt[0] if nxt else None)
+        if len(path) > 1:
+            parts.append(path)
+    if not parts:
+        return []
+    parts.sort(key=len, reverse=True)
+    poly = parts.pop(0)
+    while parts:
+        end = co[poly[-1]]
+        best = min(range(len(parts)), key=lambda i: min(np.linalg.norm(co[parts[i][0]] - end), np.linalg.norm(co[parts[i][-1]] - end)))
+        part = parts.pop(best)
+        if np.linalg.norm(co[part[-1]] - end) < np.linalg.norm(co[part[0]] - end):
+            part = part[::-1]
+        poly += part
+    return poly
+
+
+def fill(co, poly, normal):
+    """Triangles (vertex index triples) over the flat polygon `poly`, each facing `normal`."""
+    if len(poly) < 3:
+        return []
+    n = np.array(normal[:]); u = np.cross(n, [0, 0, 1.] if abs(n[2]) < .9 else [1., 0, 0]); u /= np.linalg.norm(u)
+    w = np.cross(n, u)
+    pts = [Vector((float(co[i] @ u), float(co[i] @ w), 0)) for i in poly]
+    out = []
+    for a, b, c in tessellate_polygon([pts]):
+        t = [poly[a], poly[b], poly[c]]
+        if np.cross(co[t[1]] - co[t[0]], co[t[2]] - co[t[0]]) @ n < 0:
+            t = [t[0], t[2], t[1]]
+        out.append(t)
+    return out
+
+
 def dump(PLATES, OUT):
     os.makedirs(OUT, exist_ok=True)
     rig = bpy.data.objects['guardian_rig']
@@ -354,6 +484,7 @@ def dump(PLATES, OUT):
           'basis', tuple(body.matrix_basis.translation), 'rig scale', tuple(rig.scale))
 
     me = body.data
+    planes = plane_cuts(me, rig)
     nv = len(me.vertices)
     co = np.empty(nv * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
     cav = np.zeros(nv, np.float32)
@@ -461,18 +592,12 @@ def dump(PLATES, OUT):
 
     # --- the three great breaks, built on the body itself (codes per corner: 0 the body; k 1-5 a break's own skin,
     # drawn until it breaks; 8+k what lies under it, drawn after; 16+k only in the falling pieces). k: 1 cape, 2 left
-    # forearm, 3 right forearm, 4 left shin, 5 right shin. Cape and shin come off as a skin of stone THICK deep: under
-    # them the same surface THICK in (the slimmer stone), walled by clean rims; the forearm comes off whole, capped at
-    # the elbow and at the wrist where its two pieces part.
+    # forearm, 3 right forearm, 4 left shin, 5 right shin. Each is the skin past its planes (plane_cuts: the skin's edge
+    # is the cut, a straight line); under it the flat faces of the cut, fresh stone. The forearm comes off whole, capped
+    # at the elbow and at the wrist where its two pieces part.
     me.calc_loop_triangles()
     cn = np.array([c.vector[:] for c in me.corner_normals])
     lv = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', lv)
-    T = .27 / .9         # the skin's depth in the rig's units (0.27 m)
-    vn = np.array([v.normal[:] for v in me.vertices])
-    # the skin goes in along smoothed normals (a few rings), so the stone under it does not fold through itself
-    for _ in range(6):
-        vn = np.array([vn[i] + vn[adj[i]].sum(0) for i in range(nv)])
-        vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-9)
     tri_v = np.array([[lv[l] for l in t.loops] for t in me.loop_triangles])
     tri_l = np.array([list(t.loops) for t in me.loop_triangles])
     nt = len(tri_v)
@@ -490,36 +615,99 @@ def dump(PLATES, OUT):
         for x in fs:
             fnb[x].extend(y for y in fs if y != x)
 
-    def tidy(mask, rounds=3):
-        for _ in range(rounds):
-            cnt = np.array([sum(mask[y] for y in fnb[f]) for f in range(nt)])
-            deg = np.array([len(fnb[f]) for f in range(nt)])
-            mask = np.where(cnt * 2 > deg, True, np.where(cnt * 2 < deg, False, mask))
-        return mask
     region = np.zeros(nt, np.int32); chunk = np.zeros(nt, np.int32)
-    # cape: the mantle over the back (behind the spine, from the shoulders to the waist) and over the shoulders' tops;
-    # one connected skin with a clean edge (Blender: +y is his back)
-    sp = head('Spine2')
-    cape = ((cen[:, 1] > sp[1] + .15) & (cen[:, 2] > 5.0) & (cen[:, 2] < 9.0) & (np.abs(cen[:, 0]) < 2.4)) | \
-           ((cen[:, 2] > 7.5) & (np.abs(cen[:, 0]) > .9) & (np.abs(cen[:, 0]) < 2.7) & (fn[:, 2] > .35) & (cen[:, 1] > -.6))
-    cape = tidy(cape, 5)
-    region[cape] = 1
-    chunk[cape] = np.where(cen[cape, 0] > .95, 1, np.where(cen[cape, 0] < -.95, 2, 0))
-    # forearms: past the elbow, near the forearm's line
-    for k, side, sgn in ((2, 'Left', 1), (3, 'Right', -1)):
-        el, wr = head(side + 'ForeArm'), head(side + 'Hand')
-        d = (wr - el) / np.linalg.norm(wr - el)
+
+    def grown(mask, seed):
+        """The triangles of `mask` joined over edges to the triangle `seed`."""
+        out = np.zeros(nt, bool)
+        if seed < 0 or not mask[seed]:
+            return out
+        out[seed] = True; todo = [seed]
+        while todo:
+            f = todo.pop()
+            for g in fnb[f]:
+                if mask[g] and not out[g]:
+                    out[g] = True; todo.append(g)
+        return out
+    def enclosed(region_m, area, domain, start):
+        """The triangles of `area` outside `region_m` that the triangles `start` cannot reach over `domain` (both outside
+        `region_m`): a hole in what `region_m` covers, where the skin lies deeper than the cut."""
+        free = start & domain & ~region_m
+        todo = list(np.nonzero(free)[0])
+        while todo:
+            f = todo.pop()
+            for g in fnb[f]:
+                if not free[g] and not region_m[g] and domain[g]:
+                    free[g] = True; todo.append(g)
+        return area & ~region_m & ~free
+
+    def dips(region_m, near):
+        """The triangles `near` (the skin just in front of the cut) outside `region_m` that lie, seen along the cut's
+        normal (Blender y), in a slit or hole of what `region_m` covers, closed over 12 cm: the skin's dips deeper than
+        the cut (a groove down the spine, a fold's valley), which the flat face covers too."""
+        cell = .02
+        x0, z0 = cen[region_m, 0].min() - .3, cen[region_m, 2].min() - .3
+        nx, nz = int((cen[region_m, 0].max() + .3 - x0) / cell) + 1, int((cen[region_m, 2].max() + .3 - z0) / cell) + 1
+        grid = np.zeros((nx, nz), bool)
+        b = np.array([(i / 6, j / 6) for i in range(7) for j in range(7 - i)])
+        for f in np.nonzero(region_m)[0]:
+            a, b_, c = co[tri_v[f]]
+            pts = a + np.outer(b[:, 0], b_ - a) + np.outer(b[:, 1], c - a)
+            grid[((pts[:, 0] - x0) / cell).astype(int).clip(0, nx - 1), ((pts[:, 2] - z0) / cell).astype(int).clip(0, nz - 1)] = True
+        r = 6
+        def grow(g, on):
+            out = g.copy()
+            for dx in range(-r, r + 1):
+                for dz in range(-r, r + 1):
+                    if dx * dx + dz * dz <= r * r:
+                        sh = np.roll(np.roll(g, dx, 0), dz, 1)
+                        out = out | sh if on else out & sh
+            return out
+        closed = grow(grow(grid, True), False)
+        ix = ((cen[:, 0] - x0) / cell).astype(int); iz = ((cen[:, 2] - z0) / cell).astype(int)
+        inside = (ix >= 0) & (ix < nx) & (iz >= 0) & (iz < nz)
+        hit = np.zeros(nt, bool)
+        hit[inside] = closed[ix[inside], iz[inside]] & ~grid[ix[inside], iz[inside]]
+        return near & ~region_m & hit
+    # the cape: behind its two planes, above the waist's cut and between the side cuts, joined to the middle of his back;
+    # its three slabs (the view's) by the old split: the middle, and either shoulder
+    pl = planes[1]
+    mask = np.zeros(nt, bool)
+    for ch, (p_, n_) in enumerate(pl['planes']):
+        p_, n_ = np.array(p_[:]), np.array(n_[:])
+        band = (cen[:, 2] > pl['mid']) if ch == 0 else (cen[:, 2] > pl['lo']) & (cen[:, 2] < pl['mid'])
+        mask |= band & (np.abs(cen[:, 0]) < CAPE_SIDE) & ((cen - p_) @ n_ > 0)
+    m = grown(mask, int(np.argmax(np.where(mask & (np.abs(cen[:, 2] - pl['mid']) < .5) & (np.abs(cen[:, 0]) < .8), cen[:, 1], -1e9))))
+    front = np.min([(cen - np.array(p_[:])) @ np.array(n_[:]) for p_, n_ in pl['planes']], axis=0)
+    area = (np.abs(cen[:, 0]) < CAPE_SIDE) & (cen[:, 2] > pl['lo']) & (cen[:, 1] > 0)
+    m |= enclosed(m, area, cen[:, 2] > pl['lo'], cen[:, 1] < 0)
+    m |= dips(m, area & (front > -.5))
+    region[m] = 1
+    chunk[m] = np.where(cen[m, 0] > .95, 1, np.where(cen[m, 0] < -.95, 2, 0))
+    # forearms: past the elbow's cut plane, near the forearm's line; the fist past the wrist's
+    for k in (2, 3):
+        pl = planes[k]; sgn = pl['sgn']
+        el, d = np.array(pl['el'][:]), np.array(pl['d'][:])
+        e0, en = (np.array(v[:]) for v in pl['elbow']); w0, wn = (np.array(v[:]) for v in pl['wrist'])
         along = (cen - el) @ d
         off = np.linalg.norm((cen - el) - np.outer(along, d), axis=1)
-        m = tidy((along > .12) & (off < 1.45) & (cen[:, 0] * sgn > .8) & (region == 0))
+        mask = ((cen - e0) @ en > 0) & (off < 1.45) & (cen[:, 0] * sgn > .8) & (region == 0)
+        seed = int(np.argmin(np.where(mask, np.abs(along - (w0 - el) @ d), 1e9)))
+        m = grown(mask, seed)
         region[m] = k
-        chunk[m] = np.where(((cen[m] - wr) @ d) > -.1, 1, 0)
-    # shins: the front plate between knee and ankle
-    for k, side, sgn in ((4, 'Left', 1), (5, 'Right', -1)):
-        kn, an = head(side + 'Leg'), head(side + 'Foot')
-        m = tidy((cen[:, 2] < kn[2] - .2) & (cen[:, 2] > an[2] + .3) & (fn[:, 1] < -.2) & (np.abs(cen[:, 0] - kn[0]) < 1.1) & (region == 0))
-        region[m] = k
-        chunk[m] = np.where(cen[m, 2] > (kn[2] + an[2]) / 2, 0, 1)
+        chunk[m] = ((cen[m] - w0) @ wn > 0).astype(np.int32)
+    # shins: in front of the two plates' cut planes, between the knee's and the foot's level cuts
+    for k in (4, 5):
+        pl = planes[k]
+        for ch, (p_, n_) in enumerate(pl['planes']):
+            zl, zh = (pl['mid'], pl['hi']) if ch == 0 else (pl['lo'], pl['mid'])
+            p_, n_ = np.array(p_[:]), np.array(n_[:])
+            mask = (cen[:, 2] > zl) & (cen[:, 2] < zh) & (np.abs(cen[:, 0] - pl['x']) < 1.3) & ((cen - p_) @ n_ > 0) & (region == 0)
+            # the plate is the stone joined to the front of the shin (never a piece of the other leg or the skirt)
+            seed = int(np.argmin(np.where(mask, cen[:, 1] + np.abs(cen[:, 0] - pl['x']), 1e9)))
+            m = grown(mask, seed)
+            m |= dips(m, (cen[:, 2] > zl) & (cen[:, 2] < zh) & (np.abs(cen[:, 0] - pl['x']) < 1.3) & ((cen - p_) @ n_ > -.3))
+            region[m] = k; chunk[m] = ch
     for k in range(1, 6):
         print('break', k, 'faces', int((region == k).sum()), 'chunks', np.bincount(chunk[region == k]).tolist())
 
@@ -530,72 +718,70 @@ def dump(PLATES, OUT):
         for p, n_, s_ in zip(ps, ns, srcs):
             P.append(p); N.append(n_); S.append(s_); C.append(code); K.append(ch); G.append(glow)
 
-    def flat(ps):
-        n_ = np.cross(ps[1] - ps[0], ps[2] - ps[0]); l_ = np.linalg.norm(n_)
-        return n_ / l_ if l_ > 1e-12 else np.array([0., 0., 1.])
-    # the cape comes off deeper (0.42 m) so his outline is clearly slimmer after; the shin plate 0.27 m
-    depth = {1: .42 / .9}
-    cur_k = 0
-    inner = lambda v: co[v] - vn[v] * depth.get(cur_k, T)
-    rng = np.random.default_rng(5)
     for f in range(nt):
         tri([co[v] for v in tri_v[f]], [cn[l] for l in tri_l[f]], tri_v[f], region[f], chunk[f], 0.)
+    level = lambda z: (Vector((0, 0, z)), Vector((0, 0, 1)))
+    upright = lambda x: (Vector((x, 0, 0)), Vector((1, 0, 0)))
     for k in range(1, 6):
         fs = np.nonzero(region == k)[0]
         if not len(fs):
             continue
-        shell = k in (1, 4, 5)
-        cur_k = k
+        # the flat faces of the cut: what lies under (8+k, drawn after the break) and, for the forearm that falls as it
+        # is, the pieces' own (16+k; the view makes the cape's and the shins' slabs itself). Each: the plane, its
+        # heights, then (which way it faces: 1 the plane's normal, code, chunk)...
+        pl = planes[k]
+        if pl['kind'] == 'arm':
+            verts = set(int(v) for v in tri_v[fs].ravel())
+            for plane, faces_ in ((pl['elbow'], ((1, 8 + k, 0), (-1, 16 + k, 0))), (pl['wrist'], ((1, 16 + k, 0), (-1, 16 + k, 1)))):
+                poly = section(co, adj, plane, verts)
+                print('break', k, 'cut face', len(poly), 'points')
+                for out, code, ch in faces_:
+                    n_ = np.array(plane[1][:]) * out
+                    for t in fill(co, poly, n_):
+                        q = [co[i] for i in t]; tri(q, [n_] * 3, t, code, ch, 1.)
+            continue
+        # the cape and the shins: the skin they take off, laid flat onto their planes (each point moved along the plane's
+        # normal, kept in the level or upright cuts it lies on), so the face under them covers just what they covered;
+        # between the skin's edge on a level or upright cut and that flat face, a ledge in the cut's own plane
+        (p0, n0), (p1, n1) = ((np.array(p_[:]), np.array(n_[:])) for p_, n_ in pl['planes'])
+        mid = pl['mid']
+        bounds = [(np.array([0, 0, z]), np.array([0, 0, 1.])) for z in ([pl['hi'], mid, pl['lo']] if pl['kind'] == 'shin' else [mid, pl['lo']])]
+        if pl['kind'] == 'cape':
+            bounds += [(np.array([x, 0, 0]), np.array([1., 0, 0])) for x in (CAPE_SIDE, -CAPE_SIDE)]
+        on = lambda i: [(b0, bn) for b0, bn in bounds if abs((co[i] - b0) @ bn) < 2e-4]
+
+        def laid(i, p_, n_):
+            dist = (co[i] - p_) @ n_
+            if abs(dist) < 2e-4:
+                return co[i]
+            d = n_.copy()
+            for _, bn in on(i):
+                d = d - (d @ bn) * bn
+            return co[i] - d * (dist / (d @ n_))
+        mine = set(int(f) for f in fs)
         for f in fs:
-            a, b, c = tri_v[f]
-            if shell:
-                # the slimmer stone under it, facing out, and its back as the inside of the falling piece
-                tri([inner(a), inner(b), inner(c)], [vn[a], vn[b], vn[c]], (a, b, c), 8 + k, 0, 0.)
-                tri([inner(c), inner(b), inner(a)], [-vn[c], -vn[b], -vn[a]], (c, b, a), 16 + k, chunk[f], 0.)
-            for u, v in ((a, b), (b, c), (c, a)):
-                other = [g for g in edge_faces[(min(u, v), max(u, v))] if g != f]
-                g = other[0] if other else -1
-                outside = g < 0 or region[g] != k
-                parts = outside or chunk[g] != chunk[f]
-                if shell:
-                    ui, vi = inner(u), inner(v)
-                    if outside:
-                        q = [co[u], co[v], vi]; tri(q, [flat(q)] * 3, (u, v, v), 8 + k, 0, 1.)
-                        q = [co[u], vi, ui]; tri(q, [flat(q)] * 3, (u, v, u), 8 + k, 0, 1.)
-                    if parts:
-                        q = [co[u], vi, co[v]]; tri(q, [flat(q)] * 3, (u, v, v), 16 + k, chunk[f], 1.)
-                        q = [co[u], ui, vi]; tri(q, [flat(q)] * 3, (u, u, v), 16 + k, chunk[f], 1.)
-        if not shell:
-            # caps over the open loops: at the elbow (for the stump and the piece) and at the wrist (both pieces)
-            for ch in (0, 1):
-                mine = [f for f in fs if chunk[f] == ch]
-                nxt = {}
-                for f in mine:
-                    a, b, c = tri_v[f]
-                    for u, v in ((a, b), (b, c), (c, a)):
-                        other = [g for g in edge_faces[(min(u, v), max(u, v))] if g != f]
-                        g = other[0] if other else -1
-                        if g < 0 or region[g] != k or chunk[g] != ch:
-                            nxt[u] = (v, g < 0 or region[g] != k)
-                seen = set()
-                for start in list(nxt):
-                    if start in seen:
-                        continue
-                    loop, u = [], start
-                    while u in nxt and u not in seen:
-                        seen.add(u); loop.append(u); u = nxt[u][0]
-                    if len(loop) < 3:
-                        continue
-                    elbow = nxt[loop[0]][1]
-                    mid = co[loop].mean(0)
-                    # a rough cone, a little proud: rough stone, not a glass plane
-                    axis = np.cross(co[loop[1]] - co[loop[0]], mid - co[loop[0]]); axis /= max(np.linalg.norm(axis), 1e-9)
-                    tip = mid - axis * .06 + rng.normal(0, .035, 3)
-                    for j in range(len(loop)):
-                        u, v = loop[j], loop[(j + 1) % len(loop)]
-                        q = [co[v], co[u], tip]; tri(q, [flat(q)] * 3, (v, u, u), 16 + k, ch, 1.)
-                        if elbow:
-                            q2 = [co[u], co[v], mid + axis * .06 + rng.normal(0, .035, 3)]; tri(q2, [flat(q2)] * 3, (u, v, u), 8 + k, 0, 1.)
+            p_, n_ = (p0, n0) if cen[f, 2] > mid else (p1, n1)
+            q, src = [laid(i, p_, n_) for i in tri_v[f]], list(tri_v[f])
+            # (skin that faced away, an overhang's underside, lands turned over: turned back, it covers its share)
+            if np.cross(q[1] - q[0], q[2] - q[0]) @ n_ < 0:
+                q, src = [q[0], q[2], q[1]], [src[0], src[2], src[1]]
+            tri(q, [n_] * 3, src, 8 + k, 0, 1.)
+            for u, v in ((tri_v[f][0], tri_v[f][1]), (tri_v[f][1], tri_v[f][2]), (tri_v[f][2], tri_v[f][0])):
+                if any(g in mine for g in edge_faces[(min(u, v), max(u, v))] if g != f):
+                    continue
+                shared = [b for b in on(u) if any(b[0] is c[0] for c in on(v))]
+                if not shared:
+                    continue
+                bn = shared[0][1]
+                u2, v2 = laid(u, p_, n_), laid(v, p_, n_)
+                if np.linalg.norm(u2 - co[u]) + np.linalg.norm(v2 - co[v]) < 1e-4:
+                    continue
+                # the ledge faces the stone that went (where the skin's triangle was)
+                out = bn if (cen[f] - (co[u] + co[v]) / 2) @ bn > 0 else -bn
+                for q, src in (([co[u], co[v], v2], (u, v, v)), ([co[u], v2, u2], (u, v, u))):
+                    if np.cross(q[1] - q[0], q[2] - q[0]) @ out < 0:
+                        q, src = [q[0], q[2], q[1]], (src[0], src[2], src[1])
+                    tri(q, [out] * 3, src, 8 + k, 0, 1.)
     P = np.array(P); N = np.array(N); S = np.array(S); C = np.array(C); K = np.array(K); G = np.array(G, np.float32)
     N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
     key = {}; src_corner = []; idx = np.empty(len(P), np.int64)
@@ -610,7 +796,9 @@ def dump(PLATES, OUT):
     print('vertices', nv, '-> with the breaks', len(sc), 'tris', len(tris), 'drawn at first', int((C[::3] < 8).sum()))
     # raw little-endian arrays and their shapes, for guardian_body.mjs
     arrays = dict(position=P[sc].astype(np.float32), normal=N[sc].astype(np.float32), tris=tris,
-                  joints=order[src].astype(np.int32), weights=w4[src].astype(np.float32), cav=cav[src],
+                  joints=order[src].astype(np.int32), weights=w4[src].astype(np.float32),
+                  # a cut's faces are fresh stone: none of the sculpt's creases and cracks of the skin they were laid from
+                  cav=np.where(C[sc] >= 8, 0., cav[src]).astype(np.float32),
                   piece=piece[src].astype(np.int32), code=C[sc].astype(np.int32), chunk=K[sc].astype(np.int32), glow=G[sc])
     meta = {}
     for k, a in arrays.items():
