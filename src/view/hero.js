@@ -577,7 +577,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
   model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
   // How much of each point is head, neck or hand: there the skin keeps its own light (light.js SKIN_LIGHT).
   const skinBone = /Head|Neck|Hand|Thumb|Index|Middle|Ring|Pinky/;
-  for (const o of meshes) {
+  // Only the Keeper's material reads it (SKIN_ATTRIBUTE): Tavi's is skin all through, so his bodies carry none.
+  if (keeper) for (const o of meshes) {
     const bones = o.skeleton.bones.map(b => skinBone.test(b.name) && !/HeadTop/.test(b.name)), si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
     const share = new Float32Array(si.count);
     for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (bones[si.getComponent(i, k)]) share[i] += sw.getComponent(i, k);
@@ -591,7 +592,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
     o.frustumCulled = false;
   }
   // The face that acts (public/faces.glb): hung on the head bone before the body's parts are joined.
-  const face = makeFace(faces.source, model, meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a)), keeper ? 'keeper' : 'tavi', keeper ? cool : null);
+  const face = makeFace(faces.source, model, meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a)), keeper ? 'keeper' : 'tavi', { cool: keeper ? cool : null, fade });
   // The cloth has an inside; its shadow stays the one of the far side, or the hero would shade himself in stripes.
   material.shadowSide = THREE.BackSide;
   for (const m of originals) m.dispose();

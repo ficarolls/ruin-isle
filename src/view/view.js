@@ -197,6 +197,13 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
   }
 
+  /** The faces, actors and cloth checks a place left (globalThis registries): none may keep a disposed object. */
+  function forget() {
+    for (const key of Object.keys(faces.live)) delete faces.live[key];
+    for (const key of Object.keys(globalThis.__actors ?? {})) delete globalThis.__actors[key];
+    for (const key of Object.keys(globalThis.__clothChecks ?? {})) delete globalThis.__clothChecks[key];
+  }
+
   function drop(name) {
     if (!stage || stage.name !== name) return;
     foes.dispose?.();
@@ -209,6 +216,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shared.uShard.value.set(0, 0, 0, 0);
     shared.uRose.value.set(0, 0, 0, 0);
     shared.uStorm.value = 0;
+    forget();
+    faces.source = null;
     defaultWorld.dispose();
     dispose([...roots, effects.group], uploaded);
     effects.group.traverse(o => { if (o.customDepthMaterial) delete o.customDepthMaterial; });
@@ -253,9 +262,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       files.kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
       faces.source = files.faces.scene;
       // The faces, actors and cloth checks of the place before are gone with it: none may be looked at or acted on.
-      for (const key of Object.keys(faces.live)) delete faces.live[key];
-      for (const key of Object.keys(globalThis.__actors ?? {})) delete globalThis.__actors[key];
-      for (const key of Object.keys(globalThis.__clothChecks ?? {})) delete globalThis.__clothChecks[key];
+      forget();
       const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, cue: e => { if (show && !selecting) onCue?.(e); } };
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
@@ -267,6 +274,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
       nextStage?.dispose();
+      forget();
+      faces.source = null;
       depth.dispose();
       shared.uWorld.value = defaultWorld;
       shared.uArea.value.set(0, 0, 1, 1);

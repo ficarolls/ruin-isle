@@ -150,24 +150,25 @@ function spring(state, target, w, z, dt) {
 /**
  * Hangs `who`'s face from faces.glb (`scene`, its parsed scene) on the hero's head bone. `model`: the hero's glTF
  * scene as loaded, before the game turns or scales it; `body`: its skinned body. `cool`: the Keeper's body's uCool
- * uniform (his skin pale and cold once his fire is spent), so the skin of his face goes with it. Returns the face's controls.
+ * uniform (his skin pale and cold once his fire is spent), so the skin of his face goes with it; `fade`: the body's
+ * uFade, so the face turns to dust with him. Returns the face's controls.
  */
-export function makeFace(scene, model, body, who, cool = null) {
+export function makeFace(scene, model, body, who, { cool = null, fade = null } = {}) {
   const source = scene?.getObjectByName(`${who}_face`);
   if (!source) return null;
   const look = LOOKS[who];
   const uniforms = {
     uLook: { value: new THREE.Vector2() }, uIris: { value: look.iris }, uPupil: { value: look.pupil },
     uIrisColour: { value: new THREE.Color().fromArray(look.colour) }, uOpen: { value: 0 }, uWet: { value: 0 },
-    uCool: cool ?? { value: 0 }
+    uCool: cool ?? { value: 0 }, uFade: fade ?? { value: 1 }
   };
   const head = 'uniform vec2 uLook; uniform float uIris, uPupil, uOpen, uWet, uCool; uniform vec3 uIrisColour; varying float vPart; varying vec2 vFace; varying vec3 vTint;\n';
   const vertexHead = 'attribute float _part; attribute vec2 _face; attribute vec4 _tint;\n', vertex = 'vPart = _part; vFace = _face; vTint = _tint.rgb;';
   // The Keeper's lids and the skin round his eyes take the same light as his head (hero.js): no hue test, no day or
   // night retoning of their own, so they never stand out as a patch of another tone in his grey face.
   const material = who === 'keeper'
-    ? toon({ key: 'face-keeper', skin: true, skinMask: '1. - step(.5, vPart)', retone: false, head, vertexHead, vertex, uniforms, albedo: FACE + COOL_LIDS })
-    : toon({ key: 'face', skin: true, head, vertexHead, vertex, uniforms, albedo: FACE });
+    ? toon({ key: 'face-keeper', fade: true, skin: true, skinMask: '1. - step(.5, vPart)', retone: false, head, vertexHead, vertex, uniforms, albedo: FACE + COOL_LIDS })
+    : toon({ key: 'face', fade: true, skin: true, head, vertexHead, vertex, uniforms, albedo: FACE });
   const geometry = source.geometry.clone();
   // glTF's UV runs down from the top: the face's own coordinates run up.
   const uv = geometry.attributes.uv, flat = new Float32Array(uv.count * 2);
@@ -201,6 +202,7 @@ export function makeFace(scene, model, body, who, cool = null) {
   mesh.morphTargetDictionary = { ...source.morphTargetDictionary };
   mesh.morphTargetInfluences = new Array(Object.keys(mesh.morphTargetDictionary).length).fill(0);
   mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
   headBone.add(mesh);
   // Tavi's brows sit under his fringe: they are drawn on their own over it, from the front only.
   let brows = null;
@@ -214,14 +216,23 @@ export function makeFace(scene, model, body, who, cool = null) {
       geometry.setIndex(face);
       const browGeometry = geometry.clone();
       browGeometry.setIndex(brow);
-      const browMaterial = toon({ key: 'face-brows', skin: true, transparent: true, head, vertexHead, vertex, uniforms, albedo: OVER_HAIR });
-      browMaterial.depthTest = false;
+      const browMaterial = toon({ key: 'face-brows', fade: true, skin: true, transparent: true, head, vertexHead, vertex, uniforms, albedo: OVER_HAIR });
+      // Over his fringe, not over the world: tested against the depth as if 7 cm nearer the eye (the fringe lies within
+      // that of the brow), so a wall or a body in front of him still hides them.
       browMaterial.depthWrite = false;
+      const compile = browMaterial.onBeforeCompile;
+      browMaterial.onBeforeCompile = (shader, renderer) => {
+        compile(shader, renderer);
+        shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+mvPosition.z += .07;
+gl_Position = projectionMatrix * mvPosition;`);
+      };
       brows = new THREE.Mesh(browGeometry, browMaterial);
       brows.name = `${who} brows`;
       brows.morphTargetDictionary = mesh.morphTargetDictionary;
       brows.morphTargetInfluences = mesh.morphTargetInfluences;
       brows.frustumCulled = false;
+      brows.receiveShadow = true;
       brows.renderOrder = 5;
       headBone.add(brows);
     }

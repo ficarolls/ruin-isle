@@ -2,6 +2,21 @@
 // would put a second three.js in the page.
 let THREE = null;
 const faces = globalThis.__faces ??= { source: null, live: {} };
+
+// A face's middle and the point behind it it looks out from (world). The King's face is painted, with no mesh: his
+// head bone is all there is, so his face is a hand in front of it, the way his body faces.
+function facePlace(face) {
+  face.mesh.updateWorldMatrix(true, false);
+  if (face.mesh.isMesh) {
+    const centre = new THREE.Box3().setFromObject(face.mesh).getCenter(new THREE.Vector3());
+    return { centre, pivot: new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld) };
+  }
+  const pivot = new THREE.Vector3().setFromMatrixPosition(face.mesh.matrixWorld);
+  let body = face.mesh;
+  while (body.parent && !body.parent.isScene) body = body.parent;
+  const ahead = new THREE.Vector3(0, 0, 1).transformDirection(body.matrixWorld).setY(0).normalize();
+  return { centre: pivot.clone().addScaledVector(ahead, .12), pivot };
+}
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
@@ -157,7 +172,8 @@ export function createLab(game) {
       const face = faces.live[who];
       if (!face) throw new Error(`No face of ${who} here. Faces: ${Object.keys(faces.live).join(', ') || 'none'}.`);
       if (typeof weights === 'string') face.feel(weights, gaze?.[0] ?? 1, { snapNow: true });
-      else face.set(weights, gaze);
+      else if (face.set) face.set(weights, gaze);
+      else throw new Error(`${who}'s face has no morphs to set: drive it by __faces.live.${who}.want (burn, crack, crackSeconds, bow).`);
       game.advance(0);
       return Object.fromEntries(Object.entries(weights));
     },
@@ -191,9 +207,9 @@ export function createLab(game) {
     faceAt(who) {
       const face = faces.live[who];
       if (!face) return null;
-      const box = new THREE.Box3().setFromObject(face.mesh), centre = box.getCenter(new THREE.Vector3());
-      const forward = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld)).setY(0).normalize();
-      const look = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld)).normalize();
+      const { centre, pivot } = facePlace(face);
+      const forward = centre.clone().sub(pivot).setY(0).normalize();
+      const look = centre.clone().sub(pivot).normalize();
       return { at: centre.toArray(), forward: forward.toArray(), look: look.toArray(), speaking: face.speaking };
     },
     // The eye close to a face: yaw in degrees round it from straight ahead, dist in metres, lens in degrees.
@@ -202,8 +218,8 @@ export function createLab(game) {
       if (!who) { hold.on = false; game.advance(0); return null; }
       const face = faces.live[who];
       if (!face) throw new Error(`No face of ${who} here.`);
-      const head = face.mesh.parent, box = new THREE.Box3().setFromObject(face.mesh), centre = box.getCenter(new THREE.Vector3());
-      const forward = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(head.matrixWorld)).setY(0).normalize();
+      const { centre, pivot } = facePlace(face);
+      const forward = centre.clone().sub(pivot).setY(0).normalize();
       forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw * Math.PI / 180);
       hold.on = true; hold.lens = lens;
       hold.to.copy(centre).y -= drop;
