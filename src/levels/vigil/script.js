@@ -2,7 +2,7 @@ import { addEnemy, damage, distance, position, release } from '../../enemies.js'
 import { take, POWERS, greatMoment } from '../../arsenal.js';
 import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
-import { BRAZIERS, BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
+import { BRAZIERS, BRIDGE, COURT, POSTS, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
 import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
 import { FILM_PLACE, TAKINGS, filmLong, stage } from './takings.js';
 import * as colossus from '../../colossus.js';
@@ -338,11 +338,11 @@ function breakSword(run, at, events, film = false) {
 }
 
 /**
- * Where a film may put the Keeper: clear of the bowls, with whole stone under his feet (the bridge may be gone just past
+ * Where a film may put the Keeper: clear of the bowls and the door's posts, with whole stone under his feet (the bridge may be gone just past
  * the stub), inside the King's arena (never on the stair behind the fire that closes it).
  */
 const staging = run => ({ walk: ground.walk, height: ground.height,
-  clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2)
+  clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2) && POSTS.every(p => Math.hypot(x - p.x, z - p.z) > p.r + 1)
     && [[0, 0], [.7, 0], [-.7, 0], [0, .7], [0, -.7]].every(([dx, dz]) => !ground.hole(x + dx, z + dz, run))
     && (run.story.arena === 'court' ? z <= COURT.south - 1.2 : run.story.arena === 'square' ? Math.hypot(x - SQUARE.x, z - SQUARE.z) <= SQUARE.r - 1.5 : true) });
 

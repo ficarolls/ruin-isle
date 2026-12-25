@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from './geometry.js';
 
-const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
+const smooth = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const RAD = Math.PI / 180;
 // The numbers below are for the apprentice, 1.65 m tall; a taller hero scales the height the eye looks at.
@@ -20,6 +20,38 @@ export function createCamera() {
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
+  let settling = 0;
+  const last = { on: false, x: 0, z: 0 };
+  /**
+   * The eye's place for a hero put somewhere else at once: the yaw it had, if from there the eye has room at its usual
+   * distance (no wall to climb over him) and the foe stands neither before him nor more than 40 degrees outside the
+   * frame; else the nearest such yaw (else the one with the most room). Every eased value then stands at its goal.
+   */
+  function settle(run, x, y, z, boss) {
+    pivot.set(x, y + EYE * tall, z);
+    foot = y;
+    hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = false;
+    // How far behind him the eye stands: the place's own duel eye (place.reach), else the rig's usual distance.
+    const duel = place.reach?.(run, portrait);
+    const back = duel ?? ((portrait ? place.portrait.length : place.length) + (boss ? 1.5 : 0)) * Math.cos(base() - (boss ? 9 * RAD : 0));
+    const half = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect);
+    let best = yaw, most = -Infinity;
+    for (let i = 0; i <= 24; i++) for (const s of i ? [1, -1] : [1]) {
+      const c = wrap(yaw + s * i * 7.5 * RAD), dx = -Math.sin(c), dz = -Math.cos(c);
+      const room = place.room(x, z, dx, dz, back + .5, run), ex = x + dx * back, ez = z + dz * back;
+      let ok = room >= back + .45;
+      if (boss) {
+        const sx = x - ex, sz = z - ez, k = clamp(((boss.x - ex) * sx + (boss.z - ez) * sz) / (sx * sx + sz * sz), 0, 1);
+        if (Math.abs(wrap(Math.atan2(boss.x - ex, boss.z - ez) - c)) > half + 40 * RAD) ok = false;
+        // (His body is wider than the rules' circle: a metre and a half clear of the line.)
+        if (Math.hypot(boss.x - ex - sx * k, boss.z - ez - sz * k) < Math.max(1, boss.radius ?? 0) + .5) ok = false;
+      }
+      if (ok) { yaw = c; settling = 6; return; }
+      if (room > most) { most = room; best = c; }
+    }
+    yaw = best;
+    settling = 6;
+  }
   return {
     camera, shot, hold,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
@@ -49,6 +81,7 @@ export function createCamera() {
       blend.guardianPull = blend.downTick = undefined;
       shot.on = 0;
       shot.free = false;
+      last.on = false;
     },
     turn(dx, dy) {
       if (!dx && !dy) return;
@@ -64,6 +97,13 @@ export function createCamera() {
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
       const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false } = place.frame(run, calm);
+      // Put somewhere else at once (a film's place given back; no step, roll or dash goes 1.2 m in one tick): the eye
+      // takes its place there at once (settle).
+      if (last.on && Math.hypot(x - last.x, z - last.z) > 1.2) settle(run, x, y, z, boss);
+      Object.assign(last, { on: true, x, z });
+      // Settling, every eased value stands at its goal: the eye is still within 6 pictures.
+      const ease = settling > 0 ? (value, goal) => goal : smooth;
+      if (settling > 0) settling--;
       clock += dt;
       hand = Math.max(0, hand - dt);
       // place.still: the eye never turns by itself. What the hand set (yaw and pitch) stays while he fights or stands;
@@ -114,8 +154,6 @@ export function createCamera() {
       // A high place with a view: the eye stands back, a little higher, with a wider lens.
       vista = ease(vista, far ? 1 : 0, 1.1, dt);
       foe = ease(foe, boss ? 1 : 0, 1.4, dt);
-      // Put somewhere else at once (a film's place given back): the eye goes with him, it does not fly across.
-      if (Math.hypot(x - pivot.x, z - pivot.z) > 6) { pivot.x = x; pivot.z = z; }
       pivot.x = ease(pivot.x, x + h.vx * .10, 11, dt);
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
       // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.

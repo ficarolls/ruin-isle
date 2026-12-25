@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
 import { END, RISING } from '../../../colossus.js';
-import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
+import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, POSTS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
 import { LANTERN } from './bridge.js';
 import { HAMMER, TAKINGS, shotAt } from '../../../levels/vigil/takings.js';
 
@@ -189,6 +189,8 @@ export const camera = {
     }
     return frame;
   },
+  // How far behind the Keeper the King's duel eye stands (follow below): the rig's settle measures its room with it.
+  reach: (run, portrait) => fightFoe(run)?.type === 'shadow' ? (portrait ? 9 : 6.3) : null,
   follow(run, yaw, at, to, portrait, lens, hero, blend, aspect, dt) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     if (blend.king > .001) {
@@ -294,11 +296,13 @@ export const camera = {
   // between the eye and the Keeper steps out of the picture (index.js between()).
   room(x, z, dx, dz, far, run) {
     const margin = inCourtFurniture(x, COURT.y, z, .3) ? 0 : .3, court = run?.stepName === 'king' && z <= COURT.south;
+    // A Keeper standing against a door post: that post does not close every way round him (the eye had climbed over him).
+    const own = POSTS.find(p => Math.hypot(x - p.x, z - p.z) < p.r) ?? null;
     // So does the bridge: over its parapets there is only air, the guardians on their pairs stand far out.
     const square = !!run && (Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r - .2 || Math.abs(x) <= BRIDGE.half + .2 && z > BRIDGE.foot - 1);
     for (let s = .3; s < far; s += .3) {
       const px = x + dx * s, pz = z + dz * s;
-      if (inCourtFurniture(px, COURT.y, pz, margin)) return s;
+      if (inCourtFurniture(px, COURT.y, pz, margin, own)) return s;
       if (court ? pz < COURT.north : square ? false : land.walk(px, pz) > 0) return s;
     }
     return far;
@@ -306,13 +310,13 @@ export const camera = {
   clip(pivot, direction, length) {
     // A pivot already beside a bowl (the Keeper stands against it) keeps only the bowl and its flame out, without the
     // margin round them: with the margin the eye would come into his head.
-    const margin = inCourtFurniture(pivot.x, pivot.y, pivot.z, .3) ? 0 : .3;
+    const margin = inCourtFurniture(pivot.x, pivot.y, pivot.z, .3) ? 0 : .3, own = POSTS.find(p => Math.hypot(pivot.x - p.x, pivot.z - p.z) < p.r) ?? null;
     for (let s = .15; s < length + .15; s += .15) {
       const at = Math.min(s, length), px = pivot.x + direction.x * at, pz = pivot.z + direction.z * at, py = pivot.y + direction.y * at;
       // Against the temple the eye stops short of the stone, however close that is: frame() turns it away from there.
       if (inTemple(px, py, pz)) return Math.max(.3, at - .45);
       // Nor inside a brazier on the court or a post of the door.
-      if (inCourtFurniture(px, py, pz, margin)) return Math.min(length, Math.max(1.2, at - .45));
+      if (inCourtFurniture(px, py, pz, margin, own)) return Math.min(length, Math.max(1.2, at - .45));
       // The bridge's parapet and its lanterns stand in the open air the eye may cross: it goes over them, never into them.
       if (inParapet(px, py, pz)) return Math.min(length, Math.max(1.2, at - .45));
       // The stone's height counts only where there is stone (and its parapet): out over the air there is no floor.
@@ -333,11 +337,10 @@ function inParapet(x, y, z) {
 import { closeCatch, fallenHead, finishPose, HEAD_EYE, HEAD_TWO, headRest, setHammerOffset, setCatchRig } from './scene.js';
 
 const OUT_PAST_RAIL = 2.4;   // metres the eye may go out past a court rail in the King's duel
-const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
-function inCourtFurniture(x, y, z, margin) {
+function inCourtFurniture(x, y, z, margin, skip = null) {
   if (y > COURT.y + DOOR.tall || z > COURT.south + 1) return false;
   for (const b of BRAZIERS) if (y < COURT.y + 6 && Math.hypot(x - b.x, z - b.z) < b.r + margin) return true;   // the bowl and its flame
-  for (const p of POSTS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
+  for (const p of POSTS) if (p !== skip && Math.hypot(x - p.x, z - p.z) < p.r) return true;
   return false;
 }
 
