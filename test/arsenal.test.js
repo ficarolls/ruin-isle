@@ -533,3 +533,22 @@ test('the King takes the weapon in hand: the next one he still owns comes into i
     assert.deepEqual(events.filter(e => e.type === 'weapon'), held === lost ? [{ type: 'weapon', weapon: next, taken: lost }] : []);
   }
 });
+
+test('review fixes: a run beats a waiting switch blow, a switch in a launch takes the new weapon, a held press keeps its weapon', () => {
+  // Slash, switch to the hammer while the chain lives, run, tap: the hammer's run blow.
+  const ran = newRun({}, 'sword');
+  strikes(ran, 1, false);
+  step(ran, { weapon: 'hammer' });
+  const run = play(ran, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && !r.hero.move?.opens && r.hero.state === 'move' }), all => of(all, 'windup').length > 0, 300);
+  assert.equal(of(run, 'windup')[0].move, 'ram');
+  // A sword launch, a switch to the hammer in the air, a tap: the hammer from the sky, not the sword's air cut.
+  const sky = newRun({}, 'sword');
+  play(sky, (r, i) => ({ strike: i === 0, hold: i < 30 }), (all, r) => r.hero.air > 0 && r.hero.state === 'move', 120);
+  step(sky, { weapon: 'hammer' });
+  const fall = play(sky, (r, i) => ({ strike: i === 0 }), all => of(all, 'windup').length > 0, 60);
+  assert.equal(of(fall, 'windup')[0]?.move, 'plunge');
+  // A sword press held, the spear taken before it becomes a hold: the press stays the sword's (its launch).
+  const held = newRun({}, 'sword');
+  const ev = play(held, (r, i) => ({ strike: i === 0, hold: i < 40, ...i === 3 ? { weapon: 'spear' } : {} }), all => of(all, 'windup').length > 1, 80);
+  assert.ok(!of(ev, 'windup').some(e => e.move === 'throw'), `blows ${of(ev, 'windup').map(e => e.move)}`);
+});

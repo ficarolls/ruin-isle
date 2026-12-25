@@ -906,7 +906,9 @@ export function advance(ms, draw = true) {
         ui.power.addEventListener('animationend', () => ui.power.classList.remove('refused'), { once: true });
         sound.event({ type: 'dawnDry' }, ear);
       }
-      if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); }
+      // With calm motion a hit-stop is spent at once: the order goes in before it and again after, but a weapon press
+      // only once (twice would switch twice: next, next).
+      if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); delete order.weapon; }
       happen(tick(order));
       teacher.tick(run);
       taught.move += Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz);

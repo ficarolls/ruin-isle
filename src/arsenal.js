@@ -109,7 +109,8 @@ export function record(run, name, index = 0, route = 'A') {
  */
 export function choose(run, { index = 0, air = false, running = false, rolled = false, route = 'A', juggling = false, weapon = null, swap = false } = {}) {
   // Three blows in the air, then the press after them is the hammer from the sky (or waits for the ground without it).
-  if (air && juggling && index < AIR.length) return record(run, AIR[index], index);
+  // (Where the player picks the weapon, only with the sword in hand: a switch in the air gives the new weapon's blow.)
+  if (air && juggling && index < AIR.length && (!weapon || weapon === 'sword')) return record(run, AIR[index], index);
   if (weapon) {
     // The weapon in hand decides (keeper-weapons). A run, roll or switch blow opens its chain: the next tap is its second.
     const set = SETS[weapon], open = name => ({ ...record(run, name, 0, weapon), last: false, at: 0, opens: true });
@@ -117,12 +118,13 @@ export function choose(run, { index = 0, air = false, running = false, rolled = 
     // switch made in the air gives the new weapon's air blow as its first.
     if (air) return set.air === 'air1' ? record(run, AIR[Math.min(index, AIR.length - 1)], Math.min(index, AIR.length - 1))
       : set.air ? record(run, set.air, 0, weapon) : null;
+    // A roll or a run decides before a waiting switch blow: the state when the press counts wins.
+    if (rolled) return open(set.roll);
+    if (running) return open(set.run);
     if (swap) {
       const blow = open(set.swap);
       return { ...blow, swap: true, damage: Math.round(blow.damage * SWAP_DAMAGE), freeze: blow.freeze + 2 };
     }
-    if (rolled) return open(set.roll);
-    if (running) return open(set.run);
     const at = index % set.chain.length;
     return record(run, set.chain[at], at, weapon);
   }
