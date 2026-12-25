@@ -1,7 +1,7 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
 import { aimAt, arsenalOn, dawnReady, gaitOf, has, picksWeapon, weaponsOf } from '../arsenal.js';
 import { seeded } from '../cards.js';
-import { body, clearRay, distance, facing, hittable, touches } from '../enemies.js';
+import { body, clearRay, distance, facing, facingToward, hittable, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
@@ -151,6 +151,27 @@ function takeWeapon(run, weapon) {
 }
 
 /**
+ * The weapon a practised player takes for this foe (keeper-weapons), or null to leave it to the holds: in a crowd the
+ * sword (its wheel), the armoured soldier the hammer, a file of shades ahead the spear, the King the spear (it reaches
+ * him in his leaps); the guardian is left to heldStrike (hammer close, spear far).
+ */
+export function weaponFor(run, enemy) {
+  const { hero } = run;
+  if (enemy.type === 'colossus') return null;
+  const near = run.enemies.filter(e => hittable(e) && distance(hero, e) - e.radius < 4);
+  if (near.length >= 4) return 'sword';
+  if (enemy.type === 'soldier' && !enemy.armorBroken) return 'hammer';
+  if (enemy.type === 'shadow') return 'spear';
+  const { fx, fz } = facingToward(hero, enemy);
+  const ahead = run.enemies.filter(e => {
+    if (!hittable(e)) return false;
+    const dx = e.x - hero.x, dz = e.z - hero.z, along = dx * fx + dz * fz;
+    return along > 0 && along < 7 && Math.abs(dx * fz - dz * fx) < 1.2;
+  });
+  return ahead.length >= 3 ? 'spear' : 'sword';
+}
+
+/**
  * The first press of a hold, kept until the finisher has been chosen. A spear is released just after that. Where the
  * player picks the weapon, the hammer comes into the hand for a foe close in front (the crack), else the spear.
  */
@@ -229,6 +250,11 @@ function fight(run, enemy, memory, style) {
   }
   const held = careful && enemy.type !== 'colossus' && keeperHold(run, memory);
   if (held) return held;
+  // A practised player takes the weapon that answers this foe, at most once a second.
+  if (careful && hero.state === 'move' && !(memory.tookAt > run.tick - 60)) {
+    const want = weaponFor(run, enemy), take = want && takeWeapon(run, want);
+    if (take) { memory.tookAt = run.tick; return { ...toward(hero, enemy), ...take }; }
+  }
   if (!careful) {
     if (style === 'clumsy' && memory.calls % 31 === 0 && draw(memory) < .35) memory.look = 6 + Math.floor(draw(memory) * 12);
     if (style === 'clumsy' && memory.look > 0) {

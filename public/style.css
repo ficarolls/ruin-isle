@@ -509,3 +509,39 @@ body.arms-in-hand #fires .fire:is([data-fire="spear"], [data-fire="flame"], [dat
 [data-device="touch"] #weapons .weapon[data-over] { transform: scale(1.18); box-shadow: 0 0 0 3px #fff4dc, 0 0 18px #ffb35a; }
 [data-device="touch"] #weapons .loadout { right: 0; bottom: 330px; }
 @media (max-height: 500px) { [data-device="touch"] #weapons .loadout { position: fixed; left: var(--left); top: calc(var(--top) + 92px); right: auto; bottom: auto; } }
+/* keeper-weapons: the Moves by weapon, a column each (its sign and name over its rows), the Dawn under them. A row
+   without a still pose shows its weapon's sign in the pose's place. Tall phone: one column, no poses; short wide
+   screen: three columns, no poses. */
+#moves-list { grid-template-columns: repeat(3, minmax(0, 380px)); gap: 8px 24px; align-items: start; }
+#moves-list > .weapon-moves { display: block; min-height: 0; padding: 0; background: none; }
+#moves-list .weapon-moves h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font: 700 26px/1 Almendra, serif; color: #ffd98f; }
+#moves-list .weapon-moves h3 svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#moves-list .weapon-moves ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#moves-list .weapon-moves li { --pose: 54px; grid-template-columns: var(--pose) 7.2em minmax(0, 1fr); gap: 10px; }
+#moves-list .weapon-moves .name { font-size: 19px; }
+#moves-list .sign-pose { display: grid; place-items: center; background: none; color: #fff4dc9c; }
+#moves-list .sign-pose svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
+#moves-list > li[data-move="dawn"] { grid-column: 1 / -1; justify-self: center; width: min(100%, 460px); }
+@media (max-width: 700px) {
+  #moves { gap: 4px; padding-top: max(14px, var(--top)); }
+  #moves h2 { font-size: 30px; line-height: 1.2; }
+  #moves-list { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #moves-list .weapon-moves h3 { font-size: 18px; margin-bottom: 1px; }
+  #moves-list .weapon-moves h3 svg { width: 20px; height: 20px; }
+  #moves-list .weapon-moves ul { gap: 1px; }
+  #moves-list li, #moves-list .weapon-moves li { grid-template-columns: 7.4em minmax(0, 1fr); min-height: 26px; gap: 8px; }
+  #moves-list .pose { display: none; }
+  #moves-list .name, #moves-list .weapon-moves .name { font-size: 16px; }
+  #moves-list .sign, #moves-list .weapon-moves .sign { width: 24px; height: 24px; }
+  #moves-list > li[data-move="dawn"] { width: 100%; justify-self: stretch; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #moves-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 16px; }
+  #moves-list .weapon-moves h3 { font-size: 18px; margin-bottom: 2px; }
+  #moves-list .weapon-moves h3 svg { width: 20px; height: 20px; }
+  #moves-list .weapon-moves li { grid-template-columns: 6.2em minmax(0, 1fr); min-height: 26px; gap: 6px; }
+  #moves-list .weapon-moves .pose { display: none; }
+  #moves-list .weapon-moves .name { font-size: 15px; }
+  #moves-list .weapon-moves .sign { width: 22px; height: 22px; }
+  #moves-list .weapon-moves kbd { font-size: 11px; padding: 3px 4px; min-width: 18px; }
+}

@@ -1082,7 +1082,7 @@ def press_power(page, how):
     return None
 
 MOVES_CAP = {'keys': 'J', 'pad': 'X'}
-SPEAR_ROWS = ['throw', 'volley', 'storm', 'lunge']
+SPEAR_ROWS = ['thrusts', 'throw', 'volley', 'storm', 'lunge', 'dive', 'whirl']
 
 
 def check_moves(browser, url, out):
@@ -1137,19 +1137,19 @@ def check_moves(browser, url, out):
                 advance(1)
                 assert state() == 'moves', f'{name}: the Moves did not open ({state()})'
                 page.evaluate('() => __lab.menuWait()')
-                rows = page.evaluate("""() => [...document.querySelectorAll('#moves-list li')].map(li => {
+                rows = page.evaluate("""() => [...document.querySelectorAll('#moves-list li[data-move]')].map(li => {
                   const r = li.getBoundingClientRect();
                   return { id: li.dataset.move, taken: li.classList.contains('taken'), box: [r.left, r.top, r.right, r.bottom],
                     caps: [...li.querySelectorAll('kbd')].map(k => k.textContent), signs: li.querySelectorAll('.sign').length };
                 })""")
-                assert len(rows) == 10, f'{name}: {len(rows)} rows'
+                assert len(rows) == 20, f'{name}: {len(rows)} rows'
                 for row in rows:
                     x0, y0, x1, y1 = row['box']
                     assert x0 >= 0 and y0 >= 0 and x1 <= size[0] + .5 and y1 <= size[1] + .5, f'{name}: {row["id"]} off the screen {row["box"]}'
                     if touch:
                         assert not row['caps'] and row['signs'], f'{name}: {row["id"]} shows keys on touch'
                     elif row['id'] != 'dawn':
-                        assert MOVES_CAP[how] in row['caps'] or row['id'] in ('sweep', 'lunge'), f'{name}: {row["id"]} caps {row["caps"]}'
+                        assert MOVES_CAP[how] in row['caps'] or row['id'] in ('sweep', 'lunge', 'rise', 'whirl', 'ram', 'upswing'), f'{name}: {row["id"]} caps {row["caps"]}'
                 back = page.locator('#moves .back').bounding_box()
                 assert back and back['y'] + back['height'] <= size[1], f'{name}: Back off the screen {back}'
                 scroll = page.evaluate("() => { const m = document.getElementById('moves'); return m.scrollHeight - m.clientHeight; }")

@@ -105,9 +105,17 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const { src, cells } = sprite(hero);
     ui['moves-list'].style.setProperty('--sprite', `url("${src}")`);
     ui['moves-list'].style.setProperty('--cells', String(cells));
-    html(ui['moves-list'], rows.map(row => `<li data-move="${row.id}"${row.taken ? ' class="taken"' : ''}>` +
-      `<i class="pose" style="--cell: ${row.cell}" aria-hidden="true"></i><span class="name">${row.name}</span>` +
-      `<span class="press">${pressSigns(row.press, device)}</span>${row.taken ? '<span class="away">taken</span>' : ''}</li>`).join(''));
+    // keeper-weapons: a column for each weapon (its sign and name over its rows), the Dawn under them; a row without a
+    // still pose shows its weapon's sign in the pose's place.
+    const item = row => `<li data-move="${row.id}"${row.taken ? ' class="taken"' : ''}>` +
+      (row.cell === null ? `<i class="pose sign-pose" aria-hidden="true"><svg><use href="#i-w-${row.weapon}"/></svg></i>`
+        : `<i class="pose" style="--cell: ${row.cell}" aria-hidden="true"></i>`) + `<span class="name">${row.name}</span>` +
+      `<span class="press">${pressSigns(row.press, device)}</span>${row.taken ? '<span class="away">taken</span>' : ''}</li>`;
+    const groups = [...new Set(rows.map(row => row.weapon ?? null))];
+    html(ui['moves-list'], groups.map(weapon => weapon
+      ? `<li class="weapon-moves" data-weapon="${weapon}"><h3><svg aria-hidden="true"><use href="#i-w-${weapon}"/></svg>${weapon[0].toUpperCase() + weapon.slice(1)}</h3>` +
+        `<ul>${rows.filter(row => row.weapon === weapon).map(item).join('')}</ul></li>`
+      : rows.filter(row => !row.weapon).map(item).join('')).join(''));
   }
   function show(flow, { hasCheckpoint = flow.checkpoint, ending = false, run = null } = {}) {
     const { state } = flow, playing = state === 'playing' || state === 'prologue';

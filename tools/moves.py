@@ -1,4 +1,4 @@
-"""Renders the pictures of the Moves page: one still pose of the Keeper per row of src/app/moves.js, in one strip.
+"""Renders the pictures of the Moves page: one still pose of the Keeper per row of src/app/moves.js that has a `pose`, in one strip.
 
 Runs inside Blender 5.1, without a window (take the GPU lock first, as for every render):
 
@@ -11,7 +11,7 @@ Runs inside Blender 5.1, without a window (take the GPU lock first, as for every
   The weapon shown is the clip's own (extras again); the Dawn holds none.
 - Every pose is lit as the game lights him: the texture, the bronze weapons' own glow, the hair and the arm cracks
   burning. One scale for all poses, each centred in its square cell: the Keeper is the same size in every row.
-- The strip is CELL pixels high and CELL times the rows wide, transparent around him, WebP. The page draws cell i at
+- The strip is CELL pixels high and CELL times the rows wide, transparent around him, WebP. The page draws cell `pose` at
   -i * its size (src/app/moves.js, `sprite`).
 """
 import json
