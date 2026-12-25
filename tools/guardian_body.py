@@ -356,7 +356,7 @@ ARM_CHISEL = math.radians(9)   # the stump's face leans a little off square to t
 CAPE_DEPTH = .42 / .9          # the cape comes off deeper: his outline is clearly slimmer after
 CAPE_BAND = (5.0, 7.0)         # the cape's lower face from the waist's cut to the ridge across his back; the upper above
 CAPE_SIDE = 2.4                # and between two upright cuts at his sides (the arms and pauldrons stay)
-CAPE_CHISEL = math.radians(4)
+CAPE_CHISEL = 0               # the ridge level: both faces meet on the waist-high cut, one straight edge
 
 
 def plane_cuts(me, rig):
@@ -382,6 +382,7 @@ def plane_cuts(me, rig):
         ps.append((ridge.copy(), n if n.y > 0 else -n))
     planes[1] = dict(kind='cape', lo=lo, mid=mid, planes=ps)
     cut(torso, Vector((0, 0, lo)), Vector((0, 0, 1)))
+    cut(torso, Vector((0, 0, mid)), Vector((0, 0, 1)))
     for x in (CAPE_SIDE, -CAPE_SIDE):
         cut(torso, Vector((x, 0, 0)), Vector((1, 0, 0)))
     for ch, (co_, n) in enumerate(ps):

@@ -63,7 +63,8 @@ float hair = 0.;
 // where a great break is (body space) and its time: 0-1 the warning, light running in to it; 1-2 the light in the
 // fresh break dying down.
 glow -= vec3(.48, .15, 1.35) * vStone.b * uGuardian.x * alive;
-// Struck places: a web of cracks round each, as wide as the blows there were many, a little of his light in them.
+// Struck places: a web of cracks round each, as wide as the blows there were many, a little of his light in them while
+// he has any (it goes out with the rest of his light in the fall: lying dead, his cracks are dark).
 for (int i = 0; i < 6; i++) {
   vec4 sc = uScars[i];
   if (sc.w <= 0.) continue;
@@ -73,7 +74,7 @@ for (int i = 0; i < 6; i++) {
   float web = vnoise(sq.xy * 2.4 + sq.z * 1.3 + float(i) * 7.) + .45 * vnoise(sq.zy * 5.2 + sq.x * 2.);
   float sl = (1. - smoothstep(.012, .04, abs(web - .7))) * (1. - smoothstep(sr * .55, sr, sd));
   diffuseColor.rgb *= 1. - .6 * sl;
-  glow += vec3(.75, .28, 1.3) * sl * (.25 + .5 * sc.w) * min(1., uGuardian.x + .3);
+  glow += vec3(.75, .28, 1.3) * sl * (.25 + .5 * sc.w) * min(1., uGuardian.x + .3) * step(.001, uGuardian.x);
 }
 // A great break: uBreakWarm.x its code, .y the warning (0-1): light comes up in the cracks of the stone about to go.
 // Its faces after are plain fresh stone, a little lighter than the weathered skin: only once that break has happened
