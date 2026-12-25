@@ -393,9 +393,15 @@ void main() {
       liveFrom(run, dt || 0);
       for (const o of own) o.update?.(run, frame);
       if (shown?.own) byName[shown.part].update?.(shown.own, run, frame);
-      const part = isle.partAt(run.hero.x, run.hero.z);
+      // A full picture is let go only for another one: in a part that streams none (a memory's terrace, the sleeping
+      // Hearth) the last one stays, hidden, for he may stand again in it by a jump (back from a memory, a retry at the
+      // fire, the sea's return); let go, it had to be built anew and its place stood bare for seconds.
+      const here = isle.partAt(run.hero.x, run.hero.z), streams = !!byName[here]?.load;
+      const part = streams || !stream.full ? here : stream.full;
       stream.want(part, time * 1000);
       stream.update(time * 1000);
+      const hidden = !!stream.full && stream.full !== here;
+      if (shown?.own && shown.hidden !== hidden) { shown.hidden = hidden; byName[shown.part].show?.(shown.own, !hidden); }
       wait += ((stream.full === part ? 0 : 1) - wait) * (1 - Math.exp(-(dt || 0) * 1.5));
       const hour = (hours && hourOf(run)) || mood;
       baseAir += (hour.airDensity[0] - baseAir) * (1 - Math.exp(-(dt || 0) / 2));
