@@ -14,7 +14,7 @@ export const ACT_CLIPS = { FallReach: ['JumpIdle', .5] };
 export const LINE_GESTURES = {
   open1: 'Breath', open2: 'Point', open3: 'HandShoulder', afraid: 'Clench', close: 'HandShoulder', shades: 'Point',
   breath: 'Breath', more: 'Point', dawn: 'Breath', moving: 'Point', stolen: 'Clench', rest: 'Breath', getup: 'Clench',
-  notyet: 'ShakeHead', climb: 'Point', never: 'Clench', fall: 'Plead', cannot: 'Clench', gave: 'Breath', shard: 'Breath',
+  notyet: 'Shake', climb: 'Point', never: 'Clench', fall: 'Plead', cannot: 'Clench', gave: 'Breath', shard: 'Breath',
   light: 'LookBack', bring: 'Clench'
 };
 
@@ -105,7 +105,7 @@ export function makeActor(name, bones, frame) {
   const actor = actors[name] = {
     name, bones,
     /** A line's gesture for about `seconds` (LINE_GESTURES), with whom he speaks. */
-    gesture(kind, seconds = 2.5, partner = null) { gestureNow = kind ? { name: kind, t: 0, until: seconds + .4, partner, hands: {} } : null; },
+    gesture(kind, seconds = 2.5, partner = null) { gestureNow = kind ? { name: kind, t: 0, until: seconds + .4, partner, hands: {}, who: name } : null; },
     /** The gesture's act this frame, or null: only while he stands free (no scene, no fight, no run). */
     gestureAct(dt, free) {
       if (!gestureNow) return null;
@@ -376,10 +376,18 @@ const POSES = {
   },
   // Gestures for the lines (LINE_GESTURES): short, over the idle, readable in the play camera.
   // The right arm points ahead and a little up: there, that way.
-  Point(act, s, partner) {
-    const k = ease(clamp01(act.t / .3)) * (1 - ease(clamp01((act.t - act.until + .5) / .5)));
-    const hand = partner ? partner.point('head') : null;
-    return { spine: [-3 * k, -6 * k, 0], arms: { R: { hand: hand ?? [-s.hip * .25, s.hip * 1.55, s.hip * .9], elbow: [-s.hip * .7, s.hip * 1.2, 0], k: .9 * k } } };
+  // Ahead, never at the partner: "up there", "so many", "it's moving" all point away from the one he speaks to. With
+  // the free hand: the Keeper's right holds his weapon, Tavi's left his lantern.
+  Point(act, s) {
+    const k = ease(clamp01(act.t / .3)) * (1 - ease(clamp01((act.t - act.until + .5) / .5))), m = act.who === 'keeper' ? -1 : 1;
+    const arm = { hand: [-m * s.hip * .25, s.hip * 1.55, s.hip * .9], elbow: [-m * s.hip * .7, s.hip * 1.2, 0], k: .9 * k };
+    return { spine: [-3 * k, -6 * m * k, 0], arms: act.who === 'keeper' ? { L: arm } : { R: arm } };
+  },
+  // No, in play: the head alone shakes and the chest draws back a little; the hands keep what they hold.
+  Shake(act, s) {
+    const shake = Math.sin(act.t * 2 * Math.PI * 2.2) * 16 * Math.max(0, 1 - act.t / 1.4);
+    const back = ease(clamp01(act.t / .4)) * (1 - ease(clamp01((act.t - act.until + .5) / .5)));
+    return { spine: [-5 * back, 0, 0], head: [0, shake] };
   },
   // Both open hands before his chest, the body leaning in: please.
   Plead(act, s) {
@@ -408,9 +416,10 @@ const POSES = {
   // A hand on the other's shoulder, standing.
   HandShoulder(act, s, partner) {
     const k = ease(clamp01(act.t / .4)) * (1 - ease(clamp01((act.t - act.until + .5) / .5)));
-    if (!partner) return POSES.Breath(act, s);
-    const at = partner.point('shoulderR');
-    return { spine: [4 * k, 0, 0], arms: { L: { hand: at ? at.add(v5.set(0, .04, 0)) : [s.width, s.hip * 1.4, .4], elbow: [s.hip * .7, s.hip * 1.1, .1], k: at ? k : 0 } } };
+    const at = partner?.point('shoulderR');
+    // Only within an arm's reach of his own shoulder; farther, a hand flung into the air says nothing: a breath instead.
+    if (!at || at.distanceTo(local(s.width * .9, s.hip * 1.45, 0)) > s.hip * .85) return POSES.Breath(act, s);
+    return { spine: [4 * k, 0, 0], arms: { L: { hand: at.add(v5.set(0, .04, 0)), elbow: [s.hip * .7, s.hip * 1.1, .1], k } } };
   },
   // A step back, weight away, the hands half raised.
   StepBack(act, s) {
