@@ -22,7 +22,7 @@ import { makeHero } from '../src/view/hero.js';
 import { stone, shared, toon } from '../src/view/light.js';
 import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
-import { CORE_HAND, coreSize, downedLight, guardianLight, heartbeat, heldJoints, loadMaps, makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
+import { CORE_HAND, coreSize, downedLight, guardianLight, heartbeat, heldJoints, loadMaps, makeColossus, WAKE_BURST, WAKE_RELEASE, WAKE_SWAP } from '../src/view/colossus.js';
 import { RUBBLE, rubbleKeep, rubbleRestSpot } from '../src/view/guardian-chunks.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
 import { makeFoes } from '../src/view/foes.js';
@@ -1956,7 +1956,11 @@ test('a shattered bowl cannot reappear as nearby statues change', async () => {
   assert.equal(bowl.visible, true);
   assert.equal(sculpt.visible, true);
   assert.ok(sculpt.material.userData.uniforms.uWakeCracks.value > .9);
-  guardian.stateTick = 153;
+  // The bowl stays in the hands through the swap, falls when they let go and is gone once it has spilled.
+  guardian.stateTick = WAKE_RELEASE - 1;
+  stage.update(run, frame);
+  assert.equal(bowl.visible, true);
+  guardian.stateTick = WAKE_RELEASE + 37;
   stage.update(run, frame);
   assert.equal(bowl.visible, false);
   assert.equal(sculpt.visible, false);

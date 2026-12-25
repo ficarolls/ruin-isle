@@ -17,6 +17,11 @@ const progress = (a, b, t) => smoothstep(a, b, t);
 const turn = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 const MANTLE = 4, LEFT_ARM = new Set([7, 8, 9]), RIGHT_ARM = new Set([10, 11, 12]), PIECES = 27;
 export const WAKE_SWAP = 134, WAKE_BURST = 168;
+// The swap: the cracks flare and the seated statue's shell bursts off at WAKE_SWAP (stages/vigil); under the flash and the
+// dust the moving body stands in the statue's place, its head and hands on the bowl where the statue had them, until
+// WAKE_RELEASE; then the bowl falls from his hands and he goes over into his crouch by WAKE_SETTLE, the near hand on the
+// coping.
+export const WAKE_RELEASE = 152, WAKE_SETTLE = 164;
 // Under a broken plate the raw core is a hand narrower than the plate on each side (metres), as long as most of it.
 export const CORE_HAND = .22;
 export function coreSize(size, scale) {
@@ -36,7 +41,7 @@ export const heartbeat = t => {
   const p = (t / 57) % 1;
   return Math.exp(-(((p - .04) * 16) ** 2)) + .65 * Math.exp(-(((p - .22) * 16) ** 2));
 };
-const WAKE_HAND = 148;
+const WAKE_HAND = 160;
 // Down on one knee (downed) two places of him speak: the shin he broke last and his eyes. Up over .6 s, then held; they
 // settle back over the second he rises in.
 export const downedLight = (e, t = e.stateTick) => e.state === 'downed' ? progress(0, 36, t) : e.state === 'rising' ? 1 - progress(0, 60, t) : 0;
@@ -807,6 +812,25 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turns[i]));
       b.updateWorldMatrix(false, true);
     }
+  }
+  // The seated statue's head and bowl in the world (the stage passes them; else from its placing, tools/vigil.py units).
+  const placedStatue = new THREE.Matrix4().compose(vec(guardian.x, guardian.y ?? 0, guardian.z),
+    new THREE.Quaternion().setFromAxisAngle(vec(0, 1, 0), guardian.yaw ?? 0), vec(1, 1, 1).multiplyScalar(guardian.size ?? 1));
+  const statueHead = guardian.statueHead?.clone() ?? vec(0, 7.5, .6).applyMatrix4(placedStatue);
+  const statueBowl = guardian.bowl ? vec().setFromMatrixPosition(guardian.bowl) : vec(0, 4.91, 2.53).applyMatrix4(placedStatue);
+  // The middle of his head stands about this far over the Head bone (metres, measured on the whole body).
+  const HEAD_MIDDLE = .5;
+  /** The body in the seated statue's place: the kneel, lifted and moved so his head is the statue's, both hands at its bowl. */
+  function statuePose() {
+    pose(kneel);
+    group.updateMatrixWorld(true);
+    const off = statueHead.clone().sub(bones.Head.getWorldPosition(vec()).add(vec(0, HEAD_MIDDLE, 0)));
+    const parent = bones.Hips.parent, q = parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+    bones.Hips.position.add(off.applyQuaternion(q).divideScalar(parent.getWorldScale(vec()).x));
+    bones.Hips.updateWorldMatrix(true, true);
+    const bowl = group.worldToLocal(statueBowl.clone());
+    hand('Left', bowl.x + .62, bowl.y - .12, bowl.z - .05);
+    hand('Right', bowl.x - .62, bowl.y - .12, bowl.z - .05);
   }
   function freeFeet() { for (const lock of locks) { lock.on = false; lock.out = 1; } }
 
@@ -1781,7 +1805,7 @@ void main() {
         body.visible = model.visible;
         if (t >= (guardian.stillUntil ?? WAKE_SWAP) && t < 224) {
           // The near hand bears the stone's weight on the coping before it breaks and the guardian rises.
-          const rise = progress(WAKE_BURST, 224, t), plant = progress(WAKE_SWAP, WAKE_HAND, t);
+          const rise = progress(WAKE_BURST, 224, t), plant = progress(WAKE_RELEASE - 2, WAKE_HAND, t);
           hips((1 + 2.05 * plant) * (1 - rise), (.20 + .34 * plant) * (1 - rise));
           for (let i = 0; i < 2; i++) { planted[i].copy(footTarget(i)); footYaws[i] = group.rotation.y; }
           applyFeet();
@@ -1792,6 +1816,13 @@ void main() {
             effects?.dust(at.x, .98, at.z, 18, 2.8, .55);
             chips(vec(at.x, .98, at.z), 5);
           }
+        }
+        if (t >= (guardian.stillUntil ?? WAKE_SWAP) && t < WAKE_SETTLE) {
+          // Out of the statue: first exactly where it sat, then over into the crouch.
+          const crouch = save();
+          statuePose();
+          const k = progress(WAKE_RELEASE, WAKE_SETTLE, t);
+          if (k > 0) pose(save(), crouch, k);
         }
         // Until the rules transfer the body to the square, visually take the last step into it.
         const destination = insideSquare(GUARDIAN, e.radius + .6);

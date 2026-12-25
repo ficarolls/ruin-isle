@@ -22,7 +22,7 @@ import { kingCrack, sacrificeLight, sacrificePose, sacrificeShot } from './sacri
 import { makeSparks } from './sparks.js';
 import { ISLE, makeIsle } from './isle.js';
 import { SACRIFICE } from '../../../levels/vigil/pupil.js';
-import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
+import { WAKE_BURST, WAKE_RELEASE, WAKE_SWAP } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
 // The moving guardian (rig, body and clips) loads behind the first picture, while the Keeper crosses the bridge.
@@ -360,15 +360,19 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const guardianSkin = (uniforms, shading) => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
     head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertexHead: shading.vertexHead, vertex: shading.vertex, after: GIANT_LAMP + (shading.after ?? ''), albedo: STATUE + shading.albedo,
     uniforms: { ...lamps, uKeeperFire: kit.shared.uFire, ...uniforms } });
-  const wakeCracks = { value: 0 };
+  // Past 1 the cracks run together and flare (the swap's flash); the pattern is fixed on the sculpture (uPlaced: where it
+  // kneels), so it stays on the slabs of its shell as they fly.
+  const wakeCracks = { value: 0 }, wakePlaced = { value: new THREE.Matrix4() };
   const wakeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-waking-sculpt', ...LIT,
-    head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks;\n',
-    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } },
+    head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks;\nvarying vec3 vSculpt;\n',
+    vertexHead: 'uniform mat4 uPlaced;\n', vertex: 'vSculpt = (uPlaced * vec4(position, 1.)).xyz;',
+    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks, uPlaced: wakePlaced, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } },
     albedo: STATUE + SCULPT + /* glsl */`
-      vec2 crackAt = vec2(vAt.y * 1.3, (vAt.x + vAt.z) * .8);
+      vec2 crackAt = vec2(vSculpt.y * 1.3, (vSculpt.x + vSculpt.z) * .8);
       float branch = vnoise(crackAt * 1.7) + .4 * vnoise(crackAt * 5.3);
-      float crack = 1. - smoothstep(.013, .045, abs(branch - .67));
-      float light = crack * uWakeCracks * smoothstep(.3, .9, vAt.y / 9. + vnoise(crackAt) * .4);
+      float flare = clamp(uWakeCracks - 1., 0., 1.);
+      float crack = 1. - smoothstep(.013, .045 + .16 * flare, abs(branch - .67));
+      float light = crack * uWakeCracks * mix(smoothstep(.3, .9, vSculpt.y / 9. + vnoise(crackAt) * .4), 1., flare);
       diffuseColor.rgb *= 1. - crack * uWakeCracks * .42;
       glow += vec3(1.3, .32, 3.4) * light;
     ` });
@@ -388,6 +392,69 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   }
   const placed = statues.map(s => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw), new THREE.Vector3(s.size, s.size, s.size)));
   placed[guardianIndex].decompose(wakingSculpt.position, wakingSculpt.quaternion, wakingSculpt.scale);
+  wakePlaced.value.copy(placed[guardianIndex]);
+  // The seated statue's shell, burst off at the swap: its stone in six big slabs (below and above the waist, each in three
+  // sides), sharing the sculpture's buffers. The head is not among them: it goes in the flash, the moving head is there.
+  const shell = (() => {
+    const at = kneel.near.attributes.position, index = kneel.near.index, sets = Array.from({ length: 6 }, () => []);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), mids = Array.from({ length: 6 }, () => new THREE.Vector3());
+    for (let t = 0; t < index.count; t += 3) {
+      const i = index.getX(t), j = index.getX(t + 1), k = index.getX(t + 2);
+      a.fromBufferAttribute(at, i).add(b.fromBufferAttribute(at, j)).add(c.fromBufferAttribute(at, k)).divideScalar(3);
+      if (a.distanceTo(FACE_CUT.middle) < FACE_CUT.r) continue;
+      const slab = (a.y < 3.6 ? 0 : 3) + (a.z < -.35 ? 2 : a.x > 0 ? 0 : 1);
+      sets[slab].push(i, j, k); mids[slab].add(a);
+    }
+    return sets.map((list, n) => {
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(kneel.near.attributes)) geometry.setAttribute(name, attribute);
+      geometry.setIndex(list);
+      const mesh = new THREE.Mesh(geometry, wakeStone);
+      mesh.name = `Guardian shell slab ${n}`;
+      mesh.castShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
+      const centre = mids[n].divideScalar(Math.max(1, list.length / 3));
+      const out = new THREE.Vector3(centre.x, 0, centre.z).normalize();
+      group.add(mesh);
+      return { mesh, centre, out, axis: new THREE.Vector3(0, 1, 0).cross(out).normalize(), upper: n >= 3, spin: 2.2 + .45 * n };
+    });
+  })();
+  const slabTurn = new THREE.Quaternion(), slabMove = new THREE.Matrix4(), slabAt = new THREE.Vector3(), slabStep = new THREE.Matrix4();
+  /** The slabs at `t` ticks of the wake: out, up and down under their own weight from the swap; they lie, then sink. */
+  function placeShell(t, on) {
+    const age = Math.max(0, (t - WAKE_SWAP) / 60), sink = smoothstep(236, 272, t) * 2.4;
+    for (const s of shell) {
+      s.mesh.visible = on && t >= WAKE_SWAP && t < 272;
+      if (!s.mesh.visible) continue;
+      const speed = s.upper ? 5.2 : 3.1, rise = s.upper ? 3.4 : 1.7, g = 9.8 / GUARDIAN.size;
+      const air = Math.min(age, (rise + Math.sqrt(rise * rise + 2 * g * s.centre.y * (s.upper ? .78 : .45))) / g);
+      // The burst throws each slab off at once (a metre in a tenth of a second), then it flies under its weight.
+      slabAt.copy(s.out).multiplyScalar(speed * air + (s.upper ? 1.1 : .8) * (1 - Math.exp(-age * 14)));
+      slabAt.y = rise * air - .5 * g * air * air - sink;
+      slabTurn.setFromAxisAngle(s.axis, s.spin * air * (s.upper ? 1 : .6));
+      slabMove.makeTranslation(s.centre.x + slabAt.x, s.centre.y + slabAt.y, s.centre.z + slabAt.z)
+        .multiply(slabStep.makeRotationFromQuaternion(slabTurn)).multiply(new THREE.Matrix4().makeTranslation(-s.centre.x, -s.centre.y, -s.centre.z));
+      s.mesh.matrix.multiplyMatrices(placed[guardianIndex], slabMove);
+      s.mesh.matrixWorld.multiplyMatrices(group.matrixWorld, s.mesh.matrix);
+    }
+  }
+  let burst = false;
+  /** The flash and the dust of the swap: a bank of stone dust between the statue and the eye, thick for about a third of a second. */
+  function burstShell(at) {
+    const effects = kit.effects;
+    if (!effects) return;
+    const chest = new THREE.Vector3(0, 5.2, .8).applyMatrix4(placed[guardianIndex]);
+    const dx = at.x - chest.x, dz = at.z - chest.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    effects.bits.add('star', chest.x + ux, chest.y, chest.z + uz, { size: 9, life: .3, color: [2.4, 1.6, 3.6] });
+    effects.sparks(chest.x, chest.y, chest.z, 46, [.9, .35, 2.4], 9);
+    for (let i = 0; i < 48; i++) {
+      const f = (i * .618) % 1, across = (i / 47 - .5) * 2, r = 1.4 + 2.6 * f, h = .4 + 8 * ((i * .37) % 1);
+      const x = chest.x + ux * r - uz * across * 3.4, z = chest.z + uz * r + ux * across * 3.4;
+      effects.bits.add('stoneDust', x, h, z, { vx: ux * (.8 + f) - uz * across * .9, vy: .3 + .5 * f, vz: uz * (.8 + f) + ux * across * .9,
+        size: 2.8 + 1.8 * f, grow: 2.4 + f, life: 1.2 + .7 * f, color: [.40, .41, .48], alpha: .78, drag: 1.2, spin: f - .5, long: 1.2 });
+    }
+    effects.dust(chest.x, .6, chest.z, 30, 4.5, 1.6);
+    effects.dustRing?.(GUARDIAN.x, .3, GUARDIAN.z, 26, 2.2, 5);
+  }
   const bowlAt = placed.map(m => bowlLocal.clone().applyMatrix4(m));
   const sizes = statues.map(s => s.size);
   // Their bowls: the kit's bowl, one draw.
@@ -590,7 +657,7 @@ void main() {
     heroPose: (run, hero, mix, rig) => sacrificePose(run, mix) ?? heroPose(run, hero, mix, rig),
     /** Whether the moving guardian's file has come (view.js); until then the still one keeps the bay. */
     guardianBody(here) { bodyHere = here; },
-    guardian: { ...GUARDIAN, phone: kit.phone, stillUntil, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin(), face: fallenFace },
+    guardian: { ...GUARDIAN, phone: kit.phone, stillUntil, bowl: guardianBowl.clone(), statueHead: FACE_CUT.middle.clone().applyMatrix4(placed[guardianIndex]), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin(), face: fallenFace },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
       lastRun = run;
@@ -623,7 +690,12 @@ void main() {
       statueCover.value.set(run.hero.x, run.hero.y + 1.15, run.hero.z, Number(camera.coverActive(run)));
       const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');
       const wakeAge = waking ? waking.stateTick + (frame.mix ?? 1) : 0;
-      wakeCracks.value = smoothstep(22, 132, wakeAge);
+      // The cracks spread, then run together and flare just before the swap, and die on the flying slabs.
+      wakeCracks.value = waking ? smoothstep(22, 118, wakeAge) * (1 - .85 * smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 44, wakeAge))
+        + 1.3 * smoothstep(114, WAKE_SWAP - 1, wakeAge) * (1 - smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 26, wakeAge)) : 0;
+      placeShell(wakeAge, !!waking && bodyHere);
+      if (waking && bodyHere && wakeAge >= WAKE_SWAP - 3 && !burst && frame.dt > 0) { burst = true; burstShell(eye); }
+      if (!waking) burst = false;
       placeStatues(eye, awake(run), run.stepName === 'fall', run.hero,
         awake(run) && bodyHere && (!waking || waking.stateTick + (frame.mix ?? 1) >= stillUntil));
       fightCracks.update(run);
@@ -643,15 +715,17 @@ void main() {
       const life = fires.values, set = (i, value) => { if (life[i] !== value) { life[i] = value; moved = true; } };
       if (woke && (waking || !spilled)) {
         const t = waking ? waking.stateTick + frame.mix : 270;
-        const drop = Math.max(0, Math.min(1, (t - 96) / 56));
-        const tip = smoothstep(82, 108, t);
+        // Held in the statue's hands, then in his: it falls when his hands let go (WAKE_RELEASE) and spills on the stone.
+        const spill = WAKE_RELEASE + 36;
+        const drop = Math.max(0, Math.min(1, (t - WAKE_RELEASE) / 36));
+        const tip = smoothstep(96, 128, t) * .5 + smoothstep(WAKE_RELEASE - 6, WAKE_RELEASE + 4, t) * .5;
         const gut = (1 - smoothstep(28, 59, t)) * (.8 + .2 * Math.cos(t * .75));
         guardianBowl.decompose(bowlPos, bowlRotation, bowlScale);
         bowlPos.y = .38 + (bowlPos.y - .38) * (1 - drop * drop);
         bowlPos.x += Math.sin(GUARDIAN.yaw) * drop * 3.2;
         bowlPos.z += Math.cos(GUARDIAN.yaw) * drop * 3.2 - drop * .7;
         bowlRotation.setFromEuler(bowlEuler.set(drop * 1.65, drop * 2.0, tip * .13 + drop * .95));
-        fallenBowl.visible = t < 152;
+        fallenBowl.visible = t < spill;
         fallenBowl.matrix.copy(falling.compose(bowlPos, bowlRotation, bowlScale));
         fallenBowl.matrixWorld.multiplyMatrices(group.matrixWorld, fallenBowl.matrix);
         fallenCoals.value = gut;
@@ -659,10 +733,10 @@ void main() {
         set(glowAt + guardianIndex, gut);
         fires.violet(guardianIndex, smoothstep(0, 26, t));
         fires.pull.value = smoothstep(167, 215, t) * (1 - smoothstep(245, 270, t));
-        if (waking && t >= 94 && t < 152 && frame.dt > 0) {
+        if (waking && t >= WAKE_RELEASE && t < spill && frame.dt > 0) {
           kit.effects?.sparks(bowlPos.x, bowlPos.y + .4, bowlPos.z, 4, [2.6, 1.2, .23], 4);
         }
-        if (waking && t >= 152 && !spilled && frame.dt > 0) {
+        if (waking && t >= spill && !spilled && frame.dt > 0) {
           spilled = true;
           kit.effects?.sparks(bowlPos.x, bowlPos.y + .5, bowlPos.z, 70, [2.6, 1.2, .23], 8);
           kit.effects?.dust(bowlPos.x, bowlPos.y, bowlPos.z, 32, 3.5, .85);
