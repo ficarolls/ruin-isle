@@ -116,6 +116,9 @@ float moonSide = smoothstep(0., .6, dot(n, uSun));
 outgoingLight *= mix(vec3(1.), mix(vec3(1.), vec3(.9, .98, 1.12), moonSide), uWhole);
 float rimEdge = pow(1. - max(dot(n, v), 0.), 3.) * smoothstep(-.3, .5, dot(n, uSun) + .25);
 outgoingLight += vec3(.08, .12, .22) * rimEdge * uWhole;
+// A soft cool fill on the side the moon does not reach: stone, never a black cut-out. (The bowls' and lanterns' warm
+// light comes after this, strongest on his feet and legs.)
+outgoingLight += diffuseColor.rgb * vec3(.06, .065, .09) * (1. - moonSide) * uWhole;
 // The storm's violet comes after this: give most of it back as grey light now, so it lifts him without staining him.
 vec3 stormTint = diffuseColor.rgb * uStormColor * (uStorm * (.3 + .7 * max(n.y, 0.)));
 outgoingLight += (dot(stormTint, vec3(.3, .55, .15)) * vec3(.8, 1., 1.12) - stormTint * .8) * uWhole;
@@ -292,7 +295,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, uWhole: { value: 1 }, uBreakWarm: { value: new THREE.Vector4(0, -100, 0, 0) }, uScars: { value: new Float32Array(24) }, ...mapUniforms
   };
   const materialCode = whole
-    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\nvarying float vCav, vBreak; uniform float uWhole; uniform vec4 uBreakWarm, uScars[6];\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav; attribute vec2 _break;\n',
+    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., mix(1.1, .5, smoothstep(.5, 4., vAt.y)), uWhole)\n#define NO_WORN\nvarying float vCav, vBreak; uniform float uWhole; uniform vec4 uBreakWarm, uScars[6];\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav; attribute vec2 _break;\n',
       vertex: 'vGuardianLocal = position; vCav = _cav * 2. - 1.; vBreak = _break.x;', albedo: guardianLight.albedo + WHOLE_STONE, after: WHOLE_GRADE, uniforms }
     : { head: guardianLight.head + mapHead, vertex: 'vGuardianLocal = position;', albedo: guardianLight.albedo + guardianLight.maps, uniforms };
   const skin = guardian.skin?.(uniforms, materialCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian', ...materialCode });

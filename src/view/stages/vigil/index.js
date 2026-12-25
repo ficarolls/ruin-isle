@@ -358,7 +358,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     return { geometry, material, warm, front: cut.front, top: cut.top };
   })();
   const guardianSkin = (uniforms, shading) => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
-    head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertexHead: shading.vertexHead, vertex: shading.vertex, after: GIANT_LAMP + (shading.after ?? ''), albedo: STATUE + shading.albedo,
+    head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertexHead: shading.vertexHead, vertex: shading.vertex, after: (shading.after ?? '') + GIANT_LAMP, albedo: STATUE + shading.albedo,
     uniforms: { ...lamps, uKeeperFire: kit.shared.uFire, ...uniforms } });
   // Past 1 the cracks run together and flare (the swap's flash); the pattern is fixed on the sculpture (uPlaced: where it
   // kneels), so it stays on the slabs of its shell as they fly.
@@ -416,8 +416,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     { a: 2.4, w: 1.1, h: 3.3, rest: .95 }, { a: -2.4, w: 1.1, h: 3.0, rest: 1.05 }];
   const slabStone = { value: 0 };
   const robeStone = stone({ tint: 0xa9a9ba, moss: 0, key: 'vigil-robe-slab', ...LIT,
-    head: LIT.head + 'uniform float uWhole; uniform vec4 uKeeperFire;\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\n',
-    albedo: STATUE + WHOLE_TONE, after: GIANT_LAMP + WHOLE_GRADE, uniforms: { ...lamps, uWhole: slabStone, uKeeperFire: kit.shared.uFire, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } } });
+    head: LIT.head + 'uniform float uWhole; uniform vec4 uKeeperFire;\n#define GIANT_LAMP_SCALE mix(1., mix(1.1, .5, smoothstep(.5, 4., vAt.y)), uWhole)\n#define NO_WORN\n',
+    albedo: STATUE + WHOLE_TONE, after: WHOLE_GRADE + GIANT_LAMP, uniforms: { ...lamps, uWhole: slabStone, uKeeperFire: kit.shared.uFire, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } } });
   const shell = SLABS.map(({ a: middle, w, h, rest }, n) => {
     const U = 9, V = 6, T = .3 / GUARDIAN.size, jag = (x, s) => .5 + .5 * Math.sin(x * 2.3 + s) * Math.sin(x * 1.1 + s * 3.1);
     // A few big chiselled steps on the top and the sides, not a torn edge.
