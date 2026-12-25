@@ -669,7 +669,7 @@ test('the crag\'s blades stand on its rock: read between the picture\'s texels, 
   assert.deepEqual(failures.slice(0, 5), [], `${failures.length} blades hang`);
 });
 
-test('the first look comes once, where the way meets the open meadow, never with a foe near, and names the mountain', () => {
+test('the first look comes once, where the way meets the open meadow, names the mountain, and no foe begins an attack during it', async () => {
   const walk = (foe) => {
     const run = createRun({ level: 'isle', seed: 3 });
     run.tale.phase = 'isle';
@@ -685,5 +685,23 @@ test('the first look comes once, where the way meets the open meadow, never with
   const looks = walk(false).filter(e => e.type === 'firstLook');
   assert.equal(looks.length, 1, 'once');
   assert.ok(walk(false).some(e => e.type === 'say' && e.line === 'firstLook'));
-  assert.equal(walk(true).filter(e => e.type === 'firstLook').length, 0, 'not with a foe near');
+  // A foe farther off that would come for him: no attack begins while the look runs (4 s from it).
+  const run = createRun({ level: 'isle', seed: 3 });
+  run.tale.phase = 'isle';
+  run.stepName = 'grass';
+  run.enemies = [];
+  const y = isle.floor(5, 62, 200, null).y;
+  Object.assign(run.hero, { x: 5, z: 62, px: 5, pz: 62, y, py: y, vy: 0, air: 0, fx: 0, fz: -1 });
+  const { addEnemy } = await import('../src/enemies.js');
+  let lookAt = null, tellAt = null, foe = null;
+  for (let t = 0; t < 60 * 10; t++) {
+    const events = step(run, { x: 0, z: lookAt === null ? -1 : 0, camera: 0 });
+    if (lookAt === null && events.some(e => e.type === 'firstLook')) {
+      lookAt = run.tick;
+      foe = addEnemy(run, 'blot', { x: run.hero.x, z: run.hero.z - 3 }, 'move', []);
+    }
+    if (foe && tellAt === null && events.some(e => e.type === 'tell' && e.id === foe.id)) tellAt = run.tick;
+  }
+  assert.ok(lookAt !== null, 'the look came');
+  assert.ok(tellAt !== null && tellAt - lookAt >= 4 * 60, `a foe began an attack ${tellAt - lookAt} ticks after the look began`);
 });

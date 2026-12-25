@@ -479,6 +479,8 @@ function reserve(run, requests, events) {
       e.avoidUntil = run.tick + 18;
       continue;
     }
+    // While a story holds the foes back (the isle's first look turns the eye from him), none begins an attack.
+    if (run.calmUntil > run.tick) continue;
     const marks = blow ? blow.marks : warning(run, e), impact = run.tick + marks[0].total;
     if (impact - run.lastImpact < gap || reserved.some(other => Math.abs(other.impact - impact) < gap)) continue;
     // Every swing of the crowd keeps its distance from the swings of the others, not only the first.

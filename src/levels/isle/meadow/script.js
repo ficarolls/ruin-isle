@@ -331,9 +331,10 @@ function update(run, events) {
   }
   // The first look: where the way comes out on the open meadow the mountain stands whole for once, its smoke over the
   // bowl; the eye turns to it for a moment and Flick names it. Once a game; the player keeps his keys.
-  // Never while a foe is near him: the eye looks away from his back for those seconds.
+  // Never while a foe near him is in the middle of an attack (it waits for the blow to end); for the look itself no foe
+  // begins one (run.calmUntil), since the eye looks away from his back for those seconds.
   if (run.stepName === 'grass' && !run.story.looked && !hero.air && Math.abs(hero.x - LOOK.x) < LOOK.half && hero.z < LOOK.z && hero.z > LOOK.z - LOOK.deep
-    && !run.enemies.some(e => body(e) && distance(e, hero) < LOOK.calm)) {
+    && !run.enemies.some(e => body(e) && ['tell', 'strike'].includes(e.state) && distance(e, hero) < LOOK.calm)) {
     run.story.looked = true;
     // The foes hold their attacks for the look and a breath after it (2.5 s and its ease in and out).
     run.calmUntil = run.tick + LOOK.hold;
