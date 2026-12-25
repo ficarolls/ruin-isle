@@ -123,6 +123,18 @@ export function makeBreachWall(stoneMaterial, effects, rig) {
 }
 
 /**
+ * What the wall leaves when it falls: low broken stones along both sides of the gap, from the court's floor through the
+ * breach, a line the eye follows out of it. Under a quarter metre, off the middle: never in the way. Only on the court's
+ * own paved floor: the ledge beyond is drawn narrower than its rules (stones there hung over the sea). `y`: the foot.
+ */
+export function rubbleLay() {
+  const B = BREACH, side = [B.z0 + .32, B.z1 - .32];
+  return [[-9.4, 0, .6, .22, .5, .4], [-10.6, 1, .75, .2, .55, -.3], [-11.8, 0, .55, .24, .45, .7], [-12.9, 1, .7, .18, .5, .2],
+    [-13.9, 0, .5, .2, .4, .9], [-14.3, 1, .45, .16, .4, -.4]]
+    .map(([x, s, w, h, d, turn]) => ({ x, y: FLOOR, z: side[s] + Math.sin(x * 3.1) * .1, w, h, d, turn }));
+}
+
+/**
  * The wall's great blocks heaped on the ledge before the breach (levels/isle/meadow/land.js HEAP): they come down in
  * the wall's dust and shut the way up; the awake Watcher's arm throws them out over the cliff into the sea.
  */
@@ -141,14 +153,29 @@ function makeHeap(stoneMaterial) {
     home: { x: cx + x, y: FLOOR + y + h / 2 - (y ? .14 : .22), z: cz + z, turn, tilt: Math.sin(turn * 9 + x) * .32, roll: Math.cos(turn * 7 + z) * .26 },
     at: new THREE.Vector3(), turn: new THREE.Euler(), v: null, gone: false
   }));
-  const mesh = new THREE.InstancedMesh(block(1, 1, 1, .55), stoneMaterial, blocks.length);
+  // What the wall leaves when it falls (rubbleLay).
+  const rubble = rubbleLay().map(({ x, y, z, w, h, d, turn }) => ({
+    size: new THREE.Vector3(w, h, d), rubble: true, at: new THREE.Vector3(x, y + h / 2 - .05, z),
+    turn: new THREE.Euler(Math.sin(turn * 5) * .12, turn, Math.cos(turn * 4) * .1), v: null, gone: false
+  }));
+  // The breach's floor: the old court was paved only to the inner face of its ring, so under the wall and at its
+  // west fringe nothing was drawn (check.py ground). Slabs of the court's stone, their tops 2 cm under the court's
+  // own paving, so they show only where it is missing.
+  const paving = [];
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+    const x = -14.2 + i, z = -24.1 + j, w = .96 - .05 * Math.abs(Math.sin(i * 3.7 + j)), d = .96 - .05 * Math.abs(Math.cos(i + j * 2.3));
+    paving.push({ size: new THREE.Vector3(w, .16, d), at: new THREE.Vector3(x, FLOOR + .02 - .08 - .02 * Math.abs(Math.sin(i * 5.1 + j * 1.7)), z),
+      turn: new THREE.Euler(0, Math.sin(i * 2.1 + j) * .04, 0), v: null, gone: false });
+  }
+  const mesh = new THREE.InstancedMesh(block(1, 1, 1, .55), stoneMaterial, blocks.length + rubble.length + paving.length);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;                   // the blocks fly far over the cliff; there are only nine
   group.add(mesh);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), hidden = new THREE.Vector3();
   const show = () => {
-    blocks.forEach((b, i) => mesh.setMatrixAt(i, m.compose(b.at, q.setFromEuler(b.turn), b.gone ? hidden : b.size)));
+    [...blocks, ...rubble, ...paving].forEach((b, i) => mesh.setMatrixAt(i, m.compose(b.at, q.setFromEuler(b.turn), b.gone ? hidden : b.size)));
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.boundingSphere = mesh.boundingBox = null;   // made again from the moved blocks when something asks
   };
   const home = () => {
     for (const b of blocks) {
@@ -164,7 +191,15 @@ function makeHeap(stoneMaterial) {
   let swept = null;
   return {
     group,
-    reset(run) { swept = null; home(); group.visible = run.gates?.heap === 'shut'; },
+    // One draw for the paving, the heap and the rubble: the paving always; the rubble once the breach is open; the
+    // heap's blocks only while it is shut.
+    reset(run) {
+      swept = null;
+      home();
+      for (const b of blocks) b.gone = run.gates?.heap !== 'shut';
+      for (const r of rubble) r.gone = run.gates?.breach !== 'open';
+      show();
+    },
     sweep() {
       if (swept !== null) return;
       swept = 0;
@@ -172,9 +207,16 @@ function makeHeap(stoneMaterial) {
       blocks.forEach((b, i) => { b.v = { x: -9 - (i % 3) * 2.2, y: 3 + (i % 4), z: Math.sin(i * 2.3) * 2.4, spin: 2 + i % 3 }; });
     },
     update(run, dt, fallen) {
+      // Paving and rubble are small things: from 45 m off they are not drawn (one draw less on the meadow's walks).
+      group.visible = swept !== null || Math.hypot(run.hero.x - (BREACH.x0 + BREACH.x1) / 2, run.hero.z - (BREACH.z0 + BREACH.z1) / 2) < 45;
       if (swept === null) {
         // Shut by the rules as the wall falls: the blocks are down by the time its dust stands on the ledge.
-        group.visible = run.gates?.heap === 'shut' && (fallen === null || fallen > .9);
+        const down = fallen === null || fallen > .9, heaped = run.gates?.heap === 'shut' && down, open = run.gates?.breach === 'open' && down;
+        if (blocks[0].gone === heaped || rubble[0].gone === open) {
+          for (const b of blocks) b.gone = !heaped;
+          for (const r of rubble) r.gone = !open;
+          show();
+        }
         return;
       }
       swept += dt;
@@ -186,7 +228,8 @@ function makeHeap(stoneMaterial) {
         b.gone = b.at.y <= -12;
       }
       show();
-      group.visible = swept < 3;
+      // The blocks are in the sea after 3 s; the rubble stays.
+      if (swept >= 3) swept = null;
     }
   };
 }

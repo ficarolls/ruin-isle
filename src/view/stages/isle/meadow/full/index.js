@@ -2,7 +2,7 @@
 // the part's new land. Built when the hero comes near (stages/isle/make.js streams it), shown over the plain picture.
 import * as THREE from 'three';
 import { makeModelFoe } from '../../../../castfoes.js';
-import { AREA, FLOOR, PLACES, ground, makeWorldTexture, paintGrass, surfaceAt } from './land.js';
+import { AREA, FLOOR, PLACES, STEP, ground, makeWorldTexture, paintGrass, surfaceAt } from './land.js';
 import { makeFlowers, makeGrass, makeGround, makeRandom, makeTrees } from './grass.js';
 import { makeRuins, mergeStoneMeshes } from './ruins.js';
 import { makeMeadowEffects } from './effects.js';
@@ -64,6 +64,14 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   const { ruins: file, watcher, cloak: cloakFile } = files;
   const { shared, renderer } = kit;
   const group = new THREE.Group(), landscape = await makeWorldTexture(breathe);
+  // Lab (view.surfaces): the land's mesh lies where its shader lifts it, from this texture read between texels as the
+  // card reads it; a ray on the mesh itself would meet it flat at 0.
+  group.userData.drawnLand = (x, z) => {
+    const { data, width: w, height: h } = landscape.texture.image, half = THREE.DataUtils.fromHalfFloat;
+    const at = (i, j) => half(data[(Math.min(h - 1, Math.max(0, j)) * w + Math.min(w - 1, Math.max(0, i))) * 4]);
+    const u = (x - AREA.x0) / STEP - .5, v = (z - AREA.z0) / STEP - .5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    return (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+  };
   const { texture, heights, grassAt } = landscape;
   const stones = {};
   file.scene.traverse(o => { if (o.isMesh) stones[o.name] = o; });
@@ -78,7 +86,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   const cragDress = makeCragDress(stone({ moss: .4 }), kit.toon, shared, stone({ moss: .05, tint: 0xfff6ea })).group;
   floor.group.add(cragRock, cragDress, makeFallen(kit.toon));
   const water = makeWater(shared), farDress = [cragDress, water.group.getObjectByName('second-fall')], wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
-  const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe, cragTrees());
+  const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe, kit.phone), trees = await makeTrees(makeRandom(1595498329), breathe, cragTrees());
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit, cloakFile);
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);

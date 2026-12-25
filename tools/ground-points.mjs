@@ -1,0 +1,32 @@
+// The places the rules let one walk and a player is led over. `meadow` (the default): the court, the breach, the ledge
+// to the rock, the meadow's trodden way (trail). `hearth`: the square round the fire, the ways between the houses, the
+// glide's landing and the edge to the sea. One line of JSON: [[x, z, y], ...] with the rules' floor. check.py `ground`
+// asks the picture for its drawn surface under each, and for stone at body height (__lab.surfaces).
+import { createRun } from '../src/sim.js';
+import { floor } from '../src/levels/ground.js';
+import { BREACH, LEDGE, EDGES, trail } from '../src/levels/isle/meadow/land.js';
+import { COURT } from '../src/levels/isle/meadow/old.js';
+import { LEVELS } from '../src/levels/index.js';
+import { HEARTH } from '../src/levels/isle/hearth/land.js';
+
+const run = createRun({ level: 'isle', seed: 7 });
+Object.assign(run.gates, { front: 'open', court: 'open', far: 'open', breach: 'open', heap: 'open' });
+const SOLIDS = [...EDGES, ...LEVELS.isle.colliders.filter(c => /^(house|figure)-/.test(c.name ?? '') || c.part === 'hearth')];
+const blocked = (x, z, y) => SOLIDS.some(c => !(c.gate && run.gates[c.gate] === 'open') && y + 1 > c.low && y + .5 < c.high &&
+  (c.box ? Math.abs(x - c.x) < c.hx + .2 && Math.abs(z - c.z) < c.hz + .2 : Math.hypot(x - c.x, z - c.z) < c.r + .2));
+const out = new Map();
+const add = (x, z) => {
+  // A floor of the court's and the meadow's height (not a wall's top), not inside a solid.
+  const f = floor(run, x, z, 4.2);
+  if (f && !blocked(x, z, f.y)) out.set(`${x.toFixed(2)},${z.toFixed(2)}`, [+x.toFixed(2), +z.toFixed(2), +f.y.toFixed(3)]);
+};
+if (process.argv[2] === 'hearth') {
+  // The square and the village round it to the houses' backs, and on to the sea's edge north of it.
+  for (let x = HEARTH.x - 36; x <= HEARTH.x + 36; x += 1.5) for (let z = HEARTH.z - 40; z <= HEARTH.z + 24; z += 1.5) add(x, z);
+} else {
+  for (let x = -COURT.r; x <= COURT.r; x += 1) for (let z = COURT.z - COURT.r; z <= COURT.z + COURT.r; z += 1) if (Math.hypot(x - COURT.x, z - COURT.z) < COURT.r - .8) add(x, z);
+  for (let x = BREACH.x0 - .2; x <= BREACH.x1; x += .5) for (let z = BREACH.z0 + .2; z <= BREACH.z1 - .2; z += .5) add(x, z);
+  for (let x = LEDGE.x0 + .2; x <= LEDGE.x1; x += .5) for (let z = LEDGE.z0 + .2; z <= LEDGE.z1 - .2; z += .5) add(x, z);
+  for (let x = -40; x <= 40; x += 1) for (let z = -60; z <= 90; z += 1) if (trail(x, z) < .3) add(x, z);
+}
+console.log(JSON.stringify([...out.values()]));

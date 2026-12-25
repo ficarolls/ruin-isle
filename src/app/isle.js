@@ -123,7 +123,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         watch.event(e, run);
         switch (e.type) {
           case 'save': case 'card': case 'hunt': mark(); break;
-          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run), replace: !!e.replace }); mark(); break;
+          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run), replace: !!e.replace, interrupt: !!e.interrupt }); mark(); break;
           case 'down': {
             const id = watch.name(e, run, save.book);
             if (record(save.book, id, run)) cue({ type: 'page' });

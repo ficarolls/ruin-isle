@@ -136,6 +136,7 @@ export function makeBodyLand(toon) {
   const ground = new THREE.Mesh(groundGeometry(), toon({ key: 'isle-body', head: MEADOW, albedo: GROUND }));
   ground.receiveShadow = true;
   ground.frustumCulled = false;
+  ground.name = 'isle-body';
   group.add(ground);
 
   const next = rand(71), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
@@ -157,6 +158,7 @@ export function makeBodyLand(toon) {
   }
   tufts.count = n;
   tufts.frustumCulled = false;
+  tufts.name = 'body-grass';
   group.add(tufts);
 
   // Trees on the forest side: clumps of them west of the plateau, thicker towards the forest.
@@ -179,11 +181,13 @@ export function makeBodyLand(toon) {
   trees.count = n;
   trees.castShadow = true;
   trees.frustumCulled = false;
+  trees.name = 'body-trees';
   group.add(trees);
   // The same trees far off: one plain crown, no shadow (none of them is in the sun's box round the hero).
   const farTrees = new THREE.InstancedMesh(plainTree(), trees.material, TREES);
   farTrees.count = 0;
   farTrees.frustumCulled = false;
+  farTrees.name = 'body-far-trees';
   group.add(farTrees);
 
   // Foothill rock east of the plateau, up towards the mountain: broken blocks half sunk in the slope.
@@ -201,6 +205,7 @@ export function makeBodyLand(toon) {
   rocks.count = n;
   rocks.castShadow = true;
   rocks.frustumCulled = false;
+  rocks.name = 'body-rocks';
   group.add(rocks);
 
   const keptTufts = keepAll(tufts), keptTrees = keepAll(trees), keptRocks = keepAll(rocks);

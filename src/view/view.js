@@ -642,6 +642,33 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return next;
     },
     /** Lab only: every draw of one picture of the place, with what it drew and where. */
+    /**
+     * Lab only: the drawn surface under each `[x, z, y]`: the highest of what a ray down from `from` over y meets within
+     * `far` (stone, decks, the rock, a land drawn as it is) and the land's mesh where its shader lifts it (a stage's
+     * `userData.drawnLand`). Grass, water, smoke, bodies and shadow twins are no surface. null: nothing within reach.
+     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead.
+     */
+    surfaces(points, { from = .6, far = 1.2 } = {}) {
+      const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light/i;
+      const solid = [], lands = [];
+      scene.updateMatrixWorld(true);
+      stage.group.traverseVisible(o => {
+        if (o.userData.drawnLand) lands.push(o.userData.drawnLand);
+        if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || o.userData.drawnLandMesh || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (m?.transparent || m?.depthWrite === false || m?.isShaderMaterial) return;
+        solid.push(o);
+      });
+      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), start = new THREE.Vector3();
+      ray.far = far;
+      return points.map(([x, z, y]) => {
+        ray.set(start.set(x, y + from, z), down);
+        const hit = ray.intersectObjects(solid, false)[0];
+        let top = hit ? hit.point.y : -Infinity;
+        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) top = g; }
+        return Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+      });
+    },
     /** Lab only: every program the renderer holds, by name and the material it was made for. */
     programs() {
       return (renderer.info.programs ?? []).map(p => ({ id: p.id, name: p.name, used: p.usedTimes, key: p.cacheKey }));
@@ -799,6 +826,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         // The isle's first look at its mountain: the eye turns to the bowl's smoke and widens for a moment (calm
         // players too: it is slow and the keys keep their way).
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
+        case 'deedLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: e.long, lens: 52 }); break;
+        case 'wayLook': {
+          const [first, ...rest] = e.path.map(p => new THREE.Vector3(p.x, p.y, p.z));
+          rig.glance(first, { path: rest, long: 4.8, lens: 54 });
+          break;
+        }
         case 'hit':
           if (e.bite) hero.bite?.(e.bite);
           if (e.move) kick(run, e, .5);

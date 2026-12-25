@@ -17,6 +17,7 @@ const where = (a, b, yaw) => distance(a, b) < .05 ? 'under you' : `${clock(beari
 const behavior = {
   sleep: 'asleep', wake: 'waking', spawn: 'appearing', move: 'moving into range', tell: 'winding up',
   strike: 'attacking now', recover: 'recovering', flinch: 'staggered', tired: 'tired, open to attack', dizzy: 'dizzy after a crash',
+  open: 'open to attack', stun: 'stunned, open to attack', shift: 'changing its shape',
   roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten', catch: 'catching the hammer, cannot be hurt', finish: 'being finished'
 };
 const moves = { blob: 'hop', raider: 'slash', shade: 'slash', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow',
@@ -34,8 +35,9 @@ function freeWay(run, yaw, h, far = 8) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, solid, solid.r + r);
     if (d < limit) { limit = d; reason = solid.name ?? (Object.hasOwn(solid, 'id') ? 'bush (the sword cuts it)' : 'obstacle'); }
   }
-  // The vigil's crowd stands in the way as the sim's exit check sees it.
-  for (const e of run.enemies) if (e.ring !== undefined && body(e) && (e.x - hero.x) * dx + (e.z - hero.z) * dz > 0) {
+  // The vigil's crowd stands in the way as the sim's exit check sees it; a guardian's great body too (he shoulders the
+  // hero aside), so no way out points into him.
+  for (const e of run.enemies) if ((e.ring !== undefined || e.guardian) && body(e) && (e.x - hero.x) * dx + (e.z - hero.z) * dz > 0) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, e, e.radius + r);
     if (d < limit) { limit = d; reason = `${e.type} #${e.id}`; }
   }
@@ -188,7 +190,11 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
       return `${shape} ${at} ${where(hero, m, yaw)} ${when}: ${inside ? 'YOU ARE IN IT; ' + escape(run, m, yaw, ways, marks) : 'you are outside'}`;
     });
     const reach = distance(hero, e) <= run.tuning.sword.reach + e.radius ? ', in sword reach' : '';
-    return `#${e.id} ${e.type}, ${where(hero, e, yaw)}${reach}, ${e.hp} HP, ${e.circling && e.state === 'move' ? 'circling you' : behavior[e.state] ?? e.state}${(e.ring === undefined ? e.move : ['tell', 'strike'].includes(e.state)) || e.state === 'tell' ? ' (' + (moves[e.move ?? e.type] ?? e.move ?? e.type) + ')' : ''}${warnings.length ? ' - ' + warnings.join(' | ') : ''}`;
+    // A guardian keeps the name of its last move after it: it is named only while it winds up, and an opening says
+    // how long it lasts, so a player does not read an old opening into the next blow.
+    const named = e.guardian ? e.state === 'tell' : (e.ring === undefined ? e.move : ['tell', 'strike'].includes(e.state)) || e.state === 'tell';
+    const lasts = e.guardian && ['open', 'stun', 'recover'].includes(e.state) && e.stateTicks ? ` for ${time(Math.max(0, e.stateTicks - e.stateTick))}` : '';
+    return `#${e.id} ${e.type}, ${where(hero, e, yaw)}${reach}, ${e.hp} HP, ${e.circling && e.state === 'move' ? 'circling you' : behavior[e.state] ?? e.state}${lasts}${named ? ' (' + (moves[e.move ?? e.type] ?? e.move ?? e.type) + ')' : ''}${warnings.length ? ' - ' + warnings.join(' | ') : ''}`;
   });
   const paths = [...ways].map(([h, w]) => `${clock(h).replace(" o'clock", '')} ${gap(w.length)}${w.length < 8 ? ' to ' + w.reason : '+'}`);
   const story = storyText(run, yaw);

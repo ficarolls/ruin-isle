@@ -191,6 +191,11 @@ export const EDGES = [
   wallBox(BREACH.x0, BREACH.x1, BREACH.z0, BREACH.z1, { gate: 'breach', low: FLOOR - 1, high: WALL_TOP, name: 'breach' }),
   // Its heap on the ledge: open (no heap) until the wall falls, shut until the Watcher sweeps it away.
   wallBox(HEAP.x0, HEAP.x1, HEAP.z0, HEAP.z1, { gate: 'heap', low: FLOOR - 1, high: HEAP.high, name: 'heap' }),
+  // Low stubs of the old ruin's walls that the picture draws (public/ruins.glb) and the old meadow's rules never had:
+  // the far gate's two jambs, east of the court's gateway, and two on the meadow north of it. One walked through them
+  // (test/drawn-walls.test.js finds such places).
+  ...[[-4.8, -3.2, -40, -37.6, 1.8], [3.2, 4.8, -40, -37.6, 1.8], [3.2, 5.4, -12.4, -10.2, 1.4], [-11.4, -9.2, 1.6, 3.9, 1.6], [12.2, 14.9, 1.6, 2.9, 1.9]]
+    .map(([x0, x1, z0, z1, tall]) => wallBox(x0, x1, z0, z1, { low: FLOOR - 1, high: FLOOR + tall, name: 'ruin stub' })),
   // The bowl's parapet: each block a solid (the picture lays the same blocks, full/cragdress.js).
   ...parapet().map(p => ({ x: p.x, z: p.z, r: .5, low: BOWL.y - 1, high: BOWL.y + .1 + p.tall, name: 'parapet' }))
 ];

@@ -14,7 +14,7 @@ export function createCamera() {
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
-  let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0;
+  let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0, lift = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   // A glance: the eye turns and widens to show a place for a moment (the isle's first look at its mountain), through
   // the shot, so the walk keeps its own yaw: the player's keys mean what they meant. It eases in, holds, eases out.
@@ -46,7 +46,7 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
-      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = 0;
+      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = 0;
       risen = false;
       turnAt = null;
       untouched = keepSpeed = 0; keeping = false; rest = 0;
@@ -61,7 +61,13 @@ export function createCamera() {
      * Shows `to` for `long` seconds with a lens of `lens`, from an eye that keeps `back` metres behind the hero (away
      * from it) and `up` over his chest, so he stays in the picture while he walks; any input of the player ends it.
      */
-    glance(to, { lens = 58, long = 2.5, back = 6.5, up = 2.6 } = {}) { glance = { t: 0, long, to: to.clone(), lens, back, up }; },
+    // `path`: further places the eye's aim travels on to, in equal shares of `long` (each held a moment, then eased to
+    // the next); the eye itself stays where the first place put it, so it is one movement.
+    glance(to, { lens = 58, long = 2.5, back = 6.5, up = 2.6, path = null } = {}) {
+      // A glance that follows another goes on from where the eye stands, without easing back out first.
+      const from = glance && glance.out === undefined ? glance.on ?? 0 : 0;
+      glance = { t: from * .7, long: long + from * .7, to: to.clone(), lens, back, up, path: path?.map(p => p.clone()) ?? null, aim: to.clone() };
+    },
     // Ending fades out from where the glance stands: early in its fade-in it never swings on toward the place first.
     endGlance() { if (glance && glance.out === undefined) glance.out = glance.on ?? 0; },
     get glancing() { return !!glance; },
@@ -172,10 +178,24 @@ export function createCamera() {
       // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
       risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
       rise = ease(rise, risen ? 1 : 0, 4, dt);
-      const high = Math.min(75 * RAD, (aloft > 0 ? Math.max(pitch + squeeze, aloft * 10 * RAD) : pitch + squeeze) + rise * 30 * RAD);
-      const cp = Math.cos(high), dx = -Math.sin(yaw) * cp, dy = Math.sin(high), dz = -Math.cos(yaw) * cp;
+      let high = Math.min(75 * RAD, (aloft > 0 ? Math.max(pitch + squeeze, aloft * 10 * RAD) : pitch + squeeze) + rise * 30 * RAD);
+      let cp = Math.cos(high), dx = -Math.sin(yaw) * cp, dy = Math.sin(high), dz = -Math.cos(yaw) * cp;
       offset.set(dx, dy, dz);
-      const limit = place.clip(pivot, offset, length, run);
+      let limit = place.clip(pivot, offset, length, run);
+      // Boxed in (a shut gate or a deep wall right behind him, as after a retry in the court's gateway): rather than
+      // sit on his head the eye rises over him and looks down, where there is room. Only its height changes, never the
+      // way it faces, so the keys keep their meaning.
+      const over = Math.max(high, 70 * RAD), cpo = Math.cos(over);
+      offset.set(-Math.sin(yaw) * cpo, Math.sin(over), -Math.cos(yaw) * cpo);
+      const above = limit < Math.min(2.4, length * .45) ? place.clip(pivot, offset, length, run) : 0;
+      lift = ease(lift, above > limit + 1.2 ? 1 : 0, 4, dt);
+      if (lift > .005) {
+        high += (over - high) * lift;
+        cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
+        offset.set(dx, dy, dz);
+        limit = place.clip(pivot, offset, length, run);
+      }
+      offset.set(dx, dy, dz);
       free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
       if (free > limit + .25) free = limit + .25;
       trauma = Math.max(0, trauma - dt * 1.9);
@@ -221,7 +241,12 @@ export function createCamera() {
         offset.set(pivot.x - glance.to.x, 0, pivot.z - glance.to.z).normalize();
         shot.at.copy(pivot).addScaledVector(offset, glance.back);
         shot.at.y += glance.up;
-        shot.to.copy(glance.to); shot.lens = glance.lens;
+        if (glance.path) {
+          const points = [glance.to, ...glance.path], n = points.length - 1, u = clamp(glance.t / glance.long, 0, 1) * n;
+          const k = Math.min(n - 1, Math.floor(u));
+          glance.aim.copy(points[k]).lerp(points[k + 1], smoothstep(.35, 1, u - k));
+        }
+        shot.to.copy(glance.path ? glance.aim : glance.to); shot.lens = glance.lens;
         if (shot.on <= 0) { shot.on = 0; glance = null; }
       }
       if (shot.on > 0) {

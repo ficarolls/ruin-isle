@@ -455,7 +455,7 @@ export async function makeGrass(landscape, tone, random, breathe, phone) {
 }
 
 // ---------------------------------------------------------------- flowers: a few kinds in drifts
-export async function makeFlowers(grassAt, uCut, random, breathe) {
+export async function makeFlowers(grassAt, uCut, random, breathe, phone = false) {
   const group = new THREE.Group(), sample = [];
   // Every 25th flower placed, for the butterflies (life.js); it draws no number, so the drifts stay as they were.
   group.userData.sample = sample;
@@ -514,6 +514,13 @@ transformed += push_; transformed.y -= length(push_) * .35;`,
         if (placed % 25 === 0) sample.push({ x, z });
         mesh.setMatrixAt(placed++, matrix);
       }
+    }
+    // A phone draws three of every five, the drifts thinned and none taken whole: each flower is 16 triangles, and
+    // a meadow of them was over a tenth of what the phone may draw (tools/views.py). The random numbers stay drawn.
+    if (phone) {
+      let kept = 0;
+      for (let i = 0; i < placed; i++) if (i % 5 < 3) { mesh.getMatrixAt(i, matrix); mesh.setMatrixAt(kept++, matrix); }
+      placed = kept;
     }
     mesh.count = placed;
     mesh.receiveShadow = true;
