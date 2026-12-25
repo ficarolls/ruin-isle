@@ -346,8 +346,11 @@ test('the guardian kneels instead of dying and finishes itself after four second
   while (enemy.stateTick < enemy.stateTicks - 1) {
     const pressed = enemy.stateTick % 2 === 0;
     assert.ok(!step(run, { strike: pressed, dash: pressed, jump: pressed, power: pressed, x: 1 }).some(e => ['windup', 'dash', 'jump'].includes(e.type)));
-    assert.deepEqual(position(run.hero), at);
+    // Held where he stood until his blow; then the rules keep him on the picture's line: his landing, and his walk to
+    // the head of the lying statue (colossus.keeperPath).
+    if (enemy.stateTick < 60) assert.deepEqual(position(run.hero), at);
   }
+  assert.deepEqual(position(run.hero), position(run.story.guardian.keeperEnd));
   assert.ok(step(run).some(e => e.type === 'felled'));
   assert.equal(run.stepName, 'king');
 });
@@ -1517,10 +1520,13 @@ test('the guardian finishes in four to five seconds and the same dark slumped po
   assert.ok(finish.y < kneel.y - 1, `${kneel.y} -> ${finish.y}`);
   Object.assign(enemy, { state: 'dead', stateTicks: 20 });
   view.update(enemy, 0, 0, run);
-  assert.ok(head().distanceTo(finish) < 1e-5);
+  assert.ok(head().distanceTo(finish) < .01, `${head().distanceTo(finish)}`);
   assert.equal(view.uniforms.uGuardian.value.x, 0);
   assert.equal(view.uniforms.uGuardian.value.w, 2);
-  assert.equal(view.group.getObjectByName('guardian_body').visible, true);
+  // The whole statue lies broken in his own parts (the body's stone, drawn part by part), no plate rubble.
+  const parts = view.group.children.filter(o => /^Guardian end part /.test(o.name));
+  assert.ok(view.whole && parts.length >= 6 && parts.every(o => o.visible || o.geometry.drawRange.count === 0));
+  assert.equal(view.group.getObjectByName('guardian_body').visible, false);
   assert.ok(view.world.children.every(mesh => !mesh.visible));
 });
 

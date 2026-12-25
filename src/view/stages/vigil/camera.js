@@ -705,17 +705,45 @@ export function vigilShot(run, rig, hero, real, calm) {
         shot.at.lerp(scratch, reveal);
         shot.to.lerp(low.to, reveal);
         shot.lens = THREE.MathUtils.lerp(shot.lens, low.lens - drift * .5, reveal);
+        // The whole statue falls to a side: as he goes the eye turns after him to his whole lying length, a little wider.
+        const fallen = run.story.guardian.collapse.head;
+        if (fallen) {
+          const lie = smoothstep(END.knee, END.fallUntil + 20, t), y = land.height(foe.x, foe.z);
+          scratch.set(foe.x * .45 + fallen.x * .55, y + 2.2, foe.z * .45 + fallen.z * .55);
+          shot.to.lerp(scratch, lie * (portrait ? .3 : .6));
+          shot.lens += (portrait ? 3 : 6) * lie;
+          // As the dust settles the Keeper sets off round the crown: the eye keeps him.
+          const walk = smoothstep(END.dust - 10, END.dust + 40, t);
+          if (walk > 0) { scratch.set(pose.x, pose.y + 1.2, pose.z); shot.to.lerp(scratch, .45 * walk); shot.lens += 4 * walk; }
+        }
         want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(END.total - 24, END.total, t));
-        const head = fallenHead(run), rest = headRest(run);
+        // The head as the view laid it; without a picture of him (a test of the eye alone), where the rules say it lies.
+        const ruled = run.story.guardian.collapse.head;
+        const head = fallenHead(run) ?? (ruled ? { x: ruled.x, y: land.height(ruled.x, ruled.z) + 2.8, z: ruled.z } : null), rest = headRest(run);
         if (head && rest && t >= END.head) {
           // A cut to the calm face on its cheek, the eye low and near; two seconds, then the eye draws back and aside
           // until the Keeper stands whole beside it as he says his farewell.
-          const back = smoothstep(END.keeper, END.rest + 10, t), side = portrait ? .25 : .55;
-          const near = HEAD_EYE + (HEAD_TWO - HEAD_EYE) * back, x = rest.sx * side * back, z = rest.sz * side * back;
-          shot.at.set(head.x + rest.dx * near + x, land.height(head.x, head.z) + .85 + .3 * back, head.z + rest.dz * near + z);
-          const keeper = landing, k = back * .5;
-          shot.to.set(head.x + (keeper.x - head.x) * k, head.y + .02 + (.55 + (portrait ? .1 : 0)) * back, head.z + (keeper.z - head.z) * k);
-          shot.lens = portrait ? 60 + 6 * back : 40 + 2 * back;
+          // (the whole statue's Keeper walks in from beyond the crown: the eye has him by END.keeper)
+          const back = run.story.guardian.keeperEnd ? smoothstep(END.keeper - 50, END.keeper + 10, t) : smoothstep(END.keeper, END.rest + 10, t), side = portrait ? .25 : .55;
+          // (the whole statue's head lies high on his broad shoulders: the eye stands further off along the face's look and
+          // above it, clear of the shoulder, never under the stone)
+          const lying = !!run.story.guardian.keeperEnd, first = lying ? 4.6 : HEAD_EYE;
+          const near = first + (HEAD_TWO - first) * back, x = rest.sx * side * back, z = rest.sz * side * back;
+          const eyeY = lying ? head.y + 1.5 + .4 * back : land.height(head.x, head.z) + .85 + .3 * back;
+          shot.at.set(head.x + rest.dx * near + x, eyeY, head.z + rest.dz * near + z);
+          // The whole statue's end: the Keeper has walked to the head (keeperEnd). The eye draws back to the far side of
+          // the face from him, a little aside, so the face and the Keeper beyond it share the picture on any screen.
+          const keeper = run.story.guardian.keeperEnd ?? landing;
+          if (run.story.guardian.keeperEnd) {
+            // The eye draws back along the face's own look and up, to the face and the Keeper beyond the crown.
+            scratch.set(head.x + rest.dx * (HEAD_TWO + 1), head.y + 1.6, head.z + rest.dz * (HEAD_TWO + 1));
+            shot.at.lerp(scratch, back);
+            shot.to.set(head.x + (keeper.x - head.x) * .5 * back, head.y + .02 + .6 * back, head.z + (keeper.z - head.z) * .5 * back);
+          } else {
+            const k = back * .5;
+            shot.to.set(head.x + (keeper.x - head.x) * k, head.y + .02 + (.55 + (portrait ? .1 : 0)) * back, head.z + (keeper.z - head.z) * k);
+          }
+          shot.lens = portrait ? 60 + 8 * back : 40 + 4 * back;
           // A slow push in through the held face.
           shot.at.lerp(shot.to, .06 * smoothstep(END.head, END.keeper, t) * (1 - back));
         }

@@ -774,6 +774,11 @@ void main() {
       wakeGhost.visible = !!waking && bodyHere && wakeAge >= WAKE_SWAP && wakeAge < WAKE_SWAP + 9;
       wakeGone.value = wakeGhost.visible ? smoothstep(WAKE_SWAP, WAKE_SWAP + 8, wakeAge) : 0;
       placeShell(waking ? wakeAge : 1e4, awake(run) && bodyHere && run.stepName !== 'fall', frame.dt > 0 && !!waking);
+      // A slab lying by the eye (the end's low eye stands by the niche) would fill the picture: not drawn so near it.
+      if (frame.camera) for (const slab of shell) if (slab.mesh.visible) {
+        slabAt.setFromMatrixPosition(slab.mesh.matrixWorld);
+        if (slabAt.distanceTo(frame.camera.position) < 6) slab.mesh.visible = false;
+      }
       if (waking && bodyHere && wakeAge >= WAKE_SWAP - 3 && !burst && frame.dt > 0) { burst = true; burstShell(eye); }
       if (!waking) burst = false;
       placeStatues(eye, awake(run), run.stepName === 'fall', run.hero,

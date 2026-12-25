@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { GUARDIAN, SQUARE, ground } from '../../../levels/vigil/land.js';
-import { END } from '../../../colossus.js';
+import { END, KEEPER_WALK, keeperPath } from '../../../colossus.js';
 
 const brows = new WeakMap(), offsets = new WeakMap(), catches = new WeakMap(), catchRigs = new WeakMap();
 const scratchPose = {};
@@ -32,11 +32,31 @@ export function fallenHead(run) {
 // looking along (dx, dz) to where the near eye stands (HEAD_EYE metres off, the two-shot eye HEAD_TWO). The crown
 // points to the Keeper. Both eyes stay on the square; no rubble may lie on the way between the face and them (sight).
 export const HEAD_EYE = 2.8, HEAD_TWO = 5.4, HEAD_GAP = 1.45;
-const headRests = new WeakMap();
+const WALK = KEEPER_WALK;
+const headRests = new WeakMap(), bakedRests = new WeakMap();
+/** The whole statue's head where his death clip laid it (the view measures it): it takes the place of the chosen spot. */
+export function setHeadRest(run, rest) {
+  const scene = run.story.guardian.collapse;
+  if (!scene) return;
+  const on = k => ({ x: rest.x + rest.dx * k, z: rest.z + rest.dz * k });
+  bakedRests.set(scene, { ...rest, sight: [{ a: on(0), b: on(2.2), r: 1.1 }, { a: on(0), b: on(HEAD_TWO), r: .7 }] });
+}
 export function headRest(run) {
   const story = run.story.guardian, scene = story.collapse;
   if (!scene) return null;
+  if (bakedRests.has(scene)) return bakedRests.get(scene);
   if (headRests.has(scene)) return headRests.get(scene);
+  if (scene.head && scene.side && story.facing) {
+    // The whole statue's head where the rules say it lies, before the view has measured it: its face turned to his
+    // back's side and a little toward his feet, the crown away from his body (as the death clips lay it).
+    const { fx, fz } = story.facing, sign = scene.side === 'l' ? 1 : -1, sx = fz * sign, sz = -fx * sign;
+    const dx = -fx * .9 - sx * .44, dz = -fz * .9 - sz * .44, l = Math.hypot(dx, dz) || 1;
+    const rest = { x: scene.head.x, z: scene.head.z, dx: dx / l, dz: dz / l, sx, sz, tilt: .2 };
+    const on = k => ({ x: rest.x + rest.dx * k, z: rest.z + rest.dz * k });
+    rest.sight = [{ a: on(0), b: on(2.2), r: 1.1 }, { a: on(0), b: on(HEAD_TWO), r: .7 }];
+    headRests.set(scene, rest);
+    return rest;
+  }
   const keeper = story.landing ?? defaultLanding, gx = story.x ?? GUARDIAN.x, gz = story.z ?? GUARDIAN.z;
   let ux = keeper.x - gx, uz = keeper.z - gz;
   const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
@@ -119,15 +139,31 @@ export function finishPose(run, hero, mix = 0, out = scratchPose) {
     out.z = guardian.z + Math.cos(angle) * gap;
   }
   out.yaw = yaw;
-  // When the dust has settled he turns to the calm head that lies beside him.
-  const rest = t >= END.dust ? headRest(run) : null;
-  if (rest) {
-    const toHead = Math.atan2(rest.x - out.x, rest.z - out.z), k = smoothstep(END.dust, END.keeper, t);
-    out.yaw = yaw + Math.atan2(Math.sin(toHead - yaw), Math.cos(toHead - yaw)) * k;
-  }
   out.brow = brow;
   out.clip = t < 120 ? 'Smash' : 'Idle';
   out.moment = t < 60 ? .06 + .23 * smoothstep(4, 60, t) : t < 120 ? .29 + .71 * smoothstep(60, 120, t) : 0;
   out.weapon = t < 120 ? 'hammer' : 'sword';
+  // When the dust has settled he turns to the calm head that lies beside him; then he walks to it (the whole statue's
+  // end: to keeperEnd beside the head), and stands with the sword lowered.
+  const rest = t >= END.dust ? headRest(run) : null, end = run.story.guardian.keeperEnd;
+  if (rest) {
+    const toHead = Math.atan2(rest.x - out.x, rest.z - out.z), k = smoothstep(END.dust, END.head, t);
+    out.yaw = yaw + Math.atan2(Math.sin(toHead - yaw), Math.cos(toHead - yaw)) * k;
+  }
+  const path = rest && end && t >= WALK.from ? keeperPath(run.story.guardian, t) : null;
+  if (path) {
+    // His walk round the crown to beyond the head (the rules' line, colossus.keeperPath).
+    out.x = path.x; out.z = path.z;
+    if (path.walking) {
+      // A walk: the run's cycle at a walking pace; facing where he goes.
+      out.yaw = Math.atan2(path.b.x - path.a.x, path.b.z - path.a.z);
+      out.clip = 'Run';
+      out.moment = ((t - WALK.from) / 60 * WALK.cycles) % 1;
+    } else {
+      const toHead = Math.atan2(rest.x - out.x, rest.z - out.z), turn = smoothstep(0, 24, t - WALK.from - path.span);
+      const walked = Math.atan2(path.b.x - path.a.x, path.b.z - path.a.z);
+      out.yaw = walked + Math.atan2(Math.sin(toHead - walked), Math.cos(toHead - walked)) * turn;
+    }
+  }
   return out;
 }

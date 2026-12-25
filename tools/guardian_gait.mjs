@@ -11,7 +11,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const OUT = new URL('../src/levels/vigil/gait.js', import.meta.url);
 // Every clip gives its feet's contacts; the walks, turns, limps and the blows that carry him give their travel too.
-const STILL = new Set(['Kneel', 'Stand', 'IdleBreath']);
+// Held poses and the death (its topple is no travel of the rules).
+const STILL = new Set(['Kneel', 'Stand', 'IdleBreath', 'DeathL', 'DeathR']);
 const TRAVEL = /^(Walk|Turn|Limp|Smash$|Backhand$|Charge$)/;
 // Where a carrying blow lands, in its clip's frames at 30 a second (tools/guardian_anim.py report): the rules carry the
 // body to the blow's end by then.

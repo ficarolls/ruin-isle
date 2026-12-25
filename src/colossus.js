@@ -553,18 +553,78 @@ export function remember(run, e) {
   Object.assign(run.story.guardian, { x: e.x, z: e.z, facing: { fx: e.fx, fz: e.fz } });
 }
 
-// The end's beats, in ticks of the finish: the strike (time slows, SLOW_PACE), stillness, gold cracks run over him,
-// he looks down at the Keeper, the violet goes out from the feet up to the eyes, he falls apart top-down, dust, the near
-// shot of the head held two seconds, then the Keeper beside it says his line (rest) and the scene holds until it is said.
-export const END = { strike: 60, slowUntil: 72, gold: 108, look: 180, out: 192, fall: 228, fallUntil: 318, dust: 324, head: 352,
-  keeper: 472, rest: 496, total: 618 };
+// The end's beats, in ticks of the finish (the guardian's death clips DeathL / DeathR play at half the tick: clip frame =
+// tick / 2): the strike at the brow (time slows, SLOW_PACE), stillness, gold cracks run over him, his eyes find the
+// Keeper and go out, the good knee gives way (knee), he tips over sideways (fall) and strikes the stone at fallUntil:
+// shoulder, chest and head a tenth of a second apart (IMPACTS), and breaks along his great cracks in the dust; the calm
+// face held (head), the Keeper walks to it (keeper) and says his line (rest); the scene holds until it is said.
+export const END = { strike: 60, slowUntil: 72, gold: 108, look: 180, out: 192, knee: 196, fall: 244, fallUntil: 334, dust: 340,
+  head: 400, keeper: 520, rest: 580, total: 700 };
 export const SLOW_PACE = .4;
-// Light travels first; small stones drop before the weight-bearing hips and feet.
-const FALL = [[0, [0, 5, 6, 25, 26]], [19, [4, 7, 10, 8, 11, 9, 12]], [41, [1, 2]],
-  [61, [13, 14, 15, 16, 17, 18]], [75, [19, 22, 20, 23]], [90, [3, 21, 24]]].map(([t, pieces]) => [END.fall + t, pieces]);
-const piecePart = Object.fromEntries(Object.entries(PARTS).flatMap(([name, part]) => part.pieces.map(id => [id, name])));
-const endPoints = { 2: [0, 2.1, .6], 3: [0, 1.45, -.2], 7: [1.6, 2.4, .8], 9: [1.4, .7, 2.9],
-  10: [-1.6, 2.4, .8], 12: [-1.4, .7, 2.9], 21: [1, .35, .3], 24: [-1, .35, .3] };
+// The Keeper's walk at the end, round the crown to beyond the head: from this tick, metres a second, run cycles a second.
+export const KEEPER_WALK = { from: 340, speed: 2.6, cycles: .95 };
+/**
+ * Where the Keeper stands on the ground in the finish's tick t (the rules keep him there, the picture draws him on the
+ * same line): where he struck from until his blow lands (60-111 the picture flies him from it to the landing), then the
+ * landing, then from KEEPER_WALK.from the walk round the crown (via) to beyond the head; null without a whole-statue end.
+ * `leg` is which part of the walk he is on, `walking` whether he is still on it.
+ */
+export function keeperPath(story, t) {
+  const { from, landing, keeperVia: via, keeperEnd: end } = story;
+  if (!from || !landing || !end) return null;
+  if (t < 60) return { x: from.x, z: from.z, walking: false };
+  if (t < 111) {
+    // Round the outside of his body when the straight line would cross it (as the picture's leap does).
+    const k = smoothstep(60, 111, t), g = { x: story.x ?? 0, z: story.z ?? 0 }, R = 3.4;
+    const dx = landing.x - from.x, dz = landing.z - from.z, l2 = dx * dx + dz * dz || 1;
+    const c = clamp(((g.x - from.x) * dx + (g.z - from.z) * dz) / l2, 0, 1);
+    if (Math.hypot(from.x + dx * c - g.x, from.z + dz * c - g.z) >= R) return { x: mix(from.x, landing.x, k), z: mix(from.z, landing.z, k), walking: false };
+    const a = Math.atan2(from.x - g.x, from.z - g.z), b = Math.atan2(landing.x - g.x, landing.z - g.z);
+    const angle = a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+    const r = Math.max(R, mix(Math.hypot(from.x - g.x, from.z - g.z), Math.hypot(landing.x - g.x, landing.z - g.z), k));
+    return { x: g.x + Math.sin(angle) * r, z: g.z + Math.cos(angle) * r, walking: false };
+  }
+  const legs = [[landing, via ?? end], [via ?? end, end]];
+  const lengths = legs.map(([a, b]) => Math.hypot(b.x - a.x, b.z - a.z)), length = lengths[0] + lengths[1];
+  const span = Math.max(1, length / KEEPER_WALK.speed * 60), u = clamp((t - KEEPER_WALK.from) / span, 0, 1);
+  let d = length * (u * u * (3 - 2 * u)), leg = 0;
+  if (d > lengths[0] && lengths[1] > 0) { d -= lengths[0]; leg = 1; }
+  const [a, b] = legs[leg], k = lengths[leg] ? Math.min(1, d / lengths[leg]) : 1;
+  return { x: mix(a.x, b.x, k), z: mix(a.z, b.z, k), leg, a, b, walking: u > 0 && u < 1 && length > .3, span };
+}
+// Shoulder, chest, head: ticks after fallUntil.
+export const IMPACTS = [0, 6, 12];
+// Where his head comes to rest in the death clips, in his body's frame when the finish began (metres: to his left for
+// DeathL, his right for DeathR; forward), measured on the baked clips (.local/whole/b3 death_bake.py).
+export const DEATH_HEAD = { side: 5.4, front: -2.1 };
+// How wide his lying length is from his middle to the head's far side, for the room the fall needs.
+const LYING = 2.3;
+
+/**
+ * The finish's plan, fixed as it begins: which side he falls to (the side of the hand he still has, unless the square has
+ * no room there or the Keeper would stand in the way), where the Keeper lands from his blow (before him, toward that
+ * side, clear of the lying length), where the head will lie and where the Keeper ends beside it.
+ */
+export function deathPlan(run, e, side = null) {
+  const story = run.story.guardian, prefer = story.armLost && story.armSide === 'l' ? -1 : 1;
+  const plan = sign => {
+    // (metres in his frame as the finish began: x to the side he falls to, z forward; the lying statue spans about
+    // -2..6.7 along x and -4.4..4 along z, measured on the clips)
+    const at = (x, z) => bodyPoint(e, sign * x, 0, z);
+    const head = at(DEATH_HEAD.side, DEATH_HEAD.front), middle = at(DEATH_HEAD.side * .5, 0);
+    const room = insideSquare(head, LYING) && insideSquare(middle, LYING + 1.5) && insideSquare(at(7.9, -.6), 1);
+    const landing = safeKeeper(run, e, at(4.6, 5.6), 2.5);
+    // The Keeper's landing clear of the lying statue, and his walk round the crown to beyond the head.
+    const clear = Math.abs((landing.x - e.x) * e.fx + (landing.z - e.z) * e.fz) > 4.8;
+    const via = safeKeeper(run, e, at(7.9, 3.2), 2.4), keeper = safeKeeper(run, e, at(7.9, -.6), 2.4);
+    return { side: sign > 0 ? 'l' : 'r', head, landing, via, keeper, score: (room ? 0 : 2) + (clear ? 0 : 1) + (sign === prefer ? 0 : .5) };
+  };
+  // A side fixed before (as he knelt) stands.
+  const [best] = side ? [plan(side === 'l' ? 1 : -1)] : [plan(prefer), plan(-prefer)].sort((a, b) => a.score - b.score);
+  delete best.score;
+  return best;
+}
+
 export function collapse(run, e, events) {
   const story = run.story.guardian, scene = story.collapse;
   if (!scene) return;
@@ -578,15 +638,9 @@ export function collapse(run, e, events) {
   }
   if (e.stateTick === END.gold) events.push(event(e, 'goldCracks'));
   if (e.stateTick === END.look) events.push(event(e, 'lookDown'));
-  for (const [tick, pieces] of FALL) if (e.stateTick >= tick) for (const id of pieces) {
-    if (scene.detached.some(p => p.id === id)) continue;
-    const at = piecePart[id] ? partAt(e, piecePart[id]) : bodyPoint(e, ...endPoints[id]);
-    // The mound falls behind him, away from the Keeper in front, each piece a little to its own side.
-    const a = Math.atan2(-e.fx, -e.fz) + ((id * .618) % 1 - .5) * 1.7;
-    scene.detached.push({ id, ...at, tick: scene.at + tick, yaw: Math.atan2(e.fx, e.fz), fx: Math.sin(a), fz: Math.cos(a), final: true });
-    events.push(event(e, 'pieceFall', { piece: id }));
-  }
-  if (e.stateTick === END.dust) events.push(event(e, 'dustWave'));
+  if (e.stateTick === END.knee) events.push(event(e, 'deathKnee'));
+  IMPACTS.forEach((after, i) => { if (e.stateTick === END.fallUntil + after) events.push(event(e, 'deathImpact', { part: ['shoulder', 'chest', 'head'][i] })); });
+  if (e.stateTick === END.dust) events.push(event(e, 'dustWave', scene.head ? { x: scene.head.x * .5 + e.x * .5, z: scene.head.z * .5 + e.z * .5 } : {}));
 }
 
 // The three great breaks (the cape at shed, a forearm at armLost, a shin at downed) are each an event to watch: one
@@ -661,7 +715,7 @@ export function phases(run, e, events) {
 
 // The forearm's moment (phases): it breaks this many ticks into the stuck smash, he tears free this many after, and a
 // smash is forced as his next blow once it has been due this long.
-export const ARM_PLANT = 6, ARM_TEAR = 42, ARM_WAIT = 360, ARM_DUE = .45;
+export const ARM_PLANT = 6, ARM_TEAR = 42, ARM_WAIT = 360, ARM_DUE = .42;
 
 export function safeKeeper(run, e, preferred, away = e.radius + run.tuning.hero.radius + .05) {
   const start = insideSquare(preferred, run.tuning.hero.radius + .15), radius = run.tuning.hero.radius;

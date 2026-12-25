@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smoothstep } from '../geometry.js';
-import { END, insideSquare, PARTS, PIECE_NAMES } from '../colossus.js';
+import { END, IMPACTS, insideSquare, PARTS, PIECE_NAMES } from '../colossus.js';
 import { GAIT } from '../levels/vigil/gait.js';
 import { GUARDIAN } from '../levels/vigil/land.js';
 import { stone, NOISE, shared } from './light.js';
 import { makeChunkSet, makeGuardianChunks, rubbleRestSpot } from './guardian-chunks.js';
-import { braceKneePoint, finishPose, headRest, setBrow, setFallenHead, spearCatchPoint } from './stages/vigil/scene.js';
+import { braceKneePoint, finishPose, headRest, setBrow, setFallenHead, setHeadRest, spearCatchPoint } from './stages/vigil/scene.js';
 
 const GOLD = [2.6, 1.5, .45], VIOLET = [.55, .22, 1.9];
 const vec = (...xyz) => new THREE.Vector3(...xyz);
@@ -119,6 +119,10 @@ outgoingLight += vec3(.08, .12, .22) * rimEdge * uWhole;
 // A soft cool fill on the side the moon does not reach: stone, never a black cut-out. (The bowls' and lanterns' warm
 // light comes after this, strongest on his feet and legs.)
 outgoingLight += diffuseColor.rgb * vec3(.06, .065, .09) * (1. - moonSide) * uWhole;
+#ifdef FLOOR_LIGHT
+// Lying on the stone (the end), what faces down takes the floor's light: the cape under him is stone, never a black hole.
+outgoingLight += diffuseColor.rgb * vec3(.24, .2, .22) * smoothstep(.1, -.8, n.y) * uFloorLight;
+#endif
 // The storm's violet comes after this: give most of it back as grey light now, so it lifts him without staining him.
 vec3 stormTint = diffuseColor.rgb * uStormColor * (uStorm * (.3 + .7 * max(n.y, 0.)));
 outgoingLight += (dot(stormTint, vec3(.3, .55, .15)) * vec3(.8, 1., 1.12) - stormTint * .8) * uWhole;
@@ -371,10 +375,10 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     uGold: { value: 0 }, uGoldReach: { value: 0 }, uWound: { value: vec() }, uLocalMetres: { value: 1 },
     uEyeL: { value: vec(0, -100, 0) }, uEyeR: { value: vec(0, -100, 0) }, uEyeGlow: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(27) },
     uKeeperSight: { value: new THREE.Vector4(0, -100, 0, 1.4) }, uPieceDamage: { value: new Float32Array(27) },
-    uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, uWhole: { value: 1 }, uBreakWarm: { value: new THREE.Vector4(0, -100, 0, 0) }, uScars: { value: new Float32Array(24) }, ...mapUniforms
+    uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, uWhole: { value: 1 }, uFloorLight: { value: 0 }, uBreakWarm: { value: new THREE.Vector4(0, -100, 0, 0) }, uScars: { value: new Float32Array(24) }, ...mapUniforms
   };
   const materialCode = whole
-    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., mix(1.1, .5, smoothstep(.5, 4., vAt.y)), uWhole)\n#define NO_WORN\nvarying float vCav, vBreak; uniform float uWhole; uniform vec4 uBreakWarm, uScars[6];\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav; attribute vec2 _break;\n',
+    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., mix(1.1, .5, smoothstep(.5, 4., vAt.y)), uWhole)\n#define NO_WORN\n#define FLOOR_LIGHT\nvarying float vCav, vBreak; uniform float uWhole, uFloorLight; uniform vec4 uBreakWarm, uScars[6];\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav; attribute vec2 _break;\n',
       vertex: 'vGuardianLocal = position; vCav = _cav * 2. - 1.; vBreak = _break.x;', albedo: guardianLight.albedo + WHOLE_STONE, after: WHOLE_GRADE, uniforms }
     : { head: guardianLight.head + mapHead, vertex: 'vGuardianLocal = position;', albedo: guardianLight.albedo + guardianLight.maps, uniforms };
   const skin = guardian.skin?.(uniforms, materialCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian', ...materialCode });
@@ -583,8 +587,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     // The whole statue keeps his shape in the fight: only the end breaks him (the great breaks come in step b).
     if (story.shed && !whole) want |= 1 << MANTLE;
     if (story.armLost && !whole) for (const id of armPieces(story)) want |= 1 << id;
-    if (story.collapse?.coreRemoved) want |= 1 << 1;
-    for (const p of story.collapse?.detached ?? []) want |= 1 << p.id;
+    if (story.collapse?.coreRemoved && !whole) want |= 1 << 1;
+    if (!whole) for (const p of story.collapse?.detached ?? []) want |= 1 << p.id;
     if (want === mask && broken === shownBroken) return;
     mask = want; shownBroken = broken;
     let count = 0;
@@ -852,8 +856,12 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     piece.mesh.updateMatrixWorld(true);
   }
   /** Each picture: the warnings run to their place, the falling pieces fall. */
-  function updateBreaks(run, dt, story) {
+  function updateBreaks(run, dt, story, camera) {
     if (!whole) return;
+    // A broken piece lying by the eye would fill the picture: it is not drawn within a few metres of it.
+    if (camera) for (const entry of breaks.values()) if (entry.stage === 'lying' && !entry.planted) {
+      for (const piece of entry.pieces) piece.mesh.visible = piece.p.distanceTo(camera.position) > 4.5;
+    }
     // A run that starts past a break (a later step, a loaded save) finds it lying.
     if (story.shed) startBreak(BREAK_CAPE, run, true);
     if (story.armLost) startBreak(story.armSide === 'r' ? 3 : 2, run, true);
@@ -1092,6 +1100,236 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const BLOW_CLIPS = { fist: ['Fist', 33], sweep: ['Sweep', 31], stamp: ['Stamp', 29], smash: ['Smash', 54, 120],
     backhand: ['Backhand', 36], throw: ['Throw', 24], charge: ['Charge', 86] };
   const frames = name => clips.get(name).duration * 30;
+
+  // ---------------------------------------------------------------- the death (the whole statue)
+  // He topples as one body (the clips DeathL / DeathR, baked in Blender: .local/whole/b3 death_bake.py), and in the dust
+  // of the impact breaks along his great cracks into thick parts: head, chest, the arms at shoulder and elbow, the hips
+  // with one leg, and the other thigh and shin. Each part is the same skinned stone drawn on its own (the body's
+  // vertices, its own triangles), carried by a keyed offset of 10-30 cm; the open faces are capped flat in fresh stone
+  // (convex caps measured at load on the pose where he lies). No physics: the parts' keys are fixed here.
+  const DEATH_CLIPS = whole ? ['DeathL', 'DeathR'].filter(name => clips.has(name)) : [];
+  const deathReady = DEATH_CLIPS.length === 2;
+  const DEATH_BREAK = END.fallUntil + 8;
+  // The parts' keys (ticks after DEATH_BREAK, share of the way): a jump, a settle, the last bit.
+  const PART_KEYS = [[0, 0], [9, .45], [15, .42], [24, .8], [30, .78], [48, 1]];
+  const partKey = age => {
+    if (age <= 0) return 0;
+    for (let i = 1; i < PART_KEYS.length; i++) if (age <= PART_KEYS[i][0]) {
+      const [a, ka] = PART_KEYS[i - 1], [b, kb] = PART_KEYS[i];
+      return ka + (kb - ka) * smoothstep(0, 1, (age - a) / (b - a));
+    }
+    return 1;
+  };
+  const PART_NAMES = ['head', 'chest', 'armL', 'foreL', 'armR', 'foreR', 'hips', 'thigh', 'shin'];
+  // Each part's parent (it parts from it) and how far, in metres.
+  // The neck cracks but the collar stays close; the waist and one thigh open most (10-30 cm).
+  const PART_FROM = { head: ['chest', .04], armL: ['chest', .04], foreL: ['armL', .05], armR: ['chest', .04], foreR: ['armR', .05], hips: ['chest', .18], thigh: ['hips', .26], shin: ['thigh', .2] };
+  // The seams that open and are capped: chest-hips, hips-thigh, thigh-shin (part numbers, the smaller first).
+  const CAPPED = new Set([1 * 16 + 6, 6 * 16 + 7, 7 * 16 + 8]);
+  // Built once he kneels (the fight is over): some tens of milliseconds of measuring that no picture of the fight waits for.
+  let death = [null, null], partMeshes = [];
+  /** The death of one side (0 DeathL, 1 DeathR), measured once: only the side he will fall to is built as he kneels. */
+  function buildDeath(idx) {
+    if (!deathReady || death[idx]) return;
+    const saved = save();
+    const built = [DEATH_CLIPS[idx]].map(name => {
+      // The cracking leg is the one on the falling side.
+      const fall = name === 'DeathL' ? 'Left' : 'Right', other = fall === 'Left' ? 'Right' : 'Left';
+      const partOf = bone => {
+        const n = bone.name.replace(/^mixamorig[:]?/, '');
+        if (/^(Head|Neck)/.test(n)) return 0;
+        if (/^(Spine1|Spine2|LeftShoulder|RightShoulder|mantle)/.test(n)) return 1;
+        if (n === 'LeftArm') return 2;
+        if (/^Left(ForeArm|Hand)/.test(n)) return 3;
+        if (n === 'RightArm') return 4;
+        if (/^Right(ForeArm|Hand)/.test(n)) return 5;
+        if (n === fall + 'UpLeg') return 7;
+        if (n.startsWith(fall + 'Leg') || n.startsWith(fall + 'Foot') || n.startsWith(fall + 'Toe')) return 8;
+        if (/^(Hips|Spine)$/.test(n) || n.startsWith(other)) return 6;
+        return 1;
+      };
+      const boneParts = body.skeleton.bones.map(partOf), skin = geometry.attributes.skinIndex;
+      const tris = original.length / 3, triPart = new Uint8Array(tris);
+      for (let t = 0; t < tris; t++) {
+        const a = boneParts[skin.getX(original[t * 3])], b = boneParts[skin.getX(original[t * 3 + 1])], c = boneParts[skin.getX(original[t * 3 + 2])];
+        triPart[t] = b === c ? b : a;
+      }
+      return { name, triPart };
+    });
+    {
+      // Where he lies: the impact's last pose (the head down), measured once in the body's own group space.
+      const pos = geometry.attributes.position, at = vec(), inverseGroup = group.matrixWorld.clone().invert();
+      for (const d of built) {
+        play(d.name, (END.fallUntil + IMPACTS.at(-1)) / 60);
+        group.updateMatrixWorld(true);
+        const skinned = i => body.localToWorld(body.applyBoneTransform(i, at.fromBufferAttribute(pos, i))).applyMatrix4(inverseGroup).clone();
+        // The parts' middles and the seams between them (edges whose two triangles lie in two parts).
+        const sums = PART_NAMES.map(() => ({ sum: vec(), n: 0 })), edges = new Map(), seams = new Map();
+        for (let t = 0; t < d.triPart.length; t++) {
+          const part = d.triPart[t];
+          for (let j = 0; j < 3; j++) {
+            const u = original[t * 3 + j], v = original[t * 3 + (j + 1) % 3];
+            if (j === 0 && t % 4 === 0) { sums[part].sum.add(skinned(u)); sums[part].n++; }
+            const key = Math.min(u, v) * 1048576 + Math.max(u, v), other = edges.get(key);
+            if (other === undefined) { edges.set(key, part); continue; }
+            if (other === part) continue;
+            const pair = Math.min(part, other) * 16 + Math.max(part, other);
+            if (!seams.has(pair)) seams.set(pair, new Set());
+            seams.get(pair).add(u).add(v);
+          }
+        }
+        const middle = sums.map(m => m.n ? m.sum.divideScalar(m.n) : null);
+        // The keyed offset of each part: out from its parent along the ground, the parent's own offset carried.
+        const offset = PART_NAMES.map(() => vec());
+        for (const [i, name] of PART_NAMES.entries()) {
+          const from = PART_FROM[name];
+          if (!from || !middle[i]) continue;
+          const parent = PART_NAMES.indexOf(from[0]), out = middle[i].clone().sub(middle[parent] ?? middle[1]).setY(0);
+          if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
+          // Each part moves on its own, 10-30 cm: no part travels with its parent's slide as well.
+          offset[i].copy(out.normalize()).multiplyScalar(from[1]).setY(-.02);
+        }
+        // A flat cap of fresh stone over each seam, on both sides: the convex outline of the seam's points in its plane.
+        const caps = [];
+        for (const [pair, set] of seams) {
+          const a = Math.floor(pair / 16), b = pair % 16;
+          // Caps only where he opens wide (the waist, the hip and knee of the cracking leg): the neck, shoulders and
+          // elbows only crack, their seams stay close (a cap there would stand out past the collar and the pauldrons).
+          if (set.size < 10 || !CAPPED.has(pair)) continue;
+          const points = [...set].map(skinned);
+          const centre = points.reduce((s, p) => s.add(p), vec()).divideScalar(points.length);
+          // The plane: its normal the seam's thinnest direction (power iteration on the covariance's inverse spread).
+          const cov = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+          for (const p of points) { const q = [p.x - centre.x, p.y - centre.y, p.z - centre.z]; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cov[r][c] += q[r] * q[c]; }
+          for (let r = 0; r < 3; r++) cov[r][r] += 1e-4;
+          let n = middle[b] && middle[a] ? middle[b].clone().sub(middle[a]).normalize() : vec(0, 1, 0);
+          // Inverse iteration toward the smallest spread, started from the line between the two parts' middles.
+          const m = new THREE.Matrix3().set(...cov.flat()).invert();
+          for (let k = 0; k < 12; k++) n.applyMatrix3(m).normalize();
+          if (middle[b] && middle[a] && n.dot(middle[b].clone().sub(middle[a])) < 0) n.negate();
+          let u = vec(0, 1, 0).cross(n);
+          if (u.lengthSq() < .01) u = vec(1, 0, 0).cross(n);
+          u.normalize();
+          const w = n.clone().cross(u);
+          // Only the seam's points near its plane, and not the far strays of a ragged seam (a cape's hem, a pauldron's rim):
+          // the cap is the clean section of the stone, never a sheet out past the body.
+          const near = points.filter(p => Math.abs(p.clone().sub(centre).dot(n)) < .3);
+          const flat = near.map(p => [p.clone().sub(centre).dot(u), p.clone().sub(centre).dot(w)]);
+          const radii = flat.map(([x, y]) => Math.hypot(x, y)).sort((x, y) => x - y), cut = Math.min(radii[Math.floor(radii.length * .5)] * 1.35, radii[Math.floor(radii.length * .8)] ?? 0);
+          const kept = flat.filter(([x, y]) => Math.hypot(x, y) <= cut).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+          if (kept.length < 8) continue;
+          // Andrew's monotone chain.
+          const cross = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+          const hull = [];
+          for (const pass of [kept, [...kept].reverse()]) {
+            const start = hull.length;
+            for (const p of pass) { while (hull.length >= start + 2 && cross(hull.at(-2), hull.at(-1), p) <= 0) hull.pop(); hull.push(p); }
+            hull.pop();
+          }
+          if (hull.length < 3) continue;
+          for (const [part, sign] of [[a, 1], [b, -1]]) {
+            const corners = [];
+            const at2 = ([x, y]) => centre.clone().addScaledVector(u, x * .92).addScaledVector(w, y * .92).addScaledVector(n, -.015 * sign);
+            for (let i = 0; i < hull.length; i++) {
+              const p = at2(hull[i]), q = at2(hull[(i + 1) % hull.length]), c = centre.clone().addScaledVector(n, -.015 * sign);
+              if (sign > 0) corners.push(c, p, q); else corners.push(c, q, p);
+            }
+            const shape = new THREE.BufferGeometry().setFromPoints(corners);
+            shape.computeVertexNormals();
+            const metres = uniforms.uLocalMetres.value;
+            shape.setAttribute('aRest', new THREE.Float32BufferAttribute(corners.flatMap(p => [p.x / metres, p.y / metres, p.z / metres]), 3));
+            // Fresh stone of his own grey, no break light of the fight in it.
+          shape.setAttribute('color', new THREE.Float32BufferAttribute(corners.flatMap(() => [.8, .12, 0, 4 / 32]), 4));
+            shape.setAttribute('_cav', new THREE.Float32BufferAttribute(corners.map(() => .5), 1));
+            const mesh = new THREE.Mesh(shape, pieceSkin);
+            mesh.name = `Guardian end cap ${PART_NAMES[part]}`; mesh.visible = false; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.castShadow = true;
+            caps.push({ mesh, part });
+          }
+        }
+        // The resting head for the eye: the head's place and the way its face looks, in group space.
+        const head = bones.Head, face = vec(-1, 0, 0).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion()).invert());
+        const crown = vec(0, 1, 0).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion()).invert());
+        Object.assign(d, { offset, caps, middle, head: head.getWorldPosition(vec()).applyMatrix4(inverseGroup).add(offset[0]), face, crown });
+      }
+      mixer.stopAllAction();
+      pose(stand);
+      group.updateMatrixWorld(true);
+    }
+    // The triangles of the body as he is drawn now (no break comes after the kneel), part by part in one index the
+    // parts share: one small upload when they appear.
+    for (const d of built) {
+      const index = new original.constructor(original.length), ranges = [];
+      let n = 0;
+      for (let part = 0; part < PART_NAMES.length; part++) {
+        const start = n;
+        for (let t = 0; t < d.triPart.length; t++) if (d.triPart[t] === part && drawnTriangle(t * 3)) {
+          index[n++] = original[t * 3]; index[n++] = original[t * 3 + 1]; index[n++] = original[t * 3 + 2];
+        }
+        ranges.push([start, n - start]);
+      }
+      Object.assign(d, { index: new THREE.BufferAttribute(index.slice(0, n), 1), ranges });
+    }
+    death[idx] = built[0];
+    // The parts drawn after the break: the body's skinned stone, each with its own triangles, carried by its offset.
+    if (!partMeshes.length) partMeshes = PART_NAMES.map(name => {
+      const shape = new THREE.BufferGeometry();
+      for (const [key, attribute] of Object.entries(geometry.attributes)) shape.setAttribute(key, attribute);
+      shape.setDrawRange(0, 0);
+      const mesh = new THREE.SkinnedMesh(shape, body.material);
+      mesh.name = `Guardian end part ${name}`;
+      // Detached: the bones give the skinned stone in the world, the mesh's own matrix carries the part's offset.
+      mesh.bind(body.skeleton, body.bindMatrix);
+      mesh.bindMode = THREE.DetachedBindMode;
+      mesh.bindMatrixInverse.identity();
+      mesh.matrixAutoUpdate = false; mesh.matrixWorldAutoUpdate = false;
+      mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.visible = false;
+      if (body.customDepthMaterial) mesh.customDepthMaterial = body.customDepthMaterial;
+      return mesh;
+    });
+    pose(saved);
+    group.updateMatrixWorld(true);
+  }
+
+  /** A direction of the lying body (group space) on the ground in the world: { dx, dz } or { sx, sz }. */
+  const flatDir = (v, key) => {
+    const w = v.clone().applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion())).setY(0);
+    if (w.lengthSq() < 1e-6) w.set(1, 0, 0);
+    w.normalize();
+    return { [key + 'x']: w.x, [key + 'z']: w.z };
+  };
+  const deathSide = story => (story.collapse?.side ?? story.deathSide ?? 'l') === 'r' ? 1 : 0;
+  const deathOf = story => death[deathSide(story)];
+  let deathShown = null, partedHead = null;
+  const partTurn = new THREE.Matrix4(), partMove = new THREE.Matrix4(), groupInverse = new THREE.Matrix4();
+  /** The parts: shown from the break on (their triangles taken as the body is drawn now), offset by their keys. */
+  function showDeath(d, age) {
+    // (they hang in the group only while they are shown: hidden, they would still count in his bounds)
+    if (!d || age < 0) {
+      if (deathShown) { for (const mesh of partMeshes) group.remove(mesh); for (const x of death) for (const c of x?.caps ?? []) group.remove(c.mesh); deathShown = null; }
+      return false;
+    }
+    if (deathShown !== d) {
+      for (const x of death) for (const c of x?.caps ?? []) { c.mesh.visible = x === d; if (x === d) group.add(c.mesh); else group.remove(c.mesh); }
+      partMeshes.forEach((mesh, i) => {
+        group.add(mesh);
+        mesh.geometry.setIndex(d.index);
+        mesh.geometry.setDrawRange(...d.ranges[i]);
+        mesh.visible = d.ranges[i][1] > 0;
+      });
+      deathShown = d;
+    }
+    const k = partKey(age);
+    groupInverse.copy(group.matrixWorld).invert();
+    partMeshes.forEach((mesh, i) => {
+      const o = d.offset[i], c = d.middle[i] ?? vec();
+      // A small turn about the upright through its middle (two or three degrees), with the slide.
+      const turn = ((i * .618) % 1 - .5) * .09 * k;
+      partMove.makeTranslation(o.x * k, o.y * k, o.z * k).multiply(partTurn.makeTranslation(c.x, c.y, c.z)).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+      mesh.matrixWorld.copy(group.matrixWorld).multiply(partMove).multiply(groupInverse);
+      for (const cap of d.caps) if (cap.part === i) { cap.mesh.matrix.copy(partMove); cap.mesh.matrixWorldNeedsUpdate = true; }
+    });
+    return true;
+  }
   // Rule ticks onto clip frames by pieces: [tick, frame] pairs.
   const warp = (t, pairs) => {
     for (let i = 1; i < pairs.length; i++) if (t <= pairs[i][0] || i === pairs.length - 1) {
@@ -2144,6 +2382,8 @@ void main() {
     /** The first material that takes the colossus maps (the skin, or the thrown stone for the whole body). */
     get mapped() { return mappedMaterials[0]; },
     get chunks() { return chunks; },
+    /** Where each death clip lays him (group space): its head, the way the face looks, the parts' keyed offsets. */
+    get death() { buildDeath(0); buildDeath(1); return death.map(({ name, head, face, crown, offset, caps }) => ({ name, head, face, crown, offset, caps: caps.length })); },
     // Each rigid piece's box in its bone's own space (the same in any pose) and that bone: { bone, box } by piece id.
     get pieceBounds() { return bounds; },
     async upgradeChunks(load) {
@@ -2217,6 +2457,19 @@ void main() {
               color: [.36, .40, .47], alpha: .32, drag: .9, spin: f - .5, long: 1.6 });
           }
         }
+      } else if (ev.type === 'deathImpact' && deathReady) {
+        // Shoulder, chest, head strike the stone a tenth of a second apart: each a burst of dust low along the ground
+        // and the loose stones round it hop.
+        const story = run.story.guardian, side = (story.collapse?.side ?? 'l') === 'r' ? 'Right' : 'Left';
+        const bone = { shoulder: bones[side + 'Shoulder'], chest: bones.Spine2, head: bones.Head }[ev.part] ?? bones.Spine2;
+        bone.getWorldPosition(at);
+        const big = ev.part === 'chest' ? 1.3 : ev.part === 'head' ? .8 : 1;
+        effects?.dustRing?.(at.x, guardian.y + .15, at.z, Math.round(26 * big), 1.4 * big, 4.6 * big);
+        effects?.dust(at.x, guardian.y + .3, at.z, Math.round(18 * big), 3.6 * big, .9);
+        effects?.stones?.(at.x, guardian.y, at.z, Math.round(10 * big));
+        chips(vec(at.x, guardian.y + .4, at.z), Math.round(10 * big));
+      } else if (ev.type === 'deathKnee' && deathReady) {
+        for (const name of ['LeftLeg', 'RightLeg']) { bones[name].getWorldPosition(at); effects?.dustRing?.(at.x, guardian.y + .1, at.z, 10, .8, 2.2); }
       } else if (ev.type === 'blockLand') {
         leaveImpact(run, ev, ev.blockId);
       } else if (whole && ['shed', 'armLost', 'downed'].includes(ev.type)) {
@@ -2254,7 +2507,7 @@ void main() {
       model.position.set(0, 0, 0);
       model.rotation.set(0, 0, 0);
       model.visible = state !== 'wake' || t >= (guardian.stillUntil ?? WAKE_SWAP);
-      updateBreaks(run, dt, story);
+      updateBreaks(run, dt, story, camera);
       showPieces(story);
       let power = story.shed ? 1.8 : .85, cracks = 1, action = null;
       // Swapped in for the kneeling statue in its pale look, he takes his own darker carved stone as he rises.
@@ -2319,6 +2572,27 @@ void main() {
             effects?.dust(at.x, at.y, at.z, 10, 2.6, .6);
           }
         }
+      } else if (deathReady && (state === 'kneel' || state === 'finish' || state === 'dead')) {
+        // Down on one knee, then the death clip of the side he falls to (the rules fixed it as he knelt).
+        buildDeath(deathSide(story));
+        const d = deathOf(story), frame = state === 'kneel' ? 0 : state === 'finish' ? Math.min(frames(d.name), t / 2) : frames(d.name);
+        play(d.name, frame / 30);
+        // His eyes find the Keeper (the head turns to him), until the good knee gives way.
+        const look = state === 'finish' ? progress(END.look, END.look + 24, t) * (1 - progress(END.knee - 10, END.knee + 16, t)) : 0;
+        if (look > 0) {
+          const saved = bones.Head.quaternion.clone();
+          const to = group.worldToLocal(vec(story.landing?.x ?? run.hero.x, run.hero.y + 1.2, story.landing?.z ?? run.hero.z))
+            .sub(group.worldToLocal(bones.Head.getWorldPosition(vec()))).normalize();
+          const crown = vec(0, 1, 0).addScaledVector(to, -to.y).normalize();
+          aim('Head', crown.x, crown.y, crown.z);
+          bones.Head.quaternion.copy(saved.slerp(bones.Head.quaternion, look * .7));
+        }
+        const settled = save();
+        if (state === 'kneel') pose(entry, settled, .12 + .88 * progress(0, 46, t));
+        power = state === 'dead' ? 0 : state === 'kneel' ? .45 : .9 * (1 - progress(.39, .52, k));
+        cracks = 1 + (state === 'dead' ? 1 : state === 'finish' ? progress(END.fall, END.fallUntil, t) : 0);
+        uniforms.uFloorLight.value = state === 'dead' ? 1 : state === 'finish' ? progress(END.fall + 40, END.fallUntil, t) : 0;
+        footReady = false;
       } else if (state === 'kneel' || state === 'finish' || state === 'dead') {
         const ending = state === 'dead' ? 1 : state === 'finish' ? progress(END.fall - 12, END.fallUntil, t) : 0;
         pose(stand, kneel, 1);
@@ -2446,7 +2720,15 @@ void main() {
         struckBone.updateMatrixWorld(true);
       }
       swingCape(dt);
-      body.visible = model.visible;
+      // From the break in the dust on, his parts are drawn instead of the one body.
+      const parted = deathReady && showDeath(state === 'finish' || state === 'dead' ? deathOf(story) : null, state === 'dead' ? 1e4 : state === 'finish' ? t - DEATH_BREAK : -1);
+      body.visible = model.visible && !parted;
+      if (parted) {
+        const d = deathOf(story), head = vec().copy(d.head).applyMatrix4(group.matrixWorld);
+        setFallenHead(run, head);
+        setHeadRest(run, { x: head.x, z: head.z, ...flatDir(d.face, 'd'), ...flatDir(d.crown, 's'), tilt: .2 });
+        partedHead = head;
+      } else partedHead = null;
       lightHit();
       uniforms.uStrikeAt.value.w = Math.max(0, 1 - (e.flash + t - e.stateTick) / 9);
       if (struckBone && uniforms.uStrikeAt.value.w > 0) {
@@ -2495,6 +2777,15 @@ void main() {
         haloShape.attributes.position.needsUpdate = true;
       }
       scenery(run, dt, THREE.MathUtils.clamp(t - e.stateTick, 0, 1), e);
+      if (partedHead) {
+        // The calm face lit as it lies; in its shots the warm light of the Keeper's blade low across it from the crown.
+        const head = partedHead, keeper = story.landing, face = flatDir(deathOf(story).face, 'd');
+        faceLight.value.set(head.x, head.y, head.z, 1);
+        if (state === 'finish' && t >= END.head - 2 && keeper) {
+          const dx = keeper.x - head.x, dz = keeper.z - head.z, l = Math.hypot(dx, dz) || 1;
+          faceWarm.value.set(head.x + dx / l * .8 + face.dx * .9, guardian.y + .95, head.z + dz / l * .8 + face.dz * .9, 1.5 * smoothstep(END.head - 2, END.head + 6, t));
+        }
+      }
       hideBetween(camera, run, state);
       const finishing = state === 'finish';
       // In the end the Keeper stands whole in the dust of the fall: none of it veils him.

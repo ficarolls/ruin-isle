@@ -792,6 +792,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
             rig.kick(.5);
           }
           break;
+        case 'deathImpact': rig.shake(e.part === 'chest' ? .95 : .6); break;
         case 'hurt': hero.hurt(e.harm); rig.shake(e.harm === 'heavy' ? .9 : e.harm === 'light' ? .35 : .6); break;
         case 'ward': if (e.ended) hero.hurt(); break;
         case 'strike':

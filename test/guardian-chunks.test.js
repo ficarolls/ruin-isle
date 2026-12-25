@@ -140,7 +140,8 @@ for (const seed of [3, 7]) {
       if (bad.length > 12) break;
     }
     assert.deepEqual(bad, []);
-    assert.ok(chunked > 20 && ended, `the fight broke stone (${chunked} pictures with chunks) and reached the end`);
+    // The whole statue throws no chunks: he breaks into his own parts where he lies (whole guardian, step c).
+    assert.ok((view.whole || chunked > 20) && ended, `the fight broke stone (${chunked} pictures with chunks) and reached the end`);
   });
 }
 

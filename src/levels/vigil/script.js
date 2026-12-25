@@ -150,10 +150,14 @@ function finishGuardian(run, enemy, events, auto) {
   }
   pose(enemy, 'finish', run.tuning.colossus.finish);
   run.story.guardian.from = { ...position(run.hero), y: run.hero.y };
-  run.story.guardian.collapse = { at: run.tick, detached: [] };
+  // He falls to one side (colossus.deathPlan): the Keeper lands before him on that side, clear of his length, and
+  // ends beside the head.
+  const plan = colossus.deathPlan(run, enemy, run.story.guardian.deathSide ?? null);
+  run.story.guardian.collapse = { at: run.tick, detached: [], side: plan.side, head: plan.head };
   colossus.remember(run, enemy);
-  const landing = { x: enemy.x + enemy.fx * 3.2, z: enemy.z + enemy.fz * 3.2 };
-  run.story.guardian.landing = colossus.safeKeeper(run, enemy, landing, 2.5);
+  run.story.guardian.landing = plan.landing;
+  run.story.guardian.keeperEnd = plan.keeper;
+  run.story.guardian.keeperVia = plan.via;
   holdKeeper(run);
   run.freeze = 0;
   events.push({ type: 'finish', id: enemy.id, enemyType: enemy.type, ...position(enemy), ...(auto ? { auto: true } : {}) });
@@ -197,10 +201,19 @@ function guardianFight(run, events) {
     colossus.collapse(run, enemy, events);
     // Beside the calm head, after the dust: the Keeper's farewell.
     if (enemy.stateTick === colossus.END.rest) say(run, events, 'rest');
+    // The rules' Keeper goes where the picture draws him (colossus.keeperPath), so the eye that follows him after the
+    // scene is already on him and he never stands in the stone.
+    // (from his blow on: before it he may still be coming down from a jump, and lands as ever)
+    // (and only where his whole body is on the walk: one who struck from against a wall stays until his line leaves it)
+    const path = enemy.stateTick >= 60 ? colossus.keeperPath(guardian, enemy.stateTick) : null;
+    if (path && ground.walk(path.x, path.z, run) <= -run.tuning.hero.radius) {
+      const { x, z } = path, y = ground.height(x, z);
+      Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vx: 0, vy: 0, vz: 0, air: 0, safe: { x, z } });
+    }
     if (enemy.stateTick < spec.finish) return;
     enemy.hp = 0;
     run.story.life = 1;
-    const { x, z } = guardian.landing;
+    const { x, z } = guardian.keeperEnd ?? guardian.landing;
     Object.assign(run.hero, { x, z, px: x, pz: z, y: ground.height(x, z), py: ground.height(x, z), air: 0, vx: 0, vy: 0, vz: 0, safe: { x, z } });
     pose(enemy, 'dead', run.tuning.enemy.corpse);
     events.push({ type: 'felled', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
@@ -225,6 +238,8 @@ function guardianFight(run, events) {
     enemy.hp = 1;
     guardian.kneelAt = run.tick;
     pose(enemy, 'kneel', spec.kneel);
+    // The side he will fall to is fixed as he kneels: the kneel is the first picture of that side's death clip.
+    guardian.deathSide = colossus.deathPlan(run, enemy).side;
     events.push({ type: 'kneel', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
     colossus.remember(run, enemy);
     return;

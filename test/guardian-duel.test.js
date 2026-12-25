@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE, PIECE_NAMES, GREAT_GAP, ARM_PLANT, ARM_TEAR, ARM_WAIT } from '../src/colossus.js';
+import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, IMPACTS, SLOW_PACE, PIECE_NAMES, GREAT_GAP, ARM_PLANT, ARM_TEAR, ARM_WAIT } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
@@ -283,7 +283,7 @@ test('a due forearm makes the smash his next blow once ARM_WAIT has gone by with
   assert.deepEqual([...seen], ['smash'], `before the wait it was ${early}`);
 });
 
-test('the finish from every fighting state sheds the whole body top to bottom and opens the way to the King', () => {
+test('the finish from every fighting state topples the whole body and opens the way to the King', () => {
   for (const state of ['wake', 'move', 'tell', 'strike', 'tired', 'stuck', 'stagger', 'flinch', 'downed', 'rising', 'caught']) {
     const { run, e } = duel(), story = run.story.guardian;
     Object.assign(e, { state, hp: 1 });
@@ -297,16 +297,16 @@ test('the finish from every fighting state sheds the whole body top to bottom an
       const events = []; LEVELS.vigil.update(run, events); seen.push(...events);
     }
     assert.equal(run.stepName, 'king', state);
-    assert.equal(story.collapse.detached.length, PIECE_NAMES.length, state);
+    // One body: no plate leaves him; he falls to a side and breaks where he lies (the view).
+    assert.equal(story.collapse.detached.length, 0, state);
+    assert.ok(['l', 'r'].includes(story.collapse.side), state);
     assert.equal(story.coreOpen, true);
-    assert.equal(story.collapse.detached[0].id, 0);
-    assert.equal(story.collapse.detached.at(-1).id, 24);
-    for (const type of ['coreStrike', 'goldCracks', 'dustWave', 'felled']) assert.ok(seen.some(e => e.type === type), type);
+    for (const type of ['coreStrike', 'goldCracks', 'deathKnee', 'deathImpact', 'dustWave', 'felled']) assert.ok(seen.some(e => e.type === type), type);
     assert.ok(seen.some(e => e.type === 'say' && e.line === 'rest'));
   }
 });
 
-test('the end keeps its beats: strike and slow time, stillness, gold, the look down, the fall top-down, dust, the head', () => {
+test('the end keeps its beats: strike and slow time, stillness, gold, the look, the knee, the fall, the impacts, dust, the head', () => {
   const { run, e } = duel(), story = run.story.guardian;
   Object.assign(e, { hp: 1 });
   LEVELS.vigil.update(run, []);
@@ -327,18 +327,25 @@ test('the end keeps its beats: strike and slow time, stillness, gold, the look d
   // The Keeper's farewell is said in the finish, beside the head, once; the scene holds while it is heard (1.7 s).
   assert.deepEqual(at.say, [END.rest]);
   assert.ok((END.total - END.rest) / 60 >= 1.9);
-  assert.equal(at.pieceFall[0], END.fall);
-  assert.equal(at.pieceFall.at(-1), END.fallUntil);
+  assert.deepEqual(at.deathKnee, [END.knee]);
+  // Shoulder, chest, head strike the stone a tenth of a second apart as the fall ends.
+  assert.deepEqual(at.deathImpact, IMPACTS.map(after => END.fallUntil + after));
+  assert.deepEqual(IMPACTS.slice(1).map((t, i) => t - IMPACTS[i]), [6, 6]);
   assert.ok(at.felled[0] >= END.total);
   for (let i = END.strike; i < END.slowUntil; i++) assert.equal(paces[i], SLOW_PACE, `tick ${i}`);
   assert.ok(paces.slice(END.slowUntil).every(pace => pace === 1));
   assert.equal(run.pace, 1);
-  // Top-down: the head and shoulders first, the feet last; the mound falls behind him, away from the Keeper's landing.
-  const order = story.collapse.detached.map(p => p.id);
-  assert.ok(order.indexOf(0) < order.indexOf(21) && order.indexOf(1) < order.indexOf(19));
-  for (const p of story.collapse.detached) assert.ok(p.fx * e.fx + p.fz * e.fz < 0, `piece ${p.id} falls back`);
-  // Beats in order and the play from strike to dust within 4-5 s, the head shot after it.
-  const beats = [END.strike, END.slowUntil, END.gold, END.look, END.out, END.fall, END.fallUntil, END.dust, END.head, END.keeper, END.rest, END.total];
+  // He falls beside the Keeper, never on him: the Keeper's landing and his end place are clear of the lying length
+  // (from his middle to where the head lies), and he ends beside the head.
+  const head = story.collapse.head, dx = head.x - e.x, dz = head.z - e.z, l2 = dx * dx + dz * dz;
+  for (const p of [story.landing, story.keeperEnd]) {
+    const k = Math.max(0, Math.min(1, ((p.x - e.x) * dx + (p.z - e.z) * dz) / l2));
+    assert.ok(Math.hypot(p.x - e.x - dx * k, p.z - e.z - dz * k) > 2.3, 'clear of the lying length');
+  }
+  assert.ok(Math.hypot(story.keeperEnd.x - head.x, story.keeperEnd.z - head.z) < 3.4, 'beside the head');
+  assert.ok(Math.hypot(run.hero.x - story.keeperEnd.x, run.hero.z - story.keeperEnd.z) < 1e-6, 'the Keeper stays where the scene left him');
+  // Beats in order, the head shot after the dust.
+  const beats = [END.strike, END.slowUntil, END.gold, END.look, END.out, END.knee, END.fall, END.fallUntil, END.dust, END.head, END.keeper, END.rest, END.total];
   assert.ok(beats.every((t, i) => !i || t > beats[i - 1]));
   assert.equal(END.gold - END.slowUntil, 36, 'stillness .6 s');
   assert.equal(END.look - END.gold, 72, 'gold cracks 1.2 s');
@@ -670,7 +677,8 @@ test('kneeling wins on the same tick; the last position and facing survive the f
   assert.equal(run.story.guardian.x, -5);
   assert.equal(run.story.guardian.z, 6);
   assert.deepEqual(run.story.guardian.facing, { fx: 0, fz: 1 });
-  assert.ok(Math.hypot(run.hero.x + 5, run.hero.z - 6) < 5);
+  // He ends beside the head of the lying statue, his length (6.5 m to the head) from where he knelt.
+  assert.ok(Math.hypot(run.hero.x + 5, run.hero.z - 6) < 8.5);
   assert.ok(Math.hypot(run.hero.x - SQUARE.x, run.hero.z - SQUARE.z) < SQUARE.r);
   assert.equal(playFight('colossus', 'idle', 1).won, false);
 });

@@ -39,7 +39,7 @@ export const TUNING = {
   },
   colossus: {
     hp: 4550, radius: 2.8, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .4, vulnerable: 2.9, weakSpot: 3.5, crackSpot: 4.5,
-    reaction: 26, kneel: 240, downed: 240, finish: 618, caught: 145, catchHeal: .045, catchHealLoss: .015, deadline: 6600,
+    reaction: 26, kneel: 240, downed: 240, finish: 700, caught: 145, catchHeal: .045, catchHealLoss: .015, deadline: 6600,
     fist: { tell: 66, reach: 2.5, ahead: 3.1, near: 0, far: 4.5, harm: 'crush' },
     sweep: { tell: 62, reach: 5.5, near: 0, far: 4.5, harm: 'heavy' },
     stamp: { times: [58, 68, 78], radii: [2, 3.9, 5.8, 7.7], near: 0, far: 4.5, harm: 'heavy' },
