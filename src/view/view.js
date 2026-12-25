@@ -655,9 +655,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
      * Lab only: the drawn surface under each `[x, z, y]`: the highest of what a ray down from `from` over y meets within
      * `far` (stone, decks, the rock, a land drawn as it is) and the land's mesh where its shader lifts it (a stage's
      * `userData.drawnLand`). Grass, water, smoke, bodies and shadow twins are no surface. null: nothing within reach.
-     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead.
+     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead. `names`: `[top, mesh name, uv]` each.
      */
-    surfaces(points, { from = .6, far = 1.2 } = {}) {
+    surfaces(points, { from = .6, far = 1.2, names = false } = {}) {
       // The toys are solids of their own in the rules (toys.js), not the land's stone.
       const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
       const solid = [], lands = [];
@@ -674,9 +674,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return points.map(([x, z, y]) => {
         ray.set(start.set(x, y + from, z), down);
         const hit = ray.intersectObjects(solid, false)[0];
-        let top = hit ? hit.point.y : -Infinity;
-        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) top = g; }
-        return Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+        let top = hit ? hit.point.y : -Infinity, what = hit?.object.name ?? null;
+        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) [top, what] = [g, 'land']; }
+        const found = Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+        return names ? [found, what, hit?.uv ? [+hit.uv.x.toFixed(3), +hit.uv.y.toFixed(3)] : null] : found;
       });
     },
     /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */

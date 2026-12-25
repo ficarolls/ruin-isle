@@ -26,7 +26,8 @@ export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt
 export const FIGURES = [['warmer', .7, 4.2, 1.82], ['old', .84, 4.1, 1.5], ['child', .0, 4.3, 1.08], ['heart', .16, 4.2, 1.62], ['away', .3, 4.4, 1.7]]
   .map(([name, turn, dist, tall]) => {
     const p = at(turn, dist);
-    return { name, turn, ...p, yaw: toFire(p.x, p.z), tall, r: .34 };
+    // r: the body with its arms, as drawn (an arm held to the fire reached .6 m out of a body of .34).
+    return { name, turn, ...p, yaw: toFire(p.x, p.z), tall, r: .62 };
   });
 
 /**
@@ -45,6 +46,9 @@ export const HOUSES = [[.13, 'tall', 21], [.2, 'cottage', 20], [.32, 'long', 22]
 export const TOWER = { ...at(.06, 25), half: 1.85, h: 15, plinth: plinth(.06) };
 /** The well, the low wall with the stone cat, the flags' poles: on the square's edge, off the roads. */
 export const WELL = { ...at(.4, 10), r: 1.25 };
+/** The low wall the stone cat sleeps on (tools/hearth.py draws it 4 x .9 x .6 m, its length across the way to the fire). */
+const wallAt = at(.35, 16.2);
+export const LOW_WALL = { ...wallAt, yaw: toFire(wallAt.x, wallAt.z) + Math.PI / 2, w: 4, d: .6, h: .9 };
 /**
  * Where every road out of the Hearth ends: at the smoke of a place not yet woken. Each leaves the square through its
  * gap in the ring of houses (west at about .74, east at .26, north beside the tower), at least 3 m free of stone there.
@@ -82,6 +86,9 @@ export function villageColliders() {
   // The tower on its plinth of 5 m (tools/hearth.py): the plinth is its solid's foot.
   out.push({ name: 'bell-tower', box: true, x: TOWER.x, z: TOWER.z, hx: 2.5, hz: 2.5, low: GROUND - 2, high: GROUND + TOWER.plinth + TOWER.h + 4 });
   out.push({ name: 'well', x: WELL.x, z: WELL.z, r: WELL.r, low: GROUND - 1, high: GROUND + .9 });
+  out.push({ name: 'low-wall', box: true, turn: LOW_WALL.yaw, x: LOW_WALL.x, z: LOW_WALL.z, hx: LOW_WALL.w / 2, hz: LOW_WALL.d / 2, low: GROUND - 1, high: GROUND + LOW_WALL.h + .4 });
+  // The bench: its seat .6 m up is more than a step.
+  out.push({ name: 'bench', box: true, turn: BENCH.yaw, x: BENCH.x, z: BENCH.z, hx: BENCH.w / 2, hz: .25, low: GROUND - 1, high: GROUND + .6 });
   for (const [i, f] of FIGURES.entries()) out.push({ name: `figure-${i}`, x: f.x, z: f.z, r: f.r, low: GROUND - 1, high: GROUND + f.tall });
   out.push({ name: 'fire-place', x: FIRE_PLACE.x, z: FIRE_PLACE.z, r: FIRE_PLACE.r, low: GROUND - 1, high: FIRE_PLACE.high });
   return out;

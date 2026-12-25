@@ -8,18 +8,24 @@ import { BREACH, LEDGE, EDGES, trail } from '../src/levels/isle/meadow/land.js';
 import { COURT } from '../src/levels/isle/meadow/old.js';
 import { LEVELS } from '../src/levels/index.js';
 import { HEARTH } from '../src/levels/isle/hearth/land.js';
+import { boxGapOf } from '../src/geometry.js';
 
 const run = createRun({ level: 'isle', seed: 7 });
 Object.assign(run.gates, { front: 'open', court: 'open', far: 'open', breach: 'open', heap: 'open' });
 // Every solid of the isle but the black walls of closed parts (which stand where nothing is walked).
 const SOLIDS = [...EDGES, ...LEVELS.isle.colliders.filter(c => c.name !== 'closed')];
 const blocked = (x, z, y) => SOLIDS.some(c => !(c.gate && run.gates[c.gate] === 'open') && y + 1 > c.low && y + .5 < c.high &&
-  (c.box ? Math.abs(x - c.x) < c.hx + .2 && Math.abs(z - c.z) < c.hz + .2 : Math.hypot(x - c.x, z - c.z) < c.r + .2));
+  // A box is turned (`turn`): its gap is taken in its own frame (as axis-aligned, the corners of the turned houses
+  // were counted as walked places).
+  (c.box ? boxGapOf(c, x, z) < .2 : Math.hypot(x - c.x, z - c.z) < c.r + .2));
+// The things that break stand on the ground as solids of their own (toys.js), drawn by the toys' picture: the top of
+// a barrel is no walked place of the land.
+const TOYS = new Set(Object.values(LEVELS.isle.toys).flatMap(t => t.things.map(thing => thing.id)));
 const out = new Map();
 const add = (x, z) => {
   // A floor of the court's and the meadow's height (not a wall's top), not inside a solid.
   const f = floor(run, x, z, 4.2);
-  if (f && !blocked(x, z, f.y)) out.set(`${x.toFixed(2)},${z.toFixed(2)}`, [+x.toFixed(2), +z.toFixed(2), +f.y.toFixed(3)]);
+  if (f && !TOYS.has(f.id) && !blocked(x, z, f.y)) out.set(`${x.toFixed(2)},${z.toFixed(2)}`, [+x.toFixed(2), +z.toFixed(2), +f.y.toFixed(3)]);
 };
 if (process.argv[2] === 'hearth') {
   // The square and the village round it to the houses' backs, and on to the sea's edge north of it.
