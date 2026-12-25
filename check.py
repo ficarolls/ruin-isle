@@ -1209,9 +1209,10 @@ def check_ground(browser, url, out):
         if page.evaluate('() => __game.state') == 'menu':
             page.keyboard.press('Enter')
             page.evaluate('() => __lab.advance(5)')
-        # After the Watcher: the wall down, the heap swept, the breach open, as the course leaves them.
+        # After the Watcher: the wall down, the heap swept, the breach open, as the course leaves them; 3 s for the
+        # opened doors to sink into the floor (the court's had 1.7 m of it still up after half a second).
         page.evaluate("() => __lab.court('flight')")
-        page.evaluate('() => __lab.advance(30)')
+        page.evaluate('() => __lab.advance(180)')
         for area, points in places.items():
             if area == 'hearth':
                 # The Hearth's picture comes with the hero near it.
