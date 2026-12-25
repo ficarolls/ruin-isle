@@ -81,7 +81,8 @@ export function eyeFor(level, views = []) {
       for (let s = .4; s < length; s += .3) {
         const x = pivot.x + direction.x * s, y = pivot.y + direction.y * s, z = pivot.z + direction.z * s;
         // Close in front of a post or a deck rather than behind it: a hidden hero is worse than a near one.
-        if (inside(x, y, z, run.tick, run)) return Math.max(.8, s - .4);
+        // (against a wall closer than that, nearer still: at .8 m the eye stood inside the wall the hero leant on)
+        if (inside(x, y, z, run.tick, run)) return s - .4 >= .8 ? s - .4 : inside(pivot.x + direction.x * .8, pivot.y + direction.y * .8, pivot.z + direction.z * .8, run.tick, run) ? .35 : .8;
       }
       return length;
     }

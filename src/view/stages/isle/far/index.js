@@ -127,13 +127,19 @@ void main() {
  */
 // Seen from 400 m: a deck 16 m broad of stones 5 m long, 3.5 m thick, so its side and underside read from below.
 const BRIDGE = { width: 16, step: 5, deck: 3.5, cuts: [0, .5, .68, .85, 1] };
+// Its first span climbs steeply west of the village and bends over, ending in the air left of the temple.
+const BRIDGE_P = [new THREE.Vector3(-70, 2, -262), new THREE.Vector3(-62, 140, -300), new THREE.Vector3(120, 150, -385), new THREE.Vector3(PEAK.x - 10, 95, PEAK.z + 60)];
+const bridgeAlong = t => {
+  const u = 1 - t, P = BRIDGE_P;
+  return new THREE.Vector3().addScaledVector(P[0], u * u * u).addScaledVector(P[1], 3 * t * u * u).addScaledVector(P[2], 3 * t * t * u).addScaledVector(P[3], t * t * t);
+};
+// The bridge's body for the eye: points along its first spans a metre or so apart (its foot glows white from within:
+// an eye inside it saw nothing else)
+const BRIDGE_BODY = Array.from({ length: 160 }, (_, i) => bridgeAlong(.68 * i / 159));
+/** Whether a point is inside the bridge of light (with 2 m to spare round its 16 m deck): no place for the eye. */
+export const inBridge = (x, y, z) => x > -110 && x < 160 && z < -240 && BRIDGE_BODY.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < 100 && Math.abs(p.y - y) < 6);
 function makeBridge(toon, shared) {
-  // Its first span climbs steeply west of the village and bends over, ending in the air left of the temple.
-  const P = [new THREE.Vector3(-70, 2, -262), new THREE.Vector3(-62, 140, -300), new THREE.Vector3(120, 150, -385), new THREE.Vector3(PEAK.x - 10, 95, PEAK.z + 60)];
-  const along = t => {
-    const u = 1 - t;
-    return new THREE.Vector3().addScaledVector(P[0], u * u * u).addScaledVector(P[1], 3 * t * u * u).addScaledVector(P[2], 3 * t * t * u).addScaledVector(P[3], t * t * t);
-  };
+  const along = bridgeAlong;
   // Stone lit from within: pale old stone, gold burning out of every joint and most where it is broken.
   const material = toon({
     key: 'bridge-stone', ash: false, air: .55,
@@ -208,6 +214,7 @@ void main() {
 export const summitView = {
   name: 'summit',
   files: ['far'],
+  eyeBlock: (x, y, z) => inBridge(x, y, z),
   build({ toon, shared, tinted }, files) {
     const group = new THREE.Group();
     // The temple from the file: its one great pointed arch is part of it, no rows of small windows from afar.

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
-import { makeBodyLand } from './land.js';
+import { inCrown, makeBodyLand } from './land.js';
 import { TOWER } from '../../../../levels/isle/hearth/village.js';
 
 // Past this many metres from the square the village is drawn plain: the crag's top (about 160 m) still sees its tower.
@@ -31,6 +31,8 @@ export const emptyHearth = (HEARTH, GROUND) => ({
 // (`breakable-<what>-<n>`), so the rules can make them break.
 export const hearthView = {
   name: 'hearth',
+  // the trees' crowns are no place for the eye (in one it saw only leaves)
+  eyeBlock: (x, y, z) => x < -20 && inCrown(x, y, z),
   files: ['hearth'],
   shapes: [],
   build({ toon, cue }, files) {
