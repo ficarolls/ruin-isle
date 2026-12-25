@@ -42,6 +42,24 @@ ao *= mix(1., .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r, uMapWeight);
 `
 };
 
+/** The guardian's normal and occlusion maps for the device, or null when either fails. */
+export async function loadMaps(phone, load = path => new THREE.TextureLoader().loadAsync(path)) {
+  const names = phone ? ['normal-512', 'occlusion-256'] : ['normal', 'occlusion'];
+  const [normal, occlusion] = await Promise.all(names.map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
+  if (!normal || !occlusion) {
+    normal?.dispose(); occlusion?.dispose();
+    return null;
+  }
+  for (const map of [normal, occlusion]) {
+    map.flipY = false; map.colorSpace = THREE.NoColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.needsUpdate = true;
+  }
+  return { normal, occlusion };
+}
+
+export function disposeMaps(maps) { maps?.normal.dispose(); maps?.occlusion.dispose(); }
+
 export function makeColossus(source, guardian = GUARDIAN, effects) {
   const group = new THREE.Group(), model = clone(source.scene.getObjectByName('guardian_rig'));
   group.add(model);
@@ -817,33 +835,27 @@ void main() {
       }
     }
   }
-  let maps = null, disposed = false, mapAge = 0;
-  async function bringMaps(load = path => new THREE.TextureLoader().loadAsync(path)) {
-    const normal = guardian.phone ? 'normal-512' : 'normal', occlusion = guardian.phone ? 'occlusion-256' : 'occlusion';
-    const [n, o] = await Promise.all([normal, occlusion].map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
-    if (disposed || !n || !o) {
-      n?.dispose(); o?.dispose();
-      return;
-    }
-    for (const map of [n, o]) {
-      map.flipY = false; map.colorSpace = THREE.NoColorSpace;
-      map.wrapS = map.wrapT = THREE.RepeatWrapping;
-      map.needsUpdate = true;
-    }
-    mapUniforms.uOcclusion.value = o;
-    for (const material of [skin, rockMaterial]) {
-      material.normalMap = n;
-      material.normalScale.set(0, 0);
-      material.needsUpdate = true;
-    }
-  }
+  let mapsChosen = false, disposed = false, mapAge = 0;
   return {
     group, world, bones, materials: [skin], uniforms, reset,
     /** The largest gap so far between a planted foot's hold and its clip, in metres; reading it starts a new count. */
     feetGap() { const gap = feetGap; feetGap = 0; return gap; },
-    // Asked only after the first picture; the moving body waits for them (view.js fetchLater), so the wake never meets
-    // a new program. One promise for every caller: whoever asks second also waits until the maps are on.
-    upgradeMaps(load) { return maps ??= disposed ? Promise.resolve() : bringMaps(load); },
+    /**
+     * The maps (from loadMaps) or null for plain stone, chosen once before the body is first warmed or drawn: a later
+     * call changes nothing, so no program of a body in play ever changes. True when the maps went on.
+     */
+    useMaps(maps) {
+      if (mapsChosen) return false;
+      mapsChosen = true;
+      if (!maps || disposed) return false;
+      mapUniforms.uOcclusion.value = maps.occlusion;
+      for (const material of [skin, rockMaterial]) {
+        material.normalMap = maps.normal;
+        material.normalScale.set(0, 0);
+        material.needsUpdate = true;
+      }
+      return true;
+    },
     updateMaps(real) {
       if (!skin.normalMap || mapAge >= MAP_FADE) return;
       mapAge = Math.min(MAP_FADE, mapAge + real);

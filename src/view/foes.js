@@ -7,7 +7,8 @@ import { bonesOf, shape, soften } from './hero.js';
 import { smoothstep } from '../geometry.js';
 import { fireCuts } from './effects.js';
 import { makeShadow } from './shadow.js';
-import { makeColossus } from './colossus.js';
+import { disposeMaps, loadMaps, makeColossus } from './colossus.js';
+import { byDeadline } from './warm.js';
 import { CROWD, makeHorde } from './horde.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -432,7 +433,9 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
     if (f.world) group.add(f.world);
     return f;
   }
-  let disposed = false, attaching = null;
+  let disposed = false, attaching = null, attached = null, mapsLoad = null, mapsChoice = null;
+  // Bodies built from a later file, in the group (so a warm-up can draw them unseen) but not yet in the pool.
+  const waiting = [];
   // The crowd is not a pool of bodies: it is one mesh of instances.
   const horde = CROWD.some(type => kinds[type]) ? makeHorde(files.husk, CROWD.reduce((sum, type) => sum + (kinds[type] ?? 0), 0), ground) : null;
   if (horde) group.add(horde.mesh);
@@ -459,9 +462,11 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   }
   return {
     group, live,
-    /** A file that came after the first picture: the bodies made from it join the pool, hidden. */
-    // The bodies are built aside and join the pool all at once, so a picture in between never finds half a pool;
-    // a pool disposed meanwhile takes none of them.
+    /**
+     * A file that came after the first picture: the bodies made from it are built aside, all at once, and wait hidden
+     * in the group, out of the pool, until `publish`: no picture draws one before it is readied. Asking again gives the
+     * same bodies; a pool disposed meanwhile takes none of them.
+     */
     attach(name, file, wait = async () => {}) {
       if (name !== 'guardian-body' || !kinds.colossus || files['guardian-body']) return Promise.resolve([]);
       return attaching ??= (async () => {
@@ -482,13 +487,29 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
           throw error;
         }
         if (disposed) { for (const f of made) f.dispose?.(); return []; }
-        for (const f of made) { group.add(f.group); if (f.world) group.add(f.world); spare.colossus.push(f); }
-        files['guardian-body'] = file;
+        for (const f of made) { group.add(f.group); if (f.world) group.add(f.world); waiting.push(f); }
+        attached = file;
         return made;
       })();
     },
-    upgradeMaps() { return Promise.all([...(spare.colossus ?? []), ...live.values()].map(f => f.upgradeMaps?.())); },
-    dispose() { disposed = true; for (const f of [...(spare.colossus ?? []), ...live.values()]) f.dispose?.(); },
+    /** The attached bodies join the pool: from the next picture on a guardian of the rules takes one. */
+    publish(made) {
+      if (disposed || !attached) return;
+      for (const f of made) {
+        const at = waiting.indexOf(f);
+        if (at < 0) continue;
+        waiting.splice(at, 1);
+        spare.colossus.push(f);
+      }
+      files['guardian-body'] = attached;
+    },
+    /** Starts the download of the guardian's optional maps, once; a failure is null. */
+    fetchMaps(load) {
+      return mapsLoad ??= kinds.colossus ? loadMaps(!!stage.guardian?.phone, load) : Promise.resolve(null);
+    },
+    /** Mapped or plain stone, chosen once: maps that come after `ms` are thrown away, never put on a body. */
+    chooseMaps(ms) { return mapsChoice ??= byDeadline(this.fetchMaps(), ms, disposeMaps); },
+    dispose() { disposed = true; for (const f of [...(spare.colossus ?? []), ...waiting, ...live.values()]) f.dispose?.(); },
     reset() {
       for (const [id, f] of live) park(id, f);
       horde?.reset();
@@ -537,6 +558,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
       }
       // The guardian's maps can finish fading while he is still offstage.
       for (const f of spare.colossus ?? []) f.updateMaps(real);
+      for (const f of waiting) f.updateMaps(real);
     }
   };
 }

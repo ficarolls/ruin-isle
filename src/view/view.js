@@ -11,29 +11,18 @@ import { makeEffects } from './effects.js';
 import { makePost } from './post.js';
 import { createPace } from './pace.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
+import { makeWarmUp, materials, textures } from './warm.js';
 
 // Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
 const COMMON = ['kit'];
+// The guardian's optional maps may come this long after his body; later, he is plain stone for the stage.
+const MAP_WAIT = 4000;
 const heroFile = name => STAGES[name].hero ?? 'hero';
-
-function textures(material, add) {
-  for (const value of Object.values(material)) if (value?.isTexture) add(value);
-  for (const uniforms of [material.uniforms, material.userData.uniforms]) {
-    if (uniforms) for (const { value } of Object.values(uniforms)) if (value?.isTexture) add(value);
-  }
-}
 
 // Bytes of one texel: channels by format times bytes by type.
 const CHANNELS = { [THREE.RedFormat]: 1, [THREE.RedIntegerFormat]: 1, [THREE.RGFormat]: 2, [THREE.RGIntegerFormat]: 2, [THREE.RGBFormat]: 3 };
 const SIZE = { [THREE.UnsignedByteType]: 1, [THREE.ByteType]: 1, [THREE.HalfFloatType]: 2, [THREE.UnsignedShortType]: 2, [THREE.ShortType]: 2 };
 const texelBytes = t => t.type === THREE.UnsignedInt101111Type ? 4 : (CHANNELS[t.format] ?? 4) * (SIZE[t.type] ?? 4);
-
-function materials(o, visit) {
-  if (Array.isArray(o.material)) for (const m of o.material) visit(m);
-  else if (o.material) visit(o.material);
-  if (o.customDepthMaterial) visit(o.customDepthMaterial);
-  if (o.customDistanceMaterial) visit(o.customDistanceMaterial);
-}
 
 function dispose(roots, uploaded) {
   const resources = new Set();
@@ -106,7 +95,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   scene.add(sun, sun.target, effects.group);
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
   let stage, hero, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
-  let later = null, stageDepth = null;
+  let later = null, stageDepth = null, lateBodies = null;
+  const LATE_TRIES = 4;
+  // The stage's work that outlives a call (warm-ups of later files): dropped before anything of the stage is disposed.
+  let job = null;
   const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
   let memory = { shadows: 0, textures: 0, buffers: 0 };
@@ -198,6 +190,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   function drop(name) {
     if (!stage || stage.name !== name) return;
+    if (job) job.live = false;
     foes.dispose?.();
     scene.remove(stage.group, foes.group, hero.group, hero.world);
     effects.place(null);
@@ -216,12 +209,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     renderer.renderLists.dispose();
     if (show) rig.place(null);
     stage = hero = foes = roots = uploaded = null;
-    later = stageDepth = null;
+    later = stageDepth = lateBodies = job = null;
     lastRun = null;
     costs = [];
     memory = { shadows: 0, textures: 0, buffers: 0 };
     show = false;
-    lateMapsStarted = false;
+    laterAsked = false;
   }
 
   function clearBodies() { foes.reset(); effects.reset(); hero.reset(); }
@@ -267,6 +260,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     stage = nextStage;
     hero = nextHero;
     foes = nextFoes;
+    uploaded = new Set();
+    job = { live: true, uploaded };
     for (const root of [stage.group, hero.group, hero.world, foes.group, effects.group]) root.traverse(o => {
       if (o.isMesh && o.castShadow) o.customDepthMaterial ??= depth;
     });
@@ -293,37 +288,54 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     report(1);
   }
 
-  /** The stage's later files (the moving guardian) load behind the first picture and join its bodies when they come. */
+  /**
+   * The stage's later files (the moving guardian) load behind the first picture. His bodies are built aside, out of
+   * the pool; the optional maps are chosen once (they come, or he stays plain stone); the bodies are warmed; only then
+   * do they join the pool, in the same moment the still guardian gives way. Until then he stays a statue.
+   */
   function fetchLater(tries = 0) {
     const files = STAGES[stage?.name]?.later ?? [];
     if (!files.length || later) return later;
-    const owner = stage, ownFoes = foes;
+    const owner = stage, ownFoes = foes, own = job;
+    ownFoes.fetchMaps?.();                               // the maps come along with the body file
     later = Promise.all(files.map(async name => {
-      const data = await asset(name).ready;
-      if (stage !== owner) return;
-      const file = await loader.parseAsync(data, './');
-      const made = stage === owner ? await ownFoes.attach?.(name, file, yieldTask) ?? [] : [];
-      if (stage !== owner || !made.length) { dispose([file.scene]); return; }
-      roots.push(file.scene);
-      const meshes = [];
-      for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => {
-        if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth;
-        if (o.geometry) meshes.push(o);
-      });
-      // The maps change the bodies' programs: they come first, then the bodies are readied in small slices behind
-      // the play; until then the stage keeps its still guardian.
-      await ownFoes.upgradeMaps();
-      if (stage !== owner) return;
-      await warmUp(meshes, makeBreathe());
-      if (stage !== owner) return;
-      accountMemory();
+      let made = lateBodies?.[name];
+      if (!made) {
+        const data = await asset(name).ready;
+        if (!own.live) return;
+        const file = await loader.parseAsync(data, './');
+        made = own.live ? await ownFoes.attach?.(name, file, yieldTask) ?? [] : [];
+        if (!own.live || !made.length) { dispose([file.scene]); return; }
+        roots.push(file.scene);
+        for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => {
+          if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth;
+        });
+        (lateBodies ??= {})[name] = made;                  // a retry warms these again, it builds no others
+      }
+      try {
+        // Decided once, before any program is made: with the maps, or plain stone for good.
+        const maps = await ownFoes.chooseMaps(MAP_WAIT);
+        if (!own.live) return;
+        for (const f of made) f.useMaps?.(maps);
+        const meshes = [];
+        for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => { if (o.geometry) meshes.push(o); });
+        if (!await warmUp(meshes, makeBreathe(), own)) return;
+      } catch (error) {
+        if (!own.live) return;
+        // The last try shows him unwarmed: one stop is better than a fight with a guardian nobody sees.
+        if (tries < LATE_TRIES) throw error;
+        console.error(error);
+      }
+      delete lateBodies[name];
+      ownFoes.publish(made);
       owner.guardianBody?.(true);
+      accountMemory();
     })).catch(error => {
-      if (stage !== owner) return;
+      if (!own.live) return;
       later = null;
       console.error(error);
       // Ask again a little later; a run that waits for the body (view.ready) asks at once.
-      if (tries < 4) setTimeout(() => { if (stage === owner && !later) fetchLater(tries + 1); }, 2000 * 2 ** tries);
+      if (tries < LATE_TRIES) setTimeout(() => { if (own.live && !later) fetchLater(tries + 1); }, 2000 * 2 ** tries);
       throw error;
     });
     later.catch(() => {});
@@ -423,116 +435,17 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     memory = { textures: Math.round(total), shadows, buffers };
   }
 
-  /**
-   * Readies meshes for play behind the picture, so that no program, texture or bone texture is first made in play:
-   * every program they need (the scene pass into post.scene, which keys programs on its colour space and tone, and the
-   * sun's depth pass), compiled in parallel and waited for, then one real unseen draw. The spare eye sees one batch at
-   * a time, the sun's shadow pass too (it draws what the eye's layers see). Used behind the loading picture and for
-   * files that come later (fetchLater), in slices between pictures.
-   */
-  async function warmUp(meshes, breathe, report = () => {}) {
-    const lights = [], hidden = new Set();
-    scene.traverse(o => { if (o.isLight) lights.push(o); });
-    for (const mesh of meshes) {
-      if (mesh.skeleton && !mesh.skeleton.boneTexture) mesh.skeleton.computeBoneTexture();
-      for (let o = mesh; o && o !== scene; o = o.parent) if (!o.visible) hidden.add(o);
-    }
-    const batch = new THREE.Group(), compiling = [];
-    for (let i = 0; i < meshes.length; i += 12) {
-      batch.children = meshes.slice(i, i + 12);
-      // Programs are made at once, inside the call: the target counts only for it.
-      renderer.setRenderTarget(post.scene);
-      try {
-        compiling.push(renderer.compileAsync(batch, eye, scene));
-      } finally {
-        renderer.setRenderTarget(null);
-      }
-      await breathe();
-    }
-    batch.children = [];
-    await Promise.all(compiling);
-    report(.86);
-    const found = new Set(), checked = new Set();
-    for (const mesh of meshes) {
-      materials(mesh, m => { if (!checked.has(m)) { checked.add(m); textures(m, t => found.add(t)); } });
-      if (mesh.skeleton?.boneTexture) found.add(mesh.skeleton.boneTexture);
-    }
-    for (const texture of found) {
-      if (texture.isRenderTargetTexture) continue;
-      renderer.initTexture(texture);
-      uploaded?.add(texture);
-      await breathe();
-    }
-    report(.90);
-    // Then the batches are drawn unseen, twice. The first time draws nothing: each draw of the scene pass and of the
-    // sun's depth pass is readied as a parallel compile of the very material and object three would draw, in the
-    // pass's own state (target, colour space, the depth material as the shadow pass set it up). The second time draws
-    // for real, with every program ready: it uploads buffers, bone textures and the rest without a wait.
-    // Between batches the page may draw a real picture: nothing stays shown, moved or uncounted over a pause.
-    const warmLayer = 31, direct = renderer.renderBufferDirect, readying = [];
-    function ready(camera, _scene, geometry, material, object) {
-      const own = object.material, children = object.children;
-      object.material = material;
-      object.children = [];
-      try {
-        readying.push(renderer.compileAsync(object, camera, scene));
-      } finally {
-        object.material = own;
-        object.children = children;
-      }
-    }
-    for (const dry of [true, false]) {
-      for (let i = 0; i < meshes.length; i += 16) {
-        const counts = new Map(), saved = [];
-        for (const o of lights) o.layers.enable(warmLayer);
-        for (const o of hidden) o.visible = true;
-        eye.layers.set(warmLayer);
-        try {
-          for (const o of meshes.slice(i, i + 16)) {
-            const g = o.geometry;
-            saved.push([o, o.layers.mask, o.frustumCulled, o.count]);
-            if (!counts.has(g)) counts.set(g, [g.instanceCount, g.drawRange.count]);
-            o.layers.enable(warmLayer);
-            o.frustumCulled = false;
-            if (g.isInstancedBufferGeometry) g.instanceCount = 1;
-            if (o.isInstancedMesh) o.count = 1;
-            if (g.drawRange.count === 0) g.drawRange.count = 3;
-          }
-          if (dry) renderer.renderBufferDirect = ready;
-          renderer.setRenderTarget(post.scene);
-          renderer.render(scene, eye);
-        } finally {
-          renderer.renderBufferDirect = direct;
-          renderer.setRenderTarget(null);
-          for (const [o, mask, culled, count] of saved) {
-            o.layers.mask = mask;
-            o.frustumCulled = culled;
-            if (o.isInstancedMesh) o.count = count;
-          }
-          for (const [g, [instances, draw]] of counts) {
-            if (g.isInstancedBufferGeometry) g.instanceCount = instances;
-            g.drawRange.count = draw;
-          }
-          eye.layers.set(0);
-          for (const o of lights) o.layers.disable(warmLayer);
-          for (const o of hidden) o.visible = false;
-        }
-        if (!dry) report(.90 + .06 * Math.min(1, (i + 16) / meshes.length));
-        await breathe();
-      }
-      await Promise.all(readying);
-    }
-  }
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => post.scene });
 
   async function warmDraws(output, breathe, report) {
-    const meshes = [];
+    const meshes = [], own = job;
     scene.traverse(o => { if (o.geometry) meshes.push(o); });
-    uploaded = sceneTextures();
-    for (const texture of uploaded) {
+    for (const texture of sceneTextures()) {
+      uploaded.add(texture);
       if (!texture.isRenderTargetTexture) renderer.initTexture(texture);
       await breathe();
     }
-    await warmUp(meshes, breathe, report);
+    if (!await warmUp(meshes, breathe, own, report)) throw new Error('The place was left while it was warming up');
     await post.compileOutput();
     post.render(scene, eye, tier.w, tier.h, output);
     await waitForCard();
@@ -610,7 +523,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     return line;
   })() : null;
   let statsAt = 0;
-  let lateMapsStarted = false;
+  let laterAsked = false;
   function present(run, mix, dt, real, calm, live = false) {
     const camera = rig.camera, scale = Math.max(pace.scale, floorScale());
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
@@ -619,15 +532,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
-    if (show && !lateMapsStarted) {
-      lateMapsStarted = true;
+    if (show && !laterAsked) {
+      laterAsked = true;
       fetchLater();
-      const currentFoes = foes;
-      requestAnimationFrame(async () => {
-        if (foes !== currentFoes) return;
-        await currentFoes.upgradeMaps();
-        if (foes === currentFoes) accountMemory();
-      });
     }
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;

@@ -31,11 +31,13 @@ AUDIO_LOCK = '''(() => {
 })();'''
 FLAGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] if os.name == 'nt' else ['--enable-gpu', '--mute-audio']
 # Every shader program the page links, named by three's SHADER_TYPE / SHADER_NAME lines, with its defines, its own
-# uniforms and how it writes colour (the variant), the game's state when it was linked and how long the link waited.
-# window.__links. A program used in play before it is ready stops the picture (row.stall): check_shaders allows none.
+# uniforms and how it writes colour (the variant), the game's state when it was linked and when it was first used, and
+# how long the link and the first use took. window.__links. A program used before the card has finished it stops the
+# picture (row.stall): check_shaders allows none in play.
 LINKS = '''(() => {
   const P = WebGL2RenderingContext.prototype, source = new WeakMap(), parts = new WeakMap(), named = new WeakMap();
   const links = window.__links = [];
+  let parallel = false;
   const read = text => {
     const pick = re => (text.match(re) || [])[1] || '';
     return { type: pick(/#define SHADER_TYPE (\\S+)/), name: pick(/#define SHADER_NAME ([^\\n]*)/).trim(),
@@ -43,34 +45,56 @@ LINKS = '''(() => {
       uniforms: [...new Set([...text.matchAll(/uniform \\w+ (u[A-Z]\\w*)/g)].map(m => m[1]))],
       output: pick(/vec4 linearToOutputTexel\\( vec4 value \\) \\{\\s*return (\\w+)/), tone: pick(/vec3 toneMapping\\( vec3 color \\) \\{\\s*return (\\w+)/) };
   };
+  const game = () => {
+    try { const g = window.__game; return { state: g.state, step: g.step, tick: g.tick, scene: g.scene,
+      foe: (g.enemies || []).filter(e => e.state !== 'dead').map(e => `${e.type}:${e.state}:${e.stateTick}${e.move ? ':' + e.move : ''}`).slice(0, 3).join(' ') }; } catch { return {}; }
+  };
   const shaderSource = P.shaderSource, attachShader = P.attachShader, linkProgram = P.linkProgram, getProgramParameter = P.getProgramParameter;
+  const getExtension = P.getExtension;
+  P.getExtension = function (name) { const e = getExtension.call(this, name); if (name === 'KHR_parallel_shader_compile' && e) parallel = true; return e; };
   P.shaderSource = function (shader, text) { source.set(shader, text); return shaderSource.call(this, shader, text); };
   P.attachShader = function (program, shader) { (parts.get(program) || parts.set(program, []).get(program)).push(shader); return attachShader.call(this, program, shader); };
   P.linkProgram = function (program) {
     const [vertex, fragment] = (parts.get(program) || []).map(s => read(source.get(s) || ''));
-    let game = {};
-    try { const g = window.__game; game = { state: g.state, step: g.step, tick: g.tick, scene: g.scene,
-      foe: (g.enemies || []).filter(e => e.state !== 'dead').map(e => `${e.type}:${e.state}:${e.stateTick}${e.move ? ':' + e.move : ''}`).slice(0, 3).join(' ') }; } catch {}
-    const row = { at: Math.round(performance.now()), type: vertex?.type, name: vertex?.name, ...game,
-      defines: [...new Set([...(vertex?.defines || []), ...(fragment?.defines || [])])].sort(), uniforms: fragment?.uniforms || [], output: fragment?.output, tone: fragment?.tone, wait: 0, stall: false };
+    const row = { at: Math.round(performance.now()), type: vertex?.type, name: vertex?.name, ...game(),
+      defines: [...new Set([...(vertex?.defines || []), ...(fragment?.defines || [])])].sort(), uniforms: fragment?.uniforms || [], output: fragment?.output, tone: fragment?.tone, link: 0, wait: 0, stall: false, use: null };
     named.set(program, row);
     links.push(row);
-    return linkProgram.call(this, program);
+    const t = performance.now(), result = linkProgram.call(this, program);
+    row.link = performance.now() - t;
+    return result;
   };
-  // A program stops the picture when three uses it before the card has finished it: it asks for the link status or
-  // the log (which waits for the link) before COMPLETION_STATUS_KHR said yes. compileAsync asks that first and waits.
-  for (const [key, call] of [['getProgramParameter', getProgramParameter], ['getProgramInfoLog', P.getProgramInfoLog]]) {
-    P[key] = function (program, what) {
-      const t = performance.now(), result = call.apply(this, arguments), row = named.get(program);
-      if (row) {
-        row.wait += performance.now() - t;
-        if (key === 'getProgramParameter' && what === 0x91B1 && result) row.done = true;
-        else if (!row.done && !row.asked && (key === 'getProgramInfoLog' || what === 0x8B82)) row.stall = true;
-        if (key === 'getProgramInfoLog' || what === 0x8B82) row.asked = true;
-      }
+  // The first call that needs the link's result is the program's first use: if the card has not finished it then
+  // (COMPLETION_STATUS_KHR, asked right before, says no), that call waits and the picture stops. Without the
+  // extension every first use counts as a stop. compileAsync asks the completion status first and waits.
+  const first = (gl, program, t) => {
+    const row = program && named.get(program);
+    if (!row || row.use) return null;
+    if (!row.done && parallel && getProgramParameter.call(gl, program, 0x91B1)) row.done = true;
+    row.use = { at: Math.round(t), ...game() };
+    row.stall = !row.done;
+    return row;
+  };
+  const blocking = ['getProgramInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation', 'getUniformBlockIndex', 'useProgram'];
+  for (const key of blocking) {
+    const call = P[key];
+    P[key] = function (program) {
+      const t = performance.now(), row = first(this, program, t), result = call.apply(this, arguments);
+      if (row) row.wait += performance.now() - t;
       return result;
     };
   }
+  P.getProgramParameter = function (program, what) {
+    const t = performance.now();
+    if (what === 0x91B1) {
+      const result = getProgramParameter.call(this, program, what), row = named.get(program);
+      if (row && result) row.done = true;
+      return result;
+    }
+    const row = first(this, program, t), result = getProgramParameter.call(this, program, what);
+    if (row) row.wait += performance.now() - t;
+    return result;
+  };
 })();'''
 PATH = [(-12, 86), (-8, 74), (2, 63), (7, 52), (3, 41), (-2.6, 29)]
 KEYS = {'up': 'KeyW', 'down': 'KeyS', 'left': 'KeyA', 'right': 'KeyD'}
@@ -1251,14 +1275,17 @@ def check_vigil(browser, url, out):
 
 
 def played_links(page, states=('prologue', 'shore', 'playing', 'result')):
-    """The programs that stopped a picture of play: linked after the loading picture (and not behind the water, which
-    covers the loading of the next place) and used before they were ready. A late file readied in parallel stops none."""
-    return [l for l in page.evaluate('() => __links') if l.get('state') in states and l.get('stall')]
+    """The programs that stopped a picture of play: first used in play (not behind the loading picture or the water,
+    which covers the loading of the next place) before the card had finished them, wherever they were linked. A late
+    file readied in parallel stops none."""
+    return [l for l in page.evaluate('() => __links') if (l.get('use') or {}).get('state') in states and l.get('stall')]
 
 
 def link_line(l):
-    return f"{l['type']} {l['name'] or '-'} at {l.get('step')} {l.get('state')} tick {l.get('tick')} {l.get('foe') or ''} " \
-           f"({round(l['wait'])} ms; {', '.join(l['uniforms'][:6])})"
+    u = l.get('use') or {}
+    return f"{l['type']} {l['name'] or '-'} linked at {l.get('step')} {l.get('state')} tick {l.get('tick')}, " \
+           f"used at {u.get('step')} {u.get('state')} tick {u.get('tick')} {u.get('foe') or ''} " \
+           f"(link {round(l.get('link', 0))} ms, use {round(l['wait'])} ms; {', '.join(l['uniforms'][:6])})"
 
 
 def check_shaders(browser, url, out):
@@ -1270,13 +1297,14 @@ def check_shaders(browser, url, out):
     wait_state(page, 'shore')
     wait_state(page, 'menu', timeout=120000)
     late = played_links(page)
-    assert not late, f'{len(late)} programs linked in play of the vigil: ' + '; '.join(map(link_line, late[:8]))
+    assert not late, f'{len(late)} programs stopped play of the vigil: ' + '; '.join(map(link_line, late[:8]))
+    assert not page.problems, f'shaders vigil: console {page.problems[:5]}'
     page.context.close()
     page = open_page(browser, url + '?step=grass&seed=7', size=(1440, 810), init=LINKS)
     meadow = len(page.evaluate('() => __links'))
     Player(page, 'keys').play(limit=300)
     late = played_links(page)
-    assert not late, f'{len(late)} programs linked in play of the meadow: ' + '; '.join(map(link_line, late[:8]))
+    assert not late, f'{len(late)} programs stopped play of the meadow: ' + '; '.join(map(link_line, late[:8]))
     done(page, 'shaders', vigil=loaded, meadow=meadow, seconds=round(time.monotonic() - start, 1))
 
 
