@@ -587,10 +587,28 @@ diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055),
 // Before the Keeper's cloak is his, Tavi's mantle is an apprentice's undyed grey-green wool, its folds kept.
 float wool = clamp(dot(dye, vec3(.30, .59, .11)) / .36, .35, 1.6);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * uPlain);
+// His cloak has no folds baked in (the Keeper's has _fold): soft folds run down it from the bind pose, a ridge lifts
+// the red toward a warm scarlet, a fold sinks it to deep wine, as on the Keeper's; its underside, seen in the glide,
+// is the deep wine of the cloth's inside. The cloak stays as bright as before where the light falls on a ridge.
+float cloth = vMantle * (1. - uPlain);
+if (cloth > .01) {
+  float wave = sin(vBind.x * 26. + vBind.z * 9. + vnoise(vBind.xy * 7.) * 2.6) * .6 + sin(vBind.x * 61. - vBind.y * 7.) * .4;
+  float ridge = smoothstep(.25, .95, wave), sunk = smoothstep(-.2, -.9, wave);
+  diffuseColor.rgb *= mix(vec3(1.), mix(vec3(1.), vec3(1.22, 1.1, 1.02), ridge) * mix(vec3(1.), vec3(.5, .32, .42), sunk), cloth);
+  if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.5, .28, .36), cloth * .8);
+}
 if (uArmCracks > 0.) {
   float crack = smoothstep(.6, .95, vFore) * (1. - smoothstep(.025, .075, abs(vnoise(vBind.xy * 44. + vBind.z * 27.) - .5)));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .12, .08), crack * uArmCracks * .6);
   glow += vec3(1.9, 1.05, .3) * crack * uArmCracks;
+}`,
+      // A full red lit by the sun goes past what a screen shows and clips to one flat red: on the cloak the light
+      // bends softly over its top instead, so a ridge and a fold stay apart in full sun too.
+      after: `if (cloth > .01) {
+  // By its brightest channel, so the red keeps its hue and does not drift toward orange.
+  float top = max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b);
+  float bent = top > .5 ? .5 + .36 * (1. - exp(-(top - .5) / .36)) : top;
+  outgoingLight *= mix(1., bent / max(top, 1e-4), cloth);
 }` });
   // The Keeper's weapons, one material for the three: only one is in his hand at a time.
   const hot = { value: 0 }, steelBlade = { value: 0 }, call = { value: 0 };

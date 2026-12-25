@@ -185,7 +185,7 @@ if (uFire.w > 0.) {
 }
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
-${ash ? '' : '// What the ash never touches (the hero, what he carries) keeps its full colour in the pale hour.\nif (uAsh.x > 0.) { float keep = dot(outgoingLight, vec3(.3, .55, .15)); outgoingLight = max(vec3(0.), mix(vec3(keep), outgoingLight, 1. + .35 * uAsh.x)) * (1. + .12 * uAsh.x); }'}
+${ash ? '' : '// What the ash never touches (the hero, what he carries) keeps its full colour in the pale hour: dull colours are\n// lifted, colours already full are not, or a scarlet cloak would clip to one flat glowing red with no fold in it.\nif (uAsh.x > 0.) { float keep = dot(outgoingLight, vec3(.3, .55, .15)), hi = max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b), lo = min(min(outgoingLight.r, outgoingLight.g), outgoingLight.b), sat = hi > 0. ? (hi - lo) / hi : 0.; outgoingLight = max(vec3(0.), mix(vec3(keep), outgoingLight, 1. + .35 * uAsh.x * (1. - sat))) * (1. + .12 * uAsh.x); }'}
 outgoingLight = air(outgoingLight, vAt);`)
       .replace('#include <envmap_fragment>', '');
   };
