@@ -110,7 +110,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       // cut texture; the world texture let go if the toons still read it.
       if (shared.uWorld.value === texture) { shared.uWorld.value = EMPTY_WORLD; shared.uArea.value.set(0, 0, 1, 1); }
       const kept = new Set();
-      for (const root of [file.scene, watcher.scene, cloakFile.scene]) root.traverse(o => { if (o.geometry) kept.add(o.geometry); });
+      for (const root of [file.scene, watcher.scene, cloakFile.scene, files.crag.scene]) root.traverse(o => { if (o.geometry) kept.add(o.geometry); });
       const seen = new Set();
       group.traverse(o => {
         if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose();

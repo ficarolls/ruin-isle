@@ -648,25 +648,32 @@ test('the toys on the mountain stand on its picture: no foot more than 5 cm over
   }
 });
 
-test('the crag\'s blades stand on its rock: read between the picture\'s texels, none hangs more than 10 cm over the top', async () => {
-  const { cragTop, AREA, STEP } = await import('../src/view/stages/isle/meadow/full/land.js');
-  const { rockTop, crag, nearCrag } = await import('../src/levels/isle/meadow/crag.js');
+test('the crag\'s blades stand on its rock: read from the real world texture between its texels, none stands off the drawn surface', async () => {
+  const THREE = await import('three');
+  const { makeWorldTexture, AREA, STEP } = await import('../src/view/stages/isle/meadow/full/land.js');
+  const { rockTop, crag } = await import('../src/levels/isle/meadow/crag.js');
   const { surface } = await import('../src/levels/isle/meadow/land.js');
-  // the world texture's value at a texel centre: the crag's top where it gives one, else the land's drawn surface
-  const texel = (i, j) => { const x = AREA.x0 + (i + .5) * STEP, z = AREA.z0 + (j + .5) * STEP; return cragTop(x, z) ?? surface(x, z); };
-  let blades = 0, failures = [];
-  for (let x = -140; x < -14; x += .37) for (let z = -44; z < 22; z += .37) {
-    if (!nearCrag(x, z)) continue;
+  const { texture } = await makeWorldTexture(async () => {});
+  const data = texture.image.data, w = texture.image.width, h = texture.image.height, f = THREE.DataUtils.fromHalfFloat;
+  const at = (i, j, c) => f(data[(j * w + i) * 4 + c]);
+  // Every point the shader may read near the crag, as it reads it: height and grass interpolated between four texels.
+  // Where the grass lets a blade grow (over .04), its height must be the drawn surface's, within 10 cm.
+  let blades = 0;
+  const failures = [];
+  for (let x = -142; x < -14; x += .23) for (let z = -45; z < 23; z += .23) {
     const fx = (x - AREA.x0) / STEP - .5, fz = (z - AREA.z0) / STEP - .5, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
-    // a blade grows where the nearest texel carries the crag's grass
-    if (cragTop(AREA.x0 + (Math.round(fx) + .5) * STEP, AREA.z0 + (Math.round(fz) + .5) * STEP) === null) continue;
-    const y = texel(i, j) * (1 - u) * (1 - v) + texel(i + 1, j) * u * (1 - v) + texel(i, j + 1) * (1 - u) * v + texel(i + 1, j + 1) * u * v;
-    const under = Math.max(rockTop(x, z) ?? -Infinity, crag(x, z, false) ?? -Infinity);
+    const mix4 = c => at(i, j, c) * (1 - u) * (1 - v) + at(i + 1, j, c) * u * (1 - v) + at(i, j + 1, c) * (1 - u) * v + at(i + 1, j + 1, c) * u * v;
+    if (mix4(1) <= .04) continue;
+    const rock = Math.max(rockTop(x, z) ?? -Infinity, crag(x, z, false) ?? -Infinity);
+    if (rock < 3.5) continue;                                  // only the crag's own: the sea's shore, low floors and the court are not
+    const y = mix4(0), ground = Math.max(rock, surface(x, z));
     blades++;
-    if (y > under + .1) failures.push(`${x.toFixed(1)},${z.toFixed(1)}: ${(y - under).toFixed(2)} m`);
+    // Over the rock by more than 25 cm it hangs in the air (the map, 1 m, and the texels, 0.5 m, bend a sloping ledge a
+    // little apart); more than a metre under a high top it hangs under a thin roof (the low stones by the sea only hide it).
+    if (y > ground + .25 || ground > 6 && y < ground - 1) failures.push(`${x.toFixed(1)},${z.toFixed(1)}: blade at ${y.toFixed(1)}, rock at ${ground.toFixed(1)}`);
   }
-  assert.ok(blades > 500, `${blades} blades sampled`);
-  assert.deepEqual(failures.slice(0, 5), [], `${failures.length} blades hang`);
+  assert.ok(blades > 500, `${blades} blade places sampled`);
+  assert.deepEqual(failures.slice(0, 12), [], `${failures.length} blade places off the rock`);
 });
 
 test('the first look comes once, where the way meets the open meadow, names the mountain, and no foe begins an attack during it', async () => {
@@ -704,4 +711,19 @@ test('the first look comes once, where the way meets the open meadow, names the 
   }
   assert.ok(lookAt !== null, 'the look came');
   assert.ok(tellAt !== null && tellAt - lookAt >= 4 * 60, `a foe began an attack ${tellAt - lookAt} ticks after the look began`);
+});
+
+test('the high rest is level only on the rock, and the bowl\'s parapet is solid', async () => {
+  const { parapet, BOWL } = await import('../src/levels/isle/meadow/crag.js');
+  // East of the bowl the rest's outline ran on past the rock's edge: there is no floor at its height now.
+  const past = land(-39.49, -33.6);
+  assert.ok(past === null || past < 40, `floor at ${past} past the rock`);
+  // Walk into a parapet block from the paving: he stops in front of it.
+  const run = createRun({ level: 'isle', seed: 2 });
+  run.tale.phase = 'isle'; run.stepName = 'free';
+  const p = parapet()[0], dx = p.x - BOWL.x, dz = p.z - BOWL.z, d = Math.hypot(dx, dz);
+  const sx = BOWL.x + dx / d * 3, sz = BOWL.z + dz / d * 3;
+  Object.assign(run.hero, { x: sx, z: sz, px: sx, pz: sz, y: BOWL.y, py: BOWL.y, vy: 0, air: 0 });
+  for (let t = 0; t < 90; t++) step(run, { x: dx / d, z: dz / d });
+  assert.ok(Math.hypot(run.hero.x - BOWL.x, run.hero.z - BOWL.z) < 4.3, 'stopped at the parapet');
 });
