@@ -34,9 +34,10 @@ import subprocess as _sp
 V = _json.loads(_sp.run(['node', '--input-type=module', '-e',
                          "const v = await import('./src/levels/isle/hearth/village.js'); const l = await import('./src/levels/isle/hearth/land.js');"
                          "console.log(JSON.stringify({ square: v.SQUARE, fire: v.FIRE_PLACE, bench: v.BENCH, figures: v.FIGURES, houses: v.HOUSES,"
-                         " tower: v.TOWER, well: v.WELL, ground: l.GROUND }));"],
+                         " tower: v.TOWER, well: v.WELL, plinth: v.PLINTH, ground: l.GROUND }));"],
                         cwd=ROOT, check=True, capture_output=True, text=True).stdout)
 SQUARE = {'x': V['square']['x'], 'z': V['square']['z'], 'y': V['ground'], 'r': V['square']['r']}
+PLINTH = V['plinth']
 FIRE = {'r': V['fire']['r']}
 
 # The atlas: one swatch per colour, 8 x 8 swatches of 16 px. True colours, under the ash.
@@ -247,12 +248,17 @@ def quoins(kit, m, w, d, h):
 
 def house(kit, kind, x, y, z, yaw, plinth=0.0):
     """Three kinds: a cottage, a tall house of two storeys, a long house with a porch. Front to +z (the square).
-    A plinth of stone lifts the houses toward the north, with steps down to the square."""
+    A plinth of stone lifts the houses toward the north, the walls and .4 m round them (village.js PLINTH), with steps
+    down to the square before the door, at most .9 m out: all of it inside the house's solid in the rules, and the
+    roads between the houses free of stone."""
     if plinth > .05:
         base = place(x, y, z, yaw)
-        kit.take(cube(10.5, plinth, 8.5), 'stone', bevel=.1, matrix=base)
-        for i in range(max(1, round(plinth / .3))):
-            kit.take(cube(2.4, plinth - i * .3, .5), 'paving2', bevel=.04, matrix=base @ Matrix.Translation(game(0, 0, 4.5 + i * .5)))
+        w0, d0 = {'cottage': (6.0, 5.0), 'tall': (5.5, 5.5)}.get(kind, (9.0, 5.0))
+        kit.take(cube(w0 + 2 * PLINTH['margin'], plinth, d0 + 2 * PLINTH['margin']), 'stone', bevel=.1, matrix=base)
+        n = max(1, round(plinth / .3))
+        door_x, front, deep = (-1.2 if kind == 'cottage' else 0.0), d0 / 2 + PLINTH['margin'], PLINTH['steps'] / n
+        for i in range(n):
+            kit.take(cube(1.8, plinth * (1 - i / n), deep), 'paving2', matrix=base @ Matrix.Translation(game(door_x, 0, front + deep * (i + .5))))
     y = y + plinth
     m = place(x, y, z, yaw, (rng.uniform(-.01, .01), rng.uniform(-.01, .01)))
     plaster = rng.choice(['plaster', 'plaster2'])
@@ -547,4 +553,7 @@ if 'HEARTH_LOOK' not in os.environ:
     import subprocess
     for step in ('weld', 'quantize --quantize-normal 8 --quantize-texcoord 8', 'prune'):
         subprocess.run(f'npx --yes @gltf-transform/cli@4 {step.split()[0]} "{OUT}" "{OUT}" {" ".join(step.split()[1:])}', shell=True, check=True, capture_output=True)
+    # Packed by the vigil's recipe (Meshopt high), as the game loads it.
+    from finish_glb import finish_glb
+    finish_glb(OUT, animated=False)
     print('WROTE', OUT)

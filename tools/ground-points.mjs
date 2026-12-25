@@ -11,7 +11,8 @@ import { HEARTH } from '../src/levels/isle/hearth/land.js';
 
 const run = createRun({ level: 'isle', seed: 7 });
 Object.assign(run.gates, { front: 'open', court: 'open', far: 'open', breach: 'open', heap: 'open' });
-const SOLIDS = [...EDGES, ...LEVELS.isle.colliders.filter(c => /^(house|figure)-/.test(c.name ?? '') || c.part === 'hearth')];
+// Every solid of the isle but the black walls of closed parts (which stand where nothing is walked).
+const SOLIDS = [...EDGES, ...LEVELS.isle.colliders.filter(c => c.name !== 'closed')];
 const blocked = (x, z, y) => SOLIDS.some(c => !(c.gate && run.gates[c.gate] === 'open') && y + 1 > c.low && y + .5 < c.high &&
   (c.box ? Math.abs(x - c.x) < c.hx + .2 && Math.abs(z - c.z) < c.hz + .2 : Math.hypot(x - c.x, z - c.z) < c.r + .2));
 const out = new Map();

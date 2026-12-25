@@ -649,7 +649,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
      * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead.
      */
     surfaces(points, { from = .6, far = 1.2 } = {}) {
-      const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light/i;
+      // The toys are solids of their own in the rules (toys.js), not the land's stone.
+      const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
       const solid = [], lands = [];
       scene.updateMatrixWorld(true);
       stage.group.traverseVisible(o => {

@@ -9,6 +9,7 @@ chest and hips are.
 """
 import math
 import sys
+import os
 from pathlib import Path
 
 import bpy
@@ -60,7 +61,10 @@ def bake(fig, name):
 def people():
     out = []
     for name, source, tall, pose in CAST:
-        fig = Figure(str(ROOT / 'public' / f'{source}.glb'), name.title(), triangles=10 ** 6)
+        # The models in public/ are packed with meshopt, which Blender's glTF importer does not read: HEARTH_MODELS names a
+        # folder of the same files unpacked (npx @gltf-transform/cli copy public/X.glb DIR/X.glb).
+        models = Path(os.environ.get('HEARTH_MODELS', ROOT / 'public'))
+        fig = Figure(str(models / f'{source}.glb'), name.title(), triangles=10 ** 6)
         for o in [o for o in bpy.data.objects if o.name == 'Cape' or o.name.startswith('Cape')]:
             bpy.data.objects.remove(o)
         fig.key(0, **pose)

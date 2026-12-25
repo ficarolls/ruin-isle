@@ -67,7 +67,8 @@ export function createLab(game) {
   let recorder, recordingRun;
   const log = [];
   /** Puts Tavi at a spot of a level of parts with powers and waiting foes; the recording starts again from here. */
-  function place(run, { at = null, face = null, powers = [], foes = [] } = {}) {
+  // `over`: metres over the floor there, in the air (to drop or glide onto a place: a roof, a deck).
+  function place(run, { at = null, face = null, powers = [], foes = [], over = 0 } = {}) {
     arm(run);
     for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
     const { hero } = run;
@@ -75,6 +76,7 @@ export function createLab(game) {
       const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
       Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
         safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
+      if (over > 0) Object.assign(hero, { y: y + over, py: y + over, top: y + over, air: 1 });
     }
     if (face) Object.assign(hero, { fx: face.fx, fz: face.fz });
     // A clean start: no blade still lit from before, no blow half done, no press waiting.
