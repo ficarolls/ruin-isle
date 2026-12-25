@@ -105,11 +105,9 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const { src, cells } = sprite(hero);
     ui['moves-list'].style.setProperty('--sprite', `url("${src}")`);
     ui['moves-list'].style.setProperty('--cells', String(cells));
-    // keeper-weapons: a column for each weapon (its sign and name over its rows), the Dawn under them; a row without a
-    // still pose shows its weapon's sign in the pose's place.
+    // keeper-weapons: a column for each weapon (its sign and name over its rows), the Dawn under them.
     const item = row => `<li data-move="${row.id}"${row.taken ? ' class="taken"' : ''}>` +
-      (row.cell === null ? `<i class="pose sign-pose" aria-hidden="true"><svg><use href="#i-w-${row.weapon}"/></svg></i>`
-        : `<i class="pose" style="--cell: ${row.cell}" aria-hidden="true"></i>`) + `<span class="name">${row.name}</span>` +
+      `<i class="pose" style="--cell: ${row.cell}" aria-hidden="true"></i><span class="name">${row.name}</span>` +
       `<span class="press">${pressSigns(row.press, device)}</span>${row.taken ? '<span class="away">taken</span>' : ''}</li>`;
     const groups = [...new Set(rows.map(row => row.weapon ?? null))];
     html(ui['moves-list'], groups.map(weapon => weapon

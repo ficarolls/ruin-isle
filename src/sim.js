@@ -180,7 +180,8 @@ function pickMove(run, index, air = false) {
   if (hero.swap && !moveOf(hero) && hero.chainEnd !== undefined && run.tick - hero.chainEnd > run.tuning.keeper.route) hero.swap = false;
   const juggling = air && hero.juggle > run.tick, swap = Boolean(weapon && hero.swap && !air && !rolled);
   const move = arsenal.choose(run, { index: air ? hero.airCount ?? 0 : index, air, running, rolled, route: hero.route ?? 'A', juggling, weapon, swap });
-  if (swap && move) hero.swap = false;
+  // A switch blow given, or a roll or run blow that broke the chain it would open: it waits no more.
+  if (move && hero.swap && (move.swap || move.opens)) hero.swap = false;
   // The run's grace is spent by the blow it gave.
   if (move && running && hero.ranAt != null) hero.ranAt = null;
   return move;
@@ -233,7 +234,8 @@ function startMove(run, move, index, events) {
   // at once; held on, its wind-up becomes the finisher's. A finisher keeps the press: the throw aims while it is down.
   if (move.finisher) hero.pending = false;
   else if ((move.motion === 'step' || move.motion === 'hang') && run.buttons.hold && run.buffer.strike) {
-    Object.assign(hero, { pending: true, press: { held: run.tick - (run.buffer.pressedAt ?? run.tick) + 1 } });
+    // The press keeps the weapon it began with (keeper-weapons): a switch while it is held does not change its blow.
+    Object.assign(hero, { pending: true, press: { held: run.tick - (run.buffer.pressedAt ?? run.tick) + 1, ...move.weapon && arsenal.picksWeapon(run) ? { weapon: hero.weapon ?? 'sword' } : {} } });
     run.buffer.pending = true;
   } else Object.assign(hero, { pending: false, press: null });
   if (move.motion === 'plunge') hero.vy = Math.max(0, hero.vy);
@@ -285,7 +287,7 @@ function holdPress(run, way, events) {
       Object.assign(hero, { pending: false, press: null });
       run.buffer.pending = false;
     } else if (press.held >= spec.hold) {
-      const finish = arsenal.finisher(run, Math.max(0, (hero.taps ?? 1) - 1), hero.air > 0, arsenal.picksWeapon(run) ? hero.weapon ?? 'sword' : null);
+      const finish = arsenal.finisher(run, Math.max(0, (hero.taps ?? 1) - 1), hero.air > 0, arsenal.picksWeapon(run) ? press.weapon ?? hero.weapon ?? 'sword' : null);
       if (finish) {
         startStrike(run, hero.strikeIndex, events, finish);
         hero.taps = 0;
@@ -412,7 +414,13 @@ function spearHit(run, p, e, at, amount, stuck, events) {
   const fire = arsenal.burning(run) ? { fire: true } : undefined;
   const hit = { type: 'hit', id: e.id, enemyType: e.type, ...at, move: p.move, fx: p.fx, fz: p.fz, stuck, ...fire };
   events.push(hit);
-  hit.damage = damage(run, e, amount * (fire ? run.tuning.fire.damage : 1), events, fire);
+  // keeper-weapons (src/reactions.js): a thrown spear pierces, and the soldier's armour turns it as it turns a thrust.
+  let armor = 1;
+  if (arsenal.picksWeapon(run)) {
+    hit.reaction = SMALL.spear;
+    if (e.type === 'soldier' && !e.armorBroken) { hit.armor = true; armor = ARMOR; }
+  }
+  hit.damage = damage(run, e, amount * armor * (fire ? run.tuning.fire.damage : 1), events, fire);
   hit.killed = !e.hp;
   if (e.hp && !stuck) flinch(run, e, p.fx, p.fz, events);
   // One throw is one landed blow for the Dawn, however many spears or foes; each kill adds its own.

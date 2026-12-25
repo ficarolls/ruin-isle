@@ -72,21 +72,25 @@ export function createWeapons(root, { now = () => performance.now(), pick = () =
     mark(b);
   });
   root.addEventListener('pointermove', e => { if (e.pointerId === sliding) mark(under(e)); });
+  // The weapon under the finger where it lets go, still owned, is taken; a lost capture or a pause takes nothing.
   const release = take => e => {
     if (e.pointerId !== sliding) return;
     sliding = null;
-    if (take && over) {
-      pick(over.dataset.weapon);
-      if (over.dataset.state !== 'held') navigator.vibrate?.(12);
+    const at = take && !root.hidden ? under(e) : null;
+    if (at) {
+      pick(at.dataset.weapon);
+      if (at.dataset.state !== 'held') navigator.vibrate?.(12);
     }
     mark(null);
   };
   root.addEventListener('pointerup', release(true));
   root.addEventListener('pointercancel', release(false));
+  root.addEventListener('lostpointercapture', release(false));
   let memory = {}, shown = '', drawn = '', flashed = null;
   return {
     update(input) {
       const view = weaponStates(input, now(), memory);
+      if (sliding !== null && root.hidden) { sliding = null; mark(null); }
       // Every switch: the name flashes for .6 s near the Keeper, where the eye is (the corner is far from it).
       if (memory.switches > 0 && memory.at !== flashed) {
         flashed = memory.at;

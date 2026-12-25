@@ -151,9 +151,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1, .03, .16), glowing);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .02, .04), vBlade);
 // keeper-weapons: the soldier's armour, pale cold steel plates over the black (vLook.z: 0 bare, 1 + the scratch glow of
 // the last blade it turned); the bone mask of the face stays bone.
-float armour = step(.5, vLook.z) * vPlate * (1. - vBlade) * (1. - mask), scratch = clamp(vLook.z - 1., 0., 1.);
-vec3 steel = vec3(.6, .65, .73) * (.82 + .3 * vnoise(vAt.xy * 14. + vAt.z * 9.));
-diffuseColor.rgb = mix(diffuseColor.rgb, steel, armour);
+// Only an armoured soldier's plates pay for the steel: the bare crowd skips it (one branch, the same for a whole body).
+float armour = 0., scratch = 0.;
+if (vLook.z > .5 && vPlate > .5) {
+  armour = (1. - vBlade) * (1. - mask);
+  scratch = clamp(vLook.z - 1., 0., 1.);
+  vec3 steel = vec3(.6, .65, .73) * (.82 + .3 * vnoise(vAt.xy * 14. + vAt.z * 9.));
+  diffuseColor.rgb = mix(diffuseColor.rgb, steel, armour);
+}
 // The striker: its eyes and the arm or blade that will strike burn far brighter than the rest, through the warning.
 float side = vLook.y, striking = side > 1.5 ? step(.5, abs(vLimb)) * step(abs(vLimb), 1.5) : step(.5, vLimb * side) * step(vLimb * side, 1.5);
 float burn = vLife.w, glint = vLook.w;
@@ -164,7 +169,7 @@ glow += vec3(.8, .3, 1.9) * striking * burn * (.6 + 2.2 * glowing + 1.4 * vBlade
 glow += vec3(.5, .2, 1.1) * glint * (1. - mask) * .8 + vec3(1.6, 1.25, 2.4) * striking * glint * glint * 2.;`;
 const AFTER = /* glsl */`
 // The armour's hard cold rim, so a soldier reads from far off among the black husks; a blade it turned leaves its glow.
-outgoingLight += armour * (vec3(.75, .85, 1.1) * pow(1. - max(dot(n, v), 0.), 2.5) * 1.6 + vec3(1.4, 1.35, 1.2) * scratch * scratch * .7);
+if (armour > 0.) outgoingLight += armour * (vec3(.75, .85, 1.1) * pow(1. - max(dot(n, v), 0.), 2.5) * 1.6 + vec3(1.4, 1.35, 1.2) * scratch * scratch * .7);
 // A shade that winds up gets a strong violet rim: it stands out of the crowd and keeps its shape.
 outgoingLight += vec3(.6, .22, 1.4) * pow(1. - max(dot(n, v), 0.), 4.) * 2. * vLife.w * (1. - mask);
 float gone = vnoise(vAt.xy * 7. + vAt.z * 5.); if (gone < vLife.x) discard;

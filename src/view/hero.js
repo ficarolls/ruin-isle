@@ -971,7 +971,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
     reset() {
       cape.fresh = true;
       harmed = null; yaw = null; state = ''; cheer = hit = landing = squash = returning = haste = rollTick = 0;
-      blowClip = null; linger = 0; empty = 0; bite = 0; biteAt = null; holding = false;
+      blowClip = null; linger = 0; empty = 0; bite = 0; biteAt = null; holding = false; emptyHands = 0;
+      carried.spear = carried.hammer = 0;
       if (keeper && shown !== 'sword') { for (const a of Object.values(arms)) a.node.visible = false; arms.sword.node.visible = true; shown = 'sword'; }
       call.value = 0;
       shared.uFire.value.w = 0;

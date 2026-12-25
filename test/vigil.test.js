@@ -363,3 +363,18 @@ test('on the bridge Tavi stays in the middle half of the picture while the Keepe
     assert.ok(Math.hypot(p.x - run.hero.x, p.z - run.hero.z) < 2.2, `${w}x${h}: beside him at the stop`);
   }
 });
+
+test('a thrown spear is turned by the soldier\'s armour as a thrust is', () => {
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
+  run.enemies = [];
+  run.story.waveEnd = 1e9;
+  run.hero.weapon = 'spear';
+  placeHero(run, 0, 4);
+  const e = addEnemy(run, 'soldier', { x: 0, z: -5 }, 'move', []);
+  e.avoidUntil = Infinity;
+  const hits = [];
+  for (let t = 0; t < 120 && !hits.length; t++) hits.push(...step(run, { ...idle, strike: t === 0, hold: t < 20 }).filter(ev => ev.type === 'hit' && ev.id === e.id));
+  assert.equal(hits.length, 1, 'the spear reached him');
+  assert.equal(hits[0].armor, true);
+  assert.equal(hits[0].reaction, 'pierce');
+});
