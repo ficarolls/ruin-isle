@@ -28,7 +28,8 @@ What it writes to OUT_DIR:
   hips, chest, head and fists outside the strike frames; the loop's seam; fist to thigh/shin clearance; where the
   stops start against the loop's plants; the Smash's impact frame and fists, and how deep and still they are stuck. anim.blend, frames/, the films and rows (v2-*).
 
-Build of public/guardian.glb and public/guardian-body.glb (after guardian_pieces.py `colossus`, instead of its plain ship order):
+Build of public/guardian.glb and of the plate file that tools/guardian_body.py and .mjs turn into public/guardian-body.glb
+(the rig and these clips; after guardian_pieces.py `colossus`, instead of its plain ship order):
   C=<guardian_pieces colossus output>; O=.local/guardian/v2; X="npx -y @gltf-transform/cli@4.5.1"
   blender -b --factory-startup --python-exit-code 1 -P tools/guardian_anim.py -- $C $O none
   uv run --no-project python -I tools/guardian_thin.py $O/guardian-colossus-anim.glb $O/thin.glb <every clip of report.json but playblast, comma-separated>
@@ -39,8 +40,9 @@ Build of public/guardian.glb and public/guardian-body.glb (after guardian_pieces
   blender -b --factory-startup --python-exit-code 1 -P tools/guardian_pieces.py -- ship m.glb public/guardian.glb $O/full.glb
   uv run --no-project python -I tools/glb_unmap.py $O/full.glb $O/full.glb public
   (the maps come out byte for byte as before: the UVs are unchanged)
-  uv run --no-project python -I tools/glb_split.py $O/full.glb public/guardian-body.glb guardian_rig
+  uv run --no-project python -I tools/glb_split.py $O/full.glb $O/plates.glb guardian_rig   (PLATES of tools/guardian_body.py)
   uv run --no-project python -I tools/glb_split.py $O/full.glb public/guardian.glb statue_near,statue_near_phone,statue_far,bowl
+  tools/guardian_body.py and .mjs with $O/plates.glb (public/guardian-body.glb)
   node tools/guardian_gait.mjs   (the rules' travel table from the new clips)
 
 How it is made: like an animator with a control rig, but the rig is in this file. Every clip is a set of keyed
