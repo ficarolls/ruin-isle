@@ -167,6 +167,8 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
+    effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
     // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
     face(who, weights = {}, gaze = [0, 0]) {
       const face = faces.live[who];

@@ -1378,12 +1378,17 @@ export function makeEffects() {
             u.uColor.value.setRGB(1.3, .68, .2); u.uRim.value.setRGB(2.3, 1.55, .6);
             trail.lead = 2; trail.fade = 12;
             break;
-          case 'smash': case 'crack':
-            upright(1.3, .72, .8 * 1.65 * (move.name === 'crack' ? 1.15 : 1), .7 * 1.65, move.name === 'crack' ? 1.5 : 1.3);
-            if (move.name === 'crack') { u.uColor.value.setRGB(1.6, .58, .12); u.uRim.value.setRGB(2.7, 1.45, .45); }
+          case 'smash': case 'crack': {
+            // keeper-weapons: the trail follows the clip: the third smash comes down across from the left shoulder
+            // (mirrored, tilted), the Earth Breaker from high over the head (taller, wider, hotter).
+            const breaker = move.name === 'smash' && move.heavy, left = move.name === 'smash' && !move.heavy && move.at === 2 && !move.opens;
+            upright(1.3, .72, .8 * 1.65 * (move.name === 'crack' ? 1.15 : breaker ? 1.25 : 1), .7 * 1.65 * (breaker ? 1.3 : 1), move.name === 'crack' ? 1.5 : breaker ? 1.7 : 1.3);
+            if (left) { u.uTilt.value = .45; a.mesh.scale.set(-1, 1, 1); }
+            if (move.name === 'crack' || breaker) { u.uColor.value.setRGB(1.6, .58, .12); u.uRim.value.setRGB(2.7, 1.45, .45); }
             else { u.uColor.value.setRGB(1.5, .78, .2); u.uRim.value.setRGB(2.6, 1.7, .7); }
             trail.lead = 5; trail.fade = 14;
             break;
+          }
           case 'heave':
             // keeper-weapons: the hammer's flat swing round at the waist, wide and heavy, ember-coloured.
             u.uHalf.value = mark.half * 1.05; u.uReach.value = mark.r * .98; u.uWidth.value = 1.1; u.uTilt.value = .08;

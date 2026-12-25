@@ -7,12 +7,17 @@ import { POWERS } from '../arsenal.js';
 export const BLOW_CLIPS = { slash: 'Slash', backslash: 'Backslash', whirl: 'Whirl', smash: 'Smash', lunge: 'Lunge', plunge: 'PlungeLand', dawn: 'Dawn',
   throw: 'Throw', crack: 'Crack', thrust: 'Thrust', rise: 'Rise', sweep: 'Sweep', launch: 'Launch',
   air1: 'Air1', air2: 'Air2', air3: 'Air3', storm: 'Storm', wheel: 'Wheel', heave: 'Heave', ram: 'Ram', dive: 'DiveLand', upswing: 'Upswing' };
+/**
+ * keeper-weapons: the clip of a blow record. The hammer's chain reads right, round, left: its third smash (`at` 2) has
+ * its own diagonal from the left shoulder, and the great smash of tap tap hold (`heavy`) its own body, the Earth Breaker.
+ */
+export const clipOf = move => move.name === 'smash' && move.heavy ? 'Breaker' : move.name === 'smash' && move.at === 2 && move.weapon === 'hammer' && !move.opens ? 'SmashLeft' : BLOW_CLIPS[move.name];
 /** A blow from the air holds its rise while he hangs and falls, then plays its landing. */
 const RISE = { plunge: 'PlungeRise', dive: 'DiveRise' };
 /** Until a blow has its own clip in the model, it plays the nearest of the old ones. */
 const STAND_IN = { Throw: 'Lunge', Crack: 'Smash', Thrust: 'Lunge', Rise: 'Slash', Sweep: 'Whirl', Launch: 'Slash',
   Air1: 'Slash', Air2: 'Backslash', Air3: 'Slash', Storm: 'Lunge', Wheel: 'Whirl',
-  Heave: 'Whirl', Ram: 'Lunge', DiveLand: 'PlungeLand', DiveRise: 'PlungeRise', Upswing: 'Launch' };
+  Heave: 'Whirl', Ram: 'Lunge', DiveLand: 'PlungeLand', DiveRise: 'PlungeRise', Upswing: 'Launch', SmashLeft: 'Smash', Breaker: 'Smash' };
 /** The record's weapon names and the model's weapon nodes. The Dawn is the light of his empty hands. */
 export const WEAPON_NODES = { sword: 'KeeperSword', spear: 'KeeperSpear', hammer: 'KeeperHammer', dawn: null };
 
@@ -37,7 +42,7 @@ export function blowPhase(blows, move, f, rising = f < move.times[0]) {
     const rise = blows[clip];
     return { clip, at: rise.end * Math.min(1, Math.max(0, f) / Math.max(1, windup - 1)) };
   }
-  let clip = BLOW_CLIPS[move.name];
+  let clip = clipOf(move);
   if (!blows[clip]) clip = STAND_IN[clip] ?? 'Slash';
   const b = blows[clip];
   if (move.motion === 'plunge') f = Math.max(f, windup);

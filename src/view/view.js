@@ -641,6 +641,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return next;
     },
     /** Lab only: every draw of one picture of the place, with what it drew and where. */
+    /** The lab's look at bodies alone: every effect (sparks, trails, rings, cracks) hidden or shown. */
+    showEffects(on) { effects.group.visible = Boolean(on); },
     draws() {
       const list = [], direct = renderer.renderBufferDirect;
       renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
