@@ -56,14 +56,13 @@ const WHOLE_STONE = /* glsl */`
 vec3 wp = vGuardianLocal * uLocalMetres;
 // vStone.b marks a break's faces here, not carvings: take back the warm paint STONE lays on it (and STATUE's 1.12).
 if (vStone.b > 0.) diffuseColor.rgb = (diffuseColor.rgb - 1.12 * vec3(.56, .364, .182) * vStone.b * .45) / (1. - vStone.b * .45);
-// Cool grey-violet stone, a step darker than the kneeling statues: under the moon and the bowls he reads as carved
-// stone with depth, not as pale chalk washed rose by the lamps. uWhole: 0 the kneeling statue's look he is swapped in
-// with at the wake, 1 his own, reached as he rises.
-diffuseColor.rgb *= mix(vec3(1.), vec3(.33, .62, .72), uWhole);
+// Mid-grey stone of the kneeling statues' family, a little cooler and older: a step darker than they are, clearly
+// lighter than the night. uWhole: 0 the kneeling statue's look he is swapped in with at the wake, 1 his own.
+diffuseColor.rgb *= mix(vec3(1.), vec3(.66, .69, .76), uWhole);
 // The sculpt's carving: its creases dark, its deepest cracks (long, following the sculpt) nearly black; worn ridges
 // paler. Lighter cracks come with damage.
-diffuseColor.rgb *= mix(1., .3, smoothstep(.06, .6, vCav) * (.5 + .5 * uWhole)) * (1. + .3 * uWhole * smoothstep(.15, .8, -vCav));
-diffuseColor.rgb *= 1. - .75 * uWhole * smoothstep(.5, .9, vCav);
+diffuseColor.rgb *= mix(1., .45, smoothstep(.1, .6, vCav) * (.5 + .5 * uWhole)) * (1. + .25 * uWhole * smoothstep(.15, .8, -vCav));
+diffuseColor.rgb *= 1. - .6 * uWhole * smoothstep(.55, .9, vCav);
 float near = 1. - smoothstep(16., 42., length(cameraPosition - vAt));
 float hair = 0.;
 // A break's faces (vStone.b): the same stone with warm light deep in it, never the violet of his power. uBreakWarm:
@@ -82,15 +81,15 @@ for (int i = 0; i < 6; i++) {
   diffuseColor.rgb *= 1. - .6 * sl;
   glow += vec3(.75, .28, 1.3) * sl * (.25 + .5 * sc.w) * min(1., uGuardian.x + .3);
 }
-float breakAfter = clamp(uBreakWarm.w - 1., 0., 1.);
-// the warm light lies deep in the break's grain, not as a painted edge
-float breakGrain = smoothstep(.35, .75, vnoise(vGuardianLocal.xy * uLocalMetres * 3.1 + vGuardianLocal.z * 2.));
-glow += vec3(1.05, .42, .12) * vStone.b * (.02 + .22 * breakAfter) * breakGrain;
-diffuseColor.rgb *= 1. - .25 * vStone.b;
-if (uBreakWarm.w > 0. && uBreakWarm.w <= 1.) {
-  float bFar = distance(vGuardianLocal, uBreakWarm.xyz) * uLocalMetres, bWarn = uBreakWarm.w;
-  float bRing = exp(-pow((bFar - (1. - bWarn) * 3.2) * 2.4, 2.));
-  glow += vec3(1.6, .66, .16) * (bRing * .9 + (1. - smoothstep(.2, 1.4, bFar)) * bWarn * bWarn * .8);
+// A great break: uBreakWarm.x its code, .y the warning (0-1): light comes up in the cracks of the stone about to go.
+// Its faces after are plain fresh stone, a little lighter than the weathered skin.
+diffuseColor.rgb *= 1. + .3 * vStone.b;
+if (uBreakWarm.y > 0. && abs(vBreak - uBreakWarm.x) < .5) {
+  vec3 bq = vGuardianLocal * uLocalMetres;
+  float bweb = vnoise(bq.xy * 1.6 + bq.z) + .45 * vnoise(bq.zy * 4.1 + bq.x * 1.3);
+  float bline = 1. - smoothstep(.015, .05 + .05 * uBreakWarm.y, abs(bweb - .7));
+  diffuseColor.rgb *= 1. - .5 * bline * uBreakWarm.y;
+  glow += vec3(1.5, .62, .16) * bline * uBreakWarm.y * uBreakWarm.y * 1.4;
 }
 float bumpH = .02 * (vnoise(wp.xy * 2.1) + vnoise(wp.zy * 2.1 + 4.)) + .008 * (vnoise(wp.xz * 8.) + vnoise(wp.yx * 8. + 2.))
   - .012 * hair - .02 * smoothstep(.2, .9, vCav) * vnoise(wp.yz * 3.3 + 1.);
@@ -99,9 +98,9 @@ float bdet = dot(bsx, br1);
 n = normalize(abs(bdet) * n - sign(bdet) * (dFdx(bumpH) * br1 + dFdy(bumpH) * br2) * near);
 // Carved planes: the faces turned from the moon go a good step darker, so each facet reads as a cut plane at fight
 // distance (the night's fill alone leaves him even and soft).
-diffuseColor.rgb *= mix(1., mix(.62, 1.2, smoothstep(-.5, .7, dot(n, uSun))), uWhole);
+diffuseColor.rgb *= mix(1., mix(.74, 1.15, smoothstep(-.5, .7, dot(n, uSun))), uWhole);
 // Under the cape, the belt, the arms and the skirt: what faces down is in their shadow.
-diffuseColor.rgb *= mix(1., mix(.68, 1., smoothstep(-.75, .1, n.y)), uWhole);
+diffuseColor.rgb *= mix(1., mix(.8, 1., smoothstep(-.75, .1, n.y)), uWhole);
 `;
 // The night paints the square's stone rose; the statue keeps the film's cool grey: his own light and the bowls' (not his
 // eyes, cracks and veins) keep their brightness and lose most of their rose; a little of the bowls' warmth stays.
@@ -110,19 +109,13 @@ vec3 stoneLight = outgoingLight - glow;
 float stoneLuma = dot(stoneLight, vec3(.3, .55, .15));
 // A firmer value curve about the mid tone: lit planes stay up, the turned ones and the hollows go down.
 // (never crushed: his side away from the moon stays stone, not a black cut-out)
-float firm = stoneLuma * (.5 + .5 * smoothstep(.02, .2, stoneLuma));
+float firm = stoneLuma * (.75 + .25 * smoothstep(.02, .2, stoneLuma));
 outgoingLight = mix(outgoingLight, mix(firm * vec3(.8, .96, 1.15), stoneLight * firm / max(stoneLuma, 1e-4), .15) + glow, uWhole);
 // The moon side cool, and a thin cool rim where he turns from the eye against the sky.
 float moonSide = smoothstep(0., .6, dot(n, uSun));
 outgoingLight *= mix(vec3(1.), mix(vec3(1.), vec3(.9, .98, 1.12), moonSide), uWhole);
 float rimEdge = pow(1. - max(dot(n, v), 0.), 3.) * smoothstep(-.3, .5, dot(n, uSun) + .25);
-outgoingLight += vec3(.06, .09, .17) * rimEdge * uWhole;
-// The square's rose light (uRose, added after this) reaches him only weakly, from below: most of it is taken back here.
-if (uRose.w > 0.) {
-  vec3 toRoseHere = uRose.xyz - vAt; float roseFar = length(toRoseHere), roseFall = max(0., 1. - roseFar / 24.);
-  float roseWrap = clamp((dot(n, toRoseHere / max(roseFar, .001)) + .45) / 1.45, 0., 1.);
-  outgoingLight -= (diffuseColor.rgb + .06) * vec3(2., .75, 1.15) * roseFall * roseFall * roseWrap * uRose.w * .7 * uWhole;
-}
+outgoingLight += vec3(.08, .12, .22) * rimEdge * uWhole;
 // The storm's violet comes after this: give most of it back as grey light now, so it lifts him without staining him.
 vec3 stormTint = diffuseColor.rgb * uStormColor * (uStorm * (.3 + .7 * max(n.y, 0.)));
 outgoingLight += (dot(stormTint, vec3(.3, .55, .15)) * vec3(.8, 1., 1.12) - stormTint * .8) * uWhole;
@@ -299,8 +292,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, uWhole: { value: 1 }, uBreakWarm: { value: new THREE.Vector4(0, -100, 0, 0) }, uScars: { value: new Float32Array(24) }, ...mapUniforms
   };
   const materialCode = whole
-    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\nvarying float vCav; uniform float uWhole; uniform vec4 uBreakWarm, uScars[6];\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav;\n',
-      vertex: 'vGuardianLocal = position; vCav = _cav * 2. - 1.;', albedo: guardianLight.albedo + WHOLE_STONE, after: WHOLE_GRADE, uniforms }
+    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\nvarying float vCav, vBreak; uniform float uWhole; uniform vec4 uBreakWarm, uScars[6];\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav; attribute vec2 _break;\n',
+      vertex: 'vGuardianLocal = position; vCav = _cav * 2. - 1.; vBreak = _break.x;', albedo: guardianLight.albedo + WHOLE_STONE, after: WHOLE_GRADE, uniforms }
     : { head: guardianLight.head + mapHead, vertex: 'vGuardianLocal = position;', albedo: guardianLight.albedo + guardianLight.maps, uniforms };
   const skin = guardian.skin?.(uniforms, materialCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian', ...materialCode });
   body.material = skin;
@@ -530,7 +523,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const BREAK_WARN = 24, BREAK_CAPE = 1, breaks = new Map(), breakMeshes = [];
   const breakWarm = uniforms.uBreakWarm;
   const chunkCode = { head: materialCode.head, vertexHead: 'attribute vec3 aRest; attribute float _cav;\n',
-    vertex: 'vGuardianLocal = aRest; vCav = _cav * 2. - 1.;', albedo: materialCode.albedo, after: materialCode.after, uniforms };
+    vertex: 'vGuardianLocal = aRest; vCav = _cav * 2. - 1.; vBreak = 0.;', albedo: materialCode.albedo, after: materialCode.after, uniforms };
   const pieceSkin = whole ? guardian.skin?.(uniforms, chunkCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-break', ...chunkCode }) : null;
   if (whole) {
     const pos = geometry.attributes.position, nor = geometry.attributes.normal, col = geometry.attributes.color, cav = geometry.getAttribute('_cav');
@@ -602,7 +595,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       out.normalize();
       const fall = Math.sqrt(2 * Math.max(.5, piece.p.y - guardian.y) / 9.8) + .1;
       if (entry.target) piece.v.set((entry.target.x - piece.p.x) / (fall + .25), .6, (entry.target.z - piece.p.z) / (fall + .25));
-      else piece.v.set(out.x * (1.1 + .4 * i), .7 + .3 * (i % 2), out.z * (1.1 + .4 * i));
+      else piece.v.set(out.x * (1.8 + .4 * i), .15 + .2 * (i % 2), out.z * (1.8 + .4 * i));
       piece.w.set(Math.sin(i * 1.7 + entry.k), Math.cos(i * 2.3), Math.sin(i * 3.1 + 1)).normalize().multiplyScalar(1.4 + .5 * i);
       piece.bounces = 0; piece.rest = 0;
       piece.mesh.visible = true;
@@ -612,9 +605,10 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       placePiece(piece);
     }
     if (!settled) {
-      chips(middle, 18);
-      effects?.dust(middle.x, middle.y, middle.z, 22, 3, .9);
-      effects?.sparks(middle.x, middle.y, middle.z, 26, GOLD, 6);
+      // Grit, low and few: the pieces are the event.
+      for (let i = 0; i < 6; i++) effects?.bits.add('crumb', middle.x, middle.y, middle.z, { vx: Math.cos(i * 2.4) * 1.2, vy: .2, vz: Math.sin(i * 2.4) * 1.2,
+        size: .12 + (i % 3) * .06, life: 1.1, color: [.42, .41, .46], fall: 12, spin: i });
+      effects?.dust(middle.x, middle.y, middle.z, 14, 2.2, .7);
     }
   }
   /** The lowest point of a piece over its box's corners, in the world. */
@@ -669,7 +663,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (!run) return;
     effects?.dustRing?.(piece.p.x, (guardian.y ?? 0) + .1, piece.p.z, Math.round(10 * size), .9 * size, 2.2 * size);
     effects?.dust(piece.p.x, (guardian.y ?? 0) + .2, piece.p.z, Math.round(10 * size), 2.2, .5);
-    chips(vec(piece.p.x, (guardian.y ?? 0) + .2, piece.p.z), Math.round(5 * size));
+
   }
   function placePiece(piece) {
     piece.mesh.position.copy(piece.p); piece.mesh.quaternion.copy(piece.q); piece.mesh.scale.copy(piece.scale);
@@ -686,24 +680,21 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     for (const entry of breaks.values()) {
       if (entry.stage === 'warn') {
         const age = run.tick - entry.at;
-        breakWarm.value.set(entry.middle.x, entry.middle.y, entry.middle.z, Math.min(1, age / BREAK_WARN));
+        breakWarm.value.set(entry.k, Math.min(1, age / BREAK_WARN), 0, 0);
         warm = 1;
         if (age >= BREAK_WARN) releaseBreak(entry, run, false);
       } else if (entry.stage === 'falling') {
         if (dt > 0) for (const piece of entry.pieces) { stepPiece(piece, Math.min(dt, 1 / 30), run); placePiece(piece); }
         if (entry.pieces.every(piece => piece.rest >= 1)) { entry.stage = 'lying'; for (const piece of entry.pieces) piece.mesh.castShadow = false; }
-        // The warm light in the break dies down over two seconds.
-        const age = run.tick - entry.at - BREAK_WARN;
-        breakWarm.value.set(entry.middle.x, entry.middle.y, entry.middle.z, 1 + Math.max(0, 1 - age / 120));
-        warm = 1;
+
       }
     }
-    if (!warm) breakWarm.value.w = 0;
+    if (!warm) breakWarm.value.y = 0;
   }
   function resetBreaks() {
     broken = 0;
     for (const entry of breaks.values()) { entry.stage = 'whole'; for (const piece of entry.pieces) piece.mesh.visible = false; }
-    breakWarm.value.w = 0;
+    breakWarm.value.y = 0;
   }
 
   // Work in metres. An aim is first expressed in the body's frame, then carried into the bone's parent.
