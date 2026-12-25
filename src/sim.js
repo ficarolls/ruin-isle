@@ -803,9 +803,10 @@ function safeAt(run, x, z, y, support) {
 function isleSafe(run) {
   const { hero } = run, level = levelOf(run);
   if (hero.air || hero.state !== 'move' && hero.state !== 'strike' || !level.fixedSupport(hero.on)) return;
-  if (hero.safe && Math.abs(hero.safe.x - hero.x) < .25 && Math.abs(hero.safe.z - hero.z) < .25) return;
+  // Written every tick it holds, as before (a defeat's retry starts from it): only where it does not hold, it waits.
   if (!safeAt(run, hero.x, hero.z, hero.y, hero.on)) return;
-  hero.safeBefore = hero.safe;
+  // The one before: the last safe place a step or more away, should this one be lost.
+  if (!hero.safeBefore || !hero.safe || Math.hypot(hero.safe.x - hero.safeBefore.x, hero.safe.z - hero.safeBefore.z) > 1) hero.safeBefore = hero.safe;
   hero.safe = { x: hero.x, z: hero.z, y: hero.y, support: hero.on };
 }
 
@@ -813,9 +814,9 @@ function isleSafe(run) {
 function isleBack(run, events) {
   const { hero } = run, level = levelOf(run);
   // Checked again as it is used (ground under the feet, room round, in no solid): else the one before, else the
-  // part's own anchor, which always stands.
+  // part's fire once it is lit, else the part's own anchor, which always stands.
   const good = p => p && safeAt(run, p.x, p.z, p.y, p.support);
-  let { x, z, y } = good(hero.safe) ? hero.safe : good(hero.safeBefore) ? hero.safeBefore : level.anchor(run.part);
+  let { x, z, y } = good(hero.safe) ? hero.safe : good(hero.safeBefore) ? hero.safeBefore : level.fireAt?.(run, run.part) ?? level.anchor(run.part);
   if (!good(hero.safe)) {
     // The anchor or the one before is the new safe place too: the old one stood on what is gone.
     hero.safe = { x, z, y, support: floor(run, x, z, y)?.id ?? 0 };

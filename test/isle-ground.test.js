@@ -396,3 +396,21 @@ test('a leap off the bowl that does not open the cloak comes back on the rock\'s
   }
   assert.equal(h.hearts, h.maxHearts - 1);
 });
+
+test('with no good safe place left, a return from the sea ends at the meadow\'s fire once it is lit, else at its anchor', async () => {
+  const { createRun, step } = await import('../src/sim.js');
+  const { SPOTS } = await import('../src/levels/isle/meadow/land.js');
+  for (const lit of [true, false]) {
+    const run = createRun({ level: 'isle', seed: 7 });
+    run.enemies = [];
+    if (lit) run.lit = ['meadow'];
+    // In the sea west of the crag, both safe places over open water.
+    const sea = { x: -90, z: -40, y: 1, support: 0 };
+    Object.assign(run.hero, { x: sea.x, z: sea.z, px: sea.x, pz: sea.z, y: -3, py: -3, air: 1, vy: -5, safe: sea, safeBefore: sea });
+    let back = null;
+    for (let t = 0; t < 300 && !back; t++) back = step(run, { x: 0, z: 0 }).find(e => e.type === 'back') ?? null;
+    assert.ok(back, `no return (lit ${lit})`);
+    const want = lit ? SPOTS.top : SPOTS.start;
+    assert.ok(Math.hypot(run.hero.x - want.x, run.hero.z - want.z) < .01, `lit ${lit}: back at ${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}`);
+  }
+});
