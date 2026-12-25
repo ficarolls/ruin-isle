@@ -2403,7 +2403,8 @@ test('down on his knee the eye holds the whole kneeling giant and the Keeper, an
           assert.equal(burning.length, 1, `${bot} ${seed}: one burning column, the broken shin`);
           assert.equal(other.length, 0);
           wounds++;
-          assert.ok(eyesUp > 0 && view.uniforms.uEyeGlow.value >= eyesUp * 1.8, `${bot} ${seed}: eyes ${view.uniforms.uEyeGlow.value} against ${eyesUp}`);
+          // A broken head has no eyes to burn (keeper-weapons: the hammer's new blows can break it before he kneels).
+          if (run.story.guardian.parts.head.stage !== 'broken') assert.ok(eyesUp > 0 && view.uniforms.uEyeGlow.value >= eyesUp * 1.8, `${bot} ${seed}: eyes ${view.uniforms.uEyeGlow.value} against ${eyesUp}`);
           // The wound's own light (the third quad of the halos, the same draw) burns in the middle of the broken shin.
           const halos = view.world.getObjectByName('Guardian eye halos'), at = halos.geometry.attributes.position;
           const shin = PARTS[run.story.guardian.limpLeg === 'l' ? 'shin_l' : 'shin_r'].pieces[0], m = new THREE.Matrix4();

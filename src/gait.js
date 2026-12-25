@@ -19,6 +19,7 @@ const START = GAIT.WalkStart.z.at(-1), STOP = GAIT.WalkStop.z.at(-1);
 export const SHORTEST = START + STOP;
 // He may turn the body on planted feet this far; past it he steps round. A walk bends at most this much a second.
 // Round a solid he bends his walk twice as hard as toward the Keeper.
+const WAIT = 40;
 const TWIST = 30 * DEG, BEND = 14 * DEG / 60, BEND_ROUND = 28 * DEG / 60, LEAVE = 50 * DEG, RATE = .006;
 
 export const newGait = e => ({ clip: null, t: 0, rate: 1, scale: 1, feet: yawOf(e), blocked: 0, wall: false, at: -1, loops: 0, pt: 0, pclip: null, pyaw: yawOf(e) });
@@ -59,7 +60,10 @@ export function stride(e, events, { to = null, via = null, stop = 0, exact = fal
   if (!g.clip) {
     const goal = travel ? direction(e, via ?? to) : look ? direction(e, look) : yaw;
     const off = wrap(goal - yaw), fromFeet = wrap(goal - g.feet);
-    if (travel && Math.abs(fromFeet) <= TWIST && Math.abs(off) <= TWIST) begin(g, 'WalkStart');
+    // A walk begins only where its start and stop fit before a solid: else he would graze it in the stop and slide.
+    // Hemmed in for longer than WAIT he walks all the same (sliding along it beats standing there for ever).
+    const fits = !travel || clear(SHORTEST) || (g.waited = (g.waited ?? 0) + 1) > WAIT;
+    if (travel && Math.abs(fromFeet) <= TWIST && Math.abs(off) <= TWIST && fits) { g.waited = 0; begin(g, 'WalkStart'); }
     else if (Math.abs(fromFeet) > TWIST) {
       // The feet step the turn's whole angle, as its clip does. The body, which may already lean that way on planted
       // feet, ends square over them: it turns only what is left between it and its new feet.

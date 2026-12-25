@@ -126,7 +126,14 @@ export const TUNING = {
     // Four thrusts on the spot, `window` ticks each, then a carry of `carry` m with the last.
     storm: { times: [8, 34, 16], damage: 8, carryDamage: 16, length: 3.4, width: .7, windows: 4, window: 6, carry: 4, tip: 1.2, freeze: 2 },
     // A turn every `turn` ticks; he walks at `walk` of his speed; husks within `pull` m come in; the last turn throws them `fling` m.
-    wheel: { times: [8, 72, 14], damage: 7, reach: 2.6, freeze: 2, turn: 12, walk: .55, pull: 4.5, pullSpeed: .05, fling: 2 }
+    wheel: { times: [8, 72, 14], damage: 7, reach: 2.6, freeze: 2, turn: 12, walk: .55, pull: 4.5, pullSpeed: .05, fling: 2 },
+    // keeper-weapons: heave, the hammer's flat swing round; ram, the hammer's charge (a lunge, `length` m in `active`
+    // ticks, the small ones knocked down `knock` ticks); dive, the spear from the air (falls at `drop` m/s, strikes on
+    // landing `ahead` m in front); upswing, the hammer from under up after a roll (the small ones hang `lift` ticks).
+    heave: { times: [10, 5, 18], damage: 18, reach: 2.9, arc: 200, freeze: 6 },
+    ram: { times: [4, 12, 18], damage: 16, length: 5, width: 1.2, tip: .6, freeze: 5, knock: 35 },
+    dive: { times: [6, 3, 18], damage: 18, reach: 2.2, ahead: .9, freeze: 6, drop: 26 },
+    upswing: { times: [7, 5, 18], damage: 16, reach: 2.6, arc: 130, freeze: 6, lift: 50 }
   },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },

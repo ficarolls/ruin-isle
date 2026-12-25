@@ -53,12 +53,12 @@ test('the weapon in hand is the one of the blow record, the sword otherwise', ()
 test('the clip of each blow is bent so that its contact is exactly the active ticks of the rules', () => {
   for (const name of Object.keys(BLOW_CLIPS)) {
     const move = record(run, name), [windup, active, recovery] = move.times, b = table.blows[BLOW_CLIPS[name]];
-    const at = f => blowPhase(table.blows, move, f, name === 'plunge' ? f < windup : undefined);
+    const at = f => blowPhase(table.blows, move, f, move.motion === 'plunge' ? f < windup : undefined);
     assert.equal(at(windup).clip, BLOW_CLIPS[name]);
     assert.ok(Math.abs(at(windup).at - b.hit) < 1e-9, `${name}: contact begins at the first active tick`);
     assert.ok(Math.abs(at(windup + active - 1e-9).at - b.done) < 1e-6, `${name}: contact ends with the last active tick`);
     assert.ok(Math.abs(at(windup + active + recovery).at - b.end) < 1e-9, `${name}: the recovery ends at the table's end`);
-    for (let f = 0; f < windup; f += .5) if (name !== 'plunge') assert.ok(at(f).at < b.hit, `${name}: no contact pose in the wind-up`);
+    for (let f = 0; f < windup; f += .5) if (move.motion !== 'plunge') assert.ok(at(f).at < b.hit, `${name}: no contact pose in the wind-up`);
     let last = -1;
     for (let f = 0; f <= windup + active + recovery; f += .25) {
       const { clip, at: k } = at(f);

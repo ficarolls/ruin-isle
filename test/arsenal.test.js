@@ -66,7 +66,7 @@ function strikes(run, count, rest = true) {
 }
 
 test('each weapon taps its own chain of three; a hold gives its strong blow, tap tap hold its great finisher', () => {
-  const chains = { sword: ['slash', 'backslash', 'rise'], spear: ['thrust', 'thrust', 'whirl'], hammer: ['smash', 'smash', 'smash'] };
+  const chains = { sword: ['slash', 'backslash', 'rise'], spear: ['thrust', 'thrust', 'whirl'], hammer: ['smash', 'heave', 'smash'] };
   for (const [weapon, want] of Object.entries(chains)) {
     const run = newRun({}, weapon);
     assert.deepEqual(strikes(run, 3), want, weapon);
@@ -89,7 +89,7 @@ test('a switch in the middle of a chain opens the new weapon with its switch blo
   const opened = of(blow(run), 'windup')[0];
   assert.equal(opened.move, 'crack');
   assert.equal(opened.swap, true);
-  assert.deepEqual(strikes(run, 1, false), ['smash'], 'the hammer chain goes on from its second blow');
+  assert.deepEqual(strikes(run, 1, false), ['heave'], 'the hammer chain goes on from its second blow');
   step(run, { weapon: 'spear' });
   assert.equal(of(blow(run), 'windup')[0].move, 'lunge', 'switch chains: sword, hammer, spear');
   // A weapon he does not own, or the one in hand, changes nothing; the wheel's next and prev go round the owned ones.
@@ -127,7 +127,7 @@ test('each blow of the table has its weapon, shape and reach', () => {
   const table = Object.fromEntries(Object.entries(swings).map(([move, e]) => [move, [e.weapon, e.shape, e.reach ?? e.length, e.half && Math.round(e.half * 360 / Math.PI)]]));
   assert.deepEqual(table, {
     slash: ['sword', 'sector', 2.6, 140], backslash: ['sword', 'sector', 2.6, 140], whirl: ['spear', 'circle', 3.4, undefined],
-    smash: ['hammer', 'circle', 3, undefined], lunge: ['spear', 'line', 7, undefined], plunge: ['hammer', 'circle', 3.5, undefined],
+    smash: ['hammer', 'circle', 3, undefined], heave: ['hammer', 'sector', 2.9, 200], lunge: ['spear', 'line', 7, undefined], plunge: ['hammer', 'circle', 3.5, undefined],
     thrust: ['spear', 'line', 3.2, undefined], rise: ['sword', 'sector', 2.6, 120],
     dawn: ['dawn', 'circle', 12, undefined]
   });
@@ -159,13 +159,14 @@ test('the weapons and blows keep what the King has left: every set of lost power
     const sprint = newRun(powers, powers.spear ? 'spear' : 'sword');
     const ran = play(sprint, (r, i) => ({ z: 1, run: true, strike: i === 30 }), all => of(all, 'windup').length > 0, 200);
     assert.equal(of(ran, 'windup')[0].move, powers.spear ? 'lunge' : 'rise', JSON.stringify(powers));
-    // In the air: the hammer falls from the sky, the sword waits for the ground.
-    const leap = newRun(powers, powers.hammer ? 'hammer' : 'sword');
+    // In the air: the hammer falls from the sky, the spear dives, the sword cuts its air chain.
+    const inAir = powers.hammer ? 'hammer' : powers.spear ? 'spear' : 'sword';
+    const leap = newRun(powers, inAir);
     tap(leap, 'jump');
     idle(leap, 6);
     const air = play(leap, (r, i) => ({ strike: i === 0 }), all => of(all, 'windup').length > 0, 200);
-    assert.equal(of(air, 'windup')[0].move, powers.hammer ? 'plunge' : 'slash', JSON.stringify(powers));
-    if (!powers.hammer) assert.ok(of(air, 'land').length, 'the sword waits for the ground');
+    assert.equal(of(air, 'windup')[0].move, { hammer: 'plunge', spear: 'dive', sword: 'air1' }[inAir], JSON.stringify(powers));
+    assert.equal(of(air, 'land').length, 0, 'the blow comes in the air');
     // Without its fire the sword does not burn and cuts weaker.
     const cut = newRun(powers);
     foe(cut, 0, 1.5);
@@ -248,7 +249,7 @@ test('the lunge never ends inside a foe', () => {
 });
 
 test('the hammer from the sky lands once, on the ground', () => {
-  const run = newRun();
+  const run = newRun({}, 'hammer');
   const near = foe(run, 0, 2), far = foe(run, 0, 5);
   near.hp = near.maxHp = far.hp = far.maxHp = 1000;
   tap(run, 'jump');
@@ -417,4 +418,45 @@ test('a recording keeps each weapon taken into the hand and replays it tick for 
   assert.ok(JSON.stringify(taken).includes('w2') && JSON.stringify(taken).includes('wn'));
   const result = replay(taken);
   assert.equal(result.same, true, JSON.stringify(result.first ?? result));
+});
+
+test('every press of every weapon has its own blow: the hammer rams on the run and swings up out of a roll', () => {
+  const run = newRun({}, 'hammer');
+  const ran = play(run, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && !r.hero.move }), (all, r) => r.hero.strikePhase === 'recovery', 300);
+  assert.equal(of(ran, 'windup')[0].move, 'ram');
+  assert.ok(run.hero.z - run.hero.from.z > 3, `the ram carries him (${(run.hero.z - run.hero.from.z).toFixed(2)} m)`);
+  const rolled = newRun({}, 'hammer');
+  const e = foe(rolled, 0, 4, 'husk');
+  e.hp = e.maxHp = 1000;
+  const up = play(rolled, (r, i) => ({ z: 1, dash: i === 0, strike: i === 31 }), all => of(all, 'hit').length > 0, 200);
+  assert.equal(of(up, 'windup')[0].move, 'upswing');
+  assert.ok(e.juggle > rolled.tick, 'the small foe goes up with it');
+});
+
+test('in the air the sword cuts its chain, the spear dives down where he lands, and a switch in the air gives its air blow', () => {
+  const sword = newRun({}, 'sword');
+  tap(sword, 'jump');
+  idle(sword, 4);
+  const cuts = play(sword, (r, i) => ({ strike: i === 0 || i === 14 }), all => of(all, 'windup').length > 1, 60);
+  assert.deepEqual(of(cuts, 'windup').map(e => e.move), ['air1', 'air2']);
+  idle(sword, 120);
+  assert.equal(sword.hero.airCount, 0, 'the ground ends the air chain');
+
+  const spear = newRun({}, 'spear');
+  const near = foe(spear, 0, 2.6), far = foe(spear, 0, 6);
+  near.hp = near.maxHp = far.hp = far.maxHp = 1000;
+  tap(spear, 'jump');
+  idle(spear, 8);
+  const dive = play(spear, (r, i) => ({ strike: i === 0 }), (all, r) => r.hero.strikePhase === 'recovery', 200);
+  assert.equal(of(dive, 'windup')[0].move, 'dive');
+  const landed = dive.findIndex(e => e.type === 'land'), hit = dive.findIndex(e => e.type === 'hit');
+  assert.ok(landed >= 0 && hit > landed, 'it strikes as he lands');
+  assert.deepEqual(of(dive, 'hit').map(h => h.id), [near.id]);
+
+  const switched = newRun({}, 'sword');
+  tap(switched, 'jump');
+  idle(switched, 4);
+  step(switched, { weapon: 'hammer' });
+  const fall = play(switched, (r, i) => ({ strike: i === 0 }), all => of(all, 'windup').length > 0, 60);
+  assert.equal(of(fall, 'windup')[0].move, 'plunge', 'the first blow after a switch in the air is the new weapon\'s');
 });

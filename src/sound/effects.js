@@ -416,13 +416,14 @@ const killFire = ['kill', 'fireHit'], shadeKillFire = ['shadeKill', 'fireHit'];
 const thunderNames = ['thunder0', 'thunder1', 'thunder2'];
 // The Keeper's blows (src/arsenal.js) by move: its wind-up, its swing and what a hit sounds like. The weight of a
 // power blow lands with its `power` event, on the same tick as the swing.
-const keeperWindup = { smash: 'hammerSwing', crack: 'hammerSwing', plunge: 'plungeFall', dawn: 'dawnSwell' };
+const keeperWindup = { smash: 'hammerSwing', crack: 'hammerSwing', heave: 'hammerSwing', ram: 'hammerSwing', upswing: 'hammerSwing', plunge: 'plungeFall', dive: 'plungeFall', dawn: 'dawnSwell' };
 const keeperSwing = { slash: 'swordSlash', backslash: 'swordBack', whirl: 'spearWhirl', lunge: 'spearLunge', plunge: 'plungeSlam',
   thrust: 'spearLunge', rise: 'swordBack', sweep: 'swordSlash', launch: 'swordSlash', air1: 'swordSlash', air2: 'swordBack', air3: 'swordSlash',
-  storm: 'spearLunge', wheel: 'spearWhirl' };
+  storm: 'spearLunge', wheel: 'spearWhirl', dive: 'plungeSlam' };
 const keeperHit = { slash: 'swordHit', backslash: 'swordHit', whirl: 'spearHit', lunge: 'spearHit', smash: 'hitBig', plunge: 'hitBig', dawn: 'fireHit',
   throw: 'spearHit', volley: 'spearHit', crack: 'hitBig', thrust: 'spearHit', rise: 'swordHit', sweep: 'swordHit', launch: 'swordHit',
-  air1: 'swordHit', air2: 'swordHit', air3: 'swordHit', storm: 'spearHit', wheel: 'swordHit' };
+  air1: 'swordHit', air2: 'swordHit', air3: 'swordHit', storm: 'spearHit', wheel: 'swordHit',
+  heave: 'hitBig', ram: 'hitBig', upswing: 'hitBig', dive: 'spearHit' };
 const keeperPower = { hammer: 'hammerBoom', dawn: 'dawnBurst' };
 const keeperSwings = Object.fromEntries(['slash', 'backslash', 'whirl', 'lunge', 'smash', 'plunge', 'dawn'].map(move => {
   const blade = keeperSwing[move] ? [keeperSwing[move]] : [];

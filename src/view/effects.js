@@ -560,7 +560,7 @@ const CHIP = [[.50, .53, .58], [.38, .41, .47], [.62, .64, .68]];
 // Each weapon's light: the sword gold, the spear white-gold, the hammer orange-gold.
 const SPEAR = [1, .92, .68], EMBER = [1, .52, .16];
 export const WEAPON_COLOR = { sword: GOLD, spear: SPEAR, hammer: EMBER, dawn: PALE };
-const SPEAR_MOVES = ['whirl', 'lunge', 'thrust', 'storm', 'throw', 'volley'], HAMMER_MOVES = ['smash', 'plunge', 'crack'];
+const SPEAR_MOVES = ['whirl', 'lunge', 'thrust', 'storm', 'throw', 'volley', 'dive'], HAMMER_MOVES = ['smash', 'plunge', 'crack', 'heave', 'ram', 'upswing'];
 export const weaponOfMove = move => SPEAR_MOVES.includes(move) ? 'spear' : HAMMER_MOVES.includes(move) ? 'hammer' : move === 'dawn' ? 'dawn' : 'sword';
 // How a blow throws the small foes it strikes (a toss of horde.js: how high, how long): the sweep knocks them off their
 // feet, the crack and the wheel's last turn throw them. The launch's foes hang instead (horde.js `juggleLift`).
@@ -1073,6 +1073,41 @@ export function makeEffects() {
         case 'lunge':
           dust(e.x, y, e.z, 7, 1.6, .45, SLATE);
           break;
+        case 'ram':
+          // The hammer's charge: the floor scuffed along the way, chips kicked up.
+          dust(e.x, y, e.z, 12, 2, .5, SLATE);
+          this.stones(e.x, y, e.z, 2);
+          break;
+        case 'heave':
+          // The flat swing throws a fan of sparks and dust out to its side.
+          burst(18, a => bits.add('spark', e.x + Math.cos(a) * e.reach * .9, y + rand(.6, 1.2) * tall, e.z + Math.sin(a) * e.reach * .9, { vx: Math.cos(a) * rand(3, 6), vy: rand(.3, 1.6), vz: Math.sin(a) * rand(3, 6), size: rand(.08, .18), life: rand(.25, .45), color: a % 2 < 1 ? EMBER : GOLD, fall: 5, drag: 2.6 }));
+          dust(e.x, y, e.z, 9, e.reach, .45, SLATE);
+          break;
+        case 'upswing': {
+          // From under up: a streak of light up in front of him, chips thrown high.
+          const ux = e.x + fx * 1.1, uz = e.z + fz * 1.1, uy = ground(ux, uz) ?? y;
+          upStreak.t = 0; upStreak.mesh.visible = true;
+          upStreak.mesh.position.set(ux, uy, uz);
+          upStreak.mesh.rotation.set(-Math.PI / 2, 0, 0);
+          upStreak.mesh.scale.set(1, 1, 3);
+          upStreak.uniforms.uHead.value = 0; upStreak.uniforms.uAge.value = 0;
+          burst(10, a => { const v = rand(1, 3); bits.add('crumb', ux + Math.cos(a) * .3, uy + .12, uz + Math.sin(a) * .3, {
+            vx: Math.cos(a) * v, vy: rand(5, 8), vz: Math.sin(a) * v, size: rand(.1, .2), life: rand(1.1, 1.6), color: CHIP[Math.floor(rand(CHIP.length))],
+            fall: 16, drag: .4, spin: rand(-12, 12), floor: uy + .04, bounce: .38 }); });
+          dust(ux, uy, uz, 10, 2.2, .55, SLATE);
+          break;
+        }
+        case 'dive': {
+          // The spear driven down where he lands: a short crack round its point, a small ring, a spurt of fire.
+          const c = cracks[crackNext++ % cracks.length];
+          c.age = 0; c.uniforms.uSeed.value = rand(10); c.uniforms.uHot.value.set(2.3, 1.45, .5);
+          c.mesh.position.set(e.x, y + .03, e.z); c.mesh.rotation.y = rand(6.28); c.mesh.scale.setScalar(e.reach * .6); c.mesh.visible = true;
+          ring(shock, 0, e.x, y, e.z, e.reach * .9);
+          shock.uniforms.uColor.value.set(1.6, 1.1, .45); shock.life = .35;
+          burst(14, a => bits.add('spark', e.x, y + .2, e.z, { vx: Math.cos(a) * rand(2, 4), vy: rand(2, 5), vz: Math.sin(a) * rand(2, 4), size: rand(.08, .16), life: rand(.25, .45), color: GOLD, fall: 9, drag: 1.5 }));
+          dust(e.x, y, e.z, 8, 1.6, .45, SLATE);
+          break;
+        }
         case 'thrust': this.stab(e, run, 0, 1); break;
         case 'storm':
           // Four quick thrusts, each a little off the last; the carry draws its own streak (keeperTrails).
@@ -1278,7 +1313,7 @@ export function makeEffects() {
         trail.arc = null;
         trail.fx = h.fx; trail.fz = h.fz;
         const mark = markOf(run, move, h, h.from ?? h);
-        const big = ['whirl', 'smash', 'crack', 'wheel'].includes(move.name), u = (big ? heavy : arc).uniforms, a = big ? heavy : arc;
+        const big = ['whirl', 'smash', 'crack', 'wheel', 'heave', 'upswing'].includes(move.name), u = (big ? heavy : arc).uniforms, a = big ? heavy : arc;
         trail.dy = 0; trail.spin = 0; trail.roll = 0; trail.hold = false; trail.carried = false;
         u.uCentre.value = 0; u.uLift.value = 1.4; u.uRise.value = 0; u.uUpright.value = 0; u.uTilt.value = 0; u.uFlame.value = 0;
         u.uColor.value.setRGB(1.35, .82, .28); u.uRim.value.setRGB(2.5, 1.9, 1.0);
@@ -1326,6 +1361,18 @@ export function makeEffects() {
             else { u.uColor.value.setRGB(1.5, .78, .2); u.uRim.value.setRGB(2.6, 1.7, .7); }
             trail.lead = 5; trail.fade = 14;
             break;
+          case 'heave':
+            // keeper-weapons: the hammer's flat swing round at the waist, wide and heavy, ember-coloured.
+            u.uHalf.value = mark.half * 1.05; u.uReach.value = mark.r * .98; u.uWidth.value = 1.1; u.uTilt.value = .08;
+            u.uColor.value.setRGB(1.5, .7, .18); u.uRim.value.setRGB(2.6, 1.5, .55);
+            trail.dy = -.25 * tall; trail.lead = 4; trail.fade = 12;
+            break;
+          case 'upswing':
+            // From under up in front of him: a tall rising arc, as the launch's but broader.
+            upright(-1.3, .85, 1.7, .55, 1.6);
+            u.uColor.value.setRGB(1.55, .72, .18); u.uRim.value.setRGB(2.7, 1.55, .55);
+            trail.lead = 3; trail.fade = 12;
+            break;
           case 'wheel':
             // A wheel of the sword's fire round him for the whole of its contact: it turns as the rule's turns do.
             u.uFlame.value = 1; u.uHalf.value = Math.PI * .92; u.uReach.value = mark.r * .96; u.uWidth.value = .62;
@@ -1337,7 +1384,7 @@ export function makeEffects() {
               a.mesh.scale.set(move.name === 'backslash' ? -1 : 1, tall, 1);
             } else trail.arc = null;
         }
-        if (move.name === 'lunge') {
+        if (move.motion === 'lunge') {
           lungeStreak.mesh.position.set(h.from.x, h.y + .95 * tall, h.from.z);
           lungeStreak.mesh.rotation.set(0, Math.atan2(h.fx, h.fz), 0);
           lungeStreak.mesh.scale.set(move.spec.width * .9, move.spec.width * .7, move.spec.length);
@@ -1379,7 +1426,7 @@ export function makeEffects() {
         lungeStreak.age = 0; lungeStreak.mesh.visible = true;
       }
       if (lungeStreak.mesh.visible) {
-        if (carrying || move?.name === 'lunge' && h.strikePhase !== 'recovery') {
+        if (carrying || move?.motion === 'lunge' && h.strikePhase !== 'recovery') {
           const drawn = markOf(run, move, h, h.from);
           lungeStreak.uniforms.uHead.value = carrying ? Math.min(1, drawn.length / (move.spec.carry + move.spec.tip)) : h.strikePhase === 'windup' ? 0 : drawn.length / move.spec.length;
           // Embers torn off the spear's flame along the way.

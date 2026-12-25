@@ -829,7 +829,7 @@ function moveContact(run, firstActive, events) {
     const away = mark.kind === 'line' ? { fx: hero.fz * side, fz: -hero.fx * side } : facingToward({ ...mark, ...facing(hero) }, e);
     const crowd = Boolean(tuning[e.type]?.crowd);
     if (crowd && move.knock) throwFoe(run, e, move.spec.knock, away, tuning.enemy.push, events);
-    else if (crowd && (move.motion === 'launch' || move.motion === 'hang')) {
+    else if (crowd && (move.motion === 'launch' || move.motion === 'hang' || move.tosses)) {
       throwFoe(run, e, move.spec.lift, away, 0, events);
       e.juggle = run.tick + move.spec.lift;
     } else if (crowd && window.last && move.motion === 'wheel') throwFoe(run, e, 30, away, move.spec.fling, events);
@@ -1048,7 +1048,7 @@ export function step(run, input = {}) {
   const landed = !(hero.hover > run.tick) && moveVertical(run, events);
   const plunged = landed && moveOf(hero)?.motion === 'plunge' && hero.stateTick < hero.move.times[0];
   // On the ground the air chain is over: a later jump has none of it.
-  if (landed && hero.juggle != null) Object.assign(hero, { juggle: null, airCount: 0 });
+  if (landed && (hero.juggle != null || hero.airCount)) Object.assign(hero, { juggle: null, airCount: 0 });
   if (plunged) Object.assign(hero, { stateTick: hero.move.times[0], strikePhase: 'active' });
   // On landing a kept jump goes first, as on the ground; its press stays ready for the next tick.
   if (landed && hero.state === 'move' && run.buffer.strike && !run.buffer.jump) startStrike(run, 0, events);

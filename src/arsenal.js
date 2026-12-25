@@ -28,15 +28,23 @@ export const KINDS = {
   air2: { weapon: 'sword', shape: 'sector', motion: 'hang' },
   air3: { weapon: 'sword', shape: 'sector', motion: 'hang' },
   storm: { weapon: 'spear', power: 'spear', shape: 'line', motion: 'storm', finisher: true },
-  wheel: { weapon: 'sword', shape: 'circle', motion: 'wheel', finisher: true }
+  wheel: { weapon: 'sword', shape: 'circle', motion: 'wheel', finisher: true },
+  // keeper-weapons: the blows each weapon lacked. heave: the hammer's second tap, a flat swing round at the waist;
+  // ram: the hammer on the run, the shoulder and the haft driven through a line; dive: the spear from the air, down
+  // point first where he lands; upswing: the hammer out of a roll, from under up, throwing the small ones high.
+  heave: { weapon: 'hammer', power: 'hammer', shape: 'sector', motion: 'step' },
+  ram: { weapon: 'hammer', power: 'hammer', shape: 'line', motion: 'lunge', knock: true },
+  dive: { weapon: 'spear', power: 'spear', shape: 'circle', motion: 'plunge' },
+  upswing: { weapon: 'hammer', power: 'hammer', shape: 'sector', motion: 'step', tosses: true }
 };
 // Each weapon's set, one grammar for all three (keeper-weapons): its chain of three taps, its hold, its great finisher
 // (tap tap hold), its blow on the run, in the air and after a roll, and the blow that opens it in the middle of a
 // chain of another weapon (the switch blow). Null: that press waits, as a press in the air always did.
 export const SETS = {
-  sword: { chain: ['slash', 'backslash', 'rise'], hold: 'launch', finish: 'wheel', run: 'rise', air: null, roll: 'sweep', swap: 'rise' },
-  spear: { chain: ['thrust', 'thrust', 'whirl'], hold: 'throw', finish: 'storm', run: 'lunge', air: null, roll: 'whirl', swap: 'lunge' },
-  hammer: { chain: ['smash', 'smash', 'smash'], hold: 'crack', finish: 'smash', run: 'smash', air: 'plunge', roll: 'smash', swap: 'crack' }
+  // The sword's tap in the air is its air chain (air1, air2, air3 by the cuts already made in this jump).
+  sword: { chain: ['slash', 'backslash', 'rise'], hold: 'launch', finish: 'wheel', run: 'rise', air: 'air1', roll: 'sweep', swap: 'rise' },
+  spear: { chain: ['thrust', 'thrust', 'whirl'], hold: 'throw', finish: 'storm', run: 'lunge', air: 'dive', roll: 'whirl', swap: 'lunge' },
+  hammer: { chain: ['smash', 'heave', 'smash'], hold: 'crack', finish: 'smash', run: 'ram', air: 'plunge', roll: 'upswing', swap: 'crack' }
 };
 /** The old chain of six through all three weapons; only places where the player does not pick the weapon use it. */
 export const ROUTES = {
@@ -47,7 +55,8 @@ export const ROUTES = {
 const SWAP_DAMAGE = 1.5, HEAVY_DAMAGE = 1.6;
 const AIR = ['air1', 'air2', 'air3'];
 const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash', lunge: 'lunge', plunge: 'plunge', dawn: 'dawn', throw: 'throw', crack: 'crack',
-  thrust: 'thrust', rise: 'rise', sweep: 'sweep', launch: 'launch', air1: 'air', air2: 'air', air3: 'air', storm: 'storm', wheel: 'wheel' };
+  thrust: 'thrust', rise: 'rise', sweep: 'sweep', launch: 'launch', air1: 'air', air2: 'air', air3: 'air', storm: 'storm', wheel: 'wheel',
+  heave: 'heave', ram: 'ram', dive: 'dive', upswing: 'upswing' };
 
 export const arsenalOn = run => Boolean(levelOf(run).rules.arsenal);
 
@@ -104,7 +113,10 @@ export function choose(run, { index = 0, air = false, running = false, rolled = 
   if (weapon) {
     // The weapon in hand decides (keeper-weapons). A run, roll or switch blow opens its chain: the next tap is its second.
     const set = SETS[weapon], open = name => ({ ...record(run, name, 0, weapon), last: false, at: 0, opens: true });
-    if (air) return set.air ? record(run, set.air, 0, weapon) : null;
+    // In the air: the sword's air chain (the cuts of this jump so far), the spear's dive, the hammer from the sky. A
+    // switch made in the air gives the new weapon's air blow as its first.
+    if (air) return set.air === 'air1' ? record(run, AIR[Math.min(index, AIR.length - 1)], Math.min(index, AIR.length - 1))
+      : set.air ? record(run, set.air, 0, weapon) : null;
     if (swap) {
       const blow = open(set.swap);
       return { ...blow, swap: true, damage: Math.round(blow.damage * SWAP_DAMAGE), freeze: blow.freeze + 2 };
@@ -143,11 +155,11 @@ export function shape(run, move, hero, from) {
     const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
     return { kind: 'line', ...position(from), fx, fz, length: travelled + (hero.lungeBlocked ? 0 : spec.tip), width: spec.width };
   }
-  if (move.shape === 'line' && move.name !== 'lunge') {
+  if (move.shape === 'line' && move.motion !== 'lunge') {
     // A thrust of the spear reaches straight ahead of him.
     return { kind: 'line', ...position(hero), fx, fz, length: spec.length, width: spec.width };
   }
-  if (move.name === 'lunge') {
+  if (move.motion === 'lunge') {
     // Stopped by an edge or a wall, the spear reaches no farther than the body went.
     const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
     return { kind: 'line', ...position(from), fx, fz, length: Math.min(spec.length, travelled + (hero.lungeBlocked ? 0 : spec.tip)), width: spec.width };
