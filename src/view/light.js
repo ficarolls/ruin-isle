@@ -304,7 +304,11 @@ export function depth({ vertexHead = '', vertex = '', uniforms = {}, key = '' } 
 
 /** Old pale stone with moss on what faces up, its joints dark, its carvings able to glow. */
 export const STONE = /* glsl */`
-vec3 p3 = vAt * .9;
+// A body that moves (the giant) sets STONE_AT to a point fixed on it, so its grain does not swim over it.
+#ifndef STONE_AT
+#define STONE_AT vAt
+#endif
+vec3 p3 = STONE_AT * .9;
 float grain = vnoise(p3.xz * 2.6 + p3.y * 1.7) * .5 + vnoise(p3.xy * 5.1 + p3.z * 2.3) * .3 + vnoise(p3.zy * 11. + p3.x) * .2;
 vec3 warm = vec3(.60, .51, .42), cold = vec3(.42, .415, .42);
 diffuseColor.rgb = mix(cold, warm, smoothstep(.15, .85, vStone.g * .75 + grain * .35)) * (.80 + .34 * grain) * uTint;

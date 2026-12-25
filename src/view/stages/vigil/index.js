@@ -75,6 +75,10 @@ if (uKeeperFire.w > 0.) {
 }
 lamp *= .7 / (.7 + max(max(lamp.r, lamp.g), lamp.b));
 lamp = mix(lamp, vec3(dot(lamp, vec3(.3, .4, .3))), .3);
+// The whole statue (GIANT_LAMP_SCALE) takes the bowls' warmth as a touch on the near side, not a rose wash over him.
+#ifdef GIANT_LAMP_SCALE
+lamp *= GIANT_LAMP_SCALE;
+#endif
 outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`);
 // Where a blow from the ground is coming the stone cracks and the cracks glow (four at a time, set by the fights).
 const CRACKS = /* glsl */`
@@ -354,7 +358,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     return { geometry, material, warm, front: cut.front, top: cut.top };
   })();
   const guardianSkin = (uniforms, shading) => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
-    head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertexHead: shading.vertexHead, vertex: shading.vertex, after: GIANT_LAMP, albedo: STATUE + shading.albedo,
+    head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertexHead: shading.vertexHead, vertex: shading.vertex, after: GIANT_LAMP + (shading.after ?? ''), albedo: STATUE + shading.albedo,
     uniforms: { ...lamps, uKeeperFire: kit.shared.uFire, ...uniforms } });
   const wakeCracks = { value: 0 };
   const wakeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-waking-sculpt', ...LIT,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -31,6 +32,16 @@ import { easePillars, layStatues, makeFightCracks, makeRuin } from '../src/view/
 import { createCamera } from '../src/camera.js';
 import { camera as vigilCamera, finishPose, heroPose, vigilShot } from '../src/view/stages/vigil/camera.js';
 import { HEAD_EYE, HEAD_GAP, headRest, spearCatchPoint } from '../src/view/stages/vigil/scene.js';
+
+// The shipped body is ONE skinned statue (public/guardian-body.glb has _CAV): the plate tests below that measure rigid
+// plates leaving the body, raw cores under them, or the plate chunk file against the plates, wait for the great breaks
+// and the baked end (openspec last-keeper, whole guardian steps b to d), which replace them.
+const WHOLE = (() => {
+  const file = readFileSync(new URL('../public/guardian-body.glb', import.meta.url));
+  const json = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+  return json.meshes.some(mesh => mesh.primitives.some(p => p.attributes._CAV !== undefined));
+})();
+const PLATES = WHOLE && 'plates only: the whole statue keeps his shape (whole guardian, steps b to d)';
 
 const make = name => createRun({ level: 'vigil', step: name, seed: 7 });
 const update = (run, events = []) => { LEVELS.vigil.update(run, events); return events; };
@@ -584,11 +595,11 @@ test('the thrown stone uses mapped and lit stone from the real guardian material
   const normal = new THREE.Texture(), occlusion = new THREE.Texture();
   assert.equal(block.material.normalMap, null);
   assert.equal(view.useMaps(await loadMaps(false, async path => path.includes('normal') ? normal : occlusion)), true);
-  assert.equal(block.material.normalMap, view.materials[0].normalMap);
+  assert.equal(block.material.normalMap, view.mapped.normalMap);
   assert.equal(block.material.normalMap, normal);
   assert.equal(block.material.userData.uniforms.uOcclusion.value, occlusion);
   view.updateMaps(.3);
-  assert.deepEqual(block.material.normalScale.toArray(), view.materials[0].normalScale.toArray());
+  assert.deepEqual(block.material.normalScale.toArray(), view.mapped.normalScale.toArray());
   assert.equal(block.material.userData.uniforms.uMapWeight.value, .5);
   assert.ok(block.material.isMeshLambertMaterial);
   assert.ok(block.geometry.attributes.color && block.geometry.attributes.uv);
@@ -819,7 +830,9 @@ test('the body remains opaque and only an intervening rigid piece can dither', a
   camera.position.set(0, 3, -6);
   view.update(enemy, 0, 150, run, camera);
   assert.ok(view.uniforms.uHiddenPiece.value >= 0);
-  // The arm may have fallen on the other side of the square before the duel ended.
+  // The arm may have fallen on the other side of the square before the duel ended (plates only: step c brings the
+  // whole statue's forearm).
+  if (view.whole) return;
   view.group.position.x = -15;
   Object.assign(run.story.guardian, { armLost: true, arm: { x: 12, z: 2, yaw: .8 } });
   view.update(enemy, 0, 150, run);
@@ -887,7 +900,8 @@ test('the caught-fist shot holds the kneeling Keeper and the falling hand above 
 test('each device loads its colossus maps, puts them on once before the body is shown and fades them in', async () => {
   const source = await loadGuardian();
   for (const phone of [false, true]) {
-    const view = makeColossus(source, { ...GUARDIAN, phone }), skin = view.materials[0];
+    // The whole statue's carving is its own: the maps go on the thrown stone and the chunks (view.mapped).
+    const view = makeColossus(source, { ...GUARDIAN, phone }), skin = view.mapped;
     const calls = [], textures = [];
     let arrive;
     const slow = new Promise(resolve => { arrive = resolve; });
@@ -994,7 +1008,7 @@ test('a guardian who kneels in the middle of a step does not jump: the walk pose
   assert.ok(Math.hypot(after.x - before.x, after.z - before.z) < .3, 'the hips jumped ' + after.distanceTo(before).toFixed(2) + ' m');
 });
 
-test('shed mantle and lost arm leave the actual guardian index and persist with the moving ruin', async () => {
+test('shed mantle and lost arm leave the actual guardian index and persist with the moving ruin', { skip: PLATES }, async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
   Object.assign(enemy, { state: 'move', stateTicks: 0, x: 1, z: 2, px: 1, pz: 2 });
   view.update(enemy, 0, 0, run);
@@ -1016,7 +1030,7 @@ test('shed mantle and lost arm leave the actual guardian index and persist with 
   assert.equal(ids().size, 23);
 });
 
-test('a cracked plate lights, then leaves the index and rests as stone through the final collapse', async () => {
+test('a cracked plate lights, then leaves the index and rests as stone through the final collapse', { skip: PLATES }, async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run), story = run.story.guardian;
   Object.assign(enemy, { state: 'move', x: 0, z: 0, fx: 0, fz: 1 });
   const shell = view.group.getObjectByName('guardian_body'), geometry = shell.geometry;
@@ -1143,7 +1157,7 @@ test('the guardian asks for each great moment and leaves the shared cooldown in 
   }
 });
 
-test('the late real chunks replace the fallback at the struck bone, throw, settle and leave the face until the end', async () => {
+test('the late real chunks replace the fallback at the struck bone, throw, settle and leave the face until the end', { skip: PLATES }, async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run), story = run.story.guardian;
   Object.assign(enemy, { state: 'move', x: 0, z: 0, fx: 0, fz: 1 });
   const source = await loadRig('guardian-chunks');
@@ -2001,7 +2015,7 @@ test('the King can walk along the stair corner toward the Keeper', () => {
   }
 });
 
-test('the mantle stays together in the two extreme wind-ups', async () => {
+test('the mantle stays together in the two extreme wind-ups', { skip: PLATES }, async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
   view.group.position.set(enemy.x, GUARDIAN.y, enemy.z);
   view.group.rotation.y = GUARDIAN.yaw;
@@ -2546,6 +2560,18 @@ test('down on his knee the eye holds the whole kneeling giant and the Keeper, an
         row.dither += [...view.uniforms.uHiddenPieces.value].some((v, id) => v && !off.has(id));
         row.lens = Math.max(row.lens, eye.fov);
         if (j === 0 && e.stateTick === 120) {
+          if (view.whole) {
+            // The whole statue: no raw column; the broken shin itself lights, and the wound's light burns in its middle.
+            const shin = PARTS[run.story.guardian.limpLeg === 'l' ? 'shin_l' : 'shin_r'].pieces[0];
+            const halos = view.world.getObjectByName('Guardian eye halos'), at = halos.geometry.attributes.position;
+            const { bone, box } = view.pieceBounds.get(shin), middle = bone.localToWorld(box.getCenter(new THREE.Vector3()));
+            assert.equal(view.uniforms.uPieceDamage.value[shin], 1, `${bot} ${seed}: the broken shin shows its cracks`);
+            assert.ok(halos.visible && halos.material.uniforms.uWoundHalo.value.y > 1, `${bot} ${seed}: the wound's light`);
+            assert.ok(new THREE.Vector3().fromBufferAttribute(at, 8).distanceTo(middle) < .6, `${bot} ${seed}: the wound's light on the shin`);
+            if (run.story.guardian.parts.head.stage !== 'broken') assert.ok(eyesUp > 0 && view.uniforms.uEyeGlow.value >= eyesUp * 1.8);
+            wounds++; lit++;
+            continue;
+          }
           const stone = view.world.getObjectByName('Guardian exposed stone'), wound = stone.geometry.attributes.aWound.array;
           const burning = [...wound.slice(0, stone.count)].filter(v => v > .99), other = [...wound.slice(0, stone.count)].filter(v => v > 0 && v <= .99);
           assert.equal(burning.length, 1, `${bot} ${seed}: one burning column, the broken shin`);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -15,6 +16,16 @@ import { makeColossus } from '../src/view/colossus.js';
 
 // Every stone the guardian breaks into stays the size of the plate it came from: no stray point far out, no long
 // sliver across the square. Checked on the chunk file itself and on every shed, fallen and broken piece in play.
+
+// The shipped body is ONE skinned statue (public/guardian-body.glb has _CAV): the plate tests below that measure rigid
+// plates leaving the body, raw cores under them, or the plate chunk file against the plates, wait for the great breaks
+// and the baked end (openspec last-keeper, whole guardian steps b to d), which replace them.
+const WHOLE = (() => {
+  const file = readFileSync(new URL('../public/guardian-body.glb', import.meta.url));
+  const json = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+  return json.meshes.some(mesh => mesh.primitives.some(p => p.attributes._CAV !== undefined));
+})();
+const PLATES = WHOLE && 'plates only: the whole statue keeps his shape (whole guardian, steps b to d)';
 
 async function loadRig(name) {
   const file = await readFile(new URL('../public/' + name + '.glb', import.meta.url)), size = file.readUInt32LE(12);
@@ -39,7 +50,7 @@ async function viewWithChunks() {
 const MARGIN = .15;
 const p = new THREE.Vector3(), q = new THREE.Vector3(), scale = new THREE.Vector3();
 
-test('every chunk of the chunk file lies inside its piece and has no edge longer than the piece', async () => {
+test('every chunk of the chunk file lies inside its piece and has no edge longer than the piece', { skip: PLATES }, async () => {
   const view = await viewWithChunks(), bad = [];
   for (const entry of view.chunks.entries) {
     const { bone, box } = view.pieceBounds.get(entry.piece_index);
@@ -186,7 +197,7 @@ const END_STATES = [];
 for (const arm of [null, 'l', 'r']) for (const shins of [false, true]) END_STATES.push({ arm, shins });
 
 for (const { arm, shins } of END_STATES) {
-  test(`the end's break holds his silhouette on each wave's first tick (${arm ? `${arm === 'l' ? 'left' : 'right'} arm lost` : 'both arms'}, shins ${shins ? 'broken' : 'whole'})`, async () => {
+  test(`the end's break holds his silhouette on each wave's first tick (${arm ? `${arm === 'l' ? 'left' : 'right'} arm lost` : 'both arms'}, shins ${shins ? 'broken' : 'whole'})`, { skip: PLATES }, async () => {
     const view = await viewWithChunks(), run = createRun({ level: 'vigil', step: 'colossus', seed: 7 }), story = run.story.guardian;
     const e = run.enemies.find(enemy => enemy.type === 'colossus');
     run.tick = 5000;
