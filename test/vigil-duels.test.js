@@ -19,7 +19,7 @@ import { makeHero } from '../src/view/hero.js';
 import { stone, shared, toon } from '../src/view/light.js';
 import { build as makeVigilStage } from '../src/view/stages/vigil/index.js';
 import { makeShadow } from '../src/view/shadow.js';
-import { makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
+import { loadMaps, makeColossus, WAKE_BURST, WAKE_SWAP } from '../src/view/colossus.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
 import { makeFoes } from '../src/view/foes.js';
 import { makeEffects } from '../src/view/effects.js';
@@ -543,7 +543,7 @@ test('the thrown stone uses mapped and lit stone from the real guardian material
   const view = makeColossus(source), block = view.world.getObjectByName('Guardian blocks');
   const normal = new THREE.Texture(), occlusion = new THREE.Texture();
   assert.equal(block.material.normalMap, null);
-  await view.upgradeMaps(async path => path.includes('normal') ? normal : occlusion);
+  assert.equal(view.useMaps(await loadMaps(false, async path => path.includes('normal') ? normal : occlusion)), true);
   assert.equal(block.material.normalMap, view.materials[0].normalMap);
   assert.equal(block.material.normalMap, normal);
   assert.equal(block.material.userData.uniforms.uOcclusion.value, occlusion);
@@ -841,7 +841,7 @@ test('the caught-fist shot holds the kneeling Keeper and the falling hand above 
   }
 });
 
-test('each device loads its colossus maps once on request and fades them in from plain stone', async () => {
+test('each device loads its colossus maps, puts them on once before the body is shown and fades them in', async () => {
   const source = await loadGuardian();
   for (const phone of [false, true]) {
     const view = makeColossus(source, { ...GUARDIAN, phone }), skin = view.materials[0];
@@ -854,15 +854,13 @@ test('each device loads its colossus maps once on request and fades them in from
       await slow;
       return map;
     };
-    assert.equal(calls.length, 0);
-    const ready = view.upgradeMaps(load);
-    await view.upgradeMaps(load);
+    const ready = loadMaps(phone, load);
     assert.deepEqual(calls, phone ? ['./colossus-normal-512.jpg', './colossus-occlusion-256.jpg'] : ['./colossus-normal.jpg', './colossus-occlusion.jpg']);
     view.updateMaps(.6); // The wake may have started while the maps are still on the wire.
     assert.equal(skin.normalMap, null);
     assert.equal(view.uniforms.uMapWeight.value, 0);
     arrive();
-    await ready;
+    assert.equal(view.useMaps(await ready), true);
     assert.equal(skin.normalMap, textures[0]);
     assert.equal(view.uniforms.uOcclusion.value, textures[1]);
     assert.deepEqual(skin.normalScale.toArray(), [0, 0]);
@@ -876,6 +874,17 @@ test('each device loads its colossus maps once on request and fades them in from
     assert.equal(view.uniforms.uMapWeight.value, 1);
     for (const texture of textures) { assert.equal(texture.flipY, false); assert.equal(texture.colorSpace, THREE.NoColorSpace); }
   }
+});
+
+test('a body chosen plain stone never takes the maps later, and a failed map is plain stone', async () => {
+  const source = await loadGuardian();
+  const view = makeColossus(source), skin = view.materials[0], version = skin.version;
+  assert.equal(view.useMaps(null), false);
+  const late = await loadMaps(false, async () => new THREE.Texture());
+  assert.equal(view.useMaps(late), false, 'the choice is made once');
+  assert.equal(skin.normalMap, null);
+  assert.equal(skin.version, version, 'the program of the body never changes');
+  assert.equal(await loadMaps(false, async path => { if (path.includes('occlusion')) throw new Error('404'); return new THREE.Texture(); }), null);
 });
 
 test('all seven guardian wind-ups have distinct stone silhouettes', async () => {
@@ -1001,7 +1010,7 @@ test('the still guardian gives its place to just one moving statue and the ruin 
   }
 });
 
-test('the moving guardian joins the pool when his body file comes after the first picture', async () => {
+test('the moving guardian joins the pool only when published, after his body file came and was readied', async () => {
   const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: {}, ground: () => 0,
     stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
   const run = make('colossus');
@@ -1011,10 +1020,64 @@ test('the moving guardian joins the pool when his body file comes after the firs
   assert.equal(view.live.size, 0);
   const made = await view.attach('guardian-body', await loadGuardian());
   assert.equal(made.length, 1);
-  assert.deepEqual(await view.attach('guardian-body', await loadGuardian()), [], 'a second copy of the file adds nothing');
+  assert.equal(await view.attach('guardian-body', await loadGuardian()), made, 'a second ask builds no other body');
+  assert.ok(view.group.children.includes(made[0].group), 'in the group, so a warm-up can draw it unseen');
+  view.update(run, 1, 1 / 60, 1 / 60);
+  assert.equal(view.live.size, 0, 'attached is not yet shown');
+  assert.equal(made[0].group.visible, false);
+  view.publish(made);
   view.update(run, 1, 1 / 60, 1 / 60);
   assert.equal(view.live.size, 1);
   assert.ok([...view.live.values()][0].group.visible);
+  assert.deepEqual(await view.attach('guardian-body', await loadGuardian()), [], 'a published body is not built again');
+});
+
+test('the guardian\'s maps are chosen once against the deadline and late maps are thrown away', async () => {
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: {}, ground: () => 0,
+    stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
+  const waiting = [], disposed = [];
+  view.fetchMaps(() => new Promise(resolve => {
+    const map = new THREE.Texture();
+    map.addEventListener('dispose', () => disposed.push(map));
+    waiting.push(() => resolve(map));
+  }));
+  const choice = view.chooseMaps(30);
+  assert.equal(view.chooseMaps(1), choice, 'one choice for every caller');
+  assert.equal(await choice, null, 'the deadline passed: plain stone');
+  assert.equal(view.fetchMaps(), choice, 'after the choice only the choice is kept, no download is asked again');
+  for (const arrive of waiting) arrive();
+  for (let i = 0; i < 3; i++) await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(disposed.length, 2, 'maps that come too late are thrown away');
+  assert.equal(await view.chooseMaps(30), null, 'still plain stone');
+});
+
+test('a block that lands before the guardian is drawn leaves its crater when he comes', async () => {
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: {}, ground: () => 0,
+    stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
+  const run = make('colossus');
+  run.enemies = run.enemies.filter(e => e.type === 'colossus');
+  view.event({ type: 'blockLand', enemyType: 'colossus', blockId: 3, x: 2, z: 4 }, run);  // the file is still on the wire
+  const made = await view.attach('guardian-body', await loadGuardian());
+  view.event({ type: 'blockLand', enemyType: 'colossus', blockId: 4, x: -2, z: 5 }, run); // the body is being readied
+  view.publish(made);
+  view.update(run, 1, 1 / 60, 1 / 60);
+  const crater = made[0].world.getObjectByName('Guardian impact craters');
+  assert.equal(crater.count, 2);
+  view.reset();
+  view.update(run, 1, 1 / 60, 1 / 60);
+  assert.equal(crater.count, 2, 'taken again, no doubles');
+});
+
+test('maps that come in time are chosen, and a failed request is plain stone at once', async () => {
+  const kit = { kinds: { colossus: 1 }, parts: {}, files: {}, ground: () => 0, stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } };
+  const quick = await makeFoes(kit, async () => {});
+  quick.fetchMaps(async () => new THREE.Texture());
+  assert.ok((await quick.chooseMaps(1000)).normal.isTexture);
+  const broken = await makeFoes(kit, async () => {});
+  broken.fetchMaps(async () => { throw new Error('offline'); });
+  const start = performance.now();
+  assert.equal(await broken.chooseMaps(5000), null);
+  assert.ok(performance.now() - start < 1000, 'a failure does not wait for the deadline');
 });
 
 test('stomp cracks rise before both impacts, fade afterwards and disappear after cancellation', () => {

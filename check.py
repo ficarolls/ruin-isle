@@ -1,7 +1,7 @@
 """Plays the built game in a real browser with real inputs only.
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
-Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power.
+Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power shaders.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
@@ -30,6 +30,72 @@ AUDIO_LOCK = '''(() => {
   };
 })();'''
 FLAGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] if os.name == 'nt' else ['--enable-gpu', '--mute-audio']
+# Every shader program the page links, named by three's SHADER_TYPE / SHADER_NAME lines, with its defines, its own
+# uniforms and how it writes colour (the variant), the game's state when it was linked and when it was first used, and
+# how long the link and the first use took. window.__links. A program used before the card has finished it stops the
+# picture (row.stall): check_shaders allows none in play.
+LINKS = '''(() => {
+  const P = WebGL2RenderingContext.prototype, source = new WeakMap(), parts = new WeakMap(), named = new WeakMap();
+  const links = window.__links = [];
+  let parallel = false;
+  const read = text => {
+    const pick = re => (text.match(re) || [])[1] || '';
+    return { type: pick(/#define SHADER_TYPE (\\S+)/), name: pick(/#define SHADER_NAME ([^\\n]*)/).trim(),
+      defines: [...text.matchAll(/^#define (\\w+)(?: ([^\\n]*))?$/gm)].map(m => m[2] ? `${m[1]}=${m[2]}` : m[1]).filter(d => !/^SHADER_/.test(d)),
+      uniforms: [...new Set([...text.matchAll(/uniform \\w+ (u[A-Z]\\w*)/g)].map(m => m[1]))],
+      output: pick(/vec4 linearToOutputTexel\\( vec4 value \\) \\{\\s*return (\\w+)/), tone: pick(/vec3 toneMapping\\( vec3 color \\) \\{\\s*return (\\w+)/) };
+  };
+  const game = () => {
+    try { const g = window.__game; return { state: g.state, step: g.step, tick: g.tick, scene: g.scene,
+      foe: (g.enemies || []).filter(e => e.state !== 'dead').map(e => `${e.type}:${e.state}:${e.stateTick}${e.move ? ':' + e.move : ''}`).slice(0, 3).join(' ') }; } catch { return {}; }
+  };
+  const shaderSource = P.shaderSource, attachShader = P.attachShader, linkProgram = P.linkProgram, getProgramParameter = P.getProgramParameter;
+  const getExtension = P.getExtension;
+  P.getExtension = function (name) { const e = getExtension.call(this, name); if (name === 'KHR_parallel_shader_compile' && e) parallel = true; return e; };
+  P.shaderSource = function (shader, text) { source.set(shader, text); return shaderSource.call(this, shader, text); };
+  P.attachShader = function (program, shader) { (parts.get(program) || parts.set(program, []).get(program)).push(shader); return attachShader.call(this, program, shader); };
+  P.linkProgram = function (program) {
+    const [vertex, fragment] = (parts.get(program) || []).map(s => read(source.get(s) || ''));
+    const row = { at: Math.round(performance.now()), type: vertex?.type, name: vertex?.name, ...game(),
+      defines: [...new Set([...(vertex?.defines || []), ...(fragment?.defines || [])])].sort(), uniforms: fragment?.uniforms || [], output: fragment?.output, tone: fragment?.tone, link: 0, wait: 0, stall: false, use: null };
+    named.set(program, row);
+    links.push(row);
+    const t = performance.now(), result = linkProgram.call(this, program);
+    row.link = performance.now() - t;
+    return result;
+  };
+  // The first call that needs the link's result is the program's first use: if the card has not finished it then
+  // (COMPLETION_STATUS_KHR, asked right before, says no), that call waits and the picture stops. Without the
+  // extension every first use counts as a stop. compileAsync asks the completion status first and waits.
+  const first = (gl, program, t) => {
+    const row = program && named.get(program);
+    if (!row || row.use) return null;
+    if (!row.done && parallel && getProgramParameter.call(gl, program, 0x91B1)) row.done = true;
+    row.use = { at: Math.round(t), ...game() };
+    row.stall = !row.done;
+    return row;
+  };
+  const blocking = ['getProgramInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation', 'getUniformBlockIndex', 'useProgram'];
+  for (const key of blocking) {
+    const call = P[key];
+    P[key] = function (program) {
+      const t = performance.now(), row = first(this, program, t), result = call.apply(this, arguments);
+      if (row) row.wait += performance.now() - t;
+      return result;
+    };
+  }
+  P.getProgramParameter = function (program, what) {
+    const t = performance.now();
+    if (what === 0x91B1) {
+      const result = getProgramParameter.call(this, program, what), row = named.get(program);
+      if (row && result) row.done = true;
+      return result;
+    }
+    const row = first(this, program, t), result = getProgramParameter.call(this, program, what);
+    if (row) row.wait += performance.now() - t;
+    return result;
+  };
+})();'''
 PATH = [(-12, 86), (-8, 74), (2, 63), (7, 52), (3, 41), (-2.6, 29)]
 KEYS = {'up': 'KeyW', 'down': 'KeyS', 'left': 'KeyA', 'right': 'KeyD'}
 
@@ -301,7 +367,7 @@ def wait_state(page, *states, timeout=40000):
     page.wait_for_function('states => states.includes(window.__game?.state)', arg=states, timeout=timeout)
 
 
-def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=False, trace=False, states=('playing',), saved=None, resume=None, sound_free=False, **more):
+def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=False, trace=False, states=('playing',), saved=None, resume=None, sound_free=False, init=None, **more):
     context = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch, device_scale_factor=2 if touch else 1, **more)
     page = context.new_page()
     page.problems = []
@@ -311,6 +377,8 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
     page.on('pageerror', lambda e: page.problems.append(str(e)))
     if pad:
         page.add_init_script(PAD)
+    if init:
+        page.add_init_script(init)
     if saved is not None:
         page.add_init_script(f"try {{ if (!localStorage.getItem('ruin-isle.save')) localStorage.setItem('ruin-isle.save', {json.dumps(json.dumps(saved))}); }} catch {{}}")
     elif second:
@@ -1206,6 +1274,40 @@ def check_vigil(browser, url, out):
     done(page, 'vigil', seconds=round(time.monotonic() - start, 1))
 
 
+def played_links(page, states=('prologue', 'shore', 'playing', 'result')):
+    """The programs that stopped a picture of play: first used in play (not behind the loading picture or the water,
+    which covers the loading of the next place) before the card had finished them, wherever they were linked. A late
+    file readied in parallel stops none."""
+    return [l for l in page.evaluate('() => __links') if (l.get('use') or {}).get('state') in states and l.get('stall')]
+
+
+def link_line(l):
+    u = l.get('use') or {}
+    return f"{l['type']} {l['name'] or '-'} linked at {l.get('step')} {l.get('state')} tick {l.get('tick')}, " \
+           f"used at {u.get('step')} {u.get('state')} tick {u.get('tick')} {u.get('foe') or ''} " \
+           f"(link {round(l.get('link', 0))} ms, use {round(l['wait'])} ms; {', '.join(l['uniforms'][:6])})"
+
+
+def check_shaders(browser, url, out):
+    """The whole vigil, then the meadow, by keys: no shader program is linked after the loading picture."""
+    start = time.monotonic()
+    page = open_page(browser, url + '?level=vigil&seed=7', size=(1440, 810), states=('prologue',), init=LINKS)
+    loaded = len(page.evaluate('() => __links'))
+    play_prologue(page, out)
+    wait_state(page, 'shore')
+    wait_state(page, 'menu', timeout=120000)
+    late = played_links(page)
+    assert not late, f'{len(late)} programs stopped play of the vigil: ' + '; '.join(map(link_line, late[:8]))
+    assert not page.problems, f'shaders vigil: console {page.problems[:5]}'
+    page.context.close()
+    page = open_page(browser, url + '?step=grass&seed=7', size=(1440, 810), init=LINKS)
+    meadow = len(page.evaluate('() => __links'))
+    Player(page, 'keys').play(limit=300)
+    late = played_links(page)
+    assert not late, f'{len(late)} programs stopped play of the meadow: ' + '; '.join(map(link_line, late[:8]))
+    done(page, 'shaders', vigil=loaded, meadow=meadow, seconds=round(time.monotonic() - start, 1))
+
+
 def check_vigil_touch(browser, url, out):
     start = time.monotonic()
     page = open_page(browser, url + '?level=vigil&seed=7', size=(390, 844), touch=True, states=('prologue',))
@@ -1230,7 +1332,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)

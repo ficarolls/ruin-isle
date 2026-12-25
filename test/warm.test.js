@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { byDeadline, makeWarmUp } from '../src/view/warm.js';
+
+const program = (polls = 0) => ({ usedTimes: 1, polls, isReady() { return this.polls-- <= 0; } });
+
+// Enough of a WebGLRenderer to watch what a warm-up does with it.
+function fakeRenderer({ programFor = () => program() } = {}) {
+  const props = new WeakMap();
+  const r = {
+    calls: [], drawn: [], target: null, face: 0, level: 0, shadowMap: { needsUpdate: false },
+    properties: { get: m => props.get(m) ?? props.set(m, {}).get(m) },
+    getContext: () => ({ isContextLost: () => false }),
+    getRenderTarget() { return r.target; },
+    getActiveCubeFace() { return r.face; },
+    getActiveMipmapLevel() { return r.level; },
+    setRenderTarget(target, face = 0, level = 0) { r.calls.push('target'); Object.assign(r, { target, face, level }); },
+    compile(object) {
+      r.calls.push('compile');
+      const found = new Set();
+      object.traverse(o => { if (o.material) { found.add(o.material); r.properties.get(o.material).currentProgram = programFor(o.material, o); } });
+      return found;
+    },
+    initTexture() { r.calls.push('texture'); },
+    render(scene, camera) {
+      r.calls.push('render');
+      scene.traverseVisible(o => { if (o.isMesh && o.layers.test(camera.layers)) r.renderBufferDirect(camera, scene, o.geometry, o.material, o); });
+    },
+    renderBufferDirect(_camera, _scene, _geometry, _material, object) { r.drawn.push(object); }
+  };
+  return r;
+}
+
+function place(count = 3) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(), light = new THREE.DirectionalLight();
+  const parent = new THREE.Group();
+  parent.visible = false;
+  const meshes = Array.from({ length: count }, () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+  parent.add(...meshes);
+  scene.add(light, parent);
+  return { scene, eye, light, parent, meshes };
+}
+
+test('a deadline gives the value in time, null after it, and hands a late value over', async () => {
+  assert.equal(await byDeadline(Promise.resolve(7), 50), 7);
+  assert.equal(await byDeadline(Promise.reject(new Error('x')), 50), null);
+  let late, arrive;
+  const slow = new Promise(resolve => { arrive = resolve; });
+  assert.equal(await byDeadline(slow, 10, value => { late = value; }), null);
+  arrive('maps');
+  await slow;
+  await null;
+  assert.equal(late, 'maps');
+});
+
+test('a warm-up draws the hidden meshes in the scene target and puts back what it found', async () => {
+  const { scene, eye, light, parent, meshes } = place(), renderer = fakeRenderer(), target = {}, before = {};
+  renderer.target = before;
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => target, wait: async () => {} });
+  let seen = 0;
+  const render = renderer.render;
+  renderer.render = (...args) => { assert.equal(renderer.target, target); seen += Number(parent.visible); render(...args); };
+  assert.equal(await warmUp(meshes, async () => {}, { live: true, uploaded: new Set() }), true);
+  assert.ok(seen > 0 && renderer.drawn.length >= meshes.length, 'drawn for real once');
+  assert.equal(parent.visible, false);
+  assert.equal(renderer.target, before, 'the caller\'s target is bound again');
+  assert.equal(eye.layers.mask, 1);
+  assert.equal(light.layers.mask, 1);
+  assert.equal(renderer.shadowMap.needsUpdate, true, 'the next picture draws the sun\'s map whole');
+  for (const mesh of meshes) assert.equal(mesh.layers.mask, 1);
+});
+
+test('a part shown by play during a pause of the warm-up stays shown', async () => {
+  const { scene, eye, parent, meshes } = place(40), renderer = fakeRenderer();
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null, wait: async () => {} });
+  let pauses = 0;
+  // A real picture between two batches: the guardian is taken into play.
+  const breathe = async () => { if (++pauses === 5) parent.visible = true; };
+  await warmUp(meshes, breathe, { live: true });
+  assert.ok(pauses > 5);
+  assert.equal(parent.visible, true);
+});
+
+test('a dropped stage stops its warm-up at the next pause: nothing more reaches the renderer', async () => {
+  const { scene, eye, meshes } = place(40), renderer = fakeRenderer(), job = { live: true, uploaded: new Set() };
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null, wait: async () => {} });
+  let pauses = 0, calls = 0;
+  const breathe = async () => { if (++pauses === 2) { job.live = false; calls = renderer.calls.length; } };
+  assert.equal(await warmUp(meshes, breathe, job), false);
+  assert.equal(renderer.calls.length, calls);
+  assert.equal(job.uploaded.size, 0);
+});
+
+test('a warm-up waits for the very programs it made, not only for the material\'s current one', async () => {
+  const { scene, eye, meshes } = place(1), material = meshes[0].material;
+  material.side = THREE.DoubleSide;
+  material.transparent = true;
+  const back = program(6), front = program(0);
+  let inRender = false, readyAtRealDraw = null;
+  // Like three, a two-sided see-through material is drawn back, then front, with a program for each. Only the back
+  // one, made in the unseen dry draw, is slow; the material's current program afterwards is the quick front one.
+  const fake = fakeRenderer({ programFor: m => !inRender ? program(0) : m.side === THREE.BackSide ? back : front });
+  fake.render = (s, camera) => {
+    inRender = true;
+    try {
+      s.traverseVisible(o => {
+        if (!o.isMesh || !o.layers.test(camera.layers)) return;
+        for (const side of [THREE.BackSide, THREE.FrontSide]) {
+          o.material.side = side;
+          try { fake.renderBufferDirect(camera, s, o.geometry, o.material, o); } finally { o.material.side = THREE.DoubleSide; }
+        }
+      });
+    } finally { inRender = false; }
+  };
+  // The real draw goes through the renderer's own draw; the dry one goes through the warm-up's hook instead.
+  const draw = fake.renderBufferDirect;
+  fake.renderBufferDirect = (...args) => { readyAtRealDraw ??= back.polls < 0; return draw(...args); };
+  const warmUp = makeWarmUp({ renderer: fake, scene, eye, target: () => null, wait: async () => {} });
+  assert.equal(await warmUp(meshes, async () => {}, { live: true }), true);
+  assert.equal(fake.properties.get(material).currentProgram, front);
+  assert.equal(readyAtRealDraw, true, 'the slow back program was ready before the real draw');
+});
+
+test('the warm-up in one go makes the programs, uploads the textures and draws once for real', () => {
+  const { scene, eye, parent, meshes } = place(2), renderer = fakeRenderer(), job = { live: true, uploaded: new Set() };
+  meshes[0].material.map = new THREE.Texture();
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null });
+  assert.equal(warmUp.now(meshes, job), true);
+  assert.deepEqual([...new Set(renderer.calls)].sort(), ['compile', 'render', 'target', 'texture']);
+  assert.equal(renderer.drawn.length, 2);
+  assert.ok(job.uploaded.has(meshes[0].material.map));
+  assert.equal(parent.visible, false);
+  assert.equal(warmUp.now(meshes, { live: false }), false);
+});
+
+test('a material shared by two kinds of mesh has both programs awaited before the real draw', async () => {
+  const { scene, eye, meshes } = place(2);
+  meshes[1].material = meshes[0].material;
+  const slow = program(5), quick = program(0);
+  let readyAtRealDraw = null;
+  // The first mesh's variant (say, instanced and coloured) is slow; the second, compiled after it, is quick.
+  const fake = fakeRenderer({ programFor: (_m, o) => (o === meshes[0] ? slow : quick) });
+  const draw = fake.renderBufferDirect;
+  fake.renderBufferDirect = (...args) => { readyAtRealDraw ??= slow.polls < 0; return draw(...args); };
+  const warmUp = makeWarmUp({ renderer: fake, scene, eye, target: () => null, wait: async () => {} });
+  assert.equal(await warmUp(meshes, async () => {}, { live: true }), true);
+  assert.equal(readyAtRealDraw, true);
+});
+
+test('behind play a big picture is uploaded on its own, between two pauses', async () => {
+  const { scene, eye, meshes } = place(1), renderer = fakeRenderer();
+  meshes[0].material.normalMap = new THREE.Texture({ width: 1024, height: 1024 });
+  meshes[0].material.map = new THREE.Texture({ width: 64, height: 64 });
+  const order = [], init = renderer.initTexture;
+  renderer.initTexture = t => { order.push(t.image.width); init(t); };
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null, wait: async () => {} });
+  await warmUp(meshes, async () => order.push('breathe'), { live: true }, () => {}, async () => order.push('settle'));
+  const at = order.indexOf(1024);
+  assert.deepEqual(order.slice(at - 1, at + 2), ['settle', 1024, 'settle']);
+});
