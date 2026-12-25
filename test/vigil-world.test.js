@@ -142,9 +142,10 @@ test('the vigil\'s models stay light: bytes and triangles', () => {
   assert.ok(!names.includes('guardian_rig') && !statue.json.animations, 'the moving guardian is not in the first picture');
   assert.ok(body.json.skins?.length >= 1 && body.json.animations?.some(a => a.name === 'Kneel'));
   for (const name of ['guardian_body', 'guardian_rig']) assert.ok(bodyNames.includes(name), `guardian-body.glb has ${name}`);
-  // The still copies (near, phone and far: one of near and phone is drawn) and the one skinned statue of 26 000
-  // triangles (the accepted test film's body; the plates had 16 600).
-  assert.ok(statue.triangles + body.triangles < 52000, `the guardian has ${statue.triangles + body.triangles} triangles`);
+  // The still copies (near, phone and far: one of near and phone is drawn) and the one skinned statue: 26 000
+  // triangles drawn (the accepted test film's body; the plates had 16 600), and 13 700 more that are only drawn after a
+  // great break (the stone under it) or as its falling pieces.
+  assert.ok(statue.triangles + body.triangles < 66000, `the guardian has ${statue.triangles + body.triangles} triangles`);
   // What the prologue loads besides the hero and the kit: within the 6.5 MB of every model it fetches.
   const files = [...[vigilHero, 'kit', ...vigilFiles].map(name => `${name}.glb`), ...vigilPictures];
   const total = files.reduce((sum, name) => sum + statSync(new URL(`../public/${name}`, import.meta.url)).size, 0);

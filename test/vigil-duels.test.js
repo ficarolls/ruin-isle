@@ -2579,7 +2579,8 @@ test('down on his knee the eye holds the whole kneeling giant and the Keeper, an
             const shin = PARTS[run.story.guardian.limpLeg === 'l' ? 'shin_l' : 'shin_r'].pieces[0];
             const halos = view.world.getObjectByName('Guardian eye halos'), at = halos.geometry.attributes.position;
             const { bone, box } = view.pieceBounds.get(shin), middle = bone.localToWorld(box.getCenter(new THREE.Vector3()));
-            assert.equal(view.uniforms.uPieceDamage.value[shin], 1, `${bot} ${seed}: the broken shin shows its cracks`);
+            const k = run.story.guardian.limpLeg === 'l' ? 4 : 5;
+            assert.ok(view.world.getObjectByName(`Guardian break ${k} piece 0`).visible, `${bot} ${seed}: the shin's stone has come off`);
             assert.ok(halos.visible && halos.material.uniforms.uWoundHalo.value.y > 1, `${bot} ${seed}: the wound's light`);
             assert.ok(new THREE.Vector3().fromBufferAttribute(at, 8).distanceTo(middle) < .6, `${bot} ${seed}: the wound's light on the shin`);
             if (run.story.guardian.parts.head.stage !== 'broken') assert.ok(eyesUp > 0 && view.uniforms.uEyeGlow.value >= eyesUp * 1.8);

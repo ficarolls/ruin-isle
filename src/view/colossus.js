@@ -54,6 +54,8 @@ const MAP_FADE = .6;
 // as a bump. The facets are in the mesh (its normals are split at 32 degrees).
 const WHOLE_STONE = /* glsl */`
 vec3 wp = vGuardianLocal * uLocalMetres;
+// vStone.b marks a break's faces here, not carvings: take back the warm paint STONE lays on it (and STATUE's 1.12).
+if (vStone.b > 0.) diffuseColor.rgb = (diffuseColor.rgb - 1.12 * vec3(.56, .364, .182) * vStone.b * .45) / (1. - vStone.b * .45);
 // Cool grey-violet stone, a step darker than the kneeling statues: under the moon and the bowls he reads as carved
 // stone with depth, not as pale chalk washed rose by the lamps. uWhole: 0 the kneeling statue's look he is swapped in
 // with at the wake, 1 his own, reached as he rises.
@@ -64,6 +66,32 @@ diffuseColor.rgb *= mix(1., .3, smoothstep(.06, .6, vCav) * (.5 + .5 * uWhole)) 
 diffuseColor.rgb *= 1. - .75 * uWhole * smoothstep(.5, .9, vCav);
 float near = 1. - smoothstep(16., 42., length(cameraPosition - vAt));
 float hair = 0.;
+// A break's faces (vStone.b): the same stone with warm light deep in it, never the violet of his power. uBreakWarm:
+// where a great break is (body space) and its time: 0-1 the warning, light running in to it; 1-2 the light in the
+// fresh break dying down.
+glow -= vec3(.48, .15, 1.35) * vStone.b * uGuardian.x * alive;
+// Struck places: a web of cracks round each, as wide as the blows there were many, a little of his light in them.
+for (int i = 0; i < 6; i++) {
+  vec4 sc = uScars[i];
+  if (sc.w <= 0.) continue;
+  vec3 sq = (vGuardianLocal - sc.xyz) * uLocalMetres;
+  float sd = length(sq), sr = .35 + 1.15 * sc.w;
+  if (sd > sr) continue;
+  float web = vnoise(sq.xy * 2.4 + sq.z * 1.3 + float(i) * 7.) + .45 * vnoise(sq.zy * 5.2 + sq.x * 2.);
+  float sl = (1. - smoothstep(.012, .04, abs(web - .7))) * (1. - smoothstep(sr * .55, sr, sd));
+  diffuseColor.rgb *= 1. - .6 * sl;
+  glow += vec3(.75, .28, 1.3) * sl * (.25 + .5 * sc.w) * min(1., uGuardian.x + .3);
+}
+float breakAfter = clamp(uBreakWarm.w - 1., 0., 1.);
+// the warm light lies deep in the break's grain, not as a painted edge
+float breakGrain = smoothstep(.35, .75, vnoise(vGuardianLocal.xy * uLocalMetres * 3.1 + vGuardianLocal.z * 2.));
+glow += vec3(1.05, .42, .12) * vStone.b * (.02 + .22 * breakAfter) * breakGrain;
+diffuseColor.rgb *= 1. - .25 * vStone.b;
+if (uBreakWarm.w > 0. && uBreakWarm.w <= 1.) {
+  float bFar = distance(vGuardianLocal, uBreakWarm.xyz) * uLocalMetres, bWarn = uBreakWarm.w;
+  float bRing = exp(-pow((bFar - (1. - bWarn) * 3.2) * 2.4, 2.));
+  glow += vec3(1.6, .66, .16) * (bRing * .9 + (1. - smoothstep(.2, 1.4, bFar)) * bWarn * bWarn * .8);
+}
 float bumpH = .02 * (vnoise(wp.xy * 2.1) + vnoise(wp.zy * 2.1 + 4.)) + .008 * (vnoise(wp.xz * 8.) + vnoise(wp.yx * 8. + 2.))
   - .012 * hair - .02 * smoothstep(.2, .9, vCav) * vnoise(wp.yz * 3.3 + 1.);
 vec3 bsx = dFdx(vAt), bsy = dFdy(vAt), br1 = cross(bsy, n), br2 = cross(n, bsx);
@@ -71,9 +99,9 @@ float bdet = dot(bsx, br1);
 n = normalize(abs(bdet) * n - sign(bdet) * (dFdx(bumpH) * br1 + dFdy(bumpH) * br2) * near);
 // Carved planes: the faces turned from the moon go a good step darker, so each facet reads as a cut plane at fight
 // distance (the night's fill alone leaves him even and soft).
-diffuseColor.rgb *= mix(1., mix(.3, 1.2, smoothstep(-.5, .7, dot(n, uSun))), uWhole);
+diffuseColor.rgb *= mix(1., mix(.62, 1.2, smoothstep(-.5, .7, dot(n, uSun))), uWhole);
 // Under the cape, the belt, the arms and the skirt: what faces down is in their shadow.
-diffuseColor.rgb *= mix(1., mix(.5, 1., smoothstep(-.75, .1, n.y)), uWhole);
+diffuseColor.rgb *= mix(1., mix(.68, 1., smoothstep(-.75, .1, n.y)), uWhole);
 `;
 // The night paints the square's stone rose; the statue keeps the film's cool grey: his own light and the bowls' (not his
 // eyes, cracks and veins) keep their brightness and lose most of their rose; a little of the bowls' warmth stays.
@@ -81,7 +109,8 @@ const WHOLE_GRADE = /* glsl */`
 vec3 stoneLight = outgoingLight - glow;
 float stoneLuma = dot(stoneLight, vec3(.3, .55, .15));
 // A firmer value curve about the mid tone: lit planes stay up, the turned ones and the hollows go down.
-float firm = pow(max(stoneLuma, 0.) / .16, 2.) * .16;
+// (never crushed: his side away from the moon stays stone, not a black cut-out)
+float firm = stoneLuma * (.5 + .5 * smoothstep(.02, .2, stoneLuma));
 outgoingLight = mix(outgoingLight, mix(firm * vec3(.8, .96, 1.15), stoneLight * firm / max(stoneLuma, 1e-4), .15) + glow, uWhole);
 // The moon side cool, and a thin cool rim where he turns from the eye against the sky.
 float moonSide = smoothstep(0., .6, dot(n, uSun));
@@ -267,10 +296,10 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     uGold: { value: 0 }, uGoldReach: { value: 0 }, uWound: { value: vec() }, uLocalMetres: { value: 1 },
     uEyeL: { value: vec(0, -100, 0) }, uEyeR: { value: vec(0, -100, 0) }, uEyeGlow: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(27) },
     uKeeperSight: { value: new THREE.Vector4(0, -100, 0, 1.4) }, uPieceDamage: { value: new Float32Array(27) },
-    uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, uWhole: { value: 1 }, ...mapUniforms
+    uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, uWhole: { value: 1 }, uBreakWarm: { value: new THREE.Vector4(0, -100, 0, 0) }, uScars: { value: new Float32Array(24) }, ...mapUniforms
   };
   const materialCode = whole
-    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\nvarying float vCav; uniform float uWhole;\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav;\n',
+    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\nvarying float vCav; uniform float uWhole; uniform vec4 uBreakWarm, uScars[6];\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav;\n',
       vertex: 'vGuardianLocal = position; vCav = _cav * 2. - 1.;', albedo: guardianLight.albedo + WHOLE_STONE, after: WHOLE_GRADE, uniforms }
     : { head: guardianLight.head + mapHead, vertex: 'vGuardianLocal = position;', albedo: guardianLight.albedo + guardianLight.maps, uniforms };
   const skin = guardian.skin?.(uniforms, materialCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian', ...materialCode });
@@ -425,6 +454,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (struck >= 0) {
       struckBone = bounds.get(struck).bone;
       struckBone.worldToLocal(strikeLocal.copy(nearest));
+      if (whole) scar(struckBone, nearest);
+      shiver = 0;
       chips(nearest, 5);
       effects?.sparks(nearest.x, nearest.y, nearest.z, 9, GOLD, 5.5);
     } else {
@@ -435,7 +466,26 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     }
     pendingHit = pendingPart = null;
   }
-  let mask = -1;
+  // Where he was struck the stone cracks, and the cracks grow with every blow there (body space; strength 0-1). Six
+  // places at most: a new one takes the weakest.
+  const scars = uniforms.uScars.value, scarAt = new THREE.Matrix4(), scarPoint = vec();
+  let shiver = 1;
+  function scar(bone, world) {
+    const b = body.skeleton.bones.indexOf(bone);
+    scarAt.multiplyMatrices(bone.matrixWorld, body.skeleton.boneInverses[b]).premultiply(body.bindMatrixInverse).multiply(body.bindMatrix).invert();
+    body.worldToLocal(scarPoint.copy(world)).applyMatrix4(scarAt);
+    let slot = -1, weakest = 0;
+    for (let i = 0; i < 6; i++) {
+      const d = Math.hypot(scars[i * 4] - scarPoint.x, scars[i * 4 + 1] - scarPoint.y, scars[i * 4 + 2] - scarPoint.z) * uniforms.uLocalMetres.value;
+      if (scars[i * 4 + 3] > 0 && d < .9) { slot = i; break; }
+      if (slot < 0 || scars[i * 4 + 3] < weakest) { weakest = scars[i * 4 + 3]; slot = i; }
+    }
+    const grow = scars[slot * 4 + 3] > 0 && Math.hypot(scars[slot * 4] - scarPoint.x, scars[slot * 4 + 1] - scarPoint.y, scars[slot * 4 + 2] - scarPoint.z) * uniforms.uLocalMetres.value < .9;
+    if (!grow) scars.set([scarPoint.x, scarPoint.y, scarPoint.z, 0], slot * 4);
+    scars[slot * 4 + 3] = Math.min(1, scars[slot * 4 + 3] + (grow ? .2 : .3));
+  }
+  let mask = -1, broken = 0, shownBroken = -1;
+  const breakCode = geometry.getAttribute('_break');
   const pieceHidden = id => (mask & (1 << id)) !== 0;
   const armPieces = story => story.armSide === 'r' ? RIGHT_ARM : LEFT_ARM;
   function showPieces(story) {
@@ -443,7 +493,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     const damage = uniforms.uPieceDamage.value;
     damage.fill(0);
     for (const [name, part] of Object.entries(story.parts ?? {})) for (const id of PARTS[name].pieces) {
-      if (part.stage === 'cracked' || whole && part.stage === 'broken') damage[id] = 1;
+      if (whole) continue;
+      if (part.stage === 'cracked') damage[id] = 1;
       else if (part.stage === 'broken') want |= 1 << id;
     }
     // The whole statue keeps his shape in the fight: only the end breaks him (the great breaks come in step b).
@@ -451,18 +502,208 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (story.armLost && !whole) for (const id of armPieces(story)) want |= 1 << id;
     if (story.collapse?.coreRemoved) want |= 1 << 1;
     for (const p of story.collapse?.detached ?? []) want |= 1 << p.id;
-    if (want === mask) return;
-    mask = want;
+    if (want === mask && broken === shownBroken) return;
+    mask = want; shownBroken = broken;
     let count = 0;
     const target = new original.constructor(original.length);
     for (let i = 0; i < original.length; i += 3) {
       const id = piece.getX(original[i]);
       if (want & (1 << id)) continue;
+      // A great break's own skin until it breaks, what lies under it after; the falling pieces' inner faces never.
+      if (breakCode) {
+        const code = breakCode.getX(original[i]);
+        if (code >= 16 || code >= 8 && !(broken & (1 << (code - 8))) || code > 0 && code < 8 && broken & (1 << code)) continue;
+      }
       target[count++] = original[i]; target[count++] = original[i + 1]; target[count++] = original[i + 2];
     }
     // Both the main pass and the shadow use the compacted index.
     geometry.setIndex(new THREE.BufferAttribute(target.slice(0, count), 1));
     geometry.setDrawRange(0, count);
+  }
+
+
+  // ---------------------------------------------------------------- the three great breaks (the whole statue)
+  // Each happens once: 1 the cape (shed), 2 or 3 a forearm with its bracer (armLost), 4 or 5 a shin (downed). A
+  // warning of .4 s runs warm light to the place; then its skin of stone comes away in two or three thick pieces with
+  // clean faces (built on the body: tools .local/whole dump_body.py), under it the same stone with warm light in the
+  // break. The pieces fall with their weight, bounce once, slide a little, lie still as stone of the place.
+  const BREAK_WARN = 24, BREAK_CAPE = 1, breaks = new Map(), breakMeshes = [];
+  const breakWarm = uniforms.uBreakWarm;
+  const chunkCode = { head: materialCode.head, vertexHead: 'attribute vec3 aRest; attribute float _cav;\n',
+    vertex: 'vGuardianLocal = aRest; vCav = _cav * 2. - 1.;', albedo: materialCode.albedo, after: materialCode.after, uniforms };
+  const pieceSkin = whole ? guardian.skin?.(uniforms, chunkCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-break', ...chunkCode }) : null;
+  if (whole) {
+    const pos = geometry.attributes.position, nor = geometry.attributes.normal, col = geometry.attributes.color, cav = geometry.getAttribute('_cav');
+    const lists = new Map(), middles = new Map();
+    for (let t = 0; t < original.length; t += 3) {
+      const code = breakCode.getX(original[t]);
+      if (!code) continue;
+      const k = code % 8, c = breakCode.getY(original[t]);
+      if (code < 8) {
+        const m = middles.get(k) ?? { sum: vec(), n: 0 };
+        for (let j = 0; j < 3; j++) { m.sum.add(vertex.fromBufferAttribute(pos, original[t + j])); m.n++; }
+        middles.set(k, m);
+      }
+      if (code >= 8 && code < 16) continue;
+      const key = k * 8 + c;
+      if (!lists.has(key)) lists.set(key, []);
+      lists.get(key).push(original[t], original[t + 1], original[t + 2]);
+    }
+    for (const [key, list] of lists) {
+      const k = Math.floor(key / 8), shape = new THREE.BufferGeometry(), n = list.length;
+      const p = new Float32Array(n * 3), q = new Float32Array(n * 3), cl = new Float32Array(n * 4), cv = new Float32Array(n), votes = new Map(), centre = vec();
+      list.forEach((v, i) => {
+        p.set([pos.getX(v), pos.getY(v), pos.getZ(v)], i * 3); q.set([nor.getX(v), nor.getY(v), nor.getZ(v)], i * 3);
+        cl.set([col.getX(v), col.getY(v), col.getZ(v), col.getW(v)], i * 4); cv[i] = cav.getX(v);
+        votes.set(weights.getX(v), (votes.get(weights.getX(v)) ?? 0) + 1);
+        centre.x += p[i * 3]; centre.y += p[i * 3 + 1]; centre.z += p[i * 3 + 2];
+      });
+      centre.divideScalar(n);
+      shape.setAttribute('aRest', new THREE.Float32BufferAttribute(p.slice(), 3));
+      for (let i = 0; i < n; i++) { p[i * 3] -= centre.x; p[i * 3 + 1] -= centre.y; p[i * 3 + 2] -= centre.z; }
+      shape.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      shape.setAttribute('normal', new THREE.Float32BufferAttribute(q, 3));
+      shape.setAttribute('color', new THREE.Float32BufferAttribute(cl, 4));
+      shape.setAttribute('_cav', new THREE.Float32BufferAttribute(cv, 1));
+      shape.computeBoundingBox();
+      const mesh = new THREE.Mesh(shape, pieceSkin);
+      mesh.name = `Guardian break ${k} piece ${key % 8}`; mesh.visible = false; mesh.castShadow = true; mesh.frustumCulled = false;
+      breakMeshes.push(mesh);
+      const bone = body.skeleton.bones[[...votes].sort((a, b) => b[1] - a[1])[0][0]];
+      const entry = breaks.get(k) ?? { k, stage: 'whole', at: 0, pieces: [], middle: vec() };
+      entry.pieces.push({ mesh, centre, bone, p: vec(), v: vec(), q: new THREE.Quaternion(), w: vec(), scale: vec(1, 1, 1), bounces: 0, rest: 0, size: shape.boundingBox.getSize(vec()) });
+      breaks.set(k, entry);
+    }
+    for (const [k, m] of middles) if (breaks.has(k)) breaks.get(k).middle.copy(m.sum.divideScalar(m.n));
+  }
+  const releaseMatrix = new THREE.Matrix4(), boneAt = new THREE.Matrix4(), corner = vec(), spin = new THREE.Quaternion();
+  /** The break k starts its warning (or, when `settled`, lies broken at once: a run that starts past it). */
+  function startBreak(k, run, settled = false) {
+    const entry = breaks.get(k);
+    if (!entry || entry.stage !== 'whole') return;
+    entry.stage = settled ? 'lying' : 'warn';
+    entry.at = run.tick;
+    entry.target = k === 2 || k === 3 ? run.story.guardian.arm ?? null : null;
+    if (settled) { releaseBreak(entry, run, true); }
+  }
+  function releaseBreak(entry, run, settled) {
+    entry.stage = settled ? 'lying' : 'falling';
+    broken |= 1 << entry.k;
+    body.updateMatrixWorld(true);
+    const middle = vec().copy(entry.middle).applyMatrix4(body.matrixWorld);
+    for (const [i, piece] of entry.pieces.entries()) {
+      const b = body.skeleton.bones.indexOf(piece.bone);
+      boneAt.multiplyMatrices(piece.bone.matrixWorld, body.skeleton.boneInverses[b]);
+      releaseMatrix.copy(body.matrixWorld).multiply(body.bindMatrixInverse).multiply(boneAt).multiply(body.bindMatrix).multiply(new THREE.Matrix4().makeTranslation(piece.centre.x, piece.centre.y, piece.centre.z));
+      releaseMatrix.decompose(piece.p, piece.q, piece.scale);
+      // Off the body, a little out and up, turning slowly; a forearm falls toward where the rules laid it.
+      const out = vec(piece.p.x - group.position.x, 0, piece.p.z - group.position.z);
+      if (out.lengthSq() < 1e-4) out.set(Math.sin(i * 2.4), 0, Math.cos(i * 2.4));
+      out.normalize();
+      const fall = Math.sqrt(2 * Math.max(.5, piece.p.y - guardian.y) / 9.8) + .1;
+      if (entry.target) piece.v.set((entry.target.x - piece.p.x) / (fall + .25), .6, (entry.target.z - piece.p.z) / (fall + .25));
+      else piece.v.set(out.x * (1.1 + .4 * i), .7 + .3 * (i % 2), out.z * (1.1 + .4 * i));
+      piece.w.set(Math.sin(i * 1.7 + entry.k), Math.cos(i * 2.3), Math.sin(i * 3.1 + 1)).normalize().multiplyScalar(1.4 + .5 * i);
+      piece.bounces = 0; piece.rest = 0;
+      piece.mesh.visible = true;
+      // Lying flat on the stone its shadow is nothing a picture misses: only a falling piece casts one.
+      piece.mesh.castShadow = !settled;
+      if (settled) for (let s = 0; s < 400 && piece.rest < 1; s++) stepPiece(piece, 1 / 60, null);
+      placePiece(piece);
+    }
+    if (!settled) {
+      chips(middle, 18);
+      effects?.dust(middle.x, middle.y, middle.z, 22, 3, .9);
+      effects?.sparks(middle.x, middle.y, middle.z, 26, GOLD, 6);
+    }
+  }
+  /** The lowest point of a piece over its box's corners, in the world. */
+  function lowest(piece) {
+    const b = piece.mesh.geometry.boundingBox;
+    let low = Infinity;
+    for (let c = 0; c < 8; c++) {
+      corner.set(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z).multiply(piece.scale).applyQuaternion(piece.q);
+      low = Math.min(low, corner.y);
+    }
+    return piece.p.y + low;
+  }
+  const flatQ = new THREE.Quaternion(), axisUp = vec();
+  function stepPiece(piece, dt, run) {
+    if (piece.rest >= 1) return;
+    const ground = guardian.y ?? 0;
+    if (piece.bounces < 2) {
+      piece.v.y -= 9.8 * dt;
+      piece.p.addScaledVector(piece.v, dt);
+      spin.setFromAxisAngle(axisUp.copy(piece.w).normalize(), piece.w.length() * dt);
+      piece.q.premultiply(spin);
+      const low = lowest(piece);
+      if (low < ground) {
+        piece.p.y += ground - low;
+        if (piece.bounces === 0 && piece.v.y < -1.5) {
+          // One heavy bounce: most of the fall goes into the stone.
+          piece.v.set(piece.v.x * .5, -piece.v.y * .24, piece.v.z * .5);
+          piece.w.multiplyScalar(.4);
+          piece.bounces = 1;
+        } else piece.bounces = 2;
+        puff(piece, run, piece.bounces === 1 ? 1 : .7);
+      }
+      if (piece.bounces === 2) {
+        // It settles on its broadest face: the shortest side of its box goes up.
+        const s = piece.size, local = s.x <= s.y && s.x <= s.z ? vec(1, 0, 0) : s.y <= s.z ? vec(0, 1, 0) : vec(0, 0, 1);
+        const up = local.clone().applyQuaternion(piece.q);
+        if (up.y < 0) local.negate(), up.negate();
+        flatQ.setFromUnitVectors(up, vec(0, 1, 0)).multiply(piece.q);
+        piece.settleFrom = piece.q.clone(); piece.settleTo = flatQ.clone();
+        piece.v.y = 0;
+      }
+      return;
+    }
+    // A short slide and the turn onto its face, then still.
+    piece.rest = Math.min(1, piece.rest + dt / .35);
+    piece.v.x *= Math.exp(-dt * 7); piece.v.z *= Math.exp(-dt * 7);
+    piece.p.x += piece.v.x * dt; piece.p.z += piece.v.z * dt;
+    piece.q.slerpQuaternions(piece.settleFrom, piece.settleTo, smoothstep(0, 1, piece.rest));
+    piece.p.y += ground - lowest(piece);
+  }
+  function puff(piece, run, size) {
+    if (!run) return;
+    effects?.dustRing?.(piece.p.x, (guardian.y ?? 0) + .1, piece.p.z, Math.round(10 * size), .9 * size, 2.2 * size);
+    effects?.dust(piece.p.x, (guardian.y ?? 0) + .2, piece.p.z, Math.round(10 * size), 2.2, .5);
+    chips(vec(piece.p.x, (guardian.y ?? 0) + .2, piece.p.z), Math.round(5 * size));
+  }
+  function placePiece(piece) {
+    piece.mesh.position.copy(piece.p); piece.mesh.quaternion.copy(piece.q); piece.mesh.scale.copy(piece.scale);
+    piece.mesh.updateMatrixWorld(true);
+  }
+  /** Each picture: the warnings run to their place, the falling pieces fall. */
+  function updateBreaks(run, dt, story) {
+    if (!whole) return;
+    // A run that starts past a break (a later step, a loaded save) finds it lying.
+    if (story.shed) startBreak(BREAK_CAPE, run, true);
+    if (story.armLost) startBreak(story.armSide === 'r' ? 3 : 2, run, true);
+    if (story.limp) startBreak(story.limpLeg === 'l' ? 4 : 5, run, true);
+    let warm = 0;
+    for (const entry of breaks.values()) {
+      if (entry.stage === 'warn') {
+        const age = run.tick - entry.at;
+        breakWarm.value.set(entry.middle.x, entry.middle.y, entry.middle.z, Math.min(1, age / BREAK_WARN));
+        warm = 1;
+        if (age >= BREAK_WARN) releaseBreak(entry, run, false);
+      } else if (entry.stage === 'falling') {
+        if (dt > 0) for (const piece of entry.pieces) { stepPiece(piece, Math.min(dt, 1 / 30), run); placePiece(piece); }
+        if (entry.pieces.every(piece => piece.rest >= 1)) { entry.stage = 'lying'; for (const piece of entry.pieces) piece.mesh.castShadow = false; }
+        // The warm light in the break dies down over two seconds.
+        const age = run.tick - entry.at - BREAK_WARN;
+        breakWarm.value.set(entry.middle.x, entry.middle.y, entry.middle.z, 1 + Math.max(0, 1 - age / 120));
+        warm = 1;
+      }
+    }
+    if (!warm) breakWarm.value.w = 0;
+  }
+  function resetBreaks() {
+    broken = 0;
+    for (const entry of breaks.values()) { entry.stage = 'whole'; for (const piece of entry.pieces) piece.mesh.visible = false; }
+    breakWarm.value.w = 0;
   }
 
   // Work in metres. An aim is first expressed in the body's frame, then carried into the bone's parent.
@@ -1620,6 +1861,7 @@ void main() {
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   halos.name = 'Guardian eye halos'; halos.frustumCulled = false; halos.renderOrder = 2;
+  world.add(...breakMeshes);
   world.add(ribbon, flash, halos, rocks, fallenMantle, fallenArm, fallenRightArm, settled, cores, held, chains, heart, shards, holes, chipsWave, crackWave, crater, debris, braceCrack);
   if (calmFace) world.add(calmFace, faceShade);
   for (const mesh of world.children) mesh.visible = false;
@@ -1645,6 +1887,7 @@ void main() {
     chunkPoses.clear(); phaseRecords.clear(); chunks?.reset(); coreStones?.reset();
     settled.geometry.dispose(); settled.geometry = new THREE.BufferGeometry(); settledKey = '';
     model.position.set(0, 0, 0);
+    resetBreaks(); scars.fill(0); shiver = 1;
     pose(kneel); showPieces({ shed: false, armLost: false });
   }
   /** The caught fist: the knuckles meet the braced spear (the clip's own fist, or the older pose's), sparks at tick 79. */
@@ -1798,6 +2041,9 @@ void main() {
         }
       } else if (ev.type === 'blockLand') {
         leaveImpact(run, ev, ev.blockId);
+      } else if (whole && ['shed', 'armLost', 'downed'].includes(ev.type)) {
+        const story = run.story.guardian;
+        startBreak(ev.type === 'shed' ? BREAK_CAPE : ev.type === 'armLost' ? (ev.side === 'r' ? 3 : 2) : story.limpLeg === 'l' ? 4 : 5, run);
       } else if (ev.type === 'shed') {
         shedAt = run.tick;
         bones.LeftShoulder.getWorldPosition(shedFrom);
@@ -1830,6 +2076,7 @@ void main() {
       model.position.set(0, 0, 0);
       model.rotation.set(0, 0, 0);
       model.visible = state !== 'wake' || t >= (guardian.stillUntil ?? WAKE_SWAP);
+      updateBreaks(run, dt, story);
       showPieces(story);
       let power = story.shed ? 1.8 : .85, cracks = 1, action = null;
       // Swapped in for the kneeling statue in its pale look, he takes his own darker carved stone as he rises.
@@ -2004,6 +2251,12 @@ void main() {
       }
       group.updateMatrixWorld(true);
       joints.forEach((b, i) => { finalPose[i][0].copy(b.position); finalPose[i][1].copy(b.quaternion); });
+      // The struck limb shivers for a third of a second.
+      if (whole && struckBone && shiver < .35) {
+        shiver += dt;
+        struckBone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(vec(.8, 0, .6), .035 * Math.sin(shiver * 48) * Math.exp(-shiver * 9)));
+        struckBone.updateMatrixWorld(true);
+      }
       swingCape(dt);
       body.visible = model.visible;
       lightHit();
