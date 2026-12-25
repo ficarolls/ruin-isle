@@ -55,7 +55,7 @@ glow += violet * uSick * crack * (wound * .9 + uBlaze * 2.2) * (1. - inside);
 glow += gold * inside * vGold * (.2 + 1.6 * (1. - uSick));
 // Healed, his breaks grow moss in patches one sees from afar (the flowers are geometry: _bloom).
 float healed = (1. - uSick) * max(inside, lip);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3, .4, .18), healed * smoothstep(.42, .5, vnoise(vAt.xz * 1.3 + vAt.y * 1.1)));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .3, .15), healed * .85 * smoothstep(.52, .6, vnoise(vAt.xz * 1.3 + vAt.y * 1.1)));
 // A blow lights him where it lands, not all over: a giant must not flash the whole screen.
 glow += vec3(1.6, 1.45, 1.2) * uHit * (1. - smoothstep(.3, 2., distance(vAt, uHitAt)));
 `
