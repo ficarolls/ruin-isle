@@ -8,6 +8,7 @@ import { goalOf } from './places.js';
 import { edgeAt } from '../blows.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
+import { SQUARE } from '../levels/isle/hearth/village.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
@@ -356,6 +357,18 @@ function player(style, walks, explorer = false) {
 
 export const BOT_NAMES = ['idle', 'masher', 'chaser', 'circler', 'dasher', 'clumsy', 'careful'];
 export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name, false)]));
+/**
+ * Bots of the lab that no fight knows (the fights tool plays BOT_NAMES only). `glider`: from the crag's top it leaps,
+ * holds the cloak open, steers in the world for the Hearth's square and lets go over it, as the first flight is flown.
+ */
+export const LAB_BOTS = {
+  glider(run) {
+    const { hero } = run, dx = SQUARE.x - hero.x, dz = SQUARE.z - hero.z, d = Math.hypot(dx, dz), over = d < SQUARE.r;
+    // It leaps only from the meadow's ground: once it has landed on the Hearth it stands.
+    const jump = !hero.air && run.part === 'meadow';
+    return { x: over || run.part === 'hearth' && !hero.air ? 0 : dx / d, z: over || run.part === 'hearth' && !hero.air ? 0 : dz / d, jump, jumpHeld: !over, choose: 0 };
+  }
+};
 // A practised person: sees nearly every warning, but not at once. The measure of how hard the Shadow is.
 BOTS.skilled = player('skilled', false);
 BOTS.walker = player('careful', true);

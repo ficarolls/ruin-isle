@@ -1100,6 +1100,49 @@ def check_vigil_touch(browser, url, out):
     done(page, 'vigil_touch', seconds=round(time.monotonic() - start, 1))
 
 
+def check_glide(browser, url, out):
+    """The first flight, the hour's greatest moment, in the isle's lab page: from the bowl on the crag's top Tavi leaps,
+    the cloak opens, he glides to the Hearth and lands. It passes when no page error came on the way (a body that throws
+    its shadow wrongly fails every shadow pass, as one did in the glide alone), Tavi and his cloak throw a shadow while
+    he flies, and he stands on the Hearth's land."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.court('flight')")
+        # Its lighter shadow bodies come from a worker: they are there a second after the place shows.
+        page.evaluate('() => __lab.advance(60)')
+        page.wait_for_timeout(2500)
+        # The lab's glider flies as a player does: the leap, the cloak held open, steering for the square, letting go
+        # over it. Between its steps a picture is drawn, and what the shadow pass drew then is kept.
+        opened, shadows, landed = False, set(), None
+        for _ in range(120):
+            page.evaluate("() => __lab.bot('glider', null, 20)")
+            hero = page.evaluate("() => __lab.state('hero')")
+            opened = opened or hero.get('cloak', 0) > 0
+            if hero.get('cloak', 0) > 0:
+                for path in page.evaluate("() => __lab.draws().filter(d => d.pass === 'shadow' && d.triangles > 0).map(d => d.path)"):
+                    shadows.add(path)
+            if opened and not hero.get('air'):
+                landed = hero if page.evaluate("() => __lab.state('part')") == 'hearth' else None
+                break
+        assert opened, 'the cloak never opened'
+        body = [p for p in shadows if 'Armature' in p]
+        assert body, f'Tavi threw no shadow while he glided: {sorted(shadows)[:8]}'
+        assert any(p.split('<')[0].startswith('Cape') for p in body), f'his cloak threw no shadow: {sorted(body)[:8]}'
+        assert landed, 'he did not land on the Hearth in 40 s'
+        done(page, 'glide', landed=[round(landed['x'], 1), round(landed['z'], 1)], shadows=len(body))
+
+
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
     3 s with full hearts, the Book of Falls has its page, and the isle's save never touches the player's."""
@@ -1147,7 +1190,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'isle']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'isle', 'glide']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)

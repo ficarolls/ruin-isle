@@ -133,7 +133,7 @@ export function makeShadowTwins(sun, depth) {
       const out = [];
       for (const root of roots) root?.traverse(o => {
         const twin = o.userData.shadowTwin;
-        if (twin?.isMesh) out.push({ name: o.name, body: triangles(o), shadow: twin.geometry.index.count / 3 });
+        if (twin?.isMesh) out.push({ name: o.name, body: triangles(o), shadow: twin.geometry.index.count / 3, depth: !!twin.customDepthMaterial });
       });
       return out;
     }

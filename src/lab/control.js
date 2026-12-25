@@ -135,7 +135,8 @@ export function createLab(game) {
     if (until && at(snapshot(), until.trim().split(/\s*(?:<=|>=|!=|==|=|<|>)/)[0]) === undefined) {
       throw new Error(`Unknown state path in "${until}". Try step, state, status, hero.hearts, enemies.0.hp or story.wave.`);
     }
-    const { BOTS, newMemory } = await import('./bots.js');
+    const { BOTS: FIGHTERS, LAB_BOTS, newMemory } = await import('./bots.js');
+    const BOTS = { ...FIGHTERS, ...LAB_BOTS };
     if (!Object.hasOwn(BOTS, name)) throw new Error(`Unknown bot "${name}". Known bots: ${Object.keys(BOTS).join(', ')}.`);
     const run = game.run, memory = newMemory(run.seed);
     let frames = 0, stop = 'frame limit';
@@ -175,6 +176,8 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    /** Every shader program the renderer holds (id, name, times used): a new id after a moment was linked there. */
+    programs: () => game.view.programs(),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
     shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
@@ -229,6 +232,9 @@ export function createLab(game) {
       run.enemies = [];
       run.marks = [];
       for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+      // After the fight (the memory, the flight, the bowl) the Watcher has thrown the west wall down and swept its
+      // heap away, as in the real course: the pictures show the breach open.
+      if (['memory', 'flight', 'bowl'].includes(kind)) Object.assign(run.gates, { breach: 'open', heap: 'open' });
       if (kind === 'memory') {
         // The fire lit and its film over: memory 1 begins on the next tick (the terrace, Orrin).
         const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);

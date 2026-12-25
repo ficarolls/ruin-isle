@@ -636,6 +636,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return next;
     },
     /** Lab only: every draw of one picture of the place, with what it drew and where. */
+    /** Lab only: every program the renderer holds, by name and the material it was made for. */
+    programs() {
+      return (renderer.info.programs ?? []).map(p => ({ id: p.id, name: p.name, used: p.usedTimes, key: p.cacheKey?.slice(0, 80) }));
+    },
     /** Lab only: the lighter shadow bodies, `[{ name, body, shadow }]`; `twins(false)` gives each body its own back. */
     twins(on) {
       if (on !== undefined) twins.use(on, [scene]);
