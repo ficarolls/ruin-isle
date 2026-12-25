@@ -1044,11 +1044,28 @@ test('the guardian\'s maps are chosen once against the deadline and late maps ar
   const choice = view.chooseMaps(30);
   assert.equal(view.chooseMaps(1), choice, 'one choice for every caller');
   assert.equal(await choice, null, 'the deadline passed: plain stone');
+  assert.equal(view.fetchMaps(), choice, 'after the choice only the choice is kept, no download is asked again');
   for (const arrive of waiting) arrive();
-  await view.fetchMaps();
-  await new Promise(resolve => setTimeout(resolve, 0));
+  for (let i = 0; i < 3; i++) await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(disposed.length, 2, 'maps that come too late are thrown away');
   assert.equal(await view.chooseMaps(30), null, 'still plain stone');
+});
+
+test('a block that lands before the guardian is drawn leaves its crater when he comes', async () => {
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: {}, ground: () => 0,
+    stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
+  const run = make('colossus');
+  run.enemies = run.enemies.filter(e => e.type === 'colossus');
+  view.event({ type: 'blockLand', enemyType: 'colossus', blockId: 3, x: 2, z: 4 }, run);  // the file is still on the wire
+  const made = await view.attach('guardian-body', await loadGuardian());
+  view.event({ type: 'blockLand', enemyType: 'colossus', blockId: 4, x: -2, z: 5 }, run); // the body is being readied
+  view.publish(made);
+  view.update(run, 1, 1 / 60, 1 / 60);
+  const crater = made[0].world.getObjectByName('Guardian impact craters');
+  assert.equal(crater.count, 2);
+  view.reset();
+  view.update(run, 1, 1 / 60, 1 / 60);
+  assert.equal(crater.count, 2, 'taken again, no doubles');
 });
 
 test('maps that come in time are chosen, and a failed request is plain stone at once', async () => {

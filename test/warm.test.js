@@ -93,14 +93,43 @@ test('a dropped stage stops its warm-up at the next pause: nothing more reaches 
 });
 
 test('a warm-up waits for the very programs it made, not only for the material\'s current one', async () => {
-  const { scene, eye, meshes } = place(1);
+  const { scene, eye, meshes } = place(1), material = meshes[0].material;
+  material.side = THREE.DoubleSide;
+  material.transparent = true;
   const back = program(6), front = program(0);
-  let made = 0;
-  // A two-sided see-through material: the back program is made first and is slow, the front one is ready at once.
-  const fake = fakeRenderer({ programFor: () => (made++ % 2 ? front : back) });
-  let polls = 0;
-  const warmUp = makeWarmUp({ renderer: fake, scene, eye, target: () => null, wait: async () => { polls++; } });
+  let inRender = false, readyAtRealDraw = null;
+  // Like three, a two-sided see-through material is drawn back, then front, with a program for each. Only the back
+  // one, made in the unseen dry draw, is slow; the material's current program afterwards is the quick front one.
+  const fake = fakeRenderer({ programFor: m => !inRender ? program(0) : m.side === THREE.BackSide ? back : front });
+  fake.render = (s, camera) => {
+    inRender = true;
+    try {
+      s.traverseVisible(o => {
+        if (!o.isMesh || !o.layers.test(camera.layers)) return;
+        for (const side of [THREE.BackSide, THREE.FrontSide]) {
+          o.material.side = side;
+          try { fake.renderBufferDirect(camera, s, o.geometry, o.material, o); } finally { o.material.side = THREE.DoubleSide; }
+        }
+      });
+    } finally { inRender = false; }
+  };
+  // The real draw goes through the renderer's own draw; the dry one goes through the warm-up's hook instead.
+  const draw = fake.renderBufferDirect;
+  fake.renderBufferDirect = (...args) => { readyAtRealDraw ??= back.polls < 0; return draw(...args); };
+  const warmUp = makeWarmUp({ renderer: fake, scene, eye, target: () => null, wait: async () => {} });
   assert.equal(await warmUp(meshes, async () => {}, { live: true }), true);
-  assert.ok(back.polls < 0, 'the slow program said it was ready before the warm-up ended');
-  assert.ok(polls >= 6);
+  assert.equal(fake.properties.get(material).currentProgram, front);
+  assert.equal(readyAtRealDraw, true, 'the slow back program was ready before the real draw');
+});
+
+test('the warm-up in one go makes the programs, uploads the textures and draws once for real', () => {
+  const { scene, eye, parent, meshes } = place(2), renderer = fakeRenderer(), job = { live: true, uploaded: new Set() };
+  meshes[0].material.map = new THREE.Texture();
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null });
+  assert.equal(warmUp.now(meshes, job), true);
+  assert.deepEqual([...new Set(renderer.calls)].sort(), ['compile', 'render', 'target', 'texture']);
+  assert.equal(renderer.drawn.length, 2);
+  assert.ok(job.uploaded.has(meshes[0].material.map));
+  assert.equal(parent.visible, false);
+  assert.equal(warmUp.now(meshes, { live: false }), false);
 });

@@ -103,32 +103,53 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
     }
   }
 
-  return async function warmUp(meshes, breathe, job, report = () => {}) {
-    const programs = new Set(), batch = new THREE.Group();
-    for (const mesh of meshes) if (mesh.skeleton && !mesh.skeleton.boneTexture) mesh.skeleton.computeBoneTexture();
-    // The scene pass's programs, made at once inside the call: the target counts only for it.
-    for (let i = 0; i < meshes.length; i += 12) {
-      if (!job.live) return false;
-      const target0 = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
-      batch.children = meshes.slice(i, i + 12);
-      try {
-        renderer.setRenderTarget(target());
-        for (const material of renderer.compile(batch, eye, scene)) keep(programs, material);
-      } finally {
-        batch.children = [];
-        renderer.setRenderTarget(target0, face, level);
-      }
-      await breathe();
-    }
-    if (!await finished(programs, job)) return false;
-    report(.86);
+  function texturesOf(meshes) {
     const found = new Set(), checked = new Set();
     for (const mesh of meshes) {
       materials(mesh, m => { if (!checked.has(m)) { checked.add(m); textures(m, t => found.add(t)); } });
       if (mesh.skeleton?.boneTexture) found.add(mesh.skeleton.boneTexture);
     }
-    for (const texture of found) {
-      if (texture.isRenderTargetTexture) continue;
+    return [...found].filter(t => !t.isRenderTargetTexture);
+  }
+
+  function compileBatch(list, programs) {
+    const target0 = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
+    const batch = new THREE.Group();
+    batch.children = list;
+    try {
+      renderer.setRenderTarget(target());
+      for (const material of renderer.compile(batch, eye, scene)) keep(programs, material);
+    } finally {
+      batch.children = [];
+      renderer.setRenderTarget(target0, face, level);
+    }
+  }
+
+  /**
+   * The same in one synchronous go, with no wait for the card: the programs, the textures and one real unseen draw
+   * (the scene pass and the sun's). Whatever the card has not finished stops this call, not a later picture.
+   */
+  function now(meshes, job) {
+    if (!job.live) return false;
+    for (const mesh of meshes) if (mesh.skeleton && !mesh.skeleton.boneTexture) mesh.skeleton.computeBoneTexture();
+    compileBatch(meshes, new Set());
+    for (const texture of texturesOf(meshes)) { renderer.initTexture(texture); job.uploaded?.add(texture); }
+    drawBatch(meshes, () => renderer.render(scene, eye));
+    return true;
+  }
+
+  return Object.assign(async function warmUp(meshes, breathe, job, report = () => {}) {
+    const programs = new Set();
+    for (const mesh of meshes) if (mesh.skeleton && !mesh.skeleton.boneTexture) mesh.skeleton.computeBoneTexture();
+    // The scene pass's programs, made at once inside the call: the target counts only for it.
+    for (let i = 0; i < meshes.length; i += 12) {
+      if (!job.live) return false;
+      compileBatch(meshes.slice(i, i + 12), programs);
+      await breathe();
+    }
+    if (!await finished(programs, job)) return false;
+    report(.86);
+    for (const texture of texturesOf(meshes)) {
       if (!job.live) return false;
       renderer.initTexture(texture);
       job.uploaded?.add(texture);
@@ -166,5 +187,5 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
       if (!await finished(programs, job)) return false;
     }
     return true;
-  };
+  }, { now });
 }

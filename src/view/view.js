@@ -312,19 +312,26 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         });
         (lateBodies ??= {})[name] = made;                  // a retry warms these again, it builds no others
       }
+      const meshes = [];
+      for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => { if (o.geometry) meshes.push(o); });
       try {
         // Decided once, before any program is made: with the maps, or plain stone for good.
         const maps = await ownFoes.chooseMaps(MAP_WAIT);
         if (!own.live) return;
         for (const f of made) f.useMaps?.(maps);
-        const meshes = [];
-        for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => { if (o.geometry) meshes.push(o); });
         if (!await warmUp(meshes, makeBreathe(), own)) return;
       } catch (error) {
         if (!own.live) return;
-        // The last try shows him unwarmed: one stop is better than a fight with a guardian nobody sees.
         if (tries < LATE_TRIES) throw error;
         console.error(error);
+        // The last try readies him in one go, while the statue still shows: a stop, if any, falls here and not at
+        // the wake. A guardian nobody sees would be worse than that one stop.
+        try {
+          warmUp.now(meshes, own);
+        } catch (again) {
+          console.error(again);
+        }
+        console.warn('The guardian was readied in one go after his warm-up failed: the picture may have stopped once');
       }
       delete lateBodies[name];
       ownFoes.publish(made);
