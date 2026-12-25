@@ -8,10 +8,10 @@ export const world = {
   uWorld: { value: defaultWorld },
   uArea: { value: new THREE.Vector4(0, 0, 1, 1) }
 };
-// Every light here starts off (w = 0): a THREE.Vector4() would start with w = 1, lit at the world's middle.
 export const shared = {
   ...air, ...world,
   uTime: { value: 0 },
+  // The shared lights start dark: a Vector4's w is 1 by default, and w is each light's strength.
   uFire: { value: new THREE.Vector4(0, 0, 0, 0) },
   // A small warm light on skin only (SKIN_LIGHT): the glowing shard in Tavi's hand, x, y, z and strength.
   uShard: { value: new THREE.Vector4(0, 0, 0, 0) },

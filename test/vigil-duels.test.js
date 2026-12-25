@@ -1755,6 +1755,33 @@ test('the finish eye stays clear of the guardian and frames the Keeper, hammer a
   }
 });
 
+// The shared lights start dark (a Vector4's w, its strength, would be 1), and the Dawn's rose light from the King's ribs
+// shines only inside its film: out at the film's end, after a skip past it, and when the run begins again mid-film.
+test('every shared light starts dark, and the Dawn\'s rose goes out at its film\'s end, at a skip and when the run begins again', async () => {
+  for (const name of ['uFire', 'uShard', 'uRose']) assert.equal(shared[name].value.w, 0, name + ' starts lit');
+  const king = makeShadow(await loadRig('shadow'), () => 0, () => {}, { mesh: new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1)), axis: new THREE.Vector3(0, 1, 0), head: new THREE.Vector3(0, .7, 0) });
+  const D = TAKINGS.dawn;
+  const inFilm = t => {
+    const run = quietKing(), enemy = foe(run);
+    Object.assign(run.story, { taking: 'dawn', lossAt: run.tick - t });
+    Object.assign(enemy, { state: 'catch', stateTick: t, stateTicks: 252 });
+    return { run, enemy };
+  };
+  const at = t => { const { run, enemy } = inFilm(t); king.update(enemy, 1 / 60, t, run); return shared.uRose.value.w; };
+  assert.ok(at(D.rose + 20) > .5, 'lit while the Dawn sinks into his ribs');
+  assert.equal(at(D.shut + 40), 0, 'out after the ribs close');
+  at(D.rose + 20);
+  // A skip jumps the film to its cut back.
+  assert.equal(at(D.out), 0, 'out after a skip');
+  at(D.rose + 20);
+  const run = quietKing();
+  king.update(foe(run), 1 / 60, 0, run);
+  assert.equal(shared.uRose.value.w, 0, 'out when the King fights again');
+  at(D.rose + 20);
+  king.reset();
+  assert.equal(shared.uRose.value.w, 0, 'out when the run begins again');
+});
+
 test('the King closes on the real hammer head both in reach and when it flies into his hand', async () => {
   const keeper = await makeHero(await loadRig('keeper'), null, () => 0, async () => {});
   const king = makeShadow(await loadRig('shadow'), () => 0, () => {}, keeper.hammer);
