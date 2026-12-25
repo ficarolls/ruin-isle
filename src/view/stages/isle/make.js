@@ -334,7 +334,9 @@ void main() {
       hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))];
   }
   return {
-    name: isle.name, group, mood, camera, views, reach: 34, sea: SEA,
+    // The sun's shadow box, half its side. A phone's narrow picture sees little of the land more than 26 m off, and a
+    // smaller box drops the far small casters from its shadow pass (each a draw) and sharpens the near shadows.
+    name: isle.name, group, mood, camera, views, reach: kit.phone ? 26 : 34, sea: SEA,
     // The isle's first hour has the sun on the sea's edge: its light grazes every slope.
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? {

@@ -86,7 +86,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   const cragDress = makeCragDress(stone({ moss: .4 }), kit.toon, shared).group;
   floor.group.add(cragRock, cragDress, makeFallen(kit.toon));
   const water = makeWater(shared), farDress = [cragDress, water.group.getObjectByName('second-fall')], wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
-  const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe, cragTrees());
+  const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe, kit.phone), trees = await makeTrees(makeRandom(1595498329), breathe, cragTrees());
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit, cloakFile);
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);

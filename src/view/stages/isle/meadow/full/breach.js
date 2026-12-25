@@ -207,6 +207,8 @@ function makeHeap(stoneMaterial) {
       blocks.forEach((b, i) => { b.v = { x: -9 - (i % 3) * 2.2, y: 3 + (i % 4), z: Math.sin(i * 2.3) * 2.4, spin: 2 + i % 3 }; });
     },
     update(run, dt, fallen) {
+      // Paving and rubble are small things: from 45 m off they are not drawn (one draw less on the meadow's walks).
+      group.visible = swept !== null || Math.hypot(run.hero.x - (BREACH.x0 + BREACH.x1) / 2, run.hero.z - (BREACH.z0 + BREACH.z1) / 2) < 45;
       if (swept === null) {
         // Shut by the rules as the wall falls: the blocks are down by the time its dust stands on the ledge.
         const down = fallen === null || fallen > .9, heaped = run.gates?.heap === 'shut' && down, open = run.gates?.breach === 'open' && down;
