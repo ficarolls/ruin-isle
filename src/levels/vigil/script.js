@@ -29,7 +29,7 @@ function fresh(step) {
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), wakeSpoken: false, kneelAt: null, facing: null, shed: false, armLost: false,
       x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false },
-    lossAt: null, wakeAt: null, stance: null, takeAt: null, taking: null, takeIndex: -1, staged: false, pressed: false, filmed: 0,
+    lossAt: null, wakeAt: null, stance: null, takeAt: null, taking: null, takeIndex: -1, staged: false, pressed: false, filmed: 0, before: null,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
     // The duel ran out of its time: the King's last blow came from the deadline (metrics: fight_end late).
@@ -282,7 +282,8 @@ function losePower(run, enemy, index, events) {
   // The film: the King holds the 'catch' state for its length; which film it is, and since when, the story keeps.
   cancel(run, enemy, events);
   pose(enemy, 'catch', filmLong(run, POWERS[index]));
-  Object.assign(story, { takeAt: run.tick, taking: POWERS[index], takeIndex: index, pressed: true });
+  Object.assign(story, { takeAt: run.tick, taking: POWERS[index], takeIndex: index, pressed: true,
+    before: POWERS[index] === 'dawn' || POWERS[index] === 'fire' ? { x: run.hero.x, z: run.hero.z } : null });
   holdKeeper(run);
   events.push({ type: 'catch', id: enemy.id, power: POWERS[index], ...position(enemy) });
 }
@@ -357,6 +358,13 @@ function takingStep(run, enemy, events, spec) {
   // Its last tick (the catch then ends by itself, before the next update): both stand off a breath; he waits as long
   // as the Keeper is spared, and only then chooses his next blow.
   const long = filmLong(run, story.taking);
+  // The Dawn's and the flame's films give the fight back where it was: the Keeper stands where he stood before them
+  // (the hammer's and the spear's films keep their old staging, their odds were measured with it).
+  if (t === long - 1 && story.before) {
+    const { x, z } = story.before, hero = run.hero;
+    Object.assign(hero, { x, z, px: x, pz: z, vx: 0, vz: 0 });
+    story.before = null;
+  }
   if (t === long - 1 && index === POWERS.length - 1) { lastFire(run, enemy, spec, events); return; }
   if (t === long - 1) {
     Object.assign(enemy, { think: Math.max(enemy.think ?? 0, spec.spare), next: null });
