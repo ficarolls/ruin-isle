@@ -372,7 +372,8 @@ test('a leap off the bowl that does not open the cloak comes back on the rock\'s
   const run = createRun({ level: 'isle', seed: 7 });
   run.enemies = [];
   run.lit = ['meadow'];
-  Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+  // A later leap (the first flight is behind him: its cloak no longer opens by itself).
+  Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: true });
   const top = SPOTS.top;
   Object.assign(run.hero, { x: top.x, z: top.z, px: top.x, pz: top.z, y: top.y, py: top.y, top: top.y, on: 0, fx: top.fx, fz: top.fz, air: 0 });
   for (let t = 0; t < 20; t++) step(run, { x: 0, z: 0 });
@@ -413,4 +414,69 @@ test('with no good safe place left, a return from the sea ends at the meadow\'s 
     const want = lit ? SPOTS.top : SPOTS.start;
     assert.ok(Math.hypot(run.hero.x - want.x, run.hero.z - want.z) < .01, `lit ${lit}: back at ${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}`);
   }
+});
+
+test('the first leap from the top: a cloak not held .6 s into the fall opens by itself, once, and teaches nothing', async () => {
+  const { createRun, step } = await import('../src/sim.js');
+  const { floor } = await import('../src/levels/ground.js');
+  const { SPOTS } = await import('../src/levels/isle/meadow/land.js');
+  const run = createRun({ level: 'isle', seed: 7 });
+  run.enemies = [];
+  run.lit = ['meadow'];
+  Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+  const top = SPOTS.top;
+  Object.assign(run.hero, { x: top.x, z: top.z, px: top.x, pz: top.z, y: top.y, py: top.y, top: top.y, on: 0, air: 0 });
+  for (let t = 0; t < 10; t++) step(run, { x: 0, z: 0 });
+  const d = Math.hypot(-top.x, -180 - top.z), way = { x: -top.x / d, z: (-180 - top.z) / d };
+  const cloaks = [];
+  let jumped = false, opened = null, t = 0;
+  for (; t < 1200 && !(opened !== null && !run.hero.air); t++) {
+    const f = floor(run, run.hero.x + way.x * 1.2, run.hero.z + way.z * 1.2, run.hero.y + 1);
+    const jump = !jumped && !run.hero.air && (!f || run.hero.y - f.y > 1);
+    jumped ||= jump;
+    const ev = step(run, { x: way.x, z: way.z, jump });       // a tap: the key never held
+    for (const e of ev) if (e.type === 'cloak' && e.open) { cloaks.push(e); opened ??= run.hero.air; }
+  }
+  assert.equal(cloaks.length, 1, 'opened once');
+  assert.ok(cloaks[0].auto, 'by itself');
+  assert.ok(opened >= 36 && opened <= 40, `opened ${opened} ticks into the fall`);
+  assert.ok((run.part === 'meadow' ? run.story : run.parts.meadow.story).flown, 'the first flight is flown');
+  assert.ok(run.hero.y > 0, `he glided to land (y ${run.hero.y.toFixed(1)}), not into the sea`);
+});
+
+test('the first flight by an unpractised hand: with a wrong heading and a slip of the key it still reaches the Hearth or its shore, 9 times of 10 or more', async () => {
+  const { createRun, step } = await import('../src/sim.js');
+  const { floor } = await import('../src/levels/ground.js');
+  const { SPOTS } = await import('../src/levels/isle/meadow/land.js');
+  let seed = 12345;
+  const rand = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  let reached = 0;
+  const flights = [];
+  for (let n = 0; n < 10; n++) {
+    const run = createRun({ level: 'isle', seed: 7 });
+    run.enemies = [];
+    run.lit = ['meadow'];
+    Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+    const top = SPOTS.top, a0 = Math.atan2(-top.x, -180 - top.z);
+    Object.assign(run.hero, { x: top.x, z: top.z, px: top.x, pz: top.z, y: top.y, py: top.y, top: top.y, on: 0, air: 0 });
+    for (let t = 0; t < 5; t++) step(run, { x: 0, z: 0 });
+    // He runs for the gap, leaps, and in the air steers a little wrong (up to 15° off) and lets the key slip once.
+    const off = (rand() * 2 - 1) * 15 * Math.PI / 180, slipAt = 60 + Math.floor(rand() * 400), slip = 6 + Math.floor(rand() * 10);
+    let jumped = false, airT = 0;
+    for (let t = 0; t < 4000; t++) {
+      const h = run.hero, a = h.air ? a0 + off : a0, way = { x: Math.sin(a), z: Math.cos(a) };
+      const f = floor(run, h.x + way.x * 1.2, h.z + way.z * 1.2, h.y + 1);
+      const jump = !jumped && !h.air && (!f || h.y - f.y > 1);
+      jumped ||= jump;
+      if (h.air) airT++;
+      const held = jumped && h.air && !(airT >= slipAt && airT < slipAt + slip);
+      step(run, { ...way, jump, jumpHeld: held });
+      if (jumped && !run.hero.air && airT > 30) break;
+      if (run.hero.state === 'fallen') break;
+    }
+    const ok = run.part === 'hearth' && run.hero.state !== 'fallen' && !run.hero.air;
+    reached += ok;
+    flights.push(`${Math.round(off * 180 / Math.PI)}°/slip ${slipAt}: ${run.part} ${run.hero.x.toFixed(0)},${run.hero.z.toFixed(0)} ${run.hero.state}`);
+  }
+  assert.ok(reached >= 9, `${reached} of 10: ${flights.join('; ')}`);
 });

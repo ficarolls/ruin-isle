@@ -827,6 +827,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         // The isle's first look at its mountain: the eye turns to the bowl's smoke and widens for a moment (calm
         // players too: it is slow and the keys keep their way).
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
+        // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
+        case 'memory': if (e.over) rig.reset(run.hero); break;
         case 'deedLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: e.long, lens: 52 }); break;
         case 'wayLook': {
           const [first, ...rest] = e.path.map(p => new THREE.Vector3(p.x, p.y, p.z));

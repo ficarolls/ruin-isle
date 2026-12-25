@@ -145,6 +145,10 @@ function clubColumns(run, e, events, reach = 7.8) {
 // His first deed as a friend: he rises from his knee, walks to the breach and sweeps the heap into the sea with one
 // arm; it shows the hero the way up. Then he steps out of the breach and sits by the wall. The picture poses him by `deed` (view/castfoes.js).
 // At most some 8 s from his waking to the sweep: a short kneel, long steps (a giant's), the sweep.
+/** Where the first flight goes: the Hearth's square (levels/isle/hearth/land.js HEARTH). */
+const HEARTH_AT = { x: 0, z: -180 };
+/** Ticks into a fall from the top after which the first leap's cloak opens by itself (.6 s). */
+const AUTO_CLOAK = 36;
 const DEED = { kneel: 45, speed: 4.5 / 60, sweep: 54, hit: 30, see: 25 };
 // The eye's way at the sweep: the heap as his arm meets it, then through the breach to the stair's foot, then up to
 // the bowl's smoke. One movement, with Flick's line (heapUp).
@@ -522,11 +526,22 @@ function bowlSteps(run, events) {
   // The film over, memory 1 is owed: Halden on the terrace (terrace/index.js), and back here after it.
   if (story.bowl === 'lit' && run.tale?.memory === 1 && !run.memoryBack) {
     beginMemory(run, events);
+    // He comes back facing the Hearth, through the parapet's gap: the eye behind him, plain forward is the way to fly.
+    const b = run.memoryBack, d = Math.hypot(HEARTH_AT.x - b.x, HEARTH_AT.z - b.z) || 1;
+    Object.assign(b, { fx: (HEARTH_AT.x - b.x) / d, fz: (HEARTH_AT.z - b.z) / d });
   }
   // After the memory, at the crag's edge with the wind: Flick says jump.
   if (story.bowl === 'lit' && !story.jumpTold && run.lit?.includes('meadow') && run.arts?.counter && !run.tale?.memory && at) {
     story.jumpTold = true;
     events.push({ type: 'say', line: 'jump', always: true });
+  }
+  // The first leap from the top: if the cloak is not held .6 s into the fall, it opens by itself, once (glide.js
+  // cloakAuto), and stays open until he holds the key himself; the glide's lesson stays until he does.
+  const h = run.hero;
+  if (story.jumpTold && !story.flown && !story.caught && h.state === 'move' && h.air >= AUTO_CLOAK && !h.cloak && h.vy < 0 &&
+    h.top > BOWL.y - 4 && h.y > BOWL.y - 20 && !run.buttons.jumpHeld) {
+    story.caught = true;
+    h.cloakAuto = true;
   }
   // The first flight: the cloak opens for the first time after Flick's "Jump.", and the game's name comes again, small.
   if (story.jumpTold && !story.flown && run.hero.cloak > 0) {

@@ -150,7 +150,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           case 'secret': notice('secret', run); break;
           case 'offerHelp': notice('help', run); break;
           case 'fightWon': report({ guard: e.guard, part: run.part, fire: run.lit.length, tries: e.tries, help: e.help, minutes: minutesOf(run) }); break;
-          case 'cloak': cloakAt = e.open ? now() : null; glided = false; if (e.open) learn('glide'); break;
+          // A cloak the story opened for him teaches nothing: the lesson stays until he holds it himself.
+          case 'cloak': cloakAt = e.open ? now() : null; glided = false; if (e.open && !e.auto) learn('glide'); break;
           case 'art': teach(e.name); mark(); break;
           case 'hive': if (e.state === 'home' || e.state === 'dropped') learn('hive'); break;
           case 'power':
