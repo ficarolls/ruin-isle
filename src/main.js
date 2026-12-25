@@ -698,6 +698,30 @@ function resultScreen() {
 const CHAPTER = { after: .8, in: 1.5, hold: 7.5, out: 2.5, lineWait: 9 };
 const chapter = { state: null, t: 0, heard: false };
 function showChapterCard() { Object.assign(chapter, { state: 'wait', t: 0, heard: false }); }
+// The flight's title, the chapter's card and a caption with Flick's face are drawn once, all but unseen, in the first
+// frames of play: the browser makes their kinds of paint (soft shadows, the dusk, the round glowing face) there and not
+// later in the game, where the first raster of a new kind of paint held a frame 100-270 ms (Chrome's trace: the GPU
+// process rastering the page). His six faces are fetched and decoded then too, so no mood comes late.
+let paintWarm = 0;
+function warmPaint() {
+  if (paintWarm > 3 || document.body.dataset.state !== 'playing') return;
+  const pieces = ['flight-title', 'chapter-card'].map(id => document.getElementById(id));
+  const caption = document.getElementById('caption'), face = document.getElementById('caption-mood');
+  if (paintWarm === 0) {
+    for (const el of pieces) if (el.hidden) { el.hidden = false; el.style.opacity = '.004'; el.dataset.warm = '1'; }
+    if (!caption.classList.contains('on')) {
+      caption.classList.add('on', 'face');
+      caption.style.opacity = '.004';
+      caption.dataset.warm = '1';
+      face.src = './flick/idle.webp';
+    }
+    for (const mood of ['idle', 'laugh', 'proud', 'sad', 'scared', 'shout']) Object.assign(new Image(), { src: `./flick/${mood}.webp` }).decode().catch(() => {});
+  }
+  if (++paintWarm > 3) {
+    for (const el of pieces) if (el.dataset.warm) { el.hidden = true; el.style.opacity = ''; delete el.dataset.warm; }
+    if (caption.dataset.warm) { caption.classList.remove('on', 'face'); caption.style.opacity = ''; delete caption.dataset.warm; }
+  }
+}
 function chapterCard(line, seconds) {
   if (!chapter.state) return;
   const card = document.getElementById('chapter-card');
@@ -1070,6 +1094,7 @@ export function advance(ms, draw = true) {
   // In Flick's silence after the isle's memory 3 no face is shown either.
   const line = speaking ? captions.advance(real) : null;
   chapterCard(line, speaking ? real : 0);
+  warmPaint();
   screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line);
   // Flick in his lantern speaks with his line's mood (view/flick.js).
   flickTalk.speaking = line?.who === 'flick';
