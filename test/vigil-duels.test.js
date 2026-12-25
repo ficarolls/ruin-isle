@@ -1273,11 +1273,9 @@ test('the guardian finishes in four to five seconds and the same dark slumped po
   assert.ok(head().distanceTo(finish) < .01, `${head().distanceTo(finish)}`);
   assert.equal(view.uniforms.uGuardian.value.x, 0);
   assert.equal(view.uniforms.uGuardian.value.w, 2);
-  // The whole statue lies broken in his own parts (the body's stone, drawn part by part), no plate rubble.
-  // (both sides' parts hang in their own group: the side he fell to is shown)
-  const end = view.group.getObjectByName('Guardian end'), parts = end.children.filter(o => /^Guardian end part /.test(o.name) && o.visible);
-  assert.ok(view.whole && end.visible && parts.length >= 6 && parts.every(o => o.geometry.drawRange.count > 0));
-  assert.equal(view.group.getObjectByName('guardian_body').visible, false);
+  // The whole statue lies WHOLE: the one body, no parts of its own, no plate rubble.
+  assert.ok(view.whole && !view.group.getObjectByName('Guardian end'));
+  assert.equal(view.group.getObjectByName('guardian_body').visible, true);
   assert.ok(view.world.children.every(mesh => !mesh.visible));
 });
 
