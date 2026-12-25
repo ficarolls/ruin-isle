@@ -50,10 +50,11 @@ test('the vigil has its five steps and keeps nothing in a save', () => {
   assert.ok(!LEVELS.meadow.prologue);
 });
 
-test('the three waves are 12, 18 and 24, the last with two soldiers', () => {
+test('the three waves are 13, 18 and 24: the first with one soldier (the hammer\'s hint), the last with two', () => {
   const run = createRun({ level: 'vigil', step: 'horde', seed: 3 });
   step(run, idle);
-  assert.equal(crowd(run).length, 12);
+  assert.equal(crowd(run).length, 13);
+  assert.equal(crowd(run).filter(e => e.type === 'soldier').length, 1);
   for (const [wave, husks, soldiers] of [[2, 18, 0], [3, 22, 2]]) {
     startWave(run, wave);
     assert.equal(crowd(run).filter(e => e.type === 'husk').length, husks);

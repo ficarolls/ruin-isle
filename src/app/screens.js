@@ -15,9 +15,12 @@ const HELP = {
 
 // Lessons that teach one move at the moment it is needed; the others use the line of HELP.
 const LESSON = {
-  keys: { run: `Hold ${keys('Shift')} to run`, roll: `${keys('K')} or ${keys('Right click')} roll out of the red` },
-  pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red` },
-  touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red' }
+  keys: { run: `Hold ${keys('Shift')} to run`, roll: `${keys('K')} or ${keys('Right click')} roll out of the red`,
+    spear: `${keys('2')} Spear: hold ${keys('J')} to throw through the line`, hammer: `${keys('3')} Hammer for the armoured soldier` },
+  pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red`,
+    spear: `${keys('LB')} Spear: hold ${keys('X')} to throw through the line`, hammer: `${keys('LB')} Hammer for the armoured soldier` },
+  touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red',
+    spear: 'Take the spear: hold strike to throw through the line', hammer: 'Take the hammer for the armoured soldier' }
 };
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];

@@ -459,7 +459,7 @@ body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; tr
 
 /* The weapon switcher (keeper-weapons): in the corner right below, away from the hints, captions and boss bar of the
    middle. The weapon in hand large and lit, the two others small with their key; on a switch a card beside it with the
-   weapon's name and its three signs, the one just played lit. On touch it stands above the thumbs. */
+   weapon's name and its three signs, the one just played lit. */
 #weapons { position: absolute; right: var(--right); bottom: var(--bottom); display: flex; gap: 12px; align-items: flex-end; pointer-events: none; transition: bottom 300ms; }
 body:not([data-device="touch"]):not(.skip-quiet):has(#skip:not([hidden])) #weapons { bottom: calc(var(--bottom) + 62px); }
 #weapons .weapon { position: relative; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 2px solid #fff4dc40; border-radius: 50%; color: #e9e3f5;
@@ -494,11 +494,18 @@ body:not([data-device="touch"]):not(.skip-quiet):has(#skip:not([hidden])) #weapo
 @media (prefers-reduced-motion: reduce) { #weapons .flash.on { animation: weapon-flash-still 600ms linear both; } }
 @keyframes weapon-flash-still { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes card-in { from { opacity: 0; translate: 10px 0; } }
-[data-device="touch"] #weapons { right: calc(var(--right) + 2px); bottom: calc(var(--bottom) + 190px); flex-direction: column; align-items: flex-end; }
-/* On a tall phone the card stands above the column, clear of the thumbs and the captions below; on a wide one, left
-   of the row and down beside the thumbs, clear of the hint at the top. */
-[data-device="touch"] #weapons .loadout { right: 0; bottom: calc(100% + 14px); }
-@media (max-height: 500px) { [data-device="touch"] #weapons { flex-direction: row; bottom: calc(var(--bottom) + 178px); }
-  [data-device="touch"] #weapons .loadout { right: calc(100% + 16px); bottom: -150px; } }
 /* Where the player picks the weapon, the three weapon fires say nothing new outside the King's duel; the Dawn stays. */
 body.arms-in-hand #fires .fire:is([data-fire="spear"], [data-fire="flame"], [data-fire="hammer"]) { display: none; }
+[data-device="pad"] #weapons .weapon[data-state="held"] kbd[data-for="pad"] { display: block; }
+/* On touch the three stand still in an arc round the strike thumb, all one size (the held one lit), so the thumb
+   finds each where it was without looking; a slide across them marks the one under the finger. The card stands
+   above the arc on a tall phone, at the top left on a wide one, clear of the thumbs, captions and the hint. */
+[data-device="touch"] #weapons { right: var(--right); bottom: var(--bottom); width: 0; height: 0; display: block; }
+[data-device="touch"] #weapons .weapon { position: absolute; width: 56px; height: 56px; opacity: .9; }
+[data-device="touch"] #weapons .weapon[data-state="held"] { width: 56px; height: 56px; }
+[data-device="touch"] #weapons .weapon[data-weapon="sword"] { right: 42px; bottom: 222px; }
+[data-device="touch"] #weapons .weapon[data-weapon="spear"] { right: 140px; bottom: 186px; }
+[data-device="touch"] #weapons .weapon[data-weapon="hammer"] { right: 208px; bottom: 105px; }
+[data-device="touch"] #weapons .weapon[data-over] { transform: scale(1.18); box-shadow: 0 0 0 3px #fff4dc, 0 0 18px #ffb35a; }
+[data-device="touch"] #weapons .loadout { right: 0; bottom: 330px; }
+@media (max-height: 500px) { [data-device="touch"] #weapons .loadout { position: fixed; left: var(--left); top: calc(var(--top) + 92px); right: auto; bottom: auto; } }

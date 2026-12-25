@@ -80,7 +80,9 @@ function flare(run, events) {
 /** The first shades of the night come up the bridge ahead of the Keeper, a few, while Tavi tells what the King wants. */
 function firstShades(run, events) {
   const { count, z } = run.tuning.vigil.first;
-  for (let i = 0; i < count; i++) addEnemy(run, 'husk', { x: (i % 3 - 1) * 2.2 + (i > 2 ? 1.1 : 0), z: z - Math.floor(i / 3) * 2.4 }, 'spawn', events);
+  // keeper-weapons: in one file up the bridge, right of the middle (Tavi walks on the left), the line a spear throw
+  // goes through (the first minute's spear hint).
+  for (let i = 0; i < count; i++) addEnemy(run, 'husk', { x: 1.1 + (i % 2 ? .3 : -.3), z: z - i * 1.7 }, 'spawn', events);
   say(run, events, 'shades');
 }
 

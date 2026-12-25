@@ -51,11 +51,38 @@ export function createWeapons(root, { now = () => performance.now(), pick = () =
   if (!root) return { update() {}, played() {}, reset() {} };
   root.innerHTML = WEAPON_VIEW.map(w =>
     `<button type="button" class="weapon" data-weapon="${w.name}" aria-label="${w.title}"><svg aria-hidden="true"><use href="#${w.icon}"/></svg>` +
-    `<kbd data-for="keys">${w.key}</kbd></button>`
+    `<kbd data-for="keys">${w.key}</kbd><kbd data-for="pad">LB</kbd></button>`
   ).join('') + '<div class="loadout" aria-hidden="true" hidden><span class="name"></span><ul class="lines"></ul></div><span class="flash" aria-hidden="true"></span>';
   const buttons = [...root.querySelectorAll('.weapon')], card = root.querySelector('.loadout');
   const label = card.querySelector('.name'), list = card.querySelector('.lines'), flash = root.querySelector('.flash');
   for (const b of buttons) b.addEventListener('click', () => pick(b.dataset.weapon));
+  // On touch the thumb finds the weapons without looking: they stand still in an arc by the strike thumb, a slide
+  // across them marks the one under the finger and takes it on release, and a switch gives a short buzz where the
+  // phone can.
+  let sliding = null, over = null;
+  const under = e => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#weapons .weapon:not([disabled])') ?? null;
+  const mark = b => { if (over !== b) { over?.removeAttribute('data-over'); over = b; over?.setAttribute('data-over', ''); } };
+  root.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    const b = under(e);
+    if (!b) return;
+    e.preventDefault();
+    sliding = e.pointerId;
+    try { root.setPointerCapture(e.pointerId); } catch { /* a pointer the page did not see begin */ }
+    mark(b);
+  });
+  root.addEventListener('pointermove', e => { if (e.pointerId === sliding) mark(under(e)); });
+  const release = take => e => {
+    if (e.pointerId !== sliding) return;
+    sliding = null;
+    if (take && over) {
+      pick(over.dataset.weapon);
+      if (over.dataset.state !== 'held') navigator.vibrate?.(12);
+    }
+    mark(null);
+  };
+  root.addEventListener('pointerup', release(true));
+  root.addEventListener('pointercancel', release(false));
   let memory = {}, shown = '', drawn = '', flashed = null;
   return {
     update(input) {

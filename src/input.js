@@ -245,7 +245,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
       const x = now.axes[a] || 0, y = now.axes[b] || 0, l = Math.hypot(x, y), gain = l > .18 ? Math.min(1, (l - .18) / .78) / l : 0;
       return [x * gain, y * gain];
     };
-    const is = i => !!now.buttons[i]?.pressed, b = { a: is(0), b: is(1), x: is(2), y: is(3), lb: is(4), rb: is(5), start: is(9), l3: is(10), up: is(12), down: is(13), left: is(14), right: is(15) };
+    const is = i => !!now.buttons[i]?.pressed, b = { a: is(0), b: is(1), x: is(2), y: is(3), lb: is(4), rb: is(5), lt: is(6), start: is(9), l3: is(10), up: is(12), down: is(13), left: is(14), right: is(15) };
     const was = padWas ?? b, hit = k => b[k] && !was[k];
     [pad.x, pad.z] = axis(0, 1);
     [pad.cx, pad.cy] = axis(2, 3);
@@ -264,7 +264,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (hit('a')) fresh('jump');
     if (hit('b')) fresh('dash');
     if (hit('rb')) fresh('power');
+    // The weapons round by the left shoulder: LB the next, LT the one before (keeper-weapons).
     if (hit('lb')) pickWeapon('next');
+    if (hit('lt')) pickWeapon('prev');
     if (armed && hit('l3')) { padRun = true; padMoved = false; }
     if (padRun) {
       if (pad.x || pad.z) padMoved = true;
