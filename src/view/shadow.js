@@ -493,6 +493,8 @@ void main() {
       heat = kick = moved = 0;
       for (const key in lit) lit[key] = 0;
       uniforms.uGone.value = 1;
+      // A run begun again mid-Dawn: its rose light goes out with it.
+      if (roseOn) { shared.uRose.value.w = 0; roseOn = false; }
       columns.at.array.fill(9);
       shadowGlow.power = 0;
       shadowGlow.smoky = false;                          // no smoke follows a skip out of his rush
