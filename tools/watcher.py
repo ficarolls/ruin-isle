@@ -591,11 +591,14 @@ def make_stumps():
         # On each stump's crown, where the player's eye falls on it, and on the arm's first gap.
         spots = [(k, crown + n * .006, bone) for k, (crown, n, bone) in tops.items()]
         spots.append((3, joints[0][0] + Vector((0, 0, .03)), joints[0][1]))
-        for k, at, bone in spots:
+        # Three small ones together read better than one big: a cluster at each spot, each turned its own way.
+        spots = [(k, at + Vector(((i - 1) * .012, (rng.random() - .5) * .014, 0)), bone, i) for k, at, bone in spots for i in range(3)]
+        for k, at, bone, i in spots:
             centre = sum((c for c, _ in flower['points']), Vector()) / len(flower['points'])
+            spin = Matrix.Rotation(rng.uniform(0, 6.28), 3, 'Z')
             vs = {}
             for i, (c, _) in enumerate(flower['points']):
-                v = bm.verts.new(at + (c - centre) * 2.2)
+                v = bm.verts.new(at + spin @ (c - centre) * 1.45)
                 v[piece], v[gold], v[shade], v[bloom], v[deform][group(M + bone)] = -k, 0.0, 1.0, 1.0, 1.0
                 vs[i] = v
             for poly, uvs in flower['faces']:
