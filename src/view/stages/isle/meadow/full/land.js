@@ -6,7 +6,7 @@ import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, hole, land,
 import { land as rulesLand, surface, trail } from '../../../../../levels/isle/meadow/land.js';
 import { BOWL, crag, nearCrag, rampAt, rampGap, rockTop, shelves } from '../../../../../levels/isle/meadow/crag.js';
 /** The crag's own top where it stands (its meshes draw it), else nothing. */
-function cragTop(x, z) {
+function cragBase(x, z) {
   if (!nearCrag(x, z)) return null;
   const c = crag(x, z, false);
   if (c === null) {
@@ -24,6 +24,19 @@ function cragTop(x, z) {
   // paving, not on the bowl's round: a blade there would stand in the air or hide the way.
   const r = rockTop(x, z);
   if (c > 3 && (r === null || Math.abs(r - c) > .15 || rampAt(x, z) || Math.hypot(x - BOWL.x, z - BOWL.z) < 4.6)) return null;
+  return c;
+}
+/**
+ * The crag's top for the meadow's picture (its blades and grass): only where the texels round it (0.5 m) agree within
+ * 0.3 m, so a blade read between a top and the ledge below it never hangs in the air at a height in between.
+ */
+export function cragTop(x, z) {
+  const c = cragBase(x, z);
+  if (c === null) return null;
+  for (const [dx, dz] of [[.5, 0], [-.5, 0], [0, .5], [0, -.5], [.5, .5], [-.5, -.5], [.5, -.5], [-.5, .5]]) {
+    const q = cragBase(x + dx, z + dz);
+    if (q === null ? c > 3 : Math.abs(q - c) > .3) return null;
+  }
   return c;
 }
 import { NOISE, world } from '../../../../light.js';

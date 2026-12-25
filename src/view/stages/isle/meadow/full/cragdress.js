@@ -60,6 +60,8 @@ export function makeCragDress(stoneMaterial, toon, shared) {
       for (let k = 0; k < rows; k++) {
         const t = (k + .5) / rows, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
         const y = climbs ? ay + (by - ay) * (k + 1) / rows : ay + (by - ay) * t;
+        // a plain ground of the same stone 3 cm under the flagstones, so a joint never opens onto the rock below
+        put(x, y - .09, z, across + .04, .16, l / rows + .02, yaw);
         const n = 2 + (random() > .5 ? 1 : 0), w = across / n;
         for (let j = 0; j < n; j++) {
           const o = -across / 2 + w * (j + .5) + (random() - .5) * .08;
@@ -74,6 +76,7 @@ export function makeCragDress(stoneMaterial, toon, shared) {
     for (let i = 0; i < many; i++) {
       const a = (i + ring * .5) / many * Math.PI * 2;
       put(BOWL.x + Math.cos(a) * r, BOWL.y - .1, BOWL.z + Math.sin(a) * r, 1.0, .24, 1.04 - .1, -a + Math.PI / 2, (random() - .5) * .02);
+      put(BOWL.x + Math.cos(a) * r, BOWL.y - .17, BOWL.z + Math.sin(a) * r, 1.12, .2, 1.1, -a + Math.PI / 2);
     }
   }
   for (let course = 0; course < 3; course++) for (let i = 0; i < 22; i++) {

@@ -634,3 +634,24 @@ test('the meadow\'s trees on the crag stand on its rock: no trunk foot more than
     assert.ok(r !== null && t.y - .3 <= r + .05, `tree at ${t.x.toFixed(1)}, ${t.z.toFixed(1)}: foot ${(t.y - .3).toFixed(2)} over rock ${r}`);
   }
 });
+
+test('the crag\'s blades stand on its rock: read between the picture\'s texels, none hangs more than 10 cm over the top', async () => {
+  const { cragTop, AREA, STEP } = await import('../src/view/stages/isle/meadow/full/land.js');
+  const { rockTop, crag, nearCrag } = await import('../src/levels/isle/meadow/crag.js');
+  const { surface } = await import('../src/levels/isle/meadow/land.js');
+  // the world texture's value at a texel centre: the crag's top where it gives one, else the land's drawn surface
+  const texel = (i, j) => { const x = AREA.x0 + (i + .5) * STEP, z = AREA.z0 + (j + .5) * STEP; return cragTop(x, z) ?? surface(x, z); };
+  let blades = 0, failures = [];
+  for (let x = -140; x < -14; x += .37) for (let z = -44; z < 22; z += .37) {
+    if (!nearCrag(x, z)) continue;
+    const fx = (x - AREA.x0) / STEP - .5, fz = (z - AREA.z0) / STEP - .5, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    // a blade grows where the nearest texel carries the crag's grass
+    if (cragTop(AREA.x0 + (Math.round(fx) + .5) * STEP, AREA.z0 + (Math.round(fz) + .5) * STEP) === null) continue;
+    const y = texel(i, j) * (1 - u) * (1 - v) + texel(i + 1, j) * u * (1 - v) + texel(i, j + 1) * (1 - u) * v + texel(i + 1, j + 1) * u * v;
+    const under = Math.max(rockTop(x, z) ?? -Infinity, crag(x, z, false) ?? -Infinity);
+    blades++;
+    if (y > under + .1) failures.push(`${x.toFixed(1)},${z.toFixed(1)}: ${(y - under).toFixed(2)} m`);
+  }
+  assert.ok(blades > 500, `${blades} blades sampled`);
+  assert.deepEqual(failures.slice(0, 5), [], `${failures.length} blades hang`);
+});
