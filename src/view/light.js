@@ -267,9 +267,10 @@ if (night > 0.) {
   kGrey = mix(kGrey, outgoingLight, warmKey * smoothstep(.8, 1., litN) * .4);
   outgoingLight = mix(outgoingLight, kGrey, vSkin * skinTone * night * roseKeep);
 #else
-  // Under the moon alone he stays the fair boy of the day seen in blue light: lighter, no brown, violet-grey.
-  vec3 litTone = mix(lumN * 1.7 * vec3(1.2, .94, .84), lumN * 1.22 * vec3(1.16, .95, .84), warmKey);
-  vec3 shadeTone = mix(lumN * 1.15 * vec3(1.0, .86, .9), lumN * .95 * vec3(.88, .84, .96), warmKey);
+  // Under the moon alone he stays the fair boy of the day seen in blue light: lighter, no brown; his shade a cool peach,
+  // never chalk or violet-grey: anywhere in the vigil his skin keeps about the warmth it has by the shard (16b).
+  vec3 litTone = mix(lumN * 1.6 * vec3(1.45, .94, .68), lumN * 1.22 * vec3(1.16, .95, .84), warmKey);
+  vec3 shadeTone = mix(lumN * 1.1 * vec3(1.22, .88, .78), lumN * 1.02 * vec3(1.04, .87, .82), warmKey);
   vec3 tonedN = mix(shadeTone, litTone, litN);
   outgoingLight = mix(outgoingLight, tonedN, vSkin * skinTone * mix(.85, .7, warmKey) * night * roseKeep);
 #endif
