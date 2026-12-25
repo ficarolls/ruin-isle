@@ -388,9 +388,14 @@ test('the rock\'s narrow ways are 2.7 m across, and walking along one keeps a ha
       assert.notEqual(land(x, z), null, `ramp ${i} has a hole at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
   }
-  // On the ledge across the lip's face, where it falls away to the sea, a step from its outer edge, walking up along it
-  // (most of the way runs in a cut with a rim of rock outside it; here it does not).
-  const r = RAMPS[4], [ax, az, ay] = r.points[1], [bx, bz, by] = r.points[2];
+  // Where the way falls away beside it (most of it runs in a cut with a rim of rock outside), a step from its outer edge,
+  // walking up along it: the first such straight stretch of the way.
+  const drops = (ramp, k) => {
+    const [px, pz, py] = ramp.points[k - 1], [qx, qz, qy] = ramp.points[k], at = rampAt((px + qx) / 2, (pz + qz) / 2);
+    return at && [2, -2].some(d => { const g = land((px + qx) / 2 + at.nx * d, (pz + qz) / 2 + at.nz * d); return g === null || g < (py + qy) / 2 - 3; });
+  };
+  const [r, k] = RAMPS.flatMap((ramp, i) => i === 1 ? [] : ramp.points.slice(1).map((_, j) => [ramp, j + 1])).find(([ramp, j]) => drops(ramp, j));
+  const [ax, az, ay] = r.points[k - 1], [bx, bz, by] = r.points[k];
   const mx = (ax + bx) / 2, mz = (az + bz) / 2, w = rampAt(mx, mz);
   const sea = (sx, sz) => land(sx, sz) === null;
   const out = sea(mx + w.nx * 2, mz + w.nz * 2) ? 1 : -1;
