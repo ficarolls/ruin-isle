@@ -642,6 +642,32 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return next;
     },
     /** Lab only: every draw of one picture of the place, with what it drew and where. */
+    /**
+     * Lab only: the drawn surface under each `[x, z, y]`: the highest of what a ray down from .6 m over y meets within
+     * 1.2 m (stone, decks, the rock) and the land's mesh where its shader lifts it (a stage's `userData.drawnLand`).
+     * Grass, water, smoke, bodies and shadow twins are no surface. null: nothing within reach.
+     */
+    surfaces(points) {
+      const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light/i;
+      const solid = [], lands = [];
+      scene.updateMatrixWorld(true);
+      stage.group.traverseVisible(o => {
+        if (o.userData.drawnLand) lands.push(o.userData.drawnLand);
+        if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || o.userData.drawnLandMesh || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (m?.transparent || m?.depthWrite === false || m?.isShaderMaterial) return;
+        solid.push(o);
+      });
+      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+      ray.far = 1.2;
+      return points.map(([x, z, y]) => {
+        ray.set(from.set(x, y + .6, z), down);
+        const hit = ray.intersectObjects(solid, false)[0];
+        let top = hit ? hit.point.y : -Infinity;
+        for (const land of lands) { const g = land(x, z); if (g <= y + .6 && g > top) top = g; }
+        return Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+      });
+    },
     /** Lab only: every program the renderer holds, by name and the material it was made for. */
     programs() {
       return (renderer.info.programs ?? []).map(p => ({ id: p.id, name: p.name, used: p.usedTimes, key: p.cacheKey }));

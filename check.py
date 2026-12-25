@@ -1184,6 +1184,40 @@ def check_glide(browser, url, out):
         done(page, 'glide', landed=[round(landed['x'], 1), round(landed['z'], 1)], twins=sorted(twins), keys_turned=turned)
 
 
+def check_ground(browser, url, out):
+    """No walk on air: under every place of the isle meadow the rules let one walk and a player is led over (the court,
+    the breach, the ledge to the rock, the meadow's trodden way: tools/ground-points.mjs) the picture draws a surface
+    within 15 cm under the feet (__lab.surfaces: stone, decks and rock as drawn, the land where its shader lifts it).
+    The inverse of test/drawn-walls.test.js; the climb has the rock's own measure."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    made = subprocess.run(['node', 'tools/ground-points.mjs'], cwd=HERE, capture_output=True, text=True, timeout=120)
+    assert made.returncode == 0, made.stderr[-400:]
+    points = json.loads(made.stdout)
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        # After the Watcher: the wall down, the heap swept, the breach open, as the course leaves them.
+        page.evaluate("() => __lab.court('flight')")
+        page.evaluate('() => __lab.advance(30)')
+        drawn = page.evaluate('p => __lab.surfaces(p)', points)
+    air = [(x, z, y, d) for (x, z, y), d in zip(points, drawn) if d is None or d < y - .15]
+    where = {}
+    for x, z, y, d in air:
+        where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append('nothing' if d is None else f'{y - d:.2f} m')
+    report = '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
+    assert not air, f'{len(air)} of {len(points)} walked places with no drawn surface under the feet: {report}'
+    done(page, 'ground', places=len(points))
+
+
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
     3 s with full hearts, the Book of Falls has its page, and the debug link writes no save at all."""
@@ -1229,7 +1263,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'isle', 'glide']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'isle', 'glide', 'ground']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)

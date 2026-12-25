@@ -67,3 +67,5 @@ test('no drawn stone of the ruins stands at body height where the rules let one 
   if (process.env.SHOW_LIES) console.log(lies.join('\n'));
   assert.ok(lies.length <= 2, `${lies.length} walkable places under drawn stone: ${lies.slice(0, 12).join('; ')}`);
 });
+
+// The inverse (no walk on air) needs the picture's rock and decks as drawn: check.py `ground`.
