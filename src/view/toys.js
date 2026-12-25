@@ -335,7 +335,7 @@ function makeGrass(fields, memory, phone, ground) {
   geometry.instanceCount = spots.length / 4;
   // Tufts a hand high are drawn only within NEAR metres of the eye: farther they are a pixel, and the ground's own
   // green carries the field. The list is written again when the eye has moved MOVE metres.
-  const NEAR = 60, MOVE = 6, seen = new THREE.Vector3(Infinity, 0, 0);
+  const NEAR = 45, MOVE = 6, seen = new THREE.Vector3(Infinity, 0, 0);
   const near = eye => {
     if (!eye || eye.distanceTo(seen) < MOVE) return;
     seen.copy(eye);

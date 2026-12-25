@@ -108,10 +108,6 @@ export function makeFolk(kit, files) {
   });
   const goat = files.goat && body(toon, files.goat, 'goat');
   const hive = skep(toon), bees = swarm();
-  // Her garden: the empty stand where the hive belongs.
-  const stand = new THREE.Mesh(new THREE.CylinderGeometry(.34, .4, .5, 8), toon({ key: 'folk-stand', albedo: 'diffuseColor.rgb = vec3(.42, .32, .22) * (.85 + .2 * vnoise(vAt.xz * 9.));' }));
-  stand.position.set(HIVE_HOME.x, GRANNY.y + .25, HIVE_HOME.z);
-  stand.castShadow = true;
   // A stool beside her, and the root that leans over Nib's clearing.
   const wood = toon({ key: 'folk-wood', albedo: 'diffuseColor.rgb = vec3(.36, .25, .16) * (.8 + .3 * vnoise(vAt.xz * 7. + vAt.y * 3.));' });
   // Its seat and three legs are one mesh: four draws, and four more for their shadows, were one each.
@@ -120,14 +116,17 @@ export function makeFolk(kit, files) {
     const a = i / 3 * Math.PI * 2;
     parts.push(new THREE.CylinderGeometry(.03, .035, .42, 5).translate(Math.cos(a) * .15, .21, Math.sin(a) * .15));
   }
+  // Her garden's empty stand, where the hive belongs, is of the same wood and the same mesh: one draw for both.
+  const stoolAt = new THREE.Vector3(GRANNY.x - 1.1, GRANNY.y, GRANNY.z + .5);
+  parts.push(new THREE.CylinderGeometry(.34, .4, .5, 8).translate(HIVE_HOME.x - stoolAt.x, .25, HIVE_HOME.z - stoolAt.z));
   const stool = new THREE.Mesh(mergeGeometries(parts), wood);
   for (const g of parts) g.dispose();
-  stool.position.set(GRANNY.x - 1.1, GRANNY.y, GRANNY.z + .5);
+  stool.position.copy(stoolAt);
   stool.castShadow = true;
   const rootCurve = new THREE.CatmullRomCurve3([[-1.6, -.2, .9], [-.9, .7, .5], [0, 1.25, 0], [.9, .9, -.6], [1.7, -.1, -1]].map(([x, y, z]) => new THREE.Vector3(NIB.x + x, (ground(NIB.x, NIB.z) ?? 4.7) + y, NIB.z + z)));
   const root = new THREE.Mesh(new THREE.TubeGeometry(rootCurve, 24, .16, 7), toon({ key: 'folk-root', albedo: 'diffuseColor.rgb = mix(vec3(.18, .13, .10), vec3(.34, .26, .18), vnoise(vAt.xz * 5. + vAt.y * 8.));' }));
   root.castShadow = true;
-  group.add(hive, bees.points, stand, stool, root);
+  group.add(hive, bees.points, stool, root);
   if (granny) { granny.group.position.set(GRANNY.x, GRANNY.y, GRANNY.z); granny.group.rotation.y = Math.atan2(GRANNY.fx, GRANNY.fz); group.add(granny.group); }
   if (nib) { nib.group.position.set(NIB.x, ground(NIB.x, NIB.z) ?? 4.7, NIB.z); group.add(nib.group); }
   if (goat) group.add(goat.group);

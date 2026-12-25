@@ -89,6 +89,7 @@ export function makeRuins(parts) {
   const sourceY = height(PLACES.source.x, PLACES.source.z);
   const source = put('source', PLACES.source, Math.min(sourceY, BEAM_Y - 1.0), stone({ carve: glow.source })), bases = [];
   const crystal = put('crystal', PLACES.source, BEAM_Y, light(glow.source, 0xffc25e));
+  crystal.castShadow = false;                     // a light throws no shadow of its own (and it is one draw less)
   const mirrors = {};
   for (const [name, place] of [['A', PLACES.mirrorA], ['B', PLACES.mirrorB]]) {
     bases.push(put('mirror_base', place, Math.min(height(place.x, place.z), BEAM_Y - .95), stone({ carve: glow[name] })));
