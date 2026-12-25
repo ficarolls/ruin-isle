@@ -810,6 +810,8 @@ export function makeEffects() {
           trail.arc = trail.move = null;
           blowHits = 0;
           break;
+        // The Dawn cast in the Dawn's film (takings.js): its own burst from his hand, smaller, toward the King.
+        case 'cast': this.keeperBlow({ ...e, move: 'dawn', reach: 2.4, film: true }, y, run); break;
         case 'swing': {
           if (e.move) { blowHits = 0; this.keeperBlow(e, y, run); break; }
           const u = arc.uniforms, way = e.index === 1 ? -1 : 1;
@@ -999,7 +1001,9 @@ export function makeEffects() {
           if (pose) { blade.position.copy(pose.light); blade.quaternion.copy(pose.rotation); }
           else { blade.position.set(h.x, h.y + 1.05, h.z); blade.rotation.set(0, Math.atan2(h.fx, h.fz), -.4); }
           bladeVelocity.set(h.fx * 3.4, 4.8, h.fz * 3.4);
-          sparks(blade.position.x, blade.position.y, blade.position.z, 24, GOLD, 6);
+          sparks(blade.position.x, blade.position.y, blade.position.z, e.film ? 10 : 24, GOLD, e.film ? 3 : 6);
+          // In the flame's film: a white flash as wide as the hand, never the frame.
+          if (e.film) bits.add('star', blade.position.x, blade.position.y, blade.position.z, { size: .9, life: .09, color: [1.8, 1.75, 1.6] });
           shared.uFire.value.w = 0;
           break;
         }
@@ -1194,8 +1198,8 @@ export function makeEffects() {
         case 'dawn':
           ring(sun, 0, e.x, y, e.z, e.reach);
           sun.life = 1.25;
-          warm.age = 0;
-          warm.mesh.visible = true;
+          // (Cast in the Dawn's film the burst stays local: no warm veil over the whole picture.)
+          if (!e.film) { warm.age = 0; warm.mesh.visible = true; }
           embers(e.x, y + 1.6 * tall, e.z, 60, 7);
           dust(e.x, y, e.z, 20, e.reach * .5, 1.1, [.62, .5, .32]);
           bits.add('star', e.x, y + 1.6 * tall, e.z, { size: 4, life: .16, color: PALE });
@@ -1402,6 +1406,13 @@ export function makeEffects() {
               u.uHalf.value = mark.half * 1.12; u.uReach.value = mark.r * .96; u.uTilt.value = move.name === 'slash' ? .5 : -.18; u.uWidth.value = .8;
               a.mesh.scale.set(move.name === 'backslash' ? -1 : 1, tall, 1);
             } else trail.arc = null;
+        }
+        // The broken blade (after the flame's film): at each strike its ember flares into a thin, short-lived edge of pale
+        // gold in the shape of the lost blade, then falls back to the ember. No flame, clearly weaker than the burning
+        // sword: "The blade is broken. The fire in it is not."
+        if (trail.arc && run.story.sword === 'broken' && move.weapon === 'sword') {
+          u.uColor.value.setRGB(.9, .78, .5); u.uRim.value.setRGB(1.5, 1.35, .95); u.uFlame.value = 0;
+          u.uWidth.value *= .45; trail.fade = 16; trail.lead = 1.2;
         }
         if (move.motion === 'lunge') {
           lungeStreak.mesh.position.set(h.from.x, h.y + .95 * tall, h.from.z);

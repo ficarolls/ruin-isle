@@ -258,6 +258,14 @@ export const RECIPES = {
     yield* s.ring(262, .05, .14, 3.1, [1, 2.01, 2.99, 4.03]);
     s.hush(240, 55, .5, .5, .14, 2.8, .9, 'lowpass');
   }, 12000),
+  // The flame's film: the blade snaps in the King's fist. One clear, dry crack and nothing after it: the silence is
+  // part of the sound (synthesised, like the others).
+  bladeSnap: effect(.7, function* (_, s) {
+    s.crack(0, .95);
+    s.hush(3800, 2600, 2.2, 0, .5, .07, .002);
+    yield;
+    s.thud(.004, 150, .45, .12);
+  }),
   dark: low(.9, function* (_, s) {
     s.thud(0, 64, .30, .87);
     yield;
@@ -442,9 +450,10 @@ const noSound = [];
 const sound = (choose, priority = 1, bus = 'world') => ({ choose, priority, bus });
 const fixed = (name, priority, bus) => sound(() => name, priority, bus);
 export const SOUNDS = {
-  back: fixed('back'), broken: fixed('broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
+  back: fixed('back'), broken: sound(e => e.film ? 'bladeSnap' : 'broken', 3), burn: fixed('burn'), bushCut: fixed('bushCut'), card: fixed('card', 3, 'menu'),
   checkpoint: null, // The action that earned it already speaks.
   lifeOut: null, // The guardian's catch that follows has its own sounds.
+  unveil: null, // The hammer's film hands the screen back: the row of fires speaks with its own break.
   spare: null, // The King lets go while the row of fires shows a loss: the loss has its own sound.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.
@@ -463,7 +472,8 @@ export const SOUNDS = {
   retry: null, // A retry clears old sounds.
   rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
   // The vigil's duels: the King catches the hammer; the guardian is finished on its knee and falls as stone.
-  catch: sound(() => ['slam', 'shadowRoar'], 3), finish: sound(() => ['hammerBoom', 'thunder0'], 3), felled: sound(() => ['slam', 'stone'], 3),
+  // The hammer's film: the swing, the claw closing round its head, the stone bursting in his hand.
+  catch: sound(() => ['hammerSwing'], 3), grip: sound(() => ['slam'], 3), burst: sound(() => ['hammerBoom', 'crumble', 'shadowRoar'], 3), pierce: sound(() => ['spearHit', 'shadowHurt0'], 3), cast: sound(() => ['dawnBurst'], 3), river: sound(() => ['burn'], 3), dawnHit: sound(() => ['shadowHurt0'], 3), ribs: sound(() => ['shadowRoar'], 3), eaten: sound(() => ['shadowFire'], 3), snap: sound(() => ['crumble', 'shadowFire'], 3), finish: sound(() => ['hammerBoom', 'thunder0'], 3), felled: sound(() => ['slam', 'stone'], 3),
   still: null,
   doom: null, // The last blow's glint speaks.
   kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),

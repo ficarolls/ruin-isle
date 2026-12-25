@@ -19,12 +19,15 @@ const LANTERN_FIRST = BRIDGE.foot + 3.5;               // he waits for the Keepe
 // said at these ticks. `hands`: his hands come to the boy's chest; `rise`: he stands up.
 export const SACRIFICE = {
   // Timed to the lines as they are said (each on screen for its voice and .4 s, or its reading time if longer).
-  come: 150, shard: 760, cloak: 950, given: 1040, rise: 1380, hands: 1520, push: 1704,
-  over: 1740, near: 1782, stand: 1790, turn: 1842, claws: 1882, dark: 1926, long: 2022,
+  // The ending (storyboard cards 9-20): the King over him ("over"); his mask cracks (crack); Tavi runs in between them
+  // (run .. between), arms wide before that huge shape, and is led back (back); the farewell; the push; the fall; the
+  // temple's lights die from below (lights); four sparks leave the dome (sparks); the dark temple, his ribs alone (alone).
+  come: 150, crack: 432, run: 560, between: 650, back: 700, shard: 980, cloak: 1170, given: 1260, rise: 1600, hands: 1740, push: 1924,
+  over: 1960, near: 2002, stand: 2010, turn: 2062, claws: 2102, lights: 2146, sparks: 2400, alone: 2730, dark: 2760, long: 2822,
   // The King comes down the stair from `from`, stops at `at` (z, ten steps from them) by `stop`; at `run` he runs at
   // them, to `near` (z) by `reach`, and stands over the edge.
-  king: { from: -22, at: 6.2, stop: 220, run: 1500, near: 11.2, reach: 1700 },
-  lines: [[200, 'over'], [510, 'look'], [740, 'blade'], [1008, 'keeper'], [1200, 'cant'], [1362, 'can'], [1554, 'live'], [1716, 'master']]
+  king: { from: -22, at: 6.2, stop: 220, run: 1720, near: 11.2, reach: 1920 },
+  lines: [[200, 'over'], [730, 'look'], [960, 'blade'], [1228, 'keeper'], [1420, 'cant'], [1582, 'can'], [1774, 'live'], [1936, 'master']]
 };
 
 /** Turns him toward (x, z). */
@@ -182,9 +185,19 @@ export const sacrifice = {
       king.z = z;
       king.fx = 0; king.fz = 1;
     }
-    if (t < S.push) {
-      // He runs to his master, then stands before him.
-      if (!toward(p, s.boy.x, s.boy.z, RUN * 1.15)) setPose(p, 'run', run.tick);
+    const between = { x: .1, z: s.keeper.z - 5.2 };            // the middle between the King's claws and his master
+    if (t < S.run) {
+      // Frozen on the square, he watches the King stand over his master.
+      look(p, 0, king?.z ?? 0); setPose(p, 'stand', run.tick);
+      p.y = 0;
+    } else if (t < S.back) {
+      // His bravest moment: he runs in between them and stands, arms wide, his little lantern before that huge shape.
+      if (t < S.between && !toward(p, between.x, between.z, RUN * 1.5)) setPose(p, 'run', run.tick);
+      else { p.vx = p.vz = 0; look(p, 0, king?.z ?? 0); setPose(p, 'cheer', run.tick); }
+      p.y = 0;
+    } else if (t < S.push) {
+      // Led back to the edge by his master's hand, he stands before him.
+      if (!toward(p, s.boy.x, s.boy.z, RUN * .7)) setPose(p, 'run', run.tick);
       else { look(p, s.keeper.x, s.keeper.z); setPose(p, 'stand', run.tick); }
       p.y = 0;
     } else {
@@ -192,8 +205,10 @@ export const sacrifice = {
       setPose(p, 'fall', run.tick);
       p.vx = p.vz = 0;
       const k = t - S.push;
-      p.z = s.boy.z + Math.min(3.2, k * .06);
-      p.y = Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .0014;
+      // Slow, as in a dream: the shot falls with him and the edge stays above, against the moon (card 17).
+      p.z = s.boy.z + Math.min(4.2, k * .05);
+      // About 4 m in the shot itself; out of it he drops fast into the cloud.
+      p.y = Math.min(.35, k * .03) - Math.max(0, k - 12) ** 2 * .00009 - Math.max(0, t - S.lights) ** 2 * .003;
       p.fx = 0; p.fz = -1;
     }
     // The Keeper takes off his cloak: from here it is on its way to the boy, then his.

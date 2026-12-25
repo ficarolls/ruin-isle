@@ -196,7 +196,8 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       const elapsed = timeOf(run);
       seconds += elapsed;
       // The King's duel runs from his entrance (run.story.wakeAt), not from the felling of the guardian.
-      if (run.story?.wakeAt != null) duel += elapsed;
+      // (The takings' films are the story's time, not the duel's.)
+      if (run.story?.wakeAt != null && !(run.stepName === 'king' && run.enemies.some(e => e.type === 'shadow' && e.state === 'catch' && run.story.taking))) duel += elapsed;
       if (threatOf(run)) threat += elapsed;
       events = step(run, input);
     }
@@ -288,11 +289,12 @@ export function limitsOf(scenario, bot, seed, result) {
   } else if (LEVELS[scenario].prologue || bot === 'walker' || bot === 'careful' || bot === 'explorer') {
     if (!result.won) add(`${bot} did not finish`);
     if (LEVELS[scenario].prologue && result.seconds > 420) add(`Prologue took more than seven minutes`);
-    // keeper-weapons: the upper bound 280 -> 300 s: three weapons to try and one soldier more in the first wave; one
-    // seed of 20 took 288.6 s (the colossus 92 s), the others 232..274 s. At the join with the story lane's split
-    // bound (f0b42dd1: play without the step `fall` 106..246 s, the ending 40..52 s by itself) this becomes play
-    // 106..266 s (300 s less the old 33.7 s ending).
-    if (LEVELS[scenario].prologue && bot === 'careful' && (result.seconds < 140 || result.seconds > 300)) add(`Prologue took ${result.seconds.toFixed(1)} seconds`);
+    // The careful pace counts play: the ending (step `fall`) is cinema with its own bound, so neither hides in the other.
+    // 106..266 s: the old 140..300 s (keeper-weapons: three weapons to try, one soldier more in the first wave) less
+    // the old ending's 33.7 s.
+    const cinema = result.beats?.fall ?? 0, play = result.seconds - cinema;
+    if (LEVELS[scenario].prologue && bot === 'careful' && (play < 106 || play > 266)) add(`Prologue took ${play.toFixed(1)} s of play (${result.seconds.toFixed(1)} s in all)`);
+    if (LEVELS[scenario].prologue && bot === 'careful' && result.won && (cinema < 40 || cinema > 52)) add(`The ending took ${cinema.toFixed(1)} s (${result.seconds.toFixed(1)} s in all)`);
     const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
     if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
   }

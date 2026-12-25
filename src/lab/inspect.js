@@ -53,7 +53,7 @@ const kingStates = {
   recover: ['move', 'tell', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
   tired: ['move', 'tell', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
   roar: ['move', 'tell', 'still', 'flinch'],
-  catch: ['move', 'tell', 'roar', 'kneel', 'flinch'],
+  catch: ['move', 'tell', 'roar', 'kneel', 'flinch', 'still'],     // (still: after the last fire's film, taking 4)
   flinch: ['move', 'tell', 'roar', 'kneel', 'catch', 'still'],
   still: ['move', 'tell', 'roar', 'kneel'],
   // The sacrifice: the King looms over the two of them, whatever he did when the duel ended.

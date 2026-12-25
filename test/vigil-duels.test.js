@@ -14,6 +14,7 @@ import { FIGHTS } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createInspector } from '../src/lab/inspect.js';
 import { aim, specOf } from '../src/shadow.js';
+import { HAMMER, TAKINGS } from '../src/levels/vigil/takings.js';
 import { TUNING } from '../src/tuning.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { makeHero } from '../src/view/hero.js';
@@ -73,30 +74,33 @@ test('the four powers go in order and their pillars fade', () => {
     assert.deepEqual(lost(update(run, [drain(run)])), [POWERS[i]]);
     assert.equal(run.story.powers[POWERS[i]], false);
     assert.equal(run.story.pillars[i], 1);
-    const wait = i === 0 ? run.tuning.king.catch : 0;
+    const wait = TAKINGS[POWERS[i]]?.out ?? 0;
     for (let t = 0; t < wait + run.tuning.king.fade; t++) {
       advance(run, 1);
       update(run);
       if (t < wait - 1) assert.equal(run.story.pillars[i], 1);
     }
     assert.ok(run.story.pillars[i] < 1e-8);
-    advance(run, run.tuning.king.gap - run.tuning.king.fade - wait);
+    advance(run, Math.max(0, run.tuning.king.gap - run.tuning.king.fade - wait));
   }
   assert.ok(Object.values(run.story.powers).every(p => !p));
+  // The fourth fire's film (taking 4) and the stillness after it run out first.
+  for (let i = 0; i < 600 && ['catch', 'still'].includes(foe(run).state); i++) { advance(run, 1); update(run); }
   assert.equal(foe(run).next, null, 'the fourth loss does not set the last blow');
   update(run, [drain(run)]);
   assert.equal(foe(run).next, 'last');
 });
 
-test('the fourth loss holds both fighters for sixty story ticks even without freeze', () => {
+test('the fourth loss: its film, then both fighters held for sixty story ticks even without freeze', () => {
   const run = quietKing();
   Object.assign(run.story.powers, { hammer: false, spear: false, dawn: false });
   const enemy = foe(run), spec = specOf(run);
-  step(run, { jump: true });
-  for (let i = 0; i < 8; i++) step(run);
-  const start = position(run.hero), { y, vy } = run.hero, tick = run.tick;
-  assert.ok(y > 0 && vy > 0);
   assert.deepEqual(lost(update(run, [drain(run)])), ['fire']);
+  // The flame's film (taking 4) first: the sword breaks in it, and the stillness follows its last tick.
+  assert.equal(enemy.state, 'catch');
+  for (let i = 0; i < 400 && enemy.state === 'catch'; i++) step(run);
+  assert.equal(run.story.sword, 'broken');
+  const start = position(run.hero), { y, vy } = run.hero, tick = run.tick;
   assert.equal(enemy.state, 'still');
   for (let i = 0; i < spec.still - 1; i++) {
     run.freeze = 0; // Reduced motion drains hit-stop before stepping.
@@ -274,7 +278,7 @@ test('catching the hammer cuts an ongoing smash and forgets its next press', () 
   assert.ok(step(run).some(e => e.type === 'dropped' && e.move === 'smash'));
   assert.equal(run.hero.state, 'move');
   assert.equal(run.buffer.strike, false);
-  for (let i = 0; i < 69; i++) step(run);
+  for (let i = 0; i < run.tuning.king.catch - 1; i++) step(run);
   assert.notEqual(enemy.state, 'catch');
 });
 
@@ -454,6 +458,37 @@ test('idle passes both duels and a won King has the same next step', () => {
 });
 
 
+test('the inspector keeps a spent King cast during a power drop in hit-stop', () => {
+  let dropped = false;
+  // A power dropped in hit-stop is rare in real duels (the films hold both fighters): two duels for the inspector,
+  // then the drop itself on a held tick.
+  for (const [bot, seed] of [['clumsy', 7], ['dasher', 3]]) {
+    const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed), inspector = createInspector(run);
+    for (let i = 0; i < 120 * 60 && !run.story.end; i++) {
+      const frozen = run.freeze > 0, tick = run.tick;
+      const events = step(run, BOTS[bot](run, memory));
+      if (frozen && events.some(e => e.type === 'dropped')) {
+        assert.equal(run.tick, tick);
+        dropped = true;
+      }
+      inspector.look(events);
+    }
+    assert.deepEqual(inspector.faults, []);
+  }
+  if (!dropped) {
+    const run = quietKing();
+    Object.assign(run.story.powers, { hammer: false, spear: false });
+    Object.assign(run.hero, { state: 'strike', stateTick: 4, strikePhase: 'windup', move: record(run, 'dawn') });
+    run.freeze = 6;
+    run.story.powers.dawn = false;
+    const tick = run.tick, events = step(run);
+    assert.ok(events.some(e => e.type === 'dropped'), 'a power taken during hit-stop drops its blow');
+    assert.equal(run.tick, tick, 'on a held tick');
+    dropped = true;
+  }
+  assert.ok(dropped, 'a power was dropped during hit-stop');
+});
+
 test('the inspector handles a spent King cast when a power drops during hit-stop', () => {
   const run = quietKing(), enemy = foe(run), hero = run.hero;
   // The hammer is already gone. The spear's contact and the King's finishing hit on the life bar coincide.
@@ -470,7 +505,7 @@ test('the inspector handles a spent King cast when a power drops during hit-stop
   assert.ok(events.some(e => e.type === 'hit' && e.move === 'whirl'));
   assert.ok(events.some(e => e.type === 'hurt'));
   assert.deepEqual(lost(events), ['spear']);
-  assert.ok(events.some(e => e.type === 'spare'));
+  assert.ok(events.some(e => e.type === 'catch'), 'the spear is taken in its film');
   // A common hit on a giant does not stop the world (design decision 22); a great moment does.
   assert.equal(run.freeze, 0);
   assert.ok(events.some(e => e.type === 'hit' && e.bite > 0));
@@ -478,7 +513,8 @@ test('the inspector handles a spent King cast when a power drops during hit-stop
   assert.ok(run.freeze > 0);
   const tick = run.tick, frozen = step(run);
   inspector.look(frozen);
-  assert.ok(frozen.some(e => e.type === 'dropped' && e.move === 'whirl'));
+  // (In the spear's film the Keeper is held from the loss on: his blow is over then, dropped or held.)
+  assert.ok(frozen.some(e => e.type === 'dropped' && e.move === 'whirl') || run.hero.state !== 'strike');
   assert.equal(run.tick, tick);
   while (run.freeze > 0) inspector.look(step(run));
   inspector.look(step(run));
@@ -513,7 +549,7 @@ test('the King lights one rib fire per power taken', async () => {
   king.update(enemy, 1 / 60, 30, run);
   assert.equal(caught.visible, true);
   assert.ok(caught.position.toArray().every(Number.isFinite));
-  king.update(enemy, 1 / 60, 65, run);
+  king.update(enemy, 1 / 60, HAMMER.burst + 2, run);
   assert.equal(caught.visible, false);
   Object.assign(enemy, { state: 'tell', move: 'last', stateTicks: 60 });
   king.update(enemy, 1 / 60, 30, run);
@@ -1334,19 +1370,22 @@ test('stomp cracks rise before both impacts, fade afterwards and disappear after
   assert.ok(cracks.every(c => c.w === 0));
 });
 
-test('the fight keeps its orientation through a pillar loss without a cut', () => {
+test('the fight keeps its orientation through a pillar loss: after the Dawn\'s film it is the same fight', () => {
   const guardian = make('colossus');
   assert.equal(vigilCamera.frame(guardian).foe, foe(guardian));
   const run = quietKing(), king = foe(run);
   Object.assign(run.story, { side: 'square', arena: 'square' });   // the Keeper is in the King's arena
   const rig = { camera: { aspect: 390 / 844 }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3() } };
   const hero = new THREE.Vector3(run.hero.x, run.hero.y, run.hero.z);
-  run.story.powers.hammer = false;
+  Object.assign(run.story.powers, { hammer: false, spear: false });
   const { aim } = vigilCamera.frame(run);
-  assert.deepEqual(lost(update(run, [drain(run)])), ['spear']);
-  run.marks = [{ enemyId: king.id, due: run.tick + 60 }];
-  advance(run, 30);
-  run.marks[0].due = run.tick + 30;
+  assert.deepEqual(lost(update(run, [drain(run)])), ['dawn']);
+  // The Dawn's loss is a film now (takings.js); once it is over the play's eye takes the same fight, turned a little
+  // to the dying pillar.
+  assert.equal(king.state, 'catch');
+  advance(run, run.tuning.king.catch + 2);
+  Object.assign(king, { state: 'move', stateTick: 0 });          // its end, as the rules close the film
+  run.marks = [{ enemyId: king.id, due: run.tick + 30 }];
   vigilShot(run, rig, hero, 1 / 60, false);
   assert.equal(rig.shot.on, 0);
   assert.equal(vigilCamera.frame(run).aim, aim);
@@ -1453,8 +1492,8 @@ test('all four dying pillars enter the landscape and portrait frame in four real
       vigilShot(run, rig, at, 1 / 60, false);
       rig.update(run, at.x, at.y, at.z, 1 / 60, false);
       const index = run.story.pillars.findLastIndex(p => p < 1);
-      const age = run.tick - (run.story.lossAt ?? -1000) - (index === 0 ? run.tuning.king.catch : 0);
-      if (index < 0 || seen.has(index) || age < 20 || age >= 60) continue;
+      const age = run.tick - (run.story.lossAt ?? -1000) - (TAKINGS[POWERS[index]]?.out ?? 0);
+      if (index < 0 || seen.has(index) || age < 20 || age >= (TAKINGS[POWERS[index]] ? 160 : 60)) continue;
       const p = PILLARS[index];
       point.set(p.x, p.y + 2.6 + 460 * shown[index] ** 1.5, p.z);
       if (point.clone().applyMatrix4(rig.camera.matrixWorldInverse).z >= 0) continue;
@@ -1662,8 +1701,8 @@ test('the King closes on the real hammer head both in reach and when it flies in
     assert.equal(caught.visible, distance > 2.05);
     assert.ok(p.distanceTo(middle) <= .3, distance + ': ' + p.distanceTo(middle));
     if (distance === 4) {
-      run.story.lossAt = 0; run.tick = 30;
-      king.update(enemy, 1 / 60, 38, run);
+      run.story.lossAt = 0; run.tick = HAMMER.burst + 20;
+      king.update(enemy, 1 / 60, HAMMER.burst + 20, run);
       const ribbon = king.world.getObjectByName('Taken power');
       assert.equal(ribbon.visible, true);
       const positions = ribbon.geometry.attributes.position, indices = ribbon.geometry.index;
@@ -2284,6 +2323,54 @@ test('the eye goes out over the bridge parapet but never into its lanterns', () 
   assert.ok(reach < length - .5, `the eye reaches ${reach.toFixed(2)} of ${length.toFixed(2)} m, into the lantern`);
   const over = new THREE.Vector3(6.5, 3.2, 46).sub(pivot), far = over.length();
   assert.equal(vigilCamera.clip(pivot, over.normalize(), far), far);
+});
+
+test('the hammer is taken as a small film on one clock: grip, burst, its name, its pillar, then a breath before the next blow', () => {
+  const run = make('king');
+  for (let i = 0; i < 3000 && (!run.story.arena || foe(run).state === 'wake'); i++) step(run);
+  run.story.life = 0;
+  const seen = {};
+  for (let t = 0; t <= run.tuning.king.catch + 4 && (t < 2 || run.story.lossAt == null || run.tick - run.story.lossAt <= run.tuning.king.catch + 2); t++) {
+    const events = step(run);
+    for (const e of events) if (['catch', 'grip', 'burst', 'lost', 'unveil'].includes(e.type) || e.type === 'say') seen[e.type === 'say' ? e.line : e.type] ??= run.tick - (run.story.lossAt ?? run.tick);
+    if (run.story.lossAt != null && run.tick - run.story.lossAt === HAMMER.out - 1) assert.equal(run.story.pillars[0], 1, 'the pillar lives until the eye turns to it');
+    if (run.story.lossAt != null && run.tick - run.story.lossAt === HAMMER.squeeze + 1 && run.story.staged) {
+      const king = foe(run);
+      assert.ok(Math.abs(Math.hypot(run.hero.x - king.x, run.hero.z - king.z) - HAMMER.gap) < .05, 'at the cut both stand in the far staging');
+    }
+  }
+  assert.equal(seen.lost, 0);
+  assert.equal(seen.grip, HAMMER.caught);
+  assert.equal(seen.burst, HAMMER.burst);
+  assert.equal(seen.hammer, HAMMER.line);
+  assert.ok(HAMMER.line - HAMMER.burst <= 18, 'he names it within .3 s of the burst');
+  assert.equal(seen.unveil, HAMMER.out);
+  assert.ok(run.story.staged);
+  assert.ok(run.story.pillars[0] < 1);
+  const king = foe(run);
+  assert.notEqual(king.state, 'catch');
+  assert.ok(king.think > run.tuning.king.spare - 10 && !king.next, 'both stand off a breath after the film');
+  assert.ok(HAMMER.reach < HAMMER.caught && HAMMER.caught < HAMMER.squeeze && HAMMER.squeeze < HAMMER.burst && HAMMER.burst < HAMMER.out && HAMMER.back < run.tuning.king.catch);
+});
+
+test('a film can stage the Keeper some metres from the King from every spot of the court and the square', async () => {
+  const { stage } = await import('../src/levels/vigil/takings.js');
+  const clear = (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2);
+  let spots = 0;
+  for (const [x0, z0, x1, z1, floor] of [[-COURT.half + 1.5, COURT.north + 1.5, COURT.half - 1.5, COURT.south - .8, COURT.y], [-SQUARE.r + 2, -SQUARE.r + 2, SQUARE.r - 2, SQUARE.r - 2, 0]]) {
+    for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) {
+      if (ground.walk(x, z) > -1 || Math.abs(ground.height(x, z) - floor) > .1 || !clear(x, z)) continue;
+      for (const a of [0, 1.6, 3.1, 4.7]) {
+        const king = { x, z }, hero = { x: x + Math.sin(a) * 2, z: z + Math.cos(a) * 2 };
+        const spot = stage(king, hero, HAMMER.gap, { walk: ground.walk, height: ground.height, clear });
+        assert.ok(spot, `no place for the Keeper with the King at ${x}, ${z}`);
+        assert.ok(Math.abs(Math.hypot(spot.x - x, spot.z - z) - HAMMER.gap) < 1e-9);
+        assert.ok(ground.walk(spot.x, spot.z) <= -.8 && clear(spot.x, spot.z));
+        spots++;
+      }
+    }
+  }
+  assert.ok(spots > 100, `${spots}`);
 });
 
 test('the guardian\'s travel table is what his clips give', async () => {

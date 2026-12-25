@@ -6,6 +6,7 @@ import { POWERS } from '../../../arsenal.js';
 import { END, RISING } from '../../../colossus.js';
 import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
 import { LANTERN } from './bridge.js';
+import { HAMMER, TAKINGS, shotAt } from '../../../levels/vigil/takings.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
@@ -18,6 +19,7 @@ const RAD = Math.PI / 180;
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
 const frame = { wide: 0, foe: null, aim: null };
 const caughtPose = {}, guardianCaughtPose = {}, finishShotPose = {};
+const swell = (a, b, c, d, t) => smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
 const behind = new THREE.Vector3();
 // A conservative sphere around the kneeling and bowing stone rig, including the mantle.
 const finishBounds = new THREE.Sphere(new THREE.Vector3(GUARDIAN.x, GUARDIAN.y + 4.5, GUARDIAN.z), 8.2);
@@ -171,11 +173,11 @@ export const camera = {
       this.portrait.lens = 102;
       this.portrait.length = 12;
       const dying = run.story.powers ? POWERS.findLastIndex(name => !run.story.powers[name]) : -1;
-      const age = run.tick - (run.story.lossAt ?? -1000) - (dying === 0 ? run.tuning.king.catch : 0);
+      const age = run.tick - (run.story.lossAt ?? -1000) - (TAKINGS[POWERS[dying]] ? TAKINGS[POWERS[dying]].out : 0);
       // Reduced motion: no turn toward the pillar that goes out, no zoom; the caption and the pillar itself tell it. Nor
       // for a Keeper who stays off the King's arena: his fires go from afar while he can walk, and a turn of the picture
       // alone would set it against the controls.
-      const showing = !calm && !!run.story.arena && dying >= 0 && age >= 0 && age < 120;
+            const showing = !calm && !!run.story.arena && dying >= 0 && age >= 0 && age < 120;
       if (showing) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
       this.lens += frame.lossView * 16;
       this.portrait.lens += frame.lossView * 28;
@@ -361,18 +363,105 @@ export function heroPose(run, hero, mix = 0, rig) {
   const king = run.enemies.find(e => e.type === 'shadow' && e.state === 'catch');
   if (!king || run.stepName !== 'king') return null;
   const dx = king.x - hero.x, dz = king.z - hero.z, d = Math.hypot(dx, dz) || 1;
-  const t = king.stateTick + mix;
-  const recoil = .52 * smoothstep(18, 34, t) * (1 - smoothstep(52, 70, t));
-  const near = closeCatch(run, king);
+  const t = king.stateTick + mix, H = HAMMER, long = run.tuning.king.catch;
+  if (run.story.taking === 'spear') return spearPose(run, hero, king, t, long, dx / d, dz / d);
+  if (run.story.taking === 'dawn') return dawnPose(run, hero, king, t, long, dx / d, dz / d);
+  if (run.story.taking === 'fire') return flamePose(run, hero, king, t, run.tuning.king.catch, dx / d, dz / d);
+  // Near until the cut (then the rules have put him in the far staging); from afar from the start.
+  const near = closeCatch(run, king) && t < H.squeeze;
+  // The hammer's film (takings.js), the Keeper's half: near, he swings it down from above and hangs on it in the claw;
+  // from afar (and after the cut) he has hurled it and stands braced, his hand still raised; at the burst he flinches,
+  // then sets himself (shock, then resolve), and steps back to his stance.
+  const recoil = .5 * swell(H.burst, H.burst + 10, H.back, long, t);
   caughtPose.x = hero.x - dx / d * recoil;
   caughtPose.z = hero.z - dz / d * recoil;
+  caughtPose.y = near ? hero.y + .55 * smoothstep(0, 16, t) : undefined;
   caughtPose.yaw = Math.atan2(dx, dz);
   caughtPose.clip = 'Smash';
-  caughtPose.moment = .10 + .13 * smoothstep(43, 65, t);
-  caughtPose.weapon = t < (near ? 46 : 12) ? 'hammer' : null;
-  caughtPose.weaponScale = near ? 1 - smoothstep(38, 46, t) : 1;
-  caughtPose.weaponCooling = near ? smoothstep(12, 35, t) : 0;
+  caughtPose.moment = near ? .08 + .14 * smoothstep(2, H.caught, t)
+    : t < H.burst ? .10 + .14 * smoothstep(0, 12, t) : .24 + .06 * smoothstep(H.burst, H.burst + 8, t) + .5 * smoothstep(H.back, long, t);
+  // His half second (keeper .. again): up from the recoil, the empty hand still closed round a handle that is gone,
+  // held before his chest: the Dawn's gathering pose, early, its light not lit.
+  if (t >= H.keeper && t < H.again) { caughtPose.clip = 'Dawn'; caughtPose.moment = .07 + .03 * smoothstep(H.keeper, H.again, t); caughtPose.weapon = null; }
+  caughtPose.weapon = near || t < H.release ? 'hammer' : null;
+  caughtPose.weaponScale = 1;
+  caughtPose.weaponCooling = near ? smoothstep(H.caught, H.squeeze, t) * .5 : 0;
   return caughtPose;
+}
+
+/**
+ * The spear's film, the Keeper's half: he hurls the spear (the lunge's thrust, early), stands braced after it; his half
+ * second at the snap (empty hands before his chest); he steps back to his stance.
+ */
+function spearPose(run, hero, king, t, long, fx, fz) {
+  const S = TAKINGS.spear, recoil = .5 * swell(S.snap, S.snap + 10, S.back, long, t);
+  caughtPose.x = hero.x - fx * recoil;
+  caughtPose.z = hero.z - fz * recoil;
+  caughtPose.y = undefined;
+  caughtPose.yaw = Math.atan2(fx, fz);
+  caughtPose.clip = 'Lunge';
+  caughtPose.moment = t < S.stick ? .18 + .3 * smoothstep(0, S.release, t) : .48 + .5 * smoothstep(S.back, long, t);
+  if (t >= S.keeper && t < S.again) { caughtPose.clip = 'Dawn'; caughtPose.moment = .07 + .03 * smoothstep(S.keeper, S.again, t); }
+  caughtPose.weapon = t < S.release ? 'spear' : null;
+  caughtPose.weaponScale = 1;
+  caughtPose.weaponCooling = 0;
+  return caughtPose;
+}
+
+/**
+ * The Dawn's film, the Keeper's half: he casts it, his hand high and open toward the King (the Dawn's own pose) and
+ * holds it there while it seems to work; as the King's ribs drink it his hand empties and falls; on his half second he
+ * goes down on one knee (the farewell's kneel), and stays down until he gets up to his stance at the end.
+ */
+function dawnPose(run, hero, king, t, long, fx, fz) {
+  const D = TAKINGS.dawn;
+  caughtPose.x = hero.x; caughtPose.z = hero.z; caughtPose.y = undefined;
+  caughtPose.yaw = Math.atan2(fx, fz);
+  if (t < D.keeper) {
+    caughtPose.clip = 'Dawn';
+    // His arm held out through the pour, against the pull; it empties and falls only at the shut.
+    const held = .3;      // the Dawn clip's arm reaching out at him
+    caughtPose.moment = .08 + (held - .08) * smoothstep(0, D.fly, t) + .2 * smoothstep(D.shut - 6, D.shut + 10, t);
+  } else {
+    caughtPose.clip = 'GetUp';
+    caughtPose.moment = .46 + .02 * smoothstep(D.keeper, D.again, t) + .5 * smoothstep(D.back, long, t);
+  }
+  caughtPose.weapon = null;
+  caughtPose.weaponScale = 1;
+  caughtPose.weaponCooling = 0;
+  return caughtPose;
+}
+
+/**
+ * The flame's film, the Keeper's half: one burning stroke with everything in it, held where the King's claw catches
+ * the blade; at the snap he is thrown back with the broken blade; on his half second he holds it before him and looks
+ * at the stump, where one ember still breathes.
+ */
+function flamePose(run, hero, king, t, long, fx, fz) {
+  const F = TAKINGS.fire, thrown = .8 * smoothstep(F.snap, F.snap + 10, t);
+  caughtPose.x = hero.x - fx * thrown; caughtPose.z = hero.z - fz * thrown; caughtPose.y = undefined;
+  caughtPose.yaw = Math.atan2(fx, fz);
+  // The stroke comes down from above (the hammer's overhead swing, sword in hand), the blade held out high at the King's
+  // chest, where his claw takes it; after the snap he is thrown back; then he holds the stump up before his face.
+  if (t < F.keeper) {
+    caughtPose.clip = 'Smash';
+    caughtPose.moment = t < F.snap ? .06 + .1 * smoothstep(0, F.catch, t) : .16 + .3 * smoothstep(F.snap, F.snap + 16, t);
+  } else {
+    caughtPose.clip = 'Dawn';
+    caughtPose.moment = .07 + .02 * smoothstep(F.keeper, F.again, t);
+  }
+  caughtPose.weapon = 'sword';
+  caughtPose.weaponScale = 1;
+  caughtPose.weaponCooling = 0;
+  return caughtPose;
+}
+
+/** A film's shot where the stone and the court's bowls and posts let it stand (true); else the shot before it stays. */
+function framed(shot, eye, aim, lens) {
+  let free = !blockedByStone(eye, aim.x, aim.y, aim.z) && eye.y > land.height(eye.x, eye.z) + .5 && land.walk(eye.x, eye.z) < .5;
+  for (let s = 0; free && s <= 1; s += .1) free = !inCourtFurniture(eye.x + (aim.x - eye.x) * s, eye.y + (aim.y - eye.y) * s, eye.z + (aim.z - eye.z) * s, s ? 0 : .3);
+  if (free) { shot.at.copy(eye); shot.to.copy(aim); shot.lens = lens; }
+  return free;
 }
 
 const cuts = new WeakMap();
@@ -434,6 +523,7 @@ function railBox(x, y, z, w, h, d) {
 }
 
 const catchEye = new THREE.Vector3(), catchPoint = new THREE.Vector3(), catchRay = new THREE.Ray();
+const closeEye = new THREE.Vector3(), closeAim = new THREE.Vector3();
 function blockedByStone(eye, x, y, z) {
   catchPoint.set(x, y, z).sub(eye);
   const distance = catchPoint.length();
@@ -662,6 +752,82 @@ export function vigilShot(run, rig, hero, real, calm) {
       shot.lens = portrait ? 78 : 57;
       want = smoothstep(0, catching ? 12 : 16, t) * (1 - smoothstep(catching ? 57 : foe.stateTicks - 12, foe.stateTicks, t));
       key = catching ? 'catch' : 'last';
+      if (catching) {
+        // The hammer's film (takings.js): a wide two-shot that slowly pushes in; a cut on the squeeze to the King close,
+        // the claw, the hammer head and his eyes in one frame; the Keeper's face for half a second at the burst; the
+        // King again as the fire runs into him; then back over the Keeper's shoulder, the King clear beside him, and
+        // into the play's eye. Reduced motion: no push.
+        const B = TAKINGS[run.story.taking ?? 'hammer'], cut = shotAt(B, t);
+        // A clean cut into the film on the start of the reach, never a swoop from the play's eye.
+        want = cut === 0 ? (t >= (B.reach ?? 0) ? 1 : 0) : cut < 4 ? 1 : 1 - smoothstep(B.back, foe.stateTicks, t);
+        // From the side away from his catching hand: the claw stands beside his face, never before it.
+        const side = -1;
+        if (cut === 0) {
+          const push = calm ? 0 : .06 * smoothstep(0, B.cuts[1], t);
+          shot.at.lerp(shot.to, push);
+        } else if (run.story.taking === 'fire' && cut === 1 && t < B.drink) {
+          // The flame's one staging: the two face to face, the blade between them. A medium shot square to their line,
+          // the burning blade, the claw and both faces in its middle third; at the snap the same eye half a metre nearer.
+          const mx = (hero.x + foe.x) / 2, mz = (hero.z + foe.z) / 2, near = t >= B.snap - 6 ? .5 : 0;
+          // (Turned to the Keeper's side of their line, behind him: the King's face looks down at the blade, the Keeper
+          // holds it up into the claw.)
+          closeAim.set(mx, y + 2.7, mz);
+          const A = [-4.5, 4];      // (from behind the Keeper's shoulder: the King's face and ribs toward us)
+          for (const s of [1, -1]) {
+            closeEye.set(mx + fx * (A[0] - near * .5) - fz * s * (A[1] - near), y + 2.3, mz + fz * (A[0] - near * .5) + fx * s * (A[1] - near));
+            if (framed(shot, closeEye, closeAim, portrait ? 70 : 42)) break;
+          }
+        } else if (run.story.taking === 'dawn' && cut === 1 && t >= B.wide) {
+          // The Dawn's one picture: wide, side-on and low from the open side, both nearly silhouettes in the rose light
+          // from his ribs, the arc between them, the square and the sky round them; it falls dark at shut.
+          const mx = (hero.x + foe.x) / 2, mz = (hero.z + foe.z) / 2, apart = Math.hypot(foe.x - hero.x, foe.z - hero.z);
+          closeAim.set(mx, y + 2.6, mz);
+          for (const s of [1, -1]) {
+            closeEye.set(mx - fz * s * (apart * 1.5 + 5), y + .9, mz + fx * s * (apart * 1.5 + 5));
+            if (framed(shot, closeEye, closeAim, portrait ? 78 : 46)) break;
+          }
+        } else if ((run.story.taking === 'dawn' || run.story.taking === 'fire') && (cut === 1 || cut === 3)) {
+          // Close on him with dark sky behind, not the lit door: from his side, the court's parapet and the sky beyond.
+          closeAim.set(foe.x, y + 3.5, foe.z);
+          let ok = false;
+          for (const s of [1, -1]) {
+            closeEye.set(foe.x + s * 4.6, y + 2.6, foe.z + 1.2);
+            if ((ok = framed(shot, closeEye, closeAim, portrait ? 62 : 48))) break;
+          }
+          if (!ok) { closeEye.set(foe.x + fx * 4.6 - fz * side * 2.8, y + 2.7, foe.z + fz * 4.6 + fx * side * 2.8); framed(shot, closeEye, closeAim, portrait ? 60 : 46); }
+        } else if (cut === 1 || cut === 3) {
+          closeEye.set(foe.x + fx * 4.6 - fz * side * 2.8, y + 2.7, foe.z + fz * 4.6 + fx * side * 2.8);
+          // (The spear stands in his chest: the eye takes the chest and the face.)
+          if (run.story.taking === 'spear' || run.story.taking === 'dawn') closeAim.set(foe.x, y + 3.5, foe.z);      // the chest: the spear, the open ribs
+          else closeAim.set(foe.x * .7 + hx * .3, y + 4.2, foe.z * .7 + hz * .3);
+          framed(shot, closeEye, closeAim, portrait ? 60 : run.story.taking === 'spear' || run.story.taking === 'dawn' ? 46 : 40);
+        } else if (cut === 2 && run.story.taking === 'fire') {
+          // The stump, from his front at chest height (never from inside him): the broken blade upright before his face,
+          // the ember breathing in its edge, his eyes on it: the sister of the ending's spark between two profiles.
+          // From his side in profile at chest height (the King stands too near for an eye before him): the stump upright
+          // before his face, his eyes on it, the King's dark shape beyond: the sister of the ending's 15a.
+          closeAim.set(hero.x - fx * .1, hero.y + 1.45, hero.z - fz * .1);
+          for (const s of [side, -side]) {
+            closeEye.set(hero.x + fz * s * 2.1 + fx * .9, hero.y + 1.5, hero.z - fx * s * 2.1 + fz * .9);
+            if (framed(shot, closeEye, closeAim, portrait ? 56 : 34)) break;
+          }
+        } else if (cut === 2) {
+          // The Keeper's face and raised hands as the stone bursts: from between them, a little to the side.
+          // Chest to hair, a little below his eyes, from the burst's side (front left of him).
+          // (In the Dawn's film he is down on one knee: the eye goes down with him.)
+          const kneel = run.story.taking === 'dawn' ? .5 : 0, off = run.story.taking === 'dawn' ? 1.6 : 2.1;      // (closer on his face there)
+          closeEye.set(hero.x - fx * off + fz * side * .7, hero.y + 1.3 - kneel, hero.z - fz * off - fx * side * .7);
+          closeAim.set(hero.x, hero.y + 1.62 - kneel, hero.z);
+          framed(shot, closeEye, closeAim, portrait ? 50 : 32);
+        } else {
+          // Over the Keeper's shoulder, wide enough that the King stands clear beside him, 5-6 m apart.
+          closeAim.set(hero.x * .45 + foe.x * .55, y + 2.1, hero.z * .45 + foe.z * .55);
+          for (const s of [side, -side]) {
+            closeEye.set(hero.x + fx * 3.6 + fz * s * 1.5, hero.y + 2.1, hero.z + fz * 3.6 - fx * s * 1.5);
+            if (framed(shot, closeEye, closeAim, portrait ? 66 : 46)) break;
+          }
+        }
+      }
     }
   }
   // Reduced motion: a shot is cut to and from, never blended.

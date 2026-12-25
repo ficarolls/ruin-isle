@@ -7,7 +7,7 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 import { createRun, step } from '../../../sim.js';
 import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
-import { makeShaft } from '../../effects.js';
+import { glowing, makeShaft } from '../../effects.js';
 import { makeFires } from './fire.js';
 import { LANTERN, kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
@@ -17,7 +17,11 @@ import { closeStatues, easePillars, layStatues, makeFightCracks, makeRuin } from
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
-import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
+import { TAKINGS } from '../../../levels/vigil/takings.js';
+import { kingCrack, sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
+import { makeSparks } from './sparks.js';
+import { ISLE, makeIsle } from './isle.js';
+import { SACRIFICE } from '../../../levels/vigil/pupil.js';
 import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
@@ -420,7 +424,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
 
   // The four pillars of light, one over each beacon, in the order the King takes the powers.
   const pillars = PILLARS.map(p => {
-    const beam = makeShaft(0xffc070, 5.5, 460, .7);
+    const beam = makeBeacon(0xffc070, 24, 460, kit.shared.uTime);
     beam.mesh.position.set(p.x, p.y + 2.6, p.z);
     group.add(beam.mesh);
     return beam;
@@ -487,6 +491,14 @@ void main() {
   const stillUntil = WAKE_SWAP;
   let laid = '', woke = null, bodyUp = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
+  // The four sparks at the end (sparks.js): out of the dome, to the mountain in the east, the forest in the west, the
+  // meadow far south and the bay near below; seen from the temple looking south.
+  const DOME = new THREE.Vector3(0, 52, -78);
+  const isle = makeIsle(heavens.moon.dir);
+  group.add(isle.group);
+  const sparks = makeSparks({ hammer: ISLE.mountain, flame: ISLE.forest, spear: ISLE.meadow, dawn: ISLE.bay });
+  sparks.group.visible = false;
+  group.add(sparks.group);
   /** All guardians between the eye and the Keeper step out of the picture (the eye may go out over
    * the square's parapet, src/view/stages/vigil/camera.js room). */
   function between(at, hero) {
@@ -551,6 +563,7 @@ void main() {
   }
 
   const shown = { pillars: [1, 1, 1, 1] };
+  let drinkBase = null;
   const bowlEuler = new THREE.Euler();
   const falling = new THREE.Matrix4(), bowlPos = new THREE.Vector3(), bowlRotation = new THREE.Quaternion(), bowlScale = new THREE.Vector3().setScalar(2.6 * GUARDIAN.size);
   let flare = 0, lastRun = null, spilled = false, strideAt = -Infinity;
@@ -721,7 +734,25 @@ void main() {
       if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);
       // The sacrifice: every fire out, temple and windows dark; one warm light, the fire in the King's ribs.
       sacrificeLight(run, scene);
-      carve.value = lamps.uFires.value = scene.dark ? 0 : 1;
+      if (run.stepName === 'fall') {
+        const st = run.stepTick + frame.mix, S = SACRIFICE;
+        // One breath of his mask cracking (lane faces' king.js shows the old eyes).
+        const face = globalThis.__faces?.live?.king;
+        if (face?.want) {
+          const c = kingCrack(st);
+          face.want.crack = c.crack; face.want.crackSeconds = c.seconds; face.want.burn = 1 - c.sink;
+          // As his fires sink he lowers his head toward the Keeper, as if something inside had heard him; at the jolt it
+          // snaps back up (lane faces' want.bow eases down slowly, back fast).
+          face.want.bow = c.bow;
+        }
+        sparks.group.visible = st >= S.sparks && st < S.alone;
+        isle.group.visible = st >= S.sparks + 150 && st < S.alone;          // the high shot only
+        if (sparks.group.visible) sparks.update((st - S.sparks) / 60, DOME, eye);
+        if (isle.group.visible) isle.update(st / 60);
+      } else sparks.group.visible = isle.group.visible = false;
+      // The sacrifice puts every fire out; the temple's windows (the carved glow) burn on until the lights die.
+      lamps.uFires.value = scene.dark ? 0 : 1;
+      carve.value = scene.dark ? scene.windows ?? 0 : 1;
       if (scene.dark) {
         for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].set(0, -999, 0, 0);
         lamps.uDoorLight.value = 0;
@@ -729,6 +760,31 @@ void main() {
         for (let i = 0; i < life.length; i++) set(i, 0);
         if (moved) fires.changed();     // the first dark frame only: after it every fire already stands at 0
         if (king) kit.shared.uFire.value.set(king.x, land.height(king.x, king.z) + 3.4, king.z, scene.ribs);
+      }
+      // Taking 3: the King drinks ALL light. While the Dawn pours into him the door, the lamps, the bowls and his own fire
+      // wall sink to about 15 %, so the rose arc and his ribs are the only light in the world; at the shut even that goes;
+      // under "Your dawn." the door and the lamps come back slowly. Only the lights' uniforms change, no new draws.
+      // (A habit of his: as he drinks the sword's flame in taking 4 the lamps sink to about half, then come back.)
+      const drinking = king?.state === 'catch' && (run.story.taking === 'dawn' || run.story.taking === 'fire') ? run.tick - run.story.takeAt + frame.mix : -1;
+      if (drinking >= 0) {
+        const D = TAKINGS.dawn, F = TAKINGS.fire;
+        // (After the snap almost all of it goes: the ember in the stump is the only light near the blade.)
+        const k = run.story.taking === 'fire' ? 1 - .5 * smoothstep(F.river, F.snap, drinking) - .4 * smoothstep(F.snap, F.snap + 20, drinking) + .9 * smoothstep(F.again, F.out + 20, drinking)
+          : 1 - .85 * smoothstep(D.open, D.open + 18, drinking) - .15 * smoothstep(D.shut - 4, D.shut + 4, drinking) + smoothstep(D.line, D.line + 60, drinking);
+        const keep = Math.min(1, Math.max(.0, k));
+        for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].w *= keep;
+        lamps.uDoorLight.value *= keep;
+        halo.uniforms.uPower.value *= keep;
+        lamps.uFires.value = keep;
+        carve.value *= keep;
+        wall.forEach(f => { f.uniforms.uPower.value *= keep; });
+        drinkBase ??= life.slice();
+        for (let i = 0; i < life.length; i++) set(i, drinkBase[i] * keep);
+        if (moved) fires.changed();
+      } else if (drinkBase) {
+        for (let i = 0; i < life.length; i++) set(i, drinkBase[i]);
+        drinkBase = null;
+        if (moved) fires.changed();
       }
       // The door's own face: dark while he waits in it (only his eyes and ribs burn), else as bright as its light.
       portal.material.uniforms.uDoor.value = waiting ? .025 : lamps.uDoorLight.value;
@@ -738,3 +794,32 @@ void main() {
   };
 }
 
+
+
+/**
+ * A beacon's beam as the square sees it: a far light rising from behind the rock. A thin bright core with soft edges
+ * inside a wide faint halo, fading out as it climbs; at its foot a broad glow in the haze, which the rock in front
+ * partly hides, so its source reads as behind it. One billboard turned to the eye (as makeShaft), the same uniforms
+ * (uPower, uSize), so nothing else changes; its width in metres, so far away it is thin.
+ */
+function makeBeacon(color, width, tall, uTime) {
+  const uniforms = { uPower: { value: 0 }, uColor: { value: new THREE.Color(color) }, uTime, uSize: { value: new THREE.Vector2(width, tall) } };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), new THREE.ShaderMaterial({
+    ...glowing, uniforms, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; uniform vec2 uSize; void main() { vUv = uv; vec3 p = (modelMatrix * vec4(0., 0., 0., 1.)).xyz; vec3 e = cameraPosition - p; vec3 s = normalize(vec3(e.z, 0., -e.x)); gl_Position = projectionMatrix * viewMatrix * vec4(p + s * position.x * uSize.x + vec3(0., position.y * uSize.y - 12., 0.), 1.); }',
+    fragmentShader: `varying vec2 vUv; uniform float uPower; uniform vec3 uColor; uniform float uTime; uniform vec2 uSize;
+void main() {
+  float xm = abs(vUv.x - .5) * uSize.x, ym = vUv.y * uSize.y;            // metres from the axis, metres up from 12 m below the fire
+  float up = smoothstep(4., 16., ym) * pow(max(1. - vUv.y, 0.), 1.8);    // fades in above its foot, out as it climbs
+  // The core never thinner than 1.5 px on any screen (far away, on a phone), so it never breaks into a dotted hairline.
+  float px = fwidth(xm), cw = max(.55, 1.5 * px);
+  float core = exp(-xm * xm / (cw * cw)) * (.55 / cw) * (.7 + .3 * sin(uTime * 1.3 + ym * .05)), halo = exp(-xm * xm / 12.) * .14;
+  float foot = exp(-xm * xm / 60.) * exp(-abs(ym - 22.) / 14.) * .5 * smoothstep(0., 8., ym);       // the haze lit round its source, up over the rock's edge
+  float k = ((core + halo) * up + foot) * (1. - smoothstep(.6, .95, xm / (uSize.x * .5)));      // zero before the quad's edge
+  gl_FragColor = vec4(uColor * k * uPower * .6, 0.);
+}`
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
+  return { mesh, uniforms };
+}

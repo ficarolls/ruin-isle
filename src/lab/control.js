@@ -1,3 +1,7 @@
+// three.js and the faces come from the game's own bundle (createLab's `three`, globalThis.__faces): importing them here
+// would put a second three.js in the page.
+let THREE = null;
+const faces = globalThis.__faces ??= { source: null, live: {} };
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
@@ -57,6 +61,7 @@ function condition(text) {
 }
 
 export function createLab(game) {
+  THREE = game.three;
   let held = true, driving = null, eventId = 0;
   let recorder, recordingRun;
   const log = [];
@@ -147,6 +152,65 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
+    face(who, weights = {}, gaze = [0, 0]) {
+      const face = faces.live[who];
+      if (!face) throw new Error(`No face of ${who} here. Faces: ${Object.keys(faces.live).join(', ') || 'none'}.`);
+      if (typeof weights === 'string') face.feel(weights, gaze?.[0] ?? 1, { snapNow: true });
+      else face.set(weights, gaze);
+      game.advance(0);
+      return Object.fromEntries(Object.entries(weights));
+    },
+    // Does anything come through a cloak's back? For each cloak shown, the points that must stay under it (arms, hilt,
+    // lantern) that lie behind it: a ray straight back from the point misses the cloth, one straight ahead hits it.
+    clothCheck() {
+      const faults = [];
+      for (const [place, c] of Object.entries(globalThis.__clothChecks ?? {})) {
+        if (!c.mesh.visible || c.on === false) continue;          // a cloak not worn yet (lying, in a fist) is not checked
+        c.mesh.geometry.computeBoundingSphere();
+        c.mesh.geometry.computeBoundingBox();
+        c.mesh.updateWorldMatrix(true, false);
+        const ray = new THREE.Raycaster(), back = c.facing.clone().negate();
+        for (const { name, at } of c.points()) {
+          ray.set(at, back); ray.far = 1.2;
+          if (ray.intersectObject(c.mesh, false).length) continue;
+          ray.set(at, c.facing); ray.far = 1.2;
+          if (ray.intersectObject(c.mesh, false).length) faults.push(`${place}: ${name}`);
+        }
+      }
+      return faults;
+    },
+    // A held camera: from `at` toward `to` (world [x, y, z]) with a lens in degrees; null lets the game's camera back.
+    shot(at = null, to = null, lens = 30) {
+      const hold = game.rig.hold;
+      if (!at) { hold.on = false; return null; }
+      hold.on = true; hold.lens = lens; hold.at.fromArray(at); hold.to.fromArray(to);
+      return true;
+    },
+    // Where a face is now: its middle and the way it looks, in the world.
+    faceAt(who) {
+      const face = faces.live[who];
+      if (!face) return null;
+      const box = new THREE.Box3().setFromObject(face.mesh), centre = box.getCenter(new THREE.Vector3());
+      const forward = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld)).setY(0).normalize();
+      const look = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld)).normalize();
+      return { at: centre.toArray(), forward: forward.toArray(), look: look.toArray(), speaking: face.speaking };
+    },
+    // The eye close to a face: yaw in degrees round it from straight ahead, dist in metres, lens in degrees.
+    closeup(who, { yaw = 15, dist = 1.1, lens = 24, lift = .02, drop = 0 } = {}) {
+      const hold = game.rig.hold;
+      if (!who) { hold.on = false; game.advance(0); return null; }
+      const face = faces.live[who];
+      if (!face) throw new Error(`No face of ${who} here.`);
+      const head = face.mesh.parent, box = new THREE.Box3().setFromObject(face.mesh), centre = box.getCenter(new THREE.Vector3());
+      const forward = centre.clone().sub(new THREE.Vector3().setFromMatrixPosition(head.matrixWorld)).setY(0).normalize();
+      forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw * Math.PI / 180);
+      hold.on = true; hold.lens = lens;
+      hold.to.copy(centre).y -= drop;
+      hold.at.copy(hold.to).addScaledVector(forward, dist).add(new THREE.Vector3(0, lift, 0));
+      game.advance(0);
+      return { at: hold.at.toArray(), to: hold.to.toArray() };
+    },
     // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
     say(name) { game.say(name); game.advance(0); return name; },
     fillDawn() {

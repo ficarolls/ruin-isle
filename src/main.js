@@ -1,5 +1,7 @@
 import { createInput } from './input.js';
+import * as THREE from 'three';
 import { createCamera } from './camera.js';
+import { speakLine } from './view/face.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
 import { sceneOf } from './sound/score.js';
@@ -11,6 +13,7 @@ import { createLessons } from './app/lessons.js';
 import { createCaptions } from './app/captions.js';
 import { FIRST_VOICES, LINES } from './app/lines.js';
 import { OPENING, openingShot } from './view/stages/vigil/opening.js';
+import { takingNow } from './levels/vigil/takings.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
@@ -22,7 +25,7 @@ import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/s
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens, pressSigns } from './app/screens.js';
 import { createDawnPrompt, createFires, FIRES, ringLoss } from './app/fires.js';
-import { arsenalOn, dawnReady, has, picksWeapon, weaponsOf } from './arsenal.js';
+import { arsenalOn, dawnReady, has, picksWeapon, POWERS, weaponsOf } from './arsenal.js';
 import { createWeapons } from './app/weapons.js';
 import { linesOf, lineOf } from './app/moves.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
@@ -76,7 +79,8 @@ const teacher = createLessons();
 // A line's voice plays as its caption comes (src/app/lines.js voice): a cry in a fight from where its speaker stands,
 // the door's voice with its echo, narration and still moments from the middle.
 const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who === 'king' ? run.enemies.find(e => e.type === 'shadow') : run.hero;
-const captions = createCaptions({ speak: (name, line) => sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }) });
+// The faces (src/view/face.js) say the line with it: the speaker's mouth and feeling, the listener's look.
+const captions = createCaptions({ speak: (name, line) => { const long = sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who); return long; } });
 let voicesAsked = false;
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // How a fight with a boss stands now (src/metrics/duel.js); metrics keep the last reading of each step, read for that step.
@@ -235,7 +239,8 @@ function feedFires() {
   const powers = run.story.powers;
   fireInput.lost = fireInput.won = null;
   FIRES.forEach((name, i) => {
-    const on = Boolean(powers?.[FIRE_OF[name]]);
+    // A taking's film shows its fire lit until the row comes back at the cut ('unveil'); it breaks there.
+    const on = Boolean(powers?.[FIRE_OF[name]]) || FIRE_OF[name] === filming();
     if (fireInput.burning[i] && !on) fireInput.lost = i;
     if (!fireInput.burning[i] && on && fireShown) fireInput.won = i;
     fireInput.burning[i] = on;
@@ -264,6 +269,9 @@ function hud(real) {
   // A held scene of the prologue (the finish, the catch, the sacrifice): the HUD steps aside only while the rules hold the
   // Keeper, so the touch buttons never stand dead while a keyboard could still act.
   const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
+  // A taking's film: bars as in a scene, nothing over the picture, until it cuts back to play.
+  const film = !!filming();
+  if (document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
   if (held !== heldShown) {
     heldShown = held;
     document.body.classList.toggle('held', held);
@@ -456,12 +464,13 @@ function startShore() {
   view.setMood(shore.mood);                                // first light; the day comes back with the player
   scene = { kind: 'shore', t: 0, long: shore.long, order: null, said: false, frame: t => {
     const calm = motion.matches;
-    scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm);
+    scene.order = shore.frame(t, clock.now() / 1000, run, rig, calm, view.heroBones);
     // The water clears slowly; reduced motion keeps the beats and drops the movement.
     screens.shoreFade(shore.shows(t, calm));
     // As the dark temple shows above the cliff.
     // Waking: what happened, in his own words; at the sea: his promise.
     if (!scene.woke && t >= shore.beats.up + .4) { scene.woke = true; captions.say('gave'); }
+    if (!scene.shard && t >= shore.beats.said) { scene.shard = true; captions.say('shard'); }
     if (!scene.said && t >= shore.beats.line) { scene.said = true; captions.say('light'); }
     // Gulls over the morning sea as the picture clears; the cloak's rush as it goes on.
     if (!scene.gulls && t >= 2.2) { scene.gulls = true; sound.event({ type: 'birds', x: run.hero.x + 6, z: run.hero.z + 8 }, ear); }
@@ -471,7 +480,7 @@ function startShore() {
   scene.frame(0);
 }
 function finishShore() {
-  view.stage.shore.frame(view.stage.shore.long, clock.now() / 1000, run, rig, true);
+  view.stage.shore.frame(view.stage.shore.long, clock.now() / 1000, run, rig, true, view.heroBones);
   screens.shoreFade(1);
   scene = null;
 }
@@ -633,7 +642,13 @@ function resultScreen() {
   announce('One fire of four. The temple waits.');
 }
 
+/** The power whose taking's film runs before its row comes back, or null. */
+function filming() {
+  const now = run?.level === 'vigil' ? takingNow(run) : null;
+  return now && now.t < now.beats.out ? now.name : null;
+}
 function happen(events) {
+  const film = events.some(e => e.type === 'catch');
   for (const e of events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
@@ -643,10 +658,15 @@ function happen(events) {
     if (e.type === 'power' && e.name === 'dawn') dawnPrompt.used();
     // Four fires, four lives: the row steps forward as the King comes, and at each fire he takes (a moment slowed).
     if (run.level === 'vigil' && e.type === 'rise' && e.enemyType === 'shadow') fires.present('intro');
-    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king') {
+    // The hammer's film breaks its fire on the screen with the burst in the King's hand, in its own slow time.
+    if (run.level === 'vigil' && e.type === 'lost' && run.stepName === 'king' && !film) {
       fires.present('loss', FIRES.indexOf(e.name === 'fire' ? 'flame' : e.name));
       slowUntil = playMs + 500;
     }
+    // The hammer's film: it ends every line at once; the row of fires comes back at the cut back to play, and the
+    // taken fire breaks there.
+    if (run.level === 'vigil' && e.type === 'catch') { captions.reset(); sound.hush(); }
+    if (run.level === 'vigil' && e.type === 'unveil') fires.present('loss', FIRES.indexOf(POWERS[e.index] === 'fire' ? 'flame' : POWERS[e.index]), true);
     if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
       case 'swing': taught.strike++; break;
@@ -916,7 +936,7 @@ export function advance(ms, draw = true) {
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.
-    if (run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true); else if (!rig.shot.on) titleShot();
+    if (run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true, view.heroBones); else if (!rig.shot.on) titleShot();
     if (!calm) {
       if (run.hero.z <= 90) titleShot();
       rig.shot.at.x += Math.sin(now * .00011) * .7;
@@ -1002,6 +1022,7 @@ async function openLab() {
   if (!file) return;
   const { createLab } = await import(file);
   lab = createLab({
+    three: THREE,
     rig, pace, input, advance, pick, canPick, motion, now: clock.now,
     start: part => send({ type: 'lab-start', part }), stop: () => { if (playable(flow) || flow.state === 'choosing') send({ type: 'pause' }); },
     unlock: () => quiet || sound.unlock(), settled: () => sound.settled(), get sound() { return settings.music === 0 && settings.effects === 0 ? 'off' : sound.state; },

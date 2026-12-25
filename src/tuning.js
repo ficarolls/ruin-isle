@@ -53,7 +53,8 @@ export const TUNING = {
   king: {
     hp: 2915, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
     // He comes down himself after `come` ticks if the Keeper has not climbed; a deep step from the door every `stepEvery`.
-    come: 1500, stepEvery: 75, catch: 70, fade: 60, still: 60, wake: 120,
+    // catch: the hammer's taking, a small film of 4.2 s (its beats: src/levels/vigil/takings.js).
+    come: 1500, stepEvery: 75, catch: 252, fade: 60, still: 60, wake: 120,
     // While the row of fires shows a loss (1.6 s) none of his blows lands and he waits before the next.
     spare: 96,
     // Risen, he stands where he rose this long before he moves or strikes.
@@ -81,7 +82,7 @@ export const TUNING = {
   vigil: {
     // keeper-weapons: one armoured soldier in the first wave, the first minute's hammer hint.
     waves: [{ husk: 12, soldier: 1 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
-    wave: 2400, pause: 150, spawnGap: 4, bridge: 2400, enter: 3, passage: 2022,
+    wave: 2400, pause: 150, spawnGap: 4, bridge: 2400, enter: 3, passage: 2822,
     // The first six shades meet the Keeper on the bridge, a few seconds in.
     first: { at: 330, count: 6, z: 44 },
     // The Keeper's life (run.story.life, 0 to 1): what a blow takes by its harm; in the crowd it stops at `floor`; between

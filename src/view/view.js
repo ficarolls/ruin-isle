@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { defaultWorld, shared, stone, toon } from './light.js';
+import { defaultWorld, shared, stone, toon, viewState } from './light.js';
 import { makeMood } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
@@ -10,10 +10,11 @@ import { makeFoes } from './foes.js';
 import { makeEffects, WEAPON_COLOR } from './effects.js';
 import { makePost } from './post.js';
 import { createPace } from './pace.js';
+import { faces } from './face.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
 
 // Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
-const COMMON = ['kit'];
+const COMMON = ['kit', 'faces'];
 const heroFile = name => STAGES[name].hero ?? 'hero';
 
 function textures(material, add) {
@@ -205,6 +206,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shared.uWorld.value = defaultWorld;
     shared.uArea.value.set(0, 0, 1, 1);
     shared.uFire.value.set(0, 0, 0, 0);
+    shared.uShard.value.set(0, 0, 0, 0);
+    shared.uRose.value.set(0, 0, 0, 0);
     shared.uStorm.value = 0;
     defaultWorld.dispose();
     dispose([...roots, effects.group], uploaded);
@@ -248,13 +251,18 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       }
       const parts = {};
       files.kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
+      faces.source = files.faces.scene;
+      // The faces, actors and cloth checks of the place before are gone with it: none may be looked at or acted on.
+      for (const key of Object.keys(faces.live)) delete faces.live[key];
+      for (const key of Object.keys(globalThis.__actors ?? {})) delete globalThis.__actors[key];
+      for (const key of Object.keys(globalThis.__clothChecks ?? {})) delete globalThis.__clothChecks[key];
       const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, cue: e => { if (show && !selecting) onCue?.(e); } };
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
       nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects);
       nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue,
-        stage: nextStage, effects, hammer: nextHero.hammer }, breathe);
+        stage: nextStage, effects, hammer: nextHero.hammer, spear: nextHero.spear }, breathe);
     } catch (error) {
       const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
@@ -349,6 +357,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     hero.dress(stage.shore?.look ?? null);               // a scene's look of the hero (the shore), never the rules'
     // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
     const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
+    viewState.calm = calm;
     if (finishing) foes.update(run, mix, dt, real, camera);
     hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
     if (!finishing) foes.update(run, mix, dt, real, camera);
@@ -595,6 +604,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   const view = {
     renderer, scene, resize,
     get stage() { return stage; },
+    /** The hero's bones by full name: what a cloak on him lies on (src/view/cloth.js). */
+    get heroBones() { return hero?.bones ?? null; },
     fetch(name) { return fetchStage(name).then(() => undefined); },
     /** Resolves when the run can be drawn: a run that starts at the guardian waits for his body. */
     ready(run) {

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createRun, step } from '../src/sim.js';
-import { sacrificePose, sacrificeShot } from '../src/view/stages/vigil/sacrifice.js';
+import { sacrificeBeats, sacrificePose, sacrificeShot, sacrificeSubjects } from '../src/view/stages/vigil/sacrifice.js';
+import { judge } from '../src/view/framing.js';
 import { SACRIFICE as S } from '../src/levels/vigil/pupil.js';
 
 // The last sight of the Keeper (shot c2 of the sacrifice) by numbers: how large he stands in the frame.
@@ -25,22 +26,35 @@ function frameAt(seconds, aspect) {
   return { share, far, up, inside: Math.abs(head.x) < 1 && Math.abs(head.y) < 1 && Math.abs(feet.y) < 1 };
 }
 
-test('the Keeper on the edge stays large as the eye falls away: a quarter of the frame 1.6 s after the fall begins, an eighth 3.2 s after', () => {
+// A shot still waiting for its acting: at most a tenth of its samples may fail, and the reason is written here.
+const OPEN = { 17: 'Tavi\'s fall (lane faces): his tumble toward the eye below is still to come, so the tool\'s head for him is a guess' };
+
+test('every shot of the ending frames what it names: whole heads inside, at its size, 80 % seen past bodies and stone, nothing within .8 m of the lens, no face under a caption, two people apart', () => {
   for (const aspect of [16 / 9, 390 / 844]) {
-    // The fall's shot (c2) begins at S.near: 1.6 s and 3.2 s into it (once 9.4 s and 11 s of a 12 s scene).
-    const early = frameAt(S.near / 60 + .4, aspect), late = frameAt(S.near / 60 + 2, aspect);
-    assert.ok(early.inside && late.inside, `the Keeper is in the frame (${aspect.toFixed(2)})`);
-    assert.ok(early.share >= .25, `early: ${early.share.toFixed(3)} of the frame high (${aspect.toFixed(2)})`);
-    assert.ok(late.share >= .125, `late: ${late.share.toFixed(3)} of the frame high (${aspect.toFixed(2)})`);
-    assert.ok(late.far >= 10 && late.far <= 14.5, `the eye ends ${late.far.toFixed(1)} m from him`);
-    assert.ok(early.up > 18 && early.up < 40 && late.up > 18 && late.up < 40, `looking up ${early.up.toFixed(0)}°, ${late.up.toFixed(0)}°`);
+    const run = createRun({ level: 'vigil', step: 'fall', seed: 7 });
+    const rig = { camera: { aspect }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
+    for (const [from, to, name] of sacrificeBeats()) {
+      while (run.stepTick < from) step(run);
+      let n = 0, bad = 0;
+      for (; run.stepTick < to && run.stepName === 'fall'; step(run), step(run)) {
+        sacrificeShot(run, rig);
+        const shot = sacrificeSubjects();
+        if (!shot) continue;
+        const j = judge(rig.shot.at, rig.shot.to, rig.shot.lens, aspect, shot.subjects, shot.size, shot.bodies, shot.stone, shot.caption);
+        n++;
+        if (!j.ok) bad++;
+        assert.ok(j.ok || OPEN[name], `${name} at ${run.stepTick} (${aspect.toFixed(2)}): ${JSON.stringify(j)}`);
+      }
+      if (OPEN[name]) assert.ok(bad <= n * .1, `${name} (${aspect.toFixed(2)}): ${bad} of ${n} samples fail; open: ${OPEN[name]}`);
+    }
   }
 });
 
 test('with reduced motion each beat of the sacrifice is one still frame: no glide, no fall with the boy', async () => {
   const run = createRun({ level: 'vigil', step: 'fall', seed: 7 }), camera = new THREE.PerspectiveCamera(50, 16 / 9);
   const rig = { camera, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
-  const beats = [[5, S.come - 5], [S.come + 5, S.given - 5], [S.given + 5, S.rise - 5], [S.hands + 5, S.push - 5], [S.push + 5, S.near - 5], [S.near + 5, S.long]];
+  const beats = [[5, S.come - 5], [S.come + 5, S.crack - 5], [S.crack + 5, S.run - 5], [S.run + 5, S.back - 5], [S.cloak + 5, S.lines.find(([, n]) => n === 'keeper')[0] - 5],
+    [S.push - 40, S.push - 12], [S.over + 5, S.lights - 5], [S.lights + 5, S.sparks + 145], [S.sparks + 155, S.alone - 5], [S.alone + 5, S.long]];
   for (const [from, to] of beats) {
     while (run.stepTick < from) step(run);
     sacrificeShot(run, rig, true);
