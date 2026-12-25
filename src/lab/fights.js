@@ -288,7 +288,11 @@ export function limitsOf(scenario, bot, seed, result) {
   } else if (LEVELS[scenario].prologue || bot === 'walker' || bot === 'careful' || bot === 'explorer') {
     if (!result.won) add(`${bot} did not finish`);
     if (LEVELS[scenario].prologue && result.seconds > 420) add(`Prologue took more than seven minutes`);
-    if (LEVELS[scenario].prologue && bot === 'careful' && (result.seconds < 140 || result.seconds > 280)) add(`Prologue took ${result.seconds.toFixed(1)} seconds`);
+    // keeper-weapons: the upper bound 280 -> 300 s: three weapons to try and one soldier more in the first wave; one
+    // seed of 20 took 288.6 s (the colossus 92 s), the others 232..274 s. At the join with the story lane's split
+    // bound (f0b42dd1: play without the step `fall` 106..246 s, the ending 40..52 s by itself) this becomes play
+    // 106..266 s (300 s less the old 33.7 s ending).
+    if (LEVELS[scenario].prologue && bot === 'careful' && (result.seconds < 140 || result.seconds > 300)) add(`Prologue took ${result.seconds.toFixed(1)} seconds`);
     const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
     if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
   }
