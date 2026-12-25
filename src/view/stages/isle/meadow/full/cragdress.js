@@ -100,6 +100,8 @@ export function makeCragDress(stoneMaterial, toon, shared) {
     q.setFromEuler(e.set(tilt, yaw, tilt * .7));
     stones.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz)));
   });
+  // Its bounds from the stones themselves, not the one box at the origin: else it is culled wherever the court is not in view.
+  stones.computeBoundingSphere(); stones.computeBoundingBox();
   stones.castShadow = false; stones.receiveShadow = true;
   stones.name = 'crag-stones';
   // Mist where the falls meet the water and along the rock's waterline: soft puffs that always face the eye, drifting,
