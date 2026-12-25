@@ -1542,35 +1542,32 @@ test('the portrait catch and last-blow shots keep the Keeper and King inside the
 });
 
 
-test('all four dying pillars enter the landscape and portrait frame in four real duels', () => {
+// The turn to a dying pillar (the driver's rule, 25 Dec): only where it shows the pillar's head, with the Keeper and the
+// King, in the play's own lens; it never widens the lens and never rolls the picture. Else the row of fires tells it.
+test('in four real duels a turn to a dying pillar shows its head and the Keeper, never widens the lens nor rolls the picture', () => {
   for (const seed of [1, 7, 26, 49]) for (const [w, h] of [[1280, 720], [390, 844]]) {
     const run = FIGHTS['vigil-king'].setup({ seed }), memory = newMemory(seed);
-    const rig = createCamera(), seen = new Set(), at = new THREE.Vector3(), point = new THREE.Vector3(), shown = [1, 1, 1, 1];
+    const rig = createCamera(), at = new THREE.Vector3(), point = new THREE.Vector3(), side = new THREE.Vector3();
     rig.place(vigilCamera, ground.height); rig.resize(w, h); rig.reset(run.hero);
+    const widest = w > h ? 72.5 : 104.5;
     for (let i = 0; i < 7200 && !run.story.end; i++) {
       // Four fires, four lives: the careful bot is hardly hit, so its bar is emptied four times along the duel.
       if (i && i % 700 === 0 && i <= 2800) run.story.life = 0;
       step(run, BOTS.careful(run, memory));
-      easePillars(shown, run, 1 / 60, 1);
       at.set(run.hero.x, run.hero.y, run.hero.z);
       vigilShot(run, rig, at, 1 / 60, false);
       rig.update(run, at.x, at.y, at.z, 1 / 60, false);
-      const index = run.story.pillars.findLastIndex(p => p < 1);
-      const age = run.tick - (run.story.lossAt ?? -1000) - (TAKINGS[POWERS[index]]?.out ?? 0);
-      if (index < 0 || seen.has(index) || age < 20 || age >= (TAKINGS[POWERS[index]] ? 160 : 60)) continue;
-      const p = PILLARS[index];
-      point.set(p.x, p.y + 2.6 + 460 * shown[index] ** 1.5, p.z);
-      if (point.clone().applyMatrix4(rig.camera.matrixWorldInverse).z >= 0) continue;
-      const q = point.project(rig.camera);
-      if (Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1) {
-        point.set(at.x, at.y + 1, at.z).project(rig.camera);
-        if (Math.abs(point.x) >= 1 || Math.abs(point.y) >= 1 || Math.abs(point.z) >= 1) continue;
-        const king = run.enemies.find(e => e.type === 'shadow');
-        point.set(king.x, ground.height(king.x, king.z) + 2.7, king.z).project(rig.camera);
-        if (Math.abs(point.x) < 1 && Math.abs(point.y) < 1 && Math.abs(point.z) < 1) seen.add(index);
+      const cam = rig.camera, frame = vigilCamera.frame(run);
+      if (rig.shot.on > 0) continue;
+      assert.ok(cam.fov <= widest, `seed ${seed}, ${w} x ${h}, tick ${run.tick}: a ${cam.fov.toFixed(0)} degree lens`);
+      assert.ok(Math.abs(side.setFromMatrixColumn(cam.matrixWorld, 0).y) < .01, `seed ${seed}: the picture rolled`);
+      if (!(frame.pan > .95 && frame.turn > .95 && frame.turnOk)) continue;
+      const b = frame.beacon;
+      for (const [x, y, z] of [[b.x, b.y + 2.6 + 460 * frame.beaconLife ** 1.5, b.z], [at.x, at.y + 1, at.z]]) {
+        point.set(x, y, z).project(cam);
+        assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1 && point.z < 1, `seed ${seed}, ${w} x ${h}, tick ${run.tick}: turned, and the pillar's head or the Keeper is out of the picture`);
       }
     }
-    assert.deepEqual([...seen], [0, 1, 2, 3], `seed ${seed}, ${w} x ${h}`);
   }
 });
 

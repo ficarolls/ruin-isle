@@ -10,6 +10,7 @@ import { HAMMER, TAKINGS, shotAt } from '../../../levels/vigil/takings.js';
 
 const scratch = new THREE.Vector3(), viewDir = new THREE.Vector3(), pillarDir = new THREE.Vector3();
 const heroDir = new THREE.Vector3(), kingDir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
+const kingTop = new THREE.Vector3();
 const fit = (dir, forward, aspect) => {
   const depth = Math.max(.01, dir.dot(forward));
   return Math.max(Math.abs(dir.dot(up)) / depth, Math.abs(dir.dot(right)) / (depth * aspect));
@@ -17,6 +18,11 @@ const fit = (dir, forward, aspect) => {
 const RAD = Math.PI / 180;
 // The temple stands beyond the court's north edge: its face, wings and towers. The eye never goes inside it.
 const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < COURT.y + 34;
+// Is the point seen from the eye: no temple, no stair step or court rail before it.
+function seen(eye, x, y, z) {
+  for (let k = .05; k < 1; k += .025) if (inTemple(eye.x + (x - eye.x) * k, eye.y + (y - eye.y) * k, eye.z + (z - eye.z) * k)) return false;
+  return !blockedByStone(eye, x, y, z);
+}
 const frame = { wide: 0, foe: null, aim: null };
 const caughtPose = {}, guardianCaughtPose = {}, finishShotPose = {};
 const swell = (a, b, c, d, t) => smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
@@ -179,8 +185,6 @@ export const camera = {
       // alone would set it against the controls.
             const showing = !calm && !!run.story.arena && dying >= 0 && age >= 0 && age < 120;
       if (showing) frame.lossView = smoothstep(0, 25, age) * (1 - smoothstep(87, 120, age));
-      this.lens += frame.lossView * 16;
-      this.portrait.lens += frame.lossView * 28;
       if (showing) {
         frame.pan = frame.lossView;
         frame.beacon = PILLARS[dying];
@@ -204,9 +208,9 @@ export const camera = {
       }
       scratch.set(hero.x - fx * back, hero.y + 2.5, hero.z - fz * back);
       at.lerp(scratch, blend.king);
-      scratch.set(hero.x + fx * 5, hero.y + 2.4 + frame.lossView * (portrait ? 5 : 2), hero.z + fz * 5);
+      scratch.set(hero.x + fx * 5, hero.y + 2.4, hero.z + fz * 5);
       to.lerp(scratch, blend.king);
-      lens += ((portrait ? 104 + frame.lossView * 28 : 72 + frame.lossView * 16) - lens) * blend.king;
+      lens += ((portrait ? 104 : 72) - lens) * blend.king;
     }
     if (blend.guardian > .001) {
       const foe = frame.foe ?? GUARDIAN;
@@ -242,24 +246,33 @@ export const camera = {
       lens = portrait ? 80 : 68;
     }
     if (frame.pan > 0) {
-      // Aim at the falling head of the light with a picture-only tilt. Keep the walking yaw
-      // and the position of the eye unchanged, including while a blow has been reserved.
-      const beacon = frame.beacon;
+      // Aim at the falling head of the light with a picture-only tilt (no roll: the picture's up stays the world's).
+      // Keep the walking yaw and the position of the eye unchanged, including while a blow has been reserved. Only
+      // where it shows something: checked every tick, the turn happens while from the eye the pillar's head is really
+      // seen (no stone of the temple, the stair or the court before it), the Keeper, the King and the head all fit the
+      // play's own lens (it never widens) and the King stands whole in the frame or more than 6 m off. Else no turn:
+      // the row of fires tells the loss.
+      const beacon = frame.beacon, king = frame.foe;
       viewDir.copy(to).sub(at);
       const distance = viewDir.length();
       viewDir.normalize();
-      pillarDir.set(beacon.x, beacon.y + 2.6 + 460 * frame.beaconLife ** 1.5, beacon.z).sub(at).normalize();
+      const headY = beacon.y + 2.6 + 460 * frame.beaconLife ** 1.5;
+      pillarDir.set(beacon.x, headY, beacon.z).sub(at).normalize();
       heroDir.set(run.hero.x, run.hero.y + 1, run.hero.z).sub(at).normalize();
-      const king = frame.foe;
       kingDir.set(king.x, land.height(king.x, king.z) + 2.7, king.z).sub(at).normalize();
       scratch.copy(heroDir).add(kingDir).normalize().add(pillarDir).normalize();
-      viewDir.lerp(scratch, frame.pan).normalize();
+      right.crossVectors(scratch, vertical).normalize();
+      up.crossVectors(right, scratch).normalize();
+      const half = Math.tan(lens * RAD / 2), floor = land.height(king.x, king.z);
+      const whole = [.2, 5.4].every(h => fit(kingTop.set(king.x, floor + h, king.z).sub(at).normalize(), scratch, aspect) <= half);
+      const far = Math.hypot(king.x - run.hero.x, king.z - run.hero.z) > 6;
+      frame.turnOk = seen(at, beacon.x, headY, beacon.z) && Math.max(fit(heroDir, scratch, aspect), fit(kingDir, scratch, aspect), fit(pillarDir, scratch, aspect)) * 1.08 <= half
+        && (whole || far);
+      // Checked every tick: a turn that stops fitting (the head falls out, he steps away) eases back off, never jumps.
+      if (frame.turnFor !== run.story.lossAt) { frame.turnFor = run.story.lossAt; frame.turn = 0; }
+      frame.turn += ((frame.turnOk ? 1 : 0) - frame.turn) * .12;
+      viewDir.lerp(scratch, frame.pan * frame.turn).normalize();
       to.copy(at).addScaledVector(viewDir, distance);
-      right.crossVectors(viewDir, vertical).normalize();
-      up.crossVectors(right, viewDir).normalize();
-      const half = Math.max(fit(heroDir, viewDir, aspect), fit(kingDir, viewDir, aspect), fit(pillarDir, viewDir, aspect));
-      const wide = Math.min(158, 2 * Math.atan(half * 1.08) / RAD);
-      lens = Math.max(lens, lens + (wide - lens) * frame.pan);
     }
     return lens;
   },

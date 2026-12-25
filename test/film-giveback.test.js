@@ -15,6 +15,7 @@ import { camera, vigilShot } from '../src/view/stages/vigil/camera.js';
 // second) 2.5 m from the King, the King covers the Keeper
 // at most a fifth of a second and stands in the frame or within 40 degrees of its edge (a tenth of a second excepted:
 // his own leap).
+let turns = 0;
 const FILMS = { hammer: [], spear: ['hammer'], dawn: ['hammer', 'spear'], fire: ['hammer', 'spear', 'dawn'] };
 
 function afterFilm(arena, kx, kz, hx, hz, name, yaw0) {
@@ -46,6 +47,17 @@ function afterFilm(arena, kx, kz, hx, hz, name, yaw0) {
       if (Math.hypot(q.x - king.x, q.z - king.z) < 1 && q.y > ky && q.y < ky + 4.5) hidden = true;
     }
     if (hidden) covered++;
+    // The turn to the dying pillar never widens the play's lens (72 in a wide frame) and never rolls the picture.
+    const roll = Math.asin(Math.abs(new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).y)) * 180 / Math.PI;
+    if (cam.fov > 72.5) faults.push(`t ${t}: a ${cam.fov.toFixed(0)} degree lens`);
+    if (roll > .5) faults.push(`t ${t}: the picture rolled ${roll.toFixed(1)} degrees`);
+    // A turn shows what it turns to: at its height the pillar's falling head stands in the picture.
+    const f = camera.frame(run);
+    if (f.pan > .95 && f.turn > .95 && f.turnOk) {
+      turns++;
+      v.set(f.beacon.x, f.beacon.y + 2.6 + 460 * f.beaconLife ** 1.5, f.beacon.z).project(cam);
+      if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) faults.push(`t ${t}: turned to a pillar head out of the picture`);
+    }
     if (t < 6) continue;
     if (!pan && (down > 50 || down < -10)) faults.push(`t ${t}: looks ${down.toFixed(0)} degrees down`);
     if (gap < 3.5) faults.push(`t ${t}: the eye ${gap.toFixed(1)} m from him`);
