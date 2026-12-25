@@ -421,6 +421,34 @@ const POSES = {
     if (!at || at.distanceTo(local(s.width * .9, s.hip * 1.45, 0)) > s.hip * .85) return POSES.Breath(act, s);
     return { spine: [4 * k, 0, 0], arms: { L: { hand: at.add(v5.set(0, .04, 0)), elbow: [s.hip * .7, s.hip * 1.1, .1], k } } };
   },
+  // The Keeper at the fallen guardian's head: the head bowed, the shoulders a little forward, the sword hand low at his
+  // side (its blade toward the stone), the other hand hanging; he settles into it over a second and stays still.
+  Mourn(act, s) {
+    const k = ease(clamp01(act.t / 1));
+    return {
+      spine: [5 + 4 * k, 0, 0], head: [18 + 12 * k, 0], breath: .8, breathDepth: .5,
+      legs: { L: { foot: [s.width * .55, .04, .02], knee: [s.width * .6, s.hip, 1] }, R: { foot: [-s.width * .55, .04, -.04], knee: [-s.width * .6, s.hip, 1] } },
+      arms: {
+        R: { hand: [-s.width * .85, s.hip * .86, .16], elbow: [-s.width * 1.6, s.hip * 1.25, -.2], k: .9 * k },
+        L: { hand: [s.width * .9, s.hip * .9, .02], elbow: [s.width * 1.5, s.hip * 1.25, -.15], k: .75 * k }
+      }
+    };
+  },
+  // A slow walk over the stance (the Keeper's walk to the fallen guardian's head): act.phase the cycle (radians, by the
+  // ground walked), act.stride 0-1 how long the steps are as he speeds up and slows; the head a little down, the
+  // sword hand low, the other arm swinging a little.
+  Walk(act, s) {
+    const a = .36 * act.stride, p = act.phase, lift = .11 * act.stride;
+    const foot = (side, q) => [side * s.width * .55, .04 + lift * Math.max(0, Math.cos(q)), a * Math.sin(q)];
+    return {
+      hips: { at: [0, s.hip * (.975 + .012 * Math.cos(2 * p)), .02] }, spine: [5, 3 * Math.sin(p) * act.stride, 0], head: [18, 0],
+      legs: { L: { foot: foot(1, p), knee: [s.width * .6, s.hip, 1] }, R: { foot: foot(-1, p + Math.PI), knee: [-s.width * .6, s.hip, 1] } },
+      arms: {
+        R: { hand: [-s.width * .85, s.hip * .88, .14 - .06 * Math.sin(p) * act.stride], elbow: [-s.width * 1.6, s.hip * 1.25, -.2], k: .9 },
+        L: { hand: [s.width * .9, s.hip * .92, .04 + .16 * Math.sin(p + Math.PI) * act.stride], elbow: [s.width * 1.5, s.hip * 1.25, -.15], k: .75 }
+      }
+    };
+  },
   // A step back, weight away, the hands half raised.
   StepBack(act, s) {
     const back = ease(clamp01(act.t / .5));

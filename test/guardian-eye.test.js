@@ -91,7 +91,8 @@ test('guardian eye holds the Keeper over five bots and seeds in all three screen
           if (!headAlone) result.shown++;
           if (!headAlone && picture(rig, heroPose(run, h) ?? h)) result.inside++;
           result.lens = Math.max(result.lens, rig.camera.fov);
-          const rate = Math.abs(wrap(rig.yaw - prior[j])) / RAD / DT;
+          // (a scene's whole shot hides the play's eye: it may be set behind it at once, as the end's give-back does)
+          const rate = rig.shot.on >= 1 ? 0 : Math.abs(wrap(rig.yaw - prior[j])) / RAD / DT;
           const key = rig.coverSwing ? 'swing' : 'turn';
           result[key] = Math.max(result[key], rate);
           prior[j] = rig.yaw;

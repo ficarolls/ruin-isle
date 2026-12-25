@@ -345,12 +345,16 @@ test('the end keeps its beats: strike and slow time, stillness, gold, the look, 
   assert.ok(Math.hypot(story.keeperEnd.x - head.x, story.keeperEnd.z - head.z) < 3.4, 'beside the head');
   assert.ok(Math.hypot(run.hero.x - story.keeperEnd.x, run.hero.z - story.keeperEnd.z) < 1e-6, 'the Keeper stays where the scene left him');
   // Beats in order, the head shot after the dust.
-  const beats = [END.strike, END.slowUntil, END.gold, END.look, END.out, END.knee, END.fall, END.fallUntil, END.dust, END.head, END.keeper, END.rest, END.total];
+  const beats = [END.strike, END.slowUntil, END.gold, END.look, END.out, END.knee, END.fall, END.fallUntil, END.dust, END.settle, END.head, END.keeper, END.rest, END.crane, END.total];
   assert.ok(beats.every((t, i) => !i || t > beats[i - 1]));
   assert.equal(END.gold - END.slowUntil, 36, 'stillness .6 s');
   assert.equal(END.look - END.gold, 72, 'gold cracks 1.2 s');
   assert.equal(END.fallUntil - END.fall, 90, 'the fall 1.5 s');
-  assert.equal(END.keeper - END.head, 120, 'the calm head held 2 s');
+  // He settles flat in the dust within its first half second; the Keeper stands still a second before his line; the
+  // eye rises over him for at least three seconds from it.
+  assert.ok(END.settle - END.dust <= 30, 'settled in the dust');
+  assert.equal(END.rest - END.keeper, 60, 'still a second before the line');
+  assert.ok(END.crane - END.rest >= 180, 'the crane rises slowly');
 });
 
 test('the stamp is three continuous annuli with a jump clearance', () => {

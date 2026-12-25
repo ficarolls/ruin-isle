@@ -104,6 +104,11 @@ export function braceKneePoint(run) {
   const knee = catchRigs.get(run)?.bones.mixamorigLeftLeg;
   return knee?.getWorldPosition(new THREE.Vector3());
 }
+const mourning = { name: 'Mourn', t: 0, until: 1e9, who: 'keeper' }, walking = { name: 'Walk', t: 0, until: 1e9, who: 'keeper', phase: 0, stride: 0 };
+function mourn(act, seconds) {
+  mourning.t = Math.max(0, seconds);
+  return mourning;
+}
 export function finishPose(run, hero, mix = 0, out = scratchPose) {
   const guardian = run.enemies.find(e => e.type === 'colossus' && e.state === 'finish');
   if (!guardian) return null;
@@ -140,6 +145,8 @@ export function finishPose(run, hero, mix = 0, out = scratchPose) {
   }
   out.yaw = yaw;
   out.brow = brow;
+  out.act = null;
+  out.bladeDown = 0;
   out.clip = t < 120 ? 'Smash' : 'Idle';
   out.moment = t < 60 ? .06 + .23 * smoothstep(4, 60, t) : t < 120 ? .29 + .71 * smoothstep(60, 120, t) : 0;
   out.weapon = t < 120 ? 'hammer' : 'sword';
@@ -155,14 +162,25 @@ export function finishPose(run, hero, mix = 0, out = scratchPose) {
     // His walk round the crown to beyond the head (the rules' line, colossus.keeperPath).
     out.x = path.x; out.z = path.z;
     if (path.walking) {
-      // A walk: the run's cycle at a walking pace; facing where he goes.
+      // A walk (acting.js Walk over the stance), its steps by the ground walked, shorter as he slows; facing where he
+      // goes, the sword low.
       out.yaw = Math.atan2(path.b.x - path.a.x, path.b.z - path.a.z);
-      out.clip = 'Run';
-      out.moment = ((t - WALK.from) / 60 * WALK.cycles) % 1;
+      out.clip = 'Idle';
+      out.moment = 0;
+      walking.phase = path.walked * WALK.cycles * Math.PI * 2;
+      walking.stride = Math.min(1, path.pace * 1.6);
+      walking.t = (t - WALK.from) / 60;
+      out.act = walking;
+      out.bladeDown = .8;
     } else {
       const toHead = Math.atan2(rest.x - out.x, rest.z - out.z), turn = smoothstep(0, 24, t - WALK.from - path.span);
       const walked = Math.atan2(path.b.x - path.a.x, path.b.z - path.a.z);
       out.yaw = walked + Math.atan2(Math.sin(toHead - walked), Math.cos(toHead - walked)) * turn;
+      // Stopped at the head: the sword low, the head bowed, still.
+      if (t >= WALK.from) {
+        out.act = mourn(out.act, (t - WALK.from - path.span) / 60);
+        out.bladeDown = .8 + .2 * smoothstep(0, 50, t - WALK.from - path.span);
+      }
     }
   }
   return out;

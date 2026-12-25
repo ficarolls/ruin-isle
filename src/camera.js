@@ -95,6 +95,12 @@ export function createCamera() {
       untouched = 0; keepSpeed = 0; keeping = false;
       covered = 0; coverSwing = false; manualCover = true;
     },
+    /** A scene that hides the play's eye sets the yaw it gives back with: the eye stands there at once (as settle). */
+    settleTo(to) {
+      yaw = wrap(to); pitch = base();
+      hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = manualCover = false;
+      settling = 6;
+    },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {

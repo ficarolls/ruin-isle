@@ -6,6 +6,8 @@ import { BRIDGE, GUARDIAN, STAIR, ground } from './land.js';
 
 // Where he waits: by a lamp on the rim of the square toward the stair while the crowd fights, at the head of the stair for the King.
 const HIDE = { x: -10.6, z: -7.6 }, STAIR_HEAD = { x: -3.6, z: STAIR.to + .6 }, STAIR_MOUTH = { x: -3.6, z: STAIR.from + 1 };
+// His way to the stair once the guardian has fallen (the King's step): the fallen statue must leave it free.
+export const PUPIL_WAY = [HIDE, STAIR_MOUTH];
 // A boy's run, in metres a tick: his top speed is below his master's full run (11 m/s), so at a long sprint he falls
 // behind and catches up when the Keeper slows. He never jumps to a speed: ACCEL is how much it may change in a tick.
 const RUN = 8.6 / 60, WALK = 2.6 / 60, ACCEL = 16 / 3600;

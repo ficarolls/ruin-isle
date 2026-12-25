@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
-import { END, RISING } from '../../../colossus.js';
+import { END, RISING, lyingBody } from '../../../colossus.js';
 import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, POSTS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
 import { LANTERN } from './bridge.js';
 import { HAMMER, TAKINGS, shotAt } from '../../../levels/vigil/takings.js';
@@ -64,7 +64,11 @@ function cover(run, at, hero = run.hero) {
   }
   const ruin = giant?.state === 'dead' ? giant : !giant && run.story.guardian?.awake ? run.story.guardian : null;
   const arm = run.story.guardian?.arm;
-  return !!(ruin && stoneBetween(at, hero, ruin, 3.6, 5.5) || arm && stoneBetween(at, hero, arm, arm.r, 2.5) ||
+  // The whole statue lies along his length (lyingBody): the stones along it, as high as he lies.
+  const side = run.story.guardian?.collapse?.side, lying = ruin && side && run.story.guardian.keeperEnd ? lyingBody(ruin, side) : null;
+  const lies = lying && [0, .25, .5, .75, 1].some(k => stoneBetween(at, hero,
+    { x: lying.a.x + (lying.b.x - lying.a.x) * k, z: lying.a.z + (lying.b.z - lying.a.z) * k }, lying.r, 3.6));
+  return !!(ruin && (lying ? lies : stoneBetween(at, hero, ruin, 3.6, 5.5)) || arm && stoneBetween(at, hero, arm, arm.r, 2.5) ||
     STATUES.some(g => stoneBetween(at, hero, g, 2.8 * g.size, 8.6 * g.size)));
 }
 
@@ -640,6 +644,134 @@ function lowEye(run, foe, landing, portrait, aspect) {
   return lowShot;
 }
 
+// The whole statue's end (the accepted film's crane): a cut to his face in profile from high beside it, the Keeper at
+// his head; as the line is said the eye rises slowly (CRANE.start to CRANE.end metres over the stone) until the whole of
+// him lies in the picture. The side is chosen once per end and screen shape: where nothing stands between the lens and
+// the face (the planted forearm, the rim's statues), the eye over the square, and on the side his face is turned to.
+// A tall screen ends looking down his length from beyond the crown (he runs up the picture); a wide one across it.
+export const CRANE = { start: 3.3, end: 11, near: 3.8, off: 38, margin: 1.22 };
+const cranes = new WeakMap();
+const craneDir = new THREE.Vector3(), craneRight = new THREE.Vector3(), craneUp = new THREE.Vector3();
+/** The lens and the aim that hold `points` ([x, y, z]) from `eye` with a margin, around the reference aim `to`. */
+function fitPoints(eye, to, points, aspect, margin) {
+  craneDir.subVectors(to, eye).normalize();
+  craneRight.crossVectors(craneDir, vertical).normalize();
+  craneUp.crossVectors(craneRight, craneDir);
+  let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+  for (const [x, y, z] of points) {
+    scratch.set(x, y, z).sub(eye);
+    const depth = Math.max(.1, scratch.dot(craneDir)), a = Math.atan(scratch.dot(craneRight) / depth), v = Math.atan(scratch.dot(craneUp) / depth);
+    left = Math.min(left, a); right = Math.max(right, a); low = Math.min(low, v); high = Math.max(high, v);
+  }
+  // Re-aim at the middle of the angles, then the lens that holds them (vertical degrees).
+  const ya = (left + right) / 2, pa = (low + high) / 2, d = to.distanceTo(eye);
+  const aim = eye.clone().addScaledVector(craneDir, d).addScaledVector(craneRight, Math.tan(ya) * d).addScaledVector(craneUp, Math.tan(pa) * d);
+  const across = 2 * Math.atan(Math.tan((right - left) / 2) / aspect);
+  return { aim, lens: Math.max(high - low, across) / RAD * margin };
+}
+/** The lens (vertical degrees) that holds `points` round a fixed aim, with a margin. */
+function aroundLens(eye, to, points, aspect, margin) {
+  craneDir.subVectors(to, eye).normalize();
+  craneRight.crossVectors(craneDir, vertical).normalize();
+  craneUp.crossVectors(craneRight, craneDir);
+  let across = 0, high = 0;
+  for (const [x, y, z] of points) {
+    scratch.set(x, y, z).sub(eye);
+    const depth = Math.max(.1, scratch.dot(craneDir));
+    across = Math.max(across, Math.abs(scratch.dot(craneRight)) / depth);
+    high = Math.max(high, Math.abs(scratch.dot(craneUp)) / depth);
+  }
+  return 2 * Math.atan(Math.max(high, across / aspect) * margin) / RAD;
+}
+/** Is the line from the eye to the point clear of the lying statue's other stones and of the rim's statues. */
+function craneClear(run, eye, x, y, z) {
+  const arm = run.story.guardian?.arm, target = { x, y, z };
+  const lift = { x: eye.x, y: eye.y, z: eye.z };
+  if (arm && stoneBetween(lift, { x, y: y - 1.15, z }, arm, (arm.r ?? 1) + .6, 3.4)) return false;
+  if (STATUES.some(g => stoneBetween(lift, { x: target.x, y: target.y - 1.15, z: target.z }, g, 2.8 * g.size, 8.6 * g.size))) return false;
+  return true;
+}
+function crane(run, foe, head, keeper, portrait, aspect) {
+  const scene = run.story.guardian.collapse, body = lyingBody(foe, scene.side ?? 'l'), floor = land.height(head.x, head.z);
+  const ux0 = body.b.x - body.a.x, uz0 = body.b.z - body.a.z, ul = Math.hypot(ux0, uz0) || 1, ux = ux0 / ul, uz = uz0 / ul;
+  const rest = headRest(run), mid = { x: (body.a.x + body.b.x) / 2, z: (body.a.z + body.b.z) / 2 };
+  const hy = head.y ?? floor + 2.8;
+  const shots = s => {
+    const nx = -uz * s, nz = ux * s;
+    // Start: past the crown on the face's side, CRANE.off off the line crown-belt, CRANE.near from the face, low enough
+    // to look down along the forehead to the chin and the chest behind it; the shoulders fall away behind the face. The
+    // Keeper stands at the crown's far side. The face about a third of the picture's height; the Keeper whole.
+    // (a tall screen stands a little further and more along the line: the face low in the middle, the Keeper above it)
+    const off = (portrait ? 60 : CRANE.off) * RAD, near = portrait ? CRANE.near + 1.3 : CRANE.near;
+    const cx = ux * Math.cos(off) + nx * Math.sin(off), cz = uz * Math.cos(off) + nz * Math.sin(off);
+    const at0 = new THREE.Vector3(head.x + cx * near, floor + (portrait ? CRANE.start + .2 : CRANE.start), head.z + cz * near);
+    const face = [[head.x, hy + .55, head.z], [head.x - ux * .9, hy - .2, head.z - uz * .9]];
+    const to0 = new THREE.Vector3(head.x - ux * .35, hy + .1, head.z - uz * .35).lerp(new THREE.Vector3(keeper.x, floor + 1, keeper.z), portrait ? .12 : .3);
+    // (the face about a third of the height: three times the angle of its 1.3 m)
+    const third = 3 * 2 * Math.atan(.65 / at0.distanceTo(new THREE.Vector3(head.x, hy, head.z))) / RAD;
+    const lens0 = Math.min(portrait ? 84 : 66, Math.max(third, aroundLens(at0, to0, [...face, [keeper.x, floor - .05, keeper.z], [keeper.x, floor + 2.05, keeper.z]], aspect, 1.1)));
+    // End: over the flank (wide screens) or beyond the crown, a little aside (tall screens), high over him; the lens
+    // holds his length with the arms beside him and the Keeper whole.
+    const at1 = portrait
+      ? new THREE.Vector3(mid.x + ux * 7.4 + nx * 2.4, floor + CRANE.end, mid.z + uz * 7.4 + nz * 2.4)
+      : new THREE.Vector3(mid.x + ux * .8 + nx * 6.2, floor + CRANE.end, mid.z + uz * .8 + nz * 6.2);
+    const whole = [];
+    for (const k of [-.18, .25, .6, 1.12]) for (const side of [-1, 1]) {
+      const r = k > 1 ? 1.3 : body.r * .95;
+      whole.push([body.a.x + ux0 * k - uz * side * r, floor + (k > 1 ? hy - floor : 2.6), body.a.z + uz0 * k + ux * side * r]);
+    }
+    whole.push([keeper.x, floor, keeper.z], [keeper.x, floor + 1.9, keeper.z]);
+    const end = fitPoints(at1, new THREE.Vector3(mid.x * .7 + head.x * .3, floor + 1.2, mid.z * .7 + head.z * .3), whole, aspect, CRANE.margin);
+    return { at0, to0, lens0, at1, to1: end.aim, lens1: end.lens, nx, nz };
+  };
+  // The side, once per end: nothing before the face or the Keeper, the eye over the square, the face turned to it.
+  if (!cranes.has(scene)) {
+    let best = null;
+    for (const s of [1, -1]) {
+      const c = shots(s);
+      let cost = 0;
+      if (!craneClear(run, c.at0, head.x, hy, head.z) || !craneClear(run, c.at0, keeper.x, floor + 1.4, keeper.z)) cost += 10;
+      if (!craneClear(run, c.at1, mid.x, floor + 1.5, mid.z)) cost += 4;
+      // (high over the parapet it may stand out over the air a little; not out past the rim's great statues)
+      for (const p of [c.at0, c.at1]) cost += Math.max(0, Math.hypot(p.x - SQUARE.x, p.z - SQUARE.z) - SQUARE.r - 5) * 2;
+      if (rest && rest.dx * c.nx + rest.dz * c.nz < 0) cost += 12;
+      if (!best || cost < best.cost) best = { cost, s };
+    }
+    cranes.set(scene, best.s);
+  }
+  return shots(cranes.get(scene));
+}
+/** Where the eye goes as the scene gives the Keeper back: behind him, toward the stair, over clear ground (nothing of
+ * him between the eye, wherever the play's eye stands behind the Keeper, and the Keeper). */
+const giveBacks = new WeakMap();
+function giveBackYaw(run, foe, keeper) {
+  const scene = run.story.guardian.collapse;
+  if (giveBacks.has(scene)) return giveBacks.get(scene);
+  const body = lyingBody(foe, scene?.side ?? 'l');
+  const toStair = Math.atan2(0 - keeper.x, STAIR.from - keeper.z);
+  let best = toStair, most = -Infinity;
+  for (let i = 0; i <= 12; i++) for (const sign of i ? [1, -1] : [1]) {
+    const a = toStair + sign * i * 15 * RAD, at = k => ({ x: keeper.x - Math.sin(a) * k, z: keeper.z - Math.cos(a) * k }), far = at(14.5);
+    // (from a step behind him: he himself stands at the crown)
+    const gap = planeGap(body, at(1.5), far) - body.r;
+    if (gap > .8 && Math.hypot(far.x - SQUARE.x, far.z - SQUARE.z) <= SQUARE.r + 6) { best = a; break; }
+    if (gap > most) { most = gap; best = a; }
+  }
+  giveBacks.set(scene, best);
+  return best;
+}
+/** The nearest distance on the ground from the lying statue's line to a point (or a segment p-q). */
+function planeGap(body, p, q = p) {
+  let best = Infinity;
+  for (let k = 0; k <= 1; k += .125) {
+    const x = p.x + (q.x - p.x) * k, z = p.z + (q.z - p.z) * k;
+    const dx = body.b.x - body.a.x, dz = body.b.z - body.a.z, l2 = dx * dx + dz * dz || 1;
+    const c = Math.max(0, Math.min(1, ((x - body.a.x) * dx + (z - body.a.z) * dz) / l2));
+    best = Math.min(best, Math.hypot(x - body.a.x - dx * c, z - body.a.z - dz * c));
+  }
+  return best;
+}
+
 export function vigilShot(run, rig, hero, real, calm) {
   const shot = rig.shot, portrait = rig.camera.aspect < 1;
   const foe = run.stepName === 'colossus' || run.stepName === 'king' ? fightFoe(run) : null;
@@ -720,6 +852,31 @@ export function vigilShot(run, rig, hero, real, calm) {
         // The head as the view laid it; without a picture of him (a test of the eye alone), where the rules say it lies.
         const ruled = run.story.guardian.collapse.head;
         const head = fallenHead(run) ?? (ruled ? { x: ruled.x, y: land.height(ruled.x, ruled.z) + 2.8, z: ruled.z } : null), rest = headRest(run);
+        const keeperEnd = run.story.guardian.keeperEnd;
+        if (head && keeperEnd && t >= END.head) {
+          // The whole statue: the crane (CRANE). Held still on the face while the Keeper walks into the picture and
+          // stands; from his line it rises, slowly in and out, until the whole of him lies in the picture.
+          const c = crane(run, foe, head, keeperEnd, portrait, rig.camera.aspect), k = glide(END.rest, END.crane, t);
+          // The rise: up first, the swing over him after, so the eye never drops toward the stone.
+          const up = glide(END.rest, END.crane - 60, t);
+          shot.at.lerpVectors(c.at0, c.at1, k);
+          shot.at.y = c.at0.y + (c.at1.y - c.at0.y) * up;
+          shot.to.lerpVectors(c.to0, c.to1, k);
+          shot.lens = c.lens0 + (c.lens1 - c.lens0) * k;
+          // Once he stands at the head the Keeper never leaves the rising picture: the lens opens for him if it must.
+          if (t >= END.keeper) shot.lens = Math.min(portrait ? 84 : 66, Math.max(shot.lens, aroundLens(shot.at, shot.to,
+            [[keeperEnd.x, head.y - 2.7, keeperEnd.z], [keeperEnd.x, head.y - .6, keeperEnd.z]], rig.camera.aspect, 1.08)));
+          // A breath of a push in while it holds on the face.
+          shot.at.lerp(shot.to, .04 * smoothstep(END.head, END.rest, t) * (1 - k));
+          // The way back to play: a clean cut on the scene's last tick to the play's eye behind the Keeper, toward the
+          // stair, over clear ground; it is set there (settled) while the crane still hides it, never flown down through him.
+          want = t >= END.total - 1 ? 0 : 1;
+          if (t >= END.crane - 30) rig.settleTo?.(giveBackYaw(run, foe, keeperEnd));
+          key = 'finish';
+          shot.on = allowCut(run, key, calm ? (want > .5 ? 1 : 0) : want);
+          shot.free = true;
+          return;
+        }
         if (head && rest && t >= END.head) {
           // A cut to the calm face on its cheek, the eye low and near; two seconds, then the eye draws back and aside
           // until the Keeper stands whole beside it as he says his farewell.

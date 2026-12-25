@@ -274,7 +274,8 @@ export function limitsOf(scenario, bot, seed, result) {
   const add = text => limits.push({ scenario, bot, seed, tick: result.tick, text });
   if (fight) {
     if (scenario === 'vigil-king' && (result.duel > 120 || !result.finished)) add(`The King's duel took ${result.duel.toFixed(1)} s from his entrance, or did not finish`);
-    if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 40 || result.seconds > 70)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
+    // (the run counts the end's scene too: 15.3 s since the crane over the lying statue, END.total 920)
+    if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 40 || result.seconds > 74)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
     if (scenario === 'colossus' && bot === 'clumsy' && result.seconds > 120) add('Clumsy took more than 120 seconds');
     // Against the King one lost duel is no fault: his band is counted over all seeds (tools/fights.mjs).
     if (bot === 'careful' && !result.won && !fight.shadow && !scenario.startsWith('vigil-king')) add('Careful did not win');

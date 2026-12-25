@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smoothstep } from '../geometry.js';
-import { END, IMPACTS, insideSquare, PARTS, PIECE_NAMES } from '../colossus.js';
+import { END, insideSquare, lyingBody, PARTS, PIECE_NAMES } from '../colossus.js';
 import { GAIT } from '../levels/vigil/gait.js';
 import { GUARDIAN } from '../levels/vigil/land.js';
 import { stone, NOISE, shared } from './light.js';
@@ -82,8 +82,10 @@ for (int i = 0; i < 6; i++) {
   glow += vec3(.75, .28, 1.3) * sl * (.25 + .5 * sc.w) * min(1., uGuardian.x + .3);
 }
 // A great break: uBreakWarm.x its code, .y the warning (0-1): light comes up in the cracks of the stone about to go.
-// Its faces after are plain fresh stone, a little lighter than the weathered skin.
-diffuseColor.rgb *= 1. + .3 * vStone.b;
+// Its faces after are plain fresh stone, a little lighter than the weathered skin: only once that break has happened
+// (uBrokenBits, a bit a break code). Before it the stone that will break is his own weathered skin, not a pale patch.
+// (a piece that came off, vBreak < 0, is fresh stone)
+diffuseColor.rgb *= 1. + .3 * vStone.b * (vBreak < -.5 ? 1. : mod(floor(uBrokenBits / exp2(floor(vBreak + .5))), 2.));
 if (uBreakWarm.y > 0. && abs(vBreak - uBreakWarm.x) < .5) {
   vec3 bq = vGuardianLocal * uLocalMetres;
   float bweb = vnoise(bq.xy * 1.6 + bq.z) + .45 * vnoise(bq.zy * 4.1 + bq.x * 1.3);
@@ -122,6 +124,12 @@ outgoingLight += diffuseColor.rgb * vec3(.06, .065, .09) * (1. - moonSide) * uWh
 #ifdef FLOOR_LIGHT
 // Lying on the stone (the end), what faces down takes the floor's light: the cape under him is stone, never a black hole.
 outgoingLight += diffuseColor.rgb * vec3(.24, .2, .22) * smoothstep(.1, -.8, n.y) * uFloorLight;
+// The end's shot of his face (uFaceFill: the head's middle, strength): a soft cool fill from the moon's side, so the face
+// does not lie dark on dark; and the warmth of the Keeper's sword on the cheek as he comes (uFaceWarm: the blade, strength).
+float faceNear = 1. - smoothstep(.8, 1.9, distance(vAt, uFaceFill.xyz));
+outgoingLight += diffuseColor.rgb * vec3(.2, .24, .36) * uFaceFill.w * faceNear * (.25 + .75 * smoothstep(-.4, .8, dot(n, uSun)));
+vec3 toBlade = uFaceWarm.xyz - vAt; float bladeFar = length(toBlade), bladeFall = max(0., 1. - bladeFar / 3.6);
+outgoingLight += diffuseColor.rgb * vec3(1.3, .6, .22) * uFaceWarm.w * bladeFall * bladeFall * clamp((dot(n, toBlade / max(bladeFar, .001)) + .15) / 1.15, 0., 1.);
 #endif
 // The storm's violet comes after this: give most of it back as grey light now, so it lifts him without staining him.
 vec3 stormTint = diffuseColor.rgb * uStormColor * (uStorm * (.3 + .7 * max(n.y, 0.)));
@@ -375,10 +383,10 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     uGold: { value: 0 }, uGoldReach: { value: 0 }, uWound: { value: vec() }, uLocalMetres: { value: 1 },
     uEyeL: { value: vec(0, -100, 0) }, uEyeR: { value: vec(0, -100, 0) }, uEyeGlow: { value: 0 }, uHiddenPiece: { value: -1 }, uHiddenPieces: { value: new Float32Array(27) },
     uKeeperSight: { value: new THREE.Vector4(0, -100, 0, 1.4) }, uPieceDamage: { value: new Float32Array(27) },
-    uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, uWhole: { value: 1 }, uFloorLight: { value: 0 }, uBreakWarm: { value: new THREE.Vector4(0, -100, 0, 0) }, uScars: { value: new Float32Array(24) }, ...mapUniforms
+    uStruckPiece: { value: -1 }, uStrikeAt: { value: new THREE.Vector4() }, uWhole: { value: 1 }, uFloorLight: { value: 0 }, uBreakWarm: { value: new THREE.Vector4(0, -100, 0, 0) }, uBrokenBits: { value: 0 }, uFaceFill: { value: new THREE.Vector4() }, uFaceWarm: { value: new THREE.Vector4() }, uScars: { value: new Float32Array(24) }, ...mapUniforms
   };
   const materialCode = whole
-    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., mix(1.1, .5, smoothstep(.5, 4., vAt.y)), uWhole)\n#define NO_WORN\n#define FLOOR_LIGHT\nvarying float vCav, vBreak; uniform float uWhole, uFloorLight; uniform vec4 uBreakWarm, uScars[6];\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav; attribute vec2 _break;\n',
+    ? { head: '#define STONE_AT (vGuardianLocal * uLocalMetres)\n#define GIANT_LAMP_SCALE mix(1., mix(1.1, .5, smoothstep(.5, 4., vAt.y)), uWhole)\n#define NO_WORN\n#define FLOOR_LIGHT\nvarying float vCav, vBreak; uniform float uWhole, uFloorLight, uBrokenBits; uniform vec4 uBreakWarm, uScars[6], uFaceFill, uFaceWarm;\n' + guardianLight.head + mapHead, vertexHead: 'attribute float _cav; attribute vec2 _break;\n',
       vertex: 'vGuardianLocal = position; vCav = _cav * 2. - 1.; vBreak = _break.x;', albedo: guardianLight.albedo + WHOLE_STONE, after: WHOLE_GRADE, uniforms }
     : { head: guardianLight.head + mapHead, vertex: 'vGuardianLocal = position;', albedo: guardianLight.albedo + guardianLight.maps, uniforms };
   const skin = guardian.skin?.(uniforms, materialCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian', ...materialCode });
@@ -611,7 +619,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const BREAK_WARNS = { 1: 24, 2: 0, 3: 0, 4: 6, 5: 6 }, KNEE_GIVE = 16, BREAK_CAPE = 1, breaks = new Map(), breakMeshes = [];
   const breakWarm = uniforms.uBreakWarm;
   const chunkCode = { head: materialCode.head, vertexHead: 'attribute vec3 aRest; attribute float _cav;\n',
-    vertex: 'vGuardianLocal = aRest; vCav = _cav * 2. - 1.; vBreak = 0.;', albedo: materialCode.albedo, after: materialCode.after, uniforms };
+    vertex: 'vGuardianLocal = aRest; vCav = _cav * 2. - 1.; vBreak = -1.;', albedo: materialCode.albedo, after: materialCode.after, uniforms };
   const pieceSkin = whole ? guardian.skin?.(uniforms, chunkCode) ?? stone({ tint: 0xe4e4f2, moss: 0, key: 'guardian-break', ...chunkCode }) : null;
   // The cape (1) and a shin (4, 5) come off as thick slabs of plain chiselled stone (slabFrom below), never as cut
   // pieces of the skinned body: three shoulder slabs, two shin plates. The forearm (2, 3) stays in the floor where his
@@ -711,6 +719,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   function releaseBreak(entry, run, settled) {
     entry.stage = settled ? 'lying' : 'falling';
     broken |= 1 << entry.k;
+    uniforms.uBrokenBits.value = broken;
     body.updateMatrixWorld(true);
     const middle = vec().copy(entry.middle).applyMatrix4(body.matrixWorld);
     group.getWorldQuaternion(groupTurn);
@@ -856,11 +865,24 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     piece.mesh.updateMatrixWorld(true);
   }
   /** Each picture: the warnings run to their place, the falling pieces fall. */
-  function updateBreaks(run, dt, story, camera) {
+  function updateBreaks(run, dt, story, camera, e, t) {
     if (!whole) return;
     // A broken piece lying by the eye would fill the picture: it is not drawn within a few metres of it.
     if (camera) for (const entry of breaks.values()) if (entry.stage === 'lying' && !entry.planted) {
       for (const piece of entry.pieces) piece.mesh.visible = piece.p.distanceTo(camera.position) > 4.5;
+    }
+    // Where he comes to lie, the pieces broken off before (and the planted forearm) sink into the stone in the dust of
+    // his fall: nothing of them stands by his face or under him in the end's pictures.
+    const lying = story.keeperEnd && story.collapse && (e.state === 'finish' && t >= END.dust || e.state === 'dead') ? lyingBody(e, story.collapse.side ?? 'l') : null;
+    if (lying) {
+      const sink = e.state === 'dead' ? 1 : progress(END.dust, END.dust + 36, t), dx = lying.b.x - lying.a.x, dz = lying.b.z - lying.a.z, l2 = dx * dx + dz * dz;
+      for (const entry of breaks.values()) if (entry.stage === 'lying') for (const piece of entry.pieces) {
+        const k = THREE.MathUtils.clamp(((piece.p.x - lying.a.x) * dx + (piece.p.z - lying.a.z) * dz) / l2, -.15, 1.2);
+        if (Math.hypot(piece.p.x - lying.a.x - dx * k, piece.p.z - lying.a.z - dz * k) > lying.r + 1.6) continue;
+        piece.mesh.position.y = piece.p.y - 1.4 * sink;
+        piece.mesh.updateMatrixWorld(true);
+        if (sink >= 1) piece.mesh.visible = false;
+      }
     }
     // A run that starts past a break (a later step, a loaded save) finds it lying.
     if (story.shed) startBreak(BREAK_CAPE, run, true);
@@ -883,7 +905,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     if (!warm) breakWarm.value.y = 0;
   }
   function resetBreaks() {
-    broken = 0;
+    broken = uniforms.uBrokenBits.value = 0;
     for (const entry of breaks.values()) { entry.stage = 'whole'; for (const piece of entry.pieces) piece.mesh.visible = false; }
     breakWarm.value.y = 0;
   }
@@ -1070,7 +1092,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     const c = clips.get(name);
     mixer.stopAllAction();
     const action = mixer.clipAction(c).play();
-    action.time = Math.min(c.duration, Math.max(0, time));
+    // (a looping action set to its very end would wrap to its first frame)
+    action.time = Math.min(c.duration - 1e-4, Math.max(0, time));
     mixer.update(0);
   }
   /** The stance or the travel clip at this picture's moment. Returns the clip's table and tick, or null. */
@@ -1109,7 +1132,8 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   // (convex caps measured at load on the pose where he lies). No physics: the parts' keys are fixed here.
   const DEATH_CLIPS = whole ? ['DeathL', 'DeathR'].filter(name => clips.has(name)) : [];
   const deathReady = DEATH_CLIPS.length === 2;
-  const DEATH_BREAK = END.fallUntil + 8;
+  // (he breaks once he has settled flat in the dust: the parts are measured on the pose where he lies)
+  const DEATH_BREAK = END.settle;
   // The parts' keys (ticks after DEATH_BREAK, share of the way): a jump, a settle, the last bit.
   const PART_KEYS = [[0, 0], [9, .45], [15, .42], [24, .8], [30, .78], [48, 1]];
   const partKey = age => {
@@ -1158,9 +1182,11 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     });
     {
       // Where he lies: the impact's last pose (the head down), measured once in the body's own group space.
+      // (the group placed this picture: its matrix may still be the last picture's)
+      group.updateMatrixWorld(true);
       const pos = geometry.attributes.position, at = vec(), inverseGroup = group.matrixWorld.clone().invert();
       for (const d of built) {
-        play(d.name, (END.fallUntil + IMPACTS.at(-1)) / 60);
+        play(d.name, frames(d.name) / 30);
         group.updateMatrixWorld(true);
         const skinned = i => body.localToWorld(body.applyBoneTransform(i, at.fromBufferAttribute(pos, i))).applyMatrix4(inverseGroup).clone();
         // The parts' middles and the seams between them (edges whose two triangles lie in two parts).
@@ -2468,6 +2494,30 @@ void main() {
         effects?.dust(at.x, guardian.y + .3, at.z, Math.round(18 * big), 3.6 * big, .9);
         effects?.stones?.(at.x, guardian.y, at.z, Math.round(10 * big));
         chips(vec(at.x, guardian.y + .4, at.z), Math.round(10 * big));
+        // With the chest a bank of dust rises along the whole of where he will lie, thick and low: he settles flat on
+        // his back inside it (END.settle), and it thins as he lies still.
+        const e = run.enemies.find(x => x.id === ev.id);
+        if (ev.part === 'chest' && e && effects?.bits) {
+          const { a, b } = lyingBody(e, story.collapse?.side ?? 'l');
+          // The veil between him and the eye, as at the wake's swap: many ragged puffs up to his height, thick for
+          // the third of a second the settle takes, then falling apart.
+          if (eyeAt) for (let i = 0; i < 32; i++) {
+            const f = (i * .618) % 1, along = i / 31, hgt = .5 + (4.2 + .5 * along) * ((i * .41) % 1);
+            const x = a.x + (b.x - a.x) * (along * 1.3 - .15), z = a.z + (b.z - a.z) * (along * 1.3 - .15);
+            const dx = eyeAt.x - x, dz = eyeAt.z - z, l = Math.hypot(dx, dz) || 1, r = 2.6 + 1.2 * f;
+            effects.bits.add('stoneDust', x + dx / l * r, guardian.y + hgt, z + dz / l * r, {
+              vx: dx / l * (.6 + f), vy: -.15 - .2 * f, vz: dz / l * (.6 + f), size: 1.7 + 1 * f, grow: 1.6 + f, life: 1.05 + .4 * f,
+              color: [.40, .41, .48], alpha: .76 - .03 * hgt, drag: 1.4, spin: f - .5, long: 1 });
+          }
+          for (let i = 0; i < 18; i++) {
+            const f = (i * .618) % 1, along = i / 17, side = (f - .5) * 2;
+            const x = a.x + (b.x - a.x) * (along * 1.2 - .1), z = a.z + (b.z - a.z) * (along * 1.2 - .1);
+            const nx = -(b.z - a.z), nz = b.x - a.x, nl = Math.hypot(nx, nz) || 1;
+            effects.bits.add('stoneDust', x + nx / nl * side * 2.2, guardian.y + .4 + 1.2 * f, z + nz / nl * side * 2.2, {
+              vx: nx / nl * side * 1.2, vy: .5 + .4 * f, vz: nz / nl * side * 1.2, size: 2.4 + 1.2 * f, grow: 1.5, life: 1.25 + .35 * f,
+              color: [.40, .42, .48], alpha: .62, drag: 1.4, spin: f - .5, long: 1.2 });
+          }
+        }
       } else if (ev.type === 'deathKnee' && deathReady) {
         for (const name of ['LeftLeg', 'RightLeg']) { bones[name].getWorldPosition(at); effects?.dustRing?.(at.x, guardian.y + .1, at.z, 10, .8, 2.2); }
       } else if (ev.type === 'blockLand') {
@@ -2507,7 +2557,7 @@ void main() {
       model.position.set(0, 0, 0);
       model.rotation.set(0, 0, 0);
       model.visible = state !== 'wake' || t >= (guardian.stillUntil ?? WAKE_SWAP);
-      updateBreaks(run, dt, story, camera);
+      updateBreaks(run, dt, story, camera, e, t);
       showPieces(story);
       let power = story.shed ? 1.8 : .85, cracks = 1, action = null;
       // Swapped in for the kneeling statue in its pale look, he takes his own darker carved stone as he rises.
@@ -2724,9 +2774,13 @@ void main() {
       const parted = deathReady && showDeath(state === 'finish' || state === 'dead' ? deathOf(story) : null, state === 'dead' ? 1e4 : state === 'finish' ? t - DEATH_BREAK : -1);
       body.visible = model.visible && !parted;
       if (parted) {
-        const d = deathOf(story), head = vec().copy(d.head).applyMatrix4(group.matrixWorld);
+        // Where the head lies now, and the ways its face and crown look (from the posed bones: as drawn).
+        // (the head's middle: from the neck along the crown's way)
+        const turn = bones.Head.getWorldQuaternion(new THREE.Quaternion());
+        const head = bones.Head.getWorldPosition(vec()).add(vec(0, .75, 0).applyQuaternion(turn));
+        const flat = (v, key) => { v.applyQuaternion(turn).setY(0); if (v.lengthSq() < 1e-6) v.set(1, 0, 0); v.normalize(); return { [key + 'x']: v.x, [key + 'z']: v.z }; };
         setFallenHead(run, head);
-        setHeadRest(run, { x: head.x, z: head.z, ...flatDir(d.face, 'd'), ...flatDir(d.crown, 's'), tilt: .2 });
+        setHeadRest(run, { x: head.x, z: head.z, ...flat(vec(-1, 0, 0), 'd'), ...flat(vec(0, 1, 0), 's'), tilt: .2 });
         partedHead = head;
       } else partedHead = null;
       lightHit();
@@ -2779,13 +2833,21 @@ void main() {
       scenery(run, dt, THREE.MathUtils.clamp(t - e.stateTick, 0, 1), e);
       if (partedHead) {
         // The calm face lit as it lies; in its shots the warm light of the Keeper's blade low across it from the crown.
-        const head = partedHead, keeper = story.landing, face = flatDir(deathOf(story).face, 'd');
+        const head = partedHead, keeper = story.landing, face = headRest(run);
         faceLight.value.set(head.x, head.y, head.z, 1);
-        if (state === 'finish' && t >= END.head - 2 && keeper) {
+        if (state === 'finish' && t >= END.head - 2 && keeper && !story.keeperEnd) {
           const dx = keeper.x - head.x, dz = keeper.z - head.z, l = Math.hypot(dx, dz) || 1;
           faceWarm.value.set(head.x + dx / l * .8 + face.dx * .9, guardian.y + .95, head.z + dz / l * .8 + face.dz * .9, 1.5 * smoothstep(END.head - 2, END.head + 6, t));
         }
-      }
+        // The whole statue's face in the crane's shot: the cool fill from its cut on; the sword's warmth as the Keeper
+        // comes to the head and stands (his blade low at his side, toward the face).
+        const shot = state === 'finish' && t >= END.head - 1 ? 1 : 0, drawn = state === 'finish' ? finishPose(run, run.hero, mix) : null;
+        uniforms.uFaceFill.value.set(head.x, head.y, head.z, shot * .9);
+        if (shot && drawn) {
+          const toward = Math.atan2(head.x - drawn.x, head.z - drawn.z);
+          uniforms.uFaceWarm.value.set(drawn.x + Math.sin(toward) * .7, drawn.y + .7, drawn.z + Math.cos(toward) * .7, .75 * smoothstep(END.keeper - 70, END.keeper + 10, t));
+        } else uniforms.uFaceWarm.value.w = 0;
+      } else uniforms.uFaceFill.value.w = uniforms.uFaceWarm.value.w = 0;
       hideBetween(camera, run, state);
       const finishing = state === 'finish';
       // In the end the Keeper stands whole in the dust of the fall: none of it veils him.

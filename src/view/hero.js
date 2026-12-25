@@ -644,6 +644,31 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
   model.traverse(o => { if (o.isBone) bones[o.name] = o; });
   // The scenes' acts (src/view/acting.js): hips, spine, a knee down, hands that touch the other hero.
   const actor = makeActor(keeper ? 'keeper' : 'tavi', bones, group);
+  // A scene may hold the Keeper's blade low (the end, at the fallen guardian's head): the hand turns so the blade points
+  // down and forward, by a share k. The blade's line is the sword's longest side, its grip the end nearer the hand.
+  let bladeEnds = null;
+  const bladeTurn = new THREE.Quaternion(), bladeParent = new THREE.Quaternion(), bladeNow = new THREE.Quaternion();
+  function bladeDown(k, yaw) {
+    const mesh = arms.sword.mesh, palmBone = bones[BONE.hand];
+    if (!mesh?.geometry || !palmBone) return;
+    if (!bladeEnds) {
+      mesh.geometry.computeBoundingBox();
+      const box = mesh.geometry.boundingBox, size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      const axis = size.x >= size.y && size.x >= size.z ? 'x' : size.y >= size.z ? 'y' : 'z';
+      bladeEnds = [mid.clone(), mid.clone()];
+      bladeEnds[0][axis] = box.min[axis]; bladeEnds[1][axis] = box.max[axis];
+    }
+    mesh.updateWorldMatrix(true, false);
+    const a = mesh.localToWorld(bladeEnds[0].clone()), b = mesh.localToWorld(bladeEnds[1].clone()), at = palmBone.getWorldPosition(new THREE.Vector3());
+    const [grip, tip] = a.distanceTo(at) < b.distanceTo(at) ? [a, b] : [b, a];
+    const now = tip.sub(grip).normalize(), want = new THREE.Vector3(Math.sin(yaw) * .75, -.66, Math.cos(yaw) * .75).normalize();
+    bladeTurn.setFromUnitVectors(now, want);
+    bladeTurn.slerp(bladeNow.identity(), 1 - k);
+    palmBone.getWorldQuaternion(bladeNow).premultiply(bladeTurn);
+    palmBone.parent.getWorldQuaternion(bladeParent).invert();
+    palmBone.quaternion.copy(bladeParent.multiply(bladeNow));
+    palmBone.updateMatrixWorld(true);
+  }
   // The bones acts and faces may turn (all but the cape's, which its own cloth sets), and their clip pose this frame.
   const overClipBones = Object.values(bones).filter(b => !/Cape/.test(b.name));
   const overClip = { bones: overClipBones, q: overClipBones.map(() => new THREE.Quaternion()), p: overClipBones.map(() => new THREE.Vector3()), saved: false };
@@ -1121,6 +1146,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken);` }
       // A scene's act, else a line's gesture while he stands free (not in a fight, a roll or a run).
       const free = !scene?.clip && (h.state === 'move' || h.state === 'idle') && Math.hypot(h.vx ?? 0, h.vz ?? 0) < .4 && !(h.air > 0);
       actor.apply(scene?.act ?? actor.gestureAct(dt, free), dt);
+      if (keeper && scene?.bladeDown > 0 && arms.sword.node.visible) bladeDown(scene.bladeDown, yaw);
       if (face) { face.update(dt); face.pose(); }
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {

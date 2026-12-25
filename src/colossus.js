@@ -6,6 +6,7 @@ import { touches, release } from './enemies.js';
 import { shape } from './arsenal.js';
 import { SHORTEST, sample, stride } from './gait.js';
 import { GAIT } from './levels/vigil/gait.js';
+import { PUPIL_WAY } from './levels/vigil/pupil.js';
 
 const MOVES = ['fist', 'sweep', 'stamp', 'smash', 'backhand', 'throw', 'charge'];
 const SALT = 0x749af35b;
@@ -556,13 +557,16 @@ export function remember(run, e) {
 // The end's beats, in ticks of the finish (the guardian's death clips DeathL / DeathR play at half the tick: clip frame =
 // tick / 2): the strike at the brow (time slows, SLOW_PACE), stillness, gold cracks run over him, his eyes find the
 // Keeper and go out, the good knee gives way (knee), he tips over sideways (fall) and strikes the stone at fallUntil:
-// shoulder, chest and head a tenth of a second apart (IMPACTS), and breaks along his great cracks in the dust; the calm
-// face held (head), the Keeper walks to it (keeper) and says his line (rest); the scene holds until it is said.
+// shoulder, chest and head a tenth of a second apart (IMPACTS); in the dust he settles flat on his back (settle) and
+// breaks along his great cracks. The eye cuts to his face in profile from high beside it (head: the crane's start); the
+// Keeper walks into that picture to his head and stands there, sword low, head bowed, still (keeper); he says his line
+// (rest) as the eye rises slowly over the whole of him (crane) and holds until the end (total).
 export const END = { strike: 60, slowUntil: 72, gold: 108, look: 180, out: 192, knee: 196, fall: 244, fallUntil: 334, dust: 340,
-  head: 400, keeper: 520, rest: 580, total: 700 };
+  settle: 364, head: 400, keeper: 580, rest: 640, crane: 880, total: 920 };
 export const SLOW_PACE = .4;
-// The Keeper's walk at the end, round the crown to beyond the head: from this tick, metres a second, run cycles a second.
-export const KEEPER_WALK = { from: 340, speed: 2.6, cycles: .95 };
+// The Keeper's walk at the end, round the crown to his head: from this tick, at most this many metres a second (a
+// longer way is walked faster so he stands still by END.keeper), and his walk's cycles (two steps) a metre.
+export const KEEPER_WALK = { from: 352, speed: 1.9, cycles: .66 };
 /**
  * Where the Keeper stands on the ground in the finish's tick t (the rules keep him there, the picture draws him on the
  * same line): where he struck from until his blow lands (60-111 the picture flies him from it to the landing), then the
@@ -586,11 +590,11 @@ export function keeperPath(story, t) {
   }
   const legs = [[landing, via ?? end], [via ?? end, end]];
   const lengths = legs.map(([a, b]) => Math.hypot(b.x - a.x, b.z - a.z)), length = lengths[0] + lengths[1];
-  const span = Math.max(1, length / KEEPER_WALK.speed * 60), u = clamp((t - KEEPER_WALK.from) / span, 0, 1);
+  const span = Math.max(1, Math.min(length / KEEPER_WALK.speed * 60, END.keeper - KEEPER_WALK.from)), u = clamp((t - KEEPER_WALK.from) / span, 0, 1);
   let d = length * (u * u * (3 - 2 * u)), leg = 0;
   if (d > lengths[0] && lengths[1] > 0) { d -= lengths[0]; leg = 1; }
   const [a, b] = legs[leg], k = lengths[leg] ? Math.min(1, d / lengths[leg]) : 1;
-  return { x: mix(a.x, b.x, k), z: mix(a.z, b.z, k), leg, a, b, walking: u > 0 && u < 1 && length > .3, span };
+  return { x: mix(a.x, b.x, k), z: mix(a.z, b.z, k), leg, a, b, walking: u > 0 && u < 1 && length > .3, span, walked: length * (u * u * (3 - 2 * u)), pace: 4 * u * (1 - u) };
 }
 // Shoulder, chest, head: ticks after fallUntil.
 export const IMPACTS = [0, 6, 12];
@@ -599,6 +603,27 @@ export const IMPACTS = [0, 6, 12];
 export const DEATH_HEAD = { side: 5.4, front: -2.1 };
 // How wide his lying length is from his middle to the head's far side, for the room the fall needs.
 const LYING = 2.3;
+// The lying statue on the ground in the same frame: a capsule from between the feet to the head, as wide as his
+// shoulders with the arms beside him (measured on the baked clips' last pose).
+export const DEATH_BODY = { feet: { side: -.4, front: 1.3 }, radius: 2.4 };
+/** The nearest distance between the segments a-b and c-d on the ground. */
+function segmentGap(a, b, c, d) {
+  const along = (p, q, r) => {
+    const dx = r.x - q.x, dz = r.z - q.z, l2 = dx * dx + dz * dz || 1, k = clamp(((p.x - q.x) * dx + (p.z - q.z) * dz) / l2, 0, 1);
+    return Math.hypot(p.x - q.x - dx * k, p.z - q.z - dz * k);
+  };
+  const ux = b.x - a.x, uz = b.z - a.z, vx = d.x - c.x, vz = d.z - c.z, den = ux * vz - uz * vx;
+  if (Math.abs(den) > 1e-9) {
+    const s = ((c.x - a.x) * vz - (c.z - a.z) * vx) / den, t = ((c.x - a.x) * uz - (c.z - a.z) * ux) / den;
+    if (s >= 0 && s <= 1 && t >= 0 && t <= 1) return 0;
+  }
+  return Math.min(along(a, c, d), along(b, c, d), along(c, a, b), along(d, a, b));
+}
+/** The lying statue of a plan (side 'l' or 'r') on the ground: { a: feet, b: head, r }. */
+export function lyingBody(e, side) {
+  const sign = side === 'r' ? -1 : 1, at = (x, z) => bodyPoint(e, sign * x, 0, z);
+  return { a: at(DEATH_BODY.feet.side, DEATH_BODY.feet.front), b: at(DEATH_HEAD.side, DEATH_HEAD.front), r: DEATH_BODY.radius };
+}
 
 /**
  * The finish's plan, fixed as it begins: which side he falls to (the side of the hand he still has, unless the square has
@@ -609,15 +634,20 @@ export function deathPlan(run, e, side = null) {
   const story = run.story.guardian, prefer = story.armLost && story.armSide === 'l' ? -1 : 1;
   const plan = sign => {
     // (metres in his frame as the finish began: x to the side he falls to, z forward; the lying statue spans about
-    // -2..6.7 along x and -4.4..4 along z, measured on the clips)
+    // -2..6.7 along x and -4.7..3.3 along z, measured on the clips)
     const at = (x, z) => bodyPoint(e, sign * x, 0, z);
     const head = at(DEATH_HEAD.side, DEATH_HEAD.front), middle = at(DEATH_HEAD.side * .5, 0);
-    const room = insideSquare(head, LYING) && insideSquare(middle, LYING + 1.5) && insideSquare(at(7.9, -.6), 1);
+    const room = insideSquare(head, LYING) && insideSquare(middle, LYING + 1.5) && insideSquare(at(7.7, -.65), 1) && insideSquare(at(DEATH_BODY.feet.side, DEATH_BODY.feet.front), 1.6);
     const landing = safeKeeper(run, e, at(4.6, 5.6), 2.5);
     // The Keeper's landing clear of the lying statue, and his walk round the crown to beyond the head.
     const clear = Math.abs((landing.x - e.x) * e.fx + (landing.z - e.z) * e.fz) > 4.8;
-    const via = safeKeeper(run, e, at(7.9, 3.2), 2.4), keeper = safeKeeper(run, e, at(7.9, -.6), 2.4);
-    return { side: sign > 0 ? 'l' : 'r', head, landing, via, keeper, score: (room ? 0 : 2) + (clear ? 0 : 1) + (sign === prefer ? 0 : .5) };
+    // He ends beside the head on the far side from the eye of the end (the face is turned up and to his back's side, the eye
+    // stands beyond the crown): round the crown from his landing, never between the eye and the face.
+    const via = safeKeeper(run, e, at(8.6, 2), 2.4), keeper = safeKeeper(run, e, at(7.7, -.65), 2.4);
+    // The way to the stair stays free: the pupil's from his place by the lamp, and the Keeper's from the head.
+    const body = lyingBody(e, sign > 0 ? 'l' : 'r'), mouth = { x: 0, z: STAIR.from + 1.5 };
+    const free = segmentGap(body.a, body.b, PUPIL_WAY[0], PUPIL_WAY[1]) > body.r + .8 && segmentGap(body.a, body.b, keeper, mouth) > body.r - .2;
+    return { side: sign > 0 ? 'l' : 'r', head, landing, via, keeper, score: (room ? 0 : 2) + (clear ? 0 : 1) + (free ? 0 : 1.5) + (sign === prefer ? 0 : .5) };
   };
   // A side fixed before (as he knelt) stands.
   const [best] = side ? [plan(side === 'l' ? 1 : -1)] : [plan(prefer), plan(-prefer)].sort((a, b) => a.score - b.score);
