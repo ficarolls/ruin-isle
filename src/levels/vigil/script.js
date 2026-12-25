@@ -323,6 +323,15 @@ function breakSword(run, at, events, film = false) {
   events.push({ type: 'broken', film, ...position(at) });
 }
 
+/**
+ * Where a film may put the Keeper: clear of the bowls, with whole stone under his feet (the bridge may be gone just past
+ * the stub), inside the King's arena (never on the stair behind the fire that closes it).
+ */
+const staging = run => ({ walk: ground.walk, height: ground.height,
+  clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2)
+    && [[0, 0], [.7, 0], [-.7, 0], [0, .7], [0, -.7]].every(([dx, dz]) => !ground.hole(x + dx, z + dz, run))
+    && (run.story.arena === 'court' ? z <= COURT.south - 1.2 : run.story.arena === 'square' ? Math.hypot(x - SQUARE.x, z - SQUARE.z) <= SQUARE.r - 1.5 : true) });
+
 /** One tick of a taking's film: beats by the story's `taking`, ticks from its loss. */
 function takingStep(run, enemy, events, spec) {
   const { story } = run, beats = TAKINGS[story.taking], index = story.takeIndex;
@@ -361,12 +370,7 @@ function takingStep(run, enemy, events, spec) {
   }
   // At the cut to the King close both stand in the staging: the Keeper some metres off, unseen as he moves.
   if (t === beats.stage) {
-    const hero = run.hero, spot = stage(enemy, hero, beats.gap, { walk: ground.walk, height: ground.height,
-      // Clear of the bowls, and with whole stone under his feet (the bridge may be gone just past the stub).
-      // Inside the King's arena too: never on the stair behind the fire that closes it.
-      clear: (x, z) => BRAZIERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 1.2)
-        && [[0, 0], [.7, 0], [-.7, 0], [0, .7], [0, -.7]].every(([dx, dz]) => !ground.hole(x + dx, z + dz, run))
-        && (story.arena === 'court' ? z <= COURT.south - 1.2 : story.arena === 'square' ? Math.hypot(x - SQUARE.x, z - SQUARE.z) <= SQUARE.r - 1.5 : true) });
+    const hero = run.hero, spot = stage(enemy, hero, beats.gap, staging(run));
     if (spot) Object.assign(hero, { x: spot.x, z: spot.z, px: spot.x, pz: spot.z, vx: 0, vz: 0, fx: (enemy.x - spot.x) / beats.gap, fz: (enemy.z - spot.z) / beats.gap });
     story.staged = !!spot;
   }
@@ -378,8 +382,11 @@ function takingStep(run, enemy, events, spec) {
   // The Dawn's and the flame's films give the fight back where it was: the Keeper stands where he stood before them
   // (the hammer's and the spear's films keep their old staging, their odds were measured with it).
   if (t === long - 1 && story.before) {
-    const { x, z } = story.before, hero = run.hero;
-    Object.assign(hero, { x, z, px: x, pz: z, vx: 0, vz: 0 });
+    const hero = run.hero;
+    // After the flame's film the fight is the King's stillness and then his blows on a Keeper who may have stood at the
+    // stub's very end: he takes the stance spot the other films use (clear stone in the arena), not his old place.
+    const spot = story.taking === 'fire' ? stage(enemy, hero, TAKINGS.spear.gap, staging(run)) : story.before;
+    if (spot) Object.assign(hero, { x: spot.x, z: spot.z, px: spot.x, pz: spot.z, vx: 0, vz: 0 });
     story.before = null;
   }
   if (t === long - 1 && index === POWERS.length - 1) { lastFire(run, enemy, spec, events); return; }
