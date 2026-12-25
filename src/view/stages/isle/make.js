@@ -122,6 +122,7 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   sea.geometry.dispose();
   sea.geometry = seaGeometry();
   sea.position.set(0, SEA, -90);
+  sea.name = 'sea';
   group.add(sky.dome, sea);
   await breathe();
 
@@ -159,6 +160,9 @@ void main() {
   // Seen along its face the bank has no edge: a face turned away from the eye fades, so its corners are soft.
   vec3 eye = normalize(cameraPosition - vAt);
   a *= smoothstep(.05, .45, abs(dot(normalize(vN), eye)));
+  // Seen from above (the glide, a film's high shot) an upright bank is only a thin straight strip on the water: it
+  // fades as the eye looks down on it, and it rises out of the sea softly, never in a line where it meets the water.
+  a *= smoothstep(.8, .45, eye.y) * smoothstep(0., 5., vAt.y + (s - .5) * 4.);
   // And it thins out towards the ends of each face, in a wandering line: no straight edge at a corner.
   a *= smoothstep(0., 34., min(vEnds.x, vEnds.y) + (s - .5) * 30.);
   // Darkest where it lies on the sea, a little lighter and bluer in its rolling top.
@@ -169,7 +173,7 @@ void main() {
 }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide
   })) : null;
-  if (wall) { wall.renderOrder = 4; group.add(wall); }
+  if (wall) { wall.renderOrder = 4; wall.name = 'closed-smoke'; group.add(wall); }
 
   // What each part draws of its own: the yard's pool and lifts, the Hearth's fire ring.
   const own = [];
