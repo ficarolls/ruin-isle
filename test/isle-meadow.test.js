@@ -712,3 +712,18 @@ test('the first look comes once, where the way meets the open meadow, names the 
   assert.ok(lookAt !== null, 'the look came');
   assert.ok(tellAt !== null && tellAt - lookAt >= 4 * 60, `a foe began an attack ${tellAt - lookAt} ticks after the look began`);
 });
+
+test('the high rest is level only on the rock, and the bowl\'s parapet is solid', async () => {
+  const { parapet, BOWL } = await import('../src/levels/isle/meadow/crag.js');
+  // East of the bowl the rest's outline ran on past the rock's edge: there is no floor at its height now.
+  const past = land(-39.49, -33.6);
+  assert.ok(past === null || past < 40, `floor at ${past} past the rock`);
+  // Walk into a parapet block from the paving: he stops in front of it.
+  const run = createRun({ level: 'isle', seed: 2 });
+  run.tale.phase = 'isle'; run.stepName = 'free';
+  const p = parapet()[0], dx = p.x - BOWL.x, dz = p.z - BOWL.z, d = Math.hypot(dx, dz);
+  const sx = BOWL.x + dx / d * 3, sz = BOWL.z + dz / d * 3;
+  Object.assign(run.hero, { x: sx, z: sz, px: sx, pz: sz, y: BOWL.y, py: BOWL.y, vy: 0, air: 0 });
+  for (let t = 0; t < 90; t++) step(run, { x: dx / d, z: dz / d });
+  assert.ok(Math.hypot(run.hero.x - BOWL.x, run.hero.z - BOWL.z) < 4.3, 'stopped at the parapet');
+});

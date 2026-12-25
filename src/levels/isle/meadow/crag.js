@@ -29,7 +29,7 @@ export const STACKS = [
 ];
 export const HIGH = STACKS[3];
 /** The bounds of the crag and its paths, for the pictures and the land. */
-export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: ROCK_MAP.x0, x1: -14, z0: ROCK_MAP.z0, z1: ROCK_MAP.z0 + ROCK_MAP.nz - 1 };
+export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: ROCK_MAP.x0, x1: ROCK_MAP.x0 + ROCK_MAP.nx - 1, z0: ROCK_MAP.z0, z1: ROCK_MAP.z0 + ROCK_MAP.nz - 1 };
 
 // The rock off the way (rockmap.js): its top every metre, read between the four nearest points. Where any of the four
 // has no rock, the nearest one decides, so a cliff's edge stays a sharp edge and not a ramp into the sea.
@@ -37,6 +37,11 @@ const ROCK = (() => {
   const raw = typeof atob === 'function' ? Uint8Array.from(atob(ROCK_MAP.data), c => c.charCodeAt(0)) : Buffer.from(ROCK_MAP.data, 'base64');
   return new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
 })();
+/** Whether the picture's rock stands up to about `y` at (x, z) (within 1.5 m under it), within half a metre. */
+function rockAt(x, z, y) {
+  for (const [dx, dz] of [[0, 0], [.5, 0], [-.5, 0], [0, .5], [0, -.5]]) { const r = rockTop(x + dx, z + dz); if (r !== null && r > y - 1.5) return true; }
+  return false;
+}
 /** The rock's top at (x, z) by the map, or null. */
 export function rockTop(x, z) {
   const { x0, z0, nx, nz, step } = ROCK_MAP, fx = (x - x0) / step, fz = (z - z0) / step;
@@ -136,6 +141,8 @@ export function crag(x, z, rock = true) {
   if (Math.hypot(x - CLEFT.x, z - CLEFT.z) < CLEFT.r) best = GROTTO.y;
   for (const s of STACKS) {
     if (Math.hypot(x - s.x, z - s.z) > s.r * 1.2 || !inside(s.corners, x, z)) continue;
+    // A rest is level only where the picture's rock carries it: past the rock's edge its outline is air.
+    if (!rockAt(x, z, s.top)) continue;
     best = Math.max(best ?? -Infinity, s.top);
   }
   for (const r of RAMPS) {
@@ -152,6 +159,22 @@ export function crag(x, z, rock = true) {
 export const GOAT_PATH = RAMPS.filter((_, i) => i !== 1).flatMap(r => r.points);
 /** Where the path rests: the tops of the three lower stacks, and the bowl's. */
 export const RESTS = STACKS.map(s => ({ x: s.x, z: s.z, y: s.top, name: s.name }));
+/**
+ * The bowl's broken parapet towards the sea: blocks on a ring of 4.5 m, a gap towards the Hearth (north) for the leap,
+ * the side toward the meadow and the way's arrival open, some fallen. The picture lays these blocks; the rules make each one a solid.
+ */
+export function parapet() {
+  const out = [], hearth = Math.atan2(-180 - BOWL.z, 0 - BOWL.x), meadow = Math.atan2(.88, .48);
+  // and where the way comes up onto the top: the ramp's last metres
+  const [ex, ez] = RAMPS[4].points.at(-2), arrive = Math.atan2(ez - BOWL.z, ex - BOWL.x);
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2, off = d => Math.abs(Math.atan2(Math.sin(a - d), Math.cos(a - d)));
+    const h = Math.sin(i * 12.9898 + 4.1) * 43758.5453, k = h - Math.floor(h);
+    if (off(hearth) < .38 || off(meadow) < .7 || off(arrive) < .6 || k < .25) continue;
+    out.push({ x: BOWL.x + Math.cos(a) * 4.5, z: BOWL.z + Math.sin(a) * 4.5, a, tall: .45 + (k - .25) / .75 * .5 });
+  }
+  return out;
+}
 /** The fire bowl on the high top's rim toward the meadow. */
 // On the high top, near its front edge toward the meadow and on the rock (the top drops to the lower ledge 2 to 4 m
 // south of it): from the path its outline stands against the sky over the edge, on a low drum of court stone.

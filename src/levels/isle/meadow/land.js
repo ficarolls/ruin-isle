@@ -6,7 +6,7 @@
 import { box, circle, clamp, fbm, mix, noise, smoothstep } from '../../../geometry.js';
 import { STEP_UP } from '../../../space.js';
 import * as old from './old.js';
-import { BOWL, CRAG, HIGH, LEDGE_WEST, STACKS, crag, nearCrag, rampGap } from './crag.js';
+import { BOWL, CRAG, HIGH, LEDGE_WEST, STACKS, crag, nearCrag, parapet, rampGap } from './crag.js';
 
 export const { SEA, FLOOR, COURT, PLACES, PATH, STONES, TOWER, TOWER_WAY, SECRET_CHESTS, pathDistance } = old;
 
@@ -190,7 +190,9 @@ export const EDGES = [
   // The breach in the court's west wall: shut until the Watcher throws the wall down.
   wallBox(BREACH.x0, BREACH.x1, BREACH.z0, BREACH.z1, { gate: 'breach', low: FLOOR - 1, high: WALL_TOP, name: 'breach' }),
   // Its heap on the ledge: open (no heap) until the wall falls, shut until the Watcher sweeps it away.
-  wallBox(HEAP.x0, HEAP.x1, HEAP.z0, HEAP.z1, { gate: 'heap', low: FLOOR - 1, high: HEAP.high, name: 'heap' })
+  wallBox(HEAP.x0, HEAP.x1, HEAP.z0, HEAP.z1, { gate: 'heap', low: FLOOR - 1, high: HEAP.high, name: 'heap' }),
+  // The bowl's parapet: each block a solid (the picture lays the same blocks, full/cragdress.js).
+  ...parapet().map(p => ({ x: p.x, z: p.z, r: .5, low: BOWL.y - 1, high: BOWL.y + .1 + p.tall, name: 'parapet' }))
 ];
 
 /** Warm air over the lit bowl: its own foot is the crag's top (it blows only once the fire burns: script.js). */

@@ -2,7 +2,7 @@
 // outer side where it falls away, the bowl's paved round on its drum, and mist where the falls meet
 // the sea. The meadow's own trees grow on the crag too (cragTrees, drawn by full/grass.js). Each kind is one draw.
 import * as THREE from 'three';
-import { BOWL, FALL, RAMPS, RESTS, crag, rockTop } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, FALL, RAMPS, RESTS, crag, parapet, rockTop } from '../../../../../levels/isle/meadow/crag.js';
 import { makeRandom } from './grass.js';
 import { SHORE } from './cragshore.js';
 
@@ -83,15 +83,8 @@ export function makeCragDress(stoneMaterial, toon, shared) {
     const a = (i + course * .5) / 22 * Math.PI * 2, r = 4.45 - course * .12;
     put(BOWL.x + Math.cos(a) * r, BOWL.y - .5 - course * .62, BOWL.z + Math.sin(a) * r, 1.25, .58, .7, -a + Math.PI / 2);
   }
-  // the parapet: towards the sea, broken, one gap towards the Hearth (north) for his leap
-  const hearth = Math.atan2(-180 - BOWL.z, 0 - BOWL.x);
-  for (let i = 0; i < 26; i++) {
-    const a = i / 26 * Math.PI * 2, off = Math.abs(Math.atan2(Math.sin(a - hearth), Math.cos(a - hearth)));
-    const meadow = Math.abs(Math.atan2(Math.sin(a - Math.atan2(.88, .48)), Math.cos(a - Math.atan2(.88, .48))));
-    if (off < .38 || meadow < .7 || random() < .25) continue;              // the gap, the way in from the meadow, broken stones
-    const tall = .45 + random() * .5;
-    put(BOWL.x + Math.cos(a) * 4.5, BOWL.y + tall / 2 + .1, BOWL.z + Math.sin(a) * 4.5, .95, tall, .5, -a + Math.PI / 2, (random() - .5) * .1);
-  }
+  // the parapet: the rules' blocks (crag.js parapet()), each a solid there
+  for (const p of parapet()) put(p.x, BOWL.y + p.tall / 2 + .1, p.z, .95, p.tall, .5, -p.a + Math.PI / 2, (random() - .5) * .1);
   // low stones where the way falls away, laid flat on its rim
   for (const p of deepEdges(1.2, 1.7)) if (random() > .3) put(p.x, p.y + .12, p.z, .6 + random() * .4, .3 + random() * .2, .45, Math.atan2(p.nx, p.nz), (random() - .5) * .08);
   const box = new THREE.BoxGeometry(1, 1, 1);

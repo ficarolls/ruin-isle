@@ -66,12 +66,12 @@ export function makeCrag(file, phone) {
   // The lowest tier (a phone, or any small device that needs it) draws the light rock and casts no shadow with it; the
   // rock keeps its own shadow otherwise (no twin: the swap would leave one behind).
   rock.userData.shadowTwin = 'own';
-  const near = rock.geometry, light = parts.crag_phone.geometry;
-  // On the lowest tier, seen from far (the meadow's walk), the turf skin and the dressing (given as `far`) are left out:
-  // at that distance they are a few pixels, and a phone pays for each draw.
+  const near = parts.crag_near, light = parts.crag_phone, seen = [[-50, -15], [-101.5, 3.1], [-45, -32], [-20, -20]];
+  const use = part => { rock.geometry = part.geometry; part.matrixWorld.decompose(rock.position, rock.quaternion, rock.scale); };
   group.userData.tier = (tier, eye, far = []) => {
-    const low = (tier?.index ?? tier) === 0, away = low && eye && Math.hypot(eye.x + 50, eye.z + 15) > 70;
-    rock.geometry = low ? light : near;
+    const low = (tier?.index ?? tier) === 0;
+    const away = low && eye && Math.min(...seen.map(([x, z]) => Math.hypot(eye.x - x, eye.z - z))) > 70;
+    use(low ? light : near);
     rock.castShadow = !low;
     grass.visible = !away;
     for (const o of far) o.visible = !away;
