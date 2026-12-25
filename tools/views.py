@@ -117,14 +117,18 @@ def measure(browser, url, link, setup, play):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--json', type=Path, metavar='FILE', help='also write every count to FILE')
+    parser.add_argument('--root', type=Path, default=ROOT / 'dist-lab', metavar='DIR',
+                        help='the lab build to measure (another build, such as the one a phone carried, to compare like with like)')
+    parser.add_argument('--only', metavar='TEXT', help='only the views whose name holds TEXT')
     args = parser.parse_args()
-    if not (ROOT / 'dist-lab' / 'index.html').is_file():
-        parser.error('dist-lab/index.html is missing. Run node build.mjs --lab first.')
-    url, results, over = server(ROOT / 'dist-lab'), [], []
+    if not (args.root / 'index.html').is_file():
+        parser.error(f'{args.root}/index.html is missing. Run node build.mjs --lab first.')
+    url, results, over = server(args.root), [], []
+    views = [v for v in VIEWS if not args.only or args.only in v[0]]
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel='chrome', headless=True, args=FLAGS)
         try:
-            for name, link, setup, play in VIEWS:
+            for name, link, setup, play in views:
                 count = measure(browser, url, link, setup, play)
                 count['view'] = name
                 results.append(count)
