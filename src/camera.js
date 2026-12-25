@@ -20,7 +20,7 @@ export function createCamera() {
   // the shot, so the walk keeps its own yaw: the player's keys mean what they meant. It eases in, holds, eases out.
   let glance = null;
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
-  let rest = 0, untouched = 0, keepSpeed = 0, keeping = false;
+  let rest = 0, untouched = 0, keepSpeed = 0, keeping = false, turns = 0, alongWay = false;
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
@@ -71,8 +71,13 @@ export function createCamera() {
     // Ending fades out from where the glance stands: early in its fade-in it never swings on toward the place first.
     endGlance() { if (glance && glance.out === undefined) glance.out = glance.on ?? 0; },
     get glancing() { return !!glance; },
+    /** How many times the hand has turned the eye: a held way keeps its meaning until the keys or the hand change. */
+    get turns() { return turns; },
+    /** Whether the eye last turned along a narrow way under a walking hero: held keys follow it (up the stair stays up). */
+    get alongWay() { return alongWay; },
     turn(dx, dy) {
       if (!dx && !dy) return;
+      turns++;
       this.endGlance();                                          // turning the eye himself ends a glance
       yaw = wrap(yaw - dx);
       pitch = clamp(pitch + dy, -6 * RAD, 62 * RAD);
@@ -89,7 +94,8 @@ export function createCamera() {
       hand = Math.max(0, hand - dt);
       // place.still: the eye never turns by itself. What the hand set (yaw and pitch) stays while he fights or stands;
       // only plain running wears it off, and then the eye swings slowly behind his run.
-      const still = place.still, pace0 = Math.hypot(h.vx, h.vz);
+      const still = place.still, pace0 = Math.hypot(h.vx, h.vz), walking = pace0 > 1 && h.state === 'move';
+      alongWay = false;
       if (still) {
         untouched += dt;
         // In a duel (place.keep names the foe) the eye follows him slowly when he leaves the middle 60 % of the picture
@@ -145,7 +151,8 @@ export function createCamera() {
           yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95 - glide * .7) * Math.min(1, pace / 5.5));
         }
         // A stage can name the way to look where its own shapes would close the picture in.
-        if (aim !== null && !still) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
+        // On a narrow way the eye turns along it only while he walks: a standing hero's view (and so his keys) stays.
+        if (aim !== null && !still && (!steady || walking)) { yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt))); alongWay = steady; }
         if (!aimOnly && !still && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           // How far to the side he may stand before the eye turns. A stage may ask (tallBoss) that a tall screen, which
@@ -167,7 +174,7 @@ export function createCamera() {
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
       // place.still: only a real wall lifts it (more than .3 m short), never the free room's own margin, so a low hand stays low.
       const climb = back < length * Math.cos(pitch) - (still ? .3 : 0) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
-      if (back < length * .75 && !hand && (wide || steady) && !still) {
+      if (back < length * .75 && !hand && (wide || steady && walking) && !still) {
         // Still tight: swing to the side where there is more room (on a narrow way, toward its open side).
         const left = place.room(pivot.x, pivot.z, -Math.sin(yaw + .5), -Math.cos(yaw + .5), length + .4, run);
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);
@@ -185,9 +192,11 @@ export function createCamera() {
       // Boxed in (a shut gate or a deep wall right behind him, as after a retry in the court's gateway): rather than
       // sit on his head the eye rises over him and looks down, where there is room. Only its height changes, never the
       // way it faces, so the keys keep their meaning.
-      const over = Math.max(high, 70 * RAD), cpo = Math.cos(over);
+      // (on a narrow way not steeper than 50°: from straight above one cannot see where the way goes on)
+      const over = Math.max(high, (steady ? 50 : 70) * RAD), cpo = Math.cos(over);
       offset.set(-Math.sin(yaw) * cpo, Math.sin(over), -Math.cos(yaw) * cpo);
-      const above = limit < Math.min(2.4, length * .45) ? place.clip(pivot, offset, length, run) : 0;
+      // On a narrow way the eye keeps about 3 m from him: closer than that it rises over him instead.
+      const above = limit < (steady ? Math.min(3, length * .6) : Math.min(2.4, length * .45)) ? place.clip(pivot, offset, length, run) : 0;
       lift = ease(lift, above > limit + 1.2 ? 1 : 0, 4, dt);
       if (lift > .005) {
         high += (over - high) * lift;

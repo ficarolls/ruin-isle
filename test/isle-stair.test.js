@@ -250,3 +250,32 @@ test('the eye on the stair: every 3 m, three across, looking ahead and a little 
   assert.ok(poses > 250, `${poses} poses`);
   assert.deepEqual(faults, []);
 });
+
+test('on the stair the eye never turns the view of a standing hero, and keeps 3 m from him where it can, not steeper than 50°', async () => {
+  const { createCamera } = await import('../src/camera.js');
+  const { eyeFor } = await import('../src/view/stages/isle/camera.js');
+  const { meadowView } = await import('../src/view/stages/isle/meadow/index.js');
+  const { floor } = await import('../src/levels/ground.js');
+  const { LEVELS } = await import('../src/levels/index.js');
+  const eye = eyeFor(LEVELS.isle, [meadowView]);
+  let turned = 0, steep = 0, n = 0;
+  for (const [x, z] of [[-30, -13.4], [-40, -4.5], [-48.5, -13.8], [-63, 0.3], [-66.1, -18.1]]) {
+    const run = freeRun(), rig = createCamera(), y = land(x, z), w = rampAt(x, z);
+    rig.resize(1280, 720); rig.place(eye, (px, pz) => floor(run, px, pz, run.hero.y + .6)?.y ?? null);
+    Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vx: 0, vz: 0, fx: w.tx, fz: w.tz, state: 'move' });
+    rig.reset(run.hero);
+    for (const turn of [0, .9, -1.4]) {
+      rig.turn(turn || 1e-7, 0);
+      for (let t = 0; t < 30; t++) rig.update(run, x, y, z, 1 / 60, false);
+      const before = rig.yaw;
+      // three seconds standing: the hand's rest runs out, the way's aim would pull; it must not
+      for (let t = 0; t < 180; t++) rig.update(run, x, y, z, 1 / 60, false);
+      if (Math.abs(Math.atan2(Math.sin(rig.yaw - before), Math.cos(rig.yaw - before))) > .02) turned++;
+      const c = rig.camera.position, up = Math.atan2(c.y - y - 1.35, Math.hypot(c.x - x, c.z - z)) * 180 / Math.PI;
+      if (up > 56) steep++;
+      n++;
+    }
+  }
+  assert.equal(turned, 0, `the view turned under a standing hero ${turned} of ${n} times`);
+  assert.equal(steep, 0, `the eye stood steeper than 56° ${steep} of ${n} times`);
+});

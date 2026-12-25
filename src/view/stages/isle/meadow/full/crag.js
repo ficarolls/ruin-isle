@@ -159,12 +159,21 @@ export function makeBowl(stoneMaterial, kit) {
   const group = new THREE.Group();
   const profile = [[0, 0], [1.25, 0], [1.4, .35], [1.1, .6], [1.25, .75], [2.1, 1.25], [2.25, 1.5], [2.0, 1.55], [1.6, 1.25], [0, 1.15]]
     .map(([r, y]) => new THREE.Vector2(r, y));
-  const bowl = new THREE.Mesh(new THREE.LatheGeometry(profile, 12), stoneMaterial);
+  // Its stone carries its colour (stone(): r light, g warmth, b the burnt tint and the glow): the rim and the drum the
+  // court's stone, the inside burnt black with ash, its embers glowing the sacred gold while the fire burns (uCarve).
+  const lathe = new THREE.LatheGeometry(profile, 12), colour = new Float32Array(lathe.attributes.position.count * 4);
+  for (let i = 0; i < lathe.attributes.position.count; i++) colour.set(i % profile.length >= 8 ? [.08, .15, .7, 1] : [1, .45, 0, 1], i * 4);
+  lathe.setAttribute('color', new THREE.BufferAttribute(colour, 4));
+  const bowl = new THREE.Mesh(lathe, stoneMaterial);
   bowl.castShadow = bowl.receiveShadow = true;
-  const step = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 3.2, .5, 8).translate(0, -.2, 0), stoneMaterial);
+  const drum = new THREE.CylinderGeometry(2.9, 3.2, .5, 8).translate(0, -.2, 0);
+  drum.setAttribute('color', new THREE.BufferAttribute(new Float32Array(drum.attributes.position.count * 4).map((_, i) => [1, .45, 0, 1][i % 4]), 4));
+  const step = new THREE.Mesh(drum, stoneMaterial);
   step.receiveShadow = true;
   group.add(step, bowl);
   const fireUniforms = { uTime: kit.shared.uTime, uLit: { value: 0 } };
+  // the embers burn as the fire does
+  if (stoneMaterial.userData.uniforms) stoneMaterial.userData.uniforms.uCarve = fireUniforms.uLit;
   // The fire: broad ribbons that turn upwards round each other, orange at their edges and tips, gold inside, white
   // only in a small heart at the root; one sees through them. Exposure low enough that it keeps its colour.
   const ribbons = [];

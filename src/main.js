@@ -55,6 +55,7 @@ const duration = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(sec
 const input = createInput({ surface: ui.world, stick: ui.stick, strikeButton: ui.strike, dashButton: ui.dash, jumpButton: ui.jump, skipButton: ui.skip });
 const sound = createSound(), rig = createCamera();
 let glanceWay = null, lastWay = null;             // the keys held when a glance began, and at the last tick
+let heldWay = null, heldYaw = 0, heldTurns = 0;   // on the isle: the keys held, and the eye's way when they were taken
 const ear = { x: 0, z: 0, rx: 1, rz: 0 }, air = { moving: 0, ground: false, surface: 'grass', time: 0 };
 const soundWhere = {}, hover = { type: 'hover' }, confirm = { type: 'confirm' };
 let soundScene = null, soundLevel;
@@ -980,7 +981,15 @@ export function advance(ms, draw = true) {
     while (pile >= DT && (playable(flow) || walking && flow.state === 'shore')) {
       pile -= DT;
       const held = scene?.bars;
-      const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash), keep = input.holds();
+      const m = held || walking ? { x: 0, z: 0 } : input.move(), press = input.presses(run.buttons.dash), keep = input.holds();
+      // On the isle a held way keeps the meaning it had when it was taken: the eye turning by itself (after a large foe,
+      // away from a wall) does not bend it; a new key, a let-go or the player's own turn of the eye takes it afresh. Only
+      // along a narrow way, where the eye follows the walking hero round its bends, the keys follow too: up stays up.
+      const wayKey = `${m.x},${m.z}`;
+      if (isIsle(run.level) && (m.x || m.z)) {
+        if (wayKey !== heldWay || rig.turns !== heldTurns || rig.alongWay) { heldWay = wayKey; heldYaw = rig.yaw; heldTurns = rig.turns; }
+      } else heldWay = null;
+      const looks = heldWay ? heldYaw : rig.yaw, fx = Math.sin(looks), fz = Math.cos(looks);
       // A glance of the eye (the first look) lasts until the player does anything new: a key, a stick, a press.
       // What was held at the tick that began it counts, so a new way taken before this tick ends it too; the fast run
       // is part of the way.
