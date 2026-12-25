@@ -39,7 +39,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59
 float inside = step(vPiece, -.5) * (1. - step(.5, vBloom));
 // Occlusion in its crevices (where it meets his skin, under its steps), a little grain on the fresh break.
 float shadeIn = vShade > .01 ? vShade : 1.;
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .75, .68) * shadeIn * (.9 + .2 * vnoise(vAt.xz * 9. + vAt.y * 7.)), inside);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.70, .66, .60) * shadeIn * (.9 + .2 * vnoise(vAt.xz * 9. + vAt.y * 7.)), inside);
 // The lip of a cut: a clean torn edge of plain stone just under it, where moss and stain end.
 float lip = cutD > -1. ? smoothstep(-.014, -.004, cutD) : 0.;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .58, .53), lip * .85);
