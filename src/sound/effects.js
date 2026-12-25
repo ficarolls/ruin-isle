@@ -247,17 +247,24 @@ export const RECIPES = {
     yield;
     s.hush(230, 96, 1.5, .04, .42, .61, .08);
   }),
-  lastBlow: effect(1.13, function* (_, s) {
-    s.thud(0, 68, .65, .77);
+  // The King's last blow: a low, heavy blow, no ring of its own (the sword's breaking follows it).
+  lastBlow: low(1.2, function* (_, s) {
+    s.thud(0, 52, .78, 1.05);
     yield;
-    s.crack(0, .33);
-    yield* s.ring(212, .025, .23, 1.08);
-  }, 16000),
-  broken: effect(1.82, function* (_, s) {
-    s.crack(0, .51);
-    yield* s.ring(693, .003, .22, 1.8, [1, 1.91, 3.31, 6.17, 9.24]);
-    s.hush(3300, 410, .82, .022, .35, 1.32, .024);
-  }, 16000),
+    s.hush(620, 80, .6, 0, .46, 1.0, .008, 'lowpass');
+    yield;
+    s.crack(0, .18);
+  }),
+  // The sword breaks and the night is lost: a deep blow, the ring of steel that breaks and dies away (low, near
+  // harmonic, long; no thin bright partials: the "tin can" the author heard, 23 December 2026), then a held breath.
+  broken: effect(3.4, function* (_, s) {
+    s.thud(0, 44, .7, 1.3);
+    yield;
+    s.hush(520, 70, .55, 0, .38, 1.1, .01, 'lowpass');
+    yield;
+    yield* s.ring(262, .05, .14, 3.1, [1, 2.01, 2.99, 4.03]);
+    s.hush(240, 55, .5, .5, .14, 2.8, .9, 'lowpass');
+  }, 12000),
   dark: low(.9, function* (_, s) {
     s.thud(0, 64, .30, .87);
     yield;
@@ -305,6 +312,53 @@ export const RECIPES = {
   stepGrass0: stepGrass(2860), stepGrass1: stepGrass(3530),
   stepStone0: stepStone(120), stepStone1: stepStone(104),
   stepSand0: stepSand(1240), stepSand1: stepSand(1530),
+  // The meadow's folk (isle-meadow), made here like the rest. The swarm out of a dropped hive: six close saw voices
+  // a little apart in pitch, wavering, through a nasal band, rising then fading as it chases.
+  bees: effect(1.8, function* (_, s) {
+    for (let i = 0; i < 6; i++) {
+      const hz = 205 + i * 9 + s.random() * 6;
+      for (let k = 0, at = 0; k < 9; k++, at += .19) s.tone('sawtooth', hz * (1 + .025 * Math.sin(k * 2.1 + i)), hz * (1 + .025 * Math.sin(k * 2.1 + i + 1)), at, .022 * Math.max(.45, Math.sin(Math.PI * (k + .5) / 9)), .21, .006);
+      yield;
+    }
+    s.hush(620, 520, 3, 0, .07, 1.75, .01);
+  }, 16000),
+  // Taking the hive and setting it home: straw rustle and a small hum from inside.
+  hive: effect(.6, function* (_, s) {
+    s.hush(3200, 1500, .9, 0, .16, .22, .01);
+    yield;
+    s.tone('sawtooth', 210, 214, .08, .03, .45, .08);
+    s.hush(600, 560, 3, .08, .04, .45, .08);
+  }, 16000),
+  // The goat: a bleat, short wobbles of a nasal pulse, then the dull knock of its head.
+  goatBleat: effect(.75, function* (_, s) {
+    for (let k = 0, at = 0; k < 8; k++, at += .075) {
+      const hz = 470 + (k % 2 ? 28 : -18) - k * 6;
+      s.tone('square', hz, hz * .985, at, .11 * (1 - k / 10), .085, .004);
+      if (k % 2) yield;
+    }
+    s.hush(1150, 900, 4, 0, .15, .62, .006);
+  }, 16000),
+  goatButt: effect(.4, function* (_, s) { s.thud(0, 92, .34, .3); yield; s.hush(1400, 600, 1.1, 0, .14, .08, .002); }),
+  // Nib: a hand waving over grass, two soft high notes; gone, a breath of dust.
+  nibWave: effect(.7, function* (_, s) { s.hush(3600, 2400, 1.2, 0, .09, .3, .006); yield* s.ring(1568, .16, .035, .45, [1, 2.01]); yield* s.ring(1976, .3, .03, .4, [1, 2.01]); }, 16000),
+  nibGone: effect(1.1, function* (_, s) { s.hush(900, 260, .8, 0, .16, 1.05, .008, 'lowpass'); yield; s.tone('sine', 660, 330, .05, .03, .9, .2); }, 16000),
+  // The first fire: a breath drawn in, then the column takes: a low drum under a high bell, then a long rush of
+  // wind as the ring of colour leaves the bowl.
+  fireBreath: effect(1.4, function* (_, s) { s.hush(500, 900, .7, 0, .05, .5, .006); yield; s.hush(300, 1800, .7, 0, .12, 1.35, 1.1); }, 16000),
+  fireTake: low(3.4, function* (_, s) { s.thud(0, 55, .42, 1.6); yield; s.thud(.02, 82, .22, 1.1); yield* s.ring(466, .04, .10, 3.2, [1, 2.4, 3.01, 4.2]); }),
+  waveWind: effect(2, function* (_, s) { s.hush(700, 1200, .6, 0, .06, .5, .006); yield; s.hush(400, 2200, .6, 0, .16, 1.95, .4); yield; s.hush(2600, 900, .9, .3, .07, 1.6, .5); }, 16000),
+  // The sleeping Hearth's bell in the wind: no hand rings it, the wind knocks its clapper once, softly.
+  bell: low(3.6, function* (_, s) { yield* s.ring(311, 0, .14, 3.5, [1, 2.4, 3.01, 4.2, 5.43]); }),
+  // The goat's small bell as it lowers its head, twice: the warning before its butt.
+  goatBell: effect(.36, function* (_, s) { yield* s.ring(1450, 0, .06, .2, [1, 2.4, 3.01]); yield* s.ring(1450, .16, .04, .2, [1, 2.4, 3.01]); }),
+  // Gulls over the shore: three calls falling away.
+  gulls: effect(1.6, function* (_, s) {
+    for (const [at, hz, g] of [[0, 1850, .12], [.32, 1720, .1], [.95, 1900, .08]]) {
+      s.tone('triangle', hz, hz * .72, at, g, .26, .006);
+      s.hush(hz * 1.6, hz, 3, at, g * .5, .24, .02);
+      yield;
+    }
+  }, 16000),
   // A flock bursting up: a dozen quick wingbeats that thin out, and two alarm chirps.
   birds: effect(1.3, function* (_, s) {
     for (let i = 0, at = 0; i < 13; i++, at += .045 + i * .007) {
@@ -395,7 +449,9 @@ Object.assign(RECIPES, {
     yield* s.chime([2, 4, 6], 0, .03, .08, 1.2);
     s.thud(0, 90, .3, .5);
   }, 24000),
-  dawnReady: chime([4, 6], .09, .7)
+  dawnReady: chime([4, 6], .09, .7),
+  // A press of the Dawn before it is full: a dull, dry knock, short.
+  dawnDry: low(.22, function* (_, s) { s.thud(0, 120, .18, .2); yield; s.hush(900, 300, .8, 0, .06, .12, .004); })
 });
 
 // Tavi's fight on the isle (src/blows.js, src/guardian.js). The two glints differ by ear as much as by eye: white is
@@ -531,9 +587,12 @@ const swings = ['swing0', 'swing1', 'swing2'].map(name => [name, [name, 'swingCu
 const hits = Object.fromEntries(['hitBlob', 'hitRaider', 'hitStone', 'hitWarden', 'shadeHit'].map(name => [
   name, [[name, 'hitSmall'], [name, 'hitBig'], [name, 'hitSmall', 'fireHit'], [name, 'hitBig', 'fireHit']]
 ]));
-const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', colossus: 'hitWarden', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone' };
-const tellBy = { warden: 'tellWarden', colossus: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell' };
-const strikeBy = { warden: 'strikeWarden', colossus: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike' };
+const hitBy = { blob: 'hitBlob', raider: 'hitRaider', tusker: 'hitStone', warden: 'hitWarden', shade: 'shadeHit', shadow: 'hitStone', colossus: 'hitWarden', husk: 'shadeHit', soldier: 'shadeHit', guardian: 'hitStone', watcher: 'hitStone', blot: 'hitBlob', slasher: 'hitRaider', tusk: 'hitStone', orrin: 'hitRaider' };
+const tellBy = { warden: 'tellWarden', colossus: 'tellWarden', tusker: 'tellTusker', raider: 'tellRaider', blob: 'tellBlob', shade: 'shadeTell', husk: 'shadeTell', soldier: 'shadeTell', blot: 'tellBlob', slasher: 'tellRaider', tusk: 'tellTusker',
+  // The isle's guardians (the Stone Watcher) speak with the Warden's stone; Orrin's lesson blow with the raider's swing.
+  guardian: 'tellWarden', watcher: 'tellWarden', orrin: 'tellRaider' };
+const strikeBy = { warden: 'strikeWarden', colossus: 'strikeWarden', tusker: 'strikeTusker', raider: 'strikeRaider', blob: 'strikeBlob', shade: 'shadeStrike', husk: 'shadeStrike', soldier: 'shadeStrike', blot: 'strikeBlob', slasher: 'strikeRaider', tusk: 'strikeTusker',
+  guardian: 'strikeWarden', watcher: 'strikeWarden', orrin: 'strikeRaider' };
 const shadowTell = { rake: 'shadowTell0', back: 'shadowTell0', crush: 'shadowTell1', leap: 'shadowTell1', rush: 'shadowTell2',
   sweep: ['shadowTell2', 'sweepTell'], breath: 'shadowTell3', pillars: 'shadowTell4', last: ['shadowTell4', 'lastTell'] };
 const shadowStrike = { rake: 'sweep', back: 'sweep', crush: 'slam', leap: ['slam', 'crash'], rush: ['sweep', 'fireSwing'], sweep: 'sweep',
@@ -620,7 +679,42 @@ export const SOUNDS = {
   // The isle's glide opens and folds the cloak (open true or false); the shore's and the meadow's cue is a cloth in the wind.
   cloak: sound(e => e.open === undefined ? 'cloak' : e.open ? 'cloakOpen' : 'cloakFold', 2),
   part: null, // The isle goes on without a seam: only the picture changes.
+  // The meadow's court on the isle (isle-meadow): the spear rising and drawn, the Watcher tearing a column out and
+  // throwing the court's wall down. Their own sounds come with the meadow's sound rows; until then the engine's.
+  spear: sound(e => e.state === 'taken' ? 'guardianWake' : 'guardianShift', 2),
+  torn: fixed('guardianShift', 3),
+  save: null, // The story's mark that a lasting thing changed (story.js): the game saves, nothing sounds.
+  wallFalls: fixed('guardianShift', 3),
+  // The awake Watcher sweeps the wall's heap off the ledge: its blocks roll over the cliff.
+  heapSwept: fixed('guardianShift', 2),
+  // A guardian braces against blows on his guard: the warning before his shove, a low grind of stone.
+  brace: fixed('guardianShift', 2),
+  // The shore: the broken sword trembles (the cloak's rustle stands in), the spark leaps into the lantern (the fire's breath).
+  shard: sound(e => e.state === 'leap' ? 'fireBreath' : 'nibWave', 2),
+  // A socket of the four fires comes to the isle's screen: a soft sound of ash (the fire's going out, kept low).
+  socket: fixed('fireOut', 1, 'menu'),
+  // The film of the first fire: its music from the score (sceneOf); its beats (`film`) sound below, `scene` is quiet.
+  // Its beats: a breath at the leap, the flame, the sun and the span; the column taking with a low drum and a bell;
+  // the wave's rush of wind.
+  film: sound(e => e.beat === 'column' ? 'fireTake' : e.beat === 'wave' ? 'waveWind' : 'fireBreath', 1), scene: null,
+  // The meadow's folk (levels/isle/meadow/folk.js): the hive taken and home, its swarm when dropped; Nib's wave and
+  // his going; the goat's bleat and butt. The Hearth's bell in the wind and gulls come from the pictures (cues).
+  hive: sound(e => e.state === 'calm' ? noSound : e.state === 'dropped' ? 'bees' : 'hive', 2),
+  nib: sound(e => e.state === 'gone' ? 'nibGone' : 'nibWave', 1),
+  goat: sound(e => e.state === 'butt' ? 'goatButt' : e.state === 'tell' ? 'goatBell' : 'goatBleat', 2),
+  bell: fixed('bell', 1), gulls: fixed('gulls', 1),
+  bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
+  chapterEnd: null, // The card at the Hearth: Flick's line and the quiet are its sound.
+  firstLook: null, // The eye's glance at the mountain: Flick's line is its sound.
+  deedLook: null, // The eye going after the Watcher to the breach: his steps are its sound.
+  wayLook: null, // The eye's way from the swept heap to the bowl: the sweep and Flick's line are its sounds.
+  title: null, // The game's name on the first flight: the wind and the open cloak already speak there.
+  memory: null, // A memory begins and ends with its own scene and words (the terrace); the music's side takes it.
+  bowl: sound(e => e.state === 'words' ? noSound : e.state === 'lit' ? 'guardianWake' : 'guardianShift', 3),
   pushed: null, // A lift's push against a wall is felt in the picture.
+  lifeOut: null, // The guardian's catch that follows has its own sounds.
+  unveil: null, // The hammer's film hands the screen back: the row of fires speaks with its own break.
+  spare: null, // The King lets go while the row of fires shows a loss: the loss has its own sound.
   chest: fixed('chest'), crash: fixed('crash'), dark: fixed('dark'),
   // The stairs crumble 4 times a second: one take plays out, and the next overlaps its last .3 s.
   crumble: { ...fixed('crumble'), hold: .3 },
@@ -629,7 +723,8 @@ export const SOUNDS = {
   flinch: null, // The sword hit already sounds.
   say: null, // A spoken line is text; its scene carries the sound.
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
-  hit: sound(e => keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
+  // A blow on a guardian's guard: a dull clang of stone, not the cut's ring (it takes only a share of the blow).
+  hit: sound(e => e.guarded ? 'ward' : keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
   hurt: fixed('hurt', 3), jump: fixed('jump', 2),
   kill: sound(e => ['shade', 'husk', 'soldier'].includes(e.enemyType) ? (e.fire ? shadeKillFire : 'shadeKill') : (e.fire ? killFire : 'kill'), 2),
   land: sound(e => e.hard ? 'landHard' : 'land', 2), mirror: fixed('mirror'),
@@ -638,8 +733,9 @@ export const SOUNDS = {
   retry: null, // A retry clears old sounds.
   rise: sound(() => ['rise', 'shadowRise'], 3), bellow: fixed('shadowRoar', 3), roar: sound(() => ['shadowRoar', 'thunder0'], 3),
   // The vigil's duels: the King catches the hammer; the guardian is finished on its knee and falls as stone.
-  catch: sound(() => ['slam', 'shadowRoar'], 3), // The vigil's finish of its colossus (with its enemyType) booms; Tavi's and the Keeper's finishing blow rings.
-  finish: sound(e => e.enemyType === 'colossus' ? ['hammerBoom', 'thunder0'] : 'finishBlow', 3), felled: sound(() => ['slam', 'stone'], 3),
+  // The hammer's film (the vigil): the swing, the claw closing round its head, the stone bursting in his hand.
+  catch: sound(() => ['hammerSwing'], 3), grip: sound(() => ['slam'], 3), burst: sound(() => ['hammerBoom', 'crumble', 'shadowRoar'], 3), finish: sound(e => e.tavi ? 'finishBlow' : ['hammerBoom', 'thunder0'], 3), felled: sound(() => ['slam', 'stone'], 3),
+  // Tavi's finishing blow on the isle rings (blows.js marks it `tavi`); every finish of the vigil booms.
   still: null,
   doom: null, // The last blow's glint speaks.
   kneel: sound(() => ['slam', 'shadowHurt1'], 3), slain: sound(() => ['shadowDie', 'thunder0', 'shadowPillar'], 3),
@@ -668,7 +764,7 @@ export const SOUNDS = {
   guardianPart: sound(e => e.begun ? noSound : 'guardianShift', 3), awake: fixed('guardianWake', 3),
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
   // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.
-  power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), lost: fixed('fireOut', 3),
+  power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), dawnDry: fixed('dawnDry', 1, 'menu'), lost: fixed('fireOut', 3),
   dropped: null, // A blow cut short by a lost power: the King's grab speaks for it.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.

@@ -36,12 +36,22 @@ export const LINES = {
   shoreTemple: story('TAVI', 'He\'s up there. I\'m getting him back.', ['shoreKnife']),
   shoreKnife: story('FLICK', 'With that? It\'s a butter knife.', ['shoreButter']),
   shoreButter: story('TAVI', 'Then we\'ll start with butter.'),
+  // After the exchange: why the shard still fights. The blade's missing part swings as Flick's light (view/shard.js).
+  shoreRest: story('FLICK', 'You swing. I\'ll be the rest of it.'),
   // 2. The meadow: the spear.
   spearFell: story('FLICK', 'That fell out of the sky last night.', ['spearHis']),
   spearHis: story('TAVI', 'It was his.', ['spearBorrow']),
   spearBorrow: story('FLICK', 'It still is. Borrow it.'),
   spearWakes: story('FLICK', 'Good news, you\'re strong now. Bad news, turn around.'),
   watcherAsleep: story('TAVI', 'He was never angry. He was asleep.'),
+  // He sweeps the fallen wall off the ledge: the way up to the bowl.
+  heapUp: story('FLICK', 'He cleared the way. Up there, to the old fire.'),
+  // New line for the author to read (the first look at the mountain, isle-meadow).
+  firstLook: story('FLICK', 'See the smoke on that rock? That\'s where we\'re going.'),
+  // Blows on the Watcher's guard: he braces; the first time Flick tells why.
+  guardAngry: story('FLICK', 'That only makes him angry. Wait until he\'s tired.'),
+  // The goat on the rock's ramps lowers its head, the first time.
+  goatHead: story('FLICK', 'It\'s lowering its head. Why is it lowering its head?'),
   // 3. The first fire.
   bowlOut: story('FLICK', 'What if I go out?', ['bowlGet']),
   bowlGet: story('TAVI', 'Then I\'ll go get you.', ['bowlWhile']),
@@ -52,6 +62,10 @@ export const LINES = {
   // M1: the first lesson.
   m1Meet: story('ORRIN', 'Don\'t run from it. Meet it.'),
   m1Again: story('ORRIN', 'Again. But prettier.'),
+  m1Early: story('ORRIN', 'Too soon. Let it come to you.'),
+  m1Once: story('ORRIN', 'Yes! Once more. In case it was luck.'),
+  m1Ran: story('ORRIN', 'That was away. I said meet.'),
+  m1Far: story('ORRIN', 'Closer. Meet it, not greet it.'),
   m1There: story('ORRIN', 'There. Now you\'re dangerous. Eat something.'),
   m1Who: story('TAVI', 'Who was that?', ['m1Handsome']),
   m1Handsome: story('FLICK', 'No idea. Handsome, though.'),
@@ -125,6 +139,8 @@ export const LINES = {
   // The folk wake: their first words.
   oddBee: story('ODD', 'Don\'t move. There\'s a bee on you.', ['oddLikes']),
   oddLikes: story('ODD', 'She likes you. I don\'t, yet.'),
+  oddGently: story('ODD', 'Gently, I said! They remember faces.'),
+  oddHome: story('ODD', 'Home. All forty thousand of them. Now go, before they count you.'),
   pipWin: story('PIP', 'Shh! Did I win?', ['pipLong']),
   pipLong: story('TAVI', 'How long have you been hiding?', ['pipYear']),
   pipYear: story('PIP', 'What year is it?'),
@@ -134,6 +150,9 @@ export const LINES = {
   nibGone: story('FLICK', 'He wasn\'t fighting, Tavi.'),
   // Clues on the main road (story.md): the scenes of the places say them, at least three before M3, never banter.
   clueWe: story('FLICK', 'We kept these lit. I mean, someone did.'),
+  // New line for the author to read (isle-meadow): on the Hearth's square, the end of what can be played for now.
+  hearthEnd: story('FLICK', 'One fire lit. Three still cold. We\'ll find them.'),
+  // Said only once a bridge stands on a road out of the Hearth (the Hearth's own lane).
   clueRoad: story('FLICK', 'Left at the bridge. How do I know that?'),
   clueFlame: story('FLICK', 'Hello? Nothing. Rude. Flames used to talk.'),
   // A part not built yet stands behind black fog.
@@ -264,14 +283,14 @@ export const OCCASIONS = {
  */
 export const MOODS = ['idle', 'laugh', 'shout', 'scared', 'sad', 'proud'];
 export const MOOD_OF = {
-  shoreSpark: 'shout', shoreBig: 'proud', shoreBigPea: 'proud', shoreKnife: 'laugh', spearFell: 'idle', spearBorrow: 'proud',
+  shoreSpark: 'shout', shoreRest: 'proud', shoreBig: 'proud', shoreBigPea: 'proud', shoreKnife: 'laugh', spearFell: 'idle', spearBorrow: 'proud',
   spearWakes: 'scared', bowlOut: 'scared', bowlWhile: 'sad', jump: 'shout', jumpCloak: 'laugh', m1Handsome: 'proud',
   m3Hello: 'scared', m3Tavi: 'sad', m3Know: 'sad', m3Quiet: 'sad', mendThrew: 'sad', mendKnife: 'laugh', huntRun: 'scared',
   huntNoIdea: 'scared', notWhileLooking: 'scared', bridgeAlone: 'sad', bridgeMe: 'sad', bridgeAsk: 'sad', lanternOpen: 'sad',
   lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
-  temple: 'idle', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad'
+  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud'
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';

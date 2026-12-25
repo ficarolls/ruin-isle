@@ -34,6 +34,11 @@ export const ARTS = ['counter', 'plunge', 'finish'];
 export const taviOn = run => Boolean(levelOf(run).isle);
 export const arsenalOn = run => Boolean(levelOf(run).rules.arsenal) || taviOn(run);
 
+/** How the hero moves here: walk and sprint speed (m/s), ticks to full haste and to full stride. The Keeper has his
+ * own (the vigil); Tavi on the isle and everywhere else the hero's (tuning.hero). The rules, the bots and the inspector
+ * read only this. */
+export const gaitOf = run => arsenalOn(run) && !taviOn(run) && run.tuning.keeper?.gait || run.tuning.hero;
+
 /**
  * The Keeper's powers and Dawn charge live in `run.story`, whole where a place has none yet.
  * Tavi's live in the run itself (`run.powers`, `run.lit`, `run.arts`, `run.charge`): he wins them back one by one.
@@ -55,8 +60,9 @@ export function arm(run) {
 }
 
 const powersOf = run => taviOn(run) ? run.powers : run.story.powers;
-export const has = (run, power) => !power || Boolean(powersOf(run)?.[power]);
-export const knows = (run, art) => taviOn(run) && Boolean(run.arts?.[art]);
+// In a memory he is young Halden with a sword and no powers yet (run.story.young, the terrace).
+export const has = (run, power) => !power || !run.story?.young && Boolean(powersOf(run)?.[power]);
+export const knows = (run, art) => taviOn(run) && (Boolean(run.arts?.[art]) || art === 'counter' && !!run.story?.young);
 const chargeOf = run => taviOn(run) ? run.charge : run.story.charge;
 function setCharge(run, value) {
   if (taviOn(run)) run.charge = value;
@@ -131,6 +137,22 @@ export function shape(run, move, hero, from) {
   return { kind: 'circle', x: hero.x + fx * ahead, z: hero.z + fz * ahead, fx, fz, r: spec.reach };
 }
 
+/** Giants: a common hit on them does not stop the world (design decision 22); only great moments do. Here only the
+ * isle's guardians (the Stone Watcher): the prologue's colossus and King come with the rest of guardian-motion's
+ * changes when its branch is joined (alone, the rule lets a clumsy player beat the King). */
+export const BIG_FOES = new Set(['guardian']);
+
+/**
+ * A great moment against a giant (a block sent back, a stagger, a part broken off, the finish) stops the world for
+ * `ticks` (5 to 8), never twice within `gap` ticks (1.5 s). The place's script calls it. Gives whether it stopped.
+ */
+export function greatMoment(run, ticks = 6, gap = 90) {
+  if (run.story.momentAt != null && run.tick - run.story.momentAt < gap) return false;
+  run.story.momentAt = run.tick;
+  run.freeze = Math.max(run.freeze, Math.max(5, Math.min(8, ticks)));
+  return true;
+}
+
 /**
  * A sword that has lost its fire still cuts, but weaker; only a place with fire has it at all.
  * Tavi's blade burns with the flame power, and for a while after it touched any open flame (`kindle`).
@@ -197,6 +219,22 @@ export function fill(run, events) {
 
 export const spend = run => setCharge(run, 0);
 export const dawnReady = run => arsenalOn(run) && has(run, 'dawn') && chargeOf(run) >= 1;
+
+/** The row of four fires on the screen (src/app/fires.js), always spear, flame, hammer, Dawn. */
+export const FIRE_ROW = ['spear', 'flame', 'hammer', 'dawn'];
+/**
+ * The four fires as the screen shows them, for the Keeper and for Tavi alike (openspec four-fires hud-fires.md):
+ * `burning` owned now (a fire not won yet, or taken, is cold), `ready` usable at this moment (a burning blade, a full
+ * Dawn), `dawn` its charge 0..1, `life` the Keeper's strength in the King's duel (null elsewhere: on the isle hearts are
+ * the life), `quiet` after the hour's end (the powers are lent back and work, they glow calmly).
+ */
+export function firesOf(run) {
+  const tavi = taviOn(run), name = n => !tavi && n === 'flame' ? 'fire' : n;
+  const owned = FIRE_ROW.map(n => has(run, name(n)));
+  const ready = FIRE_ROW.map((n, i) => owned[i] && (n === 'flame' ? burning(run) : n === 'dawn' ? dawnReady(run) : false));
+  return { burning: owned, ready, dawn: chargeOf(run) ?? 0, life: !tavi && typeof run.story?.life === 'number' ? run.story.life : null,
+    quiet: tavi && !!run.tale?.over };
+}
 
 /** By the third wave the Dawn is always full, however the first two went. */
 export function keepPromise(run, events) {

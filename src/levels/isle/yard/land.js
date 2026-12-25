@@ -4,6 +4,7 @@
 // Plane x/z, y up, 1 unit is about 1 m; north is -z. The picture takes its sizes from here.
 
 import { box, circle } from '../../../geometry.js';
+import { wall } from '../make.js';
 
 export const SEA = 0;                     // the water's face; under it, past the land, it is deep
 export const GROUND = 2;                  // the yard's and the Hearth's ground over the sea
@@ -12,6 +13,7 @@ export const RAVINE = { x0: 8, x1: 14, z0: -20, z1: 40, y: -6 };     // 8 m down
 export const POOL = { x0: 16, x1: 24, z0: 16, z1: 24, y: 1.55, water: 1.9 };
 export const SLOPE = { x0: 24, x1: 36, z0: -36, z1: -16, low: GROUND, high: 8 };
 export const TOWER = { x: 0, z: -30, half: 3, top: GROUND + 46 };
+// The lab's own empty Hearth, which never changes: the Hearth of the isle is another part and grows a village.
 export const HEARTH = { x: 0, z: -180, r: 24, fire: { x: 0, z: -180, r: 6 } };
 // A part that is not built yet: a black wall from the sea floor to the sky that nothing opens.
 export const CLOSED = { x0: 96, x1: 100, z0: -260, z1: 70 };
@@ -101,18 +103,14 @@ export const WARM = [
 ];
 
 // Rock: the cliff along the west, which one walks into; and the closed part, a wall at every height.
-const wall = (x0, x1, z0, z1, extra) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, ...extra });
 export const CLIFF = { x0: -46, x1: -40, z0: -40, z1: 40, top: GROUND + 14 };
-export const ROCK = [
-  wall(CLIFF.x0, CLIFF.x1, CLIFF.z0, CLIFF.z1, { name: 'cliff', low: -20, high: CLIFF.top }),
-  wall(CLOSED.x0, CLOSED.x1, CLOSED.z0, CLOSED.z1, { name: 'closed' })
-];
+export const EDGES = [wall(CLIFF.x0, CLIFF.x1, CLIFF.z0, CLIFF.z1, { name: 'cliff', low: -20, high: CLIFF.top })];
+export const ROCK = [...EDGES, wall(CLOSED.x0, CLOSED.x1, CLOSED.z0, CLOSED.z1, { name: 'closed' })];
 
 /** The part a point belongs to: the passage of open sea between the yard and the Hearth hides the change. */
 export const partAt = (x, z) => z < -100 ? 'hearth' : 'yard';
 
-/** Whether (x, z) is inside the box of a platform. */
-export const over = (p, x, z) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1;
+export { over } from '../make.js';
 
 /** Distance to the closed wall, for the wind that turns a flier. */
 export const closedGap = (x, z) => box(x, z, CLOSED.x0, CLOSED.x1, CLOSED.z0, CLOSED.z1);

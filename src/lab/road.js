@@ -2,6 +2,7 @@
 // a grid, from a part's start to every place it names and back, with any set of broken and fallen things.
 // Other lanes run it on their parts: `node tools/road.mjs --part forest --sets 40`.
 import { STEP_UP } from '../space.js';
+import { boxGapOf } from '../geometry.js';
 import { floor, groundOf } from '../levels/ground.js';
 import { KINDS } from '../toys.js';
 import { seeded } from '../cards.js';
@@ -23,7 +24,8 @@ export function roadHolds(run, road, bounds = road.bounds ?? { x0: -40, x1: 40, 
   // Solids by 4 m buckets, so each point asks only the ones near it.
   const all = [...ground.colliders ?? [], ...solids], buckets = new Map(), B = 4;
   for (const c of all) {
-    const hx = c.box ? c.hx : c.r ?? Infinity, hz = c.box ? c.hz : c.r ?? Infinity;
+    // A turned box takes the room of its round reach in the buckets.
+    const hx = c.box ? (c.turn ? Math.hypot(c.hx, c.hz) : c.hx) : c.r ?? Infinity, hz = c.box ? (c.turn ? Math.hypot(c.hx, c.hz) : c.hz) : c.r ?? Infinity;
     if (!Number.isFinite(hx + hz)) continue;
     for (let i = Math.floor((c.x - hx - radius) / B); i <= Math.floor((c.x + hx + radius) / B); i++) {
       for (let j = Math.floor((c.z - hz - radius) / B); j <= Math.floor((c.z + hz + radius) / B); j++) {
@@ -38,7 +40,7 @@ export function roadHolds(run, road, bounds = road.bounds ?? { x0: -40, x1: 40, 
     for (const c of buckets.get(Math.floor(x / B) * 1000 + Math.floor(z / B)) ?? []) {
       if (c.gate && run.gates?.[c.gate] === 'open') continue;
       if ((c.low !== undefined || c.high !== undefined) && (y > (c.high ?? Infinity) || y + 1.8 < (c.low ?? -Infinity))) continue;
-      const gap = c.box ? Math.hypot(Math.max(0, Math.abs(x - c.x) - c.hx), Math.max(0, Math.abs(z - c.z) - c.hz)) : Math.hypot(x - c.x, z - c.z) - c.r;
+      const gap = c.box ? boxGapOf(c, x, z) : Math.hypot(x - c.x, z - c.z) - c.r;
       if (gap < radius - 1e-9) return true;
     }
     return false;

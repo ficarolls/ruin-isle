@@ -117,7 +117,8 @@ export function moveGuardians(run, events) {
     }
     if (e.state !== 'move') continue;
     Object.assign(e, facingToward(e, hero));
-    const fit = movesFor(run, e, gap);
+    // Just risen (`calm`, a tick set by the place that wakes him): he comes on but begins no blow yet.
+    const fit = e.calm > run.tick ? [] : movesFor(run, e, gap);
     if (fit.length) {
       const weights = fit.map(name => spec.moves[name].weight ?? 1);
       let left = random(run, e) * weights.reduce((a, b) => a + b, 0);
@@ -173,6 +174,8 @@ function after(run, e, spec, events) {
   }
   if (tired) {
     set(e, 'open', spec.rest);
+    // An opening won: one of the giant's great moments, the only stops of the world in his fight (arsenal.greatMoment).
+    arsenal.greatMoment(run, 6);
     events.push({ type: 'tired', id: e.id, enemyType: 'guardian' });
   } else if (move.open) set(e, 'open', move.open);
   else if (arsenal.stage(run) >= 2 && random(run, e) < spec.link) set(e, 'move');
@@ -203,6 +206,9 @@ export function guardianImpacts(run, meet, events) {
  * Hurt to a guardian, from `harm`. A thing that falls on it is one heavy hit, the same whatever it was, and brings it
  * to its knee; Stonebreaker doubles it. Open, it takes more. Hurt stops at the border of the part.
  */
+/** Ticks between his brace (the warning) and the earliest shove. */
+export const BRACE = 20;
+
 export function hurtGuardian(run, e, hit, events) {
   if (['shift', 'awake', 'sleep'].includes(e.state)) return false;
   const spec = guardianSpec(e);
@@ -223,7 +229,15 @@ export function hurtGuardian(run, e, hit, events) {
     const fresh = run.tick - (e.guardedAt ?? -1e9) <= 120;
     e.guarded = open ? 0 : (fresh ? e.guarded ?? 0 : 0) + 1;
     e.guardedAt = run.tick;
-    if (e.guarded >= spec.shrug && e.hp - amount > borderOf(run, e)) {
+    // The blow before the shove is warned: his seams flare and he braces, and no shove comes for BRACE ticks after.
+    if (e.guarded === spec.shrug - 1) {
+      e.braceAt = run.tick;
+      events.push({ type: 'brace', id: e.id, x: e.x, z: e.z, first: !run.story.braced });
+      run.story.braced = true;
+    }
+    const warned = run.tick - (e.braceAt ?? -1e9) >= BRACE;
+    if (e.guarded >= spec.shrug && !warned) e.guarded = spec.shrug - 1;
+    else if (e.guarded >= spec.shrug && e.hp - amount > borderOf(run, e)) {
       e.guarded = 0;
       e.shrugAt = run.tick;
       events.push({ type: 'shrug', id: e.id, x: e.x, z: e.z });
@@ -237,10 +251,12 @@ export function hurtGuardian(run, e, hit, events) {
   }
   const border = borderOf(run, e);
   e.hp = Math.max(border, e.hp - amount);
-  e.flash = 0;
+  // A wound flashes him white; a blow his guard takes only chips stone (view: grey chips and a dull clang).
+  if (open || hit.way !== 'blow' || hit.finish) e.flash = 0;
   if (hit.way === 'fall' && e.hp > border) {
     drop(run, e);
     set(e, 'stun', spec.stun);
+    arsenal.greatMoment(run, 7);
     events.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
   }
   if (e.hp <= border) {
@@ -248,6 +264,8 @@ export function hurtGuardian(run, e, hit, events) {
     e.guarded = 0;
     if (e.part + 1 < spec.parts.length) {
       set(e, 'shift', spec.shift);
+      // A border of his bar: a great moment.
+      arsenal.greatMoment(run, 8);
       events.push({ type: 'guardianPart', name: e.guard, id: e.id, part: e.part + 1, enter: spec.parts[e.part + 1].enter ?? null });
     } else {
       set(e, 'awake');

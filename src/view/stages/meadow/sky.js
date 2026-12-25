@@ -15,10 +15,11 @@ export function makeSea() {
     p.setXYZ(i, p.getX(i) * k, 0, p.getZ(i) * k + 20);
   }
   const sea = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { ...air, ...world, uTime: shared.uTime },
+    // uFoam: 1 the old meadow's white shore, less a thinner broken lace (the isle).
+    uniforms: { ...air, ...world, uTime: shared.uTime, uFoam: { value: 1 } },
     vertexShader: 'varying vec3 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
     fragmentShader: /* glsl */`
-varying vec3 vAt; uniform float uTime;
+varying vec3 vAt; uniform float uTime, uFoam;
 uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaGlint, uSeaFoam;
 ${NOISE}${AIR}${WORLD}
 float swell(vec2 p) {
@@ -31,7 +32,10 @@ void main() {
   float h = swell(p);
   vec3 n = normalize(vec3((h - swell(p + vec2(e, 0.))) / e * .42 * fine, 1., (h - swell(p + vec2(0., e))) / e * .42 * fine));
   vec2 uv = worldUv(p);
-  float inside = step(abs(uv.x - .5), .497) * step(abs(uv.y - .5), .497);
+  // The world texture's shore and depth fade to the open sea over the last 10 m inside its area: a hard edge there drew
+  // two straight seams on the water (the glide to the Hearth, the sunrise film's high shot).
+  vec2 edge = min(uv, 1. - uv) * uArea.zw;
+  float inside = smoothstep(0., 10., min(edge.x, edge.y));
   vec4 w = mix(vec4(-5., 0., 0., 30.), texture2D(uWorld, uv), inside);
   float depth = max(-w.r, 0.);
   vec3 c = mix(uSeaClear, uSeaShoal, smoothstep(.0, .55, depth));
@@ -51,6 +55,8 @@ void main() {
   float lines = smoothstep(.86, .93, run) * (1. - smoothstep(.97, 1., run)) * smoothstep(1.7, .2, shore);
   float foam = max(smoothstep(.22, .10, shore + lace * .14), lines * smoothstep(.30, .55, lace));
   foam = max(foam, smoothstep(1.95, 2.15, h + lace * .22) * .35 * fine);
+  // A thinner, broken lace where asked: most of the band falls away, what stays is torn and fainter.
+  foam *= mix(1., smoothstep(.62, .72, lace + vnoise(p * 9. + uTime * .3) * .25) * .6, 1. - uFoam);
   c = mix(c, uSeaFoam, foam * inside * .9 + foam * (1. - inside) * .5);
   gl_FragColor = vec4(air(c, vAt), 1.);
 }`

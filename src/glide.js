@@ -18,7 +18,9 @@ export const GLIDE = {
 };
 
 /** The column of warm air the hero is in, if any. */
-const columnAt = (run, level) => level.warm?.(run).find(w => Math.hypot(run.hero.x - w.x, run.hero.z - w.z) < w.r && run.hero.y < w.top + 2);
+// A column on a crag begins at its foot `y0`: under it there is no warm air.
+const columnAt = (run, level) => level.warm?.(run).find(w => Math.hypot(run.hero.x - w.x, run.hero.z - w.z) < w.r && run.hero.y < w.top + 2 &&
+  run.hero.y > (w.y0 ?? -Infinity) - 2);
 
 const turnToward = (hero, x, z, most) => {
   const now = Math.atan2(hero.fx, hero.fz), want = Math.atan2(x, z);
@@ -35,14 +37,20 @@ const turnToward = (hero, x, z, most) => {
  */
 export function glide(run, level, input, events) {
   const { hero } = run;
-  if (!run.buttons.jumpHeld || !hero.air) hero.folded = false;
+  // An open cloak the story caught for him (the first leap, levels/isle/meadow/script.js) holds until he holds jump
+  // himself or stands again.
+  if (!hero.air || run.buttons.jumpHeld) hero.cloakAuto = false;
+  const held = !!run.buttons.jumpHeld || !!hero.cloakAuto;
+  if (!held || !hero.air) hero.folded = false;
   // A strike or a dash in the air folds the cloak until jump is pressed and held again.
   // The press is spent on the fold, so a strike that cannot start in the air does not wait for the ground.
   if (hero.cloak && (run.buffer.strike || run.buffer.dash || hero.state !== 'move')) {
     hero.folded = true;
     if (hero.state === 'move') run.buffer.strike = run.buffer.dash = false;
   }
-  const open = level.rules.glide && run.status === 'play' && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && !!run.buttons.jumpHeld && !hero.folded;
+  // On the isle the cloak opens only once the first fire burns (world.md); the lab's yard has it from the start.
+  // Young Halden of a memory has no cloak to fly with: he stays on the terrace.
+  const open = level.rules.glide && (level.lab || !level.isle || run.lit?.length > 0) && !run.story?.young && run.status === 'play' && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && held && !hero.folded;
   if (!open) {
     if (hero.cloak) events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
     hero.cloak = 0;
@@ -52,7 +60,7 @@ export function glide(run, level, input, events) {
     // A press older than the cloak is forgotten: only one made in the glide folds it.
     run.buffer.strike = false;
     hero.glideSpeed = Math.hypot(hero.vx ?? 0, hero.vz ?? 0);
-    events.push({ type: 'cloak', open: true, x: hero.x, z: hero.z, y: hero.y });
+    events.push({ type: 'cloak', open: true, x: hero.x, z: hero.z, y: hero.y, ...(hero.cloakAuto ? { auto: true } : {}) });
   }
   hero.cloak++;
   if (hero.cloak >= GLIDE.reset) hero.top = hero.y;

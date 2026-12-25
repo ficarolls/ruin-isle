@@ -66,28 +66,28 @@ export function readResume(storage) {
   try {
     const level = storage.getItem(RESUME_KEY);
     // Keep the stored word readable by the earlier build on rollback.
-    return level === 'temple' ? FIRST : level === 'meadow' || level === 'shore' ? level : null;
+    return level === 'temple' ? FIRST : level === 'meadow' || level === 'shore' || level === 'isle' ? level : null;
   } catch { return null; }
 }
 
 export function writeResume(storage, level) {
   try {
     if (isPrologue(level)) storage.setItem(RESUME_KEY, 'temple');
-    else if (level === 'meadow' || level === 'shore') storage.setItem(RESUME_KEY, level);
+    else if (level === 'meadow' || level === 'shore' || level === 'isle') storage.setItem(RESUME_KEY, level);
     else storage.removeItem(RESUME_KEY);
     return true;
   } catch { return false; }
 }
 
 // ---- The isle's save, version 2 ---------------------------------------------------------------------------------
-// Until the isle meets players (isle-meadow switches them), `?level=isle` without `?lab` keeps its own save under
-// ISLE_KEY and never touches the player's SAVE_KEY. At the switch ISLE_KEY becomes SAVE_KEY.
+// The isle keeps its own save under ISLE_KEY and never touches the old SAVE_KEY. Only a player's link writes it; a
+// debug link (level, step, seed, lab) writes nothing.
 // The parts are checked apart: the game as a whole (powers, fires, memories agree), else the save is empty; the book,
 // the map and the lessons alone, else only that part is lost.
 
 export const ISLE_KEY = 'ruin-isle.isle-trial';
 /** The lessons the isle teaches once; a name not in this list makes the lessons part empty. */
-export const ISLE_LESSONS = ['glide', 'spear', 'flame', 'hammer', 'dawn', 'counter', 'plunge', 'finish', 'help'];
+export const ISLE_LESSONS = ['glide', 'spear', 'flame', 'hammer', 'dawn', 'counter', 'plunge', 'finish', 'help', 'hive'];
 
 export const emptyIsle = () => ({ seen: false, game: null, book: newBook(), map: newMap(), lessons: [], flick: {}, owed: [] });
 

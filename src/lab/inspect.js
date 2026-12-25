@@ -1,4 +1,5 @@
-import { stops } from '../geometry.js';
+import { inBoxFrame, stops } from '../geometry.js';
+import { gaitOf } from '../arsenal.js';
 import { body, clearRay, clearsSweep, distance, facingToward, lowBlow, position, rayDisc, touches } from '../enemies.js';
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
@@ -39,6 +40,10 @@ const states = {
   raider: light,
   shade: light,
   husk: light,
+  blot: { ...light, sleep: ['move', 'tell', 'flinch', 'dead'] },
+  slasher: light,
+  tusk: light,
+  orrin: light,
   soldier: light,
   tusker: { spawn: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'recover', 'dizzy', 'dead'],
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },
@@ -126,7 +131,7 @@ function escape(run, marks, cast) {
           blocked ||= hit && distance(point, intended) > 1e-7;
         }
       } else {
-        const speed = tuning.hero.speed / 60 * Math.min((ramp++ + .5) / tuning.hero.ramp, 1);
+        const gait = gaitOf(run), speed = gait.speed / 60 * Math.min((ramp++ + .5) / gait.ramp, 1);
         ground.slide(point, dir.x * speed, dir.z * speed, radius, gates, solids);
       }
       const hole = ground.hole(point.x, point.z, run);
@@ -201,7 +206,7 @@ function wallDepth(ground, run, point, radius) {
     if (c.gate && run.gates[c.gate] === 'open') continue;
     // A solid with heights stops only what shares them (the isle's platforms): the rules' own test.
     if (!stops(c, point)) continue;
-    const x = Math.abs(point.x - c.x), z = Math.abs(point.z - c.z);
+    const [lx, lz] = c.box ? inBoxFrame(c, point.x, point.z) : [point.x - c.x, point.z - c.z], x = Math.abs(lx), z = Math.abs(lz);
     if (c.box) {
       const dx = x - c.hx, dz = z - c.hz;
       if (dx >= radius || dz >= radius) continue;
@@ -437,9 +442,9 @@ export function createInspector(run) {
     status = run.status;
     if (run.marks.length || casts.size || events.length || run.enemies.length > 2) {
       // A counter ends the whole attack; a guardian's change of part or waking takes back what was still to land;
-      // the vigil's catch, still, finish and doom do the same for the King and the colossus.
+      // the vigil's catch, still, finish, doom and spare do the same for the King and the colossus.
       const ends = ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'awake', 'foeFall',
-        ...(run.level === 'vigil' ? ['catch', 'still', 'finish', 'doom'] : [])];
+        ...(run.level === 'vigil' ? ['catch', 'still', 'finish', 'doom', 'spare'] : [])];
       const cancelled = new Set(events.filter(e => ends.includes(e.type)).map(e => e.id));
       warnings(events, cleared, cancelled);
     }
@@ -461,7 +466,7 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'awake', 'shift', 'fall', 'finish', 'catch', 'still'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'awake', 'shift', 'fall', 'finish', 'catch', 'still', 'loom'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }

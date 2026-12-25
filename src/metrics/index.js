@@ -6,6 +6,7 @@ import { createCardProbe } from './card.js';
 import { cardGroup, cardModel, cardName, chipOf, deviceOf, hardwareOf, padOf, systemOf } from './device.js';
 import { iphoneOf } from './iphone.js';
 import { ABOUT, EVENTS, cleaned, counts, createSender } from './send.js';
+import { LEVELS, isIsle } from '../levels/index.js';
 
 const SHORTEST = 3;                                        // seconds: a shorter stay says nothing
 const OWN_FILE = /([\w-]+\.js):(\d+):(\d+)/;
@@ -31,7 +32,7 @@ export function createMetrics(game) {
   let boss = null;                                          // the id of the boss on the last frame
   const fightBox = {};
   // A copy, so the next reading never changes the one kept.
-  const read = () => { const out = game.duel?.(fightBox); return out ? { ...out } : null; };
+  const read = at => { const out = game.duel?.(fightBox, at); return out ? { ...out } : null; };
 
   /** What does not change while the page is open. Without a view, when 3D did not start, the card stays unknown. */
   function describe(view) {
@@ -45,6 +46,8 @@ export function createMetrics(game) {
     };
   }
   function tell(name, data, leaving) {
+    // A level of the lab (the yard) is never told, whatever the page.
+    if (LEVELS[data.level]?.lab) return;
     const { pace, input, view, settings } = game;
     if (!about || view && !seen) about = describe(view);
     seen ||= !!view;
@@ -60,7 +63,7 @@ export function createMetrics(game) {
     // How the place was played: blows taken, rolls, seconds at full run, lessons left undone.
     const now = game.tally?.() ?? {}, play = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - (base?.[k] ?? v)]));
     if (frames.seconds >= SHORTEST) tell('place_played', { level, step, end, falls, ...play, ...fight,
-      ...(level === 'isle' ? isleWas : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
+      ...(isIsle(level) ? isleWas : null), ...frames.summary(), tier: game.view?.size.tier }, end === 'hidden');
     level = step = fight = null;
     falls = 0;
     frames.clear();
@@ -83,11 +86,11 @@ export function createMetrics(game) {
     frame(now, draws, started, ended, run) {
       if (!run) { frames.rest(); return; }
       // On the isle a step is a part's: where visits end shows by part and step.
-      const here = run.level === 'isle' ? `${run.part}.${run.stepName}` : run.stepName;
+      const here = isIsle(run.level) ? `${run.part}.${run.stepName}` : run.stepName;
       if (run.level !== level || here !== step) {
         // The fight's end and the next step come in one tick: read how it ended before the summary goes, but only if
         // the same boss stood there on the frame before (the guardian that wakes with the next step is not the crowd's).
-        if (level === run.level && (game.boss?.() ?? null) === boss) fight = read() ?? fight;
+        if (level === run.level && (game.boss?.() ?? null) === boss) fight = read(step) ?? fight;
         finish('next');
         level = run.level;
         step = here;
@@ -96,9 +99,9 @@ export function createMetrics(game) {
       }
       // Read while the step is still this one: at its end the run already stands in the next; the isle's summary
       // is the part's own, though the hero already stands in the next one.
-      fight = read() ?? fight;
+      fight = read(step) ?? fight;
       boss = game.boss?.() ?? null;
-      if (run.level === 'isle') isleWas = game.isle?.() ?? null;
+      if (isIsle(run.level)) isleWas = game.isle?.() ?? null;
       const { pace } = game, cpu = ended - started;
       frames.frame(now, draws, cpu, started - now, pace);
       if (draws) probe.drawn(game.view.renderer.getContext(), pace.every * 1000 / pace.rate, cpu);

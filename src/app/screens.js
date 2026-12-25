@@ -1,5 +1,11 @@
 import { inPrologue } from './flow.js';
-import { dawnReady } from '../arsenal.js';
+import { arsenalOn, dawnReady, has } from '../arsenal.js';
+import { isIsle } from '../levels/index.js';
+import { BOWL } from '../levels/isle/meadow/land.js';
+
+/** Tavi by the meadow's cold bowl, his fight won: the power button lights the first fire (also on touch). */
+export const atColdBowl = run => run?.part === 'meadow' && run.story?.bowl === 'cold' && run.stepName === 'free' && !run.lit?.includes('meadow') &&
+  Math.hypot(run.hero.x - BOWL.x, run.hero.z - BOWL.z) < BOWL.r + 1.6 && Math.abs(run.hero.y - BOWL.y) < 1;
 
 const keys = (...names) => names.map(name => `<kbd>${name}</kbd>`).join('');
 
@@ -18,17 +24,18 @@ const LESSON = {
   pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red` },
   touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red' }
 };
-// On the isle no blow is drawn on the ground: a white glint can be met with a strike, a violet one only rolled from.
+// On the isle no blow is drawn on the ground. Before Orrin's lesson (memory 1) every flash means: roll; after it a
+// white glint can be met with a strike (the counter lesson), a violet one only rolled from.
 const ISLE_LESSON = {
-  keys: { roll: `Violet glint: ${keys('K')} roll away`, counter: `White glint: ${keys('J')} strike as it lands`,
+  keys: { hive: 'Carry it gently', roll: `When it flashes: ${keys('K')} roll`, counter: `White glint: ${keys('J')} strike as it lands`,
     glide: `Jump, then hold ${keys('Space')} to glide`, plunge: `In the air, ${keys('J')} strikes down`, finish: `${keys('J')} by a kneeling guardian ends it`,
-    spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter` },
-  pad: { roll: `Violet glint: ${keys('B')} roll away`, counter: `White glint: ${keys('X')} strike as it lands`,
+    spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter`, bowl: `${keys('F')} light the fire`, skip: `Hold ${keys('F')} skip` },
+  pad: { hive: 'Carry it gently', roll: `When it flashes: ${keys('B')} roll`, counter: `White glint: ${keys('X')} strike as it lands`,
     glide: `Jump, then hold ${keys('A')} to glide`, plunge: `In the air, ${keys('X')} strikes down`, finish: `${keys('X')} by a kneeling guardian ends it`,
-    spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter` },
-  touch: { roll: 'Violet glint: roll away', counter: 'White glint: strike as it lands',
+    spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter`, bowl: `${keys('RB')} light the fire`, skip: `Hold ${keys('RB')} skip` },
+  touch: { hive: 'Carry it gently', roll: 'When it flashes: roll', counter: 'White glint: tap Strike as it lands',
     glide: 'Jump, then hold Jump to glide', plunge: 'In the air, Strike strikes down', finish: 'Strike by a kneeling guardian ends it',
-    spear: 'Third strike: the spear', hammer: 'Fourth strike: the hammer', dawn: 'Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold the sun button: Flick burns brighter' }
+    spear: 'Third strike: the spear', hammer: 'Fourth strike: the hammer', dawn: 'Tap Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold Dawn: Flick burns brighter', bowl: 'Tap Dawn: light the fire', skip: 'Hold Dawn: skip' }
 };
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
@@ -89,7 +96,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     hidden(ui['loading-retry'], state !== 'loading' || !failed);
     hidden(ui['skip-intro'], !inPrologue(flow));
     hidden(ui['to-menu'], flow.level !== 'meadow');
-    const isle = flow.level === 'isle';
+    const isle = isIsle(flow.level);
     for (const id of ['to-map', 'to-book', 'to-new']) hidden(ui[id], !isle);
     hidden(ui['flick-field'], !isle);
     hidden(ui['confirm-text'], isle);
@@ -99,7 +106,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     inert(ui.hud, !playing || ending);
     inert(ui.world, !playing && state !== 'shore');
     if (!playing) hidden(ui.label, true);
-    const skip = state === 'prologue' || state === 'shore' || ending && state === 'playing';
+    const skip = state === 'prologue' || state === 'shore' || state === 'water' && flow.after === 'shore' || ending && state === 'playing';
     hidden(ui.skip, !skip);
     inert(ui.skip, !skip);
     text(ui['skip-text'], state === 'prologue' ? 'Skip intro' : 'Skip');
@@ -161,6 +168,8 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const message = (onIsle ? ISLE_LESSON[device]?.[want] : LESSON[device]?.[want]) ?? HELP[device]?.[want] ?? '';
     if (message === lesson) return;
     lesson = message;
+    // Flick's offer of help names its key in the same moment as his line, over a boss bar and a caption too.
+    if (want === 'help') ui.hint.dataset.want = 'help'; else delete ui.hint.dataset.want;
     hidden(ui.hint, !message);
     if (message) html(ui.hint, message);
   }
@@ -185,12 +194,33 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     void ui.caption.offsetWidth;
     ui.caption.classList.add('said');
   }
-  // The Keeper's power: its thumb (touch) or key cap (keys, pads) shows only while the Dawn is full. Called each frame.
-  function power(run) {
-    // While Flick offers help, the same key takes it: on touch its thumb shows for that too.
-    const ready = Boolean(run) && (dawnReady(run) || !!run.tale?.offer);
-    hidden(ui.power, !ready);
-    inert(ui.power, !ready);
+  // The power thumb or key cap, called each frame. On the isle (isle-meadow): it shows while the Dawn is full, while
+  // Flick offers help (the same key takes it), at the cold bowl, and on touch to hold a film or memory skipped. In the
+  // vigil (the prologue): on touch the Dawn's sign is always there while he owns it, dim until full, its ring filling;
+  // with keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt shows only when `prompt` says.
+  function power(run, prompt = false) {
+    if (run && isIsle(run.level)) {
+      const skippable = device === 'touch' && (!!run.film || run.part === 'terrace');
+      const ready = dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable;
+      hidden(ui.power, !ready);
+      inert(ui.power, !ready);
+      // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.
+      for (const name of ['taken', 'empty', 'prompt']) ui.power.classList.remove(name);
+      if (ui.power.style.getPropertyValue('--dawn-left')) ui.power.style.removeProperty('--dawn-left');
+      return;
+    }
+    const touch = document.body.dataset.device === 'touch', keeper = Boolean(run) && arsenalOn(run), owned = keeper && has(run, 'dawn');
+    const ready = owned && dawnReady(run), shown = touch ? keeper : ready && prompt;
+    hidden(ui.power, !shown);
+    inert(ui.power, !(touch ? owned : shown));
+    if (touch && keeper) {
+      // A Dawn the King took stays as a dark, cracked sign; the once-prompt makes the full thumb pulse.
+      ui.power.classList.toggle('taken', !owned);
+      ui.power.classList.toggle('empty', !ready);
+      ui.power.classList.toggle('prompt', ready && prompt);
+      const left = String(1 - Math.round(Math.min(1, run.story.charge ?? 0) * 100) / 100);
+      if (ui.power.style.getPropertyValue('--dawn-left') !== left) ui.power.style.setProperty('--dawn-left', left);
+    }
   }
 
   function fill(value) {

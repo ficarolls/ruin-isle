@@ -4,6 +4,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { BOTS, BOT_NAMES } from '../src/lab/bots.js';
 import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
 import { LEVELS } from '../src/levels/index.js';
+import { wayBack } from '../src/lab/reach.js';
 
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
 // The explorer knows the meadow's secrets: it plays the meadow only, unless --bot names it.
@@ -214,6 +215,13 @@ async function main() {
   if (process.argv.includes('--help')) console.log(usage);
   else {
     const opts = options(process.argv.slice(2)), report = await runMatrix(opts);
+    // The isle's way back, on a 1 m grid, with every whole run: before the first fire no place reached on foot, on
+    // the meadow and on the Hearth up to the closed parts' walls, has death as its only exit (npm test samples it at 2 m).
+    if (opts.levels.includes('isle')) {
+      for (const [x, z, y] of wayBack({ step: 1 }).trapped.slice(0, 5)) {
+        report.limits.push({ scenario: 'isle way back', bot: '-', seed: 0, tick: 0, text: `No way back to the court from ${x}, ${z} (${y} m)` });
+      }
+    }
     print(report);
     if (opts.file) writeFileSync(opts.file, JSON.stringify(report, null, 2) + '\n');
     if (report.faults.length || report.missing.length || report.limits.length) process.exitCode = 1;

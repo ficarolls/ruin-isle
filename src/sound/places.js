@@ -20,19 +20,34 @@ export const PLACES = {
   isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
     'guardianShift', 'guardianWake', 'grow', 'toy*',
     // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
-    'voice*', 'slap', 'page']
+    'voice*', 'slap', 'page',
+    // The meadow as the isle's first part (isle-meadow): its bushes, hearts, chest and secrets, birds and water, its
+    // puzzle, and its foes, who speak with the old meadow's blob, raider and tusker sounds.
+    'bushCut', 'swingCut', 'heartDrop', 'heartTake', 'seeker', 'birds', 'splash', 'mirror', 'fed', 'fedEye', 'solved',
+    'chest', 'waveClear', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'strikeBlob', 'strikeRaider', 'strikeTusker',
+    'hitBlob', 'hitRaider', 'wake', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
+    // Its folk, the Hearth's bell in the wind and the gulls.
+    'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind']
 };
+// The lab's yard plays with the isle's sounds.
+PLACES.yard = PLACES.isle;
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')
   ? { place, test: sound => sound.startsWith(name.slice(0, -1)) }
   : { place, test: sound => sound === name }));
 // Loops (ambience, its noise, the score's parts) stay: they are heard across places, and a pattern must not catch them.
 const loops = new Set([AMBIENCE_NOISE, ...layers, ...Object.keys(PARTS)]);
+/**
+ * A loop only some places ask for (a scene with `rain` above 0): it loads there and nowhere else. No place asks for
+ * rain now (the vigil's night is dry, the isle's hours too), so its recording waits in the repository for a stormy one.
+ */
+export const ASKED = { rain: [] };
 const cache = new Map();
 
 /** The places a sound belongs to; empty for a sound heard everywhere. */
 export function placesOf(name) {
-  if (!cache.has(name)) cache.set(name, loops.has(name) ? [] : [...new Set(rules.filter(rule => rule.test(name)).map(rule => rule.place))]);
+  if (!cache.has(name)) cache.set(name, Object.hasOwn(ASKED, name) ? (ASKED[name].length ? ASKED[name] : ['nowhere'])
+    : loops.has(name) ? [] : [...new Set(rules.filter(rule => rule.test(name)).map(rule => rule.place))]);
   return cache.get(name);
 }
 

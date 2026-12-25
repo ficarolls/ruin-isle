@@ -5,6 +5,7 @@
     uv run --no-project --with numpy --with scipy python tools/sounds.py shadow DIR
     uv run --no-project --with numpy --with scipy python tools/sounds.py keeper DIR
     uv run --no-project --with numpy --with scipy python tools/sounds.py voices DIR
+    uv run --no-project --with numpy --with scipy python tools/sounds.py folk DIR
 
 steps: the unpacked pack from https://kenney.nl/assets/impact-sounds.
 shadow: the voice of the Shadow, laid together from the recordings named in SHADOW, `<id>.mp3` in the folder.
@@ -88,6 +89,25 @@ KEEPER = {
     'dawnSwell': (-24, .04, [(685256, 1.7, 1.1, 2.5, 0, 0)]),
     'dawnBurst': (-18, .7, [(880771, 0, 1.4, 1.0, 0, 0), (214455, .15, 1.3, 1.0, -3, 0)]),
     'dawnReady': (-26, .6, [(876169, 0, 1.2, 1.0, 0, 0)]),
+}
+# The meadow's folk and the film of the first fire on the isle (isle-meadow), laid together the same way from CC0 recordings: the swarm out of the
+# hive, the hive itself, the goat's bleat and the knock of its head, Nib's hand over the grass and his going, the
+# Hearth's bell in the wind, gulls.
+FOLK = {
+    'bees': (-30, .5, [(788025, 144.0, .8, 1.0, 0, 0)]),
+    'hive': (-32, .4, [(467223, 16.6, .7, 1.0, 0, 0)]),
+    'goatBleat': (-25, .2, [(581240, .2, .75, 1.0, 0, 0)]),
+    'goatButt': (-23, .15, [(799644, 57.9, .45, 1.0, 0, 0)]),
+    'bell': (-27, 1.0, [(553299, 4.9, 1.1, 1.0, 0, 0)]),
+    # The goat's own small bell as it lowers its head: the Hearth's bell, cut short and an octave and more up.
+    'goatBell': (-29, .15, [(553299, 4.9, .55, 2.3, 0, 0), (553299, 4.9, .55, 2.3, -5, .16)]),
+    'gulls': (-29, .15, [(263786, 0, .4, 1.0, 0, 0), (263786, 0, .4, .9, -3, .38), (263786, 0, .4, 1.1, -7, .42)]),
+    'nibWave': (-33, .2, [(435290, 20.6, .6, 1.0, 0, 0)]),
+    'nibGone': (-32, .4, [(521052, 2.0, .55, .8, 0, 0)]),
+    # The film of the first fire: a breath of flame, the column taking (a deep drum under the bell), the wave's wind.
+    'fireBreath': (-28, .4, [(260555, .05, .8, 1.0, 0, 0)]),
+    'fireTake': (-22, 1.0, [(876700, 32.86, .95, 1.0, 0, 0), (553299, 4.9, .95, 1.0, -6, .05)]),
+    'waveWind': (-27, .5, [(109485, 64.6, .65, 1.0, 0, 0)]),
 }
 # The speakers' voices under their words (story.md: no voice acting), in the same form as SHADOW. A take is one
 # wordless sound of .3-.5 s; the game plays one of them, never the one just heard, under each line.
@@ -287,6 +307,10 @@ def keeper(folder):
     layered(KEEPER, folder)
 
 
+def folk(folder):
+    layered(FOLK, folder)
+
+
 def voices(folder):
     layered(VOICES, folder)
 
@@ -305,7 +329,7 @@ def steps(pack):
 
 
 if __name__ == '__main__':
-    groups = {'steps': steps, 'freesound': freesound, 'shadow': shadow, 'keeper': keeper, 'voices': voices}
+    groups = {'steps': steps, 'freesound': freesound, 'shadow': shadow, 'keeper': keeper, 'voices': voices, 'folk': folk}
     if len(sys.argv) != 3 or sys.argv[1] not in groups:
         raise SystemExit(__doc__)
     OUT.mkdir(parents=True, exist_ok=True)

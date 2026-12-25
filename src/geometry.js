@@ -34,6 +34,42 @@ const above = (c, p) => (typeof c.low === 'number' || typeof c.high === 'number'
 /** Whether a solid stops a body at `p`, by height alone (gates aside). */
 export const stops = (c, p) => !above(c, p);
 
+/**
+ * A box solid may be turned (`turn`, radians, about y: its hx along (cos, -sin) of it, as the Hearth's houses face
+ * their fire): (x, z) in its own frame, from its middle. An unturned box gives the plain offsets.
+ */
+export function inBoxFrame(c, x, z) {
+  const dx = x - c.x, dz = z - c.z;
+  if (!c.turn) return [dx, dz];
+  const cs = Math.cos(c.turn), sn = Math.sin(c.turn);
+  return [dx * cs - dz * sn, dx * sn + dz * cs];
+}
+/** The world point of (lx, lz) in a box's own frame. */
+export function fromBoxFrame(c, lx, lz) {
+  if (!c.turn) return [c.x + lx, c.z + lz];
+  const cs = Math.cos(c.turn), sn = Math.sin(c.turn);
+  return [c.x + lx * cs + lz * sn, c.z - lx * sn + lz * cs];
+}
+/** A direction in a box's own frame. */
+const dirInBox = (c, dx, dz) => (c.turn ? [dx * Math.cos(c.turn) - dz * Math.sin(c.turn), dx * Math.sin(c.turn) + dz * Math.cos(c.turn)] : [dx, dz]);
+/** How far along a ray a box solid begins (turned or not); Infinity if it never enters it. */
+export function rayIntoBox(x, z, dx, dz, c) {
+  const [ox, oz] = inBoxFrame(c, x, z), [lx, lz] = dirInBox(c, dx, dz);
+  let t0 = -Infinity, t1 = Infinity;
+  for (const [o, d, h] of [[ox, lx, c.hx], [oz, lz, c.hz]]) {
+    if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return Infinity; continue; }
+    const a = (-h - o) / d, b = (h - o) / d;
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+  }
+  return t0 <= t1 && t1 > 0 ? Math.max(0, t0) : Infinity;
+}
+/** How far (x, z) is from a box solid's edge, turned or not (0 inside). */
+export function boxGapOf(c, x, z) {
+  const [lx, lz] = inBoxFrame(c, x, z);
+  return Math.hypot(Math.max(0, Math.abs(lx) - c.hx), Math.max(0, Math.abs(lz) - c.hz));
+}
+
 /** Collision for one place. `walk` is below zero where you may stand, `colliders` are the solid things on it. */
 export function makeGround({ walk, colliders }) {
   /** Pushes a disc out of everything solid and back onto the land. Changes and returns `p`; `p.hit` says if it touched. */
@@ -43,7 +79,20 @@ export function makeGround({ walk, colliders }) {
       let moved = false;
       for (const list of extra ? [colliders, extra] : [colliders]) for (const c of list) {
         if (!solid(c, gates) || above(c, p)) continue;
-        if (c.box) {
+        if (c.box && c.turn) {
+          // A turned box: the same push, in its own frame.
+          const [dx, dz] = inBoxFrame(c, p.x, p.z);
+          const qx = clamp(dx, -c.hx, c.hx), qz = clamp(dz, -c.hz, c.hz);
+          let nx = dx - qx, nz = dz - qz, gap = Math.hypot(nx, nz), lx = dx, lz = dz;
+          if (gap >= radius) continue;
+          if (gap > 1e-9) {
+            lx = qx + nx / gap * radius;
+            lz = qz + nz / gap * radius;
+          } else if (c.hx - Math.abs(dx) < c.hz - Math.abs(dz)) lx = (dx < 0 ? -1 : 1) * (c.hx + radius);
+          else lz = (dz < 0 ? -1 : 1) * (c.hz + radius);
+          [p.x, p.z] = fromBoxFrame(c, lx, lz);
+        } else if (c.box) {
+          // Written as it always was: the old places replay their recordings tick for tick.
           const dx = p.x - c.x, dz = p.z - c.z;
           const qx = clamp(dx, -c.hx, c.hx), qz = clamp(dz, -c.hz, c.hz);
           let nx = dx - qx, nz = dz - qz, gap = Math.hypot(nx, nz);
@@ -96,14 +145,7 @@ export function makeGround({ walk, colliders }) {
     for (const c of colliders) {
       if (!solid(c, gates) || skip.includes(c.name) || at && above(c, at)) continue;
       if (c.box) {
-        let t0 = -Infinity, t1 = Infinity;
-        for (const [o, d, h] of [[x - c.x, dx, c.hx], [z - c.z, dz, c.hz]]) {
-          if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) t0 = Infinity; continue; }
-          const a = (-h - o) / d, b = (h - o) / d;
-          t0 = Math.max(t0, Math.min(a, b));
-          t1 = Math.min(t1, Math.max(a, b));
-        }
-        if (t0 <= t1 && t1 > 0) best = Math.min(best, Math.max(0, t0));
+        best = Math.min(best, rayIntoBox(x, z, dx, dz, c));
       } else {
         const ox = x - c.x, oz = z - c.z, b = ox * dx + oz * dz, q = ox * ox + oz * oz - c.r * c.r, disc = b * b - q;
         if (disc < 0) continue;

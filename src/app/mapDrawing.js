@@ -2,7 +2,7 @@
 // (public/journal/map-pencil.webp, map-colour.webp). What he has seen is a mask painted with soft blobs whose edge
 // runs through the paper's grain like wet paint: first the pencil comes, then the colour. Each part gives three points
 // of its ground and where they lie on the drawing; a part without them (the yard of the lab) shows the plain diagram.
-import { LEVELS } from '../levels/index.js';
+import { LEVELS, isIsle } from '../levels/index.js';
 import { CELL, REACH, SIDE, seenAt, shownMarks } from './map.js';
 import { drawDiagram, gold } from './journal.js';
 
@@ -68,8 +68,8 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 /** Opens the map: the drawing where it has the part, else the plain diagram. Gives a promise when it is drawn. */
 export async function openMap(ui, map, run, marks = []) {
-  const level = LEVELS.isle, ticket = ++drawing;
-  if (run?.level === 'isle' && !placeOf(run.part, level)) return drawDiagram(ui, map, run, marks);
+  const level = run && isIsle(run.level) ? LEVELS[run.level] : LEVELS.isle, ticket = ++drawing;
+  if (run && isIsle(run.level) && !placeOf(run.part, level)) return drawDiagram(ui, map, run, marks);
   let colour, pencil;
   try { [colour, pencil] = await Promise.all([image('map-colour'), image('map-pencil')]); } catch { return ticket === drawing && !ui.map.hidden ? drawDiagram(ui, map, run, marks) : undefined; }
   // Closed while the pictures came, or opened again since: this drawing is not wanted any more.
@@ -162,7 +162,7 @@ export async function openMap(ui, map, run, marks = []) {
     ctx.beginPath(); ctx.arc(u * W, v * H, 3.5 * dpr, 0, Math.PI * 2); ctx.fill();
   }
   // Tavi: a small red cloak with a dot, the only red on the sheet.
-  const here = run?.level === 'isle' && placeOf(run.part, level);
+  const here = run && isIsle(run.level) && placeOf(run.part, level);
   if (here) {
     const [u, v] = here.to(run.hero.x, run.hero.z), tx = u * W, ty = v * H;
     ctx.fillStyle = '#b3342b';

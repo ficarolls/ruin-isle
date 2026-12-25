@@ -1,5 +1,6 @@
 // How enemies look and move. The sim says what they do and when; here that becomes a pose you can read.
 import * as THREE from 'three';
+import { FOES, makeModelFoe } from './castfoes.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { joinSkins, skinParts } from './batch.js';
 import { stone, toon, shared } from './light.js';
@@ -451,7 +452,8 @@ const joined = (foe, key) => (skinParts(foe.group, foe.materials[0], key), foe);
 
 // The larger the body, the weaker its flash: a white giant would light the whole screen.
 const FLASH = { warden: .42, shadow: .012, guardian: .35, colossus: .08 };
-function flashOf(f, e, real) {
+function flashOf(f, e, real, run) {
+  if (f.flash) return f.flash(e, run, real);
   const flash = e.flash < 4 ? FLASH[e.type] ?? .9 : 0;
   for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
 }
@@ -473,7 +475,11 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
     shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects),
-    colossus: () => makeColossus(files.guardian, stage.guardian, effects, hammer), guardian: makeStandIn };
+    colossus: () => makeColossus(files.guardian, stage.guardian, effects, hammer), guardian: makeStandIn,
+    // The isle's foes and guardians with models of their own (castfoes.js), where their files are loaded.
+    ...Object.fromEntries(Object.entries(FOES).filter(([, f]) => files[f.file]).map(([name, f]) => [name, () => makeModelFoe(name, files[f.file])])) };
+  // A guardian with a model of its own is drawn by it; any other by the stand-in of boxes.
+  const kindOf = e => e.type === 'guardian' && make[e.guard] ? e.guard : e.type;
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
@@ -524,9 +530,10 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         let f = live.get(e.id);
         if (!f) {
           // A guardian's stand-in is made when the fight comes: no place keeps one ready.
-          if (e.type === 'guardian' && !spare.guardian?.length) (spare.guardian ??= []).push(makeBody('guardian'));
-          f = spare[e.type]?.pop();
-          if (!f) throw new Error(`Foe pool ran out of ${e.type}`);
+          const kind = kindOf(e);
+          if (e.type === 'guardian' && !spare[kind]?.length) (spare[kind] ??= []).push(makeBody(kind));
+          f = spare[kind]?.pop();
+          if (!f) throw new Error(`Foe pool ran out of ${kind}`);
           f.group.visible = true;
           if (f.world) f.world.visible = true;
           live.set(e.id, f);
@@ -541,10 +548,10 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
         f.update(e, dt, e.stateTick + mix, run, camera);
-        if (e.type === 'shadow' || e.type === 'colossus') { flashOf(f, e, real); continue; }
+        if (e.type === 'shadow' || e.type === 'colossus') { flashOf(f, e, real, run); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);
         f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' || e.type === 'guardian' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
-        flashOf(f, e, real);
+        flashOf(f, e, real, run);
       }
     }
   };

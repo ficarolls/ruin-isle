@@ -2,7 +2,7 @@ import { MUSIC } from './files.js';
 
 // Recorded music: each scene plays one loop from public/music/ (tools/music.py makes them from the Suno songs).
 // A scene with a loop leaves its parts in score.js silent; one without, or whose loop fails to load, keeps them.
-export const SCENE_TRACKS = { shore: 'theme', meadow: 'meadow', storm: 'climb', fight: 'climb', shadow: 'shadow' };
+export const SCENE_TRACKS = { shore: 'theme', meadow: 'meadow', storm: 'climb', fight: 'climb', shadow: 'shadow', memory: 'theme' };
 // Every loop is -16 LUFS. These put each scene where it was with the parts, near -20 LUFS (tools/listen.py).
 // The vigil's climb and shadow loops stand 2.6 dB higher since its rain went: the scenes keep their loudness.
 export const TRACK_GAIN = { theme: .63, meadow: .5, climb: .73, shadow: .72 };

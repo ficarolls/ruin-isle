@@ -19,7 +19,8 @@
     <symbol id="i-blade" viewBox="0 0 64 64"><path d="m46 10 8-2-2 8-25 25-6-6ZM17 31l16 16M23 41 12 52"/></symbol>
     <symbol id="i-dash" viewBox="0 0 64 64"><path d="m22 14 18 18-18 18M38 14l18 18-18 18M6 24h10M4 34h12M8 44h8"/></symbol>
     <symbol id="i-jump" viewBox="0 0 64 64"><path d="M10 43C14 24 29 14 49 15M38 7l12 8-10 10M8 53h48"/></symbol>
-    <symbol id="i-dawn" viewBox="0 0 64 64"><path d="M41 32a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM32 5v11M32 48v11M5 32h11M48 32h11M42 22l6-6M22 22l-6-6M42 42l6 6M22 42l-6 6"/></symbol>
+    <symbol id="i-dawn" viewBox="0 0 64 64"><path d="M41 32a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM32 5v11M32 48v11M5 32h11M48 32h11M42 22l6-6M22 22l-6-6M42 42l6 6M22 42l-6 6"/></symbol><symbol id="i-spear" viewBox="0 0 64 64"><path d="M11 53 39 25M35 13h16v16ZM18 40l6 6"/></symbol><symbol id="i-flame" viewBox="0 0 64 64"><path d="M32 57c-10 0-16-7-16-15 0-9 8-14 10-25 6 5 8 11 8 15 3-3 4-7 4-10 6 5 10 12 10 20 0 8-6 15-16 15Z"/></symbol><symbol id="i-hammer" viewBox="0 0 64 64"><path d="M13 14h26v13H13ZM39 20h11M26 27v29"/></symbol>
+    <symbol id="sign-spear" viewBox="0 0 64 64"><path d="M50 6 58 4 56 12 46 22 42 18ZM44 20 10 54M12 46l6 6"/></symbol>
     <symbol id="sign-edge" viewBox="0 0 64 64"><path d="M32 4 37 12V42H27V12Z"/><path d="M20 42h24M32 42v14M8 50C3 34 8 20 18 12M56 50c5-16 0-30-10-38"/></symbol>
     <symbol id="sign-wind" viewBox="0 0 64 64"><path d="M10 12c24 2 42 18 44 42C44 38 28 24 10 12Z"/><path d="M6 28c12 3 24 12 30 26M8 44c6 2 11 6 14 11"/></symbol>
     <symbol id="sign-ember" viewBox="0 0 64 64"><path d="M34 6c2 14 16 18 16 32a18 18 0 0 1-36 2c0-9 6-12 8-20 4 3 5 7 5 10 6-6 8-14 7-24Z"/><path d="M32 54c-6 0-9-4-9-9 0-5 5-7 7-12 5 5 10 7 10 13 0 5-3 8-8 8Z"/></symbol>
@@ -40,16 +41,30 @@
     <div id="hud" hidden>
       <div id="hearts" role="img" aria-label="Hearts"></div>
       <div id="owned" aria-hidden="true"></div>
+      <!-- The Keeper's four fires: his powers and his lives (src/app/fires.js). -->
+      <div id="fires" hidden aria-hidden="true">
+        <div class="row">
+          <i class="fire" data-fire="spear"><svg><use href="#i-spear"/></svg></i>
+          <i class="fire" data-fire="flame"><svg><use href="#i-flame"/></svg></i>
+          <i class="fire" data-fire="hammer"><svg><use href="#i-hammer"/></svg></i>
+          <i class="fire" data-fire="dawn"><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" pathLength="1"/><circle cx="20" cy="20" r="17" pathLength="1"/></svg><svg class="sun"><use href="#i-dawn"/></svg><kbd data-for="keys">F</kbd><kbd data-for="pad">RB</kbd></i>
+        </div>
+        <div class="life" hidden><i></i></div>
+      </div>
       <button id="pause" type="button" aria-label="Pause"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
-      <div id="boss" hidden><span id="boss-name">The Warden</span><div class="track"><i id="boss-chip"></i><i id="boss-fill"></i></div></div>
+      <div id="boss" hidden><span id="boss-name">The Warden</span><div class="track"><i id="boss-chip"></i><i id="boss-fill"></i><b class="notch" style="left: 33.3%"></b><b class="notch" style="left: 66.7%"></b></div></div>
       <p id="hint" class="hint" hidden></p>
+    <p id="begin" hidden></p>
       <button id="strike" class="thumb" type="button" aria-label="Strike"><svg aria-hidden="true"><use href="#i-blade"/></svg></button>
       <button id="dash" class="thumb" type="button" aria-label="Dash"><svg aria-hidden="true"><use href="#i-dash"/></svg></button>
       <button id="jump" class="thumb" type="button" aria-label="Jump"><svg aria-hidden="true"><use href="#i-jump"/></svg></button>
-      <button id="power" class="thumb" type="button" aria-label="Dawn" hidden><svg aria-hidden="true"><use href="#i-dawn"/></svg><kbd data-for="keys" aria-hidden="true">F</kbd><kbd data-for="pad" aria-hidden="true">RB</kbd><span aria-hidden="true">Dawn</span></button>
+      <button id="power" class="thumb" type="button" aria-label="Dawn" hidden><svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="1"/><circle cx="20" cy="20" r="18" pathLength="1"/></svg><svg aria-hidden="true"><use href="#i-dawn"/></svg><kbd data-for="keys" aria-hidden="true">F</kbd><kbd data-for="pad" aria-hidden="true">RB</kbd><span aria-hidden="true">Dawn</span></button>
     </div>
     <p id="caption" aria-live="polite"><span id="caption-face" aria-hidden="true"><img id="caption-mood" alt="" decoding="async"></span><span id="caption-who"></span><span id="caption-said"></span></p>
     <p id="label" hidden>Strike to turn</p>
+    <p id="flight-title" aria-hidden="true" translate="no" hidden>Ruin Isle</p>
+    <!-- Words for the author to read (isle-meadow): the end of what can be played for now. -->
+    <div id="chapter-card" role="status" hidden><p class="chapter-head">The first fire burns</p><p class="chapter-sub">Three more wait. The isle goes this far, for now: walk where you like.</p></div>
     <figure id="fall-card" hidden aria-hidden="true"><div class="art"><img id="fall-art" alt="" decoding="async"></div><figcaption><b id="fall-name"></b><span id="fall-line"></span></figcaption></figure>
     <p id="sound-hint" class="hint" role="status" hidden>Press a key or tap for sound</p>
     <button id="skip" class="pill" type="button" hidden aria-describedby="skip-how">

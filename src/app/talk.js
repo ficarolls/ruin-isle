@@ -83,11 +83,11 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
      * A story line by id (a place's `say { line }`), with the lines that follow it. While Flick keeps silent (`quiet`)
      * his own lines are left out; the others are said. Story lines once queued are always said.
      */
-    say(id, now, { quiet = false, only = false } = {}) {
+    say(id, now, { quiet = false, only = false, replace = false, interrupt = false } = {}) {
       sync(now);
       const lines = (only ? exchangeOf(id).slice(0, 1) : exchangeOf(id)).filter(line => !quiet || line.who !== 'flick');
       if (!lines.length) return false;
-      captions.say(chain(lines));
+      captions.say(chain(lines), { replace, interrupt });
       return true;
     },
     /**

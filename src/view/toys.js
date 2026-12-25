@@ -330,8 +330,26 @@ function makeGrass(fields, memory, phone, ground) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', blade.attributes.position);
   geometry.setAttribute('aTip', blade.attributes.aTip);
-  geometry.setAttribute('aSpot', new THREE.InstancedBufferAttribute(new Float32Array(spots), 4));
+  const all = new Float32Array(spots), shown = new THREE.InstancedBufferAttribute(new Float32Array(spots), 4);
+  geometry.setAttribute('aSpot', shown);
   geometry.instanceCount = spots.length / 4;
+  // Tufts a hand high are drawn only within NEAR metres of the eye: farther they are a pixel, and the ground's own
+  // green carries the field. The list is written again when the eye has moved MOVE metres.
+  const NEAR = 45, MOVE = 6, seen = new THREE.Vector3(Infinity, 0, 0);
+  const near = eye => {
+    if (!eye || eye.distanceTo(seen) < MOVE) return;
+    seen.copy(eye);
+    const out = shown.array;
+    let n = 0;
+    for (let k = 0; k < all.length; k += 4) {
+      if (Math.hypot(all[k] - eye.x, all[k + 1] - eye.y, all[k + 2] - eye.z) >= NEAR) continue;
+      out[n * 4] = all[k]; out[n * 4 + 1] = all[k + 1]; out[n * 4 + 2] = all[k + 2]; out[n * 4 + 3] = all[k + 3];
+      n++;
+    }
+    geometry.instanceCount = n;
+    shown.clearUpdateRanges();
+    shown.needsUpdate = true;
+  };
   const { bounds } = memory;
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -369,17 +387,17 @@ void main() {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.name = 'toys-grass';
-  return { mesh, material, geometry };
+  return { mesh, material, geometry, near };
 }
 
 // ---------------------------------------------------------------- debris: one pool of chunks
 
 const DEBRIS = 256;
-function makeDebris(material) {
-  const geometry = new THREE.DodecahedronGeometry(.5, 0);
-  const mesh = new THREE.InstancedMesh(geometry, material, DEBRIS);
+/** A pool of chunks that fly, fall, bounce and lie (or fade at `life`): the toys' and the Watcher's broken stone. */
+export function makeDebris(material, size = DEBRIS, geometry = new THREE.DodecahedronGeometry(.5, 0)) {
+  const mesh = new THREE.InstancedMesh(geometry, material, size);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DEBRIS * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.castShadow = true;
@@ -388,12 +406,14 @@ function makeDebris(material) {
   return {
     mesh,
     add(x, y, z, o) {
-      if (all.length >= DEBRIS) all.shift();
-      all.push({ x, y, z, vx: 0, vy: 0, vz: 0, rx: rand(6), ry: rand(6), rz: rand(6), sx: rand(-8, 8), sy: rand(-8, 8), size: [.12, .12, .12], life: 2.4, t: 0, color: WOOD, floor: y - 5, ...o });
+      if (all.length >= size) all.shift();
+      const p = { x, y, z, vx: 0, vy: 0, vz: 0, rx: rand(6), ry: rand(6), rz: rand(6), sx: rand(-8, 8), sy: rand(-8, 8), size: [.12, .12, .12], life: 2.4, t: 0, color: WOOD, floor: y - 5, ...o };
+      all.push(p);
+      return p;
     },
     reset() { all.length = 0; mesh.count = 0; },
     update(dt, ground) {
-      let i = 0;
+      let i = 0, moved = all.length !== mesh.count;
       for (const p of all) {
         p.t += dt;
         if (p.t >= p.life) continue;
@@ -407,6 +427,12 @@ function makeDebris(material) {
         }
         p.rx += p.sx * dt; p.rz += p.sy * dt;
         const fade = Math.min(1, (p.life - p.t) * 2.5);
+        // A chunk that lies still and does not fade needs no new upload (the Watcher's stones lie for minutes).
+        const still = p.vy === 0 && Math.abs(p.vx) + Math.abs(p.vz) + Math.abs(p.sx) + Math.abs(p.sy) < .02 && fade >= 1;
+        if (still && p.rested && p.slot === i) { i++; continue; }
+        p.rested = still;
+        p.slot = i;
+        moved = true;
         q.setFromEuler(e.set(p.rx, p.ry, p.rz));
         m.compose(v.set(p.x, p.y, p.z), q, s.set(p.size[0] * fade, p.size[1] * fade, p.size[2] * fade));
         mesh.setMatrixAt(i, m);
@@ -415,7 +441,7 @@ function makeDebris(material) {
       }
       all.length = i;
       mesh.count = i;
-      if (i) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
+      if (i && moved) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
     }
   };
 }
@@ -629,7 +655,8 @@ export function makeToys(kit, level, ground) {
       pieces.push(g);
     }
   }
-  const geometry = mergeGeometries(pieces);
+  // A level without things still gets an empty mesh, so its picture is built the same way.
+  const geometry = pieces.length ? mergeGeometries(pieces) : new THREE.BufferGeometry();
   for (const g of pieces) g.dispose();
   const uniforms = { uToys: { value: texture } };
   const material = toon({ key: 'toys', head: 'varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;\n',
@@ -639,11 +666,14 @@ export function makeToys(kit, level, ground) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   mesh.name = 'toys-things';
+  // Every toy is drawn in its own local place and moved by its slot in the shader: they overlap at the origin, so a
+  // simplifier would weld and drop whole toys. Its shadow stays its own.
+  mesh.userData.noShadowTwin = true;
   group.add(mesh);
 
   const flames = makeFlames(128);
   const fields = Object.values(level.toys).flatMap(part => part.fields ?? []);
-  const bounds = Object.values(level.toys)[0].bounds;
+  const bounds = Object.values(level.toys)[0]?.bounds ?? { x0: -40, x1: 40, z0: -40, z1: 40 };
   const memory = makeMemory(bounds);
   const grass = makeGrass(fields, memory, kit.phone, (x, z) => ground(x, z));
   const fireballs = makeFireballs(8), scorch = makeScorch(12);
@@ -1041,6 +1071,7 @@ export function makeToys(kit, level, ground) {
     flames.at.needsUpdate = true;
     flames.material.uniforms.uTime.value += dt;
     grass.material.uniforms.uTime.value = shared.uTime.value;
+    grass.near(frame.camera?.position);
 
     // The fire lights what is near it: the strongest heat warms the world's one fire light, with the blasts' flash.
     flash = Math.max(0, flash - dt * 4);

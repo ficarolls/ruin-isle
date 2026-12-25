@@ -38,6 +38,14 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
       if (now - (failedAt.get(wanted) ?? -Infinity) < retry) return;
       start(wanted);
     },
+    /** Takes a picture built before the stream ran (the first part's, while the place loads) as the full one. */
+    adopt(part, next) {
+      if (picture) drop(picture);
+      picture = next;
+      full = wanted = part;
+      leftAt = null;
+      show(part, next);
+    },
     /** Lets everything go, as the stage is disposed. */
     dispose() {
       ticket++;

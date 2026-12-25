@@ -25,6 +25,25 @@ export const TUNING = {
     thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium', rest: 240 },
     spin: { near: 0, far: 2.3, times: [62], kind: 'circle', reach: 2.3, around: true, harm: 'heavy' }
   } },
+  // The meadow's foes on the isle (isle-meadow): two blows each, told apart by body, glint and sound. White can be
+  // answered by a counter, violet only escaped. Each keeps a ring round the hero and steps in to strike. A wind-up
+  // of at least 52 ticks leaves the hero his reaction and a way out (enemies.js crowdEscape).
+  blot: { hp: 20, radius: .36, speed: 3, recover: 40, crowd: true, ring: [2.2, 3.6], attacks: {
+    bite: { near: 0, far: 1.5, times: [52], kind: 'sector', reach: 1.3, arc: 110, harm: 'light', glint: 'white' },
+    slam: { near: 1.6, far: 4.2, times: [62], kind: 'circle', reach: 1.1, leap: 24, harm: 'medium', glint: 'violet', rest: 140 }
+  } },
+  slasher: { hp: 40, radius: .45, speed: 3.6, recover: 46, crowd: true, ring: [2.8, 4.4], attacks: {
+    slash: { near: 0, far: 2.3, times: [54], kind: 'sector', reach: 2.15, arc: 120, harm: 'light', glint: 'white' },
+    bash: { near: 1.2, far: 3.4, times: [58], kind: 'line', reach: 3, width: .9, step: 1.6, lunge: 10, harm: 'medium', glint: 'violet', rest: 160 }
+  } },
+  tusk: { hp: 60, big: true, radius: .6, speed: 3.1, recover: 52, crowd: true, ring: [3.6, 6], attacks: {
+    gore: { near: 0, far: 2.6, times: [54], kind: 'sector', reach: 2.4, arc: 80, harm: 'medium', glint: 'white' },
+    charge: { near: 3.5, far: 10, times: [64], kind: 'line', reach: 9, width: 1, step: 6.5, lunge: 16, harm: 'heavy', glint: 'violet', rest: 220 }
+  } },
+  // Orrin in memory 1: the teacher. One blow, white, slow enough to learn to meet it; nothing hurts him.
+  orrin: { hp: 1e6, radius: .45, speed: 2.2, recover: 70, crowd: true, ring: [2, 2.8], attacks: {
+    teach: { near: 0, far: 2.6, times: [66], kind: 'sector', reach: 2.2, arc: 110, harm: 'light', glint: 'white' }
+  } },
   // What a blow with a harm does where nobody dies: how far it throws the hero, how long he cannot walk (`still`) or
   // act at all (`down`), and how many fourteenths of the Dawn's charge he loses.
   harm: {
@@ -45,10 +64,15 @@ export const TUNING = {
     stomp: { times: [60, 84], reach: [2.7, 3], ahead: [4, 6.5], far: 8, harm: 'crush' }
   },
   king: {
-    hp: 1200, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
+    hp: 2500, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
     // He comes down himself after `come` ticks if the Keeper has not climbed; a deep step from the door every `stepEvery`.
-    come: 1500, stepEvery: 75, catch: 70, fade: 60, still: 60, wake: 120,
-    thresholds: [.8, .6, .4, .2], lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
+    // catch: the hammer's taking, a small film of 4.2 s (its beats: src/levels/vigil/takings.js).
+    come: 1500, stepEvery: 75, catch: 252, fade: 60, still: 60, wake: 120,
+    // While the row of fires shows a loss (1.6 s) none of his blows lands and he waits before the next.
+    spare: 96,
+    // Risen, he stands where he rose this long before he moves or strikes.
+    stance: 48,
+    lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
     breath: { harm: 'medium', tell: 60, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 }
   },
   shadow: {
@@ -70,14 +94,20 @@ export const TUNING = {
   // Waves of the square: their sizes, the soldiers among them, how long the bowls let a wave live, the pause between.
   vigil: {
     waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
-    wave: 2400, pause: 150, spawnGap: 4, bridge: 2400, enter: 3, passage: 780,
+    wave: 2400, pause: 150, spawnGap: 4, bridge: 2400, enter: 3, passage: 2022,
     // The first six shades meet the Keeper on the bridge, a few seconds in.
     first: { at: 330, count: 6, z: 44 },
+    // The Keeper's life (run.story.life, 0 to 1): what a blow takes by its harm; in the crowd it stops at `floor`; between
+    // fights it comes back at `back` a second. In the King's duel an empty bar costs one of the four fires.
+    // king: how much harder the King's blows take it than the crowd's.
+    life: { light: .06, medium: .12, heavy: .2, crush: .3, floor: .15, back: .5, king: 10 },
     // The bridge behind the hero falls when the guardian is up: `after` ticks into the step, then a metre every `metre`.
     collapse: { after: 60, metre: 2 }
   },
   // The Keeper of the prologue: times are wind-up, contact and recovery in ticks; freeze is the hit-stop of a blow that lands.
   keeper: {
+    // How the Keeper moves: a man of 2.2 m, mighty and fast; the meadow's hero keeps hero.speed and its kin.
+    gait: { speed: 7, sprint: 11, haste: 8, ramp: 3 },
     slash: { times: [5, 6, 9], damage: 10, reach: 2.6, arc: 140, freeze: 3 },
     whirl: { times: [8, 8, 14], damage: 14, reach: 3.4, freeze: 4 },
     smash: { times: [13, 4, 24], damage: 22, reach: 3, ahead: 1.2, freeze: 7 },
@@ -85,8 +115,9 @@ export const TUNING = {
     lunge: { times: [5, 18, 14], damage: 14, length: 7, width: .8, tip: 1.2, freeze: 3, after: 12 },
     // In the air the hammer is raised for the wind-up but one tick, then falls at drop m/s; contact on landing.
     plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
-    // hits: landed blows and kills that fill it; burns: the foes it ends; stagger: how long the others reel.
-    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 10, hits: 14, burns: ['husk'], stagger: 50 }
+    // hits: landed blows and kills that fill it (about once a wave); burns: the foes it ends, the whole crowd in its
+    // reach at once; stagger: how long the others reel; freeze: the stillness before its sound.
+    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 28, burns: ['husk', 'soldier', 'shade'], stagger: 50 }
   },
   // big: a foe Tavi can finish once it is stunned (blows.js); guardians always can.
   // Tavi on the isle. reach and scale: his sword's reach and the weight of every blow by the fires lit (0 to 4).

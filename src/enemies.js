@@ -1,6 +1,7 @@
 import { seeded } from './cards.js';
+import { gaitOf } from './arsenal.js';
 import { dropHeart } from './script.js';
-import { clamp } from './geometry.js';
+import { clamp, rayIntoBox } from './geometry.js';
 import { groundOf } from './levels/ground.js';
 import { overlap, TALL } from './space.js';
 import { STAIR } from './levels/vigil/land.js';
@@ -44,16 +45,7 @@ export function clearRay(run, a, b, skip, padding = 0) {
 }
 
 /** How far along a ray (from x, z along dx, dz) a box solid begins; Infinity if the ray never enters it. */
-export function rayBox(x, z, dx, dz, c) {
-  let t0 = -Infinity, t1 = Infinity;
-  for (const [o, d, h] of [[x - c.x, dx, c.hx], [z - c.z, dz, c.hz]]) {
-    if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return Infinity; continue; }
-    const p = (-h - o) / d, q = (h - o) / d;
-    t0 = Math.max(t0, Math.min(p, q));
-    t1 = Math.min(t1, Math.max(p, q));
-  }
-  return t0 <= t1 && t1 > 0 ? Math.max(0, t0) : Infinity;
-}
+export const rayBox = (x, z, dx, dz, c) => rayIntoBox(x, z, dx, dz, c);
 
 export function touches(mark, target, radius) {
   // Height is real: a mark and a body touch only where their heights overlap too (both fill every height in old places).
@@ -253,7 +245,7 @@ function hasEscape(run, marks, reaction = 34, roll = false, bodies = []) {
     const point = position(hero), angle = i * Math.PI / 8;
     let clear = true;
     for (let tick = 0; tick < ticks; tick++) {
-      const speed = tuning.hero.speed / 60 * Math.min((tick + .5) / tuning.hero.ramp, 1);
+      const gait = gaitOf(run), speed = gait.speed / 60 * Math.min((tick + .5) / gait.ramp, 1);
       ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
       // No way out over the void: in the vigil the broken bridge is a hole for every blow (the meadow keeps its old rule).
       if (bodies.length && inside(point) || (bodies.length || run.level === 'vigil') && ground.hole(point.x, point.z, run)) { clear = false; break; }
@@ -286,7 +278,7 @@ export function crowdEscape(run, marks, reaction = 34) {
     let clear = true;
     for (let tick = 0; tick <= last && clear; tick++) {
       if (tick) {
-        const speed = tuning.hero.speed / 60 * Math.min((tick - .5) / tuning.hero.ramp, 1);
+        const gait = gaitOf(run), speed = gait.speed / 60 * Math.min((tick - .5) / gait.ramp, 1);
         ground.slide(point, Math.sin(angle) * speed, Math.cos(angle) * speed, radius, run.gates, solids);
         if (ground.hole(point.x, point.z, run) || inside(point)) clear = false;
       }
@@ -478,6 +470,8 @@ function reserve(run, requests, events) {
       e.avoidUntil = run.tick + 18;
       continue;
     }
+    // While a story holds the foes back (the isle's first look turns the eye from him), none begins an attack.
+    if (run.calmUntil > run.tick) continue;
     const marks = blow ? blow.marks : warning(run, e), impact = run.tick + marks[0].total;
     if (impact - run.lastImpact < gap || reserved.some(other => Math.abs(other.impact - impact) < gap)) continue;
     // Every swing of the crowd keeps its distance from the swings of the others, not only the first.
@@ -615,7 +609,9 @@ export function separateBodies(run) {
 }
 
 export function separateHero(run) {
-  const { settle } = groundOf(run);
+  const { settle, inWall } = groundOf(run);
+  // On the isle a wall of land is no collider: a shove must not put the hero inside one (he would sink through it).
+  const walled = p => !!inWall?.(p, hero.y);
   const { hero, tuning } = run;
   if (!['dash', 'held', 'fallen'].includes(hero.state)) {
     // Height is real: a foe on the deck above does not shoulder the hero below it.
@@ -627,17 +623,18 @@ export function separateHero(run) {
     // The point keeps the hero's height: on the isle a solid stops only what shares its height.
     const staticPoint = settle({ ...position(hero), y: hero.y }, radius, run.gates, run.solids);
     const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
-    if (!pressed) Object.assign(hero, position(staticPoint));
+    if (!pressed && !walled(staticPoint)) Object.assign(hero, position(staticPoint));
+    else if (!pressed) Object.assign(hero, start);
     else {
       // A charge can wedge the hero between its body and a pillar. Find the nearest clear shoulder.
       let best = Infinity;
-      Object.assign(hero, position(staticPoint));
+      Object.assign(hero, position(walled(staticPoint) ? start : staticPoint));
       for (let i = 0; i < 16; i++) {
         const angle = i * Math.PI / 8, gap = pressed.r + radius;
         const point = { x: pressed.x + Math.cos(angle) * gap, z: pressed.z + Math.sin(angle) * gap };
         const legal = settle({ ...position(point), y: hero.y }, radius, run.gates, run.solids);
         const travel = distance(start, point);
-        if (travel >= best || distance(point, legal) > 1e-6 ||
+        if (travel >= best || distance(point, legal) > 1e-6 || walled(point) ||
           discs.some(disc => distance(point, disc) < disc.r + radius - 1e-6)) continue;
         best = travel;
         Object.assign(hero, point);

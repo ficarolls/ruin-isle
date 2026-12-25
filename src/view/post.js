@@ -35,23 +35,36 @@ void main() { vec3 c = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; 
   up.blending = THREE.AdditiveBlending;
   up.transparent = true;
   const grade = { uScene: { value: scene.texture }, uBloom: { value: scene.texture }, uPart: part, uTexel: sceneTexel,
-    uGlow: { value: 0 }, uEdges: { value: 0 }, uHurt: { value: 0 }, uFadeOut: { value: 0 }, uAspect: { value: 1 }, uDoom: { value: 0 } };
+    uGlow: { value: 0 }, uEdges: { value: 0 }, uSharp: { value: 0 }, uHurt: { value: 0 }, uFadeOut: { value: 0 }, uAspect: { value: 1 }, uDoom: { value: 0 } };
   const last = pass(grade, /* glsl */`
 varying vec2 vUv; uniform sampler2D uScene, uBloom; uniform vec2 uPart, uTexel;
-uniform float uGlow, uEdges, uHurt, uFadeOut, uAspect, uDoom;
+uniform float uGlow, uEdges, uSharp, uHurt, uFadeOut, uAspect, uDoom;
 vec3 at(vec2 uv) { return texture2D(uScene, clamp(uv, uTexel * .5, uPart - uTexel * .5)).rgb; }
 float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+// FXAA (the console form): finds an edge in the luma of four corners and blends along it, where there is no MSAA.
 vec3 soften(vec2 uv, vec3 center) {
-  vec3 l = at(uv - vec2(uTexel.x, 0.)), r = at(uv + vec2(uTexel.x, 0.));
-  vec3 b = at(uv - vec2(0., uTexel.y)), t = at(uv + vec2(0., uTexel.y));
-  float c = luma(center), x = abs(luma(l) - luma(r)), y = abs(luma(b) - luma(t));
-  return mix(center, x > y ? (l + r) * .5 : (b + t) * .5, .45 * smoothstep(.020, max(.075, c * .28), max(x, y)));
+  float nw = luma(at(uv + vec2(-1., -1.) * uTexel)), ne = luma(at(uv + vec2(1., -1.) * uTexel));
+  float sw = luma(at(uv + vec2(-1., 1.) * uTexel)), se = luma(at(uv + vec2(1., 1.) * uTexel)), m = luma(center);
+  float lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
+  vec2 dir = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
+  float reduce = max((nw + ne + sw + se) * .03125, 1. / 128.);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), -8., 8.) * uTexel;
+  vec3 a = .5 * (at(uv + dir * (1. / 3. - .5)) + at(uv + dir * (2. / 3. - .5)));
+  vec3 b = a * .5 + .25 * (at(uv - dir * .5) + at(uv + dir * .5));
+  float lb = luma(b);
+  return (lb < lo || lb > hi) ? a : b;
+}
+// A light unsharp mask when the picture is drawn under the screen's own size.
+vec3 sharpen(vec2 uv, vec3 center) {
+  vec3 around = at(uv + vec2(uTexel.x, 0.)) + at(uv - vec2(uTexel.x, 0.)) + at(uv + vec2(0., uTexel.y)) + at(uv - vec2(0., uTexel.y));
+  return max(center + (center - around * .25) * uSharp, 0.);
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec2 uv = vUv * uPart;
   vec3 c = at(uv);
   if (uEdges > .5) c = soften(uv, c);
+  if (uSharp > 0.) c = sharpen(uv, c);
   if (uGlow > .5) c += texture2D(uBloom, vUv).rgb * .34;
   // In the King's last warning the dim stone falls away, leaving the incandescent fire.
   c *= 1. - uDoom * .64 * (1. - smoothstep(.42, 1.5, luma(c)));
@@ -77,7 +90,8 @@ void main() {
     scene, grade,
     resize(w, h, tier) {
       const count = tier.samples ? msaa : 0, bloom = hdr && tier.glow;
-      grade.uEdges.value = Number(tier.index === 0);
+      // Edge smoothing wherever the picture has no MSAA (the phone's tier and the screen-sized top tier).
+      grade.uEdges.value = Number(!count);
       if (allocated && scene.width === w && scene.height === h && scene.samples === count && glow === bloom) return;
       if (scene.samples !== count) { scene.dispose(); scene.samples = count; }
       scene.setSize(w, h);

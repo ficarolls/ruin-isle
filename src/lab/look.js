@@ -1,6 +1,6 @@
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { levelOf } from '../levels/index.js';
-import { POWERS, arsenalOn, dawnReady } from '../arsenal.js';
+import { POWERS, arsenalOn, dawnReady, gaitOf } from '../arsenal.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { body, distance, lowBlow, rayDisc, touches } from '../enemies.js';
 import { goalOf } from './places.js';
@@ -17,6 +17,7 @@ const where = (a, b, yaw) => distance(a, b) < .05 ? 'under you' : `${clock(beari
 const behavior = {
   sleep: 'asleep', wake: 'waking', spawn: 'appearing', move: 'moving into range', tell: 'winding up',
   strike: 'attacking now', recover: 'recovering', flinch: 'staggered', tired: 'tired, open to attack', dizzy: 'dizzy after a crash',
+  open: 'open to attack', stun: 'stunned, open to attack', shift: 'changing its shape',
   roar: 'raging, cannot be hurt', kneel: 'on its knees: strike it to end the duel', dying: 'beaten', catch: 'catching the hammer, cannot be hurt', finish: 'being finished'
 };
 const moves = { blob: 'hop', raider: 'slash', shade: 'slash', tusker: 'charge', sweep: 'low sweep', stones: 'falling stones', slam: 'slam', last: 'scripted final blow',
@@ -34,8 +35,9 @@ function freeWay(run, yaw, h, far = 8) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, solid, solid.r + r);
     if (d < limit) { limit = d; reason = solid.name ?? (Object.hasOwn(solid, 'id') ? 'bush (the sword cuts it)' : 'obstacle'); }
   }
-  // The vigil's crowd stands in the way as the sim's exit check sees it.
-  for (const e of run.enemies) if (e.ring !== undefined && body(e) && (e.x - hero.x) * dx + (e.z - hero.z) * dz > 0) {
+  // The vigil's crowd stands in the way as the sim's exit check sees it; a guardian's great body too (he shoulders the
+  // hero aside), so no way out points into him.
+  for (const e of run.enemies) if ((e.ring !== undefined || e.guardian) && body(e) && (e.x - hero.x) * dx + (e.z - hero.z) * dz > 0) {
     const d = rayDisc(hero.x, hero.z, dx, dz, far, e, e.radius + r);
     if (d < limit) { limit = d; reason = `${e.type} #${e.id}`; }
   }
@@ -43,6 +45,9 @@ function freeWay(run, yaw, h, far = 8) {
     const p = point(hero, dx, dz, d);
     if (ground.floor && !hero.air) {
       // The isle: supports of every height. An edge is a drop, measured; the walk goes over it.
+      // A kerb or a rock's rise is a wall to a walk (a jump goes over): not the drop that may lie past it.
+      const high = ground.floor(p.x, p.z, hero.y + 3, run);
+      if (high && high.y > hero.y + .3) return { dx, dz, length: d, reason: high.y - hero.y < 1.25 ? `a kerb ${(high.y - hero.y).toFixed(1)} m high (a jump goes over)` : 'rock' };
       const under = ground.floor(p.x, p.z, hero.y, run);
       if (!under) return { dx, dz, length: d, reason: 'edge: a drop to the sea' };
       if (hero.y - under.y > .5) return { dx, dz, length: d, reason: `edge: a drop of ${(hero.y - under.y).toFixed(1)} m` };
@@ -90,7 +95,7 @@ function escape(run, mark, yaw, ways, marks) {
   }
   if (!hour) return 'no clear walk within 8 m';
   // The walk starts after the lock, in seconds, since `do` counts seconds.
-  const walk = best / tuning.hero.speed + .1;
+  const walk = best / gaitOf(run).speed + .1;
   const late = locked + walk > left / 60;
   const rollLeft = hero.state === 'dash' && hero.roll ? dashLength(hero, dash) - hero.stateTick : 0;
   const dashLate = Math.max(hero.dashCooldown, rollLeft) > left;
@@ -165,7 +170,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   const guard = hero.state === 'dash' ? Math.max(0, (hero.roll ? dash.guard : dashLength(hero, dash)) - hero.stateTick) : 0;
   const roll = left > 0 ? ` ${hero.roll ? 'Roll' : 'Air dash'} ${left} ticks left, protection ${guard} ticks, planned path ${gap(dashPath(hero, dash, hero.stateTick))}.` : '';
   const heroLine = `Hero: ${hearts}${hero.air ? 'in the air' : 'on the ground'}, ${action}, body faces ${clock(bearing(hero.fx, hero.fz, yaw))} (forward walks to 12). Dash ${hero.dashCooldown ? 'in ' + time(hero.dashCooldown) : 'ready'}.${hero.immune ? ' Immune for ' + time(hero.immune) + '.' : ''}${roll} Haste ${hero.haste.toFixed(2)}.`;
-  const goal = goalOf(run), lines = [title, heroLine, ...isleText(run), ...keeperText(run), goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : 'Next: no active goal.'];
+  const goal = goalOf(run), lines = [title, heroLine, ...isleText(run), ...keeperText(run), goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : run.level === 'isle' && run.part === 'hearth' && run.story?.ended ? 'Next: nothing more for now: the isle goes this far (the first fire burns, three more wait).' : 'Next: no active goal.'];
   if (run.cards.includes('ward')) lines.push(`Ward Stone: ${hero.ward > tick ? 'ready in ' + time(hero.ward - tick) : 'ready'}.`);
   for (const heart of run.pickups) lines.push(`Heart: ${where(hero, heart, yaw)}, fades in ${time(Math.max(0, heart.until - tick))}.`);
   if (pace !== 1) lines.push(`Slow time: ${Math.round(pace * 100)}% speed. Warning times below use game ticks.`);
@@ -188,11 +193,15 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
       return `${shape} ${at} ${where(hero, m, yaw)} ${when}: ${inside ? 'YOU ARE IN IT; ' + escape(run, m, yaw, ways, marks) : 'you are outside'}`;
     });
     const reach = distance(hero, e) <= run.tuning.sword.reach + e.radius ? ', in sword reach' : '';
-    return `#${e.id} ${e.type}, ${where(hero, e, yaw)}${reach}, ${e.hp} HP, ${e.circling && e.state === 'move' ? 'circling you' : behavior[e.state] ?? e.state}${(e.ring === undefined ? e.move : ['tell', 'strike'].includes(e.state)) || e.state === 'tell' ? ' (' + (moves[e.move ?? e.type] ?? e.move ?? e.type) + ')' : ''}${warnings.length ? ' - ' + warnings.join(' | ') : ''}`;
+    // A guardian keeps the name of its last move after it: it is named only while it winds up, and an opening says
+    // how long it lasts, so a player does not read an old opening into the next blow.
+    const named = e.guardian ? e.state === 'tell' : (e.ring === undefined ? e.move : ['tell', 'strike'].includes(e.state)) || e.state === 'tell';
+    const lasts = e.guardian && ['open', 'stun', 'recover'].includes(e.state) && e.stateTicks ? ` for ${time(Math.max(0, e.stateTicks - e.stateTick))}` : '';
+    return `#${e.id} ${e.type}, ${where(hero, e, yaw)}${reach}, ${e.hp} HP, ${e.circling && e.state === 'move' ? 'circling you' : behavior[e.state] ?? e.state}${lasts}${named ? ' (' + (moves[e.move ?? e.type] ?? e.move ?? e.type) + ')' : ''}${warnings.length ? ' - ' + warnings.join(' | ') : ''}`;
   });
   const paths = [...ways].map(([h, w]) => `${clock(h).replace(" o'clock", '')} ${gap(w.length)}${w.length < 8 ? ' to ' + w.reason : '+'}`);
   const story = storyText(run, yaw);
-  const shown = ['Screen:', ...[screen.headings, screen.hints, screen.buttons, screen.boss].flat().filter(Boolean)];
+  const shown = ['Screen:', ...[screen.spoken, screen.headings, screen.hints, screen.buttons, screen.boss].flat().filter(Boolean)];
   const available = Math.max(1, 25 - lines.length - 1 - story.length - shown.length);
   if (foes.length > available) {
     lines.push(...foes.slice(0, available - 1), `${foes.length - available + 1} more enemies. Use state enemies for details.`);

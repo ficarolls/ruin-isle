@@ -18,7 +18,7 @@ for (const [pack, font] of [
 ]) await cp(path(`node_modules/${pack}/files/${font}`), path(`${dist}/${font}`));
 // Fonts and three.js may be shared only together with their licence texts.
 await mkdir(path(`${dist}/licenses/`));
-for (const [pack, file] of [['three', 'three.txt'], ['posthog-js', 'posthog.txt'], ['@fontsource/almendra', 'almendra.txt'], ['@fontsource/alegreya-sans', 'alegreya-sans.txt'], ['@fontsource/caveat', 'caveat.txt']]) await cp(path(`node_modules/${pack}/LICENSE`), path(`${dist}/licenses/${file}`));
+for (const [pack, file, from = 'LICENSE'] of [['three', 'three.txt'], ['posthog-js', 'posthog.txt'], ['meshoptimizer', 'meshoptimizer.txt', 'LICENSE.md'], ['@fontsource/almendra', 'almendra.txt'], ['@fontsource/alegreya-sans', 'alegreya-sans.txt'], ['@fontsource/caveat', 'caveat.txt']]) await cp(path(`node_modules/${pack}/${from}`), path(`${dist}/licenses/${file}`));
 await cp(path('CREDITS.md'), path(`${dist}/licenses/credits.txt`));
 const options = {
   absWorkingDir: new URL('.', root).pathname.replace(/^\/(\w:)/, '$1'), bundle: true, minify: true, format: 'esm', target: 'es2022',
@@ -42,6 +42,8 @@ async function musicFiles() {
 await esbuild.build({ ...options, entryPoints: ['src/main.js'] });
 // PostHog, for the players' numbers (src/metrics/): it comes after the first place, so nothing waits for it.
 await esbuild.build({ ...options, entryPoints: { stats: 'src/metrics/posthog.js' } });
+// The worker that makes the lighter shadow bodies (src/view/shadows.js): a file of its own, it holds the simplifier.
+await esbuild.build({ ...options, entryPoints: { 'shadow-worker': 'src/view/shadow-worker.js' } });
 // Files of their own that main.js asks for by name, so a normal visit neither waits for them nor loads them.
 const entries = ['speed.js'];
 if (lab) entries.push('control.js', 'bots.js');

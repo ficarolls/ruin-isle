@@ -6,15 +6,20 @@ import { defaultWorld, shared, stone, toon } from './light.js';
 import { makeMood } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
+import { lightGlow } from './shard.js';
 import { makeFoes } from './foes.js';
 import { makeEffects } from './effects.js';
 import { makePost } from './post.js';
+import { makeShadowTwins } from './shadows.js';
 import { createPace } from './pace.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
 
 // Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
 const COMMON = ['kit'];
 const heroFile = name => STAGES[name].hero ?? 'hero';
+// A stage may also carry other bodies for the hero (`bodies: ['keeper']`) and say per run which one is shown
+// (`bodyOf(run)`): the isle's memories are played as young Halden.
+const bodyFiles = name => STAGES[name].bodies ?? [];
 
 function textures(material, add) {
   for (const value of Object.values(material)) if (value?.isTexture) add(value);
@@ -94,6 +99,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const loader = new GLTFLoader(), cache = new Map(), mood = makeMood();
+  let moodNow = null;
   // shadow.glb is Meshopt-packed (EXT_meshopt_compression) to keep the vigil's models in budget.
   loader.setMeshoptDecoder(MeshoptDecoder);
   const scene = new THREE.Scene(), post = makePost(renderer), effects = makeEffects();
@@ -104,10 +110,14 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   sun.shadow.radius = 1.6;
   Object.assign(sun.shadow.camera, { near: 1, far: 150 });
   scene.add(sun, sun.target, effects.group);
+  // Big casters throw their shadow with a lighter twin (shadows.js); new bodies are looked for twice a second.
+  const twins = makeShadowTwins(sun, null);
+  let twinScan = 0;
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
-  let stage, hero, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
+  let stage, hero, bodies = {}, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
   const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
+  const hidden = {};
   let memory = { shadows: 0, textures: 0, buffers: 0 };
   const readSize = () => {
     width = canvas.clientWidth || innerWidth;
@@ -118,6 +128,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   function setTier(row) {
     tier = row;
     post.resize(row.w, row.h, row);
+    lightGlow(post.grade.uGlow.value);                    // the light blade carries its look in colour without the glow
     sun.shadow.mapSize.set(row.shadow, row.shadow);
   }
 
@@ -173,7 +184,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   }
 
   async function fetchStage(name, progress) {
-    const names = [heroFile(name), ...COMMON, ...STAGES[name].files], files = names.map(asset);
+    const names = [...new Set([heroFile(name), ...bodyFiles(name), ...COMMON, ...STAGES[name].files])], files = names.map(asset);
     let last = 0;
     const report = () => {
       const totals = files.every(f => f.total > 0);
@@ -197,7 +208,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   function drop(name) {
     if (!stage || stage.name !== name) return;
-    scene.remove(stage.group, foes.group, hero.group, hero.world);
+    scene.remove(stage.group, foes.group);
+    for (const body of Object.values(bodies)) scene.remove(body.group, body.world);
     effects.place(null);
     effects.reset();
     shared.uWorld.value = defaultWorld;
@@ -214,13 +226,25 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     renderer.renderLists.dispose();
     if (show) rig.place(null);
     stage = hero = foes = roots = uploaded = null;
+    bodies = {};
     lastRun = null;
     costs = [];
     memory = { shadows: 0, textures: 0, buffers: 0 };
     show = false;
   }
 
-  function clearBodies() { foes.reset(); effects.reset(); hero.reset(); }
+  function clearBodies() { foes.reset(); effects.reset(); for (const body of Object.values(bodies)) body.reset(); }
+
+  /** The body the run wants shown: the stage's own hero, or another it carries; the rest are hidden. */
+  function chooseBody(run) {
+    const want = bodies[stage.bodyOf?.(run)] ?? bodies.main;
+    if (want === hero) return;
+    hero.group.visible = hero.world.visible = false;
+    hero = want;
+    hero.group.visible = hero.world.visible = true;
+    rig.body?.(hero.height);
+    effects.body(hero.height);
+  }
 
   async function load(name, progress) {
     let last = 0;
@@ -236,7 +260,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     const files = {};
     // A stage owns its depth variants so the renderer can release them with the other programs.
     const depth = new THREE.MeshDepthMaterial();
-    let nextStage, nextHero, nextFoes;
+    let nextStage, nextHero, nextFoes, nextBodies = {};
     try {
       for (const [file, data] of Object.entries(bytes)) {
         files[file] = await loader.parseAsync(data, './');
@@ -248,11 +272,17 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
-      nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects);
+      // Tavi's lantern and Flick come with the places that load them (the isle), not with the prologue's first screen.
+      nextHero = await makeHero(files[heroFile(name)], parts.h_blade, nextStage.ground, breathe, effects, { lantern: files.lantern, flick: files.flick });
+      nextBodies = { main: nextHero };
+      for (const file of bodyFiles(name)) {
+        nextBodies[file] = await makeHero(files[file], parts.h_blade, nextStage.ground, breathe, effects);
+        nextBodies[file].group.visible = nextBodies[file].world.visible = false;
+      }
       nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue,
         stage: nextStage, effects, hammer: nextHero.hammer }, breathe);
     } catch (error) {
-      const built = [nextStage?.group, nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
+      const built = [nextStage?.group, ...Object.values(nextBodies).flatMap(b => [b.group, b.world]), nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
       nextStage?.dispose();
       depth.dispose();
@@ -262,15 +292,20 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
     stage = nextStage;
     hero = nextHero;
+    bodies = nextBodies;
     foes = nextFoes;
-    for (const root of [stage.group, hero.group, hero.world, foes.group, effects.group]) root.traverse(o => {
+    const bodyRoots = Object.values(bodies).flatMap(b => [b.group, b.world]);
+    for (const root of [stage.group, ...bodyRoots, foes.group, effects.group]) root.traverse(o => {
       if (o.isMesh && o.castShadow) o.customDepthMaterial ??= depth;
     });
-    roots = [stage.group, hero.group, hero.world, foes.group, ...Object.values(files).map(f => f.scene)];
+    roots = [stage.group, ...bodyRoots, foes.group, ...Object.values(files).map(f => f.scene)];
     reach = stage.reach ?? 30;
+    // A stage under a low sun asks for more bias: light that grazes the land draws stripes of its own shadow.
+    sun.shadow.bias = stage.shadowBias?.[0] ?? -.0006;
+    sun.shadow.normalBias = stage.shadowBias?.[1] ?? .035;
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
     sun.shadow.camera.updateProjectionMatrix();
-    scene.add(stage.group, hero.group, hero.world, foes.group);
+    scene.add(stage.group, ...bodyRoots, foes.group);
     effects.place(stage);
     mood.set(stage.mood, 0);
     report(.8);
@@ -293,22 +328,32 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
 
   function place({ hero: h }, mix) { at.set(lerp(h.px, h.x, mix), lerp(h.py, h.y, mix), lerp(h.pz, h.z, mix)); }
 
+  // A film's wide shot (the first fire's sunrise over the isle) sees far past the box round the hero: for it the box
+  // grows over all the land the shot sees, and the sun's eye stands back to hold it, so no edge of the box and no
+  // shadow of what lies past its far plane shows. Only in that film; play keeps its box.
+  let filmReach = 0;
+  function boxFor(r) {
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r > reach ? 600 : 150 });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
   function shadow(yaw) {
+    const r = filmReach || reach, back = filmReach ? 280 : 75;
     // Move the shadow box in whole texels so its edges stay still.
-    center.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(12).add(at);
+    center.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(filmReach ? 0 : 12).add(at);
     const direction = shared.uSun.value;
     right.set(direction.z, 0, -direction.x).normalize();
     if (!right.lengthSq()) right.x = 1;
     up.copy(direction).cross(right).normalize();
-    const texel = reach * 2 / tier.shadow, a = center.dot(right), b = center.dot(up);
+    const texel = r * 2 / tier.shadow, a = center.dot(right), b = center.dot(up);
     center.addScaledVector(right, Math.round(a / texel) * texel - a).addScaledVector(up, Math.round(b / texel) * texel - b);
     sun.target.position.copy(center);
-    sun.position.copy(center).addScaledVector(direction, 75);
+    sun.position.copy(center).addScaledVector(direction, back);
     sun.target.updateMatrixWorld();
   }
 
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
+    chooseBody(run);
     hero.dress(stage.shore?.look ?? null);               // a scene's look of the hero (the shore), never the rules'
     // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
     const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
@@ -324,6 +369,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     frame.mix = mix; frame.calm = calm; frame.tier = tier; frame.detail = detail; frame.live = live;
     effects.update(run, frame);
     stage.update(run, frame);
+    // A stage whose sky follows the run (the isle's hour by its fires) names the mood it wants; a change blends.
+    const wanted = stage.moodOf?.(run);
+    // A mood marked `cut` (a memory's gold, and the hour it leaves for) comes at once, as a cut of a film.
+    if (wanted && wanted !== moodNow) { mood.set(wanted, moodNow && !wanted.cut && !moodNow.cut ? stage.moodBlend ?? 8 : 0); moodNow = wanted; }
     stage.fade?.(camera.position, at, real);
     effects.finish(dt);
   }
@@ -412,6 +461,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     for (const o of lights) o.layers.enable(warmLayer);
     for (const o of hidden) o.visible = true;
     eye.layers.set(warmLayer);
+    // A shadow camera that sees a layer of its own (the twins' 5) is tested by its own layers, not the eye's: for the
+    // warm-up it too sees only the batch.
+    const shadowEyes = lights.filter(o => o.shadow?.camera).map(o => [o.shadow.camera.layers, o.shadow.camera.layers.mask]);
+    for (const [layers] of shadowEyes) layers.set(warmLayer);
     try {
       for (let i = 0; i < meshes.length; i += 16) {
         const counts = new Map();
@@ -445,6 +498,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       }
     } finally {
       eye.layers.set(0);
+      for (const [layers, mask] of shadowEyes) layers.mask = mask;
       for (const o of lights) o.layers.disable(warmLayer);
       for (const o of hidden) o.visible = false;
     }
@@ -490,7 +544,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         }
         report(.99);
         return worst;
-      }, top);
+      }, top, fits);
       readSize();
       const now = rows();
       if (now[chosen.index].w !== chosen.w || now[chosen.index].h !== chosen.h) {
@@ -512,15 +566,35 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
   }
 
+  // On a retina computer screen (a fine pointer: not a phone, not a tablet) the pictures hold 1.5 pixels to the CSS
+  // pixel while the ladder gives up detail; once detail is at its least, the pixels go too, so a slow card keeps its rhythm.
+  const fine = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+  const floorScale = () => phone || !fine || devicePixelRatio < 1.5 || !tier || pace.detail <= .4 ? 0 : Math.min(1, 2.25 * width * tall / (tier.w * tier.h));
+  // ?stats: one line in a corner (tier, pixels drawn of the screen's, ladder step, draws, triangles), for the author to read out.
+  const statsLine = typeof location !== 'undefined' && new URLSearchParams(location.search).has('stats') ? (() => {
+    const line = document.createElement('div');
+    line.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99;font:12px/1.3 monospace;color:#fff;background:#0009;padding:3px 6px;pointer-events:none';
+    document.body.append(line);
+    return line;
+  })() : null;
+  let statsAt = 0;
   function present(run, mix, dt, real, calm, live = false) {
-    const camera = rig.camera, scale = pace.scale;
+    const camera = rig.camera, scale = Math.max(pace.scale, floorScale());
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
+    // Drawn under the screen's own size the picture gets a light sharpening in the grade.
+    post.grade.uSharp.value = fine && !phone && frame.width < width * devicePixelRatio * .95 ? .32 : 0;
+    if ((twinScan -= real || dt || 0) <= 0) { twinScan = .5; twins.scan([scene]); }
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
     pixels = Math.sqrt(frame.width * frame.tall / (width * tall));
+    const now = performance.now();
+    if (statsLine && now - statsAt > 500) {
+      statsAt = now;
+      statsLine.textContent = `tier ${tier.index} · ${frame.width}x${frame.tall} of ${Math.round(width * devicePixelRatio)}x${Math.round(tall * devicePixelRatio)} (${pixels.toFixed(2)}x) · step ${pace.step} · detail ${pace.detail} · ${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k tri${pace.slow ? ' · slow' : ''}`;
+    }
   }
 
   const view = {
@@ -540,6 +614,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     show(name, run) {
       if (stage?.name !== name) throw new Error(`Stage ${name} is not loaded`);
       view.setMood(stage.mood);
+      moodNow = stage.moodOf?.(run) ?? null;
+      if (moodNow) view.setMood(moodNow);
       rig.place(stage.camera, stage.ground);
       rig.body?.(hero.height);                            // the eye follows a man of the model's own height
       effects.body(hero.height);
@@ -575,6 +651,51 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return next;
     },
     /** Lab only: every draw of one picture of the place, with what it drew and where. */
+    /**
+     * Lab only: the drawn surface under each `[x, z, y]`: the highest of what a ray down from `from` over y meets within
+     * `far` (stone, decks, the rock, a land drawn as it is) and the land's mesh where its shader lifts it (a stage's
+     * `userData.drawnLand`). Grass, water, smoke, bodies and shadow twins are no surface. null: nothing within reach.
+     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead.
+     */
+    surfaces(points, { from = .6, far = 1.2 } = {}) {
+      // The toys are solids of their own in the rules (toys.js), not the land's stone.
+      const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
+      const solid = [], lands = [];
+      scene.updateMatrixWorld(true);
+      stage.group.traverseVisible(o => {
+        if (o.userData.drawnLand) lands.push(o.userData.drawnLand);
+        if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || o.userData.drawnLandMesh || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (m?.transparent || m?.depthWrite === false || m?.isShaderMaterial) return;
+        solid.push(o);
+      });
+      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), start = new THREE.Vector3();
+      ray.far = far;
+      return points.map(([x, z, y]) => {
+        ray.set(start.set(x, y + from, z), down);
+        const hit = ray.intersectObjects(solid, false)[0];
+        let top = hit ? hit.point.y : -Infinity;
+        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) top = g; }
+        return Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+      });
+    },
+    /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
+    filmShadow(metres) {
+      if (metres === filmReach) return;
+      filmReach = metres;
+      boxFor(metres || reach);
+    },
+    /** Lab only: every program the renderer holds, by name and the material it was made for. */
+    programs() {
+      return (renderer.info.programs ?? []).map(p => ({ id: p.id, name: p.name, used: p.usedTimes, key: p.cacheKey }));
+    },
+    /** Lab only: how many programs, geometries and textures the renderer holds now (a rise tells what a frame built). */
+    held: () => ({ programs: renderer.info.programs?.length ?? 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }),
+    /** Lab only: the lighter shadow bodies, `[{ name, body, shadow }]`; `twins(false)` gives each body its own back. */
+    twins(on) {
+      if (on !== undefined) twins.use(on, [scene]);
+      return twins.list([scene]);
+    },
     draws() {
       const list = [], direct = renderer.renderBufferDirect;
       renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
@@ -583,7 +704,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         const count = Math.min(index, geometry.drawRange.count) * (object.isInstancedMesh ? object.count : geometry.isInstancedBufferGeometry ? geometry.instanceCount : 1);
         list.push({ name: object.name || object.parent?.name || '', kind: object.type, material: material.type + (material.name ? ` ${material.name}` : ''),
           pass: target === post.scene ? 'world' : target === null ? 'screen' : target === sun.shadow.map ? 'shadow' : 'post',
-          triangles: Math.round(count / 3), parent: object.parent?.name || object.parent?.type || '', path: (() => { const names = []; for (let o = object; o && names.length < 6; o = o.parent) names.push(o.name || o.type); return names.join('<'); })(), materialId: material.id, static: !object.isSkinnedMesh && object.matrixAutoUpdate === false });
+          triangles: Math.round(count / 3), parent: object.parent?.name || object.parent?.type || '', path: (() => { const names = []; for (let o = object; o && names.length < 6; o = o.parent) names.push(o.name || o.type); return names.join('<'); })(), materialId: material.id, static: !object.isSkinnedMesh && object.matrixAutoUpdate === false,
+          key: material.customProgramCacheKey?.().split('|')[0] ?? '',
+          program: renderer.properties.get(material).currentProgram?.id ?? null,
+          instances: object.isInstancedMesh ? object.count : geometry.isInstancedBufferGeometry ? geometry.instanceCount : 1,
+          // Where it stands and how big, so an unnamed mesh can be found: its bounding sphere in the world, metres.
+          at: (() => { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); const s = geometry.boundingSphere.clone().applyMatrix4(object.matrixWorld); return [s.center.x, s.center.y, s.center.z, s.radius].map(v => Math.round(v * 10) / 10); })() });
         return direct.apply(this, arguments);
       };
       try {
@@ -592,6 +718,18 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         renderer.renderBufferDirect = direct;
       }
       return list;
+    },
+    /** Lab only: leaves out of every picture the draws whose path (as draws() names it) contains `part`; '' puts all back. */
+    hideDraws(part) {
+      hidden.direct ??= renderer.renderBufferDirect;
+      const direct = hidden.direct;
+      if (!part) { renderer.renderBufferDirect = direct; return; }
+      renderer.renderBufferDirect = function (camera, scene, geometry, material, object) {
+        const names = [];
+        for (let o = object; o && names.length < 6; o = o.parent) names.push(o.name || o.type);
+        if (names.join('<').includes(part) || `#${material.id}` === part) return;
+        return direct.apply(this, arguments);
+      };
     },
     /** Lab only: the ways the card test draws this place. */
     ways: ['empty', 'full', 'drift', 'live-still', 'live-send', 'live-held', 'live', 'post-only', 'twice', 'tier0', 'full-again'],
@@ -703,7 +841,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       stage.event(e, run, calmly);
       const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - run.hero.x, e.z - run.hero.z) / 16);
       switch (e.type) {
+        // The isle's first look at its mountain: the eye turns to the bowl's smoke and widens for a moment (calm
+        // players too: it is slow and the keys keep their way).
+        case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
+        // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
+        case 'memory': if (e.over) rig.reset(run.hero); break;
+        case 'deedLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: e.long, lens: 52 }); break;
+        case 'wayLook': {
+          const [first, ...rest] = e.path.map(p => new THREE.Vector3(p.x, p.y, p.z));
+          rig.glance(first, { path: rest, long: 4.8, lens: 54 });
+          break;
+        }
         case 'hit':
+          if (e.bite) hero.bite?.(e.bite);
           if (e.move) kick(run, e, .5);
           else { rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); }
           break;

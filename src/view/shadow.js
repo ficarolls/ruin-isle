@@ -2,6 +2,7 @@
 // The game says what it does and when; the picture plays each motion by the game's own ticks, so a claw lands with its blow.
 import { closeCatch } from './stages/vigil/scene.js';
 import { SACRIFICE } from '../levels/vigil/pupil.js';
+import { HAMMER } from '../levels/vigil/takings.js';
 import * as THREE from 'three';
 import { NOISE, shared, toon } from './light.js';
 import { clamp, mix, smoothstep } from '../geometry.js';
@@ -41,7 +42,8 @@ glow += mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.2, uHea
 // In its rage the skin splits: ember seams that crawl over the body.
 float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .10)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .07) - .5) * .5;
 glow += vec3(2.1, .42, .05) * smoothstep(.10, .015, seam) * uRage * (1. - bone) * (.55 + .45 * beat);
-glow += vec3(2.8, .63, .055) * uLast * (.24 + smoothstep(.10, .02, seam) * 1.4);
+// The last blow: thin seams only; the claws and the ribs carry its fire, the body stays dark.
+glow += vec3(2.8, .63, .055) * uLast * (1. - smoothstep(.015, .08, seam)) * .6 * (1. - bone);
 glow += vec3(2.4, .66, .10) * smoothstep(.10, .0, smoke - eaten + .04) * step(.02, uGone) * min(1., uGone * 3.);
 for (int i = 0; i < 3; ++i) {
   vec4 cut = uCuts[i];
@@ -515,8 +517,11 @@ void main() {
         hot = .3 + swell(.2, .3, .86, 1, k) * 2.2; heart = hot * 1.2; mouth = swell(.22, .3, .8, .95, k);
         left = right = swell(.24, .34, .8, 1, k);
       } else if (state === 'catch') {
-        play('Back', .25 + .20 * smoothstep(0, .35, k), .08);
-        right = hot = swell(0, .25, .72, 1, k) * 1.5;
+        // The hammer's film (takings.js): reach, hold still, squeeze, burst, then his fire grows in him.
+        play('Back', .25 + .20 * smoothstep(HAMMER.reach, HAMMER.caught, t), .08);
+        right = smoothstep(HAMMER.reach, HAMMER.caught, t) * .6 + smoothstep(HAMMER.squeeze, HAMMER.burst, t) * 1.6 * (1 - smoothstep(HAMMER.burst, HAMMER.drunk, t));
+        hot = .5 + 1.2 * swell(HAMMER.burst, HAMMER.burst + 10, HAMMER.drunk, HAMMER.back, t);
+        heart = .8 + 1.6 * swell(HAMMER.burst + 30, HAMMER.drunk, HAMMER.back, e.stateTicks, t);
       } else if (state === 'still') {
         play('Idle', .5, .08);
         hot = .45; heart = 1.7;
@@ -543,7 +548,7 @@ void main() {
       }
       const final = run.level === 'vigil' && move === 'last' && state === 'tell';
       uniforms.uLast.value = final ? .7 + 1.8 * smoothstep(0, .75, k) : 0;
-      if (final) { hot += 2.6; heart += 2; left += 2; right += 2; }
+      if (final) { hot += .8; heart += 2; left += 2.4; right += 2.4; }
       if (run.level === 'vigil') for (const mark of run.marks) if (mark.enemyId === e.id && !mark.done) {
         const glint = Math.max(0, 1 - Math.abs(mark.due - run.tick - GLINT) / 4);
         hot += glint * (move === 'last' ? 3 : 1.6);
@@ -584,63 +589,72 @@ void main() {
       if (state === 'catch') group.rotation.y = Math.atan2(run.hero.x - e.x, run.hero.z - e.z);
       group.updateMatrixWorld(true);
       if (state === 'catch') {
-        const near = closeCatch(run, e);
-        const raise = smoothstep(0, .33, k);
+        // Near, the claw holds the hammer in the Keeper's hands until the cut; from the cut on, the far staging: the
+        // hammer in the claw before his eyes (the rules moved the Keeper off then).
+        const near = closeCatch(run, e) && t < HAMMER.squeeze;
+        const raise = smoothstep(HAMMER.reach, HAMMER.caught - 8, t);
         const fx = Math.sin(group.rotation.y), fz = Math.cos(group.rotation.y);
         palm.set(group.position.x + fx * 2.1 - fz * .9, group.position.y + 3.45, group.position.z + fz * 2.1 + fx * .9);
         if (near && hammer?.node) hammer.node.localToWorld(palm.copy(hammer.head));
-        // The hand reaches then closes, the hammer head held inside the claws.
+        // The hand reaches and closes round the hammer head as it arrives; he squeezes until it bursts, a tremor in it.
         if (raise > 0) {
           catchHand(palm, raise);
-          const close = smoothstep(.28, .53, k);
+          const close = smoothstep(HAMMER.caught - 10, HAMMER.caught, t) * .6 + smoothstep(HAMMER.squeeze, HAMMER.burst, t) * .35;
+          const shake = smoothstep(HAMMER.squeeze, HAMMER.burst, t) * (1 - smoothstep(HAMMER.burst, HAMMER.burst + 4, t)) * .05 * Math.sin(t * 2.3);
           for (const { bone, rest } of fingers) {
             bone.quaternion.copy(rest);
-            bone.rotateZ(close * .6);
+            bone.rotateZ(close + shake);
           }
           group.updateMatrixWorld(true);
         }
       }
       if (caught) {
-        const far = state === 'catch' && !closeCatch(run, e);
-        caught.visible = state === 'catch' && far && k > .16 && k < .92;
+        const far = state === 'catch' && !(closeCatch(run, e) && t < HAMMER.squeeze);
+        // From afar the Keeper hurls the hammer: it flies to the claw and stays in it until the burst (near: from the cut).
+        caught.visible = state === 'catch' && far && t >= HAMMER.release && t < HAMMER.burst;
         if (state === 'catch' && !far) {
-          if (k < .58) crushed = false;
+          if (t < HAMMER.burst) crushed = false;
           else if (!crushed && dt > 0) {
             crushed = true;
-            if (hammer.node) hammer.node.localToWorld(spot.copy(hammer.head));
-            else spot.set(run.hero.x, run.hero.y + 1.5, run.hero.z);
-            effects?.sparks(spot.x, spot.y, spot.z, 22, [1.4, .55, .16], 4);
-            effects?.dust(spot.x, spot.y, spot.z, 10, 2, .45, [.16, .10, .12]);
+            bones.RightHandMiddle1.getWorldPosition(spot);
+            effects?.sparks(spot.x, spot.y, spot.z, 30, [2.8, .55, .1], 6);
+            effects?.dust(spot.x, spot.y, spot.z, 14, 2.3, .5, [.16, .10, .12]);
           }
         }
         if (caught.visible) {
-          const fly = smoothstep(.16, .53, k), palm = bones.RightHandMiddle1.getWorldPosition(spot);
+          const fly = smoothstep(HAMMER.release, HAMMER.caught, t), palm = bones.RightHandMiddle1.getWorldPosition(spot);
           if (hammer.node) hammer.node.localToWorld(start.copy(hammer.head));
           else start.set(run.hero.x, run.hero.y + 2.3, run.hero.z);
           caught.position.lerpVectors(start, palm, fly);
           caught.position.y += Math.sin(fly * Math.PI) * 1.6;
-          const scale = caughtScale * (1 - .82 * smoothstep(.70, .92, k));
+          const scale = caughtScale * (1 - .25 * smoothstep(HAMMER.squeeze, HAMMER.burst, t));
           caught.scale.setScalar(scale);
           target.set(run.hero.x, run.hero.y + .8, run.hero.z).sub(palm).normalize();
           target.y = Math.min(-.35, target.y); target.normalize();
           if (target.lengthSq() < .1) target.set(0, -1, 0);
           caught.quaternion.setFromUnitVectors(hammer.axis, target.negate());
           caught.position.sub(flow.copy(hammer.head).multiplyScalar(scale).applyQuaternion(caught.quaternion));
-          cooling.value = smoothstep(.33, .72, k);
-          if (k < .65) crushed = false;
+          cooling.value = smoothstep(HAMMER.squeeze, HAMMER.burst, t);
+        }
+        if (state === 'catch' && far) {
+          if (t < HAMMER.burst) crushed = false;
           else if (!crushed && dt > 0) {
             crushed = true;
-            effects?.sparks(palm.x, palm.y, palm.z, 26, [2.8, .45, .065], 6);
-            effects?.dust(palm.x, palm.y, palm.z, 12, 2.3, .45, [.16, .10, .12]);
+            bones.RightHandMiddle1.getWorldPosition(spot);
+            effects?.sparks(spot.x, spot.y, spot.z, 30, [2.8, .55, .1], 6);
+            effects?.dust(spot.x, spot.y, spot.z, 14, 2.3, .5, [.16, .10, .12]);
           }
         }
       }
-      const age = run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
+      // The fire he takes runs into him: from the Keeper to his hand and his ribs; in the hammer's film from the burst in
+      // his hand up the arm (then the arc rises from the hand to the shoulder).
+      const film = state === 'catch', age = film ? t - HAMMER.burst : run.story.lossAt == null ? Infinity : run.tick - run.story.lossAt;
       ribbon.visible = run.level === 'vigil' && age >= 0 && age < 68;
       if (ribbon.visible) {
         bones.RightHand.getWorldPosition(palm);
         bones.Spine2.getWorldPosition(core);
         start.set(run.hero.x, run.hero.y + 1.35, run.hero.z);
+        if (film) { start.copy(palm); bones.RightArm.getWorldPosition(palm); }
         const head = smoothstep(0, 40, age), tail = smoothstep(24, 68, age);
         ribbonSide.copy(palm).sub(start).cross(up).normalize();
         if (ribbonSide.lengthSq() < .1) ribbonSide.set(1, 0, 0);
@@ -670,11 +684,14 @@ void main() {
       const sin = Math.sin(group.rotation.y + turn), cos = Math.cos(group.rotation.y + turn), { array } = flames.at;
       const solid = 1 - uniforms.uGone.value * .55;
       flames.mesh.visible = true;
-      const taken = run.level === 'vigil' ? Number(!run.story.powers.hammer) + Number(!run.story.powers.spear) + Number(!run.story.powers.dawn) + Number(!run.story.powers.fire) : 4;
+      const taken = (run.level === 'vigil' ? Number(!run.story.powers.hammer) + Number(!run.story.powers.spear) + Number(!run.story.powers.dawn) + Number(!run.story.powers.fire) : 4)
+        - (state === 'catch' && t < HAMMER.drunk - 20 ? 1 : 0);
       for (let i = 0; i < FLAMES.length; i++) {
         const [bone, , , , size, by] = FLAMES[i];
         spot.copy(seats[i]).applyMatrix4(bones[bone].matrixWorld);
-        const power = by === 'heart' ? i < taken ? Math.min(1.7, lit.heart) : 0 : lit[by];
+        // His crown (the three flames on his head) grows with every fire he has taken.
+        const crown = run.level === 'vigil' && i >= 4 && i <= 6 ? taken : 0;
+        const power = by === 'heart' ? i < taken ? Math.min(1.7, lit.heart) : 0 : crown ? Math.max(lit[by], .28 * crown) * (1 + .16 * crown) : lit[by];
         array[i * 4] = spot.x;
         array[i * 4 + 1] = spot.y;
         array[i * 4 + 2] = spot.z;

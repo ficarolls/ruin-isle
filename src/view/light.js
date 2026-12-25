@@ -8,11 +8,44 @@ export const world = {
   uWorld: { value: defaultWorld },
   uArea: { value: new THREE.Vector4(0, 0, 1, 1) }
 };
+// The colour wave of the isle: outside every lit circle the world is pale ash, inside it its own colours. Each circle
+// is x, z, radius and the brightness of its gold front while it grows; uAsh.x is how pale the unlit world is (0 in
+// the old places, so they look as they always did).
+export const LIVE = 4;
 export const shared = {
   ...air, ...world,
   uTime: { value: 0 },
-  uFire: { value: new THREE.Vector4() }
+  uFire: { value: new THREE.Vector4() },
+  uLive: { value: Array.from({ length: LIVE }, () => new THREE.Vector4()) },
+  // Each fire's colour stays in its own place: x0, z0, x1, z1 of the land it may wake (the meadow's ends at the gorge).
+  uLiveBox: { value: Array.from({ length: LIVE }, () => new THREE.Vector4(-1e5, -1e5, 1e5, 1e5)) },
+  uAsh: { value: new THREE.Vector4() }
 };
+
+/** GLSL: the ash outside the lit circles, and the gold of a growing circle's front. */
+export const ASH = /* glsl */`
+uniform vec4 uLive[${LIVE}]; uniform vec4 uLiveBox[${LIVE}]; uniform vec4 uAsh;
+float inBox(vec2 p, vec4 b) { vec2 d = max(b.xy - p, p - b.zw); return 1. - smoothstep(-8., 0., max(d.x, d.y)); }
+float liveAt(vec2 p) {
+  float l = 0.;
+  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.z > 0.) l = max(l, (1. - smoothstep(c.z - 7., c.z, length(p - c.xy))) * inBox(p, uLiveBox[i])); }
+  return l;
+}
+float waveFront(vec2 p) {
+  float f = 0.;
+  for (int i = 0; i < ${LIVE}; i++) { vec4 c = uLive[i]; if (c.w > 0.) { float d = (length(p - c.xy) - c.z + 1.) / .6; f = max(f, exp(-d * d) * min(1., c.w * 2.) * inBox(p, uLiveBox[i])); } }
+  return f;
+}
+vec3 ashen(vec3 c, vec3 at) {
+  if (uAsh.x <= 0.) return c;
+  float lum = dot(c, vec3(.30, .55, .15));
+  // Pale and a little cold: most of the colour gone, a breath of violet in it, lifted a little, never black.
+  // Never brighter than the living colour beside it: under a bright sun the unlit land stays grey-lilac, not white.
+  // Cool blue-grey, with its darks kept (a dark forest stays dark): asleep, but with clear shadows.
+  vec3 ash = mix(vec3(lum), c, .2) * vec3(.80, .86, 1.02) * .72 + vec3(.006, .008, .02);
+  return mix(c, ash, uAsh.x * (1. - liveAt(at.xz)));
+}
+`;
 
 // ---------------------------------------------------------------- GLSL shared by everything
 export const NOISE = /* glsl */`
@@ -41,12 +74,16 @@ vec3 skyColor(vec3 d) {
   float m = max(s, 0.);
   return c + uHaloColor * (pow(m, uHalo.x) * uHalo.y + pow(m, uHalo.z) * uHalo.w) + uAureoleColor * pow(m, uAureole.x) * uAureole.y + uStormColor * uStorm;
 }
-// Air between the eye and a thing: distance turns into sky.
+// Air between the eye and a thing: distance turns into sky. A material may take only a share of it (the toon option air):
+// the far landmarks stand darker than the sky behind them.
+#ifndef AIR_SHARE
+#define AIR_SHARE 1.
+#endif
 vec3 air(vec3 c, vec3 at) {
   vec3 way = at - cameraPosition; float far = length(way); vec3 d = way / far;
   float amount = 1. - exp(-pow(far * uAirDensity.x, uAirDensity.y) * mix(uAirDensity.w, uAirHeight.x, smoothstep(uAirHeight.y, uAirHeight.z, at.y)));
   d.y = max(d.y, uAirRay.x) * uAirRay.y + uAirRay.z;
-  return mix(c, skyColor(normalize(d)), min(amount, uAirDensity.z));
+  return mix(c, skyColor(normalize(d)), min(amount, uAirDensity.z) * AIR_SHARE);
 }
 `;
 
@@ -90,9 +127,11 @@ vAt = worldPosition.xyz;
  * after (code that may change `outgoingLight`), uniforms, fade (the material can turn to dust through uFade; only such a one discards),
  * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '' } = {}) {
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, head = '', vertexHead = '', normal = '', vertex = '', albedo = '', after = '', uniforms = {}, key = '', ash = true, air = 1 } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
+  // `air`: the share of the haze this material takes at its distance (1 all of it).
+  if (air !== 1) material.defines = { ...material.defines, AIR_SHARE: air.toFixed(3) };
   const own = { uFlash: { value: 0 }, ...(fade ? { uFade: { value: 1 } } : {}), ...uniforms };
   material.userData.uniforms = own;
   material.onBeforeCompile = shader => {
@@ -120,7 +159,7 @@ varying vec3 vAt;
 varying vec4 vStone;
 #endif
 uniform float uTime; uniform float uFlash; ${fade ? 'uniform float uFade;' : ''}
-${NOISE}${AIR}${PAINT}${WORLD}${head}`)
+${NOISE}${AIR}${PAINT}${WORLD}${ash ? ASH : 'uniform vec4 uAsh;\n'}${head}`)
       .replace('#include <bumpmap_pars_fragment>', '#include <shadowmask_pars_fragment>\n#include <bumpmap_pars_fragment>')
       .replace('#include <lights_lambert_fragment>', '')
       .replace('#include <lights_fragment_begin>', '')
@@ -133,7 +172,8 @@ float ao = 1.; vec3 glow = vec3(0.);
 #ifdef STONE
 ao = mix(.30, 1., vStone.r);
 #endif
-${albedo}`)
+${albedo}
+${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); if (uAsh.x > 0.) glow += waveFront(vAt.xz) * vec3(1.05, .66, .2) * smoothstep(-1., 1.5, n.y);' : ''}`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
 vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + glow;
 ${after}
@@ -145,10 +185,11 @@ if (uFire.w > 0.) {
 }
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
+${ash ? '' : '// What the ash never touches (the hero, what he carries) keeps its full colour in the pale hour: dull colours are\n// lifted, colours already full are not, or a scarlet cloak would clip to one flat glowing red with no fold in it.\nif (uAsh.x > 0.) { float keep = dot(outgoingLight, vec3(.3, .55, .15)), hi = max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b), lo = min(min(outgoingLight.r, outgoingLight.g), outgoingLight.b), sat = hi > 0. ? (hi - lo) / hi : 0.; outgoingLight = max(vec3(0.), mix(vec3(keep), outgoingLight, 1. + .35 * uAsh.x * (1. - sat))) * (1. + .12 * uAsh.x); }'}
 outgoingLight = air(outgoingLight, vAt);`)
       .replace('#include <envmap_fragment>', '');
   };
-  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after].join('|');
+  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after, ash, air].join('|');
   return material;
 }
 
@@ -177,6 +218,11 @@ vec3 warm = vec3(.60, .51, .42), cold = vec3(.42, .415, .42);
 diffuseColor.rgb = mix(cold, warm, smoothstep(.15, .85, vStone.g * .75 + grain * .35)) * (.80 + .34 * grain) * uTint;
 // Worn edges catch light: where the surface turns quickly the stone is paler, as a painter would touch it.
 float curve = length(fwidth(n)) / max(length(fwidth(vAt)), 1e-4);
+// A sculpture with baked maps (NO_WORN) has its form in them: the touch would break on the map's creases and on the
+// flat triangles of its light mesh into ragged pale patches.
+#ifdef NO_WORN
+curve = 0.;
+#endif
 diffuseColor.rgb *= 1. + .42 * smoothstep(1.6, 6.5, curve) * smoothstep(.2, .8, grain + .2) * smoothstep(60., 22., length(cameraPosition - vAt));
 float damp = fbm(vAt.xz * .55 + vAt.y * .35) + (grain - .5) * .30 + (vnoise(vAt.xz * 9.) - .5) * .14;
 float moss = smoothstep(.42, .66, n.y + (damp - .5) * 1.5 - .12) * smoothstep(.47, .56, damp + (1. - vStone.r) * .34 - (1. - min(uMoss, 1.)) * .13) * min(1., .7 + uMoss * .3) * step(.01, uMoss);

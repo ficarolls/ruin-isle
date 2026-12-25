@@ -10,7 +10,7 @@ const args = process.argv.slice(2), value = (name, fallback) => {
   const i = args.indexOf(name);
   return i < 0 ? fallback : args[i + 1];
 };
-const level = LEVELS[value('--level', 'isle')], part = value('--part', 'yard');
+const level = LEVELS[value('--level', 'yard')], part = value('--part', 'yard');
 const mixed = Number(value('--sets', 40)), seed = Number(value('--seed', 1));
 const data = level?.toys?.[part];
 if (!data?.road) {
@@ -23,6 +23,8 @@ const started = Date.now();
 for (const set of sets) {
   const run = createRun({ level: level.name, seed });
   run.part = part;
+  // The road is about what breaks and falls: the story's own gates stand open for it.
+  for (const c of level.colliders) if (c.gate) run.gates[c.gate] = 'open';
   restore(run, set);
   const { missing } = roadHolds(run, data.road, data.bounds);
   if (missing.length) {

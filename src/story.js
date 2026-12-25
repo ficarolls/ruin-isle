@@ -37,7 +37,8 @@ export const taleOf = run => run.tale ??= { ...newTale(), phase: run.part === 'y
 /** Memories played or skipped: one a fire, less the one still owed. */
 export const memoriesDone = run => (run.lit?.length ?? 0) - (taleOf(run).memory ? 1 : 0);
 /** Whether Flick keeps silent now: from the end of M3 until the reconciliation. */
-export const silent = run => taleOf(run).quietUntil !== null && !run.tale.mended;
+// A part's film (the meadow's first fire, `run.film`) is silent too: no banter over it.
+export const silent = run => !!run.film || taleOf(run).quietUntil !== null && !run.tale.mended;
 const allPowers = run => arsenal.TAVI_POWERS.every(name => run.powers?.[name]);
 
 /** Flick has jumped into the lantern: the island is open. */
@@ -324,8 +325,15 @@ export function keepIsle(run) {
     parts[name] = { step: (here ? run.stepName : part.step) ?? null, anchor: part.anchor && { ...part.anchor }, done: !!part.done,
       story: structuredClone((here ? run.story : part.story) ?? {}), gates: structuredClone((here ? run.gates : part.gates) ?? {}) };
   }
+  // Saved in a memory: it is kept as owed, not as half played; the save stands where the hero left for it.
+  let part = run.part;
+  if (run.part === 'terrace' && parts.meadow) {
+    part = 'meadow';
+    const back = run.memoryBack;
+    if (back) parts.meadow.anchor = { x: back.x, z: back.z, y: back.y, support: 0 };
+  }
   return {
-    v: 2, level: 'isle', seed: run.seed, part: run.part, parts,
+    v: 2, level: 'isle', seed: run.seed, part, parts,
     powers: { ...run.powers }, lit: [...run.lit], arts: { ...run.arts }, cards: [...run.cards],
     world: toyKeep(run), friends: { ...(run.friends ?? newFriends()) }, tale: keepTale(run)
   };

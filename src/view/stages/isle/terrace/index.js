@@ -1,0 +1,166 @@
+// The terrace of the memories: a round floor of old pale stone with a low balustrade and broken columns, high in a
+// sky of old gold (story.md: "Цвет тёплый, как старое золото"). Its own hour while the hero is there.
+import * as THREE from 'three';
+import { TERRACE, TOWARD } from '../../../../levels/isle/terrace/index.js';
+import { HOURS } from '../mood.js';
+
+const morning = HOURS[1];
+
+/**
+ * The memory's light, old gold: a warm low sun behind Orrin through the columns, long clear shadows with blue in them,
+ * dust in the light, the sea far below with a road of gold on it.
+ */
+export const MEMORY = {
+  // The clear morning of the isle after its fires: its sky, air and sea; only the light golden.
+  ...morning,
+  cut: true,
+  // The sun low beyond Orrin, over the island: the terrace looks out to the world as it was.
+  sun: [TOWARD.x * .97, .24, TOWARD.z * .97],
+  sunlight: [1.0, .72, .4], skylight: [.2, .27, .48], bounce: [.18, .15, .12], side: [.36, .3, .25],
+  sunBands: [-.04, .16, .42, .76], sunMix: [.72, .3, .55],
+  haloColor: [1, .7, .35], halo: [10, .04, 90, .15], aureole: [900, .4, 0, 0],
+  clouds: { ...morning.clouds, hotSun: [1.3, 1.0, .7], tint: [1.04, .96, .86] },
+  moteColor: [2.2, 1.6, .8]
+};
+
+const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
+
+export const terraceView = {
+  name: 'terrace',
+  files: ['orrin'],
+  // A memory is played as young Halden (story.md, "Воспоминания"): the Keeper's model, not Tavi's.
+  bodies: ['keeper'],
+  body: run => run.part === 'terrace' ? 'keeper' : null,
+  foes: { orrin: 1 },
+  // The eye of the lesson: low over Halden's right shoulder, Orrin's face and sword in the middle.
+  shot(run, rig, at, real, calm) {
+    const shot = rig.shot;
+    const orrin = run.part === 'terrace' && run.enemies.find(e => e.type === 'orrin');
+    if (!orrin) {
+      if (shot.memory) { shot.on = 0; shot.free = false; shot.memory = false; }
+      return;
+    }
+    const h = run.hero, dx = orrin.x - h.x, dz = orrin.z - h.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+    // The first two seconds: high behind Halden, down past Orrin to the island far below with its four fires, the two
+    // of them in the picture from its first frame (the island alone over the balustrade hid who stood here); then
+    // the eye comes down to his shoulder.
+    const age = run.tick - (run.story.at ?? run.tick);
+    if (age < 120) {
+      const tall = typeof innerWidth === 'number' && innerHeight > innerWidth, behind = tall ? 6.5 : 4.5;
+      shot.at.set(h.x - TOWARD.x * behind, at.y + 4.2, h.z - TOWARD.z * behind);
+      shot.to.set(TERRACE.x + TOWARD.x * 48, TERRACE.y - 12, TERRACE.z + TOWARD.z * 48);
+      shot.lens = 44; shot.on = 1; shot.free = true; shot.memory = true;
+      return;
+    }
+    // Upright screens (a phone held tall) see less to the sides: the eye comes in behind him, a little further back.
+    const upright = typeof innerWidth === 'number' && innerHeight > innerWidth, side = upright ? .9 : 2.3, back = upright ? 3.6 : 2.9;
+    eyeAt.set(at.x - fx * back - fz * side, at.y + 1.6, at.z - fz * back + fx * side);
+    lookAt.set(orrin.x - fx * .9, at.y + 1.3, orrin.z - fz * .9);
+    const k = shot.memory && !calm ? Math.min(1, (real || 0) * 5) : 1;
+    shot.at.lerp(eyeAt, k);
+    shot.to.lerp(lookAt, k);
+    shot.lens = 42;
+    // The walk follows the eye shown: forward is where this eye looks (main.js moves by rig.yaw).
+    rig.yaw = Math.atan2(shot.to.x - shot.at.x, shot.to.z - shot.at.z);
+    shot.on = 1;
+    shot.free = true;
+    shot.memory = true;
+  },
+  hour: run => run.part === 'terrace' ? MEMORY : null,
+  past: run => run.part === 'terrace',
+  build({ toon }) {
+    const group = new THREE.Group();
+    // The temple whole, as it was: a floor of rings and joints round a gold inlaid sun, a balustrade on round
+    // balusters, six whole columns carrying a ring of lintel, and the hall's wall behind Orrin.
+    const floorStone = toon({ key: 'terrace-floor', albedo: /* glsl */`
+vec2 q = vAt.xz - vec2(${TERRACE.x.toFixed(1)}, ${TERRACE.z.toFixed(1)});
+float r = length(q), a = atan(q.y, q.x), ring = floor(r / 1.5), slab = floor(a / 6.2832 * (8. + ring * 6.));
+float k = fract(sin(dot(vec2(ring, slab), vec2(12.9898, 78.233))) * 43758.5453);
+float joint = step(.94, fract(r / 1.5)) + step(.96, fract(a / 6.2832 * (8. + ring * 6.)));
+vec3 c = vec3(.60, .53, .44) * (.86 + .16 * k) * (1. - .22 * min(1., joint));
+// The sun at the centre: a disc and rays of gold set in the stone.
+float sun = smoothstep(1.25, 1.15, r) * (1. - smoothstep(.9, .8, r)) + step(r, .5) + step(1.4, r) * step(r, 3.2) * step(.82, abs(cos(a * 6.)));
+diffuseColor.rgb = mix(c, vec3(.74, .50, .20), clamp(sun, 0., 1.) * .7);` });
+    const stone = toon({ key: 'terrace-stone', albedo: 'diffuseColor.rgb = vec3(.62, .55, .46) * (.88 + .14 * vnoise(vAt.xz * 2. + vAt.y * 1.3));' });
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(TERRACE.r, TERRACE.r - .6, 1.2, 64).translate(0, -.6, 0), floorStone);
+    const step = new THREE.Mesh(new THREE.CylinderGeometry(TERRACE.r + .9, TERRACE.r + .7, .5, 64).translate(0, -1.0, 0), stone);
+    const rail = new THREE.Mesh(new THREE.TorusGeometry(TERRACE.r + .35, .2, 6, 64).rotateX(Math.PI / 2).translate(0, 1.1, 0), stone);
+    const base = new THREE.Mesh(new THREE.TorusGeometry(TERRACE.r + .35, .2, 6, 64).rotateX(Math.PI / 2).translate(0, .14, 0), stone);
+    const under = new THREE.Mesh(new THREE.CylinderGeometry(TERRACE.r - .6, 2.2, 9, 24, 1, true).translate(0, -5.7, 0), stone);
+    group.add(floor, step, rail, base, under);
+    const baluster = new THREE.LatheGeometry([[0, 0], [.13, 0], [.09, .2], [.16, .5], [.08, .8], [.12, .95], [0, .95]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
+    const balusters = new THREE.InstancedMesh(baluster, stone, 72), m = new THREE.Matrix4();
+    for (let i = 0; i < 72; i++) {
+      const a = i / 72 * Math.PI * 2;
+      balusters.setMatrixAt(i, m.makeTranslation(Math.cos(a) * (TERRACE.r + .35), .14, Math.sin(a) * (TERRACE.r + .35)));
+    }
+    group.add(balusters);
+    // Six columns round the edge, the side towards the eye left open; a lintel ring over them.
+    const column = new THREE.LatheGeometry([[0, 0], [.62, 0], [.62, .3], [.46, .45], [.42, 5.6], [.5, 5.8], [.66, 6.0], [.66, 6.3], [0, 6.3]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i - 2.5) * .5;
+      const post = new THREE.Mesh(column, stone);
+      post.position.set(Math.cos(a) * (TERRACE.r + .35), 0, Math.sin(a) * (TERRACE.r + .35));
+      group.add(post);
+    }
+    const lintel = new THREE.Mesh(new THREE.TorusGeometry(TERRACE.r + .35, .42, 4, 40, 2.6).rotateX(Math.PI / 2).rotateY(Math.PI / 2 + 1.3).translate(0, 6.55, 0), stone);
+    group.add(lintel);
+    for (const o of group.children) { o.castShadow = o !== floor && o !== under; o.receiveShadow = true; }
+    // The red cloak, not his yet: it hangs over the balustrade behind Orrin.
+    const cloth = [];
+    const W = 12, H = 28, cloak = new THREE.PlaneGeometry(1.8, 1, W, H), p = cloak.attributes.position, hem = [];
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / 1.25 + .5, t = p.getY(i) + .5, fold = Math.sin(u * 15.7) * .05 * (1 - Math.abs(t - .5) * 1.4);
+      let y, r;
+      if (t < .36) { y = 1.32 - (.36 - t) / .36 * 1.1; r = -.26 - (.36 - t) * .12; }
+      else if (t > .5) { y = 1.32 - (t - .5) / .5 * 1.9; r = .26 + (t - .5) * .25; }
+      else { const a = (t - .36) / .14 * Math.PI; y = 1.32 + Math.sin(a) * .1; r = -Math.cos(a) * .26; }
+      p.setXYZ(i, (u - .5) * 1.8 * (1 + (1 - Math.abs(t - .5)) * .08), y, r + fold);
+      hem.push(t, u);
+    }
+    cloak.computeVertexNormals();
+    cloak.setAttribute('aHem', new THREE.Float32BufferAttribute(hem, 2));
+    // The Keeper's red with its gold zigzag at the hem, as Tavi will wear it: whoever knows it, knows it.
+    const cape = new THREE.Mesh(cloak, toon({ key: 'terrace-cloak', side: THREE.DoubleSide, ash: false,
+      vertexHead: 'attribute vec2 aHem;\n', vertex: 'vHem = aHem;\n', head: 'varying vec2 vHem;\n',
+      albedo: `diffuseColor.rgb = vec3(.62, .07, .06) * (.8 + .35 * vnoise(vAt.xy * 6.));
+float zig = abs(fract(vHem.y * 9.) - .5) * .06;
+float band = max(step(abs(vHem.x - .03 - zig), .012), step(abs(vHem.x - .97 + zig), .012));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .66, .2), band);` }));
+    const a = -Math.PI / 2 + .45, rr = TERRACE.r + .35;
+    cape.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr);
+    cape.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
+    cape.castShadow = true;
+    cloth.push(cape);
+    group.add(...cloth);
+    group.position.set(TERRACE.x, TERRACE.y, TERRACE.z);
+    // Its far side, the columns and the cloak, toward the island.
+    group.rotation.y = Math.atan2(-TOWARD.x, -TOWARD.z);
+    // Orrin's bread, in his open hand once the lesson is learned: "Eat something."
+    const bread = new THREE.Mesh(new THREE.CapsuleGeometry(.07, .14, 4, 8).rotateZ(Math.PI / 2), toon({ key: 'terrace-bread', albedo: 'diffuseColor.rgb = mix(vec3(.55, .32, .12), vec3(.86, .62, .32), smoothstep(.0, .06, vAt.y - floor(vAt.y)) * vnoise(vAt.xz * 40.));' }));
+    bread.visible = false;
+    bread.castShadow = true;
+    // The world as it was, seen from the memory: the four fires of the isle burning, columns of gold over their places.
+    const fires = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.4, 3.2, 70, 10, 1, true).translate(0, 35, 0), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'varying float vUp; void main() { vUp = position.y / 70.; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying float vUp; void main() { gl_FragColor = vec4(vec3(2.2, 1.3, .4) * (1. - vUp) * (1. - vUp) * .55, 1.); }'
+    }), 4);
+    const at = new THREE.Matrix4();
+    [[-45.6, 46, -35.9], [-156, 14, -230], [156, 18, -230], [0, 4, -395]].forEach(([x, y, z], i) => fires.setMatrixAt(i, at.makeTranslation(x, y, z)));
+    fires.frustumCulled = false;
+    fires.visible = false;
+    return {
+      group: new THREE.Group().add(group, bread, fires),
+      update(run) {
+        fires.visible = run.part === 'terrace';
+        const s = run.part === 'terrace' ? run.story : null, orrin = s && run.enemies.find(e => e.type === 'orrin');
+        bread.visible = !!(orrin && s.phase === 'done' && s.after > 50);
+        if (!bread.visible) return;
+        const dx = run.hero.x - orrin.x, dz = run.hero.z - orrin.z, d = Math.hypot(dx, dz) || 1;
+        bread.position.set(orrin.x + dx / d * .42 - dz / d * .18, TERRACE.y + 1.02, orrin.z + dz / d * .42 + dx / d * .18);
+        bread.rotation.y = Math.atan2(dx, dz);
+      }
+    };
+  }
+};

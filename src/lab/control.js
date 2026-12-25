@@ -1,10 +1,13 @@
 import { describe, keeperOf } from './look.js';
+import { SHORE } from '../levels/isle/meadow/shore.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
 import { ARTS, arm, arsenalOn, has, heartsOf, taviOn } from '../arsenal.js';
 import { addGuardian } from '../guardian.js';
 import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
+import { LEVELS } from '../levels/index.js';
+import { HEARTH } from '../levels/isle/hearth/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -25,7 +28,10 @@ function nameOf(el) {
 function screenOf(game) {
   const boss = document.getElementById('boss'), fill = boss?.querySelector('#boss-fill');
   const part = fill && Number(fill.style.transform.match(/^scaleX\(([^)]+)\)$/)?.[1]);
+  // The spoken line on screen (screens.js caption): a player reads it; the words must say it too.
+  const caption = document.getElementById('caption'), said = caption?.classList.contains('on') && textOf(caption.querySelector('#caption-said') ?? caption);
   return {
+    spoken: said ? `${textOf(caption.querySelector('#caption-who') ?? caption) || 'Someone'} says: "${said}"` : '',
     scene: game.scene?.kind,
     headings: seen('h1, h2, h3, h4, h5, h6, [role="heading"]').map(nameOf),
     hints: seen('.hint, #label, [role="status"], [role="alert"]').map(textOf).map(s => s.replace(/\bWASD\b/g, 'W A S D')),
@@ -64,6 +70,30 @@ export function createLab(game) {
   let held = true, driving = null, eventId = 0;
   let recorder, recordingRun;
   const log = [];
+  /** Puts Tavi at a spot of a level of parts with powers and waiting foes; the recording starts again from here. */
+  // `over`: metres over the floor there, in the air (to drop or glide onto a place: a roof, a deck).
+  function place(run, { at = null, face = null, powers = [], foes = [], over = 0 } = {}) {
+    arm(run);
+    for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
+    const { hero } = run;
+    if (at) {
+      const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
+      Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
+        safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
+      if (over > 0) Object.assign(hero, { y: y + over, py: y + over, top: y + over, air: 1 });
+    }
+    if (face) Object.assign(hero, { fx: face.fx, fz: face.fz });
+    // A clean start: no blade still lit from before, no blow half done, no press waiting.
+    Object.assign(hero, { litUntil: 0, state: 'move', stateTick: 0, move: null });
+    run.buffer = { ...run.buffer, strike: false, dash: false, jump: false };
+    const ids = foes.map(([type, x, z, state = 'move']) => addEnemy(run, type, { x, z }, state, []).id);
+    recorder = null;
+    recordingFor(run);
+    game.view?.reset?.(run);
+    game.advance(0);
+    return { x: hero.x, z: hero.z, foes: ids };
+  }
+
   function recordingFor(run) {
     if (!recorder || recordingRun !== run) recorder = createRecorder(run, { rolling: true, engine: window.navigator?.userAgent ?? 'node' });
     else recorder.sync();
@@ -111,7 +141,8 @@ export function createLab(game) {
     if (until && at(snapshot(), until.trim().split(/\s*(?:<=|>=|!=|==|=|<|>)/)[0]) === undefined) {
       throw new Error(`Unknown state path in "${until}". Try step, state, status, hero.hearts, enemies.0.hp or story.wave.`);
     }
-    const { BOTS, newMemory } = await import('./bots.js');
+    const { BOTS: FIGHTERS, LAB_BOTS, newMemory } = await import('./bots.js');
+    const BOTS = { ...FIGHTERS, ...LAB_BOTS };
     if (!Object.hasOwn(BOTS, name)) throw new Error(`Unknown bot "${name}". Known bots: ${Object.keys(BOTS).join(', ')}.`);
     const run = game.run, memory = newMemory(run.seed);
     let frames = 0, stop = 'frame limit';
@@ -151,6 +182,15 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    /** Every shader program the renderer holds (id, name, times used): a new id after a moment was linked there. */
+    programs: () => game.view.programs(),
+    /** Counts of what the renderer holds: programs, geometries, textures. */
+    held: () => game.view.held(),
+    surfaces: (points, how) => game.view.surfaces(points, how),
+    /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
+    hide: part => game.view.hideDraws(part),
+    /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
+    shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
     cast: async spec => (await import('./cast.js')).showCast(game, spec),
     // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
@@ -172,7 +212,7 @@ export function createLab(game) {
       // A lab shortcut to Tavi after `stage` fires on the isle: the powers of as many places, the arts of as many
       // memories, the Dawn as full as asked. For pictures of his growth; the recording starts again from here.
       const run = game.run;
-      if (!run || !taviOn(run)) throw new Error('Tavi grows on the isle only (?level=isle).');
+      if (!run || !taviOn(run)) throw new Error('Tavi grows on the isle only (?level=yard&lab, or ?level=isle).');
       arm(run);
       run.lit = ['meadow', 'forest', 'cave', 'shore'].slice(0, stage);
       for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
@@ -189,37 +229,146 @@ export function createLab(game) {
     trial() {
       // The plain test guardian of three parts, 7 m in front of Tavi: for pictures and hands-on tries of the fight.
       const run = game.run;
-      if (!run || !taviOn(run)) throw new Error('The trial stands on the isle only (?level=isle).');
+      if (!run || run.level !== 'yard') throw new Error('The trial stands in the yard only (?level=yard&lab).');
       const { hero } = run, e = addGuardian(run, 'trial', { x: hero.x + hero.fx * 7, z: hero.z + hero.fz * 7, y: hero.y }, []);
       recorder = null;
       recordingFor(run);
       game.advance(0);
       return e.id;
     },
-    yard({ at = null, face = null, powers = [], foes = [] } = {}) {
-      // A lab shortcut to the toys' playground of the isle's yard (src/levels/isle/yard/toys.js): Tavi stands at
-      // `at` {x, z} facing `face` {fx, fz} with `powers`; `foes` [[type, x, z, state]] wait there. For pictures and films;
-      // the recording starts again from here.
+    /** The meadow's court on the isle with one of its fights: 'watcher', 'wave-1' or 'wave-2' (as src/lab/fights.js);
+     *  'won' (the Watcher just beaten), 'bowl', 'memory', 'flight', 'hearth' (landed, before the square's end). */
+    court(kind = 'watcher') {
       const run = game.run;
-      if (!run || !taviOn(run)) throw new Error('The yard is on the isle only (?level=isle).');
-      arm(run);
-      for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
-      const { hero } = run;
-      if (at) {
-        const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
-        Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
-          safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
+      if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
+      run.enemies = [];
+      run.marks = [];
+      for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+      // After the fight (the memory, the flight, the bowl) the Watcher has thrown the west wall down and swept its
+      // heap away, as in the real course: the pictures show the breach open.
+      if (['memory', 'flight', 'bowl', 'hearth'].includes(kind)) Object.assign(run.gates, { breach: 'open', heap: 'open' });
+      // As in the real course: the court begins only once the small chest is open, and its far gate stays shut until
+      // the fire is lit (a player set here found the chest still shut and nothing to say why).
+      if (run.story.chests) run.story.chests.small = 'open';
+      if (!['memory', 'flight', 'bowl', 'hearth'].includes(kind) && run.gates.far !== undefined) run.gates.far = 'shut';
+      if (kind === 'memory') {
+        // The fire lit and its film over: memory 1 begins on the next tick (the terrace, Orrin).
+        const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+        place(run, { at: { x: bowl.x, z: bowl.z }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 1 });
+        run.lit = ['meadow'];
+        Object.assign(run.story, { bowl: 'lit' });
+        run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
       }
-      if (face) Object.assign(hero, { fx: face.fx, fz: face.fz });
-      // A clean start: no blade still lit from before, no blow half done, no press waiting.
-      Object.assign(hero, { litUntil: 0, state: 'move', stateTick: 0, move: null });
-      run.buffer = { ...run.buffer, strike: false, dash: false, jump: false };
-      const ids = foes.map(([type, x, z, state = 'move']) => addEnemy(run, type, { x, z }, state, []).id);
+      if (kind === 'flight') {
+        // The memory behind, Flick's "Jump." said: on the crag's top facing the Hearth, the cloak ready.
+        const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+        const d = Math.hypot(bowl.x, 180 + bowl.z);
+        place(run, { at: { x: bowl.x, z: bowl.z }, face: { fx: -bowl.x / d, fz: (-180 - bowl.z) / d }, powers: ['spear'] });
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 0 });
+        run.lit = ['meadow'];
+        run.arts = { ...(run.arts ?? {}), counter: true };
+        Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+        run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
+      if (kind === 'hearth') {
+        // The first flight behind: on the Hearth's ground 17 m south of its square's middle (2 m short of its edge), facing it; the next steps
+        // north bring the square's end (Flick's line, the chapter's card).
+        place(run, { at: { x: HEARTH.x, z: HEARTH.z + 17 }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 0 });
+        run.lit = ['meadow'];
+        run.arts = { ...(run.arts ?? {}), counter: true };
+        Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: true });
+        run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
+      if (kind === 'bowl') {
+        // On the crag's top by the cold bowl, the Watcher awake: the fire takes on the next tick (Flick's words done).
+        const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+        place(run, { at: { x: bowl.x, z: bowl.z }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+        Object.assign(run.story, { bowl: 'words', bowlTick: 1e6 });
+        // Flick is found: the shore's scene is behind (story.js `found`), so the bowl takes his fire.
+        if (run.tale) run.tale.phase = 'isle';
+        run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
+      place(run, { at: { x: 0, z: kind === 'watcher' || kind === 'won' ? -16 : -14 }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+      if (kind === 'watcher' || kind === 'won') {
+        run.stepName = 'watcher';
+        LEVELS.isle.setup(run, 'watcher', []);
+        if (kind === 'won') {
+          // His last part beaten this tick: the west wall down and its heap on the ledge, he wakes as a friend (the
+          // next tick ends the fight; then his kneel, his walk to the heap, the sweep and the eye's way up).
+          const e = run.enemies.find(foe => foe.id === run.story.watcher);
+          if (e) Object.assign(e, { state: 'awake', stateTick: 0, hp: 0 });
+          Object.assign(run.gates, { breach: 'open', heap: 'shut' });
+          run.gateTick.heap = 0;
+        }
+      } else {
+        run.stepName = 'court';
+        run.story.wave = 0;
+        LEVELS.isle.setup(run, 'court', []);
+        if (kind === 'wave-2') { run.enemies = []; run.story.wave = 1; run.story.stageAt = run.tick + 1; }
+      }
       recorder = null;
       recordingFor(run);
       game.view?.reset?.(run);
       game.advance(0);
-      return { x: hero.x, z: hero.z, foes: ids };
+      return run.enemies.map(e => ({ id: e.id, type: e.type, guard: e.guard }));
+    },
+    /** A fixed eye for pictures of a place: at [x, y, z] looking to [x, y, z] with a lens; `eye()` gives the game's eye back. */
+    eye(at, to, lens = 48) {
+      const shot = game.rig.shot;
+      if (!at) { shot.on = 0; shot.free = false; return null; }
+      shot.at.set(...at); shot.to.set(...to); shot.lens = lens; shot.on = 1; shot.free = true;
+      game.advance(0);
+      return { at, to, lens };
+    },
+    /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
+    stand(options = {}) {
+      const run = game.run;
+      if (!run || !taviOn(run)) throw new Error('Tavi stands on a level of parts only (?level=isle or ?level=yard&lab).');
+      return place(run, options);
+    },
+    /**
+     * The isle's shore one tick before the shard trembles (scene 1, the first meeting with Flick): Tavi at `at` {x, z}
+     * facing `face`, Flick not yet found. For pictures and films of the spark from any place of the cove.
+     */
+    shore(options = {}) {
+      const run = game.run;
+      if (!run || run.level !== 'isle' || run.part !== 'meadow') throw new Error('The shore is in the isle\'s meadow (?level=isle).');
+      run.tale.phase = 'shore';
+      const done = place(run, options);
+      for (const key of ['shard', 'shardTick', 'shoreTick', 'shoreFrom', 'skipHeld', 'skipArmed']) delete run.story[key];
+      run.story.shoreTick = SHORE.tremble - 1;
+      game.advance(0);
+      return done;
+    },
+    yard(options = {}) {
+      // A lab shortcut to the toys' playground of the isle's yard (src/levels/isle/yard/toys.js): Tavi stands at
+      // `at` {x, z} facing `face` {fx, fz} with `powers`; `foes` [[type, x, z, state]] wait there. For pictures and films;
+      // the recording starts again from here.
+      const run = game.run;
+      if (!run || run.level !== 'yard') throw new Error('The playground is the yard (?level=yard&lab).');
+      return place(run, options);
     },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.
@@ -230,6 +379,16 @@ export function createLab(game) {
       held = !on;
       game.pace.restart();
       return !held;
+    },
+    /** In live play, a bot of the lab steers in the player's place (`drive('chapter')`); `drive(null)` gives the keys back. */
+    async drive(name) {
+      if (!name) { driving = null; return null; }
+      const { BOTS: FIGHTERS, LAB_BOTS, newMemory } = await import('./bots.js');
+      const pick = { ...FIGHTERS, ...LAB_BOTS }[name];
+      if (!pick) throw new Error(`Unknown bot ${name}`);
+      const memory = newMemory(game.run.seed);
+      driving = () => pick(game.run, memory);
+      return name;
     }
   };
   return {

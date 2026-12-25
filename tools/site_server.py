@@ -25,10 +25,16 @@ class Files(SimpleHTTPRequestHandler):
         self.send_error(404)
 
 
+class Server(ThreadingHTTPServer):
+    # A page that starts dozens of fetches at once (sounds, music pieces, models) must not find the door shut:
+    # the default backlog of 5 refuses some of them on Windows.
+    request_queue_size = 128
+
+
 @contextmanager
 def site(directory, late=None):
     factory = partial(type('LateFiles', (Files,), {'late': late}) if late else Files, directory=str(directory))
-    with ThreadingHTTPServer(('127.0.0.1', 0), factory) as server:
+    with Server(('127.0.0.1', 0), factory) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

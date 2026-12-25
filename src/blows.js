@@ -51,9 +51,10 @@ export function stampPress(run, input) {
 }
 
 /** How many ticks before a white blow lands a press still answers it: wider with help. */
-export const windowOf = run => run.help ? run.tuning.tavi.counter.help : run.tuning.tavi.counter.window;
+// The lesson of memory 1 (young Halden, run.story.young) gives the counter the wide window of help.
+export const windowOf = run => run.help || run.story?.young ? run.tuning.tavi.counter.help : run.tuning.tavi.counter.window;
 /** How many ticks before its landing a blow shines. */
-export const glintOf = run => run.help ? run.tuning.tavi.counter.helpGlint : run.tuning.tavi.counter.glint;
+export const glintOf = run => run.help || run.story?.young ? run.tuning.tavi.counter.helpGlint : run.tuning.tavi.counter.glint;
 
 /**
  * Steps from the input phase of this step to the step a mark at `due` lands in: a hit-stop holds the foes, so its
@@ -152,7 +153,9 @@ export function counter(run, e, mark, events) {
   const move = arsenal.record(run, 'counter');
   Object.assign(hero, { state: 'strike', stateTick: 0, strikePhase: 'windup', strikeIndex: 0, move, from: position(hero), touched: [e.id], ...facingToward(hero, e) });
   run.buffer.strike = false;
-  run.freeze = Math.max(run.freeze, spec.freeze);
+  // A counter that lands on a giant is one of his great moments; on the others the white stop as before.
+  if (arsenal.BIG_FOES.has(e.type)) arsenal.greatMoment(run, spec.freeze);
+  else run.freeze = Math.max(run.freeze, spec.freeze);
   run.stats.counters = (run.stats.counters ?? 0) + 1;
   events.push({ type: 'counter', id: e.id, enemyType: e.type, ...position(hero), ...facing(hero), at: position(e), cast: mark.cast });
   return true;
@@ -306,7 +309,8 @@ function announce(run, move, blow, events) {
   }
   if (move.name === 'finish') {
     const e = run.enemies.find(foe => foe.id === hero.finishId);
-    events.push({ type: 'finish', id: hero.finishId, ...e ? { at: position(e) } : {} });
+    // `tavi`: the isle's finish, which sounds its own ring (sound/effects.js); the vigil's booms.
+    events.push({ type: 'finish', id: hero.finishId, ...e ? { at: position(e) } : {}, ...arsenal.taviOn(run) ? { tavi: true } : {} });
   }
   // Aftershock: a second ring follows a hammer's blow.
   if (move.weapon === 'hammer' && run.cards.includes('aftershock')) {
@@ -335,6 +339,8 @@ export function strike(run, actor, move, blow, events, targets = run.enemies) {
     if (double) e.doubleUntil = 0;
     const amount = (light && burns.includes(e.type) ? e.hp : move.damage) * (double ? 2 : 1);
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: actor.strikeIndex, move: move.name, ...facing(actor), ...blow.flame && !light ? { fire: true } : {}, ...double ? { double: true } : {} };
+    // A guardian struck while he is not open takes only a share (guardian.js `armor`): the picture and the ear say so.
+    if (e.guardian && !['open', 'stun'].includes(e.state) && move.name !== 'finish') hit.guarded = true;
     events.push(hit);
     const before = e.hp;
     harm(run, e, { amount, way: 'blow', source: owner, by: owner, ...position(actor), fire: blow.flame && !light, finish: move.name === 'finish', move: move.name }, events);
@@ -342,7 +348,11 @@ export function strike(run, actor, move, blow, events, targets = run.enemies) {
     hit.killed = !e.hp;
     // A finish that lands gives the Dawn back.
     if (move.name === 'finish' && actor === run.hero) arsenal.fill(run, events);
-    run.freeze = Math.max(run.freeze, move.freeze);
+    // A giant never stops the world for a common hit (the swing bites in the picture); his finish is a great moment.
+    if (arsenal.BIG_FOES.has(e.type)) {
+      if (move.name === 'finish') arsenal.greatMoment(run, move.freeze);
+      else hit.bite = move.freeze;
+    } else run.freeze = Math.max(run.freeze, move.freeze);
     if (light) {
       if (e.hp && !e.guardian) {
         release(run, e);

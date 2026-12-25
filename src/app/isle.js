@@ -1,11 +1,13 @@
 // The page's side of the isle's talk and memory: what Flick notices and says, the card of a fall, the Book of Falls,
 // the map drawn in as Tavi goes, the lessons taught once, and the save of version 2, written at every lasting change,
 // at most once a second, and when the page hides. The rules know none of this (src/story.js is their side).
+import { atColdBowl } from './screens.js';
 import { keepIsle, silent, memoriesDone } from '../story.js';
 import { LOOSE, PAGES, createFallWatch, pageById, record } from './book.js';
 import { keepMap, see } from './map.js';
 import { createTalk } from './talk.js';
 import { ISLE_LESSONS, clearIsleSave, emptyIsle, readIsleSave, writeIsleSave } from './save.js';
+import { LEVELS, isIsle } from '../levels/index.js';
 
 /** How long the card of a fall stays: it lands a quarter second after the fall and is gone before 3 s. */
 export const CARD = { in: .25, out: 2.6 };
@@ -22,7 +24,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   // The page's captions show what the talk chooses (captions.js is the one place that shows a line).
   let talk = createTalk({ rate: () => settings().flick, said: save.flick, captions });
   let watch = createFallWatch(), dirty = false, wroteAt = -Infinity, card = null, still = 0, highIn = new Set();
-  let pots = 0, cloakAt = null, glided = false, foes = 0, quiet = false, preloaded = false, current = null, cardToken = 0;
+  let pots = 0, cloakAt = null, glided = false, awakeIds = new Set(), quiet = false, preloaded = false, current = null, cardToken = 0;
   // Lessons wait in turn; each goes when its move is done (flame, which has no move of its own, after a while).
   let pending = [], shownSince = 0, lastHeard = '';
   const taught = new Set(save.lessons);
@@ -34,7 +36,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     dirty = false;
     wroteAt = now();
     // What lasts now, not at the last mark: a gift chosen a moment ago is in it.
-    if (current?.level === 'isle') save.game = keepIsle(current);
+    // The lab's yard keeps nothing.
+    if (current && isIsle(current.level) && !LEVELS[current.level].lab) save.game = keepIsle(current);
     const where = storage();
     if (!where) return;
     writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said, owed: talk.owed() });
@@ -91,8 +94,9 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       talk.clear({ story: false });
       card = null;
       ui['fall-card'].hidden = true;
-      pots = 0; cloakAt = null; glided = false; foes = run.enemies.length; still = 0; highIn = new Set(); pending = [];
-      save.game ??= keepIsle(run);
+      pots = 0; cloakAt = null; glided = false; awakeIds = new Set(run.enemies.filter(e => e.hp > 0 && !e.guardian).map(e => e.id)); still = 0; highIn = new Set(); pending = [];
+      // A lab level (the yard) keeps nothing, not even in memory.
+      if (!LEVELS[run.level]?.lab) save.game ??= keepIsle(run);
       // What was won but not yet tried is taught again after a reload.
       for (const [name, has] of [...Object.entries(run.powers ?? {}), ...Object.entries(run.arts ?? {})]) if (has) teach(name);
       // Story lines owed when the page closed are said again (Flick's revelation, the reconciliation).
@@ -107,6 +111,9 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       save = emptyIsle();
       taught.clear();
       pending = [];
+      // The old run is gone with its save: a page hidden during the new prologue must not write it back.
+      current = null;
+      dirty = false;
       talk = createTalk({ rate: () => settings().flick, said: save.flick, captions });
     },
     /** The events of one step of the isle. */
@@ -116,7 +123,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         watch.event(e, run);
         switch (e.type) {
           case 'save': case 'card': case 'hunt': mark(); break;
-          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run) }); mark(); break;
+          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run), replace: !!e.replace, interrupt: !!e.interrupt }); mark(); break;
           case 'down': {
             const id = watch.name(e, run, save.book);
             if (record(save.book, id, run)) cue({ type: 'page' });
@@ -143,8 +150,12 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           case 'secret': notice('secret', run); break;
           case 'offerHelp': notice('help', run); break;
           case 'fightWon': report({ guard: e.guard, part: run.part, fire: run.lit.length, tries: e.tries, help: e.help, minutes: minutesOf(run) }); break;
-          case 'cloak': cloakAt = e.open ? now() : null; glided = false; if (e.open) learn('glide'); break;
+          // A cloak the story opened for him teaches nothing: the lesson stays until he holds it himself.
+          case 'cloak': cloakAt = e.open ? now() : null; glided = false; if (e.open && !e.auto) learn('glide'); break;
           case 'art': teach(e.name); mark(); break;
+          // The memory taught the counter on its terrace: its hint goes with the memory (the glide's comes in its place).
+          case 'memory': if (e.over) learn('counter'); break;
+          case 'hive': if (e.state === 'home' || e.state === 'dropped') learn('hive'); break;
           case 'power':
             if (e.won) { teach(e.name); mark(); }
             else if (e.name === 'dawn') learn('dawn');
@@ -174,9 +185,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (still > IDLE) { still = -600; notice('idle', run); }
       if (run.hero.y > HIGH && !run.hero.air && !highIn.has(run.part)) { highIn.add(run.part); notice('high', run); }
       if (cloakAt !== null && !glided && t - cloakAt > 5) { glided = true; notice('glide', run); }
-      const awake = run.enemies.filter(e => e.hp > 0 && !e.guardian).length;
-      if (foes > 1 && awake === 0 && run.status === 'play') notice('clear', run);
-      foes = awake;
+      // A group beaten, not one gone: the last of them fell in a fight. Foes taken away (a film, a memory, a new
+      // part, a lab start) are no win, and Flick says nothing.
+      const up = run.enemies.filter(e => e.hp > 0 && !e.guardian), beaten = run.enemies.some(e => awakeIds.has(e.id) && e.hp <= 0);
+      if (awakeIds.size > 1 && up.length === 0 && beaten && run.status === 'play') notice('clear', run);
+      awakeIds = new Set(up.map(e => e.id));
       quiet = silent(run);
       const line = talk.tick(t, { quiet, memories: memoriesDone(run) });
       // The captions show the line (and Flick's face); here only its voice is heard, once per new line.
@@ -202,8 +215,16 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     /** The lesson to show now on the isle, or '': help first while it is offered. */
     want(run) {
       if (run?.tale?.offer) return 'help';
+      // In the lesson of memory 1 its move stands on the screen until it is learned there.
+      if (run?.part === 'terrace' && run.story?.phase === 'lesson') return 'counter';
+      // Outside its lesson a memory can be passed over: held, the power button skips it.
+      if (run?.part === 'terrace') return 'skip';
       if (pending.length) return pending[0];
-      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air) return 'glide';
+      if (atColdBowl(run)) return 'bowl';
+      // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.".
+      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.story?.jumpTold && run.hero.y > 40) return 'glide';
+      // Granny Odd's hive in his arms, the first time: three words, while he carries it.
+      if (run && run.hero.burden < 1 && !taught.has('hive')) return 'hive';
       return '';
     },
     /** What the players' numbers say of the isle: never a place in metres. */

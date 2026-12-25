@@ -3,6 +3,7 @@
 // Each piece is one mesh of one material: its colours in a vertex tint, its glow in a part number the shader reads.
 // What to show comes from arms.js taviLook(run); the hero's view (hero.js) moves the pieces with his bones.
 import * as THREE from 'three';
+import { makeLantern } from './flick.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon } from './light.js';
 
@@ -97,9 +98,9 @@ const heart = () => piece([{ g: new THREE.OctahedronGeometry(.032), tint: GOLD, 
  * `chest` (for the sun), `hand` (the group his sword is in, +Y along the blade from the grip).
  * The places are given in the hero's own frame at the rest pose (+Z ahead, +Y up, metres), whatever the bones' axes.
  */
-export function makeKit({ group, bones, hand, fade, height }) {
+export function makeKit({ group, bones, hand, fade, height, files = {} }) {
   const uniforms = { uFade: fade, uCracks: { value: 0 }, uDawnSun: { value: 0 }, uLantern: { value: 0 }, uCall: { value: 0 }, uHeart: { value: 0 } };
-  const material = toon({ key: 'tavi-kit', fade: true, head: 'varying vec3 vTint, vKit; varying float vPart; uniform float uCracks, uDawnSun, uLantern, uCall, uHeart;\n',
+  const material = toon({ key: 'tavi-kit', ash: false, fade: true, head: 'varying vec3 vTint, vKit; varying float vPart; uniform float uCracks, uDawnSun, uLantern, uCall, uHeart;\n',
     vertexHead: 'attribute vec3 aTint; attribute float aPart;\n', vertex: 'vTint = aTint; vPart = aPart; vKit = position;',
     uniforms, albedo: KIT_GLSL });
   const mesh = (geometry, name) => {
@@ -139,7 +140,12 @@ export function makeKit({ group, bones, hand, fade, height }) {
   anchor(bones.mixamorigSpine2, 'SunOnChest', 0, y0 - .1, .15).add(sunMesh);
   // The lantern hangs at his right hip from an empty a file can fill: isle-cast's lantern replaces the stand-in.
   const belt = anchor(bones.mixamorigHips, 'LanternAnchor', -.16, h0 - .04, .05);
-  const lanternMesh = mesh(lantern(), 'Tavi lantern');
+  // isle-cast's lantern with Flick in it (view/flick.js) where the isle loads its files; the stand-in elsewhere.
+  const made = files.lantern && files.flick ? makeLantern(files.lantern, files.flick, fade) : null;
+  const lanternMesh = made ? made.group : mesh(lantern(), 'Tavi lantern');
+  // The real lantern is larger than the stand-in: it hangs a hand further out and forward, clear of the thigh and the
+  // tunic, where the eye sees it from the front (the hero's frame: +X his left, +Z ahead).
+  if (made) made.group.position.set(-.1, .02, .06);
   belt.add(lanternMesh);
   // Halden's sword brings his halo: soft sunlight behind head and shoulders, a broad faint disc with a warm rim, seen
   // from the fight camera behind him too. Only while he stands or lets the Dawn go.
@@ -181,6 +187,8 @@ void main() {
 
   return {
     material, items, lantern: lanternMesh, belt,
+    /** Flick in his lantern (null without isle-cast's files): the leap's film holds him in the air for a moment. */
+    flick: made?.flick ?? null, reseat: () => made?.reseat(), seat: made?.seatNode ?? null,
     /** The weapon now in his hand for its blow (spear or hammer), or null: the other hangs on his back. */
     hold(name) {
       if (name === held) return;
@@ -195,14 +203,22 @@ void main() {
       }
     },
     get held() { return held; },
-    /** look: arms.js taviLook(run); call: 1 as a weapon comes into the hand, falling to 0; halo: 0 to 1, eased by the hero. */
-    update(look, call, halo = 0, sheathed = false) {
+    /**
+     * look: arms.js taviLook(run); call: 1 as a weapon comes into the hand, falling to 0; halo: 0 to 1, eased by the hero;
+     * flare: the lantern's flame flaring as Flick goes into it (the first meeting), 1 falling to 0;
+     * lantern: { dt, home, door, speaking, mood, posed } for Flick and his lantern.
+     */
+    update(look, call, halo = 0, sheathed = false, flare = 0, lantern = {}) {
+      // The lantern hangs at his hip on the isle, empty until Flick is found.
+      lanternMesh.visible = true;
       items.spear.visible = look.back.spear || held === 'spear';
       items.hammer.visible = look.back.hammer || held === 'hammer';
       uniforms.uCracks.value = look.cracks;
       sunMesh.visible = look.sun > 0;
       uniforms.uDawnSun.value = look.sun;
-      uniforms.uLantern.value = look.lantern;
+      uniforms.uLantern.value = look.lantern + 2.2 * flare;
+      made?.update(lantern.dt ?? 0, { lit: look.lantern * 1.6 + 2.6 * flare, home: lantern.home, door: lantern.door ?? 0,
+        speaking: lantern.speaking, mood: lantern.mood, posed: lantern.posed, near: lantern.near ?? 0 });
       heartMesh.visible = look.blade.heart && held === null && !sheathed;
       haloAt.value = look.blade.heart ? halo : 0;
       haloMesh.visible = haloAt.value > .01;

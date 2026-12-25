@@ -1,4 +1,11 @@
-"""Check the public build and the Chromium play lab."""
+"""Check the public build and the Chromium play lab.
+
+Chromium draws with the graphics card where there is one (Chrome with check.py's flags, as tools/play.py does), and in
+software (SwiftShader) only on CI or off Windows: in software every core of the machine draws, and the cases time out.
+Playwright WebKit has no card on Windows and always draws in software, so its cases run alone. Each browser waits until
+no other browser check (bench.py, check.py, smoke.py) runs on this machine; on a machine shared by several agents, also
+run it under the graphics card lock your setup uses.
+"""
 import argparse
 from contextlib import suppress
 import json
@@ -18,7 +25,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import Player, SECOND_LAUNCH, sprint_keys, touch_ring, right_rolls
 
-FLAGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+from check import FLAGS, FORCED_ERROR
+from bench import wait_for_checks
+
+# In software only where no card can be had: CI (bundled Chromium) or off Windows.
+CI = os.environ.get('CI') == 'true'
+SOFTWARE = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+# The sound case listens to the game's own level: the browser's sound stays on, as before.
+CARD = [flag for flag in FLAGS if flag != '--mute-audio']
 NO_GL = 'no WebGL2 here: nothing was proven'
 PROBE = """() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -73,7 +87,8 @@ def ftue(page, url, _extra_context):
 
 
 def keys(page, url, _extra_context):
-    load(page, url)
+    # On the old meadow's flat start: the isle's cove has the sea a few steps away, where the walking checks fall in.
+    load(page, url, level='meadow', step='grass')
     start(page)
     player = Player(page)
     x, z = (player.game()['hero'][axis] for axis in ('x', 'z'))
@@ -180,13 +195,13 @@ def walk(player, x, z, radius=.65):
 
 def touch_run(page, url, extra_context):
     tab = extra_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True).new_page()
-    load(tab, url, step='grass')
+    load(tab, url, level='meadow', step='grass')
     start(tab)
     touch_ring(tab, Player(tab, 'touch'))
 
 
 def chest(page, url, _extra_context):
-    load(page, url, step='puzzle')
+    load(page, url, level='meadow', step='puzzle')
     start(page)
     player = Player(page)
     assert player.game()['step'] == 'puzzle'
@@ -196,17 +211,32 @@ def chest(page, url, _extra_context):
         # Returning players get a seeded puzzle rather than the first-visit layout.
         turns = (target - player.game()['mirrors'][name]) % 8
         for _ in range(turns):
-            # A strike moves the hero. Face the mirror again before the next one.
-            game = player.game()
-            hero = game['hero']
-            player.go(game, x - hero['x'], 11.5 - hero['z'])
-            try:
-                wait(page, 'n => __game.tick >= n', game['tick'] + 4)
-            finally:
-                player.halt()
+            # A strike moves the hero. Face the mirror again before the next one. The keys walk where the camera looks,
+            # and the camera turns on its own while he walks: read on a slow machine, its yaw can be a frame or two old,
+            # so a four-tick step may leave him facing past the mirror and the strike misses. Aim until he faces it.
             before = player.game()['mirrors'][name]
-            player.press('strike')
-            wait(page, '([key, before]) => __game.mirrors[key] !== before', [name, before])
+            for attempt in range(6):
+                for _ in range(4):
+                    game = player.game()
+                    hero = game['hero']
+                    dx, dz = x - hero['x'], 11.5 - hero['z']
+                    d = math.hypot(dx, dz) or 1
+                    if attempt and (hero['fx'] * dx + hero['fz'] * dz) / d > .9:
+                        break
+                    player.go(game, dx, dz)
+                    try:
+                        wait(page, 'n => __game.tick >= n', game['tick'] + 4)
+                    finally:
+                        player.halt()
+                player.press('strike')
+                try:
+                    wait(page, '([key, before]) => __game.mirrors[key] !== before', [name, before], timeout=3000)
+                    break
+                except Error:
+                    hero = player.game()['hero']
+                    print(f'chest: strike {attempt + 1} missed mirror {name}, facing {hero["fx"]:.2f},{hero["fz"]:.2f} at {hero["x"]:.2f},{hero["z"]:.2f}', flush=True)
+            else:
+                raise AssertionError(f'mirror {name} never turned')
             wait(page, "() => __game.hero.state === 'move'")
     wait(page, '() => __game.gates.front === "open"')
     walk(player, 0, 4.2)
@@ -247,9 +277,12 @@ def speed(page, url, _extra_context):
 
 
 def lab():
+    # play.py starts its own browser: it refuses software drawing where smoke does, and gets the same error probe.
+    env = dict(os.environ, **({} if CI or os.name != 'nt' else {'RUIN_REQUIRE_CARD': '1'}))
+
     def run(command, timeout):
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding='utf-8',
-                                errors='replace', timeout=timeout)
+                                errors='replace', timeout=timeout, env=env)
         assert not result.returncode, result.stdout + result.stderr
         return result.stdout
 
@@ -280,7 +313,7 @@ def lab():
         run([sys.executable, 'tools/play.py', 'start', '--no-build', '--url-extra', 'quality=0', '--json'], 120)
         started = True
         look = play('look')
-        assert look['look'].startswith('meadow / grass') and Path(look['picture']).stat().st_size > 0, look
+        assert look['look'].startswith('isle / grass') and Path(look['picture']).stat().st_size > 0, look
         before = play('state', 'hero.y')['state']
         moved = play('do', 'forward 0.5, jump, strike', timeout=120)
         assert moved['message'] == 'Advanced 42 frames (0.70 s).' and 'Jumped' in moved['happened'], moved
@@ -334,6 +367,8 @@ def run_case(browser, url, kind, case, out):
         contexts.append(context)
         context.tracing.start(screenshots=True, snapshots=True, sources=True)
         context.on('page', watch)
+        if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
+            context.add_init_script(FORCED_ERROR)
         return context
 
     try:
@@ -363,6 +398,51 @@ def probe(page, _url, _extra_context):
     assert page.evaluate(PROBE), NO_GL
 
 
+def renderer(browser):
+    """What draws WebGL in this browser, as the page sees it."""
+    page = browser.new_page()
+    try:
+        return page.evaluate("""() => { const gl = document.createElement('canvas').getContext('webgl2');
+          const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+          return gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no WebGL'; }""")
+    finally:
+        page.close()
+
+
+# Which Chrome to start; another name (SMOKE_CHROME_CHANNEL=nothing) shows the fallback and its check once.
+CHANNEL = os.environ.get('SMOKE_CHROME_CHANNEL', 'chrome')
+
+
+def on_card(browser, label):
+    """`browser` if it draws with the graphics card; closed, and an error, if it draws in software or not at all."""
+    try:
+        card = renderer(browser)
+    except Exception:
+        browser.close()
+        raise
+    if 'swiftshader' in card.lower() or card == 'no WebGL':
+        browser.close()
+        raise RuntimeError(f'{label} drew in software ({card}); smoke refuses to run on the CPU here')
+    print(f'chromium: {label} on the graphics card ({card})', flush=True)
+    return browser
+
+
+def launch(p, kind):
+    if kind == 'webkit':
+        print('webkit: draws in software (Playwright WebKit has no graphics card here)', flush=True)
+        return p.webkit.launch(headless=True)
+    if CI or os.name != 'nt':
+        print('chromium: bundled Chromium, in software (CI or not Windows)', flush=True)
+        return p.chromium.launch(headless=True, args=SOFTWARE)
+    # A loaded machine starts Chrome slowly: a minute before the bundled Chromium is tried, with the same card flags
+    # and the same check of what draws.
+    try:
+        return on_card(p.chromium.launch(channel=CHANNEL, headless=True, args=CARD, timeout=60000), 'Chrome')
+    except Error as error:
+        print(f"chromium: Chrome did not start ({str(error).splitlines()[0]}); bundled Chromium with the card flags instead", flush=True)
+    return on_card(p.chromium.launch(headless=True, args=CARD, timeout=60000), 'bundled Chromium')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--browser', choices=('chromium', 'webkit'))
@@ -374,8 +454,9 @@ def main():
     with site(ROOT / 'dist') as url, sync_playwright() as p:
         for kind in (args.browser,) if args.browser else ('chromium', 'webkit'):
             try:
-                browser = getattr(p, kind).launch(headless=True, args=FLAGS if kind == 'chromium' else None)
-            except Error as error:
+                wait_for_checks()
+                browser = launch(p, kind)
+            except (Error, RuntimeError) as error:
                 args.out.mkdir(parents=True, exist_ok=True)
                 (args.out / f'{kind}-launch.log').write_text(str(error), encoding='utf-8')
                 print(f'{kind}: {error}', file=sys.stderr)
@@ -385,6 +466,8 @@ def main():
                 first = run_case(browser, url, kind, probe, args.out)
                 code = max(code, first)
                 if first:
+                    # The rest is not run on a page that failed its first probe: said, and counted as a failure.
+                    print(f'{kind}: FAIL the other cases{" and the lab" if kind == "chromium" else ""} were skipped: the first probe failed', flush=True)
                     continue
                 cases = [boot, ftue, keys, sound, pause, speed]
                 if kind == 'chromium':

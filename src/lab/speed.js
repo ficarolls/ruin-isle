@@ -1,10 +1,13 @@
-import { BOTS, newMemory } from './bots.js';
+import { BOTS, LAB_BOTS, newMemory } from './bots.js';
+import { WHOLE } from './stair.js';
 import { whenPassed } from '../metrics/card.js';
 import { cardName } from '../metrics/device.js';
 import { WHY, reason } from '../metrics/frames.js';
 import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
+import { FIRES } from '../story.js';
+import { freshShaders } from './fresh.js';
 import { CELL, apply, indexOf, light, rest, worldOf } from '../toys.js';
 
 // Limits apply after the first second of each place, where the new picture settles.
@@ -40,26 +43,94 @@ const HORDE = { v: 'horde-2', parts: [
 // ?lab=bench&route=border: the flight from the yard's tower over the sea to the Hearth, across the border of two parts.
 // The picture streams the Hearth on the way: the longest gap, the draws, the triangles and the memory held are kept.
 const BORDER = { v: 'border-1', parts: [
-  { level: 'isle', from: 'tower', seed: 7, seconds: 40, bot: 'flier', name: 'Border flight', counts: true }
+  { level: 'yard', from: 'tower', seed: 7, seconds: 40, bot: 'flier', name: 'Border flight', counts: true }
 ] };
 // ?lab=bench&route=yard: the worst case of the yard's toys (task 1.6): 48 cells burning, a tree falling, five gourds
 // going off, eight foes awake in the fire. The fire is lit again whenever it runs low, so it lasts the whole part.
 const YARD = { v: 'yard-1', parts: [
-  { level: 'isle', seed: 7, seconds: 20, bot: 'yardFire', prepare: 'yard', name: 'Yard worst case', counts: true }
+  { level: 'yard', seed: 7, seconds: 20, bot: 'yardFire', prepare: 'yard', name: 'Yard worst case', counts: true }
 ] };
-export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER, yard: YARD };
+// ?lab=bench&route=strike: what a chain of strikes costs the picture. Tavi stands in the meadow's bowl on the crag's
+// top and strikes a chain of three every second for 20 s: first with the shard and its blade of light, then with
+// Halden's whole sword of plain steel (all four fires), so the light's own cost shows as the difference.
+const STRIKE = { v: 'strike-1', parts: [
+  { level: 'isle', seed: 7, seconds: 20, bot: 'chain', prepare: 'bowlLight', name: 'Chain, blade of light', counts: true },
+  { level: 'isle', seed: 7, seconds: 20, bot: 'chain', prepare: 'bowlSteel', name: 'Chain, plain steel', counts: true }
+] };
+// ?lab=bench&route=isle: the isle's own places of the hour as a player meets them, each from a set-up: the meadow's
+// grass walk, the court's fight, the stair from the breach to the bowl, the first fire's sunrise film, the first
+// flight to the Hearth, the Hearth's square (isle-meadow's bench, four-fires).
+const ISLE = { v: 1, parts: [
+  { level: 'isle', step: 'grass', seed: 7, seconds: 20, bot: 'walker', name: 'Isle grass walk' },
+  { level: 'isle', step: 'court', seed: 7, seconds: 30, untilClear: true, bot: 'walker', name: 'Isle court fight' },
+  { level: 'isle', seed: 7, seconds: 35, bot: 'stair', prepare: 'stairFoot', name: 'Stair to the bowl', counts: true },
+  { level: 'isle', seed: 7, seconds: 22, bot: 'idle', prepare: 'bowlFilm', name: 'Sunrise film', counts: true },
+  { level: 'isle', seed: 7, seconds: 30, bot: 'glider', prepare: 'flight', name: 'First flight', counts: true },
+  { level: 'isle', seed: 7, seconds: 15, bot: 'idle', prepare: 'hearth', name: 'Hearth square', counts: true }
+] };
+export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER, yard: YARD, strike: STRIKE, isle: ISLE };
+
+/** In the meadow's bowl on the crag's top, facing north, nothing awake: the fires lit are `lit`. */
+function inBowl(run, lit) {
+  const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+  const under = floor(run, bowl.x, bowl.z, 99), y = under?.y ?? bowl.y;
+  run.enemies = [];
+  run.lit = lit;
+  if (run.tale) run.tale.phase = 'isle';
+  Object.assign(run.story, { bowl: lit.length ? 'lit' : 'cold', jumpTold: true, flown: true });
+  run.stepName = 'free';
+  Object.assign(run.hero, { x: bowl.x, z: bowl.z, y, px: bowl.x, pz: bowl.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
+    fx: 0, fz: -1, hearts: 999, maxHearts: 999, state: 'move', stateTick: 0, move: null,
+    safe: { x: bowl.x, z: bowl.z, y, support: under?.id ?? 0 } });
+}
 
 /** Every cell of the yard's east field at once, each from where it stands. */
 function lightField(run) {
-  const index = indexOf(LEVELS.isle);
+  const index = indexOf(LEVELS.yard);
   for (let x = 15; x < 22; x += 2) for (let z = -19; z < 14; z += 2) light(run, index, Math.floor(x / CELL), Math.floor(z / CELL), { by: 'hero', ox: x, oz: z }, []);
 }
 
 /** Set-ups a part names with `prepare`, run once its run starts. */
 const PREPARE = {
+  bowlLight: run => inBowl(run, []),
+  // At the stair's foot on the ledge out of the breach, after the Watcher: the breach open, nobody awake.
+  stairFoot(run) {
+    const [x, z] = WHOLE[0], under = floor(run, x, z, 99), y = under?.y ?? 1.6;
+    run.enemies = [];
+    if (run.tale) run.tale.phase = 'isle';
+    run.stepName = 'free';
+    Object.assign(run.gates, { breach: 'open', heap: 'open' });
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0, fx: -1, fz: 0,
+      hearts: 999, maxHearts: 999, state: 'move', stateTick: 0, safe: { x, z, y, support: under?.id ?? 0 } });
+    run.story.stairBench = 0;
+  },
+  // At the cold bowl with Flick's words said: the fire takes on the next tick and its film plays.
+  bowlFilm(run) {
+    inBowl(run, []);
+    Object.assign(run.story, { bowl: 'words', bowlTick: 1e6 });
+  },
+  // On the crag's top after the memory, facing the Hearth, the first flight not yet flown.
+  flight(run) {
+    inBowl(run, ['meadow']);
+    const { hero } = run, d = Math.hypot(hero.x, 180 + hero.z);
+    Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+    if (run.tale) run.tale.memory = 0;
+    run.arts = { ...(run.arts ?? {}), counter: true };
+    Object.assign(hero, { fx: -hero.x / d, fz: (-180 - hero.z) / d });
+  },
+  // On the Hearth's square after the first fire.
+  hearth(run) {
+    const x = 0, z = -170, under = floor(run, x, z, 99), y = under?.y ?? 2;
+    run.enemies = [];
+    run.lit = ['meadow'];
+    if (run.tale) run.tale.phase = 'isle';
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0, fx: 0, fz: -1,
+      hearts: 999, maxHearts: 999, state: 'move', stateTick: 0, safe: { x, z, y, support: under?.id ?? 0 } });
+  },
+  bowlSteel: run => inBowl(run, [...FIRES]),
   yard(run) {
     worldOf(run);
-    const index = indexOf(LEVELS.isle), under = floor(run, 24, -6, 99);
+    const index = indexOf(LEVELS.yard), under = floor(run, 24, -6, 99);
     Object.assign(run.hero, { x: 24, z: -6, y: under.y, px: 24, pz: -6, py: under.y, fx: -1, fz: 0, hearts: 999, maxHearts: 999 });
     for (let n = 0; n < 8; n++) addEnemy(run, 'blob', { x: 15 + n % 3 * 2.5, z: -18 + n * 3 }, 'move', []).hp = 1e6;
     lightField(run);
@@ -70,6 +141,17 @@ const PREPARE = {
 
 /** Drivers of the lab routes that no fight needs: the flier steps off the tower, glides north and drops on the Hearth. */
 const DRIVERS = {
+  glider: LAB_BOTS.glider,
+  // Up the rock's stair along its middle (lab/stair.js WHOLE), point by point; at the top it stands.
+  stair(run) {
+    const { hero, story } = run;
+    let i = story.stairBench ?? 0;
+    while (i < WHOLE.length && Math.hypot(WHOLE[i][0] - hero.x, WHOLE[i][1] - hero.z) < 1.2) i++;
+    story.stairBench = i;
+    if (i >= WHOLE.length) return { x: 0, z: 0, choose: 0 };
+    const dx = WHOLE[i][0] - hero.x, dz = WHOLE[i][1] - hero.z, d = Math.hypot(dx, dz) || 1;
+    return { x: dx / d, z: dz / d, choose: 0 };
+  },
   // Stands by the burning field; when the fire runs low it grows the grass again and lights all of it.
   yardFire(run) {
     if (run.world && run.world.cells.burning.length < 40) {
@@ -77,6 +159,11 @@ const DRIVERS = {
       lightField(run);
     }
     return { x: 0, z: 0, choose: 0 };
+  },
+  // A chain of three strikes every second, standing still: a press on ticks 0, 18 and 36 of each 60.
+  chain(run) {
+    const t = run.tick % 60;
+    return { x: 0, z: 0, strike: t === 0 || t === 18 || t === 36, choose: 0 };
   },
   flier(run) {
     const { hero } = run, over = Math.hypot(hero.x, hero.z + 180) < 12;
@@ -217,6 +304,8 @@ export function readPart(record) {
     change.longest = Math.max(change.longest, gap - after);
   }
   let last = NaN, debt = 0, lastSlot = 0, lastCpu = 0, lastRender = 0, lastCard = 0, passed = 0;
+  // The long pictures themselves: when in the part (s from its start), how long (ms) and why; the five longest.
+  const long = [];
   for (let i = 0; i < record.count; i++) {
     const stamp = record.stamps[i], slot = record.slots[i];
     const bucket = stamp < boundary ? change : steady;
@@ -235,6 +324,7 @@ export function readPart(record) {
       (last < boundary ? change : steady).gaps.push(gap);
       const why = reason(lastSlot, record.screenHz || 60, passed, lastCpu, record.wait[i], lastRender, lastCard, slot);
       gapAt(last, stamp, missed, why);
+      if (gap > 50) long.push({ at: Math.round(last - record.start) / 1000, ms: Math.round(gap * 10) / 10, why: WHY[why], game: Math.round(lastCpu * 10) / 10 });
     } else {
       gapAt(record.start, stamp, Math.max(0, Math.round((stamp - record.start) / slot) - 1));
     }
@@ -249,7 +339,7 @@ export function readPart(record) {
   const start = Number.isFinite(last) ? last : record.start;
   const tail = (record.end - start) / (lastSlot || record.startSlot);
   gapAt(start, record.end, Math.max(0, Math.floor(tail + debt)));
-  return { change, steady };
+  return { change, steady, long: long.sort((a, b) => b.ms - a.ms).slice(0, 5) };
 }
 
 function browserName(ua, automated) {
@@ -264,6 +354,9 @@ function browserName(ua, automated) {
 export function createLab(game) {
   const params = new URLSearchParams(location.search);
   const api = window.__speed = { state: 'loading', result: null };
+  // ?lab=bench&fresh: every shader new to the graphics driver's cache too, as on a new build's first launch. The lab
+  // opens before the first place loads, so this comes before the renderer compiles anything.
+  const fresh = params.has('fresh') ? freshShaders() : null;
   const canvas = document.getElementById('world');
   const title = document.getElementById('menu');       // the main menu, hidden under the panel
   const style = document.createElement('style');
@@ -467,8 +560,17 @@ export function createLab(game) {
 
   function restartPart() {
     memory = newMemory(current.part.seed);
+    current.prepared = null;
     if (!current.part.after && !current.part.carry) game.start(current.part);
-    if (current.part.prepare) PREPARE[current.part.prepare](game.run);
+    prepare();
+  }
+
+  // A part's set-up runs on its own run: at once in the same place, after the load in another.
+  function prepare() {
+    if (!current.part.prepare || current.prepared === game.run || game.state !== 'playing' || game.run?.level !== current.part.level) return;
+    current.prepared = game.run;
+    PREPARE[current.part.prepare](game.run);
+    game.view?.reset?.(game.run);
   }
 
   function startPart(now) {
@@ -506,6 +608,7 @@ export function createLab(game) {
       return;
     }
     if (game.state !== 'playing' && game.state !== 'prologue' && !offer && !won && !crossing) return finish('The game was paused during the test.');
+    prepare();
     if (current.count === current.stamps.length) return finish('The frame sample buffer filled up.');
     const i = current.count++;
     // Main registers its next callback first, so both observers share this stamp.
@@ -622,7 +725,7 @@ export function createLab(game) {
       const part = { ...record.part, ...summarize(data.steady), afterChange: summarize(data.change),
         elapsedSeconds: round((record.end - record.start) / 1000),
         picture: record.picture, screenHz: record.screenHz, slow: record.slow, firstPictureMs: record.firstPictureMs,
-        scale: round(record.scale), detail: round(record.detail),
+        scale: round(record.scale), detail: round(record.detail), long: data.long,
         ...(record.most ? { calls: record.most.calls, triangles: record.most.triangles, megabytes: round(record.most.bytes / 2 ** 20) } : {}) };
       return { ...part, verdict: LIMITS[rating(part)].verdict };
     });
@@ -649,6 +752,8 @@ export function createLab(game) {
       ratio: devicePixelRatio, automated: !!navigator.webdriver || !!device, emulated: !!device?.emulated,
       gameVersion: document.querySelector('meta[name="game-version"]')?.content ?? null, routeVersion: chosen.v,
       water: { seconds: round(water.seconds), longest: round(water.longest) },
+      // ?lab=bench&fresh: how many shaders were made new to the driver, and how many it could not change.
+      fresh: fresh ? { ...fresh } : null,
       skipped: (skipped ?? []).map(part => part.name) };
     api.result = result;
     api.state = 'done';

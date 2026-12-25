@@ -7,7 +7,7 @@ import { AGAIN_TICKS, LOOSE, PAGES, createFallWatch, nameFall, newBook, readBook
 import { SIGHT, keepMap, newMap, readMap, see, seenAt, shownMarks } from '../src/app/map.js';
 import { createIsle } from '../src/app/isle.js';
 
-const run = () => createRun({ level: 'isle', seed: 5 });
+const run = () => createRun({ level: 'yard', seed: 5 });
 
 test('the book knows 24 ways to fall, each with a name and a line, and its own picture', async () => {
   const { readdir } = await import('node:fs/promises');
@@ -122,6 +122,11 @@ test('each new skill is taught once: the hint goes when it is done and does not 
   const isle = createIsle({ ui, storage: () => null, settings: () => ({ flick: 'often' }) });
   const r = run();
   r.lit = ['meadow'];
+  // The cloak's hint shows only at the crag's edge once Flick has said "Jump.", never by Odd on the path.
+  assert.equal(isle.want(r), '');
+  Object.assign(r, { part: 'meadow' });
+  r.story = { ...(r.story ?? {}), jumpTold: true };
+  r.hero.y = 46;
   assert.equal(isle.want(r), 'glide');
   isle.events([{ type: 'cloak', open: true }], r);
   assert.equal(isle.want(r), '');
@@ -152,4 +157,18 @@ test('the Hearth line answers a rest at a fire or bench, never a barrel that sto
   isle.events([{ type: 'bench' }], r);
   assert.ok(isle.talk.current || isle.talk.waiting, 'the bench speaks');
   assert.ok(Array.isArray(said));
+});
+
+test('New Game forgets the old run: a page hidden in the new prologue writes no old game back', async () => {
+  const { readIsleSave } = await import('../src/app/save.js');
+  const kept = new Map(), storage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: k => kept.delete(k) };
+  const isle = createIsle({ ui: { live: {} }, storage: () => storage, settings: () => ({ flick: 'often' }) });
+  const r = createRun({ level: 'isle', seed: 7 });
+  isle.events([{ type: 'save' }], r);
+  isle.flush();
+  assert.ok(readIsleSave(storage).game, 'the isle run was kept');
+  isle.newGame();
+  assert.equal(readIsleSave(storage).game, null);
+  isle.flush();                                    // the page is hidden during the new prologue
+  assert.equal(readIsleSave(storage).game, null, 'the old run came back');
 });
