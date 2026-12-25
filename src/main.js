@@ -288,7 +288,10 @@ function hud(real) {
     if (h.hearts < was) ui.hearts.children[h.hearts]?.classList.add('lost');
     ui.hearts.classList.toggle('low', h.hearts === 1);
   }
-  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName)), on = !!boss && boss.state !== 'wake' && !scene;
+  // No bar before a boss wakes, in a held scene, nor ever again once his end has begun (the guardian's finish and death,
+  // the King's dying): the scene's end must not bring back the bar of a foe who is gone.
+  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName)),
+    on = !!boss && !['wake', 'finish', 'dead', 'dying'].includes(boss.state) && !scene;
   if (ui.boss.hidden === on) ui.boss.hidden = !on;
   if (on) {
     const name = boss.type === 'shadow' && run.level === 'vigil' ? 'The Hollow King' : BOSSES[boss.type];
