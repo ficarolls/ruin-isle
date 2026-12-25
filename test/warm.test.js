@@ -133,3 +133,29 @@ test('the warm-up in one go makes the programs, uploads the textures and draws o
   assert.equal(parent.visible, false);
   assert.equal(warmUp.now(meshes, { live: false }), false);
 });
+
+test('a material shared by two kinds of mesh has both programs awaited before the real draw', async () => {
+  const { scene, eye, meshes } = place(2);
+  meshes[1].material = meshes[0].material;
+  const slow = program(5), quick = program(0);
+  let readyAtRealDraw = null;
+  // The first mesh's variant (say, instanced and coloured) is slow; the second, compiled after it, is quick.
+  const fake = fakeRenderer({ programFor: (_m, o) => (o === meshes[0] ? slow : quick) });
+  const draw = fake.renderBufferDirect;
+  fake.renderBufferDirect = (...args) => { readyAtRealDraw ??= slow.polls < 0; return draw(...args); };
+  const warmUp = makeWarmUp({ renderer: fake, scene, eye, target: () => null, wait: async () => {} });
+  assert.equal(await warmUp(meshes, async () => {}, { live: true }), true);
+  assert.equal(readyAtRealDraw, true);
+});
+
+test('behind play a big picture is uploaded on its own, between two pauses', async () => {
+  const { scene, eye, meshes } = place(1), renderer = fakeRenderer();
+  meshes[0].material.normalMap = new THREE.Texture({ width: 1024, height: 1024 });
+  meshes[0].material.map = new THREE.Texture({ width: 64, height: 64 });
+  const order = [], init = renderer.initTexture;
+  renderer.initTexture = t => { order.push(t.image.width); init(t); };
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null, wait: async () => {} });
+  await warmUp(meshes, async () => order.push('breathe'), { live: true }, () => {}, async () => order.push('settle'));
+  const at = order.indexOf(1024);
+  assert.deepEqual(order.slice(at - 1, at + 2), ['settle', 1024, 'settle']);
+});

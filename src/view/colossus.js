@@ -42,12 +42,21 @@ ao *= mix(1., .55 + .45 * texture2D(uOcclusion, vNormalMapUv).r, uMapWeight);
 `
 };
 
+// Decoded off the main thread (an image element decodes at its first upload, in a frame of play), as data: no flip
+// (the maps are laid out for glTF), no premultiplied alpha, no colour conversion.
+function loadBitmap(path) {
+  if (typeof createImageBitmap !== 'function') return new THREE.TextureLoader().loadAsync(path);
+  const loader = new THREE.ImageBitmapLoader();
+  loader.setOptions({ imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return loader.loadAsync(path).then(bitmap => new THREE.Texture(bitmap));
+}
+
 /** The guardian's normal and occlusion maps for the device, or null when either fails. */
-export async function loadMaps(phone, load = path => new THREE.TextureLoader().loadAsync(path)) {
+export async function loadMaps(phone, load = loadBitmap) {
   const names = phone ? ['normal-512', 'occlusion-256'] : ['normal', 'occlusion'];
   const [normal, occlusion] = await Promise.all(names.map(kind => load(`./colossus-${kind}.jpg`).catch(() => null)));
   if (!normal || !occlusion) {
-    normal?.dispose(); occlusion?.dispose();
+    disposeMaps({ normal, occlusion });
     return null;
   }
   for (const map of [normal, occlusion]) {
@@ -58,7 +67,9 @@ export async function loadMaps(phone, load = path => new THREE.TextureLoader().l
   return { normal, occlusion };
 }
 
-export function disposeMaps(maps) { maps?.normal.dispose(); maps?.occlusion.dispose(); }
+export function disposeMaps(maps) {
+  for (const map of [maps?.normal, maps?.occlusion]) { map?.dispose(); map?.image?.close?.(); }
+}
 
 export function makeColossus(source, guardian = GUARDIAN, effects) {
   const group = new THREE.Group(), model = clone(source.scene.getObjectByName('guardian_rig'));

@@ -319,7 +319,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         const maps = await ownFoes.chooseMaps(MAP_WAIT);
         if (!own.live) return;
         for (const f of made) f.useMaps?.(maps);
-        if (!await warmUp(meshes, makeBreathe(), own)) return;
+        // Behind play every big picture goes up between two pictures of its own.
+        const frame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        if (!await warmUp(meshes, makeBreathe(), own, undefined, frame)) return;
+        // The card finishes the warm draws before he can be drawn in play: a run that waits for him starts only then.
+        await waitForCard();
+        if (!own.live) return;
       } catch (error) {
         if (!own.live) return;
         if (tries < LATE_TRIES) throw error;

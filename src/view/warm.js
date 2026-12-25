@@ -112,15 +112,22 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
     return [...found].filter(t => !t.isRenderTargetTexture);
   }
 
+  // Mesh by mesh: a material shared by several kinds of mesh (instanced, coloured, plain) has a program for each, and
+  // after a compile of them all together only the last one is its current program.
   function compileBatch(list, programs) {
     const target0 = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
-    const batch = new THREE.Group();
-    batch.children = list;
     try {
       renderer.setRenderTarget(target());
-      for (const material of renderer.compile(batch, eye, scene)) keep(programs, material);
+      for (const mesh of list) {
+        const children = mesh.children;
+        mesh.children = [];
+        try {
+          for (const material of renderer.compile(mesh, eye, scene)) keep(programs, material);
+        } finally {
+          mesh.children = children;
+        }
+      }
     } finally {
-      batch.children = [];
       renderer.setRenderTarget(target0, face, level);
     }
   }
@@ -138,7 +145,11 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
     return true;
   }
 
-  return Object.assign(async function warmUp(meshes, breathe, job, report = () => {}) {
+  // A big picture is uploaded with its mipmaps in a task of its own, apart from the other uploads and draws.
+  const big = texture => (texture.image?.width ?? 0) * (texture.image?.height ?? 0) >= 512 * 512;
+
+  /** `settle` waits after each big upload (behind play: till the next picture); the loading picture needs none. */
+  return Object.assign(async function warmUp(meshes, breathe, job, report = () => {}, settle = breathe) {
     const programs = new Set();
     for (const mesh of meshes) if (mesh.skeleton && !mesh.skeleton.boneTexture) mesh.skeleton.computeBoneTexture();
     // The scene pass's programs, made at once inside the call: the target counts only for it.
@@ -151,9 +162,11 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
     report(.86);
     for (const texture of texturesOf(meshes)) {
       if (!job.live) return false;
+      if (big(texture)) await settle();
+      if (!job.live) return false;
       renderer.initTexture(texture);
       job.uploaded?.add(texture);
-      await breathe();
+      await (big(texture) ? settle() : breathe());
     }
     report(.90);
     // Then the batches are drawn unseen, twice. The first time draws nothing: each draw of the scene pass and of the
