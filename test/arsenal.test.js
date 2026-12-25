@@ -535,12 +535,16 @@ test('the King takes the weapon in hand: the next one he still owns comes into i
 });
 
 test('review fixes: a run beats a waiting switch blow, a switch in a launch takes the new weapon, a held press keeps its weapon', () => {
-  // Slash, switch to the hammer while the chain lives, run, tap: the hammer's run blow.
+  // Slash, switch to the hammer while the chain lives, run, tap: the chain goes on (its switch blow); once the chain is
+  // closed, a tap at a run is the hammer's run blow.
   const ran = newRun({}, 'sword');
   strikes(ran, 1, false);
   step(ran, { weapon: 'hammer' });
-  const run = play(ran, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && !r.hero.move?.opens && r.hero.state === 'move' }), all => of(all, 'windup').length > 0, 300);
-  assert.equal(of(run, 'windup')[0].move, 'ram');
+  const live = play(ran, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && r.hero.state === 'move' }), all => of(all, 'windup').length > 0, 300);
+  assert.equal(of(live, 'windup')[0].move, 'crack');
+  idle(ran, 160);
+  const opened = play(ran, r => ({ z: 1, run: true, strike: r.hero.haste >= 1 && r.hero.state === 'move' }), all => of(all, 'windup').length > 0, 300);
+  assert.equal(of(opened, 'windup')[0].move, 'ram');
   // A sword launch, a switch to the hammer in the air, a tap: the hammer from the sky, not the sword's air cut.
   const sky = newRun({}, 'sword');
   play(sky, (r, i) => ({ strike: i === 0, hold: i < 30 }), (all, r) => r.hero.air > 0 && r.hero.state === 'move', 120);
