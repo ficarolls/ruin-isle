@@ -388,20 +388,16 @@ test('the rock\'s narrow ways are 2.7 m across, and walking along one keeps a ha
       assert.notEqual(land(x, z), null, `ramp ${i} has a hole at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
   }
-  // Where the way falls away beside it (most of it runs in a cut with a rim of rock outside), a step from its outer edge,
-  // walking up along it: the first such straight stretch of the way.
-  const drops = (ramp, k) => {
-    const [px, pz, py] = ramp.points[k - 1], [qx, qz, qy] = ramp.points[k], at = rampAt((px + qx) / 2, (pz + qz) / 2);
-    return at && [2, -2].some(d => { const g = land((px + qx) / 2 + at.nx * d, (pz + qz) / 2 + at.nz * d); return g === null || g < (py + qy) / 2 - 3; });
-  };
-  const [r, k] = RAMPS.flatMap((ramp, i) => i === 1 ? [] : ramp.points.slice(1).map((_, j) => [ramp, j + 1])).find(([ramp, j]) => drops(ramp, j));
-  const [ax, az, ay] = r.points[k - 1], [bx, bz, by] = r.points[k];
-  const mx = (ax + bx) / 2, mz = (az + bz) / 2, w = rampAt(mx, mz);
-  const sea = (sx, sz) => land(sx, sz) === null;
-  const out = sea(mx + w.nx * 2, mz + w.nz * 2) ? 1 : -1;
+  // Where the kerb has fallen (crag.js GAPS) the way falls away right at its edge: a step from its outer edge there,
+  // walking along it.
+  const { GAPS } = await import('../src/levels/isle/meadow/crag.js');
+  const g = GAPS[1], r = RAMPS[g.ramp], k = g.seg;
+  const [ax, az, ay] = r.points[k - 1], [bx, bz, by] = r.points[k], gl = Math.hypot(bx - ax, bz - az);
+  const mx = ax + (bx - ax) / gl * (g.at - .9), mz = az + (bz - az) / gl * (g.at - .9), w = rampAt(mx, mz);
+  const out = (w.nx * -(bz - az) + w.nz * (bx - ax)) * g.side > 0 ? 1 : -1;
   for (const [steer, pulled] of [[0, true], [1, false]]) {
     const run = createRun({ level: 'isle', seed: 1 });
-    const x = mx + w.nx * out * (r.half - .1), z = mz + w.nz * out * (r.half - .1), y = (ay + by) / 2;
+    const x = mx + w.nx * out * (r.half - .1), z = mz + w.nz * out * (r.half - .1), y = ay + (by - ay) * (g.at - .9) / gl;
     Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vy: 0, air: 0 });
     // Twenty steps on: straight ahead, the ramp's curve has not yet turned away under him.
     for (let t = 0; t < 20; t++) {
@@ -713,12 +709,9 @@ test('the first look comes once, where the way meets the open meadow, names the 
   assert.ok(tellAt !== null && tellAt - lookAt >= 4 * 60, `a foe began an attack ${tellAt - lookAt} ticks after the look began`);
 });
 
-test('the high rest is level only on the rock, and the bowl\'s parapet is solid', async () => {
+test('the bowl\'s parapet is solid', async () => {
   const { parapet, BOWL } = await import('../src/levels/isle/meadow/crag.js');
-  // East of the bowl the rest's outline ran on past the rock's edge: there is no floor at its height now.
-  const past = land(-39.49, -33.6);
-  assert.ok(past === null || past < 40, `floor at ${past} past the rock`);
-  // Walk into a parapet block from the paving: he stops in front of it.
+  // (Where the high rest is level the rock is drawn under it: test/isle-stair.test.js.) Walk into a parapet block from the paving: he stops in front of it.
   const run = createRun({ level: 'isle', seed: 2 });
   run.tale.phase = 'isle'; run.stepName = 'free';
   const p = parapet()[0], dx = p.x - BOWL.x, dz = p.z - BOWL.z, d = Math.hypot(dx, dz);
