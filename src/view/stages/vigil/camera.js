@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../geometry.js';
 import { POWERS } from '../../../arsenal.js';
+import { END, RISING } from '../../../colossus.js';
 import { BRAZIERS, BRIDGE, COURT, DOOR, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, ground as land } from '../../../levels/vigil/land.js';
 import { LANTERN } from './bridge.js';
 import { HAMMER, TAKINGS, shotAt } from '../../../levels/vigil/takings.js';
@@ -19,9 +20,20 @@ const inTemple = (x, y, z) => z < COURT.north - .3 && Math.abs(x) < 24 && y < CO
 const frame = { wide: 0, foe: null, aim: null };
 const caughtPose = {}, guardianCaughtPose = {}, finishShotPose = {};
 const swell = (a, b, c, d, t) => smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
+const behind = new THREE.Vector3();
 // A conservative sphere around the kneeling and bowing stone rig, including the mantle.
 const finishBounds = new THREE.Sphere(new THREE.Vector3(GUARDIAN.x, GUARDIAN.y + 4.5, GUARDIAN.z), 8.2);
 const fightFoe = run => run.enemies.find(e => e.type === (run.stepName === 'colossus' ? 'colossus' : 'shadow')) ?? null;
+// The guardian down on one knee (state downed): the eye draws back and up over .8 s until the whole kneeling giant, his
+// head and both planted fists, stands in the picture with the Keeper, holds there while he is down and comes back in over
+// the second he rises in (RISING). Seconds in, the eye's distance behind the Keeper and its height in metres, the lens
+// limits and margin, and how far round from his front toward the broken leg the resting eye comes (guardianCoverYaw).
+// A quintic step: no jump in the eye's speed nor in its pull at either end.
+const glide = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * t * (t * (t * 6 - 15) + 10); };
+const DOWN = { in: .8, back: 13, height: 4.2, lens: [50, 68], margin: 1.45, side: 42 * Math.PI / 180 };
+// The kneeling giant in his own frame (side, height, front in metres, as the rules' bodyPoint): the crown over his bowed head
+// (it comes down from 8 m in the crash), both planted fists and the far shoulder line, so the picture holds them all.
+const KNEELING = [[0, 7.6, .6], [2.9, 1, 1.3], [-2.9, 1, 1.3], [2.4, 5.2, -.4], [-2.4, 5.2, -.4], [0, 3.6, -1.9]];
 const BRIDGE_VIEW = { pitch: 3 * RAD, length: 8.2, lens: 46, portrait: { length: 8.6, lens: 64, pitch: -4 * RAD } };
 const SQUARE_VIEW = { pitch: 24 * RAD, length: 8.4, lens: 50, portrait: { length: 14, lens: 70, pitch: 24 * RAD } };
 // How far along the bridge the hero is: 1 on the bridge, 0 once on the square.
@@ -37,8 +49,8 @@ function stoneBetween(at, hero, stone, radius, height) {
     at.y + (hero.y + 1.15 - at.y) * along / d < (stone.y ?? 0) + height;
 }
 
-function cover(run, at) {
-  const hero = run.hero, giant = run.enemies.find(e => e.type === 'colossus');
+function cover(run, at, hero = run.hero) {
+  const giant = run.enemies.find(e => e.type === 'colossus');
   if (giant && !['wake', 'dead'].includes(giant.state)) {
     const hx = hero.x - at.x, hz = hero.z - at.z, gx = giant.x - at.x, gz = giant.z - at.z;
     const angle = Math.abs(wrap(Math.atan2(gx, gz) - Math.atan2(hx, hz)));
@@ -62,6 +74,18 @@ function guardianCoverYaw(run, yaw) {
     return yaw;
   }
   const angle = Math.atan2(giant.x - hero.x, giant.z - hero.z);
+  // Down on his knee, the resting eye comes round before him on the side of the leg he broke (DOWN.side from his front):
+  // from there his bowed head shows its burning eyes, the broken shin lies toward the picture and the Keeper stands
+  // between. Only while that side is clear; the hand's turn wins as ever (src/camera.js keeps this for a resting hand).
+  // Reduced motion: no swing round him, the eye only stands back.
+  const limp = run.story.guardian?.limpLeg;
+  if (giant.state === 'downed' && limp && !frame.calm) {
+    const side = limp === 'l' ? 1 : -1, c = Math.cos(DOWN.side), s = Math.sin(DOWN.side) * side;
+    const dx = giant.fx * c + giant.fz * s, dz = giant.fz * c - giant.fx * s;
+    const a = Math.atan2((hero.x + giant.x) / 2 - giant.x - dx * 15, (hero.z + giant.z) / 2 - giant.z - dz * 15);
+    scratch.set(hero.x - Math.sin(a) * DOWN.back, hero.y + DOWN.height, hero.z - Math.cos(a) * DOWN.back);
+    if (!cover(run, scratch)) return a;
+  }
   // Keep the nearest good shoulder of the Keeper. A window of yaw avoids chasing every step.
   const delta = wrap(yaw - angle), preferred = angle + Math.max(-.60, Math.min(.60, delta));
   for (const a of [preferred, angle, angle - .8, angle + .8, angle - 1.15, angle + 1.15].sort((a, b) => Math.abs(wrap(a - yaw)) - Math.abs(wrap(b - yaw)))) {
@@ -79,6 +103,27 @@ function guardianAim(at, hero, foe, half, aspect, shot = false) {
   const side = Math.max(-limit, Math.min(limit, wrap(giantAngle - azimuth)));
   const tilt = elevation + Math.atan(half * .46);
   viewDir.set(Math.sin(azimuth + side) * Math.cos(tilt), Math.sin(tilt), Math.cos(azimuth + side) * Math.cos(tilt));
+}
+
+// The picture of the kneeling giant: the middle of the angles of his crown, fists and shoulders and of the Keeper whole
+// (on a tall screen a little room under his feet, over the thumbs), with a lens that holds them all with a margin. Blended
+// into the duel's own aim (viewDir) by `down`.
+function downLook(at, hero, foe, lens, portrait, aspect, down) {
+  const base = Math.atan2(viewDir.x, viewDir.z), baseUp = Math.asin(Math.max(-1, Math.min(1, viewDir.y)));
+  let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+  const take = (x, y, z) => {
+    const a = wrap(Math.atan2(x - at.x, z - at.z) - base), v = Math.atan2(y - at.y, Math.hypot(x - at.x, z - at.z));
+    left = Math.min(left, a); right = Math.max(right, a); low = Math.min(low, v); high = Math.max(high, v);
+  };
+  const floor = land.height(foe.x, foe.z);
+  for (const [side, y, front] of KNEELING) take(foe.x + foe.fz * side + foe.fx * front, floor + y, foe.z - foe.fx * side + foe.fz * front);
+  take(hero.x, hero.y + 2.1, hero.z);
+  take(hero.x, hero.y - (portrait ? 1.1 : .2), hero.z);
+  const across = 2 * Math.atan(Math.tan((right - left) / 2) / aspect);
+  const want = Math.max(DOWN.lens[0], Math.min(portrait ? 84 : DOWN.lens[1], Math.max(high - low, across) / RAD * DOWN.margin));
+  const yaw = base + (left + right) / 2 * down, pitch = baseUp + ((low + high) / 2 - baseUp) * down;
+  viewDir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  return lens + (want - lens) * down;
 }
 
 // It starts as on the bridge, where the prologue begins: the rig reads these before it first asks frame().
@@ -121,7 +166,8 @@ export const camera = {
     const hero = run.hero, foe = frame.foe;
     frame.aim = foe ? Math.atan2(foe.x - hero.x, foe.z - hero.z)
       : hero.z < COURT.north + 3 ? Math.PI : null;
-    frame.pan = frame.lossView = 0;
+    frame.pan = frame.lossView = frame.down = 0;
+    frame.calm = calm;
     if (type === 'shadow' && foe) {
       this.lens = 66;
       this.portrait.lens = 102;
@@ -168,8 +214,16 @@ export const camera = {
       blend.guardianPull ??= pull;
       const change = Math.max(-1, Math.min(1, (pull - blend.guardianPull) * 3));
       blend.guardianPull = Math.max(0, Math.min(1, blend.guardianPull + change * dt * .45));
-      const back = 8.4 + 5.6 * blend.guardianPull;
-      const height = 3.25 + 2.75 * blend.guardianPull;
+      // Down on his knee: the eye goes back and up by a quintic step of his state's time (no jump in its speed), so it is
+      // the same in play and in the lab's stepped clock; between two ticks it runs on with the picture's own time. Reduced
+      // motion: half the way and slower in. Only its distance and height change: the yaw stays the hand's and the keep rules'.
+      if (blend.downTick !== run.tick) { blend.downTick = run.tick; blend.downSub = 0; }
+      else blend.downSub = Math.min(1, blend.downSub + dt * 60);
+      const t = (foe.stateTick ?? 0) + blend.downSub;
+      const down = frame.down = (foe.state === 'downed' ? glide(0, DOWN.in * 60 * (frame.calm ? 1.6 : 1), t)
+        : foe.state === 'rising' ? 1 - glide(0, RISING, t) : 0) * (frame.calm ? .5 : 1);
+      const back = THREE.MathUtils.lerp(8.4 + 5.6 * blend.guardianPull, Math.max(DOWN.back, 8.4 + 5.6 * blend.guardianPull), down);
+      const height = THREE.MathUtils.lerp(3.25 + 2.75 * blend.guardianPull, Math.max(DOWN.height, 3.25 + 2.75 * blend.guardianPull), down);
       scratch.set(hero.x - fx * back, hero.y + height, hero.z - fz * back);
       at.lerp(scratch, blend.guardian);
       const lead = Math.min(portrait ? 3 : 6, gap * .35);
@@ -211,6 +265,8 @@ export const camera = {
     if (run.stepName !== 'colossus' || !frame.foe) return lens;
     lens = Math.min(portrait ? 84 : 68, lens);
     const hero = run.hero, foe = frame.foe;
+    // The end's own shots are composed: from the low eye on, nothing re-aims them.
+    if (foe.state === 'finish' && shot > .001 && run.story.guardian.collapse && foe.stateTick >= END.slowUntil + 6) return lens;
     const pose = foe.state === 'finish' ? finishPose(run, hero, 0, finishShotPose) : null;
     const h = pose ?? hero;
     heroDir.set(h.x, h.y + 1.1, h.z).sub(at).normalize();
@@ -222,6 +278,7 @@ export const camera = {
     // Keep the Keeper's chest in the lower third, leaving the upper area for the giant. During play the eye
     // stays on the walking direction; a short story shot may also pan within the Keeper's framing margin.
     guardianAim(at, h, foe, half, aspect, shot > .001);
+    if (frame.down > .001 && !(shot > .001)) lens = downLook(at, h, foe, lens, portrait, aspect, frame.down);
     to.copy(at).addScaledVector(viewDir, 10);
     return lens;
   },
@@ -273,7 +330,7 @@ function inParapet(x, y, z) {
   const lantern = Math.abs(z - (LANTERN.first + Math.round((z - LANTERN.first) / LANTERN.every) * LANTERN.every)) < .7;
   return y < land.height(x, z) + (lantern ? 1.9 : 1.2);
 }
-import { closeCatch, finishPose, setHammerOffset, setCatchRig } from './scene.js';
+import { closeCatch, fallenHead, finishPose, HEAD_EYE, HEAD_TWO, headRest, setHammerOffset, setCatchRig } from './scene.js';
 
 const OUT_PAST_RAIL = 2.4;   // metres the eye may go out past a court rail in the King's duel
 const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
@@ -413,7 +470,7 @@ function allowCut(run, key, want) {
   if (last && run.tick < last.tick) last = null;
   if (!want) return 0;
   if (last?.key === key) return want;
-  if (last && run.tick - last.tick < 900 && !['entrance', 'catch', 'last'].includes(key)) return 0;
+  if (last && run.tick - last.tick < 900 && !['entrance', 'catch', 'last', 'finish'].includes(key)) return 0;
   cuts.set(run, { key, tick: run.tick });
   return want;
 }
@@ -503,6 +560,70 @@ function chooseCatchEye(shot, hero, fx, fz, mx, mz, height, back, side, along, h
   }
 }
 
+const lowEyes = new WeakMap(), lowShot = { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 };
+const GIANT_TOP = 6.5;
+// The low eye frames by measure: the giant's head and chest (from his chest to a band of sky over his crown, as wide as
+// his shoulders) and the Keeper whole on his landing, each seen at its angle from the eye. The middle of those angles is
+// where it looks; the lens holds them all with a margin.
+function fitLow(eye, foe, landing, aspect) {
+  const floor = land.height(foe.x, foe.z), y = floor + 1.7;
+  let ux = landing.x - foe.x, uz = landing.z - foe.z;
+  const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  // Kneeling, his head and chest lean over his knees toward the Keeper.
+  const cx = foe.x + ux * 1.2, cz = foe.z + uz * 1.2, ref = Math.atan2(cx - eye.x, cz - eye.z);
+  const sx = Math.cos(ref), sz = -Math.sin(ref);
+  const points = [];
+  for (const s of [-1.5, 1.5]) for (const h of [2.4, GIANT_TOP + 1.1]) points.push([cx + sx * s, floor + h, cz + sz * s]);
+  for (const s of [-.55, .55]) for (const h of [-.05, 2]) points.push([landing.x + sx * s, floor + h, landing.z + sz * s]);
+  let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+  for (const [x, py, z] of points) {
+    const a = wrap(Math.atan2(x - eye.x, z - eye.z) - ref), v = Math.atan2(py - y, Math.hypot(x - eye.x, z - eye.z));
+    left = Math.min(left, a); right = Math.max(right, a); low = Math.min(low, v); high = Math.max(high, v);
+  }
+  const across = 2 * Math.atan(Math.tan((right - left) / 2) / aspect);
+  return { yaw: ref + (left + right) / 2, pitch: (low + high) / 2, lens: Math.max(high - low, across) / RAD * 1.1 };
+}
+// The end's low eye: 1.7 m over the stone, behind the Keeper's landing, in front of the giant's face and a little aside,
+// framing his kneeling head and chest whole with the Keeper on the ground before him. Where the square's rim is near
+// behind the Keeper it comes nearer with a wider lens rather than round to his side. Chosen once per end and screen shape.
+function lowEye(run, foe, landing, portrait, aspect) {
+  const scene = run.story.guardian.collapse;
+  if (!lowEyes.has(scene)) lowEyes.set(scene, []);
+  const kept = lowEyes.get(scene), shape = portrait ? 1 : 0;
+  let eye = kept[shape];
+  if (!eye) {
+    const ux0 = landing.x - foe.x, uz0 = landing.z - foe.z, d = Math.hypot(ux0, uz0) || 1, ux = ux0 / d, uz = uz0 / d;
+    const widest = portrait ? 86 : 70;
+    let best = Infinity;
+    for (const reach of [7.2, 7.8, 8.4, 9, 9.6, 10.4, 11.2, 12]) for (const angle of [.12, -.12, .25, -.25, .4, -.4, .55, -.55, .75, -.75, 1, -1, 1.3, -1.3]) {
+      const dx = ux * Math.cos(angle) - uz * Math.sin(angle), dz = uz * Math.cos(angle) + ux * Math.sin(angle);
+      const x = foe.x + dx * reach, z = foe.z + dz * reach;
+      // The eye may stand a little out over the parapet, never far.
+      const out = Math.hypot(x - SQUARE.x, z - SQUARE.z) - SQUARE.r;
+      if (out > 1.2 || Math.hypot(x - landing.x, z - landing.z) < 4) continue;
+      // The Keeper as drawn stands on his landing, wherever the rules hold him meanwhile.
+      scratch.set(x, land.height(foe.x, foe.z) + 1.7, z);
+      if (cover(run, scratch, { x: landing.x, y: land.height(landing.x, landing.z), z: landing.z })) continue;
+      const fit = fitLow({ x, z }, foe, landing, aspect);
+      if (fit.lens > widest) continue;
+      // Square on to his face first; then the narrower lens; out over the rim only if it must.
+      // From too near he towers: a tall screen would rather step aside than stand under him.
+      const cost = Math.abs(angle) * 40 + fit.lens * (portrait ? .4 : .8) + Math.max(0, out + 1.2) * 6 + Math.max(0, 9.5 - reach) * (portrait ? 9 : 3);
+      if (cost < best) { best = cost; eye = { x, z, fit }; }
+    }
+    if (!eye) {
+      const x = foe.x + ux * 9, z = foe.z + uz * 9;
+      eye = { x, z, fit: fitLow({ x, z }, foe, landing, aspect) };
+    }
+    kept[shape] = eye;
+  }
+  const { yaw, pitch, lens } = eye.fit;
+  lowShot.at.set(eye.x, land.height(foe.x, foe.z) + 1.7, eye.z);
+  lowShot.to.set(eye.x + Math.sin(yaw) * 10, lowShot.at.y + Math.tan(pitch) * 10, eye.z + Math.cos(yaw) * 10);
+  lowShot.lens = Math.min(portrait ? 86 : 70, lens);
+  return lowShot;
+}
+
 export function vigilShot(run, rig, hero, real, calm) {
   const shot = rig.shot, portrait = rig.camera.aspect < 1;
   const foe = run.stepName === 'colossus' || run.stepName === 'king' ? fightFoe(run) : null;
@@ -556,6 +677,33 @@ export function vigilShot(run, rig, hero, real, calm) {
       shot.to.set((pose.x + brow.x) * .5, (pose.y + 1.25 + brow.y) * .5, (pose.z + brow.z) * .5);
       shot.lens = (portrait ? 61 : 42) + (portrait ? 24 : 12) * (1 - smoothstep(30, 48, t)) + pull;
       want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(62, 92, t));
+      if (run.story.guardian.collapse) {
+        // After the stillness the eye comes down low behind the Keeper on his landing and a little aside: the giant's
+        // head and chest whole against the sky, the Keeper small before him. It holds there, without a cut, through the
+        // gold, the look down and the fall; it drifts a little nearer as he goes.
+        const reveal = smoothstep(END.slowUntil + 6, END.gold + 10, t), landing = run.story.guardian.landing ?? pose;
+        const low = lowEye(run, foe, landing, portrait, rig.camera.aspect);
+        const drift = smoothstep(END.gold, END.dust + 30, t);
+        // The picture is measured to hold him: it drifts only a little nearer.
+        scratch.copy(low.at).lerp(low.to, drift * .03);
+        shot.at.lerp(scratch, reveal);
+        shot.to.lerp(low.to, reveal);
+        shot.lens = THREE.MathUtils.lerp(shot.lens, low.lens - drift * .5, reveal);
+        want = smoothstep(12 * (1 - far), 32 - 17 * far, t) * (1 - smoothstep(END.total - 24, END.total, t));
+        const head = fallenHead(run), rest = headRest(run);
+        if (head && rest && t >= END.head) {
+          // A cut to the calm face on its cheek, the eye low and near; two seconds, then the eye draws back and aside
+          // until the Keeper stands whole beside it as he says his farewell.
+          const back = smoothstep(END.keeper, END.rest + 10, t), side = portrait ? .25 : .55;
+          const near = HEAD_EYE + (HEAD_TWO - HEAD_EYE) * back, x = rest.sx * side * back, z = rest.sz * side * back;
+          shot.at.set(head.x + rest.dx * near + x, land.height(head.x, head.z) + .85 + .3 * back, head.z + rest.dz * near + z);
+          const keeper = landing, k = back * .5;
+          shot.to.set(head.x + (keeper.x - head.x) * k, head.y + .02 + (.55 + (portrait ? .1 : 0)) * back, head.z + (keeper.z - head.z) * k);
+          shot.lens = portrait ? 60 + 6 * back : 40 + 2 * back;
+          // A slow push in through the held face.
+          shot.at.lerp(shot.to, .06 * smoothstep(END.head, END.keeper, t) * (1 - back));
+        }
+      }
       key = 'finish';
     }
   } else if (foe?.type === 'shadow') {

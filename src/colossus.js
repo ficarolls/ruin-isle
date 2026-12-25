@@ -4,7 +4,8 @@ import { clamp, mix, smoothstep } from './geometry.js';
 import { SQUARE, STAIR, GUARDIAN, ground } from './levels/vigil/land.js';
 import { touches, release } from './enemies.js';
 import { shape } from './arsenal.js';
-import { SHORTEST, stride } from './gait.js';
+import { SHORTEST, sample, stride } from './gait.js';
+import { GAIT } from './levels/vigil/gait.js';
 
 const MOVES = ['fist', 'sweep', 'stamp', 'smash', 'backhand', 'throw', 'charge'];
 const SALT = 0x749af35b;
@@ -14,7 +15,91 @@ const direction = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 const face = (e, angle) => Object.assign(e, { fx: Math.sin(angle), fz: Math.cos(angle) });
 const pose = (e, state, stateTicks) => Object.assign(e, { state, stateTick: 0, stateTicks });
 const event = (e, type, extra = {}) => ({ type, id: e.id, enemyType: e.type, ...point(e), ...extra });
-export const newColossus = () => ({ move: 'fist', next: null, last: null, picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
+// After the knee crash he rises (RISING ticks: no travel, no blow) and limps: slower, with longer wind-ups.
+export const RISING = 60, LIMP_SPEED = .7, LIMP_WINDUP = 1.15;
+export const newColossus = () => ({ move: 'fist', next: null, last: null, recent: [], picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
+
+// Centres and radii of the rigid plates in the guardian's body frame, in metres.
+// The forearms move to the ground in a stuck smash, the torso comes down in a knee crash.
+export const PIECE_NAMES = ['head', 'chest', 'belly', 'hips', 'mantle_back', 'mantle_l', 'mantle_r', 'arm_l', 'forearm_l', 'hand_l',
+  'arm_r', 'forearm_r', 'hand_r', 'robe_front_l', 'robe_side_l', 'robe_back_l', 'robe_front_r', 'robe_side_r', 'robe_back_r',
+  'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r', 'mantle_out_l', 'mantle_out_r'];
+export const PARTS = {
+  shin_l: { pieces: [20], at: [1, 1.1, .35], r: .9, hp: 52 },
+  shin_r: { pieces: [23], at: [-1, 1.1, .35], r: .9, hp: 52 },
+  thigh_l: { pieces: [19, 13, 14], at: [1, 2.7, .35], r: 1.15, hp: 65 },
+  thigh_r: { pieces: [22, 16, 17], at: [-1, 2.7, .35], r: 1.15, hp: 65 },
+  mantle_lower_l: { pieces: [15], at: [1, 2.1, -.95], r: 1.0, hp: 40 },
+  mantle_lower_r: { pieces: [18], at: [-1, 2.1, -.95], r: 1.0, hp: 40 },
+  forearm_l: { pieces: [8], at: [2.05, 3.8, .4], r: 1.1, hp: 45 },
+  forearm_r: { pieces: [11], at: [-2.05, 3.8, .4], r: 1.1, hp: 45 },
+  shoulder_l: { pieces: [5, 25], at: [1.65, 6.65, .4], r: 1.1, hp: 50 },
+  shoulder_r: { pieces: [6, 26], at: [-1.65, 6.65, .4], r: 1.1, hp: 50 },
+  mantle_back: { pieces: [4], at: [0, 5.8, -1.15], r: 1.15, hp: 50 },
+  chest: { pieces: [1], at: [0, 5.8, 1], r: 1.1, hp: 55 },
+  head: { pieces: [0], at: [0, 7.8, .5], r: .9, hp: 50 }
+};
+
+export const newParts = () => Object.fromEntries(Object.entries(PARTS).map(([name, part]) => [name, { hp: part.hp, stage: 'whole' }]));
+
+const bodyPoint = (e, side, y, front) => ({ x: e.x + e.fz * side + e.fx * front, y, z: e.z - e.fx * side + e.fz * front });
+
+// One shared approximation of the rigid body's pose for the rules. A direct spear contact
+// has a height; melee uses the actual swing and the height of its weapon above the Keeper.
+function partAt(e, name) {
+  const part = PARTS[name];
+  let [side, y, front] = part.at;
+  if (e.state === 'stuck' && name.startsWith('forearm')) [side, y, front] = [Math.sign(side) * 1.4, .7, 2.7];
+  if (['downed', 'kneel', 'finish'].includes(e.state) || e.state === 'rising' && e.stateTick < RISING / 2) {
+    if (name.startsWith('forearm')) [side, y, front] = [Math.sign(side) * 1.4, .7, 2.7];
+    else if (name === 'head') [y, front] = [2.2, 2.5];
+    else if (y > 4) [y, front] = [1.65 + (y - 5.8) * .25, front + 1.6];
+    else if (name.startsWith('thigh')) [y, front] = [1.6, -.8];
+  }
+  return bodyPoint(e, side, y, front);
+}
+
+function struckPart(run, e, hit) {
+  const h = run.hero, story = run.story.guardian, direct = Number.isFinite(hit.y);
+  const mark = !direct && h.move ? shape(run, h.move, h, h.from) : null;
+  const dx = h.x - e.x, dz = h.z - e.z, gap = Math.hypot(dx, dz) || 1;
+  const height = ({ smash: 2.4, crack: 2.35, storm: 2.15, whirl: 1.85, launch: 2.6, plunge: 2.6, dawn: 3.4 })[hit.move] ?? 1.35;
+  const contact = direct ? hit : { x: e.x + dx / gap * 1.55, y: h.y + height, z: e.z + dz / gap * 1.55 };
+  let best = Infinity, picked;
+  for (const [name, part] of Object.entries(PARTS)) {
+    const side = name.endsWith('_l') ? 'l' : 'r';
+    if (story.armLost && (story.armSide ?? 'l') === side && name.startsWith('forearm')) continue;
+    const at = partAt(e, name);
+    const score = Math.hypot(contact.x - at.x, (contact.y - at.y) * 1.35, contact.z - at.z) / part.r;
+    const reachable = !mark || touches(mark, at, part.r);
+    const planted = !direct && e.state === 'stuck' && name.startsWith('forearm') && reachable && contact.y < 3;
+    const rank = score + (reachable ? 0 : 4) - (planted ? 1.8 : 0);
+    if (rank < best) { best = rank; picked = name; }
+  }
+  return { name: picked, at: partAt(e, picked) };
+}
+
+export function hitPart(run, e, hit, amount, events) {
+  if (!hit || e.state === 'finish') return 1;
+  const story = run.story.guardian, parts = story.parts ??= newParts();
+  const { name, at } = struckPart(run, e, hit), part = parts[name], spec = PARTS[name];
+  hit.part = name;
+  hit.partAt = at;
+  const bare = part.stage === 'broken';
+  if (bare) return 1.18;
+  part.hp = Math.max(0, part.hp - amount);
+  const stage = part.hp === 0 ? 'broken' : part.hp <= spec.hp * .55 ? 'cracked' : 'whole';
+  if (stage !== part.stage) {
+    part.stage = stage;
+    const type = stage === 'broken' ? 'partBroken' : 'partCracked';
+    if (stage === 'broken') {
+      part.break = { ...at, tick: run.tick, yaw: Math.atan2(e.fx, e.fz), fx: hit.fx ?? run.hero.fx, fz: hit.fz ?? run.hero.fz };
+      if (name === 'chest') story.coreOpen = true;
+    }
+    events.push(event(e, type, { ...at, part: name, fx: hit.fx ?? run.hero.fx, fz: hit.fz ?? run.hero.fz }));
+  }
+  return 1;
+}
 
 export function inArena(p, radius) {
   return distance(p, SQUARE) <= SQUARE.r - radius + 1e-6;
@@ -46,11 +131,39 @@ export function wake(run, e, events) {
   events.push(event(e, 'stride', { foot: e.foot++ % 2 }));
 }
 
+/** Where to steer on the way to `to`: past the first solid (the fallen arm, the King's fire) that the straight line
+ * would bring his body into, on the side the line already passes; null when the way is clear. */
+function around(run, e, to) {
+  if (!to) return null;
+  const dx = to.x - e.x, dz = to.z - e.z, length = Math.hypot(dx, dz);
+  if (length < 1e-6) return null;
+  for (const solid of run.solids) {
+    const clear = solid.r + e.radius + .4;
+    const k = clamp(((solid.x - e.x) * dx + (solid.z - e.z) * dz) / length ** 2, 0, 1);
+    if (k <= 0 || distance({ x: e.x + dx * k, z: e.z + dz * k }, solid) >= clear) continue;
+    const side = dx * (solid.z - e.z) - dz * (solid.x - e.x) >= 0 ? -1 : 1;
+    return { x: solid.x - dz / length * side * (clear + .3), z: solid.z + dx / length * side * (clear + .3) };
+  }
+  return null;
+}
+
+/** Whether his body can go `length` metres along his facing without touching a solid. */
+function clearAhead(run, e, length) {
+  return run.solids.every(solid => {
+    const along = (solid.x - e.x) * e.fx + (solid.z - e.z) * e.fz;
+    if (along <= 0) return true;
+    const k = Math.min(along, length);
+    return distance({ x: e.x + e.fx * k, z: e.z + e.fz * k }, solid) >= solid.r + e.radius + .05;
+  });
+}
+
 /** The feet's orders for one tick: the gait moves him only by whole steps of his own clips. */
 function feet(run, e, orders) {
   const spec = run.tuning.colossus, story = run.story.guardian;
   return {
-    ...orders, tick: run.tick, turn: spec.turn, pace: story.shed ? spec.rageSpeed : spec.speed,
+    // Limping (both shins broken, then risen) he drags the shin that broke last; his tuned speed is already LIMP_SPEED of his pace.
+    ...orders, tick: run.tick, via: around(run, e, orders.to), clear: length => clearAhead(run, e, length), turn: spec.turn, limp: story.limp ? story.limpLeg ?? 'r' : null,
+    pace: (story.shed ? spec.rageSpeed : spec.speed),
     event: (type, extra) => event(e, type, extra),
     move(dx, dz) {
       const before = point(e), length = Math.hypot(dx, dz);
@@ -90,17 +203,46 @@ function facing(e, target) {
   return Math.abs(Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw))) <= .16;
 }
 
+// How many of his last told blows a new pick looks back on.
+export const VARIETY = 4;
+
+const twiceTold = e => { const recent = e.recent ?? []; return recent.length >= 2 && recent.at(-1) === recent.at(-2) ? recent.at(-1) : null; };
+
+/** Whether the blow he has chosen still stands: in his band, and not a third one running once another is open. */
+export function keeps(e, names) {
+  return names.includes(e.next) && !(e.next === twiceTold(e) && names.some(name => name !== e.next));
+}
+
+/**
+ * The next blow among those his band allows: never the one just refused or just told while another is open, and one
+ * unused in his last VARIETY told blows before any he used. So no blow is told three times running, and the slow
+ * smash or backhand gets its turn among the quick close blows.
+ */
+export function pick(run, e, names) {
+  const recent = e.recent ?? [], twice = twiceTold(e);
+  // A blow told twice running waits: with nothing else in his band he walks a whole walk nearer, where another is.
+  // Only where no whole walk is left (the Keeper stands just outside the close blows) does he tell it a third time.
+  const open = names.filter(name => name !== twice);
+  if (!open.length) return walkable(run, e) ? null : twice;
+  const allowed = open.filter(name => name !== e.last && name !== recent.at(-1));
+  const fresh = allowed.filter(name => !recent.slice(-VARIETY).includes(name));
+  const pool = fresh.length ? fresh : allowed.length ? allowed : open;
+  return pool[Math.floor(seeded(run.seed, SALT + e.picks++)() * pool.length)];
+}
+
+// Where he walks to: the Keeper, or the stair mouth while the Keeper is on the stair; and how near he stops.
+const goal = (run, e) => run.hero.z < STAIR.from ? { to: { x: 0, z: -SQUARE.r + e.radius + .15 }, stop: .15 }
+  : { to: run.hero, stop: e.radius + run.tuning.hero.radius + .25 };
+const walkable = (run, e) => { const { to, stop } = goal(run, e); return distance(e, to) - stop >= SHORTEST; };
+
 /** Walk even after a refused cast. The stair is a mouth to guard, the bridge a place to throw into. */
 export function stalk(run, e, events) {
   const { hero } = run;
   if (e.middle != null && walkMiddle(run, e, events)) return false;
   const target = hero.z < STAIR.from ? { x: 0, z: -SQUARE.r + e.radius + .15 } : hero;
   const names = choices(run, e).filter(name => name !== 'throw' || e.sinceThrow >= 2);
-  if (!names.includes(e.next)) e.next = null;
-  if (!e.next && names.length) {
-    const fresh = names.filter(name => name !== e.last), pool = fresh.length ? fresh : names;
-    e.next = pool[Math.floor(seeded(run.seed, SALT + e.picks++)() * pool.length)];
-  }
+  if (!keeps(e, names)) e.next = null;
+  if (!e.next && names.length) e.next = pick(run, e, names);
   // He casts only standing in his stance, facing the Keeper: a walk ends with its stop first.
   // At the stair mouth he is there once no whole walk would bring him nearer.
   const set = e.next !== null && run.tick >= e.avoidUntil && (target === hero || distance(e, target) - .15 < SHORTEST);
@@ -135,7 +277,12 @@ function advance(run, e, max) {
 
 export function warning(run, e) {
   const spec = run.tuning.colossus[e.move], times = warningTimes(run, e), { x, z, fx, fz } = e;
-  const circle = (at, r, total) => ({ kind: 'circle', ...point(at), r, total, harm: spec.harm });
+  const story = run.story.guardian, parts = story.parts;
+  const side = story.armLost && story.armSide === 'r' ? 'l' : 'r';
+  const weakened = ['fist', 'smash', 'backhand'].includes(e.move) &&
+    (parts?.[`forearm_${side}`].stage === 'broken' || e.move === 'smash' && parts?.forearm_l.stage === 'broken');
+  const harm = weakened ? (spec.harm === 'crush' ? 'heavy' : 'medium') : spec.harm;
+  const circle = (at, r, total) => ({ kind: 'circle', ...point(at), r, total, harm });
   const ahead = (d, from = e) => ({ x: from.x + fx * d, z: from.z + fz * d });
   if (e.move === 'fist') return [circle(ahead(spec.ahead), spec.reach, times[0])];
   if (e.move === 'sweep') return [{ ...circle(e, spec.reach, times[0]), low: true }];
@@ -162,12 +309,27 @@ export function prepare(run, e) {
 }
 
 export function commit(run, e, blow) {
-  Object.assign(e, { from: point(e), to: blow.to, next: null });
+  // The picture plays the cast as committed: its phase now, even if a plate or an arm falls before it lands.
+  const { shed = false, armLost = false } = run.story.guardian;
+  Object.assign(e, { from: point(e), to: blow.to, next: null, castPhase: { shed, armLost } });
+  e.recent = [...(e.recent ?? []), e.move].slice(-VARIETY);
   e.sinceThrow = e.move === 'throw' ? 0 : Math.min(2, e.sinceThrow + 1);
 }
 
-function bodyAt(e, to, age, total, span) {
-  const k = smoothstep(0, 1, (age - total + span) / span);
+// How fast a limping guardian walks, of his pace (the guardian lane's rules own the limp itself).
+
+// The blows that carry him take the body along their clip's own travel, which lands with the blow.
+const CARRY = { smash: 'Smash', backhand: 'Backhand', charge: 'Charge' };
+
+/** How far along its travel a carrying blow has the body `age` ticks into a tell of `total`, 0-1; null without a clip. */
+export function carried(move, age, total) {
+  const c = GAIT[CARRY[move]];
+  if (!c?.impact) return null;
+  return clamp(sample(c.z, c.impact * clamp(age / Math.max(1, total), 0, 1)) / c.z[c.impact], 0, 1);
+}
+
+function bodyAt(e, to, age, total, span, move = e.move) {
+  const k = carried(move, age, total) ?? smoothstep(0, 1, (age - total + span) / span);
   return { x: mix(e.x, to.x, k), z: mix(e.z, to.z, k), r: e.radius };
 }
 
@@ -175,7 +337,7 @@ export function travel(run, e) {
   if (!e.to || !e.from) return;
   const spec = run.tuning.colossus[e.move];
   if (!spec?.step) return;
-  const p = bodyAt({ ...e.from, radius: e.radius }, e.to, e.stateTick, e.stateTicks, spec.travel);
+  const p = bodyAt({ ...e.from, radius: e.radius }, e.to, e.stateTick, e.stateTicks, spec.travel, e.move);
   move(run, e, p.x - e.x, p.z - e.z);
 }
 
@@ -337,7 +499,7 @@ export function blocks(run, e, hurt, events) {
     events.push(event(e, 'blockLand', { blockId: p.id, markId: mark.id, x: mark.x, y: mark.y, z: mark.z }));
   }
   run.projectiles = run.projectiles.filter(p => !removed.has(p.id));
-  if (arrived.length && !['kneel', 'finish', 'caught', 'dead'].includes(e.state)) {
+  if (arrived.length && !['kneel', 'downed', 'rising', 'finish', 'caught', 'dead'].includes(e.state)) {
     release(run, e);
     cancelBlocks(run, e, events, true);
     pose(e, 'stagger', run.tuning.colossus.stagger);
@@ -352,13 +514,17 @@ export function blocks(run, e, hurt, events) {
 
 export function vulnerability(run, e, events) {
   const spec = run.tuning.colossus;
-  if (e.state === 'stagger') return spec.weakSpot;
   const hit = events.findLast(h => h.type === 'hit' && h.id === e.id && h.damage === undefined);
+  // A held hammer crack is a deliberate answer to a long opening. Its extra force
+  // reaches the exposed low stone, rewarding the Keeper who waited out the warning.
+  const weak = hit?.move === 'crack' ? spec.crackSpot : spec.weakSpot;
+  if (['stagger', 'downed', 'kneel'].includes(e.state)) return weak;
   if (!hit) return 1;
   if (['throw', 'volley'].includes(hit.move) && hit.stuck !== false && Number.isFinite(hit.y)) {
     const dx = hit.x - e.x, dz = hit.z - e.z, side = dx * e.fz - dz * e.fx, front = dx * e.fx + dz * e.fz;
     const chest = Math.abs(side) <= 1.1 && hit.y >= 5 && hit.y <= 6.6 && front >= .45 && front <= e.radius + .1;
-    const shoulder = Math.abs(side) >= .9 && Math.abs(side) <= 2.1 && hit.y >= 6 && hit.y <= 7.2 && front >= -.25 && front <= 1.2 && !(run.story.guardian.armLost && side < 0);
+    const story = run.story.guardian, lostSide = story.armLost && (story.armSide === 'r' ? side < 0 : side > 0);
+    const shoulder = Math.abs(side) >= .9 && Math.abs(side) <= 2.1 && hit.y >= 6 && hit.y <= 7.2 && front >= -.25 && front <= 1.2 && !lostSide;
     if (chest || shoulder) return spec.weakSpot;
   }
   if (e.state === 'stuck' && !['throw', 'volley'].includes(hit.move)) {
@@ -366,16 +532,16 @@ export function vulnerability(run, e, events) {
     // Both fists are planted in front of the body. Test the actual swing against either low hand.
     const hands = [-1.4, 1.4].map(side => ({ x: e.x + e.fx * 2.7 + e.fz * side, z: e.z + e.fz * 2.7 - e.fx * side }));
     const mark = h.move && shape(run, h.move, h, h.from);
-    if (hands.some(hand => Number.isFinite(hit.y) ? distance(hit, hand) <= 1 : mark && touches(mark, hand, 1))) return spec.weakSpot;
+    if (hands.some(hand => Number.isFinite(hit.y) ? distance(hit, hand) <= 1 : mark && touches(mark, hand, 1))) return weak;
   }
   // The closed stone guard yields while the guardian recovers from a blow. Spears can reach its cracks at any time.
-  if (['move', 'tell', 'strike'].includes(e.state) && !['throw', 'volley', 'dawn'].includes(hit.move)) {
+  if (['move', 'tell', 'strike'].includes(e.state) && hit.move !== 'dawn') {
     hit.guarded = true;
     return spec.guard;
   }
   if (e.state === 'tired') {
     // A ground hammer blow can break the low cracks in the exposed stone during recovery.
-    return ['smash', 'plunge', 'crack'].includes(hit.move) ? spec.weakSpot : spec.vulnerable;
+    return ['smash', 'plunge', 'crack'].includes(hit.move) ? weak : spec.vulnerable;
   }
   return 1;
 }
@@ -384,11 +550,88 @@ export function remember(run, e) {
   Object.assign(run.story.guardian, { x: e.x, z: e.z, facing: { fx: e.fx, fz: e.fz } });
 }
 
+// The end's beats, in ticks of the finish: the strike (time slows, SLOW_PACE), stillness, gold cracks run over him,
+// he looks down at the Keeper, the violet goes out from the feet up to the eyes, he falls apart top-down, dust, the near
+// shot of the head held two seconds, then the Keeper beside it says his line (rest) and the scene holds until it is said.
+export const END = { strike: 60, slowUntil: 72, gold: 108, look: 180, out: 192, fall: 228, fallUntil: 318, dust: 324, head: 352,
+  keeper: 472, rest: 496, total: 618 };
+export const SLOW_PACE = .4;
+// Light travels first; small stones drop before the weight-bearing hips and feet.
+const FALL = [[0, [0, 5, 6, 25, 26]], [19, [4, 7, 10, 8, 11, 9, 12]], [41, [1, 2]],
+  [61, [13, 14, 15, 16, 17, 18]], [75, [19, 22, 20, 23]], [90, [3, 21, 24]]].map(([t, pieces]) => [END.fall + t, pieces]);
+const piecePart = Object.fromEntries(Object.entries(PARTS).flatMap(([name, part]) => part.pieces.map(id => [id, name])));
+const endPoints = { 2: [0, 2.1, .6], 3: [0, 1.45, -.2], 7: [1.6, 2.4, .8], 9: [1.4, .7, 2.9],
+  10: [-1.6, 2.4, .8], 12: [-1.4, .7, 2.9], 21: [1, .35, .3], 24: [-1, .35, .3] };
+export function collapse(run, e, events) {
+  const story = run.story.guardian, scene = story.collapse;
+  if (!scene) return;
+  run.pace = e.stateTick >= END.strike && e.stateTick < END.slowUntil ? SLOW_PACE : 1;
+  if (e.stateTick === END.strike) {
+    if (!story.coreOpen) {
+      scene.coreRemoved = { id: 1, ...partAt(e, 'chest'), tick: run.tick, yaw: Math.atan2(e.fx, e.fz), fx: -e.fx, fz: -e.fz };
+      story.coreOpen = true;
+    }
+    events.push(event(e, 'coreStrike'));
+  }
+  if (e.stateTick === END.gold) events.push(event(e, 'goldCracks'));
+  if (e.stateTick === END.look) events.push(event(e, 'lookDown'));
+  for (const [tick, pieces] of FALL) if (e.stateTick >= tick) for (const id of pieces) {
+    if (scene.detached.some(p => p.id === id)) continue;
+    const at = piecePart[id] ? partAt(e, piecePart[id]) : bodyPoint(e, ...endPoints[id]);
+    // The mound falls behind him, away from the Keeper in front, each piece a little to its own side.
+    const a = Math.atan2(-e.fx, -e.fz) + ((id * .618) % 1 - .5) * 1.7;
+    scene.detached.push({ id, ...at, tick: scene.at + tick, yaw: Math.atan2(e.fx, e.fz), fx: Math.sin(a), fz: Math.cos(a), final: true });
+    events.push(event(e, 'pieceFall', { piece: id }));
+  }
+  if (e.stateTick === END.dust) events.push(event(e, 'dustWave'));
+}
+
 export function phases(run, e, events) {
   const story = run.story.guardian;
-  if (!story.shed && e.hp <= e.maxHp * .6) { story.shed = true; events.push(event(e, 'shed')); }
-  if (!story.armLost && e.hp <= e.maxHp * .25) {
+  const parts = story.parts ??= newParts();
+  if (!story.limp && parts.shin_l.stage === 'broken' && parts.shin_r.stage === 'broken' && e.state !== 'caught' && e.state !== 'wake') {
+    story.limp = true;
+    // He drags the leg whose shin broke last.
+    story.limpLeg = (parts.shin_l.break?.tick ?? 0) > (parts.shin_r.break?.tick ?? 0) ? 'l' : 'r';
+    release(run, e);
+    cancelBlocks(run, e, events);
+    Object.assign(e, { next: null, request: null, from: null, to: null });
+    e.spearAimY = 2;
+    pose(e, 'downed', run.tuning.colossus.downed);
+    events.push(event(e, 'downed'));
+  }
+  if (e.state === 'downed' && e.stateTick >= e.stateTicks) {
+    // The motion lane reads ordinary speed and tell settings. Change this run's copy.
+    const spec = run.tuning.colossus, slow = { ...spec, speed: spec.speed * LIMP_SPEED, rageSpeed: spec.rageSpeed * LIMP_SPEED };
+    for (const name of MOVES) {
+      const move = spec[name];
+      slow[name] = { ...move, ...(move.times ? { times: move.times.map(t => Math.round(t * LIMP_WINDUP)) } : { tell: Math.round(move.tell * LIMP_WINDUP) }) };
+    }
+    run.tuning = { ...run.tuning, colossus: slow };
+    // He pushes up on both fists and stands crooked: hittable, but he neither walks nor strikes yet.
+    pose(e, 'rising', RISING);
+    events.push(event(e, 'rise', { limp: true, leg: story.limpLeg }));
+  }
+  if (e.state === 'rising' && e.stateTick >= e.stateTicks) {
+    pose(e, 'move', 0);
+    e.spearAimY = 5.8;
+    e.avoidUntil = run.tick + 12;
+  }
+  if (!story.shed && e.hp <= e.maxHp * .6) {
+    story.shed = true;
+    const part = parts.mantle_back;
+    if (part.stage !== 'broken') {
+      const at = partAt(e, 'mantle_back');
+      Object.assign(part, { hp: 0, stage: 'broken', break: { ...at, tick: run.tick, yaw: Math.atan2(e.fx, e.fz), fx: -e.fx, fz: -e.fz } });
+      events.push(event(e, 'partBroken', { ...at, part: 'mantle_back', fx: -e.fx, fz: -e.fz }));
+    }
+    events.push(event(e, 'shed'));
+  }
+  const brokenShoulder = ['l', 'r'].find(side => parts[`shoulder_${side}`].stage === 'broken');
+  if (!story.armLost && (brokenShoulder || e.hp <= e.maxHp * .25)) {
     story.armLost = true;
+    story.armAt = run.tick;
+    story.armSide = brokenShoulder ?? 'l';
     // Leave the middle path to the stair and the final sacrifice free. Pick stone clear of both actors and the edge.
     for (let i = 0; i < 16; i++) {
       const a = direction(e, run.hero) + Math.PI / 2 + i * Math.PI / 8;
@@ -397,7 +640,7 @@ export function phases(run, e, events) {
       story.arm = { ...p, r: 1.6, height: 1.8, name: 'fallen arm', id: 'guardian-arm', yaw: a };
       break;
     }
-    events.push(event(e, 'armLost', { arm: story.arm }));
+    events.push(event(e, 'armLost', { arm: story.arm, side: story.armSide }));
   }
 }
 

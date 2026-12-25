@@ -14,9 +14,9 @@ test('the first launch loads less than 6.35 MB of models and sounds', async () =
   const stage = STAGES[FIRST];
   // view.js fetchStage: the stage hero, common kit and every file requested by the stage.
   const models = [...new Set([stage.hero ?? 'hero', 'kit', ...stage.files])].map(name => `${name}.glb`);
-  // view.js starts the colossus maps after the first picture, at either desktop or phone size.
+  // view.js starts the colossus maps and chunks after the first picture, at either desktop or phone size.
   // The stage's later files (the moving guardian) come behind the first picture too.
-  const late = ['colossus-normal.jpg', 'colossus-occlusion.jpg', 'colossus-normal-512.jpg', 'colossus-occlusion-256.jpg',
+  const late = ['colossus-normal.jpg', 'colossus-occlusion.jpg', 'colossus-normal-512.jpg', 'colossus-occlusion-256.jpg', 'guardian-chunks.glb',
     ...(stage.later ?? []).map(name => `${name}.glb`)];
   const first = [...models, ...(stage.pictures ?? [])];
   assert.ok(late.every(name => !first.includes(name)));

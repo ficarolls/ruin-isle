@@ -66,3 +66,14 @@ test('beaten before his fourth fire, the King\'s end breaks the sword, once, as 
   assert.equal(run.story.sword, 'broken');
   assert.equal(events.filter(e => e.type === 'broken').length, 1);
 });
+
+test('the flame\'s film puts the sword in his hand, whatever he held (a guard for lab shortcuts)', () => {
+  const run = createRun({ level: 'vigil', step: 'king', seed: 7 }), king = run.enemies[0];
+  Object.assign(king, { state: 'tired', stateTicks: 20000, stateTick: 0, x: 0, z: -6, px: 0, pz: -6 });
+  Object.assign(run.story.powers, { hammer: false, spear: false, dawn: false });
+  run.hero.weapon = 'spear';
+  run.story.life = .01;
+  LEVELS.vigil.update(run, [{ type: 'hurt', by: 'shadow' }]);
+  assert.equal(king.state, 'catch');
+  assert.equal(run.hero.weapon, 'sword');
+});

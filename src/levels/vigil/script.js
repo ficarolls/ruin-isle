@@ -1,5 +1,5 @@
 import { addEnemy, damage, distance, position, release } from '../../enemies.js';
-import { take, POWERS } from '../../arsenal.js';
+import { take, POWERS, greatMoment } from '../../arsenal.js';
 import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
 import { BRAZIERS, BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
@@ -28,7 +28,8 @@ function fresh(step) {
     // The Keeper's sword burns until the King breaks it.
     sword: spent ? 'broken' : 'burning', end: spent ? 'lost' : null,
     guardian: { awake: ['colossus', 'king', 'fall'].includes(step), wakeSpoken: false, kneelAt: null, facing: null, shed: false, armLost: false,
-      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false },
+      x: GUARDIAN.x, z: GUARDIAN.z, arm: null, holes: [], caught: null, catches: 0, rim: 0, defeated: false,
+      parts: colossus.newParts(), limp: false, limpLeg: null, coreOpen: false, armSide: null, collapse: null },
     lossAt: null, wakeAt: null, stance: null, takeAt: null, taking: null, takeIndex: -1, staged: false, pressed: false, filmed: 0, before: null,
     // His life in the fight, 0 to 1 (tuning.vigil.life): the bar under the four fires.
     life: 1,
@@ -80,7 +81,9 @@ function flare(run, events) {
 /** The first shades of the night come up the bridge ahead of the Keeper, a few, while Tavi tells what the King wants. */
 function firstShades(run, events) {
   const { count, z } = run.tuning.vigil.first;
-  for (let i = 0; i < count; i++) addEnemy(run, 'husk', { x: (i % 3 - 1) * 2.2 + (i > 2 ? 1.1 : 0), z: z - Math.floor(i / 3) * 2.4 }, 'spawn', events);
+  // keeper-weapons: in one file up the bridge, right of the middle (Tavi walks on the left), the line a spear throw
+  // goes through (the first minute's spear hint).
+  for (let i = 0; i < count; i++) addEnemy(run, 'husk', { x: 1.1 + (i % 2 ? .3 : -.3), z: z - i * 1.7 }, 'spawn', events);
   say(run, events, 'shades');
 }
 
@@ -147,6 +150,7 @@ function finishGuardian(run, enemy, events, auto) {
   }
   pose(enemy, 'finish', run.tuning.colossus.finish);
   run.story.guardian.from = { ...position(run.hero), y: run.hero.y };
+  run.story.guardian.collapse = { at: run.tick, detached: [] };
   colossus.remember(run, enemy);
   const landing = { x: enemy.x + enemy.fx * 3.2, z: enemy.z + enemy.fz * 3.2 };
   run.story.guardian.landing = colossus.safeKeeper(run, enemy, landing, 2.5);
@@ -190,6 +194,9 @@ function guardianFight(run, events) {
   } else guardian.rim = 0;
   if (enemy.state === 'finish') {
     holdKeeper(run);
+    colossus.collapse(run, enemy, events);
+    // Beside the calm head, after the dust: the Keeper's farewell.
+    if (enemy.stateTick === colossus.END.rest) say(run, events, 'rest');
     if (enemy.stateTick < spec.finish) return;
     enemy.hp = 0;
     run.story.life = 1;
@@ -197,7 +204,6 @@ function guardianFight(run, events) {
     Object.assign(run.hero, { x, z, px: x, pz: z, y: ground.height(x, z), py: ground.height(x, z), air: 0, vx: 0, vy: 0, vz: 0, safe: { x, z } });
     pose(enemy, 'dead', run.tuning.enemy.corpse);
     events.push({ type: 'felled', id: enemy.id, enemyType: enemy.type, ...position(enemy) });
-    say(run, events, 'rest');
     run.hero.still = run.hero.locked = run.tick;
     changeStep(run, 'king', events);
     wakeKing(run, events);
@@ -233,12 +239,21 @@ function guardianFight(run, events) {
     guardian.caught = null;
     run.hero.spared = run.tick;
     run.story.life = .5;
-    enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * .08);
+    // Each catch restores less of the ruined stone than the last. Broken plates never return.
+    const heal = Math.max(0, spec.catchHeal - (guardian.catches - 1) * spec.catchHealLoss);
+    enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * heal);
     run.hero.still = run.hero.locked = run.tick;
     pose(enemy, 'move', 0);
     enemy.avoidUntil = run.tick + 61;
     events.push({ type: 'rise', id: enemy.id, enemyType: enemy.type, ...position(enemy), caught: true });
-  } else if (events.some(e => e.type === 'lifeOut')) caughtGuardian(run, enemy, events);
+  } else if (enemy.state !== 'downed' && enemy.state !== 'rising' && run.story.life <= 0) caughtGuardian(run, enemy, events);
+}
+
+// The duel reports its special moments as events. Several can happen on one tick;
+// greatMoment owns the cooldown and will stop the world only once.
+const guardianMomentTypes = new Set(['blockReturn', 'stagger', 'partBroken', 'downed', 'coreStrike']);
+export function guardianMoments(run, events, moment = greatMoment) {
+  for (const event of events) if (event.enemyType === 'colossus' && guardianMomentTypes.has(event.type)) moment(run);
 }
 
 function endKing(run, enemy, end, at, events) {
@@ -282,6 +297,8 @@ function losePower(run, enemy, index, events) {
   // The film: the King holds the 'catch' state for its length; which film it is, and since when, the story keeps.
   cancel(run, enemy, events);
   pose(enemy, 'catch', filmLong(run, POWERS[index]));
+  // The flame's film is the sword's: it is in his hand (a guard for lab shortcuts; in a run it is all he still owns).
+  if (POWERS[index] === 'fire' && 'weapon' in run.hero) run.hero.weapon = 'sword';
   Object.assign(story, { takeAt: run.tick, taking: POWERS[index], takeIndex: index, pressed: true,
     before: POWERS[index] === 'dawn' || POWERS[index] === 'fire' ? { x: run.hero.x, z: run.hero.z } : null });
   holdKeeper(run);
@@ -521,7 +538,7 @@ function wound(run, events) {
   const { story, stepName } = run, spec = run.tuning.vigil.life;
   if (typeof story.life !== 'number') story.life = 1;
   const was = story.life;
-  for (const e of events) if (e.type === 'hurt') story.life = Math.max(0, story.life - (spec[e.harm] ?? spec.light) * (e.by === 'shadow' ? spec.king : 1));
+  for (const e of events) if (e.type === 'hurt') story.life = Math.max(0, story.life - (spec[e.harm] ?? spec.light) * (e.by === 'shadow' ? spec.king : e.by === 'colossus' ? (spec.guardian ?? 1) : 1));
   if (story.life < 1e-9) story.life = 0;
   if (stepName === 'bridge' || stepName === 'horde') story.life = Math.max(spec.floor, story.life);
   // Against the guardian an empty bar is his catch (its own scene): the rules say so once.
@@ -548,6 +565,7 @@ function update(run, events) {
     const fall = spec.collapse, metres = Math.ceil(BRIDGE.south - BRIDGE.foot - BRIDGE.stub), t = stepTick - fall.after;
     if (t >= 0 && t < metres * fall.metre && t % 15 === 0) events.push({ type: 'crumble', x: 0, z: BRIDGE.foot + BRIDGE.stub + t / fall.metre });
     guardianFight(run, events);
+    guardianMoments(run, events);
   }
   else if (stepName === 'king') {
     // Tavi calls the way up from the stair's foot, if the Keeper has not set off.

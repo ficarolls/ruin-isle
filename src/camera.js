@@ -46,7 +46,7 @@ export function createCamera() {
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
       blend.king = blend.guardian = 0;
-      blend.guardianPull = undefined;
+      blend.guardianPull = blend.downTick = undefined;
       shot.on = 0;
       shot.free = false;
     },

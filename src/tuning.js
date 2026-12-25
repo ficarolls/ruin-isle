@@ -38,13 +38,13 @@ export const TUNING = {
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   colossus: {
-    hp: 1940, radius: 2.8, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .01, vulnerable: 2.6, weakSpot: 3.5,
-    reaction: 26, kneel: 240, finish: 150, caught: 145, deadline: 6600,
+    hp: 4550, radius: 2.8, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .4, vulnerable: 2.9, weakSpot: 3.5, crackSpot: 4.5,
+    reaction: 26, kneel: 240, downed: 240, finish: 618, caught: 145, catchHeal: .045, catchHealLoss: .015, deadline: 6600,
     fist: { tell: 66, reach: 2.5, ahead: 3.1, near: 0, far: 4.5, harm: 'crush' },
     sweep: { tell: 62, reach: 5.5, near: 0, far: 4.5, harm: 'heavy' },
     stamp: { times: [58, 68, 78], radii: [2, 3.9, 5.8, 7.7], near: 0, far: 4.5, harm: 'heavy' },
-    smash: { tell: 75, reach: 3, ahead: 2.7, step: 3, short: 3.2, travel: 30, near: 4.5, far: 8.5, harm: 'crush' },
-    backhand: { tell: 72, reach: 3, ahead: 2.6, step: 3, short: 3.2, travel: 28, near: 4.5, far: 8.5, harm: 'heavy' },
+    smash: { tell: 75, reach: 3, ahead: 2.7, step: 3, short: 3.2, travel: 30, near: 0, far: 8.5, harm: 'crush' },
+    backhand: { tell: 72, reach: 3, ahead: 2.6, step: 3, short: 3.2, travel: 28, near: 0, far: 8.5, harm: 'heavy' },
     throw: { tell: 48, flight: 54, interval: 30, reach: 1.8, near: 8.5, far: 90, harm: 'crush' },
     charge: { tell: 104, reach: 3.2, ahead: 2.5, step: 18, short: 3, travel: 68, near: 8.5, far: 21, harm: 'crush' },
     // Legacy pose fixture, superseded by smash and stamp in the moving duel.
@@ -80,14 +80,15 @@ export const TUNING = {
 
   // Waves of the square: their sizes, the soldiers among them, how long the bowls let a wave live, the pause between.
   vigil: {
-    waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
+    // keeper-weapons: one armoured soldier in the first wave, the first minute's hammer hint.
+    waves: [{ husk: 12, soldier: 1 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
     wave: 2400, pause: 150, spawnGap: 4, bridge: 2400, enter: 3, passage: 2822,
     // The first six shades meet the Keeper on the bridge, a few seconds in.
     first: { at: 330, count: 6, z: 44 },
     // The Keeper's life (run.story.life, 0 to 1): what a blow takes by its harm; in the crowd it stops at `floor`; between
     // fights it comes back at `back` a second. In the King's duel an empty bar costs one of the four fires.
     // king: how much harder the King's blows take it than the crowd's.
-    life: { light: .06, medium: .12, heavy: .2, crush: .3, floor: .15, back: .5, king: 10 },
+    life: { light: .06, medium: .12, heavy: .2, crush: .3, floor: .15, back: .5, king: 10, guardian: 1.55 },
     // The bridge behind the hero falls when the guardian is up: `after` ticks into the step, then a metre every `metre`.
     collapse: { after: 60, metre: 2 }
   },
@@ -117,6 +118,8 @@ export const TUNING = {
     route: 90,
     // A tap cancels a blow's recovery into the next blow once this share of the recovery has passed.
     cancel: .7,
+    // keeper-weapons: ticks after a roll or a run in which a tap is still that roll's or run's blow.
+    grace: 15,
     thrust: { times: [6, 5, 12], damage: 12, length: 3.2, width: .6, freeze: 3 },
     rise: { times: [6, 5, 12], damage: 12, reach: 2.6, arc: 120, freeze: 3 },
     sweep: { times: [6, 5, 14], damage: 10, reach: 2.6, freeze: 4, knock: 45 },
@@ -126,7 +129,14 @@ export const TUNING = {
     // Four thrusts on the spot, `window` ticks each, then a carry of `carry` m with the last.
     storm: { times: [8, 34, 16], damage: 8, carryDamage: 16, length: 3.4, width: .7, windows: 4, window: 6, carry: 4, tip: 1.2, freeze: 2 },
     // A turn every `turn` ticks; he walks at `walk` of his speed; husks within `pull` m come in; the last turn throws them `fling` m.
-    wheel: { times: [8, 72, 14], damage: 7, reach: 2.6, freeze: 2, turn: 12, walk: .55, pull: 4.5, pullSpeed: .05, fling: 2 }
+    wheel: { times: [8, 72, 14], damage: 7, reach: 2.6, freeze: 2, turn: 12, walk: .55, pull: 4.5, pullSpeed: .05, fling: 2 },
+    // keeper-weapons: heave, the hammer's flat swing round; ram, the hammer's charge (a lunge, `length` m in `active`
+    // ticks, the small ones knocked down `knock` ticks); dive, the spear from the air (falls at `drop` m/s, strikes on
+    // landing `ahead` m in front); upswing, the hammer from under up after a roll (the small ones hang `lift` ticks).
+    heave: { times: [10, 5, 18], damage: 18, reach: 2.9, arc: 200, freeze: 6 },
+    ram: { times: [4, 12, 18], damage: 16, length: 5, width: 1.2, tip: .6, freeze: 5, knock: 35 },
+    dive: { times: [6, 3, 18], damage: 18, reach: 2.2, ahead: .9, freeze: 6, drop: 26 },
+    upswing: { times: [7, 5, 18], damage: 16, reach: 2.6, arc: 130, freeze: 6, lift: 50 }
   },
   fire: { damage: 2 },
   enemy: { gap: 24, spawn: 40, corpse: 40, flinch: 9, flinchGap: 90, push: .3, notice: 8, leash: 11 },

@@ -5,15 +5,16 @@
 // chain, its first blow; `air` the blows in the air after it); `power` the power it needs; `pose` the picture.
 const ROWS = {
   keeper: [
-    { id: 'chain', name: 'Blade Chain', press: ['tap', 'tap', 'tap', 'tap', 'tap', 'tap'], blow: 'slash', power: null },
-    { id: 'throw', name: 'Spear Throw', press: ['hold'], blow: 'throw', power: 'spear' },
-    { id: 'volley', name: 'Light Volley', press: ['long'], blow: 'throw', power: 'spear' },
-    { id: 'crack', name: 'Stone Crack', press: ['near', 'hold'], blow: 'crack', power: 'hammer' },
-    { id: 'launch', name: 'Sky Chain', press: ['tap', 'hold', 'tap', 'tap', 'tap'], blow: 'launch', air: ['air1', 'air2', 'air3'], power: null },
-    { id: 'storm', name: 'Spear Storm', press: ['tap', 'tap', 'hold'], blow: 'storm', power: 'spear' },
-    { id: 'wheel', name: 'Fire Wheel', press: ['tap', 'tap', 'tap', 'hold'], blow: 'wheel', power: null },
-    { id: 'sweep', name: 'Low Sweep', press: ['roll', 'tap'], blow: 'sweep', power: null },
-    { id: 'lunge', name: 'Spear Lunge', press: ['run', 'tap'], blow: 'lunge', power: 'spear' },
+    // keeper-weapons: the weapon in hand (`weapon`, keys 1 2 3) decides; one grammar for all three.
+    { id: 'chain', name: 'Blade Chain', press: ['tap', 'tap', 'tap'], blow: 'slash', power: null, weapon: 'sword' },
+    { id: 'launch', name: 'Sky Chain', press: ['hold', 'tap', 'tap', 'tap'], blow: 'launch', air: ['air1', 'air2', 'air3'], power: null, weapon: 'sword' },
+    { id: 'wheel', name: 'Fire Wheel', press: ['tap', 'tap', 'hold'], blow: 'wheel', power: null, weapon: 'sword' },
+    { id: 'sweep', name: 'Low Sweep', press: ['roll', 'tap'], blow: 'sweep', power: null, weapon: 'sword' },
+    { id: 'throw', name: 'Spear Throw', press: ['hold'], blow: 'throw', power: 'spear', weapon: 'spear' },
+    { id: 'volley', name: 'Light Volley', press: ['long'], blow: 'throw', power: 'spear', weapon: 'spear' },
+    { id: 'storm', name: 'Spear Storm', press: ['tap', 'tap', 'hold'], blow: 'storm', power: 'spear', weapon: 'spear' },
+    { id: 'lunge', name: 'Spear Lunge', press: ['run', 'tap'], blow: 'lunge', power: 'spear', weapon: 'spear' },
+    { id: 'crack', name: 'Stone Crack', press: ['hold'], blow: 'crack', power: 'hammer', weapon: 'hammer' },
     { id: 'dawn', name: 'Dawn Light', press: ['power'], blow: 'dawn', power: 'dawn' }
   ]
 };
@@ -30,4 +31,41 @@ export const sprite = hero => ({ src: `./moves-${hero}.webp`, cells: ROWS[hero]?
  */
 export function movesFor(hero, powers) {
   return (ROWS[hero] ?? []).map((row, cell) => ({ ...row, press: [...row.press], cell, taken: Boolean(row.power) && powers?.[row.power] === false }));
+}
+
+// keeper-weapons: the three signs of each weapon the switcher shows on a switch (and the page's rows where they are the
+// same move): its chain of three taps, its hold, its great finisher (tap tap hold). `blow` is the record a sign gives;
+// `at` the place in the chain (the chain's third blow lights its line); `heavy` the hammer's great smash.
+const LINES = {
+  sword: [
+    { id: 'chain', row: 'chain', press: ['tap', 'tap', 'tap'], blow: 'rise', at: 2 },
+    { id: 'hold', name: 'Sky Launch', press: ['hold'], blow: 'launch' },
+    { id: 'finish', row: 'wheel', press: ['tap', 'tap', 'hold'], blow: 'wheel' }
+  ],
+  spear: [
+    { id: 'chain', name: 'Spear Chain', press: ['tap', 'tap', 'tap'], blow: 'whirl', at: 2 },
+    { id: 'hold', row: 'throw', press: ['hold'], blow: 'throw' },
+    { id: 'finish', row: 'storm', press: ['tap', 'tap', 'hold'], blow: 'storm' }
+  ],
+  hammer: [
+    { id: 'chain', name: 'Hammer Chain', press: ['tap', 'tap', 'tap'], blow: 'smash', at: 2, heavy: false },
+    { id: 'hold', row: 'crack', press: ['hold'], blow: 'crack' },
+    { id: 'finish', name: 'Earth Breaker', press: ['tap', 'tap', 'hold'], blow: 'smash', heavy: true }
+  ]
+};
+
+/** The weapon's three signs, each with its name (from its row of the page where it has one) and press. */
+export function linesOf(weapon) {
+  return (LINES[weapon] ?? []).map(({ row, ...line }) => ({ ...line, name: line.name ?? ROWS.keeper.find(r => r.id === row).name, press: [...line.press] }));
+}
+
+/**
+ * Which sign of the weapon a blow's wind-up plays (the event of src/sim.js: `move`, `at`, `heavy`, `opens`), or null.
+ * A blow that opens a chain (run, roll, switch) plays none.
+ */
+export function lineOf(weapon, windup) {
+  if (!windup?.move || windup.opens) return null;
+  const line = (LINES[weapon] ?? []).find(l => l.blow === windup.move && (l.at === undefined || l.at === windup.at) &&
+    (l.heavy === undefined || l.heavy === Boolean(windup.heavy)));
+  return line?.id ?? null;
 }

@@ -28,6 +28,7 @@ const spearAt = (mesh, i) => new THREE.Vector3().setFromMatrixPosition(new THREE
 test('every spear the rules fly is drawn where it flies, its point leading, and none is left when they end', () => {
   for (const [held, count] of [[20, 1], [40, 3]]) {
     const run = quiet(), effects = fresh(), mesh = spearsOf(effects);
+    run.hero.weapon = 'spear';
     let seen = 0, ended = false;
     for (let t = 0; t < 140; t++) {
       for (const e of step(run, { strike: t === 0, hold: t < held })) effects.event(e, run);
@@ -91,6 +92,7 @@ test('the throw hint shows only while the script asks for it and the Keeper has 
   run.story.powers.spear = false;
   assert.equal(throwHintOn(run), false, 'no spear, no hint');
   run.story.powers.spear = true;
+  run.hero.weapon = 'spear';
   for (let t = 0; t < 40; t++) step(run, { strike: t === 0, hold: t < 20 });
   assert.equal(throwHintOn(run), false, 'the throw has ended it');
   assert.equal(throwHintOn(createRun({ level: 'meadow', step: 'grass', seed: 2 })), false, 'the meadow has none');
