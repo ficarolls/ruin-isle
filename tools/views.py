@@ -13,6 +13,7 @@ import argparse
 import functools
 import http.server
 import json
+import os
 import socketserver
 import sys
 import threading
@@ -22,9 +23,10 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from check import FLAGS  # noqa: E402
+from check import FLAGS, FORCED_ERROR  # noqa: E402
 
 LINE = {'triangles': 598_000, 'draws': 90}
+ERRORS = []  # errors of the pages: a view that throws is no view to count
 AIM = {'triangles': 450_000, 'draws': 74}
 
 # (name, link, what the lab does there, how long a bot plays it; None: a still picture after 2.5 s)
@@ -65,6 +67,10 @@ def server(root):
 
 def measure(browser, url, link, setup, play):
     page = browser.new_page(viewport={'width': 430, 'height': 932}, device_scale_factor=3)
+    page.on('pageerror', lambda error: ERRORS.append(f'{link}: {error}'))
+    page.on('console', lambda message: ERRORS.append(f'{link}: console {message.text}') if message.type == 'error' else None)
+    if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
+        page.add_init_script(FORCED_ERROR)
     try:
         page.goto(f'{url}?{link}&lab&seed=7&quality=0')
         page.wait_for_function("window.__lab && ['menu', 'prologue', 'playing', 'water', 'shore'].includes(__game.state)", timeout=120000)
@@ -127,8 +133,11 @@ def main():
           'Emulated phone size on this computer\'s card, not a phone.')
     if args.json:
         args.json.write_text(json.dumps(results, indent=1) + '\n', encoding='utf-8')
-    if over:
-        print('Over the line:\n  ' + '\n  '.join(over))
+    if ERRORS:
+        print(f'{len(ERRORS)} page errors, the first:\n  ' + '\n  '.join(sorted(set(ERRORS))[:5]))
+    if over or ERRORS:
+        if over:
+            print('Over the line:\n  ' + '\n  '.join(over))
         sys.exit(1)
 
 

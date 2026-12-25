@@ -301,6 +301,10 @@ def wait_state(page, *states, timeout=40000):
     page.wait_for_function('states => states.includes(window.__game?.state)', arg=states, timeout=timeout)
 
 
+# RUIN_FORCE_PAGE_ERROR=1 throws in every page two seconds in: shows that a page error fails the check.
+FORCED_ERROR = "setTimeout(() => { throw new Error('forced page error (RUIN_FORCE_PAGE_ERROR)'); }, 2000);"
+
+
 def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=False, trace=False, states=('playing',), saved=None, resume=None, sound_free=False, **more):
     context = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch, device_scale_factor=2 if touch else 1, **more)
     page = context.new_page()
@@ -309,6 +313,8 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
         page.add_init_script(AUDIO_LOCK)
     page.on('console', lambda m: page.problems.append(m.text) if m.type in ('error', 'warning') else None)
     page.on('pageerror', lambda e: page.problems.append(str(e)))
+    if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
+        page.add_init_script(FORCED_ERROR)
     if pad:
         page.add_init_script(PAD)
     if saved is not None:

@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import Player, SECOND_LAUNCH, sprint_keys, touch_ring, right_rolls
 
-from check import FLAGS
+from check import FLAGS, FORCED_ERROR
 from bench import wait_for_checks
 
 # In software only where no card can be had: CI (bundled Chromium) or off Windows.
@@ -364,6 +364,8 @@ def run_case(browser, url, kind, case, out):
         contexts.append(context)
         context.tracing.start(screenshots=True, snapshots=True, sources=True)
         context.on('page', watch)
+        if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
+            context.add_init_script(FORCED_ERROR)
         return context
 
     try:
