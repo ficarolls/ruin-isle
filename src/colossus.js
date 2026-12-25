@@ -586,11 +586,18 @@ export function collapse(run, e, events) {
   if (e.stateTick === END.dust) events.push(event(e, 'dustWave'));
 }
 
+// The three great breaks (the cape at shed, a forearm at armLost, a shin at downed) are each an event to watch: one
+// finishes (warning, the fall of its pieces, its dust) before the next may start. A phase that comes due within this
+// many ticks of the last waits for it.
+export const GREAT_GAP = 150;
+
 export function phases(run, e, events) {
   const story = run.story.guardian;
   const parts = story.parts ??= newParts();
-  if (!story.limp && parts.shin_l.stage === 'broken' && parts.shin_r.stage === 'broken' && e.state !== 'caught' && e.state !== 'wake') {
+  const free = () => run.tick - (story.greatAt ?? -Infinity) >= GREAT_GAP;
+  if (!story.limp && parts.shin_l.stage === 'broken' && parts.shin_r.stage === 'broken' && e.state !== 'caught' && e.state !== 'wake' && free()) {
     story.limp = true;
+    story.greatAt = run.tick;
     // He drags the leg whose shin broke last.
     story.limpLeg = (parts.shin_l.break?.tick ?? 0) > (parts.shin_r.break?.tick ?? 0) ? 'l' : 'r';
     release(run, e);
@@ -617,8 +624,9 @@ export function phases(run, e, events) {
     e.spearAimY = 5.8;
     e.avoidUntil = run.tick + 12;
   }
-  if (!story.shed && e.hp <= e.maxHp * .6) {
+  if (!story.shed && e.hp <= e.maxHp * .6 && free()) {
     story.shed = true;
+    story.greatAt = run.tick;
     const part = parts.mantle_back;
     if (part.stage !== 'broken') {
       const at = partAt(e, 'mantle_back');
@@ -628,8 +636,9 @@ export function phases(run, e, events) {
     events.push(event(e, 'shed'));
   }
   const brokenShoulder = ['l', 'r'].find(side => parts[`shoulder_${side}`].stage === 'broken');
-  if (!story.armLost && (brokenShoulder || e.hp <= e.maxHp * .25)) {
+  if (!story.armLost && (brokenShoulder || e.hp <= e.maxHp * .25) && free()) {
     story.armLost = true;
+    story.greatAt = run.tick;
     story.armAt = run.tick;
     story.armSide = brokenShoulder ?? 'l';
     // Leave the middle path to the stair and the final sacrifice free. Pick stone clear of both actors and the edge.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE, PIECE_NAMES } from '../src/colossus.js';
+import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, SLOW_PACE, PIECE_NAMES, GREAT_GAP } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
@@ -455,6 +455,10 @@ test('both phase flags and the solid arm survive healing; spear cracks and stuck
   const { run, e } = duel();
   const events = [];
   e.hp = e.maxHp * .2;
+  LEVELS.vigil.update(run, events);
+  // One great break at a time: the arm waits until the cape's has finished.
+  assert.deepEqual(events.filter(ev => ['shed', 'armLost'].includes(ev.type)).map(ev => ev.type), ['shed']);
+  run.tick += GREAT_GAP;
   LEVELS.vigil.update(run, events);
   assert.deepEqual(events.filter(ev => ['shed', 'armLost'].includes(ev.type)).map(ev => ev.type), ['shed', 'armLost']);
   assert.ok(run.story.guardian.arm);
