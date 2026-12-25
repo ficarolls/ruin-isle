@@ -597,7 +597,11 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
       if (out.lengthSq() < 1e-4) out.set(Math.sin(i * 2.4), 0, Math.cos(i * 2.4));
       out.normalize();
       const fall = Math.sqrt(2 * Math.max(.5, piece.p.y - guardian.y) / 9.8) + .1;
-      if (entry.target) piece.v.set((entry.target.x - piece.p.x) / (fall + .25), .6, (entry.target.z - piece.p.z) / (fall + .25));
+      if (entry.target) {
+        // The forearm and the hand land a body's width apart round where the rules laid the arm.
+        const side = (i - (entry.pieces.length - 1) / 2) * 1.6, tx = entry.target.x - out.z * side, tz = entry.target.z + out.x * side;
+        piece.v.set((tx - piece.p.x) / (fall + .25), .6, (tz - piece.p.z) / (fall + .25));
+      }
       else piece.v.set(out.x * (1.8 + .4 * i), .15 + .2 * (i % 2), out.z * (1.8 + .4 * i));
       piece.w.set(Math.sin(i * 1.7 + entry.k), Math.cos(i * 2.3), Math.sin(i * 3.1 + 1)).normalize().multiplyScalar(1.4 + .5 * i);
       piece.bounces = 0; piece.rest = 0;
