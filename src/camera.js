@@ -250,6 +250,21 @@ export function createCamera() {
         offset.set(pivot.x - glance.to.x, 0, pivot.z - glance.to.z).normalize();
         shot.at.copy(pivot).addScaledVector(offset, glance.back);
         shot.at.y += glance.up;
+        // A wall between him and that eye (he walked on into the court's corner while it played): the eye comes in front
+        // of it, as in play, never inside the stone.
+        // Cut short by more than a third, it rises over his head instead (eased in), and looks over the wall.
+        if (place.clip) {
+          offset.subVectors(shot.at, pivot);
+          const far = offset.length() || 1, room = place.clip(pivot, offset.divideScalar(far), far, run);
+          glance.rise ??= room < far * .6 ? 1 : 0;
+          glance.rise += ((room < far * .6 ? 1 : 0) - glance.rise) * Math.min(1, dt * 4);
+          if (room < far) shot.at.copy(pivot).addScaledVector(offset, room);
+          if (glance.rise > .001) {
+            const flat = Math.hypot(offset.x, offset.z) || 1, back = Math.min(room, 1.5);
+            const hx = pivot.x + offset.x / flat * back, hy = pivot.y + glance.up + 4, hz = pivot.z + offset.z / flat * back;
+            shot.at.set(shot.at.x + (hx - shot.at.x) * glance.rise, shot.at.y + (hy - shot.at.y) * glance.rise, shot.at.z + (hz - shot.at.z) * glance.rise);
+          }
+        }
         if (glance.path) {
           const points = [glance.to, ...glance.path], n = points.length - 1, u = clamp(glance.t / glance.long, 0, 1) * n;
           const k = Math.min(n - 1, Math.floor(u));

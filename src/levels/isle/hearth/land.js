@@ -9,8 +9,9 @@ export const HEARTH = { x: 0, z: -180, r: 24, fire: { x: 0, z: -180, r: 6 } };
 export const SPOT = { x: 0, z: -160, y: GROUND, fx: 0, fz: -1 };
 export const WARM = [{ x: HEARTH.fire.x, z: HEARTH.fire.z, r: HEARTH.fire.r, top: GROUND + 40, rise: 6 }];
 
-/** Its land: the plateau, or null over the sea and out of its box (the black walls of the parts beside it). */
-export const BOX = { x0: -70, x1: 70, z0: -334, z1: -156 };
+/** Its land: the plateau, or null over the sea and out of its box (the black walls of the parts beside it). The box
+ *  meets those walls (far/index.js, at x ±72): a strip between them was drawn ground with no floor, a hole one fell in. */
+export const BOX = { x0: -72, x1: 72, z0: -334, z1: -156 };
 export function land(x, z) {
   if (x < BOX.x0 || x > BOX.x1 || z < BOX.z0 || z > BOX.z1) return null;
   // Where the body is land, its floor is the drawn grid's (body.js drawnBody): the feet stand on what is drawn.

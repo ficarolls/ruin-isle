@@ -41,12 +41,15 @@ export const terraceView = {
       return;
     }
     const h = run.hero, dx = orrin.x - h.x, dz = orrin.z - h.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
-    // The first two seconds: over the balustrade, down to the island far below with its four fires; then to Orrin.
+    // The first two seconds: high behind Halden, down past Orrin to the island far below with its four fires, the two
+    // of them in the picture from its first frame (the island alone over the balustrade hid who stood here); then
+    // the eye comes down to his shoulder.
     const age = run.tick - (run.story.at ?? run.tick);
     if (age < 120) {
-      shot.at.set(TERRACE.x + TOWARD.x * (TERRACE.r - 1.5), TERRACE.y + 2.6, TERRACE.z + TOWARD.z * (TERRACE.r - 1.5));
-      shot.to.set(-20, 8, -140);
-      shot.lens = 40; shot.on = 1; shot.free = true; shot.memory = true;
+      const tall = typeof innerWidth === 'number' && innerHeight > innerWidth, behind = tall ? 6.5 : 4.5;
+      shot.at.set(h.x - TOWARD.x * behind, at.y + 4.2, h.z - TOWARD.z * behind);
+      shot.to.set(TERRACE.x + TOWARD.x * 48, TERRACE.y - 12, TERRACE.z + TOWARD.z * 48);
+      shot.lens = 44; shot.on = 1; shot.free = true; shot.memory = true;
       return;
     }
     // Upright screens (a phone held tall) see less to the sides: the eye comes in behind him, a little further back.

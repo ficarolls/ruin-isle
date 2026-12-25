@@ -7,6 +7,7 @@ import { addGuardian } from '../guardian.js';
 import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
+import { HEARTH } from '../levels/isle/hearth/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -233,7 +234,8 @@ export function createLab(game) {
       game.advance(0);
       return e.id;
     },
-    /** The meadow's court on the isle with one of its fights: 'watcher', 'wave-1' or 'wave-2' (as src/lab/fights.js). */
+    /** The meadow's court on the isle with one of its fights: 'watcher', 'wave-1' or 'wave-2' (as src/lab/fights.js);
+     *  'won' (the Watcher just beaten), 'bowl', 'memory', 'flight', 'hearth' (landed, before the square's end). */
     court(kind = 'watcher') {
       const run = game.run;
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
@@ -242,7 +244,11 @@ export function createLab(game) {
       for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
       // After the fight (the memory, the flight, the bowl) the Watcher has thrown the west wall down and swept its
       // heap away, as in the real course: the pictures show the breach open.
-      if (['memory', 'flight', 'bowl'].includes(kind)) Object.assign(run.gates, { breach: 'open', heap: 'open' });
+      if (['memory', 'flight', 'bowl', 'hearth'].includes(kind)) Object.assign(run.gates, { breach: 'open', heap: 'open' });
+      // As in the real course: the court begins only once the small chest is open, and its far gate stays shut until
+      // the fire is lit (a player set here found the chest still shut and nothing to say why).
+      if (run.story.chests) run.story.chests.small = 'open';
+      if (!['memory', 'flight', 'bowl', 'hearth'].includes(kind) && run.gates.far !== undefined) run.gates.far = 'shut';
       if (kind === 'memory') {
         // The fire lit and its film over: memory 1 begins on the next tick (the terrace, Orrin).
         const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
@@ -273,6 +279,21 @@ export function createLab(game) {
         game.advance(0);
         return [];
       }
+      if (kind === 'hearth') {
+        // The first flight behind: on the Hearth's ground 17 m south of its square's middle (2 m short of its edge), facing it; the next steps
+        // north bring the square's end (Flick's line, the chapter's card).
+        place(run, { at: { x: HEARTH.x, z: HEARTH.z + 17 }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 0 });
+        run.lit = ['meadow'];
+        run.arts = { ...(run.arts ?? {}), counter: true };
+        Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: true });
+        run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
       if (kind === 'bowl') {
         // On the crag's top by the cold bowl, the Watcher awake: the fire takes on the next tick (Flick's words done).
         const bowl = LEVELS.isle.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
@@ -287,10 +308,18 @@ export function createLab(game) {
         game.advance(0);
         return [];
       }
-      place(run, { at: { x: 0, z: kind === 'watcher' ? -16 : -14 }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
-      if (kind === 'watcher') {
+      place(run, { at: { x: 0, z: kind === 'watcher' || kind === 'won' ? -16 : -14 }, face: { fx: 0, fz: -1 }, powers: ['spear'] });
+      if (kind === 'watcher' || kind === 'won') {
         run.stepName = 'watcher';
         LEVELS.isle.setup(run, 'watcher', []);
+        if (kind === 'won') {
+          // His last part beaten this tick: the west wall down and its heap on the ledge, he wakes as a friend (the
+          // next tick ends the fight; then his kneel, his walk to the heap, the sweep and the eye's way up).
+          const e = run.enemies.find(foe => foe.id === run.story.watcher);
+          if (e) Object.assign(e, { state: 'awake', stateTick: 0, hp: 0 });
+          Object.assign(run.gates, { breach: 'open', heap: 'shut' });
+          run.gateTick.heap = 0;
+        }
       } else {
         run.stepName = 'court';
         run.story.wave = 0;

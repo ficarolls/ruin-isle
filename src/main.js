@@ -693,14 +693,28 @@ function resultScreen() {
   announce('One fire of four. The temple waits.');
 }
 
-function showChapterCard() {
+// The chapter's card on the Hearth's square, in the player's time (never in a pause): it waits until Flick's line has
+// been said and gone, then comes in over 1.5 s, stays 7.5 s to be read, and goes over 2.5 s.
+const CHAPTER = { after: .8, in: 1.5, hold: 7.5, out: 2.5, lineWait: 9 };
+const chapter = { state: null, t: 0, heard: false };
+function showChapterCard() { Object.assign(chapter, { state: 'wait', t: 0, heard: false }); }
+function chapterCard(line, seconds) {
+  if (!chapter.state) return;
   const card = document.getElementById('chapter-card');
-  card.hidden = false;
-  card.classList.remove('on');
-  void card.offsetWidth;
-  card.classList.add('on');
-  clearTimeout(showChapterCard.timer);
-  showChapterCard.timer = setTimeout(() => { card.hidden = true; card.classList.remove('on'); }, 11200);
+  chapter.t += seconds;
+  if (chapter.state === 'wait') {
+    // (a line that is never shown, muted or dropped, keeps it back no more than a few seconds)
+    if (line?.name === 'hearthEnd') { chapter.heard = true; chapter.t = 0; return; }
+    if (chapter.heard ? chapter.t < CHAPTER.after : chapter.t < CHAPTER.lineWait) return;
+    Object.assign(chapter, { state: 'on', t: 0 });
+    card.style.opacity = '0';
+    card.hidden = false;
+    return;
+  }
+  const { t } = chapter, end = CHAPTER.in + CHAPTER.hold;
+  if (t >= end + CHAPTER.out) { card.hidden = true; chapter.state = null; return; }
+  const k = t < CHAPTER.in ? t / CHAPTER.in : t < end ? 1 : 1 - (t - end) / CHAPTER.out;
+  card.style.opacity = (k * k * (3 - 2 * k)).toFixed(3);
 }
 
 function showFlightTitle() {
@@ -1055,6 +1069,7 @@ export function advance(ms, draw = true) {
   const speaking = playable(flow) || flow.state === 'shore';
   // In Flick's silence after the isle's memory 3 no face is shown either.
   const line = speaking ? captions.advance(real) : null;
+  chapterCard(line, speaking ? real : 0);
   screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line);
   // Flick in his lantern speaks with his line's mood (view/flick.js).
   flickTalk.speaking = line?.who === 'flick';
