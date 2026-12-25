@@ -1822,7 +1822,7 @@ void main() {
           if (dt > 0 && t >= WAKE_HAND && !(wakeBits & 1)) {
             wakeBits |= 1;
             bones.LeftHand.getWorldPosition(at);
-            effects?.dust(at.x, .98, at.z, 18, 2.8, .55);
+            effects?.dustRing?.(at.x, .7, at.z, 9, .6, 1.6);
             chips(vec(at.x, .98, at.z), 5);
           }
         }
@@ -1864,7 +1864,9 @@ void main() {
           wakeBits |= 2;
           for (const name of ['LeftHand', 'Hips', 'LeftUpLeg']) {
             bones[name].getWorldPosition(at); chips(at, 12);
-            effects?.dust(at.x, at.y, at.z, 24, 4.5, 1.3);
+            // Ragged low puffs, not one soft ball: a rolling ring at his foot, a few torn ones where the stone broke.
+            effects?.dustRing?.(at.x, Math.min(at.y, .5), at.z, 12, 1, 2.6);
+            effects?.dust(at.x, at.y, at.z, 10, 2.6, .6);
           }
         }
       } else if (state === 'kneel' || state === 'finish' || state === 'dead') {

@@ -362,12 +362,13 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     uniforms: { ...lamps, uKeeperFire: kit.shared.uFire, ...uniforms } });
   // Past 1 the cracks run together and flare (the swap's flash); the pattern is fixed on the sculpture (uPlaced: where it
   // kneels), so it stays on the slabs of its shell as they fly.
-  const wakeCracks = { value: 0 }, wakePlaced = { value: new THREE.Matrix4() };
+  const wakeCracks = { value: 0 }, wakePlaced = { value: new THREE.Matrix4() }, wakeGone = { value: 0 };
   const wakeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-waking-sculpt', ...LIT,
-    head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks;\nvarying vec3 vSculpt;\n',
+    head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks, uWakeGone;\nvarying vec3 vSculpt;\n',
     vertexHead: 'uniform mat4 uPlaced;\n', vertex: 'vSculpt = (uPlaced * vec4(position, 1.)).xyz;',
-    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks, uPlaced: wakePlaced, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } },
+    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks, uWakeGone: wakeGone, uPlaced: wakePlaced, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } },
     albedo: STATUE + SCULPT + /* glsl */`
+      if (uWakeGone > 0. && hash1(floor(gl_FragCoord.xy) + 7.) < uWakeGone * uWakeGone) discard;
       vec2 crackAt = vec2(vSculpt.y * 1.3, (vSculpt.x + vSculpt.z) * .8);
       float branch = vnoise(crackAt * 1.7) + .4 * vnoise(crackAt * 5.3);
       float flare = clamp(uWakeCracks - 1., 0., 1.);
@@ -381,6 +382,10 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   wakingSculpt.name = 'Waking kneeling guardian';
   wakingSculpt.castShadow = true; wakingSculpt.receiveShadow = false; wakingSculpt.visible = false;
   group.add(wakingSculpt);
+  // Past the swap the burning statue stays a few pictures over the body that takes its place, and goes in its own light.
+  const wakeGhost = new THREE.Mesh(kneel.near, wakeStone);
+  wakeGhost.name = 'Waking guardian going'; wakeGhost.visible = false;
+  group.add(wakeGhost);
   const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
   // Only the near ones cast shadows: the far ones stand beyond the shadow's reach anyway.
   near.castShadow = true;
@@ -393,6 +398,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const placed = statues.map(s => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw), new THREE.Vector3(s.size, s.size, s.size)));
   placed[guardianIndex].decompose(wakingSculpt.position, wakingSculpt.quaternion, wakingSculpt.scale);
   wakePlaced.value.copy(placed[guardianIndex]);
+  placed[guardianIndex].decompose(wakeGhost.position, wakeGhost.quaternion, wakeGhost.scale);
   // The seated statue's robe, burst off at the swap: four thick slabs of its drapery round the base (no arm, hand or
   // head: those go to dust in the flash, the moving ones are there). Each is a curved slab of stone 0.3 m thick that
   // follows the robe's outside (ROBE: its radius in the statue's units by height band and angle, measured on
@@ -410,8 +416,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     { a: 2.4, w: 1.1, h: 3.3, rest: .95 }, { a: -2.4, w: 1.1, h: 3.0, rest: 1.05 }];
   const slabStone = { value: 0 };
   const robeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-robe-slab', ...LIT,
-    head: LIT.head + 'uniform float uWhole;\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\n',
-    albedo: STATUE + WHOLE_TONE, after: GIANT_LAMP + WHOLE_GRADE, uniforms: { ...lamps, uWhole: slabStone, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } } });
+    head: LIT.head + 'uniform float uWhole; uniform vec4 uKeeperFire;\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\n',
+    albedo: STATUE + WHOLE_TONE, after: GIANT_LAMP + WHOLE_GRADE, uniforms: { ...lamps, uWhole: slabStone, uKeeperFire: kit.shared.uFire, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } } });
   const shell = SLABS.map(({ a: middle, w, h, rest }, n) => {
     const U = 9, V = 6, T = .3 / GUARDIAN.size, jag = (x, s) => .5 + .5 * Math.sin(x * 2.3 + s) * Math.sin(x * 1.1 + s * 3.1);
     // A few big chiselled steps on the top and the sides, not a torn edge.
@@ -495,10 +501,13 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     const effects = kit.effects;
     if (!effects) return;
     const centre = new THREE.Vector3(0, 0, 0).applyMatrix4(placed[guardianIndex]);
-    const headAt = FACE_CUT.middle.clone().applyMatrix4(placed[guardianIndex]);
     const dx = at.x - centre.x, dz = at.z - centre.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-    effects.bits.add('star', headAt.x + ux * 1.2, headAt.y - 1.2, headAt.z + uz * 1.2, { size: 11, life: .34, color: [2.2, 1.6, 3.4] });
-    effects.sparks(headAt.x, headAt.y - 2, headAt.z, 40, [.9, .35, 2.4], 8);
+    // The light bursts out of the cracks, unevenly, from all over the statue, and is gone in three or four pictures.
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.39996, y = .8 + 7.4 * ((i * .43) % 1), r = 2.2 - .12 * y;
+      const p = new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r).applyMatrix4(placed[guardianIndex]);
+      effects.sparks(p.x, p.y, p.z, 7 + (i % 3) * 4, [1.1, .45, 2.8], 7 + (i % 4) * 2);
+    }
     for (let i = 0; i < 40; i++) {
       // The low roll: out all round from the foot, more of it toward the eye.
       const f = (i * .618) % 1, a = i * 2.39996, toward = Math.max(0, Math.cos(a) * ux + Math.sin(a) * uz);
@@ -514,8 +523,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
         vx: ux * (1 + f) - uz * across * .8, vy: -.3 - .3 * f, vz: uz * (1 + f) + ux * across * .8,
         size: 1.5 + .9 * f, grow: 1.6 + f, life: .75 + .4 * f, color: [.40, .41, .48], alpha: .74 - .03 * hgt, drag: 1.4, spin: f - .5, long: 1 });
     }
-    const chest = new THREE.Vector3(0, 4.6, .9).applyMatrix4(placed[guardianIndex]);
-    effects.bits.add('star', chest.x + ux * 1.5, chest.y, chest.z + uz * 1.5, { size: 9, life: .3, color: [1.8, 1.3, 2.8] });
+
     // Arms, hands and head: grit falling out of the flash.
     for (let i = 0; i < 30; i++) {
       const a = i * 2.39996, f = (i * .618) % 1, y = 4.2 + 3.8 * ((i * .29) % 1);
@@ -761,8 +769,10 @@ void main() {
       const wakeAge = waking ? waking.stateTick + (frame.mix ?? 1) : 0;
       // The cracks spread, then run together and flare just before the swap, and die on the flying slabs.
       wakeCracks.value = waking ? smoothstep(22, 118, wakeAge) * (1 - .85 * smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 44, wakeAge))
-        + 1.3 * smoothstep(114, WAKE_SWAP - 1, wakeAge) * (1 - smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 26, wakeAge)) : 0;
+        + 1.3 * smoothstep(114, WAKE_SWAP - 1, wakeAge) * (1 - smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 9, wakeAge)) : 0;
       // The robe's slabs lie where they fell for the rest of the place (until a new run starts the wake again).
+      wakeGhost.visible = !!waking && bodyHere && wakeAge >= WAKE_SWAP && wakeAge < WAKE_SWAP + 9;
+      wakeGone.value = wakeGhost.visible ? smoothstep(WAKE_SWAP, WAKE_SWAP + 8, wakeAge) : 0;
       placeShell(waking ? wakeAge : 1e4, awake(run) && bodyHere && run.stepName !== 'fall', frame.dt > 0 && !!waking);
       if (waking && bodyHere && wakeAge >= WAKE_SWAP - 3 && !burst && frame.dt > 0) { burst = true; burstShell(eye); }
       if (!waking) burst = false;
