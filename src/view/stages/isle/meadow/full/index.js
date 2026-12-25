@@ -11,6 +11,7 @@ import { makeBushes } from './bushes.js';
 import { makeSecrets } from './secrets.js';
 import { makeLife } from './life.js';
 import { cragOwns, makeBowl, makeCrag, makeWater } from './crag.js';
+import { cragTrees, makeCragDress } from './cragdress.js';
 import { makeBreachWall } from './breach.js';
 import { stone } from '../../../../light.js';
 import { makeFallen } from './fallen.js';
@@ -73,9 +74,11 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   await breathe();
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
   const floor = await makeGround(heights, grass.uCut, breathe, kit.phone, cragOwns);
-  floor.group.add(makeCrag(floor.material), makeFallen(kit.toon));
-  const water = makeWater(shared), wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
-  const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe);
+  const cragRock = makeCrag(files.crag, kit.phone);
+  const cragDress = makeCragDress(stone({ moss: .4 }), kit.toon, shared).group;
+  floor.group.add(cragRock, cragDress, makeFallen(kit.toon));
+  const water = makeWater(shared), farDress = [cragDress, water.group.getObjectByName('second-fall')], wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
+  const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe, cragTrees());
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit, cloakFile);
   const bushes = makeBushes(kit);
   const life = makeLife(kit, landscape, flowers);
@@ -169,6 +172,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       project.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(project);
       floor.update(frustum);
+      cragRock.userData.tier(frame.tier, camera.position, farDress);
       if (frame.grass !== 'hold') grass.update(camera, frame.tier, tall, frustum, frame.detail, frame.grass === 'send');
     }
   };

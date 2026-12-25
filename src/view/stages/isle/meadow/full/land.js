@@ -4,9 +4,41 @@ import * as THREE from 'three';
 import { clamp, fbm, noise, smoothstep } from '../../../../../geometry.js';
 import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, hole, land, onSecretStone, COLLIDERS, PLACES, walk, raycast } from '../../../../../levels/isle/meadow/old.js';
 import { land as rulesLand, surface, trail } from '../../../../../levels/isle/meadow/land.js';
-import { crag, nearCrag, shelves } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, crag, nearCrag, rampAt, rampGap, rockTop, shelves } from '../../../../../levels/isle/meadow/crag.js';
 /** The crag's own top where it stands (its meshes draw it), else nothing. */
-const cragTop = (x, z) => nearCrag(x, z) ? crag(x, z) : null;
+function cragBase(x, z) {
+  if (!nearCrag(x, z)) return null;
+  const c = crag(x, z, false);
+  if (c === null) {
+    // Off the way the meadow's blades grow on the rock's own ledges near it: flat enough (under about 40 degrees), within
+    // 16 m of the way.
+    const r = rockTop(x, z), gap = rampGap(x, z);
+    if (r === null || r < 3 || gap > 16) return null;
+    const e = rockTop(x + .75, z), w = rockTop(x - .75, z), n = rockTop(x, z - .75), s = rockTop(x, z + .75);
+    if ([e, w, n, s].some(q => q === null || Math.abs(q - r) > .6)) return null;
+    // as dense as the meadow within 12 m of the way, thinning out beyond
+    const thin = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+    return gap < 12 || thin - Math.floor(thin) < 1 - (gap - 12) / 4 ? r : null;
+  }
+  // Not where the picture has no rock at that height (an overhang, a rest's disc past the edge), not on the way's
+  // paving, not on the bowl's round: a blade there would stand in the air or hide the way.
+  const r = rockTop(x, z);
+  if (c > 3 && (r === null || Math.abs(r - c) > .15 || rampAt(x, z) || Math.hypot(x - BOWL.x, z - BOWL.z) < 4.6)) return null;
+  return c;
+}
+/**
+ * The crag's top for the meadow's picture (its blades and grass): only where the texels round it (0.5 m) agree within
+ * 0.3 m, so a blade read between a top and the ledge below it never hangs in the air at a height in between.
+ */
+export function cragTop(x, z) {
+  const c = cragBase(x, z);
+  if (c === null) return null;
+  for (const [dx, dz] of [[.5, 0], [-.5, 0], [0, .5], [0, -.5], [.5, .5], [-.5, -.5], [.5, -.5], [-.5, .5]]) {
+    const q = cragBase(x + dx, z + dz);
+    if (q === null ? c > 3 : Math.abs(q - c) > .3) return null;
+  }
+  return c;
+}
 import { NOISE, world } from '../../../../light.js';
 
 /** The drawn height: what the rules stand on, the sea floor under the water. */

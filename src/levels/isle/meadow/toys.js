@@ -2,7 +2,7 @@
 // way something to try, about every 15 seconds of walking. Data only. Ids 200-999 of the meadow's 1-999 (the old
 // meadow's bushes keep 1-199); ids are kept for good: never reuse one.
 import { FLOOR, PATH, RAMPS, STACKS, gorgeX, land } from './land.js';
-import { POOL } from './crag.js';
+import { GROTTO, POOL } from './crag.js';
 
 const on = (x, z) => land(x, z) ?? FLOOR;
 const at = (id, kind, x, z, extra = {}) => ({ id, kind, x, z, y: on(x, z), ...extra });
@@ -65,11 +65,11 @@ export const ROAD = {
   from: { x: -12.6, z: 92 },
   to: [
     { name: 'court', x: 0, z: -23 },
-    { name: 'grotto', x: -37.4, z: -30.2 },
+    { name: 'grotto', x: GROTTO.x + .5, z: GROTTO.z + .2 },
     { name: 'bowl', x: -45.6, z: -33.6, y: STACKS[3].top },
     { name: 'gorge', x: gorgeX(-64), z: -64 }
   ],
-  bounds: { x0: -64, x1: 26, z0: -70, z1: 96 }
+  bounds: { x0: -84, x1: 26, z0: -70, z1: 96 }
 };
 
 export const meadow = { things: THINGS, fields: FIELDS, water: WATER, road: ROAD, bounds: { x0: -144, x1: 70, z0: -162, z1: 130 } };

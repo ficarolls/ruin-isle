@@ -1,83 +1,82 @@
-// The crag's own meshes, from its rules (src/levels/isle/meadow/crag.js): each stack a prism of flat faces from the
-// sea floor to its top, leaning out a little above the path; each ramp a ledge of stone with a lip, laid along its
-// line. The land's material, so grass grows on the tops and the rock is the land's rock.
+// The crag's picture: its rock and grass from public/crag.glb (tools/rock), the waterfall and pool, the bowl (the
+// court's breach wall and its heap are in breach.js). The rules (levels/isle/meadow/crag.js) say where one walks; the rock was cut to them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FALL, POOL, RAMPS, STACKS, crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
+import { FALL, POOL, crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
 import { BOWL, CRAG_FLOOR } from '../../../../../levels/isle/meadow/land.js';
-import { AIR, ASH, NOISE } from '../../../../light.js';
+import { AIR, ASH, NOISE, toon } from '../../../../light.js';
 import { air } from '../../../../mood.js';
 
 /** Whether the land's own mesh leaves (x, z) to the crag's meshes. */
 export const cragOwns = (x, z) => { if (!nearCrag(x, z)) return false; const c = crag(x, z); return c !== null && c >= CRAG_FLOOR; };
 
-const BOTTOM = -6;
+// The rock itself is public/crag.glb, made by tools/rock (the drawing's slabs traced, faceted, the way cut in): a near
+// mesh for a computer, a lighter one for a phone, its occlusion baked into the vertex colour; and the grass skin on its
+// tops with its hanging fringe, its three tones in the vertex colour.
 
-/** A stack: its outline extruded, its upper half leaning out from the cluster's middle, faces flat, a flat top. */
-function stackGeometry(s, middle) {
-  const pos = [], out = Math.atan2(s.z - middle.z, s.x - middle.x), n = s.corners.length;
-  // Rings every 5 to 7 m, each corner of each ring pushed on its own: the faces break into broad facets, as old
-  // sea rock does, never a prism's clean sides. Only inwards above the foot, so no rock stands on a ledge.
-  const levels = [BOTTOM];
-  for (let y = 2.5; y < s.top - 2; y += 5.5 + 1.5 * Math.sin(y * 1.3 + s.top)) levels.push(y);
-  levels.push(s.top);
-  const ring = (y, k) => {
-    const up = Math.max(0, y) / 46, lean = up * up * .6;
-    return s.corners.map(([cx, cz], i) => {
-      const h = Math.sin(i * 12.9898 + k * 78.233 + s.top * 3.1) * 43758.5453, jitter = (h - Math.floor(h));
-      // The top's rim is rounded in a little: grass hangs over a worn edge, not a cut one.
-      const pull = k === 0 ? 1.04 : k === levels.length - 1 ? .9 : 1 - jitter * .16;
-      return [s.x + (cx - s.x) * pull + Math.cos(out) * lean, y, s.z + (cz - s.z) * pull + Math.sin(out) * lean];
-    });
-  };
-  const rings = levels.map((y, k) => ring(y, k));
-  for (let k = 0; k < rings.length - 1; k++) {
-    for (let i = 0; i < n; i++) {
-      const a = rings[k][i], b = rings[k][(i + 1) % n], c = rings[k + 1][i], d = rings[k + 1][(i + 1) % n];
-      pos.push(...a, ...b, ...c, ...b, ...d, ...c);
-    }
+/** Fine stone grain along the three axes, stretched along the dip of the slabs; paler where a facet edge turns out. */
+const ROCK = /* glsl */`
+// Each plane's own normal, from the position's derivative: the rock is drawn flat, its vertices shared in the file.
+n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+if (dot(n, v) < 0.) n = -n;
+// Three tones by the plane's own direction, as a painter lays them: what looks up is light, the side toward the meadow
+// (whence the player looks) mid, the side away darker; grey with a little violet; the warm sun adds on top in paint().
+vec3 bw = pow(abs(n), vec3(4.)); bw /= dot(bw, vec3(1.));
+float grain = bw.x * rockGrain(DIP * vAt.zy) + bw.y * rockGrain(vAt.xz * .7) + bw.z * rockGrain(DIP * vAt.xy);
+float close = smoothstep(70., 15., length(cameraPosition - vAt));
+float toward = dot(normalize(n.xz + 1e-4), vec2(.48, .88)) * length(n.xz);
+vec3 tone = mix(vec3(.245, .235, .275), vec3(.40, .39, .43), smoothstep(-.45, .55, toward));
+tone = mix(tone, vec3(.50, .49, .53), smoothstep(.5, .85, n.y));
+diffuseColor.rgb = tone * (.94 + (.05 + .10 * close) * (grain - .5) * 2.);
+// Long edges a little lighter; the baked occlusion only deep in clefts and under overhangs, gently.
+float curve = length(fwidth(n)) / max(length(fwidth(vAt)), 1e-4);
+diffuseColor.rgb *= 1. + .25 * smoothstep(1.2, 5., curve);
+ao = mix(.8, 1., smoothstep(.05, .35, vStone.r));
+`;
+const ROCK_HEAD = /* glsl */`
+const mat2 DIP = mat2(.64, -.77, .77, .64);
+float rockGrain(vec2 q) { return vnoise(q * vec2(.8, 3.2)) * .6 + vnoise(q * vec2(2.4, 9.)) * .4; }
+`;
+const GRASS = /* glsl */`
+ao = 1.;
+vec3 g0 = vec3(.15, .26, .05), g1 = vec3(.24, .36, .07), g2 = vec3(.34, .42, .09);   // the meadow's ground greens
+diffuseColor.rgb = vStone.r < .25 ? g0 : vStone.r < .75 ? g1 : g2;
+diffuseColor.rgb *= .88 + .24 * vnoise(vAt.xz * 1.3 + vAt.y);
+// The goal of the first hour keeps a muted green in the pale hour: the least grey thing in the picture, not a bright one.
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))), .5 * uAsh.x);
+`;
+
+export function makeCrag(file, phone) {
+  const group = new THREE.Group();
+  group.name = 'crag';
+  const parts = {};
+  file.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
+  const rock = new THREE.Mesh(parts[phone ? 'crag_phone' : 'crag_near'].geometry,
+    toon({ vertexColors: true, key: 'crag-rock', head: ROCK_HEAD, albedo: ROCK, air: .7 }));
+  const grass = new THREE.Mesh(parts.crag_grass.geometry, toon({ vertexColors: true, key: 'crag-grass', albedo: GRASS, ash: false, air: .7 }));
+  // The packed file keeps its positions quantized under each node's own scale and offset: take those along.
+  file.scene.updateMatrixWorld(true);
+  for (const [mesh, part] of [[rock, parts[phone ? 'crag_phone' : 'crag_near']], [grass, parts.crag_grass]]) {
+    part.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
   }
-  const top = rings.at(-1), mid = [top.reduce((t, p) => t + p[0], 0) / n, s.top, top.reduce((t, p) => t + p[2], 0) / n];
-  for (let i = 0; i < n; i++) pos.push(...mid, ...top[(i + 1) % n], ...top[i]);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-/** A ramp: a ledge of stone along its line, its top flat at the rules' height, its outer side a rough lip down. */
-function rampGeometry(r) {
-  const pos = [], { points, half } = r;
-  // The ledge's sideways at each point: across its line, in x/z (points are [x, z, y]).
-  const side = i => {
-    const q = points[Math.min(points.length - 1, i + 1)], o = points[Math.max(0, i - 1)];
-    const dx = q[0] - o[0], dz = q[1] - o[1], len = Math.hypot(dx, dz) || 1;
-    return [-dz / len, dx / len];
+  rock.name = 'crag-rock'; grass.name = 'crag-turf';
+  rock.castShadow = rock.receiveShadow = true;
+  grass.receiveShadow = true;
+  group.add(rock, grass);
+  // The lowest tier (a phone, or any small device that needs it) draws the light rock and casts no shadow with it; the
+  // rock keeps its own shadow otherwise (no twin: the swap would leave one behind).
+  rock.userData.shadowTwin = 'own';
+  const near = rock.geometry, light = parts.crag_phone.geometry;
+  // On the lowest tier, seen from far (the meadow's walk), the turf skin and the dressing (given as `far`) are left out:
+  // at that distance they are a few pixels, and a phone pays for each draw.
+  group.userData.tier = (tier, eye, far = []) => {
+    const low = (tier?.index ?? tier) === 0, away = low && eye && Math.hypot(eye.x + 50, eye.z + 15) > 70;
+    rock.geometry = low ? light : near;
+    rock.castShadow = !low;
+    grass.visible = !away;
+    for (const o of far) o.visible = !away;
   };
-  for (let i = 0; i < points.length - 1; i++) {
-    const [ax, az, ay] = points[i], [bx, bz, by] = points[i + 1], [nx, nz] = side(i), [mx, mz] = side(i + 1);
-    const a0 = [ax - nx * half, ay, az - nz * half], a1 = [ax + nx * half, ay, az + nz * half];
-    const b0 = [bx - mx * half, by, bz - mz * half], b1 = [bx + mx * half, by, bz + mz * half];
-    // The walking top, then both sides down 1.6 m: a slab that hangs on the rock.
-    pos.push(...a0, ...a1, ...b0, ...a1, ...b1, ...b0);
-    for (const [p, q] of [[a0, b0], [b1, a1]]) {
-      const pl = [p[0], p[1] - 1.6, p[2]], ql = [q[0], q[1] - 1.6, q[2]];
-      pos.push(...p, ...q, ...pl, ...q, ...ql, ...pl);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-export function makeCrag(material) {
-  const middle = { x: STACKS.reduce((t, s) => t + s.x, 0) / STACKS.length, z: STACKS.reduce((t, s) => t + s.z, 0) / STACKS.length };
-  const geometry = mergeGeometries([...STACKS.map(s => stackGeometry(s, middle)), ...RAMPS.map(rampGeometry)]);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = mesh.castShadow = true;
-  mesh.name = 'crag';
-  return mesh;
+  return group;
 }
 
 /**
@@ -119,10 +118,16 @@ void main() {
   gl_FragColor = vec4(air(c, vAt), edge * (.45 + .45 * streak + foam * .3) * near);
 }`
   }));
-  // Facing out of the cleft, to the east.
-  fall.position.set(FALL.x + .6, 0, FALL.z);
-  fall.rotation.y = Math.PI / 2;
+  // Facing out of the cleft under the lip's root, toward the path.
+  fall.position.set(FALL.x + .6 * .48, 0, FALL.z + .6 * .88);
+  fall.rotation.y = Math.atan2(.48, .88);
   fall.renderOrder = 3;
+  // The painting's second fall, picture only: out of the dark cleft left of the peak, from 30 m into the sea.
+  const second = fall.clone();
+  second.scale.set(.75, (30 - POOL.water) / (FALL.top - POOL.water), 1);
+  second.position.set(-101.5, 0, 3.1);
+  second.name = 'second-fall';
+  group.add(second);
   const pool = new THREE.Mesh(new THREE.CircleGeometry(POOL.r + .3, 32).rotateX(-Math.PI / 2).translate(POOL.x, POOL.water, POOL.z),
     new THREE.ShaderMaterial({
       uniforms, transparent: true, depthWrite: false,

@@ -178,6 +178,8 @@ export function createLab(game) {
     draws: () => game.view.draws(),
     /** Every shader program the renderer holds (id, name, times used): a new id after a moment was linked there. */
     programs: () => game.view.programs(),
+    /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
+    hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
     shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.

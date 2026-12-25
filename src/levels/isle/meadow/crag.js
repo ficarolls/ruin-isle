@@ -1,12 +1,14 @@
-// The crag west of the court: old sea rock in four stacks of broad faces, the lowest by the court, the highest (46 m)
-// at the back with the fire bowl on its north rim. The goat's path climbs round the outside of the cluster: a ledge
-// from the court's breach, a ramp round the low stack to its grassy top, a step over the crack to the next stack and
-// up it, a bridge of rock to the third, and the last climb round the high stack to the bowl. Each stack's top is a
-// shelf where the path rests and a new side of the isle shows. Between the low stack and the high one a cleft opens
-// to the east; the waterfall comes out of it into a pool, and behind the fall is a grotto.
+// The crag west of the court: old sea rock of leaning slabs (the rock of tools/rock), the lowest by the court, the lip
+// with the fire bowl (46 m) reaching out over the sea. The goat's path climbs as the painting shows it, seen whole from
+// the path: a ledge from the court's breach, a ramp round the low slab to its grassy top, a step over the crack to the
+// south stack and up it, west along the arch's top (the bridge over the arch) and up the middle slab's face to its top
+// (the west rest), then across the lip's face as a ledge, up onto the lip and along it to the bowl. Each rest is a shelf
+// where the path rests and a new side of the isle shows. Under the lip's root a cleft opens toward the path; the
+// waterfall comes out of it into a pool, and behind the fall is a grotto, reached at the sea north of the low slab.
 // Plane x/z, y up; north is -z. Heights are the rules; the pictures draw the same (stages/isle/meadow/full/crag.js).
 
 import { clamp, mix, noise } from '../../../geometry.js';
+import { ROCK_MAP } from './rockmap.js';
 
 const FLOOR = 1.6;
 
@@ -22,12 +24,31 @@ function stack(name, x, z, r, top, sides, turn, seed) {
 export const STACKS = [
   stack('low', -31.5, -20.5, 6.2, 12, 9, .2, 3),
   stack('south', -43, -10.5, 5.6, 24, 8, .5, 11),
-  stack('west', -56, -24, 5.4, 34, 8, .1, 17),
+  stack('west', -72.4, -6.5, 5.4, 34, 8, .1, 17),
   stack('high', -45, -31.5, 7.2, 46, 10, .35, 23)
 ];
 export const HIGH = STACKS[3];
 /** The bounds of the crag and its paths, for the pictures and the land. */
-export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: -66, x1: -22, z0: -44, z1: -1 };
+export const CRAG = { x: -45, z: -22, top: HIGH.top, x0: ROCK_MAP.x0, x1: -14, z0: ROCK_MAP.z0, z1: ROCK_MAP.z0 + ROCK_MAP.nz - 1 };
+
+// The rock off the way (rockmap.js): its top every metre, read between the four nearest points. Where any of the four
+// has no rock, the nearest one decides, so a cliff's edge stays a sharp edge and not a ramp into the sea.
+const ROCK = (() => {
+  const raw = typeof atob === 'function' ? Uint8Array.from(atob(ROCK_MAP.data), c => c.charCodeAt(0)) : Buffer.from(ROCK_MAP.data, 'base64');
+  return new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
+})();
+/** The rock's top at (x, z) by the map, or null. */
+export function rockTop(x, z) {
+  const { x0, z0, nx, nz, step } = ROCK_MAP, fx = (x - x0) / step, fz = (z - z0) / step;
+  if (fx < 0 || fz < 0 || fx > nx - 1 || fz > nz - 1) return null;
+  const i = Math.min(nx - 2, Math.floor(fx)), j = Math.min(nz - 2, Math.floor(fz)), u = fx - i, v = fz - j;
+  const a = ROCK[j * nx + i], b = ROCK[j * nx + i + 1], c = ROCK[(j + 1) * nx + i], d = ROCK[(j + 1) * nx + i + 1];
+  if (a === -32768 || b === -32768 || c === -32768 || d === -32768) {
+    const near = ROCK[(j + (v > .5 ? 1 : 0)) * nx + i + (u > .5 ? 1 : 0)];
+    return near === -32768 ? null : near / 10;
+  }
+  return (a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v) / 10;
+}
 
 /** Whether (x, z) is inside a polygon of corners. */
 function inside(corners, x, z) {
@@ -39,11 +60,12 @@ function inside(corners, x, z) {
   return hit;
 }
 
-// The cleft in the high stack's east face, where the spring comes out and falls; the grotto at its foot.
-export const CLEFT = { x: -38.4, z: -30.6, r: 1.25 };
-export const POOL = { x: -35.6, z: -28.8, r: 2.4, y: .55, water: .95 };
-export const FALL = { x: -38.4, z: -30.4, top: 31, width: 1.9 };
-export const GROTTO = { x: -38.6, z: -30.7, y: 1.2, r: 1.2 };
+// The cleft in the face under the lip's root, opening toward the path, where the spring comes out and falls; the grotto
+// at its foot (all four moved together, 12 m west of the high stack's east face where they were).
+export const CLEFT = { x: -47.24, z: -21.9, r: 1.25 };
+export const POOL = { x: -44.44, z: -20.1, r: 2.4, y: .55, water: .95 };
+export const FALL = { x: -47.24, z: -21.7, top: 25, width: 1.9 };
+export const GROTTO = { x: -47.44, z: -22, y: 1.2, r: 1.2 };
 
 /** A ramp: points [x, z, y] along it, its half width (2.7 m across: 2 m for the feet, a hand's breadth at each edge). */
 const ramp = (points, half = 1.35) => ({ points, half });
@@ -57,15 +79,17 @@ const into = (s, a, y) => [s.x + Math.cos(a) * s.r * .55, s.z + Math.sin(a) * s.
 export const RAMPS = [
   // Round the low stack from the ledge, past its south side, to its top on the south-west.
   ramp([...round(LOW, -.3, 2.25, 7.15, FLOOR, LOW.top), into(LOW, 2.25, LOW.top)]),
-  // From the grotto's way off the ledge, under the cleft between the low stack and the high one, at the sea.
-  ramp([[-24.8, -23.8, FLOOR], [-26.4, -25.6, 1.5], [-29.6, -27.6, 1.35], [-33.4, -28.6, 1.2], [-37.4, -30.2, 1.2]], .85),
+  // The grotto's way off the ledge, at the sea north of the low stack (clear of the high stack's top), to the cleft.
+  ramp([[-24.8, -23.8, FLOOR], [-28.4, -28.1, 1.5], [-34.2, -27.7, 1.4], [-39.6, -24.8, 1.3], [-44.5, -22.4, 1.2], [-46.9, -21.8, 1.2]], .85),
   // The step over the crack from the low stack's top, then round the south stack's east, south and west to its top.
   ramp([into(LOW, 2.6, LOW.top), ...round(SOUTH, -.75, 3.35, 6.6, LOW.top, SOUTH.top, 16), into(SOUTH, 3.35, SOUTH.top)]),
-  // The bridge of rock from the south stack's top over the sea to the west stack, then round its south, west, north.
-  ramp([into(SOUTH, 3.75, SOUTH.top), [-48.2, -13.6, SOUTH.top], [-50.8, -16.4, SOUTH.top], [-52.6, -18.8, SOUTH.top]], 1.35),
-  ramp([...round(WEST, 1.12, 4.85, 6.3, SOUTH.top, WEST.top, 16), into(WEST, 4.85, WEST.top)]),
-  // Off the west stack's north-east onto the high stack's west face, round its north to its top in the east.
-  ramp([into(WEST, 5.6, WEST.top), ...round(HIGH, 2.9, 5.95, 8.15, WEST.top, HIGH.top, 18), into(HIGH, 5.95, HIGH.top)])
+  // Off the south top to the west, out round the ramp below it, then west along the arch's top (the bridge over the
+  // arch) and up the middle slab's face, past the west rest and back onto it from the west: 50 m for 10 m.
+  ramp([into(SOUTH, 3.75, SOUTH.top), [-51.14, -15.59, 25.3], [-52.8, -10.58, 26.35], [-51.91, -5.14, 27.44], [-52.82, -2.93, 27.92],
+    [-57.99, 0.12, 29.11], [-63.68, 0.15, 30.25], [-69.12, 0.61, 31.33], [-74.37, 1.42, 32.39],
+    [-78.4, 1.34, 33.19], [-75.93, -1.88, 34], into(WEST, 2.22, WEST.top)]),
+  // From the west rest across the lip's face, a ledge open to the path, up onto the lip and along it to the high top.
+  ramp([into(WEST, -1.03, WEST.top), [-69.41, -11.49, 34], [-67.35, -14.94, 35.85], [-65.02, -21.11, 38.89], [-60.61, -25.56, 41.78], [-55.49, -28.7, 44.55], [-52.45, -29.51, HIGH.top], into(HIGH, 2.88, HIGH.top)])
 ];
 
 /** How far (x, z) is from a ramp's line, and its height there. */
@@ -101,14 +125,17 @@ export function rampAt(x, z) {
 /** Whether a point is near the crag at all: the land asks only there. */
 export const nearCrag = (x, z) => x > CRAG.x0 && x < CRAG.x1 && z > CRAG.z0 && z < CRAG.z1;
 
-/** The crag's land at (x, z): a ramp where it runs, a stack's top inside its outline, else null (the sea). */
-export function crag(x, z) {
+/**
+ * The crag's land at (x, z): a ramp where it runs, a stack's top inside its outline, the cleft's grotto, the pool; off
+ * those the rock's own top (rockmap.js) unless `rock` is false; else null (the sea).
+ */
+export function crag(x, z, rock = true) {
   if (!nearCrag(x, z)) return null;
   let best = null;
+  // The cleft under the lip's root: the grotto's floor is in it.
+  if (Math.hypot(x - CLEFT.x, z - CLEFT.z) < CLEFT.r) best = GROTTO.y;
   for (const s of STACKS) {
     if (Math.hypot(x - s.x, z - s.z) > s.r * 1.2 || !inside(s.corners, x, z)) continue;
-    // The cleft cuts the high stack's east face from its foot: the grotto's floor is in it.
-    if (s === HIGH && Math.hypot(x - CLEFT.x, z - CLEFT.z) < CLEFT.r) { best = Math.max(best ?? -Infinity, GROTTO.y); continue; }
     best = Math.max(best ?? -Infinity, s.top);
   }
   for (const r of RAMPS) {
@@ -118,15 +145,17 @@ export function crag(x, z) {
   if (best !== null) return best;
   // The pool under the fall is shallow: one wades in it.
   if (Math.hypot(x - POOL.x, z - POOL.z) < POOL.r) return POOL.y;
-  return null;
+  return rock ? rockTop(x, z) : null;
 }
 
 /** The goat's way: every ramp end to end, as x, z, height points. */
 export const GOAT_PATH = RAMPS.filter((_, i) => i !== 1).flatMap(r => r.points);
 /** Where the path rests: the tops of the three lower stacks, and the bowl's. */
 export const RESTS = STACKS.map(s => ({ x: s.x, z: s.z, y: s.top, name: s.name }));
-/** The fire bowl on the high stack's north rim; what stands on the top in front of it. */
-export const BOWL = { x: HIGH.x - .6, z: HIGH.z - 4.4, y: HIGH.top, r: 1.6 };
+/** The fire bowl on the high top's rim toward the meadow. */
+// On the high top, near its front edge toward the meadow and on the rock (the top drops to the lower ledge 2 to 4 m
+// south of it): from the path its outline stands against the sky over the edge, on a low drum of court stone.
+export const BOWL = { x: HIGH.x - 2, z: HIGH.z - 2, y: HIGH.top, r: 1.6 };
 /** How far the nearest ramp is (for the path's paint). */
 export function rampGap(x, z) {
   if (!nearCrag(x, z)) return Infinity;
