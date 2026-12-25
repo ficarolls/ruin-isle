@@ -7,6 +7,9 @@ import * as THREE from 'three';
 
 const STEP = 1 / 60;
 const COLUMNS = 13, ROWS = 17;
+// Settling a cloak just put on: this many still steps in all, at most SETTLE_EACH a picture (one picture of all of
+// them stalls a phone for a tenth of a second).
+const SETTLE = 48, SETTLE_EACH = 8;
 // The lab may set it off, to see the old rigid cloak beside the new one.
 export const clothSwitch = globalThis.__cloth ??= { off: false };
 
@@ -60,7 +63,7 @@ export function makeDrape(geometry, rest, top, low) {
   }
   const pairs = new Uint16Array(ties), lengths = new Float32Array(pairs.length / 2);
   const goal = new Float32Array(nodes * 3), p = new Float32Array(nodes * 3), prev = new Float32Array(nodes * 3);
-  let ready = false, clock = 0, owed = 0;
+  let ready = false, clock = 0, owed = 0, settle = 0;
   const seg = new THREE.Vector3(), rel = new THREE.Vector3(), q = new THREE.Vector3();
 
   // The cloth's own lengths: the cloak's true size at rest. On a smaller wearer it has slack, and folds.
@@ -135,7 +138,7 @@ export function makeDrape(geometry, rest, top, low) {
 
   return {
     /** Forget the cloth's motion: the next step starts it on its target, settled. */
-    reset() { ready = false; owed = 0; },
+    reset() { ready = false; owed = 0; settle = 0; },
     /**
      * target: where every point of the cloak should be this frame (Float32Array, world). capsules: [{ a, b, r }] round
      * the wearer (world Vector3, metres). dt: seconds. wind: a world Vector3 of air on the free cloth (m/s²).
@@ -145,8 +148,13 @@ export function makeDrape(geometry, rest, top, low) {
       if (!measured) measure();
       aim(target);
       if (!ready) {
-        p.set(goal); prev.set(goal); ready = true;
-        for (let i = 0; i < 50; i++) substep(capsules, null, STEP);
+        p.set(goal); prev.set(goal); ready = true; settle = SETTLE;
+      }
+      if (settle > 0) {
+        const n = Math.min(settle, SETTLE_EACH);
+        for (let i = 0; i < n; i++) substep(capsules, null, STEP);
+        settle -= n;
+        owed = 0;
       } else {
         // Fixed steps of 1/60 s against real time: a 120 or 144 Hz screen steps every second or third picture.
         owed = Math.min(owed + Math.max(0, dt), STEP * 3);

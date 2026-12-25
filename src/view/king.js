@@ -1,20 +1,19 @@
 // The Hollow King's face: no flesh, a pale mask. What it can do is little and must read far: a jaw that opens with his
-// voice, two eyes that burn brighter when he takes or wants, a head that tilts. And once, at the end, a crack through
+// voice, two eyes that burn brighter when he takes or wants, a head that bows. And once, at the end, a crack through
 // the mask with old human eyes behind it: he was a Keeper too (the story lane shows it, card 11).
 // The jaw opens in the vertex shader (src/view/shadow.js asks for JAW): the mask's points under the mouth line move
 // down and back with uJaw, by how much of them the head bone carries. The eyes and the crack are painted in the mask's
 // own material (KING_EYES): each point's place on the face at bind, seen from the front, against a slanted almond per
 // socket. Nothing can stand out of the mask, clip or float, from any side. No mesh, no texture.
 import * as THREE from 'three';
-import { toon } from './light.js';
 import { visemesOf } from '../app/visemes.js';
 
 /** Where the King's face is, in the head bone's space of public/shadow.glb (metres of the model, 2 tall at rest). */
-export const KING_FACE = {
+const KING_FACE = {
   // In the face's own frame: x to his left, y up, z ahead, from the mask's most forward point; metres of the head
   // bone's space (the head region is about .16 tall). The model is made bowed: this frame is the model's own forward
   // and up, carried into the head bone at bind. The sockets are painted on the mask; these are their middles.
-  eyes: [[.026, .012], [-.026, .012]],
+  eye: [.026, .012],                     // the left eye's middle; the shader mirrors it for the right
   almond: [.0125, .0052, 16],                           // half length, half height (m), slant (degrees, inner corner low)
   mouth: { y: -.052, back: .08, depth: .06 },          // the jaw line's height, how far back it reaches, how far it drops
   crack: { from: [.004, .07], to: [.024, .018] }       // down the mask and through his left eye
@@ -48,7 +47,7 @@ if (vHeadW > .5 && vHead.z > -.05) {
   float emb = uKBurn * (1. - smoothstep(.2, .7, uKCrack));
   for (int i = 0; i < 2; i++) {
     float side = i == 0 ? 1. : -1.;
-    vec2 c = vec2(side * ${f(KING_FACE.eyes[0][0])}, ${f(KING_FACE.eyes[0][1])});
+    vec2 c = vec2(side * ${f(KING_FACE.eye[0])}, ${f(KING_FACE.eye[1])});
     // The almond's own frame: u along it, v across; the inner corner (toward the nose) lower.
     float an = side * ${f(EYE_SLANT * Math.PI / 180)};
     vec2 d = fp - c, uv = vec2(d.x * cos(an) + d.y * sin(an), -d.x * sin(an) + d.y * cos(an));
@@ -159,8 +158,8 @@ export function makeKingFace(body, bones, material) {
   Object.assign(material.userData.uniforms, uniforms);
 
   // bow: degrees his head and neck lower toward where he faces (40: toward the kneeling Keeper); 0 is his pose.
-  const want = { burn: 1, tilt: 0, crack: 0, crackSeconds: 1.6, bow: 0 };
-  let speech = null, open = 0, burn = 1, tilt = 0, crack = 0, clock = 0, held = null, crackTime = 0, bow = 0;
+  const want = { burn: 1, crack: 0, crackSeconds: 1.6, bow: 0 };
+  let speech = null, open = 0, burn = 1, crack = 0, clock = 0, crackTime = 0, bow = 0;
   const bowed = [bones.Neck, bones.Head].filter(Boolean).map(bone => ({ bone, base: new THREE.Quaternion(), applied: null }));
   const neck = bones.Neck, bowFwd = new THREE.Vector3(), bowSide = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
   // A turn about a world axis, kept by the bone's children.
@@ -170,7 +169,6 @@ export function makeKingFace(body, bones, material) {
     bone.quaternion.copy(q1.multiply(q2));
     bone.updateMatrixWorld(true);
   };
-  const euler = new THREE.Euler(), turn = new THREE.Quaternion();
   const king = {
     want,
     // No mesh of its own (the eyes are painted): his head bone is where eyes look to find him.
@@ -179,9 +177,7 @@ export function makeKingFace(body, bones, material) {
     get speaking() { return !!speech; },
     /** Says a recorded line: the jaw opens with its shapes (slowly: a heavy jaw). */
     say(name) { speech = { shapes: visemesOf(name) ?? [], t: 0 }; },
-    /** For a still picture: the jaw held open this much (null lets his voice drive it again). */
-    holdJaw(k = null) { held = k; },
-    /** After the mixer: jaw, eyes, the tilt of his head, the crack. */
+    /** After the mixer: jaw, eyes, the bow of his head, the crack. */
     update(dt) {
       clock += dt;
       let target = 0;
@@ -193,7 +189,7 @@ export function makeKingFace(body, bones, material) {
         if (!cues.length || speech.t > cues[cues.length - 1][0] + .15) speech = null;
         else target = { A: 0, B: .25, C: .6, D: 1, E: .7, F: .35, G: .15, H: .5, X: 0 }[cues[i][1]] ?? 0;
       }
-      open += ((held ?? target) - open) * Math.min(1, dt * 9);
+      open += (target - open) * Math.min(1, dt * 9);
       jaw.uJaw.value = open;
       // The eyes flare with his voice and with what he wants; they breathe a little always.
       burn += (want.burn + open * .5 - burn) * Math.min(1, dt * 5);
@@ -208,19 +204,18 @@ export function makeKingFace(body, bones, material) {
       const beat = crackTime / (want.crackSeconds ?? 1.6);
       // The old eye looks at the real Keeper, then at the boy's lantern (his left hand): each target is carried into
       // the face's own frame and seen from the eye's middle.
-      const actorsNow = globalThis.__actors ?? {};
       // The beat (lane story, 24 Dec): crack .0-.19, the eye on the Keeper .19-.56, on the lantern .56-.875, the lid .875-1.
-      const lookAt = beat < .56 ? actorsNow.keeper?.point('head') : (actorsNow.tavi?.point('handL') ?? actorsNow.keeper?.point('head'));
-      if (lookAt && crack > .02) {
+      // Looked up only while the crack is open: the duel's every picture need not find them.
+      const actorsNow = globalThis.__actors ?? {};
+      const lookAt = crack > .02 ? (beat < .56 ? actorsNow.keeper?.point('head') : (actorsNow.tavi?.point('handL') ?? actorsNow.keeper?.point('head'))) : null;
+      if (lookAt) {
         head.updateWorldMatrix(true, false);
         const inFace = head.worldToLocal(lookAt).applyMatrix4(toFace);
-        const e = KING_FACE.eyes[0], dx = inFace.x - e[0], dy = inFace.y - e[1], dz = Math.max(.05, inFace.z);
+        const e = KING_FACE.eye, dx = inFace.x - e[0], dy = inFace.y - e[1], dz = Math.max(.05, inFace.z);
         uniforms.uKGaze.value.set(Math.max(-1, Math.min(1, dx / dz * 1.6)), Math.max(-1, Math.min(1, dy / dz * 1.6)));
       } else uniforms.uKGaze.value.set(beat < .56 ? .3 : -.2, beat < .56 ? .1 : -.25);
       // Shut while the crack runs, open by .25, shut again from .875.
       uniforms.uKLid.value = beat < .19 ? 1 : beat < .25 ? 1 - (beat - .19) / .06 : Math.max(0, Math.min(1, (beat - .875) / .125));
-      tilt += (want.tilt - tilt) * Math.min(1, dt * 4);
-      if (tilt && !Math.abs(want.bow ?? 0)) head.quaternion.multiply(turn.setFromEuler(euler.set(0, 0, tilt * Math.PI / 180)));
       // The bow: slow down (about .5 s), a snap back up (about .08 s). About the model's own side, in the world: the
       // head bone is turned 45 degrees in the model, so its own axes would roll, not nod.
       // A clip may not move his neck and head every frame: last frame's bow comes off first, so it never piles up.

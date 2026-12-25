@@ -256,7 +256,7 @@ outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
 outgoingLight = air(outgoingLight, vAt);`)
       .replace('#include <envmap_fragment>', '');
   };
-  material.customProgramCacheKey = () => [key, fade, head, vertexHead, normal, vertex, albedo, after].join('|');
+  material.customProgramCacheKey = () => [key, fade, skinMask, retone, head, vertexHead, normal, vertex, albedo, after].join('|');
   return material;
 }
 
