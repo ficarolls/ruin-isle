@@ -1,4 +1,4 @@
-"""Renders the pictures of the Moves page: one still pose of the Keeper per row of src/app/moves.js that has a `pose`, in one strip.
+"""Renders the pictures of the Moves page: one still pose of the Keeper per row of src/app/moves.js, in its order, in one strip.
 
 Runs inside Blender 5.1, without a window (take the GPU lock first, as for every render):
 
@@ -11,7 +11,7 @@ Runs inside Blender 5.1, without a window (take the GPU lock first, as for every
   The weapon shown is the clip's own (extras again); the Dawn holds none.
 - Every pose is lit as the game lights him: the texture, the bronze weapons' own glow, the hair and the arm cracks
   burning. One scale for all poses, each centred in its square cell: the Keeper is the same size in every row.
-- The strip is CELL pixels high and CELL times the rows wide, transparent around him, WebP. The page draws cell `pose` at
+- The strip is CELL pixels high and CELL times the rows wide, transparent around him, WebP. The page draws cell i at
   -i * its size (src/app/moves.js, `sprite`).
 """
 import json
@@ -27,19 +27,30 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 SRC, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
-CELL = int(os.environ.get('CELL', '128'))
+CELL = int(os.environ.get('CELL', '112'))
 # Row id: (clip, share of the way from the contact's start to its end, below 0 is before the contact, in the wind-up;
 # degrees he is turned about the vertical, for the spinning blows that would show his back at their contact).
 POSES = [
+    # keeper-weapons: one cell for each row of src/app/moves.js, in its order, each with its own weapon in hand.
     ('chain', 'Slash', .45, 0),
+    ('launch', 'Launch', .6, 0),
+    ('wheel', 'Wheel', .3, 180),
+    ('rise', 'Rise', .5, 0),
+    ('aircut', 'Air1', .5, 0),
+    ('sweep', 'Sweep', .5, 180),
+    ('thrusts', 'Thrust', .5, 0),
     ('throw', 'Throw', .5, 0),
     ('volley', 'Throw', -.55, 0),
-    ('crack', 'Crack', .5, 0),
-    ('launch', 'Launch', .6, 0),
     ('storm', 'Storm', .55, 0),
-    ('wheel', 'Wheel', .3, 180),
-    ('sweep', 'Sweep', .5, 180),
     ('lunge', 'Lunge', .1, 0),
+    ('dive', 'DiveLand', .4, 0),
+    ('whirl', 'Whirl', .5, 0),
+    ('smashes', 'Smash', -.35, 0),
+    ('crack', 'Crack', .5, 0),
+    ('breaker', 'Smash', .6, 0),
+    ('ram', 'Ram', .4, 0),
+    ('plunge', 'PlungeLand', .3, 0),
+    ('upswing', 'Upswing', .6, 0),
     ('dawn', 'Dawn', .5, 0),
 ]
 # The camera looks at him from in front and to his right, a little from above: the weapon's line reads in every blow.
@@ -220,6 +231,6 @@ out.file_format = 'WEBP'
 sc.view_settings.view_transform, sc.view_settings.look = 'Standard', 'None'
 sc.render.image_settings.file_format = 'WEBP'
 sc.render.image_settings.color_mode = 'RGBA'
-sc.render.image_settings.quality = int(os.environ.get('QUALITY', '82'))
+sc.render.image_settings.quality = int(os.environ.get('QUALITY', '72'))
 out.save_render(OUT, scene=sc)
 print('WROTE', OUT, os.path.getsize(OUT), 'bytes')
