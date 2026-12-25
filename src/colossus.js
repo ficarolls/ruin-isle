@@ -18,7 +18,7 @@ const pose = (e, state, stateTicks) => Object.assign(e, { state, stateTick: 0, s
 const event = (e, type, extra = {}) => ({ type, id: e.id, enemyType: e.type, ...point(e), ...extra });
 // After the knee crash he rises (RISING ticks: no travel, no blow) and limps: slower, with longer wind-ups.
 export const RISING = 60, LIMP_SPEED = .7, LIMP_WINDUP = 1.15;
-export const newColossus = () => ({ move: 'fist', next: null, last: null, recent: [], picks: 0, sinceThrow: 2, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
+export const newColossus = () => ({ move: 'fist', next: null, last: null, recent: [], picks: 0, sinceThrow: 2, thrownAt: -1e9, stride: 0, foot: 0, from: null, to: null, middle: null, spearAimY: 5.8 });
 
 // Centres and radii of the rigid plates in the guardian's body frame, in metres.
 // The forearms move to the ground in a stuck smash, the torso comes down in a knee crash.
@@ -231,6 +231,9 @@ export function pick(run, e, names) {
   return pool[Math.floor(seeded(run.seed, SALT + e.picks++)() * pool.length)];
 }
 
+// From the stair or the court, a thrown block about every three and a half seconds (from one cast to the next).
+export const THROW_GAP = 210;
+
 // Where he walks to: the Keeper, or the stair mouth while the Keeper is on the stair; and how near he stops.
 const goal = (run, e) => run.hero.z < STAIR.from ? { to: { x: 0, z: -SQUARE.r + e.radius + .15 }, stop: .15 }
   : { to: run.hero, stop: e.radius + run.tuning.hero.radius + .25 };
@@ -241,7 +244,10 @@ export function stalk(run, e, events) {
   const { hero } = run;
   if (e.middle != null && walkMiddle(run, e, events)) return false;
   const target = hero.z < STAIR.from ? { x: 0, z: -SQUARE.r + e.radius + .15 } : hero;
-  let names = choices(run, e).filter(name => name !== 'throw' || e.sinceThrow >= 2);
+  // A throw waits for two other blows; but with the Keeper on the stair or the court only the throw reaches him, and then
+  // he keeps throwing, a block every THROW_GAP ticks (each with its full warning; refused unless the Keeper can get out).
+  const all = choices(run, e), throwOnly = hero.z < STAIR.from && all.length === 1 && all[0] === 'throw';
+  let names = all.filter(name => name !== 'throw' || e.sinceThrow >= 2 || throwOnly && run.tick - e.thrownAt >= THROW_GAP);
   // A forearm due to break (phases) for ARM_WAIT ticks without a smash: the smash is his next blow, as soon as his band allows it.
   const story = run.story.guardian;
   if (!story.armLost && story.armDue != null && run.tick - story.armDue >= ARM_WAIT && names.includes('smash')) names = ['smash'];
@@ -318,6 +324,7 @@ export function commit(run, e, blow) {
   Object.assign(e, { from: point(e), to: blow.to, next: null, castPhase: { shed, armLost } });
   e.recent = [...(e.recent ?? []), e.move].slice(-VARIETY);
   e.sinceThrow = e.move === 'throw' ? 0 : Math.min(2, e.sinceThrow + 1);
+  if (e.move === 'throw') e.thrownAt = run.tick;
 }
 
 // How fast a limping guardian walks, of his pace (the guardian lane's rules own the limp itself).

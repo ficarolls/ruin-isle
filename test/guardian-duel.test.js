@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, IMPACTS, SLOW_PACE, PIECE_NAMES, GREAT_GAP, ARM_PLANT, ARM_TEAR, ARM_WAIT } from '../src/colossus.js';
+import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, THROW_GAP, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, IMPACTS, SLOW_PACE, PIECE_NAMES, GREAT_GAP, ARM_PLANT, ARM_TEAR, ARM_WAIT } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
-import { SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
+import { COURT, SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
 import { newGait } from '../src/gait.js';
 import { FIGHTS, guardianBlows, playFight } from '../src/lab/fights.js';
@@ -770,6 +770,35 @@ test('short of the stair mouth by less than a whole walk he still casts at a Kee
   let tell = false;
   for (let i = 0; i < 720 && !tell; i++) tell = step(run).some(ev => ev.type === 'tell' && ev.id === e.id);
   assert.ok(tell, 'he never cast');
+});
+
+// The driver ran past him up the stair into the court (25 Dec): from there only the throw reaches the Keeper, and it
+// waited for two other blows that could never come. Now he keeps throwing, each block avoidable.
+test('with the Keeper on the stair or in the court he throws about every three and a half seconds, each block avoidable', () => {
+  for (const [where, z] of [['stair', STAIR.from - 12], ['court', COURT.south - 6]]) {
+    const { run, e } = duel();
+    Object.assign(e, { x: 0, z: -10, px: 0, pz: -10, fx: 0, fz: -1, avoidUntil: 0 });
+    let side = -2.5, tells = [], faults = [];
+    place(run, side, z);
+    const hearts = run.hero.hearts;
+    for (let i = 0; i < 2400; i++) {
+      // the Keeper stands; after each throw is told he steps to the other side (its landing spot was where he stood)
+      place(run, side, z);
+      for (const ev of step(run)) if (ev.type === 'tell' && ev.id === e.id) {
+        tells.push({ tick: run.tick, move: e.move });
+        const marks = run.marks.filter(m => !m.done && m.enemyId === e.id && m.due > run.tick);
+        if (!escape({ ...run, marks: run.marks.filter(m => !marks.includes(m)) }, e, marks.map(m => ({ ...m, total: m.due - run.tick })), e.to ?? e)) faults.push(run.tick);
+        side = -side;
+      }
+    }
+    assert.ok(tells.length >= 8, `${where}: ${tells.length} blows in 40 s`);
+    assert.ok(tells.every(t => t.move === 'throw'), `${where}: ${tells.map(t => t.move)}`);
+    const gaps = tells.slice(1).map((t, i) => t.tick - tells[i].tick);
+    assert.ok(Math.max(...gaps) <= 240, `${where}: gaps ${gaps}`);
+    assert.ok(Math.min(...gaps) >= THROW_GAP, `${where}: gaps ${gaps}`);
+    assert.deepEqual(faults, [], `${where}: a block he could not get out of`);
+    assert.equal(run.hero.hearts, hearts, `${where}: a block struck the Keeper who stepped aside`);
+  }
 });
 
 test('a target just past the twist turns the feet once, never back again', () => {
