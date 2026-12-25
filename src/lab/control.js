@@ -119,7 +119,8 @@ export function createLab(game) {
     if (frames === 0 || !draw && frames < ticks) game.advance(0);
     return { frames, reason: reason() };
   }
-  async function bot(name, until, ticks = 1200) {
+  // draw: every tick drawn as in play (the view's own work each picture), not only the last.
+  async function bot(name, until, ticks = 1200, { draw = false } = {}) {
     count(ticks);
     if (!held || driving) throw new Error('Pause live play before running a bot.');
     const done = condition(until);
@@ -143,7 +144,7 @@ export function createLab(game) {
           if (game.canPick()) game.pick(BOTS[name](run, memory).choose);
         }
         if (game.state === 'playing' || game.state === 'prologue') driving = () => BOTS[name](run, memory);
-        game.advance(FRAME, false);
+        game.advance(FRAME, draw);
         if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
       }
       if (until && done(snapshot())) stop = until;
