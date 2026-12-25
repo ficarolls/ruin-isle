@@ -77,6 +77,11 @@ def measure(browser, url, link, setup, play):
             page.evaluate('() => __lab.advance(5)')
         if setup:
             page.evaluate(f'() => {{ {setup}; }}')
+        # The lighter shadow bodies are made in a worker after the place shows (src/view/shadows.js): wait for them,
+        # as a player's picture has them a second after it starts.
+        page.evaluate('() => __lab.advance(60)')
+        page.wait_for_timeout(2500)
+        page.evaluate('() => __lab.advance(2)')
         if not play:
             page.evaluate('() => __lab.advance(150)')
             page.wait_for_timeout(2500)
