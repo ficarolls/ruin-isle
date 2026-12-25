@@ -644,12 +644,13 @@ function lowEye(run, foe, landing, portrait, aspect) {
   return lowShot;
 }
 
-// The whole statue's end (the accepted film's crane): a cut to his face in profile from high beside it, the Keeper at
-// his head; as the line is said the eye rises slowly (CRANE.start to CRANE.end metres over the stone) until the whole of
-// him lies in the picture. The side is chosen once per end and screen shape: where nothing stands between the lens and
-// the face (the planted forearm, the rim's statues), the eye over the square, and on the side his face is turned to.
-// A tall screen ends looking down his length from beyond the crown (he runs up the picture); a wide one across it.
-export const CRANE = { start: 3.3, end: 11, near: 3.8, off: 38, margin: 1.22 };
+// The whole statue's end (the accepted film's crane): a cut to his face in profile, close, from the side and the height
+// the crane ends at (CRANE.near metres from the face, looking down as the end does), the Keeper beside the head; from
+// his line one calm pull straight back and up to CRANE.end metres, until the whole of him lies in the picture. The side
+// is chosen once per end: the side his face is turned to, nothing between the lens and the face (the planted forearm,
+// the rim's statues), the eye over the square. A tall screen ends looking down his length from beyond the crown (he runs
+// up the picture); a wide one across it.
+export const CRANE = { end: 11, near: 5.8, lean: .2, square: .8, margin: 1.22 };
 const cranes = new WeakMap();
 const craneDir = new THREE.Vector3(), craneRight = new THREE.Vector3(), craneUp = new THREE.Vector3();
 /** The lens and the aim that hold `points` ([x, y, z]) from `eye` with a margin, around the reference aim `to`. */
@@ -698,18 +699,6 @@ function crane(run, foe, head, keeper, portrait, aspect) {
   const hy = head.y ?? floor + 2.8;
   const shots = s => {
     const nx = -uz * s, nz = ux * s;
-    // Start: past the crown on the face's side, CRANE.off off the line crown-belt, CRANE.near from the face, low enough
-    // to look down along the forehead to the chin and the chest behind it; the shoulders fall away behind the face. The
-    // Keeper stands at the crown's far side. The face about a third of the picture's height; the Keeper whole.
-    // (a tall screen stands a little further and more along the line: the face low in the middle, the Keeper above it)
-    const off = (portrait ? 60 : CRANE.off) * RAD, near = portrait ? CRANE.near + 1.3 : CRANE.near;
-    const cx = ux * Math.cos(off) + nx * Math.sin(off), cz = uz * Math.cos(off) + nz * Math.sin(off);
-    const at0 = new THREE.Vector3(head.x + cx * near, floor + (portrait ? CRANE.start + .2 : CRANE.start), head.z + cz * near);
-    const face = [[head.x, hy + .55, head.z], [head.x - ux * .9, hy - .2, head.z - uz * .9]];
-    const to0 = new THREE.Vector3(head.x - ux * .35, hy + .1, head.z - uz * .35).lerp(new THREE.Vector3(keeper.x, floor + 1, keeper.z), portrait ? .12 : .3);
-    // (the face about a third of the height: three times the angle of its 1.3 m)
-    const third = 3 * 2 * Math.atan(.65 / at0.distanceTo(new THREE.Vector3(head.x, hy, head.z))) / RAD;
-    const lens0 = Math.min(portrait ? 84 : 66, Math.max(third, aroundLens(at0, to0, [...face, [keeper.x, floor - .05, keeper.z], [keeper.x, floor + 2.05, keeper.z]], aspect, 1.1)));
     // End: over the flank (wide screens) or beyond the crown, a little aside (tall screens), high over him; the lens
     // holds his length with the arms beside him and the Keeper whole.
     const at1 = portrait
@@ -722,6 +711,16 @@ function crane(run, foe, head, keeper, portrait, aspect) {
     }
     whole.push([keeper.x, floor, keeper.z], [keeper.x, floor + 1.9, keeper.z]);
     const end = fitPoints(at1, new THREE.Vector3(mid.x * .7 + head.x * .3, floor + 1.2, mid.z * .7 + head.z * .3), whole, aspect, CRANE.margin);
+    // Start: on the line from the head to the end's eye (the same side, the same look down), only close: head, collar,
+    // clasp and the whole Keeper beside them fill the picture. The film is then one calm pull straight back and up.
+    // (square beside the head, not over his chest: the way to the end's eye without its run along his length)
+    const back = at1.clone().sub(new THREE.Vector3(head.x, hy, head.z));
+    back.addScaledVector(new THREE.Vector3(ux, 0, uz), -(back.x * ux + back.z * uz) * (portrait ? 0 : CRANE.square)).normalize();
+    const at0 = new THREE.Vector3(head.x, hy, head.z).addScaledVector(back, portrait ? CRANE.near + 1 : CRANE.near);
+    const face = [[head.x + ux * 1, hy + .4, head.z + uz * 1], [head.x - ux * 1.6, hy - .4, head.z - uz * 1.6]];
+    // (it looks a little toward where the end will look, so the pull hardly turns)
+    const to0 = new THREE.Vector3(head.x, hy, head.z).lerp(new THREE.Vector3(keeper.x, floor + 1, keeper.z), .3).lerp(end.aim, CRANE.lean);
+    const lens0 = Math.min(portrait ? 84 : 60, aroundLens(at0, to0, [...face, [keeper.x, floor - .05, keeper.z], [keeper.x, floor + 2.05, keeper.z]], aspect, 1.12));
     return { at0, to0, lens0, at1, to1: end.aim, lens1: end.lens, nx, nz };
   };
   // The side, once per end: nothing before the face or the Keeper, the eye over the square, the face turned to it.
@@ -857,10 +856,7 @@ export function vigilShot(run, rig, hero, real, calm) {
           // The whole statue: the crane (CRANE). Held still on the face while the Keeper walks into the picture and
           // stands; from his line it rises, slowly in and out, until the whole of him lies in the picture.
           const c = crane(run, foe, head, keeperEnd, portrait, rig.camera.aspect), k = glide(END.rest, END.crane, t);
-          // The rise: up first, the swing over him after, so the eye never drops toward the stone.
-          const up = glide(END.rest, END.crane - 60, t);
           shot.at.lerpVectors(c.at0, c.at1, k);
-          shot.at.y = c.at0.y + (c.at1.y - c.at0.y) * up;
           shot.to.lerpVectors(c.to0, c.to1, k);
           shot.lens = c.lens0 + (c.lens1 - c.lens0) * k;
           // Once he stands at the head the Keeper never leaves the rising picture: the lens opens for him if it must.
