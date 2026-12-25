@@ -100,6 +100,24 @@ export async function makeWorldTexture(breathe) {
       data[k + 3] = half(shore);
     }
   }
+  // At a wall of the crag (a texel more than a metre over a neighbour, no grass on it or round it) the land's mesh takes
+  // the low side: between the two texels it would climb the wall in the air over the way's edge; the rock draws the wall.
+  const lift = THREE.DataUtils.fromHalfFloat, low = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i, y = lift(data[k * 4]);
+    low[k] = y;
+    if (!nearCrag(AREA.x0 + (i + .5) * STEP, AREA.z0 + (j + .5) * STEP)) continue;
+    let green = false;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < w && jj < h && lift(data[(jj * w + ii) * 4 + 1]) > .04) green = true; }
+    if (green) continue;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= w || jj >= h) continue;
+      const q = lift(data[(jj * w + ii) * 4]);
+      if (q < y - 1) low[k] = Math.min(low[k], q);
+    }
+  }
+  for (let k = 0; k < w * h; k++) data[k * 4] = half(low[k]);
   const cover = new Float32Array(w * h);
   for (let i = 0; i < cover.length; i++) cover[i] = THREE.DataUtils.fromHalfFloat(data[i * 4 + 1]);
   const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);

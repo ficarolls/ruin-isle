@@ -36,7 +36,7 @@ export function cragTrees() {
   return out;
 }
 
-export function makeCragDress(stoneMaterial, toon, shared, paleMaterial) {
+export function makeCragDress(stoneMaterial, toon, shared) {
   const group = new THREE.Group(), random = makeRandom(4021), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   // Everything one stands on or beside is the court's stone, in one draw: flagstones along the way with a step's edge
   // where it climbs, the bowl's round of flagstones, the drum under it, its broken parapet towards the sea (one gap
@@ -46,8 +46,9 @@ export function makeCragDress(stoneMaterial, toon, shared, paleMaterial) {
   const put = (x, y, z, sx, sy, sz, yaw, tilt = 0) => blocks.push([x, y, z, sx, sy, sz, yaw, tilt]);
   // the way: flagstones in rows of two to four across its whole width (wider at its turns), a gap of 6 cm between them;
   // each stone is laid by the stretch it lies nearest to, and the round of a turn's outside by the turn itself, so no
-  // two overlap. The first steps of the climb are pale (`pale`, their own draw): the way up is seen from the court.
-  const pale = [];
+  // two overlap. The first steps of the climb are pale: the way up is seen from the court.
+  // each block may carry a mark: 1 pale (the first steps), 2 burning (a lamp's flame)
+  const marks = new Map();
   const inGap = (k, seg, side, at) => GAPS.some(g => g.ramp === k && g.seg === seg && g.side === side && Math.abs(at - g.at) < g.long / 2 + .3);
   RAMPS.forEach((r, k) => {
     if (r.half < 1) return;
@@ -70,7 +71,8 @@ export function makeCragDress(stoneMaterial, toon, shared, paleMaterial) {
           // at a gap where the kerb has fallen the paving's edge is broken too: narrower stones, tipped out and down
           const stone = [sx - nx * side * (broken ? w * .2 : 0), y - .1 - (broken ? .05 : 0), sz - nz * side * (broken ? w * .2 : 0),
             (w - .06) * (broken ? .55 + random() * .2 : 1), .24 + random() * .04, l / rows - .06, yaw, broken ? side * .14 : (random() - .5) * .02];
-          (first ? pale : blocks).push(stone);
+          if (first) marks.set(blocks.length, 1);
+          blocks.push(stone);
         }
       }
       // the outside of the turn at the far end: rings of stones round it, laid by the turn
@@ -116,11 +118,11 @@ export function makeCragDress(stoneMaterial, toon, shared, paleMaterial) {
   }
   // the parapet: the rules' blocks (crag.js parapet()), each a solid there
   for (const p of parapet()) put(p.x, BOWL.y + p.tall / 2 + .1, p.z, .95, p.tall, .5, -p.a + Math.PI / 2, (random() - .5) * .1);
-  // the kerb: a low stone on the rules' kerb every .8 m along every open edge, standing to its top (crag.js wayEdges),
-  // set .12 m into the rock, each a little its own size and lean
+  // the kerb: a low broken wall of the court's stone on the rules' kerb, every .8 m a block a metre long (they overlap),
+  // standing to its top less a hand (crag.js wayEdges), set .15 m into the rock, each a little its own size and lean
   for (const p of wayEdges()) {
-    const tall = p.top - p.y + .12;
-    put(p.x, p.y - .12 + tall / 2, p.z, .42, tall, .72 + random() * .1, Math.atan2(-p.nz, p.nx) + Math.PI / 2, (random() - .5) * .07);
+    const top = p.top - random() * .06, tall = top - p.y + .15;
+    put(p.x, top - tall / 2, p.z, .46 + random() * .06, tall, .95 + random() * .15, Math.atan2(-p.nz, p.nx) + Math.PI / 2 + (random() - .5) * .08, (random() - .5) * .05);
   }
   // where the kerb has fallen: its stones lie tipped past the edge on the rock, if there is rock near under it
   for (const g of GAPS) {
@@ -134,20 +136,19 @@ export function makeCragDress(stoneMaterial, toon, shared, paleMaterial) {
     }
   }
   // the court's lamps at the foot: a post (base, shaft, cap) on the shore rock and one set on the low stack's wall
-  const flames = [];
   for (const l of LAMPS) {
     const yaw = -l.a + Math.PI / 2;
     if (l.wall) {
       const bx = l.x - Math.cos(l.a) * .25, bz = l.z - Math.sin(l.a) * .25;
       put(bx, l.top - .55, bz, .34, .9, .34, yaw);                                          // the bracket's back on the wall
       put(l.x, l.top - .2, l.z, .5, .14, .5, yaw);                                           // its shelf
-      flames.push([l.x, l.top + .02, l.z]);
+      marks.set(blocks.length, 2); put(l.x, l.top - .02, l.z, .2, .24, .2, yaw + .4);            // its flame, a burning stone
     } else {
       const base = l.top - 1.25;
       put(l.x, base + .12, l.z, .56, .36, .56, yaw);
       put(l.x, base + .7, l.z, .32, .9, .32, yaw);
       put(l.x, l.top - .06, l.z, .52, .14, .52, yaw);
-      flames.push([l.x, l.top + .12, l.z]);
+      marks.set(blocks.length, 2); put(l.x, l.top + .12, l.z, .2, .24, .2, yaw + .4);
     }
   }
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -163,29 +164,9 @@ export function makeCragDress(stoneMaterial, toon, shared, paleMaterial) {
   stones.computeBoundingSphere(); stones.computeBoundingBox();
   stones.castShadow = false; stones.receiveShadow = true;
   stones.name = 'crag-stones';
-  // the first steps of the climb, pale: the same stone, lighter
-  const steps = new THREE.InstancedMesh(box, paleMaterial ?? stoneMaterial, pale.length);
-  pale.forEach(([x, y, z, sx, sy, sz, yaw, tilt], i) => { q.setFromEuler(e.set(tilt, yaw, tilt * .7)); steps.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz))); });
-  steps.computeBoundingSphere(); steps.computeBoundingBox();
-  steps.castShadow = false; steps.receiveShadow = true;
-  steps.name = 'crag-steps';
-  // the lamps' flames: the sacred fire's gold, a small bright body that breathes
-  const flame = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.11, 0), new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime },
-    vertexShader: /* glsl */`
-uniform float uTime; varying float vH;
-void main() {
-  vec3 p = position; float s = .9 + .12 * sin(uTime * 7. + instanceMatrix[3].x) + .06 * sin(uTime * 13.1);
-  p.y *= 1.6 * s; vH = position.y;
-  gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p * s, 1.);
-}`,
-    fragmentShader: /* glsl */`
-varying float vH;
-void main() { gl_FragColor = vec4(mix(vec3(1., .72, .28), vec3(1., .93, .62), smoothstep(-.1, .1, vH)) * 1.6, 1.); }`
-  }), flames.length);
-  flames.forEach(([x, y, z], i) => flame.setMatrixAt(i, m.makeTranslation(x, y, z)));
-  flame.computeBoundingSphere();
-  flame.name = 'crag-flames';
+  // the marks into each instance's colour (index.js reads r as pale, b as burning)
+  const c = new THREE.Color();
+  blocks.forEach((_, i) => { const k = marks.get(i); stones.setColorAt(i, c.setRGB(k === 1 ? 1 : 0, 0, k === 2 ? 1 : 0)); });
   // Mist where the falls meet the water and along the rock's waterline: soft puffs that always face the eye, drifting,
   // all of it one draw.
   const feet = [[FALL.x, FALL.z, 2.6, 6], [-101.5, 3.1, 3.2, 7], ...SHORE.map(([x, z]) => [x, z, 1.6, 2])];
@@ -223,6 +204,6 @@ void main() {
   mist.frustumCulled = false;
   mist.renderOrder = 4;
   mist.name = 'crag-mist';
-  group.add(stones, steps, flame, mist);
+  group.add(stones, mist);
   return { group };
 }

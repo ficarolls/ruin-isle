@@ -261,13 +261,12 @@ export function kerbAt(x, z) {
 }
 /**
  * The height a kerb answers to just past a ramp's edge (`a` from along()), or null: none at the grotto's way at the sea
- * or within a metre of the floor. On a steep stretch it answers to higher: one who runs down across it comes from
- * higher up the way.
+ * or within a metre of the floor; on a steep stretch a little higher (KERB_STEEP).
  */
 function kerbOf(r, a) {
   if (a.gap < a.half || a.gap >= a.half + EDGE_STONE.wide || r.half < 1 || a.y < FLOOR + 1) return null;
   for (const g of GAPS) if (RAMPS[g.ramp] === r && g.seg === a.seg && g.side === a.side && Math.abs(a.at - g.at) < g.long / 2) return null;
-  return a.y + a.steep * .8;
+  return a.y + a.steep * KERB_STEEP;
 }
 /**
  * Where the kerb has fallen: on straight upper stretches, a clear gap of 2.5 m with open sky or sea behind it (the
@@ -284,6 +283,9 @@ export const GAPS = [
 ];
 /** The kerb past the way's open edges (crag()): .45 m wide, .6 m over the way (more than a step); the picture lays its stones on it. */
 export const EDGE_STONE = { wide: .45, high: .6 };
+// On a steep stretch a kerb answers to a little higher (.3 of its rise a metre): one who runs down across it comes from
+// higher up the way (walkOff in src/lab/stair.js finds him through at .2).
+const KERB_STEEP = .3;
 /**
  * Where the picture lays the kerb's stones: every .8 m along each ramp's edges (round the outside of its bends too)
  * wherever the rules put a kerb there, as { x, z, y (the way's height), top (the kerb's), nx, nz (out from the way) }.

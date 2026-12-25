@@ -130,3 +130,43 @@ test('under every place of the climb the rules let one stand (its rests and land
   assert.ok(n > 300, `${n} places`);
   assert.ok(off.length <= n * .02, `${off.length} of ${n} off: ${off.slice(0, 8).join('; ')}`);
 });
+
+test('a fall off the stair (through a gap, over the kerb) brings him back to the last rest he stood on, one heart less', async () => {
+  // through each gap: he stood last on the west rest (ramp 3's gap is before it: the south top)
+  for (const g of GAPS) {
+    const run = freeRun(), P = RAMPS[g.ramp].points, [ax, az] = P[g.seg - 1], [bx, bz] = P[g.seg], l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l;
+    const rest = g.ramp === 4 ? STACKS[2] : STACKS[1];
+    const rx = rest.x, rz = rest.z, x = ax + tx * g.at, z = az + tz * g.at, y = land(x, z);
+    Object.assign(run.hero, { x: rx, z: rz, px: rx, pz: rz, y: rest.top, py: rest.top, vy: 0, air: 0, top: rest.top });
+    step(run, {});
+    const hearts = run.hero.hearts;
+    Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vy: 0, air: 0, top: y });
+    step(run, {});
+    let back = null;
+    for (let t = 0; t < 600 && !back; t++) back = step(run, t < 60 ? { x: -tz * g.side, z: tx * g.side } : {}).find(e => e.type === 'back');
+    assert.ok(back, `ramp ${g.ramp}'s gap: brought back`);
+    assert.ok(Math.hypot(run.hero.x - rx, run.hero.z - rz) < .1 && Math.abs(run.hero.y - rest.top) < .01, `on the ${rest.name} rest (${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}, ${run.hero.y.toFixed(1)})`);
+    for (let t = 0; t < 30; t++) step(run, {});
+    assert.ok(run.hero.hearts < hearts, 'a heart less (or more for a long fall)');
+  }
+  // once the meadow's fire is lit no rest pulls him back
+  const g = GAPS[1], run = freeRun(), P = RAMPS[g.ramp].points, [ax, az] = P[g.seg - 1], [bx, bz] = P[g.seg], l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l;
+  run.lit = [...(run.lit ?? []), 'meadow'];
+  const x = ax + tx * g.at, z = az + tz * g.at, y = land(x, z);
+  Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vy: 0, air: 0, top: y });
+  let back = false;
+  for (let t = 0; t < 400; t++) back ||= step(run, t < 60 ? { x: -tz * g.side, z: tx * g.side } : {}).some(e => e.type === 'back');
+  assert.ok(!back && run.hero.y < y - 3, 'after the fire, he stays where he fell');
+});
+
+test('a jump over the kerb and down the rock brings him back too', () => {
+  // where the blind player ran off: the outer side of the round of the south stack at 16.7 m, over the kerb and down
+  const r = RAMPS[2], k = 9, [ax, az] = r.points[k - 1], [bx, bz] = r.points[k], l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l;
+  const x = (ax + bx) / 2, z = (az + bz) / 2, y = land(x, z), w = rampAt(x, z);
+  const out = (land(x + -tz * 4, z + tx * 4) ?? -9) < (land(x + tz * 4, z - tx * 4) ?? -9) ? 1 : -1, dx = -tz * out, dz = tx * out;
+  const run = freeRun();
+  Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vy: 0, air: 0, top: y });
+  let back = null;
+  for (let t = 0; t < 600 && !back; t++) back = step(run, t < 150 ? { x: dx, z: dz, jump: t === 6 || t === 7 } : {}).find(e => e.type === 'back');
+  assert.ok(back, `brought back (he is at ${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}, ${run.hero.y.toFixed(1)}; way ${w.half})`);
+});

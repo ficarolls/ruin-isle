@@ -426,14 +426,14 @@ test('the rock\'s narrow ways are 2.7 m across, and walking along one keeps a ha
   const { GAPS } = await import('../src/levels/isle/meadow/crag.js');
   const g = GAPS[1], r = RAMPS[g.ramp], k = g.seg;
   const [ax, az, ay] = r.points[k - 1], [bx, bz, by] = r.points[k], gl = Math.hypot(bx - ax, bz - az);
-  const mx = ax + (bx - ax) / gl * (g.at - .9), mz = az + (bz - az) / gl * (g.at - .9), w = rampAt(mx, mz);
+  const from = g.at - g.long / 2 + .2, mx = ax + (bx - ax) / gl * from, mz = az + (bz - az) / gl * from, w = rampAt(mx, mz);
   const out = (w.nx * -(bz - az) + w.nz * (bx - ax)) * g.side > 0 ? 1 : -1;
   for (const [steer, pulled] of [[0, true], [1, false]]) {
     const run = createRun({ level: 'isle', seed: 1 });
-    const x = mx + w.nx * out * (r.half - .1), z = mz + w.nz * out * (r.half - .1), y = ay + (by - ay) * (g.at - .9) / gl;
+    const x = mx + w.nx * out * (r.half - .1), z = mz + w.nz * out * (r.half - .1), y = ay + (by - ay) * from / gl;
     Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vy: 0, air: 0 });
-    // Twenty steps on: straight ahead, the ramp's curve has not yet turned away under him.
-    for (let t = 0; t < 20; t++) {
+    // Steps along the gap (2.5 m): straight ahead, still in it.
+    for (let t = 0; t < 22; t++) {
       const along = { x: w.tx, z: w.tz };
       step(run, { x: along.x + steer * w.nx * out * .6, z: along.z + steer * w.nz * out * .6 });
       if (run.hero.air) break;

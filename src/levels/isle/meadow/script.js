@@ -9,6 +9,7 @@ import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
 import { ASIDE, BOWL, BREACH, FLOOR, HEAP, LEDGE, PLACES, SECRET_CHESTS, SPOTS, SWEEP, land } from './land.js';
 import { STACKS, rampAt } from './crag.js';
+import { stairWatch } from './stair.js';
 import { SHORE } from './shore.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
 import { initialMirrors, trace } from './puzzle.js';
@@ -330,6 +331,8 @@ function shoreScene(run, events) {
 
 function update(run, events) {
   keepOnWay(run);
+  // off the rock's stair and under it: back to the last rest (stair.js)
+  stairWatch(run, events);
   const { mirrorTick, chestTick } = run.story;
   const turned = events.find(e => e.type === 'mirror')?.name;
   for (const key of Object.keys(mirrorTick)) if (key !== turned) mirrorTick[key]++;
