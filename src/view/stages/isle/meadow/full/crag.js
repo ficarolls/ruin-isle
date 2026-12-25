@@ -62,6 +62,15 @@ export function makeCrag(file, phone) {
   rock.castShadow = rock.receiveShadow = true;
   grass.receiveShadow = true;
   group.add(rock, grass);
+  // The lowest tier (a phone, or any small device that needs it) draws the light rock and casts no shadow with it; the
+  // rock keeps its own shadow otherwise (no twin: the swap would leave one behind).
+  rock.userData.shadowTwin = 'own';
+  const near = rock.geometry, light = parts.crag_phone.geometry;
+  group.userData.tier = tier => {
+    const low = (tier?.index ?? tier) === 0;
+    rock.geometry = low ? light : near;
+    rock.castShadow = !low;
+  };
   return group;
 }
 

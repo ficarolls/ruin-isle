@@ -73,7 +73,8 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   await breathe();
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
   const floor = await makeGround(heights, grass.uCut, breathe, kit.phone, cragOwns);
-  floor.group.add(makeCrag(files.crag, kit.phone), makeCragDress(stone({ moss: .4 }), kit.toon, shared).group, makeFallen(kit.toon));
+  const cragRock = makeCrag(files.crag, kit.phone);
+  floor.group.add(cragRock, makeCragDress(stone({ moss: .4 }), kit.toon, shared).group, makeFallen(kit.toon));
   const water = makeWater(shared), wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe), trees = await makeTrees(makeRandom(1595498329), breathe, cragTrees());
   const light = makeMeadowEffects(kit, ruins), statue = makeStatue(watcher), shore = makeShore(kit, cloakFile);
@@ -169,6 +170,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
       project.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(project);
       floor.update(frustum);
+      cragRock.userData.tier(frame.tier);
       if (frame.grass !== 'hold') grass.update(camera, frame.tier, tall, frustum, frame.detail, frame.grass === 'send');
     }
   };
