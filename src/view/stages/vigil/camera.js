@@ -621,9 +621,12 @@ export function vigilShot(run, rig, hero, real, calm) {
           // The flame's one staging: the two face to face, the blade between them. A medium shot square to their line,
           // the burning blade, the claw and both faces in its middle third; at the snap the same eye half a metre nearer.
           const mx = (hero.x + foe.x) / 2, mz = (hero.z + foe.z) / 2, near = t >= B.snap - 6 ? .5 : 0;
+          // (Turned to the Keeper's side of their line, behind him: the King's face looks down at the blade, the Keeper
+          // holds it up into the claw.)
           closeAim.set(mx, y + 2.7, mz);
+          const A = [-4.5, 4];      // (from behind the Keeper's shoulder: the King's face and ribs toward us)
           for (const s of [1, -1]) {
-            closeEye.set(mx - fz * s * (8.5 - near), y + 2.3, mz + fx * s * (8.5 - near));
+            closeEye.set(mx + fx * (A[0] - near * .5) - fz * s * (A[1] - near), y + 2.3, mz + fz * (A[0] - near * .5) + fx * s * (A[1] - near));
             if (framed(shot, closeEye, closeAim, portrait ? 70 : 42)) break;
           }
         } else if (run.story.taking === 'dawn' && cut === 1 && t >= B.wide) {

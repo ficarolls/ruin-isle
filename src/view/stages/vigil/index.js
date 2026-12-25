@@ -715,7 +715,8 @@ void main() {
       const drinking = king?.state === 'catch' && (run.story.taking === 'dawn' || run.story.taking === 'fire') ? run.tick - run.story.takeAt + frame.mix : -1;
       if (drinking >= 0) {
         const D = TAKINGS.dawn, F = TAKINGS.fire;
-        const k = run.story.taking === 'fire' ? 1 - .5 * smoothstep(F.river, F.snap, drinking) + .5 * smoothstep(F.drunk, F.out, drinking)
+        // (After the snap almost all of it goes: the ember in the stump is the only light near the blade.)
+        const k = run.story.taking === 'fire' ? 1 - .5 * smoothstep(F.river, F.snap, drinking) - .4 * smoothstep(F.snap, F.snap + 20, drinking) + .9 * smoothstep(F.again, F.out + 20, drinking)
           : 1 - .85 * smoothstep(D.open, D.open + 18, drinking) - .15 * smoothstep(D.shut - 4, D.shut + 4, drinking) + smoothstep(D.line, D.line + 60, drinking);
         const keep = Math.min(1, Math.max(.0, k));
         for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].w *= keep;
