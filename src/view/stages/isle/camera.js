@@ -4,6 +4,7 @@
 
 import { over } from '../../../levels/isle/make.js';
 import { nearCrag, wayRoom } from '../../../levels/isle/meadow/crag.js';
+import { drawnRock } from './meadow/full/eyerock.js';
 import { inBoxFrame } from '../../../geometry.js';
 
 const NEAR = [[.5, 0], [-.5, 0], [0, .5], [0, -.5]];
@@ -16,15 +17,22 @@ export function eyeFor(level, views = []) {
 
   /** Whether a point is inside the land or a platform. `t` is the tick for the moving ones. */
   function inside(x, y, z, t, run) {
-    // In the rock's way the picture is cut clear .6 m past its edge, wider as it rises: there only its floor counts (the
-    // rules' coarse rock map would put a wall at its very edge and press the eye onto his head).
-    const room = nearCrag(x, z) ? wayRoom(x, z, y) : null;
-    if (room !== null && y < room + 3) return y < room + .6;
-    const ground = level.land(x, z);
-    // the crag's drawn rock stands proud of its rules' top (a rim, a facet): the eye keeps .6 m over it there
-    if (ground !== null && y < ground + (nearCrag(x, z) ? .6 : .3)) return true;
-    // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it.
-    for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
+    // Round the rock's way the eye keeps out of the drawn rock itself (meadow/full/eyerock.js, laid from the loaded
+    // mesh): its wall is the picture's. Where no rock is drawn there, the land (the ledge, the meadow) still counts.
+    const drawn = nearCrag(x, z) ? drawnRock.inside?.(x, y, z) : undefined;
+    if (drawn === true) return true;
+    if (drawn === false) {
+      if (!drawnRock.hasRock(x, z)) { const ground = level.land(x, z); if (ground !== null && y < ground + .3) return true; }
+    } else {
+      // Until the mesh is laid: in the way's room (cut .6 m past its edge, 3 m up) only its floor counts; elsewhere the
+      // rules' coarse rock, .6 m over it on the crag (its drawn rock stands proud of the rules' top).
+      const room = nearCrag(x, z) ? wayRoom(x, z, y) : null;
+      if (room !== null && y < room + 3) return y < room + .6;
+      const ground = level.land(x, z);
+      if (ground !== null && y < ground + (nearCrag(x, z) ? .6 : .3)) return true;
+      // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it.
+      for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
+    }
     for (const b of level.closed) if (x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 && z < b.z1) return true;
     for (const r of rocks) {
       // An open gate is no wall to the eye either.

@@ -1,6 +1,7 @@
 // The crag's picture: its rock and grass from public/crag.glb (tools/rock), the waterfall and pool, the bowl (the
 // court's breach wall and its heap are in breach.js). The rules (levels/isle/meadow/crag.js) say where one walks; the rock was cut to them.
 import * as THREE from 'three';
+import { buildDrawnRock } from './eyerock.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALL, POOL, crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
 import { BOWL, CRAG_FLOOR } from '../../../../../levels/isle/meadow/land.js';
@@ -60,6 +61,8 @@ export function makeCrag(file, phone) {
     part.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
   }
   rock.name = 'crag-rock'; grass.name = 'crag-turf';
+  // The eye's rock round the way, from this very mesh (eyerock.js), laid between frames
+  buildDrawnRock(parts.crag_near, () => new Promise(done => setTimeout(done, 0)));
   rock.castShadow = rock.receiveShadow = true;
   grass.receiveShadow = true;
   group.add(rock, grass);

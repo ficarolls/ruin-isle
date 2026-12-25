@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as THREE from 'three';
 import { step } from '../src/sim.js';
 import '../src/levels/index.js';
-import { EDGE_STONE, GAPS, LAMPS, LANDINGS, RAMPS, STACKS, crag, kerbAt, rampAt } from '../src/levels/isle/meadow/crag.js';
+import { EDGE_STONE, GAPS, LAMPS, LANDINGS, RAMPS, STACKS, crag, kerbAt, rampAt, wayRoom } from '../src/levels/isle/meadow/crag.js';
 import { land } from '../src/levels/isle/meadow/land.js';
 import { LINES, STRETCHES, WHOLE, freeRun, walkLine, walkOff } from '../src/lab/stair.js';
 
@@ -113,13 +113,13 @@ async function rockMesh() {
   };
 }
 
-test('under every place of the climb the rules let one stand (its rests and landings) the rock is drawn within 15 cm', async () => {
+test('under every place of the climb the rules let one stand (its rests and landings, off the ways\' paved rooms) the rock is drawn within 15 cm', async () => {
   const top = await rockMesh(), off = [];
   let n = 0;
   for (const s of [...STACKS.map(s => ({ x: s.x, z: s.z, r: s.r * .9, y: s.top })), ...LANDINGS]) {
     for (let x = s.x - s.r; x <= s.x + s.r; x += .5) for (let z = s.z - s.r; z <= s.z + s.r; z += .5) {
       // the way's paving, the kerb's stones and the bowl's paved round are drawn at their own height: here only the rock
-      if (Math.hypot(x - s.x, z - s.z) > s.r || rampAt(x, z) || kerbAt(x, z) !== null || Math.hypot(x - STACKS[3].x + 2, z - STACKS[3].z + 2) < 5.2) continue;
+      if (Math.hypot(x - s.x, z - s.z) > s.r || rampAt(x, z) || kerbAt(x, z) !== null || wayRoom(x, z) !== null || Math.hypot(x - STACKS[3].x + 2, z - STACKS[3].z + 2) < 5.2) continue;
       const y = crag(x, z, false);
       if (y === null || Math.abs(y - s.y) > .01) continue;
       n++;
@@ -278,4 +278,34 @@ test('on the stair the eye never turns the view of a standing hero, and keeps 3 
   }
   assert.equal(turned, 0, `the view turned under a standing hero ${turned} of ${n} times`);
   assert.equal(steep, 0, `the eye stood steeper than 56° ${steep} of ${n} times`);
+});
+
+test('the paving lies on top: over the bowl\'s round and the rests of the way the court\'s stones stand at least 2 cm over the drawn rock', async () => {
+  const top = await rockMesh();
+  const noop = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : noop, apply: () => noop, set: () => true });
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => noop, style: {} }) };
+  const { makeCragDress } = await import('../src/view/stages/isle/meadow/full/cragdress.js');
+  const { BOWL } = await import('../src/levels/isle/meadow/crag.js');
+  const dress = makeCragDress(new THREE.MeshBasicMaterial(), null, { uTime: { value: 0 } }), stones = dress.group.getObjectByName('crag-stones');
+  dress.group.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), under = [];
+  const paving = (x, z, y) => { ray.set(new THREE.Vector3(x, y + .5, z), down); ray.far = .8; return ray.intersectObject(stones, false)[0]?.point.y ?? null; };
+  let n = 0;
+  // the bowl's round, its middle rings
+  for (const r of [1.95, 3.0]) for (let a = 0; a < Math.PI * 2; a += .2) {
+    const x = BOWL.x + Math.cos(a) * r, z = BOWL.z + Math.sin(a) * r, p = paving(x, z, BOWL.y), rock = top(x, z, BOWL.y + .5);
+    n++; if (p === null || rock !== null && p < rock + .02) under.push(`bowl round ${x.toFixed(1)}, ${z.toFixed(1)}: paving ${p?.toFixed(3)}, rock ${rock?.toFixed(3)}`);
+  }
+  // along the middle of every ramp, every metre
+  for (const r of RAMPS) {
+    if (r.half < 1) continue;
+    for (let i = 1; i < r.points.length; i++) {
+      const [ax, az] = r.points[i - 1], [bx, bz] = r.points[i], l = Math.hypot(bx - ax, bz - az);
+      for (let s = .5; s < l; s += 1) {
+        const x = ax + (bx - ax) * s / l, z = az + (bz - az) * s / l, y = land(x, z), p = paving(x, z, y), rock = top(x, z, y + .5);
+        n++; if (p === null || rock !== null && p < rock + .02) under.push(`way ${x.toFixed(1)}, ${z.toFixed(1)}: paving ${p?.toFixed(3)}, rock ${rock?.toFixed(3)}`);
+      }
+    }
+  }
+  assert.ok(under.length <= n * .01, `${under.length} of ${n} places with the rock over the paving: ${under.slice(0, 6).join('; ')}`);
 });

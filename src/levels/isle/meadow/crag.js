@@ -191,7 +191,7 @@ export function wayRoom(x, z, at = -Infinity) {
     if (r.half < 1) continue;
     const a = along(r, x, z);
     // the cut's walls lean back .45 m a metre above 3 m: higher up the room is wider
-    if (a.gap < a.half + .55 && (y === null || a.y > y)) y = a.y;
+    if (a.gap < a.half + .6 && (y === null || a.y > y)) y = a.y;
   }
   return y;
 }
