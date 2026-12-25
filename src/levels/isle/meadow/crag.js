@@ -193,10 +193,13 @@ export function crag(x, z, rock = true) {
   // Just past its edge, where it is high enough to fall from, a low kerb of stones (EDGE_STONE): a walk stops at it, a
   // jump goes over it.
   let way = null, kerb = null;
+  const rooms = [];
   for (const r of RAMPS) {
     const a = along(r, x, z), k = kerbOf(r, a);
     if (a.gap < a.half && (way === null || a.y > way)) way = a.y;
     else if (k !== null && (kerb === null || k > kerb)) kerb = k;
+    // the clear room beside its band (tools/rock cuts the rock .6 m past it): no rest stands there at another height
+    if (r.half >= 1 && a.gap < a.half + .6) rooms.push(a.y);
   }
   for (const l of LANDINGS) if (Math.hypot(x - l.x, z - l.z) < l.r && (way === null || l.y > way)) way = l.y;
   if (way !== null) return way;
@@ -206,7 +209,7 @@ export function crag(x, z, rock = true) {
   for (const s of STACKS) {
     // A rest is level within .9 of its radius (inside its outline), where the picture lays its shelf level too
     // (tools/rock facets3.py); past that its rock falls away as the picture draws it.
-    if (Math.hypot(x - s.x, z - s.z) > s.r * REST || !inside(s.corners, x, z)) continue;
+    if (Math.hypot(x - s.x, z - s.z) > s.r * REST || !inside(s.corners, x, z) || rooms.some(y => Math.abs(y - s.top) > .5)) continue;
     best = Math.max(best ?? -Infinity, s.top);
   }
   // a rest at the way's height goes on from it: no kerb between them

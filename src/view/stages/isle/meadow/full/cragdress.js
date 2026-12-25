@@ -3,7 +3,7 @@
 // round on its drum and its broken ring wall, and mist where the falls meet the sea. The meadow's own trees grow on the
 // crag too (cragTrees, drawn by full/grass.js). Each kind is one draw.
 import * as THREE from 'three';
-import { BOWL, FALL, GAPS, LAMPS, LANDINGS, RAMPS, RESTS, crag, parapet, rockTop, wayEdges, wayNear } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, FALL, GAPS, LAMPS, LANDINGS, RAMPS, RESTS, crag, kerbAt, parapet, rockTop, wayEdges, wayNear } from '../../../../../levels/isle/meadow/crag.js';
 import { makeRandom } from './grass.js';
 import { SHORE } from './cragshore.js';
 
@@ -62,6 +62,15 @@ export function makeCragDress(stoneMaterial, toon, shared) {
         const y = climbs ? ay + (by - ay) * (row + 1) / rows : ay + (by - ay) * t;
         const across = 2 * (halfAt(i - 1) + (halfAt(i) - halfAt(i - 1)) * t) - .1, n = Math.max(2, Math.round(across / 1.05 + random() * .4)), w = across / n;
         const first = k === 0 && y > ay - 1e-6 && y < 3.4 && climbs || k === 0 && i === 3 && t > .6;
+        // beside a wall the rock's floor runs .6 m past the paving (bright in the light): a gutter of the same stone covers it
+        for (const side of [1, -1]) {
+          const half = across / 2 + .05, gx = x + nx * side * (half + .3), gz = z + nz * side * (half + .3);
+          const own = wayNear(gx, gz), q = crag(gx, gz), kerb = kerbAt(gx, gz);
+          // where the kerb's stones stand there is no gutter
+          if (y < 2.2 || kerb !== null && q !== null && Math.abs(q - kerb) < .05) continue;
+          if (own.ramp !== k || own.seg !== i || own.at < .02 || own.at > own.long - .02 || q === null || q < y - .3 && kerb === null) continue;
+          put(gx, y - .1, gz, .62, .22, l / rows - .02, yaw, (random() - .5) * .02);
+        }
         for (let j = 0; j < n; j++) {
           const o = -across / 2 + w * (j + .5) + (random() - .5) * .08, sx = x + nx * o, sz = z + nz * o, own = wayNear(sx, sz);
           if (own.ramp !== k || own.seg !== i || own.at < .02 || own.at > own.long - .02) continue;
@@ -118,11 +127,27 @@ export function makeCragDress(stoneMaterial, toon, shared) {
   }
   // the parapet: the rules' blocks (crag.js parapet()), each a solid there
   for (const p of parapet()) put(p.x, BOWL.y + p.tall / 2 + .1, p.z, .95, p.tall, .5, -p.a + Math.PI / 2, (random() - .5) * .1);
-  // the kerb: a low broken wall of the court's stone on the rules' kerb, every .8 m a block a metre long (they overlap),
-  // standing to its top less a hand (crag.js wayEdges), set .15 m into the rock, each a little its own size and lean
-  for (const p of wayEdges()) {
-    const top = p.top - random() * .06, tall = top - p.y + .15;
-    put(p.x, top - tall / 2, p.z, .46 + random() * .06, tall, .95 + random() * .15, Math.atan2(-p.nz, p.nx) + Math.PI / 2 + (random() - .5) * .08, (random() - .5) * .05);
+  // the kerb: a low broken wall of the court's stone on the rules' kerb (crag.js wayEdges, a point every .8 m along each
+  // edge in order): long pieces of two to four points that touch end to end, now and then a short one lying tipped
+  // between them, as the court's low walls; each stands to the kerb's top less a hand, set .15 m into the rock
+  const edges = wayEdges(), runs = [];
+  for (const p of edges) { const last = runs.at(-1)?.at(-1); if (last && Math.hypot(p.x - last.x, p.z - last.z) < 1.2) runs.at(-1).push(p); else runs.push([p]); }
+  const up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(), across = new THREE.Vector3(), basis = new THREE.Matrix4();
+  for (const run of runs) for (let i = 0; i < run.length;) {
+    const n = Math.min(run.length - i, 2 + Math.floor(random() * 3)), a = run[i], b = run[i + n - 1];
+    const lie = n === 2 && random() < .25;
+    // the piece from the first point to the last, half a step past each (so pieces meet), its top along the kerb's
+    along.set(b.x - a.x, b.top - a.top, b.z - a.z);
+    const span = along.length(), long = span + .78 + (lie ? -.3 : 0);
+    if (span < 1e-6) along.set(-a.nz, 0, a.nx); else along.divideScalar(span);
+    across.crossVectors(up, along).normalize();
+    const lift = new THREE.Vector3().crossVectors(along, across).normalize();
+    const top = (a.top + b.top) / 2 - random() * .06, floor = (a.y + b.y) / 2, tall = lie ? .32 : top - floor + .15;
+    const mid = new THREE.Vector3((a.x + b.x) / 2, lie ? floor + .1 : top - tall / 2, (a.z + b.z) / 2);
+    const quat = new THREE.Quaternion().setFromRotationMatrix(basis.makeBasis(across, lift, along));
+    if (lie) quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, .35)));
+    blocks.push([mid.x, mid.y, mid.z, .48 + random() * .06, tall, long, 0, 0, quat]);
+    i += n;
   }
   // where the kerb has fallen: its stones lie tipped past the edge on the rock, if there is rock near under it
   for (const g of GAPS) {
@@ -156,8 +181,8 @@ export function makeCragDress(stoneMaterial, toon, shared) {
   for (let i = 0; i < box.attributes.position.count; i++) tint.set([1, .45, 0, 1], i * 4);
   box.setAttribute('color', new THREE.BufferAttribute(tint, 4));
   const stones = new THREE.InstancedMesh(box, stoneMaterial, blocks.length);
-  blocks.forEach(([x, y, z, sx, sy, sz, yaw, tilt], i) => {
-    q.setFromEuler(e.set(tilt, yaw, tilt * .7));
+  blocks.forEach(([x, y, z, sx, sy, sz, yaw, tilt, turned], i) => {
+    if (turned) q.copy(turned); else q.setFromEuler(e.set(tilt, yaw, tilt * .7));
     stones.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz)));
   });
   // Its bounds from the stones themselves, not the one box at the origin: else it is culled wherever the court is not in view.

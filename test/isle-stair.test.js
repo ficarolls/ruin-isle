@@ -170,3 +170,83 @@ test('a jump over the kerb and down the rock brings him back too', () => {
   for (let t = 0; t < 600 && !back; t++) back = step(run, t < 150 ? { x: dx, z: dz, jump: t === 6 || t === 7 } : {}).find(e => e.type === 'back');
   assert.ok(back, `brought back (he is at ${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}, ${run.hero.y.toFixed(1)}; way ${w.half})`);
 });
+
+test('the eye on the stair: every 3 m, three across, looking ahead and a little aside, never in the rock nor in a crown, and the hero seen', async () => {
+  // The picture's rock and the trees' leaves as triangles in a 2 m grid, for segments and "inside".
+  const file = await readFile(new URL('../public/crag.glb', import.meta.url));
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '');
+  gltf.scene.updateMatrixWorld(true);
+  const tris = mesh => {
+    const g = mesh.geometry, p = g.attributes.position, v = new THREE.Vector3(), out = [];
+    for (let i = 0; i < (g.index ? g.index.count : p.count); i += 3) {
+      const t = [];
+      for (let k = 0; k < 3; k++) { v.fromBufferAttribute(p, g.index ? g.index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld); t.push(v.x, v.y, v.z); }
+      out.push(t);
+    }
+    return out;
+  };
+  const grid = list => {
+    const cells = new Map();
+    list.forEach((t, n) => {
+      for (let a = Math.floor(Math.min(t[0], t[3], t[6]) / 2); a <= Math.floor(Math.max(t[0], t[3], t[6]) / 2); a++)
+        for (let b = Math.floor(Math.min(t[2], t[5], t[8]) / 2); b <= Math.floor(Math.max(t[2], t[5], t[8]) / 2); b++) (cells.get(a * 4096 + b) ?? cells.set(a * 4096 + b, []).get(a * 4096 + b)).push(n);
+    });
+    // every crossing of p→q: [distance along (0..1), facing p?]
+    return (p, q) => {
+      const out = [], seen = new Set(), dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], n = Math.ceil(Math.hypot(dx, dz)) + 1;
+      for (let s = 0; s <= n; s++) for (let a = Math.floor((p[0] + dx * s / n) / 2) - 1; a <= Math.floor((p[0] + dx * s / n) / 2) + 1; a++) for (let b = Math.floor((p[2] + dz * s / n) / 2) - 1; b <= Math.floor((p[2] + dz * s / n) / 2) + 1; b++) for (const i of cells.get(a * 4096 + b) ?? []) {
+        if (seen.has(i)) continue; seen.add(i);
+        const t = list[i], e1 = [t[3] - t[0], t[4] - t[1], t[5] - t[2]], e2 = [t[6] - t[0], t[7] - t[1], t[8] - t[2]];
+        const h = [dy * e2[2] - dz * e2[1], dz * e2[0] - dx * e2[2], dx * e2[1] - dy * e2[0]], det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+        if (Math.abs(det) < 1e-12) continue;
+        const o = [p[0] - t[0], p[1] - t[1], p[2] - t[2]], u = (o[0] * h[0] + o[1] * h[1] + o[2] * h[2]) / det;
+        if (u < 0 || u > 1) continue;
+        const qv = [o[1] * e1[2] - o[2] * e1[1], o[2] * e1[0] - o[0] * e1[2], o[0] * e1[1] - o[1] * e1[0]], v = (dx * qv[0] + dy * qv[1] + dz * qv[2]) / det;
+        if (v < 0 || u + v > 1) continue;
+        const w = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) / det;
+        if (w < 0 || w > 1) continue;
+        const nrm = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        out.push([w, nrm[0] * dx + nrm[1] * dy + nrm[2] * dz < 0]);
+      }
+      return out.sort((a, b) => a[0] - b[0]);
+    };
+  };
+  let near = null; gltf.scene.traverse(o => { if (o.isMesh && o.name === 'crag_near') near = o; });
+  const rock = grid(tris(near));
+  const inRock = (x, y, z) => { const h = rock([x, y, z], [x + .0131, 200, z + .0077]); return h.length > 0 && !h[0][1]; };
+  const noop = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : noop, apply: () => noop, set: () => true });
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => noop, style: {} }) };
+  const { makeTrees, makeRandom } = await import('../src/view/stages/isle/meadow/full/grass.js');
+  const { cragTrees } = await import('../src/view/stages/isle/meadow/full/cragdress.js');
+  const trees = await makeTrees(makeRandom(1595498329), async () => {}, cragTrees());
+  let leafMesh = null; trees.traverse(o => { if (o.isMesh && (!leafMesh || o.geometry.attributes.position.count > leafMesh.geometry.attributes.position.count)) leafMesh = o; });
+  const leafTris = tris(leafMesh), leaves = grid(leafTris), centres = leafTris.filter((_, i) => i % 2 === 0).map(t => [(t[0] + t[6]) / 2, (t[1] + t[7]) / 2, (t[2] + t[8]) / 2]);
+  const inCrown = (x, y, z) => centres.filter(c => (c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2 < .49).length >= 3;
+  const { createCamera } = await import('../src/camera.js');
+  const { eyeFor } = await import('../src/view/stages/isle/camera.js');
+  const { meadowView } = await import('../src/view/stages/isle/meadow/index.js');
+  const { floor } = await import('../src/levels/ground.js');
+  const { LEVELS } = await import('../src/levels/index.js');
+  const eye = eyeFor(LEVELS.isle, [meadowView]), run = freeRun(), rig = createCamera();
+  rig.resize(1280, 720); rig.place(eye, (x, z) => floor(run, x, z, run.hero.y + .6)?.y ?? null);
+  let poses = 0; const faults = [];
+  for (let i = 1, s = 0; i < WHOLE.length; i++) {
+    const [ax, az] = WHOLE[i - 1], [bx, bz] = WHOLE[i], l = Math.hypot(bx - ax, bz - az); if (l < 1e-6) continue;
+    const tx = (bx - ax) / l, tz = (bz - az) / l;
+    for (let d = (3 - s % 3) % 3; d < l; d += 3) for (const off of [-.9, 0, .9]) for (const aside of [0, .5]) {
+      const x = ax + tx * d - tz * off, z = az + tz * d + tx * off, y = land(x, z);
+      if (y === null) continue;
+      Object.assign(run.hero, { x, z, px: x, pz: z, y, py: y, vx: 0, vz: 0, vy: 0, air: 0, fx: tx, fz: tz, state: 'move' });
+      rig.reset(run.hero); rig.yaw = Math.atan2(tx, tz) + aside; rig.turn(1e-7, 0);
+      for (let t = 0; t < 20; t++) rig.update(run, x, y, z, 1 / 30, false);
+      const c = rig.camera.position, e = [c.x, c.y, c.z], seen = p => rock(e, p).length === 0 && leaves(e, p).length < 4;
+      poses++;
+      if (inRock(...e)) faults.push(`in the rock at ${x.toFixed(1)}, ${z.toFixed(1)} (${off}, ${aside})`);
+      else if (inCrown(...e)) faults.push(`in a crown at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      else if (!seen([x, y + 1.1, z]) && !seen([x, y + 1.6, z])) faults.push(`hero hidden at ${x.toFixed(1)}, ${z.toFixed(1)} (${off}, ${aside})`);
+    }
+    s += l;
+  }
+  assert.ok(poses > 250, `${poses} poses`);
+  assert.deepEqual(faults, []);
+});

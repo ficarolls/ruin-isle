@@ -34,9 +34,10 @@ function offset(chain, off) {
 /**
  * A walker who holds a key along the way on the line `off` metres left of its middle (looking 1.5 m ahead, as one who
  * turns into a bend), up (`dir` 1) or down, walking or at the fast run, never jumping. Returns whether he got through
- * and, if not, where he stopped, left the way or fell; `onTick(run)` sees every tick.
+ * and, if not, where he stopped, left the way or fell; `onTick(run, order, events)` sees every tick (orders on the
+ * recorder's 1/8 grid).
  */
-export function walkLine(off, dir = 1, fast = false, chain = WHOLE, onTick = null, run = freeRun()) {
+export function walkLine(off, dir = 1, fast = false, chain = WHOLE, onTick = null, run = freeRun(), onStart = null) {
   const base = (dir > 0 ? chain : [...chain].reverse()).filter((p, i, a) => !i || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 1e-6);
   const way = offset(base, off), len = [0];
   for (let i = 1; i < way.length; i++) len.push(len[i - 1] + Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]));
@@ -57,14 +58,16 @@ export function walkLine(off, dir = 1, fast = false, chain = WHOLE, onTick = nul
   };
   const [ax, az] = way[0], [bx, bz] = way[1], l0 = len[1], x0 = ax + (bx - ax) / l0 * .6, z0 = az + (bz - az) / l0 * .6, y0 = land(x0, z0);
   Object.assign(run.hero, { x: x0, z: z0, px: x0, pz: z0, y: y0, py: y0, vy: 0, air: 0, top: y0, fx: (bx - ax) / l0, fz: (bz - az) / l0 });
+  onStart?.(run);
   let s = 0, still = 0;
   for (let t = 0; t < 60 * 90; t++) {
     const h = run.hero, n = near(h.x, h.z, s);
     s = Math.max(s, n.s);
     if (s >= len.at(-1) - 1.5) return { through: true, s, of: len.at(-1) };
     const a = at(s + 1.5), ix = a.x - h.x, iz = a.z - h.z, m = Math.hypot(ix, iz) || 1, bx0 = h.x, bz0 = h.z;
-    step(run, { x: ix / m, z: iz / m, run: fast });
-    onTick?.(run);
+    const order = { x: Math.round(ix / m * 8) / 8, z: Math.round(iz / m * 8) / 8, run: fast };
+    const events = step(run, order);
+    onTick?.(run, order, events);
     if (Math.hypot(h.x - bx0, h.z - bz0) < .02 && !h.air) { if (++still > 90) return { through: false, s, of: len.at(-1), why: 'stopped', x: h.x, z: h.z, y: h.y }; } else still = 0;
     if (n.d > 2.6) return { through: false, s, of: len.at(-1), why: 'left the way', x: h.x, z: h.z, y: h.y };
     if (!h.air && h.y < n.y - 1.3) return { through: false, s, of: len.at(-1), why: 'fell', x: h.x, z: h.z, y: h.y };
