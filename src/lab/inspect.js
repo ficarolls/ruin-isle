@@ -1,4 +1,4 @@
-import { stops } from '../geometry.js';
+import { inBoxFrame, stops } from '../geometry.js';
 import { gaitOf } from '../arsenal.js';
 import { body, clearRay, clearsSweep, distance, facingToward, lowBlow, position, rayDisc, touches } from '../enemies.js';
 import { dashLength, dashPath, dashProtected } from '../sim.js';
@@ -206,7 +206,7 @@ function wallDepth(ground, run, point, radius) {
     if (c.gate && run.gates[c.gate] === 'open') continue;
     // A solid with heights stops only what shares them (the isle's platforms): the rules' own test.
     if (!stops(c, point)) continue;
-    const x = Math.abs(point.x - c.x), z = Math.abs(point.z - c.z);
+    const [lx, lz] = c.box ? inBoxFrame(c, point.x, point.z) : [point.x - c.x, point.z - c.z], x = Math.abs(lx), z = Math.abs(lz);
     if (c.box) {
       const dx = x - c.hx, dz = z - c.hz;
       if (dx >= radius || dz >= radius) continue;

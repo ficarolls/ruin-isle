@@ -1,7 +1,7 @@
 import { seeded } from './cards.js';
 import { gaitOf } from './arsenal.js';
 import { dropHeart } from './script.js';
-import { clamp } from './geometry.js';
+import { clamp, rayIntoBox } from './geometry.js';
 import { groundOf } from './levels/ground.js';
 import { overlap, TALL } from './space.js';
 import { STAIR } from './levels/vigil/land.js';
@@ -45,16 +45,7 @@ export function clearRay(run, a, b, skip, padding = 0) {
 }
 
 /** How far along a ray (from x, z along dx, dz) a box solid begins; Infinity if the ray never enters it. */
-export function rayBox(x, z, dx, dz, c) {
-  let t0 = -Infinity, t1 = Infinity;
-  for (const [o, d, h] of [[x - c.x, dx, c.hx], [z - c.z, dz, c.hz]]) {
-    if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return Infinity; continue; }
-    const p = (-h - o) / d, q = (h - o) / d;
-    t0 = Math.max(t0, Math.min(p, q));
-    t1 = Math.min(t1, Math.max(p, q));
-  }
-  return t0 <= t1 && t1 > 0 ? Math.max(0, t0) : Infinity;
-}
+export const rayBox = (x, z, dx, dz, c) => rayIntoBox(x, z, dx, dz, c);
 
 export function touches(mark, target, radius) {
   // Height is real: a mark and a body touch only where their heights overlap too (both fill every height in old places).

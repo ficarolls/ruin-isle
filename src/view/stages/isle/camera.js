@@ -3,6 +3,7 @@
 // places where it stands back and looks (`vista`) from the pictures of its parts.
 
 import { over } from '../../../levels/isle/make.js';
+import { inBoxFrame } from '../../../geometry.js';
 
 const NEAR = [[.5, 0], [-.5, 0], [0, .5], [0, -.5]];
 
@@ -22,7 +23,10 @@ export function eyeFor(level, views = []) {
     for (const r of rocks) {
       // An open gate is no wall to the eye either.
       if (r.gate && run?.gates?.[r.gate] === 'open') continue;
-      if (x > r.x - r.hx && x < r.x + r.hx + .4 && z > r.z - r.hz && z < r.z + r.hz && y < r.high + .3) return true;
+      if (r.turn) {
+        const [lx, lz] = inBoxFrame(r, x, z);
+        if (Math.abs(lx) < r.hx + .2 && Math.abs(lz) < r.hz + .2 && y < r.high + .3) return true;
+      } else if (x > r.x - r.hx && x < r.x + r.hx + .4 && z > r.z - r.hz && z < r.z + r.hz && y < r.high + .3) return true;
     }
     for (const d of discs) if (y < d.high + .3 && (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + .3) ** 2) return true;
     return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3);

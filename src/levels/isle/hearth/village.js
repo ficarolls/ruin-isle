@@ -52,12 +52,23 @@ export const ROADS = [
   { to: 'shore', points: [[X - 4, Z - 13], [X - 8, Z - 70], [X - 4, Z - 150]] }
 ];
 
-/** Solid things of the village for the rules: each house as two discs along its front, the tower, the figures, the fire's rim. */
+/** The stone a house stands on and its steps down to the square, as tools/hearth.py lays them (in the house's frame). */
+export const PLINTH = { w: 10.5, d: 8.5, steps: { w: 2.4, at: 4.5, each: .5, rise: .3 } };
+/** A step lower than this is walked up; a higher one is a wall. */
+const WALKED = .35;
+
+/**
+ * Solid things of the village for the rules, as the picture draws them (check.py ground holds them to it): each house
+ * a box turned to the fire on its drawn walls, its plinth where it is higher than a step and the steps that are, the
+ * long houses' porch posts; the tower, the figures, the fire's rim.
+ */
 export function villageColliders() {
   const out = [];
   for (const [i, h] of HOUSES.entries()) {
-    const ax = Math.cos(h.yaw), az = -Math.sin(h.yaw), r = h.d / 2, off = Math.max(0, h.w / 2 - r);
-    for (const s of [-1, 1]) out.push({ name: `house-${i}`, x: h.x + ax * off * s, z: h.z + az * off * s, r, low: GROUND - 2, high: GROUND + h.plinth + h.h + 2.4 });
+    const name = `house-${i}`, turn = h.yaw, side = [Math.sin(turn), Math.cos(turn)], across = [Math.cos(turn), -Math.sin(turn)];
+    const along = (a, f) => ({ x: h.x + across[0] * a + side[0] * f, z: h.z + across[1] * a + side[1] * f });
+    out.push({ name, box: true, turn, x: h.x, z: h.z, hx: h.w / 2, hz: h.d / 2, low: GROUND - 2, high: GROUND + h.plinth + h.h + 2.4 });
+    if (h.kind === 'long') for (const s of [-1.7, 1.7]) out.push({ name: `${name}-post`, ...along(s, h.d / 2 + 1.6), r: .2, low: GROUND - 1, high: GROUND + h.plinth + 2.6 });
   }
   out.push({ name: 'bell-tower', box: true, x: TOWER.x, z: TOWER.z, hx: TOWER.half, hz: TOWER.half, low: GROUND - 2, high: GROUND + TOWER.plinth + TOWER.h + 4 });
   out.push({ name: 'well', x: WELL.x, z: WELL.z, r: WELL.r, low: GROUND - 1, high: GROUND + .9 });
