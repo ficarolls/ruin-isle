@@ -6,7 +6,7 @@ import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
 import { TUNING } from '../src/tuning.js';
 import { IDS } from '../src/levels/isle/index.js';
-import { PLACES, LEDGE, SPOTS, land, ASIDE, HEAP } from '../src/levels/isle/meadow/land.js';
+import { PLACES, LEDGE, SPOTS, land, ASIDE, HEAP, SWEEP } from '../src/levels/isle/meadow/land.js';
 import { GOAT_PATH, RAMPS, STACKS } from '../src/levels/isle/meadow/crag.js';
 import { THINGS, ROAD } from '../src/levels/isle/meadow/toys.js';
 import { WATCHER } from '../src/levels/isle/meadow/watcher.js';
@@ -118,6 +118,34 @@ test('the Stone Watcher: five blows and more, three parts, he tears out a column
   // He is not dead: he sits awake by the wall, out of the breach his arm cleared.
   const e = run.enemies.find(f => f.guard === 'watcher' && f.state === 'awake');
   assert.ok(e && Math.hypot(e.x - ASIDE.x, e.z - ASIDE.z) < .1, 'he steps out of the way');
+  // At his waking the hero is whole again; at the sweep the eye goes the way up, with Flick's line.
+  const awake = events.findIndex(ev => ev.type === 'awake' && ev.name === 'watcher');
+  assert.ok(events.slice(awake - 3, awake + 3).some(ev => ev.type === 'heal') || run.hero.hearts === run.hero.maxHearts);
+  const look = events.find(ev => ev.type === 'wayLook');
+  assert.ok(look && look.path.length === 3, 'the eye goes the way up at the sweep');
+  assert.ok(events.indexOf(look) < events.indexOf(swept) && events.some(ev => ev.type === 'say' && ev.line === 'heapUp'));
+});
+
+test('the Watcher\'s deed waits until the hero is near enough to see it, and heals him at his waking', () => {
+  const fight = FIGHTS.watcher, run = fight.setup({ seed: 3 }), memory = newMemory();
+  const hurt = [];
+  for (let t = 0; t < 8 * 60 * 60 && run.stepName !== 'free'; t++) {
+    const ev = step(run, BOTS.careful(run, memory));
+    if (ev.some(e => e.type === 'awake')) hurt.push(run.hero.hearts === run.hero.maxHearts);
+    if (run.status === 'down' && run.downTick > 200) break;
+  }
+  assert.equal(run.stepName, 'free');
+  assert.deepEqual(hurt, [true], 'whole at his waking');
+  // The hero goes far off (30 m north of the sweep, on the meadow): he stays on his knee, the heap stands.
+  Object.assign(run.hero, { x: SWEEP.x, z: SWEEP.z + 30, px: SWEEP.x, pz: SWEEP.z + 30, y: land(SWEEP.x, SWEEP.z + 30) });
+  for (let t = 0; t < 600; t++) step(run, { x: 0, z: 0 });
+  const e = run.enemies.find(f => f.guard === 'watcher' && f.state === 'awake');
+  assert.ok(!e.deed, `the deed began unseen: ${e.deed}`);
+  assert.equal(run.gates.heap, 'shut');
+  // Back within 20 m: the deed begins.
+  Object.assign(run.hero, { z: SWEEP.z + 18, pz: SWEEP.z + 18, y: land(SWEEP.x, SWEEP.z + 18) });
+  for (let t = 0; t < 20; t++) step(run, { x: 0, z: 0 });
+  assert.equal(e.deed, 'walk');
 });
 
 test('a save made while the heap still stood reads back with the way up open', async () => {

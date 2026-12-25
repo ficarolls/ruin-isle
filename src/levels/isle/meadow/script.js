@@ -7,7 +7,7 @@ import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../..
 import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
 import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
-import { ASIDE, BOWL, BREACH, FLOOR, HEAP, PLACES, SECRET_CHESTS, SPOTS, SWEEP, land } from './land.js';
+import { ASIDE, BOWL, BREACH, FLOOR, HEAP, LEDGE, PLACES, SECRET_CHESTS, SPOTS, SWEEP, land } from './land.js';
 import { STACKS, rampAt } from './crag.js';
 import { SHORE } from './shore.js';
 import { folkLeave, folkSetup, folkStep, folkStory, strikeGoat, strikeNib } from './folk.js';
@@ -143,7 +143,14 @@ function clubColumns(run, e, events, reach = 7.8) {
 
 // His first deed as a friend: he rises from his knee, walks to the breach and sweeps the heap into the sea with one
 // arm; it shows the hero the way up. Then he steps out of the breach and sits by the wall. The picture poses him by `deed` (view/castfoes.js).
-const DEED = { kneel: 120, speed: 3 / 60, sweep: 54, hit: 30 };
+const DEED = { kneel: 120, speed: 3 / 60, sweep: 54, hit: 30, see: 25 };
+// The eye's way at the sweep: the heap as his arm meets it, then through the breach to the stair's foot, then up to
+// the bowl's smoke. One movement, with Flick's line (heapUp).
+export const WAY_LOOK = [
+  { x: (HEAP.x0 + HEAP.x1) / 2, y: FLOOR + 1.2, z: (HEAP.z0 + HEAP.z1) / 2 },
+  { x: LEDGE.x0 - 1.5, y: FLOOR + 2.5, z: (LEDGE.z0 + LEDGE.z1) / 2 },
+  { x: BOWL.x, y: BOWL.y + 4, z: BOWL.z }
+];
 function sweepHeap(run, events) {
   const e = run.enemies.find(foe => foe.id === run.story.watcher && foe.state === 'awake');
   if (!e) {
@@ -154,7 +161,8 @@ function sweepHeap(run, events) {
   e.px = e.x; e.pz = e.z;
   if (!e.deed) {
     if (run.gates.heap !== 'shut') e.deed = 'done';
-    else if (e.deedTick >= DEED.kneel) { e.deed = 'walk'; e.deedTick = 0; }
+    // He keeps his knee until the hero is near enough to see the deed: it never happens behind his back, far away.
+    else if (e.deedTick >= DEED.kneel && distance(run.hero, SWEEP) <= DEED.see) { e.deed = 'walk'; e.deedTick = 0; }
     return;
   }
   if (e.deed === 'walk' || e.deed === 'aside') {
@@ -165,6 +173,7 @@ function sweepHeap(run, events) {
       e.x += e.fx * DEED.speed; e.z += e.fz * DEED.speed;
     } else if (e.deed === 'walk') {
       Object.assign(e, { x: SWEEP.x, z: SWEEP.z, fx: -1, fz: 0, deed: 'sweep', deedTick: 0 });
+      events.push({ type: 'wayLook', path: WAY_LOOK });
     } else {
       // He sits facing the breach he opened: the way the hero goes.
       Object.assign(e, { x: ASIDE.x, z: ASIDE.z, fx: ASIDE.fx, fz: ASIDE.fz, deed: 'done', deedTick: 0 });
@@ -173,7 +182,7 @@ function sweepHeap(run, events) {
     separateHero(run);
   } else if (e.deed === 'sweep' && e.deedTick === DEED.hit) {
     run.gates.heap = 'open';
-    events.push({ type: 'heapSwept', x: (HEAP.x0 + HEAP.x1) / 2, z: (HEAP.z0 + HEAP.z1) / 2 }, { type: 'say', line: 'heapUp', always: true });
+    events.push({ type: 'heapSwept', x: (HEAP.x0 + HEAP.x1) / 2, z: (HEAP.z0 + HEAP.z1) / 2 }, { type: 'say', line: 'heapUp', always: true, interrupt: true });
   } else if (e.deed === 'sweep' && e.deedTick >= DEED.sweep) {
     e.deed = 'aside';
     e.deedTick = 0;
@@ -341,7 +350,8 @@ function update(run, events) {
     // The eye aims at the mountain's middle, a little under the bowl: the bowl and its smoke in the upper third, the
     // arch and the way up below them, the mountain's foot near the lower edge.
     const mid = { x: (BOWL.x + CRAG_MIDDLE.x) / 2, z: (BOWL.z + CRAG_MIDDLE.z) / 2 };
-    events.push({ type: 'firstLook', x: mid.x, y: BOWL.y - LOOK.under, z: mid.z }, { type: 'say', line: 'firstLook', always: true });
+    // Flick's line goes with the look, at once, even over the shore's talk (which is said again after it).
+    events.push({ type: 'firstLook', x: mid.x, y: BOWL.y - LOOK.under, z: mid.z }, { type: 'say', line: 'firstLook', always: true, interrupt: true });
   }
   if (run.stepName === 'grass' && hero.z < PLACES.puzzleLine) changeStep(run, 'puzzle', events);
   if (run.gates.front === 'opening' && run.gateTick.front >= stage.gate) gate(run, 'front', 'open', events);
@@ -414,8 +424,9 @@ function update(run, events) {
       if (!run.hero.air) script.level.slide(run.hero, 0, 0, run.tuning.hero.radius, run.gates, run.solids);
     }
     if (e && e.state === 'awake') {
-      // Awake: he kneels, ash falls from him, he knows the hero. The far gate opens to the gorge.
-      gate(run, 'far', 'open', events);
+      // Awake: he kneels, ash falls from him, he knows the hero. The hero goes on whole. The far gate to the gorge stays
+      // shut until the first fire burns: now there is one way on, the breach and the stair up the rock.
+      heal(run, run.hero.maxHearts, events);
       gate(run, 'breach', 'open', events);
       changeStep(run, 'free', events);
     }
@@ -493,6 +504,8 @@ function bowlSteps(run, events) {
     if (story.film >= FILM.long) {
       story.bowl = 'lit';
       run.film = null;
+      // The fire burns: the court's far gate opens, the way north (to the gorge and the tower) for later.
+      gate(run, 'far', 'open', events);
       events.push({ type: 'scene', name: 'sunrise', on: false, skipped });
     }
   }

@@ -799,6 +799,11 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         // The isle's first look at its mountain: the eye turns to the bowl's smoke and widens for a moment (calm
         // players too: it is slow and the keys keep their way).
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
+        case 'wayLook': {
+          const [first, ...rest] = e.path.map(p => new THREE.Vector3(p.x, p.y, p.z));
+          rig.glance(first, { path: rest, long: 4.8, lens: 54 });
+          break;
+        }
         case 'hit':
           if (e.bite) hero.bite?.(e.bite);
           if (e.move) kick(run, e, .5);

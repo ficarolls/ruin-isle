@@ -72,3 +72,20 @@ test('a skip drops what is on screen and what waits', () => {
   assert.throws(() => c.say('nobody'), /No line/);
 });
 
+
+test('a line of the eye\'s look comes at once over a talk on screen; the talk is said again after it, whole', () => {
+  const lines = {
+    a: { who: 'tavi', text: 'One two three four five six.', important: true, next: 'b' },
+    b: { who: 'flick', text: 'Seven eight.', important: true },
+    look: { who: 'flick', text: 'See the smoke on that rock?', important: true }
+  };
+  const c = createCaptions({ lines });
+  c.say('a');
+  c.advance(1);
+  c.say('look', { interrupt: true });
+  assert.equal(c.advance(0).name, 'look');
+  c.advance(lasts(lines.look) + .01);
+  assert.equal(c.line.name, 'a', 'the cut line is said again');
+  c.advance(lasts(lines.a) + .01);
+  assert.equal(c.line.name, 'b', 'and its answer after it');
+});

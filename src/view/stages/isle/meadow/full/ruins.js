@@ -6,6 +6,7 @@ import { FLOOR, PLACES, COLLIDERS, height } from './land.js';
 import { stone, toon } from '../../../../light.js';
 import { bakeStones } from '../../../../batch.js';
 import { placeSecrets } from './secrets.js';
+import { BREACH } from '../../../../../levels/isle/meadow/land.js';
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const GATES = ['front', 'court', 'far'], MIRRORS = ['A', 'B'];
@@ -40,6 +41,32 @@ export function mergeStoneMeshes(meshes, parent) {
   return merged;
 }
 
+/**
+ * Takes out of `mesh` (its own geometry, a copy) every triangle whose middle `gone(x, y, z)` names, in the space the
+ * mesh stands in. The old meadow's court had no breach: its ring wall stood whole where the isle's rules open one.
+ */
+export function cutAway(mesh, gone) {
+  const source = mesh.geometry, position = source.attributes.position, index = source.index;
+  mesh.updateMatrix();
+  const v = new THREE.Vector3(), mid = new THREE.Vector3(), kept = [];
+  const count = index ? index.count : position.count, at = i => (index ? index.getX(i) : i);
+  for (let t = 0; t < count; t += 3) {
+    mid.set(0, 0, 0);
+    for (let k = 0; k < 3; k++) mid.add(v.fromBufferAttribute(position, at(t + k)));
+    mid.multiplyScalar(1 / 3).applyMatrix4(mesh.matrix);
+    if (!gone(mid.x, mid.y, mid.z)) kept.push(at(t), at(t + 1), at(t + 2));
+  }
+  const geometry = source.clone();
+  geometry.setIndex(kept);
+  mesh.geometry = geometry;
+  return (count - kept.length) / 3;
+}
+
+/** Where the ring wall is cut for the breach, in the court's space (also read by the drawn-walls test). */
+export const inBreach = (x, y, z) => x > BREACH.x0 - .4 && x < BREACH.x1 + .4 && z > BREACH.z0 && z < BREACH.z1 && y > FLOOR + .12;
+/** A fallen drum of the old ruin by the court's east wall, drawn where the Watcher's fight is walked: not drawn. */
+export const inCourtRubble = (x, y, z) => x > 9.8 && x < 12.6 && z > -25.6 && z < -23 && y > FLOOR + .12;
+
 export function makeRuins(parts) {
   const group = new THREE.Group();
   const glow = { court: { value: 0 }, front: { value: 0 }, far: { value: 0 }, gate: { value: 0 }, source: { value: 1 }, A: { value: 0 }, B: { value: 0 }, chest: { value: .5 }, big: { value: .5 }, sign: { value: 0 } };
@@ -63,6 +90,10 @@ export function makeRuins(parts) {
   const floor = take('floor', stone({ carve: glow.court, moss: .22 }));
   floor.castShadow = false;
   const ruin = take('ruin', stone({ carve: glow.sign })), rubble = take('rubble');
+  // The breach: the ring wall goes where the rules open it (a little wider, so no sliver of the old wall stands in
+  // it); while it is shut the breach's own blocks (breach.js) stand there, and they fall in the Watcher's fight.
+  ruin.userData.breachCut = cutAway(ruin, inBreach);
+  rubble.userData.breachCut = cutAway(rubble, (x, y, z) => inBreach(x, y, z) || inCourtRubble(x, y, z));
   group.add(ruin, floor, rubble);
   const pillars = [0, 1, 2, 3].map(i => {
     const material = stone({ carve: glow.court, fade: true });

@@ -283,6 +283,10 @@ def event_words(event):
         'sea': 'Reached the sea',
         'dawnReady': 'The Dawn is full: press power', 
         'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",
+        # The eye's own moments: a person sees them whole; a command that runs through one says so (Hands.act).
+        'firstLook': 'A look ran: the eye turned to the mountain and its smoke for 2.5 s',
+        'wayLook': 'A look ran: the eye went from the swept heap through the breach to the stair and up to the bowl, 4.8 s',
+        'scene': f"A film {'began' if event.get('on') else 'ended'}: {event.get('name')}" if event.get('on') or not event.get('skipped') else f"A film was skipped: {event.get('name')}",
     }
     # The Keeper's blows name themselves; the power event repeats the swing, so it is not told twice.
     if kind in ('windup', 'swing') and event.get('move'):
@@ -599,19 +603,43 @@ class Session:
                         time.sleep(step / 60 if live else .05)
                     continue
                 self.hands.segment(order)
-                for j in range(ticks if live else min(2, ticks)):
-                    count = 1 if live or j == 0 else ticks - 1
+                # Steps of at most half a second, so a look or a film that begins in the command is caught near its
+                # middle in a picture (the run itself is the same: it goes tick by tick whatever the steps).
+                done = 0
+                while done < ticks:
+                    count = 1 if live or done == 0 else min(30, ticks - done)
                     if live:
                         time.sleep(max(0, start + (spent + 1) / 60 - time.monotonic()))
                     result = self.lab('advance', count, {'stop': True, 'waiting': waiting})
                     spent += result['frames']
-                    if j == 0:
+                    if done == 0:
                         self.hands.release_taps(('jump',) if 'glide' in order['hold'] else ())
+                    done += max(1, result['frames'])
+                    self.watch_looks()
                     if result['reason'] and result['reason'] != waiting:
                         return f"Stopped at segment {i}: {result['reason']}."
         finally:
             self.hands.clear()
         return f'Advanced {spent} frames ({spent / 60:.2f} s).'
+
+    LOOKS = ('firstLook', 'wayLook', 'scene', 'film')
+
+    def watch_looks(self):
+        """After a step of a command: a look or a film that began is pictured about a second in (its middle)."""
+        seq = getattr(self, 'look_seq', None)
+        if seq is None:
+            return
+        events = self.lab('events', 200, seq)
+        if events:
+            self.look_seq = events[-1]['seq']
+        tick = self.lab('state', 'tick')
+        for e in events:
+            if e['type'] in self.LOOKS and (e['type'] != 'scene' or e.get('on')):
+                self.look_due = (e.get('tick', tick) + 60, event_words(e) or e['type'])
+        due = getattr(self, 'look_due', None)
+        if due and tick >= due[0]:
+            self.look_due = None
+            self.look_pictures.append(f'{due[1]}; a picture from its middle: {self.picture()}')
 
     def action_key(self, key, times, ticks=1):
         before = self.lab('state', 'state')
@@ -640,6 +668,7 @@ class Session:
             return {'message': 'Stopped.'}             # no browser call: a hung page must not hold a stop
         self.hands.mode = ''
         since = self.lab('eventId')
+        self.look_seq, self.look_due, self.look_pictures = since, None, []
         reply = {}
         if command == 'look':
             reply['picture'] = self.picture()
@@ -714,6 +743,11 @@ class Session:
             reply['look'] = self.lab('look')
         if command in ('do', 'run', 'press', 'hold', 'menu', 'tap'):
             reply['happened'] = self.notes(since)
+        if self.look_due:
+            self.look_pictures.append(f'{self.look_due[1]}; it runs on after this command, a picture of its start: {self.picture()}')
+            self.look_due = None
+        if self.look_pictures:
+            reply['looks'] = self.look_pictures
         return self.decorate(reply)
 
     def decorate(self, reply):
@@ -1028,6 +1062,8 @@ def show(reply, as_json):
             print(f"input: {reply[key]}" if key == 'input' else reply[key])
     if 'happened' in reply:
         print('Events: ' + ('; '.join(reply['happened']) or 'none'))
+    for line in reply.get('looks', []):
+        print(line)
     if 'look' in reply:
         print(reply['look'])
     if 'state' in reply:

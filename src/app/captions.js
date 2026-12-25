@@ -43,8 +43,15 @@ export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.
 
   return {
     /** A script says a line by its name, or the isle's talk hands over a line `{ name, who, text, important, next, mood }`. */
-    say(what, { replace = false } = {}) {
+    say(what, { replace = false, interrupt = false } = {}) {
       const line = lineOf(what);
+      // A line that belongs to a moment on screen (the eye's look) comes at once; the line it cut off is said again
+      // after it, whole, and its answers with it.
+      if (interrupt) {
+        if (shown) waiting.unshift({ line: shown, at: now });
+        open(line);
+        return;
+      }
       // A teaching line comes at once in place of its speaker's line on screen or waiting: late, it would teach wrong.
       if (replace) {
         waiting = waiting.filter(w => w.line.who !== line.who);
