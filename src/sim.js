@@ -781,27 +781,43 @@ function isleVertical(run, at) {
   return false;
 }
 
-/** The safe place on the isle: on the land or a support fixed for good, with support all round. */
-function isleSafe(run) {
-  const { hero } = run, { margin } = run.tuning.fall, level = levelOf(run);
-  if (hero.air || hero.state !== 'move' && hero.state !== 'strike' || !level.fixedSupport(hero.on)) return;
+/** Eight ways round, at a metre: none may be a drop he can fall down (a take-off at a rim is no place to come back to). */
+const AROUND = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+/** Whether (x, y, z) is a place to come back to: on fixed support with support all round, no drop within a metre, in no solid. */
+function safeAt(run, x, z, y, support) {
+  const { margin } = run.tuning.fall, level = levelOf(run);
+  const under = floor(run, x, z, y);
+  if (!under || Math.abs(under.y - y) > 1e-6 || under.id !== support || !level.fixedSupport(under.id)) return false;
   // Fixed support all round: a ferry passing beside the rim does not make it safe.
-  const all = [[0, 0], [margin, 0], [-margin, 0], [0, margin], [0, -margin]].every(([dx, dz]) => {
-    const s = floor(run, hero.x + dx, hero.z + dz, hero.y);
-    return s && Math.abs(s.y - hero.y) <= STEP_UP && level.fixedSupport(s.id);
+  const all = [[margin, 0], [-margin, 0], [0, margin], [0, -margin]].every(([dx, dz]) => {
+    const s = floor(run, x + dx, z + dz, y);
+    return s && Math.abs(s.y - y) <= STEP_UP && level.fixedSupport(s.id);
   });
-  if (all) hero.safe = { x: hero.x, z: hero.z, y: hero.y, support: hero.on };
+  if (!all) return false;
+  if (AROUND.some(([dx, dz]) => { const s = floor(run, x + dx, z + dz, y); return !s || y - s.y > 1; })) return false;
+  const p = groundOf(run).settle({ x, z, y }, run.tuning.hero.radius, run.gates, run.solids);
+  return !p.hit;
+}
+
+/** The safe place on the isle (safeAt); the one before it is kept too, should this one be lost. */
+function isleSafe(run) {
+  const { hero } = run, level = levelOf(run);
+  if (hero.air || hero.state !== 'move' && hero.state !== 'strike' || !level.fixedSupport(hero.on)) return;
+  if (hero.safe && Math.abs(hero.safe.x - hero.x) < .25 && Math.abs(hero.safe.z - hero.z) < .25) return;
+  if (!safeAt(run, hero.x, hero.z, hero.y, hero.on)) return;
+  hero.safeBefore = hero.safe;
+  hero.safe = { x: hero.x, z: hero.z, y: hero.y, support: hero.on };
 }
 
 /** Back from the sea: to the safe place if its support still holds, else to the part's anchor. */
 function isleBack(run, events) {
   const { hero } = run, level = levelOf(run);
-  let { x, z, y, support } = hero.safe;
-  const s = floor(run, x, z, y);
-  // Its support gone or moved: the part's own anchor, which always stands.
-  if (!s || s.id !== support || Math.abs(s.y - y) > 1e-6) {
-    ({ x, z, y } = level.anchor(run.part));
-    // The anchor is the new safe place too: the old one stood on what is gone.
+  // Checked again as it is used (ground under the feet, room round, in no solid): else the one before, else the
+  // part's own anchor, which always stands.
+  const good = p => p && safeAt(run, p.x, p.z, p.y, p.support);
+  let { x, z, y } = good(hero.safe) ? hero.safe : good(hero.safeBefore) ? hero.safeBefore : level.anchor(run.part);
+  if (!good(hero.safe)) {
+    // The anchor or the one before is the new safe place too: the old one stood on what is gone.
     hero.safe = { x, z, y, support: floor(run, x, z, y)?.id ?? 0 };
   }
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false, top: y, cloak: 0,
