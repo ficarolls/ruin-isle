@@ -1,4 +1,5 @@
-import { BOTS, newMemory } from './bots.js';
+import { BOTS, LAB_BOTS, newMemory } from './bots.js';
+import { WHOLE } from './stair.js';
 import { whenPassed } from '../metrics/card.js';
 import { cardName } from '../metrics/device.js';
 import { WHY, reason } from '../metrics/frames.js';
@@ -56,7 +57,18 @@ const STRIKE = { v: 'strike-1', parts: [
   { level: 'isle', seed: 7, seconds: 20, bot: 'chain', prepare: 'bowlLight', name: 'Chain, blade of light', counts: true },
   { level: 'isle', seed: 7, seconds: 20, bot: 'chain', prepare: 'bowlSteel', name: 'Chain, plain steel', counts: true }
 ] };
-export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER, yard: YARD, strike: STRIKE };
+// ?lab=bench&route=isle: the isle's own places of the hour as a player meets them, each from a set-up: the meadow's
+// grass walk, the court's fight, the stair from the breach to the bowl, the first fire's sunrise film, the first
+// flight to the Hearth, the Hearth's square (isle-meadow's bench, four-fires).
+const ISLE = { v: 1, parts: [
+  { level: 'isle', step: 'grass', seed: 7, seconds: 20, bot: 'walker', name: 'Isle grass walk' },
+  { level: 'isle', step: 'court', seed: 7, seconds: 30, untilClear: true, bot: 'walker', name: 'Isle court fight' },
+  { level: 'isle', seed: 7, seconds: 35, bot: 'stair', prepare: 'stairFoot', name: 'Stair to the bowl', counts: true },
+  { level: 'isle', seed: 7, seconds: 22, bot: 'idle', prepare: 'bowlFilm', name: 'Sunrise film', counts: true },
+  { level: 'isle', seed: 7, seconds: 30, bot: 'glider', prepare: 'flight', name: 'First flight', counts: true },
+  { level: 'isle', seed: 7, seconds: 15, bot: 'idle', prepare: 'hearth', name: 'Hearth square', counts: true }
+] };
+export const ROUTES = { first: ROUTE, horde: HORDE, border: BORDER, yard: YARD, strike: STRIKE, isle: ISLE };
 
 /** In the meadow's bowl on the crag's top, facing north, nothing awake: the fires lit are `lit`. */
 function inBowl(run, lit) {
@@ -81,6 +93,40 @@ function lightField(run) {
 /** Set-ups a part names with `prepare`, run once its run starts. */
 const PREPARE = {
   bowlLight: run => inBowl(run, []),
+  // At the stair's foot on the ledge out of the breach, after the Watcher: the breach open, nobody awake.
+  stairFoot(run) {
+    const [x, z] = WHOLE[0], under = floor(run, x, z, 99), y = under?.y ?? 1.6;
+    run.enemies = [];
+    if (run.tale) run.tale.phase = 'isle';
+    run.stepName = 'free';
+    Object.assign(run.gates, { breach: 'open', heap: 'open' });
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0, fx: -1, fz: 0,
+      hearts: 999, maxHearts: 999, state: 'move', stateTick: 0, safe: { x, z, y, support: under?.id ?? 0 } });
+    run.story.stairBench = 0;
+  },
+  // At the cold bowl with Flick's words said: the fire takes on the next tick and its film plays.
+  bowlFilm(run) {
+    inBowl(run, []);
+    Object.assign(run.story, { bowl: 'words', bowlTick: 1e6 });
+  },
+  // On the crag's top after the memory, facing the Hearth, the first flight not yet flown.
+  flight(run) {
+    inBowl(run, ['meadow']);
+    const { hero } = run, d = Math.hypot(hero.x, 180 + hero.z);
+    Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+    if (run.tale) run.tale.memory = 0;
+    run.arts = { ...(run.arts ?? {}), counter: true };
+    Object.assign(hero, { fx: -hero.x / d, fz: (-180 - hero.z) / d });
+  },
+  // On the Hearth's square after the first fire.
+  hearth(run) {
+    const x = 0, z = -170, under = floor(run, x, z, 99), y = under?.y ?? 2;
+    run.enemies = [];
+    run.lit = ['meadow'];
+    if (run.tale) run.tale.phase = 'isle';
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0, fx: 0, fz: -1,
+      hearts: 999, maxHearts: 999, state: 'move', stateTick: 0, safe: { x, z, y, support: under?.id ?? 0 } });
+  },
   bowlSteel: run => inBowl(run, [...FIRES]),
   yard(run) {
     worldOf(run);
@@ -95,6 +141,17 @@ const PREPARE = {
 
 /** Drivers of the lab routes that no fight needs: the flier steps off the tower, glides north and drops on the Hearth. */
 const DRIVERS = {
+  glider: LAB_BOTS.glider,
+  // Up the rock's stair along its middle (lab/stair.js WHOLE), point by point; at the top it stands.
+  stair(run) {
+    const { hero, story } = run;
+    let i = story.stairBench ?? 0;
+    while (i < WHOLE.length && Math.hypot(WHOLE[i][0] - hero.x, WHOLE[i][1] - hero.z) < 1.2) i++;
+    story.stairBench = i;
+    if (i >= WHOLE.length) return { x: 0, z: 0, choose: 0 };
+    const dx = WHOLE[i][0] - hero.x, dz = WHOLE[i][1] - hero.z, d = Math.hypot(dx, dz) || 1;
+    return { x: dx / d, z: dz / d, choose: 0 };
+  },
   // Stands by the burning field; when the fire runs low it grows the grass again and lights all of it.
   yardFire(run) {
     if (run.world && run.world.cells.burning.length < 40) {

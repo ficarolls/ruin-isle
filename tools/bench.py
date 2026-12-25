@@ -349,11 +349,12 @@ def main():
     parser.add_argument('--device', help='Comma-separated device names from tools/devices.json')
     parser.add_argument('--json', type=Path, metavar='FILE', help='Write JSON to FILE, or use - for stdout')
     parser.add_argument('--keep', action='store_true', help='Save the measured devices as a local baseline')
-    parser.add_argument('--route', choices=('first', 'horde', 'border', 'yard', 'strike'), default='first',
+    parser.add_argument('--route', choices=('first', 'horde', 'border', 'yard', 'strike', 'isle'), default='first',
                         help='first: the whole first launch; horde: the vigil crowd; '
                              'border: the glide from the yard\'s tower to the Hearth, over the border of two parts; '
                              'yard: the worst case of the yard\'s toys, 48 cells, a falling tree, five gourds, eight foes; '
-                             'strike: a chain of three strikes every second in the meadow\'s bowl, blade of light then plain steel')
+                             'strike: a chain of three strikes every second in the meadow\'s bowl, blade of light then plain steel; '
+                             'isle: the isle\'s places of the hour, grass walk, court fight, stair, sunrise film, first flight, Hearth square')
     parser.add_argument('--stream', choices=('cold', 'slow', 'fail'), default='cold',
                         help='the files the isle streams: cold (fresh, as fast as they come), slow (4 s late), fail (refused)')
     parser.add_argument('--why', action='store_true', help='also say why pictures were missed (as /?lab=bench&why)')
