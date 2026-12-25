@@ -85,6 +85,12 @@ outgoingLight = mix(outgoingLight, mix(firm * vec3(.8, .96, 1.15), stoneLight * 
 vec3 stormTint = diffuseColor.rgb * uStormColor * (uStorm * (.3 + .7 * max(n.y, 0.)));
 outgoingLight += (dot(stormTint, vec3(.3, .55, .15)) * vec3(.8, 1., 1.12) - stormTint * .8) * uWhole;
 `;
+// The same stone for what comes off him at the wake (stages/vigil: the robe's slabs): his tone and planes, his grade.
+export const WAKE_TONE = /* glsl */`
+diffuseColor.rgb *= mix(vec3(1.), vec3(.33, .62, .72), uWhole);
+diffuseColor.rgb *= mix(1., mix(.3, 1.2, smoothstep(-.5, .7, dot(n, uSun))), uWhole);
+`;
+export const WAKE_GRADE = WHOLE_GRADE;
 const mapHead = 'uniform sampler2D uOcclusion; uniform float uMapWeight;\n';
 // A rigid piece between the eye and the Keeper is cut away only in a window round him (uKeeperSight: his middle and the
 // window's radius in metres at his distance, soft at its rim), not as a whole: the giant stays solid, the Keeper is seen.
@@ -491,7 +497,7 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const planted = sides.map(() => vec());
   const stepFrom = vec(), stepTo = vec(), footYaws = [0, 0];
   let stepping = 0, strideAt = -Infinity, fromYaw = 0, toYaw = 0, footReady = false, footSerial = -1;
-  let previous = null, wakeBits = 0, finishBits = 0, catchBits = false, trailAt = -1;
+  let streamAt = -1, previous = null, wakeBits = 0, finishBits = 0, catchBits = false, trailAt = -1;
   const entry = save(), ribbonPose = {};
   function footTarget(i, ahead = 0) {
     const p = footRest[i].clone();
@@ -820,14 +826,17 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
   const statueBowl = guardian.bowl ? vec().setFromMatrixPosition(guardian.bowl) : vec(0, 4.91, 2.53).applyMatrix4(placedStatue);
   // The middle of his head stands about this far over the Head bone (metres, measured on the whole body).
   const HEAD_MIDDLE = .5;
-  /** The body in the seated statue's place: the kneel, lifted and moved so his head is the statue's, both hands at its bowl. */
+  /** The body in the seated statue's place: standing (the statue's head is as high as his), moved so his head is the
+   *  statue's, feet on the stone, both hands at its bowl. */
   function statuePose() {
-    pose(kneel);
+    pose(stand);
     group.updateMatrixWorld(true);
     const off = statueHead.clone().sub(bones.Head.getWorldPosition(vec()).add(vec(0, HEAD_MIDDLE, 0)));
     const parent = bones.Hips.parent, q = parent.getWorldQuaternion(new THREE.Quaternion()).invert();
     bones.Hips.position.add(off.applyQuaternion(q).divideScalar(parent.getWorldScale(vec()).x));
     bones.Hips.updateWorldMatrix(true, true);
+    for (let i = 0; i < 2; i++) { planted[i].copy(footTarget(i)); footYaws[i] = group.rotation.y; }
+    applyFeet();
     const bowl = group.worldToLocal(statueBowl.clone());
     hand('Left', bowl.x + .62, bowl.y - .12, bowl.z - .05);
     hand('Right', bowl.x - .62, bowl.y - .12, bowl.z - .05);
@@ -1837,6 +1846,17 @@ void main() {
           }
           group.updateMatrixWorld(true);
           applyFeet();
+        }
+        // Rising out of the dust he sheds the rest of it: thin falling streams from his shoulders and arms.
+        if (dt > 0 && t >= WAKE_BURST + 2 && t < 240 && Math.floor(t / 5) !== streamAt) {
+          streamAt = Math.floor(t / 5);
+          for (const name of ['LeftShoulder', 'RightShoulder', streamAt % 2 ? 'LeftForeArm' : 'RightForeArm']) {
+            bones[name].getWorldPosition(at);
+            const f = (streamAt * .618) % 1;
+            effects?.bits.add('stoneDust', at.x + (f - .5) * .6, at.y - .3, at.z + (f - .5) * .6, { vx: (f - .5) * .4, vy: -2.2, vz: (.5 - f) * .4,
+              size: .7 + .5 * f, grow: 1.3, life: 1.1, color: [.40, .41, .48], alpha: .5 * (1 - progress(200, 240, t)), drag: .6, spin: f, long: 2.2 });
+            effects?.bits.add('crumb', at.x, at.y - .2, at.z, { vx: (f - .5), vy: -.5, vz: (.5 - f), size: .1 + .1 * f, life: 1.2, color: [.42, .42, .48], fall: 12, spin: f * 6 });
+          }
         }
         power *= progress(45, 130, t);
         power += 1.6 * (1 - progress(WAKE_BURST, WAKE_BURST + 14, t));

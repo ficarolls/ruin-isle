@@ -22,7 +22,7 @@ import { kingCrack, sacrificeLight, sacrificePose, sacrificeShot } from './sacri
 import { makeSparks } from './sparks.js';
 import { ISLE, makeIsle } from './isle.js';
 import { SACRIFICE } from '../../../levels/vigil/pupil.js';
-import { WAKE_BURST, WAKE_RELEASE, WAKE_SWAP } from '../../colossus.js';
+import { WAKE_BURST, WAKE_GRADE as WHOLE_GRADE, WAKE_RELEASE, WAKE_SWAP, WAKE_TONE as WHOLE_TONE } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
 // The moving guardian (rig, body and clips) loads behind the first picture, while the Keeper crosses the bridge.
@@ -393,67 +393,136 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const placed = statues.map(s => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw), new THREE.Vector3(s.size, s.size, s.size)));
   placed[guardianIndex].decompose(wakingSculpt.position, wakingSculpt.quaternion, wakingSculpt.scale);
   wakePlaced.value.copy(placed[guardianIndex]);
-  // The seated statue's shell, burst off at the swap: its stone in six big slabs (below and above the waist, each in three
-  // sides), sharing the sculpture's buffers. The head is not among them: it goes in the flash, the moving head is there.
-  const shell = (() => {
-    const at = kneel.near.attributes.position, index = kneel.near.index, sets = Array.from({ length: 6 }, () => []);
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), mids = Array.from({ length: 6 }, () => new THREE.Vector3());
-    for (let t = 0; t < index.count; t += 3) {
-      const i = index.getX(t), j = index.getX(t + 1), k = index.getX(t + 2);
-      a.fromBufferAttribute(at, i).add(b.fromBufferAttribute(at, j)).add(c.fromBufferAttribute(at, k)).divideScalar(3);
-      if (a.distanceTo(FACE_CUT.middle) < FACE_CUT.r) continue;
-      const slab = (a.y < 3.6 ? 0 : 3) + (a.z < -.35 ? 2 : a.x > 0 ? 0 : 1);
-      sets[slab].push(i, j, k); mids[slab].add(a);
+  // The seated statue's robe, burst off at the swap: four thick slabs of its drapery round the base (no arm, hand or
+  // head: those go to dust in the flash, the moving ones are there). Each is a curved slab of stone 0.3 m thick that
+  // follows the robe's outside (ROBE: its radius in the statue's units by height band and angle, measured on
+  // statue_near), its top and sides broken in a few chiselled steps, its break faces flat and clean.
+  const ROBE = [[3.11, 3.33, 3.31, 2.90, 3.20, 3.20, 2.89, 2.96, 2.74, 3.28, 3.29, 3.16], [2.89, 3.14, 3.18, 2.75, 2.67, 2.53, 2.21, 2.28, 2.73, 3.14, 3.16, 3.01],
+    [2.58, 2.91, 2.82, 2.60, 2.68, 2.47, 1.86, 2.19, 2.46, 2.83, 2.87, 2.68], [2.49, 2.62, 2.59, 2.33, 2.66, 2.51, 1.9, 1.9, 1.92, 2.58, 2.60, 2.41]];
+  const robeRadius = (a, y) => {
+    const f = ((a + Math.PI) / (2 * Math.PI)) * 12 - .5, i = Math.floor(f), k = f - i, b = Math.min(2.999, Math.max(0, y / 1 - .4));
+    const j = Math.floor(b), m = b - j, at = (row, n) => ROBE[row][((n % 12) + 12) % 12];
+    const r0 = at(j, i) * (1 - k) + at(j, i + 1) * k, r1 = at(j + 1, i) * (1 - k) + at(j + 1, i + 1) * k;
+    return r0 * (1 - m) + r1 * m;
+  };
+  // The two in front fall flat toward the square; the two at the back have the niche's wall behind them and come to lean.
+  const SLABS = [{ a: .95, w: .95, h: 3.1, rest: Math.PI / 2 - .06 }, { a: -.95, w: .95, h: 2.8, rest: Math.PI / 2 - .06 },
+    { a: 2.4, w: 1.1, h: 3.3, rest: .95 }, { a: -2.4, w: 1.1, h: 3.0, rest: 1.05 }];
+  const slabStone = { value: 0 };
+  const robeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-robe-slab', ...LIT,
+    head: LIT.head + 'uniform float uWhole;\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\n',
+    albedo: STATUE + WHOLE_TONE, after: GIANT_LAMP + WHOLE_GRADE, uniforms: { ...lamps, uWhole: slabStone, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } } });
+  const shell = SLABS.map(({ a: middle, w, h, rest }, n) => {
+    const U = 9, V = 6, T = .3 / GUARDIAN.size, jag = (x, s) => .5 + .5 * Math.sin(x * 2.3 + s) * Math.sin(x * 1.1 + s * 3.1);
+    // A few big chiselled steps on the top and the sides, not a torn edge.
+    const top = u => h * (.78 + .22 * Math.round(jag(u * 3, n) * 3) / 3);
+    const edge = (v, side) => (side ? 1 : -1) * w * (.5 - .09 * Math.round(jag(v * 2.5, n * 2 + side) * 2) / 2);
+    const point = (u, v, inner) => {
+      const a = middle + edge(v, 0) + (edge(v, 1) - edge(v, 0)) * u, y = v * top(u);
+      const r = robeRadius(a, y) + .04 + .07 * Math.sin(a * 9 + y * .6) - (inner ? T : 0);
+      return new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
+    };
+    const quads = [];
+    const quad = (p, q, r, t) => quads.push(p, q, r, p, r, t);
+    for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
+      const u0 = i / U, u1 = (i + 1) / U, v0 = j / V, v1 = (j + 1) / V;
+      quad(point(u0, v0, 0), point(u1, v0, 0), point(u1, v1, 0), point(u0, v1, 0));
+      quad(point(u1, v0, 1), point(u0, v0, 1), point(u0, v1, 1), point(u1, v1, 1));
     }
-    return sets.map((list, n) => {
-      const geometry = new THREE.BufferGeometry();
-      for (const [name, attribute] of Object.entries(kneel.near.attributes)) geometry.setAttribute(name, attribute);
-      geometry.setIndex(list);
-      const mesh = new THREE.Mesh(geometry, wakeStone);
-      mesh.name = `Guardian shell slab ${n}`;
-      mesh.castShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
-      const centre = mids[n].divideScalar(Math.max(1, list.length / 3));
-      const out = new THREE.Vector3(centre.x, 0, centre.z).normalize();
-      group.add(mesh);
-      return { mesh, centre, out, axis: new THREE.Vector3(0, 1, 0).cross(out).normalize(), upper: n >= 3, spin: 2.2 + .45 * n };
-    });
-  })();
-  const slabTurn = new THREE.Quaternion(), slabMove = new THREE.Matrix4(), slabAt = new THREE.Vector3(), slabStep = new THREE.Matrix4();
-  /** The slabs at `t` ticks of the wake: out, up and down under their own weight from the swap; they lie, then sink. */
-  function placeShell(t, on) {
-    const age = Math.max(0, (t - WAKE_SWAP) / 60), sink = smoothstep(236, 272, t) * 2.4;
+    const faces = quads.length;
+    for (let i = 0; i < U; i++) {
+      const u0 = i / U, u1 = (i + 1) / U;
+      quad(point(u0, 1, 0), point(u1, 1, 0), point(u1, 1, 1), point(u0, 1, 1));
+      quad(point(u1, 0, 0), point(u0, 0, 0), point(u0, 0, 1), point(u1, 0, 1));
+    }
+    for (let j = 0; j < V; j++) {
+      const v0 = j / V, v1 = (j + 1) / V;
+      quad(point(0, v1, 0), point(0, v1, 1), point(0, v0, 1), point(0, v0, 0));
+      quad(point(1, v0, 0), point(1, v0, 1), point(1, v1, 1), point(1, v1, 0));
+    }
+    const geometry = new THREE.BufferGeometry().setFromPoints(quads);
+    geometry.computeVertexNormals();
+    // The robe's face as the statue's stone; the break faces a little paler and clean; the inside darker.
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(quads.flatMap((_, i) => i < faces ? (i % 12 < 6 ? [.95, .12, 0, 1] : [.55, .12, 0, 1]) : [1, .12, 0, 1]), 4));
+    const pivot = point(.5, 0, 0), out = new THREE.Vector3(pivot.x, 0, pivot.z).normalize();
+    geometry.translate(-pivot.x, -pivot.y, -pivot.z);
+    const mesh = new THREE.Mesh(geometry, robeStone);
+    mesh.name = `Guardian robe slab ${n}`;
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
+    group.add(mesh);
+    return { mesh, pivot, out, axis: new THREE.Vector3(0, 1, 0).cross(out).normalize(), height: h * GUARDIAN.size, rest, landed: false };
+  });
+  const slabTurn = new THREE.Quaternion(), slabMove = new THREE.Matrix4(), slabStep = new THREE.Matrix4(), slabAt = new THREE.Vector3();
+  /** A slab's tilt (radians out from upright) and its slide (statue units) `age` seconds after the burst: it is pushed
+   *  out, topples about its foot under its own weight, lands flat with one heavy bounce and a short slide, and lies. */
+  function topple(age, height, rest) {
+    const k = 1.5 * 9.8 / height, dt = 1 / 120;
+    let a = .1, w = 1.6, hits = 0, slide = 0, landedAt = -1;
+    for (let t = 0; t < age; t += dt) {
+      if (hits >= 2) break;
+      w += k * Math.sin(a) * dt; a += w * dt;
+      if (a >= rest) { a = rest; hits++; w = hits === 1 ? -.22 * w : 0; if (landedAt < 0) landedAt = t; }
+    }
+    if (landedAt >= 0) slide = .28 * (1 - Math.exp(-(age - landedAt) * 7));
+    return { a, slide, landed: landedAt >= 0 };
+  }
+  /** The slabs `t` ticks into the wake, or lying (`t` past the wake): from the swap on, pushed off and toppling. */
+  function placeShell(t, on, puff) {
+    const age = Math.max(0, (t - WAKE_SWAP) / 60);
+    slabStone.value = smoothstep(WAKE_SWAP, WAKE_BURST + 56, t);
     for (const s of shell) {
-      s.mesh.visible = on && t >= WAKE_SWAP && t < 272;
-      if (!s.mesh.visible) continue;
-      const speed = s.upper ? 5.2 : 3.1, rise = s.upper ? 3.4 : 1.7, g = 9.8 / GUARDIAN.size;
-      const air = Math.min(age, (rise + Math.sqrt(rise * rise + 2 * g * s.centre.y * (s.upper ? .78 : .45))) / g);
-      // The burst throws each slab off at once (a metre in a tenth of a second), then it flies under its weight.
-      slabAt.copy(s.out).multiplyScalar(speed * air + (s.upper ? 1.1 : .8) * (1 - Math.exp(-age * 14)));
-      slabAt.y = rise * air - .5 * g * air * air - sink;
-      slabTurn.setFromAxisAngle(s.axis, s.spin * air * (s.upper ? 1 : .6));
-      slabMove.makeTranslation(s.centre.x + slabAt.x, s.centre.y + slabAt.y, s.centre.z + slabAt.z)
-        .multiply(slabStep.makeRotationFromQuaternion(slabTurn)).multiply(new THREE.Matrix4().makeTranslation(-s.centre.x, -s.centre.y, -s.centre.z));
+      s.mesh.visible = on && t >= WAKE_SWAP;
+      if (!s.mesh.visible) { s.landed = false; continue; }
+      const { a, slide, landed } = topple(age, s.height, s.rest);
+      const push = .12 * (1 - Math.exp(-age * 12)) + slide;
+      slabTurn.setFromAxisAngle(s.axis, a);
+      slabMove.makeTranslation(s.pivot.x + s.out.x * push, s.pivot.y, s.pivot.z + s.out.z * push).multiply(slabStep.makeRotationFromQuaternion(slabTurn));
       s.mesh.matrix.multiplyMatrices(placed[guardianIndex], slabMove);
       s.mesh.matrixWorld.multiplyMatrices(group.matrixWorld, s.mesh.matrix);
+      if (landed && !s.landed && puff) {
+        // Where it struck the stone: a puff along it and a few chips.
+        const mid = slabAt.set(s.pivot.x + s.out.x * (s.height / GUARDIAN.size * .55), .1, s.pivot.z + s.out.z * (s.height / GUARDIAN.size * .55)).applyMatrix4(placed[guardianIndex]);
+        kit.effects?.dust(mid.x, .15, mid.z, 22, 3.2, 1.1);
+        kit.effects?.dustRing?.(mid.x, .1, mid.z, 12, 1.2, 2.6);
+      }
+      s.landed = landed;
     }
   }
   let burst = false;
-  /** The flash and the dust of the swap: a bank of stone dust between the statue and the eye, thick for about a third of a second. */
+  /** The flash and the dust of the swap: the dust bursts out and rolls low along the stone, densest at the foot, a
+   *  thinner veil up to the statue's chest between it and the eye; arms, hands and head go to dust and grit in the flash. */
   function burstShell(at) {
     const effects = kit.effects;
     if (!effects) return;
-    const chest = new THREE.Vector3(0, 5.2, .8).applyMatrix4(placed[guardianIndex]);
-    const dx = at.x - chest.x, dz = at.z - chest.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-    effects.bits.add('star', chest.x + ux, chest.y, chest.z + uz, { size: 9, life: .3, color: [2.4, 1.6, 3.6] });
-    effects.sparks(chest.x, chest.y, chest.z, 46, [.9, .35, 2.4], 9);
-    for (let i = 0; i < 48; i++) {
-      const f = (i * .618) % 1, across = (i / 47 - .5) * 2, r = 1.4 + 2.6 * f, h = .4 + 8 * ((i * .37) % 1);
-      const x = chest.x + ux * r - uz * across * 3.4, z = chest.z + uz * r + ux * across * 3.4;
-      effects.bits.add('stoneDust', x, h, z, { vx: ux * (.8 + f) - uz * across * .9, vy: .3 + .5 * f, vz: uz * (.8 + f) + ux * across * .9,
-        size: 2.8 + 1.8 * f, grow: 2.4 + f, life: 1.2 + .7 * f, color: [.40, .41, .48], alpha: .78, drag: 1.2, spin: f - .5, long: 1.2 });
+    const centre = new THREE.Vector3(0, 0, 0).applyMatrix4(placed[guardianIndex]);
+    const headAt = FACE_CUT.middle.clone().applyMatrix4(placed[guardianIndex]);
+    const dx = at.x - centre.x, dz = at.z - centre.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    effects.bits.add('star', headAt.x + ux * 1.2, headAt.y - 1.2, headAt.z + uz * 1.2, { size: 11, life: .34, color: [2.2, 1.6, 3.4] });
+    effects.sparks(headAt.x, headAt.y - 2, headAt.z, 40, [.9, .35, 2.4], 8);
+    for (let i = 0; i < 40; i++) {
+      // The low roll: out all round from the foot, more of it toward the eye.
+      const f = (i * .618) % 1, a = i * 2.39996, toward = Math.max(0, Math.cos(a) * ux + Math.sin(a) * uz);
+      const cx = Math.cos(a), cz = Math.sin(a), r = 3.6 + 1.4 * f, s = 3.4 + 2.6 * f + 2 * toward;
+      effects.bits.add('stoneDust', centre.x + cx * r, .3 + 1.6 * ((i * .37) % 1), centre.z + cz * r, { vx: cx * s, vy: .25 + .35 * f, vz: cz * s,
+        size: 2.2 + 1.3 * f, grow: 2.6 + f, life: 1.5 + .8 * f, color: [.40, .41, .48], alpha: .72, drag: 1.5, spin: f - .5, long: 1.5 });
     }
-    effects.dust(chest.x, .6, chest.z, 30, 4.5, 1.6);
-    effects.dustRing?.(GUARDIAN.x, .3, GUARDIAN.z, 26, 2.2, 5);
+    for (let i = 0; i < 34; i++) {
+      // The veil over his body between him and the eye: many small ragged puffs up to his chest (no round edge against
+      // the sky), thick for the third of a second the change takes, then falling apart.
+      const f = (i * .618) % 1, across = (i / 33 - .5) * 2, hgt = 1 + 5.8 * ((i * .41) % 1), r = 4 + 1.4 * f;
+      effects.bits.add('stoneDust', centre.x + ux * r - uz * across * 2.6, hgt, centre.z + uz * r + ux * across * 2.6, {
+        vx: ux * (1 + f) - uz * across * .8, vy: -.3 - .3 * f, vz: uz * (1 + f) + ux * across * .8,
+        size: 1.5 + .9 * f, grow: 1.6 + f, life: .75 + .4 * f, color: [.40, .41, .48], alpha: .74 - .03 * hgt, drag: 1.4, spin: f - .5, long: 1 });
+    }
+    const chest = new THREE.Vector3(0, 4.6, .9).applyMatrix4(placed[guardianIndex]);
+    effects.bits.add('star', chest.x + ux * 1.5, chest.y, chest.z + uz * 1.5, { size: 9, life: .3, color: [1.8, 1.3, 2.8] });
+    // Arms, hands and head: grit falling out of the flash.
+    for (let i = 0; i < 30; i++) {
+      const a = i * 2.39996, f = (i * .618) % 1, y = 4.2 + 3.8 * ((i * .29) % 1);
+      effects.bits.add('crumb', centre.x + Math.cos(a) * (1.2 + f), y, centre.z + Math.sin(a) * (1.2 + f), {
+        vx: Math.cos(a) * (1.5 + 2 * f), vy: .5 + 1.5 * f, vz: Math.sin(a) * (1.5 + 2 * f), size: .14 + .16 * f, life: 1.4, color: [.42, .42, .48], fall: 12, spin: a });
+    }
+    effects.dust(centre.x, .5, centre.z, 30, 5, 1.7);
   }
   const bowlAt = placed.map(m => bowlLocal.clone().applyMatrix4(m));
   const sizes = statues.map(s => s.size);
@@ -693,7 +762,8 @@ void main() {
       // The cracks spread, then run together and flare just before the swap, and die on the flying slabs.
       wakeCracks.value = waking ? smoothstep(22, 118, wakeAge) * (1 - .85 * smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 44, wakeAge))
         + 1.3 * smoothstep(114, WAKE_SWAP - 1, wakeAge) * (1 - smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 26, wakeAge)) : 0;
-      placeShell(wakeAge, !!waking && bodyHere);
+      // The robe's slabs lie where they fell for the rest of the place (until a new run starts the wake again).
+      placeShell(waking ? wakeAge : 1e4, awake(run) && bodyHere && run.stepName !== 'fall', frame.dt > 0 && !!waking);
       if (waking && bodyHere && wakeAge >= WAKE_SWAP - 3 && !burst && frame.dt > 0) { burst = true; burstShell(eye); }
       if (!waking) burst = false;
       placeStatues(eye, awake(run), run.stepName === 'fall', run.hero,
