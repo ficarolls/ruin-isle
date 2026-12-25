@@ -51,6 +51,8 @@ export const meadowView = {
   event: (full, e, run, calm) => run.part === 'meadow' && full.event(e, run, calm),
   update: (full, run, frame) => run.part === 'meadow' && full.update(run, frame),
   shapes: () => [{ role: 'ground', geometry: meadowField() }],
+  /** The bowl on the crag's top and its fire: the eye stands neither in it nor in its column. */
+  eyeBlock: (x, y, z) => Math.hypot(x - BOWL.x, z - BOWL.z) < BOWL.r + .5 && y > BOWL.y - 1 && y < BOWL.y + 9,
   /** On the tower's top and on the crag's the eye stands back and looks north, over the isle to the temple. */
   vista(run) {
     const h = run.hero;

@@ -153,6 +153,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           // A cloak the story opened for him teaches nothing: the lesson stays until he holds it himself.
           case 'cloak': cloakAt = e.open ? now() : null; glided = false; if (e.open && !e.auto) learn('glide'); break;
           case 'art': teach(e.name); mark(); break;
+          // The memory taught the counter on its terrace: its hint goes with the memory (the glide's comes in its place).
+          case 'memory': if (e.over) learn('counter'); break;
           case 'hive': if (e.state === 'home' || e.state === 'dropped') learn('hive'); break;
           case 'power':
             if (e.won) { teach(e.name); mark(); }

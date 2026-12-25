@@ -147,6 +147,8 @@ function clubColumns(run, e, events, reach = 7.8) {
 // At most some 8 s from his waking to the sweep: a short kneel, long steps (a giant's), the sweep.
 /** Where the first flight goes: the Hearth's square (levels/isle/hearth/land.js HEARTH). */
 const HEARTH_AT = { x: 0, z: -180 };
+/** Where he stands again after memory 1: 2.9 m east of the bowl's middle, within Flick's reach for "Jump.". */
+const MEMORY_BACK = { x: BOWL.x + Math.sin(110 * Math.PI / 180) * 2.9, z: BOWL.z + Math.cos(110 * Math.PI / 180) * 2.9 };
 /** Ticks into a fall from the top after which the first leap's cloak opens by itself (.6 s). */
 const AUTO_CLOAK = 36;
 const DEED = { kneel: 45, speed: 4.5 / 60, sweep: 54, hit: 30, see: 25 };
@@ -526,9 +528,10 @@ function bowlSteps(run, events) {
   // The film over, memory 1 is owed: Halden on the terrace (terrace/index.js), and back here after it.
   if (story.bowl === 'lit' && run.tale?.memory === 1 && !run.memoryBack) {
     beginMemory(run, events);
-    // He comes back facing the Hearth, through the parapet's gap: the eye behind him, plain forward is the way to fly.
-    const b = run.memoryBack, d = Math.hypot(HEARTH_AT.x - b.x, HEARTH_AT.z - b.z) || 1;
-    Object.assign(b, { fx: (HEARTH_AT.x - b.x) / d, fz: (HEARTH_AT.z - b.z) / d });
+    // He comes back beside the bowl, on its east side, facing the Hearth through the parapet's gap: the eye behind him
+    // looks past the bowl and its fire, not through them, and plain forward runs out through the gap to the edge.
+    const b = run.memoryBack, d = Math.hypot(HEARTH_AT.x - MEMORY_BACK.x, HEARTH_AT.z - MEMORY_BACK.z);
+    Object.assign(b, { x: MEMORY_BACK.x, z: MEMORY_BACK.z, y: BOWL.y, fx: (HEARTH_AT.x - MEMORY_BACK.x) / d, fz: (HEARTH_AT.z - MEMORY_BACK.z) / d });
   }
   // After the memory, at the crag's edge with the wind: Flick says jump.
   if (story.bowl === 'lit' && !story.jumpTold && run.lit?.includes('meadow') && run.arts?.counter && !run.tale?.memory && at) {
