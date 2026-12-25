@@ -635,6 +635,19 @@ test('the meadow\'s trees on the crag stand on its rock: no trunk foot more than
   }
 });
 
+test('the toys on the mountain stand on its picture: no foot more than 5 cm over the rock that is drawn', async () => {
+  const { rockTop } = await import('../src/levels/isle/meadow/crag.js');
+  // A toy is on the mountain where the rock is drawn under it and it stands above the meadow's floor.
+  const high = THINGS.filter(t => rockTop(t.x, t.z) !== null && t.y > 6);
+  assert.ok(high.length >= 3, `${high.length} toys on the mountain`);
+  // Round its foot, as wide as the toy: a pot's base about .2 m, a crate's half side .35 m.
+  const foot = { pot: .2, gourd: .2, barrel: .3, crate: .35 };
+  for (const t of high) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const r = rockTop(t.x + dx * (foot[t.kind] ?? .35), t.z + dz * (foot[t.kind] ?? .35));
+    assert.ok(r !== null && t.y <= r + .05, `${t.kind} ${t.id} at ${t.x.toFixed(1)}, ${t.z.toFixed(1)}: foot ${t.y.toFixed(2)} over rock ${r}`);
+  }
+});
+
 test('the crag\'s blades stand on its rock: read between the picture\'s texels, none hangs more than 10 cm over the top', async () => {
   const { cragTop, AREA, STEP } = await import('../src/view/stages/isle/meadow/full/land.js');
   const { rockTop, crag, nearCrag } = await import('../src/levels/isle/meadow/crag.js');

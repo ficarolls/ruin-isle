@@ -26,6 +26,10 @@ sys.path.insert(0, str(ROOT))
 from check import FLAGS, FORCED_ERROR  # noqa: E402
 
 LINE = {'triangles': 598_000, 'draws': 90}
+# Named deviations, accepted by the run's driver until the author's own phone has run the bench: the view may stand
+# above the line up to these numbers, and is reported so; above them it fails as any other.
+DEVIATION = {'isle grass walk': {'triangles': 599_391, 'draws': 91,
+                                 'why': 'the meadow\'s near grass and ground strips with the mountain in (driver, 2026-12-25)'}}
 ERRORS = []  # errors of the pages: a view that throws is no view to count
 AIM = {'triangles': 450_000, 'draws': 74}
 
@@ -119,10 +123,14 @@ def main():
                 count['view'] = name
                 results.append(count)
                 isle = name.startswith('isle')
-                marks = [key for key in ('triangles', 'draws') if isle and count[key] > LINE[key]]
+                allowed = DEVIATION.get(name, LINE)
+                marks = [key for key in ('triangles', 'draws') if isle and count[key] > allowed[key]]
+                named = [key for key in ('triangles', 'draws') if isle and not marks and count[key] > LINE[key]]
                 aims = [key for key in ('triangles', 'draws') if isle and not marks and count[key] > AIM[key]]
-                over += [f'{name}: {key} {count[key]} > {LINE[key]}' for key in marks]
-                state = 'OVER ' + ', '.join(marks) if marks else 'above the aim: ' + ', '.join(aims) if aims else 'ok' if isle else 'reference'
+                over += [f'{name}: {key} {count[key]} > {allowed[key]}' for key in marks]
+                state = ('OVER ' + ', '.join(marks) if marks
+                         else f"named deviation ({', '.join(f'{k} up to {allowed[k]}' for k in named)}: {allowed['why']})" if named
+                         else 'above the aim: ' + ', '.join(aims) if aims else 'ok' if isle else 'reference')
                 print(f"{name}: {count['triangles']} triangles, {count['draws']} draws "
                       f"(world {count['world']} / {count['worldDraws']}, shadow {count['shadow']} / {count['shadowDraws']}): {state}", flush=True)
                 for what, triangles in count['largest'][:5]:

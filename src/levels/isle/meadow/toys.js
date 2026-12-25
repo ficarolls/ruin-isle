@@ -41,9 +41,10 @@ export const THINGS = [
   // again whenever his fight begins, until he is awake (build.md 15).
   ...[[-7, -16.6], [7, -16.6], [-7, -29.4], [7, -29.4]].map(([x, z], i) => ({ id: 290 + i, kind: 'column', x, z, y: FLOOR, fight: 'watcher' })),
   // Gourds on the wide grass west of the court (not on the rock's narrow tops, where a blast throws one into the sea);
-  // the crag: crates on the south stack's top, pots on the west one's.
+  // the crag: a crate on the south stack's top, pots on the west one's.
   ...[[-18, 2], [-16.8, 3.4], [-19.3, 3.3]].map(([x, z], i) => at(260 + i, 'gourd', x, z)),
-  { id: 265, kind: 'crate', ...top(SOUTH, -1.8, 2.2) }, { id: 266, kind: 'crate', ...top(SOUTH, -.7, 2.9) },
+  // One crate only: the mountain's picture meets the south top's height at one place alone (crate 266 went).
+  { id: 265, kind: 'crate', ...top(SOUTH, -.5, 2) },
   ...[[-1.6, -.8], [-2.2, .4]].map(([dx, dz], i) => ({ id: 270 + i, kind: 'pot', ...top(WEST, dx, dz) })),
   // The gorge's mouth: barrels on its slope that roll down it, a crate stack.
   { id: 280, kind: 'barrel', x: gorgeX(-62) + 1.6, z: -62, y: on(gorgeX(-62) + 1.6, -62) },
