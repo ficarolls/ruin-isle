@@ -114,6 +114,8 @@ export function createCamera() {
       // A high place with a view: the eye stands back, a little higher, with a wider lens.
       vista = ease(vista, far ? 1 : 0, 1.1, dt);
       foe = ease(foe, boss ? 1 : 0, 1.4, dt);
+      // Put somewhere else at once (a film's place given back): the eye goes with him, it does not fly across.
+      if (Math.hypot(x - pivot.x, z - pivot.z) > 6) { pivot.x = x; pivot.z = z; }
       pivot.x = ease(pivot.x, x + h.vx * .10, 11, dt);
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
       // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.

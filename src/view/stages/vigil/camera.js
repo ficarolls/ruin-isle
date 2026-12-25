@@ -760,23 +760,17 @@ export function vigilShot(run, rig, hero, real, calm) {
         const B = TAKINGS[run.story.taking ?? 'hammer'], cut = shotAt(B, t);
         // A clean cut into the film on the start of the reach, never a swoop from the play's eye.
         want = cut === 0 ? (t >= (B.reach ?? 0) ? 1 : 0) : cut < 4 ? 1 : 1 - smoothstep(B.back, foe.stateTicks, t);
+        // Its last tick the pair stands back where it stood (the film's place is not theirs): a clean cut to the play's eye.
+        if (t >= foe.stateTicks - 1) want = 0;
         // From the side away from his catching hand: the claw stands beside his face, never before it.
         const side = -1;
         if (cut === 0) {
           const push = calm ? 0 : .06 * smoothstep(0, B.cuts[1], t);
           shot.at.lerp(shot.to, push);
         } else if (run.story.taking === 'fire' && cut === 1 && t < B.drink) {
-          // The flame's one staging: the two face to face, the blade between them. A medium shot square to their line,
-          // the burning blade, the claw and both faces in its middle third; at the snap the same eye half a metre nearer.
-          const mx = (hero.x + foe.x) / 2, mz = (hero.z + foe.z) / 2, near = t >= B.snap - 6 ? .5 : 0;
-          // (Turned to the Keeper's side of their line, behind him: the King's face looks down at the blade, the Keeper
-          // holds it up into the claw.)
-          closeAim.set(mx, y + 2.7, mz);
-          const A = [-4.5, 4];      // (from behind the Keeper's shoulder: the King's face and ribs toward us)
-          for (const s of [1, -1]) {
-            closeEye.set(mx + fx * (A[0] - near * .5) - fz * s * (A[1] - near), y + 2.3, mz + fz * (A[0] - near * .5) + fx * s * (A[1] - near));
-            if (framed(shot, closeEye, closeAim, portrait ? 70 : 42)) break;
-          }
+          // The flame's one staging, the two face to face and the blade between them: the catch's own two-shot from the
+          // Keeper's side (chosen above), the King's face and the burning blade toward us. (An eye square to their line
+          // from his back had shown the King's back wherever the stone let it stand.)
         } else if (run.story.taking === 'dawn' && cut === 1 && t >= B.wide) {
           // The Dawn's one picture: wide, side-on and low from the open side, both nearly silhouettes in the rose light
           // from his ribs, the arc between them, the square and the sky round them; it falls dark at shut.

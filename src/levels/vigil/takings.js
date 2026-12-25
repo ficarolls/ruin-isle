@@ -51,6 +51,14 @@ export const FLAME = { swing: 0, catch: 40, river: 50, snap: 140, drink: 150, li
 /** Every taking that is a film, by the power's name (POWERS). */
 export const TAKINGS = { hammer: HAMMER, spear: SPEAR, dawn: DAWN, fire: FLAME };
 
+/**
+ * Where every film is shot, by arena: the King's spot and the way from him to the Keeper. The films were built and
+ * accepted here (the court: before the door, the Keeper to the south); shot from where the pair happened to stand, a
+ * bowl, the wall or his back could fill the frame. In the film's first tick both move here, unseen (the film cuts in),
+ * and at its end back where they stood (script.js).
+ */
+export const FILM_PLACE = { court: { x: 0, z: -60.5, dx: 0, dz: 1 }, square: { x: 0, z: -2, dx: 0, dz: 1 } };
+
 /** A film's length in ticks: its own, or the King's catch. */
 export const filmLong = (run, name) => TAKINGS[name]?.long ?? run.tuning.king.catch;
 

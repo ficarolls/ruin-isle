@@ -4,7 +4,7 @@ import { specOf } from '../../shadow.js';
 import { changeStep, dropPresses } from '../../script.js';
 import { BRAZIERS, BRIDGE, COURT, STAIR, ground, solids, SQUARE, SPOTS, GUARDIAN, start } from './land.js';
 import { followPupil, sacrifice, SACRIFICE } from './pupil.js';
-import { TAKINGS, filmLong, stage } from './takings.js';
+import { FILM_PLACE, TAKINGS, filmLong, stage } from './takings.js';
 import * as colossus from '../../colossus.js';
 
 // The Last Keeper's night: the bridge, the crowd on the square, the guardian, the King, the fall into the sea.
@@ -274,6 +274,9 @@ function endKing(run, enemy, end, at, events) {
   sacrifice.begin(run);
 }
 
+// The hammer's near catch (closeCatch in the view: within this, on his floor).
+const NEAR_CATCH = 2.05;
+
 function losePower(run, enemy, index, events) {
   const { story } = run, spec = specOf(run);
   take(run, POWERS[index], index, events);
@@ -299,8 +302,19 @@ function losePower(run, enemy, index, events) {
   pose(enemy, 'catch', filmLong(run, POWERS[index]));
   // The flame's film is the sword's: it is in his hand (a guard for lab shortcuts; in a run it is all he still owns).
   if (POWERS[index] === 'fire' && 'weapon' in run.hero) run.hero.weapon = 'sword';
-  Object.assign(story, { takeAt: run.tick, taking: POWERS[index], takeIndex: index, pressed: true,
-    before: POWERS[index] === 'dawn' || POWERS[index] === 'fire' ? { x: run.hero.x, z: run.hero.z } : null });
+  Object.assign(story, { takeAt: run.tick, taking: POWERS[index], takeIndex: index, pressed: true, before: null });
+  // Every film is shot in its arena's one place (takings.js FILM_PLACE): the King there, the Keeper on the side the films
+  // were built for, at the film's own distance (a hammer caught beside the King stays beside him: the near catch); both
+  // go back where they stood at its end.
+  const place = FILM_PLACE[story.arena], hero = run.hero;
+  if (place) {
+    story.before = { x: hero.x, z: hero.z, kx: enemy.x, kz: enemy.z };
+    const near = POWERS[index] === 'hammer' && Math.hypot(hero.x - enemy.x, hero.z - enemy.z) <= NEAR_CATCH && Math.abs(hero.y - ground.height(enemy.x, enemy.z)) < .35;
+    const apart = near ? 1.9 : film.gap;
+    Object.assign(enemy, { x: place.x, z: place.z, px: place.x, pz: place.z, fx: place.dx, fz: place.dz });
+    const x = place.x + place.dx * apart, z = place.z + place.dz * apart;
+    Object.assign(hero, { x, z, px: x, pz: z, vx: 0, vz: 0, fx: -place.dx, fz: -place.dz });
+  }
   holdKeeper(run);
   events.push({ type: 'catch', id: enemy.id, power: POWERS[index], ...position(enemy) });
 }
@@ -379,14 +393,18 @@ function takingStep(run, enemy, events, spec) {
   // Its last tick (the catch then ends by itself, before the next update): both stand off a breath; he waits as long
   // as the Keeper is spared, and only then chooses his next blow.
   const long = filmLong(run, story.taking);
-  // The Dawn's and the flame's films give the fight back where it was: the Keeper stands where he stood before them
-  // (the hammer's and the spear's films keep their old staging, their odds were measured with it).
+  // Its last tick gives the fight back where it was: both stand where they stood before the film's place.
   if (t === long - 1 && story.before) {
-    const hero = run.hero;
+    const hero = run.hero, was = story.before;
+    Object.assign(enemy, { x: was.kx, z: was.kz, px: was.kx, pz: was.kz });
+    Object.assign(hero, { x: was.x, z: was.z, px: was.x, pz: was.z, vx: 0, vz: 0 });
     // After the flame's film the fight is the King's stillness and then his blows on a Keeper who may have stood at the
     // stub's very end: he takes the stance spot the other films use (clear stone in the arena), not his old place.
-    const spot = story.taking === 'fire' ? stage(enemy, hero, TAKINGS.spear.gap, staging(run)) : story.before;
-    if (spot) Object.assign(hero, { x: spot.x, z: spot.z, px: spot.x, pz: spot.z, vx: 0, vz: 0 });
+    const spot = story.taking === 'fire' ? stage(enemy, hero, TAKINGS.spear.gap, staging(run)) : null;
+    if (spot) Object.assign(hero, { x: spot.x, z: spot.z, px: spot.x, pz: spot.z });
+    const dx = hero.x - enemy.x, dz = hero.z - enemy.z, d = Math.hypot(dx, dz) || 1;
+    Object.assign(enemy, { fx: dx / d, fz: dz / d });
+    Object.assign(hero, { fx: -dx / d, fz: -dz / d });
     story.before = null;
   }
   if (t === long - 1 && index === POWERS.length - 1) { lastFire(run, enemy, spec, events); return; }
