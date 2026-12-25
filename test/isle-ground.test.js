@@ -321,3 +321,78 @@ test('a yard run saved and restored through JSON at every tenth tick goes on the
   assert.deepEqual([...visited].sort(), ['hearth', 'yard'], 'the run crossed the border and came back');
   assert.equal(live.parts[live.part].story, null);
 });
+
+test('a fall into the sea brings him back on ground, away from the edge, for exactly one heart: from every shore of the isle meadow and the Hearth', async () => {
+  const { createRun, step } = await import('../src/sim.js');
+  const { floor } = await import('../src/levels/ground.js');
+  const run = createRun({ level: 'isle', seed: 7 });
+  run.enemies = [];
+  run.lit = ['meadow'];                            // the stair's own watch stands down; the meadow is walked freely
+  Object.assign(run.gates, { front: 'open', court: 'open', far: 'open', breach: 'open', heap: 'open' });
+  // Places on ground with the sea two metres off: a grid over the meadow and the Hearth.
+  const edges = [];
+  for (let x = -60; x <= 50; x += 5) for (let z = -230; z <= 120; z += 5) {
+    const f = floor(run, x, z, 60);
+    if (!f || f.id !== 0) continue;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!floor(run, x + dx * 2.5, z + dz * 2.5, f.y + 1)) { edges.push({ x, z, y: f.y, dx, dz }); break; }
+  }
+  assert.ok(edges.length >= 20, `${edges.length} shores`);
+  const failed = [];
+  let falls = 0;
+  for (const e of edges) {
+    // He stands there a moment (his safe place is made), then walks into the sea.
+    Object.assign(run.hero, { x: e.x - e.dx * 2, z: e.z - e.dz * 2, px: e.x - e.dx * 2, pz: e.z - e.dz * 2, air: 0, vy: 0, state: 'move', stateTick: 0, hearts: run.hero.maxHearts, immune: 0, cloak: 0 });
+    const start = floor(run, run.hero.x, run.hero.z, e.y + 1);
+    if (!start) continue;
+    Object.assign(run.hero, { y: start.y, py: start.y, top: start.y, on: start.id, safe: undefined, safeBefore: undefined });
+    run.status = 'play';
+    for (let t = 0; t < 30; t++) step(run, { x: 0, z: 0 });
+    // A shore he cannot stand by safely (nothing safe within his reach) is not this test's.
+    if (!run.hero.safe) continue;
+    let back = null;
+    for (let t = 0; t < 600 && !back; t++) {
+      const ev = step(run, { x: e.dx, z: e.dz });
+      if (ev.some(v => v.type === 'back')) back = ev;
+    }
+    if (!back) continue;                           // a kerb or a wall held him: no fall
+    falls++;
+    for (let t = 0; t < 90; t++) step(run, { x: 0, z: 0 });
+    const h = run.hero, under = floor(run, h.x, h.z, h.y + .1);
+    const near = Array.from({ length: 8 }, (_, i) => floor(run, h.x + Math.cos(i * Math.PI / 4), h.z + Math.sin(i * Math.PI / 4), h.y)).some(s => !s || h.y - s.y > 1);
+    if (!under || Math.abs(under.y - h.y) > .05 || h.air || near || h.hearts !== h.maxHearts - 1 || run.status !== 'play') failed.push(`${e.x},${e.z}: back at ${h.x.toFixed(1)},${h.y.toFixed(1)},${h.z.toFixed(1)} hearts ${h.hearts} ${near ? 'by a drop' : ''}`);
+  }
+  assert.ok(falls >= 15, `${falls} falls into the sea`);
+  assert.deepEqual(failed, []);
+});
+
+test('a leap off the bowl that does not open the cloak comes back on the rock\'s top, not at the rim it leapt from', async () => {
+  const { createRun, step } = await import('../src/sim.js');
+  const { floor } = await import('../src/levels/ground.js');
+  const { SPOTS } = await import('../src/levels/isle/meadow/land.js');
+  const run = createRun({ level: 'isle', seed: 7 });
+  run.enemies = [];
+  run.lit = ['meadow'];
+  Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+  const top = SPOTS.top;
+  Object.assign(run.hero, { x: top.x, z: top.z, px: top.x, pz: top.z, y: top.y, py: top.y, top: top.y, on: 0, fx: top.fx, fz: top.fz, air: 0 });
+  for (let t = 0; t < 20; t++) step(run, { x: 0, z: 0 });
+  // Toward the Hearth through the parapet's gap, a jump at the rim, the key let go at once (the blind player's leap).
+  const d = Math.hypot(-top.x, -180 - top.z), way = { x: -top.x / d, z: (-180 - top.z) / d };
+  let back = null, jumped = false;
+  for (let t = 0; t < 900 && !back; t++) {
+    const f = floor(run, run.hero.x + way.x * 1.2, run.hero.z + way.z * 1.2, run.hero.y + 1);
+    const jump = !jumped && !run.hero.air && (!f || run.hero.y - f.y > 1);
+    jumped ||= jump;
+    const ev = step(run, { x: way.x, z: way.z, jump });
+    if (ev.some(v => v.type === 'back')) back = ev;
+  }
+  assert.ok(back, 'he never came back from the sea');
+  for (let t = 0; t < 120; t++) step(run, { x: 0, z: 0 });
+  const h = run.hero, under = floor(run, h.x, h.z, h.y + .1);
+  assert.ok(under && Math.abs(under.y - h.y) < .05 && !h.air && h.y > 40, `back at ${h.x.toFixed(1)}, ${h.y.toFixed(1)}, ${h.z.toFixed(1)}`);
+  for (let i = 0; i < 8; i++) {
+    const s = floor(run, h.x + Math.cos(i * Math.PI / 4), h.z + Math.sin(i * Math.PI / 4), h.y);
+    assert.ok(s && h.y - s.y <= 1, 'back within a metre of a drop');
+  }
+  assert.equal(h.hearts, h.maxHearts - 1);
+});
