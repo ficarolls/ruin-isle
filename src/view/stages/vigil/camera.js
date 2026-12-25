@@ -667,7 +667,7 @@ export function vigilShot(run, rig, hero, real, calm) {
           // The Keeper's face and raised hands as the stone bursts: from between them, a little to the side.
           // Chest to hair, a little below his eyes, from the burst's side (front left of him).
           // (In the Dawn's film he is down on one knee: the eye goes down with him.)
-          const kneel = run.story.taking === 'dawn' ? .22 : 0, off = run.story.taking === 'dawn' ? 1.5 : 2.1;      // (closer on his face there)
+          const kneel = run.story.taking === 'dawn' ? .5 : 0, off = run.story.taking === 'dawn' ? 1.6 : 2.1;      // (closer on his face there)
           closeEye.set(hero.x - fx * off + fz * side * .7, hero.y + 1.3 - kneel, hero.z - fz * off - fx * side * .7);
           closeAim.set(hero.x, hero.y + 1.62 - kneel, hero.z);
           framed(shot, closeEye, closeAim, portrait ? 50 : 32);
