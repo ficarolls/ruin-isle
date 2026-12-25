@@ -167,8 +167,8 @@ export function createCamera() {
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
       // place.still: only a real wall lifts it (more than .3 m short), never the free room's own margin, so a low hand stays low.
       const climb = back < length * Math.cos(pitch) - (still ? .3 : 0) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
-      if (back < length * .75 && !hand && wide && !steady && !still) {
-        // Still tight: swing to the side where there is more room.
+      if (back < length * .75 && !hand && (wide || steady) && !still) {
+        // Still tight: swing to the side where there is more room (on a narrow way, toward its open side).
         const left = place.room(pivot.x, pivot.z, -Math.sin(yaw + .5), -Math.cos(yaw + .5), length + .4, run);
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);
         yaw = wrap(yaw + Math.sign(left - right) * (1 - back / (length * .75)) * 2.2 * dt);

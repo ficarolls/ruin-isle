@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, fbm, noise, smoothstep } from '../../../../../geometry.js';
 import { COURT, FLOOR, SEA, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, hole, land, onSecretStone, COLLIDERS, PLACES, walk, raycast } from '../../../../../levels/isle/meadow/old.js';
 import { land as rulesLand, surface, trail } from '../../../../../levels/isle/meadow/land.js';
-import { BOWL, crag, nearCrag, rampAt, rampGap, rockTop, shelves } from '../../../../../levels/isle/meadow/crag.js';
+import { BOWL, crag, nearCrag, rampAt, rampGap, rockTop, shelves, wayNear } from '../../../../../levels/isle/meadow/crag.js';
 /** The crag's own top where it stands (its meshes draw it), else nothing. */
 function cragBase(x, z) {
   if (!nearCrag(x, z)) return null;
@@ -100,6 +100,34 @@ export async function makeWorldTexture(breathe) {
       data[k + 3] = half(shore);
     }
   }
+  // At a wall of the crag (a texel more than a metre over a neighbour, no grass on it or round it) the land's mesh takes
+  // the low side: between the two texels it would climb the wall in the air over the way's edge; the rock draws the wall.
+  const lift = THREE.DataUtils.fromHalfFloat, low = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i, y = lift(data[k * 4]);
+    low[k] = y;
+    const cx = AREA.x0 + (i + .5) * STEP, cz = AREA.z0 + (j + .5) * STEP;
+    if (!nearCrag(cx, cz)) continue;
+    // in the clear room beside the way (the rock cut back .6 m past its band) the land lies at the way's floor
+    const way = wayNear(cx, cz);
+    if (way.half >= 1 && way.gap < way.half + .9 && lift(data[k * 4 + 1]) <= .04 && y > way.y + .5) { low[k] = way.y; continue; }
+    let green = false;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < w && jj < h && lift(data[(jj * w + ii) * 4 + 1]) > .04) green = true; }
+    if (green) continue;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= w || jj >= h) continue;
+      const q = lift(data[(jj * w + ii) * 4]);
+      if (q < y - 1) low[k] = Math.min(low[k], q);
+    }
+  }
+  // and no blade beside a texel laid low: read between the two, it would hang off the rock's top
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i;
+    if (low[k] >= lift(data[k * 4]) - .01) continue;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < w && jj < h) data[(jj * w + ii) * 4 + 1] = half(0); }
+  }
+  for (let k = 0; k < w * h; k++) data[k * 4] = half(low[k]);
   const cover = new Float32Array(w * h);
   for (let i = 0; i < cover.length; i++) cover[i] = THREE.DataUtils.fromHalfFloat(data[i * 4 + 1]);
   const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);

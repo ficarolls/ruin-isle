@@ -72,41 +72,93 @@ export const POOL = { x: -44.44, z: -20.1, r: 2.4, y: .55, water: .95 };
 export const FALL = { x: -47.24, z: -21.7, top: 25, width: 1.9 };
 export const GROTTO = { x: -47.44, z: -22, y: 1.2, r: 1.2 };
 
-/** A ramp: points [x, z, y] along it, its half width (2.7 m across: 2 m for the feet, a hand's breadth at each edge). */
+/**
+ * A ramp: points [x, z, y, half?] along it, and its half width (2.7 m across: 2 m for the feet, a hand's breadth at each
+ * edge). A point may widen it (its fourth number): at a bend the way is a wider rest, so a run does not carry him off.
+ */
 const ramp = (points, half = 1.35) => ({ points, half });
-const round = (s, from, to, r, y0, y1, n = 14) => Array.from({ length: n + 1 }, (_, i) => {
-  const a = mix(from, to, i / n);
-  return [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, mix(y0, y1, i / n)];
-});
+/**
+ * Points round a stack from angle `from` to `to` at radius r, rising from y0 to y1; level for its first `head` metres and
+ * its last `tail` metres, so it meets a rest or another ramp at that one's height over a run, not at a step.
+ */
+const round = (s, from, to, r, y0, y1, n = 14, head = 0, tail = 0) => {
+  const long = Math.abs(to - from) * r;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = mix(from, to, i / n), d = long * i / n;
+    return [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, mix(y0, y1, clamp((d - head) / (long - head - tail), 0, 1))];
+  });
+};
 const [LOW, SOUTH, WEST] = STACKS;
 // Where a ramp meets a stack's top it runs on into it, so an outline pulled in at a corner leaves no gap.
 const into = (s, a, y) => [s.x + Math.cos(a) * s.r * .55, s.z + Math.sin(a) * s.r * .55, y];
 export const RAMPS = [
-  // Round the low stack from the ledge, past its south side, to its top on the south-west.
-  ramp([...round(LOW, -.3, 2.25, 7.15, FLOOR, LOW.top), into(LOW, 2.25, LOW.top)]),
+  // The ledge out of the breach, from the wall's outer face, at the court's floor and as wide as the ledge (2.8 m); then
+  // round the low stack past its south side to its top on the south-west: level for its first 2.5 m (the turn off the
+  // ledge) and its last 1.8 m.
+  ramp([[-14.4, -23, FLOOR, 1.4], [-21.2, -23.2, FLOOR, 1.4], ...round(LOW, -.45, 2.25, 7.15, FLOOR, LOW.top, 15, 2.5, 1.8), into(LOW, 2.25, LOW.top)]),
   // The grotto's way off the ledge, at the sea north of the low stack (clear of the high stack's top), to the cleft.
   ramp([[-24.8, -23.8, FLOOR], [-28.4, -28.1, 1.5], [-34.2, -27.7, 1.4], [-39.6, -24.8, 1.3], [-44.5, -22.4, 1.2], [-46.9, -21.8, 1.2]], .85),
-  // The step over the crack from the low stack's top, then round the south stack's east, south and west to its top.
-  ramp([into(LOW, 2.6, LOW.top), ...round(SOUTH, -.75, 3.35, 6.6, LOW.top, SOUTH.top, 16), into(SOUTH, 3.35, SOUTH.top)]),
-  // Off the south top to the west, out round the ramp below it, then west along the arch's top (the bridge over the
-  // arch) and up the middle slab's face, past the west rest and back onto it from the west: 50 m for 10 m.
-  ramp([into(SOUTH, 3.75, SOUTH.top), [-51.14, -15.59, 25.3], [-52.8, -10.58, 26.35], [-51.91, -5.14, 27.44], [-52.82, -2.93, 27.92],
-    [-57.99, 0.12, 29.11], [-63.68, 0.15, 30.25], [-69.12, 0.61, 31.33], [-74.37, 1.42, 32.39],
-    [-78.4, 1.34, 33.19], [-75.93, -1.88, 34], into(WEST, 2.22, WEST.top)]),
+  // The step over the crack from the low stack's top, then round the south stack's east, south and west to its top:
+  // level where it leaves the low top beside the first ramp's end (3.6 m), and for its last 2.2 m onto the south top.
+  ramp([into(LOW, 2.6, LOW.top), ...round(SOUTH, -.75, 3.35, 6.6, LOW.top, SOUTH.top, 16, 3.6, 2.2), into(SOUTH, 3.35, SOUTH.top)]),
+  // Off the south top to the west, level until clear of the ramp up (3.4 m), out round the ramp below it (a wide level
+  // turn), then west along the arch's top (the bridge over the arch) and up the middle slab's face, past the west rest
+  // (a wide level turn back) and onto it from the west: 50 m for 10 m.
+  ramp([into(SOUTH, 3.75, SOUTH.top), [-48.39, -13.96, SOUTH.top], [-50.0, -14.91, 24.6], [-51.14, -15.59, 24.6, 2.1], [-51.6, -14.2, 24.6],
+    [-52.6, -13.0, 24.8], [-53.4, -10.5, 26.35], [-52.5, -5.1, 27.44], [-52.82, -2.93, 27.92],
+    [-57.99, 0.12, 29.11], [-63.68, 0.15, 30.25], [-69.12, 0.61, 31.33], [-74.37, 1.42, 33.4],
+    [-78.4, 1.34, 33.7, 2.1], [-75.93, -1.88, 34], into(WEST, 2.22, WEST.top)]),
   // From the west rest across the lip's face, a ledge open to the path, up onto the lip and along it to the high top.
   ramp([into(WEST, -1.03, WEST.top), [-69.41, -11.49, 34], [-67.35, -14.94, 35.85], [-65.02, -21.11, 38.89], [-60.61, -25.56, 41.78], [-55.49, -28.7, 44.55], [-52.45, -29.51, HIGH.top], into(HIGH, 2.88, HIGH.top)])
 ];
+/** A ramp point's half width. */
+const halfOf = (r, p) => p[3] ?? r.half;
+/**
+ * The court's stone lamps at the foot of the stair, where the first ramp begins to climb (2.5 m into its round), so the
+ * way up is seen from the court: a post on the shore rock outside its outer edge (a solid: its land stands to its top),
+ * and one set on the low stack's wall at its inner edge, over the feet (`wall`: drawn only).
+ */
+export const LAMPS = (() => {
+  const a = -.45 + 2.5 / 7.15, at = r => [LOW.x + Math.cos(a) * r, LOW.z + Math.sin(a) * r];
+  const [px, pz] = at(7.15 + 1.75), [wx, wz] = at(7.15 - 1.42);
+  return [{ x: px, z: pz, r: .24, top: rockTop(px, pz) + 1.25, a }, { x: wx, z: wz, r: 0, top: FLOOR + 1.9, a, wall: true }];
+})();
+/** How far out a rest is level, as a share of its radius (the picture lays its shelf as far). */
+const REST = .9;
+/** Level places on the way off the rests: where the first ramp ends and the second leaves the low top beside it. */
+export const LANDINGS = [{ x: -36.4, z: -12.6, r: 2, y: LOW.top }];
 
-/** How far (x, z) is from a ramp's line, and its height there. */
-function along(points, x, z) {
-  let gap = Infinity, y = 0;
+/**
+ * How far (x, z) is from a ramp's line, its height there, its half width there, how steep it is there; the nearest
+ * stretch (`seg`, from point seg - 1 to seg), how far along it (`at`, in metres) and on which side (`side`: 1 to its left).
+ */
+function along(r, x, z) {
+  const points = r.points;
+  let gap = Infinity, y = 0, half = r.half, steep = 0, seg = 1, at = 0, side = 1;
   for (let i = 1; i < points.length; i++) {
-    const [ax, az, ay] = points[i - 1], [bx, bz, by] = points[i], dx = bx - ax, dz = bz - az;
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
-    const far = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (far < gap) { gap = far; y = mix(ay, by, t); }
+    const [ax, az, ay] = points[i - 1], [bx, bz, by] = points[i], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (l * l), 0, 1);
+    const ox = x - ax - dx * t, oz = z - az - dz * t, far = Math.hypot(ox, oz);
+    if (far < gap) {
+      gap = far; y = mix(ay, by, t); half = mix(halfOf(r, points[i - 1]), halfOf(r, points[i]), t); steep = Math.abs(by - ay) / l;
+      seg = i; at = t * l; side = ox * -dz + oz * dx >= 0 ? 1 : -1;
+    }
   }
-  return { gap, y };
+  return { gap, y, half, steep, seg, at, side };
+}
+
+/**
+ * The nearest stretch of the way to (x, z) over every ramp (the grotto's included): which ramp (`ramp`, its index), which
+ * stretch (`seg`), how far along it (`at`, metres; `long` its length), the side, how far out (`gap`), its half width and
+ * height there. For the picture, which lays each paving stone on the stretch it belongs to.
+ */
+export function wayNear(x, z) {
+  let best = null;
+  RAMPS.forEach((r, ramp) => {
+    const a = along(r, x, z);
+    if (!best || a.gap < best.gap) { const [ax, az] = r.points[a.seg - 1], [bx, bz] = r.points[a.seg]; best = { ramp, ...a, long: Math.hypot(bx - ax, bz - az) }; }
+  });
+  return best;
 }
 
 /**
@@ -119,10 +171,10 @@ export function rampAt(x, z) {
   for (const r of RAMPS) for (let i = 1; i < r.points.length; i++) {
     const [ax, az] = r.points[i - 1], [bx, bz] = r.points[i], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (l * l), 0, 1);
-    const ox = x - ax - dx * t, oz = z - az - dz * t, gap = Math.hypot(ox, oz);
-    if (gap >= r.half || best && gap >= best.gap) continue;
+    const ox = x - ax - dx * t, oz = z - az - dz * t, gap = Math.hypot(ox, oz), half = mix(halfOf(r, r.points[i - 1]), halfOf(r, r.points[i]), t);
+    if (gap >= half || best && gap >= best.gap) continue;
     const tx = dx / l, tz = dz / l, side = ox * -tz + oz * tx >= 0 ? 1 : -1;
-    best = { ramp: r, half: r.half, gap, tx, tz, nx: -tz * side, nz: tx * side };
+    best = { ramp: r, half, gap, tx, tz, nx: -tz * side, nz: tx * side };
   }
   return best;
 }
@@ -136,22 +188,35 @@ export const nearCrag = (x, z) => x > CRAG.x0 && x < CRAG.x1 && z > CRAG.z0 && z
  */
 export function crag(x, z, rock = true) {
   if (!nearCrag(x, z)) return null;
+  for (const l of LAMPS) if (!l.wall && Math.hypot(x - l.x, z - l.z) < l.r) return l.top;
+  // On the way its band rules, level across its whole width: no rest's outline or other shape stands up inside it.
+  // Just past its edge, where it is high enough to fall from, a low kerb of stones (EDGE_STONE): a walk stops at it, a
+  // jump goes over it.
+  let way = null, kerb = null;
+  const rooms = [];
+  for (const r of RAMPS) {
+    const a = along(r, x, z), k = kerbOf(r, a);
+    if (a.gap < a.half && (way === null || a.y > way)) way = a.y;
+    else if (k !== null && (kerb === null || k > kerb)) kerb = k;
+    // the clear room beside its band (tools/rock cuts the rock .6 m past it): no rest stands there at another height
+    if (r.half >= 1 && a.gap < a.half + .6) rooms.push(a.y);
+  }
+  for (const l of LANDINGS) if (Math.hypot(x - l.x, z - l.z) < l.r && (way === null || l.y > way)) way = l.y;
+  if (way !== null) return way;
   let best = null;
   // The cleft under the lip's root: the grotto's floor is in it.
   if (Math.hypot(x - CLEFT.x, z - CLEFT.z) < CLEFT.r) best = GROTTO.y;
   for (const s of STACKS) {
-    if (Math.hypot(x - s.x, z - s.z) > s.r * 1.2 || !inside(s.corners, x, z)) continue;
-    // A rest is level only where the picture's rock carries it: past the rock's edge its outline is air.
-    if (!rockAt(x, z, s.top)) continue;
+    // A rest is level within .9 of its radius (inside its outline), where the picture lays its shelf level too
+    // (tools/rock facets3.py); past that its rock falls away as the picture draws it.
+    if (Math.hypot(x - s.x, z - s.z) > s.r * REST || !inside(s.corners, x, z) || rooms.some(y => Math.abs(y - s.top) > .5)) continue;
     best = Math.max(best ?? -Infinity, s.top);
   }
-  for (const r of RAMPS) {
-    const { gap, y } = along(r.points, x, z);
-    if (gap < r.half && (best === null || y > best)) best = y;
-  }
-  if (best !== null) return best;
+  // a rest at the way's height goes on from it: no kerb between them
+  if (best !== null) return kerb !== null && Math.abs(best - kerb) > .5 ? Math.max(best, kerb + EDGE_STONE.high) : best;
   // The pool under the fall is shallow: one wades in it.
   if (Math.hypot(x - POOL.x, z - POOL.z) < POOL.r) return POOL.y;
+  if (kerb !== null) return Math.max(rockTop(x, z) ?? -Infinity, kerb + EDGE_STONE.high);
   return rock ? rockTop(x, z) : null;
 }
 
@@ -183,8 +248,74 @@ export const BOWL = { x: HIGH.x - 2, z: HIGH.z - 2, y: HIGH.top, r: 1.6 };
 export function rampGap(x, z) {
   if (!nearCrag(x, z)) return Infinity;
   let best = Infinity;
-  for (const r of RAMPS) best = Math.min(best, along(r.points, x, z).gap);
+  for (const r of RAMPS) best = Math.min(best, along(r, x, z).gap);
   return best;
+}
+
+/** The kerb's top at (x, z) if the way's kerb runs there (whether or not rock stands higher), else null. */
+export function kerbAt(x, z) {
+  let kerb = null;
+  for (const r of RAMPS) {
+    const a = along(r, x, z), k = kerbOf(r, a);
+    if (a.gap < a.half) return null;
+    if (k !== null && (kerb === null || k > kerb)) kerb = k;
+  }
+  return kerb === null ? null : kerb + EDGE_STONE.high;
+}
+/**
+ * The height a kerb answers to just past a ramp's edge (`a` from along()), or null: none at the grotto's way at the sea
+ * or within a metre of the floor; on a steep stretch a little higher (KERB_STEEP).
+ */
+function kerbOf(r, a) {
+  if (a.gap < a.half || a.gap >= a.half + EDGE_STONE.wide || r.half < 1 || a.y < FLOOR + 1) return null;
+  for (const g of GAPS) if (RAMPS[g.ramp] === r && g.seg === a.seg && g.side === a.side && Math.abs(a.at - g.at) < g.long / 2) return null;
+  return a.y + a.steep * KERB_STEEP;
+}
+/**
+ * Where the kerb has fallen: on straight upper stretches, a clear gap of 2.5 m with open sky or sea behind it (the
+ * picture's rock breaks away under it: tools/rock facets3.py cuts the shoulder there). Who holds the way passes it; who
+ * cuts across or looks elsewhere may fall, onto a ledge or into the sea, and is brought back to the last rest. Each names its ramp, its stretch (from point seg - 1 to seg), how far along it its middle
+ * is, its side (1 to the left going up) and its length.
+ */
+export const GAPS = [
+  // the last straight before the turn up to the west rest, the sea below
+  { ramp: 3, seg: 12, at: 2.6, side: -1, long: 2.5 },
+  // across the lip's face, the lower ledge (25 m) below
+  { ramp: 4, seg: 3, at: 3.4, side: 1, long: 2.5 },
+  { ramp: 4, seg: 4, at: 3.0, side: 1, long: 2.5 }
+];
+/** The kerb past the way's open edges (crag()): .45 m wide, .6 m over the way (more than a step); the picture lays its stones on it. */
+export const EDGE_STONE = { wide: .45, high: .6 };
+// On a steep stretch a kerb answers to a little higher (.3 of its rise a metre): one who runs down across it comes from
+// higher up the way (walkOff in src/lab/stair.js finds him through at .2).
+const KERB_STEEP = .3;
+/**
+ * Where the picture lays the kerb's stones: every .8 m along each ramp's edges (round the outside of its bends too)
+ * wherever the rules put a kerb there, as { x, z, y (the way's height), top (the kerb's), nx, nz (out from the way) }.
+ */
+export function wayEdges() {
+  const out = [], mid = EDGE_STONE.wide / 2;
+  const put = (x, z, y, nx, nz, half) => {
+    const sx = x + nx * (half + mid), sz = z + nz * (half + mid), q = crag(sx, sz), top = kerbAt(sx, sz);
+    // a kerb is there: the land stands at the kerb's top (not higher: a wall of rock needs no stones)
+    if (q === null || top === null || Math.abs(q - top) > .05) return;
+    if (out.some(o => Math.hypot(o.x - sx, o.z - sz) < .6)) return;
+    out.push({ x: sx, z: sz, y, top, nx, nz });
+  };
+  for (const r of RAMPS) {
+    if (r.half < 1) continue;
+    const P = r.points;
+    for (const side of [1, -1]) for (let i = 1; i < P.length; i++) {
+      const [ax, az, ay] = P[i - 1], [bx, bz, by] = P[i], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l * side, nz = (bx - ax) / l * side;
+      for (let s = 0; s < l; s += .8) { const t = s / l; put(ax + (bx - ax) * t, az + (bz - az) * t, mix(ay, by, t), nx, nz, mix(halfOf(r, P[i - 1]), halfOf(r, P[i]), t)); }
+      if (i < P.length - 1) {
+        const [cx, cz] = P[i + 1], m = Math.hypot(cx - bx, cz - bz) || 1, mx = -(cz - bz) / m * side, mz = (cx - bx) / m * side;
+        const turn = Math.atan2(nx * mz - nz * mx, nx * mx + nz * mz), half = halfOf(r, P[i]);
+        if (turn * side < 0) { const a0 = Math.atan2(nz, nx), n = Math.ceil(Math.abs(turn) * half / .8); for (let k = 1; k < n; k++) { const a = a0 + turn * k / n; put(bx, bz, by, Math.cos(a), Math.sin(a), half); } }
+      }
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- what the rock gives the rest of the meadow

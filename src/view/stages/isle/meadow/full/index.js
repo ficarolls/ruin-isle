@@ -83,7 +83,12 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
   const floor = await makeGround(heights, grass.uCut, breathe, kit.phone, cragOwns);
   const cragRock = makeCrag(files.crag, kit.phone);
-  const cragDress = makeCragDress(stone({ moss: .4 }), kit.toon, shared).group;
+  // The crag's stones in one draw: each instance's colour says how pale it is (r: the stair's first steps) and how its
+  // stone burns with the sacred fire's gold (b: the lamps' flames, the carving glow at full).
+  const cragStone = stone({ moss: .4, carve: { value: 1 }, head: 'varying float vPale;\n',
+    vertex: '#ifdef USE_INSTANCING_COLOR\nvPale = instanceColor.r; vStone.b = instanceColor.b;\n#else\nvPale = 0.;\n#endif\n',
+    albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + .07, vPale);\n' });
+  const cragDress = makeCragDress(cragStone, kit.toon, shared).group;
   floor.group.add(cragRock, cragDress, makeFallen(kit.toon));
   const water = makeWater(shared), farDress = [cragDress, water.group.getObjectByName('second-fall')], wall = makeBreachWall(stone({ moss: .5 }), kit.effects, kit.rig), bowl = makeBowl(stone({ moss: .3 }), kit);
   const flowers = await makeFlowers(grassAt, grass.uCut, makeRandom(1946315554), breathe, kit.phone), trees = await makeTrees(makeRandom(1595498329), breathe, cragTrees());
