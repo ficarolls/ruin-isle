@@ -66,10 +66,14 @@ export function makeCrag(file, phone) {
   // rock keeps its own shadow otherwise (no twin: the swap would leave one behind).
   rock.userData.shadowTwin = 'own';
   const near = rock.geometry, light = parts.crag_phone.geometry;
-  group.userData.tier = tier => {
-    const low = (tier?.index ?? tier) === 0;
+  // On the lowest tier, seen from far (the meadow's walk), the turf skin and the dressing (given as `far`) are left out:
+  // at that distance they are a few pixels, and a phone pays for each draw.
+  group.userData.tier = (tier, eye, far = []) => {
+    const low = (tier?.index ?? tier) === 0, away = low && eye && Math.hypot(eye.x + 50, eye.z + 15) > 70;
     rock.geometry = low ? light : near;
     rock.castShadow = !low;
+    grass.visible = !away;
+    for (const o of far) o.visible = !away;
   };
   return group;
 }
