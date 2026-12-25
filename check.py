@@ -1210,11 +1210,17 @@ def check_ground(browser, url, out):
         page.evaluate('() => __lab.advance(30)')
         drawn = page.evaluate('p => __lab.surfaces(p)', points)
     air = [(x, z, y, d) for (x, z, y), d in zip(points, drawn) if d is None or d < y - .15]
-    where = {}
-    for x, z, y, d in air:
-        where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append('nothing' if d is None else f'{y - d:.2f} m')
-    report = '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
-    assert not air, f'{len(air)} of {len(points)} walked places with no drawn surface under the feet: {report}'
+    # The ledge beyond the breach's outer face (x < -14.4) is drawn by the rock's lane with its stair foot
+    # (game/isle-stair): named apart until that lands, never let through.
+    ledge = [p for p in air if p[0] < -14.4]
+    other = [p for p in air if p[0] >= -14.4]
+    def report(places):
+        where = {}
+        for x, z, y, d in places:
+            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append('nothing' if d is None else f'{y - d:.2f} m')
+        return '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
+    assert not air, (f'{len(air)} of {len(points)} walked places with no drawn surface under the feet. '
+                     f'The ledge (the rock lane, game/isle-stair): {len(ledge)} {report(ledge)}. Elsewhere: {len(other)} {report(other)}')
     done(page, 'ground', places=len(points))
 
 
