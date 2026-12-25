@@ -159,7 +159,7 @@ export function makeKingFace(body, bones, material) {
 
   // bow: degrees his head and neck lower toward where he faces (40: toward the kneeling Keeper); 0 is his pose.
   const want = { burn: 1, crack: 0, crackSeconds: 1.6, bow: 0 };
-  let speech = null, open = 0, burn = 1, crack = 0, clock = 0, crackTime = 0, bow = 0;
+  let speech = null, open = 0, burn = 1, crack = 0, clock = 0, held = null, crackTime = 0, bow = 0;
   const bowed = [bones.Neck, bones.Head].filter(Boolean).map(bone => ({ bone, base: new THREE.Quaternion(), applied: null }));
   const neck = bones.Neck, bowFwd = new THREE.Vector3(), bowSide = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
   // A turn about a world axis, kept by the bone's children.
@@ -177,6 +177,8 @@ export function makeKingFace(body, bones, material) {
     get speaking() { return !!speech; },
     /** Says a recorded line: the jaw opens with its shapes (slowly: a heavy jaw). */
     say(name) { speech = { shapes: visemesOf(name) ?? [], t: 0 }; },
+    /** The jaw held open this much (the spear film's silent laugh, shadow.js); null lets his voice drive it again. */
+    holdJaw(k = null) { held = k; },
     /** After the mixer: jaw, eyes, the bow of his head, the crack. */
     update(dt) {
       clock += dt;
@@ -189,7 +191,7 @@ export function makeKingFace(body, bones, material) {
         if (!cues.length || speech.t > cues[cues.length - 1][0] + .15) speech = null;
         else target = { A: 0, B: .25, C: .6, D: 1, E: .7, F: .35, G: .15, H: .5, X: 0 }[cues[i][1]] ?? 0;
       }
-      open += (target - open) * Math.min(1, dt * 9);
+      open += ((held ?? target) - open) * Math.min(1, dt * 9);
       jaw.uJaw.value = open;
       // The eyes flare with his voice and with what he wants; they breathe a little always.
       burn += (want.burn + open * .5 - burn) * Math.min(1, dt * 5);
