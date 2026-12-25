@@ -480,7 +480,9 @@ export function createInspector(run) {
     positions(groundOf(run));
     const after = new Map();
     for (const e of run.enemies) {
-      if (e.type === 'colossus' && events.some(event => ['stride', 'tired', 'stuck'].includes(event.type) && event.id === e.id)) busy.delete(e.id);
+      // A pose forced on him starts his two seconds again: his smash stuck in the stones, and a flinch (the Dawn's light
+      // throws him off his feet even while he is stuck, and stuck and flinch together outlast two seconds).
+      if (e.type === 'colossus' && events.some(event => ['stride', 'tired', 'stuck', 'flinch'].includes(event.type) && event.id === e.id)) busy.delete(e.id);
       // A guardian in the middle of his steps is busy: a turn, or a walk he chose (to the square's middle, too). A slow
       // limping start lands its first foot only in the loop.
       if (e.type === 'colossus' && e.gait?.clip && e.gait.at >= run.tick - 1) busy.delete(e.id);
