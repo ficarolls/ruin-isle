@@ -689,6 +689,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     programs() {
       return (renderer.info.programs ?? []).map(p => ({ id: p.id, name: p.name, used: p.usedTimes, key: p.cacheKey }));
     },
+    /** Lab only: how many programs, geometries and textures the renderer holds now (a rise tells what a frame built). */
+    held: () => ({ programs: renderer.info.programs?.length ?? 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }),
     /** Lab only: the lighter shadow bodies, `[{ name, body, shadow }]`; `twins(false)` gives each body its own back. */
     twins(on) {
       if (on !== undefined) twins.use(on, [scene]);

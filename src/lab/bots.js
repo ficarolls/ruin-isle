@@ -9,6 +9,8 @@ import { edgeAt } from '../blows.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
 import { SQUARE } from '../levels/isle/hearth/village.js';
+import { BOWL } from '../levels/isle/meadow/land.js';
+import { WHOLE } from './stair.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
@@ -362,6 +364,52 @@ export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name,
  * holds the cloak open, steers in the world for the Hearth's square and lets go over it, as the first flight is flown.
  */
 export const LAB_BOTS = {
+  /**
+   * The chapter's end as a player goes it, for live measures (the bench's `?lab` and `__lab.drive`): in the memory it
+   * faces Orrin and answers each white blow a few ticks before it lands (the counter); back on the crag it flies as the
+   * glider; on the Hearth it walks to the square. Through the films it presses nothing.
+   */
+  chapter(run, memory) {
+    const { hero } = run;
+    if (run.part === 'terrace') {
+      const orrin = run.enemies.find(e => e.type === 'orrin');
+      if (!orrin) return {};
+      const dx = orrin.x - hero.x, dz = orrin.z - hero.z, d = Math.hypot(dx, dz) || 1;
+      const due = run.marks.filter(m => m.enemyId === orrin.id && !m.done && (m.glint ?? 'white') === 'white')
+        .map(m => run.freeze + m.due - run.tick - 1).filter(n => n >= 3 && n <= 7);
+      const strike = due.length > 0 && memory.struck !== run.marks.find(m => m.enemyId === orrin.id && !m.done)?.cast;
+      if (strike) memory.struck = run.marks.find(m => m.enemyId === orrin.id && !m.done)?.cast;
+      // Near enough to be met (2.2 m), facing him.
+      const close = d > 2.2 ? .6 : 0;
+      return { x: dx / d * close, z: dz / d * close, strike, choose: 0 };
+    }
+    if (run.part === 'hearth' && !hero.air) {
+      const dx = SQUARE.x - hero.x, dz = SQUARE.z - hero.z, d = Math.hypot(dx, dz) || 1;
+      return d < SQUARE.r - 3 ? {} : { x: dx / d, z: dz / d, choose: 0 };
+    }
+    if (run.part === 'meadow' && run.story?.bowl !== 'lit') {
+      // From the Watcher's win: it waits for his sweep, goes out through the breach and up the stair, presses at the bowl.
+      if (run.gates.heap !== 'open' || run.story.bowl !== 'cold') return {};
+      const way = [[-6, -22.5], [-11, -23], ...WHOLE.map(p => [p[0], p[1]]), [BOWL.x, BOWL.z]];
+      let i = memory.way ?? 0;
+      while (i < way.length - 1 && Math.hypot(way[i][0] - hero.x, way[i][1] - hero.z) < 1.2) i++;
+      memory.way = i;
+      const dx = way[i][0] - hero.x, dz = way[i][1] - hero.z, d = Math.hypot(dx, dz) || 1;
+      const near = Math.hypot(BOWL.x - hero.x, BOWL.z - hero.z) < BOWL.r + 1.4;
+      return near ? { power: run.tick % 12 === 0, powerHeld: run.tick % 12 < 6, choose: 0 } : { x: dx / d, z: dz / d, choose: 0 };
+    }
+    if (run.film) return {};
+    // The leap and the glide as the blind players flew it: west of the ridge (it stands 26 m high on the straight line),
+    // then over the Hearth to its square; it jumps only from the meadow's ground.
+    // Past the ridge it holds one heading south by the square's west side, out of the fire's warm air (which would hold
+    // it up), until it is low; then it lets go and walks into the square.
+    if (hero.z <= -165 && !memory.heading) { const hx = -20 - hero.x, hz = -215 - hero.z, h = Math.hypot(hx, hz) || 1; memory.heading = { x: hx / h, z: hz / h }; }
+    const to = hero.z > -165 ? { x: -42, z: -170 } : { x: hero.x + memory.heading.x, z: hero.z + memory.heading.z };
+    const dx = to.x - hero.x, dz = to.z - hero.z, d = Math.hypot(dx, dz) || 1;
+    const ground = groundOf(run).land?.(hero.x, hero.z) ?? 0;
+    const over = run.part === 'hearth' && hero.y - ground < 3;
+    return { x: over ? 0 : dx / d, z: over ? 0 : dz / d, jump: !hero.air && run.part === 'meadow', jumpHeld: !over, choose: 0 };
+  },
   glider(run) {
     const { hero } = run, dx = SQUARE.x - hero.x, dz = SQUARE.z - hero.z, d = Math.hypot(dx, dz), over = d < SQUARE.r;
     // It leaps only from the meadow's ground: once it has landed on the Hearth it stands.

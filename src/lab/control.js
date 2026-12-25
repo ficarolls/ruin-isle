@@ -184,6 +184,8 @@ export function createLab(game) {
     draws: () => game.view.draws(),
     /** Every shader program the renderer holds (id, name, times used): a new id after a moment was linked there. */
     programs: () => game.view.programs(),
+    /** Counts of what the renderer holds: programs, geometries, textures. */
+    held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
     hide: part => game.view.hideDraws(part),
@@ -377,6 +379,16 @@ export function createLab(game) {
       held = !on;
       game.pace.restart();
       return !held;
+    },
+    /** In live play, a bot of the lab steers in the player's place (`drive('chapter')`); `drive(null)` gives the keys back. */
+    async drive(name) {
+      if (!name) { driving = null; return null; }
+      const { BOTS: FIGHTERS, LAB_BOTS, newMemory } = await import('./bots.js');
+      const pick = { ...FIGHTERS, ...LAB_BOTS }[name];
+      if (!pick) throw new Error(`Unknown bot ${name}`);
+      const memory = newMemory(game.run.seed);
+      driving = () => pick(game.run, memory);
+      return name;
     }
   };
   return {
