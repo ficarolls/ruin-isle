@@ -705,6 +705,7 @@ export const SOUNDS = {
   bell: fixed('bell', 1), gulls: fixed('gulls', 1),
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   firstLook: null, // The eye's glance at the mountain: Flick's line is its sound.
+  deedLook: null, // The eye going after the Watcher to the breach: his steps are its sound.
   wayLook: null, // The eye's way from the swept heap to the bowl: the sweep and Flick's line are its sounds.
   title: null, // The game's name on the first flight: the wind and the open cloak already speak there.
   memory: null, // A memory begins and ends with its own scene and words (the terrace); the music's side takes it.

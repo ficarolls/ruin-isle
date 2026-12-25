@@ -64,7 +64,9 @@ export function createCamera() {
     // `path`: further places the eye's aim travels on to, in equal shares of `long` (each held a moment, then eased to
     // the next); the eye itself stays where the first place put it, so it is one movement.
     glance(to, { lens = 58, long = 2.5, back = 6.5, up = 2.6, path = null } = {}) {
-      glance = { t: 0, long, to: to.clone(), lens, back, up, path: path?.map(p => p.clone()) ?? null, aim: to.clone() };
+      // A glance that follows another goes on from where the eye stands, without easing back out first.
+      const from = glance && glance.out === undefined ? glance.on ?? 0 : 0;
+      glance = { t: from * .7, long: long + from * .7, to: to.clone(), lens, back, up, path: path?.map(p => p.clone()) ?? null, aim: to.clone() };
     },
     // Ending fades out from where the glance stands: early in its fade-in it never swings on toward the place first.
     endGlance() { if (glance && glance.out === undefined) glance.out = glance.on ?? 0; },

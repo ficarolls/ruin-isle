@@ -143,7 +143,8 @@ function clubColumns(run, e, events, reach = 7.8) {
 
 // His first deed as a friend: he rises from his knee, walks to the breach and sweeps the heap into the sea with one
 // arm; it shows the hero the way up. Then he steps out of the breach and sits by the wall. The picture poses him by `deed` (view/castfoes.js).
-const DEED = { kneel: 120, speed: 3 / 60, sweep: 54, hit: 30, see: 25 };
+// At most some 8 s from his waking to the sweep: a short kneel, long steps (a giant's), the sweep.
+const DEED = { kneel: 45, speed: 4.5 / 60, sweep: 54, hit: 30, see: 25 };
 // The eye's way at the sweep: the heap as his arm meets it, then through the breach to the stair's foot, then up to
 // the bowl's smoke. One movement, with Flick's line (heapUp).
 export const WAY_LOOK = [
@@ -162,7 +163,13 @@ function sweepHeap(run, events) {
   if (!e.deed) {
     if (run.gates.heap !== 'shut') e.deed = 'done';
     // He keeps his knee until the hero is near enough to see the deed: it never happens behind his back, far away.
-    else if (e.deedTick >= DEED.kneel && distance(run.hero, SWEEP) <= DEED.see) { e.deed = 'walk'; e.deedTick = 0; }
+    else if (e.deedTick >= DEED.kneel && distance(run.hero, SWEEP) <= DEED.see) {
+      e.deed = 'walk';
+      e.deedTick = 0;
+      // The eye goes after him, gently, to where he goes: the breach; then the way look takes it on at the sweep.
+      const walk = Math.hypot(SWEEP.x - e.x, SWEEP.z - e.z) / DEED.speed / 60;
+      events.push({ type: 'deedLook', x: SWEEP.x, y: FLOOR + 2.2, z: SWEEP.z, long: walk + .4 });
+    }
     return;
   }
   if (e.deed === 'walk' || e.deed === 'aside') {

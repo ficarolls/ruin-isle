@@ -97,10 +97,12 @@ test('the Stone Watcher: five blows and more, three parts, he tears out a column
   assert.equal(WATCHER.parts.length, 3);
   // The fallen wall heaps its blocks on the ledge: no way up past him; awake, he sweeps them away.
   const fight = FIGHTS.watcher, run = fight.setup({ seed: 3 }), memory = newMemory(), events = [];
-  let shutWhile = null, swept = null;
+  let shutWhile = null, swept = null, wokeAt = null, sweptAt = null;
   for (let t = 0; t < 8 * 60 * 60 && !(swept && run.enemies.some(f => f.deed === 'done')); t++) {
     const ev = step(run, BOTS.careful(run, memory));
     events.push(...ev);
+    if (ev.some(e => e.type === 'awake')) wokeAt = t;
+    if (ev.some(e => e.type === 'heapSwept')) sweptAt = t;
     if (ev.some(e => e.type === 'wallFalls')) shutWhile = run.gates.heap;
     swept ??= ev.find(e => e.type === 'heapSwept') ?? null;
     if (run.gates.heap === 'shut') assert.ok(run.hero.x > HEAP.x1 - .2 || run.hero.y > HEAP.high, `hero past the heap at tick ${t}`);
@@ -121,6 +123,9 @@ test('the Stone Watcher: five blows and more, three parts, he tears out a column
   // At his waking the hero is whole again; at the sweep the eye goes the way up, with Flick's line.
   const awake = events.findIndex(ev => ev.type === 'awake' && ev.name === 'watcher');
   assert.ok(events.slice(awake - 3, awake + 3).some(ev => ev.type === 'heal') || run.hero.hearts === run.hero.maxHearts);
+  // One movement, short enough that nobody walks off: at most 10 s from his waking to the sweep (the hero near).
+  assert.ok(sweptAt - wokeAt <= 600, `${((sweptAt - wokeAt) / 60).toFixed(1)} s from his waking to the sweep`);
+  assert.ok(events.some(ev => ev.type === 'deedLook'), 'the eye goes after him');
   const look = events.find(ev => ev.type === 'wayLook');
   assert.ok(look && look.path.length === 3, 'the eye goes the way up at the sweep');
   assert.ok(events.indexOf(look) < events.indexOf(swept) && events.some(ev => ev.type === 'say' && ev.line === 'heapUp'));
@@ -754,4 +759,22 @@ test('the high rest is level only on the rock, and the bowl\'s parapet is solid'
   Object.assign(run.hero, { x: sx, z: sz, px: sx, pz: sz, y: BOWL.y, py: BOWL.y, vy: 0, air: 0 });
   for (let t = 0; t < 90; t++) step(run, { x: dx / d, z: dz / d });
   assert.ok(Math.hypot(run.hero.x - BOWL.x, run.hero.z - BOWL.z) < 4.3, 'stopped at the parapet');
+});
+
+test('the stones the fallen wall leaves lie on the court\'s drawn floor: none over the ledge\'s edge or the sea', async () => {
+  const { rubbleLay } = await import('../src/view/stages/isle/meadow/full/breach.js');
+  const { height } = await import('../src/view/stages/isle/meadow/full/land.js');
+  const { BREACH } = await import('../src/levels/isle/meadow/land.js');
+  const stones = rubbleLay();
+  assert.ok(stones.length >= 4);
+  for (const s of stones) {
+    // The court's paved floor reaches the breach's outer face; the ledge beyond is drawn narrower than its rules.
+    assert.ok(s.x >= BREACH.x0, `a stone out on the ledge at ${s.x}`);
+    for (const [dx, dz] of [[0, 0], [s.w / 2, 0], [-s.w / 2, 0], [0, s.d / 2], [0, -s.d / 2]]) {
+      const g = height(s.x + dx, s.z + dz);
+      assert.ok(g !== null && Math.abs(s.y - g) <= .05, `stone at ${s.x}, ${s.z.toFixed(2)}: foot ${s.y} over ground ${g}`);
+    }
+    // Off the middle of the way through the gap.
+    assert.ok(Math.abs(s.z - (BREACH.z0 + BREACH.z1) / 2) > .9, `a stone in the way at ${s.z}`);
+  }
 });

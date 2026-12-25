@@ -123,6 +123,18 @@ export function makeBreachWall(stoneMaterial, effects, rig) {
 }
 
 /**
+ * What the wall leaves when it falls: low broken stones along both sides of the gap, from the court's floor through the
+ * breach, a line the eye follows out of it. Under a quarter metre, off the middle: never in the way. Only on the court's
+ * own paved floor: the ledge beyond is drawn narrower than its rules (stones there hung over the sea). `y`: the foot.
+ */
+export function rubbleLay() {
+  const B = BREACH, side = [B.z0 + .32, B.z1 - .32];
+  return [[-9.4, 0, .6, .22, .5, .4], [-10.6, 1, .75, .2, .55, -.3], [-11.8, 0, .55, .24, .45, .7], [-12.9, 1, .7, .18, .5, .2],
+    [-13.9, 0, .5, .2, .4, .9], [-14.3, 1, .45, .16, .4, -.4]]
+    .map(([x, s, w, h, d, turn]) => ({ x, y: FLOOR, z: side[s] + Math.sin(x * 3.1) * .1, w, h, d, turn }));
+}
+
+/**
  * The wall's great blocks heaped on the ledge before the breach (levels/isle/meadow/land.js HEAP): they come down in
  * the wall's dust and shut the way up; the awake Watcher's arm throws them out over the cliff into the sea.
  */
@@ -141,13 +153,9 @@ function makeHeap(stoneMaterial) {
     home: { x: cx + x, y: FLOOR + y + h / 2 - (y ? .14 : .22), z: cz + z, turn, tilt: Math.sin(turn * 9 + x) * .32, roll: Math.cos(turn * 7 + z) * .26 },
     at: new THREE.Vector3(), turn: new THREE.Euler(), v: null, gone: false
   }));
-  // What the wall leaves when it falls: low broken stones along both sides of the gap and the ledge, from the court
-  // out to the rock, a line the eye follows out of the breach. Under a quarter metre, off the middle: never in the way.
-  const B = BREACH, side = [B.z0 + .32, B.z1 - .32];
-  const RUBBLE = [[-10.6, 0, .6, .22, .5, .4], [-11.9, 1, .75, .2, .55, -.3], [-13.4, 0, .55, .24, .45, .7], [-14.8, 1, .7, .18, .5, .2],
-    [-16.3, 0, .6, .22, .55, -.5], [-17.9, 1, .5, .2, .4, .9], [-19.4, 0, .7, .18, .5, -.1], [-20.6, 1, .55, .22, .45, .35]];
-  const rubble = RUBBLE.map(([x, s, w, h, d, turn]) => ({
-    size: new THREE.Vector3(w, h, d), rubble: true, at: new THREE.Vector3(x, FLOOR + h / 2 - .05, side[s] + Math.sin(x * 3.1) * .12),
+  // What the wall leaves when it falls (rubbleLay).
+  const rubble = rubbleLay().map(({ x, y, z, w, h, d, turn }) => ({
+    size: new THREE.Vector3(w, h, d), rubble: true, at: new THREE.Vector3(x, y + h / 2 - .05, z),
     turn: new THREE.Euler(Math.sin(turn * 5) * .12, turn, Math.cos(turn * 4) * .1), v: null, gone: false
   }));
   const mesh = new THREE.InstancedMesh(block(1, 1, 1, .55), stoneMaterial, blocks.length + rubble.length);
