@@ -33,3 +33,18 @@ test('a shadow body never joins two vertices that differ in a seam key (the Watc
     assert.equal(keys[list[t]], keys[list[t + 2]]);
   }
 });
+
+test('a twin hands on only a real depth material: three would take a null one and fail in every shadow pass', async () => {
+  const { makeTwin, SHADOW_LAYER } = await import('../src/view/shadows.js');
+  const plain = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshLambertMaterial());
+  const index = Uint32Array.from(plain.geometry.index.array).slice(0, 30);
+  const twin = makeTwin(plain, index, null);
+  assert.equal(twin.customDepthMaterial, undefined);
+  assert.equal(twin.customDistanceMaterial, undefined);
+  assert.ok(twin.layers.isEnabled(SHADOW_LAYER) && !twin.layers.isEnabled(0));
+  assert.equal(twin.geometry.index.count, 30);
+  assert.equal(twin.geometry.attributes.position, plain.geometry.attributes.position);
+  const depth = new THREE.MeshDepthMaterial();
+  plain.customDepthMaterial = depth;
+  assert.equal(makeTwin(plain, index).customDepthMaterial, depth);
+});

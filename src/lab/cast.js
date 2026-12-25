@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { shared, toon } from '../view/light.js';
+import { GLOW_DARK, pieceDepth } from '../view/glows.js';
 import { BRONZE, GLOW_FLAME, GLOW_INSIDE, GLOW_PANE, auraMaterial } from '../view/flick.js';
 
 /** The models of the cast, their height in metres in the game, and the clip each one rests in. */
@@ -20,18 +21,7 @@ export const CAST = {
   lantern: { tall: .28, rest: null }
 };
 
-// The Watcher's eyes and the gaps between his stones are dark in the texture; the file marks where they are.
-// Sick, both glow violet; healed, the eyes glow gold and the gaps go dark. `uSick` 1 is sick, 0 healed.
-const GLOW_DARK = {
-  head: 'varying float vEyes; varying float vSeams; uniform float uSick;\n',
-  vertexHead: 'attribute float _eyes; attribute float _seams;\n',
-  vertex: 'vEyes = _eyes; vSeams = _seams;\n',
-  albedo: `
-float dark = 1. - smoothstep(.1, .2, dot(diffuseColor.rgb, vec3(.3, .59, .11)));
-vec3 violet = vec3(.75, .32, 1.6), gold = vec3(2.2, 1.45, .45);
-glow += dark * (vEyes * mix(gold, violet, uSick) * 1.4 + vSeams * violet * uSick * .9);
-`
-};
+// The Watcher's glow, his pieces and wounds: src/view/glows.js, as the game draws him.
 // Nib's eyes are big and dark lilac: they glow a little from inside, the grey mask round them does not.
 const GLOW_LILAC = {
   head: 'varying float vEyes; uniform float uSick;\n',
@@ -58,13 +48,18 @@ export async function makeCast(name, { plain = false } = {}) {
   const gltf = await load(name), info = CAST[name];
   const { clone } = await import('three/addons/utils/SkeletonUtils.js');
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group();
-  const uniforms = { uSick: { value: 1 }, uCool: { value: 0 } };
+  const uniforms = { uSick: { value: 1 }, uCool: { value: 0 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 }, uBlaze: { value: 0 }, uHit: { value: 0 }, uHitAt: { value: new THREE.Vector3() } };
+  // The cut planes of his places (tools/watcher.py `cuts`), as glows.js PIECE_CUT reads them.
+  const pieces = gltf.scene.userData?.[name]?.pieces;
+  uniforms.uCut = { value: [1, 2, 3, 4].map(k => new THREE.Vector4(...(pieces?.cuts?.[k] ?? [0, 0, 0, 1e9]))) };
+  uniforms.uWave = { value: pieces?.wave ?? 0 };
   model.traverse(o => {
     if (!o.isMesh) return;
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
     const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : o.material.name === 'BronzeIn' ? GLOW_INSIDE : marked || info.glow === 'violet' ? GLOWS[info.glow] ?? {} : {};
     if (o.material.name === 'Aura') { o.material = auraMaterial(uniforms); o.castShadow = false; o.frustumCulled = false; return; }
     o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...glow });
+    if (!plain && o.geometry.attributes._piece) o.customDepthMaterial = pieceDepth(THREE, uniforms);
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });
@@ -107,7 +102,7 @@ function borrowLight(view) {
 }
 
 /** Stands `model` `ahead` metres in front of the camera, turned `turn` degrees from facing it, at `share` of `clip`. */
-export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open' } = {}) {
+export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open', broken = [], wound = 0, fight = 0, blaze = 0 } = {}) {
   const scene = game.view.scene, run = game.run, yaw = game.rig.yaw;
   if (shown) scene.remove(shown.group);
   borrowLight(game.view);
@@ -115,6 +110,12 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
   if (clip ?? CAST[model].rest) shown.pose(clip ?? CAST[model].rest, share);
   if (model !== 'lantern') for (const o of shown.props) o.visible = o.name === prop || column && o.name === 'WatcherColumn';
   shown.uniforms.uSick.value = sick;
+  // The Watcher's pieces broken away (1 the dome, 2 the left shoulder, 3 the left forearm, 4 the right shoulder), his wounds.
+  shown.uniforms.uBroken.value.set(0, 0, 0, 0);
+  for (const k of broken) shown.uniforms.uBroken.value.setComponent(k - 1, 1);
+  shown.uniforms.uWound.value = wound;
+  shown.uniforms.uFight.value = fight;
+  shown.uniforms.uBlaze.value = blaze;
   shown.uniforms.uCool.value = shown.extras[model]?.cool?.[clip] ?? 0;
   if (inside) {
     // A model in the lantern (Flick): it sits on the lantern's seat, 8.5 cm tall, looking out of the door.
