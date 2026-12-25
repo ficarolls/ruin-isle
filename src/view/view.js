@@ -639,7 +639,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     /** Lab only: every draw of one picture of the place, with what it drew and where. */
     /** Lab only: every program the renderer holds, by name and the material it was made for. */
     programs() {
-      return (renderer.info.programs ?? []).map(p => ({ id: p.id, name: p.name, used: p.usedTimes, key: p.cacheKey?.slice(0, 80) }));
+      return (renderer.info.programs ?? []).map(p => ({ id: p.id, name: p.name, used: p.usedTimes, key: p.cacheKey }));
     },
     /** Lab only: the lighter shadow bodies, `[{ name, body, shadow }]`; `twins(false)` gives each body its own back. */
     twins(on) {
@@ -656,6 +656,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
           pass: target === post.scene ? 'world' : target === null ? 'screen' : target === sun.shadow.map ? 'shadow' : 'post',
           triangles: Math.round(count / 3), parent: object.parent?.name || object.parent?.type || '', path: (() => { const names = []; for (let o = object; o && names.length < 6; o = o.parent) names.push(o.name || o.type); return names.join('<'); })(), materialId: material.id, static: !object.isSkinnedMesh && object.matrixAutoUpdate === false,
           key: material.customProgramCacheKey?.().split('|')[0] ?? '',
+          program: renderer.properties.get(material).currentProgram?.id ?? null,
           instances: object.isInstancedMesh ? object.count : geometry.isInstancedBufferGeometry ? geometry.instanceCount : 1,
           // Where it stands and how big, so an unnamed mesh can be found: its bounding sphere in the world, metres.
           at: (() => { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); const s = geometry.boundingSphere.clone().applyMatrix4(object.matrixWorld); return [s.center.x, s.center.y, s.center.z, s.radius].map(v => Math.round(v * 10) / 10); })() });

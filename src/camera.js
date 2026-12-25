@@ -133,7 +133,9 @@ export function createCamera() {
         // A place's narrow way (`steady`, the isle) or a still fight (`still`, the vigil): the eye does not swing behind each step.
         if (pace > 1 && h.state === 'move' && !steady && !(still && place.fighting?.(run))) {
           const side = wrap(Math.atan2(h.vx, h.vz) - yaw);
-          yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95 + glide * .9) * Math.min(1, pace / 5.5));
+          // In a glide the eye follows slowly: held "right" then bends the flight into a curve, not into a circle that
+          // chases the turning eye round (with keys a player steers by the picture).
+          yaw = wrap(yaw + Math.sin(side) * (Math.abs(side) > 2.5 ? .15 : 1) * dt * (wide ? .55 : .95 - glide * .7) * Math.min(1, pace / 5.5));
         }
         // A stage can name the way to look where its own shapes would close the picture in.
         if (aim !== null && !still) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));

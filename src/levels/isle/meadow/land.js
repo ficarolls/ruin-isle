@@ -194,7 +194,9 @@ export const EDGES = [
 ];
 
 /** Warm air over the lit bowl: its own foot is the crag's top (it blows only once the fire burns: script.js). */
-export const BOWL_WARM = { x: BOWL.x, z: BOWL.z, r: 5, y0: HIGH.top, top: HIGH.top + 40, rise: 6 };
+// The fire's warm air carries a glider up to 18 m over the bowl: high enough to reach the Hearth easily, low enough
+// that one who circles in it is not carried out of sight of the land (it went up 40 m, and players circled to 86 m).
+export const BOWL_WARM = { x: BOWL.x, z: BOWL.z, r: 5, y0: HIGH.top, top: HIGH.top + 18, rise: 6 };
 
 // ---------------------------------------------------------------- places
 export const SPOTS = {
