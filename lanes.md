@@ -277,3 +277,17 @@ Notes
 - 2026-12-25T16:29Z Real path live, 17 runs (ae0dc03a): the 1-2.6 s freezes are the machine's (an empty WebGL page has them too). Game's own: way look after the win ~270 ms and stair 150-267 ms in every run, film 47-122 ms, return/leap up to 721 ms in 4 of 17. Decided: 2 h for tiny hidden warm frames before these moments; then head frozen, bench, author plays.
 - 2026-12-25T16:51Z isle-meadow 5463eb56 (638 tests): long frames after the win and on the stair were the PAGE's first paint of Flick's caption, now painted in the first frames of play. Film's wide shots 50-122 ms = draw cost, named. Decided: short round now, head frozen, author plays at once; verify runs + bench in the next quiet window.
 - 2026-12-25T17:25Z SHORT ROUND GREEN on 5463eb56, HEAD FROZEN. Author's build (dist of 5463eb56) served on the private network, port 4220 (.local/fires-to-play, start.cmd); opened once in Chrome: prologue, Esc > Skip intro, menu, Continue: no page errors. AUTHOR INVITED TO PLAY. Open for the receipt: 5 verify runs, bench, keys 'stuck' not reproduced in 3 runs. After the yes: forest, cave, shore, temple, hunt, hearth life.
+
+SECOND HALF, lanes started 2026-12-25T23:39Z in the author's own turn, all from 5463eb56, claude-opus-5-5 medium, briefs in lanes/<lane>/task.md (made by gen/make.py)
+| lane | thread | branch | PR target | state | waits for |
+|---|---|---|---|---|---|
+| isle-hearth | mcp:launch:fb12cb862be29eead12d4215748f4f64f35d223ed07cdc4487dfbd50439565a4 | game/isle-hearth-life | game/isle-meadow | running, step 0 | - |
+| isle-cast-2 | mcp:launch:6e3c08aa38fa44115f98021cecf70245b5a43d9308f4b90e0875095e7f7d5b13 | game/isle-cast-2 | game/isle-meadow | running, Old Antler alone; Tripo at most 1200 | - |
+| isle-forest | mcp:launch:fdcd3eff18ce2abe7c998e9e911aa430ea2cba3f3d789c5ad0bfa4a3d3e6fe22 | game/isle-forest | game/isle-hearth-life | step A on paper | go: hearth's head and Old Antler |
+| isle-hunt | mcp:launch:b3068c7d8b40230b7698c47e37c3616277eabfa09781a80c253dbfbc3b982cb2 | game/isle-hunt | game/isle-forest | parked | go: forest's head |
+| isle-cave | mcp:launch:7dec9d1bc71e9fa261d60149cdad272a284f5a5c5eeb8ae4bb31761d393021b4 | game/isle-cave | game/isle-hunt | parked | go (may run beside forest) |
+| isle-shore | mcp:launch:3fdb2924dd07cbda0fed0b61e751661eb7f3d9d764b1a96f957fdb7cea706dba | game/isle-shore | game/isle-cave | parked | go |
+| isle-summit | mcp:launch:388db484cf0e8b8b1e5615333de967c166acb0f7dd082e747afb8cbc881587aa | game/isle-summit | game/isle-shore | parked | go; second join with main |
+| isle-hour | mcp:launch:f1c90ebdb29fbfece0d48e1b186ecbfdb82f5f3de54b1ea4f63f8c396f355a9f | game/isle-hour | game/isle-summit | parked | go |
+
+- 2026-12-25T23:39Z AUTHOR: "Да, делаем" to the question whether we build the rest of the isle. No word on the Watcher's strength: stays. No other remark about the meadow was given.
