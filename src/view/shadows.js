@@ -11,6 +11,7 @@ const SHARE = .25, ERROR = .01;    // a quarter of the triangles, at most 1% of 
 
 const triangles = mesh => (mesh.geometry.index?.count ?? mesh.geometry.attributes.position?.count ?? 0) / 3;
 const wanted = o => o.isMesh && !o.isInstancedMesh && o.castShadow && !o.userData.shadowTwin && !o.userData.isShadowTwin &&
+  !o.userData.noShadowTwin &&
   triangles(o) >= MOST && !(Array.isArray(o.material) ? o.material : [o.material]).some(m => m.alphaTest > 0 || m.alphaMap);
 
 /**
@@ -32,10 +33,15 @@ function seams(geometry, named = []) {
   return keys;
 }
 
-/** The twin of `mesh` that throws its shadow with the triangle list `indices` (shares everything else). */
-export function makeTwin(mesh, indices, depth = null) {
-  const source = mesh.geometry;
-  const geometry = new THREE.BufferGeometry();
+// One twin geometry per body geometry: a body built again on the same geometry (the streamed Watcher) takes the one
+// made before, and it goes when its body geometry goes.
+const made = new WeakMap();
+
+/** The geometry that draws `source` with the triangle list `indices`, sharing its vertices. */
+function twinGeometry(source, indices) {
+  let geometry = made.get(source);
+  if (geometry) return geometry;
+  geometry = new THREE.BufferGeometry();
   for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
   geometry.morphAttributes = source.morphAttributes;
   geometry.morphTargetsRelative = source.morphTargetsRelative;
@@ -43,7 +49,15 @@ export function makeTwin(mesh, indices, depth = null) {
   geometry.setIndex(new THREE.BufferAttribute(count < 65536 ? Uint16Array.from(indices) : indices, 1));
   if (source.boundingSphere) geometry.boundingSphere = source.boundingSphere.clone();
   if (source.boundingBox) geometry.boundingBox = source.boundingBox.clone();
-  source.addEventListener('dispose', () => geometry.dispose());
+  made.set(source, geometry);
+  const gone = () => { source.removeEventListener('dispose', gone); made.delete(source); geometry.dispose(); };
+  source.addEventListener('dispose', gone);
+  return geometry;
+}
+
+/** The twin of `mesh` that throws its shadow with the triangle list `indices` (shares everything else). */
+export function makeTwin(mesh, indices, depth = null) {
+  const geometry = twinGeometry(mesh.geometry, indices);
   const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
   const twin = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material);
   if (mesh.isSkinnedMesh) {
@@ -80,17 +94,33 @@ export function makeShadowTwins(sun, depth) {
       return (worker = false);
     }
     worker.onmessage = ({ data }) => {
-      const mesh = waiting.get(data.id);
+      const job = waiting.get(data.id);
       waiting.delete(data.id);
-      if (mesh && !data.failed) attach(mesh, data.indices);
-      else if (mesh) mesh.userData.shadowTwin = 'failed';
+      if (!job) return;
+      if (data.failed) job.mesh.userData.shadowTwin = 'failed';
+      else if (live(job)) attach(job.mesh, data.indices);
+      else delete job.mesh.userData.shadowTwin;
     };
-    worker.onerror = () => { worker = false; };
+    // A broken worker: its bodies keep their own shadows, and nothing stays waiting on it.
+    worker.onerror = () => {
+      worker.terminate();
+      worker = false;
+      for (const { mesh } of waiting.values()) delete mesh.userData.shadowTwin;
+      waiting.clear();
+    };
     return worker;
   };
 
+  // A reply is used only while its body still stands in a scene on the geometry it was asked for: a stage or a
+  // streamed part taken away meanwhile gets no twin.
+  const live = ({ mesh, geometry }) => {
+    if (mesh.geometry !== geometry || !geometry.attributes.position) return false;
+    let o = mesh;
+    while (o.parent) o = o.parent;
+    return o.isScene === true;
+  };
+
   function attach(mesh, indices) {
-    if (!mesh.parent || !mesh.geometry.attributes.position) return;
     const twin = makeTwin(mesh, indices, depth);
     // A child with no transform of its own: its world matrix is the body's, as the skinning needs.
     mesh.add(twin);
@@ -114,7 +144,9 @@ export function makeShadowTwins(sun, depth) {
     /** Looks for big casters under `roots` that have no twin yet and asks the worker for theirs. */
     scan(roots) {
       for (const root of roots) root?.traverse(o => {
-        if (!wanted(o) || !start()) return;
+        if (!wanted(o)) return;
+        if (made.has(o.geometry)) return attach(o, null);
+        if (!start()) return;
         const position = o.geometry.attributes.position, positions = new Float32Array(position.count * 3);
         for (let i = 0; i < position.count; i++) {
           positions[i * 3] = position.getX(i); positions[i * 3 + 1] = position.getY(i); positions[i * 3 + 2] = position.getZ(i);
@@ -123,7 +155,7 @@ export function makeShadowTwins(sun, depth) {
           : Uint32Array.from({ length: position.count }, (_, i) => i);
         const keys = seams(o.geometry, o.userData.shadowSeams), id = next++;
         o.userData.shadowTwin = 'asked';
-        waiting.set(id, o);
+        waiting.set(id, { mesh: o, geometry: o.geometry });
         worker.postMessage({ id, positions, indices, share: SHARE, error: ERROR, keys },
           [positions.buffer, indices.buffer, ...(keys ? [keys.buffer] : [])]);
       });

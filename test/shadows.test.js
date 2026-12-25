@@ -48,3 +48,65 @@ test('a twin hands on only a real depth material: three would take a null one an
   plain.customDepthMaterial = depth;
   assert.equal(makeTwin(plain, index).customDepthMaterial, depth);
 });
+
+// A worker that answers only when told to: the replies of src/view/shadow-worker.js, in a test's own time.
+function fakeWorker() {
+  const made = [];
+  globalThis.Worker = class {
+    constructor() { this.sent = []; this.ended = false; made.push(this); }
+    postMessage(data) { this.sent.push(data); }
+    terminate() { this.ended = true; }
+    answer() { for (const { id, indices } of this.sent.splice(0)) this.onmessage({ data: { id, indices: indices.slice(0, 30) } }); }
+  };
+  return made;
+}
+const big = () => {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), new THREE.MeshLambertMaterial());
+  mesh.castShadow = true;
+  return mesh;
+};
+
+test('a twin comes only to a body that still stands in a scene, and a body built again on its geometry reuses it', async t => {
+  const { makeShadowTwins } = await import('../src/view/shadows.js');
+  const workers = fakeWorker();
+  t.after(() => { delete globalThis.Worker; });
+  const sun = new THREE.DirectionalLight(), twins = makeShadowTwins(sun, null), scene = new THREE.Scene();
+  const stage = new THREE.Group(), gone = big(), kept = big();
+  stage.add(gone);
+  scene.add(stage, kept);
+  twins.scan([scene]);
+  assert.equal(workers[0].sent.length, 2);
+  scene.remove(stage);
+  workers[0].answer();
+  assert.equal(gone.userData.shadowTwin, undefined, 'a stage taken away got a twin');
+  assert.ok(gone.castShadow);
+  assert.ok(kept.userData.shadowTwin?.isMesh && !kept.castShadow);
+  // The same geometry again (the streamed Watcher): its twin geometry, at once, with no new job.
+  const again = new THREE.Mesh(kept.geometry, kept.material);
+  again.castShadow = true;
+  scene.add(again);
+  twins.scan([scene]);
+  assert.equal(workers[0].sent.length, 0);
+  assert.equal(again.userData.shadowTwin.geometry, kept.userData.shadowTwin.geometry);
+  // The body geometry goes: its twin geometry goes with it, and the listener too.
+  const twinGeometry = kept.userData.shadowTwin.geometry;
+  let disposed = 0;
+  twinGeometry.addEventListener('dispose', () => disposed++);
+  kept.geometry.dispose();
+  assert.equal(disposed, 1);
+  assert.equal(kept.geometry._listeners?.dispose?.length ?? 0, 0, 'the body geometry still holds its twin');
+});
+
+test('a broken worker leaves no body waiting: each keeps its own shadow', async t => {
+  const { makeShadowTwins } = await import('../src/view/shadows.js');
+  const workers = fakeWorker();
+  t.after(() => { delete globalThis.Worker; });
+  const twins = makeShadowTwins(new THREE.DirectionalLight(), null), scene = new THREE.Scene(), body = big();
+  scene.add(body);
+  twins.scan([scene]);
+  assert.equal(body.userData.shadowTwin, 'asked');
+  workers[0].onerror();
+  assert.ok(workers[0].ended);
+  assert.equal(body.userData.shadowTwin, undefined);
+  assert.ok(body.castShadow);
+});

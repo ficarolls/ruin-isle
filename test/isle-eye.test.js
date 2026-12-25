@@ -97,3 +97,27 @@ for (const size of [[1280, 720], [390, 844]]) {
     });
   });
 }
+
+test('a glance cut short in its fade-in fades out from there, never on toward the place first', () => {
+  const run = createRun({ seed: 7, level: 'yard' });
+  const rig = createCamera();
+  rig.resize(1280, 720);
+  rig.place(isleEye, (x, z) => floor(run, x, z, run.hero.y + .6)?.y ?? null);
+  rig.reset(run.hero);
+  const h = run.hero, tick = () => rig.update(run, h.x, h.y, h.z, 1 / 60, false);
+  rig.glance(new THREE.Vector3(h.x + 30, h.y + 10, h.z + 30));
+  for (let i = 0; i < 2; i++) tick();
+  const early = rig.shot.on;
+  assert.ok(early > 0 && early < .1, `early ${early}`);
+  rig.endGlance();
+  let most = 0, ticks = 0;
+  while (rig.glancing && ticks < 120) { tick(); most = Math.max(most, rig.shot.on); ticks++; }
+  assert.ok(most <= early + 1e-9, `the glance swung on to ${most}`);
+  assert.ok(!rig.glancing && rig.shot.on === 0, 'the glance never ended');
+  // One left alone holds at full and eases out as before.
+  rig.glance(new THREE.Vector3(h.x + 30, h.y + 10, h.z + 30));
+  const seen = [];
+  for (let i = 0; i < 60 * 4 && rig.glancing; i++) { tick(); seen.push(rig.shot.on); }
+  assert.equal(Math.max(...seen), 1);
+  assert.ok(seen.length > 60 * 2.5 && seen.length < 60 * 3.5, `${seen.length} ticks`);
+});

@@ -111,6 +111,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       save = emptyIsle();
       taught.clear();
       pending = [];
+      // The old run is gone with its save: a page hidden during the new prologue must not write it back.
+      current = null;
       talk = createTalk({ rate: () => settings().flick, said: save.flick, captions });
     },
     /** The events of one step of the isle. */

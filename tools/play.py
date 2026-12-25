@@ -737,7 +737,7 @@ def browser_session(url, options):
     from playwright.sync_api import Error, sync_playwright
 
     sys.path.insert(0, str(ROOT))
-    from check import FLAGS, PAD
+    from check import FLAGS, FORCED_ERROR, PAD
 
     device = options['device']
     touch = device.startswith('phone')
@@ -771,6 +771,9 @@ def browser_session(url, options):
             page.on('pageerror', lambda error: errors.append('Page: ' + str(error)))
             page.on('requestfailed', lambda req: errors.append(f'Request: {req.url} ({req.failure})'))
             page.add_init_script(REFUSE_LOCK)
+            # The probes of the checks reach this browser too: tools/smoke.py starts it through this file.
+            if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
+                page.add_init_script(FORCED_ERROR)
             if touch:
                 page.add_init_script(TOUCH_ACK)
             if device == 'pad':
@@ -796,6 +799,13 @@ def browser_session(url, options):
                     raise PlayError('The lab did not reach the menu. ' + ' | '.join(errors[-8:]))
             except Error as error:
                 raise PlayError('The lab did not reach the menu. ' + ' | '.join(errors[-8:])) from error
+            # RUIN_REQUIRE_CARD (tools/smoke.py on a machine with a card): a picture drawn in software is no check.
+            if os.environ.get('RUIN_REQUIRE_CARD'):
+                card = page.evaluate("""() => { const gl = document.createElement('canvas').getContext('webgl2');
+                  const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+                  return gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no WebGL'; }""")
+                if 'swiftshader' in card.lower() or card == 'no WebGL':
+                    raise PlayError(f'{engine} drew in software ({card}); RUIN_REQUIRE_CARD refuses it.')
             session = Session(browser, page, engine, device, errors)
             if options['at']:
                 level, _, step = options['at'].partition(':')

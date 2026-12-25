@@ -54,7 +54,7 @@ const duration = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(sec
 
 const input = createInput({ surface: ui.world, stick: ui.stick, strikeButton: ui.strike, dashButton: ui.dash, jumpButton: ui.jump, skipButton: ui.skip });
 const sound = createSound(), rig = createCamera();
-let glanceWay = null;                             // the keys held when a glance began
+let glanceWay = null, lastWay = null;             // the keys held when a glance began, and at the last tick
 const ear = { x: 0, z: 0, rx: 1, rz: 0 }, air = { moving: 0, ground: false, surface: 'grass', time: 0 };
 const soundWhere = {}, hover = { type: 'hover' }, confirm = { type: 'confirm' };
 let soundScene = null, soundLevel;
@@ -66,11 +66,9 @@ const labPage = params.has('lab');
 // Links that change the run (place, step, seed) or open the lab never write the player's storage; ?quality only picks
 // a picture tier and leaves the game as it is, so a low-tier smoke can still prove the save.
 const testing = ['level', 'step', 'seed', 'lab'].some(key => params.has(key));
-// The one exception: until the isle meets players, ?level=isle without ?lab keeps its own save under its own key
-// (app/save.js ISLE_KEY), never the player's; isle-meadow removes this when it switches players to the isle.
-const isleTrial = params.get('level') === 'isle' && !labPage;
-// The isle is the players' place now: its save is theirs, on every link that is not a test's.
-const isleStore = () => isleTrial || !testing ? local() : null;
+// The isle is the players' place now: its save is theirs, on every link that is not a test's (a debug link such as
+// ?level=isle&seed=7 writes nothing, as every other debug link).
+const isleStore = () => !testing ? local() : null;
 let save, settings, flow, run, view, loadedStage = null, loadedRun = null, loading = false, loadId = 0;
 let viewReady;
 let opened = 0, waterAt = null, pile = 0, device = '', lessons = false, placeFilm = false;
@@ -984,11 +982,14 @@ export function advance(ms, draw = true) {
       const held = scene?.bars;
       const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash), keep = input.holds();
       // A glance of the eye (the first look) lasts until the player does anything new: a key, a stick, a press.
+      // What was held at the tick that began it counts, so a new way taken before this tick ends it too; the fast run
+      // is part of the way.
+      const way = `${m.x},${m.z},${input.run()}`;
       if (rig.glancing) {
-        const way = `${m.x},${m.z}`;
-        glanceWay ??= way;
+        glanceWay ??= lastWay ?? way;
         if (way !== glanceWay || press.strike || press.dash || press.jump || press.power) rig.endGlance();
       } else glanceWay = null;
+      lastWay = way;
       const order = walking ? { ...scene.order, led: true } : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
         strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
         ...(keep.jumpHeld && !held ? { jumpHeld: true } : {}), ...(keep.powerHeld && !held ? { powerHeld: true } : {}) };

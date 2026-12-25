@@ -666,6 +666,9 @@ export function makeToys(kit, level, ground) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   mesh.name = 'toys-things';
+  // Every toy is drawn in its own local place and moved by its slot in the shader: they overlap at the origin, so a
+  // simplifier would weld and drop whole toys. Its shadow stays its own.
+  mesh.userData.noShadowTwin = true;
   group.add(mesh);
 
   const flames = makeFlames(128);

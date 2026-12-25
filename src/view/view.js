@@ -452,6 +452,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     for (const o of lights) o.layers.enable(warmLayer);
     for (const o of hidden) o.visible = true;
     eye.layers.set(warmLayer);
+    // A shadow camera that sees a layer of its own (the twins' 5) is tested by its own layers, not the eye's: for the
+    // warm-up it too sees only the batch.
+    const shadowEyes = lights.filter(o => o.shadow?.camera).map(o => [o.shadow.camera.layers, o.shadow.camera.layers.mask]);
+    for (const [layers] of shadowEyes) layers.set(warmLayer);
     try {
       for (let i = 0; i < meshes.length; i += 16) {
         const counts = new Map();
@@ -485,6 +489,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       }
     } finally {
       eye.layers.set(0);
+      for (const [layers, mask] of shadowEyes) layers.mask = mask;
       for (const o of lights) o.layers.disable(warmLayer);
       for (const o of hidden) o.visible = false;
     }

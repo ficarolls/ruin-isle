@@ -62,11 +62,12 @@ export function createCamera() {
      * from it) and `up` over his chest, so he stays in the picture while he walks; any input of the player ends it.
      */
     glance(to, { lens = 58, long = 2.5, back = 6.5, up = 2.6 } = {}) { glance = { t: 0, long, to: to.clone(), lens, back, up }; },
-    endGlance() { if (glance) glance.t = Math.max(glance.t, glance.long); },
+    // Ending fades out from where the glance stands: early in its fade-in it never swings on toward the place first.
+    endGlance() { if (glance && glance.out === undefined) glance.out = glance.on ?? 0; },
     get glancing() { return !!glance; },
     turn(dx, dy) {
       if (!dx && !dy) return;
-      if (glance) glance.t = Math.max(glance.t, glance.long);     // turning the eye himself ends a glance
+      this.endGlance();                                          // turning the eye himself ends a glance
       yaw = wrap(yaw - dx);
       pitch = clamp(pitch + dy, -6 * RAD, 62 * RAD);
       hand = 2;
@@ -141,8 +142,10 @@ export function createCamera() {
         if (aim !== null && !still) yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt)));
         if (!aimOnly && !still && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
-          // How far to the side he may stand before the eye turns: a tall screen sees less to the sides.
-          const sides = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect), edge = Math.min(.30, sides * .55);
+          // How far to the side he may stand before the eye turns. A stage may ask (tallBoss) that a tall screen, which
+          // sees less to the sides, turns sooner; the old places keep their .30, so their recordings replay as they were.
+          const sides = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect);
+          const edge = place.tallBoss ? Math.min(.30, sides * .55) : .30;
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - edge);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
         }
@@ -211,8 +214,10 @@ export function createCamera() {
       if (place.look) lens = place.look(run, camera.position, look, portrait, lens, camera.aspect);
       if (glance && !shot.free) {
         glance.t += dt;
-        const IN = .7, OUT = .8, t = glance.t;
-        shot.on = t < IN ? t / IN : t < glance.long ? 1 : 1 - (t - glance.long) / OUT;
+        const IN = .7, OUT = .8;
+        if (glance.out === undefined && glance.t >= glance.long) glance.out = 1;
+        if (glance.out !== undefined) glance.out -= dt / OUT;
+        shot.on = glance.on = glance.out !== undefined ? glance.out : Math.min(1, glance.t / IN);
         offset.set(pivot.x - glance.to.x, 0, pivot.z - glance.to.z).normalize();
         shot.at.copy(pivot).addScaledVector(offset, glance.back);
         shot.at.y += glance.up;

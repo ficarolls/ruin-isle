@@ -593,7 +593,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40, .45, .34) * wool, vMantle * u
 float cloth = vMantle * (1. - uPlain);
 if (cloth > .01) {
   float wave = sin(vBind.x * 26. + vBind.z * 9. + vnoise(vBind.xy * 7.) * 2.6) * .6 + sin(vBind.x * 61. - vBind.y * 7.) * .4;
-  float ridge = smoothstep(.25, .95, wave), sunk = smoothstep(-.2, -.9, wave);
+  float ridge = smoothstep(.25, .95, wave), sunk = 1. - smoothstep(-.9, -.2, wave);
   diffuseColor.rgb *= mix(vec3(1.), mix(vec3(1.), vec3(1.18, 1.04, 1.), ridge) * mix(vec3(1.), vec3(.5, .32, .42), sunk), cloth);
   if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.5, .28, .36), cloth * .8);
 }

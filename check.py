@@ -1138,14 +1138,44 @@ def check_glide(browser, url, out):
         assert opened, 'the cloak never opened'
         body = [p for p in shadows if 'Armature' in p]
         assert body, f'Tavi threw no shadow while he glided: {sorted(shadows)[:8]}'
-        assert any(p.split('<')[0].startswith('Cape') for p in body), f'his cloak threw no shadow: {sorted(body)[:8]}'
+        # Both through their lighter twins (src/view/shadows.js), apart: the body's and the cloak's.
+        twins = {p.split('<')[0] for p in body if p.split('<')[0].endswith(' shadow')}
+        assert any(t.startswith('Cape') for t in twins), f'his cloak threw no shadow of its own twin: {sorted(body)[:8]}'
+        assert any(not t.startswith('Cape') for t in twins), f'his body threw no shadow of its own twin: {sorted(body)[:8]}'
         assert landed, 'he did not land on the Hearth in 40 s'
-        done(page, 'glide', landed=[round(landed['x'], 1), round(landed['z'], 1)], shadows=len(body))
+        # As a player with keys: forward and right held 5 s in the glide bend the flight, they do not circle it (the
+        # eye follows a flier slowly, so the held keys keep their way).
+        page.evaluate("() => __lab.court('flight')")
+        page.evaluate('() => __lab.advance(30)')
+        for _ in range(120):
+            page.evaluate("() => __lab.bot('glider', null, 10)")
+            if page.evaluate("() => __lab.state('hero')").get('cloak', 0) > 0:
+                break
+        hero = page.evaluate("() => __lab.state('hero')")
+        assert hero.get('cloak', 0) > 0, 'the cloak never opened for the keys'
+        heading, turned = math.atan2(hero['fx'], hero['fz']), 0.0
+        page.keyboard.down('w')
+        page.keyboard.down('d')
+        try:
+            for _ in range(10):
+                page.evaluate('() => __lab.advance(30)')
+                hero = page.evaluate("() => __lab.state('hero')")
+                if not hero.get('cloak'):
+                    break
+                now = math.atan2(hero['fx'], hero['fz'])
+                turned += math.atan2(math.sin(now - heading), math.cos(now - heading))
+                heading = now
+        finally:
+            page.keyboard.up('d')
+            page.keyboard.up('w')
+        turned = round(abs(math.degrees(turned)))
+        assert 15 < turned < 180, f'held W and D turned the glide {turned} degrees in 5 s (a bend is about 90)'
+        done(page, 'glide', landed=[round(landed['x'], 1), round(landed['z'], 1)], twins=sorted(twins), keys_turned=turned)
 
 
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
-    3 s with full hearts, the Book of Falls has its page, and the isle's save never touches the player's."""
+    3 s with full hearts, the Book of Falls has its page, and the debug link writes no save at all."""
     page = open_page(browser, url + '?level=isle&seed=7', size=(1280, 720))
     page.keyboard.down('s')
     page.wait_for_function("window.__game?.status === 'down'", timeout=60000)
@@ -1160,12 +1190,10 @@ def check_isle(browser, url, out):
     assert g['hearts'] == g['hero']['maxHearts'], g['hearts']
     page.wait_for_function("document.querySelector('#fall-card').hidden", timeout=4000)
     page.wait_for_timeout(1300)
+    # A debug link writes nothing: neither the isle's save nor the player's.
     stored = page.evaluate("[localStorage.getItem('ruin-isle.isle-trial'), localStorage.getItem('ruin-isle.save')]")
-    assert stored[0] and json.loads(stored[0])['book']['found'].get('shallow') == 1, stored[0]
-    assert stored[1] is None, 'the isle wrote the player\'s save'
-    # A reload continues the isle and keeps its book.
-    page.reload()
-    wait_state(page, 'playing')
+    assert stored == [None, None], f'a debug link wrote a save: {stored}'
+    # The Book of Falls keeps the page for this run.
     page.keyboard.press('Escape')
     page.wait_for_timeout(500)
     page.click('#to-book')

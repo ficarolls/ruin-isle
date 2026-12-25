@@ -277,9 +277,12 @@ def speed(page, url, _extra_context):
 
 
 def lab():
+    # play.py starts its own browser: it refuses software drawing where smoke does, and gets the same error probe.
+    env = dict(os.environ, **({} if CI or os.name != 'nt' else {'RUIN_REQUIRE_CARD': '1'}))
+
     def run(command, timeout):
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding='utf-8',
-                                errors='replace', timeout=timeout)
+                                errors='replace', timeout=timeout, env=env)
         assert not result.returncode, result.stdout + result.stderr
         return result.stdout
 

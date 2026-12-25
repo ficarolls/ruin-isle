@@ -38,6 +38,8 @@ export function eyeFor(level, views = []) {
   return {
     pitch: 18 * Math.PI / 180, length: 7.6, lens: 48, portrait: { length: 10.5, lens: 58 },
     surface: .4,
+    // A tall screen turns the eye sooner toward a big foe (src/camera.js).
+    tallBoss: true,
     // The fast run is felt in the eye (src/camera.js `rush`).
     rush: true,
     frame(run) {

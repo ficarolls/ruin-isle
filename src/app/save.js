@@ -80,8 +80,8 @@ export function writeResume(storage, level) {
 }
 
 // ---- The isle's save, version 2 ---------------------------------------------------------------------------------
-// Until the isle meets players (isle-meadow switches them), `?level=isle` without `?lab` keeps its own save under
-// ISLE_KEY and never touches the player's SAVE_KEY. At the switch ISLE_KEY becomes SAVE_KEY.
+// The isle keeps its own save under ISLE_KEY and never touches the old SAVE_KEY. Only a player's link writes it; a
+// debug link (level, step, seed, lab) writes nothing.
 // The parts are checked apart: the game as a whole (powers, fires, memories agree), else the save is empty; the book,
 // the map and the lessons alone, else only that part is lost.
 

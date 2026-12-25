@@ -26,8 +26,9 @@ function crack(x, y, z, tall, seed) {
     const next = [x, y - tall * (i + 1) / steps, z + Math.sin(seed * 3.7 + i * 2.1) * .16];
     const w = .022 * (1 - i / steps * .6);
     // Two triangles a hair in front of the face, so the block's own face never covers them.
-    pos.push(at[0], at[1], at[2] - w, next[0], next[1], next[2] - w, at[0], at[1], at[2] + w,
-      at[0], at[1], at[2] + w, next[0], next[1], next[2] - w, next[0], next[1], next[2] + w);
+    // Wound to face +x, the court's side (the stone material draws front faces only).
+    pos.push(at[0], at[1], at[2] - w, at[0], at[1], at[2] + w, next[0], next[1], next[2] - w,
+      at[0], at[1], at[2] + w, next[0], next[1], next[2] + w, next[0], next[1], next[2] - w);
     at = next;
   }
   const g = new THREE.BufferGeometry(), n = pos.length / 3;

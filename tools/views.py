@@ -70,7 +70,9 @@ def server(root):
 
 
 def measure(browser, url, link, setup, play):
-    page = browser.new_page(viewport={'width': 430, 'height': 932}, device_scale_factor=3)
+    # A phone as the page sees one: a coarse pointer (touch) picks the phone's build of the land and the grass
+    # (src/view/view.js), which a narrow desktop window alone does not.
+    page = browser.new_page(viewport={'width': 430, 'height': 932}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page.on('pageerror', lambda error: ERRORS.append(f'{link}: {error}'))
     page.on('console', lambda message: ERRORS.append(f'{link}: console {message.text}') if message.type == 'error' else None)
     if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
@@ -96,14 +98,18 @@ def measure(browser, url, link, setup, play):
             page.evaluate('() => __lab.advance(150)')
             page.wait_for_timeout(2500)
             return page.evaluate(COUNT)
+        # Each limit against its own worst picture: the most triangles and the most draws may come at different moments.
         bot, seconds = play
-        worst = None
-        for _ in range(seconds * 2):
+        worst = most = None
+        for sample in range(seconds * 2):
             page.evaluate(f"() => __lab.bot('{bot}', null, 30)")
             now = page.evaluate(COUNT)
             if not worst or now['triangles'] > worst['triangles']:
-                worst = now
-        return worst
+                worst = dict(now, at=sample)
+            if not most or now['draws'] > most['draws']:
+                most = dict(now, at=sample)
+        return dict(worst, draws=most['draws'], worldDraws=most['worldDraws'], shadowDraws=most['shadowDraws'],
+                    drawsAt=most['at'])
     finally:
         page.close()
 
@@ -131,7 +137,8 @@ def main():
                 state = ('OVER ' + ', '.join(marks) if marks
                          else f"named deviation ({', '.join(f'{k} up to {allowed[k]}' for k in named)}: {allowed['why']})" if named
                          else 'above the aim: ' + ', '.join(aims) if aims else 'ok' if isle else 'reference')
-                print(f"{name}: {count['triangles']} triangles, {count['draws']} draws "
+                when = f" (most triangles at sample {count['at']}, most draws at {count['drawsAt']})" if 'drawsAt' in count else ''
+                print(f"{name}: {count['triangles']} triangles, {count['draws']} draws{when} "
                       f"(world {count['world']} / {count['worldDraws']}, shadow {count['shadow']} / {count['shadowDraws']}): {state}", flush=True)
                 for what, triangles in count['largest'][:5]:
                     print(f'    {triangles} {what}', flush=True)
