@@ -58,12 +58,12 @@ vec3 wp = vGuardianLocal * uLocalMetres;
 // stone with depth, not as pale chalk washed rose by the lamps. uWhole: 0 the kneeling statue's look he is swapped in
 // with at the wake, 1 his own, reached as he rises.
 diffuseColor.rgb *= mix(vec3(1.), vec3(.33, .62, .72), uWhole);
+// The sculpt's carving: its creases dark, its deepest cracks (long, following the sculpt) nearly black; worn ridges
+// paler. Lighter cracks come with damage.
 diffuseColor.rgb *= mix(1., .3, smoothstep(.06, .6, vCav) * (.5 + .5 * uWhole)) * (1. + .3 * uWhole * smoothstep(.15, .8, -vCav));
-vec2 ca = vec2(wp.y * 1.05 + wp.x * .35, (wp.x + wp.z) * .72);
-float br = vnoise(ca * 1.5) + .45 * vnoise(ca * 4.6 + 3.1);
+diffuseColor.rgb *= 1. - .75 * uWhole * smoothstep(.5, .9, vCav);
 float near = 1. - smoothstep(16., 42., length(cameraPosition - vAt));
-float hair = (1. - smoothstep(.006, .028, abs(br - .72))) * near;
-diffuseColor.rgb *= 1. - .5 * hair;
+float hair = 0.;
 float bumpH = .02 * (vnoise(wp.xy * 2.1) + vnoise(wp.zy * 2.1 + 4.)) + .008 * (vnoise(wp.xz * 8.) + vnoise(wp.yx * 8. + 2.))
   - .012 * hair - .02 * smoothstep(.2, .9, vCav) * vnoise(wp.yz * 3.3 + 1.);
 vec3 bsx = dFdx(vAt), bsy = dFdy(vAt), br1 = cross(bsy, n), br2 = cross(n, bsx);
@@ -72,6 +72,8 @@ n = normalize(abs(bdet) * n - sign(bdet) * (dFdx(bumpH) * br1 + dFdy(bumpH) * br
 // Carved planes: the faces turned from the moon go a good step darker, so each facet reads as a cut plane at fight
 // distance (the night's fill alone leaves him even and soft).
 diffuseColor.rgb *= mix(1., mix(.3, 1.2, smoothstep(-.5, .7, dot(n, uSun))), uWhole);
+// Under the cape, the belt, the arms and the skirt: what faces down is in their shadow.
+diffuseColor.rgb *= mix(1., mix(.5, 1., smoothstep(-.75, .1, n.y)), uWhole);
 `;
 // The night paints the square's stone rose; the statue keeps the film's cool grey: his own light and the bowls' (not his
 // eyes, cracks and veins) keep their brightness and lose most of their rose; a little of the bowls' warmth stays.
@@ -81,6 +83,17 @@ float stoneLuma = dot(stoneLight, vec3(.3, .55, .15));
 // A firmer value curve about the mid tone: lit planes stay up, the turned ones and the hollows go down.
 float firm = pow(max(stoneLuma, 0.) / .16, 2.) * .16;
 outgoingLight = mix(outgoingLight, mix(firm * vec3(.8, .96, 1.15), stoneLight * firm / max(stoneLuma, 1e-4), .15) + glow, uWhole);
+// The moon side cool, and a thin cool rim where he turns from the eye against the sky.
+float moonSide = smoothstep(0., .6, dot(n, uSun));
+outgoingLight *= mix(vec3(1.), mix(vec3(1.), vec3(.9, .98, 1.12), moonSide), uWhole);
+float rimEdge = pow(1. - max(dot(n, v), 0.), 3.) * smoothstep(-.3, .5, dot(n, uSun) + .25);
+outgoingLight += vec3(.06, .09, .17) * rimEdge * uWhole;
+// The square's rose light (uRose, added after this) reaches him only weakly, from below: most of it is taken back here.
+if (uRose.w > 0.) {
+  vec3 toRoseHere = uRose.xyz - vAt; float roseFar = length(toRoseHere), roseFall = max(0., 1. - roseFar / 24.);
+  float roseWrap = clamp((dot(n, toRoseHere / max(roseFar, .001)) + .45) / 1.45, 0., 1.);
+  outgoingLight -= (diffuseColor.rgb + .06) * vec3(2., .75, 1.15) * roseFall * roseFall * roseWrap * uRose.w * .7 * uWhole;
+}
 // The storm's violet comes after this: give most of it back as grey light now, so it lifts him without staining him.
 vec3 stormTint = diffuseColor.rgb * uStormColor * (uStorm * (.3 + .7 * max(n.y, 0.)));
 outgoingLight += (dot(stormTint, vec3(.3, .55, .15)) * vec3(.8, 1., 1.12) - stormTint * .8) * uWhole;
@@ -740,6 +753,18 @@ export function makeColossus(source, guardian = GUARDIAN, effects) {
     play(act.name, act.frame / 30);
     const table = act.table;
     if (table?.impact) model.position.z = -sampleList(table.z, act.frame * 2);
+    if (whole && /^Smash/.test(act.name)) unfold();
+  }
+  // The smash folds him in two: pelvis and three spine bones together tip him past level, and the chest with the cape on
+  // it closes over the belly into one dark mass. The whole statue keeps part of the spine's bend back (the pelvis still
+  // dives) and the fists are carried back to where the clip put them.
+  const SPINE = ['Spine', 'Spine1', 'Spine2', 'Head'], UNFOLD = .45;
+  function unfold() {
+    group.updateMatrixWorld(true);
+    const fists = sides.map(s => group.worldToLocal(bones[s + 'Hand'].getWorldPosition(vec())));
+    for (const name of SPINE) bones[name].quaternion.slerp(stand[joints.indexOf(bones[name])][1], UNFOLD);
+    bones.Spine.updateWorldMatrix(true, true);
+    sides.forEach((s, i) => hand(s, fists[i].x, fists[i].y, fists[i].z));
   }
   /** Carry a saved pose into the rig's new place so that the body stays where it was in the world. */
   function rebase(saved, from, to) {
@@ -2010,7 +2035,9 @@ void main() {
       // apart: each halo stays inside half of that, so two eyes read at fight distance, not one violet blob.
       const down = downedLight(e, t);
       // The whole statue's eyes are small and dim in the sockets (the accepted film): half the light, a smaller halo.
-      uniforms.uEyeGlow.value = eyeGlow.value = eyes * (1 + .9 * down) * (whole ? .28 : 1);
+      // Close up his eyes bloom less: half the light within ten metres, all of it from thirty.
+      const eyeNear = whole && camera ? .5 + .5 * smoothstep(10, 30, camera.position.distanceTo(bones.Head.getWorldPosition(at))) : 1;
+      uniforms.uEyeGlow.value = eyeGlow.value = eyes * (1 + .9 * down) * (whole ? .28 * eyeNear : 1);
       haloSize.value = EYE_HALO * (1 + .2 * down) * (whole ? .5 : 1);
       // The broken shin's light, in the middle of its raw stone (drawn while the shin is broken and he is up from the end).
       const shin = PARTS[story.limpLeg === 'l' ? 'shin_l' : 'shin_r'].pieces[0], wound = down > .01 && bounds.has(shin)

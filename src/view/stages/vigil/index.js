@@ -415,7 +415,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   const SLABS = [{ a: .95, w: .95, h: 3.1, rest: Math.PI / 2 - .06 }, { a: -.95, w: .95, h: 2.8, rest: Math.PI / 2 - .06 },
     { a: 2.4, w: 1.1, h: 3.3, rest: .95 }, { a: -2.4, w: 1.1, h: 3.0, rest: 1.05 }];
   const slabStone = { value: 0 };
-  const robeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-robe-slab', ...LIT,
+  const robeStone = stone({ tint: 0xa9a9ba, moss: 0, key: 'vigil-robe-slab', ...LIT,
     head: LIT.head + 'uniform float uWhole; uniform vec4 uKeeperFire;\n#define GIANT_LAMP_SCALE mix(1., .6, uWhole)\n#define NO_WORN\n',
     albedo: STATUE + WHOLE_TONE, after: GIANT_LAMP + WHOLE_GRADE, uniforms: { ...lamps, uWhole: slabStone, uKeeperFire: kit.shared.uFire, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } } });
   const shell = SLABS.map(({ a: middle, w, h, rest }, n) => {

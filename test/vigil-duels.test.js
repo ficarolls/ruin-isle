@@ -2019,7 +2019,7 @@ test('the King can walk along the stair corner toward the Keeper', () => {
   }
 });
 
-test('the mantle stays together in the two extreme wind-ups', { skip: PLATES }, async () => {
+test('the mantle stays together in the two extreme wind-ups', async () => {
   const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
   view.group.position.set(enemy.x, GUARDIAN.y, enemy.z);
   view.group.rotation.y = GUARDIAN.yaw;
