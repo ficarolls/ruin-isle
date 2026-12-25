@@ -335,6 +335,11 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         // Decided once, before any program is made: with the maps, or plain stone for good.
         const maps = await ownFoes.chooseMaps(MAP_WAIT);
         if (!own.live) return;
+        // What he becomes at his end (both sides' parts) is built now, in slices between pictures, and warmed with him.
+        for (const f of made) await f.prepare?.(yieldTask);
+        if (!own.live) return;
+        meshes.length = 0;
+        for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => { if (o.geometry) meshes.push(o); });
         for (const f of made) f.useMaps?.(maps);
         // Behind play every big picture goes up between two pictures of its own.
         const frame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
@@ -565,13 +570,6 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     if (show && !laterAsked) {
       laterAsked = true;
       fetchLater();
-      // The breaking guardian's pieces (maps and warm-up are fetchLater's).
-      const currentFoes = foes;
-      requestAnimationFrame(async () => {
-        if (foes !== currentFoes) return;
-        await currentFoes.upgradeChunks?.(path => loader.loadAsync(path));
-        if (foes === currentFoes) accountMemory();
-      });
     }
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;

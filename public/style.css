@@ -79,6 +79,8 @@ body.held:not([data-device="touch"]):not([data-state="shore"]) #caption { bottom
 [data-device="touch"]:is([data-state="playing"], [data-state="prologue"]) #pause { display: grid; }
 #boss { position: absolute; left: 50%; bottom: calc(var(--bottom) + 6px); transform: translateX(-50%); width: min(520px, 64vw); text-align: center; color: #fff4dc; text-shadow: 0 1px 6px #1d162ad0; }
 #boss span { font: 700 25px/1.1 Almendra, serif; }
+/* Hidden, the bar is still drawn (almost clear): its drawing work is made at load, not as the guardian first stands. */
+#boss[hidden] { display: block !important; opacity: .004; pointer-events: none; }
 .track { position: relative; height: 8px; margin-top: 6px; background: #2b2638c9; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%); }
 .track i { position: absolute; inset: 1.5px 2px; transform-origin: left; }
 #boss-chip { background: #fff1cf; }
@@ -508,7 +510,9 @@ body:not([data-device="touch"]):not(.skip-quiet):has(#skip:not([hidden])) #weapo
 @keyframes weapon-flash-still { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes card-in { from { opacity: 0; translate: 10px 0; } }
 /* Where the player picks the weapon, the three weapon fires say nothing new outside the King's duel; the Dawn stays. */
-body.arms-in-hand #fires .fire:is([data-fire="spear"], [data-fire="flame"], [data-fire="hammer"]) { display: none; }
+/* Hidden where the player picks the weapon, yet still drawn (almost clear, out of the row): the browser makes their
+   glow's drawing work once, at load, not in the frame the King's duel shows them (a 200 ms stop on the card). */
+body.arms-in-hand #fires .fire:is([data-fire="spear"], [data-fire="flame"], [data-fire="hammer"]) { position: absolute; left: 0; bottom: 0; opacity: .004; }
 [data-device="pad"] #weapons .weapon[data-state="held"] kbd[data-for="pad"] { display: block; }
 /* On touch the three stand still in an arc round the strike thumb, all one size (the held one lit), so the thumb
    finds each where it was without looking; a slide across them marks the one under the finger. The card stands

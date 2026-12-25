@@ -319,46 +319,8 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     statueStone.normalMap = sculpted.normalMap;
     statueStone.normalScale.copy(sculpted.normalScale);
   }
-  // The calm face the guardian ends with: the sculpture's own head (the young face, eyes closed, its hair), cut from
-  // the kneeling statue's mesh in a ball round the head, in the statue's units round the ball's middle. It looks
-  // forward and a little down at its bowl (front); its crown leans back (top). The end lays it on its cheek.
-  // It is held close in the end's last shots, so a phone too cuts it from the full sculpture (a few thousand triangles)
-  // and keeps only the head's own points.
-  const fallenFace = (() => {
-    const whole = kit.phone && nodes.statue_near_phone ? kitGeometry(nodes.statue_near) : kneel.near;
-    const cut = FACE_CUT, at = whole.attributes.position, index = whole.index, v = new THREE.Vector3(), keep = [], remap = new Map();
-    const inside = i => v.fromBufferAttribute(at, i).distanceTo(cut.middle) < cut.r;
-    for (let t = 0; t < index.count; t += 3) {
-      const a = index.getX(t), b = index.getX(t + 1), c = index.getX(t + 2);
-      if (inside(a) && inside(b) && inside(c)) for (const i of [a, b, c]) {
-        if (!remap.has(i)) remap.set(i, remap.size);
-        keep.push(remap.get(i));
-      }
-    }
-    const geometry = new THREE.BufferGeometry(), from = [...remap.keys()];
-    for (const [name, attribute] of Object.entries(whole.attributes)) {
-      const size = attribute.itemSize, values = new Float32Array(from.length * size);
-      from.forEach((i, k) => { for (let j = 0; j < size; j++) values[k * size + j] = attribute.array[i * size + j]; });
-      geometry.setAttribute(name, new THREE.BufferAttribute(values, size));
-    }
-    geometry.setIndex(keep);
-    geometry.translate(-cut.middle.x, -cut.middle.y, -cut.middle.z);
-    geometry.computeBoundingSphere();
-    // In the end's last shots the warm light of the Keeper's blade falls on it from one side (warm: xyz, strength).
-    const warm = { value: new THREE.Vector4() };
-    const material = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-fallen-face', ...LIT,
-      head: LIT.head + 'uniform vec4 uFaceWarm;\n' + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : ''),
-      albedo: STATUE + SCULPT + /* glsl */`
-        // Laid on the stone, it darkens toward where it touches: the floor shades its underside.
-        diffuseColor.rgb *= mix(.38, 1., smoothstep(${(GUARDIAN.y - .05).toFixed(2)}, ${(GUARDIAN.y + .4).toFixed(2)}, vAt.y));
-        vec3 toWarm = uFaceWarm.xyz - vAt; float warmFar = length(toWarm), warmFall = max(0., 1. - warmFar / 3.4);
-        glow += diffuseColor.rgb * vec3(1.6, .74, .26) * uFaceWarm.w * warmFall * warmFall * clamp((dot(n, toWarm / max(warmFar, .001)) + .1) / 1.1, 0., 1.);`,
-      uniforms: { ...lamps, uFaceWarm: warm, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}) } });
-    if (sculpted.normalMap) { material.normalMap = sculpted.normalMap; material.normalScale.copy(sculpted.normalScale); }
-    return { geometry, material, warm, front: cut.front, top: cut.top };
-  })();
   const guardianSkin = (uniforms, shading) => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
-    head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertexHead: shading.vertexHead, vertex: shading.vertex, after: (shading.after ?? '') + GIANT_LAMP, albedo: STATUE + shading.albedo,
+    head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertexHead: shading.vertexHead, vertex: shading.vertex, vertexEnd: shading.vertexEnd ?? '', after: (shading.after ?? '') + GIANT_LAMP, albedo: STATUE + shading.albedo,
     uniforms: { ...lamps, uKeeperFire: kit.shared.uFire, ...uniforms } });
   // Past 1 the cracks run together and flare (the swap's flash); the pattern is fixed on the sculpture (uPlaced: where it
   // kneels), so it stays on the slabs of its shell as they fly.
@@ -734,7 +696,7 @@ void main() {
     heroPose: (run, hero, mix, rig) => sacrificePose(run, mix) ?? heroPose(run, hero, mix, rig),
     /** Whether the moving guardian's file has come (view.js); until then the still one keeps the bay. */
     guardianBody(here) { bodyHere = here; },
-    guardian: { ...GUARDIAN, phone: kit.phone, stillUntil, bowl: guardianBowl.clone(), statueHead: FACE_CUT.middle.clone().applyMatrix4(placed[guardianIndex]), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin(), face: fallenFace },
+    guardian: { ...GUARDIAN, phone: kit.phone, stillUntil, bowl: guardianBowl.clone(), statueHead: FACE_CUT.middle.clone().applyMatrix4(placed[guardianIndex]), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
       lastRun = run;

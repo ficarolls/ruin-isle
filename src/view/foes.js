@@ -495,8 +495,6 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         return made;
       })();
     },
-    /** The breaking guardian's pieces, fetched once after the first picture (no shader of theirs is warmed: guardian-only). */
-    upgradeChunks(load) { return Promise.all([...(spare.colossus ?? []), ...waiting, ...live.values()].map(f => f.upgradeChunks?.(load))); },
     /** The attached bodies join the pool: from the next picture on a guardian of the rules takes one. */
     publish(made) {
       if (disposed || !attached) return;
