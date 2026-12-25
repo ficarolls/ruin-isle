@@ -15,6 +15,10 @@ const AREA = BODY_GRID, STEP = BODY_GRID.step;
 // of the eye, trees past TREE_NEAR as one plain crown, trees and rocks throw shadows only when one stands near the
 // hero (the sun's shadow box is about 30 m round him). The lists change when the eye has moved MOVE metres.
 const TUFT_NEAR = 75, TREE_NEAR = 100, SHADOW_NEAR = 60, MOVE = 6;
+/** The trees' crowns as [x, z, from y, to y, radius], filled when the land is built: no place for the eye. */
+export const CROWNS = [];
+/** Whether a point is inside a tree's crown on the Hearth's body. */
+export const inCrown = (x, y, z) => CROWNS.some(([cx, cz, lo, hi, r]) => y > lo && y < hi && (x - cx) ** 2 + (z - cz) ** 2 < r * r);
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const heightAt = (x, z) => drawnBody(x, z);
 
@@ -169,7 +173,7 @@ export function makeBodyLand(toon) {
     key: 'isle-trees', vertexHead: 'attribute vec3 _tint; varying vec3 vTint;\n', vertex: 'vTint = _tint;\n', albedo: 'diffuseColor.rgb = vTint * (.85 + .3 * vnoise(vAt.xz * .4 + vAt.y));\n'
   }), TREES);
   trees.material.onBeforeCompile = (compile => shader => { compile(shader); shader.fragmentShader = 'varying vec3 vTint;\n' + shader.fragmentShader; })(trees.material.onBeforeCompile);
-  n = 0;
+  n = 0; CROWNS.length = 0;
   for (let guard = 0; n < TREES && guard < TREES * 20; guard++) {
     // Clumps: a centre, then a few round it.
     const cx = -40 - next() * 200, cz = -130 - next() * 230, many = 3 + Math.floor(next() * 6);
@@ -177,8 +181,10 @@ export function makeBodyLand(toon) {
       const x = cx + (next() - .5) * 18, z = cz + (next() - .5) * 18, y = onBody(x, z);
       if (y === null || y < 2.2 || slope(x, z) > .6 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 40) continue;
       if (x > -34 + (next() - .5) * 20) continue;
-      const k = .8 + next() * .7;
-      trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, k * (.85 + next() * .4), k)));
+      const k = .8 + next() * .7, tall = k * (.85 + next() * .4);
+      trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, tall, k)));
+      // where its crowns are, for the eye (hearthView.eyeBlock): round the trunk out to 2.6 m, 2.2 to 6.8 m up
+      CROWNS.push([x, z, y - .3 + 2.2 * tall, y - .3 + 6.8 * tall, 2.7 * k]);
     }
   }
   trees.count = n;

@@ -32,7 +32,10 @@ void main() {
   float h = swell(p);
   vec3 n = normalize(vec3((h - swell(p + vec2(e, 0.))) / e * .42 * fine, 1., (h - swell(p + vec2(0., e))) / e * .42 * fine));
   vec2 uv = worldUv(p);
-  float inside = step(abs(uv.x - .5), .497) * step(abs(uv.y - .5), .497);
+  // The world texture's shore and depth fade to the open sea over the last 10 m inside its area: a hard edge there drew
+  // two straight seams on the water (the glide to the Hearth, the sunrise film's high shot).
+  vec2 edge = min(uv, 1. - uv) * uArea.zw;
+  float inside = smoothstep(0., 10., min(edge.x, edge.y));
   vec4 w = mix(vec4(-5., 0., 0., 30.), texture2D(uWorld, uv), inside);
   float depth = max(-w.r, 0.);
   vec3 c = mix(uSeaClear, uSeaShoal, smoothstep(.0, .55, depth));
