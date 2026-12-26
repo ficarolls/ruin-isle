@@ -31,7 +31,9 @@ function frameBox(frame, a0, a1, f0, f1, y0, y1, tint) {
 /** A board as a slab .25 m thick under its plane (src/board.js frame: ahead along yaw, pitch raises the front). */
 function boardSlab(b, tint, thick = .25) {
   const g = new THREE.BoxGeometry(b.hl * 2, thick, b.hw * 2).translate(0, -thick / 2, 0);
-  g.applyMatrix4(p4.makeRotationZ(b.pose.pitch ?? 0)).applyMatrix4(r4.makeRotationY(-b.pose.yaw)).applyMatrix4(m4.makeTranslation(b.pose.x, b.pose.y, b.pose.z));
+  const rise = Math.tan(b.pose.pitch ?? 0);
+  g.applyMatrix4(p4.set(1, 0, 0, 0, rise, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1))
+    .applyMatrix4(r4.makeRotationY(-b.pose.yaw)).applyMatrix4(m4.makeTranslation(b.pose.x, b.pose.y, b.pose.z));
   return tinted(g, tint);
 }
 /** The two triangles of a house's gable ends under its roof, from the eaves `top` to the ridge: at its sides (a = ±),
@@ -60,8 +62,7 @@ export function staticBlocks({ skip = {} } = {}) {
     parts.push(disc(SQUARE.x, GROUND - 1, SQUARE.z, SQUARE.r, PAVING.y - GROUND + 1, TINT.paving, 48));
     for (const st of PAVING.steps) parts.push(disc(SQUARE.x, GROUND - 1.01, SQUARE.z, st.r, st.y - GROUND + 1.02, TINT.step, 48));
   }
-  for (const [i, h] of HOUSES.entries()) {
-    if (skip.houses?.includes(i)) continue;
+  if (!skip.houses) for (const [i, h] of HOUSES.entries()) {
     const s = SHELLS[i];
     if (s.plinth) parts.push(frameBox(h, s.plinth.a0, s.plinth.a1, s.plinth.f0, s.plinth.f1, GROUND - 1, s.plinth.top, TINT.stone));
     for (const st of s.stairs) parts.push(frameBox(h, st.a0, st.a1, st.f0, st.f1, GROUND - 1, st.top, TINT.step));
@@ -71,11 +72,13 @@ export function staticBlocks({ skip = {} } = {}) {
     // A room's floor inside an open house.
     if (s.door) parts.push(frameBox(h, -h.w / 2, h.w / 2, -h.d / 2, h.d / 2, GROUND - .5, s.door.base + .02, TINT.wood));
   }
-  const t = TOWER_SHELL;
-  parts.push(frameBox(t.frame, t.plinth.a0, t.plinth.a1, t.plinth.f0, t.plinth.f1, GROUND - 1, t.plinth.top, TINT.stone));
-  for (const st of t.stairs) parts.push(frameBox(t.frame, st.a0, st.a1, st.f0, st.f1, GROUND - 1, st.top, TINT.step));
-  for (const w of t.walls) parts.push(frameBox(t.frame, w.a - w.ha, w.a + w.ha, w.f - w.hf, w.f + w.hf, Math.max(GROUND - .5, w.low), w.high, TINT.tower));
-  for (const b of t.boards) parts.push(boardSlab(b, TINT.tower, .4));
+  if (!skip.tower) {
+    const t = TOWER_SHELL;
+    parts.push(frameBox(t.frame, t.plinth.a0, t.plinth.a1, t.plinth.f0, t.plinth.f1, GROUND - 1, t.plinth.top, TINT.stone));
+    for (const st of t.stairs) parts.push(frameBox(t.frame, st.a0, st.a1, st.f0, st.f1, GROUND - 1, st.top, TINT.step));
+    for (const w of t.walls) parts.push(frameBox(t.frame, w.a - w.ha, w.a + w.ha, w.f - w.hf, w.f + w.hf, Math.max(GROUND - .5, w.low), w.high, TINT.tower));
+    for (const b of t.boards) parts.push(boardSlab(b, TINT.tower, .4));
+  }
   for (const r of gardenLand(true)) parts.push(frameBox(GARDEN, r.a0, r.a1, r.f0, r.f1, GROUND - 1, r.top, TINT.stone));
   parts.push(disc(WELL.x, GROUND - .2, WELL.z, WELL.r, 1.1, TINT.stone));
   for (const b of PLANK_BOARDS) parts.push(boardSlab(b, TINT.wood, .2));
@@ -100,8 +103,7 @@ export function doorBlocks() {
     if (!door) return [];
     const { name, a, f, base } = door, h = HOUSES[i], left = a - DOOR_W / 2, right = a + DOOR_W / 2;
     const leaf = frameBox(h, left, right, f - .3, f, base, base + 2.2, TINT.wood);
-    if (name !== 'book') return [{ name, geometry: leaf }];
-    // The cottage's book door fits inside the stone surround and leaves it when the gate opens.
+    // Each plank door fits inside its stone surround and leaves it when the gate opens.
     const pieces = [leaf], plank = DOOR_W / 6;
     for (let j = 0; j < 6; j++) {
       const x = left + j * plank, tint = j % 3 === 1 ? [.43, .23, .12] : [.36, .185, .10];
@@ -117,32 +119,17 @@ export function doorBlocks() {
 
 /**
  * The part's material for tinted blocks. `look`: the geometry carries `_look`, the count of fires from which each piece
- * shows (uLook: the Hearth's look now); `glow`: its colour burns (windows, lanterns).
+ * shows (uLook: the Hearth's look now).
  */
-export function blockMaterial(toon, key, { look = false, glow = false, uniforms = {} } = {}) {
-  return toon({ key, ash: !glow, uniforms, vertexHead: 'attribute vec3 _tint;\n' + (look ? 'attribute float _look;\n' : ''),
+export function blockMaterial(toon, key, { look = false, uniforms = {} } = {}) {
+  return toon({ key, uniforms, vertexHead: 'attribute vec3 _tint;\n' + (look ? 'attribute float _look;\n' : ''),
     head: 'varying vec3 vTint;\n' + (look ? 'varying float vLook; uniform float uLook;\n' : ''),
     vertex: 'vTint = _tint;\n' + (look ? 'vLook = _look;\n' : ''),
     albedo: (look ? 'if (vLook > uLook + .5 || (vLook < -.5 && uLook > -vLook - .5)) discard;\n' : '') +
-      'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));\n' + (glow ? 'glow = vTint * 1.6;\n' : '') });
+      'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));\n' });
 }
 
 const withLook = (g, n) => { g.setAttribute('_look', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(n), 1)); return g; };
-// The order the houses wake in: nearest the landing first, so the first lit windows face whoever comes in.
-const WAKE = HOUSES.map((h, i) => [i, Math.hypot(h.x - SQUARE.x, h.z - (SQUARE.z + 16))]).sort((a, b) => a[1] - b[1]).map(([i]) => i);
-const WINDOWS = [0, 3, 7, 11, 99];
-/** Lit windows by the look: a pane of warm light on each house's front, more houses each fire. */
-export function windowBlocks({ skip = [] } = {}) {
-  const parts = [];
-  WAKE.forEach((i, rank) => {
-    if (skip.includes(i)) return;
-    const h = HOUSES[i], s = SHELLS[i], look = WINDOWS.findIndex(n => rank < n);
-    for (const a of h.kind === 'long' ? [-2.8, 2.8] : h.kind === 'tall' ? [-1.6, 1.6] : [1.4]) {
-      parts.push(withLook(frameBox(h, a - .45, a + .45, h.d / 2 + .02, h.d / 2 + .08, s.top - h.h + 1.2, s.top - h.h + 2.2, TINT.lamp), Math.max(1, look)));
-    }
-  });
-  return mergeGeometries(parts);
-}
 /** What the square gains with each fire: washing on lines (2), a market table (3), gold bunting (4). */
 export function lookBlocks() {
   const parts = [];

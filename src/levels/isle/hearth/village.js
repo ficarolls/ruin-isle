@@ -32,14 +32,14 @@ export const FIGURES = [['warmer', .47, 9.6, 1.82], ['old', .84, 3.4, 1.5], ['ch
   });
 
 /**
- * The ten houses round the square, a dense warm nest, each turned to the fire (or a little off it: `skew`), of three
+ * The ten houses round the square, a dense warm nest, each turned to the fire (or a little off it: `skew`), of four
  * kinds: `{ kind, turn, x, z, yaw, w, d, h, eave, plinth, gable }` (w along its front, eave the roof's height at the wall, plinth the stone it
  * stands on; `gable`: its gable end, not its long side, faces the square). The last one stands on a terrace. Gaps: the
  * south for the landing, and the three roads (east at a quarter, west at three quarters, north beside the tower).
  */
-// A shed: low, so the forest's great tree stands over the west gap from the fire (its crown about 16 degrees up).
+// The shed stays below the forest's crown from the fire. Its low eaves clear the landing under the deep overhang.
 const KINDS = { cottage: { w: 6, d: 5, h: 3.4, eave: 2.6 }, tall: { w: 5.5, d: 5.5, h: 6.2, eave: 6.2 },
-  long: { w: 8, d: 5, h: 3.6, eave: 3.6 }, shed: { w: 4.6, d: 3.6, h: 2.2, eave: 2.2 } };
+  long: { w: 8, d: 5, h: 3.6, eave: 3.6 }, shed: { w: 4.6, d: 3.6, h: 2.2, eave: 2.56 } };
 // Turns found so that the plinths of neighbours stand 1.6 m apart (an alley), the roads 7.5 m, the covered passage 2.4 m,
 // the landing's gap 8 m (.local probe solve.mjs); their fronts on a circle of 20 m less half their depth.
 const RING = 20;
@@ -51,6 +51,9 @@ export const HOUSES = [[.095, 'tall', 0], [.168, 'cottage', -.12, true], [.298, 
     const p = at(turn, RING + (kind === 'long' ? .5 : 0) + k.d / 2 - 2.5);
     return { kind, turn, ...p, yaw: toFire(p.x, p.z) + skew, ...k, plinth: terrace ?? plinth(turn), gable };
   });
+/** The order the windows wake in, from the south landing where the first flight arrives. */
+export const WAKE = HOUSES.map((h, i) => [i, Math.hypot(h.x - X, h.z - (Z + 16))])
+  .sort((a, b) => a[1] - b[1]).map(([i]) => i);
 /** The bell tower, a little east of the axis from the landing over the fire, so the temple's outline stays free. */
 export const TOWER = { ...at(.031, 23), half: 1.85, h: 15, plinth: plinth(.031) };
 /** The well, the low wall with the stone cat, the flags' poles: on the square's paving, off the roads. */

@@ -23,7 +23,7 @@ export function into(t, x, z) {
  *  treads of .4 m, 1.8 m wide, down to the square. */
 export const PLINTH = { margin: .4, front: 1.3, riser: .3, tread: .4, width: 1.8 };
 /** How far a roof runs out over the walls, and its rise to the ridge (tools/hearth.py's gables). */
-export const ROOF = { cottage: { rise: 2.1, over: .55 }, tall: { rise: 2.5, over: .55 }, long: { rise: 2.1, over: .55 }, shed: { rise: 1.1, over: .45 } };
+export const ROOF = { cottage: { rise: 2.8, over: .75 }, tall: { rise: 3, over: .75 }, long: { rise: 2.6, over: .75 }, shed: { rise: 1.3, over: .75 } };
 /** Where a house's door is along its front. */
 const DOOR_A = { cottage: -1.2, tall: 0, long: 0, shed: 0 };
 const WALL = .3;
@@ -53,8 +53,7 @@ export function houseShell(h, i) {
     stairs.push({ a0: da - PLINTH.width / 2, a1: da + PLINTH.width / 2, f0: plinth.f1 + (k - 1) * PLINTH.tread, f1: plinth.f1 + k * PLINTH.tread, top: GROUND + h.plinth * (n - k) / n });
   }
   // Walls: a shut house is one block to its eaves; an open one four walls with a gap of DOOR_W at its door.
-  // The book cottage has its finished low roof. The other cottages still use their block heights.
-  const top = base + (h.kind === 'cottage' && door?.name !== 'book' ? h.h : h.eave), walls = [];
+  const top = base + h.eave, walls = [];
   if (!door) walls.push({ name: `house-${i}`, a: 0, f: 0, ha: hw, hf: hd, low: GROUND - 1, high: top });
   else {
     walls.push({ name: `house-${i}-back`, a: 0, f: -hd + WALL / 2, ha: hw, hf: WALL / 2, low: base - .2, high: top });
@@ -99,7 +98,8 @@ export function towerShell() {
   for (let k = 1; k < n; k++) stairs.push({ a0: -PLINTH.width / 2, a1: PLINTH.width / 2, f0: 3.5 + (k - 1) * PLINTH.tread, f1: 3.5 + k * PLINTH.tread, top: GROUND + TOWER.plinth * (n - k) / n });
   const walls = [{ name: 'tower-shaft', a: 0, f: 0, ha: hw, hf: hw, low: GROUND - 1, high: GROUND + BELFRY }];
   for (const [sa, sf] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) walls.push({ name: 'tower-post', a: sa * (hw - .25), f: sf * (hw - .25), ha: .25, hf: .25, low: GROUND + BELFRY - .2, high: GROUND + TOWER_TOP });
-  const floorAt = y => ({ hl: hw, hw, pose: { x: t.x, z: t.z, y, yaw: t.yaw, pitch: 0, roll: 0 } });
+  // A board's yaw turns from +x toward +z; the tower frame turns the other way.
+  const floorAt = y => ({ hl: hw, hw, pose: { x: t.x, z: t.z, y, yaw: -t.yaw, pitch: 0, roll: 0 } });
   return { frame: t, plinth, stairs, walls, boards: [floorAt(GROUND + BELFRY), floorAt(GROUND + TOWER_TOP)] };
 }
 
