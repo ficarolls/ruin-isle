@@ -6,11 +6,16 @@ const FIRES = ['meadow', 'forest', 'cave', 'shore'];
 export function makePillars(isle, views, shared) {
   const places = FIRES.flatMap(name => {
     const view = views.find(view => view.name === name);
-    const fire = view?.fire ?? isle.parts.find(part => part.name === name)?.fire ?? view?.pillar;
-    if (!fire || typeof fire === 'function') return [];
-    const { x, z } = fire;
-    return [{ name, x, z, y: fire.y ?? (isle.floor(x, z, Infinity, null)?.y ?? 0) + .5 }];
+    const fallback = isle.parts.find(part => part.name === name)?.fire ?? view?.pillar;
+    if (typeof view?.fire === 'function') return [{ name, getFire: run => point(view.fire(run) ?? fallback) }];
+    const fire = point(view?.fire ?? fallback);
+    return fire ? [{ name, fire }] : [];
   });
+  function point(fire) {
+    if (!fire) return null;
+    const { x, z } = fire;
+    return { x: Math.fround(x), z: Math.fround(z), y: Math.fround(fire.y ?? (isle.floor(x, z, Infinity, null)?.y ?? 0) + .5) };
+  }
   const vertices = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setIndex(vertices.index);
@@ -55,27 +60,28 @@ void main() {
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.renderOrder = 7;
-  let lit = -1;
+  geometry.instanceCount = 0;
   return {
     mesh,
     update(run, { calm }) {
       mesh.visible = false;
       if (shared.uNight.value.x <= 0 || !run.lit?.length) return;
-      let mask = 0;
-      for (let i = 0; i < places.length; i++) if (run.lit.includes(places[i].name)) mask |= 1 << i;
-      if (mask !== lit) {
-        lit = mask;
-        let count = 0;
-        for (let i = 0; i < places.length; i++) {
-          if (!(mask & (1 << i))) continue;
-          const { x, y, z } = places[i];
-          feet.setXYZ(count++, x, y, z);
+      let count = 0, changed = false;
+      for (const place of places) {
+        if (!run.lit.includes(place.name)) continue;
+        const fire = place.getFire ? place.getFire(run) : place.fire;
+        if (!fire) continue;
+        const { x, y, z } = fire;
+        if (feet.getX(count) !== x || feet.getY(count) !== y || feet.getZ(count) !== z) {
+          feet.setXYZ(count, x, y, z);
+          changed = true;
         }
-        geometry.instanceCount = count;
-        feet.needsUpdate = true;
+        count++;
       }
+      geometry.instanceCount = count;
+      if (changed) feet.needsUpdate = true;
       motion.value = calm ? 0 : 1;
-      mesh.visible = mask !== 0;
+      mesh.visible = count > 0;
     },
     dispose() { geometry.dispose(); material.dispose(); }
   };

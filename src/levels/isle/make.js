@@ -179,7 +179,7 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
       }
     }
     if (run) for (const p of boarders) {
-      if (!inBox(p.bounds, x, z)) continue;
+      if (p.bounds && !inBox(p.bounds, x, z)) continue;
       const boards = p.boards(run);
       if (!boards) continue;
       for (const b of boards) {

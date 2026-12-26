@@ -1,10 +1,8 @@
 import { AnimationMixer, Group, LoopOnce } from 'three';
 import { land } from '../../../../levels/isle/hearth/land.js';
-import { WELL } from '../../../../levels/isle/hearth/village.js';
 import { WAKES } from './blocks.js';
 
 const IDLE = { warmer: 'warm', heart: 'wait', child: 'look' };
-const RING = WELL.r + 1.1, SPEED = 2.5, LOOK_TIME = 3;
 const gap = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 
 export function makePeople(group, villagers, optionalModel, disposeModel, greeted) {
@@ -27,7 +25,7 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
       atHome(model, figure);
       file.scene.traverse(child => { if (child.isMesh) child.castShadow = child.receiveShadow = true; });
       model.add(file.scene);
-      const rig = { figure, model, mixer, clips, action: null, gesture: null, ring: null, awakeTime: 0 };
+      const rig = { figure, model, mixer, clips, action: null, gesture: null };
       mixer.addEventListener('finished', event => { if (event.action === rig.action) rig.gesture = null; });
       play(rig, 'stone');
       mixer.update(0);
@@ -48,20 +46,6 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
     rig.action = action;
   }
 
-  function followWell(rig, dt) {
-    const { position } = rig.model;
-    const angle = rig.ring ?? Math.atan2(position.z - WELL.z, position.x - WELL.x);
-    const next = rig.ring === null ? angle : angle + SPEED * dt / RING;
-    const x = WELL.x + RING * Math.cos(next), z = WELL.z + RING * Math.sin(next);
-    const d = gap(position, x, z), u = Math.min(1, SPEED * dt / (d || 1));
-    const yaw = d > 1e-6 ? Math.atan2(x - position.x, z - position.z) : rig.model.rotation.y;
-    position.x += (x - position.x) * u;
-    position.z += (z - position.z) * u;
-    position.y = land(position.x, position.z) ?? position.y;
-    rig.model.rotation.y = yaw;
-    if (u === 1 || rig.ring !== null) rig.ring = next;
-  }
-
   return {
     start() {
       if (started || !optionalModel) return;
@@ -71,23 +55,14 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
     update(run, look, dt = 0) {
       for (const rig of rigs) {
         const { figure, model, clips } = rig, awake = look >= WAKES[figure.name];
-        if (awake) rig.awakeTime += dt;
-        else if (rig.awakeTime > 0) {
-          rig.gesture = rig.ring = null;
-          rig.awakeTime = 0;
-          atHome(model, figure);
-        }
+        if (!awake) rig.gesture = null;
         if (awake && run.part === 'hearth' && run.hero && !rig.gesture && clips.has('greet') &&
             !greeted.has(figure.name) && gap(model.position, run.hero.x, run.hero.z) <= 4) {
           greeted.add(figure.name);
           rig.gesture = 'greet';
           play(rig, 'greet', true);
         }
-        if (!rig.gesture) {
-          const running = awake && figure.name === 'child' && rig.awakeTime >= LOOK_TIME && clips.has('run');
-          if (running && dt > 0) followWell(rig, dt);
-          play(rig, awake ? running ? 'run' : IDLE[figure.name] : 'stone');
-        }
+        if (!rig.gesture) play(rig, awake ? IDLE[figure.name] : 'stone');
         rig.mixer.update(dt);
       }
     },

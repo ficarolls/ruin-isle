@@ -48,6 +48,15 @@ const spinning = {
   }
 };
 const level = makeIsle({ name: 'yard', parts: [spinning, yardHearth], first: 'yard', lab: true });
+
+test('a dynamic board provider without bounds answers floor queries anywhere', () => {
+  const board = { ...spinning, bounds: undefined };
+  const world = makeIsle({ name: 'board-test', parts: [yardPart, { ...board, name: 'board' }], first: 'yard' });
+  const run = {};
+  assert.equal(world.floor(BOARD.x + 5, BOARD.z, BOARD.y + .2, run).id, 'deck');
+  run.boardTest.pose.x = 200;
+  assert.equal(world.floor(200, BOARD.z, BOARD.y + .2, run).id, 'deck');
+});
 /** A run on the yard with the board: the lab's slot for the yard takes the level for the length of one test. */
 function boardRun(seed, t) {
   const saved = grounds.yard;

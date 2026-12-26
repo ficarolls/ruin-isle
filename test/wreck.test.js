@@ -67,10 +67,12 @@ test('a planted door blocks the west road choke point and the check names door 1
 });
 
 
-test('wreck finds a pit exposed by the first break and freed by the second', t => {
+test('wreck finds a pit exposed only between the second and third breaks', t => {
   const run = hearth(1), bounds = { x0: 0, x1: 6, z0: 0, z1: 4 };
   const road = { from: { x: 0, z: 0, y: 3 }, to: [], bounds };
   const things = [0, 4].map((z, i) => ({ id: 1990 + i, kind: 'wallstone', x: 3.25, z, y: 0, hx: .45, hz: .35 }));
+  // All other breaks are out of bounds. The old three-break interval missed the pit.
+  things.push(...Array.from({ length: 10 }, (_, i) => ({ ...things[0], id: 2000 + i, x: 100 + i })));
   const land = (x, z) => z < .1 && x <= 2.5 || x < .1 ? 3 : z > 3.9 ? Math.max(0, 3 - x * .5) : 0;
   const patch = {
     ...level, land, colliders: [], toys: { hearth: { road, bounds, things, fields: [], water: [] } },
@@ -86,11 +88,16 @@ test('wreck finds a pit exposed by the first break and freed by the second', t =
   };
   LEVELS.isle = grounds.isle = patch;
   t.after(() => { LEVELS.isle = grounds.isle = level; });
+  function exposesPit(seed) {
+    const random = seeded(seed, 0x5eed), order = [...things];
+    const pick = () => order.splice(Math.floor(random() * order.length), 1)[0].id;
+    return pick() >= 2000 && pick() === 1990 && pick() === 1991;
+  }
   let seed = 1;
-  while (seeded(seed, 0x5eed)() >= .5) seed++;
+  while (!exposesPit(seed)) seed++;
 
   const result = wreck(run, 'hearth', seed, bounds);
-  assert.deepEqual(result.broken, [1990, 1991]);
+  assert.deepEqual(result.broken.slice(1, 3), [1990, 1991]);
   assert.ok(result.stuck.some(p => p.after === 1990 && p.y === 0), result.stuck);
   const grid = roadGrid(run, bounds), home = grid.stand(road.from);
   const back = grid.flood(home, true);

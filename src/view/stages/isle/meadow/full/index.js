@@ -74,6 +74,8 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   const { texture, heights, grassAt } = landscape;
   const stones = {};
   file.scene.traverse(o => { if (o.isMesh) stones[o.name] = o; });
+  shared.uWorld.value = texture;
+  shared.uArea.value.set(AREA.x0, AREA.z0, AREA.w, AREA.d);
   const tone = paintGrass(renderer);
   await breathe();
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);

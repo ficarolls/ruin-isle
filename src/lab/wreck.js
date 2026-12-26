@@ -56,8 +56,6 @@ export function wreck(run, part, seed, bounds) {
     }
   }
   const full = road.bounds ?? data.bounds, prefix = bounds ?? (part === 'hearth' ? WRECK_VILLAGE : full);
-  const size = things.length;
-  const interval = Math.max(1, Math.floor(size / 4));
   while (things.length) {
     const [thing] = things.splice(Math.floor(random() * things.length), 1);
     broken.push(thing.id);
@@ -67,7 +65,6 @@ export function wreck(run, part, seed, bounds) {
     }
     if (KINDS[thing.kind].falls && !kept.broken.includes(thing.id)) kept.fallen[thing.id] ??= Math.floor(random() * 16);
     else if (!kept.broken.includes(thing.id)) kept.broken.push(thing.id);
-    if (things.length && broken.length !== 1 && broken.length % interval) continue;
     restore(run, kept);
     scan(things.length ? prefix : bounds ?? full, thing.id);
   }
