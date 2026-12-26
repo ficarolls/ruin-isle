@@ -123,7 +123,7 @@ test('hearth: drawn plinths, steps, paving, seats and roof boards match walked h
   }
 });
 
-test('hearth: villagers wake in order and the square gains its look details', async () => {
+test('hearth: the villagers stay grey stand-ins at every look and the square gains its look details', async () => {
   const hearth = await loadVillage();
   const stage = new Group();
   const full = await hearthView.load({ group: stage, toon: () => new MeshLambertMaterial() }, { hearth }, async () => {});
@@ -135,7 +135,8 @@ test('hearth: villagers wake in order and the square gains its look details', as
     assert.equal(full.flame.visible, look > 0);
     if (look) assert.equal(full.flame.scale.x, .5 + 1.1 * (FIRE_LIGHT[look] / FIRE_LIGHT.at(-1)));
     for (const [i, [stone, awake]] of villagers.entries()) {
-      const awakeNow = look >= WAKES[FIGURES[i].name];
+      // Stand-ins until isle-cast-2's rigged villagers come: stone at every look (GREY_STANDINS in the view).
+      const awakeNow = false;
       assert.equal(visible(awake), awakeNow, awake);
       assert.equal(visible(stone), !awakeNow, stone);
     }
