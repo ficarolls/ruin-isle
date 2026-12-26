@@ -1,19 +1,20 @@
-"""Builds public/crab.glb: the Wrecker Crab of the shore, a crab as tall as a man behind a shield of ship's hull, made
-whole here in Blender from clean parts (a shell, planks and a claw are cleaner built than scanned).
+"""Builds public/crab.glb: the Wrecker Crab of the shore, a crab brawler behind half a ship's side: our own Tripo model
+of him (no rig: cut here into rigid parts on bones of our own, as the Tusker was), and his shield made here.
 
 Runs inside Blender 5.1, without a window:
 
-  blender -b -P tools/crab.py -- public/crab.glb
+  blender -b -P tools/crab.py -- crab-model.glb public/crab.glb
 
-What it is, after the accepted picture of the new foes (about 1.7 m to the top of its raised claw, 2 m across): a broad
-slate carapace with a ridged rim and two violet eyes under a heavy brow (`_sick`, `_eyes`); six jointed legs with pale
-tips; on its right one giant claw, the upper finger on its own bone (`Pincer`), violet cracks in it (`_sick`); on its
-left a curved piece of a ship's hull held as a shield: planks, two iron bands, a brass porthole with pale glass. One
-material `Props` of plain vertex colours.
+- crab-model.glb: the crab from Tripo Studio (model 01a2b3f4-c753-70e3-a2f7-ed1020c08dfc, made from our own four views
+  of the accepted picture of the new foes, without the shield, his great claw raised and open), exported as GLB and
+  decoded from Meshopt first: npx @gltf-transform/cli copy crab.meshopt.glb crab-model.glb
 
-Its motions: Idle, Walk (a sideways scuttle; the game moves it), Guard (the shield raised before it), Smash (the claw
-high and down), Snip (the pincer snaps ahead), Bash (a shove with the shield), Hurt, Thrown (on its back) and Death (it
-sinks and crumbles to ash). Blow table and height in the scene's extras `crab`.
+He looks down +X, his left is +Y, about 1.8 m to the top of his raised claw. Rigid parts: Body, Claw (his one fat
+crescent claw on his right, bigger than his body), SmallClaw (his left, which holds the shield), six legs; the shield
+(planks, iron bands, a broken upper edge, a hole at his eye's height one sees his eye through) rides on SmallClaw.
+`_eyes` marks his eyes. Motions: Idle, Walk (a sideways scuttle; the game moves him), Guard (the shield up before him),
+Smash (the claw lifted over his brow for the whole tell, then down), Snip (a jab of the claw), Bash (a shove with the
+shield), Hurt, Thrown and Death. Blow table and height in the scene's extras `crab`.
 """
 import math
 import sys
@@ -22,199 +23,187 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from castkit import Rigged  # noqa: E402
 
-OUT = sys.argv[sys.argv.index('--') + 1:][0]
-TALL = 1.7
-SHELL = (.36, .34, .48)
-SHELL_RIM = (.5, .48, .62)
-UNDER = (.62, .56, .6)
-CLAW = (.82, .76, .68)
-LEG = (.4, .36, .48)
-EYE = (.66, .38, 1.0)
-CRACK = (.55, .3, .85)
-WOOD = ((.46, .31, .21), (.4, .27, .18))
-IRON = (.24, .24, .27)
-BRASS = (.52, .44, .3)
-GLASS = (.6, .72, .78)
+SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
+TALL = 1.8
+TRIANGLES = 2300
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=SOURCE)
+for o in list(bpy.data.objects):
+    if o.type != 'MESH' or o.name.startswith('Icosphere'):
+        bpy.data.objects.remove(o)
+body = next(o for o in bpy.data.objects if o.type == 'MESH')
+body.data.transform(body.matrix_world)
+body.matrix_world.identity()
+me = body.data
 bm = bmesh.new()
-col = bm.loops.layers.color.new('Col')
-layers = {n: bm.verts.layers.float.new(n) for n in ('_sick', '_eyes')}
-OWNER = {}
-
-
-def tag(verts, bone, colour, sick=0.0, eyes=0.0):
-    for v in verts:
-        v[layers['_sick']], v[layers['_eyes']] = sick, eyes
-        OWNER[v] = bone
-    for f in {f for v in verts for f in v.link_faces}:
-        for loop in f.loops:
-            if loop.vert in verts:
-                loop[col] = (*colour, 1)
-
-
-def grid(rows, closed=True, cap=True):
-    vs = [[bm.verts.new(p) for p in row] for row in rows]
-    n = len(vs[0])
-    for a, b in zip(vs, vs[1:]):
-        for i in range(n if closed else n - 1):
-            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
-    if closed and cap:
-        bm.faces.new(list(reversed(vs[0])))
-        bm.faces.new(vs[-1])
-    return [v for row in vs for v in row]
-
-
-def frame(axis):
-    axis = axis.normalized()
-    a = axis.cross(Vector((0, 0, 1)) if abs(axis.z) < .9 else Vector((1, 0, 0))).normalized()
-    return a, axis.cross(a)
-
-
-def lathe(c, axis, profile, n=10, squash=1.0):
-    a, b = frame(axis)
-    return grid([[c + axis * s + (a * math.cos(2 * math.pi * k / n) + b * math.sin(2 * math.pi * k / n) * squash) * r for k in range(n)]
-                 for s, r in profile])
-
-
-def tube(path, radii, n=6):
-    rows = []
-    for i, p in enumerate(path):
-        a, b = frame(path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)])
-        rows.append([p + (a * math.cos(2 * math.pi * k / n) + b * math.sin(2 * math.pi * k / n)) * radii[i] for k in range(n)])
-    return grid(rows)
-
-
-# The carapace: a broad low dome, its rim ridged, a heavy brow over two eyes, a pale underside.
-C = Vector((0, 0, .72))
-dome = [(-.3, .0), (-.28, .55), (-.12, .82), (.08, .88), (.3, .78), (.48, .52), (.56, .0)]
-tag(lathe(C, Vector((0, 0, 1)), dome, n=16, squash=.82), 'Body', SHELL)
-tag(lathe(C + Vector((0, 0, -.02)), Vector((0, 0, 1)), [(-.03, .8), (0, .9), (.04, .86)], n=16, squash=.82), 'Body', SHELL_RIM)
-tag(lathe(C + Vector((0, 0, -.32)), Vector((0, 0, 1)), [(0, .0), (.02, .55), (.1, .7)], n=12, squash=.82), 'Body', UNDER)
-for s in (1, -1):
-    tag(lathe(C + Vector((.6, s * .24, .42)), Vector((1, 0, .2)), [(0, .1), (.08, .14), (.18, .06)], n=8), 'Body', SHELL_RIM)
-    tag(lathe(C + Vector((.68, s * .24, .36)), Vector((1, s * .3, 0)), [(0, .01), (.035, .065), (.08, .01)], n=6), 'Body', EYE, sick=1.0, eyes=1.0)
-# Six jointed legs, three a side, pale tips.
-LEGS = {}
-for k, x in enumerate((.35, 0, -.35)):
-    for side, s in (('L', 1), ('R', -1)):
-        hip = C + Vector((x, s * .55, -.2))
-        knee = Vector((x * 1.5, s * 1.25, 1.02))           # the knee arches high over the shell's rim
-        foot = Vector((x * 1.8, s * 1.6, 0))
-        name = f'Leg{"FMH"[k]}{side}'
-        LEGS[name] = (hip, knee, foot)
-        tag(tube([hip, hip.lerp(knee, .5) + Vector((0, 0, .08)), knee], [.11, .1, .085], n=6), name + '1', LEG)
-        tag(tube([knee, knee.lerp(foot, .45) + Vector((0, s * .06, 0)), foot], [.085, .065, .015], n=6), name + '2', LEG)
-        tag(tube([knee.lerp(foot, .7), foot], [.05, .012], n=5), name + '2', CLAW)
-# The giant claw on its right: a thick arm, a great pincer whose upper finger moves.
-SHOULDER, ELBOW, WRIST = C + Vector((.45, -.62, .1)), Vector((.7, -1.2, 1.3)), Vector((1.0, -1.1, 1.62))
-tag(tube([SHOULDER, ELBOW, WRIST], [.17, .16, .17], n=8), 'Arm1', SHELL)
-palm = WRIST + Vector((.35, 0, .2))
-tag(lathe(WRIST - Vector((.05, 0, .02)), (palm - WRIST).normalized(), [(0, .18), (.15, .36), (.42, .42), (.6, .28)], n=10, squash=.75), 'Arm2', SHELL)
-lower = lathe(palm + Vector((.12, 0, -.12)), Vector((1, 0, -.35)), [(0, .28), (.35, .24), (.7, .11), (.88, .01)], n=8, squash=.6)
-tag(lower, 'Arm2', CLAW)
-upper = lathe(palm + Vector((.08, 0, .16)), Vector((1, 0, .25)), [(0, .22), (.35, .2), (.66, .1), (.8, .01)], n=8, squash=.6)
-tag(upper, 'Pincer', CLAW)
-for k in range(3):
-    p0 = WRIST + Vector((.05 + .12 * k, .1 - .1 * k, .1 + .05 * k))
-    tag(tube([p0, p0 + Vector((.12, .05, .08)), p0 + Vector((.2, -.02, .16))], [.016, .016, .012], n=4), 'Arm2', CRACK, sick=1.0)
-# The shield on its left: a curved piece of a ship's hull, planks, two iron bands, a brass porthole with pale glass.
-SH_SHOULDER, SH_ELBOW = C + Vector((.45, .62, 0)), Vector((.75, .95, .62))
-tag(tube([SH_SHOULDER, SH_ELBOW], [.11, .1], n=6), 'ShieldArm', SHELL)
-SH_C = Vector((1.0, 1.0, .75))
-facing = Vector((1, .25, 0)).normalized()
-across = Vector((0, 0, 1)).cross(facing).normalized()
-for n in range(5):
-    y0 = (n - 2) * .22
-    rows = []
-    for z in np.linspace(-.6, .6, 4):
-        bend = .12 * (1 - (y0 / .5) ** 2)
-        row = []
-        for d in (-.04, .04):
-            for yy in (y0 - .1, y0 + .1):
-                row.append(SH_C + across * yy + Vector((0, 0, z + .02 * math.sin(n * 2.3))) + facing * (d + bend - .06 * abs(yy)))
-        rows.append([row[0], row[1], row[3], row[2]])
-    tag(grid(rows), 'Shield', WOOD[n % 2])
-for z in (-.35, .35):
-    rows = [[SH_C + across * yy + Vector((0, 0, z + dz)) + facing * (.07 + .12 * (1 - (yy / .5) ** 2) - .06 * abs(yy)) for yy in np.linspace(-.55, .55, 7)]
-            for dz in (-.04, .04)]
-    rows = [r + [p + facing * -.03 for p in reversed(r)] for r in rows]
-    tag(grid(rows), 'Shield', IRON)
-port = SH_C + facing * .2 + Vector((0, 0, .02))
-tag(lathe(port, facing, [(-.02, .15), (.02, .2), (.05, .2), (.06, .15)], n=12), 'Shield', BRASS)
-tag(lathe(port, facing, [(0, .0), (.03, .15), (.035, .0)], n=12), 'Shield', GLASS)
-
-bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-bmesh.ops.triangulate(bm, faces=bm.faces)
-order = list(bm.verts)
-owners = [OWNER.get(v, 'Body') for v in order]
-me = bpy.data.meshes.new('CrabBody')
+bm.from_mesh(me)
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
 bm.to_mesh(me)
 bm.free()
-body = bpy.data.objects.new('CrabBody', me)
-bpy.context.scene.collection.objects.link(body)
-mat = bpy.data.materials.new('Props')
-mat.use_nodes = True
-node = mat.node_tree.nodes.new('ShaderNodeVertexColor')
-node.layer_name = 'Col'
-mat.node_tree.links.new(node.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
-me.materials.append(mat)
-for p in me.polygons:
-    p.use_smooth = False
+mod = body.modifiers.new('Thin', 'DECIMATE')
+mod.ratio = TRIANGLES / len(me.polygons)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.modifier_apply(modifier='Thin')
+P = np.array([v.co for v in me.vertices])
+low, high = P[:, 2].min(), P[:, 2].max()
+S = TALL / (high - low)
+me.transform(Matrix.Scale(S, 4) @ Matrix.Translation((0, 0, -low)))
+P = np.array([v.co for v in me.vertices]) / S + (0, 0, low)   # back in the scan's own units for the cuts below
 print('TRIANGLES', len(me.polygons))
-for name in sorted(set(owners)):
+
+# Rigid parts by place (in the scan's units, as probed): the great claw up on his right, the small claw on his left,
+# six legs below by side and by front, middle, hind.
+part = []
+for x, y, z in P:
+    if (z > .06 and y < .05) or (y < -.3 and z > -.12):
+        part.append('Claw')
+    elif y > .32 and z > -.2:
+        part.append('SmallClaw')
+    elif z < -.2 and abs(y) > .15:
+        part.append(f'Leg{"F" if x > .1 else "H" if x < -.1 else "M"}{"L" if y > 0 else "R"}')
+    else:
+        part.append('Body')
+for name in sorted(set(part)):
     g = body.vertex_groups.new(name=name)
-    g.add([i for i, o in enumerate(owners) if o == name], 1.0, 'REPLACE')
-zs = [v.co.z for v in me.vertices]
-low, high = min(zs), max(zs)
-H = high - low
-u = lambda p: tuple((np.array(p, float) - (0, 0, low)) / H)
-BONES = [('Root', u((0, 0, low)), u((0, 0, low + .2)), None), ('Body', u(C), u(C + Vector((.4, 0, 0))), 'Root'),
-         ('Arm1', u(SHOULDER), u(WRIST), 'Body'), ('Arm2', u(WRIST), u(palm + Vector((.4, 0, 0))), 'Arm1'),
-         ('Pincer', u(palm + Vector((.08, 0, .16))), u(palm + Vector((.8, 0, .35))), 'Arm2'),
-         ('ShieldArm', u(SH_SHOULDER), u(SH_ELBOW), 'Body'), ('Shield', u(SH_ELBOW), u(SH_C), 'ShieldArm')]
-for name, (hip, knee, foot) in LEGS.items():
-    BONES += [(name + '1', u(hip), u(knee), 'Body'), (name + '2', u(knee), u(foot), name + '1')]
+    g.add([i for i, p in enumerate(part) if p == name], 1.0, 'REPLACE')
+print('PARTS', {n: part.count(n) for n in sorted(set(part))})
+M = lambda x, y, z: Vector((x * S, y * S, (z - low) * S))   # scan units to his frame in metres
+
+# His eyes, for the game (`_eyes`): the darkest points of his face, low under the brow.
+image = next(n for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE').image
+W, H = image.size
+px = np.array(image.pixels[:], dtype=np.float32).reshape(H, W, 4)
+uvl = me.uv_layers.active.data
+UV = np.zeros((len(P), 2))
+for loop in me.loops:
+    UV[loop.vertex_index] = uvl[loop.index].uv
+COL = px[(UV[:, 1] % 1 * (H - 1)).astype(int), (UV[:, 0] % 1 * (W - 1)).astype(int), :3]
+eyes = me.attributes.new('_eyes', 'FLOAT', 'POINT')
+face = (P[:, 0] > .1) & (np.abs(P[:, 1]) < .12) & (P[:, 2] > -.12) & (P[:, 2] < .05) & (COL.max(1) < .3)
+for i, f in enumerate(face):
+    eyes.data[i].value = float(f)
+print('EYES', int(face.sum()), 'points')
+
+# Colours for the shield, painted into free squares of his texture.
+taken = np.zeros((H, W), bool)
+for poly in me.polygons:
+    pts = np.array([uvl[i].uv for i in poly.loop_indices]) * (W, H)
+    x0, y0 = np.maximum(np.floor(pts.min(0)).astype(int) - 4, 0)
+    x1, y1 = np.minimum(np.ceil(pts.max(0)).astype(int) + 4, (W - 1, H - 1))
+    taken[y0:y1 + 1, x0:x1 + 1] = True
+free = []
+for y in range(0, H - 64, 32):
+    for x in range(0, W - 64, 32):
+        if not taken[y:y + 64, x:x + 64].any() and all(abs(y - a) >= 64 or abs(x - b) >= 64 for a, b in free):
+            free.append((y, x))
+PATCH = {'wood': (.46, .31, .21), 'wood2': (.38, .25, .17), 'iron': (.25, .25, .28)}
+assert len(free) >= len(PATCH), f'only {len(free)} free squares'
+spots = {}
+for (y, x), (name, rgb) in zip(free, PATCH.items()):
+    px[y + 8:y + 56, x + 8:x + 56, :3] = rgb
+    spots[name] = ((x + 32) / W, (y + 32) / H)
+image.pixels[:] = px.ravel()
+image.update()
+
+# The shield: half a ship's side held before him by his small claw, from the ground to his brow; its planks broken
+# along the upper edge, and a hole at his eye's height (the two middle planks cut round it) one sees his eye through.
+bm = bmesh.new()
+bm.from_mesh(me)
+uv = bm.loops.layers.uv.active
+deform = bm.verts.layers.deform.active
+gi = body.vertex_groups.new(name='Shield').index
+SH = M(.46, .08, -.49)
+facing = Vector((1, -.1, 0)).normalized()
+across = Vector((0, 0, 1)).cross(facing).normalized()
+rng = np.random.default_rng(5)
+eye_z = M(0, 0, -.04).z
+
+
+def slab(corners, spot):
+    """A closed thin slab from four front corners, thickened along -facing."""
+    front = [bm.verts.new(c) for c in corners]
+    back = [bm.verts.new(c - facing * .06) for c in corners]
+    faces = [bm.faces.new(front), bm.faces.new(list(reversed(back)))]
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append(bm.faces.new((front[i], back[i], back[j], front[j])))
+    for f in faces:
+        for loop in f.loops:
+            loop[uv].uv = spots[spot]
+    for v in front + back:
+        v[deform][gi] = 1.0
+
+
+PLANKS = 6
+bend = lambda yy: .16 * (1 - (yy / .8) ** 2)
+for n in range(PLANKS):
+    y0, y1 = -.75 + 1.5 * n / PLANKS + .01, -.75 + 1.5 * (n + 1) / PLANKS - .01
+    top = eye_z + .35 + rng.uniform(-.18, .08)            # broken, ragged at the top, up past his brow
+    pieces = [(0.0, top)]
+    if n in (2, 3):                                      # the hole at his eye
+        pieces = [(0.0, eye_z - .1), (eye_z + .14, top)]
+    for z0, z1 in pieces:
+        corners = [SH + across * y0 + facing * bend(y0) + Vector((0, 0, z0)), SH + across * y1 + facing * bend(y1) + Vector((0, 0, z0)),
+                   SH + across * y1 + facing * bend(y1) + Vector((0, 0, z1 - .06 * (n % 2))), SH + across * y0 + facing * bend(y0) + Vector((0, 0, z1))]
+        slab(corners, 'wood' if n % 2 else 'wood2')
+for z in (.25, eye_z - .25):
+    corners = [SH + across * -.78 + facing * .08 + Vector((0, 0, z)), SH + across * .78 + facing * .08 + Vector((0, 0, z)),
+               SH + across * .78 + facing * .08 + Vector((0, 0, z + .08)), SH + across * -.78 + facing * .08 + Vector((0, 0, z + .08))]
+    slab(corners, 'iron')
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+bmesh.ops.triangulate(bm, faces=bm.faces)
+bm.to_mesh(me)
+bm.free()
+print('ALL TRIANGLES', len(me.polygons))
+
+# Bones, in the units Rigged gives the body (1 tall).
+u = lambda p: tuple(np.array(p, float) / TALL)
+C = M(0, 0, -.1)
+CLAW_BASE, CLAW_TIP = M(0, -.32, -.02), M(0, -.3, .45)
+SMALL, SMALL_TIP = M(.05, .32, -.1), M(.1, .48, -.05)
+BONES = [('Root', u((0, 0, 0)), u((0, 0, .2)), None), ('Body', u(C), u(C + Vector((.3, 0, 0))), 'Root'),
+         ('Claw', u(CLAW_BASE), u(CLAW_TIP), 'Body'), ('SmallClaw', u(SMALL), u(SMALL_TIP), 'Body'),
+         ('Shield', u(SMALL_TIP), u(SH + Vector((0, 0, .5))), 'SmallClaw')]
+for leg, x in (('F', .2), ('M', 0), ('H', -.2)):
+    for side, s in (('L', 1), ('R', -1)):
+        BONES.append((f'Leg{leg}{side}', u(M(x, s * .2, -.18)), u(M(x * 1.2, s * .4, -.48)), 'Body'))
 fig = Rigged(body, 'Crab', triangles=99999, bones=BONES, rigid='keep')
 TRIPOD = {'LegFL': 0, 'LegMR': 0, 'LegHL': 0, 'LegFR': .5, 'LegML': .5, 'LegHR': .5}
 
 
-def pose(pitch=0, roll=0, yaw=0, arm=(0, 0), pincer=0, shield=(0, 0), legs=None, at=(0, 0, 0), size=1.0):
-    """arm: (raise, swing in) of the claw arm; pincer opens its upper finger (+); shield: (raise, swing in) of the
-    shield; legs: {leg: (swing, lift)}; at in metres; size: all of it (death)."""
-    turns = {'Body': (roll, pitch, yaw), 'Arm1': (0, -arm[0], arm[1]), 'Pincer': (0, -pincer, 0),
-             'ShieldArm': (0, -shield[0], -shield[1])}
-    for name, s in TRIPOD.items():
+def pose(pitch=0, roll=0, yaw=0, claw=(0, 0), small=(0, 0), legs=None, at=(0, 0, 0), size=1.0):
+    """claw: (raise, swing in) of the great claw; small: (raise, swing in) of the small claw and its shield;
+    legs: {leg: (swing, lift)}; at in metres; size: all of him (death)."""
+    turns = {'Body': (roll, pitch, yaw), 'Claw': (claw[0], 0, claw[1]), 'SmallClaw': (0, -small[0], -small[1])}
+    for name in TRIPOD:
         sw, lift = (legs or {}).get(name, (0, 0))
         side = 1 if name.endswith('L') else -1
-        turns[name + '1'] = (side * lift, 0, sw)
-    return dict(turns=turns, at=tuple(c / H for c in at), scales={'Root': (size,) * 3})
+        turns[name] = (side * lift, 0, sw)
+    return dict(turns=turns, at=tuple(c / TALL for c in at), scales={'Root': (size,) * 3})
 
 
-def scuttle(s, stride=14, lift=14):
-    legs = {}
-    for name, off in TRIPOD.items():
-        p = (s + off) % 1
-        legs[name] = (stride * math.cos(2 * math.pi * p), lift * max(0, math.sin(2 * math.pi * p)))
-    return legs
+def scuttle(s, stride=12, lift=12):
+    return {name: (stride * math.cos(2 * math.pi * ((s + off) % 1)), lift * max(0, math.sin(2 * math.pi * ((s + off) % 1)))) for name, off in TRIPOD.items()}
 
 
-fig.clip('Idle', 2.0, [(0, pose(pincer=6)), (.5, pose(pincer=14, arm=(4, 0), shield=(2, 0), at=(0, 0, .02)))], loop=True)
-fig.clip('Walk', .8, [(s, pose(roll=3 * math.sin(2 * math.pi * s), legs=scuttle(s), pincer=8, at=(0, 0, .02 * abs(math.sin(4 * math.pi * s)))))
+fig.clip('Idle', 2.0, [(0, pose()), (.5, pose(claw=(4, 0), small=(2, 0), pitch=-2, at=(0, 0, .02)))], loop=True)
+fig.clip('Walk', .8, [(s, pose(roll=3 * math.sin(2 * math.pi * s), legs=scuttle(s), at=(0, 0, .02 * abs(math.sin(4 * math.pi * s)))))
                       for s in np.linspace(0, 1, 8, endpoint=False)], loop=True)
-fig.clip('Guard', 1.0, [(0, pose()), (.4, pose(shield=(25, 30), pitch=6, arm=(-10, 0))), (1, pose(shield=(26, 32), pitch=6, arm=(-10, 0)))])
-fig.clip('Smash', 1.4, [(0, pose()), (.4, pose(arm=(45, 10), pincer=30, pitch=-10, at=(0, 0, .05))), (.55, pose(arm=(-30, 10), pincer=4, pitch=14, at=(.1, 0, -.04))),
-                        (.7, pose(arm=(-28, 10), pincer=4, pitch=12)), (1, pose())], hit=.55, done=.7, end=.95)
-fig.clip('Snip', .9, [(0, pose()), (.3, pose(arm=(10, -20), pincer=40, pitch=-4)), (.45, pose(arm=(6, -30), pincer=-4, pitch=6, at=(.15, 0, 0))), (1, pose())],
+fig.clip('Guard', 1.0, [(0, pose()), (.4, pose(small=(16, 20), pitch=6)), (1, pose(small=(17, 22), pitch=6))])
+fig.clip('Smash', 1.6, [(0, pose()), (.15, pose(claw=(20, -10), pitch=-6)), (.5, pose(claw=(32, -18), pitch=-12, at=(0, 0, .06))),
+                        (.62, pose(claw=(-40, 10), pitch=16, at=(.12, 0, -.04))), (.75, pose(claw=(-38, 10), pitch=14)), (1, pose())],
+         hit=.62, done=.75, end=.95)
+fig.clip('Snip', .9, [(0, pose()), (.3, pose(claw=(10, 25), yaw=12)), (.45, pose(claw=(-6, -30), yaw=-14, at=(.15, 0, 0))), (1, pose())],
          hit=.45, done=.55, end=.9)
-fig.clip('Bash', 1.0, [(0, pose()), (.35, pose(shield=(10, -10), yaw=10, at=(-.1, 0, 0))), (.5, pose(shield=(20, 25), yaw=-12, at=(.25, 0, 0))), (1, pose())])
-fig.clip('Hurt', .6, [(0, pose()), (.3, pose(pitch=-12, roll=8, arm=(20, 10), shield=(14, 0), at=(-.1, 0, .04))), (1, pose())])
-fig.clip('Thrown', 1.2, [(0, pose()), (.4, pose(roll=90, at=(0, -.3, .5))), (.7, pose(roll=160, at=(0, -.6, .4))), (1, pose(roll=180, at=(0, -.7, 1.2)))])
-fig.clip('Death', 1.6, [(0, pose()), (.4, pose(pitch=12, arm=(-30, 0), shield=(-20, 0), legs={k: (0, -14) for k in TRIPOD}, at=(0, 0, -.2))),
+fig.clip('Bash', 1.0, [(0, pose()), (.35, pose(small=(6, -8), yaw=10, at=(-.1, 0, 0))), (.5, pose(small=(10, 20), yaw=-12, at=(.25, 0, 0))), (1, pose())])
+fig.clip('Hurt', .6, [(0, pose()), (.3, pose(pitch=-12, roll=8, claw=(14, 10), small=(10, 0), at=(-.1, 0, .04))), (1, pose())])
+fig.clip('Thrown', 1.2, [(0, pose()), (.4, pose(roll=90, at=(0, -.3, .5))), (.7, pose(roll=160, at=(0, -.6, .4))), (1, pose(roll=180, at=(0, -.7, 1.1)))])
+fig.clip('Death', 1.6, [(0, pose()), (.4, pose(pitch=12, claw=(-20, 0), small=(-14, 0), legs={k: (0, -12) for k in TRIPOD}, at=(0, 0, -.2))),
                         (1, pose(pitch=14, size=.1, at=(0, 0, -.25)))])
-fig.write(OUT, 'crab', {'tall': TALL}, texture=256, quality=80, quantize=True)
+fig.write(OUT, 'crab', {'tall': TALL}, texture=1024, quality=82, quantize=True)

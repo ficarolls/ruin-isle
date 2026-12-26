@@ -27,7 +27,12 @@
 | The Digger: body, bones and animations | `public/digger.glb` | Made for this game in `tools/digger.py` with `tools/castkit.py` | The author's |
 | Mother Tide: head and neck | `public/tide.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Mother Tide: body, jaw, eyes, bones and animations | `public/tide.glb` | Made for this game in `tools/tide.py` with `tools/castkit.py` | The author's |
-| The Wrecker Crab: body, bones and animations | `public/crab.glb` | Made for this game in `tools/crab.py` with `tools/castkit.py` | The author's |
+| The Wrecker Crab: body | `public/crab.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Wrecker Crab: shield, bones and animations | `public/crab.glb` | Made for this game in `tools/crab.py` with `tools/castkit.py` | The author's |
+| The Drowned: body, rig | `public/drowned.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Drowned: helmet, lantern, anchor and animations | `public/drowned.glb` | Made for this game in `tools/drowned.py` with `tools/castkit.py` | The author's |
+| Captain Mirel: body, rig | `public/mirel.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Captain Mirel: animations | `public/mirel.glb` | Made for this game in `tools/mirel.py` with `tools/castkit.py` | The author's |
 | The Listener: body | `public/listener.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Listener: ears, petals, crystals, cracks, bones and animations | `public/listener.glb` | Made for this game in `tools/listener.py` with `tools/castkit.py` | The author's |
 | The White Flame: body | `public/whiteflame.glb` | Flick's body (above), made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, pressed narrow and whitened | The author's |
