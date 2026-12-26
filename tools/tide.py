@@ -220,9 +220,23 @@ for k in range(RINGS):
     else:
         q = Vector((CUT.x - 2.4 - (d - 4) * .98, 0, CUT.z - 2.2 - (d - 4) * .02))
     path.append(q)
-radius = lambda t: (.95 + 1.0 * math.sin(math.pi * min(1, t / .25) / 2)) * (1 - .82 * max(0, (t - .3) / .7) ** 1.3)
+def radius(t):
+    """Her girth along her length: from the neck's cut it swells within a few metres to about the head's height across,
+    a little more at a third of her length, and tapers late to the tail."""
+    grow = .8 + .75 * math.sin(math.pi / 2 * min(1.0, t / .08))
+    swell = 1 + .12 * math.sin(math.pi * min(1.0, t / .5))
+    return grow * swell * (1 - .8 * max(0.0, (t - .5) / .5) ** 1.5)
 neck_axis = (flip(.0, 0, .0) - CUT).normalized()
 neck_r = 1.0
+
+
+def neck_angle(theta):
+    """Where round her neck to take the colour for the body's angle theta (degrees; 0 her left side, 90 her back):
+    two thirds of her girth from the neck's teal top and sides, the last third, the belly band, from its grooved throat."""
+    theta = (theta + 30) % 360 - 30
+    if theta <= 210:
+        return 25 + (theta + 30) / 240 * 130
+    return 205 + (theta - 210) / 120 * 130
 
 
 def bake_strip(size=256, strip=2.4):
@@ -238,7 +252,7 @@ def bake_strip(size=256, strip=2.4):
     for j in range(size):
         c = CUT + neck_axis * (.4 + strip * j / size)
         for i in range(size):
-            a = 2 * math.pi * i / size
+            a = math.radians(neck_angle(360 * i / size - 30))
             d = side0 * math.cos(a) + side1 * math.sin(a)
             hit = tree.ray_cast(c + d * 6, -d, 8)
             if hit[0] is None:
@@ -277,7 +291,7 @@ for k, q in enumerate(path):
     a = ahead.cross(Vector((0, 0, 1))).normalized()
     b = a.cross(ahead).normalized()
     t = k / (RINGS - 1)
-    r = radius(t) * (1 + .05 * (k % 2))                  # a sawtooth: each ring of leaves over the next
+    r = radius(t) * (1 + (.03 * (k % 2) if k > 3 else 0))
     rings.append([q + (a * math.cos(2 * math.pi * i / AROUND) + b * math.sin(2 * math.pi * i / AROUND)) * r for i in range(AROUND)])
     frame.append((q, ahead, a, b))
 arc = np.cumsum([0] + [(path[k] - path[k - 1]).length for k in range(1, RINGS)])
@@ -301,7 +315,7 @@ for k, (a_, b_) in enumerate(zip(vs, vs[1:])):
         f = bm.faces.new((a_[i], a_[j], b_[j], b_[i]))
         f.material_index = 1                             # the body's own material: the scan's neck strip repeated
         for loop, (kk, ii) in zip(f.loops, ((k, i), (k, j if j else AROUND), (k + 1, j if j else AROUND), (k + 1, i))):
-            loop[uv].uv = (ii / AROUND, arc[kk] / STRIP)
+            loop[uv].uv = ((360 * ii / AROUND + 30) / 360, arc[kk] / STRIP)
 end_cap = bm.faces.new(list(reversed(vs[-1])))
 for loop in end_cap.loops:
     loop[uv].uv = spots['fin']
@@ -312,23 +326,93 @@ for w in (1, -.6):                                      # an upper and a smaller
     base = [end - ahead * (2.0 * u) for u in np.linspace(.02, 1, 6)]
     loop_pts = [[p + a * .08 for p in top] + [p + a * .08 for p in reversed(base)], [p - a * .08 for p in top] + [p - a * .08 for p in reversed(base)]]
     closed_rows(loop_pts, lambda v: spots['fin'], lambda p: {'TailFin': 1.0})
-# Ten coral fronds along her back, laid back by the current.
-for j in range(10):
-    k = 4 + j * 5
-    q, ahead, a, b = frame[k]
-    top = q + b * radius(k / (RINGS - 1)) * .95
-    size = 1.1 * (1 - j / 14)
-    rows = []
-    for u in np.linspace(0, 1, 4):
-        c = top + b * size * u * .8 - ahead * size * u * .9
-        rr = .32 * size * math.sin(math.pi * (.15 + .85 * u)) + .02
-        rows.append([c + a * rr * math.cos(t) + ahead * rr * .4 * math.sin(t) for t in np.linspace(0, 2 * math.pi, 6, endpoint=False)])
-    s_ = arc[k] / (arc[-1] / SPINES)
-    closed_rows(rows, lambda v: spots['frond'], lambda p, n=min(int(s_), SPINES - 1): {f'Spine{n + 1}': 1.0})
+def frame_at(x):
+    """Ring frame at a fractional ring index x."""
+    k0 = min(int(x), RINGS - 2)
+    f = x - k0
+    q = frame[k0][0].lerp(frame[k0 + 1][0], f)
+    ahead = frame[k0][1].lerp(frame[k0 + 1][1], f).normalized()
+    a = ahead.cross(Vector((0, 0, 1))).normalized()
+    return q, ahead, a, a.cross(ahead).normalized(), radius(x / (RINGS - 1))
+
+
+def spine_of(x):
+    s_ = np.interp(x, range(RINGS), arc) / (arc[-1] / SPINES)
+    j0 = min(int(s_), SPINES - 1)
+    f = s_ - j0
+    w = {f'Spine{j0 + 1}': 1 - f}
+    if j0 + 1 < SPINES:
+        w[f'Spine{j0 + 2}'] = f
+    return w
+
+
+def faces_of(points, tris, uv_at, weights, both=False):
+    vs_ = [bm.verts.new(p) for p in points]
+    for v in vs_:
+        for name, wv in weights.items():
+            v[deform][add_group(name)] = wv
+    for t in tris:
+        for order in ((t, tuple(reversed(t))) if both else (t,)):
+            f = bm.faces.new([vs_[i] for i in order])
+            f.material_index = 1
+            for loop in f.loops:
+                loop[uv].uv = uv_at
+    return vs_
+
+
+# The leaves: three staggered rows of real bent leaves along her back and shoulders (and two more on the first third),
+# larger toward the neck, laid back, each bound to its rings. Their colour: the strip's teal back.
+TEAL_UV = ((90 + 30) / 360, .35)
+LEAVES = 0
+x = 1.0
+while x < RINGS - 2:
+    rows = [70, 90, 110] + ([45, 135] if x < RINGS * .4 else [])
+    for n, theta in enumerate(rows):
+        xx = x + (.25 if n % 2 else 0)
+        q, ahead, a, b, r = frame_at(xx)
+        th = math.radians(theta)
+        out = a * math.cos(th) + b * math.sin(th)
+        side = out.cross(ahead).normalized()
+        base = q + out * r * .97
+        L = .55 * r + .25
+        wdt = .55 * L
+        pts = [base - side * wdt * .5, base + side * wdt * .5,
+               base - ahead * L * .5 + side * wdt * .6 + out * L * .14, base - ahead * L + out * L * .22,
+               base - ahead * L * .5 - side * wdt * .6 + out * L * .14]
+        faces_of(pts, [(0, 1, 2), (0, 2, 3), (0, 3, 4)], TEAL_UV, spine_of(xx))
+        LEAVES += 1
+    x += .5
+print('LEAVES', LEAVES)
+# Coral fronds in clusters along her back, as on her head; barnacles in groups on her flanks.
+for c_, k in enumerate((5, 11, 17, 24, 31, 38)):
+    q, ahead, a, b, r = frame_at(k)
+    for n, (theta, size, lean) in enumerate(((80, 1.0, .2), (96, 1.3, -.1), (112, .8, .3))):
+        th = math.radians(theta)
+        out = a * math.cos(th) + b * math.sin(th)
+        top = q + out * r * .95 - ahead * .3 * n
+        size *= 1.2 * (1 - k / 60)
+        rows = []
+        for u in np.linspace(0, 1, 4):
+            c = top + out * size * u * .9 - ahead * size * u * (.7 + lean)
+            rr = .3 * size * math.sin(math.pi * (.15 + .85 * u)) + .02
+            rows.append([c + a * rr * math.cos(t) + ahead * rr * .45 * math.sin(t) for t in np.linspace(0, 2 * math.pi, 6, endpoint=False)])
+        closed_rows(rows, lambda v, n=n: spots['frond'] if n != 1 else spots['fin'], lambda p, k=k: spine_of(k))
+for k in (8, 15, 21, 27, 34, 42, 49, 56):
+    q, ahead, a, b, r = frame_at(k)
+    for sgn in (1, -1):
+        th = math.radians(35 if sgn > 0 else 145)
+        out = a * math.cos(th) + b * math.sin(th)
+        base = q + out * r
+        for m, off in enumerate(((0, 0), (.22, .1), (-.15, .2))):
+            c = base + ahead * off[0] * r + b * off[1] * r
+            rr = (.12 + .04 * m) * (r / 1.5)
+            closed_rows([[c + (a * math.cos(t) + ahead * math.sin(t)) * rr * w + out * h for t in np.linspace(0, 2 * math.pi, 5, endpoint=False)]
+                         for w, h in ((1, 0), (.7, rr * .8))], lambda v: spots['shine'], lambda p, k=k: spine_of(k))
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 bmesh.ops.triangulate(bm, faces=bm.faces)
 mat = bpy.data.materials.new('TideScales')
 mat.use_nodes = True
+mat.use_backface_culling = False                         # the leaves are single sheets: seen from both sides
 tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
 tex.image = scales_img
 mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
@@ -372,20 +456,23 @@ fig = Rigged(body, 'Tide', triangles=99999, bones=BONES, rigid='keep')
 H_ = TALL
 
 
-def tpose(neck=(0, 0), head=(0, 0, 0), jaw=0, wave=0.0, phase=0.0, coil=0.0, at=(0, 0, 0)):
+def tpose(neck=(0, 0), head=(0, 0, 0), jaw=0, wave=0.0, phase=0.0, coil=0.0, climb=0.0, at=(0, 0, 0)):
     """Degrees and metres. neck: (raise, turn) of the neck; head: (roll, nod, turn); jaw opens the mouth (0 the scan's
     half-open, -15 closed with the corners down, 45 more is 70 degrees); wave: a swimming S down the spine at phase;
     coil: each spine bone turns this much more than the last (a coil on the floor)."""
     turns = {'Neck1': (0, -neck[0] * .5, neck[1] * .5), 'Neck2': (0, -neck[0] * .5, neck[1] * .5), 'Head': head,
              'Jaw': (0, jaw, 0)}
     for j in range(SPINES):
-        turns[f'Spine{j + 1}'] = (0, 0, coil + wave * math.sin(2 * math.pi * (phase - j / 8)))
+        turns[f'Spine{j + 1}'] = (0, -climb * (1 if j > SPINES // 2 else 0), coil + wave * math.sin(2 * math.pi * (phase - j / 8)))
     return dict(turns=turns, at=tuple(c / H_ for c in at))
 
 
 REST = tpose(jaw=-15)
 fig.clip('Swim', 2.4, [(s, tpose(jaw=-15, wave=9, phase=s, neck=(0, 6 * math.sin(2 * math.pi * s)))) for s in np.linspace(0, 1, 8, endpoint=False)], loop=True)
-fig.clip('Coil', 4.0, [(0, tpose(jaw=-15, coil=16, neck=(10, 0))), (.5, tpose(jaw=-12, coil=16.5, neck=(14, 6), head=(0, -4, 0)))], loop=True)
+fig.clip('Coil', 4.0, [(0, tpose(jaw=-15, coil=30, climb=2.2, neck=(-72, 0), head=(0, -30, 0))),
+                       (.5, tpose(jaw=-13, coil=30.5, climb=2.2, neck=(-70, 4), head=(0, -29, 0)))], loop=True)
+fig.clip('Tell', 1.4, [(0, tpose(jaw=-15, coil=30, climb=2.2, neck=(-72, 0), head=(0, -30, 0))),
+                       (.6, tpose(jaw=0, coil=30, climb=2.2, neck=(26, 0), head=(0, -12, 0))), (1, tpose(jaw=5, coil=30, climb=2.2, neck=(30, 0), head=(0, -14, 0)))])
 fig.clip('BurstUp', 1.6, [(0, tpose(jaw=-15, neck=(-40, 0), at=(0, 0, -8))), (.5, tpose(jaw=10, neck=(30, 0), head=(0, -20, 0), at=(0, 0, 1))),
                           (1, tpose(jaw=0, neck=(20, 0), head=(0, -8, 0)))], hit=.45, done=.6, end=.95)
 fig.clip('MouthOpen', 2.0, [(0, REST), (.4, tpose(jaw=45, neck=(12, 0), head=(0, -14, 0))), (1, tpose(jaw=46, neck=(13, 0), head=(0, -15, 0)))])
