@@ -43,7 +43,7 @@ LEGS = {
 UPPER, LOWER, SOLE = 3.4, 3.1, 0.9          # thigh, shin, and the hoof's height (ankle over the sole)
 # On the board, in its own frame (u ahead, w to his left, from its centre): the three root-spines, the four torches'
 # flames on their 1.8 m pillars, the forest's cold fire bowl in the middle (isle-forest's places, 2026-12-26).
-ROOTS = {'front': (5.0, 2.5, 0.0), 'middle': (0.0, -2.8, 0.0), 'rear': (-5.0, 2.5, 0.0)}
+ROOTS = {'front': (2.2, 1.0, 0.0), 'middle': (0.0, -2.2, 0.0), 'rear': (-2.2, 1.0, 0.0)}   # 4 m clear of every pillar
 ROOT_TALL = 2.6
 TORCHES = {'FL': (6.2, 2.7, 2.25), 'FR': (6.2, -2.7, 2.25), 'HL': (-6.2, 2.7, 2.25), 'HR': (-6.2, -2.7, 2.25)}   # 1.8 m inset
 BOWL = (0.0, 0.0, 0.7)
@@ -99,6 +99,12 @@ def blend(p, q, t):
                 feet={k: mix(p['feet'][k], q['feet'][k], t) for k in LEGS})
 
 
+def foot(k, dx=0.0, dz=0.0):
+    """Hoof k moved from where it stands: dx ahead, dz up."""
+    x, y, z = LEGS[k]['foot']
+    return (x + dx, y, z + dz)
+
+
 def pose(body=(0, 0, 0, 0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), feet=None):
     f = {k: v['foot'] for k, v in LEGS.items()}
     f.update(feet or {})
@@ -118,9 +124,11 @@ def solve(p):
     legs = {}
     for k, leg in LEGS.items():
         hip = apply(body, leg['hip'])
-        sole = np.asarray(p['feet'][k], float)
-        ankle = sole + (0, 0, SOLE)
-        legs[k] = dict(hip=hip, ankle=ankle, sole=sole, knee=knee_of(hip, ankle, body, leg['knee']))
+        ankle = np.asarray(p['feet'][k], float) + (0, 0, SOLE)
+        reach = np.linalg.norm(ankle - hip)
+        if reach > UPPER + LOWER - 1e-3:                  # out of reach: the leg stretches straight toward it
+            ankle = hip + (ankle - hip) * (UPPER + LOWER - 1e-3) / reach
+        legs[k] = dict(hip=hip, ankle=ankle, sole=ankle - (0, 0, SOLE), knee=knee_of(hip, ankle, body, leg['knee']))
     return dict(body=body, neck=neck, head=head, legs=legs)
 
 
@@ -270,15 +278,15 @@ def buck(t):
     then the rear kicks up and the board tips nose-down 22 degrees."""
     wind = pose(body=(0, 0, -.8, 0, 5, 0), neck=(0, 26, 0), head=(0, 10, 0))
     heave = pose(body=(0, 0, .9, 0, -22, 0), neck=(0, 30, 0), head=(0, 12, 0),
-                 feet={'HL': (-7.2, 3.1, 1.6), 'HR': (-7.2, -3.1, 1.6)})
+                 feet={'HL': foot('HL', 0, 1.6), 'HR': foot('HR', 0, 1.6)})
     return keys(t, [(0, IDLE), (1.0, wind), (1.35, heave), (1.8, heave), (3.0, IDLE)])
 
 
 def stomp(t):
     """Rears up (wind-up 1 s), both front hooves slam at 1.3 s."""
     rear = pose(body=(-1.2, 0, 1.2, 0, 16, 0), neck=(0, -14, 0), head=(0, -8, 0),
-                feet={'FL': (6.0, 3.7, 3.2), 'FR': (6.0, -3.7, 3.2)})
-    slam = pose(body=(.6, 0, -.6, 0, -4, 0), neck=(0, 12, 0), head=(0, 6, 0), feet={'FL': (6.4, 3.9, 0), 'FR': (6.4, -3.9, 0)})
+                feet={'FL': foot('FL', 1.4, 3.2), 'FR': foot('FR', 1.4, 3.2)})
+    slam = pose(body=(.6, 0, -.6, 0, -4, 0), neck=(0, 12, 0), head=(0, 6, 0), feet={'FL': foot('FL', 1.6), 'FR': foot('FR', 1.6)})
     return keys(t, [(0, IDLE), (1.0, rear), (1.3, slam), (1.8, slam), (2.4, IDLE)])
 
 
@@ -323,8 +331,8 @@ def charge(t):
 def roots(t):
     """3 s: rears high (1.2 s), slams both front hooves, holds while the roots break out of the ground (the forest's)."""
     rear = pose(body=(-1.6, 0, 1.8, 0, 22, 0), neck=(0, -20, 0), head=(0, -12, 0),
-                feet={'FL': (6.2, 3.7, 4.2), 'FR': (6.2, -3.7, 4.2)})
-    slam = pose(body=(.8, 0, -1.0, 0, -6, 0), neck=(0, 18, 0), head=(0, 10, 0), feet={'FL': (6.6, 3.9, 0), 'FR': (6.6, -3.9, 0)})
+                feet={'FL': foot('FL', 1.6, 4.2), 'FR': foot('FR', 1.6, 4.2)})
+    slam = pose(body=(.8, 0, -1.0, 0, -6, 0), neck=(0, 18, 0), head=(0, 10, 0), feet={'FL': foot('FL', 2.0), 'FR': foot('FR', 2.0)})
     return keys(t, [(0, IDLE), (1.2, rear), (1.5, slam), (2.3, slam), (3.0, IDLE)])
 
 
@@ -360,7 +368,7 @@ def tired(t):
 
 
 KNEEL = pose(body=(0, 0, -3.4, 0, -11, 0), neck=(0, 30, 0), head=(0, 14, 0),
-             feet={'FL': (7.0, 3.7, 0), 'FR': (7.0, -3.7, 0)})
+             feet={'FL': foot('FL', 2.2), 'FR': foot('FR', 2.2)})
 
 
 def knee(t):

@@ -18,7 +18,8 @@ export const CAST = {
   blot: { tall: .8, rest: 'Idle' },
   goat: { tall: 1.15, rest: 'Idle' },
   flick: { tall: .17, rest: 'Idle', glow: 'flame' },
-  lantern: { tall: .28, rest: null }
+  lantern: { tall: .28, rest: null },
+  antler: { tall: 17.79, rest: 'Idle', glow: 'antler' }
 };
 
 // The Watcher's glow, his pieces and wounds: src/view/glows.js, as the game draws him.
@@ -38,6 +39,18 @@ const GLOW_VIOLET = { albedo: `
 float violet = smoothstep(.1, .22, diffuseColor.b - diffuseColor.g) * smoothstep(.0, .06, diffuseColor.r - diffuseColor.g);
 glow += violet * vec3(.8, .35, 1.6) * 1.3;
 ` };
+// Old Antler's things on his back (public/antler.glb, material Props) carry plain vertex colours; his root-spines glow
+// violet in their gaps by `_sick` while he is sick, and the ash round them (`_ash`) fades when he heals.
+const GLOW_ANTLER_PROPS = {
+  head: 'varying float vSick; varying float vAshes; uniform float uSick;\n',
+  vertexHead: 'attribute float _sick; attribute float _ash;\n',
+  vertex: 'vSick = _sick; vAshes = _ash;\n',
+  albedo: `
+diffuseColor.rgb = vStone.rgb; ao = 1.;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .46, .12), vAshes * (1. - uSick));
+glow += smoothstep(.7, 1., vSick) * vec3(.8, .35, 1.6) * .45 * uSick;
+`
+};
 const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME, violet: GLOW_VIOLET };
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), files = new Map();
@@ -58,6 +71,12 @@ export async function makeCast(name, { plain = false } = {}) {
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
     const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : o.material.name === 'BronzeIn' ? GLOW_INSIDE : marked || info.glow === 'violet' ? GLOWS[info.glow] ?? {} : {};
     if (o.material.name === 'Aura') { o.material = auraMaterial(uniforms); o.castShadow = false; o.frustumCulled = false; return; }
+    if (o.material.name === 'Props') {
+      o.material = toon({ key: `cast-${name}-props`, vertexColors: true, uniforms, ...(plain ? { albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' } : GLOW_ANTLER_PROPS) });
+      o.castShadow = o.receiveShadow = true;
+      o.frustumCulled = false;
+      return;
+    }
     o.material = toon({ key: `cast-${name}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...glow });
     if (!plain && o.geometry.attributes._piece) o.customDepthMaterial = pieceDepth(THREE, uniforms);
     o.castShadow = o.receiveShadow = true;
@@ -102,7 +121,7 @@ function borrowLight(view) {
 }
 
 /** Stands `model` `ahead` metres in front of the camera, turned `turn` degrees from facing it, at `share` of `clip`. */
-export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open', broken = [], wound = 0, fight = 0, blaze = 0 } = {}) {
+export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open', broken = [], wound = 0, fight = 0, blaze = 0, ground = false, eye = null, look = null } = {}) {
   const scene = game.view.scene, run = game.run, yaw = game.rig.yaw;
   if (shown) scene.remove(shown.group);
   borrowLight(game.view);
@@ -131,8 +150,28 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
   }
   const hero = run.hero, ax = Math.sin(yaw), az = Math.cos(yaw);   // where the camera looks, as look.js reads it
   shown.group.position.set(hero.x + ax * ahead + az * side, (hero.y ?? 0) + high, hero.z + az * ahead - ax * side);
+  // `ground`: a big model far ahead stands on the drawn land under its own middle, not at the hero's height.
+  if (ground) {
+    let land = null;
+    scene.traverseVisible(o => { land ??= o.userData.drawnLand ?? null; });
+    const y = land?.(shown.group.position.x, shown.group.position.z);
+    if (Number.isFinite(y)) shown.group.position.y = y + high;
+  }
   shown.group.rotation.y = Math.atan2(-ax, -az) + turn * Math.PI / 180;
-  shown.group.scale.setScalar(zoom);                    // a close-up seen as if from far: the size it has on a screen
+  shown.group.scale.setScalar(zoom);
+  // `eye`, `look`: [ahead, to his right, up] in the model's own frame (up a number from his root, or 'land+h' over the
+  // drawn land): the camera stands there and looks there, for still pictures of a model too big for the hero's eye.
+  if (eye) {
+    const ry = shown.group.rotation.y, p = shown.group.position, f = [Math.sin(ry), Math.cos(ry)], r = [-Math.cos(ry), Math.sin(ry)];
+    let land = null;
+    scene.traverseVisible(o => { land ??= o.userData.drawnLand ?? null; });
+    const put = ([a, b, h]) => {
+      const x = p.x + f[0] * a + r[0] * b, z = p.z + f[1] * a + r[1] * b;
+      return new THREE.Vector3(x, typeof h === 'string' ? (land?.(x, z) ?? p.y) + Number(h.split('+')[1]) : p.y + h, z);
+    };
+    const from = put(eye), to = put(look ?? [0, 0, 8]), camera = game.rig.camera;
+    game.rig.update = () => { camera.position.copy(from); camera.lookAt(to); camera.updateMatrixWorld(); };
+  }                    // a close-up seen as if from far: the size it has on a screen
   scene.add(shown.group);
   // Flick lights the inside of his lantern and what stands near it: the game's one warm fire light, put on him.
   if (shown.inner) {
@@ -141,5 +180,5 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
     shared.uFire.value.set(at.x, at.y, at.z, door === 'open' ? .9 : .5);
   }
   game.advance(0);
-  return { clips: shown.clips, extras: shown.extras, at: shown.group.position.toArray() };
+  return { clips: shown.clips, extras: shown.extras, at: shown.group.position.toArray(), yaw: shown.group.rotation.y };
 }
