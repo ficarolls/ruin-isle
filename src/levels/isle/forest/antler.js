@@ -181,10 +181,10 @@ export const ANTLER = {
   links: { charge: ['sweep'], stomp: ['roots'], gore: ['stomp'], shiver: ['spores'], flare: ['trample'] },
   moves: {
     // On his back (part 1): all violet; the hero jumps the shiver and the rake, steps away from the buck and the spores.
-    shiver: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [{ at: at(64), shape: { ...ring(9), low: true, on: 'board' } }] },
+    shiver: { near: 0, far: 14, glint: 'violet', amount: 1, harm: 'light', hits: [{ at: at(64), shape: { ...ring(9), low: true, on: 'board' } }] },
     rake: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [{ at: at(70), shape: { kind: 'line', length: 6, width: 4.6, low: true, on: 'front' } }] },
     buck: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [{ at: at(60), shape: { ...ring(5), on: 'rear' } }] },
-    spores: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [50, 64, 78].map(n => ({ at: at(n), shape: { ...ring(1.2), on: 'rider' } })) },
+    spores: { near: 0, far: 14, glint: 'violet', amount: 1, harm: 'light', hits: [50, 64, 78].map(n => ({ at: at(n), shape: { ...ring(1.2), on: 'rider' } })) },
     // On the ground (parts 2 and 3).
     stomp: { near: 0, far: 6.5, glint: 'violet', amount: 1, open: 40, hits: [{ at: at(52), shape: { ...ring(3.4), ahead: 5 } }] },
     gore: { near: 0, far: 7, glint: 'white', open: 40, hits: [{ at: at(46), shape: { kind: 'sector', r: 7, arc: 90 } }] },

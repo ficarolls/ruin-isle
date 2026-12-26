@@ -230,7 +230,7 @@ function leave(run) {
 function wakeAntler(run, events, { retry = false } = {}) {
   const s = run.story, a = s.antler;
   const e = doors.addGuardian(run, 'antler', { x: a.root.x, z: a.root.z, y: FLOOR }, events);
-  Object.assign(e, { home: { x: GLADE.x, z: GLADE.z }, calm: run.tick + 60, ...aheadOf(a.root) });
+  Object.assign(e, { home: { x: GLADE.x, z: GLADE.z }, calm: run.tick + 180, ...aheadOf(a.root) });
   s.fight = { id: e.id, won: false, since: run.tick, retry };
   a.mode = 'fight';
   // The small foes of the glade's rim run off into the forest.
