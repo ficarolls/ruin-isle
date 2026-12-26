@@ -466,13 +466,13 @@ export function createLab(game) {
         const yaw = board?.pose?.yaw ?? 0, half = board?.hl ?? foe.radius, ax = Math.cos(yaw), az = Math.sin(yaw);
         const a = { x: (board?.pose?.x ?? foe.x) - ax * half, z: (board?.pose?.z ?? foe.z) - az * half }, b = { x: a.x + ax * 2 * half, z: a.z + az * 2 * half };
         // Nearest approach of the two segments in the ground plane, sampled (the eye's line ends a step short of the hero).
-        let miss = Infinity;
-        for (let i = 0; i <= 20; i++) {
-          const t = i / 20 * .92, px = c.x + (chest.x - c.x) * t, pz = c.z + (chest.z - c.z) * t;
+        // Under his belly (BELLY of his height) the line passes between his legs, not through him.
+        const belly = (foe.y ?? 0) + (foe.tall ?? 6) * .45;
+        for (let i = 0; i <= 20 && !between; i++) {
+          const t = i / 20 * .92, px = c.x + (chest.x - c.x) * t, pz = c.z + (chest.z - c.z) * t, py = c.y + (chest.y - c.y) * t;
           const u = Math.max(0, Math.min(1, ((px - a.x) * (b.x - a.x) + (pz - a.z) * (b.z - a.z)) / (4 * half * half || 1)));
-          miss = Math.min(miss, Math.hypot(px - (a.x + (b.x - a.x) * u), pz - (a.z + (b.z - a.z) * u)));
+          between = py > belly && Math.hypot(px - (a.x + (b.x - a.x) * u), pz - (a.z + (b.z - a.z) * u)) < foe.radius;
         }
-        between = miss < foe.radius;
         if (between && w > .01) {
           const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 2.4 / d / Math.tan(cam.fov * Math.PI / 360);
           through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;

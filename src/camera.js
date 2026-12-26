@@ -13,6 +13,9 @@ const HERO = 1.65, EYE = 1.35;
 // more, BACK m), looking at a point between the hero and the foe's head; the player's own turn holds it for .8 s
 // (`hand` under HAND). Only with the hero under his body (UNDER m) is what of it stands before the eye seen through.
 const GREAT = 6, NEAR = 12, NEAR_PITCH = 13, BACK = { wide: -.6, tall: -1.5 }, WIDER = { wide: 2, tall: 6 }, UNDER = .5;
+// Under his body (a long foe's belly over the hero): the eye goes out low, under the belly, between the legs: LOW degrees
+// over the level instead of the duel's height, a little nearer (LOW_BACK m).
+const LOW = 3, LOW_BACK = { wide: -1.4, tall: -2.4 };
 const DRIFT = 40, FAST = 120, HAND = 1.2;
 
 export function createCamera() {
@@ -189,13 +192,14 @@ export function createCamera() {
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - edge);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2 + near) * dt * (1.7 + near * 1.8));
         }
-        pitch = ease(pitch, base() + (spread * 13 - foe * 9 + near * NEAR_PITCH + vista * 6 + glide * 7) * RAD, .9 + glide * 2 + near * 1.5, dt);
+        const duel = base() - foe * 9 * RAD + near * NEAR_PITCH * RAD, low = LOW * RAD;
+        pitch = ease(pitch, duel + (low - duel) * under + (spread * 13 + vista * 6 + glide * 7) * RAD, .9 + glide * 2 + near * 1.5 + under * 2, dt);
       }
       // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one; a stage may
       // open the lens and draw the eye back a little at the full run (place.sprint); never with reduced motion.
       fast = ease(fast, place.sprint && !calm && h.state === 'move' && !h.air ? h.haste : 0, 3, dt);
       const resting = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
-      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + near * (portrait ? BACK.tall : BACK.wide) + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
+      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + near * (portrait ? BACK.tall : BACK.wide) + under * (portrait ? LOW_BACK.tall : LOW_BACK.wide) + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
