@@ -272,7 +272,8 @@ function update(run, events) {
     s.entered = true;
     if (Math.hypot(hero.x - SPOTS.entry.x, hero.z - SPOTS.entry.z) < ENTRANCE) events.push({ type: 'say', line: 'forestEnter' });
   }
-  const legs = run.enemies.find(f => f.guard === 'antler' && f.part === 0);
+  // His throw at the end of the part is no fall: the hints belong to the first part's own fight.
+  const legs = run.enemies.find(f => f.guard === 'antler' && f.part === 0 && f.state !== 'shift');
   // Fallen off his back in his first part: once, Flick shows the way back up (the glowing mushroom under his flank).
   if (legs && !s.upTold && s.wasOnBack && !onHisBack(run) && !run.hero.air) {
     s.upTold = true;
