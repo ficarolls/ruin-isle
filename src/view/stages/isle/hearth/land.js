@@ -16,6 +16,9 @@ const AREA = BODY_GRID, STEP = BODY_GRID.step;
 // of the eye, trees past TREE_NEAR as one plain crown, trees and rocks throw shadows only when one stands near the
 // hero (the sun's shadow box is about 30 m round him). The lists change when the eye has moved MOVE metres.
 const TUFT_NEAR = 75, TREE_NEAR = 100, SHADOW_NEAR = 60, MOVE = 6;
+// West of this line inside the forest's box (x -240..-72, z -330..-120) the Hearth's body trees are behind the forest's
+// thick air under its roof (past ~40 m only silhouettes read; the Hearth's edge is 48+ m east, behind the giants).
+const FOREST_DEEP = { x: -100 };
 /** The trees' crowns as [x, z, from y, to y, radius], filled when the land is built: no place for the eye. */
 export const CROWNS = [];
 /** Whether a point is inside a tree's crown on the Hearth's body. */
@@ -239,8 +242,10 @@ export function makeBodyLand(toon, pools) {
       if (eye.distanceTo(seen) < MOVE) return;
       seen.copy(eye);
       tufts.visible = writeSome(tufts, keptTufts, i => distance(keptTufts, i, eye) < TUFT_NEAR) > 0;
-      trees.visible = writeSome(trees, keptTrees, i => distance(keptTrees, i, eye) < TREE_NEAR) > 0;
-      farTrees.visible = writeSome(farTrees, keptTrees, i => distance(keptTrees, i, eye) >= TREE_NEAR) > 0;
+      // Deep in the forest's box (its fog stands between) the body's trees are seen from nowhere: none drawn.
+      const deep = eye.x < FOREST_DEEP.x && eye.x > -240 && eye.z > -330 && eye.z < -120;
+      trees.visible = !deep && writeSome(trees, keptTrees, i => distance(keptTrees, i, eye) < TREE_NEAR) > 0;
+      farTrees.visible = !deep && writeSome(farTrees, keptTrees, i => distance(keptTrees, i, eye) >= TREE_NEAR) > 0;
       const at = { x: hero.x, y: hero.y, z: hero.z };
       trees.castShadow = trees.visible && near(keptTrees, at, SHADOW_NEAR);
       rocks.castShadow = near(keptRocks, at, SHADOW_NEAR);
