@@ -78,7 +78,8 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
     // StepOut: the two flames from behind Tavi's shoulder, the trunk and its hollow behind them.
     twoEye: at(-.5, 1.25, .2),
     // LookOver: over Flick's shoulder onto the White Flame looking him over.
-    lookEye: { x: flick.x - S.x * 1.25 + D.x * .05, y: y + .1, z: flick.z - S.z * 1.25 + D.z * .05 },
+    // (from the tree's side, so Flick stands at the frame's edge and Tavi watches behind the White Flame)
+    lookEye: { x: flick.x - S.x * .9 + D.x * .35, y: y + .1, z: flick.z - S.z * .9 + D.z * .35 },
     // TurnBack: over the White Flame's turned back onto Flick's face as he is snubbed.
     backEye: { x: white.x + S.x * 1.1 - D.x * .7, y: y + .1, z: white.z + S.z * 1.1 - D.z * .7 },
     // Bow: low beside the White Flame (the bark leaves no room behind it), up at Tavi's face as it bows to him.
