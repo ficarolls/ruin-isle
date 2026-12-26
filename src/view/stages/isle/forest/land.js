@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { makeShafts } from './light.js';
@@ -38,6 +38,7 @@ function toRoad(x, z) {
   }
   return best;
 }
+const smoothstepJs = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Smooth value noise in [0, 1]. */
 function smooth(x, z) {
   const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, fu = u * u * (3 - 2 * u), fv = v * v * (3 - 2 * v);
@@ -51,13 +52,23 @@ const inField = (x, z) => FIELDS.some(f => x >= f.x0 && x <= f.x1 && z >= f.z0 &
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 // Linear tones: moss floor, glade grass, trodden earth, dry gold, wet bank, the brook's stony bed.
 const GROUND = { moss: [.26, .44, .06], mossDeep: [.10, .24, .07], glade: [.30, .48, .08], path: [.44, .32, .19], gold: [.82, .56, .16],
-  cushion: [.34, .52, .07], bank: [.13, .24, .07], bed: [.20, .19, .15] };
+  cushion: [.34, .52, .07], trodden: [.30, .22, .13], hollow: [.07, .05, .035], torn: [.26, .17, .09], bank: [.13, .24, .07], bed: [.20, .19, .15] };
 
 function landColour(x, z) {
   // Moss in soft mounds and hollows (never one flat tone, never squares): two scales of smooth noise.
   const mound = smooth(x * .16, z * .16) * .65 + smooth(x * .5 + 7, z * .5 - 3) * .35;
   let c = mix3(GROUND.mossDeep, GROUND.moss, Math.min(1, Math.max(0, mound * 1.4 - .2)));
-  if (Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r) c = mix3(c, GROUND.glade, .8);
+  const g = Math.hypot(x - GLADE.x, z - GLADE.z);
+  if (g < GLADE.r) {
+    c = mix3(c, GROUND.glade, .8);
+    // Where he has walked round his bed: trodden rings of bare earth.
+    const ring = Math.min(Math.abs(g - 15), Math.abs(g - 21.5)), worn = Math.max(0, 1 - ring / 1.8) * (.55 + .45 * smooth(x * .3, z * .3));
+    c = mix3(c, GROUND.trodden, worn * .85);
+  }
+  // The bed he rose from: a dark hollow, torn earth heaped round its rim.
+  const bed = Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1));
+  if (bed === 0) c = GROUND.hollow;
+  else if (bed < 4) c = mix3(GROUND.torn, c, smoothstepJs(1, 4, bed) * (.6 + .4 * smooth(x * .9, z * .9)));
   if (inField(x, z)) c = GROUND.gold;
   const b = Math.abs(x - brookX(z));
   if (z > BROOK.z0 - 4 && z < BROOK.z1 + 4 && b < BROOK.half + BROOK.bank) c = mix3(GROUND.bed, GROUND.bank, Math.min(1, b / (BROOK.half + BROOK.bank)));
@@ -260,6 +271,20 @@ function fallenLeaves(itemSize) {
       parts.push(g);
     }
   }
+  for (let k = 0; k < 260; k++) {
+    const a = hash(k, 31) * Math.PI * 2, rr = Math.sqrt(hash(k, 33)) * (GLADE.r - 3), x = GLADE.x + Math.cos(a) * rr, z = GLADE.z + Math.sin(a) * rr;
+    const y = land(x, z);
+    if (y === null) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, .012, 0, .16, 0, 0, .05, .006, .07, -.1, .006, .05, -.1, .006, -.05, .05, .006, -.07], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 1]);
+    g.computeVertexNormals();
+    g.rotateY(hash(k, 35) * 9).translate(x, y + .04, z);
+    const n = g.attributes.position.count, c = new Float32Array(n * itemSize), tone = [[.80, .50, .09], [.62, .30, .06], [.86, .66, .20]][k % 3];
+    for (let q = 0; q < n; q++) c.set(itemSize === 4 ? [...tone, 1] : tone, q * itemSize);
+    g.setAttribute('color', new THREE.BufferAttribute(c, itemSize));
+    parts.push(g);
+  }
   return mergeGeometries(parts);
 }
 
@@ -421,6 +446,18 @@ function placements() {
   // The bank's near frame (06): three big leaves and two mossy stones by his feet, in the picture's lower corners.
   for (const [x, z, k] of [[-123.6, -202.2, 1.7], [-124.4, -209, 1.5], [-125.8, -201.2, 1.3]]) leaves.push(m4(x, (land(x, z) ?? FLOOR) - .05, z, k, k, k, hash(x, z) * 6.28));
   for (const [x, z, k] of [[-125.2, -207.6, .55], [-124.1, -200.6, .4]]) stones.push(m4(x, (land(x, z) ?? FLOOR) - k * .45, z, k * 1.3, k, k, hash(z, x) * 6.28));
+  // The glade: roots breaking through the ground at its edge (low humps one steps over), leaves, a few flat stones.
+  for (let k = 0; k < 14; k++) {
+    const a = k / 14 * Math.PI * 2 + hash(k, 3) * .3, rr = GLADE.r - 4 + hash(k, 7) * 4, x = GLADE.x + Math.cos(a) * rr, z = GLADE.z + Math.sin(a) * rr;
+    if (x < GLADE.x - 19) continue;
+    const y = land(x, z);
+    if (y !== null) walls.push(m4(x, y - .55, z, 1.6 + hash(k, 9) * 1.4, .45, .55, a + Math.PI / 2 + (hash(k, 11) - .5) * .8));
+  }
+  for (let k = 0; k < 9; k++) {
+    const a = hash(k, 21) * Math.PI * 2, rr = 6 + hash(k, 23) * (GLADE.r - 10), x = GLADE.x + Math.cos(a) * rr, z = GLADE.z + Math.sin(a) * rr;
+    const y = land(x, z), sz = .5 + hash(k, 25) * .7;
+    if (y !== null && Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1)) > 2) stones.push(m4(x, y - sz * .62, z, sz * 1.6, sz * .7, sz * 1.3, hash(k, 27) * 6));
+  }
   // A wall of silhouettes along the forest's far edges: the sky never shows between the trunks at the ground line.
   for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) far.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
   for (let x = BOUNDS.x0 + 6; x < BOUNDS.x1 - 20; x += 6.5) far.push(m4(x, FLOOR - 1, BOUNDS.z0 + 7 + hash(x, 2) * 4, 2.2, 1.1, 2.2, hash(2, x) * 6.28));
@@ -486,6 +523,13 @@ export const EMBER_TIPS = [[2.2, 8.96, .8], [.13, 7.85, 1.37], [-2.11, 7.84, 1.4
 
 // Wood and moss (06): the grain's noise, warm light from the holes above on what faces up, and a warm edge where the
 // form turns away from the eye; in the ash these fall away and the silver stays.
+const GROUND_LOOK = `diffuseColor.rgb = vStone.rgb * (.86 + .28 * vnoise(vAt.xz * .35));
+float blades = vnoise(vAt.xz * vec2(7., 19.) + vnoise(vAt.xz * .4) * 3.) * .6 + vnoise(vAt.xz * vec2(17., 41.)) * .4;
+float inGlade = 1. - smoothstep(0., 1., (length(vAt.xz - vec2(${GLADE.x.toFixed(1)}, ${GLADE.z.toFixed(1)})) - ${(GLADE.r - 4).toFixed(1)}) / 4.);
+diffuseColor.rgb *= mix(1., .78 + .44 * blades, .35 + .65 * inGlade);
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb + vec3(.05, .06, .06) * blades, inGlade);
+float warm = 1. - clamp(uAsh.x, 0., 1.);
+glow += diffuseColor.rgb * vec3(.95, .58, .26) * pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 * warm;`;
 const WOOD = `diffuseColor.rgb = vStone.rgb * (.86 + .28 * vnoise(vAt.xz * .35 + vAt.y * .25));
 float warm = 1. - clamp(uAsh.x, 0., 1.);
 glow += diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
@@ -514,7 +558,7 @@ float key = smoothstep(-.25, .85, dot(n, normalize(vec3(.35, .8, .5))));
 // Moss: a soft-edged cushion on what looks up (its edge broken by noise), olive in the shade, fresh green in the light.
 float up = n.y + (fine - .5) * .7 + (vnoise(vAt.xz * .35) - .5) * .3;
 vec3 moss = mix(vec3(.06, .10, .03), vec3(.30, .44, .07), key * key) * (.8 + .4 * vnoise(vAt.xz * 2.3 + vAt.y));
-diffuseColor.rgb = mix(wood * (.85 + .3 * fine), moss, smoothstep(.38, .9, up));
+diffuseColor.rgb = mix(wood * (.85 + .3 * fine), moss, smoothstep(.38, .9, up) * mix(.35, 1., 1. - clamp(uAsh.x, 0., 1.)));
 ao = mix(.35, 1., min(1., vStone.r * 2.5));
 float warm = 1. - clamp(uAsh.x, 0., 1.);
 diffuseColor.rgb *= mix(vec3(.42, .60, .66), vec3(1.), key);
@@ -570,7 +614,7 @@ export async function buildLand(group, toon, files, phone = false) {
     group.add(m);
     return m;
   };
-  const ground = new THREE.Mesh(landGeometry(), wood);
+  const ground = new THREE.Mesh(landGeometry(), toon({ key: 'forest-ground', vertexColors: true, albedo: GROUND_LOOK }));
   ground.receiveShadow = true;
   ground.name = 'forest-land';
   const decks = new THREE.Mesh(deckGeometry(), wood);
