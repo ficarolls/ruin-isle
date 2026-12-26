@@ -14,9 +14,9 @@ export const toFire = (x, z) => Math.atan2(-(x - X), -(z - Z));
 export const plinth = turn => 1.5 * (1 + Math.cos(turn * Math.PI * 2)) / 2;
 
 /** The square: paved to `r`, the fire place in the middle (`r` its stone rim), the bench by it facing the fire. */
-export const SQUARE = { x: X, z: Z, r: 15 };
+export const SQUARE = { x: X, z: Z, r: 13.5 };
 export const FIRE_PLACE = { x: X, z: Z, r: 2.6, high: GROUND + .55 };
-const benchAt = at(.78, 7.6);
+const benchAt = at(.78, 8.4);
 export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt.z) };
 /**
  * Five grey people of stone round the ashes (tools/hearth_people.py poses them): warming hands, an old woman with
@@ -24,31 +24,47 @@ export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt
  * looking south over the fire for someone. The square's south half stays clear: there the first flight lands.
  */
 export const FIGURES = [['warmer', .7, 4.2, 1.82], ['old', .84, 4.1, 1.5], ['child', .0, 4.3, 1.08], ['heart', .16, 4.2, 1.62], ['away', .3, 4.4, 1.7]]
-  .map(([name, turn, dist, tall]) => {
-    const p = at(turn, dist);
+  .map(([name, turn, , tall]) => {
+    // Between the fire's rim and the map in the paving.
+    const p = at(turn, 3.4);
     // r: the body with its arms, as drawn (an arm held to the fire reached .6 m out of a body of .34).
     return { name, turn, ...p, yaw: toFire(p.x, p.z), tall, r: .62 };
   });
 
 /**
- * The eleven houses round the square, each turned to the fire, of three kinds: `{ kind, turn, x, z, yaw, w, d, h,
- * plinth }` (w along its front, h to the eaves, plinth the stone it stands on). Gaps: the south for the landing, and
- * the three roads (east at a quarter, west at three quarters, north beside the tower).
+ * The ten houses round the square, a dense warm nest, each turned to the fire (or a little off it: `skew`), of three
+ * kinds: `{ kind, turn, x, z, yaw, w, d, h, plinth, gable }` (w along its front, h to the eaves, plinth the stone it
+ * stands on; `gable`: its gable end, not its long side, faces the square). The last one stands on a terrace. Gaps: the
+ * south for the landing, and the three roads (east at a quarter, west at three quarters, north beside the tower).
  */
-const KINDS = { cottage: { w: 6, d: 5, h: 3.4 }, tall: { w: 5.5, d: 5.5, h: 6.2 }, long: { w: 9, d: 5, h: 3.6 } };
-export const HOUSES = [[.13, 'tall', 21], [.2, 'cottage', 20], [.32, 'long', 22], [.39, 'cottage', 20.5], [.45, 'tall', 21],
-  [.56, 'cottage', 20], [.62, 'long', 22], [.68, 'tall', 21], [.8, 'cottage', 20.5], [.87, 'long', 22.5], [.92, 'cottage', 20]]
-  .map(([turn, kind, dist]) => {
-    const p = at(turn, dist);
-    return { kind, turn, ...p, yaw: toFire(p.x, p.z), ...KINDS[kind], plinth: plinth(turn) };
+const KINDS = { cottage: { w: 6, d: 5, h: 3.4 }, tall: { w: 5.5, d: 5.5, h: 6.2 }, long: { w: 8, d: 5, h: 3.6 } };
+// Turns found so that the plinths of neighbours stand 1.6 m apart (an alley), the roads 7.5 m, the covered passage 2.4 m,
+// the landing's gap 8 m (.local probe solve.mjs); their fronts on a circle of 20 m less half their depth.
+const RING = 20;
+export const HOUSES = [[.095, 'tall', 0], [.168, 'cottage', -.12, true], [.298, 'long', .08], [.3775, 'cottage', 0, true], [.4455, 'tall', .1],
+  [.59, 'long', 0], [.669, 'tall', .1], [.7955, 'cottage', 0, true], [.8745, 'long', .06], [.968, 'cottage', -.1, false, 2.6]]
+  .map(([turn, kind, skew, gable = false, terrace = null]) => {
+    // A house whose gable faces the square stands with its narrow side to it.
+    const k = gable ? { ...KINDS[kind], w: KINDS[kind].d, d: KINDS[kind].w } : KINDS[kind];
+    const p = at(turn, RING + (kind === 'long' ? .5 : 0) + k.d / 2 - 2.5);
+    return { kind, turn, ...p, yaw: toFire(p.x, p.z) + skew, ...k, plinth: terrace ?? plinth(turn), gable };
   });
 /** The bell tower, a little east of the axis from the landing over the fire, so the temple's outline stays free. */
-export const TOWER = { ...at(.06, 25), half: 1.85, h: 15, plinth: plinth(.06) };
-/** The well, the low wall with the stone cat, the flags' poles: on the square's edge, off the roads. */
-export const WELL = { ...at(.4, 10), r: 1.25 };
+export const TOWER = { ...at(.031, 23), half: 1.85, h: 15, plinth: plinth(.031) };
+/** The well, the low wall with the stone cat, the flags' poles: on the square's paving, off the roads. */
+export const WELL = { ...at(.4, 10.6), r: 1.25 };
 /** The low wall the stone cat sleeps on (tools/hearth.py draws it 4 x .9 x .6 m, its length across the way to the fire). */
-const wallAt = at(.35, 16.2);
+const wallAt = at(.9, 11.6);
 export const LOW_WALL = { ...wallAt, yaw: toFire(wallAt.x, wallAt.z) + Math.PI / 2, w: 4, d: .6, h: .9 };
+/** The old tree on the square's east side, its crown over the cave road's mouth; the market stall on the west. */
+export const TREE = { ...at(.3, 10.8), r: .55, crown: { y0: 3.2, y1: 9, r: 3.6 } };
+const stallAt = at(.64, 10.4);
+export const STALL = { ...stallAt, yaw: toFire(stallAt.x, stallAt.z), w: 2.8, d: 1.2, h: .95 };
+/** The square's floor: paving to r 13.5, then two low steps down (each .22 m) to the ring round the fire (r 9, r 7.8),
+ *  where the map of the isle lies in the paving; the fire place in its middle. */
+export const PAVING = { y: GROUND + .2, steps: [{ r: 9, y: GROUND - .02 }, { r: 7.8, y: GROUND - .24 }] };
+/** Sitting stones round the fire, between the grey people. */
+export const SEATS = [.42, .5, .58, .92].map(turn => ({ ...at(turn, 3.5), r: .38, h: .42 }));
 /**
  * Where every road out of the Hearth ends: at the smoke of a place not yet woken. Each leaves the square through its
  * gap in the ring of houses (west at about .74, east at .26, north beside the tower), at least 3 m free of stone there.

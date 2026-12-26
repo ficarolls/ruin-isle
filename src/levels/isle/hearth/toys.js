@@ -65,7 +65,7 @@ export const ROAD = {
     ...HOUSES.flatMap((h, i) => SHELLS[i].plinth ? [{ name: `plinth-${i}`, ...onPlinth(h, SHELLS[i]) }] : []),
     ...DOORS.map(d => ({ name: `room-${d.name}`, ...out(HOUSES[d.house], 0, 0), y: SHELLS[d.house].door.base })),
     { name: 'lectern', x: LECTERN.x, z: LECTERN.z, y: LECTERN.y },
-    { name: 'tower', ...out(TOWER_SHELL.frame, 0, 2.2), y: TOWER_SHELL.plinth.top },
+    { name: 'tower', ...out(TOWER_SHELL.frame, 0, 2.9), y: TOWER_SHELL.plinth.top },
     ...ROADS.map(r => ({ name: `to-${r.to}`, x: r.points.at(-1)[0] * .96, z: r.points.at(-1)[1] }))
   ],
   bounds: { x0: -72, x1: 72, z0: -334, z1: -156 }

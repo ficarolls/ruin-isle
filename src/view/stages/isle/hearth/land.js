@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BODY_GRID, body, bodyCorner, drawnBody } from '../../../../levels/isle/body.js';
 import { MEADOW } from '../meadow/full/land.js';
 import { HEARTH } from '../../../../levels/isle/hearth/land.js';
-import { SQUARE } from '../../../../levels/isle/hearth/village.js';
+import { PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
 // it stands on the drawn height.
@@ -27,7 +27,9 @@ function groundGeometry() {
   const nx = (AREA.x1 - AREA.x0) / STEP, nz = (AREA.z1 - AREA.z0) / STEP, row = nx + 1, positions = [], index = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = AREA.x0 + i * STEP, z = AREA.z0 + j * STEP;
-    positions.push(x, bodyCorner(i, j), z);
+    // Under the square's paving and its steps down the drawn ground keeps below them.
+    const y = bodyCorner(i, j), inSquare = Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r + STEP;
+    positions.push(x, inSquare ? Math.min(y, PAVING.steps.at(-1).y - .6) : y, z);
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * row + i, ys = [a, a + 1, a + row, a + row + 1].map(k => positions[k * 3 + 1]);

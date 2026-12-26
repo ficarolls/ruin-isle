@@ -5,7 +5,7 @@
 import { body, drawnBody } from '../body.js';
 import { GROUND, HEARTH, SPOT, WARM } from './base.js';
 import { GARDEN, SHELLS, TOWER_SHELL, gardenLand, into } from './shell.js';
-import { HOUSES } from './village.js';
+import { HOUSES, PAVING, SEATS, SQUARE } from './village.js';
 
 export { GROUND, HEARTH, SPOT, WARM };
 
@@ -36,6 +36,14 @@ export function land(x, z) {
   if (x < BOX.x0 || x > BOX.x1 || z < BOX.z0 || z > BOX.z1) return null;
   // Where the body is land, its floor is the drawn grid's (body.js drawnBody): the feet stand on what is drawn.
   if (body(x, z) === null) return null;
+  // The square: its paving and the two low steps down to the ring round the fire.
+  const r = Math.hypot(x - SQUARE.x, z - SQUARE.z);
+  if (r < SQUARE.r) {
+    const floor = PAVING.steps.reduce((y, s) => r < s.r ? s.y : y, PAVING.y);
+    // The sitting stones round the fire: lower than a step, sat on and walked over.
+    const seat = SEATS.find(s => Math.hypot(x - s.x, z - s.z) < s.r);
+    return seat ? floor + seat.h : floor;
+  }
   const y = drawnBody(x, z);
   if (y < -.3) return null;
   const top = built(x, z);

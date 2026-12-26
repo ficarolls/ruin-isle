@@ -706,7 +706,8 @@ export const SOUNDS = {
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   // The Hearth wakes (isle-hearth): its camp fire takes from the lantern, a door opens (wood, as a chest's lid), the
   // window lamp takes fire, the lectern's book opens a page.
-  hearthFire: fixed('fireTake', 1), hearthDoor: fixed('chest', 1), lamp: fixed('fireBreath', 1), lectern: fixed('page', 1),
+  hearthFire: fixed('fireTake', 1), hearthLook: null, // the eye's turn to the fire: Flick's line is its sound
+  hearthDoor: fixed('chest', 1), lamp: fixed('fireBreath', 1), lectern: fixed('page', 1),
   chapterEnd: null, // The card at the Hearth: Flick's line and the quiet are its sound.
   firstLook: null, // The eye's glance at the mountain: Flick's line is its sound.
   deedLook: null, // The eye going after the Watcher to the breach: his steps are its sound.

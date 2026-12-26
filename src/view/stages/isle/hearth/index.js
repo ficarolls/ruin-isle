@@ -39,10 +39,7 @@ export const hearthView = {
     const land = makeBodyLand(toon);
     group.add(land.group);
     const material = blockMaterial(toon, 'hearth-blocks');
-    const village = new THREE.Mesh(STATIC, material);
-    village.name = 'HearthBlocks';
-    village.castShadow = village.receiveShadow = true;
-    group.add(village);
+    // The blocks themselves are the part's plain picture (`shapes`), drawn always: not drawn twice here.
     const doors = doorBlocks().map(d => {
       const mesh = new THREE.Mesh(d.geometry, material);
       mesh.name = `HearthDoor-${d.name}`;

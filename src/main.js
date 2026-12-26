@@ -728,7 +728,8 @@ function chapterCard(line, seconds) {
   chapter.t += seconds;
   if (chapter.state === 'wait') {
     // (a line that is never shown, muted or dropped, keeps it back no more than a few seconds)
-    if (line?.name === 'hearthEnd') { chapter.heard = true; chapter.t = 0; return; }
+    // It waits for the line on screen to end (Flick's own for the card, or any other): one after the other.
+    if (line) { if (line.name === 'hearthEnd') chapter.heard = true; chapter.t = 0; return; }
     if (chapter.heard ? chapter.t < CHAPTER.after : chapter.t < CHAPTER.lineWait) return;
     Object.assign(chapter, { state: 'on', t: 0 });
     card.style.opacity = '0';

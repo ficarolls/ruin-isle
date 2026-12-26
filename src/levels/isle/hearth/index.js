@@ -72,10 +72,13 @@ const script = {
     const warm = !!run.lit?.includes('meadow');
     if (warm && !story.landed && !hero.air) story.landed = true;
     // Back after another fire: the square has changed; Flick says so once a look.
-    const look = lookOf(run);
-    if (story.landed && look > story.seen) {
-      if (story.seen > 0 && !hero.air) events.push({ type: 'say', line: 'hearthBack' });
-      if (!hero.air) story.seen = look;
+    // (Not on the tick the chapter's card comes: its own line goes first, one after the other.)
+    const look = lookOf(run), ending = warm && story.landed && !story.ended && !hero.air && flat(hero, SQUARE) < SQUARE.r;
+    if (story.landed && look > story.seen && !hero.air) {
+      if (story.seen > 0 && !ending) {
+        events.push({ type: 'say', line: 'hearthBack' }, { type: 'hearthLook', x: FIRE_PLACE.x, y: GROUND + 1.6, z: FIRE_PLACE.z });
+      }
+      story.seen = look;
     }
     // On the Hearth's square: the end of what can be played for now. Flick's line, and a quiet card over the living
     // picture (main.js). (isle-forest moves it to the last fire that can be lit.)

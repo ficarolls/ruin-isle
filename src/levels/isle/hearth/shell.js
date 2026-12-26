@@ -23,7 +23,7 @@ export function into(t, x, z) {
  *  treads of .4 m, 1.8 m wide, down to the square. */
 export const PLINTH = { margin: .4, front: 1.3, riser: .3, tread: .4, width: 1.8 };
 /** How far a roof runs out over the walls, and its rise to the ridge (tools/hearth.py's gables). */
-const ROOF = { cottage: { rise: 2.1, over: .55 }, tall: { rise: 2.5, over: .55 }, long: { rise: 2.1, over: .55 } };
+export const ROOF = { cottage: { rise: 2.1, over: .55 }, tall: { rise: 2.5, over: .55 }, long: { rise: 2.1, over: .55 } };
 /** Where a house's door is along its front. */
 const DOOR_A = { cottage: -1.2, tall: 0, long: 0 };
 const WALL = .3;
@@ -36,9 +36,9 @@ export const DOOR_W = 1.6;
  * `house` indexes HOUSES.
  */
 export const DOORS = [
-  { name: 'bakery', house: 6, opens: 'press' },
+  { name: 'bakery', house: 5, opens: 'press' },
   { name: 'book', house: 3, opens: 'press' },
-  { name: 'lamp', house: 7, opens: 'flame' }
+  { name: 'lamp', house: 6, opens: 'flame' }
 ];
 const doorOf = i => DOORS.find(d => d.house === i) ?? null;
 
@@ -66,12 +66,22 @@ export function houseShell(h, i) {
   }
   // The porch posts of a long house.
   if (h.kind === 'long') for (const s of [-1.7, 1.7]) walls.push({ name: `house-${i}-post`, a: s, f: hd + 1.6, ha: .15, hf: .15, low: base - 1, high: base + 2.6 });
-  // Two roof planes, each from the ridge (over f = 0, `rise` over the eaves) down and out past the walls by `over`.
-  const run = hd + roof.over, slope = roof.rise / hd, boards = [];
-  for (const side of [1, -1]) {
-    // Ahead (up the plane) is toward the ridge: against `side`.
-    const mid = out(h, 0, side * run / 2), dir = { x: -side * Math.sin(h.yaw), z: -side * Math.cos(h.yaw) };
-    boards.push({ hl: run / 2, hw: hw + roof.over, pose: { x: mid.x, z: mid.z, y: top + roof.rise - slope * run / 2, yaw: Math.atan2(dir.z, dir.x), pitch: Math.atan(slope), roll: 0 } });
+  // Two roof planes, each from the ridge down and out past the walls by `over`: the ridge along the front (over f = 0),
+  // or, on a house whose gable faces the square, along its depth (over a = 0).
+  const boards = [];
+  if (!h.gable) {
+    const run = hd + roof.over, slope = roof.rise / hd;
+    for (const side of [1, -1]) {
+      // Ahead (up the plane) is toward the ridge: against `side`.
+      const mid = out(h, 0, side * run / 2), dir = { x: -side * Math.sin(h.yaw), z: -side * Math.cos(h.yaw) };
+      boards.push({ hl: run / 2, hw: hw + roof.over, pose: { x: mid.x, z: mid.z, y: top + roof.rise - slope * run / 2, yaw: Math.atan2(dir.z, dir.x), pitch: Math.atan(slope), roll: 0 } });
+    }
+  } else {
+    const run = hw + roof.over, slope = roof.rise / hw;
+    for (const side of [1, -1]) {
+      const mid = out(h, side * run / 2, 0), dir = { x: -side * Math.cos(h.yaw), z: side * Math.sin(h.yaw) };
+      boards.push({ hl: run / 2, hw: hd + roof.over, pose: { x: mid.x, z: mid.z, y: top + roof.rise - slope * run / 2, yaw: Math.atan2(dir.z, dir.x), pitch: Math.atan(slope), roll: 0 } });
+    }
   }
   return { plinth, stairs, walls, boards, door: door && { ...door, a: da, f: hd, base }, top, ridge: top + roof.rise };
 }
@@ -82,9 +92,10 @@ export const BELFRY = 7.5, TOWER_TOP = 14;
 export function towerShell() {
   const t = { ...TOWER, yaw: toFire(TOWER.x, TOWER.z), w: 5, d: 5, plinth: TOWER.plinth, kind: 'tower' };
   const hw = TOWER.half, base = GROUND + TOWER.plinth, n = Math.ceil(TOWER.plinth / PLINTH.riser - 1e-9);
-  const plinth = { a0: -2.5, a1: 2.5, f0: -2.5, f1: 2.5, top: base };
+  // A landing of a metre before its door, as the houses have.
+  const plinth = { a0: -2.5, a1: 2.5, f0: -2.5, f1: 3.5, top: base };
   const stairs = [];
-  for (let k = 1; k < n; k++) stairs.push({ a0: -PLINTH.width / 2, a1: PLINTH.width / 2, f0: 2.5 + (k - 1) * PLINTH.tread, f1: 2.5 + k * PLINTH.tread, top: GROUND + TOWER.plinth * (n - k) / n });
+  for (let k = 1; k < n; k++) stairs.push({ a0: -PLINTH.width / 2, a1: PLINTH.width / 2, f0: 3.5 + (k - 1) * PLINTH.tread, f1: 3.5 + k * PLINTH.tread, top: GROUND + TOWER.plinth * (n - k) / n });
   const walls = [{ name: 'tower-shaft', a: 0, f: 0, ha: hw, hf: hw, low: GROUND - 1, high: GROUND + BELFRY }];
   for (const [sa, sf] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) walls.push({ name: 'tower-post', a: sa * (hw - .25), f: sf * (hw - .25), ha: .25, hf: .25, low: GROUND + BELFRY - .2, high: GROUND + TOWER_TOP });
   const floorAt = y => ({ hl: hw, hw, pose: { x: t.x, z: t.z, y, yaw: t.yaw, pitch: 0, roll: 0 } });
@@ -115,8 +126,39 @@ export function gardenLand(open = false) {
 export const SHELLS = HOUSES.map(houseShell);
 export const TOWER_SHELL = towerShell();
 
+/** The top of a house's roof at (x, z), or null off it. */
+function roofTop(i, x, z) {
+  let best = null;
+  for (const b of SHELLS[i].boards) {
+    const c = Math.cos(b.pose.yaw), n = Math.sin(b.pose.yaw), dx = x - b.pose.x, dz = z - b.pose.z, a = dx * c + dz * n, sd = -dx * n + dz * c;
+    if (Math.abs(a) <= b.hl + 1e-6 && Math.abs(sd) <= b.hw + 1e-6) { const y = b.pose.y + a * Math.tan(b.pose.pitch); if (best === null || y > best) best = y; }
+  }
+  return best;
+}
+/** The nearest point of a house's roof (its outline in its frame) toward a point. */
+function roofEdge(i, x, z) {
+  const h = HOUSES[i], r = ROOF[h.kind], p = into(h, x, z);
+  const ea = h.w / 2 + r.over - .05, ef = h.d / 2 + r.over - .05;
+  const q = out(h, Math.max(-ea, Math.min(ea, p.a)), Math.max(-ef, Math.min(ef, p.f)));
+  return { ...q, y: roofTop(i, q.x, q.z) };
+}
+/**
+ * Planks from roof to roof over the gaps, so the roofs make a run round the square (all but the landing's gap in the
+ * south, and the gap from the tall house to the belfry, which wants the spear's lunge): `[from, to, width]`, houses by
+ * index; a wide one is a covered passage, walked under too.
+ */
+export const PLANKS = [[1, 2, .7], [6, 7, .7], [8, 9, 2.4]];
+function plankBoard([i, j, width]) {
+  const a0 = roofEdge(i, HOUSES[j].x, HOUSES[j].z), b0 = roofEdge(j, HOUSES[i].x, HOUSES[i].z);
+  const a = roofEdge(i, b0.x, b0.z), b = roofEdge(j, a.x, a.z);
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  if (len < .3) return null;
+  return { plank: [i, j], hl: len / 2 + .35, hw: width / 2, pose: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y: (a.y + b.y) / 2, yaw: Math.atan2(b.z - a.z, b.x - a.x), pitch: Math.atan2(b.y - a.y, len), roll: 0 } };
+}
+export const PLANK_BOARDS = PLANKS.map(plankBoard).filter(Boolean);
+
 /** Board ids of the Hearth: 1500 and up (its things are 1000 and up). */
-export const BOARDS = [...SHELLS.flatMap(s => s.boards), ...TOWER_SHELL.boards].map((b, i) => ({ id: 1500 + i, fixed: true, ...b, prev: b.pose }));
+export const BOARDS = [...SHELLS.flatMap(s => s.boards), ...TOWER_SHELL.boards, ...PLANK_BOARDS].map((b, i) => ({ id: 1500 + i, fixed: true, ...b, prev: b.pose }));
 
 /** Where the camp fire's light reaches on the square, by the count of fires (0: cold). The hunt's circle is apart. */
 export const FIRE_LIGHT = [0, 6, 9, 12, 15];

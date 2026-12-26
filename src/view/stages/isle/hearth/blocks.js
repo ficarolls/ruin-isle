@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GROUND } from '../../../../levels/isle/hearth/base.js';
-import { BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, SQUARE, WELL } from '../../../../levels/isle/hearth/village.js';
-import { BOARDS, CHESTS, DOOR_W, GARDEN, LAMP, LECTERN, SHELLS, TOWER_SHELL, gardenLand } from '../../../../levels/isle/hearth/shell.js';
+import { BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL } from '../../../../levels/isle/hearth/village.js';
+import { BOARDS, CHESTS, DOOR_W, GARDEN, PLANK_BOARDS, LAMP, LECTERN, SHELLS, TOWER_SHELL, gardenLand } from '../../../../levels/isle/hearth/shell.js';
 
 export const TINT = {
   paving: [.62, .58, .52], stone: [.6, .57, .52], step: [.7, .66, .6], plaster: [.86, .8, .68], roof: [.66, .36, .22],
@@ -35,30 +35,37 @@ function boardSlab(b, tint, thick = .25) {
   g.applyMatrix4(p4.makeRotationZ(b.pose.pitch ?? 0)).applyMatrix4(r4.makeRotationY(-b.pose.yaw)).applyMatrix4(m4.makeTranslation(b.pose.x, b.pose.y, b.pose.z));
   return tinted(g, tint);
 }
-/** The triangle of a gable end under the roof: at the house's side `a`, from the eaves `top` to the ridge. */
-function gable(h, shell, side) {
-  const hd = h.d / 2, a = side * (h.w / 2 - .05), rise = shell.ridge - shell.top;
-  const shape = new THREE.Shape([new THREE.Vector2(-hd, 0), new THREE.Vector2(hd, 0), new THREE.Vector2(0, rise)]);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: .2, bevelEnabled: false }).translate(0, 0, -.1);
-  // The shape's x runs along the house's depth (f), its depth across (a).
-  g.applyMatrix4(r4.makeRotationY(Math.PI / 2)).applyMatrix4(m4.makeTranslation(a, shell.top, 0));
-  g.applyMatrix4(r4.makeRotationY(h.yaw)).applyMatrix4(m4.makeTranslation(h.x, 0, h.z));
-  return tinted(g, TINT.gable);
+/** The two triangles of a house's gable ends under its roof, from the eaves `top` to the ridge: at its sides (a = ±),
+ *  or at its front and back for a house whose gable faces the square. */
+function gables(h, shell) {
+  const rise = shell.ridge - shell.top, out_ = [];
+  const half = h.gable ? h.w / 2 : h.d / 2, at = h.gable ? h.d / 2 - .05 : h.w / 2 - .05;
+  for (const side of [-1, 1]) {
+    const shape = new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(0, rise)]);
+    const g = new THREE.ExtrudeGeometry(shape, { depth: .2, bevelEnabled: false }).translate(0, 0, -.1);
+    // The shape's x runs along the gable's width; for a side gable it turns to run along the depth (f).
+    if (!h.gable) g.applyMatrix4(r4.makeRotationY(Math.PI / 2)).applyMatrix4(m4.makeTranslation(side * at, shell.top, 0));
+    else g.applyMatrix4(m4.makeTranslation(0, shell.top, side * at));
+    g.applyMatrix4(r4.makeRotationY(h.yaw)).applyMatrix4(m4.makeTranslation(h.x, 0, h.z));
+    out_.push(tinted(g, TINT.gable));
+  }
+  return out_;
 }
 const disc = (x, y, z, r, h, tint, n = 16) => tinted(new THREE.CylinderGeometry(r, r, h, n).translate(x, y + h / 2, z), tint);
 
 /** Everything of the Hearth that never changes, as one geometry with `_tint`. */
 export function staticBlocks() {
   const parts = [];
-  // The paving of the square, a hair over the ground.
-  parts.push(disc(SQUARE.x, GROUND - .3, SQUARE.z, SQUARE.r, .45, TINT.paving, 48));
+  // The paving of the square and its two low steps down to the ring round the fire.
+  parts.push(disc(SQUARE.x, GROUND - 1, SQUARE.z, SQUARE.r, PAVING.y - GROUND + 1, TINT.paving, 48));
+  for (const st of PAVING.steps) parts.push(disc(SQUARE.x, GROUND - 1.01, SQUARE.z, st.r, st.y - GROUND + 1.02, TINT.step, 48));
   for (const [i, h] of HOUSES.entries()) {
     const s = SHELLS[i];
     if (s.plinth) parts.push(frameBox(h, s.plinth.a0, s.plinth.a1, s.plinth.f0, s.plinth.f1, GROUND - 1, s.plinth.top, TINT.stone));
     for (const st of s.stairs) parts.push(frameBox(h, st.a0, st.a1, st.f0, st.f1, GROUND - 1, st.top, TINT.step));
     for (const w of s.walls) parts.push(frameBox(h, w.a - w.ha, w.a + w.ha, w.f - w.hf, w.f + w.hf, Math.max(GROUND - .5, w.low), w.high, /post/.test(w.name) ? TINT.wood : TINT.plaster));
     for (const b of s.boards) parts.push(boardSlab(b, TINT.roof));
-    parts.push(gable(h, s, -1), gable(h, s, 1));
+    parts.push(...gables(h, s));
     // A room's floor inside an open house.
     if (s.door) parts.push(frameBox(h, -h.w / 2, h.w / 2, -h.d / 2, h.d / 2, GROUND - .5, s.door.base + .02, TINT.wood));
   }
@@ -69,6 +76,11 @@ export function staticBlocks() {
   for (const b of t.boards) parts.push(boardSlab(b, TINT.tower, .4));
   for (const r of gardenLand(true)) parts.push(frameBox(GARDEN, r.a0, r.a1, r.f0, r.f1, GROUND - 1, r.top, TINT.stone));
   parts.push(disc(WELL.x, GROUND - .2, WELL.z, WELL.r, 1.1, TINT.stone));
+  for (const b of PLANK_BOARDS) parts.push(boardSlab(b, TINT.wood, .2));
+  parts.push(disc(TREE.x, GROUND - .5, TREE.z, TREE.r, TREE.crown.y0 + 1, TINT.wood, 8));
+  parts.push(tinted(new THREE.IcosahedronGeometry(TREE.crown.r, 1).scale(1, .8, 1).translate(TREE.x, GROUND + (TREE.crown.y0 + TREE.crown.y1) / 2, TREE.z), [.36, .46, .26]));
+  parts.push(frameBox(STALL, -STALL.w / 2, STALL.w / 2, -STALL.d / 2, STALL.d / 2, GROUND, GROUND + STALL.h, TINT.wood));
+  for (const st of SEATS) parts.push(disc(st.x, PAVING.steps.at(-1).y - .1, st.z, st.r, st.h + .1, TINT.stone, 8));
   parts.push(disc(BRIDGE_FOOT.x, GROUND - 2, BRIDGE_FOOT.z, BRIDGE_FOOT.r, BRIDGE_FOOT.h + 2, TINT.tower, 20));
   parts.push(frameBox({ ...LOW_WALL }, -LOW_WALL.w / 2, LOW_WALL.w / 2, -LOW_WALL.d / 2, LOW_WALL.d / 2, GROUND - .2, GROUND + LOW_WALL.h, TINT.stone));
   parts.push(frameBox({ ...BENCH }, -BENCH.w / 2, BENCH.w / 2, -.25, .25, GROUND, GROUND + .6, TINT.wood));
@@ -152,7 +164,7 @@ export const MAP_QUARTERS = { meadow: Math.PI / 2, forest: Math.PI, cave: 0, sho
 export function mapBlocks() {
   const parts = [];
   for (const [k, [part, angle]] of Object.entries(MAP_QUARTERS).entries()) {
-    const g = new THREE.RingGeometry(4.2, 8.6, 12, 1, -angle - Math.PI / 4 + .06, Math.PI / 2 - .12).rotateX(-Math.PI / 2).translate(SQUARE.x, GROUND + .17, SQUARE.z);
+    const g = new THREE.RingGeometry(4.2, 7.5, 12, 1, -angle - Math.PI / 4 + .06, Math.PI / 2 - .12).rotateX(-Math.PI / 2).translate(SQUARE.x, PAVING.steps.at(-1).y + .02, SQUARE.z);
     parts.push(withLook(tinted(g, TINT.gold), k + 1));
     parts.push(withLook(tinted(g.clone().translate(0, -.01, 0), TINT.map), 0));
   }
