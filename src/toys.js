@@ -643,7 +643,8 @@ function burnCells(run, index, events) {
     const x0 = b.i * cell, z0 = b.j * cell;
     const y = fuelOf(run, index, b.k)?.y ?? rules.groundOf(run).height(x0 + cell / 2, z0 + cell / 2), flame = fireSpan(y);
     const within = body => body.x >= x0 && body.x < x0 + cell && body.z >= z0 && body.z < z0 + cell && overlap(flame, body);
-    if (within({ x: hero.x, z: hero.z, y: hero.y, tall: TALL })) {
+    // Embers that smoulder for good warm, never burn: the cell under them hurts nobody (the second blind player).
+    if (within({ x: hero.x, z: hero.z, y: hero.y, tall: TALL }) && !smoulderCell(index, b.k)) {
       hurtHero(run, { hearts: 1, way: 'fire', source: 'fire', id: b.k, since: b.seen ?? b.at, by: b.by, x: hero.x, z: hero.z }, events);
       rules.kindle(run, events);
     }
@@ -741,6 +742,12 @@ export function toysPhase(run, at) {
     const seesaw = index.byId.get(run.hero.on);
     if (seesaw?.kind === 'seesaw') launch(run, seesaw, run.hero, events);
   }
+}
+
+/** Whether cell `k` is the bed of smouldering embers. */
+function smoulderCell(index, k) {
+  index.smoulderKeys ??= new Set(index.things.filter(t => KINDS[t.kind]?.smoulder).map(t => key(Math.floor(t.x / index.cell), Math.floor(t.z / index.cell))));
+  return index.smoulderKeys.has(k);
 }
 
 /** How near the hero smouldering embers burn. */
