@@ -6,12 +6,22 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, POOL, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land }
+import { BANK, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { makeShafts } from './light.js';
 
 const STEP = 2;
+/** The ground as drawn: the rules' land, but where the great tree's walk-up root lies (rampAt), the ground under it (read
+ *  just inside and outside its band and blended): that root is drawn as a root (rampGeometry), not as a hill. */
+function land(x, z) {
+  if (rampAt(x, z) === null) return ruleLand(x, z);
+  const dx = x - RAMP.x, dz = z - RAMP.z, r = Math.hypot(dx, dz) || 1, ux = dx / r, uz = dz / r;
+  const a = ruleLand(RAMP.x + ux * (RAMP.r0 - .05), RAMP.z + uz * (RAMP.r0 - .05));
+  const b = ruleLand(RAMP.x + ux * (RAMP.r1 + .05), RAMP.z + uz * (RAMP.r1 + .05));
+  if (a === null || b === null) return a ?? b;
+  return a + (b - a) * (r - RAMP.r0) / (RAMP.r1 - RAMP.r0);
+}
 const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 const open = (x, z) => Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r - 7 || x > -94;
 const knee = (x, z) => x > SPIT.x0 - 1.5 && x < SPIT.x1 + 1.5 && z > SPIT.z0 - 2.5 && z < SPIT.z1 + 2.5;
@@ -110,7 +120,7 @@ function landGeometry() {
  *  top exactly the rules' walking height (rampTop), thick where it grows out of the trunk, thinner at its outer lip.
  *  Bark coordinates (v over 1.5) so the wood look draws grain on it and moss on its top. */
 function rampGeometry() {
-  if (typeof RAMP === 'undefined' || !RAMP || !rampTop) return null;
+
   const a0 = RAMP.a0 * 180 / Math.PI, a1 = RAMP.a1 * 180 / Math.PI, inner = 2.1, steps = Math.ceil((a1 - a0) / 3);
   // The cross-section, inner (in the trunk) to outer lip: [radius, depth under the top].
   const section = [[inner, 3.2], [inner, 0], [RAMP.r0 - .3, -.05], [RAMP.r1 - .4, -.05], [RAMP.r1 + .15, .35], [RAMP.r1 - .1, 1.0], [RAMP.r0 + .4, 1.7], [inner + .9, 2.8]];
@@ -295,11 +305,13 @@ const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) **
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: MASS_SCALE, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, tall: 1.75 },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
+/** Inside the drawn walk-up root: under its top by up to its depth at that point (a margin over it as over land). */
+const inRampRoot = (x, y, z) => { const top = rampAt(x, z); return top !== null && y < top + .4 && y > top - 3.2; };
 const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
 export const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => {
   const h = (y - t.y) / t.tall, r = t.r * trunkRadius(h) + .3;
   return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r;
-}) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4;
+}) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4 || inRampRoot(x, y, z);
 
 /** The burning tree's branch tips, where its flames grow as leaves (beings.js): tools/forest.py ember_trunk prints them
  *  (EMBER_TIPS, about the tree's foot), placed as the tree is (EMBER, FLOOR - .2). */
