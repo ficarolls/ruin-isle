@@ -101,9 +101,10 @@ export function arm(run) {
 }
 
 const powersOf = run => taviOn(run) ? run.powers : run.story.powers;
-// In a memory he is young Halden with a sword and no powers yet (run.story.young, the terrace).
+// In a memory he is young Halden with a sword and no powers yet (run.story.young, the terrace). He knows the art its
+// lesson teaches while he learns it (`run.story.teach`: the counter in memory 1, the fall from the air in memory 2).
 export const has = (run, power) => !power || !run.story?.young && Boolean(powersOf(run)?.[power]);
-export const knows = (run, art) => taviOn(run) && (Boolean(run.arts?.[art]) || art === 'counter' && !!run.story?.young);
+export const knows = (run, art) => taviOn(run) && (Boolean(run.arts?.[art]) || !!run.story?.young && art === (run.story.teach ?? 'counter'));
 const chargeOf = run => taviOn(run) ? run.charge : run.story.charge;
 function setCharge(run, value) {
   if (taviOn(run)) run.charge = value;

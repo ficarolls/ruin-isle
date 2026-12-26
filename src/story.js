@@ -38,7 +38,18 @@ export const taleOf = run => run.tale ??= { ...newTale(), phase: run.part === 'y
 export const memoriesDone = run => (run.lit?.length ?? 0) - (taleOf(run).memory ? 1 : 0);
 /** Whether Flick keeps silent now: from the end of M3 until the reconciliation. */
 // A part's film (the meadow's first fire, `run.film`) is silent too: no banter over it.
-export const silent = run => !!run.film || taleOf(run).quietUntil !== null && !run.tale.mended;
+/**
+ * The one filter of lines, by reason, strictest first: 'quiet' (from the end of M3 until the mend: nothing of Flick at
+ * all; what was queued before stays), 'hunt' (the hand's hunt: banter dropped, story lines said), 'film' (a film or a
+ * memory: banter dropped), or null. src/app/talk.js applies it where lines are queued and shown.
+ */
+export function hushOf(run) {
+  const tale = taleOf(run);
+  if (tale.quietUntil !== null && !tale.mended) return 'quiet';
+  if (tale.hunt === 'active') return 'hunt';
+  return run.film ? 'film' : null;
+}
+export const silent = run => hushOf(run) !== null;
 const allPowers = run => arsenal.TAVI_POWERS.every(name => run.powers?.[name]);
 
 /** Flick has jumped into the lantern: the island is open. */
@@ -249,9 +260,8 @@ export function talePhase(run, events) {
   if (tale.hunt === 'pending' && run.part !== tale.huntFrom) startHunt(run, events);
   // The stand-in of the hunt: it is over when the hero stands in the Hearth.
   if (tale.hunt === 'active' && run.part === 'hearth' && !run.hero.air && !levelOf(run).hunt) endHunt(run, events);
-  // The memory owed: a place without its scene (by number: `level.memory[n]`) ends it as a skip would; a scene the
-  // controller begins itself (`begin`) starts once the hero stands calm in the part of that fire (memory 1 is begun by
-  // the meadow's own film).
+  // The memory owed: a place without its scene ends it as a skip would; a scene the controller begins itself (`begin`)
+  // starts once the hero stands calm in the part of that fire (memory 1 is begun by the meadow's own film).
   const scene = owed && tale.memory === owed ? levelOf(run).memory?.[owed] : null;
   if (owed && tale.memory === owed && !scene) endMemory(run, events, { skipped: true });
   else if (scene?.begin && !run.memoryBack && mayBeginMemory(run, owed)) scene.begin(run, events);
@@ -260,7 +270,8 @@ export function talePhase(run, events) {
     if (tale.held >= HELP.hold) answerHelp(run, true, events);
     else if (tale.clock >= tale.offer.until) answerHelp(run, false, events);
   }
-  if (silent(run) && allPowers(run) && tale.clock >= tale.quietUntil) {
+  // Only a silence that began (M3 set its end): a null end would pass the clock's comparison.
+  if (silent(run) && tale.quietUntil !== null && allPowers(run) && tale.clock >= tale.quietUntil) {
     tale.mended = true;
     tale.quietUntil = null;
     events.push({ type: 'quiet', on: false }, { type: 'say', line: 'mend' }, { type: 'save', why: 'mend' });
@@ -339,12 +350,13 @@ export function keepIsle(run) {
     parts[name] = { step: (here ? run.stepName : part.step) ?? null, anchor: part.anchor && { ...part.anchor }, done: !!part.done,
       story: structuredClone((here ? run.story : part.story) ?? {}), gates: structuredClone((here ? run.gates : part.gates) ?? {}) };
   }
-  // Saved in a memory: it is kept as owed, not as half played; the save stands where the hero left for it.
+  // Saved in a memory: it is kept as owed, not as half played; the save stands where the hero left for it, in the
+  // part he left (the meadow for memory 1, the part of the second fire for memory 2).
   let part = run.part;
-  if (run.part === 'terrace' && parts.meadow) {
-    part = 'meadow';
-    const back = run.memoryBack;
-    if (back) parts.meadow.anchor = { x: back.x, z: back.z, y: back.y, support: 0 };
+  const back = run.memoryBack, from = back?.part ?? 'meadow';
+  if (run.part === 'terrace' && parts[from]) {
+    part = from;
+    if (back) parts[from].anchor = { x: back.x, z: back.z, y: back.y, support: back.support ?? 0 };
   }
   return {
     v: 2, level: 'isle', seed: run.seed, part, parts,

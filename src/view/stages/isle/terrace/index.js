@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TERRACE, TOWARD } from '../../../../levels/isle/terrace/index.js';
 import { HOURS } from '../mood.js';
+import { buildWinters, winterHour } from './winters.js';
 
 const morning = HOURS[1];
 
@@ -22,6 +23,9 @@ export const MEMORY = {
   clouds: { ...morning.clouds, hotSun: [1.3, 1.0, .7], tint: [1.04, .96, .86] },
   moteColor: [2.2, 1.6, .8]
 };
+
+/** Memory 2's winter dusk (winters.js). */
+const WINTER = winterHour(MEMORY);
 
 const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
 
@@ -66,7 +70,7 @@ export const terraceView = {
     shot.free = true;
     shot.memory = true;
   },
-  hour: run => run.part === 'terrace' ? MEMORY : null,
+  hour: run => run.part === 'terrace' ? run.story?.n === 2 ? WINTER : MEMORY : null,
   past: run => run.part === 'terrace',
   build({ toon }) {
     const group = new THREE.Group();
@@ -150,9 +154,11 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .66, .2), band);` }));
     [[-45.6, 46, -35.9], [-156, 14, -230], [156, 18, -230], [0, 4, -395]].forEach(([x, y, z], i) => fires.setMatrixAt(i, at.makeTranslation(x, y, z)));
     fires.frustumCulled = false;
     fires.visible = false;
+    const winter = buildWinters({ toon });
     return {
-      group: new THREE.Group().add(group, bread, fires),
-      update(run) {
+      group: new THREE.Group().add(group, bread, fires, winter.group),
+      update(run, frame) {
+        winter.update(run, frame?.dt);
         fires.visible = run.part === 'terrace';
         const s = run.part === 'terrace' ? run.story : null, orrin = s && run.enemies.find(e => e.type === 'orrin');
         bread.visible = !!(orrin && s.phase === 'done' && s.after > 50);

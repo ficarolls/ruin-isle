@@ -27,6 +27,7 @@ import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
+import { beginWinters } from '../levels/isle/terrace/winters.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -367,6 +368,21 @@ export function createLab(game) {
         game.view?.reset?.(run);
         game.advance(0);
         return [];
+      }
+      if (kind === 'winters') {
+        // Memory 2 (isle-hunt): two fires lit, the second's memory owed, begun at once from the Hearth's square (the
+        // forest, where it begins in play, is not built on every branch). Back in the Hearth after it.
+        place(run, { at: { x: HEARTH.x, z: HEARTH.z + 10 }, face: { fx: 0, fz: -1 }, powers: ['spear', 'flame'] });
+        run.lit = ['meadow', 'forest'];
+        run.arts = { ...(run.arts ?? {}), counter: true };
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 2 });
+        const events = [];
+        beginWinters(run, events);
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return events.map(e => e.type);
       }
       if (kind === 'flight') {
         // The memory behind, Flick's "Jump." said: on the crag's top facing the Hearth, the cloak ready.

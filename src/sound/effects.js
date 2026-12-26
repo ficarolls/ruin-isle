@@ -744,6 +744,8 @@ export const SOUNDS = {
   fed: sound(e => e.name === 'eye' ? 'fedEye' : 'fed'), fell: fixed('fell', 2),
   flinch: null, // The sword hit already sounds.
   say: null, // A spoken line is text; its scene carries the sound.
+  // Memory 2's shield (isle-hunt): a fall on it is heard by its hit. The snow's puff comes with M2's sound rows.
+  shield: null,
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
   // A blow on a guardian's guard: a dull clang of stone, not the cut's ring (it takes only a share of the blow).
   hit: sound(e => e.guarded ? 'ward' : e.armor ? ['armorClang', 'hitSmall'] : keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
