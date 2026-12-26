@@ -1,0 +1,189 @@
+// The cave's land, hammer, beam and water (isle-cave plan §12, tests 1-7; tasks 6.1 and 6.3).
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { LEVELS } from '../src/levels/index.js';
+import { createRun, step } from '../src/sim.js';
+import { floor } from '../src/levels/ground.js';
+import { place, walk } from './cave-run.js';
+import { apply, hit, restore, whole, worldOf } from '../src/toys.js';
+import { roadHolds, brokenSets } from '../src/lab/road.js';
+import { CRATER, DEEP, FORD_1, FORD_2, HAMMER, ISLE_C, JUT, LAKE, ROAD_LINES, ROOMS, SPOTS, land, roomAt } from '../src/levels/isle/cave/land.js';
+import { BEAM, HAMMER_TRY, ROAD, THINGS } from '../src/levels/isle/cave/toys.js';
+import { GROUPS, HAMMER_SCENE, SEAL, beamPath, facingOf } from '../src/levels/isle/cave/script.js';
+import { caveRun } from './cave-run.js';
+
+const isle = LEVELS.isle;
+
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+test('cave anchors stand on fixed support and lie within 20 s of each other', () => {
+  const run = caveRun();
+  const anchors = isle.anchors('cave');
+  assert.ok(anchors.length >= 9);
+  for (const a of anchors) {
+    const under = floor(run, a.x, a.z, a.y);
+    assert.ok(under && Math.abs(under.y - a.y) < 1e-6, `anchor ${a.x},${a.z} stands on its floor`);
+    assert.ok(isle.fixedSupport(under.id), `anchor ${a.x},${a.z} on fixed support`);
+  }
+  // Along the road each anchor is near the next: 20 s of walking is 110 m; the straight line is kept to half of it.
+  const road = [SPOTS.trail, SPOTS.mouth, SPOTS.gallery, SPOTS.crater, SPOTS.shore, SPOTS.isleB, SPOTS.shelf, SPOTS.door];
+  for (let i = 1; i < road.length; i++) assert.ok(gap(road[i - 1], road[i]) < 55, `anchors ${i - 1} and ${i}: ${gap(road[i - 1], road[i]).toFixed(1)} m`);
+  assert.ok(gap(SPOTS.crater, SPOTS.mine) < 55);
+});
+
+test('the road walks Hearth to bowl and back, both ways, full width, over mixed sets of broken things', () => {
+  const stone = HAMMER_TRY.stone.id;
+  const sets = [{ fallen: {}, broken: [] }, ...brokenSets(isle, 'cave', 12, 3)].map(set => ({ ...set, broken: [...new Set([...set.broken, stone])] }));
+  for (const set of sets) {
+    const run = caveRun();
+    restore(run, set);
+    run.gates.seal = true;
+    assert.deepEqual(roadHolds(run, ROAD, ROAD.bounds).missing, [], JSON.stringify(set));
+  }
+  // Shut, the seal stops the road at the antechamber; whole, the cracked stone stops it at the crater.
+  const shut = caveRun();
+  restore(shut, { fallen: {}, broken: [stone] });
+  assert.deepEqual(roadHolds(shut, ROAD, ROAD.bounds).missing, ['door', 'bowl']);
+  // Over its width: every half metre along the road, 0.6 m to each side is floor (the narrowest place, the stone's
+  // gap, is 1.6 m), never more than a step from the middle's height.
+  for (const line of ROAD_LINES) for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i], len = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / len, nz = (bx - ax) / len;
+    for (let d = 0; d <= len; d += .5) {
+      const x = ax + (bx - ax) * d / len, z = az + (bz - az) * d / len, y = land(x, z);
+      assert.notEqual(y, null, `road ${x.toFixed(1)},${z.toFixed(1)}`);
+      for (const k of [-.6, .6]) {
+        const side = isle.land(x + nx * k, z + nz * k);
+        assert.ok(side !== null && Math.abs(side - y) <= .5 + 1e-9, `width at ${x.toFixed(1)},${z.toFixed(1)}: ${side} against ${y}`);
+      }
+    }
+  }
+});
+
+test('the hammer lies in the crater; a cracked stone and a column stand within 20 m; the road goes on through the stone', () => {
+  assert.ok(Math.hypot(HAMMER.x - CRATER.x, HAMMER.z - CRATER.z) < CRATER.flat);
+  assert.equal(land(HAMMER.x, HAMMER.z), CRATER.floor);
+  assert.ok(gap(HAMMER, HAMMER_TRY.stone) <= 20 && gap(HAMMER, HAMMER_TRY.column) <= 20);
+  assert.equal(HAMMER_TRY.stone.kind, 'stone');
+  assert.equal(HAMMER_TRY.column.kind, 'column');
+  // Whole, the stone cuts the road; it is the only thing that does.
+  const run = caveRun();
+  run.gates.seal = true;
+  const held = roadHolds(run, ROAD, ROAD.bounds);
+  assert.ok(held.missing.includes('shore'));
+  assert.deepEqual(held.blockers, [HAMMER_TRY.stone.id]);
+  // The sword only sparks on it; the hammer breaks it.
+  const events = [];
+  apply(run, HAMMER_TRY.stone, 'sword', { by: 'hero', x: 0, z: 0 }, events);
+  assert.ok(whole(run, HAMMER_TRY.stone));
+  apply(run, HAMMER_TRY.stone, 'hammer', { by: 'hero', x: 0, z: 0 }, events);
+  assert.ok(!whole(run, HAMMER_TRY.stone));
+});
+
+test('the fourth press of the chain is the hammer: it breaks the cracked stone', () => {
+  const s = HAMMER_TRY.stone, at = { x: s.x + 1.6, z: s.z + 1.1 };
+  const run = caveRun(at, { powers: { hammer: true } });
+  const d = Math.hypot(s.x - at.x, s.z - at.z);
+  Object.assign(run.hero, { fx: (s.x - at.x) / d, fz: (s.z - at.z) / d });
+  let broke = null;
+  for (let t = 0; t < 240 && broke === null; t++) {
+    const press = t % 16 === 0 && t < 160;
+    const events = step(run, { strike: press });
+    if (events.some(e => e.type === 'break' && e.id === s.id)) broke = t;
+  }
+  assert.notEqual(broke, null, 'the stone broke');
+  assert.ok(!whole(run, s));
+});
+
+test('hammer scene under 6 s; skip grants at once; the power stays; nothing in the crater hears the first smash', () => {
+  assert.ok(HAMMER_SCENE.ticks <= 360);
+  const at = { x: HAMMER.x + 1, z: HAMMER.z };
+  const run = caveRun(at);
+  step(run, {});
+  assert.equal(run.story.hammer, 'scene');
+  let t = 0;
+  while (run.story.hammer === 'scene' && t < 400) { step(run, {}); t++; }
+  assert.ok(t <= HAMMER_SCENE.ticks + 2, `scene ${t} ticks`);
+  assert.equal(run.powers.hammer, true);
+  // Held power skips it.
+  const skip = caveRun(at);
+  step(skip, {});
+  let s = 0;
+  while (skip.story.hammer === 'scene' && s < 400) { step(skip, { powerHeld: true }); s++; }
+  assert.ok(s <= HAMMER_SCENE.skip + 2, `skipped in ${s}`);
+  assert.equal(skip.powers.hammer, true);
+  // Kept: a copy of the run (as a save carries it) has it, and the scene never plays again.
+  const copy = JSON.parse(JSON.stringify(skip));
+  assert.equal(copy.powers.hammer, true);
+  assert.equal(copy.parts.cave?.story?.hammer ?? copy.story.hammer, 'taken');
+  // No group of foes lives in the crater's room of hearing.
+  assert.ok(!Object.values(GROUPS).some(g => g.room === 'crater'));
+  assert.equal(roomAt(HAMMER.x, HAMMER.z, CRATER.floor), 'crater');
+});
+
+test('the beam riddle solves from all 64 prism starts, D broken early or late, turned by every weapon; only the hammer and a fall break D; the seal opens for good', () => {
+  const ctx = { by: 'hero', x: 0, z: 0 };
+  for (const early of [true, false]) for (let a0 = 0; a0 < 8; a0++) for (let b0 = 0; b0 < 8; b0++) {
+    const run = caveRun();
+    const w = worldOf(run);
+    (w.toys[BEAM.a.id] ??= {}).turn = a0;
+    (w.toys[BEAM.b.id] ??= {}).turn = b0;
+    if (early) apply(run, BEAM.d, 'hammer', ctx, []);
+    const tools = ['sword', 'spear', 'hammer'];
+    let n = 0;
+    while (facingOf(run, BEAM.a) !== 0) apply(run, BEAM.a, tools[n++ % 3], ctx, []);
+    while (facingOf(run, BEAM.b) !== 315) apply(run, BEAM.b, tools[n++ % 3], ctx, []);
+    if (!early) assert.equal(beamPath(run).end, BEAM.d.id, 'whole, D stops the beam');
+    if (!early) apply(run, BEAM.d, 'hammer', ctx, []);
+    assert.equal(beamPath(run).end, 'seal', `start ${a0},${b0}`);
+  }
+  // What breaks D and what does not.
+  for (const [tool, breaks] of [['sword', false], ['spear', false], ['fire', false], ['dawn', false], ['hammer', true], ['fall', true]]) {
+    const run = caveRun();
+    apply(run, BEAM.d, tool, ctx, []);
+    assert.equal(!whole(run, BEAM.d), breaks, tool);
+  }
+  // Nothing breaks a prism; a burning blade turns it once, as steel does.
+  const burn = caveRun();
+  for (const tool of ['sword', 'spear', 'hammer', 'fire', 'dawn', 'fall']) apply(burn, BEAM.a, tool, ctx, []);
+  assert.ok(whole(burn, BEAM.a));
+  const before = facingOf(burn, BEAM.a);
+  hit(burn, { id: 991, by: 'hero', weapon: 'sword', flame: true, dir: { fx: 1, fz: 0 }, shape: { kind: 'circle', x: BEAM.a.x - .8, z: BEAM.a.z, r: 1.2, low: LAKE.y - .5, high: LAKE.y + 2.2 } }, []);
+  assert.equal(facingOf(burn, BEAM.a), (before + 45) % 360);
+  // Held 60 ticks the seal opens, and stays open in a copy of the run.
+  const run = caveRun(SPOTS.shore);
+  const w = worldOf(run);
+  (w.toys[BEAM.a.id] ??= {}).turn = 2;
+  (w.toys[BEAM.b.id] ??= {}).turn = 2;
+  apply(run, BEAM.d, 'hammer', ctx, []);
+  for (let t = 0; t < SEAL.charge + 5; t++) step(run, {});
+  assert.equal(run.gates.seal, true);
+  assert.equal(run.story.seal.open, true);
+  assert.equal(JSON.parse(JSON.stringify(run)).gates.seal, true);
+});
+
+test('deep water returns the hero near where he went in, one heart; the fords walk full width; the lunge flies the 5 m gap to island C', () => {
+  // Off the south shore into the deep: back on the shore near where he went in, a heart less.
+  const edge = { x: 136, z: -259 };
+  const run = caveRun(edge);
+  const hearts = run.hero.hearts;
+  let back = null;
+  for (let t = 0; t < 240 && !back; t++) for (const e of step(run, { x: 0, z: -1 })) if (e.type === 'back') back = e;
+  assert.ok(back, 'he came back');
+  assert.ok(Math.hypot(back.x - edge.x, back.z - edge.z) < 4, `back at ${back.x.toFixed(1)},${back.z.toFixed(1)}`);
+  assert.equal(run.hero.hearts, hearts - 1);
+  // The fords: floor over their whole width, at the water's height.
+  for (const f of [FORD_1, FORD_2]) for (let x = f.x0 + .1; x <= f.x1 - .1; x += .4) for (let z = f.z0 + .1; z <= f.z1 - .1; z += .5) {
+    assert.ok(land(x, z) !== null, `ford ${x},${z}`);
+  }
+  // The gap from the jut to island C: 5 m of deep water, lips level (a lunge from 2 m short of the edge flies it).
+  assert.equal(land((JUT.x0 + JUT.x1) / 2, JUT.z0 + .2), LAKE.y);
+  assert.equal(land(ISLE_C.x, ISLE_C.z + ISLE_C.r - .2), LAKE.y);
+  assert.ok(Math.abs((JUT.z0) - (ISLE_C.z + ISLE_C.r) - 5) < .01);
+  assert.equal(land(ISLE_C.x, JUT.z0 - 3), null);
+  // A run and a strike from the jut: the lunge flies the gap.
+  const lunge = caveRun({ x: (JUT.x0 + JUT.x1) / 2, z: JUT.z1 - 1.5 });
+  for (let t = 0; t < 80; t++) step(lunge, { x: 0, z: -1, run: true, strike: t === 26 });
+  for (let t = 0; t < 40; t++) step(lunge, {});
+  assert.ok(Math.hypot(lunge.hero.x - ISLE_C.x, lunge.hero.z - ISLE_C.z) <= ISLE_C.r + .1, `stands at ${lunge.hero.x.toFixed(1)},${lunge.hero.z.toFixed(1)}`);
+  void DEEP; void ROOMS; void THINGS;
+});

@@ -18,6 +18,8 @@ const crystal = (id, x, z, note, extra = {}) => at(id, 'crystal', x, z, { note, 
 /** The bore's row: six crystals going in, a phrase of the cave's theme when struck in order. */
 export const ROW = [[118, -216.6, 2], [121.5, -211.4, 3], [125, -216.6, 4], [128.5, -211.4, 2], [132, -216.6, 5], [136, -211.4, 4]]
   .map(([x, z, note], i) => crystal(3001 + i, x, z, note));
+/** At the gallery's door: the first one whose ring reaches the roost (its nearest bell wakes and comes to look). */
+export const DOOR_CRYSTAL = crystal(3007, 144, -208.6, 6);
 
 /**
  * The beam: daylight through a crack of the lake hall's vault (`SOURCE`, high on the east) falls on prism A; each
@@ -59,12 +61,26 @@ export const SWING = {
 };
 
 export const THINGS = [
-  ...ROW, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
+  ...ROW, DOOR_CRYSTAL, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
   SWING.seesaw, SWING.load, SWING.rope
 ];
 
 /** The road of the story (land.js ROAD_LINES): what falls on it crumbles into rubble. */
-export const ROAD = { width: 3, lines: ROAD_LINES };
+export const ROAD = {
+  width: 3, lines: ROAD_LINES,
+  // The story's own doors on the road: the seal (opened by the beam) and the cracked stone (by the hammer).
+  gates: ['seal'], open: [3030],
+  from: { x: 76, z: -208.5 },
+  to: [
+    { name: 'crater', x: 172, z: -236 },
+    { name: 'shore', x: 146, z: -259 },
+    { name: 'isleB', x: 152.4, z: -276 },
+    { name: 'shelf', x: 144, z: -287 },
+    { name: 'door', x: 136, z: -297 },
+    { name: 'bowl', x: 128, z: -322 }
+  ],
+  bounds: { x0: 72, x1: 200, z0: -332, z1: -196 }
+};
 
 export const caveToys = { things: THINGS, fields: [], water: [DEEP], road: ROAD, bounds: { x0: 72, x1: 240, z0: -334, z1: -120 } };
 

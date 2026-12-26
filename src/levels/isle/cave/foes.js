@@ -57,12 +57,13 @@ function ringer(run, e, events) {
   if (e.move === 'cry' && e.state === 'tell' && e.stateTick === 1) events.push({ type: 'noise', id: e.id, by: e.id, x: e.x, z: e.z, y: e.base ?? e.y, r: ringerSpec(run).cry });
   e.y = ringerHeight(run, e);
   if (e.state !== 'move') return false;
-  if (at) return false;
-  // Nothing fresh: it searches its last point, then flies home and hangs there again.
-  const ears = e.ears;
-  if (ears?.search) {
+  // What the hero himself made it strikes at; a ring, a fallen stone, a cry it only flies to and circles (a decoy).
+  if (at && e.ears.by === 'hero') return false;
+  // Nothing of his fresh: it circles the point it heard (or searches its last one), then flies home and hangs there.
+  const ears = e.ears, point = at ?? ears?.search;
+  if (point) {
     const a = (run.tick * .05 + e.id) % (Math.PI * 2);
-    goTo(run, e, ears.search.x + Math.cos(a) * 2, ears.search.z + Math.sin(a) * 2, ringerSpec(run).speed * .6);
+    goTo(run, e, point.x + Math.cos(a) * 2, point.z + Math.sin(a) * 2, ringerSpec(run).speed * (at ? 1 : .6));
     return true;
   }
   if (goTo(run, e, e.roost.x, e.roost.z, ringerSpec(run).speed)) {
@@ -83,7 +84,7 @@ export function groundRinger(run, e, events) {
   events.push({ type: 'grounded', id: e.id, ...position(e) });
 }
 
-ownWay('ringer', { step: ringer, target: (run, e) => e.ears?.at ?? null });
+ownWay('ringer', { step: ringer, target: (run, e) => e.ears?.by === 'hero' ? e.ears.at : null });
 
 // ---------------------------------------------------------------- the digger
 
@@ -100,16 +101,23 @@ function digger(run, e, events) {
     Object.assign(e, { state: 'move', stateTick: 0, stateTicks: 0 });
     events.push({ type: 'lurkWake', id: e.id, ...position(e) });
   }
+  // Under the ground it is no body in anyone's way (enemies.js `body`).
+  e.airy = e.state === 'buried' || e.move === 'rise' && e.state === 'tell';
   if (e.state === 'buried') {
     e.y = e.base - 3;
-    const point = at ?? e.ears?.search;
+    // Under the ground it keeps going to where it dug in for, or to a fresher noise.
+    if (at) e.dest = { x: at.x, z: at.z };
+    const point = e.dest;
     if (!point) {
       Object.assign(e, { state: 'move', stateTick: 0 });
       e.y = e.base;
       events.push({ type: 'surface', id: e.id, ...position(e) });
       return true;
     }
-    if (goTo(run, e, point.x, point.z, spec.under) || Math.hypot(point.x - e.x, point.z - e.z) < 1) rise(run, e, events);
+    if (burrow(run, e, point, spec.under) || Math.hypot(point.x - e.x, point.z - e.z) < 1) {
+      rise(run, e, events);
+      if (e.state === 'tell') e.dest = null;
+    }
     return true;
   }
   if (e.thrownUntil > run.tick) { e.y = e.base; return false; }
@@ -118,12 +126,24 @@ function digger(run, e, events) {
   if (!at) return true;
   // Something far: it digs in and goes under the ground.
   if (distance(e, at) > spec.dig) {
-    Object.assign(e, { state: 'buried', stateTick: 0, move: null });
+    Object.assign(e, { state: 'buried', stateTick: 0, move: null, dest: { x: at.x, z: at.z } });
     e.y = e.base - 3;
     run.marks = run.marks.filter(m => m.enemyId !== e.id);
     events.push({ type: 'dig', id: e.id, ...position(e) });
     return true;
   }
+  return false;
+}
+
+/** Under the ground: straight on, under everything standing, along the floor it rose from (not through rock, not
+ *  under water or a drop). True when there, or when it can go no farther. */
+function burrow(run, e, point, speed) {
+  const gap = Math.hypot(point.x - e.x, point.z - e.z), step = Math.min(speed / 60, gap);
+  if (gap < .3) return true;
+  const fx = (point.x - e.x) / gap, fz = (point.z - e.z) / gap, x = e.x + fx * step, z = e.z + fz * step;
+  const under = groundOf(run).floor(x, z, e.base + .5, run);
+  if (!under || Math.abs(under.y - e.base) > .6) return true;
+  Object.assign(e, { x, z, fx, fz });
   return false;
 }
 

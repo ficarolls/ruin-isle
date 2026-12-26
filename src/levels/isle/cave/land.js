@@ -16,13 +16,15 @@ const inBounds = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 &&
 
 // ---------------------------------------------------------------- places
 /** The trail up from the end of the Hearth's road to the arch: middle line with heights, half its width. */
-export const TRAIL = [[72, -210, 3, 2], [86, -204, 5.5, 2], [100, -200, 8, 2], [108, -207, 10.5, 2], [113, -214, 12, 2.5]];
+export const TRAIL = [[72, -210, 3, 2], [86, -204, 5.5, 2], [100, -200, 8, 2], [108, -207, 10.5, 2], [111, -211.5, 11.6, 2.2], [115, -214, 12, 2.5]];
 /** The arch at the mountain's foot, and the bore into it. */
 export const MOUTH = { x: 112, z: -214, y: 12 };
-export const BORE = { x0: 110, x1: 140, z0: -218, z1: -210, y: 12 };
+export const BORE = { x0: 114, x1: 140, z0: -218, z1: -210, y: 12 };
 /** The gallery of quiet: the ringers' roost under its ceiling of 10 m. */
 export const GALLERY = { x0: 140, x1: 178, z0: -224, z1: -204, y: 12, ceiling: 22 };
 export const ROOST = { x: 158, z: -214, y: 20 };
+/** Where the gallery opens onto the crater's rim. */
+export const LINK = { x0: 169, x1: 183, z0: -225, z1: -222, y: 12 };
 export const NICHE = { x0: 148, x1: 152, z0: -226, z1: -224, y: 12 };
 /** The crater: its floor, its rim; terraces of half a metre between them all round (an amphitheatre one walks). */
 export const CRATER = { x: 176, z: -236, r: 12, flat: 8, floor: 8, rim: 12 };
@@ -34,10 +36,10 @@ export const STAIR = { x0: 184, x1: 196, z0: -246, z1: -242, y0: 12, y1: 16 };
 export const SHELF = { x0: 188, x1: 196, z0: -242, z1: -230, y: 16 };
 export const MINE = { x0: 189, x1: 200, z0: -229, z1: -210, y: 23 };
 /** The tunnel from the crater to the lake: narrow at its mouth, where the cracked stone stands. */
-export const TUNNEL = [[165.2, -241.5, 12, .8], [162.5, -243.5, 11.8, .8], [158, -246.5, 11, 2], [150, -252, 10.4, 2], [148, -258, 10, 2.2]];
+export const TUNNEL = [[168, -240, 10, .8], [164.6, -242.2, 12, .8], [162.5, -243.5, 11.8, .8], [158, -246.5, 11, 2], [150, -252, 10.4, 2], [148, -258, 10, 2.2]];
 /** The singing wall: a niche off the tunnel's south-east side behind a cracked wall (only the hammer opens it). */
 const SONG_AT = (() => {
-  const [ax, az, ay] = TUNNEL[2], [bx, bz, by] = TUNNEL[3], px = (ax + bx) / 2, pz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az);
+  const [ax, az, ay] = TUNNEL[3], [bx, bz, by] = TUNNEL[4], px = (ax + bx) / 2, pz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az);
   const nx = -(bz - az) / len, nz = (bx - ax) / len, k = nx > 0 ? 1 : -1;
   return { px, pz, y: (ay + by) / 2, nx: nx * k, nz: nz * k };
 })();
@@ -51,7 +53,7 @@ export const SONG = {
 export const LAKE = { x0: 116, x1: 176, z0: -290, z1: -256, y: 10, water: 9.6, ceiling: 40 };
 export const DEEP = { x0: 116, x1: 176, z0: -284, z1: -262 };
 export const ISLE_B = { x: 150, z: -276, r: 4, y: 10 };
-export const ISLE_C = { x: 166, z: -277, r: 3, y: 10 };
+export const ISLE_C = { x: 166, z: -276, r: 3, y: 10 };
 export const JUT = { x0: 164, x1: 168, z0: -268, z1: -262, y: 10 };
 export const FORD_1 = { x0: 148, x1: 152, z0: -273, z1: -262, y: 9.6 };
 export const FORD_2 = { x0: 148, x1: 152, z0: -284, z1: -279, y: 9.6 };
@@ -100,6 +102,7 @@ export function roomFloor(x, z) {
   if (inRect(BORE, x, z)) take(BORE.y);
   if (inRect(GALLERY, x, z)) take(GALLERY.y);
   if (inRect(NICHE, x, z)) take(NICHE.y);
+  if (inRect(LINK, x, z)) take(LINK.y);
   take(craterFloor(x, z));
   if (inRect(STAIR, x, z)) take(STAIR.y0 + (STAIR.y1 - STAIR.y0) * Math.min(1, Math.max(0, (x - STAIR.x0) / (STAIR.x1 - STAIR.x0 - 2))));
   if (inRect(SHELF, x, z)) take(SHELF.y);
@@ -188,7 +191,7 @@ export const FIXED = [
 /** Rooms of hearing: a noise is heard only in its own room (cave/noise.js). Each is shapes and a band of heights. */
 export const ROOMS = [
   { name: 'gallery', y0: 8, y1: 24, has: (x, z) => inRect(BORE, x, z) || inRect(GALLERY, x, z) || inRect(NICHE, x, z) },
-  { name: 'crater', y0: 4, y1: 20, has: (x, z) => craterFloor(x, z) !== null || inRect(STAIR, x, z) || inRect(SHELF, x, z) },
+  { name: 'crater', y0: 4, y1: 20, has: (x, z) => craterFloor(x, z) !== null || inRect(LINK, x, z) || inRect(STAIR, x, z) || inRect(SHELF, x, z) },
   { name: 'mine', y0: 20, y1: 30, has: (x, z) => inRect(MINE, x, z) },
   { name: 'tunnel', y0: 5, y1: 16, has: (x, z) => onPath(TUNNEL, x, z) !== null || inRect(SONG, x, z) },
   { name: 'lake', y0: 4, y1: 40, has: (x, z) => inRect(LAKE, x, z) },
@@ -201,8 +204,8 @@ export const roomAt = (x, z, y) => ROOMS.find(r => y >= r.y0 && y <= r.y1 && r.h
 // ---------------------------------------------------------------- the road, anchors
 /** The road of the story: what falls on it crumbles into rubble (rule 21). */
 export const ROAD_LINES = [
-  [[72, -210], [86, -204], [100, -200], [108, -207], [113, -214], [140, -214], [168, -214], [172, -224], [170, -236], [164, -242]],
-  [[164, -242], [158, -246.5], [150, -252], [148, -258], [150, -262], [150, -276], [150, -284], [142, -287], [136, -291], [136, -300], [128, -310], [128, -320]]
+  [[72, -210], [86, -204], [100, -200], [108, -207], [111, -211.5], [115, -214], [140, -214], [168, -214], [176, -220], [176, -232], [168, -240], [164.6, -242.2]],
+  [[164.6, -242.2], [158, -246.5], [150, -252], [148, -258], [150, -262], [150, -276], [150, -284], [142, -287], [136, -291], [136, -300], [128, -310], [128, -320]]
 ];
 
 const spot = (x, z, y, fx = 0, fz = -1) => ({ x, z, y: y ?? land(x, z), fx, fz });

@@ -4,7 +4,6 @@
 // step C) replaces the blocks; the rings, the beam and the seal stay.
 import * as THREE from 'three';
 import { BOUNDS, DEEP, HALL, LAKE, LEDGE, inMountain, land } from '../../../../levels/isle/cave/land.js';
-import { notes } from '../../../../levels/isle/cave/script.js';
 import { BEAM } from '../../../../levels/isle/cave/toys.js';
 
 /** The height field of the blocks: 1 m cells over what the cave owns of the drawing (the mountain, the trail). */
@@ -48,6 +47,8 @@ const fieldOnce = () => (field ??= fieldGeometry());
 
 /** The noise rings: each grows to its reach in .5 s and fades; at most this many at once. */
 const RINGS = 24, RING_TICKS = 30;
+/** The cave's notes wherever the hero is (as its script keeps them; not imported, the script imports the rules). */
+const notes = run => run.part === 'cave' ? run.story : run.parts?.cave?.story;
 
 export const caveView = {
   name: 'cave',
