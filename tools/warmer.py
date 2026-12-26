@@ -20,7 +20,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from castkit import Figure, but  # noqa: E402
-from folk import eyes, slim, tint, wrap  # noqa: E402
+from finish_glb import finish_glb  # noqa: E402
+from folk import blink, eyes, slim, tint, wrap  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 TRIANGLES = 3500                                         # the eyes and lids bring about 450 more: 4 000 in all
@@ -35,7 +36,7 @@ def prepare(fig):
     bm.free()
     fig.thin(TRIANGLES)
     slim(fig)
-    eyes(fig, iris=(.30, .20, .12))
+    eyes(fig)
     # Red with cold: her nose, her cheeks and her fingers.
     from mathutils import Vector
     (l, r), g = fig.eye_at, fig.eye_gap
@@ -45,7 +46,7 @@ def prepare(fig):
     def cold(centre, groups):
         face = max(math.exp(-((centre - at).length / size) ** 2) for at, size in spots)
         hands = sum(w for n, w in groups.items() if 'HandIndex' in n or 'HandMiddle' in n or 'HandThumb' in n)
-        k = .42 * face + .5 * hands
+        k = .3 * face + .45 * hands
         return min(1.0, k) if k > .04 else 0.0
     tint(fig, cold, (1.0, .6, .56))
 
@@ -55,7 +56,7 @@ wrap(fig)
 STAND = dict(lean=3, neck=-2, left=(6, -30, 4), right=(6, -30, 4), elbows=(-16, -16), curl=(16, 16))
 # Bent to the fire, both hands held out to it, palms to the flames, fingers a little spread.
 FIRE = dict(lean=20, neck=6, nod=-6, left=(56, -6, 22), right=(56, -6, 22), elbows=(-36, -36), wrists=(34, 34), roll=(-20, -20),
-            curl=(6, 6), drop=.02, knees=(4, 4), gaze=(0, -6))
+            curl=(6, 6), drop=.02, knees=(4, 4))
 # Rubbing: the hands come together in front of her.
 RUB = but(FIRE, left=(54, -10, 40), right=(54, -10, 40), elbows=(-60, -60), wrists=(0, 0), roll=(30, 30), curl=(20, 20))
 
@@ -67,16 +68,16 @@ fig.clip('warm', 5.0, [
     (.38, but(RUB, left=(56, -10, 44), right=(52, -10, 36))),
     (.46, but(RUB, left=(52, -10, 36), right=(56, -10, 44))),
     (.54, but(RUB, left=(56, -10, 44), right=(52, -10, 36))),
-    (.62, but(RUB, blink=1)),
+    *blink(.62, 5.0, RUB),
     (.7, but(FIRE, lean=19, tilt=-2)),
-    (.85, but(FIRE, lean=21, look=6, gaze=(6, -4))),
+    (.85, but(FIRE, lean=21, look=6)),
 ], loop=True)
 fig.clip('greet', 3.0, [
     (0, FIRE),
-    (.3, but(STAND, twist=24, look=26, lean=6, gaze=(10, 4))),
-    (.45, but(STAND, twist=26, look=28, nod=14, lean=8, gaze=(10, -2))),
-    (.5, but(STAND, twist=26, look=28, nod=14, lean=8, blink=1)),
-    (.6, but(STAND, twist=26, look=28, nod=0, lean=6, gaze=(10, 4))),
-    (1, but(STAND, twist=24, look=26, lean=5, gaze=(10, 4))),
+    (.3, but(STAND, twist=24, look=26, lean=6)),
+    *blink(.47, 3.0, but(STAND, twist=26, look=28, nod=14, lean=8)),
+    (.6, but(STAND, twist=26, look=28, nod=0, lean=6)),
+    (1, but(STAND, twist=24, look=26, lean=5)),
 ])
-fig.write(OUT, 'warmer', {'tall': 1.65}, texture=512, fingers=True)
+fig.write(OUT, 'warmer', {'tall': 1.65}, texture=1024, quality=80, fingers=True)
+finish_glb(OUT)                                          # slimmed clips, Meshopt high: as the other cast

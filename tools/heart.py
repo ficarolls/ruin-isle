@@ -19,7 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from castkit import Figure, but  # noqa: E402
-from folk import eyes, lift, slim, wrap  # noqa: E402
+from finish_glb import finish_glb  # noqa: E402
+from folk import blink, eyes, lift, slim, wrap  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 TRIANGLES = 3500                                         # the eyes and lids bring about 450 more: 4 000 in all
@@ -34,7 +35,7 @@ def prepare(fig):
     bm.free()
     fig.thin(TRIANGLES)
     slim(fig)
-    eyes(fig, iris=(.32, .22, .15), share=.6, tall=.93)
+    eyes(fig, share=.6, tall=.93)
     # Her slate coat a step lighter: in the night square she must not vanish (the pale shawl and hair are left alone).
     def coat(rgb):
         hi, lo = rgb.max(-1), rgb.min(-1)
@@ -45,11 +46,11 @@ def prepare(fig):
 fig = Figure(SOURCE, 'Heart', triangles=99999, prepare=prepare)
 wrap(fig)
 # Waiting: a little stooped, arms loose, face lifted toward the bridge.
-STAND = dict(lean=5, neck=-8, left=(4, -30, 4), right=(4, -30, 4), elbows=(-14, -14), curl=(18, 18), gaze=(0, 6))
+STAND = dict(lean=5, neck=-8, left=(4, -30, 4), right=(4, -30, 4), elbows=(-14, -14), curl=(18, 18))
 # Her right hand flat on her heart (her chest's left), the left hanging; face lifted higher.
-HEART = but(STAND, neck=-10, nod=0, right=(26, -49, 116), elbows=(-14, -125), roll=(0, 60), wrists=(0, -36), curl=(18, 6), thumbs=(0, 10), gaze=(4, 14))
+HEART = but(STAND, neck=-10, nod=0, right=(26, -49, 116), elbows=(-14, -125), roll=(0, 60), wrists=(0, -36), curl=(18, 6), thumbs=(0, 10))
 # Greeting: head and eyes down to him, her right hand opened toward him, palm up.
-GREET = but(STAND, neck=6, nod=4, lean=8, right=(48, -14, 8), elbows=(-14, -34), roll=(0, 70), curl=(18, 0), gaze=(0, -10))
+GREET = but(STAND, neck=6, nod=4, lean=8, right=(48, -14, 8), elbows=(-14, -34), roll=(0, 70), curl=(18, 0))
 
 import os  # noqa: E402
 import bpy  # noqa: E402
@@ -94,21 +95,19 @@ if 'HEART_PROBE' in os.environ:                          # fit the arm so the ha
 fig.clip('stone', 1 / 30, [(0, HEART)])
 fig.clip('wait', 6.0, [
     (0, HEART),
-    (.22, but(HEART, lean=6, drop=.004, look=6)),
-    (.25, but(HEART, lean=6, drop=.004, look=6, blink=1)),
-    (.28, but(HEART, lean=6, drop=.004, look=6)),
-    (.5, but(HEART, neck=-20, look=12, gaze=(8, 18))),
-    (.72, but(HEART, lean=6, drop=.004, look=4)),
-    (.75, but(HEART, lean=6, drop=.004, look=4, blink=1)),
-    (.78, but(HEART, lean=6, drop=.004, look=4)),
+    (.18, but(HEART, lean=6, drop=.004, look=6)),
+    *blink(.25, 6.0, but(HEART, lean=6, drop=.004, look=6)),
+    (.5, but(HEART, neck=-20, look=12)),
+    (.68, but(HEART, lean=6, drop=.004, look=4)),
+    *blink(.75, 6.0, but(HEART, lean=6, drop=.004, look=4)),
 ], loop=True)
 fig.clip('greet', 3.0, [
     (0, HEART),
     (.25, but(GREET, right=(44, -12, 20), elbows=(-14, -60), roll=(0, 40))),
     (.45, GREET),
-    (.5, but(GREET, blink=1)),
-    (.55, GREET),
+    *blink(.52, 3.0, GREET),
     (.8, but(GREET, nod=8)),
     (1, GREET),
 ])
-fig.write(OUT, 'heart', {'tall': 1.8}, texture=512, fingers=True)
+fig.write(OUT, 'heart', {'tall': 1.8}, texture=1024, quality=80, fingers=True)
+finish_glb(OUT)                                          # slimmed clips, Meshopt high: as the other cast

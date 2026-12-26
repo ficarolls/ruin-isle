@@ -21,6 +21,8 @@
 | The Slasher: animations, sickle | `public/slasher.glb` | Made for this game in `tools/slasher.py` with `tools/castkit.py` | The author's |
 | Flick: body | `public/flick.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Flick: animations, face and bones | `public/flick.glb` | Made for this game in `tools/flick.py` with `tools/castkit.py` | The author's |
+| The White Flame: body | `public/whiteflame.glb` | Flick's body (above), made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, pressed narrow and whitened | The author's |
+| The White Flame: animations, face and bones | `public/whiteflame.glb` | Made for this game in `tools/whiteflame.py` with `tools/flick.py` and `tools/castkit.py` | The author's |
 | The Tusker: body | `public/tusker.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Tusker: stone parts, bones and animations | `public/tusker.glb` | Made for this game in `tools/tusker.py` with `tools/castkit.py` | The author's |
 | The Blot: body | `public/blot.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |

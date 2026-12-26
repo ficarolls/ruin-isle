@@ -33,12 +33,14 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from castkit import Rigged  # noqa: E402
+from finish_glb import finish_glb  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 
 # The face, in his own units (1 tall, looking down +X), from the Tripo body: the face plane stands at x = .14.
 EYE_Z, EYE_Y, BROW_Z, MOUTH_Z, FACE_X = .625, .052, .682, .572, .142
 EYE_R, MOUTH_W = .03 * 1.35, .13 * 1.5
+EYE_SHAPE = (.42, .82, 1.12)                       # an eye's sphere scaled (deep, across, up)
 BONES = [
     ('Root', (0, 0, .0), (0, 0, .2), None),
     ('Tail', (0, 0, .22), (-.02, 0, .04), 'Root'),
@@ -58,6 +60,8 @@ BONES = [
 ]
 FACE_BONES = {'BrowL', 'BrowR', 'Jaw', 'MouthL', 'MouthR'}
 HEART = Vector((.06, 0, .52))                      # the white-gold middle of him
+# The face's colours (tools/whiteflame.py sets its own before it builds).
+SPOTS = {'eye': (.09, .035, .02), 'shine': (1, .98, .9), 'brow': (.62, .22, .03), 'mouth': (.28, .05, .03), 'tongue': (.95, .4, .25)}
 
 
 def paint_spots(fig):
@@ -65,9 +69,8 @@ def paint_spots(fig):
     image = fig.texture()
     w, h = image.size
     pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
-    spots = {'eye': (.09, .035, .02), 'shine': (1, .98, .9), 'brow': (.62, .22, .03), 'mouth': (.28, .05, .03), 'tongue': (.95, .4, .25)}
     at = {}
-    for i, (name, rgb) in enumerate(spots.items()):
+    for i, (name, rgb) in enumerate(SPOTS.items()):
         pixels[:6, i * 8:i * 8 + 6, :3] = rgb
         at[name] = ((i * 8 + 3) / w, 3 / h)
     image.pixels[:] = pixels.ravel()
@@ -109,7 +112,7 @@ def face(fig):
     for side in (1, -1):
         def eye(bm, side=side):
             made = bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=EYE_R)
-            bmesh.ops.scale(bm, vec=(.42, .82, 1.12), verts=made['verts'])
+            bmesh.ops.scale(bm, vec=EYE_SHAPE, verts=made['verts'])
             bmesh.ops.translate(bm, vec=(FACE_X + .004, side * EYE_Y, EYE_Z), verts=made['verts'])
         shape(eye, 'eye', lambda p: {'Head': 1})
 
@@ -246,26 +249,6 @@ def aura(fig, face_from):
     return copy
 
 
-fig = Rigged(SOURCE, 'Flick', triangles=3200, bones=BONES, melted=3200)
-for name in FACE_BONES:                                # the heat skin must not give his body to the face's bones
-    group = fig.body.vertex_groups.get(name)
-    if group:
-        fig.body.vertex_groups.remove(group)
-bpy.ops.object.select_all(action='DESELECT')
-fig.body.select_set(True)
-bpy.context.view_layer.objects.active = fig.body
-bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
-bpy.ops.object.vertex_group_normalize_all(lock_active=False)
-bpy.ops.object.mode_set(mode='OBJECT')
-for name in FACE_BONES:
-    fig.body.vertex_groups.new(name=name)
-face_from = face(fig)
-heat_marks(fig, face_from)
-halo = aura(fig, face_from)
-halo.parent = fig.rig
-halo.modifiers.new('Skin', 'ARMATURE').object = fig.rig
-
-
 def mood(nod=0, lean=0, tip=0, quiff=0, tail=0, beard=0, lift=(0, 0), worry=(0, 0), jaw=0, corners=(0, 0),
          up=(0, 0), ahead=(0, 0), wrists=(0, 0), at=(0, 0, 0), size=(1, 1), body=(1, 1)):
     """All angles in degrees. nod: head tips forward; lean: body forward (- back); tip: head leans to his right;
@@ -281,58 +264,92 @@ def mood(nod=0, lean=0, tip=0, quiff=0, tail=0, beard=0, lift=(0, 0), worry=(0, 
         'HandL': (wrists[0] * l, 0, 0), 'HandR': (wrists[1] * r, 0, 0)})
 
 
-CALM = dict(up=(-20, -20), corners=(12, 12), worry=(10, 10), lift=(6, 6))
-fig.clip('Idle', 2.4, [
-    (0, mood(**CALM)),
-    (.5, mood(**{**CALM, 'up': (-14, -14), 'lean': 3, 'tail': 12, 'quiff': 8, 'at': (0, 0, .012), 'body': (.97, 1.04)})),
-], loop=True)
+if __name__ == '__main__':                            # tools/whiteflame.py imports the tools above
+    fig = Rigged(SOURCE, 'Flick', triangles=3200, bones=BONES, melted=3200)
+    for name in FACE_BONES:                                # the heat skin must not give his body to the face's bones
+        group = fig.body.vertex_groups.get(name)
+        if group:
+            fig.body.vertex_groups.remove(group)
+    bpy.ops.object.select_all(action='DESELECT')
+    fig.body.select_set(True)
+    bpy.context.view_layer.objects.active = fig.body
+    bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
+    bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for name in FACE_BONES:
+        fig.body.vertex_groups.new(name=name)
+    face_from = face(fig)
+    heat_marks(fig, face_from)
+    halo = aura(fig, face_from)
+    halo.parent = fig.rig
+    halo.modifiers.new('Skin', 'ARMATURE').object = fig.rig
 
-# Laugh: thrown back, mouth wide open, fists up.
-LAUGH = dict(lean=-22, nod=20, lift=(16, 16), worry=(6, 6), jaw=48, corners=(30, 30), up=(70, 70), ahead=(30, 30), wrists=(50, 50),
-             quiff=20, tail=-10)
-fig.clip('Laugh', 1.0, [
-    (0, mood(**LAUGH)),
-    (.25, mood(**{**LAUGH, 'lean': -32, 'jaw': 54, 'at': (0, 0, .03), 'tail': 16, 'up': (82, 82), 'body': (.96, 1.06)})),
-    (.5, mood(**{**LAUGH, 'lean': -22, 'jaw': 44, 'at': (0, 0, -.01)})),
-    (.75, mood(**{**LAUGH, 'lean': -32, 'jaw': 54, 'at': (0, 0, .03), 'tail': -16, 'up': (82, 82), 'body': (.96, 1.06)})),
-], loop=True)
 
-# Angry is a shout: stretched tall and thin, leaning in, one hand pointing, mouth wide.
-ANGRY = dict(nod=8, lean=12, lift=(-8, -8), worry=(-30, -30), jaw=44, corners=(-16, -16), up=(-10, 16), ahead=(0, 84),
-             quiff=-20, size=(.82, 1.38))
-fig.clip('Angry', 1.2, [
-    (0, mood(**ANGRY)),
-    (.5, mood(**{**ANGRY, 'jaw': 52, 'ahead': (0, 90), 'at': (.015, 0, 0), 'size': (.8, 1.42)})),
-], loop=True)
+    CALM = dict(up=(-20, -20), corners=(12, 12), worry=(10, 10), lift=(6, 6))
+    fig.clip('Idle', 2.4, [
+        (0, mood(**CALM)),
+        (.5, mood(**{**CALM, 'up': (-14, -14), 'lean': 3, 'tail': 12, 'quiff': 8, 'at': (0, 0, .012), 'body': (.97, 1.04)})),
+    ], loop=True)
 
-# Scared: flattened to a puddle, only two wide eyes and a little open mouth above it.
-SCARED = dict(nod=-6, lift=(18, 18), worry=(30, 30), jaw=26, corners=(-8, -8), up=(0, 0), ahead=(-30, -30),
-              size=(1.55, .42), quiff=-30, tail=0)
-fig.clip('Scared', .8, [
-    (0, mood(**SCARED)),
-    (.5, mood(**{**SCARED, 'size': (1.62, .38), 'tip': 6, 'at': (0, .01, 0)})),
-], loop=True)
+    # Laugh: thrown back, mouth wide open, fists up.
+    LAUGH = dict(lean=-22, nod=20, lift=(16, 16), worry=(6, 6), jaw=48, corners=(30, 30), up=(70, 70), ahead=(30, 30), wrists=(50, 50),
+                 quiff=20, tail=-10)
+    fig.clip('Laugh', 1.0, [
+        (0, mood(**LAUGH)),
+        (.25, mood(**{**LAUGH, 'lean': -32, 'jaw': 54, 'at': (0, 0, .03), 'tail': 16, 'up': (82, 82), 'body': (.96, 1.06)})),
+        (.5, mood(**{**LAUGH, 'lean': -22, 'jaw': 44, 'at': (0, 0, -.01)})),
+        (.75, mood(**{**LAUGH, 'lean': -32, 'jaw': 54, 'at': (0, 0, .03), 'tail': -16, 'up': (82, 82), 'body': (.96, 1.06)})),
+    ], loop=True)
 
-# Sad: curled small over his own tail, dimmer, head bowed but the face still to us, brows lifted in the middle, the
-# mouth turned down; the game dims him and cools only his rim (extras flick.cool).
-SAD = dict(nod=14, lean=28, lift=(12, 12), worry=(34, 34), corners=(-26, -26), up=(-50, -50), ahead=(40, 40), quiff=-30,
-           beard=10, tail=60, size=(.74, .7))
-fig.clip('Sad', 3.0, [
-    (0, mood(**SAD)),
-    (.5, mood(**{**SAD, 'nod': 17, 'at': (0, 0, -.008), 'size': (.74, .68)})),
-], loop=True)
+    # Angry is a shout: stretched tall and thin, leaning in, one hand pointing, mouth wide.
+    ANGRY = dict(nod=8, lean=12, lift=(-8, -8), worry=(-30, -30), jaw=44, corners=(-16, -16), up=(-10, 16), ahead=(0, 84),
+                 quiff=-20, size=(.82, 1.38))
+    fig.clip('Angry', 1.2, [
+        (0, mood(**ANGRY)),
+        (.5, mood(**{**ANGRY, 'jaw': 52, 'ahead': (0, 90), 'at': (.015, 0, 0), 'size': (.8, 1.42)})),
+    ], loop=True)
 
-# Proud: chest out, fists flexed up, a smirk, the quiff blazing back. In the lantern he grows to 1.2 and presses on
-# its frame; ProudBlaze, three times as big, is for outside it.
-PROUD = dict(nod=-10, lean=-10, lift=(4, 0), worry=(-10, 6), jaw=6, corners=(30, 4), up=(76, 76), ahead=(-10, -10), wrists=(76, 76),
-             quiff=26, size=(1.2, 1.2), body=(1.1, 1))
-fig.clip('Proud', 2.0, [
-    (0, mood(**PROUD)),
-    (.5, mood(**{**PROUD, 'at': (0, 0, .01), 'nod': -13, 'size': (1.22, 1.23)})),
-], loop=True)
-fig.clip('ProudBlaze', 2.0, [
-    (0, mood(**{**PROUD, 'size': (3, 3)})),
-    (.5, mood(**{**PROUD, 'at': (0, 0, .04), 'nod': -13, 'size': (3.06, 3.08)})),
-], loop=True)
+    # Scared: flattened to a puddle, only two wide eyes and a little open mouth above it.
+    SCARED = dict(nod=-6, lift=(18, 18), worry=(30, 30), jaw=26, corners=(-8, -8), up=(0, 0), ahead=(-30, -30),
+                  size=(1.55, .42), quiff=-30, tail=0)
+    fig.clip('Scared', .8, [
+        (0, mood(**SCARED)),
+        (.5, mood(**{**SCARED, 'size': (1.62, .38), 'tip': 6, 'at': (0, .01, 0)})),
+    ], loop=True)
 
-fig.write(OUT, 'flick', {'tall': .17, 'cool': {'Sad': 1}}, texture=1024)
+    # Sad: curled small over his own tail, dimmer, head bowed but the face still to us, brows lifted in the middle, the
+    # mouth turned down; the game dims him and cools only his rim (extras flick.cool).
+    SAD = dict(nod=14, lean=28, lift=(12, 12), worry=(34, 34), corners=(-26, -26), up=(-50, -50), ahead=(40, 40), quiff=-30,
+               beard=10, tail=60, size=(.74, .7))
+    fig.clip('Sad', 3.0, [
+        (0, mood(**SAD)),
+        (.5, mood(**{**SAD, 'nod': 17, 'at': (0, 0, -.008), 'size': (.74, .68)})),
+    ], loop=True)
+
+    # Proud: chest out, fists flexed up, a smirk, the quiff blazing back. In the lantern he grows to 1.2 and presses on
+    # its frame; ProudBlaze, three times as big, is for outside it.
+    PROUD = dict(nod=-10, lean=-10, lift=(4, 0), worry=(-10, 6), jaw=6, corners=(30, 4), up=(76, 76), ahead=(-10, -10), wrists=(76, 76),
+                 quiff=26, size=(1.2, 1.2), body=(1.1, 1))
+    fig.clip('Proud', 2.0, [
+        (0, mood(**PROUD)),
+        (.5, mood(**{**PROUD, 'at': (0, 0, .01), 'nod': -13, 'size': (1.22, 1.23)})),
+    ], loop=True)
+    fig.clip('ProudBlaze', 2.0, [
+        (0, mood(**{**PROUD, 'size': (3, 3)})),
+        (.5, mood(**{**PROUD, 'at': (0, 0, .04), 'nod': -13, 'size': (3.06, 3.08)})),
+    ], loop=True)
+
+    # Beam: arms flung wide, beaming, up on his toes ("Hello! Big fan. Huge."). Shrink: a little smaller, mouth
+    # pulled down, brows up in the middle ("...Rude.").
+    BEAM = dict(lean=-8, nod=-6, lift=(20, 20), worry=(12, 12), jaw=30, corners=(36, 36), up=(62, 62), ahead=(-6, -6), wrists=(40, 40),
+                quiff=18, body=(.96, 1.06))
+    fig.clip('Beam', 1.2, [
+        (0, mood(**BEAM)),
+        (.5, mood(**{**BEAM, 'at': (0, 0, .03), 'up': (72, 72), 'jaw': 36, 'body': (.94, 1.1)})),
+    ], loop=True)
+    SHRINK = dict(nod=10, lean=6, lift=(14, 14), worry=(26, 26), jaw=4, corners=(-16, -16), up=(-46, -46), ahead=(24, 24),
+                  quiff=-16, tail=20, size=(.86, .84))
+    fig.clip('Shrink', 1.0, [(0, mood(**CALM)), (.35, mood(**SHRINK)), (1, mood(**{**SHRINK, 'nod': 12, 'tip': 4}))])
+
+    fig.write(OUT, 'flick', {'tall': .17, 'cool': {'Sad': 1}}, texture=1024)
+    finish_glb(OUT)                                     # slimmed clips, Meshopt high: as the other cast

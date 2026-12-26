@@ -21,7 +21,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from castkit import M, Figure, but, gait  # noqa: E402
-from folk import eyes, slim, wrap  # noqa: E402
+from finish_glb import finish_glb  # noqa: E402
+from folk import blink, eyes, slim, wrap  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 TRIANGLES = 3500                                         # the eyes and lids bring about 450 more: 4 000 in all
@@ -74,7 +75,7 @@ def prepare(fig):
     fig.thin(TRIANGLES)
     slim(fig)
     # The hood's shadow and their dark fringe crowd the eyes: their middles, read off the face map (.local tool), given.
-    eyes(fig, iris=(.24, .17, .12), hint=((.048, .80), (-.048, .80)), share=.5, tall=.78)
+    eyes(fig, hint=((.048, .80), (-.048, .80)), share=.5, tall=.78)
     hem(fig)
 
 
@@ -113,14 +114,13 @@ fig.key = key
 STAND = dict(lean=2, neck=-4, left=(4, -28, 4), right=(4, -28, 4), elbows=(-14, -14), curl=(20, 20))
 # On tiptoe, the right hand flat over the eyes against the light, the left out for balance, peering ahead.
 TIPTOE = dict(lean=-2, neck=-10, right=(80, -10, 40), elbows=(-30, -110), left=(10, -40, 0), wrists=(0, -20), curl=(20, 4),
-              toes=(28, 28), drop=-.03, gaze=(0, 8), skirt=(4, -4))
+              toes=(28, 28), drop=-.03, skirt=(4, -4))
 fig.clip('stone', 1 / 30, [(0, TIPTOE)])
 fig.clip('look', 3.0, [
     (0, TIPTOE),
-    (.3, but(TIPTOE, look=26, twist=8, gaze=(14, 8), skirt=(6, -2))),
-    (.5, but(TIPTOE, look=26, twist=8, gaze=(14, 8), blink=1)),
-    (.55, but(TIPTOE, look=26, twist=8, gaze=(14, 8))),
-    (.8, but(TIPTOE, look=-24, twist=-8, gaze=(-14, 8), skirt=(2, -6))),
+    (.3, but(TIPTOE, look=26, twist=8, skirt=(6, -2))),
+    *blink(.5, 3.0, but(TIPTOE, look=26, twist=8)),
+    (.8, but(TIPTOE, look=-24, twist=-8, skirt=(2, -6))),
 ], loop=True)
 # The run in place (the game moves them): the hem flies out ahead and kicks behind twice a stride.
 SKIRT = lambda f: (16 + 10 * math.cos(4 * math.pi * f / 15), 12 - 10 * math.cos(4 * math.pi * f / 15))
@@ -142,4 +142,5 @@ fig.clip('roll', 1.0, [
     (.9, but(STAND, lean=20, drop=.08, spin=355, skirt=(-14, 10), guard=False)),
     (1, but(STAND, skirt=(0, 0), guard=False)),
 ])
-fig.write(OUT, 'child', {'tall': 1.1}, texture=512, fingers=True)
+fig.write(OUT, 'child', {'tall': 1.1}, texture=1024, quality=80, fingers=True)
+finish_glb(OUT)                                          # slimmed clips, Meshopt high: as the other cast
