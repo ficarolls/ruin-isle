@@ -2,6 +2,9 @@
 //   guardian = { name, hp, parts: [{ below, moves, enter }], moves: { id: { tell, hits: [{ at, shape }], near, far, glint, open } } }
 // A move may also say `step` (metres the body goes over its first warning, back if negative), `then` (moves it leads
 // into), `weight` (how often it is picked) and `recover`.
+// A guardian that is more than a body (Old Antler, whose back is a board) may give `walk(run, e)` (its own way of going
+// when no move fits: true if it went), `drive(run, e, move)` (its own going during a move: true if it went),
+// `mark(run, e, shape, hit)` (where and how high a hit lands: `{ x, z, y, fx, fz }`) and `immune(run, e, hit)`.
 // It picks a move that fits the distance, never the same twice running when another fits; every `tire` moves it stands
 // open. Hurt stops at the border of each part; the next part begins with its `enter` (the place's scene). At zero
 // it does not die: it wakes. A falling thing is one heavy hit that brings it to its knee. Rules only, plain data in
@@ -76,7 +79,7 @@ function begin(run, e, name, events) {
   const total = Math.max(...move.hits.map(hit => hit.at));
   // At least one tick after the last hit: the move ends after it has landed.
   set(e, 'tell', total + Math.max(1, move.recover ?? spec.recover));
-  move.hits.forEach((hit, i) => run.marks.push({ ...markOf(run, e, hit.shape, move), enemyId: e.id, id: run.nextId++, cast,
+  move.hits.forEach((hit, i) => run.marks.push({ ...markOf(run, e, hit.shape, move, hit), enemyId: e.id, id: run.nextId++, cast,
     t: 0, total: hit.at, due: run.tick + hit.at, swing: i, glintColor: hit.glint ?? move.glint ?? 'white',
     // A violet blow, the one only a roll or a jump escapes, costs two hearts unless the move says otherwise.
     amount: hit.amount ?? move.amount ?? ((hit.glint ?? move.glint) === 'violet' ? 2 : 1), ...hit.harm ? { harm: hit.harm } : move.harm ? { harm: move.harm } : {} }));
@@ -84,11 +87,12 @@ function begin(run, e, name, events) {
 }
 
 /** Where a hit of a move lands: round the body, in front of it, on the hero, or along a line ahead. */
-function markOf(run, e, shape, move) {
-  const { hero } = run, face = facing(e), ahead = shape.ahead ?? 0;
-  const at = shape.on === 'hero' ? position(hero) : { x: e.x + face.fx * ahead, z: e.z + face.fz * ahead };
+function markOf(run, e, shape, move, hit) {
+  const { hero } = run, own = guardianSpec(e).mark?.(run, e, shape, hit), face = own ? { fx: own.fx, fz: own.fz } : facing(e), ahead = shape.ahead ?? 0;
+  const at = own ? { x: own.x, z: own.z } : shape.on === 'hero' ? position(hero) : { x: e.x + face.fx * ahead, z: e.z + face.fz * ahead };
   // A low sweep reaches no higher than a jump clears.
-  const heights = shape.low ? { low: e.y - 1, high: e.y + run.tuning.jump.low, jump: true } : blowSpan(e.y);
+  const y = own?.y ?? e.y;
+  const heights = shape.low ? { low: y - 1, high: y + run.tuning.jump.low, jump: true } : blowSpan(y);
   const base = { ...at, ...face, r: 0, half: 0, length: 0, width: 0, ...heights };
   if (shape.kind === 'sector') return { ...base, kind: 'sector', r: shape.r, half: radians(shape.arc / 2) };
   if (shape.kind === 'line') return { ...base, kind: 'line', length: shape.length, width: shape.width };
@@ -125,7 +129,8 @@ export function moveGuardians(run, events) {
       begin(run, e, fit.find((_, i) => (left -= weights[i]) < 0) ?? fit.at(-1), events);
       continue;
     }
-    // Nothing fits: it closes in, or backs off from a hero too near for every move.
+    // Nothing fits: its own way of going, or it closes in, or backs off from a hero too near for every move.
+    if (spec.walk?.(run, e)) continue;
     const near = Math.min(...spec.parts[e.part].moves.map(name => spec.moves[name].near ?? 0));
     const way = gap < near ? -1 : 1, pace = spec.speed / 60;
     walk(run, e, e.fx * way * pace, e.fz * way * pace);
@@ -135,6 +140,7 @@ export function moveGuardians(run, events) {
 /** A move with a `step` carries the body over its first hit's warning: forward, or back when the step is negative. */
 function step(run, e, spec) {
   const move = spec.moves[e.move];
+  if (spec.drive?.(run, e, move)) return;
   if (!move.step) return;
   const first = Math.min(...move.hits.map(hit => hit.at)), per = move.step / first;
   if (e.stateTick > first) return;
@@ -212,6 +218,7 @@ export const BRACE = 20;
 export function hurtGuardian(run, e, hit, events) {
   if (['shift', 'awake', 'sleep'].includes(e.state)) return false;
   const spec = guardianSpec(e);
+  if (spec.immune?.(run, e, hit)) return false;
   let amount = hit.amount;
   if (hit.way === 'fall') {
     amount = spec.heavy * e.maxHp * (hit.by === 'hero' && run.cards.includes('stonebreaker') ? run.tuning.cards.stonebreaker : 1);

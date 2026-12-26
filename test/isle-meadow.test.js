@@ -24,7 +24,9 @@ test('the meadow is the isle\'s first part, on the old meadow\'s coordinates', (
   assert.equal(run.part, 'meadow');
   assert.equal(isle.partAt(PLACES.start.x, PLACES.start.z), 'meadow');
   assert.equal(isle.partAt(0, -180), 'hearth');
-  for (const name of ['forest', 'cave', 'shore', 'summit']) assert.ok(isle.closed.some(b => isle.partAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) === name));
+  for (const name of ['cave', 'shore', 'summit']) assert.ok(isle.closed.some(b => isle.partAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) === name));
+  // The forest is a ready part (isle-forest): no black wall round it.
+  assert.ok(!isle.closed.some(b => isle.partAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) === 'forest'));
   // The old meadow's ground stands where it stood: the path, the puzzle, the court.
   for (const p of [PLACES.start, PLACES.puzzle, PLACES.court]) assert.ok(Math.abs(land(p.x, p.z) - old.ground.height(p.x, p.z)) < 1e-9, `${p.x},${p.z}`);
 });

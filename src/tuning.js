@@ -44,6 +44,17 @@ export const TUNING = {
   orrin: { hp: 1e6, radius: .45, speed: 2.2, recover: 70, crowd: true, ring: [2, 2.8], attacks: {
     teach: { near: 0, far: 2.6, times: [66], kind: 'sector', reach: 2.2, arc: 110, harm: 'light', glint: 'white' }
   } },
+  // The forest's foes (isle-forest; rules of their own in src/levels/isle/forest/foes.js). The thornling rolls at the
+  // hero along a line (white: a counter sends it back into its own) and shoots needles all round close by (violet);
+  // the pretender stands as a tree, then strikes with two branches crosswise (white) or roots all round (violet).
+  thornling: { hp: 30, radius: .45, speed: 3.2, recover: 44, crowd: true, ring: [3.2, 6], attacks: {
+    roll: { near: 3, far: 9, times: [54], kind: 'line', reach: 10, width: .9, step: 8, lunge: 14, harm: 'light', glint: 'white', rest: 120 },
+    needles: { near: 0, far: 2.4, times: [58], kind: 'circle', reach: 2.6, around: true, harm: 'light', glint: 'violet' }
+  } },
+  pretender: { hp: 60, radius: .6, speed: 3.2, recover: 50, crowd: true, ring: [2.4, 4], attacks: {
+    cross: { near: 0, far: 2.4, times: [56, 70], kind: 'sector', reach: 2.6, arc: 140, turns: [-30, 30], harm: 'light', glint: 'white' },
+    roots: { near: 0, far: 3, times: [60], kind: 'circle', reach: 3, around: true, harm: 'medium', glint: 'violet', rest: 150 }
+  } },
   // What a blow with a harm does where nobody dies: how far it throws the hero, how long he cannot walk (`still`) or
   // act at all (`down`), and how many fourteenths of the Dawn's charge he loses.
   harm: {
@@ -150,7 +161,7 @@ export const TUNING = {
   toys: {
     spread: 40, burn: 300, cells: 48, reach: 30, wet: 1800, fireGap: 30,
     // How long each burning thing lasts before it is ash, falls or lets go.
-    burns: { wood: 300, bush: 180, tree: 300, rope: 90 },
+    burns: { wood: 300, bush: 180, tree: 300, rope: 90, deadwood: 300, thorn: 240 },
     // warn: a fall shows and groans this long before it moves; ticks: how long the arc takes. hurt: hearts and foe hp.
     tree: { warn: 40, ticks: 30, length: 9, width: 1.1, top: .45, hearts: 2, foe: 30, weight: 'heavy' },
     column: { warn: 40, ticks: 26, length: 6, width: 1.4, top: 1.3, hearts: 3, foe: 60, weight: 'crush', rubble: .3 },
