@@ -23,10 +23,10 @@ export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt
  * her hands to the ashes, one turned away, one with a hand at her heart, and the child on the north side on tiptoe,
  * looking south over the fire for someone. The square's south half stays clear: there the first flight lands.
  */
-export const FIGURES = [['warmer', .7, 4.2, 1.82], ['old', .84, 4.1, 1.5], ['child', .0, 4.3, 1.08], ['heart', .16, 4.2, 1.62], ['away', .3, 4.4, 1.7]]
-  .map(([name, turn, , tall]) => {
-    // Between the fire's rim and the map in the paving.
-    const p = at(turn, 3.4);
+export const FIGURES = [['warmer', .47, 9.6, 1.82], ['old', .84, 3.4, 1.5], ['child', .0, 3.4, 1.08], ['heart', .535, 9.8, 1.62], ['away', .3, 3.4, 1.7]]
+  .map(([name, turn, dist, tall]) => {
+    // Three between the fire's rim and the map in the paving; two in the way from the landing, facing the fire.
+    const p = at(turn, dist);
     // r: the body with its arms, as drawn (an arm held to the fire reached .6 m out of a body of .34).
     return { name, turn, ...p, yaw: toFire(p.x, p.z), tall, r: .62 };
   });
@@ -37,12 +37,13 @@ export const FIGURES = [['warmer', .7, 4.2, 1.82], ['old', .84, 4.1, 1.5], ['chi
  * stands on; `gable`: its gable end, not its long side, faces the square). The last one stands on a terrace. Gaps: the
  * south for the landing, and the three roads (east at a quarter, west at three quarters, north beside the tower).
  */
-const KINDS = { cottage: { w: 6, d: 5, h: 3.4 }, tall: { w: 5.5, d: 5.5, h: 6.2 }, long: { w: 8, d: 5, h: 3.6 } };
+// A shed: low, so the forest's great tree stands over the west gap from the fire (its crown about 16 degrees up).
+const KINDS = { cottage: { w: 6, d: 5, h: 3.4 }, tall: { w: 5.5, d: 5.5, h: 6.2 }, long: { w: 8, d: 5, h: 3.6 }, shed: { w: 4.6, d: 3.6, h: 2.2 } };
 // Turns found so that the plinths of neighbours stand 1.6 m apart (an alley), the roads 7.5 m, the covered passage 2.4 m,
 // the landing's gap 8 m (.local probe solve.mjs); their fronts on a circle of 20 m less half their depth.
 const RING = 20;
 export const HOUSES = [[.095, 'tall', 0], [.168, 'cottage', -.12, true], [.298, 'long', .08], [.3775, 'cottage', 0, true], [.4455, 'tall', .1],
-  [.59, 'long', 0], [.669, 'tall', .1], [.7955, 'cottage', 0, true], [.8745, 'long', .06], [.968, 'cottage', -.1, false, 2.6]]
+  [.59, 'long', 0], [.669, 'tall', .1], [.7955, 'shed', 0], [.8745, 'long', .06], [.968, 'cottage', -.1, false, 2.6]]
   .map(([turn, kind, skew, gable = false, terrace = null]) => {
     // A house whose gable faces the square stands with its narrow side to it.
     const k = gable ? { ...KINDS[kind], w: KINDS[kind].d, d: KINDS[kind].w } : KINDS[kind];

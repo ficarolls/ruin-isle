@@ -23,9 +23,9 @@ export function into(t, x, z) {
  *  treads of .4 m, 1.8 m wide, down to the square. */
 export const PLINTH = { margin: .4, front: 1.3, riser: .3, tread: .4, width: 1.8 };
 /** How far a roof runs out over the walls, and its rise to the ridge (tools/hearth.py's gables). */
-export const ROOF = { cottage: { rise: 2.1, over: .55 }, tall: { rise: 2.5, over: .55 }, long: { rise: 2.1, over: .55 } };
+export const ROOF = { cottage: { rise: 2.1, over: .55 }, tall: { rise: 2.5, over: .55 }, long: { rise: 2.1, over: .55 }, shed: { rise: 1.1, over: .45 } };
 /** Where a house's door is along its front. */
-const DOOR_A = { cottage: -1.2, tall: 0, long: 0 };
+const DOOR_A = { cottage: -1.2, tall: 0, long: 0, shed: 0 };
 const WALL = .3;
 /** A door's width: wide enough that the road check's half-metre grid finds the way through it at any turn. */
 export const DOOR_W = 1.6;
