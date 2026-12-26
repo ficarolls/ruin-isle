@@ -1,7 +1,7 @@
 import { createInput } from './input.js';
 import * as THREE from 'three';
 import { createCamera } from './camera.js';
-import { speakLine } from './view/face.js';
+import { hushLines, speakLine } from './view/face.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
 import { sceneOf } from './sound/score.js';
@@ -80,7 +80,7 @@ const teacher = createLessons();
 // the door's voice with its echo, narration and still moments from the middle.
 const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who === 'king' ? run.enemies.find(e => e.type === 'shadow') : run.hero;
 // The faces (src/view/face.js) say the line with it: the speaker's mouth and feeling, the listener's look.
-const captions = createCaptions({ speak: (name, line) => { const long = sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who); return long; } });
+const captions = createCaptions({ speak: (name, line) => { const long = sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who); return long; }, hush: hushLines });
 let voicesAsked = false;
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
   // How a fight with a boss stands now (src/metrics/duel.js); metrics keep the last reading of each step, read for that step.
@@ -272,6 +272,7 @@ function hud(real) {
   // A taking's film: bars as in a scene, nothing over the picture, until it cuts back to play.
   const film = !!filming();
   if (document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
+  input.film = film;
   if (held !== heldShown) {
     heldShown = held;
     document.body.classList.toggle('held', held);

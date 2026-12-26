@@ -14,7 +14,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   let device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   let menu = () => {}, lost = () => {};
   let holdEnabled = false, holdSource = null, holdStarted = 0, holdDone = false, enterHold = false, onHold = () => {};
-  let strike = false, dash = false, jump = false, power = false, turnX = 0, turnY = 0, armed = false;
+  let strike = false, dash = false, jump = false, power = false, turnX = 0, turnY = 0, armed = false, film = false;
   // A weapon taken into the hand (keeper-weapons): 'sword', 'spear', 'hammer', 'next' or 'prev'; the sim decides.
   let weaponPress = null, wheelAt = -Infinity;
   const DIGIT_WEAPON = { Digit1: 'sword', Digit2: 'spear', Digit3: 'hammer' };
@@ -162,6 +162,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     if (e.pointerType === 'mouse') return;
     e.preventDefault();                      // A finger must not also send compatibility mouse presses.
     if (!armed) return;
+    // In a taking's film the thumbs are hidden and nothing is steered: a fresh tap on the picture is one press (the
+    // film's skip, from the second taking on).
+    if (film) { fresh('strike'); return; }
     if (moveId === null && e.clientX < innerWidth * .45) {
       moveId = e.pointerId;
       baseX = e.clientX; baseY = e.clientY;
@@ -294,6 +297,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     onMenu(callback) { menu = callback; },
     onLost(callback) { lost = callback; },
     holdable(on) { holdEnabled = on; if (!on) endHold(); },
+    /** A taking's film is on screen (main.js): a tap on the picture is a press, not a stick or a turn. */
+    set film(on) { film = on; },
     hold() {
       if (holdSource === null) return { on: false, part: 0 };
       return { on: true, part: holdDone ? 1 : Math.min(1, (clock.now() - holdStarted) / 1000) };
