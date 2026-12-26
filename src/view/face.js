@@ -58,8 +58,11 @@ export function hushLines() {
   for (const face of Object.values(faces.live)) face.hush?.();
 }
 
-/** A recorded line begins: its speaker's face says it with its feeling, the other face listens and looks at the speaker. */
-export function speakLine(name, who) {
+/**
+ * A recorded line begins: its speaker's face says it with its feeling (the mouth only if `voiced`), the other face listens
+ * and looks at the speaker.
+ */
+export function speakLine(name, who, voiced = true) {
   const feelings = LINE_FEELINGS[name] ?? {};
   // The speaker's body says it too, for about as long as his voice (src/view/acting.js LINE_GESTURES).
   const kind = LINE_GESTURES[name], cues = visemesOf(name);
@@ -67,7 +70,9 @@ export function speakLine(name, who) {
   for (const [id, face] of Object.entries(faces.live)) {
     if (id === who) {
       face.feel(...(feelings.say ?? ['rest', 1]));
-      face.say(name);
+      // The mouth moves only with a voice: a line whose voice is not loaded yet (its place's list still loading) shows
+      // its caption with a still mouth, never a silent one that talks.
+      if (voiced) face.say(name); else face.hush?.();
     } else {
       // A new line cuts the one before ("notyet" over "getup"): the other mouth stops, then listens.
       face.hush?.();
