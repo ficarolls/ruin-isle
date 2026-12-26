@@ -4,6 +4,7 @@
 //   { id, hl, hw, pose, prev, fixed }
 //   pose, prev = { x, y, z, yaw, pitch, roll }   its middle and turn this tick and the tick before
 //   hl, hw                                        half its length (along yaw) and half its width
+//   corner                                        the radius its corners are rounded by (0: square)
 //   fixed                                         true once it moves no more: a safe place may stand on it
 // Its top is a plane through its middle: `pitch` raises its front, `roll` its right side (both radians, small).
 // Ahead is (cos yaw, sin yaw) on x/z, right is (-sin yaw, cos yaw). A rider is carried rigidly: where he stood on the
@@ -24,8 +25,13 @@ export function world(pose, a, s) {
 /** The height of a pose's plane at a point of its frame. */
 export const heightAt = (pose, a, s) => pose.y + a * Math.tan(pose.pitch ?? 0) + s * Math.tan(pose.roll ?? 0);
 
-/** Whether a point of a board's frame lies on it. */
-export const within = (board, { a, s }) => Math.abs(a) <= board.hl + 1e-9 && Math.abs(s) <= board.hw + 1e-9;
+/** Whether a point of a board's frame lies on it: its rectangle, the corners rounded by `corner`. */
+export function within(board, { a, s }) {
+  const x = Math.abs(a), z = Math.abs(s);
+  if (x > board.hl + 1e-9 || z > board.hw + 1e-9) return false;
+  const r = board.corner ?? 0, cx = board.hl - r, cz = board.hw - r;
+  return x <= cx || z <= cz || Math.hypot(x - cx, z - cz) <= r + 1e-9;
+}
 
 /** The board's top at (x, z) now, or null off it. */
 export function topOf(board, x, z) {
