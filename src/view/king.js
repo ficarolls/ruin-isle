@@ -177,6 +177,8 @@ export function makeKingFace(body, bones, material) {
     get speaking() { return !!speech; },
     /** Says a recorded line: the jaw opens with its shapes (slowly: a heavy jaw). */
     say(name) { speech = { shapes: visemesOf(name) ?? [], t: 0 }; },
+    /** The line was cut: the jaw goes back to rest. */
+    hush() { speech = null; },
     /** The jaw held open this much (the spear film's silent laugh, shadow.js); null lets his voice drive it again. */
     holdJaw(k = null) { held = k; },
     /** After the mixer: jaw, eyes, the bow of his head, the crack. */

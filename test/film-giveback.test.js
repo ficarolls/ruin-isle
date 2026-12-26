@@ -94,3 +94,42 @@ test('after each taking\'s film the play\'s eye takes a good place at once, from
   assert.ok(seen > 300, `only ${seen} cases`);
   assert.deepEqual(faults, []);
 });
+
+// The hammer's film cuts in on its first tick (the final review: six ticks showed both bodies jumping to the film's
+// place in the play's eye).
+test('the hammer film is cut to on its first tick', () => {
+  const run = createRun({ level: 'vigil', step: 'king', seed: 7 }), king = run.enemies[0];
+  Object.assign(run.story, { arena: 'court', side: 'court', wakeAt: run.tick - 600, inAt: run.tick - 500 });
+  Object.assign(king, { state: 'tired', stateTicks: 20000, stateTick: 0, x: 6, z: -57, px: 6, pz: -57 });
+  Object.assign(run.hero, { x: 6, z: -53, px: 6, pz: -53, y: ground.height(6, -53) });
+  const rig = createCamera(); rig.place(camera, ground.height); rig.resize(1280, 720); rig.reset(run.hero);
+  run.story.life = .01;
+  LEVELS.vigil.update(run, [{ type: 'hurt', by: 'shadow' }]);
+  assert.equal(run.story.taking, 'hammer');
+  for (let t = 0; t < 8; t++) {
+    vigilShot(run, rig, run.hero, 1 / 60, false);
+    assert.equal(rig.shot.on, 1, `the film's eye at tick ${t}`);
+    step(run, {});
+  }
+});
+
+// The eye settles only where the rules say they put the hero (hero.warp), never because a long picture made him seem
+// to jump (the final review: a 100 ms hitch in a roll turned the meadow's view 21 to 90 degrees).
+test('the eye settles on the rules\' warp stamp only, not on a long jump between two pictures', () => {
+  const run = createRun({ level: 'vigil', step: 'king', seed: 7 }), king = run.enemies[0];
+  Object.assign(run.story, { arena: 'court', side: 'court', wakeAt: run.tick - 600, inAt: run.tick - 500 });
+  Object.assign(king, { state: 'tired', stateTicks: 20000, stateTick: 0, x: .8, z: -60.1, px: .8, pz: -60.1 });
+  const h = run.hero, y = ground.height(0, -62.6);
+  Object.assign(h, { x: 0, z: -62.6, px: 0, pz: -62.6, y, fx: 0, fz: -1 });
+  const rig = createCamera(); rig.place(camera, ground.height); rig.resize(1280, 720); rig.reset(h);
+  for (let i = 0; i < 60; i++) rig.update(run, h.x, h.y, h.z, 1 / 60, false);
+  const yaw = rig.yaw;
+  // Two metres in one picture, no stamp: the eye keeps its yaw (the King stands before him from there, a settle
+  // would turn it).
+  rig.update(run, h.x + 2, h.y, h.z, 1 / 60, false);
+  assert.equal(rig.yaw, yaw, 'a jump without a stamp turned the eye');
+  h.warp = run.tick;
+  rig.update(run, h.x + 2, h.y, h.z, 1 / 60, false);
+  assert.notEqual(rig.yaw, yaw, 'the stamp did not settle the eye');
+});
+

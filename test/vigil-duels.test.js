@@ -2041,6 +2041,32 @@ test('the sacrifice draws only the stub of the bridge and the guardians the eye 
   assert.ok(fall < 330000, `${fall} triangles`);
 });
 
+// A run begun again in the middle of the ending (the bench's Again) leaves the King's mask whole, his head up and his
+// eyes as ever (the final review: the mask stayed cracked).
+test('leaving the ending mid-crack puts the King\'s mask, head and eyes back', async () => {
+  const renderer = { getRenderTarget: () => null, setRenderTarget() {}, render() {} };
+  const parts = {}, kit = await loadRig('kit');
+  kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
+  const stage = await makeVigilStage({ renderer, stone, shared, toon, parts, phone: true, cue() {} },
+    { vigil: await loadRig('vigil'), guardian: await loadRig('guardian'), hero: await loadRig('hero'), cloak: await loadRig('cloak') }, async () => {});
+  const live = (globalThis.__faces ??= { source: null, live: {} }).live, was = live.king;
+  const want = { burn: 1, crack: 0, crackSeconds: 1.6, bow: 0 };
+  live.king = { want };
+  const camera = new THREE.PerspectiveCamera();
+  const frame = { camera, mix: 0, dt: 1 / 60, real: 1 / 60, time: 4, calm: false };
+  const fall = make('fall');
+  const { SACRIFICE } = await import('../src/levels/vigil/pupil.js');
+  while (fall.stepTick < SACRIFICE.crack + 40) step(fall);
+  stage.reset(fall);
+  stage.update(fall, frame);
+  assert.ok(want.crack === 1 && want.bow > 0 && want.burn < 1, 'the crack is open in the ending');
+  const again = make('king');
+  stage.reset(again);
+  stage.update(again, frame);
+  assert.deepEqual([want.crack, want.burn, want.bow], [0, 1, 0]);
+  if (was) live.king = was; else delete live.king;
+});
+
 test('the guardian phone picture fits the draw and triangle budget with two blocks, a stamp and debris', async () => {
   const renderer = { getRenderTarget: () => null, setRenderTarget() {}, render() {} };
   const parts = {}, kit = await loadRig('kit'), source = await loadGuardian(), effects = makeEffects();

@@ -21,7 +21,7 @@ export function createCamera() {
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
   let settling = 0;
-  const last = { on: false, x: 0, z: 0 };
+  const last = { on: false, warp: null };
   /**
    * The eye's place for a hero put somewhere else at once: the yaw it had, if from there the eye has room at its usual
    * distance (no wall to climb over him) and the foe stands neither before him, nor within 3.2 m of the eye, nor more than
@@ -105,10 +105,10 @@ export function createCamera() {
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
       const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false } = place.frame(run, calm);
-      // Put somewhere else at once (a film's place given back; no step, roll or dash goes 1.2 m in one tick): the eye
-      // takes its place there at once (settle).
-      if (last.on && Math.hypot(x - last.x, z - last.z) > 1.2) settle(run, x, y, z, boss);
-      Object.assign(last, { on: true, x, z });
+      // Put somewhere else at once by the rules (h.warp: the tick a film gave the pair back): the eye takes its place
+      // there at once. Told, not guessed from a distance: a long picture in a roll goes as far.
+      if (last.on && (h.warp ?? null) !== last.warp) settle(run, x, y, z, boss);
+      Object.assign(last, { on: true, warp: h.warp ?? null });
       // Settling, every eased value stands at its goal: the eye is still within 6 pictures.
       const ease = settling > 0 ? (value, goal) => goal : smooth;
       if (settling > 0) settling--;

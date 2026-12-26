@@ -53,6 +53,11 @@ export const LINE_FEELINGS = {
   gave: { say: ['awe', .6] }, shard: { say: ['resolve', .5] }, light: { say: ['resolve', .8] }, bring: { say: ['resolve', .8] }
 };
 
+/** Every line was cut (a skip, a new scene): every mouth stops and nobody listens. */
+export function hushLines() {
+  for (const face of Object.values(faces.live)) face.hush?.();
+}
+
 /** A recorded line begins: its speaker's face says it with its feeling, the other face listens and looks at the speaker. */
 export function speakLine(name, who) {
   const feelings = LINE_FEELINGS[name] ?? {};
@@ -298,6 +303,8 @@ gl_Position = projectionMatrix * mvPosition;`);
     },
     /** Says a recorded line: its shapes from src/app/visemes.js, from now. */
     say(name) { speech = { shapes: visemesOf(name) ?? [], t: 0 }; want.listen = false; settle = 0; },
+    /** The line was cut (captions reset): the mouth stops at once, nobody listens any more. */
+    hush() { speech = null; want.listen = false; settle = 0; },
     listen(on = true) { want.listen = on; settle = 0; },
     get speaking() { return !!speech; },
     /** One frame of life. dt: seconds. */

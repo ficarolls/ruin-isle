@@ -955,8 +955,9 @@ export function vigilShot(run, rig, hero, real, calm) {
         // King again as the fire runs into him; then back over the Keeper's shoulder, the King clear beside him, and
         // into the play's eye. Reduced motion: no push.
         const B = TAKINGS[run.story.taking ?? 'hammer'], cut = shotAt(B, t);
-        // A clean cut into the film on the start of the reach, never a swoop from the play's eye.
-        want = cut === 0 ? (t >= (B.reach ?? 0) ? 1 : 0) : cut < 4 ? 1 : 1 - smoothstep(B.back, foe.stateTicks, t);
+        // A clean cut into the film on its first tick, never a swoop from the play's eye: the pair stands in the film's
+        // place from that tick on (script.js), and the play's eye must not show them jump there.
+        want = cut < 4 ? 1 : 1 - smoothstep(B.back, foe.stateTicks, t);
         // Its last tick the pair stands back where it stood (the film's place is not theirs): a clean cut to the play's eye.
         if (t >= foe.stateTicks - 1) want = 0;
         // From the side away from his catching hand: the claw stands beside his face, never before it.

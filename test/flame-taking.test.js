@@ -77,3 +77,44 @@ test('the flame\'s film puts the sword in his hand, whatever he held (a guard fo
   assert.equal(king.state, 'catch');
   assert.equal(run.hero.weapon, 'sword');
 });
+
+// A skip on any tick of the flame's film leaves what the film leaves (the final review: on its snap's own tick the
+// sword stayed whole to the end of the duel; on its line's own tick "Your flame." was never said).
+test('a skip on any tick round the snap and the line breaks the sword and says "Your flame." once', () => {
+  const lineAt = (run, events) => events.filter(e => e.type === 'say' && e.line === 'flame').length;
+  for (const at of [FLAME.snap - 1, FLAME.snap, FLAME.snap + 1, FLAME.line - 1, FLAME.line, FLAME.line + 1]) {
+    const run = createRun({ level: 'vigil', step: 'king', seed: 7 }), king = run.enemies[0];
+    Object.assign(king, { state: 'tired', stateTicks: 20000, stateTick: 0, x: 0, z: -6, px: 0, pz: -6 });
+    Object.assign(run.story.powers, { hammer: false, spear: false, dawn: false });
+    run.story.life = .01;
+    LEVELS.vigil.update(run, [{ type: 'hurt', by: 'shadow' }]);
+    let said = 0, pressed = false;
+    for (let i = 0; i < 500 && king.state === 'catch'; i++) {
+      // The step that runs the film's tick `at`: the sim counts the tick first.
+      const press = !pressed && run.tick + 1 - run.story.takeAt === at;
+      if (press) pressed = true;
+      said += lineAt(run, step(run, press ? { strike: true } : {}));
+    }
+    assert.ok(pressed, `no press at ${at}`);
+    assert.equal(run.story.sword, 'broken', `skip at ${at}: the sword`);
+    assert.equal(said, 1, `skip at ${at}: "Your flame." said ${said} times`);
+  }
+});
+
+// After the fourth film his stillness is timed by his own state, and the loss's clock is not begun again (the final
+// review: the fire's ribbon came back and the eye turned to the dead pillar a second time, mid-fight).
+test('after the fourth film the loss clock stays where the film began, and his stillness lasts its own length', () => {
+  const run = createRun({ level: 'vigil', step: 'king', seed: 7 }), king = run.enemies[0];
+  Object.assign(king, { state: 'tired', stateTicks: 20000, stateTick: 0, x: 0, z: -6, px: 0, pz: -6 });
+  Object.assign(run.story.powers, { hammer: false, spear: false, dawn: false });
+  run.story.life = .01;
+  LEVELS.vigil.update(run, [{ type: 'hurt', by: 'shadow' }]);
+  const began = run.story.lossAt;
+  for (let i = 0; i < 500 && king.state === 'catch'; i++) step(run, {});
+  assert.equal(king.state, 'still');
+  assert.equal(run.story.lossAt, began, 'the loss clock was begun again');
+  let still = 0;
+  while (king.state === 'still' && still < 500) { step(run, {}); still++; }
+  assert.ok(Math.abs(still - run.tuning.king.still) <= 2, `still for ${still} ticks`);
+});
+

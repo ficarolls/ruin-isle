@@ -673,7 +673,7 @@ void main() {
   }
 
   const shown = { pillars: [1, 1, 1, 1] };
-  let drinkBase = null;
+  let drinkBase = null, inEnding = false;
   const bowlEuler = new THREE.Euler();
   const falling = new THREE.Matrix4(), bowlPos = new THREE.Vector3(), bowlRotation = new THREE.Quaternion(), bowlScale = new THREE.Vector3().setScalar(2.6 * GUARDIAN.size);
   let flare = 0, lastRun = null, spilled = false, strideAt = -Infinity;
@@ -859,7 +859,14 @@ void main() {
       if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);
       // The sacrifice: every fire out, temple and windows dark; one warm light, the fire in the King's ribs.
       sacrificeLight(run, scene);
+      // Left the ending (a run begun again, the bench's Again): his mask whole again, his head up, his eyes as ever.
+      if (run.stepName !== 'fall' && inEnding) {
+        inEnding = false;
+        const face = globalThis.__faces?.live?.king;
+        if (face?.want) Object.assign(face.want, { crack: 0, burn: 1, bow: 0 });
+      }
       if (run.stepName === 'fall') {
+        inEnding = true;
         const st = run.stepTick + frame.mix, S = SACRIFICE;
         // One breath of his mask cracking (lane faces' king.js shows the old eyes).
         const face = globalThis.__faces?.live?.king;

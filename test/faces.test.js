@@ -5,7 +5,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { faces, FEELINGS, makeFace, speakLine } from '../src/view/face.js';
+import { faces, FEELINGS, hushLines, makeFace, speakLine } from '../src/view/face.js';
 import { makeKingFace } from '../src/view/king.js';
 import { toon } from '../src/view/light.js';
 
@@ -79,3 +79,22 @@ test('the heroes\' heads carry the textures tools/skin.py filled', () => {
       `public/${name}: its texture is not the one tools/skin.py made (did a merge bring back the old model?). Run tools/skin.py on it again`);
   }
 });
+
+// A line cut short (a skip, a new scene: captions reset) stops every mouth at once (the final review: mouths went on
+// moving after the line was gone).
+test('captions reset: every face stops saying its line and nobody listens', async () => {
+  for (const key of Object.keys(faces.live)) delete faces.live[key];
+  const scene = await facesScene();
+  const keeper = standIn(), tavi = standIn(), king = standIn();
+  const keeperFace = makeFace(scene, keeper.model, keeper.body, 'keeper'), taviFace = makeFace(scene, tavi.model, tavi.body, 'tavi');
+  const kingFace = makeKingFace(king.body, king.bones, king.body.material);
+  speakLine('look', 'keeper');
+  kingFace.say('over');
+  for (const face of [keeperFace, taviFace, kingFace]) face.update(1 / 60);
+  assert.ok(keeperFace.speaking && kingFace.speaking, 'the lines began');
+  const { createCaptions } = await import('../src/app/captions.js');
+  createCaptions({ hush: hushLines }).reset();
+  assert.ok(!keeperFace.speaking && !kingFace.speaking, 'a mouth still speaks after the reset');
+  for (const key of Object.keys(faces.live)) delete faces.live[key];
+});
+
