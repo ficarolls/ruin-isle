@@ -404,6 +404,8 @@ void main() {
     // The sun's shadow box, half its side. A phone's narrow picture sees little of the land more than 26 m off, and a
     // smaller box drops the far small casters from its shadow pass (each a draw) and sharpens the near shadows.
     name: isle.name, group, mood, camera, views, reach: kit.phone ? 26 : 34, sea: SEA,
+    // The part pictures themselves, for the lab (__lab.sight reads the forest's eyeBlock).
+    parts,
     // The isle's first hour has the sun on the sea's edge: its light grazes every slope.
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? {

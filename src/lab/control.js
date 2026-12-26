@@ -9,6 +9,7 @@ import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
+import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, land as forestLand } from '../levels/isle/forest/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -25,6 +26,19 @@ function nameOf(el) {
   const labels = el.getAttribute('aria-labelledby')?.split(/\s+/).map(id => textOf(document.getElementById(id))).join(' ');
   return clean(labels || el.getAttribute('aria-label') || textOf(el) || el.value || el.title);
 }
+
+// The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the root mass, the Elder)
+// and the land as its 2 m grid draws it (view/stages/isle/forest/index.js keeps the eye a margin off both).
+const TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r })), ROOT_MASS, ELDER];
+function drawnForestLand(x, z) {
+  const u = (x - FOREST_BOX.x0) / 2, v = (z - FOREST_BOX.z0) / 2, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const at = (a, b) => forestLand(FOREST_BOX.x0 + a * 2, FOREST_BOX.z0 + b * 2);
+  const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
+  if ([h00, h10, h01, h11].includes(null)) return null;
+  return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
+}
+const inForestSolid = (x, y, z) => TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r) ||
+  x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160 && y < (drawnForestLand(x, z) ?? -Infinity);
 
 function screenOf(game) {
   const boss = document.getElementById('boss'), fill = boss?.querySelector('#boss-fill');
@@ -397,6 +411,25 @@ export function createLab(game) {
       game.view.setHourOverride(n, game.run);
       game.advance(0);
       return n;
+    },
+    /**
+     * Where the eye stands against the forest, now: the camera and the hero, whether the forest's own eye rule
+     * (forestView.eyeBlock) holds the camera's point, and whether the line from the camera to his chest (1.2 m up)
+     * passes through a trunk or under the drawn land. `film`: a scene's eye, not play's.
+     */
+    sight() {
+      const run = game.run, c = game.rig.camera.position, h = run?.hero;
+      if (!h) return null;
+      const forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      const chest = { x: h.x, y: h.y + 1.2, z: h.z }, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z);
+      let hidden = false;
+      for (let s = .2; s < d - .3 && !hidden; s += .2) {
+        const f = s / d;
+        hidden = inForestSolid(c.x + (chest.x - c.x) * f, c.y + (chest.y - c.y) * f, c.z + (chest.z - c.z) * f);
+      }
+      const r = n => Math.round(n * 100) / 100;
+      return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
+        eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden };
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {
