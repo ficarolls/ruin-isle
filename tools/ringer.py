@@ -190,7 +190,7 @@ fig = Rigged(body, 'Ringer', triangles=99999, bones=BONES, rigid='keep')
 
 
 def pose(beat=0.0, fold=0.0, pitch=0, roll=0, bell=0, ring=0, clap=0, tuck=0.0, at=(0, 0, 0), size=1.0):
-    """beat: the wings' stroke (-1 down .. 1 up); fold: wings drawn in; pitch: nose down (+); bell: the bell tips up (-)
+    """beat: the wings' stroke (+1 down .. -1 up); fold: wings drawn in; pitch: nose down (+); bell: the bell tips up (-)
     or down (+); ring: the bell shivers; clap: the clapper swings; tuck: legs drawn up; size: all of it (death)."""
     turns = {'Body': (roll, pitch, 0), 'Head': (ring, bell, 0), 'Clapper': (0, clap, 0), 'Tail': (0, -10 * beat, 0)}
     for side, s in (('L', 1), ('R', -1)):
@@ -200,12 +200,12 @@ def pose(beat=0.0, fold=0.0, pitch=0, roll=0, bell=0, ring=0, clap=0, tuck=0.0, 
     return dict(turns=turns, at=tuple(c / (high - low) for c in at), scales={'Root': (size, size, size)})
 
 
-def flap(n, beat, lift, pitch=0, **more):
-    return [(i / n, pose(beat=beat * math.cos(2 * math.pi * i / n), pitch=pitch, at=(0, 0, lift * math.sin(2 * math.pi * i / n)), **more))
+def flap(n, beat, lift, pitch=0, base=0.0, **more):
+    return [(i / n, pose(beat=base + beat * math.cos(2 * math.pi * i / n), pitch=pitch, at=(0, 0, lift * math.sin(2 * math.pi * i / n)), **more))
             for i in range(n)]
 
 
-fig.clip('Idle', 1.2, flap(8, .5, .03, tuck=.3), loop=True)
+fig.clip('Idle', 1.2, flap(8, .35, .03, base=-.45, tuck=.3), loop=True)   # wings held high: its claws are its lowest point
 fig.clip('Fly', .5, flap(6, 1.0, .05, pitch=10, tuck=.8), loop=True)
 fig.clip('Cry', 1.4, [(0, pose(tuck=.3)), (.3, pose(beat=.9, bell=-35, pitch=-14, tuck=.3, at=(0, 0, .08))),
                       (.45, pose(beat=-.6, bell=-40, ring=8, clap=40, pitch=-16, tuck=.3, at=(0, 0, .1))),
