@@ -1040,7 +1040,7 @@ def parser():
     commands.add_parser('tap').add_argument('target')
     commands.add_parser('state').add_argument('path', nargs='?')
     commands.add_parser('yard', help='''place Tavi in the yard's playground: '{"at": {"x": -18.3, "z": 22.5}, "face": {"fx": -1, "fz": 0}, "powers": ["hammer"], "foes": [["blob", 17, -14, "sleep"]]}' ''').add_argument('setup')
-    commands.add_parser('forest', help='begin in the forest (with --at isle): entry, hall, riddle, ember, glade, rise, fight').add_argument('kind', choices=['entry', 'hall', 'riddle', 'ember', 'glade', 'rise', 'fight'])
+    commands.add_parser('forest', help='begin in the forest (with --at isle): entry, hall, riddle, ember, glade, rise, fight').add_argument('kind', choices=['entry', 'hall', 'riddle', 'ember', 'glade', 'rise', 'fight', 'lit', 'river'])
     commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'flight', 'hearth'])
     commands.add_parser('events').add_argument('n', type=int, nargs='?', default=50)
     p = commands.add_parser('save-recording')

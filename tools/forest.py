@@ -45,8 +45,8 @@ def game(x, y, z):
 class Part:
     """One mesh being built: pieces added one by one, each face coloured by `tint(face)` or one colour."""
 
-    def __init__(self, name):
-        self.name, self.bm = name, bmesh.new()
+    def __init__(self, name, smooth=False):
+        self.name, self.bm, self.smooth = name, bmesh.new(), smooth
         self.color = self.bm.loops.layers.float_color.new('Col')
 
     def add(self, bm, tint):
@@ -71,8 +71,9 @@ class Part:
         bpy.context.scene.collection.objects.link(obj)
         mesh.color_attributes.active_color = mesh.color_attributes['Col']
         mesh.color_attributes.render_color_index = mesh.color_attributes.active_color_index
+        # Wood is round (smooth shading: a root reads as a root, not a shard); crowns and fungus keep their facets.
         for p in mesh.polygons:
-            p.use_smooth = False
+            p.use_smooth = self.smooth
         print(self.name, len(mesh.polygons), 'triangles')
         return obj
 
@@ -83,12 +84,15 @@ def up_of(face):
 
 
 def mossy(rng, low=C['bark'], dark=C['barkDark'], top=.55):
-    """A tint: moss on faces that look up, bark (two tones by chance) elsewhere."""
+    """A tint by the way a face looks, never by chance (chance made a patchwork of the bark): moss where it looks up,
+    bark on the sides, the darker bark where it looks down. The game's light and grain do the rest."""
     def tint(f):
         n = up_of(f)
         if n > top:
-            return C['moss'] if rng.random() < .75 else C['mossDark']
-        return low if rng.random() < .7 else dark
+            return C['moss']
+        if n > top - .2:
+            return tuple(a + (b - a) * .5 for a, b in zip(low, C['moss']))
+        return dark if n < -.35 else low
     return tint
 
 
@@ -143,12 +147,12 @@ def buttress(angle, reach, high, width, rng):
         bend = math.sin(t * 2.6) * .35
         pts.append([c * out - s * bend, y, s * out + c * bend])
         rad.append(width * (1 - .55 * t))
-    return tube(pts, rad, sides=6, rng=rng, wobble=.08)
+    return tube(pts, rad, sides=8, rng=rng, wobble=.05)
 
 
 def trunk(name, seed):
     """A giant of foot radius 1: a trunk tapering up 40 m, five buttresses, three limbs going up into the roof."""
-    rng, part = random.Random(seed), Part(name)
+    rng, part = random.Random(seed), Part(name, smooth=True)
     lean = [(rng.random() - .5) * 1.2, (rng.random() - .5) * 1.2]
     pts, rad = [], []
     for i in range(9):
@@ -156,7 +160,7 @@ def trunk(name, seed):
         y = 40 * t
         pts.append([lean[0] * t * t + math.sin(t * 5 + seed) * .25, y, lean[1] * t * t + math.cos(t * 4 + seed) * .25])
         rad.append(1.0 - .32 * t ** .7)
-    part.add(tube(pts, rad, sides=10, rng=rng, wobble=.06), mossy(rng, top=.6))
+    part.add(tube(pts, rad, sides=14, rng=rng, wobble=.04), mossy(rng, top=.6))
     n = 5 + rng.randint(0, 1)
     for k in range(n):
         a = k / n * math.tau + rng.random() * .5
@@ -186,7 +190,7 @@ def crown(name, seed, r=9.0, n=6, tones=('crown', 'crownLight', 'crownDark')):
 
 def root_wall():
     """A root lying along x from -1 to 1: a long hump that rises out of the ground and sinks back, moss on top."""
-    rng, part = random.Random(7), Part('RootWall')
+    rng, part = random.Random(7), Part('RootWall', smooth=True)
     pts = [[-1.05, -.4, 0], [-.7, .55, .08], [-.25, .95, -.05], [.25, 1.0, .06], [.7, .6, -.05], [1.05, -.4, 0]]
     part.add(tube(pts, [.35, .5, .58, .58, .5, .35], sides=7, rng=rng, wobble=.08), mossy(rng, top=.4))
     return part.finish()
@@ -195,7 +199,7 @@ def root_wall():
 def root_mass():
     """The foot of something huge (radius 1, the view scales it to 5 m): a wide trunk stump going up into the roof and
     eight great buttresses."""
-    rng, part = random.Random(11), Part('RootMass')
+    rng, part = random.Random(11), Part('RootMass', smooth=True)
     part.add(tube([[0, 0, 0], [.1, 10, .05], [.2, 26, 0], [.25, 46, .1]], [1, .85, .78, .7], sides=12, rng=rng, wobble=.05), mossy(rng, top=.6))
     for k in range(8):
         part.add(buttress(k / 8 * math.tau + rng.random() * .3, 2.4, 5, .45, rng), mossy(rng, top=.35))
@@ -204,7 +208,7 @@ def root_mass():
 
 def elder():
     """The great tree (radius 1 at its foot, scaled to 12 m): a trunk going up past the roof, buttresses like walls."""
-    rng, part = random.Random(21), Part('Elder')
+    rng, part = random.Random(21), Part('Elder', smooth=True)
     pts = [[0, 0, 0], [.05, 6, .02], [.1, 18, -.05], [.05, 32, .05], [0, 46, 0], [-.05, 58, .05]]
     part.add(tube(pts, [1, .86, .76, .7, .62, .5], sides=16, rng=rng, wobble=.04), mossy(rng, low=C['barkLight'], top=.6))
     for k in range(9):
@@ -250,7 +254,7 @@ def reed():
 
 def ember_trunk():
     """The burning tree's trunk: twisted, dark with heat, three short limbs that hold its flame."""
-    rng, part = random.Random(31), Part('EmberTrunk')
+    rng, part = random.Random(31), Part('EmberTrunk', smooth=True)
     pts = [[math.sin(i * .9) * .35, i * 1.1, math.cos(i * .7) * .3] for i in range(8)]
     part.add(tube(pts, [.95 - i * .07 for i in range(8)], sides=9, rng=rng, wobble=.08), lambda f: C['ember'] if rng.random() < .7 else C['barkDark'])
     for k in range(4):

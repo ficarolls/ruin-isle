@@ -276,9 +276,15 @@ export function createLab(game) {
         w.rev++;
       }
       run.stepName = 'wood';
-      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [-152, -201], glade: [-168, -226] };
+      // 'lit': the hall after the forest's fire, in its colours (for pictures of the place as it lives).
+      if (kind === 'lit') { run.lit = ['meadow', 'forest']; kind = 'hall'; }
+      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [-152, -201], glade: [-168, -226], river: [-136, -262] };
       const s = run.story, powers = ['spear', ...['glade', 'rise', 'fight'].includes(kind) ? ['flame'] : []];
-      if (['ember', 'glade', 'rise', 'fight'].includes(kind)) s.ring = true;
+      if (['ember', 'glade', 'rise', 'fight'].includes(kind)) {
+        s.ring = true;
+        // The ring of thorns burnt open, as the riddle leaves it.
+        if (run.world) { for (let id = 2060; id <= 2071; id++) if (!run.world.broken.includes(id)) run.world.broken.push(id); run.world.rev++; }
+      }
       if (['glade', 'rise', 'fight'].includes(kind)) s.flame = 'taken';
       if (kind === 'rise' || kind === 'fight') {
         s.torches = [true, true, true, kind === 'fight'];

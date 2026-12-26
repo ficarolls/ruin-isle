@@ -188,6 +188,8 @@ export const forestView = {
   foes: { thornling: 4, pretender: 2, soldier: 2 },
   files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip'],
   eyeBlock: eyeInTrunk,
+  // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
+  fire: { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 } },
   /** Under the roof the hour is bent: the sky's light comes down teal and dim, the sun through the holes amber. */
   bend(run, hour) {
     if (run.part !== 'forest' || !hour) return null;
