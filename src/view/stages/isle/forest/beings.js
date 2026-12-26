@@ -7,6 +7,7 @@ import { ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 import { GLOW_FLAME, auraMaterial } from '../../../flick.js';
 import { HOURS } from '../mood.js';
+import { GLADE_DRY } from '../../../../levels/isle/forest/toys.js';
 
 export const ANTLER_PROPS = {
   head: 'varying float vSick; varying float vEyes; varying float vPiece; uniform float uSick; uniform vec3 uBurnt;\n',
@@ -282,6 +283,42 @@ export function riseShot(run, rig, at, real, calm, blocked = () => false) {
  * What falls and flies while he rises: clods of earth and turf off his flanks, birds leaving the glade's trees. And
  * the fire on the pillars of his back once lit. Plain meshes, few draws.
  */
+/**
+ * Smoke off the glade's dry patches where his stamps struck sparks (script.js dryPatches): slow warm-grey puffs
+ * rising from the patch, thinning as they go. Grey and warm: never the sickness's violet, never fire's gold.
+ */
+export function makeSmoke(toon) {
+  const PUFFS = 7, all = GLADE_DRY.length * PUFFS, m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), k = new THREE.Vector3();
+  const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), toon({ key: 'forest-smoke', color: 0x9b958c, fade: true }), all);
+  puffs.frustumCulled = false;
+  puffs.name = 'forest-smoke';
+  const fade = puffs.material.userData.uniforms.uFade;
+  fade.value = .55;
+  const group = new THREE.Group();
+  group.add(puffs);
+  return {
+    group,
+    update(run, s) {
+      const smoke = run.part === 'forest' ? s.smoke ?? [] : [];
+      let n = 0;
+      GLADE_DRY.forEach((p, i) => {
+        if (!smoke[i]) return;
+        const age = (run.tick - smoke[i]) / 60, grow = Math.min(1, age / 1.5);
+        for (let j = 0; j < PUFFS; j++) {
+          const t = (age * .22 + j / PUFFS) % 1, a = j * 2.4 + i;
+          v.set(p.x + Math.cos(a) * (1.5 + t * 1.2) + t * 1.5, FLOOR + .4 + t * 6, p.z + Math.sin(a) * (1.5 + t * 1.2));
+          const size = (.6 + t * 1.4) * grow * (1 - t * t);
+          m.compose(v, q, k.setScalar(Math.max(.01, size)));
+          puffs.setMatrixAt(n++, m);
+        }
+      });
+      puffs.count = n;
+      puffs.visible = n > 0;
+      if (n) puffs.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
+
 export function makeRise(toon) {
   const group = new THREE.Group();
   group.name = 'forest-rise';

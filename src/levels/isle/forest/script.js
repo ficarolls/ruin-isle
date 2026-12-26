@@ -34,8 +34,9 @@ export const ENTRANCE = 30;
 export const FLAME = { near: 2.6, ticks: 408, skip: 30, hello: 52, rude: 230, blade: 312 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
 /** Part 2's dry patches: a stamp within `spark` m of a patch's edge sets it smoking; he shies (`ticks` at `speed` m/s,
- *  once) when he comes within `near` m of a smoking one's edge; Flick speaks `say` ticks after. */
-export const SHY = { spark: 11, near: 4, ticks: 50, speed: 2.4, say: 50, stamps: ['stomp', 'trample', 'roots', 'sweep'] };
+ *  once, between his blows) when his body is within `near` m of a smoking one's edge; Flick speaks `say` ticks after.
+ *  (He hardly walks in part 2: measured, his body stays 8-12 m from the patches' edges, in his wind-ups and openings.) */
+export const SHY = { spark: 11, near: 14, ticks: 50, speed: 2.4, say: 50, stamps: ['stomp', 'trample', 'roots', 'sweep'] };
 export const BACK = { torch: 1.1, root: 1.3, burns: 5, breathe: 240, walk: 150, again: 12, stand: 120 };
 /** The glade turns asleep (a half turn round its board's middle) only from these hidden places, at most three times. */
 export const HIDDEN = [
@@ -106,12 +107,6 @@ const onHisBack = run => run.hero.on === BOARD_ID && !run.hero.air;
 
 /** In part 1 he walks round his glade; when the hero has fallen off, he stops with a mushroom under his flank. */
 function antlerWalk(run, e) {
-  // Shying from a smoking patch: a few steps back from it, his head still to it.
-  if (e.shy && run.tick < e.shy.until) {
-    const step = SHY.speed / 60;
-    Object.assign(e, { x: e.x + e.shy.ax * step, z: e.z + e.shy.az * step, fx: -e.shy.ax, fz: -e.shy.az });
-    return true;
-  }
   if (e.part !== 0) return false;
   const a = run.story.antler, angle = Math.atan2(e.z - GLADE.z, e.x - GLADE.x);
   if (!onHisBack(run)) {
@@ -564,7 +559,7 @@ function dryPatches(run, s, e, events) {
       events.push({ type: 'smoulder', at: i, x: p.x, z: p.z, y: FLOOR });
     });
   }
-  if (!s.shied && e.state === 'move' && !(e.calm > run.tick)) {
+  if (!s.shied && ['move', 'recover'].includes(e.state) && !(e.calm > run.tick)) {
     const p = GLADE_DRY.find((q, i) => s.smoke[i] && Math.hypot(e.x - q.x, e.z - q.z) < q.r + e.radius + SHY.near);
     if (p) {
       const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
@@ -573,6 +568,12 @@ function dryPatches(run, s, e, events) {
       s.shyAt = run.tick;
       events.push({ type: 'shy', id: e.id, x: e.x, z: e.z, toward: { x: p.x, z: p.z } });
     }
+  }
+  // The step back: away from the smoke, his head still to it, only between his blows (never through a wind-up).
+  if (e.shy && run.tick < e.shy.until && ['move', 'recover'].includes(e.state)) {
+    const step = SHY.speed / 60, point = { x: e.x, z: e.z };
+    groundOf(run).slide(point, e.shy.ax * step, e.shy.az * step, e.radius, run.gates, run.solids, true);
+    if (!point.hit) Object.assign(e, { x: point.x, z: point.z, fx: -e.shy.ax, fz: -e.shy.az });
   }
   if (s.shyAt && run.tick === s.shyAt + SHY.say) events.push({ type: 'say', line: 'antlerShy' });
 }

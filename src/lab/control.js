@@ -11,7 +11,6 @@ import { HEARTH } from '../levels/isle/hearth/land.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
 import { EMBER } from '../levels/isle/forest/land.js';
 import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
-import { drawnLand } from '../view/stages/isle/forest/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -32,6 +31,8 @@ function nameOf(el) {
 // The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the great tree, the Elder),
 // the land as isle-wood's picture draws it (its grid, 1 m at the riddle), and the drawn walk-up root over its ramp.
 const TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r })), ROOT_MASS, ELDER];
+// The drawn land comes from the forest's view (forestView.drawn): the lab page holds no second copy of three.
+let drawnLand = () => null;
 const inForestSolid = (x, y, z) => {
   if (TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) return true;
   if (!(x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160)) return false;
@@ -439,6 +440,7 @@ export function createLab(game) {
       const run = game.run, c = game.rig.camera.position, h = run?.hero;
       if (!h) return null;
       const forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (forest?.drawn) drawnLand = forest.drawn;
       const chest = { x: h.x, y: h.y + 1.2, z: h.z }, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z);
       const blocked = to => {
         const d = Math.hypot(to.x - c.x, to.y - c.y, to.z - c.z);
