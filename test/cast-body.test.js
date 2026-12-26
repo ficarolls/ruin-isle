@@ -17,7 +17,7 @@ const CAST = {
   goat: { kind: 'big', clips: ['Idle', 'Graze', 'Look', 'Trot', 'Butt', 'Chew'], tall: [1, 1.3], rig: 'none', blows: ['Butt'] },
   // The Tusker alone may spend 6 000 triangles: at most two of him ever stand on the screen (build.md rule 17).
   thornling: { kind: 'small', clips: ['Idle', 'Walk', 'RollWind', 'Roll', 'Burst', 'Hurt', 'Thrown', 'Death'], tall: [.5, .9], rig: 'none', eyes: true, blows: ['Burst'], ownBody: true },
-  mimic: { kind: 'big', clips: ['Tree', 'Wake', 'Idle', 'Walk', 'Cross', 'Sweep', 'Hurt', 'Thrown', 'Death'], tall: [3, 3.8], blows: ['Cross', 'Sweep'] },
+  mimic: { kind: 'big', clips: ['Tree', 'Wake', 'Idle', 'Walk', 'Freeze', 'Cross', 'Sweep', 'Hurt', 'Thrown', 'Death'], tall: [5.5, 7.5], blows: ['Cross', 'Sweep'], eyes: true },
   tusker: { kind: 'big', triangles: 6000, clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
 const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };

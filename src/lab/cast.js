@@ -21,7 +21,7 @@ export const CAST = {
   lantern: { tall: .28, rest: null },
   antler: { tall: 17.79, rest: 'Idle', glow: 'antler' },
   thornling: { tall: .7, rest: 'Idle', glow: 'lilac' },
-  mimic: { tall: 3.4, rest: 'Tree', glow: 'lilac' }
+  mimic: { tall: 6.4, rest: 'Tree', glow: 'lilac' }
 };
 
 // The Watcher's glow, his pieces and wounds: src/view/glows.js, as the game draws him.

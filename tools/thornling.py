@@ -141,6 +141,23 @@ for i in range(26):
     made += 1
 print('THORNS', made)
 
+# Teal leaves tucked between the bands, as in the picture: small closed wedges lying on the core.
+LEAF = (.30, .47, .44)
+for i, d in enumerate((Vector((.2, .8, .5)), Vector((-.5, -.6, .6)), Vector((-.7, .5, -.2)), Vector((.3, -.85, -.1)), Vector((-.2, .2, .95)), Vector((-.9, -.1, .3)))):
+    d.normalize()
+    a, b = frame_of(d)
+    tilt = a * math.cos(i * 1.3) + b * math.sin(i * 1.3)
+    side_ = d.cross(tilt).normalized()
+    base = C + d * (R + .01)
+    tip = base + tilt * .16 + d * .05
+    l, r_, top = (bm.verts.new(base + side_ * s * .05 + tilt * .06) for s in (1, -1, 0))
+    top.co = base + d * .025 + tilt * .06
+    b0, t0 = bm.verts.new(base), bm.verts.new(tip)
+    leaf = [l, r_, top, b0, t0]
+    for f in ((b0, l, top), (b0, top, r_), (l, t0, top), (top, t0, r_), (b0, r_, t0), (b0, t0, l)):
+        bm.faces.new(f)
+    tag(leaf, 0, LEAF)
+
 # Eyes: two violet almonds set in the gap, a little sunk, slanted angry.
 for s in (1, -1):
     centre = C + (FACE * .96 + side * .34 * s + Vector((0, 0, .03))).normalized() * (R + .005)
@@ -224,7 +241,7 @@ def pose(lean=0, roll=0, spin=0, tuck=0.0, swell=1.0, squash=1.0, visor=0.0, ope
     scales = {'Root': (1 / q ** .5, q, 1 / q ** .5), 'Body': (s * shrink,) * 3}
     for i, b in enumerate(BANDS):
         turns[b] = ((-1) ** i * 70 * open_, (i - 2) * 25 * open_, 0)
-        scales[b] = ((1 + .6 * open_) / shrink,) * 3
+        scales[b] = ((1 + .35 * open_) / shrink,) * 3        # the rings spring open, never past 1.5 his size
     for leg in LEGS:
         turns['Leg' + leg] = (0, (legs or {}).get(leg, 0), 0)
         scales['Leg' + leg] = (t, t, t)

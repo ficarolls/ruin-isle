@@ -9,7 +9,7 @@ Runs inside Blender 5.1, without a window:
   own four views of the accepted picture of the new foes, Mixamo skeleton), exported as GLB and decoded from Meshopt
   first: npx @gltf-transform/cli copy mimic-rigged.meshopt.glb mimic-rigged.glb
 
-A big foe: one skinned body `MimicBody` (one material, at most 3 000 triangles), its two eye slits in the dark hollow
+A big foe of 6.4 m (about 7.5 m with his arms raised as boughs, among the dead trees): one skinned body `MimicBody` (one material, at most 3 000 triangles), its two eye slits in the dark hollow
 marked (`_eyes`: the game lights them violet), and its motions: Tree (it stands as a tree, arms raised as branches,
 stock still but for a sway in the wind), Wake (the tree comes alive: the branches drop to arms), Idle, Walk (it creeps
 on its roots), Cross (both branch arms go up and back behind its crown, the wind-up anyone can read, then cut down
@@ -21,46 +21,136 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from castkit import Figure, but, calm, eye_marks, gait  # noqa: E402
+from castkit import Figure, but, calm, gait  # noqa: E402
+import numpy as np  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 
 
 def planes(fig):
-    # Its two eye slits first (in the dark hollow high on the trunk), then big calm planes of bark, no speckle.
-    eye_marks(fig, lambda c: c.max() < .26, ahead=-1, low=.56)
-    calm(fig, 8)
+    weathered(fig)
+    calm(fig, 8)                                          # big calm planes of bark, no speckle
+    hollow(fig)
+
+
+def weathered(fig):
+    """He passes for one of the forest's dead trees (isle-forest's `deadwood`): pale weathered wood, light #7a5433,
+    dark #36210f in the cracks, no green at all. Every texel is mapped by its light and shade onto that ramp; violet
+    lives only in his hollow."""
+    image = fig.texture()
+    w, h = image.size
+    px = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    luma = px[..., :3] @ np.array([.3, .59, .11], dtype=np.float32)
+    lo, hi = np.percentile(luma, 3), np.percentile(luma, 97)
+    t = np.clip((luma - lo) / max(hi - lo, 1e-3), 0, 1)[..., None]
+    dark, light = np.array((.21, .13, .08), dtype=np.float32), np.array((.48, .33, .20), dtype=np.float32)
+    srgb = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)   # the forest gave linear values
+    px[..., :3] = srgb(dark) + (srgb(light) - srgb(dark)) * t
+    image.pixels[:] = px.ravel()
+    image.update()
+    print('WEATHERED: dead wood on the whole texture')
+
+
+def hollow(fig):
+    """A deep dark hollow in the upper trunk with two violet eyes in it: a clean insert, found by rays from the front
+    (the deepest point of the trunk's face between .55 and .82 of his height). The eyes carry `_eyes` 1 (the game lights
+    them from Wake and keeps them dark while he stands as a tree); hollow and eyes take the weights of the nearest bark.
+    Their colours are two small patches painted into a corner of his texture."""
+    import bmesh
+    import bpy
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    from mathutils.kdtree import KDTree
+    body = fig.body
+    image = fig.texture()
+    w, h = image.size
+    px = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    px[:8, :8, :3] = (.03, .02, .03)                      # the hollow's dark
+    px[:8, 8:16, :3] = (.62, .36, .95)                    # the eyes' violet
+    image.pixels[:] = px.ravel()
+    image.update()
+    dark, violet = (4 / w, 4 / h), (12 / w, 4 / h)
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    hits = [tree.ray_cast(Vector((5, 0, z)), Vector((-1, 0, 0)), 10) for z in np.arange(.55, .82, .01)]
+    hits = [h for h in hits if h[0]]
+    p, n = min(hits, key=lambda h: h[0].x)[:2]
+    out = Vector((1, 0, 0))
+    up, across = Vector((0, 0, 1)), Vector((0, 1, 0))
+    kd = KDTree(len(body.data.vertices))
+    for v in body.data.vertices:
+        kd.insert(v.co, v.index)
+    kd.balance()
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    uv = bm.loops.layers.uv.active
+    deform = bm.verts.layers.deform.active
+    eyes_layer = bm.verts.layers.float.new('_eyes')      # every layer first: adding one moves the points
+    bm.verts.ensure_lookup_table()
+    original = list(bm.verts)
+
+    def lens(centre, width, height, sink, colour, lit):
+        ring = [bm.verts.new(centre + across * np.cos(a) * width / 2 + up * np.sin(a) * height / 2) for a in np.linspace(0, 2 * np.pi, 13)[:-1]]
+        back, front = bm.verts.new(centre - out * sink), bm.verts.new(centre + out * .004)
+        for q in range(12):
+            for f in (bm.faces.new((ring[q], ring[(q + 1) % 12], front)), bm.faces.new((ring[(q + 1) % 12], ring[q], back))):
+                for loop in f.loops:
+                    loop[uv].uv = colour
+        for v in ring + [back, front]:
+            _, near, _ = kd.find(v.co)
+            for g, wt in original[near][deform].items():
+                v[deform][g] = wt
+            v[eyes_layer] = lit
+    c = p + out * .006
+    lens(c, .075, .12, .05, dark, 0.0)                    # the hollow: dark, sunk into the trunk
+    for s in (1, -1):                                     # two angry slits in it
+        lens(c + out * .004 + across * s * .018 + up * .01, .026, .011, .004, violet, 1.0)
+    bm.to_mesh(body.data)
+    bm.free()
+    print('HOLLOW at', tuple(round(x, 3) for x in p))
 
 
 fig = Figure(SOURCE, 'Mimic', triangles=2900, prepare=planes)
 
-# Standing as a tree: upright, both arms raised high and out like two forked boughs, fingers spread.
-TREE = dict(lean=0, neck=-4, left=(150, 40, 0), right=(150, 40, 0), elbows=(-30, -30), curl=(-10, -10), drop=.0)
-READY = dict(lean=14, neck=-10, left=(30, 30, 10), right=(30, 30, 10), elbows=(-40, -40), curl=(30, 30), drop=.03,
-             feet=((.05, .05, 0), (-.05, -.05, 0)), knees=(6, 6))
-fig.clip('Tree', 4.0, [(0, TREE), (.5, but(TREE, tilt=3, left=(146, 42, 0), right=(152, 38, 0)))], loop=True)
-fig.clip('Wake', .8, [(0, TREE), (.4, but(TREE, lean=6, left=(100, 50, 0), right=(100, 50, 0), neck=-14)), (1, READY)])
-fig.clip('Idle', 2.4, [(0, READY), (.5, but(READY, lean=18, drop=.04, tilt=3, look=10))], loop=True)
-gait(fig, 'Walk', 1.4, .2, .06, 16, .04, 20, .012, 6, -40, arms=(24, 30, 10), curl=(30, 30))
+import os  # noqa: E402
+if os.environ.get('MIMIC_PROBE'):                         # which way each arm number turns this rig's arms
+    for i, arm in enumerate(((0, 0, 0), (60, 0, 0), (-40, 0, 0), (0, 60, 0), (0, -40, 0), (0, 0, 60))):
+        fig.clip(f'P{i}', .2, [(0, dict(lean=0, left=arm, right=arm, elbows=(0, 0)))])
+    fig.write(OUT, 'mimic', {'tall': 6.4}, texture=256, quality=60, fingers=False)
+    raise SystemExit
 
-# Cross: both branch arms up and back behind the crown, then down crosswise.
-fig.clip('Cross', 1.7, [
+# This rig's numbers (probed): an arm's second number raises it to the side (+) or lets it hang (-), its third swings
+# it in front of the body; its first does little here.
+# Standing as a tree: both arms raised up into the crown and bent like boughs; upright, still.
+TREE = dict(lean=0, neck=-4, left=(0, 118, -10), right=(0, 118, -10), elbows=(-50, -50), curl=(-10, -10), drop=.0)
+# Awake: the trunk bent forward over the hero, shoulders up, arms hanging long and heavy, hands at the knees.
+READY = dict(lean=30, neck=-26, hips=.15, left=(0, -26, 14), right=(0, -26, 14), elbows=(-8, -8), curl=(40, 40), drop=.07,
+             feet=((.06, .05, 0), (-.06, -.05, 0)), knees=(6, 6))
+fig.clip('Tree', 4.0, [(0, TREE), (.5, but(TREE, tilt=3, left=(0, 114, -8), right=(0, 122, -12)))], loop=True)
+fig.clip('Wake', .8, [(0, TREE), (.4, but(TREE, lean=12, left=(0, 60, 0), right=(0, 60, 0), neck=-14)), (1, READY)])
+fig.clip('Idle', 2.4, [(0, READY), (.5, but(READY, lean=33, drop=.08, tilt=4, look=10))], loop=True)
+gait(fig, 'Walk', 1.8, .2, .05, 30, .07, 0, .01, 10, -10, arms=(0, -26, 18), curl=(40, 40))
+# Looked at: it freezes at once, back into a tree.
+fig.clip('Freeze', .3, [(0, READY), (1, TREE)])
+
+# Cross: both arms high over the crown, held for the tell (his outline doubles), then down crosswise in an X.
+HIGH = but(READY, lean=-6, neck=-24, left=(0, 160, -15), right=(0, 160, -15), elbows=(-20, -20), drop=.02)
+fig.clip('Cross', 1.8, [
     (0, READY),
-    (.38, but(READY, lean=-12, neck=-20, left=(170, 30, -20), right=(170, 30, -20), elbows=(-60, -60), drop=.02)),
-    (.5, but(READY, lean=-14, neck=-22, left=(176, 34, -24), right=(176, 34, -24), elbows=(-64, -64), drop=.02)),
-    (.58, but(READY, lean=30, neck=-8, left=(60, -10, 60), right=(60, -10, 60), elbows=(-10, -10), drop=.08,
+    (.3, HIGH),
+    (.5, but(HIGH, left=(0, 164, -18), right=(0, 164, -18))),
+    (.58, but(READY, lean=34, neck=-10, left=(0, 10, 70), right=(0, 10, 70), elbows=(-10, -10), drop=.1,
               feet=((.14, .05, 0), (-.06, -.05, 0)))),
-    (.7, but(READY, lean=34, neck=-6, left=(40, -14, 70), right=(40, -14, 70), elbows=(-10, -10), drop=.09,
+    (.7, but(READY, lean=38, neck=-8, left=(0, -4, 80), right=(0, -4, 80), elbows=(-10, -10), drop=.11,
              feet=((.14, .05, 0), (-.06, -.05, 0)))),
     (1, READY),
 ], hit=.56, done=.68, end=.88, hand='RightHand')
 
-# Sweep: the right arm drawn far back and low, then a long sweep at the legs.
+# Sweep: the right arm drawn far out and back low, then a long sweep across at the legs.
 fig.clip('Sweep', 1.5, [
     (0, READY),
-    (.4, but(READY, lean=10, twist=-40, right=(-30, 60, 0), elbows=(-40, -20), drop=.08, feet=((.0, .05, 0), (-.12, -.05, 0)))),
-    (.56, but(READY, lean=26, twist=40, right=(40, 70, 80), elbows=(-40, -10), drop=.12, feet=((.18, .05, 0), (-.06, -.05, 0)))),
-    (.68, but(READY, lean=28, twist=46, right=(30, 70, 90), elbows=(-40, -10), drop=.12, feet=((.18, .05, 0), (-.06, -.05, 0)))),
+    (.4, but(READY, lean=20, twist=-40, right=(0, 40, -40), elbows=(-20, -20), drop=.1, feet=((.0, .05, 0), (-.12, -.05, 0)))),
+    (.56, but(READY, lean=34, twist=40, right=(0, 0, 90), elbows=(-10, -10), drop=.14, feet=((.18, .05, 0), (-.06, -.05, 0)))),
+    (.68, but(READY, lean=36, twist=46, right=(0, -6, 96), elbows=(-10, -10), drop=.14, feet=((.18, .05, 0), (-.06, -.05, 0)))),
     (1, READY),
 ], hit=.54, done=.66, end=.86, hand='RightHand')
 
@@ -82,4 +172,4 @@ fig.clip('Death', 1.8, [
     (1, but(TREE, lean=80, neck=10, drop=.42, floor=-1)),
 ])
 
-fig.write(OUT, 'mimic', {'tall': 3.4}, texture=512, quality=80, fingers=False, quantize=True)
+fig.write(OUT, 'mimic', {'tall': 6.4}, texture=512, quality=80, fingers=False, quantize=True)
