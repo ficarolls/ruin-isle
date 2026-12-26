@@ -9,6 +9,7 @@ import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
+import { EMBER } from '../levels/isle/forest/land.js';
 import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, land as forestLand } from '../levels/isle/forest/land.js';
 import './trial.js';
 
@@ -278,7 +279,7 @@ export function createLab(game) {
       run.stepName = 'wood';
       // 'lit': the hall after the forest's fire, in its colours (for pictures of the place as it lives).
       if (kind === 'lit') { run.lit = ['meadow', 'forest']; kind = 'hall'; }
-      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [-152, -201], glade: [-168, -226], river: [-136, -262] };
+      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [EMBER.x + 6, EMBER.z], glade: [-168, -226], river: [-136, -262] };
       const s = run.story, powers = ['spear', ...['glade', 'rise', 'fight'].includes(kind) ? ['flame'] : []];
       if (['ember', 'glade', 'rise', 'fight'].includes(kind)) {
         s.ring = true;
@@ -286,6 +287,15 @@ export function createLab(game) {
         if (run.world) { for (let id = 2060; id <= 2071; id++) if (!run.world.broken.includes(id)) run.world.broken.push(id); run.world.rev++; }
       }
       if (['glade', 'rise', 'fight'].includes(kind)) s.flame = 'taken';
+      // 'healed': after his fight, lying in his bed with the forest's fire on his back, his moss warm.
+      if (kind === 'healed') {
+        Object.assign(s, { ring: true, flame: 'taken', torches: [true, true, true, true], fight: { won: true } });
+        Object.assign(s.antler, { mode: 'rest', clip: 'Rest', since: run.tick });
+        s.board.fixed = true;
+        run.lit = ['meadow', 'forest'];
+        const p = s.board.pose;
+        return place(run, { at: { x: p.x + 14, z: p.z + 6 }, face: { fx: -1, fz: -.4 }, powers: ['spear', 'flame'] });
+      }
       if (kind === 'rise' || kind === 'fight') {
         s.torches = [true, true, true, kind === 'fight'];
         const p = s.board.pose;

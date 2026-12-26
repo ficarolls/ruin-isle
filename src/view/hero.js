@@ -761,6 +761,19 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
     sparkLight.w = 0;
     if (t === null) {
       sparkFlight.hide(); gazeDown = gazeSide = 0;
+      // A place's scene may bring Flick out into the air (the forest's scene of the power): `scene.flick` gives where
+      // he stands, what he looks at and how tall he is, in metres of the world.
+      const out = scene?.flick, fl = kit.flick;
+      if (out && fl) {
+        if (fl.parent !== flickAir) flickAir.add(fl);
+        fl.visible = true;
+        group.updateMatrixWorld(true);
+        fl.position.copy(flickAir.worldToLocal(v1.set(out.x, out.y, out.z)));
+        fl.scale.setScalar(out.size / SIZES.flick / group.getWorldScale(v1).x);
+        fl.rotation.set(0, 0, 0);
+        if (out.look) fl.lookAt(v1.set(out.look.x, out.look.y, out.look.z));
+        return;
+      }
       if (kit.flick?.parent === flickAir) kit.reseat();
       return;
     }
@@ -1243,8 +1256,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         // The film of the first meeting (the stage's pose gives its time): the lantern flares as the spark goes in.
         const filmT = scene?.spark ? scene.spark.t : null;
         kit.update(look, kitCall, kitHalo, wing > .3, filmT !== null && filmT >= SPARK.flare ? Math.exp(-(filmT - SPARK.flare) * 2.6) : 0, {
-          dt: real, home: look.lantern > 0 || filmT !== null && flickOpen(filmT) > 0, door: doorOf(filmT),
-          speaking: talk.speaking, mood: talk.mood, posed: filmT !== null && filmT < SPARK.flare ? 'Idle' : null, near: filmT !== null && flickOpen(filmT) > 0 ? 1 : 0 });
+          dt: real, home: look.lantern > 0 || filmT !== null && flickOpen(filmT) > 0 || !!scene?.flick, door: scene?.flick ? 1 : doorOf(filmT),
+          speaking: talk.speaking, mood: talk.mood, posed: filmT !== null && filmT < SPARK.flare ? 'Idle' : scene?.flick?.clip ?? null,
+          near: filmT !== null && flickOpen(filmT) > 0 || scene?.flick ? 1 : 0 });
         armCracks.value = look.cracks;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
         const sheathed = wing > .3;

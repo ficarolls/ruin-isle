@@ -74,10 +74,12 @@ test('the dead tree struck on the lip (a blade lit by the embers beside it burns
   }
 });
 
-test('the burning tree gives the flame in under 6 s; held power skips it at once', () => {
+test('the burning tree gives the flame in under 7 s, its lines at their beats; held power skips it at once', () => {
   const run = forestRun(3);
   put(run, EMBER.x + 2, EMBER.z);
-  const ev = play(run, {}, 361);
+  const ev = play(run, {}, 7 * 60);
+  const says = ev.filter(e => e.type === 'say').map(e => e.line);
+  assert.ok(says.indexOf('emberHello') < says.indexOf('emberRude') && says.includes('flameTaken'), says.join());
   assert.equal(run.story.flame, 'taken');
   assert.ok(run.powers.flame);
   assert.ok(ev.some(e => e.type === 'save' && e.why === 'power'));
@@ -98,14 +100,15 @@ function lightTorches(run) {
   }
 }
 
-test('the glade rises only with the hero on his back, carries him, and never takes control', () => {
+test('the glade rises only with the hero on his back, carries him, and gives control back within 4 s', () => {
   const run = forestRun(5), s = run.story;
   lightTorches(run);
   assert.equal(s.antler.mode, 'wake');
   let lowest = Infinity;
+  let held = -1;
   for (let t = 0; t < 300; t++) {
     play(run, { x: Math.sin(t / 20) * .4, z: Math.cos(t / 20) * .4 }, 1);
-    assert.ok(!(run.hero.locked > run.tick), 'no lock while he rises');
+    if (run.hero.locked > run.tick) held = t;
     // Against the board as it stood when it carried him (the tick before): its top under his feet, its tilt included.
     if (run.hero.on === 'antler') {
       const p = s.board.prev, c = Math.cos(p.yaw), n = Math.sin(p.yaw), dx = run.hero.x - p.x, dz = run.hero.z - p.z;
@@ -113,6 +116,7 @@ test('the glade rises only with the hero on his back, carries him, and never tak
       lowest = Math.min(lowest, run.hero.y - top);
     }
   }
+  assert.ok(held >= 0 && held < 240, `held while he rises, at most 4 s: last held tick ${held}`);
   assert.equal(s.antler.mode, 'fight');
   assert.ok(s.board.pose.y > FLOOR + 10, `up 11 m: ${s.board.pose.y}`);
   assert.ok(lowest > -.4, `never under the board's top: ${lowest}`);

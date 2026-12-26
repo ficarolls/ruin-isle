@@ -7,7 +7,8 @@ const banter = (who, text, next) => line(true, who, text, next);
 
 export const FOREST_LINES = {
   // Story: the burning tree that will not burn down; the flame does not answer Flick.
-  emberHello: story('flick', 'Hello! Big fan. Huge.', 'emberRude'),
+  // The scene says "...Rude." itself after a held silence (script.js FLAME.rude): no chain.
+  emberHello: story('flick', 'Hello! Big fan. Huge.'),
   emberRude: story('flick', '...Rude.'),
   flameTaken: story('flick', 'We\'re- I\'m still the brightest.'),
   antlerHealed: story('flick', 'He knows you.', 'antlerSorry'),

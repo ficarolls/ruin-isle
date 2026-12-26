@@ -22,9 +22,16 @@ const reached = (name, target) => steps.indexOf(name) >= steps.indexOf(target);
 
 // ---------------------------------------------------------------- numbers
 /** The burning tree's scene: how near, how long (at most 6 s), how long power is held to skip it. */
+/** The rise: how long Tavi is held on his back (at most 4 s, the spec's limit), and where a skip or a second rise begins. */
+export const RISE = { hold: 230, seen: 270 };
 /** How near the way in the entrance's line is said. */
 export const ENTRANCE = 30;
-export const FLAME = { near: 2.6, ticks: 340, skip: 30, hello: 30, rude: 150 };
+/**
+ * The burning tree's scene, in ticks: eyes open in the hollow; the flame steps out and Flick greets it (`hello`); it
+ * looks him up and down and turns its back, a held silence, then Flick's "...Rude." (`rude`); it bows to Tavi and goes
+ * along his arm into the blade (`blade`); Tavi lifts the burning sword, held at the top; the end (`ticks`, under 7 s).
+ */
+export const FLAME = { near: 2.6, ticks: 408, skip: 30, hello: 52, rude: 230, blade: 312 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
 export const BACK = { torch: 1.1, root: 1.3, burns: 3, breathe: 240, walk: 150, again: 12, stand: 120 };
 /** The glade turns asleep (a half turn round its board's middle) only from these hidden places, at most three times. */
@@ -331,12 +338,16 @@ function flameStep(run, events) {
     s.flame = 'scene';
     s.flameTick = 0;
     s.skipHeld = 0;
-    events.push({ type: 'flame', state: 'scene', ...position(EMBER) }, { type: 'say', line: 'emberHello', always: true });
+    events.push({ type: 'flame', state: 'scene', ...position(EMBER) });
   }
   if (s.flame !== 'scene') return;
   hero.still = hero.locked = run.tick + 2;
   s.skipHeld = run.buttons?.powerHeld ? s.skipHeld + 1 : 0;
   s.flameTick++;
+  // The scene's two lines at their beats, and the blade alight from the moment the flame goes into it.
+  if (s.flameTick === FLAME.hello) events.push({ type: 'say', line: 'emberHello', always: true });
+  if (s.flameTick === FLAME.rude) events.push({ type: 'say', line: 'emberRude', always: true });
+  if (s.flameTick >= FLAME.blade) hero.litUntil = Math.max(hero.litUntil ?? 0, run.tick + 600);
   if (s.flameTick >= FLAME.ticks || s.skipHeld >= FLAME.skip) {
     s.flame = 'taken';
     if (run.powers && !run.powers.flame) {
@@ -365,6 +376,10 @@ function antlerStep(run, events) {
       if (onHisBack(run)) {
         a.mode = 'wake';
         play(a, 'Wake', run.tick, true);
+        // Seen once: a later rise (after leaving the forest with the fight unfinished) comes up at once.
+        if (s.riseSeen) a.since = run.tick - RISE.seen;
+        s.riseSeen = true;
+        s.riseSkip = 0;
         events.push({ type: 'rise', ...position(s.board.pose) }, { type: 'say', line: 'antlerWake' }, { type: 'save', why: 'rise' });
       }
     }
@@ -375,6 +390,12 @@ function antlerStep(run, events) {
     return;
   }
   if (a.mode === 'wake') {
+    // The scene of the rise (the view's eye on him from the ground): Tavi is held, safe on his back, for at most
+    // RISE.hold; power held skips to the end of it.
+    const t = run.tick - a.since;
+    s.riseSkip = run.buttons?.powerHeld ? (s.riseSkip ?? 0) + 1 : 0;
+    if (s.riseSkip >= FLAME.skip && t < RISE.seen) a.since = run.tick - RISE.seen;
+    if (t < RISE.hold && onHisBack(run)) hero.still = hero.locked = run.tick + 2;
     pose(a, s.board, run.tick);
     if (clipDone(a, run.tick)) {
       play(a, 'Idle', run.tick, true);
