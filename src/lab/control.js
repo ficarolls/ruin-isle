@@ -10,7 +10,8 @@ import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
 import { EMBER } from '../levels/isle/forest/land.js';
-import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, land as forestLand } from '../levels/isle/forest/land.js';
+import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
+import { drawnLand } from '../view/stages/isle/forest/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -28,18 +29,16 @@ function nameOf(el) {
   return clean(labels || el.getAttribute('aria-label') || textOf(el) || el.value || el.title);
 }
 
-// The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the root mass, the Elder)
-// and the land as its 2 m grid draws it (view/stages/isle/forest/index.js keeps the eye a margin off both).
+// The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the great tree, the Elder),
+// the land as isle-wood's picture draws it (its grid, 1 m at the riddle), and the drawn walk-up root over its ramp.
 const TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r })), ROOT_MASS, ELDER];
-function drawnForestLand(x, z) {
-  const u = (x - FOREST_BOX.x0) / 2, v = (z - FOREST_BOX.z0) / 2, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-  const at = (a, b) => forestLand(FOREST_BOX.x0 + a * 2, FOREST_BOX.z0 + b * 2);
-  const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
-  if ([h00, h10, h01, h11].includes(null)) return null;
-  return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
-}
-const inForestSolid = (x, y, z) => TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r) ||
-  x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160 && y < (drawnForestLand(x, z) ?? -Infinity);
+const inForestSolid = (x, y, z) => {
+  if (TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) return true;
+  if (!(x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160)) return false;
+  if (y < (drawnLand(x, z) ?? -Infinity)) return true;
+  const top = rampAt(x, z);
+  return top !== null && y < top && y > top - 3.2;
+};
 
 function screenOf(game) {
   const boss = document.getElementById('boss'), fill = boss?.querySelector('#boss-fill');
