@@ -41,6 +41,12 @@ VIEWS = [
     ('isle grass walk', 'level=isle', "__lab.stand({ at: { x: -6, z: 40 }, face: { fx: 0, fz: -1 } })", None),
     ('isle court fight', 'level=isle', "__lab.court('watcher')", ('careful', 12)),
     ('isle bowl', 'level=isle', "__lab.court('flight'); __lab.tavi(0)", None),
+    # The Hearth: the square with every fire lit (all windows, bunting, the living circle to the shore) at noon, at
+    # sunset and at night (the pillars), and the landing at its first look.
+    ('hearth landing, morning', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow']); __lab.hour(1)", None),
+    ('hearth square, noon', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest']); __lab.hour(2); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
+    ('hearth square, sunset', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest', 'cave']); __lab.hour(3); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
+    ('hearth square, night', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest', 'cave', 'shore']); __lab.hour(4); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
 ]
 
 COUNT = """() => {
