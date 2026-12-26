@@ -27,7 +27,8 @@ const light = {
 const guardian = { wake: ['move', 'tell', 'kneel'], move: ['tell', 'flinch', 'kneel', 'caught', 'stagger'], tell: ['strike', 'flinch', 'kneel', 'caught', 'stagger'],
   strike: ['tired', 'stuck', 'flinch', 'kneel', 'caught', 'stagger'], tired: ['move', 'tell', 'flinch', 'kneel', 'caught', 'stagger'],
   stuck: ['move', 'tell', 'flinch', 'kneel', 'caught', 'stagger'], stagger: ['move', 'tell', 'flinch', 'kneel', 'caught'], caught: ['move', 'kneel'], flinch: ['move', 'tell', 'kneel', 'finish', 'caught', 'stagger'],
-  kneel: ['finish'], finish: ['dead'], dead: [] };
+  kneel: ['finish'], downed: ['rising', 'kneel', 'caught'], rising: ['move', 'kneel', 'finish'], finish: ['dead'], dead: [] };
+for (const name of ['move', 'tell', 'strike', 'tired', 'stuck', 'stagger', 'flinch', 'caught']) guardian[name].push('downed');
 const states = {
   blob: { ...light, sleep: ['move', 'tell', 'flinch', 'dead'] },
   raider: light,
@@ -52,7 +53,7 @@ const kingStates = {
   recover: ['move', 'tell', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
   tired: ['move', 'tell', 'roar', 'kneel', 'catch', 'still', 'still', 'flinch'],
   roar: ['move', 'tell', 'still', 'flinch'],
-  catch: ['move', 'tell', 'roar', 'kneel', 'flinch'],
+  catch: ['move', 'tell', 'roar', 'kneel', 'flinch', 'still'],     // (still: after the last fire's film, taking 4)
   flinch: ['move', 'tell', 'roar', 'kneel', 'catch', 'still'],
   still: ['move', 'tell', 'roar', 'kneel'],
   // The sacrifice: the King looms over the two of them, whatever he did when the duel ended.
@@ -468,7 +469,7 @@ export function createInspector(run) {
       events.some(e => e.type === 'retry' || e.type === 'step' && !run.marks.length);
     status = run.status;
     if (run.marks.length || casts.size || stones.size || events.length || run.enemies.length > 2) {
-      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'catch', 'caught', 'stagger', 'still', 'finish', 'doom', 'spare'].includes(e.type)).map(e => e.id));
+      const cancelled = new Set(events.filter(e => ['kill', 'flinch', 'roar', 'kneel', 'downed', 'catch', 'caught', 'stagger', 'still', 'finish', 'doom', 'spare'].includes(e.type)).map(e => e.id));
       blockFlight(events);
       warnings(events, cleared, cancelled);
     }
@@ -479,9 +480,12 @@ export function createInspector(run) {
     positions(groundOf(run));
     const after = new Map();
     for (const e of run.enemies) {
-      if (e.type === 'colossus' && events.some(event => ['stride', 'tired', 'stuck'].includes(event.type) && event.id === e.id)) busy.delete(e.id);
-      // A guardian stepping round on the spot is busy too: his turn is whole steps of a clip.
-      if (e.type === 'colossus' && /^Turn/.test(e.gait?.clip ?? '')) busy.delete(e.id);
+      // A pose forced on him starts his two seconds again: his smash stuck in the stones, and a flinch (the Dawn's light
+      // throws him off his feet even while he is stuck, and stuck and flinch together outlast two seconds).
+      if (e.type === 'colossus' && events.some(event => ['stride', 'tired', 'stuck', 'flinch'].includes(event.type) && event.id === e.id)) busy.delete(e.id);
+      // A guardian in the middle of his steps is busy: a turn, or a walk he chose (to the square's middle, too). A slow
+      // limping start lands its first foot only in the loop.
+      if (e.type === 'colossus' && e.gait?.clip && e.gait.at >= run.tick - 1) busy.delete(e.id);
       const past = statesBefore.get(e.id);
       const king = e.type === 'shadow' && run.level === 'vigil';
       const allowed = king ? kingStates : states[e.type];
@@ -493,7 +497,7 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'downed', 'rising', 'dying', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }

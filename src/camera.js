@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from './geometry.js';
 
-const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
+const smooth = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const RAD = Math.PI / 180;
 // The numbers below are for the apprentice, 1.65 m tall; a taller hero scales the height the eye looks at.
@@ -13,13 +13,49 @@ export function createCamera() {
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
+  // A held shot (the lab's close look at a face) wins over every place's own shots until it is let go.
+  const hold = { on: false, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 24 };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let rest = 0, untouched = 0, keepSpeed = 0, keeping = false, covered = 0, coverSwing = false, manualCover = false;
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
+  let settling = 0;
+  const last = { on: false, warp: null };
+  /**
+   * The eye's place for a hero put somewhere else at once: the yaw it had, if from there the eye has room at its usual
+   * distance (no wall to climb over him) and the foe stands neither before him, nor within 3.2 m of the eye, nor more than
+   * 40 degrees outside the frame; else the nearest such yaw (else the one with the most room). Every eased value then stands at its goal.
+   */
+  function settle(run, x, y, z, boss) {
+    pivot.set(x, y + EYE * tall, z);
+    foot = y;
+    hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = false;
+    // How far behind him the eye stands: the place's own duel eye (place.reach), else the rig's usual distance.
+    const duel = place.reach?.(run, portrait);
+    const back = duel ?? ((portrait ? place.portrait.length : place.length) + (boss ? 1.5 : 0)) * Math.cos(base() - (boss ? 9 * RAD : 0));
+    const half = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect);
+    let best = yaw, most = -Infinity;
+    for (let i = 0; i <= 24; i++) for (const s of i ? [1, -1] : [1]) {
+      const c = wrap(yaw + s * i * 7.5 * RAD), dx = -Math.sin(c), dz = -Math.cos(c);
+      const room = place.room(x, z, dx, dz, back + .5, run), ex = x + dx * back, ez = z + dz * back;
+      let ok = room >= back + .45;
+      if (boss) {
+        const sx = x - ex, sz = z - ez, k = clamp(((boss.x - ex) * sx + (boss.z - ez) * sz) / (sx * sx + sz * sz), 0, 1);
+        if (Math.abs(wrap(Math.atan2(boss.x - ex, boss.z - ez) - c)) > half + 40 * RAD) ok = false;
+        // (His body is wider than the rules' circle: a metre and a half clear of the line.)
+        if (Math.hypot(boss.x - ex - sx * k, boss.z - ez - sz * k) < Math.max(1, boss.radius ?? 0) + .5) ok = false;
+        // Nor so near the eye that his arm fills the foreground.
+        if (Math.hypot(boss.x - ex, boss.z - ez) < 3.2) ok = false;
+      }
+      if (ok) { yaw = c; settling = 6; return; }
+      if (room > most) { most = room; best = c; }
+    }
+    yaw = best;
+    settling = 6;
+  }
   return {
-    camera, shot,
+    camera, shot, hold,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
     get yaw() { return yaw; },
     get pitch() { return pitch; },
@@ -44,9 +80,10 @@ export function createCamera() {
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
       blend.king = blend.guardian = 0;
-      blend.guardianPull = undefined;
+      blend.guardianPull = blend.downTick = undefined;
       shot.on = 0;
       shot.free = false;
+      last.on = false;
     },
     turn(dx, dy) {
       if (!dx && !dy) return;
@@ -58,10 +95,23 @@ export function createCamera() {
       untouched = 0; keepSpeed = 0; keeping = false;
       covered = 0; coverSwing = false; manualCover = true;
     },
+    /** A scene that hides the play's eye sets the yaw it gives back with: the eye stands there at once (as settle). */
+    settleTo(to) {
+      yaw = wrap(to); pitch = base();
+      hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = manualCover = false;
+      settling = 6;
+    },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
       const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false } = place.frame(run, calm);
+      // Put somewhere else at once by the rules (h.warp: the tick a film gave the pair back): the eye takes its place
+      // there at once. Told, not guessed from a distance: a long picture in a roll goes as far.
+      if (last.on && (h.warp ?? null) !== last.warp) settle(run, x, y, z, boss);
+      Object.assign(last, { on: true, warp: h.warp ?? null });
+      // Settling, every eased value stands at its goal: the eye is still within 6 pictures.
+      const ease = settling > 0 ? (value, goal) => goal : smooth;
+      if (settling > 0) settling--;
       clock += dt;
       hand = Math.max(0, hand - dt);
       // place.still: the eye never turns by itself. What the hand set (yaw and pitch) stays while he fights or stands;
@@ -187,6 +237,11 @@ export function createCamera() {
         }
       }
       if (place.look) lens = place.look(run, camera.position, look, portrait, lens, camera.aspect);
+      if (hold.on) {
+        shot.on = 1; shot.free = true; shot.lens = hold.lens;
+        shot.at.copy(hold.at); shot.to.copy(hold.to);
+        hold.was = true;
+      } else if (hold.was) { shot.on = 0; shot.free = false; hold.was = false; }
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);

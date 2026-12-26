@@ -13,11 +13,21 @@ const HELP = {
   touch: { move: 'Left thumb moves', look: 'Drag to look', jump: 'Jump', run: 'Push the stick past the ring to run', dash: 'Roll out of danger', strike: 'Strike with the sword' }
 };
 
+/** The pad buttons that take `to` into the hand from `from`: LB goes to the next of sword, spear, hammer, LT back. */
+export function padTo(from, to) {
+  const order = ['sword', 'spear', 'hammer'], steps = (order.indexOf(to) - order.indexOf(from) + 3) % 3;
+  return steps === 1 ? keys('LB') : steps === 2 ? keys('LT') : '';
+}
+
 // Lessons that teach one move at the moment it is needed; the others use the line of HELP.
 const LESSON = {
-  keys: { run: `Hold ${keys('Shift')} to run`, roll: `${keys('K')} or ${keys('Right click')} roll out of the red` },
-  pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red` },
-  touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red' }
+  keys: { run: `Hold ${keys('Shift')} to run`, roll: `${keys('K')} or ${keys('Right click')} roll out of the red`,
+    spear: `${keys('2')} Spear: hold ${keys('J')} to throw through the line`, hammer: `${keys('3')} Hammer for the armoured soldier` },
+  pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red`,
+    // The pad's presses from the weapon in hand: LB the next, LT the one before (keeper-weapons).
+    spear: from => `${padTo(from, 'spear')} Spear: hold ${keys('X')} to throw through the line`, hammer: from => `${padTo(from, 'hammer')} Hammer for the armoured soldier` },
+  touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red',
+    spear: 'Take the spear: hold strike to throw through the line', hammer: 'Take the hammer for the armoured soldier' }
 };
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
@@ -32,7 +42,7 @@ const SIGNS = {
 };
 const MARKS = { tap: 'tap', hold: 'hold', long: 'long hold' };
 /** One row's press as signs: a strike cap once before each run of taps and holds, a dot for a tap, a bar for a hold. */
-function pressSigns(press, device) {
+export function pressSigns(press, device) {
   const signs = SIGNS[device] ?? SIGNS.keys;
   let out = '', striking = false;
   for (const sign of press) {
@@ -102,9 +112,15 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const { src, cells } = sprite(hero);
     ui['moves-list'].style.setProperty('--sprite', `url("${src}")`);
     ui['moves-list'].style.setProperty('--cells', String(cells));
-    html(ui['moves-list'], rows.map(row => `<li data-move="${row.id}"${row.taken ? ' class="taken"' : ''}>` +
+    // keeper-weapons: a column for each weapon (its sign and name over its rows), the Dawn under them.
+    const item = row => `<li data-move="${row.id}"${row.taken ? ' class="taken"' : ''}>` +
       `<i class="pose" style="--cell: ${row.cell}" aria-hidden="true"></i><span class="name">${row.name}</span>` +
-      `<span class="press">${pressSigns(row.press, device)}</span>${row.taken ? '<span class="away">taken</span>' : ''}</li>`).join(''));
+      `<span class="press">${pressSigns(row.press, device)}</span>${row.taken ? '<span class="away">taken</span>' : ''}</li>`;
+    const groups = [...new Set(rows.map(row => row.weapon ?? null))];
+    html(ui['moves-list'], groups.map(weapon => weapon
+      ? `<li class="weapon-moves" data-weapon="${weapon}"><h3><svg aria-hidden="true"><use href="#i-w-${weapon}"/></svg>${weapon[0].toUpperCase() + weapon.slice(1)}</h3>` +
+        `<ul>${rows.filter(row => row.weapon === weapon).map(item).join('')}</ul></li>`
+      : rows.filter(row => !row.weapon).map(item).join('')).join(''));
   }
   function show(flow, { hasCheckpoint = flow.checkpoint, ending = false, run = null } = {}) {
     const { state } = flow, playing = state === 'playing' || state === 'prologue';
@@ -185,8 +201,8 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     lesson = null;
     moves(movesRun, !ui.moves.hidden);
   }
-  function hint(want) {
-    const message = LESSON[device]?.[want] ?? HELP[device]?.[want] ?? '';
+  function hint(want, weapon = 'sword') {
+    const said = LESSON[device]?.[want] ?? HELP[device]?.[want] ?? '', message = typeof said === 'function' ? said(weapon) : said;
     if (message === lesson) return;
     lesson = message;
     hidden(ui.hint, !message);

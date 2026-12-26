@@ -68,7 +68,7 @@ export function createFires(root, { now = () => performance.now() } = {}) {
     update(input) {
       const t = now(), states = fireStates(input, t, memory), dawn = dawnState(input);
       // A presentation ends by the player's time: a pause holds it.
-      if (presentUntil && t >= presentUntil) { presentUntil = 0; root.classList.remove('show', 'intro', 'loss'); }
+      if (presentUntil && t >= presentUntil) { presentUntil = 0; root.classList.remove('show', 'intro', 'loss', 'inplace'); }
       const key = states.join();
       if (key !== shown) { shown = key; states.forEach((s, i) => { if (slots[i]) slots[i].dataset.state = s; }); }
       if (dawn !== dawnShown) {
@@ -100,14 +100,15 @@ export function createFires(root, { now = () => performance.now() } = {}) {
      * at the King's entrance: four fires, four lives), 'loss' (1.6 s, upper middle: the fire `index` is torn out and
      * breaks, the bar fills under the ones left). Reduced motion: no flight, the row shows in place.
      */
-    present(kind, index = -1) {
-      root.classList.remove('show', 'intro', 'loss');
+    present(kind, index = -1, inPlace = false) {
+      root.classList.remove('show', 'intro', 'loss', 'inplace');
       void root.offsetWidth;
       root.dataset.torn = String(index);
       root.classList.add('show', kind);
+      root.classList.toggle('inplace', inPlace);   // a film's last shot frames the King: the row breaks where it stands
       presentUntil = now() + (kind === 'intro' ? 2400 : 1600);
     },
-    reset() { presentUntil = 0; root.classList.remove('show', 'intro', 'loss'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = aimShown = ''; root.classList.remove('lit', 'refused'); }
+    reset() { presentUntil = 0; root.classList.remove('show', 'intro', 'loss', 'inplace'); memory.lostAt = memory.wonAt = undefined; shown = ringShown = lifeShown = dawnShown = aimShown = ''; root.classList.remove('lit', 'refused'); }
   };
 }
 

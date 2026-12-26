@@ -28,16 +28,35 @@ export const KINDS = {
   air2: { weapon: 'sword', shape: 'sector', motion: 'hang' },
   air3: { weapon: 'sword', shape: 'sector', motion: 'hang' },
   storm: { weapon: 'spear', power: 'spear', shape: 'line', motion: 'storm', finisher: true },
-  wheel: { weapon: 'sword', shape: 'circle', motion: 'wheel', finisher: true }
+  wheel: { weapon: 'sword', shape: 'circle', motion: 'wheel', finisher: true },
+  // keeper-weapons: the blows each weapon lacked. heave: the hammer's second tap, a flat swing round at the waist;
+  // ram: the hammer on the run, the shoulder and the haft driven through a line; dive: the spear from the air, down
+  // point first where he lands; upswing: the hammer out of a roll, from under up, throwing the small ones high.
+  heave: { weapon: 'hammer', power: 'hammer', shape: 'sector', motion: 'step' },
+  ram: { weapon: 'hammer', power: 'hammer', shape: 'line', motion: 'lunge', knock: true },
+  dive: { weapon: 'spear', power: 'spear', shape: 'circle', motion: 'plunge' },
+  upswing: { weapon: 'hammer', power: 'hammer', shape: 'sector', motion: 'step', tosses: true }
 };
-// Two routes through the three weapons; a second chain soon after the first goes the other way (no movement twice).
+// Each weapon's set, one grammar for all three (keeper-weapons): its chain of three taps, its hold, its great finisher
+// (tap tap hold), its blow on the run, in the air and after a roll, and the blow that opens it in the middle of a
+// chain of another weapon (the switch blow). Null: that press waits, as a press in the air always did.
+export const SETS = {
+  // The sword's tap in the air is its air chain (air1, air2, air3 by the cuts already made in this jump).
+  sword: { chain: ['slash', 'backslash', 'rise'], hold: 'launch', finish: 'wheel', run: 'rise', air: 'air1', roll: 'sweep', swap: 'rise' },
+  spear: { chain: ['thrust', 'thrust', 'whirl'], hold: 'throw', finish: 'storm', run: 'lunge', air: 'dive', roll: 'whirl', swap: 'lunge' },
+  hammer: { chain: ['smash', 'heave', 'smash'], hold: 'crack', finish: 'smash', run: 'ram', air: 'plunge', roll: 'upswing', swap: 'crack' }
+};
+/** The old chain of six through all three weapons; only places where the player does not pick the weapon use it. */
 export const ROUTES = {
   A: ['slash', 'backslash', 'whirl', 'thrust', 'rise', 'smash'],
   B: ['backslash', 'thrust', 'slash', 'whirl', 'rise', 'smash']
 };
+// A switch blow and the hammer's great smash (tap tap hold) hit harder than the same clip as a tap.
+const SWAP_DAMAGE = 1.5, HEAVY_DAMAGE = 1.6;
 const AIR = ['air1', 'air2', 'air3'];
 const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash', lunge: 'lunge', plunge: 'plunge', dawn: 'dawn', throw: 'throw', crack: 'crack',
-  thrust: 'thrust', rise: 'rise', sweep: 'sweep', launch: 'launch', air1: 'air', air2: 'air', air3: 'air', storm: 'storm', wheel: 'wheel' };
+  thrust: 'thrust', rise: 'rise', sweep: 'sweep', launch: 'launch', air1: 'air', air2: 'air', air3: 'air', storm: 'storm', wheel: 'wheel',
+  heave: 'heave', ram: 'ram', dive: 'dive', upswing: 'upswing' };
 
 export const arsenalOn = run => Boolean(levelOf(run).rules.arsenal);
 
@@ -49,18 +68,34 @@ export const gaitOf = run => arsenalOn(run) && run.tuning.keeper?.gait || run.tu
 export function arm(run) {
   run.story.powers ??= Object.fromEntries(POWERS.map(name => [name, true]));
   run.story.charge ??= 0;
+  if (picksWeapon(run) && !weaponsOf(run).includes(run.hero.weapon)) run.hero.weapon = weaponsOf(run)[0];
 }
 
 export const has = (run, power) => !power || Boolean(run.story.powers?.[power]);
 
+/** The weapons a Keeper can hold, in the order of the keys 1, 2, 3; the power each needs (the sword needs none). */
+export const WEAPONS = ['sword', 'spear', 'hammer'];
+const WEAPON_POWER = { sword: null, spear: 'spear', hammer: 'hammer' };
+
+/**
+ * Whether the player picks the weapon in hand here (decision of keeper-weapons): only where the place itself turns the
+ * arsenal on. Not `arsenalOn`, which other places may widen.
+ */
+export const picksWeapon = run => Boolean(levelOf(run).rules.arsenal);
+
+/** The weapons he owns now, by the powers left: the sword always, then the spear and the hammer while he has them. */
+export const weaponsOf = run => WEAPONS.filter(name => has(run, WEAPON_POWER[name]));
+
 /** The blows of a route that the powers still allow, in order. */
-export const chain = (run, route = 'A') => ROUTES[route].filter(name => has(run, KINDS[name].power));
+export const chain = (run, route = 'A') => picksWeapon(run) ? SETS[run.hero.weapon ?? 'sword'].chain
+  : ROUTES[route].filter(name => has(run, KINDS[name].power));
 
 /** The whole record of one blow: name, weapon, ticks, shape, damage, hit-stop, motion and whether it ends the chain. */
 export function record(run, name, index = 0, route = 'A') {
   const kind = KINDS[name], spec = run.tuning.keeper[SPEC[name]];
-  // `index` is the place in the whole route; the blow ends the chain when no blow the powers allow comes after it.
-  const links = AIR.includes(name) ? AIR : ROUTES[route];
+  // `index` is the place in the chain; the blow ends the chain when no blow the powers allow comes after it. `route` is
+  // a weapon's name where the player picks the weapon (its chain), else the old route A or B.
+  const links = AIR.includes(name) ? AIR : SETS[route]?.chain ?? ROUTES[route];
   const later = links.slice(index + 1).some(next => has(run, KINDS[next].power));
   return {
     name, ...kind, times: spec.times, damage: spec.damage, freeze: spec.freeze, at: index,
@@ -72,9 +107,27 @@ export function record(run, name, index = 0, route = 'A') {
  * Which blow a press of strike gives now. `index` is the place in the chain; `air`, `running` and `rolled`
  * say how the hero stands. Null in the air without the hammer: the press waits for the ground, as on the meadow.
  */
-export function choose(run, { index = 0, air = false, running = false, rolled = false, route = 'A', juggling = false } = {}) {
+export function choose(run, { index = 0, air = false, running = false, rolled = false, route = 'A', juggling = false, weapon = null, swap = false } = {}) {
   // Three blows in the air, then the press after them is the hammer from the sky (or waits for the ground without it).
-  if (air && juggling && index < AIR.length) return record(run, AIR[index], index);
+  // (Where the player picks the weapon, only with the sword in hand: a switch in the air gives the new weapon's blow.)
+  if (air && juggling && index < AIR.length && (!weapon || weapon === 'sword')) return record(run, AIR[index], index);
+  if (weapon) {
+    // The weapon in hand decides (keeper-weapons). A run, roll or switch blow opens its chain: the next tap is its second.
+    const set = SETS[weapon], open = name => ({ ...record(run, name, 0, weapon), last: false, at: 0, opens: true });
+    // In the air: the sword's air chain (the cuts of this jump so far), the spear's dive, the hammer from the sky. A
+    // switch made in the air gives the new weapon's air blow as its first.
+    if (air) return set.air === 'air1' ? record(run, AIR[Math.min(index, AIR.length - 1)], Math.min(index, AIR.length - 1))
+      : set.air ? record(run, set.air, 0, weapon) : null;
+    // A roll or a run decides before a waiting switch blow: the state when the press counts wins.
+    if (rolled) return open(set.roll);
+    if (running) return open(set.run);
+    if (swap) {
+      const blow = open(set.swap);
+      return { ...blow, swap: true, damage: Math.round(blow.damage * SWAP_DAMAGE), freeze: blow.freeze + 2 };
+    }
+    const at = index % set.chain.length;
+    return record(run, set.chain[at], at, weapon);
+  }
   if (air) return has(run, 'hammer') ? record(run, 'plunge') : null;
   if (rolled) return record(run, 'sweep');
   if (running && has(run, 'spear')) return record(run, 'lunge');
@@ -88,8 +141,10 @@ export function choose(run, { index = 0, air = false, running = false, rolled = 
 
 /** Whether a chain blow ends its chain now, with the powers left at this moment (one may have gone since it began). */
 export function endsChain(run, move, route = 'A') {
+  // A run, roll or switch blow opens its weapon's chain: the next tap is the chain's second.
+  if (move.opens) return false;
   if (move.finisher || !(move.motion === 'step' || move.motion === 'hang')) return true;
-  const links = AIR.includes(move.name) ? AIR : ROUTES[route];
+  const links = AIR.includes(move.name) ? AIR : SETS[move.weapon] && picksWeapon(run) ? SETS[move.weapon].chain : ROUTES[route];
   return !links.slice(move.at + 1).some(next => has(run, KINDS[next].power));
 }
 
@@ -102,11 +157,11 @@ export function shape(run, move, hero, from) {
     const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
     return { kind: 'line', ...position(from), fx, fz, length: travelled + (hero.lungeBlocked ? 0 : spec.tip), width: spec.width };
   }
-  if (move.shape === 'line' && move.name !== 'lunge') {
+  if (move.shape === 'line' && move.motion !== 'lunge') {
     // A thrust of the spear reaches straight ahead of him.
     return { kind: 'line', ...position(hero), fx, fz, length: spec.length, width: spec.width };
   }
-  if (move.name === 'lunge') {
+  if (move.motion === 'lunge') {
     // Stopped by an edge or a wall, the spear reaches no farther than the body went.
     const travelled = Math.hypot(hero.x - from.x, hero.z - from.z);
     return { kind: 'line', ...position(from), fx, fz, length: Math.min(spec.length, travelled + (hero.lungeBlocked ? 0 : spec.tip)), width: spec.width };
@@ -131,7 +186,17 @@ export function foeNear(run) {
  * What a hold gives, by the taps before it (`index`, the place in the chain where the held press began). Null: no
  * finisher fits the powers left, and the press stays the tap it began as.
  */
-export function finisher(run, index, air = false) {
+export function finisher(run, index, air = false, weapon = null) {
+  if (weapon) {
+    // Hold: the weapon's strong blow; tap tap hold (two taps or more before it): its great finisher.
+    const set = SETS[weapon];
+    if (air) return weapon === 'hammer' ? record(run, 'plunge') : null;
+    const name = index >= 2 ? set.finish : set.hold, blow = record(run, name, index, weapon);
+    if (weapon === 'hammer' && name === 'smash') {
+      return { ...blow, finisher: true, knock: true, heavy: true, last: true, damage: Math.round(blow.damage * HEAVY_DAMAGE), freeze: blow.freeze + 3 };
+    }
+    return blow;
+  }
   if (air) return has(run, 'hammer') ? record(run, 'plunge') : null;
   if (index === 0) {
     if (foeNear(run) && has(run, 'hammer')) return record(run, 'crack');
@@ -214,4 +279,12 @@ export function take(run, name, index, events) {
   run.story.powers[name] = false;
   if (name === 'dawn') run.story.charge = 0;
   events.push({ type: 'lost', name, index });
+  // The weapon in hand taken, the next one he still owns comes into the hand, in the order of the keys (sword, spear,
+  // hammer, round again); a switch blow waiting for it is gone with it. A weapon not in hand changes nothing there.
+  if (picksWeapon(run) && run.hero.weapon && !weaponsOf(run).includes(run.hero.weapon)) {
+    const owned = weaponsOf(run), from = WEAPONS.indexOf(run.hero.weapon);
+    run.hero.weapon = [1, 2, 3].map(k => WEAPONS[(from + k) % WEAPONS.length]).find(w => owned.includes(w)) ?? 'sword';
+    if (run.hero.swap) run.hero.swap = false;
+    events.push({ type: 'weapon', weapon: run.hero.weapon, taken: name });
+  }
 }

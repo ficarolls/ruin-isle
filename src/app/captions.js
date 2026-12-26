@@ -7,8 +7,11 @@ const BASE = 1.5, PER_WORD = .3, STALE = 3, AFTER_VOICE = .4;
 
 export const lasts = (name, voice = 0) => Math.max(BASE + PER_WORD * words(LINES[name].text), voice ? voice + AFTER_VOICE : 0);
 
-/** `speak(name, line)`: plays the line's voice as it comes on screen and gives its length in seconds (0: no voice). */
-export function createCaptions({ speak = () => 0 } = {}) {
+/**
+ * `speak(name, line)`: plays the line's voice as it comes on screen and gives its length in seconds (0: no voice).
+ * `hush()`: every line was cut (reset): the faces stop saying them.
+ */
+export function createCaptions({ speak = () => 0, hush = () => {} } = {}) {
   let now = 0, shown = null, until = 0, waiting = [];
 
   function open(name) {
@@ -45,7 +48,7 @@ export function createCaptions({ speak = () => 0 } = {}) {
       return this.line;
     },
     /** A skip, a new game or the end of the place: nothing is said any more. */
-    reset() { shown = null; waiting = []; },
+    reset() { shown = null; waiting = []; hush(); },
     /** What is on screen: { name, who, speaker, text } or null. */
     get line() {
       if (!shown) return null;

@@ -4,6 +4,7 @@ import { BRIDGE, SQUARE, COURT } from '../levels/vigil/land.js';
 import { LEVELS } from '../levels/index.js';
 import { choose, createRun, step } from '../sim.js';
 import { TUNING } from '../tuning.js';
+import { picksWeapon } from '../arsenal.js';
 import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
 
@@ -93,6 +94,9 @@ function drillInput(run, answer) {
   const mark = run.marks.find(m => m.block && !m.done), { hero } = run;
   if (answer === 'roll') return { z: mark && mark.due - run.tick <= 12 ? 1 : 0, dash: !!mark && mark.due - run.tick <= 12 && !run.hero.dashCooldown && !run.buttons.dash };
   if (hero.state === 'strike' && hero.press) return { x: -.01, hold: hero.press.held < run.tuning.keeper.hold + 1 };
+  // The answer's weapon in hand first (keeper-weapons): the spear breaks the stone in flight, the hammer sends it back.
+  const weapon = answer === 'return' ? 'hammer' : 'spear';
+  if (picksWeapon(run) && hero.weapon !== weapon) return { weapon };
   if (!mark || hero.state !== 'move') return {};
   if (answer === 'return' && hero.x - run.enemies[0].x > 5.1) return { x: -1, run: true };
   // The press becomes a throw at range, or a crack close to the guardian as the descending stone enters the mark.
@@ -183,6 +187,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   const player = fight.answer && ['careful', 'skilled'].includes(bot) ? run => drillInput(run, fight.answer) : fight.travel ? travel(bot) : BOTS[bot];
   let seconds = 0, duel = 0, given = 0, threat = 0, won = false;
   const blows = new Map();                                 // each blow of the Shadow: did it land
+  const told = new Map();                                  // each blow the guardian tells, in order: its move, did it land
   for (let i = 0; i < (fight.limit ?? FIGHT_LIMIT) && run.status !== 'down'; i++) {
     const input = player(run, memory);
     let events;
@@ -191,7 +196,8 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       const elapsed = timeOf(run);
       seconds += elapsed;
       // The King's duel runs from his entrance (run.story.wakeAt), not from the felling of the guardian.
-      if (run.story?.wakeAt != null) duel += elapsed;
+      // (The takings' films are the story's time, not the duel's.)
+      if (run.story?.wakeAt != null && !(run.stepName === 'king' && run.enemies.some(e => e.type === 'shadow' && e.state === 'catch' && run.story.taking))) duel += elapsed;
       if (threatOf(run)) threat += elapsed;
       events = step(run, input);
     }
@@ -201,6 +207,11 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
       if (event.type === 'strike' && event.enemyType === 'shadow') {
         blows.set(event.cast, blows.get(event.cast) || events.some(e => e.type === 'hurt' && e.cast === event.cast));
       }
+      if (event.type === 'tell' && event.enemyType === 'colossus') {
+        const phase = event.guardianPhase?.armLost ? 'armless' : event.guardianPhase?.shed ? 'shed' : 'whole';
+        told.set(event.cast, { move: event.move, phase, landed: false });
+      }
+      if (event.type === 'hurt' && event.by === 'colossus' && told.has(event.cast)) told.get(event.cast).landed = true;
     }
     if (fight.win(run, events)) {
       won = true;
@@ -208,7 +219,11 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     }
     if (name.startsWith('vigil-king') && run.story.end || name === 'colossus' && run.stepName === 'king') break;
   }
+  const guardian = name === 'colossus' ? run.story.guardian : null;
   return { won, seconds, duel, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
+    ...(told.size ? { guardianBlows: [...told.values()] } : {}),
+    ...(guardian ? { partsBroken: Object.values(guardian.parts).filter(p => p.stage === 'broken').length, catches: guardian.catches,
+      armDue: guardian.armDue ?? null, armAt: guardian.armLost ? guardian.armAt ?? null : null, kneelAt: guardian.kneelAt ?? null } : {}),
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
 
@@ -233,12 +248,34 @@ export function playLevel(level, bot, seed) {
     found: [...run.story.found ?? []] };
 }
 
+export const GUARDIAN_MOVES = ['fist', 'sweep', 'stamp', 'smash', 'backhand', 'throw', 'charge'];
+
+/** The guardian's blows per bot: the share of every blow told, how many of each landed, and the longest run of one blow. */
+export function guardianBlows(rows) {
+  return rows.filter(row => row.runs.some(r => r.guardianBlows)).map(row => {
+    const all = row.runs.flatMap(r => r.guardianBlows ?? []), moves = {};
+    for (const name of GUARDIAN_MOVES) {
+      const of = all.filter(b => b.move === name);
+      moves[name] = { told: of.length, landed: of.filter(b => b.landed).length, share: all.length ? of.length / all.length : 0 };
+    }
+    let longest = 0;
+    for (const r of row.runs) {
+      let run = 0, last = null;
+      for (const { move } of r.guardianBlows ?? []) { run = move === last ? run + 1 : 1; last = move; longest = Math.max(longest, run); }
+    }
+    const phases = {};
+    for (const b of all) (phases[b.phase] ??= {})[b.move] = ((phases[b.phase] ??= {})[b.move] ?? 0) + 1;
+    return { name: row.name, bot: row.bot, told: all.length, landed: all.filter(b => b.landed).length, moves, longest, phases };
+  });
+}
+
 export function limitsOf(scenario, bot, seed, result) {
   const fight = FIGHTS[scenario], limits = [];
   const add = text => limits.push({ scenario, bot, seed, tick: result.tick, text });
   if (fight) {
     if (scenario === 'vigil-king' && (result.duel > 120 || !result.finished)) add(`The King's duel took ${result.duel.toFixed(1)} s from his entrance, or did not finish`);
-    if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 40 || result.seconds > 70)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
+    // (the run counts the end's scene too: 15.3 s since the crane over the lying statue, END.total 920)
+    if (scenario === 'colossus' && bot === 'careful' && (result.seconds < 40 || result.seconds > 74)) add(`Colossus took ${result.seconds.toFixed(1)} seconds`);
     if (scenario === 'colossus' && bot === 'clumsy' && result.seconds > 120) add('Clumsy took more than 120 seconds');
     // Against the King one lost duel is no fault: his band is counted over all seeds (tools/fights.mjs).
     if (bot === 'careful' && !result.won && !fight.shadow && !scenario.startsWith('vigil-king')) add('Careful did not win');
@@ -254,7 +291,12 @@ export function limitsOf(scenario, bot, seed, result) {
   } else if (LEVELS[scenario].prologue || bot === 'walker' || bot === 'careful' || bot === 'explorer') {
     if (!result.won) add(`${bot} did not finish`);
     if (LEVELS[scenario].prologue && result.seconds > 420) add(`Prologue took more than seven minutes`);
-    if (LEVELS[scenario].prologue && bot === 'careful' && (result.seconds < 140 || result.seconds > 280)) add(`Prologue took ${result.seconds.toFixed(1)} seconds`);
+    // The careful pace counts play: the ending (step `fall`) is cinema with its own bound, so neither hides in the other.
+    // 106..266 s: the old 140..300 s (keeper-weapons: three weapons to try, one soldier more in the first wave) less
+    // the old ending's 33.7 s.
+    const cinema = result.beats?.fall ?? 0, play = result.seconds - cinema;
+    if (LEVELS[scenario].prologue && bot === 'careful' && (play < 106 || play > 266)) add(`Prologue took ${play.toFixed(1)} s of play (${result.seconds.toFixed(1)} s in all)`);
+    if (LEVELS[scenario].prologue && bot === 'careful' && result.won && (cinema < 40 || cinema > 52)) add(`The ending took ${cinema.toFixed(1)} s (${result.seconds.toFixed(1)} s in all)`);
     const missed = bot === 'explorer' ? (LEVELS[scenario].secretChests ?? []).filter(c => !result.found.includes(c.name)) : [];
     if (missed.length) add(`Explorer missed ${missed.map(c => c.name).join(', ')}`);
   }

@@ -7,7 +7,7 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 import { createRun, step } from '../../../sim.js';
 import { BRAZIERS, BRIDGE, CLOUDS, COURT, DOOR, FIRE_WALL, GUARDIAN, PILLARS, SQUARE, STAIR, STATUES, awake, ground as land } from '../../../levels/vigil/land.js';
 import { makeSky } from '../../sky.js';
-import { makeShaft } from '../../effects.js';
+import { glowing, makeShaft } from '../../effects.js';
 import { makeFires } from './fire.js';
 import { LANTERN, kitGeometry, makeBridge } from './bridge.js';
 import { makeClouds } from './clouds.js';
@@ -17,8 +17,12 @@ import { closeStatues, easePillars, layStatues, makeFightCracks, makeRuin } from
 import { smoothstep } from '../../../geometry.js';
 import { heavens, mood } from './mood.js';
 import { makeTavi } from './tavi.js';
-import { sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
-import { WAKE_BURST, WAKE_SWAP } from '../../colossus.js';
+import { TAKINGS } from '../../../levels/vigil/takings.js';
+import { kingCrack, sacrificeLight, sacrificePose, sacrificeShot } from './sacrifice.js';
+import { makeSparks } from './sparks.js';
+import { ISLE, makeIsle } from './isle.js';
+import { SACRIFICE } from '../../../levels/vigil/pupil.js';
+import { WAKE_BURST, WAKE_GRADE as WHOLE_GRADE, WAKE_RELEASE, WAKE_SWAP, WAKE_TONE as WHOLE_TONE } from '../../colossus.js';
 
 export const files = ['husk', 'vigil', 'guardian', 'shadow', 'hero', 'cloak'];
 // The moving guardian (rig, body and clips) loads behind the first picture, while the Keeper crosses the bridge.
@@ -60,6 +64,22 @@ for (int t = 0; t < 3; t++) {
   lamp += vec3(1.5, .7, .26) * uFires * (t == 1 ? uDoorLight : 1.) * reach * reach * clamp((dot(n, to / max(far, .01)) + .5) / 1.5, 0., 1.);
 }
 outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`;
+// On the awake guardian warm light is capped as skin's is (lane faces, SKIN_LIGHT): the Keeper's fire and the bowls
+// warm the stone but never wash it cream.
+const GIANT_LAMP = LAMP.replace('outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;', /* glsl */`
+if (uKeeperFire.w > 0.) {
+  vec3 toFire = uKeeperFire.xyz - vAt; float d = length(toFire), falloff = max(0., 1. - d / 7.);
+  float wrap = clamp((dot(n, toFire / max(d, .001)) + .35) / 1.35, 0., 1.);
+  float fire = falloff * falloff * wrap * uKeeperFire.w;
+  lamp += vec3(1.45, .92, .62) * (.42 * fire / (.42 + fire));
+}
+lamp *= .7 / (.7 + max(max(lamp.r, lamp.g), lamp.b));
+lamp = mix(lamp, vec3(dot(lamp, vec3(.3, .4, .3))), .3);
+// The whole statue (GIANT_LAMP_SCALE) takes the bowls' warmth as a touch on the near side, not a rose wash over him.
+#ifdef GIANT_LAMP_SCALE
+lamp *= GIANT_LAMP_SCALE;
+#endif
+outgoingLight += (diffuseColor.rgb + .03) * lamp * ao;`);
 // Where a blow from the ground is coming the stone cracks and the cracks glow (four at a time, set by the fights).
 const CRACKS = /* glsl */`
 for (int i = 0; i < 4; i++) {
@@ -149,6 +169,9 @@ outgoingLight += diffuseColor.rgb * vec3(.55, .30, .12) * (1. - smoothstep(${COU
 // The stone's own colour under this night: pale and a little lilac, darker on the floors so bodies stand out.
 const NIGHT = 0xb4b6cc, FLOOR_TINT = 0x8e90a6, TEMPLE_TINT = 0xd8d4d8;
 // The guardians: the moon finds their heads and shoulders, their bowls light them from below.
+// The sculpture's head, in the statue's own units (tools/vigil.py): the ball that holds it, where the face looks, its crown.
+const FACE_CUT = { middle: new THREE.Vector3(0, 7.5, .6), r: 1.25,
+  front: new THREE.Vector3(0, -Math.sin(.5), Math.cos(.5)), top: new THREE.Vector3(0, Math.cos(.5), Math.sin(.5)) };
 const STATUE = 'diffuseColor.rgb *= 1.12; glow += diffuseColor.rgb * vec3(.10, .10, .17) * smoothstep(.0, .8, n.y);';
 
 function picture(name, ticks, at, to, lens = 50, prepare = null) {
@@ -297,16 +320,22 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
     statueStone.normalScale.copy(sculpted.normalScale);
   }
   const guardianSkin = (uniforms, shading) => stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-awake-statue',
-    head: LIT.head + shading.head, after: LAMP, albedo: STATUE + shading.albedo, uniforms: { ...lamps, ...uniforms } });
-  const wakeCracks = { value: 0 };
+    head: LIT.head + 'uniform vec4 uKeeperFire;\n' + shading.head, vertexHead: shading.vertexHead, vertex: shading.vertex, vertexEnd: shading.vertexEnd ?? '', after: (shading.after ?? '') + GIANT_LAMP, albedo: STATUE + shading.albedo,
+    uniforms: { ...lamps, uKeeperFire: kit.shared.uFire, ...uniforms } });
+  // Past 1 the cracks run together and flare (the swap's flash); the pattern is fixed on the sculpture (uPlaced: where it
+  // kneels), so it stays on the slabs of its shell as they fly.
+  const wakeCracks = { value: 0 }, wakePlaced = { value: new THREE.Matrix4() }, wakeGone = { value: 0 };
   const wakeStone = stone({ tint: 0xe4e4f2, moss: 0, key: 'vigil-waking-sculpt', ...LIT,
-    head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks;\n',
-    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks },
+    head: LIT.head + (occlusion ? 'uniform sampler2D uOcclusion;\n' : '') + (sculpted.normalMap ? '#define NO_WORN\n' : '') + 'uniform float uWakeCracks, uWakeGone;\nvarying vec3 vSculpt;\n',
+    vertexHead: 'uniform mat4 uPlaced;\n', vertex: 'vSculpt = (uPlaced * vec4(position, 1.)).xyz;',
+    uniforms: { ...lamps, ...(occlusion ? { uOcclusion: { value: occlusion } } : {}), uWakeCracks: wakeCracks, uWakeGone: wakeGone, uPlaced: wakePlaced, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } },
     albedo: STATUE + SCULPT + /* glsl */`
-      vec2 crackAt = vec2(vAt.y * 1.3, (vAt.x + vAt.z) * .8);
+      if (uWakeGone > 0. && hash1(floor(gl_FragCoord.xy) + 7.) < uWakeGone * uWakeGone) discard;
+      vec2 crackAt = vec2(vSculpt.y * 1.3, (vSculpt.x + vSculpt.z) * .8);
       float branch = vnoise(crackAt * 1.7) + .4 * vnoise(crackAt * 5.3);
-      float crack = 1. - smoothstep(.013, .045, abs(branch - .67));
-      float light = crack * uWakeCracks * smoothstep(.3, .9, vAt.y / 9. + vnoise(crackAt) * .4);
+      float flare = clamp(uWakeCracks - 1., 0., 1.);
+      float crack = 1. - smoothstep(.013, .045 + .16 * flare, abs(branch - .67));
+      float light = crack * uWakeCracks * mix(smoothstep(.3, .9, vSculpt.y / 9. + vnoise(crackAt) * .4), 1., flare);
       diffuseColor.rgb *= 1. - crack * uWakeCracks * .42;
       glow += vec3(1.3, .32, 3.4) * light;
     ` });
@@ -315,6 +344,10 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   wakingSculpt.name = 'Waking kneeling guardian';
   wakingSculpt.castShadow = true; wakingSculpt.receiveShadow = false; wakingSculpt.visible = false;
   group.add(wakingSculpt);
+  // Past the swap the burning statue stays a few pictures over the body that takes its place, and goes in its own light.
+  const wakeGhost = new THREE.Mesh(kneel.near, wakeStone);
+  wakeGhost.name = 'Waking guardian going'; wakeGhost.visible = false;
+  group.add(wakeGhost);
   const near = new THREE.InstancedMesh(kneel.near, statueStone, statues.length), far = new THREE.InstancedMesh(kneel.far, statueStone, statues.length);
   // Only the near ones cast shadows: the far ones stand beyond the shadow's reach anyway.
   near.castShadow = true;
@@ -326,6 +359,141 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
   }
   const placed = statues.map(s => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw), new THREE.Vector3(s.size, s.size, s.size)));
   placed[guardianIndex].decompose(wakingSculpt.position, wakingSculpt.quaternion, wakingSculpt.scale);
+  wakePlaced.value.copy(placed[guardianIndex]);
+  placed[guardianIndex].decompose(wakeGhost.position, wakeGhost.quaternion, wakeGhost.scale);
+  // The seated statue's robe, burst off at the swap: four thick slabs of its drapery round the base (no arm, hand or
+  // head: those go to dust in the flash, the moving ones are there). Each is a curved slab of stone 0.3 m thick that
+  // follows the robe's outside (ROBE: its radius in the statue's units by height band and angle, measured on
+  // statue_near), its top and sides broken in a few chiselled steps, its break faces flat and clean.
+  const ROBE = [[3.11, 3.33, 3.31, 2.90, 3.20, 3.20, 2.89, 2.96, 2.74, 3.28, 3.29, 3.16], [2.89, 3.14, 3.18, 2.75, 2.67, 2.53, 2.21, 2.28, 2.73, 3.14, 3.16, 3.01],
+    [2.58, 2.91, 2.82, 2.60, 2.68, 2.47, 1.86, 2.19, 2.46, 2.83, 2.87, 2.68], [2.49, 2.62, 2.59, 2.33, 2.66, 2.51, 1.9, 1.9, 1.92, 2.58, 2.60, 2.41]];
+  const robeRadius = (a, y) => {
+    const f = ((a + Math.PI) / (2 * Math.PI)) * 12 - .5, i = Math.floor(f), k = f - i, b = Math.min(2.999, Math.max(0, y / 1 - .4));
+    const j = Math.floor(b), m = b - j, at = (row, n) => ROBE[row][((n % 12) + 12) % 12];
+    const r0 = at(j, i) * (1 - k) + at(j, i + 1) * k, r1 = at(j + 1, i) * (1 - k) + at(j + 1, i + 1) * k;
+    return r0 * (1 - m) + r1 * m;
+  };
+  // The two in front fall flat toward the square; the two at the back have the niche's wall behind them and come to lean.
+  const SLABS = [{ a: .95, w: .95, h: 3.1, rest: Math.PI / 2 - .06 }, { a: -.95, w: .95, h: 2.8, rest: Math.PI / 2 - .06 },
+    { a: 2.4, w: 1.1, h: 3.3, rest: .95 }, { a: -2.4, w: 1.1, h: 3.0, rest: 1.05 }];
+  const slabStone = { value: 0 };
+  const robeStone = stone({ tint: 0xa9a9ba, moss: 0, key: 'vigil-robe-slab', ...LIT,
+    head: LIT.head + 'uniform float uWhole; uniform vec4 uKeeperFire;\n#define GIANT_LAMP_SCALE mix(1., mix(1.1, .5, smoothstep(.5, 4., vAt.y)), uWhole)\n#define NO_WORN\n',
+    albedo: STATUE + WHOLE_TONE, after: WHOLE_GRADE + GIANT_LAMP, uniforms: { ...lamps, uWhole: slabStone, uKeeperFire: kit.shared.uFire, uFire: { value: new THREE.Vector4(0, 0, 0, 0) } } });
+  const shell = SLABS.map(({ a: middle, w, h, rest }, n) => {
+    const U = 9, V = 6, T = .3 / GUARDIAN.size, jag = (x, s) => .5 + .5 * Math.sin(x * 2.3 + s) * Math.sin(x * 1.1 + s * 3.1);
+    // A few big chiselled steps on the top and the sides, not a torn edge.
+    const top = u => h * (.78 + .22 * Math.round(jag(u * 3, n) * 3) / 3);
+    const edge = (v, side) => (side ? 1 : -1) * w * (.5 - .09 * Math.round(jag(v * 2.5, n * 2 + side) * 2) / 2);
+    const point = (u, v, inner) => {
+      const a = middle + edge(v, 0) + (edge(v, 1) - edge(v, 0)) * u, y = v * top(u);
+      const r = robeRadius(a, y) + .04 + .07 * Math.sin(a * 9 + y * .6) - (inner ? T : 0);
+      return new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
+    };
+    const quads = [];
+    const quad = (p, q, r, t) => quads.push(p, q, r, p, r, t);
+    for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
+      const u0 = i / U, u1 = (i + 1) / U, v0 = j / V, v1 = (j + 1) / V;
+      quad(point(u0, v0, 0), point(u1, v0, 0), point(u1, v1, 0), point(u0, v1, 0));
+      quad(point(u1, v0, 1), point(u0, v0, 1), point(u0, v1, 1), point(u1, v1, 1));
+    }
+    const faces = quads.length;
+    for (let i = 0; i < U; i++) {
+      const u0 = i / U, u1 = (i + 1) / U;
+      quad(point(u0, 1, 0), point(u1, 1, 0), point(u1, 1, 1), point(u0, 1, 1));
+      quad(point(u1, 0, 0), point(u0, 0, 0), point(u0, 0, 1), point(u1, 0, 1));
+    }
+    for (let j = 0; j < V; j++) {
+      const v0 = j / V, v1 = (j + 1) / V;
+      quad(point(0, v1, 0), point(0, v1, 1), point(0, v0, 1), point(0, v0, 0));
+      quad(point(1, v0, 0), point(1, v0, 1), point(1, v1, 1), point(1, v1, 0));
+    }
+    const geometry = new THREE.BufferGeometry().setFromPoints(quads);
+    geometry.computeVertexNormals();
+    // The robe's face as the statue's stone; the break faces a little paler and clean; the inside darker.
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(quads.flatMap((_, i) => i < faces ? (i % 12 < 6 ? [.95, .12, 0, 1] : [.55, .12, 0, 1]) : [1, .12, 0, 1]), 4));
+    const pivot = point(.5, 0, 0), out = new THREE.Vector3(pivot.x, 0, pivot.z).normalize();
+    geometry.translate(-pivot.x, -pivot.y, -pivot.z);
+    const mesh = new THREE.Mesh(geometry, robeStone);
+    mesh.name = `Guardian robe slab ${n}`;
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
+    group.add(mesh);
+    return { mesh, pivot, out, axis: new THREE.Vector3(0, 1, 0).cross(out).normalize(), height: h * GUARDIAN.size, rest, landed: false };
+  });
+  const slabTurn = new THREE.Quaternion(), slabMove = new THREE.Matrix4(), slabStep = new THREE.Matrix4(), slabAt = new THREE.Vector3();
+  /** A slab's tilt (radians out from upright) and its slide (statue units) `age` seconds after the burst: it is pushed
+   *  out, topples about its foot under its own weight, lands flat with one heavy bounce and a short slide, and lies. */
+  function topple(age, height, rest) {
+    const k = 1.5 * 9.8 / height, dt = 1 / 120;
+    let a = .1, w = 1.6, hits = 0, slide = 0, landedAt = -1;
+    for (let t = 0; t < age; t += dt) {
+      if (hits >= 2) break;
+      w += k * Math.sin(a) * dt; a += w * dt;
+      if (a >= rest) { a = rest; hits++; w = hits === 1 ? -.22 * w : 0; if (landedAt < 0) landedAt = t; }
+    }
+    if (landedAt >= 0) slide = .28 * (1 - Math.exp(-(age - landedAt) * 7));
+    return { a, slide, landed: landedAt >= 0 };
+  }
+  /** The slabs `t` ticks into the wake, or lying (`t` past the wake): from the swap on, pushed off and toppling. */
+  function placeShell(t, on, puff) {
+    const age = Math.max(0, (t - WAKE_SWAP) / 60);
+    slabStone.value = smoothstep(WAKE_SWAP, WAKE_BURST + 56, t);
+    for (const s of shell) {
+      s.mesh.visible = on && t >= WAKE_SWAP;
+      if (!s.mesh.visible) { s.landed = false; continue; }
+      const { a, slide, landed } = topple(age, s.height, s.rest);
+      const push = .12 * (1 - Math.exp(-age * 12)) + slide;
+      slabTurn.setFromAxisAngle(s.axis, a);
+      slabMove.makeTranslation(s.pivot.x + s.out.x * push, s.pivot.y, s.pivot.z + s.out.z * push).multiply(slabStep.makeRotationFromQuaternion(slabTurn));
+      s.mesh.matrix.multiplyMatrices(placed[guardianIndex], slabMove);
+      s.mesh.matrixWorld.multiplyMatrices(group.matrixWorld, s.mesh.matrix);
+      if (landed && !s.landed && puff) {
+        // Where it struck the stone: a puff along it and a few chips.
+        const mid = slabAt.set(s.pivot.x + s.out.x * (s.height / GUARDIAN.size * .55), .1, s.pivot.z + s.out.z * (s.height / GUARDIAN.size * .55)).applyMatrix4(placed[guardianIndex]);
+        kit.effects?.dust(mid.x, .15, mid.z, 22, 3.2, 1.1);
+        kit.effects?.dustRing?.(mid.x, .1, mid.z, 12, 1.2, 2.6);
+      }
+      s.landed = landed;
+    }
+  }
+  let burst = false;
+  /** The flash and the dust of the swap: the dust bursts out and rolls low along the stone, densest at the foot, a
+   *  thinner veil up to the statue's chest between it and the eye; arms, hands and head go to dust and grit in the flash. */
+  function burstShell(at) {
+    const effects = kit.effects;
+    if (!effects) return;
+    const centre = new THREE.Vector3(0, 0, 0).applyMatrix4(placed[guardianIndex]);
+    const dx = at.x - centre.x, dz = at.z - centre.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    // The light bursts out of the cracks, unevenly, from all over the statue, and is gone in three or four pictures.
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.39996, y = .8 + 7.4 * ((i * .43) % 1), r = 2.2 - .12 * y;
+      const p = new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r).applyMatrix4(placed[guardianIndex]);
+      effects.sparks(p.x, p.y, p.z, 7 + (i % 3) * 4, [1.1, .45, 2.8], 7 + (i % 4) * 2);
+    }
+    for (let i = 0; i < 40; i++) {
+      // The low roll: out all round from the foot, more of it toward the eye.
+      const f = (i * .618) % 1, a = i * 2.39996, toward = Math.max(0, Math.cos(a) * ux + Math.sin(a) * uz);
+      const cx = Math.cos(a), cz = Math.sin(a), r = 3.6 + 1.4 * f, s = 3.4 + 2.6 * f + 2 * toward;
+      effects.bits.add('stoneDust', centre.x + cx * r, .3 + 1.6 * ((i * .37) % 1), centre.z + cz * r, { vx: cx * s, vy: .25 + .35 * f, vz: cz * s,
+        size: 2.2 + 1.3 * f, grow: 2.6 + f, life: 1.5 + .8 * f, color: [.40, .41, .48], alpha: .72, drag: 1.5, spin: f - .5, long: 1.5 });
+    }
+    for (let i = 0; i < 34; i++) {
+      // The veil over his body between him and the eye: many small ragged puffs up to his chest (no round edge against
+      // the sky), thick for the third of a second the change takes, then falling apart.
+      const f = (i * .618) % 1, across = (i / 33 - .5) * 2, hgt = 1 + 5.8 * ((i * .41) % 1), r = 4 + 1.4 * f;
+      effects.bits.add('stoneDust', centre.x + ux * r - uz * across * 2.6, hgt, centre.z + uz * r + ux * across * 2.6, {
+        vx: ux * (1 + f) - uz * across * .8, vy: -.3 - .3 * f, vz: uz * (1 + f) + ux * across * .8,
+        size: 1.5 + .9 * f, grow: 1.6 + f, life: .75 + .4 * f, color: [.40, .41, .48], alpha: .74 - .03 * hgt, drag: 1.4, spin: f - .5, long: 1 });
+    }
+
+    // Arms, hands and head: grit falling out of the flash.
+    for (let i = 0; i < 30; i++) {
+      const a = i * 2.39996, f = (i * .618) % 1, y = 4.2 + 3.8 * ((i * .29) % 1);
+      effects.bits.add('crumb', centre.x + Math.cos(a) * (1.2 + f), y, centre.z + Math.sin(a) * (1.2 + f), {
+        vx: Math.cos(a) * (1.5 + 2 * f), vy: .5 + 1.5 * f, vz: Math.sin(a) * (1.5 + 2 * f), size: .14 + .16 * f, life: 1.4, color: [.42, .42, .48], fall: 12, spin: a });
+    }
+    effects.dust(centre.x, .5, centre.z, 30, 5, 1.7);
+  }
   const bowlAt = placed.map(m => bowlLocal.clone().applyMatrix4(m));
   const sizes = statues.map(s => s.size);
   // Their bowls: the kit's bowl, one draw.
@@ -366,7 +534,7 @@ diffuseColor.rgb *= mix(.35, 1., smoothstep(${(CLOUDS - 2).toFixed(1)}, ${(CLOUD
 
   // The four pillars of light, one over each beacon, in the order the King takes the powers.
   const pillars = PILLARS.map(p => {
-    const beam = makeShaft(0xffc070, 5.5, 460, .7);
+    const beam = makeBeacon(0xffc070, 24, 460, kit.shared.uTime);
     beam.mesh.position.set(p.x, p.y + 2.6, p.z);
     group.add(beam.mesh);
     return beam;
@@ -433,22 +601,29 @@ void main() {
   const stillUntil = WAKE_SWAP;
   let laid = '', woke = null, bodyUp = null, allNear = false;
   const eye = new THREE.Vector3(), laidAt = new THREE.Vector3(1e9, 0, 0);
-  /** The guardian that stands between the eye and the Keeper, if any: it steps out of the picture (the eye may go out over
+  // The four sparks at the end (sparks.js): out of the dome, to the mountain in the east, the forest in the west, the
+  // meadow far south and the bay near below; seen from the temple looking south.
+  const DOME = new THREE.Vector3(0, 52, -78);
+  const isle = makeIsle(heavens.moon.dir);
+  group.add(isle.group);
+  const sparks = makeSparks({ hammer: ISLE.mountain, flame: ISLE.forest, spear: ISLE.meadow, dawn: ISLE.bay });
+  sparks.group.visible = false;
+  group.add(sparks.group);
+  /** All guardians between the eye and the Keeper step out of the picture (the eye may go out over
    * the square's parapet, src/view/stages/vigil/camera.js room). */
   function between(at, hero) {
-    if (!hero) return -1;
+    if (!hero) return [];
     const hx = hero.x - at.x, hz = hero.z - at.z, d = Math.hypot(hx, hz) || 1;
-    return statues.findIndex((g, i) => {
-      if (i === guardianIndex) return false;
+    return statues.flatMap((g, i) => {
+      if (i === guardianIndex) return [];
       const gx = g.x - at.x, gz = g.z - at.z, along = (gx * hx + gz * hz) / d;
-      return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 2.8 * (g.size ?? 1);
+      return along > -2 && along < d && Math.abs(gx * hz - gz * hx) / d < 3.2 * (g.size ?? 1) ? [i] : [];
     });
   }
   let hidden = new Set(), hiddenKey = '', bodyHere = true;
   function placeStatues(at, up, all = false, hero = null, moving = up) {
-    const hide = closeStatues(statues, at, guardianIndex);
-    const betweenIndex = all || statueCover.value.w > .5 ? -1 : between(at, hero);
-    if (betweenIndex >= 0) hide.add(betweenIndex);
+    const hide = closeStatues(statues, at, moving ? guardianIndex : -1);
+    if (!all && statueCover.value.w <= .5) for (const index of between(at, hero)) hide.add(index);
     const hideKey = [...hide].sort((a, b) => a - b).join();
     // Asked again only when the eye has moved a metre or the guardian rose: the split changes at a 32 m ring.
     if (up === woke && moving === bodyUp && at.distanceToSquared(laidAt) < 1 && all === allNear && hideKey === hiddenKey) return;
@@ -481,7 +656,7 @@ void main() {
     laid = key;
     woke = up;
     bodyUp = moving;
-    wakingSculpt.visible = up && !moving;
+    wakingSculpt.visible = up && !moving && !hide.has(guardianIndex);
     close.forEach((i, k) => near.setMatrixAt(k, placed[i]));
     distant.forEach((i, k) => far.setMatrixAt(k, placed[i]));
     near.count = close.length;
@@ -489,15 +664,16 @@ void main() {
     near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
     near.computeBoundingSphere();
     far.computeBoundingSphere();
-    bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up));
+    bowls.setMatrixAt(guardianIndex, bowlMatrix(guardianIndex, !up && !hide.has(guardianIndex)));
     bowls.instanceMatrix.needsUpdate = true;
     bowls.computeBoundingSphere();
-    fallenBowl.visible = up && !spilled;
-    fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up ? 0 : 1;
+    fallenBowl.visible = up && !spilled && !hide.has(guardianIndex);
+    fires.values[guardianIndex] = fires.values[glowAt + guardianIndex] = up || hide.has(guardianIndex) ? 0 : 1;
     fires.changed();
   }
 
   const shown = { pillars: [1, 1, 1, 1] };
+  let drinkBase = null, inEnding = false;
   const bowlEuler = new THREE.Euler();
   const falling = new THREE.Matrix4(), bowlPos = new THREE.Vector3(), bowlRotation = new THREE.Quaternion(), bowlScale = new THREE.Vector3().setScalar(2.6 * GUARDIAN.size);
   let flare = 0, lastRun = null, spilled = false, strideAt = -Infinity;
@@ -520,7 +696,7 @@ void main() {
     heroPose: (run, hero, mix, rig) => sacrificePose(run, mix) ?? heroPose(run, hero, mix, rig),
     /** Whether the moving guardian's file has come (view.js); until then the still one keeps the bay. */
     guardianBody(here) { bodyHere = here; },
-    guardian: { ...GUARDIAN, phone: kit.phone, stillUntil, bowl: guardianBowl.clone(), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
+    guardian: { ...GUARDIAN, phone: kit.phone, stillUntil, bowl: guardianBowl.clone(), statueHead: FACE_CUT.middle.clone().applyMatrix4(placed[guardianIndex]), matrix: placed[guardianIndex].clone(), skin: guardianSkin, ruin: makeRuin() },
     ground: (x, z) => lastRun && land.hole(x, z, lastRun) ? null : land.walk(x, z) <= .6 ? land.height(x, z) : null,
     reset(run) {
       lastRun = run;
@@ -553,7 +729,20 @@ void main() {
       statueCover.value.set(run.hero.x, run.hero.y + 1.15, run.hero.z, Number(camera.coverActive(run)));
       const waking = run.enemies.find(e => e.type === 'colossus' && e.state === 'wake');
       const wakeAge = waking ? waking.stateTick + (frame.mix ?? 1) : 0;
-      wakeCracks.value = smoothstep(22, 132, wakeAge);
+      // The cracks spread, then run together and flare just before the swap, and die on the flying slabs.
+      wakeCracks.value = waking ? smoothstep(22, 118, wakeAge) * (1 - .85 * smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 44, wakeAge))
+        + 1.3 * smoothstep(114, WAKE_SWAP - 1, wakeAge) * (1 - smoothstep(WAKE_SWAP + 2, WAKE_SWAP + 9, wakeAge)) : 0;
+      // The robe's slabs lie where they fell for the rest of the place (until a new run starts the wake again).
+      wakeGhost.visible = !!waking && bodyHere && wakeAge >= WAKE_SWAP && wakeAge < WAKE_SWAP + 9;
+      wakeGone.value = wakeGhost.visible ? smoothstep(WAKE_SWAP, WAKE_SWAP + 8, wakeAge) : 0;
+      placeShell(waking ? wakeAge : 1e4, awake(run) && bodyHere && run.stepName !== 'fall', frame.dt > 0 && !!waking);
+      // A slab lying by the eye (the end's low eye stands by the niche) would fill the picture: not drawn so near it.
+      if (frame.camera) for (const slab of shell) if (slab.mesh.visible) {
+        slabAt.setFromMatrixPosition(slab.mesh.matrixWorld);
+        if (slabAt.distanceTo(frame.camera.position) < 6) slab.mesh.visible = false;
+      }
+      if (waking && bodyHere && wakeAge >= WAKE_SWAP - 3 && !burst && frame.dt > 0) { burst = true; burstShell(eye); }
+      if (!waking) burst = false;
       placeStatues(eye, awake(run), run.stepName === 'fall', run.hero,
         awake(run) && bodyHere && (!waking || waking.stateTick + (frame.mix ?? 1) >= stillUntil));
       fightCracks.update(run);
@@ -573,15 +762,17 @@ void main() {
       const life = fires.values, set = (i, value) => { if (life[i] !== value) { life[i] = value; moved = true; } };
       if (woke && (waking || !spilled)) {
         const t = waking ? waking.stateTick + frame.mix : 270;
-        const drop = Math.max(0, Math.min(1, (t - 96) / 56));
-        const tip = smoothstep(82, 108, t);
+        // Held in the statue's hands, then in his: it falls when his hands let go (WAKE_RELEASE) and spills on the stone.
+        const spill = WAKE_RELEASE + 36;
+        const drop = Math.max(0, Math.min(1, (t - WAKE_RELEASE) / 36));
+        const tip = smoothstep(96, 128, t) * .5 + smoothstep(WAKE_RELEASE - 6, WAKE_RELEASE + 4, t) * .5;
         const gut = (1 - smoothstep(28, 59, t)) * (.8 + .2 * Math.cos(t * .75));
         guardianBowl.decompose(bowlPos, bowlRotation, bowlScale);
         bowlPos.y = .38 + (bowlPos.y - .38) * (1 - drop * drop);
         bowlPos.x += Math.sin(GUARDIAN.yaw) * drop * 3.2;
         bowlPos.z += Math.cos(GUARDIAN.yaw) * drop * 3.2 - drop * .7;
         bowlRotation.setFromEuler(bowlEuler.set(drop * 1.65, drop * 2.0, tip * .13 + drop * .95));
-        fallenBowl.visible = t < 152;
+        fallenBowl.visible = t < spill;
         fallenBowl.matrix.copy(falling.compose(bowlPos, bowlRotation, bowlScale));
         fallenBowl.matrixWorld.multiplyMatrices(group.matrixWorld, fallenBowl.matrix);
         fallenCoals.value = gut;
@@ -589,10 +780,10 @@ void main() {
         set(glowAt + guardianIndex, gut);
         fires.violet(guardianIndex, smoothstep(0, 26, t));
         fires.pull.value = smoothstep(167, 215, t) * (1 - smoothstep(245, 270, t));
-        if (waking && t >= 94 && t < 152 && frame.dt > 0) {
+        if (waking && t >= WAKE_RELEASE && t < spill && frame.dt > 0) {
           kit.effects?.sparks(bowlPos.x, bowlPos.y + .4, bowlPos.z, 4, [2.6, 1.2, .23], 4);
         }
-        if (waking && t >= 152 && !spilled && frame.dt > 0) {
+        if (waking && t >= spill && !spilled && frame.dt > 0) {
           spilled = true;
           kit.effects?.sparks(bowlPos.x, bowlPos.y + .5, bowlPos.z, 70, [2.6, 1.2, .23], 8);
           kit.effects?.dust(bowlPos.x, bowlPos.y, bowlPos.z, 32, 3.5, .85);
@@ -668,7 +859,32 @@ void main() {
       if (tavi.lamp.w > 0) lamps.uLamps.value[LAMPS - 1].copy(tavi.lamp);
       // The sacrifice: every fire out, temple and windows dark; one warm light, the fire in the King's ribs.
       sacrificeLight(run, scene);
-      carve.value = lamps.uFires.value = scene.dark ? 0 : 1;
+      // Left the ending (a run begun again, the bench's Again): his mask whole again, his head up, his eyes as ever.
+      if (run.stepName !== 'fall' && inEnding) {
+        inEnding = false;
+        const face = globalThis.__faces?.live?.king;
+        if (face?.want) Object.assign(face.want, { crack: 0, burn: 1, bow: 0 });
+      }
+      if (run.stepName === 'fall') {
+        inEnding = true;
+        const st = run.stepTick + frame.mix, S = SACRIFICE;
+        // One breath of his mask cracking (lane faces' king.js shows the old eyes).
+        const face = globalThis.__faces?.live?.king;
+        if (face?.want) {
+          const c = kingCrack(st);
+          face.want.crack = c.crack; face.want.crackSeconds = c.seconds; face.want.burn = 1 - c.sink;
+          // As his fires sink he lowers his head toward the Keeper, as if something inside had heard him; at the jolt it
+          // snaps back up (lane faces' want.bow eases down slowly, back fast).
+          face.want.bow = c.bow;
+        }
+        sparks.group.visible = st >= S.sparks && st < S.alone;
+        isle.group.visible = st >= S.sparks + 150 && st < S.alone;          // the high shot only
+        if (sparks.group.visible) sparks.update((st - S.sparks) / 60, DOME, eye);
+        if (isle.group.visible) isle.update(st / 60);
+      } else sparks.group.visible = isle.group.visible = false;
+      // The sacrifice puts every fire out; the temple's windows (the carved glow) burn on until the lights die.
+      lamps.uFires.value = scene.dark ? 0 : 1;
+      carve.value = scene.dark ? scene.windows ?? 0 : 1;
       if (scene.dark) {
         for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].set(0, -999, 0, 0);
         lamps.uDoorLight.value = 0;
@@ -676,6 +892,31 @@ void main() {
         for (let i = 0; i < life.length; i++) set(i, 0);
         if (moved) fires.changed();     // the first dark frame only: after it every fire already stands at 0
         if (king) kit.shared.uFire.value.set(king.x, land.height(king.x, king.z) + 3.4, king.z, scene.ribs);
+      }
+      // Taking 3: the King drinks ALL light. While the Dawn pours into him the door, the lamps, the bowls and his own fire
+      // wall sink to about 15 %, so the rose arc and his ribs are the only light in the world; at the shut even that goes;
+      // under "Your dawn." the door and the lamps come back slowly. Only the lights' uniforms change, no new draws.
+      // (A habit of his: as he drinks the sword's flame in taking 4 the lamps sink to about half, then come back.)
+      const drinking = king?.state === 'catch' && (run.story.taking === 'dawn' || run.story.taking === 'fire') ? run.tick - run.story.takeAt + frame.mix : -1;
+      if (drinking >= 0) {
+        const D = TAKINGS.dawn, F = TAKINGS.fire;
+        // (After the snap almost all of it goes: the ember in the stump is the only light near the blade.)
+        const k = run.story.taking === 'fire' ? 1 - .5 * smoothstep(F.river, F.snap, drinking) - .4 * smoothstep(F.snap, F.snap + 20, drinking) + .9 * smoothstep(F.again, F.out + 20, drinking)
+          : 1 - .85 * smoothstep(D.open, D.open + 18, drinking) - .15 * smoothstep(D.shut - 4, D.shut + 4, drinking) + smoothstep(D.line, D.line + 60, drinking);
+        const keep = Math.min(1, Math.max(.0, k));
+        for (let i = 0; i < LAMPS; i++) lamps.uLamps.value[i].w *= keep;
+        lamps.uDoorLight.value *= keep;
+        halo.uniforms.uPower.value *= keep;
+        lamps.uFires.value = keep;
+        carve.value *= keep;
+        wall.forEach(f => { f.uniforms.uPower.value *= keep; });
+        drinkBase ??= life.slice();
+        for (let i = 0; i < life.length; i++) set(i, drinkBase[i] * keep);
+        if (moved) fires.changed();
+      } else if (drinkBase) {
+        for (let i = 0; i < life.length; i++) set(i, drinkBase[i]);
+        drinkBase = null;
+        if (moved) fires.changed();
       }
       // The door's own face: dark while he waits in it (only his eyes and ribs burn), else as bright as its light.
       portal.material.uniforms.uDoor.value = waiting ? .025 : lamps.uDoorLight.value;
@@ -685,3 +926,32 @@ void main() {
   };
 }
 
+
+
+/**
+ * A beacon's beam as the square sees it: a far light rising from behind the rock. A thin bright core with soft edges
+ * inside a wide faint halo, fading out as it climbs; at its foot a broad glow in the haze, which the rock in front
+ * partly hides, so its source reads as behind it. One billboard turned to the eye (as makeShaft), the same uniforms
+ * (uPower, uSize), so nothing else changes; its width in metres, so far away it is thin.
+ */
+function makeBeacon(color, width, tall, uTime) {
+  const uniforms = { uPower: { value: 0 }, uColor: { value: new THREE.Color(color) }, uTime, uSize: { value: new THREE.Vector2(width, tall) } };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), new THREE.ShaderMaterial({
+    ...glowing, uniforms, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; uniform vec2 uSize; void main() { vUv = uv; vec3 p = (modelMatrix * vec4(0., 0., 0., 1.)).xyz; vec3 e = cameraPosition - p; vec3 s = normalize(vec3(e.z, 0., -e.x)); gl_Position = projectionMatrix * viewMatrix * vec4(p + s * position.x * uSize.x + vec3(0., position.y * uSize.y - 12., 0.), 1.); }',
+    fragmentShader: `varying vec2 vUv; uniform float uPower; uniform vec3 uColor; uniform float uTime; uniform vec2 uSize;
+void main() {
+  float xm = abs(vUv.x - .5) * uSize.x, ym = vUv.y * uSize.y;            // metres from the axis, metres up from 12 m below the fire
+  float up = smoothstep(4., 16., ym) * pow(max(1. - vUv.y, 0.), 1.8);    // fades in above its foot, out as it climbs
+  // The core never thinner than 1.5 px on any screen (far away, on a phone), so it never breaks into a dotted hairline.
+  float px = fwidth(xm), cw = max(.55, 1.5 * px);
+  float core = exp(-xm * xm / (cw * cw)) * (.55 / cw) * (.7 + .3 * sin(uTime * 1.3 + ym * .05)), halo = exp(-xm * xm / 12.) * .14;
+  float foot = exp(-xm * xm / 60.) * exp(-abs(ym - 22.) / 14.) * .5 * smoothstep(0., 8., ym);       // the haze lit round its source, up over the rock's edge
+  float k = ((core + halo) * up + foot) * (1. - smoothstep(.6, .95, xm / (uSize.x * .5)));      // zero before the quad's edge
+  gl_FragColor = vec4(uColor * k * uPower * .6, 0.);
+}`
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
+  return { mesh, uniforms };
+}

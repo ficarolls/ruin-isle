@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCamera } from '../src/camera.js';
 import { createRun, step } from '../src/sim.js';
+import { END } from '../src/colossus.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { ground, SQUARE, STATUES } from '../src/levels/vigil/land.js';
 import { camera, heroPose, vigilShot } from '../src/view/stages/vigil/camera.js';
@@ -53,7 +54,7 @@ function median(values) {
 test('guardian eye holds the Keeper over five bots and seeds in all three screen shapes', () => {
   const table = [];
   for (const bot of ['clumsy', 'masher', 'chaser', 'careful', 'skilled']) {
-    const summary = screens.map(([w, h]) => ({ bot, screen: `${w}x${h}`, n: 0, cover: 0, longest: 0, inside: 0, lens: 0, turn: 0, swing: 0, heights: [], distances: [], lifts: [], nearBand: 0 }));
+    const summary = screens.map(([w, h]) => ({ bot, screen: `${w}x${h}`, n: 0, shown: 0, cover: 0, longest: 0, inside: 0, lens: 0, turn: 0, swing: 0, heights: [], distances: [], lifts: [], nearBand: 0 }));
     for (const seed of seeds) {
       const run = createRun({ level: 'vigil', step: 'colossus', seed }), memory = newMemory(seed), h = run.hero;
       const eyes = screens.map(([w, h]) => rigFor(run, w, h));
@@ -69,10 +70,12 @@ test('guardian eye holds the Keeper over five bots and seeds in all three screen
           const rig = eyes[j], result = summary[j];
           vigilShot(run, rig, h, DT, false);
           rig.update(run, h.x, h.y, h.z, DT, false);
-          const cover = hidden(rig.camera.position, h, giant);
+          // The Keeper as drawn: in the finish the picture flies him to the brow while the rules hold him.
+          const cover = hidden(rig.camera.position, heroPose(run, h) ?? h, giant);
           result.n++;
           const gap = Math.hypot(h.x - giant.x, h.z - giant.z);
-          if (!rig.shot.on && !rig.coverSwing && !['wake', 'finish', 'caught', 'dead'].includes(giant.state)) {
+          // Down on his knee the eye stands back on purpose (its own test in vigil-duels.test.js): not the near band.
+          if (!rig.shot.on && !rig.coverSwing && !['wake', 'finish', 'caught', 'dead', 'downed', 'rising'].includes(giant.state)) {
             const at = rig.camera.position, distance = Math.hypot(at.x - h.x, at.z - h.z), lift = at.y - h.y;
             if (gap <= 6) {
               result.heights.push(giantHeight(rig, giant));
@@ -83,9 +86,13 @@ test('guardian eye holds the Keeper over five bots and seeds in all three screen
           }
           if (cover) { result.cover++; result.longest = Math.max(result.longest, ++streak[j]); }
           else streak[j] = 0;
-          if (picture(rig, heroPose(run, h) ?? h)) result.inside++;
+          // The end's near shot of the calm head shows the head alone for two seconds (END.head to END.keeper).
+          const headAlone = giant.state === 'finish' && giant.stateTick >= END.head && giant.stateTick < END.keeper;
+          if (!headAlone) result.shown++;
+          if (!headAlone && picture(rig, heroPose(run, h) ?? h)) result.inside++;
           result.lens = Math.max(result.lens, rig.camera.fov);
-          const rate = Math.abs(wrap(rig.yaw - prior[j])) / RAD / DT;
+          // (a scene's whole shot hides the play's eye: it may be set behind it at once, as the end's give-back does)
+          const rate = rig.shot.on >= 1 ? 0 : Math.abs(wrap(rig.yaw - prior[j])) / RAD / DT;
           const key = rig.coverSwing ? 'swing' : 'turn';
           result[key] = Math.max(result[key], rate);
           prior[j] = rig.yaw;
@@ -101,14 +108,14 @@ test('guardian eye holds the Keeper over five bots and seeds in all three screen
   for (const row of table) {
     const cap = screens.find(([w, h]) => row.screen === `${w}x${h}`)[2];
     const label = `${row.bot} ${row.screen}`;
-    console.log(`${label} | ${(100 * row.cover / row.n).toFixed(2)}% | ${(row.longest * DT).toFixed(3)} s | ${(100 * row.inside / row.n).toFixed(2)}% | ${row.lens.toFixed(1)}° | ${row.turn.toFixed(1)}°/s | ${row.swing.toFixed(1)}°/s`);
+    console.log(`${label} | ${(100 * row.cover / row.n).toFixed(2)}% | ${(row.longest * DT).toFixed(3)} s | ${(100 * row.inside / row.shown).toFixed(2)}% | ${row.lens.toFixed(1)}° | ${row.turn.toFixed(1)}°/s | ${row.swing.toFixed(1)}°/s`);
     assert.ok(median(row.heights) >= (cap === 84 ? .45 : .55), label + ' giant picture height');
     assert.ok(median(row.distances) >= 8 && median(row.distances) <= 10, label + ' near eye distance');
     assert.ok(median(row.lifts) >= 2.8 && median(row.lifts) <= 4, label + ' near eye height');
     assert.ok(row.nearBand / row.heights.length >= .90, label + ' near eye band');
     assert.ok(row.cover / row.n <= .05, label + ' cover rate');
     assert.ok(row.longest * DT <= .7, label + ' cover duration');
-    assert.ok(row.inside / row.n >= .98, label + ' framing');
+    assert.ok(row.inside / row.shown >= .98, label + ' framing');
     assert.ok(row.lens <= cap + .01, label + ' lens');
     assert.ok(row.turn <= 60 + 1e-6 && row.swing <= 150 + 1e-6, label + ' yaw speed');
   }

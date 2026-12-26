@@ -95,7 +95,9 @@ const FOE_SALT = 0x78f5bd19;
 
 export function damage(run, e, amount, events, fire) {
   if (e.state === 'catch' || e.state === 'caught' || e.state === 'still' || e.state === 'finish' || e.type === 'shadow' && run.level === 'vigil' && e.state === 'roar') return 0;
-  const damage = amount * (e.type === 'colossus' ? colossus.vulnerability(run, e, events) : e.state === 'tired' ? run.tuning[e.type].vulnerable : 1);
+  const hit = e.type === 'colossus' && events.findLast(h => h.type === 'hit' && h.id === e.id && h.damage === undefined);
+  const scale = e.type === 'colossus' ? colossus.vulnerability(run, e, events) : e.state === 'tired' ? run.tuning[e.type].vulnerable : 1;
+  const damage = amount * scale * (hit ? colossus.hitPart(run, e, hit, amount, events) : 1);
   // The Shadow falls by the story: it stops at half to rage, and at the end to kneel.
   const least = e.type === 'shadow' ? floor(run, e) : e.type === 'colossus' ? 1 : 0;
   e.hp = Math.max(least, e.hp - damage);
@@ -357,6 +359,8 @@ function crowdTravel(run, e) {
     // spot, which no one could take.
     e.airy = left > 0;
     Object.assign(e, { x, z });
+    // A solid that came while it flew (the guardian's knee as he kneels) pushes it out where it lands.
+    if (!left) groundOf(run).settle(e, e.radius, run.gates, run.solids);
   } else {
     // A lunge steps along the ground: it stops at a wall or a body, and never goes farther than its step.
     const others = run.enemies.filter(other => other !== e && body(other)).map(other => ({ ...position(other), r: other.radius }));
