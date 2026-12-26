@@ -65,7 +65,7 @@ export const meadowView = {
   update: (full, run, frame) => run.part === 'meadow' && full.update(run, frame),
   shapes: files => [
     { role: 'ground', geometry: meadowField() },
-    { role: 'cliff', geometry: plainCrag(files.crag.scene.getObjectByName('crag_far')) }
+    { role: 'cliff', geometry: plainCrag(files.crag.scene.getObjectByName('crag_phone')) }
   ],
   /** The bowl on the crag's top and its fire: the eye stands neither in it nor in its column. */
   eyeBlock: (x, y, z) => Math.hypot(x - BOWL.x, z - BOWL.z) < BOWL.r + .5 && y > BOWL.y - 1 && y < BOWL.y + 9,

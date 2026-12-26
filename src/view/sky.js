@@ -194,10 +194,13 @@ vec3 starlight(vec3 d) {
   // Project the upper hemisphere onto a diamond: no seam or pole, and no clock in the pattern.
   vec2 p = d.xz / (abs(d.x) + abs(d.z) + max(d.y, 0.)) * 108.;
   vec2 cell = floor(p), r = hash2(cell), point = .24 + .52 * r;
-  float kind = hash1(cell + 67.), size = mix(.038, .135, pow(kind, 6.)) * 1.333;
-  float pixel = min(.24, length(fwidth(p)) * .55);
-  float star = 1. - smoothstep(max(0., size - pixel), size + pixel, length(fract(p) - point));
-  star *= size * size / max(size * size, pixel * pixel);
+  float kind = hash1(cell + 67.);
+  // Measured on the screen, not on the diamond: near the horizon its cells stretch, and a star drawn in them became a
+  // stroke like falling snow. Points of a pixel or so; a few of the brightest a little bigger.
+  mat2 toScreen = inverse(mat2(dFdx(p), dFdy(p)) + mat2(1e-6));
+  float radius = mix(.75, 1.9, pow(kind, 14.));
+  float star = 1. - smoothstep(radius - .6, radius + .6, length(toScreen * (fract(p) - point)));
+  star *= mix(.8, 1.25, pow(kind, 14.));
   float arc = dot(d, normalize(vec3(.52, .57, -.64)));
   float band = exp(-arc * arc * 63.) * (.25 + .75 * fbm(d.xz * 9. + d.y * 3.));
   vec3 milk = vec3(.032, .042, .068) * band;

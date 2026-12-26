@@ -1,12 +1,35 @@
 import { AnimationMixer, Group, LoopOnce } from 'three';
 import { land } from '../../../../levels/isle/hearth/land.js';
 import { WAKES } from './blocks.js';
+import { WARM_LIGHTS } from '../../../light.js';
 
 const IDLE = { warmer: 'warm', heart: 'wait', child: 'look' };
 const gap = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 
-// The stone look of a villager not yet awake (as the meadow's folk turn to stone: folk.js STILL).
-const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11)) * .55 + .3), uStill);`;
+// The stone look of a villager not yet awake: ash grey as the unlit land, never above .36 (the sun lifts it), so the eye finds the living first.
+const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11)) * .16 + .2), uStill);`;
+// The fire on a person: the shared warm term (light.js) wraps round and lights the whole body; here it is a third less and
+// lights only the side that faces it, so the side away keeps the night's blue, and no colour climbs past what still reads
+// as skin and cloth.
+const WARM_SIDE = /* glsl */`
+{
+  vec3 side = vec3(0.);
+  for (int i = 0; i < ${WARM_LIGHTS}; i++) {
+    vec4 source = uWarmLights[i].atRadius;
+    if (source.w <= 0.) break;
+    vec3 delta = source.xyz - vAt;
+    float d2 = dot(delta, delta);
+    if (d2 >= source.w * source.w) continue;
+    float inverseD = inversesqrt(max(d2, .01));
+    float fade = 1. - smoothstep(0., 1., d2 * inverseD / source.w);
+    side += uWarmLights[i].radiance * (fade * fade * smoothstep(.05, .85, dot(n, delta) * inverseD));
+  }
+  outgoingLight += (diffuseColor.rgb + .045) * side * (.26 + 1.05 * (uNightGlow - 1.)) * .67 - warmLight(diffuseColor.rgb, n, vAt);
+  float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+  // By day the sun may be bright; at night nothing on a person burns past .82.
+  outgoingLight *= min(1., mix(4., .82, clamp((uNightGlow - 1.) * 3., 0., 1.)) / max(peak, 1e-4));
+}
+`;
 
 export function makePeople(group, villagers, optionalModel, disposeModel, greeted, toon = null) {
   const loading = new AbortController();
@@ -33,7 +56,7 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
         if (!child.isMesh) return;
         child.castShadow = child.receiveShadow = true;
         if (toon) child.material = toon({ key: `hearth-villager-${figure.name}`, map: child.material.map, color: child.material.map ? 0xffffff : child.material.color,
-          ash: false, uniforms, head: 'uniform float uStill;\n', albedo: STILL });
+          ash: false, uniforms, head: 'uniform float uStill;\n', albedo: STILL, after: WARM_SIDE });
         if (child.isSkinnedMesh) {
           if (!child.geometry.boundingSphere) child.geometry.computeBoundingSphere();
           child.boundingSphere = child.geometry.boundingSphere.clone();
