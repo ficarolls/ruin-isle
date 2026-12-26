@@ -9,7 +9,7 @@ Runs inside Blender 5.1, without a window:
   made from our own four views of the accepted sheet of the villagers, Mixamo skeleton), exported as GLB and decoded
   from Meshopt first: npx @gltf-transform/cli copy heart-rigged.meshopt.glb heart-rigged.glb
 
-A villager: one skinned body `HeartBody` (one material, a 512 texture, at most 4 000 triangles, at most 40 bones) with
+A villager: one skinned body `HeartBody` (one material, a 1024 texture, at most 4 000 triangles, at most 40 bones) with
 eyes of her own (tools/folk.py: LeftEye, RightEye and Lids, which the game may also turn to look at the hero), and her
 motions: stone (one frame: a hand on her heart, her face lifted to the bridge; the game greys her), wait (she breathes,
 looks up at the bridge and blinks), greet (her hand opens toward him). Her height is in the scene's extras `heart`.

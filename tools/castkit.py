@@ -16,6 +16,7 @@ import os
 import struct
 import subprocess
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
@@ -121,6 +122,13 @@ class Figure:
         bpy.ops.object.mode_set(mode='OBJECT')
 
     def thin(self, triangles):
+        # Weld first: a scan comes split at its texture seams, and thinning pulls the two edges of a seam apart into
+        # slits one sees light through.
+        bm = bmesh.new()
+        bm.from_mesh(self.body.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+        bm.to_mesh(self.body.data)
+        bm.free()
         bpy.context.view_layer.objects.active = self.body
         now = sum(len(p.vertices) - 2 for p in self.body.data.polygons)
         if now > triangles:

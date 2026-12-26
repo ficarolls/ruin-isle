@@ -9,7 +9,7 @@ Runs inside Blender 5.1, without a window:
   made from our own four views of the accepted sheet of the villagers, Mixamo skeleton), exported as GLB and decoded
   from Meshopt first: npx @gltf-transform/cli copy child-rigged.meshopt.glb child-rigged.glb
 
-A villager: one skinned body `ChildBody` (one material, a 512 texture, at most 4 000 triangles, at most 40 bones) with
+A villager: one skinned body `ChildBody` (one material, a 1024 texture, at most 4 000 triangles, at most 40 bones) with
 eyes of their own (tools/folk.py) and two bones in the coat's skirt, CoatFront and CoatBack, so its hem swings. Motions:
 stone (one frame: on tiptoe, a hand shading the eyes; the game greys them), look (up on tiptoe, peering one way and the
 other), run (a loop in place, no root motion, the hem flying), roll (one second, a tumble like the hero's roll). Their

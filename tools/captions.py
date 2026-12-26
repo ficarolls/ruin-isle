@@ -40,4 +40,6 @@ for name, key in KEYS.items():
         small.save(f'{out}/{name}.webp', quality=quality, method=6)
         if os.path.getsize(f'{out}/{name}.webp') >= 6000:
             break
+    size = os.path.getsize(f'{out}/{name}.webp')
+    assert 6000 <= size <= 8000, f'{name}: {size} bytes, not 6-8 KB'
     print(name, os.path.getsize(f'{out}/{name}.webp'))

@@ -284,7 +284,8 @@ for o in (whole_obj, broken_obj):
     o.select_set(True)
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40))
-    assert len(o.data.polygons) <= 8000, (o.name, len(o.data.polygons))
+    triangles = sum(len(p.vertices) - 2 for p in o.data.polygons)
+    assert triangles <= 8000, (o.name, triangles)
 bpy.context.scene['ship'] = extras
 print('SHIP', extras)
 for o in bpy.data.objects:

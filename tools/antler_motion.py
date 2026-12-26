@@ -151,17 +151,6 @@ def knee_of(hip, ankle, body, side):
     return hip + d * a + bend * h
 
 
-def board_of(s):
-    """Board centre and its turns (yaw, pitch, roll in degrees, his frame) in solved skeleton s."""
-    m = s['body']
-    centre = apply(m, BOARD['centre'])
-    r = m[:3, :3]
-    pitch = math.degrees(math.asin(max(-1, min(1, r[2, 0]))))
-    yaw = math.degrees(math.atan2(r[1, 0], r[0, 0]))
-    roll = math.degrees(math.atan2(-r[2, 1], r[2, 2]))
-    return centre, (yaw, pitch, roll)
-
-
 def on_board(s, u, w, up):
     c = np.asarray(BOARD['centre'], float) + (u, w, up)
     return apply(s['body'], c)

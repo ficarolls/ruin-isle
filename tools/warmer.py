@@ -9,7 +9,7 @@ Runs inside Blender 5.1, without a window:
   made from our own four views of the accepted sheet of the villagers, Mixamo skeleton), exported as GLB and decoded
   from Meshopt first: npx @gltf-transform/cli copy warmer-rigged.meshopt.glb warmer-rigged.glb
 
-A villager: one skinned body `WarmerBody` (one material, a 512 texture, at most 4 000 triangles, at most 40 bones) with
+A villager: one skinned body `WarmerBody` (one material, a 1024 texture, at most 4 000 triangles, at most 40 bones) with
 eyes of her own (tools/folk.py), and her motions: stone (one frame: bent to the fire, both hands held out to it; the
 game greys her), warm (she rubs her hands and holds them to the fire again, rocking a little), greet (she turns head
 and shoulders to him and nods). Her height is in the scene's extras `warmer`.

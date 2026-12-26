@@ -19,7 +19,7 @@ export const CAST = {
   goat: { tall: 1.15, rest: 'Idle' },
   flick: { tall: .17, rest: 'Idle', glow: 'flame' },
   lantern: { tall: .28, rest: null },
-  antler: { tall: 17.79, rest: 'Idle', glow: 'antler' },
+  antler: { tall: 17.79, rest: 'Idle' },
   thornling: { tall: .7, rest: 'Idle', glow: 'lilac' },
   mimic: { tall: 6.4, rest: 'Tree', glow: 'lilac' },
   pip: { tall: 1.05, rest: 'Idle' },
@@ -113,7 +113,9 @@ export async function makeCast(name, { plain = false } = {}) {
       return;
     }
     if (o.material.name === 'Props') {
-      o.material = toon({ key: `cast-${name}-props`, vertexColors: true, uniforms, ...(plain ? { albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' } : GLOW_ANTLER_PROPS) });
+      // Old Antler's things glow by his own sickness; another model's parts (eyes, ore) by its own glow over their colours.
+      const own = GLOWS[info.glow] ?? {}, colours = 'diffuseColor.rgb = vStone.rgb; ao = 1.;\n';
+      o.material = toon({ key: `cast-${name}-props`, vertexColors: true, uniforms, ...(plain ? { albedo: colours } : name === 'antler' ? GLOW_ANTLER_PROPS : { ...own, albedo: colours + (own.albedo ?? '') }) });
       o.castShadow = o.receiveShadow = true;
       o.frustumCulled = false;
       return;
@@ -146,6 +148,8 @@ export async function makeCast(name, { plain = false } = {}) {
 }
 
 let shown = null;
+// What a still picture changed in the lab, put back by the next showCast that does not ask for it.
+const kept = { update: null, hero: null, hidden: [] };
 
 /**
  * The lab is a bundle of its own, with its own copy of light.js: its toon materials would read a sky and sun nobody sets.
@@ -189,6 +193,9 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
     lantern.inner = shown;
     shown = lantern;
   }
+  kept.update ??= game.rig.update;
+  game.rig.update = kept.update;
+  if (kept.hero && !heroAt) Object.assign(run.hero, kept.hero), kept.hero = null;
   const hero = run.hero, ax = Math.sin(yaw), az = Math.cos(yaw);   // where the camera looks, as look.js reads it
   shown.group.position.set(hero.x + ax * ahead + az * side, (hero.y ?? 0) + high, hero.z + az * ahead - ax * side);
   // `ground`: a big model far ahead stands on the drawn land under its own middle, not at the hero's height.
@@ -208,13 +215,15 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
     scene.traverseVisible(o => { land ??= o.userData.drawnLand ?? null; });
     const put = ([a, b, h]) => {
       const x = p.x + f[0] * a + r[0] * b, z = p.z + f[1] * a + r[1] * b;
-      return new THREE.Vector3(x, typeof h === 'string' ? (land?.(x, z) ?? p.y) + Number(h.split('+')[1]) : p.y + h, z);
+      if (typeof h === 'string' && !/^land([+-]\d*\.?\d+)?$/.test(h)) throw new Error(`eye or look height ${h}: a number or 'land+h'`);
+      return new THREE.Vector3(x, typeof h === 'string' ? (land?.(x, z) ?? p.y) + Number(h.slice(4) || 0) : p.y + h, z);
     };
     const from = put(eye), to = put(look ?? [0, 0, 8]), camera = game.rig.camera;
     game.rig.update = () => { camera.position.copy(from); camera.lookAt(to); camera.updateMatrixWorld(); };
     // `heroAt` [ahead, to his right] in the model's frame: the hero stands there, on the land, for scale.
     if (heroAt) {
       const at = put([...heroAt, 'land+0']);
+      kept.hero ??= { x: run.hero.x, z: run.hero.z, y: run.hero.y, px: run.hero.px, pz: run.hero.pz, py: run.hero.py };
       Object.assign(run.hero, { x: at.x, z: at.z, y: at.y, px: at.x, pz: at.z, py: at.y });
     }
   }
@@ -226,7 +235,7 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
       let inModel = false;
       for (let p = o; p; p = p.parent) if (p === shown.group) inModel = true;
       const sky = o.material?.isShaderMaterial && (o.geometry?.type === 'SphereGeometry' || o.geometry?.parameters?.width === 2);
-      if (!inModel && !o.isSkinnedMesh && !sky) o.visible = false;
+      if (!inModel && !o.isSkinnedMesh && !sky && o.visible) o.visible = false, kept.hidden.push(o);
     });
     let field = scene.getObjectByName('LabPlainField');
     if (!field) {
@@ -236,6 +245,10 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
       scene.add(field);
     }
     field.position.copy(shown.group.position).setY(shown.group.position.y - high);   // the glade's level when he sleeps sunk
+  } else {
+    for (const o of kept.hidden) o.visible = true;
+    kept.hidden = [];
+    scene.getObjectByName('LabPlainField')?.removeFromParent();
   }                    // a close-up seen as if from far: the size it has on a screen
   scene.add(shown.group);
   // Flick lights the inside of his lantern and what stands near it: the game's one warm fire light, put on him.
