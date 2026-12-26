@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { surface } from '../../../../levels/isle/meadow/land.js';
 import { BASE } from '../shapes.js';
 
-const COLOURS = { sand: [.62, .58, .5], grass: [.33, .42, .2], rock: [.44, .43, .42], stone: [.5, .49, .47] };
+const COLOURS = { sand: [.62, .58, .5], grass: [.28, .42, .13], rock: [.44, .43, .42], stone: [.5, .49, .47] };
 
 // The ridge rises 26 m right south of the Hearth's square and fills its look back: there the field is laid every metre,
 // so its broken crest and the gorge's cuts keep their shape; elsewhere every `step` metres.
@@ -15,6 +15,7 @@ const axis = (from, to, step, fine0, fine1) => {
   return out;
 };
 // The crag's three rock tones (full/crag.js ROCK): up light, toward the meadow mid, away darker.
+const hash = (i, j, k) => { const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
 const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 function rockTone(nx, ny, nz) {
   const flat = Math.hypot(nx, nz) || 1e-4, toward = (nx * .48 + nz * .88);
@@ -42,7 +43,16 @@ export function meadowField({ x0 = -99, x1 = 70, z0 = -156, z1 = 130, step = 2 }
     a.set(xs[i0], ys[j0][i0], zs[j0]); b.set(xs[i1], ys[j1][i1], zs[j1]); c.set(xs[i2], ys[j2][i2], zs[j2]);
     n.subVectors(c, b).cross(a.clone().sub(b)).normalize();
     const low = Math.min(a.y, b.y, c.y), high = Math.max(a.y, b.y, c.y);
-    const colour = n.y < .72 ? rockTone(n.x, n.y, n.z) : high < 1.3 ? COLOURS.sand : low > 20 ? COLOURS.stone : COLOURS.grass;
+    let colour = n.y < .72 ? rockTone(n.x, n.y, n.z) : high < 1.3 ? COLOURS.sand : low > 20 ? COLOURS.stone : COLOURS.grass;
+    if (n.y < .72) {
+      // A wall is no flat sheet: each facet a little lighter or darker, darker toward its foot, and its ledges (half
+      // up) carry a little of the grass above.
+      const x = (a.x + b.x + c.x) / 3, z = (a.z + b.z + c.z) / 3, y = (a.y + b.y + c.y) / 3;
+      const grain = .86 + .28 * hash(Math.floor(x * 1.3), Math.floor(y * 1.7), Math.floor(z * 1.3));
+      const foot = .8 + .2 * smooth(1, 9, y);
+      const ledge = smooth(.42, .7, n.y) * .55;
+      colour = colour.map((v, i) => (v * grain * foot) * (1 - ledge) + COLOURS.grass[i] * ledge);
+    }
     for (const v of [a, b, c]) { points.set([v.x, v.y, v.z], k); tint.set(colour, k); k += 3; }
   };
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) {

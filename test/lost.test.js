@@ -10,6 +10,9 @@ import { grounds } from '../src/levels/ground.js';
 import { endMemory } from '../src/story.js';
 
 const WAIT = 5400;
+// The road's first leg from the landing (round the family before the fire): a point `d` metres along it.
+const [[fx, fz], [tx, tz]] = ROAD.lines[0], LEG = Math.hypot(tx - fx, tz - fz);
+const along = d => ({ x: fx + (tx - fx) * d / LEG, z: fz + (tz - fz) * d / LEG });
 
 function at(x, z) {
   const run = createRun({ level: 'isle' });
@@ -47,17 +50,17 @@ test('circling takes exactly 5400 eligible sim ticks to draw the first hint', ()
   const [[tick, hint]] = events;
   assert.equal(tick, WAIT);
   assert.equal(hint.silent, false);
-  assert.ok(Math.abs(hint.x) < 1e-8 && Math.abs(hint.z - (ROAD.from.z - 6)) < .5, hint);
+  assert.ok(Math.hypot(hint.x - along(6).x, hint.z - along(6).z) < .5, hint);
   assert.deepEqual(JSON.parse(JSON.stringify(run.lost)), run.lost);
 });
 
 test('slow steady progress resets the clock, as does progress after the first hint', () => {
-  const run = at(0, -160);
-  assert.deepEqual(wait(run, WAIT * 2, tick => put(run, 0, -160 - tick / 900)), []);
-  const again = at(0, -162);
+  const run = at(along(0).x, along(0).z);
+  assert.deepEqual(wait(run, WAIT * 2, tick => { const p = along(tick / 900); put(run, p.x, p.z); }), []);
+  const again = at(ROAD.from.x, ROAD.from.z);
   assert.equal(wait(again, WAIT).length, 1);
   assert.deepEqual(wait(again, WAIT - 300), []);
-  put(again, 0, -173);
+  put(again, ...Object.values(along(LEG)));
   assert.deepEqual(wait(again, 600), []);
   assert.equal(again.lost.ticks, 571);
 });
@@ -97,7 +100,10 @@ test('an expiring hint samples no floor, even across world revisions', t => {
   const floor = t.mock.method(grounds.isle, 'floor');
   wait(run, WAIT - 1);
   run.world.rev++;
-  assert.deepEqual(wait(run, 1), [{ type: 'wayHint', x: 0, z: ROAD.from.z - 6, silent: false }]);
+  const [hint] = wait(run, 1);
+  assert.equal(hint.type, 'wayHint');
+  assert.equal(hint.silent, false);
+  assert.ok(Math.hypot(hint.x - along(6).x, hint.z - along(6).z) < .5, hint);
   assert.equal(floor.mock.callCount(), 0);
 });
 
