@@ -454,7 +454,8 @@ export function createLab(game) {
       const framed = to => { const p = c.clone().set(to.x, to.y, to.z).project(game.rig.camera); return p.z < 1 && Math.abs(p.x) < .96 && Math.abs(p.y) < .96; };
       const hidden = blocked(chest);
       // The ground under his feet, where a foe's mark under him lands: seen when framed and no trunk or land between.
-      const feet = { x: h.x, y: h.y + .1, z: h.z };
+      // At the ankle: the drawn land's 2 m grid stands up to .3 m off the rules' land between its points.
+      const feet = { x: h.x, y: h.y + .3, z: h.z };
       const r = n => Math.round(n * 100) / 100;
       const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
       return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),

@@ -2,7 +2,8 @@
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
 Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power.
-forest (asked by name only) lets the lab's walker play the forest live to its fire, up to 8 minutes.
+forest (asked by name only) lets the lab's walker play the forest live to its fire, up to 8 minutes; with
+FOREST_FRAMES=DIR it saves a picture every FOREST_EVERY seconds of game time (default 10) on the way.
 antler (asked by name only) lets the careful bot fight Old Antler live and measures the eye, up to 7 minutes.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
@@ -1350,6 +1351,10 @@ def check_forest(browser, url, out):
         began = time.monotonic()
         last_tick, still_since, longest_still, slowest_answer = None, began, 0.0, 0.0
         states, trail, lit = set(), [], False
+        # FOREST_FRAMES=DIR (and FOREST_EVERY=seconds of game time, default 10): a picture of the live walk now and then.
+        frames_dir, every, shot_at = os.environ.get('FOREST_FRAMES'), float(os.environ.get('FOREST_EVERY', '10')), -1
+        if frames_dir:
+            pathlib.Path(frames_dir).mkdir(parents=True, exist_ok=True)
         while time.monotonic() - began < 480:
             asked = time.monotonic()
             now = page.evaluate("""() => { const r = k => __lab.state(k), h = r('hero'); return { tick: r('tick'), state: r('state'),
@@ -1365,6 +1370,9 @@ def check_forest(browser, url, out):
             assert answered - asked <= 2, f'froze: the page took {answered - asked:.1f} s to answer at tick {now["tick"]}'
             if not trail or answered - trail[-1][0] >= 30:
                 trail.append((answered, now['tick'], now['part'], now['hero']))
+            if frames_dir and now['tick'] // round(every * 60) > shot_at:
+                shot_at = now['tick'] // round(every * 60)
+                page.screenshot(path=str(pathlib.Path(frames_dir) / f"walk-{now['tick']:06d}-{now['hero'][0]:.0f}_{now['hero'][1]:.0f}.png"))
             assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
             if 'forest' in now['lit']:
                 lit = True
