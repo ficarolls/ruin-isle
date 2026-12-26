@@ -27,6 +27,8 @@ import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
+import { script as caveScript } from '../levels/isle/cave/script.js';
+import { BEAM } from '../levels/isle/cave/toys.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -97,7 +99,8 @@ export function createLab(game) {
     for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
     const { hero } = run;
     if (at) {
-      const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
+      // `at.y`: the floor wanted under a roof (the cave's rooms lie under the mountain's top); else the highest.
+      const under = floor(run, at.x, at.z, at.y ?? 99), y = under?.y ?? hero.y;
       Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
         safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
       if (over > 0) Object.assign(hero, { y: y + over, py: y + over, top: y + over, air: 1 });
@@ -464,6 +467,44 @@ export function createLab(game) {
       return n;
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
+    /** The cave after the meadow's fire, spear in hand (isle-cave): 'mouth' (the arch), 'gallery' (under the roost),
+     *  'crater' (by the hammer, not yet taken), 'tunnel' (the hammer won), 'lake' (the beam's south shore), 'beam' (the
+     *  prisms turned, the dull crystal broken: the seal fills), 'door' (the seal open, in the antechamber), 'hall'
+     *  (the Listener's hall), 'mine' (the upper mine). Each from a fresh cave: its notes new, its lasting things whole. */
+    cave(kind = 'mouth') {
+      const run = game.run;
+      if (!run || run.level !== 'isle') throw new Error('The cave is on the isle (?level=isle&lab).');
+      if (run.tale) run.tale.phase = 'isle';
+      run.lit = ['meadow'];
+      if (run.part !== 'cave') LEVELS.isle.goTo(run, 'cave', []);
+      run.enemies = [];
+      run.marks = [];
+      run.story = caveScript.story(run);
+      run.gates = {};
+      const w = run.world;
+      if (w) {
+        for (const id of Object.keys(w.fallen)) if (id >= 3000 && id < 4000) delete w.fallen[id];
+        w.broken = w.broken.filter(id => id < 3000 || id >= 4000);
+        for (const id of Object.keys(w.toys)) if (id >= 3000 && id < 4000) delete w.toys[id];
+        w.rev++;
+      }
+      run.stepName = 'dark';
+      const spots = { mouth: [[116, -214], [1, 0]], gallery: [[146, -214], [1, 0]], crater: [[172, -229], [.3, -1]], tunnel: [[168, -238], [-1, -.5]],
+        lake: [[150, -258.5], [0, -1]], beam: [[146, -259], [.2, -1]], door: [[136, -292.5], [0, -1]], hall: [[134, -300], [-.3, -1]], mine: [[192, -218], [0, 1]] };
+      if (!spots[kind]) throw new Error(`Unknown place of the cave "${kind}". Known: ${Object.keys(spots).join(', ')}.`);
+      const won = !['mouth', 'gallery', 'crater'].includes(kind);
+      if (won) run.story.hammer = 'taken';
+      if (won && w) { if (!w.broken.includes(3030)) w.broken.push(3030); w.rev++; }
+      if (['beam', 'door', 'hall'].includes(kind) && w) {
+        (w.toys[BEAM.a.id] ??= {}).turn = 2;
+        (w.toys[BEAM.b.id] ??= {}).turn = 2;
+        if (!w.broken.includes(BEAM.d.id)) w.broken.push(BEAM.d.id);
+        w.rev++;
+      }
+      if (['door', 'hall'].includes(kind)) { run.story.seal.open = true; run.gates.seal = true; }
+      const [[x, z], [fx, fz]] = spots[kind], d = Math.hypot(fx, fz);
+      return place(run, { at: { x, z, y: LEVELS.isle.land(x, z) + .1 }, face: { fx: fx / d, fz: fz / d }, powers: ['spear', ...won ? ['hammer'] : []] });
+    },
     stand(options = {}) {
       const run = game.run;
       if (!run || !taviOn(run)) throw new Error('Tavi stands on a level of parts only (?level=isle or ?level=yard&lab).');

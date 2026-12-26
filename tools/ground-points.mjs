@@ -1,7 +1,8 @@
 // The places the rules let one walk and a player is led over. `meadow` (the default): the court, the breach, the ledge
 // to the rock, the meadow's trodden way (trail). `hearth`: the square round the fire, the ways between the houses, the
-// glide's landing and the edge to the sea. One line of JSON: [[x, z, y], ...] with the rules' floor. check.py `ground`
-// asks the picture for its drawn surface under each, and for stone at body height (__lab.surfaces).
+// glide's landing and the edge to the sea. `cave`: the floors of its rooms. One line of JSON: [[x, z, y], ...] with
+// the rules' floor. check.py `ground` asks the picture for its drawn surface under each, and for stone at body height
+// (__lab.surfaces).
 import { pathToFileURL } from 'node:url';
 import { createRun } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
@@ -10,6 +11,7 @@ import { COURT } from '../src/levels/isle/meadow/old.js';
 import { LEVELS } from '../src/levels/index.js';
 import { HEARTH } from '../src/levels/isle/hearth/land.js';
 import { boxGapOf } from '../src/geometry.js';
+import { roomFloor } from '../src/levels/isle/cave/land.js';
 
 export function groundPoints(part) {
   const run = createRun({ level: 'isle', seed: 7 });
@@ -24,12 +26,20 @@ export function groundPoints(part) {
   // a barrel is no walked place of the land.
   const TOYS = new Set(Object.values(LEVELS.isle.toys).flatMap(t => t.things.map(thing => thing.id)));
   const out = new Map();
-  const add = (x, z) => {
+  const add = (x, z, at = 4.2) => {
     // A floor of the court's and the meadow's height (not a wall's top), not inside a solid.
-    const f = floor(run, x, z, 4.2);
+    const f = floor(run, x, z, at);
     if (f && !TOYS.has(f.id) && !blocked(x, z, f.y)) out.set(`${x.toFixed(2)},${z.toFixed(2)}`, [+x.toFixed(2), +z.toFixed(2), +f.y.toFixed(3)]);
   };
-  if (part === 'hearth') {
+  if (part === 'cave') {
+    // The cave's rooms (isle-cave): every floor of them, a metre apart, from the trail to the Listener's hall, each
+    // at its own height (rooms lie under the mountain's rock), the seal open.
+    run.gates.seal = true;
+    for (let x = 72; x <= 200; x += 1) for (let z = -330; z <= -196; z += 1) {
+      const y = roomFloor(x, z);
+      if (y !== null) add(x, z, y + .1);
+    }
+  } else if (part === 'hearth') {
     // The square and the village round it to the houses' backs, and on to the sea's edge north of it.
     for (let x = HEARTH.x - 36; x <= HEARTH.x + 36; x += 1.5) for (let z = HEARTH.z - 40; z <= HEARTH.z + 24; z += 1.5) add(x, z);
   } else {

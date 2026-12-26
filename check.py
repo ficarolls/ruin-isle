@@ -1419,7 +1419,7 @@ def check_ground(browser, url, out):
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     places = {}
-    for area in ('meadow', 'hearth'):
+    for area in ('meadow', 'hearth', 'cave'):
         made = subprocess.run(['node', 'tools/ground-points.mjs', area], cwd=HERE, capture_output=True, text=True, timeout=120)
         assert made.returncode == 0, made.stderr[-400:]
         places[area] = json.loads(made.stdout)
@@ -1446,6 +1446,10 @@ def check_ground(browser, url, out):
                 page.evaluate('() => __lab.advance(120)')
                 page.wait_for_timeout(2000)
                 page.evaluate('() => __lab.advance(2)')
+            if area == 'cave':
+                # The cave's blocks are drawn whole always (its plain picture); the hero on its shore all the same.
+                page.evaluate("() => __lab.stand({ at: { x: 146, z: -259 }, face: { fx: 0, fz: -1 } })")
+                page.evaluate('() => __lab.advance(60)')
             # Judged once the picture stands still: measured again every half second until two measures agree
             # (a door still sinking, a slice still streaming in, a body still fading), not after a fixed time.
             seen, settled = None, False

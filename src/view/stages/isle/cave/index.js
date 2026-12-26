@@ -55,7 +55,8 @@ export const caveView = {
   // The pillar of light of its fire, before the hall's bowl is lit: the fire's place over the vault.
   pillar: { x: HALL.x, y: HALL.y, z: HALL.z - 7 },
   fire: { x: HALL.x, y: HALL.y + 3, z: HALL.z - 7, reach: 170, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 } },
-  foes: { ringer: 5, digger: 2, soldier: 1 },
+  // The most that stand at once (one group awake at a time); the soldier is the crowd's (horde.js: the husk's file).
+  foes: { ringer: 5, digger: 2, soldier: 1 }, files: ['husk'],
   shapes: () => [
     { geometry: fieldOnce() },
     // The lake's water, its surface where the rules put it.
