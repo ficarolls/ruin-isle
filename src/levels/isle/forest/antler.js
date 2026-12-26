@@ -164,9 +164,10 @@ const ring = r => ({ kind: 'circle', r });
  * part lasts some 15 s instead of 6 and a careful win 145 s at either place (median, 100 seeds), as the spec asks (2-4 min).
  * The charge's line is as wide as his body (6.4 m, was 1.6): his body shoves whoever stands beside the narrow line,
  * so a hero clear of the warning was carried along by him and off the glade's cliff.
+ * keeps 1: the ride, once won, is never played again in that visit; a defeat later begins at the start of part 2.
  */
 export const ANTLER = {
-  name: 'antler', hp: 3000, radius: 3.2, speed: 3, tall: 10.4, tire: 3, rest: 180, shift: 180, recover: 30,
+  name: 'antler', hp: 3000, keeps: 1, radius: 3.2, speed: 3, tall: 10.4, tire: 3, rest: 180, shift: 180, recover: 30,
   armor: .15, vulnerable: 1.35, leash: 26, shrug: 3, heavy: .1, stun: 150,
   parts: [
     { below: 1, moves: ['shiver', 'rake', 'buck', 'spores'] },
@@ -181,10 +182,10 @@ export const ANTLER = {
   links: { charge: ['sweep'], stomp: ['roots'], gore: ['stomp'], shiver: ['spores'], flare: ['trample'] },
   moves: {
     // On his back (part 1): all violet; the hero jumps the shiver and the rake, steps away from the buck and the spores.
-    shiver: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [{ at: at(64), shape: { ...ring(9), low: true, on: 'board' } }] },
-    rake: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [{ at: at(70), shape: { kind: 'line', length: 6, width: 4.6, low: true, on: 'front' } }] },
-    buck: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [{ at: at(60), shape: { ...ring(5), on: 'rear' } }] },
-    spores: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [50, 64, 78].map(n => ({ at: at(n), shape: { ...ring(1.2), on: 'rider' } })) },
+    shiver: { near: 0, far: 14, glint: 'violet', amount: 1, harm: 'light', hits: [{ at: at(64), shape: { ...ring(9), low: true, on: 'board' } }] },
+    rake: { near: 0, far: 14, glint: 'violet', amount: 1, harm: 'light', hits: [{ at: at(70), shape: { kind: 'line', length: 6, width: 4.6, low: true, on: 'front' } }] },
+    buck: { near: 0, far: 14, glint: 'violet', amount: 1, harm: 'light', hits: [{ at: at(60), shape: { ...ring(5), on: 'rear' } }] },
+    spores: { near: 0, far: 14, glint: 'violet', amount: 1, harm: 'light', hits: [50, 64, 78].map(n => ({ at: at(n), shape: { ...ring(1.2), on: 'rider' } })) },
     // On the ground (parts 2 and 3).
     stomp: { near: 0, far: 6.5, glint: 'violet', amount: 1, open: 40, hits: [{ at: at(52), shape: { ...ring(3.4), ahead: 5 } }] },
     gore: { near: 0, far: 7, glint: 'white', open: 40, hits: [{ at: at(46), shape: { kind: 'sector', r: 7, arc: 90 } }] },

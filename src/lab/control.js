@@ -10,7 +10,7 @@ import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
 import { EMBER } from '../levels/isle/forest/land.js';
-import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, land as forestLand } from '../levels/isle/forest/land.js';
+import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -28,18 +28,18 @@ function nameOf(el) {
   return clean(labels || el.getAttribute('aria-label') || textOf(el) || el.value || el.title);
 }
 
-// The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the root mass, the Elder)
-// and the land as its 2 m grid draws it (view/stages/isle/forest/index.js keeps the eye a margin off both).
+// The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the great tree, the Elder),
+// the land as isle-wood's picture draws it (its grid, 1 m at the riddle), and the drawn walk-up root over its ramp.
 const TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r })), ROOT_MASS, ELDER];
-function drawnForestLand(x, z) {
-  const u = (x - FOREST_BOX.x0) / 2, v = (z - FOREST_BOX.z0) / 2, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-  const at = (a, b) => forestLand(FOREST_BOX.x0 + a * 2, FOREST_BOX.z0 + b * 2);
-  const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
-  if ([h00, h10, h01, h11].includes(null)) return null;
-  return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
-}
-const inForestSolid = (x, y, z) => TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r) ||
-  x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160 && y < (drawnForestLand(x, z) ?? -Infinity);
+// The drawn land comes from the forest's view (forestView.drawn): the lab page holds no second copy of three.
+let drawnLand = () => null;
+const inForestSolid = (x, y, z) => {
+  if (TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) return true;
+  if (!(x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160)) return false;
+  if (y < (drawnLand(x, z) ?? -Infinity)) return true;
+  const top = rampAt(x, z);
+  return top !== null && y < top && y > top - 3.2;
+};
 
 function screenOf(game) {
   const boss = document.getElementById('boss'), fill = boss?.querySelector('#boss-fill');
@@ -433,21 +433,35 @@ export function createLab(game) {
     /**
      * Where the eye stands against the forest, now: the camera and the hero, whether the forest's own eye rule
      * (forestView.eyeBlock) holds the camera's point, and whether the line from the camera to his chest (1.2 m up)
-     * passes through a trunk or under the drawn land. `film`: a scene's eye, not play's.
+     * passes through a trunk or under the drawn land; whether his chest is in the frame and the ground under his feet is
+     * seen (framed, nothing between); the eye's `near` and the guardian in his fight. `film`: a scene's eye, not play's.
      */
     sight() {
       const run = game.run, c = game.rig.camera.position, h = run?.hero;
       if (!h) return null;
       const forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (forest?.drawn) drawnLand = forest.drawn;
       const chest = { x: h.x, y: h.y + 1.2, z: h.z }, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z);
-      let hidden = false;
-      for (let s = .2; s < d - .3 && !hidden; s += .2) {
-        const f = s / d;
-        hidden = inForestSolid(c.x + (chest.x - c.x) * f, c.y + (chest.y - c.y) * f, c.z + (chest.z - c.z) * f);
-      }
+      const blocked = to => {
+        const d = Math.hypot(to.x - c.x, to.y - c.y, to.z - c.z);
+        for (let s = .2; s < d - .3; s += .2) {
+          const f = s / d;
+          if (inForestSolid(c.x + (to.x - c.x) * f, c.y + (to.y - c.y) * f, c.z + (to.z - c.z) * f)) return true;
+        }
+        return false;
+      };
+      // In the picture: in front of the eye and inside the frame (a little margin for the HUD's edges).
+      const framed = to => { const p = c.clone().set(to.x, to.y, to.z).project(game.rig.camera); return p.z < 1 && Math.abs(p.x) < .96 && Math.abs(p.y) < .96; };
+      const hidden = blocked(chest);
+      // The ground under his feet, where a foe's mark under him lands: seen when framed and no trunk or land between.
+      // At the ankle: the drawn land's 2 m grid stands up to .3 m off the rules' land between its points.
+      const feet = { x: h.x, y: h.y + .3, z: h.z };
       const r = n => Math.round(n * 100) / 100;
+      const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
       return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
-        eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden };
+        eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
+        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0),
+        foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {

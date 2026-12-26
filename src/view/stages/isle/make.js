@@ -413,8 +413,9 @@ void main() {
       moodBlend: 8,
       setHourOverride(value) { hourOverride = value; }
     } : {}),
-    /** The shore scene of the morning after the night, when the part that holds it (the meadow) is drawn whole. */
-    get shore() { return shown?.own?.shore ?? null; },
+    /** A scene's look of the hero: the shore's of the morning after the night, when the part that holds it (the meadow)
+     *  is drawn whole; else a built part's own (the forest's scene of the power lifts the burning blade). */
+    get shore() { return shown?.own?.shore ?? own.reduce((look, part) => look ?? part?.shore ?? null, null); },
     bodyOf: run => parts.reduce((own, view) => own ?? view.body?.(run) ?? null, null),
     /** A scene's pose of the hero, picture only (view.js reads it): the first part's that gives one. */
     heroPose: (run, at, mix) => parts.reduce((own, view) => own ?? view.heroPose?.(run, at, mix) ?? null, null),

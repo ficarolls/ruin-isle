@@ -68,8 +68,15 @@ export const FIELDS = [
   // The far bank's gold starts 1.5 m back from the water, so the water leads the eye to the burning tree (06).
   { x0: -166, x1: -144, z0: -204, z1: -188, puzzle: true, dry: true },
   { x0: -178, x1: -162, z0: -191, z1: -181, dry: true },
-  { x0: GLADE.x - 24, x1: GLADE.x + 24, z0: GLADE.z - 24, z1: GLADE.z + 24, dry: true }
+  // The glade is green moss; three patches of dry gold by its rim are the fire that makes him panic (a hero who falls
+  // off his back and strikes with a burning blade does not set the whole glade alight round himself).
+  ...[30, 150, 270].map(d => {
+    const a = d * Math.PI / 180, x = GLADE.x + Math.cos(a) * 20, z = GLADE.z + Math.sin(a) * 20;
+    return { x0: x - 5, x1: x + 5, z0: z - 5, z1: z + 5, dry: true, glade: true };
+  })
 ];
+/** The glade's three dry patches, by their middles: where his stamps strike sparks and he shies from the smoke. */
+export const GLADE_DRY = FIELDS.filter(f => f.glade).map(f => ({ x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2, r: 5 }));
 
 /** The road of the story (land.js ROAD_LINES): what falls on it crumbles into rubble. */
 export const ROAD = { width: 3, lines: ROAD_LINES };

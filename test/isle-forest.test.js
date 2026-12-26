@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, step } from '../src/sim.js';
+import { keepIsle } from '../src/story.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { worldOf, whole } from '../src/toys.js';
 import { BOUNDS, EMBER, FLOOR, GLADE, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
 import { MUSHROOMS, RIDDLE } from '../src/levels/isle/forest/toys.js';
-import { ROOTS, STATIONS, TORCHES, points } from '../src/levels/isle/forest/antler.js';
+import { ROOTS, SLEEP_ROOT, STATIONS, TORCHES, onBoard, points } from '../src/levels/isle/forest/antler.js';
 import { FOREST_LINES } from '../src/levels/isle/forest/words.js';
-import { sample } from '../src/levels/isle/forest/antlerPath.js';
+import { PLACES, sample } from '../src/levels/isle/forest/antlerPath.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { SPOT } from '../src/levels/isle/hearth/land.js';
 import { roadHolds } from '../src/lab/road.js';
@@ -130,29 +131,105 @@ test('the glade rises only with the hero on his back, carries him, and gives con
   assert.ok(ev.some(e => e.type === 'breathe'));
 });
 
+/** One blow from his back on root `name`, the blade lit or cold. */
+function strikeRootOf(run, name, fire) {
+  const s = run.story, p = now(run).roots[name], c = s.board.pose, dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz);
+  put(run, p.x + dx / d * 1.3, p.z + dz / d * 1.3, undefined, -dx / d, -dz / d);
+  const u = floor(run, run.hero.x, run.hero.z, c.y + 1);
+  Object.assign(run.hero, { y: u.y, py: u.y, on: u.id });
+  run.hero.litUntil = fire ? run.tick + 600 : 0;
+  run.hero.hearts = run.hero.maxHearts;
+  const ev = play(run, { strike: true }, 1);
+  ev.push(...play(run, {}, 36));
+  return ev;
+}
+
 test('three roots end his first part at exactly two thirds, with borrowed fire too; steel only sparks', () => {
   const run = forestRun(7), s = run.story;
   lightTorches(run);
   play(run, {}, 320);
   run.powers.flame = false;
   const e = run.enemies.find(f => f.guard === 'antler');
-  const strikeRoot = (name, fire) => {
-    const p = now(run).roots[name], c = s.board.pose, dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz);
-    put(run, p.x + dx / d * 1.3, p.z + dz / d * 1.3, undefined, -dx / d, -dz / d);
-    const u = floor(run, run.hero.x, run.hero.z, c.y + 1);
-    Object.assign(run.hero, { y: u.y, py: u.y, on: u.id });
-    run.hero.litUntil = fire ? run.tick + 600 : 0;
-    run.hero.hearts = run.hero.maxHearts;
-    const ev = play(run, { strike: true }, 1);
-    ev.push(...play(run, {}, 36));
-    return ev;
-  };
+  const strikeRoot = (name, fire) => strikeRootOf(run, name, fire);
   const steel = strikeRoot('front', false);
   assert.ok(steel.some(x => x.type === 'spark' && x.kind === 'root'), 'steel sparks');
   assert.equal(s.roots.front, 0);
   for (const name of ROOTS) for (let k = 0; k < 3; k++) strikeRoot(name, true);
   assert.ok(Math.abs(e.hp - e.maxHp * 2 / 3) < 1e-6, `${e.hp} of ${e.maxHp}`);
   assert.ok(['shift', 'move', 'tell', 'stun'].includes(e.state) && (e.part === 1 || e.state === 'shift'));
+});
+
+/** The hero falls where he stands; the retry comes. */
+function defeat(run) {
+  Object.assign(run.hero, { hearts: 0 });
+  run.status = 'down';
+  run.downTick = 0;
+  return play(run, {}, run.tuning.stage.retry + 1);
+}
+
+test('the ride, once won, is never played again: a defeat in part 2 or 3 begins at part 2, back in reach within 3 s', () => {
+  const run = forestRun(7);
+  // The glade's door is the fight's entrance (the last safe place before his back).
+  put(run, SPOTS.door.x, SPOTS.door.z);
+  play(run, {}, 5);
+  // A defeat on his back keeps nothing.
+  lightTorches(run);
+  play(run, {}, 320);
+  defeat(run);
+  let e = run.enemies.find(f => f.guard === 'antler');
+  assert.equal(e.part, 0);
+  assert.equal(e.hp, e.maxHp);
+  play(run, {}, 30);
+  for (const name of ROOTS) for (let k = 0; k < 3; k++) strikeRootOf(run, name, true);
+  for (let t = 0; t < 600 && e.part < 1; t++) play(run, {}, 1);
+  assert.equal(e.part, 1, 'part 2 begun');
+  for (const later of [1, 2]) {
+    if (later === 2) e.part = 2;
+    defeat(run);
+    e = run.enemies.find(f => f.guard === 'antler');
+    assert.equal(e.part, 1, `after a defeat in part ${later + 1}: part 2`);
+    assert.ok(Math.abs(e.hp - e.maxHp * 2 / 3) < 1e-6, `${e.hp} of ${e.maxHp}`);
+    assert.deepEqual(run.story.roots, { front: 5, middle: 5, rear: 5 });
+    assert.ok(Math.hypot(run.hero.x - GLADE.x, run.hero.z - GLADE.z) < GLADE.r, 'the hero on the glade');
+    // Walking at him: in sword reach of his body within 3 s, and no blow lands before.
+    let reach = -1;
+    const hearts = run.hero.hearts;
+    for (let t = 0; t < 180 && reach < 0; t++) {
+      const dx = e.x - run.hero.x, dz = e.z - run.hero.z, d = Math.hypot(dx, dz);
+      if (d - e.radius < 2) reach = t;
+      else play(run, { x: dx / d, z: dz / d, fx: dx / d, fz: dz / d }, 1);
+    }
+    assert.ok(reach >= 0, `in reach after ${reach} ticks`);
+    assert.equal(run.hero.hearts, hearts);
+  }
+});
+
+test('the forest as the second fire: its bowl burns once the light is taken, memory 2 is skipped, the plunge given, kept over a reload', () => {
+  const run = forestRun(5), s = run.story;
+  // As the real way leaves him: the meadow's memory gave the counter, the burning tree the flame.
+  Object.assign(run.arts, { counter: true });
+  run.powers.flame = true;
+  run.parts.meadow.done = true;
+  // His fight won, he lies in his bed: the bowl on his back is ready.
+  Object.assign(s, { ring: true, flame: 'taken', torches: [true, true, true, true], fight: { won: true } });
+  Object.assign(s.antler, { mode: 'rest', clip: 'Rest', since: run.tick, root: { ...SLEEP_ROOT } });
+  play(run, {}, 2);
+  const bowl = onBoard(s.antler.root, sample('Rest', 0), PLACES.bowl);
+  put(run, bowl.x, bowl.z, s.board.pose.y + .5);
+  play(run, {}, 30);
+  const pressed = play(run, { powerHeld: true }, 1);
+  assert.ok(pressed.some(e => e.type === 'light'), 'the light is asked');
+  assert.ok(!pressed.some(e => e.type === 'bowl' && e.state === 'lit'), 'not lit before the story takes it');
+  const after = play(run, {}, 60);
+  assert.ok(after.some(e => e.type === 'bowl' && e.state === 'lit'), 'lit once taken');
+  assert.deepEqual(run.lit, ['meadow', 'forest']);
+  assert.equal(run.tale.memory, null, 'memory 2 skipped: no scene of it yet');
+  assert.equal(run.arts.plunge, true);
+  assert.equal(isle.fireAt(run, 'forest')?.x, SPOTS.glade.x);
+  const back = createRun({ level: 'isle', checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
+  assert.deepEqual(back.lit, ['meadow', 'forest']);
+  assert.equal(back.tale.memory, null);
+  assert.equal(back.arts.plunge, true);
 });
 
 test('a mushroom throws one up and catches a fall; the well is a fall without harm', () => {

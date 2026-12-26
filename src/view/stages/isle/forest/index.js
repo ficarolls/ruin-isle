@@ -2,16 +2,18 @@
 // Old Antler, Pip and the scene of the power are beings.js (isle-forest).
 import * as THREE from 'three';
 import { BOUNDS, FLOOR, GLADE } from '../../../../levels/isle/forest/land.js';
-import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, riseShot } from './beings.js';
-import { buildLand, eyeInTrunk } from './land.js';
+import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, makeSmoke, riseShot } from './beings.js';
+import { buildLand, drawnLand, eyeInTrunk } from './land.js';
 import { bend, lights } from './light.js';
 
 export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
   foes: { thornling: 4, pretender: 2, soldier: 2 },
-  files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick'],
+  files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
   eyeBlock: eyeInTrunk,
+  // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
+  drawn: drawnLand,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 } },
   bend,
@@ -30,8 +32,12 @@ export const forestView = {
     group.add(antler.group);
     const pip = makePip(files.pip, toon);
     group.add(pip.group);
+    const smoke = makeSmoke(toon);
+    group.add(smoke.group);
     return {
       group,
+      /** The scene of the power's look of the hero (make.js `shore`, view.js dress): the burning blade lifted. */
+      get shore() { const look = scene.look; return look ? { look } : null; },
       update(run) {
         if (run.part === 'forest') land.update(run);
         const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
@@ -40,6 +46,7 @@ export const forestView = {
         rise.update(run, s);
         antler.update(run, s);
         pip.update(run);
+        smoke.update(run, s);
       }
     };
   }

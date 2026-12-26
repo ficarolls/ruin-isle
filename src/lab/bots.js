@@ -182,6 +182,10 @@ function answer(run, marks, memory, style) {
     const e = run.enemies.find(foe => foe.id === mark.enemyId);
     const lead = run.freeze + mark.due - run.tick - 1;
     if (!e || mark.glint !== 'white' || !touches(mark, hero, tuning.hero.radius)) continue;
+    // A thornling sent rolling back by a counter lies open nine metres off, and its fellow's roll comes meanwhile:
+    // countering every roll, a careful bot sent them back and forth for two minutes. One that is hurt is only stepped
+    // away from, and struck where its roll ends.
+    if (style === 'careful' && e.type === 'thornling' && e.hp < e.maxHp && run.enemies.some(f => f !== e && f.type === 'thornling' && f.hp > 0)) continue;
     memory.aim ??= {};
     if (memory.aim[mark.cast] === undefined) {
       if (style === 'careful') memory.aim[mark.cast] = COUNTER_HAND.aim;

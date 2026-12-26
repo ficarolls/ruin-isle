@@ -7,6 +7,7 @@ import { ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 import { GLOW_FLAME, auraMaterial } from '../../../flick.js';
 import { HOURS } from '../mood.js';
+import { GLADE_DRY } from '../../../../levels/isle/forest/toys.js';
 
 export const ANTLER_PROPS = {
   head: 'varying float vSick; varying float vEyes; varying float vPiece; uniform float uSick; uniform vec3 uBurnt;\n',
@@ -26,84 +27,111 @@ glow += vEyes * vec3(1.9, 1.3, .4) * (1. - uSick);`
 
 // ---------------------------------------------------------------- the scene of the power
 
-/** Seconds of the scene of the power: the flame sits in the hollow, comes out to Flick, turns its back on him, goes
- *  into the blade. The rules hold Tavi for script.js FLAME.ticks (340, under 6 s): `end` is the same. */
-export const SCENE = { eyes: .8, out: 1.6, look: 2.4, turn: 2.8, rude: 3.85, bow: 4.5, blade: 5.2, top: 6, end: 408 / 60 };
+/**
+ * Seconds of the scene of the power, a beat each, with the White Flame's own motions (public/whiteflame.glb): it peeks
+ * from the hollow, steps out, looks Flick up and down, turns its back on him, bows to Tavi, goes along his arm into the
+ * blade; the sword is lifted and held. The rules' lines fall in them (script.js FLAME: hello .87 s, rude 3.83 s, the
+ * blade 5.2 s); the rules hold Tavi FLAME.ticks (408): `end` is the same.
+ */
+export const SCENE = { out: 1, look: 1.9, turn: 2.9, bow: 3.85, blade: 5.2, top: 5.75, end: 408 / 60 };
+/** Each beat's motion and the share of its clip it plays (the clips are made longer than the beats). */
+const BEATS = [[0, 'Peek', 1.4], [SCENE.out, 'StepOut', 1.6], [SCENE.look, 'LookOver', 1.6], [SCENE.turn, 'TurnBack', 1.2],
+  [SCENE.bow, 'Bow', 1.8], [SCENE.blade, 'IntoBlade', 1.2], [SCENE.top, 'Idle', 0]];
+const beatAt = t => { let i = 0; while (i + 1 < BEATS.length && t >= BEATS[i + 1][0]) i++; return i; };
 const sceneTime = (s, mix = 0) => (s.flameTick + mix) / 60;
 const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 const lerp3 = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
+/** The drawn burning tree at the hollow's height (isle-wood's EmberTrunk, measured from public/forest.glb): its middle
+ *  and its bark's distance from it, 1-1.2 m round. */
+const TRUNK = { x: EMBER.x + .05, z: EMBER.z + .1, r: 1.12 };
 /** Where the hollow of the burning tree faces: toward the hero in the scene, else east (the road comes from there). */
 function hollowOf(run) {
   const h = run.hero, s = run.part === 'forest' ? run.story : null;
-  const dx = s?.flame === 'scene' ? h.x - EMBER.x : 1, dz = s?.flame === 'scene' ? h.z - EMBER.z : 0, d = Math.hypot(dx, dz) || 1;
-  return { fx: dx / d, fz: dz / d, x: EMBER.x + dx / d * .95, y: FLOOR + 1.7, z: EMBER.z + dz / d * .95 };
+  const dx = s?.flame === 'scene' ? h.x - TRUNK.x : 1, dz = s?.flame === 'scene' ? h.z - TRUNK.z : 0, d = Math.hypot(dx, dz) || 1;
+  return { fx: dx / d, fz: dz / d, x: TRUNK.x + dx / d * TRUNK.r, y: FLOOR + 1.7, z: TRUNK.z + dz / d * TRUNK.r };
 }
 
 /**
  * The scene's stage, fixed by where Tavi stands: D toward the hollow, S the free side across it (chosen once by the
- * eye rule), the two flames at the height of his face to that side (Flick on the left as the eye sees them, the
- * other on the right), the three eyes: on the hollow, on the two flames, on Tavi lifting the sword.
+ * eye rule). The two flames stand side by side across D at the height of his face, between him and the tree, so the
+ * dark trunk with its glowing hollow is the calm ground behind them (the shore's meeting: near, a long lens, dark
+ * behind). An eye for each beat.
  */
 let sideOf = null;
 function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
   const h = run.hero, o = hollowOf(run), dx = o.x - h.x, dz = o.z - h.z, d = Math.hypot(dx, dz) || 1, D = { x: dx / d, z: dz / d };
   const y = h.y + 1.45;
   if (!sideOf || sideOf.story !== run.story) {
-    const free = side => [1.5, 2.6, 3.4].every(k => !blocked(h.x + D.x * .9 - D.z * side * k, y, h.z + D.z * .9 + D.x * side * k));
+    const free = side => [1.2, 2, 2.8].every(k => !blocked(h.x + D.x * .4 - D.z * side * k, y, h.z + D.z * .4 + D.x * side * k));
     sideOf = { story: run.story, side: free(1) ? 1 : free(-1) ? -1 : 1, blocked };
   }
   const S = { x: -D.z * sideOf.side, z: D.x * sideOf.side };
-  const M = { x: h.x + D.x * .85 + S.x * .9, y, z: h.z + D.z * .85 + S.z * .9 };
-  // The eye of the two-shot looks along -S: its right is (S.z, -S.x).
-  const R = { x: S.z, z: -S.x };
+  const at = (k, j, up = 0) => ({ x: h.x + D.x * k + S.x * j, y: y + up, z: h.z + D.z * k + S.z * j });
+  // Between him and the bark (it stands some 1.5 m before him when the scene begins, FLAME.near 2.6 from the tree).
+  const gap = Math.max(.9, Math.hypot(o.x - h.x, o.z - h.z)), k = Math.min(1.05, gap * .55);
+  const M = at(k, .35);
+  const flick = at(k, .35 - .4), white = at(k, .35 + .4, -.15);
   return {
-    h, o, D, S, M,
-    flick: { x: M.x - R.x * .38, y: M.y, z: M.z - R.z * .38 },
-    white: { x: M.x + R.x * .38, y: M.y - .1, z: M.z + R.z * .38 },
-    hollowEye: { x: o.x - D.x * 2.2 + S.x * 1.1, y, z: o.z - D.z * 2.2 + S.z * 1.1 },
-    twoEye: { x: M.x + S.x * 2.2, y: y + .05, z: M.z + S.z * 2.2 },
-    liftEye: { x: h.x + S.x * 3.2 + D.x * .6, y: h.y + 1.2, z: h.z + S.z * 3.2 + D.z * .6 },
-    hand: { x: h.x + D.x * .35 + S.x * .25, y: h.y + 1.1, z: h.z + D.z * .35 + S.z * .25 },
-    tip: { x: h.x + D.x * .3, y: h.y + 2.6, z: h.z + D.z * .3 }
+    h, o, D, S, M, flick, white,
+    // Peek: on the hollow from beside Tavi, at the height of his face.
+    hollowEye: at(-.4, .7, -.05),
+    // StepOut: the two flames from behind Tavi's shoulder, the trunk and its hollow behind them.
+    twoEye: at(-.5, 1.25, .2),
+    // LookOver: over Flick's shoulder onto the White Flame looking him over.
+    // (from the tree's side, so Flick stands at the frame's edge and Tavi watches behind the White Flame)
+    lookEye: { x: flick.x - S.x * .9 + D.x * .35, y: y + .1, z: flick.z - S.z * .9 + D.z * .35 },
+    // TurnBack: over the White Flame's turned back onto Flick's face as he is snubbed.
+    backEye: { x: white.x + S.x * 1.1 - D.x * .7, y: y + .1, z: white.z + S.z * 1.1 - D.z * .7 },
+    // Bow: low beside the White Flame (the bark leaves no room behind it), up at Tavi's face as it bows to him.
+    bowEye: { x: white.x + S.x * 1.3 + D.x * .1, y: h.y + 1.1, z: white.z + S.z * 1.3 + D.z * .1 },
+    // IntoBlade and the lift: from his side, the whole blade over his head in the picture.
+    liftEye: at(.3, 3.6, -.45),
+    hand: at(.35, .25, -.35),
+    tip: at(.3, 0, 1.15)
   };
 }
 
-/** The white flame at a time of the scene: where, which way it faces, how big, whether proud, how it bows. */
+/** The White Flame at a time of the scene: where, which way it faces, how big, which motion at which clip time. */
 function flameAt(run, t) {
   const st = stageOf(run), { o, h } = st, face = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
-  const atFlick = face(st.white, st.flick), atTavi = face(st.white, h);
-  let p = st.white, yaw = atFlick, size = 1, bow = 0, proud = false;
-  if (t < SCENE.eyes) { p = { x: o.x, y: o.y - .25, z: o.z }; yaw = face(o, h); size = ease(t / SCENE.eyes) * .8 + .2; }
-  else if (t < SCENE.out) { p = lerp3({ x: o.x, y: o.y - .25, z: o.z }, st.white, ease((t - SCENE.eyes) / (SCENE.out - SCENE.eyes))); yaw = face(p, st.flick); }
-  else if (t < SCENE.look) bow = -.12 * Math.sin((t - SCENE.out) / (SCENE.look - SCENE.out) * Math.PI * 2);   // up and down at him
-  else if (t < SCENE.rude) { yaw = atFlick + Math.PI * ease((t - SCENE.look) / (SCENE.turn - SCENE.look)); proud = true; }   // its back to him
-  else if (t < SCENE.bow) { yaw = atFlick + Math.PI + (atTavi - atFlick - Math.PI) * ease((t - SCENE.rude) / .3); bow = .35 * Math.sin(Math.min(1, (t - SCENE.rude - .25) / .35) * Math.PI); }
-  else if (t < SCENE.blade) {
-    // Along his arm, from the hand up to the blade.
-    const k = (t - SCENE.bow) / (SCENE.blade - SCENE.bow);
-    p = k < .5 ? lerp3(st.white, st.hand, ease(k * 2)) : lerp3(st.hand, st.tip, ease(k * 2 - 1));
+  const atFlick = face(st.white, st.flick), atTavi = face(st.white, h), i = beatAt(t), [from, clip, long] = BEATS[i];
+  const next = BEATS[i + 1]?.[0] ?? SCENE.end, k = (t - from) / Math.max(.01, next - from), time = Math.min(long, (t - from) * (long / Math.max(.01, next - from)));
+  const inHollow = { x: o.x, y: o.y - .3, z: o.z };
+  let p = st.white, yaw = atFlick, size = 1;
+  if (clip === 'Peek') { p = inHollow; yaw = face(o, h); }
+  else if (clip === 'StepOut') { p = lerp3(inHollow, st.white, ease(k)); yaw = face(p, st.flick); }
+  else if (clip === 'TurnBack') yaw = atFlick;                       // the motion itself turns it round
+  else if (clip === 'Bow') { p = { ...st.white, y: st.white.y - .3 * ease(k / .3) }; yaw = atTavi; }
+  else if (clip === 'IntoBlade') {
+    // Along his arm, from the hand up to the blade, thinning as it goes.
+    const low = { ...st.white, y: st.white.y - .3 };
+    p = k < .45 ? lerp3(low, st.hand, ease(k / .45)) : lerp3(st.hand, st.tip, ease((k - .45) / .55));
     yaw = atTavi;
-    size = 1 - .85 * ease(k);
-  } else size = 0;
-  return { ...p, yaw, size, bow, proud };
+    size = 1 - .9 * ease(k);
+  } else if (clip === 'Idle') size = 0;
+  return { ...p, yaw, size, clip, time };
 }
 
-/** Flick out of his lantern for the scene: from his seat to the left of the two flames, and home again at the blade. */
+/** Flick out of his lantern for the scene: beside the White Flame, and home again as it goes into the blade. */
 function flickAt(run, t) {
-  if (t < SCENE.eyes + .1 || t > SCENE.blade + .2) return null;
-  const st = stageOf(run), k = ease((t - SCENE.eyes - .1) / .35);
+  if (t < .5 || t > SCENE.blade + .4) return null;
+  const st = stageOf(run), k = ease((t - .5) / .4);
   const seat = { x: st.h.x + st.S.x * .3, y: st.h.y + .95, z: st.h.z + st.S.z * .3 };
-  const back = t > SCENE.blade - .25 ? ease((t - SCENE.blade + .25) / .45) : 0;
+  const back = t > SCENE.blade ? ease((t - SCENE.blade) / .4) : 0;
   const at = lerp3(lerp3(seat, st.flick, k), seat, back);
-  const look = t < SCENE.rude ? st.white : t < SCENE.bow ? { x: st.white.x, y: st.white.y + .1, z: st.white.z } : st.tip;
-  const clip = t < SCENE.look ? 'Laugh' : t < SCENE.rude + .6 ? 'Sad' : 'Idle';
+  const look = t < SCENE.bow ? st.white : t < SCENE.blade ? { x: st.h.x, y: st.h.y + 1.5, z: st.h.z } : st.tip;
+  // Delighted to meet it, posing while looked over, snubbed, then watching it bow to Tavi.
+  const clip = t < SCENE.look ? 'Laugh' : t < SCENE.turn ? 'Proud' : t < SCENE.bow + .8 ? 'Sad' : 'Idle';
   return { ...at, look, size: .3 * Math.max(.05, 1 - back * .9), clip };
 }
 
+/** The eye and lens of each beat: wide screens the shore meeting's 36 mm, tall ones 50 (more of the body in a narrow frame). */
+const LENS = { wide: { hollow: 36, two: 34, look: 40, back: 40, bow: 34, lift: 30 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 46, lift: 42 } };
+
 /**
- * The scene of the power: the eye on the hollow at the height of his face; then on the two flames from 2.2 m, Tavi
- * behind them; then on Tavi from the side lifting the burning sword, held at the top. `blocked(x, y, z)`: the forest's
- * eye rule (the side of the line where nothing stands is chosen once).
+ * The scene of the power, a held shot for each beat (cut, softened over a tenth of a second): the hollow, the two
+ * flames, over Flick's shoulder, over the White Flame's back, up at Tavi past its bow, Tavi from the side lifting the
+ * burning sword, held at the top. `blocked(x, y, z)`: the forest's eye rule (the side where nothing stands is chosen once).
  */
 export function flameShot(run, rig, at, real, calm, blocked = () => false) {
   const s = run.part === 'forest' ? run.story : null;
@@ -113,16 +141,18 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
     return false;
   }
   const t = sceneTime(s), st = stageOf(run, blocked), f = flameAt(run, Math.min(t, SCENE.blade - .01));
-  let eye, look;
-  if (t < SCENE.out) { eye = st.hollowEye; look = t < SCENE.eyes ? st.o : f; }
-  else if (t < SCENE.blade - .3) { eye = st.twoEye; look = { x: st.M.x, y: st.M.y - .05, z: st.M.z }; }
-  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.95, z: st.h.z + st.D.z * .2 }; }
-  // A cut between the three eyes, softened over a tenth of a second (a held shot each).
+  const lens = LENS[rig.camera.aspect < 1 ? 'tall' : 'wide'], mid = (a, b, up = 0) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + up, z: (a.z + b.z) / 2 });
+  let eye, look, mm;
+  if (t < SCENE.out) { eye = st.hollowEye; look = { x: st.o.x, y: st.o.y - .2, z: st.o.z }; mm = lens.hollow; }
+  else if (t < SCENE.look) { eye = st.twoEye; look = mid(st.flick, f, -.05); mm = lens.two; }
+  else if (t < SCENE.turn) { eye = st.lookEye; look = { x: st.white.x, y: st.white.y + .05, z: st.white.z }; mm = lens.look; }
+  else if (t < SCENE.bow) { eye = st.backEye; look = { x: st.flick.x, y: st.flick.y + .05, z: st.flick.z }; mm = lens.back; }
+  else if (t < SCENE.blade) { eye = st.bowEye; look = mid(st.white, { x: st.h.x, y: st.h.y + 1.45, z: st.h.z }); mm = lens.bow; }
+  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.75, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
   rig.shot.at.set(eye.x, eye.y, eye.z);
   rig.shot.to.set(look.x, look.y, look.z);
-  // Long lenses: the two flames large at the height of his face, Tavi behind them; the lift close on him.
-  rig.shot.lens = t < SCENE.out ? 34 : t < SCENE.blade - .3 ? 22 : 28;
-  rig.shot.on = calm ? 1 : Math.min(1, t / .25, Math.max(0, (SCENE.end - t) / .35));
+  rig.shot.lens = mm;
+  rig.shot.on = calm ? 1 : Math.min(1, t / .25, Math.max(0, (SCENE.end - t) / .2));
   rig.shot.free = true;
   rig.shot.forest = 'flame';
   return true;
@@ -133,23 +163,19 @@ export function flameHeroPose(run, at, mix) {
   const s = run.part === 'forest' ? run.story : null;
   if (s?.flame !== 'scene') return null;
   const t = sceneTime(s, mix), st = stageOf(run), yaw = Math.atan2(st.D.x, st.D.z), flick = flickAt(run, t);
-  const lift = t >= SCENE.blade - .1;
-  return { yaw, weapon: 'sword', clip: lift ? 'Cheer' : 'Idle', moment: lift ? Math.min(.62, (t - SCENE.blade + .1) / 1.4) : (t / 2.4) % 1, ...flick ? { flick } : {} };
+  // The lift itself is the look's (the hand turns the blade up, `look.raise`); the body stands.
+  return { yaw, weapon: 'sword', clip: 'Idle', moment: (t / 2.4) % 1, ...flick ? { flick } : {} };
 }
 
-const WHITE_FLAME = { ...GLOW_FLAME, after: GLOW_FLAME.after
-  .replace('vec3 deep = vec3(1., .32, .04), gold = vec3(1., .72, .22), core = vec3(1., .96, .78);',
-    'vec3 deep = vec3(.95, .55, .16), gold = vec3(1., .82, .5), core = vec3(1., .97, .88);') };
-
 /**
- * The burning tree's hollow and its fire, and the person of light of the power's scene: Flick's body (public/flick.glb)
- * in a white-gold fire, about 60 cm, small and proud and silent. The tree's trunk is the land's (isle-wood's file).
+ * The burning tree's hollow and its fire, and the White Flame of the power's scene (public/whiteflame.glb, isle-cast-2's):
+ * Flick's kind of body in white-gold fire, narrow and proud, about 50 cm. The tree's trunk is the land's (isle-wood's).
  */
 export function makeFlameScene(files, toon) {
   const group = new THREE.Group();
   group.name = 'forest-flame-scene';
-  // The hollow: a dark oval in the trunk's side with the fire inside it and tongues licking out of its rim.
-  const fu = { uCool: { value: 0 }, uAura: { value: .3 }, uNear: { value: 1 } };
+  // uNear: near the eye its glow is halved and its face reads (the shore's meeting does the same for Flick).
+  const fu = { uCool: { value: 0 }, uAura: { value: .3 }, uNear: { value: 1 }, uWhite: { value: 1 } };
   const hollow = new THREE.Group();
   const glowAt = (r, color, z, op) => new THREE.Mesh(new THREE.CircleGeometry(r, 24).scale(.78, 1.3, 1).translate(0, -.05, z),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -174,55 +200,58 @@ export function makeFlameScene(files, toon) {
     crown.add(m);
   }
   group.add(crown);
-  // The person of light.
-  const model = cloneSkinned(files.flick.scene), person = new THREE.Group(), spin = new THREE.Group();
+  // The White Flame: its own file and motions, lit as Flick is lit (GLOW_FLAME with uWhite 1).
+  const file = files.whiteflame ?? files.flick, model = cloneSkinned(file.scene), person = new THREE.Group(), spin = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
     o.material = o.material.name === 'Aura' ? auraMaterial(fu)
-      : toon({ key: 'forest-flame-person', map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms: fu, ash: false, ...WHITE_FLAME });
+      : toon({ key: 'forest-white-flame', map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms: fu, ash: false, ...GLOW_FLAME });
     o.castShadow = o.receiveShadow = false;
     o.frustumCulled = false;
   });
-  model.rotation.y = -Math.PI / 2;                     // he looks down +X in his file
+  model.rotation.y = -Math.PI / 2;                     // it looks down +X in its file
   spin.add(model);
-  // Narrow and upright, chin up: the other one is round.
-  spin.scale.set(.32, .5, .32);
+  spin.scale.setScalar(file.scene.userData?.whiteflame?.tall ?? .5);
   person.add(spin);
   person.visible = false;
   group.add(person);
-  const mixer = new THREE.AnimationMixer(model), clips = Object.fromEntries(files.flick.animations.map(c => [c.name, c]));
+  const mixer = new THREE.AnimationMixer(model), clips = Object.fromEntries(file.animations.map(c => [c.name, c]));
   let action = null, clip = null;
   const play = name => {
     if (clip === name || !clips[name]) return;
     const next = mixer.clipAction(clips[name]);
     next.reset().play();
-    if (action) next.crossFadeFrom(action, .3, false);
+    next.clampWhenFinished = true;
+    next.setLoop(name === 'Idle' ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+    action?.stop();
     action = next;
     clip = name;
   };
-  play('Idle');
-  let last = null;
+  // The scene's look of the hero (view.js stage.shore, as the shore lifts its shard): the burning blade lifted over
+  // his head from SCENE.top, his eyes on it.
+  const look = { raise: 0, blade: 0 };
   return {
     group,
+    get look() { return look.raise > .001 ? look : null; },
     update(run, s) {
-      const o = hollowOf(run);
+      const o = hollowOf(run), now = performance.now() / 1000;
       hollow.position.set(o.x, o.y - .55, o.z);
       hollow.rotation.set(0, Math.atan2(o.fx, o.fz), 0);
-      const now = performance.now() / 1000, dt = last === null ? 0 : Math.min(.1, now - last);
-      last = now;
       tongues.forEach((m, i) => m.scale.set(1, .8 + .35 * Math.abs(Math.sin(now * (5 + i) + i)), 1));
       crown.children.forEach((m, i) => m.scale.set(1, .75 + .4 * Math.abs(Math.sin(now * (3 + i * .7) + i)), 1));
       const scene = run.part === 'forest' && s.flame === 'scene';
       // Before the scene the flame sits unseen in the fire of the hollow; after it, it is in the blade.
       person.visible = scene;
-      if (!scene) return;
+      if (!scene) { clip = null; look.raise = look.blade = 0; return; }
       const t = sceneTime(s), f = flameAt(run, t);
+      look.raise = look.blade = ease((t - SCENE.top + .1) / .4);
       person.visible = f.size > .01;
       person.position.set(f.x, f.y, f.z);
-      person.rotation.set(f.bow, f.yaw, 0, 'YXZ');
+      person.rotation.set(0, f.yaw, 0);
       person.scale.setScalar(Math.max(.001, f.size));
-      play(f.proud ? 'Proud' : 'Idle');
-      mixer.update(dt);
+      // The motion at the rules' time (a held moment shows the same pose whatever the frame rate).
+      play(f.clip);
+      if (action) { action.time = f.time; mixer.update(0); }
     }
   };
 }
@@ -282,6 +311,42 @@ export function riseShot(run, rig, at, real, calm, blocked = () => false) {
  * What falls and flies while he rises: clods of earth and turf off his flanks, birds leaving the glade's trees. And
  * the fire on the pillars of his back once lit. Plain meshes, few draws.
  */
+/**
+ * Smoke off the glade's dry patches where his stamps struck sparks (script.js dryPatches): slow warm-grey puffs
+ * rising from the patch, thinning as they go. Grey and warm: never the sickness's violet, never fire's gold.
+ */
+export function makeSmoke(toon) {
+  const PUFFS = 7, all = GLADE_DRY.length * PUFFS, m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), k = new THREE.Vector3();
+  const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), toon({ key: 'forest-smoke', color: 0x9b958c, fade: true }), all);
+  puffs.frustumCulled = false;
+  puffs.name = 'forest-smoke';
+  const fade = puffs.material.userData.uniforms.uFade;
+  fade.value = .55;
+  const group = new THREE.Group();
+  group.add(puffs);
+  return {
+    group,
+    update(run, s) {
+      const smoke = run.part === 'forest' ? s.smoke ?? [] : [];
+      let n = 0;
+      GLADE_DRY.forEach((p, i) => {
+        if (!smoke[i]) return;
+        const age = (run.tick - smoke[i]) / 60, grow = Math.min(1, age / 1.5);
+        for (let j = 0; j < PUFFS; j++) {
+          const t = (age * .22 + j / PUFFS) % 1, a = j * 2.4 + i;
+          v.set(p.x + Math.cos(a) * (1.5 + t * 1.2) + t * 1.5, FLOOR + .4 + t * 6, p.z + Math.sin(a) * (1.5 + t * 1.2));
+          const size = (.6 + t * 1.4) * grow * (1 - t * t);
+          m.compose(v, q, k.setScalar(Math.max(.01, size)));
+          puffs.setMatrixAt(n++, m);
+        }
+      });
+      puffs.count = n;
+      puffs.visible = n > 0;
+      if (n) puffs.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
+
 export function makeRise(toon) {
   const group = new THREE.Group();
   group.name = 'forest-rise';
@@ -346,16 +411,16 @@ export function makeRise(toon) {
 
 // ---------------------------------------------------------------- Old Antler and Pip from their files
 
-function toonFor(o, toon, uniforms, key) {
+function toonFor(o, toon, uniforms, key, see = false) {
   const name = o.material.name;
   // His moss keeps its own colour in the unlit forest (he is alive, not the land): the stain of ash round his wounds
   // while he is sick, and a warm green once he is healed.
-  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, ash: false, head: 'varying float vAshes; uniform float uSick;\n',
+  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, see, ash: false, head: 'varying float vAshes; uniform float uSick;\n',
     vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
     albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
 diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` });
-  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, ...ANTLER_PROPS });
-  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms });
+  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, see, ...ANTLER_PROPS });
+  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see });
 }
 
 const LOOPS = new Set(['Sleep', 'Idle', 'Walk', 'Run', 'Rest', 'Tired', 'Kneel', 'Charge']);
@@ -366,7 +431,8 @@ export function makeAntler(gltf, toon) {
   const model = cloneSkinned(gltf.scene), spin = new THREE.Group(), group = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
-    o.material = toonFor(o, toon, uniforms, 'forest-antler');
+    // A great foe: seen through where he stands between the eye and the hero (src/camera.js `near`).
+    o.material = toonFor(o, toon, uniforms, 'forest-antler', true);
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });

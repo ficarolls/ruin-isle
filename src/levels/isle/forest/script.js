@@ -11,7 +11,7 @@ import { groundOf } from '../../ground.js';
 import { blowSpan, overlap } from '../../../space.js';
 import { local, settleBoard } from '../../../board.js';
 import { BED, ELDER, EMBER, FLOOR, GIANTS, GLADE, HALL, SHELVES, SPOTS, THICKET, WELL } from './land.js';
-import { GLADE_TREES, RIDDLE } from './toys.js';
+import { GLADE_DRY, GLADE_TREES, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
 import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
   play, points, pose, ringPoint, yawOf } from './antler.js';
@@ -33,6 +33,10 @@ export const ENTRANCE = 30;
  */
 export const FLAME = { near: 2.6, ticks: 408, skip: 30, hello: 52, rude: 230, blade: 312 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
+/** Part 2's dry patches: a stamp within `spark` m of a patch's edge sets it smoking; he shies (`ticks` at `speed` m/s,
+ *  once, between his blows) when his body is within `near` m of a smoking one's edge; Flick speaks `say` ticks after.
+ *  (He hardly walks in part 2: measured, his body stays 8-12 m from the patches' edges, in his wind-ups and openings.) */
+export const SHY = { spark: 11, near: 14, ticks: 50, speed: 2.4, say: 50, stamps: ['stomp', 'trample', 'roots', 'sweep'] };
 export const BACK = { torch: 1.1, root: 1.3, burns: 5, breathe: 240, walk: 150, again: 12, stand: 120 };
 /** The glade turns asleep (a half turn round its board's middle) only from these hidden places, at most three times. */
 export const HIDDEN = [
@@ -188,20 +192,33 @@ export const SPEC = { ...ANTLER, walk: antlerWalk, drive: antlerDrive, mark: ant
 // ---------------------------------------------------------------- setup, entering, leaving
 
 /** A start or a retry in the forest. After a defeat in his fight: he stands on his glade over a station, awake; the
- *  hero at the door; the things of the fight stand again (build.md 15); no rise again. */
+ *  things of the fight stand again (build.md 15); no rise again. The hero at the door; but once his ride is won
+ *  (SPEC.keeps), a defeat begins at the start of part 2: his bar at two thirds, the hero on the glade before him. */
 function setup(run, events) {
   const s = run.story;
   if (s.fight && !s.fight.won) {
     const st = STATIONS[0], yaw = yawOf(-Math.sin(st.angle), Math.cos(st.angle));
-    Object.assign(s.antler, { mode: 'fight', root: { x: st.root.x, y: FLOOR, z: st.root.z, yaw } });
+    const part = (s.fight.reached ?? 0) >= (SPEC.keeps ?? Infinity) ? SPEC.keeps : 0;
+    Object.assign(s.antler, { mode: 'fight', root: { x: st.root.x, y: FLOOR, z: st.root.z, yaw }, lastState: null });
     play(s.antler, 'Idle', run.tick, true);
     pose(s.antler, s.board, run.tick, s.antler.root);
     s.board.prev = { ...s.board.pose };
-    s.roots = { front: 0, middle: 0, rear: 0 };
+    const burnt = part ? BACK.burns : 0;
+    s.roots = { front: burnt, middle: burnt, rear: burnt };
     s.torches = [true, true, true, true];
     for (const t of GLADE_TREES) standTree(run, t);
-    wakeAntler(run, events, { retry: true });
+    Object.assign(s, { smoke: [], shied: false, shyAt: 0 });
+    wakeAntler(run, events, { retry: true, part });
+    if (part) standBefore(run, st);
   }
+}
+
+/** The hero on the glade KEEP_GAP m in front of him at station `st`, facing him: back in his fight within moments. */
+const KEEP_GAP = 11;
+function standBefore(run, st) {
+  const { hero } = run, fx = -Math.sin(st.angle), fz = Math.cos(st.angle);
+  const x = st.root.x + fx * KEEP_GAP, z = st.root.z + fz * KEEP_GAP, y = FLOOR;
+  Object.assign(hero, { x, z, y, px: x, pz: z, py: y, fx: -fx, fz: -fz, top: y, on: 0, safe: { x, z, y, support: 0 }, dashSafe: { x, z, y } });
 }
 
 function standTree(run, thing) {
@@ -227,11 +244,13 @@ function leave(run) {
   for (const g of Object.values(s.groups)) if (g.state === 'awake') Object.assign(g, { state: 'idle', ids: [] });
 }
 
-function wakeAntler(run, events, { retry = false } = {}) {
+function wakeAntler(run, events, { retry = false, part = 0 } = {}) {
   const s = run.story, a = s.antler;
   const e = doors.addGuardian(run, 'antler', { x: a.root.x, z: a.root.z, y: FLOOR }, events);
-  Object.assign(e, { home: { x: GLADE.x, z: GLADE.z }, calm: run.tick + 60, ...aheadOf(a.root) });
-  s.fight = { id: e.id, won: false, since: run.tick, retry };
+  Object.assign(e, { home: { x: GLADE.x, z: GLADE.z }, calm: run.tick + 180, ...aheadOf(a.root) });
+  // A kept part: he begins there, at its border, and stands a moment (BACK.stand) before his first blow.
+  if (part) Object.assign(e, { part, hp: SPEC.parts[part].below * e.maxHp, calm: run.tick + BACK.stand });
+  s.fight = { id: e.id, won: false, since: run.tick, retry, reached: part };
   a.mode = 'fight';
   // The small foes of the glade's rim run off into the forest.
   const rim = s.groups.rim;
@@ -271,6 +290,19 @@ function update(run, events) {
   if (!s.entered) {
     s.entered = true;
     if (Math.hypot(hero.x - SPOTS.entry.x, hero.z - SPOTS.entry.z) < ENTRANCE) events.push({ type: 'say', line: 'forestEnter' });
+  }
+  // His throw at the end of the part is no fall: the hints belong to the first part's own fight.
+  const legs = run.enemies.find(f => f.guard === 'antler' && f.part === 0 && f.state !== 'shift');
+  // Fallen off his back in his first part: once, Flick shows the way back up (the glowing mushroom under his flank).
+  if (legs && !s.upTold && s.wasOnBack && !onHisBack(run) && !run.hero.air) {
+    s.upTold = true;
+    events.push({ type: 'say', line: 'antlerUp' });
+  }
+  if (legs) s.wasOnBack = s.wasOnBack || onHisBack(run);
+  // Steel on his legs in his first part does nothing: once, Flick says where the thorns are.
+  if (legs && !s.backTold && events.some(e => e.type === 'hit' && e.id === legs.id)) {
+    s.backTold = true;
+    events.push({ type: 'say', line: 'antlerBack' }, { type: 'spark', kind: 'legs', x: legs.x, z: legs.z });
   }
   for (const e of events) if (e.type === 'counter' && e.enemyType === 'thornling') {
     const foe = run.enemies.find(f => f.id === e.id);
@@ -427,6 +459,7 @@ function antlerStep(run, events) {
     if (e.part === 0 && !onHisBack(run)) e.calm = run.tick + 2;
     if (e.part === 0 && e.state !== a.lastState && ['recover', 'open'].includes(e.state)) e.calm = run.tick + e.stateTicks + BACK.walk;
     a.lastState = e.state;
+    s.fight.reached = Math.max(s.fight.reached ?? 0, e.part);
     // A new part begins: the hero thrown off (or his fire caught) gets two seconds to stand before the first blow.
     if (events.some(x => x.type === 'guardianPart' && x.begun && x.id === e.id)) e.calm = run.tick + BACK.stand;
     const clip = clipFor(run, e);
@@ -440,6 +473,7 @@ function antlerStep(run, events) {
     }
     // After his first part he will not carry the hero: whoever lands on his back is shaken off at once.
     if (e.part >= 1 && e.state !== 'shift' && onHisBack(run)) slideOff(run, events, false);
+    if (e.part === 1) dryPatches(run, s, e, events);
     // A fire under him in part 2: he panics, stands open.
     // Not in the first two seconds of the part: he has just thrown the hero off and stands to look (BACK.stand).
     if (e.part === 1 && ['move', 'recover'].includes(e.state) && !(e.calm > run.tick) && fireUnder(run, e)) {
@@ -509,6 +543,42 @@ function slideOff(run, events, say = true) {
   run.story.slid = true;
   if (say) events.push({ type: 'say', line: 'antlerThrow' });
   events.push({ type: 'thrown', ...position(hero) });
+}
+
+/**
+ * The world tells part 2's way before Flick does: where his stamps land by a dry patch it smokes; the first time he
+ * comes near a smoking one he shies from it, a visible step back; then Flick's line, once.
+ */
+function dryPatches(run, s, e, events) {
+  s.smoke ??= [];
+  for (const x of events) {
+    if (x.type !== 'strike' || x.id !== e.id || !SHY.stamps.includes(x.move)) continue;
+    GLADE_DRY.forEach((p, i) => {
+      if (s.smoke[i] || Math.hypot(x.x - p.x, x.z - p.z) > p.r + SHY.spark) return;
+      s.smoke[i] = run.tick;
+      events.push({ type: 'smoulder', at: i, x: p.x, z: p.z, y: FLOOR });
+    });
+  }
+  if (!s.shied && ['move', 'recover'].includes(e.state) && !(e.calm > run.tick)) {
+    const p = GLADE_DRY.find((q, i) => s.smoke[i] && Math.hypot(e.x - q.x, e.z - q.z) < q.r + e.radius + SHY.near);
+    if (p) {
+      const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
+      e.shy = { until: run.tick + SHY.ticks, ax: dx / d, az: dz / d };
+      s.shied = true;
+      s.shyAt = run.tick;
+      events.push({ type: 'shy', id: e.id, x: e.x, z: e.z, toward: { x: p.x, z: p.z } });
+    }
+  }
+  // The step back: away from the smoke, his head still to it, only between his blows (never through a wind-up).
+  if (e.shy && run.tick < e.shy.until && ['move', 'recover'].includes(e.state)) {
+    const step = SHY.speed / 60, point = { x: e.x, z: e.z };
+    groundOf(run).slide(point, e.shy.ax * step, e.shy.az * step, e.radius, run.gates, run.solids, true);
+    // Never into the hero: his body stops a step short of whoever stands behind him.
+    const room = Math.hypot(point.x - run.hero.x, point.z - run.hero.z) - e.radius - run.tuning.hero.radius;
+    if (!point.hit && room > .3) Object.assign(e, { x: point.x, z: point.z, fx: -e.shy.ax, fz: -e.shy.az });
+    else e.shy = null;
+  }
+  if (s.shyAt && run.tick === s.shyAt + SHY.say) events.push({ type: 'say', line: 'antlerShy' });
 }
 
 function fireUnder(run, e) {
@@ -620,11 +690,19 @@ function bowlStep(run, events) {
   const s = run.story, { hero } = run;
   const press = !!run.buttons?.powerHeld && !s.held;
   s.held = !!run.buttons?.powerHeld;
-  if (s.antler.mode !== 'rest' || run.lit?.includes('forest')) return;
+  if (s.antler.mode !== 'rest') return;
   const bowl = onBoard(s.antler.root, sample('Rest', 0), PLACES.bowl);
+  // The bowl burns only once the story controller has taken the light (it reads this tick's events after the part):
+  // a refused light leaves it ready, never lit for show.
+  if (s.asked) {
+    if (run.lit?.includes('forest')) events.push({ type: 'bowl', state: 'lit', part: 'forest', ...position(bowl) });
+    s.asked = false;
+  }
+  if (run.lit?.includes('forest')) return;
   if (press && Math.hypot(hero.x - bowl.x, hero.z - bowl.z) < BOWL.near && Math.abs(hero.y - s.board.pose.y) < 1 && !hero.air) {
     // The story controller takes the light, or says why not ("Not while he's looking."); the bowl stays ready.
-    events.push({ type: 'light', part: 'forest' }, { type: 'bowl', state: 'lit', part: 'forest', ...position(bowl) });
+    events.push({ type: 'light', part: 'forest' });
+    s.asked = true;
   }
 }
 

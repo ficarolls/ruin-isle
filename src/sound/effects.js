@@ -811,7 +811,9 @@ Object.assign(SOUNDS, {
   rollBack: fixed('toyRoll', 2), rollHit: fixed('toyThud', 2), reveal: fixed('toyGroan', 2), ringOpen: fixed('fireOut', 2),
   flame: sound(e => e.state === 'taken' ? 'fireTake' : 'fireBreath', 2), breathe: fixed('fireBreath', 1),
   rise: fixed('guardianWake', 3), torch: fixed('toyCatch', 2), rootBurn: fixed('burn', 2), rootBurnt: fixed('guardianShift', 3),
-  flare: fixed('fireBreath', 1), panic: fixed('guardianShift', 2), thrown: fixed('toyWhoosh', 2), gladeTurned: null
+  flare: fixed('fireBreath', 1), panic: fixed('guardianShift', 2), thrown: fixed('toyWhoosh', 2), gladeTurned: null,
+  // Part 2: a dry patch starts smoking where his stamp struck sparks (a hiss); his step back from it (a groan of wood).
+  smoulder: fixed('toyHiss', 2), shy: fixed('toyGroan', 2)
 });
 
 export function place(e, ear, out = {}) {
