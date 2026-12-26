@@ -391,9 +391,9 @@ export function drawnLand(x, z) {
   if ([h00, h10, h01, h11].includes(null)) return null;
   return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
 }
-/** A drawn giant's radius at a height over its foot (tools/forest.py trunk: 1 at the foot to .68 at 40 m; its
- *  buttresses widen it toward the ground up to about 2.9 at the moss). */
-const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, 1.2 * (1 - h / 5)) ** 1.3;
+/** A drawn giant's solid radius at a height over its foot (tools/forest.py trunk: 1 at the foot to .68 at 40 m); its
+ *  sculpted foot swells it to about 1.6 at the moss: the roots beyond are arches with room between them. */
+const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, .6 * (1 - h / 4));
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: MASS_SCALE, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, tall: 1.75 },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
@@ -417,10 +417,11 @@ export const EMBER_TIPS = [[2.2, 8.96, .8], [.13, 7.85, 1.37], [-2.11, 7.84, 1.4
 const WOOD = `diffuseColor.rgb = vStone.rgb * (.86 + .28 * vnoise(vAt.xz * .35 + vAt.y * .25));
 float warm = 1. - clamp(uAsh.x, 0., 1.);
 glow += diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
-// Crowns glow from within (06): gold cushions lit through, a little more where they face the sky, the dark undersides
-// teal.
+// Crowns glow from within (06): gold cushions lit through, a little more where they face the sky, amber undersides
+// never dark.
 const CROWN = `diffuseColor.rgb = vStone.rgb;
-glow += vStone.rgb * vec3(.42, .32, .10) * (.55 + .45 * vnoise(vAt.xz * .12 + vAt.y * .1)) * smoothstep(-.4, .7, n.y);`;
+ao = 1.;
+glow += vStone.rgb * vec3(.48, .36, .12) * (.55 + .45 * vnoise(vAt.xz * .12 + vAt.y * .1)) * (.55 + .45 * smoothstep(-.4, .7, n.y));`;
 // The giants' wood (06): the sculpt's own picture (its colour and occlusion, public/forest-wood.webp) on its UVs, bark
 // grain drawn along the trunks (their UV v over 1.5), moss as a soft cushion on what looks up, never by face; the warm
 // light from above and the warm edge as on all wood.
