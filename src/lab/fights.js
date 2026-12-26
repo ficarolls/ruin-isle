@@ -9,6 +9,7 @@ import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
 import { ARTS } from '../arsenal.js';
 import { SPAWNS } from '../levels/isle/meadow/script.js';
+import { GROUPS as CAVE_GROUPS } from '../levels/isle/cave/script.js';
 import { addGuardian, woken } from '../guardian.js';
 import './trial.js';
 
@@ -212,11 +213,51 @@ function meadowBlow(name) {
   }, win: (run, events) => events.some(e => e.type === 'strike' && e.move === 'charge'), limit: 30 * 60, seen: ['guardian:charge'] };
 }
 
+/**
+ * The cave (isle-cave): its blind foes in their groups, on the real land, as its script wakes them by the count of
+ * fires lit before it (1: the cave second, 2: third, 3: fourth). They hear the hero's blows and come to where they
+ * heard them; ringers hang out of reach until they dive. The spear alone, the hammer won in the crater.
+ */
+const CAVE_BEFORE = [null, ['meadow'], ['meadow', 'forest'], ['meadow', 'forest', 'shore']];
+const CAVE_ROOMS = { gallery: { x: 156, z: -214, fx: 0, fz: -1 }, shore: { x: 146, z: -259, fx: 1, fz: 0 }, ante: { x: 136, z: -292, fx: 0, fz: -1 } };
+const CAVE_FOES = { ringer: ['dive', 'cry'], digger: ['swipe', 'slam', 'rise'] };
+function caveGroup(group, fires) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'isle' });
+    run.tale.phase = 'isle';
+    run.lit = [...CAVE_BEFORE[fires]];
+    ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+    LEVELS.isle.goTo(run, 'cave', []);
+    run.enemies = [];
+    run.powers.spear = run.powers.hammer = true;
+    if (fires > 1) run.powers.flame = true;
+    if (fires > 2) run.powers.dawn = true;
+    run.story.hammer = 'taken';
+    run.gates.seal = true;
+    Object.assign(run.story.seal, { open: true });
+    // The other groups are gone: only this one wakes, when the hero stands in its room.
+    for (const name of Object.keys(run.story.groups)) if (name !== group) run.story.groups[name].state = 'cleared';
+    const at = CAVE_ROOMS[group], y = LEVELS.isle.land(at.x, at.z);
+    Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: at.fx, fz: at.fz, safe: { x: at.x, z: at.z, y, support: 0 } });
+    // The group wakes in its first tick; the bots do not creep: the fight begins as the hero's loud entry wakes it.
+    step(run, {});
+    run.story.ears.noise.push({ id: 0, x: at.x, z: at.z, y, r: 30, by: 'hero', room: CAVE_GROUPS[group].room, tick: run.tick });
+    return run;
+  // Won when the group is cleared, or when the hero, alive, has made them lose him: every one left back on its roost or
+  // under its floor waiting, 10 s or more into the fight (the blind do not hunt what they cannot hear).
+  }, win: run => run.story.groups?.[group]?.state === 'cleared' || run.tick > 600 && run.hero.hearts > 0 &&
+    run.enemies.filter(e => e.hp > 0).every(e => e.state === 'roost' || e.state === 'lurk'), limit: 120 * 60, crowd: true,
+  // Played by `npm run fights`, not by the tests' small set (their minutes of bots belong to the wide run).
+  wide: true,
+  seen: [...new Set(CAVE_GROUPS[group].roster[fires - 1])].filter(t => t !== 'soldier').flatMap(t => CAVE_FOES[t].map(m => `${t}:${m}`)) };
+}
+
 export const FIGHTS = {
   'isle-blot': meadowFoe('blot'), 'isle-slasher': meadowFoe('slasher'), 'isle-tusk': meadowFoe('tusk'),
   'isle-blots': meadowFoe('blot', 3),
   'isle-wave-1': meadowWave(['blot', 'blot', 'blot', 'slasher']), 'isle-wave-2': meadowWave(['blot', 'slasher', 'tusk']),
   watcher: watcherFight(),
+  ...Object.fromEntries(['gallery', 'shore', 'ante'].flatMap(g => [1, 2, 3].map(n => [`cave-${g}-${n}`, caveGroup(g, n)]))),
   'isle-bite': meadowBlow('bite'), 'watcher-charge': meadowBlow('charge'),
   ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),

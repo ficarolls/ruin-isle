@@ -25,18 +25,18 @@ test('the ringer: out of the blade\'s reach while it hovers, a countered dive gr
   assert.ok(awake.length >= 1);
   for (const e of awake.filter(e => e.state === 'move')) {
     const span = blowSpan(run.hero.y);
-    assert.ok(e.y - GALLERY.y >= TUNING.ringer.hover - 1e-6, `flies at ${e.y}`);
-    assert.ok(e.y > span.high, 'out of reach');
+    assert.ok(e.lift >= TUNING.ringer.hover - 1e-6, `flies at ${e.lift}`);
+    assert.ok(e.y + e.lift > span.high, 'out of reach');
   }
   // A counter answered: on the ground, open, for 90 ticks.
   const e = awake[0];
   groundRinger(run, e, []);
   assert.equal(e.state, 'flinch');
-  assert.ok(Math.abs(e.y - GALLERY.y) < 1e-6);
+  assert.equal(e.lift, 0);
   for (let t = 0; t < TUNING.ringer.grounded - 2; t++) step(run, {});
-  assert.ok(Math.abs(e.y - GALLERY.y) < 1e-6, 'still on the ground');
+  assert.equal(e.lift, 0, 'still on the ground');
   for (let t = 0; t < 10; t++) step(run, {});
-  assert.ok(e.y > GALLERY.y + 1, 'up again');
+  assert.ok(e.lift > 1, 'up again');
   // A cry is a noise the others hear: a roosting ringer in its reach wakes.
   const cry = caveRun({ x: 142, z: -214 });
   step(cry, {});
@@ -64,7 +64,7 @@ test('the digger: untouchable under the ground, its heap warns 40 ticks, the ham
   for (let t = 0; t < 400 && !swell; t++) {
     for (const e of step(run, {})) if (e.type === 'swell' && e.id === d.id) swell = e;
     if (d.state === 'buried') {
-      assert.ok(d.y < LAKE.y - 2, 'under the ground');
+      assert.ok(d.y + d.lift < LAKE.y - 2, 'under the ground');
       assert.equal(damage(run, d, 10, []), 0, 'no blade reaches it');
     }
   }
@@ -75,7 +75,7 @@ test('the digger: untouchable under the ground, its heap warns 40 ticks, the ham
   // The hammer on the heap: out on its back, open.
   throwDigger(run, d, []);
   assert.equal(d.state, 'flinch');
-  assert.ok(Math.abs(d.y - LAKE.y) < 1e-6);
+  assert.equal(d.lift, 0);
   assert.ok(!run.marks.some(m => m.enemyId === d.id));
   const { swipe, slam, rise } = TUNING.digger.attacks;
   assert.equal(swipe.glint, 'white');

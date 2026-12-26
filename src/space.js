@@ -20,7 +20,8 @@ export function span(thing) {
   // Only numbers are heights: a mark's `low: true` (the Shadow's low sweep) is a kind of blow, not a height.
   const low = typeof thing.low === 'number' ? thing.low : undefined, high = typeof thing.high === 'number' ? thing.high : undefined;
   if (low !== undefined || high !== undefined) return [low ?? -Infinity, high ?? Infinity];
-  if (thing.tall !== undefined && thing.y !== undefined) return [thing.y, thing.y + thing.tall];
+  // `lift`: a body above or below its feet's floor (the cave's ringer flies over it, its digger goes under it).
+  if (thing.tall !== undefined && thing.y !== undefined) { const y = thing.y + (thing.lift ?? 0); return [y, y + thing.tall]; }
   return [-Infinity, Infinity];
 }
 

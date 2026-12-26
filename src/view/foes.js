@@ -477,6 +477,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
     shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects, spear),
     colossus: (body = files['guardian-body']) => makeColossus(body, stage.guardian, effects, hammer), guardian: makeStandIn,
+    // The cave's blind (isle-cave) stand as blots until their models' files come (castfoes.js, isle-cast-2).
+    ringer: makeBlob, digger: makeBlob,
     // The isle's foes and guardians with models of their own (castfoes.js), where their files are loaded.
     ...Object.fromEntries(Object.entries(FOES).filter(([, f]) => files[f.file]).map(([name, f]) => [name, () => makeModelFoe(name, files[f.file])])) };
   // A guardian with a model of its own is drawn by it; any other by the stand-in of boxes.
@@ -632,7 +634,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         }
         else f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
         // On the isle a foe stands at its own height (on a deck, a bridge), not on the land under it; the colossus on its stage.
-        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : e.y ?? ground(x, z) ?? f.group.position.y, z);
+        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : (e.y ?? ground(x, z) ?? f.group.position.y) + (e.lift ?? 0), z);
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
         f.updateMaps?.(real);

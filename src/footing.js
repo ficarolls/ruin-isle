@@ -24,8 +24,7 @@ const over = (run, e) => {
  */
 export function fallFoes(run, events) {
   for (const e of run.enemies) {
-    // `aloft`: its own way keeps its height (the cave's ringer flies, its digger goes under the ground).
-    if (e.guardian || e.aloft || ['dead', 'dying'].includes(e.state)) continue;
+    if (e.guardian || ['dead', 'dying'].includes(e.state)) continue;
     e.y ??= over(run, e)?.y ?? levelOf(run).height(e.x, e.z);
     e.tall ??= run.tuning[e.type]?.tall ?? TALL;
     if (e.falling) {
@@ -74,7 +73,7 @@ function fall(run, e, events) {
 /** After the foes moved: a step of their own that would leave the floor is taken back. Steps up to .5 m are walked. */
 export function keepFoesOn(run) {
   for (const e of run.enemies) {
-    if (e.guardian || e.aloft || e.falling || e.y === undefined || ['dead', 'dying'].includes(e.state)) continue;
+    if (e.guardian || e.falling || e.y === undefined || ['dead', 'dying'].includes(e.state)) continue;
     const under = over(run, e);
     if (under && under.y >= e.y - .5) {
       Object.assign(e, { y: under.y, on: under.id });

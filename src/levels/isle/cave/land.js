@@ -193,8 +193,9 @@ export const ROOMS = [
   { name: 'gallery', y0: 8, y1: 24, has: (x, z) => inRect(BORE, x, z) || inRect(GALLERY, x, z) || inRect(NICHE, x, z) },
   { name: 'crater', y0: 4, y1: 20, has: (x, z) => craterFloor(x, z) !== null || inRect(LINK, x, z) || inRect(STAIR, x, z) || inRect(SHELF, x, z) },
   { name: 'mine', y0: 20, y1: 30, has: (x, z) => inRect(MINE, x, z) },
-  { name: 'tunnel', y0: 5, y1: 16, has: (x, z) => onPath(TUNNEL, x, z) !== null || inRect(SONG, x, z) },
+  // The lake's hall before the tunnel: where the tunnel's mouth opens onto the shore, the shore is the lake's room.
   { name: 'lake', y0: 4, y1: 40, has: (x, z) => inRect(LAKE, x, z) },
+  { name: 'tunnel', y0: 5, y1: 16, has: (x, z) => onPath(TUNNEL, x, z) !== null || inRect(SONG, x, z) },
   { name: 'ante', y0: 6, y1: 20, has: (x, z) => inRect(ANTE, x, z) && !inDisc(HALL, x, z) },
   { name: 'hall', y0: 6, y1: 44, has: (x, z) => inDisc(HALL, x, z) }
 ];

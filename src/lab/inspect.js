@@ -48,6 +48,11 @@ const states = {
   tusk: light,
   orrin: light,
   soldier: light,
+  // The cave's blind (isle-cave): the ringer waits on its roost and flies home to it; the digger waits on its floor,
+  // goes under the ground and rises from under it with a blow.
+  ringer: { ...light, roost: ['move', 'flinch', 'dead'], move: [...light.move, 'roost'] },
+  digger: { ...light, lurk: ['move', 'buried', 'flinch', 'dead'], move: [...light.move, 'buried', 'lurk'], recover: [...light.recover, 'buried'],
+    flinch: [...light.flinch, 'buried'], buried: ['move', 'tell', 'flinch', 'dead'] },
   tusker: { spawn: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'recover', 'dizzy', 'dead'],
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },
   warden: { wake: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'dead'],

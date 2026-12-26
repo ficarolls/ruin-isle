@@ -41,7 +41,7 @@ export const GROUPS = {
   },
   shore: {
     room: 'lake', y: LAKE.y,
-    spots: [[138, -259, null], [144, -261, 17], [156, -262, 17], [132, -260, 17], [126, -258, null]],
+    spots: [[138, -259, null], [144, -259.5, 17], [156, -259.5, 17], [132, -259.5, 17], [126, -258, null]],
     roster: [['digger', 'ringer', 'ringer'], ['digger', 'digger', 'ringer', 'ringer'], ['digger', 'ringer', 'ringer', 'ringer', 'soldier']]
   },
   ante: {
@@ -52,6 +52,8 @@ export const GROUPS = {
 };
 /** At most this many foes awake in the part (build.md 17). */
 const AWAKE = 8;
+/** Out of a group's room this long (a roll through its door and back), the group is forgotten. */
+const AWAY = 120;
 
 // ---------------------------------------------------------------- the story's notes
 
@@ -176,16 +178,17 @@ function groups(run, events) {
         const y = groundOf(run).floor(x, z, g.y + .5, run)?.y ?? g.y;
         const blind = type === 'ringer' ? 'roost' : type === 'digger' ? 'lurk' : 'spawn';
         const e = doors.addEnemy(run, type, { x, z, y }, blind, events);
-        if (type === 'ringer') Object.assign(e, { roost: { x, z, y: high ?? y + 2.8 }, aloft: true, y: high ?? y + 2.8 });
-        if (type === 'digger') e.aloft = true;
+        if (type === 'ringer') Object.assign(e, { roost: { x, z, y: high ?? y + 2.8 }, lift: (high ?? y + 2.8) - y });
         e.base = y;
         return e.id;
       });
       st.state = 'awake';
+      st.seen = run.tick;
     } else if (st.state === 'awake') {
+      if (here === g.room) st.seen = run.tick;
       const alive = run.enemies.filter(e => st.ids.includes(e.id) && e.hp > 0);
       if (!alive.length) st.state = 'cleared';
-      else if (here !== g.room) {
+      else if (here !== g.room && run.tick - (st.seen ?? run.tick) > AWAY) {
         run.enemies = run.enemies.filter(e => !st.ids.includes(e.id));
         run.marks = run.marks.filter(m => !st.ids.includes(m.enemyId));
         Object.assign(st, { state: 'idle', ids: [] });
