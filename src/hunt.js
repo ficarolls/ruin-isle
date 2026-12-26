@@ -48,11 +48,17 @@ function attempt(run, from, again, events) {
   const prev = run.hunt;
   run.hunt = {
     phase: again ? 'rise' : 'dark', t: 0, tick: 0, hand, aim: null, passed: prev?.passed ?? -1, snags: prev?.snags ?? [],
-    held: 0, tries: (prev?.tries ?? 0) + (again ? 1 : 0), from: run.tale.huntFrom, caught: false, led: null, said: prev?.said ?? false
+    held: 0, reaches: 0, tries: (prev?.tries ?? 0) + (again ? 1 : 0), from: run.tale.huntFrom, caught: false, led: null, said: prev?.said ?? false
   };
   for (const s of run.hunt.snags) s.used = false;
   events.push({ type: 'hunt', state: again ? 'again' : 'begin', from: run.hunt.from, x: hero.x, z: hero.z, air: !!hero.air });
   if (hero.air) setPhase(run.hunt, 'beat');
+}
+
+/** Which way he moves now, or null when he stands. */
+function heading(hero) {
+  const vx = hero.x - (hero.px ?? hero.x), vz = hero.z - (hero.pz ?? hero.z);
+  return Math.hypot(vx, vz) > .02 ? Math.atan2(vz, vx) : null;
 }
 
 const toCircle = p => {
@@ -141,6 +147,10 @@ function land(run, events) {
   events.push({ type: 'slam', x: hand.x, z: hand.z });
   const under = groundY(run, hand.x, hand.z, hero.y + .5) ?? hero.y;
   if (dist(hero, hand) >= t.catch || hero.y - under > t.high || run.status !== 'play') return;
+  // Fair to the eye: from the first glow to the touch, a roll or a turn of 45 degrees always saves him.
+  const now = heading(hero), then = h.glow?.head;
+  const turned = now !== null && then !== null && then !== undefined && Math.abs(Math.atan2(Math.sin(now - then), Math.cos(now - then))) >= t.turned;
+  if (h.glow?.rolled || turned) { events.push({ type: 'hunt', state: 'missed', x: hand.x, z: hand.z, by: h.glow?.rolled ? 'roll' : 'turn' }); return; }
   const ward = events.length;
   const took = harm(run, hero, { amount: hero.hearts, way: 'blow', source: 'hand', x: hand.x, z: hand.z }, events);
   if (events.slice(ward).some(e => e.type === 'ward')) {
@@ -185,6 +195,8 @@ export function huntStep(run, events) {
   // Pending: it begins at the line on the way back (leaving the place begins it in the story controller).
   if (tale.hunt === 'pending' && entry && run.part === tale.huntFrom && !run.film &&
       (hero.x - entry.line.x) * entry.line.fx + (hero.z - entry.line.z) * entry.line.fz > 0) beginHunt(run, events);
+  // A new hunt has no attempt of an old one.
+  if (tale.hunt === 'pending') run.hunt = null;
   if (tale.hunt !== 'active') { if (run.hunt && tale.hunt === 'done' && run.hunt.phase !== 'burn') run.hunt = null; return burn(run); }
   const t = run.tuning.hunt;
   // A reload in it: from its start. A first beginning: where he stands. After a catch: from the last point passed.
@@ -206,11 +218,13 @@ export function huntStep(run, events) {
   // The circle first: in it, he is safe, also in the tick of a touch.
   if (inCircle(run)) {
     setPhase(h, 'burn');
+    gone(run);
     events.push({ type: 'say', line: 'huntCarry', always: true });
     endHunt(run, events);
     return;
   }
   noteBroken(run, events);
+  flee(run, events);
   for (const e of events) {
     // The Dawn's burst near it drives it back.
     if (e.type === 'power' && e.name === 'dawn' && !e.won && dist(hero, hand) < 14 && h.phase !== 'recoil') {
@@ -252,6 +266,7 @@ export function huntStep(run, events) {
       if (snagged(run, events)) break;
       if (h.t >= t.stalk && dist(hero, hand) < t.reachFrom) {
         setPhase(h, 'reach');
+        h.glow = { head: heading(hero), rolled: false };
         events.push({ type: 'hunt', state: 'reach', x: hand.x, z: hand.z });
       }
       break;
@@ -265,7 +280,9 @@ export function huntStep(run, events) {
         hand.h += (t.over + 4 - hand.h) * .15;
         // It aims where he is going, half way: who keeps his line is caught, who turns or rolls on it is not.
         if (h.t === t.lock) {
-          const vx = hero.x - (hero.px ?? hero.x), vz = hero.z - (hero.pz ?? hero.z), ahead = (t.reach - t.lock) * t.lead;
+          // The first reach of the first attempt is the lesson: it aims where he is, not where he goes.
+          const lesson = !h.tries && !h.reaches;
+          const vx = hero.x - (hero.px ?? hero.x), vz = hero.z - (hero.pz ?? hero.z), ahead = lesson ? 0 : (t.reach - t.lock) * t.lead;
           h.aim = { x: hero.x + vx * ahead, z: hero.z + vz * ahead };
           h.lockedFrom = { x: hand.x, z: hand.z, h: hand.h };
         }
@@ -275,7 +292,9 @@ export function huntStep(run, events) {
         hand.z = o.z + (h.aim.z - o.z) * k;
         hand.h = o.h * (1 - k * k);
       }
-      if (h.t >= t.reach) { land(run, events); if (h.phase === 'reach') setPhase(h, 'stuck'); }
+      // A roll pressed while its fingers glow is a roll out from under it.
+      if (hero.state === 'dash' && hero.roll) h.glow.rolled = true;
+      if (h.t >= t.reach) { h.reaches = (h.reaches ?? 0) + 1; land(run, events); if (h.phase === 'reach') setPhase(h, 'stuck'); }
       break;
     case 'stuck':
       if (h.t >= t.stuck) setPhase(h, 'lift');
@@ -289,6 +308,33 @@ export function huntStep(run, events) {
       beat(run, events);
       break;
   }
+}
+
+/**
+ * The small foes while it runs: at the dark they stand still and look up; then they run from the hand, past him, and
+ * strike nobody. One its touch comes down by is swept up. They are gone at the circle; their groups stand again later
+ * by their place's own rule.
+ */
+function flee(run, events) {
+  const h = run.hunt, t = run.tuning.hunt, hand = h.hand, slam = events.find(e => e.type === 'slam');
+  for (const e of run.enemies) {
+    if (e.guardian || !(e.hp > 0)) continue;
+    if (!e.fleeing) { e.fleeing = true; events.push({ type: 'flee', id: e.id }); }
+    run.marks = run.marks.filter(m => m.enemyId !== e.id);
+    Object.assign(e, { state: 'recover', stateTick: 0, stateTicks: 90 });
+    if (slam && Math.hypot(e.x - slam.x, e.z - slam.z) < t.sweep) { e.hp = 0; e.swept = true; events.push({ type: 'swept', id: e.id, x: e.x, z: e.z }); continue; }
+    if (h.phase === 'dark' && h.t < t.freeze) continue;
+    const dx = e.x - hand.x, dz = e.z - hand.z, d = Math.hypot(dx, dz) || 1, v = t.fleeSpeed;
+    const nx = e.x + dx / d * v, nz = e.z + dz / d * v, under = groundY(run, nx, nz, (e.y ?? 0) + .6);
+    // Own will stops at an edge for foes (build.md 7): one with no ground ahead stands and cowers.
+    if (under !== null && Math.abs(under - (e.y ?? under)) < .6) Object.assign(e, { x: nx, z: nz, y: under, fx: dx / d, fz: dz / d });
+  }
+}
+
+/** At the circle the fled are gone. */
+function gone(run) {
+  run.enemies = run.enemies.filter(e => !e.fleeing);
+  run.marks = run.marks.filter(m => m.enemyId === undefined || run.enemies.some(e => e.id === m.enemyId));
 }
 
 /** After the circle: the fingers burn on its edge and the hand goes up into the eye. */

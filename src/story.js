@@ -287,12 +287,12 @@ export function talePhase(run, events) {
 
 /**
  * Whether the memory owed may begin now: the hero stands, in play, on firm ground in the part of that fire, with no
- * film and no fight running. A memory the controller begins itself starts then, in the same tick.
+ * film and no fight running (a guardian not yet awake; a healed one may lie by its bowl). It starts then, in the same tick.
  */
 function mayBeginMemory(run, n) {
   const { hero } = run;
   return run.status === 'play' && !run.film && run.part === run.lit?.[n - 1] && !hero.air && hero.state === 'move' &&
-    !!hero.safe && !run.tale.entry;
+    !!hero.safe && !run.enemies.some(e => e.guardian && e.state !== 'awake');
 }
 
 /** The hunt begins (build.md 27): on leaving the part of the second fire, or at its line on the way back (src/hunt.js). */

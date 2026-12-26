@@ -28,6 +28,7 @@ import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { beginWinters } from '../levels/isle/terrace/winters.js';
+import { HUNT_FROM } from '../hunt.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
 import { EMBER } from '../levels/isle/forest/land.js';
 import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
@@ -431,6 +432,21 @@ export function createLab(game) {
         run.lit = ['meadow'];
         Object.assign(run.story, { bowl: 'lit' });
         run.stepName = 'free';
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
+      if (kind === 'hunt') {
+        // The hunt owed after memory 2 in the forest (isle-hunt): Tavi in the hall a step before its line, facing the way out.
+        const from = HUNT_FROM.forest.line;
+        place(run, { at: { x: from.x - 3, z: -226 }, face: { fx: 1, fz: 0 }, powers: ['spear', 'flame'] });
+        run.lit = ['meadow', 'forest'];
+        run.arts = { ...(run.arts ?? {}), counter: true, plunge: true };
+        for (const p of run.lit) (run.parts[p] ??= { step: null, stepTick: 0, story: {}, gates: {}, anchor: null }).done = true;
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: null, hunt: 'pending', huntFrom: 'forest' });
+        run.hunt = null;
         recorder = null;
         recordingFor(run);
         game.view?.reset?.(run);

@@ -306,7 +306,8 @@ void main() {
     lights.length = 0;
     for (const { view, light } of lightSources) {
       if (view.lights) {
-        for (const own of view.lights(run)) lights.push(own);
+        // A part's own sources; none (null) away from it (the forest gives none outside itself).
+        for (const own of view.lights(run) ?? []) lights.push(own);
       } else if (run.lit?.includes(view.name)) lights.push(light);
     }
     // The camp fire and four bowls can all be lit. Keep the four sources closest to the picture.

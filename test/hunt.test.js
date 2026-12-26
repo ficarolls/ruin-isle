@@ -14,17 +14,18 @@ const isle = LEVELS.isle, T = TUNING.hunt;
 const LINE = HUNT_FROM.forest.line;
 
 /** Memory 2 over in the forest: the hunt owed, Tavi in the hall a little before (or past) its line. */
-function pending(seed = 1, { past = false, y: up = 0 } = {}) {
+function pending(seed = 1, { past = false, y: up = 0, field = false } = {}) {
   const run = createRun({ level: 'isle', seed });
   run.lit = ['meadow', 'forest'];
   Object.assign(run.powers, { spear: true, flame: true });
   Object.assign(run.arts, { counter: true, plunge: true });
   for (const p of run.lit) (run.parts[p] ??= { step: null, stepTick: 0, story: {}, gates: {}, anchor: null }).done = true;
   Object.assign(run.tale, { phase: 'isle', memory: null, hunt: 'pending', huntFrom: 'forest' });
-  const at = { x: past ? LINE.x + 1 : -131, z: -226 }, ground = isle.floor(at.x, at.z, 300, run).y, y = ground + up;
+  // `field`: out on the Hearth's open ground west of the village, where the hunt is begun by leaving the forest.
+  const at = field ? { x: -60, z: -212 } : { x: past ? LINE.x + 1 : -131, z: -226 }, ground = isle.floor(at.x, at.z, 300, run).y, y = ground + up;
   Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: 1, fz: 0, air: up ? 10 : 0, vy: 0,
     safe: { x: at.x, z: at.z, y: ground, support: 0 } });
-  isle.goTo(run, 'forest', []);
+  isle.goTo(run, field ? 'hearth' : 'forest', []);
   return run;
 }
 
@@ -88,10 +89,10 @@ test('one who keeps his line is caught; after he has passed the forest\'s edge h
 });
 
 test('the hand is never nearer than 6 m but in its reach and where it lands', () => {
-  const run = pending(3);
+  const run = pending(3), bot = huntBot('runner');
   let least = Infinity;
   for (let t = 0; t < 120 * 60 && run.tale.hunt !== 'done'; t++) {
-    step(run, huntBot('runner')(run));
+    step(run, bot(run));
     const h = run.hunt;
     if (h && run.status === 'play' && ['stalk', 'lift', 'rise', 'dark'].includes(h.phase)) least = Math.min(least, Math.hypot(h.hand.x - run.hero.x, h.hand.z - run.hero.z));
   }
@@ -157,4 +158,61 @@ test('the hunt survives a reload and starts again at its start; once over, it ne
   assert.ok(!after.some(e => e.type === 'hunt' && (e.state === 'active' || e.state === 'begin')));
   assert.equal(back.tale.hunt, 'done');
   assert.equal(mayLight(back, 'cave'), true);
+});
+
+/** Walks east (or runs) until the hand's reach glows; then from tick `at` of its glow does `act`; gives the touch's outcome. */
+function reachOutcome(seed, act, at, { which = 1, fast = false } = {}) {
+  const run = pending(seed, { field: true });
+  let seen = 0, glowAt = null;
+  const straight = { x: 1, z: 0, run: fast };
+  for (let t = 0; t < 40 * 60; t++) {
+    const h = run.hunt;
+    if (h?.phase === 'reach' && h.t === 0 && glowAt === null) { seen++; if (seen === which) glowAt = run.tick; }
+    let input = straight;
+    if (glowAt !== null && run.tick - glowAt >= at) input = act === 'roll' && run.tick - glowAt === at ? { ...turn45, dash: true } : act === 'turn' ? turn45 : straight;
+    const ev = step(run, input);
+    if (ev.some(e => e.type === 'hunt' && e.state === 'caught')) return glowAt !== null ? 'caught' : 'early';
+    if (glowAt !== null && run.tick - glowAt > T.reach + 2) return 'safe';
+  }
+  return 'none';
+}
+const turn45 = { x: Math.SQRT1_2, z: Math.SQRT1_2 };
+
+test('fair to the eye: from the first glow to the touch a roll or a 45 degree turn always saves; a straight line is caught', () => {
+  for (const which of [1, 2]) {
+    for (const at of [0, 8, 16, 24, 32, 38]) {
+      assert.equal(reachOutcome(1, 'roll', at, { which }), 'safe', `roll at ${at} of reach ${which}`);
+      assert.equal(reachOutcome(1, 'turn', at, { which }), 'safe', `turn at ${at} of reach ${which}`);
+    }
+  }
+  // Walking straight on, the second reach (aimed half way along his line) catches him; so does running.
+  assert.equal(reachOutcome(1, 'none', 0, { which: 2 }), 'caught');
+  assert.equal(reachOutcome(2, 'none', 0, { which: 2, fast: true }), 'caught');
+});
+
+test('the first reach of the first attempt aims where he is (a lesson), the later ones where he goes', () => {
+  const run = pending(1, { field: true });
+  const aims = [];
+  for (let t = 0; t < 30 * 60 && aims.length < 2; t++) {
+    step(run, { x: 1, z: 0 });
+    const h = run.hunt;
+    if (h?.phase === 'reach' && h.t === T.lock) aims.push(Math.hypot(h.aim.x - run.hero.x, h.aim.z - run.hero.z));
+  }
+  assert.ok(aims[0] < 1e-6, `first: ${aims[0]}`);
+  assert.ok(aims[1] > .5, `second: ${aims[1]}`);
+});
+
+test('the small foes flee while it runs: none strikes, the touch sweeps one up, and at the circle they are gone', () => {
+  const run = pending(1);
+  const bot = huntBot('walker'), seen = [];
+  for (let t = 0; t < 120 * 60 && run.tale.hunt !== 'done'; t++) {
+    const ev = step(run, bot(run));
+    seen.push(...ev);
+    if (run.tale.hunt === 'active') for (const e of run.enemies) if (!e.guardian && e.hp > 0) assert.ok(e.fleeing, `foe ${e.id} flees`);
+  }
+  assert.equal(run.tale.hunt, 'done');
+  assert.ok(seen.some(e => e.type === 'flee'), 'there were foes to flee');
+  const fromFoes = seen.filter(e => e.type === 'hurt' && e.by !== 'hand');
+  assert.equal(fromFoes.length, 0, 'no foe hurt him');
+  assert.ok(!run.enemies.some(e => e.fleeing), 'gone at the circle');
 });
