@@ -12,6 +12,8 @@ export const forest = {
   boards,
   warm: [], warmOf,
   anchor: SPOTS.entry,
+  // Its fire's place: once lit, where a lost return from the sea, the end of a memory and the warm air come back to (by his bed).
+  fire: SPOTS.glade,
   anchors: [SPOTS.entry, SPOTS.hall, SPOTS.riddle, SPOTS.ember, SPOTS.thicket, SPOTS.glade, SPOTS.door, SPOTS.elder, SPOTS.well, SPOTS.crown],
   from: { forest: SPOTS.entry, hall: SPOTS.hall, riddle: SPOTS.riddle, ember: SPOTS.ember, glade: SPOTS.glade, elder: SPOTS.elder, crown: SPOTS.crown },
   toys: forestToys,

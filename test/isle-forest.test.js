@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, step } from '../src/sim.js';
+import { keepIsle } from '../src/story.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { worldOf, whole } from '../src/toys.js';
 import { BOUNDS, EMBER, FLOOR, GLADE, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
 import { MUSHROOMS, RIDDLE } from '../src/levels/isle/forest/toys.js';
-import { ROOTS, STATIONS, TORCHES, points } from '../src/levels/isle/forest/antler.js';
+import { ROOTS, SLEEP_ROOT, STATIONS, TORCHES, onBoard, points } from '../src/levels/isle/forest/antler.js';
 import { FOREST_LINES } from '../src/levels/isle/forest/words.js';
-import { sample } from '../src/levels/isle/forest/antlerPath.js';
+import { PLACES, sample } from '../src/levels/isle/forest/antlerPath.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { SPOT } from '../src/levels/isle/hearth/land.js';
 import { roadHolds } from '../src/lab/road.js';
@@ -201,6 +202,34 @@ test('the ride, once won, is never played again: a defeat in part 2 or 3 begins 
     assert.ok(reach >= 0, `in reach after ${reach} ticks`);
     assert.equal(run.hero.hearts, hearts);
   }
+});
+
+test('the forest as the second fire: its bowl burns once the light is taken, memory 2 is skipped, the plunge given, kept over a reload', () => {
+  const run = forestRun(5), s = run.story;
+  // As the real way leaves him: the meadow's memory gave the counter, the burning tree the flame.
+  Object.assign(run.arts, { counter: true });
+  run.powers.flame = true;
+  run.parts.meadow.done = true;
+  // His fight won, he lies in his bed: the bowl on his back is ready.
+  Object.assign(s, { ring: true, flame: 'taken', torches: [true, true, true, true], fight: { won: true } });
+  Object.assign(s.antler, { mode: 'rest', clip: 'Rest', since: run.tick, root: { ...SLEEP_ROOT } });
+  play(run, {}, 2);
+  const bowl = onBoard(s.antler.root, sample('Rest', 0), PLACES.bowl);
+  put(run, bowl.x, bowl.z, s.board.pose.y + .5);
+  play(run, {}, 30);
+  const pressed = play(run, { powerHeld: true }, 1);
+  assert.ok(pressed.some(e => e.type === 'light'), 'the light is asked');
+  assert.ok(!pressed.some(e => e.type === 'bowl' && e.state === 'lit'), 'not lit before the story takes it');
+  const after = play(run, {}, 60);
+  assert.ok(after.some(e => e.type === 'bowl' && e.state === 'lit'), 'lit once taken');
+  assert.deepEqual(run.lit, ['meadow', 'forest']);
+  assert.equal(run.tale.memory, null, 'memory 2 skipped: no scene of it yet');
+  assert.equal(run.arts.plunge, true);
+  assert.equal(isle.fireAt(run, 'forest')?.x, SPOTS.glade.x);
+  const back = createRun({ level: 'isle', checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
+  assert.deepEqual(back.lit, ['meadow', 'forest']);
+  assert.equal(back.tale.memory, null);
+  assert.equal(back.arts.plunge, true);
 });
 
 test('a mushroom throws one up and catches a fall; the well is a fall without harm', () => {

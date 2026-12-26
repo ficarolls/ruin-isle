@@ -573,7 +573,10 @@ function dryPatches(run, s, e, events) {
   if (e.shy && run.tick < e.shy.until && ['move', 'recover'].includes(e.state)) {
     const step = SHY.speed / 60, point = { x: e.x, z: e.z };
     groundOf(run).slide(point, e.shy.ax * step, e.shy.az * step, e.radius, run.gates, run.solids, true);
-    if (!point.hit) Object.assign(e, { x: point.x, z: point.z, fx: -e.shy.ax, fz: -e.shy.az });
+    // Never into the hero: his body stops a step short of whoever stands behind him.
+    const room = Math.hypot(point.x - run.hero.x, point.z - run.hero.z) - e.radius - run.tuning.hero.radius;
+    if (!point.hit && room > .3) Object.assign(e, { x: point.x, z: point.z, fx: -e.shy.ax, fz: -e.shy.az });
+    else e.shy = null;
   }
   if (s.shyAt && run.tick === s.shyAt + SHY.say) events.push({ type: 'say', line: 'antlerShy' });
 }
@@ -687,11 +690,19 @@ function bowlStep(run, events) {
   const s = run.story, { hero } = run;
   const press = !!run.buttons?.powerHeld && !s.held;
   s.held = !!run.buttons?.powerHeld;
-  if (s.antler.mode !== 'rest' || run.lit?.includes('forest')) return;
+  if (s.antler.mode !== 'rest') return;
   const bowl = onBoard(s.antler.root, sample('Rest', 0), PLACES.bowl);
+  // The bowl burns only once the story controller has taken the light (it reads this tick's events after the part):
+  // a refused light leaves it ready, never lit for show.
+  if (s.asked) {
+    if (run.lit?.includes('forest')) events.push({ type: 'bowl', state: 'lit', part: 'forest', ...position(bowl) });
+    s.asked = false;
+  }
+  if (run.lit?.includes('forest')) return;
   if (press && Math.hypot(hero.x - bowl.x, hero.z - bowl.z) < BOWL.near && Math.abs(hero.y - s.board.pose.y) < 1 && !hero.air) {
     // The story controller takes the light, or says why not ("Not while he's looking."); the bowl stays ready.
-    events.push({ type: 'light', part: 'forest' }, { type: 'bowl', state: 'lit', part: 'forest', ...position(bowl) });
+    events.push({ type: 'light', part: 'forest' });
+    s.asked = true;
   }
 }
 

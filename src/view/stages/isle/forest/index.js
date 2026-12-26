@@ -10,7 +10,7 @@ export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
   foes: { thornling: 4, pretender: 2, soldier: 2 },
-  files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick'],
+  files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
   eyeBlock: eyeInTrunk,
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
@@ -36,6 +36,8 @@ export const forestView = {
     group.add(smoke.group);
     return {
       group,
+      /** The scene of the power's look of the hero (make.js `shore`, view.js dress): the burning blade lifted. */
+      get shore() { const look = scene.look; return look ? { look } : null; },
       update(run) {
         if (run.part === 'forest') land.update(run);
         const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
