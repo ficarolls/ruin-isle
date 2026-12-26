@@ -47,16 +47,15 @@ export const EMBER = { x: -158, z: -193.5, ring: 4.5 };
 /** The dry thicket where the flame is tried first: within 20 m of the burning tree, north of it. */
 export const THICKET = { x: -170, z: -186, r: 7 };
 /** The great mass of roots behind the burning tree (postcard 06): rock, the foot of something huge. */
-export const ROOT_MASS = { x: -176, z: -212, r: 6.5 };
-/** The root mass's five outer roots, as isle-wood's sculpt lays them (3.4x): each a wall on the ground from (x0, z0)
- *  to (x1, z1), `w` wide, up to `top`. The picture reads this list; the rules decide. */
-export const ROOT_MASS_ROOTS = [
-  { x0: -179.1, z0: -212.3, x1: -185.7, z1: -212.9, w: 1.9, top: 17.7 },
-  { x0: -178.4, z0: -210.2, x1: -183.8, z1: -206.3, w: 3.4, top: 19.7 },
-  { x0: -173.5, z0: -210.2, x1: -171.6, z1: -208.9, w: 1.7, top: 17.7 },
-  { x0: -172.9, z0: -212.2, x1: -166.3, z1: -212.6, w: 2.0, top: 18.7 },
-  { x0: -177.6, z0: -214.6, x1: -181.3, z1: -220.9, w: 3.7, top: 19.7 }
-];
+/** The root mass: the forest's hero object, 31 m from the riddle bank's eye in the right half of its frame (isle-wood's
+ *  frame 3), on the far bank north of the basin's taper. Its trunk r 3.6 (the sculpt's 3.5 m); its roots are walls. */
+export const ROOT_MASS = { x: -151, z: -217, r: 3.6 };
+/** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
+ *  (x0, z0) to (x1, z1), `w` wide, up to `top` over the ground. The root that pointed east into the water is left out
+ *  until the sculpt turns. The picture reads this list; the rules decide. */
+const ROOT_OFFSETS = [[-3.1, -.3, -9.7, -.9, 1.9, 4.1], [-2.4, 1.8, -7.8, 5.7, 3.4, 6.1], [2.5, 1.8, 4.4, 3.1, 1.7, 4.1], [-1.6, -2.6, -5.3, -8.9, 3.7, 6.1]];
+export const ROOT_MASS_ROOTS = ROOT_OFFSETS.map(([a, b, c, d, w, top]) => ({ x0: ROOT_MASS.x + a, z0: ROOT_MASS.z + b, x1: ROOT_MASS.x + c,
+  z1: ROOT_MASS.z + d, w, top: FLOOR + top }));
 const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
   turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
 /** A low rim of root along the glade's cliff at its south-west, where the sea and the shore lie 8-14 m under it: each a
@@ -211,8 +210,6 @@ export const WATER = Array.from({ length: Math.ceil((BROOK.z1 - BROOK.z0) / 2.5)
 // third rows by a seeded list that keeps every way, place and deck clear: one is inside a forest, not in a park.
 const PLACED = [
   [-110, -230, 2.6], [-132, -214, 2.4], [-128, -232, 2.8], [-150, -220, 3],
-  // The Elder's kind of foot at the right edge of the riddle's frame (isle-wood's view, 25-30 m off).
-  [-150, -214, 3.5],
   [-120, -210, 2], [-143, -213, 1.4], [-155, -212.5, 1.6],
   [-184, -186, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8],
   // A curtain between the burning tree and the glade (the first blind player saw the open sky through it): the way
