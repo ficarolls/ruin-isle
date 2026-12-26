@@ -686,6 +686,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       filmReach = metres;
       boxFor(metres || reach);
     },
+    /** Lab only: the meshes of a name, whether they and every parent are shown, their triangles and bounds. */
+    find(name) {
+      const out = [];
+      scene.traverse(o => {
+        if (o.name !== name) return;
+        let shown = true;
+        for (let p = o; p; p = p.parent) shown &&= p.visible;
+        const g = o.geometry;
+        if (g && !g.boundingSphere) g.computeBoundingSphere();
+        out.push({ visible: o.visible, shown, inScene: !!o.parent, frustumCulled: o.frustumCulled, count: g?.attributes.position?.count ?? 0, sphere: g?.boundingSphere ? [...g.boundingSphere.center.toArray(), g.boundingSphere.radius].map(v => Math.round(v)) : null });
+      });
+      return out;
+    },
     /** Lab only: every program the renderer holds, by name and the material it was made for. */
     programs() {
       return (renderer.info.programs ?? []).map(p => ({ id: p.id, name: p.name, used: p.usedTimes, key: p.cacheKey }));

@@ -187,6 +187,7 @@ export function createLab(game) {
     /** Counts of what the renderer holds: programs, geometries, textures. */
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
+    find: name => game.view.find(name),
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
     hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
