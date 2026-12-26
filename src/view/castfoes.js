@@ -28,8 +28,9 @@ export const FOES = {
   // rests: where his dome comes to lie after it falls, the nearest of four (world x, z): in the ring of the court's wall
   // on its diagonals (14.3 m from the middle, past the 13 m one walks on; clear of the breach and both gates).
   // The cave's blind (isle-cave; models by isle-cast-2): the bell-headed bat flies its idle, the digger walks on its claws.
-  ringer: { file: 'ringer', tall: .9, walk: 'Fly', rest: 'Idle', moves: { dive: 'Dive', cry: 'Cry' } },
-  digger: { file: 'digger', tall: 1.4, walk: 'Walk', rest: 'Idle', moves: { swipe: 'Swipe', slam: 'Slam', rise: 'Rise' } },
+  // In the cave's dark they keep their own dark colours (no ash): only the bell's clapper, the eyes and cracks glow.
+  ringer: { file: 'ringer', tall: .9, glow: GLOW_VIOLET, ash: false, walk: 'Fly', rest: 'Idle', moves: { dive: 'Dive', cry: 'Cry' } },
+  digger: { file: 'digger', tall: 1.4, glow: GLOW_VIOLET, ash: false, walk: 'Walk', rest: 'Idle', moves: { swipe: 'Swipe', slam: 'Slam', rise: 'Rise' } },
   watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true,
     rests: [[10.1, -33.1], [-10.1, -33.1], [10.1, -12.9], [-10.1, -12.9]], moves: {
     fist: 'Fist', sweep: 'Sweep', stones: 'Stones', club: 'ClubLeft', smash: 'ClubRight', charge: 'Charge', quake: 'Sweep'
@@ -54,7 +55,7 @@ export function makeModelFoe(name, gltf) {
     if (!o.isMesh) return;
     const glow = info.glow ?? {};
     o.material = toon({ key: `foe-${name}-${o.material.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      fade: true, uniforms, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
+      fade: true, uniforms, ...info.ash === false ? { ash: false } : {}, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
       albedo: (glow.albedo ?? '') + BURN_ALBEDO });
     materials.push(o.material);
     if (o.geometry.attributes._piece) o.customDepthMaterial = pieceDepth(THREE, uniforms);

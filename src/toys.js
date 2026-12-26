@@ -428,7 +428,9 @@ export function apply(run, thing, tool, ctx, events) {
       if (thing.note !== undefined && kind.matter === 'crystal') st.chime = run.tick + tuning.crystal.chime;
       break;
     case 'turn':
-      // A prism turns an eighth round, clockwise seen from above, with its note (isle-cave).
+      // A prism turns an eighth round, clockwise seen from above, with its note (isle-cave). Only the hero's blow
+      // turns it: a foe striking at its ring would undo the riddle.
+      if (ctx.by !== 'hero') break;
       st.turn = ((st.turn ?? 0) + 1) % 8;
       bump(run);
       events.push({ type: 'turn', id: thing.id, n: st.turn, x: at.x, z: at.z, ...thing.note !== undefined ? { note: thing.note } : {} });

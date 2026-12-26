@@ -128,7 +128,7 @@ function beamStep(run, events) {
 /** The seal shut is a door of crystal across the antechamber's mouth, at every height a body has there. */
 function solids(run) {
   if (run.gates?.seal) return [];
-  return [{ box: true, x: (ANTE.x0 + ANTE.x1) / 2, z: ANTE.z1, hx: (ANTE.x1 - ANTE.x0) / 2, hz: .5, low: LAKE.y - 1, high: LAKE.y + 6, name: 'seal' }];
+  return [{ box: true, x: (ANTE.x0 + ANTE.x1) / 2, z: ANTE.z1, hx: (ANTE.x1 - ANTE.x0) / 2 + 1.2, hz: .5, low: LAKE.y - 1, high: LAKE.y + 6, name: 'seal' }];
 }
 
 // ---------------------------------------------------------------- the hammer

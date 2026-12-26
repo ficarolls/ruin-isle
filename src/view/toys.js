@@ -747,6 +747,8 @@ export function makeToys(kit, level, ground) {
       p.glow = (st?.glow ?? 0) > run.tick ? Math.min(1, (st.glow - run.tick) / 120) : 0;
       // Rung, a crystal of the cave flares for 4 s and fades (isle-cave).
       if ((st?.chime ?? 0) > run.tick) p.glow = Math.max(p.glow, Math.min(1, (st.chime - run.tick) / 90));
+      // The cave's two states: before its fire its crystals lie dim and dull; lit, they all sing softly.
+      if (thing.kind === 'cluster' && run.lit?.includes('cave')) p.glow = Math.max(p.glow, .3 + .2 * Math.sin(run.tick * .045 + thing.id * 1.7));
       p.heat = (st?.warm ?? 0) > run.tick ? 1 : 0;
     }
     if (thing.kind === 'gourd' && st?.fuse) {

@@ -145,13 +145,24 @@ export function rock(x, z) {
   return y;
 }
 
+const RIM = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * .55, Math.sin(i * Math.PI / 4) * .55]);
+
 /** The land: rooms, rock, the body round the mountain; null over the sea, over the deep water and out of the box. */
 export function land(x, z) {
   if (!inBounds(x, z)) return null;
   const room = roomFloor(x, z);
   if (room !== null) return room;
   if (inDeep(x, z)) return null;
-  if (inMountain(x, z)) return rock(x, z);
+  if (inMountain(x, z)) {
+    // A rim of floor half a metre into the rock round every room: a body pushed against a wall (by a crystal, a foe)
+    // stands on it, and never inside the rock with no floor under it (it fell through the mountain into the sea).
+    let edge = null;
+    for (const [dx, dz] of RIM) {
+      const y = roomFloor(x + dx, z + dz);
+      if (y !== null && (edge === null || y > edge)) edge = y;
+    }
+    return edge ?? rock(x, z);
+  }
   const y = drawnBody(x, z);
   return y < -.3 ? null : y;
 }
@@ -238,7 +249,7 @@ export const SPOTS = {
   gallery: spot(168, -212, undefined, 0, -1),
   crater: spot(170, -226, undefined, 0, -1),
   shore: spot(146, -259, undefined, 0, -1),
-  isleB: spot(150, -276, undefined, 0, -1),
+  isleB: spot(152.6, -276.6, undefined, 0, -1),
   shelf: spot(144, -287, undefined, -1, 0),
   door: spot(136, -297, undefined, 0, -1),
   mine: spot(192, -218, undefined, 0, 1),

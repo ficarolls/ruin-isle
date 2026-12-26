@@ -142,6 +142,11 @@ test('the beam riddle solves from all 64 prism starts, D broken early or late, t
     apply(run, BEAM.d, tool, ctx, []);
     assert.equal(!whole(run, BEAM.d), breaks, tool);
   }
+  // A foe's blow at its ring does not turn a prism (hands-1: the shore's foes undid the riddle).
+  const foe = caveRun();
+  const was = facingOf(foe, BEAM.a);
+  apply(foe, BEAM.a, 'sword', { by: null, x: 0, z: 0 }, []);
+  assert.equal(facingOf(foe, BEAM.a), was);
   // Nothing breaks a prism; a burning blade turns it once, as steel does.
   const burn = caveRun();
   for (const tool of ['sword', 'spear', 'hammer', 'fire', 'dawn', 'fall']) apply(burn, BEAM.a, tool, ctx, []);

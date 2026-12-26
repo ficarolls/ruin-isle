@@ -6,7 +6,7 @@
 // the rings, the beam and the seal stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CEILINGS, CRATER, DEEP, HALL, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { BOUNDS, CEILINGS, CRATER, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BEAM, THINGS } from '../../../../levels/isle/cave/toys.js';
 
 /** The height field of the blocks: 1 m cells over what the cave owns of the drawing (the mountain, the trail). */
@@ -121,7 +121,9 @@ export const caveView = {
     { geometry: craterOnce() },
     // The lake's water, its surface where the rules put it.
     { role: 'pool', x0: DEEP.x0, x1: DEEP.x1, y0: LAKE.water - .3, y1: LAKE.water - .05, z0: DEEP.z0, z1: DEEP.z1 },
-    { role: 'deck', x0: LEDGE.x0, x1: LEDGE.x1, y0: LEDGE.low, y1: LEDGE.top, z0: LEDGE.z0, z1: LEDGE.z1 }
+    { role: 'deck', x0: LEDGE.x0, x1: LEDGE.x1, y0: LEDGE.low, y1: LEDGE.top, z0: LEDGE.z0, z1: LEDGE.z1 },
+    // The fords stand out of the dark water, pale like the shore: where one walks is seen (hands-1: four falls).
+    ...[FORD_1, FORD_2].map(f => ({ role: 'stair', x0: f.x0, x1: f.x1, y0: f.y - .4, y1: f.y + .03, z0: f.z0, z1: f.z1 }))
   ],
   /** The eye keeps under the rooms' ceilings and out of their rock. */
   eyeBlock(x, y, z) {
@@ -132,10 +134,11 @@ export const caveView = {
   /** Inside the mountain the hour is bent: no sun and no day's fog, ink blue, the warm lights at their night strength. */
   bend(run, hour) {
     if (!hour || !inside(run)) return null;
-    const ink = [.05, .06, .14];
+    // The far dark is a teal-blue haze with depth, not flat navy: large rooms feel large.
+    const ink = [.035, .075, .11];
     return {
       sunlight: [.03, .03, .05], skylight: [.11, .13, .26], bounce: [.05, .055, .11], side: [.2, .2, .4],
-      horizonAway: ink, horizonSun: ink, middleAway: [.03, .035, .09], middleSun: [.03, .035, .09], skyTop: [.01, .012, .04],
+      horizonAway: ink, horizonSun: ink, middleAway: [.025, .05, .08], middleSun: [.025, .05, .08], skyTop: [.01, .02, .035],
       airDensity: [.009, 1.6, .55, 1], airHeight: [.6, 0, 70, 0], night: [0, 0, 1, 0]
     };
   },
@@ -164,6 +167,14 @@ export const caveView = {
       group.add(leg);
       return leg;
     });
+    // The hammer where it lies in the crater, its head in gold cracks (until it is taken; the hero wears it then).
+    const steel = toon({ key: 'cave-hammer', ash: false, albedo: 'diffuseColor.rgb = vec3(.42, .42, .46); glow = vec3(1.6, 1.05, .3) * (.35 + .25 * sin(uTime * 1.7)) * step(.5, fract(vAt.y * 3. + vAt.x * 2.));' });
+    const wood = toon({ key: 'cave-hammer-haft', ash: false, albedo: 'diffuseColor.rgb = vec3(.32, .22, .14);' });
+    const hammer = new THREE.Group();
+    hammer.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, .62, .62), steel), new THREE.Mesh(new THREE.CylinderGeometry(.07, .08, 1.6, 8).rotateZ(Math.PI / 2).translate(1.2, 0, 0), wood));
+    hammer.position.set(HAMMER.x, CRATER.floor + .3, HAMMER.z);
+    hammer.rotation.set(0, .6, .35);
+    group.add(hammer);
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
     const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });
     const seal = new THREE.Mesh(new THREE.BoxGeometry(8, 4, .4), sealMat);
@@ -174,7 +185,31 @@ export const caveView = {
     group.add(seal, charge);
     // The rings of noise: flat rings on the floor, one draw for all, each fading by its own colour (additive).
     const ringMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-    const rings = new THREE.InstancedMesh(new THREE.RingGeometry(.9, 1, 64).rotateX(-Math.PI / 2), ringMat, RINGS);
+    // A ring is a wave: a thin bright front, a faint wake behind it, and a low skirt that shows on the feet of walls.
+    const front = new THREE.RingGeometry(.975, 1, 96).rotateX(-Math.PI / 2);
+    const wake = new THREE.RingGeometry(.82, .975, 96).rotateX(-Math.PI / 2);
+    // The wake fades inward: its inner vertices dark (the material adds colour).
+    const shade = g => {
+      const p = g.attributes.position, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getX(i), p.getZ(i)), k = Math.max(0, Math.min(1, (r - .82) / .155)); c.set([k * .35, k * .35, k * .35], i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      return g;
+    };
+    const skirt = new THREE.CylinderGeometry(1, 1, .7, 96, 1, true).translate(0, .35, 0);
+    const skirtShade = g => {
+      const p = g.attributes.position, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const k = 1 - p.getY(i) / .7; c.set([k * .6, k * .6, k * .6], i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      return g;
+    };
+    const frontC = new THREE.Float32BufferAttribute(new Float32Array(front.attributes.position.count * 3).fill(1), 3);
+    front.setAttribute('color', frontC);
+    const ringGeo = mergeGeometries([front.toNonIndexed(), shade(wake).toNonIndexed(), skirtShade(skirt).toNonIndexed()].map(g => {
+      for (const name of Object.keys(g.attributes)) if (!['position', 'color'].includes(name)) g.deleteAttribute(name);
+      return g;
+    }));
+    ringMat.vertexColors = true;
+    const rings = new THREE.InstancedMesh(ringGeo, ringMat, RINGS);
     rings.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(RINGS * 3), 3);
     rings.count = 0;
     rings.frustumCulled = false;
@@ -213,6 +248,7 @@ export const caveView = {
           leg.scale.set(1, 1, len);
           leg.lookAt(b.x, b.y, b.z);
         });
+        hammer.visible = s?.hammer !== 'taken' && !run.powers?.hammer;
         const open = !!s?.seal?.open;
         seal.visible = !open;
         charge.visible = !open && (s?.seal?.charge ?? 0) > 0;
@@ -225,7 +261,8 @@ export const caveView = {
         for (const ring of live) {
           const age = run.tick - ring.tick;
           if (age < 0 || age > RING_TICKS * 3) continue;
-          const k = Math.min(1, age / RING_TICKS), r = Math.max(.2, ring.r * k), fade = age < RING_TICKS ? 1 : 1 - (age - RING_TICKS) / (RING_TICKS * 2);
+          // It runs out fast and slows (a wave), and fades as it reaches its last metres.
+          const k = 1 - (1 - Math.min(1, age / RING_TICKS)) ** 2, r = Math.max(.2, ring.r * k), fade = age < RING_TICKS ? 1.6 : 1.6 * (1 - (age - RING_TICKS) / (RING_TICKS * 2));
           rings.setMatrixAt(n, m.compose(v.set(ring.x, ring.y + .06, ring.z), q, sc.set(r, 1, r)));
           rings.setColorAt(n++, c.setRGB(ring.tone[0] * fade, ring.tone[1] * fade, ring.tone[2] * fade));
         }

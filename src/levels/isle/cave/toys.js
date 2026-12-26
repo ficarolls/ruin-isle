@@ -65,13 +65,30 @@ export const SWING = {
 /** Blue clusters aside: in the gallery's corners, round the crater's rim, on the lake's walls and the hall's door. */
 export const ASIDE = [
   aside(3060, 141.5, -205.2, 7, 1.8), aside(3061, 171, -222.6, 5, 2.6), aside(3062, 166, -205.3, 6, 2.2),
-  aside(3063, 186.6, -230, 3, 3), aside(3064, 166.4, -229.4, 1, 2), aside(3065, 183, -245.5, 4, 2.4),
+  aside(3063, 186.2, -233, 3, 3), aside(3064, 166.4, -229.4, 1, 2), aside(3065, 183, -245.5, 4, 2.4),
   aside(3066, 118, -257.2, 6, 2.6), aside(3067, 174.2, -257.2, 2, 3.4), aside(3068, 117.5, -288.6, 5, 3.6),
-  aside(3069, 131, -288.8, 7, 2.2), aside(3070, 133.4, -300.8, 3, 2)
+  aside(3069, 131, -288.8, 7, 2.2), aside(3070, 133.6, -296.6, 3, 2)
+];
+
+/**
+ * The crystals along the way, in groups with a rhythm, so that from every point of the road the next light is in view
+ * (the driver's word after the first frames): rose on the road's side of the gallery, blue across from them; a little
+ * phrase of three at each turn of the tunnel; the lake's shores and shelf; the far island. Every one of them rings.
+ */
+const GALLERY_ROSE = [144, 150.5, 157, 163.5, 170, 176].map((x, i) => crystal(3080 + i, x, -205.6, [5, 6, 7, 6, 5, 4][i], { size: [1.8, 2.6, 2, 3, 2.2, 2.8][i] }));
+/** Two rose lights at the gallery's door to the crater: the way on is where the road's colour goes. */
+const CRATER_DOOR = [crystal(3093, 167.4, -223.2, 6, { size: 2.4 }), crystal(3094, 182, -223.4, 5, { size: 2 })];
+const GALLERY_BLUE = [141.5, 155, 161.5].map((x, i) => aside(3090 + i, x, -222.4, [1, 2, 3][i], [2.4, 1.8, 2.8][i]));
+const TUNNEL_ROSE = [[160.6, -244.1, 3, 1.6], [154.6, -247, 4, 1.8], [146.6, -255.6, 5, 2]].map(([x, z, n, size], i) => crystal(3095 + i, x, z, n, { size }));
+const LAKE_MORE = [
+  crystal(3100, 121, -257.6, 2, { size: 2.6 }), crystal(3101, 127, -257.4, 3, { size: 1.8 }), aside(3102, 162, -257.2, 6, 2),
+  aside(3103, 168.5, -257.4, 7, 2.6), aside(3104, 120, -288.8, 4, 2.4), aside(3105, 125.5, -289, 5, 3),
+  crystal(3106, 146, -288.9, 6, { size: 2.2 }), crystal(3107, 152, -288.8, 7, { size: 2.8 }), aside(3108, 160, -288.9, 3, 3.2),
+  aside(3109, 168, -278.4, 1, 2.2), crystal(3110, 131.6, -244, 1, { size: 1.8 }), aside(3111, 143.6, -237.4, 0, 2.6)
 ];
 
 export const THINGS = [
-  ...ROW, DOOR_CRYSTAL, ...ASIDE, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
+  ...ROW, DOOR_CRYSTAL, ...ASIDE, ...GALLERY_ROSE, ...CRATER_DOOR, ...GALLERY_BLUE, ...TUNNEL_ROSE, ...LAKE_MORE, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
   SWING.seesaw, SWING.load, SWING.rope
 ];
 
