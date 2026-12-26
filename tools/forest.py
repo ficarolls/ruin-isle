@@ -687,18 +687,7 @@ far.finish()
 # Gold at eye level (06): a low limb out of a giant with three cushions on it, about 12-20 m up, backlit.
 low = Part('LowCrown', smooth=True)
 low.add(tube([[0, 0, 0], [2.5, 2.2, .3], [5.5, 3.4, -.2], [8, 3.8, .4]], [.55, .4, .28, .16], sides=8), bark((0, 1)))
-def gold_tint(n, at):
-    """Gold by the way a corner looks, blended softly: bright on top where the light comes through, amber below."""
-    return blend(blend(C['goldUnder'], C['gold'], (n.z + .5) / .6), C['goldLight'], (n.z - .25) / .5)
-
-
-gold_tint.corner = True
-# A round cloud of gold: many soft puffs round the limb's end, not one lump.
-rng_gold = random.Random(77)
-for k in range(11):
-    a, d = rng_gold.random() * math.tau, rng_gold.random()
-    x, y, z = 6.2 + math.cos(a) * 2.6 * d, 5.2 + (rng_gold.random() - .3) * 2.2, math.sin(a) * 2.4 * d
-    low.add(lump(x, y, z, .95 + rng_gold.random() * .8, 1.1, .9, 1.1, .04, 2, 500 + k), gold_tint)
+# Its cloud of gold (puffs and leaf clusters) is the view's (forest/land.js goldCloud), round the limb's end.
 low.finish()
 # The giants near the road that are not whole: the same giant on a light foot.
 trunk('TrunkMid', 151, faces=2200)

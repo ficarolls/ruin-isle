@@ -33,6 +33,8 @@
 | Old Antler: reshaped body, antlers, turf, torches, fire bowl, root-spines, bones and animations | `public/antler.glb` | Made for this game in `tools/antler.py` with `tools/antler_motion.py` and `tools/castkit.py` | The author's |
 | The forest's giant foot of arched roots | `tools/forest-foot.glb`, `tools/forest-elder.glb` (in `public/forest.glb`) | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept picture; cut, centred and decimated for `tools/forest.py` | The author's |
 | The forest's trunks, crowns, roots, lamps, leaves and vines | `public/forest.glb` | Made for this game in `tools/forest.py` | The author's |
+| The forest's wood picture (the foot sculpt's colour and occlusion) | `public/forest-wood.webp` | Baked for this game from the author's Tripo foot (`tools/forest-elder.glb`) | The author's |
+| The forest's leaf cut-out for the gold crowns | `public/forest-leaf.png` | Drawn for this game (five ovals) | The author's |
 | The Thornling: body, bones and animations | `public/thornling.glb` | Made for this game in `tools/thornling.py` with `tools/castkit.py` | The author's |
 | The Mimic: body, rig | `public/mimic.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Mimic: animations | `public/mimic.glb` | Made for this game in `tools/mimic.py` with `tools/castkit.py` | The author's |
