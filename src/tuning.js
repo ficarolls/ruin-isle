@@ -164,6 +164,8 @@ export const TUNING = {
     burns: { wood: 300, bush: 180, tree: 300, rope: 90, deadwood: 300, thorn: 240 },
     // warn: a fall shows and groans this long before it moves; ticks: how long the arc takes. hurt: hearts and foe hp.
     tree: { warn: 40, ticks: 30, length: 9, width: 1.1, top: .45, hearts: 2, foe: 30, weight: 'heavy' },
+    // The forest's dead tree, the riddle's bridge: 1.6 m wide and flat on top, one runs over it without thinking.
+    log: { warn: 40, ticks: 30, length: 9, width: 1.6, top: .5, hearts: 2, foe: 30, weight: 'heavy' },
     column: { warn: 40, ticks: 26, length: 6, width: 1.4, top: 1.3, hearts: 3, foe: 60, weight: 'crush', rubble: .3 },
     // A gourd hisses `fuse` ticks, the next in a chain `chain`; its blast reaches `r`.
     gourd: { fuse: 40, chain: 30, r: 3, hearts: 2, foe: 30, push: 2.2 },

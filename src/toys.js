@@ -76,7 +76,7 @@ export const KINDS = {
   // a sixteenth, and once down it burns along its length, over water too; moss that keeps the grass under it from
   // burning; thorns; a mushroom that throws whoever stands on it `launch` metres up and catches a fall without harm;
   // embers that smoulder for good, lighting their own cell again whenever it is out.
-  deadwood: { matter: 'deadwood', r: .45, h: 8, solid: 'circle', tough: { sword: 4 }, lasting: true, falls: 'tree', fuel: true },
+  deadwood: { matter: 'deadwood', r: .45, h: 8, solid: 'circle', tough: { sword: 4 }, lasting: true, falls: 'log', fuel: true, burnsDown: true },
   moss: { matter: 'moss', r: 1, h: .4, damp: true },
   thorn: { matter: 'thorn', r: .8, h: 2.2, solid: 'circle', lasting: true },
   mushroom: { matter: 'fixed', r: 1.1, h: .6, top: .45, launch: 13.5 },
@@ -113,7 +113,7 @@ export function indexOf(level) {
     if (!KINDS[t.kind]?.damp) continue;
     const r = KINDS[t.kind].r;
     for (let i = Math.floor((t.x - r) / cell); i * cell < t.x + r; i++) for (let j = Math.floor((t.z - r) / cell); j * cell < t.z + r; j++) {
-      if (Math.hypot((i + .5) * cell - t.x, (j + .5) * cell - t.z) > r + cell * .5) continue;
+      if (Math.hypot((i + .5) * cell - t.x, (j + .5) * cell - t.z) > r) continue;
       const k = key(i, j);
       if (!damp.has(k)) damp.set(k, []);
       damp.get(k).push(t);
@@ -788,7 +788,7 @@ function busy(run, index, thing, st, events) {
     const at = placeOf(run, thing);
     if (st.burn <= run.tick) {
       delete st.burn;
-      if (kind.falls === 'tree') {
+      if (kind.falls === 'tree' || kind.burnsDown) {
         // Burnt through: black and bare for good, and it falls away from where its fire came.
         const w = worldOf(run);
         if (!w.charred.includes(thing.id)) w.charred.push(thing.id);

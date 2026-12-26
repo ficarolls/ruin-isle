@@ -137,7 +137,9 @@ function shapeOf(thing) {
       return [shaped(tilt(wobble(cyl(.46, .16, 7.6, 8), s, .08)), WOOD_PALE, TRUNK),
         shaped(tilt(cyl(.1, .05, 2, 5).rotateZ(-.8).translate(-.6, 4.8, 0)), WOOD_PALE, TRUNK), shaped(tilt(cyl(.08, .04, 1.6, 5).rotateZ(.9).translate(.5, 5.6, .2)), WOOD_PALE, TRUNK)];
     }
-    case 'mushroom': return [shaped(cyl(.35, .3, .3, 8), PALE_STONE), shaped(wobble(blob(1.1, 0, .32, 0).scale(1, .32, 1), s, .06), CLAY)];
+    // A mushroom must be seen before it throws (the first blind player never saw one): a wide bright cap with pale spots.
+    case 'mushroom': return [shaped(cyl(.4, .32, .3, 8), PALE_STONE), shaped(wobble(blob(1.15, 0, .3, 0).scale(1, .34, 1), s, .06), [.92, .42, .12], SHINE),
+      ...[0, 1, 2, 3, 4].map(i => shaped(blob(.13, Math.cos(i * 1.26 + s) * .62, .47, Math.sin(i * 1.26 + s) * .62, 1), [.98, .9, .74]))];
     // Wet moss is dark green and stands up in a soft hump: what stops the fire reads at once.
     case 'moss': return [0, 1, 2].map(i => shaped(wobble(blob(.62 - i * .1, Math.cos(i * 2.3 + s) * .35, .22 + i * .08, Math.sin(i * 2.3 + s) * .35), s + i, .14), i % 2 ? [.05, .2, .09] : [.08, .26, .12]));
     // Thorns: dark, spiky, dry: what burns.

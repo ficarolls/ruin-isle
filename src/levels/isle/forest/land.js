@@ -31,7 +31,7 @@ export const HALL = { x: -122, z: -222, r: 14 };
 export const BROOK = { z0: -290, z1: -165, half: 3, bank: 5, bed: FLOOR - 4, water: FLOOR - 3 };
 export const brookX = z => -143 + 2.5 * Math.sin((z + 200) * .06);
 /** The deep pool at the riddle: one cannot stand in it, so the dead tree on its spit is struck from the east alone. */
-export const POOL = { x0: -147, x1: -140, z0: -206, z1: -196 };
+export const POOL = { x0: -147, x1: -140, z0: -206, z1: -196, bed: FLOOR - 4.6 };
 /** The spit of the east bank the dead tree stands on, between two root knees. */
 export const SPIT = { x0: -140, x1: -136, z0: -203, z1: -199 };
 /** The burning tree in its ring of thorns, west of the brook. */
@@ -50,6 +50,10 @@ export const BED = { x0: -204.2, x1: -187.8, z0: -236.7, z1: -227.3, floor: FLOO
 export const ELDER = { x: -170, z: -272, r: 12 };
 /** The mushroom well: a pit of 8.6 m (a fall without harm) with a big mushroom on its floor. */
 export const WELL = { x: -130, z: -264, r: 5, floor: FLOOR - 8.6 };
+export const UPPER = FLOOR + 16;
+/** The root ridge down from the third deck, north toward the glade, 26 m long: land, walked both ways (no stair of
+ *  steps one cannot climb), clear of the way below from the burning tree to the glade. */
+export const RIDGE = { x0: -160, x1: -156, z0: -240, z1: -214 };
 /** Pip's stump. */
 export const PIP = { x: -118, z: -248 };
 
@@ -105,8 +109,8 @@ export function land(x, z) {
     const d = Math.hypot(x - p.x, z - p.z);
     if (d < r + soft) y = mix(FLOOR, y, smoothstep(r, r + soft, d));
   }
-  // The deep pool: water to fall into, not ground.
-  if (x >= POOL.x0 && x <= POOL.x1 && z >= POOL.z0 && z <= POOL.z1) return null;
+  // The pool: dark water over a bed one wades on (a fall in costs nothing, the blade goes out); never a hole.
+  if (x >= POOL.x0 && x <= POOL.x1 && z >= POOL.z0 && z <= POOL.z1) return POOL.bed;
   // The spit stands at the floor up to the pool.
   if (x >= SPIT.x0 && x <= SPIT.x1 && z >= SPIT.z0 && z <= SPIT.z1) return FLOOR;
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
@@ -123,6 +127,8 @@ export function land(x, z) {
   if (inBed(x, z)) {
     return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - BED.ramp));
   }
+  // The root ridge from the third deck down north to the floor: walked both ways.
+  if (x >= RIDGE.x0 && x <= RIDGE.x1 && z >= RIDGE.z0 && z <= RIDGE.z1) y = Math.max(y, mix(UPPER, y, (RIDGE.z1 - z) / (RIDGE.z1 - RIDGE.z0)));
   const bed = Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1));
   if (bed < BED.mound) y = Math.max(y, mix(BED.rim, y, smoothstep(2, BED.mound, bed)));
   return y;
@@ -235,15 +241,12 @@ export { wall };
 // gap of 6 m with level lips (the spear's lunge); a deck west of it; a stair of roots down westward to the thicket.
 // The Elder's shelves, one over the other on its east side, a mushroom on each; its crown on top.
 const deck = (id, x0, x1, z0, z1, top, thick = .6) => ({ id, x0, x1, z0, z1, top, low: top - thick });
-export const UPPER = FLOOR + 16;
-export const ROOT_STAIR = Array.from({ length: 16 }, (_, i) => deck(2911 + i, -158 - (i + 1) * 1.5, -158 - i * 1.5, -212, -208, UPPER - (i + 1)));
 export const SHELVES = { s1: FLOOR + 13, s2: FLOOR + 19, s3: FLOOR + 31, crown: FLOOR + 42 };
 export const FIXED = [
   deck(2901, -124, -116, -214, -206, UPPER),             // T1 round a giant by the hall
   deck(2902, -140, -124, -211, -209, UPPER, .3),          // the bridge west, over the way below
   deck(2903, -146, -140, -214, -206, UPPER),             // T2 over the brook
   deck(2904, -158, -152, -214, -206, UPPER),             // T3: 6 m west across the gap, its lip as high
-  ...ROOT_STAIR,
   deck(2930, -158, -150, -278, -270, SHELVES.s1),        // the Elder's first shelf
   deck(2931, -160, -153, -270, -262, SHELVES.s2),        // the shelf of the hollow (its door in the trunk)
   deck(2932, -158, -151, -262, -254, SHELVES.s3),        // the high shelf

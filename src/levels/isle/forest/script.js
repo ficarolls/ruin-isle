@@ -229,6 +229,26 @@ function wakeAntler(run, events, { retry = false } = {}) {
 
 // ---------------------------------------------------------------- the tick
 
+/** One heart to be found in each room before the glade (the driver's word after the first blind player): taken, it
+ *  comes again when the hero comes back into the forest. */
+export const ROOM_HEARTS = [[-118, -226], [-140, -241], [-126, -197], [-152, -191], [-166, -191], [-150, -257]].map(([x, z], i) => ({ id: 2990 + i, x, z }));
+function roomHearts(run, events) {
+  const s = run.story;
+  s.heartsTaken ??= [];
+  for (const e of events) if (e.type === 'heartTake') {
+    const h = ROOM_HEARTS.find(p => Math.hypot(p.x - e.x, p.z - e.z) < .1);
+    if (h && !s.heartsTaken.includes(h.id)) s.heartsTaken.push(h.id);
+  }
+  for (const h of ROOM_HEARTS) {
+    if (s.heartsTaken.includes(h.id) || run.pickups.some(p => p.id === h.id)) continue;
+    run.pickups.push({ id: h.id, x: h.x, z: h.z, until: Infinity, kept: true });
+  }
+}
+
+function enter(run) {
+  if (run.story) run.story.heartsTaken = [];
+}
+
 function update(run, events) {
   const s = run.story, { hero } = run;
   if (run.status !== 'play' && run.status !== undefined) return;
@@ -241,6 +261,7 @@ function update(run, events) {
     const foe = run.enemies.find(f => f.id === e.id);
     if (foe) rollBack(run, foe, events);
   }
+  roomHearts(run, events);
   groups(run, events);
   riddle(run, events);
   flameStep(run, events);
@@ -569,5 +590,5 @@ function bowlStep(run, events) {
   }
 }
 
-export const script = { level: null, steps, story, setup, update, contact, onChoose, leave };
+export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave };
 export { BED, HALL, SPOTS };

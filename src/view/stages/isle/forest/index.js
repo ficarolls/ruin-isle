@@ -134,8 +134,15 @@ function antlerMeshes(material) {
   return { board, body, head, tips, torches, flames, roots, all };
 }
 
+/** The trunks as the eye meets them: inside a giant, the root mass or the Elder the eye never stands (the first blind
+ *  player saw a grey wall five times); it comes nearer and higher between them. */
+const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r: r + .45, high: (land(x, z) ?? 14) + 40 })),
+  { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r + .45, high: 60 }, { x: ELDER.x, z: ELDER.z, r: ELDER.r + .6, high: 58 }];
+const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => y < t.high && (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r);
+
 export const forestView = {
   name: 'forest',
+  eyeBlock: eyeInTrunk,
   build({ tinted: tint }) {
     const group = new THREE.Group();
     const material = tint('forest-plain', {});
