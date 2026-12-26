@@ -121,7 +121,7 @@ function readButtons(run, input, events = []) {
   // A hold counts from the press, also while the press waits for its blow to start.
   // The tick it acts on; a press the buffer has let go of (a roll, a lost power, a started blow) keeps no time.
   // A new press while none waits starts its own time; one that joins a waiting press keeps the first one's.
-  if (arsenal.picksWeapon(run)) readPresses(run, freshStrike, accepting);
+  if (arsenal.picksWeapon(run)) readPresses(run, freshStrike, accepting, Boolean(input.calm));
   else if (freshStrike && !waiting) run.buffer.pressedAt = run.tick + 1;
   else if (!run.buffer.strike) run.buffer.pressedAt = null;
   const power = Boolean(input.power);
@@ -137,11 +137,12 @@ function readButtons(run, input, events = []) {
  * by itself, also when it was made and let go while an earlier blow ran. One button: only the last press can be down.
  * `buffer.strike` says whether one waits, as everywhere else.
  */
-function readPresses(run, fresh, accepting) {
+function readPresses(run, fresh, accepting, calm = false) {
   const presses = run.buffer.presses ??= [];
   const last = presses.at(-1);
   if (last && !last.up) {
-    if (run.buttons.hold) last.held++;
+    // A hit-stop spent at once with calm motion (`calm`) passes in no time: it does not make a tap a hold.
+    if (run.buttons.hold) { if (!calm) last.held++; }
     else last.up = true;
   }
   if (fresh && accepting && presses.length < 2) presses.push({ held: 1, up: false });
@@ -1059,8 +1060,8 @@ function hurt(run, e, mark, events) {
   // fourteenths of the Dawn's charge; any other throws the place's own distance. The scripted throw moves him itself.
   // A Ward Stone that takes the blow takes its harm too.
   const harm = mark.harm && !ward ? tuning.harm[mark.harm] : null;
-  // keeper-weapons: a blow taken leaves no press waiting (a stagger too): the next blow needs a new press.
-  if (run.buffer.presses?.length) { run.buffer.presses.length = 0; run.buffer.strike = false; }
+  // keeper-weapons: a blow that leaves his own blow going (light, medium, a mere `still`) leaves his presses and chain too:
+  // a combination is lost only when his blow is (a knock-down, an ended roll, below).
   if (harm) {
     hero.still = run.tick + (harm.down ?? harm.still);
     if (harm.down) {
@@ -1125,7 +1126,7 @@ function takeHearts(run, events) {
  */
 export function calmStep(run, order, tick = input => step(run, input)) {
   const events = [];
-  for (let n = 0; run.freeze && n < 120; n++) events.push(...tick(order.hold ? { hold: true, ax: order.ax, az: order.az } : {}));
+  for (let n = 0; run.freeze && n < 120; n++) events.push(...tick(order.hold ? { hold: true, ax: order.ax, az: order.az, calm: true } : { calm: true }));
   events.push(...tick(order));
   return events;
 }

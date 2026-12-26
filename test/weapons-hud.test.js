@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { weaponStates, played, CARD_MS, NAME_MS, CARDS, LIT_MS } from '../src/app/weapons.js';
+import { weaponStates, played, breaks, BREAK_MS, CARD_MS, NAME_MS, CARDS, LIT_MS } from '../src/app/weapons.js';
 import { linesOf, lineOf } from '../src/app/moves.js';
 import { SETS } from '../src/arsenal.js';
 
@@ -52,4 +52,25 @@ test('each weapon has three signs, named, and its blows light the right one', ()
     assert.equal(lineOf(weapon, { move: set.finish, at: 2, finisher: true, heavy: weapon === 'hammer' }), 'finish');
     assert.equal(lineOf(weapon, { move: set.swap, at: 0, opens: true, swap: true }), null, 'a switch blow plays no sign');
   }
+});
+
+test('a weapon the King took stands until the switcher is seen again, then breaks for .8 s and is gone', () => {
+  const memory = {}, all = ['held', 'owned', 'owned'], taken = ['held', 'owned', 'gone'];
+  assert.deepEqual(breaks(all, { seen: true, cut: false, now: 0 }, memory), all);
+  // The cut back: the switcher is still hidden or fading in, the hammer stands (and no press takes it: not 'owned').
+  for (const now of [100, 500, 1000]) assert.deepEqual(breaks(taken, { seen: false, cut: false, now }, memory), ['held', 'owned', 'taken']);
+  assert.deepEqual(breaks(taken, { seen: true, cut: false, now: 1100 }, memory), ['held', 'owned', 'breaking']);
+  assert.deepEqual(breaks(taken, { seen: false, cut: false, now: 1100 + BREAK_MS - 1 }, memory)[2], 'breaking', 'once begun it plays out');
+  assert.deepEqual(breaks(taken, { seen: true, cut: false, now: 1100 + BREAK_MS }, memory)[2], 'gone');
+  assert.deepEqual(breaks(taken, { seen: true, cut: false, now: 9000 }, memory)[2], 'gone', 'it breaks once');
+  // A film, a pause or a switch in between: simply gone, while it waits or while it breaks.
+  for (const at of ['waiting', 'breaking']) {
+    const m = {};
+    breaks(all, { seen: true, cut: false, now: 0 }, m);
+    breaks(taken, { seen: at === 'breaking', cut: false, now: 10 }, m);
+    assert.deepEqual(breaks(taken, { seen: true, cut: true, now: 20 }, m)[2], 'gone', at);
+    assert.deepEqual(breaks(taken, { seen: true, cut: false, now: 30 }, m)[2], 'gone', `${at}, after`);
+  }
+  // A weapon gone from the start (a checkpoint after the taking) never breaks.
+  assert.deepEqual(breaks(taken, { seen: true, cut: false, now: 0 }, {}), taken);
 });

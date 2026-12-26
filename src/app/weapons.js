@@ -39,6 +39,34 @@ export function weaponStates({ owned = [], held = null, filmed = null }, now, me
   };
 }
 
+/** How long a weapon the King took breaks in the switcher: it cracks, falls and is gone. */
+export const BREAK_MS = 800;
+
+/**
+ * The states the switcher shows, from those of weaponStates: a weapon just gone waits as 'taken' (standing as it was,
+ * no press takes it) until the switcher is seen whole again (`seen`: shown, its fade-in over), then is 'breaking' for
+ * BREAK_MS, then 'gone' (no slot). A film, a pause or a switch before the break ends (`cut`) leaves it simply gone.
+ * `memory` is the switcher's own; pass the same object every call.
+ */
+export function breaks(states, { seen, cut, now }, memory = {}) {
+  memory.was ??= states.slice();
+  memory.at ??= {};
+  return states.map((state, i) => {
+    const was = memory.was[i];
+    memory.was[i] = state;
+    if (state !== 'gone') { delete memory.at[i]; return state; }
+    if (was !== 'gone' && was !== undefined) memory.at[i] = null;
+    if (!(i in memory.at)) return 'gone';
+    if (cut) { delete memory.at[i]; return 'gone'; }
+    if (memory.at[i] === null) {
+      if (!seen) return 'taken';
+      memory.at[i] = now;
+    }
+    if (now - memory.at[i] >= BREAK_MS) { delete memory.at[i]; return 'gone'; }
+    return 'breaking';
+  });
+}
+
 /**
  * A sign of the held weapon was played (its id from lineOf of src/app/moves.js): it lights while the card shows. A
  * sign of another weapon (`weapon`: a throw let go after a switch) lights nothing.
@@ -90,10 +118,17 @@ export function createWeapons(root, { now = () => performance.now(), pick = () =
   root.addEventListener('pointerup', release(true));
   root.addEventListener('pointercancel', release(false));
   root.addEventListener('lostpointercapture', release(false));
-  let memory = {}, shown = '', drawn = '', flashed = null;
+  let memory = {}, broken = {}, shown = '', drawn = '', flashed = null, switches = 0;
+  // Seen whole: shown, no fade or move of its own running, fully opaque (the HUD's return after a film has ended).
+  const seen = () => !root.hidden && root.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false &&
+    !root.getAnimations().length && getComputedStyle(root).opacity === '1';
   return {
     update(input) {
       const view = weaponStates(input, now(), memory);
+      const waiting = broken.at && Object.keys(broken.at).length > 0, body = document.body;
+      const cut = waiting && (memory.switches !== switches || body.classList.contains('film') || body.dataset.state === 'paused');
+      switches = memory.switches;
+      view.states = breaks(view.states, { seen: waiting && !cut && seen(), cut, now: now() }, broken);
       if (sliding !== null && root.hidden) { sliding = null; mark(null); }
       // Every switch: the name flashes for .6 s near the Keeper, where the eye is (the corner is far from it).
       if (memory.switches > 0 && memory.at !== flashed) {
@@ -107,14 +142,9 @@ export function createWeapons(root, { now = () => performance.now(), pick = () =
       if (key === shown) return;
       shown = key;
       buttons.forEach((b, i) => {
-        // A weapon the King takes breaks in the switcher (once, as it goes).
-        if (view.states[i] === 'gone' && b.dataset.state && b.dataset.state !== 'gone') {
-          b.classList.remove('breaking');
-          void b.offsetWidth;
-          b.classList.add('breaking');
-        }
+        // A weapon the King takes stands, then breaks where the player sees it (breaks); no press takes it meanwhile.
         b.dataset.state = view.states[i];
-        b.disabled = view.states[i] === 'gone';
+        b.disabled = !['held', 'owned'].includes(view.states[i]);
       });
       card.hidden = !view.name;
       label.textContent = view.name ?? '';
@@ -128,6 +158,6 @@ export function createWeapons(root, { now = () => performance.now(), pick = () =
       for (const li of list.children) li.classList.toggle('lit', li.dataset.line === view.lit);
     },
     played(id, weapon) { played(memory, id, now(), weapon); },
-    reset() { memory = {}; shown = ''; flashed = null; flash.classList.remove('on'); for (const b of buttons) { b.classList.remove('breaking'); delete b.dataset.state; } }
+    reset() { memory = {}; broken = {}; switches = 0; shown = ''; flashed = null; flash.classList.remove('on'); for (const b of buttons) delete b.dataset.state; }
   };
 }
