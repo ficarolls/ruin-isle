@@ -17,7 +17,7 @@ const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .6
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
-const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7;
+const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7, LAMP = 8;
 const ROWS = 3, SLOTS = 256, STATIC = SLOTS - 1;
 
 // ---------------------------------------------------------------- shapes, built once
@@ -138,7 +138,7 @@ function shapeOf(thing) {
         shaped(tilt(cyl(.1, .05, 2, 5).rotateZ(-.8).translate(-.6, 4.8, 0)), WOOD_PALE, TRUNK), shaped(tilt(cyl(.08, .04, 1.6, 5).rotateZ(.9).translate(.5, 5.6, .2)), WOOD_PALE, TRUNK)];
     }
     // A mushroom must be seen before it throws (the first blind player never saw one): a wide bright cap with pale spots.
-    case 'mushroom': return [shaped(cyl(.4, .32, .3, 8), PALE_STONE), shaped(wobble(blob(1.15, 0, .3, 0).scale(1, .34, 1), s, .06), [.92, .42, .12], SHINE),
+    case 'mushroom': return [shaped(cyl(.4, .32, .3, 8), PALE_STONE), shaped(wobble(blob(1.15, 0, .3, 0).scale(1, .34, 1), s, .06), [.95, .45, .12], LAMP),
       ...[0, 1, 2, 3, 4].map(i => shaped(wobble(blob(.13, Math.cos(i * 1.26 + s) * .62, .47, Math.sin(i * 1.26 + s) * .62, 1), s + i, .01), [.98, .9, .74]))];
     // Wet moss is dark green and stands up in a soft hump: what stops the fire reads at once.
     case 'moss': return [0, 1, 2].map(i => shaped(wobble(blob(.62 - i * .1, Math.cos(i * 2.3 + s) * .35, .22 + i * .08, Math.sin(i * 2.3 + s) * .35), s + i, .14), i % 2 ? [.05, .2, .09] : [.08, .26, .12]));
@@ -252,6 +252,8 @@ if (vPart > 3.5 && vPart < 4.5) {
   glow = vec3(.35, .3, .18) * crack * (.4 + vGlow);
 }
 if (vPart > 4.5 && vPart < 5.5) glow = vec3(1.6, 1., .35) * smoothstep(.85, .95, vLocal.y) * .6;
+// A lamp (the forest's mushrooms): its own warm light, which the ash of an unlit place does not take.
+if (vPart > 7.5) glow = vTint * .85;
 diffuseColor.rgb = c;`;
 
 // ---------------------------------------------------------------- flames

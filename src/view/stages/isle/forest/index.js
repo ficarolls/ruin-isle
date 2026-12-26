@@ -109,13 +109,16 @@ function waterGeometry() {
  */
 function roofGeometry() {
   const parts = [], lump = (x, y, z, r) => parts.push(tinted(new THREE.IcosahedronGeometry(r, 1).scale(1, .62, 1).translate(x, y, z), 'crown'));
-  const open = (x, z) => Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r + 3 || x > -94;
+  // The glade opens only once one stands on it: its rim stays under the crowns' overhang.
+  const open = (x, z) => Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r - 7 || x > -94;
   for (const [x, z, r] of GIANTS) if (!open(x, z) && !(x > SPIT.x0 - 1.5 && x < SPIT.x1 + 1.5 && z > SPIT.z0 - 2.5 && z < SPIT.z1 + 2.5)) lump(x, (land(x, z) ?? FLOOR) + 21, z, 8 + r * 2);
   for (let z = BOUNDS.z0 + 4; z < -164; z += 10) for (let x = BOUNDS.x0 + 4; x < BOUNDS.x1; x += 10) {
     const jx = x + (hash(x, z) - .5) * 7, jz = z + (hash(z, x) - .5) * 7, y = land(jx, jz);
     if (y === null || open(jx, jz) || hash(jx * .3, jz * .7) < .08) continue;
     lump(jx, Math.max(y, FLOOR) + 19 + hash(jx, jz * 2) * 4, jz, 11 + hash(jz, jx * 3) * 3);
   }
+  // Low crowns over the curtain between the burning tree and the glade: the way under them, no sky through it.
+  for (const [x, z] of [[-172, -214.5], [-182, -215], [-165, -216]]) lump(x, (land(x, z) ?? FLOOR) + 15, z, 7);
   lump(ELDER.x, 72, ELDER.z, 30);
   return mergeGeometries(parts);
 }

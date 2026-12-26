@@ -159,7 +159,10 @@ const PLACED = [
   [-110, -230, 2.6], [-132, -214, 2.4], [-128, -232, 2.8], [-150, -220, 3],
   [-138.6, -204.2, 1.3], [-138.6, -197.8, 1.3],
   [-120, -210, 2], [-143, -213, 1.4], [-155, -212.5, 1.6],
-  [-184, -186, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8]
+  [-184, -186, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8],
+  // A curtain between the burning tree and the glade (the first blind player saw the open sky through it): the way
+  // passes between its middle two; the glade's sky is kept for the moment one walks out onto it.
+  [-178.5, -214, 2.6], [-186, -215, 2.4], [-193, -213, 2.6], [-161.5, -215.5, 2.2]
 ];
 /** The road and the bots' ways: nothing grows on them. */
 const WAYS = [...ROAD_LINES, ROAD_IN, [[-130, -196], [-138, -190], [-142, -190], [-147, -190], [-152, -193], [-157, -199]],
