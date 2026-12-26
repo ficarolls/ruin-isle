@@ -151,10 +151,66 @@ def bench_slot():
         yield
 
 
+# bench.py and smoke.py take this one lock (a folder made at once or not at all), so two of them started together queue
+# instead of each waiting ten minutes for the other. check.py takes no lock and waits for nobody: it is waited for.
+CHECK_LOCK = Path(tempfile.gettempdir()) / 'ruin-isle-browser-checks.lock'
+held_lock = False
+
+
+def pid_alive(pid):
+    processes = windows_processes() if os.name == 'nt' else unix_processes()
+    return pid in processes
+
+
+def take_check_lock(end):
+    global held_lock
+    if held_lock:
+        return
+    told = False
+    while True:
+        try:
+            CHECK_LOCK.mkdir()
+            (CHECK_LOCK / 'pid').write_text(str(os.getpid()), encoding='utf-8')
+            held_lock = True
+            import atexit
+            atexit.register(drop_check_lock)
+            return
+        except FileExistsError:
+            try:
+                owner = int((CHECK_LOCK / 'pid').read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                owner = None
+            # A lock whose process is gone is left over: clear it (a lock still being written gets a moment).
+            if owner is not None and not pid_alive(owner):
+                drop_check_lock(force=True)
+                continue
+        left = end - time.monotonic()
+        if left <= 0:
+            raise RuntimeError(f'Another bench or smoke still holds {CHECK_LOCK} after 10 minutes')
+        if not told:
+            print(f'Waiting up to 10 minutes for another bench or smoke run ({CHECK_LOCK})', file=sys.stderr, flush=True)
+            told = True
+        time.sleep(min(2, left))
+
+
+def drop_check_lock(force=False):
+    global held_lock
+    if not (held_lock or force):
+        return
+    held_lock = False
+    for item in (CHECK_LOCK / 'pid', CHECK_LOCK):
+        try:
+            item.unlink() if item.name == 'pid' else item.rmdir()
+        except OSError:
+            pass
+
+
 def wait_for_checks():
+    """The lock among bench and smoke, then no check.py of this machine still drawing (until the process ends)."""
     end = time.monotonic() + CHECK_WAIT
+    take_check_lock(end)
     waiting = False
-    while others := active_checks():
+    while others := {pid: program for pid, program in active_checks().items() if 'check.py' in program}:
         left = end - time.monotonic()
         busy = '\n'.join(f'  pid {pid}: {program}' for pid, program in others.items())
         if left <= 0:
