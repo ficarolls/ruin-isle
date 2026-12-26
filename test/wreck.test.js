@@ -3,7 +3,7 @@ import test from 'node:test';
 import { boxGapOf } from '../src/geometry.js';
 import { roadHolds } from '../src/lab/road.js';
 import { playOrder } from '../src/lab/travel.js';
-import { wreck } from '../src/lab/wreck.js';
+import { wreck, wreckedFlight } from '../src/lab/wreck.js';
 import { grounds } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { ROADS } from '../src/levels/isle/hearth/village.js';
@@ -18,27 +18,13 @@ function hearth(seed) {
   return run;
 }
 
-function beforeFlight(seed) {
-  const run = createRun({ level: 'isle', from: 'top', seed });
-  // The bowl is lit. Enter the real memory so its return puts Tavi at the same takeoff as the whole chapter.
-  run.enemies = [];
-  run.lit = ['meadow'];
-  run.powers.spear = true;
-  run.tale.phase = 'isle';
-  run.tale.memory = 1;
-  run.stepName = 'free';
-  run.story.bowl = 'lit';
-  step(run);
-  return run;
-}
-
-test('ten orders of breaking the Hearth leave a return from every reachable floor', () => {
+// Two seeds here; npm run fights runs ten (tools/wreck.mjs).
+test('two orders of breaking the Hearth leave a return from every reachable floor', () => {
   const failures = [], glides = [];
-  for (let seed = 1; seed <= 10; seed++) {
-    const run = beforeFlight(seed), result = wreck(run, 'hearth', seed);
+  for (let seed = 1; seed <= 2; seed++) {
+    const { result, trip } = wreckedFlight(seed);
     assert.equal(result.broken.length, data.things.length);
     if (result.stuck.length) failures.push({ seed, stuck: result.stuck.length, first: result.stuck[0] });
-    const trip = playOrder(['hearth'], seed, run);
     if (!trip.won || trip.faults.length) glides.push({ seed, completed: trip.completed, faults: trip.faults });
   }
   assert.deepEqual(glides, [], 'the traveller lands, rests and opens the book with the Hearth wrecked');

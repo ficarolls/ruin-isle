@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "fights": "node tools/fights.mjs",
+    "fights": "node tools/fights.mjs && node tools/fights.mjs --order meadow,hearth --seeds 2 && node tools/wreck.mjs --seeds 10",
     "build": "node build.mjs",
     "serve": "node serve.mjs",
     "smoke": "uv run --no-project --with playwright==1.66.0 python tools/smoke.py",

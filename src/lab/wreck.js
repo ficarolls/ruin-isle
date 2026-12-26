@@ -3,6 +3,9 @@ import { levelOf } from '../levels/index.js';
 import { keep, KINDS, MATTER, restore } from '../toys.js';
 import { roadGrid } from '../lost.js';
 import { floor } from '../levels/ground.js';
+import { LEVELS } from '../levels/index.js';
+import { createRun, step } from '../sim.js';
+import { playOrder } from './travel.js';
 
 /** Leave the part wrecked, then see which floors can be reached but cannot get back to the road. */
 export function wreck(run, part, seed) {
@@ -39,4 +42,26 @@ export function wreck(run, part, seed) {
   // down under the wall) is no place one stands in play: the wall's wind turns whoever comes near it.
   const byWall = p => walled(p.x, p.z) || [[.8, 0], [-.8, 0], [0, .8], [0, -.8]].some(([dx, dz]) => walled(p.x + dx - Math.sign(dx) * .5, p.z + dz - Math.sign(dz) * .5));
   return { stuck: there.queue.filter(k => !back.seen[k]).map(grid.point).filter(p => !bySea(p) && !byWall(p)), broken };
+}
+
+/** On the crag's top with the meadow's fire lit, the memory behind: the takeoff of the whole chapter. */
+function beforeFlight(seed) {
+  const level = LEVELS.isle;
+  const run = createRun({ level: 'isle', from: 'top', seed });
+  // The bowl is lit. Enter the real memory so its return puts Tavi at the same takeoff as the whole chapter.
+  run.enemies = [];
+  run.lit = ['meadow'];
+  run.powers.spear = true;
+  run.tale.phase = 'isle';
+  run.tale.memory = 1;
+  run.stepName = 'free';
+  run.story.bowl = 'lit';
+  step(run);
+  return run;
+}
+
+/** The Hearth wrecked by a seed, then the traveller flies there from the crag and plays it: `{ result, trip }`. */
+export function wreckedFlight(seed) {
+  const run = beforeFlight(seed), result = wreck(run, 'hearth', seed);
+  return { result, trip: playOrder(['hearth'], seed, run) };
 }
