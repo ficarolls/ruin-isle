@@ -25,6 +25,10 @@ export const FOES = {
   slasher: { file: 'slasher', tall: 1.9, walk: 'Walk', rest: 'Idle', moves: { slash: 'Slash', bash: 'Bash' } },
   orrin: { file: 'orrin', tall: 1.8, walk: 'Idle', rest: 'Idle', moves: { teach: 'Teach' }, moods: { welcome: 'Welcome', laugh: 'Laugh' } },
   tusk: { file: 'tusker', tall: 1.6, glow: GLOW_VIOLET, walk: 'Walk', fast: 'Run', rest: 'Idle', moves: { gore: 'Gore', charge: 'Charge' } },
+  // The forest's (isle-forest, models by isle-cast-2): the thornling rolls and bursts its needles; the pretender (the
+  // mimic's file) stands as a tree, walks, strikes crosswise and sweeps its roots.
+  thornling: { file: 'thornling', tall: .7, walk: 'Walk', rest: 'Idle', moves: { roll: 'Roll', needles: 'Burst' } },
+  pretender: { file: 'mimic', tall: 6.4, walk: 'Walk', rest: 'Tree', moves: { cross: 'Cross', roots: 'Sweep' } },
   watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true, moves: {
     fist: 'Fist', sweep: 'Sweep', stones: 'Stones', club: 'ClubLeft', smash: 'ClubRight', charge: 'Charge', quake: 'Sweep'
   } }
@@ -46,9 +50,11 @@ export function makeModelFoe(name, gltf) {
   model.traverse(o => {
     if (!o.isMesh) return;
     const glow = info.glow ?? {};
+    // A body of plain vertex colours (the thornling's `Props`) keeps them.
+    const painted = o.material.name === 'Props' && !!o.geometry.attributes.color;
     o.material = toon({ key: `foe-${name}-${o.material.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      fade: true, uniforms, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
-      albedo: (glow.albedo ?? '') + BURN_ALBEDO });
+      fade: true, uniforms, vertexColors: painted, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
+      albedo: (painted ? 'diffuseColor.rgb = vStone.rgb;\n' : '') + (glow.albedo ?? '') + BURN_ALBEDO });
     materials.push(o.material);
     if (o.geometry.attributes._piece) o.customDepthMaterial = pieceDepth(THREE, uniforms);
     o.castShadow = o.receiveShadow = true;
