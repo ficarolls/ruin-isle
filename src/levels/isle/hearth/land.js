@@ -13,9 +13,9 @@ const inRect = (r, p) => p.a >= r.a0 && p.a <= r.a1 && p.f >= r.f0 && p.f <= r.f
 const BUILT = [...HOUSES.map((h, i) => ({ frame: h, rects: [SHELLS[i].plinth, ...SHELLS[i].stairs].filter(Boolean) })),
   { frame: TOWER_SHELL.frame, rects: [TOWER_SHELL.plinth, ...TOWER_SHELL.stairs] }];
 const REACH = 9;
-/** The highest built top at (x, z): a plinth, a stair, a garden wall; null where none is. `open`: the garden's
- *  cracked stone is broken. */
-export function built(x, z, open = false) {
+/** The highest built top at (x, z): a plinth, a stair, a garden wall; null where none is. The garden's west wall
+ *  keeps a gap: its cracked stone is a thing of the rules (toys.js) while it stands. */
+export function built(x, z, open = true) {
   let top = null;
   for (const b of BUILT) {
     if (Math.abs(x - b.frame.x) > REACH || Math.abs(z - b.frame.z) > REACH) continue;

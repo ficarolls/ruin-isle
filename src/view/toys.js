@@ -109,6 +109,9 @@ function shapeOf(thing) {
       const rock = wobble(new THREE.DodecahedronGeometry(.95, 1).scale(1, .85, .9).translate(0, .78, 0), s, .12);
       return [shaped(rock, STONE, CRACK)];
     }
+    // A cracked stone filling a gap in a wall to its top; a plain wooden door (the road check's planted fault).
+    case 'wallstone': return [shaped(wobble(box(1.5, 2.4, .66, 0, 0, 0).rotateY(thing.turn ?? 0), s, .06), STONE, CRACK)];
+    case 'door': return [shaped(box(1.4, 2.2, .14), WOOD, CHAR), ...[.5, 1.7].map(y => shaped(box(1.44, .1, .16, 0, y), IRON))];
     case 'crystal': return [0, 1, 2].map(i => shaped(new THREE.OctahedronGeometry(.3 - i * .06, 0).scale(1, 3.4 - i * .6, 1)
       .rotateZ((i - 1) * .32).rotateY(s + i * 2).translate((i - 1) * .22, .9 - i * .12, (i % 2) * .15), CRYSTAL, SHINE));
     case 'gourd': return [shaped(wobble(lathe([[0, 0], [.32, .06], [.46, .3], [.44, .52], [.28, .74], [.05, .8]], 12), s, .05), GOURD, SEAM),
@@ -805,6 +808,7 @@ export function makeToys(kit, level, ground) {
         effects.dust(e.x, y, e.z, 7, 1.6, .5, [.62, .5, .42]);
         rig.shake(.12 * near(run, e));
         break;
+      case 'wallstone':
       case 'stone':
         chips(e.x, y + .5, e.z, 16, STONE, 5, .24, .7); chips(e.x, y + .5, e.z, 8, PALE_STONE, 7, .12, .5);
         effects.sparks(e.x, y + .9, e.z, 10, GOLD, 4);

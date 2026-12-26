@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GROUND } from '../../../../levels/isle/hearth/base.js';
 import { BENCH, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, SQUARE, WELL } from '../../../../levels/isle/hearth/village.js';
-import { BOARDS, CHESTS, GARDEN, LAMP, LECTERN, SHELLS, TOWER_SHELL, gardenLand } from '../../../../levels/isle/hearth/shell.js';
+import { BOARDS, CHESTS, DOOR_W, GARDEN, LAMP, LECTERN, SHELLS, TOWER_SHELL, gardenLand } from '../../../../levels/isle/hearth/shell.js';
 
 export const TINT = {
   paving: [.62, .58, .52], stone: [.6, .57, .52], step: [.7, .66, .6], plaster: [.86, .8, .68], roof: [.66, .36, .22],
@@ -81,7 +81,7 @@ export function staticBlocks() {
 
 /** The doors that open, each its own geometry (hidden once open). */
 export function doorBlocks() {
-  return SHELLS.flatMap((s, i) => s.door ? [{ name: s.door.name, geometry: frameBox(HOUSES[i], s.door.a - .6, s.door.a + .6, s.door.f - .3, s.door.f, s.door.base, s.door.base + 2.2, TINT.wood) }] : []);
+  return SHELLS.flatMap((s, i) => s.door ? [{ name: s.door.name, geometry: frameBox(HOUSES[i], s.door.a - DOOR_W / 2, s.door.a + DOOR_W / 2, s.door.f - .3, s.door.f, s.door.base, s.door.base + 2.2, TINT.wood) }] : []);
 }
 
 /** The part's material for tinted blocks. */

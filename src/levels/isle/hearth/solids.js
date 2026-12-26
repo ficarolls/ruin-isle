@@ -4,7 +4,7 @@
 // garden's walls are land (land.js); roofs and the belfry boards (shell.js).
 import { GROUND } from './base.js';
 import { BENCH, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, WELL } from './village.js';
-import { SHELLS, TOWER_SHELL, out } from './shell.js';
+import { DOOR_W, SHELLS, TOWER_SHELL, out } from './shell.js';
 
 /** A wall of a thing's frame as a turned box of the rules. */
 const boxOf = (frame, w, extra = {}) => ({ name: w.name, box: true, turn: frame.yaw, ...out(frame, w.a, w.f), hx: w.ha, hz: w.hf, low: w.low, high: w.high, ...extra });
@@ -15,7 +15,7 @@ export function villageColliders() {
     const shell = SHELLS[i];
     for (const w of shell.walls) result.push(boxOf(h, w));
     // A door that opens is a gate of the part until it is open.
-    if (shell.door) result.push(boxOf(h, { name: `door-${shell.door.name}`, a: shell.door.a, f: shell.door.f - .15, ha: .6, hf: .15, low: shell.door.base - .2, high: shell.door.base + 2.2 }, { gate: `door-${shell.door.name}` }));
+    if (shell.door) result.push(boxOf(h, { name: `door-${shell.door.name}`, a: shell.door.a, f: shell.door.f - .15, ha: DOOR_W / 2, hf: .15, low: shell.door.base - .2, high: shell.door.base + 2.2 }, { gate: `door-${shell.door.name}` }));
   }
   for (const w of TOWER_SHELL.walls) result.push(boxOf(TOWER_SHELL.frame, w));
   result.push({ name: 'well', x: WELL.x, z: WELL.z, r: WELL.r, low: GROUND - 1, high: GROUND + .9 });

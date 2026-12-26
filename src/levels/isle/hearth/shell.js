@@ -19,14 +19,16 @@ export function into(t, x, z) {
   return { a: dx * c - dz * s, f: dx * s + dz * c };
 }
 
-/** The stone a house stands on: its walls and .4 m round them. Before its door stairs of risers at most .3 m and
+/** The stone a house stands on: its walls and .4 m round them, 1.3 m before its front (a landing at the door). Then stairs of risers at most .3 m and
  *  treads of .4 m, 1.8 m wide, down to the square. */
-export const PLINTH = { margin: .4, riser: .3, tread: .4, width: 1.8 };
+export const PLINTH = { margin: .4, front: 1.3, riser: .3, tread: .4, width: 1.8 };
 /** How far a roof runs out over the walls, and its rise to the ridge (tools/hearth.py's gables). */
 const ROOF = { cottage: { rise: 2.1, over: .55 }, tall: { rise: 2.5, over: .55 }, long: { rise: 2.1, over: .55 } };
 /** Where a house's door is along its front. */
 const DOOR_A = { cottage: -1.2, tall: 0, long: 0 };
 const WALL = .3;
+/** A door's width: wide enough that the road check's half-metre grid finds the way through it at any turn. */
+export const DOOR_W = 1.6;
 
 /**
  * The doors that open (one per house of the three; the rest are painted shut): `bakery` and `book` open to the power
@@ -43,24 +45,24 @@ const doorOf = i => DOORS.find(d => d.house === i) ?? null;
 /** Everything of one house: its plinth's rectangle, its stairs, walls, roof planes and door. */
 export function houseShell(h, i) {
   const base = GROUND + h.plinth, hw = h.w / 2, hd = h.d / 2, roof = ROOF[h.kind], door = doorOf(i), da = DOOR_A[h.kind];
-  const plinth = h.plinth > .05 ? { a0: -hw - PLINTH.margin, a1: hw + PLINTH.margin, f0: -hd - PLINTH.margin, f1: hd + PLINTH.margin, top: base } : null;
+  const plinth = h.plinth > .05 ? { a0: -hw - PLINTH.margin, a1: hw + PLINTH.margin, f0: -hd - PLINTH.margin, f1: hd + PLINTH.front, top: base } : null;
   // Stairs: n risers from the plinth's top to the ground; n - 1 treads stand out in front of the plinth.
   const n = plinth ? Math.max(1, Math.ceil(h.plinth / PLINTH.riser - 1e-9)) : 0;
   const stairs = [];
   for (let k = 1; k < n; k++) {
     stairs.push({ a0: da - PLINTH.width / 2, a1: da + PLINTH.width / 2, f0: plinth.f1 + (k - 1) * PLINTH.tread, f1: plinth.f1 + k * PLINTH.tread, top: GROUND + h.plinth * (n - k) / n });
   }
-  // Walls: a shut house is one block to its eaves; an open one four walls with a gap of 1.2 m at its door.
+  // Walls: a shut house is one block to its eaves; an open one four walls with a gap of DOOR_W at its door.
   const top = base + h.h, walls = [];
   if (!door) walls.push({ name: `house-${i}`, a: 0, f: 0, ha: hw, hf: hd, low: GROUND - 1, high: top });
   else {
     walls.push({ name: `house-${i}-back`, a: 0, f: -hd + WALL / 2, ha: hw, hf: WALL / 2, low: base - .2, high: top });
     for (const side of [-1, 1]) walls.push({ name: `house-${i}-side`, a: side * (hw - WALL / 2), f: 0, ha: WALL / 2, hf: hd, low: base - .2, high: top });
-    const l = da - .6, r = da + .6;
+    const l = da - DOOR_W / 2, r = da + DOOR_W / 2;
     walls.push({ name: `house-${i}-front`, a: (-hw + l) / 2, f: hd - WALL / 2, ha: (l + hw) / 2, hf: WALL / 2, low: base - .2, high: top });
     walls.push({ name: `house-${i}-front`, a: (r + hw) / 2, f: hd - WALL / 2, ha: (hw - r) / 2, hf: WALL / 2, low: base - .2, high: top });
     // Over the door the wall goes on from 2.2 m.
-    walls.push({ name: `house-${i}-lintel`, a: da, f: hd - WALL / 2, ha: .6, hf: WALL / 2, low: base + 2.2, high: top });
+    walls.push({ name: `house-${i}-lintel`, a: da, f: hd - WALL / 2, ha: DOOR_W / 2, hf: WALL / 2, low: base + 2.2, high: top });
   }
   // The porch posts of a long house.
   if (h.kind === 'long') for (const s of [-1.7, 1.7]) walls.push({ name: `house-${i}-post`, a: s, f: hd + 1.6, ha: .15, hf: .15, low: base - 1, high: base + 2.6 });
