@@ -866,11 +866,16 @@ export const ISLE_PHASES = {
     run.solids = level.solids(run);
     // By the support's own id: a rider at its trailing edge goes along too, not only one over its new place.
     const ride = body => {
-      const carried = !body.air && !body.vy && body.on ? level.carryOf(body.on, run.tick) : null;
+      const carried = !body.air && !body.vy && body.on ? level.carryOf(body.on, run.tick, body) : null;
       if (!carried?.move) return false;
       body.x += carried.move.x;
       body.z += carried.move.z;
       body.y = carried.top;
+      // A board that turns (src/board.js) turns its riders with it.
+      if (carried.turn && body.fx !== undefined) {
+        const c = Math.cos(carried.turn), n = Math.sin(carried.turn), { fx, fz } = body;
+        Object.assign(body, { fx: fx * c - fz * n, fz: fx * n + fz * c });
+      }
       return true;
     };
     for (const e of run.enemies) if (e.state !== 'dead' && ride(e)) groundOf(run).settle(e, e.radius, run.gates, run.solids);
