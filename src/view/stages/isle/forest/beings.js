@@ -98,9 +98,12 @@ function flameAt(run, t) {
   const atFlick = face(st.white, st.flick), atTavi = face(st.white, h), i = beatAt(t), [from, clip, long] = BEATS[i];
   const next = BEATS[i + 1]?.[0] ?? SCENE.end, k = (t - from) / Math.max(.01, next - from), time = Math.min(long, (t - from) * (long / Math.max(.01, next - from)));
   const inHollow = { x: o.x, y: o.y - .3, z: o.z };
+  // Turned to Flick, but open to the eye of the beat (a three-quarter face, never edge-on).
+  const toward = eye => face(st.white, lerp3(st.flick, eye, .45));
   let p = st.white, yaw = atFlick, size = 1;
   if (clip === 'Peek') { p = inHollow; yaw = face(o, h); }
-  else if (clip === 'StepOut') { p = lerp3(inHollow, st.white, ease(k)); yaw = face(p, st.flick); }
+  else if (clip === 'StepOut') { p = lerp3(inHollow, st.white, ease(k)); yaw = face(p, lerp3(st.flick, st.twoEye, .45)); }
+  else if (clip === 'LookOver') yaw = toward(st.lookEye);
   else if (clip === 'TurnBack') yaw = atFlick;                       // the motion itself turns it round
   else if (clip === 'Bow') { p = { ...st.white, y: st.white.y - .3 * ease(k / .3) }; yaw = atTavi; }
   else if (clip === 'IntoBlade') {
