@@ -27,10 +27,24 @@ export const heightAt = (pose, a, s) => pose.y + a * Math.tan(pose.pitch ?? 0) +
 /** Whether a point of a board's frame lies on it. */
 export const within = (board, { a, s }) => Math.abs(a) <= board.hl + 1e-9 && Math.abs(s) <= board.hw + 1e-9;
 
+/** Cache the plane and its enclosing rectangle for a board whose pose is fixed. */
+export function prepareBoard(board) {
+  const { x, z, yaw, pitch, roll } = board.pose;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const hx = Math.abs(c) * board.hl + Math.abs(s) * board.hw + 1e-9;
+  const hz = Math.abs(s) * board.hl + Math.abs(c) * board.hw + 1e-9;
+  return { ...board, plane: { c, s, rise: Math.tan(pitch ?? 0), tilt: Math.tan(roll ?? 0) },
+    bounds: { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz } };
+}
+
 /** The board's top at (x, z) now, or null off it. */
 export function topOf(board, x, z) {
-  const p = local(board.pose, x, z);
-  return within(board, p) ? heightAt(board.pose, p.a, p.s) : null;
+  const { pose, plane } = board, dx = x - pose.x, dz = z - pose.z;
+  const c = plane?.c ?? Math.cos(pose.yaw), s = plane?.s ?? Math.sin(pose.yaw);
+  const a = dx * c + dz * s, side = dz * c - dx * s;
+  // (through `within`, so a board's own shape rules, such as isle-forest's rounded corners, still apply)
+  if (!within(board, { a, s: side })) return null;
+  return plane ? pose.y + a * plane.rise + side * plane.tilt : heightAt(pose, a, side);
 }
 
 /** The shortest turn from angle `from` to angle `to`. */
