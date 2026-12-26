@@ -18,19 +18,31 @@ const AIR = {
   shadowRadius: 3.5
 };
 
+/** Where the roof begins: the gate at the way in. East of GATE_OPEN the morning is open; by GATE_SHUT it is teal. */
+const GATE_OPEN = -86, GATE_SHUT = -102;
+const blend = (a, b, k) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k) : a + (b - a) * k;
+
 /** Under the roof the hour is bent: the sky's light comes down teal and dim, the sun through the holes amber, the air
- *  between the trunks teal in three planes. */
+ *  between the trunks teal in three planes; at the way in it bends little by little, from the open morning to the teal
+ *  within ten steps of the gate. Shadow sides lean blue. */
 export function bend(run, hour) {
   if (run.part !== 'forest' || !hour) return null;
   const h = run.hero;
   if (Math.hypot(h.x - GLADE.x, h.z - GLADE.z) < GLADE.r - 4 || h.y > 50) return null;
   const night = hour.sun?.[1] < .02;
-  return {
-    skylight: night ? [hour.skylight[0] * .8, hour.skylight[1] * .9, hour.skylight[2] * .9] : [.20, .27, .26],
-    bounce: night ? hour.bounce : [.18, .14, .07],
+  const k = Math.min(1, Math.max(0, (GATE_OPEN - h.x) / (GATE_OPEN - GATE_SHUT)));
+  if (k <= 0) return null;
+  const under = {
+    skylight: night ? [hour.skylight[0] * .8, hour.skylight[1] * .9, hour.skylight[2] * .9] : [.16, .25, .30],
+    bounce: night ? hour.bounce : [.15, .12, .08],
     sunlight: night ? hour.sunlight : [hour.sunlight[0] * 1.1, hour.sunlight[1] * .9, hour.sunlight[2] * .5],
     ...(night ? { airDensity: [hour.airDensity[0] * 1.6, hour.airDensity[1], hour.airDensity[2], hour.airDensity[3]] } : AIR)
   };
+  if (k >= 1) return under;
+  // Ten steps of the gate: every number of the hour moves toward the roof's (a step of the patch, held by its value).
+  const patch = {};
+  for (const [key, v] of Object.entries(under)) patch[key] = hour[key] === undefined ? v : blend(hour[key], v, Math.round(k * 8) / 8);
+  return patch;
 }
 
 /** The warm lights near the eye: the riddle's torch, the burning tree, the torches and bowl on his back. */
@@ -53,7 +65,7 @@ export function lights(run) {
 const SLANT = new THREE.Vector3(.36, -1, .28).normalize();
 const SHAFTS = [[-118, -216, 3.2], [-127, -209, 2.4], [-134, -199, 3.6], [-146, -207, 2.6], [-153, -196, 3], [-139, -222, 3.4],
   [-110, -227, 2.8], [-161, -213, 3.8], [-171, -204, 2.6], [-176, -190, 3.2], [-150, -250, 4], [-161, -262, 3.4],
-  [-131, -240, 3], [-96, -216, 2.6], [-186, -214, 3.6], [-166, -180, 3]];
+  [-131, -240, 3], [-96, -216, 2.6], [-186, -214, 3.6], [-166, -180, 3], [-101, -213, 2.2], [-105, -221, 2.8], [-93, -219, 1.8]];
 
 export function makeShafts() {
   const card = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0);
