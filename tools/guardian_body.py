@@ -350,22 +350,16 @@ def build_body(SCULPT, PLATES, OUT, TRIS=26000):
 # written: the skin's edge at a break is a straight line, and what lies under it is one flat face of fresh stone with a
 # few straight chiselled edges, made of the cut's own vertices (skinned as the skin round it: no slit opens). Units are
 # the rig's (0.9 m).
-SHIN_DEPTH = .27 / .9          # how deep the shin plates are, at the front of the shin
 ARM_CHISEL = math.radians(9)   # the stump's cut leans a little off square to the forearm
 ARM_FACETS, ARM_LIFT = 3, .15  # the stump's face: three chiselled facets meeting at a point a little proud
-CAPE_DEPTH = .42 / .9          # the cape comes off deeper: his outline is clearly slimmer after
-# the cape's nine cells (Blender x0, x1, z0, z1): three columns (a shoulder blade, the spine, a shoulder blade) and
-# three rows (above the hips, the small of the back, the blades); the outer cells narrower at the top, where the arms'
-# stone reaches in behind the shoulders
-CAPE_CELLS = [(-2.0, -.7, 5.6, 6.55), (-.7, .7, 5.6, 6.55), (.7, 2.0, 5.6, 6.55),
-              (-2.0, -.7, 6.55, 7.45), (-.7, .7, 6.55, 7.45), (.7, 2.0, 6.55, 7.45),
-              (-1.6, -.7, 7.45, 8.4), (-.7, .7, 7.45, 8.4), (.7, 1.6, 7.45, 8.4)]
-CAPE_STEPS = (0, .18, .1, .25, .05, .2, .12, 0, .22)   # each facet's extra depth (m), cell by cell: steps of .1-.25 m
-SHIN_STEPS = (0, .12, .1, 0)   # the shin's four facets: two columns, two rows
-FACET_TILT = math.radians(5)   # and each facet turned a few degrees off the stone's own run
+# Under the cape and the shin plates lies the same skin, thinner: a copy of the skin they take off (its topology and its
+# weights), moved in along strongly smoothed normals and smoothed itself until the deep folds are shallow ones; the
+# move eases to a short broken lip at the rim. Metres (the rig's unit is .9 m).
+SHELL = {1: dict(depth=.3, lip=(.1, .2), fade=.4, smooth=40), 4: dict(depth=.17, lip=(.06, .12), fade=.25, smooth=20)}
+SHELL[5] = SHELL[4]
 
 def plane_cuts(me, rig):
-    """Cuts the body mesh along the breaks' planes (in place) and returns the planes for break_faces()."""
+    """Cuts the body mesh along the forearms' planes, the elbow and the wrist (in place), and returns those planes."""
     head = lambda nm: Vector(rig.data.bones['mixamorig:' + nm].head_local[:])
     bm = bmesh.new(); bm.from_mesh(me)
     bm.verts.ensure_lookup_table()
@@ -375,44 +369,6 @@ def plane_cuts(me, rig):
         geom = list(set(faces) | {e for f in faces for e in f.edges} | {v for f in faces for v in f.verts})
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no, dist=1e-6)
     planes = {}
-    rng = np.random.default_rng(11)
-
-    def facets(k, boxes, keep, out, depth, steps, seen):
-        """The break k as cells, boxes (x0, x1, z0, z1) cut out of the stone by level and upright planes (Blender x, z),
-        each cell taken off behind its own facet: a plane at the cell's outer skin, `depth` plus its step in, turned
-        like the skin there (its normals' mean, half way to `out`) and a few degrees more. `keep`: the stone the break
-        is on; `seen`: which skin counts as the cell's outside (faces looking out)."""
-        for x0, x1, z0, z1 in boxes:
-            for z in (z0, z1):
-                cut(lambda c, x0=x0, x1=x1: keep(c) and x0 - .02 < c.x < x1 + .02, Vector((0, 0, z)), Vector((0, 0, 1)))
-            for x in (x0, x1):
-                cut(lambda c, z0=z0, z1=z1: keep(c) and z0 - .02 < c.z < z1 + .02, Vector((x, 0, 0)), Vector((1, 0, 0)))
-        cells = []
-        for x0, x1, z0, z1 in boxes:
-            inside = lambda q, x0=x0, x1=x1, z0=z0, z1=z1: keep(q) and x0 < q.x < x1 and z0 < q.z < z1
-            fs = [f for f in bm.faces if inside(f.calc_center_median()) and seen(f.normal)]
-            n = sum((f.normal * f.calc_area() for f in fs), Vector()).normalized() * .5 + out * .5
-            axis = n.cross(Vector((0, 0, 1))).normalized()
-            n = (Quaternion(axis, rng.uniform(-1, 1) * FACET_TILT) @ Quaternion(Vector((0, 0, 1)), rng.uniform(-1, 1) * FACET_TILT) @ n).normalized()
-            # the cell's outer skin: the mean of its outermost quarter, at the cell's middle
-            h = sorted((v.co.dot(out) for f in fs for v in f.verts), reverse=True)
-            top = sum(h[:max(1, len(h) // 4)]) / max(1, len(h) // 4)
-            mid = Vector(((x0 + x1) / 2, 0, (z0 + z1) / 2))
-            mid += out * (top - mid.dot(out))
-            cells.append(dict(box=(x0, x1, z0, z1), co=mid - n * (depth + steps[len(cells)] / .9), no=n))
-        for cell in cells:
-            x0, x1, z0, z1 = cell['box']
-            cut(lambda q, x0=x0, x1=x1, z0=z0, z1=z1: keep(q) and x0 - .01 < q.x < x1 + .01 and z0 - .01 < q.z < z1 + .01, cell['co'], cell['no'])
-        planes[k] = dict(kind='cells', xs=sorted({b[i] for b in boxes for i in (0, 1)}), zs=sorted({b[i] for b in boxes for i in (2, 3)}), cells=cells, out=out)
-    # the cape (Blender: +y is his back): nine facets over the shoulder blades, the spine and the small of the back
-    facets(1, CAPE_CELLS, lambda c: c.y > 0, Vector((0, 1, 0)), CAPE_DEPTH, CAPE_STEPS, lambda n: n.y > .2)
-    # the shins (-y is his front): four facets in front of the shin bone, from below the knee to above the ankle
-    for k, side in ((4, 'Left'), (5, 'Right')):
-        kn, an = head(side + 'Leg'), head(side + 'Foot')
-        lo, hi, mid = an.z + .3, kn.z - .2, (kn.z + an.z) / 2 + .05
-        boxes = [(kn.x - .75, kn.x, lo, mid + .15), (kn.x, kn.x + .75, lo, mid - .15),
-                 (kn.x - .75, kn.x, mid + .15, hi), (kn.x, kn.x + .75, mid - .15, hi)]
-        facets(k, boxes, lambda c, kn=kn: c.y < kn.y + .2 and abs(c.x - kn.x) < 1.4, Vector((0, -1, 0)), SHIN_DEPTH, SHIN_STEPS, lambda n: n.y < -.2)
     for k, side, sgn in ((2, 'Left', 1), (3, 'Right', -1)):
         el, wr = head(side + 'ForeArm'), head(side + 'Hand')
         d = (wr - el).normalized()
@@ -632,71 +588,68 @@ def dump(PLATES, OUT):
                 if mask[g] and not out[g]:
                     out[g] = True; todo.append(g)
         return out
-    def enclosed(region_m, area, domain, start):
-        """The triangles of `area` outside `region_m` that the triangles `start` cannot reach over `domain` (both outside
-        `region_m`): a hole in what `region_m` covers, where the skin lies deeper than the cut."""
-        free = start & domain & ~region_m
-        todo = list(np.nonzero(free)[0])
-        while todo:
-            f = todo.pop()
-            for g in fnb[f]:
-                if not free[g] and not region_m[g] and domain[g]:
-                    free[g] = True; todo.append(g)
-        return area & ~region_m & ~free
+    vadj = [set() for _ in range(nv)]
+    for u, v in edge_faces:
+        vadj[u].add(v); vadj[v].add(u)
 
-    def dips(region_m, near):
-        """The triangles `near` (the skin just in front of the cut) outside `region_m` that lie, seen along the cut's
-        normal (Blender y), in a slit or hole of what `region_m` covers, closed over 12 cm: the skin's dips deeper than
-        the cut (a groove down the spine, a fold's valley), which the flat face covers too."""
-        cell = .02
-        x0, z0 = cen[region_m, 0].min() - .3, cen[region_m, 2].min() - .3
-        nx, nz = int((cen[region_m, 0].max() + .3 - x0) / cell) + 1, int((cen[region_m, 2].max() + .3 - z0) / cell) + 1
-        grid = np.zeros((nx, nz), bool)
-        b = np.array([(i / 6, j / 6) for i in range(7) for j in range(7 - i)])
-        for f in np.nonzero(region_m)[0]:
-            a, b_, c = co[tri_v[f]]
-            pts = a + np.outer(b[:, 0], b_ - a) + np.outer(b[:, 1], c - a)
-            grid[((pts[:, 0] - x0) / cell).astype(int).clip(0, nx - 1), ((pts[:, 2] - z0) / cell).astype(int).clip(0, nz - 1)] = True
-        r = 6
-        def grow(g, on):
-            out = g.copy()
-            for dx in range(-r, r + 1):
-                for dz in range(-r, r + 1):
-                    if dx * dx + dz * dz <= r * r:
-                        sh = np.roll(np.roll(g, dx, 0), dz, 1)
-                        out = out | sh if on else out & sh
-            return out
-        closed = grow(grow(grid, True), False)
-        ix = ((cen[:, 0] - x0) / cell).astype(int); iz = ((cen[:, 2] - z0) / cell).astype(int)
-        inside = (ix >= 0) & (ix < nx) & (iz >= 0) & (iz < nz)
-        hit = np.zeros(nt, bool)
-        hit[inside] = closed[ix[inside], iz[inside]] & ~grid[ix[inside], iz[inside]]
-        return near & ~region_m & hit
-    def cell_of(k, pts):
-        """Each point's cell of the break k (-1 outside all)."""
-        out = np.full(len(pts), -1)
-        for i, c in enumerate(planes[k]['cells']):
-            x0, x1, z0, z1 = c['box']
-            out[(pts[:, 0] > x0) & (pts[:, 0] < x1) & (pts[:, 2] > z0) & (pts[:, 2] < z1)] = i
+    def smooth_region(mask, rounds=10):
+        """A break's skin with a smooth rim: the triangles' share as a field on the vertices, smoothed over the mesh and
+        taken again at its half, the largest joined piece kept and its holes filled. The rim's vertices then slide along
+        the skin toward their neighbours on the rim (its turns eased, no teeth)."""
+        field = np.zeros(nv); cnt = np.zeros(nv)
+        for f in range(nt):
+            field[tri_v[f]] += mask[f]; cnt[tri_v[f]] += 1
+        field /= np.maximum(cnt, 1)
+        nb = [list(x) for x in vadj]
+        for _ in range(rounds):
+            field = np.array([.5 * field[i] + .5 * field[nb[i]].mean() if nb[i] else field[i] for i in range(nv)])
+        m = field[tri_v].mean(1) > .5
+        best, seen = np.zeros(nt, bool), np.zeros(nt, bool)
+        for f in np.nonzero(m)[0]:
+            if seen[f]:
+                continue
+            g = grown(m, int(f)); seen |= g
+            if g.sum() > best.sum():
+                best = g
+        free = ~best
+        outside = grown(free, int(np.argmax(free & ~m))) if free.any() else free
+        return best | (free & ~outside)
+
+    def rim_of(mask):
+        """The rim's edges (u, v, the break's triangle) of the triangles `mask`."""
+        out = []
+        for (u, v), fs in edge_faces.items():
+            inside = [f for f in fs if mask[f]]
+            if len(inside) == 1 and len(fs) == 2:
+                out.append((u, v, inside[0]))
         return out
-    cells_of = {}
 
-    def take(k, keep):
-        """The break k's skin: in its cells, in front of their facets, on the stone `keep` takes; and the dips."""
-        pl = planes[k]; cell = cell_of(k, cen); cells_of[k] = cell
-        P0 = np.array([c['co'][:] for c in pl['cells']]); N0 = np.array([c['no'][:] for c in pl['cells']])
-        front = np.where(cell >= 0, np.einsum('ij,ij->i', cen - P0[cell.clip(0)], N0[cell.clip(0)]), -1e9)
-        # (and the outer skin a little behind the facet: a fold's valley, a groove down the spine, so the faces have no
-        # holes where it lies deeper; it is laid forward onto the facet)
-        looks = fn @ np.array(pl['out'][:])
-        m = (cell >= 0) & keep & (region == 0) & ((front > 0) | (front > -.5) & (looks > .15))
-        m |= dips(m, (cell >= 0) & keep & (front > -.6) & (region == 0))
-        return m
-    # the cape (Blender: +y is his back); its three slabs (the view's) by the old split: the middle, and either shoulder
-    # (not the arms' own stone where it hangs in front of the outer cells: it stays with the arm)
-    limb = [j for j, nm in enumerate(names) if any(b in nm for b in ('LeftArm', 'RightArm', 'ForeArm', 'Hand'))]
-    armed = Wm[:, limb].sum(1)[tri_v].mean(1)
-    m = take(1, (cen[:, 1] > 0) & (armed < .5))
+    def ease_rim(mask, rounds=10):
+        rim = rim_of(mask)
+        nb = {}
+        for u, v, _ in rim:
+            nb.setdefault(u, []).append(v); nb.setdefault(v, []).append(u)
+        for _ in range(rounds):
+            new = {}
+            for i, js in nb.items():
+                if len(js) != 2:
+                    continue
+                d = (co[js[0]] + co[js[1]]) / 2 - co[i]
+                n_ = vnorm[i]
+                new[i] = co[i] + .5 * (d - (d @ n_) * n_)
+            for i, p_ in new.items():
+                co[i] = p_
+    vnorm = np.array([v.normal[:] for v in me.vertices])
+    from mathutils.bvhtree import BVHTree
+    # the cape: the mantle over the back from the shoulders to its hem and over the shoulders' tops (Blender: +y is his
+    # back); its three slabs (the view's): the middle and either shoulder
+    sp = head('Spine2')
+    cape = ((cen[:, 1] > sp[1] + .15) & (cen[:, 2] > 5.0) & (cen[:, 2] < 9.0) & (np.abs(cen[:, 0]) < 2.4)) | \
+           ((cen[:, 2] > 7.5) & (np.abs(cen[:, 0]) > .9) & (np.abs(cen[:, 0]) < 2.7) & (fn[:, 2] > .35) & (cen[:, 1] > -.6))
+    # and the whole mantle the plate statue had there (its back, its shoulders and their outer rims), so the rim runs in
+    # the mantle's own crease against the arms and the neck, not across its folds
+    mantle = np.isin(piece[tri_v].max(1), [4, 5, 6, 25, 26]) & (cen[:, 1] > -.3) & (cen[:, 2] > 5.0)
+    m = smooth_region(cape | mantle)
     region[m] = 1
     chunk[m] = np.where(cen[m, 0] > .95, 1, np.where(cen[m, 0] < -.95, 2, 0))
     # forearms: past the elbow's cut plane, near the forearm's line; the fist past the wrist's
@@ -711,29 +664,22 @@ def dump(PLATES, OUT):
         m = grown(mask, seed)
         region[m] = k
         chunk[m] = ((cen[m] - w0) @ wn > 0).astype(np.int32)
-    # shins: in front of their four facets, on the front of the shin bone; its two plates the upper and lower row
+    # shins: the front plate between knee and ankle; its two plates the upper and lower half
     for k, side in ((4, 'Left'), (5, 'Right')):
-        kn = head(side + 'Leg')
-        m = take(k, (cen[:, 1] < kn[1] + .2) & (np.abs(cen[:, 0] - kn[0]) < 1.4))
-        region[m] = k; chunk[m] = (cells_of[k][m] < 2).astype(np.int32)
+        kn, an = head(side + 'Leg'), head(side + 'Foot')
+        m = smooth_region((cen[:, 2] < kn[2] - .2) & (cen[:, 2] > an[2] + .3) & (fn[:, 1] < -.2) & (np.abs(cen[:, 0] - kn[0]) < 1.1) & (region == 0), 3)
+        m &= region == 0
+        region[m] = k
+        chunk[m] = np.where(cen[m, 2] > (kn[2] + an[2]) / 2, 0, 1)
+    for k in (1, 4, 5):
+        ease_rim(region == k)
+    cen = co[tri_v].mean(1)
+    bvh = BVHTree.FromPolygons([tuple(p_) for p_ in co], [tuple(int(x) for x in t3) for t3 in tri_v])
     for k in range(1, 6):
         print('break', k, 'faces', int((region == k).sum()), 'chunks', np.bincount(chunk[region == k]).tolist())
 
-    # A point laid onto a facet is skinned by its own vertex's weights on the facet's carrying bones only (the trunk for
-    # the cape, the shin bone for a shin): the thigh's or an arm's share would bend the flat faces into shards as he
-    # moves. Each such source is one more after the body's vertices; the same vertex gives the same source on every
-    # facet, so the steps between facets stay closed.
-    extra, extra_w = {}, []
-    CARRY = {1: {'Hips', 'Spine', 'Spine1', 'Spine2', 'mantle_back_spring'}, 4: {'LeftLeg'}, 5: {'RightLeg'}}
-
-    def carried(i, k):
-        if (i, k) not in extra:
-            cols = [j for j, nm in enumerate(names) if nm.replace('mixamorig:', '') in CARRY[k]]
-            w = np.zeros(Wm.shape[1]); w[cols] = Wm[i, cols]
-            if w.sum() < 1e-6:
-                w[cols[0]] = 1
-            extra[(i, k)] = nv + len(extra_w); extra_w.append(w / w.sum())
-        return extra[(i, k)]
+    # More sources after the body's vertices: the thinner skin's points, each with its own weights (extra_w)
+    extra_w, extra_src = [], []
     # corners: (position, normal, source vertex, code, chunk, glow)
     P, N, S, C, K, G = [], [], [], [], [], []
 
@@ -752,8 +698,8 @@ def dump(PLATES, OUT):
         # the flat faces of the cut: what lies under (8+k, drawn after the break) and, for the forearm that falls as it
         # is, the pieces' own (16+k; the view makes the cape's and the shins' slabs itself). Each: the plane, its
         # heights, then (which way it faces: 1 the plane's normal, code, chunk)...
-        pl = planes[k]
-        if pl['kind'] == 'arm':
+        if k in (2, 3):
+            pl = planes[k]
             verts = set(int(v) for v in tri_v[fs].ravel())
             for plane, faces_ in ((pl['elbow'], ((-1, 16 + k, 0),)), (pl['wrist'], ((1, 16 + k, 0), (-1, 16 + k, 1)))):
                 poly = section(co, adj, plane, verts)
@@ -793,93 +739,89 @@ def dump(PLATES, OUT):
                             q, sr = [q[0], q[2], q[1]], (sr[0], sr[2], sr[1])
                         tri(q, [out] * 3, sr, 8 + k, 0, 1.)
             continue
-        # the cape and the shins: the skin they take off, laid flat onto its cell's facet (each point moved along the
-        # facet's normal, kept in the level and upright cuts it lies on), so the faces under it cover just what it
-        # covered; between two facets a step in their cut's plane, and between the skin's edge on a cut and a facet a
-        # ledge: one broken edge with its thickness
-        cells, cell = pl['cells'], cells_of[k]
-        bounds = [(np.array([0, 0, z]), np.array([0, 0, 1.])) for z in pl['zs']] + [(np.array([x, 0, 0]), np.array([1., 0, 0])) for x in pl['xs']]
-        on = lambda i: [j for j, (b0, bn) in enumerate(bounds) if abs((co[i] - b0) @ bn) < 2e-4]
-
-        def laid(i, c):
-            p_, n_ = np.array(cells[c]['co'][:]), np.array(cells[c]['no'][:])
-            dist = (co[i] - p_) @ n_
-            if abs(dist) < 2e-4:
-                return co[i]
-            d = n_.copy()
-            for j in on(i):
-                bn = bounds[j][1]; d = d - (d @ bn) * bn
-            return co[i] if abs(d @ n_) < 1e-3 else co[i] - d * (dist / (d @ n_))
-
-        def quad(a2, b2, c2, d2, src, out):
-            """Two triangles a2 b2 c2, a2 c2 d2 (sources src) facing `out`, unless they have no area."""
-            if np.linalg.norm(c2 - b2) + np.linalg.norm(d2 - a2) < 1e-4:
-                return
-            for q, sr in (([a2, b2, c2], (src[0], src[1], src[2])), ([a2, c2, d2], (src[0], src[2], src[3]))):
-                if np.linalg.norm(np.cross(q[1] - q[0], q[2] - q[0])) < 1e-9:
+        # the cape and the shins: under the skin they take off the same skin, thinner (SHELL): a copy of it, its own
+        # triangles on the same source vertices (the same weights: it bends as the skin did), moved in along normals
+        # smoothed over the whole piece, then smoothed itself (Taubin: deep folds go shallow, the volume about kept);
+        # at the rim a short broken lip, its height easing along the rim; where the move would reach the stone behind,
+        # it stops short of it
+        cfg = SHELL[k]
+        vs = sorted(set(int(v) for v in tri_v[fs].ravel()))
+        idx = {v: i for i, v in enumerate(vs)}
+        P0 = co[vs].copy()
+        nb = [[idx[j] for j in vadj[v] if j in idx] for v in vs]
+        rim = rim_of(region == k)
+        on_rim = np.zeros(len(vs), bool)
+        for u, v, _ in rim:
+            on_rim[idx[u]] = on_rim[idx[v]] = True
+        # how far from the rim, over the skin (Dijkstra on the edges)
+        import heapq
+        dist = np.full(len(vs), 1e9); heap = []
+        for i in np.nonzero(on_rim)[0]:
+            dist[i] = 0; heap.append((0., int(i)))
+        heapq.heapify(heap)
+        while heap:
+            d0, i = heapq.heappop(heap)
+            if d0 > dist[i]:
+                continue
+            for j in nb[i]:
+                d1 = d0 + np.linalg.norm(P0[i] - P0[j])
+                if d1 < dist[j]:
+                    dist[j] = d1; heapq.heappush(heap, (d1, j))
+        ease = np.clip(dist / (cfg['fade'] / .9), 0, 1); ease = ease * ease * (3 - 2 * ease)
+        # normals smoothed over the piece (many rings)
+        nrm = vnorm[vs].copy()
+        for _ in range(30):
+            nrm = np.array([nrm[i] + nrm[nb[i]].sum(0) for i in range(len(vs))])
+            nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+        # the lip's height along the rim: a slow wave (no teeth), and inside it the full depth
+        wave = .5 + .5 * np.sin(P0[:, 0] * 2.3 + P0[:, 2] * 1.7) * np.sin(P0[:, 1] * 3.1 + P0[:, 2] * .9 + k)
+        lip = (cfg['lip'][0] + (cfg['lip'][1] - cfg['lip'][0]) * wave) / .9
+        depth = lip + (cfg['depth'] / .9 - lip) * ease
+        # never through to the stone behind: at most .45 of the way to it along the move
+        for i in range(len(vs)):
+            hit = bvh.ray_cast(Vector((P0[i] - nrm[i] * .02).tolist()), Vector((-nrm[i]).tolist()))
+            if hit[0] is not None:
+                depth[i] = min(depth[i], .45 * (hit[3] + .02))
+        Q = P0 - nrm * depth[:, None]
+        # smoothed itself, the rim held: Taubin's two steps keep the volume about the same
+        free_w = np.where(on_rim, 0., .3 + .7 * ease)
+        for it in range(cfg['smooth']):
+            for lam in (.5, -.53):
+                L = np.array([Q[nb[i]].mean(0) - Q[i] if nb[i] else np.zeros(3) for i in range(len(vs))])
+                Q = Q + lam * free_w[:, None] * L
+        # its weights: the skin's own, smoothed over it (the rim held), so that a third of a metre in, where the bones' turns
+        # differ more across a fold, it still bends as one surface and never creases into wedges
+        Wq = Wm[vs].copy()
+        rows = np.repeat(np.arange(len(vs)), [len(x) for x in nb]); cols = np.concatenate([np.array(x, int) for x in nb if x] or [np.zeros(0, int)])
+        deg = np.maximum(np.bincount(rows, minlength=len(vs)), 1)
+        for _ in range(cfg['smooth'] * 6):
+            mean = np.zeros_like(Wq); np.add.at(mean, rows, Wq[cols]); mean /= deg[:, None]
+            Wq = np.where(on_rim[:, None], Wq, .5 * Wq + .5 * mean)
+        # (from the skin's own at the rim to the smoothed ones over the lip's width: no seam between them)
+        Wq = Wm[vs] + (Wq - Wm[vs]) * ease[:, None]
+        base = nv + len(extra_w)
+        extra_w.extend(Wq / np.maximum(Wq.sum(1, keepdims=True), 1e-9)); extra_src.extend(vs)
+        sq = lambda i: base + i
+        # its normals, from its own triangles
+        local = np.array([[idx[v] for v in tri_v[f]] for f in fs])
+        fnq = np.cross(Q[local[:, 1]] - Q[local[:, 0]], Q[local[:, 2]] - Q[local[:, 0]])
+        vnq = np.zeros_like(Q)
+        for t3, nq in zip(local, fnq):
+            vnq[t3] += nq
+        vnq /= np.maximum(np.linalg.norm(vnq, axis=1, keepdims=True), 1e-9)
+        for f, t3 in zip(fs, local):
+            tri([Q[t3[0]], Q[t3[1]], Q[t3[2]]], [vnq[t3[0]], vnq[t3[1]], vnq[t3[2]]], [sq(i) for i in t3], 8 + k, 0, .6)
+        # the lip: from the skin's rim down to the thinner skin, facing into the break
+        for u, v, f in rim:
+            p_, r_ = co[u], co[v]; pu, pv = Q[idx[u]], Q[idx[v]]
+            for q, sr in (([p_, r_, pv], (u, v, sq(idx[v]))), ([p_, pv, pu], (u, sq(idx[v]), sq(idx[u])))):
+                nq = np.cross(q[1] - q[0], q[2] - q[0]); ln = np.linalg.norm(nq)
+                if ln < 1e-9:
                     continue
-                if np.cross(q[1] - q[0], q[2] - q[0]) @ out < 0:
-                    q, sr = [q[0], q[2], q[1]], (sr[0], sr[2], sr[1])
-                tri(q, [out] * 3, sr, 8 + k, 0, 1.)
-        mine = set(int(f) for f in fs)
-        outward = np.array(pl['out'][:])
-        flat_tris = {}
-        for f in fs:
-            c = cell[f]
-            n_ = np.array(cells[c]['no'][:])
-            q = [laid(i, c) for i in tri_v[f]]
-            src = [int(i) if np.linalg.norm(q[j] - co[i]) < 1e-6 else carried(int(i), k) for j, i in enumerate(tri_v[f])]
-            # (skin that faced away, an overhang's underside, lands turned over: turned back, it covers its share)
-            if np.cross(q[1] - q[0], q[2] - q[0]) @ n_ < 0:
-                q, src = [q[0], q[2], q[1]], [src[0], src[2], src[1]]
-            flat_tris.setdefault(c, []).append((q, src))
-            for u, v in ((tri_v[f][0], tri_v[f][1]), (tri_v[f][1], tri_v[f][2]), (tri_v[f][2], tri_v[f][0])):
-                shared = [j for j in on(u) if j in on(v)]
-                if not shared:
-                    continue
-                bn = bounds[shared[0]][1]
-                others = [g for g in edge_faces[(min(u, v), max(u, v))] if g != f]
-                g = others[0] if others else -1
-                u2, v2 = laid(u, c), laid(v, c)
-                if g in mine:
-                    # a step between two facets, made once (from the facet that lies further out), facing the other
-                    if cell[g] == c or g < f and False:
-                        continue
-                    u3, v3 = laid(u, cell[g]), laid(v, cell[g])
-                    if ((u2 + v2) - (u3 + v3)) @ outward <= 0:
-                        continue
-                    out = bn if (cen[g] - (co[u] + co[v]) / 2) @ bn > 0 else -bn
-                    quad(u2, v2, v3, u3, tuple(carried(int(x), k) for x in (u, v, v, u)), out)
-                else:
-                    # a ledge from the skin's edge to the facet, facing the stone that went (where the skin's triangle was)
-                    out = bn if (cen[f] - (co[u] + co[v]) / 2) @ bn > 0 else -bn
-                    quad(co[u], co[v], v2, u2, (u, v, carried(int(v), k), carried(int(u), k)), out)
-        # each facet one flat face: its laid triangles merged (bmesh: weld, dissolve the coplanar inner edges, fill the
-        # outline again), so it carries no inner points to streak, and few triangles
-        for c, items in flat_tris.items():
-            n_ = np.array(cells[c]['no'][:])
-            fb = bmesh.new(); vmap = {}; lay = fb.verts.layers.int.new('src')
-            for q, src in items:
-                vs = []
-                for p_, s_ in zip(q, src):
-                    key_ = (int(s_), tuple(np.round(p_ * 2000).astype(int)))
-                    if key_ not in vmap:
-                        vmap[key_] = fb.verts.new(p_.tolist()); vmap[key_][lay] = int(s_)
-                    vs.append(vmap[key_])
-                if len(set(vs)) == 3:
-                    try:
-                        fb.faces.new(vs)
-                    except ValueError:
-                        pass
-            bmesh.ops.remove_doubles(fb, verts=list(fb.verts), dist=1e-4)
-            bmesh.ops.dissolve_limit(fb, angle_limit=math.radians(1), verts=list(fb.verts), edges=list(fb.edges))
-            bmesh.ops.triangulate(fb, faces=list(fb.faces), quad_method='BEAUTY', ngon_method='BEAUTY')
-            for face in fb.faces:
-                q = [np.array(v.co[:]) for v in face.verts]; src = [v[lay] for v in face.verts]
-                if np.cross(q[1] - q[0], q[2] - q[0]) @ n_ < 0:
-                    q, src = [q[0], q[2], q[1]], [src[0], src[2], src[1]]
-                tri(q, [n_] * 3, src, 8 + k, 0, 1.)
-            fb.free()
+                nq /= ln
+                if nq @ (cen[f] - (p_ + r_) / 2) < 0:
+                    q, sr, nq = [q[0], q[2], q[1]], (sr[0], sr[2], sr[1]), -nq
+                tri(q, [nq] * 3, sr, 8 + k, 0, 1.)
     P = np.array(P); N = np.array(N); S = np.array(S); C = np.array(C); K = np.array(K); G = np.array(G, np.float32)
     N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
     key = {}; src_corner = []; idx = np.empty(len(P), np.int64)
@@ -895,14 +837,14 @@ def dump(PLATES, OUT):
         Wx = np.r_[Wm, np.array(extra_w)]
         order = np.argsort(-Wx, 1)[:, :4]
         w4 = np.take_along_axis(Wx, order, 1); w4 /= np.maximum(w4.sum(1, keepdims=True), 1e-9)
-        back = np.array([i for (i, _), _x in sorted(extra.items(), key=lambda e: e[1])])
+        back = np.array(extra_src)
         cav, piece = np.r_[cav, cav[back]], np.r_[piece, piece[back]]
     print('vertices', nv, '-> with the breaks', len(sc), 'tris', len(tris), 'drawn at first', int((C[::3] < 8).sum()))
     # raw little-endian arrays and their shapes, for guardian_body.mjs
     arrays = dict(position=P[sc].astype(np.float32), normal=N[sc].astype(np.float32), tris=tris,
                   joints=order[src].astype(np.int32), weights=w4[src].astype(np.float32),
-                  # a cut's faces are fresh stone: none of the sculpt's creases and cracks of the skin they were laid from
-                  cav=np.where(C[sc] >= 8, 0., cav[src]).astype(np.float32),
+                  # under a break: the skin's carving at half strength (its folds are shallow there)
+                  cav=np.where(C[sc] >= 8, np.minimum(cav[src], 0.) * .5 + np.maximum(cav[src], 0.) * .5, cav[src]).astype(np.float32),
                   piece=piece[src].astype(np.int32), code=C[sc].astype(np.int32), chunk=K[sc].astype(np.int32), glow=G[sc])
     meta = {}
     for k, a in arrays.items():
