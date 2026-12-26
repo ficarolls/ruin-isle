@@ -309,16 +309,27 @@ void main() {
     let i = 0;
     for (const view of fired) {
       if (i >= LIVE) break;
-      const lit = run.lit?.includes(view.name);
+      // A part's fire is its record, lit when its part is; or a function of the run (the Hearth's camp fire, whose
+      // living circle grows with every fire lit): then it gives its reach now, and a new reach grows from the last.
+      const fire = typeof view.fire === 'function' ? view.fire(run) : view.fire;
+      const lit = typeof view.fire === 'function' ? !!fire?.reach : run.lit?.includes(view.name);
       if (!lit) { grown.delete(view.name); continue; }
+      let from = 0;
+      if (typeof view.fire === 'function') {
+        const was = grown.get(`${view.name}:reach`);
+        if (was !== undefined && was.to !== fire.reach) { from = was.to; grown.set(view.name, 0); }
+        else if (was) from = was.from;
+        grown.set(`${view.name}:reach`, { from, to: fire.reach });
+      }
       const t = (grown.get(view.name) ?? Infinity) + dt;
       grown.set(view.name, t);
       // A film's ring runs at an even speed so the eye can ride with it; otherwise it starts fast and settles.
-      const u = Math.min(1, t / WAVE), eased = view.fire.even ? Math.max(0, u) : 1 - (1 - u) ** 3;
-      const b = view.fire.box;
+      const u = Math.min(1, t / WAVE), eased = fire.even ? Math.max(0, u) : 1 - (1 - u) ** 3;
+      const reach = from + (fire.reach - from) * eased;
+      const b = fire.box;
       if (b) liveBox[i].set(b.x0, b.z0, b.x1, b.z1); else liveBox[i].set(-1e5, -1e5, 1e5, 1e5);
-      live[i++].set(view.fire.x, view.fire.z, view.fire.reach * eased + .01, u < 1 ? 1 - u * u : 0);
-      if (u > 0 && u < 1) edgeAt(view.fire.x, view.fire.z, view.fire.reach * eased, Math.min(1, u * 8, (1 - u) * 6), view.fire.box);
+      live[i++].set(fire.x, fire.z, reach + .01, u < 1 ? 1 - u * u : 0);
+      if (u > 0 && u < 1) edgeAt(fire.x, fire.z, reach, Math.min(1, u * 8, (1 - u) * 6), fire.box);
       else if (u >= 1) edgeAt(0, 0, 0, 0);
     }
     for (; i < LIVE; i++) live[i].set(0, 0, 0, 0);

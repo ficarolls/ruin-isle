@@ -80,17 +80,19 @@ export function staticBlocks({ skip = {} } = {}) {
     for (const b of t.boards) parts.push(boardSlab(b, TINT.tower, .4));
   }
   for (const r of gardenLand(true)) parts.push(frameBox(GARDEN, r.a0, r.a1, r.f0, r.f1, GROUND - 1, r.top, TINT.stone));
-  parts.push(disc(WELL.x, GROUND - .2, WELL.z, WELL.r, 1.1, TINT.stone));
   for (const b of PLANK_BOARDS) parts.push(boardSlab(b, TINT.wood, .2));
-  parts.push(disc(TREE.x, GROUND - .5, TREE.z, TREE.r, TREE.crown.y0 + 1, TINT.wood, 8));
-  parts.push(tinted(new THREE.IcosahedronGeometry(TREE.crown.r, 1).scale(1, .8, 1).translate(TREE.x, GROUND + (TREE.crown.y0 + TREE.crown.y1) / 2, TREE.z), [.36, .46, .26]));
-  parts.push(frameBox(STALL, -STALL.w / 2, STALL.w / 2, -STALL.d / 2, STALL.d / 2, GROUND, GROUND + STALL.h, TINT.wood));
-  for (const st of SEATS) parts.push(disc(st.x, PAVING.steps.at(-1).y - .1, st.z, st.r, st.h + .1, TINT.stone, 8));
-  parts.push(disc(BRIDGE_FOOT.x, GROUND - 2, BRIDGE_FOOT.z, BRIDGE_FOOT.r, BRIDGE_FOOT.h + 2, TINT.tower, 20));
-  parts.push(frameBox({ ...LOW_WALL }, -LOW_WALL.w / 2, LOW_WALL.w / 2, -LOW_WALL.d / 2, LOW_WALL.d / 2, GROUND - .2, GROUND + LOW_WALL.h, TINT.stone));
-  parts.push(frameBox({ ...BENCH }, -BENCH.w / 2, BENCH.w / 2, -.25, .25, GROUND, GROUND + .6, TINT.wood));
+  if (!skip.props) {
+    parts.push(disc(WELL.x, GROUND - .2, WELL.z, WELL.r, 1.1, TINT.stone));
+    parts.push(disc(TREE.x, GROUND - .5, TREE.z, TREE.r, TREE.crown.y0 + 1, TINT.wood, 8));
+    parts.push(tinted(new THREE.IcosahedronGeometry(TREE.crown.r, 1).scale(1, .8, 1).translate(TREE.x, GROUND + (TREE.crown.y0 + TREE.crown.y1) / 2, TREE.z), [.36, .46, .26]));
+    parts.push(frameBox(STALL, -STALL.w / 2, STALL.w / 2, -STALL.d / 2, STALL.d / 2, GROUND, GROUND + STALL.h, TINT.wood));
+    for (const st of SEATS) parts.push(disc(st.x, PAVING.steps.at(-1).y - .1, st.z, st.r, st.h + .1, TINT.stone, 8));
+    parts.push(disc(BRIDGE_FOOT.x, GROUND - 2, BRIDGE_FOOT.z, BRIDGE_FOOT.r, BRIDGE_FOOT.h + 2, TINT.tower, 20));
+    parts.push(frameBox(LOW_WALL, -LOW_WALL.w / 2, LOW_WALL.w / 2, -LOW_WALL.d / 2, LOW_WALL.d / 2, GROUND - .2, GROUND + LOW_WALL.h, TINT.stone));
+    parts.push(frameBox(BENCH, -BENCH.w / 2, BENCH.w / 2, -.25, .25, GROUND, GROUND + .6, TINT.wood));
+    parts.push(tinted(new THREE.TorusGeometry(FIRE_PLACE.r - .3, .3, 6, 24).rotateX(Math.PI / 2).translate(FIRE_PLACE.x, FIRE_PLACE.high - .3, FIRE_PLACE.z), TINT.fire));
+  }
   if (!skip.people) for (const f of FIGURES) parts.push(disc(f.x, GROUND, f.z, f.r * .8, f.tall, TINT.people, 8));
-  parts.push(tinted(new THREE.TorusGeometry(FIRE_PLACE.r - .3, .3, 6, 24).rotateX(Math.PI / 2).translate(FIRE_PLACE.x, FIRE_PLACE.high - .3, FIRE_PLACE.z), TINT.fire));
   parts.push(disc(LECTERN.x, LECTERN.y, LECTERN.z, .3, 1.1, TINT.wood, 6));
   parts.push(tinted(new THREE.BoxGeometry(.35, .35, .2).translate(LAMP.x, LAMP.y, LAMP.z), TINT.lamp));
   for (const c of CHESTS) parts.push(tinted(new THREE.BoxGeometry(1, .7, .7).translate(c.x, c.y + .35, c.z), TINT.gold));
@@ -117,46 +119,14 @@ export function doorBlocks() {
   });
 }
 
-/**
- * The part's material for tinted blocks. `look`: the geometry carries `_look`, the count of fires from which each piece
- * shows (uLook: the Hearth's look now).
- */
-export function blockMaterial(toon, key, { look = false, uniforms = {} } = {}) {
-  return toon({ key, uniforms, vertexHead: 'attribute vec3 _tint;\n' + (look ? 'attribute float _look;\n' : ''),
-    head: 'varying vec3 vTint;\n' + (look ? 'varying float vLook; uniform float uLook;\n' : ''),
-    vertex: 'vTint = _tint;\n' + (look ? 'vLook = _look;\n' : ''),
-    albedo: (look ? 'if (vLook > uLook + .5 || (vLook < -.5 && uLook > -vLook - .5)) discard;\n' : '') +
-      'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));\n' });
+/** The part's material for tinted blocks. */
+export function blockMaterial(toon, key) {
+  return toon({ key, vertexHead: 'attribute vec3 _tint;', head: 'varying vec3 vTint;', vertex: 'vTint = _tint;',
+    albedo: 'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));' });
 }
 
-const withLook = (g, n) => { g.setAttribute('_look', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(n), 1)); return g; };
-/** What the square gains with each fire: washing on lines (2), a market table (3), gold bunting (4). */
-export function lookBlocks() {
-  const parts = [];
-  const line = (p, q, y, n, tint, look) => {
-    for (let k = 1; k < n; k++) {
-      const t = k / n, x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, sag = y - 1.2 * 4 * t * (1 - t);
-      parts.push(withLook(tinted(new THREE.BoxGeometry(.55, .7, .05).rotateY(Math.atan2(q.x - p.x, q.z - p.z) + Math.PI / 2).translate(x, sag - .35, z), tint), look));
-    }
-  };
-  const a = SHELLS[2], b = SHELLS[3];
-  line(HOUSES[2], HOUSES[3], Math.min(a.top, b.top) - .2, 7, [.92, .9, .84], 2);
-  line(HOUSES[8], HOUSES[9], Math.min(SHELLS[8].top, SHELLS[9].top) - .2, 7, [.74, .5, .38], 2);
-  parts.push(withLook(tinted(new THREE.BoxGeometry(2.6, .9, 1).translate(SQUARE.x + 9, GROUND + .45, SQUARE.z + 4), TINT.wood), 3));
-  line({ x: SQUARE.x - 14, z: SQUARE.z - 4 }, { x: SQUARE.x + 14, z: SQUARE.z - 4 }, GROUND + 5, 14, TINT.gold, 4);
-  return mergeGeometries(parts);
-}
-/** The grey people, each with the count of fires that wakes it: then its colours come back (warmer, old: 1; child: 2;
- *  the one with a hand at her heart: 3; the one turned away: 4). */
-const WAKES = { warmer: 1, old: 1, child: 2, heart: 3, away: 4 };
-const CLOTH = { warmer: [.55, .36, .24], old: [.62, .5, .3], child: [.36, .5, .32], heart: [.4, .42, .6], away: [.5, .3, .3] };
-export function peopleBlocks() {
-  return mergeGeometries(FIGURES.flatMap(f => {
-    const body = withLook(disc(f.x, GROUND, f.z, f.r * .8, f.tall, CLOTH[f.name], 8), WAKES[f.name]);
-    const stone = withLook(disc(f.x, GROUND, f.z, f.r * .8, f.tall, TINT.people, 8), -WAKES[f.name]);
-    return [body, stone];
-  }));
-}
+/** The count of fires that wakes each of the five villagers. */
+export const WAKES = { warmer: 1, old: 1, child: 2, heart: 3, away: 4 };
 /** The map's bearings, shared with the inlaid coastline in tools/hearth.py. */
 export const MAP_QUARTERS = { meadow: Math.PI / 2, forest: Math.PI, cave: 0, shore: -Math.PI / 2 };
 

@@ -4,19 +4,21 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Mesh, MeshLambertMaterial, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heightAt, world } from '../src/board.js';
-import { PLANK_BOARDS, SHELLS, TOWER_SHELL, out } from '../src/levels/isle/hearth/shell.js';
-import { HOUSES, PAVING, SQUARE } from '../src/levels/isle/hearth/village.js';
-import { staticBlocks } from '../src/view/stages/isle/hearth/blocks.js';
+import { FIRE_LIGHT, PLANK_BOARDS, SHELLS, TOWER_SHELL, out } from '../src/levels/isle/hearth/shell.js';
+import { FIGURES, HOUSES, PAVING, SEATS, SQUARE, TREE } from '../src/levels/isle/hearth/village.js';
+import { WAKES, staticBlocks } from '../src/view/stages/isle/hearth/blocks.js';
 import { hearthView } from '../src/view/stages/isle/hearth/index.js';
 
 const file = await readFile(new URL('../public/hearth.glb', import.meta.url));
 const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
 const houses = HOUSES.map((_, i) => [`House${i}`, `House${i}Glass`]);
 const square = ['Paving', 'MapMeadow', 'MapForest', 'MapCave', 'MapShore'];
+const props = ['SquareProps', 'TreeCrown', 'Pennants', 'Look2', 'Look3', 'Look4'];
+const villagers = FIGURES.map((_, i) => [`Villager${i}`, `Villager${i}Awake`]);
 
 function triangles(names) {
   return names.reduce((total, name) => {
@@ -26,32 +28,43 @@ function triangles(names) {
   }, 0);
 }
 
-test('hearth: every house and the tower share one atlas and fit the stream budget', () => {
+test('hearth: the village shares one atlas and fits the stream budget', () => {
   const counts = houses.map(names => {
     const count = triangles(names);
     assert.ok(count <= 3500, `${names[0]}: ${count} triangles`);
     return count;
   });
-  const tower = triangles(['Tower']), paving = triangles(square);
-  const total = counts.reduce((sum, count) => sum + count, 0) + tower + paving;
-  console.log(`hearth.glb: ${(file.length / 1e3).toFixed(0)} KB, ${total} triangles, biggest house ${Math.max(...counts)}, tower ${tower}, paving ${paving}`);
+  const tower = triangles(['Tower']), paving = triangles(square), things = triangles(props);
+  const people = villagers.reduce((sum, [stone, awake]) => {
+    const count = triangles([stone]);
+    assert.equal(triangles([awake]), count, awake);
+    assert.ok(count <= 1800, `${stone}: ${count} triangles`);
+    return sum + 2 * count;
+  }, 0);
+  const total = counts.reduce((sum, count) => sum + count, 0) + tower + paving + things + people;
+  console.log(`hearth.glb: ${(file.length / 1e3).toFixed(0)} KB, ${total} triangles, biggest house ${Math.max(...counts)}, tower ${tower}, paving ${paving}, props ${things}, villagers ${people}`);
   assert.ok(tower <= 3000, `${tower} tower triangles`);
   assert.ok(paving <= 3300, `${paving} paving triangles`);
-  assert.ok(total <= 45000, `${total} triangles`);
-  assert.ok(file.length < 2e6, `${file.length} bytes`);
+  assert.ok(things <= 12000, `${things} prop triangles`);
+  assert.ok(total <= 60000, `${total} triangles`);
+  assert.ok(file.length < 2.5e6, `${file.length} bytes`);
   assert.deepEqual(gltf.nodes.filter(n => Number.isInteger(n.mesh)).map(n => n.name).sort(),
-    [...houses.flat(), 'Tower', ...square].sort());
+    [...houses.flat(), 'Tower', ...square, ...props, ...villagers.flat()].sort());
   assert.equal(gltf.materials.length, 1);
   assert.equal(gltf.textures.length, 1);
 });
 
-test('hearth: drawn plinths, steps, paving and roof boards match walked heights', async () => {
+const loadVillage = async () => {
   // Geometry-only check in Node. The atlas pixels are not needed for the rays.
   globalThis.self = globalThis;
   globalThis.createImageBitmap = async () => ({ width: 64, height: 64 });
   const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, '');
-  const blocks = new Mesh(staticBlocks({ skip: { houses: true, tower: true, paving: true, people: true } }));
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, '');
+};
+
+test('hearth: drawn plinths, steps, paving, seats and roof boards match walked heights', async () => {
+  const { scene } = await loadVillage();
+  const blocks = new Mesh(staticBlocks({ skip: { houses: true, tower: true, paving: true, props: true, people: true } }));
   blocks.name = 'Remaining village blocks';
   scene.add(blocks);
   scene.updateMatrixWorld(true);
@@ -91,10 +104,17 @@ test('hearth: drawn plinths, steps, paving and roof boards match walked heights'
       support('Paving', { x: SQUARE.x + r * Math.cos(a), z: SQUARE.z + r * Math.sin(a) }, y, .15);
     }
   }
+  for (const seat of SEATS) {
+    for (const t of [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]) {
+      support('SquareProps', { x: seat.x + .9 * seat.r * Math.cos(t), z: seat.z + .9 * seat.r * Math.sin(t) },
+        PAVING.steps.at(-1).y + seat.h, .08, 'sitting stone');
+    }
+  }
   // Use the same walked points as check.py to catch trim or low eaves over the player's path.
   const groundPoints = fileURLToPath(new URL('../tools/ground-points.mjs', import.meta.url));
   const points = JSON.parse(execFileSync(process.execPath, [groundPoints, 'hearth'], { encoding: 'utf8' }));
-  const bodies = buildings.map(({ name }) => scene.getObjectByName(name));
+  const bodies = [...buildings.map(({ name }) => name), ...props, ...villagers.map(([stone]) => stone)]
+    .map(name => scene.getObjectByName(name));
   ray.far = 1.2;
   for (const [x, z, y] of points) {
     ray.ray.origin.set(x, y + 1.8, z);
@@ -103,9 +123,39 @@ test('hearth: drawn plinths, steps, paving and roof boards match walked heights'
   }
 });
 
+test('hearth: villagers wake in order and the square gains its look details', async () => {
+  const hearth = await loadVillage();
+  const stage = new Group();
+  const full = await hearthView.load({ group: stage, toon: () => new MeshLambertMaterial() }, { hearth }, async () => {});
+  const visible = name => full.group.getObjectByName(name).visible;
+  for (const lit of [[], ['meadow'], ['meadow', 'shore'], ['meadow', 'shore', 'cave'], ['meadow', 'shore', 'cave', 'forest'], []]) {
+    const look = lit.length;
+    hearthView.update(full, { part: 'hearth', lit, story: { kindled: look > 0 } });
+    assert.equal(full.looks.uLook.value, look);
+    assert.equal(full.flame.visible, look > 0);
+    if (look) assert.equal(full.flame.scale.x, .5 + 1.1 * (FIRE_LIGHT[look] / FIRE_LIGHT.at(-1)));
+    for (const [i, [stone, awake]] of villagers.entries()) {
+      const awakeNow = look >= WAKES[FIGURES[i].name];
+      assert.equal(visible(awake), awakeNow, awake);
+      assert.equal(visible(stone), !awakeNow, stone);
+    }
+    for (const n of [2, 3, 4]) assert.equal(visible(`Look${n}`), look >= n);
+  }
+  for (const [stone, awake] of villagers) {
+    const box = name => new Box3().setFromObject(full.group.getObjectByName(name));
+    assert.ok(box(stone).min.distanceTo(box(awake).min) < .004 && box(stone).max.distanceTo(box(awake).max) < .004, stone);
+  }
+  hearthView.drop(full);
+});
+
 test('hearth: the eye stays out from under the wider book cottage roof', () => {
   const { pose, hl } = SHELLS[3].boards[0], a = -.98 * hl;
   const { x, z } = world(pose, a, 0), top = heightAt(pose, a, 0);
   assert.equal(hearthView.eyeBlock(x, top - .05, z), true);
   assert.equal(hearthView.eyeBlock(x, top + .31, z), false);
+});
+
+test('hearth: the eye stays out of the old tree crown', () => {
+  assert.equal(hearthView.eyeBlock(TREE.x, 2 + TREE.crown.y0 + .5, TREE.z), true);
+  assert.equal(hearthView.eyeBlock(TREE.x, 2 + TREE.crown.y1 + .5, TREE.z), false);
 });

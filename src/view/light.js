@@ -11,7 +11,8 @@ export const world = {
 // The colour wave of the isle: outside every lit circle the world is pale ash, inside it its own colours. Each circle
 // is x, z, radius and the brightness of its gold front while it grows; uAsh.x is how pale the unlit world is (0 in
 // the old places, so they look as they always did).
-export const LIVE = 4;
+// Five circles: the four places' fires and the Hearth's own camp fire.
+export const LIVE = 5;
 export const shared = {
   ...air, ...world,
   uTime: { value: 0 },
