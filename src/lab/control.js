@@ -458,16 +458,22 @@ export function createLab(game) {
       const feet = { x: h.x, y: h.y + .3, z: h.z };
       const r = n => Math.round(n * 100) / 100;
       const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
-      // The share of the picture seen through a great foe (light.js SEE): the dither's disc round the line to the hero
-      // (2.6 m) where it passes his body, at the eye's `under`; 0 when the line misses him.
+      // The share of the picture seen through a great foe (light.js SEE): its window, a disc of 2.4 m round the hero,
+      // where his body (a capsule along his length, the story's board) crosses the line from the eye to the hero.
       let through = 0;
-      const w = game.rig.under ?? 0;
+      const w = game.rig.under ?? 0, board = run.story?.board;
       if (foe && w > .01) {
-        // Only a body nearer to the eye than the hero (light.js dithers nothing behind him), across the line to him.
-        const dx = chest.x - c.x, dz = chest.z - c.z, L = Math.hypot(dx, dz) || 1, k = ((foe.x - c.x) * dx + (foe.z - c.z) * dz) / (L * L);
-        const miss = Math.hypot(c.x + dx * k - foe.x, c.z + dz * k - foe.z);
-        if (k > 0 && k * L < L - 1.2 && miss < foe.radius + 1) {
-          const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 2.6 / d / Math.tan(cam.fov * Math.PI / 360);
+        const yaw = board?.pose?.yaw ?? 0, half = board?.hl ?? foe.radius, ax = Math.cos(yaw), az = Math.sin(yaw);
+        const a = { x: (board?.pose?.x ?? foe.x) - ax * half, z: (board?.pose?.z ?? foe.z) - az * half }, b = { x: a.x + ax * 2 * half, z: a.z + az * 2 * half };
+        // Nearest approach of the two segments in the ground plane, sampled (the eye's line ends a step short of the hero).
+        let miss = Infinity;
+        for (let i = 0; i <= 20; i++) {
+          const t = i / 20 * .92, px = c.x + (chest.x - c.x) * t, pz = c.z + (chest.z - c.z) * t;
+          const u = Math.max(0, Math.min(1, ((px - a.x) * (b.x - a.x) + (pz - a.z) * (b.z - a.z)) / (4 * half * half || 1)));
+          miss = Math.min(miss, Math.hypot(px - (a.x + (b.x - a.x) * u), pz - (a.z + (b.z - a.z) * u)));
+        }
+        if (miss < foe.radius) {
+          const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 2.4 / d / Math.tan(cam.fov * Math.PI / 360);
           through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;
         }
       }

@@ -199,8 +199,8 @@ void main() {
   vec3 fire = mix(vec3(1., .78, .32), vec3(.85, .22, .03), smoothstep(.0, .9, atFar)) * (1.6 * flick);
   // A ray that misses the far end runs along the walls: lit from the fire below, dark toward the mouth.
   float wall = clamp(1. - (dot(q, q) - .25) / .75, 0., 1.);
-  vec3 walls = vec3(.35, .09, .02) * wall * (.6 + .4 * smoothstep(.2, -.8, q.y)) * flick;
-  vec3 c = atFar < 1. ? fire : walls;
+  vec3 walls = vec3(.2, .05, .012) * wall * wall * (.5 + .5 * smoothstep(.2, -.8, q.y)) * flick;
+  vec3 c = mix(walls, fire, smoothstep(1.05, .75, atFar));
   c *= smoothstep(1., .8, dot(q, q)) * .85 + .15;               // the rim's own shadow
   gl_FragColor = vec4(c, 1.);
 }`

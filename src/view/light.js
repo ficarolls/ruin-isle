@@ -168,11 +168,12 @@ vAt = worldPosition.xyz;
  * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too),
  * see (a great foe: where he stands between the eye and the hero he is drawn faded, a dither, as uSee asks).
  */
-/** A great foe's body between the eye and the hero: within 1.6-2.6 m of the line to him and nearer than he is, half gone. */
+/** A great foe's body between the eye and the hero: inside the cone from the eye to a disc of 1.6-2.4 m round him (a
+ *  window of the same size on the screen wherever the body stands) and nearer than he is, half gone. */
 const SEE = `if (uSee.w > 0.) {
   vec3 line = uSee.xyz - cameraPosition; float far = length(line); vec3 way = line / far;
-  float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * along);
-  float keep = 1. - .5 * uSee.w * (1. - smoothstep(1.6, 2.6, off)) * step(.2, along) * (1. - smoothstep(far - 1.2, far - .4, along));
+  float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * along) * far / max(.5, along);
+  float keep = 1. - .5 * uSee.w * (1. - smoothstep(1.6, 2.4, off)) * step(.2, along) * (1. - smoothstep(far - 1.2, far - .4, along));
   if (hash1(floor(gl_FragCoord.xy)) > keep) discard;
 }`;
 
