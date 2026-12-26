@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { smoothstep } from '../geometry.js';
 import { depth, toon } from './light.js';
 import { GLINT } from '../enemies.js';
+import { picksWeapon } from '../arsenal.js';
+const armoured = run => picksWeapon(run);
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
@@ -94,17 +96,22 @@ export function bake(file) {
   // Which arm each vertex follows most: that one lights up when it strikes.
   // -1 the left arm, 1 the right arm (and the blade), 3 the head, 0 the rest.
   const sideOf = skeleton.bones.map(b => /Left(Shoulder|Arm|ForeArm|Hand)/.test(b.name) ? -1 : /Right(Shoulder|Arm|ForeArm|Hand)/.test(b.name) ? 1 : /Head|Neck/.test(b.name) ? 3 : 0);
-  const { skinIndex, skinWeight, color } = mesh.geometry.attributes, count = skinIndex.count;
-  const limb = new Float32Array(count), blade = new Float32Array(count);
+  // keeper-weapons: where the soldier wears his armour, by the bone a vertex follows most: the head, the shoulders, the
+  // front of the chest and the forearms (1); the rest stays bare (0). The model looks down +X.
+  const plateOf = skeleton.bones.map(b => /Head$|Shoulder$|ForeArm$/.test(b.name) ? 1 : /Spine1$|Spine2$/.test(b.name) ? 2 : 0);
+  const { skinIndex, skinWeight, color, position } = mesh.geometry.attributes, count = skinIndex.count;
+  const limb = new Float32Array(count), blade = new Float32Array(count), plate = new Float32Array(count);
   for (let i = 0; i < count; i++) {
-    limb[i] = sideOf[skinWeight.getX(i) >= skinWeight.getY(i) ? skinIndex.getX(i) : skinIndex.getY(i)];
+    const bone = skinWeight.getX(i) >= skinWeight.getY(i) ? skinIndex.getX(i) : skinIndex.getY(i);
+    limb[i] = sideOf[bone];
     blade[i] = color ? color.getX(i) : 0;
+    plate[i] = plateOf[bone] === 1 || plateOf[bone] === 2 && position.getX(i) > -.06 ? 1 : 0;
   }
-  return { mesh, texture, clips, bones, limb, blade };
+  return { mesh, texture, clips, bones, limb, blade, plate };
 }
 
 // GLSL: a pose is a clip moment between two baked frames, faded in from the moment the last clip stopped at.
-const ATTRIBUTES = 'attribute vec4 aFrames; attribute vec2 aBlend; attribute vec4 aLife; attribute vec4 aLook; attribute vec4 skinIndex; attribute vec4 skinWeight; attribute float aLimb; attribute float aBlade;\n';
+const ATTRIBUTES = 'attribute vec4 aFrames; attribute vec2 aBlend; attribute vec4 aLife; attribute vec4 aLook; attribute vec4 skinIndex; attribute vec4 skinWeight; attribute float aLimb; attribute float aBlade; attribute float aPlate;\n';
 export const SKIN_HEAD = /* glsl */`
 uniform highp sampler2D uBones;
 mat4 boneAt(float row, float bone) {
@@ -128,7 +135,7 @@ const BLADE = 'if (aBlade > .5 && aLook.x < .5) transformed = vec3(0.);';
 const SHADOW = SKIN + PLACE + BLADE + ' transformed *= step(aLife.x, .55);';
 
 // Limb codes are not blended across a triangle: the neck seam must not read as an arm.
-const HEAD = 'varying vec4 vLife; varying vec4 vLook; flat varying float vLimb; varying float vBlade;\n';
+const HEAD = 'varying vec4 vLife; varying vec4 vLook; flat varying float vLimb; varying float vBlade; varying float vPlate;\n';
 // The picture: dark violet body, pale mask, magenta cracks and eyes. Here they become burnt wood, bone and violet fire.
 const ALBEDO = /* glsl */`
 vec3 tex = diffuseColor.rgb;
@@ -142,6 +149,16 @@ diffuseColor.rgb = mix(wood, vec3(.8, .76, .74) * clamp(tex.g / .37, .6, 1.1), m
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1, .03, .16), glowing);
 // The blade: black glass.
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .02, .04), vBlade);
+// keeper-weapons: the soldier's armour, pale cold steel plates over the black (vLook.z: 0 bare, 1 + the scratch glow of
+// the last blade it turned); the bone mask of the face stays bone.
+// Only an armoured soldier's plates pay for the steel: the bare crowd skips it (one branch, the same for a whole body).
+float armour = 0., scratch = 0.;
+if (vLook.z > .5 && vPlate > .5) {
+  armour = (1. - vBlade) * (1. - mask);
+  scratch = clamp(vLook.z - 1., 0., 1.);
+  vec3 steel = vec3(.6, .65, .73) * (.82 + .3 * vnoise(vAt.xy * 14. + vAt.z * 9.));
+  diffuseColor.rgb = mix(diffuseColor.rgb, steel, armour);
+}
 // The striker: its eyes and the arm or blade that will strike burn far brighter than the rest, through the warning.
 float side = vLook.y, striking = side > 1.5 ? step(.5, abs(vLimb)) * step(abs(vLimb), 1.5) : step(.5, vLimb * side) * step(vLimb * side, 1.5);
 float burn = vLife.w, glint = vLook.w;
@@ -151,6 +168,8 @@ glow += vec3(.8, .3, 1.9) * striking * burn * (.6 + 2.2 * glowing + 1.4 * vBlade
 // Only in the moment of the glint does the whole body flash, and the striking limb flares white-violet.
 glow += vec3(.5, .2, 1.1) * glint * (1. - mask) * .8 + vec3(1.6, 1.25, 2.4) * striking * glint * glint * 2.;`;
 const AFTER = /* glsl */`
+// The armour's hard cold rim, so a soldier reads from far off among the black husks; a blade it turned leaves its glow.
+if (armour > 0.) outgoingLight += armour * (vec3(.75, .85, 1.1) * pow(1. - max(dot(n, v), 0.), 2.5) * 1.6 + vec3(1.4, 1.35, 1.2) * scratch * scratch * .7);
 // A shade that winds up gets a strong violet rim: it stands out of the crowd and keeps its shape.
 outgoingLight += vec3(.6, .22, 1.4) * pow(1. - max(dot(n, v), 0.), 4.) * 2. * vLife.w * (1. - mask);
 float gone = vnoise(vAt.xy * 7. + vAt.z * 5.); if (gone < vLife.x) discard;
@@ -211,10 +230,11 @@ export function makeHorde(file, count, ground) {
   const uniforms = { uBones: { value: baked.texture } };
   geometry.setAttribute('aLimb', new THREE.BufferAttribute(baked.limb, 1));
   geometry.setAttribute('aBlade', new THREE.BufferAttribute(baked.blade, 1));
+  geometry.setAttribute('aPlate', new THREE.BufferAttribute(baked.plate, 1));
   const material = toon({
     key: 'horde', map: baked.mesh.material.map, head: HEAD, vertexHead: ATTRIBUTES + SKIN_HEAD, uniforms,
     normal: SKIN + ' objectNormal = mat3(crowd) * objectNormal;',
-    vertex: PLACE + BLADE + ' vLife = aLife; vLook = aLook; vLimb = aLimb; vBlade = aBlade;', albedo: ALBEDO, after: AFTER
+    vertex: PLACE + BLADE + ' vLife = aLife; vLook = aLook; vLimb = aLimb; vBlade = aBlade; vPlate = aPlate;', albedo: ALBEDO, after: AFTER
   });
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.customDepthMaterial = depth({ key: 'horde', vertexHead: ATTRIBUTES + SKIN_HEAD, vertex: SHADOW, uniforms });
@@ -285,6 +305,8 @@ export function makeHorde(file, count, ground) {
         warning(e, run, mix, cue);
         life[n * 4 + 3] = cue.burn;
         look[n * 4] = e.type === 'soldier' ? 1 : 0;
+        // The soldier's armour where the player picks the weapon, until the hammer breaks it (src/reactions.js).
+        look[n * 4 + 2] = e.type === 'soldier' && armoured(run) && !e.armorBroken ? 1 + .99 * Math.min(1, s.flash / .9) : 0;
         look[n * 4 + 1] = cue.side;
         look[n * 4 + 3] = cue.glint;
         n++;

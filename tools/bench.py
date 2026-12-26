@@ -88,6 +88,38 @@ def windows_processes():
     return processes
 
 
+BELOW_NORMAL_LINE = 'Chrome runs below normal priority: wall times of this run are not a measure; thread CPU is.'
+
+
+def chrome_below_normal():
+    """True when a chrome.exe started by this process runs below Normal priority (Windows). Only reads the class."""
+    if os.name != 'nt':
+        return False
+    import ctypes as c
+    HANDLE = c.c_void_p
+    api = c.WinDLL('kernel32', use_last_error=True)
+    api.OpenProcess.argtypes = (c.c_ulong, c.c_int, c.c_ulong)
+    api.OpenProcess.restype = HANDLE
+    api.GetPriorityClass.argtypes = (HANDLE,)
+    api.GetPriorityClass.restype = c.c_ulong
+    api.CloseHandle.argtypes = (HANDLE,)
+    api.CloseHandle.restype = c.c_int
+    table, mine, below = windows_processes(), {os.getpid()}, False
+    grew = True
+    while grew:
+        grew = False
+        for pid, (parent, name, _) in table.items():
+            if parent in mine and pid not in mine:
+                mine.add(pid)
+                grew = True
+                if name == 'chrome':
+                    process = api.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+                    if process:
+                        below |= api.GetPriorityClass(process) in (0x40, 0x4000)  # IDLE, BELOW_NORMAL
+                        api.CloseHandle(process)
+    return below
+
+
 def unix_processes():
     command = ['ps', '-axww', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm=', '-o', 'args=']
     output = subprocess.check_output(command, text=True, errors='replace')
@@ -151,10 +183,116 @@ def bench_slot():
         yield
 
 
+# bench.py and smoke.py take this one lock (a folder made at once or not at all), so two of them started together queue
+# instead of each waiting ten minutes for the other. check.py takes no lock and waits for nobody: it is waited for.
+CHECK_LOCK = Path(tempfile.gettempdir()) / 'ruin-isle-browser-checks.lock'
+held_lock = False
+
+
+FRESH_LOCK = 10   # seconds a lock may stand without its pid file: its maker is writing it
+
+
+def lock_owner_runs(pid):
+    """The pid in a lock still is a bench or smoke run (a pid reused by another program keeps no lock alive)."""
+    processes = windows_processes() if os.name == 'nt' else unix_processes()
+    if pid not in processes:
+        return False
+    _, name, args = processes[pid]
+    script = check_script(args) if (name == 'py' or PYTHON.fullmatch(name)) else None
+    return bool(script) and any(tool in script for tool in ('bench.py', 'smoke.py'))
+
+
+def lock_stale():
+    """The lock's pid (None if it has none yet) and whether it is left over: its run is gone, or it has had no pid
+    file for FRESH_LOCK seconds (a run killed between making the folder and writing its pid)."""
+    try:
+        owner = int((CHECK_LOCK / 'pid').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        owner = None
+    if owner is None:
+        try:
+            return None, time.time() - CHECK_LOCK.stat().st_mtime > FRESH_LOCK
+        except OSError:
+            return None, False                      # gone meanwhile: the next mkdir tells
+    return owner, not lock_owner_runs(owner)
+
+
+def clear_stale_lock(owner):
+    """Takes a left-over lock away by renaming it (only one waiter can win the rename); if what was renamed is not the
+    lock judged stale (another waiter made a new one meanwhile), it is put back."""
+    away = CHECK_LOCK.with_name(f'{CHECK_LOCK.name}.stale-{os.getpid()}-{secrets.token_hex(4)}')
+    try:
+        CHECK_LOCK.rename(away)
+    except OSError:
+        return                                      # another waiter took it first
+    try:
+        now = int((away / 'pid').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        now = None
+    if now != owner and now is not None and lock_owner_runs(now):
+        try:
+            away.rename(CHECK_LOCK)                 # a new, live lock: give it back
+            return
+        except OSError:
+            pass
+    for item in (away / 'pid', away):
+        try:
+            item.unlink() if item.name == 'pid' else item.rmdir()
+        except OSError:
+            pass
+
+
+def take_check_lock(end):
+    global held_lock
+    if held_lock:
+        return
+    told = False
+    while True:
+        try:
+            CHECK_LOCK.mkdir()
+            (CHECK_LOCK / 'pid').write_text(str(os.getpid()), encoding='utf-8')
+            held_lock = True
+            import atexit
+            atexit.register(drop_check_lock)
+            return
+        except FileExistsError:
+            owner, stale = lock_stale()
+            if stale:
+                clear_stale_lock(owner)
+                continue
+        left = end - time.monotonic()
+        if left <= 0:
+            raise RuntimeError(f'Another bench or smoke still holds {CHECK_LOCK} after 10 minutes')
+        if not told:
+            print(f'Waiting up to 10 minutes for another bench or smoke run ({CHECK_LOCK})', file=sys.stderr, flush=True)
+            told = True
+        time.sleep(min(2, left))
+
+
+def drop_check_lock():
+    """This run's own lock only: the pid in it is ours."""
+    global held_lock
+    if not held_lock:
+        return
+    held_lock = False
+    try:
+        if int((CHECK_LOCK / 'pid').read_text(encoding='utf-8')) != os.getpid():
+            return
+    except (OSError, ValueError):
+        return
+    for item in (CHECK_LOCK / 'pid', CHECK_LOCK):
+        try:
+            item.unlink() if item.name == 'pid' else item.rmdir()
+        except OSError:
+            pass
+
+
 def wait_for_checks():
+    """The lock among bench and smoke, then no check.py of this machine still drawing (until the process ends)."""
     end = time.monotonic() + CHECK_WAIT
+    take_check_lock(end)
     waiting = False
-    while others := active_checks():
+    while others := {pid: program for pid, program in active_checks().items() if 'check.py' in program}:
         left = end - time.monotonic()
         busy = '\n'.join(f'  pid {pid}: {program}' for pid, program in others.items())
         if left <= 0:
@@ -188,8 +326,14 @@ def run_browser(playwright, url, device, flags, result):
         page.wait_for_function("window.__speed?.state === 'done'", polling=500, timeout=DEVICE_TIMEOUT * 1000)
         result.update(page.evaluate('window.__speed.result'))
         result['browser'] = kind
+        if kind == 'chrome' and not run_browser.warned and chrome_below_normal():
+            run_browser.warned = True
+            print(BELOW_NORMAL_LINE, file=sys.stderr, flush=True)
     finally:
         browser.close()
+
+
+run_browser.warned = False
 
 
 def device_report(device):

@@ -14,6 +14,8 @@ export const STAIR = { half: 5, from: SQUARE.z - SQUARE.r, to: -51, rise: 18 };
 // The court before the temple, a step above the square; the door is in the middle of its north side.
 export const COURT = { half: 13, south: STAIR.to, north: -63, y: STAIR.rise };
 export const DOOR = { x: 0, z: COURT.north, y: COURT.y, width: 5, tall: 8.4 };
+// The door's two posts, as round as the eye and the films' staging keep away from them.
+export const POSTS = [-1, 1].map(side => ({ x: DOOR.x + side * (DOOR.width / 2 + .55), z: DOOR.z + .5, r: .95 }));
 // Where the clouds lie, far under the stone.
 export const CLOUDS = -26;
 export const SPOTS = {

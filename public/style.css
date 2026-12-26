@@ -46,10 +46,17 @@ h1, h2 { font: 700 1em/1 Almendra, serif; letter-spacing: -.01em; text-wrap: bal
 #bars::before, #bars::after { content: ""; position: absolute; left: 0; right: 0; height: 9vh; background: #17141f; z-index: 3; transition: transform 380ms cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
 #bars::before { top: 0; transform: translateY(-101%); }
 #bars::after { bottom: 0; transform: translateY(101%); }
-.scene #bars::before, .scene #bars::after { transform: none; }
+.scene #bars::before, .scene #bars::after, .film #bars::before, .film #bars::after { transform: none; }
 .scene #hud > * { opacity: 0; }
+/* A taking's film: nothing lies over it, the presented row of fires neither (it comes at the cut back). */
+.film #hud > :not(#pause), .film #hud > #fires.show { opacity: 0 !important; }
+.film #skip { visibility: hidden; }
+body.film.held:not([data-device="touch"]):not([data-state="shore"]) #caption, body.film.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; bottom: max(4px, calc(9vh - 52px)); }
 /* A held scene of the prologue: hints, thumbs, the Dawn and the boss bar fade; the pause stays. */
 .held #hud > :not(#pause) { opacity: 0; pointer-events: none; }
+/* The weapon icons take touches of their own (pointer-events: auto): unseen in a scene, a film or a held scene, they
+   must not swallow the tap that skips it. */
+:is(.held, .film, .scene) #weapons .weapon { pointer-events: none; }
 /* In a held scene the figures stand low in the frame: the line goes to the top, on the dark of the night. */
 body.held:not([data-device="touch"]):not([data-state="shore"]) #caption { bottom: auto; top: calc(var(--top) + 14px); }
 
@@ -75,6 +82,8 @@ body.held:not([data-device="touch"]):not([data-state="shore"]) #caption { bottom
 [data-device="touch"]:is([data-state="playing"], [data-state="prologue"]) #pause { display: grid; }
 #boss { position: absolute; left: 50%; bottom: calc(var(--bottom) + 6px); transform: translateX(-50%); width: min(520px, 64vw); text-align: center; color: #fff4dc; text-shadow: 0 1px 6px #1d162ad0; }
 #boss span { font: 700 25px/1.1 Almendra, serif; }
+/* Hidden, the bar is still drawn (almost clear): its drawing work is made at load, not as the guardian first stands. */
+#boss[hidden] { display: block !important; opacity: .004; pointer-events: none; }
 .track { position: relative; height: 8px; margin-top: 6px; background: #2b2638c9; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%); }
 .track i { position: absolute; inset: 1.5px 2px; transform-origin: left; }
 #boss-chip { background: #fff1cf; }
@@ -137,6 +146,12 @@ body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { 
 [data-device="touch"] #caption { bottom: calc(var(--bottom) + 176px); padding: 14px 28px 16px; max-width: calc(100vw - 20px); }
 body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; bottom: calc(var(--bottom) + 8px); }
 @media (orientation: portrait) { [data-device="touch"]:has(#caption.on) #hint { visibility: hidden; } }
+/* Where the player picks the weapon, the arc rises over the thumbs (keeper-weapons): the line stands above it, where
+   the weapon's card stands too; while a line is up the card gives way (the boss bar leaves no room above both). */
+@media (orientation: portrait) {
+  body:not(.held):not(.film)[data-device="touch"]:has(#weapons:not([hidden])) #caption { bottom: calc(var(--bottom) + 356px); }
+  [data-device="touch"]:has(#caption.on) #weapons .loadout { visibility: hidden; }
+}
 [data-device="touch"] #caption-said { font-size: 22px; }
 [data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }
 [data-device="touch"] #caption-who { font-size: 15px; }
@@ -437,6 +452,9 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
    so the fight under it stays in sight. */
 #fires.show.loss { bottom: calc(100vh - var(--top) - 236px); transform: translateX(-50%) scale(1.35); }
 [data-device="touch"] #fires.show.loss { bottom: calc(100vh - var(--top) - 250px); transform: translateX(-50%) scale(1.3); }
+/* The hammer's film ends on the King: its row comes back and breaks in its own corner. */
+#fires.show.loss.inplace { left: var(--left); bottom: var(--bottom); transform: none; }
+[data-device="touch"] #fires.show.loss.inplace { left: var(--left); top: calc(var(--top) + 6px); bottom: auto; transform: none; }
 #fires.intro .fire { animation: fire-intro 560ms ease-out both; }
 #fires.intro .fire[data-fire="spear"] { animation-delay: 250ms; } #fires.intro .fire[data-fire="flame"] { animation-delay: 650ms; }
 #fires.intro .fire[data-fire="hammer"] { animation-delay: 1050ms; }
@@ -448,11 +466,119 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 @keyframes fire-intro { 0% { opacity: .25; transform: scale(.8); box-shadow: none; } 55% { opacity: 1; transform: scale(1.25); box-shadow: 0 0 30px #ffd98f; } 100% { transform: none; } }
 #fires.loss[data-torn="0"] .fire[data-fire="spear"], #fires.loss[data-torn="1"] .fire[data-fire="flame"], #fires.loss[data-torn="2"] .fire[data-fire="hammer"], #fires.loss[data-torn="3"] .fire[data-fire="dawn"] { animation: fire-torn 1100ms cubic-bezier(.4, 0, .6, 1) both; }
 @keyframes fire-torn { 0% { transform: none; } 30% { transform: translate(0, 26px) scale(1.25); color: #fff4d6; box-shadow: 0 0 30px #ffcf7a; } 60% { transform: translate(28px, 70px) scale(.9) rotate(18deg); } 100% { transform: translate(0, 0); color: #5d5866; background: #1d1a26b0; box-shadow: none; } }
+/* At a film's cut back the row stands in its corner: the taken fire does not fly, it breaks where it stands. */
+#fires.loss.inplace[data-torn="0"] .fire[data-fire="spear"], #fires.loss.inplace[data-torn="1"] .fire[data-fire="flame"], #fires.loss.inplace[data-torn="2"] .fire[data-fire="hammer"], #fires.loss.inplace[data-torn="3"] .fire[data-fire="dawn"] { animation: fire-break 900ms ease-out both; }
 @media (prefers-reduced-motion: reduce) { #fires, #fires.show { transition: none; } #fires.show, #fires.show.loss { left: var(--left); bottom: var(--bottom); transform: none; } [data-device="touch"] #fires.show, [data-device="touch"] #fires.show.loss { left: var(--left); top: calc(var(--top) + 6px); bottom: auto; transform: none; } #fires.intro .fire, #fires.loss .fire { animation: none !important; } }
 /* Play begins: the HUD comes back with a clear stroke. */
 body.fight-in #hud > :not(#pause) { animation: hud-in 700ms cubic-bezier(.2, .8, .2, 1) both; }
-/* Only light and opacity: the HUD's own transforms (the boss bar's centring, the row of fires) stay theirs. */
-@keyframes hud-in { 0% { opacity: 0; filter: brightness(2.2); } 45% { opacity: 1; filter: brightness(1.6); } 100% { filter: none; } }
+/* Only opacity: the HUD's own transforms (the boss bar's centring, the row of fires) stay theirs. No filter: a
+   brightness flash put the HUD in an offscreen pass the card first built in the frame play came back (a 45-60 ms stop
+   as the King's duel began, Chrome trace 26 Dec). */
+@keyframes hud-in { 0% { opacity: 0; } 45% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { body.fight-in #hud > :not(#pause) { animation: none; } }
 /* In play, past its first seconds, "Skip intro" steps aside: the pause menu keeps it. */
 body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 600ms, visibility 0s 600ms; }
+
+/* The weapon switcher (keeper-weapons): in the corner right below, away from the hints, captions and boss bar of the
+   middle. The weapon in hand large and lit, the two others small with their key; on a switch a card beside it with the
+   weapon's name and its three signs, the one just played lit. */
+#weapons { position: absolute; right: var(--right); bottom: var(--bottom); display: flex; gap: 12px; align-items: flex-end; pointer-events: none; transition: bottom 300ms; }
+body:not([data-device="touch"]):not(.skip-quiet):has(#skip:not([hidden])) #weapons { bottom: calc(var(--bottom) + 62px); }
+#weapons .weapon { position: relative; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 2px solid #fff4dc40; border-radius: 50%; color: #e9e3f5;
+  background: #241f30c4; opacity: .82; transition: width 150ms, height 150ms, opacity 150ms, box-shadow 150ms; pointer-events: auto; }
+#weapons .weapon svg { width: 66%; height: 66%; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#weapons .weapon[data-state="held"] { width: 68px; height: 68px; opacity: 1; color: #fff3d6; border-color: #ffd98fcc;
+  background: radial-gradient(circle at 50% 58%, #ffb35aa8, #2b2638e0 74%); box-shadow: 0 0 20px #ffb35a80, inset 0 0 10px #ffd98f40; }
+#weapons .weapon[data-state="held"] svg { filter: drop-shadow(0 0 4px #ffd98fb0); }
+/* A weapon the King took: it stands as it was until the switcher is seen again, cracks and falls (.8 s), then has no
+   slot (the row closes up). */
+#weapons .weapon[data-state="gone"] { display: none; }
+/* The King takes it: the icon cracks, flashes and sinks to the gone state. */
+#weapons .weapon[data-state="breaking"] { animation: weapon-break 800ms ease-in both; }
+#weapons .weapon[data-state="breaking"]::after { content: ''; position: absolute; inset: 8px; background: linear-gradient(118deg, transparent 46%, #fff4dc 47% 51%, transparent 52%), linear-gradient(64deg, transparent 58%, #fff4dc 59% 61%, transparent 62%); animation: weapon-crack 800ms ease-out both; pointer-events: none; }
+@keyframes weapon-break { 0% { opacity: 1; transform: scale(1.2); filter: brightness(2.4); } 15% { transform: scale(1.2) rotate(-7deg); } 30% { transform: scale(1) rotate(6deg); filter: brightness(1.2); } 45% { opacity: 1; transform: rotate(0); } 100% { opacity: 0; transform: translateY(34px) rotate(24deg) scale(.8); filter: brightness(.6); } }
+@keyframes weapon-crack { 0% { opacity: 0; } 10% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #weapons .weapon[data-state="breaking"] { animation: weapon-fade 800ms ease-in both; } }
+@keyframes weapon-fade { 0% { opacity: 1; filter: brightness(2); } 50% { opacity: 1; filter: none; } 100% { opacity: 0; } }
+#weapons .weapon kbd { display: none; position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); min-width: 20px; margin: 0; padding: 0 5px; border-radius: 4px;
+  font: 700 14px/19px var(--sans, sans-serif); text-align: center; color: #fff1cf; background: #1d1828f0; border: 1px solid #fff4dc59; }
+[data-device="keys"] #weapons .weapon kbd[data-for="keys"] { display: block; }
+#weapons .loadout { position: absolute; right: calc(100% + 16px); bottom: 0; display: grid; gap: 7px; width: max-content; padding: 11px 16px 13px 14px; border-radius: 8px;
+  color: #fff4dc; background: linear-gradient(270deg, #1d162ae6, #1d162ab8); box-shadow: 0 4px 18px #0006; animation: card-in 220ms ease-out; }
+#weapons .loadout[hidden] { display: none; }
+#weapons .loadout .name { font: 700 26px/1 Almendra, serif; letter-spacing: .04em; color: #ffd98f; text-shadow: 0 1px 6px #000a; }
+#weapons .lines { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+#weapons .lines li { display: grid; grid-template-columns: 5.8em auto; align-items: center; gap: 10px; padding: 2px 8px 2px 4px; border-radius: 5px; font-size: 15px; transition: background 160ms, color 160ms; }
+#weapons .lines li.lit { color: #1d162a; background: #ffd98f; box-shadow: 0 0 14px #ffb35a; }
+#weapons .press { display: flex; align-items: center; gap: 5px; }
+#weapons .press kbd { margin: 0; }
+#weapons .press b { flex: none; height: 8px; border-radius: 4px; background: #ffb35a; box-shadow: 0 0 6px #f2b35b80; }
+#weapons .press .tap { width: 8px; } #weapons .press .hold { width: 24px; } #weapons .press .long { width: 40px; }
+#weapons .lines li.lit .press b { background: #1d162a; box-shadow: none; }
+#weapons .press .sign { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #2b263873; border: 2px solid #fff4dc9c; }
+#weapons .press .sign svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#weapons .flash { position: fixed; left: 50%; top: 38%; translate: -50% 0; font: 700 34px/1 Almendra, serif; letter-spacing: .06em; color: #ffd98f;
+  text-shadow: 0 0 14px #ffb35a, 0 2px 8px #000c; opacity: 0; pointer-events: none; white-space: nowrap; }
+[data-device="touch"] #weapons:has(.lines:not([hidden])) .flash { display: none; }
+#weapons .flash.on { animation: weapon-flash 600ms ease-out both; }
+@keyframes weapon-flash { 0% { opacity: 0; scale: .8; } 18% { opacity: 1; scale: 1.06; } 65% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1; } }
+@media (prefers-reduced-motion: reduce) { #weapons .flash.on { animation: weapon-flash-still 600ms linear both; } }
+@keyframes weapon-flash-still { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes card-in { from { opacity: 0; translate: 10px 0; } }
+/* Where the player picks the weapon, the three weapon fires say nothing new outside the King's duel; the Dawn stays. */
+/* Hidden where the player picks the weapon, yet still drawn (almost clear, out of the row): the browser makes their
+   glow's drawing work once, at load, not in the frame the King's duel shows them (a 200 ms stop on the card). */
+body.arms-in-hand #fires .fire:is([data-fire="spear"], [data-fire="flame"], [data-fire="hammer"]) { position: absolute; left: 0; bottom: 0; opacity: .004; }
+[data-device="pad"] #weapons .weapon[data-state="held"] kbd[data-for="pad"] { display: block; }
+/* On touch the three stand still in an arc round the strike thumb, all one size (the held one lit), so the thumb
+   finds each where it was without looking; a slide across them marks the one under the finger. The card stands
+   above the arc on a tall phone, at the top left on a wide one, clear of the thumbs, captions and the hint. */
+[data-device="touch"] #weapons { right: var(--right); bottom: var(--bottom); width: 0; height: 0; display: block; }
+[data-device="touch"] #weapons .weapon { position: absolute; width: 56px; height: 56px; opacity: .9; }
+[data-device="touch"] #weapons .weapon[data-state="held"] { width: 56px; height: 56px; }
+/* A tall phone: the arc rises over the Dawn and jump thumbs, all of it right of the stick's 45 % (src/input.js) at 360 px
+   wide and up; a short wide screen keeps it low round the strike thumb. */
+[data-device="touch"] #weapons .weapon[data-weapon="sword"] { right: 0; bottom: 292px; }
+[data-device="touch"] #weapons .weapon[data-weapon="spear"] { right: 64px; bottom: 252px; }
+[data-device="touch"] #weapons .weapon[data-weapon="hammer"] { right: 108px; bottom: 186px; }
+@media (max-height: 500px) {
+  [data-device="touch"] #weapons .weapon[data-weapon="sword"] { right: 42px; bottom: 222px; }
+  [data-device="touch"] #weapons .weapon[data-weapon="spear"] { right: 140px; bottom: 186px; }
+  [data-device="touch"] #weapons .weapon[data-weapon="hammer"] { right: 208px; bottom: 105px; }
+}
+[data-device="touch"] #weapons .weapon[data-over] { transform: scale(1.18); box-shadow: 0 0 0 3px #fff4dc, 0 0 18px #ffb35a; }
+[data-device="touch"] #weapons .loadout { right: 0; bottom: 364px; }
+@media (max-height: 500px) { [data-device="touch"] #weapons .loadout { position: fixed; left: var(--left); top: calc(var(--top) + 92px); right: auto; bottom: auto; } }
+/* keeper-weapons: the Moves by weapon, a column each (its sign and name over its rows), the Dawn under them. Tall phone: one column, no poses; short wide
+   screen: three columns, no poses. */
+#moves-list { grid-template-columns: repeat(3, minmax(0, 380px)); gap: 8px 24px; align-items: start; }
+#moves-list > .weapon-moves { display: block; min-height: 0; padding: 0; background: none; }
+#moves-list .weapon-moves h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font: 700 26px/1 Almendra, serif; color: #ffd98f; }
+#moves-list .weapon-moves h3 svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#moves-list .weapon-moves ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#moves-list .weapon-moves li { --pose: 54px; grid-template-columns: var(--pose) 7.2em minmax(0, 1fr); gap: 10px; }
+#moves-list .weapon-moves .name { font-size: 19px; }
+#moves-list > li[data-move="dawn"] { grid-column: 1 / -1; justify-self: center; width: min(100%, 460px); }
+@media (max-width: 700px) {
+  #moves { gap: 4px; padding-top: max(14px, var(--top)); }
+  #moves h2 { font-size: 30px; line-height: 1.2; }
+  #moves-list { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #moves-list .weapon-moves h3 { font-size: 18px; margin-bottom: 1px; }
+  #moves-list .weapon-moves h3 svg { width: 20px; height: 20px; }
+  #moves-list .weapon-moves ul { gap: 1px; }
+  #moves-list li, #moves-list .weapon-moves li { grid-template-columns: 7.4em minmax(0, 1fr); min-height: 26px; gap: 8px; }
+  #moves-list .pose { display: none; }
+  #moves-list .name, #moves-list .weapon-moves .name { font-size: 16px; }
+  #moves-list .sign, #moves-list .weapon-moves .sign { width: 24px; height: 24px; }
+  #moves-list > li[data-move="dawn"] { width: 100%; justify-self: stretch; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #moves-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 16px; }
+  #moves-list .weapon-moves h3 { font-size: 18px; margin-bottom: 2px; }
+  #moves-list .weapon-moves h3 svg { width: 20px; height: 20px; }
+  #moves-list .weapon-moves li { grid-template-columns: 6.2em minmax(0, 1fr); min-height: 26px; gap: 6px; }
+  #moves-list .weapon-moves .pose { display: none; }
+  #moves-list .weapon-moves .name { font-size: 15px; }
+  #moves-list .weapon-moves .sign { width: 22px; height: 22px; }
+  #moves-list .weapon-moves kbd { font-size: 11px; padding: 3px 4px; min-width: 18px; }
+}

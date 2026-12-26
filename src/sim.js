@@ -6,6 +6,7 @@ import { CARDS } from './cards.js';
 import { dropPresses, heal } from './script.js';
 import { TUNING } from './tuning.js';
 import * as arsenal from './arsenal.js';
+import { ARMOR, SMALL, guardianReaction } from './reactions.js';
 import {
   body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
   flinch, hittable, moveEnemies, position, radians, rayDisc, release, separateBodies, separateHero, touches
@@ -94,7 +95,7 @@ export function choose(run, index) {
   return events;
 }
 
-function readButtons(run, input) {
+function readButtons(run, input, events = []) {
   // A place's scene may lock the hero for a while (`locked`, a tick): no new press is taken then.
   const accepting = run.hero.state !== 'held' && run.hero.state !== 'fallen' && !(run.hero.locked > run.tick);
   let freshStrike = false;
@@ -113,12 +114,15 @@ function readButtons(run, input) {
   // A press of power before the Dawn is full is forgotten, not kept for later.
   // Only a place of the Keeper keeps the power key: a run elsewhere stays as old recordings knew it.
   if (!arsenal.arsenalOn(run)) return;
+  // The weapon in hand is the player's (keeper-weapons), only where the place itself turns the arsenal on.
+  if (accepting && input.weapon && arsenal.picksWeapon(run)) switchWeapon(run, input.weapon, events);
   // The strike button still down (design decision 18): a press held past `keeper.hold` ticks is a hold.
   run.buttons.hold = Boolean(input.hold);
   // A hold counts from the press, also while the press waits for its blow to start.
   // The tick it acts on; a press the buffer has let go of (a roll, a lost power, a started blow) keeps no time.
   // A new press while none waits starts its own time; one that joins a waiting press keeps the first one's.
-  if (freshStrike && !waiting) run.buffer.pressedAt = run.tick + 1;
+  if (arsenal.picksWeapon(run)) readPresses(run, freshStrike, accepting, Boolean(input.calm));
+  else if (freshStrike && !waiting) run.buffer.pressedAt = run.tick + 1;
   else if (!run.buffer.strike) run.buffer.pressedAt = null;
   const power = Boolean(input.power);
   if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
@@ -126,6 +130,30 @@ function readButtons(run, input) {
   if (!arsenal.dawnReady(run)) run.buffer.power = false;
   run.buttons.power = power;
 }
+
+/**
+ * keeper-weapons: where the player picks the weapon each press of strike is its own (`buffer.presses`, in order, at
+ * most two waiting): it counts the ticks it is held (`held`) and whether it is let go (`up`), so it is a tap or a hold
+ * by itself, also when it was made and let go while an earlier blow ran. One button: only the last press can be down.
+ * `buffer.strike` says whether one waits, as everywhere else.
+ */
+function readPresses(run, fresh, accepting, calm = false) {
+  const presses = run.buffer.presses ??= [];
+  const last = presses.at(-1);
+  if (last && !last.up) {
+    // A hit-stop spent at once with calm motion (`calm`) passes in no time: it does not make a tap a hold.
+    if (run.buttons.hold) { if (!calm) last.held++; }
+    else last.up = true;
+  }
+  if (fresh && accepting && presses.length < 2) presses.push({ held: 1, up: false });
+  run.buffer.strike = presses.length > 0;
+}
+
+/** A waiting press as the rules read it: 'tap', 'hold', or null while it is still down and short of a hold. */
+const pressKind = (run, press) => press.held >= run.tuning.keeper.hold ? 'hold' : press.up ? 'tap' : null;
+
+/** keeper-weapons: the chain's next place while it is open (`keeper.chain` ticks after a blow ends), else 0. */
+const chainAt = run => run.hero.chain && run.tick <= run.hero.chain.until ? run.hero.chain.next : 0;
 
 /** The projectiles the sim itself moves and ends; a place moves its own kinds. */
 const OWN_SHOTS = new Set(['wind', 'spear']);
@@ -143,22 +171,79 @@ function swordShape(run) {
   };
 }
 
+/**
+ * A press of 1, 2, 3, the wheel or LB: `wanted` is a weapon's name, 'next' or 'prev'. A weapon he does not own, or the
+ * one already in hand, changes nothing. In the middle of a chain the next tap is the new weapon's switch blow.
+ */
+function switchWeapon(run, wanted, events) {
+  const { hero } = run, owned = arsenal.weaponsOf(run), now = hero.weapon ?? 'sword', at = owned.indexOf(now);
+  const next = wanted === 'next' ? owned[(at + 1) % owned.length] : wanted === 'prev' ? owned[(at - 1 + owned.length) % owned.length] : wanted;
+  if (!owned.includes(next) || next === now) return;
+  hero.weapon = next;
+  const move = moveOf(hero);
+  hero.swap = Boolean(move && move.name !== 'dawn' && !move.finisher) || chainAt(run) > 0 ||
+    hero.chainEnd !== undefined && run.tick - hero.chainEnd <= run.tuning.keeper.route;
+  // Presses made before the switch and not yet begun are the old weapon's: they go (tap, switch, tap: the switch blow).
+  if (run.buffer.presses?.length) { run.buffer.presses.length = 0; run.buffer.strike = false; }
+  events.push({ type: 'weapon', weapon: next, swap: hero.swap });
+}
+
 /** The Keeper's blow for this press, or null where the old strikes hold. */
 function pickMove(run, index, air = false) {
   if (!arsenal.arsenalOn(run)) return null;
   const { hero } = run;
-  const rolled = hero.rolled != null && run.tick - hero.rolled <= run.tuning.keeper.lunge.after;
-  // A chain begun soon after the last one ended goes the other way.
-  if (index === 0 && !air) hero.route = hero.chainEnd !== undefined && run.tick - hero.chainEnd <= run.tuning.keeper.route && hero.route === 'A' ? 'B' : 'A';
-  const juggling = air && hero.juggle > run.tick;
-  return arsenal.choose(run, { index: air ? hero.airCount ?? 0 : index, air, running: hero.haste >= 1, rolled, route: hero.route ?? 'A', juggling });
+  // The weapon in hand, if he still owns it; else the first he owns (a test or a scene may set one he lost).
+  const owned = arsenal.picksWeapon(run) ? arsenal.weaponsOf(run) : null;
+  // A tap during a roll or a run, or within `keeper.grace` ticks after it, is the roll's or the run's blow of the weapon
+  // in hand (keeper-weapons): the state when the press counts decides, never the tick it happens to start on.
+  const { grace } = run.tuning.keeper, after = owned ? grace : run.tuning.keeper.lunge.after;
+  const rolled = hero.rolled != null && run.tick - hero.rolled <= after;
+  // In a live chain a tap goes on with the chain, also at a run: the run blow opens from a real run (keeper-weapons).
+  const running = (hero.haste >= 1 || Boolean(owned) && hero.ranAt != null && run.tick - hero.ranAt <= grace) && !(owned && !air && chainAt(run) > 0);
+  const weapon = owned ? owned.includes(hero.weapon) ? hero.weapon : owned[0] : null;
+  // A chain begun soon after the last one ended goes the other way (the old chain through all three weapons).
+  if (!weapon && index === 0 && !air) hero.route = hero.chainEnd !== undefined && run.tick - hero.chainEnd <= run.tuning.keeper.route && hero.route === 'A' ? 'B' : 'A';
+  // The switch blow opens the new weapon in the middle of a chain: a roll or a run blow wins over it, and it waits no
+  // longer than the chain itself would (keeper.route ticks after the last blow).
+  if (hero.swap && !moveOf(hero) && hero.chainEnd !== undefined && run.tick - hero.chainEnd > run.tuning.keeper.route) hero.swap = false;
+  const juggling = air && hero.juggle > run.tick, swap = Boolean(weapon && hero.swap && !air && !rolled);
+  const move = arsenal.choose(run, { index: air ? hero.airCount ?? 0 : index, air, running, rolled, route: hero.route ?? 'A', juggling, weapon, swap });
+  // A switch blow given, or a roll or run blow that broke the chain it would open: it waits no more.
+  if (move && hero.swap && (move.swap || move.opens)) hero.swap = false;
+  // The run's grace is spent by the blow it gave.
+  if (move && running && hero.ranAt != null) hero.ranAt = null;
+  return move;
 }
 
-function startStrike(run, index, events, move = pickMove(run, index)) {
+function startStrike(run, index, events, move) {
   const { hero, tuning } = run, spec = tuning.sword;
+  let typed = null;
+  if (move === undefined) {
+    if (arsenal.picksWeapon(run)) {
+      // keeper-weapons: the chain remembers its place for a moment after a blow; a press already held long enough
+      // (made while an earlier blow ran) is the finisher of the taps before it, at once.
+      index = chainAt(run);
+      const press = run.buffer.presses?.[0];
+      if (press && pressKind(run, press) === 'hold' && !hero.air) {
+        typed = { ...press };
+        const taps = index > 0 ? hero.taps ?? 0 : 0, weapon = arsenal.weaponsOf(run).includes(hero.weapon) ? hero.weapon : arsenal.weaponsOf(run)[0];
+        move = arsenal.finisher(run, taps, false, weapon) ?? pickMove(run, index);
+        if (move?.finisher || move?.heavy) hero.taps = 0;
+      } else move = pickMove(run, index);
+    } else move = pickMove(run, index);
+  }
   Object.assign(hero, { state: 'strike', stateTick: 0, strikeIndex: index, strikePhase: 'windup',
     ramp: 0, haste: 0, touched: [], windSent: false });
-  if (move) return startMove(run, move, index, events);
+  if (move) {
+    startMove(run, move, index, events);
+    // A throw held while the blow before still ran keeps its press: it aims while the button stays down, and a long
+    // one is the volley (keeper-weapons).
+    if (typed && move.motion === 'aim') {
+      hero.press = typed.up ? { held: typed.held, done: true, volley: typed.held >= tuning.keeper.throw.volley } : { held: typed.held };
+      run.buffer.pending = true;
+    }
+    return;
+  }
   let best = spec.aimRange + 1e-9, target;
   const shape = swordShape(run);
   for (const e of run.enemies) {
@@ -190,17 +275,27 @@ function startMove(run, move, index, events) {
   const { hero, tuning } = run;
   Object.assign(hero, { move, from: position(hero), lungeSafe: position(hero), lungeBlocked: false, charged: false, contactAt: null, carry: false });
   // A chain blow stands at its own place in the route, past the ones a lost power skipped.
-  if (!move.finisher && (move.motion === 'step' || move.motion === 'hang')) {
+  if (move.opens || !move.finisher && (move.motion === 'step' || move.motion === 'hang')) {
     hero.strikeIndex = move.at;
     // The taps of this chain so far, this one too: a hold chooses its finisher by the taps before it, not by the route.
-    hero.taps = index === 0 ? 1 : (hero.taps ?? 0) + 1;
+    // A switch blow carries the chain on: its taps keep counting.
+    hero.taps = index === 0 && !move.swap ? 1 : (hero.taps ?? 0) + 1;
   }
   if (move.name === 'sweep') hero.rolled = null;   // null, never undefined: a snapshot keeps every key in its place
   // A press that is still down makes a tap blow wait at its contact until the choice is clear: released, it strikes
   // at once; held on, its wind-up becomes the finisher's. A finisher keeps the press: the throw aims while it is down.
+  const picks = arsenal.picksWeapon(run), press = picks && move.name !== 'dawn' ? run.buffer.presses?.[0] : null;
+  if (picks) hero.chain = null;
   if (move.finisher) hero.pending = false;
+  else if (picks && press && pressKind(run, press) === null && ['step', 'hang', 'lunge'].includes(move.motion)) {
+    // keeper-weapons: the press still down and short of a hold waits at the blow's contact (a run blow too): let go,
+    // it strikes; held on, it becomes the hold of its place.
+    Object.assign(hero, { pending: true, press: { held: press.held, weapon: hero.weapon ?? 'sword' } });
+    run.buffer.pending = true;
+  } else if (picks) Object.assign(hero, { pending: false, press: null });
   else if ((move.motion === 'step' || move.motion === 'hang') && run.buttons.hold && run.buffer.strike) {
-    Object.assign(hero, { pending: true, press: { held: run.tick - (run.buffer.pressedAt ?? run.tick) + 1 } });
+    // The press keeps the weapon it began with (keeper-weapons): a switch while it is held does not change its blow.
+    Object.assign(hero, { pending: true, press: { held: run.tick - (run.buffer.pressedAt ?? run.tick) + 1, ...move.weapon && arsenal.picksWeapon(run) ? { weapon: hero.weapon ?? 'sword' } : {} } });
     run.buffer.pending = true;
   } else Object.assign(hero, { pending: false, press: null });
   if (move.motion === 'plunge') hero.vy = Math.max(0, hero.vy);
@@ -224,11 +319,15 @@ function startMove(run, move, index, events) {
   if (move.name === 'dawn') {
     // The charge is spent when the light breaks out: a Dawn cut short in its wind-up keeps it.
     run.buffer.power = false;
+  } else if (picks) {
+    run.buffer.presses?.shift();
+    run.buffer.strike = Boolean(run.buffer.presses?.length);
   } else {
     run.buffer.strike = false;
     if ('pressedAt' in run.buffer) run.buffer.pressedAt = null;
   }
-  events.push({ type: 'windup', index, move: move.name, weapon: move.weapon });
+  events.push({ type: 'windup', index, move: move.name, weapon: move.weapon, at: move.at ?? 0, ...(move.swap ? { swap: true } : {}),
+    ...(move.opens ? { opens: true } : {}), ...(move.heavy ? { heavy: true } : {}), ...(move.finisher ? { finisher: true } : {}) });
 }
 
 /**
@@ -251,7 +350,7 @@ function holdPress(run, way, events) {
       Object.assign(hero, { pending: false, press: null });
       run.buffer.pending = false;
     } else if (press.held >= spec.hold) {
-      const finish = arsenal.finisher(run, Math.max(0, (hero.taps ?? 1) - 1), hero.air > 0);
+      const finish = arsenal.finisher(run, Math.max(0, (hero.taps ?? 1) - 1), hero.air > 0, arsenal.picksWeapon(run) ? press.weapon ?? hero.weapon ?? 'sword' : null);
       if (finish) {
         startStrike(run, hero.strikeIndex, events, finish);
         hero.taps = 0;
@@ -378,7 +477,13 @@ function spearHit(run, p, e, at, amount, stuck, events) {
   const fire = arsenal.burning(run) ? { fire: true } : undefined;
   const hit = { type: 'hit', id: e.id, enemyType: e.type, ...at, move: p.move, fx: p.fx, fz: p.fz, stuck, ...fire };
   events.push(hit);
-  hit.damage = damage(run, e, amount * (fire ? run.tuning.fire.damage : 1), events, fire);
+  // keeper-weapons (src/reactions.js): a thrown spear pierces, and the soldier's armour turns it as it turns a thrust.
+  let armor = 1;
+  if (arsenal.picksWeapon(run)) {
+    hit.reaction = SMALL.spear;
+    if (e.type === 'soldier' && !e.armorBroken) { hit.armor = true; armor = ARMOR; }
+  }
+  hit.damage = damage(run, e, amount * armor * (fire ? run.tuning.fire.damage : 1), events, fire);
   hit.killed = !e.hp;
   if (e.hp && !stuck) flinch(run, e, p.fx, p.fz, events);
   // One throw is one landed blow for the Dawn, however many spears or foes; each kill adds its own.
@@ -407,6 +512,7 @@ function dropMove(run, events) {
   if (move.motion === 'lunge' || hero.carry) leaveBodies(run);
   Object.assign(hero, { carry: false, pending: false, press: null });
   run.buffer.strike = run.buffer.power = run.buffer.pending = false;
+  if (run.buffer.presses) run.buffer.presses.length = 0;
   events.push({ type: 'dropped', move: move.name });
 }
 
@@ -562,6 +668,8 @@ function moveHero(run, input, events) {
     if (hero.stateTick >= windup + active + recovery) {
       next = move ? (arsenal.endsChain(run, move, hero.route ?? 'A') ? 0 : hero.strikeIndex + 1) : (hero.strikeIndex + 1) % 3;
       if (move) hero.chainEnd = run.tick;
+      // keeper-weapons: the chain stays open a moment after its blow; a finished chain is closed.
+      if (move && arsenal.picksWeapon(run)) hero.chain = next ? { next, until: run.tick + tuning.keeper.chain } : null;
       Object.assign(hero, { state: 'move', stateTick: 0 });
     }
   }
@@ -571,6 +679,7 @@ function moveHero(run, input, events) {
     const gait = arsenal.gaitOf(run), age = Math.round(hero.haste * gait.haste) + (input.run ? 1 : -1);
     hero.haste = size ? Math.max(0, Math.min(gait.haste, age)) / gait.haste : 0;
   }
+  if (hero.haste >= 1 && arsenal.picksWeapon(run)) hero.ranAt = run.tick;
   const recovering = hero.state === 'strike' && hero.strikePhase === 'recovery';
   const ready = hero.state === 'move' || recovering;
   // The Keeper leaves any blow by a roll from the tick after its first contact.
@@ -583,6 +692,9 @@ function moveHero(run, input, events) {
     if (struckBy && (struckBy.motion === 'lunge' || hero.carry)) leaveBodies(run);
     if (struckBy) hero.chainEnd = run.tick;
     Object.assign(hero, { carry: false, pending: false, press: null });
+    if (hero.swap) hero.swap = false;                 // a roll breaks the chain the switch blow would open
+    // keeper-weapons: a roll leaves no press behind, and closes the chain.
+    if (buffer.presses) { buffer.presses.length = 0; hero.chain = null; }
     if (struckBy) buffer.pending = false;
     if (size) Object.assign(hero, { fx: x / Math.min(1, size), fz: z / Math.min(1, size) });
     Object.assign(hero, { state: 'dash', stateTick: 0, dashCooldown: dashCooldown(run), ramp: 0,
@@ -600,6 +712,7 @@ function moveHero(run, input, events) {
     // A tap in a blow's recovery starts the next blow at once: blows flow into each other.
     const after = arsenal.endsChain(run, struckBy, hero.route ?? 'A') ? 0 : hero.strikeIndex + 1;
     hero.chainEnd = run.tick;
+    if (arsenal.picksWeapon(run)) hero.chain = after ? { next: after, until: run.tick + tuning.keeper.chain } : null;
     if (!hero.air) startStrike(run, after, events);
     else {
       const move = pickMove(run, 0, true);
@@ -676,6 +789,9 @@ function backFromFall(run, events) {
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false,
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
   dropPresses(run);
+  // keeper-weapons: the air chain of the jump that fell ends with it; the next jump begins it again.
+  if (hero.airCount) hero.airCount = 0;
+  if (hero.juggle != null) hero.juggle = null;
   events.push({ type: 'back', x, z });
   if (level.rules.hearts && !--hero.hearts) down(run, events);
 }
@@ -749,7 +865,7 @@ function moveContact(run, firstActive, events) {
       Object.assign(hero, { vy: move.spec.jump, air: Math.max(hero.air, 1), leap: true, juggle: run.tick + move.spec.air, airCount: 0 });
     }
     events.push({ type: 'swing', index: hero.strikeIndex, move: move.name, weapon: move.weapon, shape: mark.kind,
-      ...position(move.motion === 'lunge' ? hero.from : mark), ...facing(hero), ...drawn, ...fire });
+      ...(arsenal.picksWeapon(run) ? { at: move.at ?? 0 } : {}), ...(move.heavy ? { heavy: true } : {}), ...position(move.motion === 'lunge' ? hero.from : mark), ...facing(hero), ...drawn, ...fire });
     if (move.power) events.push({ type: 'power', name: move.power });
     if (move.name === 'dawn') run.story.charge = 0;
     run.stats.strikes++;
@@ -777,16 +893,31 @@ function moveContact(run, firstActive, events) {
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: hero.strikeIndex, move: move.name, ...facing(hero), ...fire };
     events.push(hit);
     const base = window.carry ? move.spec.carryDamage : move.damage;
-    const amount = light ? (burns.includes(e.type) ? e.hp : move.damage) : base * (fire ? tuning.fire.damage : 1);
+    // keeper-weapons (src/reactions.js): each weapon its own answer; the soldier's armour turns all but the hammer.
+    const picks = !light && arsenal.picksWeapon(run);
+    let armor = 1;
+    if (picks && e.type === 'soldier' && !e.armorBroken) {
+      if (move.weapon === 'hammer') {
+        e.armorBroken = true;
+        hit.armorBreak = true;
+        events.push({ type: 'armorBreak', id: e.id, enemyType: e.type, ...position(e), ...facing(hero) });
+      } else { hit.armor = true; armor = ARMOR; }
+    }
+    if (picks && SMALL[move.weapon] && !arsenal.BIG_FOES.has(e.type)) hit.reaction = SMALL[move.weapon];
+    const amount = light ? (burns.includes(e.type) ? e.hp : move.damage) : base * armor * (fire ? tuning.fire.damage : 1);
     // The Dawn's own burst speaks for its kills: they come without the sword's fire.
     hit.damage = damage(run, e, amount, events, light ? undefined : fire);
     hit.killed = !e.hp;
+    if (picks && e.type === 'colossus' && hit.part) {
+      const reaction = guardianReaction(move.weapon, hit.part);
+      if (reaction) hit.reaction = reaction;
+    }
     // A blow that meets several foes holds the frame a little longer. A giant (the guardian, the King) never stops the
     // world for a common hit: only the Keeper's own swing bites in the picture (`bite`, ticks), and the giant goes on.
     if (arsenal.BIG_FOES.has(e.type)) hit.bite = Math.min(3, 2 + struck++);   // 2-3 pictures of his own swing, never the world
     else run.freeze = Math.max(run.freeze, move.freeze + Math.min(4, struck++));
     if (light) {
-      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel'].includes(e.state)) {
+      if (e.hp && !['roar', 'catch', 'still', 'finish', 'kneel', 'downed', 'rising'].includes(e.state)) {
         // The big ones lose their footing: their blow is gone.
         release(run, e);
         Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: move.spec.stagger, request: null, airy: false });
@@ -804,8 +935,10 @@ function moveContact(run, firstActive, events) {
     const side = Math.sign((e.x - mark.x) * hero.fz - (e.z - mark.z) * hero.fx) || 1;
     const away = mark.kind === 'line' ? { fx: hero.fz * side, fz: -hero.fx * side } : facingToward({ ...mark, ...facing(hero) }, e);
     const crowd = Boolean(tuning[e.type]?.crowd);
-    if (crowd && move.knock) throwFoe(run, e, move.spec.knock, away, tuning.enemy.push, events);
-    else if (crowd && (move.motion === 'launch' || move.motion === 'hang')) {
+    // The hammer that breaks the soldier's armour throws him down.
+    if (hit.armorBreak) throwFoe(run, e, tuning.keeper.armorKnock, away, tuning.enemy.push, events);
+    else if (crowd && move.knock) throwFoe(run, e, move.spec.knock, away, tuning.enemy.push, events);
+    else if (crowd && (move.motion === 'launch' || move.motion === 'hang' || move.tosses)) {
       throwFoe(run, e, move.spec.lift, away, 0, events);
       e.juggle = run.tick + move.spec.lift;
     } else if (crowd && window.last && move.motion === 'wheel') throwFoe(run, e, 30, away, move.spec.fling, events);
@@ -927,6 +1060,8 @@ function hurt(run, e, mark, events) {
   // fourteenths of the Dawn's charge; any other throws the place's own distance. The scripted throw moves him itself.
   // A Ward Stone that takes the blow takes its harm too.
   const harm = mark.harm && !ward ? tuning.harm[mark.harm] : null;
+  // keeper-weapons: a blow that leaves his own blow going (light, medium, a mere `still`) leaves his presses and chain too:
+  // a combination is lost only when his blow is (a knock-down, an ended roll, below).
   if (harm) {
     hero.still = run.tick + (harm.down ?? harm.still);
     if (harm.down) {
@@ -984,10 +1119,22 @@ function takeHearts(run, events) {
   });
 }
 
+/**
+ * Reduced motion spends a hit-stop at once. Its ticks get only the button still down, with its aim (a press held
+ * through it stays a hold); then the order goes in once, so a press counts once. Gives the events of all of them.
+ * `tick` is the caller's own step (main.js listens to each); the sim's by default.
+ */
+export function calmStep(run, order, tick = input => step(run, input)) {
+  const events = [];
+  for (let n = 0; run.freeze && n < 120; n++) events.push(...tick(order.hold ? { hold: true, ax: order.ax, az: order.az, calm: true } : { calm: true }));
+  events.push(...tick(order));
+  return events;
+}
+
 export function step(run, input = {}) {
   const events = [];
   if (run.status === 'choosing' || run.status === 'won') return events;
-  if (run.status === 'play') readButtons(run, input);
+  if (run.status === 'play') readButtons(run, input, events);
   // A power the King takes ends its blow at once, also in the middle of a hit-stop.
   if (run.status === 'play') dropMove(run, events);
   if (run.freeze > 0) {
@@ -1024,7 +1171,7 @@ export function step(run, input = {}) {
   const landed = !(hero.hover > run.tick) && moveVertical(run, events);
   const plunged = landed && moveOf(hero)?.motion === 'plunge' && hero.stateTick < hero.move.times[0];
   // On the ground the air chain is over: a later jump has none of it.
-  if (landed && hero.juggle != null) Object.assign(hero, { juggle: null, airCount: 0 });
+  if (landed && (hero.juggle != null || hero.airCount)) Object.assign(hero, { juggle: null, airCount: 0 });
   if (plunged) Object.assign(hero, { stateTick: hero.move.times[0], strikePhase: 'active' });
   // On landing a kept jump goes first, as on the ground; its press stays ready for the next tick.
   if (landed && hero.state === 'move' && run.buffer.strike && !run.buffer.jump) startStrike(run, 0, events);

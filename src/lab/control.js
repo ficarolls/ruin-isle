@@ -1,3 +1,22 @@
+// three.js and the faces come from the game's own bundle (createLab's `three`, globalThis.__faces): importing them here
+// would put a second three.js in the page.
+let THREE = null;
+const faces = globalThis.__faces ??= { source: null, live: {} };
+
+// A face's middle and the point behind it it looks out from (world). The King's face is painted, with no mesh: his
+// head bone is all there is, so his face is a hand in front of it, the way his body faces.
+function facePlace(face) {
+  face.mesh.updateWorldMatrix(true, false);
+  if (face.mesh.isMesh) {
+    const centre = new THREE.Box3().setFromObject(face.mesh).getCenter(new THREE.Vector3());
+    return { centre, pivot: new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld) };
+  }
+  const pivot = new THREE.Vector3().setFromMatrixPosition(face.mesh.matrixWorld);
+  let body = face.mesh;
+  while (body.parent && !body.parent.isScene) body = body.parent;
+  const ahead = new THREE.Vector3(0, 0, 1).transformDirection(body.matrixWorld).setY(0).normalize();
+  return { centre: pivot.clone().addScaledVector(ahead, .12), pivot };
+}
 import { describe, keeperOf } from './look.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
@@ -57,6 +76,7 @@ function condition(text) {
 }
 
 export function createLab(game) {
+  THREE = game.three;
   let held = true, driving = null, eventId = 0;
   let recorder, recordingRun;
   const log = [];
@@ -99,7 +119,8 @@ export function createLab(game) {
     if (frames === 0 || !draw && frames < ticks) game.advance(0);
     return { frames, reason: reason() };
   }
-  async function bot(name, until, ticks = 1200) {
+  // draw: every tick drawn as in play (the view's own work each picture), not only the last.
+  async function bot(name, until, ticks = 1200, { draw = false } = {}) {
     count(ticks);
     if (!held || driving) throw new Error('Pause live play before running a bot.');
     const done = condition(until);
@@ -123,7 +144,7 @@ export function createLab(game) {
           if (game.canPick()) game.pick(BOTS[name](run, memory).choose);
         }
         if (game.state === 'playing' || game.state === 'prologue') driving = () => BOTS[name](run, memory);
-        game.advance(FRAME, false);
+        game.advance(FRAME, draw);
         if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
       }
       if (until && done(snapshot())) stop = until;
@@ -147,8 +168,86 @@ export function createLab(game) {
     events: (n = 50, since = 0) => log.slice(Math.max(0, log.length - Math.max(0, Number(n) || 0), since - eventId + log.length)),
     eventId: () => eventId,
     draws: () => game.view.draws(),
+    // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
+    effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
+    // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
+    face(who, weights = {}, gaze = [0, 0]) {
+      const face = faces.live[who];
+      if (!face) throw new Error(`No face of ${who} here. Faces: ${Object.keys(faces.live).join(', ') || 'none'}.`);
+      if (typeof weights === 'string') face.feel(weights, gaze?.[0] ?? 1, { snapNow: true });
+      else if (face.set) face.set(weights, gaze);
+      else throw new Error(`${who}'s face has no morphs to set: drive it by __faces.live.${who}.want (burn, crack, crackSeconds, bow).`);
+      game.advance(0);
+      return Object.fromEntries(Object.entries(weights));
+    },
+    // Does anything come through a cloak's back? For each cloak shown, the points that must stay under it (arms, hilt,
+    // lantern) that lie behind it: a ray straight back from the point misses the cloth, one straight ahead hits it.
+    clothCheck() {
+      const faults = [];
+      for (const [place, c] of Object.entries(globalThis.__clothChecks ?? {})) {
+        if (!c.mesh.visible || c.on === false) continue;          // a cloak not worn yet (lying, in a fist) is not checked
+        c.mesh.geometry.computeBoundingSphere();
+        c.mesh.geometry.computeBoundingBox();
+        c.mesh.updateWorldMatrix(true, false);
+        const ray = new THREE.Raycaster(), back = c.facing.clone().negate();
+        for (const { name, at } of c.points()) {
+          ray.set(at, back); ray.far = 1.2;
+          if (ray.intersectObject(c.mesh, false).length) continue;
+          ray.set(at, c.facing); ray.far = 1.2;
+          if (ray.intersectObject(c.mesh, false).length) faults.push(`${place}: ${name}`);
+        }
+      }
+      return faults;
+    },
+    // A held camera: from `at` toward `to` (world [x, y, z]) with a lens in degrees; null lets the game's camera back.
+    shot(at = null, to = null, lens = 30) {
+      const hold = game.rig.hold;
+      if (!at) { hold.on = false; return null; }
+      hold.on = true; hold.lens = lens; hold.at.fromArray(at); hold.to.fromArray(to);
+      return true;
+    },
+    // Where a face is now: its middle and the way it looks, in the world.
+    faceAt(who) {
+      const face = faces.live[who];
+      if (!face) return null;
+      const { centre, pivot } = facePlace(face);
+      const forward = centre.clone().sub(pivot).setY(0).normalize();
+      const look = centre.clone().sub(pivot).normalize();
+      return { at: centre.toArray(), forward: forward.toArray(), look: look.toArray(), speaking: face.speaking };
+    },
+    // The eye close to a face: yaw in degrees round it from straight ahead, dist in metres, lens in degrees.
+    closeup(who, { yaw = 15, dist = 1.1, lens = 24, lift = .02, drop = 0 } = {}) {
+      const hold = game.rig.hold;
+      if (!who) { hold.on = false; game.advance(0); return null; }
+      const face = faces.live[who];
+      if (!face) throw new Error(`No face of ${who} here.`);
+      const { centre, pivot } = facePlace(face);
+      const forward = centre.clone().sub(pivot).setY(0).normalize();
+      forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw * Math.PI / 180);
+      hold.on = true; hold.lens = lens;
+      hold.to.copy(centre).y -= drop;
+      hold.at.copy(hold.to).addScaledVector(forward, dist).add(new THREE.Vector3(0, lift, 0));
+      game.advance(0);
+      return { at: hold.at.toArray(), to: hold.to.toArray() };
+    },
     // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
     say(name) { game.say(name); game.advance(0); return name; },
+    // Where a world point is on the screen, in CSS pixels (the game's camera as last drawn), and whether it is in front.
+    project(x, y, z) {
+      const v = new THREE.Vector3(x, y, z).project(game.rig.camera), box = document.querySelector('canvas').getBoundingClientRect();
+      return [(v.x + 1) / 2 * box.width, (1 - v.y) / 2 * box.height, v.z < 1];
+    },
+    // A lab shortcut into the run's state by a dotted path (enemies.0.hp, story.guardian.parts.shin_l.stage), to film
+    // a phase without fighting to it. The recording starts again from here, as after fillDawn.
+    set(path, value) {
+      const run = game.run, keys = String(path).split('.'), last = keys.pop();
+      const into = keys.reduce((at, key) => at?.[key], run);
+      if (!into || typeof into !== 'object') throw new Error(`No place "${path}" in the run.`);
+      into[last] = value;
+      recorder = null;
+      recordingFor(run);
+      return value;
+    },
     fillDawn() {
       // A lab shortcut to a full Dawn, as the third wave of the vigil gives it. The recording starts again from here,
       // so a replay never meets a charge its orders did not earn.

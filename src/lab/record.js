@@ -16,11 +16,16 @@ const fingerprint = (run, trail) => hash(JSON.stringify(run), trail).toString(16
 const number = n => Object.is(n, -0) ? '-0' : String(n);
 
 // Letters in a fixed order: s strike, d dash, j jump, r run, p power, h the strike button still down; with h, where the
-// eye looks (`ax`, `az`), for the throw's aim. A recording without p or h is as it always was.
-function pack({ x = 0, z = 0, strike, dash, jump, run, power, hold, ax, az }) {
+// eye looks (`ax`, `az`), for the throw's aim; c, a hit-stop tick spent at once with calm motion (it holds no time);
+// w and one sign, a weapon taken into the hand (keeper-weapons: 1 sword, 2 spear, 3 hammer, n next, p before). A
+// recording without p, h, c or w is as it always was.
+const WEAPON_SIGNS = { sword: '1', spear: '2', hammer: '3', next: 'n', prev: 'p' };
+const WEAPON_OF_SIGN = Object.fromEntries(Object.entries(WEAPON_SIGNS).map(([name, sign]) => [sign, name]));
+function pack({ x = 0, z = 0, strike, dash, jump, run, power, hold, calm, weapon, ax, az }) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('Recording needs finite movement numbers');
   const look = Number.isFinite(ax) && Number.isFinite(az) ? `,${number(ax)},${number(az)}` : '';
-  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}${power ? 'p' : ''}${hold ? 'h' : ''}${look}`;
+  const taken = weapon && WEAPON_SIGNS[weapon] ? `w${WEAPON_SIGNS[weapon]}` : '';
+  return `${number(x)},${number(z)},${strike ? 's' : ''}${dash ? 'd' : ''}${jump ? 'j' : ''}${run ? 'r' : ''}${power ? 'p' : ''}${hold ? 'h' : ''}${calm ? 'c' : ''}${taken}${look}`;
 }
 
 const piece = (run, calls, time, trail) => ({ start: copy(run), runs: [], calls, time, trail });
@@ -88,7 +93,7 @@ export function createRecorder(start, { rolling = false, engine = 'node' } = {})
 }
 
 const decimal = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
-const orderPattern = new RegExp(`^(?:([1-9]\\d*)\\*)?(${decimal}),(${decimal}),(s?d?j?r?p?h?)(?:,(${decimal}),(${decimal}))?$`);
+const orderPattern = new RegExp(`^(?:([1-9]\\d*)\\*)?(${decimal}),(${decimal}),(s?d?j?r?p?h?c?(?:w[123np])?)(?:,(${decimal}),(${decimal}))?$`);
 const choicePattern = /^#([0-2])$/;
 const validHash = value => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value);
 
@@ -106,7 +111,9 @@ function unpack(orders, calls) {
     }
     left -= count;
     return { count, token: token.replace(/^[1-9]\d*\*/, ''), order: { x: +x, z: +z,
-      strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r'), ...(press.includes('p') ? { power: true } : {}), ...(press.includes('h') ? { hold: true } : {}),
+      strike: press.includes('s'), dash: press.includes('d'), jump: press.includes('j'), run: press.includes('r'),
+      ...(press.replace(/w[123np]$/, '').includes('p') ? { power: true } : {}), ...(press.includes('h') ? { hold: true } : {}), ...(press.includes('c') ? { calm: true } : {}),
+      ...(/w[123np]$/.test(press) ? { weapon: WEAPON_OF_SIGN[press.at(-1)] } : {}),
       ...(ax !== undefined ? { ax: +ax, az: +az } : {}) } };
   });
   if (left) throw new Error('Recording call count does not match its orders');

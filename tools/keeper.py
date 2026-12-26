@@ -29,7 +29,8 @@ What the file holds, for the game (src/view):
   shares of the clip's length: `hit` where the contact begins, `done` where it ends, `end` where the recovery ends
   (the rest of the clip only settles back to the stance). The game bends a clip so that its hit..done falls on the
   rule's active ticks, as src/view/hero.js does for the hero's strikes. PlungeRise has no contact (all three are 1):
-  it raises the hammer and holds it while he hangs and falls; PlungeLand's contact is its first frames. `height` is
+  it raises the hammer and holds it while he hangs and falls; PlungeLand's contact is its first frames (the spear's
+  DiveRise and DiveLand the same way). `height` is
   the Keeper's height in metres: the model is 1 tall.
 
 The ordinary motions (stand, run, roll, jump, hit, fall) are Quaternius clips moved onto the skeleton the way
@@ -1616,6 +1617,113 @@ wheel += [
     (94, dict(SWORD_READY, yaw=2160, twist=0, gaze=0, left=None, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
 ]
 blow('Wheel', (8, 72, 14), wheel, STANCE, 'KeeperSword')
+
+
+# ---------------------------------------------------------------- the weapons' own blows (keeper-weapons)
+# The blows each weapon lacked, so every press of every weapon has its own motion: the hammer's heave (its second tap),
+# ram (on the run) and upswing (out of a roll), and the spear's dive from the air (its rise and its landing).
+
+# Heave: the hammer coiled far round to his right at the waist in both hands, then swung flat round in front of him to
+# his left, the hips leading, the weight going over the left foot; it runs on past and he turns back. 10, 5, 18.
+blow('Heave', (10, 5, 18), [
+    (0, dict(SMASH_READY, gaze=0)),
+    (6, dict(yaw=-40, twist=-30, lean=8, drop=.09, shift=(-.03, -.02), lstep=(.06, .03, 0, 10), hand=(-.02, -.22, -.12), elbow=(0, -1, -.4),
+             way=turned((-.55, -.8, .15), -40), face=turned((1, 0, 0), -40), left=-.2, lelbow=(0, 1, -.4), gaze=24), 'out'),
+    (9, dict(yaw=-46, twist=-36, hand=(-.04, -.23, -.12), way=turned((-.6, -.78, .15), -46), face=turned((1, 0, 0), -46), gaze=28), 'both'),   # coiled
+    (10, dict(yaw=-8, twist=-4, lean=12, drop=.10, shift=(.02, 0), hand=(.26, -.12, -.12), elbow=(-.2, -1, -.4), way=turned((.75, -.65, 0), -8),
+              face=turned((.65, .75, 0), -8), gaze=6), 'in'),
+    (12, dict(yaw=18, twist=18, lean=16, drop=.11, shift=(.05, 0), hand=(.32, .04, -.12), way=turned((1, .05, 0), 18), face=turned((0, 1, 0), 18), gaze=-6), 'line'),
+    (15, dict(yaw=42, twist=36, lean=12, drop=.10, shift=(.04, .02), hand=(.18, .24, -.10), way=turned((.1, 1, .05), 42), face=turned((-1, .1, 0), 42),
+              rstep=(.04, -.02, .02, 20), gaze=-20), 'out'),
+    (20, dict(yaw=48, twist=36, lean=8, drop=.08, hand=(.14, .24, -.06), way=turned((-.3, .9, .25), 48), gaze=-22), 'out'),    # runs on past
+    (26, dict(yaw=22, twist=14, lean=6, drop=.05, hand=(.16, .02, -.14), way=turned((.6, -.2, .6), 22), face=(1, 0, 0), rstep=(0, 0, 0, 0), gaze=-8), 'both'),
+    (33, dict(SMASH_READY, yaw=0, twist=0, gaze=0, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
+], STANCE, 'KeeperHammer')
+
+# Ram: the hammer's haft across his chest in both hands, the head high at his left, the right shoulder turned ahead; he
+# drives through in long low strides (the rules carry him 5 m over the contact), then the recoil and the hammer back. 4, 12, 18.
+RAM_HOLD = dict(hand=(.14, -.08, -.14), elbow=(0, -1, -.6), face=turned((1, 0, 0), -38), left=-.3, lelbow=(0, 1, -.5))
+blow('Ram', (4, 12, 18), [
+    (0, dict(SMASH_READY, gaze=0)),
+    (4, dict(RAM_HOLD, yaw=-30, twist=-20, lean=14, drop=.10, shift=(-.04, 0), hand=(.06, -.14, -.18), way=turned((.2, .6, .75), -30),
+             lstep=(.10, .02, 0), rstep=(-.08, 0, 0), gaze=20), 'out'),
+    (6, dict(RAM_HOLD, yaw=-38, twist=-26, lean=30, drop=.12, shift=(.06, 0), way=turned((.25, .55, .8), -38), lstep=(.14, 0, 0), rstep=(-.14, 0, .06), gaze=30), 'in'),
+    (11, dict(lean=32, drop=.13, lstep=(-.10, 0, .08), rstep=(.12, 0, 0)), 'line'),
+    (16, dict(lean=32, drop=.12, lstep=(.14, 0, 0), rstep=(-.12, 0, .07)), 'line'),
+    (20, dict(yaw=-20, twist=-10, lean=18, drop=.09, shift=(.03, 0), lstep=(.08, 0, 0), rstep=(-.04, 0, 0), gaze=12), 'out'),   # the recoil
+    (26, dict(yaw=-6, twist=-4, lean=8, drop=.05, hand=(.12, -.02, -.12), way=(.5, -.1, .8), face=(1, 0, 0), left=-.2, lelbow=(0, 1, -.4), gaze=2), 'both'),
+    (34, dict(SMASH_READY, yaw=0, twist=0, gaze=0, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
+], STANCE, 'KeeperHammer')
+
+# Dive: in the air the spear's point swings forward and down before him (it never goes over his head), both hands at
+# the chest, the body drawn up over it (the rise, held while he hangs and falls)...
+DIVE_UP = dict(hand=(.16, -.12, .02), elbow=(-.2, -1, -.2), way=(.6, -.05, -.8), face=(0, 0, -1), lean=-6, left=.2, lelbow=(0, 1, -.2), look=10)
+blow('DiveRise', (7, 0, 0), [
+    (0, dict(LUNGE_READY, frame=0)),
+    (3, dict(hand=(.12, -.10, -.02), elbow=(-.2, -1, -.3), way=(.9, -.08, .4), face=(0, 0, 1), lean=-4, left=.2, frame=0), 'out'),   # the point comes forward
+    (7, dict(DIVE_UP, frame=0), 'both'),
+], ('ual1', 'Jump_Loop'), 'KeeperSpear', (7, 7, 7))
+# ...and on landing drives it down into the ground ahead, the body folded over it; then he draws it out. 3 contact, 18.
+blow('DiveLand', (0, 3, 18), [
+    (0, dict(READY, hand=(.24, -.13, -.02), way=(.55, -.05, -.83), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=30, drop=.08, shift=(.05, 0), look=14,
+             left=.2, lelbow=(.3, 1, -.6), frame=2), 'in'),                         # the shaft down beside his head, not through it
+    (3, dict(hand=(.26, -.13, -.06), lean=33, drop=.10, shift=(.06, 0), frame=3), 'out'),
+    (8, dict(hand=(.24, -.13, .0), lean=26, drop=.07, frame=5), 'both'),
+    (14, dict(hand=(.12, -.04, -.14), way=(.6, -.1, .5), face=(1, 0, 0), lean=14, drop=.04, shift=(.02, 0), look=4, frame=8), 'both'),   # drawn out
+    (21, dict(LUNGE_READY, hand=(.08, -.12, -.22), way=(.45, -.3, 1), frame=10), 'both'),
+], ('ual1', 'Jump_Land'), 'KeeperSpear')
+
+# The hammer's chain reads right, round, left: the third smash comes down from over his LEFT shoulder on its own
+# diagonal, landing ahead and to his right. 13, 4, 24 (the smash's times).
+blow('SmashLeft', (13, 4, 24), [
+    (0, dict(SMASH_READY, gaze=0)),
+    (4, dict(hand=(.04, .16, .14), elbow=(0, -1, .2), way=(-.4, .5, .75), face=(0, 0, 1), lean=-8, twist=22, yaw=14, shift=(-.03, .01), look=-6, left=.16, lelbow=(.45, 1, -.3)), 'out'),
+    (8, dict(hand=(-.02, .26, .24), elbow=(0, -1, .4), way=(-.35, .8, .48), lean=-18, twist=30, yaw=18, shift=(-.05, .02), look=-10, left=.16, lelbow=(.45, 1, .1)), 'out'),   # the top: the head out over the left shoulder
+    (10, dict(hand=(-.03, .26, .25), way=(-.33, .8, .5), lean=-17, twist=28, yaw=17), 'both'),
+    (12, dict(hand=(.24, .18, .20), elbow=(-.2, -1, .2), way=(.55, .15, .82), face=(0, 0, -1), lean=12, twist=8, yaw=6, drop=.06, shift=(.02, 0), look=4, left=-.2, lelbow=(-.2, 1, 0)), 'in'),
+    (13, dict(head=(.52, -.12, .09), way=(.8, -.25, -.5), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=36, twist=-12, yaw=-8, drop=.14, shift=(.08, -.02),
+              lstep=(.05, 0, 0), look=14, lelbow=(.25, 1, -.3)), 'in'),            # down across him, ahead and to his right
+    (16, dict(head=(.53, -.13, .07), lean=40, drop=.17, shift=(.10, -.02), look=12), 'out'),
+    (20, dict(head=(.52, -.12, .14), lean=33, drop=.12, shift=(.08, -.02), look=8), 'both'),
+    (25, dict(head=(.45, -.10, .12), lean=24, drop=.09, shift=(.04, 0), lstep=(.03, 0, 0), twist=-14, look=2, lelbow=(.5, 1, -.3)), 'both'),
+    (31, dict(head=(.38, -.05, .30), way=(.55, -.2, -.1), lean=16, drop=.06, shift=(.02, 0), lstep=(.01, 0, 0), twist=-12, lelbow=(.5, 1, -.3)), 'both'),
+    (36, dict(hand=(.14, .0, -.08), way=(.5, -.1, .7), face=(1, 0, 0), lean=10, drop=.03, twist=-6, yaw=0, lstep=(0, 0, 0), shift=(0, 0)), 'both'),
+    (41, dict(SMASH_READY, twist=0, yaw=0), 'both'),
+], STANCE, 'KeeperHammer')
+
+# Earth Breaker (tap tap hold): the hammer goes up over his head in both hands, far back, the back bent and the heels
+# up, held there; then the whole body goes down with it, deep over the front knee, the head into the stone; and one
+# stagger step of the right foot out of it before he stands. 13, 4, 24 (the smash's times).
+blow('Breaker', (13, 4, 24), [
+    (0, dict(SMASH_READY, gaze=0)),
+    (3, dict(hand=(.06, -.08, .22), elbow=(0, -1, .4), way=(-.1, .6, .8), face=(0, 0, 1), lean=-6, drop=-.02, look=-4, lelbow=(0, 1, .4)), 'out'),
+    (7, dict(hand=(.0, -.06, .36), elbow=(0, -1, .6), way=(-.25, .92, .3), face=(0, 0, 1), lean=-28, drop=-.06, lstep=(.06, .02, .04), rstep=(0, 0, .03), look=-14, left=-.24, lelbow=(0, 1, .6)), 'out'),
+    (10, dict(hand=(-.02, -.06, .37), way=(-.3, .9, .3), lean=-32, drop=-.07, look=-16), 'both'),          # the top: high over his head and across it, the back bent
+    (11, dict(hand=(.12, -.04, .34), elbow=(-.1, -1, .4), way=(-.1, .5, .86), face=(0, 0, -1), lean=-14, drop=-.02, look=-6), 'in'),
+    (12, dict(hand=(.24, .0, .26), elbow=(-.2, -1, .2), way=(.6, 0, .8), face=(0, 0, -1), lean=10, drop=.05, lstep=(.10, .02, .02), rstep=(0, 0, 0), look=4, left=-.2, lelbow=(-.2, 1, 0)), 'in'),
+    (13, dict(head=(.60, .0, .06), way=(.9, 0, -.45), face=(0, 0, -1), elbow=(-.2, -1, -.2), lean=48, drop=.22, shift=(.12, 0),
+              lstep=(.20, .03, 0), rstep=(-.12, -.01, 0), look=18, lelbow=(.25, 1, -.3)), 'in'),   # the body goes down with it
+    (16, dict(head=(.61, .0, .04), lean=52, drop=.25, shift=(.13, 0), look=16), 'out'),
+    (21, dict(head=(.60, .0, .12), lean=44, drop=.20, shift=(.12, 0), look=12), 'both'),
+    (26, dict(head=(.50, .0, .14), lean=30, drop=.14, shift=(.06, .03), rstep=(.02, .06, .06, 18), look=6), 'both'),   # the stagger step
+    (31, dict(head=(.42, .0, .30), way=(.55, -.1, -.1), lean=18, drop=.08, shift=(.04, .02), rstep=(.06, .08, 0, 22), lelbow=(.5, 1, -.3)), 'both'),
+    (36, dict(hand=(.14, .0, -.08), way=(.5, -.1, .7), face=(1, 0, 0), lean=10, drop=.03, shift=(.01, 0), lstep=(.08, .02, 0), rstep=(.03, .04, 0, 8)), 'both'),
+    (41, dict(SMASH_READY, lstep=(0, 0, 0), rstep=(0, 0, 0), shift=(0, 0)), 'both'),
+], STANCE, 'KeeperHammer')
+
+# Upswing: out of the roll he is low, the hammer's head down behind him at his right; the legs drive up and the hammer
+# comes from under, up in front of him to over his head, onto the toes: the small ones go up with it. 7, 5, 18.
+blow('Upswing', (7, 5, 18), [
+    (0, dict(SMASH_READY, gaze=0)),
+    (5, dict(yaw=-20, twist=-24, lean=30, drop=.15, shift=(-.02, 0), lstep=(.08, .02, 0), rstep=(-.08, -.02, 0), hand=(.02, -.16, -.30), elbow=(0, -.4, -1),
+             way=turned((-.5, -.3, -.8), -20), face=turned((1, 0, 0), -20), left=-.2, lelbow=(0, 1, -.6), gaze=16), 'out'),
+    (7, dict(drop=.16, lean=32), 'both'),
+    (8, dict(yaw=0, twist=0, lean=10, drop=.06, shift=(.02, 0), hand=(.30, -.04, -.10), way=(.85, 0, .3), face=(0, 0, 1), gaze=0), 'in'),
+    (10, dict(yaw=6, lean=-6, drop=-.02, hand=(.24, -.02, .16), way=(.55, -.15, .8), face=(-1, 0, .2), rstep=(0, 0, .04)), 'out'),
+    (12, dict(lean=-10, drop=-.04, hand=(.26, -.16, .20), way=(.45, -.35, .82), look=-10, rstep=(0, 0, .06), lstep=(.10, .02, .03)), 'out'),   # the top in front, on the toes
+    (18, dict(yaw=0, lean=-4, drop=0, hand=(.14, -.04, .12), way=(.4, -.25, .85), face=(1, 0, 0), look=-4, rstep=(0, 0, 0), lstep=(.04, .01, 0)), 'both'),
+    (30, dict(SMASH_READY, yaw=0, twist=0, gaze=0, look=0, shift=(0, 0), lstep=(0, 0, 0), rstep=(0, 0, 0)), 'both'),
+], STANCE, 'KeeperHammer')
 
 
 # ---------------------------------------------------------------- write

@@ -96,7 +96,7 @@ export function keeperOf(run) {
   if (!arsenalOn(run)) return null;
   const { hero, story } = run, move = hero.state === 'strike' && hero.move ? hero.move : null;
   return {
-    move: move?.name ?? null, phase: move ? hero.strikePhase : null, weapon: move?.weapon ?? 'sword',
+    move: move?.name ?? null, phase: move ? hero.strikePhase : null, weapon: move?.weapon ?? hero.weapon ?? 'sword',
     dawn: Math.round((story.charge ?? 0) * 100), ready: dawnReady(run),
     powers: POWERS.filter(name => story.powers?.[name]), taken: POWERS.filter(name => story.powers && !story.powers[name])
   };

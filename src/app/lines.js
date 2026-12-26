@@ -57,6 +57,7 @@ export const LINES = {
   live: { who: 'keeper', text: 'Forgive me, boy. Live.', voice: true, important: true },
   master: { who: 'tavi', text: 'Master!', voice: true, important: true },
   // The shore.
+  shard: { who: 'tavi', text: 'Broken... but the fire in it is not.', voice: true, important: true },
   gave: { who: 'tavi', text: 'He gave me his fire.', voice: true, important: true },
   light: { who: 'tavi', text: 'Four fires. I will light them all.', voice: true, important: true, next: 'bring' },
   bring: { who: 'tavi', text: 'And I will bring you back.', voice: true, important: true }

@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, record } from '../src/arsenal.js';
 import { createRun, step } from '../src/sim.js';
-import { blowPhase, capeOn, glowOf, weaponOf, BLOW_CLIPS, WEAPON_NODES } from '../src/view/arms.js';
+import { blowPhase, capeOn, clipOf, glowOf, weaponOf, BLOW_CLIPS, WEAPON_NODES } from '../src/view/arms.js';
 import { makeHero } from '../src/view/hero.js';
 
 /** A model file without its pictures: Node has nothing to decode them with. */
@@ -53,12 +53,12 @@ test('the weapon in hand is the one of the blow record, the sword otherwise', ()
 test('the clip of each blow is bent so that its contact is exactly the active ticks of the rules', () => {
   for (const name of Object.keys(BLOW_CLIPS)) {
     const move = record(run, name), [windup, active, recovery] = move.times, b = table.blows[BLOW_CLIPS[name]];
-    const at = f => blowPhase(table.blows, move, f, name === 'plunge' ? f < windup : undefined);
+    const at = f => blowPhase(table.blows, move, f, move.motion === 'plunge' ? f < windup : undefined);
     assert.equal(at(windup).clip, BLOW_CLIPS[name]);
     assert.ok(Math.abs(at(windup).at - b.hit) < 1e-9, `${name}: contact begins at the first active tick`);
     assert.ok(Math.abs(at(windup + active - 1e-9).at - b.done) < 1e-6, `${name}: contact ends with the last active tick`);
     assert.ok(Math.abs(at(windup + active + recovery).at - b.end) < 1e-9, `${name}: the recovery ends at the table's end`);
-    for (let f = 0; f < windup; f += .5) if (name !== 'plunge') assert.ok(at(f).at < b.hit, `${name}: no contact pose in the wind-up`);
+    for (let f = 0; f < windup; f += .5) if (move.motion !== 'plunge') assert.ok(at(f).at < b.hit, `${name}: no contact pose in the wind-up`);
     let last = -1;
     for (let f = 0; f <= windup + active + recovery; f += .25) {
       const { clip, at: k } = at(f);
@@ -73,28 +73,31 @@ test('the clip of each blow is bent so that its contact is exactly the active ti
   assert.equal(blowPhase(table.blows, plunge, 40, true).at, table.blows.PlungeRise.end);
 });
 
-test('in play the hand holds the sword, the spear and hammer come for their blows and go after', () => {
+test('in play the hand holds the weapon the player picks: a switch brings it in, its blows use it, and it stays', () => {
   look(0);
   assert.equal(keeper.weapon, 'sword');
   assert.deepEqual(shown(), { KeeperSword: true, KeeperSpear: false, KeeperHammer: false });
   const seen = new Set();
-  for (let i = 0; i < 260; i++) {
-    const press = i % 6 === 0;
-    step(run, { strike: press });
-    look();
-    const h = run.hero;
-    if (h.state === 'strike' && h.move) {
-      seen.add(h.move.name);
-      assert.equal(keeper.weapon, h.move.weapon === 'dawn' ? null : h.move.weapon, h.move.name);
-      const visible = Object.entries(shown()).filter(([, on]) => on).map(([n]) => n);
-      assert.deepEqual(visible, h.move.weapon === 'dawn' ? [] : [WEAPON_NODES[h.move.weapon]], h.move.name);
+  for (const weapon of ['sword', 'spear', 'hammer', 'sword']) {
+    step(run, { weapon });
+    for (let i = 0; i < 90; i++) {
+      step(run, { strike: i % 6 === 0 && i < 60 });
+      look();
+      const h = run.hero;
+      if (h.state === 'strike' && h.move) {
+        seen.add(h.move.name);
+        assert.equal(keeper.weapon, h.move.weapon, h.move.name);
+        assert.deepEqual(Object.entries(shown()).filter(([, on]) => on).map(([n]) => n), [WEAPON_NODES[h.move.weapon]], h.move.name);
+      }
     }
+    // Standing again, the weapon he picked is still in hand.
+    assert.equal(keeper.weapon, weapon);
+    assert.deepEqual(Object.entries(shown()).filter(([, on]) => on).map(([n]) => n), [WEAPON_NODES[weapon]]);
   }
-  for (const name of ['slash', 'backslash', 'whirl', 'smash']) assert.ok(seen.has(name), `${name} came in the chain`);
-  for (let i = 0; i < 90; i++) { step(run, {}); look(); }
-  assert.equal(keeper.weapon, 'sword');
+  for (const name of ['slash', 'backslash', 'thrust', 'smash']) assert.ok(seen.has(name), `${name} came`);
   assert.ok(effects.puffs > 0, 'a weapon that left the hand left embers');
 });
+
 
 test('the cape comes off when the story takes it, and on again', () => {
   const cape = keeperFile.scene.getObjectByName('Cape');
@@ -126,4 +129,18 @@ test('each power taken dims hair and arms; with all four gone they are dark and 
   for (let i = 0; i < 120; i++) keeper.update(spent, 0, 0, 0, 1 / 60, 1 / 60, 1);
   const g = keeper.glow;
   assert.ok(g.hair < .01 && g.arms < .01 && g.steel, JSON.stringify(g));
+});
+
+test('the hammer chain reads right, round, left, and the Earth Breaker has its own body', () => {
+  const smash = record(run, 'smash', 0, 'hammer'), third = record(run, 'smash', 2, 'hammer');
+  assert.equal(clipOf(smash), 'Smash');
+  assert.equal(clipOf(third), 'SmashLeft');
+  assert.equal(clipOf({ ...third, heavy: true, finisher: true }), 'Breaker');
+  assert.equal(clipOf({ ...smash, opens: true }), 'Smash', 'a run or roll smash opens with the plain one');
+  for (const clip of ['SmashLeft', 'Breaker']) {
+    assert.ok(table.blows[clip], `${clip} is in the model`);
+    assert.equal(table.blows[clip].weapon, 'KeeperHammer');
+    // The rules' times stay the smash's: contact at the same share of the clip.
+    assert.equal(table.blows[clip].hit, table.blows.Smash.hit);
+  }
 });

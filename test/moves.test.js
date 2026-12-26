@@ -4,7 +4,7 @@ import { box, makeGround } from '../src/geometry.js';
 import { addEnemy } from '../src/enemies.js';
 import { LEVELS } from '../src/levels/index.js';
 import { grounds } from '../src/levels/ground.js';
-import { KINDS, POWERS, ROUTES, finisher, record } from '../src/arsenal.js';
+import { KINDS, POWERS, SETS, finisher, record } from '../src/arsenal.js';
 import { HEROES, movesFor } from '../src/app/moves.js';
 import { createFlow, next } from '../src/app/flow.js';
 import { createRun, step } from '../src/sim.js';
@@ -29,6 +29,7 @@ const STRIKES = new Set(['tap', 'hold', 'long']);
  */
 function play(row) {
   const run = createRun({ level: 'movesYard', tuning, seed: 7 });
+  run.hero.weapon = row.weapon ?? 'sword';
   // A foe close in front for `near`; far ahead otherwise, so a held press throws at it.
   addEnemy(run, 'raider', { x: 0, z: row.press.includes('near') ? 2.2 : 14 }, 'sleep', []).hp = 1e6;
   if (row.press.includes('power')) run.story.charge = 1;
@@ -63,6 +64,7 @@ function play(row) {
       continue;
     }
     if (sign === 'power') { tick({ power: true }); waitBlow(); continue; }
+    if (sign === 'jump') { tick({ jump: true }); for (let t = 0; t < 8; t++) tick(); continue; }
     const held = sign === 'tap' ? 1 : sign === 'hold' ? keeper.hold + 1 : keeper.throw.volley + 2;
     for (let t = 0; t < held; t++) tick({ strike: t === 0, hold: true });
     tick();
@@ -73,11 +75,15 @@ function play(row) {
   return { run, blows, events };
 }
 
-test('every hero of the table has at most ten rows, each with a name of two words and signs it can draw', () => {
+test('every hero of the table has at most seven rows a weapon, each with a name of two words and signs it can draw', () => {
   const signs = new Set([...STRIKES, 'near', 'roll', 'jump', 'run', 'power']);
   for (const hero of HEROES) {
     const rows = movesFor(hero);
-    assert.ok(rows.length > 0 && rows.length <= 10, `${hero}: ${rows.length} rows`);
+    assert.ok(rows.length > 0, hero);
+    for (const weapon of new Set(rows.map(r => r.weapon))) assert.ok(rows.filter(r => r.weapon === weapon).length <= 7, `${hero} ${weapon}`);
+    // Every pose of the picture is one row's, once.
+    const poses = rows.map(r => r.cell).filter(c => c !== null);
+    assert.deepEqual([...poses].sort((a, b) => a - b), [...poses.keys()], `${hero}: poses`);
     assert.equal(new Set(rows.map(r => r.id)).size, rows.length, `${hero}: two rows share an id`);
     for (const row of rows) {
       assert.equal(row.name.split(' ').length, 2, `${row.id}: "${row.name}"`);
@@ -94,12 +100,12 @@ test('every row of the Keeper names a blow of the arsenal, and needs the power t
     assert.ok(Object.hasOwn(KINDS, row.blow), `${row.id}: no blow ${row.blow}`);
     for (const name of row.air ?? []) assert.ok(Object.hasOwn(KINDS, name), `${row.id}: no blow ${name}`);
     assert.equal(record(run, row.blow).name, row.blow);
-    // The chain's own power is none: it runs on with the powers left. Every other row needs what its blow needs.
-    if (row.id !== 'chain') assert.equal(row.power, KINDS[row.blow].power ?? null, `${row.id}: power`);
+    // Every row needs what its blow needs.
+    assert.equal(row.power, KINDS[row.blow].power ?? null, `${row.id}: power`);
   }
   const chain = movesFor('keeper').find(r => r.id === 'chain');
-  assert.equal(chain.press.length, ROUTES.A.length, 'the chain row has one tap per blow of the route');
-  assert.equal(chain.blow, ROUTES.A[0]);
+  assert.equal(chain.press.length, SETS.sword.chain.length, 'the chain row has one tap per blow of the sword chain');
+  assert.equal(chain.blow, SETS.sword.chain[0]);
 });
 
 test('a finisher row has as many taps before its hold as the index that gives its blow', () => {
@@ -108,21 +114,21 @@ test('a finisher row has as many taps before its hold as the index that gives it
     const at = row.press.findIndex(s => s === 'hold' || s === 'long');
     if (at < 0) continue;
     const taps = row.press.slice(0, at).filter(s => s === 'tap').length;
-    assert.ok(KINDS[row.blow].finisher, `${row.id}: ${row.blow} is no finisher`);
+    assert.ok(KINDS[row.blow].finisher || row.heavy, `${row.id}: ${row.blow} is no finisher`);
     // `near` rows need a foe close in front: crack; the others are what a hold gives with nobody there.
     if (row.press.includes('near')) {
       addEnemy(run, 'raider', { x: 0, z: 2 }, 'sleep', []);
-      assert.equal(finisher(run, taps).name, row.blow, row.id);
+      assert.equal(finisher(run, taps, false, row.weapon).name, row.blow, row.id);
       run.enemies.length = 0;
-    } else assert.equal(finisher(run, taps).name, row.blow, row.id);
+    } else assert.equal(finisher(run, taps, false, row.weapon).name, row.blow, row.id);
   }
 });
 
 test('each row pressed as its signs say gives its blow in the rules', () => {
   for (const row of movesFor('keeper')) {
     const { blows, events } = play(row);
-    if (row.id === 'chain') {
-      assert.deepEqual(blows, ROUTES.A, 'six taps are the six blows of the first route');
+    if (row.press.every(s => s === 'tap')) {
+      assert.deepEqual(blows, SETS[row.weapon].chain, `three taps are the ${row.weapon} chain`);
       continue;
     }
     const expected = [row.blow, ...row.air ?? []];
@@ -142,7 +148,7 @@ test('a taken power greys exactly its rows; the others stay', () => {
     for (const row of rows) assert.equal(row.taken, row.power === power, `${power} taken: ${row.id}`);
   }
   assert.ok(movesFor('keeper').every(r => !r.taken), 'no powers given: all owned');
-  assert.deepEqual(movesFor('keeper', { spear: false }).filter(r => r.taken).map(r => r.id), ['throw', 'volley', 'storm', 'lunge']);
+  assert.deepEqual(movesFor('keeper', { spear: false }).filter(r => r.taken).map(r => r.id), ['thrusts', 'throw', 'volley', 'storm', 'lunge', 'dive', 'whirl']);
 });
 
 test('the Moves open from the pause and go back to it, by Back or by the pause key', () => {
