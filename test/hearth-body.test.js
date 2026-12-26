@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { Box3, Group, Mesh, Raycaster, Vector3 } from 'three';
+import { AnimationClip, Box3, Group, Mesh, MeshLambertMaterial, NumberKeyframeTrack, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heightAt, world } from '../src/board.js';
@@ -10,10 +10,50 @@ import { FIRE_LIGHT, PLANK_BOARDS, SHELLS, TOWER_SHELL, out } from '../src/level
 import { FIGURES, HOUSES, PAVING, SEATS, SQUARE, TREE, WAKE } from '../src/levels/isle/hearth/village.js';
 import { MAP_QUARTERS, doorBlocks, staticBlocks } from '../src/view/stages/isle/hearth/blocks.js';
 import { hearthView } from '../src/view/stages/isle/hearth/index.js';
+import { makePeople } from '../src/view/stages/isle/hearth/people.js';
+import { makePillars } from '../src/view/stages/isle/pillars.js';
 import { groundPoints } from '../tools/ground-points.mjs';
 import { toon } from '../src/view/light.js';
 
 const file = await readFile(new URL('../public/hearth.glb', import.meta.url));
+
+test('the awake child looks and rolls on the spot even if the model has a run clip', async () => {
+  const figure = FIGURES.find(f => f.name === 'child'), group = new Group(), stand = new Group(), scene = new Group();
+  const animations = ['stone', 'look', 'run', 'roll'].map((name, i) =>
+    new AnimationClip(name, 1, [new NumberKeyframeTrack('.rotation[y]', [0, 1], [i, i])]));
+  const people = makePeople(group, [{ figure, stand }], async () => ({ scene, animations }), null, new Set());
+  people.start();
+  await new Promise(resolve => setImmediate(resolve));
+  const child = group.getObjectByName('HearthRig-child'), home = child.position.clone();
+  for (let i = 0; i < 240; i++) people.update({ part: 'hearth' }, 2, 1 / 60);
+  assert.equal(scene.rotation.y, 1, 'look');
+  assert.equal(child.position.x, figure.x);
+  assert.equal(child.position.z, figure.z);
+  people.roll(figure, 2);
+  people.update({ part: 'hearth' }, 2, .25);
+  assert.equal(scene.rotation.y, 3, 'roll');
+  assert.ok(child.position.equals(home));
+  people.dispose();
+});
+
+test('fire pillars call live positions and use both fallbacks', () => {
+  const at = { x: 2, y: 3, z: 4 }, run = { lit: ['meadow', 'forest'], fire: at };
+  const pillars = makePillars({ parts: [{ name: 'meadow', fire: { ...at, x: 6 } }] }, [
+    { name: 'meadow', fire: r => r.fire },
+    { name: 'forest', fire: () => null, pillar: { ...at, x: 8 } }
+  ], { uNight: { value: { x: 1 } }, uTime: { value: 0 } });
+  const feet = pillars.mesh.geometry.getAttribute('aFoot');
+  pillars.update(run, {});
+  assert.equal(pillars.mesh.geometry.instanceCount, 2);
+  assert.deepEqual(Array.from(feet.array.slice(0, 6)), [2, 3, 4, 8, 3, 4]);
+  run.fire = { ...at, x: 5 };
+  pillars.update(run, {});
+  assert.equal(feet.getX(0), 5);
+  run.fire = null;
+  pillars.update(run, {});
+  assert.equal(feet.getX(0), 6);
+  pillars.dispose();
+});
 const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
 const houses = HOUSES.map((_, i) => [`House${i}`, `House${i}Glass`]);
 const square = ['Paving', 'MapMeadow', 'MapForest', 'MapCave', 'MapShore'];
@@ -222,4 +262,9 @@ test('hearth: the eye stays out from under the wider book cottage roof', () => {
 test('hearth: the eye stays out of the old tree crown', () => {
   assert.equal(hearthView.eyeBlock(TREE.x, 2 + TREE.crown.y0 + .5, TREE.z), true);
   assert.equal(hearthView.eyeBlock(TREE.x, 2 + TREE.crown.y1 + .5, TREE.z), false);
+});
+
+test('hearth: the always-drawn picture builds (the body land, its tufts and trees): npm test loads no scene otherwise', () => {
+  const built = hearthView.build({ toon: () => new MeshLambertMaterial(), cue: () => {} });
+  assert.ok(built.group.children.length > 0);
 });

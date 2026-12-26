@@ -22,6 +22,8 @@ export const CROWNS = [];
 export const inCrown = (x, y, z) => CROWNS.some(([cx, cz, lo, hi, r]) => y > lo && y < hi && (x - cx) ** 2 + (z - cz) ** 2 < r * r);
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const heightAt = (x, z) => drawnBody(x, z);
+// Tufts keep this far off the square's paving (and, through built(), off the plinths and stairs).
+const GRASS_MARGIN = .6;
 
 /** The ground: a grid over the body, cells of open sea left out. */
 function groundGeometry() {
