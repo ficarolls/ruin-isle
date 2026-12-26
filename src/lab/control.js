@@ -243,7 +243,8 @@ export function createLab(game) {
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
       run.enemies = [];
       run.marks = [];
-      for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+      // (the meadow's gates: the Hearth's doors stay shut, each opens to its own action)
+      for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach' && !c.gate.startsWith('door-')) run.gates[c.gate] = 'open';
       // After the fight (the memory, the flight, the bowl) the Watcher has thrown the west wall down and swept its
       // heap away, as in the real course: the pictures show the breach open.
       if (['memory', 'flight', 'bowl', 'hearth'].includes(kind)) Object.assign(run.gates, { breach: 'open', heap: 'open' });

@@ -10,7 +10,8 @@ import { heal, offer } from '../../../script.js';
 import { burning, kindle } from '../../../arsenal.js';
 import { hearthToys } from './toys.js';
 
-const NEAR_BENCH = 1.5, AWAY = 4, SMOKE = 3.5, NEAR_DOOR = 1.6;
+// From the bench's middle: its ends are 1.2 m out and it is solid, so one sits by it within 2 m.
+const NEAR_BENCH = 2, AWAY = 4, SMOKE = 3.5, NEAR_DOOR = 1.6;
 const ROOFS = new Set(BOARDS.slice(0, SHELLS.reduce((n, s) => n + s.boards.length, 0)).map(b => b.id));
 
 /** The look of the Hearth: how many fires burn (0 before the first, 4 at the last). */
