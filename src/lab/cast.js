@@ -39,16 +39,16 @@ const GLOW_VIOLET = { albedo: `
 float violet = smoothstep(.1, .22, diffuseColor.b - diffuseColor.g) * smoothstep(.0, .06, diffuseColor.r - diffuseColor.g);
 glow += violet * vec3(.8, .35, 1.6) * 1.3;
 ` };
-// Old Antler's things on his back (public/antler.glb, material Props) carry plain vertex colours; his root-spines glow
-// violet in their gaps by `_sick` while he is sick, and the ash round them (`_ash`) fades when he heals.
+// Old Antler's things on his back (public/antler.glb, material Props) carry plain vertex colours; his root tangles
+// glow violet deep inside by `_sick` while he is sick; his eyes (`_eyes`) glow violet then and gold once he is healed.
 const GLOW_ANTLER_PROPS = {
-  head: 'varying float vSick; varying float vAshes; uniform float uSick;\n',
-  vertexHead: 'attribute float _sick; attribute float _ash;\n',
-  vertex: 'vSick = _sick; vAshes = _ash;\n',
+  head: 'varying float vSick; varying float vEyes; uniform float uSick;\n',
+  vertexHead: 'attribute float _sick; attribute float _eyes;\n',
+  vertex: 'vSick = _sick; vEyes = _eyes;\n',
   albedo: `
 diffuseColor.rgb = vStone.rgb; ao = 1.;
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .46, .12), vAshes * (1. - uSick));
-glow += smoothstep(.7, 1., vSick) * vec3(.8, .35, 1.6) * .45 * uSick;
+glow += smoothstep(.7, 1., vSick) * vec3(.8, .35, 1.6) * .5 * uSick;
+glow += vEyes * vec3(1.9, 1.3, .4) * (1. - uSick);
 `
 };
 const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME, violet: GLOW_VIOLET };

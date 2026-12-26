@@ -125,7 +125,7 @@ def solve(p):
     head = neck @ about(HEAD, turn(yh, -ph, rh))
     # The antlers on their own bones: asleep they lie down and outward beside the mound like two fallen trees.
     fall = p.get('fall', 0.0)
-    antlers = {k: head @ about(ANTLERS[k]['root'], turn(0, -18 * fall, -side * 78 * fall)) for k, side in (('L', 1), ('R', -1))}
+    antlers = {k: head @ about(ANTLERS[k]['root'], turn(0, -18 * fall, -side * 44 * fall)) for k, side in (('L', 1), ('R', -1))}
     legs = {}
     for k, leg in LEGS.items():
         hip = apply(body, leg['hip'])
@@ -134,7 +134,7 @@ def solve(p):
         if reach > UPPER + LOWER - 1e-3:                  # out of reach: the leg stretches straight toward it
             ankle = hip + (ankle - hip) * (UPPER + LOWER - 1e-3) / reach
         legs[k] = dict(hip=hip, ankle=ankle, sole=ankle - (0, 0, SOLE), knee=knee_of(hip, ankle, body, leg['knee']))
-    return dict(body=body, neck=neck, head=head, antlers=antlers, legs=legs)
+    return dict(body=body, neck=neck, head=head, antlers=antlers, legs=legs, fall=fall)
 
 
 def knee_of(hip, ankle, body, side):

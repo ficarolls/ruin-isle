@@ -48,7 +48,7 @@ LEGS_LONGER = 1.25
 HEAD_GROW, HEAD_PUSH = 1.85, (2.2, 0.0, -1.4)
 HEAD_FROM, HEAD_TO = 4.6, 7.4   # metres along x where the head's grow fades in (the neck between)
 HEAD_PIVOT = (6.4, 0.0, 7.4)
-ANTLER_GROW, ANTLER_UP, ANTLER_OUT = 2.0, 10, 0      # the blades grown about their roots, turned up by degrees
+ANTLER_GROW, ANTLER_UP, ANTLER_OUT = 2.0, 42, 0      # the blades grown about their roots, splayed outward by degrees
 TRIANGLES = 8600                # the scan's share of the 18 000 Old Antler may have (the driver, 2026-12-26)
 ANTLER_TRIANGLES = 3400         # both palms (the driver: up to 3 500)
 
@@ -640,7 +640,8 @@ def dress_texture():
     # His bark a little calmer than Tripo's: in the game's light its orange shouted over the meadow.
     luma = (rgb @ np.array([.3, .59, .11], dtype=np.float32))[..., None]
     bark = (1 - k)[..., None]
-    rgb[:] = rgb * (1 - bark) + (luma + (rgb - luma) * .72) * .9 * bark
+    old_oak = np.array((.94, 1.0, 1.05), dtype=np.float32)     # one step darker, less red: old oak, not salmon
+    rgb[:] = rgb * (1 - bark) + (luma + (rgb - luma) * .55) * .8 * old_oak * bark
     image.pixels[:] = px.ravel()
     image.update()
     print('TEXTURE dressed: used', round(float((on_body | on_antlers).mean()), 3), 'moss', round(float(green.mean()), 3))
@@ -807,7 +808,7 @@ def root_spine(props, k, u, w, rng):
     Each root of it is closed; those over the wound stand on the closed stump's flat top: when the tangle burns and
     breaks away, the stump shows fresh pale wood inside a violet rim."""
     centre = ground_at(u, w)
-    top = centre + (0, 0, .16)                         # the stump's flat top: the plane the tangle breaks off at
+    top = centre + (0, 0, .03)                         # the stump's flat top, level with the moss: the tangle breaks off there
     strands = int(rng.integers(6, 9))
     tall = rng.uniform(1.6, 1.8)
     spin = rng.choice([-1, 1])
@@ -853,14 +854,14 @@ def root_spine(props, k, u, w, rng):
     core = [ring(top + (0, 0, z), r, 5) for z, r in ((.02, .06), (.25, .11), (.5, .07), (.65, .02))]
     props.solid(core, [SICK_GLOW], piece=k, sick=[1, 1, 1, 1])
     # The tangle's foot over the whole cut, gone with it.
-    props.solid([ring(top, .82, 8, twist=k), ring(top + (0, 0, .1), .7, 8, twist=k)], [ROOT_DARK], piece=k, sick=[.2, .2])
+    props.solid([ring(top, .58, 8, twist=k), ring(top + (0, 0, .04), .5, 8, twist=k)], [ROOT_DARK], piece=k, sick=[.2, .2])
     # The stump: closed, its top the cut: a violet rim round fresh pale wood.
-    low = [ring(top - (0, 0, z), .8 + .05 * (z > 0), 8, twist=k) for z in (.7, 0)]
+    low = [ring(top - (0, 0, z), .6 + .05 * (z > 0), 8, twist=k) for z in (.7, 0)]
     props.solid(low, [BARK], piece=-k, cap_top=False)
-    rim = ring(top, .8, 8, twist=k)
-    inner = ring(top + (0, 0, .01), .62, 8, twist=k)
+    rim = ring(top, .6, 8, twist=k)
+    inner = ring(top + (0, 0, .01), .46, 8, twist=k)
     for q in range(8):
-        props.face((rim[q], rim[(q + 1) % 8], inner[(q + 1) % 8], inner[q]), SICK, piece=-k, sick=.5)
+        props.face((rim[q], rim[(q + 1) % 8], inner[(q + 1) % 8], inner[q]), ROOT_DARK, piece=-k)
     props.face(inner, FRESH, piece=-k)
 
 
@@ -937,6 +938,55 @@ props = make_props()
 stain_turf(turf)
 
 
+def make_eyes():
+    """His eyes, open when he stands: two almond lights set into the sockets under his brow (found by rays from the
+    front), on a bone of their own (`Eyes`) that shuts them to nothing asleep. `_sick` 1: they glow violet while he
+    is sick; `_eyes` 1: the game turns them gold when he wakes healed."""
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    bm = bmesh.new()
+    col = bm.loops.layers.color.new('Col')
+    sick, eyes, piece = (bm.verts.layers.float.new(n) for n in ('_sick', '_eyes', '_piece'))
+    centres = []
+    for side in (1, -1):
+        hits = [(z, tree.ray_cast(Vector((30, side * 1.45, z)), Vector((-1, 0, 0)), 40)) for z in np.arange(6.0, 10.4, .08)]
+        hits = [(z, h) for z, h in hits if h[0]]
+        brow = max((h for h in hits if 7.6 < h[0] < 10.2), key=lambda h: h[1][0].x)[0]   # the brow juts out furthest
+        under = [h for z, h in hits if brow - 1.4 < z < brow - .25]
+        best = min(under, key=lambda h: h[0].x)                     # the socket: the deepest point under the brow
+        p, n = best[0], best[1]
+        c = p + n * .06
+        centres.append(c)
+        out = Vector((n.x, n.y, 0)).normalized()
+        across = Vector((0, 0, 1)).cross(out).normalized()
+        up = out.cross(across).normalized()
+        ring_pts = []
+        for i in range(10):
+            a = 2 * math.pi * i / 10
+            # an almond: wide, low, its outer corner a little higher (an angry slant)
+            q = c + across * math.cos(a) * .42 + up * (math.sin(a) * .17 + .07 * math.cos(a) * side * -1)
+            ring_pts.append(bm.verts.new(q))
+        hub = bm.verts.new(c + out * .1)
+        back = bm.verts.new(c - out * .15)
+        for i in range(10):
+            j = (i + 1) % 10
+            for f in (bm.faces.new((ring_pts[i], ring_pts[j], hub)), bm.faces.new((ring_pts[j], ring_pts[i], back))):
+                for loop in f.loops:
+                    loop[col] = (.32, .14, .45, 1)
+    for v in bm.verts:
+        v[sick], v[eyes], v[piece] = 1.0, 1.0, 0.0
+    me = bpy.data.meshes.new('Eyes')
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new('Eyes', me)
+    scene.collection.objects.link(obj)
+    obj.data.materials.append(props.data.materials[0])
+    print('EYES at', [tuple(round(x, 2) for x in c) for c in centres])
+    return obj, (centres[0] + centres[1]) / 2
+
+
+eyes, EYES_AT = make_eyes()
+
+
 if STAGE == 'shape':
     for o in bpy.data.objects:
         o.select_set(o.type == 'MESH')
@@ -969,7 +1019,8 @@ BONES = [('Root', tuple(motion.PIVOT), tuple(motion.PIVOT + (3, 0, 0)), None),
          ('Neck', tuple(motion.NECK), tuple(motion.HEAD), 'Root'),
          ('Head', tuple(motion.HEAD), tuple(motion.MUZZLE), 'Neck'),
          ('AntlerL', tuple(motion.ANTLERS['L']['root']), tuple(motion.ANTLERS['L']['tip']), 'Head'),
-         ('AntlerR', tuple(motion.ANTLERS['R']['root']), tuple(motion.ANTLERS['R']['tip']), 'Head')]
+         ('AntlerR', tuple(motion.ANTLERS['R']['root']), tuple(motion.ANTLERS['R']['tip']), 'Head'),
+         ('Eyes', tuple(EYES_AT), tuple(EYES_AT + Vector((.6, 0, 0))), 'Head')]
 for k, leg in REST['legs'].items():
     BONES += [(f'Thigh{k}', tuple(leg['hip']), tuple(leg['knee']), 'Root'),
               (f'Shin{k}', tuple(leg['knee']), tuple(leg['ankle']), f'Thigh{k}'),
@@ -1048,7 +1099,8 @@ def measured_gap():
 GAP = measured_gap()
 assert GAP <= motion.BOARD_GAP, f'the turf strays {GAP:.3f} m from the board'
 
-for o in (antlers, turf, props):
+one_bone(eyes, 'Eyes')
+for o in (antlers, turf, props, eyes):
     o.select_set(True)
 body.select_set(True)
 bpy.context.view_layer.objects.active = body
@@ -1090,6 +1142,10 @@ def aligned(rest_dir, posed_dir, base):
 def deltas(s):
     """Each bone's move from its rest place, as a 4x4, for solved skeleton s."""
     out = {'Root': s['body'], 'Neck': s['neck'], 'Head': s['head'], 'AntlerL': s['antlers']['L'], 'AntlerR': s['antlers']['R']}
+    # His eyes open as his antlers rise: shut to nothing asleep, open standing.
+    k = max(.02, 1 - s['fall'])
+    c = np.asarray(EYES_AT)
+    out['Eyes'] = s['head'] @ motion.frame(np.eye(3) * k, c - c * k)
     base = s['body'][:3, :3]
     for k, leg in s['legs'].items():
         rest = REST['legs'][k]
@@ -1119,7 +1175,7 @@ import castkit  # noqa: E402
 
 fig = castkit.Figure.__new__(castkit.Figure)
 fig.rig, fig.body, fig.bones, fig.pose = rig, body, rig.data.bones, rig.pose.bones
-fig.made, fig.table, fig.goals, fig.scaled = made, {}, {}, set()
+fig.made, fig.table, fig.goals, fig.scaled = made, {}, {}, {'Eyes'}
 blows = {name: {'hit': round(a, 4), 'done': round(b, 4), 'end': round(min(1.0, b + .25), 4)} for name, (a, b) in motion.BLOWS.items()}
 fig.write(OUT, 'antler', {'tall': round(TALL, 3), 'blows': blows, 'gap': round(GAP, 3),
                           'pieces': {'roots': list(motion.ROOTS), 'stumps': [-1, -2, -3]}}, texture=2048, quality=76, quantize=True,
