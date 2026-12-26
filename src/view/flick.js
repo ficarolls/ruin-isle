@@ -13,9 +13,10 @@ export const SIZES = { lantern: .28, flick: .17, seated: .085 };
 
 // Flick is fire, unlit by the sun: white-gold at his heart (`_heat` 1), deep orange at his ends, a slow swirl along his
 // bands, tips (`_flame`) that lick upward; his face's own pieces (`_heat` -1) keep the light of the world.
-// uCool (Sad) cools his edges toward blue.
+// uCool (Sad) cools his edges toward blue. uWhite 1 makes the White Flame (public/whiteflame.glb): the same fire in
+// white-gold, cold at its very rim, never orange.
 export const GLOW_FLAME = {
-  head: 'varying float vFlame; varying float vHeat; varying float vUp; uniform float uCool; uniform float uNear;\n',
+  head: 'varying float vFlame; varying float vHeat; varying float vUp; uniform float uCool; uniform float uNear; uniform float uWhite;\n',
   vertexHead: 'attribute float _flame; attribute float _heat;\n',
   vertex: `vFlame = _flame; vHeat = _heat; vUp = position.y;
 transformed += vec3(sin(uTime * 9. + position.y * 40.) * .012, abs(sin(uTime * 6. + position.x * 50.)) * .03 + .01, cos(uTime * 7. + position.y * 31.) * .012) * _flame;
@@ -23,11 +24,13 @@ transformed += vec3(sin(uTime * 9. + position.y * 40.) * .012, abs(sin(uTime * 6
   after: `
 if (vHeat >= 0.) {
   float h = vHeat, band = .5 + .5 * sin(vAt.y * 26. - uTime * 2.2 + dot(diffuseColor.rgb, vec3(6.)));
-  vec3 deep = vec3(1., .32, .04), gold = vec3(1., .72, .22), core = vec3(1., .96, .78);
+  vec3 deep = mix(vec3(1., .32, .04), vec3(.5, .55, .78), uWhite), gold = mix(vec3(1., .72, .22), vec3(.95, .86, .6), uWhite);
+  vec3 core = mix(vec3(1., .96, .78), vec3(1.), uWhite);
   vec3 c = mix(deep, gold, smoothstep(.0, .45, h));
   c = mix(c, core, smoothstep(.5, .95, h));
   c *= (1.25 + .9 * h) * (.82 + .18 * band) * (.85 + .3 * dot(diffuseColor.rgb, vec3(.3, .59, .11)));
   c *= 1. - .3 * uCool;                                    // Sad: dimmer, still amber
+  c *= 1. - .45 * uWhite;                                  // the White Flame: no blaze, so its face and arms read
   c = mix(c, vec3(.35, .6, 1.4) * 1.1, uCool * (1. - smoothstep(.04, .2, h)));   // only the very rim cools
   // Near the eye (the first meeting, out of the lantern): his white heart stays in chest and belly, his head is gold,
   // and he glows half as much, so his face reads at a phone's size.
@@ -44,7 +47,7 @@ if (vHeat >= 0.) {
 export function auraMaterial(uniforms) {
   const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff });
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uTime: shared.uTime, uCool: uniforms.uCool, uAura: uniforms.uAura ?? { value: 1 } });
+    Object.assign(shader.uniforms, { uTime: shared.uTime, uCool: uniforms.uCool, uAura: uniforms.uAura ?? { value: 1 }, uWhite: uniforms.uWhite ?? { value: 0 } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float _flame; attribute float _spark; uniform float uTime; varying float vRim; varying float vSpark; varying float vUp;`)
@@ -58,10 +61,10 @@ vUp = position.y;`)
 vec3 wn = normalize(normalMatrix * objectNormal);
 vRim = 1. - abs(dot(wn, normalize(-mvPosition.xyz)));`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uCool; uniform float uAura; varying float vRim; varying float vSpark; varying float vUp;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uCool; uniform float uAura; uniform float uWhite; varying float vRim; varying float vSpark; varying float vUp;')
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
 float flick = .8 + .2 * sin(uTime * 11. + vUp * 30.);
-vec3 hot = mix(vec3(1., .45, .08), vec3(.4, .6, 1.2), uCool * .5) * (1. - .45 * uCool);
+vec3 hot = mix(mix(vec3(1., .45, .08), vec3(.85, .9, 1.15), uWhite), vec3(.4, .6, 1.2), uCool * .5) * (1. - .45 * uCool);
 vec4 diffuseColor = (vSpark >= 0. ? vec4(vec3(1., .8, .4) * 2.2 * vSpark, 1.) : vec4(hot * pow(vRim, 2.2) * 1.4 * flick, 1.)) * uAura;`);
   };
   material.customProgramCacheKey = () => 'flick-aura';
@@ -177,7 +180,7 @@ export function makeLantern(lanternFile, flickFile, fade) {
   seat.position.copy(seatAt);
 
   // Flick: skinned body and aura, in fire's own colours.
-  const fu = { uCool: { value: 0 }, uAura: { value: 1 }, uNear: { value: 0 } };
+  const fu = { uCool: { value: 0 }, uAura: { value: 1 }, uNear: { value: 0 }, uWhite: { value: 0 } };
   const model = clone(flickFile.scene), flick = new THREE.Group(), spin = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;

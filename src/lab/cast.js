@@ -22,7 +22,11 @@ export const CAST = {
   antler: { tall: 17.79, rest: 'Idle', glow: 'antler' },
   thornling: { tall: .7, rest: 'Idle', glow: 'lilac' },
   mimic: { tall: 6.4, rest: 'Tree', glow: 'lilac' },
-  pip: { tall: 1.05, rest: 'Idle' }
+  pip: { tall: 1.05, rest: 'Idle' },
+  whiteflame: { tall: .5, rest: 'Idle', glow: 'flame' },
+  'villager-heart': { tall: 1.8, rest: 'wait' },
+  'villager-warmer': { tall: 1.65, rest: 'warm' },
+  'villager-child': { tall: 1.1, rest: 'look' }
 };
 
 // The Watcher's glow, his pieces and wounds: src/view/glows.js, as the game draws him.
@@ -64,7 +68,7 @@ export async function makeCast(name, { plain = false } = {}) {
   const gltf = await load(name), info = CAST[name];
   const { clone } = await import('three/addons/utils/SkeletonUtils.js');
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group();
-  const uniforms = { uSick: { value: 1 }, uCool: { value: 0 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 }, uBlaze: { value: 0 }, uHit: { value: 0 }, uHitAt: { value: new THREE.Vector3() } };
+  const uniforms = { uWhite: { value: name === 'whiteflame' ? 1 : 0 }, uSick: { value: 1 }, uCool: { value: 0 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 }, uBlaze: { value: 0 }, uHit: { value: 0 }, uHitAt: { value: new THREE.Vector3() } };
   // The cut planes of his places (tools/watcher.py `cuts`), as glows.js PIECE_CUT reads them.
   const pieces = gltf.scene.userData?.[name]?.pieces;
   uniforms.uCut = { value: [1, 2, 3, 4].map(k => new THREE.Vector4(...(pieces?.cuts?.[k] ?? [0, 0, 0, 1e9]))) };
