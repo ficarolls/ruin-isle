@@ -216,12 +216,13 @@ function waterGeometry() {
 const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
   new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sx, sy, sz));
 
-/** The giants drawn whole (06: fewer, real): for now the 14 that frame the riddle's bank (nearest the middle of its
- *  view, within 16 m of the road); the other places' few come with their modules. The rest of the rules' giants are
- *  drawn as flat teal silhouettes the air finishes. */
-const VIEW_MID = { x: -140, z: -205 };
-const REAL = new Set(GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - VIEW_MID.x, z - VIEW_MID.z)])
-  .filter(([, d]) => d < 16).sort((a, b) => a[2] - b[2]).slice(0, 14).map(([i]) => i));
+/** The giants drawn whole (06: fewer, real): at each place along the road the few nearest it within 16 m of the road.
+ *  The rest of the rules' giants are drawn as flat teal silhouettes the air finishes. */
+// Each place along the road has its few: the riddle's bank, the hall of lanterns, the burning tree, the glade's edge, the
+// brook under the Elder.
+const PLACES = [[-140, -205, 9], [-122, -222, 6], [-158, -193.5, 3], [-176, -226, 3], [-140, -258, 3]];
+const REAL = new Set(PLACES.flatMap(([px, pz, n]) => GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - px, z - pz)])
+  .filter(([, d, far]) => d < 16 && far < 30).sort((a, b) => a[2] - b[2]).slice(0, n).map(([i]) => i)));
 /** Where the gold limbs by the bank reach toward: the middle of the riddle's frame. */
 const RIDDLE_MID = { x: -142, z: -203 };
 /** The root mass's sculpt to metres: its trunk 3.4 m in radius, its roots reaching about 10 m. */
@@ -320,7 +321,7 @@ function placements() {
   for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) far.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
   for (let x = BOUNDS.x0 + 6; x < BOUNDS.x1 - 20; x += 6.5) far.push(m4(x, FLOOR - 1, BOUNDS.z0 + 7 + hash(x, 2) * 4, 2.2, 1.1, 2.2, hash(2, x) * 6.28));
   // And two from the great tree, reaching over the bank into the top of the riddle's frame.
-  for (const [tx, tz, up] of [[-124, -205, 9.5], [-129, -201, 11.5]]) {
+  for (const [tx, tz, up] of [[-124, -205, 5.5], [-129, -201, 7]]) {
     const [gx, gz] = GREAT >= 0 ? GIANTS[GREAT] : [-132, -214], dx = tx - gx, dz = tz - gz, d = Math.hypot(dx, dz);
     low.push(m4(gx + dx / d * 2.2, (land(gx, gz) ?? FLOOR) + up, gz + dz / d * 2.2, 1.1, 1.1, 1.1, Math.atan2(-dz, dx)));
   }
@@ -388,6 +389,8 @@ if (uv.y < 1.5) wood = texture2D(map, uv).rgb * vStone.rgb * vec3(.82, .9, 1.0);
 else {
   float g = vnoise(vec2(uv.x * 9., uv.y * 1.7)) * .6 + vnoise(vec2(uv.x * 26., uv.y * 4.5)) * .4;
   wood = vStone.rgb * (.55 + .75 * g) * vec3(.95, .95, .95);
+  // Where a trunk grows on from its sculpted foot, its first metres take the foot's own colour, so no seam shows.
+  wood = mix(vec3(.27, .105, .046) * (.8 + .4 * g), wood, smoothstep(2.9, 4.4, uv.y));
 }
 float fine = vnoise(vAt.xz * 1.3 + vAt.y * .9) * .5 + vnoise(vAt.xz * 4.1 - vAt.y * 2.3) * .5;
 // A painted key (06): warm from the upper left as one looks into the forest, the side away from it toward teal; under

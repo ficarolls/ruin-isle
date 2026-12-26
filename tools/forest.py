@@ -40,7 +40,7 @@ FOOT_TOP = 3.5
 GREAT_SCALE = 2.4
 GREAT_TURN = 4.2
 # Faces of a giant's foot (FOREST_FOOT_FACES: a proof of the look may ask for the whole sculpt).
-FOOT_FACES = int(os.environ.get('FOREST_FOOT_FACES', 5000))
+FOOT_FACES = int(os.environ.get('FOREST_FOOT_FACES', 4000))
 
 # Linear colours by role (concept 06: warm bark, yellow-green moss, teal shade, gold crowns of the Elder).
 C = {'bark': (.36, .18, .08), 'barkDark': (.18, .09, .05), 'barkLight': (.50, .28, .12), 'moss': (.40, .58, .08),
