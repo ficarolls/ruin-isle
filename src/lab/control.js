@@ -458,9 +458,21 @@ export function createLab(game) {
       const feet = { x: h.x, y: h.y + .3, z: h.z };
       const r = n => Math.round(n * 100) / 100;
       const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
+      // The share of the picture seen through a great foe (light.js SEE): the dither's disc round the line to the hero
+      // (2.6 m) where it passes his body, at the eye's `under`; 0 when the line misses him.
+      let through = 0;
+      const w = game.rig.under ?? 0;
+      if (foe && w > .01) {
+        const dx = chest.x - c.x, dz = chest.z - c.z, L = Math.hypot(dx, dz) || 1, k = Math.max(0, Math.min(1, ((foe.x - c.x) * dx + (foe.z - c.z) * dz) / (L * L)));
+        const miss = Math.hypot(c.x + dx * k - foe.x, c.z + dz * k - foe.z);
+        if (miss < foe.radius + 1) {
+          const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 2.6 / d / Math.tan(cam.fov * Math.PI / 360);
+          through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;
+        }
+      }
       return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
         eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
-        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0),
+        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through),
         foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */

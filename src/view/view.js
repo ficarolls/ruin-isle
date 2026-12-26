@@ -906,7 +906,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       stage.shot?.(run, rig, at, real, calm);              // a stage's own short shots, from the run's beats
       rig.update(run, at.x, at.y, at.z, real, calm);
       // A great foe close by is seen through where he stands between the eye and the hero (not in a film's shot).
-      shared.uSee.value.set(at.x, at.y + .8, at.z, rig.shot?.on > 0 ? 0 : rig.near ?? 0);
+      shared.uSee.value.set(at.x, at.y + .8, at.z, rig.shot?.on > 0 ? 0 : rig.under ?? 0);
     },
     render(run, mix, dt, real, calm) {
       if (!show || selecting) return;
