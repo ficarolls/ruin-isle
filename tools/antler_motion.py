@@ -96,7 +96,8 @@ def ease(t):
 def blend(p, q, t):
     """Pose p turned into q by t (0..1)."""
     return dict(body=mix(p['body'], q['body'], t), neck=mix(p['neck'], q['neck'], t), head=mix(p['head'], q['head'], t),
-                feet={k: mix(p['feet'][k], q['feet'][k], t) for k in LEGS})
+                feet={k: mix(p['feet'][k], q['feet'][k], t) for k in LEGS},
+                fall=p.get('fall', 0.0) + (q.get('fall', 0.0) - p.get('fall', 0.0)) * t)
 
 
 def foot(k, dx=0.0, dz=0.0):
@@ -105,10 +106,11 @@ def foot(k, dx=0.0, dz=0.0):
     return (x + dx, y, z + dz)
 
 
-def pose(body=(0, 0, 0, 0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), feet=None):
+def pose(body=(0, 0, 0, 0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), feet=None, fall=0.0):
+    """fall: 0 the antlers stand, 1 they lie fallen beside him (asleep, at rest)."""
     f = {k: v['foot'] for k, v in LEGS.items()}
     f.update(feet or {})
-    return dict(body=tuple(body), neck=tuple(neck), head=tuple(head), feet=f)
+    return dict(body=tuple(body), neck=tuple(neck), head=tuple(head), feet=f, fall=fall)
 
 
 # --- one posed skeleton -----------------------------------------------------------------------------------------------
@@ -121,6 +123,9 @@ def solve(p):
     yh, ph, rh = p['head']
     neck = body @ about(NECK, turn(yn, -pn, rn))         # neck and head: pitch + bows down
     head = neck @ about(HEAD, turn(yh, -ph, rh))
+    # The antlers on their own bones: asleep they lie down and outward beside the mound like two fallen trees.
+    fall = p.get('fall', 0.0)
+    antlers = {k: head @ about(ANTLERS[k]['root'], turn(0, -18 * fall, -side * 78 * fall)) for k, side in (('L', 1), ('R', -1))}
     legs = {}
     for k, leg in LEGS.items():
         hip = apply(body, leg['hip'])
@@ -129,7 +134,7 @@ def solve(p):
         if reach > UPPER + LOWER - 1e-3:                  # out of reach: the leg stretches straight toward it
             ankle = hip + (ankle - hip) * (UPPER + LOWER - 1e-3) / reach
         legs[k] = dict(hip=hip, ankle=ankle, sole=ankle - (0, 0, SOLE), knee=knee_of(hip, ankle, body, leg['knee']))
-    return dict(body=body, neck=neck, head=head, legs=legs)
+    return dict(body=body, neck=neck, head=head, antlers=antlers, legs=legs)
 
 
 def knee_of(hip, ankle, body, side):
@@ -181,7 +186,7 @@ def folded(k, drop, tuck=1.0):
 
 def sleep_pose(breath=0.0):
     return pose(body=(0, 0, SLEEP_DROP + breath * .06, 0, 0, 0), neck=(0, -10, 0), head=(0, 8, 0),
-                feet={k: folded(k, SLEEP_DROP) for k in LEGS})
+                feet={k: folded(k, SLEEP_DROP) for k in LEGS}, fall=1.0)
 
 
 IDLE = pose(neck=(0, -4, 0), head=(0, 0, 0))
@@ -209,9 +214,9 @@ def wake(t):
     s = sleep_pose()
     if t < 1.4:
         k = ease(t / 1.4)
-        return blend(s, pose(body=s['body'], neck=(0, 4, 0), head=(0, -4, 0), feet=s['feet']), k)
+        return blend(s, pose(body=s['body'], neck=(0, 4, 0), head=(0, -4, 0), feet=s['feet'], fall=.3), k)
     k = ease((t - 1.4) / 3.6)
-    up = blend(pose(body=s['body'], neck=(0, 4, 0), head=(0, -4, 0), feet=s['feet']), IDLE, k)
+    up = blend(pose(body=s['body'], neck=(0, 4, 0), head=(0, -4, 0), feet=s['feet'], fall=.3), IDLE, k)
     body = list(up['body'])
     body[4] = 4.5 * math.sin(math.pi * k)                 # front first: the nose lifts a little while he rises
     up['body'] = tuple(body)
@@ -398,7 +403,7 @@ REST = sleep_pose()                               # healed, he lies again: board
 def lie_down(t):
     """3 s: from standing (the end of Healed) down to Rest, ending exactly in it."""
     end = healed(4.0)
-    mid = pose(body=(0, 0, -4.5, 0, -2, 0), neck=(20, 10, 0), head=(10, 4, 0), feet={k: folded(k, -4.5, .5) for k in LEGS})
+    mid = pose(body=(0, 0, -4.5, 0, -2, 0), neck=(20, 10, 0), head=(10, 4, 0), feet={k: folded(k, -4.5, .5) for k in LEGS}, fall=.5)
     return keys(t, [(0, end), (1.4, mid), (3.0, REST)])
 
 
@@ -507,6 +512,7 @@ def clip_numbers(name):
     track = [root_track(name, i / n * seconds) for i in range(n + 1)]
     board = [pose_of(s['body'], BOARD['centre']) for s in rows]
     head = [pose_of(s['head'], HEAD) for s in rows]
+    antlers = {k: [pose_of(s['antlers'][k], ANTLERS[k]['root']) for s in rows] for k in ('L', 'R')}
     hooves = [sum((to_rules(s['legs'][k]['sole']) for k in LEGS), []) for s in rows]
     # Every derived point checked against the solved skeleton: what sample() rebuilds is what the bones do.
     worst = 0.0
@@ -517,13 +523,16 @@ def clip_numbers(name):
             local = np.array((u, w, up + ROOT_TALL * .5))
             want = SWAP @ apply(s['body'], centre + local)
             worst = max(worst, np.linalg.norm(np.array(b[:3]) + rb @ (SWAP @ local) - want))
+    for i, s in enumerate(rows):
         for k in ('L', 'R'):
+            a = antlers[k][i]
             p = np.asarray(ANTLERS[k]['tip'], float)
-            worst = max(worst, np.linalg.norm(np.array(h[:3]) + rh @ (SWAP @ (p - HEAD)) - SWAP @ apply(s['head'], p)))
+            ra = rules_turn(*a[3:])
+            worst = max(worst, np.linalg.norm(np.array(a[:3]) + ra @ (SWAP @ (p - ANTLERS[k]['root'])) - SWAP @ apply(s['antlers'][k], p)))
     assert worst < .03, f'{name}: rebuilt points off by {worst:.3f} m'
     tilt = max(max(abs(b[4]), abs(b[5])) for b in board)
     root = [[round(a, 2), round(u, 2), 0, round(math.radians(y), 4)] for a, u, y in track]
-    return dict(seconds=seconds, loop=loop, root=root, board=board, head=head, hooves=hooves,
+    return dict(seconds=seconds, loop=loop, root=root, board=board, head=head, antlerL=antlers['L'], antlerR=antlers['R'], hooves=hooves,
                 contacts=contacts(rows), tilt=round(math.degrees(tilt), 1),
                 **({'blow': [round(x, 4) for x in BLOWS[name]]} if name in BLOWS else {}),
                 **({'turn': ROOT_TURNS[name]} if name in ROOT_TURNS else {}))
@@ -543,8 +552,9 @@ JS_HEAD = """// GENERATED by {source} (tools/antler.py runs it when it builds pu
 //   PLACES.board.gap metres of its plane everywhere on it, in every frame. Past it a rim of PLACES.board.rim metres
 //   is picture only: there the moss falls away.
 //   PLACES.roots (their middle), .torches (the flame) and .bowl are in the board's frame: they ride on it.
-// - head[i] = [x, y, z, yaw, pitch, roll]: the head's joint and its turn. PLACES.muzzle, .tips (antler tips) and
-//   .beams (each blade's lower edge, inner and outer end: Rake, Sweep) are in the head's frame: head + R (point).
+// - head[i] = [x, y, z, yaw, pitch, roll]: the head's joint and its turn; PLACES.muzzle is in the head's frame.
+// - antlerL[i], antlerR[i]: each antler's root and turn (they fall outward when he sleeps); PLACES.tips and .beams
+//   (each blade's lower edge, inner and outer end: Rake, Sweep) are in that antler's frame: antler + R (point).
 // - hooves[i] = the four soles, x y z each, in the order of PLACES.legs (FL FR HL HR); contacts[leg] = [[down, up]]
 //   shares of the clip while that hoof stands (stamps, dust, hurt).
 // - root[i] = [x, y, z, yaw]: where the clip itself moves his root, from where it stood at the clip's start, in that
@@ -577,6 +587,7 @@ export function sample(name, seconds) {
   const s = c.loop ? ((seconds % c.seconds) + c.seconds) % c.seconds : Math.min(Math.max(seconds, 0), c.seconds);
   const f = s / c.seconds * n, i = Math.min(Math.floor(f), n - 1), t = f - i;
   const board = part(c.board[i], c.board[i + 1], t), head = part(c.head[i], c.head[i + 1], t);
+  const antler = { L: part(c.antlerL[i], c.antlerL[i + 1], t), R: part(c.antlerR[i], c.antlerR[i + 1], t) };
   const r0 = c.root[i], r1 = c.root[i + 1];
   const on = v => place(board, v), at = v => place(head, v);
   return {
@@ -587,8 +598,9 @@ export function sample(name, seconds) {
     roots: Object.fromEntries(Object.entries(PLACES.roots).map(([k, v]) => [k, on(v)])),
     torches: Object.fromEntries(Object.entries(PLACES.torches).map(([k, v]) => [k, on(v)])),
     bowl: on(PLACES.bowl), muzzle: at(PLACES.muzzle),
-    tips: { L: at(PLACES.tips.L), R: at(PLACES.tips.R) },
-    beams: { L: PLACES.beams.L.map(at), R: PLACES.beams.R.map(at) }
+    antlers: antler,
+    tips: { L: place(antler.L, PLACES.tips.L), R: place(antler.R, PLACES.tips.R) },
+    beams: { L: PLACES.beams.L.map(v => place(antler.L, v)), R: PLACES.beams.R.map(v => place(antler.R, v)) }
   };
 }
 """
@@ -601,8 +613,9 @@ def write_js(path, gap=BOARD_GAP, source='tools/antler_motion.py'):
         board=dict(half=[BOARD['half'][0], BOARD['half'][1]], corner=BOARD['corner'], rim=BOARD['rim'], gap=gap),
         roots={k: to_rules((v[0], v[1], ROOT_TALL * .5)) for k, v in ROOTS.items()}, rootTall=ROOT_TALL,
         torches={k: to_rules(v) for k, v in TORCHES.items()}, bowl=to_rules(BOWL),
-        muzzle=rel(MUZZLE), tips={k: rel(ANTLERS[k]['tip']) for k in ('L', 'R')},
-        beams={k: [rel(q) for q in ANTLERS[k]['low']] for k in ('L', 'R')},
+        muzzle=rel(MUZZLE),
+        tips={k: to_rules(np.asarray(ANTLERS[k]['tip'], float) - ANTLERS[k]['root']) for k in ('L', 'R')},
+        beams={k: [to_rules(np.asarray(q, float) - ANTLERS[k]['root']) for q in ANTLERS[k]['low']] for k in ('L', 'R')},
         legs=list(LEGS))
     text = JS_HEAD.format(source=source, fps=FPS) + '\n'
     text += 'export const PLACES = ' + json.dumps(places, separators=(',', ':')) + ';\n\n'

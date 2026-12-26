@@ -49,8 +49,8 @@ HEAD_GROW, HEAD_PUSH = 1.85, (2.2, 0.0, -1.4)
 HEAD_FROM, HEAD_TO = 4.6, 7.4   # metres along x where the head's grow fades in (the neck between)
 HEAD_PIVOT = (6.4, 0.0, 7.4)
 ANTLER_GROW, ANTLER_UP, ANTLER_OUT = 2.0, 10, 0      # the blades grown about their roots, turned up by degrees
-TRIANGLES = 9200                # the scan's share of the 18 000 Old Antler may have (the driver, 2026-12-26)
-ANTLER_TRIANGLES = 3000         # both palms
+TRIANGLES = 8600                # the scan's share of the 18 000 Old Antler may have (the driver, 2026-12-26)
+ANTLER_TRIANGLES = 3400         # both palms (the driver: up to 3 500)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -313,73 +313,7 @@ def thin(obj, triangles):
 
 
 thin(body, TRIANGLES)
-thin(antlers, 1500)
-
-
-# --- the antlers made new ---------------------------------------------------------------------------------------------
-# Tripo's blades came out torn where they joined his back and chopped at the tips. Each palm is made here as one closed
-# smooth form (metaballs: a beam out of the brow, a broad palm, five fingers with round tips), in the plane the old
-# blade stood in, and takes the old blade's wood texture by the nearest face. The two differ a little.
-PALM = dict(beam=(2.2, 1.6), fingers=[(116, 1.5), (98, 1.9), (80, 2.1), (60, 1.9), (38, 1.5)])
-
-
-def make_palm(side, root, rng):
-    mb = bpy.data.metaballs.new(f'Palm{side}')
-    mb.resolution = mb.render_resolution = .26
-    mb.threshold = .5
-    obj = bpy.data.objects.new(f'Palm{side}', mb)
-    scene.collection.objects.link(obj)
-    out = np.array((-.18, side * 1.0, 0.0))
-    out /= np.linalg.norm(out)
-    tilt = math.radians(ANTLER_UP)
-    up = np.array((0, -side * math.sin(tilt), math.cos(tilt)))
-    up -= out * (out @ up)
-    up /= np.linalg.norm(up)
-    normal = np.cross(out, up)
-
-    def at(o, u):
-        return np.asarray(root) + out * o + up * u
-
-    def element(p, radius, length=0.0, along=None, flat=1.0):
-        e = mb.elements.new(type='CAPSULE' if length else 'ELLIPSOID')
-        e.co = Vector(p)
-        e.radius = radius
-        if length:
-            e.size_x = length / 2
-            a = np.asarray(along, float)
-            a /= np.linalg.norm(a)
-            q = Vector((1, 0, 0)).rotation_difference(Vector(a))
-            e.rotation = q
-        else:
-            e.size_x, e.size_y, e.size_z = 1, 1, flat
-            m = Matrix((Vector(out), Vector(up), Vector(normal))).transposed()
-            e.rotation = m.to_quaternion()
-        return e
-    jitter = lambda: rng.normal(0, .06)
-    bo, bu = PALM['beam']
-    element(at(bo / 2, bu / 2), 2.0, length=math.hypot(bo, bu), along=out * bo + up * bu)    # the beam
-    element(at(.3, .1), 2.1)                                                                # its burl on the brow
-    # The palm: a broad shovel along a low arc, a little cupped toward the front.
-    for k in range(8):
-        o = 2.0 + k * .7
-        u = 2.9 + 1.4 * math.sin(math.pi * k / 7) - .5 * (k / 7) ** 2
-        element(at(o, u) + normal * .25 * math.sin(math.pi * k / 7), 2.05 + jitter(), flat=.3)
-    # Five tines out of its upper rim: the inner ones point up and back, the outer ones out.
-    for k, (deg, length) in enumerate(PALM['fingers']):
-        o = 2.6 + k * 1.05
-        u = 4.5 + .9 * math.sin(math.pi * (k + .5) / 5) - .4 * (k / 4) ** 2
-        a = math.radians(deg + rng.normal(0, 4))
-        d = out * math.cos(a) + up * math.sin(a)
-        length *= 1 + rng.normal(0, .06)
-        element(at(o, u) + d * length / 2, 1.3 - .05 * abs(k - 2) + jitter(), length=length, along=d)
-    for o in bpy.data.objects:
-        o.select_set(False)
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-    bpy.ops.object.convert(target='MESH')
-    palm = bpy.context.view_layer.objects.active
-    palm.select_set(False)
-    return palm
+thin(antlers, ANTLER_TRIANGLES)
 
 
 def used_mask(obj, size):
@@ -405,62 +339,52 @@ def used_mask(obj, size):
     return used
 
 
-def wood_patch(material, size=448):
-    """Where in the texture a size x size window holds the most bark: used by the scan, not green, warm brown."""
-    image = next(n for n in material.node_tree.nodes if n.type == 'TEX_IMAGE').image
-    w, h = image.size
-    rgb = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., :3]
-    used = used_mask(body, (w, h))
-    brown = used & (rgb[..., 0] > rgb[..., 1] * 1.15) & (rgb[..., 1] > rgb[..., 2] * 1.05) & (rgb.max(-1) > .2)
-    best, at = -1, (0, 0)
-    for y in range(0, h - size, 32):
-        for x in range(0, w - size, 32):
-            score = brown[y:y + size, x:x + size].mean()
-            if score > best:
-                best, at = score, (x, y)
-    print('WOOD patch at', at, 'bark share', round(float(best), 3))
-    return np.array(at) / (w, h), size / np.array((w, h))
+# --- the antlers repaired ----------------------------------------------------------------------------------------------
+# Tripo's blades have what the concept has, a long sweeping shovel and fingers that taper and curve inward with grain
+# along them, but they were torn where they grew out of his back. Each is cut once along a clean plane near its root
+# (the burl on his brow covers the cut) and every open edge is closed by a domed cap of its own bark.
+CUT_OUT = .7                     # metres out from the root, along the blade, where the inner edge is cut
 
 
-def wood_uvs(obj, material):
-    origin, span = wood_patch(material)
-    uv = obj.data.uv_layers.active or obj.data.uv_layers.new(name='UVMap')
-    co = coords(obj)
-    lo, hi = co.min(0), co.max(0)
-    for loop in obj.data.loops:
-        p = co[loop.vertex_index]
-        # Along the palm (out: |y|) and up (z): the grain runs up the tines.
-        a = (abs(p[1]) - abs(lo[1]) * 0 - 1.5) / 9.5
-        b = (p[2] - 9.0) / 9.5 + (p[0] - lo[0]) / 30
-        uv.data[loop.index].uv = tuple(origin + span * np.clip((a, b), 0, 1))
+def repair_antlers(obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    uv = bm.loops.layers.uv.active
+    for side, root in ROOTS_AT:
+        mine = [v for v in bm.verts if v.co.y * side > 0]
+        centre = sum((v.co for v in mine), Vector()) / len(mine)
+        d = (centre - Vector(root))
+        d.z *= .3                                         # the cut stands upright, across the blade's beam
+        d.normalize()
+        geom = list({e for v in mine for e in v.link_edges}) + list({f for v in mine for f in v.link_faces}) + mine
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(root) + d * CUT_OUT, plane_no=d, clear_inner=True)
+    loose = [v for v in bm.verts if not v.link_faces]
+    bmesh.ops.delete(bm, geom=loose, context='VERTS')
+    old = set(bm.faces)
+    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    caps = [f for f in bm.faces if f not in old]
+    for f in caps:
+        normal, centre = f.normal.copy(), f.calc_center_median()
+        radius = max((v.co - centre).length for v in f.verts)
+        hub = bmesh.ops.poke(bm, faces=[f])['verts'][0]
+        hub.co = centre + normal * radius * .35           # a rolled, domed rim of bark, not a flat patch
+    for f in (f for f in bm.faces if f not in old):
+        for loop in f.loops:
+            other = next((l for l in loop.vert.link_loops if l.face in old), None)
+            if other:
+                loop[uv].uv = other[uv].uv
+            else:                                          # the dome's hub: the mean of its neighbours
+                near = [l[uv].uv for e in loop.vert.link_edges for l in e.other_vert(loop.vert).link_loops if l.face in old]
+                if near:
+                    loop[uv].uv = sum(near, Vector((0, 0))) / len(near)
+        f.smooth = True
+    bm.to_mesh(obj.data)
+    bm.free()
+    print('ANTLERS repaired:', len(caps), 'open edges closed;', len(obj.data.polygons), 'faces')
 
 
-def remake_antlers(old):
-    rng = np.random.default_rng(13)
-    palms = [make_palm(side, root, rng) for side, root in ROOTS_AT]
-    for o in bpy.data.objects:
-        o.select_set(False)
-    for p in palms:
-        p.select_set(True)
-    bpy.context.view_layer.objects.active = palms[0]
-    bpy.ops.object.join()
-    new = bpy.context.view_layer.objects.active
-    new.select_set(False)
-    thin(new, ANTLER_TRIANGLES)
-    # Their wood: a planar map of each palm onto the cleanest patch of bark in the scan's texture (no moss, all used),
-    # so no face of a palm reaches across the atlas.
-    wood_uvs(new, old.data.materials[0])
-    new.data.materials.append(old.data.materials[0])
-    for poly in new.data.polygons:
-        poly.use_smooth = True
-    bpy.data.objects.remove(old)
-    new.name = new.data.name = 'Antlers'
-    z = coords(new)[:, 2]
-    print('PALMS', len(new.data.polygons), 'triangles; tips at', round(float(z.max()), 2))
-    return new
-
-
-antlers = remake_antlers(antlers)
+repair_antlers(antlers)
 
 
 # --- the turf: the rules' board drawn ------------------------------------------------------------------------------------
@@ -642,7 +566,7 @@ def press_under(turf):
 press_under(turf)
 
 # --- colours -----------------------------------------------------------------------------------------------------------
-MOSS = np.array([(.27, .40, .14), (.43, .57, .21), (.60, .70, .31)])     # dark, middle, light: the isle meadow's green, warm
+MOSS = np.array([(.30, .38, .16), (.45, .52, .24), (.60, .64, .33)])     # dark, middle, light: a warm, dull meadow green
 
 
 def periodic_noise(size, scale, rng):
@@ -752,7 +676,8 @@ BARK = (.42, .26, .16)          # his wood, as the texture's middle tone
 SICK = (.20, .11, .21)           # the sickness: dark plum thorn wood
 SICK_GLOW = (.42, .22, .62)
 FRESH = (.86, .74, .52)          # fresh wood inside a stump
-ASH = (.72, .70, .72)            # the pale ash of the sickness round a wound
+ROOT_DARK = (.16, .10, .12)      # the sick roots: dark wood
+THORN = (.62, .56, .50)          # their hooked thorns
 FERN = (.36, .58, .18)
 MOSS_PROP = (.42, .62, .17)
 CAP = (.86, .52, .20)            # the mushrooms' orange
@@ -768,7 +693,6 @@ class Props:
         self.col = self.bm.loops.layers.color.new('Col')
         self.piece = self.bm.verts.layers.float.new('_piece')
         self.sick = self.bm.verts.layers.float.new('_sick')
-        self.ash = self.bm.verts.layers.float.new('_ash')
 
     def face(self, pts, colour, piece=0, sick=0.0):
         vs = []
@@ -876,65 +800,85 @@ def bezier(p, t):
 
 
 def root_spine(props, k, u, w, rng):
-    """A knot of the sickness gripping a wound in his back: three or four thick black-violet roots rise from the rim
-    of a closed stump, arch inward and wind round each other up to about 2.2 m, a violet glow in the gaps between them,
-    a few big thorns. Pale ash lies round the wound (`_ash`: the game fades it when he heals). Every knot differs.
-    Each root of the knot is closed and starts on the stump's flat top: when the knot burns and breaks away, the
-    stump shows fresh pale wood inside a violet rim."""
+    """A tangle of the sickness gripping a wound in his back: six to eight dark roots of different thickness; some
+    crawl one or two metres out over the moss and dive into it, all wind up and inward to 1.6-1.8 m, a few hooked
+    thorns. The violet is only a glow deep inside (`_sick` on a small core and on the roots' inner ends). The pale ash
+    round the wound is a stain in the turf (`_ash`, stain_turf below), not a disc. Every tangle differs.
+    Each root of it is closed; those over the wound stand on the closed stump's flat top: when the tangle burns and
+    breaks away, the stump shows fresh pale wood inside a violet rim."""
     centre = ground_at(u, w)
-    top = centre + (0, 0, .18)                         # the stump's flat top: the plane the knot breaks off at
-    strands = 3 + int(rng.random() < .5)
-    tall = rng.uniform(1.9, 2.4)
+    top = centre + (0, 0, .16)                         # the stump's flat top: the plane the tangle breaks off at
+    strands = int(rng.integers(6, 9))
+    tall = rng.uniform(1.6, 1.8)
     spin = rng.choice([-1, 1])
     a0 = rng.uniform(0, 2 * math.pi)
     for i in range(strands):
-        a = a0 + 2 * math.pi * i / strands + rng.normal(0, .25)
+        a = a0 + 2 * math.pi * i / strands + rng.normal(0, .3)
         out = np.array((math.cos(a), math.sin(a), 0))
         side = np.array((-out[1], out[0], 0)) * spin
-        path = (top + out * .62, top + out * 1.15 + (0, 0, .9 * tall / 2.2), top + side * .55 + out * .2 + (0, 0, 1.75 * tall / 2.2),
-                top + (side * .12 - out * .1) + (0, 0, tall))
+        thick = rng.uniform(.07, .2)
+        crawl = i % 3 == 0                               # every third one crawls out over the moss first
+        if crawl:
+            far = rng.uniform(1.2, 2.0)
+            g = ground_at(u + out[0] * far, w + out[1] * far)
+            path = (g - (0, 0, .35), g + (0, 0, .12) - out * .6, top + out * .5 + (0, 0, .25), top + out * .35 + (0, 0, .4))
+        else:
+            r0 = rng.uniform(.15, .55)
+            path = (top + out * r0, top + out * (r0 + .35) + (0, 0, .5 * tall),
+                    top + side * .45 + out * .1 + (0, 0, .85 * tall), top + side * .1 - out * .15 + (0, 0, tall * rng.uniform(.85, 1.0)))
         rings, sick = [], []
-        for j in range(9):
-            t = j / 8
+        for j in range(8):
+            t = j / 7
             c = bezier(path, t)
             ahead = bezier(path, min(1, t + .05)) - bezier(path, max(0, t - .05))
-            r = .3 * (1 - t) ** .7 + .06
-            rings.append(ring(c, r * rng.uniform(.92, 1.08), 6, twist=t * 2 + i, z_axis=ahead))
-            sick.append(.3 + .5 * t)
-        rings[0] = [tuple(np.array(q) * (1, 1, 0) + (0, 0, top[2])) for q in rings[0]]   # flat on the cut
-        props.solid(rings, [SICK], piece=k, sick=sick)
-        if rng.random() < .55:                          # a big thorn on this root, pointing out and up
-            t = rng.uniform(.3, .6)
+            r = thick * (1 - .75 * t) + .02
+            rings.append(ring(c, r, 5, twist=t * 2 + i, z_axis=ahead))
+            sick.append(.25 * (1 - t) if not crawl else 0.0)
+        if not crawl:
+            rings[0] = [tuple(np.array(q) * (1, 1, 0) + (0, 0, top[2])) for q in rings[0]]   # flat on the cut
+        props.solid(rings, [ROOT_DARK], piece=k, sick=sick)
+        if rng.random() < .4:                            # a hooked thorn
+            t = rng.uniform(.35, .6)
             at = bezier(path, t)
-            d = (np.array((math.cos(a), math.sin(a), .8)))
+            d = np.array((math.cos(a), math.sin(a), .5))
             d /= np.linalg.norm(d)
-            tip = at + d * rng.uniform(.5, .75)
-            foot = ring(at, .17, 3, z_axis=d)
+            mid = at + d * .25
+            tip = mid + d * .2 - np.array((0, 0, .18))   # it hooks down at its end
+            foot = ring(at, thick * .7, 3, z_axis=d)
+            knee = ring(mid, thick * .35, 3, z_axis=d)
+            props.solid([foot, knee], [ROOT_DARK], piece=k, cap_top=False)
             for q in range(3):
-                props.face((foot[q], foot[(q + 1) % 3], tuple(tip)), SICK, piece=k, sick=1.0)
-            props.face(list(reversed(foot)), SICK, piece=k, sick=1.0)
-    # The knot's own foot: a low closed plate of root wood over the whole cut, gone with the knot.
-    props.solid([ring(top, 1.02, 8, twist=k), ring(top + (0, 0, .14), .9, 8, twist=k)], [SICK], piece=k, sick=[.3, .4])
-    # The glow in the gaps: a closed core inside the knot.
-    core = [ring(top + (0, 0, z), r, 6) for z, r in ((.05, .16), (.55, .28), (1.1, .2), (1.45, .05))]
+                props.face((knee[q], knee[(q + 1) % 3], tuple(tip)), THORN, piece=k)
+    # The glow deep inside: a small closed core low in the tangle.
+    core = [ring(top + (0, 0, z), r, 5) for z, r in ((.02, .06), (.25, .11), (.5, .07), (.65, .02))]
     props.solid(core, [SICK_GLOW], piece=k, sick=[1, 1, 1, 1])
+    # The tangle's foot over the whole cut, gone with it.
+    props.solid([ring(top, .82, 8, twist=k), ring(top + (0, 0, .1), .7, 8, twist=k)], [ROOT_DARK], piece=k, sick=[.2, .2])
     # The stump: closed, its top the cut: a violet rim round fresh pale wood.
-    low = [ring(top - (0, 0, z), 1.0 + .05 * (z > 0), 8, twist=k) for z in (.7, 0)]
+    low = [ring(top - (0, 0, z), .8 + .05 * (z > 0), 8, twist=k) for z in (.7, 0)]
     props.solid(low, [BARK], piece=-k, cap_top=False)
-    rim = ring(top, 1.0, 8, twist=k)
-    inner = ring(top + (0, 0, .01), .78, 8, twist=k)
+    rim = ring(top, .8, 8, twist=k)
+    inner = ring(top + (0, 0, .01), .62, 8, twist=k)
     for q in range(8):
-        props.face((rim[q], rim[(q + 1) % 8], inner[(q + 1) % 8], inner[q]), SICK, piece=-k, sick=.6)
+        props.face((rim[q], rim[(q + 1) % 8], inner[(q + 1) % 8], inner[q]), SICK, piece=-k, sick=.5)
     props.face(inner, FRESH, piece=-k)
-    # The ash round the wound: an uneven pale ring lying on the moss.
-    n = 14
-    outer = [centre + (math.cos(2 * math.pi * q / n) * r, math.sin(2 * math.pi * q / n) * r, .06)
-             for q, r in enumerate(rng.uniform(1.35, 1.7, n))]
-    edge = [centre + (math.cos(2 * math.pi * q / n) * 1.0, math.sin(2 * math.pi * q / n) * 1.0, .1) for q in range(n)]
-    for q in range(n):
-        f = props.face((tuple(edge[q]), tuple(outer[q]), tuple(outer[(q + 1) % n]), tuple(edge[(q + 1) % n])), ASH)
-        for v in f.verts:
-            v[props.ash] = 1.0
+
+
+def stain_turf(turf):
+    """The pale ash round each wound, as a soft stain in the turf: `_ash` 1 near the tangle, fading out unevenly by
+    2-2.6 m; the game mixes the turf toward ash there while he is sick."""
+    co = coords(turf)
+    ash = np.zeros(len(co))
+    rng = np.random.default_rng(31)
+    for u, w, _ in motion.ROOTS.values():
+        c = ground_at(u, w)
+        d = np.hypot(co[:, 0] - c[0], co[:, 1] - c[1])
+        a = np.arctan2(co[:, 1] - c[1], co[:, 0] - c[0])
+        reach = 2.0 + .35 * np.sin(a * 3 + rng.uniform(0, 6)) + .25 * np.sin(a * 5 + rng.uniform(0, 6))
+        ash = np.maximum(ash, smooth((reach - d) / 1.1) * (co[:, 2] > CZ - 1))
+    layer = turf.data.attributes.new('_ash', 'FLOAT', 'POINT')
+    layer.data.foreach_set('value', ash.astype(np.float32))
+    print('ASH stain on', int((ash > .05).sum()), 'turf points')
 
 
 def dress_edges(props, rng):
@@ -990,6 +934,7 @@ def make_props():
 
 
 props = make_props()
+stain_turf(turf)
 
 
 if STAGE == 'shape':
@@ -1022,7 +967,9 @@ def antler_measures():
 antler_measures()
 BONES = [('Root', tuple(motion.PIVOT), tuple(motion.PIVOT + (3, 0, 0)), None),
          ('Neck', tuple(motion.NECK), tuple(motion.HEAD), 'Root'),
-         ('Head', tuple(motion.HEAD), tuple(motion.MUZZLE), 'Neck')]
+         ('Head', tuple(motion.HEAD), tuple(motion.MUZZLE), 'Neck'),
+         ('AntlerL', tuple(motion.ANTLERS['L']['root']), tuple(motion.ANTLERS['L']['tip']), 'Head'),
+         ('AntlerR', tuple(motion.ANTLERS['R']['root']), tuple(motion.ANTLERS['R']['tip']), 'Head')]
 for k, leg in REST['legs'].items():
     BONES += [(f'Thigh{k}', tuple(leg['hip']), tuple(leg['knee']), 'Root'),
               (f'Shin{k}', tuple(leg['knee']), tuple(leg['ankle']), f'Thigh{k}'),
@@ -1075,11 +1022,13 @@ def one_bone(obj, name):
 
 # One mesh, three materials: the scan's (body and antlers), the turf's, the props'.
 skin(body, weigh_body(coords(body)))
-one_bone(antlers, 'Head')
+ac = coords(antlers)
+skin(antlers, {'AntlerL': (ac[:, 1] > 0).astype(float), 'AntlerR': (ac[:, 1] <= 0).astype(float)})
 one_bone(turf, 'Root')
 pc = coords(props)
-skin(props, {'Root': (pc[:, 0] <= motion.BOARD['centre'][0] + motion.BOARD['half'][0] + 1.0).astype(float),
-             'Head': (pc[:, 0] > motion.BOARD['centre'][0] + motion.BOARD['half'][0] + 1.0).astype(float)})
+front = pc[:, 0] > motion.BOARD['centre'][0] + motion.BOARD['half'][0] + 1.0
+skin(props, {'Root': (~front).astype(float), 'AntlerL': (front & (pc[:, 1] > 0)).astype(float),
+             'AntlerR': (front & (pc[:, 1] <= 0)).astype(float)})
 
 
 def measured_gap():
@@ -1140,7 +1089,7 @@ def aligned(rest_dir, posed_dir, base):
 
 def deltas(s):
     """Each bone's move from its rest place, as a 4x4, for solved skeleton s."""
-    out = {'Root': s['body'], 'Neck': s['neck'], 'Head': s['head']}
+    out = {'Root': s['body'], 'Neck': s['neck'], 'Head': s['head'], 'AntlerL': s['antlers']['L'], 'AntlerR': s['antlers']['R']}
     base = s['body'][:3, :3]
     for k, leg in s['legs'].items():
         rest = REST['legs'][k]

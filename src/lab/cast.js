@@ -71,6 +71,15 @@ export async function makeCast(name, { plain = false } = {}) {
     const marked = o.geometry.attributes._eyes || o.geometry.attributes._flame;
     const glow = plain ? {} : o.material.name === 'Pane' ? GLOW_PANE : o.material.name === 'Bronze' ? BRONZE : o.material.name === 'BronzeIn' ? GLOW_INSIDE : marked || info.glow === 'violet' ? GLOWS[info.glow] ?? {} : {};
     if (o.material.name === 'Aura') { o.material = auraMaterial(uniforms); o.castShadow = false; o.frustumCulled = false; return; }
+    if (o.material.name === 'Turf' && !plain) {
+      // The pale ash round his wounds, a stain in the moss (`_ash`), while he is sick.
+      o.material = toon({ key: `cast-${name}-turf`, map: o.material.map, uniforms, head: 'varying float vAshes; uniform float uSick;\n',
+        vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
+        albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);' });
+      o.castShadow = o.receiveShadow = true;
+      o.frustumCulled = false;
+      return;
+    }
     if (o.material.name === 'Props') {
       o.material = toon({ key: `cast-${name}-props`, vertexColors: true, uniforms, ...(plain ? { albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' } : GLOW_ANTLER_PROPS) });
       o.castShadow = o.receiveShadow = true;
@@ -121,7 +130,7 @@ function borrowLight(view) {
 }
 
 /** Stands `model` `ahead` metres in front of the camera, turned `turn` degrees from facing it, at `share` of `clip`. */
-export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open', broken = [], wound = 0, fight = 0, blaze = 0, ground = false, eye = null, look = null } = {}) {
+export async function showCast(game, { model = 'watcher', clip, share = 0, ahead = 9, side = 0, turn = 0, column = false, prop = null, sick = 1, plain = false, inside = null, high = 0, zoom = 1, door = 'open', broken = [], wound = 0, fight = 0, blaze = 0, ground = false, eye = null, look = null, stage = null, heroAt = null } = {}) {
   const scene = game.view.scene, run = game.run, yaw = game.rig.yaw;
   if (shown) scene.remove(shown.group);
   borrowLight(game.view);
@@ -171,6 +180,26 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
     };
     const from = put(eye), to = put(look ?? [0, 0, 8]), camera = game.rig.camera;
     game.rig.update = () => { camera.position.copy(from); camera.lookAt(to); camera.updateMatrixWorld(); };
+    // `heroAt` [ahead, to his right] in the model's frame: the hero stands there, on the land, for scale.
+    if (heroAt) {
+      const at = put([...heroAt, 'land+0']);
+      Object.assign(run.hero, { x: at.x, z: at.z, y: at.y, px: at.x, pz: at.z, py: at.y });
+    }
+  }
+  // `stage: 'plain'`: a neutral stage, the place's land and things hidden, a plain field of grass colour to the haze.
+  if (stage === 'plain' && !scene.getObjectByName('LabPlainField')) {
+    scene.traverse(o => {
+      if (!o.isMesh || o === shown.group || /sky|sun|cloud|hero|tavi|cloak|flick|lantern|sword/i.test(`${o.name} ${o.parent?.name ?? ''}`)) return;
+      let inModel = false;
+      for (let p = o; p; p = p.parent) if (p === shown.group) inModel = true;
+      const sky = o.material?.isShaderMaterial && (o.geometry.type === 'SphereGeometry' || o.geometry.parameters?.width === 2);
+      if (!inModel && !o.isSkinnedMesh && !sky) o.visible = false;
+    });
+    const field = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), toon({ key: 'lab-plain-field', color: 0x6d8a45 }));
+    field.name = 'LabPlainField';
+    field.position.copy(shown.group.position).setY(shown.group.position.y - high);   // the glade's level when he sleeps sunk
+    field.receiveShadow = true;
+    scene.add(field);
   }                    // a close-up seen as if from far: the size it has on a screen
   scene.add(shown.group);
   // Flick lights the inside of his lantern and what stands near it: the game's one warm fire light, put on him.
