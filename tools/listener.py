@@ -87,7 +87,7 @@ if STAGE == 'shape':
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from castkit import Rigged  # noqa: E402
 
-TRIANGLES = 10600                                        # the body; ears, crystals and petals bring the rest
+TRIANGLES = 10600                                        # the body; ears, crystals and cracks bring the rest
 P = np.array([v.co for v in body.data.vertices])
 
 
@@ -128,7 +128,7 @@ for v in body.data.vertices:
     shell += 1
 print('SHELL', shell, 'points on the plates')
 
-# --- her parts: glass ears, petals round her face, crystals in two clusters, violet cracks ----------------------------
+# --- her parts: glass ears, crystals in two clusters and two low on her flanks, violet cracks ------------------------
 import bmesh  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
@@ -180,72 +180,71 @@ def tube(path, radii, n=6):
     return grid(rows, closed=True)
 
 
-VEIN, PETAL, STUMP, CRACK = (.74, .71, .84), (.66, .63, .78), (.42, .40, .55), (.55, .3, .85)
+VEIN, STUMP, CRACK = (.74, .71, .84), (.42, .40, .55), (.55, .3, .85)
 PANES = [(.95, .62, .86), (.55, .82, .96), (.72, .58, .96)]
 CRYSTAL = [(.96, .66, .90), (.60, .86, .96)]
 EAR_ROOT = {}
-# The ears: from the top of her head behind the face, a stalk up, back and out, then a butterfly's wing of glass.
+EAR_LONG = 4.25                                          # each wing almost three of the hero's heights
+# The ears: a short thick stalk grows out of her brow plate and swells into the wing's rim without a joint; the wing is
+# a leaf of glass, narrow below and broad above, its veins branching from a midrib, its panes larger toward the top.
 for side, s in (('L', 1), ('R', -1)):
-    base, _ = surface(3.55, s * .75)
-    root = base - Vector((0, 0, .15))
-    p1 = root + Vector((-.3, s * .45, 1.2))
-    p2 = p1 + Vector((-.35, s * .6, 1.1))
-    EAR_ROOT[side] = (root, p1, p2)
-    st = tube([root, root.lerp(p1, .5), p1, p1.lerp(p2, .5), p2], [.24, .21, .18, .16, .15], n=8)
-    part(st, VEIN, f'Ear{side}1')
-    up = (p2 - p1).normalized()
-    across = (up.cross(Vector((1, 0, 0))) * s).normalized()
-    across = (across * .6 + Vector((0, s, 0)) * .4).normalized()
+    base, _ = surface(3.75, s * .62)
+    root = base - Vector((0, 0, .25))
+    tip = root + Vector((-.35, s * .8, 1.0))            # the stalk's end, where the wing begins
+    EAR_ROOT[side] = (root, tip)
+    up = Vector((-.22, s * .62, 1)).normalized()
+    across = up.cross(Vector((1, 0, 0))).normalized() * s
+    across = (across * .7 + Vector((0, s, 0)) * .3).normalized()
     normal = up.cross(across).normalized()
 
-    def fan(t, r, p2=p2, up=up, across=across, normal=normal):
-        top = 1.6 * math.sqrt(max(0.0, 1 - ((r - .62) / .38) ** 2))
-        width = top if r > .3 else .14 + (r / .3) * (1.6 * math.sqrt(1 - (.32 / .38) ** 2) - .14)
-        return p2 + up * (r * 3.4) + across * (t * width) + normal * (.3 * math.sin(math.pi * r) * (1 - t * t))
-    FORK = .45
+    def wing(t, r, tip=tip, up=up, across=across, normal=normal):
+        """t across (-1..1), r along (0..1): narrow at the foot, broadest at .68, round at the top; cupped a little."""
+        half = 2.0 * math.sin(math.pi * min(r, .999) ** .75) ** .8 * (1 if r < .68 else math.sqrt(max(0.0, 1 - ((r - .68) / .32) ** 2 * .6)))
+        return tip + up * (r * EAR_LONG) + across * (t * (half * 1.0 + .22 * (1 - r))) + normal * (.35 * math.sin(math.pi * r) * (1 - t * t))
+    # The stalk: thick, swelling as it meets the wing's foot.
+    stalk = tube([root + (tip - root) * k for k in np.linspace(0, 1, 6)] + [wing(0, .06)], [.36, .34, .31, .3, .32, .38, .3], n=10)
+    part(stalk, VEIN, f'Ear{side}1')
+    RIBS = [.1, .27, .47, .72]                            # where the side veins leave the midrib: closer below, wider above
+    rise = .2
 
-    def branch(t0, t1):
-        return lambda r: t0 if r <= FORK else t0 + (t1 - t0) * min(1.0, (r - FORK) / (.99 - FORK))
-    lower = [branch(t, t) for t in (-1, -.5, 0, .5, 1)]
-    upper = [branch(-1, -1), branch(-.5, -.67), branch(-.5, -.33), branch(0, 0), branch(.5, .33), branch(.5, .67), branch(1, 1)]
-    panes = [(lower[i], lower[i + 1], .02, FORK) for i in range(4)] + [(upper[i], upper[i + 1], FORK, .99) for i in range(6)]
-    for i, (tl, tr, r0, r1) in enumerate(panes):
-        bone = f'Ear{side}2' if r1 <= FORK else f'Ear{side}3'
-        rows = []
-        for r in np.linspace(r0 + .012, r1 - .012, 4):
-            lo, hi = tl(r), tr(r)
-            pad = min(.02, (hi - lo) * .2)
-            rows.append([fan(t, r) for t in np.linspace(lo + pad, hi - pad, 4)])
-        front = [[p + normal * .025 for p in row] for row in rows]
-        back = [[p - normal * .025 for p in row] for row in rows]
-        part(grid([f + list(reversed(b)) for f, b in zip(front, back)], closed=True), PANES[i % 3], bone, glass=1.0)
-    for f in upper[1:-1]:
-        lowv = tube([fan(f(r), r) for r in np.linspace(0, FORK, 4)], list(np.linspace(.1, .075, 4)), n=5)
-        part(lowv, VEIN, f'Ear{side}2')
-        highv = tube([fan(f(r), r) for r in np.linspace(FORK, .99, 5)], list(np.linspace(.075, .045, 5)), n=5)
-        part(highv, VEIN, f'Ear{side}3')
-    part(tube([fan(t, FORK) for t in np.linspace(-1, 1, 9)], [.05] * 9, n=5), VEIN, f'Ear{side}2')
-    rim = [fan(-1, r) for r in np.linspace(0, .97, 10)] + [fan(t, 1.0 - .03 * (1 - t * t)) for t in np.linspace(-.6, .6, 5)] + [fan(1, r) for r in np.linspace(.97, 0, 10)]
-    part(tube(rim, [.12] * len(rim), n=6), VEIN, f'Ear{side}3')
-# Five petals round her face, closed like a bud: on the face's rim, each on its own bone.
+    def vein_r(i, t):
+        return min(.985, RIBS[i] + rise * abs(t)) if i < len(RIBS) else .985
+    def bone_of(r):
+        return f'Ear{side}2' if r < .5 else f'Ear{side}3'
+    # Panes: between the midrib, the rim and two side veins, on each side; each a thin closed plate of its own colour.
+    colour = 0
+    for i in range(len(RIBS)):
+        for sgn in (1, -1):
+            rows = []
+            for u in np.linspace(.04, .96, 5):
+                t = sgn * u
+                lo, hi = vein_r(i, t), vein_r(i + 1, t)
+                rows.append([wing(t, r) for r in np.linspace(lo + .012, hi - .012, 4)])
+            front = [[p + normal * .03 for p in row] for row in rows]
+            back = [[p - normal * .03 for p in row] for row in rows]
+            mid_r = (RIBS[i] + vein_r(i + 1, .5)) / 2
+            part(grid([f + list(reversed(b)) for f, b in zip(front, back)], closed=True), PANES[colour % 3], bone_of(mid_r), glass=1.0)
+            colour += 1
+    # The midrib, the side veins branching up and out, and the thick rim that the stalk swells into.
+    part(tube([wing(0, r) for r in np.linspace(.0, .5, 5)], list(np.linspace(.16, .1, 5)), n=6), VEIN, f'Ear{side}2')
+    part(tube([wing(0, r) for r in np.linspace(.5, .97, 5)], list(np.linspace(.1, .06, 5)), n=6), VEIN, f'Ear{side}3')
+    for i, r0 in enumerate(RIBS):
+        for sgn in (1, -1):
+            path = [wing(sgn * u, vein_r(i, sgn * u)) for u in np.linspace(0, 1, 6)]
+            part(tube(path, list(np.linspace(.09, .05, 6)), n=5), VEIN, bone_of(r0))
+    rim_l = [wing(-1, r) for r in np.linspace(.03, .97, 12)]
+    rim_r = [wing(1, r) for r in np.linspace(.97, .03, 12)]
+    top = [wing(t, .992) for t in np.linspace(-.7, .7, 5)]
+    low = [p for p in rim_l if (p - tip).dot(up) < EAR_LONG * .5]
+    part(tube(rim_l[:6], [.15] * 6, n=6), VEIN, f'Ear{side}2')
+    part(tube(rim_l[5:] + top + rim_r[:7], [.13] * (len(rim_l[5:]) + len(top) + 7), n=6), VEIN, f'Ear{side}3')
+    part(tube(rim_r[6:], [.15] * 6, n=6), VEIN, f'Ear{side}2')
+# Her face is the smooth shield alone; `_shield` (0 at its middle, 1 at its rim, -1 elsewhere) lets the game open a slow
+# violet ring on it when she beams.
 FACE_C, FACE_N = Vector((4.25, 0, 1.55)), Vector((1, 0, -.5)).normalized()
-fy = Vector((0, 1, 0))
-fz = FACE_N.cross(fy).normalized() * -1
-PETALS = []
-for i in range(5):
-    a = math.radians(-80 + 160 * i / 4)                   # across her upper face, from her right cheek to her left
-    out = (fy * math.sin(a) + fz * math.cos(a)).normalized()
-    base = FACE_C + out * .8
-    rows = []
-    for j, (r, h) in enumerate(((.26, 0), (.32, .3), (.24, .62), (.06, .9))):
-        c = base + out * h * .42 + FACE_N * (.08 - .07 * j)
-        sideways = out.cross(FACE_N).normalized()
-        rows.append([c + sideways * r * math.cos(t) + FACE_N * .1 * math.sin(t) for t in np.linspace(0, 2 * math.pi, 8, endpoint=False)])
-    part(grid(rows, closed=True), PETAL, f'Petal{i + 1}')
-    PETALS.append((base, out))
 # Crystals: a tall cluster over the third plate, a smaller one over the sixth; each leans out over a broken stump.
 CRYSTALS = [(1.0, 0, 2.6), (1.25, .45, 1.8), (.75, -.4, 1.6), (1.35, -.2, 1.1), (.6, .3, 1.0),
-            (-1.95, .1, 1.5), (-1.75, -.4, 1.0), (-2.15, .45, .9)]
+            (-1.95, .1, 1.5), (-1.75, -.4, 1.0), (-2.15, .45, .9), (.2, 2.45, .7), (-.7, -2.55, .6)]
 for n, (x, y, tall) in enumerate(CRYSTALS):
     k = int(np.clip(np.searchsorted(-EDGES, -x) - 1, 0, 7))
     base, normal = surface(x, y)
@@ -277,20 +276,17 @@ for k in range(8):
 bmesh.ops.recalc_face_normals(PB, faces=PB.faces)
 print('PARTS', len(PB.faces), 'faces')
 
-# Their bones, children of the head: three for each ear (stalk, the wing's foot, its top), one for each petal.
+# Their bones, children of the head: three for each ear (the stalk, the wing's lower half, its upper half).
 rig = fig.rig
 bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode='EDIT')
 eb = rig.data.edit_bones
-for side, (root, p1, p2) in EAR_ROOT.items():
-    up = (p2 - p1).normalized()
-    for name, h, t, parent in ((f'Ear{side}1', root, p2, 'Head'), (f'Ear{side}2', p2, p2 + up * 1.5, f'Ear{side}1'),
-                               (f'Ear{side}3', p2 + up * 1.5, p2 + up * 3.4, f'Ear{side}2')):
+for side, (root, tip) in EAR_ROOT.items():
+    up = Vector((-.22, (1 if side == 'L' else -1) * .62, 1)).normalized()
+    for name, h, t, parent in ((f'Ear{side}1', root, tip, 'Head'), (f'Ear{side}2', tip, tip + up * EAR_LONG * .5, f'Ear{side}1'),
+                               (f'Ear{side}3', tip + up * EAR_LONG * .5, tip + up * EAR_LONG, f'Ear{side}2')):
         b = eb.new(name)
         b.head, b.tail, b.parent = h * M_, t * M_, eb[parent]
-for i, (base, out) in enumerate(PETALS):
-    b = eb.new(f'Petal{i + 1}')
-    b.head, b.tail, b.parent = base * M_, (base + out * .55) * M_, eb['Head']
 bpy.ops.object.mode_set(mode='OBJECT')
 for pb in rig.pose.bones:
     pb.rotation_mode = 'QUATERNION'
@@ -334,6 +330,20 @@ for i, bone in enumerate(owners):
     groups[bone] = g
     g.add([count + i], 1.0, 'REPLACE')
 fig.bones, fig.pose = rig.data.bones, rig.pose.bones
+shield = body.data.attributes.new('_shield', 'FLOAT', 'POINT')
+faced = 0
+for v in body.data.vertices[:count]:
+    p = v.co * TALL
+    d = p - FACE_C
+    flat = (d - FACE_N * d.dot(FACE_N)).length
+    if flat < 1.05 and v.normal.dot(FACE_N) > .3 and abs(d.dot(FACE_N)) < .6:
+        shield.data[v.index].value = flat / 1.05
+        faced += 1
+    else:
+        shield.data[v.index].value = -1
+for i in range(count, len(body.data.vertices)):
+    shield.data[i].value = -1
+print('SHIELD', faced, 'points on her face')
 print('JOINED', len(body.data.polygons), 'faces,', len(rig.data.bones), 'bones')
 
 # --- her motions --------------------------------------------------------------------------------------------------------
@@ -342,22 +352,20 @@ TRIPOD = {'FL': 0, 'MR': 0, 'HL': 0, 'FR': .5, 'ML': .5, 'HR': .5}   # three fee
 
 
 def lpose(pitch=0, roll=0, yaw=0, nod=0, turn=0, tilt=0, plates=0, ripple=0, phase=0, legs=None, splay=0, at=(0, 0, 0),
-          ears=(0, 0), fold=0, petals=0, tremble=0):
+          ears=(0, 0), fold=0, tremble=0, lag=0, front=0):
     """Degrees and metres. pitch tips her front down, roll leans her to her right, yaw turns her left; nod, turn, tilt
     the same for her head. plates opens every plate (+ lifts its back edge), ripple a wave down them at phase (0..1).
     legs: {leg: (swing ahead, lift, knee)}; splay spreads all legs outward (lifting the feet). at: where she moves.
     ears: (spread out, swing back) of both ears; fold bends their wings flat back (fear); tremble shivers the wing tops;
-    petals opens the five petals round her face (degrees)."""
-    turns = {'Body': (roll, pitch, yaw), 'Head': (tilt, nod, turn)}
+    lag bends the wings behind a turn of her head (they follow late); front raises her head and first two plates."""
+    turns = {'Body': (roll, pitch, yaw), 'Head': (tilt, nod - front, turn)}
     for side, s in (('L', 1), ('R', -1)):
         turns[f'Ear{side}1'] = (-s * ears[0], -ears[1], 0)
-        turns[f'Ear{side}2'] = (-s * tremble, fold * .6, 0)
-        turns[f'Ear{side}3'] = (s * tremble, fold, 0)
-    for i, (base, out) in enumerate(PETALS):
-        axis = out.cross(FACE_N).normalized()
-        turns[f'Petal{i + 1}'] = tuple(-petals * c for c in axis)
+        turns[f'Ear{side}2'] = (-s * tremble, fold * .6, -lag * .6)
+        turns[f'Ear{side}3'] = (s * tremble, fold, -lag)
     for k in range(8):
-        turns[f'Plate{k + 1}'] = (0, -(plates + ripple * math.sin(2 * math.pi * (phase - k / 8))), 0)
+        lift = front * (1 if k == 0 else .6 if k == 1 else 0)
+        turns[f'Plate{k + 1}'] = (0, -(plates + lift + ripple * math.sin(2 * math.pi * (phase - k / 8))), 0)
     for name in LEGS:
         swing, lift, knee = (legs or {}).get(name, (0, 0, 0))
         s = 1 if name[1] == 'L' else -1
@@ -392,17 +400,21 @@ fig.clip('WalkSoft', 1.8, [(s, lpose(roll=1.5 * math.sin(2 * math.pi * s), nod=4
 fig.clip('Charge', .9, [(s, lpose(pitch=8, nod=14, roll=2.5 * math.sin(2 * math.pi * s), plates=3, ears=(-4, 30), fold=24, legs=gait(s, 22, 14, 10),
                                   at=(0, 0, .08 * abs(math.sin(2 * math.pi * s)))))
                         for s in np.linspace(0, 1, 10, endpoint=False)], loop=True)
-fig.clip('Sweep', 1.6, [(0, REST), (.3, lpose(yaw=-14, turn=-40, nod=10, roll=-3)), (.5, lpose(yaw=16, turn=48, nod=12, roll=4)),
-                        (.7, lpose(yaw=10, turn=30, nod=8)), (1, REST)], hit=.42, done=.6, end=.9)
-fig.clip('Beam', 2.2, [(0, REST), (.3, lpose(pitch=-3, nod=-22, plates=8, at=(0, 0, .03), ears=(20, -10), petals=34)), (.4, lpose(pitch=-4, nod=-24, plates=10, at=(0, 0, .04), ears=(22, -12), petals=46, tremble=8)),
-                       (.8, lpose(pitch=-4, nod=-24, plates=10, ripple=3, phase=.5, at=(0, 0, .04), ears=(22, -12), petals=46, tremble=-8)), (1, REST)], hit=.4, done=.8, end=.95)
+fig.clip('Sweep', 1.6, [(0, REST), (.3, lpose(yaw=-14, turn=-40, nod=10, roll=-3, lag=-16)), (.5, lpose(yaw=16, turn=48, nod=12, roll=4, lag=22)),
+                        (.7, lpose(yaw=10, turn=30, nod=8, lag=10)), (1, REST)], hit=.42, done=.6, end=.9)
+fig.clip('Beam', 2.2, [(0, REST), (.3, lpose(pitch=-3, nod=-22, plates=8, at=(0, 0, .03), ears=(20, -10))), (.4, lpose(pitch=-4, nod=-24, plates=10, at=(0, 0, .04), ears=(22, -12), tremble=8)),
+                       (.8, lpose(pitch=-4, nod=-24, plates=10, ripple=3, phase=.5, at=(0, 0, .04), ears=(22, -12), tremble=-8)), (1, REST)], hit=.4, done=.8, end=.95)
 fig.clip('Hurt', .7, [(0, REST), (.25, lpose(roll=7, pitch=-4, tilt=-12, nod=-10, plates=12, ripple=6, at=(0, 0, .1), ears=(-8, 24), fold=34, tremble=10)), (1, REST)])
 fig.clip('Tired', 3.0, [(0, lpose(pitch=6, nod=22, plates=-1, splay=8, at=(0, 0, -.3))),
                         (.5, lpose(pitch=4, nod=19, plates=2, splay=8, at=(0, 0, -.22)))], loop=True)
 fig.clip('Knee', 2.0, [(0, REST), (.6, lpose(pitch=14, nod=24, plates=-1, legs={'FL': (10, 24, 30), 'FR': (10, 24, 30)}, at=(0, 0, -.5))),
                        (1, lpose(pitch=15, nod=26, plates=-1, legs={'FL': (10, 25, 30), 'FR': (10, 25, 30)}, at=(0, 0, -.52)))])
-fig.clip('Healed', 3.0, [(0, REST), (.5, lpose(pitch=-2, nod=-34, plates=6, ripple=3, phase=.2, at=(0, 0, .04), ears=(8, -10), petals=30, tremble=4)),
-                         (1, lpose(pitch=-2, nod=-36, plates=7, at=(0, 0, .05), ears=(10, -12), petals=36))])
+# Healed: her face to the light: head and first two plates rise, hind legs bend a little, ears laid wide and trembling once.
+HIND = {'HL': (0, -4, 14), 'HR': (0, -4, 14)}
+fig.clip('Healed', 3.0, [(0, REST), (.4, lpose(front=25, nod=-6, plates=4, legs=HIND, at=(0, 0, -.08), ears=(26, -6))),
+                         (.55, lpose(front=25, nod=-8, plates=5, legs=HIND, at=(0, 0, -.08), ears=(28, -6), tremble=9)),
+                         (.7, lpose(front=25, nod=-8, plates=5, legs=HIND, at=(0, 0, -.08), ears=(28, -6), tremble=-6)),
+                         (1, lpose(front=26, nod=-8, plates=6, legs=HIND, at=(0, 0, -.08), ears=(28, -6)))])
 fig.write(OUT, 'listener', {'tall': TALL}, texture=2048, quality=82)
 if os.environ.get('LISTENER_PACK', '1') == '1':
     from finish_glb import finish_glb
