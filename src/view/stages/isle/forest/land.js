@@ -106,6 +106,37 @@ function landGeometry() {
   ]);
 }
 
+/** The root one walks up (the rules' RAMP round the great tree): a broad flange of root winding up round the trunk, its
+ *  top exactly the rules' walking height (rampTop), thick where it grows out of the trunk, thinner at its outer lip.
+ *  Bark coordinates (v over 1.5) so the wood look draws grain on it and moss on its top. */
+function rampGeometry() {
+  if (typeof RAMP === 'undefined' || !RAMP || !rampTop) return null;
+  const a0 = RAMP.a0 * 180 / Math.PI, a1 = RAMP.a1 * 180 / Math.PI, inner = 2.1, steps = Math.ceil((a1 - a0) / 3);
+  // The cross-section, inner (in the trunk) to outer lip: [radius, depth under the top].
+  const section = [[inner, 3.2], [inner, 0], [RAMP.r0 - .3, -.05], [RAMP.r1 - .4, -.05], [RAMP.r1 + .15, .35], [RAMP.r1 - .1, 1.0], [RAMP.r0 + .4, 1.7], [inner + .9, 2.8]];
+  const pos = [], uv = [], col = [], index = [], n = section.length;
+  for (let i = 0; i <= steps; i++) {
+    const deg = a0 + (a1 - a0) * i / steps, top = rampTop(Math.min(deg, a1 - 1e-6)) ?? RAMP.top, a = deg * Math.PI / 180;
+    for (let k = 0; k < n; k++) {
+      const [r, d] = section[k];
+      pos.push(RAMP.x + Math.cos(a) * r, top - d, RAMP.z + Math.sin(a) * r);
+      uv.push(k / n * 3, 2 + i * .2);
+      col.push(.48, .18, .08, 1);
+    }
+  }
+  for (let i = 0; i < steps; i++) for (let k = 0; k < n; k++) {
+    const a = i * n + k, b = i * n + (k + 1) % n, c = a + n, d = b + n;
+    index.push(a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** The decks of the way above and the Elder's crown floor: planks of the same wood. */
 function deckGeometry() {
   return mergeGeometries(FIXED.map(p => {
@@ -151,6 +182,10 @@ const REAL = new Set(GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hyp
 const RIDDLE_MID = { x: -142, z: -203 };
 /** The root mass's sculpt to metres: its trunk 3.4 m in radius, its roots reaching about 10 m. */
 const MASS_SCALE = 3.4;
+/** The great tree (06's hero object): the giant right of the riddle's bank, at the basin's south end, drawn as the sculpt
+ *  itself at this scale (tools/forest.py GREAT_SCALE): its trunk 2.4 m in radius, its roots reaching about 9 m. */
+const GREAT_SCALE = 2.4;
+const GREAT = GIANTS.findIndex(([x, z]) => Math.hypot(x + 132, z + 214) < 1);
 // Its roots are walls in the rules (levels/isle/forest/land.js ROOT_MASS_ROOTS), measured from this sculpt at this scale.
 
 function placements() {
@@ -158,6 +193,7 @@ function placements() {
   GIANTS.forEach(([x, z, r], i) => {
     const y = (land(x, z) ?? FLOOR) - .3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
     const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
+    if (i === GREAT) return;
     if (REAL.has(i)) trunks[i % 3].push(matrix);
     else far.push(matrix);
     if (REAL.has(i) && !open(x, z) && !knee(x, z)) crowns[0].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
@@ -365,11 +401,13 @@ export async function buildLand(group, toon, files) {
   instanced(geo('Crown0'), crownLook, at.crowns[0], 'forest-crowns', false);
   instanced(geo('Lump'), crownLook, at.lumps, 'forest-roof', false);
   instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
-  instanced(geo('Lamp'), lampLook, at.lamps, 'forest-lamps', false);
-  instanced(geo('Reed'), wood, at.reeds, 'forest-reeds', false);
-  instanced(geo('Leaves'), wood, at.leaves, 'forest-leaves', false);
-  instanced(geo('Vine'), wood, at.vines, 'forest-vines', false);
-  instanced(geo('Stone'), wood, at.stones, 'forest-stones', false);
+  // The small things of the floor in one draw (still: their places never change): reeds, leaves, vines, stones.
+  const baked = (name, list) => list.map(mat => geo(name).applyMatrix4(mat));
+  const small = new THREE.Mesh(mergeGeometries([...baked('Reed', at.reeds), ...baked('Leaves', at.leaves), ...baked('Vine', at.vines),
+    ...baked('Stone', at.stones)]), wood);
+  small.receiveShadow = true;
+  small.name = 'forest-small';
+  group.add(small);
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
   const elder = new THREE.Mesh(geo('Elder', true).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)), bark);
   elder.castShadow = elder.receiveShadow = true;
@@ -383,19 +421,26 @@ export async function buildLand(group, toon, files) {
   great.castShadow = great.receiveShadow = true;
   great.name = 'forest-great';
   group.add(great);
-  // The great root mass behind the gold (06's hero object): the wide sculpt, 27 m across, its lamps on its flank.
-  const massAt = m4(ROOT_MASS.x, (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, ROOT_MASS.z, MASS_SCALE, MASS_SCALE, MASS_SCALE, 0);
-  const mass = new THREE.Mesh(geo('RootMass', true).applyMatrix4(massAt), bark);
-  mass.castShadow = mass.receiveShadow = true;
-  mass.name = 'forest-root-mass';
-  const massLamps = new THREE.Mesh(geo('RootMassLamps').applyMatrix4(massAt), lampLook);
-  massLamps.name = 'forest-root-mass-lamps';
-  group.add(mass, massLamps);
-  // The burning tree on its own, in the lamp look: its seams glow.
-  const ember = new THREE.Mesh(geo('EmberTrunk').applyMatrix4(m4(EMBER.x, FLOOR - .2, EMBER.z, 1, 1, 1)), lampLook);
-  ember.castShadow = ember.receiveShadow = true;
-  ember.name = 'forest-ember-tree';
-  group.add(ember);
+  // The great tree by the bank (06's hero object): the sculpt itself; its lamps glow with the others below.
+  const [gx, gz] = GREAT >= 0 ? GIANTS[GREAT] : [-132, -214];
+  const greatAt = m4(gx, (land(gx, gz) ?? FLOOR) - .4, gz, GREAT_SCALE, GREAT_SCALE, GREAT_SCALE, 0);
+  const greatTree = new THREE.Mesh(geo('GreatTree', true).applyMatrix4(greatAt), bark);
+  greatTree.castShadow = greatTree.receiveShadow = true;
+  greatTree.name = 'forest-great-tree';
+  group.add(greatTree);
+  const rampGeo = rampGeometry();
+  if (rampGeo) {
+    const ramp = new THREE.Mesh(rampGeo, bark);
+    ramp.castShadow = ramp.receiveShadow = true;
+    ramp.name = 'forest-ramp-root';
+    group.add(ramp);
+  }
+  // What glows, in one draw of the lamp look: the road's lamp mushrooms, the great tree's lamps, the burning tree's seams.
+  const glowing = new THREE.Mesh(mergeGeometries([...baked('Lamp', at.lamps), geo('GreatLamps').applyMatrix4(greatAt),
+    geo('EmberTrunk').applyMatrix4(m4(EMBER.x, FLOOR - .2, EMBER.z, 1, 1, 1))]), lampLook);
+  glowing.castShadow = glowing.receiveShadow = true;
+  glowing.name = 'forest-glowing';
+  group.add(glowing);
   group.add(makeShafts());
   return { update() {} };
 }

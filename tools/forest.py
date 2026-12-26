@@ -35,9 +35,10 @@ OUT = ROOT / 'public' / 'forest.glb'
 FOOT = ROOT / 'tools' / 'forest-foot.glb'
 # The same sculpt as it came, its roots not drawn in (about 7.8 across for trunk radius 1): the great root mass.
 FOOT_WIDE = ROOT / 'tools' / 'forest-elder.glb'
-FOOT_TOP = 3.9
-# The root mass's sculpt to metres (src/view/stages/isle/forest/land.js MASS_SCALE).
-MASS_SCALE = 3.4
+FOOT_TOP = 3.5
+# The great tree's sculpt to metres (src/view/stages/isle/forest/land.js GREAT_SCALE), and how it is turned.
+GREAT_SCALE = 2.4
+GREAT_TURN = 4.2
 # Faces of a giant's foot (FOREST_FOOT_FACES: a proof of the look may ask for the whole sculpt).
 FOOT_FACES = int(os.environ.get('FOREST_FOOT_FACES', 5000))
 
@@ -46,7 +47,7 @@ C = {'bark': (.36, .18, .08), 'barkDark': (.18, .09, .05), 'barkLight': (.50, .2
      'mossDark': (.18, .32, .07), 'crown': (.62, .44, .05), 'crownLight': (1.0, .70, .14), 'crownDark': (.10, .20, .12),
      'gold': (.80, .46, .06), 'goldLight': (1.0, .68, .16), 'fungus': (.62, .34, .12), 'gill': (.95, .62, .25),
      'lamp': (1.0, .52, .12), 'stem': (.62, .56, .42), 'reed': (.20, .30, .10), 'reedTip': (.38, .32, .12),
-     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.12, .36, .06), 'leafLight': (.34, .58, .10)}
+     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'barkTrunk': (.48, .18, .08), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.12, .36, .06), 'leafLight': (.34, .58, .10)}
 
 
 def game(x, y, z):
@@ -107,7 +108,17 @@ class Part:
             given = mesh.attributes['Nrm'].data
             own = [Vector(n.vector) for n in mesh.corner_normals]
             # A sculpt's corner is marked by alpha .25 (an unset corner reads white): the others keep their own normal.
-            mesh.normals_split_custom_set([Vector(given[i].color[:3]) if abs(given[i].color[3] - .25) < .01 else own[i] for i in range(len(own))])
+            # The faces were turned to face out after the normals were given: a given normal follows its face's side.
+            side = [0.0] * len(own)
+            for p in mesh.polygons:
+                for li in p.loop_indices:
+                    side[li] = p.normal
+            def given_or_own(i):
+                if abs(given[i].color[3] - .25) >= .01:
+                    return own[i]
+                n = Vector(given[i].color[:3])
+                return -n if n.dot(side[i]) < 0 else n
+            mesh.normals_split_custom_set([given_or_own(i) for i in range(len(own))])
             mesh.attributes.remove(mesh.attributes['Nrm'])
         print(self.name, len(mesh.polygons), 'triangles')
         return obj
@@ -207,7 +218,15 @@ def foot_mesh(path=FOOT):
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=str(path))
         new = set(bpy.data.objects) - before
-        _feet[path] = [o for o in new if o.type == 'MESH'][0].data.copy()
+        mesh = [o for o in new if o.type == 'MESH'][0].data.copy()
+        # glTF splits a mesh at its UV seams: weld it again (the seams stay as UVs only), or thinning opens them into
+        # slivers and its cut ring falls apart.
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bm.to_mesh(mesh)
+        bm.free()
+        _feet[path] = mesh
         for o in new:
             bpy.data.objects.remove(o, do_unlink=True)
     return _feet[path]
@@ -282,15 +301,15 @@ def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'],
                 # How shut in this corner is: of rays up and out round its normal, how many meet the sculpt soon.
                 for d in HOLLOW_RAYS:
                     ray = (n + d).normalized()
-                    hit = tree.ray_cast(loop.vert.co + ray * .05, ray, 2.5)
+                    hit = tree.ray_cast(loop.vert.co + ray * .05, ray, .9)
                     shut += hit[0] is not None
                 shut /= len(HOLLOW_RAYS)
-            colour = [c + (h - c) * min(1.0, shut * 1.4) for c, h in zip((1.0, 1.0, 1.0), C['hollow'])]
+            colour = [c + (h - c) * min(.85, max(0.0, shut - .5) * 1.7) for c, h in zip((1.0, 1.0, 1.0), C['hollow'])]
             loop[grain] = (*colour, 1)
     fine.free()
     if fence:
         # The root mass's roots for the rules (levels/isle/forest/land.js ROOT_MASS_ROOTS), measured as drawn.
-        print('ROOT_MASS_ROOTS', measure_roots(bm, MASS_SCALE))
+        print('GREAT_ROOTS', measure_roots(bm, GREAT_SCALE))
     if grow:
         grow_trunk(bm, grow)
     mesh = bpy.data.meshes.new('tmp')
@@ -304,7 +323,22 @@ def grow_trunk(bm, rings):
     """One tree, one body: the sculpt's own top ring drawn on upward, ring by ring ((height, x, y, radius, turn) in
     Blender's frame: centre, mean radius, twist), its cross-section kept, so the trunk has no lip and no joint. The new
     faces get bark coordinates (u round, v = 2 + height / 4) and the bark's colour."""
-    edges = [e for e in bm.edges if e.is_boundary and min(v.co.z for v in e.verts) > max(v.co.z for v in bm.verts) - .08]
+    edges = [e for e in bm.edges if e.is_boundary and min(v.co.z for v in e.verts) > max(v.co.z for v in bm.verts) - .35]
+    # Only the longest loop of the cut: the trunk's own ring (a sliver's or a hollow's small loops stay as they are).
+    loops, left = [], set(edges)
+    while left:
+        start = left.pop()
+        group, todo = {start}, [start]
+        while todo:
+            e = todo.pop()
+            for v in e.verts:
+                for f in v.link_edges:
+                    if f in left:
+                        left.discard(f)
+                        group.add(f)
+                        todo.append(f)
+        loops.append(group)
+    edges = list(max(loops, key=len))
     ring = list({v for e in edges for v in e.verts})
     cx = sum(v.co.x for v in ring) / len(ring)
     cy = sum(v.co.y for v in ring) / len(ring)
@@ -313,6 +347,7 @@ def grow_trunk(bm, rings):
     made = []
     uv = bm.loops.layers.uv.get('UVMap') or bm.loops.layers.uv.new('UVMap')
     col = bm.loops.layers.float_color.get('Col') or bm.loops.layers.float_color.new('Col')
+    nrm = bm.loops.layers.float_color.get('Nrm')
     for z, x, y, r, turn in rings:
         out = bmesh.ops.extrude_edge_only(bm, edges=edges)['geom']
         verts = [g for g in out if isinstance(g, bmesh.types.BMVert)]
@@ -332,7 +367,9 @@ def grow_trunk(bm, rings):
             us = [u + turns if u < turns / 2 else u for u in us]
         for l, u in zip(f.loops, us):
             l[uv].uv = (u, 2 + l.vert.co.z / 4)
-            l[col] = (*blend(C['bark'], C['barkDark'], (-l.vert.normal.z - .2) / .4), 1)
+            l[col] = (*blend(C['barkTrunk'], C['barkDark'], (-l.vert.normal.z - .2) / .4), 1)
+            if nrm:
+                l[nrm] = (0, 0, 0, 1)    # the extrusion copied the top ring's sculpt normals: this body keeps its own
 
 
 def fluted(points, radii, lobes=6, flute=.12, twist=.35, sides=20, phase=0.0):
@@ -431,20 +468,6 @@ def root_wall():
     return part.finish()
 
 
-def mass_fence(x, y):
-    """Where the root mass's roots may reach (sculpt units, Blender x east and y north = game -z), as isle-forest's rules
-    leave room round ROOT_MASS (-147.5, -208.5) at 3.4 m a unit: east into the basin's shallow edge; nothing far south
-    (game +z: the log's landing and the fire's way past z -202), less to the south-west (the burning tree's ring), none
-    toward deck-2's trunk south-east-ward... north-east-ward (it stands at game (+4.5, -4.5))."""
-    a = math.atan2(y, x)
-    near = abs((a - math.atan2(4.5, 4.5) + math.pi) % math.tau - math.pi)
-    if near < .4:
-        return 1.0
-    if y < 0:
-        return 1.25 if x < 0 else 1.85
-    return 2.25 if x > 0 else 2.9
-
-
 def measure_roots(bm, scale, sides=36):
     """The roots on the ground as segments, for the rules' walls: inner end at the trunk, outer end where a root dives
     into the moss, its width and its top over the ground, in metres in the game's frame (x, z) about the axis."""
@@ -478,36 +501,35 @@ def measure_roots(bm, scale, sides=36):
     return out
 
 
-def root_mass():
-    """The great root mass (06's hero object): the sculpt itself, wide arches one sees under, dark teal inside them,
-    moss on top, its own top ring drawn on upward into the roof. Radius 1 at the trunk; the view scales it (MASS_SCALE)."""
-    part = Part('RootMass', smooth=True)
-    rings = [(y, .04 * (y - 4.3), .02 * (y - 4.3), 1.0 - .016 * (y - 4.3), .06) for y in (5.2, 6.4, 8, 10.5, 14, 20)]
-    foot(part, int(os.environ.get('FOREST_MASS_FACES', 12000)), top=4.3, path=FOOT_WIDE, turn=2.4, hollows=True, fence=mass_fence, grow=rings)
+def great_tree():
+    """The great tree by the riddle's bank (06's hero object): the sculpt as it came, its arches one sees under, dark
+    teal inside, moss on top, a root toward the water and one toward the bank where one stands; its own top ring drawn
+    on upward into the roof. Radius 1 at the trunk; the view scales it (GREAT_SCALE)."""
+    part = Part('GreatTree', smooth=True)
+    rings = [(y, .03 * (y - 3.5), -.02 * (y - 3.5), 1.0 - .018 * (y - 3.5), .06) for y in (4.4, 5.6, 7.2, 9.7, 13, 18)]
+    foot(part, int(os.environ.get('FOREST_GREAT_FACES', 12000)), path=FOOT_WIDE, turn=GREAT_TURN, hollows=True,
+         fence=lambda x, y: 9.0, grow=rings)
     return part.finish()
 
 
-def root_mass_lamps():
-    """Lamp mushrooms on the root mass's flank (06): plump caps standing out of its sides at the arches' height, their
-    undersides the lamp. Same frame as RootMass."""
-    part, rng = Part('RootMassLamps', smooth=True), random.Random(19)
+def great_lamps():
+    """Lamp mushrooms climbing the great tree's flank (06): plump caps out of its sides, their undersides the lamp."""
+    part, rng = Part('GreatLamps', smooth=True), random.Random(19)
     mesh = foot_mesh(FOOT_WIDE)
-    c, si = math.cos(2.4), math.sin(2.4)
+    c, si = math.cos(GREAT_TURN), math.sin(GREAT_TURN)
     spots = []
     for v in mesh.vertices:
         n = v.normal
-        rx, ry = v.co.x * math.cos(2.4) - v.co.y * math.sin(2.4), v.co.x * math.sin(2.4) + v.co.y * math.cos(2.4)
-        if 1.3 < v.co.z < 3.3 and abs(n.z) < .35 and math.hypot(v.co.x, v.co.y) < 1.6 and mass_fence(rx, ry) > 1.7:
-            if all((v.co - q).length > .45 for q, _ in spots):
+        if 1.2 < v.co.z < 3.3 and abs(n.z) < .35 and math.hypot(v.co.x, v.co.y) < 1.5:
+            if all((v.co - q).length > .4 for q, _ in spots):
                 spots.append((v.co.copy(), n.copy()))
     rng.shuffle(spots)
-    for co, n in spots[:7]:
+    for co, n in spots[:8]:
         x, y = co.x * c - co.y * si, co.x * si + co.y * c
         nx, ny = n.x * c - n.y * si, n.x * si + n.y * c
         if nx * x + ny * y < 0:
             nx, ny = -nx, -ny
-        r = .16 + rng.random() * .1
-        # Blender (x, y, z) to game (x, z up, -y): the cap a little out from the bark, looking out and up.
+        r = .14 + rng.random() * .09
         gx, gy, gz = x + nx * r * .6, co.z, -(y + ny * r * .6)
         part.add(lump(gx, gy, gz, r, 1.15, .55, 1.15, .03, 2, rng.randint(1, 99)), lambda f: C['fungus'] if up_of(f) > .1 else C['lamp'])
     return part.finish()
@@ -553,8 +575,8 @@ def leaf_blade(bm, base, yaw, lift, length, width, rng):
     and down at its tip. A strip of 10 rows across 4 columns."""
     c, s = math.cos(yaw), math.sin(yaw)
     rows = []
-    for i in range(11):
-        t = i / 10
+    for i in range(7):
+        t = i / 6
         out = length * t
         up = lift * math.sin(min(1, t * 1.5) * math.pi * .5) - length * .7 * max(0, t - .4) ** 2
         w = width * math.sin(math.pi * min(1, .08 + t * .95)) ** .55
@@ -666,8 +688,8 @@ for k, (x, y, z, r) in enumerate([(4.5, 4.6, .8, 2.6), (7.6, 5.0, -.6, 2.2), (6.
 low.finish()
 crown('Lump', 301, r=11, n=3, detail=(2, 1))
 root_wall()
-root_mass()
-root_mass_lamps()
+great_tree()
+great_lamps()
 elder()
 elder_shelf()
 crown('ElderCrown', 401, r=28, n=9, tones=('gold', 'goldLight', 'fungus'))
