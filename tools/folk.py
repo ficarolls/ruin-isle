@@ -298,3 +298,28 @@ def lift(fig, test, gain):
     image.pixels[:] = px.ravel()
     image.update()
     print('LIFT', int(pick.sum()), 'texels')
+
+
+def reach(fig, side, wrist, elbow, aim, key='reach'):
+    """One hand set by IK: its forearm reaches `wrist`, the elbow bends toward `elbow`, the hand points at `aim` (all
+    points in the figure's frame). fig.key then takes `key`=0..1, how much the hand follows (keyed per pose)."""
+    from mathutils import Vector
+    marks = []
+    for name, at in (('Wrist', wrist), ('Elbow', elbow), ('Aim', aim)):
+        e = bpy.data.objects.new(f'{fig.rig.name}{side}{name}', None)
+        fig.scene.collection.objects.link(e)
+        e.location = Vector(at)
+        marks.append(e)
+    ik = fig.pose[f'{M}{side}ForeArm'].constraints.new('IK')
+    ik.target, ik.pole_target, ik.chain_count, ik.pole_angle = marks[0], marks[1], 2, -1.5708
+    point = fig.pose[f'{M}{side}Hand'].constraints.new('DAMPED_TRACK')
+    point.target, point.track_axis = marks[2], 'TRACK_Y'
+    plain = fig.key
+
+    def keyed(frame, **pose):
+        k = pose.pop(key, 0)
+        plain(frame, **pose)
+        for c in (ik, point):
+            c.influence = k
+            c.keyframe_insert('influence', frame=frame)
+    fig.key = keyed

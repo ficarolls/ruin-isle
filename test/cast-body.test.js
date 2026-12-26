@@ -24,6 +24,8 @@ const CAST = {
   'villager-warmer': { kind: 'villager', key: 'warmer', tool: 'warmer', rest: 'warm', clips: ['stone', 'warm', 'greet'], tall: [1.55, 1.75] },
   'villager-child': { kind: 'villager', key: 'child', tool: 'child', rest: 'look', clips: ['stone', 'look', 'run', 'roll'], tall: [1, 1.2] },
   listener: { kind: 'guardian', bodies: 2, materials: 2, clips: ['Sleep', 'Rest', 'Wake', 'WalkSoft', 'Charge', 'Sweep', 'Beam', 'Hurt', 'Tired', 'Knee', 'Healed'], tall: [4.6, 5.6], rig: 'none', rest: 'Rest', top: 1.9, blows: ['Sweep', 'Beam'] },
+  dorn: { kind: 'person', clips: ['Statue', 'Wake', 'Idle', 'Talk', 'Salute', 'Laugh', 'Walk'], tall: [1.5, 1.7] },
+  ringer: { kind: 'small', clips: ['Idle', 'Fly', 'Cry', 'Dive', 'Hurt', 'Thrown', 'Death'], tall: [.7, 1.1], rig: 'none', blows: ['Cry', 'Dive'], ownBody: true },
   tusker: { kind: 'big', triangles: 6000, clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
 const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, villager: { bytes: 500e3, triangles: 4000, bones: 40 }, guardian: { bytes: 1.6e6, triangles: 15000 }, big: { bytes: 300e3, triangles: 3000 } };

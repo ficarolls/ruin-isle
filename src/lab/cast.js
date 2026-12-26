@@ -25,6 +25,8 @@ export const CAST = {
   pip: { tall: 1.05, rest: 'Idle' },
   whiteflame: { tall: .5, rest: 'Idle', glow: 'flame' },
   listener: { tall: 5.11, rest: 'Rest' },
+  dorn: { tall: 1.6, rest: 'Idle' },
+  ringer: { tall: .9, rest: 'Idle' },
   'villager-heart': { tall: 1.8, rest: 'wait' },
   'villager-warmer': { tall: 1.65, rest: 'warm' },
   'villager-child': { tall: 1.1, rest: 'look' }
