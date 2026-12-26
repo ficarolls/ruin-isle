@@ -48,11 +48,11 @@ export const BOWL = { near: 2.2 };
 /** Rosters by fires lit before this one (1, 2, 3): the forest's foes grow in number and mix, soldiers from two. */
 export const GROUPS = {
   felling: { x: -138, z: -234, y: FLOOR, r: 12, spots: [[-142, -228], [-134, -238], [-146, -236], [-138, -226]],
-    roster: [['thornling', 'thornling'], ['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'soldier']] },
+    roster: [['thornling', 'thornling'], ['thornling', 'thornling', 'thornling', 'pretender'], ['thornling', 'thornling', 'thornling', 'soldier']] },
   thicket: { x: THICKET.x, z: THICKET.z, y: FLOOR, r: 10, spots: [[-174, -184], [-166, -189], [-172, -190], [-168, -183]],
-    roster: [['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'pretender', 'soldier'], ['thornling', 'thornling', 'pretender', 'soldier']] },
-  rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-176, -218], [-170, -228], [-178, -226]],
-    roster: [['pretender'], ['pretender', 'thornling'], ['pretender', 'pretender']] },
+    roster: [['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'pretender', 'soldier'], ['thornling', 'pretender', 'pretender', 'soldier']] },
+  rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-172, -220], [-170, -228], [-176, -228], [-166, -230]],
+    roster: [['pretender'], ['pretender', 'thornling', 'thornling'], ['pretender', 'pretender', 'thornling', 'soldier']] },
   upper: { x: -155, z: -210, y: FLOOR + 16, r: 5, spots: [[-155, -208]],
     roster: [[], ['pretender'], ['pretender']] }
 };
@@ -137,7 +137,8 @@ function antlerDrive(run, e, move) {
     if (e.stateTick > first) return true;
     const before = position(e);
     const point = { x: e.x, z: e.z };
-    groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, run.solids);
+    // By his own will: the charge stops at the glade's edge, as his walk does (before, it ran him out over the cliff).
+    groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, run.solids, true);
     Object.assign(e, point);
     if (distance(before, e) < per * .4 && e.stateTick > 4 && GIANTS.some(([x, z, r]) => Math.hypot(e.x - x, e.z - z) < r + e.radius + 1)) {
       // Into a giant's trunk: he staggers and stands stunned, open.

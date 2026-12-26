@@ -6,7 +6,7 @@ import { body, distance, lowBlow, touches } from '../enemies.js';
 import { edgeAt } from '../blows.js';
 import { groundOf } from '../levels/ground.js';
 import { directions } from './dodge.js';
-import { KINDS, indexOf, whole } from '../toys.js';
+import { KINDS, indexOf, placeOf, whole } from '../toys.js';
 import { levelOf } from '../levels/index.js';
 import { RIDDLE } from '../levels/isle/forest/toys.js';
 import { BACK } from '../levels/isle/forest/script.js';
@@ -114,7 +114,25 @@ let EMBER_CELLS = null;
 const embersOf = run => EMBER_CELLS ??= new Set((indexOf(levelOf(run))?.things ?? []).filter(t => KINDS[t.kind]?.smoulder)
   .map(t => `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`));
 /** The burning cells that burn. */
-const cellsOf = run => (run.world?.cells.burning ?? []).filter(b => !embersOf(run).has(b.k));
+/**
+ * The burning cells that burn, and as cells too the things that burn (a tree, a bush: they hurt whoever comes within
+ * their reach), each the cells its body covers; one that burns has burnt longer than its warning.
+ */
+function cellsOf(run) {
+  const cells = (run.world?.cells.burning ?? []).filter(b => !embersOf(run).has(b.k));
+  const index = indexOf(levelOf(run));
+  for (const [id, st] of Object.entries(run.world?.toys ?? {})) {
+    if (!((st.burn ?? 0) > run.tick)) continue;
+    const thing = index?.byId.get(Number(id));
+    if (!thing) continue;
+    const at = placeOf(run, thing), r = (KINDS[thing.kind]?.r ?? 1) + .6;
+    for (let i = Math.floor((at.x - r) / CELL); i <= Math.floor((at.x + r) / CELL); i++) for (let j = Math.floor((at.z - r) / CELL); j <= Math.floor((at.z + r) / CELL); j++) {
+      const k = `${i},${j}`;
+      if (Math.hypot((i + .5) * CELL - at.x, (j + .5) * CELL - at.z) < r + CELL * .7 && !cells.some(b => b.k === k)) cells.push({ k, i, j, at: run.tick - 99, seen: run.tick - 99 });
+    }
+  }
+  return cells;
+}
 /** Whether a body at (x, z) stands in a burning cell (with the hero's radius round it). */
 const inFire = (run, x, z) => cellsOf(run).some(b => Math.abs((b.i + .5) * CELL - x) < CELL / 2 + run.tuning.hero.radius &&
   Math.abs((b.j + .5) * CELL - z) < CELL / 2 + run.tuning.hero.radius);
@@ -134,9 +152,9 @@ function outOfFire(run, memory) {
   const bodies = run.enemies.filter(e => body(e) && e.hp > 0).map(e => ({ x: e.x, z: e.z, r: e.radius + r + .1 }));
   const marks = run.marks.filter(m => !m.done && !lowBlow(m));
   const burnt = (x, z) => spent[`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`] && !inFire(run, x, z);
-  const good = (x, z) => !inFire(run, x, z) && (burnt(x, z) || fireGap(run, x, z) >= 3);
+  const good = (x, z) => !inFire(run, x, z) && (burnt(x, z) || fireGap(run, x, z) >= 4.5);
   const kept = memory.fire;
-  if (kept && run.tick - kept.at < 90 && !inFire(run, kept.x, kept.z) && fireGap(run, kept.x, kept.z) >= 2 && Math.hypot(kept.x - hero.x, kept.z - hero.z) > .4) {
+  if (kept && run.tick - kept.at < 90 && !inFire(run, kept.x, kept.z) && fireGap(run, kept.x, kept.z) >= 3.5 && Math.hypot(kept.x - hero.x, kept.z - hero.z) > .4) {
     const dx = kept.x - hero.x, dz = kept.z - hero.z, d = Math.hypot(dx, dz);
     if (fresh(hero.x + dx / d * .6, hero.z + dz / d * .6)) return { x: dx / d, z: dz / d };
   }
@@ -146,7 +164,7 @@ function outOfFire(run, memory) {
   let best = null;
   for (const { x: ux, z: uz } of directions) {
     let crossed = 0;
-    for (let t = .5; t <= 10; t += .5) {
+    for (let t = .5; t <= 12; t += .5) {
       const x = hero.x + ux * t, z = hero.z + uz * t;
       if (bodies.some(b => Math.hypot(b.x - x, b.z - z) < b.r) || ground.hole(x, z, run) || edgeAt(run, { x, z }, hero.y)) break;
       if (inFire(run, x, z)) { if (!fresh(x, z)) crossed++; continue; }

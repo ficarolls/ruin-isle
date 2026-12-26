@@ -216,7 +216,9 @@ function fight(run, enemy, memory, style) {
   }
   const gap = distance(hero, enemy), reach = tuning.sword.reach + enemy.radius + (run.cards.includes('edge') ? tuning.cards.edgeReach : 0);
   // A guardian's short recovery is no opening: it strikes again at once. There a careful person waits for a real one.
-  const opening = enemy.guardian ? ['open', 'stun', 'dizzy'].includes(enemy.state) : open.includes(enemy.state);
+  // A pretender that stands as a tree is chopped as a tree (four blows fell it): waiting for it to move never ends,
+  // since it walks only while nobody looks.
+  const opening = enemy.guardian ? ['open', 'stun', 'dizzy'].includes(enemy.state) : open.includes(enemy.state) || enemy.pretends;
   const attack = opening && gap < reach + .15 && clearRay(run, hero, enemy);
   const approach = marks.some(mark => !lowBlow(mark) && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
   // With a burning blade over grass each blow sets the grass alight round the hero: a careful person strikes one blow
@@ -224,6 +226,9 @@ function fight(run, enemy, memory, style) {
   const singly = run.part === 'forest' && burning(run);
   if (attack) return { ...aside(run, toward(hero, enemy)), strike: !run.buttons.strike && !hero.air && (!singly || hero.state === 'move') };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
+  // On the isle a careful person does not walk back into a warning just stepped out of: he waits at its edge.
+  const next = approach.x !== undefined && { x: hero.x + approach.x * .5, z: hero.z + approach.z * .5 };
+  if (levelOf(run).isle && next && marks.some(mark => touches(mark, next, tuning.hero.radius))) return {};
   return gap < reach - .48 ? {} : aside(run, approach);
 }
 

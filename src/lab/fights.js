@@ -8,6 +8,7 @@ import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
 import { ARTS, heartsOf } from '../arsenal.js';
 import { SPAWNS } from '../levels/isle/meadow/script.js';
+import { GROUPS } from '../levels/isle/forest/script.js';
 import { addGuardian, woken } from '../guardian.js';
 import './trial.js';
 
@@ -237,7 +238,25 @@ function forestGroup(roster, at = { x: -138, z: -234 }) {
   seen: [...new Set(roster)].filter(t => t !== 'soldier').flatMap(type => FOREST_FOES[type].map(move => `${type}:${move}`)) };
 }
 
+/** The fires lit before the forest, by their count: the meadow first, then the cave and the shore. */
+const FIRES_BEFORE = [null, ['meadow'], ['meadow', 'cave'], ['meadow', 'cave', 'shore']];
+/**
+ * A group of the forest as its script wakes it (GROUPS in forest/script.js, its roster by the fires lit before): the
+ * hero steps into its ground with the powers and the hearts and arts of `fires` fires; won when the script calls it
+ * cleared. The felling is met before the burning tree, so without the flame; the thicket and the rim after it.
+ */
+function forestWake(name, fires) {
+  return { setup(options) {
+    const g = GROUPS[name], before = FIRES_BEFORE[fires];
+    const powers = ['spear', ...name === 'felling' ? [] : ['flame'], ...fires >= 2 ? ['hammer'] : [], ...fires >= 3 ? ['dawn'] : []];
+    const run = forestRun(options, powers, before), x = g.x + g.r * .55, z = g.z, y = LEVELS.isle.floor(x, z, g.y + 2, run).y;
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, fx: -1, fz: 0, safe: { x, z, y, support: 0 } });
+    return run;
+  }, win: run => run.story.groups?.[name]?.state === 'cleared', limit: 120 * 60, crowd: true, wide: true, seen: [] };
+}
+
 export const FIGHTS = {
+  ...Object.fromEntries(['felling', 'thicket', 'rim'].flatMap(name => [1, 2, 3].map(n => [`forest-${name}-${n}`, forestWake(name, n)]))),
   antler: antlerFight(), 'antler-flame': antlerFight(['spear', 'flame']),
   'antler-fourth': antlerFight(['spear', 'flame', 'hammer', 'dawn'], ['meadow', 'cave', 'shore']),
   'forest-thornlings': forestGroup(['thornling', 'thornling', 'thornling']),

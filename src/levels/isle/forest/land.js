@@ -59,6 +59,20 @@ export const ROOT_MASS_ROOTS = [
 ];
 const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
   turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
+/** A low rim of root along the glade's cliff at its south-west, where the sea and the shore lie 8-14 m under it: each a
+ *  wall from (x0, z0) to (x1, z1), `w` wide, up to `top`, 1.1 m over the glade. A shove or a blow stops at it; a jump
+ *  (1.25 m) goes over it, so one may still leap off on purpose. The rules decide; isle-wood draws it from this list. */
+export const GLADE_RIM = [
+  { x0: -225.3, z0: -224.2, x1: -226, z1: -229.4, w: .7, top: FLOOR + 1.1 },
+  { x0: -226, z0: -229.4, x1: -226, z1: -234.6, w: .7, top: FLOOR + 1.1 },
+  { x0: -226, z0: -234.6, x1: -225.1, z1: -239.8, w: .7, top: FLOOR + 1.1 },
+  { x0: -225.1, z0: -239.8, x1: -222.8, z1: -244.5, w: .7, top: FLOOR + 1.1 },
+  { x0: -222.8, z0: -244.5, x1: -219.5, z1: -248.5, w: .7, top: FLOOR + 1.1 },
+  { x0: -219.5, z0: -248.5, x1: -215.9, z1: -251.9, w: .7, top: FLOOR + 1.1 },
+  { x0: -215.9, z0: -251.9, x1: -212.8, z1: -256, w: .7, top: FLOOR + 1.1 },
+  { x0: -212.8, z0: -256, x1: -208.7, z1: -259.3, w: .7, top: FLOOR + 1.1 },
+  { x0: -208.7, z0: -259.3, x1: -203.8, z1: -261.1, w: .7, top: FLOOR + 1.1 }
+];
 /** The riddle's bank by the torch, where the road arrives heading west and the whole riddle stands in one frame. */
 export const BANK = { x: -128, z: -203.5 };
 /** Old Antler's glade by the western cliff: flat, 62 m across. He sleeps in his bed in its middle, head to the sea. */
@@ -151,7 +165,10 @@ export function land(x, z) {
   if (x >= RIDGE.x0 && x <= RIDGE.x1 && z >= RIDGE.z0 && z <= RIDGE.z1) y = Math.max(y, mix(UPPER, y, (RIDGE.z1 - z) / (RIDGE.z1 - RIDGE.z0)));
   const bed = Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1));
   if (bed < BED.mound) y = Math.max(y, mix(BED.rim, y, smoothstep(2, BED.mound, bed)));
-  return y;
+  // Under the sea's face it is the sea: the coast's slope runs on under the water (5 m down at the glade's cliff foot),
+  // and a hero who landed on it stood there under the water for ever instead of going back (sim.js: only no floor
+  // under the sea is the sea).
+  return y < 0 ? null : y;
 }
 
 /** Whether (x, z) lies in Old Antler's bed: his board's outline asleep, its corners rounded as the board's. */
@@ -275,6 +292,7 @@ export const EDGES = [
   ...ROOTS.walls,
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
   ...ROOT_MASS_ROOTS.map(rootWall),
+  ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.
   { x: PIP.x, z: PIP.z, r: 1.6, high: FLOOR + 1.4, name: 'stump' }

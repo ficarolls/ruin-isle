@@ -170,9 +170,12 @@ export const ANTLER = {
   armor: .15, vulnerable: 1.35, leash: 26, shrug: 3, heavy: .1, stun: 150,
   parts: [
     { below: 1, moves: ['shiver', 'rake', 'buck', 'spores'] },
-    { below: 2 / 3, moves: ['stomp', 'gore', 'sweep', 'charge', 'roots'], enter: 'throw' },
-    { below: 1 / 3, moves: ['lap', 'trample', 'flare', 'gore'], enter: 'blaze' }
+    { below: 2 / 3, moves: ['stomp', 'gore', 'sweep', 'charge', 'roots'], enter: 'throw', extra: 'trample' },
+    { below: 1 / 3, moves: ['lap', 'trample', 'flare', 'gore'], enter: 'blaze', extra: 'roots' }
   ],
+  // From the second fire he chains (guardian.js `links`): the charge ends in a sweep where he stops, the stomp sends
+  // roots up after whoever stepped back from it, the gore follows with a stomp; on his back the shiver throws spores.
+  links: { charge: ['sweep'], stomp: ['roots'], gore: ['stomp'], shiver: ['spores'], flare: ['trample'] },
   moves: {
     // On his back (part 1): all violet; the hero jumps the shiver and the rake, steps away from the buck and the spores.
     shiver: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [{ at: at(64), shape: { ...ring(9), low: true, on: 'board' } }] },
