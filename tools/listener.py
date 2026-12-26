@@ -235,10 +235,10 @@ PETALS = []
 for i in range(5):
     a = math.radians(-80 + 160 * i / 4)                   # across her upper face, from her right cheek to her left
     out = (fy * math.sin(a) + fz * math.cos(a)).normalized()
-    base = FACE_C + out * .95
+    base = FACE_C + out * .8
     rows = []
-    for j, (r, h) in enumerate(((.38, 0), (.46, .3), (.34, .62), (.08, .9))):
-        c = base + out * h * .6 + FACE_N * (.18 - .1 * j)
+    for j, (r, h) in enumerate(((.26, 0), (.32, .3), (.24, .62), (.06, .9))):
+        c = base + out * h * .42 + FACE_N * (.08 - .07 * j)
         sideways = out.cross(FACE_N).normalized()
         rows.append([c + sideways * r * math.cos(t) + FACE_N * .1 * math.sin(t) for t in np.linspace(0, 2 * math.pi, 8, endpoint=False)])
     part(grid(rows, closed=True), PETAL, f'Petal{i + 1}')
@@ -317,6 +317,17 @@ parts.select_set(True)
 body.select_set(True)
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.join()
+# Her body's own points get white in the parts' colour layer: a viewer that multiplies by it must not blacken her.
+col = body.data.color_attributes.get('Col')
+if col:
+    data = np.array([c.color[:] for c in col.data], dtype=np.float32)
+    corners = col.domain == 'CORNER'
+    if corners:
+        loop_vert = np.array([l.vertex_index for l in body.data.loops])
+        data[loop_vert < count] = 1
+    else:
+        data[:count] = 1
+    col.data.foreach_set('color', data.ravel())
 groups = {g.name: g for g in body.vertex_groups}
 for i, bone in enumerate(owners):
     g = groups.get(bone) or body.vertex_groups.new(name=bone)
@@ -383,15 +394,15 @@ fig.clip('Charge', .9, [(s, lpose(pitch=8, nod=14, roll=2.5 * math.sin(2 * math.
                         for s in np.linspace(0, 1, 10, endpoint=False)], loop=True)
 fig.clip('Sweep', 1.6, [(0, REST), (.3, lpose(yaw=-14, turn=-40, nod=10, roll=-3)), (.5, lpose(yaw=16, turn=48, nod=12, roll=4)),
                         (.7, lpose(yaw=10, turn=30, nod=8)), (1, REST)], hit=.42, done=.6, end=.9)
-fig.clip('Beam', 2.2, [(0, REST), (.3, lpose(pitch=-8, nod=-18, plates=8, at=(0, 0, .25), ears=(26, -10), petals=34)), (.4, lpose(pitch=-9, nod=-20, plates=10, at=(0, 0, .28), ears=(30, -12), petals=46, tremble=8)),
-                       (.8, lpose(pitch=-9, nod=-20, plates=10, ripple=3, phase=.5, at=(0, 0, .28), ears=(30, -12), petals=46, tremble=-8)), (1, REST)], hit=.4, done=.8, end=.95)
+fig.clip('Beam', 2.2, [(0, REST), (.3, lpose(pitch=-3, nod=-22, plates=8, at=(0, 0, .03), ears=(20, -10), petals=34)), (.4, lpose(pitch=-4, nod=-24, plates=10, at=(0, 0, .04), ears=(22, -12), petals=46, tremble=8)),
+                       (.8, lpose(pitch=-4, nod=-24, plates=10, ripple=3, phase=.5, at=(0, 0, .04), ears=(22, -12), petals=46, tremble=-8)), (1, REST)], hit=.4, done=.8, end=.95)
 fig.clip('Hurt', .7, [(0, REST), (.25, lpose(roll=7, pitch=-4, tilt=-12, nod=-10, plates=12, ripple=6, at=(0, 0, .1), ears=(-8, 24), fold=34, tremble=10)), (1, REST)])
 fig.clip('Tired', 3.0, [(0, lpose(pitch=6, nod=22, plates=-1, splay=8, at=(0, 0, -.3))),
                         (.5, lpose(pitch=4, nod=19, plates=2, splay=8, at=(0, 0, -.22)))], loop=True)
 fig.clip('Knee', 2.0, [(0, REST), (.6, lpose(pitch=14, nod=24, plates=-1, legs={'FL': (10, 24, 30), 'FR': (10, 24, 30)}, at=(0, 0, -.5))),
                        (1, lpose(pitch=15, nod=26, plates=-1, legs={'FL': (10, 25, 30), 'FR': (10, 25, 30)}, at=(0, 0, -.52)))])
-fig.clip('Healed', 3.0, [(0, REST), (.5, lpose(pitch=-6, nod=-30, plates=6, ripple=3, phase=.2, at=(0, 0, .15), ears=(34, -4), petals=30, tremble=4)),
-                         (1, lpose(pitch=-6, nod=-32, plates=7, at=(0, 0, .16), ears=(38, -6), petals=36))])
+fig.clip('Healed', 3.0, [(0, REST), (.5, lpose(pitch=-2, nod=-34, plates=6, ripple=3, phase=.2, at=(0, 0, .04), ears=(8, -10), petals=30, tremble=4)),
+                         (1, lpose(pitch=-2, nod=-36, plates=7, at=(0, 0, .05), ears=(10, -12), petals=36))])
 fig.write(OUT, 'listener', {'tall': TALL}, texture=2048, quality=82)
 if os.environ.get('LISTENER_PACK', '1') == '1':
     from finish_glb import finish_glb
