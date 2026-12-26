@@ -1457,9 +1457,17 @@ def check_antler(browser, url, out):
         page.evaluate('() => __lab.live(true)')
         page.evaluate("() => __lab.drive('careful')")
         began, won = time.monotonic(), False
+        # A picture every 8 s of the fight (--out's antler-fight, else .local/check/antler-fight).
+        frames_dir, shot_at = (out or HERE / '.local' / 'check') / 'antler-fight', -1
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        for old in frames_dir.glob('fight-*.png'):
+            old.unlink()
         while time.monotonic() - began < 420:
             now = page.evaluate("() => { const s = __lab.state('story'); return { won: !!s.fight?.won, mode: s.antler?.mode, tick: __lab.state('tick') }; }")
             assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
+            if now['tick'] // 480 > shot_at:
+                shot_at = now['tick'] // 480
+                page.screenshot(path=str(frames_dir / f"fight-{now['tick']:06d}.png"))
             if now['won']:
                 won = True
                 break
