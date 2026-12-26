@@ -45,7 +45,7 @@ function jumpOver(run) {
  * The forest's order for this tick, or null when the bot's own way (its fight, its walk) is right. `style` is the
  * bot's ('careful' for the walker).
  */
-export function forestOrder(run, memory) {
+export function forestOrder(run, memory, style = 'careful', walks = true) {
   if (run.level !== 'isle' || run.status !== 'play') return null;
   const { hero } = run;
   if (run.part === 'hearth') {
@@ -63,14 +63,15 @@ export function forestOrder(run, memory) {
   const s = run.story, a = s.antler;
   const antler = run.enemies.find(e => e.guard === 'antler');
   // His first part: on his back, the roots; a low blow jumped.
-  if (antler && antler.part === 0 && a.mode === 'fight') {
+  // A masher does not think of roots: it strikes where it stands (the bot's own way).
+  if (antler && antler.part === 0 && a.mode === 'fight' && style !== 'masher') {
     const sm = sample(a.clip, (run.tick - a.since) / 60), pts = points(a, sm), c = s.board.pose;
     if (hero.on !== 'antler') {
       // Fallen off: to the mushroom under his left flank, which throws one back up.
       const st = STATIONS.reduce((b, x) => Math.hypot(x.root.x - antler.x, x.root.z - antler.z) < Math.hypot(b.root.x - antler.x, b.root.z - antler.z) ? x : b);
       return toward(hero, [st.mushroom.x, st.mushroom.z]);
     }
-    if (jumpOver(run)) return { jump: !hero.air };
+    if ((style === 'careful' || style === 'skilled') && jumpOver(run)) return { jump: !hero.air };
     const name = ROOTS.find(r => s.roots[r] < 3);
     if (!name) return {};
     const p = pts.roots[name], dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1;
@@ -81,7 +82,7 @@ export function forestOrder(run, memory) {
     }
     return strikeFrom(run, memory, [p.x + dx / d * 1.3, p.z + dz / d * 1.3], [p.x, p.z]);
   }
-  if (run.enemies.some(e => e.hp > 0 && e.state !== 'dead' && !e.pretends && distance(e, hero) < 12)) return null;
+  if (!walks || run.enemies.some(e => e.hp > 0 && e.state !== 'dead' && !e.pretends && distance(e, hero) < 12)) return null;
   // The way in.
   if (!s.ring && s.flame === 'waiting') {
     const next = along(memory, 'road', ROAD, hero);

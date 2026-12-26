@@ -347,7 +347,7 @@ function player(style, walks, explorer = false) {
     memory.calls++;
     let order = {};
     // The forest's riddle, torches, roots and bowl (lab/forest.js); its fights are the bot's own.
-    const own = walks && style !== 'idle' ? forestOrder(run, memory, style) : null;
+    const own = style !== 'idle' ? forestOrder(run, memory, style, walks) : null;
     if (own) {
       const { x = 0, z = 0, strike = false, dash = false, jump = false, power = false, powerHeld = false } = own;
       return { x, z, strike, dash, jump, run: false, power, powerHeld };
