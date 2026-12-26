@@ -29,6 +29,7 @@ export const CAST = {
   ringer: { tall: .9, rest: 'Idle' },
   digger: { tall: 1.4, rest: 'Idle', glow: 'lilac' },
   tide: { tall: 10.122, rest: 'Coil' },
+  crab: { tall: 1.7, rest: 'Idle', glow: 'lilac' },
   'villager-heart': { tall: 1.8, rest: 'wait' },
   'villager-warmer': { tall: 1.65, rest: 'warm' },
   'villager-child': { tall: 1.1, rest: 'look' }
