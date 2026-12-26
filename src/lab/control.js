@@ -278,7 +278,9 @@ export function createLab(game) {
       run.stepName = 'wood';
       // 'lit': the hall after the forest's fire, in its colours (for pictures of the place as it lives).
       if (kind === 'lit') { run.lit = ['meadow', 'forest']; kind = 'hall'; }
-      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [-152, -201], glade: [-168, -226], river: [-136, -262] };
+      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [-152, -201], glade: [-168, -226], river: [-136, -262],
+        // isle-wood: the riddle's bank by the torch, 06's frame (the pool, the spit, the burning tree, the root mass).
+        bank: [-127, -203.5] };
       const s = run.story, powers = ['spear', ...['glade', 'rise', 'fight'].includes(kind) ? ['flame'] : []];
       if (['ember', 'glade', 'rise', 'fight'].includes(kind)) {
         s.ring = true;
