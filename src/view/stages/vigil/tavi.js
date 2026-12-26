@@ -3,6 +3,8 @@
 // no sword until the Keeper puts the fragment into his hand.
 import * as THREE from 'three';
 import { makeHero } from '../../hero.js';
+import { bodyCapsules, makeDrape } from '../../cloth.js';
+import { taviAct } from './sacrifice.js';
 import { clamp, smoothstep } from '../../../geometry.js';
 import { SACRIFICE } from '../../../levels/vigil/pupil.js';
 
@@ -69,12 +71,15 @@ function makeCloth(toon, file) {
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.visible = false;
-  const at = geometry.attributes.position.array;
+  const target = new Float32Array(rest.length), at = target;
+  const drape = makeDrape(geometry, rest, top, geometry.boundingBox.min.y);
   /** One wearer: where his collar is, which way he looks, how wide and how high the cloak sits on him. */
   function place(k, w, out) {
     const X = rest[k * 3], Y = rest[k * 3 + 1] - top, Z = rest[k * 3 + 2];
     const rx = -w.fz, rz = w.fx, bx = -w.fx, bz = -w.fz;
-    let y = w.y + w.shoulder + Y * w.long, back = -.02 + Z * w.deep, wide = w.wide;
+    // A boy in a man's cloak: it hangs, it does not stand out in a bell; the hem gathers in toward his heels.
+    const hang = THREE.MathUtils.smoothstep(-Y / 1.5, .4, 1);
+    let y = w.y + w.shoulder + Y * w.long, back = -.02 + Z * w.deep * (1 - .3 * hang), wide = w.wide * (1 - .3 * hang);
     const under = w.y + .025 - y;
     if (under > 0 && !w.blow) { y = w.y + .025; back += under * .95; }
     if (w.blow) {
@@ -89,8 +94,12 @@ function makeCloth(toon, file) {
   const a = {}, b = {};
   return {
     mesh,
-    /** Worn by `from`, then by `to` as k goes 0 to 1; `lift` raises it as it passes from one to the other. */
-    wear(from, to, k, lift = 0) {
+    reset: () => drape.reset(),
+    /**
+     * Worn by `from`, then by `to` as k goes 0 to 1; `lift` raises it as it passes from one to the other. The shape so
+     * found is the target; the cloth below the mantle hangs from it and stays out of the wearer (capsules).
+     */
+    wear(from, to, k, lift = 0, capsules = [], dt = 1 / 60, wind = null) {
       for (let i = 0; i < count; i++) {
         place(i, from, a);
         if (k > 0) {
@@ -99,8 +108,7 @@ function makeCloth(toon, file) {
         }
         at[i * 3] = a.x; at[i * 3 + 1] = a.y; at[i * 3 + 2] = a.z;
       }
-      geometry.attributes.position.needsUpdate = true;
-      geometry.computeVertexNormals();
+      drape.step(target, capsules, dt, wind);
     }
   };
 }
@@ -116,6 +124,61 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
   group.add(lantern);
   const fist = new THREE.Vector3();
   const cloth = makeCloth(kit.toon, cloakFile);
+  // His body under the cloak: capsules round his bones keep the cloth out of him.
+  const under = bodyCapsules(hero.bones, .8), fallWind = new THREE.Vector3();
+  // The lantern in his fist is under the cloak too.
+  const lanternBall = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: .1 };
+  // So is the broken blade in his hand, hilt and pommel.
+  const blade = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: .075 }, bladeBox = new THREE.Box3();
+  // For the lab's check that nothing comes through the cloak's back: the points that must stay under it, and his way.
+  const facing = new THREE.Vector3(0, 0, 1);
+  const underPoints = () => {
+    const out = [];
+    for (const side of ['Left', 'Right']) {
+      const arm = hero.bones[`mixamorig${side}Arm`], fore = hero.bones[`mixamorig${side}ForeArm`], hand = hero.bones[`mixamorig${side}Hand`];
+      if (!arm || !fore || !hand) continue;
+      const a = arm.getWorldPosition(new THREE.Vector3()), b = fore.getWorldPosition(new THREE.Vector3()), c = hand.getWorldPosition(new THREE.Vector3());
+      for (const k of [.5, 1]) out.push({ name: `${side} upper arm ${k}`, at: a.clone().lerp(b, k) });
+      for (const k of [.33, .66, 1]) out.push({ name: `${side} forearm ${k}`, at: b.clone().lerp(c, k) });
+    }
+    if (blade.a.lengthSq()) out.push({ name: 'hilt end', at: blade.a.clone() }, { name: 'blade end', at: blade.b.clone() });
+    out.push({ name: 'lantern', at: lantern.position.clone() });
+    return out;
+  };
+  // Falling, the cloth is blown up past him: it has no back then, and the check rests.
+  (globalThis.__clothChecks ??= {}).vigil = { mesh: cloth.mesh, points: underPoints, facing, get on() { return !(tavi.blow > .02); } };
+  // His master's hands on his shoulder or chest lie under the cloak too: the cloth goes over them, never through.
+  const masterCaps = ['Left', 'Right'].map(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), r: .05 }));
+  const masterHands = () => {
+    const keeper = globalThis.__actors?.keeper;
+    if (!keeper?.bones) return [];
+    const out = [];
+    ['Left', 'Right'].forEach((side, i) => {
+      const wrist = keeper.bones[`mixamorig${side}Hand`], tip = keeper.bones[`mixamorig${side}HandMiddle3`] ?? keeper.bones[`mixamorig${side}HandMiddle2`];
+      if (!wrist || !tip) return;
+      const c = masterCaps[i];
+      wrist.getWorldPosition(c.a); tip.getWorldPosition(c.b);
+      if (c.a.distanceTo(lantern.position) < 3) out.push(c);
+    });
+    return out;
+  };
+  const capsulesNow = () => {
+    const c = under.update();
+    lanternBall.a.copy(lantern.position); lanternBall.b.copy(lantern.position).y -= .12;
+    const out = [...c, lanternBall, ...masterHands()], sword = hero.sword;
+    if (sword?.visible && sword.geometry) {
+      sword.updateWorldMatrix(true, false);              // this frame's hand, not the last picture's
+      if (!sword.geometry.boundingBox) sword.geometry.computeBoundingBox();
+      bladeBox.copy(sword.geometry.boundingBox);
+      const size = bladeBox.getSize(new THREE.Vector3()), mid = bladeBox.getCenter(new THREE.Vector3());
+      const k = size.x > size.y ? (size.x > size.z ? 'x' : 'z') : (size.y > size.z ? 'y' : 'z');
+      const a = mid.clone(), b = mid.clone();
+      a[k] = bladeBox.min[k]; b[k] = bladeBox.max[k];
+      blade.a.copy(sword.localToWorld(a)); blade.b.copy(sword.localToWorld(b));
+      out.push(blade);
+    }
+    return out;
+  };
   group.add(cloth.mesh);
 
   // The look the hero view takes from a scene: no red, no sword, a lantern; later the cloak and the fragment.
@@ -150,7 +213,7 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
     update(run, frame, keeper) {
       const p = run.story.pupil;
       group.visible = !!p && run.level === 'vigil';
-      if (!group.visible) { this.lamp.set(0, -999, 0, 0); return; }
+      if (!group.visible) { this.lamp.set(0, -999, 0, 0); kit.shared.uShard.value.w = 0; return; }
       boy.tuning = run.tuning;
       boy.tick = run.tick;
       // His own speed (the rules keep it in metres a second) sets his step cycle: a step that fits his true speed, so his
@@ -162,8 +225,27 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
       const t = run.tick - p.since;
       // The fire light is the Keeper's (and in the sacrifice the King's): the boy's view must not change it.
       fireWas.copy(kit.shared.uFire.value);
-      hero.update(boy, at.x, p.y, at.z, frame.dt, frame.real, 1, poseOf(p, t, frame.time));
+      // In the farewell his body acts too (src/view/acting.js): listens, takes the blade, shakes his head.
+      let scenePose = poseOf(p, t, frame.time);
+      const act = taviAct(run, frame.mix ?? 1);
+      // "Look at me, Tavi. Not at him.": until his master's hand turns his chin (tick 560) he looks at the King.
+      const king = run.stepName === 'fall' && run.stepTick < 560 ? globalThis.__faces?.live?.king?.mesh : null;
+      hero.face?.lookAt(king ?? null);
+      if (act || scenePose) { scenePose ??= set(null, 0); scenePose.act = act; }
+      hero.update(boy, at.x, p.y, at.z, frame.dt, frame.real, 1, scenePose);
       kit.shared.uFire.value.copy(fireWas);
+      // The shard in his hand lights the two faces a little, warm, from below (skin only: light.js uShard).
+      if (p.shard && hero.sword?.visible) {
+        const at = hero.sword.getWorldPosition(new THREE.Vector3());
+        // Stronger from "The blade is broken" on: the Keeper's face is lit by it, not lost in the dark.
+        // While it lies across their four hands (card 14) it lights the palms and both faces from below.
+        const inHands = run.stepName === 'fall' && run.stepTick >= SACRIFICE.lines[2][0] && run.stepTick < SACRIFICE.cloak;
+        const strength = inHands ? 1.4 : run.stepName === 'fall' && run.stepTick >= SACRIFICE.lines[2][0] ? .85 : .55;
+        kit.shared.uShard.value.set(at.x, at.y, at.z, strength + .08 * Math.sin(frame.time * 5.3));
+      } else if (run.stepName !== 'fall' && core.visible) {
+        // His own lantern is his warm light: near it his lit side stays warm peach (skin only, as the shard).
+        kit.shared.uShard.value.set(light.x, light.y, light.z, .9 * (.92 + .08 * Math.sin(frame.time * 8.3)));
+      } else kit.shared.uShard.value.w = 0;
       if (hand) { hand.getWorldPosition(fist); lantern.position.set(fist.x, fist.y - .2, fist.z); lantern.rotation.y = Math.atan2(p.fx, p.fz); }
       // The lantern lights him and the stone round him; it goes down with him into the clouds.
       core.getWorldPosition(light);
@@ -179,16 +261,27 @@ export async function makeTavi(kit, { hero: file, cloak: cloakFile }, ground, br
         // never a cloth stretched between two men.
         const k = smoothstep(SACRIFICE.given - 50, SACRIFICE.given, st);
         cloth.mesh.visible = st >= SACRIFICE.given - 50;
+        look.mantle = k > .3 ? 'hidden' : 'plain';
         if (cloth.mesh.visible) {
           // Falling: the cloth sits at his chest as he lies back in the air, and blows up past him.
-          const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push, SACRIFICE.push + 20, st) : 0;
-          Object.assign(tavi, { x: p.x, y: p.y, z: p.z, fx: p.fx, fz: p.fz, blow: falling, time: frame.time,
-            shoulder: 1.21 - .5 * falling + .75 * (1 - k), long: .55 + .45 * k });
-          // The cloth moves only when the scene does: a still callback costs nothing.
-          const key = st + falling * 1e4 + frame.time * (falling > 0 ? 1 : 0);
-          if (key !== woreAt) { woreAt = key; cloth.wear(tavi, tavi, 0, 0); }
+          // The blow starts once he is off his feet and grows slowly: at the throw itself the cloth must not ball up.
+          const falling = p.pose === 'fall' ? smoothstep(SACRIFICE.push + 10, SACRIFICE.push + 40, st) : 0;
+          facing.set(p.fx, 0, p.fz).normalize();
+          // The collar goes where his neck is in this picture: a step back takes the cloak with him, never through him.
+          const neck = hero.bones.mixamorigNeck?.getWorldPosition(new THREE.Vector3());
+          // Falling too: he lies flat in the air, so the collar stays on his shoulders and only the free edge blows up.
+          const shoulder = 1.21 - .5 * falling + .75 * (1 - k);
+          const cx = neck ? neck.x : p.x, cz = neck ? neck.z : p.z, cy = neck && falling ? p.y + (neck.y - p.y - shoulder) * falling : p.y;
+          Object.assign(tavi, { x: cx, y: cy, z: cz, fx: p.fx, fz: p.fz, blow: falling, time: frame.time, shoulder, long: .55 + .45 * k });
+          // The cloth moves only when time does: a still callback costs nothing. Falling, the air blows it up past him.
+          const key = st + frame.time;
+          if (key !== woreAt) {
+            woreAt = key;
+            fallWind.set(0, 14 * falling * falling, 0);
+            cloth.wear(tavi, tavi, 0, 0, capsulesNow(), Math.max(0, frame.dt ?? 1 / 60), fallWind);
+          }
         }
-      } else cloth.mesh.visible = false;
+      } else if (cloth.mesh.visible) { cloth.mesh.visible = false; cloth.reset(); look.mantle = 'plain'; }
     }
   };
 }

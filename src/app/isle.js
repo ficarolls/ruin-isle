@@ -164,7 +164,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           case 'swing':
             if (['whirl', 'lunge'].includes(e.move)) learn('spear');
             if (['smash', 'plunge'].includes(e.move)) learn('hammer');
-            if (['dive', 'plunge'].includes(e.move)) learn('plunge');
+            if (['downcut', 'plunge'].includes(e.move)) learn('plunge');
             break;
           case 'counter': learn('counter'); break;
           case 'finish': learn('finish'); break;

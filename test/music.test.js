@@ -50,6 +50,16 @@ function fakes({ pending = false } = {}) {
   return { engine, piece, waiting, tick(s) { time += s; } };
 }
 
+test('the first vigil primes its three upcoming loops, and the meadow is fetched when its place loads', () => {
+  const { engine, piece } = fakes(), prefetched = [];
+  piece.prefetch = name => prefetched.push(name);
+  const music = createMusic(engine, { piece });
+  music.prime('vigil'); music.prime('vigil');
+  assert.deepEqual(prefetched.sort(), ['climb', 'shadow', 'theme']);
+  music.prime('meadow'); music.prime('meadow');
+  assert.deepEqual(prefetched.sort(), ['climb', 'meadow', 'shadow', 'theme']);
+});
+
 test('a loop plays its pieces end to end, two ahead at most, and round from its last piece to its first', () => {
   const { engine, piece, tick } = fakes();
   const tracks = [];

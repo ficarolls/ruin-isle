@@ -1,5 +1,6 @@
 import { inPrologue } from './flow.js';
 import { arsenalOn, dawnReady, has } from '../arsenal.js';
+import { movesFor, sprite } from './moves.js';
 import { isIsle } from '../levels/index.js';
 import { BOWL } from '../levels/isle/meadow/land.js';
 
@@ -18,11 +19,21 @@ const HELP = {
   touch: { move: 'Left thumb moves', look: 'Drag to look', jump: 'Jump', run: 'Push the stick past the ring to run', dash: 'Roll out of danger', strike: 'Strike with the sword' }
 };
 
+/** The pad buttons that take `to` into the hand from `from`: LB goes to the next of sword, spear, hammer, LT back. */
+export function padTo(from, to) {
+  const order = ['sword', 'spear', 'hammer'], steps = (order.indexOf(to) - order.indexOf(from) + 3) % 3;
+  return steps === 1 ? keys('LB') : steps === 2 ? keys('LT') : '';
+}
+
 // Lessons that teach one move at the moment it is needed; the others use the line of HELP.
 const LESSON = {
-  keys: { run: `Hold ${keys('Shift')} to run`, roll: `${keys('K')} or ${keys('Right click')} roll out of the red` },
-  pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red` },
-  touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red' }
+  keys: { run: `Hold ${keys('Shift')} to run`, roll: `${keys('K')} or ${keys('Right click')} roll out of the red`,
+    spear: `${keys('2')} Spear: hold ${keys('J')} to throw through the line`, hammer: `${keys('3')} Hammer for the armoured soldier` },
+  pad: { run: `Press ${keys('L3')} to run`, roll: `${keys('B')} roll out of the red`,
+    // The pad's presses from the weapon in hand: LB the next, LT the one before (keeper-weapons).
+    spear: from => `${padTo(from, 'spear')} Spear: hold ${keys('X')} to throw through the line`, hammer: from => `${padTo(from, 'hammer')} Hammer for the armoured soldier` },
+  touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red',
+    spear: 'Take the spear: hold strike to throw through the line', hammer: 'Take the hammer for the armoured soldier' }
 };
 // On the isle no blow is drawn on the ground. Before Orrin's lesson (memory 1) every flash means: roll; after it a
 // white glint can be met with a strike (the counter lesson), a violet one only rolled from.
@@ -41,6 +52,37 @@ const ISLE_LESSON = {
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
 const ISLE_TIPS = ['A white glint can be met: strike as it lands', 'A violet glint cannot: roll, safe for the first third of a second'];
 
+// The Moves page draws each sign of a press in the device's own look: a key cap, a pad button or the thumb's icon.
+const icon = (name, label) => `<i class="sign" role="img" aria-label="${label}"><svg aria-hidden="true"><use href="#i-${name}"/></svg></i>`;
+const cap = (name, label) => `<kbd aria-label="${label}">${name}</kbd>`;
+const SIGNS = {
+  keys: { strike: cap('J', 'strike'), roll: cap('K', 'roll'), jump: cap('Space', 'jump'), run: cap('Shift', 'run'), power: cap('F', 'power') },
+  pad: { strike: cap('X', 'strike'), roll: cap('B', 'roll'), jump: cap('A', 'jump'), run: cap('L3', 'run'), power: cap('RB', 'power') },
+  touch: { strike: icon('blade', 'strike'), roll: icon('dash', 'roll'), jump: icon('jump', 'jump'), run: icon('stick', 'run'), power: icon('dawn', 'Dawn') }
+};
+const MARKS = { tap: 'tap', hold: 'hold', long: 'long hold' };
+/** One row's press as signs: a strike cap once before each run of taps and holds, a dot for a tap, a bar for a hold. */
+export function pressSigns(press, device) {
+  const signs = SIGNS[device] ?? SIGNS.keys;
+  let out = '', striking = false;
+  for (const sign of press) {
+    if (MARKS[sign]) {
+      if (!striking) out += signs.strike;
+      striking = true;
+      out += `<b class="${sign}" role="img" aria-label="${MARKS[sign]}"></b>`;
+      continue;
+    }
+    striking = false;
+    out += sign === 'near' ? icon('near', 'foe close') : signs[sign];
+  }
+  return out;
+}
+// The hero whose moves the page shows: the Keeper in a place of his arsenal; elsewhere none yet.
+const heroOf = run => run && arsenalOn(run) ? 'keeper' : null;
+
+/** The throw's hint shows while the place's script asks for it (`story.throwHint`) and the Keeper still has the spear. */
+export const throwHintOn = run => Boolean(run) && arsenalOn(run) && Boolean(run.story?.throwHint) && has(run, 'spear');
+
 const hidden = (el, value) => { if (el.hidden !== value) el.hidden = value; };
 const inert = (el, value) => { if (el.inert !== value) el.inert = value; };
 const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -50,10 +92,10 @@ const toggle = (el, name, on) => { if (el.classList.contains(name) !== on) el.cl
 const items = 'button:not([disabled]), input:not([disabled]), a[href]';
 
 export function createScreens(ui, { send, pick, guard, onHover, changeSettings, now }) {
-  const panels = ['menu', 'confirm', 'credits', 'settings', 'choosing', 'paused', 'result', 'book', 'map'];
+  const panels = ['menu', 'confirm', 'credits', 'settings', 'choosing', 'paused', 'result', 'moves', 'book', 'map'];
   const form = ui['settings-form'];
   let top = null, pendingFocus = null, marked = null, device = '', lesson = null, veil = false, leavingAt = null;
-  let settings, holdPart = -1, captionName = '';
+  let settings, holdPart = -1, captionName = '', movesDrawn = '', hasMoves = false, movesRun = null;
   const openers = new Map();                     // the button each panel was opened from, to give focus back to
 
   function controls() {
@@ -77,8 +119,33 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     mark(el);
   }
   function focus(state) { pendingFocus = state; }
-  function show(flow, { hasCheckpoint = flow.checkpoint, ending = false } = {}) {
+  // The Moves: its entry shows where the hero has a table; its rows are drawn when it opens, and again when the device or
+  // the powers change. The picture loads only then.
+  function moves(run, open) {
+    const hero = heroOf(run);
+    movesRun = run;
+    hasMoves = Boolean(hero) && movesFor(hero).length > 0;
+    hidden(ui['to-moves'], !hasMoves);
+    if (!open || !hasMoves) return;
+    const rows = movesFor(hero, run.story?.powers), key = `${hero} ${device} ${rows.map(r => r.taken ? 0 : 1).join('')}`;
+    if (key === movesDrawn) return;
+    movesDrawn = key;
+    const { src, cells } = sprite(hero);
+    ui['moves-list'].style.setProperty('--sprite', `url("${src}")`);
+    ui['moves-list'].style.setProperty('--cells', String(cells));
+    // keeper-weapons: a column for each weapon (its sign and name over its rows), the Dawn under them.
+    const item = row => `<li data-move="${row.id}"${row.taken ? ' class="taken"' : ''}>` +
+      `<i class="pose" style="--cell: ${row.cell}" aria-hidden="true"></i><span class="name">${row.name}</span>` +
+      `<span class="press">${pressSigns(row.press, device)}</span>${row.taken ? '<span class="away">taken</span>' : ''}</li>`;
+    const groups = [...new Set(rows.map(row => row.weapon ?? null))];
+    html(ui['moves-list'], groups.map(weapon => weapon
+      ? `<li class="weapon-moves" data-weapon="${weapon}"><h3><svg aria-hidden="true"><use href="#i-w-${weapon}"/></svg>${weapon[0].toUpperCase() + weapon.slice(1)}</h3>` +
+        `<ul>${rows.filter(row => row.weapon === weapon).map(item).join('')}</ul></li>`
+      : rows.filter(row => !row.weapon).map(item).join('')).join(''));
+  }
+  function show(flow, { hasCheckpoint = flow.checkpoint, ending = false, run = null } = {}) {
     const { state } = flow, playing = state === 'playing' || state === 'prologue';
+    moves(run, state === 'moves');
     if (document.body.dataset.state !== state) document.body.dataset.state = state;
     inert(ui['loading-screen'], state !== 'loading');
     for (const name of panels) {
@@ -162,10 +229,11 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     const tips = isle ? ISLE_TIPS : TIPS;
     html(ui.controls, [...Object.values(HELP[value]).map(t => `<li>${t}</li>`), ...tips.map(t => `<li class="tip">${t}</li>`)].join(''));
     lesson = null;
+    moves(movesRun, !ui.moves.hidden);
   }
-  function hint(want) {
+  function hint(want, weapon = 'sword') {
     // The isle has its own words: there is no red on its ground ("roll out of the red" never shows there).
-    const message = (onIsle ? ISLE_LESSON[device]?.[want] : LESSON[device]?.[want]) ?? HELP[device]?.[want] ?? '';
+    const said = (onIsle ? ISLE_LESSON[device]?.[want] : LESSON[device]?.[want]) ?? HELP[device]?.[want] ?? '', message = typeof said === 'function' ? said(weapon) : said;
     if (message === lesson) return;
     lesson = message;
     // Flick's offer of help names its key in the same moment as his line, over a boss bar and a caption too.
@@ -182,6 +250,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     if (name === captionName) return;
     captionName = name;
     toggle(ui.caption, 'on', !!line);
+    attr(ui.caption, 'data-line', name);
     if (!line) return;
     attr(ui.caption, 'data-who', line.who);
     // Flick's face beside his words, in the mood of the line (the isle): he lives in a lantern nobody sees into.
@@ -221,6 +290,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       const left = String(1 - Math.round(Math.min(1, run.story.charge ?? 0) * 100) / 100);
       if (ui.power.style.getPropertyValue('--dawn-left') !== left) ui.power.style.setProperty('--dawn-left', left);
     }
+    if (ui['throw-hint']) hidden(ui['throw-hint'], !throwHintOn(run));
   }
 
   function fill(value) {
@@ -289,8 +359,8 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   for (const el of ui.menu.querySelectorAll('[data-choice]')) click(el, { type: 'menu', choice: el.dataset.choice });
   for (const [id, type] of [['confirm-yes', 'confirm-yes'], ['confirm-no', 'confirm-no'], ['again', 'again'],
     ['water-retry', 'retry'], ['loading-retry', 'retry']]) click(ui[id], { type });
-  for (const el of [ui.credits, ui.settings, ui.book, ui.map]) click(el.querySelector('.back'), { type: 'back' });
-  for (const [id, choice] of [['resume', 'resume'], ['to-settings', 'settings'], ['skip-intro', 'skip'], ['to-menu', 'main'],
+  for (const el of [ui.credits, ui.settings, ui.book, ui.map, ui.moves]) click(el.querySelector('.back'), { type: 'back' });
+  for (const [id, choice] of [['resume', 'resume'], ['to-moves', 'moves'], ['to-settings', 'settings'], ['skip-intro', 'skip'], ['to-menu', 'main'],
     ['to-map', 'map'], ['to-book', 'book'], ['to-new', 'new']]) {
     click(ui[id], { type: 'pause-menu', choice });
   }
@@ -300,5 +370,6 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     if (card) pick(Number(card.dataset.index));
   });
   return { show, focus, move, confirm, trap, water, advance, shoreFade, hold, showDevice, hint, soundHint, caption, power, fill,
+    get hasMoves() { return hasMoves; },
     get focusIndex() { return Number(ui.choices.querySelector('[data-on]')?.dataset.index ?? 0); } };
 }
