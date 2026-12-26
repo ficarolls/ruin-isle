@@ -32,6 +32,8 @@
 | The Thornling: body, bones and animations | `public/thornling.glb` | Made for this game in `tools/thornling.py` with `tools/castkit.py` | The author's |
 | The Mimic: body, rig | `public/mimic.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Mimic: animations | `public/mimic.glb` | Made for this game in `tools/mimic.py` with `tools/castkit.py` | The author's |
+| Pip: body, rig | `public/pip.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Pip: animations | `public/pip.glb` | Made for this game in `tools/pip.py` with `tools/castkit.py` | The author's |
 | Tavi's lantern | `public/lantern.glb` | Made for this game in `tools/lantern.py` | The author's |
 | Flick's mood pictures | `public/flick/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) as edits of the game's own accepted picture of Flick, cut out by `tools/flick_captions.py` | The author's |
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
