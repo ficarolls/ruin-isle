@@ -1,7 +1,6 @@
 // The Hearth in plain blocks, from the rules' own numbers (shell.js, village.js): what one walks on and runs into, in
-// flat colours, every vertex tinted by what it is. The plain picture of the part (always there, also before the full
-// picture comes) and, until the village is modelled again, the full one too. One geometry, one draw; the doors that
-// open and the camp fire's flame are their own, since they change.
+// flat colours, every vertex tinted by what it is. The plain picture draws the entire village. The full picture
+// uses the same blocks for the parts that have yet to be modelled.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GROUND } from '../../../../levels/isle/hearth/base.js';
@@ -11,7 +10,7 @@ import { BOARDS, CHESTS, DOOR_W, GARDEN, PLANK_BOARDS, LAMP, LECTERN, SHELLS, TO
 export const TINT = {
   paving: [.62, .58, .52], stone: [.6, .57, .52], step: [.7, .66, .6], plaster: [.86, .8, .68], roof: [.66, .36, .22],
   gable: [.8, .73, .62], wood: [.42, .28, .17], tower: [.66, .62, .56], people: [.56, .55, .54], gold: [.86, .62, .26],
-  fire: [.42, .39, .36], lamp: [.95, .8, .45], map: [.5, .47, .42]
+  fire: [.42, .39, .36], lamp: [.95, .8, .45]
 };
 
 function tinted(g, tint) {
@@ -54,12 +53,15 @@ function gables(h, shell) {
 const disc = (x, y, z, r, h, tint, n = 16) => tinted(new THREE.CylinderGeometry(r, r, h, n).translate(x, y + h / 2, z), tint);
 
 /** Everything of the Hearth that never changes, as one geometry with `_tint`. */
-export function staticBlocks() {
+export function staticBlocks({ skip = {} } = {}) {
   const parts = [];
   // The paving of the square and its two low steps down to the ring round the fire.
-  parts.push(disc(SQUARE.x, GROUND - 1, SQUARE.z, SQUARE.r, PAVING.y - GROUND + 1, TINT.paving, 48));
-  for (const st of PAVING.steps) parts.push(disc(SQUARE.x, GROUND - 1.01, SQUARE.z, st.r, st.y - GROUND + 1.02, TINT.step, 48));
+  if (!skip.paving) {
+    parts.push(disc(SQUARE.x, GROUND - 1, SQUARE.z, SQUARE.r, PAVING.y - GROUND + 1, TINT.paving, 48));
+    for (const st of PAVING.steps) parts.push(disc(SQUARE.x, GROUND - 1.01, SQUARE.z, st.r, st.y - GROUND + 1.02, TINT.step, 48));
+  }
   for (const [i, h] of HOUSES.entries()) {
+    if (skip.houses?.includes(i)) continue;
     const s = SHELLS[i];
     if (s.plinth) parts.push(frameBox(h, s.plinth.a0, s.plinth.a1, s.plinth.f0, s.plinth.f1, GROUND - 1, s.plinth.top, TINT.stone));
     for (const st of s.stairs) parts.push(frameBox(h, st.a0, st.a1, st.f0, st.f1, GROUND - 1, st.top, TINT.step));
@@ -84,7 +86,7 @@ export function staticBlocks() {
   parts.push(disc(BRIDGE_FOOT.x, GROUND - 2, BRIDGE_FOOT.z, BRIDGE_FOOT.r, BRIDGE_FOOT.h + 2, TINT.tower, 20));
   parts.push(frameBox({ ...LOW_WALL }, -LOW_WALL.w / 2, LOW_WALL.w / 2, -LOW_WALL.d / 2, LOW_WALL.d / 2, GROUND - .2, GROUND + LOW_WALL.h, TINT.stone));
   parts.push(frameBox({ ...BENCH }, -BENCH.w / 2, BENCH.w / 2, -.25, .25, GROUND, GROUND + .6, TINT.wood));
-  for (const f of FIGURES) parts.push(disc(f.x, GROUND, f.z, f.r * .8, f.tall, TINT.people, 8));
+  if (!skip.people) for (const f of FIGURES) parts.push(disc(f.x, GROUND, f.z, f.r * .8, f.tall, TINT.people, 8));
   parts.push(tinted(new THREE.TorusGeometry(FIRE_PLACE.r - .3, .3, 6, 24).rotateX(Math.PI / 2).translate(FIRE_PLACE.x, FIRE_PLACE.high - .3, FIRE_PLACE.z), TINT.fire));
   parts.push(disc(LECTERN.x, LECTERN.y, LECTERN.z, .3, 1.1, TINT.wood, 6));
   parts.push(tinted(new THREE.BoxGeometry(.35, .35, .2).translate(LAMP.x, LAMP.y, LAMP.z), TINT.lamp));
@@ -94,26 +96,35 @@ export function staticBlocks() {
 
 /** The doors that open, each its own geometry (hidden once open). */
 export function doorBlocks() {
-  return SHELLS.flatMap((s, i) => s.door ? [{ name: s.door.name, geometry: frameBox(HOUSES[i], s.door.a - DOOR_W / 2, s.door.a + DOOR_W / 2, s.door.f - .3, s.door.f, s.door.base, s.door.base + 2.2, TINT.wood) }] : []);
+  return SHELLS.flatMap(({ door }, i) => {
+    if (!door) return [];
+    const { name, a, f, base } = door, h = HOUSES[i], left = a - DOOR_W / 2, right = a + DOOR_W / 2;
+    const leaf = frameBox(h, left, right, f - .3, f, base, base + 2.2, TINT.wood);
+    if (name !== 'book') return [{ name, geometry: leaf }];
+    // The cottage's book door fits inside the stone surround and leaves it when the gate opens.
+    const pieces = [leaf], plank = DOOR_W / 6;
+    for (let j = 0; j < 6; j++) {
+      const x = left + j * plank, tint = j % 3 === 1 ? [.43, .23, .12] : [.36, .185, .10];
+      pieces.push(frameBox(h, x + .014, x + plank - .014, f - .004, f + .014, base + .025, base + 2.177, tint));
+    }
+    for (const y of [.29, 1.64]) {
+      pieces.push(frameBox(h, left + .09, right - .09, f + .012, f + .051, base + y, base + y + .15, [.30, .155, .09]));
+    }
+    pieces.push(frameBox(h, right - .24, right - .115, f + .016, f + .095, base + .99, base + 1.12, [.60, .36, .12]));
+    return [{ name, geometry: mergeGeometries(pieces) }];
+  });
 }
 
 /**
  * The part's material for tinted blocks. `look`: the geometry carries `_look`, the count of fires from which each piece
  * shows (uLook: the Hearth's look now); `glow`: its colour burns (windows, lanterns).
  */
-export function blockMaterial(toon, key, { look = false, lit = false, glow = false, uniforms = {} } = {}) {
-  look ||= lit;
-  const head = 'attribute vec3 _tint; varying vec3 vTint;\n' + (look ? 'attribute float _look; varying float vLook;\n' : '');
-  // `lit`: _look names a place (1..4, MAP_QUARTERS' order) whose piece shows once its fire burns (uLit), 0 always.
-  const hide = lit ? 'if (vLook > .5 && uLit[int(vLook + .5) - 1] < .5) discard;\n'
-    : 'if (vLook > uLook + .5 || (vLook < -.5 && uLook > -vLook - .5)) discard;\n';
-  const material = toon({ key, ash: !glow, uniforms, vertexHead: head, vertex: 'vTint = _tint;\n' + (look ? 'vLook = _look;\n' : ''),
-    albedo: (look ? hide : '') + 'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));\n' + (glow ? 'glow = vTint * 1.6;\n' : '') });
-  material.onBeforeCompile = (compile => shader => {
-    compile(shader);
-    shader.fragmentShader = 'varying vec3 vTint;\n' + (look ? 'varying float vLook; uniform float uLook; uniform float uLit[4];\n' : '') + shader.fragmentShader;
-  })(material.onBeforeCompile);
-  return material;
+export function blockMaterial(toon, key, { look = false, glow = false, uniforms = {} } = {}) {
+  return toon({ key, ash: !glow, uniforms, vertexHead: 'attribute vec3 _tint;\n' + (look ? 'attribute float _look;\n' : ''),
+    head: 'varying vec3 vTint;\n' + (look ? 'varying float vLook; uniform float uLook;\n' : ''),
+    vertex: 'vTint = _tint;\n' + (look ? 'vLook = _look;\n' : ''),
+    albedo: (look ? 'if (vLook > uLook + .5 || (vLook < -.5 && uLook > -vLook - .5)) discard;\n' : '') +
+      'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));\n' + (glow ? 'glow = vTint * 1.6;\n' : '') });
 }
 
 const withLook = (g, n) => { g.setAttribute('_look', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(n), 1)); return g; };
@@ -121,9 +132,10 @@ const withLook = (g, n) => { g.setAttribute('_look', new THREE.BufferAttribute(n
 const WAKE = HOUSES.map((h, i) => [i, Math.hypot(h.x - SQUARE.x, h.z - (SQUARE.z + 16))]).sort((a, b) => a[1] - b[1]).map(([i]) => i);
 const WINDOWS = [0, 3, 7, 11, 99];
 /** Lit windows by the look: a pane of warm light on each house's front, more houses each fire. */
-export function windowBlocks() {
+export function windowBlocks({ skip = [] } = {}) {
   const parts = [];
   WAKE.forEach((i, rank) => {
+    if (skip.includes(i)) return;
     const h = HOUSES[i], s = SHELLS[i], look = WINDOWS.findIndex(n => rank < n);
     for (const a of h.kind === 'long' ? [-2.8, 2.8] : h.kind === 'tall' ? [-1.6, 1.6] : [1.4]) {
       parts.push(withLook(frameBox(h, a - .45, a + .45, h.d / 2 + .02, h.d / 2 + .08, s.top - h.h + 1.2, s.top - h.h + 2.2, TINT.lamp), Math.max(1, look)));
@@ -158,17 +170,7 @@ export function peopleBlocks() {
     return [body, stone];
   }));
 }
-/** The map of the isle in the square's paving round the fire ring: a quarter for each place, gold once its fire burns
- *  (meadow south, forest west, cave east, shore north; the temple a gold dot to the north when all four burn). */
+/** The map's bearings, shared with the inlaid coastline in tools/hearth.py. */
 export const MAP_QUARTERS = { meadow: Math.PI / 2, forest: Math.PI, cave: 0, shore: -Math.PI / 2 };
-export function mapBlocks() {
-  const parts = [];
-  for (const [k, [part, angle]] of Object.entries(MAP_QUARTERS).entries()) {
-    const g = new THREE.RingGeometry(4.2, 7.5, 12, 1, -angle - Math.PI / 4 + .06, Math.PI / 2 - .12).rotateX(-Math.PI / 2).translate(SQUARE.x, PAVING.steps.at(-1).y + .02, SQUARE.z);
-    parts.push(withLook(tinted(g, TINT.gold), k + 1));
-    parts.push(withLook(tinted(g.clone().translate(0, -.01, 0), TINT.map), 0));
-  }
-  return mergeGeometries(parts);
-}
 
 export { BOARDS };

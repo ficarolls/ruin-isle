@@ -1,25 +1,28 @@
-// The sleeping Hearth's file (tools/hearth.py): light enough, one material, its breakable things by name.
+// The streamed Hearth's named meshes, one flat-colour atlas and budgets for the cottage and square.
 import assert from 'node:assert/strict';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const file = await readFile(new URL('../public/hearth.glb', import.meta.url)), size = file.readUInt32LE(12);
-const gltf = JSON.parse(file.toString('utf8', 20, 20 + size));
-const triangles = name => {
-  const p = gltf.meshes.find(m => m.name === name).primitives[0];
-  return gltf.accessors[p.indices].count / 3;
-};
+const file = await readFile(new URL('../public/hearth.glb', import.meta.url));
+const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+const house = ['House3', 'House3Glass'];
+const square = ['Paving', 'MapMeadow', 'MapForest', 'MapCave', 'MapShore'];
 
-test('hearth: the village at most 30 000 triangles, its plain one 1 500, the file 700 KB, one material', async () => {
-  const bytes = (await stat(new URL('../public/hearth.glb', import.meta.url))).size;
-  console.log(`hearth.glb: ${(bytes / 1e3).toFixed(0)} KB, ${triangles('Hearth')} triangles, plain ${triangles('HearthPlain')}`);
-  assert.ok(triangles('Hearth') <= 30000);
-  assert.ok(triangles('HearthPlain') <= 1500);
-  assert.ok(bytes <= 700e3, `${bytes} bytes`);
+function triangles(names) {
+  return names.reduce((total, name) => {
+    const node = gltf.nodes.find(n => n.name === name);
+    assert.ok(node && Number.isInteger(node.mesh), `missing mesh node ${name}`);
+    return total + gltf.meshes[node.mesh].primitives.reduce((count, p) => count + gltf.accessors[p.indices].count / 3, 0);
+  }, 0);
+}
+
+test('hearth: cottage at most 4 000 triangles, paving with inlay 3 000, file under 1 MB', () => {
+  const cottage = triangles(house), paving = triangles(square);
+  console.log(`hearth.glb: ${(file.length / 1e3).toFixed(0)} KB, house ${cottage} triangles, paving ${paving}`);
+  assert.ok(cottage <= 4000, `${cottage} house triangles`);
+  assert.ok(paving <= 3000, `${paving} paving triangles`);
+  assert.ok(file.length < 1e6, `${file.length} bytes`);
+  assert.deepEqual(gltf.nodes.filter(n => Number.isInteger(n.mesh)).map(n => n.name).sort(), [...house, ...square].sort());
   assert.equal(gltf.materials.length, 1);
-});
-
-test('hearth: its things of wood and clay are their own meshes, named to break', () => {
-  const names = gltf.meshes.map(m => m.name).filter(n => n.startsWith('breakable-'));
-  for (const what of ['barrel', 'pot', 'woodpile', 'cart']) assert.ok(names.some(n => n.startsWith(`breakable-${what}-`)), what);
+  assert.equal(gltf.textures.length, 1);
 });
