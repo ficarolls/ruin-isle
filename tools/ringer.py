@@ -120,9 +120,9 @@ tag(blob(BELL_C + AXIS * .26, .045, n=6, m=4), 'Clapper', CLAP, sick=1.0)
 WINGS = {}
 for side, s in (('L', 1), ('R', -1)):
     shoulder = Vector((-.16, s * .12, .66))
-    elbow = Vector((-.2, s * .42, .82))
-    wrist = Vector((-.3, s * .62, .78))
-    tips = [Vector((-.08, s * 1.0, .9)), Vector((-.38, s * .98, .62)), Vector((-.6, s * .74, .5))]
+    elbow = Vector((-.2, s * .5, .86))
+    wrist = Vector((-.32, s * .78, .8))
+    tips = [Vector((-.04, s * 1.3, .96)), Vector((-.44, s * 1.28, .6)), Vector((-.72, s * .95, .46))]
     WINGS[side] = (shoulder, elbow, wrist)
     tag(tube([shoulder, elbow, wrist], [.035, .03, .025], n=5), f'Wing{side}1', BONE)
     for t in tips:
@@ -144,9 +144,9 @@ for side, s in (('L', 1), ('R', -1)):
 LEGS = {}
 for side, s in (('L', 1), ('R', -1)):
     hip = Vector((-.28, s * .09, .44))
-    foot = Vector((-.24, s * .12, .1))
+    foot = Vector((-.22, s * .12, .26))
     LEGS[side] = (hip, foot)
-    tag(tube([hip, Vector((-.34, s * .12, .26)), foot], [.055, .04, .03], n=5), f'Leg{side}', BODY_DARK)
+    tag(tube([hip, Vector((-.32, s * .12, .34)), foot], [.06, .045, .035], n=5), f'Leg{side}', BODY_DARK)
     for k in (-1, 0, 1):
         tag(tube([foot, foot + Vector((.07, k * .04, -.07))], [.014, .003], n=4), f'Leg{side}', CLAW)
 
