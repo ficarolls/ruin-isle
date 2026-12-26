@@ -13,6 +13,7 @@ import { bindIsle } from './levels/isle/make.js';
 import { harm, settleHarm } from './harm.js';
 import { bindRules } from './toys.js';
 import { endMemory, found, initIsle, readIsle, restoreIsle, talePhase } from './story.js';
+import { lostPhase } from './lost.js';
 import { addEnemy } from './enemies.js';
 import { PARTS } from './levels/isle/index.js';
 import {
@@ -141,7 +142,7 @@ function readButtons(run, input) {
   const power = Boolean(input.power);
   // By a thing that answers the key (a door, a lectern) a fresh press is the part's action (run.act), never the Dawn.
   const act = accepting && power && !run.buttons.power && !!levelOf(run).acts?.(run);
-  if (act) run.act = run.tick;
+  if (act) run.act = run.tick + 1;
   else if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
   // A press kept while the Dawn was full is forgotten once a blow takes some of it.
   if (!arsenal.dawnReady(run)) run.buffer.power = false;
@@ -949,7 +950,10 @@ export const ISLE_PHASES = {
     takeHearts(run, at.events);
     levelOf(run).update(run, at.events);
     // Parts, then the story (build.md 23): the tale reads what this tick did.
-    if (arsenal.taviOn(run)) talePhase(run, at.events);
+    if (arsenal.taviOn(run)) {
+      talePhase(run, at.events);
+      lostPhase(run, at.events);
+    }
   },
   marks: fromLevel('marks')
 };

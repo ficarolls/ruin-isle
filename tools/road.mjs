@@ -26,10 +26,11 @@ for (const set of sets) {
   // The road is about what breaks and falls: the story's own gates stand open for it.
   for (const c of level.colliders) if (c.gate) run.gates[c.gate] = 'open';
   restore(run, set);
-  const { missing } = roadHolds(run, data.road, data.bounds);
+  const { missing, blockers } = roadHolds(run, data.road, data.road.bounds ?? data.bounds);
   if (missing.length) {
     cut++;
-    console.log(`cut: ${missing.join(', ')} with ${JSON.stringify(set)}`);
+    const doors = blockers.map(id => `${data.things.find(t => t.id === id)?.kind ?? 'toy'} ${id}`);
+    console.log(`cut: ${missing.join(', ')} with ${JSON.stringify(set)}${doors.length ? `; blocked by ${doors.join(', ')}` : ''}`);
   }
 }
 console.log(`${part}: ${sets.length} sets, ${cut} cut the road, ${((Date.now() - started) / 1000).toFixed(1)} s`);

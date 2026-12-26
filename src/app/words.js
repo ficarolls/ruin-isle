@@ -173,6 +173,11 @@ export const LINES = {
  * `clue`: its lines are clues to who Flick is and stop for good at M3; `after`: what he says instead once reconciled.
  */
 export const OCCASIONS = {
+  lost: { pause: 0, lines: [
+    'That chimney\'s smoking. Someone\'s home.',
+    'That light keeps looking at us.',
+    'From up high you\'d see it. Probably.'
+  ] },
   burn: { pause: 40, lines: [
     'I didn\'t do that. You did that. We should leave.',
     'Beautiful. Terrible. Beautiful.',
@@ -297,7 +302,7 @@ export const MOOD_OF = {
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
   temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud',
-  hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh'
+  hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', lost: 'idle'
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';

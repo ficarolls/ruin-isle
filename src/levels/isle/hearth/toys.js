@@ -21,7 +21,8 @@ export const NAMES = ['barrel-1', 'pot-1', 'barrel-2', 'pot-2', 'barrel-3', 'pot
 const HOUSE_SOLIDS = [...villageColliders().filter(c => /^house-\d+/.test(c.name)), ...HOUSES.flatMap((h, i) => {
   const s = SHELLS[i];
   if (!s.plinth) return [];
-  const f1 = s.stairs.length ? s.stairs.at(-1).f1 : s.plinth.f1, f0 = s.plinth.f0, mid = out(h, 0, (f0 + f1) / 2);
+  // and a metre and a half of the square before them, where one walks up to the door.
+  const f1 = (s.stairs.length ? s.stairs.at(-1).f1 : s.plinth.f1) + 1.5, f0 = s.plinth.f0, mid = out(h, 0, (f0 + f1) / 2);
   return [{ box: true, turn: h.yaw, ...mid, hx: (s.plinth.a1 - s.plinth.a0) / 2, hz: (f1 - f0) / 2 }];
 })];
 function offWalls(x, z) {
