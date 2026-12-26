@@ -47,7 +47,25 @@ export const EMBER = { x: -158, z: -193.5, ring: 4.5 };
 /** The dry thicket where the flame is tried first: within 20 m of the burning tree, north of it. */
 export const THICKET = { x: -170, z: -186, r: 7 };
 /** The great mass of roots behind the burning tree (postcard 06): rock, the foot of something huge. */
-export const ROOT_MASS = { x: -176, z: -212, r: 6.5 };
+/** The root mass: the forest's hero object, 31 m from the riddle bank's eye in the right half of its frame (isle-wood's
+ *  frame 3), on the far bank north of the basin's taper. Its trunk r 3.6 (the sculpt's 3.5 m); its roots are walls. */
+export const ROOT_MASS = { x: -151, z: -217, r: 3.6 };
+const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
+  turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
+/** A low rim of root along the glade's cliff at its south-west, where the sea and the shore lie 8-14 m under it: each a
+ *  wall from (x0, z0) to (x1, z1), `w` wide, up to `top`, 1.1 m over the glade. A shove or a blow stops at it; a jump
+ *  (1.25 m) goes over it, so one may still leap off on purpose. The rules decide; isle-wood draws it from this list. */
+export const GLADE_RIM = [
+  { x0: -225.3, z0: -224.2, x1: -226, z1: -229.4, w: .7, top: FLOOR + 1.1 },
+  { x0: -226, z0: -229.4, x1: -226, z1: -234.6, w: .7, top: FLOOR + 1.1 },
+  { x0: -226, z0: -234.6, x1: -225.1, z1: -239.8, w: .7, top: FLOOR + 1.1 },
+  { x0: -225.1, z0: -239.8, x1: -222.8, z1: -244.5, w: .7, top: FLOOR + 1.1 },
+  { x0: -222.8, z0: -244.5, x1: -219.5, z1: -248.5, w: .7, top: FLOOR + 1.1 },
+  { x0: -219.5, z0: -248.5, x1: -215.9, z1: -251.9, w: .7, top: FLOOR + 1.1 },
+  { x0: -215.9, z0: -251.9, x1: -212.8, z1: -256, w: .7, top: FLOOR + 1.1 },
+  { x0: -212.8, z0: -256, x1: -208.7, z1: -259.3, w: .7, top: FLOOR + 1.1 },
+  { x0: -208.7, z0: -259.3, x1: -203.8, z1: -261.1, w: .7, top: FLOOR + 1.1 }
+];
 /** The riddle's bank by the torch, where the road arrives heading west and the whole riddle stands in one frame. */
 export const BANK = { x: -128, z: -203.5 };
 /** Old Antler's glade by the western cliff: flat, 62 m across. He sleeps in his bed in its middle, head to the sea. */
@@ -140,7 +158,10 @@ export function land(x, z) {
   if (x >= RIDGE.x0 && x <= RIDGE.x1 && z >= RIDGE.z0 && z <= RIDGE.z1) y = Math.max(y, mix(UPPER, y, (RIDGE.z1 - z) / (RIDGE.z1 - RIDGE.z0)));
   const bed = Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1));
   if (bed < BED.mound) y = Math.max(y, mix(BED.rim, y, smoothstep(2, BED.mound, bed)));
-  return y;
+  // Under the sea's face it is the sea: the coast's slope runs on under the water (5 m down at the glade's cliff foot),
+  // and a hero who landed on it stood there under the water for ever instead of going back (sim.js: only no floor
+  // under the sea is the sea).
+  return y < 0 ? null : y;
 }
 
 /** Whether (x, z) lies in Old Antler's bed: his board's outline asleep, its corners rounded as the board's. */
@@ -183,8 +204,6 @@ export const WATER = Array.from({ length: Math.ceil((BROOK.z1 - BROOK.z0) / 2.5)
 // third rows by a seeded list that keeps every way, place and deck clear: one is inside a forest, not in a park.
 const PLACED = [
   [-110, -230, 2.6], [-132, -214, 2.4], [-128, -232, 2.8], [-150, -220, 3],
-  // The Elder's kind of foot at the right edge of the riddle's frame (isle-wood's view, 25-30 m off).
-  [-150, -214, 3.5],
   [-120, -210, 2], [-143, -213, 1.4], [-155, -212.5, 1.6],
   [-184, -186, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8],
   // A curtain between the burning tree and the glade (the first blind player saw the open sky through it): the way
@@ -259,10 +278,20 @@ function roots() {
 export const ROOTS = roots();
 
 const trunk = ([x, z, r], high) => ({ x, z, r, high, name: 'trunk' });
+/** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
+ *  (x0, z0) to (x1, z1), `w` wide, up to `top` over its ground. Its east side is drawn in: no root toward the water. The picture reads this list; the rules decide. */
+const ROOT_OFFSETS = [[-3.06, -.31, -9.69, -.92, 1.9, 4.15], [-2.45, 1.8, -7.75, 5.71, 3.4, 5.07], [1.87, -2.45, 3.67, -4.79, 2.14, 4.83], [-1.56, -2.62, -5.27, -8.91, 3.74, 4.73]];
+export const ROOT_MASS_ROOTS = ROOT_OFFSETS.map(([a, b, c, d, w, top]) => ({ x0: ROOT_MASS.x + a, z0: ROOT_MASS.z + b, x1: ROOT_MASS.x + c,
+  z1: ROOT_MASS.z + d, w, top: rootGround() + top }));
+/** The ground the sculpt stands on (isle-wood places it .4 m into the land under its middle). */
+function rootGround() { return (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4; }
+
 export const EDGES = [
   ...GIANTS.map(g => trunk(g)),
   ...ROOTS.walls,
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
+  ...ROOT_MASS_ROOTS.map(rootWall),
+  ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.
   { x: PIP.x, z: PIP.z, r: 1.6, high: FLOOR + 1.4, name: 'stump' }

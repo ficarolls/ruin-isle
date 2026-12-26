@@ -1,7 +1,9 @@
 // The engine all guardians share: the four of the isle, the King and Halden. A guardian is a table, read here:
 //   guardian = { name, hp, parts: [{ below, moves, enter }], moves: { id: { tell, hits: [{ at, shape }], near, far, glint, open } } }
 // A move may also say `step` (metres the body goes over its first warning, back if negative), `then` (moves it leads
-// into), `weight` (how often it is picked) and `recover`.
+// into), `weight` (how often it is picked) and `recover`. From the second fire lit before the fight a guardian also
+// chains its `links` (`{ move: [moves it leads into] }`, of its current part, each with its own wind-up); from the
+// third a part's `extra` joins its moves (design.md 23: it links its moves, then has one more).
 // A guardian that is more than a body (Old Antler, whose back is a board) may give `walk(run, e)` (its own way of going
 // when no move fits: true if it went), `drive(run, e, move)` (its own going during a move: true if it went),
 // `mark(run, e, shape, hit)` (where and how high a hit lands: `{ x, z, y, fx, fz }`) and `immune(run, e, hit)`.
@@ -173,7 +175,9 @@ function after(run, e, spec, events) {
   const gap = distance(e, run.hero);
   const tired = e.moves % spec.tire === 0;
   // The promised rest comes first: no move leads past it.
-  const next = !tired && (move.then ?? []).find(name => gap >= (spec.moves[name].near ?? 0) && gap <= spec.moves[name].far);
+  const part = spec.parts[e.part], own = [...part.moves, ...arsenal.stage(run) >= 3 && part.extra ? [part.extra] : []];
+  const links = arsenal.stage(run) >= 2 ? (spec.links?.[e.move] ?? []).filter(name => own.includes(name)) : [];
+  const next = !tired && [...move.then ?? [], ...links].find(name => gap >= (spec.moves[name].near ?? 0) && gap <= spec.moves[name].far);
   if (next) {
     begin(run, e, next, events);
     return;

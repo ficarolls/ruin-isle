@@ -17,7 +17,7 @@ export const forestView = {
   bend,
   lights,
   // The scene of the power and the hero in it (beings.js, isle-forest's).
-  shot: (run, rig, at, real, calm) => { if (!flameShot(run, rig, at, real, calm, eyeInTrunk)) riseShot(run, rig, at, real, calm); },
+  shot: (run, rig, at, real, calm) => { if (!flameShot(run, rig, at, real, calm, eyeInTrunk)) riseShot(run, rig, at, real, calm, eyeInTrunk); },
   heroPose: flameHeroPose,
   async build({ toon }, files) {
     const group = new THREE.Group();

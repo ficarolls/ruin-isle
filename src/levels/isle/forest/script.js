@@ -14,7 +14,7 @@ import { BED, ELDER, EMBER, FLOOR, GIANTS, GLADE, HALL, SHELVES, SPOTS, THICKET,
 import { GLADE_TREES, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
 import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
-  play, points, pose, yawOf } from './antler.js';
+  play, points, pose, ringPoint, yawOf } from './antler.js';
 import { CLIPS, sample, PLACES } from './antlerPath.js';
 
 const steps = ['wood', 'flame', 'glade', 'antler', 'free'];
@@ -22,11 +22,18 @@ const reached = (name, target) => steps.indexOf(name) >= steps.indexOf(target);
 
 // ---------------------------------------------------------------- numbers
 /** The burning tree's scene: how near, how long (at most 6 s), how long power is held to skip it. */
+/** The rise: how long Tavi is held on his back (at most 4 s, the spec's limit), and where a skip or a second rise begins. */
+export const RISE = { hold: 230, seen: 270 };
 /** How near the way in the entrance's line is said. */
 export const ENTRANCE = 30;
-export const FLAME = { near: 2.6, ticks: 340, skip: 30, hello: 30, rude: 150 };
+/**
+ * The burning tree's scene, in ticks: eyes open in the hollow; the flame steps out and Flick greets it (`hello`); it
+ * looks him up and down and turns its back, a held silence, then Flick's "...Rude." (`rude`); it bows to Tavi and goes
+ * along his arm into the blade (`blade`); Tavi lifts the burning sword, held at the top; the end (`ticks`, under 7 s).
+ */
+export const FLAME = { near: 2.6, ticks: 408, skip: 30, hello: 52, rude: 230, blade: 312 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
-export const BACK = { torch: 1.1, root: 1.3, burns: 3, breathe: 240, walk: 150, again: 12, stand: 120 };
+export const BACK = { torch: 1.1, root: 1.3, burns: 5, breathe: 240, walk: 150, again: 12, stand: 120 };
 /** The glade turns asleep (a half turn round its board's middle) only from these hidden places, at most three times. */
 export const HIDDEN = [
   { x: ELDER.x + 13, z: ELDER.z + 6, y: SHELVES.s2, r: 4, name: 'hollow' },
@@ -41,11 +48,11 @@ export const BOWL = { near: 2.2 };
 /** Rosters by fires lit before this one (1, 2, 3): the forest's foes grow in number and mix, soldiers from two. */
 export const GROUPS = {
   felling: { x: -138, z: -234, y: FLOOR, r: 12, spots: [[-142, -228], [-134, -238], [-146, -236], [-138, -226]],
-    roster: [['thornling', 'thornling'], ['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'soldier']] },
+    roster: [['thornling', 'thornling'], ['thornling', 'thornling', 'thornling', 'pretender'], ['thornling', 'thornling', 'thornling', 'soldier']] },
   thicket: { x: THICKET.x, z: THICKET.z, y: FLOOR, r: 10, spots: [[-174, -184], [-166, -189], [-172, -190], [-168, -183]],
-    roster: [['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'pretender', 'soldier'], ['thornling', 'thornling', 'pretender', 'soldier']] },
-  rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-176, -218], [-170, -228], [-178, -226]],
-    roster: [['pretender'], ['pretender', 'thornling'], ['pretender', 'pretender']] },
+    roster: [['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'pretender', 'soldier'], ['thornling', 'pretender', 'pretender', 'soldier']] },
+  rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-172, -220], [-170, -228], [-176, -228], [-166, -230]],
+    roster: [['pretender'], ['pretender', 'thornling', 'thornling'], ['pretender', 'pretender', 'thornling', 'soldier']] },
   upper: { x: -155, z: -210, y: FLOOR + 16, r: 5, spots: [[-155, -208]],
     roster: [[], ['pretender'], ['pretender']] }
 };
@@ -104,7 +111,7 @@ function antlerWalk(run, e) {
     if (Math.abs(angleGap(angle, st.angle)) < .02) return true;
   }
   const next = angle + ROUND.walk / 60 / ROUND.r;
-  const to = { x: GLADE.x + Math.cos(next) * ROUND.r, z: GLADE.z + Math.sin(next) * ROUND.r };
+  const to = ringPoint(next, ROUND.r);
   const fx = to.x - e.x, fz = to.z - e.z, d = Math.hypot(fx, fz) || 1;
   Object.assign(e, { x: to.x, z: to.z, fx: fx / d, fz: fz / d });
   void a;
@@ -130,13 +137,15 @@ function antlerDrive(run, e, move) {
     if (e.stateTick > first) return true;
     const before = position(e);
     const point = { x: e.x, z: e.z };
-    groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, run.solids);
+    // By his own will: the charge stops at the glade's edge, as his walk does (before, it ran him out over the cliff).
+    groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, run.solids, true);
     Object.assign(e, point);
     if (distance(before, e) < per * .4 && e.stateTick > 4 && GIANTS.some(([x, z, r]) => Math.hypot(e.x - x, e.z - z) < r + e.radius + 1)) {
       // Into a giant's trunk: he staggers and stands stunned, open.
       run.marks = run.marks.filter(m => m.enemyId !== e.id);
       Object.assign(e, { state: 'stun', stateTick: 0, stateTicks: ANTLER.stun, cast: null });
-      run.story.events?.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
+      // Told in this tick's events by antlerStep (the drive has none): the charge's marks end with his kneel.
+      e.knelt = run.tick;
     }
     return true;
   }
@@ -147,8 +156,9 @@ function antlerDrive(run, e, move) {
 const lapOf = (e, tick) => ({ from: tick, angle: Math.atan2(e.z - GLADE.z, e.x - GLADE.x), r: (ROUND.ring[0] + ROUND.ring[1]) / 2 });
 function lapAt(lap, tick) {
   const t = Math.max(0, tick - lap.from - ANTLER.moves.lap.hits[0].at) / 60;
-  const a = lap.angle + ROUND.run * t / lap.r;
-  return { x: GLADE.x + Math.cos(a) * lap.r, z: GLADE.z + Math.sin(a) * lap.r, fx: -Math.sin(a), fz: Math.cos(a) };
+  const a = lap.angle + ROUND.run * t / lap.r, p = ringPoint(a, lap.r), q = ringPoint(a + .01, lap.r);
+  const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1;
+  return { x: p.x, z: p.z, fx: dx / d, fz: dz / d };
 }
 
 /** Where a hit lands, and how high: on his back, over its front or its rear, on the hero riding him, on his lap. */
@@ -331,12 +341,16 @@ function flameStep(run, events) {
     s.flame = 'scene';
     s.flameTick = 0;
     s.skipHeld = 0;
-    events.push({ type: 'flame', state: 'scene', ...position(EMBER) }, { type: 'say', line: 'emberHello', always: true });
+    events.push({ type: 'flame', state: 'scene', ...position(EMBER) });
   }
   if (s.flame !== 'scene') return;
   hero.still = hero.locked = run.tick + 2;
   s.skipHeld = run.buttons?.powerHeld ? s.skipHeld + 1 : 0;
   s.flameTick++;
+  // The scene's two lines at their beats, and the blade alight from the moment the flame goes into it.
+  if (s.flameTick === FLAME.hello) events.push({ type: 'say', line: 'emberHello', always: true });
+  if (s.flameTick === FLAME.rude) events.push({ type: 'say', line: 'emberRude', always: true });
+  if (s.flameTick >= FLAME.blade) hero.litUntil = Math.max(hero.litUntil ?? 0, run.tick + 600);
   if (s.flameTick >= FLAME.ticks || s.skipHeld >= FLAME.skip) {
     s.flame = 'taken';
     if (run.powers && !run.powers.flame) {
@@ -365,6 +379,10 @@ function antlerStep(run, events) {
       if (onHisBack(run)) {
         a.mode = 'wake';
         play(a, 'Wake', run.tick, true);
+        // Seen once: a later rise (after leaving the forest with the fight unfinished) comes up at once.
+        if (s.riseSeen) a.since = run.tick - RISE.seen;
+        s.riseSeen = true;
+        s.riseSkip = 0;
         events.push({ type: 'rise', ...position(s.board.pose) }, { type: 'say', line: 'antlerWake' }, { type: 'save', why: 'rise' });
       }
     }
@@ -375,6 +393,12 @@ function antlerStep(run, events) {
     return;
   }
   if (a.mode === 'wake') {
+    // The scene of the rise (the view's eye on him from the ground): Tavi is held, safe on his back, for at most
+    // RISE.hold; power held skips to the end of it.
+    const t = run.tick - a.since;
+    s.riseSkip = run.buttons?.powerHeld ? (s.riseSkip ?? 0) + 1 : 0;
+    if (s.riseSkip >= FLAME.skip && t < RISE.seen) a.since = run.tick - RISE.seen;
+    if (t < RISE.hold && onHisBack(run)) hero.still = hero.locked = run.tick + 2;
     pose(a, s.board, run.tick);
     if (clipDone(a, run.tick)) {
       play(a, 'Idle', run.tick, true);
@@ -382,8 +406,13 @@ function antlerStep(run, events) {
     }
     return;
   }
+  if (s.slid) {
+    if (hero.air) hero.top = Math.min(hero.top, FLOOR + 1);
+    else s.slid = false;
+  }
   if (a.mode === 'fight') {
     if (!e) return;
+    if (e.knelt === run.tick) events.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
     if (e.state === 'awake') {
       s.fight.won = true;
       a.mode = 'healed';
@@ -411,7 +440,8 @@ function antlerStep(run, events) {
     // After his first part he will not carry the hero: whoever lands on his back is shaken off at once.
     if (e.part >= 1 && e.state !== 'shift' && onHisBack(run)) slideOff(run, events, false);
     // A fire under him in part 2: he panics, stands open.
-    if (e.part === 1 && ['move', 'recover'].includes(e.state) && fireUnder(run, e)) {
+    // Not in the first two seconds of the part: he has just thrown the hero off and stands to look (BACK.stand).
+    if (e.part === 1 && ['move', 'recover'].includes(e.state) && !(e.calm > run.tick) && fireUnder(run, e)) {
       Object.assign(e, { state: 'stun', stateTick: 0, stateTicks: 120 });
       events.push({ type: 'panic', id: e.id, ...position(e) });
     }
@@ -472,7 +502,10 @@ function slideOff(run, events, say = true) {
   const board = run.story.board, p = board.pose, right = { x: -Math.sin(p.yaw), z: Math.cos(p.yaw) };
   const { hero } = run, far = board.hw - local(p, hero.x, hero.z).s + 1.2;
   groundOf(run).slide(hero, right.x * far, right.z * far, run.tuning.hero.radius, run.gates, run.solids);
-  Object.assign(hero, { air: 1, vy: 0, on: null, top: hero.y });
+  // A slide down his flank, not a fall: it costs no hearts. A fall's harm is counted from `top`; while the slide lasts
+  // antlerStep holds it at the glade (see `slid`).
+  Object.assign(hero, { air: 1, vy: 0, on: null, top: FLOOR + 1 });
+  run.story.slid = true;
   if (say) events.push({ type: 'say', line: 'antlerThrow' });
   events.push({ type: 'thrown', ...position(hero) });
 }

@@ -125,6 +125,8 @@ export function sceneOf({ state, level, step, waking, part, lit = 0, film, story
     // The film of the first fire: silence until the column takes (2.8 s), then the theme.
     if (film === 'sunrise') return (story?.film ?? 0) < 168 ? 'silence' : 'shore';
     if (film === 'memory' || part === 'terrace') return 'memory';
+    // The forest's scene of the power: a hush while the two flames meet, the theme as Tavi lifts the burning sword.
+    if (part === 'forest' && story?.flame === 'scene') return (story.flameTick ?? 0) < 312 ? 'silence' : 'shore';
     if (part === 'meadow' && (step === 'watcher' || step === 'court' && story?.wave > 0)) return 'fight';
     return lit > 0 ? 'meadow' : 'isleDawn';
   }

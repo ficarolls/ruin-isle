@@ -9,6 +9,7 @@ import { directions, REACTION } from './dodge.js';
 import { specOf, warningTimes } from '../shadow.js';
 import { guardianSpec } from '../guardian.js';
 import { WORLD_HURTS } from '../toys.js';
+import { overlap as heights } from '../space.js';
 
 const BUSY = 6 * 60;
 // A hurt from a thing of the world must follow its warning by this many ticks at least (spec falls).
@@ -45,6 +46,9 @@ const states = {
   tusk: light,
   orrin: light,
   soldier: light,
+  // A thornling rolls at the hero in `move`: a counter meets the roll and throws it open.
+  thornling: { ...light, move: [...light.move, 'dizzy'] },
+  pretender: light,
   tusker: { spawn: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'recover', 'dizzy', 'dead'],
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },
   warden: { wake: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'dead'],
@@ -420,7 +424,8 @@ export function createInspector(run) {
       }
       // A dash and the Keeper's lunge go through bodies; the lunge comes out clear of them.
       const passing = hero.state === 'dash' || hero.state === 'strike' && hero.move?.motion === 'lunge' && hero.strikePhase === 'active';
-      const overlap = heroSolid && !passing ? e.radius + tuning.hero.radius - distance(e, hero) : 0;
+      // Height is real, as in separateHero: a hero riding above a body (Old Antler's back) does not overlap it.
+      const overlap = heroSolid && !passing && heights(e, hero) ? e.radius + tuning.hero.radius - distance(e, hero) : 0;
       persistent(`hero:${e.id}`, overlap, Infinity, e.id, 'Overlaps hero', PLACE_GRACE);
     }
   }
@@ -468,7 +473,8 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'awake', 'shift', 'fall', 'finish', 'catch', 'still', 'loom'].includes(e.state) || status !== 'play') {
+      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'dying', 'awake', 'shift', 'fall', 'finish', 'catch', 'still', 'loom'].includes(e.state) || status !== 'play' ||
+        e.pretends) {  // a pretender stands still as a tree while it is seen: that is its trick, not a stall
         busy.delete(e.id);
         continue;
       }
