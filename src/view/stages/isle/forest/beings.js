@@ -78,7 +78,7 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
     // StepOut: the two flames from behind Tavi's shoulder, the trunk and its hollow behind them.
     twoEye: at(-.5, 1.25, .2),
     // LookOver: over Flick's shoulder onto the White Flame looking him over.
-    lookEye: { x: flick.x - S.x * 1.1 - D.x * .75, y: y + .12, z: flick.z - S.z * 1.1 - D.z * .75 },
+    lookEye: { x: flick.x - S.x * 1.25 + D.x * .05, y: y + .1, z: flick.z - S.z * 1.25 + D.z * .05 },
     // TurnBack: over the White Flame's turned back onto Flick's face as he is snubbed.
     backEye: { x: white.x + S.x * 1.1 - D.x * .7, y: y + .1, z: white.z + S.z * 1.1 - D.z * .7 },
     // Bow: low beside the White Flame (the bark leaves no room behind it), up at Tavi's face as it bows to him.
@@ -100,10 +100,11 @@ function flameAt(run, t) {
   if (clip === 'Peek') { p = inHollow; yaw = face(o, h); }
   else if (clip === 'StepOut') { p = lerp3(inHollow, st.white, ease(k)); yaw = face(p, st.flick); }
   else if (clip === 'TurnBack') yaw = atFlick;                       // the motion itself turns it round
-  else if (clip === 'Bow') yaw = atTavi;
+  else if (clip === 'Bow') { p = { ...st.white, y: st.white.y - .3 * ease(k / .3) }; yaw = atTavi; }
   else if (clip === 'IntoBlade') {
     // Along his arm, from the hand up to the blade, thinning as it goes.
-    p = k < .45 ? lerp3(st.white, st.hand, ease(k / .45)) : lerp3(st.hand, st.tip, ease((k - .45) / .55));
+    const low = { ...st.white, y: st.white.y - .3 };
+    p = k < .45 ? lerp3(low, st.hand, ease(k / .45)) : lerp3(st.hand, st.tip, ease((k - .45) / .55));
     yaw = atTavi;
     size = 1 - .9 * ease(k);
   } else if (clip === 'Idle') size = 0;
