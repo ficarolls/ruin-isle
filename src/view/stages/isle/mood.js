@@ -52,8 +52,8 @@ const morning = {
 const noon = {
   ...morning,
   sun: [0, .9063, .4226],
-  sunlight: [1.65, 1.55, 1.34], skylight: [.34, .48, .72], bounce: [.27, .26, .23],
-  sunBands: [.02, .10, .50, .68], rimShade: [.5, .15, .60, .35], shadowRadius: .75,
+  sunlight: [1.13, 1.07, .95], skylight: [.32, .44, .64], bounce: [.24, .23, .22],
+  sunBands: [.02, .10, .50, .68], rimShade: [.5, .15, .60, .35], shadowRadius: .75, shadowFill: .79,
   horizonAway: [.28, .52, .86], horizonSun: [.48, .66, .96], horizonCurve: [.35, 1, 4],
   middleAway: [.075, .29, .76], middleSun: [.15, .43, .89], skyTop: [.018, .095, .43],
   haloColor: [.98, .91, .72], halo: [24, .025, 170, .20], aureole: [640, .46, 0, 0],
@@ -63,20 +63,21 @@ const noon = {
   sea: { deep: [.016, .135, .29], shoal: [.055, .43, .57], clear: [.31, .67, .68], glint: [2.3, 2, 1.55], foam: [.85, .98, 1.05] }
 };
 
-// Three fires: the western sun stays 7° above the sea, with gold under rose and violet.
+// Three fires: a low western sun and long cool shadows under gold, crimson and violet.
 const sunset = {
   ...morning,
-  sun: [-.9925, .1219, 0],
-  sunlight: [1.48, .84, .42], skylight: [.25, .29, .51], bounce: [.19, .18, .30], side: [.54, .32, -.72],
-  sunBands: [-.08, .10, .36, .64], rim: [2.5, -.35, .53, .9], rimShade: [.62, .17, 1.3, .54],
-  horizonAway: [.51, .34, .55], horizonSun: [1.28, .78, .39], horizonCurve: [.28, 1, 3],
-  middleAway: [.24, .19, .43], middleSun: [.88, .35, .43], skyTop: [.082, .057, .23], skyHeights: [0, .19, .16, .73],
-  haloColor: [1, .55, .24], halo: [8, .055, 145, .45],
-  aureoleColor: [1, .71, .36], aureole: [520, .92, 0, 0], discColor: [3.5, 2.6, 1.28], disc: [.99885, .99922],
+  sun: [-.997, .080, 0],
+  sunlight: [1.62, .88, .42], skylight: [.19, .22, .43], bounce: [.12, .13, .24], side: [.54, .32, -.72],
+  sunBands: [-.09, .075, .34, .63], rim: [2.5, -.35, .53, .9], rimShade: [.62, .17, 1.12, .36],
+  shadowFill: .65, shadowRadius: 1.25, sunsetBands: 1,
+  horizonAway: [.43, .24, .43], horizonSun: [1.23, .62, .25], horizonCurve: [.28, 1, 3],
+  middleAway: [.19, .12, .34], middleSun: [.51, .17, .37], skyTop: [.057, .031, .17], skyHeights: [0, .19, .12, .59],
+  haloColor: [1, .44, .18], halo: [9, .035, 150, .26],
+  aureoleColor: [1, .68, .29], aureole: [370, .68, 0, 0], discColor: [4.5, 3.05, 1.26], disc: [.9979, .99825],
   airDensity: [.0026, 1.7, .55, 1],
-  clouds: { ...morning.clouds, tint: [1.02, .51, .63], blend: [.17, .32, .21, .04] },
-  sea: { deep: [.035, .064, .18], shoal: [.12, .24, .37], clear: [.34, .37, .44], glint: [2.9, 1.58, .56], foam: [.78, .65, .67] },
-  seaRoad: .65
+  clouds: { ...morning.clouds, tint: [.92, .42, .57], blend: [.18, .44, .25, .05] },
+  sea: { deep: [.030, .053, .123], shoal: [.099, .19, .30], clear: [.28, .31, .39], glint: [3.15, 1.73, .49], foam: [.73, .61, .62] },
+  seaRoad: 1.5, night: [0, 0, .43, 0]
 };
 
 // Four fires: the same key light comes from the moon in the east. Blue fill keeps faces and edges readable.
@@ -91,23 +92,24 @@ const night = {
   airDensity: [.0021, 1.65, .58, 1],
   clouds: { ...morning.clouds, blend: [.18, .28, .20, .045] },
   sea: { deep: [.008, .020, .053], shoal: [.021, .063, .115], clear: [.057, .12, .19], glint: [.36, .53, .82], foam: [.23, .34, .50] },
-  moteColor: [1.0, .72, .40], night: [1, 1, .85, 0]
+  moteColor: [1.0, .72, .40], night: [1, 1, 1, 0]
 };
 
 // After the end: the real sun rises in the east through clean rose and gold.
 const dawn = {
   ...morning,
-  sun: [.96, .10, -.25],
-  sunlight: [1.40, .92, .64], skylight: [.37, .40, .59], bounce: [.29, .25, .30],
-  horizonAway: [.58, .44, .62], horizonSun: [1.28, .83, .47], horizonCurve: [.30, 1, 3],
-  middleAway: [.35, .29, .54], middleSun: [.82, .44, .53], skyTop: [.15, .15, .39], skyHeights: [0, .18, .12, .69],
-  haloColor: [1, .64, .35], halo: [9, .06, 120, .40], aureoleColor: [1, .77, .48], aureole: [440, .85, 0, 0],
-  discColor: [3.5, 2.85, 1.8], disc: [.9989, .99928],
-  airDensity: [.00125, 2.1, .45, 1],
-  clouds: { ...morning.clouds, tint: [1.05, .68, .78], blend: [.37, .33, .20, .06] },
-  sea: { deep: [.018, .095, .20], shoal: [.065, .37, .47], clear: [.36, .61, .61], glint: [2.35, 1.69, .88], foam: [.86, .91, .91] },
-  seaRoad: .24, stormEye: 0
+  sun: [.92, .285, -.27],
+  sunlight: [1.07, .87, .66], skylight: [.57, .57, .66], bounce: [.43, .41, .39],
+  fillBand: [1, .15, -.5, .84], sunMix: [.50, .19, .72], rimShade: [.5, .16, .68, .67], shadowRadius: 2.2,
+  horizonAway: [.68, .58, .68], horizonSun: [1.13, .86, .66], horizonCurve: [.27, 1, 2.7],
+  middleAway: [.40, .54, .75], middleSun: [.83, .57, .62], skyTop: [.14, .31, .60], skyHeights: [0, .19, .14, .71],
+  haloColor: [1, .78, .54], halo: [13, .035, 160, .19], aureole: [540, .55, 0, 0],
+  discColor: [3.7, 3.28, 2.37], disc: [.99937, .99965],
+  airDensity: [.00085, 2.35, .39, 1],
+  clouds: { ...morning.clouds, tint: [1.06, .86, .90], blend: [.39, .35, .21, .06] },
+  sea: { deep: [.018, .12, .22], shoal: [.068, .37, .48], clear: [.37, .63, .64], glint: [2.15, 1.74, 1.13], foam: [.86, .92, .94] },
+  seaRoad: .18, stormEye: 0, night: [0, 0, .22, 0]
 };
 
-export const NIGHT_MOON = { dir: night.sun, size: .044, halo: 1.35, color: [1.28, 1.52, 1.95] };
+export const NIGHT_MOON = { dir: night.sun, size: .044, halo: 2.2, color: [1.28, 1.52, 1.95] };
 export const HOURS = [stuck, morning, noon, sunset, night, dawn];

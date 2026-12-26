@@ -13,10 +13,14 @@ export const world = {
 // the old places, so they look as they always did).
 // Five circles: the four places' fires and the Hearth's own camp fire.
 export const LIVE = 5;
+export const WARM_LIGHTS = 4;
 export const shared = {
   ...air, ...world,
   uTime: { value: 0 },
   uFire: { value: new THREE.Vector4() },
+  uWarmLights: { value: Array.from({ length: WARM_LIGHTS }, () => ({
+    atRadius: new THREE.Vector4(), radiance: new THREE.Vector3()
+  })) },
   uNightGlow: { get value() { return 1 + air.uNight.value.z; } },
   uLive: { value: Array.from({ length: LIVE }, () => new THREE.Vector4()) },
   // Each fire's colour stays in its own place: x0, z0, x1, z1 of the land it may wake (the meadow's ends at the gorge).
@@ -65,7 +69,7 @@ float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a *
 export const AIR = /* glsl */`
 uniform vec3 uSun, uHorizonAway, uHorizonSun, uMiddleAway, uMiddleSun, uSkyTop, uHaloColor, uAureoleColor, uStormColor;
 uniform vec3 uHorizonCurve; uniform vec4 uSkyHeights, uHalo, uAureole, uAirDensity, uAirHeight, uAirRay;
-uniform float uStorm, uAirWait;
+uniform float uStorm, uAirWait, uSunsetBands;
 uniform vec4 uNight;
 // The clear sky in one direction. Warm round the sun, lilac opposite, deep teal above.
 vec3 skyColor(vec3 d) {
@@ -76,6 +80,13 @@ vec3 skyColor(vec3 d) {
   vec3 top = uSkyTop;
   vec3 c = mix(horizon, middle, smoothstep(uSkyHeights.x, uSkyHeights.y, h));
   c = mix(c, top, smoothstep(uSkyHeights.z, uSkyHeights.w, h));
+  if (uSunsetBands > 0.) {
+    float west = smoothstep(.16, .98, around);
+    float crimson = smoothstep(.012, .059, h) * (1. - smoothstep(.075, .25, h));
+    float gold = 1. - smoothstep(.007, .068, h);
+    c = mix(c, vec3(.73, .081, .13), crimson * (.37 + .34 * west) * uSunsetBands);
+    c += vec3(.78, .29, .034) * gold * west * uSunsetBands;
+  }
   float m = max(s, 0.);
   return c + uHaloColor * (pow(m, uHalo.x) * uHalo.y + pow(m, uHalo.z) * uHalo.w) + uAureoleColor * pow(m, uAureole.x) * uAureole.y + uStormColor * uStorm;
 }
@@ -97,15 +108,36 @@ uniform vec3 uSunlight, uSkylight, uBounce, uSide;
 uniform vec4 uSunBands, uFillBand, uRim, uRimShade;
 uniform vec3 uSunMix;
 uniform vec4 uFire;
-uniform float uNightGlow;
+uniform float uNightGlow, uShadowFill;
 // Two soft bands of sun, a cool sky fill that still models the form, warm light back from the ground.
 vec3 paint(vec3 albedo, vec3 n, vec3 v, float shade, float ao) {
   float nl = dot(n, uSun);
   float band = smoothstep(uSunBands.x, uSunBands.y, nl) * shade, top = smoothstep(uSunBands.z, uSunBands.w, nl) * shade;
   vec3 fill = mix(uBounce, uSkylight, n.y * .5 + .5) * (uFillBand.x + uFillBand.y * smoothstep(uFillBand.z, uFillBand.w, dot(n, uSide)));
-  vec3 light = fill * ao + uSunlight * (band * uSunMix.x + top * uSunMix.y) * mix(uSunMix.z, 1., ao);
+  vec3 light = fill * ao * mix(uShadowFill, 1., shade) + uSunlight * (band * uSunMix.x + top * uSunMix.y) * mix(uSunMix.z, 1., ao);
   float edge = pow(1. - max(dot(n, v), 0.), uRim.x) * smoothstep(uRim.y, uRim.z, dot(-v, uSun) * uRim.w + nl * uRimShade.x + uRimShade.y);
   return albedo * light + (albedo * .6 + .06) * uSunlight * edge * uRimShade.z * mix(uRimShade.w, 1., shade) * ao;
+}
+`;
+
+const WARM = /* glsl */`
+struct WarmLight { vec4 atRadius; vec3 radiance; };
+uniform WarmLight uWarmLights[${WARM_LIGHTS}];
+vec3 warmLight(vec3 albedo, vec3 n, vec3 at) {
+  vec3 light = vec3(0.);
+  for (int i = 0; i < ${WARM_LIGHTS}; i++) {
+    vec4 source = uWarmLights[i].atRadius;
+    if (source.w <= 0.) break;
+    vec3 delta = source.xyz - at;
+    float d2 = dot(delta, delta);
+    if (d2 >= source.w * source.w) continue;
+    float inverseD = inversesqrt(max(d2, .01));
+    float fade = 1. - smoothstep(0., 1., d2 * inverseD / source.w);
+    float face = dot(n, delta) * inverseD;
+    float wrap = max(smoothstep(-.24, .89, face), .34 * max(n.y, 0.));
+    light += uWarmLights[i].radiance * (fade * fade * wrap);
+  }
+  return (albedo + .045) * light * (.26 + 1.05 * (uNightGlow - 1.));
 }
 `;
 
@@ -165,7 +197,7 @@ varying vec3 vAt;
 varying vec4 vStone;
 #endif
 uniform float uTime; uniform float uFlash; ${fade ? 'uniform float uFade;' : ''}
-${NOISE}${AIR}${PAINT}${WORLD}${ash ? ASH : 'uniform vec4 uAsh;\n'}${head}`)
+${NOISE}${AIR}${PAINT}${WARM}${WORLD}${ash ? ASH : 'uniform vec4 uAsh;\n'}${head}`)
       .replace('#include <bumpmap_pars_fragment>', '#include <shadowmask_pars_fragment>\n#include <bumpmap_pars_fragment>')
       .replace('#include <lights_lambert_fragment>', '')
       .replace('#include <lights_fragment_begin>', '')
@@ -181,7 +213,7 @@ ao = mix(.30, 1., vStone.r);
 ${albedo}
 ${ash ? 'diffuseColor.rgb = ashen(diffuseColor.rgb, vAt); if (uAsh.x > 0.) glow += waveFront(vAt.xz) * vec3(1.05, .66, .2) * smoothstep(-1., 1.5, n.y);' : ''}`)
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
-vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + glow;
+vec3 outgoingLight = paint(diffuseColor.rgb, n, v, getShadowMask(), ao) + warmLight(diffuseColor.rgb, n, vAt) + glow;
 ${after}
 if (uFire.w > 0.) {
   vec3 toFire = uFire.xyz - vAt;

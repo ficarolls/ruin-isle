@@ -194,12 +194,15 @@ vec3 starlight(vec3 d) {
   // Project the upper hemisphere onto a diamond: no seam or pole, and no clock in the pattern.
   vec2 p = d.xz / (abs(d.x) + abs(d.z) + max(d.y, 0.)) * 108.;
   vec2 cell = floor(p), r = hash2(cell), point = .24 + .52 * r;
-  float kind = hash1(cell + 67.), size = mix(.038, .135, pow(kind, 6.));
+  float kind = hash1(cell + 67.), size = mix(.038, .135, pow(kind, 6.)) * 1.333;
   float pixel = min(.24, length(fwidth(p)) * .55);
   float star = 1. - smoothstep(max(0., size - pixel), size + pixel, length(fract(p) - point));
   star *= size * size / max(size * size, pixel * pixel);
-  return mix(vec3(.49, .65, 1.), vec3(1., .87, .74), r.x) * star
-    * smoothstep(.74, .99, kind) * smoothstep(.02, .25, d.y) * .88;
+  float arc = dot(d, normalize(vec3(.52, .57, -.64)));
+  float band = exp(-arc * arc * 63.) * (.25 + .75 * fbm(d.xz * 9. + d.y * 3.));
+  vec3 milk = vec3(.032, .042, .068) * band;
+  return (milk + mix(vec3(.49, .65, 1.), vec3(1., .87, .74), r.x) * star
+    * smoothstep(.74 - .14 * band, .99, kind) * .88) * smoothstep(.02, .25, d.y);
 }
 `;
 

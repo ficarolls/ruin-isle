@@ -7,7 +7,8 @@ import { inCrown, makeBodyLand } from './land.js';
 import { BACK_TREES, FIGURES, FIRE_PLACE, TOWER, TREE, WAKE } from '../../../../levels/isle/hearth/village.js';
 import { BOARDS, FIRE_LIGHT } from '../../../../levels/isle/hearth/shell.js';
 import { topOf } from '../../../../board.js';
-import { MAP_QUARTERS, WAKES, blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
+import { MAP_QUARTERS, blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
+import { makePoolMap, poolUniforms, POOL_HEAD, POOL_LIGHT } from './pools.js';
 
 
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
@@ -27,8 +28,10 @@ export const emptyHearth = (HEARTH, GROUND) => ({
 });
 
 const STATIC = staticBlocks();
-const MAP_NODES = Object.fromEntries(Object.keys(MAP_QUARTERS).map(part => ['Map' + part[0].toUpperCase() + part.slice(1), part]));
+const QUARTERS = Object.keys(MAP_QUARTERS);
+const MAP_NODES = QUARTERS.map(part => 'Map' + part[0].toUpperCase() + part.slice(1));
 const VILLAGE_COLD = 'vec3 cold = vec3(dot(diffuseColor.rgb, vec3(.30, .55, .15))) * vec3(.66, .72, .86); diffuseColor.rgb = mix(cold, diffuseColor.rgb, mix(.23, 1., step(.5, uLook)));';
+const SLOT = { head: 'varying float vSlot;\n', vertexHead: 'attribute float aSlot;\n', vertex: 'vSlot = aSlot;' };
 const PENNANT_WIND = `
 vec3 at = (modelMatrix * vec4(transformed, 1.)).xyz;
 float hem = clamp((1. - vStone.r) / .16, 0., 1.);
@@ -36,15 +39,38 @@ float breeze = sin(uTime * 2.3 + at.x * .91 + at.z * .72);
 vec3 sway = vec3(.058 * breeze, .028 * sin(uTime * 3.1 + at.x), .081 * breeze) * hem;
 transformed += inverse(mat3(modelMatrix)) * sway;
 `;
-const VILLAGER_IDLE = `
-vec3 at = (modelMatrix * vec4(transformed, 1.)).xyz;
-float phase = uTime * 1.75 + uPerson.x * .44 + uPerson.z * .35;
-float upper = smoothstep(.35, .98, (at.y - uPerson.y) / uPerson.w);
-float breath = sin(phase);
-vec2 sway = vec2(sin(phase * .61), cos(phase * .57)) * .018;
-vec3 shift = vec3((at.xz - uPerson.xz) * breath * .025 + sway, breath * .012).xzy;
-transformed += inverse(mat3(modelMatrix)) * shift * upper;
-`;
+
+function tag(geometry, slot) {
+  geometry.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(slot), 1));
+  return geometry;
+}
+
+function atlasGeometry(mesh, withColor = false) {
+  const { position, normal, uv, color } = mesh.geometry.attributes;
+  const geometry = new THREE.BufferGeometry().setIndex(mesh.geometry.index);
+  // The GLB positions and normals are quantized in each mesh's local frame. Decode before baking the transforms.
+  for (const [name, source] of [['position', position], ['normal', normal]]) {
+    const array = new Float32Array(source.count * 3);
+    for (let i = 0; i < source.count; i++) {
+      array[i * 3] = source.getX(i);
+      array[i * 3 + 1] = source.getY(i);
+      array[i * 3 + 2] = source.getZ(i);
+    }
+    geometry.setAttribute(name, new THREE.BufferAttribute(array, 3));
+  }
+  geometry.setAttribute('uv', uv);
+  if (withColor) {
+    const white = () => new THREE.BufferAttribute(new Uint8Array(position.count * 4).fill(255), 4, true);
+    geometry.setAttribute('color', color ?? white());
+  }
+  return geometry.applyMatrix4(mesh.matrixWorld);
+}
+
+function mergeBatch(geometries) {
+  const merged = mergeGeometries(geometries);
+  for (const geometry of geometries) geometry.dispose();
+  return merged;
+}
 
 function fireTongues(toon) {
   const tongues = [
@@ -94,23 +120,30 @@ const inVillageCrown = (x, y, z) => VILLAGE_TREES.some(({ crown, y: base = GROUN
 // The Hearth's own living circle round its camp fire: from the first rest by the lit fire, wider with every fire lit
 // (to the houses' doors, behind the houses, to the fields, to the shore). The isle's colour wave draws it (make.js).
 const LIVING = [0, 24, 36, 62, 120];
-// The five grey villagers are stand-ins (the driver's word, 26 Dec): they stay stone until rigged models of the same names come.
-const GREY_STANDINS = true;
 const hearthStory = run => (run.part === 'hearth' ? run.story : run.parts?.hearth?.story) ?? {};
+const lookOf = run => Math.min(4, run.lit?.length ?? 0);
+const flameScale = look => .5 + FIRE_LIGHT[look] / FIRE_LIGHT.at(-1) * 1.1;
 export const hearthView = {
   name: 'hearth',
-  fire: run => hearthStory(run).kindled ? { x: FIRE_PLACE.x, z: FIRE_PLACE.z, reach: LIVING[Math.min(4, run.lit?.length ?? 0)], box: { x0: -72, x1: 72, z0: -334, z1: -150 } } : null,
+  fire: run => hearthStory(run).kindled ? { x: FIRE_PLACE.x, z: FIRE_PLACE.z, reach: LIVING[lookOf(run)], box: { x0: -72, x1: 72, z0: -334, z1: -150 } } : null,
+  lights(run) {
+    if (!hearthStory(run).kindled) return [];
+    const look = lookOf(run), size = FIRE_LIGHT[look];
+    return [{ x: FIRE_PLACE.x, y: FIRE_PLACE.high + flameScale(look), z: FIRE_PLACE.z,
+      r: Math.min(LIVING[look] || 8, 8 + size * 1.45), strength: 1.15 + size * .17 }];
+  },
   // the trees' crowns are no place for the eye (in one it saw only leaves)
   // nor a house under its roof (its rooms too: there the eye comes close to the hero instead of going over the roof)
   eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z),
   files: ['hearth'],
   shapes: [{ role: 'ground', geometry: STATIC }],
   build({ toon, cue }) {
-    const land = makeBodyLand(toon);
+    const pools = poolUniforms();
+    const land = makeBodyLand(toon, pools);
     let bellIn = 9, gullsIn = 14, seed = 3;
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     return {
-      group: land.group,
+      group: land.group, pools,
       update(run, { dt, camera }) {
         if (camera && run.hero) land.update(camera.position, run.hero);
         if (!(dt > 0) || run.status !== 'play') return;
@@ -122,11 +155,10 @@ export const hearthView = {
       }
     };
   },
-  async load({ toon, group: stage }, files, breathe) {
+  async load({ toon, group: stage }, files, breathe, built) {
     const group = new THREE.Group();
     const material = blockMaterial(toon, 'hearth-blocks');
-    const meshes = new Set();
-    const add = (name, geometry, mat, cast = true, receive = true) => {
+    const add = (name, geometry, mat, cast = false, receive = true) => {
       const mesh = new THREE.Mesh(geometry, mat);
       mesh.name = name;
       mesh.castShadow = cast;
@@ -137,63 +169,62 @@ export const hearthView = {
     add('HearthBlocks', staticBlocks({ skip: { houses: true, tower: true, paving: true, props: true, people: true } }), material);
     await breathe();
 
-    const looks = { uLook: { value: 0 } };
-    const mapLit = Object.fromEntries(Object.keys(MAP_QUARTERS).map(part => [part, { value: 0 }]));
-    const atlas = files.hearth.scene.getObjectByName('Paving').material.map;
+    const looks = built?.pools ?? poolUniforms();
+    const uLit = { value: new Float32Array(QUARTERS.length) };
+    const scene = files.hearth.scene;
+    const node = name => scene.getObjectByName(name);
+    const atlas = node('Paving').material.map;
     const villageMaterial = (key, options = {}) => toon({ key, map: atlas, ash: false, uniforms: looks,
       head: 'uniform float uLook;\n', albedo: VILLAGE_COLD, ...options });
-    const village = villageMaterial('hearth'), houses = villageMaterial('hearth-houses');
-    // Lambert multiplies the plaster's vertex tint with the atlas before the Hearth's look tint.
-    houses.vertexColors = true;
-    // Light the first three houses, then four more, then the rest, in the order the player reaches them.
-    const glass = [1, 2, 3].map(look => toon({ key: `hearth-glass-${look}`, map: atlas, ash: false, uniforms: looks,
-      head: 'uniform float uLook;\n',
-      albedo: `float lit = step(${look - .5}, uLook); glow = diffuseColor.rgb * (1.6 * lit * uNightGlow); diffuseColor.rgb *= mix(.30, 1., lit);` }));
-    const pennants = villageMaterial('hearth-pennants', { vertexColors: true, vertex: PENNANT_WIND });
-    const lanterns = villageMaterial('hearth-lanterns', { vertexColors: true,
-      albedo: 'glow = diffuseColor.rgb * (1. - vStone.g) * (1.9 * uNightGlow);' });
-    const lookObjects = [];
-    files.hearth.scene.updateMatrixWorld(true);
-    files.hearth.scene.traverse(o => {
-      if (!o.isMesh) return;
-      const part = MAP_NODES[o.name];
-      const pane = /^House(\d+)Glass$/.exec(o.name);
-      const rank = pane ? WAKE.indexOf(Number(pane[1])) : -1;
-      const villager = /^Villager(\d+)(Awake)?$/.exec(o.name);
-      const awake = Boolean(villager?.[2]);
-      const addedAt = /^Look([234])$/.exec(o.name);
-      const figure = villager && FIGURES[Number(villager[1])];
-      const awakeMaterial = () => {
-        const floor = new THREE.Box3().setFromObject(o).min.y;
-        return toon({ key: `hearth-awake-${villager[1]}`, map: atlas, ash: false,
-          uniforms: { uPerson: { value: new THREE.Vector4(figure.x, floor, figure.z, figure.tall) } },
-          head: 'uniform vec4 uPerson;', vertex: VILLAGER_IDLE });
-      };
-      // The atlas gives the coast its rim colour. The green channel keeps that rim dark as the quarter lights.
-      const mat = part ? toon({ key: `hearth-map-${part}`, map: atlas, ash: false, vertexColors: true,
-        uniforms: { uMapLit: mapLit[part] }, head: 'uniform float uMapLit;\n',
-        albedo: `
-          vec3 gold = mix(vec3(.38, .23, .10), vec3(.54, .35, .15), vStone.g);
-          diffuseColor.rgb = mix(diffuseColor.rgb, gold * mix(.67, 1., vStone.g), uMapLit * .45);` })
-        : pane ? glass[rank < 3 ? 0 : rank < 7 ? 1 : 2]
-          : awake ? awakeMaterial()
-            : o.name === 'Pennants' ? pennants
-              : o.name === 'Look3' ? lanterns : o.geometry.hasAttribute('color') ? houses : village;
-      const mesh = add(o.name, o.geometry, mat, !part && !pane);
-      mesh.matrix.copy(o.matrixWorld);
-      mesh.matrixAutoUpdate = false;
-      meshes.add(mesh);
-      if (figure || addedAt) {
-        const min = figure ? WAKES[figure.name] : Number(addedAt[1]);
-        // The villagers are stand-ins until isle-cast-2's rigged ones come: grey stone only, at every look.
-        const showsAt = figure && GREY_STANDINS ? (awake ? Infinity : -Infinity) : figure && !awake ? -min : min;
-        lookObjects.push({ mesh, showsAt });
-        mesh.visible = showsAt < 0;
-      }
-    });
+    scene.updateMatrixWorld(true);
+    const houses = [atlasGeometry(node('Tower'), true)], windows = [];
+    for (const [rank, i] of WAKE.entries()) {
+      houses.push(atlasGeometry(node(`House${i}`), true));
+      windows.push({ geometry: tag(atlasGeometry(node(`House${i}Glass`)), rank), look: rank < 3 ? 1 : rank < 7 ? 2 : 3 });
+      await breathe();
+    }
+    const square = ['Paving', 'SquareProps', 'Look2', 'Look3', 'Look4'].map((name, i) =>
+      tag(atlasGeometry(node(name), true), i < 2 ? 0 : i));
+    const texture = makePoolMap(windows, square[3]);
+    add('HearthHouses', mergeBatch(houses), villageMaterial('hearth-houses', {
+      vertexColors: true, head: POOL_HEAD, albedo: 'diffuseColor.rgb *= vStone.rgb;\n' + VILLAGE_COLD, after: POOL_LIGHT
+    }), true);
+    add('HearthGlass', mergeBatch(windows.map(w => w.geometry)), villageMaterial('hearth-glass', {
+      ...SLOT, head: SLOT.head + 'uniform float uLook;\n',
+      albedo: `
+        float look = 1. + step(2.5, vSlot) + step(6.5, vSlot);
+        float lit = step(look - .5, uLook);
+        glow = diffuseColor.rgb * (1.6 * lit * uNightGlow);
+        diffuseColor.rgb *= mix(.30, 1., lit);`
+    }));
+    add('HearthSquare', mergeBatch(square), villageMaterial('hearth-square', {
+      vertexColors: true, head: POOL_HEAD, vertexHead: SLOT.vertexHead,
+      vertex: 'if (uLook + .5 < aSlot) transformed = vec3(0.);',
+      albedo: VILLAGE_COLD + '\nglow = diffuseColor.rgb * (1. - vStone.g) * (1.9 * uNightGlow);',
+      after: POOL_LIGHT
+    }));
+    // The atlas gives the coast its rim colour. The green channel keeps that rim dark as the quarter lights.
+    add('HearthMap', mergeBatch(MAP_NODES.map((name, i) => tag(atlasGeometry(node(name), true), i))), villageMaterial('hearth-map', {
+      ...SLOT, head: SLOT.head + 'uniform float uLit[4];\n', uniforms: { ...looks, uLit }, vertexColors: true,
+      albedo: `
+        vec3 gold = mix(vec3(.38, .23, .10), vec3(.54, .35, .15), vStone.g);
+        diffuseColor.rgb = mix(diffuseColor.rgb, gold * mix(.67, 1., vStone.g), uLit[int(vSlot + .5)] * .45);`
+    }));
+    // The grey people are stone stand-ins at every look, until their rigged models replace them.
+    const villagers = FIGURES.map((_, i) => atlasGeometry(node(`Villager${i}`)));
+    add('HearthVillagers', mergeBatch(villagers), villageMaterial('hearth'), true);
+    add('TreeCrown', atlasGeometry(node('TreeCrown'), true), villageMaterial('hearth-crown', {
+      vertexColors: true, albedo: 'diffuseColor.rgb *= vStone.rgb;\n' + VILLAGE_COLD
+    }), true);
+    add('Pennants', atlasGeometry(node('Pennants'), true), villageMaterial('hearth-pennants', { vertexColors: true, vertex: PENNANT_WIND }));
     await breathe();
 
-    const doors = doorBlocks().map(d => ({ name: d.name, mesh: add(`HearthDoor-${d.name}`, d.geometry, material, true, false) }));
+    const doors = doorBlocks(), uOpen = { value: new Float32Array(doors.length) };
+    const doorMaterial = blockMaterial(toon, 'hearth-doors', {
+      vertexHead: SLOT.vertexHead + 'uniform float uOpen[3];\n',
+      vertex: 'vTint = _tint; if (uOpen[int(aSlot)] > .5) transformed = vec3(0.);', uniforms: { uOpen }
+    });
+    const doorMesh = add('HearthDoors', mergeBatch(doors.map((door, i) => tag(door.geometry, i))), doorMaterial, false, false);
     await breathe();
 
     // The warm air over the camp fire, seen: a soft column of rising shimmer once the fire burns (it lifts a glider).
@@ -211,27 +242,30 @@ export const hearthView = {
     group.add(flame);
     group.visible = false;
     stage.add(group);
-    return { group, meshes, doors, looks, lookObjects, mapLit, flame, column };
+    return { group, doors: doors.map(d => d.name), doorMesh, uOpen, looks, uLit, texture, flame, column };
   },
-  show(full, on) { full.group.visible = on; },
-  drop({ group, meshes }) {
+  show({ group, looks, texture }, on) {
+    group.visible = on;
+    if (on || looks.uPoolMap.value === texture) looks.uPoolMap.value = on ? texture : null;
+  },
+  drop({ group, looks, texture }) {
     group.removeFromParent();
-    const materials = new Set();
+    if (looks.uPoolMap.value === texture) looks.uPoolMap.value = null;
+    texture.dispose();
     for (const mesh of group.children) {
-      if (!meshes.has(mesh)) mesh.geometry.dispose();
-      materials.add(mesh.material);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
     }
-    for (const material of materials) material.dispose();
   },
   reset(full, run) { hearthView.update(full, run); },
-  update({ doors, looks, lookObjects, mapLit, flame, column }, run) {
+  update({ doors, doorMesh, uOpen, looks, uLit, flame, column }, run) {
     const hearth = run.part === 'hearth' ? run : run.parts?.hearth;
-    for (const d of doors) d.mesh.visible = hearth?.gates?.[`door-${d.name}`] !== 'open';
-    const look = Math.min(4, run.lit?.length ?? 0), lit = !!hearth?.story?.kindled;
+    for (const [i, name] of doors.entries()) uOpen.value[i] = Number(hearth?.gates?.[`door-${name}`] === 'open');
+    doorMesh.visible = uOpen.value.includes(0);
+    const look = lookOf(run), lit = !!hearth?.story?.kindled;
     flame.visible = column.visible = lit;
     looks.uLook.value = look;
-    for (const { mesh, showsAt } of lookObjects) mesh.visible = showsAt < 0 ? look < -showsAt : look >= showsAt;
-    for (const [part, uniform] of Object.entries(mapLit)) uniform.value = run.lit?.includes(part) ? 1 : 0;
-    if (lit) flame.scale.setScalar(.5 + FIRE_LIGHT[look] / FIRE_LIGHT.at(-1) * 1.1);
+    for (const [i, part] of QUARTERS.entries()) uLit.value[i] = Number(run.lit?.includes(part) ?? false);
+    if (lit) flame.scale.setScalar(flameScale(look));
   }
 };

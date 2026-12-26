@@ -275,7 +275,6 @@ void main() {
       fireUniforms.uLit.value = lit;
       smokeUniforms.uSmoke.value = 1 - Math.min(1, lit * 3);
       smoke.visible = smokeUniforms.uSmoke.value > .01;
-      if (lit > .05) kit.shared.uFire.value.set(BOWL.x, BOWL.y + 2, BOWL.z, lit * 1.2);
     }
   };
 }

@@ -102,7 +102,7 @@ export function staticBlocks({ skip = {} } = {}) {
   return mergeGeometries(parts);
 }
 
-/** The doors that open, each its own geometry (hidden once open). */
+/** The geometry for each door, in closed position. */
 export function doorBlocks() {
   return SHELLS.flatMap(({ door }, i) => {
     if (!door) return [];
@@ -123,9 +123,9 @@ export function doorBlocks() {
 }
 
 /** The part's material for tinted blocks. */
-export function blockMaterial(toon, key) {
-  return toon({ key, vertexHead: 'attribute vec3 _tint;', head: 'varying vec3 vTint;', vertex: 'vTint = _tint;',
-    albedo: 'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));' });
+export function blockMaterial(toon, key, { vertexHead = '', ...options } = {}) {
+  return toon({ key, vertexHead: 'attribute vec3 _tint;\n' + vertexHead, head: 'varying vec3 vTint;', vertex: 'vTint = _tint;',
+    albedo: 'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));', ...options });
 }
 
 /** The count of fires that wakes each of the five villagers. */

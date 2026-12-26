@@ -7,6 +7,7 @@ import { MEADOW } from '../meadow/full/land.js';
 import { HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { HOUSES, PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
 import { SHELLS, into } from '../../../../levels/isle/hearth/shell.js';
+import { POOL_HEAD, POOL_LIGHT } from './pools.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
 // it stands on the drawn height.
@@ -147,9 +148,11 @@ function plainTree() {
 }
 
 /** Everything of the body's land, for the Hearth's view to add to its group; `update(eye, hero)` each picture. */
-export function makeBodyLand(toon) {
+export function makeBodyLand(toon, pools) {
   const group = new THREE.Group();
-  const ground = new THREE.Mesh(groundGeometry(), toon({ key: 'isle-body', head: MEADOW, albedo: GROUND }));
+  const ground = new THREE.Mesh(groundGeometry(), toon({
+    key: 'isle-body', head: MEADOW + POOL_HEAD, albedo: GROUND, after: POOL_LIGHT, uniforms: pools
+  }));
   ground.receiveShadow = true;
   ground.frustumCulled = false;
   ground.name = 'isle-body';

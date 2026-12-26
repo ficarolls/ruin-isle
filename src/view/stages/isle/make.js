@@ -18,6 +18,7 @@ import { makeToys } from '../../toys.js';
 import { makePillars } from './pillars.js';
 
 const SEA = 0, GROUND = 2;
+const FIRE_COLOR = [1, .39, .105];
 const TINT = /* glsl */`varying vec3 vTint; varying vec3 vN;\n`, TINT_ATTRIBUTE = 'attribute vec3 _tint;\n';
 const TINT_VERTEX = 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal);';
 
@@ -108,6 +109,7 @@ async function fetchGrid(name, renderer) {
  *   shots, vista             the lab's look, and where the eye stands back
  *   bodies, body(run)        other models the hero may wear (view.js), and which one this part wants now
  *   bend(run, hour)          a small mood patch for the current part (clouds and sea merge by field), or null
+ *   lights(run)              warm sources { x, y, z, r, strength }; overrides the part's default bowl light
  */
 export function makeIsleStage(isle, parts, { files = [], foes = {}, hours = null } = {}) {
   const camera = eyeFor(isle, parts);
@@ -188,8 +190,9 @@ void main() {
   if (wall) { wall.renderOrder = 4; wall.name = 'closed-smoke'; group.add(wall); }
 
   // What each part draws of its own: the yard's pool and lifts, the Hearth's fire ring.
-  const own = [];
-  for (const view of parts) if (view.build) own.push(await view.build({ ...kit, tinted, tints: PLAIN_TINTS }, files, breathe));
+  const built = new Map();
+  for (const view of parts) if (view.build) built.set(view.name, await view.build({ ...kit, tinted, tints: PLAIN_TINTS }, files, breathe));
+  const own = [...built.values()];
   for (const o of own) group.add(o.group);
 
   // Warm air: rising motes and a faint shimmer.
@@ -222,6 +225,7 @@ void main() {
   });
   group.add(toys.group);
   const byName = Object.fromEntries(parts.map(view => [view.name, view]));
+  const loadPart = (view, breathe) => view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, breathe, built.get(view.name));
   // A full picture built in play gives up the frame after 4 ms of work, so the game keeps its pace while it streams.
   // A stage let go (a new game, another place) while a part still builds: the build runs out at once, without
   // waiting for frames, and the stream lets the finished picture go whole (its drop disposes all of it).
@@ -237,7 +241,7 @@ void main() {
       if (gone) throw new Error('The stage is gone.');
       const view = byName[part];
       // A part with its own full picture builds it; the others get the grid over their plain shapes.
-      if (view?.load) return { part, own: await view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, slice) };
+      if (view?.load) return { part, own: await loadPart(view, slice) };
       // A part that draws itself whole in its build (the terrace, the sleeping Hearth) has nothing to stream.
       if (!view?.grid) return { part };
       const texture = await fetchGrid(part, renderer);
@@ -272,12 +276,39 @@ void main() {
 
   // The first part's own full picture is built while the place loads, so the game opens on it.
   const opening = byName[isle.parts.find(p => p.ready !== false)?.name];
-  if (opening?.load) stream.adopt(opening.name, { part: opening.name, own: await opening.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, breathe) });
+  if (opening?.load) stream.adopt(opening.name, { part: opening.name, own: await loadPart(opening, breathe) });
 
   // The colour wave: each lit part's circle of its own colours, grown from its fire over WAVE seconds, the rest ash.
   const WAVE = 6, live = shared.uLive.value, liveBox = shared.uLiveBox.value, ash = shared.uAsh.value;
   const grown = new Map();                               // part -> seconds since its fire took, Infinity when long done
   const fired = parts.filter(view => view.fire);
+  const lightSources = parts.map(view => ({ view, part: isle.parts.find(p => p.name === view.name) }));
+  const warmLights = shared.uWarmLights.value;
+  function lightFrom(run, eye = run.hero, time = 0, calm = false) {
+    const lights = [];
+    for (const { view, part } of lightSources) {
+      const own = view.lights?.(run);
+      if (own) { lights.push(...own); continue; }
+      const fire = view.fire ?? part?.fire;
+      if (!fire || typeof fire === 'function' || !run.lit?.includes(view.name)) continue;
+      const { x, z, r = 15, strength = 2.5 } = fire;
+      const y = fire.y ?? (isle.floor(x, z, Infinity, null)?.y ?? SEA) + 1.6;
+      lights.push({ x, y, z, r, strength });
+    }
+    // The camp fire and four bowls can all be lit. Keep the four sources closest to the picture.
+    const distance = ({ x, y, z }) => (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2;
+    lights.sort((a, b) => distance(a) - distance(b));
+    let i = 0;
+    for (const { x, y, z, r, strength } of lights) {
+      if (i === warmLights.length) break;
+      if (!(r > 0 && strength > 0)) continue;
+      const light = warmLights[i++], phase = x * .41 + z * .21;
+      const flicker = calm ? 1 : 1 + .08 * Math.sin(time * 2.35 + phase) + .045 * Math.sin(time * 4.7 - phase);
+      light.atRadius.set(x, y, z, r);
+      light.radiance.fromArray(FIRE_COLOR).multiplyScalar(strength * flicker);
+    }
+    for (; i < warmLights.length; i++) warmLights[i].atRadius.w = 0;
+  }
   // The ring's edge one sees: a thin band of gold light 1.5 m high standing on the land at the ring's radius,
   // grey before it, green behind it. One draw; its points follow the ground each frame while it runs.
   const EDGE = 160, edgeGeo = new THREE.BufferGeometry(), edgePos = new Float32Array((EDGE + 1) * 2 * 3), edgeUp = new Float32Array((EDGE + 1) * 2);
@@ -399,6 +430,7 @@ void main() {
       // What is lit at a start is lit already: no wave.
       grown.clear();
       liveFrom(run, 0);
+      if (hours) lightFrom(run);
       for (const o of own) o.reset?.(run, fresh);
       if (shown?.own) byName[shown.part].reset?.(shown.own, run, fresh);
     },
@@ -406,6 +438,7 @@ void main() {
       // The isle's ash and colour wave are shared with every toon: a stage after it starts clean.
       ash.set(0, 0, 0, 0);
       shared.uAirWait.value = 1;
+      if (hours) for (const light of warmLights) light.atRadius.w = 0;
       for (let i = 0; i < LIVE; i++) { live[i].set(0, 0, 0, 0); liveBox[i].set(-1e5, -1e5, 1e5, 1e5); }
       gone = true;
       stream.dispose();
@@ -430,6 +463,7 @@ void main() {
       lastRun = run;
       lastHeroY = run.hero.y;
       liveFrom(run, dt || 0);
+      if (hours) lightFrom(run, frame.camera?.position, time, frame.calm);
       pillars?.update(run, frame);
       for (const o of own) o.update?.(run, frame);
       if (shown?.own) byName[shown.part].update?.(shown.own, run, frame);

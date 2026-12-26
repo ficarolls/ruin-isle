@@ -53,8 +53,9 @@ void main() {
   if (uSeaRoad > 0.) {
     // A low sun lights a narrow road across the swells, running from the horizon towards the eye.
     float toward = max(0., dot(normalize(-v.xz + 1e-5), normalize(uSun.xz)));
-    float road = pow(toward, 210.) * exp(-4.5 * abs(v.y - uSun.y));
-    c += uSeaGlint * (uSeaRoad * road * (.11 + .24 * smoothstep(.47, .7, h * .38)));
+    float road = pow(toward, mix(210., 115., smoothstep(0., .55, v.y))) * exp(-2.7 * abs(v.y - uSun.y));
+    float links = .14 + .38 * smoothstep(.37, .67, h * .42) + .16 * spark * fine;
+    c += uSeaGlint * (uSeaRoad * road * links);
   }
   // Foam: a lace edge on the shore and two lines that run in.
   float shore = depth + (vnoise(p * .8 + uTime * .12) - .5) * .30;

@@ -7,7 +7,7 @@ const vectors = {
   4: ['skyHeights', 'halo', 'aureole', 'airDensity', 'airHeight', 'airRay', 'sunBands', 'fillBand', 'rim', 'rimShade', 'cloudBlend', 'night']
 };
 const uniformName = key => 'u' + key[0].toUpperCase() + key.slice(1);
-const scalars = { seaRoad: 0, stormEye: 1, shadowRadius: 1.6 };
+const scalars = { seaRoad: 0, stormEye: 1, shadowRadius: 1.6, shadowFill: 1, sunsetBands: 0 };
 export const air = { uStorm: { value: 0 }, uAirWait: { value: 1 }, uDisc: { value: new THREE.Vector2() } };
 for (const [key, value] of Object.entries(scalars)) air[uniformName(key)] = { value };
 for (const [size, keys] of Object.entries(vectors)) {
