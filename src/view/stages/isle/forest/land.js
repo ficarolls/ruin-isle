@@ -166,6 +166,75 @@ function rope(a, b, sag, r = .05) {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, r, 5, false);
 }
 
+/** Three golds of the crowns' leaves (linear): bright, middle, amber. */
+const GOLDS = [[1.0, .70, .14], [.82, .52, .07], [.62, .30, .05]];
+/** Gives a geometry what the gold look reads: uv (a solid texel of the leaf picture unless given), aWind (0: still),
+ *  colours as floats of four. */
+function goldReady(g, wind = 0) {
+  g = g.index ? g.toNonIndexed() : g;
+  const n = g.attributes.position.count;
+  if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2).fill(.5), 2));
+  if (!g.attributes.aWind) g.setAttribute('aWind', new THREE.Float32BufferAttribute(new Float32Array(n).fill(wind), 1));
+  const c = g.attributes.color;
+  if (!c || c.itemSize !== 4) {
+    const f = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) f.set([c ? c.getX(i) : 1, c ? c.getY(i) : 1, c ? c.getZ(i) : 1, 1], i * 4);
+    g.setAttribute('color', new THREE.BufferAttribute(f, 4));
+  }
+  return g;
+}
+
+/** A cloud of gold at a limb's end (06): six soft puffs as its body and about seventy leaf clusters over them (crossed
+ *  quads of the leaf picture, three golds), thicker at the outline, some hanging below; every cluster takes its puff's
+ *  normal, so the cloud is lit as one. `mat` places the limb (its end near (6.2, 5.2, 0) in its own frame). */
+function goldCloud(mat, seed) {
+  const parts = [], rnd = i => hash(seed * 7.3 + i * 1.7, seed - i * .37);
+  const puffs = Array.from({ length: 6 }, (_, i) => {
+    const a = rnd(i) * Math.PI * 2, d = rnd(i + 20);
+    return [6.2 + Math.cos(a) * 2.2 * d, 5.2 + (rnd(i + 40) - .3) * 1.6, Math.sin(a) * 2 * d, 1.1 + rnd(i + 60) * .6];
+  });
+  for (const [x, y, z, r] of puffs) {
+    const g = new THREE.IcosahedronGeometry(r, 1).scale(1.1, .85, 1.1).translate(x, y, z);
+    const n = g.attributes.position.count, c = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const up = (g.attributes.position.getY(i) - y) / r, k = Math.min(1, Math.max(0, up * .5 + .5));
+      const t = k < .5 ? GOLDS[2].map((v, q) => v + (GOLDS[1][q] - v) * k * 2) : GOLDS[1].map((v, q) => v + (GOLDS[0][q] - v) * (k - .5) * 2);
+      c.set([...t, 1], i * 4);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 4));
+    parts.push(goldReady(g));
+  }
+  const pos = [], nor = [], uv = [], col = [], wind = [], index = [];
+  for (let i = 0; i < 72; i++) {
+    const [px, py, pz, pr] = puffs[i % 6];
+    // A point on the puff's skin, more often at its outline (sideways), some hanging below.
+    const a = rnd(i + 100) * Math.PI * 2, below = rnd(i + 200) < .15, el = below ? -.9 + rnd(i + 300) * .4 : (rnd(i + 300) - .35) * 1.3;
+    const nx = Math.cos(a) * Math.cos(el), ny = Math.sin(el), nz = Math.sin(a) * Math.cos(el);
+    const cx = px + nx * pr * 1.05, cy = py + ny * pr * .9 - (below ? .25 : 0), cz = pz + nz * pr * 1.05;
+    const size = .55 + rnd(i + 400) * .35, tone = GOLDS[Math.floor(rnd(i + 500) * 3)], spin = rnd(i + 600) * Math.PI;
+    for (let q = 0; q < 2; q++) {
+      const ang = spin + q * Math.PI / 2, ux = Math.cos(ang) * size, uz = Math.sin(ang) * size, base = pos.length / 3;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        pos.push(cx + ux * sx, cy + sy * size, cz + uz * sx);
+        nor.push(nx, ny * .8 + .2, nz);
+        uv.push(sx * .5 + .5, sy * .5 + .5);
+        col.push(...tone, 1);
+        wind.push(1);
+      }
+      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  const leaves = new THREE.BufferGeometry();
+  leaves.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  leaves.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  leaves.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  leaves.setAttribute('aWind', new THREE.Float32BufferAttribute(wind, 1));
+  leaves.setIndex(index);
+  parts.push(goldReady(leaves));
+  return mergeGeometries(parts).applyMatrix4(mat);
+}
+
 /** Gold leaves fallen on the road (06): small flat flakes scattered over the trodden way, a gold that is never far. */
 function fallenLeaves(itemSize) {
   const parts = [];
@@ -461,7 +530,12 @@ glow += vec3(.04, .16, .14) * shallow + vec3(.50, .62, .50) * rim * (.6 + .4 * f
 /** The land and its big forms into `group`. */
 export async function buildLand(group, toon, files, phone = false) {
   const wood = toon({ key: 'forest-wood', vertexColors: true, albedo: WOOD });
-  const crownLook = toon({ key: 'forest-crown', vertexColors: true, albedo: CROWN });
+  const leafMap = await new THREE.TextureLoader().loadAsync('./forest-leaf.png');
+  leafMap.colorSpace = THREE.SRGBColorSpace;
+  const crownLook = toon({ key: 'forest-crown', vertexColors: true, albedo: CROWN, map: leafMap, side: THREE.DoubleSide,
+    vertexHead: 'attribute float aWind;\n',
+    vertex: 'transformed += aWind * vec3(sin(uTime * 1.7 + position.x * 2.3 + position.y), sin(uTime * 2.3 + position.z * 1.9) * .6, cos(uTime * 1.3 + position.z * 2.1)) * .06;\n' });
+  crownLook.alphaTest = .5;
   const lampLook = toon({ key: 'forest-lamp', vertexColors: true, albedo: LAMP });
   const geo = (name, keepUv = false) => {
     const g = files.forest.scene.getObjectByName(name).geometry.clone();
@@ -518,12 +592,13 @@ export async function buildLand(group, toon, files, phone = false) {
   // The hall's roof is a draw of its own (the hunt's hand tears it open on the way back: forest-hall-roof can go).
   const overHall = m => { const e = m.elements; return e[12] > HALL.x - HALL.r && e[12] < HALL.x + HALL.r && e[14] > HALL.z - HALL.r && e[14] < HALL.z + HALL.r; };
   const crowned = [...at.crowns[0].map(m => [geo('Crown0'), m]), ...at.lumps.map(m => [geo('Lump'), m])];
-  const gold = new THREE.Mesh(mergeGeometries([...at.low.map(m => geo('LowCrown').applyMatrix4(m)),
-    ...crowned.filter(([, m]) => !overHall(m)).map(([g, m]) => g.applyMatrix4(m))]), crownLook);
+  const gold = new THREE.Mesh(mergeGeometries([...at.low.map((m, i) => goldReady(geo('LowCrown').applyMatrix4(m))),
+    ...at.low.map((m, i) => goldCloud(m, i + 1)),
+    ...crowned.filter(([, m]) => !overHall(m)).map(([g, m]) => goldReady(g.applyMatrix4(m)))]), crownLook);
   gold.name = 'forest-gold';
   const hallRoof = crowned.filter(([, m]) => overHall(m));
   if (hallRoof.length) {
-    const roof = new THREE.Mesh(mergeGeometries(hallRoof.map(([g, m]) => g.applyMatrix4(m))), crownLook);
+    const roof = new THREE.Mesh(mergeGeometries(hallRoof.map(([g, m]) => goldReady(g.applyMatrix4(m)))), crownLook);
     roof.name = 'forest-hall-roof';
     group.add(roof);
   }
