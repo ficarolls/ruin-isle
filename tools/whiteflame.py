@@ -35,7 +35,7 @@ flick.BROW_Z = flick.EYE_Z + .026
 flick.MOUTH_W = flick.MOUTH_W * .62
 flick.EYE_SHAPE = (.42, .86, .58)
 flick.HEART = Vector((flick.HEART.x * NARROW, 0, flick.HEART.z + .04))
-flick.SPOTS = {'eye': (.08, .1, .17), 'shine': (1, 1, 1), 'brow': (.96, .93, .8), 'mouth': (.3, .26, .36), 'tongue': (.85, .74, .8)}
+flick.SPOTS = {'eye': (.06, .08, .15), 'shine': (1, 1, 1), 'brow': (.36, .42, .6), 'mouth': (.3, .26, .36), 'tongue': (.85, .74, .8)}
 BONES = [(n, (h[0] * NARROW, h[1] * NARROW, h[2]), (t[0] * NARROW, t[1] * NARROW, t[2]), p) for n, h, t, p in flick.BONES
          if n not in flick.FACE_BONES]
 E, B, M, X = flick.EYE_Y, flick.BROW_Z, flick.MOUTH_Z, flick.FACE_X
@@ -76,6 +76,13 @@ for name in flick.FACE_BONES:
     fig.body.vertex_groups.new(name=name)
 face_from = flick.face(fig)
 flick.heat_marks(fig, face_from)
+# Its arms cooler than its middle, so the crossed arms read against the white of its chest.
+names = {g.index: g.name for g in fig.body.vertex_groups}
+heat = fig.body.data.attributes['_heat']
+for v in fig.body.data.vertices:
+    if v.index < face_from:
+        arm = sum(e.weight for e in v.groups if names[e.group] in ('ArmL', 'ArmR', 'HandL', 'HandR'))
+        heat.data[v.index].value *= 1 - .75 * min(1, arm)
 halo = flick.aura(fig, face_from)
 halo.name = halo.data.name = 'WhiteFlameAura'
 halo.parent = fig.rig
@@ -90,7 +97,7 @@ def turned(pose, degrees):
 
 
 # Proud and cold: chin up, arms crossed high on its chest, brows low over half-shut eyes, one corner of the mouth up.
-PROUD = dict(nod=-14, lean=-4, lift=(-6, -2), worry=(-10, -10), corners=(-4, 10), up=(8, 8), ahead=(104, 104), wrists=(34, 34),
+PROUD = dict(nod=-14, lean=-4, lift=(-12, -8), worry=(2, 2), corners=(-10, 6), up=(8, 8), ahead=(104, 104), wrists=(34, 34),
              quiff=10, body=(.97, 1.04))
 fig.clip('Idle', 3.0, [
     (0, mood(**PROUD)),

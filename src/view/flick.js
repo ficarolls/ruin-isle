@@ -24,12 +24,13 @@ transformed += vec3(sin(uTime * 9. + position.y * 40.) * .012, abs(sin(uTime * 6
   after: `
 if (vHeat >= 0.) {
   float h = vHeat, band = .5 + .5 * sin(vAt.y * 26. - uTime * 2.2 + dot(diffuseColor.rgb, vec3(6.)));
-  vec3 deep = mix(vec3(1., .32, .04), vec3(.78, .8, .9), uWhite), gold = mix(vec3(1., .72, .22), vec3(1., .93, .72), uWhite);
+  vec3 deep = mix(vec3(1., .32, .04), vec3(.5, .55, .78), uWhite), gold = mix(vec3(1., .72, .22), vec3(.95, .86, .6), uWhite);
   vec3 core = mix(vec3(1., .96, .78), vec3(1.), uWhite);
   vec3 c = mix(deep, gold, smoothstep(.0, .45, h));
   c = mix(c, core, smoothstep(.5, .95, h));
   c *= (1.25 + .9 * h) * (.82 + .18 * band) * (.85 + .3 * dot(diffuseColor.rgb, vec3(.3, .59, .11)));
   c *= 1. - .3 * uCool;                                    // Sad: dimmer, still amber
+  c *= 1. - .45 * uWhite;                                  // the White Flame: no blaze, so its face and arms read
   c = mix(c, vec3(.35, .6, 1.4) * 1.1, uCool * (1. - smoothstep(.04, .2, h)));   // only the very rim cools
   // Near the eye (the first meeting, out of the lantern): his white heart stays in chest and belly, his head is gold,
   // and he glows half as much, so his face reads at a phone's size.
