@@ -17,6 +17,12 @@
 | The isle's far places (forest, cave, shore, summit) | `public/far.glb` | Made for this game in Blender by `tools/far.py` | The author's |
 | The Hearth | `public/hearth.glb` | Made for this game in Blender by `tools/hearth.py` | The author's |
 | Ground grids of the yard and the Hearth | `public/isle-yard.png`, `public/isle-hearth.png` | Drawn for this game by `tools/isle-grid.mjs` | The author's |
+| The Heart: body, rig | `public/villager-heart.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Heart: eyes, animations | `public/villager-heart.glb` | Made for this game in `tools/heart.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| The Warmer: body, rig | `public/villager-warmer.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Warmer: eyes, animations | `public/villager-warmer.glb` | Made for this game in `tools/warmer.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| The Hearth's child: body, rig | `public/villager-child.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Hearth's child: eyes, animations | `public/villager-child.glb` | Made for this game in `tools/child.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
 | Granny Odd: body, rig | `public/granny.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Granny Odd: animations | `public/granny.glb` | Made for this game in `tools/granny.py` with `tools/castkit.py` | The author's |
 | Orrin: body, rig | `public/orrin.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
