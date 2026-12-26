@@ -188,20 +188,32 @@ export const SPEC = { ...ANTLER, walk: antlerWalk, drive: antlerDrive, mark: ant
 // ---------------------------------------------------------------- setup, entering, leaving
 
 /** A start or a retry in the forest. After a defeat in his fight: he stands on his glade over a station, awake; the
- *  hero at the door; the things of the fight stand again (build.md 15); no rise again. */
+ *  things of the fight stand again (build.md 15); no rise again. The hero at the door; but once his ride is won
+ *  (SPEC.keeps), a defeat begins at the start of part 2: his bar at two thirds, the hero on the glade before him. */
 function setup(run, events) {
   const s = run.story;
   if (s.fight && !s.fight.won) {
     const st = STATIONS[0], yaw = yawOf(-Math.sin(st.angle), Math.cos(st.angle));
-    Object.assign(s.antler, { mode: 'fight', root: { x: st.root.x, y: FLOOR, z: st.root.z, yaw } });
+    const part = (s.fight.reached ?? 0) >= (SPEC.keeps ?? Infinity) ? SPEC.keeps : 0;
+    Object.assign(s.antler, { mode: 'fight', root: { x: st.root.x, y: FLOOR, z: st.root.z, yaw }, lastState: null });
     play(s.antler, 'Idle', run.tick, true);
     pose(s.antler, s.board, run.tick, s.antler.root);
     s.board.prev = { ...s.board.pose };
-    s.roots = { front: 0, middle: 0, rear: 0 };
+    const burnt = part ? BACK.burns : 0;
+    s.roots = { front: burnt, middle: burnt, rear: burnt };
     s.torches = [true, true, true, true];
     for (const t of GLADE_TREES) standTree(run, t);
-    wakeAntler(run, events, { retry: true });
+    wakeAntler(run, events, { retry: true, part });
+    if (part) standBefore(run, st);
   }
+}
+
+/** The hero on the glade KEEP_GAP m in front of him at station `st`, facing him: back in his fight within moments. */
+const KEEP_GAP = 11;
+function standBefore(run, st) {
+  const { hero } = run, fx = -Math.sin(st.angle), fz = Math.cos(st.angle);
+  const x = st.root.x + fx * KEEP_GAP, z = st.root.z + fz * KEEP_GAP, y = FLOOR;
+  Object.assign(hero, { x, z, y, px: x, pz: z, py: y, fx: -fx, fz: -fz, top: y, on: 0, safe: { x, z, y, support: 0 }, dashSafe: { x, z, y } });
 }
 
 function standTree(run, thing) {
@@ -227,11 +239,13 @@ function leave(run) {
   for (const g of Object.values(s.groups)) if (g.state === 'awake') Object.assign(g, { state: 'idle', ids: [] });
 }
 
-function wakeAntler(run, events, { retry = false } = {}) {
+function wakeAntler(run, events, { retry = false, part = 0 } = {}) {
   const s = run.story, a = s.antler;
   const e = doors.addGuardian(run, 'antler', { x: a.root.x, z: a.root.z, y: FLOOR }, events);
   Object.assign(e, { home: { x: GLADE.x, z: GLADE.z }, calm: run.tick + 180, ...aheadOf(a.root) });
-  s.fight = { id: e.id, won: false, since: run.tick, retry };
+  // A kept part: he begins there, at its border, and stands a moment (BACK.stand) before his first blow.
+  if (part) Object.assign(e, { part, hp: SPEC.parts[part].below * e.maxHp, calm: run.tick + BACK.stand });
+  s.fight = { id: e.id, won: false, since: run.tick, retry, reached: part };
   a.mode = 'fight';
   // The small foes of the glade's rim run off into the forest.
   const rim = s.groups.rim;
@@ -440,6 +454,7 @@ function antlerStep(run, events) {
     if (e.part === 0 && !onHisBack(run)) e.calm = run.tick + 2;
     if (e.part === 0 && e.state !== a.lastState && ['recover', 'open'].includes(e.state)) e.calm = run.tick + e.stateTicks + BACK.walk;
     a.lastState = e.state;
+    s.fight.reached = Math.max(s.fight.reached ?? 0, e.part);
     // A new part begins: the hero thrown off (or his fire caught) gets two seconds to stand before the first blow.
     if (events.some(x => x.type === 'guardianPart' && x.begun && x.id === e.id)) e.calm = run.tick + BACK.stand;
     const clip = clipFor(run, e);
