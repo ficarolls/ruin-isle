@@ -20,19 +20,42 @@ class Sculpt:
     def rounded(self, colour, centre, size, detail=1):
         self._oval(self.kit,None,colour,centre,size,detail)
 
-    def line(self, colour, a, b, ra, rb, sides=7):
-        self._spar(self.kit,None,colour,a,b,ra,rb,sides)
+    def line(self, colour, a, b, ra, rb, sides=7, *, soft=False):
+        self._spar(self.kit,None,colour,a,b,ra,rb,sides,caps=not soft,smooth=soft)
+
+    def bent_tube(self, colour, sections, *, cuff=None):
+        bm = bmesh.new()
+        centres = [Vector((p[0],-p[2],p[1])) for p,_ in sections]
+        rows = []
+        sides = 8
+        for i, (centre, (_,r)) in enumerate(zip(centres,sections)):
+            tangent = (centres[min(i+1,len(centres)-1)]-centres[max(i-1,0)]).normalized()
+            cross = tangent.cross(Vector((1,0,0))).normalized()
+            up = tangent.cross(cross)
+            rows.append([bm.verts.new(centre+r*(cross*math.cos(a)+up*math.sin(a)))
+                         for a in (j*math.tau/sides for j in range(sides))])
+        cuff_faces = set()
+        for i,(a,b) in enumerate(zip(rows,rows[1:])):
+            for j in range(sides):
+                k = (j+1)%sides
+                face = bm.faces.new([a[j],a[k],b[k],b[j]])
+                face.smooth = True
+                if i == len(rows)-2:
+                    cuff_faces.add(face)
+        bm.faces.new(rows[0][::-1])
+        cuff_faces.add(bm.faces.new(rows[-1]))
+        self.kit.take(bm,lambda face: cuff if cuff and face in cuff_faces else colour)
 
     def sleeve(self, colour, cuff, skin, shoulder, elbow, wrist, size, reach=(0,-.01,.034)):
-        # A pair of broad sleeves with the bend sewn into the pose.
         r = size
-        self.rounded(colour,shoulder,(r,r*1.18,r))
-        self.line(colour,shoulder,elbow,r*.95,r*.77,6)
-        self.rounded(colour,elbow,(r*.78,r*.79,r*.78),1)
-        self.line(colour,elbow,wrist,r*.76,r*.52,6)
-        self.line(cuff,Vector(wrist).lerp(elbow,.25),wrist,r*.57,r*.55,6)
-        palm = tuple(a+b for a,b in zip(wrist,reach))
-        self.rounded(skin,palm,(r*.49,r*.38,r*.68))
+        shoulder, elbow, wrist, reach = map(Vector,(shoulder,elbow,wrist,reach))
+        self.bent_tube(colour,[(shoulder.lerp(elbow,-.20),r*.52),(shoulder.lerp(elbow,.06),r),
+                               (shoulder.lerp(elbow,.70),r*.84),(elbow.lerp(wrist,.13),r*.78),
+                               (wrist.lerp(elbow,.20),r*.58),(wrist,r*.52)],cuff=cuff)
+        # Start inside the cuff, so the hand follows the wrist even when the child waves.
+        self.bent_tube(skin,[(wrist-reach*.18,r*.26),(wrist+reach*.43,r*.40),
+                             (wrist+reach*.91,r*.41),(wrist+reach*1.39,r*.21)])
+        palm = wrist+reach*.91
         s = -.24 if wrist[0] > 0 else .24
         self.rounded(skin,(palm[0]+s*r,palm[1]+r*.22,palm[2]+r*.51),(r*.24,r*.25,r*.34),1)
 
@@ -44,9 +67,9 @@ class Sculpt:
                                (x,.105,z-.014,.045,.041)],8,bands={2:'beam'})
 
     def face(self, x, y, z, w, h, d, skin, brows='walnut', cheeks=True):
-        self.profile(skin,[(x,y-h*.91,z+.015,w*.51,d*.52),(x,y-h*.72,z+.013,w*.81,d*.84),
-                           (x,y-h*.22,z+.003,w,d),(x,y+h*.45,z,w*.96,d*.91),
-                           (x,y+h*.83,z-.01,w*.68,d*.65),(x,y+h*.95,z-.015,w*.34,d*.34)],12)
+        self._loft(self.kit,None,[(x,y-h*.94,z+.012,w*.39,d*.45),(x,y-h*.69,z+.010,w*.79,d*.79),
+                                  (x,y-h*.20,z+.004,w*.99,d),(x,y+h*.36,z,w*.97,d*.97),
+                                  (x,y+h*.81,z-.008,w*.68,d*.70),(x,y+h*.97,z-.013,w*.32,d*.36)],skin,11)
         for s in (-1,1):
             xx = x+s*w*.39
             self.rounded('walnut',(xx,y+.006,z+d*.90),(.010,.012,.0068),1)
@@ -56,7 +79,7 @@ class Sculpt:
         self.rounded(skin,(x,y-.016,z+d*.94),(w*.24,h*.26,d*.40))
         self.line('skin-dark',(x-w*.15,y-h*.47,z+d*.86),(x+w*.16,y-h*.47,z+d*.86),.0038,.003,5)
 
-    def veil(self, colour, centre, sections, sides=10):
+    def veil(self, colour, centre, sections, sides=12):
         """Cloth rims facing forward, from the opening round the face to the back of the head."""
         x,y,z = centre
         bm = bmesh.new()
@@ -90,22 +113,20 @@ def warmer(p):
                           (0,.49,-.016,.155,.108),(0,.61,.012,.192,.118),(0,.72,.046,.157,.093),
                           (0,.75,.055,.072,.065)],14,bands={0:'walnut'})
     # Rounded apron with a waistband, folded hem and two linen tapes.
-    p.profile('gold-wool',[(0,.205,.105,.121,.019),(0,.235,.122,.156,.045),(0,.39,.127,.145,.035),
-                           (0,.485,.104,.139,.036),(0,.51,.104,.121,.027)],12,bands={0:'straw'})
-    p.rounded('endgrain',(.035,.334,.161),(.049,.046,.014),1)
+    p.profile('rust',[(0,.205,.105,.121,.019),(0,.235,.122,.156,.045),(0,.39,.127,.145,.035),
+                      (0,.485,.104,.139,.036),(0,.51,.104,.121,.027)],12,bands={0:'clay3'})
     p.profile('linen',[(0,.666,.064,.133,.098),(0,.696,.073,.127,.099),
                        (0,.75,.078,.084,.074),(0,.777,.085,.066,.061)],12)
     for s in (-1,1):
-        p.line('linen',(s*.113,.691,.131),(s*.108,.495,.137),.015,.013,6)
+        p.line('rust',(s*.113,.691,.131),(s*.108,.495,.137),.015,.013,6)
         p.sleeve('linen','oat-wool','skin-light',(s*.157,.672,.062),(s*.180,.561,.149),
                  (s*.084,.58,.242),.075,(-s*.027,.007,.032))
     p.face(0,.813,.086,.079,.095,.076,'skin-light')
-    for s in (-1,1):
-        p.rounded('linen',(s*.069,.811,.076),(.029,.049,.045))
-    p.profile('straw',[(0,.865,.085,.102,.100),(0,.871,.065,.198,.168),
-                       (0,.887,.063,.212,.177),(0,.908,.067,.192,.163),
-                       (0,.912,.077,.100,.099),(0,.933,.076,.099,.097),
-                       (0,.963,.073,.091,.095),(0,.989,.073,.059,.066)],16,bands={4:'endgrain'})
+    p.veil('sage',(0,.819,.086),[(.077,.091,.004,.047,.028),(.101,.112,.004,.027,.046),
+                                 (.109,.114,.008,-.030,.071),(.090,.092,.006,-.075,.083),
+                                 (.048,.048,-.013,-.108,.065)],12)
+    p.rounded('sage2',(-.043,.733,-.028),(.041,.035,.033))
+    p.line('sage',(-.047,.723,-.034),(-.096,.667,-.057),.033,.022,7,soft=True)
 
 
 def old(p):
@@ -255,11 +276,11 @@ def render_people(pairs, preview_colours, mat, out):
     display.show_shadows = display.show_cavity = display.show_object_outline = False
     display.light, display.color_type, display.single_color = 'FLAT','SINGLE',(0,0,0)
     out.mkdir(parents=True, exist_ok=True)
-    scene.render.filepath = str(out/'villagers-silhouette.png')
+    scene.render.filepath = str(out/'villagers-silhouette-2.png')
     bpy.ops.render.render(write_still=True)
     display.light, display.color_type, display.studio_light = 'STUDIO','VERTEX','paint.sl'
     display.show_cavity, display.cavity_type = True,'WORLD'
     display.cavity_ridge_factor, display.cavity_valley_factor = .66,.68
     scene.view_settings.exposure = .62
-    scene.render.filepath = str(out/'villagers-awake.png')
+    scene.render.filepath = str(out/'villagers-awake-2.png')
     bpy.ops.render.render(write_still=True)

@@ -3,6 +3,7 @@
 // ashes and a bench by the fire to rest on. No talk, no quests: the Hearth's own lane wakes it. Plane x/z, y up.
 // tools/hearth.py builds public/hearth.glb from these numbers: the rules and the picture stand in the same places.
 import { GROUND, HEARTH } from './base.js';
+import { drawnBody } from '../body.js';
 
 const { x: X, z: Z } = HEARTH;
 
@@ -120,3 +121,21 @@ export const FOLK_SPOTS = [
  * pedestal of old stone 3 m high that no jump climbs, so no one walks into the light's stones above it.
  */
 export const BRIDGE_FOOT = { x: X - 58, z: Z - 82, r: 7, h: 3 };
+
+// Two crowns behind the ring frame the tower from the landing and leave the west gap at turn .82 open.
+const onGround = prop => ({ ...prop, y: drawnBody(prop.x, prop.z) });
+export const BACK_TREES = [[-21.8, -201.8, .72, 1.12], [9.3, -209, -.46, 1.18]]
+  .map(([x, z, yaw, scale], i) => onGround({ name: `back-tree-${i + 1}`, x, z, yaw, scale, r: TREE.r * scale,
+    crown: { r: TREE.crown.r * scale, y0: TREE.crown.y0 * scale, y1: TREE.crown.y1 * scale } }));
+
+export const YARD_PROPS = [
+  { name: 'woodpile', x: -8.7, z: -197.3, yaw: .79, w: 2.24, d: 1.16, h: .91 },
+  { name: 'cart', x: 21.7, z: -185.8, yaw: -.57, w: 2.26, d: 3.18, h: 1.13 },
+  { name: 'fence', x: 20.8, z: -197.3, yaw: -.35, w: 3.8, d: .39, h: 1.17 }
+].map(onGround);
+
+// Low planting beside the book cottage and the bakery, off the thresholds and away from the landing.
+export const GARDEN_BEDS = [
+  { x: 10.7, z: -163.21, yaw: -.67, w: 1.84, d: .86 },
+  { x: -16.7, z: -163.95, yaw: .57, w: 1.73, d: .86 }
+].map(onGround);

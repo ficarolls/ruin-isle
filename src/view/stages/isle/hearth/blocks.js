@@ -4,11 +4,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GROUND } from '../../../../levels/isle/hearth/base.js';
-import { BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL } from '../../../../levels/isle/hearth/village.js';
+import { BACK_TREES, BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL, YARD_PROPS } from '../../../../levels/isle/hearth/village.js';
 import { BOARDS, CHESTS, DOOR_W, GARDEN, PLANK_BOARDS, LAMP, LECTERN, SHELLS, TOWER_SHELL, gardenLand } from '../../../../levels/isle/hearth/shell.js';
 
 export const TINT = {
-  paving: [.62, .58, .52], stone: [.6, .57, .52], step: [.7, .66, .6], plaster: [.86, .8, .68], roof: [.66, .36, .22],
+  paving: [.62, .58, .52], stone: [.6, .57, .52], step: [.7, .66, .6], plaster: [.86, .8, .68], roof: [.52, .31, .27],
   gable: [.8, .73, .62], wood: [.42, .28, .17], tower: [.66, .62, .56], people: [.56, .55, .54], gold: [.86, .62, .26],
   fire: [.42, .39, .36], lamp: [.95, .8, .45]
 };
@@ -83,8 +83,11 @@ export function staticBlocks({ skip = {} } = {}) {
   for (const b of PLANK_BOARDS) parts.push(boardSlab(b, TINT.wood, .2));
   if (!skip.props) {
     parts.push(disc(WELL.x, GROUND - .2, WELL.z, WELL.r, 1.1, TINT.stone));
-    parts.push(disc(TREE.x, GROUND - .5, TREE.z, TREE.r, TREE.crown.y0 + 1, TINT.wood, 8));
-    parts.push(tinted(new THREE.IcosahedronGeometry(TREE.crown.r, 1).scale(1, .8, 1).translate(TREE.x, GROUND + (TREE.crown.y0 + TREE.crown.y1) / 2, TREE.z), [.36, .46, .26]));
+    for (const { x, y = GROUND, z, r, crown } of [TREE, ...BACK_TREES]) {
+      parts.push(disc(x, y - .5, z, r, crown.y0 + 1, TINT.wood, 8));
+      parts.push(tinted(new THREE.IcosahedronGeometry(crown.r, 1).scale(1, .8, 1).translate(x, y + (crown.y0 + crown.y1) / 2, z), [.36, .46, .26]));
+    }
+    for (const p of YARD_PROPS) parts.push(frameBox(p, -p.w / 2, p.w / 2, -p.d / 2, p.d / 2, p.y - .2, p.y + p.h, TINT.wood));
     parts.push(frameBox(STALL, -STALL.w / 2, STALL.w / 2, -STALL.d / 2, STALL.d / 2, GROUND, GROUND + STALL.h, TINT.wood));
     for (const st of SEATS) parts.push(disc(st.x, PAVING.steps.at(-1).y - .1, st.z, st.r, st.h + .1, TINT.stone, 8));
     parts.push(disc(BRIDGE_FOOT.x, GROUND - 2, BRIDGE_FOOT.z, BRIDGE_FOOT.r, BRIDGE_FOOT.h + 2, TINT.tower, 20));

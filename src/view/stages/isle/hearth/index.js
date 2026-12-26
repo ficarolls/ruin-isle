@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 import { inCrown, makeBodyLand } from './land.js';
-import { FIGURES, FIRE_PLACE, TOWER, TREE, WAKE } from '../../../../levels/isle/hearth/village.js';
+import { BACK_TREES, FIGURES, FIRE_PLACE, TOWER, TREE, WAKE } from '../../../../levels/isle/hearth/village.js';
 import { BOARDS, FIRE_LIGHT } from '../../../../levels/isle/hearth/shell.js';
 import { topOf } from '../../../../board.js';
 import { MAP_QUARTERS, WAKES, blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
@@ -88,13 +88,21 @@ const underRoof = (x, y, z) => {
   for (const b of ROOFED) { const top = topOf(b, x, z); if (top !== null && y < top + .3 && y > GROUND - 1) return true; }
   return false;
 };
-const inOldCrown = (x, y, z) => y > GROUND + TREE.crown.y0 && y < GROUND + TREE.crown.y1 &&
-  Math.hypot(x - TREE.x, z - TREE.z) < TREE.crown.r + .3;
+const VILLAGE_TREES = [TREE, ...BACK_TREES];
+const inVillageCrown = (x, y, z) => VILLAGE_TREES.some(({ crown, y: base = GROUND, x: tx, z: tz }) =>
+  y > base + crown.y0 && y < base + crown.y1 && Math.hypot(x - tx, z - tz) < crown.r + .3);
+// The Hearth's own living circle round its camp fire: from the first rest by the lit fire, wider with every fire lit
+// (to the houses' doors, behind the houses, to the fields, to the shore). The isle's colour wave draws it (make.js).
+const LIVING = [0, 24, 36, 62, 120];
+// The five grey villagers are stand-ins (the driver's word, 26 Dec): they stay stone until rigged models of the same names come.
+const GREY_STANDINS = true;
+const hearthStory = run => (run.part === 'hearth' ? run.story : run.parts?.hearth?.story) ?? {};
 export const hearthView = {
   name: 'hearth',
+  fire: run => hearthStory(run).kindled ? { x: FIRE_PLACE.x, z: FIRE_PLACE.z, reach: LIVING[Math.min(4, run.lit?.length ?? 0)], box: { x0: -72, x1: 72, z0: -334, z1: -150 } } : null,
   // the trees' crowns are no place for the eye (in one it saw only leaves)
   // nor a house under its roof (its rooms too: there the eye comes close to the hero instead of going over the roof)
-  eyeBlock: (x, y, z) => inOldCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z),
+  eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z),
   files: ['hearth'],
   shapes: [{ role: 'ground', geometry: STATIC }],
   build({ toon, cue }) {
@@ -157,12 +165,16 @@ export const hearthView = {
       const figure = villager && FIGURES[Number(villager[1])];
       const awakeMaterial = () => {
         const floor = new THREE.Box3().setFromObject(o).min.y;
-        return toon({ key: 'hearth-awake', map: atlas, ash: false,
+        return toon({ key: `hearth-awake-${villager[1]}`, map: atlas, ash: false,
           uniforms: { uPerson: { value: new THREE.Vector4(figure.x, floor, figure.z, figure.tall) } },
           head: 'uniform vec4 uPerson;', vertex: VILLAGER_IDLE });
       };
-      const mat = part ? toon({ key: `hearth-map-${part}`, map: atlas, ash: false, uniforms: { uMapLit: mapLit[part] }, head: 'uniform float uMapLit;\n',
-        albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .62, .26), uMapLit * .91);' })
+      // The atlas gives the coast its rim colour. The green channel keeps that rim dark as the quarter lights.
+      const mat = part ? toon({ key: `hearth-map-${part}`, map: atlas, ash: false, vertexColors: true,
+        uniforms: { uMapLit: mapLit[part] }, head: 'uniform float uMapLit;\n',
+        albedo: `
+          vec3 gold = mix(vec3(.38, .23, .10), vec3(.54, .35, .15), vStone.g);
+          diffuseColor.rgb = mix(diffuseColor.rgb, gold * mix(.67, 1., vStone.g), uMapLit * .45);` })
         : pane ? glass[rank < 3 ? 0 : rank < 7 ? 1 : 2]
           : awake ? awakeMaterial()
             : o.name === 'Pennants' ? pennants
@@ -173,7 +185,8 @@ export const hearthView = {
       meshes.add(mesh);
       if (figure || addedAt) {
         const min = figure ? WAKES[figure.name] : Number(addedAt[1]);
-        const showsAt = figure && !awake ? -min : min;
+        // The villagers are stand-ins until isle-cast-2's rigged ones come: grey stone only, at every look.
+        const showsAt = figure && GREY_STANDINS ? (awake ? Infinity : -Infinity) : figure && !awake ? -min : min;
         lookObjects.push({ mesh, showsAt });
         mesh.visible = showsAt < 0;
       }

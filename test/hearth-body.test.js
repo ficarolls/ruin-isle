@@ -45,7 +45,7 @@ test('hearth: the village shares one atlas and fits the stream budget', () => {
   console.log(`hearth.glb: ${(file.length / 1e3).toFixed(0)} KB, ${total} triangles, biggest house ${Math.max(...counts)}, tower ${tower}, paving ${paving}, props ${things}, villagers ${people}`);
   assert.ok(tower <= 3000, `${tower} tower triangles`);
   assert.ok(paving <= 3300, `${paving} paving triangles`);
-  assert.ok(things <= 12000, `${things} prop triangles`);
+  assert.ok(things <= 14500, `${things} prop triangles`);
   assert.ok(total <= 60000, `${total} triangles`);
   assert.ok(file.length < 2.5e6, `${file.length} bytes`);
   assert.deepEqual(gltf.nodes.filter(n => Number.isInteger(n.mesh)).map(n => n.name).sort(),

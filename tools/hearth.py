@@ -24,11 +24,11 @@ OUT = (Path(sys.argv[sys.argv.index('--output')+1]).resolve() if '--output' in s
        else ROOT / 'public' / 'hearth.glb')
 RULES = json.loads(subprocess.run(
     ['node', '--input-type=module', '-e', """
-      import { BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL } from './src/levels/isle/hearth/village.js';
+      import { BACK_TREES, BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, GARDEN_BEDS, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL, YARD_PROPS } from './src/levels/isle/hearth/village.js';
       import { DOOR_W, SHELLS, TOWER_SHELL } from './src/levels/isle/hearth/shell.js';
       import { GROUND } from './src/levels/isle/hearth/base.js';
       import { MAP_QUARTERS } from './src/view/stages/isle/hearth/blocks.js';
-      console.log(JSON.stringify({ BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL,
+      console.log(JSON.stringify({ BACK_TREES, BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, GARDEN_BEDS, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL, YARD_PROPS,
         DOOR_W, SHELLS, TOWER_SHELL, GROUND, MAP_QUARTERS }));
     """], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
 GROUND, SQUARE, PAVING = (RULES[k] for k in ('GROUND', 'SQUARE', 'PAVING'))
@@ -42,19 +42,20 @@ COLOURS = {
     'sage': '#666c52', 'sage2': '#7a8062', 'sage3': '#8a8e70',
     'blue': '#54636a', 'blue2': '#65757a', 'blue3': '#78888b',
     'beam': '#593b30', 'iron': '#4e4240',
-    'clay': '#b76545', 'clay2': '#ba6c4b', 'clay3': '#a65438', 'clay4': '#c07852',
-    'ridge': '#c47a53', 'underroof': '#764335',
+    'clay': '#9d6057', 'clay2': '#a86a60', 'clay3': '#784a47', 'clay4': '#ad7469',
+    'ridge': '#ad7265', 'underroof': '#694440',
     'brass': '#c58b35', 'brass-edge': '#e0a846', 'brass-dark': '#825125',
     'glass': '#f4be66', 'glass2': '#eaa458',
     'paving': '#a69b98', 'paving2': '#a39997', 'paving3': '#a89e99', 'paving4': '#aa9d94',
     'setts': '#b1a397', 'setts2': '#ac9e94', 'joint': '#8d817d',
-    'inlay': '#dfc9a1', 'inlay2': '#d6be95',
+    'inlay': '#dfc9a1', 'inlay2': '#ad8962',
     'grass': '#626b40', 'grass2': '#7d804c', 'grass3': '#918653',
     'ash-stone': '#8c878b', 'cinder': '#3a302e', 'rope': '#b39671',
     'linen': '#e8d6af', 'indigo': '#586e83', 'rust': '#a6583f', 'gold-wool': '#d3a14c',
     'straw': '#d9b675', 'oat-wool': '#9c855e', 'olive-wool': '#798653', 'walnut': '#634833',
     'skin': '#ba8665', 'skin-light': '#d8a484', 'skin-dark': '#a57858',
     'bark': '#705240', 'bark-light': '#89674e', 'leaf-shadow': '#5b6537', 'leaf-sun': '#939152',
+    'flower-rose': '#c7878b', 'soil': '#625047',
 }
 GRID, CELL = 8, 8
 SWATCH = {name: i for i, name in enumerate(COLOURS)}
@@ -156,7 +157,7 @@ def profile(kit, matrix, colour, points, f0, f1, bevel=.025):
     kit.take(piece, colour, matrix=matrix)
 
 
-def lathe(kit, matrix, rings, colour, segments=10, caps=True, inside=False):
+def lathe(kit, matrix, rings, colour, segments=10, caps=True, inside=False, smooth=False):
     bm = bmesh.new()
     points = [[bm.verts.new((r * math.cos(t*math.tau/segments), r * math.sin(t*math.tau/segments), y))
                for t in range(segments)] for r, y in rings]
@@ -164,7 +165,7 @@ def lathe(kit, matrix, rings, colour, segments=10, caps=True, inside=False):
         for i in range(segments):
             j = (i + 1) % segments
             face = [lo[i], lo[j], hi[j], hi[i]]
-            bm.faces.new(face[::-1] if inside else face)
+            bm.faces.new(face[::-1] if inside else face).smooth = smooth
     if caps:
         bm.faces.new(points[0][::-1])
         bm.faces.new(points[-1])
@@ -208,12 +209,12 @@ def oval(kit, m, colour, center, size, subdivisions=2, *, roughness=0, smooth=Tr
     kit.take(bm, colour, matrix=m, shade=shade)
 
 
-def spar(kit, m, colour, a, b, ra, rb, sides=8, *, caps=True):
+def spar(kit, m, colour, a, b, ra, rb, sides=8, *, caps=True, smooth=False):
     start, end = game(*a), game(*b)
     delta = end-start
     axis = delta.to_track_quat('Z', 'Y').to_matrix().to_4x4()
     frame = Matrix.Translation(start) @ axis
-    lathe(kit, m @ frame if m is not None else frame, [(ra,0),(rb,delta.length)], colour, sides, caps=caps)
+    lathe(kit, m @ frame if m is not None else frame, [(ra,0),(rb,delta.length)], colour, sides, caps=caps,smooth=smooth)
 
 
 def upright(bounds, clip, lean=(0,0), taper=1):
@@ -327,7 +328,7 @@ def plaster(kit, m, bm, coat, base, top, lean, gable=None):
     kit.take(bm, coat, matrix=m, shade=shaded.__getitem__)
 
 
-def facade(kit, m, w, d, base, top, ridge, lean, lintel=None):
+def facade(kit, m, w, d, base, top, ridge, lean, lintel=None, *, room=True):
     # Explicit face divisions leave an open doorway and keep its surrounding plaster continuous.
     floor, eave = base-.17, top
     peak = (0,ridge-.045) if ridge is not None else None
@@ -361,11 +362,16 @@ def facade(kit, m, w, d, base, top, ridge, lean, lintel=None):
             faces.append([(-w,eave),(w,eave),peak])
         for face in faces:
             bm.faces.new(ring(face,1))
-            bm.faces.new(ring(face,0)[::-1])
-        for i,p in enumerate(outline):
-            q = outline[(i+1)%len(outline)]
-            bm.faces.new([*ring([p,q],0),*ring([q,p],1)])
-        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+            if room:
+                bm.faces.new(ring(face,0)[::-1])
+        if room:
+            for i,p in enumerate(outline):
+                q = outline[(i+1)%len(outline)]
+                bm.faces.new([*ring([p,q],0),*ring([q,p],1)])
+            bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        elif side == -1:
+            for face in bm.faces:
+                face.normal_flip()
 
         def coat(face):
             return 'roomwash' if face.normal.y*side > .8 else 'wash'
@@ -376,8 +382,9 @@ def walls(kit, m, house, shell, base, lean, rng):
     top, ridge = shell['top'], shell['ridge']
     w, d = house['w']/2, house['d']/2
     lintel = next((wall for wall in shell['walls'] if wall['name'].endswith('-lintel')), None)
-    facade(kit,m,w,d,base,top,ridge if house['gable'] else None,lean,lintel)
-    facade(kit,m @ place(0,0,0,math.pi/2),d,w,base,top,ridge if not house['gable'] else None,lean)
+    room = bool(shell['door'])
+    facade(kit,m,w,d,base,top,ridge if house['gable'] else None,lean,lintel,room=room)
+    facade(kit,m @ place(0,0,0,math.pi/2),d,w,base,top,ridge if not house['gable'] else None,lean,room=room)
     for side in (-1, 1):
         # Worn corner dressing: alternating long and short courses, firmly bedded in the plaster.
         for a in (-1, 1):
@@ -486,15 +493,14 @@ def roof_tile(side, a0, a1, tilt, f0, f1, lift, y_at, eave):
     ends = []
     for toe, f in ((a1,f0+.014),(a1+tilt,f1-.014)):
         nose = .19 if eave else .142
-        section = [(a0,-.012), (toe-.078,lift), (toe-.027,lift-.018),
-                   (toe,lift-.057), (toe-.023,lift-nose)]
+        section = [(a0,-.012), (toe-.057,lift), (toe,lift-.051), (toe-.023,lift-nose)]
         ends.append([bm.verts.new(game(side*a,y_at(side*a,f,offset),f)) for a,offset in section])
     lo,hi = ends
 
     def face(verts):
         bm.faces.new(verts if side == 1 else verts[::-1])
 
-    for i in range(4):
+    for i in range(len(lo)-1):
         face([lo[i],hi[i],hi[i+1],lo[i+1]])
     # The next course and the decking cover the tail. Only the rounded nose has exposed ends.
     face(lo[1:])
@@ -513,7 +519,7 @@ def roofing(kit, m, house, shell, rng):
     slope = math.tan(board['pose']['pitch'])
     ridge = board['pose']['y'] + board['hl']*slope
     belly = rng.uniform(.024,.049)
-    palette = ['clay','clay2','clay3','clay4', *rng.choices(('clay','clay2','clay3','clay4'), k=4)]
+    palette = ('clay', 'clay', 'clay', 'clay2', 'clay2', 'clay2', 'clay4', 'clay3')
 
     def y_at(a, f, lift):
         sag = belly * (1 - min(1, (f/reach)**2)) * max(0, 1-abs(a)/run)
@@ -521,12 +527,9 @@ def roofing(kit, m, house, shell, rng):
 
     for side in (-1, 1):
         # The continuous board under the tiles carries the height across joints and around the uneven eave.
-        for step in range(4):
-            f0, f1 = -reach+2*reach*step/4, -reach+2*reach*(step+1)/4
-            corners = [(0, f0), (side*run, f0), (side*run, f1), (0, f1)]
-            kit.take(prism([(a, y_at(a,f,-.195), f) for a,f in corners],
-                           [(a, y_at(a,f,-.012), f) for a,f in corners]),
-                     'underroof', matrix=m)
+        corners = [(0,-reach), (side*run,-reach), (side*run,reach), (0,reach)]
+        kit.take(prism([(a,y_at(a,f,-.195),f) for a,f in corners],
+                       [(a,y_at(a,f,-.050),f) for a,f in corners]), 'underroof', matrix=m)
         # Five courses of chunky tiles: each course stands proud of the one above by a thick nose.
         rows = 4 if house['kind'] == 'shed' else 5
         count = max(4, round(2*reach/1.71))
@@ -566,7 +569,7 @@ def chimney(kit, m, house, shell, rng):
     ridge = shell['ridge']
     slope = math.tan(shell['boards'][0]['pose']['pitch'])
     roof = ridge-slope*abs(a if house['gable'] else f)
-    size = .72 if house['kind'] == 'shed' else 1
+    size = 1.08 if house['kind'] == 'shed' else 1.5
     flank = m @ place(a,roof-1.08*size,f) @ Matrix.Diagonal((size,size,size,1))
     shift = (rng.uniform(-.065,.065),rng.uniform(-.062,.062))
     stack = upright((-.45,.45,-.45,.45,0,2.47),.083,shift,taper=.83)
@@ -715,7 +718,7 @@ def prop_frame(prop, y=None):
     return place(x, square_height(x,z) if y is None else y, z, prop.get('yaw', 0))
 
 
-def ring_course(kit, m, rng, outer, inner, low, high, count, phase):
+def ring_course(kit, m, rng, outer, inner, low, high, count, phase, *, buried_inside=False):
     for i in range(count):
         a = phase + i*math.tau/count
         b = a + math.tau/count
@@ -733,6 +736,8 @@ def ring_course(kit, m, rng, outer, inner, low, high, count, phase):
         bm.faces.new(rows[-1])
         for lo,hi in zip(rows,rows[1:]):
             for j in range(len(corners)):
+                if buried_inside and j == 0:
+                    continue
                 k = (j+1)%len(corners)
                 bm.faces.new([lo[j],lo[k],hi[k],hi[j]])
         # The course beds into the stone or floor below, so its underside is open.
@@ -869,35 +874,40 @@ def build_stall(kit, rng):
         loaf(kit,m,x,0,0,.65)
 
 
-def old_tree(trunk, crown):
-    tree = RULES['TREE']
-    r, lo, hi = tree['r'], tree['crown']['y0'], tree['crown']['y1']
-    m = prop_frame(tree, GROUND)
-    bark = lambda face: 'bark-light' if face.index%9 in (1,4) else 'bark'
+def old_tree(trunk, crown, tree):
+    distant = 'scale' in tree
+    scale = tree.get('scale', 1)
+    tree_base = RULES['TREE']
+    r, lo, hi = tree_base['r'], tree_base['crown']['y0'], tree_base['crown']['y1']
+    m = prop_frame(tree, tree.get('y', GROUND)) @ Matrix.Diagonal((scale,scale,scale,1))
+    sides = 7 if distant else 9
+    bark = lambda face: 'bark-light' if face.index%sides in (1,4) else 'bark'
     loft(trunk,m,[(0,-.1,0,r*.94,r*.93),(-.018,.37,.02,r*.9,r*.86),
                   (.06,1.26,.035,.40,.35),(.06,2.24,-.10,.34,.33),
                   (-.12,lo,-.15,.31,.29),(-.39,4.12,-.17,.29,.26),
                   (-.66,5.27,.04,.24,.23),(-.85,6.12,.45,.16,.18)],
-         bark,sides=9,ripple=.1,twist=.11)
-    for side, dy, dz in ((-1,.04,.05),(1,.06,-.09),(1,-.09,.17),(-1,-.04,-.18)):
+         bark,sides=sides,ripple=.1,twist=.11)
+    roots = ((-1,.04,.05),(1,.06,-.09),(1,-.09,.17),(-1,-.04,-.18))
+    for side, dy, dz in roots[:2] if distant else roots:
         loft(trunk,m,[(side*.29,.19,2*dz,.13,.09),(side*.24,.38,dz,.17,.18),
                       (side*.18,.85+dy,dz*.72,.14,.13),(side*.20,1.29+dy,.04,.07,.10)],
              bark,sides=7,ripple=.09,twist=.18)
     for x,z,y,sign in [(-1.66,-.61,5.86,-1),(1.91,.69,5.80,1),(.85,-1.66,6.30,1)]:
         loft(trunk,m,[(.02,3.0,-.15,.21,.19),(.35*sign,3.83,.12*z,.27,.22),(.57*x,4.90,.58*z,.19,.18),
-                      (x,y,z,.13,.12),(x*1.18,y+.56,z*1.09,.065,.065)],bark,sides=8,ripple=.11,twist=.13)
+                      (x,y,z,.13,.12),(x*1.18,y+.56,z*1.09,.065,.065)],bark,sides=5 if distant else 8,ripple=.11,twist=.13)
     # Five soft crowns, shaded from yellow olive at the top to a cool underside.
-    span = tree['crown']['r']/3.6
     centre = (lo+hi)/2
     for i,(x,y,z,w,h,d) in enumerate([(-1.46,-.04,.12,1.82,1.80,1.64), (1.49,-.20,.48,1.86,1.68,1.72),
                                        (.83,.57,-1.14,1.65,1.88,1.65), (-.55,1.02,-.52,1.74,1.74,1.67),
                                        (-.49,-.75,1.05,1.52,1.50,1.46)]):
+        if distant and i == 4:
+            continue
         def light(v):
             t = min(1,max(0,(v.co.z-centre-y+h)/(2*h)))
             return (.68+.32*t,.71+.29*t,.63+.37*t,1)
 
         leaves = 'leaf-shadow' if i==4 else 'leaf-sun' if i in (1,3) else 'grass2'
-        oval(crown,m,leaves,(x*span,centre+y,z*span),(w*span,h,d*span),3 if i in (1,3) else 2,
+        oval(crown,m,leaves,(x,centre+y,z),(w,h,d),3 if not distant and i in (1,3) else 2,
              roughness=.05,shade=light)
 
 
@@ -945,7 +955,7 @@ def bridge_drum(kit, rng):
     lathe(kit,m,[(r-.08,-2),(r-.14,.01),(r-.27,h-.27)],'plinth',28)
     for i in range(3):
         base = -.70+i*1.09
-        ring_course(kit,m,rng,r-.29+.10*(2-i),r-.53,base-.06,base+1.04,12,(i%2)*.26)
+        ring_course(kit,m,rng,r-.29+.10*(2-i),r-.53,base-.06,base+1.04,12,(i%2)*.26,buried_inside=True)
     lathe(kit,m,[(r-.39,2.50),(r-.11,2.65),(r,2.82),(r-.09,h)],'sandstone2',26)
     for i in range(16):
         t = i*math.tau/16
@@ -1045,6 +1055,102 @@ def square_lines(props, flags, wash, lights, gold):
             loaf(wash,m,x*s,-.056*s,z*s,k*s)
 
 
+def blade(m, kit, rng, x, y, z, h):
+    a = rng.uniform(0,math.tau)
+    dx, dz = math.cos(a), math.sin(a)
+    w = rng.uniform(.021,.044)
+    lean = h*rng.uniform(.28,.70)
+    double_face(kit,m,[(x-dz*w,y,z+dx*w),(x+dz*w,y,z-dx*w),(x+dx*lean,y+h,z+dz*lean)],
+                rng.choice(('grass','grass2','grass3')))
+
+
+def build_yard(kit, rng):
+    for prop in RULES['YARD_PROPS']:
+        name, w, d, h = (prop[k] for k in ('name','w','d','h'))
+        m = prop_frame(prop, prop['y'])
+        if name == 'woodpile':
+            for a in (-w*.45,w*.45):
+                stock(kit,m,'walnut',a,-.08,0,.115,h+.08,.16,.035)
+            for row,count in enumerate((5,4,3)):
+                for i in range(count):
+                    a = (i-(count-1)/2)*.355
+                    y = .105+row*.245+rng.uniform(-.025,.027)
+                    f = rng.uniform(.38,.54)
+                    r = rng.uniform(.139,.185)
+                    start, end = (a,y,-f),(a+rng.uniform(-.048,.048),y+.073,f)
+                    spar(kit,m,'bark',start,end,r,r*.91,6,caps=False)
+                    axis = (game(*end)-game(*start)).to_track_quat('Z','Y').to_matrix().to_4x4()
+                    cap = m @ place(*end) @ axis
+                    lathe(kit,cap,[(r*.91,0),(.002,.003)],rng.choice(('oak3','endgrain')),6,caps=False)
+        elif name == 'cart':
+            for a in (-w*.44,w*.44):
+                wheel = m @ place(a,.45,.17) @ Matrix.Rotation(math.pi/2,4,'Y')
+                lathe(kit,wheel,[(.32,-.058),(.45,-.058),(.46,.038),(.32,.058),(.32,-.058)],
+                      'walnut',9,caps=False)
+                spar(kit,m,'iron',(a-.145,.45,.17),(a+.145,.45,.17),.115,.103,7)
+                for i in range(6):
+                    angle = i*math.tau/6
+                    spar(kit,m,'oak2',(a,.45,.17),(a,.45+.36*math.cos(angle),.17+.36*math.sin(angle)),.048,.04,5,caps=False)
+            for a in (-.49,-.165,.165,.49):
+                stock(kit,m,'oak2',a,.48,.20,.315,.11,1.82,.019)
+            for s in (-1,1):
+                for y in (.60,.86):
+                    stock(kit,m,'oak',s*.68,y,.20,.12,.23,1.98,.024)
+                stock(kit,m,'beam',s*.62,.41,-.50,.12,.14,d-.91,.019)
+                for f in (-.70,1.10):
+                    stock(kit,m,'beam',s*.72,.43,f,.14,h-.43,.15,.025)
+            for f in (-.70,1.10):
+                stock(kit,m,'oak3',0,.59,f,1.34,.25,.12,.021)
+        else:
+            posts = [(-w*.47,0,-.04),(-.13,-.065,.043),(w*.46,.04,-.038)]
+            for i,(x,z,lean) in enumerate(posts):
+                stake = m @ place(x,0,z) @ Matrix.Rotation(lean*2,4,'Y')
+                stock(kit,stake,'beam',0,-.14,0,.172,h+.09-.09*i,.20,.043)
+            for height in (.34,.74):
+                for i,((x,z,_),(ex,ez,_)) in enumerate(zip(posts,posts[1:])):
+                    spar(kit,m,'oak2',(x,height+.043,z+.068),(ex,height+(-.09 if i==0 else .09),ez+.068),
+                         .092,.084,4,caps=False)
+
+
+def flowering(kit, m, rng, x, y, z, h, colour):
+    blade(m,kit,rng,x,y,z,h*.73)
+    dx, dz = rng.uniform(-.062,.062), rng.uniform(-.062,.062)
+    double_face(kit,m,[(x-.012,y,z),(x+.012,y,z),(x+dx,y+h,z+dz)],'grass2')
+    # A folded head around a straw-coloured heart, visible both from the landing and from above.
+    x, y, z = x+dx, y+h, z+dz
+    double_face(kit,m,[(x-.044,y+.025,z),(x,y,z-.039),(x+.044,y+.025,z),(x,y,z+.039)],colour)
+    inset_face(kit,[(x-.021,y+.007,z),(x,y+.007,z-.021),(x+.021,y+.007,z),(x,y+.007,z+.021)],'straw',m)
+
+
+def plantings(kit, rng):
+    for house, shell in zip(RULES['HOUSES'],RULES['SHELLS']):
+        if not (door := shell['door']):
+            continue
+        m = place(house['x'],0,house['z'],house['yaw'])
+        tub = m @ place(door['a']+1.49,door['base'],door['f']+.61)
+        lathe(kit,tub,[(.22,-.026),(.28,.225),(.252,.245),(.237,.19)],'oak2',8,caps=False)
+        lathe(kit,tub,[(.254,.134),(.277,.148),(.28,.17)],'iron',8,caps=False)
+        lathe(kit,tub,[(.242,.191),(.002,.191)],'soil',8,caps=False)
+        for i,(x,z) in enumerate(((-.11,-.06),(.104,-.085),(.03,.093),(-.086,.103))):
+            flowering(kit,tub,rng,x,.19,z,rng.uniform(.19,.28),'linen' if i%2 else 'flower-rose')
+    for bed in RULES['GARDEN_BEDS']:
+        m = prop_frame(bed, bed['y'])
+        w,d = bed['w'],bed['d']
+        stock(kit,m,'soil',0,-.075,0,w-.12,.23,d-.11,.034)
+        for side in (-1,1):
+            stock(kit,m,'oak',0,-.065,side*(d/2-.07),w,.225,.135,.025)
+            stock(kit,m,'oak2',side*(w/2-.065),-.065,0,.13,.225,d-.12,.025)
+        for f in (-d*.22,d*.22):
+            for i in range(6):
+                x = (i-2.5)*w/7
+                z = f+rng.uniform(-.049,.049)
+                if i%3:
+                    flowering(kit,m,rng,x,.145,z,rng.uniform(.16,.3),'linen' if f>0 else 'flower-rose')
+                else:
+                    for _ in range(4):
+                        blade(m,kit,rng,x,.145,z,rng.uniform(.17,.27))
+
+
 def build_props(mat):
     props, crown = Kit('SquareProps'), Kit('TreeCrown', shaded=True)
     flags, wash, lights, gold = Kit('Pennants', shaded=True), Kit('Look2'), Kit('Look3', shaded=True), Kit('Look4')
@@ -1052,10 +1158,13 @@ def build_props(mat):
     firepit(props,rng)
     build_well(props,rng)
     build_stall(props,rng)
-    old_tree(props,crown)
+    for tree in (RULES['TREE'], *RULES['BACK_TREES']):
+        old_tree(props,crown,tree)
     seats_bench_wall(props,rng)
     bridge_drum(props,rng)
     square_lines(props,flags,wash,lights,gold)
+    build_yard(props,random.Random(377))
+    plantings(wash,random.Random(640))
     return sum(len(kit.finish(mat).data.polygons) for kit in (props,crown,flags,wash,lights,gold))
 
 
@@ -1067,26 +1176,34 @@ def paving(kit, m):
     # The three mortared terraces meet edge to edge. The risers extend below the lower paving.
     bands = [(0, inner), (inner, middle), (middle, outer)]
     mortar = bmesh.new()
+    def verge_edge(t, y):
+        rag = .5+.5*math.sin(9*t+.6)*math.cos(13*t)
+        return (outer+.021+.14*rag,t,y-.062*rag)
+
     for level, ((r0, r1), y) in enumerate(zip(bands, heights)):
         top = y-.044
         for i in range(64):
             a, b = i*math.tau/64, (i+1)*math.tau/64
-            corners = [(r0,a), (r0,b), (r1,b), (r1,a)] if r0 else [(0,a), (r1,b), (r1,a)]
-            mortar.faces.new([mortar.verts.new(game(*polar(r,t,top))) for r,t in corners])
+            far = [verge_edge(t,top) if r1 == outer else (r1,t,top) for t in (b,a)]
+            corners = [(r0,a,top), (r0,b,top)] if r0 else [(0,a,top)]
+            mortar.faces.new([mortar.verts.new(game(*polar(r,t,h))) for r,t,h in (corners+far)])
             edge = r0 or r1
             low = heights[0]-.28 if not r0 else heights[level-1]-.065
             if r0:
                 points = [(edge,a,low),(edge,b,low),(edge,b,top),(edge,a,top)]
                 mortar.faces.new([mortar.verts.new(game(*polar(r,t,h))) for r,t,h in points])
             if r1 == outer:
-                points = [(r1,b,heights[0]-.28),(r1,a,heights[0]-.28),(r1,a,top),(r1,b,top)]
+                points = [(radius,t,GROUND-.17) for radius,t,_ in far]
+                points.extend(reversed(far))
                 mortar.faces.new([mortar.verts.new(game(*polar(r,t,h))) for r,t,h in points])
     kit.take(mortar, 'joint', matrix=m)
-    # Running joints, broad stones, separate dressed kerbs. Faces stay flat and the corner bevel catches light.
+    # The outer course has slumped into the verge. The bed still supports the walked edge through gaps in the stones.
     fire = RULES['FIRE_PLACE']['r']
     courses = [(fire,4.2,12,0), (4.2,5.92,18,0), (5.92,inner,22,0),
                (inner,middle,24,1), (middle,11.07,24,2), (11.07,outer-.54,30,2),
                (outer-.54,outer,32,2)]
+    verge = random.Random(113)
+    breaks = {2, 3, 11, 20, 26, 27}
     for row, (r0, r1, n, level) in enumerate(courses):
         kerb = row in (2,3,6)
         y = heights[level]
@@ -1103,13 +1220,29 @@ def paving(kit, m):
             corners = [(stone_inner,a+gap), (stone_inner,b-gap),
                        (r1-inset,b-gap+skew), (r1-inset,centre), (r1-inset,a+gap+skew)]
             top = y+rng.uniform(-.009,.006)
-            shoulder = [polar(r,t,top-(.105 if kerb and (j<2 if row!=6 else j>=2) else .041))
+            height = [top]*len(corners)
+            palette = ('setts','setts2') if kerb else ('paving','paving2','paving3','paving4')
+            colour = rng.choice(palette)
+            if row == 6:
+                if i in breaks or i % 3 == 1:
+                    for _ in range(6 if i in breaks else 5):
+                        r = outer-verge.uniform(-.075,.29)
+                        t = (centre if i in breaks else a)+verge.uniform(-.018,.018)
+                        x, y0, z = polar(r,t,y-.060)
+                        blade(m,kit,verge,x,y0-.025,z,verge.uniform(.15,.31))
+                if i in breaks:
+                    continue
+                shift = verge.uniform(-.13,.06)
+                corners = [(r+(shift if j >= 2 else verge.uniform(-.07,.04)),t) for j,(r,t) in enumerate(corners)]
+                drop = verge.uniform(.042,.104) if i % 4 != 0 else .006
+                rock = verge.uniform(-.023,.023)
+                height = [top-drop*.55+(rock if j==0 else -rock) if j<2 else top-drop+(j-3)*rock for j in range(5)]
+            shoulder = [polar(r,t,height[j]-(.105 if kerb and (j<2 if row!=6 else j>=2) else .041))
                         for j,(r,t) in enumerate(corners)]
-            face = [polar(r+(.026 if j<2 else -.035), t+(.026/r if j in (0,4) else -.026/r if j in (1,2) else 0),top)
+            face = [polar(r+(.026 if j<2 else -.035), t+(.026/r if j in (0,4) else -.026/r if j in (1,2) else 0),height[j])
                     for j,(r,t) in enumerate(corners)]
             bm = prism(shoulder, face, close_bottom=False)
-            palette = ('setts','setts2') if kerb else ('paving','paving2','paving3','paving4')
-            kit.take(bm, rng.choice(palette), matrix=m)
+            kit.take(bm, colour, matrix=m)
 
 
 # Simplified from the journal's island: a broad meadow and its southern inlet, the west forest's bluffs,
@@ -1129,13 +1262,13 @@ COAST = {
 }
 
 
-def inset_face(kit, points, colour, m):
+def inset_face(kit, points, colour, m, *, shade=None):
     bm = bmesh.new()
     f = bm.faces.new([bm.verts.new(game(*p)) for p in points])
     f.normal_update()
     if f.normal.z < 0:
         f.normal_flip()
-    kit.take(bm, colour, matrix=m)
+    kit.take(bm, colour, matrix=m, shade=shade)
 
 
 def inlay(kit, part, m):
@@ -1155,7 +1288,7 @@ def inlay(kit, part, m):
         right.append(p-across*w)
     for i in range(len(points)-1):
         a, b, c, d = left[i], right[i], right[i+1], left[i+1]
-        inset_face(kit, [(p.x,y+.004,p.y) for p in (a,b,c,d)], 'inlay2', m)
+        inset_face(kit, [(p.x,y+.004,p.y) for p in (a,b,c,d)], 'inlay2', m, shade=lambda _: (1,0,1,1))
     # The land itself in pale stone, from the coast in to the fire's rim: a broad shape that reads from the glide.
     for i in range(len(points)-1):
         a, b = points[i], points[i+1]
@@ -1211,7 +1344,7 @@ def preview_colours(atlas_material):
         mesh = obj.data
         layer = mesh.color_attributes.new(name='Preview', type='FLOAT_COLOR', domain='CORNER')
         mesh.color_attributes.active_color = layer
-        shade = mesh.color_attributes.get('Shade') if obj.name != 'Look3' else None
+        shade = None if obj.name == 'Look3' or obj.name.startswith('Map') else mesh.color_attributes.get('Shade')
         uv = mesh.uv_layers.active.data
         material = mesh.materials[0]
         for i, loop in enumerate(mesh.loops):
@@ -1324,11 +1457,11 @@ def main():
     paving(stones, square)
     paving_triangles = len(stones.finish(mat).data.polygons)
     for part in RULES['MAP_QUARTERS']:
-        kit = Kit(f'Map{part.title()}')
+        kit = Kit(f'Map{part.title()}', shaded=True)
         inlay(kit, part, square)
         paving_triangles += len(kit.finish(mat).data.polygons)
     props_triangles = build_props(mat)
-    assert props_triangles <= 12_000, props_triangles
+    assert props_triangles <= 14_500, props_triangles
     row, col = divmod(SWATCH['ash-stone'], GRID)
     ash_uv = ((col+.5)/GRID, (row+.5)/GRID)
 

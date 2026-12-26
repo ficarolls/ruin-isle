@@ -3,7 +3,7 @@
 // shaft and belfry posts, the well, the low wall, the bench, the grey figures, the fire's rim. Plinths, stairs and the
 // garden's walls are land (land.js); roofs and the belfry boards (shell.js).
 import { GROUND } from './base.js';
-import { BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, PAVING, SEATS, STALL, TREE, WELL } from './village.js';
+import { BACK_TREES, BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, STALL, TREE, WELL, YARD_PROPS } from './village.js';
 import { DOOR_W, SHELLS, TOWER_SHELL, out } from './shell.js';
 
 /** A wall of a thing's frame as a turned box of the rules. */
@@ -24,6 +24,10 @@ export function villageColliders() {
   result.push({ name: 'bench', box: true, turn: BENCH.yaw, x: BENCH.x, z: BENCH.z, hx: BENCH.w / 2, hz: .25, low: GROUND - 1, high: GROUND + .6 });
   for (const [i, f] of FIGURES.entries()) result.push({ name: `figure-${i}`, x: f.x, z: f.z, r: f.r, low: GROUND - 1, high: GROUND + f.tall });
   result.push({ name: 'tree', x: TREE.x, z: TREE.z, r: TREE.r, low: GROUND - 1, high: GROUND + TREE.crown.y0 });
+  for (const { name, x, y, z, r, crown } of BACK_TREES) result.push({ name, x, z, r, low: y - .2, high: y + crown.y0 });
+  for (const { name, x, y, z, yaw, w, d, h } of YARD_PROPS) {
+    result.push({ name, box: true, turn: yaw, x, z, hx: w / 2, hz: d / 2, low: y - .2, high: y + h });
+  }
   result.push({ name: 'stall', box: true, turn: STALL.yaw, x: STALL.x, z: STALL.z, hx: STALL.w / 2, hz: STALL.d / 2, low: GROUND - 1, high: GROUND + STALL.h });
   // The sitting stones are lower than a step: one walks over them (no solid).
   result.push({ name: 'bridge-foot', x: BRIDGE_FOOT.x, z: BRIDGE_FOOT.z, r: BRIDGE_FOOT.r, low: GROUND - 2, high: GROUND + BRIDGE_FOOT.h });
