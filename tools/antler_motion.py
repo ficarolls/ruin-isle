@@ -23,7 +23,7 @@ import numpy as np
 FPS = 30
 # The body as the driver fixed it (2026-12-26): board 16 x 9 m, its top 11 m over his feet standing, 2.5 m asleep,
 # antler tips about 18 m.
-BOARD = dict(centre=(-1.0, 0.0, 11.0), half=(8.0, 4.5))
+BOARD = dict(centre=(-0.6, 0.0, 11.0), half=(8.0, 4.5))
 BOARD_GAP = .25                  # the drawn moss stays within this of the board (tools/antler.py measures it)
 PIVOT = np.array((0.0, 0.0, 8.6))
 NECK = np.array((7.0, 0.0, 9.4))           # the neck turns about here
