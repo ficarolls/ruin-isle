@@ -7,10 +7,22 @@
 | The Keeper: body, rig | `public/keeper.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Keeper: animations | `public/keeper.glb` | The [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) motions as for the hero, CC0; the blows and the weapons made for this game in `tools/keeper.py` | CC0 1.0 and the author's |
 | The Keeper's cloak | `public/cloak.glb` | The Keeper's cloak, mantle and clasp, cut from `public/keeper.glb` by `tools/cloak.py` | The author's, as the Keeper's body |
+| Faces of Tavi and the Keeper (eyes, lids, brows, mouth) | `public/faces.glb` | Made for this game in Blender by `tools/faces.py` from `public/hero.glb` and `public/keeper.glb` | The author's |
+| Moves page pictures | `public/moves-keeper.webp` | Poses of the Keeper rendered from `public/keeper.glb` by `tools/moves.py` | The author's |
 | The Shadow: body, rig | `public/shadow.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Shadow: animations | `public/shadow.glb` | Made for this game in `tools/shadow.py` | The author's |
 | The Stone Watcher: body, rig | `public/watcher.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Stone Watcher: animations, column | `public/watcher.glb` | Made for this game in `tools/watcher.py` | The author's |
+| The isle's crag (rock and grass) | `public/crag.glb` | Made for this game in Blender by our own scripts, traced from the game's concept picture (the crag lane) | The author's |
+| The isle's far places (forest, cave, shore, summit) | `public/far.glb` | Made for this game in Blender by `tools/far.py` | The author's |
+| The Hearth | `public/hearth.glb` | Made for this game in Blender by `tools/hearth.py` | The author's |
+| Ground grids of the yard and the Hearth | `public/isle-yard.png`, `public/isle-hearth.png` | Drawn for this game by `tools/isle-grid.mjs` | The author's |
+| The Heart: body, rig | `public/villager-heart.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Heart: eyes, animations | `public/villager-heart.glb` | Made for this game in `tools/heart.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| The Warmer: body, rig | `public/villager-warmer.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Warmer: eyes, animations | `public/villager-warmer.glb` | Made for this game in `tools/warmer.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| The Hearth's child: body, rig | `public/villager-child.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Hearth's child: eyes, animations | `public/villager-child.glb` | Made for this game in `tools/child.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
 | Granny Odd: body, rig | `public/granny.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Granny Odd: animations | `public/granny.glb` | Made for this game in `tools/granny.py` with `tools/castkit.py` | The author's |
 | Orrin: body, rig | `public/orrin.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
@@ -37,6 +49,8 @@
 | Flick's mood pictures | `public/flick/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) as edits of the game's own accepted picture of Flick, cut out by `tools/flick_captions.py` | The author's |
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Guardian statue of the vigil: body, rig | `public/guardian.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures; kneel and still copies made in `tools/vigil.py` | The author's |
+| The waking guardian: one stone body, rig and animations | `public/guardian-body.glb` | Made for this game: the author's standing Tripo Studio sculpt of the guardian (paid Pro plan) cut down and rigged in Blender by `tools/guardian_body.py` and `tools/guardian_body.mjs`; the motions made in `tools/guardian_anim.py` | The author's |
+| Stone detail of the guardian statues | `public/guardian-normal.jpg`, `public/guardian-occlusion.jpg`, `public/colossus-normal.jpg`, `public/colossus-normal-512.jpg`, `public/colossus-occlusion.jpg`, `public/colossus-occlusion-256.jpg` | Baked for this game from the author's Tripo Studio sculpts by `tools/vigil.py` and `tools/guardian_pieces.py` | The author's |
 | Husk and soldier: animations and the soldier's blade (blade made in `tools/husk.py`) | `public/husk.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |
 | The vigil: square, stair, court, temple, mountain, piers and bridge stones | `public/vigil.glb` | Made for this game in Blender by `tools/vigil.py` | The author's |
 | Loading pictures | `public/poster.webp`, `public/poster-wide.webp`, `public/poster-tall.webp` | Frames of the game itself, made by `tools/poster.py` | The author's |

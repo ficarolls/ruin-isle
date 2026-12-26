@@ -81,7 +81,8 @@ def measure(browser, url, link, setup, play):
     # (src/view/view.js), which a narrow desktop window alone does not.
     page = browser.new_page(viewport={'width': 430, 'height': 932}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page.on('pageerror', lambda error: ERRORS.append(f'{link}: {error}'))
-    page.on('console', lambda message: ERRORS.append(f'{link}: console {message.text}') if message.type == 'error' else None)
+    # A failed load names its address (message.location), so the fault says what was asked for.
+    page.on('console', lambda message: ERRORS.append(f'{link}: console {message.text} {message.location.get("url", "")}'.rstrip()) if message.type == 'error' else None)
     if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
         page.add_init_script(FORCED_ERROR)
     try:

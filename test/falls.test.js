@@ -141,7 +141,7 @@ test('each new skill is taught once: the hint goes when it is done and does not 
   assert.equal(isle.want(r), 'spear');
   isle.events([{ type: 'swing', move: 'whirl' }], r);
   assert.equal(isle.want(r), 'plunge');
-  isle.events([{ type: 'swing', move: 'dive' }], r);
+  isle.events([{ type: 'swing', move: 'downcut' }], r);
   assert.equal(isle.want(r), '');
   r.tale = { offer: { guard: 'trial', until: 99 } };
   assert.equal(isle.want(r), 'help');
