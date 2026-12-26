@@ -175,6 +175,9 @@ export const ANTLER = {
   ],
   // From the second fire he chains (guardian.js `links`): the charge ends in a sweep where he stops, the stomp sends
   // roots up after whoever stepped back from it, the gore follows with a stomp; on his back the shiver throws spores.
+  // From the third fire his violet wind-ups take .9 of their time (guardian.js `pace`): a hero with three fires and
+  // every art still won 83 % (`skilled`) with the links and the extra move alone.
+  pace: { 3: .9 },
   links: { charge: ['sweep'], stomp: ['roots'], gore: ['stomp'], shiver: ['spores'], flare: ['trample'] },
   moves: {
     // On his back (part 1): all violet; the hero jumps the shiver and the rake, steps away from the buck and the spores.
@@ -186,10 +189,10 @@ export const ANTLER = {
     stomp: { near: 0, far: 6.5, glint: 'violet', amount: 1, open: 40, hits: [{ at: at(52), shape: { ...ring(3.4), ahead: 5 } }] },
     gore: { near: 0, far: 7, glint: 'white', open: 40, hits: [{ at: at(46), shape: { kind: 'sector', r: 7, arc: 90 } }] },
     sweep: { near: 0, far: 9, glint: 'violet', amount: 1, hits: [{ at: at(44), shape: { kind: 'sector', r: 9, arc: 200, low: true } }] },
-    charge: { near: 6, far: 20, glint: 'violet', amount: 1, open: 70, step: 14, hits: [{ at: at(72), shape: { kind: 'line', length: 18, width: 6.4 } }] },
+    charge: { near: 6, far: 20, glint: 'violet', amount: 1, open: 70, step: 14, paced: false, hits: [{ at: at(72), shape: { kind: 'line', length: 18, width: 6.4 } }] },
     roots: { near: 0, far: 15, glint: 'violet', amount: 1, hits: [56, 70, 84].map(n => ({ at: at(n), shape: { ...ring(1.3), on: 'hero' } })) },
     // His burning run round the glade: contact where his body is at each moment (`mark` follows the path).
-    lap: { near: 0, far: 60, glint: 'violet', amount: 1, open: 180, weight: 2,
+    lap: { near: 0, far: 60, glint: 'violet', amount: 1, open: 180, weight: 2, paced: false,
       hits: Array.from({ length: 30 }, (_, i) => ({ at: at(60) + i * 12, shape: { ...ring(3.4), on: 'lap', lap: at(60) + i * 12 } })) },
     trample: { near: 0, far: 5, glint: 'violet', amount: 1, hits: [{ at: at(40), shape: { ...ring(3), ahead: 4 } }] },
     flare: { near: 0, far: 7, glint: 'violet', amount: 1, open: 60, hits: [{ at: at(60), shape: ring(7) }] }

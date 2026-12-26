@@ -7,7 +7,7 @@ import { groundOf } from '../levels/ground.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
 import { specOf, warningTimes } from '../shadow.js';
-import { guardianSpec } from '../guardian.js';
+import { guardianSpec, hitTicks } from '../guardian.js';
 import { WORLD_HURTS } from '../toys.js';
 import { overlap as heights } from '../space.js';
 
@@ -280,7 +280,7 @@ export function createInspector(run) {
       const cast = capture(event.cast, event.id, event.enemyType, event.move, now, marks);
       const spec = event.enemyType === 'shadow' ? specOf(run) : run.tuning[event.enemyType], move = spec?.attacks?.[event.move] ?? spec?.[event.move] ?? spec;
       const owner = run.enemies.find(e => e.id === event.id);
-      const totals = owner?.guardian ? guardianSpec(owner).moves[event.move].hits.map(hit => hit.at) : event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, run.enemies.find(e => e.id === event.id)?.phase)
+      const totals = owner?.guardian ? hitTicks(run, guardianSpec(owner), guardianSpec(owner).moves[event.move]) : event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, run.enemies.find(e => e.id === event.id)?.phase)
         : move?.times ?? [move?.tell];
       if (!Number.isSafeInteger(event.cast) || marks.length !== totals.length || marks.some((mark, i) =>
         mark.due !== now + mark.total || mark.total < 1 || mark.total !== totals[i] || mark.enemyId !== event.id)) {
