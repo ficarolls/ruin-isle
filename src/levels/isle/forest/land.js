@@ -50,12 +50,6 @@ export const THICKET = { x: -170, z: -186, r: 7 };
 /** The root mass: the forest's hero object, 31 m from the riddle bank's eye in the right half of its frame (isle-wood's
  *  frame 3), on the far bank north of the basin's taper. Its trunk r 3.6 (the sculpt's 3.5 m); its roots are walls. */
 export const ROOT_MASS = { x: -151, z: -217, r: 3.6 };
-/** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
- *  (x0, z0) to (x1, z1), `w` wide, up to `top` over the ground. The root that pointed east into the water is left out
- *  until the sculpt turns. The picture reads this list; the rules decide. */
-const ROOT_OFFSETS = [[-3.1, -.3, -9.7, -.9, 1.9, 4.1], [-2.4, 1.8, -7.8, 5.7, 3.4, 6.1], [2.5, 1.8, 4.4, 3.1, 1.7, 4.1], [-1.6, -2.6, -5.3, -8.9, 3.7, 6.1]];
-export const ROOT_MASS_ROOTS = ROOT_OFFSETS.map(([a, b, c, d, w, top]) => ({ x0: ROOT_MASS.x + a, z0: ROOT_MASS.z + b, x1: ROOT_MASS.x + c,
-  z1: ROOT_MASS.z + d, w, top: FLOOR + top }));
 const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
   turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
 /** A low rim of root along the glade's cliff at its south-west, where the sea and the shore lie 8-14 m under it: each a
@@ -284,6 +278,14 @@ function roots() {
 export const ROOTS = roots();
 
 const trunk = ([x, z, r], high) => ({ x, z, r, high, name: 'trunk' });
+/** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
+ *  (x0, z0) to (x1, z1), `w` wide, up to `top` over its ground. Its east side is drawn in: no root toward the water. The picture reads this list; the rules decide. */
+const ROOT_OFFSETS = [[-3.06, -.31, -9.69, -.92, 1.9, 4.15], [-2.45, 1.8, -7.75, 5.71, 3.4, 5.07], [1.87, -2.45, 3.67, -4.79, 2.14, 4.83], [-1.56, -2.62, -5.27, -8.91, 3.74, 4.73]];
+export const ROOT_MASS_ROOTS = ROOT_OFFSETS.map(([a, b, c, d, w, top]) => ({ x0: ROOT_MASS.x + a, z0: ROOT_MASS.z + b, x1: ROOT_MASS.x + c,
+  z1: ROOT_MASS.z + d, w, top: rootGround() + top }));
+/** The ground the sculpt stands on (isle-wood places it .4 m into the land under its middle). */
+function rootGround() { return (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4; }
+
 export const EDGES = [
   ...GIANTS.map(g => trunk(g)),
   ...ROOTS.walls,
