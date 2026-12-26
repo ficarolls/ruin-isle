@@ -78,8 +78,11 @@ export const hearthView = {
     const looks = { uLook: { value: 0 } };
     const mapLit = Object.fromEntries(Object.keys(MAP_QUARTERS).map(part => [part, { value: 0 }]));
     const atlas = files.hearth.scene.getObjectByName('House3').material.map;
-    const village = toon({ key: 'hearth', map: atlas, ash: false, uniforms: looks, head: 'uniform float uLook;\n',
+    const villageMaterial = key => toon({ key, map: atlas, ash: false, uniforms: looks, head: 'uniform float uLook;\n',
       albedo: 'vec3 cold = vec3(dot(diffuseColor.rgb, vec3(.30, .55, .15))) * vec3(.66, .72, .86); diffuseColor.rgb = mix(cold, diffuseColor.rgb, mix(.23, 1., step(.5, uLook)));' });
+    const village = villageMaterial('hearth'), cottage = villageMaterial('hearth-cottage');
+    // Lambert multiplies COLOR_0 by the atlas before the Hearth's tint. The toon option uses colors for stone AO.
+    cottage.vertexColors = true;
     const glass = toon({ key: 'hearth-glass', map: atlas, ash: false, uniforms: looks, head: 'uniform float uLook;\n',
       albedo: 'float lit = step(.5, uLook); glow = diffuseColor.rgb * (1.6 * lit); diffuseColor.rgb *= mix(.44, 1., lit);' });
     files.hearth.scene.updateMatrixWorld(true);
@@ -88,7 +91,7 @@ export const hearthView = {
       const part = MAP_NODES[o.name];
       const mat = part ? toon({ key: `hearth-map-${part}`, map: atlas, ash: false, uniforms: { uMapLit: mapLit[part] }, head: 'uniform float uMapLit;\n',
         albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .62, .26), uMapLit * .91);' })
-        : o.name === 'House3Glass' ? glass : village;
+        : o.name === 'House3Glass' ? glass : o.name === 'House3' ? cottage : village;
       const mesh = add(o.name, o.geometry, mat, !part && mat !== glass);
       mesh.matrix.copy(o.matrixWorld);
       mesh.matrixAutoUpdate = false;

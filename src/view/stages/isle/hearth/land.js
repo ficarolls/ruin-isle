@@ -5,11 +5,18 @@ import * as THREE from 'three';
 import { BODY_GRID, body, bodyCorner, drawnBody } from '../../../../levels/isle/body.js';
 import { MEADOW } from '../meadow/full/land.js';
 import { HEARTH } from '../../../../levels/isle/hearth/land.js';
-import { PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
+import { HOUSES, PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
+import { SHELLS, into } from '../../../../levels/isle/hearth/shell.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
 // it stands on the drawn height.
 const onBody = (x, z) => body(x, z) === null ? null : drawnBody(x, z);
+const GRASS_MARGIN = .6;
+const HOUSE_RECTS = SHELLS.map(({ plinth, stairs }, i) => ({ frame: HOUSES[i], rects: [plinth, ...stairs].filter(Boolean) }));
+const nearHouse = (x, z) => HOUSE_RECTS.some(({ frame, rects }) => {
+  const { a, f } = into(frame, x, z);
+  return rects.some(r => a >= r.a0 - GRASS_MARGIN && a <= r.a1 + GRASS_MARGIN && f >= r.f0 - GRASS_MARGIN && f <= r.f1 + GRASS_MARGIN);
+});
 const AREA = BODY_GRID, STEP = BODY_GRID.step;
 // What an eye is too far to see is not drawn (the crag's top looks over all of it): tufts only within TUFT_NEAR metres
 // of the eye, trees past TREE_NEAR as one plain crown, trees and rocks throw shadows only when one stands near the
@@ -151,21 +158,25 @@ export function makeBodyLand(toon) {
   const next = rand(71), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   const slope = (x, z) => Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
 
-  // Tufts: thick round the Hearth, thinning out over the plateau; none on the square, the steep or the sand.
+  // Tufts thin out over the plateau. Keep the square, plinths and stairs clear.
   const TUFTS = 9000, tufts = new THREE.InstancedMesh(tuft(), toon({
     key: 'isle-tufts', side: THREE.DoubleSide, head: MEADOW, vertexHead: 'attribute float up; varying float vUp;\n', vertex: 'vUp = up;\n',
     albedo: 'diffuseColor.rgb = meadow(vAt.xz) * mix(.7, 1.25, vUp); n = normalize(n * .3 + vec3(0., 1., 0.));\n'
   }), TUFTS);
   tufts.material.onBeforeCompile = (compile => shader => { compile(shader); shader.fragmentShader = 'varying float vUp;\n' + shader.fragmentShader; })(tufts.material.onBeforeCompile);
-  let n = 0;
+  let n = 0, kept = 0;
   for (let guard = 0; n < TUFTS && guard < TUFTS * 6; guard++) {
     const a = next() * Math.PI * 2, d = 6 + Math.pow(next(), 1.6) * 130, x = HEARTH.x + Math.cos(a) * d, z = HEARTH.z + Math.sin(a) * d * .9;
     const y = onBody(x, z);
-    if (y === null || y < 1.6 || slope(x, z) > .45 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < SQUARE.r + .6 || x < -70 || x > 70) continue;
+    if (y === null || y < 1.6 || slope(x, z) > .45 || Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r + GRASS_MARGIN || x < -70 || x > 70) continue;
     const k = .7 + next() * .9;
-    tufts.setMatrixAt(n++, m.compose(p.set(x, y - .02, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, k * (.8 + next() * .5), k)));
+    const yaw = next() * 6.28, height = k * (.8 + next() * .5);
+    n++;
+    // Keep the rest of the seeded scatter, including the trees and rocks that use this generator.
+    if (nearHouse(x, z)) continue;
+    tufts.setMatrixAt(kept++, m.compose(p.set(x, y - .02, z), q.setFromAxisAngle(Y, yaw), s.set(k, height, k)));
   }
-  tufts.count = n;
+  tufts.count = kept;
   tufts.frustumCulled = false;
   tufts.name = 'body-grass';
   group.add(tufts);

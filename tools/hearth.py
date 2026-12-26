@@ -1,5 +1,5 @@
 """Build public/hearth.glb from the Hearth's walkable shell. Blender 5.1: -b -P tools/hearth.py.
-Pass -- --stills to render the cottage and square into .local after export.
+Pass -- --house-still for the eye-height cottage render, or -- --stills for the cottage and square.
 Game uses x east, y up, z south. Blender uses x east, y north, z up.
 """
 import json
@@ -41,6 +41,7 @@ COLOURS = {
     'paving': '#a69b98', 'paving2': '#a39997', 'paving3': '#a89e99', 'paving4': '#aa9d94',
     'setts': '#b1a397', 'setts2': '#ac9e94', 'joint': '#8d817d',
     'inlay': '#dfc9a1', 'inlay2': '#d6be95',
+    'grass': '#626b40', 'grass2': '#7d804c', 'grass3': '#918653',
 }
 GRID, CELL = 8, 8
 SWATCH = {name: i for i, name in enumerate(COLOURS)}
@@ -57,16 +58,20 @@ def place(x, y, z, yaw=0):
 class Kit:
     """One mesh, each piece with a single swatch (sampled at its centre)."""
 
-    def __init__(self, name):
+    def __init__(self, name, shaded=False):
         self.name, self.bm = name, bmesh.new()
         self.uv = self.bm.loops.layers.uv.new('UVMap')
+        self.shade = self.bm.verts.layers.float_color.new('Shade') if shaded else None
 
-    def take(self, bm, colour, bevel=0, matrix=None, segments=1):
+    def take(self, bm, colour, bevel=0, matrix=None, segments=1, shade=None):
         if bevel:
             bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=segments,
                             affect='EDGES', clamp_overlap=True)
         bm.normal_update()
         verts = {v: self.bm.verts.new(matrix @ v.co if matrix is not None else v.co) for v in bm.verts}
+        if self.shade is not None:
+            for source, vert in verts.items():
+                vert[self.shade] = shade(source) if shade else (1, 1, 1, 1)
         for face in bm.faces:
             index = SWATCH[colour(face) if callable(colour) else colour]
             uv = ((index % GRID + .5) / GRID, (index // GRID + .5) / GRID)
@@ -146,14 +151,14 @@ def lathe(kit, matrix, rings, colour, segments=10, caps=True, inside=False):
     kit.take(bm, colour, matrix=matrix)
 
 
-def upright(kit, m, colour, bounds, clip, lean=(0,0), taper=1):
+def upright(bounds, clip, lean=(0,0), taper=1):
     a0,a1,f0,f1,y0,y1 = bounds
     clip = min(clip,(a1-a0)/3,(f1-f0)/3)
     outline = [(a0+clip,f0),(a0,f0+clip),(a0,f1-clip),(a0+clip,f1),
                (a1-clip,f1),(a1,f1-clip),(a1,f0+clip),(a1-clip,f0)]
     ac,fc = (a0+a1)/2,(f0+f1)/2
-    kit.take(prism([(a,y0,f) for a,f in outline],
-                   [(ac+(a-ac)*taper+lean[0],y1,fc+(f-fc)*taper+lean[1]) for a,f in outline]), colour, matrix=m)
+    return prism([(a,y0,f) for a,f in outline],
+                 [(ac+(a-ac)*taper+lean[0],y1,fc+(f-fc)*taper+lean[1]) for a,f in outline])
 
 
 def paving_block(kit, m, colour, l, r, edge, along_a, top):
@@ -194,6 +199,47 @@ def foundation(kit, m):
 
 
 STONE = ('sandstone', 'sandstone2', 'sandstone3')
+WALL_LEAN = .025
+
+
+def plaster(kit, m, bm, coat, base, top, gable=None, side=0):
+    """Give the plaster enough vertices for the damp foot and the shade below the roof."""
+    cuts = [((0,0,y),(0,0,1)) for y in (base+.055, base+.4)]
+    if gable:
+        width, peak = gable
+        grade = (peak-top)/width
+        cuts.extend([((0,0,0),(1,0,0)),
+                     ((0,0,peak-.35),(-grade,0,1)), ((0,0,peak-.35),(grade,0,1))])
+    else:
+        cuts.append(((0,0,top-.35),(0,0,1)))
+        cuts.append(((0,0,0),(0,1,0)))
+    for point, normal in cuts:
+        bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], dist=.00001,
+                             plane_co=point, plane_no=normal)
+
+    def shade(co):
+        a, f, y = co.x, -co.y, co.z
+        ceiling = peak - grade*abs(a) if gable else top
+        damp = min(1, max(0, (base+.4-y)/.345)) ** 1.35
+        damp *= .88 + .12*math.cos(a*1.6 + f*.9)
+        eaves = min(1, max(0, (y-ceiling+.35)/.35)) ** 1.4
+        return tuple((1-damp*wet)*(1-eaves*shadow)
+                     for wet, shadow in ((.42,.27),(.50,.30),(.53,.32))) + (1,)
+
+    # Shade in the unleaned frame so the strip stays the same width on each face.
+    shaded = {}
+    for v in bm.verts:
+        shaded[v] = shade(v.co)
+        retreat = max(0, v.co.z-base)*WALL_LEAN
+        a, f = v.co.x, -v.co.y
+        if gable:
+            # Keep the doorway jambs at their rule positions while drawing in the corners.
+            a -= math.copysign(retreat * max(0, (abs(a)-2)/(width-2)), a)
+        else:
+            a -= side*retreat
+        f -= math.copysign(retreat*min(1, abs(f)/2.7), f)
+        v.co = game(a,v.co.z,f)
+    kit.take(bm, coat, matrix=m, shade=shaded.__getitem__)
 
 
 def facade(kit, m, w, d, base, top, ridge):
@@ -212,7 +258,7 @@ def facade(kit, m, w, d, base, top, ridge):
             for a,y in corners:
                 if (a,y) not in verts:
                     f = d-.3 if layer==0 else d
-                    verts[a,y] = bm.verts.new(game(a+.032*(y-base)/(ridge-base),y,side*f))
+                    verts[a,y] = bm.verts.new(game(a,y,side*f))
             return [verts[p] for p in corners]
 
         if side == 1:
@@ -237,7 +283,7 @@ def facade(kit, m, w, d, base, top, ridge):
 
         def coat(face):
             return 'roomwash' if face.normal.y*side > .8 else 'wash'
-        kit.take(bm,coat,matrix=m)
+        plaster(kit, m, bm, coat, base, eave, gable=(w, peak[1]))
 
 
 def walls(kit, m):
@@ -249,20 +295,23 @@ def walls(kit, m):
         a, f, ha, hf, low, high = (wall[k] for k in ('a','f','ha','hf','low','high'))
         def coat(face):
             return 'roomwash' if face.normal.x*a < -.46 else 'wash'
-        upright(kit,m,coat,(a-ha,a+ha,f-hf+.11,f+hf-.11,low,high),.103,(.035,-.026))
+        side = 1 if a > 0 else -1
+        bm = upright((a-ha,a+ha,f-hf+.11,f+hf-.11,low,high),.103)
+        plaster(kit, m, bm, coat, base, top, side=side)
     facade(kit,m,w,d,base,top,ridge)
     for side in (-1, 1):
         # Worn corner dressing: alternating long and short courses, firmly bedded in the plaster.
         for a in (-1, 1):
             for i in range(5):
                 width, depth = (.60, .41) if i % 2 == 0 else (.43, .60)
-                x,z = w+.055+i*.003,d+.055
+                y = base+.026+i*.51
+                retreat = (y-base)*WALL_LEAN
+                x,z = w+.055-retreat,d+.055-retreat
                 x0,z0 = x-width,z-depth
                 outline = [(x0,z0),(x0,z-.049),(x0+.034,z),
                            (x-.086,z),(x,z-.073),(x,z0)]
-                y = base+.026+i*.545
                 points = [(a*p,y,side*q) for p,q in outline]
-                stone = prism(points, [(p,y+.49,q) for p,_,q in points])
+                stone = prism(points, [(p,y+.461,q) for p,_,q in points])
                 kit.take(stone,rng.choice(STONE),matrix=m)
     # Oak floor inside the shell, at the plinth's walked height. Subtle board joints.
     for i in range(10):
@@ -271,7 +320,7 @@ def walls(kit, m):
               0, width-.015, .069, d*2-.28, .012)
     # Rough timber under the eaves and the rafters through it.
     for side in (-1, 1):
-        stock(kit, m, 'beam', side*(w+.015), top-.34, 0, .23, .21, 6.42, .038)
+        stock(kit, m, 'beam', side*(w-.025), top-.30, 0, .23, .19, 6.25, .038)
         for f in (-2.74, -1.67, -.54, .53, 1.65, 2.75):
             stock(kit, m, 'oak', side*(w+.19), top-.51, f, .46, .18, .18, .018)
 
@@ -318,23 +367,46 @@ def window(kit, glass, m, a, y, f, yaw=0, scale=1):
             stock(kit, leaf, 'oak', s*.21, y0, .067, .471, .125, .095, .023)
 
 
+def roof_tile(side, a0, a1, tilt, f0, f1, lift, y_at, eave):
+    bm = bmesh.new()
+    ends = []
+    for toe, f in ((a1,f0+.014),(a1+tilt,f1-.014)):
+        # The two bevel segments turn the crown into a 14.5 cm nose.
+        section = [(a0,lift-.092), (toe-.057,lift), (toe-.017,lift-.016),
+                   (toe,lift-.048), (toe-.016,lift-.145)]
+        ends.append([bm.verts.new(game(side*a,y_at(side*a,f,offset),f)) for a,offset in section])
+    lo,hi = ends
+
+    def face(verts):
+        bm.faces.new(verts if side == 1 else verts[::-1])
+
+    for i in range(4):
+        face([lo[i],hi[i],hi[i+1],lo[i+1]])
+    # The next course and the decking cover the tail. Only the rounded nose has exposed ends.
+    face(lo[1:])
+    face(hi[:0:-1])
+    if eave:
+        face([lo[-1],hi[-1],hi[0],lo[0]])
+    return bm
+
+
 def roofing(kit, m):
-    # Take the roof run and rise from the boards. Undersides create thick tile noses without lifting the walking top.
+    # Take the roof run and rise from the walked boards.
     board = SHELL['boards'][0]
     run, reach = 2*board['hl'], board['hw']
     slope = math.tan(board['pose']['pitch'])
     ridge = board['pose']['y'] + board['hl']*slope
-    for side in (-1, 1):
-        def y_at(a, f, lift):
-            sag = .134 * (1 - min(1, (f/reach)**2)) * max(0, 1-abs(a)/run)
-            return ridge-slope*abs(a)-sag+lift
+    def y_at(a, f, lift):
+        sag = .156 * (1 - min(1, (f/reach)**2)) * max(0, 1-abs(a)/run)
+        return ridge-slope*abs(a)-sag+lift
 
+    for side in (-1, 1):
         # The continuous board under the tiles carries the height across joints and around the uneven eave.
         for step in range(4):
             f0, f1 = -reach+2*reach*step/4, -reach+2*reach*(step+1)/4
             corners = [(0, f0), (side*run, f0), (side*run, f1), (0, f1)]
-            kit.take(prism([(a, ridge-slope*abs(a)-.32, f) for a,f in corners],
-                           [(a, max(ridge-slope*abs(a)-.087, y_at(a,f,-.005)), f) for a,f in corners]),
+            kit.take(prism([(a, y_at(a,f,-.185), f) for a,f in corners],
+                           [(a, y_at(a,f,-.045), f) for a,f in corners]),
                      'underroof', matrix=m)
         # Five courses of chunky tiles: each course stands proud of the one above by a thick nose.
         rows = 5
@@ -343,27 +415,18 @@ def roofing(kit, m):
             cuts = [-reach, *(-reach+2*reach*i/count+(.17 if row%2 else -.13)+rng.uniform(-.12,.12)
                               for i in range(1,count)), reach]
             for i, (f0, f1) in enumerate(zip(cuts, cuts[1:])):
-                a0 = run*row/rows
-                a1 = run*(row+1)/rows + rng.uniform(-.067, .076)
+                a0 = max(0, run*row/rows-.1)
+                ragged = row == rows - 1
+                a1 = run*(row+1)/rows + rng.uniform(-.067, .076)*(1.45 if ragged else .68) + .045
                 tilt = rng.uniform(-.023, .023)
-                corners = [(side*a0, f0+.012), (side*a1, f0+.012),
-                           (side*(a1+tilt), f1-.012), (side*a0, f1-.012)]
-                lift = rng.uniform(.07,.12)
-                bottom = [(a, y_at(a,f,lift)-(.3 if row==rows-1 else .24), f) for a,f in corners]
-                face = [(a+side*(.024 if j in (0,3) else -.052), f+(.03 if j<2 else -.03))
-                        for j,(a,f) in enumerate(corners)]
-                crown = [(a,y_at(a,f,lift),f) for a,f in face]
-                tile = prism(bottom, crown)
-                # Only the exposed top edge needs an extra facet on the bottom course.
-                if row == rows - 1:
-                    edge = [e for e in tile.edges if all(abs(v.co.x-side*a1)<.09 for v in e.verts)]
-                    bmesh.ops.bevel(tile, geom=edge, offset=.028, segments=1, affect='EDGES', clamp_overlap=True)
+                lift = rng.uniform(.075,.11)
+                tile = roof_tile(side, a0, a1, tilt, f0, f1, lift, y_at, ragged)
                 kit.take(tile, rng.choice(('clay','clay2','clay2','clay3','clay4')), matrix=m)
         # Thick rake boards in the gable overhang, with their ends visible below the lowest tile row.
         for f in (-reach+.108, reach-.108):
             corners = [(0, f-.095), (side*(run+.015), f-.095), (side*(run+.015), f+.095), (0, f+.095)]
-            kit.take(prism([(a, y_at(a,f,-.374), f) for a,f in corners],
-                           [(a, y_at(a,f,-.197), f) for a,f in corners]), 'beam', matrix=m)
+            kit.take(prism([(a, y_at(a,f,-.267), f) for a,f in corners],
+                           [(a, y_at(a,f,-.124), f) for a,f in corners]), 'beam', matrix=m)
     # Each cap turns over the two slabs. The ridge's centre is visibly lower than both ends.
     for i in range(8):
         start, end = -reach+2*reach*i/8, -reach+2*reach*(i+1)/8
@@ -374,16 +437,12 @@ def roofing(kit, m):
 
 
 def chimney(kit, m):
-    # Side-mounted stack: its breast meets the wall below the eave, the flue stands clear of the walked roof.
-    eave = SHELL['top']
-    a = 2*SHELL['boards'][0]['hl']+.52
-    f = .54
-    flank = m @ place(a, eave-.95, f)
-    profile(kit, m, 'chimney', [(a-1.04,eave-1.37), (a-.59,eave-1.29),
-                                  (a+.42,eave-.87), (a+.42,eave-.47), (a-1.04,eave-.47)],
-            f-.465,f+.465,.075)
-    upright(kit,flank,'chimney',(-.42,.42,-.465,.465,0,3.02),.147,(.037,.08),taper=.86)
-    cap = flank @ place(.026, 2.95, .078)
+    # The stack starts below the near slope. The tiles meet its tapered breast on all four sides.
+    a, f = 1.51, 1.18
+    flank = m @ place(a, SHELL['top']+.20, f)
+    stack = upright((-.45,.45,-.45,.45,0,2.39),.083,(.029,.038),taper=.83)
+    kit.take(stack, 'chimney', matrix=flank)
+    cap = flank @ place(.029, 2.32, .038)
     ring = bmesh.new()
     rim = [(-.49,-.39),(-.39,-.49),(.39,-.49),(.49,-.39),
            (.49,.39),(.39,.49),(-.39,.49),(-.49,.39)]
@@ -395,17 +454,38 @@ def chimney(kit, m):
             ring.faces.new([lo[j],lo[i],hi[i],hi[j]])
     kit.take(ring,'sandstone2',matrix=cap)
     stock(kit, cap, 'beam', 0, -.14, 0, .54, .099, .56, .015)
-    # A stepped iron elbow, strap and peened bolts on the face that looks toward the square.
-    stock(kit, flank, 'iron', .02, 2.08, .487, .20, .58, .127, .033)
-    stock(kit, flank, 'iron', .02, 2.48, .711, .108, .111, .515, .022)
-    for y in (2.15, 2.53):
-        stock(kit, flank, 'brass-dark', .02, y, .557, .078, .072, .045, .012)
-    stock(kit, flank, 'brass-dark', .02, 2.345, .961, .098, .146, .085, .025)
-    bell = flank @ place(.02, 1.87, .963)
+    # Iron strap, elbow and peened bolts on the face that looks toward the square.
+    stock(kit, flank, 'iron', .025, 1.47, .434, .17, .60, .105, .031)
+    stock(kit, flank, 'iron', .025, 1.91, .661, .108, .111, .51, .022)
+    for y in (1.55, 1.967):
+        stock(kit, flank, 'brass-dark', .025, y, .493, .068, .063, .035, .012)
+    stock(kit, flank, 'brass-dark', .025, 1.773, .902, .095, .148, .084, .022)
+    bell = flank @ place(.025, 1.301, .902)
     lathe(kit, bell, [(.256,.024), (.219,.076), (.153,.185), (.127,.35), (.074,.435)], 'brass')
     lathe(kit, bell, [(.246,0), (.265,.024), (.251,.059)], 'brass-edge', caps=False)
     lathe(kit, bell, [(.246,0), (.143,.078), (.088,.203)], 'brass-dark', caps=False, inside=True)
     lathe(kit, bell, [(.031,-.115), (.06,-.084), (.06,-.042), (.029,-.009), (.029,.07)], 'brass-dark', 8)
+
+
+def corner_grass(kit, m, base):
+    grass = random.Random(81)
+    for side in (-1, 1):
+        bm = bmesh.new()
+        for _ in range(9):
+            a = side*(HOUSE['w']/2 + .20) + grass.uniform(-.10,.10)
+            f = HOUSE['d']/2 + .19 + grass.uniform(-.12,.13)
+            angle = grass.uniform(0,math.tau)
+            dx, df = math.cos(angle), math.sin(angle)
+            height, lean = grass.uniform(.09,.26), grass.uniform(.045,.125)
+            y = base-.012
+            blade = [bm.verts.new(game(x,y,z)) for x,z in ((a-df*.018,f+dx*.018), (a+df*.018,f-dx*.018))]
+            blade.append(bm.verts.new(game(a+dx*lean,y+height,f+df*lean)))
+            blade.append(bm.verts.new(game(a+dx*.041,y+height*.37,f+df*.041)))
+            for i,j,k in ((0,1,3),(1,2,3),(2,0,3),(0,2,1)):
+                bm.faces.new([blade[i],blade[j],blade[k]])
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        bm.faces.index_update()
+        kit.take(bm, lambda face: ('grass','grass2','grass3')[face.index%3], matrix=m)
 
 
 def build_house(kit, glass):
@@ -414,13 +494,15 @@ def build_house(kit, glass):
     foundation(kit, m)
     walls(kit, m)
     doorway(kit, m)
-    window(kit, glass, m, 1.15, base+1.19, HOUSE['d']/2)
-    window(kit, glass, m, HOUSE['w']/2, base+1.33, .83, math.pi/2, scale=.83)
-    stock(kit, m, 'beam', .038, SHELL['top']+.48, HOUSE['d']/2+.03, .41, .54, .14, .033)
+    window(kit, glass, m, 1.15, base+1.19, HOUSE['d']/2-.045)
+    window(kit, glass, m, HOUSE['w']/2-.045, base+1.24, .83, math.pi/2, scale=.83)
+    gable = HOUSE['d']/2-(HOUSE['eave']+.75)*WALL_LEAN
+    stock(kit, m, 'beam', .038, SHELL['top']+.48, gable+.03, .41, .54, .14, .033)
     for dx in (-.107,.061):
-        stock(kit, m, 'oak2', dx, SHELL['top']+.51, HOUSE['d']/2+.11, .071, .47, .055, .015)
+        stock(kit, m, 'oak2', dx, SHELL['top']+.51, gable+.11, .071, .47, .055, .015)
     roofing(kit, m)
     chimney(kit, m)
+    corner_grass(kit, m, base)
 
 
 
@@ -541,12 +623,16 @@ def inlay(kit, part, m):
         inset_face(kit, [(x,y,z) for x,z in ring], 'inlay', m)
 
 
+def rgb(hex_colour):
+    return tuple(int(hex_colour[j:j+2],16)/255 for j in (1,3,5))
+
+
 def atlas():
     side = GRID*CELL
     pixels = [0.,0.,0.,1.] * side**2
     for i, hex_colour in enumerate(COLOURS.values()):
         row, col = divmod(i, GRID)
-        c = [int(hex_colour[j:j+2],16)/255 for j in (1,3,5)] + [1.]
+        c = [*rgb(hex_colour), 1.]
         for y in range(row*CELL,(row+1)*CELL):
             k = (y*side+col*CELL)*4
             pixels[k:k+4*CELL] = c*CELL
@@ -564,7 +650,29 @@ def atlas():
     return mat
 
 
-def render_stills(mat, square):
+def preview_colours():
+    """Workbench shows one color source at a time. Bake the atlas and shade together after export."""
+    def linear(x):
+        return x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4
+
+    palette = [tuple(map(linear, rgb(c))) for c in COLOURS.values()]
+    for obj in bpy.context.scene.objects:
+        if obj.type != 'MESH':
+            continue
+        mesh = obj.data
+        layer = mesh.color_attributes.new(name='Preview', type='FLOAT_COLOR', domain='CORNER')
+        mesh.color_attributes.active_color = layer
+        shade = mesh.color_attributes.get('Shade')
+        uv = mesh.uv_layers.active.data
+        material = mesh.materials[0]
+        for i, loop in enumerate(mesh.loops):
+            u,v = uv[i].uv
+            swatch = palette[int(v*GRID)*GRID+int(u*GRID)] if material.use_nodes else material.diffuse_color[:3]
+            tint = shade.data[loop.vertex_index].color if shade else (1,1,1)
+            layer.data[i].color = (*(c*s for c,s in zip(swatch,tint)), 1)
+
+
+def render_stills(mat, square, only_house):
     """A neutral yard and cold fire rim for scale. These pieces are for the two stills only."""
     scene = bpy.context.scene
     scene.render.engine = 'BLENDER_WORKBENCH'
@@ -573,7 +681,7 @@ def render_stills(mat, square):
     display = scene.display.shading
     display.light, display.studiolight_rotate_z = 'STUDIO', .46
     display.studio_light = 'paint.sl'
-    display.color_type = 'TEXTURE'
+    display.color_type = 'VERTEX'
     display.show_shadows, display.show_cavity, display.show_object_outline = True, True, False
     display.cavity_type = 'WORLD'
     display.cavity_ridge_factor, display.cavity_valley_factor = .46, .62
@@ -606,6 +714,7 @@ def render_stills(mat, square):
               STONE[i%3], 0, PAVING['steps'][-1]['y']-.04, 0, .94, .53+(i%3)*.017, .54, .094)
     lathe(rim, square @ place(0,PAVING['steps'][-1]['y']+.004,0), [(2.1,0),(2.1,.012)], 'iron', 30)
     rim.finish(mat)
+    preview_colours()
 
     camera = bpy.data.objects.new('Camera', bpy.data.cameras.new('Camera'))
     scene.collection.objects.link(camera)
@@ -617,22 +726,25 @@ def render_stills(mat, square):
         camera.location = eye
         camera.rotation_euler = (target-eye).to_track_quat('-Z','Y').to_euler()
         scene.render.resolution_x, scene.render.resolution_y = size
-        scene.render.filepath = str(out / f'trace1-{name}.png')
+        scene.render.filepath = str(out / f'{name}.png')
         bpy.ops.render.render(write_still=True)
 
     m = place(HOUSE['x'],0,HOUSE['z'],HOUSE['yaw'])
-    camera.data.lens = 41
-    shoot('house', m @ game(8.45,PAVING['y']+1.7,13.25), m @ game(.17,5.0,.35), (1440,1040))
+    camera.data.lens = 47
+    shoot('trace2-house' if only_house else 'trace1-house',
+          m @ game(8.0,PAVING['y']+1.7,12.5), m @ game(.1,4.72,.25), (1440,1040))
+    if only_house:
+        return
     for name in ('House3','House3Glass'):
         bpy.data.objects[name].hide_render = True
     camera.data.type, camera.data.ortho_scale = 'ORTHO', 29.5
-    shoot('paving', square @ game(0,34,.001), square @ game(0,0,0), (1260,1260))
+    shoot('trace1-paving', square @ game(0,34,.001), square @ game(0,0,0), (1260,1260))
 
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mat = atlas()
-    house, glass, stones = Kit('House3'), Kit('House3Glass'), Kit('Paving')
+    house, glass, stones = Kit('House3', shaded=True), Kit('House3Glass'), Kit('Paving')
     build_house(house, glass)
     square = place(SQUARE['x'],0,SQUARE['z'])
     paving(stones, square)
@@ -644,11 +756,12 @@ def main():
         paving_triangles += len(kit.finish(mat).data.polygons)
     print(f'House with glass: {house_triangles} triangles. Paving with inlay: {paving_triangles} triangles.', flush=True)
     assert house_triangles <= 4000 and paving_triangles <= 3300
-    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True,
+                             export_vertex_color='NAME', export_vertex_color_name='Shade')
     assert OUT.stat().st_size < 1_000_000
     print(f'Wrote {OUT.name} ({OUT.stat().st_size:,} bytes)', flush=True)
-    if '--stills' in sys.argv:
-        render_stills(mat, square)
+    if '--stills' in sys.argv or '--house-still' in sys.argv:
+        render_stills(mat, square, only_house='--house-still' in sys.argv)
 
 
 if __name__ == '__main__':

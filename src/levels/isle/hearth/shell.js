@@ -53,7 +53,8 @@ export function houseShell(h, i) {
     stairs.push({ a0: da - PLINTH.width / 2, a1: da + PLINTH.width / 2, f0: plinth.f1 + (k - 1) * PLINTH.tread, f1: plinth.f1 + k * PLINTH.tread, top: GROUND + h.plinth * (n - k) / n });
   }
   // Walls: a shut house is one block to its eaves; an open one four walls with a gap of DOOR_W at its door.
-  const top = base + h.h, walls = [];
+  // The book cottage has its finished low roof. The other cottages still use their block heights.
+  const top = base + (h.kind === 'cottage' && door?.name !== 'book' ? h.h : h.eave), walls = [];
   if (!door) walls.push({ name: `house-${i}`, a: 0, f: 0, ha: hw, hf: hd, low: GROUND - 1, high: top });
   else {
     walls.push({ name: `house-${i}-back`, a: 0, f: -hd + WALL / 2, ha: hw, hf: WALL / 2, low: base - .2, high: top });

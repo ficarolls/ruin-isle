@@ -33,12 +33,13 @@ export const FIGURES = [['warmer', .47, 9.6, 1.82], ['old', .84, 3.4, 1.5], ['ch
 
 /**
  * The ten houses round the square, a dense warm nest, each turned to the fire (or a little off it: `skew`), of three
- * kinds: `{ kind, turn, x, z, yaw, w, d, h, plinth, gable }` (w along its front, h to the eaves, plinth the stone it
+ * kinds: `{ kind, turn, x, z, yaw, w, d, h, eave, plinth, gable }` (w along its front, eave the roof's height at the wall, plinth the stone it
  * stands on; `gable`: its gable end, not its long side, faces the square). The last one stands on a terrace. Gaps: the
  * south for the landing, and the three roads (east at a quarter, west at three quarters, north beside the tower).
  */
 // A shed: low, so the forest's great tree stands over the west gap from the fire (its crown about 16 degrees up).
-const KINDS = { cottage: { w: 6, d: 5, h: 3.4 }, tall: { w: 5.5, d: 5.5, h: 6.2 }, long: { w: 8, d: 5, h: 3.6 }, shed: { w: 4.6, d: 3.6, h: 2.2 } };
+const KINDS = { cottage: { w: 6, d: 5, h: 3.4, eave: 2.6 }, tall: { w: 5.5, d: 5.5, h: 6.2, eave: 6.2 },
+  long: { w: 8, d: 5, h: 3.6, eave: 3.6 }, shed: { w: 4.6, d: 3.6, h: 2.2, eave: 2.2 } };
 // Turns found so that the plinths of neighbours stand 1.6 m apart (an alley), the roads 7.5 m, the covered passage 2.4 m,
 // the landing's gap 8 m (.local probe solve.mjs); their fronts on a circle of 20 m less half their depth.
 const RING = 20;
