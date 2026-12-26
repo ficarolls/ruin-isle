@@ -117,12 +117,13 @@ def face(fig):
             u = np.mean([uvs[li].uv for li in poly.loop_indices], 0)
             c = px[int(u[1] % 1 * (h - 1)), int(u[0] % 1 * (w - 1)), :3]
             seen.append((c.max(), z, y, hit[0].x))
-            if c.max() < .215 and .66 < z < .8 and abs(y) < .12:
+            if c.max() < .2 and .69 < z < .75 and .02 < abs(y) < .09:
                 dark.append(np.array(hit[0]))
     seen.sort()
     print('PIP DARK hits', len(dark), 'of', len(seen), 'darkest', [tuple(round(float(x), 3) for x in t) for t in seen[:6]])
     dark = np.array(dark)
-    eyes = [dark[dark[:, 1] > 0].mean(0), dark[dark[:, 1] < 0].mean(0)]
+    # Each eye: the median of its darkest hits (the scan's pupil), so a dark lock of hair cannot pull it away.
+    eyes = [np.median(dark[dark[:, 1] > 0], 0), np.median(dark[dark[:, 1] < 0], 0)]
     # The scan's brows slope down to his nose (a cross look): painted out with the skin of his forehead.
     def texel(hit):
         poly = body.data.polygons[hit[2]]
@@ -176,10 +177,7 @@ def face(fig):
     for e in eyes:
         c = Vector(e) + out * .002
         across = Vector((0, 1, 0))
-        disc(c, across, size * .95, size * .82, 'white', .003, 12)
-        disc(c + look * size * .17 + out * .002, across, size * .66, size * .7, 'iris', .002, 10)
-        disc(c + look * size * .2 + out * .004, across, size * .32, size * .34, 'pupil', .002, 8)
-        disc(c + look * size * .1 + up * size * .18 + out * .006, across, size * .14, size * .14, 'shine', .001, 6)
+        # His own eyes stay the scan's (a drawn eye over them showed two pupils); only the brows and freckles change.
         # The brow: up and round, its inner end higher than the outer (mischief, not anger).
         side = 1 if e[1] > 0 else -1
         disc(c + up * size * .7 + out * .05, across, size * .9, size * .2, 'brow', .004, 10, slant=-side * size * .14)   # over the fringe
