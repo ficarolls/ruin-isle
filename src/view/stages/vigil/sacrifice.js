@@ -276,7 +276,8 @@ export function sacrificeShot(run, rig, calm = false) {
     subjects = [face('keeper', .16)]; size = 'close';
   } else if (t < S.push - 44) {
     // 16a: the Keeper's face nearly frontal, close; the King's light growing on his edge. "Forgive me, boy. Live."
-    beat = '16a'; set(k.x - 1.9, heads.keeper.y, k.z - .7, k.x, heads.keeper.y + .02, k.z, lens(26, 26));      // his eyes at the middle, chin and scarf in subjects = [face('keeper', .16)]; size = 'close';
+    beat = '16a'; set(k.x - 1.9, heads.keeper.y, k.z - .7, k.x, heads.keeper.y + .02, k.z, lens(26, 26));      // his eyes at the middle, chin and scarf in
+    subjects = [face('keeper', .16)]; size = 'close';
   } else if (t < S.push - 8) {
     // 16b: his palms on the boy's chest.
     // On the boy's chest, toward his master: the palms lie there.
@@ -325,8 +326,8 @@ export function sacrificeShot(run, rig, calm = false) {
       const aimed = want.aim.y;
       // Solved with a margin round each head: people move between two solutions.
       const margin = { band: spoken.band, faces: spoken.faces.map(f => ({ head: f.head, r: f.r * (size === 'close' ? 1.08 : 1) })) };
-      solve(want, aspect, subjects, size, blockers, undefined, margin, last);
-      solved.key = key; solved.beat = beat; solved.eye.copy(want.eye); solved.lift = want.aim.y - aimed;
+      solve(want, aspect, subjects, size, blockers, undefined, margin, last, last ? solved.pick : null);
+      solved.key = key; solved.beat = beat; solved.eye.copy(want.eye); solved.lift = want.aim.y - aimed; solved.pick = want.pick;
     } else { want.eye.copy(solved.eye); want.aim.y += solved.lift; }
     // Within a shot the eye eases to a new solution (a third of the way in about 3 ticks), never jumps.
     // (Card 11 pans with his bowing head: its eye stands still and the aim follows him at once.)

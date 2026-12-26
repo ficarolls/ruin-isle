@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createRun, step } from '../src/sim.js';
 import { sacrificeBeats, sacrificePose, sacrificeShot, sacrificeSubjects } from '../src/view/stages/vigil/sacrifice.js';
-import { judge } from '../src/view/framing.js';
+import { judge, judged } from '../src/view/framing.js';
 import { SACRIFICE as S } from '../src/levels/vigil/pupil.js';
 
 // The last sight of the Keeper (shot c2 of the sacrifice) by numbers: how large he stands in the frame.
@@ -39,7 +39,9 @@ test('every shot of the ending frames what it names: whole heads inside, at its 
       for (; run.stepTick < to && run.stepName === 'fall'; step(run), step(run)) {
         sacrificeShot(run, rig);
         const shot = sacrificeSubjects();
-        if (!shot) continue;
+        // Every named beat frames what it names: a beat with no subjects is never framed (16a's line had slipped into
+        // a comment, and the Keeper's face was cut on a tall phone during "Forgive me, boy. Live.").
+        assert.ok(shot, `${name} at ${run.stepTick} (${aspect.toFixed(2)}): no subjects, so no framing`);
         const j = judge(rig.shot.at, rig.shot.to, rig.shot.lens, aspect, shot.subjects, shot.size, shot.bodies, shot.stone, shot.caption);
         n++;
         if (!j.ok) bad++;
@@ -64,3 +66,17 @@ test('with reduced motion each beat of the sacrifice is one still frame: no glid
     assert.ok(rig.shot.at.distanceTo(at) < 1e-6 && rig.shot.to.distanceTo(look) < 1e-6, `the eye moved within the beat ${from}–${to}`);
   }
 });
+
+// The ending looks for its eye only when the last one stops being good (the final review: 546 candidates and more on
+// every refresh, 3 to 15 ms each on this PC): the candidate chosen last is judged first.
+test('the ending judges few eyes: the last good choice is kept while it stays good', () => {
+  for (const aspect of [16 / 9, 390 / 844]) {
+    const run = createRun({ level: 'vigil', step: 'fall', seed: 7 });
+    const rig = { camera: { aspect }, shot: { at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 50 } };
+    const before = judged.count;
+    for (let i = 0; i < 2822 && run.stepName === 'fall'; i++) { sacrificeShot(run, rig); step(run); }
+    const n = judged.count - before;
+    assert.ok(n < 25000, `${aspect.toFixed(2)}: ${n} eyes judged in the ending`);
+  }
+});
+

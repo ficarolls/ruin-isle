@@ -57,7 +57,11 @@ function crosses(eye, to, { a, b, r }) {
  * cut by the frame's top edge, and while a line is spoken (band: [x0, y0, x1, y1], else null) none under its caption. Gives { ok, inside,
  * share, free, clear, kept, apart, score }.
  */
+/** How many eyes were judged (the tests count the ending's work with it). */
+export const judged = { count: 0 };
+
 export function judge(eye, aim, lens, aspect, subjects, size, blockers, stone = () => false, caption = null) {
+  judged.count++;
   camera.aspect = aspect; camera.fov = lens; camera.position.copy(eye); camera.up.copy(up); camera.lookAt(aim);
   camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   right.setFromMatrixColumn(camera.matrixWorld, 0); camUp.setFromMatrixColumn(camera.matrixWorld, 1);
@@ -111,13 +115,14 @@ const tryEye = new THREE.Vector3(), best = new THREE.Vector3(), axis = new THREE
  * subjects' line, arcs of 12 and 24 degrees round the aim, and nearer/farther by 15 %; writes the chosen eye into
  * want.eye (and a raised aim into want.aim) and gives the judgement. A size that does not fit moves the eye along its line until it does.
  */
-export function solve(want, aspect, subjects, size, blockers, stone, caption = null, near = null) {
+export function solve(want, aspect, subjects, size, blockers, stone, caption = null, near = null, hint = null) {
   const { eye, aim, lens } = want;
   const base = eye.clone(), baseAim = aim.clone(), offsets = [0, 12, -12, 24, -24, 36, -36];
-  let bestScore = -Infinity, bestJudge = null, okFar = Infinity, okJudge = null;
+  let bestScore = -Infinity, bestJudge = null, okFar = Infinity, okJudge = null, okPick = null, bestPick = null;
   const okEye = new THREE.Vector3(), okAim = new THREE.Vector3(), bestAim = new THREE.Vector3();
-  // Last, the eye tilts up a little (the aim rises): a close head sits lower, out of a caption's band.
-  for (let lift = 0; lift <= .3001; lift += .025) for (const mirror of [false, true]) for (const deg of offsets) for (const scale of [1, .85, 1.15]) {
+  const [lo, hi] = SIZES[size] ?? SIZES.any;
+  // One candidate: the wanted eye mirrored (the other shoulder), turned round the aim, nearer or farther, its aim lifted.
+  function candidate(lift, mirror, deg, scale) {
     aim.copy(baseAim);
     tryEye.copy(base).sub(aim);
     if (mirror) {
@@ -133,21 +138,31 @@ export function solve(want, aspect, subjects, size, blockers, stone, caption = n
     let j = judge(tryEye, aim, lens, aspect, subjects, size, blockers, stone, caption);
     // A size that does not fit: along the same line, to where the head is as large as wanted (a head's share goes as
     // one over the distance).
-    const [lo, hi] = SIZES[size] ?? SIZES.any;
     if (!j.sized && j.share > 0 && j.share < 1) {
       tryEye.sub(baseAim).multiplyScalar(Math.max(.3, Math.min(3, j.share / ((lo + hi) / 2)))).add(baseAim);
       j = judge(tryEye, aim, lens, aspect, subjects, size, blockers, stone, caption);
     }
+    return j;
+  }
+  // The candidate chosen last time (`hint`, from want.pick), tried first: still good, it is the one the search would
+  // keep (the good one nearest the last eye), found in one judgement instead of hundreds.
+  if (near && hint) {
+    const j = candidate(hint.lift, hint.mirror, hint.deg, hint.scale);
+    if (j.ok) { eye.copy(tryEye); want.pick = hint; return j; }
+  }
+  // Last, the eye tilts up a little (the aim rises): a close head sits lower, out of a caption's band.
+  for (let lift = 0; lift <= .3001; lift += .025) for (const mirror of [false, true]) for (const deg of offsets) for (const scale of [1, .85, 1.15]) {
+    const j = candidate(lift, mirror, deg, scale);
     if (j.ok) {
       // With no last eye the first good one; else the good one nearest the last eye, so the picture does not jump
       // within a shot.
-      if (!near) { eye.copy(tryEye); return j; }
+      if (!near) { eye.copy(tryEye); want.pick = { lift, mirror, deg, scale }; return j; }
       const far = tryEye.distanceTo(near) + lift * 4;
-      if (far < okFar) { okFar = far; okJudge = j; okEye.copy(tryEye); okAim.copy(aim); }
+      if (far < okFar) { okFar = far; okJudge = j; okEye.copy(tryEye); okAim.copy(aim); okPick = { lift, mirror, deg, scale }; }
     }
-    if (j.score > bestScore) { bestScore = j.score; bestJudge = j; best.copy(tryEye); bestAim.copy(aim); }
+    if (j.score > bestScore) { bestScore = j.score; bestJudge = j; best.copy(tryEye); bestAim.copy(aim); bestPick = { lift, mirror, deg, scale }; }
   }
-  if (okJudge) { eye.copy(okEye); aim.copy(okAim); return okJudge; }
-  eye.copy(best); aim.copy(bestAim);
+  if (okJudge) { eye.copy(okEye); aim.copy(okAim); want.pick = okPick; return okJudge; }
+  eye.copy(best); aim.copy(bestAim); want.pick = bestPick;
   return bestJudge;
 }
