@@ -1,11 +1,11 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
-import { chain, dawnReady, gaitOf, knows } from '../arsenal.js';
+import { burning, chain, dawnReady, gaitOf, knows } from '../arsenal.js';
 import { seeded } from '../cards.js';
 import { body, clearRay, distance, lowBlow, touches } from '../enemies.js';
 import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
-import { forestOrder } from './forest.js';
+import { aside, forestOrder } from './forest.js';
 import { edgeAt } from '../blows.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
@@ -66,7 +66,10 @@ function dodge(run, marks, memory, wise = false) {
   // always: a way out past his flank is no way out (the vigil); the isle keeps the way out its fights were measured with.
   const isle = levelOf(run).isle, duel = sequence && !isle;
   const radius = tuning.hero.radius + (duel ? .16 : .075);
-  const bodies = isle ? [] : run.enemies.filter(e => body(e) && (sequence || wise && e.type === 'shadow')).map(e => ({ x: e.x, z: e.z, r: e.radius }));
+  // Old Antler's body is the size of a house: a roll through it ends inside it, and the body shoves the hero back out
+  // into the blow. Only bodies that big count on the isle.
+  const bodies = isle ? run.enemies.filter(e => body(e) && e.radius >= 2.5).map(e => ({ x: e.x, z: e.z, r: e.radius }))
+    : run.enemies.filter(e => body(e) && (sequence || wise && e.type === 'shadow')).map(e => ({ x: e.x, z: e.z, r: e.radius }));
   // Where a travelling blow sets his body down is no place to stand at that moment: his landing shoves a body there.
   const landings = isle ? [] : run.enemies.filter(e => wise && e.type === 'shadow' && e.to && e.state === 'tell')
     .map(e => ({ x: e.to.x, z: e.to.z, r: e.radius + tuning.hero.radius + .1, t: Math.max(1, e.stateTicks - e.stateTick) }));
@@ -109,6 +112,7 @@ function dodge(run, marks, memory, wise = false) {
         const threatening = marks.filter(mark => !lowBlow(mark) && touches(mark, point, radius));
         if (!protectedTick && threatening.some(mark => Math.max(1, mark.due - run.tick) === t)) { safe = false; break; }
         if (!protectedTick && landings.some(l => l.t === t && distance(point, l) < l.r)) { safe = false; break; }
+        if (isle && !rolling && bodies.some(b => distance(point, b) < b.r + tuning.hero.radius - .05)) { safe = false; break; }
         if (!threatening.length) clearAt = Math.min(clearAt, t);
       }
       const cost = Math.min(clearAt, last);
@@ -215,9 +219,12 @@ function fight(run, enemy, memory, style) {
   const opening = enemy.guardian ? ['open', 'stun', 'dizzy'].includes(enemy.state) : open.includes(enemy.state);
   const attack = opening && gap < reach + .15 && clearRay(run, hero, enemy);
   const approach = marks.some(mark => !lowBlow(mark) && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
-  if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
+  // With a burning blade over grass each blow sets the grass alight round the hero: a careful person strikes one blow
+  // at a time there and steps out of what it lit, never the long third blow that holds him in it.
+  const singly = run.part === 'forest' && burning(run);
+  if (attack) return { ...aside(run, toward(hero, enemy)), strike: !run.buttons.strike && !hero.air && (!singly || hero.state === 'move') };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
-  return gap < reach - .48 ? {} : approach;
+  return gap < reach - .48 ? {} : aside(run, approach);
 }
 
 function follow(run, memory, style) {
@@ -349,8 +356,8 @@ function player(style, walks, explorer = false) {
     // The forest's riddle, torches, roots and bowl (lab/forest.js); its fights are the bot's own.
     const own = style !== 'idle' ? forestOrder(run, memory, style, walks) : null;
     if (own) {
-      const { x = 0, z = 0, strike = false, dash = false, jump = false, power = false, powerHeld = false } = own;
-      return { x, z, strike, dash, jump, run: false, power, powerHeld };
+      const { x = 0, z = 0, strike = false, dash = false, jump = false, power = false, powerHeld = false, run: running = false } = own;
+      return { x, z, strike, dash, jump, run: running, power, powerHeld };
     }
     if (run.status === 'play' && style === 'idle' && walks) {
       order = follow(run, memory, style);

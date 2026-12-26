@@ -14,7 +14,7 @@ import { BED, ELDER, EMBER, FLOOR, GIANTS, GLADE, HALL, SHELVES, SPOTS, THICKET,
 import { GLADE_TREES, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
 import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
-  play, points, pose, yawOf } from './antler.js';
+  play, points, pose, ringPoint, yawOf } from './antler.js';
 import { CLIPS, sample, PLACES } from './antlerPath.js';
 
 const steps = ['wood', 'flame', 'glade', 'antler', 'free'];
@@ -33,7 +33,7 @@ export const ENTRANCE = 30;
  */
 export const FLAME = { near: 2.6, ticks: 408, skip: 30, hello: 52, rude: 230, blade: 312 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
-export const BACK = { torch: 1.1, root: 1.3, burns: 3, breathe: 240, walk: 150, again: 12, stand: 120 };
+export const BACK = { torch: 1.1, root: 1.3, burns: 5, breathe: 240, walk: 150, again: 12, stand: 120 };
 /** The glade turns asleep (a half turn round its board's middle) only from these hidden places, at most three times. */
 export const HIDDEN = [
   { x: ELDER.x + 13, z: ELDER.z + 6, y: SHELVES.s2, r: 4, name: 'hollow' },
@@ -111,7 +111,7 @@ function antlerWalk(run, e) {
     if (Math.abs(angleGap(angle, st.angle)) < .02) return true;
   }
   const next = angle + ROUND.walk / 60 / ROUND.r;
-  const to = { x: GLADE.x + Math.cos(next) * ROUND.r, z: GLADE.z + Math.sin(next) * ROUND.r };
+  const to = ringPoint(next, ROUND.r);
   const fx = to.x - e.x, fz = to.z - e.z, d = Math.hypot(fx, fz) || 1;
   Object.assign(e, { x: to.x, z: to.z, fx: fx / d, fz: fz / d });
   void a;
@@ -143,7 +143,8 @@ function antlerDrive(run, e, move) {
       // Into a giant's trunk: he staggers and stands stunned, open.
       run.marks = run.marks.filter(m => m.enemyId !== e.id);
       Object.assign(e, { state: 'stun', stateTick: 0, stateTicks: ANTLER.stun, cast: null });
-      run.story.events?.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
+      // Told in this tick's events by antlerStep (the drive has none): the charge's marks end with his kneel.
+      e.knelt = run.tick;
     }
     return true;
   }
@@ -154,8 +155,9 @@ function antlerDrive(run, e, move) {
 const lapOf = (e, tick) => ({ from: tick, angle: Math.atan2(e.z - GLADE.z, e.x - GLADE.x), r: (ROUND.ring[0] + ROUND.ring[1]) / 2 });
 function lapAt(lap, tick) {
   const t = Math.max(0, tick - lap.from - ANTLER.moves.lap.hits[0].at) / 60;
-  const a = lap.angle + ROUND.run * t / lap.r;
-  return { x: GLADE.x + Math.cos(a) * lap.r, z: GLADE.z + Math.sin(a) * lap.r, fx: -Math.sin(a), fz: Math.cos(a) };
+  const a = lap.angle + ROUND.run * t / lap.r, p = ringPoint(a, lap.r), q = ringPoint(a + .01, lap.r);
+  const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1;
+  return { x: p.x, z: p.z, fx: dx / d, fz: dz / d };
 }
 
 /** Where a hit lands, and how high: on his back, over its front or its rear, on the hero riding him, on his lap. */
@@ -403,8 +405,13 @@ function antlerStep(run, events) {
     }
     return;
   }
+  if (s.slid) {
+    if (hero.air) hero.top = Math.min(hero.top, FLOOR + 1);
+    else s.slid = false;
+  }
   if (a.mode === 'fight') {
     if (!e) return;
+    if (e.knelt === run.tick) events.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
     if (e.state === 'awake') {
       s.fight.won = true;
       a.mode = 'healed';
@@ -432,7 +439,8 @@ function antlerStep(run, events) {
     // After his first part he will not carry the hero: whoever lands on his back is shaken off at once.
     if (e.part >= 1 && e.state !== 'shift' && onHisBack(run)) slideOff(run, events, false);
     // A fire under him in part 2: he panics, stands open.
-    if (e.part === 1 && ['move', 'recover'].includes(e.state) && fireUnder(run, e)) {
+    // Not in the first two seconds of the part: he has just thrown the hero off and stands to look (BACK.stand).
+    if (e.part === 1 && ['move', 'recover'].includes(e.state) && !(e.calm > run.tick) && fireUnder(run, e)) {
       Object.assign(e, { state: 'stun', stateTick: 0, stateTicks: 120 });
       events.push({ type: 'panic', id: e.id, ...position(e) });
     }
@@ -493,7 +501,10 @@ function slideOff(run, events, say = true) {
   const board = run.story.board, p = board.pose, right = { x: -Math.sin(p.yaw), z: Math.cos(p.yaw) };
   const { hero } = run, far = board.hw - local(p, hero.x, hero.z).s + 1.2;
   groundOf(run).slide(hero, right.x * far, right.z * far, run.tuning.hero.radius, run.gates, run.solids);
-  Object.assign(hero, { air: 1, vy: 0, on: null, top: hero.y });
+  // A slide down his flank, not a fall: it costs no hearts. A fall's harm is counted from `top`; while the slide lasts
+  // antlerStep holds it at the glade (see `slid`).
+  Object.assign(hero, { air: 1, vy: 0, on: null, top: FLOOR + 1 });
+  run.story.slid = true;
   if (say) events.push({ type: 'say', line: 'antlerThrow' });
   events.push({ type: 'thrown', ...position(hero) });
 }

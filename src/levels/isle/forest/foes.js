@@ -27,6 +27,8 @@ export function seen(run, e) {
 function thornling(run, e, events) {
   const back = e.rollBack;
   if (!back) return false;
+  // Killed while it rolled: it lies dead, it does not get up to flinch.
+  if (e.state === 'dead' || !e.hp) { delete e.rollBack; return false; }
   if (run.tick >= back.until) {
     delete e.rollBack;
     Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: ROLLBACK.lie });

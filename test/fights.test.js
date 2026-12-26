@@ -42,15 +42,16 @@ test('the small fight set sees every move and holds the limits', () => {
   for (const [name, fight] of Object.entries(FIGHTS)) {
     if (fight.wide) continue;
     const seen = new Set();
-    const bots = ['careful', 'masher', 'clumsy'];
+    // A long fight may name fewer seeds and bots for this set (Old Antler: one seed, careful and masher).
+    const bots = fight.small?.bots ?? ['careful', 'masher', 'clumsy'];
     if (fight.shadow) bots.push('idle');
-    for (const seed of [1, 2, 3]) for (const bot of bots) {
+    for (const seed of fight.small?.seeds ?? [1, 2, 3]) for (const bot of bots) {
       const result = playFight(name, bot, seed);
       for (const move of Object.keys(result.seen)) seen.add(move);
       for (const fault of result.faults) faults.push({ name, bot, seed, ...fault });
       limits.push(...limitsOf(name, bot, seed, result));
     }
-    for (const move of fight.seen ?? []) if (!seen.has(move)) missing.push({ name, move });
+    for (const move of fight.small?.seen ?? fight.seen ?? []) if (!seen.has(move)) missing.push({ name, move });
   }
   for (const level of ['meadow', 'vigil']) for (const seed of [1, 2, 3]) {
     const result = playLevel(level, 'walker', seed);

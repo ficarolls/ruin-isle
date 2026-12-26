@@ -7,11 +7,18 @@
 //   3 he catches fire himself and runs round the glade; trees fall where he runs; after each lap he stands tired.
 // He never dies: at zero he wakes, kneels, shakes the ash off, knows the hero and lies down in his bed again.
 import { sample, CLIPS, PLACES } from './antlerPath.js';
-import { BED, FLOOR, GLADE } from './land.js';
+import { BED, EDGES, FLOOR, GLADE } from './land.js';
 import { moveBoard } from '../../../board.js';
 
-/** All his wind-ups times this: the one number to tune him by (as the Watcher's WIND). */
-export const WIND = 1.25;
+/**
+ * All his wind-ups times this: the one number to tune him by (as the Watcher's WIND). Measured with `skilled` on 100
+ * seeds (docs/testing.md, "Старый Рог"), as the second place (spear and flame) and the fourth: 1.18 gives 44 and 74 %;
+ * 1.05 gave 25 and 59 % but `careful` lost 4-12 in 100; on 40 seeds with hp 2600, 1.25 gave 60 / 85 %, 1.1 38 / 72 %.
+ * A stronger hero beats the same wind-up more often (two hearts more, three arts, the hammer) and nothing in the table
+ * grows with the fires but his health, so one number cannot hold 25-50 % at both places: 1.18 keeps the second in the
+ * band and `careful` winning.
+ */
+export const WIND = 1.18;
 const at = n => Math.round(n * WIND);
 
 /** His walk round the glade in the first part, his run in the third: radius, speed (m/s). */
@@ -101,9 +108,44 @@ export function points(a, s) {
 
 // ---------------------------------------------------------------- the guardian
 
+/** The trunks and root walls on and by the glade (the giants of the curtain to its north, the root mass and its roots):
+ *  his round bends inside them. */
+const TRUNKS = EDGES.filter(c => Math.hypot(c.x - GLADE.x, c.z - GLADE.z) < GLADE.r + 12).flatMap(c => {
+  if (!c.box) return c.r ? [[c.x, c.z, c.r]] : [];
+  // A wall of root (a turned box): discs of its half width every metre along it.
+  const ux = Math.cos(c.turn ?? 0), uz = -Math.sin(c.turn ?? 0), n = Math.ceil(c.hx);
+  return Array.from({ length: 2 * n + 1 }, (_, i) => { const t = (i - n) / n * c.hx; return [c.x + ux * t, c.z + uz * t, c.hz]; });
+});
+/** How far his body keeps from a trunk on his round: his radius and a little. */
+const CLEAR = 3.2 + .4;
+/**
+ * The radius of his round at an angle: `r`, or less where a trunk stands in the way, so that his body passes clear of
+ * it (the curtain north of the glade stands 19-25 m from its middle and the root mass 28 m, on his walk of 18 m and his
+ * run of 20 m).
+ */
+export function ringAt(angle, r) {
+  const ux = Math.cos(angle), uz = Math.sin(angle);
+  let rr = r;
+  for (let again = true, n = 0; again && n < 4; n++) {
+    again = false;
+    for (const [gx, gz, gr] of TRUNKS) {
+      const dx = gx - GLADE.x, dz = gz - GLADE.z, t0 = dx * ux + dz * uz, dp = Math.abs(dx * uz - dz * ux), c = gr + CLEAR;
+      if (dp >= c) continue;
+      const h = Math.sqrt(c * c - dp * dp);
+      if (rr > t0 - h && rr < t0 + h) { rr = t0 - h; again = true; }
+    }
+  }
+  return rr;
+}
+/** The point of his round at an angle. */
+export const ringPoint = (angle, r) => {
+  const rr = ringAt(angle, r);
+  return { x: GLADE.x + Math.cos(angle) * rr, z: GLADE.z + Math.sin(angle) * rr };
+};
+
 /** Four stations on his round, a quarter apart: where he waits for a hero who fell off. */
 export const STATIONS = [45, 135, 225, 315].map(d => d * Math.PI / 180).map(angle => {
-  const root = { x: GLADE.x + Math.cos(angle) * ROUND.r, z: GLADE.z + Math.sin(angle) * ROUND.r };
+  const root = ringPoint(angle, ROUND.r);
   // He walks round counter-clockwise (x/z): his way is the circle's tangent.
   const fx = -Math.sin(angle), fz = Math.cos(angle);
   // The mushroom under the rear of his board on his left: 5 m behind the board's middle, 3.2 m to its left.
@@ -116,9 +158,15 @@ export const ROOTS = ['front', 'middle', 'rear'];
 
 const ring = r => ({ kind: 'circle', r });
 
-/** Plain data for the engine; his place's own sense (`walk`, `drive`, `mark`, `immune`) is given by the script. */
+/**
+ * Plain data for the engine; his place's own sense (`walk`, `drive`, `mark`, `immune`) is given by the script.
+ * hp 3000 (was 1800): a careful win lasted 80-100 s; with five burns a root (BACK.burns in script.js, was 3) his first
+ * part lasts some 15 s instead of 6 and a careful win 145 s at either place (median, 100 seeds), as the spec asks (2-4 min).
+ * The charge's line is as wide as his body (6.4 m, was 1.6): his body shoves whoever stands beside the narrow line,
+ * so a hero clear of the warning was carried along by him and off the glade's cliff.
+ */
 export const ANTLER = {
-  name: 'antler', hp: 1800, radius: 3.2, speed: 3, tall: 10.4, tire: 3, rest: 180, shift: 180, recover: 30,
+  name: 'antler', hp: 3000, radius: 3.2, speed: 3, tall: 10.4, tire: 3, rest: 180, shift: 180, recover: 30,
   armor: .15, vulnerable: 1.35, leash: 26, shrug: 3, heavy: .1, stun: 150,
   parts: [
     { below: 1, moves: ['shiver', 'rake', 'buck', 'spores'] },
@@ -135,7 +183,7 @@ export const ANTLER = {
     stomp: { near: 0, far: 6.5, glint: 'violet', amount: 1, open: 40, hits: [{ at: at(52), shape: { ...ring(3.4), ahead: 5 } }] },
     gore: { near: 0, far: 7, glint: 'white', open: 40, hits: [{ at: at(46), shape: { kind: 'sector', r: 7, arc: 90 } }] },
     sweep: { near: 0, far: 9, glint: 'violet', amount: 1, hits: [{ at: at(44), shape: { kind: 'sector', r: 9, arc: 200, low: true } }] },
-    charge: { near: 6, far: 20, glint: 'violet', amount: 1, open: 70, step: 14, hits: [{ at: at(72), shape: { kind: 'line', length: 18, width: 1.6 } }] },
+    charge: { near: 6, far: 20, glint: 'violet', amount: 1, open: 70, step: 14, hits: [{ at: at(72), shape: { kind: 'line', length: 18, width: 6.4 } }] },
     roots: { near: 0, far: 15, glint: 'violet', amount: 1, hits: [56, 70, 84].map(n => ({ at: at(n), shape: { ...ring(1.3), on: 'hero' } })) },
     // His burning run round the glade: contact where his body is at each moment (`mark` follows the path).
     lap: { near: 0, far: 60, glint: 'violet', amount: 1, open: 180, weight: 2,

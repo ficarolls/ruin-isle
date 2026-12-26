@@ -6,7 +6,7 @@ import { choose, createRun, step } from '../sim.js';
 import { TUNING } from '../tuning.js';
 import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
-import { ARTS } from '../arsenal.js';
+import { ARTS, heartsOf } from '../arsenal.js';
 import { SPAWNS } from '../levels/isle/meadow/script.js';
 import { addGuardian, woken } from '../guardian.js';
 import './trial.js';
@@ -190,28 +190,37 @@ function meadowBlow(name) {
  * The forest (isle-forest): Old Antler from his rise, the hero on his back with the four torches lit, fought to his
  * waking; and the forest's foes in their groups, on the real land. The spear alone, or the spear and the flame.
  */
-function forestRun(options, powers = ['spear']) {
+function forestRun(options, powers = ['spear'], lit = ['meadow']) {
   const run = createRun({ ...options, level: 'isle' });
   run.tale.phase = 'isle';
-  run.lit = ['meadow'];
+  // The fires before the forest, and what they gave: one more heart and a longer sword each, the art of each memory.
+  run.lit = [...lit];
+  ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
   LEVELS.isle.goTo(run, 'forest', []);
   run.enemies = [];
   for (const name of powers) run.powers[name] = true;
+  run.hero.maxHearts = run.hero.hearts = heartsOf(run);
   return run;
 }
-function antlerFight(powers = ['spear']) {
+/** Old Antler as the second place (one fire lit before), or the fourth (`lit` three: the meadow, the cave, the shore). */
+const ANTLER_MOVES = ['guardian:shiver', 'guardian:rake', 'guardian:buck', 'guardian:spores', 'guardian:stomp', 'guardian:gore',
+  'guardian:sweep', 'guardian:charge', 'guardian:roots', 'guardian:lap', 'guardian:trample', 'guardian:flare'];
+function antlerFight(powers = ['spear'], lit = ['meadow']) {
   return { setup(options) {
-    const run = forestRun(options, powers), s = run.story, p = s.board.pose;
+    const run = forestRun(options, powers, lit), s = run.story, p = s.board.pose;
     s.ring = true;
     s.flame = 'taken';
     s.torches = [true, true, true, true];
     const x = p.x - Math.cos(p.yaw) * 4, z = p.z - Math.sin(p.yaw) * 4, y = LEVELS.isle.floor(x, z, p.y + 1, run).y;
     Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, on: 'antler', air: 0, vy: 0, fx: Math.cos(p.yaw), fz: Math.sin(p.yaw) });
     return run;
-  // Wide until he is tuned (isle-forest, step B): `npm run fights` plays him, the tests' small set not yet.
-  }, win: run => run.enemies.some(e => e.guard === 'antler' && woken(e)), limit: 10 * 60 * 60, guardian: true, wide: true,
-  seen: ['guardian:shiver', 'guardian:rake', 'guardian:buck', 'guardian:spores', 'guardian:stomp', 'guardian:gore', 'guardian:sweep',
-    'guardian:charge', 'guardian:roots', 'guardian:lap', 'guardian:trample', 'guardian:flare'] };
+  // The tests' small set plays the spear alone, one seed, careful and masher (a careful fight is two minutes of play);
+  // the other sets are the wide run's (`npm run fights`).
+  }, win: run => run.enemies.some(e => e.guard === 'antler' && woken(e)), limit: 10 * 60 * 60, guardian: true,
+  // Its one seed does not bring all twelve moves; the wide run's hundred see every one.
+  ...lit.length > 1 || powers.length > 1 ? { wide: true } : { small: { seeds: [1], bots: ['careful', 'masher'],
+    seen: ANTLER_MOVES.filter(m => !['guardian:shiver', 'guardian:buck', 'guardian:charge'].includes(m)) } },
+  seen: ANTLER_MOVES };
 }
 const FOREST_FOES = { thornling: ['roll', 'needles'], pretender: ['cross', 'roots'], soldier: ['cleave', 'thrust', 'spin'] };
 function forestGroup(roster, at = { x: -138, z: -234 }) {
@@ -224,12 +233,13 @@ function forestGroup(roster, at = { x: -138, z: -234 }) {
       if (type === 'pretender') e.pretends = true;
     });
     return run;
-  }, win: cleared, limit: 120 * 60, crowd: true, wide: true,
+  }, win: cleared, limit: 120 * 60, crowd: true,
   seen: [...new Set(roster)].filter(t => t !== 'soldier').flatMap(type => FOREST_FOES[type].map(move => `${type}:${move}`)) };
 }
 
 export const FIGHTS = {
   antler: antlerFight(), 'antler-flame': antlerFight(['spear', 'flame']),
+  'antler-fourth': antlerFight(['spear', 'flame', 'hammer', 'dawn'], ['meadow', 'cave', 'shore']),
   'forest-thornlings': forestGroup(['thornling', 'thornling', 'thornling']),
   'forest-pretender': forestGroup(['pretender']),
   'forest-thicket': forestGroup(['thornling', 'thornling', 'pretender', 'soldier']),
