@@ -405,7 +405,12 @@ void main() {
       stream.want(part, time * 1000);
       stream.update(time * 1000);
       const hidden = !!stream.full && stream.full !== here;
-      if (shown?.own && shown.hidden !== hidden) { shown.hidden = hidden; byName[shown.part].show?.(shown.own, !hidden); }
+      if (shown?.own && shown.hidden !== hidden) {
+        shown.hidden = hidden;
+        byName[shown.part].show?.(shown.own, !hidden);
+        // Its plain picture stands in while the full one waits hidden: from the Hearth the meadow was open sea.
+        if (plain[shown.part]) plain[shown.part].visible = hidden;
+      }
       wait += ((stream.full === part ? 0 : 1) - wait) * (1 - Math.exp(-(dt || 0) * 1.5));
       const hour = (hours && hourOf(run)) || mood;
       baseAir += (hour.airDensity[0] - baseAir) * (1 - Math.exp(-(dt || 0) / 2));
