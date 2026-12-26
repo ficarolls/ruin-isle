@@ -60,6 +60,40 @@ test('M4: with calm motion a press in a hit-stop is one blow, and a press held t
   assert.deepEqual(of(all, 'windup').map(e => e.move), ['slash', 'launch']);
 });
 
+test('N2: with calm motion a hit-stop spent at once holds no time: a 100 ms tap stays a tap', () => {
+  const kinds = new Set();
+  for (let down = 1; down < 40; down++) {
+    const run = newRun('hammer');
+    for (const x of [-.7, 0, .7]) foe(run, x, 1.7);
+    const all = [];
+    for (let t = 0; t < 160; t++) {
+      const order = { strike: t === 0 || t === down, hold: t >= down && t < down + 6 };
+      all.push(...(run.freeze ? calmStep(run, order) : step(run, order)));
+    }
+    for (const e of of(all, 'windup')) kinds.add(e.move);
+    assert.ok(!of(all, 'windup').some(e => e.move === 'crack'), `second press at ${down}: ${of(all, 'windup').map(e => e.move)}`);
+  }
+  assert.ok(kinds.has('heave'), 'the second tap is the chain');
+});
+
+test('N2: a recording keeps the calm hit-stop ticks, and its replay is the same', async () => {
+  const { createRecorder, replay } = await import('../src/lab/record.js');
+  globalThis.window = {};
+  try {
+    const run = newRun('hammer');
+    for (const x of [-.7, 0, .7]) foe(run, x, 1.7);
+    const recorder = createRecorder(run);
+    for (let t = 0; t < 120; t++) {
+      const order = { strike: t === 0 || t === 6, hold: t >= 6 && t < 12 };
+      if (run.freeze) calmStep(run, order, o => { const events = step(run, o); recorder.order(run, o, events); return events; });
+      else recorder.order(run, order, step(run, order));
+    }
+    const saved = JSON.parse(JSON.stringify(recorder.take()));
+    assert.match(saved.orders, /c/);
+    assert.equal(replay(saved).same, true);
+  } finally { delete globalThis.window; }
+});
+
 test('M7: a spear hold queued during the blow before keeps its aim and its volley', () => {
   const run = newRun('spear');
   const events = [];
@@ -70,19 +104,40 @@ test('M7: a spear hold queued during the blow before keeps its aim and its volle
   assert.equal(thrown[0].count, 3, 'held past the volley: three spears');
 });
 
-test('Low 2: a blow taken drops the press that waited', () => {
-  const run = newRun('sword');
-  const e = foe(run, 4, 0);
-  step(run, { strike: true });
-  for (let t = 0; t < 3; t++) step(run, {});
-  step(run, { strike: true });
-  assert.equal(run.buffer.presses.length, 1, 'the second press waits');
-  Object.assign(e, { state: 'tell', stateTick: 0, stateTicks: 1, impact: run.tick + 1, castHit: false });
-  run.marks = [{ kind: 'circle', x: run.hero.x, z: run.hero.z, r: 2, total: 1, due: run.tick + 1, cast: 5, id: 5, enemyId: e.id }];
-  const events = [];
-  for (let t = 0; t < 120; t++) events.push(...step(run, {}));
-  assert.equal(of(events, 'hurt').length, 1, 'the blow lands');
-  assert.equal(of(events, 'windup').length, 0, 'no blow after the stagger from the old press');
+// Low 2, as the author decided: a combination is lost only when his blow is. A claw that leaves his blow going leaves
+// his typed-ahead presses; a knock-down takes them.
+function clawed(weapon, harm) {
+  const run = newRun(weapon);
+  const e = foe(run, 4, 0), events = [];
+  // tap, tap, hold at 170 ms (10 ticks), the hold 22 ticks; the claw lands in the second blow.
+  const starts = [0, 10, 20], long = [1, 1, 22];
+  for (let t = 0; t < 200; t++) {
+    if (t === 14) {
+      Object.assign(e, { state: 'tell', stateTick: 0, stateTicks: 1, impact: run.tick + 1, castHit: false });
+      run.marks = [{ kind: 'circle', x: run.hero.x, z: run.hero.z, r: 2, harm, total: 1, due: run.tick + 1, cast: 5, id: 5, enemyId: e.id }];
+    }
+    const at = starts.findLastIndex(s => t >= s);
+    events.push(...step(run, { strike: starts.includes(t), hold: t - starts[at] < long[at] }));
+  }
+  return events;
+}
+
+test('Low 2: a claw in the middle of tap tap hold leaves the combination: the finisher still comes, for every weapon', () => {
+  for (const [weapon, last] of [['hammer', 'smash'], ['spear', 'storm'], ['sword', 'wheel']]) {
+    const events = clawed(weapon, 'light');
+    assert.ok(of(events, 'hurt').length >= 1, `${weapon}: the claw lands`);
+    const blows = of(events, 'windup');
+    assert.equal(blows.length, 3, `${weapon}: ${blows.map(b => b.move)}`);
+    assert.equal(blows[2].move, last, weapon);
+    assert.ok(blows[2].finisher || blows[2].heavy || weapon !== 'hammer', 'the Earth Breaker');
+  }
+});
+
+test('Low 2: a knock-down in the middle takes the presses: nothing comes after it', () => {
+  const events = clawed('hammer', 'crush');
+  const down = events.findIndex(e => e.type === 'hurt');
+  assert.ok(down >= 0, 'the blow lands');
+  assert.equal(events.slice(down).filter(e => e.type === 'windup').length, 0);
 });
 
 test('Low 7: after a fall the next jump begins the air chain again', () => {
@@ -151,4 +206,13 @@ test('M5: on a tall phone every weapon of the touch arc stands right of the stic
       assert.ok(left >= width * stick + 8, `${name} at ${width} px: its left edge ${left} px, the stick ends at ${width * stick} px`);
     }
   }
+});
+
+test('N3: the weapon icons take no touch while a scene, a film or a held scene hides them', () => {
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  const rule = /:is\(([^)]*)\) #weapons \.weapon \{ pointer-events: none; \}/.exec(css);
+  assert.ok(rule, 'a rule turns their touches off');
+  for (const state of ['.held', '.film', '.scene']) assert.ok(rule[1].split(',').map(x => x.trim()).includes(state), state);
+  // It outweighs the icon's own pointer-events: auto (one class more).
+  assert.ok(css.indexOf(rule[0]) > -1 && /#weapons \.weapon \{[^}]*pointer-events: auto/.test(css));
 });
