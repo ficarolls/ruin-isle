@@ -47,9 +47,9 @@ export const EMBER = { x: -158, z: -193.5, ring: 4.5 };
 /** The dry thicket where the flame is tried first: within 20 m of the burning tree, north of it. */
 export const THICKET = { x: -170, z: -186, r: 7 };
 /** The great mass of roots behind the burning tree (postcard 06): rock, the foot of something huge. */
-/** The root mass: the forest's hero object, 31 m from the riddle bank's eye in the right half of its frame (isle-wood's
+/** The root mass: the forest's hero object, 29 m from the riddle bank's eye, right of its middle, on the far bank (isle-wood's
  *  frame 3), on the far bank north of the basin's taper. Its trunk r 3.6 (the sculpt's 3.5 m); its roots are walls. */
-export const ROOT_MASS = { x: -151, z: -217, r: 3.6 };
+export const ROOT_MASS = { x: -147.5, z: -208.5, r: 3.4 };
 const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
   turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
 /** A low rim of root along the glade's cliff at its south-west, where the sea and the shore lie 8-14 m under it: each a
@@ -280,7 +280,7 @@ export const ROOTS = roots();
 const trunk = ([x, z, r], high) => ({ x, z, r, high, name: 'trunk' });
 /** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
  *  (x0, z0) to (x1, z1), `w` wide, up to `top` over its ground. Its east side is drawn in: no root toward the water. The picture reads this list; the rules decide. */
-const ROOT_OFFSETS = [[-3.06, -.31, -9.69, -.92, 1.9, 4.15], [-2.45, 1.8, -7.75, 5.71, 3.4, 5.07], [1.87, -2.45, 3.67, -4.79, 2.14, 4.83], [-1.56, -2.62, -5.27, -8.91, 3.74, 4.73]];
+const ROOT_OFFSETS = [[2.49, 1.78, 4.13, 2.95, 1.85, 6.77], [3.05, -.22, 7.23, -.51, 1.7, 5.81], [-1.59, -2.62, -4.42, -7.28, 3.74, 5.19], [-3.05, -.29, -8.23, -.8, 1.9, 4.65]];
 export const ROOT_MASS_ROOTS = ROOT_OFFSETS.map(([a, b, c, d, w, top]) => ({ x0: ROOT_MASS.x + a, z0: ROOT_MASS.z + b, x1: ROOT_MASS.x + c,
   z1: ROOT_MASS.z + d, w, top: rootGround() + top }));
 /** The ground the sculpt stands on (isle-wood places it .4 m into the land under its middle). */
