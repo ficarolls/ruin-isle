@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, step } from '../src/sim.js';
 import { damage, touches, enemyImpacts } from '../src/enemies.js';
-import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, THROW_GAP, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, IMPACTS, SLOW_PACE, PIECE_NAMES, GREAT_GAP, ARM_PLANT, ARM_TEAR, ARM_WAIT } from '../src/colossus.js';
+import { afterBlow, choices, keeps, pick, VARIETY, warning, escape, blocks, inArena, swept, stalk, commit, THROW_GAP, deathPlan, PARTS, RISING, LIMP_SPEED, LIMP_WINDUP, END, IMPACTS, SLOW_PACE, PIECE_NAMES, GREAT_GAP, ARM_PLANT, ARM_TEAR, ARM_WAIT } from '../src/colossus.js';
 import { LEVELS } from '../src/levels/index.js';
 import { COURT, SQUARE, STAIR, ground } from '../src/levels/vigil/land.js';
 import { GAIT } from '../src/levels/vigil/gait.js';
@@ -879,4 +879,15 @@ test('limping he walks his dragging loop at seven tenths of his pace, and stops 
   for (let i = 0; i < 300 && e.gait?.clip; i++) step(run);
   const gap = Math.hypot(run.hero.x - e.x, run.hero.z - e.z), reach = e.radius + run.tuning.hero.radius + .25;
   assert.ok(gap >= reach - .05, `he limped to ${gap.toFixed(2)} m, inside his stop distance ${reach.toFixed(2)}`);
+});
+
+// Review gw-r2 Low 12 (26 Dec): the plan's room check joined four insideSquare() calls, which return a point either way,
+// so a side whose head would lie past the rim was never marked down.
+test('he falls to the side with room: a head past the rim marks a side down when the other fits', () => {
+  const run = createRun({ level: 'vigil', step: 'colossus', seed: 7 }), e = run.enemies[0];
+  Object.assign(e, { x: 0, z: -11, px: 0, pz: -11, fx: 1, fz: 0 });
+  const fits = plan => Math.hypot(plan.head.x - SQUARE.x, plan.head.z - SQUARE.z) + 2.3 <= SQUARE.r;
+  const left = deathPlan(run, e, 'l'), right = deathPlan(run, e, 'r');
+  assert.ok(!fits(left) && fits(right), `the case needs one side out: left head ${left.head.x.toFixed(1)},${left.head.z.toFixed(1)}, right ${right.head.x.toFixed(1)},${right.head.z.toFixed(1)}`);
+  assert.equal(deathPlan(run, e).side, 'r', 'he fell with his head past the rim');
 });

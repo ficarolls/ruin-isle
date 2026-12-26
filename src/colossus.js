@@ -663,7 +663,7 @@ export function deathPlan(run, e, side = null) {
     // -2..6.7 along x and -4.7..3.3 along z, measured on the clips)
     const at = (x, z) => bodyPoint(e, sign * x, 0, z);
     const head = at(DEATH_HEAD.side, DEATH_HEAD.front), middle = at(DEATH_HEAD.side * .5, 0);
-    const room = insideSquare(head, LYING) && insideSquare(middle, LYING + 1.5) && insideSquare(at(7.7, -.65), 1) && insideSquare(at(DEATH_BODY.feet.side, DEATH_BODY.feet.front), 1.6);
+    const room = inArena(head, LYING) && inArena(middle, LYING + 1.5) && inArena(at(7.7, -.65), 1) && inArena(at(DEATH_BODY.feet.side, DEATH_BODY.feet.front), 1.6);
     const landing = safeKeeper(run, e, at(4.6, 5.6), 2.5);
     // The Keeper's landing clear of the lying statue, and his walk round the crown to beyond the head.
     const clear = Math.abs((landing.x - e.x) * e.fx + (landing.z - e.z) * e.fz) > 4.8;
