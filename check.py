@@ -351,9 +351,17 @@ def sprint_keys(page):
     page.keyboard.down('ShiftLeft')
     page.keyboard.press('Escape')
     wait_state(page, 'paused')
-    # The pause ignores presses for its first moment, by the game's clock: give a slow runner time.
+    # The pause ignores presses for its first moment, by the game's clock: a slow runner (software drawing on CI) may
+    # need longer than any fixed wait, so the press is made again until the game plays (up to 20 s).
     page.wait_for_timeout(2500)
-    page.keyboard.press('Escape')
+    for _ in range(8):
+        page.keyboard.press('Escape')
+        try:
+            wait_state(page, 'playing', timeout=2500)
+            break
+        except Exception:  # noqa: BLE001 - still paused: the press came inside the pause's first moment
+            if page.evaluate('() => __game.state') != 'paused':
+                raise
     wait_state(page, 'playing')
     page.keyboard.down('KeyS')
     wait("() => __game.hero.haste === 1")
