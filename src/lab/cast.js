@@ -19,7 +19,8 @@ export const CAST = {
   goat: { tall: 1.15, rest: 'Idle' },
   flick: { tall: .17, rest: 'Idle', glow: 'flame' },
   lantern: { tall: .28, rest: null },
-  antler: { tall: 17.79, rest: 'Idle', glow: 'antler' }
+  antler: { tall: 17.79, rest: 'Idle', glow: 'antler' },
+  thornling: { tall: .7, rest: 'Idle', glow: 'lilac' }
 };
 
 // The Watcher's glow, his pieces and wounds: src/view/glows.js, as the game draws him.
