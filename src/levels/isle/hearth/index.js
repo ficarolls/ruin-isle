@@ -55,6 +55,13 @@ function reaches(run, chest) {
     && Math.abs(hero.y - chest.y) < .5 && flat(hero, chest.room) < chest.room.r && flat(hero, chest) <= run.tuning.stage.chestReach;
 }
 
+/** The camp fire takes: from the lantern, once. */
+function kindleFire(run, events) {
+  run.story.kindled = true;
+  events.push({ type: 'hearthFire', x: FIRE_PLACE.x, z: FIRE_PLACE.z }, { type: 'say', line: 'hearthKindle', always: true });
+}
+const KINDLE_AFTER = 150;
+
 const script = {
   level: null,
   houses: HOUSES,
@@ -89,9 +96,12 @@ const script = {
     }
     // At the cold fire place: Flick calls into it, and nothing answers.
     if (warm && !story.flame && flat(hero, FIRE_PLACE) < FIRE_PLACE.r + 2 && !hero.air) {
-      story.flame = true;
+      story.flame = run.tick || 1;
       if (!story.kindled) events.push({ type: 'say', line: 'clueFlame' });
     }
+    // A moment later the lantern answers for the fire: it takes from Flick's own flame (the first rest on the bench
+    // does the same for one who never came to the ring).
+    if (warm && !story.kindled && story.flame && run.tick - story.flame > KINDLE_AFTER && flat(hero, FIRE_PLACE) < FIRE_PLACE.r + 5) kindleFire(run, events);
     // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away. The first rest
     // after the meadow's fire lights the camp fire from Flick's lantern.
     const d = flat(hero, BENCH);
@@ -99,10 +109,7 @@ const script = {
       story.resting = true;
       heal(run, hero.maxHearts, events);
       if (warm) events.push({ type: 'bench', x: BENCH.x, z: BENCH.z });
-      if (warm && !story.kindled) {
-        story.kindled = true;
-        events.push({ type: 'hearthFire', x: FIRE_PLACE.x, z: FIRE_PLACE.z }, { type: 'say', line: 'hearthKindle', always: true });
-      }
+      if (warm && !story.kindled) kindleFire(run, events);
       events.push({ type: 'save', why: 'rest' });
     } else if (story.resting && d > AWAY) story.resting = false;
     // The power key by a door or the lectern (sim.js reads it as the part's action: run.act).

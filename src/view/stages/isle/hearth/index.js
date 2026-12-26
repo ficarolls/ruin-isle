@@ -4,6 +4,8 @@ import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 import { inCrown, makeBodyLand } from './land.js';
 import { FIRE_PLACE, TOWER } from '../../../../levels/isle/hearth/village.js';
+import { BOARDS } from '../../../../levels/isle/hearth/shell.js';
+import { topOf } from '../../../../board.js';
 import { MAP_QUARTERS, blockMaterial, doorBlocks, lookBlocks, mapBlocks, peopleBlocks, staticBlocks, windowBlocks } from './blocks.js';
 
 
@@ -27,11 +29,19 @@ export const emptyHearth = (HEARTH, GROUND) => ({
 // (four-fires, isle-hearth): the village in plain blocks from the rules' numbers (blocks.js), which is also its plain
 // picture; tools/hearth.py models it again from the same numbers. The camp fire grows by the count of fires lit.
 const STATIC = staticBlocks();
+// The houses' roofs and the tower's floors (not the planks over the roads, which one walks under).
+const ROOFED = BOARDS.filter(b => !b.plank);
+const underRoof = (x, y, z) => {
+  if (Math.abs(x - HEARTH.x) > 40 || Math.abs(z - HEARTH.z) > 40) return false;
+  for (const b of ROOFED) { const top = topOf(b, x, z); if (top !== null && y < top + .3 && y > GROUND - 1) return true; }
+  return false;
+};
 const FIRE_LIGHT_R = [0, 6, 9, 12, 15];
 export const hearthView = {
   name: 'hearth',
   // the trees' crowns are no place for the eye (in one it saw only leaves)
-  eyeBlock: (x, y, z) => x < -20 && inCrown(x, y, z),
+  // nor a house under its roof (its rooms too: there the eye comes close to the hero instead of going over the roof)
+  eyeBlock: (x, y, z) => (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z),
   files: [],
   shapes: [{ role: 'ground', geometry: STATIC }],
   build({ toon, cue }) {
@@ -59,8 +69,9 @@ export const hearthView = {
       group.add(mesh);
     }
     // The warm air over the camp fire, seen: a soft column of rising shimmer once the fire burns (it lifts a glider).
+    // Its outside only: an eye inside it saw half the picture tinted, with a hard seam.
     const column = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 4, 40, 24, 1, true).translate(FIRE_PLACE.x, 2 + 20, FIRE_PLACE.z),
-      toon({ key: 'hearth-column', ash: false, transparent: true, side: THREE.DoubleSide,
+      toon({ key: 'hearth-column', ash: false, transparent: true,
         albedo: 'float rise = fract(vAt.y * .045 - uTime * .35 + vnoise(vec2(atan(vAt.z + 180., vAt.x) * 3., vAt.y * .1)) * .4); diffuseColor.rgb = vec3(1., .78, .45); diffuseColor.a = .10 * smoothstep(40., 4., vAt.y - 2.) * smoothstep(0., 3., vAt.y - 2.) * (.5 + .5 * smoothstep(.4, 1., rise)); glow = vec3(.5, .32, .12) * diffuseColor.a * 4.;' }));
     column.material.depthWrite = false;
     column.name = 'HearthColumn';

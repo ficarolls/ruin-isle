@@ -282,7 +282,7 @@ def event_words(event):
         'doom': 'The Hollow King begins the last blow',
         'sea': 'Reached the sea',
         'dawnReady': 'The Dawn is full: press power', 
-        'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",
+        'lost': (f"The Hollow King took the {event.get('name')}" if event.get('name') else 'Lost for 90 s: the lantern points the way' + ('' if event.get('silent') else ', Flick may speak')), 'dropped': f"The {event.get('move')} ended: its power is gone",
         # The eye's own moments: a person sees them whole; a command that runs through one says so (Hands.act).
         'firstLook': 'A look ran: the eye turned to the mountain and its smoke for 2.5 s',
         'wayLook': 'A look ran: the eye went from the swept heap through the breach to the stair and up to the bowl, 4.8 s',
