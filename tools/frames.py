@@ -1,17 +1,18 @@
 """Frame run of the vigil's guardian fight in real Chrome, from his wake to the King's first words.
 node build.mjs --lab, then (under the shared card lock):
   uv run --with playwright python tools/frames.py OUT.json [dist-lab]
-Keys play the Keeper (walk in, strike, roll); the lab forces the guardian's phases. Chrome starts at Normal priority
-(check.normal_priority). Per frame: the wall time between pictures and the THREAD CPU of the page's own rAF work (from a
-Chrome trace), so a frame the machine took away (preemption) is told from one our script made long. Beside the run, the
-machine's load: the busiest processes every second. Prints the summary; OUT.json keeps frames and load.
+Keys play the Keeper (walk in, strike, roll); the lab forces the guardian's phases. Per frame: the wall time between
+pictures and the THREAD CPU of the page's own rAF work (from a Chrome trace), so a frame the machine took away (preemption) is told from one our script made long. Beside the run, the
+machine's load: the busiest processes every second. Prints the summary; OUT.json keeps frames and load. One line says
+when its Chrome runs below normal priority; the tool never changes the priority.
 """
 import json, os, sys, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE / 'tools'))
-from check import FLAGS, normal_priority
+from check import FLAGS
+from bench import BELOW_NORMAL_LINE, chrome_below_normal
 from site_server import site
 from playwright.sync_api import sync_playwright
 
@@ -71,7 +72,6 @@ def read_trace(cdp, page):
 
 
 def main(out, dist='dist-lab'):
-    normal_priority()
     samples, stop = [], threading.Event()
     with site(HERE / dist) as url, sync_playwright() as p:
         browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
@@ -97,6 +97,7 @@ def main(out, dist='dist-lab'):
         page.wait_for_timeout(500)
         events = read_trace(cdp, page); stop.set()
         linked = page.evaluate('() => window.__linked')
+        below = chrome_below_normal()
         woke = page.evaluate("() => performance.getEntriesByName('frames:wake')[0]?.startTime ?? Infinity")
         browser.close()
     marks = {e['name']: e['ts'] for e in events if e.get('name', '').startswith('frames:')}
@@ -122,6 +123,7 @@ def main(out, dist='dist-lab'):
                'errors': errors}
     json.dump({'summary': summary, 'frames': frames, 'long': long, 'load': samples, 'links': linked}, open(out, 'w'))
     print(json.dumps(summary))
+    if below: print(BELOW_NORMAL_LINE)
     for f in long: print(f"  {f['at']:6.1f} s wall {f['wall']:5.0f} ms, our cpu {f['cpu']:4.1f} ms, load {' '.join(f'{n}={v}' for n, v in f['load'][:4])}")
 
 
