@@ -112,9 +112,9 @@ def key(frame, skirt=(0, 0), spin=0, **pose):
 
 fig.key = key
 STAND = dict(lean=2, neck=-4, left=(4, -28, 4), right=(4, -28, 4), elbows=(-14, -14), curl=(20, 20))
-# On tiptoe, the right hand flat over the eyes against the light, the left out for balance, peering ahead.
-TIPTOE = dict(lean=-2, neck=-10, right=(80, -10, 40), elbows=(-30, -110), left=(10, -40, 0), wrists=(0, -20), curl=(20, 4),
-              toes=(28, 28), drop=-.03, skirt=(4, -4))
+# On tiptoe toward the fire, leaning to it, the right hand flat over the eyes against its light, the left reaching to it.
+TIPTOE = dict(lean=7, neck=-12, right=(80, -10, 40), elbows=(-22, -110), left=(42, -18, 8), wrists=(10, -20), curl=(14, 4),
+              toes=(34, 34), drop=-.045, skirt=(6, -6))
 fig.clip('stone', 1 / 30, [(0, TIPTOE)])
 fig.clip('look', 3.0, [
     (0, TIPTOE),
