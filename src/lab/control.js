@@ -154,7 +154,8 @@ export function createLab(game) {
     return { frames, reason: reason() };
   }
   // draw: every tick drawn as in play (the view's own work each picture), not only the last.
-  async function bot(name, until, ticks = 1200, { draw = false } = {}) {
+  // pace: one tick a picture, at the page's own pace (as a player's clock: voices and music sound as in play).
+  async function bot(name, until, ticks = 1200, { draw = false, pace = false } = {}) {
     count(ticks);
     if (!held || driving) throw new Error('Pause live play before running a bot.');
     const done = condition(until);
@@ -179,8 +180,9 @@ export function createLab(game) {
           if (game.canPick()) game.pick(BOTS[name](run, memory).choose);
         }
         if (game.state === 'playing' || game.state === 'prologue') driving = () => BOTS[name](run, memory);
-        game.advance(FRAME, draw);
-        if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
+        game.advance(FRAME, draw || pace);
+        if (pace) await new Promise(resolve => requestAnimationFrame(resolve));
+        else if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
       }
       if (until && done(snapshot())) stop = until;
     } finally {

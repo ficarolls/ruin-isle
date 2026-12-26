@@ -101,6 +101,12 @@ test('captions reset: every face stops saying its line and nobody listens', asyn
   speakLine('look', 'keeper');
   kingFace.say('over');
   for (const face of [keeperFace, taviFace, kingFace]) face.update(1 / 60);
+  // A line whose voice is not loaded yet: the caption shows, the mouth stays still (no silent talking).
+  speakLine('climb', 'tavi', false);
+  for (const face of [keeperFace, taviFace]) face.update(1 / 60);
+  assert.ok(!taviFace.speaking, 'a mouth talked without its voice');
+  speakLine('look', 'keeper');
+  for (const face of [keeperFace, taviFace, kingFace]) face.update(1 / 60);
   const { createCaptions } = await import('../src/app/captions.js');
   createCaptions({ hush: hushLines }).reset();
   assert.ok(!keeperFace.speaking && !kingFace.speaking, 'a mouth still speaks after the reset');

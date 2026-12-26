@@ -179,11 +179,18 @@ export function createSound({ music = .8, effects = .8 } = {}) {
    * Says a line's voice if it is loaded: `at` ({ x, z }) places a cry in a fight; `echo` sends it into a long echo.
    * True when it plays: the caption then lasts as long as the voice.
    */
+  // A test's record of the voices (only when it sets window.__voiceLog): each line asked, played or not, and each cut.
+  const logged = (type, name, extra) => globalThis.__voiceLog?.push({ type, name, at: performance.now(), ...extra });
+  let saying = null;
+  const cut = why => { if (saying && engine.speaking) logged('cut', saying, { why }); };
   function say(name, { at = null, ear = null, echo = 0 } = {}) {
     const buffer = voices.get(name);
-    if (!buffer) { if (wanted.has(name)) loadVoice(name); return 0; }
+    if (!buffer) { logged('silent', name, { loading: loading.has(name), wanted: wanted.has(name) }); if (wanted.has(name)) loadVoice(name); return 0; }
+    cut('next line');
     if (at && ear) place(at, ear, placed);
-    if (!engine.speak(buffer, { pan: at && ear ? placed.pan : 0, echo })) return 0;
+    if (!engine.speak(buffer, { pan: at && ear ? placed.pan : 0, echo })) { logged('refused', name); return 0; }
+    saying = name;
+    logged('voice', name, { seconds: buffer.duration });
     sounding.set(name, performance.now() + buffer.duration * 1000 * (echo ? 2 : 1));
     return buffer.duration;
   }
@@ -200,7 +207,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     engine.hidden(on);
     if (!on) score.apply(true);
   }
-  return { unlock, probe, scene, event, air, hidden, reset, say, loadVoices, keepVoices, voiceBytes, hush: () => engine.hush(), voiced: name => !!voices.get(name),
+  return { unlock, probe, scene, event, air, hidden, reset, say, loadVoices, keepVoices, voiceBytes, hush: () => { cut('hush'); engine.hush(); }, voiced: name => !!voices.get(name),
     get speaking() { return engine.speaking; },
     get state() { return engine.state; },
     music: () => score.music?.state() ?? {}, slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,

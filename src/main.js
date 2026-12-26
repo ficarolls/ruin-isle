@@ -101,7 +101,7 @@ const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who ==
 // Keeper" until the isle's memory 2 is over. The faces (src/view/face.js) say the line with it: the speaker's mouth and
 // feeling, the listener's look.
 const captions = createCaptions({ speaker: who => nameOf(who, isIsle(run?.level) ? memoriesDone(run) : 0),
-  speak: (name, line) => { const long = sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who); return long; }, hush: hushLines });
+  speak: (name, line) => { const long = sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who, long > 0); return long; }, hush: hushLines });
 let voicesAsked = '';
 const PROLOGUE_VOICES = [...FIRST_VOICES, ...Object.keys(LINES).filter(name => LINES[name].voice && !FIRST_VOICES.includes(name))];
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
@@ -986,7 +986,7 @@ Object.defineProperty(window, '__game', {
   }
 });
 
-Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, memory: sound.memory(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, level: sound.meter }) });
+Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, memory: sound.memory(), voices: sound.voiceBytes(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, level: sound.meter }) });
 function syncSoundScene(now = false) {
   if (!flow) return;
   // A screen over the play or over the menu keeps the music of what lies under it.
