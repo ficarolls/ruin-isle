@@ -15,7 +15,7 @@ import { FIRST_VOICES, LINES } from './app/lines.js';
 import { OPENING, openingShot } from './view/stages/vigil/opening.js';
 import { takingNow } from './levels/vigil/takings.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
-import { DT, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
+import { DT, calmStep, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
 import { CARDS } from './cards.js';
 import { LEVELS, isPrologue } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
@@ -221,7 +221,7 @@ const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'agai
 function help() {
   device = input.device;
   screens.showDevice(device);
-  screens.hint(teacher.want({ state: flow.state, run, scene, lessons }));
+  screens.hint(teacher.want({ state: flow.state, run, scene, lessons }), run?.hero.weapon ?? 'sword');
   if (device === 'pad') padInput = true;
   // A pad press does not unlock audio everywhere: say what does.
   screens.soundHint(padInput && sound.state === 'waiting');
@@ -307,9 +307,10 @@ function hud(real) {
   const keeper = arsenalOn(run);
   if (ui.fires.hidden === keeper) ui.fires.hidden = !keeper;
   // The weapon switcher, only where the player picks the weapon (keeper-weapons).
+  input.weapons(picksWeapon(run));
   const picks = picksWeapon(run) && !scene;
   if (ui.weapons.hidden === picks) ui.weapons.hidden = !picks;
-  if (picks) weapons.update({ owned: weaponsOf(run), held: run.hero.weapon ?? 'sword', device: document.body.dataset.device });
+  if (picks) weapons.update({ owned: weaponsOf(run), held: run.hero.weapon ?? 'sword', device: document.body.dataset.device, filmed: filming() });
   // Where the player picks the weapon, the three weapon fires say nothing new outside the King's duel: they hide there
   // (style.css), the Dawn stays; in the duel the four stand as lives.
   const bare = picksWeapon(run) && !['king', 'fall'].includes(run.stepName);
@@ -655,7 +656,8 @@ function happen(events) {
   for (const e of events) {
     teacher.event(e, run);
     view.event(e, run, motion.matches);
-    if (e.type === 'windup' && e.weapon && picksWeapon(run)) weapons.played(lineOf(e.weapon, e));
+    // A sign lights on the card of the weapon it belongs to only (a throw finished after a switch is not the hammer's).
+    if (e.type === 'windup' && e.weapon && picksWeapon(run) && e.weapon === run.hero.weapon) weapons.played(lineOf(e.weapon, e), e.weapon);
     sound.event(e, ear);
     // The Dawn used: the big prompt has done its work for the whole prologue.
     if (e.type === 'power' && e.name === 'dawn') dawnPrompt.used();
@@ -909,10 +911,8 @@ export function advance(ms, draw = true) {
         ui.power.addEventListener('animationend', () => ui.power.classList.remove('refused'), { once: true });
         sound.event({ type: 'dawnDry' }, ear);
       }
-      // With calm motion a hit-stop is spent at once: the order goes in before it and again after, but a weapon press
-      // only once (twice would switch twice: next, next).
-      if (calm && run.freeze) { tick(order); while (run.freeze) tick({}); delete order.weapon; }
-      happen(tick(order));
+      // With calm motion a hit-stop is spent at once (calmStep: a press counts once, a hold stays a hold).
+      happen(calm ? calmStep(run, order, tick) : tick(order));
       teacher.tick(run);
       taught.move += Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz);
     }

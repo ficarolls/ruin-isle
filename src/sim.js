@@ -216,6 +216,7 @@ function pickMove(run, index, air = false) {
 
 function startStrike(run, index, events, move) {
   const { hero, tuning } = run, spec = tuning.sword;
+  let typed = null;
   if (move === undefined) {
     if (arsenal.picksWeapon(run)) {
       // keeper-weapons: the chain remembers its place for a moment after a blow; a press already held long enough
@@ -223,6 +224,7 @@ function startStrike(run, index, events, move) {
       index = chainAt(run);
       const press = run.buffer.presses?.[0];
       if (press && pressKind(run, press) === 'hold' && !hero.air) {
+        typed = { ...press };
         const taps = index > 0 ? hero.taps ?? 0 : 0, weapon = arsenal.weaponsOf(run).includes(hero.weapon) ? hero.weapon : arsenal.weaponsOf(run)[0];
         move = arsenal.finisher(run, taps, false, weapon) ?? pickMove(run, index);
         if (move?.finisher || move?.heavy) hero.taps = 0;
@@ -231,7 +233,16 @@ function startStrike(run, index, events, move) {
   }
   Object.assign(hero, { state: 'strike', stateTick: 0, strikeIndex: index, strikePhase: 'windup',
     ramp: 0, haste: 0, touched: [], windSent: false });
-  if (move) return startMove(run, move, index, events);
+  if (move) {
+    startMove(run, move, index, events);
+    // A throw held while the blow before still ran keeps its press: it aims while the button stays down, and a long
+    // one is the volley (keeper-weapons).
+    if (typed && move.motion === 'aim') {
+      hero.press = typed.up ? { held: typed.held, done: true, volley: typed.held >= tuning.keeper.throw.volley } : { held: typed.held };
+      run.buffer.pending = true;
+    }
+    return;
+  }
   let best = spec.aimRange + 1e-9, target;
   const shape = swordShape(run);
   for (const e of run.enemies) {
@@ -777,6 +788,9 @@ function backFromFall(run, events) {
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false,
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
   dropPresses(run);
+  // keeper-weapons: the air chain of the jump that fell ends with it; the next jump begins it again.
+  if (hero.airCount) hero.airCount = 0;
+  if (hero.juggle != null) hero.juggle = null;
   events.push({ type: 'back', x, z });
   if (level.rules.hearts && !--hero.hearts) down(run, events);
 }
@@ -1045,6 +1059,8 @@ function hurt(run, e, mark, events) {
   // fourteenths of the Dawn's charge; any other throws the place's own distance. The scripted throw moves him itself.
   // A Ward Stone that takes the blow takes its harm too.
   const harm = mark.harm && !ward ? tuning.harm[mark.harm] : null;
+  // keeper-weapons: a blow taken leaves no press waiting (a stagger too): the next blow needs a new press.
+  if (run.buffer.presses?.length) { run.buffer.presses.length = 0; run.buffer.strike = false; }
   if (harm) {
     hero.still = run.tick + (harm.down ?? harm.still);
     if (harm.down) {
@@ -1100,6 +1116,18 @@ function takeHearts(run, events) {
     heal(run, 1, events);
     return false;
   });
+}
+
+/**
+ * Reduced motion spends a hit-stop at once. Its ticks get only the button still down, with its aim (a press held
+ * through it stays a hold); then the order goes in once, so a press counts once. Gives the events of all of them.
+ * `tick` is the caller's own step (main.js listens to each); the sim's by default.
+ */
+export function calmStep(run, order, tick = input => step(run, input)) {
+  const events = [];
+  for (let n = 0; run.freeze && n < 120; n++) events.push(...tick(order.hold ? { hold: true, ax: order.ax, az: order.az } : {}));
+  events.push(...tick(order));
+  return events;
 }
 
 export function step(run, input = {}) {

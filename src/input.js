@@ -16,7 +16,7 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   let holdEnabled = false, holdSource = null, holdStarted = 0, holdDone = false, enterHold = false, onHold = () => {};
   let strike = false, dash = false, jump = false, power = false, turnX = 0, turnY = 0, armed = false;
   // A weapon taken into the hand (keeper-weapons): 'sword', 'spear', 'hammer', 'next' or 'prev'; the sim decides.
-  let weaponPress = null, wheelAt = -Infinity;
+  let weaponPress = null, wheelAt = -Infinity, picking = false;
   const DIGIT_WEAPON = { Digit1: 'sword', Digit2: 'spear', Digit3: 'hammer' };
   const pickWeapon = name => { if (armed) weaponPress = name; };
   // The strike button still down (the Keeper's holds): the mouse button, the pad's X, the strike thumb; keys are in `held`.
@@ -99,8 +99,9 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
   window.addEventListener('pointerdown', e => { useDevice(e.pointerType === 'mouse' ? 'keys' : 'touch'); }, true);
 
   // The wheel goes round the weapons he owns, one step a notch (a fast spin is not three switches at once).
+  // Only where the player picks the weapon (`weapons(true)`), and never with Ctrl held: that wheel is the page's zoom.
   surface.addEventListener('wheel', e => {
-    if (!armed || !e.deltaY) return;
+    if (!armed || !picking || e.ctrlKey || !e.deltaY) return;
     e.preventDefault();
     const now = clock.now();
     if (now - wheelAt < 140) return;
@@ -300,6 +301,8 @@ export function createInput({ surface, stick, strikeButton, dashButton, jumpButt
     },
     onHold(callback) { onHold = callback; },
     /** Off in menus. Turning it on forgets old presses, but held movement and run keys still count. */
+    /** Whether the place lets the player pick the weapon (the wheel turns them only then). */
+    weapons(on) { picking = Boolean(on); },
     arm(on) { armed = on; press = null; spend(); if (!on) clearPadRun(); turnX = turnY = 0; if (!on) dropMove(); },
     lock() {
       if (device !== 'keys' || locked() || !surface.requestPointerLock) return;

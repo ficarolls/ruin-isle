@@ -445,7 +445,6 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 [data-device="touch"] #fires.show.loss { bottom: calc(100vh - var(--top) - 250px); transform: translateX(-50%) scale(1.3); }
 /* The hammer's film ends on the King: its row comes back and breaks in its own corner. */
 #fires.show.loss.inplace { left: var(--left); bottom: var(--bottom); transform: none; }
-#fires.loss.inplace .fire { animation: none !important; }
 [data-device="touch"] #fires.show.loss.inplace { left: var(--left); top: calc(var(--top) + 6px); bottom: auto; transform: none; }
 #fires.intro .fire { animation: fire-intro 560ms ease-out both; }
 #fires.intro .fire[data-fire="spear"] { animation-delay: 250ms; } #fires.intro .fire[data-fire="flame"] { animation-delay: 650ms; }
@@ -458,6 +457,8 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 @keyframes fire-intro { 0% { opacity: .25; transform: scale(.8); box-shadow: none; } 55% { opacity: 1; transform: scale(1.25); box-shadow: 0 0 30px #ffd98f; } 100% { transform: none; } }
 #fires.loss[data-torn="0"] .fire[data-fire="spear"], #fires.loss[data-torn="1"] .fire[data-fire="flame"], #fires.loss[data-torn="2"] .fire[data-fire="hammer"], #fires.loss[data-torn="3"] .fire[data-fire="dawn"] { animation: fire-torn 1100ms cubic-bezier(.4, 0, .6, 1) both; }
 @keyframes fire-torn { 0% { transform: none; } 30% { transform: translate(0, 26px) scale(1.25); color: #fff4d6; box-shadow: 0 0 30px #ffcf7a; } 60% { transform: translate(28px, 70px) scale(.9) rotate(18deg); } 100% { transform: translate(0, 0); color: #5d5866; background: #1d1a26b0; box-shadow: none; } }
+/* At a film's cut back the row stands in its corner: the taken fire does not fly, it breaks where it stands. */
+#fires.loss.inplace[data-torn="0"] .fire[data-fire="spear"], #fires.loss.inplace[data-torn="1"] .fire[data-fire="flame"], #fires.loss.inplace[data-torn="2"] .fire[data-fire="hammer"], #fires.loss.inplace[data-torn="3"] .fire[data-fire="dawn"] { animation: fire-break 900ms ease-out both; }
 @media (prefers-reduced-motion: reduce) { #fires, #fires.show { transition: none; } #fires.show, #fires.show.loss { left: var(--left); bottom: var(--bottom); transform: none; } [data-device="touch"] #fires.show, [data-device="touch"] #fires.show.loss { left: var(--left); top: calc(var(--top) + 6px); bottom: auto; transform: none; } #fires.intro .fire, #fires.loss .fire { animation: none !important; } }
 /* Play begins: the HUD comes back with a clear stroke. */
 body.fight-in #hud > :not(#pause) { animation: hud-in 700ms cubic-bezier(.2, .8, .2, 1) both; }
@@ -522,11 +523,18 @@ body.arms-in-hand #fires .fire:is([data-fire="spear"], [data-fire="flame"], [dat
 [data-device="touch"] #weapons { right: var(--right); bottom: var(--bottom); width: 0; height: 0; display: block; }
 [data-device="touch"] #weapons .weapon { position: absolute; width: 56px; height: 56px; opacity: .9; }
 [data-device="touch"] #weapons .weapon[data-state="held"] { width: 56px; height: 56px; }
-[data-device="touch"] #weapons .weapon[data-weapon="sword"] { right: 42px; bottom: 222px; }
-[data-device="touch"] #weapons .weapon[data-weapon="spear"] { right: 140px; bottom: 186px; }
-[data-device="touch"] #weapons .weapon[data-weapon="hammer"] { right: 208px; bottom: 105px; }
+/* A tall phone: the arc rises over the Dawn and jump thumbs, all of it right of the stick's 45 % (src/input.js) at 360 px
+   wide and up; a short wide screen keeps it low round the strike thumb. */
+[data-device="touch"] #weapons .weapon[data-weapon="sword"] { right: 0; bottom: 292px; }
+[data-device="touch"] #weapons .weapon[data-weapon="spear"] { right: 64px; bottom: 252px; }
+[data-device="touch"] #weapons .weapon[data-weapon="hammer"] { right: 108px; bottom: 186px; }
+@media (max-height: 500px) {
+  [data-device="touch"] #weapons .weapon[data-weapon="sword"] { right: 42px; bottom: 222px; }
+  [data-device="touch"] #weapons .weapon[data-weapon="spear"] { right: 140px; bottom: 186px; }
+  [data-device="touch"] #weapons .weapon[data-weapon="hammer"] { right: 208px; bottom: 105px; }
+}
 [data-device="touch"] #weapons .weapon[data-over] { transform: scale(1.18); box-shadow: 0 0 0 3px #fff4dc, 0 0 18px #ffb35a; }
-[data-device="touch"] #weapons .loadout { right: 0; bottom: 330px; }
+[data-device="touch"] #weapons .loadout { right: 0; bottom: 364px; }
 @media (max-height: 500px) { [data-device="touch"] #weapons .loadout { position: fixed; left: var(--left); top: calc(var(--top) + 92px); right: auto; bottom: auto; } }
 /* keeper-weapons: the Moves by weapon, a column each (its sign and name over its rows), the Dawn under them. Tall phone: one column, no poses; short wide
    screen: three columns, no poses. */

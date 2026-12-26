@@ -19,7 +19,7 @@ export const LIT_MS = 900;
  * weapon's title to show or null; `card`, whether its signs show with it; `lit`, the id of the sign just played or
  * null. `memory` keeps the last weapon, when it changed and the last sign played; pass the same object every call.
  */
-export function weaponStates({ owned = [], held = null }, now, memory = {}) {
+export function weaponStates({ owned = [], held = null, filmed = null }, now, memory = {}) {
   memory.switches ??= 0;
   if (held && held !== memory.held) {
     if (memory.held) memory.switches++;
@@ -31,21 +31,25 @@ export function weaponStates({ owned = [], held = null }, now, memory = {}) {
   const card = switched && memory.switches <= CARDS && since < CARD_MS;
   const named = card || switched && memory.switches > CARDS && since < NAME_MS;
   return {
-    states: WEAPON_VIEW.map(w => w.name === held ? 'held' : owned.includes(w.name) ? 'owned' : 'gone'),
+    // A weapon the King takes in a film stays owned until the cut back (`filmed`): it breaks where the player sees it.
+    states: WEAPON_VIEW.map(w => w.name === held ? 'held' : owned.includes(w.name) || w.name === filmed ? 'owned' : 'gone'),
     name: named ? WEAPON_VIEW.find(w => w.name === held).title : null,
     card,
     lit: card && memory.lit && now - memory.lit.at < LIT_MS ? memory.lit.id : null
   };
 }
 
-/** A sign of the held weapon was played (its id from lineOf of src/app/moves.js): it lights while the card shows. */
-export function played(memory, id, now) {
-  if (id) memory.lit = { id, at: now };
+/**
+ * A sign of the held weapon was played (its id from lineOf of src/app/moves.js): it lights while the card shows. A
+ * sign of another weapon (`weapon`: a throw let go after a switch) lights nothing.
+ */
+export function played(memory, id, now, weapon = null) {
+  if (id && (!weapon || !memory.held || weapon === memory.held)) memory.lit = { id, at: now };
 }
 
 /**
  * `lines(weapon)`: the weapon's signs as { id, name, press }; `signs(press, device)`: a press drawn as the device's
- * keys (the Moves page's own drawing). `update` takes { owned, held, device }.
+ * keys (the Moves page's own drawing). `update` takes { owned, held, device, filmed }.
  */
 export function createWeapons(root, { now = () => performance.now(), pick = () => {}, lines = () => [], signs = () => '' } = {}) {
   if (!root) return { update() {}, played() {}, reset() {} };
@@ -123,7 +127,7 @@ export function createWeapons(root, { now = () => performance.now(), pick = () =
       }
       for (const li of list.children) li.classList.toggle('lit', li.dataset.line === view.lit);
     },
-    played(id) { played(memory, id, now()); },
+    played(id, weapon) { played(memory, id, now(), weapon); },
     reset() { memory = {}; shown = ''; flashed = null; flash.classList.remove('on'); for (const b of buttons) { b.classList.remove('breaking'); delete b.dataset.state; } }
   };
 }
