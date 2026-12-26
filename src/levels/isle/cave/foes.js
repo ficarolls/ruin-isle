@@ -1,0 +1,159 @@
+// The cave's two blind foes (world.md "Враги", isle-cave plan §5), crowd shades with a way of their own
+// (enemies.js `ownWay`): they go for the point they heard (cave/noise.js), never for the hero himself.
+//  - the ringer, a bat whose head is a bell: it hangs on its roost until it hears, then flies at 2.8 m, out of the
+//    blade's reach (rule 4); it dives bell first at the point (white: a counter grounds it for 90 ticks) or cries round
+//    itself (violet), and its cry is a noise of 14 m the others hear. Silence a while and it searches, then goes home.
+//  - the digger, a mole in a roof of slate: on the ground it swipes (white) and slams round itself (violet); hearing
+//    something far it digs in, its heap runs to the point under the ground (no blade reaches it), swells 40 ticks and it
+//    rises there (violet). The hammer on its heap throws it out on its back.
+// Rules only; their numbers are in src/tuning.js (`ringer`, `digger`).
+import { distance, facingToward, ownWay, position } from '../../../enemies.js';
+import { groundOf } from '../../ground.js';
+import { listen, NOISE } from './noise.js';
+import { roomAt } from './land.js';
+
+const floorAt = (run, e) => groundOf(run).floor(e.x, e.z, (e.base ?? e.y ?? 0) + .5, run)?.y ?? e.base ?? e.y ?? 0;
+/** The room a foe hears in: the one of the floor under it (a ringer high under the ceiling hears its roost's room). */
+const roomOf = (run, e) => roomAt(e.x, e.z, (e.base ?? e.y ?? 0) + .2);
+
+/** Flies or walks `e` toward (x, z) at `speed` m/s; true when it is there. */
+function goTo(run, e, x, z, speed) {
+  const gap = Math.hypot(x - e.x, z - e.z), step = speed / 60;
+  if (gap < .3) return true;
+  const way = facingToward(e, { x, z });
+  groundOf(run).slide(e, way.fx * Math.min(step, gap), way.fz * Math.min(step, gap), e.radius, run.gates, run.solids.filter(c => c.name !== `foe-${e.id}`));
+  Object.assign(e, way);
+  return false;
+}
+
+// ---------------------------------------------------------------- the ringer
+
+const ringerSpec = run => run.tuning.ringer;
+
+/** Its height: on the roost, in flight out of reach, low through its dive, on the ground after a counter. */
+function ringerHeight(run, e) {
+  const spec = ringerSpec(run);
+  e.base = floorAt(run, e);
+  if (e.grounded > run.tick) return e.base;
+  if (e.state === 'roost') return e.roost.y;
+  if (e.move === 'dive' && (e.state === 'tell' || e.state === 'strike')) {
+    const total = e.stateTicks || 1, k = Math.min(1, e.stateTick / total);
+    return e.base + spec.hover * (1 - k) + .3 * k;
+  }
+  return e.base + spec.hover;
+}
+
+function ringer(run, e, events) {
+  if (!e.hp || e.state === 'dead' || e.state === 'dying') return false;
+  const room = roomOf(run, e);
+  const at = listen(run, e, room);
+  if (e.state === 'roost') {
+    e.y = ringerHeight(run, e);
+    if (!at) return true;
+    Object.assign(e, { state: 'move', stateTick: 0, stateTicks: 0 });
+    events.push({ type: 'roostWake', id: e.id, ...position(e) });
+  }
+  // A cry is a noise: the flock hears it (never the crier itself), once a cry.
+  if (e.move === 'cry' && e.state === 'tell' && e.stateTick === 1) events.push({ type: 'noise', id: e.id, by: e.id, x: e.x, z: e.z, y: e.base ?? e.y, r: ringerSpec(run).cry });
+  e.y = ringerHeight(run, e);
+  if (e.state !== 'move') return false;
+  if (at) return false;
+  // Nothing fresh: it searches its last point, then flies home and hangs there again.
+  const ears = e.ears;
+  if (ears?.search) {
+    const a = (run.tick * .05 + e.id) % (Math.PI * 2);
+    goTo(run, e, ears.search.x + Math.cos(a) * 2, ears.search.z + Math.sin(a) * 2, ringerSpec(run).speed * .6);
+    return true;
+  }
+  if (goTo(run, e, e.roost.x, e.roost.z, ringerSpec(run).speed)) {
+    Object.assign(e, { state: 'roost', stateTick: 0 });
+    e.y = e.roost.y;
+    events.push({ type: 'roost', id: e.id, ...position(e) });
+  }
+  return true;
+}
+
+/** A counter answered: the ringer falls to the ground and lies there, open to the blade. */
+export function groundRinger(run, e, events) {
+  const spec = ringerSpec(run);
+  e.grounded = run.tick + spec.grounded;
+  Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: spec.grounded, impact: null });
+  run.marks = run.marks.filter(m => m.enemyId !== e.id);
+  e.y = floorAt(run, e);
+  events.push({ type: 'grounded', id: e.id, ...position(e) });
+}
+
+ownWay('ringer', { step: ringer, target: (run, e) => e.ears?.at ?? null });
+
+// ---------------------------------------------------------------- the digger
+
+const diggerSpec = run => run.tuning.digger;
+
+function digger(run, e, events) {
+  if (!e.hp || e.state === 'dead' || e.state === 'dying') return false;
+  const spec = diggerSpec(run), room = roomOf(run, e);
+  const at = listen(run, e, room);
+  e.base = floorAt(run, e);
+  if (e.state === 'lurk') {
+    e.y = e.base;
+    if (!at) return true;
+    Object.assign(e, { state: 'move', stateTick: 0, stateTicks: 0 });
+    events.push({ type: 'lurkWake', id: e.id, ...position(e) });
+  }
+  if (e.state === 'buried') {
+    e.y = e.base - 3;
+    const point = at ?? e.ears?.search;
+    if (!point) {
+      Object.assign(e, { state: 'move', stateTick: 0 });
+      e.y = e.base;
+      events.push({ type: 'surface', id: e.id, ...position(e) });
+      return true;
+    }
+    if (goTo(run, e, point.x, point.z, spec.under) || Math.hypot(point.x - e.x, point.z - e.z) < 1) rise(run, e, events);
+    return true;
+  }
+  if (e.thrownUntil > run.tick) { e.y = e.base; return false; }
+  e.y = e.move === 'rise' && e.state === 'tell' ? e.base - 3 : e.base;
+  if (e.state !== 'move') return false;
+  if (!at) return true;
+  // Something far: it digs in and goes under the ground.
+  if (distance(e, at) > spec.dig) {
+    Object.assign(e, { state: 'buried', stateTick: 0, move: null });
+    e.y = e.base - 3;
+    run.marks = run.marks.filter(m => m.enemyId !== e.id);
+    events.push({ type: 'dig', id: e.id, ...position(e) });
+    return true;
+  }
+  return false;
+}
+
+/** Its heap swells under the point and it bursts up there: one violet blow, reserved like any crowd blow. */
+function rise(run, e, events) {
+  const spec = diggerSpec(run), r = spec.rise, cast = run.nextId;
+  // At most two foes at once (enemies.js reserve): a third waits under the ground.
+  const busy = run.enemies.filter(o => o !== e && o.impact !== null && o.impact !== undefined && o.hp > 0).length;
+  if (busy >= 2) return;
+  const impact = run.tick + r.total;
+  Object.assign(e, { state: 'tell', stateTick: 0, stateTicks: r.total, move: 'rise', last: 'rise', impact, cast, request: null, castHit: false });
+  run.marks.push({ kind: 'circle', x: e.x, z: e.z, fx: e.fx ?? 0, fz: e.fz ?? 1, r: r.r, half: 0, length: 0, width: 0, total: r.total,
+    harm: 'heavy', glint: 'violet', enemyId: e.id, id: run.nextId++, cast, t: 0, due: impact, swing: 0 });
+  events.push({ type: 'swell', id: e.id, ...position(e), ticks: r.swell });
+}
+
+/** The hammer on its heap: thrown out on its back, open. */
+export function throwDigger(run, e, events) {
+  const spec = diggerSpec(run);
+  run.marks = run.marks.filter(m => m.enemyId !== e.id);
+  Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: spec.thrown, move: null, impact: null });
+  e.thrownUntil = run.tick + spec.thrown;
+  e.y = floorAt(run, e);
+  events.push({ type: 'thrownOut', id: e.id, ...position(e) });
+}
+
+/** Under the ground nothing reaches it. */
+const diggerHurt = (run, e, amount) => e.state === 'buried' || e.move === 'rise' && e.state === 'tell' ? 0 : amount;
+
+ownWay('digger', { step: digger, hurt: diggerHurt, target: (run, e) => e.ears?.at ?? null });
+
+export const BLIND = ['ringer', 'digger'];
+export { NOISE };

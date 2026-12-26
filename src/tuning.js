@@ -20,6 +20,20 @@ export const TUNING = {
     flurry: { near: 0, far: 1.9, times: [58, 74], kind: 'sector', reach: 1.7, arc: 90, turns: [-40, 40], harm: 'light' },
     pounce: { near: 2.6, far: 4.6, times: [54], kind: 'circle', reach: .9, leap: 22, harm: 'medium', rest: 150 }
   } },
+  // The cave's blind foes (isle-cave; rules of their own in src/levels/isle/cave/foes.js): they go for the point they
+  // heard, not the hero. The ringer hangs out of reach and dives bell first (white: a counter grounds it) or cries
+  // round itself (violet), a cry the whole flock hears; the digger swipes (white), slams round itself (violet), and
+  // under the ground rises under the point it heard (violet, its heap swells first).
+  ringer: { hp: 14, radius: .4, speed: 4.2, recover: 40, crowd: true, ring: [2.4, 4], hover: 2.8, grounded: 90, cry: 14, attacks: {
+    dive: { near: 0, far: 6, times: [40], kind: 'line', reach: 6, width: .8, step: 4.5, lunge: 12, harm: 'light', glint: 'white' },
+    cry: { near: 0, far: 2.6, times: [36], kind: 'circle', reach: 3, around: true, harm: 'light', glint: 'violet', rest: 300 }
+  } },
+  digger: { hp: 48, radius: .7, speed: 2.6, recover: 50, crowd: true, ring: [2.2, 3.6], dig: 6, under: 4, rise: { swell: 40, total: 46, r: 2 }, thrown: 150, attacks: {
+    swipe: { near: 0, far: 2.4, times: [38], kind: 'sector', reach: 2.6, arc: 140, harm: 'light', glint: 'white' },
+    slam: { near: 0, far: 2.4, times: [44], kind: 'circle', reach: 2.8, around: true, harm: 'heavy', glint: 'violet', rest: 150 },
+    // Its rise from under the ground: never chosen by the crowd (no distance fits), begun by its own way (foes.js).
+    rise: { near: 99, far: -1, times: [46], kind: 'circle', reach: 2, around: true, harm: 'heavy', glint: 'violet' }
+  } },
   soldier: { hp: 70, big: true, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
     cleave: { near: 0, far: 2.3, times: [58], kind: 'sector', reach: 2.3, arc: 120, harm: 'heavy' },
     thrust: { near: 2.5, far: 4.6, times: [58], kind: 'line', reach: 4.5, width: .45, step: 1, lunge: 10, harm: 'medium', rest: 240 },
@@ -204,7 +218,7 @@ export const TUNING = {
     barrel: { speed: 6, slope: 14, drag: 2.5, rest: .6, hearts: 1, foe: 20 },
     // The cannon: its fuse, its ball (m/s, metres), its small blast, how soon it is loaded again; a hero inside flies.
     cannon: { fuse: 40, speed: 30, range: 40, r: 2, hearts: 2, foe: 40, reload: 300, seat: .9, fly: { up: 13, ahead: 14 } },
-    crystal: { warm: 600, glow: 3600, call: 14 }, smoke: { recede: 180 }, ring: 9,
+    crystal: { warm: 600, glow: 3600, call: 14, chime: 240 }, smoke: { recede: 180 }, ring: 9,
     // The hit-stop when the hero breaks a thing, in ticks: a small thing, and one that falls or lasts.
     freeze: [2, 5],
     // A thing of the world hurts the hero only this long after it first showed itself (spec falls).

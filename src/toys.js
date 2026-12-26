@@ -29,6 +29,8 @@ export const MATTER = {
   cracked: { sword: 'spark', spear: 'spark', hammer: 'break', fall: 'break' },
   column: { hammer: 'fell' },
   crystal: { sword: 'ring', spear: 'ring', fire: 'warm', hammer: 'break', dawn: 'glow', fall: 'break' },
+  // The cave's prisms (isle-cave): every blow turns one an eighth round; nothing breaks it.
+  prism: { sword: 'turn', spear: 'turn', hammer: 'turn' },
   smoke: { fire: 'recede', dawn: 'vanish' },
   gourd: { sword: 'fuse', spear: 'fuse', fire: 'fuse', hammer: 'fuse', fall: 'fuse' },
   iron: { sword: 'spark', spear: 'spark', hammer: 'spark', fire: 'fuse' },
@@ -60,6 +62,9 @@ export const KINDS = {
   // A cracked stone that fills a gap in a wall to its top; a wooden door (the road check's planted fault).
   wallstone: { matter: 'cracked', r: .8, h: 2.4, solid: 'box', lasting: true },
   crystal: { matter: 'crystal', r: .4, h: 1.2, solid: 'circle' },
+  // The cave's (isle-cave): a prism in its socket for the beam; a dull crystal only the hammer breaks, for good.
+  prism: { matter: 'prism', r: .6, h: 1.6, solid: 'circle', lasting: true },
+  dull: { matter: 'crystal', r: .9, h: 2, solid: 'circle', lasting: true, tough: { fall: 1 } },
   smoke: { matter: 'smoke', r: 2, h: 4, solid: 'box', lasting: true },
   gourd: { matter: 'gourd', r: .45, h: .8, solid: 'circle' },
   cannon: { matter: 'iron', r: 1.2, h: 1.1, solid: 'box', top: 1.1 },
@@ -415,8 +420,17 @@ export function apply(run, thing, tool, ctx, events) {
       events.push({ type: 'spark', id: thing.id, kind: thing.kind, x: at.x, z: at.z });
       break;
     case 'ring':
-      events.push({ type: 'ring', id: thing.id, kind: thing.kind, x: at.x, z: at.z });
-      events.push({ type: 'noise', x: at.x, z: at.z, y: at.y, r: tuning.ring });
+      events.push({ type: 'ring', id: thing.id, kind: thing.kind, x: at.x, z: at.z, ...thing.note !== undefined ? { note: thing.note } : {} });
+      events.push({ type: 'noise', id: thing.id, x: at.x, z: at.z, y: at.y, r: thing.call ?? tuning.ring });
+      // A crystal of the cave that has a note shines a moment when it rings (isle-cave).
+      if (thing.note !== undefined && kind.matter === 'crystal') st.chime = run.tick + tuning.crystal.chime;
+      break;
+    case 'turn':
+      // A prism turns an eighth round, clockwise seen from above, with its note (isle-cave).
+      st.turn = ((st.turn ?? 0) + 1) % 8;
+      bump(run);
+      events.push({ type: 'turn', id: thing.id, n: st.turn, x: at.x, z: at.z, ...thing.note !== undefined ? { note: thing.note } : {} });
+      events.push({ type: 'noise', id: thing.id, x: at.x, z: at.z, y: at.y, r: thing.call ?? tuning.ring });
       break;
     case 'warm':
       st.warm = run.tick + tuning.crystal.warm;

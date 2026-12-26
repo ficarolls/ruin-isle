@@ -833,6 +833,13 @@ Object.assign(SOUNDS, {
   ignite: { ...fixed('toyCatch', 0), hold: .45 },
   grass: sound(() => grassTakes(), 1)
 });
+// The cave (isle-cave): a prism turns with its chime; the blind foes' doings; the hammer's echo; the seal. Their own
+// recordings come with the cave's sound rows (step C); `heard` is the picture's ring, silent on purpose.
+Object.assign(SOUNDS, {
+  turn: fixed('toyChime', 2), heard: null, roostWake: null, roost: null, grounded: fixed('toyThud', 2), lurkWake: null,
+  dig: fixed('toyRoll', 1), surface: fixed('toyThud', 2), swell: fixed('toyGroan', 2), thrownOut: fixed('toyThud', 3),
+  echo: fixed('toyBoom', 3), hammer: null, seal: fixed('toyGlow', 3)
+});
 
 export function place(e, ear, out = {}) {
   const located = ear && Number.isFinite(e.x) && Number.isFinite(e.z);

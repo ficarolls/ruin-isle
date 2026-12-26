@@ -7,6 +7,7 @@ import { MEADOW } from '../meadow/full/land.js';
 import { HEARTH, built } from '../../../../levels/isle/hearth/land.js';
 import { PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
 import { POOL_HEAD, POOL_LIGHT } from './pools.js';
+import { drawnByCave } from '../cave/index.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
 // it stands on the drawn height.
@@ -40,6 +41,8 @@ function groundGeometry() {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * row + i, ys = [a, a + 1, a + row, a + row + 1].map(k => positions[k * 3 + 1]);
     if (Math.max(...ys) < -2) continue;
+    // The cave draws its own land in its mountain and on its trail (view/stages/isle/cave): the body is not drawn there.
+    if (drawnByCave(AREA.x0 + (i + .5) * STEP, AREA.z0 + (j + .5) * STEP)) continue;
     index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
   }
   const g = new THREE.BufferGeometry();
@@ -197,6 +200,7 @@ export function makeBodyLand(toon, pools) {
       const x = cx + (next() - .5) * 18, z = cz + (next() - .5) * 18, y = onBody(x, z);
       if (y === null || y < 2.2 || slope(x, z) > .6 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 40) continue;
       if (x > -34 + (next() - .5) * 20) continue;
+      if (drawnByCave(x, z)) continue;
       const k = .8 + next() * .7, tall = k * (.85 + next() * .4);
       trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, tall, k)));
       // where its crowns are, for the eye (hearthView.eyeBlock): round the trunk out to 2.6 m, 2.2 to 6.8 m up
@@ -222,7 +226,7 @@ export function makeBodyLand(toon, pools) {
   n = 0;
   for (let guard = 0; n < ROCKS && guard < ROCKS * 30; guard++) {
     const x = 36 + next() * 200, z = -120 - next() * 240, y = onBody(x, z);
-    if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36) continue;
+    if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36 || drawnByCave(x, z)) continue;
     const k = 1.2 + Math.pow(next(), 2) * 4.5;
     q.setFromEuler(new THREE.Euler(next() * 3, next() * 6.28, next() * 3));
     rocks.setMatrixAt(n++, m.compose(p.set(x, y - k * .35, z), q, s.set(k * (.8 + next() * .6), k * (.5 + next() * .4), k * (.8 + next() * .6))));

@@ -1273,9 +1273,10 @@ function isleVertical(run, at) {
     return true;
   }
   hero.y = y;
-  // Down over the sea he goes under and stays there until the retry, out of sight.
-  if (run.status !== 'play' && !under && hero.y < level.sea - 2) Object.assign(hero, { y: level.sea - 2, vy: 0 });
-  if (run.status === 'play' && !under && hero.y < level.sea - tuning.fall.depth) {
+  // Down over the sea (or a part's deep water above it, the cave's lake) he goes under and stays there until the retry.
+  const sea = level.waterAt?.(hero.x, hero.z) ?? level.sea;
+  if (run.status !== 'play' && !under && hero.y < sea - 2) Object.assign(hero, { y: sea - 2, vy: 0 });
+  if (run.status === 'play' && !under && hero.y < sea - tuning.fall.depth) {
     Object.assign(hero, { state: 'fallen', stateTick: 0, haste: 0, cloak: 0 });
     at.events.push({ type: 'fell', ...position(hero), water: true });
   }

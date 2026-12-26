@@ -47,6 +47,7 @@ const none = () => [];
  *                             `{ id, hl, hw, pose, prev, fixed }`; ids distinct from platforms and things
  *   warm                      warm air: `[{ x, z, r, top, rise }]`
  *   steep(x, z)               a slope over 45° there: `{ gx, gz, slope }` (the way down), on which the hero slides
+ *   waterAt(x, z)             deep water above the sea there (its surface), or null: who goes under comes back as from the sea
  *   anchor                    `{ x, z, y, fx, fz }`: where one stands again in it; anchors: all of them, for passing
  *   from                      named starts of the lab: `{ tower: { x, z, y, fx, fz } }`, in this part
  *   toys                      its things that break, burn and fall, with its road (src/toys.js)
@@ -354,6 +355,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     closedGap, goTo,
     // Slopes too steep to stand on (over 45°): the part under (x, z) gives the way down, or null.
     steep: (x, z) => BY[partAt(x, z)]?.steep?.(x, z) ?? null,
+    // Deep water above the sea (the cave's lake): its surface at (x, z), or null; the sea's rule reads it (sim.js).
+    waterAt: (x, z) => BY[partAt(x, z)]?.waterAt?.(x, z) ?? null,
     anchor: part => ANCHORS[part],
     anchors: part => ANCHOR_LISTS[part] ?? [],
     contact: (run, shape, events) => scriptOf(run)?.contact?.(run, shape, events),
