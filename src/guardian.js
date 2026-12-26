@@ -3,7 +3,8 @@
 // A move may also say `step` (metres the body goes over its first warning, back if negative), `then` (moves it leads
 // into), `weight` (how often it is picked) and `recover`. From the second fire lit before the fight a guardian also
 // chains its `links` (`{ move: [moves it leads into] }`, of its current part, each with its own wind-up); from the
-// third a part's `extra` joins its moves (design.md 23: it links its moves, then has one more).
+// third a part's `extra` joins its moves (design.md 23: it links its moves, then has one more). `pace` may shorten
+// its violet wind-ups from a count of fires (see `begin`).
 // A guardian that is more than a body (Old Antler, whose back is a board) may give `walk(run, e)` (its own way of going
 // when no move fits: true if it went), `drive(run, e, move)` (its own going during a move: true if it went),
 // `mark(run, e, shape, hit)` (where and how high a hit lands: `{ x, z, y, fx, fz }`) and `immune(run, e, hit)`.
@@ -72,17 +73,29 @@ export function movesFor(run, e, gap = distance(e, run.hero)) {
   return fit.length > 1 ? fit.filter(name => name !== e.last) : fit;
 }
 
+/**
+ * The ticks from a move's start to each of its hits. `pace` (`{ fires: share }`): from that many fires lit before the
+ * fight, violet wind-ups take that share of their ticks, never under .9; a white one keeps its length, since the
+ * counter's moment is learnt by hand. A move whose place reads its hits' own ticks (Old Antler's lap and charge) says
+ * `paced: false`.
+ */
+export function hitTicks(run, spec, move) {
+  const share = Math.max(.9, Object.entries(spec.pace ?? {}).filter(([n]) => arsenal.stage(run) >= Number(n)).reduce((a, [, v]) => Math.min(a, v), 1));
+  return move.hits.map(hit => move.paced !== false && (hit.glint ?? move.glint ?? 'white') === 'violet' ? Math.round(hit.at * share) : hit.at);
+}
+
 /** Starts move `name`: its marks are fixed now, each landing on its own `at`. */
 function begin(run, e, name, events) {
   const spec = guardianSpec(e), move = spec.moves[name], { hero } = run;
   Object.assign(e, facingToward(e, hero));
   const cast = run.nextId++;
   Object.assign(e, { move: name, last: name, moveTick: run.tick, cast, countered: false, from: position(e) });
-  const total = Math.max(...move.hits.map(hit => hit.at));
+  const ats = hitTicks(run, spec, move), atOf = hit => ats[move.hits.indexOf(hit)];
+  const total = Math.max(...ats);
   // At least one tick after the last hit: the move ends after it has landed.
   set(e, 'tell', total + Math.max(1, move.recover ?? spec.recover));
   move.hits.forEach((hit, i) => run.marks.push({ ...markOf(run, e, hit.shape, move, hit), enemyId: e.id, id: run.nextId++, cast,
-    t: 0, total: hit.at, due: run.tick + hit.at, swing: i, glintColor: hit.glint ?? move.glint ?? 'white',
+    t: 0, total: atOf(hit), due: run.tick + atOf(hit), swing: i, glintColor: hit.glint ?? move.glint ?? 'white',
     // A violet blow, the one only a roll or a jump escapes, costs two hearts unless the move says otherwise.
     amount: hit.amount ?? move.amount ?? ((hit.glint ?? move.glint) === 'violet' ? 2 : 1), ...hit.harm ? { harm: hit.harm } : move.harm ? { harm: move.harm } : {} }));
   events.push({ type: 'tell', id: e.id, enemyType: 'guardian', guard: e.guard, move: name, ...position(e), cast });

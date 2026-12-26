@@ -139,7 +139,8 @@ function antlerDrive(run, e, move) {
     const point = { x: e.x, z: e.z };
     // By his own will: the charge stops at the glade's edge, as his walk does (before, it ran him out over the cliff).
     groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, run.solids, true);
-    Object.assign(e, point);
+    // Against a wall (the rim on the cliff, a fallen trunk) he stops where he stands: his body never goes into it.
+    if (!point.hit) Object.assign(e, point);
     if (distance(before, e) < per * .4 && e.stateTick > 4 && GIANTS.some(([x, z, r]) => Math.hypot(e.x - x, e.z - z) < r + e.radius + 1)) {
       // Into a giant's trunk: he staggers and stands stunned, open.
       run.marks = run.marks.filter(m => m.enemyId !== e.id);

@@ -196,3 +196,21 @@ test('the walker goes from the Hearth to the forest\'s fire with the spear alone
   assert.ok(run.story.board.fixed, 'his back is fixed ground now');
   assert.ok(isle.warm(run).some(w => w.top >= run.story.board.pose.y + 39), 'warm air over his fire');
 });
+
+test('the great tree\'s root is walked up from the bank\'s lip round its trunk to the bridge of the way above', async () => {
+  const { GREAT_TREE, RAMP } = await import('../src/levels/isle/forest/land.js');
+  const run = forestRun(12), r = (RAMP.r0 + RAMP.r1) / 2;
+  const at = a => ({ x: GREAT_TREE.x + Math.cos(a) * r, z: GREAT_TREE.z + Math.sin(a) * r });
+  const start = at(RAMP.a0 + .1);
+  put(run, start.x, start.z);
+  let top = 0;
+  for (let t = 0; t < 60 * 20 && run.hero.on !== 2902; t++) {
+    // Along the band, as a person walks a spiral path: the way round, a little inward when off its middle.
+    const a = Math.atan2(run.hero.z - GREAT_TREE.z, run.hero.x - GREAT_TREE.x), d = Math.hypot(run.hero.x - GREAT_TREE.x, run.hero.z - GREAT_TREE.z);
+    const ax = -Math.sin(a), az = Math.cos(a), k = (d - r) * .6;
+    step(run, { x: ax - Math.cos(a) * k, z: az - Math.sin(a) * k });
+    top = Math.max(top, run.hero.y);
+  }
+  assert.equal(run.hero.on, 2902, `reached the bridge: on ${run.hero.on}, highest ${top.toFixed(1)}`);
+  assert.equal(run.hero.hearts, run.hero.maxHearts, 'no fall on the way');
+});

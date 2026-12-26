@@ -39,6 +39,8 @@ function centred(g, height) {
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 const cyl = (r0, r1, h, n = 10, y = 0) => new THREE.CylinderGeometry(r1, r0, h, n).translate(0, y + h / 2, 0);
 /** A soft round lump: smooth normals, so the toon light rounds it instead of cutting facets. */
+/** The forest's things are many on one screen (isle-forest): their rounded parts at a lower detail. */
+const FOREST = thing => thing.id >= 2000 && thing.id < 3000;
 function blob(r, x, y, z, detail = 2) {
   const g = mergeVertices(new THREE.IcosahedronGeometry(r, detail).deleteAttribute('uv').deleteAttribute('normal'));
   return g.translate(x, y, z);
@@ -88,7 +90,7 @@ function shapeOf(thing) {
       const trunk = wobble(cyl(.44, .2, 5.8, 10), s, .06);
       const crowns = [[0, 6.4, 0, 2.1], [1.2, 5.7, .5, 1.5], [-1.1, 6, -.6, 1.6], [.3, 7.9, -.3, 1.4], [-.4, 5.3, 1.2, 1.3], [.8, 6.8, -1.1, 1.3], [-.9, 7.3, .6, 1.2]];
       return [shaped(trunk, BARK, TRUNK), shaped(cyl(.12, .07, 1.6, 6).rotateZ(.7).translate(.4, 3.6, 0), BARK, TRUNK),
-        ...crowns.map(([x, y, z, r], i) => centred(shaped(wobble(blob(r, x, y, z), s + i, .14), i % 2 ? LEAF_DARK : LEAF, LEAVES), y - r * .3))];
+        ...crowns.map(([x, y, z, r], i) => centred(shaped(wobble(blob(r, x, y, z, FOREST(thing) ? 1 : 2), s + i, .14), i % 2 ? LEAF_DARK : LEAF, LEAVES), y - r * .3))];
     }
     case 'column': return [
       shaped(box(1.7, .35, 1.7), STONE_DARK), shaped(wobble(cyl(.66, .6, 5.2, 12, .35), s, .015), PALE_STONE, CRACK),
@@ -138,12 +140,12 @@ function shapeOf(thing) {
         shaped(tilt(cyl(.1, .05, 2, 5).rotateZ(-.8).translate(-.6, 4.8, 0)), WOOD_PALE, TRUNK), shaped(tilt(cyl(.08, .04, 1.6, 5).rotateZ(.9).translate(.5, 5.6, .2)), WOOD_PALE, TRUNK)];
     }
     // A mushroom must be seen before it throws (the first blind player never saw one): a wide bright cap with pale spots.
-    case 'mushroom': return [shaped(cyl(.4, .32, .3, 8), PALE_STONE), shaped(wobble(blob(1.15, 0, .3, 0).scale(1, .34, 1), s, .06), [.95, .45, .12], LAMP),
-      ...[0, 1, 2, 3, 4].map(i => shaped(wobble(blob(.13, Math.cos(i * 1.26 + s) * .62, .47, Math.sin(i * 1.26 + s) * .62, 1), s + i, .01), [.98, .9, .74]))];
+    case 'mushroom': return [shaped(cyl(.4, .32, .3, 8), PALE_STONE), shaped(wobble(blob(1.15, 0, .3, 0, 1).scale(1, .34, 1), s, .06), [.95, .45, .12], LAMP),
+      ...[0, 1, 2, 3, 4].map(i => shaped(wobble(blob(.13, Math.cos(i * 1.26 + s) * .62, .47, Math.sin(i * 1.26 + s) * .62, 0), s + i, .01), [.98, .9, .74]))];
     // Wet moss is dark green and stands up in a soft hump: what stops the fire reads at once.
-    case 'moss': return [0, 1, 2].map(i => shaped(wobble(blob(.62 - i * .1, Math.cos(i * 2.3 + s) * .35, .22 + i * .08, Math.sin(i * 2.3 + s) * .35), s + i, .14), i % 2 ? [.05, .2, .09] : [.08, .26, .12]));
+    case 'moss': return [0, 1, 2].map(i => shaped(wobble(blob(.62 - i * .1, Math.cos(i * 2.3 + s) * .35, .22 + i * .08, Math.sin(i * 2.3 + s) * .35, 1), s + i, .14), i % 2 ? [.05, .2, .09] : [.08, .26, .12]));
     // Thorns: dark, spiky, dry: what burns.
-    case 'thorn': return [0, 1, 2].map(i => shaped(wobble(blob(.6 + i * .08, Math.cos(i * 2.1 + s) * .25, .7 + i * .45, Math.sin(i * 2.1 + s) * .25), s + i, .42), [.5, .38, .22], CHAR));
+    case 'thorn': return [0, 1, 2].map(i => shaped(wobble(blob(.6 + i * .08, Math.cos(i * 2.1 + s) * .25, .7 + i * .45, Math.sin(i * 2.1 + s) * .25, 1), s + i, .42), [.5, .38, .22], CHAR));
     // A bed of embers: a low heap of glowing coals.
     case 'embers': return [shaped(wobble(blob(1, 0, .02, 0), s, .2).scale(1, .22, 1), [.3, .12, .05], FIRE_BOWL)];
     default: return [shaped(box(.6, .6, .6), STONE)];

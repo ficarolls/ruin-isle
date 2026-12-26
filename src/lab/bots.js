@@ -38,7 +38,10 @@ function nearest(run, careful) {
   for (const e of run.enemies) {
     const gap = distance(run.hero, e);
     if (e.state === 'dead' || e.state === 'sleep' && gap >= run.tuning.enemy.notice) continue;
-    const score = gap - (careful && open.includes(e.state) ? 1 : 0) + (e.state === 'spawn' ? 3 : 0);
+    // In the forest a careful person goes for the one lying open (a thornling at the end of its roll back) even a
+    // few metres further: turning between two thornlings each time one rolls, he reached neither.
+    const opened = careful && open.includes(e.state) ? run.part === 'forest' ? 6 : 1 : 0;
+    const score = gap - opened + (e.state === 'spawn' ? 3 : 0);
     if (score < best) {
       best = score;
       target = e;
@@ -226,9 +229,10 @@ function fight(run, enemy, memory, style) {
   const singly = run.part === 'forest' && burning(run);
   if (attack) return { ...aside(run, toward(hero, enemy)), strike: !run.buttons.strike && !hero.air && (!singly || hero.state === 'move') };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
-  // On the isle a careful person does not walk back into a warning just stepped out of: he waits at its edge.
+  // In the forest a careful person does not walk back into a warning just stepped out of: he waits at its edge (the
+  // meadow's fights keep the way they were measured with).
   const next = approach.x !== undefined && { x: hero.x + approach.x * .5, z: hero.z + approach.z * .5 };
-  if (levelOf(run).isle && next && marks.some(mark => touches(mark, next, tuning.hero.radius))) return {};
+  if (run.part === 'forest' && next && marks.some(mark => touches(mark, next, tuning.hero.radius))) return {};
   return gap < reach - .48 ? {} : aside(run, approach);
 }
 
