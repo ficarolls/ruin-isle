@@ -129,6 +129,14 @@ function shapeOf(thing) {
       return [shaped(along ? box(thing.length, .16, thing.width, 0, .42) : box(thing.width, .16, thing.length, 0, .42), WOOD_PALE)];
     }
     case 'smoke': return [];
+    // The forest's (isle-forest), plain until its picture step: a dead tree bare and pale, a mushroom's cap, a mat of
+    // moss, a clump of thorns, a bed of embers.
+    case 'deadwood': return [shaped(wobble(cyl(.46, .16, 7.6, 8), s, .08), WOOD_PALE, TRUNK),
+      shaped(cyl(.1, .05, 2, 5).rotateZ(-.8).translate(-.6, 4.8, 0), WOOD_PALE, TRUNK), shaped(cyl(.08, .04, 1.6, 5).rotateZ(.9).translate(.5, 5.6, .2), WOOD_PALE, TRUNK)];
+    case 'mushroom': return [shaped(cyl(.35, .3, .3, 8), PALE_STONE), shaped(wobble(blob(1.1, 0, .32, 0).scale(1, .32, 1), s, .06), CLAY)];
+    case 'moss': return [shaped(wobble(blob(1, 0, .05, 0).scale(1, .28, 1), s, .12), [.2, .42, .16])];
+    case 'thorn': return [0, 1, 2].map(i => shaped(wobble(blob(.6 + i * .08, Math.cos(i * 2.1 + s) * .25, .7 + i * .45, Math.sin(i * 2.1 + s) * .25), s + i, .3), [.24, .16, .2], CHAR));
+    case 'embers': return [shaped(cyl(1, .9, .12, 12), IRON, FIRE_BOWL)];
     default: return [shaped(box(.6, .6, .6), STONE)];
   }
 }

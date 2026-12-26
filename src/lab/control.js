@@ -8,6 +8,7 @@ import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
+import { script as forestScript } from '../levels/isle/forest/script.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -239,6 +240,41 @@ export function createLab(game) {
     },
     /** The meadow's court on the isle with one of its fights: 'watcher', 'wave-1' or 'wave-2' (as src/lab/fights.js);
      *  'won' (the Watcher just beaten), 'bowl', 'memory', 'flight', 'hearth' (landed, before the square's end). */
+    /** The forest after the meadow's fire, spear in hand (isle-forest): 'entry' (the Hearth's edge), 'hall', 'riddle',
+     *  'ember' (the ring burnt open), 'glade' (flame held), 'rise' (three torches lit, on his back by the fourth),
+     *  'fight' (his first part, on his back). */
+    forest(kind = 'hall') {
+      const run = game.run;
+      if (!run || run.level !== 'isle') throw new Error('The forest is on the isle (?level=isle&lab).');
+      if (run.tale) run.tale.phase = 'isle';
+      run.lit = ['meadow'];
+      if (run.part !== 'forest') LEVELS.isle.goTo(run, 'forest', []);
+      run.enemies = [];
+      run.marks = [];
+      // Each scene starts from a fresh forest: its notes new, its lasting things whole, its fires out.
+      run.story = forestScript.story(run);
+      const w = run.world;
+      if (w) {
+        for (const id of Object.keys(w.fallen)) if (id >= 2000 && id < 3000) delete w.fallen[id];
+        w.broken = w.broken.filter(id => id < 2000 || id >= 3000);
+        w.cells = { burning: [], spent: {}, wet: {} };
+        for (const id of Object.keys(w.toys)) if (id >= 2000 && id < 3000) delete w.toys[id];
+        w.rev++;
+      }
+      run.stepName = 'wood';
+      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-130, -205], ember: [-152, -201], glade: [-168, -226] };
+      const s = run.story, powers = ['spear', ...['glade', 'rise', 'fight'].includes(kind) ? ['flame'] : []];
+      if (['ember', 'glade', 'rise', 'fight'].includes(kind)) s.ring = true;
+      if (['glade', 'rise', 'fight'].includes(kind)) s.flame = 'taken';
+      if (kind === 'rise' || kind === 'fight') {
+        s.torches = [true, true, true, kind === 'fight'];
+        const p = s.board.pose;
+        const r = place(run, { at: { x: p.x - Math.cos(p.yaw) * 5, z: p.z - Math.sin(p.yaw) * 5 }, face: { fx: Math.cos(p.yaw), fz: Math.sin(p.yaw) }, powers });
+        return r;
+      }
+      const [x, z] = spots[kind] ?? spots.hall;
+      return place(run, { at: { x, z }, face: { fx: -1, fz: 0 }, powers });
+    },
     court(kind = 'watcher') {
       const run = game.run;
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');

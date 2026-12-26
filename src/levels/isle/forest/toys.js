@@ -51,8 +51,8 @@ export const THINGS = [
   at(2002, 'brazier', -123, -209.5, { y: UPPER }),
   at(2030, 'thorn', -126.5, -210, { y: UPPER }), at(2031, 'thorn', -128, -210, { y: UPPER }),
   RIDDLE.torch, RIDDLE.embers, ...RIDDLE.moss, RIDDLE.deadwood, ...RIDDLE.ring,
-  // By the burning tree, out of its ring: a dry bush and a hanging vine, the flame's first try, with nobody near.
-  at(2080, 'bush', -164, -194), at(2081, 'bush', -166, -195.5), at(2082, 'rope', -167, -198.5),
+  // By the burning tree, out of its ring: two dry bushes and a third, the flame's first try, with nobody near.
+  at(2080, 'bush', -164, -194), at(2081, 'bush', -166, -195.5), at(2082, 'bush', -167, -198.5),
   ...GLADE_TREES,
   ...Object.values(MUSHROOMS)
 ];
