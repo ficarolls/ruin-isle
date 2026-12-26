@@ -727,7 +727,7 @@ def prop_frame(prop, y=None):
     return place(x, square_height(x,z) if y is None else y, z, prop.get('yaw', 0))
 
 
-def ring_course(kit, m, rng, outer, inner, low, high, count, phase, *, flat_front=None):
+def ring_course(kit, m, rng, outer, inner, low, high, count, phase, *, flat_front=None, colours=STONE):
     def point(r, t, y):
         x, _, z = polar(r,t,y)
         return game(x,y,z if flat_front is None else min(z,flat_front))
@@ -753,7 +753,7 @@ def ring_course(kit, m, rng, outer, inner, low, high, count, phase, *, flat_fron
                 bm.faces.new([lo[j],lo[k],hi[k],hi[j]])
         # The course beds into the stone or floor below, so its underside is open.
         bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-        kit.take(bm, rng.choice(STONE), matrix=m)
+        kit.take(bm, rng.choice(colours), matrix=m)
 
 
 def firepit(kit, rng):
@@ -782,14 +782,14 @@ def build_well(kit, rng):
     cap = GROUND+.9-square_height(well['x'],well['z'])
     for i in range(2):
         ring_course(kit,m,rng,well['r']-.035*(1-i),.84,-.07+i*.37,cap-.37*(1-i),10,i*.30,
-                    flat_front=1.015+.025*i)
-    lathe(kit,m,[(.858,-.055),(.858,cap-.07)],'plinth',20,caps=False,inside=True)
+                    flat_front=1.015+.025*i,colours=('paving','setts','paving2'))
+    lathe(kit,m,[(.858,-.055),(.858,cap-.07)],'joint',20,caps=False,inside=True)
     lathe(kit,m,[(.86,-.054),(.0,-.012)],'iron',16,caps=False)
     # The shallow seat is tucked against the flattened face and inside the well's collision circle.
     for x in (-.39,.36):
         stock(kit,m,'beam',x,-.035,1.043,.16,.400,.173,.026)
-    stock(kit,m,'oak2',0,.342,1.015,1.02,.101,.144,.036)
-    stock(kit,m,'oak3',0,.349,1.112,1.02,.090,.044,.025)
+    stock(kit,m,'oak',0,.342,1.015,1.02,.101,.144,.036)
+    stock(kit,m,'oak2',0,.349,1.112,1.02,.090,.044,.025)
     for turn, y, width in [(.08,.12,.19),(1.,.09,.14),(2.56,.33,.14),(2.99,.13,.21),
                             (3.86,.10,.16),(4.57,.30,.16),(5.51,.12,.20),(5.95,.34,.13)]:
         x, _, z = polar(1.171,turn,y)
@@ -799,7 +799,7 @@ def build_well(kit, rng):
             oval(kit,patch,'grass2',(-.04,.053,.011),(width*.58,.06,.046),1,roughness=.18)
     for side in (-1,1):
         x = side*.91
-        stock(kit,m,'oak',x,cap-.12,0,.21,2.87-(cap-.12),.24,.036)
+        stock(kit,m,'walnut',x,cap-.12,0,.21,2.87-(cap-.12),.24,.036)
         stock(kit,m,'beam',x,cap+.05,0,.254,.105,.30,.028)
         spar(kit,m,'oak2',(x,2.33,-.69),(x,2.83,0),.085,.085,6)
         spar(kit,m,'oak2',(x,2.33,.69),(x,2.83,0),.085,.085,6)
@@ -877,25 +877,25 @@ def build_stall(kit, rng):
             if f > 0:
                 rings = [(-.08,.103),(.32,.103),(.39,.073),(.52,.098),
                          (top-.41,.086),(top-.30,.109),(top,.116)]
-                loft(kit,m,[(x,y,f,r,r*.83) for y,r in rings],'oak',sides=8,smooth=False,twist=.014)
+                loft(kit,m,[(x,y,f,r,r*.83) for y,r in rings],'walnut',sides=8,smooth=False,twist=.014)
             else:
-                stock(kit,m,'oak',x,-.08,f,.18,top+.08,.165,.03)
+                stock(kit,m,'walnut',x,-.08,f,.18,top+.08,.165,.03)
             stock(kit,m,'beam',x,-.02,f,.23,.17,.24,.035)
-            stock(kit,m,'oak3',x,top-.33,f,.246,.059,.212,.026)
+            stock(kit,m,'oak',x,top-.33,f,.246,.059,.212,.026)
         spar(kit,m,'beam',(x,2.27,-.49),(x,1.92,.48),.055,.064,6)
         spar(kit,m,'beam',(x,1.98,-.47),(x-side*.36,2.46,-.47),.063,.07,6)
     for f,y in ((-.53,2.52),(.55,2.15)):
-        stock(kit,m,'endgrain',0,y,f,2*w,.13,.15,.041)
+        stock(kit,m,'oak',0,y,f,2*w,.13,.15,.041)
     for i in range(4):
         width = (2*d-.043)/4
-        stock(kit,m,('oak3','endgrain','oak2','oak3')[i],0,counter-.10,(i-1.5)*width,2*w,.10,width-.009,.03)
+        stock(kit,m,('oak','oak2','walnut','oak')[i],0,counter-.10,(i-1.5)*width,2*w,.10,width-.009,.03)
     for f in (-d+.07,d-.07):
         stock(kit,m,'beam',0,counter-.27,f,2*w-.12,.18,.10,.033)
     stock(kit,m,'oak2',0,.22,-.31,2*w-.22,.09,.42,.035)
     sections = [(-d-.10,2.66),(-.34,2.58),(.19,2.37),(d+.10,2.27)]
     for i in range(7):
         l,r = -w+2*w*i/7, -w+2*w*(i+1)/7
-        colour = 'linen' if i%2 == 0 else 'indigo'
+        colour = 'oat-wool' if i%2 == 0 else 'indigo'
         for (a,y),(b,h) in zip(sections,sections[1:]):
             double_face(kit,m,[(l,y,a),(r,y,a),(r,h,b),(l,h,b)],colour)
         # Rounded ends, with the cloth rolling a little outward along the hem.
@@ -908,9 +908,9 @@ def build_stall(kit, rng):
         for i, ((a,y),(b,h)) in enumerate(zip(sections,sections[1:])):
             double_face(kit,m,[(edge,y,a),(edge,h,b),(edge,h-.24,b),
                                (edge+side*.04,(y+h)/2-.31,(a+b)/2),(edge,y-.24,a)],
-                        'indigo' if i%2 == 0 else 'linen')
+                        'indigo' if i%2 == 0 else 'oat-wool')
     for x,z,r,h,c in [(-.92,-.23,.17,.32,'clay'),(-.57,-.26,.13,.23,'sage2'),
-                      (.57,-.23,.16,.30,'sandstone2'),(1.02,.08,.11,.17,'clay3')]:
+                      (.57,-.23,.16,.30,'setts'),(1.02,.08,.11,.17,'clay3')]:
         jar = m @ place(x,counter,z)
         lathe(kit,jar,[(r*.66,0),(r,.25*h),(r,.65*h),(r*.64,.86*h),(r*.68,h),
                         (r*.46,h),(r*.44,.82*h)],c,10,caps=False)

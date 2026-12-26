@@ -116,7 +116,17 @@ vec3 paint(vec3 albedo, vec3 n, vec3 v, float shade, float ao) {
   vec3 fill = mix(uBounce, uSkylight, n.y * .5 + .5) * (uFillBand.x + uFillBand.y * smoothstep(uFillBand.z, uFillBand.w, dot(n, uSide)));
   vec3 light = fill * ao * mix(uShadowFill, 1., shade) + uSunlight * (band * uSunMix.x + top * uSunMix.y) * mix(uSunMix.z, 1., ao);
   float edge = pow(1. - max(dot(n, v), 0.), uRim.x) * smoothstep(uRim.y, uRim.z, dot(-v, uSun) * uRim.w + nl * uRimShade.x + uRimShade.y);
-  return albedo * light + (albedo * .6 + .06) * uSunlight * edge * uRimShade.z * mix(uRimShade.w, 1., shade) * ao;
+  return nightAlbedo(albedo) * light + (albedo * .6 + .06) * uSunlight * edge * uRimShade.z * mix(uRimShade.w, 1., shade) * ao;
+}
+`;
+
+// Moonlit diffuse colour. Rims and local firelight still use the original albedo.
+export const NIGHT_GRADE = /* glsl */`
+vec3 nightAlbedo(vec3 albedo) {
+  if (uNight.x <= 0.) return albedo;
+  float luma = dot(albedo, vec3(.2126, .7152, .0722));
+  vec3 moon = mix(vec3(luma), albedo, .34) * vec3(.45, .57, .65);
+  return mix(albedo, moon, uNight.x);
 }
 `;
 
@@ -197,7 +207,7 @@ varying vec3 vAt;
 varying vec4 vStone;
 #endif
 uniform float uTime; uniform float uFlash; ${fade ? 'uniform float uFade;' : ''}
-${NOISE}${AIR}${PAINT}${WARM}${WORLD}${ash ? ASH : 'uniform vec4 uAsh;\n'}${head}`)
+${NOISE}${AIR}${NIGHT_GRADE}${PAINT}${WARM}${WORLD}${ash ? ASH : 'uniform vec4 uAsh;\n'}${head}`)
       .replace('#include <bumpmap_pars_fragment>', '#include <shadowmask_pars_fragment>\n#include <bumpmap_pars_fragment>')
       .replace('#include <lights_lambert_fragment>', '')
       .replace('#include <lights_fragment_begin>', '')

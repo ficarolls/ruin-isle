@@ -101,7 +101,7 @@ async function fetchGrid(name, renderer) {
 
 /**
  * The stage of a level made of parts (src/levels/isle/make.js), with the picture record of each part:
- *   name, shapes             its plain picture: true shapes in a few flat colours, always drawn
+ *   name, shapes(files)      its plain picture: shapes in a few flat colours, always available
  *   files, foes              the files of the stage it needs at once, its foes' pool (the most of all parts is kept)
  *   build(kit, files)        what it draws of its own all the time: `{ group, update, reset, event, dispose }`
  *   load(kit), show(full, on), drop(full)   its full picture, streamed in when the hero comes near; without them a
@@ -145,7 +145,7 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   const tinted = (key, extra = {}) => toon({ key, head: TINT, vertexHead: TINT_ATTRIBUTE, vertex: TINT_VERTEX, albedo: PLAIN, ...extra });
   const plain = {};
   for (const view of parts) {
-    const shapes = typeof view.shapes === 'function' ? view.shapes() : view.shapes;
+    const shapes = typeof view.shapes === 'function' ? view.shapes(files) : view.shapes;
     if (!shapes?.length) continue;
     const mesh = new THREE.Mesh(partGeometry(shapes, PLAIN_TINTS), plainMaterial);
     mesh.castShadow = mesh.receiveShadow = true;

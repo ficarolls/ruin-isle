@@ -1,5 +1,5 @@
 // The meadow's pictures on the isle: the plain one always, the full one streamed in as the hero comes near.
-import { meadowField } from './plain.js';
+import { meadowField, plainCrag } from './plain.js';
 import { buildMeadow } from './full/index.js';
 import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
 import { rampAt } from '../../../../levels/isle/meadow/crag.js';
@@ -56,7 +56,10 @@ export const meadowView = {
   reset: (full, run, fresh) => run.part === 'meadow' && full.reset(run, fresh),
   event: (full, e, run, calm) => run.part === 'meadow' && full.event(e, run, calm),
   update: (full, run, frame) => run.part === 'meadow' && full.update(run, frame),
-  shapes: () => [{ role: 'ground', geometry: meadowField() }],
+  shapes: files => [
+    { role: 'ground', geometry: meadowField() },
+    { role: 'cliff', geometry: plainCrag(files.crag.scene.getObjectByName('crag_far')) }
+  ],
   /** The bowl on the crag's top and its fire: the eye stands neither in it nor in its column. */
   eyeBlock: (x, y, z) => Math.hypot(x - BOWL.x, z - BOWL.z) < BOWL.r + .5 && y > BOWL.y - 1 && y < BOWL.y + 9,
   /** On the tower's top and on the crag's the eye stands back and looks north, over the isle to the temple. */
