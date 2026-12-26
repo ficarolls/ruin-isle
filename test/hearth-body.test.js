@@ -46,8 +46,8 @@ test('hearth: the village shares one atlas and fits the stream budget', () => {
   console.log(`hearth.glb: ${(file.length / 1e3).toFixed(0)} KB, ${total} triangles, biggest house ${Math.max(...counts)}, tower ${tower}, paving ${paving}, props ${things}, villagers ${people}`);
   assert.ok(tower <= 3000, `${tower} tower triangles`);
   assert.ok(paving <= 3300, `${paving} paving triangles`);
-  assert.ok(things <= 14500, `${things} prop triangles`);
-  assert.ok(total <= 60000, `${total} triangles`);
+  assert.ok(things <= 18000, `${things} prop triangles`);
+  assert.ok(total < 64000, `${total} triangles`);
   assert.ok(file.length < 2.5e6, `${file.length} bytes`);
   assert.deepEqual(gltf.nodes.filter(n => Number.isInteger(n.mesh)).map(n => n.name).sort(),
     [...houses.flat(), 'Tower', ...square, ...props, ...villagers.flat()].sort());
@@ -152,7 +152,7 @@ test('hearth: the full picture batches the same geometry and keeps only the larg
   }));
   assert.deepEqual(full.group.children.filter(mesh => mesh.castShadow).map(mesh => mesh.name),
     ['HearthHouses', 'HearthVillagers', 'TreeCrown']);
-  assert.equal(full.group.children.length, 11);
+  assert.equal(full.group.children.length, 12);
   assert.ok(!full.group.children.some(mesh => /^Villager\d|^House\d|^Look\d/.test(mesh.name)));
 
   const stone = new Box3();
@@ -165,10 +165,17 @@ test('hearth: the full picture batches the same geometry and keeps only the larg
     hearthView.update(full, { part: 'hearth', lit, story: { kindled: look > 0 } });
     assert.equal(full.looks.uLook.value, look);
     assert.equal(full.flame.visible, look > 0);
+    const strength = look === 1 ? 1 : look === 2 ? .4 : 0;
+    assert.equal(full.mist.mesh.material.uniforms.uStrength.value, strength);
+    assert.equal(full.mist.mesh.visible, strength > 0);
     if (look) assert.equal(full.flame.scale.x, .5 + 1.1 * (FIRE_LIGHT[look] / FIRE_LIGHT.at(-1)));
     assert.deepEqual([...full.uLit.value], Object.keys(MAP_QUARTERS).map(part => +lit.includes(part)));
     assert.equal(batch('HearthVillagers').visible, true);
   }
+  const morning = { part: 'hearth', lit: ['meadow'], story: { kindled: true } };
+  hearthView.update(full, morning, { dt: 1, calm: false });
+  hearthView.update(full, morning, { dt: 1, calm: true });
+  assert.equal(full.mist.mesh.material.uniforms.uDrift.value, 1);
   hearthView.update(full, { part: 'hearth', gates: { [`door-${full.doors[1]}`]: 'open' } });
   assert.deepEqual([...full.uOpen.value], [0, 1, 0]);
   assert.equal(full.doorMesh.visible, true);

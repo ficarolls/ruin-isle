@@ -8,6 +8,7 @@ import { BACK_TREES, FIGURES, FIRE_PLACE, TOWER, TREE, WAKE } from '../../../../
 import { BOARDS, FIRE_LIGHT } from '../../../../levels/isle/hearth/shell.js';
 import { topOf } from '../../../../board.js';
 import { MAP_QUARTERS, blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
+import { makeHearthMist } from './mist.js';
 import { makePoolMap, poolUniforms, POOL_HEAD, POOL_LIGHT } from './pools.js';
 
 
@@ -240,9 +241,11 @@ export const hearthView = {
     flame.position.set(FIRE_PLACE.x, FIRE_PLACE.high - .3, FIRE_PLACE.z);
     flame.name = 'HearthFlame';
     group.add(flame);
+    const mist = makeHearthMist();
+    group.add(mist.mesh);
     group.visible = false;
     stage.add(group);
-    return { group, doors: doors.map(d => d.name), doorMesh, uOpen, looks, uLit, texture, flame, column };
+    return { group, doors: doors.map(d => d.name), doorMesh, uOpen, looks, uLit, texture, flame, column, mist };
   },
   show({ group, looks, texture }, on) {
     group.visible = on;
@@ -258,13 +261,14 @@ export const hearthView = {
     }
   },
   reset(full, run) { hearthView.update(full, run); },
-  update({ doors, doorMesh, uOpen, looks, uLit, flame, column }, run) {
+  update({ doors, doorMesh, uOpen, looks, uLit, flame, column, mist }, run, frame) {
     const hearth = run.part === 'hearth' ? run : run.parts?.hearth;
     for (const [i, name] of doors.entries()) uOpen.value[i] = Number(hearth?.gates?.[`door-${name}`] === 'open');
     doorMesh.visible = uOpen.value.includes(0);
     const look = lookOf(run), lit = !!hearth?.story?.kindled;
     flame.visible = column.visible = lit;
     looks.uLook.value = look;
+    mist.update(look, frame);
     for (const [i, part] of QUARTERS.entries()) uLit.value[i] = Number(run.lit?.includes(part) ?? false);
     if (lit) flame.scale.setScalar(flameScale(look));
   }

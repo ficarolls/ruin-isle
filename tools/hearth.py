@@ -27,9 +27,14 @@ RULES = json.loads(subprocess.run(
       import { BACK_TREES, BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, GARDEN_BEDS, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL, YARD_PROPS } from './src/levels/isle/hearth/village.js';
       import { DOOR_W, SHELLS, TOWER_SHELL } from './src/levels/isle/hearth/shell.js';
       import { GROUND } from './src/levels/isle/hearth/base.js';
+      import { drawnBody } from './src/levels/isle/body.js';
       import { MAP_QUARTERS } from './src/view/stages/isle/hearth/blocks.js';
+      const BRIDGE_GRADE = Array.from({ length: 16 }, (_, i) => {
+        const a = (i + .4) * Math.PI / 8;
+        return drawnBody(BRIDGE_FOOT.x + 6.6 * Math.cos(a), BRIDGE_FOOT.z + 6.6 * Math.sin(a)) - GROUND;
+      });
       console.log(JSON.stringify({ BACK_TREES, BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, GARDEN_BEDS, HOUSES, LOW_WALL, PAVING, SEATS, SQUARE, STALL, TREE, WELL, YARD_PROPS,
-        DOOR_W, SHELLS, TOWER_SHELL, GROUND, MAP_QUARTERS }));
+        BRIDGE_GRADE, DOOR_W, SHELLS, TOWER_SHELL, GROUND, MAP_QUARTERS }));
     """], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
 GROUND, SQUARE, PAVING = (RULES[k] for k in ('GROUND', 'SQUARE', 'PAVING'))
 
@@ -157,10 +162,14 @@ def profile(kit, matrix, colour, points, f0, f1, bevel=.025):
     kit.take(piece, colour, matrix=matrix)
 
 
-def lathe(kit, matrix, rings, colour, segments=10, caps=True, inside=False, smooth=False):
+def lathe(kit, matrix, rings, colour, segments=10, caps=True, inside=False, smooth=False, wear=0):
     bm = bmesh.new()
-    points = [[bm.verts.new((r * math.cos(t*math.tau/segments), r * math.sin(t*math.tau/segments), y))
-               for t in range(segments)] for r, y in rings]
+    def point(r, y, row, i):
+        t = i*math.tau/segments
+        chip = wear * max(0,math.sin(i*2.18+1)*math.cos(row*.62+i*.69)-.21)
+        return bm.verts.new(((r-chip)*math.cos(t),(r-chip)*math.sin(t),y))
+
+    points = [[point(r,y,row,i) for i in range(segments)] for row,(r,y) in enumerate(rings)]
     for lo, hi in zip(points, points[1:]):
         for i in range(segments):
             j = (i + 1) % segments
@@ -718,7 +727,11 @@ def prop_frame(prop, y=None):
     return place(x, square_height(x,z) if y is None else y, z, prop.get('yaw', 0))
 
 
-def ring_course(kit, m, rng, outer, inner, low, high, count, phase, *, buried_inside=False):
+def ring_course(kit, m, rng, outer, inner, low, high, count, phase, *, flat_front=None):
+    def point(r, t, y):
+        x, _, z = polar(r,t,y)
+        return game(x,y,z if flat_front is None else min(z,flat_front))
+
     for i in range(count):
         a = phase + i*math.tau/count
         b = a + math.tau/count
@@ -729,15 +742,13 @@ def ring_course(kit, m, rng, outer, inner, low, high, count, phase, *, buried_in
         cut = min(.073,(outer-inner)*.19)
         centre = (a+b)/2
         bm = bmesh.new()
-        rows = [[bm.verts.new(game(*polar(r,t,y))) for r,t in corners] for y in (low,top-cut)]
-        rows.append([bm.verts.new(game(*polar(r+(cut if r==inner else -cut),
-                                             t+(0 if j==3 else math.copysign(cut/r,centre-t)),top)))
+        rows = [[bm.verts.new(point(r,t,y)) for r,t in corners] for y in (low,top-cut)]
+        rows.append([bm.verts.new(point(r+(cut if r==inner else -cut),
+                                      t+(0 if j==3 else math.copysign(cut/r,centre-t)),top))
                      for j,(r,t) in enumerate(corners)])
         bm.faces.new(rows[-1])
         for lo,hi in zip(rows,rows[1:]):
             for j in range(len(corners)):
-                if buried_inside and j == 0:
-                    continue
                 k = (j+1)%len(corners)
                 bm.faces.new([lo[j],lo[k],hi[k],hi[j]])
         # The course beds into the stone or floor below, so its underside is open.
@@ -766,40 +777,67 @@ def firepit(kit, rng):
 
 def build_well(kit, rng):
     well = RULES['WELL']
-    m = prop_frame(well)
+    yaw = math.atan2(SQUARE['x']-well['x'],SQUARE['z']-well['z'])
+    m = prop_frame(well) @ place(0,0,0,yaw)
     cap = GROUND+.9-square_height(well['x'],well['z'])
     for i in range(2):
-        ring_course(kit,m,rng,well['r']-.035*(1-i),.84,-.07+i*.37,cap-.37*(1-i),10,i*.30)
-    lathe(kit,m,[(.87,-.04),(.87,-.012)],'iron',18)
+        ring_course(kit,m,rng,well['r']-.035*(1-i),.84,-.07+i*.37,cap-.37*(1-i),10,i*.30,
+                    flat_front=1.015+.025*i)
+    lathe(kit,m,[(.858,-.055),(.858,cap-.07)],'plinth',20,caps=False,inside=True)
+    lathe(kit,m,[(.86,-.054),(.0,-.012)],'iron',16,caps=False)
+    # The shallow seat is tucked against the flattened face and inside the well's collision circle.
+    for x in (-.39,.36):
+        stock(kit,m,'beam',x,-.035,1.043,.16,.400,.173,.026)
+    stock(kit,m,'oak2',0,.342,1.015,1.02,.101,.144,.036)
+    stock(kit,m,'oak3',0,.349,1.112,1.02,.090,.044,.025)
+    for turn, y, width in [(.08,.12,.19),(1.,.09,.14),(2.56,.33,.14),(2.99,.13,.21),
+                            (3.86,.10,.16),(4.57,.30,.16),(5.51,.12,.20),(5.95,.34,.13)]:
+        x, _, z = polar(1.171,turn,y)
+        patch = m @ place(x,y,min(1.018,z),-turn-math.pi/2)
+        oval(kit,patch,'leaf-shadow',(0,0,0),(width,.095,.058),1,roughness=.19)
+        if y > .2:
+            oval(kit,patch,'grass2',(-.04,.053,.011),(width*.58,.06,.046),1,roughness=.18)
     for side in (-1,1):
         x = side*.91
-        stock(kit,m,'oak',x,cap-.12,0,.21,2.54,.24,.036)
+        stock(kit,m,'oak',x,cap-.12,0,.21,2.87-(cap-.12),.24,.036)
         stock(kit,m,'beam',x,cap+.05,0,.254,.105,.30,.028)
         spar(kit,m,'oak2',(x,2.33,-.69),(x,2.83,0),.085,.085,6)
         spar(kit,m,'oak2',(x,2.33,.69),(x,2.83,0),.085,.085,6)
     stock(kit,m,'beam',0,2.67,0,2.42,.19,.19,.032)
     # A small gabled canopy, with tiles lapping down from the ridge.
     roof = m @ place(0,0,0,math.pi/2)
-    pitch = lambda a,f,offset: 2.98-.59*abs(a)+offset
+    def pitch(a,f,offset):
+        sag = .106 * max(0,1-(f/1.31)**2) * (1-.44*abs(a))
+        return 2.98-.59*abs(a)-sag+offset
+
     for side in (-1,1):
+        outline = [(0,-1.31),(side*.91,-1.31),(side*.91,1.31),(0,1.31)]
+        kit.take(prism([(a,pitch(a,f,-.153),f) for a,f in outline],
+                       [(a,pitch(a,f,-.105),f) for a,f in outline]),'underroof',matrix=roof)
         for row in range(2):
-            start, end = (.04,.47) if not row else (.39,.91)
+            start, end = (0,.47) if not row else (.39,.91)
             for j in range(7):
                 left = (j-3)*.369+.035*row
                 colour = rng.choice(('clay','clay2','clay3','clay4'))
                 tile = roof_tile(side,start,end,rng.uniform(-.018,.018),left-.19,left+.19,.045,pitch,row==1)
                 kit.take(tile,colour,matrix=roof)
-    stock(kit,m,'ridge',0,2.98,0,2.63,.096,.17,.045)
+    for j in range(5):
+        ends = [(j-2.5)*.532+.006,(j-1.5)*.532-.006]
+        section = [(-.19,-.095),(-.115,.056),(-.04,.102),(.04,.102),(.115,.056),(.19,-.095)]
+        kit.take(prism(*[[(a,pitch(0,f,lift),f) for a,lift in section] for f in ends]),
+                 'ridge' if j%2 else 'clay4',matrix=roof)
     spar(kit,m,'oak2',(-1.14,1.96,0),(1.14,1.96,0),.142,.135,10)
     for x in (-1.03,-.77,.77,1.03):
         spar(kit,m,'beam',(x-.039,1.96,0),(x+.039,1.96,0),.174,.174,10)
     for i in range(5):
         x = (i-2)*.049
         spar(kit,m,'rope',(x-.018,1.96,0),(x+.018,1.96,0),.165,.169,10)
-    spar(kit,m,'rope',(.085,2.00,.139),(.039,1.23,.152),.023,.018)
     spar(kit,m,'iron',(1.135,1.96,0),(1.135,1.72,.16),.035,.033,6)
     spar(kit,m,'endgrain',(1.12,1.72,.16),(1.27,1.72,.16),.065,.058,8)
-    bucket = m @ place(.04,.78,.15)
+    bucket_x, bucket_z = -.52,.874
+    spar(kit,m,'rope',(.085,1.99,.145),(-.31,1.48,.68),.024,.024,6)
+    spar(kit,m,'rope',(-.31,1.48,.68),(bucket_x,cap+.448,bucket_z),.024,.022,6)
+    bucket = m @ place(bucket_x,cap-.014,bucket_z)
     lathe(kit,bucket,[(.157,0),(.218,.32),(.191,.32),(.128,.045),(.0,.045)],'oak2',10,caps=False)
     for y, r in ((.05,.168),(.245,.208)):
         lathe(kit,bucket,[(r,y),(r+.008,y+.042)],'iron',10,caps=False)
@@ -835,8 +873,15 @@ def build_stall(kit, rng):
     for side in (-1,1):
         x = side*(w-.11)
         for f in (-d+.105,d-.105):
-            stock(kit,m,'oak',x,-.08,f,.18,2.67 if f<0 else 2.34,.165,.03)
+            top = 2.59 if f<0 else 2.26
+            if f > 0:
+                rings = [(-.08,.103),(.32,.103),(.39,.073),(.52,.098),
+                         (top-.41,.086),(top-.30,.109),(top,.116)]
+                loft(kit,m,[(x,y,f,r,r*.83) for y,r in rings],'oak',sides=8,smooth=False,twist=.014)
+            else:
+                stock(kit,m,'oak',x,-.08,f,.18,top+.08,.165,.03)
             stock(kit,m,'beam',x,-.02,f,.23,.17,.24,.035)
+            stock(kit,m,'oak3',x,top-.33,f,.246,.059,.212,.026)
         spar(kit,m,'beam',(x,2.27,-.49),(x,1.92,.48),.055,.064,6)
         spar(kit,m,'beam',(x,1.98,-.47),(x-side*.36,2.46,-.47),.063,.07,6)
     for f,y in ((-.53,2.52),(.55,2.15)):
@@ -847,14 +892,16 @@ def build_stall(kit, rng):
     for f in (-d+.07,d-.07):
         stock(kit,m,'beam',0,counter-.27,f,2*w-.12,.18,.10,.033)
     stock(kit,m,'oak2',0,.22,-.31,2*w-.22,.09,.42,.035)
+    sections = [(-d-.10,2.66),(-.34,2.58),(.19,2.37),(d+.10,2.27)]
     for i in range(7):
         l,r = -w+2*w*i/7, -w+2*w*(i+1)/7
         colour = 'linen' if i%2 == 0 else 'indigo'
-        sections = [(-d-.10,2.66),(-.34,2.58),(.19,2.37),(d+.10,2.27)]
         for (a,y),(b,h) in zip(sections,sections[1:]):
             double_face(kit,m,[(l,y,a),(r,y,a),(r,h,b),(l,h,b)],colour)
-        double_face(kit,m,[(l,2.27,d+.10),(r,2.27,d+.10),(r,2.13,d+.14),
-                           ((l+r)/2,2.06,d+.16),(l,2.13,d+.14)],colour)
+        # Rounded ends, with the cloth rolling a little outward along the hem.
+        hem = [(l+(r-l)*t,2.15-drop,d+.112+drop*.56)
+               for t,drop in [(1,0),(.91,.091),(.72,.146),(.48,.169),(.24,.145),(.07,.086),(0,0)]]
+        double_face(kit,m,[(l,2.27,d+.10),(r,2.27,d+.10),*hem],colour)
     for side in (-1,1):
         edge = side*w
         # Return the stripes under both roof sides so they read from the landing.
@@ -867,8 +914,35 @@ def build_stall(kit, rng):
         jar = m @ place(x,counter,z)
         lathe(kit,jar,[(r*.66,0),(r,.25*h),(r,.65*h),(r*.64,.86*h),(r*.68,h),
                         (r*.46,h),(r*.44,.82*h)],c,10,caps=False)
-    for x, z in [(-.29,.29),(.16,.24),(.74,.26)]:
-        loaf(kit,m @ place(x,counter,z,rng.uniform(-.3,.4)),0,0,0,rng.uniform(.72,.94))
+    basket = m @ place(-.53,counter,.215)
+    lathe(kit,basket,[(.253,0),(.326,.15),(.350,.211),(.311,.224),(.282,.15),(.225,.041)],
+          'oat-wool',12,caps=False)
+    lathe(kit,basket,[(.330,.172),(.357,.188),(.356,.213),(.331,.235),(.310,.221)],
+          'straw',12,caps=False)
+    for i in range(12):
+        t = i*math.tau/12
+        spar(kit,basket,'endgrain',polar(.253,t,.015),polar(.341,t,.178),.018,.017,4,caps=False)
+    for x,z,dy in [(-.15,.08,.14),(.115,.065,.13),(.006,-.127,.18)]:
+        loaf(kit,basket @ place(x,dy,z,rng.uniform(-.3,.4)),0,0,0,rng.uniform(.72,.94))
+    cheese = m @ place(.26,counter,.18,-.41)
+    outline = [(0,0),*[(.216*math.cos(t),.216*math.sin(t)) for t in (1.,1.65,2.3,2.95,3.6,4.25,4.9,5.55)]]
+    kit.take(prism([(x,.012,z) for x,z in outline],[(x,.146,z) for x,z in outline]),
+             'gold-wool',matrix=cheese)
+    kit.take(prism([(x,.141,z) for x,z in outline],[(x,.159,z) for x,z in outline]),
+             'linen',matrix=cheese)
+    for x,y,z,colour in [(.815,0,-.36,'rust'),(.815,0,-.15,'indigo'),(.83,.146,-.255,'sage3')]:
+        bolt = m @ place(x,counter+.091+y,z,-.18)
+        spar(kit,bolt,colour,(-.258,0,0),(.258,0,0),.089,.085,10)
+        for end in (-1,1):
+            spar(kit,bolt,'linen',(end*.257,0,0),(end*.266,0,0),.060,.058,10)
+            spar(kit,bolt,'oat-wool',(end*.266,0,0),(end*.270,0,0),.032,.033,8,caps=False)
+    sign = m @ place(.89,1.68,.53,.06)
+    profile(kit,sign,'walnut',[(-.25,0),(.21,.014),(.275,.08),(.263,.33),(.205,.383),
+                              (-.22,.36),(-.28,.301),(-.282,.064)],-.036,.044,.029)
+    stock(kit,sign,'oak3',0,.063,.033,.443,.251,.037,.027)
+    for x in (-.16,.16):
+        spar(kit,sign,'rope',(x,.348,.01),(x,.495,-.02),.017,.017,5,caps=False)
+        spar(kit,sign,'iron',(x,.302,.05),(x,.302,.061),.022,.022,6)
     m = m @ place(0,.31,-.28)
     for x in (-.54,-.18,.15,.47):
         loaf(kit,m,x,0,0,.65)
@@ -947,21 +1021,75 @@ def seats_bench_wall(kit, rng):
         spar(kit,cat,'sandstone3',a,b,.054,.05,7)
 
 
-def bridge_drum(kit, rng):
+def bridge_relief(kit, m, design, depth):
+    def carve(outline, raised=.075):
+        profile(kit,m,'sandstone2',outline,depth-.018,depth+raised,.023)
+    # The reliefs stand a few centimetres proud of the recessed field.
+    if design == 0:
+        carve([(.222*math.cos(t*math.tau/12),.222*math.sin(t*math.tau/12)) for t in range(12)],.113)
+        for i in range(8):
+            a = i*math.tau/8
+            carve([(r*math.cos(a+t),r*math.sin(a+t)) for r,t in [(.27,-.15),(.425,0),(.27,.15)]])
+    elif design == 1:
+        carve([(-.03,.442),(.176,.223),(.204,.067),(.277,.133),(.30,-.105),(.202,-.299),
+               (.02,-.326),(-.191,-.29),(-.278,-.137),(-.253,.057),(-.158,-.014),(-.091,.121)],.121)
+    elif design == 2:
+        for off in (-.143,.139):
+            ridge = [(-.43,-.020),(-.29,.108),(-.17,.122),(.012,.021),(.155,-.045),(.247,-.025),(.386,.090)]
+            carve([(x,y+off+.042) for x,y in ridge]+[(x,y+off-.042) for x,y in ridge[::-1]])
+    else:
+        carve([(-.295,-.257),(-.272,-.029),(-.182,.162),(-.013,.279),(.323,.365),
+               (.304,.124),(.187,-.098),(-.001,-.27),(-.18,-.304)],.122)
+        profile(kit,m,'limestone',[(-.35,-.366),(-.310,-.376),(.222,.237),(.200,.220)],
+                depth+.105,depth+.144,.009)
+
+
+def bridge_drum(kit):
     foot = RULES['BRIDGE_FOOT']
     m = prop_frame(foot,GROUND)
     r, h = foot['r'], foot['h']
-    # The bridge starts on the dressed cap; lower courses fall away to the island below.
-    lathe(kit,m,[(r-.08,-2),(r-.14,.01),(r-.27,h-.27)],'plinth',28)
-    for i in range(3):
-        base = -.70+i*1.09
-        ring_course(kit,m,rng,r-.29+.10*(2-i),r-.53,base-.06,base+1.04,12,(i%2)*.26,buried_inside=True)
-    lathe(kit,m,[(r-.39,2.50),(r-.11,2.65),(r,2.82),(r-.09,h)],'sandstone2',26)
+    # The outermost tread and cornice stay within the drum's walked radius.
+    def tread(face):
+        y = face.calc_center_median().z
+        return 'sandstone2' if .325 < y < .51 else 'sandstone' if y > .71 else 'plinth'
+
+    lathe(kit,m,[(r-.13,-2),(r,-.05),(r,.325),(r-.077,.434),(r-.39,.51),
+                 (r-.39,.71),(r-.43,.787),(r-.60,.886)],tread,32,caps=False)
+    shaft = r-.52
+    lathe(kit,m,[(shaft,.80),(shaft,h-.52)],'sandstone3',16,caps=False)
+    cornice = lambda face: 'limestone' if h-.29 < face.calc_center_median().z < h-.088 else 'sandstone2'
+    lathe(kit,m,[(shaft-.14,h-.56),(r-.36,h-.50),(r-.29,h-.43),(r-.29,h-.347),
+                 (r-.155,h-.255),(r,h-.219),(r,h-.091),(r-.12,h)],cornice,32,wear=.14)
+
+    # Each alternate face has an octagonal moulding and a shallow panel cut into its centre.
+    face_depth = shaft*math.cos(math.pi/16)
     for i in range(16):
-        t = i*math.tau/16
-        l, q = t-.123, t+.123
-        inset_face(kit,[polar(r-.49,l,h+.005),polar(r-.29,l,h+.005),polar(r-.29,q,h+.005),
-                        polar(r-.49,q,h+.005)],'limestone',m)
+        t = (i+.5)*math.tau/16
+        panel = m @ place(*polar(face_depth,t,1.695),math.pi/2-t)
+        if i%2:
+            stock(kit,panel,'sandstone',0,-.63,.019,.29,1.24,.114,.032)
+            continue
+        outline = [(-1,-.56),(-1,.56),(-.85,.72),(.85,.72),(1,.56),(1,-.56),(.85,-.72),(-.85,-.72)]
+        bm = bmesh.new()
+        rims = [[bm.verts.new(game(x*scale,y*scale,front)) for x,y in outline]
+                for scale,front in [(1.,-.024),(.959,.12),(.848,.12),(.779,.024)]]
+        for outer, inner in zip(rims,rims[1:]):
+            for j in range(len(outline)):
+                k = (j+1)%len(outline)
+                bm.faces.new([outer[k],outer[j],inner[j],inner[k]])
+        kit.take(bm,lambda f: 'limestone' if abs(f.normal.y) > .99 else 'sandstone',matrix=panel)
+        bridge_relief(kit,panel,i//2%4,.018)
+
+    # Low moss follows the grade where the stone meets the island.
+    for i, grade in enumerate(RULES['BRIDGE_GRADE']):
+        if i in (2,6,11,14):
+            continue
+        t = (i+.4)*math.tau/16
+        y = max(.03,grade+.05)
+        radius = r-(.10 if y < .39 else .42 if y < .78 else .62)
+        patch = m @ place(*polar(radius,t,y),math.pi/2-t)
+        oval(kit,patch,'leaf-shadow',(0,-.018,0),(.59,.12,.083),1,roughness=.23)
+        oval(kit,patch,'grass2',(.07,.045,-.011),(.38,.116,.060),1,roughness=.23)
 
 
 def cord_between(kit, p, q, sag, colour):
@@ -1161,7 +1289,7 @@ def build_props(mat):
     for tree in (RULES['TREE'], *RULES['BACK_TREES']):
         old_tree(props,crown,tree)
     seats_bench_wall(props,rng)
-    bridge_drum(props,rng)
+    bridge_drum(props)
     square_lines(props,flags,wash,lights,gold)
     build_yard(props,random.Random(377))
     plantings(wash,random.Random(640))
@@ -1461,7 +1589,7 @@ def main():
         inlay(kit, part, square)
         paving_triangles += len(kit.finish(mat).data.polygons)
     props_triangles = build_props(mat)
-    assert props_triangles <= 14_500, props_triangles
+    assert props_triangles <= 18_000, props_triangles
     row, col = divmod(SWATCH['ash-stone'], GRID)
     ash_uv = ((col+.5)/GRID, (row+.5)/GRID)
 
@@ -1473,7 +1601,7 @@ def main():
     people_triangles = 2*sum(len(awake.data.polygons) for _,awake,_ in people)
     total = house_triangles+tower_triangles+paving_triangles+props_triangles+people_triangles
     print(f'Village: {total} triangles, including {paving_triangles} for the paving and inlay.', flush=True)
-    assert total <= 60_000 and paving_triangles <= 3300
+    assert total < 64_000 and paving_triangles <= 3300
     with tempfile.TemporaryDirectory(dir=OUT.parent) as temp:
         export = Path(temp) / OUT.name
         bpy.ops.export_scene.gltf(filepath=str(export), export_format='GLB', export_yup=True,

@@ -20,12 +20,13 @@ export function makePillars(isle, views, shared) {
     vertexShader: /* glsl */`
 attribute vec3 aFoot;
 varying vec2 vBeam;
-varying float vSeed;
+varying float vSeed, vNearFade;
 void main() {
   vBeam = position.xy;
   vSeed = aFoot.x * .1 + aFoot.z * .07;
   vec2 toward = cameraPosition.xz - aFoot.xz;
   float away = length(toward);
+  vNearFade = smoothstep(12., 45., away);
   vec2 across = away > .01 ? vec2(toward.y, -toward.x) / away : vec2(1., 0.);
   float width = mix(1., 1.35, position.y) * clamp(away * .022, 4., 15.);
   vec3 p = aFoot + vec3(across.x * position.x * width, position.y * 310., across.y * position.x * width);
@@ -35,13 +36,13 @@ void main() {
 uniform vec4 uNight;
 uniform float uTime, uMotion;
 varying vec2 vBeam;
-varying float vSeed;
+varying float vSeed, vNearFade;
 void main() {
   float x = abs(vBeam.x), y = vBeam.y;
   float core = exp(-x * x * 13.);
   float skirt = (1. - smoothstep(.05, 1., x)) * (1. - x);
   float shimmer = 1. + uMotion * .10 * sin(y * 21. - uTime * 1.1 + vSeed);
-  float fade = (1. - smoothstep(.03, 1., y)) * uNight.x;
+  float fade = (1. - smoothstep(.03, 1., y)) * uNight.x * vNearFade;
   gl_FragColor = vec4((vec3(.85, .51, .20) * core + vec3(.42, .22, .075) * skirt) * shimmer * fade, 1.);
 }`
   });
