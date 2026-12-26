@@ -489,8 +489,8 @@ export function createLab(game) {
         w.rev++;
       }
       run.stepName = 'dark';
-      const spots = { mouth: [[116, -214], [1, 0]], gallery: [[146, -214], [1, 0]], crater: [[172, -229], [.3, -1]], tunnel: [[168, -238], [-1, -.5]],
-        lake: [[150, -258.5], [0, -1]], beam: [[146, -259], [.2, -1]], door: [[136, -292.5], [0, -1]], hall: [[134, -300], [-.3, -1]], mine: [[192, -218], [0, 1]] };
+      const spots = { mouth: [[98, -201.5], [.73, -.68]], gallery: [[146, -214], [1, 0]], crater: [[176, -225.5], [0, -1]], tunnel: [[168, -238], [-1, -.5]],
+        lake: [[154, -251.5], [-.4, -1]], beam: [[154, -251.5], [-.4, -1]], ring: [[146, -211], [-.6, .8]], door: [[136, -292.5], [0, -1]], hall: [[134, -300], [-.3, -1]], mine: [[192, -218], [0, 1]] };
       if (!spots[kind]) throw new Error(`Unknown place of the cave "${kind}". Known: ${Object.keys(spots).join(', ')}.`);
       const won = !['mouth', 'gallery', 'crater'].includes(kind);
       if (won) run.story.hammer = 'taken';
@@ -503,6 +503,8 @@ export function createLab(game) {
       }
       if (['door', 'hall'].includes(kind)) { run.story.seal.open = true; run.gates.seal = true; }
       const [[x, z], [fx, fz]] = spots[kind], d = Math.hypot(fx, fz);
+      // The eye comes at once to the new place (camera.js settles on a warp), not across the isle.
+      run.hero.warp = run.tick;
       return place(run, { at: { x, z, y: LEVELS.isle.land(x, z) + .1 }, face: { fx: fx / d, fz: fz / d }, powers: ['spear', ...won ? ['hammer'] : []] });
     },
     stand(options = {}) {

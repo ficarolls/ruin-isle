@@ -105,7 +105,7 @@ export function beamPath(run) {
   }
   return { path, end };
 }
-const SIZES = { prism: [.6, 1.6], dull: [.9, 2], crystal: [.4, 1.2], stone: [.9, 1.6], column: [.7, 6], wallstone: [.8, 2.4] };
+const SIZES = { prism: [.6, 1.6], dull: [.9, 2], crystal: [.4, 1.2], cluster: [.9, 2.4], stone: [.9, 1.6], column: [.7, 6], wallstone: [.8, 2.4] };
 const thingR = t => SIZES[t.kind]?.[0] ?? 0;
 const hOf = t => SIZES[t.kind]?.[1] ?? 0;
 

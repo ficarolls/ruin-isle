@@ -13,11 +13,13 @@ const at = (id, kind, x, z, extra = {}) => ({ id, kind, x, z, y: extra.y ?? on(x
 export const NOTES = 8;
 /** How far a crystal of the cave is heard when it rings (cave/noise.js): its call, as the plan's table. */
 const CALL = 14;
-const crystal = (id, x, z, note, extra = {}) => at(id, 'crystal', x, z, { note, call: CALL, ...extra });
+const crystal = (id, x, z, note, extra = {}) => at(id, 'cluster', x, z, { note, call: CALL, family: 'rose', size: 2.4, ...extra });
+/** A blue cluster aside from the road, against the rock: it rings too, and lights the walls. */
+const aside = (id, x, z, note, size = 2) => crystal(id, x, z, note, { family: 'blue', size });
 
 /** The bore's row: six crystals going in, a phrase of the cave's theme when struck in order. */
-export const ROW = [[118, -216.6, 2], [121.5, -211.4, 3], [125, -216.6, 4], [128.5, -211.4, 2], [132, -216.6, 5], [136, -211.4, 4]]
-  .map(([x, z, note], i) => crystal(3001 + i, x, z, note));
+export const ROW = [[118, -216.9, 2, 1.6], [121.5, -211.1, 3, 2], [125, -216.9, 4, 2.4], [128.5, -211.1, 2, 2.2], [132, -216.9, 5, 2.8], [136, -211.1, 4, 3.2]]
+  .map(([x, z, note, size], i) => crystal(3001 + i, x, z, note, { size }));
 /** At the gallery's door: the first one whose ring reaches the roost (its nearest bell wakes and comes to look). */
 export const DOOR_CRYSTAL = crystal(3007, 144, -208.6, 6);
 
@@ -47,7 +49,7 @@ export const HAMMER_TRY = {
 export const SONG_WALL = at(3032, 'wallstone', SONG.door.x, SONG.door.z);
 
 /** The big crystal on the south shore: struck, its rings go out over the water and her ears wake over there. */
-export const SHORE_CRYSTAL = crystal(3040, 158, -258.6, 0);
+export const SHORE_CRYSTAL = crystal(3040, 158, -258.6, 0, { size: 3.8 });
 
 /**
  * The seesaw on the crater's east shelf, its board along z: a load hangs over its south end on a rope tied by the
@@ -60,8 +62,16 @@ export const SWING = {
   rope: at(3052, 'rope', 195.2, -239.6, { load: 3051, h: 1.4, path: [[195.2, SHELF.y + 1.4, -239.6], [192, SHELF.y + 9.1, -238.4], [192, SHELF.y + 7.7, -238.4]] })
 };
 
+/** Blue clusters aside: in the gallery's corners, round the crater's rim, on the lake's walls and the hall's door. */
+export const ASIDE = [
+  aside(3060, 141.5, -205.2, 7, 1.8), aside(3061, 171, -222.6, 5, 2.6), aside(3062, 166, -205.3, 6, 2.2),
+  aside(3063, 186.6, -230, 3, 3), aside(3064, 166.4, -229.4, 1, 2), aside(3065, 183, -245.5, 4, 2.4),
+  aside(3066, 118, -257.2, 6, 2.6), aside(3067, 174.2, -257.2, 2, 3.4), aside(3068, 117.5, -288.6, 5, 3.6),
+  aside(3069, 131, -288.8, 7, 2.2), aside(3070, 133.4, -300.8, 3, 2)
+];
+
 export const THINGS = [
-  ...ROW, DOOR_CRYSTAL, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
+  ...ROW, DOOR_CRYSTAL, ...ASIDE, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
   SWING.seesaw, SWING.load, SWING.rope
 ];
 

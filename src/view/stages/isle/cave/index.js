@@ -1,10 +1,13 @@
-// The cave's picture (isle-cave). For now its blocks: the land of rooms as one height field read from the rules, the
-// lake's water, the Listener's ledge, and what the rules show that is a rule (plan §1): the beam's exact path, the seal
-// and its charge, and a ring on the floor for every noise, as far as it is heard. The full picture (isle-wood's hands,
-// step C) replaces the blocks; the rings, the beam and the seal stay.
+// The cave's picture (isle-cave). Its blocks, with their light: the land of rooms as one height field read from the
+// rules, a ceiling over every room, the lake's water, the Listener's ledge; inside, the hour bent to ink blue with no day
+// in it, the lantern's warm pool, the crystals' own colours on the ground when they ring. And what the rules show that
+// is a rule (plan §1): the beam's exact path, the seal and its charge, a ring on the floor for every noise as far as it
+// is heard, dust from the ceiling over it. The full picture (isle-wood's hands, step C) replaces the blocks; the light,
+// the rings, the beam and the seal stay.
 import * as THREE from 'three';
-import { BOUNDS, DEEP, HALL, LAKE, LEDGE, inMountain, land } from '../../../../levels/isle/cave/land.js';
-import { BEAM } from '../../../../levels/isle/cave/toys.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BOUNDS, CEILINGS, DEEP, HALL, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { BEAM, THINGS } from '../../../../levels/isle/cave/toys.js';
 
 /** The height field of the blocks: 1 m cells over what the cave owns of the drawing (the mountain, the trail). */
 const FIELD = { x0: 72, x1: 222, z0: -334, z1: -194, step: 1 };
@@ -16,7 +19,7 @@ export function drawnByCave(x, z) {
   return x < 116 && z > -222 && z < -194;
 }
 
-const TINT = { floor: [.27, .27, .3], rock: [.24, .24, .27], ground: [.35, .34, .32], bed: [.18, .2, .23] };
+const TINT = { floor: [.27, .27, .3], rock: [.24, .24, .27], ground: [.35, .34, .32], bed: [.18, .2, .23], ceiling: [.16, .16, .2] };
 
 function fieldGeometry() {
   const { x0, x1, z0, z1, step } = FIELD, nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step);
@@ -42,13 +45,42 @@ function fieldGeometry() {
   return g.toNonIndexed();
 }
 
-let field = null;
-const fieldOnce = () => (field ??= fieldGeometry());
+/** The ceilings: a slab of rock over each room, a metre thick, its underside at the room's ceiling. */
+function ceilingGeometry() {
+  const parts = [];
+  const tinted = g => {
+    const n = g.attributes.position.count, t = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) t.set(TINT.ceiling, i * 3);
+    g.setAttribute('_tint', new THREE.BufferAttribute(t, 3));
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', '_tint'].includes(name)) g.deleteAttribute(name);
+    return g.index ? g.toNonIndexed() : g;
+  };
+  for (const c of CEILINGS) {
+    if (c.rect) parts.push(tinted(new THREE.BoxGeometry(c.rect.x1 - c.rect.x0 + 2, 1, c.rect.z1 - c.rect.z0 + 2).translate((c.rect.x0 + c.rect.x1) / 2, c.y + .5, (c.rect.z0 + c.rect.z1) / 2)));
+    else if (c.disc) parts.push(tinted(new THREE.CylinderGeometry(c.disc.r + 1, c.disc.r + 1, 1, 40).translate(c.disc.x, c.y + .5, c.disc.z)));
+    else for (let i = 0; i + 1 < c.path.length; i++) {
+      const [ax, az, , ah] = c.path[i], [bx, bz, , bh] = c.path[i + 1], len = Math.hypot(bx - ax, bz - az);
+      parts.push(tinted(new THREE.BoxGeometry(Math.max(ah, bh) * 2 + 2, 1, len + 2).rotateY(Math.atan2(bx - ax, bz - az)).translate((ax + bx) / 2, c.y + .5, (az + bz) / 2)));
+    }
+  }
+  return mergeGeometries(parts);
+}
 
-/** The noise rings: each grows to its reach in .5 s and fades; at most this many at once. */
+let field = null, ceilings = null;
+const fieldOnce = () => (field ??= fieldGeometry());
+const ceilingsOnce = () => (ceilings ??= ceilingGeometry());
+
+/** The noise rings: each grows to its reach in .5 s and fades in 1 s; at most this many at once. */
 const RINGS = 24, RING_TICKS = 30;
 /** The cave's notes wherever the hero is (as its script keeps them; not imported, the script imports the rules). */
 const notes = run => run.part === 'cave' ? run.story : run.parts?.cave?.story;
+/** Inside: in one of the cave's rooms (the trail and the mountain's outside are the isle's day). */
+const inside = run => run.part === 'cave' && roomAt(run.hero.x, run.hero.z, run.hero.y + .2) !== null;
+
+/** The crystals' own light: rose on the road, blue aside (radiance, as the warm lights take it). */
+const GLOW = { rose: [1.5, .55, 1.25], blue: [.45, .85, 1.7] };
+const LANTERN = [1, .62, .3];
+const CRYSTALS = THINGS.filter(t => t.kind === 'cluster' || t.kind === 'prism');
 
 export const caveView = {
   name: 'cave',
@@ -59,37 +91,87 @@ export const caveView = {
   foes: { ringer: 5, digger: 2, soldier: 1 }, files: ['husk', 'ringer', 'digger'],
   shapes: () => [
     { geometry: fieldOnce() },
+    { geometry: ceilingsOnce() },
     // The lake's water, its surface where the rules put it.
     { role: 'pool', x0: DEEP.x0, x1: DEEP.x1, y0: LAKE.water - .3, y1: LAKE.water - .05, z0: DEEP.z0, z1: DEEP.z1 },
     { role: 'deck', x0: LEDGE.x0, x1: LEDGE.x1, y0: LEDGE.low, y1: LEDGE.top, z0: LEDGE.z0, z1: LEDGE.z1 }
   ],
-  build({ toon }) {
+  /** The eye keeps under the rooms' ceilings and out of their rock. */
+  eyeBlock(x, y, z) {
+    if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1 || !inMountain(x, z)) return false;
+    const top = ceilingAt(x, z);
+    return top !== null && y > top - .6;
+  },
+  /** Inside the mountain the hour is bent: no sun and no day's fog, ink blue, the warm lights at their night strength. */
+  bend(run, hour) {
+    if (!hour || !inside(run)) return null;
+    const ink = [.05, .06, .14];
+    return {
+      sunlight: [.03, .03, .05], skylight: [.11, .13, .26], bounce: [.05, .055, .11], side: [.2, .2, .4],
+      horizonAway: ink, horizonSun: ink, middleAway: [.03, .035, .09], middleSun: [.03, .035, .09], skyTop: [.01, .012, .04],
+      airDensity: [.018, 1.6, .55, 1], airHeight: [.6, 0, 70, 0], night: [0, 0, 1, 0]
+    };
+  },
+  /** The lantern's warm pool round the hero, and the crystals that ring: the nearest of them throw their colour. */
+  lights(run) {
+    const out = [];
+    if (run.part !== 'cave') return out;
+    const { hero } = run, quiet = run.tale?.quietUntil != null && !run.tale?.mended;
+    if (inside(run)) out.push({ x: hero.x, y: hero.y + 1.3, z: hero.z, r: quiet ? 5 : 7, strength: quiet ? .9 : 1.5, color: LANTERN });
+    const toys = run.world?.toys ?? {};
+    const lit = CRYSTALS.map(t => ({ t, k: Math.max(0, ((toys[t.id]?.chime ?? 0) - run.tick) / 240) })).filter(c => c.k > 0)
+      .sort((a, b) => Math.hypot(a.t.x - hero.x, a.t.z - hero.z) - Math.hypot(b.t.x - hero.x, b.t.z - hero.z)).slice(0, 3);
+    for (const { t, k } of lit) out.push({ x: t.x, y: t.y + (t.size ?? 1.6) * .6, z: t.z, r: 4 + (t.size ?? 2) * 1.6, strength: 1.6 * Math.min(1, k * 1.6), color: GLOW[t.family ?? 'rose'], steady: true });
+    if (run.lit?.includes('cave')) out.push({ x: caveView.fire.x, y: caveView.fire.y, z: caveView.fire.z, r: 18, strength: 2.6 });
+    return out;
+  },
+  build({ toon, effects }) {
     const group = new THREE.Group();
-    // The beam: one thin box a leg, laid along the rules' own path every frame.
-    const beamMat = toon({ key: 'cave-beam', ash: false, albedo: 'diffuseColor.rgb = vec3(.9, .92, 1.); glow = vec3(1.4, 1.35, 1.2);' });
-    const legs = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.BoxGeometry(.12, .12, 1), beamMat));
-    legs.forEach(m => { m.visible = false; group.add(m); });
+    // The beam: a thin line of dust in light, and a soft halo round it; one leg a pair, laid along the rules' path.
+    const core = new THREE.MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false });
+    const halo = new THREE.MeshBasicMaterial({ color: 0xd8c8ff, transparent: true, opacity: .09, blending: THREE.AdditiveBlending, depthWrite: false });
+    const legs = Array.from({ length: 4 }, () => {
+      const leg = new THREE.Group();
+      leg.add(new THREE.Mesh(new THREE.BoxGeometry(.035, .035, 1), core), new THREE.Mesh(new THREE.BoxGeometry(.28, .28, 1), halo));
+      leg.visible = false;
+      group.add(leg);
+      return leg;
+    });
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
-    const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.7, .6, .95); glow = vec3(.5, .4, 1.1);' });
+    const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });
     const seal = new THREE.Mesh(new THREE.BoxGeometry(8, 4, .4), sealMat);
     seal.position.set(BEAM.seal.x, LAKE.y + 2, BEAM.seal.z);
-    const charge = new THREE.Mesh(new THREE.BoxGeometry(8.1, 1, .45), beamMat);
+    const fill = new THREE.MeshBasicMaterial({ color: 0xfff0f8, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false });
+    const charge = new THREE.Mesh(new THREE.BoxGeometry(8.1, 1, .45), fill);
     charge.position.set(BEAM.seal.x, LAKE.y, BEAM.seal.z);
     group.add(seal, charge);
-    // The rings of noise: flat rings on the floor, one draw for all.
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xc8b8ff, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide });
-    const rings = new THREE.InstancedMesh(new THREE.RingGeometry(.94, 1, 48).rotateX(-Math.PI / 2), ringMat, RINGS);
+    // The rings of noise: flat rings on the floor, one draw for all, each fading by its own colour (additive).
+    const ringMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    const rings = new THREE.InstancedMesh(new THREE.RingGeometry(.9, 1, 64).rotateX(-Math.PI / 2), ringMat, RINGS);
+    rings.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(RINGS * 3), 3);
     rings.count = 0;
     rings.frustumCulled = false;
     group.add(rings);
     const live = [];
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
+    // A ring's colour: the crystal's family for a ring of the crystals, pale violet for any other noise.
+    const tone = id => {
+      const t = CRYSTALS.find(k => k.id === id);
+      return t ? GLOW[t.family ?? 'rose'].map(x => x * .45) : [.5, .45, .8];
+    };
     return {
       group,
       event(e, run) {
         if (e.type !== 'heard') return;
-        live.push({ x: e.x, z: e.z, y: e.y, r: e.r, tick: run.tick });
+        live.push({ x: e.x, z: e.z, y: land(e.x, e.z) ?? e.y, r: e.r, tick: run.tick, tone: tone(e.id) });
         if (live.length > RINGS) live.shift();
+        // Dust from the ceiling over the noise, the more the louder.
+        const top = ceilingAt(e.x, e.z);
+        if (top !== null && effects?.bits) for (let i = 0, n = Math.min(14, Math.round(e.r)); i < n; i++) {
+          const a = i * 2.4 + e.r, d = (i / n) * e.r * .7;
+          effects.bits.add('crumb', e.x + Math.cos(a) * d, top - .3, e.z + Math.sin(a) * d,
+            { vx: 0, vy: -.4, vz: 0, size: .05 + (i % 3) * .02, long: 2, life: 1.6, color: [.5, .48, .6], fall: 5, drag: .6, floor: (land(e.x, e.z) ?? 0) + .02 });
+        }
       },
       reset() { live.length = 0; },
       update(run) {
@@ -115,12 +197,14 @@ export const caveView = {
         let n = 0;
         for (const ring of live) {
           const age = run.tick - ring.tick;
-          if (age < 0 || age > RING_TICKS * 2) continue;
-          const k = Math.min(1, age / RING_TICKS), r = Math.max(.2, ring.r * k);
-          rings.setMatrixAt(n++, m.compose(v.set(ring.x, ring.y + .06, ring.z), q, sc.set(r, 1, r)));
+          if (age < 0 || age > RING_TICKS * 3) continue;
+          const k = Math.min(1, age / RING_TICKS), r = Math.max(.2, ring.r * k), fade = age < RING_TICKS ? 1 : 1 - (age - RING_TICKS) / (RING_TICKS * 2);
+          rings.setMatrixAt(n, m.compose(v.set(ring.x, ring.y + .06, ring.z), q, sc.set(r, 1, r)));
+          rings.setColorAt(n++, c.setRGB(ring.tone[0] * fade, ring.tone[1] * fade, ring.tone[2] * fade));
         }
         rings.count = n;
         rings.instanceMatrix.needsUpdate = true;
+        if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
       }
     };
   }

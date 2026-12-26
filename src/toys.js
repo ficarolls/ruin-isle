@@ -64,6 +64,8 @@ export const KINDS = {
   crystal: { matter: 'crystal', r: .4, h: 1.2, solid: 'circle' },
   // The cave's (isle-cave): a prism in its socket for the beam; a dull crystal only the hammer breaks, for good.
   prism: { matter: 'prism', r: .6, h: 1.6, solid: 'circle', lasting: true },
+  // A cluster of crystals 1.5-4 m high, rose on the cave's road and blue aside: one rings with its note.
+  cluster: { matter: 'crystal', r: .9, h: 2.4, solid: 'circle' },
   dull: { matter: 'crystal', r: .9, h: 2, solid: 'circle', lasting: true, tough: { fall: 1 } },
   smoke: { matter: 'smoke', r: 2, h: 4, solid: 'box', lasting: true },
   gourd: { matter: 'gourd', r: .45, h: .8, solid: 'circle' },
