@@ -58,7 +58,7 @@ export const GREAT_TREE = ROOT_MASS;
 /** The root one walks up round the great tree: a band from r0 to r1 round its middle, rising from the ground at angle
  *  a0 (its root to the bank's lip) almost once round to the bridge of the way above at a1, which it meets at its top
  *  (radians, x/z: 0 is +x, pi/2 is +z). */
-export const RAMP = { r0: 4.3, r1: 6.3, a0: 82 * Math.PI / 180, top: 382 * Math.PI / 180, a1: 434 * Math.PI / 180 };
+export const RAMP = { x: -132, z: -214, r0: 4.3, r1: 6.3, a0: 82 * Math.PI / 180, top: 382 * Math.PI / 180, a1: 434 * Math.PI / 180 };
 const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
   turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
 /** A low rim of root along the glade's cliff at its south-west, where the sea and the shore lie 8-14 m under it: each a
@@ -177,8 +177,14 @@ export function land(x, z) {
   return y < 0 ? null : y;
 }
 
+/** The ramp's walking height at angle `deg` (degrees, as RAMP's angles: 0 is +x, 90 is +z, counted on from a0). */
+export const rampTop = deg => {
+  let a = deg * Math.PI / 180;
+  while (a < RAMP.a0) a += 2 * Math.PI;
+  return a > RAMP.a1 ? null : mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0)));
+};
 /** The great tree's ramp at (x, z): rising along its band from the ground to the deck's top, or null off it. */
-function rampAt(x, z) {
+export function rampAt(x, z) {
   const dx = x - GREAT_TREE.x, dz = z - GREAT_TREE.z, r = Math.hypot(dx, dz);
   if (r < RAMP.r0 || r > RAMP.r1) return null;
   let a = Math.atan2(dz, dx);
