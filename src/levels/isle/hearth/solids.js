@@ -3,7 +3,7 @@
 // shaft and belfry posts, the well, the low wall, the bench, the grey figures, the fire's rim. Plinths, stairs and the
 // garden's walls are land (land.js); roofs and the belfry boards (shell.js).
 import { GROUND } from './base.js';
-import { BENCH, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, WELL } from './village.js';
+import { BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, WELL } from './village.js';
 import { DOOR_W, SHELLS, TOWER_SHELL, out } from './shell.js';
 
 /** A wall of a thing's frame as a turned box of the rules. */
@@ -23,6 +23,7 @@ export function villageColliders() {
   // The bench: its seat .6 m up is more than a step.
   result.push({ name: 'bench', box: true, turn: BENCH.yaw, x: BENCH.x, z: BENCH.z, hx: BENCH.w / 2, hz: .25, low: GROUND - 1, high: GROUND + .6 });
   for (const [i, f] of FIGURES.entries()) result.push({ name: `figure-${i}`, x: f.x, z: f.z, r: f.r, low: GROUND - 1, high: GROUND + f.tall });
+  result.push({ name: 'bridge-foot', x: BRIDGE_FOOT.x, z: BRIDGE_FOOT.z, r: BRIDGE_FOOT.r, low: GROUND - 2, high: GROUND + BRIDGE_FOOT.h });
   result.push({ name: 'fire-place', x: FIRE_PLACE.x, z: FIRE_PLACE.z, r: FIRE_PLACE.r, low: GROUND - 1, high: FIRE_PLACE.high });
   return result;
 }

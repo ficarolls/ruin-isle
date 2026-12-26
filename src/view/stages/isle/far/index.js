@@ -1,5 +1,6 @@
 // The parts not built yet, seen from afar: each one good low shape (models.js) behind its black wall. The temple's
 // peak also carries what the sky of the whole hour turns round: the storm, the bitten moon, a thread of smoke.
+import { BRIDGE_FOOT } from '../../../../levels/isle/hearth/village.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { forest, cave, shore, summit } from '../../../../levels/isle/far/index.js';
@@ -128,7 +129,8 @@ void main() {
 // Seen from 400 m: a deck 16 m broad of stones 5 m long, 3.5 m thick, so its side and underside read from below.
 const BRIDGE = { width: 16, step: 5, deck: 3.5, cuts: [0, .5, .68, .85, 1] };
 // Its first span climbs steeply west of the village and bends over, ending in the air left of the temple.
-const BRIDGE_P = [new THREE.Vector3(-70, 2, -262), new THREE.Vector3(-62, 140, -300), new THREE.Vector3(120, 150, -385), new THREE.Vector3(PEAK.x - 10, 95, PEAK.z + 60)];
+// Its foot stands on the Hearth's pedestal (village.js BRIDGE_FOOT).
+const BRIDGE_P = [new THREE.Vector3(BRIDGE_FOOT.x, 2 + BRIDGE_FOOT.h, BRIDGE_FOOT.z), new THREE.Vector3(-62, 140, -300), new THREE.Vector3(120, 150, -385), new THREE.Vector3(PEAK.x - 10, 95, PEAK.z + 60)];
 const bridgeAlong = t => {
   const u = 1 - t, P = BRIDGE_P;
   return new THREE.Vector3().addScaledVector(P[0], u * u * u).addScaledVector(P[1], 3 * t * u * u).addScaledVector(P[2], 3 * t * t * u).addScaledVector(P[3], t * t * t);

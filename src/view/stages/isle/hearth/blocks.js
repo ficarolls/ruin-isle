@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GROUND } from '../../../../levels/isle/hearth/base.js';
-import { BENCH, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, SQUARE, WELL } from '../../../../levels/isle/hearth/village.js';
+import { BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, SQUARE, WELL } from '../../../../levels/isle/hearth/village.js';
 import { BOARDS, CHESTS, DOOR_W, GARDEN, LAMP, LECTERN, SHELLS, TOWER_SHELL, gardenLand } from '../../../../levels/isle/hearth/shell.js';
 
 export const TINT = {
@@ -69,6 +69,7 @@ export function staticBlocks() {
   for (const b of t.boards) parts.push(boardSlab(b, TINT.tower, .4));
   for (const r of gardenLand(true)) parts.push(frameBox(GARDEN, r.a0, r.a1, r.f0, r.f1, GROUND - 1, r.top, TINT.stone));
   parts.push(disc(WELL.x, GROUND - .2, WELL.z, WELL.r, 1.1, TINT.stone));
+  parts.push(disc(BRIDGE_FOOT.x, GROUND - 2, BRIDGE_FOOT.z, BRIDGE_FOOT.r, BRIDGE_FOOT.h + 2, TINT.tower, 20));
   parts.push(frameBox({ ...LOW_WALL }, -LOW_WALL.w / 2, LOW_WALL.w / 2, -LOW_WALL.d / 2, LOW_WALL.d / 2, GROUND - .2, GROUND + LOW_WALL.h, TINT.stone));
   parts.push(frameBox({ ...BENCH }, -BENCH.w / 2, BENCH.w / 2, -.25, .25, GROUND, GROUND + .6, TINT.wood));
   for (const f of FIGURES) parts.push(disc(f.x, GROUND, f.z, f.r * .8, f.tall, TINT.people, 8));
@@ -84,11 +85,78 @@ export function doorBlocks() {
   return SHELLS.flatMap((s, i) => s.door ? [{ name: s.door.name, geometry: frameBox(HOUSES[i], s.door.a - DOOR_W / 2, s.door.a + DOOR_W / 2, s.door.f - .3, s.door.f, s.door.base, s.door.base + 2.2, TINT.wood) }] : []);
 }
 
-/** The part's material for tinted blocks. */
-export function blockMaterial(toon, key) {
-  const material = toon({ key, vertexHead: 'attribute vec3 _tint; varying vec3 vTint;\n', vertex: 'vTint = _tint;\n', albedo: 'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));\n' });
-  material.onBeforeCompile = (compile => shader => { compile(shader); shader.fragmentShader = 'varying vec3 vTint;\n' + shader.fragmentShader; })(material.onBeforeCompile);
+/**
+ * The part's material for tinted blocks. `look`: the geometry carries `_look`, the count of fires from which each piece
+ * shows (uLook: the Hearth's look now); `glow`: its colour burns (windows, lanterns).
+ */
+export function blockMaterial(toon, key, { look = false, lit = false, glow = false, uniforms = {} } = {}) {
+  look ||= lit;
+  const head = 'attribute vec3 _tint; varying vec3 vTint;\n' + (look ? 'attribute float _look; varying float vLook;\n' : '');
+  // `lit`: _look names a place (1..4, MAP_QUARTERS' order) whose piece shows once its fire burns (uLit), 0 always.
+  const hide = lit ? 'if (vLook > .5 && uLit[int(vLook + .5) - 1] < .5) discard;\n'
+    : 'if (vLook > uLook + .5 || (vLook < -.5 && uLook > -vLook - .5)) discard;\n';
+  const material = toon({ key, ash: !glow, uniforms, vertexHead: head, vertex: 'vTint = _tint;\n' + (look ? 'vLook = _look;\n' : ''),
+    albedo: (look ? hide : '') + 'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));\n' + (glow ? 'glow = vTint * 1.6;\n' : '') });
+  material.onBeforeCompile = (compile => shader => {
+    compile(shader);
+    shader.fragmentShader = 'varying vec3 vTint;\n' + (look ? 'varying float vLook; uniform float uLook; uniform float uLit[4];\n' : '') + shader.fragmentShader;
+  })(material.onBeforeCompile);
   return material;
+}
+
+const withLook = (g, n) => { g.setAttribute('_look', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(n), 1)); return g; };
+// The order the houses wake in: nearest the landing first, so the first lit windows face whoever comes in.
+const WAKE = HOUSES.map((h, i) => [i, Math.hypot(h.x - SQUARE.x, h.z - (SQUARE.z + 16))]).sort((a, b) => a[1] - b[1]).map(([i]) => i);
+const WINDOWS = [0, 3, 7, 11, 99];
+/** Lit windows by the look: a pane of warm light on each house's front, more houses each fire. */
+export function windowBlocks() {
+  const parts = [];
+  WAKE.forEach((i, rank) => {
+    const h = HOUSES[i], s = SHELLS[i], look = WINDOWS.findIndex(n => rank < n);
+    for (const a of h.kind === 'long' ? [-2.8, 2.8] : h.kind === 'tall' ? [-1.6, 1.6] : [1.4]) {
+      parts.push(withLook(frameBox(h, a - .45, a + .45, h.d / 2 + .02, h.d / 2 + .08, s.top - h.h + 1.2, s.top - h.h + 2.2, TINT.lamp), Math.max(1, look)));
+    }
+  });
+  return mergeGeometries(parts);
+}
+/** What the square gains with each fire: washing on lines (2), a market table (3), gold bunting (4). */
+export function lookBlocks() {
+  const parts = [];
+  const line = (p, q, y, n, tint, look) => {
+    for (let k = 1; k < n; k++) {
+      const t = k / n, x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, sag = y - 1.2 * 4 * t * (1 - t);
+      parts.push(withLook(tinted(new THREE.BoxGeometry(.55, .7, .05).rotateY(Math.atan2(q.x - p.x, q.z - p.z) + Math.PI / 2).translate(x, sag - .35, z), tint), look));
+    }
+  };
+  const a = SHELLS[2], b = SHELLS[3];
+  line(HOUSES[2], HOUSES[3], Math.min(a.top, b.top) - .2, 7, [.92, .9, .84], 2);
+  line(HOUSES[8], HOUSES[9], Math.min(SHELLS[8].top, SHELLS[9].top) - .2, 7, [.74, .5, .38], 2);
+  parts.push(withLook(tinted(new THREE.BoxGeometry(2.6, .9, 1).translate(SQUARE.x + 9, GROUND + .45, SQUARE.z + 4), TINT.wood), 3));
+  line({ x: SQUARE.x - 14, z: SQUARE.z - 4 }, { x: SQUARE.x + 14, z: SQUARE.z - 4 }, GROUND + 5, 14, TINT.gold, 4);
+  return mergeGeometries(parts);
+}
+/** The grey people, each with the count of fires that wakes it: then its colours come back (warmer, old: 1; child: 2;
+ *  the one with a hand at her heart: 3; the one turned away: 4). */
+const WAKES = { warmer: 1, old: 1, child: 2, heart: 3, away: 4 };
+const CLOTH = { warmer: [.55, .36, .24], old: [.62, .5, .3], child: [.36, .5, .32], heart: [.4, .42, .6], away: [.5, .3, .3] };
+export function peopleBlocks() {
+  return mergeGeometries(FIGURES.flatMap(f => {
+    const body = withLook(disc(f.x, GROUND, f.z, f.r * .8, f.tall, CLOTH[f.name], 8), WAKES[f.name]);
+    const stone = withLook(disc(f.x, GROUND, f.z, f.r * .8, f.tall, TINT.people, 8), -WAKES[f.name]);
+    return [body, stone];
+  }));
+}
+/** The map of the isle in the square's paving round the fire ring: a quarter for each place, gold once its fire burns
+ *  (meadow south, forest west, cave east, shore north; the temple a gold dot to the north when all four burn). */
+export const MAP_QUARTERS = { meadow: Math.PI / 2, forest: Math.PI, cave: 0, shore: -Math.PI / 2 };
+export function mapBlocks() {
+  const parts = [];
+  for (const [k, [part, angle]] of Object.entries(MAP_QUARTERS).entries()) {
+    const g = new THREE.RingGeometry(4.2, 8.6, 12, 1, -angle - Math.PI / 4 + .06, Math.PI / 2 - .12).rotateX(-Math.PI / 2).translate(SQUARE.x, GROUND + .17, SQUARE.z);
+    parts.push(withLook(tinted(g, TINT.gold), k + 1));
+    parts.push(withLook(tinted(g.clone().translate(0, -.01, 0), TINT.map), 0));
+  }
+  return mergeGeometries(parts);
 }
 
 export { BOARDS };

@@ -4,7 +4,7 @@ import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 import { inCrown, makeBodyLand } from './land.js';
 import { FIRE_PLACE, TOWER } from '../../../../levels/isle/hearth/village.js';
-import { blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
+import { MAP_QUARTERS, blockMaterial, doorBlocks, lookBlocks, mapBlocks, peopleBlocks, staticBlocks, windowBlocks } from './blocks.js';
 
 
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
@@ -50,6 +50,24 @@ export const hearthView = {
       group.add(mesh);
       return { name: d.name, mesh };
     });
+    // What changes with the count of fires: lit windows, washing, the market, bunting; the grey people waking; the map
+    // in the paving, a gold quarter for each place whose fire burns. One shared pair of uniforms.
+    const looks = { uLook: { value: 0 }, uLit: { value: [0, 0, 0, 0] } };
+    for (const [name, geometry, how] of [['HearthWindows', windowBlocks(), { look: true, glow: true }], ['HearthLook', lookBlocks(), { look: true }],
+      ['HearthPeople', peopleBlocks(), { look: true }], ['HearthMap', mapBlocks(), { lit: true }]]) {
+      const mesh = new THREE.Mesh(geometry, blockMaterial(toon, `hearth-${name}`, { ...how, uniforms: looks }));
+      mesh.name = name;
+      mesh.castShadow = name !== 'HearthMap' && name !== 'HearthWindows';
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    // The warm air over the camp fire, seen: a soft column of rising shimmer once the fire burns (it lifts a glider).
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 4, 40, 24, 1, true).translate(FIRE_PLACE.x, 2 + 20, FIRE_PLACE.z),
+      toon({ key: 'hearth-column', ash: false, transparent: true, side: THREE.DoubleSide,
+        albedo: 'float rise = fract(vAt.y * .045 - uTime * .35 + vnoise(vec2(atan(vAt.z + 180., vAt.x) * 3., vAt.y * .1)) * .4); diffuseColor.rgb = vec3(1., .78, .45); diffuseColor.a = .10 * smoothstep(40., 4., vAt.y - 2.) * smoothstep(0., 3., vAt.y - 2.) * (.5 + .5 * smoothstep(.4, 1., rise)); glow = vec3(.5, .32, .12) * diffuseColor.a * 4.;' }));
+    column.material.depthWrite = false;
+    column.name = 'HearthColumn';
+    group.add(column);
     // The camp fire: a flame of gold that grows with the fires lit, and its light on the paving.
     const flame = new THREE.Mesh(new THREE.ConeGeometry(.9, 2.4, 10, 1, true).translate(0, 1.2, 0),
       toon({ key: 'hearth-flame', ash: false, albedo: 'diffuseColor.rgb = vec3(1., .66, .25); glow = vec3(2.2, 1.2, .35) * (.7 + .3 * sin(uTime * 9. + vAt.y * 3.));' }));
@@ -65,7 +83,9 @@ export const hearthView = {
         const hearth = run.part === 'hearth' ? run : { story: run.parts?.hearth?.story ?? {}, gates: run.parts?.hearth?.gates ?? {} };
         for (const d of doors) d.mesh.visible = hearth.gates?.[`door-${d.name}`] !== 'open';
         const look = Math.min(4, run.lit?.length ?? 0), lit = !!hearth.story?.kindled;
-        flame.visible = lit;
+        flame.visible = column.visible = lit;
+        looks.uLook.value = look;
+        Object.keys(MAP_QUARTERS).forEach((part, k) => { looks.uLit.value[k] = run.lit?.includes(part) ? 1 : 0; });
         if (lit) flame.scale.setScalar(.5 + FIRE_LIGHT_R[look] / 15 * 1.1);
         if (!(dt > 0) || run.status !== 'play') return;
         if (run.part === 'hearth' && (bellIn -= dt) <= 0) { bellIn = 16 + next() * 12; cue?.({ type: 'bell', x: TOWER.x, z: TOWER.z }); }

@@ -93,3 +93,9 @@ export const FOLK_SPOTS = [
   { id: 'dorn', when: 'cave', owner: 'isle-cave', ...at(.3, 12.5), y: GROUND },
   { id: 'mirel', when: 'shore', owner: 'isle-shore', ...at(.12, 12.5), y: GROUND }
 ].map(s => ({ ...s, yaw: toFire(s.x, s.z) }));
+
+/**
+ * The foot of the bridge of light, west of the village (far/index.js starts the bridge's first span on it): a round
+ * pedestal of old stone 3 m high that no jump climbs, so no one walks into the light's stones above it.
+ */
+export const BRIDGE_FOOT = { x: X - 58, z: Z - 82, r: 7, h: 3 };
