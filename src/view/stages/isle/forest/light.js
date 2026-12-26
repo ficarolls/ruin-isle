@@ -19,7 +19,7 @@ const AIR = {
 };
 
 /** Where the roof begins: the gate at the way in. East of GATE_OPEN the morning is open; by GATE_SHUT it is teal. */
-const GATE_OPEN = -86, GATE_SHUT = -102;
+const GATE_OPEN = -76, GATE_SHUT = -100;
 const blend = (a, b, k) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k) : a + (b - a) * k;
 
 /** Under the roof the hour is bent: the sky's light comes down teal and dim, the sun through the holes amber, the air
@@ -28,7 +28,14 @@ const blend = (a, b, k) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k
 export function bend(run, hour) {
   if (run.part !== 'forest' || !hour) return null;
   const h = run.hero;
-  if (Math.hypot(h.x - GLADE.x, h.z - GLADE.z) < GLADE.r - 4 || h.y > 50) return null;
+  if (h.y > 50) return null;
+  // The glade (the arena): its own open light: the sky of the hour, a long warm light low from the sea through the gap,
+  // the air clear: light ground before the dark wall of trunks.
+  if (Math.hypot(h.x - GLADE.x, h.z - GLADE.z) < GLADE.r - 4) return hour.sun?.[1] < .02 ? null : {
+    sunlight: [hour.sunlight[0] * 1.25, hour.sunlight[1] * 1.02, hour.sunlight[2] * .72],
+    skylight: [hour.skylight[0] * .9, hour.skylight[1] * .95, hour.skylight[2] * 1.05],
+    bounce: [.30, .25, .16], sunBands: [-.05, .12, .35, .7], shadowRadius: 2.5
+  };
   const night = hour.sun?.[1] < .02;
   const k = Math.min(1, Math.max(0, (GATE_OPEN - h.x) / (GATE_OPEN - GATE_SHUT)));
   if (k <= 0) return null;
@@ -52,6 +59,8 @@ export function lights(run) {
     { x: RIDDLE.torch.x, y: RIDDLE.torch.y + 1.1, z: RIDDLE.torch.z, r: 9, strength: 1.6 },
     { x: EMBER.x, y: FLOOR + 8, z: EMBER.z, r: 18, strength: 2.6 }
   ];
+  // The way in's first lamps throw warm pools on the path while one is near them.
+  if (run.hero.x > -112) for (const side of [-1, 1]) out.push({ x: -88, y: FLOOR + 1, z: -215.5 + side * 2.4, r: 6, strength: .9 });
   if (s?.board) {
     const st = s.antler, sm = sample(st.clip, Math.max(0, (run.tick - st.since) / 60)), pts = points(st, sm);
     TORCHES.forEach((k, i) => { if (s.torches[i]) out.push({ x: pts.torches[k].x, y: pts.torches[k].y + .4, z: pts.torches[k].z, r: 10, strength: 1.4 }); });

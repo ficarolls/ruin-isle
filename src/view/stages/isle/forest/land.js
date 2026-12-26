@@ -50,7 +50,7 @@ const clear = (x, z) => CLEAR.some(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z
 const inField = (x, z) => FIELDS.some(f => x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1);
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 // Linear tones: moss floor, glade grass, trodden earth, dry gold, wet bank, the brook's stony bed.
-const GROUND = { moss: [.26, .44, .06], mossDeep: [.10, .24, .07], glade: [.30, .48, .08], path: [.34, .20, .09], gold: [.82, .56, .16],
+const GROUND = { moss: [.26, .44, .06], mossDeep: [.10, .24, .07], glade: [.30, .48, .08], path: [.44, .32, .19], gold: [.82, .56, .16],
   cushion: [.34, .52, .07], bank: [.13, .24, .07], bed: [.20, .19, .15] };
 
 function landColour(x, z) {
@@ -313,13 +313,16 @@ function waterGeometry() {
 const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
   new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sx, sy, sz));
 
-/** The giants drawn whole (06: fewer, real): at each place along the road the few nearest it within 16 m of the road.
+/** The giants drawn whole (06: fewer, real): at each place along the road the few nearest it within 16 m of the road,
+ *  and the glade's rim (ten round its open sky, none on the sea side: no bare silhouette under the open sky).
  *  The rest of the rules' giants are drawn as flat teal silhouettes the air finishes. */
 // Each place along the road has its few: the gate at the way in (its two giants and their arch), the riddle's bank, the hall of lanterns, the burning tree, the glade's edge, the
 // brook under the Elder.
 const PLACES = [[-96, -218, 2], [-140, -205, 9], [-122, -222, 6], [-158, -193.5, 3], [-176, -226, 3], [-140, -258, 3]];
-const REAL = new Set(PLACES.flatMap(([px, pz, n]) => GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - px, z - pz)])
-  .filter(([, d, far]) => d < 16 && far < 30).sort((a, b) => a[2] - b[2]).slice(0, n).map(([i]) => i)));
+const RIM = GIANTS.map(([x, z], i) => [i, Math.hypot(x - GLADE.x, z - GLADE.z) - GLADE.r, x])
+  .filter(([, d, x]) => d > -1 && d < 10 && x > GLADE.x - 19).sort((a, b) => a[1] - b[1]).slice(0, 10).map(([i]) => i);
+const REAL = new Set([...RIM, ...PLACES.flatMap(([px, pz, n]) => GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - px, z - pz)])
+  .filter(([, d, far]) => d < 16 && far < 30).sort((a, b) => a[2] - b[2]).slice(0, n).map(([i]) => i))]);
 /** Where the gold limbs by the bank reach toward: the middle of the riddle's frame. */
 const RIDDLE_MID = { x: -142, z: -203 };
 /** Where gold hangs at eye height beside the road (06), 4-8 m up from the nearest giant: the gate, the hall, the bank,
@@ -515,7 +518,9 @@ diffuseColor.rgb = mix(wood * (.85 + .3 * fine), moss, smoothstep(.38, .9, up));
 ao = mix(.35, 1., min(1., vStone.r * 2.5));
 float warm = 1. - clamp(uAsh.x, 0., 1.);
 diffuseColor.rgb *= mix(vec3(.42, .60, .66), vec3(1.), key);
-glow += diffuseColor.rgb * (vec3(1.0, .70, .34) * key * key * 1.2 + vec3(.95, .58, .26) * pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
+glow += diffuseColor.rgb * (vec3(1.0, .70, .34) * key * key * 1.2 + vec3(.95, .58, .26) * pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;
+// In the ash the bark is silver: a cool rim where the form turns away, the key a pale moonish grey.
+glow += (diffuseColor.rgb * .6 + .05) * (vec3(.55, .66, .78) * pow(1. - max(dot(n, v), 0.), 2.5) * .5 + vec3(.5, .55, .6) * key * .25) * (1. - warm);`;
 const LAMP = `diffuseColor.rgb = vStone.rgb;
 float lamp = step(.85, vStone.r) * step(vStone.b, .3);
 glow += lamp * vec3(1.6, .75, .2) * (.8 + .2 * sin(uTime * 1.7 + vAt.x));`;
@@ -592,8 +597,7 @@ export async function buildLand(group, toon, files, phone = false) {
   // The hall's roof is a draw of its own (the hunt's hand tears it open on the way back: forest-hall-roof can go).
   const overHall = m => { const e = m.elements; return e[12] > HALL.x - HALL.r && e[12] < HALL.x + HALL.r && e[14] > HALL.z - HALL.r && e[14] < HALL.z + HALL.r; };
   const crowned = [...at.crowns[0].map(m => [geo('Crown0'), m]), ...at.lumps.map(m => [geo('Lump'), m])];
-  const gold = new THREE.Mesh(mergeGeometries([...at.low.map((m, i) => goldReady(geo('LowCrown').applyMatrix4(m))),
-    ...at.low.map((m, i) => goldCloud(m, i + 1)),
+  const gold = new THREE.Mesh(mergeGeometries([...at.low.map((m, i) => goldCloud(m, i + 1)),
     ...crowned.filter(([, m]) => !overHall(m)).map(([g, m]) => goldReady(g.applyMatrix4(m)))]), crownLook);
   gold.name = 'forest-gold';
   const hallRoof = crowned.filter(([, m]) => overHall(m));
@@ -613,7 +617,9 @@ export async function buildLand(group, toon, files, phone = false) {
   small.name = 'forest-small';
   group.add(small);
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
-  const elder = new THREE.Mesh(geo('Elder', true).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)), bark);
+  // The Elder, and the gold limbs' wood in the same bark as the trunks they leave (one draw).
+  const elder = new THREE.Mesh(mergeGeometries([geo('Elder', true).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)),
+    ...at.low.map(m => geo('LowCrown', true).applyMatrix4(m))]), bark);
   elder.castShadow = elder.receiveShadow = true;
   elder.name = 'forest-elder';
   group.add(elder);
