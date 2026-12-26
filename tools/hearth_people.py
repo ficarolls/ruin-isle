@@ -223,8 +223,8 @@ CAST = {'warmer': warmer, 'old': old, 'child': child, 'heart': heart, 'away': aw
 
 def build_people(mat, figures, kit_factory, loft, oval, spar, placement, stone_uv):
     pairs = []
-    for i, figure in enumerate(figures):
-        name = f'Villager{i}'
+    for figure in figures:
+        name = f"Villager{figure['slot']}"
         kit = kit_factory(name+'Awake')
         CAST[figure['name']](Sculpt(kit,loft,oval,spar))
         awake = kit.finish(mat)

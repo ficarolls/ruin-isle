@@ -4,9 +4,13 @@ const FIRES = ['meadow', 'forest', 'cave', 'shore'];
 
 /** One draw of soft gold columns, independent of which part is streamed in. */
 export function makePillars(isle, views, shared) {
-  const places = FIRES.map(name => ({
-    name, view: views.find(view => view.name === name), part: isle.parts.find(part => part.name === name)
-  }));
+  const places = FIRES.flatMap(name => {
+    const view = views.find(view => view.name === name);
+    const fire = view?.fire ?? isle.parts.find(part => part.name === name)?.fire ?? view?.pillar;
+    if (!fire || typeof fire === 'function') return [];
+    const { x, z } = fire;
+    return [{ name, x, z, y: fire.y ?? (isle.floor(x, z, Infinity, null)?.y ?? 0) + .5 }];
+  });
   const vertices = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setIndex(vertices.index);
@@ -51,24 +55,27 @@ void main() {
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.renderOrder = 7;
+  let lit = -1;
   return {
     mesh,
     update(run, { calm }) {
       mesh.visible = false;
       if (shared.uNight.value.x <= 0 || !run.lit?.length) return;
-      let count = 0;
-      for (const { name, view, part } of places) {
-        if (!run.lit.includes(name)) continue;
-        const ownFire = typeof view?.fire === 'function' ? view.fire(run) : view?.fire;
-        const fire = ownFire ?? part?.fire ?? view?.pillar;
-        if (!fire) continue;
-        const y = fire.y ?? (isle.floor(fire.x, fire.z, Infinity, null)?.y ?? 0) + .5;
-        feet.setXYZ(count++, fire.x, y, fire.z);
+      let mask = 0;
+      for (let i = 0; i < places.length; i++) if (run.lit.includes(places[i].name)) mask |= 1 << i;
+      if (mask !== lit) {
+        lit = mask;
+        let count = 0;
+        for (let i = 0; i < places.length; i++) {
+          if (!(mask & (1 << i))) continue;
+          const { x, y, z } = places[i];
+          feet.setXYZ(count++, x, y, z);
+        }
+        geometry.instanceCount = count;
+        feet.needsUpdate = true;
       }
-      geometry.instanceCount = count;
-      feet.needsUpdate = true;
       motion.value = calm ? 0 : 1;
-      mesh.visible = count > 0;
+      mesh.visible = mask !== 0;
     },
     dispose() { geometry.dispose(); material.dispose(); }
   };

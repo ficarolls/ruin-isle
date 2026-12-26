@@ -225,7 +225,14 @@ void main() {
   });
   group.add(toys.group);
   const byName = Object.fromEntries(parts.map(view => [view.name, view]));
-  const loadPart = (view, breathe) => view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, breathe, built.get(view.name));
+  let meadowWorld = null;
+  function keepWorld(texture, area) {
+    if (gone) { texture.dispose(); return; }
+    meadowWorld?.dispose();
+    meadowWorld = shared.uWorld.value = texture;
+    shared.uArea.value.set(area.x0, area.z0, area.w, area.d);
+  }
+  const loadPart = (view, breathe) => view.load({ ...kit, tinted, tints: PLAIN_TINTS, group, keepWorld }, files, breathe, built.get(view.name));
   // A full picture built in play gives up the frame after 4 ms of work, so the game keeps its pace while it streams.
   // A stage let go (a new game, another place) while a part still builds: the build runs out at once, without
   // waiting for frames, and the stream lets the finished picture go whole (its drop disposes all of it).
@@ -281,23 +288,30 @@ void main() {
   // The colour wave: each lit part's circle of its own colours, grown from its fire over WAVE seconds, the rest ash.
   const WAVE = 6, live = shared.uLive.value, liveBox = shared.uLiveBox.value, ash = shared.uAsh.value;
   const grown = new Map();                               // part -> seconds since its fire took, Infinity when long done
-  const fired = parts.filter(view => view.fire);
-  const lightSources = parts.map(view => ({ view, part: isle.parts.find(p => p.name === view.name) }));
-  const warmLights = shared.uWarmLights.value;
+  const fired = parts.filter(view => view.fire).map(view => ({
+    view, dynamic: typeof view.fire === 'function', reachKey: `${view.name}:reach`, reach: { from: 0, to: 0 }
+  }));
+  const lightSources = parts.map(view => {
+    if (view.lights) return { view };
+    const fire = view.fire ?? isle.parts.find(p => p.name === view.name)?.fire;
+    if (!fire || typeof fire === 'function') return null;
+    const { x, z, r = 15, strength = 2.5 } = fire;
+    return { view, light: { x, z, r, strength, y: fire.y ?? (isle.floor(x, z, Infinity, null)?.y ?? SEA) + 1.6 } };
+  }).filter(Boolean);
+  const warmLights = shared.uWarmLights.value, lights = [];
+  let eyeAt;
+  const distance = ({ x, y, z }) => (x - eyeAt.x) ** 2 + (y - eyeAt.y) ** 2 + (z - eyeAt.z) ** 2;
+  const byDistance = (a, b) => distance(a) - distance(b);
   function lightFrom(run, eye = run.hero, time = 0, calm = false) {
-    const lights = [];
-    for (const { view, part } of lightSources) {
-      const own = view.lights?.(run);
-      if (own) { lights.push(...own); continue; }
-      const fire = view.fire ?? part?.fire;
-      if (!fire || typeof fire === 'function' || !run.lit?.includes(view.name)) continue;
-      const { x, z, r = 15, strength = 2.5 } = fire;
-      const y = fire.y ?? (isle.floor(x, z, Infinity, null)?.y ?? SEA) + 1.6;
-      lights.push({ x, y, z, r, strength });
+    lights.length = 0;
+    for (const { view, light } of lightSources) {
+      if (view.lights) {
+        for (const own of view.lights(run)) lights.push(own);
+      } else if (run.lit?.includes(view.name)) lights.push(light);
     }
     // The camp fire and four bowls can all be lit. Keep the four sources closest to the picture.
-    const distance = ({ x, y, z }) => (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2;
-    lights.sort((a, b) => distance(a) - distance(b));
+    eyeAt = eye;
+    lights.sort(byDistance);
     let i = 0;
     for (const { x, y, z, r, strength } of lights) {
       if (i === warmLights.length) break;
@@ -344,25 +358,33 @@ void main() {
     edgeGeo.attributes.position.needsUpdate = true;
   }
 
+  const pastViews = parts.filter(view => view.past);
+  const inPast = run => {
+    for (const view of pastViews) if (view.past(run)) return true;
+    return false;
+  };
   function liveFrom(run, dt) {
     // A memory is the past, before the sickness: nothing there is ash, and no smoke closes any part.
-    const past = parts.some(view => view.past?.(run));
+    const past = inPast(run);
     ash.set(hours && !past ? 1 : 0, 0, 0, 0);
     if (wall) wall.visible = !past;
     let i = 0;
-    for (const view of fired) {
+    edgeAt(0, 0, 0, 0);
+    for (const { view, dynamic, reachKey, reach: wave } of fired) {
       if (i >= LIVE) break;
       // A part's fire is its record, lit when its part is; or a function of the run (the Hearth's camp fire, whose
       // living circle grows with every fire lit): then it gives its reach now, and a new reach grows from the last.
-      const fire = typeof view.fire === 'function' ? view.fire(run) : view.fire;
-      const lit = typeof view.fire === 'function' ? !!fire?.reach : run.lit?.includes(view.name);
-      if (!lit) { grown.delete(view.name); continue; }
+      const fire = dynamic ? view.fire(run) : view.fire;
+      const lit = dynamic ? !!fire?.reach : run.lit?.includes(view.name);
+      if (!lit) { grown.delete(view.name); grown.delete(reachKey); continue; }
       let from = 0;
-      if (typeof view.fire === 'function') {
-        const was = grown.get(`${view.name}:reach`);
-        if (was !== undefined && was.to !== fire.reach) { from = was.to; grown.set(view.name, 0); }
+      if (dynamic) {
+        const was = grown.get(reachKey);
+        if (was && was.to !== fire.reach) { from = was.to; grown.set(view.name, 0); }
         else if (was) from = was.from;
-        grown.set(`${view.name}:reach`, { from, to: fire.reach });
+        wave.from = from;
+        wave.to = fire.reach;
+        grown.set(reachKey, wave);
       }
       const t = (grown.get(view.name) ?? Infinity) + dt;
       grown.set(view.name, t);
@@ -373,7 +395,6 @@ void main() {
       if (b) liveBox[i].set(b.x0, b.z0, b.x1, b.z1); else liveBox[i].set(-1e5, -1e5, 1e5, 1e5);
       live[i++].set(fire.x, fire.z, reach + .01, u < 1 ? 1 - u * u : 0);
       if (u > 0 && u < 1) edgeAt(fire.x, fire.z, reach, Math.min(1, u * 8, (1 - u) * 6), fire.box);
-      else if (u >= 1) edgeAt(0, 0, 0, 0);
     }
     for (; i < LIVE; i++) live[i].set(0, 0, 0, 0);
   }
@@ -385,11 +406,13 @@ void main() {
 
   // The hour by the fires lit; a part's film may hold the old one a moment (the sun rises at its own beat).
   let hourOverride = null, baseHour, lastPatch, bentHour;
-  function hourOf(run) {
+  function usualHour(run) {
     const count = (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0);
-    const hour = hourOverride !== null ? hours[hourOverride] : run.tale?.over ? hours.at(-1) :
+    return hourOverride !== null ? hours[hourOverride] : run.tale?.over ? hours.at(-1) :
       parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ?? hours[Math.min(hours.length - 2, Math.max(0, count))];
-    const patch = byName[run.part]?.bend?.(run, hour);
+  }
+  const hourOf = parts.some(view => view.bend) ? run => {
+    const hour = usualHour(run), patch = byName[run.part]?.bend?.(run, hour);
     if (!patch) return hour;
     if (hour !== baseHour || !samePatch(patch, lastPatch)) {
       baseHour = hour;
@@ -399,7 +422,7 @@ void main() {
       if (patch.sea) bentHour.sea = { ...hour.sea, ...patch.sea };
     }
     return bentHour;
-  }
+  } : usualHour;
   return {
     // The sun's shadow box, half its side. A phone's narrow picture sees little of the land more than 26 m off, and a
     // smaller box drops the far small casters from its shadow pass (each a draw) and sharpens the near shadows.
@@ -442,6 +465,8 @@ void main() {
       for (let i = 0; i < LIVE; i++) { live[i].set(0, 0, 0, 0); liveBox[i].set(-1e5, -1e5, 1e5, 1e5); }
       gone = true;
       stream.dispose();
+      meadowWorld?.dispose();
+      meadowWorld = null;
       blank.dispose();
       sky.dispose();
       pillars?.dispose();
@@ -452,9 +477,8 @@ void main() {
     },
     event(e, run, calm) {
       wind.event(e); toys.event(e, run);
-      // A fire just lit: its wave starts from the fire.
       // A fire just lit: its wave starts from the fire, after the view's own delay (the meadow's film waits 4.2 s).
-      if (e.type === 'light' && fired.some(view => view.name === e.part)) grown.set(e.part, -(byName[e.part].fire.delay ?? 0));
+      if (e.type === 'light' && byName[e.part]?.fire) grown.set(e.part, -(byName[e.part].fire.delay ?? 0));
       for (const o of own) o.event?.(e, run, calm);
       if (shown?.own) byName[shown.part].event?.(shown.own, e, run, calm);
     },

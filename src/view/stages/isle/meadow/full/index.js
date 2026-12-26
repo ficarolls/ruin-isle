@@ -32,7 +32,6 @@ function makeStatue(file) {
 }
 
 /** What the toons read of the world once the meadow's own is let go: nothing there (one deep-water texel). */
-const EMPTY_WORLD = (() => { const t = new THREE.DataTexture(new Uint16Array([THREE.DataUtils.toHalfFloat(-5), 0, 0, THREE.DataUtils.toHalfFloat(30)]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; return t; })();
 
 /**
  * The spear in the court (script.js): it rises out of the cracked floor after the second wave, stands lit gold from
@@ -75,9 +74,6 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   const { texture, heights, grassAt } = landscape;
   const stones = {};
   file.scene.traverse(o => { if (o.isMesh) stones[o.name] = o; });
-  // The grass's colours are painted over the meadow's area: the world texture is its while it is built and shown.
-  shared.uWorld.value = texture;
-  shared.uArea.value.set(AREA.x0, AREA.z0, AREA.w, AREA.d);
   const tone = paintGrass(renderer);
   await breathe();
   const ruins = makeRuins(stones), grass = await makeGrass(landscape, tone.texture, makeRandom(1), breathe, kit.phone);
@@ -111,17 +107,13 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
   let swipe = 0;
   return {
     group, ground, lampAt: ruins.lampAt, fade: ruins.fade, shore,
-    /** The world texture is shared by every toon material: the meadow's while it is shown. */
-    show(on) {
-      group.visible = on;
-      if (on) { shared.uWorld.value = texture; shared.uArea.value.set(AREA.x0, AREA.z0, AREA.w, AREA.d); }
-    },
+    world: texture,
+    show(on) { group.visible = on; },
     reset(run, fresh) { wall.reset(run); bowl.reset(run); if (fresh) grass.regrow(); light.reset(); shore.reset(); bushes.reset(run, fresh); secrets.reset(run, fresh); life.reset(run, fresh); },
     dispose() {
       // All it made: geometries (not the loaded files' own, which the statue and the ruins clone and a later build
       // clones again; the bakes made of them are its own), materials and their textures, instance buffers, the grass's
-      // cut texture; the world texture let go if the toons still read it.
-      if (shared.uWorld.value === texture) { shared.uWorld.value = EMPTY_WORLD; shared.uArea.value.set(0, 0, 1, 1); }
+      // cut texture. The isle keeps the world texture for the sea while the plain meadow stands in.
       const kept = new Set();
       for (const root of [file.scene, watcher.scene, cloakFile.scene, files.crag.scene]) root.traverse(o => { if (o.geometry) kept.add(o.geometry); });
       const seen = new Set();
@@ -138,7 +130,7 @@ export async function buildMeadow(kit, files, breathe = async () => {}) {
           m.dispose();
         }
       });
-      texture.dispose(); tone.dispose();
+      tone.dispose();
     },
     event(e, run, calm) {
       wall.event(e);
